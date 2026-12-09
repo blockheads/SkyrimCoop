@@ -1,10 +1,10 @@
-"""The party shares a horse: the host drives, the guest boards it with Activate and rides along seated on both games, the host drives them both, then gets off and the guest drives on.
+"""The party shares a horse: the host drives, the guest boards it with Activate and rides along seated on both games, the host drives them both, then gets off and the guest is off with it.
 
 Recorded with the repro MCP (docs/design/repro-mcp.md)."""
 # recorded: 20261117-175049-party-shares-a-horse.jsonl, 32 calls (scripts/check_scenarios.py)
 NAME = 'party-shares-a-horse'
 TAGS = ['mounts', 'movement', 'ownership', 'scene']
-DOC = 'The party shares a horse: the host drives, the guest boards it with Activate and rides along seated on both games, the host drives them both, then gets off and the guest drives on.'
+DOC = 'The party shares a horse: the host drives, the guest boards it with Activate and rides along seated on both games, the host drives them both, then gets off and the guest is off with it.'
 
 
 def run(ctx):
@@ -30,14 +30,11 @@ def run(ctx):
         ctx.passenger_seated(instance='client', horse='horse')
         ctx.watch_riders()  # hand-written: the playtest's warp as the host got off
         ctx.get_off(instance='')
-        ctx.horse_owned_by(horse='horse', owner='guest')
-        ctx.riders_smooth(step='the host gets off')
-        # hand-written from here: the recording's failing steps and its debugging calls left out (the new driver steers
-        # once its horse leaves the old driver's exit pair, docs/re/systems/player-mount.md)
-        ctx.drives(instance='client', horse='horse')
-        ctx.riders_with_horse(horse='horse')
-        ctx.get_off(instance='client')
+        # hand-written: no pass-on since 2026-12-09 (docs/design/hold-parts.md): a passenger has no hold on the horse
+        # and gets off with its driver, the horse the host's still
+        ctx.wait_off(instance='client')
         ctx.horse_owned_by(horse='horse', owner='host')
+        ctx.riders_smooth(step='the host gets off')
     finally:
         ctx.remove('horse')
         ctx.unstage()
