@@ -52,36 +52,33 @@ void PickerMenuService::OnDisconnected(const DisconnectedEvent&) noexcept
 
 void PickerMenuService::Act(PickerMenus::Do aDo, const ScriptValue& acRefused) noexcept
 {
+    while (aDo != PickerMenus::Do::kNothing)
+        aDo = DoOne(aDo, acRefused);
+}
+
+// One decision done; what PickerMenus decides next from it.
+PickerMenus::Do PickerMenuService::DoOne(PickerMenus::Do aDo, const ScriptValue& acRefused) noexcept
+{
     using enum PickerMenus::Do;
     switch (aDo)
     {
-    case kNothing:
-        return;
-    case kRefuse:
-        SendClosed(acRefused);
-        return;
-    case kSuspend:
-        m_dialogue.Suspend();
-        Act(m_menus.DialogueMenu(m_dialogue.Bridge().IsMenuOpen()));
-        return;
+    case kNothing: return kNothing;
+    case kRefuse: SendClosed(acRefused); return kNothing;
+    case kSuspend: m_dialogue.Suspend(); return m_menus.DialogueMenu(m_dialogue.Bridge().IsMenuOpen());
     case kRun:
         m_dialogue.Suspend();
-        if (!m_dialogue.Bridge().RunMenuCall(m_menus.Call()))
-        {
-            spdlog::warn("PickerMenus: {}.{} did not run here", m_menus.Call().Class, m_menus.Call().Function);
-            Act(m_menus.Failed());
-        }
-        return;
+        if (m_dialogue.Bridge().RunMenuCall(m_menus.Call()))
+            return kNothing;
+        spdlog::warn("PickerMenus: {}.{} did not run here", m_menus.Call().Class, m_menus.Call().Function);
+        return m_menus.Failed();
     case kRelease:
-        spdlog::info("PickerMenus: {}.{}'s menu closed, or never opened", m_menus.Call().Class,
-                     m_menus.Call().Function);
+        spdlog::info("PickerMenus: {}.{}'s menu closed, or never opened", m_menus.Call().Class, m_menus.Call().Function);
         SendClosed(m_menus.Call().Self);
         m_dialogue.Resume();
-        return;
-    case kResume:
-        m_dialogue.Resume();
-        return;
+        return kNothing;
+    case kResume: m_dialogue.Resume(); return kNothing;
     }
+    return kNothing;
 }
 
 void PickerMenuService::SendClosed(const ScriptValue& acReference) noexcept

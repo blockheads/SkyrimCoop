@@ -925,11 +925,12 @@ picker's game (PickerMenuService, PickerMenus.h):
 - 54728 read: `if (actor->flags1 & 0x4000000 /* teammate, +0xE8 */ || abForceOpen) ContainerMenu::OpenMenu(actor, 3)`.
   A guest's copy is no teammate, so the picker's game runs it with `abForceOpen` true (the sink's `Reach::Force`).
   It is the only Papyrus native reaching 51140 directly (callers: `TESNPC::Activate`, `BGSOpenCloseForm::HandleOpen`,
-  the console's `OpenActorContainer`, `sub_140A67930`).
+  the console's `OpenActorContainer`, `OpenTradeIfPlayerNear` 56860).
 - The menu opens only after the dialogue menu is closed: an item menu over an open dialogue menu shows, but input
   goes to dialogue (followers.md). Barter used to open first and close dialogue after; both now wait.
 - A menu this game's own script opens over the conversation (no host call) suspends the conversation the same way
   until it closes; nobody is told.
-- Not covered: `sub_140A67930` (a mode-3 open gated on distance to this game's player, caller unknown), gifts
+- Not covered: `OpenTradeIfPlayerNear` (56860: a mode-3 open gated on distance to this game's player, reached only
+  through a data table), gifts
   (`ShowGiftMenu`, latent, returns a count: a routed call answers None).
 

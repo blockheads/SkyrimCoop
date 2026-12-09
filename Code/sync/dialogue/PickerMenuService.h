@@ -26,6 +26,7 @@ struct PickerMenuService
     void OnDisconnected(const DisconnectedEvent&) noexcept;
     // acRefused: kRefuse's call's self.
     void Act(PickerMenus::Do aDo, const ScriptValue& acRefused = {}) noexcept;
+    PickerMenus::Do DoOne(PickerMenus::Do aDo, const ScriptValue& acRefused) noexcept;
     void SendClosed(const ScriptValue& acReference) noexcept;
 
     TransportService& m_transport;

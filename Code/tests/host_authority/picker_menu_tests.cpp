@@ -8,11 +8,11 @@ namespace
 using namespace HostAuthorityTest;
 
 // The host's game asks for a line's menu on aNpc for aPicker's character (PartyNatives: CallTo::kPicker).
-RoutedCallRequest TradeWith(Session& aSession, uint32_t aNpc, ConnectionId_t aPicker)
+RoutedCallRequest TradeWith(const Session& acSession, uint32_t aNpc, ConnectionId_t aPicker)
 {
     RoutedCallRequest call;
     call.To = CallTo::kPicker;
-    call.SessionId = aSession.CharacterId(aPicker);
+    call.SessionId = acSession.CharacterId(aPicker);
     call.Call = {
         .Class = "Actor", .Function = "OpenInventory", .Self = ScriptForm{.SessionId = aNpc}, .Arguments = {true}};
     return call;
