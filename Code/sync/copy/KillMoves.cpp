@@ -1,11 +1,11 @@
 #include <copy/KillMoves.h>
 
+#include <actorstate/ActorLeftKillMoveEvent.h>
 #include <animation/ReplayState.h>
 #include <copy/Holds/HoldService.h>
 #include <core/DisconnectedEvent.h>
 #include <core/SessionIds.h>
 #include <core/TransportService.h>
-#include <core/UpdateEvent.h>
 #include <core/World.h>
 #include <Messages/ActorStateMessages.h>
 #include <Messages/CharacterMessages.h>
@@ -20,7 +20,7 @@ KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, I
     Listen<ActionEvent, &KillMoveService::OnAction>(m_connections, aDispatcher, this);
     Listen<HoldEvent, &KillMoveService::OnHold>(m_connections, aDispatcher, this);
     Listen<CopyKilledByClipEvent, &KillMoveService::OnClipKill>(m_connections, aDispatcher, this);
-    Listen<UpdateEvent, &KillMoveService::OnUpdate>(m_connections, aDispatcher, this);
+    Listen<ActorLeftKillMoveEvent, &KillMoveService::OnLeftKillMove>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &KillMoveService::OnDisconnected>(m_connections, aDispatcher, this);
 }
 
@@ -56,6 +56,11 @@ void KillMoveService::OnHold(const HoldEvent& acEvent) noexcept
     switch (acEvent.State)
     {
     case HoldEvent::Outcome::kGranted:
+        if (const auto cAttacker = Own(cMove->AttackerId); !cAttacker || !m_actorBridge.GetActorStateFields(cAttacker->FormId()).InKillMove)
+        {
+            spdlog::debug("Kill move of {:X} on {:X} granted after attacker left its clip: over", cMove->AttackerId, cMove->VictimId);
+            break;
+        }
         if (const auto cCopy = Copy(cMove->VictimId))
         {
             m_actorBridge.CopyDiesByItsClip(*cCopy, true);
@@ -84,7 +89,14 @@ void KillMoveService::Refused(const KillMove& acMove) noexcept
     if (cAttacker && cVictim)
         m_actorBridge.ActorYieldPair(*cAttacker, cVictim->FormId());
     if (acMove.Held.Refusal() == Payloads::Hold::kCannotTake && (!cVictim || !m_actorBridge.IsActorDead(cVictim->FormId())))
-        m_swings.Add(acMove.AttackerId, acMove.ActionId, m_world.GetTick());
+    {
+        // Try at once if the yielded clip already left; otherwise wait for ActorLeftKillMoveEvent.
+        if (cAttacker && !m_actorBridge.GetActorStateFields(cAttacker->FormId()).InKillMove &&
+            m_actorBridge.ActorPerformPlainly(*cAttacker, acMove.ActionId))
+            spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acMove.AttackerId, acMove.ActionId);
+        else
+            m_swings.push_back({acMove.AttackerId, acMove.ActionId});
+    }
 }
 
 // A held move's victim's copy died by its clip here: that is its death on every game, and its ragdoll this game's.
@@ -106,27 +118,25 @@ void KillMoveService::OnClipKill(const CopyKilledByClipEvent& acEvent) noexcept
     m_world.ctx().at<BodyService>().TakeRagdoll(cMove->VictimId, m_world.GetTick());
 }
 
-void KillMoveService::OnUpdate(const UpdateEvent&) noexcept
+void KillMoveService::OnLeftKillMove(const ActorLeftKillMoveEvent& acEvent) noexcept
 {
-    // An answered move is over once its attacker left its clip (the engine has no event for it): its hold is let go.
     for (auto it = m_moves.begin(); it != m_moves.end();)
     {
-        if (it->Held.GetState() == Hold::State::kPending)
+        if (it->AttackerId == acEvent.SessionId && it->Held.GetState() != Hold::State::kPending)
         {
-            ++it;
-            continue;
+            spdlog::debug("Kill move of {:X} on {:X} over", it->AttackerId, it->VictimId);
+            it = Forget(it);
         }
-        const auto cAttacker = Own(it->AttackerId);
-        const auto cActor = cAttacker ? m_actorBridge.GetActorStateFields(cAttacker->FormId()) : ActorStateFields{};
-        if (cActor.InKillMove || cActor.InPair)
-        {
+        else
             ++it;
-            continue;
-        }
-        spdlog::debug("Kill move of {:X} on {:X} over", it->AttackerId, it->VictimId);
-        it = Forget(it);
     }
-    m_swings.Run([this](const PlainSwings::Swing& acSwing) { return RunSwing(acSwing); });
+    std::erase_if(m_swings, [this, cId = acEvent.SessionId](const PendingSwing& acSwing) {
+        if (acSwing.AttackerId != cId)
+            return false;
+        if (const auto cAttacker = Own(cId); cAttacker && m_actorBridge.ActorPerformPlainly(*cAttacker, acSwing.ActionId))
+            spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", cId, acSwing.ActionId);
+        return true;
+    });
 }
 
 std::vector<KillMove>::iterator KillMoveService::Forget(std::vector<KillMove>::iterator aMove) noexcept
@@ -148,29 +158,9 @@ std::optional<CopyActor> KillMoveService::Copy(uint32_t aSessionId) const noexce
     return cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt;
 }
 
-bool KillMoveService::RunSwing(const PlainSwings::Swing& acSwing) noexcept
-{
-    const auto cActor = Own(acSwing.AttackerId);
-    const auto cState = cActor ? m_actorBridge.GetActorStateFields(cActor->FormId()) : ActorStateFields{};
-    switch (PlainSwings::Next(acSwing, m_world.GetTick(), cActor.has_value(), cState.InPair || cState.InKillMove))
-    {
-    case PlainSwings::Step::kWait:
-        return false;
-    case PlainSwings::Step::kGiveUp:
-        spdlog::info("Kill move refused: {:X} never swung plainly (in pair {}, in kill move {})", acSwing.AttackerId, cState.InPair, cState.InKillMove);
-        return true;
-    case PlainSwings::Step::kSwing:
-        if (!cActor || !m_actorBridge.ActorPerformPlainly(*cActor, acSwing.ActionId)) // Next saw it here
-            return false;
-        spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acSwing.AttackerId, acSwing.ActionId);
-        return true;
-    }
-    return true;
-}
-
 void KillMoveService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     while (!m_moves.empty())
         Forget(m_moves.begin());
-    m_swings.Clear();
+    m_swings.clear();
 }

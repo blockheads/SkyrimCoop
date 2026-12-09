@@ -1,3 +1,4 @@
+#include <actorstate/ActorLeftKillMoveEvent.h>
 #include <actorstate/ActorStateService.h>
 #include <animation/GraphStream.h>
 
@@ -65,6 +66,7 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
     if (!m_transport.IsConnected())
         return;
 
+    std::vector<uint32_t> leftKillMoves;
     const auto view = m_world.view<FormIdComponent, LocalComponent>();
     for (const auto cEntity : view)
     {
@@ -80,7 +82,11 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
         if (cHeld && ActorStateRules::SameState(last, cPart))
             continue;
         m_records.Declare(cId, RecordKind::kActorState, Wire::ToBytes(cPart));
+        if (cHeld && last.InKillMove && !cPart.InKillMove)
+            leftKillMoves.push_back(cId);
     }
+    for (const uint32_t cId : leftKillMoves)
+        m_world.GetDispatcher().trigger(ActorLeftKillMoveEvent{cId});
 
     for (auto& [cId, since] : m_handsTried)
         since += acEvent.Delta;
