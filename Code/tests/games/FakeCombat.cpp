@@ -223,6 +223,7 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction)
         if (cCollapsed || ::ReplayState::EntersKillMove(acAction.EventName))
         {
             actor.InKillMove = cPartner->second.InKillMove = !cCollapsed;
+            actor.Killer = 0; // 38613 on the attacker: no killer
             cPartner->second.Killer = cCollapsed ? 0 : aFormId; // 38613 on the victim, the attacker its killer
         }
         actor.PairHalf = acAction;

@@ -1,6 +1,5 @@
 #include <actorstate/ActorValueService.h>
 #include <GameClock.h>
-#include <copy/Holds/ActionHolds.h>
 #include <Messages/ActorStateMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <core/World.h>
@@ -398,10 +397,6 @@ void ActorValueService::OnHealthChangeBroadcast(const NotifyHealthChangeBroadcas
         return;
     }
 
-    // A kill move's blow is the kill move's: its attacker's game decides the death.
-    if (acMessage.DeltaHealth < 0.f && acMessage.HasAttacker &&
-        m_world.GetActionHolds().Live(acMessage.AttackerId, acMessage.Id, Payloads::Hold::kKillMove))
-        return;
     ApplyForwardedHit(acMessage, *cOwn);
 }
 

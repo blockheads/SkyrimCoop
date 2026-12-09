@@ -48,6 +48,7 @@
 #include <animation/ReplayGraph.h>
 #include <characters/NpcSnapshot.h>
 #include <combat/HitEvent.h>
+#include <copy/Hits.h>
 #include <animation/ActionRules.h>
 #include <magic/EffectRules.h>
 #include <magic/ProjectileLaunchedEvent.h>
@@ -272,7 +273,9 @@ void FakeEngine::TakesDamage(uint32_t aHittee, uint32_t aHitter, float aDamage, 
         World::Get().GetRunner().Trigger(HitEvent(aHitter, aHittee));
     if (cHittee != LocalPlayer && cHittee != Local)
     {
-        if (HitRules::AsksOwner(cHittee, cHitter, aSource, cGuest))
+        const auto it = Actors.find(aHittee);
+        const bool cKillMoveBlow = it != Actors.end() && CopyHits::IsKillMoveBlow(it->second.InKillMove, it->second.Killer, aHitter);
+        if (!cKillMoveBlow && HitRules::AsksOwner(cHittee, cHitter, aSource, cGuest))
             World::Get().GetRunner().Trigger(HealthChangeEvent(aHittee, -aDamage, aHitter));
         return;
     }

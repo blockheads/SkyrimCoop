@@ -2,6 +2,7 @@
 // nothing changes hands. The victim's own game plays its half and kills it at its clip's blow, an NPC as a player.
 #include <animation/GraphStream.h>
 #include "Fixtures.h"
+#include <actorstate/HealthChangeEvent.h>
 
 #include <core/FormIdComponent.h>
 #include <copy/Holds/ActionHolds.h>
@@ -602,4 +603,35 @@ SCENARIO("A copy dying another way under a live kill-move hold is not reported b
         pair.party.Frame();
     CHECK(pair.guest.IsActorDead(pair.copy));
     CHECK_FALSE(pair.host.IsActorDead(pair.guard));
+}
+
+SCENARIO("A kill move's blow on the victim's copy is dropped at its source, while a third party's hit still forwards", "[combat][kill-move][pair-hold]")
+{
+    GuardPair pair(2);
+    FakeEngine& other = Party::Engine(pair.party.Guest(1));
+    pair.party.Until([&] { return other.CopiesOf(kGuard).size() == 1; }, "the second guest has the guard");
+    const uint32_t cOtherCopy = other.CopiesOf(kGuard)[0];
+    pair.GuestSwings();
+    pair.Paired();
+    int attackerEvents = 0;
+    int thirdPartyEvents = 0;
+    struct Counter
+    {
+        int* Count{};
+        void On(const HealthChangeEvent&) noexcept { ++*Count; }
+    };
+    Counter attackerCounter{&attackerEvents};
+    Counter thirdPartyCounter{&thirdPartyEvents};
+    pair.party.Guest().GetDispatcher().sink<HealthChangeEvent>().connect<&Counter::On>(&attackerCounter);
+    pair.party.Guest(1).GetDispatcher().sink<HealthChangeEvent>().connect<&Counter::On>(&thirdPartyCounter);
+    // The attacker's blow on the victim's copy in its kill move: dropped on the copy side, never forwarded.
+    pair.party.As(pair.party.Guest(), [&] { pair.guest.Strikes(FakeEngine::kPlayer, pair.copy, 25.f); });
+    pair.party.Frame();
+    CHECK(attackerEvents == 0);
+    // A third party's hit on the same copy still forwards.
+    pair.party.As(pair.party.Guest(1), [&] { other.Strikes(FakeEngine::kPlayer, cOtherCopy, 10.f); });
+    pair.party.Frame();
+    CHECK(thirdPartyEvents == 1);
+    pair.party.Guest().GetDispatcher().sink<HealthChangeEvent>().disconnect(&attackerCounter);
+    pair.party.Guest(1).GetDispatcher().sink<HealthChangeEvent>().disconnect(&thirdPartyCounter);
 }
