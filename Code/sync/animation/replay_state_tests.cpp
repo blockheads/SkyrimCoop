@@ -159,20 +159,20 @@ TEST_CASE("A copy's replay behind its owner still finds the answer to an earlier
     CHECK(holds.Of(7, 100) == HoldAnswer::kRefused);
     CHECK(holds.Of(7, 200) == HoldAnswer::kHeld);
     CHECK(holds.Of(7, 300) == HoldAnswer::kUnknown);
-    CHECK(holds.Holds(7, 9, Payloads::Hold::kKillMove));
-    CHECK_FALSE(holds.Holds(7, 8, Payloads::Hold::kKillMove));
+    CHECK(holds.Live(7, 9, Payloads::Hold::kKillMove) == 4);
+    CHECK(holds.Live(7, 8, Payloads::Hold::kKillMove) == 0);
     holds.End(4); // its last member back
     CHECK(holds.Of(7, 200) == HoldAnswer::kRefused);
-    CHECK_FALSE(holds.Holds(7, 9, Payloads::Hold::kKillMove));
+    CHECK(holds.Live(7, 9, Payloads::Hold::kKillMove) == 0);
 }
 
-TEST_CASE("Held blows go by kill moves alone", "[copies][replay-state][holds]")
+TEST_CASE("Kept blows go by kill moves alone", "[copies][replay-state][holds]")
 {
     ActionHolds holds;
     holds.Set(2, {0, 4, {5}, true, Payloads::Hold::kRide});
-    CHECK(holds.Holds(2, 5, Payloads::Hold::kRide));
+    CHECK(holds.Live(2, 5, Payloads::Hold::kRide) == 4);
     // A ride is no kill move: a hit between rider and horse is no kill move's blow.
-    CHECK_FALSE(holds.Holds(2, 5, Payloads::Hold::kKillMove));
+    CHECK(holds.Live(2, 5, Payloads::Hold::kKillMove) == 0);
 }
 
 TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this game", "[copies][replay-state][kill-move]")
@@ -199,19 +199,4 @@ TEST_CASE("A copy's counted kill runs only in a kill move this game holds the ho
     CHECK_FALSE(ReplayState::ClipKills(true, 1));  // held, nothing counted: the clip's kill has not come
     CHECK_FALSE(ReplayState::ClipKills(true, 0));
     CHECK_FALSE(ReplayState::ClipKills(false, 2)); // no hold: it dies with its owner
-}
-
-TEST_CASE("The holder's word kills its victim on its own game unless its own clip still will", "[animation][kill-move]")
-{
-    using ReplayState::WordKill;
-    using ReplayState::WordKills;
-    CHECK(WordKills(true, true, false, true) == WordKill::kNever);
-    // In its kill move as the word comes: ended by it.
-    CHECK(WordKills(false, true, false, true) == WordKill::kNow);
-    // Its half not played yet (crossed kill moves): the word waits, and its own clip kills it.
-    CHECK(WordKills(false, false, false, true) == WordKill::kWait);
-    CHECK(WordKills(false, true, true, true) == WordKill::kWait);
-    // Its half never played, or left it alive: the word kills it once the hold is over.
-    CHECK(WordKills(false, false, true, false) == WordKill::kNow);
-    CHECK(WordKills(false, false, false, false) == WordKill::kNow);
 }

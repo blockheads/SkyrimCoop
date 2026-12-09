@@ -4,9 +4,13 @@
 #include <memory>
 
 struct HoldService;
+namespace Payloads
+{
+struct Hold;
+}
 
 // A guard over a hold (HoldService::Ask): the host's word that nobody else holds the actors an action of this game's
-// actor named. It knows nothing of what is done under it; the hold is released when its last guard is dropped.
+// actor named. It knows nothing of what is done under it; the hold is released when the guard is dropped.
 class Hold
 {
 public:
@@ -36,8 +40,8 @@ public:
     [[nodiscard]] State GetState() const noexcept;
     // A refusal's reason (Payloads::Hold::Refusal).
     [[nodiscard]] uint8_t Refusal() const noexcept;
-    // Another guard over the same hold, for what needs it longer (a ragdoll still falling).
-    [[nodiscard]] Hold Share() const noexcept;
+    // The hold a HoldEvent tells of is this one.
+    [[nodiscard]] bool Is(const Payloads::Hold& acHeard) const noexcept;
 
 private:
     friend struct HoldService;

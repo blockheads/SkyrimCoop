@@ -8,7 +8,7 @@
 #include <vector>
 
 // The host's answers to action holds as this game heard them (HoldService writes), by the acting actor's session id and the
-// action's tick: what a copy's replayed kill move and a held blow go by (AnimationSystem, ActorValueService).
+// action's tick: what a copy's replayed kill move and a kept blow go by (AnimationSystem, KillMoveService).
 struct ActionHolds
 {
     struct Answer
@@ -51,13 +51,17 @@ struct ActionHolds
         return cAnswer->Held ? ReplayState::HoldAnswer::kHeld : ReplayState::HoldAnswer::kRefused;
     }
 
-    // aActorId acts in a live hold of aKind on aMemberId (a kill move: a forwarded hit between them is its blow).
-    [[nodiscard]] bool Holds(uint32_t aActorId, uint32_t aMemberId, uint8_t aKind) const noexcept
+    // The id of the live hold of aKind aActorId acts in on aMemberId, 0 if none (a kill move: a forwarded hit between
+    // them is its blow).
+    [[nodiscard]] uint32_t Live(uint32_t aActorId, uint32_t aMemberId, uint8_t aKind) const noexcept
     {
         const auto cAnswers = m_answers.find(aActorId);
-        return cAnswers != m_answers.end() && std::ranges::any_of(cAnswers->second, [&](const Answer& acAnswer) {
-                   return acAnswer.Held && acAnswer.Kind == aKind && std::ranges::find(acAnswer.Members, aMemberId) != acAnswer.Members.end();
-               });
+        if (cAnswers == m_answers.end())
+            return 0;
+        const auto cLive = std::ranges::find_if(cAnswers->second, [&](const Answer& acAnswer) {
+            return acAnswer.Held && acAnswer.Kind == aKind && std::ranges::find(acAnswer.Members, aMemberId) != acAnswer.Members.end();
+        });
+        return cLive == cAnswers->second.end() ? 0 : cLive->HoldId;
     }
 
 private:

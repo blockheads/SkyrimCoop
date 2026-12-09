@@ -1,6 +1,5 @@
 #pragma once
 
-#include <copy/Holds/Hold.h>
 #include <core/Listen.h>
 #include <core/MainLoopTasks.h>
 #include <Messages/PhysicsMessages.h>
@@ -46,9 +45,9 @@ struct BodyService
         [[nodiscard]] virtual bool Simulates(const BodyKey& acKey) const noexcept = 0;
         // Any bone of that actor's ragdoll is this game's (held, or moving after the let go).
         [[nodiscard]] virtual bool SimulatesActor(uint32_t aSessionId) const noexcept = 0;
-        // This game killed that copy under aUntilRest: its ragdoll falls as this game's physics drops it, every other
-        // game's from its states. The hold is kept until it rests.
-        virtual void TakeRagdoll(uint32_t aSessionId, uint64_t aTick, Hold aUntilRest) noexcept = 0;
+        // This game killed that copy: its ragdoll falls as this game's physics drops it, every other game's from its
+        // states.
+        virtual void TakeRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept = 0;
     };
 
     BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBridge& aBridge) noexcept;
@@ -57,11 +56,11 @@ struct BodyService
     NO_COPY_MOVE(BodyService);
 
     void SetKeeper(Keeper* apKeeper) noexcept { m_pKeeper = apKeeper; }
-    // The host's game takes none: the hold is dropped at once.
-    void TakeRagdoll(uint32_t aSessionId, uint64_t aTick, Hold aUntilRest) noexcept
+    // The host's game takes none: its physics has every body nobody took.
+    void TakeRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
     {
         if (m_pKeeper)
-            m_pKeeper->TakeRagdoll(aSessionId, aTick, std::move(aUntilRest));
+            m_pKeeper->TakeRagdoll(aSessionId, aTick);
     }
     // This game's actors' ragdolls came to rest (its own physics read them, keyed by session id): each one's rest is its
     // record part (RecordKind::kRagdoll), which every other game gets and every later spawn of it carries; one awake

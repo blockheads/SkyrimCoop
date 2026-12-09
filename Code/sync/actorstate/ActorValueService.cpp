@@ -1,6 +1,6 @@
 #include <actorstate/ActorValueService.h>
 #include <GameClock.h>
-#include <copy/Holds/ActionHolds.h>
+#include <copy/KillMoves.h>
 #include <Messages/ActorStateMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <core/World.h>
@@ -81,7 +81,6 @@ void ActorValueService::OnDisconnected(const DisconnectedEvent& /*acEvent*/) noe
 {
     m_world.clear<ActorValuesComponent>();
     m_smallHealthChanges.clear();
-    m_heldBlows.clear();
     m_changedValues.clear();
     m_changedDeaths.clear();
     m_copyDeathStates.clear();
@@ -111,7 +110,6 @@ void ActorValueService::OnActorRemoved(const ActorRemovedEvent& acEvent) noexcep
 void ActorValueService::OnUpdate(const UpdateEvent&) noexcept
 {
     PROFILE_ZONE("ActorValueService::OnUpdate");
-    RunHeldBlows();
     RunSmallHealthUpdates();
     BroadcastActorValues();
     RunPoolUpdates();
@@ -399,37 +397,10 @@ void ActorValueService::OnHealthChangeBroadcast(const NotifyHealthChangeBroadcas
         return;
     }
 
-    // A held kill move's blow: held until its pair plays here or ends (RunHeldBlows).
-    if (acMessage.DeltaHealth < 0.f && acMessage.HasAttacker && m_world.GetActionHolds().Holds(acMessage.AttackerId, acMessage.Id, Payloads::Hold::kKillMove))
-    {
-        m_heldBlows.push_back(acMessage);
+    // A kill move's blow is the kill move's: its attacker's game decides the death (KillMoveService).
+    if (acMessage.DeltaHealth < 0.f && m_world.ctx().at<KillMoveService>().KeepsBlow(acMessage))
         return;
-    }
     ApplyForwardedHit(acMessage, *cOwn);
-}
-
-void ActorValueService::RunHeldBlows() noexcept
-{
-    std::erase_if(m_heldBlows, [this](const NotifyHealthChangeBroadcast& acBlow) {
-        const uint32_t cFormId = Utils::GetFormIdBySessionId(acBlow.Id);
-        if (!cFormId)
-            return true;
-        // In the attacker's own pair here (its killer, 38613), not its own yielded clip: the pair's clip kills.
-        const auto cState = m_actorBridge.GetActorStateFields(cFormId);
-        if (cState.InKillMove && cState.KillerFormId && cState.KillerFormId == Utils::GetFormIdBySessionId(acBlow.AttackerId))
-        {
-            spdlog::debug("Forwarded hit on {:X}: its held kill move's blow, dropped (the pair's clip kills)", cFormId);
-            return true;
-        }
-        if (m_world.GetActionHolds().Holds(acBlow.AttackerId, acBlow.Id, Payloads::Hold::kKillMove))
-            return false;
-        // The pair ended without playing here: a plain hit, if the actor is still this game's.
-        if (const auto cOwn = m_actorBridge.Own(cFormId))
-            ApplyForwardedHit(acBlow, *cOwn);
-        else
-            spdlog::warn("Held blow on {:X}: no longer this game's actor, dropped", cFormId);
-        return true;
-    });
 }
 
 void ActorValueService::ApplyForwardedHit(const NotifyHealthChangeBroadcast& acMessage, const OwnedActor& acOwn) const noexcept

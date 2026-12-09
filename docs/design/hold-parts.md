@@ -13,14 +13,17 @@ the word, is `Grabbed` / `GrabSeq`.
 ## What a hold is
 
 A lock, and nothing else: the host's word that nobody else holds the actors an action named. The guard knows nothing
-of what is done under it. What a hold is used for belongs to whoever uses it, and whoever needs it longest keeps a
-guard; the hold ends when its last guard is dropped.
+of what is done under it. What a hold is used for belongs to whoever uses it and keeps its guard; the hold ends when
+the guard is dropped.
 
 ```
 Hold hold = holds.Ask(kind, my actor, tick, {members});     // begun at once, the host answers
 hold.GetState()      pending (what began plays on), held, refused (undo what began), ended
-hold.Share()         another guard over the same hold, for what needs it longer
-dropping the last guard asks the host to end it
+hold.Is(heard)       the hold a HoldEvent tells of is this one
+dropping the guard asks the host to end it
+
+HoldEvent{heard, state}   every game, every hold, as the host answered (held, refused) or ended it: what a
+                          hold's users go by, so nobody watches a guard
 ```
 
 A feature keeps its hold and never cleans up: no word to send, no body to wait for. It asks once for what it keeps:
@@ -30,7 +33,7 @@ A feature keeps its hold and never cleans up: no word to send, no body to wait f
 
 ```
 HoldService        the lock: Ask (HoldRequest), the host's answer (NotifyHold: held, or refused with a reason), its
-                   end (NotifyHoldEnd), the last guard dropped -> HoldEndRequest.
+                   end (NotifyHoldEnd), the guard dropped -> HoldEndRequest. Each change is a HoldEvent.
                    A member asked with Take (a horse) changes games with its hold (Move), the same code on every
                    game, the host's included:
                      hold granted -> the holder's game simulates it
@@ -42,15 +45,18 @@ HoldService        the lock: Ask (HoldRequest), the host's answer (NotifyHold: h
 HostRouter         FromHolder: an actor's event its holder alone may say, passed on to its owner's game. The hold
                    knows none of them; one more is one Relay line in its feature (a kill: ActorKillRequest).
 
-KillMoveService    a kill move's hold (both actors locked, each on its own game):
-                     held:  the victim's copy may die by its own clip here (CopyDiesByItsClip)
-                     it died here: ActorKillRequest (its death on every game),
-                                   bodies.TakeRagdoll(victim, tick, hold.Share())
-                     the attacker left its kill move: the hold is dropped
-                   and the victim's own game: it dies by that word (NotifyActorKill; ReplayState::WordKills)
+KillMoveService    a KillMove per kill move this game's actor began (both actors locked, each on its own
+                   game), gone with all it changed once the move is over:
+                     held (HoldEvent):    the victim's copy may die by its own clip here (ClipDeath)
+                     refused (HoldEvent): the pair ends, a plain swing if the victim cannot pair
+                     the copy died (ActorDeathChangeEvent): ActorKillRequest (its death on every game),
+                                          bodies.TakeRagdoll(victim, tick)
+                     the attacker left its clip: the move goes, its hold with it
+                   and the victim's own game obeys: it dies at that word (NotifyActorKill), and the attacker's
+                   forwarded blow is kept from it (KeepsBlow), a plain hit if the hold ends with it alive
 
-GuestBodies        TakeRagdoll(actor, tick, hold): the ragdoll is this game's physics'; the guard is kept until it
-                   rests, then dropped. The host's game takes none (the guard is dropped at once).
+GuestBodies        TakeRagdoll(actor, tick): the ragdoll is this game's physics' from here, a claim of its own
+                   (the host accepts a victim's holder, then anyone for a corpse). The host's game takes none.
 ```
 
 ## Who does what (a kill move)
@@ -61,12 +67,12 @@ holder's game                        host                          victim's own 
 Ask: the pair starts at once    ---> HostHolds: grant or refuse
 held <------------------------------ NotifyHold -----------------> knows the holder (ActionHolds)
 the clip's blow: the copy dies
-ActorKillRequest ------------------> from its holder only -------> dies by the word (WordKills)
-TakeRagdoll(a share of the hold) --> plays the holder's frames --> plays them too
-the kill move drops its guard
-the ragdoll rests: physics drops
-the last guard
+ActorKillRequest ------------------> from its holder only -------> dies at the word, at once
+TakeRagdoll -----------------------> plays the holder's frames --> plays them too
+the attacker leaves its clip:
+the move goes, its guard dropped
 HoldEndRequest --------------------> the whole hold over --------> NotifyHoldEnd (its id): every member back
+                                                                   a kept blow lands if the victim lives
 ```
 
 - **One answer** (2026-12-09): `NotifyHold` with a reason is a refusal; `NotifyHoldRefused` is gone.
@@ -84,9 +90,8 @@ HoldEndRequest --------------------> the whole hold over --------> NotifyHoldEnd
   the host's wait for its copy's replay, the state "on its way back", `HostTakeBacks`.
 - **No pass-on** (2026-12-09): a hold never changes holder. A horse's first rider holds it; a passenger has no hold,
   and gets off with its driver.
-- **The victim's own game** (`ReplayState::WordKills`): in its kill move, the word ends it; its half not played yet
-  (crossed kill moves), the word waits and its own clip kills it; the hold over with it alive, the word kills it. So a
-  copy dead on the holder's game never has a living owner, and nothing is revived.
+- **The victim's own game obeys** (2026-12-09): the holder's word kills it at once, in its kill move or out of it.
+  So a copy dead on the holder's game never has a living owner, and nothing is revived or judged twice.
 
 ## Open
 

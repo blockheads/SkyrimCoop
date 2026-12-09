@@ -25,7 +25,7 @@ held: its copy of the victim dies by
 its clip's KillActor (42838): the
   copy dies a frame later (37896)
   ActorKillRequest{victim, killer} --> from its holder alone ---------> NotifyActorKill: in its kill move, ended by
-  its ragdoll is this game's physics'  (HostBodies::MayClaim)            its recorded killer (38614); else WordKills
+  its ragdoll is this game's physics'  (HostBodies::MayClaim)            its recorded killer (38614); else KillImpl
   (BodyService::TakeRagdoll)        <-- its death, as an owner's <------ its death sent (KillerId)
 its own actor out of its kill move:
   its guard dropped; physics keeps a
@@ -63,8 +63,8 @@ a held pair's forwarded blow on the victim's game: held; dropped once the pair p
     (`Func5` 41557); refused with a target, it clears the event names and the target (`BGSActionData_SetTarget` null)
     and performs it again in the same call: the tree then picks a plain swing. `coop_PickIdleForAction` (from 37147)
     makes one pick per perform, no retry. `Actor::PerformPlainly` is that second try.
-- **The kill is the victim's clip's, not the forwarded hit:** the attacker's blow is held on the victim's game while
-  the pair plays there (`RunHeldBlows`), and the clip's `KillActor` kills.
+- **The kill is the victim's clip's, not the forwarded hit:** the attacker's blow is kept from the victim on its own game
+  (`KillMoveService::KeepsBlow`), and the holder's word kills.
 - **A replay with a partner that is this game's own actor** (its player, the host's NPC) waits for the host's answer (`ActionHolds`, by the action's
   tick): held, it plays, and a player in its own kill move yields to it; refused, it is never played.
 - **Learned on the duo (2026-11-20), each now a GameTests flow that failed first:**
@@ -75,16 +75,16 @@ a held pair's forwarded blow on the victim's game: held; dropped once the pair p
   - *A short winner's blow came first* (bugs.md's entry, now closed): the guest's refusal at 04.451, the host's
     `ShortD` hit applied at 04.812 as a plain death, the host's pair reaching the guest at 04.895 behind the yield's wait.
     The hold reaches the victim's game ahead of the blow on the same ordered channel, so the blow is held
-    (`ActorValueService::RunHeldBlows`, `ActionHolds::Holds`): a kill move's blow is never applied on its victim
-    (`SkyrimBridge::DamageActorHealth` refuses it once the kill move holds it); applied only if the pair ended
-    without ever playing there. A hold that ended makes a late replay of it skip (`ActionHolds::End`).
+    (`KillMoveService::KeepsBlow`, `ActionHolds::Live`): a kill move's blow is never applied on its victim
+    (`SkyrimBridge::DamageActorHealth` refuses it once the kill move holds it); applied only if the hold ended
+    with the victim alive. A hold that ended makes a late replay of it skip (`ActionHolds::End`).
 - The kill move is a generic action hold (2026-11-20). Its own rule (`HostHolds`): an NPC in it can pair (`HostGame::CanPair`).
 - Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
 ## The holder kills, and owns the fall (2026-12-09)
 
-A copy killed on the game holding it is dead on every game, and its ragdoll is that game's until it rests. That is
-the hold's doing (`HoldService`), for any hold; a kill move only asks for the hold and keeps it.
+A copy killed on the game holding it is dead on every game, and its ragdoll is that game's. The attacker's game
+decides the death and the victim's game obeys (`KillMoveService`); the hold only locks the two.
 
 - **What it replaced.** The victim's copy held its pose at its clip's `KillActor` (`PoseHeldUntil`, 1.5 s) until its
   owner's death arrived. Measured on the duo (`kill-move-on`): 22 frozen frames, 347 to 363 ms, on the attacker's
@@ -96,16 +96,20 @@ the hold's doing (`HoldService`), for any hold; a kill move only asks for the ho
   (`ReplayState::ClipKills`, `DeathCalls::KillByClip`: the hold ended, `KillImpl` 37896 with the copy's killer). The
   copy dies the frame after its clip's blow, as Skyrim's own victim does. A game without the hold still holds the pose.
 - **Its owner's game** dies by the holder's word (`ActorKillRequest`, an actor's event the host passes on only from
-  the game that holds it: `HostRouter`'s `FromHolder`): in its kill move, `Character::EndKillMove` 38614 (its recorded killer); `ReplayState::WordKills`
-  otherwise. A victim whose own half has not played yet (crossed kill moves, a short winner's clip) waits, and its
-  own clip kills it; one whose half never played is killed once the hold is over, so a copy dead on the holder's
-  game never has a living owner.
+  the game that holds it: `HostRouter`'s `FromHolder`), at once: in its kill move, `Character::EndKillMove` 38614 (its
+  recorded killer); out of it, `KillImpl` 37896 by the holder's actor, so a copy dead on the holder's game never has
+  a living owner. Until 2026-12-09 a victim whose own half had not played yet (crossed kill moves) waited for its
+  own clip to kill it (`ReplayState::WordKills`, gone): it now drops at the word, not yet judged on the duo.
+- **The blow.** The attacker's forwarded hit is the kill move's (`KillMoveService::KeepsBlow`, by the live hold
+  between the two): kept from the victim, and a plain hit only if the hold ends with the victim alive.
 - **The fall.** The holder takes the dead copy's ragdoll (`BodyService::TakeRagdoll`, the path a dragged corpse
   takes; `HostBodies::MayClaim` accepts a victim's holder), so every other game plays the holder's frames. Before,
   the copy's ragdoll was put on its owner's, which fell up to 0.9 s later: jumps of 25 to 88 units in 4 of 18 kill
-  moves. `TakeRagdoll` is given a share of the hold (`Hold::Share`), which `GuestBodies` keeps until the ragdoll is
-  settled (at rest, another game's, or never simulated here); the hold ends with its last guard. The death's report
-  (`ActorKillRequest`) and the ragdoll's take are `KillMoveService::Run`'s, not the hold's (`hold-parts.md`).
+  moves. The take is a claim of its own: until 2026-12-09 it kept a share of the hold until the ragdoll rested, which
+  kept the attacker locked about 2 s past its clip. The hold now ends as the attacker leaves its clip; the host
+  accepts the holder's frames while the hold lasts and anyone's for a corpse after (not yet seen on the duo for a
+  player victim on a third game, whose death the host hears last). The death's report (`ActorKillRequest`) and the
+  ragdoll's take are `KillMoveService::OnDeath`'s, not the hold's (`hold-parts.md`).
 - **Measured after (one `pa_KillMoveI`, before the move into the hold):** no frozen frames; the guest's victim dead
   at 3196 ms, the host's at 3230 ms; no ragdoll jumps on either game.
 - **Open.** The holder's rest of a taken ragdoll was not heard as a rest by the host (it called the authority silent

@@ -181,7 +181,7 @@ SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on
     // Still falling: the hold stays the guest's, with nothing for its kill move to do.
     uint32_t killer = 0;
     pair.party.As(pair.party.Guest(), [&] { killer = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer); });
-    const auto cHeld = [&] { return pair.party.Host().GetActionHolds().Holds(killer, session, Payloads::Hold::kKillMove); };
+    const auto cHeld = [&] { return pair.party.Host().GetActionHolds().Live(killer, session, Payloads::Hold::kKillMove) != 0; };
     CHECK(cHeld());
     const auto cWhere = [&] {
         return std::format("host's bone 0 at x {:.1f} {}, guest's at x {:.1f} {}", cHostBone(0).Flight.Body.Position.x,

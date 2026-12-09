@@ -57,13 +57,9 @@ std::optional<uint32_t> HoldService::Mine(const OwnedActor& acFor) const noexcep
 void HoldService::OnHold(const NotifyHold& acMessage) noexcept
 {
     const bool cHeld = acMessage.Reason == Payloads::Hold::kNone;
-    std::vector<uint32_t> members, taken;
+    std::vector<uint32_t> members;
     for (const HoldMember& cMember : acMessage.Members)
-    {
         members.push_back(cMember.ActorId);
-        if (cMember.Take)
-            taken.push_back(cMember.ActorId);
-    }
     m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, std::move(members), cHeld, acMessage.Kind});
     // This game's: the ask it answers, or a hold of ours told again (the live holds, sent to a game that travelled).
     const auto cOurs = std::ranges::find_if(m_holds, [&](const HoldRecord& acpRecord) {
@@ -79,18 +75,21 @@ void HoldService::OnHold(const NotifyHold& acMessage) noexcept
             pMine->Asked = acMessage;
             Close(*pMine, Hold::State::kRefused);
         }
+        m_world.GetDispatcher().trigger(HoldEvent{acMessage, Hold::State::kRefused});
         return;
     }
-    const bool cMoved = Move(taken, pMine != nullptr, true);
-    if (!taken.empty())
-        m_taken[acMessage.HoldId] = std::move(taken);
-    if (!pMine)
-        return;
-    pMine->Current = Hold::State::kHeld;
-    pMine->Asked = acMessage;
-    // Let go before the answer, or a member this game cannot simulate (gone since, a player's summon).
-    if (!pMine->Guards || !cMoved)
-        Release(*pMine);
+    const bool cMoved = Move(acMessage, pMine != nullptr, true);
+    const bool cNew = m_live.insert_or_assign(acMessage.HoldId, acMessage).second;
+    if (pMine)
+    {
+        pMine->Current = Hold::State::kHeld;
+        pMine->Asked = acMessage;
+        // Let go before the answer, or a member this game cannot simulate (gone since, a player's summon).
+        if (!pMine->Kept || !cMoved)
+            Release(*pMine);
+    }
+    if (cNew) // told again (a game that travelled): no change
+        m_world.GetDispatcher().trigger(HoldEvent{acMessage, Hold::State::kHeld});
 }
 
 // Over on every game: by its holder's word (Release), or the host's own (its member gone, a ride it ended). Its
@@ -98,18 +97,24 @@ void HoldService::OnHold(const NotifyHold& acMessage) noexcept
 void HoldService::OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept
 {
     m_world.GetActionHolds().End(acMessage.HoldId);
-    if (const auto cTaken = m_taken.extract(acMessage.HoldId); !cTaken.empty() && !Move(cTaken.mapped(), m_world.IsHosting(), false))
+    const auto cLive = m_live.extract(acMessage.HoldId);
+    if (!cLive.empty() && !Move(cLive.mapped(), m_world.IsHosting(), false))
         spdlog::error("Hold {}: over, but the host's game cannot take a member back", acMessage.HoldId);
     const auto cOurs = std::ranges::find(m_holds, acMessage.HoldId, [](const HoldRecord& acpRecord) { return acpRecord->Asked.HoldId; });
     if (acMessage.HoldId && cOurs != m_holds.end())
         Close(*HoldRecord(*cOurs), Hold::State::kEnded);
+    if (!cLive.empty())
+        m_world.GetDispatcher().trigger(HoldEvent{cLive.mapped(), Hold::State::kEnded});
 }
 
-bool HoldService::Move(const std::vector<uint32_t>& acTaken, bool aMine, bool aForHold) noexcept
+bool HoldService::Move(const Payloads::Hold& acHold, bool aMine, bool aForHold) noexcept
 {
     bool moved = true;
-    for (const uint32_t cActorId : acTaken)
+    for (const HoldMember& cMember : acHold.Members)
     {
+        if (!cMember.Take)
+            continue;
+        const uint32_t cActorId = cMember.ActorId;
         const entt::entity cEntity = m_world.GetActorIndex().BySession<FormIdComponent>(cActorId);
         if (cEntity == entt::null)
         {
@@ -148,6 +153,6 @@ void HoldService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     for (const HoldRecord& cpRecord : std::vector<HoldRecord>(m_holds))
         Close(*cpRecord, Hold::State::kEnded);
-    m_taken.clear();
+    m_live.clear();
     m_world.GetActionHolds().Clear();
 }

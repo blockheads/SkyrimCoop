@@ -33,15 +33,9 @@ struct GuestBodies final : BodyService::Keeper
     [[nodiscard]] bool Hears(const BodyState& acState) noexcept override;
     [[nodiscard]] bool Simulates(const BodyKey& acKey) const noexcept override { return m_authority.Is(acKey, kMe); }
     [[nodiscard]] bool SimulatesActor(uint32_t aSessionId) const noexcept override;
-    void TakeRagdoll(uint32_t aSessionId, uint64_t aTick, Hold aUntilRest) noexcept override
-    {
-        m_killed[aSessionId] = aTick + kKilledMs;
-        m_falls.insert_or_assign(aSessionId, std::move(aUntilRest));
-    }
+    void TakeRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept override { m_killed[aSessionId] = aTick + kKilledMs; }
 
 private:
-    // That ragdoll is at rest, another game's, or never simulated here.
-    [[nodiscard]] bool RagdollSettled(uint32_t aSessionId) const noexcept;
     // A body no physics simulates here and not this game's (a script holds it keyframed, or another game's hand): not
     // taken by a touch.
     [[nodiscard]] bool ScriptKeyframed(const BodyKey& acKey) const noexcept;
@@ -74,7 +68,6 @@ private:
     static constexpr uint64_t kHintMs = 1000;
     static constexpr uint64_t kKilledMs = 2000; // a killed copy whose ragdoll never simulates here: not taken
     std::map<uint32_t, uint64_t> m_killed; // copies this game killed, until their ragdoll's bodies are read (TakeRagdoll)
-    std::map<uint32_t, Hold> m_falls;      // their holds, kept until their ragdolls rest
     std::set<BodyKey> m_playedOwn;          // its player's ragdoll bodies another player moves (Hears), until they rest
     uint32_t m_ragdollFrames{};             // the ragdoll's frames read since it woke (logged)
 };
