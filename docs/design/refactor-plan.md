@@ -37,30 +37,40 @@ what is next, what was dropped and why. Details live in the documents it points 
   trampoline layout linted (#252, #253, #255).
 - **Copy rows, prototype**: perks, factions and the name are one line each in `hooks/Copy/`; `PerkService` deleted;
   the three rules' checks (#258). Not rolled out further: see Dropped.
-- **Audits**: engine split survey (#254), encoding (#256), sync (#257), dialogue on guests (#259).
+- **Engine split PR A** (#260): our methods off Skyrim's structs (free functions in `<Folder>Calls.h`),
+  `ExtensionOf(actor)`, engine struct headers include nothing of ours, no engine include of the harness.
+- **Engine split PR B** (#262): the mixed files split, what is ours in `Code/hooks` (280 files), 17 rules to
+  sync, the `SkyrimCoopEngine` target and the layout rule: an engine file that includes or names anything of ours
+  fails. Hooked IDs identical (315).
+- **Audits**: engine split survey (#254), encoding (#256), sync (#257), dialogue on guests (#259), shared dialogue
+  in one place (#261).
+
+- **The holder kills** (#264): decision 5. The game holding a kill move's victim kills it at its blow; the death
+  message carries the killer; the four pieces of the pause deleted (+103 / -215). Unshown without Skyrim: the
+  ragdoll's switch to the host mid-fall, a death reaching the host before the take-back.
+- **Actor leftovers** (#263): `IsMount`, the commander's second path and two duplicate last-sent caches deleted.
+  A lossy-line test moved seed; its edge is an open entry in `docs/bugs.md`.
 
 ## Running
 
-- **`engine-untangle`** (#260): engine split PR A. Our methods off Skyrim's structs, `ExtensionOf(actor)`, no
-  engine include of the harness. Merging the branch in, then merged.
-- **`holder-kills`**: decision 5. Step 0 in IDA first; stops with findings if the host needs something only its own
-  kill gives.
-- **`shared-dialogue`**: a read-only audit for decision 6: what knows a conversation is shared, whether
-  `FollowerService` can go, the layout, a PR list.
-- **`actor-leftovers`**: `IsMount` (no reader), the commander's second path, two duplicate last-sent caches.
+- **`picker-menus`**: the shared-dialogue prototype (`shared-dialogue-place.md`, PR 1): one rule for a menu the
+  host's line opens for the picker, on follower trade and barter; `FollowerService` deleted. Read before the rest.
 
 ## Next, in order
 
-1. **Engine split PR B**: split the mixed files, move into `Code/hooks` by script, the layout rule, docs. After #260.
-2. **Shared dialogue**: a prototype on follower trade and one other feature, read before the rest. After its audit.
-3. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
-   PRs (`encoding-layout.md`). After PR B: it rewrites 746 include lines.
-4. **Kill moves and the lease move to `sync/copy/`**, with the small cleanups: named claim members, the two kinds of
-   kill move apart, the plain-swing fallback its own piece. After `holder-kills`.
-5. **Request features as written state machines**: followers, dialogue, waiting, crime. One feature a PR; an enum
-   where states share data, a variant where they do not.
-6. **Streams and the hand-over, one at a time**: animation replay, movement, physics wiring, `ClaimService`. Each
+1. **Shared dialogue, the rest**: the gate at 0, speech out of `dialogue/`, gifts on the rule. After the prototype
+   is read. The audit found the pattern fits only partly: shared dialogue was already in one place (3 mentions
+   outside it, against 690 for copies), so the gain is about 100 lines and one generic rule, not the copy effect.
+2. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
+   PRs (`encoding-layout.md`). It rewrites 746 include lines, so it runs with no other worker in those files.
+3. **Kill moves and the lease move to `sync/copy/`**, with the small cleanups: named claim members, the two kinds of
+   kill move apart, the plain-swing fallback its own piece.
+4. **Request features as written state machines**: dialogue, waiting, crime. One feature a PR; an enum where states
+   share data, a variant where they do not. (Followers' goes with the prototype.)
+5. **Streams and the hand-over, one at a time**: animation replay, movement, physics wiring, `ClaimService`. Each
    has real logic and gets its own design.
+6. **Hooks regrouped by feature**: `Code/hooks` is still in the engine's folders (`hooks/Combat/`, `hooks/Misc/`);
+   `hooks/<feature>/` rewrites about 90 include strings and meets two same-name files. Optional.
 7. **Enforcement left to build**: the passkey on `Copy()`/`Own()` (about 70 calls first); `IsCopy` private (14 mixed
    hooks left); a typed scope and lint for about 33 `thread_local` flags.
 
@@ -68,6 +78,9 @@ what is next, what was dropped and why. Details live in the documents it points 
 
 - Unit tests beside the code or in a `tests/` folder per feature.
 - A `Code/diagnostics` layer, or the callbacks #260 used.
+- #262's list: the copy rules that went to hooks, not `sync/copy` (`CopyPackage`, `CopyCombat`, `HiddenCopies`);
+  three feature picks (`MenuAutoClose` in core, `CheckedPlacement` in movement, `CriticalStageRules` in death).
+- Whether a follower's inventory needs its one-at-a-time lock at all (chests have none): try on the duo.
 - Whether polled state (flags, noise, alpha every frame; names and perks every frame) gets events.
 
 ## Dropped, and why

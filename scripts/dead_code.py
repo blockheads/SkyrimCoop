@@ -84,8 +84,15 @@ def main(build="build/windows/x64/dev", objects="build/.objs"):
         print(f"dead_code: no {map_path.relative_to(ROOT)}: build the plugin in dev mode (a link flag change needs "
               "a relink: delete SkyrimCoop.dll)")
         return 1
-    files = [path for target in TARGETS for path in (ROOT / objects / target).rglob("*.obj")
+    found = [path for target in TARGETS for path in (ROOT / objects / target).rglob("*.obj")
              if not NOT_OURS.search(str(path)) and source_of(path).exists()]
+    # A source that changed targets leaves its old target's object behind: the newest object is the one linked.
+    newest = {}
+    for path in found:
+        source = source_of(path)
+        if source not in newest or path.stat().st_mtime > newest[source].stat().st_mtime:
+            newest[source] = path
+    files = list(newest.values())
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
         defined = dict(pool.map(functions_of, files))
     names = kept(map_path)
