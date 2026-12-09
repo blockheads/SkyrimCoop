@@ -21,10 +21,11 @@ TEST_CASE("An actor's AI state carries what it looks at for each reason, as a pa
     Buffer::Writer writer(&buffer);
     sent.Serialize(writer);
     Buffer::Reader reader(&buffer);
-    auto decoded = RequestMessageFactory{}.Extract(reader);
+    const auto decoded = RequestMessageFactory{}.Extract(reader);
     REQUIRE(decoded);
-    REQUIRE(decoded->GetOpcode() == kRecordRequest);
-    const auto& cRecord = static_cast<const RecordRequest&>(*decoded);
+    const auto* cpRecord = MessageAs<RecordRequest>(*decoded);
+    REQUIRE(cpRecord);
+    const auto& cRecord = *cpRecord;
     CHECK(cRecord == sent);
     ActorAiState read;
     REQUIRE(Wire::FromBytes(cRecord.Part.Bytes, read));
