@@ -4,7 +4,7 @@
 #include <core/CreatedIds.h>
 #include <core/World.h>
 #include <GuestNpcs.h>
-#include <QuestStarts.h>
+#include <scripts/QuestStarts.h>
 
 #include <physics/IBodyBridge.h>
 #include <Bridges/ReferenceBodies.h>
@@ -29,7 +29,7 @@
 #include <ExtraData/ExtraContainerChanges.h>
 #include <Forms/BGSLocation.h>
 #include <Forms/TESGlobal.h>
-#include <FormChangeRows.h>
+#include <world/FormChangeRows.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <Forms/TESQuest.h>

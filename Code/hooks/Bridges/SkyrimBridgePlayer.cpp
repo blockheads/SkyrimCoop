@@ -1,6 +1,6 @@
 // SkyrimBridge: this game's player (IPlayerBridge).
 #include "SkyrimBridgeInternal.h"
-#include <CheckedPlacement.h>
+#include <movement/CheckedPlacement.h>
 #include <Havok/Raycast.h>
 #include <Functions/References.h>
 #include <WorldCalls.h>

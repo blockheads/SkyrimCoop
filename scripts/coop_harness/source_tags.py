@@ -199,7 +199,7 @@ FILE_TAGS = {
     "Code/hooks/Bridges/WaitBridge": {"wait"},
 
     # Code/engine
-    "Code/engine/CheckedPlacement": {"join", "movement"},
+    "Code/sync/movement/CheckedPlacement": {"join", "movement"},
     "Code/hooks/ContainerEvents": {"inventory", "objects"},
     "Code/hooks/Copy/.clang-tidy": set(),  # lint settings: no runtime change
     "Code/hooks/Copy/Factions": {"ai"},
@@ -215,7 +215,7 @@ FILE_TAGS = {
     "Code/engine/EquipManager": {"hands", "inventory", "magic"},
     "Code/hooks/FactionEvents": {"ai"},
     "Code/hooks/FarAnimations": {"animation", "hands", "movement"},
-    "Code/engine/FormChangeRows": {"objects", "spawn", "world"},
+    "Code/sync/world/FormChangeRows": {"objects", "spawn", "world"},
     "Code/engine/FormFactory": {"objects", "spawn", "world"},
     "Code/hooks/FormState": {"objects", "spawn", "world"},
     "Code/engine/Forms": {"objects", "spawn", "world"},
@@ -267,7 +267,7 @@ FILE_TAGS = {
     "Code/engine/Havok/bhkCollision": {"animation", "combat", "movement", "objects", "physics"},
 
     # Code/engine
-    "Code/engine/HitVisualsRules": {"magic"},
+    "Code/sync/magic/HitVisualsRules": {"magic"},
     "Code/engine/IAnimationGraphManagerHolder": {"animation", "hands", "movement"},
     "Code/engine/IFormFactory": {"spawn", "world"},
     "Code/hooks/LoadGameEvents": {"steam"},
@@ -287,12 +287,12 @@ FILE_TAGS = {
     "Code/engine/Misc/IPostAnimationChannelUpdateFunctor": {"animation", "hands", "movement"},
     "Code/engine/Misc/InventoryEntry": {"inventory"},
     "Code/hooks/Misc/JudgedFor": {"dialogue", "quest", "scripts"},
-    "Code/engine/Misc/JudgedRules": {"dialogue", "quest", "scripts"},
+    "Code/sync/dialogue/JudgedRules": {"dialogue", "quest", "scripts"},
     "Code/engine/Misc/Lock": {"ai", "dialogue", "objects"},
     "Code/engine/Misc/MenuTopicManager": {"ai", "dialogue", "objects"},
     "Code/engine/Misc/MiddleProcess": {"ai", "combat", "magic"},
     "Code/engine/Misc/NativeFunction": {"scripts"},
-    "Code/engine/Misc/PartyArrivals": {"cells", "story"},
+    "Code/sync/scripts/PartyArrivals": {"cells", "story"},
     "Code/engine/Misc/StoryEvents": {"quest", "story", "world"},
     "Code/engine/Misc/SubtitleManager": {"ai", "dialogue", "objects"},
     "Code/engine/Misc/TintMask": {"spawn"},
@@ -310,7 +310,7 @@ FILE_TAGS = {
     "Code/hooks/PlayerCollision": {"cells", "movement"},
     "Code/hooks/PlayerEvents": {"magic", "scripts", "session", "spawn"},
     "Code/hooks/PlayerHands": {"physics"},
-    "Code/engine/QuestChanges": {"quest"},
+    "Code/sync/scripts/QuestChanges": {"quest"},
     "Code/hooks/QuestEvents": {"quest"},
     "Code/hooks/ReferenceEvents": {"cells", "objects", "world"},
     "Code/hooks/ReferenceStates": {"objects", "world"},

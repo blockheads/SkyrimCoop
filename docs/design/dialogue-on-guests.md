@@ -107,7 +107,7 @@ everything: quests, script objects, said flags, relationships. The lists are wha
   (`animation/ObjectAnimations.h:14`)
 - **Where a far reference is**: **absent** past a cell change. Evidence: `hooks/ReferenceStates.cpp:139`
   (in-cell moves only)
-- **Location keyword data, cleared state**: **absent**. Evidence: `engine/FormChangeRows.h:48` (`default:
+- **Location keyword data, cleared state**: **absent**. Evidence: `sync/world/FormChangeRows.h:48` (`default:
   return 0`); save-data fallback off
 - **Relationship ranks**: **absent**. Evidence: `Papyrus/GuestScripts.cpp:529-543` only maps a guest's
   character to the player on the host
@@ -144,7 +144,7 @@ A persistent reference being always in a guest's memory is inferred, not read.
 - **Teammate, talked to the player, bribed, favour and friend state**: **absent**. Evidence: flags1 bit 26 is
   outside the record's mask; no code for the rest
 - **Dead**: a loaded copy dies with its owner; a death while unloaded is not sent. Evidence:
-  `actorstate/ActorValueService.cpp:371,598`; `engine/FormChangeRows.h:49` (actors send only an owner row)
+  `actorstate/ActorValueService.cpp:371,598`; `sync/world/FormChangeRows.h:49` (actors send only an owner row)
 - **Detection of this game's player**: zeroed. Evidence: `crime/DetectionRules.h:23`
 - **Place**: the copy stands where its owner does. Evidence: movement sync
 

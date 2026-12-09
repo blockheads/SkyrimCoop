@@ -1,4 +1,4 @@
-#include <QuestChanges.h>
+#include <scripts/QuestChanges.h>
 #include <catch2/catch.hpp>
 
 TEST_CASE("Quest writes coalesce until the frame reads them", "[Quests]")

@@ -8,7 +8,7 @@
 #include <Forms/TESGlobal.h>
 #include <Forms/TESQuest.h>
 #include <TES.h>
-#include <Misc/JudgedRules.h>
+#include <dialogue/JudgedRules.h>
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
 

@@ -5,7 +5,7 @@
 #include <Interface/IMenu.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/Menus/ItemMenus.h>
-#include <Interface/MenuAutoClose.h>
+#include <core/MenuAutoClose.h>
 #include <world/LidUnposedEvent.h>
 #include <Interface/Menus/LockpickingMenu.h>
 #include <Interface/Menus/MapMenu.h>

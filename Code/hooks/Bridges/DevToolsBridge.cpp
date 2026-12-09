@@ -5,7 +5,7 @@
 #include <ActorExtension.h>
 #include <TES.h>
 #include <Interface/ConsoleLines.h>
-#include <Misc/KillMoveOdds.h>
+#include <combat/KillMoveOdds.h>
 #include <PlayerCharacter.h>
 #include <tools/DevCommands.h>
 #include <VersionDb.h>

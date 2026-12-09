@@ -15,7 +15,7 @@
 #include <core/ItemIds.h>
 #include <death/DeathDrops.h>
 #include <ExtraData/ExtraDataList.h>
-#include <ScriptEquips.h>
+#include <items/ScriptEquips.h>
 #include <HookSwitch.h>
 
 #include <Hooks/Initializer.h>

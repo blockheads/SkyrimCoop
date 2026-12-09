@@ -3,7 +3,7 @@
 #include <atomic>
 #include <References.h>
 #include <items/Overrides.h>
-#include <ItemChanges.h>
+#include <items/ItemChanges.h>
 
 #include <core/World.h>
 #include <Papyrus/GuestScripts.h>

@@ -1,5 +1,5 @@
 #include <ActorStateCalls.h>
-#include <animation/GraphReference.h>
+#include <Animation/GraphReference.h>
 #include <BSAnimationGraphManager.h>
 #include <characters/ActorPools.h>
 #include <AI/AIProcess.h>

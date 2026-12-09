@@ -1,6 +1,6 @@
 #include <PlayerCollision.h>
 
-#include <CollisionGroups.h>
+#include <physics/CollisionGroups.h>
 
 #include <Actor.h>
 #include <AI/AIProcess.h>

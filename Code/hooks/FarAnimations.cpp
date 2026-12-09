@@ -1,6 +1,6 @@
 #include <FarAnimations.h>
 
-#include <ClipHolds.h>
+#include <animation/ClipHolds.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>

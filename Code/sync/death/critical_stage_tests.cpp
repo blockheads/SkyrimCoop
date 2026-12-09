@@ -2,7 +2,7 @@
 // goo, as the engine would leave it with no 3D and its frame waiting on the player's update.
 #include <catch2/catch.hpp>
 
-#include <CriticalStageRules.h>
+#include <death/CriticalStageRules.h>
 
 using namespace CriticalStage;
 

@@ -3,7 +3,7 @@
 // ExtraLeveledCreature case (12095, 0x140177F9C) destroys the current base if temporary and builds a new one.
 #include <catch2/catch.hpp>
 
-#include <BaseChange.h>
+#include <world/BaseChange.h>
 
 #include <cstdint>
 #include <map>

@@ -1,4 +1,4 @@
-#include "Misc/PartyArrivals.h"
+#include "scripts/PartyArrivals.h"
 
 #include <algorithm>
 

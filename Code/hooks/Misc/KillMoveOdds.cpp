@@ -1,4 +1,4 @@
-#include <Misc/KillMoveOdds.h>
+#include <combat/KillMoveOdds.h>
 
 #include <Actor.h>
 

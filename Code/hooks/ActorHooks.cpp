@@ -65,7 +65,7 @@
 #include <Havok/hkbStateMachine.h>
 #include <Havok/hkbBehaviorGraph.h>
 #include <Forms/BGSOutfit.h>
-#include <ScriptEquips.h>
+#include <items/ScriptEquips.h>
 #include <Forms/TESObjectARMO.h>
 
 

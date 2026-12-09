@@ -1,7 +1,7 @@
 // PartyArrivals: players arriving at one location are one story event, the first's (party-model.md rule 4).
 #include <catch2/catch.hpp>
 
-#include <Misc/PartyArrivals.h>
+#include <scripts/PartyArrivals.h>
 
 namespace
 {

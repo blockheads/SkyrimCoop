@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QuestChanges.h>
+#include <scripts/QuestChanges.h>
 
 namespace QuestEvents
 {

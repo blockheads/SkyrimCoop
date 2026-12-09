@@ -4,7 +4,7 @@
 #include <items/Overrides.h>
 #include <core/FormIds.h>
 #include <References.h>
-#include <ItemChanges.h>
+#include <items/ItemChanges.h>
 #include <ExtraData/ExtraOwnership.h>
 #include <Papyrus/GuestScripts.h>
 #include <ContainerCount.h>

@@ -8,7 +8,7 @@
 #include "../FakeFlight.h"
 
 #include <physics/BodyGroups.h>
-#include <ScriptMotion.h>
+#include <physics/ScriptMotion.h>
 #include <physics/BodyPlayback.h>
 #include <physics/RagdollPending.h>
 #include <physics/RagdollStart.h>

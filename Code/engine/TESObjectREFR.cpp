@@ -1,6 +1,6 @@
 #include <DynamicPersistence.h>
 #include <Memory.h>
-#include <animation/GraphReference.h>
+#include <Animation/GraphReference.h>
 #include <Havok/AnimationGraphState.h>
 #include <atomic>
 #include <cstring>

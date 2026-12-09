@@ -40,7 +40,7 @@
 #include <Forms/TESWorldSpace.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESWeather.h>
-#include <FormChangeRows.h>
+#include <world/FormChangeRows.h>
 #include <ReferenceStates.h>
 #include <world/WorldStateLog.h>
 #include <TES.h>

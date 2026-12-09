@@ -1,7 +1,7 @@
 // A live menu closes when the world changes its target (MenuAutoClose; Skyrim Souls RE's auto-close).
 #include <catch2/catch.hpp>
 
-#include <Interface/MenuAutoClose.h>
+#include <core/MenuAutoClose.h>
 
 TEST_CASE("A live menu stays open while its target stays", "[menus]")
 {

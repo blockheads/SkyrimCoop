@@ -1,6 +1,6 @@
 // Conditions judged for a guest's character (JudgedFor, docs/re/systems/conditions.md): what reads the player outside
 // the subject and target, and what it becomes.
-#include <Misc/JudgedRules.h>
+#include <dialogue/JudgedRules.h>
 
 #include <catch2/catch.hpp>
 

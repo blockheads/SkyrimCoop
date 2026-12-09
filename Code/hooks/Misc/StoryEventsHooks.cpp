@@ -3,7 +3,7 @@
 #include <scripts/StoryEvents.h>
 #include <core/FormIds.h>
 #include <ActorExtension.h>
-#include <Misc/PartyArrivals.h>
+#include <scripts/PartyArrivals.h>
 #include <scripts/StoryEventRules.h>
 #include <core/SessionIds.h>
 #include <core/World.h>

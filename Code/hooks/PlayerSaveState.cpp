@@ -10,7 +10,7 @@
 #include <Forms/MagicItem.h>
 #include <Forms/SpellItem.h>
 #include <FormState.h>
-#include <ItemChanges.h>
+#include <items/ItemChanges.h>
 #include <items/Overrides.h>
 #include <core/ItemIds.h>
 #include <Magic/MagicCaster.h>

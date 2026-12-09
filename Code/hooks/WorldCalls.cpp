@@ -1,5 +1,5 @@
 #include <WorldCalls.h>
-#include <BaseChange.h>
+#include <world/BaseChange.h>
 #include <world/LockRow.h>
 #include <Animation/TESActionData.h>
 #include <SaveLoad.h>

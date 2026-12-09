@@ -38,7 +38,7 @@
 #include <Forms/SpellItem.h>
 #include <ActorExtension.h>
 #include <EngineNames.h>
-#include <HitVisualsRules.h>
+#include <magic/HitVisualsRules.h>
 #include <FormState.h>
 #include <items/Overrides.h>
 #include <References.h>

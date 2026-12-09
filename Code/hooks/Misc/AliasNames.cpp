@@ -3,7 +3,7 @@
 
 #include <characters/ActorRenamedEvent.h>
 #include <ExtraData/ExtraTextDisplayData.h>
-#include <DisplayNames.h>
+#include <characters/DisplayNames.h>
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>

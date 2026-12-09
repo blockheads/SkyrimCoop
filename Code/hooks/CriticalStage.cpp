@@ -1,7 +1,7 @@
 #include <Actor.h>
 #include <Camera/PlayerCamera.h>
 #include <CriticalStage.h>
-#include <CriticalStageRules.h>
+#include <death/CriticalStageRules.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>

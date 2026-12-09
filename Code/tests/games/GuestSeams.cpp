@@ -3,7 +3,7 @@
 #include <core/CreatedIds.h>
 #include <physics/BodyRead.h>
 #include "FakeEngine.h"
-#include <QuestStarts.h>
+#include <scripts/QuestStarts.h>
 
 #include "FakeGuestEngine.h"
 #include <core/ConnectedEvent.h>

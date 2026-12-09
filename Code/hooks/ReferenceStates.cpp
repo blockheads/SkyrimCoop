@@ -4,8 +4,8 @@
 #include <world/DestructionRow.h>
 #include <items/Overrides.h>
 #include <world/EnabledRow.h>
-#include <ScriptMotion.h>
-#include <FormChangeRows.h>
+#include <physics/ScriptMotion.h>
+#include <world/FormChangeRows.h>
 #include <world/LidUnposedEvent.h>
 #include <core/World.h>
 #include <SaveLoad.h>

@@ -1,5 +1,5 @@
 #include <EffectEvents.h>
-#include <HitVisualsRules.h>
+#include <magic/HitVisualsRules.h>
 #include <Actor.h>
 #include <Effects/ActiveEffect.h>
 #include <magic/EffectVisualsChangeEvent.h>
