@@ -4,7 +4,6 @@
 #include <Wire/Archive.h>
 
 #include <Values/GameId.h>
-#include <Wire/Buffer.h>
 
 // One option of a step's list (docs/design/shared-dialogue.md); in the party's merged list, who can say it.
 struct DialogueOption

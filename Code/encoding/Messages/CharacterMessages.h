@@ -8,20 +8,10 @@
 #include <Values/ActorWhereabouts.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
-#include <Values/GraphOps.h>
-#include <Values/Inventory.h>
-#include <Values/Perks.h>
-#include <Values/Recipe.h>
 #include <Values/RecordPart.h>
 #include <Values/Rotator2_NetQuantize.h>
-#include <Values/ScriptValue.h>
 #include <Values/Tints.h>
 #include <Values/Vector3_NetQuantize.h>
-#include <Wire/Archive.h>
-#include <Wire/Buffer.h>
-#include <algorithm>
-#include <array>
-#include <optional>
 
 struct ClaimMember
 {

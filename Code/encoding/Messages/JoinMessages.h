@@ -2,14 +2,12 @@
 
 #include <Wire/Message.h>
 #include <algorithm>
-#include <Messages/CharacterMessages.h>
 #include <Values/CharacterSummary.h>
 #include <Values/GameId.h>
 #include <Values/GameVersions.h>
 #include <Values/Mods.h>
 #include <Values/PlayerRecord.h>
 #include <Values/TimeModel.h>
-#include <Wire/Buffer.h>
 #include <vector>
 
 namespace Payloads

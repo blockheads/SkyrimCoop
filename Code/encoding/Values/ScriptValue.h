@@ -3,7 +3,6 @@
 #include <Values/GameId.h>
 #include <Wire/Archive.h>
 
-#include <optional>
 #include <string>
 #include <type_traits>
 #include <variant>

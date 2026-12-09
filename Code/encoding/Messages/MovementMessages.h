@@ -2,7 +2,6 @@
 
 #include <Wire/Message.h>
 #include <Values/ReferenceUpdate.h>
-#include <Wire/Buffer.h>
 
 namespace Payloads
 {

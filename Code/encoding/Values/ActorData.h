@@ -1,9 +1,7 @@
 #pragma once
 
-#include <Wire/Archive.h>
 
 #include <Values/ActorValues.h>
-#include <Wire/Buffer.h>
 
 struct ActorData
 {

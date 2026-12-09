@@ -5,18 +5,8 @@
 #include <Values/Inventory.h>
 #include <Values/ObjectChange.h>
 #include <Values/WorldState.h>
-#include <Wire/Buffer.h>
-#include <array>
 #include <cstdint>
-#include <cstring>
-#include <deque>
-#include <list>
-#include <map>
-#include <memory>
-#include <queue>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace Payloads

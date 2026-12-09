@@ -4,7 +4,6 @@
 #include <Messages/WorldMessages.h>
 #include <Values/GameId.h>
 #include <Values/TimeModel.h>
-#include <Wire/Buffer.h>
 
 enum class WaitAction : uint8_t
 {

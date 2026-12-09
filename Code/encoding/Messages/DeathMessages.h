@@ -4,7 +4,6 @@
 #include <PartySize.h>
 #include <Values/GameId.h>
 #include <Values/Vector3_NetQuantize.h>
-#include <Wire/Buffer.h>
 #include <string>
 #include <vector>
 

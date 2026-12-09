@@ -2,21 +2,10 @@
 
 #include <Wire/Message.h>
 #include <Values/ObjectChange.h>
-#include <Values/ActorWhereabouts.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
-#include <Values/GraphOps.h>
 #include <Values/Inventory.h>
-#include <Values/Perks.h>
 #include <Values/Recipe.h>
-#include <Values/RecordPart.h>
-#include <Values/ScriptValue.h>
-#include <Wire/Archive.h>
-#include <Wire/Buffer.h>
-#include <Wire/Serialization.h>
-#include <algorithm>
-#include <array>
-#include <optional>
 
 namespace Payloads
 {
