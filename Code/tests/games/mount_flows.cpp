@@ -641,6 +641,17 @@ TEST_CASE("The driver gets off: the ride is over, the passenger off too, the hor
     ride.party.As(ride.party.Guest(), [&] { CHECK(ride.party.Guest().ctx().at<MountService>().RiddenMount() == 0); });
 }
 
+TEST_CASE("The driver gets off, the passenger's exit unseen: its copy is off the horse on every game", "[mounts][passengers]")
+{
+    // The passenger's forced stop (38705 mode 2) gives its copy no exit to replay: still linked, its graph stays bound
+    // to the horse's channels (40358) and reads it freed once the horse is deleted (the duo's host crash, mounts.md).
+    Passenger ride;
+    ride.guest.RefuseForcedExit = true;
+    ride.party.As(ride.party.Host(), [&] { ride.host.StartDismount(FakeEngine::kPlayer); });
+    ride.party.Until([&] { return !ride.host.IsPlayerMounted() && !ride.guest.IsPlayerMounted(); }, "both players are off");
+    ride.party.Until([&] { return ride.host.GetActorMount(ride.guestOnHost) == 0; }, "the host's copy of the passenger is off");
+}
+
 TEST_CASE("A passenger gets off: the driver keeps its horse on both games", "[mounts][passengers]")
 {
     Passenger ride;

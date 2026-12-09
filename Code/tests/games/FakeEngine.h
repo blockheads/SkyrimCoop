@@ -1345,6 +1345,9 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // A test's lever: the quick get-on's ActionActivate refused (41530's result 2; what refuses it is not read). Linked
     // already, its rider's link ends at the interaction's next update (40356: a rider not seated).
     bool RefuseQuickSeat = false;
+    // A test's lever: a forced stop's ActionActivate (40352) refused by the graph, so no copy hears it and none takes
+    // sit state 4 (mounts.md: its copy took the 4 in 1 of 3 runs; the duo's host crash on 2026-12-09, none).
+    bool RefuseForcedExit = false;
     // Mounts the player steers: its own get-on's (OnMountStarted, 40725).
     std::map<uint32_t, uint32_t> Reins;
     [[nodiscard]] bool PlayerSteers(uint32_t aMount) const

@@ -1143,6 +1143,13 @@ TEST_CASE("Mounts: the driver gets off with a passenger aboard: the ride is over
         CHECK(Grants(ride.session, cTo).empty());
         CHECK(ride.session.SentTo<NotifyMount>(cTo).empty());
     }
+    // Its passenger's copies off with it (its own game takes it off at NotifyDismount).
+    CHECK(ride.session.SentTo<NotifyUnboard>(kOtherPeer).empty());
+    for (const auto cTo : {kHost, kPeer})
+    {
+        REQUIRE(ride.session.SentTo<NotifyUnboard>(cTo).size() == 1);
+        CHECK(ride.session.SentTo<NotifyUnboard>(cTo)[0]->RiderId == ride.Passenger);
+    }
     // The horse is the host's again: its passenger's game moves it no more than before.
     ReferencesMoveRequest moved;
     moved.Updates[ride.Horse] = {};

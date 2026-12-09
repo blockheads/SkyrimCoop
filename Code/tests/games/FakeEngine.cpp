@@ -891,7 +891,7 @@ void FakeEngine::StopRiding(uint32_t aRider, uint32_t aMode, uint32_t aFrames) n
     }
     // 40352: sit state 4, ActionActivate (with no clip of the ride's left, the default state; a copy hears it; refused
     // mid get-on), then forced: sit state 0 with no action, FinishDismount (38696: the flag off both), Detach.
-    if (!Actors.at(aRider).Copy && !LeftInGetOnPose.contains(aRider))
+    if (!Actors.at(aRider).Copy && !LeftInGetOnPose.contains(aRider) && !RefuseForcedExit)
     {
         SetSitState(aRider, ::ReplayState::kSitWantsToStand);
         ActionEvent exit;

@@ -12,6 +12,7 @@
 #include <mounts/RidePart.h>
 
 #include <algorithm>
+#include <utility>
 
 HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostHolds& aHolds) noexcept
     : m_network(aNetwork)
@@ -116,13 +117,17 @@ void HostRides::EndRide(uint32_t aMountId, uint32_t aRiderId, bool aRelease) noe
     if (!pSeats)
         return;
     pSeats->Rider = 0;
-    pSeats->Passengers.clear();
+    const auto cPassengers = std::exchange(pSeats->Passengers, {});
     NotifyDismount notify;
     notify.RiderId = aRiderId;
     notify.MountId = aMountId;
     if (const auto cLeft = m_left.extract(aMountId); !cLeft.empty())
         notify.Whereabouts = cLeft.mapped();
     m_players.SendToAll(notify);
+    // Its passengers' games take them off at NotifyDismount; their copies, whose forced exit may never replay, as for
+    // an unboard (a copy left linked reads the horse freed once it is deleted: mounts.md).
+    for (const uint32_t cPassenger : cPassengers)
+        SendUnboard(cPassenger, aMountId, m_characters.OwnerOf(cPassenger));
     if (aRelease)
         m_holds.Release(aMountId);
 }

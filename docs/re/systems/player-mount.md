@@ -116,11 +116,25 @@ other games: the Ride part -> SeatOnMount (sit state 3, 41533), once the horse i
 driver's Detach -> DismountRequest, its hold dropped -> the ride over: NotifyDismount to all
   a passenger's game: its player gets off too (no hold is passed on, 2026-12-09; until then the first passenger
   drove on: TakeOwnership + PlayerTakeReins)
+  the others: NotifyUnboard for each passenger (its forced stop may give its copy no exit to replay)
 passenger's Detach -> UnboardRequest -> NotifyUnboard to the others
 NotifyUnboard: the rider's copy still on that horse -> ActorEndRide (its owner's ride may end with no exit clip,
   38705/40352: mounts.md); a pending board dropped
 any Detach -> the driver still on holds the slot again (KeepDriverOn)
 ```
+
+**A passenger's copy left on a deleted horse (host crash, duo 2026-12-09, read in IDA).** `SeatRider` (40358) has
+the mount's graph manager attach the rider's (`AttachSyncedManager` 63365) with the mount's own bound channels (Speed
+and the rest, each holding the mount's `Actor*` raw) and two copy channels: the rider's graph update (63358) polls
+them every frame. Only `MountInteraction::UnbindGraphs` (40354, vfunc 0x48, from `Detach` 41539) undoes it, and it
+needs the mount by its handle. A deleted horse ends only the interaction its own `ExtraInteraction` names
+(`EndMountInteraction` 41535 from Predestroy): its one slot, the first rider's. A passenger's `MountInteraction` lives
+only on the passenger. The passenger's own game takes its player off with `StopRidingQuick` (38705 mode 2), whose
+`ActionActivate` its copy may never replay (no `ActorFinishDismount` for it in the host's last 10 s), so the host's
+copy stayed linked; the horse deleted, its update read the freed horse in `ActorSpeedChannel::Read` (42767 ->
+37933, `[Actor+0xF8]` the quarantine's poison). Built: the host's ride end sends `NotifyUnboard` for each passenger
+to the other games (`HostRides::EndRide`), which ends a copy still on it (`ActorEndRide`). Flow: "The driver gets
+off, the passenger's exit unseen" (the fake's `RefuseForcedExit`). Measured with it (duo, 4 passing runs of 5): at each `NotifyUnboard` the host's copy was still on the horse at sit state 3, so every such ride end left it linked, not only some. Not read: why the copy misses the exit action.
 
 Not built: passengers carried by a party travel (only the driver's horse is, `CarryMountTo`).
 

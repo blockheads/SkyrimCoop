@@ -2,3 +2,26 @@ time	op	id	rva	item
 2026-12-09T15:16:59Z	read	42838	0x7cd430	{"name": "KillActorHandler::Handle"}
 2026-12-09T15:16:59Z	read	38617	0x6cc930	{"name": "Actor::DeferKill"}
 2026-12-09T15:33:15Z	read		0x663860	{"name": "sub_140663730"}
+2026-12-09T21:21:40Z	read	39558	0x701340	{"name": "sub_140701340"}
+2026-12-09T21:21:40Z	read	37933	0x6adea0	{"name": "Actor::AnimationChannelsFrozen"}
+2026-12-09T21:21:50Z	read	39559	0x701360	{"name": "HighProcessData::AnimationChannelsFrozen"}
+2026-12-09T21:21:51Z	read	42767	0x7c6a10	{"name": "ActorSpeedChannel::Read"}
+2026-12-09T21:22:01Z	read	38330	0x6c0890	{"name": "BSTAnimationGraphDataChannel_Actor_float_ActorSpeedChannel_::PollChannelUpdateImpl"}
+2026-12-09T21:22:13Z	read		0x6b05ab	{"name": "IAnimationGraphManagerHolder::Func7_37982"}
+2026-12-09T21:22:23Z	read		0x6b0733	{"name": "IAnimationGraphManagerHolder::Func10_37984"}
+2026-12-09T21:22:42Z	read		0x789959	{"name": "RunOneActorAnimationUpdateJob"}
+2026-12-09T21:22:46Z	read		0x2fdf4b	{"name": "TESObjectREFR::sub_20123"}
+2026-12-09T21:23:13Z	read	40358	0x73d5e0	{"name": "MountInteraction::SeatRider"}
+2026-12-09T21:23:24Z	read	63365	0xbc0e70	{"name": "BSAnimationGraphManager__AttachSyncedManager"}
+2026-12-09T21:23:32Z	read	40356	0x73d300	{"name": "MountInteraction::Update"}
+2026-12-09T21:23:41Z	read	41531	0x78cce0	{"name": "MountInteraction::StopRiding"}
+2026-12-09T21:24:37Z	read	41539	0x78d610	{"name": "RefrInteraction_Detach"}
+2026-12-09T21:24:54Z	read		0x738690	{"name": "sub_140738640"}
+2026-12-09T21:24:59Z	read		0x73d190	{"name": "MountInteraction::Func9_40354"}
+2026-12-09T21:25:07Z	name		0x73d190	{"addr": "0x14073D190", "name": "MountInteraction::UnbindGraphs"}
+2026-12-09T21:25:11Z	comment		0x73d190	{"addr": "0x14073D190", "comment": "40354 MountInteraction vfunc 0x48 (from Detach 41539): the rider's graph manager detached from the mount's (DetachSyncedManager) and the interaction's copy channels (+0x20) released. Needs the mount by its handle (+0x10): a mount deleted first leaves the rider's graph bound to its channels (keep-corpse crash 2026-12-09)."}
+2026-12-09T21:25:11Z	comment		0x73d8b2	{"addr": "0x14073d8b2", "comment": "The mount's manager attaches the rider's with the mount's own bound channels (Speed etc, actor = the mount) plus the two copy channels: the rider's graph update polls the mount Actor* raw until UnbindGraphs (40354)."}
+2026-12-09T21:25:11Z	comment	39558	0x701340	{"addr": "0x140701340", "comment": "39558 by the crash log's ID (its +0x20 is HighProcessData::AnimationChannelsFrozen's first read, [process+0x10]). Not on the path itself: a getter of process+0x10 -> +0x440."}
+2026-12-09T21:25:11Z	comment	39559	0x701360	{"addr": "0x140701360", "comment": "rcx = the actor's AIProcess (Actor+0xF8). 0xDBDB... here = the Actor was freed: seen polling a deleted mount's Speed channel bound into its rider's graph (40358/40354)."}
+2026-12-09T21:26:35Z	comment	41535	0x78d0d0	{"addr": "0x14078d0d0", "comment": "A deleted mount ends only the interaction its own ExtraInteraction names (its one slot, the first rider linked, 12074): a second rider (a SkyrimCoop passenger) keeps its MountInteraction and its graph bound to the mount's channels (40354 never runs): the 2026-12-09 use after free."}
+2026-12-09T21:30:52Z	comment	40216	0x738640	{"addr": "0x140738640", "comment": "Not on the mount path: read by a wrong vtable address while looking for MountInteraction vfunc 0x48 (a constructor of a float table)."}
