@@ -7,7 +7,7 @@
 #include <items/PartyItems.h>
 #include <combat/HostAggro.h>
 #include <combat/HostTraps.h>
-#include <combat/HostTakeBacks.h>
+#include <copy/HandOver/HostTakeBacks.h>
 #include <physics/IBodyBridge.h>
 #include <physics/BodyService.h>
 #include <crime/CrimeService.h>

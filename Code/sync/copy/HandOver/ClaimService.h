@@ -1,6 +1,6 @@
 #pragma once
 
-#include <characters/Lease.h>
+#include <copy/HandOver/Lease.h>
 #include <core/ActorProof.h>
 #include <core/Listen.h>
 #include <Structs/CharacterMessages.h>

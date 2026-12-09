@@ -372,9 +372,7 @@ FILE_TAGS = {
     "Code/sync/characters/CharacterServiceLooks": {"ai", "animation", "cells", "combat", "dialogue", "movement", "spawn"},
     "Code/sync/characters/CharacterServicePlacement": {"ai", "animation", "cells", "combat", "dialogue", "movement", "spawn"},
     "Code/sync/characters/CharacterServiceSpawn": {"ai", "animation", "cells", "combat", "dialogue", "movement", "spawn"},
-    "Code/sync/characters/ClaimService": {"kill-move", "physics", "spawn"},
     "Code/sync/characters/HostCharacters": {"cells", "movement", "spawn"},
-    "Code/sync/characters/HostClaims": {"kill-move", "physics", "spawn"},
     "Code/sync/characters/HostRecords": {"join"},
     "Code/sync/characters/IActorIdentity": {"core"},
     "Code/sync/characters/OwnerPlaceComponent": {"cells", "movement", "spawn"},
@@ -387,13 +385,18 @@ FILE_TAGS = {
     "Code/sync/combat/GuestTraps": {"combat", "traps"},
     "Code/sync/combat/HitRules": {"combat", "values"},
     "Code/sync/combat/HostAggro": {"aggro", "combat", "party-aggro"},
-    "Code/sync/combat/HostTakeBacks": {"combat", "kill-move", "physics"},
     "Code/sync/combat/HostTraps": {"combat", "traps"},
     "Code/sync/combat/IActorCombat": {"core"},
-    "Code/sync/combat/KillMoveService": {"combat", "kill-move"},
     "Code/sync/combat/PartyThreat": {"aggro", "combat", "party-aggro"},
     "Code/sync/combat/TrapEvents": {"combat", "traps"},
     "Code/sync/combat/TrapRules": {"combat", "traps"},
+
+    # Code/sync/copy
+    "Code/sync/copy/HandOver/ClaimService": {"kill-move", "physics", "spawn"},
+    "Code/sync/copy/HandOver/HostClaims": {"kill-move", "physics", "spawn"},
+    "Code/sync/copy/HandOver/HostTakeBacks": {"combat", "kill-move", "physics"},
+    "Code/sync/copy/KillMoves": {"combat", "kill-move"},
+    "Code/sync/copy/HandOver/Lease": {"kill-move", "physics", "spawn"},
 
     # Code/sync/core
     "Code/sync/core/CharacterRecords": {"join"},

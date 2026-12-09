@@ -1,11 +1,11 @@
-#include <combat/KillMoveService.h>
+#include <copy/KillMoves.h>
 
 #include <ports/IActorBridge.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
 #include <animation/ReplayState.h>
 #include <Structs/CharacterMessages.h>
-#include <characters/ClaimService.h>
+#include <copy/HandOver/ClaimService.h>
 #include <core/SessionIds.h>
 #include <Structs/ActionEvent.h>
 #include <core/World.h>
