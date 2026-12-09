@@ -134,7 +134,7 @@ engine names are port arguments (`IHostEngine::TransferContainer(const Container
 |---|---|---|
 | `ActorName` | NotifyActorName | characters |
 | `HoldMember` | (none: a field of Claim) | characters |
-| `Claim` | HoldRequest, NotifyHold, NotifyHoldRefused | actorstate, characters, combat, mounts |
+| `Claim` | HoldRequest, NotifyHold | actorstate, characters, combat, mounts |
 | `ActorGiveBack` | ActorGiveBackRequest, NotifyActorGiveBack | characters, combat |
 | `Record` | RecordRequest, NotifyRecord | characters, core |
 | `RecordAsk` | RecordAskRequest, NotifyRecordAsk | characters, core |

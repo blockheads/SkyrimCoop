@@ -454,25 +454,25 @@ SCENARIO("A hold gives back only what its own hold holds, and a repeat of a runn
         guardId = *Utils::GetSessionIdByFormId(pair.copy);
         const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
         REQUIRE(cPlayer);
-        first = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 1, {{guardId, true}});
-        second = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 2, {{guardId, true}});
+        first = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 1, {{guardId, true}});
+        second = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 2, {{guardId, true}});
     });
     CHECK(first.GetState() == Hold::State::kPending);
     CHECK(second.GetState() == Hold::State::kEnded);
     pair.party.Until([&] { return first.GetState() == Hold::State::kHeld; }, "the host grants the first");
-    CHECK(first.Taken());
+    CHECK((first.GetState() == Hold::State::kHeld));
     CHECK(!pair.guest.Actors.at(pair.guard).Copy); // the guard is the guest's own
 
-    // Let go: the guard is the host's again, and the same pair can be borrowed anew.
+    // Let go: the guard is the host's again, and the same pair can be asked for anew.
     pair.party.As(guest, [&] { first = {}; });
     pair.party.Until([&] { return pair.guest.Actors.at(pair.copy).Copy && !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
-    pair.party.As(guest, [&] { second = holds.Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 3, {{guardId, true}}); });
+    pair.party.As(guest, [&] { second = holds.Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 3, {{guardId, true}}); });
     pair.party.Until([&] { return second.GetState() == Hold::State::kHeld; }, "a new hold on the same pair is granted");
 
     // The guest leaves: what outlives the session reads ended, with nothing taken.
     pair.party.Leave(guest);
     CHECK(second.GetState() == Hold::State::kEnded);
-    CHECK_FALSE(second.Taken());
+    CHECK_FALSE((second.GetState() == Hold::State::kHeld));
 }
 
 SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a copy, a held copy, none", "[combat][pair-hold][ownership]")
@@ -494,17 +494,17 @@ SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a cop
         const auto cOwned = Side(pair.guest).Own(cNew);
         REQUIRE(cOwned);
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
-        CHECK(pair.party.Guest().ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *cOwned, 1, {{cGuardId, true}}).GetState() ==
+        CHECK(pair.party.Guest().ctx().at<HoldService>().Ask(Payloads::Hold::kKillMove, *cOwned, 1, {{cGuardId, true}}).GetState() ==
               Hold::State::kEnded);
     });
 
     // Taken by a hold, the sides swap in both games.
     Hold hold;
     pair.party.As(pair.party.Guest(), [&] {
-        hold = pair.party.Guest().ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1,
+        hold = pair.party.Guest().ctx().at<HoldService>().Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1,
                                                                    {{*Utils::GetSessionIdByFormId(pair.copy), true}});
     });
-    pair.party.Until([&] { return hold.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's while the hold holds");
+    pair.party.Until([&] { return (hold.GetState() == Hold::State::kHeld) && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's while the hold holds");
     CHECK(Side(pair.guest).Own(pair.copy));
     CHECK(Side(pair.host).Copy(pair.guard));
     CHECK(Side(pair.host).Copy(pair.guard)->FormId() == pair.guard);
@@ -526,19 +526,18 @@ SCENARIO("A hold holds exactly the actors it names: its own actor stays free for
         for (const uint32_t cCopy : pair.guest.CopiesOf(kGuard))
         {
             const uint32_t cId = *Utils::GetSessionIdByFormId(cCopy);
-            (first.GetState() == Hold::State::kEnded ? first : second) = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, cCopy, {{cId, true}});
+            (first.GetState() == Hold::State::kEnded ? first : second) = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, cCopy, {{cId, true}});
         }
     });
     pair.party.Until([&] { return first.GetState() == Hold::State::kHeld && second.GetState() == Hold::State::kHeld; }, "both are granted");
-    CHECK(first.Taken());
-    CHECK(second.Taken());
+    CHECK((first.GetState() == Hold::State::kHeld));
+    CHECK((second.GetState() == Hold::State::kHeld));
     pair.party.Until([&] { return pair.host.Actors.at(pair.guard).Copy && pair.host.Actors.at(other).Copy; }, "both guards are the guest's");
 }
 
-SCENARIO("A hold asked again while its last is still going back is answered", "[pair-hold][hold]")
+SCENARIO("A hold asked again right after its last was let go is granted: the end goes first", "[pair-hold][hold]")
 {
-    // A hold's tick tells two asks of one actor apart: the host answers the new one (its member still held or on its
-    // way back: refused), where it once took it for the old one and answered nothing.
+    // A hold's tick tells two asks of one actor apart, and letting go is one message ahead of the new ask.
     GuardPair pair;
     World& guest = pair.party.Guest();
     auto& holds = guest.ctx().at<HoldService>();
@@ -546,64 +545,18 @@ SCENARIO("A hold asked again while its last is still going back is answered", "[
     Hold first, second;
     pair.party.As(guest, [&] {
         guardId = *Utils::GetSessionIdByFormId(pair.copy);
-        first = holds.Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{guardId, true}});
+        first = holds.Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{guardId, true}});
     });
     pair.party.Until([&] { return first.GetState() == Hold::State::kHeld; }, "the host grants the first");
     pair.party.As(guest, [&] {
         first = {};
-        second = holds.Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 2, {{guardId, true}});
+        second = holds.Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 2, {{guardId, true}});
     });
     pair.party.Until([&] { return second.GetState() != Hold::State::kPending; }, "the host answers the second");
-    CHECK(second.GetState() == Hold::State::kRefused);
-    CHECK(second.Refusal() == Payloads::Hold::kHeld);
-    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the first's guard is back with the host");
-}
-
-SCENARIO("A hold given back with its feature's message sends it first, after the next update", "[pair-hold][hold]")
-{
-    GuardPair pair;
-    World& guest = pair.party.Guest();
-    Hold hold;
-    pair.party.As(guest, [&] {
-        const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
-        hold = guest.ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true}});
-    });
-    pair.party.Until([&] { return hold.GetState() == Hold::State::kHeld; }, "the host grants it");
-    pair.party.Until([&] { return hold.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's, a copy on the host");
-    int sent = 0;
-    bool backBefore = true;
-    pair.party.As(guest, [&] {
-        std::move(hold).Return([&] {
-            ++sent;
-            backBefore = !pair.host.Actors.at(pair.guard).Copy;
-        });
-    });
-    CHECK(sent == 0); // its graph's next update first
-    CHECK(hold.GetState() == Hold::State::kEnded);
-    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
-    CHECK(sent == 1);
-    CHECK_FALSE(backBefore);
-}
-
-SCENARIO("A hold the host ended itself is let go with nothing sent", "[pair-hold][hold]")
-{
-    // A ride the host ends (its rider gone: NotifyDismount, then its own release) is not given back by its holder.
-    GuardPair pair;
-    World& guest = pair.party.Guest();
-    Hold hold;
-    pair.party.As(guest, [&] {
-        const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
-        hold = guest.ctx().at<HoldService>().Borrow(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{cGuardId, true}});
-    });
-    pair.party.Until([&] { return hold.GetState() == Hold::State::kHeld; }, "the host grants it");
-    pair.party.Until([&] { return hold.Taken() && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's, a copy on the host");
-    pair.party.As(guest, [&] { std::move(hold).Forget(); });
-    CHECK(hold.GetState() == Hold::State::kEnded);
-    int frames = 0;
-    pair.party.Until([&] { return ++frames > 60; }, "a moment passes");
-    CHECK(pair.host.Actors.at(pair.guard).Copy); // still the guest's: nothing given back
-    pair.party.Leave(guest);
-    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the host takes it back itself");
+    CHECK(second.GetState() == Hold::State::kHeld);
+    pair.party.Until([&] { return pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's again");
+    pair.party.As(guest, [&] { second = {}; });
+    pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "let go, the guard is back with the host");
 }
 
 SCENARIO("A hold let go before the host's answer does not swallow a new ask", "[pair-hold][hold]")
@@ -615,8 +568,8 @@ SCENARIO("A hold let go before the host's answer does not swallow a new ask", "[
     pair.party.As(guest, [&] {
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
         const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
-        (void)holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 1, {{cGuardId, true}}); // let go at once, pending
-        second = holds.Borrow(Payloads::Hold::kKillMove, *cPlayer, 2, {{cGuardId, true}});
+        (void)holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 1, {{cGuardId, true}}); // let go at once, pending
+        second = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 2, {{cGuardId, true}});
     });
     CHECK(second.GetState() == Hold::State::kPending);
     pair.party.Until([&] { return second.GetState() != Hold::State::kPending; }, "the host answers it");

@@ -6,7 +6,6 @@
 
 #include <functional>
 #include <unordered_map>
-#include <unordered_set>
 
 struct HostRouter;
 struct HostCharacters;
@@ -14,7 +13,8 @@ struct HostCharactersGame;
 struct HostPlayers;
 
 // Action holds (one-simulator.md, "Action holds"): one game holds the actors an action involves, all or none; an
-// actor is in one hold at a time. A taken member is the holder's game's until given back; a locked one keeps its owner.
+// actor is in one hold at a time. A taken member is the holder's game's until the hold ends (every game follows:
+// HandOverService); a locked one keeps its owner.
 struct HostHolds
 {
     using ConnectionId_t = Net::ConnectionId_t;
@@ -37,14 +37,8 @@ struct HostHolds
     void SetRule(uint8_t aKind, Rule aRule) noexcept { m_rules[aKind] = std::move(aRule); }
     // The holder's game of a hold on aActorId, or 0.
     [[nodiscard]] ConnectionId_t HolderOf(uint32_t aActorId) const noexcept;
-    // Its hold passes to aTo's game for aForId, the same members (a passenger driving on). False if not held.
-    bool PassOn(uint32_t aActorId, ConnectionId_t aTo, uint32_t aForId) noexcept;
     // aActorId's hold ends at once, with no holder's word (its rider gone).
     void Release(uint32_t aActorId) noexcept;
-    // Given back, not yet taken by the host's game (its copy still running the holder's ops): held by nobody meanwhile.
-    [[nodiscard]] bool Returning(uint32_t aActorId) const noexcept { return m_returning.contains(aActorId); }
-    // The host's game took it back.
-    void Taken(uint32_t aActorId) noexcept { m_returning.erase(aActorId); }
     // The live holds, to a game that just got their actors' spawns (a joiner's replays go by them).
     void SendHolds(ConnectionId_t aPlayer) const noexcept;
     // Its holds end, every member back.
@@ -58,11 +52,8 @@ private:
     void OnHoldKill(const HoldKillRequest& acRequest, ConnectionId_t aSender) noexcept;
     void Refuse(const HoldRequest& acRequest, uint8_t aReason) noexcept;
     void Grant(Payloads::Hold aHold, ConnectionId_t aTo) noexcept;
-    // The hold is over, every member back: by its holder's word (where it left them), or the host's own.
-    void End(uint32_t aHoldId, const std::vector<HoldLeft>& acLeft) noexcept;
-    // aTo's game may hold it: it is aTo's already, or the host's game could take it back (Holdable).
-    [[nodiscard]] bool Takeable(uint32_t aActorId, ConnectionId_t aTo) const noexcept;
-    void Ended(const Payloads::Hold& acHold) noexcept;
+    // The hold is over, every member back: by its holder's word, or the host's own.
+    void End(uint32_t aHoldId) noexcept;
 
     struct Held
     {
@@ -76,6 +67,5 @@ private:
     std::unordered_map<uint8_t, Rule> m_rules;
     std::unordered_map<uint32_t, Held> m_holds;      // by hold id
     std::unordered_map<uint32_t, uint32_t> m_inHold; // member -> hold id
-    std::unordered_set<uint32_t> m_returning;
     uint32_t m_lastHoldId = 0;
 };

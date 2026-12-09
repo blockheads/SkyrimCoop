@@ -163,7 +163,6 @@
     X(NotifyRecordAsk) \
     X(NotifyHoldEnd) \
     X(NotifyHold) \
-    X(NotifyHoldRefused) \
     X(NotifyStealthEye) \
     X(NotifyLeash)                 \
     X(NotifyBodyStates) \

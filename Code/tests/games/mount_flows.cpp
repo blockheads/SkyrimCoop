@@ -628,45 +628,17 @@ TEST_CASE("A guest joining while a passenger rides sees it seated on the horse",
     CHECK(late.MountSlots.at(cLateHorse) == driver);
 }
 
-TEST_CASE("The driver gets off: the passenger drives, the horse its game's", "[mounts][passengers]")
+TEST_CASE("The driver gets off: the ride is over, the passenger off too, the horse the host's still", "[mounts][passengers]")
 {
+    // One hold a horse, its first rider's: a passenger has none, and none is passed on.
     Passenger ride;
-    CHECK_FALSE(ride.guest.PlayerSteers(ride.guestHorse));
     ride.party.As(ride.party.Host(), [&] { ride.host.StartDismount(FakeEngine::kPlayer); });
-    ride.party.Until([&] { return Owns(ride.party.Guest(), ride.guestHorse) && ride.host.IsActorCopy(ride.horse); },
-                     "the passenger's game owns the horse");
-    // The host's copy finishes its exit here after the horse changed hands: the horse is left in that pair (duo).
-    ride.party.As(ride.party.Guest(), [&] { ride.guest.EndRide(ride.hostOnGuest); });
-    ride.party.Until([&] { return ride.guest.PlayerSteers(ride.guestHorse); }, "the passenger steers it",
-                     [&] { return std::format("slot {} reins {} synced {}", ride.guest.MountSlots.size(), ride.guest.Reins.size(),
-                                              ride.guest.Synced(ride.guestHorse)); });
-    // Its game adopted the ride the host passed on (HoldService::Adopt).
-    ride.party.As(ride.party.Guest(), [&] { CHECK(ride.party.Guest().ctx().at<MountService>().RiddenMount() == Utils::GetSessionIdByFormId(ride.guestHorse)); });
-    // The new driver's copy rides its seat too: placed by its snapshots it shook on the saddle (the duo, 2026-11-17).
-    const uint32_t cMovements = ride.host.Actors.at(ride.guestOnHost).Movements;
-    const auto cStart = GameClock::Now();
-    while (GameClock::Now() - cStart < std::chrono::milliseconds(600))
-    {
-        ride.party.As(ride.party.Guest(), [&] { ride.guest.Actors.at(FakeEngine::kPlayer).Position[0] += 5.f; });
-        ride.party.Frame();
-    }
-    CHECK(ride.host.Actors.at(ride.guestOnHost).Movements == cMovements);
-    // The host's copy of it stays on (seated already) and the horse names it there.
-    CHECK(ride.host.GetActorMount(ride.guestOnHost) == ride.horse);
-    CHECK(ride.host.MountSlots.at(ride.horse) == ride.guestOnHost);
-
-    ride.party.As(ride.party.Guest(), [&] { ride.guest.StartDismount(FakeEngine::kPlayer); });
-    ride.party.Until([&] { return Owns(ride.party.Host(), ride.horse); }, "no passenger left: the host's again");
-}
-
-TEST_CASE("The driver's copy is off before the passenger takes the reins: the passenger keeps steering", "[mounts][passengers]")
-{
-    Passenger ride;
-    // The host's copy finishes its exit before the horse changes hands here.
-    ride.party.As(ride.party.Guest(), [&] { ride.guest.EndRide(ride.hostOnGuest); });
-    ride.party.As(ride.party.Host(), [&] { ride.host.StartDismount(FakeEngine::kPlayer); });
-    ride.party.Until([&] { return ride.guest.PlayerSteers(ride.guestHorse); }, "the passenger steers it");
-    CHECK_FALSE(ride.guest.Synced(ride.guestHorse));
+    ride.party.Until([&] { return !ride.host.IsPlayerMounted() && !ride.guest.IsPlayerMounted(); }, "both players are off");
+    ride.party.Until([&] { return ride.guest.GetActorMount(ride.hostOnGuest) == 0 && ride.host.GetActorMount(ride.guestOnHost) == 0; },
+                     "and both copies");
+    CHECK(Owns(ride.party.Host(), ride.horse));
+    CHECK(ride.guest.IsActorCopy(ride.guestHorse));
+    ride.party.As(ride.party.Guest(), [&] { CHECK(ride.party.Guest().ctx().at<MountService>().RiddenMount() == 0); });
 }
 
 TEST_CASE("A passenger gets off: the driver keeps its horse on both games", "[mounts][passengers]")
@@ -710,14 +682,6 @@ TEST_CASE("A passenger's ride ends with no exit clip: its copy gets off on the d
     ride.party.Until([&] { return ride.host.MountSlots.contains(ride.horse) && ride.host.MountSlots.at(ride.horse) == FakeEngine::kPlayer; },
                      "the host's horse names the host again");
     CHECK(ride.host.PlayerSteers(ride.horse));
-}
-
-TEST_CASE("The driver's ride ends with no exit clip: the passenger drives, the driver's copy off", "[mounts][passengers]")
-{
-    Passenger ride;
-    ride.party.As(ride.party.Host(), [&] { ride.host.EndRide(FakeEngine::kPlayer); });
-    ride.party.Until([&] { return ride.guest.GetActorMount(ride.hostOnGuest) == 0; }, "the guest's copy of the host is off");
-    ride.party.Until([&] { return ride.guest.PlayerSteers(ride.guestHorse); }, "the passenger steers it");
 }
 
 TEST_CASE("A get-on the engine refuses leaves the horse its driver's", "[mounts][passengers]")
@@ -765,39 +729,18 @@ TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "No boarding a horse an NPC rides", "[m
     CHECK_FALSE(guest.IsPlayerMounted());
 }
 
-TEST_CASE("Driver and passenger get off at once: the horse handed to the one already off goes back", "[mounts][passengers]")
+TEST_CASE("Driver and passenger get off at once: the horse is the host's, nobody on it", "[mounts][passengers]")
 {
-    // The host can hand the horse on before the passenger's UnboardRequest arrives (both off within a round trip, or
-    // a horse's death dropping every rider): that game would own a horse nobody rides, for good.
     Passenger ride;
-    // The host's ride ends and its rule hands the horse on; the guest's ride ends and is handled before that arrives.
     ride.party.As(ride.party.Host(), [&] { ride.host.EndRide(FakeEngine::kPlayer); });
     for (int i = 0; i < 3; ++i)
         ride.party.Step(ride.party.Host());
     ride.party.As(ride.party.Guest(), [&] { ride.guest.EndRide(FakeEngine::kPlayer); });
-    ride.party.Until([&] { return Owns(ride.party.Host(), ride.horse) && ride.guest.IsActorCopy(ride.guestHorse); },
-                     "the host owns the horse again, nobody on it", [&] {
-                         return std::format("host owns {} guest owns {}", Owns(ride.party.Host(), ride.horse),
-                                            Owns(ride.party.Guest(), ride.guestHorse));
-                     });
-    CHECK_FALSE(ride.guest.IsPlayerMounted());
-    for (int i = 0; i < 20; ++i)
-        ride.party.Frame();
+    ride.party.Until([&] { return ride.guest.GetActorMount(ride.hostOnGuest) == 0 && ride.host.GetActorMount(ride.guestOnHost) == 0; },
+                     "both copies are off");
     CHECK(Owns(ride.party.Host(), ride.horse));
-}
-
-TEST_CASE("The horse handed to a passenger no longer on it goes back to the host", "[mounts][passengers]")
-{
-    // Its ride ended unheard (a native MoveTo unlinks with no Detach, party-travel.md): no UnboardRequest went out.
-    Passenger ride;
-    ride.party.As(ride.party.Guest(), [&] { ride.guest.Mounts.erase(FakeEngine::kPlayer); });
-    ride.party.As(ride.party.Host(), [&] { ride.host.StartDismount(FakeEngine::kPlayer); });
-    ride.party.Until([&] { return !ride.host.IsPlayerMounted(); }, "the host is off");
-    for (int i = 0; i < 30; ++i)
-        ride.party.Frame();
-    ride.party.Until([&] { return Owns(ride.party.Host(), ride.horse) && ride.guest.IsActorCopy(ride.guestHorse); },
-                     "the horse is the host's again, nobody riding it",
-                     [&] { return std::format("guest owns {}", Owns(ride.party.Guest(), ride.guestHorse)); });
+    CHECK(ride.guest.IsActorCopy(ride.guestHorse));
+    CHECK_FALSE(ride.guest.IsPlayerMounted());
 }
 
 TEST_CASE("A guest joining while a passenger rides along sees both on the horse", "[mounts][passengers][late-ride]")
@@ -827,7 +770,7 @@ TEST_CASE("A guest joining while a passenger rides along sees both on the horse"
         CHECK(cMount == cLateHorse);
 }
 
-TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "The host rides along on the horse a guest drives, then drives it when the guest gets off", "[mounts][passengers]")
+TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "The host rides along on the horse a guest drives; the guest off, the ride is over for both", "[mounts][passengers]")
 {
     party.Agree("the players are present");
     uint32_t horse = 0;
@@ -842,9 +785,7 @@ TEST_CASE_METHOD(PartyOfTwo<MountWorld>, "The host rides along on the horse a gu
     CHECK(Owns(party.Guest(), cHorse));
 
     party.As(party.Guest(), [&] { guest.StartDismount(FakeEngine::kPlayer); });
-    party.Until([&] { return Owns(party.Host(), horse) && host.PlayerSteers(horse); }, "the host drives its horse again",
-                [&] { return std::format("host owns {} slot {} reins {}", Owns(party.Host(), horse), host.MountSlots.contains(horse),
-                                         host.Reins.contains(horse)); });
+    party.Until([&] { return Owns(party.Host(), horse) && !host.IsPlayerMounted(); }, "the horse is the host's again, its player off it");
 }
 
 namespace
@@ -874,8 +815,8 @@ struct HorseParty
 
 SCENARIO("A horse whose copy's stream stops on the host's game is still taken back, and ridden again", "[mounts][holds]")
 {
-    // HostTakeBacks waits for the copy to replay its holder's ops; a copy whose graph stops updating (still loaded)
-    // never gets there. Before, the horse stayed on its way back for good and every later ride was refused.
+    // The host's game takes it as its hold ends, whatever its copy's replay got to: a copy whose graph stopped
+    // updating once left the horse on its way back for good, every later ride refused.
     HorseParty ride;
     ride.GuestRides();
     ride.party.Until([&] { return Owns(ride.party.Guest(), ride.copy) && ride.party.Host().GetGraphStreams().OnStream(ride.horse); },

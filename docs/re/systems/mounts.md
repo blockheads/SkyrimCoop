@@ -152,6 +152,14 @@ the horse's copy on another game
   a ride is an action claim on its horse (`HoldRequest`, `HostCharacters`' ride rule), first rider wins.
 - Measured with it: taken 235 ms after the hand-back, the host's next get-on accepted at the first try (one
   `MountRequest`, against five before).
+- **Since 2026-12-09 there is no hand-back** (`hold-parts.md`): a ride's hold ends like any hold. The rider's game
+  sends `DismountRequest` with where it left the horse, then drops its hold (its unsent graph ops go first); the
+  host's game takes the horse as the hold ends (`HandOverService`), and at `NotifyDismount` puts it where its rider
+  left it and sends the `PairEnd` its copy never played (`ActorEndMountPair`, `MountService::OnNotifyDismount`).
+  Both waits above are gone. Covered by the GameTests flows `[hand-back]` and the mounted fast travel; not yet rerun
+  in Skyrim.
+- **A hold is never passed on** (2026-12-09): the first rider holds the horse; a passenger has no hold and gets off
+  with its driver (`MountService::OnNotifyDismount`). The paragraph below is how driving on worked until then.
 - **Not for a passenger who drives on** (measured, `party-shares-a-horse`): taken the same way, after its copy ran the
   old driver's `PairEnd` from the stream (`bIsSynced` off 200 ms later), the new driver's horse did not steer, nor after
   the harness's `take_reins` (slot, 40725, `EvaluatePackage`, `PairEnd`). Taken at once without a `PairEnd` it stayed in

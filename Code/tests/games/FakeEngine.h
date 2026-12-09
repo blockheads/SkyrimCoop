@@ -1345,8 +1345,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     // A test's lever: the quick get-on's ActionActivate refused (41530's result 2; what refuses it is not read). Linked
     // already, its rider's link ends at the interaction's next update (40356: a rider not seated).
     bool RefuseQuickSeat = false;
-    // Mounts the player steers: its own get-on's, or a passenger's handed the reins (PlayerTakeReins). Skyrim, probe
-    // 4c: the driver's ride ending leaves the horse on the driver's package, the passenger steering nothing.
+    // Mounts the player steers: its own get-on's (OnMountStarted, 40725).
     std::map<uint32_t, uint32_t> Reins;
     [[nodiscard]] bool PlayerSteers(uint32_t aMount) const
     {
@@ -2381,13 +2380,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     }
     size_t PlayerPairEnds = 0;
     bool PlayerSitOnMountQuick(const CopyActor& acMount) noexcept override;
-    void PlayerTakeReins(const OwnedActor& acMount) noexcept override
-    {
-        const uint32_t cMount = acMount.FormId();
-        ActorEndMountPair(cMount); // SkyrimBridge::PlayerTakeReins sends PairEnd too
-        MountSlots[cMount] = kPlayer;
-        Reins[cMount] = kPlayer;
-    }
     bool IsPlayerAlive() const noexcept override { return !Actors.at(kPlayer).Dead; }
     float GetPlayerActorValue(uint32_t aIndex) const noexcept override { return GetActorValue(kPlayer, aIndex); }
     uint32_t GetDifficulty() const noexcept override { return Difficulty; }

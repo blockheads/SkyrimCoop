@@ -77,8 +77,6 @@ private:
     void LeaveBoard() noexcept;
     // Our rides the host refused or ended leave; our player off a refused one.
     void RunRides() noexcept;
-    // A ride granted to our rider with no ask (a passenger handed the reins): ours to steer, or given back if off it.
-    void AdoptRide(const NotifyMount& acMessage) noexcept;
     std::vector<uint32_t> ApplyRide(uint32_t aId, const std::string& acBytes) noexcept;
     // Our player off a ride the host refused or ended, once its get-on is over.
     // Our player's own ride on that mount still runs: a copy's link onto it waits (m_heldRides).

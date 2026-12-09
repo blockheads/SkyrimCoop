@@ -57,11 +57,9 @@ void HostRides::OnDismount(const DismountRequest& acRequest, ConnectionId_t aSen
         spdlog::warn("HostRides: {:x} took {:x} off {:x}, which it cannot", aSender, acRequest.RiderId, acRequest.MountId);
         return;
     }
-    // A passenger drives on at once; else the rider's game's give-back (HostHolds) follows this.
-    if (HandOver(acRequest.MountId))
-        SendUnboard(acRequest.RiderId, acRequest.MountId, aSender);
-    else
-        EndRide(acRequest.MountId, acRequest.RiderId, false);
+    // Its hold's end follows this, and ends the ride: where a guest's game left the mount goes out with it.
+    if (aSender != m_players.Host())
+        m_left[acRequest.MountId] = acRequest.Whereabouts;
 }
 
 void HostRides::OnBoard(const BoardRequest& acRequest, ConnectionId_t aSender) noexcept
@@ -105,28 +103,6 @@ void HostRides::SendUnboard(uint32_t aRiderId, uint32_t aMountId, ConnectionId_t
     m_players.SendToOthers(notify, aSender, Net::kReliable);
 }
 
-bool HostRides::HandOver(uint32_t aMountId) noexcept
-{
-    RideSeats* pSeats = m_characters.SeatsOf(aMountId);
-    if (!pSeats)
-        return false;
-    auto& passengers = pSeats->Passengers;
-    while (!passengers.empty())
-    {
-        const uint32_t cNext = passengers.front();
-        passengers.erase(passengers.begin());
-        const ConnectionId_t cOwner = m_characters.OwnerOf(cNext);
-        if (!cOwner)
-            continue;
-        // The ride's hold passes on: its rule sets the rider and tells every game.
-        if (!m_holds.PassOn(aMountId, cOwner, cNext))
-            continue;
-        spdlog::info("HostRides: {:x} drives {:x} now, its game's", cNext, aMountId);
-        return true;
-    }
-    return false;
-}
-
 void HostRides::EndRide(uint32_t aMountId, uint32_t aRiderId, bool aRelease) noexcept
 {
     RideSeats* pSeats = m_characters.SeatsOf(aMountId);
@@ -137,6 +113,8 @@ void HostRides::EndRide(uint32_t aMountId, uint32_t aRiderId, bool aRelease) noe
     NotifyDismount notify;
     notify.RiderId = aRiderId;
     notify.MountId = aMountId;
+    if (const auto cLeft = m_left.extract(aMountId); !cLeft.empty())
+        notify.Whereabouts = cLeft.mapped();
     m_players.SendToAll(notify);
     if (aRelease)
         m_holds.Release(aMountId);
@@ -166,7 +144,7 @@ bool HostRides::RideGranted(uint32_t aRider, const RecordPart& acPart) const noe
 
 void HostRides::Removed(uint32_t aSessionId) noexcept
 {
-    // A rider gone: its first passenger drives, else the mount is the host's again. A passenger gone: off the list.
+    // A rider gone: the mount is the host's again. A passenger gone: off the list.
     std::vector<uint32_t> ridden;
     m_characters.ForEachCharacter([&](uint32_t aMountId, ConnectionId_t, NotifyCharacterSpawn*, RideSeats& aSeats) {
         std::erase(aSeats.Passengers, aSessionId);
@@ -174,8 +152,7 @@ void HostRides::Removed(uint32_t aSessionId) noexcept
             ridden.push_back(aMountId);
     });
     for (const uint32_t cMount : ridden)
-        if (!HandOver(cMount))
-            EndRide(cMount, aSessionId, true);
+        EndRide(cMount, aSessionId, true);
 }
 
 void HostRides::PlayerLeft(ConnectionId_t aPlayer, uint32_t aRider) noexcept
@@ -185,8 +162,7 @@ void HostRides::PlayerLeft(ConnectionId_t aPlayer, uint32_t aRider) noexcept
         if (aOwner == aPlayer && aSeats.Rider)
             ridden.push_back(aMountId);
     });
-    // A mount it rides: its first passenger's, else the host's again, the rider gone.
+    // A mount it rides: the host's again, the rider gone.
     for (const uint32_t cMount : ridden)
-        if (!HandOver(cMount))
-            EndRide(cMount, aRider, true);
+        EndRide(cMount, aRider, true);
 }

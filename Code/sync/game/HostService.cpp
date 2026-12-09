@@ -7,7 +7,6 @@
 #include <items/PartyItems.h>
 #include <combat/HostAggro.h>
 #include <combat/HostTraps.h>
-#include <copy/HandOver/HostTakeBacks.h>
 #include <physics/IBodyBridge.h>
 #include <physics/BodyService.h>
 #include <crime/CrimeService.h>
@@ -172,10 +171,6 @@ void HostService::MakeAuthority() noexcept
     m_pAggro = std::make_unique<HostAggro>(m_world, m_dispatcher, m_world.ctx().at<IActorBridge&>(),
         [this](const auto& acState) { m_pEngine->SetPartyThreats(acState); });
     m_pTraps = std::make_unique<HostTraps>(m_world, m_dispatcher);
-    m_pTakeBacks = std::make_unique<HostTakeBacks>(m_world, m_dispatcher, [this](uint32_t aId) {
-        if (m_pAuthority)
-            m_pAuthority->ActorTaken(aId);
-    });
     HostGame game;
     game.ReadFollowers = [this] { return m_pEngine->ReadFollowers(); };
     game.TakeFollowerOrders = [this] { return m_pEngine->TakeFollowerOrders(); };
@@ -367,7 +362,6 @@ void HostService::MakeAuthority() noexcept
 void HostService::StopHosting() noexcept
 {
     m_pAggro.reset();
-    m_pTakeBacks.reset();
     m_pTraps.reset();
     m_reloadRequested = m_readCheckpoint = m_loadingSave = false;
     m_checkpoint.reset();
@@ -405,8 +399,6 @@ void HostService::OnUpdate(const UpdateEvent& acEvent) noexcept
     UpdateReload();
     if (m_pAggro)
         m_pAggro->Update(acEvent);
-    if (m_pTakeBacks)
-        m_pTakeBacks->Update(acEvent);
 }
 
 // The host's game is the only one that names an NPC for the party; a guest's own quests stay on that guest. An actor the

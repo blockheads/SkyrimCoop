@@ -116,19 +116,6 @@ bool SkyrimBridge::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
     return pPlayer && pMount && pPlayer->SitOnMountQuick(pMount);
 }
 
-void SkyrimBridge::PlayerTakeReins(const OwnedActor& acMount) noexcept
-{
-    BridgeTrail::Record("PlayerTakeReins", acMount.FormId());
-    auto* pPlayer = PlayerCharacter::Get();
-    Actor* pMount = GetActor(acMount.FormId());
-    if (!pPlayer || !pMount)
-        return;
-    pMount->EndMountPair();
-    pMount->HoldRider(pPlayer, true);
-    pPlayer->StartedRiding(pMount);
-    pMount->EvaluatePackageNow();
-}
-
 void SkyrimBridge::HoldPlayerDeathReload(bool aHold) noexcept
 {
     BridgeTrail::Record("HoldPlayerDeathReload", static_cast<uint32_t>(aHold));

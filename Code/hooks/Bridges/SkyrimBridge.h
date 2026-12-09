@@ -239,7 +239,6 @@ public:
     bool PlayerEndsMountPair() noexcept override;
     void PlayerStopRiding() noexcept override;
     bool PlayerSitOnMountQuick(const CopyActor& acMount) noexcept override;
-    void PlayerTakeReins(const OwnedActor& acMount) noexcept override;
     void HoldPlayerDeathReload(bool aHold) noexcept override;
     void RevivePlayer() noexcept override;
     void EndPlayerRagdoll() noexcept override;

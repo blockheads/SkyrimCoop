@@ -148,6 +148,7 @@ std::vector<BodyKey> GuestBodies::Update(uint64_t aTick) noexcept
     std::map<BodyKey, BodyFrame> held;
     auto own = m_engine.TakeOwnBodies(aTick, CopySessions());
     TakeHands(aTick, held, taken);
+    std::erase_if(m_falls, [this](const auto& acFall) { return RagdollSettled(acFall.first); });
 
     // What its bodies touch, recursively (Havok's collision entries: 64648).
     std::vector<BodyKey> mine;

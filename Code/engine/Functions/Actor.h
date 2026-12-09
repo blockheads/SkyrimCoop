@@ -217,7 +217,6 @@ ENGINE_SIGNATURE(40586, void(PlayerCharacter*, bool)); // PlayerCharacter::SetAI
 ENGINE_SIGNATURE(40659, void(PlayerCharacter*, TESFaction*, bool, bool)); // PlayerCharacter::PayFine
 ENGINE_SIGNATURE(40669, uint32_t(PlayerCharacter*, TESForm*)); // PlayerCharacter::GetOwnerFriendship
 ENGINE_SIGNATURE(40696, void(PlayerCharacter*));
-ENGINE_SIGNATURE(40725, void(PlayerCharacter*, Actor** appMount)); // PlayerCharacter::OnMountStarted
 ENGINE_SIGNATURE(41238, void(PlayerCharacter*, float)); // PlayerCharacter::UpdateInCombat
 ENGINE_SIGNATURE(41533, void(Actor*)); // Actor::OnInteractionSeated
 ENGINE_SIGNATURE(42704, void(ActorKnowledge*, CrimeEngine::DetectionState*)); // ActorKnowledge__SetDetectionState

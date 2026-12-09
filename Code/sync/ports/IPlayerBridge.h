@@ -49,9 +49,6 @@ public:
     // Onto a horse another player drives, seated at once: linked (40345, 41532; the horse keeps its driver), then the
     // engine's quick get-on (PutActorOnMountQuick, HorseEnterInstant, no paired clip). False when it refuses.
     virtual bool PlayerSitOnMountQuick(const CopyActor& acMount) noexcept = 0;
-    // A passenger drives now: the horse names it (12074), its get-on's player step (40725: controls, the mount's
-    // EnablePlayerControl 41710) and the horse's package evaluated again (player-mount.md, probe 4c).
-    virtual void PlayerTakeReins(const OwnedActor& acMount) noexcept = 0;
     // In a session a dead player waits for the party instead of loading the last save.
     virtual void HoldPlayerDeathReload(bool aHold) noexcept = 0;
     // Back alive from a real death (docs/design/death.md, "Real death").

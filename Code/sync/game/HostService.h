@@ -35,7 +35,6 @@ struct HostNetwork;
 class IHostEngine;
 struct HostConversation;
 struct HostAggro;
-struct HostTakeBacks;
 struct HostTraps;
 
 /**
@@ -121,7 +120,6 @@ private:
     std::unique_ptr<IHostEngine> m_pEngine;
     std::unique_ptr<HostAggro> m_pAggro;
     // Held actors given back, taken by this game (HostHolds).
-    std::unique_ptr<HostTakeBacks> m_pTakeBacks;
     std::unique_ptr<HostTraps> m_pTraps;
     std::unique_ptr<HostAuthority> m_pAuthority;
     std::unique_ptr<HostNetwork> m_pNetwork;

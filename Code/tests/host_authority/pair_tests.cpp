@@ -35,7 +35,7 @@ TEST_CASE("Kill moves: the first hold on a host NPC holds, the NPC its holder's 
     for (const ConnectionId_t cPlayer : {kHost, kPeer, kOtherPeer})
     {
         // One hold on both: the attacker locked, the wolf taken.
-        const auto cHolds = session.SentTo<NotifyHold>(cPlayer);
+        const auto cHolds = Grants(session, cPlayer);
         REQUIRE(cHolds.size() == 1);
         CHECK(cHolds[0]->ForId == cPeerPlayer);
         CHECK(cHolds[0]->HoldId == 1);
@@ -49,18 +49,18 @@ TEST_CASE("Kill moves: the first hold on a host NPC holds, the NPC its holder's 
     // Another player's kill move on the same wolf within the round trip: refused as held, told to every game.
     session.Outbox.clear();
     session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyHold>(kHost).empty());
-    const auto cRefused = session.SentTo<NotifyHoldRefused>(kOtherPeer);
+    CHECK(Grants(session, kHost).empty());
+    const auto cRefused = Refusals(session, kOtherPeer);
     REQUIRE(cRefused.size() == 1);
     CHECK(cRefused[0]->Reason == Payloads::Hold::kHeld);
-    CHECK(session.SentTo<NotifyHoldRefused>(kHost).size() == 1);
+    CHECK(Refusals(session, kHost).size() == 1);
 
     // The hold let go: both back at once, the wolf the host's again. A wolf killed meanwhile died on the holder's
     // game, as its owner's: the end says only where it is.
     session.Outbox.clear();
-    session.Receive(kOtherPeer, HoldEnded(1, cWolf, 4200)); // not its hold
+    session.Receive(kOtherPeer, HoldEnded(1)); // not its hold
     CHECK(session.SentTo<NotifyHoldEnd>(kHost).empty());
-    session.Receive(kPeer, HoldEnded(1, cWolf, 4200));
+    session.Receive(kPeer, HoldEnded(1));
     const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
     REQUIRE(cEnds.size() == 1);
     REQUIRE(cEnds[0]->Members.size() == 2);
@@ -68,20 +68,12 @@ TEST_CASE("Kill moves: the first hold on a host NPC holds, the NPC its holder's 
     CHECK_FALSE(cEnds[0]->Members[0].Take);
     CHECK(cEnds[0]->Members[1].ActorId == cWolf);
     CHECK(cEnds[0]->Members[1].Take);
-    REQUIRE(cEnds[0]->Left.size() == 1);
-    CHECK(cEnds[0]->Left[0].Tick == 4200);
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
-
-    // On its way back, held by nobody: a kill reported dead settles first.
-    session.Outbox.clear();
-    session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).size() == 1);
-    session.Taken(cWolf);
 
     // Free again: the next hold holds.
     session.Outbox.clear();
     session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyHold>(kHost).size() == 1);
+    CHECK(Grants(session, kHost).size() == 1);
 }
 
 TEST_CASE("Kill moves: crossed kill moves between two players, the host's first hold holds and neither changes owner", "[HostAuthority][holds]")
@@ -93,8 +85,8 @@ TEST_CASE("Kill moves: crossed kill moves between two players, the host's first 
 
     session.Receive(kPeer, Hold(cPeerPlayer, cOtherPlayer, true));
     session.Receive(kOtherPeer, Hold(cOtherPlayer, cPeerPlayer, true));
-    CHECK(session.SentTo<NotifyHold>(kOtherPeer).size() == 1);
-    const auto cRefused = session.SentTo<NotifyHoldRefused>(kOtherPeer);
+    CHECK(Grants(session, kOtherPeer).size() == 1);
+    const auto cRefused = Refusals(session, kOtherPeer);
     REQUIRE(cRefused.size() == 1);
     CHECK(cRefused[0]->ForId == cOtherPlayer);
     CHECK(cRefused[0]->Reason == Payloads::Hold::kHeld);
@@ -110,8 +102,8 @@ TEST_CASE("Kill moves: a hold on an NPC that cannot pair (dead, its graph stoppe
     session.Outbox.clear();
 
     session.Receive(kPeer, Hold(cPeerPlayer, cWolf));
-    CHECK(session.SentTo<NotifyHold>(kPeer).empty());
-    const auto cRefused = session.SentTo<NotifyHoldRefused>(kPeer);
+    CHECK(Grants(session, kPeer).empty());
+    const auto cRefused = Refusals(session, kPeer);
     REQUIRE(cRefused.size() == 1);
     CHECK(cRefused[0]->Reason == Payloads::Hold::kCannotTake);
     CHECK(OwnerSeen(session, cWolf, kPeer) == kHost);
@@ -141,10 +133,9 @@ TEST_CASE("Kill moves: a holder gone gives the NPC back and frees its holds", "[
     REQUIRE(cEnds.size() == 1);
     CHECK(std::ranges::any_of(cEnds[0]->Members, [&](const HoldMember& acMember) { return acMember.ActorId == cWolf && acMember.Take; }));
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
-    session.Taken(cWolf);
     session.Outbox.clear();
     session.Receive(kOtherPeer, Hold(cOtherPlayer, cWolf));
-    CHECK(session.SentTo<NotifyHold>(kHost).size() == 1);
+    CHECK(Grants(session, kHost).size() == 1);
 }
 
 TEST_CASE("Kill moves: a player joining while an NPC is lent gets it, as the host's game has it", "[HostAuthority][holds]")

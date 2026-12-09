@@ -48,7 +48,6 @@
 #include <core/Hosting.h>
 #include <combat/ActorUpkeep.h>
 #include <combat/HostAggro.h>
-#include <copy/HandOver/HostTakeBacks.h>
 #include <combat/HostTraps.h>
 #include <physics/BodyService.h>
 #include <crime/CrimeService.h>

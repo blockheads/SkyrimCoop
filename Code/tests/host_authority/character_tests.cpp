@@ -804,8 +804,7 @@ TEST_CASE("Mounts: getting off gives the horse back to the host", "[HostAuthorit
     DismountRequest dismount;
     dismount.RiderId = cPeerPlayer;
     dismount.MountId = cHorse;
-    // Its rider's last graph update: the host's game takes it once its copy ran that far.
-    const HoldEndRequest giveBack = HoldEnded(1, cHorse, 4242);
+    const HoldEndRequest giveBack = HoldEnded(1);
     session.Receive(kOtherPeer, dismount); // not its rider
     session.Receive(kOtherPeer, giveBack); // nor its holder
     CHECK(session.SentTo<NotifyDismount>(kHost).empty());
@@ -819,8 +818,6 @@ TEST_CASE("Mounts: getting off gives the horse back to the host", "[HostAuthorit
         REQUIRE(session.SentTo<NotifyDismount>(cTo).size() == 1);
         CHECK(session.SentTo<NotifyDismount>(cTo)[0]->MountId == cHorse);
         REQUIRE(session.SentTo<NotifyHoldEnd>(cTo).size() == 1);
-        REQUIRE(session.SentTo<NotifyHoldEnd>(cTo)[0]->Left.size() == 1);
-        CHECK(session.SentTo<NotifyHoldEnd>(cTo)[0]->Left[0].Tick == 4242);
     }
 
     // The host's game moves it again; the rider's no longer does.
@@ -971,8 +968,8 @@ TEST_CASE("Mounts: a horse has one rider; a second getting on within the round t
 
     const HoldRequest second = RideHold(cOtherPlayer, cHorse);
     session.Receive(kOtherPeer, second);
-    REQUIRE(session.SentTo<NotifyHoldRefused>(kOtherPeer).size() == 1);
-    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer)[0]->ForId == cOtherPlayer);
+    REQUIRE(Refusals(session, kOtherPeer).size() == 1);
+    CHECK(Refusals(session, kOtherPeer)[0]->ForId == cOtherPlayer);
     for (const auto cTo : {kHost, kPeer, kOtherPeer})
         CHECK(session.SentTo<NotifyMount>(cTo).empty());
     // Still the first rider's game that moves it.
@@ -988,15 +985,11 @@ TEST_CASE("Mounts: a horse has one rider; a second getting on within the round t
     session.Receive(kPeer, off);
     session.Outbox.clear();
     session.Receive(kOtherPeer, second);
-    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).size() == 1); // still the first's game's
-    session.Receive(kPeer, HoldEnded(1, cHorse));
+    CHECK(Refusals(session, kOtherPeer).size() == 1); // still the first's game's
+    session.Receive(kPeer, HoldEnded(1));
     session.Outbox.clear();
     session.Receive(kOtherPeer, second);
-    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).size() == 1); // not yet the host's game's again
-    session.Taken(cHorse);
-    session.Outbox.clear();
-    session.Receive(kOtherPeer, second);
-    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).empty());
+    CHECK(Refusals(session, kOtherPeer).empty());
     CHECK(session.SentTo<NotifyMount>(kHost).size() == 1);
 }
 
@@ -1032,10 +1025,9 @@ TEST_CASE("Mounts: a rider's character removed gives its horse back", "[HostAuth
 
     // Announced again (a respawn): its old character goes, and the ride with it.
     session.Character(kPeer);
-    session.Taken(cHorse);
     const HoldRequest other = RideHold(cOtherPlayer, cHorse);
     session.Receive(kOtherPeer, other);
-    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).empty());
+    CHECK(Refusals(session, kOtherPeer).empty());
     CHECK(session.SentTo<NotifyMount>(kHost).size() == 1);
 }
 
@@ -1131,7 +1123,7 @@ TEST_CASE("Mounts: no boarding a horse nobody drives, nor for a rider not the se
     CHECK(ride.session.SentTo<NotifyBoard>(kHost).empty());
 }
 
-TEST_CASE("Mounts: the driver gets off and the first passenger drives, the horse its game's", "[HostAuthority][Characters][passengers]")
+TEST_CASE("Mounts: the driver gets off with a passenger aboard: the ride is over, no hold passed on", "[HostAuthority][Characters][passengers]")
 {
     Ride ride;
     ride.Board();
@@ -1140,30 +1132,21 @@ TEST_CASE("Mounts: the driver gets off and the first passenger drives, the horse
     off.RiderId = ride.Driver;
     off.MountId = ride.Horse;
     ride.session.Receive(kPeer, off);
+    ride.session.Receive(kPeer, HoldEnded(1));
     for (const auto cTo : {kHost, kPeer, kOtherPeer})
     {
-        CHECK(ride.session.SentTo<NotifyDismount>(cTo).empty());
-        REQUIRE(ride.session.SentTo<NotifyMount>(cTo).size() == 1);
-        CHECK(ride.session.SentTo<NotifyMount>(cTo)[0]->RiderId == ride.Passenger);
+        REQUIRE(ride.session.SentTo<NotifyDismount>(cTo).size() == 1);
+        CHECK(ride.session.SentTo<NotifyDismount>(cTo)[0]->RiderId == ride.Driver);
+        CHECK(ride.session.SentTo<NotifyHoldEnd>(cTo).size() == 1);
+        CHECK(Grants(ride.session, cTo).empty());
+        CHECK(ride.session.SentTo<NotifyMount>(cTo).empty());
     }
-    // The old driver's copies get off, its ride ended maybe with no exit clip (mounts.md).
-    CHECK(ride.session.SentTo<NotifyUnboard>(kPeer).empty());
-    for (const auto cTo : {kHost, kOtherPeer})
-    {
-        REQUIRE(ride.session.SentTo<NotifyUnboard>(cTo).size() == 1);
-        CHECK(ride.session.SentTo<NotifyUnboard>(cTo)[0]->RiderId == ride.Driver);
-    }
+    // The horse is the host's again: its passenger's game moves it no more than before.
     ReferencesMoveRequest moved;
     moved.Updates[ride.Horse] = {};
     ride.session.Outbox.clear();
     ride.session.Receive(kOtherPeer, moved);
-    CHECK(ride.session.SentTo<NotifyReferencesMove>(kHost).size() == 1);
-
-    // Its own getting off, no passenger left: the host's again.
-    off.RiderId = ride.Passenger;
-    ride.session.Outbox.clear();
-    ride.session.Receive(kOtherPeer, off);
-    CHECK(ride.session.SentTo<NotifyDismount>(kHost).size() == 1);
+    CHECK(ride.session.SentTo<NotifyReferencesMove>(kHost).empty());
 }
 
 TEST_CASE("Mounts: a passenger getting off tells the other games, the horse still ridden", "[HostAuthority][Characters][passengers]")
@@ -1205,11 +1188,12 @@ TEST_CASE("Mounts: a passenger who got off or left drives nothing", "[HostAuthor
     }
     ride.session.Outbox.clear();
     ride.session.Receive(kPeer, off);
+    ride.session.Receive(kPeer, HoldEnded(1));
     CHECK(ride.session.SentTo<NotifyDismount>(kHost).size() == 1);
     CHECK(ride.session.SentTo<NotifyMount>(kHost).empty());
 }
 
-TEST_CASE("Mounts: the driver leaving hands the horse to its passenger; a late joiner hears both", "[HostAuthority][Characters][passengers]")
+TEST_CASE("Mounts: a late joiner hears a ride and its passenger; the driver leaving ends the ride", "[HostAuthority][Characters][passengers]")
 {
     Ride ride;
     ride.Board();
@@ -1234,9 +1218,8 @@ TEST_CASE("Mounts: the driver leaving hands the horse to its passenger; a late j
 
     ride.session.Outbox.clear();
     ride.session.Leave(kPeer);
-    CHECK(ride.session.SentTo<NotifyDismount>(kHost).empty());
-    REQUIRE(ride.session.SentTo<NotifyMount>(kHost).size() == 1);
-    CHECK(ride.session.SentTo<NotifyMount>(kHost)[0]->RiderId == ride.Passenger);
+    CHECK(ride.session.SentTo<NotifyDismount>(kHost).size() == 1);
+    CHECK(ride.session.SentTo<NotifyMount>(kHost).empty());
 }
 
 TEST_CASE("Characters: a player's latest relayed action goes into its record, for the spawns made later", "[HostAuthority][Characters]")

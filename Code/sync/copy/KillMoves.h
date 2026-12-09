@@ -11,6 +11,8 @@
 class IActorBridge;
 struct ActionEvent;
 struct DisconnectedEvent;
+struct NotifyHold;
+struct NotifyHoldEnd;
 struct NotifyHoldKill;
 struct UpdateEvent;
 struct World;
@@ -58,8 +60,10 @@ private:
     std::vector<Swing> m_swings;
 };
 
-// A kill move this game's actor starts on an actor it does not own, as a hold (HoldService::Borrow;
-// docs/re/systems/kill-moves.md). Refused, the pair ends here; done, letting the hold go gives its members back.
+// A kill move this game's actor starts on an actor it does not own, as a hold (HoldService::Ask;
+// docs/re/systems/kill-moves.md). Refused, the pair ends here. Held, its victim's copy killed here is dead on every
+// game (HoldKillRequest) and its ragdoll this game's, physics keeping the hold until it rests.
+// The victim's own game: its actor dies by its holder's word (NotifyHoldKill; ReplayState::WordKills).
 struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept;
@@ -69,6 +73,9 @@ struct KillMoveService
 
 private:
     void OnAction(const ActionEvent& acAction) noexcept;
+    void OnHold(const NotifyHold& acMessage) noexcept;
+    void OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept;
+    void OnHoldKill(const NotifyHoldKill& acMessage) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
 
@@ -80,12 +87,25 @@ private:
         uint32_t VictimId{};
         uint32_t VictimFormId{};
         uint32_t ActionId{};
+        bool DiesHere{}; // its victim's copy dies by its own clip here (ReplayState::ClipKills), while held
+        bool Killed{};   // and did: the host told, its ragdoll this game's
     };
+    // A death of this game's actor on its holder's game, waiting on its own half of the clip.
+    struct Word
+    {
+        uint32_t VictimId{};
+        uint32_t KillerId{};
+        bool Waited{};
+    };
+    // True once the word is done: killed, dead already, or not this game's any more.
+    [[nodiscard]] bool RunWord(Word& aWord) noexcept;
     // The attacker, if that form is still the actor the move began with and this game's.
     [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;
     // True once the move is over here: its hold is let go.
     [[nodiscard]] bool Run(Move& aMove) noexcept;
     void EndPair(const Move& acMove) noexcept;
+    // The move's hold is let go: its victim's copy no longer dies by its clip.
+    void Over(const Move& acMove) noexcept;
     // True once the swing is over: swung or given up.
     [[nodiscard]] bool RunSwing(const PlainSwings::Swing& acSwing) noexcept;
 
@@ -93,5 +113,6 @@ private:
     IActorBridge& m_actorBridge;
     std::vector<Move> m_moves;
     PlainSwings m_swings;
+    std::vector<Word> m_words;
     std::vector<entt::scoped_connection> m_connections;
 };

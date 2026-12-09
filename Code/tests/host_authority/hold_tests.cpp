@@ -4,16 +4,6 @@
 
 namespace
 {
-// Whose game moves aActor: its owner's movement goes to the others.
-bool MovedBy(Session& aSession, uint32_t aActor, ConnectionId_t aMover, ConnectionId_t aWatcher)
-{
-    aSession.Outbox.clear();
-    ReferencesMoveRequest moved;
-    moved.Updates[aActor] = {};
-    aSession.Receive(aMover, moved);
-    return !aSession.SentTo<NotifyReferencesMove>(aWatcher).empty();
-}
-
 // The members a NotifyHoldEnd says are back, a taken one first.
 bool Back(const NotifyHoldEnd& acEnd, uint32_t aActor, bool aTaken)
 {
@@ -33,8 +23,8 @@ TEST_CASE("Holds: all or none: one member held refuses the hold, and a removed m
     session.Receive(kOtherPeer, KillMoveHold(cOtherPlayer, cWolf));
     session.Outbox.clear();
     session.Receive(kPeer, KillMoveHold(cPeerPlayer, cOtherPlayer, true));
-    REQUIRE(session.SentTo<NotifyHoldRefused>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyHoldRefused>(kPeer)[0]->Reason == Payloads::Hold::kHeld);
+    REQUIRE(Refusals(session, kPeer).size() == 1);
+    CHECK(Refusals(session, kPeer)[0]->Reason == Payloads::Hold::kHeld);
 
     // A player in a hold leaves: the hold ends, its other members back (the wolf to the host).
     session.Outbox.clear();
@@ -44,62 +34,28 @@ TEST_CASE("Holds: all or none: one member held refuses the hold, and a removed m
     CHECK(Back(*cEnds[0], cWolf, true));
 }
 
-TEST_CASE("Holds: an end after the hold passed to a passenger is not the holder's word", "[HostAuthority][holds]")
-{
-    Session session;
-    const uint32_t cHorse = session.Character(kHost);
-    const uint32_t cPeerPlayer = session.Character(kPeer);
-    const uint32_t cOtherPlayer = session.Character(kOtherPeer);
-    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
-    BoardRequest board;
-    board.RiderId = cOtherPlayer;
-    board.MountId = cHorse;
-    session.Receive(kOtherPeer, board);
-    session.Outbox.clear();
-
-    // The driver gets off: its passenger's game holds the horse, every game told.
-    DismountRequest off;
-    off.RiderId = cPeerPlayer;
-    off.MountId = cHorse;
-    session.Receive(kPeer, off);
-    const auto cHolds = session.SentTo<NotifyHold>(kHost);
-    REQUIRE(cHolds.size() == 1);
-    CHECK(cHolds[0]->ForId == cOtherPlayer);
-
-    // Its game's end of the first hold, after its last update, comes too late to count.
-    session.Outbox.clear();
-    session.Receive(kPeer, HoldEnded(1, cHorse));
-    session.Receive(kPeer, HoldEnded(2, cHorse)); // nor is the passenger's hold its own
-    CHECK(session.SentTo<NotifyHoldEnd>(kHost).empty());
-    CHECK(MovedBy(session, cHorse, kOtherPeer, kHost));
-}
-
 TEST_CASE("Holds: an older hold's end, or one naming none, is not this hold's", "[HostAuthority][holds]")
 {
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
-    session.Receive(kPeer, HoldEnded(1, cHorse));
-    session.Taken(cHorse);
+    session.Receive(kPeer, HoldEnded(1));
     session.Outbox.clear();
     session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
-    const auto cRide = session.SentTo<NotifyHold>(kHost);
+    const auto cRide = Grants(session, kHost);
     REQUIRE(cRide.size() == 1);
     CHECK(cRide[0]->HoldId == 2);
 
     session.Outbox.clear();
-    session.Receive(kPeer, HoldEnded(1, cHorse));
-    session.Receive(kPeer, HoldEnded(0, cHorse));
+    session.Receive(kPeer, HoldEnded(1));
+    session.Receive(kPeer, HoldEnded(0));
     CHECK(session.SentTo<NotifyHoldEnd>(kHost).empty());
-    session.Receive(kPeer, HoldEnded(2, cHorse, 4242));
+    session.Receive(kPeer, HoldEnded(2));
     const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
     REQUIRE(cEnds.size() == 1);
     CHECK(cEnds[0]->HoldId == 2);
     CHECK(Back(*cEnds[0], cHorse, true));
-    // Where its holder left it, for the host's game to take it from.
-    REQUIRE(cEnds[0]->Left.size() == 1);
-    CHECK(cEnds[0]->Left[0].Tick == 4242);
 }
 
 TEST_CASE("Holds: a horse given back with its rider still marked ends the ride", "[HostAuthority][holds]")
@@ -114,27 +70,9 @@ TEST_CASE("Holds: a horse given back with its rider still marked ends the ride",
     session.Receive(kPeer, HoldEnded(1));
     REQUIRE(session.SentTo<NotifyDismount>(kOtherPeer).size() == 1);
     CHECK(session.SentTo<NotifyDismount>(kOtherPeer)[0]->RiderId == cPeerPlayer);
-    session.Taken(cHorse);
     session.Outbox.clear();
     session.Receive(kOtherPeer, RideHold(cOtherPlayer, cHorse));
-    CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).empty());
-}
-
-TEST_CASE("Holds: a player joining while an actor is on its way back gets the host's copy of it", "[HostAuthority][holds]")
-{
-    Session session;
-    const uint32_t cWolf = session.Character(kHost);
-    const uint32_t cPeerPlayer = session.Character(kPeer);
-    session.Receive(kPeer, KillMoveHold(cPeerPlayer, cWolf));
-    session.Receive(kPeer, HoldEnded(1, cWolf));
-
-    constexpr ConnectionId_t cLate = 4;
-    session.Join(cLate, JoinRequest("Serana"));
-    AnnounceCharacterRequest late;
-    late.SessionId = session.CharacterId(cLate);
-    late.ReferenceId = GameId(0, 0x14);
-    session.Receive(cLate, late);
-    CHECK(std::ranges::any_of(session.SentTo<NotifyCharacterSpawn>(cLate), [&](const auto* apSpawn) { return apSpawn->SessionId == cWolf; }));
+    CHECK(Refusals(session, kOtherPeer).empty());
 }
 
 TEST_CASE("Holds: a member removed ends its hold, its other members back", "[HostAuthority][holds]")
@@ -156,7 +94,7 @@ TEST_CASE("Holds: a member removed ends its hold, its other members back", "[Hos
     // The hold is over: its attacker is free for another.
     session.Outbox.clear();
     session.Receive(kPeer, KillMoveHold(cPeerPlayer, session.Character(kHost)));
-    CHECK(session.SentTo<NotifyHoldRefused>(kPeer).empty());
+    CHECK(Refusals(session, kPeer).empty());
 }
 
 TEST_CASE("Holds: a player joining while a kill move is held hears the hold", "[HostAuthority][holds]")
@@ -173,7 +111,7 @@ TEST_CASE("Holds: a player joining while a kill move is held hears the hold", "[
     late.SessionId = session.CharacterId(cLate);
     late.ReferenceId = GameId(0, 0x14);
     session.Receive(cLate, late);
-    const auto cHolds = session.SentTo<NotifyHold>(cLate);
+    const auto cHolds = Grants(session, cLate);
     REQUIRE(cHolds.size() == 1);
     CHECK(cHolds[0]->ForId == cPeerPlayer);
 }

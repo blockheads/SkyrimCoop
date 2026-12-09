@@ -103,9 +103,6 @@ struct PlayerCharacter : Actor
     static constexpr FormType Type = FormType::Character;
 
     static PlayerCharacter* Get() noexcept;
-    // PlayerCharacter::OnMountStarted (40725), as a get-on ends: camera, controls, the mount's
-    // MovementControllerNPC::EnablePlayerControl (41710), the last ridden horse.
-    void StartedRiding(Actor* apMount) noexcept;
 
     const GameArray<TintMask*>& GetTints() const noexcept;
     // baseTints again from its race's tint layers for its sex, at their default colours (40696, as the race menu).

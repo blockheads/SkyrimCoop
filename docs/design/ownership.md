@@ -37,7 +37,7 @@ places ownership changes, and 75 route data and stay.
    `Actor::Create`. The components (`LocalComponent`, `RemoteComponent`) keep routing data. Why not the components: a
    held copy has neither and no session id but is acted on, and a spawning copy is acted on about 15 times before its
    `RemoteComponent` exists (`CharacterServiceSpawn.cpp:142` to `:207`).
-2. **A token holds a form id only.** `OwnedActor::SessionId()` goes; `HoldService::Borrow` looks the session id up.
+2. **A token holds a form id only.** `OwnedActor::SessionId()` goes; `HoldService::Ask` looks the session id up.
 3. **Owned means "not a copy"**, with or without a session: an offline actor is owned, as `IsLocal()` says today.
    Nothing may start to require a session where it did not.
 4. **The maker is the bridge**: two non-virtual methods on `IActorIdentity` (`Own`, `Copy`), built on its
@@ -61,7 +61,7 @@ places ownership changes, and 75 route data and stay.
 ## The two protocols behind the one rule
 
 ```
-actors: a lease (HoldService::Borrow, HostHolds)      bodies: touch and number (BodyAuthority)
+actors: a lease (HoldService::Ask, HostHolds)      bodies: touch and number (BodyAuthority)
   ask the host, begin at once                             take at the touch, no message of its own
   pending -> held | refused                               AuthSeq / GrabSeq ride the body's own stream
   refused: undo what began                                the newer number wins, the loser is corrected
@@ -108,7 +108,7 @@ As written below, with one change: the test is a GameTests flow (`[ownership]` i
   constructor, `friend class IActorIdentity`.
 - `IActorIdentity`: `[[nodiscard]] std::optional<OwnedActor> Own(uint32_t) const noexcept` and `Copy(...)`, non-virtual,
   from `ActorExists` and `IsActorCopy`.
-- `HoldService::Own` goes; `Borrow` takes `const OwnedActor&` and finds the session id (`Utils::GetSessionIdByFormId`),
+- `HoldService::Own` goes; `Ask` takes `const OwnedActor&` and finds the session id (`Utils::GetSessionIdByFormId`),
   returning an ended lease when there is none.
 - `KillMoveService` and `IActorCombat`'s two converted methods follow.
 - Tests: a `UnitTests` case beside the header (owned, copy, missing actor, a held copy is a copy); `[kill-move]` green.
@@ -145,7 +145,7 @@ the host), and a feature keeps one per action. The first try stopped on five way
 general change to `Hold` or the host's claim rules, with no new message or field:
 
 ```
-HoldService::Borrow(kind, owned actor, tick, targets) -> Hold   claims exactly targets (a kill move names its
+HoldService::Ask(kind, owned actor, tick, targets) -> Hold   claims exactly targets (a kill move names its
                                                                    attacker, locked; a ride its horse alone)
 HoldService::Adopt(kind, owned actor) -> Hold                   a grant this game did not ask for (handed the reins)
 lease.GetState() / Refusal() / Taken()                           as before
@@ -168,6 +168,10 @@ std::move(lease).Forget()                                         the host ended
 - Tests: `[lease]` (exact targets, a re-ask answered, a let-go lease no repeat, `Return(before)`, `Forget`),
   `[mounts][lease]` (back on the horse before it went back; a ride let go before its grant; a retried get-on relinks
   the copy), the handover flows (`Adopt`).
+- **Since 2026-12-09** (`hold-parts.md`): a hold is only a lock. `Adopt`, `AskAgain`, `Return`, `Forget`, `Taken`
+  and `HostHolds::PassOn` are gone: a repeat `Ask` asks again by itself, a hold never changes holder (a passenger
+  gets off with its driver), and dropping the last guard is the one way to let go. A taken member changes games in
+  `HandOverService`, on every game alike.
 
 ### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
 After the hook migration (the `Detour` work) has landed. Built in the form decided below (copy logic in one place) for

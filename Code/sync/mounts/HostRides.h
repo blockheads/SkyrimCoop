@@ -1,5 +1,9 @@
 #pragma once
 
+#include <Values/ActorWhereabouts.h>
+
+#include <unordered_map>
+
 #include <network/ENetInterface.h>
 #include <Messages/MountMessages.h>
 #include <Messages/SessionMessages.h>
@@ -41,25 +45,24 @@ struct HostRides
     [[nodiscard]] bool RideGranted(uint32_t aRider, const RecordPart& acPart) const noexcept;
     // Who rides what, to a game that just got the riders' and mounts' spawns.
     void SendRides(ConnectionId_t aPlayer) const noexcept;
-    // A character gone: a mount it rode goes to its first passenger, else back to the host; a passenger leaves its list.
+    // A character gone: a mount it rode goes back to the host; a passenger leaves its list.
     void Removed(uint32_t aSessionId) noexcept;
     // A player gone: each mount its game holds for its rider aRider goes on the same way.
     void PlayerLeft(ConnectionId_t aPlayer, uint32_t aRider) noexcept;
 
 private:
-    // Its rider got off: its first passenger drives on, else the ride ends (the rider's game gives the mount back).
+    // Its rider got off: where it left the mount is kept for its hold's end, which ends the ride.
     void OnDismount(const DismountRequest& acRequest, ConnectionId_t aSender) noexcept;
     // A player got on a horse another player drives: a passenger, its copy seated on every other game.
     void OnBoard(const BoardRequest& acRequest, ConnectionId_t aSender) noexcept;
     void OnUnboard(const UnboardRequest& acRequest, ConnectionId_t aSender) noexcept;
     // The ride ends, every game told; aRelease: the mount is the host's again at once (its rider gone).
     void EndRide(uint32_t aMountId, uint32_t aRiderId, bool aRelease) noexcept;
-    // The driver is gone: the first passenger drives, the horse its game's. False with no passenger.
-    bool HandOver(uint32_t aMountId) noexcept;
     void SendUnboard(uint32_t aRiderId, uint32_t aMountId, ConnectionId_t aSender) noexcept;
 
     HostNetwork& m_network;
     const HostPlayers& m_players;
     HostCharacters& m_characters;
     HostHolds& m_holds;
+    std::unordered_map<uint32_t, ActorWhereabouts> m_left; // mount -> where its rider's game left it, until its ride ends
 };

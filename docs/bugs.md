@@ -624,7 +624,9 @@ Size: small. Needs: no duo first (GameTests).
   `HostClaims::GiveBack` makes the host the horse's owner while `HostTakeBacks` keeps the host's engine actor a copy
   until its last graph update plays. A trap's `ProcessTrapHit` in that window: `TrapRules::OfHit(Copy)` asks the owner,
   and `HostCombat::OnTrapHit` drops it because the owner is the host. Neither game applies it.
-  - Start: `HostCombat::OnTrapHit`, `HostTakeBacks`.
+  - Start: `HostCombat::OnTrapHit`, `HandOverService::OnHoldEnd`.
+  - 2026-12-09: the wait is gone (the host's game takes the horse as its hold ends, `hold-parts.md`), so the window
+    is at most the host's own `NotifyHoldEnd` on its in-process route. Check it still exists before fixing.
 
 ## Found by the playthrough flow
 

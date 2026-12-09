@@ -72,13 +72,11 @@ inline HoldRequest KillMoveHold(uint32_t aAttacker, uint32_t aVictim, bool aVict
     return hold;
 }
 
-// Its holder lets a hold go, aLeft (a member it simulated) at its last graph update aTick.
-inline HoldEndRequest HoldEnded(uint32_t aHoldId, uint32_t aLeft = 0, uint64_t aTick = 0)
+// Its holder lets a hold go.
+inline HoldEndRequest HoldEnded(uint32_t aHoldId)
 {
     HoldEndRequest end;
     end.HoldId = aHoldId;
-    if (aLeft)
-        end.Left.push_back({aLeft, {}, aTick});
     return end;
 }
 
@@ -137,9 +135,6 @@ struct Session
     // A session id for one of the host's actors, as the host's game takes it.
     uint32_t NewCharacterId() { return m_authority.NewCharacterId(); }
     HostAuthority& Authority() { return m_authority; }
-    // The host's game took back an actor given back (its copy ran the holder's ops: HostService).
-    void Taken(uint32_t aActorId) { m_authority.ActorTaken(aActorId); }
-
     // A character aOwner announces, as its game does: the host one of its NPCs, a peer its player. Returns its
     // session id once another game got its spawn; what the announcement sent is cleared.
     uint32_t Character(ConnectionId_t aOwner)
@@ -491,6 +486,16 @@ private:
     HostNetwork m_network;
     HostAuthority m_authority;
 };
+
+// The host's answers to holds sent to aTo: NotifyHold with a reason is a refusal.
+inline std::vector<const NotifyHold*> HoldAnswers(const Session& acSession, ConnectionId_t aTo, bool aRefused)
+{
+    auto answers = acSession.SentTo<NotifyHold>(aTo);
+    std::erase_if(answers, [&](const NotifyHold* apHold) { return (apHold->Reason != Payloads::Hold::kNone) != aRefused; });
+    return answers;
+}
+inline std::vector<const NotifyHold*> Grants(const Session& acSession, ConnectionId_t aTo) { return HoldAnswers(acSession, aTo, false); }
+inline std::vector<const NotifyHold*> Refusals(const Session& acSession, ConnectionId_t aTo) { return HoldAnswers(acSession, aTo, true); }
 } // namespace HostAuthorityTest
 
 using namespace HostAuthorityTest;

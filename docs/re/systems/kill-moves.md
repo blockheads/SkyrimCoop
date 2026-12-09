@@ -28,9 +28,9 @@ its clip's KillActor (42838): the
   its ragdoll is this game's physics'  (HostBodies::MayClaim)            its recorded killer (38614); else WordKills
   (BodyService::TakeRagdoll)        <-- its death, as an owner's <------ its death sent (KillerId)
 its own actor out of its kill move:
-  the hold let go; given back once
-  the ragdoll rests (RagdollSettled)
-refused (NotifyHoldRefused, to every game): the holder ends its pair (the yield below);
+  its guard dropped; physics keeps a
+  share until the ragdoll rests
+refused (NotifyHold with a reason, to every game): the holder ends its pair (the yield below);
   kHeld (either actor in another hold: crossed kill moves): its blow dropped
   kCannotTake (an NPC dead or kProcessMe clear): the same action again with no target (42350's second try)
   every other game never plays that pair's replay
@@ -103,7 +103,9 @@ the hold's doing (`HoldService`), for any hold; a kill move only asks for the ho
 - **The fall.** The holder takes the dead copy's ragdoll (`BodyService::TakeRagdoll`, the path a dragged corpse
   takes; `HostBodies::MayClaim` accepts a victim's holder), so every other game plays the holder's frames. Before,
   the copy's ragdoll was put on its owner's, which fell up to 0.9 s later: jumps of 25 to 88 units in 4 of 18 kill
-  moves. The hold is given back once `BodyService::RagdollSettled` (at rest, another game's, or never simulated here).
+  moves. `TakeRagdoll` is given a share of the hold (`Hold::Share`), which `GuestBodies` keeps until the ragdoll is
+  settled (at rest, another game's, or never simulated here); the hold ends with its last guard. The death's report
+  (`HoldKillRequest`) and the ragdoll's take are `KillMoveService::Run`'s, not the hold's (`hold-parts.md`).
 - **Measured after (one `pa_KillMoveI`, before the move into the hold):** no frozen frames; the guest's victim dead
   at 3196 ms, the host's at 3230 ms; no ragdoll jumps on either game.
 - **Open.** The holder's rest of a taken ragdoll was not heard as a rest by the host (it called the authority silent

@@ -181,7 +181,6 @@ struct GraphStreams
         uint64_t Count = 0;
         uint64_t LastTick = 0;
     };
-    [[nodiscard]] std::optional<RecordedUpdates> Updates(uint32_t aFormId) const;
     // Recorded and not on its own body: its copies' graphs take its stream alone, so its movement carries no graph
     // variables and it sends no graph points.
     [[nodiscard]] bool Streaming(uint32_t aFormId) const;
@@ -241,8 +240,6 @@ struct GraphStreams
     void SetPlayback(uint32_t aFormId, uint64_t aTick);
     // Its playback tick while on its stream; none off it.
     [[nodiscard]] std::optional<uint64_t> StreamPlayback(uint32_t aFormId) const;
-    // The owner's tick its replay has run every op fed through, while on its stream; none off it.
-    [[nodiscard]] std::optional<uint64_t> StreamDoneThrough(uint32_t aFormId) const;
     // Its graph now, each update on or off its stream: a new one since another project's point was dropped asks again.
     void SeeGraph(uint32_t aFormId, const void* apGraph);
     // apGraph: which graph it replays into; another than the one its point loaded into waits for a new point.

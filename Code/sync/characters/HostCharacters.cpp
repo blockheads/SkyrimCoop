@@ -293,8 +293,8 @@ std::optional<NotifyCharacterSpawn> HostCharacters::ReadSpawn(uint32_t aSessionI
         m_game.ReadCopy(aSessionId, spawn); // else as recorded
         return spawn;
     }
-    // A horse a guest rides, or one on its way back to the host's game: the host's copy of it.
-    if (!it->second.PlayerRecord && (it->second.Owner != m_players.Host() || m_holds.Returning(aSessionId)))
+    // A horse a guest rides: the host's copy of it.
+    if (!it->second.PlayerRecord && it->second.Owner != m_players.Host())
     {
         auto spawn = m_game.CopySpawn ? m_game.CopySpawn(aSessionId) : std::nullopt;
         if (spawn && it->second.Effects)
@@ -317,9 +317,9 @@ void HostCharacters::SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOw
     size_t count = SendHostSpawns(aPlayer, aOwnSessionId);
     for (const auto& [cSessionId, cCharacter] : m_characters)
     {
-        // A held actor, or one given back the host's game has not taken yet: its own spawns lack them.
-        const bool cHeld = m_holds.HolderOf(cSessionId) || m_holds.Returning(cSessionId);
-        if (cSessionId == aOwnSessionId || (cCharacter.Owner == cHost && !m_holds.Returning(cSessionId)) ||
+        // A held actor: the host's own spawns lack it.
+        const bool cHeld = m_holds.HolderOf(cSessionId);
+        if (cSessionId == aOwnSessionId || cCharacter.Owner == cHost ||
             !(cCharacter.PlayerRecord || cHeld) || !m_arrivals.WithHost(cCharacter.Owner))
             continue;
         if (const auto cSpawn = BuildSpawn(cSessionId))

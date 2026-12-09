@@ -71,9 +71,3 @@ void PlayerCharacter::SetAIDriven(bool aDriven) noexcept
     s_setAiDriven.Get()(this, aDriven);
 }
 
-void PlayerCharacter::StartedRiding(Actor* apMount) noexcept
-{
-    ENGINE_FUNCTION(s_onMountStarted, 40725);
-    if (apMount)
-        s_onMountStarted(this, &apMount);
-}

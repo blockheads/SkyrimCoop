@@ -131,15 +131,6 @@ TEST_CASE("ReplayState: a copy seated on a mount takes the engine's position wri
     CHECK_FALSE(ReplayState::CopyTakesEnginePlace(false, false, ReplayState::kSitSeated));  // a chair: no mount
 }
 
-TEST_CASE("ReplayState: a mount handed over is taken once its copy ran its last owner's ops through the hand-back", "[replay][hand-back]")
-{
-    CHECK_FALSE(ReplayState::TakesOverMount(1000, true, 999)); // its exit pair's PairEnd still to run
-    CHECK(ReplayState::TakesOverMount(1000, true, 1000));
-    CHECK(ReplayState::TakesOverMount(1000, true, 1200));
-    CHECK(ReplayState::TakesOverMount(0, true, 0));      // its owner left, or recorded nothing
-    CHECK(ReplayState::TakesOverMount(1000, false, 0));  // off its stream: no op of its owner's will come
-}
-
 TEST_CASE("A copy's bodies take its owner's layer only while they are not its own ragdoll's", "[replay-state][copy-ragdoll]")
 {
     CHECK(ReplayState::TakesOwnerBodies(false, 0, false, false));
@@ -175,14 +166,10 @@ TEST_CASE("A copy's replay behind its owner still finds the answer to an earlier
     CHECK_FALSE(holds.Holds(7, 9, Payloads::Hold::kKillMove));
 }
 
-TEST_CASE("A grant naming a hold's member replaces that hold; held blows go by kill moves alone", "[copies][replay-state][holds]")
+TEST_CASE("Held blows go by kill moves alone", "[copies][replay-state][holds]")
 {
-    using ReplayState::HoldAnswer;
     ActionHolds holds;
-    // A rides the horse 5; B, its passenger, drives on: B's hold replaces A's on every game.
-    holds.Set(1, {0, 3, {5}, true, Payloads::Hold::kRide});
     holds.Set(2, {0, 4, {5}, true, Payloads::Hold::kRide});
-    CHECK_FALSE(holds.Holds(1, 5, Payloads::Hold::kRide));
     CHECK(holds.Holds(2, 5, Payloads::Hold::kRide));
     // A ride is no kill move: a hit between rider and horse is no kill move's blow.
     CHECK_FALSE(holds.Holds(2, 5, Payloads::Hold::kKillMove));

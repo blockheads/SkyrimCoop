@@ -113,10 +113,9 @@ our player's Activate on a ridden horse (37864 does nothing)
 host: OnBoard -> Passengers.push, NotifyBoard to the asker (refused: NotifyMountRefused, nothing to undo)
 the asker's game: PlayerSitOnMountQuick (PutOnMount, vfunc 0xAC: "Sitting at once") -> its Ride part
 other games: the Ride part -> SeatOnMount (sit state 3, 41533), once the horse is here (R5)
-driver's Detach -> DismountRequest -> HandOver: first passenger drives, NotifyMount to all
-  its game: TakeOwnership + PlayerTakeReins (slot, 40725, EvaluatePackage 37401)
-  others: its copy on already -> slot only (ActorHoldMount)
-  then NotifyUnboard (old driver) to the others
+driver's Detach -> DismountRequest, its hold dropped -> the ride over: NotifyDismount to all
+  a passenger's game: its player gets off too (no hold is passed on, 2026-12-09; until then the first passenger
+  drove on: TakeOwnership + PlayerTakeReins)
 passenger's Detach -> UnboardRequest -> NotifyUnboard to the others
 NotifyUnboard: the rider's copy still on that horse -> ActorEndRide (its owner's ride may end with no exit clip,
   38705/40352: mounts.md); a pending board dropped
