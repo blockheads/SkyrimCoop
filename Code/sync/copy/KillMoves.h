@@ -65,27 +65,6 @@ private:
     std::vector<Swing> m_swings;
 };
 
-// A taken victim that died: this game keeps it until its body rests, then gives it back where it lies, so the host
-// takes a still corpse (kill-moves.md, "The holder keeps the corpse").
-struct KeptCorpse
-{
-    // A body that never sleeps (still falling, pushed about) goes back by then: past twice the slowest fall measured.
-    static constexpr uint64_t cRestBoundMs = 10000;
-
-    enum class Step : uint8_t
-    {
-        kKeep,
-        kRested, // every simulated body asleep: given back with its rest
-        kGiveUp, // past the bound: given back as it is
-    };
-    [[nodiscard]] static constexpr Step Next(bool aAtRest, uint64_t aDiedAt, uint64_t aNow) noexcept
-    {
-        if (aAtRest)
-            return Step::kRested;
-        return aNow >= aDiedAt + cRestBoundMs ? Step::kGiveUp : Step::kKeep;
-    }
-};
-
 // A kill move this game's actor starts on an actor it does not own, as a lease (ClaimService::Borrow;
 // docs/re/systems/kill-moves.md). Refused, the pair ends here; done, letting the lease go gives its members back.
 struct KillMoveService
@@ -108,15 +87,12 @@ private:
         uint32_t VictimFormId{};
         uint32_t ActionId{};
         KillMoveVictim Victim{};
-        uint64_t DiedAt{}; // its taken victim seen dead, its pair over: kept until it rests
     };
     // The attacker, if that form is still the actor the move began with and this game's.
     [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;
     // True once the move is over here: its lease is let go.
     [[nodiscard]] bool Run(Move& aMove) noexcept;
     void EndPair(const Move& acMove) noexcept;
-    // True once its dead victim's body rests (or past the bound): its rest declared, then the lease let go.
-    [[nodiscard]] bool KeepCorpse(Move& aMove) noexcept;
     // True once the swing is over: swung or given up.
     [[nodiscard]] bool RunSwing(const PlainSwings::Swing& acSwing) noexcept;
 

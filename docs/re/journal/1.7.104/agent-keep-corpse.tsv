@@ -1,3 +1,0 @@
-time	op	id	rva	item
-2026-12-09T03:50:41Z	read	37896	0x6a9e50	{"name": "Actor::KillImpl"}
-2026-12-09T03:50:46Z	comment	25850	0x3fcdc0	{"addr": "0x1403fcdc0", "comment": "coop: a held kill-move victim that died goes back to the host only once every dynamic body of its ragdoll is here (island asleep, hkpRigidBody active mark clear): kill-moves.md, 'The holder keeps the corpse'"}

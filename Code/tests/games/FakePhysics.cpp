@@ -816,26 +816,6 @@ void FakeEngine::WriteNode(uint32_t aFormId, uint8_t aIndex) noexcept
     }
 }
 
-std::optional<std::vector<BodyPose>> FakeEngine::ActorRagdollAtRest(uint32_t aFormId) noexcept
-{
-    if (!Actors.contains(aFormId) || !IsActorDead(aFormId))
-        return std::nullopt;
-    std::vector<BodyPose> rests;
-    for (auto& [cKey, body] : Bodies)
-    {
-        if (body.RagdollOf != aFormId || body.OutOfWorld || body.Held || body.ScriptKeyframed)
-            continue;
-        if (body.Awake)
-            StepBody(body, PhysicsTime(World::Get().GetTransport().GetTick()), FrameMs > 0.0);
-        if (body.Awake && body.Flight.Resting && !body.KeptAwake)
-            body.Awake = false;
-        if (body.Awake)
-            return std::nullopt;
-        rests.push_back({.Key = {.Index = cKey.Index}, .Position = body.Flight.Body.Position, .Rotation = body.Flight.Body.Rotation});
-    }
-    return rests;
-}
-
 HostBodyReads FakeEngine::TakeBodies(uint64_t aTick, const std::function<bool(const BodyKey&)>& acWhich)
 {
     HostBodyReads bodies;

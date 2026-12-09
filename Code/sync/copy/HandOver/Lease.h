@@ -55,9 +55,6 @@ public:
             m_pRecord->Before = std::move(aBefore);
         Drop();
     }
-    // One member given back now, the others still held (a kill move's attacker once its pair is over, its dead victim
-    // kept until its body rests).
-    void Release(uint32_t aSessionId) const noexcept;
     // Let go with nothing sent: the host ended the hold itself (a ride whose rider it removed).
     void Forget() && noexcept
     {

@@ -2,8 +2,6 @@
 
 #include <core/ActorProof.h>
 #include <NoCopyMove.h>
-#include <Structs/BodyFrame.h>
-#include <optional>
 #include <vector>
 #include <cstdint>
 
@@ -58,9 +56,6 @@ struct IActorCombat
     virtual void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForClaim) noexcept = 0;
     // A kill is queued and not run yet (QueueKill 37316's task; MiddleHigh +0x331): a clip's kill runs frames later.
     [[nodiscard]] virtual bool ActorKillQueued(uint32_t aFormId) const noexcept = 0;
-    // A dead actor's ragdoll once it lies still: each simulated body where it lies, by index (none simulated: empty, an
-    // animated death), once every one is asleep (Havok's island deactivation, 25850). None while one is awake, or not here.
-    [[nodiscard]] virtual std::optional<std::vector<BodyPose>> ActorRagdollAtRest(uint32_t aFormId) noexcept = 0;
     // This game's actor ends its pair with a copy: the host refused its claim, or gave another the claim.
     virtual void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept = 0;
     // The action again with no target, as the engine's own second try after a refused pair (42350); true if taken.

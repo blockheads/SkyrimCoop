@@ -9,7 +9,6 @@
 #include <core/SessionIds.h>
 #include <Structs/ActionEvent.h>
 #include <core/World.h>
-#include <physics/BodyService.h>
 
 KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept
     : m_world(aWorld)
@@ -76,55 +75,14 @@ bool KillMoveService::Run(Move& aMove) noexcept
             EndPair(aMove);
             return true;
         }
-        if (aMove.DiedAt)
-            return KeepCorpse(aMove);
         const auto cActor = m_actorBridge.GetActorStateFields(aMove.Attacker.FormId);
         const auto cVictim = m_actorBridge.GetActorStateFields(aMove.VictimFormId);
         const bool cQueued = cTaken && m_actorBridge.ActorKillQueued(aMove.VictimFormId);
-        if (!ReplayState::PairDone(cTaken, cVictim.Dead, cQueued, cVictim.InKillMove || cVictim.InPair, cActor.InKillMove || cActor.InPair))
-            return false;
-        // A victim that lived goes back now; a dead one is kept until it rests, its attacker's lock ending with the pair.
-        if (!cTaken || !cVictim.Dead)
-            return true;
-        aMove.DiedAt = m_world.GetTick();
-        if (const auto cAttackerId = Utils::GetSessionIdByFormId(aMove.Attacker.FormId))
-            aMove.Claim.Release(*cAttackerId);
-        return KeepCorpse(aMove);
+        return ReplayState::PairDone(cTaken, cVictim.Dead, cQueued, cVictim.InKillMove || cVictim.InPair, cActor.InKillMove || cActor.InPair);
     }
     case Lease::State::kEnded:
         return true;
     }
-    return true;
-}
-
-bool KillMoveService::KeepCorpse(Move& aMove) noexcept
-{
-    // Gone from this game (unloaded, deleted) or alive again: back as it is.
-    if (!m_actorBridge.ActorExists(aMove.VictimFormId) || !m_actorBridge.IsActorDead(aMove.VictimFormId))
-        return true;
-    auto rests = m_actorBridge.ActorRagdollAtRest(aMove.VictimFormId);
-    switch (KeptCorpse::Next(rests.has_value(), aMove.DiedAt, m_world.GetTick()))
-    {
-    case KeptCorpse::Step::kKeep:
-        return false;
-    case KeptCorpse::Step::kGiveUp:
-        spdlog::warn("Kill move victim {:X}: its body still moves {} ms after its death, given back as it is", aMove.VictimFormId,
-                     m_world.GetTick() - aMove.DiedAt);
-        return true;
-    case KeptCorpse::Step::kRested:
-        break;
-    }
-    spdlog::info("Kill move victim {:X}: at rest {} ms after its death ({} bodies), given back", aMove.VictimFormId, m_world.GetTick() - aMove.DiedAt,
-                 rests->size());
-    // Its rest is its ragdoll's record part, sent before the give-back: the host's copy is put there first.
-    const auto cVictimId = Utils::GetSessionIdByFormId(aMove.VictimFormId);
-    if (cVictimId && !rests->empty())
-        if (auto* pBodies = m_world.ctx().find<BodyService>())
-        {
-            for (BodyPose& rest : *rests)
-                rest.Key.Actor = *cVictimId;
-            pBodies->DeclareRagdolls(m_world.GetTick(), *rests, {});
-        }
     return true;
 }
 

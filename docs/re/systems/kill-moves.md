@@ -236,57 +236,12 @@ every copy's game (the host's too, before the take-back): the killer set on its 
 - **d. The ragdoll.** An actor's ragdoll is simulated by its owner and played by its copies (its body records,
   `BodyService`; `BodyAuthority` is for loose bodies). The holder's victim starts its ragdoll at its own blow; at the
   give-back, a few frames later, the host owns it again and simulates on from where its copy fell. Not changed: the
-  give-back carries where it lies, and the host's copy has played the same death. Seen in Skyrim since: it shows, and
-  it lost deaths ("The holder keeps the corpse", below).
+  give-back carries where it lies, and the host's copy has played the same death. Not seen in Skyrim yet: whether the
+  switch shows mid-fall.
 - **Changed with it.** `ClaimMember::DeathOnGiveBack`, `ActorGiveBack::Killed` and `ForId`, `Actor::HoldKill`, `KillBy`,
   `KillCounted`, the owned 42838 hook's pose hold, `ReplayState::TakeOverdueDeath`, and `HostTakeBacks`' kill. A ridden
   horse was already killed on its rider's game (its give-back was never "kill it"): same lease, only `Killed` went.
   A player's character is locked, never taken: its game plays its half and dies by its own clip, sent as an owner's.
-
-### The holder keeps the corpse (2026-12-08; scenario `kill-move-victim-kept-till-rest`, GameTests `[kept-corpse]`)
-
-A dead victim handed back mid-fall let the host's later version of the kill play over the holder's. Now the holder keeps
-it until it is dead and its ragdoll has come to rest, then gives it back; the host takes a still corpse.
-
-```
-before (duo, the guest's pa_KillMove1HMStabUpFace on a bandit, both logs):
-  guest 58.843  its victim dies at its blow (an owner's death action 'Ragdoll'); PairDone: dead -> the lease let go
-  host  58.869  back from claim (Return: a dead member goes at once)   58.894 taken back, alive (its copy had not
-                replayed the death yet)
-  host  58.976  "Owner ... death action 'Ragdoll'": its own replay of the pair killed it again, 0.13 s late
-  guest 59.288  the copy skips "its living owner's death action"; 59.337 its falling body put on the host's frames
-  guest 01.8-02.4  put again at the host's rest (woken, glided): the flicker the user saw
-  next run: the host's pair never killed it, so the host's bandit stayed alive (the wolf of the same day too)
-now:
-  holder: pair over, victim dead -> the attacker's lock goes back (Lease::Release); the victim is kept
-          each update: ActorRagdollAtRest: every dynamic ragdoll body asleep? (or 10 s since its death)
-          at rest: its rest declared as its kRagdoll record part, then the lease let go (give-back at once: dead)
-  host:   its copy put at that rest (BodyService), then taken back (HostTakeBacks: no clip left to wait for)
-```
-
-- **The death the host loses.** A copy's death waits for its owner's death action (`ApplyDeathState`); once the
-  copy is the host's own again, `ApplyDeathState` drops the waiting state (`!cCopy`). Given back 0.03 s after the
-  death, the host's copy had not played it, so the host's actor lived unless its own replay of the pair killed it.
-  Kept until rest, the owner's death (`RequestDeathStateChange`, with its killer) and its death action reach the host
-  seconds before the give-back on the same ordered channel, and the take-back waits until the copy's stream has run
-  through the holder's last update, which follows the death. So the host's copy is dead, and credited, first.
-- **At rest is the engine's own signal**: Havok's island deactivation (`islandDeactivatedCallback` 25850, "When an
-  island sleeps" in physics.md): every dynamic body of the ragdoll inactive, the rule `PhysicsBodies` already uses
-  for an actor's ragdoll. Measured: a bandit's and a wolf's fall on their owner's game rest 2.9 and 4.1 s after the
-  blow (`kill_move_ragdoll`).
-- **An actor with no ragdoll** (`HasRagdoll` 38085 false: `KillImpl` 37896 plays an animated death): no dynamic body,
-  nothing simulated to hand over, so it is at rest once dead and out of its pair; its copies play its death from its
-  graph. A death clip that adds a ragdoll after it ends would have gone back by then: not seen, not read.
-- **The bound**: a body that never sleeps (falling on, pushed about, a dead ragdoll's powered joints keeping it awake:
-  `bugs.md`, "A kill move held past its blow") goes back 10 s after its death (`KeptCorpse::cRestBoundMs`), past twice
-  the slowest fall measured; Havok has no time limit of its own. A victim that left this game or lives again goes back
-  at once, as does a holder that leaves (the lease ends with the session).
-- **A poll, not an event**: the holder reads the victim's bodies' active marks each update while it waits (one actor,
-  about 20 bodies). Havok's deactivation listener would say the same per island, but needs an object registered on
-  each world (physics.md, "When a body is awake"), as `PhysicsBodies` found.
-- **Its rest**: a guest declares only its player's ragdoll rest otherwise (`GuestBodies`); the kept victim's rest goes
-  out once as its record part (`BodyService::DeclareRagdolls`), which the host keeps as from its owner (the claimer
-  owns a taken member) and every copy is put at.
 
 ### A blow and its clip's end in one update (2026-11-22)
 
