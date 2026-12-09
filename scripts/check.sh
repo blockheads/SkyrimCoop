@@ -145,6 +145,8 @@ step "check affected tags" "$PY" scripts/coop_test.py affected --check
 step "check layout" "$PY" scripts/check_layout.py --strict
 step "check copy ratchets" "$PY" scripts/check_copy_flag.py
 step "check copy rules" "$PY" -m unittest discover -s scripts -p test_copy_rules.py
+step "check dialogue place" "$PY" scripts/check_dialogue_place.py
+step "check dialogue place rule" "$PY" -m unittest discover -s scripts -p test_dialogue_place.py
 step "check layout rule" "$PY" -m unittest discover -s scripts -p test_check_layout.py
 # ruff is one of the scripts' packages (pyproject.toml); missing, the step fails rather than skipping.
 if command -v ruff > /dev/null; then step "check Python" ruff check scripts
