@@ -1,7 +1,7 @@
 // Traps (docs/design/traps.md): the host runs a trap's script; each game judges what touched its own player; the
 // player's game takes the hit.
 #include "Fixtures.h"
-#include <ScriptMotion.h>
+#include <physics/ScriptMotion.h>
 #include <join/JoinService.h>
 
 namespace

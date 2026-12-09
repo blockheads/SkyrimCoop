@@ -36,7 +36,7 @@ GAME = Path(os.environ.get("SKYRIM_GAME_DIR", local_paths.STEAM_GAME))
 PLUGINS = ROOT / "reference/plugins"
 MEH_NAMES = ROOT / "reference/AddressLibraryDatabase/skyrimae.rename"
 # The plugin's own code: every layer that can name an engine address.
-SOURCES = [ROOT / "Code" / layer for layer in ("engine", "plugin", "sync", "harness")]
+SOURCES = [ROOT / "Code" / layer for layer in ("hooks", "engine", "plugin", "sync", "harness")]
 IMAGE_BASE = 0x140000000
 
 

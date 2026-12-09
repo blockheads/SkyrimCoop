@@ -86,28 +86,28 @@ everything: quests, script objects, said flags, relationships. The lists are wha
 ### The world
 
 - **Quest stage, done stages, objectives**: synced, a frame or two late. Evidence: host:
-  `engine/QuestEvents.cpp:81-164` (event sinks and hooks), `Bridges/HostEngine.cpp:111` `ReadQuest`; guest:
+  `hooks/QuestEvents.cpp:81-164` (event sinks and hooks), `Bridges/HostEngine.cpp:111` `ReadQuest`; guest:
   `Bridges/GuestEngine.cpp:351` `ApplyQuest`
 - **Quest running, completed, failed**: synced; a quest started by sync has its lines loaded. Evidence:
   `GuestEngine.cpp:361-366` (`LoadDialogue`, 25086)
 - **Reference alias fills**: partly. Evidence: below
 - **Location alias fills**: synced. Evidence: `HostEngine.cpp:140`, `GuestEngine.cpp:486`
-- **Globals**: synced for script and console writes. Evidence: `engine/GlobalEvents.cpp` (hooks 55923, 23329,
+- **Globals**: synced for script and console writes. Evidence: `hooks/GlobalEvents.cpp` (hooks 55923, 23329,
   52538); calendar globals are the clock's
 - **Quest script variables**: **absent** (frozen at the join's save). Evidence: no message carries them; the
   guest drops events to those scripts (`Papyrus/WorldEvents.cpp:54`)
 - **Said-line history**: **absent**. Evidence: `Bridges/DialogueBridge.cpp:181`: `Begin` (25616) returns for a
   copy speaker, so neither `saidOnce` nor the reset-hours map is written; nothing else writes them
-- **Scenes**: per actor only (a copy answers its owner's scene). Evidence: `engine/Copy/AiState.cpp:25`; a
+- **Scenes**: per actor only (a copy answers its owner's scene). Evidence: `hooks/Copy/AiState.cpp:25`; a
   scene's playing state is not sent
 - **Story manager**: off; its events go to the host. Evidence: `GuestEngine.cpp:424`,
   `Misc/BGSStoryManager.cpp`
 - **Enabled, lock, open state of a reference**: synced to every guest, for a reference in its memory.
   Evidence: `world/HostWorldState.cpp:126`; a row for a reference not in memory waits 3 s and is dropped
   (`animation/ObjectAnimations.h:14`)
-- **Where a far reference is**: **absent** past a cell change. Evidence: `engine/ReferenceStates.cpp:139`
+- **Where a far reference is**: **absent** past a cell change. Evidence: `hooks/ReferenceStates.cpp:139`
   (in-cell moves only)
-- **Location keyword data, cleared state**: **absent**. Evidence: `engine/FormChangeRows.h:48` (`default:
+- **Location keyword data, cleared state**: **absent**. Evidence: `sync/world/FormChangeRows.h:48` (`default:
   return 0`); save-data fallback off
 - **Relationship ranks**: **absent**. Evidence: `Papyrus/GuestScripts.cpp:529-543` only maps a guest's
   character to the player on the host
@@ -129,7 +129,7 @@ A persistent reference being always in a guest's memory is inferred, not read.
 - **Base, voice, race, sex, keywords**: the owner's, for placed and leveled actors. Evidence:
   `characters/CharacterSpawn.h:19`, `CharacterServiceSpawn.cpp:262`; an actor with a temporary base (some
   random-event NPCs) gets a new base: `GetIsID` fails
-- **Factions and ranks**: synced on every write. Evidence: `engine/FactionEvents.cpp:30-81`,
+- **Factions and ranks**: synced on every write. Evidence: `hooks/FactionEvents.cpp:30-81`,
   `actorstate/ActorStateService.cpp:202,230`; the crime faction is not in the record
 - **Actor values (all 164)**: synced at spawn and on change. Evidence:
   `actorstate/ActorValueService.cpp:57,176,501`; the current value is written as the copy's base (inferred),
@@ -138,13 +138,13 @@ A persistent reference being always in a guest's memory is inferred, not read.
   the player may differ
 - **Items and worn**: synced. Evidence: `items/InventoryService.cpp:339-366`
 - **Package, scene, combat, sitting, sleeping**: the owner's. Evidence: `actorstate/AiStateService.cpp:167`,
-  `engine/Copy/AiState.cpp:25-108`
+  `hooks/Copy/AiState.cpp:25-108`
 - **Alarmed, a scene playing, talking**: not the owner's. Evidence: `docs/re/systems/actor-ai-and-copies.md`
   ("Still open")
 - **Teammate, talked to the player, bribed, favour and friend state**: **absent**. Evidence: flags1 bit 26 is
   outside the record's mask; no code for the rest
 - **Dead**: a loaded copy dies with its owner; a death while unloaded is not sent. Evidence:
-  `actorstate/ActorValueService.cpp:371,598`; `engine/FormChangeRows.h:49` (actors send only an owner row)
+  `actorstate/ActorValueService.cpp:371,598`; `sync/world/FormChangeRows.h:49` (actors send only an owner row)
 - **Detection of this game's player**: zeroed. Evidence: `crime/DetectionRules.h:23`
 - **Place**: the copy stands where its owner does. Evidence: movement sync
 

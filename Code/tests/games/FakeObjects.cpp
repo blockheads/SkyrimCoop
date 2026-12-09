@@ -1,10 +1,10 @@
-#include <ScriptMotion.h>
+#include <physics/ScriptMotion.h>
 #include <ContainerCount.h>
 #include <world/LidUnposedEvent.h>
 #include <world/LockRow.h>
 #include <core/MenuEvent.h>
-#include <CheckedPlacement.h>
-#include <FormChangeRows.h>
+#include <movement/CheckedPlacement.h>
+#include <world/FormChangeRows.h>
 #include <world/EnabledRow.h>
 #include <core/PlayerDeathEvent.h>
 #include "FakeEngine.h"
@@ -57,9 +57,9 @@
 #include <Wire/Buffer.h>
 #include <core/World.h>
 #include <core/FormIds.h>
-#include <CriticalStageRules.h>
+#include <death/CriticalStageRules.h>
 #include <animation/DeferredClips.h>
-#include <DisplayNames.h>
+#include <characters/DisplayNames.h>
 #include <FreedWornList.h>
 #include <Diagnostics/HeadTrackRead.h>
 #include <CopyCombat.h>

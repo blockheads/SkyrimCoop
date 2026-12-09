@@ -6,23 +6,23 @@ target("UnitTests")
     set_languages("cxx23")
     add_files("*.cpp|SaveTransferBench.cpp")
     -- Each layer's unit tests, beside what they test.
-    add_files("../../sync/**_tests.cpp", "../../engine/**_tests.cpp", "../../plugin/**_tests.cpp", "../../harness/**_tests.cpp")
+    add_files("../../sync/**_tests.cpp", "../../hooks/**_tests.cpp", "../../engine/**_tests.cpp", "../../plugin/**_tests.cpp", "../../harness/**_tests.cpp")
     add_files("../../sync/core/Counters.cpp", "../../sync/core/ActorIndex.cpp")
-    add_files("../../sync/join/SaveTransfer.cpp", "../../sync/join/CharacterChoice.cpp", "../../engine/MainLoopTasks.cpp", "../../sync/core/TaskQueue.cpp", "../../sync/physics/PhysicsBodies.cpp",
+    add_files("../../sync/join/SaveTransfer.cpp", "../../sync/join/CharacterChoice.cpp", "../../hooks/MainLoopTasks.cpp", "../../sync/core/TaskQueue.cpp", "../../sync/physics/PhysicsBodies.cpp",
               "../../sync/combat/PartyThreat.cpp", "../../sync/tools/DevCommands.cpp")
     add_files("../../sync/core/CharacterRecords.cpp", "../../sync/core/RecipeBook.cpp", "../../sync/core/CopyClock.cpp", "../../sync/core/CopyRecords.cpp", "../../sync/core/ItemsParts.cpp", "../../sync/core/PlayerOwn.cpp", "../../sync/dialogue/PartyOptionText.cpp",
               "../../sync/core/MessageTrail.cpp", "../../plugin/Diagnostics/Perf.cpp", "../../sync/tools/ReportPaths.cpp", "../../plugin/Diagnostics/LogRing.cpp",
               "../../plugin/Diagnostics/Zip.cpp", "../../plugin/Diagnostics/Export.cpp", "../../plugin/Diagnostics/CrashReports.cpp")
     add_files("../../sync/scripts/PartyRules.cpp", "../../sync/scripts/ScriptTags.cpp", "../../sync/scripts/HostSight.cpp",
               "../../sync/scripts/OwnEvents.cpp", "../../sync/scripts/StoryGifts.cpp", "../../sync/scripts/CodeReach.cpp",
-              "../../engine/Misc/PartyArrivals.cpp", "../../engine/Misc/JudgedRules.cpp",
+              "../../sync/scripts/PartyArrivals.cpp", "../../sync/dialogue/JudgedRules.cpp",
               "../../sync/scripts/StoryEventRules.cpp",
               "../../sync/physics/BodyPrediction.cpp", "../../sync/physics/BodyMotions.cpp", "../../sync/physics/BodyPlayback.cpp",
-              "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyStream.cpp", "../../engine/HiddenCopies.cpp", "../../engine/GuestNpcs.cpp",
+              "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyStream.cpp", "../../hooks/HiddenCopies.cpp", "../../engine/GuestNpcs.cpp",
               "../../sync/world/ConsoleCommandRules.cpp",
               "../../sync/animation/GraphStream.cpp", "../../sync/animation/NodeMemory.cpp",
               "../../sync/animation/GraphState.cpp")
-    add_includedirs("..", "../../sync", "../../engine", "../../plugin", "../../harness")
+    add_includedirs("..", "../../sync", "../../hooks", "../../engine", "../../plugin", "../../harness")
     add_sysincludedirs("../../external")
     add_deps("SkyrimEncoding")
     add_packages("catch2", "zydis", "glm", "spdlog", "entt", "zlib", "snappy", "zstd", "lz4", "nlohmann_json")

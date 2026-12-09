@@ -21,12 +21,12 @@ def tree(files):
 class SameName(unittest.TestCase):
     def test_a_decision_with_no_file_that_does_it_is_found(self):
         with tree({"sync/copy/AiState.h": "", "sync/copy/Hits.h": "", "sync/copy/hits_tests.cpp": "",
-                   "engine/Copy/AiState.cpp": "", "engine/Copy/Perks.cpp": ""}) as code:
+                   "hooks/Copy/AiState.cpp": "", "hooks/Copy/Perks.cpp": ""}) as code:
             self.assertEqual(check_layout.undone_decisions(Path(code)), ["Hits"])
 
     def test_an_engine_only_topic_and_a_test_are_fine(self):
-        with tree({"sync/copy/AiState.h": "", "sync/copy/ai_state_tests.cpp": "", "engine/Copy/AiState.cpp": "",
-                   "engine/Copy/Perks.cpp": ""}) as code:
+        with tree({"sync/copy/AiState.h": "", "sync/copy/ai_state_tests.cpp": "", "hooks/Copy/AiState.cpp": "",
+                   "hooks/Copy/Perks.cpp": ""}) as code:
             self.assertEqual(check_layout.undone_decisions(Path(code)), [])
 
 
@@ -34,7 +34,7 @@ class FeaturesNeverMentionCopies(unittest.TestCase):
     def test_a_feature_naming_a_side_is_counted_and_the_copy_places_are_not(self):
         line = "if (m_bridge.Copy(aFormId)) Use(CopyActor{}); // a CopyRef in a comment\n"
         with tree({"Code/sync/combat/A.cpp": line, "Code/sync/copy/B.h": line, "Code/sync/core/C.cpp": line,
-                   "Code/engine/Copy/D.cpp": line, "Code/engine/Hooks/Sides.h": line, "Code/engine/E.cpp": line,
+                   "Code/hooks/Copy/D.cpp": line, "Code/hooks/Hooks/Sides.h": line, "Code/engine/E.cpp": line,
                    "Code/sync/combat/a_tests.cpp": line, "Code/tests/F.cpp": line}) as root:
             found = list(check_copy_flag.mentions(Path(root)))
         self.assertEqual(sorted(hit.split(":")[0] for hit in found),

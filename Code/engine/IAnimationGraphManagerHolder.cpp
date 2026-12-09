@@ -1,7 +1,7 @@
 #include <Animation/IAnimationGraphManagerHolder.h>
 
 #include <BSAnimationGraphManager.h>
-#include <animation/GraphReference.h>
+#include <Animation/GraphReference.h>
 #include <VersionDb.h>
 
 bool IAnimationGraphManagerHolder::IsReady()
