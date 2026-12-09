@@ -82,6 +82,10 @@ what is next, what was dropped and why. Details live in the documents it points 
 - **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
   holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
   its body rests. Uses the duo.
+- **`encoding-wire`**: encoding PR 3, as the user decided 2026-12-09: the ten `Request*` messages to the suffix
+  form, `ObjectChange`'s hand packing replaced by `Fields` (if nothing persists `Data`), `PlayerRespawn::AnchorId`
+  deleted, `AiStatePart` / `FactionsPart`, `common/DateTime.h` off encoding. Left alone: `Inventory::Entry`'s rules,
+  the `*_NetQuantize` names.
 
 ## Next, in order
 
@@ -98,10 +102,6 @@ what is next, what was dropped and why. Details live in the documents it points 
    splits: likely not worth forcing).
 
 ## Open questions
-
-- Encoding PR 3 (changes the wire or renames; `encoding-layout.md`, open questions 2 to 7 and 9, listed in #270):
-  `Inventory::Entry`'s rules, `ObjectChange`'s second serializer, `PlayerRespawn::AnchorId`, the part renames, the
-  ten `Request*` message names, `*_NetQuantize`, `common/DateTime.h`.
 
 - Suspected, from #266: kill-move code reads the attacker's state by form id without `Find`. To check after
   `keep-corpse` lands.
