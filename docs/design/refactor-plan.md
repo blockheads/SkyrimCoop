@@ -63,6 +63,14 @@ what is next, what was dropped and why. Details live in the documents it points 
   2026-12-08: the other way round. Trade comes down to barter's form: the routed call, the dialogue menu hidden while
   the menu is open, no lock, no message, no timer; several players may use one merchant or follower at once.
 
+- **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
+  holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
+  its body rests. Uses the duo.
+- **`copy-flag`**: the 60 copy-flag reads left in the hooks outside `hooks/Copy`, split by side; the flag private if
+  the count allows.
+- **Queued, when one of these merges**: a read-only audit of the `thread_local` flags (about 60 mentions): what each
+  is, which are wrong today, whether one typed scope covers them. Brief written.
+
 ## Next, in order
 
 1. **Shared dialogue, the rest**: the gate at 0, speech out of `dialogue/`, gifts on the rule. After the prototype
