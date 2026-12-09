@@ -9,25 +9,17 @@ bool SkyrimBridge::ActorKillQueued(uint32_t aFormId) const noexcept
     return pActor && pActor->KillQueued();
 }
 
-std::optional<std::vector<BodyPose>> SkyrimBridge::ActorRagdollAtRest(uint32_t aFormId) noexcept
+std::vector<std::pair<uint8_t, BodyRead>> SkyrimBridge::ReadActorRagdoll(uint32_t aFormId) noexcept
 {
-    Actor* pActor = GetActor(aFormId);
-    if (!pActor || !pActor->IsDead() || !pActor->GetNiNode())
-        return std::nullopt;
-    std::vector<BodyPose> rests;
-    uint8_t index = 0;
-    for (const bhkWorldObject* pBody : RagdollBodiesOf(*pActor))
-    {
-        BodyRead read;
-        if (pBody && ReadBody(*pBody, read) && read.Dynamic)
-        {
-            if (read.Active)
-                return std::nullopt;
-            rests.push_back({.Key = {.Index = index}, .Position = read.Position, .Rotation = read.Rotation});
-        }
-        ++index;
-    }
-    return rests;
+    const Actor* pActor = GetActor(aFormId);
+    std::vector<std::pair<uint8_t, BodyRead>> reads;
+    if (!pActor)
+        return reads;
+    const auto cBodies = RagdollBodiesOf(*pActor); // none without a graph or ragdoll
+    for (size_t i = 0; i < cBodies.size(); ++i)
+        if (BodyRead read; cBodies[i] && ReadBody(*cBodies[i], read))
+            reads.emplace_back(static_cast<uint8_t>(i), read);
+    return reads;
 }
 
 void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept

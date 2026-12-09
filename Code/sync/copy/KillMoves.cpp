@@ -102,7 +102,7 @@ bool KillMoveService::KeepCorpse(Move& aMove) noexcept
     // Gone from this game (unloaded, deleted) or alive again: back as it is.
     if (!m_actorBridge.ActorExists(aMove.VictimFormId) || !m_actorBridge.IsActorDead(aMove.VictimFormId))
         return true;
-    auto rests = m_actorBridge.ActorRagdollAtRest(aMove.VictimFormId);
+    auto rests = KeptCorpse::RestOf(m_actorBridge.ReadActorRagdoll(aMove.VictimFormId), aMove.Still, m_world.GetTick());
     switch (KeptCorpse::Next(rests.has_value(), aMove.DiedAt, m_world.GetTick()))
     {
     case KeptCorpse::Step::kKeep:
@@ -114,17 +114,17 @@ bool KillMoveService::KeepCorpse(Move& aMove) noexcept
     case KeptCorpse::Step::kRested:
         break;
     }
+    std::vector<BodyPose> rest = std::move(rests).value_or(std::vector<BodyPose>{});
     spdlog::info("Kill move victim {:X}: at rest {} ms after its death ({} bodies), given back", aMove.VictimFormId, m_world.GetTick() - aMove.DiedAt,
-                 rests->size());
+                 rest.size());
     // Its rest is its ragdoll's record part, sent before the give-back: the host's copy is put there first.
     const auto cVictimId = Utils::GetSessionIdByFormId(aMove.VictimFormId);
-    if (cVictimId && !rests->empty())
-        if (auto* pBodies = m_world.ctx().find<BodyService>())
-        {
-            for (BodyPose& rest : *rests)
-                rest.Key.Actor = *cVictimId;
-            pBodies->DeclareRagdolls(m_world.GetTick(), *rests, {});
-        }
+    auto* pBodies = m_world.ctx().find<BodyService>();
+    if (!cVictimId || rest.empty() || !pBodies)
+        return true;
+    for (BodyPose& body : rest)
+        body.Key.Actor = *cVictimId;
+    pBodies->DeclareRagdolls(m_world.GetTick(), rest, {});
     return true;
 }
 
