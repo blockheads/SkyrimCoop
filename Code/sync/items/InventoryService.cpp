@@ -121,7 +121,7 @@ void InventoryService::OnInventoryChangeEvent(const InventoryChangeEvent& acEven
     if (cEntity == entt::null)
         return;
 
-    RequestInventoryChanges request;
+    InventoryChangesRequest request;
     request.Item = acEvent.Item;
     request.Drop = acEvent.Drop;
     request.UpdateClients = acEvent.UpdateClients;

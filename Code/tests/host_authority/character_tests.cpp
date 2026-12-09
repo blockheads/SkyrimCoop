@@ -94,7 +94,7 @@ TEST_CASE("Characters: removed by their owner or their player leaving", "[HostAu
     const uint32_t cHostNpc = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
 
-    RequestRemoveCharacter removal;
+    RemoveCharacterRequest removal;
     removal.SessionId = cHostNpc;
     session.Receive(kPeer, removal); // not its
     CHECK(session.Outbox.empty());
@@ -105,7 +105,7 @@ TEST_CASE("Characters: removed by their owner or their player leaving", "[HostAu
 
     // Gone: the owner no longer speaks for it.
     session.Outbox.clear();
-    RequestDeathStateChange death;
+    DeathStateChangeRequest death;
     death.Id = cHostNpc;
     session.Receive(kHost, death);
     CHECK(session.Outbox.empty());
@@ -122,7 +122,7 @@ TEST_CASE("Characters: the owner's removal says where its actor went, for the co
     const uint32_t cMoved = session.Character(kHost);
     const uint32_t cDisabled = session.Character(kHost);
 
-    RequestRemoveCharacter removal;
+    RemoveCharacterRequest removal;
     removal.SessionId = cMoved;
     removal.Whereabouts.Where = ActorWhereabouts::State::kPlaced;
     removal.Whereabouts.CellId = GameId(0, 0x165A7); // an interior: no worldspace
@@ -160,7 +160,7 @@ TEST_CASE("Respawn: the owner's reaches everyone; anyone else gets a fresh spawn
     const uint32_t cPeerPlayer = session.Character(kPeer);
 
     // New looks (a race, the race menu): the owner sends its appearance, its tints and its weight.
-    RequestRespawn respawn;
+    RespawnRequest respawn;
     respawn.ActorId = cPeerPlayer;
     respawn.AppearanceBuffer = "werewolf";
     respawn.ChangeFlags = 7;
@@ -180,7 +180,7 @@ TEST_CASE("Respawn: the owner's reaches everyone; anyone else gets a fresh spawn
     movement.Updates[cPeerPlayer].UpdatedMovement.Position = glm::vec3(40.f, 50.f, 60.f);
     session.Receive(kPeer, movement);
     session.Outbox.clear();
-    RequestRespawn again;
+    RespawnRequest again;
     again.ActorId = cPeerPlayer;
     session.Receive(kHost, again);
     const auto cSpawns = session.SentTo<NotifyCharacterSpawn>(kHost);
@@ -205,7 +205,7 @@ TEST_CASE("A player's movement sent before its arrival leaves its record where i
     session.Receive(kPeer, arrival);
     const auto cRecorded = [&] {
         session.Outbox.clear();
-        RequestRespawn again;
+        RespawnRequest again;
         again.ActorId = cPeerPlayer;
         session.Receive(kHost, again);
         const auto cSpawns = session.SentTo<NotifyCharacterSpawn>(kHost);
@@ -240,7 +240,7 @@ TEST_CASE("Respawn: the fresh spawn starts from the owner's state at its respawn
     const auto cRespawnAgain = [&] {
         session.Copies.erase(cPeerPlayer);
         session.Outbox.clear();
-        RequestRespawn again;
+        RespawnRequest again;
         again.ActorId = cPeerPlayer;
         session.Receive(kHost, again);
         const auto cSpawns = session.SentTo<NotifyCharacterSpawn>(kHost);
@@ -248,7 +248,7 @@ TEST_CASE("Respawn: the fresh spawn starts from the owner's state at its respawn
         return *cSpawns[0];
     };
 
-    RequestRespawn respawn;
+    RespawnRequest respawn;
     respawn.ActorId = cPeerPlayer;
     session.Receive(kPeer, respawn);
     CHECK(cRespawnAgain().Position == glm::vec3(1.f, 2.f, 3.f));
@@ -276,7 +276,7 @@ TEST_CASE("Respawn: a peer that lost the host's first character gets it again", 
     spawn.SessionId = cHostPlayer;
     session.Spawns.push_back(spawn);
 
-    RequestRespawn request;
+    RespawnRequest request;
     request.ActorId = cHostPlayer;
     session.Receive(kPeer, request);
     const auto cSpawns = session.SentTo<NotifyCharacterSpawn>(kPeer);
@@ -699,7 +699,7 @@ TEST_CASE("Arriving: a fresh spawn of a player is as it arrived, not as it joine
     session.Receive(kPeer, Arrival(0x9732, 0x3C));
 
     // The host's copy of it was lost: the host's game asks for it again (RunPresence).
-    RequestRespawn again;
+    RespawnRequest again;
     again.ActorId = cPeerPlayer;
     session.Receive(kHost, again);
     const auto cToHost = session.SentTo<NotifyCharacterSpawn>(kHost);
@@ -880,7 +880,7 @@ TEST_CASE("Characters: a player's effects go into its record, for the spawns mad
     Session session;
     const uint32_t cPeerPlayer = session.Character(kPeer);
 
-    RequestActiveEffects effects;
+    ActiveEffectsRequest effects;
     effects.SessionId = cPeerPlayer;
     effects.EffectIds = {GameId(0, 0xB94EC)};
     session.Receive(kPeer, effects);
@@ -943,7 +943,7 @@ TEST_CASE("Characters: only the owner updates temporary pool modifiers in later 
     announce.CurrentActorData.InitialActorValues.ActorMaxValuesList[25] = 175.f;
     announce.CurrentActorData.InitialActorValues.ActorTemporaryValuesList[25] = 0.f;
     session.Receive(kPeer, announce);
-    RequestActorValueChanges values;
+    ActorValueChangesRequest values;
     values.Id = announce.SessionId;
     values.Values[25] = 205.f;
     values.TemporaryValues[25] = 30.f;
@@ -951,7 +951,7 @@ TEST_CASE("Characters: only the owner updates temporary pool modifiers in later 
     values.TemporaryValues[25] = 900.f;
     session.Receive(kOtherPeer, values);
     session.Outbox.clear();
-    RequestRespawn refresh;
+    RespawnRequest refresh;
     refresh.ActorId = announce.SessionId;
     session.Receive(kOtherPeer, refresh);
     const auto cSpawns = session.SentTo<NotifyCharacterSpawn>(kOtherPeer);
@@ -1256,7 +1256,7 @@ TEST_CASE("Characters: a player's latest relayed action goes into its record, fo
 
     // The host's game lost its copy (a travel) and asks again: the spawn plays the owner's last action.
     session.Outbox.clear();
-    RequestRespawn again;
+    RespawnRequest again;
     again.ActorId = cPeerPlayer;
     session.Receive(kHost, again);
     const auto cSpawns = session.SentTo<NotifyCharacterSpawn>(kHost);

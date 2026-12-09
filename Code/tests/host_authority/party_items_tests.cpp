@@ -27,9 +27,9 @@ std::map<ConnectionId_t, uint32_t> Players(Session& aSession)
     return characters;
 }
 
-RequestInventoryChanges Sword(uint32_t aCharacter, int32_t aCount, bool aNew = false, const char* acpName = "[Q] Iron Sword")
+InventoryChangesRequest Sword(uint32_t aCharacter, int32_t aCount, bool aNew = false, const char* acpName = "[Q] Iron Sword")
 {
-    RequestInventoryChanges change;
+    InventoryChangesRequest change;
     change.SessionId = aCharacter;
     change.Item.BaseId = kSword;
     change.Item.Count = aCount;
@@ -217,7 +217,7 @@ TEST_CASE("A guest's take of a quest alias's item the host's player got sends no
     session.Transferred = [&](const ContainerTransferRequest& acRequest) {
         Inventory::Entry moved = acRequest.Item;
         moved.IsQuestItem = true;
-        RequestInventoryChanges arrival;
+        InventoryChangesRequest arrival;
         arrival.SessionId = cPlayers.at(kHost);
         arrival.Item = moved;
         arrival.NewPartyItem = true;
@@ -240,7 +240,7 @@ TEST_CASE("A guest's key arrival stays its own; every other player gets one if i
     Session session;
     const auto cPlayers = Players(session);
     session.FormTypes[GameId(0, 0x93B08)] = PartyItems::cKeyFormType;
-    RequestInventoryChanges found;
+    InventoryChangesRequest found;
     found.SessionId = cPlayers.at(kPeer);
     found.Item.BaseId = GameId(0, 0x93B08);
     found.Item.Count = 1;
@@ -259,7 +259,7 @@ TEST_CASE("A guest's key arrival stays its own; every other player gets one if i
     SECTION("a guest naming another player's character gives nobody anything")
     {
         session.Outbox.clear();
-        RequestInventoryChanges other = found;
+        InventoryChangesRequest other = found;
         other.SessionId = cPlayers.at(kOtherPeer);
         session.Receive(kPeer, other);
         auto story = Sword(cPlayers.at(kOtherPeer), 1, false, "");
@@ -272,7 +272,7 @@ TEST_CASE("A guest's key arrival stays its own; every other player gets one if i
     SECTION("an ordinary item stays the finder's, copied to nobody")
     {
         session.Outbox.clear();
-        RequestInventoryChanges loot = found;
+        InventoryChangesRequest loot = found;
         loot.Item.BaseId = GameId(0, 0x12EB7);
         session.Receive(kPeer, loot);
         CHECK_FALSE(Heard(session, kPeer));
@@ -292,7 +292,7 @@ TEST_CASE("A guest sells the party's item: the host's player's real one goes to 
         session.PartyItems[{kSword, "[Q] Iron Sword"}] += acPut.Item.Count;
         return acPut.Item;
     };
-    RequestInventoryChanges sale = Sword(cPlayers.at(kPeer), -1);
+    InventoryChangesRequest sale = Sword(cPlayers.at(kPeer), -1);
 
     SECTION("to a host's NPC: put there, not deleted")
     {
@@ -341,7 +341,7 @@ TEST_CASE("A guest buys the party's item back: the host's player takes the real 
     const auto cPlayers = Players(session);
     const uint32_t cMerchant = session.Character(kHost);
     std::vector<ContainerTransferRequest> takes;
-    RequestInventoryChanges purchase = Sword(cPlayers.at(kPeer), 1);
+    InventoryChangesRequest purchase = Sword(cPlayers.at(kPeer), 1);
     purchase.MovedWithActor = cMerchant;
 
     SECTION("its alias stack moved to the host's player: no second one made")

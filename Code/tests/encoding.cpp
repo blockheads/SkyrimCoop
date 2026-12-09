@@ -601,7 +601,7 @@ TEST_CASE("A player-made enchantment is the same item in every game", "[encoding
 TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]")
 {
     // Each list holds at most kMaxEffects: a longer one goes out cut, the next field still read in its place.
-    RequestActiveEffects many;
+    ActiveEffectsRequest many;
     many.SessionId = 9;
     many.EffectIds.assign(257, GameId(0, 0x13CA9));
     many.Held.assign(257, {GameId(0, 0x12FCD), GameId(0, 0x13CA9)});
@@ -611,7 +611,7 @@ TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]"
     Buffer::Reader reader(&buffer);
     const auto decoded = RequestMessageFactory{}.Extract(reader);
     REQUIRE(decoded);
-    const auto& cDecoded = static_cast<const RequestActiveEffects&>(*decoded);
+    const auto& cDecoded = static_cast<const ActiveEffectsRequest&>(*decoded);
     CHECK(cDecoded.EffectIds.size() == Payloads::ActiveEffects::kMaxEffects);
     CHECK(cDecoded.Held.size() == Payloads::ActiveEffects::kMaxEffects);
 }

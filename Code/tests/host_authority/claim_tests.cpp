@@ -142,7 +142,7 @@ TEST_CASE("Claims: a removal taking a claim's last outstanding member still ends
     session.Receive(kPeer, KillMoveClaim(cPeerPlayer, cWolf));
     session.Receive(kPeer, Back(cPeerPlayer, 1));
     session.Outbox.clear();
-    RequestRemoveCharacter removal;
+    RemoveCharacterRequest removal;
     removal.SessionId = cWolf;
     session.Receive(kPeer, removal);
     const auto cBack = session.SentTo<NotifyActorGiveBack>(kHost);
@@ -177,7 +177,7 @@ TEST_CASE("Claims: a player joining while a guest rides a horse gets the rider's
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     session.Receive(kPeer, RideClaim(cPeerPlayer, cHorse));
-    RequestActiveEffects effects;
+    ActiveEffectsRequest effects;
     effects.SessionId = cHorse;
     effects.EffectIds = {GameId(0, 0x12F03)};
     effects.Held = {{GameId(0, 0xA0370), GameId(0, 0x9F28F)}};

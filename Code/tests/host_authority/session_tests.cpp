@@ -384,7 +384,7 @@ TEST_CASE("A host NPC removed mid-fight (disabled, a summon expired) no longer h
     CHECK(session.SentTo<NotifyPlayerRespawn>(kPeer).empty());
 
     // Its actor goes while it fights: no AI state saying it stopped ever comes.
-    RequestRemoveCharacter removal;
+    RemoveCharacterRequest removal;
     removal.SessionId = cNpc;
     session.Receive(kHost, removal);
     CHECK_FALSE(cCombat());

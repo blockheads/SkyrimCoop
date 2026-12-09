@@ -33,7 +33,7 @@ struct PartyItem
     int32_t Shown{};
     // To the player who found it: how many of its own plain stack to rename to the tag (the host decided it is the party's).
     int32_t Converted{};
-    // The story put it on its player (RequestInventoryChanges::Wear): each game's player wears its copy.
+    // The story put it on its player (InventoryChangesRequest::Wear): each game's player wears its copy.
     bool Wear{};
 };
 
@@ -176,4 +176,4 @@ struct NotifyItemDropped final : MessageOf<Payloads::ItemDropped, kNotifyItemDro
 struct PickUpRequest final : MessageOf<Payloads::PickUpRequest, kPickUpRequest> {};
 struct NotifyPickUp final : MessageOf<Payloads::PickUp, kNotifyPickUp> {};
 struct NotifyInventoryChanges final : MessageOf<Payloads::InventoryChanges, kNotifyInventoryChanges> {};
-struct RequestInventoryChanges final : MessageOf<Payloads::InventoryChangesRequest, kRequestInventoryChanges> {};
+struct InventoryChangesRequest final : MessageOf<Payloads::InventoryChangesRequest, kInventoryChangesRequest> {};

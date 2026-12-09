@@ -18,15 +18,15 @@ HostValues::HostValues(HostRouter& aRouter, HostCharacters& aCharacters) noexcep
     : m_characters(aCharacters)
 {
     using enum HostRouter::Delivery;
-    aRouter.Relay<RequestActorValueChanges, NotifyActorValueChanges>(FromOwner, &RequestActorValueChanges::Id);
-    aRouter.Relay<RequestActorMaxValueChanges, NotifyActorMaxValueChanges>(FromOwner, &RequestActorMaxValueChanges::Id);
-    aRouter.Relay<RequestDeathStateChange, NotifyDeathStateChange>(FromOwner, &RequestDeathStateChange::Id);
-    aRouter.Relay<RequestHealthChangeBroadcast, NotifyHealthChangeBroadcast>(ToOwner, &RequestHealthChangeBroadcast::Id);
+    aRouter.Relay<ActorValueChangesRequest, NotifyActorValueChanges>(FromOwner, &ActorValueChangesRequest::Id);
+    aRouter.Relay<ActorMaxValueChangesRequest, NotifyActorMaxValueChanges>(FromOwner, &ActorMaxValueChangesRequest::Id);
+    aRouter.Relay<DeathStateChangeRequest, NotifyDeathStateChange>(FromOwner, &DeathStateChangeRequest::Id);
+    aRouter.Relay<HealthChangeBroadcastRequest, NotifyHealthChangeBroadcast>(ToOwner, &HealthChangeBroadcastRequest::Id);
     aRouter.Watch(*this, &HostValues::OnValues);
     aRouter.Watch(*this, &HostValues::OnMaxValues);
 }
 
-void HostValues::OnValues(const RequestActorValueChanges& acRequest, ConnectionId_t aSender) noexcept
+void HostValues::OnValues(const ActorValueChangesRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     auto* pRecord = m_characters.PlayerRecordOf(acRequest.Id, aSender);
     if (!pRecord)
@@ -38,7 +38,7 @@ void HostValues::OnValues(const RequestActorValueChanges& acRequest, ConnectionI
             temporary[cIndex] = cValue;
 }
 
-void HostValues::OnMaxValues(const RequestActorMaxValueChanges& acRequest, ConnectionId_t aSender) noexcept
+void HostValues::OnMaxValues(const ActorMaxValueChangesRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     if (auto* pRecord = m_characters.PlayerRecordOf(acRequest.Id, aSender))
         Keep(pRecord->InitialActorValues.ActorMaxValuesList, acRequest.Values);

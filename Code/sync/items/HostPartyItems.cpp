@@ -28,7 +28,7 @@ void HostPartyItems::Send() const noexcept
     m_players.SendToAll(items);
 }
 
-bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId_t aSender, bool aInFinderPack) noexcept
+bool HostPartyItems::Change(const InventoryChangesRequest& acFound, ConnectionId_t aSender, bool aInFinderPack) noexcept
 {
     // A key or the story's gift: its finder's own, as any item; every other player gets its own copy.
     if (acFound.Item.Count > 0 && !acFound.Drop && !acFound.Item.ExtraName.starts_with(PartyItems::cTag) && m_game.ItemFormType &&
@@ -40,7 +40,7 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
         return false;
     }
     // A guest's plain arrival: the party's when the rule says so (its finder renames its own, Converted below).
-    RequestInventoryChanges acRequest = acFound;
+    InventoryChangesRequest acRequest = acFound;
     int32_t converted = 0;
     const bool cGuestArrival = aSender != m_players.Host() && acFound.Item.Count > 0 && !acFound.Drop &&
                                !acFound.Item.ExtraName.starts_with(PartyItems::cTag) && m_characters.OwnerOf(acFound.SessionId) == aSender;
@@ -145,7 +145,7 @@ bool HostPartyItems::Change(const RequestInventoryChanges& acFound, ConnectionId
 
 // A guest's mirror sold or given to a host's NPC, or bought back from one: the host's player's real stack goes there or
 // comes back, alias and all, through the container transfer (HostEngine::TransferContainer). True: the count is settled.
-bool HostPartyItems::MovedRealStack(const RequestInventoryChanges& acRequest) const noexcept
+bool HostPartyItems::MovedRealStack(const InventoryChangesRequest& acRequest) const noexcept
 {
     const uint32_t cActor = acRequest.MovedWithActor;
     if (!cActor || !acRequest.Item.Count || acRequest.Drop || !m_game.TransferContainer || m_characters.IsPlayerCharacter(cActor) ||
@@ -172,7 +172,7 @@ bool HostPartyItems::MovedRealStack(const RequestInventoryChanges& acRequest) co
     return true;
 }
 
-void HostPartyItems::Gift(const RequestInventoryChanges& acFound) const noexcept
+void HostPartyItems::Gift(const InventoryChangesRequest& acFound) const noexcept
 {
     const ConnectionId_t cFinder = m_characters.OwnerOf(acFound.SessionId);
     NotifyItemGift gift;
@@ -194,7 +194,7 @@ void HostPartyItems::TellSpent(ConnectionId_t aPlayer, int32_t aGold) const noex
 }
 
 // "Lydia found Lucan's Claw for the party".
-void HostPartyItems::TellFound(const RequestInventoryChanges& acRequest, ConnectionId_t aPlayer) const noexcept
+void HostPartyItems::TellFound(const InventoryChangesRequest& acRequest, ConnectionId_t aPlayer) const noexcept
 {
     const std::string cName = acRequest.Item.ExtraName.starts_with(PartyItems::cTag)
                                   ? acRequest.Item.ExtraName.substr(PartyItems::cTag.size())

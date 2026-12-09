@@ -16,8 +16,8 @@ struct HostRouter;
 struct HostCharactersGame;
 struct HostPlayers;
 struct AnnounceCharacterRequest;
-struct RequestRemoveCharacter;
-struct RequestRespawn;
+struct RemoveCharacterRequest;
+struct RespawnRequest;
 
 struct HostNetwork;
 
@@ -97,12 +97,12 @@ private:
     // everyone else gets a spawn.
     void OnAnnounceCharacter(const AnnounceCharacterRequest& acRequest, ConnectionId_t aSender) noexcept;
     // The owner stopped simulating the actor; its copies go where it went.
-    void OnRemoveCharacter(const RequestRemoveCharacter& acRequest, ConnectionId_t aSender) noexcept;
+    void OnRemoveCharacter(const RemoveCharacterRequest& acRequest, ConnectionId_t aSender) noexcept;
     // The owner's looks update its existing copies; a revival remakes them. Anyone else lost its copy and asks
     // for a fresh spawn.
-    void OnRespawn(const RequestRespawn& acRequest, ConnectionId_t aSender) noexcept;
+    void OnRespawn(const RespawnRequest& acRequest, ConnectionId_t aSender) noexcept;
     // The owner's actor's effects with visuals: to everyone else, and into a player's record for its later spawns.
-    void OnActiveEffects(const RequestActiveEffects& acRequest, ConnectionId_t aSender) noexcept;
+    void OnActiveEffects(const ActiveEffectsRequest& acRequest, ConnectionId_t aSender) noexcept;
     // The host's game's spawns of its actors but aExcludedSessionId, to aPlayer. How many went.
     size_t SendHostSpawns(ConnectionId_t aPlayer, uint32_t aExcludedSessionId) noexcept;
     void SendToOthersWithHost(const NotifyCharacterSpawn& acSpawn, ConnectionId_t aSender) const noexcept;
