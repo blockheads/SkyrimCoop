@@ -44,6 +44,7 @@
 #include <characters/ActorDamagedEvent.h>
 #include <characters/ActorValueChangeEvent.h>
 #include <characters/ActorDeathChangeEvent.h>
+#include <copy/KillMoves.h>
 #include <characters/ReferenceLoadedEvent.h>
 #include <characters/NpcHeldEvent.h>
 #include <GuestNpcs.h>
@@ -112,6 +113,7 @@ void FakeEngine::Frame()
             actor.DiesByClip = false;
             CreditCopyKiller(cId);
             KillActor(cId);
+            World::Get().GetRunner().Trigger(CopyKilledByClipEvent{cId});
         }
         else if (actor.Copy || actor.KillHeld)
             actor.KillCounted = true;

@@ -10,11 +10,16 @@
 
 class IActorBridge;
 struct ActionEvent;
-struct ActorDeathChangeEvent;
 struct DisconnectedEvent;
 struct HoldEvent;
 struct UpdateEvent;
 struct World;
+
+// A copy died by its own kill-move clip (DeathCalls::KillByClip): the one moment the holder's game reports its death.
+struct CopyKilledByClipEvent
+{
+    uint32_t FormId{};
+};
 
 // A refused kill move's fallback, the engine's own (42350): a plain swing once the yielded clip has left.
 class PlainSwings
@@ -59,7 +64,6 @@ struct KillMove
     uint32_t AttackerId{};
     uint32_t VictimId{};
     uint32_t ActionId{};
-    bool Reported = false; // OnDeath acts once per move (dying then dead)
 };
 
 // Kill moves between games (docs/re/systems/kill-moves.md). The attacker's game asks for the pair's hold as the pair
@@ -76,7 +80,7 @@ private:
     // The attacker's game, by what happens to a move.
     void OnAction(const ActionEvent& acAction) noexcept;        // its pair began: asks
     void OnHold(const HoldEvent& acEvent) noexcept;             // the host's answer, or the hold's end
-    void OnDeath(const ActorDeathChangeEvent& acEvent) noexcept; // its victim's copy died by its clip
+    void OnClipKill(const CopyKilledByClipEvent& acEvent) noexcept; // its victim's copy died by its clip
     void OnUpdate(const UpdateEvent&) noexcept;                 // its attacker left its clip: over
     void Refused(const KillMove& acMove) noexcept;
     [[nodiscard]] std::optional<OwnedActor> Own(uint32_t aSessionId) const noexcept;

@@ -1,7 +1,6 @@
 #include <copy/KillMoves.h>
 
 #include <animation/ReplayState.h>
-#include <characters/ActorDeathChangeEvent.h>
 #include <copy/Holds/HoldService.h>
 #include <core/DisconnectedEvent.h>
 #include <core/SessionIds.h>
@@ -20,7 +19,7 @@ KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, I
 {
     Listen<ActionEvent, &KillMoveService::OnAction>(m_connections, aDispatcher, this);
     Listen<HoldEvent, &KillMoveService::OnHold>(m_connections, aDispatcher, this);
-    Listen<ActorDeathChangeEvent, &KillMoveService::OnDeath>(m_connections, aDispatcher, this);
+    Listen<CopyKilledByClipEvent, &KillMoveService::OnClipKill>(m_connections, aDispatcher, this);
     Listen<UpdateEvent, &KillMoveService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &KillMoveService::OnDisconnected>(m_connections, aDispatcher, this);
 }
@@ -89,19 +88,16 @@ void KillMoveService::Refused(const KillMove& acMove) noexcept
 }
 
 // A held move's victim's copy died by its clip here: that is its death on every game, and its ragdoll this game's.
-void KillMoveService::OnDeath(const ActorDeathChangeEvent& acEvent) noexcept
+void KillMoveService::OnClipKill(const CopyKilledByClipEvent& acEvent) noexcept
 {
-    if (acEvent.Resurrected || acEvent.Reanimated)
-        return;
     const auto cVictimId = Utils::GetSessionIdByFormId(acEvent.FormId);
     if (!cVictimId)
         return;
     const auto cMove = std::ranges::find_if(m_moves, [&](const KillMove& acMove) {
-        return acMove.Held.GetState() == Hold::State::kHeld && !acMove.Reported && acMove.VictimId == *cVictimId;
+        return acMove.Held.GetState() == Hold::State::kHeld && acMove.VictimId == *cVictimId;
     });
     if (cMove == m_moves.end())
         return;
-    cMove->Reported = true;
     spdlog::debug("Kill move of {:X} on {:X}: blow reported", cMove->AttackerId, cMove->VictimId);
     ActorKillRequest request;
     request.Id = cMove->VictimId;

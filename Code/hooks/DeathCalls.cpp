@@ -1,6 +1,7 @@
 #include <DeathCalls.h>
 #include <Forms/TESNPC.h>
 #include <characters/ActorDeathChangeEvent.h>
+#include <copy/KillMoves.h>
 #include <Combat/HitOwnership.h>
 #include <core/World.h>
 #include <ScopedSet.h>
@@ -75,6 +76,7 @@ void DeathCalls::KillByClip(Actor& aActor) noexcept
     aActor.EndDeferredKill();
     const ScopedSet cScope(g_forceAnimation, true);
     aActor.KillImpl(pKiller, 100.f, true, false);
+    World::Post(CopyKilledByClipEvent{aActor.formID});
 }
 
 void DeathCalls::KillBesideGraph(Actor& aActor, const ActionEvent& acAction) noexcept

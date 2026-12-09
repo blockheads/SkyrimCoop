@@ -587,3 +587,16 @@ SCENARIO("A hold let go before the host's answer does not swallow a new ask", "[
     pair.party.Until([&] { return second.GetState() != Hold::State::kPending; }, "the host answers it");
     pair.party.Until([&] { return !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
 }
+
+SCENARIO("A copy dying another way under a live kill-move hold is not reported by the kill move", "[combat][kill-move][pair-hold]")
+{
+    GuardPair pair;
+    pair.GuestSwings();
+    pair.Paired();
+    // Killed directly (not by its kill-move clip): no ActorKillRequest is sent, so the host's guard lives on.
+    pair.party.As(pair.party.Guest(), [&] { pair.guest.KillActor(pair.copy); });
+    for (int i = 0; i < 10; ++i)
+        pair.party.Frame();
+    CHECK(pair.guest.IsActorDead(pair.copy));
+    CHECK_FALSE(pair.host.IsActorDead(pair.guard));
+}
