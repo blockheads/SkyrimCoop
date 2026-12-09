@@ -58,6 +58,7 @@ void HoldService::OnHold(const NotifyHold& acMessage) noexcept
 {
     const bool cHeld = acMessage.Reason == Payloads::Hold::kNone;
     std::vector<uint32_t> members;
+    members.reserve(acMessage.Members.size());
     for (const HoldMember& cMember : acMessage.Members)
         members.push_back(cMember.ActorId);
     m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, std::move(members), cHeld, acMessage.Kind});
