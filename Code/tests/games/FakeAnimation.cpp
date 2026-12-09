@@ -12,6 +12,7 @@ using namespace PartyRules;
 // Actor::KillBesideGraph: KillImpl's effects on a copy on its owner's stream, its own death action refused.
 void FakeEngine::KillBesideGraph(uint32_t aFormId, const ActionEvent& acAction)
 {
+    CreditCopyKiller(aFormId);
     auto& actor = Actors.at(aFormId);
     actor.PoseHeldUntil = 0;
     const bool cWasDead = actor.Dead;
@@ -27,7 +28,10 @@ void FakeEngine::ReplayDeathAction(uint32_t aFormId, const ActionEvent& acAction
 {
     Actors.at(aFormId).PoseHeldUntil = 0;
     if (!RefuseDeathActions)
+    {
+        CreditCopyKiller(aFormId);
         KillActor(aFormId);
+    }
     Actors.at(aFormId).LatestAnimation = acAction;
     World::Get().GetDispatcher().trigger(DeathActionReplayedEvent{aFormId, acAction.Tick});
 }
@@ -75,16 +79,12 @@ void FakeEngine::StopPairClip(uint32_t aFormId)
 
 void FakeEngine::ClipKillActor(uint32_t aFormId)
 {
+    // QueueKill 37316: the kill is a task, its killer the pair's partner (+0x108); KillImpl 37896 runs it a frame on,
+    // only counted under a copy's hold, whose pose is held (Copy/Animation.cpp).
     auto& actor = Actors.at(aFormId);
-    if (actor.Copy || actor.KillHeld)
-    {
-        // QueueKill 37316: the kill is a task; KillImpl 37896 counts it when that runs, a frame on.
+    if (actor.Copy)
         actor.PoseHeldUntil = World::Get().GetFrameTick() + ::ReplayState::cPoseHoldMs;
-        actor.KillQueued = true;
-        return;
-    }
-    actor.KilledBy = actor.Killer;
-    KillActor(aFormId);
+    actor.KillQueued = true;
 }
 
 void FakeEngine::ClipEndsAtBlow(uint32_t aFormId)

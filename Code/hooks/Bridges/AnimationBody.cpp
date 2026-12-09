@@ -222,11 +222,6 @@ uint32_t AnimationBody::ClashPartner(uint32_t aFormId) const noexcept
     return ExtensionOf(*ActorOf(aFormId))->ClashPartner;
 }
 
-uint64_t AnimationBody::PoseHeldUntil(uint32_t aFormId) const noexcept
-{
-    return ExtensionOf(*ActorOf(aFormId))->PoseHeldUntil.load(std::memory_order_relaxed);
-}
-
 void AnimationBody::DriveGraph(const CopyActor& acCopy) noexcept
 {
     ActorOf(acCopy.FormId())->flags2 |= Actor::kForceAnimGraphUpdate;

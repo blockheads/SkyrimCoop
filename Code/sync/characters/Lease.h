@@ -16,8 +16,7 @@ public:
     struct Target
     {
         uint32_t SessionId{};
-        bool Take{};            // this game's while held (an NPC); else locked, its owner's still (a player)
-        bool DeathOnGiveBack{}; // taken: its death goes back with it
+        bool Take{}; // this game's while held (an NPC); else locked, its owner's still (a player)
     };
     enum class State : uint8_t
     {
@@ -47,12 +46,6 @@ public:
     [[nodiscard]] uint8_t Refusal() const noexcept { return m_pRecord ? m_pRecord->Reason : 0; }
     // Held, and every member to take is this game's.
     [[nodiscard]] bool Taken() const noexcept { return m_pRecord && m_pRecord->Current == State::kHeld && m_pRecord->Taken; }
-    // What its taken members go back with.
-    void Killed(bool aKilled) noexcept
-    {
-        if (m_pRecord)
-            m_pRecord->Killed = aKilled;
-    }
     // The same action again while asked or held (a get-on the engine retries): the host tells the other games again.
     void AskAgain() const noexcept;
     // Let go as by dropping it, aBefore (the feature's own message) sent just before its first member goes back.
@@ -83,7 +76,6 @@ private:
         Lease::State Current{};
         uint8_t Reason{};
         bool Taken{};
-        bool Killed{};
         bool Dropped{};   // let go before the host's word: given back when held
         bool Returning{}; // given back, the host's word not heard yet
         bool Forgotten{}; // let go with nothing to send

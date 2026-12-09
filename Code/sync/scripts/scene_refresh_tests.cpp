@@ -3,41 +3,43 @@
 
 TEST_CASE("A scene ending after its event publishes the final owner state", "[scene-refresh]")
 {
-    SceneRefresh::States sent;
-    sent[7].Scene = GameId{0, 0xC791A};
-    ActorAiState native = sent.at(7);
+    ActorAiState held;
+    held.Scene = GameId{0, 0xC791A};
+    ActorAiState native = held;
     const auto read = [&](uint32_t aId) -> std::optional<ActorAiState> {
         CHECK(aId == 7);
         return native;
     };
-    CHECK(SceneRefresh::ReadChanges(sent, read).empty());
+    CHECK_FALSE(SceneRefresh::ReadChange(7, held, read));
     native.Scene = {};
     native.Combat = 2;
-    auto changes = SceneRefresh::ReadChanges(sent, read);
-    REQUIRE(changes.size() == 1);
-    CHECK(changes[0].first == 7);
-    CHECK(changes[0].second == native);
-    sent[7] = changes[0].second;
+    const auto change = SceneRefresh::ReadChange(7, held, read);
+    REQUIRE(change);
+    CHECK(*change == native);
+    held = *change;
     int reads = 0;
-    CHECK(SceneRefresh::ReadChanges(sent, [&](uint32_t) -> std::optional<ActorAiState> {
+    CHECK_FALSE(SceneRefresh::ReadChange(7, held, [&](uint32_t) -> std::optional<ActorAiState> {
         ++reads;
         return native;
-    }).empty());
+    }));
     CHECK(reads == 0);
 }
 
 TEST_CASE("Scene refresh preserves a replacement scene and ignores missing owners", "[scene-refresh]")
 {
-    SceneRefresh::States sent;
-    sent[7].Scene = GameId{0, 0xC791A};
-    sent[8] = {};
+    ActorAiState held;
+    held.Scene = GameId{0, 0xC791A};
     ActorAiState replacement;
     replacement.Scene = GameId{0, 0xC791B};
-    auto changes = SceneRefresh::ReadChanges(sent, [&](uint32_t aId) -> std::optional<ActorAiState> {
+    const auto change = SceneRefresh::ReadChange(7, held, [&](uint32_t aId) -> std::optional<ActorAiState> {
         CHECK(aId == 7);
         return replacement;
     });
-    REQUIRE(changes.size() == 1);
-    CHECK(changes[0].second.Scene == replacement.Scene);
-    CHECK(SceneRefresh::ReadChanges(sent, [](uint32_t) -> std::optional<ActorAiState> { return std::nullopt; }).empty());
+    REQUIRE(change);
+    CHECK(change->Scene == replacement.Scene);
+    CHECK_FALSE(SceneRefresh::ReadChange(8, ActorAiState{}, [](uint32_t) -> std::optional<ActorAiState> {
+        FAIL("an actor in no scene is not read");
+        return std::nullopt;
+    }));
+    CHECK_FALSE(SceneRefresh::ReadChange(7, held, [](uint32_t) -> std::optional<ActorAiState> { return std::nullopt; }));
 }

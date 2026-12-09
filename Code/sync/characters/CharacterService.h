@@ -112,9 +112,9 @@ struct CharacterService
     // A spawn of our copy of an NPC another game owns, read from the engine as it is now.
     [[nodiscard]] std::optional<NotifyCharacterSpawn> BuildCopySpawn(uint32_t aSessionId) const noexcept;
 
-    // The host gave this game a copy's actor (a claim: ClaimService): ours to simulate from here on. aHoldKill: the
-    // copy's deferred kill stays (its death waits for the give-back); else it ends.
-    [[nodiscard]] bool TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aHoldKill = false) const noexcept;
+    // The host gave this game a copy's actor (aForClaim: a claim, ClaimService; else taken back): ours to simulate from
+    // here on. Its copy's deferred kill ends; a kill it counted runs for a claim (its blow struck before the grant).
+    [[nodiscard]] bool TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aForClaim = false) const noexcept;
     // Another game simulates this game's actor from here on (claimed for it, or given back): a copy.
     void GiveUpOwnership(entt::entity aEntity, uint32_t aSessionId, uint32_t aFormId) const noexcept;
     // Where our actor is now, for its copies to follow when we stop simulating it.
@@ -178,8 +178,6 @@ private:
     // This game's player in the session (ConnectedEvent): its player id and its character's session id.
     uint32_t m_playerId{};
     uint32_t m_characterId{};
-    std::unordered_map<uint32_t, uint32_t> m_pendingCommanders; // a summon -> its commander, before the commander's copy
-    void LinkPendingCommanders(uint32_t aSessionId) noexcept;
 
     std::vector<entt::scoped_connection> m_connections;
 };

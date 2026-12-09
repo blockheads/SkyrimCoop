@@ -118,7 +118,7 @@ void CharacterService::DeleteRemoteEntityComponents(entt::entity aEntity) const 
                    OwnerPlaceComponent>(aEntity);
 }
 
-bool CharacterService::TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aHoldKill) const noexcept
+bool CharacterService::TakeOwnership(const uint32_t acFormId, const uint32_t acSessionId, const entt::entity acEntity, bool aForClaim) const noexcept
 {
     if (!m_actorBridge.ActorExists(acFormId))
     {
@@ -143,7 +143,7 @@ bool CharacterService::TakeOwnership(const uint32_t acFormId, const uint32_t acS
     m_world.remove<HeldCopyComponent>(acEntity);
     // A copy's scripted deferred kill (UpdateCopyAI) outlives the copy: no engine path ends one (kill-moves.md).
     if (const auto cOwn = m_actorBridge.Own(acFormId))
-        m_actorBridge.ActorHoldKill(*cOwn, aHoldKill);
+        m_actorBridge.ActorEndCopyKillHold(*cOwn, aForClaim);
     m_world.emplace_or_replace<LocalComponent>(acEntity, acSessionId);
     // Its copies hold the last owner's action and AI state until this game sends its own (the action as played here
     // while it was a copy: a mount's half of its rider's paired getting on).
@@ -343,7 +343,6 @@ void CharacterService::OnDisconnected(const DisconnectedEvent& /*acDisconnectedE
     m_world.clear<LocalComponent>();
     m_playerId = 0;
     m_characterId = 0;
-    m_pendingCommanders.clear();
     m_world.ctx().at<MountService>().Clear();
 }
 

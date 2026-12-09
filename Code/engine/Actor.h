@@ -289,8 +289,6 @@ struct Actor : TESObjectREFR
     // The engine keeps the actor alive whatever its health until EndDeferredKill (papyrus StartDeferredKill).
     void StartDeferredKill() noexcept;
     void EndDeferredKill() noexcept;
-    // A kill counted under the deferred kill (DeferKill 38617: KillActor 42838 or KillMoveEnd 38614's QueueKill).
-    [[nodiscard]] bool KillCounted() const noexcept;
     [[nodiscard]] bool KillQueued() const noexcept; // QueueKill 37316's task has not run yet (MiddleHigh +0x331)
     // The action again with no target and no events, as PlayerControls' second try (42350) after a refused pair:
     // the idle tree picks a plain swing.

@@ -10,7 +10,6 @@
 #include <actorstate/AiStateChangeEvent.h>
 #include <characters/CopyAiStateEvent.h>
 #include <core/CopyRecords.h>
-#include <core/DisconnectedEvent.h>
 #include <core/SessionIds.h>
 #include <core/World.h>
 #include <core/FormIds.h>
@@ -37,10 +36,8 @@ AiStateService::AiStateService(World& aWorld, entt::dispatcher& aDispatcher, Tra
     Listen<UpdateEvent, &AiStateService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<AiStateChangeEvent, &AiStateService::OnAiStateChange>(m_connections, aDispatcher, this);
     Listen<CopyCombatStoppedEvent, &AiStateService::OnCopyCombatStopped>(m_connections, aDispatcher, this);
-    Listen<DisconnectedEvent, &AiStateService::OnDisconnected>(m_connections, aDispatcher, this);
     Listen<ReferenceLoadedEvent, &AiStateService::OnReferenceLoaded>(m_connections, aDispatcher, this);
     Listen<Copy3DEvent, &AiStateService::OnCopy3D>(m_connections, aDispatcher, this);
-    Listen<&AiStateService::OnLocalRemoved>(m_connections, m_world.on_destroy<LocalComponent>(), this);
     Listen<&AiStateService::OnSessionActor>(m_connections, m_world.on_construct<LocalComponent>(), this);
     Listen<&AiStateService::OnSessionActor>(m_connections, m_world.on_construct<RemoteComponent>(), this);
 }
@@ -86,20 +83,23 @@ void AiStateService::OnUpdate(const UpdateEvent&) noexcept
     if (std::exchange(m_newSession, false))
         OnAiStateChange(AiStateChangeEvent{0});
     // Scene stop (24140) sends its event before clearing the actors.
-    const auto changes = SceneRefresh::ReadChanges(m_sent, [this](uint32_t aSessionId) -> std::optional<ActorAiState> {
-        const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
-        if (!cFormId || !m_actorBridge.ActorExists(cFormId) || m_actorBridge.IsActorCopy(cFormId))
-            return std::nullopt;
-        return ReadState(cFormId);
-    });
-    for (const auto& change : changes)
-        SendOwned(Utils::GetFormIdBySessionId(change.first), change.first);
-}
-
-void AiStateService::OnLocalRemoved(entt::registry& aRegistry, entt::entity aEntity) noexcept
-{
-    // A later ownership term publishes its state again, even when it matches this game's last term.
-    m_sent.erase(aRegistry.get<LocalComponent>(aEntity).Id);
+    const auto view = m_world.view<FormIdComponent, LocalComponent>();
+    for (const auto cEntity : view)
+    {
+        const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id;
+        const uint32_t cSessionId = view.get<LocalComponent>(cEntity).Id;
+        const RecordPart* cpHeld = m_records.Find(cSessionId, RecordKind::kAiState);
+        ActorAiState held;
+        if (!cpHeld || !Wire::FromBytes(cpHeld->Bytes, held))
+            continue;
+        const auto cChange = SceneRefresh::ReadChange(cSessionId, held, [&](uint32_t) -> std::optional<ActorAiState> {
+            if (!m_actorBridge.ActorExists(cFormId) || m_actorBridge.IsActorCopy(cFormId))
+                return std::nullopt;
+            return ReadState(cFormId);
+        });
+        if (cChange)
+            SendOwned(cFormId, cSessionId);
+    }
 }
 
 ActorAiState AiStateService::ReadState(uint32_t aFormId) const noexcept
@@ -141,20 +141,14 @@ void AiStateService::SendOwned(uint32_t aFormId, uint32_t aSessionId) noexcept
     if (!m_actorBridge.ActorExists(aFormId))
         return;
     const ActorAiState cState = ReadState(aFormId);
-    const auto cLast = m_sent.find(aSessionId);
-    if (cLast != m_sent.end() && cLast->second == cState)
+    std::string bytes = Wire::ToBytes(cState);
+    // The record holds its last declared state.
+    if (const RecordPart* cpHeld = m_records.Find(aSessionId, RecordKind::kAiState); cpHeld && cpHeld->Bytes == bytes)
         return;
-    m_sent[aSessionId] = cState;
-
-    m_records.Declare(aSessionId, RecordKind::kAiState, Wire::ToBytes(cState));
+    m_records.Declare(aSessionId, RecordKind::kAiState, std::move(bytes));
     spdlog::debug("AI state of {:X} (session {}): package {:X}:{:X}, scene {:X}:{:X}, combat {} on {}, group {:X} of {}",
                   aFormId, aSessionId, cState.Package.ModId, cState.Package.BaseId, cState.Scene.ModId, cState.Scene.BaseId,
                   cState.Combat, cState.CombatTarget.SessionId, cState.CombatGroup, cState.GroupTargets.size());
-}
-
-void AiStateService::OnDisconnected(const DisconnectedEvent&) noexcept
-{
-    m_sent.clear();
 }
 
 std::vector<uint32_t> AiStateService::ApplyToCopy(uint32_t aSessionId, const std::string& acBytes) noexcept

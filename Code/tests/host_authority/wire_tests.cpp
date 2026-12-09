@@ -180,7 +180,7 @@ TEST_CASE("Relayed messages keep their bytes", "[Wire]")
         {"ActorMaxValues", {"e78a01011a00007a43", "e78a01011a00007a43"}},
         {"ActorValues", {"d668021800004d4219000060c001190000f041", "d668021800004d4219000060c001190000f041"}}, // temporary pool modifiers (2026-10-30)
         {"AddTarget", {"ef9b03f0bd03cddf0401cedf04010000cc4103", "ef9b03f0bd03cddf0401cedf04010000cc4103"}},
-        {"DeathState", {"f8ac0101", "f8ac0101"}},
+        {"DeathState", {"f8ac010100", "f8ac010100"}},
         {"Dismount", {"92e003a302", "92e003a302"}}, // placement and tick moved to ActorGiveBack 2026-11-20
         {"Dialogue", {"c5462b536f756e645c566f6963655c536b7972696d2e65736d5c46656d616c654e6f72645c68656c6c6f2e66757a", "c5462b536f756e645c566f6963655c536b7972696d2e65736d5c46656d616c654e6f72645c68656c6c6f2e66757a"}},
         {"HealthChange", {"89cf0100004cc135e30300", "89cf0100004cc135e30300"}},

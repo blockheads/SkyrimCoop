@@ -373,6 +373,8 @@ void ActorValueService::RunDeathStateUpdates() noexcept
         request.IsDead = cDead;
         request.DeathActionTick = cached.DeathActionTick;
         request.Reanimated = cReanimated;
+        if (const uint32_t cKiller = cDead ? m_actorBridge.GetKillerFormId(form.Id) : 0)
+            request.KillerId = Utils::GetSessionIdByFormId(cKiller).value_or(0);
         m_transport.Send(request);
     }
     for (auto&& [cEntity, form, copy] : m_world.view<FormIdComponent, RemoteComponent>().each())
@@ -567,7 +569,11 @@ void ActorValueService::OnDeathStateChange(const NotifyDeathStateChange& acMessa
         if (const auto it = m_copyValues.find(acMessage.Id); it != m_copyValues.end())
             if (const auto health = it->second.ActorValuesList.find(24); health != it->second.ActorValuesList.end() && health->second <= 0.f)
                 it->second.ActorValuesList.erase(health);
-    m_copyDeathStates[acMessage.Id] = {acMessage.IsDead, acMessage.DeathActionTick, acMessage.Reanimated};
+    m_copyDeathStates[acMessage.Id] = {acMessage.IsDead, acMessage.DeathActionTick, acMessage.Reanimated, acMessage.KillerId};
+    // Its killer first: the copy may die by its owner's death action before this state applies (Actor::CopyKiller).
+    if (const uint32_t cFormId = Utils::GetFormIdBySessionId(acMessage.Id); acMessage.IsDead && acMessage.KillerId && cFormId)
+        if (const auto cCopy = m_actorBridge.Copy(cFormId); cCopy && !m_actorBridge.IsActorDead(cFormId))
+            m_actorBridge.CopyFollowKiller(*cCopy, Utils::GetFormIdBySessionId(acMessage.KillerId));
     ApplyDeathState(acMessage.Id);
 }
 

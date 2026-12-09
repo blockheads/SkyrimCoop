@@ -661,12 +661,6 @@ bool Actor::IsHeldByKillMove() const noexcept
     return IsInKillMove() && IsInDeferredKill();
 }
 
-bool Actor::KillCounted() const noexcept
-{
-    const auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr;
-    return pMiddle && pMiddle->deferredKill > 1;
-}
-
 bool Actor::KillQueued() const noexcept
 {
     const auto* pMiddle = currentProcess ? currentProcess->middleProcess : nullptr;

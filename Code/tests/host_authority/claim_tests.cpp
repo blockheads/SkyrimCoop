@@ -76,7 +76,7 @@ TEST_CASE("Claims: a give-back after the claim passed to a passenger is not the 
     CHECK(MovedBy(session, cHorse, kOtherPeer, kHost));
 }
 
-TEST_CASE("Claims: an older claim's give-back, or one naming none, is not this claim's; a ride's kill does not count", "[HostAuthority][claims]")
+TEST_CASE("Claims: an older claim's give-back, or one naming none, is not this claim's", "[HostAuthority][claims]")
 {
     Session session;
     const uint32_t cHorse = session.Character(kHost);
@@ -94,11 +94,8 @@ TEST_CASE("Claims: an older claim's give-back, or one naming none, is not this c
     session.Receive(kPeer, Back(cHorse, 1));
     session.Receive(kPeer, Back(cHorse, 0));
     CHECK(session.SentTo<NotifyActorGiveBack>(kHost).empty());
-    auto back = Back(cHorse, 2);
-    back.Killed = true;
-    session.Receive(kPeer, back);
+    session.Receive(kPeer, Back(cHorse, 2));
     REQUIRE(session.SentTo<NotifyActorGiveBack>(kHost).size() == 1);
-    CHECK_FALSE(session.SentTo<NotifyActorGiveBack>(kHost)[0]->Killed);
 }
 
 TEST_CASE("Claims: a horse given back with its rider still marked ends the ride", "[HostAuthority][claims]")
