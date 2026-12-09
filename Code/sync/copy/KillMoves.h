@@ -14,9 +14,59 @@ struct DisconnectedEvent;
 struct UpdateEvent;
 struct World;
 
+// This game's actor that began a kill move, by session id: its form id is its own only while the two still match.
+struct KillMoveAttacker
+{
+    uint32_t SessionId{};
+    uint32_t FormId{};
+};
+
+// Whom a kill move is on: an NPC is taken (this game's while the move runs, so it dies here at its blow); another
+// player's character is locked (in one pair at a time) and never changes owner.
+enum class KillMoveVictim : uint8_t
+{
+    kNpc,
+    kPlayer,
+};
+
+// A refused kill move's fallback, the engine's own (42350): a plain swing once the yielded clip has left.
+class PlainSwings
+{
+public:
+    static constexpr uint64_t cWaitMs = 2000; // a yielded clip that never leaves: no plain swing
+
+    struct Swing
+    {
+        KillMoveAttacker By;
+        uint32_t ActionId{};
+        uint64_t Until{};
+    };
+    enum class Step : uint8_t
+    {
+        kWait,
+        kSwing, // a swing the engine refuses waits too
+        kGiveUp,
+    };
+    // A waiting swing this frame: given up past its wait or with its attacker gone; else it swings once its attacker
+    // is out of the yielded pair (aBusy: still in a pair or kill move).
+    [[nodiscard]] static constexpr Step Next(const Swing& acSwing, uint64_t aNow, bool aAttackerHere, bool aBusy) noexcept
+    {
+        if (aNow > acSwing.Until || !aAttackerHere)
+            return Step::kGiveUp;
+        return aBusy ? Step::kWait : Step::kSwing;
+    }
+
+    void Add(const KillMoveAttacker& acBy, uint32_t aActionId, uint64_t aNow) { m_swings.push_back({acBy, aActionId, aNow + cWaitMs}); }
+    // aOver(swing): true once it swung or gave up.
+    template <class TOver> void Run(TOver&& aOver) { std::erase_if(m_swings, aOver); }
+    void Clear() noexcept { m_swings.clear(); }
+
+private:
+    std::vector<Swing> m_swings;
+};
+
 // A kill move this game's actor starts on an actor it does not own, as a lease (ClaimService::Borrow;
-// docs/re/systems/kill-moves.md): its NPC victim taken (its death kept for the give-back) or its player victim locked.
-// Refused, the pair ends here; done, letting the lease go gives its members back.
+// docs/re/systems/kill-moves.md). Refused, the pair ends here; done, letting the lease go gives its members back.
 struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept;
@@ -33,29 +83,22 @@ private:
     struct Move
     {
         Lease Claim;
-        uint32_t ActorId{}; // the attacker's session id: its form id is its own only while they still match
-        uint32_t ActorFormId{};
+        KillMoveAttacker Attacker;
         uint32_t VictimFormId{};
         uint32_t ActionId{};
-        bool Npc{}; // its victim to take
-    };
-    // A refused kill move's plain swing, once the yielded clip has left.
-    struct Swing
-    {
-        uint32_t ActorId{};
-        uint32_t FormId{};
-        uint32_t ActionId{};
-        uint64_t Until{};
+        KillMoveVictim Victim{};
     };
     // The attacker, if that form is still the actor the move began with and this game's.
-    [[nodiscard]] std::optional<OwnedActor> Attacker(uint32_t aSessionId, uint32_t aFormId) const noexcept;
+    [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;
     // True once the move is over here: its lease is let go.
     [[nodiscard]] bool Run(Move& aMove) noexcept;
     void EndPair(const Move& acMove) noexcept;
+    // True once the swing is over: swung or given up.
+    [[nodiscard]] bool RunSwing(const PlainSwings::Swing& acSwing) noexcept;
 
     World& m_world;
     IActorBridge& m_actorBridge;
     std::vector<Move> m_moves;
-    std::vector<Swing> m_swings;
+    PlainSwings m_swings;
     std::vector<entt::scoped_connection> m_connections;
 };

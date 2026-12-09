@@ -10,11 +10,6 @@
 #include <Structs/ActionEvent.h>
 #include <core/World.h>
 
-namespace
-{
-constexpr uint64_t cSwingWaitMs = 2000; // a yielded clip that never leaves: no plain swing
-}
-
 KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept
     : m_world(aWorld)
     , m_actorBridge(aActorBridge)
@@ -36,23 +31,23 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
     // Mine on a copy that is here: both mine needs no claim, and a victim gone since the action has none to make.
     if (!cAttacker || !cAttackerId || !cVictimId || !m_actorBridge.Copy(acAction.TargetId))
         return;
-    // Its attacker locked (in one pair at a time); an NPC victim taken, so it dies here at its blow; a player victim
-    // never changes owner.
-    const bool cNpc = !m_actorBridge.IsOtherPlayer(acAction.TargetId);
-    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cAttacker, acAction.Tick, {{*cAttackerId, false}, {*cVictimId, cNpc}});
+    const auto cVictim = m_actorBridge.IsOtherPlayer(acAction.TargetId) ? KillMoveVictim::kPlayer : KillMoveVictim::kNpc;
+    const Lease::Target cLockAttacker{.SessionId = *cAttackerId, .Take = false};
+    const Lease::Target cClaimVictim{.SessionId = *cVictimId, .Take = cVictim == KillMoveVictim::kNpc};
+    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cAttacker, acAction.Tick, {cLockAttacker, cClaimVictim});
     // None (no session, or a pair already borrowed): nothing to follow.
     if (lease.GetState() != Lease::State::kEnded)
-        m_moves.push_back({std::move(lease), *cAttackerId, acAction.ActorId, acAction.TargetId, acAction.ActionId, cNpc});
+        m_moves.push_back({std::move(lease), {*cAttackerId, acAction.ActorId}, acAction.TargetId, acAction.ActionId, cVictim});
 }
 
-std::optional<OwnedActor> KillMoveService::Attacker(uint32_t aSessionId, uint32_t aFormId) const noexcept
+std::optional<OwnedActor> KillMoveService::Find(const KillMoveAttacker& acAttacker) const noexcept
 {
-    return Utils::GetSessionIdByFormId(aFormId) == aSessionId ? m_actorBridge.Own(aFormId) : std::nullopt;
+    return Utils::GetSessionIdByFormId(acAttacker.FormId) == acAttacker.SessionId ? m_actorBridge.Own(acAttacker.FormId) : std::nullopt;
 }
 
 void KillMoveService::EndPair(const Move& acMove) noexcept
 {
-    if (const auto cAttacker = Attacker(acMove.ActorId, acMove.ActorFormId))
+    if (const auto cAttacker = Find(acMove.Attacker))
         m_actorBridge.ActorYieldPair(*cAttacker, acMove.VictimFormId);
 }
 
@@ -63,26 +58,27 @@ bool KillMoveService::Run(Move& aMove) noexcept
     case Lease::State::kPending:
         return false; // the pair plays on
     case Lease::State::kRefused:
-        spdlog::info("Kill move of {:X} on {:X} refused by the host ({}): ended here", aMove.ActorFormId, aMove.VictimFormId, aMove.Claim.Refusal());
+        spdlog::info("Kill move of {:X} on {:X} refused by the host ({}): ended here", aMove.Attacker.FormId, aMove.VictimFormId, aMove.Claim.Refusal());
         EndPair(aMove);
         // A victim that cannot pair gets the engine's own fallback, a plain swing (42350); a dead one nothing. One in
         // another claim (crossed kill moves): the blow is dropped.
         if (aMove.Claim.Refusal() == Payloads::Claim::kCannotTake && !m_actorBridge.IsActorDead(aMove.VictimFormId))
-            m_swings.push_back({aMove.ActorId, aMove.ActorFormId, aMove.ActionId, m_world.GetTick() + cSwingWaitMs});
+            m_swings.Add(aMove.Attacker, aMove.ActionId, m_world.GetTick());
         return true;
     case Lease::State::kHeld:
     {
+        const bool cTaken = aMove.Victim == KillMoveVictim::kNpc;
         // Not taken here (a player's summon, or gone): the pair ends.
-        if (aMove.Npc && !aMove.Claim.Taken())
+        if (cTaken && !aMove.Claim.Taken())
         {
-            spdlog::warn("Kill move of {:X} on {:X} granted, but its victim is not this game's: ended here", aMove.ActorFormId, aMove.VictimFormId);
+            spdlog::warn("Kill move of {:X} on {:X} granted, but its victim is not this game's: ended here", aMove.Attacker.FormId, aMove.VictimFormId);
             EndPair(aMove);
             return true;
         }
-        const auto cActor = m_actorBridge.GetActorStateFields(aMove.ActorFormId);
+        const auto cActor = m_actorBridge.GetActorStateFields(aMove.Attacker.FormId);
         const auto cVictim = m_actorBridge.GetActorStateFields(aMove.VictimFormId);
-        const bool cQueued = aMove.Npc && m_actorBridge.ActorKillQueued(aMove.VictimFormId);
-        return ReplayState::PairDone(aMove.Npc, cVictim.Dead, cQueued, cVictim.InKillMove || cVictim.InPair, cActor.InKillMove || cActor.InPair);
+        const bool cQueued = cTaken && m_actorBridge.ActorKillQueued(aMove.VictimFormId);
+        return ReplayState::PairDone(cTaken, cVictim.Dead, cQueued, cVictim.InKillMove || cVictim.InPair, cActor.InKillMove || cActor.InPair);
     }
     case Lease::State::kEnded:
         return true;
@@ -94,23 +90,31 @@ void KillMoveService::OnUpdate(const UpdateEvent&) noexcept
 {
     // A move that is over leaves the list: its lease, let go, gives its members back.
     std::erase_if(m_moves, [this](Move& aMove) { return Run(aMove); });
-    std::erase_if(m_swings, [&](const Swing& acSwing) {
-        const auto cState = m_actorBridge.GetActorStateFields(acSwing.FormId);
-        const auto cActor = Attacker(acSwing.ActorId, acSwing.FormId);
-        if (m_world.GetTick() > acSwing.Until || !cActor)
-        {
-            spdlog::info("Kill move refused: {:X} never swung plainly (in pair {}, in kill move {})", acSwing.FormId, cState.InPair, cState.InKillMove);
-            return true;
-        }
-        if (cState.InPair || cState.InKillMove || !m_actorBridge.ActorPerformPlainly(*cActor, acSwing.ActionId))
-            return false;
-        spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acSwing.FormId, acSwing.ActionId);
+    m_swings.Run([this](const PlainSwings::Swing& acSwing) { return RunSwing(acSwing); });
+}
+
+bool KillMoveService::RunSwing(const PlainSwings::Swing& acSwing) noexcept
+{
+    const auto cActor = Find(acSwing.By);
+    const auto cState = m_actorBridge.GetActorStateFields(acSwing.By.FormId);
+    switch (PlainSwings::Next(acSwing, m_world.GetTick(), cActor.has_value(), cState.InPair || cState.InKillMove))
+    {
+    case PlainSwings::Step::kWait:
+        return false;
+    case PlainSwings::Step::kGiveUp:
+        spdlog::info("Kill move refused: {:X} never swung plainly (in pair {}, in kill move {})", acSwing.By.FormId, cState.InPair, cState.InKillMove);
         return true;
-    });
+    case PlainSwings::Step::kSwing:
+        if (!m_actorBridge.ActorPerformPlainly(*cActor, acSwing.ActionId))
+            return false;
+        spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acSwing.By.FormId, acSwing.ActionId);
+        return true;
+    }
+    return true;
 }
 
 void KillMoveService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     m_moves.clear();
-    m_swings.clear();
+    m_swings.Clear();
 }
