@@ -35,6 +35,5 @@
     spawn.PlayerId = cIsPlayer ? aPlayerId : 0;
     spawn.IsDead = acAnnouncement.CurrentActorData.IsDead;
     spawn.IsPlayer = cIsPlayer;
-    spawn.CommanderId = acAnnouncement.CommanderId;
     return spawn;
 }

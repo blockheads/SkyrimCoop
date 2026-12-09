@@ -343,7 +343,6 @@ void CharacterService::OnDisconnected(const DisconnectedEvent& /*acDisconnectedE
     m_world.clear<LocalComponent>();
     m_playerId = 0;
     m_characterId = 0;
-    m_pendingCommanders.clear();
     m_world.ctx().at<MountService>().Clear();
 }
 

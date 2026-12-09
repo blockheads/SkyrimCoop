@@ -122,8 +122,6 @@ public:
     void SetActorIgnoreFriendlyHit(const CopyActor& acCopy, bool aIgnore) noexcept override;
     void SetActorNotOnStealthMeter(const CopyActor& acCopy, bool aNotShown) noexcept override;
     void SetActorPlayerFaction(const CopyActor& acCopy) noexcept override;
-    void SetActorCommandingActor(const CopyActor& acCopy, uint32_t aCommanderFormId) noexcept override;
-    [[nodiscard]] uint32_t GetActorCommandingActorFormId(uint32_t aFormId) const noexcept override;
     [[nodiscard]] ActorAiFields GetActorAiFields(uint32_t aFormId) const noexcept override;
     void TakeTrapHit(const OwnedActor& acOwn, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept override;
     void StaggerActor(const OwnedActor& acOwn, float aMagnitude, uint32_t aHitterId) noexcept override;

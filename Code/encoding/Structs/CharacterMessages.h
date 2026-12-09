@@ -154,15 +154,13 @@ struct AnnounceCharacter
     std::vector<struct Payloads::ActiveEffects::Held> HeldEffects;
     Tints FaceTints{};
     float Weight{50.f}; // the base's (TESNPC weight): the engine saves it with the actor, not in AppearanceBuffer
-    bool IsMount{};
-    uint32_t CommanderId{}; // a summon's caster, by session id (0: none)
     ActorData CurrentActorData{};
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
         constexpr auto cMax = Payloads::ActiveEffects::kMaxEffects;
         aArchive(Tick, SessionId, ReferenceId, FormId, CellId, WorldSpaceId, Position, Rotation, Wire::Bits<32>(ChangeFlags),
-                 AppearanceBuffer, LatestAction, FaceTints, Weight, IsMount, CommanderId, CurrentActorData, GraphState, Record,
+                 AppearanceBuffer, LatestAction, FaceTints, Weight, CurrentActorData, GraphState, Record,
                  Wire::ClampedList(EffectIds, cMax), Wire::ClampedList(HeldEffects, cMax));
     }
     bool operator==(const AnnounceCharacter&) const noexcept = default;
@@ -198,13 +196,12 @@ struct CharacterSpawn
     uint32_t PlayerId{};
     bool IsDead{};
     bool IsPlayer{};
-    uint32_t CommanderId{}; // a summon's caster, by session id (0: none)
 
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
         constexpr auto cMax = Payloads::ActiveEffects::kMaxEffects;
         aArchive(Tick, SessionId, FormId, BaseId, CellId, Position, Rotation, Wire::Bits<32>(ChangeFlags), AppearanceBuffer,
-                 LatestAction, FaceTints, Weight, InitialActorValues, PlayerId, IsDead, IsPlayer, CommanderId, GraphState, Record,
+                 LatestAction, FaceTints, Weight, InitialActorValues, PlayerId, IsDead, IsPlayer, GraphState, Record,
                  Wire::ClampedList(EffectIds, cMax), Wire::ClampedList(HeldEffects, cMax));
     }
     bool operator==(const CharacterSpawn&) const noexcept = default;

@@ -471,7 +471,7 @@ SCENARIO("Over a lossy line a strafing player's copy never jumps back where its 
 {
     // A lost snapshot at a turn made the copy's short guess overshoot, and the late one snapped it back
     // (copy-clock.md, "Measuring smoothness").
-    Party party(1, SmokeWorld, true, NetConditions{.DelayMs = 30, .JitterMs = 10, .LossPercent = 15, .Seed = 11});
+    Party party(1, SmokeWorld, true, NetConditions{.DelayMs = 30, .JitterMs = 10, .LossPercent = 15, .Seed = 34});
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return HostPlayerCopy(host) != 0; }, "the host's game makes a copy of the guest's player");

@@ -347,26 +347,6 @@ void SkyrimBridge::SetActorPlayerFaction(const CopyActor& acCopy) noexcept
         pActor->JoinPlayerFaction();
 }
 
-void SkyrimBridge::SetActorCommandingActor(const CopyActor& acCopy, uint32_t aCommanderFormId) noexcept
-{
-    Breadcrumbs::Record("SetActorCommandingActor", acCopy.FormId(), aCommanderFormId);
-    Actor* pActor = GetActor(acCopy.FormId());
-    const Actor* pCommander = GetActor(aCommanderFormId);
-    if (pActor && pCommander)
-        pActor->SetCommandingActor(pCommander->GetHandle());
-}
-
-uint32_t SkyrimBridge::GetActorCommandingActorFormId(uint32_t aFormId) const noexcept
-{
-    const Actor* pActor = GetActor(aFormId);
-    if (!pActor)
-        return 0;
-    auto handle = pActor->GetCommandingActor();
-    if (!handle)
-        return 0;
-    return handle->formID;
-}
-
 void SkyrimBridge::ActorFixVampireLordModel(const CopyActor& acCopy) noexcept
 {
     Breadcrumbs::Record("ActorFixVampireLordModel", acCopy.FormId());

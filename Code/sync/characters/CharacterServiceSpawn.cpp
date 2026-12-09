@@ -202,15 +202,6 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
     if (cIsDead != acMessage.IsDead)
         acMessage.IsDead ? m_actorBridge.KillActor(*cCopy) : m_actorBridge.RespawnActor(*cCopy);
 
-    // A summon's commander here: the caster's game sees its own player (summons.md).
-    if (acMessage.CommanderId)
-    {
-        if (const uint32_t cCommander = Utils::GetFormIdBySessionId(acMessage.CommanderId))
-            m_actorBridge.SetActorCommandingActor(*cCopy, cCommander);
-        else
-            m_pendingCommanders[acMessage.SessionId] = acMessage.CommanderId; // its caster's copy comes later (R5)
-    }
-
     m_world.emplace_or_replace<RemoteComponent>(*entity, acMessage.SessionId, actorFormId);
     // Link the engine actor now: DiscoveryService (removed in ec7d02d1) used to do this when the
     // actor entered a loaded cell, via ActorAddedEvent -> OnActorAdded. Without the link,
@@ -231,7 +222,6 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
     if (!acMessage.GraphState.empty())
         m_world.emplace_or_replace<SpawnGraphStateComponent>(*entity, acMessage.GraphState);
     m_world.ctx().at<MountService>().LinkPendingRides(acMessage.SessionId);
-    LinkPendingCommanders(acMessage.SessionId);
     SessionIdHere(acMessage.SessionId);
 }
 
@@ -239,25 +229,6 @@ void CharacterService::SessionIdHere(uint32_t aSessionId) const noexcept
 {
     if (auto* pRecords = m_world.ctx().find<CopyRecords>())
         pRecords->OnSessionId(aSessionId);
-}
-
-// A summon spawned before its commander's copy: commanded once that copy is here.
-void CharacterService::LinkPendingCommanders(uint32_t aSessionId) noexcept
-{
-    std::erase_if(m_pendingCommanders, [&](const auto& acPending) {
-        const auto& [cSummon, cCommander] = acPending;
-        if (cCommander != aSessionId)
-            return false;
-        const uint32_t cSummonId = Utils::GetFormIdBySessionId(cSummon);
-        const uint32_t cCommanderId = Utils::GetFormIdBySessionId(cCommander);
-        if (!cSummonId || !cCommanderId)
-            return true;
-        if (const auto cCopy = m_actorBridge.Copy(cSummonId))
-            m_actorBridge.SetActorCommandingActor(*cCopy, cCommanderId);
-        else
-            spdlog::debug("Summon {:X}: {:X} is not a copy, not commanded by {:X}", cSummon, cSummonId, cCommanderId);
-        return true;
-    });
 }
 
 bool CharacterService::ApplyNpcSnapshot(const CopyActor& acCopy, const NotifyCharacterSpawn& acMessage) const noexcept
@@ -453,11 +424,6 @@ std::optional<AnnounceCharacterRequest> CharacterService::BuildAnnouncement(cons
     {
         message.FaceTints = m_playerBridge.GetPlayerFaceTints();
     }
-
-    message.IsMount = m_actorBridge.IsActorMount(formIdComponent.Id);
-
-    if (const uint32_t cCommander = m_actorBridge.GetActorCommandingActorFormId(formIdComponent.Id))
-        message.CommanderId = Utils::GetSessionIdByFormId(cCommander).value_or(0);
 
     if (!isPlayer)
     {

@@ -2,20 +2,16 @@
 
 #include <Structs/ActorAiState.h>
 #include <optional>
-#include <unordered_map>
-#include <vector>
 
 namespace SceneRefresh
 {
-using States = std::unordered_map<uint32_t, ActorAiState>;
-template <class Read>
-std::vector<std::pair<uint32_t, ActorAiState>> ReadChanges(const States& acSent, const Read& acRead)
+// An actor's held state while in a scene, read again: its state now when that differs (none: the same, or not read).
+template <class Read> std::optional<ActorAiState> ReadChange(uint32_t aId, const ActorAiState& acHeld, const Read& acRead)
 {
-    std::vector<std::pair<uint32_t, ActorAiState>> changes;
-    for (const auto& [id, state] : acSent)
-        if (state.Scene)
-            if (const auto fresh = acRead(id); fresh && *fresh != state)
-                changes.emplace_back(id, *fresh);
-    return changes;
+    if (!acHeld.Scene)
+        return std::nullopt;
+    if (auto fresh = acRead(aId); fresh && *fresh != acHeld)
+        return fresh;
+    return std::nullopt;
 }
 }

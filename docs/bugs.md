@@ -25,6 +25,7 @@ every other section needs the duo.
 - [Headtracking on copies](#headtracking-on-copies): medium
 - [Animation mods' random picks](#animation-mods-random-picks): small
 - [Creature copies wobble](#creature-copies-wobble): small
+- [A strafing copy steps twice its owner's after a loss](#a-strafing-copy-steps-twice-its-owners-after-a-loss): small, no duo
 - [A copy of an NPC frozen at spawn bobs](#a-copy-of-an-npc-frozen-at-spawn-bobs): small
 - [A copy without its weapon](#a-copy-without-its-weapon): medium
 - [The Greybeards scene never casts the host's player](#the-greybeards-scene-never-casts-the-hosts-player): small
@@ -247,6 +248,21 @@ Size: small. Needs: IDA, duo (`jitter`), then a fast test.
     furniture"); these creatures' controllers carry `kQuadruped` and `kCanPitch`/`kCanRoll`, which tilt the capsule to the
     ground (`bhkCharacterController::sub_78292`). Not yet read: whether that tilt moves the reported position.
   - Test: `jitter` on a creature, then a fast test once the cause is read.
+
+### A strafing copy steps twice its owner's after a loss
+
+A player's copy, its owner turning every third of a second over a lossy line (30 ms, 10 ms jitter, 15 % loss): some loss
+patterns give one frame over twice its owner's step. A player would see a small hitch at a turn.
+
+Agent task: Read which snapshot is lost in seed 33 and why `CopyCorrection`'s blend steps 10.5 units there, then fix it.
+
+Size: small. Needs: nothing (GameTests).
+
+- **Measured** (2026-12-08, `Over a lossy line a strafing player's copy never jumps back`, seeds 1 to 40, owner's step
+  5 units): base `ea2e227ad` seeds 30 (11.05) and 32 (10.21) over 10; with PR "actor leftovers" (two fewer actor-state
+  messages, which shifts the line's draws) seeds 33 (10.52), 11 (10.43) and 37 (10.21). The test was on seed 11 and now
+  uses 34 (9.90 on both).
+  - Test: that scenario with `.Seed = 33`.
 
 ### A copy of an NPC frozen at spawn bobs
 
