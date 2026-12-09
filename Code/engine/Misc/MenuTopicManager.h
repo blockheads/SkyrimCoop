@@ -4,6 +4,7 @@
 
 #include <vector>
 #include <Primitives.h>
+#include <NoCopyMove.h>
 
 struct TESForm;
 struct TESQuest;
@@ -13,6 +14,16 @@ struct TESTopicInfo;
 // The player's conversation (CommonLibSSE-NG MenuTopicManager). docs/re/systems/dialogue.md.
 struct MenuTopicManager
 {
+    // Holds the manager's critical section for a scope (re-entrant on one thread, as a Windows critical section is).
+    struct ListLock
+    {
+        explicit ListLock(CRITICAL_SECTION& aSection) noexcept : m_section(aSection) { EnterCriticalSection(&m_section); }
+        ~ListLock() { LeaveCriticalSection(&m_section); }
+        NO_COPY_MOVE(ListLock);
+
+        CRITICAL_SECTION& m_section;
+    };
+
     // One option in the dialogue menu.
     struct Dialogue
     {
@@ -35,8 +46,6 @@ struct MenuTopicManager
     // The options in menu order, as SelectDialogue (35269) counts them. Valid until the engine rebuilds the list:
     // use them on the main thread (where the engine builds and picks), within the frame.
     [[nodiscard]] std::vector<Dialogue*> Options() noexcept;
-    // Whether there is an option to show (35267, as the menu asks before filling its list), the picked node unchanged.
-    [[nodiscard]] bool HasOptions() noexcept;
 
     // Selects and says the option at this index, as the menu's TopicClicked does (51509: 35269, then 35283).
     void Pick(uint32_t aIndex) noexcept;

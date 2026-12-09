@@ -30,6 +30,7 @@
 #include <Functions/Interface.h>
 #include <Functions/Misc.h>
 #include <ScopedSet.h>
+#include <DialogueCalls.h>
 
 namespace
 {
@@ -147,7 +148,7 @@ bool ReplaceOptions(MenuTopicManager& aManager, const std::vector<IDialogueBridg
 // say.
 void EndWhenDone(MenuTopicManager& aManager) noexcept
 {
-    if (aManager.forceGoodbye || !aManager.HasOptions())
+    if (aManager.forceGoodbye || !DialogueCalls::HasOptions(aManager))
         aManager.shutMenu = true;
 }
 

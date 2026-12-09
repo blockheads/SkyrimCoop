@@ -4,7 +4,6 @@
 
 #include <IFormFactory.h>
 
-#include <FormState.h>
 #include <SaveLoad.h>
 #include <RTTI.h>
 #include <VersionDb.h>

@@ -92,10 +92,3 @@ void JoinCalls::LimitSaveList(SaveList::Limit aLimit) noexcept
 {
     s_limit = aLimit;
 }
-
-void BGSSaveLoadManager::ClearSaveList() noexcept
-{
-    // 35746: frees saveGameList's entries and marks the list unbuilt (+0x118).
-    ENGINE_FUNCTION(s_clear, 35746);
-    s_clear(this, &saveGameList);
-}

@@ -1,6 +1,3 @@
-#include <BSCore/LockOrder.h>
-#include <BaseChange.h>
-#include <FreedWornList.h>
 #include <DynamicPersistence.h>
 #include <Memory.h>
 #include <animation/GraphReference.h>
@@ -8,17 +5,11 @@
 #include <atomic>
 #include <cstring>
 #include <SaveLoad.h>
-#include <HookSwitch.h>
 
 #include <References.h>
-#include <ItemChanges.h>
-#include <HiddenCopies.h>
-#include <GuestNpcs.h>
 #include <ExtraData/ExtraOwnership.h>
 
-#include <Bridges/PapyrusService.h>
-#include <Papyrus/GuestScripts.h>
-#include <ContainerCount.h>
+#include <Misc/PapyrusNatives.h>
 
 #include <ExtraData/ExtraContainerChanges.h>
 #include <Interface/ItemMenuWatch.h>
@@ -51,9 +42,7 @@
 
 #include <Camera/PlayerCamera.h>
 
-#include <Hooks/FunctionHook.h>
 
-#include <Hooks/Initializer.h>
 
 #include <RTTI.h>
 
@@ -62,8 +51,6 @@
 #include <Functions/Core.h>
 #include <Functions/References.h>
 #include <Functions/SaveLoad.h>
-#include <ItemCalls.h>
-#include <WorldCalls.h>
 
 TESObjectREFR* TESObjectREFR::GetByHandle(uint32_t aHandle) noexcept
 {

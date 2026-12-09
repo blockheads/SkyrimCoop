@@ -447,7 +447,7 @@ bool BodyBridge::Sleep(const BodyKey& acKey) noexcept
     for (const auto& [cKey, cMotion] : m_motions)
         if (const Found cOther = Find(cKey, 0, false); cOther.pBody)
             awake.insert(cOther.pBody);
-    const bool cAsleep = SleepBody(*cFound.pBody, [&awake](const bhkWorldObject* apOther) { return awake.contains(apOther); });
+    const bool cAsleep = SleepBody(*cFound.pBody, &BodyPrediction::StillToSleep, [&awake](const bhkWorldObject* apOther) { return awake.contains(apOther); });
     if (cAsleep)
         m_placing.erase(acKey);
     return cAsleep;
@@ -510,7 +510,7 @@ bool BodyBridge::SettleFound(const BodyKey& acKey, const Found& acBody) noexcept
         return false;
     const auto cMotion = static_cast<hkpRigidBody::MotionType>(it->second);
     // Asleep: a rest at a teetering pose would roll off again.
-    if (!::FreeBody(*acBody.pCollision, cMotion, {}, {}, true))
+    if (!::FreeBody(*acBody.pCollision, cMotion, {}, {}, true, &BodyPrediction::StillToSleep))
         return false;
     m_motions.erase(it);
     return true;

@@ -1,6 +1,7 @@
 #pragma once
 
 struct Actor;
+struct MenuTopicManager;
 struct SubtitleManager;
 struct TESObjectREFR;
 struct TESTopicInfo;
@@ -14,4 +15,7 @@ void SpeakSound(Actor& aActor, const char* pFile);
 // not only within fMaxSubtitleDistance.
 void ShowSubtitle(SubtitleManager& aManager, TESObjectREFR* apSpeaker, const char* apSubtitleText, TESTopicInfo* apTopicInfo,
                   bool aForceDisplay = false) noexcept;
+// Whether there is an option to show (35267, as the menu asks before filling its list), the picked node unchanged
+// (DialogueMenuPolicy).
+[[nodiscard]] bool HasOptions(MenuTopicManager& aManager) noexcept;
 } // namespace DialogueCalls

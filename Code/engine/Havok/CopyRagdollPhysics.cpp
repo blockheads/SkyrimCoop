@@ -108,7 +108,7 @@ void RestBodies(Actor& aCopy, std::vector<Resting>& aBodies)
         std::set<const bhkWorldObject*> own;
         for (const auto& cBody : aBodies)
             own.insert(cBody.pBody);
-        const bool cAsleep = SleepBody(*aBodies.front().pBody, cMoved, [&own](const bhkWorldObject* apOther) { return own.contains(apOther); });
+        const bool cAsleep = SleepBody(*aBodies.front().pBody, &BodyPrediction::StillToSleep, cMoved, [&own](const bhkWorldObject* apOther) { return own.contains(apOther); });
         std::scoped_lock again(s_bodyLock);
         auto& slept = s_rests[aCopy.formID].Rest;
         slept.Slept(cAsleep, cNow);

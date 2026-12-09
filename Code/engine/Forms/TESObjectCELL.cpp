@@ -1,6 +1,5 @@
 #include <Forms/TESObjectCELL.h>
 #include <ExtraData/ExtraOwnership.h>
-#include <FormChangeRows.h>
 #include <TESObjectREFR.h>
 #include <VersionDb.h>
 #include <Functions/References.h>
@@ -74,7 +73,7 @@ void* TESObjectCELL::GetbhkWorld() noexcept
 
 uint16_t TESObjectCELL::GetSavedFlags() const noexcept
 {
-    return static_cast<uint16_t>((cellFlags[0] | cellFlags[1] << 8) & FormChangeRows::cCellSavedFlags);
+    return static_cast<uint16_t>((cellFlags[0] | cellFlags[1] << 8) & kSavedFlags);
 }
 
 void TESObjectCELL::SetSavedFlags(uint16_t aFlags) noexcept
