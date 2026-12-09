@@ -51,13 +51,17 @@ what is next, what was dropped and why. Details live in the documents it points 
 - **Actor leftovers** (#263): `IsMount`, the commander's second path and two duplicate last-sent caches deleted.
   A lossy-line test moved seed; its edge is an open entry in `docs/bugs.md`.
 
+- **The hand-over in the copy places** (#266): `Lease`, `ClaimService`, `HostClaims`, `HostTakeBacks` to
+  `sync/copy/HandOver/`, kill moves to `sync/copy/KillMoves` (named claim targets, a victim kind enum, the
+  plain-swing fallback its own piece). Side mentions in features 669 to 644. Lease's five flags left: two axes, an
+  enum saves nothing.
+
 ## Running
 
 - **`picker-menus`** (#265, being reworked): the shared-dialogue prototype. Its first form lifted follower trade's
   lock, closed message and 5 s give-up over barter too (+522 / -285, a merchant one player at a time). Decided
   2026-12-08: the other way round. Trade comes down to barter's form: the routed call, the dialogue menu hidden while
   the menu is open, no lock, no message, no timer; several players may use one merchant or follower at once.
-- **`hand-over`**: the lease, claims and kill moves to the copy folders, with the small `KillMoveService` tidy.
 
 ## Next, in order
 
@@ -66,8 +70,6 @@ what is next, what was dropped and why. Details live in the documents it points 
    outside it, against 690 for copies), so the gain is about 100 lines and one generic rule, not the copy effect.
 2. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
    PRs (`encoding-layout.md`). It rewrites 746 include lines, so it runs with no other worker in those files.
-3. **Kill moves and the lease move to `sync/copy/`**, with the small cleanups: named claim members, the two kinds of
-   kill move apart, the plain-swing fallback its own piece.
 4. **Request features as written state machines**: dialogue, waiting, crime. One feature a PR; an enum where states
    share data, a variant where they do not. (Followers' goes with the prototype.)
 5. **Streams and the hand-over, one at a time**: animation replay, movement, physics wiring, `ClaimService`. Each
