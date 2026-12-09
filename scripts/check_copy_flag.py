@@ -21,7 +21,7 @@ CODE = ROOT / "Code"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")
 SIDE = re.compile(r"\b(?:IsCopy|IsActorCopy|IsLocal|IsLocalPlayer|IsOtherPlayer|CopyActor|CopyRef|OwnedActor|OwnedRef|"
                   r"RemoteComponent|LocalComponent)\b|(?:->|\.)(?:Copy|Own)\(")
-COPY_PLACES = ("sync/copy/", "sync/core/", "hooks/Copy/", "hooks/Hooks/Sides.", "engine/ActorTokens.h")
+COPY_PLACES = ("sync/copy/", "sync/core/", "hooks/Copy/", "hooks/Hooks/Sides.", "hooks/ActorTokens.h")
 COMMENT = re.compile(r"//.*")
 
 

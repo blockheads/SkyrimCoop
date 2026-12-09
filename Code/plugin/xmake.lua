@@ -21,7 +21,7 @@ target(name)
     add_rules("coop.strict")
     add_includedirs(".", "../hooks", "../engine", "../harness")
     add_sysincludedirs("../external/")
-    set_pcxxheader("../engine/ClientPch.h")
+    set_pcxxheader("../hooks/ClientPch.h")
     -- offsetof checks on engine structs (non-standard layout by design) and clang-cl's PCH include rule: expected.
     add_cxflags("-Wno-invalid-offsetof", "-Wno-microsoft-include", {tools = {"clang_cl"}})
 

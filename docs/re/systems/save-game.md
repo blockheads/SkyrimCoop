@@ -1,7 +1,7 @@
 # Saving and loading a game (the join flow's engine side)
 
 IDA 1.6.1170, 2026-10-23; names from CommonLibSSE-NG (`BGSSaveLoadManager.h`) and SKSE (`GameData.h`). Used by
-`engine/SaveGameHooks.cpp` (guests refuse saves) and the join flow's save transfer
+`hooks/SaveGameHooks.cpp` (guests refuse saves) and the join flow's save transfer
 (`docs/design/join-flow.md`, "As built").
 
 ## One choke point for every save
@@ -212,7 +212,7 @@ JPEXS FFDec: `SystemPage`, `SaveLoadPanel`), read for "in a game, Load lists onl
 - **The filter.** Every save list is `BuildSaveList` (35743) with `{id, flags}`: flags bit 1 filters by id, bit 2 is
   the modded flag (`SaveListFilter__Matches` 35924), bit 0 picks the folder. 52892 passes the display character's,
   -1 for "Show all saves".
-- **Ours** (`engine/SaveListHooks.cpp`): `JoinService` sets a `SaveList::Limit` each update: every playthrough at the
+- **Ours** (`hooks/SaveListHooks.cpp`): `JoinService` sets a `SaveList::Limit` each update: every playthrough at the
   main menu, the current character in a game, nothing for a guest in a session. The 35743 hook replaces the filter
   with `{currentCharacterId, 2 | game modded}` (`SaveList::CurrentFilter`; for a guest it empties the list, 35746), so any row picked lists this
   playthrough. The 52917 hook drops the rows of other characters and "Show all saves" before Flash sees the list.

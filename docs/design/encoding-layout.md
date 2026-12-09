@@ -35,7 +35,7 @@ The candidate direction, judged:
   the AI state, name and ragdoll parts (`game/HostAuthority.cpp:58-64`), `mounts/HostRides.cpp:161` the ride
   part, `core/CopyRecords.cpp:17` merges items parts. So `ItemsPart` goes to `sync/core`, not `sync/items`.
 - Wrong: "fold a one-feature type into its messages file". Those types are port vocabulary: `Mods` is join's
-  on the wire, but `core/LoadOrder` and `engine/RunningGame.cpp` use it without join's messages. The cure
+  on the wire, but `core/LoadOrder` and `hooks/RunningGame.cpp` use it without join's messages. The cure
   runs the other way: take the 18 wedged types out of the messages files.
 - Right: one `namespace Payloads` block per file (92 blocks in 20 files today, 15 in `DialogueMessages.h`).
   The namespace itself is needed: without it 10 bodies collide with their own message and 3 with a global
@@ -74,13 +74,13 @@ named `Values/` says that; a folder named `Structs/` beside the messages does no
 | `ActorValues` | `ActorValueOwner` | `Actor.cpp`, `SkyrimBridgeState.cpp` | works on it (diffs) |
 | `Movement` | nothing: several reads | `movement/MovementService.cpp` builds it | works on it |
 | `TimeModel` | the calendar | `SkyrimBridgeWorld`, `GuestEngine` | works on it |
-| `Mods` | the load order | `engine/RunningGame.cpp` | `LoadOrder` compares |
+| `Mods` | the load order | `hooks/RunningGame.cpp` | `LoadOrder` compares |
 | `PlayerRecord` | the player's save pieces | `Bridges/JoinBridge` | keeps, saves, sends |
-| `PlayerOwnState` | save globals, effects | `engine/PlayerSaveState` | `core/PlayerOwn` ages it |
+| `PlayerOwnState` | save globals, effects | `hooks/PlayerSaveState` | `core/PlayerOwn` ages it |
 | `PlayerKnowledge` | ingredients' known flags | `Bridges/JoinKnowledge.cpp` | passes it on |
 | `Recipe` | a created `AlchemyItem` | `engine/Forms/AlchemyItem` | `RecipeBook` ids |
 | `QuestState` | `TESQuest` | `HostEngine`, `GuestEngine` | passes it on |
-| `ObjectChange` | a reference's change rows | `engine/ReferenceStates.cpp` | routes and judges |
+| `ObjectChange` | a reference's change rows | `hooks/ReferenceStates.cpp` | routes and judges |
 | `BodyFrame`, `BodyPose` | `hkpRigidBody` | `Bridges/ReferenceBodies`, `BodyBridge` | works on it |
 | `ActionEvent` | `TESActionData` | the action hooks, `AnimationBody` | works on it (replay) |
 | `GraphOps` | a graph's inputs | `Havok/GraphStreamHooks` | works on it |

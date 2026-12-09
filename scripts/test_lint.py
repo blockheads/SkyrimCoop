@@ -213,7 +213,7 @@ class CopyDecidesNothing(unittest.TestCase):
         self.assertTrue(all("take it off COPY_DECIDES" in hit for hit in found))
 
     def test_a_header_outside_copy_is_not_capped(self):
-        with ran(self.finding("Code/engine/CopyCombat.h", 3, "Next"), returncode=1):
+        with ran(self.finding("Code/hooks/CopyCombat.h", 3, "Next"), returncode=1):
             self.assertEqual(lint.tidy("Code/hooks/Copy/Hits.cpp"), [])
 
     def test_a_hook_is_named_by_its_struct(self):

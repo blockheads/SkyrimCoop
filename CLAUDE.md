@@ -200,7 +200,7 @@ the host's own game: the same, over an in-process route instead of enet
 
 ## Animation Synchronization
 
-- A copy's graph follows its owner's graph input stream (`sync/animation/GraphStream`, `engine/Havok/GraphStreamHooks`)
+- A copy's graph follows its owner's graph input stream (`sync/animation/GraphStream`, `hooks/Havok/GraphStreamHooks`)
 - Off its stream (a pair, a kill move, before its first sync point) it replays its owner's actions (`AnimationSystem`)
 
 ## Conventions
@@ -222,7 +222,7 @@ Code:
 - No exceptions: return `bool` or result values, `noexcept` where possible, `[[nodiscard]]` on results that matter
 - Pass complex objects by const reference (`const AuthenticationResponse& acMessage`)
 - `struct` for most types; `NO_COPY_MOVE` in services; `#pragma once` in every header
-- Include what a file uses. `Code/engine/ClientPch.h` is forced into every client file and holds only third-party,
+- Include what a file uses. `Code/hooks/ClientPch.h` is forced into every client file and holds only third-party,
   standard and rarely edited headers of ours (editing one rebuilds the whole plugin); never add a service,
   component or engine struct there
 - Log with spdlog (`spdlog::info/warn/error/debug`), which formats with `std::format` (format strings checked at compile

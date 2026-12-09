@@ -82,7 +82,7 @@ item's entry went from 1 to 0 and its roll list stayed, now with `ExtraCount` (t
   take reads right. That would be why the run on the first run's leftovers passed (its take was logged "1 moved").
 
 `TESObjectREFR::GetContainerCount` now counts as CommonLibSSE-NG's `GetInventory` does (what the menus show): the base
-count unless the entry is a roll's, plus the entry's, with no special case (`engine/ContainerCount.h`, UnitTests
+count unless the entry is a roll's, plus the entry's, with no special case (`hooks/ContainerCount.h`, UnitTests
 "A roll's item taken from a chest counts none, not one"). `guest-loots-hosts-roll` 3 of 3, 3 different fresh chests.
 GameTests "A guest takes a fresh roll's item: it gets it and the chest is empty on every game": the fake's chest keeps
 a roll's entry at 0 and counts through the same `ContainerCount` (control: with 16214's rule it never gets the item).
@@ -285,7 +285,7 @@ after it, reads a freed 16-byte node; not quarantined, that block is the busiest
   reused node can free blocks that are not its own, and a block freed twice is handed to two objects, the shape of
   [the worn list freed twice](#a-worn-item-removed-from-an-actor-with-no-process-the-list-freed-twice-2026-11-22).
 
-**The fix** (`engine/WornStacks.h`, `EquipManager::UnequipAll`): the worn stacks are read first, and each is found
+**The fix** (`hooks/WornStacks.h`, `EquipManager::UnequipAll`): the worn stacks are read first, and each is found
 again by address in a fresh walk before `UnequipObject` 38901 takes it (the visitor's slots and counts: 23607/23608,
 an ammo entry's delta); 38899 then runs with nothing worn for its walk, for the hands' spells. UnitTests
 `[worn-stacks]` model 16067's head removal: the engine's walk reads the freed node, ours does not.

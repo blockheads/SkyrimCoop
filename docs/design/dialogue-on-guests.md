@@ -86,13 +86,13 @@ everything: quests, script objects, said flags, relationships. The lists are wha
 ### The world
 
 - **Quest stage, done stages, objectives**: synced, a frame or two late. Evidence: host:
-  `engine/QuestEvents.cpp:81-164` (event sinks and hooks), `Bridges/HostEngine.cpp:111` `ReadQuest`; guest:
+  `hooks/QuestEvents.cpp:81-164` (event sinks and hooks), `Bridges/HostEngine.cpp:111` `ReadQuest`; guest:
   `Bridges/GuestEngine.cpp:351` `ApplyQuest`
 - **Quest running, completed, failed**: synced; a quest started by sync has its lines loaded. Evidence:
   `GuestEngine.cpp:361-366` (`LoadDialogue`, 25086)
 - **Reference alias fills**: partly. Evidence: below
 - **Location alias fills**: synced. Evidence: `HostEngine.cpp:140`, `GuestEngine.cpp:486`
-- **Globals**: synced for script and console writes. Evidence: `engine/GlobalEvents.cpp` (hooks 55923, 23329,
+- **Globals**: synced for script and console writes. Evidence: `hooks/GlobalEvents.cpp` (hooks 55923, 23329,
   52538); calendar globals are the clock's
 - **Quest script variables**: **absent** (frozen at the join's save). Evidence: no message carries them; the
   guest drops events to those scripts (`Papyrus/WorldEvents.cpp:54`)
@@ -105,7 +105,7 @@ everything: quests, script objects, said flags, relationships. The lists are wha
 - **Enabled, lock, open state of a reference**: synced to every guest, for a reference in its memory.
   Evidence: `world/HostWorldState.cpp:126`; a row for a reference not in memory waits 3 s and is dropped
   (`animation/ObjectAnimations.h:14`)
-- **Where a far reference is**: **absent** past a cell change. Evidence: `engine/ReferenceStates.cpp:139`
+- **Where a far reference is**: **absent** past a cell change. Evidence: `hooks/ReferenceStates.cpp:139`
   (in-cell moves only)
 - **Location keyword data, cleared state**: **absent**. Evidence: `engine/FormChangeRows.h:48` (`default:
   return 0`); save-data fallback off
@@ -129,7 +129,7 @@ A persistent reference being always in a guest's memory is inferred, not read.
 - **Base, voice, race, sex, keywords**: the owner's, for placed and leveled actors. Evidence:
   `characters/CharacterSpawn.h:19`, `CharacterServiceSpawn.cpp:262`; an actor with a temporary base (some
   random-event NPCs) gets a new base: `GetIsID` fails
-- **Factions and ranks**: synced on every write. Evidence: `engine/FactionEvents.cpp:30-81`,
+- **Factions and ranks**: synced on every write. Evidence: `hooks/FactionEvents.cpp:30-81`,
   `actorstate/ActorStateService.cpp:202,230`; the crime faction is not in the record
 - **Actor values (all 164)**: synced at spawn and on change. Evidence:
   `actorstate/ActorValueService.cpp:57,176,501`; the current value is written as the copy's base (inferred),

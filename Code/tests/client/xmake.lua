@@ -8,7 +8,7 @@ target("UnitTests")
     -- Each layer's unit tests, beside what they test.
     add_files("../../sync/**_tests.cpp", "../../hooks/**_tests.cpp", "../../engine/**_tests.cpp", "../../plugin/**_tests.cpp", "../../harness/**_tests.cpp")
     add_files("../../sync/core/Counters.cpp", "../../sync/core/ActorIndex.cpp")
-    add_files("../../sync/join/SaveTransfer.cpp", "../../sync/join/CharacterChoice.cpp", "../../engine/MainLoopTasks.cpp", "../../sync/core/TaskQueue.cpp", "../../sync/physics/PhysicsBodies.cpp",
+    add_files("../../sync/join/SaveTransfer.cpp", "../../sync/join/CharacterChoice.cpp", "../../hooks/MainLoopTasks.cpp", "../../sync/core/TaskQueue.cpp", "../../sync/physics/PhysicsBodies.cpp",
               "../../sync/combat/PartyThreat.cpp", "../../sync/tools/DevCommands.cpp")
     add_files("../../sync/core/CharacterRecords.cpp", "../../sync/core/RecipeBook.cpp", "../../sync/core/CopyClock.cpp", "../../sync/core/CopyRecords.cpp", "../../sync/core/ItemsParts.cpp", "../../sync/core/PlayerOwn.cpp", "../../sync/dialogue/PartyOptionText.cpp",
               "../../sync/core/MessageTrail.cpp", "../../plugin/Diagnostics/Perf.cpp", "../../sync/tools/ReportPaths.cpp", "../../plugin/Diagnostics/LogRing.cpp",
@@ -18,7 +18,7 @@ target("UnitTests")
               "../../engine/Misc/PartyArrivals.cpp", "../../engine/Misc/JudgedRules.cpp",
               "../../sync/scripts/StoryEventRules.cpp",
               "../../sync/physics/BodyPrediction.cpp", "../../sync/physics/BodyMotions.cpp", "../../sync/physics/BodyPlayback.cpp",
-              "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyStream.cpp", "../../engine/HiddenCopies.cpp", "../../engine/GuestNpcs.cpp",
+              "../../sync/physics/BodyAuthority.cpp", "../../sync/physics/BodyStream.cpp", "../../hooks/HiddenCopies.cpp", "../../engine/GuestNpcs.cpp",
               "../../sync/world/ConsoleCommandRules.cpp",
               "../../sync/animation/GraphStream.cpp", "../../sync/animation/NodeMemory.cpp",
               "../../sync/animation/GraphState.cpp")
