@@ -1,7 +1,7 @@
 #include <core/CreatedIds.h>
 #include <core/FormIds.h>
 #include <core/MenuEvent.h>
-#include <CheckedPlacement.h>
+#include <movement/CheckedPlacement.h>
 #include <core/PlayerDeathEvent.h>
 #include "FakeEngine.h"
 #include "FakeDialogue.h"

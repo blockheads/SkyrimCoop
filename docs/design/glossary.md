@@ -22,10 +22,10 @@ clients; some of its words are still in the code until the migration removes the
 | **copy** | What every other game shows for an actor: an NPC body that runs no AI and does what its owner says (`copy-contract.md`) | `ActorExtension::IsCopy`, `IActorBridge::IsActorCopy` |
 | **hold** | A game simulating something for as long as its player interacts with it, then handing it back: a kill move holds its victim, a rider its horse, a hand or a push a physics body. Only where its game must answer at once; anything else is a request and stays the host's (`design/ownership.md`, decision 10) | `Lease` (actors), `BodyAuthority::Claim` (bodies) |
 | **other player** | Another player's character, shown on this game as a copy: on the host, the guests' characters; on a guest, the host player's and the other guests' | `ActorExtension::IsOtherPlayer`, `IActorBridge::IsOtherPlayer` |
-| **guest scripts** | On the host, the script rules for guests' actions: a guest's character is the player in scripts, and `Game.GetPlayer()` is the guest whose action started the script (`party-model.md`) | `engine/Papyrus/GuestScripts.cpp` |
+| **guest scripts** | On the host, the script rules for guests' actions: a guest's character is the player in scripts, and `Game.GetPlayer()` is the guest whose action started the script (`party-model.md`) | `hooks/Papyrus/GuestScripts.cpp` |
 
-Where code runs: the `Host*` files and `engine/Bridges/HostEngine` only while hosting; the `Guest*` files and
-`engine/Bridges/GuestEngine` only while a guest (`GuestService` makes them on joining); everything else on every game.
+Where code runs: the `Host*` files and `hooks/Bridges/HostEngine` only while hosting; the `Guest*` files and
+`hooks/Bridges/GuestEngine` only while a guest (`GuestService` makes them on joining); everything else on every game.
 Actors split by owner and copy instead: every game owns its own player and shows the others' as copies.
 
 A host NPC is local on the host and a copy on each guest. A guest player's character is local on their

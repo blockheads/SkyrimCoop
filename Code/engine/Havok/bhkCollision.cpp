@@ -1,7 +1,6 @@
 #include <Havok/bhkCollision.h>
 
 #include <BSCore/BSSpinLock.h>
-#include <physics/BodyPrediction.h>
 #include <NetImmerse/NiAVObject.h>
 #include <NetImmerse/NiNode.h>
 #include <TESObjectREFR.h>
@@ -28,7 +27,7 @@ constexpr uint8_t kMaxBodies = 255;
 
 // 60850 on aBody's island (world write lock held) if every other body is still and none kept awake; each body keeps
 // its fastest speeds, not 60850's HK_REAL_MAX (physics.md, "When an island sleeps").
-bool DeactivateIsland(hkpRigidBody& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
+bool DeactivateIsland(hkpRigidBody& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                       const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept
 {
     ENGINE_FUNCTION(s_deactivate, 60850);
@@ -45,8 +44,8 @@ bool DeactivateIsland(hkpRigidBody& aBody, const std::function<bool(const bhkWor
         if (pOther != &aBody &&
             ((acKeepsAwake && acKeepsAwake(pOther->userData)) ||
              (!(acOwnMotion && acOwnMotion(pOther->userData)) &&
-              !BodyPrediction::StillToSleep(pOther->IsDynamic(), glm::length(cVector(pOther->linearVelocity)) * cHavokToGame,
-                                           glm::length(cVector(pOther->angularVelocity))))))
+              !apStill(pOther->IsDynamic(), glm::length(cVector(pOther->linearVelocity)) * cHavokToGame,
+                     glm::length(cVector(pOther->angularVelocity))))))
             return false;
         // An own body keeps 60850's HK_REAL_MAX: Havok's last test (62264) then lets its settling motion sleep too.
         if (!(acOwnMotion && acOwnMotion(pOther->userData)))
@@ -208,7 +207,7 @@ bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, co
     return true;
 }
 
-bool SleepBody(const bhkWorldObject& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
+bool SleepBody(const bhkWorldObject& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion) noexcept
 {
     hkpRigidBody* pBody = aBody.referencedObject;
@@ -216,7 +215,7 @@ bool SleepBody(const bhkWorldObject& aBody, const std::function<bool(const bhkWo
     if (!pWorld || !pBody->IsDynamic())
         return false;
     const BSWriteLockGuard _(pWorld->worldLock);
-    return DeactivateIsland(*pBody, acKeepsAwake, acOwnMotion);
+    return DeactivateIsland(*pBody, apStill, acKeepsAwake, acOwnMotion);
 }
 
 float BodyMass(const bhkWorldObject& acBody) noexcept
@@ -291,7 +290,7 @@ bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept
 }
 
 bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion, const glm::vec3& acLinearVelocity,
-              const glm::vec3& acAngularVelocity, bool aAsleep) noexcept
+              const glm::vec3& acAngularVelocity, bool aAsleep, TStillToSleep apStill) noexcept
 {
     bhkWorldObject* pWorldObject = aCollision.body;
     hkpRigidBody* pBody = pWorldObject ? pWorldObject->referencedObject : nullptr;
@@ -309,7 +308,8 @@ bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion
         std::fill(std::begin(pBody->linearVelocity), std::end(pBody->linearVelocity), 0.f);
         std::fill(std::begin(pBody->angularVelocity), std::end(pBody->angularVelocity), 0.f);
         // Beside a body still moving it is left awake, to settle as Havok has it.
-        DeactivateIsland(*pBody, {});
+        if (apStill)
+            DeactivateIsland(*pBody, apStill, {});
         return true;
     }
     constexpr size_t cSetMotionType = 0x2E;

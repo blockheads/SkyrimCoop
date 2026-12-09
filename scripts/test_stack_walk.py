@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 CODE = Path(__file__).resolve().parent.parent / "Code"
-LAYERS = ("engine", "plugin", "sync", "harness")
+LAYERS = ("hooks", "engine", "plugin", "sync", "harness")
 # The harness's stack_walk_check runs the system's walk on request, to measure it.
 ALLOWED = {"harness/TestHarness/CommandsMemory.cpp"}
 SYSTEM_WALKS = ("RtlCaptureStackBackTrace", "CaptureStackBackTrace", "RtlWalkFrameChain", "StackWalk64")
@@ -25,7 +25,7 @@ class StackWalk(unittest.TestCase):
                      "harness/TestHarness/AnimationTrace.cpp", "plugin/skse_entry.cpp"):
             self.assertIn("CrashHandler::CaptureStack(", (CODE / name).read_text(errors="replace"), name)
         # The engine's lock watch reaches it through the plugin's callback (Hooks/Diagnostics.h, set in Plugin.cpp).
-        self.assertIn("HookDiagnostics::Get().CaptureStack;", (CODE / "engine/BSCore/LockOrder.cpp").read_text(errors="replace"))
+        self.assertIn("HookDiagnostics::Get().CaptureStack;", (CODE / "hooks/BSCore/LockOrder.cpp").read_text(errors="replace"))
         self.assertIn(".CaptureStack = &CrashHandler::CaptureStack", (CODE / "plugin/Plugin.cpp").read_text(errors="replace"))
 
 

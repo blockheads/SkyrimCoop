@@ -4,8 +4,6 @@
 #include <Animation/ActorMediator.h>
 #include <Animation/TESActionData.h>
 #include <BSAnimationGraphManager.h>
-#include <HookSwitch.h>
-#include <BSCore/LockOrder.h>
 #include <References.h>
 #include <EquipManager.h>
 #include <AI/AIProcess.h>
@@ -15,7 +13,6 @@
 #include <Havok/bhkCharacterController.h>
 #include <Havok/bhkCollision.h>
 #include <Havok/Ragdoll.h>
-#include <Combat/WorldHits.h>
 #include <Misc/GameVM.h>
 #include <DefaultObjectManager.h>
 #include <Forms/TESNPC.h>
@@ -27,15 +24,8 @@
 #include <Forms/TESLevItem.h>
 #include <Combat/CombatController.h>
 
-#include <Papyrus/GuestScripts.h>
-#include <Combat/HitOwnership.h>
-#include <Combat/PartyAggro.h>
-#include <magic/RemoveSpellEvent.h>
 
 #include <TES.h>
-#include <GuestNpcs.h>
-#include <core/World.h>
-#include <Bridges/PapyrusService.h>
 
 #include <Forms/ActorValueInfo.h>
 #include <Forms/TESRace.h>
@@ -65,13 +55,9 @@
 #include <Havok/hkbStateMachine.h>
 #include <Havok/hkbBehaviorGraph.h>
 #include <Forms/BGSOutfit.h>
-#include <ScriptEquips.h>
 #include <Forms/TESObjectARMO.h>
 
 
-#include <Hooks/FunctionHook.h>
-#include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
 #include <RTTI.h>
 #include <Utils.h>
 #include <VersionDb.h>
@@ -83,12 +69,7 @@
 #include <Functions/Magic.h>
 #include <Functions/Misc.h>
 #include <Functions/References.h>
-#include <MagicCalls.h>
-#include <CharacterCalls.h>
-#include <MovementCalls.h>
-#include <WorldCalls.h>
-#include <ItemCalls.h>
-#include <ActorExtension.h>
+#include <Misc/PapyrusNatives.h>
 namespace
 {
 // Its first ragdoll body: the ragdoll's bodies are its 3D's (40063 and 39912 set them all at once), else null.
@@ -104,65 +85,6 @@ uint8_t LayerOf(const hkpRigidBody* apBody) noexcept
 {
     return apBody && apBody->world ? static_cast<uint8_t>(apBody->CollisionFilterInfo() & 0x7F) : 0;
 }
-
-// Actor::RemoveSpell (38717): this game's player's removal is sent.
-struct RemoveActorSpell : Hooks::OnOwned<38717>
-{
-    static bool Hook(OwnedRef aOwned, MagicItem* apSpell)
-    {
-        const bool cResult = Real(aOwned.Get(), apSpell);
-        if (cResult && ExtensionOf(*aOwned.Get())->IsPlayer())
-        {
-            RemoveSpellEvent removalEvent;
-            removalEvent.TargetId = aOwned->formID;
-            removalEvent.SpellId = apSpell->formID;
-            World::Post(removalEvent);
-        }
-        return cResult;
-    }
-
-    // Skyrim's own removal, past this hook: not sent (Actor::RemoveSpell).
-    static bool Plain(Actor* apActor, MagicItem* apSpell) { return Real(apActor, apSpell); }
-};
-
-struct CharacterConstructor : Hooks::Detour<40245>
-{
-    static Actor* Hook(Actor* apThis)
-    {
-        EMPTY_HOOK_PLACEHOLDER;
-
-        Real(apThis);
-
-        return apThis;
-    }
-
-    // Skyrim's own constructor, past this hook: an actor we make (Actor::New).
-    static Actor* Plain(Actor* apThis)
-    {
-        return Real(apThis);
-    }
-};
-
-struct CharacterConstructor2 : Hooks::Detour<40246>
-{
-    static Actor* Hook(Actor* apThis, uint8_t aUnk)
-    {
-        EMPTY_HOOK_PLACEHOLDER;
-
-        Real(apThis, aUnk);
-
-        return apThis;
-    }
-};
-
-Hooks::Initializer s_actorHooks(
-    []
-    {
-        const HookGate cGate(__FILE__);
-        Hooks::Install<RemoveActorSpell>();
-        Hooks::Install<CharacterConstructor>();
-        Hooks::Install<CharacterConstructor2>();
-    });
 } // namespace
 
 uint16_t Actor::GetLevel() const noexcept
@@ -228,8 +150,6 @@ void Actor::SetLevelMod(uint32_t aLevel) noexcept
 
     realSetLevelMod(pExtraDataList, aLevel);
 }
-
-extern thread_local bool g_forceAnimation;
 
 // The weaponDraw or weaponSheathe event's result with no action: RightHandWeaponDrawHandler (42824, its handler
 // unused), 37169. Both set the weapon state through ActorState vfunc 21, which skips a pending opposite request.
@@ -316,16 +236,6 @@ void Actor::SwitchRace(TESRace* apRace, bool aPlayer) noexcept
         s_switchRace(this, apRace, aPlayer);
 }
 
-bool MagicCalls::RemoveSpell(Actor& aActor, MagicItem* apSpell) noexcept
-{
-    if (!apSpell)
-    {
-        spdlog::error("{}: : apSpell is null", __FUNCTION__);
-        return false;
-    }
-    return ::RemoveActorSpell::Plain(&aActor, apSpell);
-}
-
 bool Actor::HasPerk(uint32_t aPerkFormId) const noexcept
 {
     return GetPerkRank(aPerkFormId) != 0;
@@ -339,15 +249,6 @@ uint8_t Actor::GetPerkRank(uint32_t aPerkFormId) const noexcept
     ENGINE_FUNCTION(getPerkRank, 37698);
 
     return getPerkRank(this, pPerk);
-}
-
-GamePtr<Actor> CharacterCalls::New() noexcept
-{
-    auto* const pActor = Memory::Allocate<Actor>();
-
-    ::CharacterConstructor::Plain(pActor);
-
-    return {pActor};
 }
 
 void Actor::InterruptCast(bool abRefund) noexcept

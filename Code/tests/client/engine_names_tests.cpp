@@ -1,7 +1,7 @@
 // Engine names compare and key case-insensitively (common/EngineNames.h, docs/re/systems/engine-names.md).
 #include <catch2/catch.hpp>
 
-#include <DisplayNames.h>
+#include <characters/DisplayNames.h>
 #include <EngineNames.h>
 
 TEST_CASE("Engine names, any spelling", "[names]")
