@@ -70,19 +70,23 @@ what is next, what was dropped and why. Details live in the documents it points 
   nesting works. Three are dead. No new scope type: it would add code and remove no risk. Left: about 20 lines of
   dead flags and hand-set leftovers, two cheap lint rules. Not urgent.
 
+- **Encoding layout PR 1** (#269): `Structs/` is `Messages/` (19) and `Values/` (26); ten headers no message
+  names in `sync/<feature>/` with their six test cases. Pure moves by `scripts/encoding_layout_move.py`, which a
+  branch on the old paths reruns after merging. The recorded bytes have no diff.
+
 ## Running
 
 - **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
   holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
   its body rests. Uses the duo.
+- **`encoding-layout`**: PR 2, the edits that change no wire byte (one `Payloads` block per file, misplaced types
+  to `Values/`, three layout checks). PR 3 (wire changes, renames) waits on the doc's open questions.
 
 ## Next, in order
 
 1. **Shared dialogue, the rest**: the gate at 0, speech out of `dialogue/`, gifts on the rule. After the prototype
    is read. The audit found the pattern fits only partly: shared dialogue was already in one place (3 mentions
    outside it, against 690 for copies), so the gain is about 100 lines and one generic rule, not the copy effect.
-2. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
-   PRs (`encoding-layout.md`). It rewrites 746 include lines, so it runs with no other worker in those files.
 4. **Request features as written state machines**: dialogue, waiting, crime. One feature a PR; an enum where states
    share data, a variant where they do not. (Followers' goes with the prototype.)
 5. **Streams and the hand-over, one at a time**: animation replay, movement, physics wiring, `ClaimService`. Each
@@ -93,6 +97,9 @@ what is next, what was dropped and why. Details live in the documents it points 
    splits: likely not worth forcing).
 
 ## Open questions
+
+- Suspected, from #266: kill-move code reads the attacker's state by form id without `Find`. To check after
+  `keep-corpse` lands.
 
 - Unit tests beside the code or in a `tests/` folder per feature.
 - A `Code/diagnostics` layer, or the callbacks #260 used.
