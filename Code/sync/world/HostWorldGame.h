@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Structs/WorldMessages.h>
-#include <Structs/GameId.h>
+#include <Messages/WorldMessages.h>
+#include <Values/GameId.h>
 
 #include <cstdint>
 #include <functional>

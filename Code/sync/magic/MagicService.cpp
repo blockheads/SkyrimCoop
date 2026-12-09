@@ -10,7 +10,7 @@
 #include <combat/AddTargetEvent.h>
 #include <magic/RemoveSpellEvent.h>
 
-#include <Structs/MagicMessages.h>
+#include <Messages/MagicMessages.h>
 
 
 
@@ -21,7 +21,7 @@
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>
 #include <core/CopyRecords.h>
-#include <Structs/RecordPart.h>
+#include <Values/RecordPart.h>
 #include <algorithm>
 #include <core/SessionIds.h>
 #include <core/FormIdComponent.h>

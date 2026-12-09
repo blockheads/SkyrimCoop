@@ -8,7 +8,7 @@
 #include <characters/FaceGenComponent.h>
 #include <core/World.h>
 
-#include <Structs/Tints.h>
+#include <Values/Tints.h>
 
 #include <NetImmerse/NiTriBasedGeom.h>
 #include <NetImmerse/NiRenderedTexture.h>

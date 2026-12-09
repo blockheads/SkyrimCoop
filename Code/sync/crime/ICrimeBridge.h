@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/CrimeMessages.h>
+#include <Messages/CrimeMessages.h>
 #include <core/ActorProof.h>
 
 #include <cstdint>

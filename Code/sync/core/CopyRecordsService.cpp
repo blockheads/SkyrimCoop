@@ -8,7 +8,7 @@
 #include <core/SessionIds.h>
 #include <core/UpdateEvent.h>
 #include <core/DisconnectedEvent.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 #include <core/TransportService.h>
 #include <core/World.h>
 

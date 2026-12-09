@@ -2,7 +2,7 @@
 
 #include <NoCopyMove.h>
 
-#include <Structs/ActorValues.h>
+#include <Values/ActorValues.h>
 #include <core/ActorProof.h>
 #include <array>
 #include <cstdint>

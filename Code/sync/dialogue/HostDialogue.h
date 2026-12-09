@@ -1,9 +1,9 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Structs/DialogueMessages.h>
-#include <Structs/DialogueOption.h>
-#include <Structs/GameId.h>
+#include <Messages/DialogueMessages.h>
+#include <Values/DialogueOption.h>
+#include <Values/GameId.h>
 
 #include <algorithm>
 #include <map>

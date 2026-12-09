@@ -29,10 +29,10 @@
 #include <world/GuestWorldState.h>
 #include <time/GuestWait.h>
 #include <game/HostService.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/WorldMessages.h>
 #include <core/ScriptValues.h>
 #include <core/World.h>
 #include <core/ScriptValues.h>

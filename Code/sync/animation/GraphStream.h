@@ -1,8 +1,8 @@
 #pragma once
 
 #include <animation/PoseBlend.h>
-#include <Structs/AnimationMessages.h>
-#include <Structs/GraphOps.h>
+#include <Messages/AnimationMessages.h>
+#include <Values/GraphOps.h>
 #include <atomic>
 #include <cstdint>
 #include <deque>

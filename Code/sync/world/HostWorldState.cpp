@@ -6,7 +6,7 @@
 #include <core/HostPlayers.h>
 #include <core/Slice.h>
 
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 #include <world/WorldStateLog.h>
 
 #include <bit>

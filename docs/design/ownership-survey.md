@@ -3,7 +3,7 @@
 The question (2026-12-07): "shouldn't everything be on the lease basically?" A kill move and a ride are holds
 ([`ownership.md`](ownership.md), glossary "hold"): this game's actor acts on something another game simulates, starts at
 once, the host grants or refuses, and it is given back after. This survey read every feature folder in `Code/sync`, the
-messages (`Code/encoding/Structs/*Messages.h`, `Opcodes.h`) and the engine hooks where an action is taken or locked,
+messages (`Code/encoding/Messages/*Messages.h`, `Opcodes.h`) and the engine hooks where an action is taken or locked,
 looking for the same thing done by hand. Read on `feature/ownership` at `a3c99085b`. No code changed.
 
 **Not a to-do list** (decided 2026-12-08, `ownership.md` decision 10): ownership changes hands only when a guest's game

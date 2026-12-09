@@ -1,7 +1,7 @@
 #pragma once
 
 #include <scripts/CodeReach.h>
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 
 #include <cstdint>
 #include <map>

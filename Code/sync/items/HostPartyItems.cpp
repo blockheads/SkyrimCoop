@@ -7,8 +7,8 @@
 
 #include <items/PartyItems.h>
 #include <items/ContainerTransfers.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/SessionMessages.h>
 
 #include <random>
 

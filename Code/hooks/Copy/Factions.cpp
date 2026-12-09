@@ -6,7 +6,7 @@
 #include <ActorStateCalls.h>
 #include <actorstate/FactionsChangeEvent.h>
 #include <Bridges/BridgeTrail.h>
-#include <Structs/Factions.h>
+#include <actorstate/Factions.h>
 
 namespace
 {

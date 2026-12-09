@@ -34,7 +34,7 @@ using Net::ConnectionId_t;
 #include <network/Server.h>
 
 #include <BuildVersion.h>
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <Wire/RequestMessageFactory.h>
 #include <Wire/NotifyMessageFactory.h>
 

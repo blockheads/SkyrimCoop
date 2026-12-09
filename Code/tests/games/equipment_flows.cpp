@@ -4,7 +4,7 @@
 #include "Fixtures.h"
 #include <core/CopyRecords.h>
 #include <core/SessionIds.h>
-#include <Structs/ActorStatePart.h>
+#include <actorstate/ActorStatePart.h>
 
 namespace
 {

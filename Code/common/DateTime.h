@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <encoding/Structs/TimeModel.h>
+#include <encoding/Values/TimeModel.h>
 
 struct DateTime
 {

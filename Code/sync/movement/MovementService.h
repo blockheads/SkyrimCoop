@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/MovementMessages.h>
+#include <Messages/MovementMessages.h>
 
 #include <unordered_set>
 

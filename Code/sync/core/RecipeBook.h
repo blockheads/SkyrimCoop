@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/Recipe.h>
+#include <Values/Recipe.h>
 
 #include <functional>
 #include <mutex>

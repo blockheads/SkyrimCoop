@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/CrimeMessages.h>
+#include <Messages/CrimeMessages.h>
 #include <network/ENetInterface.h>
 #include <unordered_map>
 

@@ -8,7 +8,7 @@
 #include <movement/SnapshotAge.h>
 
 #include <core/Delivery.h>
-#include <Structs/MovementMessages.h>
+#include <Messages/MovementMessages.h>
 
 HostMovement::HostMovement(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept
     : m_network(aNetwork)

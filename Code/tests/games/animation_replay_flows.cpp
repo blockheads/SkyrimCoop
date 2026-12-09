@@ -1,9 +1,9 @@
 #include <animation/GraphStream.h>
 #include <core/CopyRecords.h>
-#include <Structs/ActorStatePart.h>
+#include <actorstate/ActorStatePart.h>
 #include "Fixtures.h"
 #include <characters/CharacterService.h>
-#include <Structs/MovementMessages.h>
+#include <Messages/MovementMessages.h>
 #include <movement/InterpolationSystem.h>
 #include <movement/InterpolationComponent.h>
 #include <core/SessionIds.h>

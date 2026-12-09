@@ -1,9 +1,9 @@
 #pragma once
 
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <core/JoinStatus.h>
-#include <Structs/GameVersions.h>
-#include <Structs/Mods.h>
+#include <Values/GameVersions.h>
+#include <Values/Mods.h>
 
 #include <string>
 #include <string_view>

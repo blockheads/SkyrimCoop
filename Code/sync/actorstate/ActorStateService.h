@@ -1,8 +1,8 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/ActorStatePart.h>
-#include <Structs/RecordPart.h>
+#include <actorstate/ActorStatePart.h>
+#include <Values/RecordPart.h>
 
 #include <NoCopyMove.h>
 

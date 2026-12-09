@@ -1,10 +1,10 @@
 // HostCharacters: ids, owners, spawns, removal and respawn.
 #include <core/CopyRecords.h>
 #include "session.h"
-#include <Structs/ItemsPart.h>
-#include <Structs/RidePart.h>
+#include <core/ItemsPart.h>
+#include <mounts/RidePart.h>
 
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 
 TEST_CASE("Characters: a player's own goes under the id from its join, everyone else gets a spawn, and it everyone else's", "[HostAuthority][Characters]")
 {

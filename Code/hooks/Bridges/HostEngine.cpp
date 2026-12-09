@@ -50,7 +50,7 @@
 #include <Forms/MagicItem.h>
 #include <Magic/EffectItem.h>
 #include <Magic/MagicTarget.h>
-#include <Structs/MagicMessages.h>
+#include <Messages/MagicMessages.h>
 #include <ActorExtension.h>
 #include <ExtraData/ExtraDataList.h>
 #include <PlayerCharacter.h>

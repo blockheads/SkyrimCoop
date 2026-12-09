@@ -1,8 +1,8 @@
 #include <catch2/catch.hpp>
 
 #include <core/Delivery.h>
-#include <Structs/PhysicsMessages.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/PhysicsMessages.h>
+#include <Messages/TravelMessages.h>
 
 TEST_CASE("A guest sends movement unreliably and movement with actions or a teleport reliably", "[Delivery]")
 {

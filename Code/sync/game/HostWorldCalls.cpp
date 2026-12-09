@@ -3,7 +3,7 @@
 
 #include <ports/IActorBridge.h>
 #include <core/FormIds.h>
-#include <Structs/ScriptMessages.h>
+#include <Messages/ScriptMessages.h>
 #include <core/ScriptValues.h>
 #include <core/SessionIds.h>
 #include <core/TransportService.h>

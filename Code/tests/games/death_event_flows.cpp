@@ -3,7 +3,7 @@
 #include <characters/ActorDeathChangeEvent.h>
 #include <actorstate/HealthChangeEvent.h>
 #include <Wire/NotifyMessageFactory.h>
-#include <Structs/ActorStateMessages.h>
+#include <Messages/ActorStateMessages.h>
 #include <core/FormIdComponent.h>
 #include <core/RemoteComponent.h>
 

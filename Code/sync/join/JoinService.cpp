@@ -2,7 +2,7 @@
 #include <join/JoinService.h>
 
 #include <join/GameLoadFailedEvent.h>
-#include <Structs/DeathMessages.h>
+#include <Messages/DeathMessages.h>
 
 #include <join/CharacterChoice.h>
 #include <join/IJoinBridge.h>
@@ -12,7 +12,7 @@
 #include <join/NewGameEvent.h>
 #include <core/SessionNoticeEvent.h>
 #include <core/UpdateEvent.h>
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <core/JoinRefusal.h>
 #include <join/SaveService.h>
 #include <join/SaveStore.h>

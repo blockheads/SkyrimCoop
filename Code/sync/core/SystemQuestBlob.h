@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/SystemQuestState.h>
+#include <core/SystemQuestState.h>
 
 #include <algorithm>
 #include <optional>

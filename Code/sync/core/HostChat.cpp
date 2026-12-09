@@ -5,7 +5,7 @@
 #include <core/HostRouter.h>
 
 #include <ChatMessageTypes.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/SessionMessages.h>
 
 #include <algorithm>
 

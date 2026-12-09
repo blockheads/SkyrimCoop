@@ -38,18 +38,18 @@
 #include <core/MainLoopTasks.h>
 #include <combat/HitRules.h>
 #include <crime/DetectionRules.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 #include <core/ItemIds.h>
 #include <scripts/StoryEventRules.h>
 #include <CopyCombat.h>
 #include <scripts/OwnEvents.h>
 #include <scripts/PartyRules.h>
 #include <scripts/HostSight.h>
-#include <Structs/Recipe.h>
+#include <Values/Recipe.h>
 #include <core/IEngine.h>
 #include <game/HostGame.h>
-#include <Structs/ScriptValue.h>
-#include <Structs/SystemQuestState.h>
+#include <Values/ScriptValue.h>
+#include <core/SystemQuestState.h>
 
 #include <glm/glm.hpp>
 

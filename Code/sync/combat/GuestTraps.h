@@ -1,9 +1,9 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/CombatMessages.h>
+#include <Messages/CombatMessages.h>
 #include <NoCopyMove.h>
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 
 #include <optional>
 

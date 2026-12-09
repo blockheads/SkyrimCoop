@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <dialogue/DialogueService.h>
-#include <Structs/DialogueMessages.h>
+#include <Messages/DialogueMessages.h>
 
 #include <atomic>
 #include <mutex>

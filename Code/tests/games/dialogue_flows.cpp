@@ -7,8 +7,8 @@
 #include <core/MenuEvent.h>
 #include "Fixtures.h"
 #include <core/SessionNoticeEvent.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/DialogueMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/DialogueMessages.h>
 #include <core/SessionIds.h>
 
 namespace

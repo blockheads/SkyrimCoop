@@ -3,11 +3,11 @@
 #include <NoCopyMove.h>
 #include <ports/IHostEngine.h>
 #include <crime/DetectionRules.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 #include <Bridges/BodyReads.h>
 #include <physics/PhysicsBodies.h>
 #include <game/HostGame.h>
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 
 #include <chrono>
 #include <map>

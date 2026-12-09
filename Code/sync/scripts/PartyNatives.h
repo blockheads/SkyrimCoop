@@ -1,7 +1,7 @@
 #pragma once
 
 #include <scripts/PartyRules.h>
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 
 #include <cstdint>
 #include <optional>

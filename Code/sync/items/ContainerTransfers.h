@@ -1,5 +1,5 @@
 #pragma once
-#include <Structs/Inventory.h>
+#include <Values/Inventory.h>
 struct World;
 
 namespace ContainerTransfers

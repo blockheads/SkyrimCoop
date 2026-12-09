@@ -3,7 +3,7 @@
 #include <characters/ActorPools.h>
 #include <characters/HostCharacters.h>
 #include <core/HostRouter.h>
-#include <Structs/ActorStateMessages.h>
+#include <Messages/ActorStateMessages.h>
 
 namespace
 {

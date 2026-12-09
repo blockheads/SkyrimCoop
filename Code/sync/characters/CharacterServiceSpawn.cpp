@@ -25,8 +25,8 @@
 #include <core/PlayerLooksChangeEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/SessionMessages.h>
 #include <core/CopyRecords.h>
 #include <magic/EffectVisualsService.h>
 

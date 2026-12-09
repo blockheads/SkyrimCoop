@@ -1,5 +1,5 @@
 #include <join/CharacterChoice.h>
-#include <Structs/PlayerRecord.h>
+#include <Values/PlayerRecord.h>
 #include <catch2/catch.hpp>
 
 #include <format>

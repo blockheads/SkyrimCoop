@@ -181,7 +181,7 @@ and disconnect. `Apply` gets the `CopyActor`: the feature never asks.
 
 - **Enforced by:** a concept `StateDeclaration` on `Register<T>()` (missing `Read` or a wrong token is a compile
   error). `IActorIdentity::Copy()` and `Own()` take a passkey only `core/` can make, so a feature cannot make a
-  proof, only receive one (compiler). `check_layout.py`: only `core/` includes `Structs/RecordPart.h`'s messages.
+  proof, only receive one (compiler). `check_layout.py`: only `core/` includes `Values/RecordPart.h`'s messages.
 - **Covers:** the 8 record kinds and the dozen hand-written state syncs. The world's rows and body rests are the
   same idea with another key; unify the key type later, not first.
 - **Cost:** actorstate (4 services), magic/EffectVisuals, items, mounts' Ride, the looks half of characters, time

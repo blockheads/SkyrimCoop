@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Structs/CombatMessages.h>
-#include <Structs/MagicMessages.h>
+#include <Messages/CombatMessages.h>
+#include <Messages/MagicMessages.h>
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 

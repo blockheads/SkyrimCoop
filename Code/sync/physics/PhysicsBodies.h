@@ -3,7 +3,7 @@
 #include <physics/IBodyReads.h>
 #include <physics/BodyPrediction.h>
 #include <core/MainLoopTasks.h>
-#include <Structs/BodyFrame.h>
+#include <Values/BodyFrame.h>
 #include <NoCopyMove.h>
 
 #include <glm/vec3.hpp>

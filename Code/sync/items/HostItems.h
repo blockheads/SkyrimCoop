@@ -2,7 +2,7 @@
 
 #include <network/ENetInterface.h>
 
-#include <Structs/ItemMessages.h>
+#include <Messages/ItemMessages.h>
 
 #include <map>
 #include <utility>

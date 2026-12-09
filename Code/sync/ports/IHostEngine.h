@@ -2,12 +2,12 @@
 
 #include <followers/State.h>
 #include <crime/DetectionRules.h>
-#include <Structs/WorldMessages.h>
-#include <Structs/ScriptMessages.h>
+#include <Messages/WorldMessages.h>
+#include <Messages/ScriptMessages.h>
 #include <core/ScriptValues.h>
 #include <physics/HostBodiesGame.h>
 #include <time/HostTimeGame.h>
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 #include <core/ActorProof.h>
 
 #include <cstdint>

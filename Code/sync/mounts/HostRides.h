@@ -1,9 +1,9 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Structs/MountMessages.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/RecordPart.h>
+#include <Messages/MountMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Values/RecordPart.h>
 
 #include <NoCopyMove.h>
 

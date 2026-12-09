@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/Tints.h>
+#include <Values/Tints.h>
 
 struct FaceGenComponent
 {

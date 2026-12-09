@@ -1,7 +1,7 @@
 // HostTimeScale: a game slowing its clock (a kill cam, Slow Time) slows everyone's.
 #include "session.h"
 
-#include <Structs/TimeMessages.h>
+#include <Messages/TimeMessages.h>
 
 namespace
 {

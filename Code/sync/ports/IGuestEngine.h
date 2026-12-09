@@ -1,14 +1,14 @@
 #pragma once
 
 #include <crime/DetectionRules.h>
-#include <Structs/WorldMessages.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/CrimeMessages.h>
-#include <Structs/ScriptMessages.h>
+#include <Messages/WorldMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/CrimeMessages.h>
+#include <Messages/ScriptMessages.h>
 #include <core/ScriptValues.h>
-#include <Structs/BodyFrame.h>
-#include <Structs/GameId.h>
-#include <Structs/TimeModel.h>
+#include <Values/BodyFrame.h>
+#include <Values/GameId.h>
+#include <Values/TimeModel.h>
 
 #include <cstdint>
 #include <functional>

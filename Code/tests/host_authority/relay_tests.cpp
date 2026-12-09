@@ -1,8 +1,8 @@
 // HostAuthority's relays: who receives each request's notification.
 #include "session.h"
 #include <characters/CharacterSpawn.h>
-#include <Structs/ItemsPart.h>
-#include <Structs/ItemMessages.h>
+#include <core/ItemsPart.h>
+#include <Messages/ItemMessages.h>
 
 TEST_CASE("Active effects: relayed from the owner only, to everyone else", "[HostAuthority][Magic]")
 {

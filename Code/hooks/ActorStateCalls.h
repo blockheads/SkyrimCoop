@@ -1,7 +1,7 @@
 #pragma once
 
-#include <Structs/ActorValues.h>
-#include <Structs/Factions.h>
+#include <Values/ActorValues.h>
+#include <actorstate/Factions.h>
 
 struct Actor;
 struct TESObjectREFR;

@@ -4,8 +4,8 @@
 
 #include <items/HostPartyItems.h>
 
-#include <Structs/SessionMessages.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/ItemMessages.h>
 
 namespace
 {

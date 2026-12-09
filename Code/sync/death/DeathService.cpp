@@ -12,9 +12,9 @@
 #include <core/PlayerArrivedEvent.h>
 #include <characters/ReferenceLoadedEvent.h>
 #include <core/UpdateEvent.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/TravelMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/TravelMessages.h>
+#include <Messages/SessionMessages.h>
 #include <core/SessionService.h>
 #include <core/TransportService.h>
 #include <travel/TravelService.h>

@@ -1,9 +1,9 @@
 #pragma once
 
 #include <network/ENetInterface.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/ActorWhereabouts.h>
-#include <Structs/MagicMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Values/ActorWhereabouts.h>
+#include <Messages/MagicMessages.h>
 #include <copy/HandOver/HostClaims.h>
 #include <mounts/HostRides.h>
 #include <travel/HostArrivals.h>

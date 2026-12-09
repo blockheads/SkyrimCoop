@@ -2,7 +2,7 @@
 
 #include <network/ENetInterface.h>
 #include <NoCopyMove.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 
 #include <functional>
 #include <unordered_map>

@@ -5,7 +5,7 @@
 #include <characters/HostCharactersGame.h>
 #include <core/HostPlayers.h>
 
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 
 #include <algorithm>
 

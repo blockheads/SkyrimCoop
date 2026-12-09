@@ -3,7 +3,7 @@
 #include <ports/IWorldBridge.h>
 #include <core/DisconnectedEvent.h>
 #include <time/TimeScaleEvent.h>
-#include <Structs/TimeMessages.h>
+#include <Messages/TimeMessages.h>
 #include <core/TransportService.h>
 #include <core/World.h>
 

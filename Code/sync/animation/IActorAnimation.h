@@ -2,7 +2,7 @@
 
 #include <NoCopyMove.h>
 
-#include <Structs/ActionEvent.h>
+#include <Values/ActionEvent.h>
 #include <core/ActorProof.h>
 #include <string>
 #include <cstdint>

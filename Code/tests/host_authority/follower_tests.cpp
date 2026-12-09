@@ -1,5 +1,5 @@
 #include "session.h"
-#include <Structs/DeathMessages.h>
+#include <Messages/DeathMessages.h>
 
 namespace
 {

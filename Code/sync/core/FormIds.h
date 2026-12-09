@@ -2,7 +2,7 @@
 
 // A form's id on the wire (GameId). Every game in a session loads the same plugins in the same order (the join
 // refuses any other, HostSession), so a form has the same id in all of them; only the forms a game creates are its own.
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 
 #include <cstdint>
 #include <optional>

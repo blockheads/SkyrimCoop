@@ -1,8 +1,8 @@
 #include <core/RunningGame.h>
 
 #include <ports/IFormBridge.h>
-#include <Structs/GameVersions.h>
-#include <Structs/Mods.h>
+#include <Values/GameVersions.h>
+#include <Values/Mods.h>
 
 namespace RunningGame
 {
