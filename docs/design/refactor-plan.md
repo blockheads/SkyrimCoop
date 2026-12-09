@@ -65,13 +65,16 @@ what is next, what was dropped and why. Details live in the documents it points 
   added; +154 / -98). The flag is not private: the 50 left are rule inputs, bridges answering ports, "is it another
   player's character" and hooks whose actor is not an argument. Listed in the PR; the limit holds them at 50.
 
+- **The `thread_local` audit** (#268, `thread-local-flags.md`): 56 variables, 44 of them hidden arguments. The typed
+  scope and its lint already exist (`ScopedSet`, `hand_scoped`; 41 use it); none leaks, none found on a wrong thread,
+  nesting works. Three are dead. No new scope type: it would add code and remove no risk. Left: about 20 lines of
+  dead flags and hand-set leftovers, two cheap lint rules. Not urgent.
+
 ## Running
 
 - **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
   holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
   its body rests. Uses the duo.
-- **`thread-local-audit`**: a read-only audit of the `thread_local` flags (about 60 mentions): what each is, which
-  are wrong today, whether one typed scope covers them.
 
 ## Next, in order
 
@@ -87,7 +90,7 @@ what is next, what was dropped and why. Details live in the documents it points 
 6. **Hooks regrouped by feature**: `Code/hooks` is still in the engine's folders (`hooks/Combat/`, `hooks/Misc/`);
    `hooks/<feature>/` rewrites about 90 include strings and meets two same-name files. Optional.
 7. **Enforcement left to build**: the passkey on `Copy()`/`Own()` (about 70 calls first); `IsCopy` private (50 readers left after #267, most not side
-   splits: likely not worth forcing); a typed scope and lint for about 33 `thread_local` flags.
+   splits: likely not worth forcing).
 
 ## Open questions
 
