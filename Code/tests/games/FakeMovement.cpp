@@ -1,7 +1,7 @@
 // FakeEngine: where actors are, how copies are moved, clips and 3D loading.
-#include <CriticalStageRules.h>
+#include <death/CriticalStageRules.h>
 #include <animation/DeferredClips.h>
-#include <DisplayNames.h>
+#include <characters/DisplayNames.h>
 #include <FreedWornList.h>
 #include <Diagnostics/HeadTrackRead.h>
 #include <CopyCombat.h>
@@ -9,7 +9,7 @@
 #include <core/MenuEvent.h>
 #include <magic/InterruptCastEvent.h>
 #include <characters/ActorHeadUpdateEvent.h>
-#include <CheckedPlacement.h>
+#include <movement/CheckedPlacement.h>
 #include <core/PlayerDeathEvent.h>
 #include "FakeEngine.h"
 #include <movement/CopyStep.h>

@@ -32,9 +32,9 @@
 #include <movement/BodiesLayer.h>
 #include <physics/RestPlacer.h>
 
-#include <QuestChanges.h>
-#include <ScriptMotion.h>
-#include <HitVisualsRules.h>
+#include <scripts/QuestChanges.h>
+#include <physics/ScriptMotion.h>
+#include <magic/HitVisualsRules.h>
 #include <core/MainLoopTasks.h>
 #include <combat/HitRules.h>
 #include <crime/DetectionRules.h>

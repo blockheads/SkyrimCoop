@@ -2,7 +2,7 @@
 #include <core/SystemQuestBlob.h>
 #include <CopyCombat.h>
 #include <magic/InterruptCastEvent.h>
-#include <CheckedPlacement.h>
+#include <movement/CheckedPlacement.h>
 #include "FakeEngine.h"
 #include <magic/OwnerEffects.h>
 #include <join/SaveWrittenEvent.h>

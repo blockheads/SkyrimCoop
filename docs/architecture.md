@@ -12,19 +12,23 @@ There is no server. The words (host, guest, owner, copy) are in [the glossary](d
 ```
 plugin    starts everything, wires the parts together
    |
-engine    Skyrim itself: its structs and our hooks
-   |
-sync      what to send, what to accept, what to show
-   |
-encoding  the messages and how they go on the wire
+hooks     what we do to Skyrim: hooks, bridges, our calls on engine objects
+   |  \
+   |   sync      what to send, what to accept, what to show
+   |     |
+engine   |  Skyrim as reversed: its structs and functions, nothing of ours
+         |
+      encoding  the messages and how they go on the wire
 ```
 
-**A layer may only use the layers below it.** That one rule is the architecture.
+**A layer may only use the layers below it.** That one rule is the architecture. `hooks` sits on both `engine` and
+`sync`; `engine` and `sync` never see each other.
 
 | Layer      | Holds                                              | Knows about Skyrim? |
 |------------|----------------------------------------------------|---------------------|
 | `plugin`   | SKSE entry, start-up, crash handler, UI            | yes                 |
-| `engine`   | typed engine structs, hooks, calls into the game   | yes                 |
+| `hooks`    | our hooks, the ports' real side, event sinks       | yes                 |
+| `engine`   | typed engine structs and functions, thin wrappers  | yes                 |
 | `sync`     | every decision the mod makes                       | no                  |
 | `encoding` | messages, shared structs, the wire buffer          | no                  |
 | `network`  | the enet transport                                 | no                  |
@@ -34,18 +38,18 @@ encoding  the messages and how they go on the wire
 ## How sync talks to Skyrim: ports
 
 `sync` cannot call the engine, so each feature says what it needs in a small interface, a **port**.
-`engine` implements it. The tests implement it too, with a fake.
+`hooks` implements it, on the engine. The tests implement it too, with a fake.
 
 ```
 sync/crime/CrimeService       "did anyone see that theft?"
         |  calls
 sync/crime/ICrimeBridge       the port: a few methods, no Skyrim types
         ^  implemented by
-engine/Bridges/CrimeBridge    the real one: asks Skyrim's witnesses
+hooks/Bridges/CrimeBridge    the real one: asks Skyrim's witnesses
 tests/games/FakeCrime         the fake one: witnesses the test sets up
 ```
 
-Hooks go the other way. A hook in `engine` sees something happen and reports it as an event. It makes no decision.
+Hooks go the other way. A hook in `hooks` sees something happen and reports it as an event. It makes no decision.
 
 ## One folder per feature
 
@@ -120,22 +124,28 @@ Tiers 1 and 2 run on every change (`scripts/check.sh`). More in [design/testing.
 
 | Layer    | Folder          | Target                                  |
 |----------|-----------------|-----------------------------------------|
-| `plugin` | `Code/plugin/`  | `SkyrimCoopPlugin` (with `engine`)      |
-| `engine` | `Code/engine/`  | built into the plugin                   |
+| `plugin` | `Code/plugin/`  | `SkyrimCoopPlugin` (with `hooks`)       |
+| `hooks`  | `Code/hooks/`   | built into the plugin                   |
+| `engine` | `Code/engine/`  | `SkyrimCoopEngine`, linked in the plugin |
 | `sync`   | `Code/sync/`    | `SkyrimCoopSync`, also in `GameTests`   |
 | harness  | `Code/harness/` | test builds of the plugin only          |
 
 - **A file's folder is its layer and its feature.** Includes say it: `<crime/CrimeService.h>`, `<core/World.h>`.
 - **`sync` cannot see Skyrim.** It builds with no engine folder on its include path, and `scripts/check.sh` fails on
   an include that breaks a layer rule (`scripts/check_layout.py`).
+- **`engine` cannot see us.** It builds with no hooks, sync, plugin or harness folder on its include path, and
+  `check_layout.py` fails on an engine file that includes one or names our hooks' words (`Hooks::`, `World`, ...).
 - **One wiring.** `World` takes an `IEngine` (`Code/sync/core/IEngine.h`): every port in one place. The plugin passes
   Skyrim (`Code/plugin/SkyrimEngine.cpp`); the tests pass the fake. The same `World`, `HostService` and `GuestService`
   run in both.
-- **`engine` keeps Skyrim's own groups** (`Forms/`, `AI/`, `Papyrus/`, ...), not our features. Our side of each port
-  is in `engine/Bridges/`.
+- **`engine` keeps Skyrim's own groups** (`Forms/`, `AI/`, `Magic/`, ...), not our features. `hooks` keeps the same
+  groups for now (`hooks/Combat/`, `hooks/Misc/`, a struct's hooks in `<Name>Hooks.cpp`); our side of each port is in
+  `hooks/Bridges/`.
 
 Not done yet:
 
+- `hooks` is in the engine's groups, not yet in feature folders like `sync` (`hooks/items/`, `hooks/combat/`, ...):
+  the move kept every file's path, so no include changed (`docs/design/engine-split.md`, PR B).
 - `IActorBridge` is eight parts, one per feature (`combat/IActorCombat.h`, `magic/IActorMagic.h`, ...), joined in
   `sync/ports/IActorBridge.h`. Most services still take the whole of it, not their part.
 - Seven ports are one header with two `.cpp` files (the engine's and the tests', picked by the linker), not an

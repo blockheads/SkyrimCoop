@@ -1,7 +1,7 @@
 // ArrivalStack and CollisionGroups: who passes through whom on the party's arrival spot (host-authority-migration.md).
 #include <catch2/catch.hpp>
 
-#include <CollisionGroups.h>
+#include <physics/CollisionGroups.h>
 #include <travel/ArrivalStack.h>
 
 #include <algorithm>

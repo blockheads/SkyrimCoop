@@ -1,6 +1,6 @@
 #include <catch2/catch.hpp>
 
-#include <animation/GraphReference.h>
+#include <Animation/GraphReference.h>
 #include <NoCopyMove.h>
 
 TEST_CASE("An acquired graph reference is released on every exit after its lock", "[graph-safety]")
