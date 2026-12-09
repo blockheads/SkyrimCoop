@@ -45,11 +45,14 @@ what is next, what was dropped and why. Details live in the documents it points 
 - **Audits**: engine split survey (#254), encoding (#256), sync (#257), dialogue on guests (#259), shared dialogue
   in one place (#261).
 
+- **The holder kills** (#264): decision 5. The game holding a kill move's victim kills it at its blow; the death
+  message carries the killer; the four pieces of the pause deleted (+103 / -215). Unshown without Skyrim: the
+  ragdoll's switch to the host mid-fall, a death reaching the host before the take-back.
+- **Actor leftovers** (#263): `IsMount`, the commander's second path and two duplicate last-sent caches deleted.
+  A lossy-line test moved seed; its edge is an open entry in `docs/bugs.md`.
+
 ## Running
 
-- **`holder-kills`**: decision 5. The change is committed (+100 / -212 production lines); merging the branch in,
-  then its gate and PR.
-- **`actor-leftovers`**: `IsMount` (no reader), the commander's second path, two duplicate last-sent caches.
 - **`picker-menus`**: the shared-dialogue prototype (`shared-dialogue-place.md`, PR 1): one rule for a menu the
   host's line opens for the picker, on follower trade and barter; `FollowerService` deleted. Read before the rest.
 
@@ -61,7 +64,7 @@ what is next, what was dropped and why. Details live in the documents it points 
 2. **Encoding layout**: `Messages/`, `Values/`, `Wire/`; ten headers to sync; one `Payloads` block per file. Three
    PRs (`encoding-layout.md`). It rewrites 746 include lines, so it runs with no other worker in those files.
 3. **Kill moves and the lease move to `sync/copy/`**, with the small cleanups: named claim members, the two kinds of
-   kill move apart, the plain-swing fallback its own piece. After `holder-kills`.
+   kill move apart, the plain-swing fallback its own piece.
 4. **Request features as written state machines**: dialogue, waiting, crime. One feature a PR; an enum where states
    share data, a variant where they do not. (Followers' goes with the prototype.)
 5. **Streams and the hand-over, one at a time**: animation replay, movement, physics wiring, `ClaimService`. Each
