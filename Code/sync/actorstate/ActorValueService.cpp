@@ -380,6 +380,14 @@ void ActorValueService::RunDeathStateUpdates() noexcept
             ApplyDeathState(copy.Id);
 }
 
+namespace
+{
+auto OwnForm(IActorBridge& aBridge, uint32_t aFormId) noexcept
+{
+    return aFormId ? aBridge.Own(aFormId) : std::nullopt;
+}
+} // namespace
+
 void ActorValueService::OnHealthChangeBroadcast(const NotifyHealthChangeBroadcast& acMessage) noexcept
 {
     const uint32_t formId = Utils::GetFormIdBySessionId(acMessage.Id);
@@ -390,7 +398,7 @@ void ActorValueService::OnHealthChangeBroadcast(const NotifyHealthChangeBroadcas
     }
 
     // The host only forwards hits to the actor's owner; never apply one to a copy.
-    const auto cOwn = m_actorBridge.Own(formId);
+    const auto cOwn = OwnForm(m_actorBridge, formId);
     if (!cOwn)
     {
         spdlog::debug("Forwarded hit on {:X}: not this game's actor, dropped", formId);
@@ -548,8 +556,7 @@ void ActorValueService::OnDeathStateChange(const NotifyDeathStateChange& acMessa
 // The holder's game killed this game's actor: it dies here at once (in its kill move as its clip's end would, 38614).
 void ActorValueService::OnActorKill(const NotifyActorKill& acMessage) noexcept
 {
-    const uint32_t cFormId = Utils::GetFormIdBySessionId(acMessage.Id);
-    if (const auto cOwn = cFormId ? m_actorBridge.Own(cFormId) : std::nullopt)
+    if (const auto cOwn = OwnForm(m_actorBridge, Utils::GetFormIdBySessionId(acMessage.Id)))
         m_actorBridge.ActorDieBy(*cOwn, Utils::GetFormIdBySessionId(acMessage.KillerId));
 }
 
