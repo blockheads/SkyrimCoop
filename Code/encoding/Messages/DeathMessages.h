@@ -8,11 +8,22 @@
 #include <string>
 #include <vector>
 
-// A player going down and coming back (docs/design/death.md): a player's game and the host's HostDeath.
+// A player's character in the party's death state: down or not, in which fall.
+struct PartyDeathPlayer
+{
+    bool operator==(const PartyDeathPlayer&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, Generation, Down); }
 
+    uint32_t SessionId{};
+    uint32_t Generation{};
+    bool Down{};
+};
 
 namespace Payloads
 {
+// A player going down and coming back (docs/design/death.md): a player's game and the host's HostDeath.
+
+
 // A player's game: its character went down (a new fall, Generation one up) or stood up again after the host's respawn.
 struct PlayerDeath
 {
@@ -27,22 +38,7 @@ struct PlayerDeath
     bool Down{};
     uint32_t KillerId{}; // the engine's killer of a fall, by session id (0: none, or not a character)
 };
-} // namespace Payloads
-struct PlayerDeathRequest final : MessageOf<Payloads::PlayerDeath, kPlayerDeathRequest> {};
 
-// A player's character in the party's death state: down or not, in which fall.
-struct PartyDeathPlayer
-{
-    bool operator==(const PartyDeathPlayer&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(SessionId, Generation, Down); }
-
-    uint32_t SessionId{};
-    uint32_t Generation{};
-    bool Down{};
-};
-
-namespace Payloads
-{
 // The host to every player on each change: who is down, whether a standing player fights, the recovery countdown,
 // a wipe, and why its reload failed.
 struct PartyDeath
@@ -63,11 +59,7 @@ struct PartyDeath
     uint32_t RemainingMs{};
     std::string Error;
 };
-} // namespace Payloads
-struct NotifyPartyDeath final : MessageOf<Payloads::PartyDeath, kNotifyPartyDeath> {};
 
-namespace Payloads
-{
 // The host to a downed player's game: respawn for that fall beside the standing character AnchorId, whose spot is
 // Position; Slot is its turn among those respawning there at once.
 struct PlayerRespawn
@@ -87,11 +79,7 @@ struct PlayerRespawn
     float Heading{};
     uint8_t Slot{};
 };
-} // namespace Payloads
-struct NotifyPlayerRespawn final : MessageOf<Payloads::PlayerRespawn, kNotifyPlayerRespawn> {};
 
-namespace Payloads
-{
 // The host to every guest: the party wiped or the host loads a save. The save comes next (as a join's does), unless
 // the guest's store holds Save already.
 struct PartyReload
@@ -101,11 +89,7 @@ struct PartyReload
 
     std::string Save; // the image's SHA-256 id
 };
-} // namespace Payloads
-struct NotifyPartyReload final : MessageOf<Payloads::PartyReload, kNotifyPartyReload> {};
 
-namespace Payloads
-{
 // A player went down: to every game, the player's own too, for its chat.
 struct PlayerPerished
 {
@@ -117,4 +101,9 @@ struct PlayerPerished
     std::string KillerName; // another player who killed it (friendly fire), else empty
 };
 } // namespace Payloads
+
+struct PlayerDeathRequest final : MessageOf<Payloads::PlayerDeath, kPlayerDeathRequest> {};
+struct NotifyPartyDeath final : MessageOf<Payloads::PartyDeath, kNotifyPartyDeath> {};
+struct NotifyPlayerRespawn final : MessageOf<Payloads::PlayerRespawn, kNotifyPlayerRespawn> {};
+struct NotifyPartyReload final : MessageOf<Payloads::PartyReload, kNotifyPartyReload> {};
 struct NotifyPlayerPerished final : MessageOf<Payloads::PlayerPerished, kNotifyPlayerPerished> {};

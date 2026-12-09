@@ -39,11 +39,7 @@ struct Crime
     }
     bool operator==(const Crime&) const noexcept = default;
 };
-} // namespace Payloads
-struct CrimeRequest final : MessageOf<Payloads::Crime, kCrimeRequest> {};
 
-namespace Payloads
-{
 // Absolute totals: retransmission cannot add bounty. A full snapshot also clears absent factions.
 struct CrimeState
 {
@@ -57,22 +53,14 @@ struct CrimeState
     }
     bool operator==(const CrimeState&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyCrimeState final : MessageOf<Payloads::CrimeState, kNotifyCrimeState> {};
 
-namespace Payloads
-{
 struct LockCrime
 {
     uint32_t Attempt{};
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Attempt); }
     bool operator==(const LockCrime&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyLockCrime final : MessageOf<Payloads::LockCrime, kNotifyLockCrime> {};
 
-namespace Payloads
-{
 struct NotifyCrimeConfiscation
 {
     uint32_t Id{};
@@ -83,11 +71,7 @@ struct NotifyCrimeConfiscation
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, Faction, Owner, To, ToActor); }
     bool operator==(const NotifyCrimeConfiscation&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyCrimeConfiscation final : MessageOf<Payloads::NotifyCrimeConfiscation, kNotifyCrimeConfiscation> {};
 
-namespace Payloads
-{
 // What the host's NPCs see of a guest's player, to that guest only on change (stealth.md "The eye is the host's"):
 // its copy's highest detection level and seeing count (41408), lowest stealth points (46877).
 struct StealthEye
@@ -109,4 +93,9 @@ struct StealthEye
     bool operator==(const StealthEye&) const noexcept = default;
 };
 } // namespace Payloads
+
+struct CrimeRequest final : MessageOf<Payloads::Crime, kCrimeRequest> {};
+struct NotifyCrimeState final : MessageOf<Payloads::CrimeState, kNotifyCrimeState> {};
+struct NotifyLockCrime final : MessageOf<Payloads::LockCrime, kNotifyLockCrime> {};
+struct NotifyCrimeConfiscation final : MessageOf<Payloads::NotifyCrimeConfiscation, kNotifyCrimeConfiscation> {};
 struct NotifyStealthEye final : MessageOf<Payloads::StealthEye, kNotifyStealthEye> {};

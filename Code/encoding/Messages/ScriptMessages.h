@@ -79,6 +79,15 @@ struct SystemQuests
 
     std::vector<GameId> Quests;
 };
+
+// A guest's story event its own game cannot judge (its story manager starts no quest): raised in the host's game.
+struct StoryEventRequest
+{
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Event); }
+    bool operator==(const StoryEventRequest&) const noexcept = default;
+
+    StoryEvent Event;
+};
 } // namespace Payloads
 
 struct RoutedCallRequest final : MessageOf<Payloads::RoutedCall, kRoutedCallRequest> {};
@@ -89,16 +98,4 @@ struct PlayerNativeResultRequest final : MessageOf<Payloads::PlayerNativeResult,
 struct NotifyPlayerNativeResult final : MessageOf<Payloads::PlayerNativeResult, kNotifyPlayerNativeResult> {};
 struct SystemQuestsRequest final : MessageOf<Payloads::SystemQuests, kSystemQuestsRequest> {};
 struct NotifySystemQuests final : MessageOf<Payloads::SystemQuests, kNotifySystemQuests> {};
-
-namespace Payloads
-{
-// A guest's story event its own game cannot judge (its story manager starts no quest): raised in the host's game.
-struct StoryEventRequest
-{
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Event); }
-    bool operator==(const StoryEventRequest&) const noexcept = default;
-
-    StoryEvent Event;
-};
-} // namespace Payloads
 struct StoryEventRequest final : MessageOf<Payloads::StoryEventRequest, kStoryEventRequest> {};

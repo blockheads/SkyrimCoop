@@ -6,6 +6,24 @@
 #include <Values/TimeModel.h>
 #include <Wire/Buffer.h>
 
+enum class WaitAction : uint8_t
+{
+    Start,
+    Ready,
+    Progress,
+    Cancel,
+    Failed
+};
+
+enum class WaitPhase : uint8_t
+{
+    Preparing,
+    Running,
+    Progress,
+    Finished,
+    Refused
+};
+
 namespace Payloads
 {
 // The slowest clock the other players' games want: the receiving game runs no faster.
@@ -16,14 +34,7 @@ struct TimeScale
 
     float Multiplier{1.f};
 };
-} // namespace Payloads
-struct NotifyTimeScale final : MessageOf<Payloads::TimeScale, kNotifyTimeScale> {};
 
-// How fast a player's game wants its clock to run (1 normal; a kill cam, Slow Time or a bow zoom slow it).
-struct TimeScaleRequest final : MessageOf<Payloads::TimeScale, kTimeScaleRequest> {};
-
-namespace Payloads
-{
 struct TimeSettings
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(timeModel); }
@@ -32,14 +43,7 @@ struct TimeSettings
 
     TimeModel timeModel;
 };
-} // namespace Payloads
-struct NotifyTimeSettings final : MessageOf<Payloads::TimeSettings, kNotifyTimeSettings> {};
 
-#pragma once
-
-
-namespace Payloads
-{
 struct SetTimeCommand
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -52,11 +56,7 @@ struct SetTimeCommand
     uint8_t Minutes{};
     uint32_t PlayerId{};
 };
-} // namespace Payloads
-struct SetTimeCommandRequest final : MessageOf<Payloads::SetTimeCommand, kSetTimeCommandRequest> {};
 
-namespace Payloads
-{
 struct WeatherChange
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id); }
@@ -64,11 +64,7 @@ struct WeatherChange
 
     GameId Id;
 };
-} // namespace Payloads
-struct NotifyWeatherChange final : MessageOf<Payloads::WeatherChange, kNotifyWeatherChange> {};
 
-namespace Payloads
-{
 // A guest's player's weather region now (Sky::PlayerWeatherRegion; none: an interior without a sky, or none known).
 struct WeatherRegion
 {
@@ -77,28 +73,7 @@ struct WeatherRegion
 
     GameId Region;
 };
-} // namespace Payloads
-struct WeatherRegionRequest final : MessageOf<Payloads::WeatherRegion, kWeatherRegionRequest> {};
 
-enum class WaitAction : uint8_t
-{
-    Start,
-    Ready,
-    Progress,
-    Cancel,
-    Failed
-};
-enum class WaitPhase : uint8_t
-{
-    Preparing,
-    Running,
-    Progress,
-    Finished,
-    Refused
-};
-
-namespace Payloads
-{
 // Only the host's game reports Progress; every player can cancel the current wait.
 struct Wait
 {
@@ -113,11 +88,7 @@ struct Wait
     }
     bool operator==(const Wait&) const noexcept = default;
 };
-} // namespace Payloads
-struct WaitRequest final : MessageOf<Payloads::Wait, kWaitRequest> {};
 
-namespace Payloads
-{
 // Preparing opens and pauses every game; Running follows only after every menu is ready.
 struct WaitState
 {
@@ -134,11 +105,7 @@ struct WaitState
     }
     bool operator==(const WaitState&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyWaitState final : MessageOf<Payloads::WaitState, kNotifyWaitState> {};
 
-namespace Payloads
-{
 // Only the completed shared rest asks for this refresh; ordinary cell loads use CellStateRequest.
 struct WaitWorldRequest
 {
@@ -147,11 +114,7 @@ struct WaitWorldRequest
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, State); }
     bool operator==(const WaitWorldRequest&) const noexcept = default;
 };
-} // namespace Payloads
-struct WaitWorldRequest final : MessageOf<Payloads::WaitWorldRequest, kWaitWorldRequest> {};
 
-namespace Payloads
-{
 struct WaitWorld
 {
     uint32_t Id{};
@@ -161,4 +124,15 @@ struct WaitWorld
     bool operator==(const WaitWorld&) const noexcept = default;
 };
 } // namespace Payloads
+
+struct NotifyTimeScale final : MessageOf<Payloads::TimeScale, kNotifyTimeScale> {};
+// How fast a player's game wants its clock to run (1 normal; a kill cam, Slow Time or a bow zoom slow it).
+struct TimeScaleRequest final : MessageOf<Payloads::TimeScale, kTimeScaleRequest> {};
+struct NotifyTimeSettings final : MessageOf<Payloads::TimeSettings, kNotifyTimeSettings> {};
+struct SetTimeCommandRequest final : MessageOf<Payloads::SetTimeCommand, kSetTimeCommandRequest> {};
+struct NotifyWeatherChange final : MessageOf<Payloads::WeatherChange, kNotifyWeatherChange> {};
+struct WeatherRegionRequest final : MessageOf<Payloads::WeatherRegion, kWeatherRegionRequest> {};
+struct WaitRequest final : MessageOf<Payloads::Wait, kWaitRequest> {};
+struct NotifyWaitState final : MessageOf<Payloads::WaitState, kNotifyWaitState> {};
+struct WaitWorldRequest final : MessageOf<Payloads::WaitWorldRequest, kWaitWorldRequest> {};
 struct NotifyWaitWorld final : MessageOf<Payloads::WaitWorld, kNotifyWaitWorld> {};

@@ -18,6 +18,6 @@ struct ReferencesMove
     std::map<uint32_t, ReferenceUpdate> Updates;
 };
 } // namespace Payloads
-struct NotifyReferencesMove final : MessageOf<Payloads::ReferencesMove, kNotifyReferencesMove> {};
 
+struct NotifyReferencesMove final : MessageOf<Payloads::ReferencesMove, kNotifyReferencesMove> {};
 struct ReferencesMoveRequest final : MessageOf<Payloads::ReferencesMove, kReferencesMoveRequest> {};

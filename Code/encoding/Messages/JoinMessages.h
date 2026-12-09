@@ -50,11 +50,7 @@ struct AuthenticationRequest
     }
     bool operator==(const AuthenticationRequest&) const noexcept = default;
 };
-} // namespace Payloads
-struct AuthenticationRequest final : MessageOf<Payloads::AuthenticationRequest, kAuthenticationRequest> {};
 
-namespace Payloads
-{
 struct AuthenticationResponse
 {
     enum class ResponseType : uint8_t
@@ -92,13 +88,9 @@ struct AuthenticationResponse
     // The host's world (JoinService::WorldId): a guest's character records the one it last played in.
     std::string World;
 };
-} // namespace Payloads
-struct AuthenticationResponse final : MessageOf<Payloads::AuthenticationResponse, kAuthenticationResponse> {};
 
 // Joining from the main menu and the characters the host's save keeps (docs/design/join-flow.md, "As built").
 
-namespace Payloads
-{
 // A guest's character, for the host's save: on joining and on its changes.
 struct PlayerRecordRequest
 {
@@ -107,11 +99,7 @@ struct PlayerRecordRequest
 
     PlayerRecord Record{};
 };
-} // namespace Payloads
-struct PlayerRecordRequest final : MessageOf<Payloads::PlayerRecordRequest, kPlayerRecordRequest> {};
 
-namespace Payloads
-{
 // A guest to the host: the saves its store holds now (their ids), after one came in or was dropped.
 struct SaveHeld
 {
@@ -123,11 +111,7 @@ struct SaveHeld
 
     std::vector<std::string> Saves; // SHA-256 ids, 32 binary bytes each
 };
-} // namespace Payloads
-struct SaveHeldRequest final : MessageOf<Payloads::SaveHeld, kSaveHeldRequest> {};
 
-namespace Payloads
-{
 // A piece of a save on its way (docs/design/join-flow.md, "Save sync"): the save's image encoded against Base.
 struct SaveChunk
 {
@@ -148,11 +132,7 @@ struct SaveChunk
     bool Ahead{};      // sent while playing, for a later load; false: this game loads it now
     std::string Data;  // at most kMaxData bytes
 };
-} // namespace Payloads
-struct NotifySaveChunk final : MessageOf<Payloads::SaveChunk, kNotifySaveChunk> {};
 
-namespace Payloads
-{
 // The host to a join that asked (AuthenticationRequest::Choosing): the characters its save keeps for that player, then
 // the connection closes (JoinService's picker). Its own message: the authentication's bytes stay readable across builds.
 struct CharacterChoices
@@ -162,11 +142,7 @@ struct CharacterChoices
 
     std::vector<CharacterSummary> Characters;
 };
-} // namespace Payloads
-struct NotifyCharacterChoices final : MessageOf<Payloads::CharacterChoices, kNotifyCharacterChoices> {};
 
-namespace Payloads
-{
 // The host's game cannot save yet (a menu that allows no save, such as a conversation, is open): the join waits for it.
 struct SaveWaiting
 {
@@ -176,4 +152,11 @@ struct SaveWaiting
     bool operator==(const SaveWaiting&) const noexcept = default;
 };
 } // namespace Payloads
+
+struct AuthenticationRequest final : MessageOf<Payloads::AuthenticationRequest, kAuthenticationRequest> {};
+struct AuthenticationResponse final : MessageOf<Payloads::AuthenticationResponse, kAuthenticationResponse> {};
+struct PlayerRecordRequest final : MessageOf<Payloads::PlayerRecordRequest, kPlayerRecordRequest> {};
+struct SaveHeldRequest final : MessageOf<Payloads::SaveHeld, kSaveHeldRequest> {};
+struct NotifySaveChunk final : MessageOf<Payloads::SaveChunk, kNotifySaveChunk> {};
+struct NotifyCharacterChoices final : MessageOf<Payloads::CharacterChoices, kNotifyCharacterChoices> {};
 struct NotifySaveWaiting final : MessageOf<Payloads::SaveWaiting, kNotifySaveWaiting> {};

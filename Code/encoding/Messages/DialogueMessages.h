@@ -62,22 +62,10 @@ struct DialogueHighlight
     uint32_t PlayerId{}; // the host's: who moved it
     uint32_t Seq{};      // the mover's count of its moves: its own echo counts only for its latest
 };
-} // namespace Payloads
-
-struct DialogueRequest final : MessageOf<Payloads::Dialogue, kDialogueRequest> {};
-struct NotifyDialogue final : MessageOf<Payloads::Dialogue, kNotifyDialogue> {};
-struct SubtitleRequest final : MessageOf<Payloads::Subtitle, kSubtitleRequest> {};
-struct NotifySubtitle final : MessageOf<Payloads::Subtitle, kNotifySubtitle> {};
-struct DialogueHighlightRequest final : MessageOf<Payloads::DialogueHighlight, kDialogueHighlightRequest> {};
-struct NotifyDialogueHighlight final : MessageOf<Payloads::DialogueHighlight, kNotifyDialogueHighlight> {};
-struct DialogueSkipRequest final : MessageOf<Payloads::DialogueSkip, kDialogueSkipRequest> {};
-struct NotifyDialogueSkip final : MessageOf<Payloads::DialogueSkip, kNotifyDialogueSkip> {};
 
 // Shared dialogue: one conversation for the party, run by the host's game (docs/design/shared-dialogue.md).
 // Conversation ids count from 1; steps count picks from 1.
 
-namespace Payloads
-{
 // A game's player started talking to a copy: the host's game should start it with the real NPC.
 struct DialogueStartRequest
 {
@@ -85,11 +73,7 @@ struct DialogueStartRequest
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(NpcId); }
     bool operator==(const DialogueStartRequest&) const noexcept = default;
 };
-} // namespace Payloads
-struct DialogueStartRequest final : MessageOf<Payloads::DialogueStartRequest, kDialogueStartRequest> {};
 
-namespace Payloads
-{
 // The host's game: its player's dialogue menu opened with this NPC (Everyone: the NPC started it, a force greet).
 struct DialogueOpened
 {
@@ -99,11 +83,7 @@ struct DialogueOpened
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(NpcId, Everyone, Greeting); }
     bool operator==(const DialogueOpened&) const noexcept = default;
 };
-} // namespace Payloads
-struct DialogueOpenedRequest final : MessageOf<Payloads::DialogueOpened, kDialogueOpenedRequest> {};
 
-namespace Payloads
-{
 // The host's game showed a step's list: its options in menu order (Choices: a line's choices), and each other
 // player's own list for the step (Players), judged for its character.
 struct DialogueOptionsRequest
@@ -119,11 +99,7 @@ struct DialogueOptionsRequest
     }
     bool operator==(const DialogueOptionsRequest&) const noexcept = default;
 };
-} // namespace Payloads
-struct DialogueOptionsRequest final : MessageOf<Payloads::DialogueOptionsRequest, kDialogueOptionsRequest> {};
 
-namespace Payloads
-{
 // A game's player picked an option of the step's list (its topic and line); Text, as its menu showed it.
 struct DialoguePick
 {
@@ -138,11 +114,7 @@ struct DialoguePick
     }
     bool operator==(const DialoguePick&) const noexcept = default;
 };
-} // namespace Payloads
-struct DialoguePickRequest final : MessageOf<Payloads::DialoguePick, kDialoguePickRequest> {};
 
-namespace Payloads
-{
 // A game's player left the conversation (its menu closed); it ends once nobody is in it. From the host's game
 // with Ended: its conversation ended (a goodbye, the NPC walking off), so it ends for everyone.
 struct DialogueClose
@@ -152,11 +124,7 @@ struct DialogueClose
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Conversation, Ended); }
     bool operator==(const DialogueClose&) const noexcept = default;
 };
-} // namespace Payloads
-struct DialogueCloseRequest final : MessageOf<Payloads::DialogueClose, kDialogueCloseRequest> {};
 
-namespace Payloads
-{
 // A game's player joined the conversation (its menu opened on the NPC, or its copy). The player who asked for it
 // is in it from the start.
 struct DialogueJoin
@@ -165,11 +133,7 @@ struct DialogueJoin
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Conversation); }
     bool operator==(const DialogueJoin&) const noexcept = default;
 };
-} // namespace Payloads
-struct DialogueJoinRequest final : MessageOf<Payloads::DialogueJoin, kDialogueJoinRequest> {};
 
-namespace Payloads
-{
 // The host's game could not start the conversation a guest asked for (its player busy, the engine refused).
 struct DialogueStartFailed
 {
@@ -178,11 +142,7 @@ struct DialogueStartFailed
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(NpcId, NothingToSay); }
     bool operator==(const DialogueStartFailed&) const noexcept = default;
 };
-} // namespace Payloads
-struct DialogueStartFailedRequest final : MessageOf<Payloads::DialogueStartFailed, kDialogueStartFailedRequest> {};
 
-namespace Payloads
-{
 // To the host's game: start its player's conversation with this NPC, for the player who asked.
 struct DialogueStart
 {
@@ -191,11 +151,7 @@ struct DialogueStart
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(NpcId, PlayerId); }
     bool operator==(const DialogueStart&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyDialogueStart final : MessageOf<Payloads::DialogueStart, kNotifyDialogueStart> {};
 
-namespace Payloads
-{
 // A conversation opened: the player who asked opens its menu on its copy, every player when the NPC started it
 // (Everyone); others join by talking to it. The host's game learns its id.
 struct DialogueOpen
@@ -213,11 +169,7 @@ struct DialogueOpen
     }
     bool operator==(const DialogueOpen&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyDialogueOpen final : MessageOf<Payloads::DialogueOpen, kNotifyDialogueOpen> {};
 
-namespace Payloads
-{
 // A player's list for a step, judged for its character by the host's engine (Choices: a line's choices).
 struct DialogueList
 {
@@ -231,11 +183,7 @@ struct DialogueList
     }
     bool operator==(const DialogueList&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyDialogueList final : MessageOf<Payloads::DialogueList, kNotifyDialogueList> {};
 
-namespace Payloads
-{
 // An option of the step was picked: the host's game says it as if its player had; every other menu waits for the
 // next step's list.
 struct DialoguePicked
@@ -252,11 +200,7 @@ struct DialoguePicked
     }
     bool operator==(const DialoguePicked&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyDialoguePicked final : MessageOf<Payloads::DialoguePicked, kNotifyDialoguePicked> {};
 
-namespace Payloads
-{
 // The conversation ended: every game closes its menu, the host's ends its conversation.
 struct DialogueClosed
 {
@@ -264,11 +208,7 @@ struct DialogueClosed
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Conversation); }
     bool operator==(const DialogueClosed&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyDialogueClosed final : MessageOf<Payloads::DialogueClosed, kNotifyDialogueClosed> {};
 
-namespace Payloads
-{
 // To the host's game: the player the NPC faced left the conversation; it turns to this one.
 struct DialogueFace
 {
@@ -277,11 +217,7 @@ struct DialogueFace
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Conversation, PlayerId); }
     bool operator==(const DialogueFace&) const noexcept = default;
 };
-} // namespace Payloads
-struct NotifyDialogueFace final : MessageOf<Payloads::DialogueFace, kNotifyDialogueFace> {};
 
-namespace Payloads
-{
 // The conversation this game asked for will not start.
 struct DialogueRefused
 {
@@ -290,4 +226,26 @@ struct DialogueRefused
     bool operator==(const DialogueRefused&) const noexcept = default;
 };
 } // namespace Payloads
+
+struct DialogueRequest final : MessageOf<Payloads::Dialogue, kDialogueRequest> {};
+struct NotifyDialogue final : MessageOf<Payloads::Dialogue, kNotifyDialogue> {};
+struct SubtitleRequest final : MessageOf<Payloads::Subtitle, kSubtitleRequest> {};
+struct NotifySubtitle final : MessageOf<Payloads::Subtitle, kNotifySubtitle> {};
+struct DialogueHighlightRequest final : MessageOf<Payloads::DialogueHighlight, kDialogueHighlightRequest> {};
+struct NotifyDialogueHighlight final : MessageOf<Payloads::DialogueHighlight, kNotifyDialogueHighlight> {};
+struct DialogueSkipRequest final : MessageOf<Payloads::DialogueSkip, kDialogueSkipRequest> {};
+struct NotifyDialogueSkip final : MessageOf<Payloads::DialogueSkip, kNotifyDialogueSkip> {};
+struct DialogueStartRequest final : MessageOf<Payloads::DialogueStartRequest, kDialogueStartRequest> {};
+struct DialogueOpenedRequest final : MessageOf<Payloads::DialogueOpened, kDialogueOpenedRequest> {};
+struct DialogueOptionsRequest final : MessageOf<Payloads::DialogueOptionsRequest, kDialogueOptionsRequest> {};
+struct DialoguePickRequest final : MessageOf<Payloads::DialoguePick, kDialoguePickRequest> {};
+struct DialogueCloseRequest final : MessageOf<Payloads::DialogueClose, kDialogueCloseRequest> {};
+struct DialogueJoinRequest final : MessageOf<Payloads::DialogueJoin, kDialogueJoinRequest> {};
+struct DialogueStartFailedRequest final : MessageOf<Payloads::DialogueStartFailed, kDialogueStartFailedRequest> {};
+struct NotifyDialogueStart final : MessageOf<Payloads::DialogueStart, kNotifyDialogueStart> {};
+struct NotifyDialogueOpen final : MessageOf<Payloads::DialogueOpen, kNotifyDialogueOpen> {};
+struct NotifyDialogueList final : MessageOf<Payloads::DialogueList, kNotifyDialogueList> {};
+struct NotifyDialoguePicked final : MessageOf<Payloads::DialoguePicked, kNotifyDialoguePicked> {};
+struct NotifyDialogueClosed final : MessageOf<Payloads::DialogueClosed, kNotifyDialogueClosed> {};
+struct NotifyDialogueFace final : MessageOf<Payloads::DialogueFace, kNotifyDialogueFace> {};
 struct NotifyDialogueRefused final : MessageOf<Payloads::DialogueRefused, kNotifyDialogueRefused> {};

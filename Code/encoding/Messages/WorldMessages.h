@@ -31,11 +31,7 @@ struct Activate
     GameId CellId;
     uint32_t ActivatorId{};
 };
-} // namespace Payloads
-struct ActivateRequest final : MessageOf<Payloads::Activate, kActivateRequest> {};
 
-namespace Payloads
-{
 // A guest's cell finished loading: it asks for the host's state of the references there (world-state sync, step 2).
 // Changed: the ones its own game holds changes for, so those go back to the host's state too.
 struct CellState
@@ -51,11 +47,7 @@ struct CellState
     GameId Cell;
     std::vector<ChangedReference> Changed;
 };
-} // namespace Payloads
-struct CellStateRequest final : MessageOf<Payloads::CellState, kCellStateRequest> {};
 
-namespace Payloads
-{
 // A guest's world-mutating console command forwarded to the host (HostObjects).
 struct ConsoleCommand
 {
@@ -68,11 +60,7 @@ struct ConsoleCommand
     GameId TargetObject;
     std::string Line;
 };
-} // namespace Payloads
-struct ConsoleCommandRequest final : MessageOf<Payloads::ConsoleCommand, kConsoleCommandRequest> {};
 
-namespace Payloads
-{
 // A guest's container changed (its player took or stored an item): a proposal, as the count it holds now and the
 // stacks of them with extra data (an enchantment, tempering...).
 struct ContainerChange
@@ -90,11 +78,7 @@ struct ContainerChange
     uint32_t Count{};
     std::vector<Inventory::Entry> Stacks;
 };
-} // namespace Payloads
-struct ContainerChangeRequest final : MessageOf<Payloads::ContainerChange, kContainerChangeRequest> {};
 
-namespace Payloads
-{
 struct LockChange
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, CellId, IsLocked, Wire::Bits<8>(LockLevel)); }
@@ -105,11 +89,7 @@ struct LockChange
     bool IsLocked{};
     uint8_t LockLevel{};
 };
-} // namespace Payloads
-struct LockChangeRequest final : MessageOf<Payloads::LockChange, kLockChangeRequest> {};
 
-namespace Payloads
-{
 // The host's global variables that changed; a joining player gets all of them.
 struct Globals
 {
@@ -119,11 +99,7 @@ struct Globals
     static constexpr uint64_t kMaxGlobals = 0x10000; // Skyrim has about 1100
     std::vector<GlobalValue> Values;
 };
-} // namespace Payloads
-struct NotifyGlobals final : MessageOf<Payloads::Globals, kNotifyGlobals> {};
 
-namespace Payloads
-{
 // The host's quests that changed; a joining player gets every quest (Join: applied as a save load does).
 struct Quests
 {
@@ -137,11 +113,7 @@ struct Quests
     std::vector<QuestState> Quests;
     bool Join{};
 };
-} // namespace Payloads
-struct NotifyQuests final : MessageOf<Payloads::Quests, kNotifyQuests> {};
 
-namespace Payloads
-{
 // The host's world objects' changes since the last, in the order its game had them; or, with Cell, the state of that
 // cell's references a guest asked for when it loaded (CellStateRequest).
 struct ObjectChanges
@@ -157,11 +129,7 @@ struct ObjectChanges
     static constexpr uint64_t kMaxChanges = 0x1000;
     std::vector<ObjectChange> Changes;
 };
-} // namespace Payloads
-struct NotifyObjectChanges final : MessageOf<Payloads::ObjectChanges, kNotifyObjectChanges> {};
 
-namespace Payloads
-{
 // A guest's own change to a world object's state (its player cut a web): a proposal, as the row it reads now. The host
 // takes only the kinds a guest may propose (HostObjects::OnObjectState).
 struct ObjectState
@@ -172,4 +140,13 @@ struct ObjectState
     ObjectChange Change;
 };
 } // namespace Payloads
+
+struct ActivateRequest final : MessageOf<Payloads::Activate, kActivateRequest> {};
+struct CellStateRequest final : MessageOf<Payloads::CellState, kCellStateRequest> {};
+struct ConsoleCommandRequest final : MessageOf<Payloads::ConsoleCommand, kConsoleCommandRequest> {};
+struct ContainerChangeRequest final : MessageOf<Payloads::ContainerChange, kContainerChangeRequest> {};
+struct LockChangeRequest final : MessageOf<Payloads::LockChange, kLockChangeRequest> {};
+struct NotifyGlobals final : MessageOf<Payloads::Globals, kNotifyGlobals> {};
+struct NotifyQuests final : MessageOf<Payloads::Quests, kNotifyQuests> {};
+struct NotifyObjectChanges final : MessageOf<Payloads::ObjectChanges, kNotifyObjectChanges> {};
 struct ObjectStateRequest final : MessageOf<Payloads::ObjectState, kObjectStateRequest> {};
