@@ -57,8 +57,8 @@ public:
     }
 
     void Add(const KillMoveAttacker& acBy, uint32_t aActionId, uint64_t aNow) { m_swings.push_back({acBy, aActionId, aNow + cWaitMs}); }
-    // aOver(swing): true once it swung or gave up.
-    template <class TOver> void Run(TOver&& aOver) { std::erase_if(m_swings, aOver); }
+    // acOver(swing): true once it swung or gave up.
+    template <class TOver> void Run(const TOver& acOver) { std::erase_if(m_swings, acOver); }
     void Clear() noexcept { m_swings.clear(); }
 
 private:

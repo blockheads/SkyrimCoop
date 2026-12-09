@@ -105,7 +105,7 @@ bool KillMoveService::RunSwing(const PlainSwings::Swing& acSwing) noexcept
         spdlog::info("Kill move refused: {:X} never swung plainly (in pair {}, in kill move {})", acSwing.By.FormId, cState.InPair, cState.InKillMove);
         return true;
     case PlainSwings::Step::kSwing:
-        if (!m_actorBridge.ActorPerformPlainly(*cActor, acSwing.ActionId))
+        if (!cActor || !m_actorBridge.ActorPerformPlainly(*cActor, acSwing.ActionId)) // Next saw it here
             return false;
         spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acSwing.By.FormId, acSwing.ActionId);
         return true;
