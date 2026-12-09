@@ -31,20 +31,22 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
 {
     if (acAction.TargetEventName.empty() || !ReplayState::EntersKillMove(acAction.EventName))
         return;
-    const auto cAttacker = m_actorBridge.Own(acAction.ActorId);
     const auto cAttackerId = Utils::GetSessionIdByFormId(acAction.ActorId);
     const auto cVictimId = Utils::GetSessionIdByFormId(acAction.TargetId);
+    if (!cAttackerId || !cVictimId)
+        return;
+    const auto cAttacker = Own(*cAttackerId);
     // Mine on a copy that is here: both mine needs no hold, and a victim gone since the action has none to make.
-    if (!cAttacker || !cAttackerId || !cVictimId || !m_actorBridge.Copy(acAction.TargetId))
+    if (!cAttacker || !Copy(*cVictimId))
         return;
     // A second swing in a pair that runs: its move is kept already.
-    if (std::ranges::any_of(m_moves, [&](const KillMove& acMove) { return acMove.Attacker.SessionId == *cAttackerId && acMove.VictimId == *cVictimId; }))
+    if (std::ranges::any_of(m_moves, [&](const KillMove& acMove) { return acMove.AttackerId == *cAttackerId && acMove.VictimId == *cVictimId; }))
         return;
     auto hold = m_world.ctx().at<HoldService>().Ask(Payloads::Hold::kKillMove, *cAttacker, acAction.Tick,
                                                     {{.ActorId = *cAttackerId, .Take = false}, {.ActorId = *cVictimId, .Take = false}});
     // None (no session): nothing to follow.
     if (hold.GetState() != Hold::State::kEnded)
-        m_moves.push_back({std::move(hold), {*cAttackerId, acAction.ActorId}, *cVictimId, acAction.TargetId, acAction.ActionId, false});
+        m_moves.push_back({.Held = std::move(hold), .AttackerId = *cAttackerId, .VictimId = *cVictimId, .ActionId = acAction.ActionId});
 }
 
 void KillMoveService::OnHold(const HoldEvent& acEvent) noexcept
@@ -55,13 +57,19 @@ void KillMoveService::OnHold(const HoldEvent& acEvent) noexcept
     switch (acEvent.State)
     {
     case HoldEvent::Outcome::kGranted:
-        if (const auto cCopy = m_actorBridge.Copy(cMove->VictimFormId))
+        if (const auto cCopy = Copy(cMove->VictimId))
+        {
             m_actorBridge.CopyDiesByItsClip(*cCopy, true);
+            spdlog::debug("Kill move of {:X} on {:X} granted", cMove->AttackerId, cMove->VictimId);
+        }
+        else
+            spdlog::debug("Kill move of {:X} on {:X} granted, but victim's copy is not here", cMove->AttackerId, cMove->VictimId);
         return;
     case HoldEvent::Outcome::kRefused:
         Refused(*cMove);
         break;
     case HoldEvent::Outcome::kEnded: // the host ended it: a member gone
+        spdlog::debug("Kill move of {:X} on {:X} over (host ended hold)", cMove->AttackerId, cMove->VictimId);
         break;
     }
     m_moves.erase(cMove);
@@ -71,11 +79,13 @@ void KillMoveService::OnHold(const HoldEvent& acEvent) noexcept
 // nothing; one in another hold (crossed kill moves), its blow dropped.
 void KillMoveService::Refused(const KillMove& acMove) noexcept
 {
-    spdlog::info("Kill move of {:X} on {:X} refused by the host ({}): ended here", acMove.Attacker.FormId, acMove.VictimFormId, acMove.Held.Refusal());
-    if (const auto cAttacker = Find(acMove.Attacker))
-        m_actorBridge.ActorYieldPair(*cAttacker, acMove.VictimFormId);
-    if (acMove.Held.Refusal() == Payloads::Hold::kCannotTake && !m_actorBridge.IsActorDead(acMove.VictimFormId))
-        m_swings.Add(acMove.Attacker, acMove.ActionId, m_world.GetTick());
+    spdlog::info("Kill move of {:X} on {:X} refused by the host ({}): ended here", acMove.AttackerId, acMove.VictimId, acMove.Held.Refusal());
+    const auto cAttacker = Own(acMove.AttackerId);
+    const auto cVictim = Copy(acMove.VictimId);
+    if (cAttacker && cVictim)
+        m_actorBridge.ActorYieldPair(*cAttacker, cVictim->FormId());
+    if (acMove.Held.Refusal() == Payloads::Hold::kCannotTake && (!cVictim || !m_actorBridge.IsActorDead(cVictim->FormId())))
+        m_swings.Add(acMove.AttackerId, acMove.ActionId, m_world.GetTick());
 }
 
 // A held move's victim's copy died by its clip here: that is its death on every game, and its ragdoll this game's.
@@ -83,15 +93,19 @@ void KillMoveService::OnDeath(const ActorDeathChangeEvent& acEvent) noexcept
 {
     if (acEvent.Resurrected || acEvent.Reanimated)
         return;
+    const auto cVictimId = Utils::GetSessionIdByFormId(acEvent.FormId);
+    if (!cVictimId)
+        return;
     const auto cMove = std::ranges::find_if(m_moves, [&](const KillMove& acMove) {
-        return acMove.Held.GetState() == Hold::State::kHeld && !acMove.Reported && acMove.VictimFormId == acEvent.FormId;
+        return acMove.Held.GetState() == Hold::State::kHeld && !acMove.Reported && acMove.VictimId == *cVictimId;
     });
     if (cMove == m_moves.end())
         return;
     cMove->Reported = true;
+    spdlog::debug("Kill move of {:X} on {:X}: blow reported", cMove->AttackerId, cMove->VictimId);
     ActorKillRequest request;
     request.Id = cMove->VictimId;
-    request.KillerId = cMove->Attacker.SessionId;
+    request.KillerId = cMove->AttackerId;
     m_world.GetTransport().Send(request);
     m_world.ctx().at<BodyService>().TakeRagdoll(cMove->VictimId, m_world.GetTick());
 }
@@ -100,32 +114,45 @@ void KillMoveService::OnUpdate(const UpdateEvent&) noexcept
 {
     // An answered move is over once its attacker left its clip (the engine has no event for it): its hold is let go.
     std::erase_if(m_moves, [this](const KillMove& acMove) {
-        const auto cActor = m_actorBridge.GetActorStateFields(acMove.Attacker.FormId);
-        return acMove.Held.GetState() != Hold::State::kPending && !cActor.InKillMove && !cActor.InPair;
+        if (acMove.Held.GetState() == Hold::State::kPending)
+            return false;
+        const auto cAttacker = Own(acMove.AttackerId);
+        const auto cActor = cAttacker ? m_actorBridge.GetActorStateFields(cAttacker->FormId()) : ActorStateFields{};
+        if (cActor.InKillMove || cActor.InPair)
+            return false;
+        spdlog::debug("Kill move of {:X} on {:X} over", acMove.AttackerId, acMove.VictimId);
+        return true;
     });
     m_swings.Run([this](const PlainSwings::Swing& acSwing) { return RunSwing(acSwing); });
 }
 
-std::optional<OwnedActor> KillMoveService::Find(const KillMoveAttacker& acAttacker) const noexcept
+std::optional<OwnedActor> KillMoveService::Own(uint32_t aSessionId) const noexcept
 {
-    return Utils::GetSessionIdByFormId(acAttacker.FormId) == acAttacker.SessionId ? m_actorBridge.Own(acAttacker.FormId) : std::nullopt;
+    const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
+    return cFormId ? m_actorBridge.Own(cFormId) : std::nullopt;
+}
+
+std::optional<CopyActor> KillMoveService::Copy(uint32_t aSessionId) const noexcept
+{
+    const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
+    return cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt;
 }
 
 bool KillMoveService::RunSwing(const PlainSwings::Swing& acSwing) noexcept
 {
-    const auto cActor = Find(acSwing.By);
-    const auto cState = m_actorBridge.GetActorStateFields(acSwing.By.FormId);
+    const auto cActor = Own(acSwing.AttackerId);
+    const auto cState = cActor ? m_actorBridge.GetActorStateFields(cActor->FormId()) : ActorStateFields{};
     switch (PlainSwings::Next(acSwing, m_world.GetTick(), cActor.has_value(), cState.InPair || cState.InKillMove))
     {
     case PlainSwings::Step::kWait:
         return false;
     case PlainSwings::Step::kGiveUp:
-        spdlog::info("Kill move refused: {:X} never swung plainly (in pair {}, in kill move {})", acSwing.By.FormId, cState.InPair, cState.InKillMove);
+        spdlog::info("Kill move refused: {:X} never swung plainly (in pair {}, in kill move {})", acSwing.AttackerId, cState.InPair, cState.InKillMove);
         return true;
     case PlainSwings::Step::kSwing:
         if (!cActor || !m_actorBridge.ActorPerformPlainly(*cActor, acSwing.ActionId)) // Next saw it here
             return false;
-        spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acSwing.By.FormId, acSwing.ActionId);
+        spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acSwing.AttackerId, acSwing.ActionId);
         return true;
     }
     return true;

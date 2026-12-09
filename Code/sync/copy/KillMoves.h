@@ -16,13 +16,6 @@ struct HoldEvent;
 struct UpdateEvent;
 struct World;
 
-// This game's actor that began a kill move, by session id: its form id is its own only while the two still match.
-struct KillMoveAttacker
-{
-    uint32_t SessionId{};
-    uint32_t FormId{};
-};
-
 // A refused kill move's fallback, the engine's own (42350): a plain swing once the yielded clip has left.
 class PlainSwings
 {
@@ -31,7 +24,7 @@ public:
 
     struct Swing
     {
-        KillMoveAttacker By;
+        uint32_t AttackerId{};
         uint32_t ActionId{};
         uint64_t Until{};
     };
@@ -50,7 +43,7 @@ public:
         return aBusy ? Step::kWait : Step::kSwing;
     }
 
-    void Add(const KillMoveAttacker& acBy, uint32_t aActionId, uint64_t aNow) { m_swings.push_back({acBy, aActionId, aNow + cWaitMs}); }
+    void Add(uint32_t aAttackerId, uint32_t aActionId, uint64_t aNow) { m_swings.push_back({aAttackerId, aActionId, aNow + cWaitMs}); }
     // acOver(swing): true once it swung or gave up.
     template <class TOver> void Run(const TOver& acOver) { std::erase_if(m_swings, acOver); }
     void Clear() noexcept { m_swings.clear(); }
@@ -63,17 +56,15 @@ private:
 struct KillMove
 {
     Hold Held; // its attacker and its victim locked, neither taken: each game plays its own half
-    KillMoveAttacker Attacker;
+    uint32_t AttackerId{};
     uint32_t VictimId{};
-    uint32_t VictimFormId{};
     uint32_t ActionId{};
     bool Reported = false; // OnDeath acts once per move (dying then dead)
 };
 
 // Kill moves between games (docs/re/systems/kill-moves.md). The attacker's game asks for the pair's hold as the pair
 // begins and decides the death: its copy of the victim dies by its own clip, and that death is the victim's on every
-// game (ActorKillRequest, which the host passes on from a holder alone), its fall this game's physics'. The victim's
-// game obeys: its actor dies at that word.
+// game (ActorKillRequest, which the host passes on from a holder alone), its fall this game's physics'.
 struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept;
@@ -88,8 +79,8 @@ private:
     void OnDeath(const ActorDeathChangeEvent& acEvent) noexcept; // its victim's copy died by its clip
     void OnUpdate(const UpdateEvent&) noexcept;                 // its attacker left its clip: over
     void Refused(const KillMove& acMove) noexcept;
-    // The attacker, if that form is still the actor the move began with and this game's.
-    [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;
+    [[nodiscard]] std::optional<OwnedActor> Own(uint32_t aSessionId) const noexcept;
+    [[nodiscard]] std::optional<CopyActor> Copy(uint32_t aSessionId) const noexcept;
     // True once the swing is over: swung or given up.
     [[nodiscard]] bool RunSwing(const PlainSwings::Swing& acSwing) noexcept;
 
