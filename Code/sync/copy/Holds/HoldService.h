@@ -57,6 +57,10 @@ private:
     // acFor's session id, if it is this game's actor in the session (not a copy the engine gave its form id after).
     [[nodiscard]] std::optional<uint32_t> Mine(const OwnedActor& acFor) const noexcept;
     void OnHold(const NotifyHold& acMessage) noexcept;
+    // This game's own hold the host tells of, null if it is another game's.
+    [[nodiscard]] HoldRecord RecordOf(const Payloads::Hold& acHeard) const noexcept;
+    void Granted(const Payloads::Hold& acHeard, const HoldRecord& acpMine) noexcept;
+    void Refused(const Payloads::Hold& acHeard, const HoldRecord& acpMine) noexcept;
     void OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept;
     // A hold's taken members are this game's from here (aMine), or another's: a copy here follows its new owner.
     // False: this game cannot simulate one.

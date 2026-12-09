@@ -52,45 +52,69 @@ std::optional<uint32_t> HoldService::Mine(const OwnedActor& acFor) const noexcep
     return cMine ? cForId : std::nullopt;
 }
 
-// The host's answer to an ask, heard by every game: a refusal changes nothing; a grant moves its taken members to its
-// holder's game, and this game's own ask is held from here.
+namespace
+{
+// What the replays go by (ActionHolds): the hold as the host answered it.
+ActionHolds::Answer AnswerOf(const Payloads::Hold& acHeard) noexcept
+{
+    std::vector<uint32_t> members;
+    members.reserve(acHeard.Members.size());
+    for (const HoldMember& cMember : acHeard.Members)
+        members.push_back(cMember.ActorId);
+    return {acHeard.Tick, acHeard.HoldId, std::move(members), acHeard.Reason == Payloads::Hold::kNone, acHeard.Kind};
+}
+} // namespace
+
+// The host's answer to an ask, heard by every game.
 void HoldService::OnHold(const NotifyHold& acMessage) noexcept
 {
-    const bool cHeld = acMessage.Reason == Payloads::Hold::kNone;
-    std::vector<uint32_t> members;
-    members.reserve(acMessage.Members.size());
-    for (const HoldMember& cMember : acMessage.Members)
-        members.push_back(cMember.ActorId);
-    m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, std::move(members), cHeld, acMessage.Kind});
-    // This game's: the ask it answers, or a hold of ours told again (the live holds, sent to a game that travelled).
+    m_world.GetActionHolds().Set(acMessage.ForId, AnswerOf(acMessage));
+    const HoldRecord pMine = RecordOf(acMessage);
+    if (acMessage.Reason == Payloads::Hold::kNone)
+        Granted(acMessage, pMine);
+    else
+        Refused(acMessage, pMine);
+}
+
+// This game's own hold the host tells of, if it is one: the pending ask it answers (by its action), or a held one
+// told again (by its id: the live holds are sent again to a game that travelled).
+HoldService::HoldRecord HoldService::RecordOf(const Payloads::Hold& acHeard) const noexcept
+{
     const auto cOurs = std::ranges::find_if(m_holds, [&](const HoldRecord& acpRecord) {
-        if (acpRecord->Current != Hold::State::kPending)
-            return cHeld && acpRecord->Asked.HoldId == acMessage.HoldId;
-        return acpRecord->Asked.Kind == acMessage.Kind && acpRecord->Asked.ForId == acMessage.ForId && acpRecord->Asked.Tick == acMessage.Tick;
+        const Payloads::Hold& cAsked = acpRecord->Asked;
+        if (acpRecord->Current == Hold::State::kPending)
+            return cAsked.Kind == acHeard.Kind && cAsked.ForId == acHeard.ForId && cAsked.Tick == acHeard.Tick;
+        return acHeard.HoldId != 0 && cAsked.HoldId == acHeard.HoldId;
     });
-    const HoldRecord pMine = cOurs == m_holds.end() ? nullptr : *cOurs;
-    if (!cHeld)
+    return cOurs == m_holds.end() ? nullptr : *cOurs;
+}
+
+// Refused: nothing changes hands. This game's own ask is over, with the host's reason.
+void HoldService::Refused(const Payloads::Hold& acHeard, const HoldRecord& acpMine) noexcept
+{
+    if (acpMine)
     {
-        if (pMine)
-        {
-            pMine->Asked = acMessage;
-            Close(*pMine, Hold::State::kRefused);
-        }
-        m_world.GetDispatcher().trigger(HoldEvent{acMessage, Hold::State::kRefused});
-        return;
+        acpMine->Asked = acHeard;
+        Close(*acpMine, Hold::State::kRefused);
     }
-    const bool cMoved = Move(acMessage, pMine != nullptr, true);
-    const bool cNew = m_live.insert_or_assign(acMessage.HoldId, acMessage).second;
-    if (pMine)
+    m_world.GetDispatcher().trigger(HoldEvent{acHeard, Hold::State::kRefused});
+}
+
+// Granted: its taken members are its holder's game's from here, and this game's own ask is held.
+void HoldService::Granted(const Payloads::Hold& acHeard, const HoldRecord& acpMine) noexcept
+{
+    const bool cMoved = Move(acHeard, acpMine != nullptr, true);
+    const bool cNew = m_live.insert_or_assign(acHeard.HoldId, acHeard).second;
+    if (acpMine)
     {
-        pMine->Current = Hold::State::kHeld;
-        pMine->Asked = acMessage;
+        acpMine->Current = Hold::State::kHeld;
+        acpMine->Asked = acHeard;
         // Let go before the answer, or a member this game cannot simulate (gone since, a player's summon).
-        if (!pMine->Kept || !cMoved)
-            Release(*pMine);
+        if (!acpMine->Kept || !cMoved)
+            Release(*acpMine);
     }
-    if (cNew) // told again (a game that travelled): no change
-        m_world.GetDispatcher().trigger(HoldEvent{acMessage, Hold::State::kHeld});
+    if (cNew) // told again: no change to tell
+        m_world.GetDispatcher().trigger(HoldEvent{acHeard, Hold::State::kHeld});
 }
 
 // Over on every game: by its holder's word (Release), or the host's own (its member gone, a ride it ended). Its
