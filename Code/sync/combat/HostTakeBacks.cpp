@@ -1,6 +1,5 @@
 #include <combat/HostTakeBacks.h>
 
-#include <ports/IActorBridge.h>
 #include <core/FormIdComponent.h>
 #include <core/RemoteComponent.h>
 #include <core/UpdateEvent.h>
@@ -8,7 +7,6 @@
 #include <animation/ReplayState.h>
 #include <Structs/CharacterMessages.h>
 #include <characters/CharacterService.h>
-#include <core/SessionIds.h>
 #include <core/World.h>
 
 namespace
@@ -16,9 +14,8 @@ namespace
 constexpr uint64_t cStalledMs = 3000; // a copy whose stream stops (its graph not updating) is taken as it is
 }
 
-HostTakeBacks::HostTakeBacks(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActors, std::function<void(uint32_t)> aTaken) noexcept
+HostTakeBacks::HostTakeBacks(World& aWorld, entt::dispatcher& aDispatcher, std::function<void(uint32_t)> aTaken) noexcept
     : m_world(aWorld)
-    , m_actors(aActors)
     , m_taken(std::move(aTaken))
 {
     Listen<NotifyActorGiveBack, &HostTakeBacks::OnGiveBack>(m_connections, aDispatcher, this);
@@ -29,8 +26,7 @@ void HostTakeBacks::OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept
     if (!acMessage.Taken)
         return; // a locked member: its owner kept it
     const uint64_t cNow = m_world.GetTick();
-    m_takeBacks.push_back({acMessage.ActorId, acMessage.Tick, acMessage.Whereabouts, acMessage.Killed ? acMessage.ForId : 0,
-                           cNow + ReplayState::cPoseHoldMs, cNow + cStalledMs});
+    m_takeBacks.push_back({acMessage.ActorId, acMessage.Tick, acMessage.Whereabouts, cNow + cStalledMs});
 }
 
 void HostTakeBacks::Update(const UpdateEvent&) noexcept
@@ -48,8 +44,6 @@ bool HostTakeBacks::Take(const TakeBack& acTakeBack) noexcept
         return true;
     }
     const uint32_t cFormId = m_world.get<FormIdComponent>(entity).Id;
-    if (acTakeBack.KillerId && !m_actors.ActorKillCounted(cFormId) && m_world.GetTick() < acTakeBack.Until)
-        return false;
     const auto cDone = m_world.GetGraphStreams().StreamDoneThrough(cFormId);
     if (!ReplayState::TakesOverMount(acTakeBack.Tick, cDone.has_value(), cDone.value_or(0)) && m_world.GetTick() < acTakeBack.StalledAt)
         return false;
@@ -62,9 +56,6 @@ bool HostTakeBacks::Take(const TakeBack& acTakeBack) noexcept
     }
     spdlog::info("Actor {:X}: taken back, its last holder's ops run through {}", cFormId, acTakeBack.Tick);
     characters.PlaceAt(cFormId, acTakeBack.Whereabouts);
-    // Its holder's clip killed it there under the hold: its death is this game's (KillImpl 37896).
-    if (const auto cOwn = m_actors.Own(cFormId); acTakeBack.KillerId && cOwn)
-        m_actors.KillActorBy(*cOwn, Utils::GetFormIdBySessionId(acTakeBack.KillerId));
     m_taken(acTakeBack.SessionId);
     return true;
 }

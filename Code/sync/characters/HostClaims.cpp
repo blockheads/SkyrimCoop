@@ -191,7 +191,6 @@ void HostClaims::Forget(uint32_t aActorId) noexcept
     NotifyActorGiveBack notify;
     notify.ActorId = aActorId;
     notify.ClaimId = cClaimId;
-    notify.ForId = cClaim.ForId;
     notify.Ended = true;
     m_players.SendToAll(notify);
     m_claims.erase(cClaimId);
@@ -207,9 +206,7 @@ void HostClaims::GiveBack(uint32_t aClaimId, uint32_t aActorId, const Payloads::
     static_cast<Payloads::ActorGiveBack&>(notify) = acGiveBack;
     notify.ActorId = aActorId;
     notify.ClaimId = aClaimId;
-    notify.ForId = cHeld->second.Claim.ForId; // the killer of a killed one: whom the claim was for, never the sender's word
     notify.Taken = cMember->Take;
-    notify.Killed = acGiveBack.Killed && cMember->Take && cMember->DeathOnGiveBack;
     m_inClaim.erase(aActorId);
     if (cMember->Take)
     {
@@ -220,7 +217,7 @@ void HostClaims::GiveBack(uint32_t aClaimId, uint32_t aActorId, const Payloads::
         const auto cIn = m_inClaim.find(acOther.ActorId);
         return cIn != m_inClaim.end() && cIn->second == aClaimId;
     });
-    spdlog::info("HostClaims: {:x} back from claim {}{}{}", aActorId, aClaimId, notify.Killed ? ", killed" : "", notify.Ended ? ", its last" : "");
+    spdlog::info("HostClaims: {:x} back from claim {}{}", aActorId, aClaimId, notify.Ended ? ", its last" : "");
     m_players.SendToAll(notify);
     if (!notify.Ended)
         return;

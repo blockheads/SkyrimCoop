@@ -57,18 +57,18 @@ inline ClaimRequest RideClaim(uint32_t aRider, uint32_t aMount)
     ClaimRequest claim;
     claim.Kind = Payloads::Claim::kRide;
     claim.ForId = aRider;
-    claim.Members = {{aMount, true, false}};
+    claim.Members = {{aMount, true}};
     return claim;
 }
 
-// A kill move: its attacker locked, its victim taken (an NPC, its death kept) or locked (a player).
+// A kill move: its attacker locked, its victim taken (an NPC) or locked (a player).
 inline ClaimRequest KillMoveClaim(uint32_t aAttacker, uint32_t aVictim, bool aVictimIsPlayer = false, uint64_t aTick = 0)
 {
     ClaimRequest claim;
     claim.Kind = Payloads::Claim::kKillMove;
     claim.ForId = aAttacker;
     claim.Tick = aTick;
-    claim.Members = {{aAttacker, false, false}, {aVictim, !aVictimIsPlayer, !aVictimIsPlayer}};
+    claim.Members = {{aAttacker, false}, {aVictim, !aVictimIsPlayer}};
     return claim;
 }
 

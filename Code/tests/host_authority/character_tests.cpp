@@ -821,7 +821,6 @@ TEST_CASE("Mounts: getting off gives the horse back to the host", "[HostAuthorit
         CHECK(session.SentTo<NotifyDismount>(cTo)[0]->MountId == cHorse);
         REQUIRE(session.SentTo<NotifyActorGiveBack>(cTo).size() == 1);
         CHECK(session.SentTo<NotifyActorGiveBack>(cTo)[0]->Tick == 4242);
-        CHECK(session.SentTo<NotifyActorGiveBack>(cTo)[0]->ForId == cPeerPlayer);
     }
 
     // The host's game moves it again; the rider's no longer does.

@@ -69,6 +69,7 @@ private:
         bool IsDead{};
         std::optional<uint64_t> ActionTick;
         bool Reanimated = false;
+        uint32_t KillerId{};
     };
 
     World& m_world;

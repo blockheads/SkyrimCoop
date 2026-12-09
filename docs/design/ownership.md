@@ -148,7 +148,7 @@ general change to `Lease` or the host's claim rules, with no new message or fiel
 ClaimService::Borrow(kind, owned actor, tick, targets) -> Lease   claims exactly targets (a kill move names its
                                                                    attacker, locked; a ride its horse alone)
 ClaimService::Adopt(kind, owned actor) -> Lease                   a grant this game did not ask for (handed the reins)
-lease.GetState() / Refusal() / Taken() / Killed(bool)             as before
+lease.GetState() / Refusal() / Taken()                           as before
 lease.AskAgain()                                                  the same ask, same tick (a get-on the engine retried)
 drop the lease                                                    give its members back (as before)
 std::move(lease).Return(before)                                   the same, the feature's message sent first

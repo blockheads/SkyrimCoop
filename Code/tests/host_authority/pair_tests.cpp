@@ -34,14 +34,14 @@ TEST_CASE("Kill moves: the first claim on a host NPC holds, the NPC its claimer'
     session.Receive(kPeer, Claim(cPeerPlayer, cWolf));
     for (const ConnectionId_t cPlayer : {kHost, kPeer, kOtherPeer})
     {
-        // One claim on both: the attacker locked, the wolf taken with its death kept for the give-back.
+        // One claim on both: the attacker locked, the wolf taken.
         const auto cClaims = session.SentTo<NotifyClaim>(cPlayer);
         REQUIRE(cClaims.size() == 1);
         CHECK(cClaims[0]->ForId == cPeerPlayer);
         CHECK(cClaims[0]->ClaimId == 1);
         REQUIRE(cClaims[0]->Members.size() == 2);
         CHECK(cClaims[0]->Members[1].ActorId == cWolf);
-        CHECK(cClaims[0]->Members[1].DeathOnGiveBack);
+        CHECK(cClaims[0]->Members[1].Take);
     }
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kPeer);
     CHECK(OwnerSeen(session, cPeerPlayer, kOtherPeer) == kPeer); // locked, its owner's still
@@ -55,8 +55,8 @@ TEST_CASE("Kill moves: the first claim on a host NPC holds, the NPC its claimer'
     CHECK(cRefused[0]->Reason == Payloads::Claim::kHeld);
     CHECK(session.SentTo<NotifyClaimRefused>(kHost).size() == 1);
 
-    // Its members given back, the wolf killed: the host's again, its killer the claim's actor; the claim ends with
-    // its last member.
+    // Its members given back: the wolf the host's again, the claim ended with its last member. A wolf killed meanwhile
+    // died on the claimer's game, as its owner's: the give-back says only where it is.
     session.Outbox.clear();
     ActorGiveBackRequest attacker;
     attacker.ActorId = cPeerPlayer;
@@ -65,7 +65,6 @@ TEST_CASE("Kill moves: the first claim on a host NPC holds, the NPC its claimer'
     giveBack.ActorId = cWolf;
     giveBack.ClaimId = 1;
     giveBack.Tick = 4200;
-    giveBack.Killed = true;
     session.Receive(kOtherPeer, giveBack); // not its claim
     CHECK(session.SentTo<NotifyActorGiveBack>(kHost).empty());
     session.Receive(kPeer, attacker);
@@ -75,10 +74,8 @@ TEST_CASE("Kill moves: the first claim on a host NPC holds, the NPC its claimer'
     CHECK_FALSE(cBack[0]->Taken);
     CHECK_FALSE(cBack[0]->Ended);
     CHECK(cBack[1]->Tick == 4200);
-    CHECK(cBack[1]->Killed);
     CHECK(cBack[1]->Taken);
     CHECK(cBack[1]->Ended);
-    CHECK(cBack[1]->ForId == cPeerPlayer);
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
 
     // On its way back, claimed by nobody: a kill reported dead settles first.
@@ -148,7 +145,7 @@ TEST_CASE("Kill moves: a claimer gone gives the NPC back and frees its claims", 
     session.Leave(kPeer);
     const auto cBack = session.SentTo<NotifyActorGiveBack>(kHost);
     REQUIRE(cBack.size() == 2);
-    CHECK(std::ranges::any_of(cBack, [&](const auto* apBack) { return apBack->ActorId == cWolf && apBack->Taken && !apBack->Killed; }));
+    CHECK(std::ranges::any_of(cBack, [&](const auto* apBack) { return apBack->ActorId == cWolf && apBack->Taken; }));
     CHECK(std::ranges::any_of(cBack, [&](const auto* apBack) { return apBack->Ended; }));
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
     session.Taken(cWolf);

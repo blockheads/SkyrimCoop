@@ -105,7 +105,7 @@ void ClaimService::Ask(const Lease::Record& acRecord) noexcept
     request.ForId = acRecord.ForId;
     request.Tick = acRecord.Tick;
     for (const auto& cMember : acRecord.Targets)
-        request.Members.push_back({cMember.SessionId, cMember.Take, cMember.DeathOnGiveBack});
+        request.Members.push_back({cMember.SessionId, cMember.Take});
     m_transport.Send(request);
 }
 
@@ -173,7 +173,7 @@ void ClaimService::OnLeaseHeld(const NotifyClaim& acMessage) noexcept
         pRecord->ForId = acMessage.ForId;
         pRecord->Tick = acMessage.Tick;
         for (const auto& cMember : acMessage.Members)
-            pRecord->Targets.push_back({cMember.ActorId, cMember.Take, cMember.DeathOnGiveBack});
+            pRecord->Targets.push_back({cMember.ActorId, cMember.Take});
         pRecord->Unasked = true;
         m_leases.push_back(std::move(pRecord));
         cLease = std::prev(m_leases.end());
@@ -212,15 +212,15 @@ void ClaimService::OnLeaseOrphaned(const NotifyClaim& acMessage) noexcept
 void ClaimService::Return(Lease::Record& aRecord) noexcept
 {
     aRecord.Returning = true;
-    // Locks at once; a taken member after its next update, or at once if killed (kill-moves.md).
+    // Locks at once; a taken member after its next update, or at once if dead (its graph's last ops are its death's).
     for (const auto& cMember : aRecord.Targets)
     {
         if (!HeldIn(cMember.SessionId, aRecord.ClaimId))
             continue;
         // Its own take, not the lease's: one member gone before the grant leaves the others taken.
         const bool cTaken = cMember.Take && m_held.at(cMember.SessionId).Took;
-        const bool cKilled = cTaken && aRecord.Killed;
-        GiveBack(cMember.SessionId, cKilled, !cTaken || cKilled, std::exchange(aRecord.Before, {}));
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(cMember.SessionId);
+        GiveBack(cMember.SessionId, !cTaken || (cFormId && m_actorBridge.IsActorDead(cFormId)), std::exchange(aRecord.Before, {}));
     }
 }
 
@@ -273,14 +273,15 @@ void ClaimService::TakeMember(const Payloads::ClaimMember& acMember, const Notif
     {
         // Gone from this game since it asked (a cell change): back at once, nobody left to simulate it here.
         spdlog::warn("Claim {} of {:X}: not on this game, given back", acClaim.ClaimId, acMember.ActorId);
-        GiveBack(acMember.ActorId, false, true);
+        GiveBack(acMember.ActorId, true);
         m_held.erase(acMember.ActorId);
         return;
     }
     if (!m_world.all_of<RemoteComponent>(cEntity))
         return; // ours already (the host's own ride)
     const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id;
-    held.Took = m_world.GetCharacterService().TakeOwnership(cFormId, acMember.ActorId, cEntity, acMember.DeathOnGiveBack);
+    // A blow its copy's clip struck before the grant counted under the copy's hold: it runs here now (40036).
+    held.Took = m_world.GetCharacterService().TakeOwnership(cFormId, acMember.ActorId, cEntity, true);
     if (held.Took)
     {
         // A give-back asked before this claim came: this game's actor to read from now.
@@ -295,18 +296,18 @@ void ClaimService::TakeMember(const Payloads::ClaimMember& acMember, const Notif
     }
     // Not takeable here (a player's summon): back at once.
     spdlog::warn("Claim {} of {:X}: this game cannot take it, given back", acClaim.ClaimId, cFormId);
-    GiveBack(acMember.ActorId, false, true);
+    GiveBack(acMember.ActorId, true);
     m_held.erase(acMember.ActorId);
 }
 
-void ClaimService::GiveBack(uint32_t aSessionId, bool aKilled, bool aNow, std::function<void()> aBefore) noexcept
+void ClaimService::GiveBack(uint32_t aSessionId, bool aNow, std::function<void()> aBefore) noexcept
 {
     const entt::entity cEntity = EntityOf(aSessionId);
     const uint32_t cFormId = cEntity != entt::null && m_world.all_of<LocalComponent>(cEntity) ? m_world.get<FormIdComponent>(cEntity).Id : 0;
     const auto cUpdates = cFormId ? m_world.GetGraphStreams().Updates(cFormId) : std::nullopt;
     const auto cHeld = m_held.find(aSessionId);
     m_giveBacks.push_back({aSessionId, cHeld != m_held.end() ? cHeld->second.ClaimId : 0, m_world.GetTick(), cFormId,
-                           cUpdates ? cUpdates->Count : 0, aKilled, aNow, false, std::move(aBefore)});
+                           cUpdates ? cUpdates->Count : 0, aNow, false, std::move(aBefore)});
     if (aNow)
         RunGiveBacks();
 }
@@ -335,8 +336,6 @@ void ClaimService::RunGiveBacks() noexcept
         ActorGiveBackRequest request;
         request.ActorId = pending.SessionId;
         request.ClaimId = pending.ClaimId;
-        // A kill its hold counted while it waited (38614's queued one) still counts (DeferKill 38617).
-        request.Killed = pending.Killed || (pending.FormId && m_actorBridge.ActorKillCounted(pending.FormId));
         // Giving it up drops its unsent ops: they go first, the give-back's tick their last update (copies take it then).
         request.Tick = cUpdates ? cUpdates->LastTick : 0;
         if (pending.FormId)
