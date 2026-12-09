@@ -5,7 +5,6 @@
 #include <actorstate/HealthChangeEvent.h>
 
 #include <core/FormIdComponent.h>
-#include <copy/Holds/ActionHolds.h>
 #include <copy/Holds/HoldService.h>
 #include <characters/HeldCopyComponent.h>
 #include <core/SessionIds.h>
@@ -178,11 +177,8 @@ SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on
         pair.party.Frame();
     }
     CHECK(pair.host.IsActorDead(pair.guard));
-    // The attacker left its animation at frame 30, so the hold is already over while the ragdoll claim finishes the fall.
-    uint32_t killer = 0;
-    pair.party.As(pair.party.Guest(), [&] { killer = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer); });
-    const auto cHeld = [&] { return pair.party.Host().GetActionHolds().Live(killer, session, Payloads::Hold::kKillMove) != 0; };
-    CHECK_FALSE(cHeld());
+    // The attacker left its animation at frame 30, so the move and its hold are already over while the ragdoll claim finishes the fall.
+    CHECK_FALSE(pair.guest.Actors.at(pair.copy).DiesByClip);
     const auto cWhere = [&] {
         return std::format("host's bone 0 at x {:.1f} {}, guest's at x {:.1f} {}", cHostBone(0).Flight.Body.Position.x,
                            cHostBone(0).Awake ? "awake" : "asleep", cCopyBone(0).Flight.Body.Position.x, cCopyBone(0).Awake ? "awake" : "asleep");

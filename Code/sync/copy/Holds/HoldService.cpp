@@ -16,6 +16,7 @@ HoldService::HoldService(World& aWorld, entt::dispatcher& aDispatcher, Transport
 {
     Listen<NotifyHold, &HoldService::OnHold>(m_connections, aDispatcher, this);
     Listen<NotifyHoldEnd, &HoldService::OnHoldEnd>(m_connections, aDispatcher, this);
+    Listen<NotifyRemoveCharacter, &HoldService::OnRemoveCharacter>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &HoldService::OnDisconnected>(m_connections, aDispatcher, this);
 }
 
@@ -52,24 +53,12 @@ std::optional<uint32_t> HoldService::Mine(const OwnedActor& acFor) const noexcep
     return cMine ? cForId : std::nullopt;
 }
 
-namespace
-{
-// What the replays go by (ActionHolds): the hold as the host answered it.
-ActionHolds::Answer AnswerOf(const Payloads::Hold& acHeard) noexcept
-{
-    std::vector<uint32_t> members;
-    members.reserve(acHeard.Members.size());
-    for (const HoldMember& cMember : acHeard.Members)
-        members.push_back(cMember.ActorId);
-    return {acHeard.Tick, acHeard.HoldId, std::move(members), acHeard.Reason == Payloads::Hold::kNone, acHeard.Kind};
-}
-} // namespace
-
 // The host's answer to an ask, heard by every game.
 void HoldService::OnHold(const NotifyHold& acMessage) noexcept
 {
-    m_world.GetActionHolds().Set(acMessage.ForId, AnswerOf(acMessage));
     const HoldRecord pMine = RecordOf(acMessage);
+    if (!pMine)
+        m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, acMessage.Reason == Payloads::Hold::kNone});
     if (acMessage.Reason == Payloads::Hold::kNone)
         Granted(acMessage, pMine);
     else
@@ -172,6 +161,11 @@ void HoldService::Close(Hold::Record& aRecord, Hold::State aState) noexcept
 {
     aRecord.Current = aState;
     std::erase_if(m_holds, [&](const HoldRecord& acpRecord) { return acpRecord.get() == &aRecord; });
+}
+
+void HoldService::OnRemoveCharacter(const NotifyRemoveCharacter& acMessage) noexcept
+{
+    m_world.GetActionHolds().Forget(acMessage.SessionId);
 }
 
 void HoldService::OnDisconnected(const DisconnectedEvent&) noexcept

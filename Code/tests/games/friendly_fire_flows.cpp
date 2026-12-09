@@ -2,7 +2,6 @@
 // player's game, which applies it to its real player; a teammate's kill is a real death, named in every chat.
 #include "Fixtures.h"
 #include <animation/ReplayState.h>
-#include <copy/Holds/ActionHolds.h>
 #include <movement/InterpolationSystem.h>
 
 #include <core/SessionNoticeEvent.h>
@@ -554,15 +553,8 @@ SCENARIO("A kill move's forwarded hit from its attacker is dropped while the mov
     StartKillMove(party, party.Host(), party.Guest(), "KillMoveShortD");
     StartKillMove(party, party.Guest(), party.Host(), "KillMoveI");
     party.Until([&] { return host.Actors.at(cCopy).DiesByClip; }, "the host's hold is approved");
-    uint32_t hostId = 0, guestId = 0;
-    party.As(party.Host(), [&] {
-        hostId = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer);
-        guestId = *Utils::GetSessionIdByFormId(cCopy);
-    });
-    party.Until([&] { return party.Guest().GetActionHolds().Live(hostId, guestId, Payloads::Hold::kKillMove) != 0; },
-                "the guest knows the kill move hold is live");
 
-    // Attacker's forwarded hit arrives during the live kill move: dropped, never damaging the victim.
+    // Attacker's hit arrives during the live kill move: dropped on the copy side, never damaging the victim.
     party.As(party.Host(), [&] { host.Strikes(FakeEngine::kPlayer, cCopy, 1000.f); });
     party.Until([&] { return guest.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the loser's game plays the winner's pair");
     CHECK(guest.IsPlayerAlive());
@@ -572,8 +564,7 @@ SCENARIO("A kill move's forwarded hit from its attacker is dropped while the mov
     party.As(party.Host(), [&] {
         host.Actors.at(FakeEngine::kPlayer).InKillMove = host.Actors.at(FakeEngine::kPlayer).InPair = false;
     });
-    party.Until([&] { return party.Guest().GetActionHolds().Live(hostId, guestId, Payloads::Hold::kKillMove) == 0; },
-                "the hold ends when the attacker leaves its animation");
+    party.Until([&] { return !host.Actors.at(cCopy).DiesByClip; }, "the hold ends when the attacker leaves its animation");
     for (int i = 0; i < 10; ++i)
         party.Frame();
     CHECK(guest.IsPlayerAlive());

@@ -42,6 +42,13 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         aAnimationComponent.LastRanAction = acAction;
         body.SetLatestAnimation(*cCopy, acAction);
     };
+    const auto cPop = [&] {
+        const uint64_t cTick = actions.front().Tick;
+        actions.pop_front();
+        if (actions.empty() || actions.front().Tick > cTick)
+            if (const auto cId = Utils::GetSessionIdByFormId(aFormId))
+                aWorld.GetActionHolds().Passed(*cId, cTick);
+    };
 
     body.DriveGraph(*cCopy);
 
@@ -83,7 +90,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
                                   spawnAction.EventName);
                 }
                 cTaken(spawnAction);
-                actions.pop_front();
+                cPop();
             }
         }
         else if (!cOnStream)
@@ -120,7 +127,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
                 // Refused, its holder ended it: every game skips it.
                 if (cHoldOf(cKillMove, action.Tick) == ReplayState::HoldAnswer::kRefused)
                 {
-                    actions.pop_front();
+                    cPop();
                     cTaken(action);
                     continue;
                 }
@@ -136,7 +143,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
                     body.EnterKillMove(action.TargetId, aFormId);
                 }
             }
-            actions.pop_front();
+            cPop();
             // Its owner's get-up: its own body is prepared and queued to rise; the get-up itself is its graph's, from
             // the stream.
             const auto cKind = body.KindOf(action.ActionId);
@@ -174,7 +181,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
             spdlog::debug("Copy {:X} refused replayed action {:X} '{}' (weapon state {})", aFormId, cAction.ActionId, cAction.EventName,
                           body.StateOf(aFormId).Flags2 >> 5 & 7);
         if (!actions.empty() && actions.front().Tick == cAction.Tick && actions.front().ActionId == cAction.ActionId)
-            actions.pop_front();
+            cPop();
         step.Phase.store(ReplayStep::kIdle, std::memory_order_release);
         return;
     }
@@ -227,7 +234,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         }
         else
             spdlog::debug("Copy {:X}: its kill did not play the owner's death action {:X} '{}'", aFormId, first.ActionId, first.EventName);
-        actions.pop_front();
+        cPop();
         return;
     }
     // A death action of an owner not dying (an essential actor going down, a kill held back): the copy
@@ -235,7 +242,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     if (cKind == IAnimationBody::Action::kDeath)
     {
         spdlog::debug("Copy {:X}: skipped its living owner's death action {:X} '{}'", aFormId, first.ActionId, first.EventName);
-        actions.pop_front();
+        cPop();
         return;
     }
 
@@ -243,7 +250,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     {
         spdlog::debug("Copy {:X}: its owner's '{}' taken unplayed before its pair", aFormId, first.EventName);
         cTaken(first);
-        actions.pop_front();
+        cPop();
         return;
     }
 
@@ -261,7 +268,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     {
         spdlog::debug("Copy {:X}: its half '{}' of {:X}'s kill move left to that pair", aFormId, first.EventName, cPartnerId);
         cTaken(first);
-        actions.pop_front();
+        cPop();
         return;
     }
     // Refused, its holder ended it: every game skips it.
@@ -270,7 +277,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     {
         spdlog::debug("Copy {:X}: kill move '{}' not played, its hold refused", aFormId, first.EventName);
         cTaken(first);
-        actions.pop_front();
+        cPop();
         return;
     }
     const bool cLocalPartner = cPartner && ReplayState::PairsHere(cPartnerCopy, body.IsMount(cPartnerId));
@@ -295,7 +302,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
             spdlog::debug("Copy {:X}: paired action {:X} '{}' not played on {:X} (refused, or in a pair)", aFormId, first.ActionId, first.EventName,
                           cPartnerId);
             cTaken(first);
-            actions.pop_front();
+            cPop();
             return;
         }
     }

@@ -154,25 +154,30 @@ TEST_CASE("A copy's replay behind its owner still finds the answer to an earlier
     using ReplayState::HoldAnswer;
     ActionHolds holds;
     // Two kill moves answered before the copy here played the first: one refused, one granted as hold 4.
-    holds.Set(7, {100, 0, {7, 9}, false, Payloads::Hold::kKillMove});
-    holds.Set(7, {200, 4, {7, 9}, true, Payloads::Hold::kKillMove});
+    holds.Set(7, {100, 0, false});
+    holds.Set(7, {200, 4, true});
     CHECK(holds.Of(7, 100) == HoldAnswer::kRefused);
     CHECK(holds.Of(7, 200) == HoldAnswer::kHeld);
     CHECK(holds.Of(7, 300) == HoldAnswer::kUnknown);
-    CHECK(holds.Live(7, 9, Payloads::Hold::kKillMove) == 4);
-    CHECK(holds.Live(7, 8, Payloads::Hold::kKillMove) == 0);
     holds.End(4); // its last member back
     CHECK(holds.Of(7, 200) == HoldAnswer::kRefused);
-    CHECK(holds.Live(7, 9, Payloads::Hold::kKillMove) == 0);
 }
 
-TEST_CASE("Kept blows go by kill moves alone", "[copies][replay-state][holds]")
+TEST_CASE("ActionHolds entries leave once the copy's replay passes them, or when the actor leaves", "[copies][replay-state][holds]")
 {
+    using ReplayState::HoldAnswer;
     ActionHolds holds;
-    holds.Set(2, {0, 4, {5}, true, Payloads::Hold::kRide});
-    CHECK(holds.Live(2, 5, Payloads::Hold::kRide) == 4);
-    // A ride is no kill move: a hit between rider and horse is no kill move's blow.
-    CHECK(holds.Live(2, 5, Payloads::Hold::kKillMove) == 0);
+    holds.Set(7, {100, 1, true});
+    holds.Set(7, {200, 2, true});
+    holds.Set(8, {150, 3, false});
+    holds.Passed(7, 100);
+    CHECK(holds.Of(7, 100) == HoldAnswer::kUnknown);
+    CHECK(holds.Of(7, 200) == HoldAnswer::kHeld);
+    CHECK(holds.Of(8, 150) == HoldAnswer::kRefused);
+    holds.Passed(7, 250);
+    CHECK(holds.Of(7, 200) == HoldAnswer::kUnknown);
+    holds.Forget(8);
+    CHECK(holds.Of(8, 150) == HoldAnswer::kUnknown);
 }
 
 TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this game", "[copies][replay-state][kill-move]")
