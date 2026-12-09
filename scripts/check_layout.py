@@ -8,7 +8,8 @@ Copy::, ...) fails too: a forced header (the PCH) reaches it with no include. So
 layers both answer (the include roots are flat).
 --strict fails on the rules marked "must be 0" and on a sync file outside a feature folder (scripts/check.sh runs it).
 Also rule 2 of the two copy folders (docs/design/ownership.md): a topic in Code/sync/copy (what decides about a copy)
-has a file of the same name in Code/hooks/Copy (what does it); an engine-only topic (perks) is fine.
+has a file of the same name in Code/hooks/Copy (what does it); an engine-only topic (perks) is fine. A folder in
+Code/sync/copy is one topic, named by the folder.
     scripts/check_layout.py            # the summary
     scripts/check_layout.py --list     # every offending include
 """
@@ -53,9 +54,11 @@ def resolve(include, source, files):
 
 
 def undone_decisions(code=CODE):
-    """Rule 2: the Code/sync/copy topics with no file of the same name in Code/hooks/Copy (a decision nothing does)."""
+    """Rule 2: the Code/sync/copy topics with no file of the same name in Code/hooks/Copy (a decision nothing does).
+    A topic is a file or a folder (Code/sync/copy/HandOver/: its files keep their own names, Host* ones too)."""
     def topics(folder):
-        return {path.stem for path in folder.glob("*") if path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests")}
+        return {path.stem for path in folder.glob("*")
+                if path.is_dir() or (path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests"))}
     return sorted(topics(code / "sync" / "copy") - topics(code / "hooks" / "Copy"))
 
 

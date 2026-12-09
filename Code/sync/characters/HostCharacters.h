@@ -4,7 +4,7 @@
 #include <Structs/CharacterMessages.h>
 #include <Structs/ActorWhereabouts.h>
 #include <Structs/MagicMessages.h>
-#include <characters/HostClaims.h>
+#include <copy/HandOver/HostClaims.h>
 #include <mounts/HostRides.h>
 #include <travel/HostArrivals.h>
 

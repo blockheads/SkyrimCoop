@@ -1,7 +1,7 @@
 #include <mounts/HostRides.h>
 
 #include <characters/HostCharacters.h>
-#include <characters/HostClaims.h>
+#include <copy/HandOver/HostClaims.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
