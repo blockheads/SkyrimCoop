@@ -190,7 +190,6 @@ void HostDeath::Respawn() noexcept
         NotifyPlayerRespawn respawn;
         respawn.SessionId = player.Body.SessionId;
         respawn.Generation = player.Body.Generation;
-        respawn.AnchorId = anchorId;
         respawn.CellId = anchor->CellId;
         respawn.WorldSpaceId = anchor->WorldSpaceId;
         // The anchor's own spot, a floor it stands on; the player's game finds a floor beside it once there.

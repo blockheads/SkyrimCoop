@@ -416,8 +416,8 @@ TEST_CASE("A downed player respawns onto the standing player's own spot", "[Host
     const auto cRespawns = session.SentTo<NotifyPlayerRespawn>(kPeer);
     REQUIRE(cRespawns.size() == 1);
     // A floor the anchor stands on: the player's game finds its own beside it once there (DeathService).
+    CHECK(cRespawns[0]->CellId == arrival.CellId);
     CHECK(glm::vec3(cRespawns[0]->Position) == arrival.Position);
-    CHECK(cRespawns[0]->AnchorId == cStanding);
     CHECK(cRespawns[0]->Slot == 0);
 }
 
