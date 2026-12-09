@@ -150,8 +150,8 @@ Code/
 │   ├── <feature>/       # Its service, its Host* (host only) and Guest* (guest only) files, events, components, port
 │   └── ports/           # The ports every feature shares (IActorBridge, IHostEngine, IGuestEngine)
 ├── harness/             # TestHarness/ (what scripts/coop_harness drives) and HotReload/; test builds only
-├── encoding/            # Structs/ (shared structs, and each feature's messages: <Feature>Messages.h), Wire/ (buffer,
-│                        # archive, the message base and factories), Opcodes.h
+├── encoding/            # Messages/ (each feature's messages: <Feature>Messages.h), Values/ (what their fields are
+│                        # made of, the ports' words), Wire/ (buffer, archive, the message base and factories), Opcodes.h
 ├── network/             # The enet transport (Net::Server under HostNetwork, Net::Client under TransportService)
 ├── common/, base/       # Build version, DateTime, NO_COPY_MOVE; rpmalloc as global new/delete, thread names
 ├── hotreload/           # Hot reload's loader
