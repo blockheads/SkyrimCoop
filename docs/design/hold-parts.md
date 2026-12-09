@@ -22,8 +22,8 @@ hold.GetState()      pending (what began plays on), held, refused (undo what beg
 hold.Is(heard)       the hold a HoldEvent tells of is this one
 dropping the guard asks the host to end it
 
-HoldEvent{heard, state}   every game, every hold, as the host answered (held, refused) or ended it: what a
-                          hold's users go by, so nobody watches a guard
+HoldEvent{heard, state}   every game, every hold, as the host answered (kGranted, kRefused) or ended it (kEnded):
+                          what a hold's users go by, so nobody watches a guard
 ```
 
 A feature keeps its hold and never cleans up: no word to send, no body to wait for. It asks once for what it keeps:
@@ -47,13 +47,14 @@ HostRouter         FromHolder: an actor's event its holder alone may say, passed
 
 KillMoveService    a KillMove per kill move this game's actor began (both actors locked, each on its own
                    game):
-                     held (HoldEvent):    the victim's copy may die by its own clip here (CopyDiesByItsClip)
+                     granted (HoldEvent): the victim's copy may die by its own clip here (CopyDiesByItsClip)
                      refused (HoldEvent): the pair ends, a plain swing if the victim cannot pair (kCannotTake)
-                     the copy died (ActorDeathChangeEvent, once per move): ActorKillRequest (its death on every
+                     the copy died by its clip (CopyKilledByClipEvent): ActorKillRequest (its death on every
                                           game), bodies.TakeRagdoll(victim, tick)
-                     the attacker left its clip: the move goes, its hold with it
-                   and the victim's own game obeys: it dies at that word (NotifyActorKill), and any forwarded hit
-                   from the attacker during a live kill move is dropped (ActorValueService, ActionHolds::Live)
+                     the attacker left its kill move (ActorLeftKillMoveEvent): the move goes (clearing
+                                          CopyDiesByItsClip and dropping its hold), or a refused pair swings plainly
+                   the victim's own game obeys (ActorValueService::OnActorKill: dies at NotifyActorKill), and the
+                   kill move's blow on a copy is dropped at its source (hooks/Copy/Hits.cpp, CopyHits::IsKillMoveBlow)
 
 GuestBodies        TakeRagdoll(actor, tick): the ragdoll is this game's physics' from here, a claim of its own
                    (the host accepts a victim's holder, then anyone for a corpse). The host's game takes none.

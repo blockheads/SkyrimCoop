@@ -34,7 +34,7 @@ refused (NotifyHold with a reason): the holder ends its pair (the yield below);
   kCannotTake (an NPC dead or kProcessMe clear, to every game): the same action again with no target (42350's second try)
   kNotOwner (sender does not own the acting actor or named no members, to the sender only): no plain swing
   every other game never plays a broadcast refusal's replay
-a live kill move's forwarded hit from its attacker on the victim's game: dropped (ActorValueService, ActionHolds::Live)
+a kill move's blow on the victim's copy (by its recorded killer): dropped at its source (hooks/Copy/Hits.cpp, CopyHits)
 ```
 
 - **Why nothing is taken (2026-12-08).** From 2026-11-20 an NPC victim was the holder's game's for the pair, so it
@@ -63,10 +63,10 @@ a live kill move's forwarded hit from its attacker on the victim's game: dropped
     (`Func5` 41557); refused with a target, it clears the event names and the target (`BGSActionData_SetTarget` null)
     and performs it again in the same call: the tree then picks a plain swing. `coop_PickIdleForAction` (from 37147)
     makes one pick per perform, no retry. `Actor::PerformPlainly` is that second try.
-- **The kill is the attacker's game's, not the forwarded hit:** a forwarded hit from the attacker of a live kill move
-  on its victim is dropped (`ActorValueService::OnHealthChangeBroadcast`, `ActionHolds::Live`), and the holder's word kills.
+- **The kill is the attacker's game's, not the forwarded hit:** a hit on a copy in its kill move by its recorded killer
+  is dropped at its source (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`), and the holder's word kills (`ActorValueService::OnActorKill`).
 - **A replay with a partner that is this game's own actor** (its player, the host's NPC) waits for the host's answer (`ActionHolds`, by the action's
-  tick): held, it plays, and a player in its own kill move yields to it; refused, it is never played.
+  tick, dropped once the copy's replay passes that tick or the actor leaves): held, it plays, and a player in its own kill move yields to it; refused, it is never played.
 - **Learned on the duo (2026-11-20), each now a GameTests flow that failed first:**
   - *The plain swing bypassed our hook.* `ActorMediator::PerformAction` calls the trampoline: the swing was not sent and
     the yield's blow guard (`ClashUntil`) dropped its blow ("14's blow on FF00080D dropped"). `PerformPlainly` enters
@@ -74,9 +74,8 @@ a live kill move's forwarded hit from its attacker on the victim's game: dropped
     the yield, `attackStart` taken, its blow forwarded about 430 ms later, the wolf dead.
   - *A short winner's blow came first* (bugs.md's entry, now closed): the guest's refusal at 04.451, the host's
     `ShortD` hit applied at 04.812 as a plain death, the host's pair reaching the guest at 04.895 behind the yield's wait.
-    The hold reaches the victim's game ahead of the blow on the same ordered channel, so the blow is dropped
-    (`ActorValueService::OnHealthChangeBroadcast`, `ActionHolds::Live`): a kill move's forwarded hit is never applied
-    on its victim. A hold that ended makes a late replay of it skip (`ActionHolds::End`).
+    The kill move's blow on the victim's copy is dropped at its source (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`):
+    a kill move's hit is never forwarded to its victim. A hold that ended makes a late replay of it skip (`ActionHolds::End`).
 - The kill move is a generic action hold (2026-11-20). Its own rule (`HostHolds`): an NPC in it can pair (`HostGame::CanPair`).
 - Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
@@ -99,8 +98,8 @@ decides the death and the victim's game obeys (`KillMoveService`); the hold only
   recorded killer); out of it, `KillImpl` 37896 by the holder's actor, so a copy dead on the holder's game never has
   a living owner. Until 2026-12-09 a victim whose own half had not played yet (crossed kill moves) waited for its
   own clip to kill it (`ReplayState::WordKills`, gone): it now drops at the word, not yet judged on the duo.
-- **The blow.** A forwarded hit from the attacker of a live kill move on its victim is simply dropped
-  (`ActorValueService::OnHealthChangeBroadcast`, `ActionHolds::Live`), never kept or applied later.
+- **The blow.** A hit on a copy in its kill move by its recorded killer is dropped at its source
+  (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`), never forwarded, kept or applied later.
 - **The fall.** The holder takes the dead copy's ragdoll (`BodyService::TakeRagdoll`, the path a dragged corpse
   takes; `HostBodies::MayClaim` accepts a victim's holder), so every other game plays the holder's frames. Before,
   the copy's ragdoll was put on its owner's, which fell up to 0.9 s later: jumps of 25 to 88 units in 4 of 18 kill
@@ -108,7 +107,7 @@ decides the death and the victim's game obeys (`KillMoveService`); the hold only
   kept the attacker locked about 2 s past its clip. The hold now ends as the attacker leaves its clip; the host
   accepts the holder's frames while the hold lasts and anyone's for a corpse after (not yet seen on the duo for a
   player victim on a third game, whose death the host hears last). The death's report (`ActorKillRequest`) and the
-  ragdoll's take are `KillMoveService::OnDeath`'s, not the hold's (`hold-parts.md`).
+  ragdoll's take are `KillMoveService::OnClipKill`'s (on `CopyKilledByClipEvent` from `DeathCalls::KillByClip`), not the hold's (`hold-parts.md`).
 - **Measured after (one `pa_KillMoveI`, before the move into the hold):** no frozen frames; the guest's victim dead
   at 3196 ms, the host's at 3230 ms; no ragdoll jumps on either game.
 - **Open.** The holder's rest of a taken ragdoll was not heard as a rest by the host (it called the authority silent
