@@ -21,9 +21,12 @@ class StackWalk(unittest.TestCase):
         self.assertEqual(found, [], "use CrashHandler::CaptureStack: the system's walk faults under SKSE's stubs")
 
     def test_the_tools_capture_through_it(self):
-        for name in ("plugin/HeapHistory.cpp", "engine/BSCore/LockOrder.cpp", "harness/TestHarness/ActivateWatch.cpp",
+        for name in ("plugin/HeapHistory.cpp", "harness/TestHarness/ActivateWatch.cpp",
                      "harness/TestHarness/AnimationTrace.cpp", "plugin/skse_entry.cpp"):
             self.assertIn("CrashHandler::CaptureStack(", (CODE / name).read_text(errors="replace"), name)
+        # The engine's lock watch reaches it through the plugin's callback (Hooks/Diagnostics.h, set in Plugin.cpp).
+        self.assertIn("HookDiagnostics::Get().CaptureStack;", (CODE / "engine/BSCore/LockOrder.cpp").read_text(errors="replace"))
+        self.assertIn(".CaptureStack = &CrashHandler::CaptureStack", (CODE / "plugin/Plugin.cpp").read_text(errors="replace"))
 
 
 if __name__ == "__main__":

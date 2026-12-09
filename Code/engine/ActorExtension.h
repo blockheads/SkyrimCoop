@@ -75,3 +75,8 @@ struct ActorExtension
     // Last: written after everything else when an extension is (re)made.
     uint32_t m_generation{CurrentGeneration()};
 };
+
+struct Actor;
+
+// The actor's extension, brought current; null for an actor the allocator hook did not extend (Memory.cpp).
+ActorExtension* ExtensionOf(Actor& aActor) noexcept;

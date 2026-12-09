@@ -12,6 +12,7 @@
 #include <HookSwitch.h>
 #include <Functions/References.h>
 #include <Functions/SaveLoad.h>
+#include <JoinCalls.h>
 
 namespace
 {
@@ -87,10 +88,9 @@ bool BGSSaveLoadManager::Save(const char* apName) noexcept
     return s_save(this, 2, 0, apName);
 }
 
-bool BGSSaveLoadManager::Load(const char* apName) noexcept
+bool JoinCalls::Load(BGSSaveLoadManager& aManager, const char* apName) noexcept
 {
-    // Only JoinBridge calls this: the party already authorized the transfer, so bypass the player-load hook.
-    return ::LoadImpl::Plain(this, apName, -1, 0, true);
+    return ::LoadImpl::Plain(&aManager, apName, -1, 0, true);
 }
 
 std::filesystem::path BGSSaveLoadManager::SaveFilePath(const char* apName) noexcept

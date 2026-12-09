@@ -1,4 +1,5 @@
 #include <TES.h>
+#include <WorldCalls.h>
 
 #include <Actor.h>
 #include <SaveLoad.h>
@@ -81,43 +82,44 @@ Hooks::Initializer s_tesHooks(
     });
 } // namespace
 
-uint32_t ModManager::CreateReference(TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation, TESObjectCELL* apCell,
-                                     TESWorldSpace* apWorldSpace) noexcept
+uint32_t WorldCalls::CreateReference(ModManager& aManager, TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation,
+                                     TESObjectCELL* apCell, TESWorldSpace* apWorldSpace) noexcept
 {
     uint32_t handle = 0;
     NiPoint3 position = acPosition;
     NiPoint3 rotation = acRotation;
     uint32_t noRoom = 0;
-    ::SpawnNewREFR::Plain(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
+    ::SpawnNewREFR::Plain(&aManager, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
     return handle;
 }
 
-uint32_t ModManager::Place(TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation, TESObjectCELL* apCell,
-                           TESWorldSpace* apWorldSpace) noexcept
+uint32_t WorldCalls::Place(ModManager& aManager, TESBoundObject* apBase, const NiPoint3& acPosition, const NiPoint3& acRotation,
+                           TESObjectCELL* apCell, TESWorldSpace* apWorldSpace) noexcept
 {
     uint32_t handle = 0;
     NiPoint3 position = acPosition;
     NiPoint3 rotation = acRotation;
     uint32_t noRoom = 0;
-    ::SpawnNewREFR::Hook(this, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
+    ::SpawnNewREFR::Hook(&aManager, handle, apBase, &position, &rotation, apCell, apWorldSpace, nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), static_cast<char>(0), static_cast<char>(1));
     return handle;
 }
 
-bool ModManager::ExplosionPlaces() noexcept
+bool WorldCalls::ExplosionPlaces() noexcept
 {
     return t_explosionPlaces;
 }
 
-void ModManager::WatchCreated(void (*apWatcher)(uint32_t aFormId)) noexcept
+void WorldCalls::WatchCreated(void (*apWatcher)(uint32_t aFormId)) noexcept
 {
     s_createdWatcher.store(apWatcher, std::memory_order_release);
 }
 
-uint32_t ModManager::Spawn(NiPoint3& aPosition, NiPoint3& aRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace, Actor* apCharacter) noexcept
+uint32_t WorldCalls::Spawn(ModManager& aManager, NiPoint3& aPosition, NiPoint3& aRotation, TESObjectCELL* apParentCell, TESWorldSpace* apWorldSpace,
+                           Actor* apCharacter) noexcept
 {
     uint32_t refrHandle = 0;
 
-    ::SpawnNewREFR::Plain(this, refrHandle, apCharacter->baseForm, &aPosition, &aRotation, apParentCell, apWorldSpace, apCharacter, 0, 0, static_cast<char>(0), static_cast<char>(1));
+    ::SpawnNewREFR::Plain(&aManager, refrHandle, apCharacter->baseForm, &aPosition, &aRotation, apParentCell, apWorldSpace, apCharacter, 0, 0, static_cast<char>(0), static_cast<char>(1));
 
     return refrHandle;
 }

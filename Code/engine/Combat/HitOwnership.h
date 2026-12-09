@@ -9,8 +9,8 @@ namespace HitRules
 {
 inline Party PartyOf(Actor* apActor) noexcept
 {
-    // GetExtension: null for an actor that is neither a Character form nor the player.
-    const auto* pExtension = apActor ? apActor->GetExtension() : nullptr;
+    // ExtensionOf: null for an actor that is neither a Character form nor the player.
+    const auto* pExtension = apActor ? ExtensionOf(*apActor) : nullptr;
     if (!pExtension)
         return Party::None;
     if (pExtension->IsLocalPlayer())

@@ -191,7 +191,7 @@ Actor* Swinger() noexcept
 bool CopySwings() noexcept
 {
     auto* pActor = static_cast<Actor*>(const_cast<void*>(s_swinger));
-    return pActor && pActor->GetExtension()->IsCopy();
+    return pActor && ExtensionOf(*pActor)->IsCopy();
 }
 
 void Watch(bool aOn) noexcept

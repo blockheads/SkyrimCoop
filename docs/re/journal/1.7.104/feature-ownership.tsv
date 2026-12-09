@@ -1,0 +1,4 @@
+time	op	id	rva	item
+2026-12-08T22:52:31Z	read	37537	0x68c9d0	{"name": "Actor::IsHostileToActor"}
+2026-12-08T22:52:45Z	read	41246	0x776fc0	{"name": "PlayerCharacter::sub_41246"}
+2026-12-08T22:53:04Z	comment	37537	0x68c9d0	{"addr": "0x14068c9d0", "comment": "Callers that run off the AI (so on a guest, with a copy as this): the condition GameFunc IsHostileToActor (spell, perk-entry and idle conditions judged on the game of the actor acting), HazardTargets CheckActor/CheckHighActors, PlayerCharacter 41246, papyrus Actor.IsHostileToActor. Reads faction reaction (37666) through ShouldAttack 37534: a copy's factions are read on a guest. Read 2026-12-08."}

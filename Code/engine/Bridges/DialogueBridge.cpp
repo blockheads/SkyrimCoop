@@ -178,7 +178,7 @@ struct BeginTopicInfo : Hooks::Detour<25616>
     static uint64_t Hook(TESTopicInfo* apThis, int32_t aStage, uint32_t* apSpeakerHandle, bool aAnySpeaker)
     {
         Actor* pSpeaker = apSpeakerHandle ? Cast<Actor>(TESObjectREFR::GetByHandle(*apSpeakerHandle)) : nullptr;
-        if (pSpeaker && pSpeaker->GetExtension()->IsCopy())
+        if (pSpeaker && ExtensionOf(*pSpeaker)->IsCopy())
             return 0;
         // Its fragment runs for the player the LineFor filter names (GuestScripts, rule 2).
         std::optional<GuestScripts::ScopedCause> cause;

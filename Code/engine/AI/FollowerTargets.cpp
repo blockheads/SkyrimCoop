@@ -80,7 +80,7 @@ struct OpenInventoryMenu : Hooks::Detour<51140>
     static void Hook(TESObjectREFR* apRef, int32_t aMode)
     {
         // Players don't loot or pickpocket each other (TESNPC::Activate opens a corpse or a pickpocket here).
-        if (auto* pActor = Cast<Actor>(apRef); pActor && ContainerOpens::Refused(pActor->GetExtension()->IsOtherPlayer()))
+        if (auto* pActor = Cast<Actor>(apRef); pActor && ContainerOpens::Refused(ExtensionOf(*pActor)->IsOtherPlayer()))
         {
             spdlog::info("ContainerOpens: {:X} is another player's character, not opened", apRef->formID);
             return;

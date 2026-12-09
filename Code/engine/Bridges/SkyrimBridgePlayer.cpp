@@ -3,6 +3,10 @@
 #include <CheckedPlacement.h>
 #include <Havok/Raycast.h>
 #include <Functions/References.h>
+#include <WorldCalls.h>
+#include <ItemCalls.h>
+#include <TravelCalls.h>
+#include <DeathCalls.h>
 
 uint32_t SkyrimBridge::GetPlayerFormId() const noexcept
 {
@@ -50,7 +54,7 @@ uint32_t SkyrimBridge::GetPlayerWorldSpaceId() const noexcept
 
 void SkyrimBridge::SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWorldSpaceFormId) noexcept
 {
-    Breadcrumbs::Record("SetPlayerWaypoint", aWorldSpaceFormId);
+    BridgeTrail::Record("SetPlayerWaypoint", aWorldSpaceFormId);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pWorldOrCell = TESForm::GetById(aWorldSpaceFormId);
     // 40535 reads the form's type without a null check.
@@ -60,14 +64,14 @@ void SkyrimBridge::SetPlayerWaypoint(float aX, float aY, float aZ, uint32_t aWor
     pos.x = aX;
     pos.y = aY;
     pos.z = aZ;
-    pPlayer->SetWaypoint(&pos, pWorldOrCell);
+    TravelCalls::SetWaypoint(*pPlayer, &pos, pWorldOrCell);
 }
 
 void SkyrimBridge::RemovePlayerWaypoint() noexcept
 {
-    Breadcrumbs::Record("RemovePlayerWaypoint", 0);
+    BridgeTrail::Record("RemovePlayerWaypoint", 0);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->RemoveWaypoint();
+        TravelCalls::RemoveWaypoint(*pPlayer);
 }
 
 bool SkyrimBridge::IsPlayerAlive() const noexcept
@@ -106,7 +110,7 @@ void SkyrimBridge::PlayerStopRiding() noexcept
 
 bool SkyrimBridge::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
 {
-    Breadcrumbs::Record("PlayerSitOnMountQuick", acMount.FormId());
+    BridgeTrail::Record("PlayerSitOnMountQuick", acMount.FormId());
     auto* pPlayer = PlayerCharacter::Get();
     Actor* pMount = GetActor(acMount.FormId());
     return pPlayer && pMount && pPlayer->SitOnMountQuick(pMount);
@@ -114,7 +118,7 @@ bool SkyrimBridge::PlayerSitOnMountQuick(const CopyActor& acMount) noexcept
 
 void SkyrimBridge::PlayerTakeReins(const OwnedActor& acMount) noexcept
 {
-    Breadcrumbs::Record("PlayerTakeReins", acMount.FormId());
+    BridgeTrail::Record("PlayerTakeReins", acMount.FormId());
     auto* pPlayer = PlayerCharacter::Get();
     Actor* pMount = GetActor(acMount.FormId());
     if (!pPlayer || !pMount)
@@ -127,8 +131,8 @@ void SkyrimBridge::PlayerTakeReins(const OwnedActor& acMount) noexcept
 
 void SkyrimBridge::HoldPlayerDeathReload(bool aHold) noexcept
 {
-    Breadcrumbs::Record("HoldPlayerDeathReload", static_cast<uint32_t>(aHold));
-    PlayerCharacter::HoldDeathReload(aHold);
+    BridgeTrail::Record("HoldPlayerDeathReload", static_cast<uint32_t>(aHold));
+    DeathCalls::HoldDeathReload(aHold);
     // Older builds saved the player essential (going down instead of dying in a session).
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get(); aHold && pPlayer)
         pPlayer->SetEssentialEx(false);
@@ -136,9 +140,9 @@ void SkyrimBridge::HoldPlayerDeathReload(bool aHold) noexcept
 
 void SkyrimBridge::RevivePlayer() noexcept
 {
-    Breadcrumbs::Record("RevivePlayer", 0);
+    BridgeTrail::Record("RevivePlayer", 0);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->Revive();
+        DeathCalls::Revive(*pPlayer);
 }
 
 void SkyrimBridge::EndPlayerRagdoll() noexcept
@@ -187,7 +191,7 @@ uint32_t SkyrimBridge::GetDifficulty() const noexcept
 
 void SkyrimBridge::SetDifficulty(uint32_t aDifficulty) noexcept
 {
-    Breadcrumbs::Record("SetDifficulty", aDifficulty);
+    BridgeTrail::Record("SetDifficulty", aDifficulty);
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
         pPlayer->SetDifficulty(static_cast<int32_t>(aDifficulty));
 }
@@ -200,7 +204,7 @@ float SkyrimBridge::GetGreetDistance() const noexcept
 
 void SkyrimBridge::SetGreetDistance(float aDistance) noexcept
 {
-    Breadcrumbs::Record("SetGreetDistance", 0);
+    BridgeTrail::Record("SetGreetDistance", 0);
     float* pDist = Settings::GetGreetDistance();
     if (pDist)
         *pDist = aDistance;
@@ -222,20 +226,20 @@ float SkyrimBridge::GetPlayerActorValue(uint32_t aIndex) const noexcept
 
 void SkyrimBridge::EquipSpell(uint32_t aSpellFormId, uint32_t aSlot) noexcept
 {
-    Breadcrumbs::Record("EquipSpell", aSpellFormId, aSlot);
+    BridgeTrail::Record("EquipSpell", aSpellFormId, aSlot);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pSpell = TESForm::GetById(aSpellFormId);
     if (pPlayer && pSpell)
-        EquipManager::Get()->EquipSpell(pPlayer, pSpell, aSlot);
+        ItemCalls::EquipSpell(*EquipManager::Get(), pPlayer, pSpell, aSlot);
 }
 
 void SkyrimBridge::EquipShout(uint32_t aShoutFormId) noexcept
 {
-    Breadcrumbs::Record("EquipShout", aShoutFormId);
+    BridgeTrail::Record("EquipShout", aShoutFormId);
     PlayerCharacter* pPlayer = PlayerCharacter::Get();
     TESForm* pShout = TESForm::GetById(aShoutFormId);
     if (pPlayer && pShout)
-        EquipManager::Get()->EquipShout(pPlayer, pShout);
+        ItemCalls::EquipShout(*EquipManager::Get(), pPlayer, pShout);
 }
 
 uint32_t SkyrimBridge::GetPlayerRaceFormId() const noexcept
@@ -253,7 +257,7 @@ bool SkyrimBridge::IsPlayerLoaded() const noexcept
 
 bool SkyrimBridge::ConsumeTeleported() noexcept
 {
-    return PlayerCharacter::ConsumeTeleported();
+    return TravelCalls::ConsumeTeleported();
 }
 
 float SkyrimBridge::GetPlayerHeading() const noexcept
@@ -265,7 +269,7 @@ float SkyrimBridge::GetPlayerHeading() const noexcept
 void SkyrimBridge::SetPlayerHeading(float aHeading) noexcept
 {
     if (PlayerCharacter* pPlayer = PlayerCharacter::Get())
-        pPlayer->SetRotation(pPlayer->rotation.x, 0.f, aHeading);
+        WorldCalls::SetRotation(*pPlayer, pPlayer->rotation.x, 0.f, aHeading);
 }
 
 void SkyrimBridge::SetPassThrough(const std::vector<uint32_t>& acActorFormIds) noexcept
@@ -275,7 +279,7 @@ void SkyrimBridge::SetPassThrough(const std::vector<uint32_t>& acActorFormIds) n
 
 void SkyrimBridge::StopTeleportEvents() noexcept
 {
-    PlayerCharacter::StopTeleportEvents();
+    TravelCalls::StopTeleportEvents();
 }
 
 void SkyrimBridge::ShowHudMessage(const std::string& aMessage) noexcept

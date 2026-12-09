@@ -1,7 +1,7 @@
 #include <BSGraphics/BSGraphicsRenderer.h>
 #include <BSInput/InputEvent.h>
 
-#include <Ui/UiInput.h>
+#include <Hooks/UiCallbacks.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
@@ -31,7 +31,8 @@ struct InputEventSource_SendEvent : Hooks::Detour<68655>
 {
     static void Hook(void* apSource, InputEvent* const* appChain)
     {
-        if (appChain && UiInput::Take(*appChain))
+        const auto cTake = UiCallbacks::Get().TakeInput;
+        if (appChain && cTake && cTake(*appChain))
             return;
         Real(apSource, appChain);
     }

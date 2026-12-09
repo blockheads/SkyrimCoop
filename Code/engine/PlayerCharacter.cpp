@@ -17,7 +17,6 @@
 #include <core/DifficultyChangeEvent.h>
 #include <core/PlayerTravelQueuedEvent.h>
 #include <Papyrus/GuestScripts.h>
-#include <core/TransportService.h>
 
 #include <core/World.h>
 
@@ -36,7 +35,6 @@
 #include <Forms/TESWorldSpace.h>
 #include <Interface/UI.h>
 
-#include <core/FormIds.h>
 
 #include <atomic>
 #include <bit>
@@ -46,6 +44,9 @@
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
+#include <DeathCalls.h>
+#include <ItemCalls.h>
+#include <TravelCalls.h>
 
 PlayerCharacter* PlayerCharacter::Get() noexcept
 {
@@ -89,55 +90,55 @@ void PlayerCharacter::SetAIDriven(bool aDriven) noexcept
     s_setAiDriven.Get()(this, aDriven);
 }
 
-void PlayerCharacter::Revive() noexcept
+void DeathCalls::Revive(PlayerCharacter& aPlayer) noexcept
 {
     // What its hands hold: still marked worn after Resurrect, but no longer in hand.
     TESForm* hands[2]{};
-    if (currentProcess)
-        std::copy_n(currentProcess->equippedObject, 2, hands);
+    if (aPlayer.currentProcess)
+        std::copy_n(aPlayer.currentProcess->equippedObject, 2, hands);
     // Timed effects stay gone; abilities (base, race, perks, AddSpell) and enchantments come back.
-    Resurrect(false);
-    CastPermanentMagic(false, true, true, true);
-    CastPermanentMagic(true, false, false, false);
-    ApplyPerksFromBase();
-    if (MagicCaster* pCaster = GetMagicCaster(MagicSystem::INSTANT))
+    aPlayer.Resurrect(false);
+    aPlayer.CastPermanentMagic(false, true, true, true);
+    aPlayer.CastPermanentMagic(true, false, false, false);
+    aPlayer.ApplyPerksFromBase();
+    if (MagicCaster* pCaster = aPlayer.GetMagicCaster(MagicSystem::INSTANT))
     {
         // MagicCaster's permanent cast (34402), as CastPermanentMagic casts the base's.
         ENGINE_FUNCTION(s_castPermanent, 34402);
-        for (uint32_t i = 0; i < addedSpells.size; ++i)
-            if (SpellItem* pSpell = addedSpells.Get(i))
+        for (uint32_t i = 0; i < aPlayer.addedSpells.size; ++i)
+            if (SpellItem* pSpell = aPlayer.addedSpells.Get(i))
                 s_castPermanent(pCaster, pSpell, true);
     }
-    DoReset3D(true);
+    aPlayer.DoReset3D(true);
     // Its body, hidden in place of an ash pile's end (death-disintegrate.md).
     CriticalStage::ShowPlayerBody();
     // Its graph runs and it speaks again: death stopped both, and only a load sets them for the player.
-    flags2 |= ActorFlags::SHOULD_ANIM_GRAPH_UPDATE | ActorFlags::CAN_SPEAK;
+    aPlayer.flags2 |= aPlayer.ActorFlags::SHOULD_ANIM_GRAPH_UPDATE | aPlayer.ActorFlags::CAN_SPEAK;
     // Back in its hands.
     for (uint32_t hand = 0; hand < 2; ++hand)
     {
         TESForm* pItem = hands[hand];
         // A two-handed weapon is in both: equipped once.
-        if (!pItem || (hand == 0 && pItem == hands[1]) || (currentProcess && currentProcess->equippedObject[hand] == pItem))
+        if (!pItem || (hand == 0 && pItem == hands[1]) || (aPlayer.currentProcess && aPlayer.currentProcess->equippedObject[hand] == pItem))
             continue;
         if (Cast<SpellItem>(pItem))
-            EquipManager::Get()->EquipSpell(this, pItem, hand);
+            ItemCalls::EquipSpell(*EquipManager::Get(), &aPlayer, pItem, hand);
         else
         {
             // Still marked worn: taken off first, or the inventory keeps a stale worn entry.
             const auto& cObjects = DefaultObjectManager::Get();
             TESForm* pSlot = Cast<TESObjectWEAP>(pItem) ? (hand ? cObjects.rightEquipSlot : cObjects.leftEquipSlot) : nullptr;
-            EquipManager::Get()->UnEquip(this, pItem, nullptr, 1, pSlot, false, false, false, false, nullptr);
-            EquipManager::Get()->Equip(this, pItem, nullptr, 1, pSlot, false, false, false, false);
+            ItemCalls::UnEquip(*EquipManager::Get(), &aPlayer, pItem, nullptr, 1, pSlot, false, false, false, false, nullptr);
+            ItemCalls::Equip(*EquipManager::Get(), &aPlayer, pItem, nullptr, 1, pSlot, false, false, false, false);
         }
     }
     if (PlayerCamera* pCamera = PlayerCamera::Get())
         pCamera->LeaveBleedout(false);
     // Its death action is over: a copy made now starts standing.
-    GetExtension()->LatestAnimation.Write({});
+    ExtensionOf(aPlayer)->LatestAnimation.Write({});
 }
 
-void PlayerCharacter::HoldDeathReload(bool aHold) noexcept
+void DeathCalls::HoldDeathReload(bool aHold) noexcept
 {
     POINTER_SKYRIMSE(Setting, s_reloadTime, 371051);
     static std::optional<uint64_t> s_saved;
@@ -178,7 +179,7 @@ struct PickUpObject : Hooks::Detour<40533>
         if (apObject->GetExtraDataList() && !ScopedExtraDataOverride::IsOverriden())
         {
             const ScopedExtraDataOverride _;
-            apThis->GetItemFromExtraData(item, apObject->GetExtraDataList());
+            ItemCalls::GetItemFromExtraData(item, apObject->GetExtraDataList());
         }
 
         // Always posted. A placed (not temporary) object is picked up in every game through the activation sync, so only a
@@ -186,7 +187,7 @@ struct PickUpObject : Hooks::Detour<40533>
         const bool cUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
 
         InventoryChangeEvent event(apThis->formID, std::move(item), false, cUpdateClients);
-        event.AliasHeld = apObject->GetExtraDataList() && apObject->GetExtraDataList()->HeldForParty();
+        event.AliasHeld = apObject->GetExtraDataList() && ItemCalls::HeldForParty(*apObject->GetExtraDataList());
         World::Post(std::move(event));
 
         const ScopedInventoryOverride _;
@@ -359,28 +360,28 @@ Hooks::Initializer s_playerCharacterHooks(
     });
 } // namespace
 
-void PlayerCharacter::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept
+void ItemCalls::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept
 {
     s_pickUpGate = std::move(aGate);
 }
 
-void PlayerCharacter::PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noexcept
+void ItemCalls::PickUpGranted(PlayerCharacter& aPlayer, TESObjectREFR& aObject, int32_t aCount) noexcept
 {
     const ScopedSet cScope(t_pickUpGranted, true);
-    ::PickUpObject::Hook(this, &aObject, aCount, false, true);
+    ::PickUpObject::Hook(&aPlayer, &aObject, aCount, false, true);
 }
 
-void PlayerCharacter::SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
+void TravelCalls::SetWaypoint(PlayerCharacter& aPlayer, NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
 {
-    return ::PlaceWaypoint::Plain(this, apPosition, apWorldOrCell);
+    return ::PlaceWaypoint::Plain(&aPlayer, apPosition, apWorldOrCell);
 }
 
-void PlayerCharacter::RemoveWaypoint() noexcept
+void TravelCalls::RemoveWaypoint(PlayerCharacter& aPlayer) noexcept
 {
-    return ::ClearWaypoint::Plain(this);
+    return ::ClearWaypoint::Plain(&aPlayer);
 }
 
-bool PlayerCharacter::ConsumeTeleported() noexcept
+bool TravelCalls::ConsumeTeleported() noexcept
 {
     if (!s_positionPlayerRegistered)
     {
@@ -393,7 +394,7 @@ bool PlayerCharacter::ConsumeTeleported() noexcept
     return std::exchange(s_positionPlayerSink.Teleported, false);
 }
 
-void PlayerCharacter::StopTeleportEvents() noexcept
+void TravelCalls::StopTeleportEvents() noexcept
 {
     // A hot reload leaves this DLL's code loaded but its state torn down: a sink left registered
     // would be called into it on the next teleport.

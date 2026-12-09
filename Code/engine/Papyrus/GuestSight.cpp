@@ -28,7 +28,7 @@ thread_local SkyrimVM* t_losPoll = nullptr; // set while 54037 polls the LOS reg
 // On the host, a guest's character: its sight is its own game's camera.
 bool IsGuestViewer(Actor* apViewer) noexcept
 {
-    return apViewer && World::Hosts() && apViewer->GetExtension() && apViewer->GetExtension()->IsOtherPlayer();
+    return apViewer && World::Hosts() && ExtensionOf(*apViewer) && ExtensionOf(*apViewer)->IsOtherPlayer();
 }
 
 // The registration being polled for this pair: no answer yet keeps its state, so no event is sent.

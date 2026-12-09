@@ -15,6 +15,7 @@
 #include <Hooks/Sides.h>
 #include <Functions/Core.h>
 #include <Functions/SaveLoad.h>
+#include <ItemCalls.h>
 
 namespace CreationStart
 {
@@ -71,7 +72,7 @@ void StartingKit(PlayerCharacter& aPlayer) noexcept
     for (const uint32_t cId : {0x0003C9FEu, 0x0003CA00u})
         if (const auto cGameId = ToSession(cId))
             kit.Entries.push_back({.BaseId = *cGameId, .Count = 1, .ExtraWorn = true});
-    aPlayer.SetActorInventory(kit);
+    ItemCalls::SetActorInventory(aPlayer, kit);
 }
 
 // The intro quest's script gives a new character its race's learned spells after naming (MQ101QuestScript

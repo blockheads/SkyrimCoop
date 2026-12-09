@@ -21,6 +21,7 @@
 #include <Papyrus/GuestScripts.h>
 #include <ports/IActorBridge.h>
 #include <ports/IFormBridge.h>
+#include <ItemCalls.h>
 
 // Reading the world, and the player acting on its objects.
 namespace TestHarness
@@ -638,7 +639,7 @@ nlohmann::json ContainerItems(Harness&, const nlohmann::json& acRequest)
 // {"cmd": "recipe", "form": id}: a player-made potion or poison's recipe, by its session id (the same in every game).
 nlohmann::json RecipeOf(Harness&, const nlohmann::json& acRequest)
 {
-    const auto cRecipe = AlchemyItem::RecipeOf(TESForm::GetById(acRequest.value("form", 0u)));
+    const auto cRecipe = ItemCalls::PotionRecipeOf(TESForm::GetById(acRequest.value("form", 0u)));
     if (!cRecipe)
         return Error("not a player-made potion or poison");
     auto effects = nlohmann::json::array();

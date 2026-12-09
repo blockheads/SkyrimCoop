@@ -45,8 +45,6 @@ struct MagicTarget
     struct AddTargetData
     {
 
-        bool ShouldSync();
-        bool IsForbiddenEffect(Actor* apTarget);
 
         TESObjectREFR* pCaster{}; // any reference: a statue or a trap casts too (CommonLibSSE-NG)
         MagicItem* pSpell{};
@@ -68,7 +66,6 @@ struct MagicTarget
 
     Actor* GetTargetAsActor();
 
-    bool AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept;
     // this function actually adds the effect
     bool CheckAddEffect(AddTargetData& arData) noexcept;
 

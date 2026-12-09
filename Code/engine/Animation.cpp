@@ -8,7 +8,8 @@
 
 #include <Structs/ActionEvent.h>
 
-#include <animation/ActorMediator.h>
+#include <ActorActions.h>
+#include <Animation/ActorMediator.h>
 #include <Animation/TESActionData.h>
 
 #include <Misc/BSFixedString.h>
@@ -33,6 +34,9 @@
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
 #include <Functions/References.h>
+#include <PhysicsCalls.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 
 // TODO: make scoped override
 thread_local bool g_forceAnimation = false;
@@ -49,7 +53,7 @@ struct PerformAction : Hooks::Detour<38949>
     static uint8_t Hook(ActorMediator* apThis, TESActionData* apAction)
     {
         auto pActor = apAction->actor;
-        const auto pExtension = pActor->GetExtension();
+        const auto pExtension = ExtensionOf(*static_cast<Actor*>(pActor));
         const auto cTaking = ActionRules::Before({
             .Copy = pExtension->IsCopy(),
             .Forced = g_forceAnimation,
@@ -120,7 +124,7 @@ struct PerformAction : Hooks::Detour<38949>
             if (!action.TargetEventName.empty())
             {
                 auto* pPartner = apAction->target && apAction->target->formType == Actor::Type ? static_cast<Actor*>(*apAction->target) : nullptr;
-                pExtension->PairedWithCopy = pPartner && pPartner->GetExtension()->IsCopy();
+                pExtension->PairedWithCopy = pPartner && ExtensionOf(*pPartner)->IsCopy();
             }
         }
         if (cAfter.Send)
@@ -149,7 +153,7 @@ struct UpdateAnimationGraphs : Hooks::Detour<20123>
         if (apThis->formType == Actor::Type && apThis != PlayerCharacter::Get())
         {
             Actor* pActor = static_cast<Actor*>(apThis);
-            if (const auto* pExtension = pActor->GetExtension(); pExtension->IsCopy())
+            if (const auto* pExtension = ExtensionOf(*pActor); pExtension->IsCopy())
             {
                 AnimationBody::RunReplayStep(pActor);
                 if (ReplayState::PoseHeld(World::FrameTick(), pExtension->PoseHeldUntil.load(std::memory_order_relaxed), pActor->IsDead()))
@@ -186,7 +190,7 @@ struct ContactPoint : Hooks::Detour<63092>
         for (const hkpRigidBody* pBody : apEvent->bodies)
         {
             TESObjectREFR* pRef = pBody ? ReferenceOf(*pBody) : nullptr;
-            const auto* pExtension = pRef && pRef->formType == Actor::Type ? static_cast<Actor*>(pRef)->GetExtension() : nullptr;
+            const auto* pExtension = pRef && pRef->formType == Actor::Type ? ExtensionOf(*static_cast<Actor*>(pRef)) : nullptr;
             if (pExtension && !ReplayState::ContactKills(pExtension->PairedWithCopy || pExtension->IsCopy()))
             {
                 spdlog::debug("{:X}: a kill move's contact kill held back, a copy is in the pair", pRef->formID);
@@ -215,12 +219,12 @@ ActorMediator* ActorMediator::Get() noexcept
     return *s_actorMediator.Get();
 }
 
-bool ActorMediator::PerformAction(TESActionData* apAction) noexcept
+bool ActorActions::Perform(TESActionData* apAction) noexcept
 {
-    return ::PerformAction::Plain(this, apAction) != 0;
+    return ::PerformAction::Plain(ActorMediator::Get(), apAction) != 0;
 }
 
-bool ActorMediator::ForceAction(TESActionData* apAction) noexcept
+bool ActorActions::Force(TESActionData* apAction) noexcept
 {
     ENGINE_FUNCTION(PerformComplexAction, 38953);
 
@@ -230,7 +234,7 @@ bool ActorMediator::ForceAction(TESActionData* apAction) noexcept
     if (!pActor || EngineVirtual(pActor->animationGraphHolder).IsReady())
     {
         const ScopedSet cScope(s_replayedAction, true);
-        result = PerformComplexAction(this, apAction);
+        result = PerformComplexAction(ActorMediator::Get(), apAction);
     }
 
     return result;

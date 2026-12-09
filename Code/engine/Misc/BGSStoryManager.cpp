@@ -13,6 +13,7 @@
 #include <Actor.h>
 #include <VersionDb.h>
 #include <Functions/Misc.h>
+#include <ScriptCalls.h>
 
 namespace
 {
@@ -83,7 +84,7 @@ Hooks::Initializer s_storyManagerHooks(
     });
 } // namespace
 
-void BGSStoryManager::SetPicksQuests(bool aPicks) noexcept
+void ScriptCalls::SetPicksQuests(bool aPicks) noexcept
 {
     s_picksQuests.store(aPicks, std::memory_order_relaxed);
 }

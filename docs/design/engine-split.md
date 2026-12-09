@@ -421,6 +421,43 @@ Where each current folder goes:
 Both come after the hook conversion. `scripts/check.sh` gates each; the duo runs once at the final gate. The open
 questions below take their recommendations unless the user says otherwise.
 
+### PR A (untangle): what landed
+
+Steps 1-5 and 7 are done (branch `agent/engine-untangle`, one commit per step). What changed from the plan:
+
+- **Our free functions, one header per future hooks folder:** `ActorStateCalls`, `AnimationCalls`, `CharacterCalls`,
+  `CombatCalls`, `DeathCalls`, `DialogueCalls`, `ItemCalls`, `JoinCalls`, `MagicCalls`, `MovementCalls`,
+  `PhysicsCalls`, `ScriptCalls`, `TimeCalls`, `TravelCalls`, `WorldCalls` (namespace = file name, the object passed
+  first). A function stays in the file of the hook it leans on; the rest sit in `<Name>Calls.cpp`. PR B moves each
+  header into `hooks/<folder>/`.
+- **Step 3:** the plain calls were already `Plain` statics on the hooks (#255); their callers became free functions
+  beside the hooks. `ExtraDataList::GetByType` now always locks and `GetByTypeUnlocked` is the unlocked read (only
+  `GetItemFromExtraData` runs under `ScopedExtraDataOverride`). `Memory::Allocate`/`Free` call 68115/68117 through
+  `ENGINE_FUNCTION`.
+- **Step 4, the survey was wrong on these:** they read or call only the engine and stay members.
+  - `Actor`: `ShouldWearBodyPiece`, `ShowWeaponDrawn`, `LiesInRagdoll`, `PutOnMount`, `EndRideNow`, `SeatOnMount`,
+    `SitOnMountQuick`, `HoldRider`, `Respawn`, `Reanimate`, `EndPairs`, `QueueUpdate`, `PerformPlainly`. The
+    wrappers expected to die (`SetLevelMod`, `GetPerkRank`, `RemoveFromAllFactions`, `OnInteractionSeated`,
+    `SetEssential`, `Start/EndDeferredKill`) do not: the moved functions still call them. 27 of 44 moved.
+  - `TESObjectREFR`: `GetItemCountInInventory`, `SaveAnimationGraphState`, `Reload3D`, `RecordMove`,
+    `PickActivatorFurnitureEvent`. 18 moved, and `PlayerCharacter`'s 6.
+  - `ReferenceStates` is a namespace of free functions already: only its file moves (PR B).
+  - `TESForm::SetSkipSaveFlag` and `GameplayFormulas::CalculateRealDamage` are engine-only.
+  - Renamed where a free name would be vague: `CreateEnchantment`, `PotionRecipeOf`, `MakePotion`, `CreateNpc`.
+- **Step 5:** `ExtensionOf(Actor&)` is declared in `ActorExtension.h` and defined beside the allocator hook
+  (`Memory.cpp`); `ExActor`/`ExPlayerCharacter` are in `ExActor.h` (the hook and `PluginUnload` read them).
+- **Step 7 (open question 4):** no diagnostics layer. The engine reaches the plugin through callbacks set in
+  `Plugin::InstallHooks` before any hook installs: `Bridges/BridgeTrail` (breadcrumbs), `Hooks/Diagnostics` (crash
+  handler, heap history), `Hooks/UiCallbacks` (renderer, UI input), and `Hooks/Handoff` (hot reload, set by
+  `TestHarness::Configure`). Engine → harness is 0 and checked. Engine → plugin is 4 includes, all in
+  `Bridges/BugReportBridge.cpp`, which is plugin code (it uses only `SaveLoadManager` of the engine): PR B moves it
+  to `Code/plugin`, and then that count can be checked at 0 too.
+
+What PR B can assume: no engine struct header (`Actor.h`, `TESObjectREFR.h`, `PlayerCharacter.h`, the `Forms/`,
+`ExtraData/`, `Magic/`, `Havok/Ragdoll.h` headers touched here, `Utils.h`, `References.h`) includes sync, encoding,
+plugin or harness. Our code left in engine `.cpp` files is hooks and the `*Calls` functions beside them: step 6
+splits those files.
+
 Each PR builds and passes `scripts/check.sh` alone. Pure moves are separate from changes. All of them come after
 #253 and the conversion of every hook. That conversion helps: `Real` becomes a protected static on each hook's
 struct, so the wrappers that call a trampoline (kind 2) stop compiling and must move into their hook. Expect that
@@ -428,7 +465,7 @@ PR to absorb some of step 3.
 
 **Cleanups first (no moves):**
 
-1. **Dead code and dead includes.** About 25 files, low risk. Delete:
+1. **(Done, PR A.) Dead code and dead includes.** About 25 files, low risk. Delete:
    - `BSRandom/`
    - the 3 dead `Actor` members and the 7 dead ones on `TESQuest`, `ExtraDataList`, `Settings` and `Skills`
    - `Sky::s_shouldUpdateWeather`
@@ -436,14 +473,14 @@ PR to absorb some of step 3.
      `References.cpp`, `PlayerCharacter.cpp`, `Utils.h`, and `combat/ActorUpkeep.h` in `Actor.h`
 
    Lowers `check_layout`'s count.
-2. **Engine pieces in the wrong place.** About 20 files, low risk.
+2. **(Done, PR A.) Engine pieces in the wrong place.** About 20 files, low risk.
    - `ActorMediator` from `sync/animation` to `engine/Animation`.
    - `NiCamera` and `HUDMenuUtils` off `Hooks::Initializer`, onto `ENGINE_FUNCTION`/`POINTER_SKYRIMSE`.
    - The five engine layouts out of our files into engine headers.
    - `SameName` to `Code/common`.
    - An engine `hkQsTransform` for `hkbGeneratorOutput::Pose()`.
    - `ReadBody` and `TakeMatch` off the structs.
-3. **Wrappers that lean on our hooks** (kind 2). 25-30 files, medium risk. A missed guard flag shows up as an equip
+3. **(Done, PR A.) Wrappers that lean on our hooks** (kind 2). 25-30 files, medium risk. A missed guard flag shows up as an equip
    or move a copy refuses (the duo's equipment and container flows catch it).
    - A wrapper that raises a guard flag splits in two. The engine keeps the plain call; the flagged call becomes a
      free function in the file of the hook that reads the flag (the 7 `EquipManager` calls, `MoveTo`,
@@ -451,7 +488,7 @@ PR to absorb some of step 3.
    - A wrapper that skips a hook through its trampoline moves into that hook's struct, if the conversion has not
      moved it already.
    - `Memory::Allocate`/`Free` get a plain engine path.
-4. **Our methods off the structs**, in three PRs by struct, each 15-25 files, low-medium risk (the compiler finds
+4. **(Done, PR A.) Our methods off the structs**, in three PRs by struct, each 15-25 files, low-medium risk (the compiler finds
    every caller):
    - 4a: `Actor`, 44 methods.
    - 4b: `TESObjectREFR`, `PlayerCharacter` and `ReferenceStates`, 44.
@@ -459,7 +496,7 @@ PR to absorb some of step 3.
 
    Each method becomes a free function, still under `Code/engine` for now, in a file named for its future hooks
    folder (`ActorItems.cpp` and so on), so the later move is pure.
-5. **`ActorExtension` off `Actor`.** About 50 files, mechanical, low risk.
+5. **(Done, PR A.) `ActorExtension` off `Actor`.** About 50 files, mechanical, low risk.
    - `GetExtension()` becomes `ExtensionOf(actor)`: 141 call sites, plus the `CastingSafety.h` template and the
      harness.
    - `ExActor`/`ExPlayerCharacter` move next to the allocator hook.
@@ -469,7 +506,7 @@ PR to absorb some of step 3.
      `SkyHooks.cpp`).
    - Watch `Hooks::Initializer` order: initializers run in static-init order across files. Check the boot log's
      hook list is unchanged.
-7. **Upward includes.** About 12 files, medium risk. Breaks the 16 engine → plugin and 2 engine → harness edges
+7. **(Done, PR A, but `BugReportBridge`: see above.) Upward includes.** About 12 files, medium risk. Breaks the 16 engine → plugin and 2 engine → harness edges
    (open question 4).
 
 **The moves (pure, no edits but paths):**
@@ -508,7 +545,7 @@ PR to absorb some of step 3.
    "every decision, no Skyrim header", and they already build in `UnitTests` with no engine. Rules that only
    restate an engine algorithm (`GameListUnlink`, `WornStacks`, `ContainerCount`, `ScriptAssignments`, `OpenPose`)
    can stay beside the hook that uses them in hooks; they are engine facts, not decisions.
-4. **The plugin pieces hooks use** (`Breadcrumbs`, `CrashHandler`, `HeapHistory`, `RenderSystemD3D11`, the UI
+4. **The plugin pieces hooks use** (PR A chose callbacks for all of them, no `Code/diagnostics`; see PR A above) (`Breadcrumbs`, `CrashHandler`, `HeapHistory`, `RenderSystemD3D11`, the UI
    input and renderer). Recommendation: move `Breadcrumbs`, `HeapHistory` and the crash handler's API (not its
    handler) down to a `Code/diagnostics` that hooks may use. `RenderSystemD3D11` and the two UI pieces register
    with hooks through a callback set by the plugin at start-up, since the UI is the plugin's.

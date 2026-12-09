@@ -1,7 +1,6 @@
 #pragma once
 
 #include <NoCopyMove.h>
-#include <animation/PoseMatch.h>
 #include <Havok/hkbVariableInfo.h>
 
 // Behaviour graph nodes as the variable writers walk reads them: Havok 2010.2 layouts (hkxcmd compat/,
@@ -187,15 +186,6 @@ struct hkbPoseMatchingGenerator : hkbNode
 {
     static constexpr int8_t kMatching = 0; // reads the ragdoll's pose each update
     static constexpr int8_t kPlaying = 1;
-
-    // Its owner's match (GraphPick): the first takes the child's whole weight at once, as 59583's own first match.
-    void TakeMatch(int32_t aMatch) noexcept
-    {
-        if (PoseMatch::Snaps(currentMatch))
-            for (int32_t i = 0; i < childCount; ++i)
-                children[i]->weight = i == aMatch ? 1.f : 0.f;
-        currentMatch = aMatch;
-    }
 
     uint8_t pad48[0x60 - 0x48];
     hkbBlenderGeneratorChild** children; // 60

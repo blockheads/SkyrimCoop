@@ -5,8 +5,6 @@
 #include <source_location>
 #include <string_view>
 #include <RTTI.h>
-#include <core/ScriptValues.h>
-#include <core/SessionIds.h>
 
 struct TESForm;
 
@@ -31,14 +29,6 @@ inline void Assert(bool aCondition, std::string_view aMessage, std::source_locat
     spdlog::critical("Assertion failed ({}:{}): {}", aWhere.file_name(), aWhere.line(), aMessage);
     if (IsDebuggerPresent())
         __debugbreak();
-}
-
-TESForm* GetFormBySessionId(uint32_t aSessionId) noexcept;
-
-template <class T> T* GetBySessionId(uint32_t aSessionId) noexcept
-{
-    TESForm* pForm = GetFormBySessionId(aSessionId);
-    return pForm ? Cast<T>(pForm) : nullptr;
 }
 
 // SendHUDMessage::ShowHUDMessage (52933): queued on the HUD; aCancelIfQueued drops it when one is waiting.

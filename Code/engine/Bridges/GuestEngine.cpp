@@ -20,7 +20,7 @@
 #include <ActorValueEvents.h>
 #include <ContainerEvents.h>
 
-#include <Breadcrumbs.h>
+#include <Bridges/BridgeTrail.h>
 #include <items/Overrides.h>
 #include <ReferenceStates.h>
 #include <core/FormIds.h>
@@ -48,6 +48,11 @@
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
 #include <TimeManager.h>
+#include <WorldCalls.h>
+#include <TimeCalls.h>
+#include <CharacterCalls.h>
+#include <ScriptCalls.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -91,7 +96,7 @@ void ApplyStages(TESQuest& aQuest, const QuestState& acQuest, bool aAsLoad) noex
         if (!pStage || pStage->IsDone())
             continue;
         // Live: the engine's SetStage (journal, completion, events), the fragment the host's game ran left out.
-        if (!aAsLoad && aQuest.SetStageWithoutFragments(cIndex))
+        if (!aAsLoad && ScriptCalls::SetStageWithoutFragments(aQuest, cIndex))
             continue;
         pStage->SetDone(true);
         changed = true;
@@ -147,7 +152,7 @@ bool ActivateDoor(TESObjectREFR& aDoor, const ObjectChange& acChange) noexcept
     if (!pActivator)
         return false;
     if (aDoor.GetOpenState() == static_cast<TESObjectREFR::OpenState>(acChange.OpenState))
-        aDoor.Activate(pActivator, 0, nullptr, 1, 0);
+        WorldCalls::Activate(aDoor, pActivator, 0, nullptr, 1, 0);
     return true;
 }
 
@@ -192,7 +197,7 @@ void HideHeldNpcs() noexcept
     // Not while walking the lists: a reload takes the actor out of them.
     for (const uint32_t cFormId : shown)
         if (auto* pActor = Cast<Actor>(TESForm::GetById(cFormId)))
-            pActor->ApplyHeld3D();
+            CharacterCalls::ApplyHeld3D(*pActor);
 }
 
 std::atomic<bool> s_decidesWorld{true};
@@ -209,7 +214,7 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
         const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
         return pObject ? HostIdOf(*pObject) : std::nullopt;
     });
-    PlayerCharacter::SetPickUpGate([this](TESObjectREFR& aObject) { return IsPartyItem(aObject); });
+    ItemCalls::SetPickUpGate([this](TESObjectREFR& aObject) { return IsPartyItem(aObject); });
     ContainerEvents::Start();
     PlayerHands::Watch(true);
     AiStateEvents::Start();
@@ -222,16 +227,16 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
         std::scoped_lock _{s_madeHereLock};
         s_madeHere.clear();
     }
-    ModManager::WatchCreated(&OnMadeHere);
+    WorldCalls::WatchCreated(&OnMadeHere);
 }
 
 GuestEngine::~GuestEngine() noexcept
 {
     m_bodyBridge.SetReferences({}, {});
-    PlayerCharacter::SetPickUpGate({});
+    ItemCalls::SetPickUpGate({});
     // The host's created objects go with the session: a next one makes them again.
     World::Get().ctx().at<CreatedIds>().Clear();
-    ModManager::WatchCreated(nullptr);
+    WorldCalls::WatchCreated(nullptr);
     for (const auto& [cHostId, cHandle] : m_created)
         if (TESObjectREFR* pMade = TESObjectREFR::GetByHandle(cHandle); pMade && !pMade->IsDeleted())
         {
@@ -273,11 +278,11 @@ bool GuestEngine::HoldWeather(const GameId& acWeather) noexcept
     const TESWeather* pShown = pSky->GetWeather();
     if (pSky->pOverrideWeather != pWeather && !(pShown && pShown->formID == Sky::kWorldMapWeather))
     {
-        Breadcrumbs::Record("HoldWeather", pWeather->formID);
+        BridgeTrail::Record("HoldWeather", pWeather->formID);
         spdlog::info("HoldWeather: {:X} again (showing {:X}, fading out {:X}, forced {:X})", pWeather->formID,
                      pShown ? pShown->formID : 0, pSky->pLastWeather ? pSky->pLastWeather->formID : 0,
                      pSky->pOverrideWeather ? pSky->pOverrideWeather->formID : 0);
-        pSky->FadeTo(pWeather, true);
+        TimeCalls::FadeTo(*pSky, pWeather, true);
     }
     // Held, it never ages out (Sky's UpdateWeather hook; dropped mid-fade, where 26231 starts no change, set again here).
     Sky::s_pHeldWeather = pWeather;
@@ -286,7 +291,7 @@ bool GuestEngine::HoldWeather(const GameId& acWeather) noexcept
 
 void GuestEngine::ReleaseWeather() noexcept
 {
-    Breadcrumbs::Record("ReleaseWeather", 0);
+    BridgeTrail::Record("ReleaseWeather", 0);
     Sky::s_pHeldWeather = nullptr;
     if (Sky* pSky = Sky::Get())
         pSky->ReleaseWeatherOverride();
@@ -421,11 +426,11 @@ bool GuestEngine::ResolveConsoleTarget(TESObjectREFR* apTarget, uint32_t& aActor
 void GuestEngine::SetDecidesWorld(bool aOn) noexcept
 {
     s_decidesWorld.store(aOn, std::memory_order_relaxed);
-    BGSStoryManager::SetPicksQuests(aOn);
+    ScriptCalls::SetPicksQuests(aOn);
     WorldEvents::SetDelivered(aOn);
-    ExtraContainerChanges::Data::SetRollsWorldContainers(aOn);
-    TESObjectREFR::SetPicksLeveledBases(aOn);
-    TESObjectREFR::SetMovesContainerItems(aOn);
+    ItemCalls::SetRollsWorldContainers(aOn);
+    ItemCalls::SetPicksLeveledBases(aOn);
+    ItemCalls::SetMovesContainerItems(aOn);
     StoryEvents::SetSends(!aOn);
     GuestNpcs::SetHolding(!aOn);
     if (!aOn)
@@ -629,11 +634,11 @@ void GuestEngine::PickUp(const NotifyPickUp& acGrant) noexcept
     TESObjectREFR* pTwin = handle ? TESObjectREFR::GetByHandle(handle) : nullptr;
     if (pTwin && !pTwin->IsDeleted() && !pTwin->IsDisabled())
     {
-        pPlayer->PickUpGranted(*pTwin, ReadLooseItem(*pTwin).value_or(acGrant.Item).Count);
+        ItemCalls::PickUpGranted(*pPlayer, *pTwin, ReadLooseItem(*pTwin).value_or(acGrant.Item).Count);
         return;
     }
     // Its twin is gone here (the host's deletion came first): the item itself, as a pickup raises it.
-    pPlayer->AddOrRemoveItem(acGrant.Item);
+    ItemCalls::AddOrRemoveItem(*pPlayer, acGrant.Item);
 }
 
 bool GuestEngine::HasLiveBody(const GameId& acObject) noexcept

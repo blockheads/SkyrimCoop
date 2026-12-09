@@ -80,32 +80,6 @@ struct Skills
         }
     }
 
-    static const char* GetSkillString(Skill aSkill) noexcept
-    {
-        switch (aSkill)
-        {
-        case kOneHanded: return "One-handed";
-        case kTwoHanded: return "Two-handed";
-        case kArchery: return "Archery";
-        case kBlock: return "Block";
-        case kSmithing: return "Smithing";
-        case kHeavyArmor: return "Heavy armor";
-        case kLightArmor: return "Light armor";
-        case kPickpocket: return "Pickpocket";
-        case kLockpicking: return "Lockpicking";
-        case kSneak: return "Sneak";
-        case kAlchemy: return "Alchemy";
-        case kSpeech: return "Speech";
-        case kAlteration: return "Alteration";
-        case kConjuration: return "Conjuration";
-        case kDestruction: return "Destruction";
-        case kIllusion: return "Illusion";
-        case kRestoration: return "Restoration";
-        case kEnchanting: return "Enchanting";
-        default: return "UNKNOWN";
-        }
-    }
-
     struct SkillData
     {
         float level;
@@ -127,18 +101,8 @@ struct BGSPerk;
 struct PlayerCharacter : Actor
 {
     static constexpr FormType Type = FormType::Character;
-    // The engine repositioned the player (coc) since the last call: its PositionPlayerEvent.
-    // Experimental: only coc is validated; doors and fast travel may need a more generic hook.
-    static bool ConsumeTeleported() noexcept;
-    // Unregisters from the engine's event (before the DLL goes: a hot reload).
-    static void StopTeleportEvents() noexcept;
 
     static PlayerCharacter* Get() noexcept;
-    // A guest's (docs/design/dropped-items.md): true for a loose item the host grants, whose pickup the engine then
-    // leaves (ItemPickUpEvent raised instead); empty for none.
-    static void SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept;
-    // Picks it up as the player does (PickUpObject 40533, our hook's events), past the gate: a granted pickup.
-    void PickUpGranted(TESObjectREFR& aObject, int32_t aCount) noexcept;
     // PlayerCharacter::OnMountStarted (40725), as a get-on ends: camera, controls, the mount's
     // MovementControllerNPC::EnablePlayerControl (41710), the last ridden horse.
     void StartedRiding(Actor* apMount) noexcept;
@@ -157,15 +121,6 @@ struct PlayerCharacter : Actor
 
     // Its AI drives it, as Game.SetPlayerAIDriven does (40586): it runs its package, its controls let go of it.
     void SetAIDriven(bool aDriven) noexcept;
-    // Back from a real death (docs/design/death.md, "Real death"): alive, every permanent effect cast again, its
-    // skeleton out of the death ragdoll and the camera its own.
-    void Revive() noexcept;
-    // While held, a dying or dead player never reloads (fPlayerDeathReloadTime raised; 40748 counts it down).
-    static void HoldDeathReload(bool aHold) noexcept;
-
-    // The player's map marker (40535): apWorldOrCell is the worldspace or interior cell it is in, never null.
-    void SetWaypoint(NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept;
-    void RemoveWaypoint() noexcept;
 
     struct Objective
     {

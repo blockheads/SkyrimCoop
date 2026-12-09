@@ -12,10 +12,8 @@ struct ExtraDataList
     static ExtraDataList* New() noexcept;
 
     bool Contains(ExtraDataType aType) const;
-    void Set(ExtraDataType aType, bool aSet);
 
     bool Add(ExtraDataType aType, BSExtraData* apNewData);
-    bool Remove(ExtraDataType aType, BSExtraData* apNewData);
     // Removes and frees the entry of that type, as the engine does (12354).
     void RemoveByType(ExtraDataType aType) noexcept;
 
@@ -23,6 +21,8 @@ struct ExtraDataList
 
     void SetType(ExtraDataType aType, bool aClear);
     BSExtraData* GetByType(ExtraDataType type) const;
+    // As GetByType, for a caller that holds the list's lock or reads past it (CommonLibSSE-NG GetByTypeImpl).
+    BSExtraData* GetByTypeUnlocked(ExtraDataType type) const;
 
     void SetSoulData(SOUL_LEVEL aSoulLevel) noexcept;
     void SetChargeData(float aCharge) noexcept;
@@ -44,17 +44,6 @@ struct ExtraDataList
     void SetInteraction(struct RefrInteraction** appInteraction) noexcept;
 
     [[nodiscard]] bool HasQuestObjectAlias() noexcept;
-    // A quest alias holds this stack, not only a player's drop's quest (PartyItems::AliasBrings): the party's.
-    [[nodiscard]] bool HeldForParty() noexcept { return AliasHold() == AliasHolds::Party; }
-    // Only a drop's quest holds it (PartyItems::AliasBrings): still whoever's it was, no gift when a script hands it over.
-    [[nodiscard]] bool HeldOnlyByDropQuest() noexcept { return AliasHold() == AliasHolds::DropQuest; }
-    enum class AliasHolds : uint8_t
-    {
-        None,
-        DropQuest,
-        Party
-    };
-    [[nodiscard]] AliasHolds AliasHold() noexcept;
 
     virtual ~ExtraDataList();
     BSExtraData* data = nullptr;

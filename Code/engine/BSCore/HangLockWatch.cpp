@@ -1,7 +1,7 @@
 // Hang diagnostics: the loaded actors' reference locks, logged and named by the watchdog and the lock-order checker.
 #include <Actor.h>
 #include <BSCore/LockOrder.h>
-#include <CrashHandler.h>
+#include <Hooks/Diagnostics.h>
 #include <combat/ActorUpkeep.h>
 #include <core/World.h>
 #include <ports/IActorBridge.h>
@@ -44,10 +44,13 @@ void RefreshHangLockWatch() noexcept
 {
     [[maybe_unused]] static const bool s_diagnosticSet = []
     {
-        CrashHandler::SetHangDiagnostic(&LogHeldReferenceLocks);
+        const HookDiagnostics::Services& cDiagnostics = HookDiagnostics::Get();
+        if (cDiagnostics.SetHangDiagnostic)
+            cDiagnostics.SetHangDiagnostic(&LogHeldReferenceLocks);
         // Mutex::Lock1 (13129), the engine's BSSpinLock wait: the lock stays in rdi while it sleeps.
         POINTER_SKYRIMSE(void, s_spinLockWait, 13129);
-        CrashHandler::SetSpinLockWait(reinterpret_cast<DWORD64>(s_spinLockWait.Get()), [](const CONTEXT& acFrame) { return acFrame.Rdi; });
+        if (cDiagnostics.SetSpinLockWait)
+            cDiagnostics.SetSpinLockWait(reinterpret_cast<uint64_t>(s_spinLockWait.Get()), [](const CONTEXT& acFrame) -> uint64_t { return acFrame.Rdi; });
         LockOrder::SetLockDescriber(&DescribeReferenceLock);
         return true;
     }();

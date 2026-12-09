@@ -2112,7 +2112,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     PartyMarkerSet PartyMarkers;
     void SetPartyMarkers(const PartyMarkerSet& acMarkers) noexcept override { PartyMarkers = acMarkers; }
     // The clock's speed: this game's own wish (a kill cam, raised by our BSTimer hook) and the party's, the slower
-    // running (BSTimer::SetSharedMultiplier).
+    // running (TimeCalls::SetSharedMultiplier).
     float WantedTimeScale = 1.f;
     float SharedTimeScale = 1.f;
     void SlowsTime(float aMultiplier);

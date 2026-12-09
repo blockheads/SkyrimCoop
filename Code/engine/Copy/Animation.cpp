@@ -16,7 +16,7 @@ struct KillActorEvent : Hooks::OnCopy<42838>
 {
     static bool Hook(void* apThis, CopyRef aCopy)
     {
-        aCopy->GetExtension()->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs,
+        ExtensionOf(*aCopy.Get())->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs,
                                                    std::memory_order_relaxed);
         return Real(apThis, aCopy.Get());
     }

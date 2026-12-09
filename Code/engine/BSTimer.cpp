@@ -7,6 +7,7 @@
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Core.h>
+#include <TimeCalls.h>
 
 BSTimer* BSTimer::Get() noexcept
 {
@@ -33,7 +34,7 @@ struct SetGlobalTimeMultiplier : Hooks::Detour<68245>
         Real(apThis, std::min(s_wanted, s_shared), aArg2);
     }
 
-    // Skyrim's own multiplier, past this hook: the party's shared one (BSTimer::SetSharedMultiplier).
+    // Skyrim's own multiplier, past this hook: the party's shared one (TimeCalls::SetSharedMultiplier).
     static void Plain(BSTimer* apThis, float aMultiplier, bool aArg2)
     {
         Real(apThis, aMultiplier, aArg2);
@@ -48,8 +49,8 @@ Hooks::Initializer s_timerHooks(
     });
 } // namespace
 
-void BSTimer::SetSharedMultiplier(float aMultiplier) noexcept
+void TimeCalls::SetSharedMultiplier(float aMultiplier) noexcept
 {
     s_shared = aMultiplier;
-    ::SetGlobalTimeMultiplier::Plain(Get(), std::min(s_wanted, s_shared), false);
+    ::SetGlobalTimeMultiplier::Plain(BSTimer::Get(), std::min(s_wanted, s_shared), false);
 }

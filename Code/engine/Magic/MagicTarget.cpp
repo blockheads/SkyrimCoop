@@ -34,6 +34,8 @@
 #include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
+#include <MagicCalls.h>
+#include <CombatCalls.h>
 
 
 namespace
@@ -43,7 +45,7 @@ namespace
 TESObjectREFR* PlayerCaster(TESObjectREFR* apCaster) noexcept
 {
     auto* pActor = Cast<Actor>(apCaster);
-    return pActor && pActor->GetExtension()->IsOtherPlayer() ? pActor : nullptr;
+    return pActor && ExtensionOf(*pActor)->IsOtherPlayer() ? pActor : nullptr;
 }
 
 // MagicTarget::AddTarget (34526): reads the landing, EffectRules::Of decides (magic/EffectRules.h).
@@ -58,7 +60,7 @@ struct AddTarget : Hooks::Detour<34526>
             return Real(apThis, arData);
 
         Actor* pCasterActor = Cast<Actor>(arData.pCaster);
-        const bool cForbidden = arData.IsForbiddenEffect(pTargetActor);
+        const bool cForbidden = MagicCalls::IsForbiddenEffect(arData, pTargetActor);
 
         // A spell's own facts are read only where the rule uses them.
         const bool cPassed = cForbidden || ScopedSpellCastOverride::IsOverriden();
@@ -72,10 +74,10 @@ struct AddTarget : Hooks::Detour<34526>
             .Forbidden = cForbidden,
             .Overridden = cPassed && !cForbidden,
             .Summon = !cPassed && arData.pEffectItem->IsSummonEffect(),
-            .Shared = !cPassed && arData.ShouldSync(),
+            .Shared = !cPassed && MagicCalls::ShouldSync(arData),
             .Healing = !cPassed && arData.pSpell->IsHealingSpell(),
             .Buff = !cPassed && arData.pSpell->IsBuffSpell(),
-            .WorldImpact = Projectile::WorldImpact(),
+            .WorldImpact = CombatCalls::WorldImpact(),
             .ScriptFor = GuestScripts::NativeGuest(),
         });
 
@@ -175,7 +177,7 @@ Hooks::Initializer s_magicTargetHooks([] {
 });
 } // namespace
 
-bool MagicTarget::AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
+bool MagicCalls::AddTarget(MagicTarget& aTarget, MagicTarget::AddTargetData& arData, bool aApplyHealPerkBonus, bool aApplyStaminaPerkBonus) noexcept
 {
     const ScopedSet cHealBonus(s_applyHealPerkBonus, aApplyHealPerkBonus);
     const ScopedSet cStaminaBonus(s_applyStaminaPerkBonus, aApplyStaminaPerkBonus);
@@ -183,21 +185,21 @@ bool MagicTarget::AddTarget(AddTargetData& arData, bool aApplyHealPerkBonus, boo
     std::optional<JudgedFor::Scope> judged;
     if (TESObjectREFR* pCaster = PlayerCaster(arData.pCaster))
         judged.emplace(pCaster, JudgedFor::Mode::kCaster);
-    return ::AddTarget::Plain(this, arData);
+    return ::AddTarget::Plain(&aTarget, arData);
 }
 
-bool MagicTarget::AddTargetData::ShouldSync()
+bool MagicCalls::ShouldSync(const MagicTarget::AddTargetData& acData)
 {
-    return !pEffectItem->IsSummonEffect() && !pSpell->IsInvisibilitySpell() && !pSpell->IsWardSpell();
+    return !acData.pEffectItem->IsSummonEffect() && !acData.pSpell->IsInvisibilitySpell() && !acData.pSpell->IsWardSpell();
 }
 
 // Some effects are player specific, and do not need to be synced.
-bool MagicTarget::AddTargetData::IsForbiddenEffect(Actor* apTarget)
+bool MagicCalls::IsForbiddenEffect(const MagicTarget::AddTargetData& acData, Actor* apTarget)
 {
     if (apTarget != PlayerCharacter::Get())
         return false;
 
-    return pEffectItem->IsNightVisionEffect();
+    return acData.pEffectItem->IsNightVisionEffect();
 }
 
 Actor* MagicTarget::GetTargetAsActor()

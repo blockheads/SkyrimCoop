@@ -3,6 +3,7 @@
 
 #include <Actor.h>
 #include <Havok/Ragdoll.h>
+#include <Bridges/BodyReads.h>
 #include <Havok/bhkCollision.h>
 #include <Misc/BSFixedString.h>
 #include <NetImmerse/BSGeometry.h>

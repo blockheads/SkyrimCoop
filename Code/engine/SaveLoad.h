@@ -15,8 +15,6 @@ struct BGSSaveFormBuffer
     // The change form's header (36037): what a save writes before the data.
     void SetHeader(uint32_t aFormId, uint32_t aChangeFlags, uint8_t aFormType, uint8_t aVersion) noexcept;
     void Reserve(uint32_t aSize) noexcept;
-    // A form id as a network id (mod and base), in place of the save's own index (SaveLoad.cpp).
-    void WriteId(uint32_t aId) noexcept;
 
     void* vtable;          // BGSSaveFormBuffer's, set by the engine's constructor (36035)
     char* buffer{nullptr};          // 08
