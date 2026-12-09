@@ -3,7 +3,7 @@
 #include <animation/ActorStateRules.h>
 #include <animation/GraphStream.h>
 #include <core/MenuEvent.h>
-#include <CheckedPlacement.h>
+#include <movement/CheckedPlacement.h>
 #include <core/PlayerDeathEvent.h>
 #include "FakeEngine.h"
 #include "FakeDialogue.h"
@@ -17,8 +17,8 @@
 #include <items/ContainerChangeEvent.h>
 #include <scripts/StoryGifts.h>
 #include <items/ContainerTransfers.h>
-#include <ItemChanges.h>
-#include <ScriptEquips.h>
+#include <items/ItemChanges.h>
+#include <items/ScriptEquips.h>
 #include <Structs/ItemsPart.h>
 #include <core/DifficultyChangeEvent.h>
 #include <world/ActivateEvent.h>
@@ -59,9 +59,9 @@
 #include <join/SaveService.h>
 #include <Wire/Buffer.h>
 #include <core/World.h>
-#include <CriticalStageRules.h>
+#include <death/CriticalStageRules.h>
 #include <animation/DeferredClips.h>
-#include <DisplayNames.h>
+#include <characters/DisplayNames.h>
 #include <FreedWornList.h>
 #include <Diagnostics/HeadTrackRead.h>
 #include <CopyCombat.h>

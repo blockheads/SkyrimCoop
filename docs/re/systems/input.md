@@ -7,7 +7,7 @@ How a key press becomes a player action, and how to inject one the way real inpu
 
 | Step | ID | What |
 |---|---|---|
-| `Main::Update` → `BSInputDeviceManager::PollInputDevices` | 68617 | Once a frame. **We hook it** (`Code/engine/BSInput/BSInputDeviceManager.cpp`) and skip it entirely while the game window is not in the foreground, so off-screen test games get no device input at all. |
+| `Main::Update` → `BSInputDeviceManager::PollInputDevices` | 68617 | Once a frame. **We hook it** (`Code/hooks/BSInput/BSInputDeviceManager.cpp`) and skip it entirely while the game window is not in the foreground, so off-screen test games get no device input at all. |
 | devices `Poll` (vfunc 2 of each of the 4 devices at `+0x60`) | | Keyboard, mouse, gamepad, virtual keyboard fill `BSInputEventQueue` (singleton 407374). |
 | `ControlMap::MapUserEvents` | 68542 | Gives each queued event with an **empty** `userEvent` the user event mapped to its (device, idCode) in the active input contexts; disabled controls get "Skip", then "". Events that already carry a `userEvent` keep it. |
 | `BSTEventSource<InputEvent*>::SendEvent` | 68655 | Sends the chain (`BSInputEventQueue+0x380` = head) to every sink of `BSInputDeviceManager` (singleton 402776; the event source is at offset 0). CommonLib inlines this template, so no community ID. |

@@ -8,7 +8,7 @@ Not built, not run.
 dev's lint audit rewrote the hooks (`Hooks::TrampolineOf<id>`, typed functions in `Code/engine/Functions/`): the
 line numbers below are stale except the rows marked done; the classifications hold. A converted hook is split by its
 actor's side (`Hooks/Sides.h`, ownership.md phase 5, "copy logic in one place"): the copy's function in
-`Code/engine/Copy/`, the owned one in the feature's file; `SideOf` is the tokens' only maker.
+`Code/hooks/Copy/`, the owned one in the feature's file; `SideOf` is the tokens' only maker.
 `scripts/check_copy_flag.py` (the gate) counts the flag's reads outside it: 94, only down.
 
 `IsCopy()` / `IsLocal()` / `IsOtherPlayer()` calls per file under `Code/engine/` now (grep, after 5b: 98 in 42 files;

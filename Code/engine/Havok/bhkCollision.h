@@ -201,7 +201,9 @@ bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const g
 // Puts a dynamic body to sleep with its whole island (60850, 61523) when the rest of it is still and none is one
 // acKeepsAwake names; whether it sleeps now (docs/re/systems/physics.md, "A pile sleeps together"). acOwnMotion: bodies
 // whose motion does not count (a copy's ragdoll's own, pushed by their joints as they settle).
-bool SleepBody(const bhkWorldObject& aBody, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
+// apStill: whether another body of the island counts as still, from its speeds (game units/s, radians/s).
+using TStillToSleep = bool (*)(bool aDynamic, float aSpeed, float aTurnSpeed) noexcept;
+bool SleepBody(const bhkWorldObject& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept;
 // Its mass (hkpMotion::getMass 60959 on its motion); 0 for a keyframed or fixed body.
 [[nodiscard]] float BodyMass(const bhkWorldObject& acBody) noexcept;
@@ -228,9 +230,9 @@ bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept;
 // Simulated again as aMotion (the type it had before it was keyframed), moving so: through its collision object
 // (bhkCollisionObject::SetMotionType 78182, vfunc 0x2E), which sets kSetLocal back for a dynamic body, then 78089,
 // 78090; aAsleep: still, never woken (hkpRigidBody::setMotionType 60908 not activating; hkpEntity::deactivate 60850)
-// until something touches it.
+// until something touches it, if apStill (as SleepBody's) finds the rest of its island still.
 bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion, const glm::vec3& acLinearVelocity = {},
-              const glm::vec3& acAngularVelocity = {}, bool aAsleep = false) noexcept;
+              const glm::vec3& acAngularVelocity = {}, bool aAsleep = false, TStillToSleep apStill = nullptr) noexcept;
 
 // What a contact listener hears (hkpContactPointEvent; contactPointCallback 63092).
 struct hkpContactPointEvent

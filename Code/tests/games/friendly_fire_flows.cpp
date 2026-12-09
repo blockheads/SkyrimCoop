@@ -8,7 +8,7 @@
 #include <combat/MeleeStaggerEvent.h>
 #include <death/DeathService.h>
 #include <core/SessionIds.h>
-#include <CriticalStageRules.h>
+#include <death/CriticalStageRules.h>
 #include <core/FormIdComponent.h>
 #include <animation/RemoteAnimationComponent.h>
 

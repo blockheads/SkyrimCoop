@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LLVM = ROOT / "build/toolchains/LLVM/bin"
 # The targets whose objects make the plugin (Code/<layer>, xmake's .objs/<target>: its own and the static libraries
 # it links), and what is not ours.
-TARGETS = ("SkyrimCoopObjects", "SkyrimCoopPlugin", "SkyrimCoopSync", "SkyrimEncoding", "Network", "BaseLib",
+TARGETS = ("SkyrimCoopObjects", "SkyrimCoopPlugin", "SkyrimCoopEngine", "SkyrimCoopSync", "SkyrimEncoding", "Network", "BaseLib",
            "CommonLib", "UiModels")
 # The global operator new and delete we replace (??2, ??3, ??_U, ??_V): the runtime's callers pick the forms.
 REPLACED = re.compile(r"^\?\?(2|3|_U|_V)@YA")

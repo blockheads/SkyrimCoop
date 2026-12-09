@@ -89,7 +89,7 @@ the collector or is held as a copy) and is destroyed there as that reference's o
   it); that it was a second reference follows from the engine code above, since 12095 sets the new base on the one it
   loads.
 
-**The fix** (`engine/BaseChange.h`, `TESObjectREFR::SetBaseObject`): a temporary base is never recorded as the base
+**The fix** (`sync/world/BaseChange.h`, `TESObjectREFR::SetBaseObject`): a temporary base is never recorded as the base
 change, and an older record goes (`UnsetChanged`, 14609), as the engine's own leveled resolve leaves it; on load the
 base is built again from the ExtraLeveledCreature. A permanent base (a leveled item's pick, `ReferenceStates`) is
 still recorded. UnitTests `[base-change]` model 19529 and 12095: recording the temporary destroys it under the copy.
