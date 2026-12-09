@@ -21,6 +21,18 @@ struct HoldMember
     bool Take{};
 };
 
+// Where a hold's holder left a member it simulated, as the hold ends.
+struct HoldLeft
+{
+    bool operator==(const HoldLeft&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Whereabouts, Tick); }
+    uint32_t ActorId{};
+    ActorWhereabouts Whereabouts;
+    // The holder's last graph update sent (an exit pair's PairEnd due with it, 32797): the host's game takes the actor
+    // once its copy has run that far (ReplayState::TakesOverMount); 0 at once.
+    uint64_t Tick{};
+};
+
 namespace Payloads
 {
 // An actor's display name, when the host's game changed it (a quest alias's name set or cleared).
@@ -61,20 +73,18 @@ struct Hold
     static constexpr uint64_t kMaxMembers = 16;
 };
 
-// A held actor back to the host, with its holder's current placement (a native travel's implicit dismount too). One
-// that died meanwhile died on its holder's game, as any actor a game owns: its death went out as an owner's.
-struct ActorGiveBack
+// A hold over, every member back at once (a native travel's implicit dismount too). One that died meanwhile died on
+// its holder's game, as any actor a game owns: its death went out as an owner's.
+struct HoldEnd
 {
-    bool operator==(const ActorGiveBack&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, HoldId, Whereabouts, Tick, Taken, Ended); }
-    uint32_t ActorId{};
-    uint32_t HoldId{}; // the hold it ends
-    ActorWhereabouts Whereabouts;
-    // The holder's last graph update sent (an exit pair's PairEnd due with it, 32797): the host's game takes the actor
-    // once its copy has run that far (ReplayState::TakesOverMount); 0 at once.
-    uint64_t Tick{};
-    bool Taken{};  // the host's: a taken member (the host's game takes it back), not a locked one
-    bool Ended{};  // the host's: its hold's last member back
+    bool operator==(const HoldEnd&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    {
+        aArchive(HoldId, Wire::List(Members, Hold::kMaxMembers), Wire::List(Left, Hold::kMaxMembers));
+    }
+    uint32_t HoldId{};
+    std::vector<HoldMember> Members; // the host's: who is back (a taken one the host's game takes back)
+    std::vector<HoldLeft> Left;      // the holder's: the members it simulated
 };
 
 // A copy died on the game holding it (a kill move's victim at its clip's blow): its owner's game kills it by that word.
@@ -238,9 +248,10 @@ struct NotifyActorName final : MessageOf<Payloads::ActorName, kNotifyActorName> 
 struct HoldRequest final : MessageOf<Payloads::Hold, kHoldRequest> {};
 struct NotifyHold final : MessageOf<Payloads::Hold, kNotifyHold> {};
 struct NotifyHoldRefused final : MessageOf<Payloads::Hold, kNotifyHoldRefused> {};
-// Its holder gives it back; NotifyActorGiveBack: the host's game takes it once its copy ran the holder's ops.
-struct ActorGiveBackRequest final : MessageOf<Payloads::ActorGiveBack, kActorGiveBackRequest> {};
-struct NotifyActorGiveBack final : MessageOf<Payloads::ActorGiveBack, kNotifyActorGiveBack> {};
+// Its holder lets the hold go; NotifyHoldEnd: to every game, also when the host ends one itself (its holder left,
+// a member gone). The host's game takes a taken member once its copy ran the holder's ops.
+struct HoldEndRequest final : MessageOf<Payloads::HoldEnd, kHoldEndRequest> {};
+struct NotifyHoldEnd final : MessageOf<Payloads::HoldEnd, kNotifyHoldEnd> {};
 // A held copy died on its holder's game; NotifyHoldKill: to the victim's owner alone, which kills it.
 struct HoldKillRequest final : MessageOf<Payloads::HoldKill, kHoldKillRequest> {};
 struct NotifyHoldKill final : MessageOf<Payloads::HoldKill, kNotifyHoldKill> {};

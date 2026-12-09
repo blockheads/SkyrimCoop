@@ -48,10 +48,17 @@ the clip's blow: the copy dies
 [hold] BodyService::TakeRagdoll ---> plays the holder's frames --> plays them too
 the feature lets the Hold go
 [hold] waits: RagdollSettled
-[hold] gives the members back -----> hold ended
+[hold] HoldEndRequest ------------> the whole hold over ------> NotifyHoldEnd: every member back
 ```
 
-`[hold]` is `HoldService` (`OnHeld`, `RunDeaths`, `LetGo`), not the feature.
+`[hold]` is `HoldService` (`OnOurs`, `RunDeaths`, `LetGo`, `TryEnd`), not the feature.
+
+- **A hold ends as one** (`HoldEndRequest` / `NotifyHoldEnd`, 2026-12-09): every member back at once, with where
+  its holder left the ones it simulated (`Left`: a horse, after its next graph update). Before, each member went back
+  by its own message, and every game kept each actor's hold and pending give-back beside the hold itself. The host
+  ends a hold the same way when it must (its holder left, a member gone, a rider removed).
+- **A hold's state** is its record: its members (taken here, killed here), its state for its feature (pending, held,
+  refused, ended) and who has it (its feature, nobody yet, let go, ending). `HoldService::End` is the one way out.
 
 - **The victim's own game** (`ReplayState::WordKills`): in its kill move, the word ends it; its half not played yet
   (crossed kill moves), the word waits and its own clip kills it; the hold over with it alive, the word kills it. So a

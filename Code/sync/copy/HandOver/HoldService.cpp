@@ -20,8 +20,7 @@
 
 namespace
 {
-constexpr uint64_t cUnheardHoldMs = 5000; // a give-back asked before its hold was heard waits this long for it
-constexpr uint64_t cStalledMs = 3000;      // a graph that stops updating: given back through its last recorded update
+constexpr uint64_t cStalledMs = 3000; // a graph that stops updating: its hold ends through its last recorded update
 
 std::vector<uint32_t> MemberIds(const Payloads::Hold& acHold)
 {
@@ -40,15 +39,10 @@ HoldService::HoldService(World& aWorld, entt::dispatcher& aDispatcher, Transport
 {
     Listen<NotifyHold, &HoldService::OnHold>(m_connections, aDispatcher, this);
     Listen<NotifyHoldRefused, &HoldService::OnRefused>(m_connections, aDispatcher, this);
-    Listen<NotifyActorGiveBack, &HoldService::OnGiveBack>(m_connections, aDispatcher, this);
+    Listen<NotifyHoldEnd, &HoldService::OnHoldEnd>(m_connections, aDispatcher, this);
+    Listen<NotifyHoldKill, &HoldService::OnHoldKill>(m_connections, aDispatcher, this);
     Listen<UpdateEvent, &HoldService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &HoldService::OnDisconnected>(m_connections, aDispatcher, this);
-    Listen<NotifyHoldKill, &HoldService::OnHoldKill>(m_connections, aDispatcher, this);
-}
-
-entt::entity HoldService::EntityOf(uint32_t aSessionId) const noexcept
-{
-    return m_world.GetActorIndex().BySession<FormIdComponent>(aSessionId);
 }
 
 HoldService::~HoldService() noexcept
@@ -60,33 +54,23 @@ HoldService::~HoldService() noexcept
     }
 }
 
-bool HoldService::HeldIn(uint32_t aSessionId, uint32_t aHoldId) const noexcept
+entt::entity HoldService::EntityOf(uint32_t aSessionId) const noexcept
 {
-    const auto cHeld = m_held.find(aSessionId);
-    return cHeld != m_held.end() && cHeld->second.HoldId == aHoldId;
+    return m_world.GetActorIndex().BySession<FormIdComponent>(aSessionId);
 }
 
-// Let go: held, its members go back now; pending, once the host's word comes.
-void Hold::Drop() noexcept
-{
-    if (!m_pRecord)
-        return;
-    m_pRecord->Dropped = true;
-    if (m_pRecord->pHolds && m_pRecord->Current == State::kHeld && !m_pRecord->Returning)
-        m_pRecord->pHolds->LetGo(*m_pRecord);
-    m_pRecord.reset();
-}
+// ---- Asking
 
 Hold HoldService::Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTick, std::vector<Hold::Target> aTargets) noexcept
 {
     const auto cForId = ForId(acFor);
     if (!cForId)
         return {};
-    // The same action again while its hold is still held by its feature (a second swing in a running pair): the
-    // first hold covers it.
+    // The same action again while its hold is still its feature's (a second swing in a running pair): the first
+    // hold covers it.
     const bool cRepeat = std::ranges::any_of(m_holds, [&](const HoldRecord& acpRecord) {
-        return !acpRecord->Dropped && !acpRecord->Forgotten && acpRecord->Kind == aKind && acpRecord->ForId == *cForId &&
-               std::ranges::equal(acpRecord->Targets, aTargets, {}, &Hold::Target::SessionId, &Hold::Target::SessionId);
+        return (acpRecord->In == Hold::Phase::kKept || acpRecord->In == Hold::Phase::kUnasked) && acpRecord->Kind == aKind && acpRecord->ForId == *cForId &&
+               std::ranges::equal(acpRecord->Members, aTargets, {}, &Hold::Member::SessionId, &Hold::Target::SessionId);
     });
     if (cRepeat)
         return {};
@@ -95,7 +79,8 @@ Hold HoldService::Borrow(uint8_t aKind, const OwnedActor& acFor, uint64_t aTick,
     pRecord->Kind = aKind;
     pRecord->ForId = *cForId;
     pRecord->Tick = aTick;
-    pRecord->Targets = std::move(aTargets);
+    for (const Hold::Target& cTarget : aTargets)
+        pRecord->Members.push_back({cTarget});
     m_holds.push_back(pRecord);
     Ask(*pRecord);
     return Hold(std::move(pRecord));
@@ -107,7 +92,7 @@ void HoldService::Ask(const Hold::Record& acRecord) noexcept
     request.Kind = acRecord.Kind;
     request.ForId = acRecord.ForId;
     request.Tick = acRecord.Tick;
-    for (const auto& cMember : acRecord.Targets)
+    for (const auto& cMember : acRecord.Members)
         request.Members.push_back({cMember.SessionId, cMember.Take});
     m_transport.Send(request);
 }
@@ -123,11 +108,12 @@ Hold HoldService::Adopt(uint8_t aKind, const OwnedActor& acFor) noexcept
 {
     const auto cForId = ForId(acFor);
     const auto cRecord = std::ranges::find_if(m_holds, [&](const HoldRecord& acpRecord) {
-        return cForId && acpRecord->Unasked && acpRecord->Current == Hold::State::kHeld && acpRecord->Kind == aKind && acpRecord->ForId == *cForId;
+        return cForId && acpRecord->In == Hold::Phase::kUnasked && acpRecord->Current == Hold::State::kHeld && acpRecord->Kind == aKind &&
+               acpRecord->ForId == *cForId;
     });
     if (cRecord == m_holds.end())
         return {};
-    (*cRecord)->Unasked = false;
+    (*cRecord)->In = Hold::Phase::kKept;
     return Hold(*cRecord);
 }
 
@@ -144,57 +130,171 @@ std::optional<uint32_t> HoldService::ForId(const OwnedActor& acFor) const noexce
     return cForId;
 }
 
-std::vector<HoldService::HoldRecord>::iterator HoldService::HoldOf(const Payloads::Hold& acHold) noexcept
+HoldService::HoldRecord HoldService::Asked(const Payloads::Hold& acHold) const noexcept
 {
-    return std::ranges::find_if(m_holds, [&](const HoldRecord& acpRecord) {
+    const auto cRecord = std::ranges::find_if(m_holds, [&](const HoldRecord& acpRecord) {
         return acpRecord->Current == Hold::State::kPending && acpRecord->Kind == acHold.Kind && acpRecord->ForId == acHold.ForId &&
                acpRecord->Tick == acHold.Tick;
     });
+    return cRecord == m_holds.end() ? nullptr : *cRecord;
 }
+
+// ---- The host's answers
 
 void HoldService::OnRefused(const NotifyHoldRefused& acMessage) noexcept
 {
     m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, 0, MemberIds(acMessage), false, acMessage.Kind});
-    const auto cHold = HoldOf(acMessage);
-    if (cHold == m_holds.end())
-        return;
-    (*cHold)->Current = Hold::State::kRefused;
-    (*cHold)->Reason = acMessage.Reason;
-    m_holds.erase(cHold);
+    if (const HoldRecord pRecord = Asked(acMessage))
+    {
+        pRecord->Current = Hold::State::kRefused;
+        pRecord->Reason = acMessage.Reason;
+        End(pRecord);
+    }
 }
 
-// Held: its members taken just before (TakeMember). Let go meanwhile: back at once. Asked by nobody here (a passenger
-// handed the reins): kept for its feature to adopt.
-void HoldService::OnHeld(const NotifyHold& acMessage) noexcept
+void HoldService::OnHold(const NotifyHold& acMessage) noexcept
 {
-    auto cHold = HoldOf(acMessage);
-    if (cHold == m_holds.end())
+    m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, MemberIds(acMessage), true, acMessage.Kind});
+    const entt::entity cFor = EntityOf(acMessage.ForId);
+    if (cFor != entt::null && m_world.all_of<LocalComponent>(cFor))
+        OnOurs(acMessage);
+    else
+        OnOthers(acMessage);
+}
+
+// Asked by nobody here (a passenger handed the reins): kept for its feature to adopt.
+void HoldService::OnOurs(const NotifyHold& acMessage) noexcept
+{
+    HoldRecord pRecord = Asked(acMessage);
+    if (!pRecord)
     {
-        auto pRecord = std::make_shared<Hold::Record>();
+        pRecord = std::make_shared<Hold::Record>();
         pRecord->pHolds = this;
         pRecord->Kind = acMessage.Kind;
         pRecord->ForId = acMessage.ForId;
         pRecord->Tick = acMessage.Tick;
         for (const auto& cMember : acMessage.Members)
-            pRecord->Targets.push_back({cMember.ActorId, cMember.Take});
-        pRecord->Unasked = true;
-        m_holds.push_back(std::move(pRecord));
-        cHold = std::prev(m_holds.end());
+            pRecord->Members.push_back({{cMember.ActorId, cMember.Take}});
+        pRecord->In = Hold::Phase::kUnasked;
+        m_holds.push_back(pRecord);
     }
-    Hold::Record& record = **cHold;
+    Hold::Record& record = *pRecord;
     record.Current = Hold::State::kHeld;
     record.HoldId = acMessage.HoldId;
-    const auto cToTake = [](const Hold::Target& acMember) { return acMember.Take; };
-    record.Taken = std::ranges::any_of(record.Targets, cToTake) &&
-                   std::ranges::all_of(record.Targets, [&](const Hold::Target& acMember) { return !acMember.Take || HeldIn(acMember.SessionId, record.HoldId); });
-    if (record.Dropped)
-        return Return(record);
+    const bool cTook = std::ranges::all_of(record.Members, [&](Hold::Member& aMember) { return Take(aMember); });
+    // An older hold of ours on one of its members is over (passed on within this game).
+    for (const HoldRecord& cpOlder : std::vector<HoldRecord>(m_holds))
+        if (cpOlder != pRecord && cpOlder->HoldId && std::ranges::any_of(cpOlder->Members, [&](const Hold::Member& acOlder) {
+                return std::ranges::find(record.Members, acOlder.SessionId, &Hold::Member::SessionId) != record.Members.end();
+            }))
+            End(cpOlder);
+    if (!cTook)
+    {
+        spdlog::warn("Hold {} for {:X}: this game cannot take its members, ended", record.HoldId, record.ForId);
+        return AskEnd(record);
+    }
+    record.Taken = std::ranges::any_of(record.Members, &Hold::Member::Take);
+    if (record.In == Hold::Phase::kLetGo)
+        return LetGo(record);
     DiesHere(record, true);
 }
 
+bool HoldService::Take(Hold::Member& aMember) noexcept
+{
+    if (!aMember.Take)
+        return true; // locked: busy, its owner's still
+    const entt::entity cEntity = EntityOf(aMember.SessionId);
+    if (cEntity == entt::null)
+        return false;
+    if (!m_world.all_of<RemoteComponent>(cEntity))
+    {
+        // Ours already: its own (the host's own ride), or taken under an older hold of ours it passes on from.
+        aMember.Took = std::ranges::any_of(m_holds, [&](const HoldRecord& acpRecord) {
+            return std::ranges::any_of(acpRecord->Members, [&](const Hold::Member& acOlder) { return acOlder.SessionId == aMember.SessionId && acOlder.Took; });
+        });
+        return true;
+    }
+    // A blow its copy's clip struck before the grant counted under the copy's kill hold: it runs here now (40036).
+    aMember.Took = m_world.GetCharacterService().TakeOwnership(m_world.get<FormIdComponent>(cEntity).Id, aMember.SessionId, cEntity, true);
+    return aMember.Took;
+}
+
+void HoldService::OnOthers(const NotifyHold& acMessage) noexcept
+{
+    for (const auto& cMember : acMessage.Members)
+    {
+        const entt::entity cEntity = EntityOf(cMember.ActorId);
+        if (!cMember.Take || cEntity == entt::null)
+            continue;
+        if (m_world.all_of<LocalComponent>(cEntity))
+            m_world.GetCharacterService().GiveUpOwnership(cEntity, cMember.ActorId, m_world.get<FormIdComponent>(cEntity).Id);
+        else if (auto* pInterpolation = m_world.try_get<InterpolationComponent>(cEntity))
+            pInterpolation->RestartTick = 0; // another owner's clock from here
+    }
+    // Its acting actor left this game before the host's word: nothing here to simulate its members, so it ends.
+    if (const HoldRecord pOrphan = Asked(acMessage))
+    {
+        spdlog::warn("Hold {} for {:X}: its actor left this game, ended", acMessage.HoldId, acMessage.ForId);
+        pOrphan->HoldId = acMessage.HoldId;
+        AskEnd(*pOrphan);
+        End(pOrphan);
+    }
+    // A member passed on to another game's hold (a passenger driving on): a hold of ours that held it is over.
+    for (const HoldRecord& cpOurs : std::vector<HoldRecord>(m_holds))
+        if (cpOurs->HoldId && cpOurs->HoldId != acMessage.HoldId && std::ranges::any_of(cpOurs->Members, [&](const Hold::Member& acOurs) {
+                return std::ranges::find(acMessage.Members, acOurs.SessionId, &HoldMember::ActorId) != acMessage.Members.end();
+            }))
+            End(cpOurs);
+}
+
+// The hold is over on every game: a member this game took is a copy again, a copy goes where its holder left it
+// (the host's game takes it later: HostTakeBacks).
+void HoldService::OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept
+{
+    m_world.GetActionHolds().End(acMessage.HoldId);
+    const auto cOurs = std::ranges::find(m_holds, acMessage.HoldId, [](const HoldRecord& acpRecord) { return acpRecord->HoldId; });
+    const HoldRecord pOurs = acMessage.HoldId && cOurs != m_holds.end() ? *cOurs : nullptr;
+    for (const HoldMember& cMember : acMessage.Members)
+    {
+        const entt::entity cEntity = EntityOf(cMember.ActorId);
+        if (cEntity == entt::null)
+            continue;
+        const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id;
+        if (m_world.all_of<LocalComponent>(cEntity))
+        {
+            const bool cTook = pOurs && std::ranges::any_of(pOurs->Members, [&](const Hold::Member& acMine) {
+                return acMine.SessionId == cMember.ActorId && acMine.Took;
+            });
+            if (cTook)
+                m_world.GetCharacterService().GiveUpOwnership(cEntity, cMember.ActorId, cFormId);
+            continue;
+        }
+        if (!cMember.Take)
+            continue;
+        if (auto* pInterpolation = m_world.try_get<InterpolationComponent>(cEntity))
+            pInterpolation->RestartTick = 0; // another owner's clock from here
+        const auto cLeft = std::ranges::find(acMessage.Left, cMember.ActorId, &HoldLeft::ActorId);
+        if (cLeft != acMessage.Left.end() && cLeft->Whereabouts.Where == ActorWhereabouts::State::kPlaced)
+            m_world.GetCharacterService().FollowOwner(cEntity, cFormId, cLeft->Whereabouts, false);
+    }
+    if (pOurs)
+        End(pOurs);
+}
+
+void HoldService::End(const HoldRecord& acpRecord) noexcept
+{
+    if (acpRecord->Current == Hold::State::kHeld)
+        DiesHere(*acpRecord, false);
+    if (acpRecord->Current != Hold::State::kRefused)
+        acpRecord->Current = Hold::State::kEnded;
+    std::erase(m_holds, acpRecord);
+}
+
+// ---- While held: deaths and falls
+
 void HoldService::DiesHere(const Hold::Record& acRecord, bool aSet) noexcept
 {
-    for (const auto& cMember : acRecord.Targets)
+    for (const auto& cMember : acRecord.Members)
     {
         const uint32_t cFormId = Utils::GetFormIdBySessionId(cMember.SessionId);
         if (const auto cCopy = cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt)
@@ -204,249 +304,102 @@ void HoldService::DiesHere(const Hold::Record& acRecord, bool aSet) noexcept
 
 void HoldService::RunDeaths(Hold::Record& aRecord) noexcept
 {
-    for (const auto& cMember : aRecord.Targets)
+    for (Hold::Member& member : aRecord.Members)
     {
-        const uint32_t cFormId = Utils::GetFormIdBySessionId(cMember.SessionId);
-        if (std::ranges::find(aRecord.Killed, cMember.SessionId) != aRecord.Killed.end() || !cFormId || !m_actorBridge.Copy(cFormId) ||
-            !m_actorBridge.IsActorDead(cFormId))
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(member.SessionId);
+        if (member.Killed || !cFormId || !m_actorBridge.Copy(cFormId) || !m_actorBridge.IsActorDead(cFormId))
             continue;
-        aRecord.Killed.push_back(cMember.SessionId);
+        member.Killed = true;
         HoldKillRequest request;
-        request.VictimId = cMember.SessionId;
+        request.VictimId = member.SessionId;
         request.KillerId = aRecord.ForId;
         m_transport.Send(request);
-        m_world.ctx().at<BodyService>().TakeRagdoll(cMember.SessionId, m_world.GetTick());
+        m_world.ctx().at<BodyService>().TakeRagdoll(member.SessionId, m_world.GetTick());
     }
 }
 
-bool HoldService::Settled(const Hold::Record& acRecord) const noexcept
+// ---- Letting go
+
+// Let go: held, it ends once it can; pending, once the host's word comes.
+void Hold::Drop() noexcept
 {
-    return std::ranges::all_of(acRecord.Killed, [&](uint32_t aSessionId) { return m_world.ctx().at<BodyService>().RagdollSettled(aSessionId); });
+    if (!m_pRecord)
+        return;
+    if (m_pRecord->In != Phase::kEnding)
+        m_pRecord->In = Phase::kLetGo;
+    if (m_pRecord->pHolds && m_pRecord->Current == State::kHeld && m_pRecord->In == Phase::kLetGo)
+        m_pRecord->pHolds->LetGo(*m_pRecord);
+    m_pRecord.reset();
 }
 
 void HoldService::LetGo(Hold::Record& aRecord) noexcept
 {
+    aRecord.In = Hold::Phase::kLetGo;
+    aRecord.LetGoAt = m_world.GetTick();
     RunDeaths(aRecord);
-    if (Settled(aRecord))
-        Return(aRecord);
-}
-
-// Its acting actor left this game before the host's word: nothing here to simulate its members, so each goes back
-// by the hold's own id and the hold ends.
-void HoldService::OnOrphaned(const NotifyHold& acMessage) noexcept
-{
-    const auto cHold = HoldOf(acMessage);
-    if (cHold == m_holds.end())
-        return;
-    spdlog::warn("Hold {} for {:X}: its actor left this game, given back", acMessage.HoldId, acMessage.ForId);
-    for (const auto& cMember : acMessage.Members)
-    {
-        ActorGiveBackRequest request;
-        request.ActorId = cMember.ActorId;
-        request.HoldId = acMessage.HoldId;
-        m_transport.Send(request);
-    }
-    (*cHold)->Current = Hold::State::kEnded;
-    m_holds.erase(cHold);
-}
-
-// Each member still held under this hold's hold goes back, its feature's message before the first: one in a newer
-// hold, or back already, is left alone.
-void HoldService::Return(Hold::Record& aRecord) noexcept
-{
-    aRecord.Returning = true;
     DiesHere(aRecord, false);
-    // Locks at once; a taken member after its next update, or at once if dead (its graph's last ops are its death's).
-    for (const auto& cMember : aRecord.Targets)
-    {
-        if (!HeldIn(cMember.SessionId, aRecord.HoldId))
-            continue;
-        // Its own take, not the hold's: one member gone before the grant leaves the others taken.
-        const bool cTaken = cMember.Take && m_held.at(cMember.SessionId).Took;
-        const uint32_t cFormId = Utils::GetFormIdBySessionId(cMember.SessionId);
-        GiveBack(cMember.SessionId, !cTaken || (cFormId && m_actorBridge.IsActorDead(cFormId)), std::exchange(aRecord.Before, {}));
-    }
+    for (Hold::Member& member : aRecord.Members)
+        if (const auto cUpdates = member.Took ? m_world.GetGraphStreams().Updates(Utils::GetFormIdBySessionId(member.SessionId)) : std::nullopt)
+            member.Since = cUpdates->Count;
+    TryEnd(aRecord);
 }
 
-void HoldService::OnHold(const NotifyHold& acMessage) noexcept
+void HoldService::TryEnd(Hold::Record& aRecord) noexcept
 {
-    m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, MemberIds(acMessage), true, acMessage.Kind});
-    const entt::entity cFor = EntityOf(acMessage.ForId);
-    const bool cOurs = cFor != entt::null && m_world.all_of<LocalComponent>(cFor);
-    for (const auto& cMember : acMessage.Members)
-    {
-        if (cOurs)
-        {
-            TakeMember(cMember, acMessage);
-            continue;
-        }
-        // Another game's (a passenger driving on): ours to give back no longer, a taken one a copy here.
-        m_held.erase(cMember.ActorId);
-        std::erase_if(m_giveBacks, [&](const Pending& acPending) { return acPending.SessionId == cMember.ActorId; });
-        const entt::entity cEntity = EntityOf(cMember.ActorId);
-        if (cMember.Take && cEntity != entt::null && m_world.all_of<LocalComponent>(cEntity))
-            m_world.GetCharacterService().GiveUpOwnership(cEntity, cMember.ActorId, m_world.get<FormIdComponent>(cEntity).Id);
-        else if (auto* pInterpolation = cEntity != entt::null && cMember.Take ? m_world.try_get<InterpolationComponent>(cEntity) : nullptr)
-            pInterpolation->RestartTick = 0; // another owner's clock from here
-    }
-    if (cOurs)
-        return OnHeld(acMessage);
-    OnOrphaned(acMessage);
-    // A member passed on to another game's hold (a passenger driving on): a hold of ours that held it ends.
-    std::erase_if(m_holds, [&](const HoldRecord& acpRecord) {
-        const bool cPassed = acpRecord->HoldId && acpRecord->HoldId != acMessage.HoldId && std::ranges::any_of(acpRecord->Targets, [&](const Hold::Target& acTarget) {
-            return std::ranges::find(acMessage.Members, acTarget.SessionId, &HoldMember::ActorId) != acMessage.Members.end();
-        });
-        if (cPassed)
-        {
-            DiesHere(*acpRecord, false);
-            acpRecord->Current = Hold::State::kEnded;
-        }
-        return cPassed;
-    });
-}
-
-void HoldService::TakeMember(const HoldMember& acMember, const NotifyHold& acHold) noexcept
-{
-    Held& held = m_held[acMember.ActorId];
-    held.HoldId = acHold.HoldId;
-    for (Pending& pending : m_giveBacks)
-        if (pending.SessionId == acMember.ActorId && !pending.HoldId)
-            pending.HoldId = acHold.HoldId;
-    if (!acMember.Take)
-        return; // locked: busy, its owner's still
-    const entt::entity cEntity = EntityOf(acMember.ActorId);
-    if (cEntity == entt::null)
-    {
-        // Gone from this game since it asked (a cell change): back at once, nobody left to simulate it here.
-        spdlog::warn("Hold {} of {:X}: not on this game, given back", acHold.HoldId, acMember.ActorId);
-        GiveBack(acMember.ActorId, true);
-        m_held.erase(acMember.ActorId);
-        return;
-    }
-    if (!m_world.all_of<RemoteComponent>(cEntity))
-        return; // ours already (the host's own ride)
-    const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id;
-    // A blow its copy's clip struck before the grant counted under the copy's hold: it runs here now (40036).
-    held.Took = m_world.GetCharacterService().TakeOwnership(cFormId, acMember.ActorId, cEntity, true);
-    if (held.Took)
-    {
-        // A give-back asked before this hold came: this game's actor to read from now.
-        const auto cUpdates = m_world.GetGraphStreams().Updates(cFormId);
-        for (Pending& pending : m_giveBacks)
-            if (pending.SessionId == acMember.ActorId && !pending.FormId)
-            {
-                pending.FormId = cFormId;
-                pending.Since = cUpdates ? cUpdates->Count : 0;
-            }
-        return;
-    }
-    // Not takeable here (a player's summon): back at once.
-    spdlog::warn("Hold {} of {:X}: this game cannot take it, given back", acHold.HoldId, cFormId);
-    GiveBack(acMember.ActorId, true);
-    m_held.erase(acMember.ActorId);
-}
-
-void HoldService::GiveBack(uint32_t aSessionId, bool aNow, std::function<void()> aBefore) noexcept
-{
-    const entt::entity cEntity = EntityOf(aSessionId);
-    const uint32_t cFormId = cEntity != entt::null && m_world.all_of<LocalComponent>(cEntity) ? m_world.get<FormIdComponent>(cEntity).Id : 0;
-    const auto cUpdates = cFormId ? m_world.GetGraphStreams().Updates(cFormId) : std::nullopt;
-    const auto cHeld = m_held.find(aSessionId);
-    m_giveBacks.push_back({aSessionId, cHeld != m_held.end() ? cHeld->second.HoldId : 0, m_world.GetTick(), cFormId,
-                           cUpdates ? cUpdates->Count : 0, aNow, false, std::move(aBefore)});
-    if (aNow)
-        RunGiveBacks();
-}
-
-void HoldService::RunGiveBacks() noexcept
-{
-    std::vector<Pending> due;
-    std::erase_if(m_giveBacks, [&](Pending& aPending) {
-        if (!aPending.HoldId)
-        {
-            if (m_world.GetTick() < aPending.Asked + cUnheardHoldMs)
-                return false;
-            spdlog::info("Give-back of {:X}: its hold never came", aPending.SessionId);
-            return true;
-        }
-        const auto cUpdates = aPending.FormId ? m_world.GetGraphStreams().Updates(aPending.FormId) : std::nullopt;
-        const bool cStalled = m_world.GetTick() >= aPending.Asked + cStalledMs;
-        if (!aPending.Now && (!aPending.Waited || (cUpdates && cUpdates->Count <= aPending.Since && !cStalled)))
+    const bool cStalled = m_world.GetTick() >= aRecord.LetGoAt + cStalledMs;
+    const bool cReady = std::ranges::all_of(aRecord.Members, [&](const Hold::Member& acMember) {
+        if (acMember.Killed && !m_world.ctx().at<BodyService>().RagdollSettled(acMember.SessionId))
             return false;
-        due.push_back(std::move(aPending));
-        return true;
+        // A member it simulated goes back after its next graph update (its last ops are due with it), a dead one at once.
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(acMember.SessionId);
+        if (!acMember.Took || !cFormId || m_actorBridge.IsActorDead(cFormId))
+            return true;
+        const auto cUpdates = m_world.GetGraphStreams().Updates(cFormId);
+        return aRecord.Waited && (!cUpdates || cUpdates->Count > acMember.Since || cStalled);
     });
-    for (const Pending& pending : due)
-    {
-        const auto cUpdates = pending.FormId ? m_world.GetGraphStreams().Updates(pending.FormId) : std::nullopt;
-        ActorGiveBackRequest request;
-        request.ActorId = pending.SessionId;
-        request.HoldId = pending.HoldId;
-        // Giving it up drops its unsent ops: they go first, the give-back's tick their last update (copies take it then).
-        request.Tick = cUpdates ? cUpdates->LastTick : 0;
-        if (pending.FormId)
-            request.Whereabouts = m_world.GetCharacterService().ReadWhereabouts(pending.FormId);
-        m_world.ctx().at<GraphStreamService>().Send();
-        if (pending.Before)
-            pending.Before();
-        m_transport.Send(request);
-    }
+    if (cReady)
+        AskEnd(aRecord);
 }
 
-void HoldService::OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept
+void HoldService::AskEnd(Hold::Record& aRecord) noexcept
 {
-    if (acMessage.Ended)
+    aRecord.In = Hold::Phase::kEnding;
+    HoldEndRequest request;
+    request.HoldId = aRecord.HoldId;
+    for (const Hold::Member& cMember : aRecord.Members)
     {
-        m_world.GetActionHolds().End(acMessage.HoldId);
-        std::erase_if(m_holds, [&](const HoldRecord& acpRecord) {
-            if (!acpRecord->HoldId || acpRecord->HoldId != acMessage.HoldId)
-                return false;
-            DiesHere(*acpRecord, false);
-            acpRecord->Current = Hold::State::kEnded;
-            return true;
-        });
+        const entt::entity cEntity = EntityOf(cMember.SessionId);
+        if (!cMember.Take || cEntity == entt::null || !m_world.all_of<LocalComponent>(cEntity))
+            continue;
+        const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id;
+        const auto cUpdates = m_world.GetGraphStreams().Updates(cFormId);
+        request.Left.push_back({cMember.SessionId, m_world.GetCharacterService().ReadWhereabouts(cFormId), cUpdates ? cUpdates->LastTick : 0});
     }
-    const auto cHeld = m_held.find(acMessage.ActorId);
-    const bool cTook = cHeld != m_held.end() && cHeld->second.Took;
-    if (cHeld != m_held.end())
-        m_held.erase(cHeld);
-    std::erase_if(m_giveBacks, [&](const Pending& acPending) { return acPending.SessionId == acMessage.ActorId; });
-    const entt::entity cEntity = EntityOf(acMessage.ActorId);
-    if (cEntity == entt::null)
-        return;
-    const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id;
-    // Taken for the hold: a copy again. A copy here goes where the holder left it (the host's game takes it later).
-    if (m_world.all_of<LocalComponent>(cEntity))
-    {
-        if (cTook)
-            m_world.GetCharacterService().GiveUpOwnership(cEntity, acMessage.ActorId, cFormId);
-    }
-    else if (acMessage.Taken)
-    {
-        if (auto* pInterpolation = m_world.try_get<InterpolationComponent>(cEntity))
-            pInterpolation->RestartTick = 0; // another owner's clock from here
-        if (acMessage.Whereabouts.Where == ActorWhereabouts::State::kPlaced)
-            m_world.GetCharacterService().FollowOwner(cEntity, cFormId, acMessage.Whereabouts, false);
-    }
+    // Ending it drops its members' unsent ops: they go first, then its feature's own message.
+    m_world.ctx().at<GraphStreamService>().Send();
+    if (const auto cBefore = std::exchange(aRecord.Before, {}))
+        cBefore();
+    m_transport.Send(request);
 }
 
 void HoldService::OnUpdate(const UpdateEvent&) noexcept
 {
-    RunGiveBacks();
-    for (Pending& pending : m_giveBacks)
-        pending.Waited = true;
-    for (size_t i = 0; i < m_holds.size(); ++i)
+    for (const HoldRecord& cpRecord : std::vector<HoldRecord>(m_holds))
     {
-        Hold::Record& record = *m_holds[i];
-        if (record.Current != Hold::State::kHeld || record.Returning || record.Forgotten)
+        if (cpRecord->Current != Hold::State::kHeld || cpRecord->In == Hold::Phase::kEnding)
             continue;
-        RunDeaths(record);
-        if (record.Dropped && Settled(record))
-            Return(record);
+        if (cpRecord->In != Hold::Phase::kLetGo)
+        {
+            RunDeaths(*cpRecord);
+            continue;
+        }
+        cpRecord->Waited = true;
+        TryEnd(*cpRecord);
     }
     RunWords();
 }
+
+// ---- The holder's word on the victim's own game
 
 void HoldService::OnHoldKill(const NotifyHoldKill& acMessage) noexcept
 {
@@ -479,15 +432,8 @@ void HoldService::RunWords() noexcept
 
 void HoldService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
-    m_held.clear();
-    m_giveBacks.clear();
-    for (const auto& pRecord : m_holds)
-    {
-        if (pRecord->Current == Hold::State::kHeld)
-            DiesHere(*pRecord, false);
-        pRecord->Current = Hold::State::kEnded;
-    }
-    m_holds.clear();
+    for (const HoldRecord& cpRecord : std::vector<HoldRecord>(m_holds))
+        End(cpRecord);
     m_words.clear();
     m_world.GetActionHolds().Clear();
 }

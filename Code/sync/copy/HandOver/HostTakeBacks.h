@@ -25,7 +25,7 @@ struct HostTakeBacks
     void Update(const UpdateEvent&) noexcept;
 
 private:
-    void OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept;
+    void OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept;
 
     struct TakeBack
     {

@@ -26,6 +26,6 @@ struct NotifyBoard final : MessageOf<Payloads::Mount, kNotifyBoard> {};
 struct UnboardRequest final : MessageOf<Payloads::Mount, kUnboardRequest> {};
 // A rider got off a horse that stays ridden (a passenger, or a driver handing over): its copy off on every other game.
 struct NotifyUnboard final : MessageOf<Payloads::Mount, kNotifyUnboard> {};
-// A rider got off (its mount's give-back follows, ActorGiveBackRequest); NotifyDismount: its copy off everywhere.
+// A rider got off (its mount's give-back follows, HoldEndRequest); NotifyDismount: its copy off everywhere.
 struct DismountRequest final : MessageOf<Payloads::Mount, kDismountRequest> {};
 struct NotifyDismount final : MessageOf<Payloads::Mount, kNotifyDismount> {};

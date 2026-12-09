@@ -72,7 +72,7 @@
     X(UnboardRequest)               \
     X(RecordRequest)                \
     X(RecordAskRequest) \
-    X(ActorGiveBackRequest) \
+    X(HoldEndRequest) \
     X(HoldRequest)                 \
     X(SummonRequest)                \
     X(BodyStatesRequest)            \
@@ -161,7 +161,7 @@
     X(NotifyUnboard)               \
     X(NotifyRecord)                \
     X(NotifyRecordAsk) \
-    X(NotifyActorGiveBack) \
+    X(NotifyHoldEnd) \
     X(NotifyHold) \
     X(NotifyHoldRefused) \
     X(NotifyStealthEye) \

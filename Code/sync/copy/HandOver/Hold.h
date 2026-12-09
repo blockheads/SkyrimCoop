@@ -60,28 +60,41 @@ public:
     void Forget() && noexcept
     {
         if (m_pRecord)
-            m_pRecord->Forgotten = true;
+            m_pRecord->In = Phase::kEnding;
         m_pRecord.reset();
     }
 
 private:
     friend struct HoldService;
+    // A member as this game holds it.
+    struct Member : Target
+    {
+        bool Took{};      // a copy here until the hold: given up again as it ends
+        bool Killed{};    // its copy died here: the host told, its ragdoll this game's
+        uint64_t Since{}; // its graph updates recorded as the hold was let go
+    };
+    // Who has it: its feature, nobody yet (granted unasked), nobody any more (to end once it can), the host (asked to end).
+    enum class Phase : uint8_t
+    {
+        kKept,
+        kUnasked,
+        kLetGo,
+        kEnding,
+    };
     struct Record
     {
         HoldService* pHolds{}; // null once the service is gone
         uint8_t Kind{};
         uint32_t ForId{};
         uint64_t Tick{};
-        std::vector<Target> Targets;
-        std::vector<uint32_t> Killed; // members whose copy died here: the host told, their ragdoll this game's
+        std::vector<Member> Members;
         uint32_t HoldId{};
         Hold::State Current{};
+        Phase In{};
         uint8_t Reason{};
         bool Taken{};
-        bool Dropped{};   // let go before the host's word: given back when held
-        bool Returning{}; // given back, the host's word not heard yet
-        bool Forgotten{}; // let go with nothing to send
-        bool Unasked{};   // granted with no ask from this game, waiting for its feature to adopt it
+        uint64_t LetGoAt{};
+        bool Waited{}; // an update has passed since it was let go
         std::function<void()> Before;
     };
     explicit Hold(std::shared_ptr<Record> apRecord) noexcept

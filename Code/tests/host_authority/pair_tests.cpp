@@ -55,27 +55,21 @@ TEST_CASE("Kill moves: the first hold on a host NPC holds, the NPC its holder's 
     CHECK(cRefused[0]->Reason == Payloads::Hold::kHeld);
     CHECK(session.SentTo<NotifyHoldRefused>(kHost).size() == 1);
 
-    // Its members given back: the wolf the host's again, the hold ended with its last member. A wolf killed meanwhile
-    // died on the holder's game, as its owner's: the give-back says only where it is.
+    // The hold let go: both back at once, the wolf the host's again. A wolf killed meanwhile died on the holder's
+    // game, as its owner's: the end says only where it is.
     session.Outbox.clear();
-    ActorGiveBackRequest attacker;
-    attacker.ActorId = cPeerPlayer;
-    attacker.HoldId = 1;
-    ActorGiveBackRequest giveBack;
-    giveBack.ActorId = cWolf;
-    giveBack.HoldId = 1;
-    giveBack.Tick = 4200;
-    session.Receive(kOtherPeer, giveBack); // not its hold
-    CHECK(session.SentTo<NotifyActorGiveBack>(kHost).empty());
-    session.Receive(kPeer, attacker);
-    session.Receive(kPeer, giveBack);
-    const auto cBack = session.SentTo<NotifyActorGiveBack>(kHost);
-    REQUIRE(cBack.size() == 2);
-    CHECK_FALSE(cBack[0]->Taken);
-    CHECK_FALSE(cBack[0]->Ended);
-    CHECK(cBack[1]->Tick == 4200);
-    CHECK(cBack[1]->Taken);
-    CHECK(cBack[1]->Ended);
+    session.Receive(kOtherPeer, HoldEnded(1, cWolf, 4200)); // not its hold
+    CHECK(session.SentTo<NotifyHoldEnd>(kHost).empty());
+    session.Receive(kPeer, HoldEnded(1, cWolf, 4200));
+    const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
+    REQUIRE(cEnds.size() == 1);
+    REQUIRE(cEnds[0]->Members.size() == 2);
+    CHECK(cEnds[0]->Members[0].ActorId == cPeerPlayer);
+    CHECK_FALSE(cEnds[0]->Members[0].Take);
+    CHECK(cEnds[0]->Members[1].ActorId == cWolf);
+    CHECK(cEnds[0]->Members[1].Take);
+    REQUIRE(cEnds[0]->Left.size() == 1);
+    CHECK(cEnds[0]->Left[0].Tick == 4200);
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
 
     // On its way back, held by nobody: a kill reported dead settles first.
@@ -143,10 +137,9 @@ TEST_CASE("Kill moves: a holder gone gives the NPC back and frees its holds", "[
     session.Outbox.clear();
 
     session.Leave(kPeer);
-    const auto cBack = session.SentTo<NotifyActorGiveBack>(kHost);
-    REQUIRE(cBack.size() == 2);
-    CHECK(std::ranges::any_of(cBack, [&](const auto* apBack) { return apBack->ActorId == cWolf && apBack->Taken; }));
-    CHECK(std::ranges::any_of(cBack, [&](const auto* apBack) { return apBack->Ended; }));
+    const auto cEnds = session.SentTo<NotifyHoldEnd>(kHost);
+    REQUIRE(cEnds.size() == 1);
+    CHECK(std::ranges::any_of(cEnds[0]->Members, [&](const HoldMember& acMember) { return acMember.ActorId == cWolf && acMember.Take; }));
     CHECK(OwnerSeen(session, cWolf, kOtherPeer) == kHost);
     session.Taken(cWolf);
     session.Outbox.clear();

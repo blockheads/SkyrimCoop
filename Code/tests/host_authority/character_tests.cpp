@@ -804,14 +804,12 @@ TEST_CASE("Mounts: getting off gives the horse back to the host", "[HostAuthorit
     DismountRequest dismount;
     dismount.RiderId = cPeerPlayer;
     dismount.MountId = cHorse;
-    ActorGiveBackRequest giveBack;
-    giveBack.ActorId = cHorse;
-    giveBack.HoldId = 1;
-    giveBack.Tick = 4242; // its rider's last graph update: the host's game takes it once its copy ran that far
+    // Its rider's last graph update: the host's game takes it once its copy ran that far.
+    const HoldEndRequest giveBack = HoldEnded(1, cHorse, 4242);
     session.Receive(kOtherPeer, dismount); // not its rider
     session.Receive(kOtherPeer, giveBack); // nor its holder
     CHECK(session.SentTo<NotifyDismount>(kHost).empty());
-    CHECK(session.SentTo<NotifyActorGiveBack>(kHost).empty());
+    CHECK(session.SentTo<NotifyHoldEnd>(kHost).empty());
 
     session.Receive(kPeer, dismount);
     session.Receive(kPeer, giveBack);
@@ -820,8 +818,9 @@ TEST_CASE("Mounts: getting off gives the horse back to the host", "[HostAuthorit
     {
         REQUIRE(session.SentTo<NotifyDismount>(cTo).size() == 1);
         CHECK(session.SentTo<NotifyDismount>(cTo)[0]->MountId == cHorse);
-        REQUIRE(session.SentTo<NotifyActorGiveBack>(cTo).size() == 1);
-        CHECK(session.SentTo<NotifyActorGiveBack>(cTo)[0]->Tick == 4242);
+        REQUIRE(session.SentTo<NotifyHoldEnd>(cTo).size() == 1);
+        REQUIRE(session.SentTo<NotifyHoldEnd>(cTo)[0]->Left.size() == 1);
+        CHECK(session.SentTo<NotifyHoldEnd>(cTo)[0]->Left[0].Tick == 4242);
     }
 
     // The host's game moves it again; the rider's no longer does.
@@ -990,10 +989,7 @@ TEST_CASE("Mounts: a horse has one rider; a second getting on within the round t
     session.Outbox.clear();
     session.Receive(kOtherPeer, second);
     CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).size() == 1); // still the first's game's
-    ActorGiveBackRequest giveBack;
-    giveBack.ActorId = cHorse;
-    giveBack.HoldId = 1;
-    session.Receive(kPeer, giveBack);
+    session.Receive(kPeer, HoldEnded(1, cHorse));
     session.Outbox.clear();
     session.Receive(kOtherPeer, second);
     CHECK(session.SentTo<NotifyHoldRefused>(kOtherPeer).size() == 1); // not yet the host's game's again

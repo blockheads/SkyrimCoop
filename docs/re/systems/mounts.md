@@ -145,8 +145,8 @@ the horse's copy on another game
   `SendGraphStream`); its `NotifyDismount` came back in a few ms and giving the horse up dropped the unsent ops,
   `PairEnd` among them. The host's copy replayed the guest's ops up to 57 ms before the `Detach`, then nothing.
 - Built: the rider's game hands the horse back once its next graph update after the `Detach` is recorded
-  (`HoldService::GiveBack`, `GraphStreams::Updates`), sending its ops first; the give-back carries that update's
-  tick (`ActorGiveBackRequest`, `HostHolds`). The host's game waits until its copy has run every op through that
+  (`HoldService::TryEnd`, `GraphStreams::Updates`), sending its ops first; the hold's end carries that update's
+  tick (`HoldEndRequest`'s `Left`, `HostHolds`; one message for the whole hold since 2026-12-09). The host's game waits until its copy has run every op through that
   tick (`GraphReplayer::DoneThrough`, `ReplayState::TakesOverMount`, `HoldService`'s take-over), then takes it. The
   host's `PairEnd` by hand is gone. Since 2026-11-20 this is every claim's give-back (a kill move's partner too):
   a ride is an action claim on its horse (`HoldRequest`, `HostCharacters`' ride rule), first rider wins.

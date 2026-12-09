@@ -15,7 +15,7 @@ HostHolds::HostHolds(HostRouter& aRouter, const HostPlayers& acPlayers, HostChar
     , m_game(acGame)
 {
     aRouter.On(*this, &HostHolds::OnHold);
-    aRouter.On(*this, &HostHolds::OnGiveBack);
+    aRouter.On(*this, &HostHolds::OnHoldEnd);
     aRouter.On(*this, &HostHolds::OnHoldKill);
     // A kill move's hold (kill-moves.md, "Held pairs"): an NPC in it alive, its graph running (kProcessMe).
     SetRule(Payloads::Hold::kKillMove, {.Allows = [this](const Payloads::Hold& acHold) {
@@ -143,30 +143,47 @@ bool HostHolds::PassOn(uint32_t aActorId, ConnectionId_t aTo, uint32_t aForId) n
     return true;
 }
 
-void HostHolds::OnGiveBack(const ActorGiveBackRequest& acRequest, ConnectionId_t aSender) noexcept
+void HostHolds::OnHoldEnd(const HoldEndRequest& acRequest, ConnectionId_t aSender) noexcept
 {
-    // A give-back of another hold (passed on to a passenger, or an older one of the same game) is not the holder's word.
-    const auto cIn = m_inHold.find(acRequest.ActorId);
-    if (cIn == m_inHold.end() || cIn->second != acRequest.HoldId || m_holds.at(cIn->second).To != aSender)
-        return;
-    GiveBack(acRequest.HoldId, acRequest.ActorId, acRequest);
+    // Only its holder's word: one passed on to a passenger, or an older one of the same game, is not.
+    const auto cHeld = m_holds.find(acRequest.HoldId);
+    if (cHeld != m_holds.end() && cHeld->second.To == aSender)
+        End(acRequest.HoldId, acRequest.Left);
 }
 
 void HostHolds::Release(uint32_t aActorId) noexcept
 {
     if (const auto cIn = m_inHold.find(aActorId); cIn != m_inHold.end())
-        GiveBack(cIn->second, aActorId, {});
+        End(cIn->second, {});
 }
 
-void HostHolds::End(uint32_t aHoldId) noexcept
+// Every member still in it is back at once: a taken one the host's again, for its game to take (Returning).
+void HostHolds::End(uint32_t aHoldId, const std::vector<HoldLeft>& acLeft) noexcept
 {
     const auto cHeld = m_holds.find(aHoldId);
     if (cHeld == m_holds.end())
         return;
-    const auto cMembers = cHeld->second.Hold.Members;
-    for (const auto& cMember : cMembers)
-        if (const auto cIn = m_inHold.find(cMember.ActorId); cIn != m_inHold.end() && cIn->second == aHoldId)
-            GiveBack(aHoldId, cMember.ActorId, {});
+    const Payloads::Hold cHold = cHeld->second.Hold;
+    m_holds.erase(cHeld);
+    NotifyHoldEnd notify;
+    notify.HoldId = aHoldId;
+    notify.Left = acLeft;
+    for (const auto& cMember : cHold.Members)
+    {
+        const auto cIn = m_inHold.find(cMember.ActorId);
+        if (cIn == m_inHold.end() || cIn->second != aHoldId)
+            continue; // gone meanwhile (Forget)
+        m_inHold.erase(cIn);
+        notify.Members.push_back(cMember);
+        if (cMember.Take)
+        {
+            m_characters.SetOwner(cMember.ActorId, m_players.Host());
+            m_returning.insert(cMember.ActorId);
+        }
+    }
+    spdlog::info("HostHolds: hold {} for {:x} over ({} members back)", aHoldId, cHold.ForId, notify.Members.size());
+    m_players.SendToAll(notify);
+    Ended(cHold);
 }
 
 void HostHolds::SendHolds(ConnectionId_t aPlayer) const noexcept
@@ -186,7 +203,7 @@ void HostHolds::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
         if (cHeld.To == aPlayer)
             held.push_back(cHoldId);
     for (const uint32_t cHoldId : held)
-        End(cHoldId);
+        End(cHoldId, {});
 }
 
 void HostHolds::Forget(uint32_t aActorId) noexcept
@@ -197,50 +214,7 @@ void HostHolds::Forget(uint32_t aActorId) noexcept
         return;
     const uint32_t cHoldId = cIn->second;
     m_inHold.erase(cIn);
-    const Payloads::Hold cHold = m_holds.at(cHoldId).Hold;
-    const bool cOthers = std::ranges::any_of(cHold.Members, [&](const HoldMember& acMember) {
-        const auto cOther = m_inHold.find(acMember.ActorId);
-        return cOther != m_inHold.end() && cOther->second == cHoldId;
-    });
-    // Others still out: back now, the last of them ending the hold. It was the last out: its end is told here.
-    if (cOthers)
-        return End(cHoldId);
-    NotifyActorGiveBack notify;
-    notify.ActorId = aActorId;
-    notify.HoldId = cHoldId;
-    notify.Ended = true;
-    m_players.SendToAll(notify);
-    m_holds.erase(cHoldId);
-    Ended(cHold);
-}
-
-void HostHolds::GiveBack(uint32_t aHoldId, uint32_t aActorId, const Payloads::ActorGiveBack& acGiveBack) noexcept
-{
-    const auto cHeld = m_holds.find(aHoldId);
-    const auto& cMembers = cHeld->second.Hold.Members;
-    const auto cMember = std::ranges::find(cMembers, aActorId, &HoldMember::ActorId);
-    NotifyActorGiveBack notify;
-    static_cast<Payloads::ActorGiveBack&>(notify) = acGiveBack;
-    notify.ActorId = aActorId;
-    notify.HoldId = aHoldId;
-    notify.Taken = cMember->Take;
-    m_inHold.erase(aActorId);
-    if (cMember->Take)
-    {
-        m_characters.SetOwner(aActorId, m_players.Host());
-        m_returning.insert(aActorId);
-    }
-    notify.Ended = std::ranges::none_of(cMembers, [&](const HoldMember& acOther) {
-        const auto cIn = m_inHold.find(acOther.ActorId);
-        return cIn != m_inHold.end() && cIn->second == aHoldId;
-    });
-    spdlog::info("HostHolds: {:x} back from hold {}{}", aActorId, aHoldId, notify.Ended ? ", its last" : "");
-    m_players.SendToAll(notify);
-    if (!notify.Ended)
-        return;
-    const Payloads::Hold cHold = cHeld->second.Hold;
-    m_holds.erase(cHeld);
-    Ended(cHold);
+    End(cHoldId, {});
 }
 
 void HostHolds::Ended(const Payloads::Hold& acHold) noexcept

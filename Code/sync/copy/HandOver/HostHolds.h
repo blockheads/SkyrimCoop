@@ -39,7 +39,7 @@ struct HostHolds
     [[nodiscard]] ConnectionId_t HolderOf(uint32_t aActorId) const noexcept;
     // Its hold passes to aTo's game for aForId, the same members (a passenger driving on). False if not held.
     bool PassOn(uint32_t aActorId, ConnectionId_t aTo, uint32_t aForId) noexcept;
-    // aActorId's hold gives it back at once, with no holder's word (its rider gone).
+    // aActorId's hold ends at once, with no holder's word (its rider gone).
     void Release(uint32_t aActorId) noexcept;
     // Given back, not yet taken by the host's game (its copy still running the holder's ops): held by nobody meanwhile.
     [[nodiscard]] bool Returning(uint32_t aActorId) const noexcept { return m_returning.contains(aActorId); }
@@ -54,13 +54,12 @@ struct HostHolds
 
 private:
     void OnHold(const HoldRequest& acRequest, ConnectionId_t aSender) noexcept;
-    void OnGiveBack(const ActorGiveBackRequest& acRequest, ConnectionId_t aSender) noexcept;
+    void OnHoldEnd(const HoldEndRequest& acRequest, ConnectionId_t aSender) noexcept;
     void OnHoldKill(const HoldKillRequest& acRequest, ConnectionId_t aSender) noexcept;
     void Refuse(const HoldRequest& acRequest, uint8_t aReason) noexcept;
     void Grant(Payloads::Hold aHold, ConnectionId_t aTo) noexcept;
-    // One member back (the holder's give-back, or none from it); the hold ends with its last.
-    void GiveBack(uint32_t aHoldId, uint32_t aActorId, const Payloads::ActorGiveBack& acGiveBack) noexcept;
-    void End(uint32_t aHoldId) noexcept;
+    // The hold is over, every member back: by its holder's word (where it left them), or the host's own.
+    void End(uint32_t aHoldId, const std::vector<HoldLeft>& acLeft) noexcept;
     // aTo's game may hold it: it is aTo's already, or the host's game could take it back (Holdable).
     [[nodiscard]] bool Takeable(uint32_t aActorId, ConnectionId_t aTo) const noexcept;
     void Ended(const Payloads::Hold& acHold) noexcept;

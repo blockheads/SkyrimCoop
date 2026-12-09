@@ -18,15 +18,20 @@ HostTakeBacks::HostTakeBacks(World& aWorld, entt::dispatcher& aDispatcher, std::
     : m_world(aWorld)
     , m_taken(std::move(aTaken))
 {
-    Listen<NotifyActorGiveBack, &HostTakeBacks::OnGiveBack>(m_connections, aDispatcher, this);
+    Listen<NotifyHoldEnd, &HostTakeBacks::OnHoldEnd>(m_connections, aDispatcher, this);
 }
 
-void HostTakeBacks::OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept
+void HostTakeBacks::OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept
 {
-    if (!acMessage.Taken)
-        return; // a locked member: its owner kept it
-    const uint64_t cNow = m_world.GetTick();
-    m_takeBacks.push_back({acMessage.ActorId, acMessage.Tick, acMessage.Whereabouts, cNow + cStalledMs});
+    // A locked member's owner kept it; a taken one comes back from where its holder left it.
+    for (const HoldMember& cMember : acMessage.Members)
+    {
+        if (!cMember.Take)
+            continue;
+        const auto cLeft = std::ranges::find(acMessage.Left, cMember.ActorId, &HoldLeft::ActorId);
+        const HoldLeft cWhere = cLeft != acMessage.Left.end() ? *cLeft : HoldLeft{};
+        m_takeBacks.push_back({cMember.ActorId, cWhere.Tick, cWhere.Whereabouts, m_world.GetTick() + cStalledMs});
+    }
 }
 
 void HostTakeBacks::Update(const UpdateEvent&) noexcept

@@ -18,8 +18,9 @@ struct TransportService;
 struct UpdateEvent;
 struct World;
 
-// Action holds on every game (HostHolds; one-simulator.md, "Action holds"): the holder's game takes a hold's taken
-// members, the others give them up; the holder gives each back; every game keeps the answers (ActionHolds).
+// Holds on every game (HostHolds; docs/design/hold-parts.md): the holder's game takes a hold's taken members, the
+// others give them up; a held copy killed there is dead everywhere, its ragdoll the holder's; let go, the hold ends
+// as one (HoldEndRequest). Every game keeps the answers (ActionHolds).
 struct HoldService
 {
     HoldService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge) noexcept;
@@ -35,69 +36,55 @@ struct HoldService
     [[nodiscard]] Hold Adopt(uint8_t aKind, const OwnedActor& acFor) noexcept;
 
 private:
-    // Gives it back at the next update after its next recorded graph update (aNow: at once), its ops first, then
-    // aBefore (the feature's own message).
-    void GiveBack(uint32_t aSessionId, bool aNow, std::function<void()> aBefore = {}) noexcept;
+    using HoldRecord = std::shared_ptr<Hold::Record>;
+
     void Ask(const Hold::Record& acRecord) noexcept;
     // acFor's session id, if it is this game's actor in the session.
     [[nodiscard]] std::optional<uint32_t> ForId(const OwnedActor& acFor) const noexcept;
+    [[nodiscard]] entt::entity EntityOf(uint32_t aSessionId) const noexcept;
+    [[nodiscard]] HoldRecord Asked(const Payloads::Hold& acHold) const noexcept;
+
+    // The host's answers.
     void OnHold(const NotifyHold& acMessage) noexcept;
     void OnRefused(const NotifyHoldRefused& acMessage) noexcept;
-    void TakeMember(const HoldMember& acMember, const NotifyHold& acHold) noexcept;
-    void OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept;
-    void OnUpdate(const UpdateEvent&) noexcept;
+    void OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept;
+    // A hold of this game's actor: its taken members are this game's from here.
+    void OnOurs(const NotifyHold& acMessage) noexcept;
+    // Another game's: its taken members are that game's, and a hold of ours on one of them is over.
+    void OnOthers(const NotifyHold& acMessage) noexcept;
+    // False: this game cannot simulate it (gone since it asked, a player's summon).
+    [[nodiscard]] bool Take(Hold::Member& aMember) noexcept;
+
+    // While held: a member's copy dies by its own clip here (ReplayState::ClipKills); one that died is told to the
+    // host, and its ragdoll is this game's.
+    void DiesHere(const Hold::Record& acRecord, bool aSet) noexcept;
+    void RunDeaths(Hold::Record& aRecord) noexcept;
+
+    // Its feature let it go: ended once it can be (TryEnd).
+    void LetGo(Hold::Record& aRecord) noexcept;
+    // Asks the host to end it once the ragdolls it took rest and its taken members' graphs ran an update more.
+    void TryEnd(Hold::Record& aRecord) noexcept;
+    void AskEnd(Hold::Record& aRecord) noexcept;
+    // The only way out of m_holds.
+    void End(const HoldRecord& acpRecord) noexcept;
+
     // The holder's game killed this game's actor: it dies here by that word (ReplayState::WordKills).
     void OnHoldKill(const NotifyHoldKill& acMessage) noexcept;
     void RunWords() noexcept;
+    void OnUpdate(const UpdateEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
 
-    struct Held
-    {
-        uint32_t HoldId{};
-        bool Took{}; // a copy here until the hold: given up again with its give-back
-    };
-    // A give-back names the hold held when it was asked; one asked before its hold was heard (a dismount before the
-    // ride's answer) takes the next hold heard for it, or is dropped (the ride refused).
-    struct Pending
-    {
-        uint32_t SessionId{};
-        uint32_t HoldId{};
-        uint64_t Asked{};
-        uint32_t FormId{}; // 0: not this game's (its hold not heard yet)
-        uint64_t Since{};  // its graph updates recorded when asked
-        bool Now{};
-        bool Waited{}; // an update has passed since it was asked
-        std::function<void()> Before;
-    };
-    void RunGiveBacks() noexcept;
-    friend class Hold;
-    using HoldRecord = std::shared_ptr<Hold::Record>;
-    [[nodiscard]] std::vector<HoldRecord>::iterator HoldOf(const Payloads::Hold& acHold) noexcept;
-    void OnHeld(const NotifyHold& acMessage) noexcept;
-    void OnOrphaned(const NotifyHold& acMessage) noexcept;
-    // The actor is held here under that hold.
-    [[nodiscard]] bool HeldIn(uint32_t aSessionId, uint32_t aHoldId) const noexcept;
-    void Return(Hold::Record& aRecord) noexcept;
-    // Its feature let it go: its members go back now, or once the ragdolls it took rest.
-    void LetGo(Hold::Record& aRecord) noexcept;
-    // A member's copy dies by its own clip here while held (ReplayState::ClipKills).
-    void DiesHere(const Hold::Record& acRecord, bool aSet) noexcept;
-    // A member's copy died here: the host is told, and its ragdoll is this game's.
-    void RunDeaths(Hold::Record& aRecord) noexcept;
-    [[nodiscard]] bool Settled(const Hold::Record& acRecord) const noexcept;
     struct Word
     {
         uint32_t VictimId{};
         uint32_t KillerId{};
         bool Waited{};
     };
-    [[nodiscard]] entt::entity EntityOf(uint32_t aSessionId) const noexcept;
+    friend class Hold;
 
     World& m_world;
     TransportService& m_transport;
     IActorBridge& m_actorBridge;
-    std::unordered_map<uint32_t, Held> m_held;
-    std::vector<Pending> m_giveBacks;
     std::vector<HoldRecord> m_holds;
     std::vector<Word> m_words; // kill words for this game's actors, waiting on their own clips
     std::vector<entt::scoped_connection> m_connections;

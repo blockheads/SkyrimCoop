@@ -72,6 +72,16 @@ inline HoldRequest KillMoveHold(uint32_t aAttacker, uint32_t aVictim, bool aVict
     return hold;
 }
 
+// Its holder lets a hold go, aLeft (a member it simulated) at its last graph update aTick.
+inline HoldEndRequest HoldEnded(uint32_t aHoldId, uint32_t aLeft = 0, uint64_t aTick = 0)
+{
+    HoldEndRequest end;
+    end.HoldId = aHoldId;
+    if (aLeft)
+        end.Left.push_back({aLeft, {}, aTick});
+    return end;
+}
+
 inline AuthenticationRequest JoinRequest(const char* acpName, uint16_t aLevel = 5)
 {
     AuthenticationRequest join;
