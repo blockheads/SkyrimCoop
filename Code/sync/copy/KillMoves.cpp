@@ -3,6 +3,7 @@
 #include <ports/IActorBridge.h>
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
+#include <actorstate/ActorValueService.h>
 #include <animation/ReplayState.h>
 #include <physics/BodyService.h>
 #include <Structs/CharacterMessages.h>
@@ -80,11 +81,11 @@ bool KillMoveService::Run(Move& aMove) noexcept
             request.VictimId = aMove.VictimId;
             request.KillerId = aMove.Attacker.SessionId;
             m_world.GetTransport().Send(request);
-            aMove.Fall = m_world.ctx().at<BodyService>().TakeRagdoll(aMove.VictimId, m_world.GetTick());
+            m_world.ctx().at<BodyService>().TakeRagdoll(aMove.VictimId, m_world.GetTick());
         }
-        // Done once this game's own actor left its kill move and its victim's fall has settled.
+        // Done once this game's own actor left its kill move, and its victim's death here is its owner's too.
         const auto cActor = m_actorBridge.GetActorStateFields(aMove.Attacker.FormId);
-        return !cActor.InKillMove && !cActor.InPair && aMove.Fall.Settled();
+        return !cActor.InKillMove && !cActor.InPair && DeathSettled(aMove);
     }
     case Lease::State::kEnded:
         return true;
@@ -97,6 +98,22 @@ void KillMoveService::DiesByItsClip(Move& aMove, bool aSet) noexcept
     aMove.Granted = aSet;
     if (const auto cCopy = Utils::GetSessionIdByFormId(aMove.VictimFormId) == aMove.VictimId ? m_actorBridge.Copy(aMove.VictimFormId) : std::nullopt)
         m_actorBridge.CopyDiesByItsClip(*cCopy, aSet);
+}
+
+bool KillMoveService::DeathSettled(Move& aMove) noexcept
+{
+    const auto cCopy = Utils::GetSessionIdByFormId(aMove.VictimFormId) == aMove.VictimId ? m_actorBridge.Copy(aMove.VictimFormId) : std::nullopt;
+    if (!cCopy || !m_actorBridge.IsActorDead(aMove.VictimFormId) || m_world.ctx().at<ActorValueService>().OwnerDead(aMove.VictimId))
+        return true;
+    if (!aMove.DeadSince)
+        aMove.DeadSince = m_world.GetTick();
+    if (m_world.GetTick() - aMove.DeadSince < cOwnerDeathMs)
+        return false;
+    // Its owner lived (its pair failed there): the copy follows it.
+    spdlog::info("Kill move of {:X} on {:X}: its owner lived, the copy is revived", aMove.Attacker.FormId, aMove.VictimFormId);
+    m_actorBridge.ResurrectActor(*cCopy);
+    m_actorBridge.ResumeActorAnimation(*cCopy);
+    return true;
 }
 
 void KillMoveService::OnUpdate(const UpdateEvent&) noexcept
@@ -136,7 +153,7 @@ void KillMoveService::OnClaimedKill(const NotifyClaimedKill& acMessage) noexcept
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(acMessage.VictimId);
     if (const auto cOwn = cFormId ? m_actorBridge.Own(cFormId) : std::nullopt)
-        m_actorBridge.ActorDieBy(*cOwn, Utils::GetFormIdBySessionId(acMessage.KillerId));
+        m_actorBridge.ActorDieInKillMove(*cOwn);
 }
 
 void KillMoveService::OnDisconnected(const DisconnectedEvent&) noexcept

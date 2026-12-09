@@ -33,8 +33,6 @@ GuestBodies::GuestBodies(World& aWorld, IGuestEngine& aEngine) noexcept
 
 GuestBodies::~GuestBodies() noexcept
 {
-    for (auto& [cSession, fall] : m_falls)
-        *fall.Falling = false;
     m_world.ctx().at<BodyService>().SetKeeper(nullptr);
 }
 
@@ -82,40 +80,6 @@ bool GuestBodies::Elsewhere(const BodyKey& acKey) const noexcept
     return cRead && glm::distance(cRead->Position, it->second) > BodyTolerances::kPlaceFar;
 }
 
-RagdollFall GuestBodies::TakeRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
-{
-    Fall& fall = m_falls[aSessionId];
-    if (fall.Falling)
-        *fall.Falling = false;
-    fall = {.Falling = std::make_shared<bool>(true), .Until = aTick + kKilledMs};
-    return RagdollFall{fall.Falling};
-}
-
-void GuestBodies::RunFalls(uint64_t aTick, std::vector<BodyKey>& aTaken) noexcept
-{
-    std::erase_if(m_falls, [&](auto& aFall) {
-        auto& [cSession, fall] = aFall;
-        if (!fall.Taken)
-        {
-            for (const BodyFrame& cFrame : m_engine.ReadCorpse(Utils::GetFormIdBySessionId(cSession), cSession))
-                if (m_authority.Touch(cFrame.Key, kMe, aTick))
-                {
-                    Took(cFrame.Key, "kills", aTaken);
-                    fall.Taken = true;
-                }
-            if (fall.Taken || aTick < fall.Until)
-                return false;
-        }
-        else if (std::ranges::any_of(m_authority.Bodies(kMe), [&](const BodyKey& acKey) {
-                     const auto cMine = m_authority.Own(acKey, kMe);
-                     return acKey.Actor == cSession && cMine && !cMine->AtRest();
-                 }))
-            return false;
-        *fall.Falling = false;
-        return true;
-    });
-}
-
 void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld, std::vector<BodyKey>& aTaken) noexcept
 {
     const auto cTake = [&](const BodyKey& acKey, const char* acpHow) {
@@ -132,7 +96,13 @@ void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld,
         cTake(cKey, "pushes");
     for (const BodyKey& cKey : m_engine.TakeHits())
         cTake(cKey, "hits");
-    RunFalls(aTick, aTaken);
+    // A copy it killed: its whole ragdoll, once its bodies simulate here.
+    std::erase_if(m_killed, [&](const auto& acKilled) {
+        const auto cBodies = m_engine.ReadCorpse(Utils::GetFormIdBySessionId(acKilled.first), acKilled.first);
+        for (const BodyFrame& cFrame : cBodies)
+            cTake(cFrame.Key, "kills");
+        return !cBodies.empty() || aTick >= acKilled.second;
+    });
 
     for (const BodyFrame& cFrame : m_engine.ReadHeld(CopySessions()))
         aHeld[cFrame.Key] = cFrame;

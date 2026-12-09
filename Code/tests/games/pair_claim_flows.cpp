@@ -109,17 +109,21 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
     CHECK(pair.guest.Actors.at(pair.copy).Copy);
 }
 
-SCENARIO("The host's NPC dies by the guest's word though its own pair broke", "[combat][kill-move][pair-claim]")
+SCENARIO("A guest's victim dead by its clip is revived when the host's NPC lived", "[combat][kill-move][pair-claim]")
 {
-    // The host's pair can fail where the guest's played (its mark blocked there): the claim's holder killed it all the same.
+    // The host's pair can fail where the guest's played (its mark blocked there): the host's NPC is the one that counts.
     GuardPair pair;
     pair.GuestSwings();
     pair.Paired();
+    // The host's pair broke meanwhile: its guard is in no kill move for the guest's word to end.
     pair.party.As(pair.party.Host(), [&] { GuardPair::EndClips(pair.host, PlayerCopy(pair.host), pair.guard); });
     pair.party.As(pair.party.Guest(), [&] { pair.guest.ClipKillActor(pair.copy); });
-    pair.party.Until([&] { return pair.host.IsActorDead(pair.guard); }, "the host's guard dies by the holder's word");
-    CHECK(pair.host.Actors.at(pair.guard).KilledBy == PlayerCopy(pair.host));
-    CHECK(pair.guest.IsActorDead(pair.copy));
+    pair.party.Frame();
+    REQUIRE(pair.guest.IsActorDead(pair.copy));
+    pair.party.As(pair.party.Guest(), [&] { GuardPair::EndClips(pair.guest, FakeEngine::kPlayer, pair.copy); });
+    pair.party.Until([&] { return !pair.guest.IsActorDead(pair.copy); }, "the guest's guard lives again, as its owner");
+    CHECK_FALSE(pair.host.IsActorDead(pair.guard));
+    CHECK_FALSE(pair.guest.Actors.at(pair.copy).DiesByClip);
 }
 
 SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on the host's game too", "[combat][kill-move][pair-claim][physics]")
