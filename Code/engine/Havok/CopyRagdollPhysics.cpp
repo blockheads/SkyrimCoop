@@ -13,6 +13,8 @@
 #include <physics/RestPlacer.h>
 #include <set>
 #include <Functions/Havok.h>
+#include <Bridges/BodyReads.h>
+#include <PhysicsCalls.h>
 
 struct hkbContext;
 struct hkbGeneratorOutput;
@@ -216,7 +218,7 @@ void Driven(hkbRagdollDriver* apDriver)
     // A graph's holder need not be an actor: a loaded Long Bow's ragdoll driver comes here too (a crash, 2026-10-28).
     Actor* pActor = pGraph ? Cast<Actor>(static_cast<TESForm*>(pGraph->holder)) : nullptr;
     // A copy's, or this game's own corpse another game's player moves (its frames queued here).
-    if (pActor && (pActor->GetExtension()->IsCopy() || Played(pActor->formID)))
+    if (pActor && (ExtensionOf(*pActor)->IsCopy() || Played(pActor->formID)))
         ApplyBodies(*pActor, *apDriver);
 }
 

@@ -17,14 +17,14 @@ struct alignas(16) HavokVector
     float Values[4]{};
 };
 
-namespace
-{
-constexpr uint8_t kMaxBodies = 255;
-
 bhkWorld* WorldOf(const hkpRigidBody& acBody) noexcept
 {
     return acBody.world ? acBody.world->userData : nullptr;
 }
+
+namespace
+{
+constexpr uint8_t kMaxBodies = 255;
 
 // 60850 on aBody's island (world write lock held) if every other body is still and none kept awake; each body keeps
 // its fastest speeds, not 60850's HK_REAL_MAX (physics.md, "When an island sleeps").
@@ -176,24 +176,6 @@ void FollowBody(bhkNiCollisionObject& aCollision) noexcept
     // Its children and bounds follow (NiAVObject::Update, 70251); its keyframed body is put where it already is.
     if (NiAVObject* pNode = aCollision.sceneObject)
         pNode->Update();
-}
-
-bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept
-{
-    const hkpRigidBody* pBody = acBody.referencedObject;
-    bhkWorld* pWorld = pBody ? WorldOf(*pBody) : nullptr;
-    if (!pWorld)
-        return false;
-    const BSReadLockGuard _(pWorld->worldLock);
-    const auto cVector = [](const float(&acValues)[4]) { return glm::vec3(acValues[0], acValues[1], acValues[2]); };
-    aRead.Position = cVector(pBody->translation) * cHavokToGame;
-    const auto& cRotation = pBody->rotations[1];
-    aRead.Rotation = glm::normalize(glm::quat(cRotation[3], cRotation[0], cRotation[1], cRotation[2]));
-    aRead.LinearVelocity = cVector(pBody->linearVelocity) * cHavokToGame;
-    aRead.AngularVelocity = cVector(pBody->angularVelocity);
-    aRead.Dynamic = pBody->IsDynamic();
-    aRead.Active = pBody->IsActive();
-    return true;
 }
 
 bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::quat& acRotation, const glm::vec3& acLinearVelocity,

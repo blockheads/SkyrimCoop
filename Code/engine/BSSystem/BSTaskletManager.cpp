@@ -1,4 +1,5 @@
 
+#include <BSSystem/BSTaskletManager.h>
 #include <base/threading/ThreadUtils.h>
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
@@ -7,12 +8,6 @@
 
 namespace
 {
-struct BSTaskletManager
-{
-    char pad0[0x30];
-    void* threadHandles[6];
-};
-
 void (*Construct_TaskletManager)(BSTaskletManager*);
 
 void Hook_Construct_TaskletManager(BSTaskletManager* apSelf)

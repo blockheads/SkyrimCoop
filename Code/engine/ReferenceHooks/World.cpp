@@ -2,6 +2,7 @@
 #include <animation/ReplayState.h>
 
 #include <References.h>
+#include <WorldCalls.h>
 #include <items/Overrides.h>
 #include <HiddenCopies.h>
 
@@ -21,6 +22,8 @@
 #include <Functions/Forms.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 
 
 namespace
@@ -145,7 +148,7 @@ struct RotateX : Hooks::Detour<19787>
         {
             const auto pActor = static_cast<Actor*>(apThis);
             // We don't allow remotes to move
-            if (pActor->GetExtension()->IsCopy())
+            if (ExtensionOf(*pActor)->IsCopy())
                 return;
         }
 
@@ -169,7 +172,7 @@ struct RotateY : Hooks::Detour<19788>
         {
             const auto pActor = static_cast<Actor*>(apThis);
             // We don't allow remotes to move
-            if (pActor->GetExtension()->IsCopy())
+            if (ExtensionOf(*pActor)->IsCopy())
                 return;
         }
 
@@ -194,7 +197,7 @@ struct RotateZ : Hooks::Detour<19789>
             const auto pActor = static_cast<Actor*>(apThis);
             // We don't allow remotes to move, but where we let the engine (a copy lying in its ragdoll: HookTransformDelta;
             // seated on a mount: its REFRSyncController 20318)
-            if (pActor->GetExtension()->IsCopy() && !ScopedReferencesOverride::IsOverriden() &&
+            if (ExtensionOf(*pActor)->IsCopy() && !ScopedReferencesOverride::IsOverriden() &&
                 !ReplayState::CopyTakesEnginePlace(false, pActor->extraData.Contains(ExtraDataType::Interaction),
                                                    pActor->actorState.GetSitSleepState()))
                 return;
@@ -298,21 +301,22 @@ Hooks::Initializer s_objectReferenceWorldHooks(
     });
 } // namespace
 
-void TESObjectREFR::SetRotation(float aX, float aY, float aZ) noexcept
+void WorldCalls::SetRotation(TESObjectREFR& aReference, float aX, float aY, float aZ) noexcept
 {
-    ::RotateX::Plain(this, aX);
-    ::RotateY::Plain(this, aY);
-    ::RotateZ::Plain(this, aZ);
+    ::RotateX::Plain(&aReference, aX);
+    ::RotateY::Plain(&aReference, aY);
+    ::RotateZ::Plain(&aReference, aZ);
 }
 
-void TESObjectREFR::LockChange() noexcept
+void WorldCalls::LockChange(TESObjectREFR& aReference) noexcept
 {
-    ::LockChange::Plain(this);
+    ::LockChange::Plain(&aReference);
 }
 
-bool TESObjectREFR::Activate(TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* aObjectToGet, int32_t aCount, char aDefaultProcessing) noexcept
+bool WorldCalls::Activate(TESObjectREFR& aReference, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* aObjectToGet, int32_t aCount,
+                          char aDefaultProcessing) noexcept
 {
     const ScopedActivateOverride _;
 
-    return ::Activate::Plain(this, apActivator, aUnk1, aObjectToGet, aCount, aDefaultProcessing);
+    return ::Activate::Plain(&aReference, apActivator, aUnk1, aObjectToGet, aCount, aDefaultProcessing);
 }

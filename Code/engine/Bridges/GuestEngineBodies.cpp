@@ -7,6 +7,7 @@
 #include <Bridges/ReferenceBodies.h>
 #include <ReferenceStates.h>
 #include <PlayerHands.h>
+#include <Bridges/BodyReads.h>
 #include <Havok/bhkCollision.h>
 #include <Actor.h>
 #include <Havok/Ragdoll.h>

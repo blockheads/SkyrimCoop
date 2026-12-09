@@ -18,7 +18,7 @@ struct ProcessResponse : Hooks::OnCopy<39643>
 {
     static uint64_t Hook(void* apThis, DialogueItem* apVoice, CopyRef aTalking, Actor* apTalkedTo, bool aUnk)
     {
-        if (aTalking->GetExtension()->IsPlayer())
+        if (ExtensionOf(*aTalking.Get())->IsPlayer())
             return 0;
         return Real(apThis, apVoice, aTalking.Get(), apTalkedTo, aUnk);
     }

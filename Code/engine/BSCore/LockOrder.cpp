@@ -4,10 +4,9 @@
 #include "BSCore/LockOrderHistory.h"
 #include "BSCore/LockOrderAttribution.h"
 
-#include <CrashHandler.h>
-#include <HeapHistory.h>
+#include <Hooks/Diagnostics.h>
 #include <ExtraData/ExtraDataList.h>
-#include <HotReload/Handoff.h>
+#include <Hooks/Handoff.h>
 #include <Hooks/SkseBranchPatch.h>
 
 #include <charconv>
@@ -120,7 +119,8 @@ void RememberPairStack(uint64_t aOuterCaller, uint64_t aInnerCaller)
         if (seen == 0 && slot.Key.compare_exchange_strong(seen, cKey, std::memory_order_acq_rel))
         {
             void* frames[cPairFrames];
-            slot.Count = static_cast<uint16_t>(CrashHandler::CaptureStack(frames, static_cast<int>(cPairFrames), 2));
+            const auto cCapture = HookDiagnostics::Get().CaptureStack; // called here: aSkip counts from this frame
+            slot.Count = static_cast<uint16_t>(cCapture ? cCapture(frames, static_cast<int>(cPairFrames), 2) : 0);
             for (uint16_t i = 0; i < slot.Count; ++i)
                 slot.Frames[i] = reinterpret_cast<uint64_t>(frames[i]);
             slot.Ready.store(true, std::memory_order_release);
@@ -346,7 +346,8 @@ void Report(uint64_t aPattern, std::string aMessage, const PairStack* apOtherSta
     if (cIndex < 64)
     {
         void* frames[32];
-        const int cCount = CrashHandler::CaptureStack(frames, 32, 1);
+        const auto cCapture = HookDiagnostics::Get().CaptureStack;
+        const int cCount = cCapture ? cCapture(frames, 32, 1) : 0;
         std::string stack;
         // Our frames above the engine's lock call are this checker itself.
         std::array<uintptr_t, 32> addresses{};
@@ -612,7 +613,7 @@ Hooks::Initializer s_lockOrderHooks([] {
     if (GetEnvironmentVariableA("SKYRIMCOOP_LOCKORDER", value, sizeof(value)) > 0 && value[0] == '0')
         return;
 
-    if (const auto cHandoff = CoopReload::TakeHandoff(cEdgesHandoffKey))
+    if (const auto cHandoff = Hooks::TakeHandoff(cEdgesHandoffKey))
     {
         uintptr_t address = 0;
         std::from_chars(cHandoff->data(), cHandoff->data() + cHandoff->size(), address);
@@ -625,7 +626,7 @@ Hooks::Initializer s_lockOrderHooks([] {
     if (!s_edges)
         return;
     Hooks::AtUnload([] {
-        CoopReload::HandOff(cEdgesHandoffKey, std::to_string(reinterpret_cast<uintptr_t>(s_edges)));
+        Hooks::HandOff(cEdgesHandoffKey, std::to_string(reinterpret_cast<uintptr_t>(s_edges)));
     });
 
     ModuleRange(GetModuleHandleW(nullptr), s_engineBase, s_engineEnd);
@@ -690,7 +691,8 @@ void LogHeldLocks() noexcept
                           cNow - cHeld.SinceMs, FormatAddress(cHeld.Caller), uint32_t(pWords[0]), uint32_t(pWords[1]));
             // A lock waited for in freed memory: who freed it.
             if (!cHeld.Acquired)
-                HeapHistory::Explain("waited lock", reinterpret_cast<uintptr_t>(cHeld.Lock));
+                if (const auto cExplain = HookDiagnostics::HeapOf().Explain)
+                    cExplain("waited lock", reinterpret_cast<uintptr_t>(cHeld.Lock));
         }
     }
     spdlog::error("LockOrder: (end of held locks; {} edges, {} reports)", s_edgeCount.load(), s_reportCount.load());

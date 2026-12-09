@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Havok/bhkCollision.h>
-#include <Structs/BodyFrame.h>
 
 #include <optional>
 #include <vector>
@@ -55,7 +54,3 @@ static_assert(offsetof(hkbRagdollDriver, ragdoll) == 0x88);
 static_assert(offsetof(hkbRagdollDriver, character) == 0x80);
 static_assert(offsetof(hkbRagdollDriver, isEnabled) == 0xC6);
 static_assert(offsetof(hkbRagdollDriver, allBonesKeyframed) == 0xCB);
-
-// A copy holding its pose takes no graph update, so nothing drives its ragdoll: its limbs would fall.
-void HoldCopyRagdollStill(const Actor& aCopy) noexcept;
-void QueueCopyBodyFrame(uint32_t aFormId, const BodyFrame& acFrame, bool aPlace, bool aRest = false) noexcept;

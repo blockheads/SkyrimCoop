@@ -1,4 +1,5 @@
 #include <Primitives.h>
+#include <NetImmerse/BSPortalGraphEntry.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
@@ -20,31 +21,6 @@
 
 namespace
 {
-struct RoomList // BSTArray<NiPointer<BSMultiBoundRoom>>
-{
-    NiRefObject** pData;
-    uint32_t Capacity;
-    uint32_t Pad;
-    uint32_t Size;
-};
-
-} // namespace
-
-struct BSPortalGraphEntry
-{
-    void* pVTable;
-    uint32_t RefCount;
-    uint32_t Pad;
-    void* pPortalGraph;    // 10
-    RoomList Rooms;        // 18 multiBoundRoomAccumList
-    NiRefObject* pRoot;    // 30 multiBoundRoomRoot
-};
-
-namespace
-{
-static_assert(offsetof(BSPortalGraphEntry, Rooms) == 0x18 && offsetof(BSPortalGraphEntry, pRoot) == 0x30);
-static_assert(offsetof(RoomList, Size) == 0x10);
-
 constexpr size_t cPortalGraph = 0x228;        // ShadowSceneNode::portalGraph (CommonLibSSE)
 constexpr size_t cCameraEntry = 0x30190;      // the accumulating culler's BSPortalGraphEntry (TES::sub_13408)
 

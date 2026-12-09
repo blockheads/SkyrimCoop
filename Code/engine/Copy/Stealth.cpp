@@ -1,5 +1,4 @@
 // A copy's stealth: what it detects and the noise it makes come from its owner's game.
-#include <ActorExtension.h>
 #include <References.h>
 #include <Misc/ActorKnowledge.h>
 #include <Crime.h>
@@ -8,6 +7,8 @@
 #include <Hooks/Sides.h>
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
+#include <PlayerCharacter.h>
+#include <ActorExtension.h>
 
 namespace
 {
@@ -22,7 +23,7 @@ struct SetDetectionState : Hooks::Detour<42704>
         if (apState && pTarget && cWitness && std::holds_alternative<CopyRef>(*cWitness))
         {
             auto& state = *apState;
-            const auto cPass = DetectionRules::CopySees(pTarget->GetExtension()->IsLocalPlayer(), {state.Level, state.LineOfSight, state.Seen, state.Unk16});
+            const auto cPass = DetectionRules::CopySees(ExtensionOf(*pTarget)->IsLocalPlayer(), {state.Level, state.LineOfSight, state.Seen, state.Unk16});
             state.Level = cPass.Level;
             state.LineOfSight = cPass.LineOfSight;
             state.Seen = cPass.Seen;

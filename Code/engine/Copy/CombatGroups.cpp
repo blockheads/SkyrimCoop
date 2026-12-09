@@ -88,7 +88,7 @@ CombatGroup* OwnersGroup(uint64_t aKey) noexcept
     auto& holders = cIt->second;
     std::erase_if(holders, [aKey](uint32_t aFormId) {
         Actor* pActor = ActorById(aFormId);
-        return !pActor || !pActor->GetExtension()->IsCopy() || pActor->GetExtension()->OwnerCombatGroup != aKey ||
+        return !pActor || !ExtensionOf(*pActor)->IsCopy() || ExtensionOf(*pActor)->OwnerCombatGroup != aKey ||
                !GroupOf(*pActor);
     });
     return holders.empty() ? nullptr : GroupOf(*ActorById(holders.front()));
@@ -98,7 +98,7 @@ void Stop(Actor& aCopy) noexcept
 {
     ENGINE_FUNCTION(s_stopCombat, 38566);
     s_stopCombat(&aCopy);
-    aCopy.GetExtension()->OwnerCombatGroup = 0;
+    ExtensionOf(aCopy)->OwnerCombatGroup = 0;
 }
 
 std::vector<uint32_t> TargetsOf(CombatGroup& aGroup) noexcept
@@ -117,11 +117,11 @@ struct StopCombat : Hooks::OnCopy<38566>
 {
     static void Hook(CopyRef aCopy)
     {
-        const bool cHeld = !s_holding && aCopy->pCombatController && aCopy->GetExtension()->OwnerCombatGroup;
+        const bool cHeld = !s_holding && aCopy->pCombatController && ExtensionOf(*aCopy.Get())->OwnerCombatGroup;
         Real(aCopy.Get());
         if (!cHeld)
             return;
-        aCopy->GetExtension()->OwnerCombatGroup = 0;
+        ExtensionOf(*aCopy.Get())->OwnerCombatGroup = 0;
         World::Post(CopyCombatStoppedEvent{aCopy->formID});
     }
 };
@@ -216,7 +216,7 @@ bool HeldByOwners(const CombatGroup& acGroup) noexcept
     {
         // A member taken for a kill move stays its owner's fight's (KillHeld): the rest are not pruned meanwhile.
         auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle(cMember.hMember.handle.iBits));
-        const auto* pExtension = pActor ? pActor->GetExtension() : nullptr;
+        const auto* pExtension = pActor ? ExtensionOf(*pActor) : nullptr;
         if (!pExtension || !(pExtension->IsCopy() || pExtension->KillHeld.load(std::memory_order_acquire)))
             return false;
     }
@@ -243,7 +243,7 @@ std::vector<uint32_t> PlayerFoes(Actor& aPlayer) noexcept
             if (auto* pMember = Cast<Actor>(TESObjectREFR::GetByHandle(cMember.hMember.handle.iBits)))
             {
                 members.push_back(pMember->formID);
-                mirrorsFoes |= CopyCombat::HoldsPlayerFoes(pMember->GetExtension()->OwnerCombatGroup);
+                mirrorsFoes |= CopyCombat::HoldsPlayerFoes(ExtensionOf(*pMember)->OwnerCombatGroup);
             }
         if (!mirrorsFoes)
             foes.insert(foes.end(), members.begin(), members.end());
@@ -257,7 +257,7 @@ void Hold(Actor& aCopy, const CopyCombatFields& acFields) noexcept
     CombatManager* pManager = CombatManager::Get();
     if (!pManager)
         return;
-    auto* pExtension = aCopy.GetExtension();
+    auto* pExtension = ExtensionOf(aCopy);
     Actor* pFirstTarget = ActorById(acFields.TargetId);
     for (size_t i = 0; !pFirstTarget && i < acFields.GroupTargetIds.size(); ++i)
         pFirstTarget = ActorById(acFields.GroupTargetIds[i]);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Havok/bhkCollision.h>
+#include <physics/BodyRead.h>
 #include <Structs/BodyFrame.h>
 
 #include <optional>

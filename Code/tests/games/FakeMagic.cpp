@@ -60,7 +60,7 @@
 #include <scripts/CallEndedEvent.h>
 #include <scripts/RoutedCallEvent.h>
 #include <core/PlayerProgressEvent.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <animation/ActorStateRules.h>
 #include <animation/ReplayState.h>
 #include <travel/RemoveWaypointEvent.h>

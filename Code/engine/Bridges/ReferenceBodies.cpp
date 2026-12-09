@@ -5,6 +5,7 @@
 #include <TESObjectREFR.h>
 
 #include <algorithm>
+#include <Bridges/BodyReads.h>
 
 namespace ReferenceBodies
 {

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Primitives.h>
-#include <physics/BodyRead.h>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
@@ -188,8 +187,8 @@ constexpr float cHavokToGame = 1.f / 0.0142875f;
 // for it (a keyframed body's collision object has it off: 78182).
 void FollowBody(bhkNiCollisionObject& aCollision) noexcept;
 
-// A rigid body's read (sync/physics/BodyRead.h), under its world's read lock.
-[[nodiscard]] bool ReadBody(const bhkWorldObject& acBody, BodyRead& aRead) noexcept;
+// The physics world it is in (hkpWorld::userData), null out of one.
+[[nodiscard]] bhkWorld* WorldOf(const hkpRigidBody& acBody) noexcept;
 
 // Put there exactly, keyframed unless aSimulated (a ragdoll keeps its dynamic motion), moving so: its own
 // SetPositionAndRotation (78082, which takes the lock), then 78089, 78090. Each frame for a body played back: a

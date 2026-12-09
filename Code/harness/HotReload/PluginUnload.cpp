@@ -6,7 +6,7 @@
 #include <core/FormIdComponent.h>
 #include <core/RemoteComponent.h>
 #include <TestHarness/TestHarness.h>
-#include <References.h>
+#include <ExActor.h>
 #include <ports/IActorBridge.h>
 #include <Bridges/PapyrusService.h>
 

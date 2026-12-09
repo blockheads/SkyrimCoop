@@ -7,6 +7,7 @@
 #include <HookSwitch.h>
 #include <Functions/References.h>
 #include <Functions/World.h>
+#include <TimeCalls.h>
 
 
 namespace
@@ -76,9 +77,9 @@ Sky* Sky::Get() noexcept
     return skyGet.Get()();
 }
 
-void Sky::FadeTo(TESWeather* apWeather, bool aOverride) noexcept
+void TimeCalls::FadeTo(Sky& aSky, TESWeather* apWeather, bool aOverride) noexcept
 {
-    ::SetWeather::Plain(this, apWeather, aOverride, false);
+    ::SetWeather::Plain(&aSky, apWeather, aOverride, false);
 }
 
 void Sky::ReleaseWeatherOverride() noexcept

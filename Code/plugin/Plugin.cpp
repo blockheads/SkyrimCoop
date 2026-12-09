@@ -25,6 +25,12 @@
 
 #include <NvidiaUtil.h>
 #include <Hooks/Initializer.h>
+#include <Bridges/BridgeTrail.h>
+#include <Hooks/Diagnostics.h>
+#include <Hooks/UiCallbacks.h>
+#include <CrashHandler.h>
+#include <HeapHistory.h>
+#include <Ui/UiInput.h>
 
 Plugin::Plugin()
 {
@@ -104,6 +110,37 @@ void Plugin::Update()
 
 namespace
 {
+RenderSystemD3D11* s_pRenderer = nullptr;
+
+// What our hooks and bridges call of the plugin's (its diagnostics, its UI): set before any hook is installed.
+void ConnectHooks() noexcept
+{
+    BridgeTrail::SetRecorder(&Breadcrumbs::Record);
+    HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,
+                          .SetHangDiagnostic = &CrashHandler::SetHangDiagnostic,
+                          .SetSpinLockWait = &CrashHandler::SetSpinLockWait},
+                         {.Start = &HeapHistory::Start,
+                          .OnAllocate = &HeapHistory::OnAllocate,
+                          .OnFree = &HeapHistory::OnFree,
+                          .DoubleFree = &HeapHistory::DoubleFree,
+                          .Quarantine = &HeapHistory::Quarantine,
+                          .TakeEvicted = &HeapHistory::TakeEvicted,
+                          .GuardAllocate = &HeapHistory::GuardAllocate,
+                          .GuardedSize = &HeapHistory::GuardedSize,
+                          .GuardFree = &HeapHistory::GuardFree,
+                          .Explain = &HeapHistory::Explain});
+    UiCallbacks::Set({.AttachRenderer = [](IDXGISwapChain* apSwapChain, bool aArrangeWindows) -> bool
+                      {
+                          s_pRenderer = World::Get().ctx().find<RenderSystemD3D11>();
+                          if (s_pRenderer)
+                              s_pRenderer->OnDeviceCreation(apSwapChain, aArrangeWindows);
+                          return s_pRenderer != nullptr;
+                      },
+                      .Render = [] { s_pRenderer->OnRender(); },
+                      .CursorDisplay = [] { s_pRenderer->OnCursorDisplay(); },
+                      .TakeInput = &UiInput::Take});
+}
+
 // SKYRIMCOOP_PROBE=13408,36559: engine functions (Address Library IDs) whose calls leave crash
 // breadcrumbs ("probe:13408": calls, when, thread, first argument), to see whether and in what order
 // the engine ran them before a crash. No code change per investigation.
@@ -134,6 +171,7 @@ void Plugin::InstallHooks()
 {
     // Before any hook is added: each is wrapped so that its calls leave crash breadcrumbs.
     Hooks::SetHookObserver(&Breadcrumbs::RecordHook, &Breadcrumbs::ObservesHook);
+    ConnectHooks();
     Hooks::Initializer::RunAll();
     InstallProbes();
 }

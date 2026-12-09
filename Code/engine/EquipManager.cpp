@@ -1,5 +1,6 @@
 #include <Interface/ItemMenuWatch.h>
 #include <EquipManager.h>
+#include <ItemCalls.h>
 #include <Hooks/Sides.h>
 #include <References.h>
 #include <WornStacks.h>
@@ -65,8 +66,6 @@ void* EquipManager::Equip(Actor* apActor, TESForm* apItem, ExtraDataList* apExtr
 {
     ENGINE_FUNCTION(s_equipFunc, 38894);
 
-    const ScopedEquipOverride equipOverride;
-
     spdlog::debug("Call Actor[{:X}]::Equip(), item id: {:X}, extra data? {}, count: {}", apActor->formID, apItem->formID, apExtraDataList != nullptr, aCount);
 
     return s_equipFunc(this, apActor, apItem, apExtraDataList, aCount, apSlot, abQueueEquip, abForceEquip, abPlaySound, abApplyNow);
@@ -75,8 +74,6 @@ void* EquipManager::Equip(Actor* apActor, TESForm* apItem, ExtraDataList* apExtr
 void* EquipManager::UnEquip(Actor* apActor, TESForm* apItem, ExtraDataList* apExtraDataList, int aCount, TESForm* apSlot, bool abQueueEquip, bool abForceEquip, bool abPlaySound, bool abApplyNow, TESForm* apSlotToReplace)
 {
     ENGINE_FUNCTION(s_unequipFunc, 38901);
-
-    const ScopedEquipOverride equipOverride;
 
     spdlog::debug("Call Actor[{:X}]::UnEquip(), item id: {:X}, extra data? {}, count: {}", apActor->formID, apItem->formID, apExtraDataList != nullptr, aCount);
 
@@ -87,8 +84,6 @@ void* EquipManager::EquipSpell(Actor* apActor, TESForm* apSpell, uint32_t aSlotI
 {
     ENGINE_FUNCTION(s_equipFunc, 38896);
 
-    const ScopedEquipOverride equipOverride;
-
     return s_equipFunc(this, apActor, apSpell, aSlotId);
 }
 
@@ -96,16 +91,12 @@ void* EquipManager::UnEquipSpell(Actor* apActor, TESForm* apSpell, uint32_t aSlo
 {
     ENGINE_FUNCTION(s_unequipFunc, 38903);
 
-    const ScopedEquipOverride equipOverride;
-
     return s_unequipFunc(this, apActor, apSpell, aSlotId);
 }
 
 void* EquipManager::EquipShout(Actor* apActor, TESForm* apShout)
 {
     ENGINE_FUNCTION(s_equipFunc, 38897);
-
-    const ScopedEquipOverride equipOverride;
 
     return s_equipFunc(this, apActor, apShout);
 }
@@ -116,8 +107,6 @@ void* EquipManager::UnEquipShout(Actor* apActor, TESForm* apShout)
     // by slot (left, right, voice) and takes the slot as a fourth argument.
     ENGINE_FUNCTION(s_unequipFunc, 38904);
 
-    const ScopedEquipOverride equipOverride;
-
     return s_unequipFunc(this, apActor, apShout);
 }
 
@@ -127,7 +116,6 @@ void EquipManager::UnequipAll(Actor* apActor)
 
     if (!apActor)
         return;
-    const ScopedEquipOverride equipOverride;
     s_unequipAll(this, apActor); // through UnequipAllHook
 }
 
@@ -186,7 +174,7 @@ struct UnequipAll : Hooks::Detour<38899>
         spdlog::warn("UnequipAll {:X}: worn stacks stayed", apActor->formID);
         for (uint32_t hand = 0; hand < 2; ++hand)
             if (TESForm* pHeld = apActor->currentProcess->equippedObject[hand]; pHeld && pHeld->formType == FormType::Spell)
-                apThis->UnEquipSpell(apActor, pHeld, hand);
+                ItemCalls::UnEquipSpell(*apThis, apActor, pHeld, hand);
     }
 };
 

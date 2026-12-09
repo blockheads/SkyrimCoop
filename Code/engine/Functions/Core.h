@@ -50,10 +50,7 @@ struct ArrayView;
 }
 struct PathingRequest;
 struct ProcessLists;
-namespace QuestEvents
-{
 struct ObjectiveEvent;
-}
 struct QuestStatusEvent;
 struct Script;
 struct ShadowSceneNode;
@@ -102,7 +99,7 @@ ENGINE_SIGNATURE(23526, void(uint32_t, Actor*, Actor*, float*)); // ApplyPerkEnt
 ENGINE_SIGNATURE(23607, TESForm*()); // GetLeftHandSlot
 ENGINE_SIGNATURE(23608, TESForm*()); // GetRightHandSlot
 ENGINE_SIGNATURE(23933, void(TESQuest::Objective*, uint32_t aState)); // BGSQuestObjective::SetState
-ENGINE_SIGNATURE(23951, EventDispatcher<QuestEvents::ObjectiveEvent> * ()); // ObjectiveState::GetEventSource
+ENGINE_SIGNATURE(23951, EventDispatcher<ObjectiveEvent> * ()); // ObjectiveState::GetEventSource
 ENGINE_SIGNATURE(24602, TESIdleForm*(void* apSelector, BGSActionData* apData)); // coop_PickIdleForAction
 ENGINE_SIGNATURE(25196, EventDispatcher<QuestStatusEvent>*()); // QuestStatus::GetEventSource
 ENGINE_SIGNATURE(25925, SwingCollector*(int, bool));

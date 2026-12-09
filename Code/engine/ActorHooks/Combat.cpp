@@ -10,6 +10,7 @@
 #include <HookSwitch.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
+#include <ActorExtension.h>
 
 namespace
 {
@@ -29,7 +30,7 @@ struct DealDamage : Hooks::OnOwned<38627>
 {
     static void Hook(OwnedRef aOwned, Actor* apTarget, void* apArrow, bool aLeftHand)
     {
-        if (apTarget && ReplayState::CancelledBlow(World::FrameTick() < aOwned->GetExtension()->ClashUntil))
+        if (apTarget && ReplayState::CancelledBlow(World::FrameTick() < ExtensionOf(*aOwned.Get())->ClashUntil))
         {
             spdlog::debug("{:X}'s blow on {:X} dropped: its pair yielded", aOwned->formID, apTarget->formID);
             return;

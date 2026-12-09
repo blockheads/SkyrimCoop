@@ -29,7 +29,7 @@
 #include <scripts/CallEndedEvent.h>
 #include <scripts/RoutedCallEvent.h>
 #include <core/PlayerProgressEvent.h>
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 #include <travel/RemoveWaypointEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <time/TimeScaleEvent.h>

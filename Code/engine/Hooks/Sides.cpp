@@ -5,7 +5,7 @@
 
 std::optional<ActorSide> SideOf(Actor* apActor) noexcept
 {
-    const auto* pExtension = apActor ? apActor->GetExtension() : nullptr;
+    const auto* pExtension = apActor ? ExtensionOf(*apActor) : nullptr;
     if (!pExtension)
         return std::nullopt;
     if (pExtension->IsCopy())

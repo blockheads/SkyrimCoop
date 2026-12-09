@@ -4,6 +4,7 @@
 #include "TestHarness/Commands.h"
 
 #include <CrashHandler.h>
+#include <Bridges/BodyReads.h>
 #include <Havok/bhkCollision.h>
 #include <NetImmerse/NiNode.h>
 #include <TESObjectREFR.h>

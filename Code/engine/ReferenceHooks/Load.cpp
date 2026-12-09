@@ -5,6 +5,8 @@
 #include <References.h>
 #include <GuestNpcs.h>
 #include <Functions/References.h>
+#include <CharacterCalls.h>
+#include <PlayerCharacter.h>
 
 // QueuedReference (QueuedActor, QueuedPlayer...): one 3D load job of TESQueuedHandles (QueueReference 13057).
 struct QueuedReference
@@ -23,7 +25,7 @@ struct Load3D : Hooks::Detour<19727>
 {
     static NiAVObject* Hook(TESObjectREFR* apThis, bool aBackground)
     {
-        if (GuestNpcs::Session() && apThis->formType == Actor::Type && static_cast<Actor*>(apThis)->RefuseHeld3D())
+        if (GuestNpcs::Session() && apThis->formType == Actor::Type && CharacterCalls::RefuseHeld3D(*static_cast<Actor*>(apThis)))
             return nullptr;
         return Real(apThis, aBackground);
     }
@@ -34,7 +36,7 @@ __declspec(noinline) static void EndHeldLoad(uint32_t aHandle)
 {
     if (GuestNpcs::Session())
         if (auto* pActor = Cast<Actor>(TESObjectREFR::GetByHandle(aHandle)))
-            pActor->FinishLoad3D();
+            CharacterCalls::FinishLoad3D(*pActor);
 }
 
 struct FinishLoad3D : Hooks::Detour<13022>

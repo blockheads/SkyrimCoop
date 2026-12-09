@@ -1,6 +1,6 @@
 #include <scripts/PartyRules.h>
 
-#include <core/EngineNames.h>
+#include <EngineNames.h>
 
 namespace PartyRules
 {

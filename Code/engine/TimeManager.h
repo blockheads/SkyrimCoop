@@ -9,9 +9,6 @@ struct TimeData
     // GameYear to TimeScale below: the engine looks them up by these ids (Calendar::Calendar, 36289).
     static bool IsCalendarGlobal(uint32_t aFormId) noexcept { return aFormId >= 0x35 && aFormId <= 0x3A; }
 
-    // Runs the clock aGameHours on as a wait does (Calendar::Update 36291): date, days passed, Days Passed stat.
-    void Advance(float aGameHours) noexcept;
-
     char pad0[0x8];            // 0x0000
     TESGlobal* GameYear;       // 0x0008
     TESGlobal* GameMonth;      // 0x0010

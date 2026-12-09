@@ -9,7 +9,6 @@
 #include <Magic/MagicSystem.h>
 #include <Magic/MagicCaster.h>
 #include <Magic/MagicTarget.h>
-#include <Structs/Inventory.h>
 #include <ExtraData/ExtraDataList.h>
 
 struct TESWorldSpace;
@@ -65,21 +64,8 @@ struct TESObjectREFR : TESForm
     // A reference not in memory, read from its plugin as a quest's alias fill reads one (the promote task's list,
     // 15328: its cell indoors, or its worldspace and grid cell outdoors), kept persistent for apOwner. Null if none.
     static TESObjectREFR* LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, int16_t aGridX, int16_t aGridY, TESForm* apOwner) noexcept;
-    // Off: a reference placed with a leveled base (ExtraLeveledItemBase, XLIB) keeps its placeholder when its cell
-    // loads (the pick, 20232, skipped), its base coming from the host's pick.
-    static void SetPicksLeveledBases(bool aPicks) noexcept;
-    // Off: a container menu's take or store is proposed to the host (ContainerTransfers) instead of moved here.
-    static void SetMovesContainerItems(bool aMoves) noexcept;
     static uint32_t* GetNullHandle() noexcept;
 
-    static void GetItemFromExtraData(Inventory::Entry& arEntry, ExtraDataList* apExtraDataList) noexcept;
-    // A new list with the item's extra data, none without any; aCounted: holding its count too, for an add.
-    // The carried stack like acEntry (its extra data, worn or not; ItemChanges::FindStack): its own list, which a
-    // removal names. None for a plain entry or no such stack.
-    ExtraDataList* FindCarriedStack(TESBoundObject& aObject, const Inventory::Entry& acEntry) noexcept;
-    static ExtraDataList* GetExtraDataFromItem(const Inventory::Entry& arEntry, bool aCounted = false) noexcept;
-    // The item's extra data (enchantment, charge, poison, tempering, soul, name) onto a list: a loose item's own.
-    static void SetItemExtraData(ExtraDataList& aList, const Inventory::Entry& acEntry) noexcept;
 
     virtual void sub_3B();
     virtual void sub_3C();
@@ -179,8 +165,6 @@ struct TESObjectREFR : TESForm
     virtual void sub_9A();
     virtual void sub_9B();
 
-    void SetRotation(float aX, float aY, float aZ) noexcept;
-
     BSPointerHandle<TESObjectREFR> GetHandle() const noexcept;
     // GetDisplayFullName (19781): its name with this reference's override (ExtraTextDisplayData), never null.
     const char* GetDisplayFullName() noexcept;
@@ -192,20 +176,10 @@ struct TESObjectREFR : TESForm
     Lock* GetLock() const noexcept;
     TESContainer* GetContainer() const noexcept;
     int64_t GetItemCountInInventory(TESForm* apItem) const noexcept;
-    // How many of the item it holds, as the menus count (engine/ContainerCount.h, not 16108); none for no container or item.
-    std::optional<int32_t> GetContainerCount(TESBoundObject* apItem) const noexcept;
-    // Adds or removes the difference to hold that many, past our inventory hooks; false for no container or item.
-    bool SetContainerCount(TESBoundObject* apItem, int32_t aCount) noexcept;
-    // Every item it holds and how many: its base container's (leveled lists aside: rolled into the changes) and its
-    // changes'. Rolls nothing.
-    [[nodiscard]] std::vector<std::pair<TESBoundObject*, int32_t>> GetContainerItems() const noexcept;
     // Its base container's leveled entries (rolled when first needed).
     [[nodiscard]] uint32_t CountLeveledEntries() const noexcept;
     // Rolls its leveled entries as opening it does (InitInventoryIfRequired 16038); false for none to roll.
     bool InitInventoryIfRequired() noexcept;
-    // Its base swapped (SetObjectReference, virtual 0x84) and recorded as the engine's pick records it (0x80), unless
-    // temporary (BaseChange.h); a loaded, enabled reference's 3D loaded again for it.
-    void SetBaseObject(TESBoundObject* apBase) noexcept;
     TESObjectCELL* GetParentCellEx() const noexcept;
 
     // The seed of its selected graph's random picks (hkbBehaviorGraph's generator); 0 with no graph.
@@ -220,13 +194,9 @@ struct TESObjectREFR : TESForm
     bool LoadGraphs(const std::string& acGraphs) const noexcept;
     // An actor's, with its state flags.
     bool SaveAnimationGraphState(std::string& aState) const noexcept;
-    bool LoadAnimationGraphState(const std::string& acState) const noexcept;
-    // That state's actor state words alone: a copy whose graph is its stream's.
-    bool LoadGraphStateFlags(const std::string& acState) const noexcept;
     uint32_t GetAnimationVariableInt(BSFixedString* apVariableName) noexcept;
 
     void RemoveAllItems() noexcept;
-    std::vector<uint32_t> RemoveNonQuestItems(Inventory& aCurrentInventory) noexcept;
     void Delete() const noexcept;
     void MoveTo(TESObjectCELL* apCell, const NiPoint3& acPosition) const noexcept;
     // Places it on one axis ('X', 'Y', 'Z') with its 3D and collision, as the console's SetPos and Papyrus'
@@ -257,12 +227,7 @@ struct TESObjectREFR : TESForm
     // sitting (17420 stands it up instead).
     [[nodiscard]] std::string PickActivatorFurnitureEvent(Actor& aActivator, bool aDefaultProcessingOnly) noexcept;
 
-    bool Activate(TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* aObjectToGet, int32_t aCount, char aDefaultProcessing) noexcept;
-
     Lock* CreateLock() noexcept;
-    void LockChange() noexcept;
-    // Locks (at that level) or unlocks it and records the change, without raising LockChangeEvent.
-    bool SetLockState(bool aLocked, uint8_t aLockLevel) noexcept;
     // BGSOpenCloseForm::SetOpenState (14287): a door or container opened or closed, at once with aSnap.
     bool SetOpenState(bool aOpen, bool aSnap) noexcept;
 
@@ -271,12 +236,7 @@ struct TESObjectREFR : TESForm
     void Reload3D() noexcept;
     OpenState GetOpenState() noexcept;
 
-    Inventory GetInventory() const noexcept;
-    Inventory GetInventory(const std::function<bool(TESForm&)>& aFilter) const noexcept;
 
-    void SetInventory(const Inventory& aInventory) noexcept;
-    void SetInventoryRetainingQuestItems(Inventory& aCurrentInventory, const Inventory& acSourceInventory) noexcept;
-    void AddOrRemoveItem(const Inventory::Entry& arEntry, bool aIsSettingInventory = false) noexcept;
     void UpdateItemList(TESForm* pUnkForm) noexcept;
 
     BSHandleRefObject handleRefObject;

@@ -9,6 +9,7 @@
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Core.h>
+#include <ItemCalls.h>
 
 namespace
 {
@@ -34,7 +35,7 @@ Hooks::Initializer s_leveledItemsHooks(
     });
 } // namespace
 
-void ExtraContainerChanges::Data::SetRollsWorldContainers(bool aRolls) noexcept
+void ItemCalls::SetRollsWorldContainers(bool aRolls) noexcept
 {
     s_rollsWorldContainers.store(aRolls, std::memory_order_relaxed);
 }

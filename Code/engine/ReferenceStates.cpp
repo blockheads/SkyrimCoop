@@ -23,6 +23,7 @@
 #include <ExtraData/ExtraTeleport.h>
 #include <Functions/Forms.h>
 #include <Functions/References.h>
+#include <WorldCalls.h>
 
 namespace ReferenceStates
 {
@@ -74,7 +75,7 @@ bool ReadLock(const TESObjectREFR& acObject, uint32_t, ObjectChange& aChange) no
 
 bool ApplyLock(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
 {
-    return aObject.SetLockState((acChange.Value & kLocked) != 0, static_cast<uint8_t>(acChange.Value & 0xFF));
+    return WorldCalls::SetLockState(aObject, (acChange.Value & kLocked) != 0, static_cast<uint8_t>(acChange.Value & 0xFF));
 }
 
 bool IsOpen(const TESObjectREFR& acObject) noexcept
@@ -204,7 +205,7 @@ bool ApplyBase(TESObjectREFR& aObject, const ObjectChange& acChange) noexcept
     if (!pBase)
         return false;
     if (aObject.baseForm != pBase)
-        aObject.SetBaseObject(pBase);
+        WorldCalls::SetBaseObject(aObject, pBase);
     return true;
 }
 

@@ -3,21 +3,22 @@
 #include <Copy/Rows.h>
 
 #include <Actor.h>
+#include <ActorStateCalls.h>
 #include <actorstate/FactionsChangeEvent.h>
-#include <Breadcrumbs.h>
+#include <Bridges/BridgeTrail.h>
 #include <Structs/Factions.h>
 
 namespace
 {
 Factions ReadFactions(OwnedRef aOwner)
 {
-    return aOwner->GetFactions();
+    return ActorStateCalls::GetFactions(*aOwner.Get());
 }
 
 Applied ApplyFactions(CopyRef aCopy, const Factions& acFactions)
 {
-    Breadcrumbs::Record("SetActorFactions", aCopy->formID);
-    aCopy->SetFactions(acFactions);
+    BridgeTrail::Record("SetActorFactions", aCopy->formID);
+    ActorStateCalls::SetFactions(*aCopy.Get(), acFactions);
     return Applied::Done;
 }
 
