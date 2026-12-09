@@ -152,6 +152,22 @@ constexpr bool ClipKills(bool aHoldHeld, uint32_t aDeferredKills) noexcept
 {
     return aHoldHeld && aDeferredKills > 1;
 }
+// The holder's game killed this game's actor (NotifyHoldKill). In its kill move the word ends it; one whose half has
+// not played yet waits, and its own clip kills it; the hold over with it still alive, the word does.
+enum class WordKill : uint8_t
+{
+    kNow,
+    kWait,
+    kNever,
+};
+constexpr WordKill WordKills(bool aDead, bool aInKillMove, bool aWaited, bool aHoldLive) noexcept
+{
+    if (aDead)
+        return WordKill::kNever;
+    if (aInKillMove)
+        return aWaited ? WordKill::kWait : WordKill::kNow;
+    return aHoldLive ? WordKill::kWait : WordKill::kNow;
+}
 // A kill move on an actor of another game is held through the host (HostHolds; one-simulator.md piece 4b): what a
 // game knows of the hold of the pair a copy replays.
 enum class HoldAnswer : uint8_t

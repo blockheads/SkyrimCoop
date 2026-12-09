@@ -8,7 +8,8 @@
 struct HoldService;
 
 // The guard over a hold (HoldService::Borrow, Adopt): an action of this game's actor on actors it does not own,
-// begun at once. Whoever holds it reads its state; letting it go gives its members back.
+// begun at once. While held nobody else holds its members, a member's copy killed here is dead on every game, and
+// its ragdoll is this game's. Letting it go gives its members back, once such a ragdoll rests: nothing else to do.
 class Hold
 {
 public:
@@ -72,6 +73,7 @@ private:
         uint32_t ForId{};
         uint64_t Tick{};
         std::vector<Target> Targets;
+        std::vector<uint32_t> Killed; // members whose copy died here: the host told, their ragdoll this game's
         uint32_t HoldId{};
         Hold::State Current{};
         uint8_t Reason{};

@@ -46,6 +46,9 @@ private:
     void TakeMember(const Payloads::HoldMember& acMember, const NotifyHold& acHold) noexcept;
     void OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
+    // The holder's game killed this game's actor: it dies here by that word (ReplayState::WordKills).
+    void OnHoldKill(const NotifyHoldKill& acMessage) noexcept;
+    void RunWords() noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
 
     struct Held
@@ -75,6 +78,19 @@ private:
     // The actor is held here under that hold.
     [[nodiscard]] bool HeldIn(uint32_t aSessionId, uint32_t aHoldId) const noexcept;
     void Return(Hold::Record& aRecord) noexcept;
+    // Its feature let it go: its members go back now, or once the ragdolls it took rest.
+    void LetGo(Hold::Record& aRecord) noexcept;
+    // A member's copy dies by its own clip here while held (ReplayState::ClipKills).
+    void DiesHere(const Hold::Record& acRecord, bool aSet) noexcept;
+    // A member's copy died here: the host is told, and its ragdoll is this game's.
+    void RunDeaths(Hold::Record& aRecord) noexcept;
+    [[nodiscard]] bool Settled(const Hold::Record& acRecord) const noexcept;
+    struct Word
+    {
+        uint32_t VictimId{};
+        uint32_t KillerId{};
+        bool Waited{};
+    };
     [[nodiscard]] entt::entity EntityOf(uint32_t aSessionId) const noexcept;
 
     World& m_world;
@@ -83,5 +99,6 @@ private:
     std::unordered_map<uint32_t, Held> m_held;
     std::vector<Pending> m_giveBacks;
     std::vector<HoldRecord> m_holds;
+    std::vector<Word> m_words; // kill words for this game's actors, waiting on their own clips
     std::vector<entt::scoped_connection> m_connections;
 };

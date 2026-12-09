@@ -213,3 +213,18 @@ TEST_CASE("A copy's counted kill runs only in a kill move this game holds the ho
     CHECK_FALSE(ReplayState::ClipKills(true, 0));
     CHECK_FALSE(ReplayState::ClipKills(false, 2)); // no hold: it dies with its owner
 }
+
+TEST_CASE("The holder's word kills its victim on its own game unless its own clip still will", "[animation][kill-move]")
+{
+    using ReplayState::WordKill;
+    using ReplayState::WordKills;
+    CHECK(WordKills(true, true, false, true) == WordKill::kNever);
+    // In its kill move as the word comes: ended by it.
+    CHECK(WordKills(false, true, false, true) == WordKill::kNow);
+    // Its half not played yet (crossed kill moves): the word waits, and its own clip kills it.
+    CHECK(WordKills(false, false, false, true) == WordKill::kWait);
+    CHECK(WordKills(false, true, true, true) == WordKill::kWait);
+    // Its half never played, or left it alive: the word kills it once the hold is over.
+    CHECK(WordKills(false, false, true, false) == WordKill::kNow);
+    CHECK(WordKills(false, false, false, false) == WordKill::kNow);
+}

@@ -77,12 +77,12 @@ void HostHolds::OnHold(const HoldRequest& acRequest, ConnectionId_t aSender) noe
 // A kill move's victim died on its hold's holder's game: its owner's game kills it by that word.
 void HostHolds::OnHoldKill(const HoldKillRequest& acRequest, ConnectionId_t aSender) noexcept
 {
+    // Only the game holding the victim, for the actor its hold is for.
     const auto cIn = m_inHold.find(acRequest.VictimId);
-    const auto cKillers = m_inHold.find(acRequest.KillerId);
-    if (cIn == m_inHold.end() || cKillers == m_inHold.end() || cIn->second != cKillers->second || acRequest.VictimId == acRequest.KillerId)
+    if (cIn == m_inHold.end())
         return;
     const Held& cHold = m_holds.at(cIn->second);
-    if (cHold.To != aSender || cHold.Hold.Kind != Payloads::Hold::kKillMove || cHold.Hold.ForId != acRequest.KillerId)
+    if (cHold.To != aSender || cHold.Hold.ForId != acRequest.KillerId || acRequest.VictimId == acRequest.KillerId)
         return;
     spdlog::info("HostHolds: {:x} killed {:x} in hold {}", acRequest.KillerId, acRequest.VictimId, cIn->second);
     NotifyHoldKill notify;

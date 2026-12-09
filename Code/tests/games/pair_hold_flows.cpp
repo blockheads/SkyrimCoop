@@ -4,6 +4,7 @@
 #include "Fixtures.h"
 
 #include <core/FormIdComponent.h>
+#include <animation/ActionHolds.h>
 #include <copy/HandOver/HoldService.h>
 #include <characters/HeldCopyComponent.h>
 #include <core/SessionIds.h>
@@ -109,20 +110,24 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
     CHECK(pair.guest.Actors.at(pair.copy).Copy);
 }
 
-SCENARIO("A guest's victim dead by its clip is revived when the host's NPC lived", "[combat][kill-move][pair-hold]")
+SCENARIO("The host's NPC whose own pair broke dies by the guest's word once the hold is over", "[combat][kill-move][pair-hold]")
 {
-    // The host's pair can fail where the guest's played (its mark blocked there): the host's NPC is the one that counts.
+    // The host's pair can fail where the guest's played (its mark blocked there): the hold's holder killed it all the
+    // same. The word waits while the hold lasts (its own clip could still kill it), then kills.
     GuardPair pair;
     pair.GuestSwings();
     pair.Paired();
-    // The host's pair broke meanwhile: its guard is in no kill move for the guest's word to end.
     pair.party.As(pair.party.Host(), [&] { GuardPair::EndClips(pair.host, PlayerCopy(pair.host), pair.guard); });
     pair.party.As(pair.party.Guest(), [&] { pair.guest.ClipKillActor(pair.copy); });
     pair.party.Frame();
     REQUIRE(pair.guest.IsActorDead(pair.copy));
-    pair.party.As(pair.party.Guest(), [&] { GuardPair::EndClips(pair.guest, FakeEngine::kPlayer, pair.copy); });
-    pair.party.Until([&] { return !pair.guest.IsActorDead(pair.copy); }, "the guest's guard lives again, as its owner");
+    for (int i = 0; i < 5; ++i)
+        pair.party.Frame();
     CHECK_FALSE(pair.host.IsActorDead(pair.guard));
+    pair.party.As(pair.party.Guest(), [&] { GuardPair::EndClips(pair.guest, FakeEngine::kPlayer, pair.copy); });
+    pair.party.Until([&] { return pair.host.IsActorDead(pair.guard); }, "the host's guard dies by the holder's word");
+    CHECK(pair.host.Actors.at(pair.guard).KilledBy == PlayerCopy(pair.host));
+    CHECK(pair.guest.IsActorDead(pair.copy));
     CHECK_FALSE(pair.guest.Actors.at(pair.copy).DiesByClip);
 }
 
@@ -166,9 +171,17 @@ SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on
             bone.Flight.Body.Position = starts[i] + cFall * (static_cast<float>(frame) / 60.f);
             bone.Flight.Body.LinearVelocity = {};
         }
+        // Its clip is over mid-fall: the kill move lets its hold go.
+        if (frame == 30)
+            pair.party.As(pair.party.Guest(), [&] { GuardPair::EndClips(pair.guest, FakeEngine::kPlayer, pair.copy); });
         pair.party.Frame();
     }
     CHECK(pair.host.IsActorDead(pair.guard));
+    // Still falling: the hold stays the guest's, with nothing for its kill move to do.
+    uint32_t killer = 0;
+    pair.party.As(pair.party.Guest(), [&] { killer = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer); });
+    const auto cHeld = [&] { return pair.party.Host().GetActionHolds().Holds(killer, session, Payloads::Hold::kKillMove); };
+    CHECK(cHeld());
     const auto cWhere = [&] {
         return std::format("host's bone 0 at x {:.1f} {}, guest's at x {:.1f} {}", cHostBone(0).Flight.Body.Position.x,
                            cHostBone(0).Awake ? "awake" : "asleep", cCopyBone(0).Flight.Body.Position.x, cCopyBone(0).Awake ? "awake" : "asleep");
@@ -181,6 +194,7 @@ SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on
         return true;
     }, "the host's guard lies where the guest's fell", cWhere);
     INFO(cWhere());
+    pair.party.Until([&] { return !cHeld(); }, "the hold is given back once the fall rests");
     // Where the guest's own physics left it: never pulled back to the host's.
     CHECK(glm::distance(cCopyBone(0).Flight.Body.Position, starts[0] + cFall) < 5.f);
 }

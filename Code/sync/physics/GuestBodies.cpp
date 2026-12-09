@@ -80,6 +80,16 @@ bool GuestBodies::Elsewhere(const BodyKey& acKey) const noexcept
     return cRead && glm::distance(cRead->Position, it->second) > BodyTolerances::kPlaceFar;
 }
 
+bool GuestBodies::RagdollSettled(uint32_t aSessionId) const noexcept
+{
+    if (m_killed.contains(aSessionId))
+        return false; // its bodies not read yet
+    return std::ranges::none_of(m_authority.Bodies(kMe), [&](const BodyKey& acKey) {
+        const auto cMine = m_authority.Own(acKey, kMe);
+        return acKey.Actor == aSessionId && cMine && !cMine->AtRest();
+    });
+}
+
 void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld, std::vector<BodyKey>& aTaken) noexcept
 {
     const auto cTake = [&](const BodyKey& acKey, const char* acpHow) {

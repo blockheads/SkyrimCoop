@@ -34,6 +34,7 @@ struct GuestBodies final : BodyService::Keeper
     [[nodiscard]] bool Simulates(const BodyKey& acKey) const noexcept override { return m_authority.Is(acKey, kMe); }
     [[nodiscard]] bool SimulatesActor(uint32_t aSessionId) const noexcept override;
     void TakeRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept override { m_killed[aSessionId] = aTick + kKilledMs; }
+    [[nodiscard]] bool RagdollSettled(uint32_t aSessionId) const noexcept override;
 
 private:
     // A body no physics simulates here and not this game's (a script holds it keyframed, or another game's hand): not

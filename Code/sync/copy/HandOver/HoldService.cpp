@@ -15,6 +15,8 @@
 #include <core/SessionIds.h>
 #include <core/World.h>
 #include <animation/GraphStreamService.h>
+#include <animation/ReplayState.h>
+#include <physics/BodyService.h>
 
 namespace
 {
@@ -41,6 +43,7 @@ HoldService::HoldService(World& aWorld, entt::dispatcher& aDispatcher, Transport
     Listen<NotifyActorGiveBack, &HoldService::OnGiveBack>(m_connections, aDispatcher, this);
     Listen<UpdateEvent, &HoldService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &HoldService::OnDisconnected>(m_connections, aDispatcher, this);
+    Listen<NotifyHoldKill, &HoldService::OnHoldKill>(m_connections, aDispatcher, this);
 }
 
 entt::entity HoldService::EntityOf(uint32_t aSessionId) const noexcept
@@ -70,7 +73,7 @@ void Hold::Drop() noexcept
         return;
     m_pRecord->Dropped = true;
     if (m_pRecord->pHolds && m_pRecord->Current == State::kHeld && !m_pRecord->Returning)
-        m_pRecord->pHolds->Return(*m_pRecord);
+        m_pRecord->pHolds->LetGo(*m_pRecord);
     m_pRecord.reset();
 }
 
@@ -185,7 +188,47 @@ void HoldService::OnHeld(const NotifyHold& acMessage) noexcept
     record.Taken = std::ranges::any_of(record.Targets, cToTake) &&
                    std::ranges::all_of(record.Targets, [&](const Hold::Target& acMember) { return !acMember.Take || HeldIn(acMember.SessionId, record.HoldId); });
     if (record.Dropped)
-        Return(record);
+        return Return(record);
+    DiesHere(record, true);
+}
+
+void HoldService::DiesHere(const Hold::Record& acRecord, bool aSet) noexcept
+{
+    for (const auto& cMember : acRecord.Targets)
+    {
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(cMember.SessionId);
+        if (const auto cCopy = cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt)
+            m_actorBridge.CopyDiesByItsClip(*cCopy, aSet);
+    }
+}
+
+void HoldService::RunDeaths(Hold::Record& aRecord) noexcept
+{
+    for (const auto& cMember : aRecord.Targets)
+    {
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(cMember.SessionId);
+        if (std::ranges::find(aRecord.Killed, cMember.SessionId) != aRecord.Killed.end() || !cFormId || !m_actorBridge.Copy(cFormId) ||
+            !m_actorBridge.IsActorDead(cFormId))
+            continue;
+        aRecord.Killed.push_back(cMember.SessionId);
+        HoldKillRequest request;
+        request.VictimId = cMember.SessionId;
+        request.KillerId = aRecord.ForId;
+        m_transport.Send(request);
+        m_world.ctx().at<BodyService>().TakeRagdoll(cMember.SessionId, m_world.GetTick());
+    }
+}
+
+bool HoldService::Settled(const Hold::Record& acRecord) const noexcept
+{
+    return std::ranges::all_of(acRecord.Killed, [&](uint32_t aSessionId) { return m_world.ctx().at<BodyService>().RagdollSettled(aSessionId); });
+}
+
+void HoldService::LetGo(Hold::Record& aRecord) noexcept
+{
+    RunDeaths(aRecord);
+    if (Settled(aRecord))
+        Return(aRecord);
 }
 
 // Its acting actor left this game before the host's word: nothing here to simulate its members, so each goes back
@@ -212,6 +255,7 @@ void HoldService::OnOrphaned(const NotifyHold& acMessage) noexcept
 void HoldService::Return(Hold::Record& aRecord) noexcept
 {
     aRecord.Returning = true;
+    DiesHere(aRecord, false);
     // Locks at once; a taken member after its next update, or at once if dead (its graph's last ops are its death's).
     for (const auto& cMember : aRecord.Targets)
     {
@@ -254,7 +298,10 @@ void HoldService::OnHold(const NotifyHold& acMessage) noexcept
             return std::ranges::find(acMessage.Members, acTarget.SessionId, &Payloads::HoldMember::ActorId) != acMessage.Members.end();
         });
         if (cPassed)
+        {
+            DiesHere(*acpRecord, false);
             acpRecord->Current = Hold::State::kEnded;
+        }
         return cPassed;
     });
 }
@@ -355,6 +402,7 @@ void HoldService::OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept
         std::erase_if(m_holds, [&](const HoldRecord& acpRecord) {
             if (!acpRecord->HoldId || acpRecord->HoldId != acMessage.HoldId)
                 return false;
+            DiesHere(*acpRecord, false);
             acpRecord->Current = Hold::State::kEnded;
             return true;
         });
@@ -388,6 +436,45 @@ void HoldService::OnUpdate(const UpdateEvent&) noexcept
     RunGiveBacks();
     for (Pending& pending : m_giveBacks)
         pending.Waited = true;
+    for (size_t i = 0; i < m_holds.size(); ++i)
+    {
+        Hold::Record& record = *m_holds[i];
+        if (record.Current != Hold::State::kHeld || record.Returning || record.Forgotten)
+            continue;
+        RunDeaths(record);
+        if (record.Dropped && Settled(record))
+            Return(record);
+    }
+    RunWords();
+}
+
+void HoldService::OnHoldKill(const NotifyHoldKill& acMessage) noexcept
+{
+    m_words.push_back({acMessage.VictimId, acMessage.KillerId});
+    RunWords();
+}
+
+void HoldService::RunWords() noexcept
+{
+    std::erase_if(m_words, [&](Word& aWord) {
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(aWord.VictimId);
+        const auto cOwn = cFormId ? m_actorBridge.Own(cFormId) : std::nullopt;
+        if (!cOwn)
+            return true;
+        const bool cLive = m_world.GetActionHolds().Holds(aWord.KillerId, aWord.VictimId, Payloads::Hold::kKillMove);
+        switch (ReplayState::WordKills(m_actorBridge.IsActorDead(cFormId), m_actorBridge.GetActorStateFields(cFormId).InKillMove, aWord.Waited, cLive))
+        {
+        case ReplayState::WordKill::kWait:
+            aWord.Waited = true;
+            return false;
+        case ReplayState::WordKill::kNow:
+            m_actorBridge.ActorDieBy(*cOwn, Utils::GetFormIdBySessionId(aWord.KillerId));
+            return true;
+        case ReplayState::WordKill::kNever:
+            return true;
+        }
+        return true;
+    });
 }
 
 void HoldService::OnDisconnected(const DisconnectedEvent&) noexcept
@@ -395,7 +482,12 @@ void HoldService::OnDisconnected(const DisconnectedEvent&) noexcept
     m_held.clear();
     m_giveBacks.clear();
     for (const auto& pRecord : m_holds)
+    {
+        if (pRecord->Current == Hold::State::kHeld)
+            DiesHere(*pRecord, false);
         pRecord->Current = Hold::State::kEnded;
+    }
     m_holds.clear();
+    m_words.clear();
     m_world.GetActionHolds().Clear();
 }

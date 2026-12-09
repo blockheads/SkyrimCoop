@@ -171,3 +171,48 @@ TEST_CASE("Kill moves: a player joining while an NPC is lent gets it, as the hos
     session.Receive(cLate, late);
     CHECK(std::ranges::any_of(session.SentTo<NotifyCharacterSpawn>(cLate), [&](const auto* apSpawn) { return apSpawn->SessionId == cWolf; }));
 }
+
+TEST_CASE("Kill moves: a victim's death on its holder's game goes to its owner's game, from its holder only", "[HostAuthority][holds]")
+{
+    Session session;
+    const uint32_t cWolf = session.Character(kHost);
+    const uint32_t cPeerPlayer = session.Character(kPeer);
+    const uint32_t cOtherPlayer = session.Character(kOtherPeer);
+    HoldKillRequest kill;
+    kill.VictimId = cWolf;
+    kill.KillerId = cPeerPlayer;
+
+    // No hold on it: nobody's word kills it.
+    session.Outbox.clear();
+    session.Receive(kPeer, kill);
+    CHECK(session.SentTo<NotifyHoldKill>(kHost).empty());
+
+    session.Receive(kPeer, Hold(cPeerPlayer, cWolf, true)); // locked, as a kill move asks: the host's still
+    session.Outbox.clear();
+    // Another game, or another killer than the hold's actor: refused.
+    session.Receive(kOtherPeer, kill);
+    HoldKillRequest other = kill;
+    other.KillerId = cOtherPlayer;
+    session.Receive(kPeer, other);
+    CHECK(session.SentTo<NotifyHoldKill>(kHost).empty());
+
+    session.Receive(kPeer, kill);
+    const auto cWords = session.SentTo<NotifyHoldKill>(kHost);
+    REQUIRE(cWords.size() == 1);
+    CHECK(cWords[0]->VictimId == cWolf);
+    CHECK(cWords[0]->KillerId == cPeerPlayer);
+    CHECK(session.SentTo<NotifyHoldKill>(kOtherPeer).empty());
+
+    // A player victim: the word goes to its own game.
+    Session players;
+    const uint32_t cKiller = players.Character(kPeer);
+    const uint32_t cVictim = players.Character(kOtherPeer);
+    players.Receive(kPeer, Hold(cKiller, cVictim, true));
+    players.Outbox.clear();
+    HoldKillRequest word;
+    word.VictimId = cVictim;
+    word.KillerId = cKiller;
+    players.Receive(kPeer, word);
+    CHECK(players.SentTo<NotifyHoldKill>(kOtherPeer).size() == 1);
+    CHECK(players.SentTo<NotifyHoldKill>(kHost).empty());
+}
