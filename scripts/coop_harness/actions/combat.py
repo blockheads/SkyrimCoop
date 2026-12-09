@@ -288,6 +288,7 @@ class CombatActions:
                 except TestFailure:
                     pass  # said below: who, on which game, in what state
                 trace.take()
+                deaths = {}
                 for game in games:
                     for who in ("attacker", "victim"):
                         states = [e for e in trace.entries if e["game"] == game and e["who"] == who and e["kind"] == "state"]
@@ -302,10 +303,15 @@ class CombatActions:
                         blow = kill_blow(trace, game, who)
                         if who == "victim" and died and started:
                             report[f"{said(game)}_death_s"] = round(died["time"] - started["time"], 2)
-                        # A pair that played is measured on each game: its blow, then its death.
-                        if who == "victim" and started and not (died and blow):
+                        # A pair that played is measured on each game: its blow, then its death. The holder's game
+                        # (the attacker's) kills at its own clip's blow; every other game's victim dies by its word,
+                        # which may come before that game's own blow (kill-moves.md, "The holder kills").
+                        by_word = game != attacker
+                        if who == "victim" and died and started:
+                            deaths[game] = died["time"]
+                        if who == "victim" and started and not (died and (blow or by_word)):
                             report["problems"].append(f"[{said(game)}] the victim's {'blow (KillActor, KillMoveEnd)' if not blow else 'death'} was never seen in the trace")
-                        if who == "victim" and died and blow and died["time"] < blow["time"] - 0.1:
+                        if who == "victim" and died and blow and not by_word and died["time"] < blow["time"] - 0.1:
                             report["problems"].append(f"[{said(game)}] the victim died {blow['time'] - died['time']:.2f} s before its clip's KillActor")
                         if who == "victim" and died and blow:
                             report[f"{said(game)}_blow_to_death_s"] = round(died["time"] - blow["time"], 2)
@@ -313,6 +319,10 @@ class CombatActions:
                             if died["time"] - blow["time"] > KILL_MOVE_DROP:
                                 report["problems"].append(f"[{said(game)}] the victim stood {died['time'] - blow['time']:.2f} s after its clip's KillActor before it died")
                     state = ctx.actor_snapshot(game, victim[game]).get("state") or {}
+                    if game != attacker and len(deaths) == len(games):
+                        report["deaths_apart_s"] = round(abs(deaths[game] - deaths[attacker]), 2)
+                        if report["deaths_apart_s"] > KILL_MOVE_DEATHS_APART:
+                            report["problems"].append(f"[{said(game)}] the victim died {report['deaths_apart_s']:.2f} s apart from the {said(attacker)}'s")
                     if state.get("deferred_kill") or state.get("kill_queued"):
                         report["problems"].append(f"[{said(game)}] the victim's kill is still held (deferred {state.get('deferred_kill')}, queued {state.get('kill_queued')})")
             if started:

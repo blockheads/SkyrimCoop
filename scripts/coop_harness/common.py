@@ -453,6 +453,7 @@ TRUNK_BONES = (1, 2, 3, 0)  # a humanoid ragdoll's spine, then its pelvis: by th
 KILL_MOVE_LAG = 0.6
 KILL_MOVE_BLOW_WINDOW = 5.0  # past every crossed clip's blow (HitFrame) and KillActor
 KILL_MOVE_DROP = 0.6  # s from a victim's clip's KillActor to its death on any game: the hand-back's round trip, no hold
+KILL_MOVE_DEATHS_APART = 0.3  # s between a kill move victim's death on its holder's game and on any other (the word's trip)
 KILL_MOVE_APART = 25.0  # units: how differently two games may show a kill move's partners (gap or height), clip for clip
 KILL_MOVE_SETTLE_S = 0.4  # s of the attacker's slide to its mark (0.3 measured), where the games differ by a copy's lag
 KILL_MOVE_ALIGN_S = 2.0  # s of each game's clip compared (the pair's start to its blow, most kill moves)
