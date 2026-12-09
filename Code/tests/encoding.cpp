@@ -273,9 +273,11 @@ TEST_CASE("Packets", "[encoding.packets]")
         NotifyObjectChanges sendMessage, recvMessage;
         sendMessage.Cell = GameId(0, 0x133C6);
         ObjectChange contents{ObjectChange::Kind::kContents, GameId(0, 0xA05B5)};
-        const std::vector<ObjectChange::ItemCount> cItems = {{GameId(0, 0xF), 120}, {GameId(2, 0x64B3D), 2}};
-        contents.Data = ObjectChange::PackContents(cItems);
-        REQUIRE(ObjectChange::UnpackContents(contents.Data) == cItems);
+        const ObjectChange::Contents cItems{{{GameId(0, 0xF), 120}, {GameId(2, 0x64B3D), 2}}};
+        contents.Data = Wire::ToBytes(cItems);
+        ObjectChange::Contents read;
+        REQUIRE(Wire::FromBytes(contents.Data, read));
+        REQUIRE(read == cItems);
         sendMessage.Changes.push_back(contents);
         ObjectChange base{ObjectChange::Kind::kBase, GameId(0, 0xE95D1)};
         base.Item = GameId(0, 0xED5F7);
@@ -283,7 +285,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         ObjectChange create{ObjectChange::Kind::kCreate, GameId(ObjectChange::kCreatedModId, 0x1470)};
         create.Item = GameId(0, 0x319E5);
         const ObjectChange::Placement placement{GameId(0, 0x32AE7), {}, {-383.f, 2093.f, 6980.f}, {0.f, 0.f, 1.5f}};
-        create.Data = ObjectChange::PackPlacement(placement);
+        create.Data = Wire::ToBytes(placement);
         Inventory::Entry sword;
         sword.BaseId = create.Item;
         sword.Count = 1;
@@ -298,7 +300,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         sword.ExtraName = "Dawnfang's Cousin";
         create.Stacks.push_back(sword);
         ObjectChange::Placement unpacked;
-        REQUIRE(ObjectChange::UnpackPlacement(create.Data, unpacked));
+        REQUIRE(Wire::FromBytes(create.Data, unpacked));
         CHECK(unpacked.Cell == placement.Cell);
         CHECK(unpacked.Position[1] == 2093.f);
         sendMessage.Changes.push_back(create);
@@ -338,8 +340,7 @@ TEST_CASE("Packets", "[encoding.packets]")
         open.Value = 1;
         sendMessage.Changes.push_back(open);
         ObjectChange move{ObjectChange::Kind::kMove, GameId(0, 0x40248BF)};
-        const float cMove[6] = {-736.f, 1664.f, 7031.f, 0.f, 0.f, 4.71f};
-        move.Data.assign(reinterpret_cast<const char*>(cMove), sizeof(cMove));
+        move.Data = Wire::ToBytes(std::array{-736.f, 1664.f, 7031.f, 0.f, 0.f, 4.71f});
         sendMessage.Changes.push_back(move);
         ObjectChange scale{ObjectChange::Kind::kScale, GameId(0, 0x32AEC)};
         scale.Value = 200;

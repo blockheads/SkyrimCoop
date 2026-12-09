@@ -6,9 +6,7 @@
 
 #include <spdlog/spdlog.h>
 
-#include <algorithm>
 #include <array>
-#include <bit>
 #include <format>
 #include <string>
 #include <string_view>
@@ -36,13 +34,8 @@ inline std::string Describe(const ObjectChange& acChange)
         return std::format("lock {:X} {} at {}", cObject, (acChange.Value & 0x100) ? "locked" : "unlocked", acChange.Value & 0xFF);
     case ObjectChange::Kind::kOpenState: return std::format("{} {:X}", acChange.Value ? "open" : "close", cObject);
     case ObjectChange::Kind::kMove:
-        if (acChange.Data.size() == 6 * sizeof(float))
-        {
-            std::array<char, 6 * sizeof(float)> bytes{};
-            std::ranges::copy(acChange.Data, bytes.begin());
-            const auto values = std::bit_cast<std::array<float, 6>>(bytes);
+        if (std::array<float, 6> values{}; Wire::FromBytes(acChange.Data, values))
             return std::format("move {:X} to ({:.0f}, {:.0f}, {:.0f}) angle ({:.2f}, {:.2f}, {:.2f})", cObject, values[0], values[1], values[2], values[3], values[4], values[5]);
-        }
         return std::format("move {:X}", cObject);
     case ObjectChange::Kind::kScale: return std::format("scale {:X} {}%", cObject, acChange.Value);
     case ObjectChange::Kind::kMotion: return std::format("motion {:X} {}", cObject, acChange.Value & 0xFF);
@@ -55,7 +48,10 @@ inline std::string Describe(const ObjectChange& acChange)
     case ObjectChange::Kind::kHarvested: return std::format("{} {:X}", acChange.Value ? "harvested" : "unharvested", cObject);
     case ObjectChange::Kind::kBase: return std::format("base {:X} {:X}", cObject, acChange.Item.LogFormat());
     case ObjectChange::Kind::kContents:
-        return std::format("contents {:X}: {} items", cObject, ObjectChange::UnpackContents(acChange.Data).size());
+    {
+        ObjectChange::Contents contents;
+        return std::format("contents {:X}: {} items", cObject, Wire::FromBytes(acChange.Data, contents) ? contents.Items.size() : 0);
+    }
     case ObjectChange::Kind::kSaveData: return std::format("save data {:X} flags {:X} ({} bytes)", cObject, acChange.Value, acChange.Data.size());
     }
     return std::format("kind {} {:X}", static_cast<int>(acChange.Type), cObject);
