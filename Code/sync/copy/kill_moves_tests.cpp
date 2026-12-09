@@ -36,3 +36,14 @@ TEST_CASE("A plain swing waits from its refusal and leaves once over", "[copy][k
         return true;
     });
 }
+
+TEST_CASE("A dead taken victim is kept until its body rests, or the bound", "[copy][kill-move][kept-corpse]")
+{
+    using Step = KeptCorpse::Step;
+    STATIC_REQUIRE(KeptCorpse::Next(false, 1000, 1000) == Step::kKeep);
+    STATIC_REQUIRE(KeptCorpse::Next(true, 1000, 1016) == Step::kRested);
+    STATIC_REQUIRE(KeptCorpse::Next(false, 1000, 1000 + KeptCorpse::cRestBoundMs - 1) == Step::kKeep);
+    STATIC_REQUIRE(KeptCorpse::Next(false, 1000, 1000 + KeptCorpse::cRestBoundMs) == Step::kGiveUp);
+    // Asleep at the bound's frame: its rest still goes with it.
+    STATIC_REQUIRE(KeptCorpse::Next(true, 1000, 1000 + KeptCorpse::cRestBoundMs) == Step::kRested);
+}

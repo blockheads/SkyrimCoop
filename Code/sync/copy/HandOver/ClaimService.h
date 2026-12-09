@@ -75,6 +75,7 @@ private:
     // The actor is held here under that claim.
     [[nodiscard]] bool HeldIn(uint32_t aSessionId, uint32_t aClaimId) const noexcept;
     void Return(Lease::Record& aRecord) noexcept;
+    void ReturnMember(Lease::Record& aRecord, const Lease::Target& acMember) noexcept;
     [[nodiscard]] entt::entity EntityOf(uint32_t aSessionId) const noexcept;
 
     World& m_world;

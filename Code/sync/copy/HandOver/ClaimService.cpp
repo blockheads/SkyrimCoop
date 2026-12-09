@@ -212,16 +212,32 @@ void ClaimService::OnLeaseOrphaned(const NotifyClaim& acMessage) noexcept
 void ClaimService::Return(Lease::Record& aRecord) noexcept
 {
     aRecord.Returning = true;
-    // Locks at once; a taken member after its next update, or at once if dead (its graph's last ops are its death's).
     for (const auto& cMember : aRecord.Targets)
-    {
-        if (!HeldIn(cMember.SessionId, aRecord.ClaimId))
-            continue;
-        // Its own take, not the lease's: one member gone before the grant leaves the others taken.
-        const bool cTaken = cMember.Take && m_held.at(cMember.SessionId).Took;
-        const uint32_t cFormId = Utils::GetFormIdBySessionId(cMember.SessionId);
-        GiveBack(cMember.SessionId, !cTaken || (cFormId && m_actorBridge.IsActorDead(cFormId)), std::exchange(aRecord.Before, {}));
-    }
+        ReturnMember(aRecord, cMember);
+}
+
+// Locks at once; a taken member after its next update, or at once if dead (its graph's last ops are its death's).
+void ClaimService::ReturnMember(Lease::Record& aRecord, const Lease::Target& acMember) noexcept
+{
+    if (!HeldIn(acMember.SessionId, aRecord.ClaimId))
+        return;
+    // Its own take, not the lease's: one member gone before the grant leaves the others taken.
+    const bool cTaken = acMember.Take && m_held.at(acMember.SessionId).Took;
+    const uint32_t cFormId = Utils::GetFormIdBySessionId(acMember.SessionId);
+    GiveBack(acMember.SessionId, !cTaken || (cFormId && m_actorBridge.IsActorDead(cFormId)), std::exchange(aRecord.Before, {}));
+}
+
+void Lease::Release(uint32_t aSessionId) const noexcept
+{
+    if (!m_pRecord || !m_pRecord->pClaims || m_pRecord->Current != State::kHeld || m_pRecord->Returning)
+        return;
+    auto& targets = m_pRecord->Targets;
+    const auto cMember = std::ranges::find(targets, aSessionId, &Target::SessionId);
+    if (cMember == targets.end())
+        return;
+    const Target cTarget = *cMember;
+    targets.erase(cMember); // given back once: the lease's own return leaves it alone
+    m_pRecord->pClaims->ReturnMember(*m_pRecord, cTarget);
 }
 
 void ClaimService::OnClaim(const NotifyClaim& acMessage) noexcept
