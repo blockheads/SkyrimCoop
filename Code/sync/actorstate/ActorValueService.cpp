@@ -382,9 +382,9 @@ void ActorValueService::RunDeathStateUpdates() noexcept
 
 namespace
 {
-auto OwnForm(IActorBridge& aBridge, uint32_t aFormId) noexcept
+auto OwnForm(const IActorBridge& acBridge, uint32_t aFormId) noexcept
 {
-    return aFormId ? aBridge.Own(aFormId) : std::nullopt;
+    return aFormId ? acBridge.Own(aFormId) : std::nullopt;
 }
 } // namespace
 
