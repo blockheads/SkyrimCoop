@@ -26,9 +26,11 @@ struct Hold::Record
     uint32_t Guards{};
 };
 
-// This game's holds (HostHolds; docs/design/hold-parts.md): asks the host for one, hears its answer, and releases it
-// once its last guard is dropped. What a hold is used for is its users': a taken member changes games
-// (HandOverService), a kill move reports its victim's death (KillMoveService).
+// Holds on every game (HostHolds; docs/design/hold-parts.md): asks the host for one, hears its answer, and releases it
+// once its last guard is dropped. A hold's taken members change games with it, the same on every game: the holder's
+// game simulates them while it is held, the host's again as it ends. Every game keeps who holds what (ActionHolds).
+// What a hold is used for is its users': the host passes a holder's events for its held actors on to their owners
+// (HostRouter's FromHolder: a kill move's kill).
 struct HoldService
 {
     HoldService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept;
@@ -52,6 +54,9 @@ private:
     void Send(const Hold::Record& acRecord) noexcept;
     void OnHold(const NotifyHold& acMessage) noexcept;
     void OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept;
+    // Its taken members are this game's from here (aMine), or another's: a copy here follows its new owner. False:
+    // this game cannot simulate one.
+    [[nodiscard]] bool Move(const std::vector<HoldMember>& acMembers, bool aMine, bool aForHold) noexcept;
     // Its last guard dropped: over here, and the host is told.
     void Release(Hold::Record& aRecord) noexcept;
     // A record leaves m_holds with its last state: only pending and held ones are kept.

@@ -171,7 +171,8 @@ std::move(lease).Forget()                                         the host ended
 - **Since 2026-12-09** (`hold-parts.md`): a hold is only a lock. `Adopt`, `AskAgain`, `Return`, `Forget`, `Taken`
   and `HostHolds::PassOn` are gone: a repeat `Ask` asks again by itself, a hold never changes holder (a passenger
   gets off with its driver), and dropping the last guard is the one way to let go. A taken member changes games in
-  `HandOverService`, on every game alike.
+  `HoldService::Move`, on every game alike. What a holder does to a held actor is the actor's event, not the hold's:
+  the host passes it on from the holder alone (`HostRouter`'s `FromHolder`; a kill move's `ActorKillRequest`).
 
 ### 5. The engine's hooks (97 tests in 38 files: 34 branch, 25 in bridges, 21 gate a copy, 14 a rule's input)
 After the hook migration (the `Detour` work) has landed. Built in the form decided below (copy logic in one place) for

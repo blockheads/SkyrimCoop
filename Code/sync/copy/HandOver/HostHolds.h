@@ -14,7 +14,7 @@ struct HostPlayers;
 
 // Action holds (one-simulator.md, "Action holds"): one game holds the actors an action involves, all or none; an
 // actor is in one hold at a time. A taken member is the holder's game's until the hold ends (every game follows:
-// HandOverService); a locked one keeps its owner.
+// HoldService::Move); a locked one keeps its owner.
 struct HostHolds
 {
     using ConnectionId_t = Net::ConnectionId_t;
@@ -49,7 +49,6 @@ struct HostHolds
 private:
     void OnHold(const HoldRequest& acRequest, ConnectionId_t aSender) noexcept;
     void OnHoldEnd(const HoldEndRequest& acRequest, ConnectionId_t aSender) noexcept;
-    void OnHoldKill(const HoldKillRequest& acRequest, ConnectionId_t aSender) noexcept;
     void Refuse(const HoldRequest& acRequest, uint8_t aReason) noexcept;
     void Grant(Payloads::Hold aHold, ConnectionId_t aTo) noexcept;
     // The hold is over, every member back: by its holder's word, or the host's own.

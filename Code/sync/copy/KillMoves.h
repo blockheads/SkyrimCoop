@@ -11,9 +11,7 @@
 class IActorBridge;
 struct ActionEvent;
 struct DisconnectedEvent;
-struct NotifyHold;
-struct NotifyHoldEnd;
-struct NotifyHoldKill;
+struct NotifyActorKill;
 struct UpdateEvent;
 struct World;
 
@@ -62,8 +60,8 @@ private:
 
 // A kill move this game's actor starts on an actor it does not own, as a hold (HoldService::Ask;
 // docs/re/systems/kill-moves.md). Refused, the pair ends here. Held, its victim's copy killed here is dead on every
-// game (HoldKillRequest) and its ragdoll this game's, physics keeping the hold until it rests.
-// The victim's own game: its actor dies by its holder's word (NotifyHoldKill; ReplayState::WordKills).
+// game (ActorKillRequest, which the host passes on from a holder alone) and its ragdoll this game's, physics keeping
+// the hold until it rests. The victim's own game: its actor dies by that word (NotifyActorKill; ReplayState::WordKills).
 struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept;
@@ -73,9 +71,7 @@ struct KillMoveService
 
 private:
     void OnAction(const ActionEvent& acAction) noexcept;
-    void OnHold(const NotifyHold& acMessage) noexcept;
-    void OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept;
-    void OnHoldKill(const NotifyHoldKill& acMessage) noexcept;
+    void OnActorKill(const NotifyActorKill& acMessage) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
 

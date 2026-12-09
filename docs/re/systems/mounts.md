@@ -154,7 +154,7 @@ the horse's copy on another game
   `MountRequest`, against five before).
 - **Since 2026-12-09 there is no hand-back** (`hold-parts.md`): a ride's hold ends like any hold. The rider's game
   sends `DismountRequest` with where it left the horse, then drops its hold (its unsent graph ops go first); the
-  host's game takes the horse as the hold ends (`HandOverService`), and at `NotifyDismount` puts it where its rider
+  host's game takes the horse as the hold ends (`HoldService::Move`), and at `NotifyDismount` puts it where its rider
   left it and sends the `PairEnd` its copy never played (`ActorEndMountPair`, `MountService::OnNotifyDismount`).
   Both waits above are gone. Covered by the GameTests flows `[hand-back]` and the mounted fast travel; not yet rerun
   in Skyrim.

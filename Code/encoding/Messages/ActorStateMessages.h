@@ -41,6 +41,16 @@ struct DeathStateChange
     uint32_t KillerId{}; // a death's killer as its owner's engine recorded it (+0x108), by session id; 0 none
 };
 
+// An actor killed on the game that holds it (a kill move's victim, its copy dead there), for its owner's game.
+struct ActorKill
+{
+    bool operator==(const ActorKill&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id, KillerId); }
+
+    uint32_t Id{};
+    uint32_t KillerId{};
+};
+
 struct HealthChange
 {
     bool operator==(const HealthChange&) const noexcept = default;
@@ -59,5 +69,8 @@ struct ActorMaxValueChangesRequest final : MessageOf<Payloads::ActorMaxValueChan
 struct NotifyActorMaxValueChanges final : MessageOf<Payloads::ActorMaxValueChanges, kNotifyActorMaxValueChanges> {};
 struct DeathStateChangeRequest final : MessageOf<Payloads::DeathStateChange, kDeathStateChangeRequest> {};
 struct NotifyDeathStateChange final : MessageOf<Payloads::DeathStateChange, kNotifyDeathStateChange> {};
+// Its holder's game killed the actor; NotifyActorKill: to its owner's game alone, which kills it.
+struct ActorKillRequest final : MessageOf<Payloads::ActorKill, kActorKillRequest> {};
+struct NotifyActorKill final : MessageOf<Payloads::ActorKill, kNotifyActorKill> {};
 struct HealthChangeBroadcastRequest final : MessageOf<Payloads::HealthChange, kHealthChangeBroadcastRequest> {};
 struct NotifyHealthChangeBroadcast final : MessageOf<Payloads::HealthChange, kNotifyHealthChangeBroadcast> {};

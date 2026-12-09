@@ -28,6 +28,7 @@ struct HostRouter
         FromOwner,  // the actor's owner says it; everyone else replays it
         FromAnyone, // whoever saw it happen; everyone else replays it
         ToOwner,    // something done to another's actor: its owner alone applies it
+        FromHolder, // the same, said only by the game that holds the actor (HostHolds)
     };
 
     HostRouter(HostNetwork& aNetwork, const HostPlayers& acPlayers) noexcept;
@@ -36,6 +37,8 @@ struct HostRouter
     NO_COPY_MOVE(HostRouter);
 
     void SetOwners(OwnerOf aOwnerOf) noexcept { m_ownerOf = std::move(aOwnerOf); }
+    // Who holds an actor (HostHolds::HolderOf), 0 for none.
+    void SetHolders(OwnerOf aHolderOf) noexcept { m_holderOf = std::move(aHolderOf); }
 
     // TRequest is handled by aOwner's member function.
     template <class TOwner, class TRequest> void On(TOwner& aOwner, void (TOwner::*apRule)(const TRequest&, ConnectionId_t) noexcept) noexcept
@@ -78,6 +81,7 @@ struct HostRouter
     HostNetwork& m_network;
     const HostPlayers& m_players;
     OwnerOf m_ownerOf;
+    OwnerOf m_holderOf;
     std::array<Rule, kRequestOpcodeMax> m_rules{};
     std::array<std::vector<Rule>, kRequestOpcodeMax> m_watchers{};
 };

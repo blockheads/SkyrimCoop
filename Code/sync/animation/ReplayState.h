@@ -144,7 +144,7 @@ constexpr bool ClipKills(bool aHoldHeld, uint32_t aDeferredKills) noexcept
 {
     return aHoldHeld && aDeferredKills > 1;
 }
-// The holder's game killed this game's actor (NotifyHoldKill). In its kill move the word ends it; one whose half has
+// The holder's game killed this game's actor (NotifyActorKill). In its kill move the word ends it; one whose half has
 // not played yet waits, and its own clip kills it; the hold over with it still alive, the word does.
 enum class WordKill : uint8_t
 {

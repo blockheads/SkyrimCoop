@@ -91,7 +91,7 @@ struct World : entt::registry
     [[nodiscard]] uint64_t GetFrameTick() const noexcept { return m_frameClock.Now(); }
     // The graph input stream's recorders and replayers (graph-input-stream.md), on the graphs' threads too.
     GraphStreams& GetGraphStreams() noexcept { return *m_pGraphStreams; }
-    // The host's answers to action holds (KillMoveService writes; AnimationSystem and held blows read).
+    // The host's answers to action holds (HoldService writes; AnimationSystem and held blows read).
     ActionHolds& GetActionHolds() noexcept { return *m_pActionHolds; }
 
     [[nodiscard]] uint64_t GetTick() const noexcept;

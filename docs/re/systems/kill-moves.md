@@ -24,7 +24,7 @@ held: its copy of the victim dies by
   its own clip here (ClipKills)
 its clip's KillActor (42838): the
   copy dies a frame later (37896)
-  HoldKillRequest{victim, killer} ---> the holder's, for its actor ---> NotifyHoldKill: in its kill move, ended by
+  ActorKillRequest{victim, killer} --> from its holder alone ---------> NotifyActorKill: in its kill move, ended by
   its ragdoll is this game's physics'  (HostBodies::MayClaim)            its recorded killer (38614); else WordKills
   (BodyService::TakeRagdoll)        <-- its death, as an owner's <------ its death sent (KillerId)
 its own actor out of its kill move:
@@ -95,8 +95,8 @@ the hold's doing (`HoldService`), for any hold; a kill move only asks for the ho
 - **Now.** While its hold is held, `UpdateCopyAI` runs that counted kill instead of renewing the hold
   (`ReplayState::ClipKills`, `DeathCalls::KillByClip`: the hold ended, `KillImpl` 37896 with the copy's killer). The
   copy dies the frame after its clip's blow, as Skyrim's own victim does. A game without the hold still holds the pose.
-- **Its owner's game** dies by the holder's word (`HoldKillRequest`, relayed only from the victim's holder for the
-  hold's actor): in its kill move, `Character::EndKillMove` 38614 (its recorded killer); `ReplayState::WordKills`
+- **Its owner's game** dies by the holder's word (`ActorKillRequest`, an actor's event the host passes on only from
+  the game that holds it: `HostRouter`'s `FromHolder`): in its kill move, `Character::EndKillMove` 38614 (its recorded killer); `ReplayState::WordKills`
   otherwise. A victim whose own half has not played yet (crossed kill moves, a short winner's clip) waits, and its
   own clip kills it; one whose half never played is killed once the hold is over, so a copy dead on the holder's
   game never has a living owner.
@@ -105,7 +105,7 @@ the hold's doing (`HoldService`), for any hold; a kill move only asks for the ho
   the copy's ragdoll was put on its owner's, which fell up to 0.9 s later: jumps of 25 to 88 units in 4 of 18 kill
   moves. `TakeRagdoll` is given a share of the hold (`Hold::Share`), which `GuestBodies` keeps until the ragdoll is
   settled (at rest, another game's, or never simulated here); the hold ends with its last guard. The death's report
-  (`HoldKillRequest`) and the ragdoll's take are `KillMoveService::Run`'s, not the hold's (`hold-parts.md`).
+  (`ActorKillRequest`) and the ragdoll's take are `KillMoveService::Run`'s, not the hold's (`hold-parts.md`).
 - **Measured after (one `pa_KillMoveI`, before the move into the hold):** no frozen frames; the guest's victim dead
   at 3196 ms, the host's at 3230 ms; no ragdoll jumps on either game.
 - **Open.** The holder's rest of a taken ragdoll was not heard as a rest by the host (it called the authority silent

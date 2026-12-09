@@ -16,7 +16,6 @@ HostHolds::HostHolds(HostRouter& aRouter, const HostPlayers& acPlayers, HostChar
 {
     aRouter.On(*this, &HostHolds::OnHold);
     aRouter.On(*this, &HostHolds::OnHoldEnd);
-    aRouter.On(*this, &HostHolds::OnHoldKill);
     // A kill move's hold (kill-moves.md, "Held pairs"): an NPC in it alive, its graph running (kProcessMe).
     SetRule(Payloads::Hold::kKillMove, {.Allows = [this](const Payloads::Hold& acHold) {
         return std::ranges::all_of(acHold.Members, [&](const HoldMember& acMember) {
@@ -73,22 +72,6 @@ void HostHolds::OnHold(const HoldRequest& acRequest, ConnectionId_t aSender) noe
     if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second.Allows && !cRule->second.Allows(acRequest))
         return Refuse(acRequest, Payloads::Hold::kCannotTake);
     Grant(acRequest, aSender);
-}
-
-// A kill move's victim died on its hold's holder's game: its owner's game kills it by that word.
-void HostHolds::OnHoldKill(const HoldKillRequest& acRequest, ConnectionId_t aSender) noexcept
-{
-    // Only the game holding the victim, for the actor its hold is for.
-    const auto cIn = m_inHold.find(acRequest.VictimId);
-    if (cIn == m_inHold.end())
-        return;
-    const Held& cHold = m_holds.at(cIn->second);
-    if (cHold.To != aSender || cHold.Hold.ForId != acRequest.KillerId || acRequest.VictimId == acRequest.KillerId)
-        return;
-    spdlog::info("HostHolds: {:x} killed {:x} in hold {}", acRequest.KillerId, acRequest.VictimId, cIn->second);
-    NotifyHoldKill notify;
-    static_cast<Payloads::HoldKill&>(notify) = acRequest;
-    m_players.SendTo(m_characters.OwnerOf(acRequest.VictimId), notify);
 }
 
 void HostHolds::Refuse(const HoldRequest& acRequest, uint8_t aReason) noexcept

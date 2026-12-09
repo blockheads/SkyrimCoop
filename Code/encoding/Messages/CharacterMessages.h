@@ -71,15 +71,6 @@ struct HoldEnd
     std::vector<HoldMember> Members; // the host's: who is back (a taken one the host's game takes back at once)
 };
 
-// A copy died on the game holding it (a kill move's victim at its clip's blow): its owner's game kills it by that word.
-struct HoldKill
-{
-    bool operator==(const HoldKill&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(VictimId, KillerId); }
-    uint32_t VictimId{};
-    uint32_t KillerId{}; // the actor its hold is for
-};
-
 // One part of an actor's record, from its owner (docs/design/one-simulator.md, piece 1).
 struct Record
 {
@@ -235,9 +226,6 @@ struct NotifyHold final : MessageOf<Payloads::Hold, kNotifyHold> {};
 // a member gone). The host's game takes a taken member back at once.
 struct HoldEndRequest final : MessageOf<Payloads::HoldEnd, kHoldEndRequest> {};
 struct NotifyHoldEnd final : MessageOf<Payloads::HoldEnd, kNotifyHoldEnd> {};
-// A held copy died on its holder's game; NotifyHoldKill: to the victim's owner alone, which kills it.
-struct HoldKillRequest final : MessageOf<Payloads::HoldKill, kHoldKillRequest> {};
-struct NotifyHoldKill final : MessageOf<Payloads::HoldKill, kNotifyHoldKill> {};
 // A part of an actor's record from its owner; NotifyRecord: every other game's CopyRecords takes it.
 struct RecordRequest final : MessageOf<Payloads::Record, kRecordRequest> {};
 struct NotifyRecord final : MessageOf<Payloads::Record, kNotifyRecord> {};

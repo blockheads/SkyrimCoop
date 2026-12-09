@@ -5,6 +5,7 @@
 #include <core/UpdateEvent.h>
 #include <animation/ActionHolds.h>
 #include <animation/ReplayState.h>
+#include <Messages/ActorStateMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <copy/HandOver/HoldService.h>
 #include <core/SessionIds.h>
@@ -18,9 +19,7 @@ KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, I
     , m_actorBridge(aActorBridge)
 {
     Listen<ActionEvent, &KillMoveService::OnAction>(m_connections, aDispatcher, this);
-    Listen<NotifyHold, &KillMoveService::OnHold>(m_connections, aDispatcher, this);
-    Listen<NotifyHoldEnd, &KillMoveService::OnHoldEnd>(m_connections, aDispatcher, this);
-    Listen<NotifyHoldKill, &KillMoveService::OnHoldKill>(m_connections, aDispatcher, this);
+    Listen<NotifyActorKill, &KillMoveService::OnActorKill>(m_connections, aDispatcher, this);
     Listen<UpdateEvent, &KillMoveService::OnUpdate>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &KillMoveService::OnDisconnected>(m_connections, aDispatcher, this);
 }
@@ -82,8 +81,8 @@ bool KillMoveService::Run(Move& aMove) noexcept
         if (cVictim && !aMove.Killed && m_actorBridge.IsActorDead(aMove.VictimFormId))
         {
             aMove.Killed = true;
-            HoldKillRequest request;
-            request.VictimId = aMove.VictimId;
+            ActorKillRequest request;
+            request.Id = aMove.VictimId;
             request.KillerId = aMove.Attacker.SessionId;
             m_world.GetTransport().Send(request);
             m_world.ctx().at<BodyService>().TakeRagdoll(aMove.VictimId, m_world.GetTick(), aMove.Held.Share());
@@ -115,25 +114,10 @@ void KillMoveService::OnUpdate(const UpdateEvent&) noexcept
     std::erase_if(m_words, [this](Word& aWord) { return RunWord(aWord); });
 }
 
-// Every game's holds as the host answered them, for the replays of their actions (ActionHolds).
-void KillMoveService::OnHold(const NotifyHold& acMessage) noexcept
-{
-    std::vector<uint32_t> members;
-    for (const auto& cMember : acMessage.Members)
-        members.push_back(cMember.ActorId);
-    const bool cHeld = acMessage.Reason == Payloads::Hold::kNone;
-    m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, std::move(members), cHeld, acMessage.Kind});
-}
-
-void KillMoveService::OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept
-{
-    m_world.GetActionHolds().End(acMessage.HoldId);
-}
-
 // The holder's game killed this game's actor: it dies here by that word, after its own half of the clip.
-void KillMoveService::OnHoldKill(const NotifyHoldKill& acMessage) noexcept
+void KillMoveService::OnActorKill(const NotifyActorKill& acMessage) noexcept
 {
-    Word word{acMessage.VictimId, acMessage.KillerId};
+    Word word{acMessage.Id, acMessage.KillerId};
     if (!RunWord(word))
         m_words.push_back(word);
 }
@@ -186,5 +170,4 @@ void KillMoveService::OnDisconnected(const DisconnectedEvent&) noexcept
     m_moves.clear();
     m_swings.Clear();
     m_words.clear();
-    m_world.GetActionHolds().Clear();
 }

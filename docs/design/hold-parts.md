@@ -28,22 +28,25 @@ A feature keeps its hold and never cleans up: no word to send, no body to wait f
 ## Four small parts
 
 ```
-HoldService        the lock, this game's holds only: Ask (HoldRequest), the host's answer (NotifyHold: held, or
-                   refused with a reason), its end (NotifyHoldEnd), the last guard dropped -> HoldEndRequest.
-
-HandOverService    a taken member (Take: a horse) changes games, the same code on every game, the host's included:
+HoldService        the lock: Ask (HoldRequest), the host's answer (NotifyHold: held, or refused with a reason), its
+                   end (NotifyHoldEnd), the last guard dropped -> HoldEndRequest.
+                   A member asked with Take (a horse) changes games with its hold (Move), the same code on every
+                   game, the host's included:
                      hold granted -> the holder's game simulates it
                      hold ended   -> the host's game does again
                      mine now: take it; was mine: give it up; a copy: follow its new owner's clock
-                   The holder's game cannot take it: it asks the host to end the hold.
+                   The holder's game cannot take it: the hold is released.
+                   Every game keeps who holds what, as the host answered (ActionHolds: the replays read it).
+
+HostRouter         FromHolder: an actor's event its holder alone may say, passed on to its owner's game. The hold
+                   knows none of them; one more is one Relay line in its feature (a kill: ActorKillRequest).
 
 KillMoveService    a kill move's hold (both actors locked, each on its own game):
                      held:  the victim's copy may die by its own clip here (CopyDiesByItsClip)
-                     it died here: HoldKillRequest (its death on every game),
+                     it died here: ActorKillRequest (its death on every game),
                                    bodies.TakeRagdoll(victim, tick, hold.Share())
                      the attacker left its kill move: the hold is dropped
-                   and the victim's own game: it dies by that word (ReplayState::WordKills)
-                   and every game's holds as answered, for the replays of their actions (ActionHolds)
+                   and the victim's own game: it dies by that word (NotifyActorKill; ReplayState::WordKills)
 
 GuestBodies        TakeRagdoll(actor, tick, hold): the ragdoll is this game's physics'; the guard is kept until it
                    rests, then dropped. The host's game takes none (the guard is dropped at once).
@@ -57,7 +60,7 @@ holder's game                        host                          victim's own 
 Ask: the pair starts at once    ---> HostHolds: grant or refuse
 held <------------------------------ NotifyHold -----------------> knows the holder (ActionHolds)
 the clip's blow: the copy dies
-HoldKillRequest -------------------> from its holder only -------> dies by the word (WordKills)
+ActorKillRequest ------------------> from its holder only -------> dies by the word (WordKills)
 TakeRagdoll(a share of the hold) --> plays the holder's frames --> plays them too
 the kill move drops its guard
 the ragdoll rests: physics drops

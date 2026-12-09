@@ -24,7 +24,6 @@
 #include <scripts/SystemQuestService.h>
 #include <actorstate/AiStateService.h>
 #include <actorstate/ActorStateService.h>
-#include <copy/HandOver/HandOverService.h>
 #include <copy/HandOver/HoldService.h>
 #include <copy/KillMoves.h>
 #include <core/CopyRecords.h>
@@ -146,7 +145,6 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<AiStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
     ctx().emplace<ActorStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
     ctx().emplace<HoldService>(*this, m_dispatcher, m_transport);
-    ctx().emplace<HandOverService>(*this, m_dispatcher, m_transport);
     ctx().emplace<KillMoveService>(*this, m_dispatcher, ctx().at<IActorBridge&>());
     ctx().emplace<InventoryService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>(),
                                    ctx().at<CopyRecords>());
@@ -197,7 +195,6 @@ World::~World()
     ctx().erase<CutsceneService>();
     ctx().erase<InventoryService>();
     ctx().erase<KillMoveService>();
-    ctx().erase<HandOverService>();
     ctx().erase<HoldService>();
     ctx().erase<ActorStateService>();
     ctx().erase<AiStateService>();

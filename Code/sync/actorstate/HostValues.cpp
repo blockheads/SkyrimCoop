@@ -21,6 +21,7 @@ HostValues::HostValues(HostRouter& aRouter, HostCharacters& aCharacters) noexcep
     aRouter.Relay<ActorValueChangesRequest, NotifyActorValueChanges>(FromOwner, &ActorValueChangesRequest::Id);
     aRouter.Relay<ActorMaxValueChangesRequest, NotifyActorMaxValueChanges>(FromOwner, &ActorMaxValueChangesRequest::Id);
     aRouter.Relay<DeathStateChangeRequest, NotifyDeathStateChange>(FromOwner, &DeathStateChangeRequest::Id);
+    aRouter.Relay<ActorKillRequest, NotifyActorKill>(FromHolder, &ActorKillRequest::Id);
     aRouter.Relay<HealthChangeBroadcastRequest, NotifyHealthChangeBroadcast>(ToOwner, &HealthChangeBroadcastRequest::Id);
     aRouter.Watch(*this, &HostValues::OnValues);
     aRouter.Watch(*this, &HostValues::OnMaxValues);
