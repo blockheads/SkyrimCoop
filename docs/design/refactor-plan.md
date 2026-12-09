@@ -56,20 +56,20 @@ what is next, what was dropped and why. Details live in the documents it points 
   plain-swing fallback its own piece). Side mentions in features 669 to 644. Lease's five flags left: two axes, an
   enum saves nothing.
 
-## Running
+- **Picker menus** (#265): follower trade in barter's form: the routed call (51140 a sink, the forced argument), the
+  dialogue menu hidden while the item menu is open. No lock, no message, no timer. `FollowerService` deleted;
+  production +40 / -256. `check_dialogue_place.py` holds shared-conversation mentions outside the dialogue place at
+  0. Unshown without Skyrim: input with the reactive hide; two players in one follower's inventory.
 
-- **`picker-menus`** (#265, being reworked): the shared-dialogue prototype. Its first form lifted follower trade's
-  lock, closed message and 5 s give-up over barter too (+522 / -285, a merchant one player at a time). Decided
-  2026-12-08: the other way round. Trade comes down to barter's form: the routed call, the dialogue menu hidden while
-  the menu is open, no lock, no message, no timer; several players may use one merchant or follower at once.
+## Running
 
 - **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
   holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
   its body rests. Uses the duo.
 - **`copy-flag`**: the 60 copy-flag reads left in the hooks outside `hooks/Copy`, split by side; the flag private if
   the count allows.
-- **Queued, when one of these merges**: a read-only audit of the `thread_local` flags (about 60 mentions): what each
-  is, which are wrong today, whether one typed scope covers them. Brief written.
+- **`thread-local-audit`**: a read-only audit of the `thread_local` flags (about 60 mentions): what each is, which
+  are wrong today, whether one typed scope covers them.
 
 ## Next, in order
 
