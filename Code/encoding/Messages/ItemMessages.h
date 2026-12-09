@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Wire/Message.h>
-#include <Messages/WorldMessages.h>
+#include <Values/ObjectChange.h>
 #include <Values/ActorWhereabouts.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>

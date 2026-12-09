@@ -9,6 +9,14 @@
 #include <utility>
 #include <vector>
 
+// A global as the host's game reads it.
+struct HostGlobal
+{
+    GameId Id;
+    float Value{};
+    bool Clock{}; // the calendar's (GameHour, GameDaysPassed...): HostClock shares those
+};
+
 // What the host's rules read and change in its game: the host's world: globals, quests, objects and cells. A part of HostGame.
 struct HostWorldGame
 {
