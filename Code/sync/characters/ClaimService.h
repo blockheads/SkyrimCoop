@@ -36,8 +36,8 @@ struct ClaimService
 
 private:
     // Gives it back at the next update after its next recorded graph update (aNow: at once), its ops first, then
-    // aBefore (the feature's own message). Killed: aKilled, or a kill its hold counted by then.
-    void GiveBack(uint32_t aSessionId, bool aKilled, bool aNow, std::function<void()> aBefore = {}) noexcept;
+    // aBefore (the feature's own message).
+    void GiveBack(uint32_t aSessionId, bool aNow, std::function<void()> aBefore = {}) noexcept;
     void Ask(const Lease::Record& acRecord) noexcept;
     // acFor's session id, if it is this game's actor in the session.
     [[nodiscard]] std::optional<uint32_t> ForId(const OwnedActor& acFor) const noexcept;
@@ -62,7 +62,6 @@ private:
         uint64_t Asked{};
         uint32_t FormId{}; // 0: not this game's (its claim not heard yet)
         uint64_t Since{};  // its graph updates recorded when asked
-        bool Killed{};
         bool Now{};
         bool Waited{}; // an update has passed since it was asked
         std::function<void()> Before;

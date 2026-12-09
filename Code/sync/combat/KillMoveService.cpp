@@ -36,10 +36,10 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
     // Mine on a copy that is here: both mine needs no claim, and a victim gone since the action has none to make.
     if (!cAttacker || !cAttackerId || !cVictimId || !m_actorBridge.Copy(acAction.TargetId))
         return;
-    // Its attacker locked (in one pair at a time); an NPC victim taken, its death the host's (its deferred kill kept); a
-    // player victim never changes owner.
+    // Its attacker locked (in one pair at a time); an NPC victim taken, so it dies here at its blow; a player victim
+    // never changes owner.
     const bool cNpc = !m_actorBridge.IsOtherPlayer(acAction.TargetId);
-    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cAttacker, acAction.Tick, {{*cAttackerId, false, false}, {*cVictimId, cNpc, cNpc}});
+    auto lease = m_world.ctx().at<ClaimService>().Borrow(Payloads::Claim::kKillMove, *cAttacker, acAction.Tick, {{*cAttackerId, false}, {*cVictimId, cNpc}});
     // None (no session, or a pair already borrowed): nothing to follow.
     if (lease.GetState() != Lease::State::kEnded)
         m_moves.push_back({std::move(lease), *cAttackerId, acAction.ActorId, acAction.TargetId, acAction.ActionId, cNpc});
@@ -81,12 +81,8 @@ bool KillMoveService::Run(Move& aMove) noexcept
         }
         const auto cActor = m_actorBridge.GetActorStateFields(aMove.ActorFormId);
         const auto cVictim = m_actorBridge.GetActorStateFields(aMove.VictimFormId);
-        const bool cKilled = aMove.Npc && m_actorBridge.ActorKillCounted(aMove.VictimFormId);
         const bool cQueued = aMove.Npc && m_actorBridge.ActorKillQueued(aMove.VictimFormId);
-        if (!ReplayState::PairDone(aMove.Npc, cKilled, cQueued, cVictim.InKillMove || cVictim.InPair, cActor.InKillMove || cActor.InPair))
-            return false;
-        aMove.Claim.Killed(cKilled);
-        return true;
+        return ReplayState::PairDone(aMove.Npc, cVictim.Dead, cQueued, cVictim.InKillMove || cVictim.InPair, cActor.InKillMove || cActor.InPair);
     }
     case Lease::State::kEnded:
         return true;

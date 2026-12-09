@@ -153,10 +153,9 @@ struct UpdateAnimationGraphs : Hooks::Detour<20123>
         if (apThis->formType == Actor::Type && apThis != PlayerCharacter::Get())
         {
             Actor* pActor = static_cast<Actor*>(apThis);
-            if (const auto* pExtension = ExtensionOf(*pActor); pExtension->IsCopy() || pExtension->KillHeld.load(std::memory_order_relaxed))
+            if (const auto* pExtension = ExtensionOf(*pActor); pExtension->IsCopy())
             {
-                if (pExtension->IsCopy())
-                    AnimationBody::RunReplayStep(pActor);
+                AnimationBody::RunReplayStep(pActor);
                 if (ReplayState::PoseHeld(World::FrameTick(), pExtension->PoseHeldUntil.load(std::memory_order_relaxed), pActor->IsDead()))
                 {
                     HoldCopyRagdollStill(*pActor);
@@ -202,18 +201,6 @@ struct ContactPoint : Hooks::Detour<63092>
     }
 };
 
-// KillActorHandler::Handle 42838, on a graph's KillActor event. A claimed victim's kill is the host's too
-// (DeathOnGiveBack): it holds its pose as a copy does (Copy/Animation.cpp).
-struct KillActorEvent : Hooks::OnOwned<42838>
-{
-    static bool Hook(void* apThis, OwnedRef aOwned)
-    {
-        if (auto* pExtension = ExtensionOf(*aOwned.Get()); pExtension->KillHeld.load(std::memory_order_relaxed))
-            pExtension->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs, std::memory_order_relaxed);
-        return Real(apThis, aOwned.Get());
-    }
-};
-
 Hooks::Initializer s_animationHook(
     []
     {
@@ -221,7 +208,6 @@ Hooks::Initializer s_animationHook(
         Hooks::Install<PerformAction>();
         Hooks::Install<UpdateAnimationGraphs>();
         Hooks::Install<ContactPoint>();
-        Hooks::Install<KillActorEvent>();
         Hooks::Install<TryMoveTo>();
     });
 } // namespace
