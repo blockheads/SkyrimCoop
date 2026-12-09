@@ -53,17 +53,16 @@ void KillMoveService::OnHold(const HoldEvent& acEvent) noexcept
     const auto cMove = std::ranges::find_if(m_moves, [&](const KillMove& acMove) { return acMove.Held.Is(acEvent.Heard); });
     if (cMove == m_moves.end())
         return;
-    switch (cMove->Held.GetState())
+    switch (acEvent.State)
     {
-    case Hold::State::kHeld:
+    case HoldEvent::Outcome::kGranted:
         if (const auto cCopy = m_actorBridge.Copy(cMove->VictimFormId))
             m_actorBridge.CopyDiesByItsClip(*cCopy, true);
         return;
-    case Hold::State::kRefused:
+    case HoldEvent::Outcome::kRefused:
         Refused(*cMove);
         break;
-    case Hold::State::kPending:
-    case Hold::State::kEnded: // the host ended it: a member gone
+    case HoldEvent::Outcome::kEnded: // the host ended it: a member gone
         break;
     }
     m_moves.erase(cMove);

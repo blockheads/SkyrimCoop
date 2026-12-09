@@ -28,8 +28,15 @@ struct Hold::Record
 // A hold as the host answered or ended it, on every game, once HoldService took it in: what its users go by.
 struct HoldEvent
 {
+    enum class Outcome : uint8_t
+    {
+        kGranted,
+        kRefused,
+        kEnded,
+    };
+
     Payloads::Hold Heard;
-    Hold::State State{}; // kHeld, kRefused or kEnded
+    Outcome State{};
 };
 
 // Holds on every game (HostHolds; docs/design/hold-parts.md; the guard's own code: Hold.cpp): asks the host for one, hears its answer, and releases it
