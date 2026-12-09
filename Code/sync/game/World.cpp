@@ -39,7 +39,6 @@
 #include <time/WaitService.h>
 #include <join/JoinService.h>
 #include <join/SaveService.h>
-#include <followers/FollowerService.h>
 #include <join/SteamService.h>
 #include <magic/MagicService.h>
 #include <time/CommandService.h>
@@ -167,7 +166,6 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<JoinService>(*this, m_dispatcher, m_pEngine->Join());
     ctx().emplace<SaveService>(*this, m_dispatcher);
     WireSessionEnd(*this);
-    ctx().emplace<FollowerService>(*this, m_dispatcher, ctx().at<IPlayerBridge&>());
     m_pEngine->Started(*this);
 }
 
@@ -179,7 +177,6 @@ World::~World()
     if (Current() == this)
         WorldGate::Close(); // hooks on other threads find no World from here; the services still do
     m_pEngine->Stopping(*this);
-    ctx().erase<FollowerService>();
     ctx().erase<SaveService>();
     ctx().erase<JoinService>();
     ctx().erase<SteamService>();

@@ -133,7 +133,6 @@ FILE_TAGS = {
     "Code/encoding/Structs/DialogueOption": {"dialogue"},
     "Code/encoding/Structs/Faction": {"ai"},
     "Code/encoding/Structs/Factions": {"ai"},
-    "Code/encoding/Structs/FollowerMessages": {"followers"},
     "Code/encoding/Structs/Inventory": {"inventory"},
     "Code/encoding/Structs/ItemMessages": {"inventory", "objects"},
     "Code/encoding/Structs/JoinMessages": {"join", "restart", "session"},

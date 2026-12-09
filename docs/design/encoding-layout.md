@@ -196,13 +196,6 @@ engine names are port arguments (`IHostEngine::TransferContainer(const Container
 | `DialogueFace` | NotifyDialogueFace | dialogue |
 | `DialogueRefused` | NotifyDialogueRefused | dialogue |
 
-**FollowerMessages.h**
-
-| Body | Messages | Named in |
-|---|---|---|
-| `FollowerTrade` | NotifyFollowerTrade | followers |
-| `FollowerTradeClosed` | FollowerTradeClosedRequest | followers |
-
 **ItemMessages.h**
 
 | Body | Messages | Named in |

@@ -128,6 +128,7 @@ Reach FakeReachOf(const LocalCall& acCall)
         {"JZCL_TCCHelperFunctions", "FillBookListSKSE", {Call::kScreen}}, // third-party SKSE native reaching a sink
         {"Actor", "EquipItem", {Call::kItem}},     {"Actor", "UnequipItem", {Call::kItem}},
         {"Actor", "ShowBarterMenu", {Call::kPlayerMenu}},
+        {"Actor", "OpenInventory", {.Kind = Call::kPlayerMenu, .Force = uint8_t{0}}}, // ContainerMenu::OpenMenu 51140
         {"ObjectReference", "GetDistance", {Call::kQuestion}}, {"Actor", "HasLOS", {Call::kQuestion}},
         {"Game", "DisablePlayerControls", {Call::kControls}}, {"Game", "EnablePlayerControls", {Call::kControls}},
         {"GlobalVariable", "SetValue", {Call::kWorld}},
@@ -213,7 +214,7 @@ void FakeEngine::RunScript(const LocalCall& acCall, uint32_t aCause, bool aStory
     if (InSession && (cReach.Kind == Call::kProgress || m_inSystemQuest))
         World::Get().GetRunner().Trigger(PlayerProgressEvent{});
     if (cRouting.To == Destination::kCauseGame)
-        World::Get().GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kOwner, .GuestFormId = aCause, .Call = acCall});
+        World::Get().GetRunner().Trigger(RoutedCallEvent{.To = CallTo::kOwner, .GuestFormId = aCause, .Call = Forced(acCall, cReach)});
     if (cRouting.To == Destination::kHost)
     {
         // A created reference's call waits for the host's answer (PlayerNatives' Wait).
@@ -324,7 +325,19 @@ uint32_t FakeEngine::Perform(const LocalCall& acCall, Call aKind, uint32_t aSelf
 {
     switch (aKind)
     {
-    case Call::kPlayerMenu: BarterMerchant = aSelf; return 0;
+    case Call::kPlayerMenu:
+        // Actor.OpenInventory (54728): ContainerMenu mode 3 only on a player teammate, or forced.
+        if (acCall.Function == "OpenInventory")
+        {
+            const auto cActor = Actors.find(aSelf);
+            if (cActor == Actors.end() || (!Argument(acCall, 0) && !cActor->second.Teammate))
+                return 0;
+            InventoryOpen = aSelf;
+            World::Get().GetRunner().Trigger(MenuEvent{"ContainerMenu", true});
+            return 0;
+        }
+        BarterMerchant = aSelf;
+        return 0;
     case Call::kCreate:
         // PlaceAtMe(base): a reference of base at its self, recorded as the host's creations are (ReadCreate);
         // PlaceActorAtMe(npc): a new actor there, announced by a later update's discovery.

@@ -36,7 +36,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_story(m_router, m_players, m_characters, m_game)
     , m_death(m_router, aNetwork, m_players, m_characters)
     , m_leash(aNetwork, m_players, m_characters.Arrivals(), m_death)
-    , m_followers(m_router, aNetwork, m_players, m_characters, m_death, m_game)
+    , m_followers(m_players, m_characters, m_death, m_game)
     , m_devTools(m_router, aNetwork, m_players, m_characters, m_game, m_leash)
     , m_objects(m_router, m_players, m_characters, m_game)
     , m_combat(m_router, m_players, m_characters, m_game)

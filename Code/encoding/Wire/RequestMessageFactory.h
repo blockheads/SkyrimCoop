@@ -8,7 +8,6 @@
 #include <Structs/CrimeMessages.h>
 #include <Structs/DeathMessages.h>
 #include <Structs/DialogueMessages.h>
-#include <Structs/FollowerMessages.h>
 #include <Structs/ItemMessages.h>
 #include <Structs/JoinMessages.h>
 #include <Structs/MagicMessages.h>
