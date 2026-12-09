@@ -1,5 +1,8 @@
 # Splitting Code/engine: engine and hooks
 
+**Done:** PR A (#260, the untangle) and PR B (split and move): see "PR B: what landed" below. The survey that follows
+describes `Code/engine` before the split, with its paths as they were.
+
 A survey of `Code/engine` before it is split in two (decision of 2026-12-08). This is a survey only: it changes no
 code. Surveyed on `feature/ownership` at 7a2b435ed, before the two refactors in flight land: copy-place (#253,
 `Copy/` and one struct per hook) and the conversion of every hook to that form.
@@ -457,6 +460,38 @@ What PR B can assume: no engine struct header (`Actor.h`, `TESObjectREFR.h`, `Pl
 `ExtraData/`, `Magic/`, `Havok/Ragdoll.h` headers touched here, `Utils.h`, `References.h`) includes sync, encoding,
 plugin or harness. Our code left in engine `.cpp` files is hooks and the `*Calls` functions beside them: step 6
 splits those files.
+
+### PR B (split and move): what landed
+
+Steps 6 and 8-12, on `agent/engine-split-b`: one edit commit (step 6), one for the build and scripts, three move
+commits made by `scripts/engine_split_move.py` (it reruns after a merge), then the rule and the docs.
+
+- **Step 6:** 19 mixed files split in place, the struct's members in `Name.cpp`, our hooks and `*Calls` in
+  `NameHooks.cpp`. Also: the natives table to `Misc/PapyrusNatives` (engine; the cog swap hand-off stays in
+  `Bridges/PapyrusService`), `MenuTopicManager::HasOptions` to `DialogueCalls`, `ClearSaveList` into
+  `SaveLoadManager.cpp`, bhkCollision's island sleep takes the stillness test as a parameter,
+  `TESObjectCELL::kSavedFlags`.
+- **Moves (315 renames):** to `Code/hooks` 280 (the whole folders 124: `Bridges/` 54, `Papyrus/` 21, `Copy/` 18,
+  `Hooks/` 18, `ActorHooks/` 5, `ReferenceHooks/` 6, `Fixes/` 2; the root 106; the engine's groups 50), to
+  `Code/plugin/Bridges` 2 (`BugReportBridge`), to `Code/sync/<feature>` 32 (17 rules with their tests and `.cpp`), to
+  `Code/engine` 1 (`GraphReference.h`). Every moved file kept its path under its new root, so include strings
+  changed only for the rules and `GraphReference.h`.
+- **Not as planned:** `hooks` keeps the engine's groups for now, not `hooks/<feature>/` (open question 5's collisions
+  and ~90 include rewrites, left for its own pass). `Papyrus/` stays `hooks/Papyrus/`, not `hooks/scripts/`.
+- **Stayed in engine, called by engine wrappers:** `Interface/ItemMenuWatch` (with `ItemMenuGate`,
+  `ItemMenuRebuild`, `GameListUnlink`), `Effects/DrawnEffects`, `Interface/PartyMarkerLabel`, `BSCore/LockOrder.h`
+  (`Primitives.cpp` reports a nonblocking write lock; its `.cpp` with the hooks moved).
+- **Rules that stayed in engine:** `GuestNpcs`, `FreedWornList` and `MenuPauseRules` would need edits under sync's safe
+  lint (a mutable global, pointer arithmetic, a C array).
+- **Rules to hooks, not sync:** the engine algorithms of open question 3 (`WornStacks`, `ContainerCount`,
+  `ScriptAssignments`, `OpenPose`) and the copy rules (`CopyPackage`, `CopyCombat`, `HiddenCopies`: their place
+  waits on the copy folders' rules).
+- **The rule (step 11):** `SkyrimCoopEngine` builds `Code/engine` alone with its own PCH (`EnginePch.h`), so the
+  compiler refuses a flat include of ours. `check_layout.py --strict` fails on an engine file that includes hooks,
+  sync, the plugin or the harness (also through `Code/`) or names `Hooks::`, `HOOK_ID`, `TrampolineOf`,
+  `Initializer`, `World` or `Copy::`; on hooks including the plugin or the harness; on sync including the engine or
+  hooks; and on an include string two layers answer.
+- **Hooked IDs:** `ENGINE_REFERENCE.md`'s hook rows by ID, against #260: 680 rows over 315 IDs, identical.
 
 Each PR builds and passes `scripts/check.sh` alone. Pure moves are separate from changes. All of them come after
 #253 and the conversion of every hook. That conversion helps: `Real` becomes a protected static on each hook's

@@ -113,6 +113,8 @@ scripts/compile_commands.sh
 Targets:
 
 - `SkyrimCoopPlugin` - the SKSE plugin (`SkyrimCoop.dll`), every game's code, the host's rules included
+- `SkyrimCoopEngine` - the engine layer (`Code/engine`): Skyrim's structs and functions, built with nothing of ours
+  on its include path (its own PCH, `EnginePch.h`)
 - `SkyrimCoopSync` - the sync layer (`Code/sync`): every game's decisions with no Skyrim or Windows header,
   built for the plugin and for `GameTests`. A new `.cpp` goes in its feature's folder
   (`scripts/check_layout.py`, part of the gate, checks what it includes; the layers: `docs/architecture.md`)
@@ -130,12 +132,17 @@ Targets:
 ```
 Code/
 ├── plugin/              # Starts everything: SKSE entry, crash handler, the in-game UI (Ui/), bug reports
-├── engine/              # Skyrim itself: typed engine structs and our hooks, in Skyrim's own groups (Forms/, AI/, Papyrus/, ...)
+├── hooks/               # What we do to Skyrim: our hooks, the bridges, event sinks, the *Calls (our functions on
+│   │                    # engine objects); for now in the engine's folders (Combat/, Misc/, ...), a Name.cpp's hooks
+│   │                    # in NameHooks.cpp
 │   ├── Bridges/         # The ports' real side: SkyrimBridge, HostEngine (the host's reads), GuestEngine
 │   ├── Copy/            # What a copy does in Skyrim and what Skyrim is refused: its hooks, and its rows (what it takes
 │   │                    # from its owner: Follows<Kind>(who, when, &Read, &Apply), one line in its topic's file)
-│   └── Hooks/           # MinHook wrapper (HOOK, Hooks::Initializer), patch helpers, D3D11/input hooks
-│       (ActorHooks/, ReferenceHooks/: Actor's and TESObjectREFR's hooks, one file per feature)
+│   ├── Hooks/           # MinHook wrapper (Hooks::Initializer, Sides), patch helpers, D3D11/input hooks
+│   ├── Papyrus/         # Our script natives and the guest's script rules
+│   └── ActorHooks/, ReferenceHooks/  # Actor's and TESObjectREFR's hooks, one file per feature
+├── engine/              # Skyrim as reversed: typed structs with static_asserted offsets, Functions/ (each engine
+│                        # function typed once), thin wrappers; nothing of ours, in Skyrim's own groups (Forms/, AI/, ...)
 ├── sync/                # Every decision the mod makes, no Skyrim header: one folder per feature (docs/architecture.md)
 │   ├── copy/            # What decides about a copy (no Skyrim header, fast tests); hooks/Copy does it
 │   ├── core/            # What every feature uses: World, transport, session, ids, records (the rows' pipe), HostRouter
@@ -154,11 +161,13 @@ Code/
 ```
 
 Includes name the folder under the layer: `<characters/CharacterService.h>`, `<core/World.h>`, `<Forms/TESForm.h>`
-(engine), `<TestHarness/Commands.h>`. A layer may only use the layers below it (`plugin → engine → sync → encoding`),
-and `scripts/check_layout.py` (part of the gate) fails on a `sync` file that includes the engine.
+(engine), `<ItemCalls.h>` (hooks), `<TestHarness/Commands.h>`. A layer may only use the layers below it
+(`plugin → hooks → engine`, hooks also `→ sync → encoding`), and `scripts/check_layout.py` (part of the gate) fails on
+an engine file that includes or names anything of ours (hooks, sync, plugin, harness), a hooks file that includes the
+plugin or the harness, a `sync` file that includes the engine or hooks, and an include string two layers answer.
 
 Copies live in two folders with three rules (`docs/design/ownership.md`, "Two copy folders"): `sync/copy/` decides,
-`hooks/Copy/` does. (1) Features never mention copies: `scripts/check_copy_flag.py` counts every mention of a side
+`hooks/Copy/` (what we do to Skyrim for a copy, hence hooks, not engine) does. (1) Features never mention copies: `scripts/check_copy_flag.py` counts every mention of a side
 outside the copy places, a limit that only goes down. (2) The same file name in both folders for a topic:
 `check_layout.py` fails on a `sync/copy/` topic with no `hooks/Copy/` file (an engine-only topic, perks, is fine).
 (3) `hooks/Copy/` decides nothing: a complexity cap there (`Copy/.clang-tidy`, `scripts/lint.py`'s `COPY_DECIDES`
@@ -222,8 +231,9 @@ Code:
 - No exceptions: return `bool` or result values, `noexcept` where possible, `[[nodiscard]]` on results that matter
 - Pass complex objects by const reference (`const AuthenticationResponse& acMessage`)
 - `struct` for most types; `NO_COPY_MOVE` in services; `#pragma once` in every header
-- Include what a file uses. `Code/hooks/ClientPch.h` is forced into every client file and holds only third-party,
-  standard and rarely edited headers of ours (editing one rebuilds the whole plugin); never add a service,
+- Include what a file uses. `Code/hooks/ClientPch.h` is forced into every hooks and plugin file
+  (`Code/engine/EnginePch.h` into every engine file) and holds only third-party, standard and rarely edited headers of
+  ours (editing one rebuilds the whole plugin); never add a service,
   component or engine struct there
 - Log with spdlog (`spdlog::info/warn/error/debug`), which formats with `std::format` (format strings checked at compile
   time); `std::format` for strings, never `fmt::`
