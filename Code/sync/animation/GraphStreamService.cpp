@@ -11,8 +11,8 @@
 #include <core/World.h>
 #include <ports/IActorBridge.h>
 
-#include <Structs/AnimationMessages.h>
-#include <Structs/ActionEvent.h>
+#include <Messages/AnimationMessages.h>
+#include <Values/ActionEvent.h>
 
 GraphStreamService::GraphStreamService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge) noexcept
     : m_world(aWorld)

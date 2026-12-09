@@ -6,9 +6,9 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/MagicMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/MagicMessages.h>
+#include <Messages/SessionMessages.h>
 
 
 namespace

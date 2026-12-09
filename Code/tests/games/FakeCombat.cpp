@@ -48,7 +48,7 @@
 #include <combat/TrapRules.h>
 #include <animation/ActorStateRules.h>
 #include <animation/ReplayState.h>
-#include <Structs/CombatMessages.h>
+#include <Messages/CombatMessages.h>
 
 using namespace PartyRules;
 

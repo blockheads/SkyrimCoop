@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/PlayerOwnState.h>
+#include <Values/PlayerOwnState.h>
 
 struct PlayerCharacter;
 

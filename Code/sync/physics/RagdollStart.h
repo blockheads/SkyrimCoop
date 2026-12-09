@@ -1,7 +1,7 @@
 #pragma once
 
 #include <physics/BodyTolerances.h>
-#include <Structs/BodyFrame.h>
+#include <Values/BodyFrame.h>
 
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>

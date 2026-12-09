@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 

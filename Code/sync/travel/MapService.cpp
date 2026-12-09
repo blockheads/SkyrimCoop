@@ -4,7 +4,7 @@
 
 #include <travel/SetWaypointEvent.h>
 #include <travel/RemoveWaypointEvent.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 
 #include <ports/IPlayerBridge.h>
 #include <core/FormIds.h>

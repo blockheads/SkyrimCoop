@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <memory>
 #include <optional>
 #include <string>

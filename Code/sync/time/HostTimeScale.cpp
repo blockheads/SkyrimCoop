@@ -4,7 +4,7 @@
 #include <core/HostRouter.h>
 #include <core/HostPlayers.h>
 
-#include <Structs/TimeMessages.h>
+#include <Messages/TimeMessages.h>
 
 #include <algorithm>
 

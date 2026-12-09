@@ -4,9 +4,9 @@
 
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/GameId.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/MagicMessages.h>
+#include <Values/GameId.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/MagicMessages.h>
 
 class IActorBridge;
 

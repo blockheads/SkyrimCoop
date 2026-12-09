@@ -14,7 +14,7 @@
 
 #include <algorithm>
 #include <RTTI.h>
-#include <Structs/ItemsPart.h>
+#include <core/ItemsPart.h>
 #include <ItemCalls.h>
 
 std::optional<ObjectChange> ReadContainerItems(uint32_t aObjectFormId, uint32_t aItemFormId) noexcept

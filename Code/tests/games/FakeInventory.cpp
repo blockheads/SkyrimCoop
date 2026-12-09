@@ -19,7 +19,7 @@
 #include <items/ContainerTransfers.h>
 #include <items/ItemChanges.h>
 #include <items/ScriptEquips.h>
-#include <Structs/ItemsPart.h>
+#include <core/ItemsPart.h>
 #include <core/DifficultyChangeEvent.h>
 #include <world/ActivateEvent.h>
 #include <combat/AddTargetEvent.h>

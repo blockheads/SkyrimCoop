@@ -9,7 +9,7 @@
 #include <core/PlayerFormChangeEvent.h>
 #include <core/DifficultyChangeEvent.h>
 
-#include <Structs/SessionMessages.h>
+#include <Messages/SessionMessages.h>
 
 #include <ports/IPlayerBridge.h>
 #include <ports/IFormBridge.h>

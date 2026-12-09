@@ -3,11 +3,11 @@
 #include <core/Listen.h>
 #include <GameClock.h>
 #include <combat/AddTargetEvent.h>
-#include <Structs/MagicMessages.h>
+#include <Messages/MagicMessages.h>
 #include <spdlog/spdlog.h>
 #include <chrono>
 #include <NoCopyMove.h>
-#include <Structs/CastPart.h>
+#include <magic/CastPart.h>
 #include <core/ActorProof.h>
 #include <unordered_map>
 

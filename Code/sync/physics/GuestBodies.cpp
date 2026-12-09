@@ -7,7 +7,7 @@
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>
-#include <Structs/PhysicsMessages.h>
+#include <Messages/PhysicsMessages.h>
 #include <core/Slice.h>
 #include <core/TransportService.h>
 #include <physics/BodyLog.h>

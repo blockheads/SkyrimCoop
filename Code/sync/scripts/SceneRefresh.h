@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ActorAiState.h>
+#include <actorstate/ActorAiState.h>
 #include <optional>
 
 namespace SceneRefresh

@@ -1,4 +1,4 @@
-#include <Structs/CastPart.h>
+#include <magic/CastPart.h>
 
 #include <catch2/catch.hpp>
 

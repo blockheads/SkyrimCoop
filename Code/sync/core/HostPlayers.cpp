@@ -4,7 +4,7 @@
 #include <core/HostNetwork.h>
 #include <core/HostRouter.h>
 
-#include <Structs/SessionMessages.h>
+#include <Messages/SessionMessages.h>
 
 HostPlayers::HostPlayers(HostNetwork& aNetwork) noexcept
     : m_network(aNetwork)

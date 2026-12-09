@@ -2,7 +2,7 @@
 
 #include <core/Listen.h>
 #include <dialogue/IDialogueBridge.h>
-#include <Structs/DialogueMessages.h>
+#include <Messages/DialogueMessages.h>
 
 #include <cstdint>
 #include <optional>

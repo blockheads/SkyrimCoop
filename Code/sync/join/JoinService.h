@@ -6,8 +6,8 @@
 #include <join/SaveList.h>
 #include <join/SaveNames.h>
 #include <join/SaveTransfer.h>
-#include <Structs/CharacterSummary.h>
-#include <Structs/PlayerRecord.h>
+#include <Values/CharacterSummary.h>
+#include <Values/PlayerRecord.h>
 
 #include <optional>
 #include <chrono>

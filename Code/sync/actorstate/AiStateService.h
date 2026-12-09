@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/ActorAiState.h>
+#include <actorstate/ActorAiState.h>
 
 #include <NoCopyMove.h>
 

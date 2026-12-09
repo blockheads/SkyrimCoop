@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ActorAiState.h>
+#include <actorstate/ActorAiState.h>
 
 /**
  * @brief A copy on this game took its owner's AI state (AiStateService, from the copy's record).

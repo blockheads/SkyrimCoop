@@ -18,27 +18,21 @@
 
 #include <catch2/catch.hpp>
 
-#include <Structs/TravelMessages.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/TravelMessages.h>
+#include <Messages/ItemMessages.h>
 #include <Wire/RequestMessageFactory.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/CrimeMessages.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/MagicMessages.h>
-#include <Structs/MovementMessages.h>
-#include <Structs/PhysicsMessages.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/CrimeMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/MagicMessages.h>
+#include <Messages/MovementMessages.h>
+#include <Messages/PhysicsMessages.h>
+#include <Messages/ScriptMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/WorldMessages.h>
 #include <Wire/NotifyMessageFactory.h>
-#include <Structs/ActorAiState.h>
-#include <Structs/ActorStatePart.h>
-#include <Structs/RecordPart.h>
-#include <Structs/RidePart.h>
-#include <Structs/CastPart.h>
-#include <Structs/RagdollPart.h>
-#include <Structs/SystemQuestState.h>
-#include <Structs/GraphOps.h>
+#include <Values/RecordPart.h>
+#include <Values/GraphOps.h>
 
 #include <bit>
 #include <numbers>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ActorValues.h>
+#include <Values/ActorValues.h>
 #include <optional>
 
 // On an actor this game owns: what was last sent about it.

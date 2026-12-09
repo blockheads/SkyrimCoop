@@ -4,7 +4,7 @@
 #include <core/UpdateEvent.h>
 #include <world/ActivateEvent.h>
 #include <world/LidUnposedEvent.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 
 #include <ports/IFormBridge.h>
 #include <ports/IActorBridge.h>

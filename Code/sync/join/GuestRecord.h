@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/Listen.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/ItemMessages.h>
 #include <NoCopyMove.h>
 
 class IJoinBridge;

@@ -5,8 +5,8 @@
 #include <core/RemoteComponent.h>
 #include <physics/BodyService.h>
 #include <physics/GuestBodies.h>
-#include <Structs/PhysicsMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/PhysicsMessages.h>
+#include <Messages/WorldMessages.h>
 #include <physics/BodyPlayback.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyTolerances.h>
@@ -14,7 +14,7 @@
 #include <movement/InterpolationSystem.h>
 #include <physics/PhysicsBodies.h>
 #include <core/CopyRecords.h>
-#include <Structs/RagdollPart.h>
+#include <physics/RagdollPart.h>
 
 #include <chrono>
 #include <format>

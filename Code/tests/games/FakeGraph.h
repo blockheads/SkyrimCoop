@@ -1,7 +1,7 @@
 #pragma once
 
 #include <animation/PoseBlend.h>
-#include <Structs/GraphOps.h>
+#include <Values/GraphOps.h>
 #include <cstdint>
 #include <map>
 #include <optional>

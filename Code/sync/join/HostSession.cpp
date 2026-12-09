@@ -10,8 +10,8 @@
 #include <core/JoinRefusal.h>
 
 #include <BuildVersion.h>
-#include <Structs/JoinMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/SessionMessages.h>
 #include <core/LoadOrder.h>
 
 HostSession::HostSession(HostRouter& aRouter, HostNetwork& aNetwork, HostPlayers& aPlayers, HostCharacters& aCharacters,

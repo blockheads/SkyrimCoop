@@ -5,7 +5,7 @@
 #include <core/HostNetwork.h>
 
 #include <core/Profile.h>
-#include <Structs/RagdollPart.h>
+#include <physics/RagdollPart.h>
 
 #include <algorithm>
 

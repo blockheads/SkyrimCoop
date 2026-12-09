@@ -1,7 +1,7 @@
 #include <items/HostItems.h>
 #include <characters/HostCharacters.h>
 #include <items/HostPartyItems.h>
-#include <Structs/ItemMessages.h>
+#include <Messages/ItemMessages.h>
 
 #include <core/RecipeBook.h>
 #include <core/HostRouter.h>

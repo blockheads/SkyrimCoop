@@ -2,7 +2,7 @@
 
 #include <network/ENetInterface.h>
 
-#include <Structs/GameId.h>
+#include <Values/GameId.h>
 #include <NoCopyMove.h>
 
 struct HostRouter;

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ScriptMessages.h>
+#include <Messages/ScriptMessages.h>
 
 #include <array>
 #include <cstdint>

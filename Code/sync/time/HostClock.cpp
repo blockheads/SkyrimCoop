@@ -5,8 +5,8 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Structs/TimeMessages.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/TravelMessages.h>
 
 #include <cmath>
 

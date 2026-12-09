@@ -1,6 +1,6 @@
 // HostBodies: the host arbitrates who simulates each body, after Fiedler (docs/design/physics-authority-plan.md).
 #include "session.h"
-#include <Structs/RagdollPart.h>
+#include <physics/RagdollPart.h>
 
 namespace
 {

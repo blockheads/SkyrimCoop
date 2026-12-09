@@ -185,7 +185,7 @@ the host's own game: the same, over an in-process route instead of enet
 
 ### Adding a message
 
-1. In its feature's `Code/encoding/Structs/<Feature>Messages.h`: a plain struct in `namespace Payloads` (its data, its
+1. In its feature's `Code/encoding/Messages/<Feature>Messages.h`: a plain struct in `namespace Payloads` (its data, its
    fields listed once in wire order in `Fields` (`Wire/Archive.h`), `operator==` defaulted; no logic, no .cpp), then one
    line a message under it: `struct NotifyX final : MessageOf<Payloads::X, kNotifyX> {};` (a request and its
    notification can share the struct). A value the fields cannot say (a variant, a difference) gets

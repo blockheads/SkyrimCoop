@@ -3,7 +3,7 @@
 #include <ports/IGuestEngine.h>
 #include <ports/IWorldBridge.h>
 #include <core/UpdateEvent.h>
-#include <Structs/TimeMessages.h>
+#include <Messages/TimeMessages.h>
 #include <core/World.h>
 #include <core/Profile.h>
 

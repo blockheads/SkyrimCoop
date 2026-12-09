@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 
 #include <cstdint>
 

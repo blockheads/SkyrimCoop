@@ -6,7 +6,7 @@
 #include <Forms/BGSAction.h>
 #include <Forms/TESIdleForm.h>
 
-#include <Structs/ActionEvent.h>
+#include <Values/ActionEvent.h>
 
 #include <ActorActions.h>
 #include <Animation/ActorMediator.h>

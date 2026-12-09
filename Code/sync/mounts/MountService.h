@@ -5,7 +5,7 @@
 #include <copy/HandOver/Lease.h>
 #include <core/Listen.h>
 #include <NoCopyMove.h>
-#include <Structs/MountMessages.h>
+#include <Messages/MountMessages.h>
 
 #include <glm/vec3.hpp>
 #include <string>

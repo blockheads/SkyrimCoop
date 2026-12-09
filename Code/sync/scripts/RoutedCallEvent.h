@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 
 // A script's call PartyNatives::Scope sent away (docs/design/party-calls.md): to the host's game, to the game of the
 // guest whose character it ran for, or to every other game.

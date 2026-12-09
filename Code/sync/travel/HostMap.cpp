@@ -3,7 +3,7 @@
 #include <core/HostNetwork.h>
 #include <core/HostRouter.h>
 
-#include <Structs/TravelMessages.h>
+#include <Messages/TravelMessages.h>
 
 HostMap::HostMap(HostRouter& aRouter, HostNetwork& aNetwork) noexcept
     : m_router(aRouter)

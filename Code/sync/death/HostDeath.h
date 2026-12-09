@@ -1,8 +1,8 @@
 #pragma once
 
-#include <Structs/DeathMessages.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/ActorAiState.h>
+#include <Messages/DeathMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <actorstate/ActorAiState.h>
 #include <network/ENetInterface.h>
 
 #include <map>

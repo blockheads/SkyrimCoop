@@ -1,4 +1,4 @@
-#include <Structs/ActorStatePart.h>
+#include <actorstate/ActorStatePart.h>
 
 #include <catch2/catch.hpp>
 

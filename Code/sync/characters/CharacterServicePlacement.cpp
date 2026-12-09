@@ -18,8 +18,8 @@
 #include <animation/ReplayState.h>
 #include <characters/ReferenceJumpEvent.h>
 
-#include <Structs/ActionEvent.h>
-#include <Structs/MovementMessages.h>
+#include <Values/ActionEvent.h>
+#include <Messages/MovementMessages.h>
 #include <physics/BodyService.h>
 
 #include <ports/IActorBridge.h>

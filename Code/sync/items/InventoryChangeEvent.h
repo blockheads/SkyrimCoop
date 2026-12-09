@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/Inventory.h>
+#include <Values/Inventory.h>
 
 /**
  * @brief Dispatched when the contents of an object or actor inventory changes locally.

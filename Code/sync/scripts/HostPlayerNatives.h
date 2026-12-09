@@ -1,14 +1,14 @@
 #pragma once
 
 #include <NoCopyMove.h>
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 #include <network/ENetInterface.h>
 
 #include <map>
 #include <set>
 #include <vector>
 #include <unordered_map>
-#include <Structs/ScriptMessages.h>
+#include <Messages/ScriptMessages.h>
 
 struct HostRouter;
 struct HostCharacters;

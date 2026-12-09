@@ -5,7 +5,7 @@
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 #include <world/DestructionRow.h>
 
 HostObjects::HostObjects(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostWorldGame& acGame) noexcept

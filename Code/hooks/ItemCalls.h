@@ -8,9 +8,9 @@
 #include <Magic/EffectItem.h>
 #include <NoCopyMove.h>
 #include <Primitives.h>
-#include <Structs/Inventory.h>
-#include <Structs/MagicEquipment.h>
-#include <Structs/Recipe.h>
+#include <Values/Inventory.h>
+#include <Values/MagicEquipment.h>
+#include <Values/Recipe.h>
 
 struct Actor;
 struct AlchemyItem;

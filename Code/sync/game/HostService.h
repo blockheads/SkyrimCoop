@@ -7,11 +7,11 @@
 #include <string>
 #include <network/ENetInterface.h>
 #include <join/IJoinBridge.h>
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <spdlog/spdlog.h>
 #include <NoCopyMove.h>
-#include <Structs/ScriptMessages.h>
-#include <Structs/ScriptValue.h>
+#include <Messages/ScriptMessages.h>
+#include <Values/ScriptValue.h>
 
 #include <chrono>
 #include <vector>

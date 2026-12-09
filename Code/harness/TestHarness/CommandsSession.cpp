@@ -15,7 +15,7 @@
 #include <join/SaveService.h>
 #include <core/SessionService.h>
 #include <tools/BugReportService.h>
-#include <Structs/SystemQuestState.h>
+#include <core/SystemQuestState.h>
 #include <join/IJoinBridge.h>
 #include <ports/IPlayerBridge.h>
 

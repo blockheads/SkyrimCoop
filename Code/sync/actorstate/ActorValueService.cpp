@@ -1,8 +1,8 @@
 #include <actorstate/ActorValueService.h>
 #include <GameClock.h>
 #include <animation/ActionClaims.h>
-#include <Structs/ActorStateMessages.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/ActorStateMessages.h>
+#include <Messages/CharacterMessages.h>
 #include <core/World.h>
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>

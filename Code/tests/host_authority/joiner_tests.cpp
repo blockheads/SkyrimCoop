@@ -1,10 +1,10 @@
 // A player joining gets what is held now, from one list of stores (docs/design/one-simulator.md, piece 9).
 #include "session.h"
 
-#include <Structs/CrimeMessages.h>
-#include <Structs/TimeMessages.h>
-#include <Structs/DialogueMessages.h>
-#include <Structs/WorldMessages.h>
+#include <Messages/CrimeMessages.h>
+#include <Messages/TimeMessages.h>
+#include <Messages/DialogueMessages.h>
+#include <Messages/WorldMessages.h>
 
 namespace
 {

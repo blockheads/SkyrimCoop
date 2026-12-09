@@ -7,8 +7,8 @@
 #include <core/FormIds.h>
 #include <core/Follows.h>
 #include <core/World.h>
-#include <Structs/Factions.h>
-#include <Structs/Perks.h>
+#include <actorstate/Factions.h>
+#include <Values/Perks.h>
 
 template <> std::optional<std::variant<OwnedActor, CopyActor>> SideAt<OwnedActor, CopyActor>::At(uint32_t aFormId) noexcept
 {

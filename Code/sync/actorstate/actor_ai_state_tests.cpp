@@ -1,5 +1,5 @@
-#include <Structs/ActorAiState.h>
-#include <Structs/CharacterMessages.h>
+#include <actorstate/ActorAiState.h>
+#include <Messages/CharacterMessages.h>
 #include <Wire/Buffer.h>
 #include <Wire/RequestMessageFactory.h>
 

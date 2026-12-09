@@ -2,11 +2,11 @@
 #include <core/Versions.h>
 #include "session.h"
 
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <core/JoinRefusal.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/DeathMessages.h>
-#include <Structs/TravelMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/DeathMessages.h>
+#include <Messages/TravelMessages.h>
 #include <core/LoadOrder.h>
 
 #include <map>

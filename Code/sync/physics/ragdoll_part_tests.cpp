@@ -1,4 +1,4 @@
-#include <Structs/RagdollPart.h>
+#include <physics/RagdollPart.h>
 
 #include <catch2/catch.hpp>
 

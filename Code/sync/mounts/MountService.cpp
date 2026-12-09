@@ -14,7 +14,7 @@
 #include <mounts/BoardEvent.h>
 
 #include <core/CopyRecords.h>
-#include <Structs/RidePart.h>
+#include <mounts/RidePart.h>
 #include <animation/ActorStateRules.h>
 
 #include <ports/IActorBridge.h>
@@ -26,8 +26,8 @@
 #include <core/SessionIds.h>
 #include <core/FormIds.h>
 
-#include <Structs/CharacterMessages.h>
-#include <Structs/MountMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/MountMessages.h>
 #include <animation/GraphStream.h>
 #include <characters/CharacterInternal.h>
 

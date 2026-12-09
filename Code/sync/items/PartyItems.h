@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/Inventory.h>
+#include <Values/Inventory.h>
 
 #include <cstdint>
 #include <string>

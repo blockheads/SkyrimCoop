@@ -6,9 +6,9 @@
 #include <characters/HostCharactersGame.h>
 #include <core/HostPlayers.h>
 
-#include <Structs/JoinMessages.h>
-#include <Structs/CharacterMessages.h>
-#include <Structs/ScriptMessages.h>
+#include <Messages/JoinMessages.h>
+#include <Messages/CharacterMessages.h>
+#include <Messages/ScriptMessages.h>
 
 HostRecords::HostRecords(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, const HostCharactersGame& acGame) noexcept
     : m_players(acPlayers)

@@ -5,9 +5,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <Structs/Tints.h>
-#include <Structs/Inventory.h>
-#include <Structs/ActionEvent.h>
+#include <Values/Tints.h>
+#include <Values/Inventory.h>
+#include <Values/ActionEvent.h>
 #include <glm/vec3.hpp>
 #include <core/ActorProof.h>
 

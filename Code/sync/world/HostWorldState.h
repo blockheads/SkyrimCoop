@@ -2,7 +2,7 @@
 
 #include <network/ENetInterface.h>
 
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 #include <deque>
 #include <list>
 #include <map>

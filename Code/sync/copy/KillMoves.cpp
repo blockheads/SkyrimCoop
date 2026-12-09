@@ -4,10 +4,10 @@
 #include <core/DisconnectedEvent.h>
 #include <core/UpdateEvent.h>
 #include <animation/ReplayState.h>
-#include <Structs/CharacterMessages.h>
+#include <Messages/CharacterMessages.h>
 #include <copy/HandOver/ClaimService.h>
 #include <core/SessionIds.h>
-#include <Structs/ActionEvent.h>
+#include <Values/ActionEvent.h>
 #include <core/World.h>
 
 KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge) noexcept

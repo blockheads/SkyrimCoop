@@ -5,8 +5,8 @@
 
 #include <items/PartyItems.h>
 
-#include <Structs/ItemMessages.h>
-#include <Structs/SessionMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/SessionMessages.h>
 
 namespace
 {

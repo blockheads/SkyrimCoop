@@ -1,4 +1,4 @@
-#include <Structs/ScriptValue.h>
+#include <Values/ScriptValue.h>
 #include <Wire/Serialization.h>
 
 #include <Overloaded.h>

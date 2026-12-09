@@ -13,9 +13,9 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include <Structs/ItemMessages.h>
-#include <Structs/Inventory.h>
-#include <Structs/GameId.h>
+#include <Messages/ItemMessages.h>
+#include <Values/Inventory.h>
+#include <Values/GameId.h>
 #include <core/ActorProof.h>
 #include <items/EquipmentRepair.h>
 

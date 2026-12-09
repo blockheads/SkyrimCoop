@@ -22,7 +22,7 @@
 #include <AI/KnockState.h>
 #include <Misc/MiddleProcess.h>
 
-#include <Structs/MovementMessages.h>
+#include <Messages/MovementMessages.h>
 
 #include <animation/LocalAnimationComponent.h>
 #include <animation/RemoteAnimationComponent.h>

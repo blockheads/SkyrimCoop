@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 
 struct TESObjectREFR;
 

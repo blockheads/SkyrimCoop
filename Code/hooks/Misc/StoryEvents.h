@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Misc/BGSStoryEvent.h>
-#include <Structs/ScriptMessages.h>
+#include <Messages/ScriptMessages.h>
 
 #include <cstdint>
 #include <optional>

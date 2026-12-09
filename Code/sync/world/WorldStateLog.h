@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Structs/WorldMessages.h>
+#include <Messages/WorldMessages.h>
 #include <world/DestructionRow.h>
 #include <world/EnabledRow.h>
 

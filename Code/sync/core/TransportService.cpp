@@ -15,17 +15,17 @@
 #include <ports/IFormBridge.h>
 #include <ports/IWorldBridge.h>
 
-#include <Structs/JoinMessages.h>
+#include <Messages/JoinMessages.h>
 #include <Wire/NotifyMessageFactory.h>
 #include <core/HostNetwork.h>
-#include <Structs/SessionMessages.h>
-#include <Structs/ItemMessages.h>
-#include <Structs/TimeMessages.h>
+#include <Messages/SessionMessages.h>
+#include <Messages/ItemMessages.h>
+#include <Messages/TimeMessages.h>
 #include <network/Packet.h>
 
 #include <core/RunningGame.h>
 #include <core/SessionLeavingEvent.h>
-#include <Structs/GameVersions.h>
+#include <Values/GameVersions.h>
 #include <BuildVersion.h>
 #include <core/FormIds.h>
 #include <core/Profile.h>
