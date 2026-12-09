@@ -61,13 +61,15 @@ what is next, what was dropped and why. Details live in the documents it points 
   production +40 / -256. `check_dialogue_place.py` holds shared-conversation mentions outside the dialogue place at
   0. Unshown without Skyrim: input with the reactive hide; two players in one follower's inventory.
 
+- **Copy-flag reads in the hooks** (#267): 57 to 50 outside `hooks/Copy` (seven mixed hooks split, `OnNotCopy<Id>`
+  added; +154 / -98). The flag is not private: the 50 left are rule inputs, bridges answering ports, "is it another
+  player's character" and hooks whose actor is not an argument. Listed in the PR; the limit holds them at 50.
+
 ## Running
 
 - **`keep-corpse`**: a kill move's victim was given back mid-fall, so the host's later kill played over the
   holder's (seen on the duo 2026-12-08; a guest's wolf kill lost on the host). The holder keeps a dead victim until
   its body rests. Uses the duo.
-- **`copy-flag`**: the 60 copy-flag reads left in the hooks outside `hooks/Copy`, split by side; the flag private if
-  the count allows.
 - **`thread-local-audit`**: a read-only audit of the `thread_local` flags (about 60 mentions): what each is, which
   are wrong today, whether one typed scope covers them.
 
@@ -84,8 +86,8 @@ what is next, what was dropped and why. Details live in the documents it points 
    has real logic and gets its own design.
 6. **Hooks regrouped by feature**: `Code/hooks` is still in the engine's folders (`hooks/Combat/`, `hooks/Misc/`);
    `hooks/<feature>/` rewrites about 90 include strings and meets two same-name files. Optional.
-7. **Enforcement left to build**: the passkey on `Copy()`/`Own()` (about 70 calls first); `IsCopy` private (14 mixed
-   hooks left); a typed scope and lint for about 33 `thread_local` flags.
+7. **Enforcement left to build**: the passkey on `Copy()`/`Own()` (about 70 calls first); `IsCopy` private (50 readers left after #267, most not side
+   splits: likely not worth forcing); a typed scope and lint for about 33 `thread_local` flags.
 
 ## Open questions
 
