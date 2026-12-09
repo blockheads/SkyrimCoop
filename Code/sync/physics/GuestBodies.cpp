@@ -1,5 +1,7 @@
 #include <physics/GuestBodies.h>
 
+#include <core/SessionIds.h>
+
 #include <physics/IBodyBridge.h>
 #include <physics/BodyPrediction.h>
 #include <physics/BodyTolerances.h>
@@ -94,6 +96,13 @@ void GuestBodies::TakeHands(uint64_t aTick, std::map<BodyKey, BodyFrame>& aHeld,
         cTake(cKey, "pushes");
     for (const BodyKey& cKey : m_engine.TakeHits())
         cTake(cKey, "hits");
+    // A copy it killed: its whole ragdoll, once its bodies simulate here.
+    std::erase_if(m_killed, [&](const auto& acKilled) {
+        const auto cBodies = m_engine.ReadCorpse(Utils::GetFormIdBySessionId(acKilled.first), acKilled.first);
+        for (const BodyFrame& cFrame : cBodies)
+            cTake(cFrame.Key, "kills");
+        return !cBodies.empty() || aTick >= acKilled.second;
+    });
 
     for (const BodyFrame& cFrame : m_engine.ReadHeld(CopySessions()))
         aHeld[cFrame.Key] = cFrame;

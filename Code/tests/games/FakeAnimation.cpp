@@ -80,9 +80,9 @@ void FakeEngine::StopPairClip(uint32_t aFormId)
 void FakeEngine::ClipKillActor(uint32_t aFormId)
 {
     // QueueKill 37316: the kill is a task, its killer the pair's partner (+0x108); KillImpl 37896 runs it a frame on,
-    // only counted under a copy's hold, whose pose is held (Copy/Animation.cpp).
+    // only counted under a copy's hold, whose pose is held (Copy/Animation.cpp) unless it dies by this clip.
     auto& actor = Actors.at(aFormId);
-    if (actor.Copy)
+    if (actor.Copy && !actor.DiesByClip)
         actor.PoseHeldUntil = World::Get().GetFrameTick() + ::ReplayState::cPoseHoldMs;
     actor.KillQueued = true;
 }

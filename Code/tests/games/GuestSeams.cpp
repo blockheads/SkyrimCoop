@@ -501,6 +501,22 @@ void FakeGuestEngine::FollowOwnRagdoll() noexcept
             engine.Wake(cKey, 32);
 }
 
+std::vector<BodyFrame> FakeGuestEngine::ReadCorpse(uint32_t, uint32_t aSessionId) noexcept
+{
+    FakeEngine& engine = FakeEngine::Current();
+    std::vector<BodyFrame> frames;
+    for (const auto& [cKey, cBody] : engine.Bodies)
+        if (cKey.Actor == aSessionId && !cBody.ScriptKeyframed) // read dynamic only, as GuestEngine::ReadCorpse
+        {
+            BodyFrame frame = cBody.Flight.Body;
+            frame.Key = cKey;
+            frames.push_back(frame);
+        }
+    if (!frames.empty())
+        engine.WatchedCorpses.insert(aSessionId);
+    return frames;
+}
+
 std::vector<BodyFrame> FakeGuestEngine::ReadHeld(const SessionOf_t&) noexcept
 {
     FakeEngine& engine = FakeEngine::Current();
@@ -509,18 +525,7 @@ std::vector<BodyFrame> FakeGuestEngine::ReadHeld(const SessionOf_t&) noexcept
         return {};
     // A copy's corpse (keyed by its session id here): every body of its ragdoll, watched until they rest.
     if (it->first.Actor)
-    {
-        engine.WatchedCorpses.insert(it->first.Actor);
-        std::vector<BodyFrame> frames;
-        for (const auto& [cKey, cBody] : engine.Bodies)
-            if (cKey.Actor == it->first.Actor && !cBody.ScriptKeyframed) // read dynamic only, as GuestEngine::ReadHeld
-            {
-                BodyFrame frame = cBody.Flight.Body;
-                frame.Key = cKey;
-                frames.push_back(frame);
-            }
-        return frames;
-    }
+        return ReadCorpse(0, it->first.Actor);
     BodyFrame frame = it->second.Flight.Body;
     frame.Key = it->first;
     return {frame};

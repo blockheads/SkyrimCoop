@@ -49,6 +49,10 @@ struct IActorCombat
     virtual void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept = 0;
     // A copy leaves a kill move without dying: its killer cleared, then EndKillMove (38614).
     virtual void CopyLeaveKillMove(const CopyActor& acCopy) noexcept = 0;
+    // This game's actor dies in its kill move by its recorded killer, as its clip's end would do it (38614).
+    virtual void ActorDieInKillMove(const OwnedActor& acOwn) noexcept = 0;
+    // A kill move's victim this game holds the host's claim of: its own clip's kill goes through (ReplayState::ClipKills).
+    virtual void CopyDiesByItsClip(const CopyActor& acCopy, bool aSet) noexcept = 0;
     // A copy's killer (+0x108) is its owner's death's: its death credits it (Actor::CopyKiller).
     virtual void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept = 0;
     // A copy this game took (TakeOwnership): its scripted deferred kill ends (40036), a kill it counted dropped (a

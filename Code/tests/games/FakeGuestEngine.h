@@ -40,6 +40,7 @@ public:
     [[nodiscard]] std::vector<BodyKey> TakePushes() noexcept override;
     [[nodiscard]] std::vector<BodyKey> TakeHits() noexcept override;
     [[nodiscard]] std::vector<BodyFrame> ReadHeld(const SessionOf_t& acSessionOf) noexcept override;
+    [[nodiscard]] std::vector<BodyFrame> ReadCorpse(uint32_t aCopyFormId, uint32_t aSessionId) noexcept override;
     [[nodiscard]] OwnBodies TakeOwnBodies(uint64_t aTick, const SessionOf_t& acSessionOf) noexcept override;
     void FollowOwn(const BodyKey& acKey) noexcept override;
     void FollowOwnRagdoll() noexcept override;

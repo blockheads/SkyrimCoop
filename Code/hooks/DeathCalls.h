@@ -14,6 +14,9 @@ bool KillWithDeathAction(Actor& aActor, const ActionEvent& acAction) noexcept;
 // A copy on its owner's stream dies with its owner: KillImpl's effects (37896: life state, death items, its
 // drops), its own death action refused as any action of a copy's: the death's clip is its stream's.
 void KillBesideGraph(Actor& aActor, const ActionEvent& acAction) noexcept;
+// A copy dies by its own clip's kill, counted under its hold (ReplayState::ClipKills): KillImpl as the task would run
+// it, by its copy's killer.
+void KillByClip(Actor& aActor) noexcept;
 // Back from a real death (docs/design/death.md, "Real death"): alive, every permanent effect cast again, its
 // skeleton out of the death ragdoll and the camera its own.
 void Revive(PlayerCharacter& aPlayer) noexcept;

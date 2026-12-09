@@ -73,8 +73,9 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
          "[combat][kill-move][pair-claim]")
 {
     // Skyrim (kill-moves.md, "The path"): KillActorHandler (42838) queues the kill with the pair's partner as killer
-    // (37316 records it at +0x108); KillImpl (37896) runs it a frame on, on the victim's own game. A copy at its
-    // clip's blow holds its pose until its owner's death.
+    // (37316 records it at +0x108); KillImpl (37896) runs it a frame on, on the victim's own game. A copy holds a
+    // deferred kill, so its clip's kill only counts (38617): the game holding the host's claim runs that kill itself
+    // (duo, 2026-12-09: held for its owner's death, the guest's victim stood frozen 0.36 s at the blow).
     GuardPair pair(2);
     FakeEngine& other = Party::Engine(pair.party.Guest(1));
     pair.party.Until([&] { return other.CopiesOf(kGuard).size() == 1 && PlayerCopy(other) != 0; }, "the second guest has the guard and the first guest");
@@ -84,15 +85,20 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
     pair.Paired();
     CHECK(pair.host.CollapsedPairs + pair.guest.CollapsedPairs == 0);
 
-    // The guest's clip's blow: its copy of the guard does not die there, it holds its pose.
+    // The guest's clip's blow: it holds the claim, so its copy of the guard dies there, a frame on, for nobody here
+    // (the guest's kill is credited by the host's death).
     pair.party.As(pair.party.Guest(), [&] { pair.guest.ClipKillActor(pair.copy); });
     pair.party.Frame();
-    CHECK_FALSE(pair.guest.IsActorDead(pair.copy));
-    CHECK(pair.guest.PoseHeld(pair.copy));
-    // The host's clip's blow: its guard dies there a frame on, by the guest's player.
-    pair.party.As(pair.party.Host(), [&] { pair.host.ClipKillActor(pair.guard); });
+    CHECK(pair.guest.IsActorDead(pair.copy));
+    CHECK_FALSE(pair.guest.PoseHeld(pair.copy));
+    CHECK(pair.guest.Actors.at(pair.copy).KilledBy == 0);
+    // No claim of the second guest's: its copy holds its pose at its blow for its owner's death.
+    pair.party.As(pair.party.Guest(1), [&] { other.ClipKillActor(cOtherCopy); });
     pair.party.Frame();
-    CHECK(pair.host.IsActorDead(pair.guard));
+    CHECK_FALSE(other.IsActorDead(cOtherCopy));
+    CHECK(other.PoseHeld(cOtherCopy));
+    // The host's guard dies by the guest's word, before its own clip's blow, by the guest's player.
+    pair.party.Until([&] { return pair.host.IsActorDead(pair.guard); }, "the host's guard dies by the holder's word");
     CHECK(pair.host.Actors.at(pair.guard).KilledBy == PlayerCopy(pair.host));
     pair.party.Until([&] { return pair.guest.IsActorDead(pair.copy); }, "the guest's guard dies with its owner's");
     pair.party.Until([&] { return other.IsActorDead(cOtherCopy); }, "the second guest's guard dies too");
@@ -101,6 +107,82 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
     pair.party.As(pair.party.Guest(1), [&] { CHECK(other.Actors.at(cOtherCopy).KilledBy == Utils::GetFormIdBySessionId(guestPlayer)); });
     CHECK_FALSE(pair.host.Actors.at(pair.guard).Copy);
     CHECK(pair.guest.Actors.at(pair.copy).Copy);
+}
+
+SCENARIO("A guest's victim dead by its clip is revived when the host's NPC lived", "[combat][kill-move][pair-claim]")
+{
+    // The host's pair can fail where the guest's played (its mark blocked there): the host's NPC is the one that counts.
+    GuardPair pair;
+    pair.GuestSwings();
+    pair.Paired();
+    // The host's pair broke meanwhile: its guard is in no kill move for the guest's word to end.
+    pair.party.As(pair.party.Host(), [&] { GuardPair::EndClips(pair.host, PlayerCopy(pair.host), pair.guard); });
+    pair.party.As(pair.party.Guest(), [&] { pair.guest.ClipKillActor(pair.copy); });
+    pair.party.Frame();
+    REQUIRE(pair.guest.IsActorDead(pair.copy));
+    pair.party.As(pair.party.Guest(), [&] { GuardPair::EndClips(pair.guest, FakeEngine::kPlayer, pair.copy); });
+    pair.party.Until([&] { return !pair.guest.IsActorDead(pair.copy); }, "the guest's guard lives again, as its owner");
+    CHECK_FALSE(pair.host.IsActorDead(pair.guard));
+    CHECK_FALSE(pair.guest.Actors.at(pair.copy).DiesByClip);
+}
+
+SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on the host's game too", "[combat][kill-move][pair-claim][physics]")
+{
+    // Skyrim (duo, 2026-12-09, 4 of 18 kill moves): the guest's copy fell at its blow, the host's guard up to 0.9 s
+    // later; the host's frames then put the guest's whole ragdoll back on the host's (jumps of 25 to 88 units).
+    GuardPair pair;
+    constexpr uint8_t cBones = 4;
+    uint32_t session = 0;
+    pair.party.As(pair.party.Host(), [&] { session = *Utils::GetSessionIdByFormId(pair.guard); });
+    for (uint8_t i = 0; i < cBones; ++i)
+    {
+        FakeEngine::Body bone;
+        bone.Flight.Body.Position = {30.f, 40.f, 40.f + 20.f * static_cast<float>(i)};
+        bone.RagdollOf = pair.guard;
+        pair.host.Bodies[{.Actor = pair.guard, .Index = i}] = bone;
+        bone.RagdollOf = pair.copy;
+        pair.guest.Bodies[{.Actor = session, .Index = i}] = bone;
+    }
+    const auto cHostBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return pair.host.Bodies.at({.Actor = pair.guard, .Index = aIndex}); };
+    const auto cCopyBone = [&](uint8_t aIndex) -> FakeEngine::Body& { return pair.guest.Bodies.at({.Actor = session, .Index = aIndex}); };
+    pair.GuestSwings();
+    pair.Paired();
+    pair.party.As(pair.party.Guest(), [&] { pair.guest.ClipKillActor(pair.copy); });
+    pair.party.Frame();
+    REQUIRE(pair.guest.IsActorDead(pair.copy));
+
+    // The guest's physics drops its copy 60 units along x over a second.
+    const glm::vec3 cFall{60.f, 0.f, 0.f};
+    std::vector<glm::vec3> starts;
+    for (uint8_t i = 0; i < cBones; ++i)
+        starts.push_back(cCopyBone(i).Flight.Body.Position);
+    for (int frame = 1; frame <= 60; ++frame)
+    {
+        for (uint8_t i = 0; i < cBones; ++i)
+        {
+            auto& bone = cCopyBone(i);
+            bone.Awake = true;
+            bone.Flight.Resting = false;
+            bone.Flight.Body.Position = starts[i] + cFall * (static_cast<float>(frame) / 60.f);
+            bone.Flight.Body.LinearVelocity = {};
+        }
+        pair.party.Frame();
+    }
+    CHECK(pair.host.IsActorDead(pair.guard));
+    const auto cWhere = [&] {
+        return std::format("host's bone 0 at x {:.1f} {}, guest's at x {:.1f} {}", cHostBone(0).Flight.Body.Position.x,
+                           cHostBone(0).Awake ? "awake" : "asleep", cCopyBone(0).Flight.Body.Position.x, cCopyBone(0).Awake ? "awake" : "asleep");
+    };
+    pair.party.Until([&] {
+        for (uint8_t i = 0; i < cBones; ++i)
+            if (cCopyBone(i).Awake || cHostBone(i).Awake ||
+                glm::distance(cHostBone(i).Flight.Body.Position, cCopyBone(i).Flight.Body.Position) >= FakeEngine::kRagdollNear)
+                return false;
+        return true;
+    }, "the host's guard lies where the guest's fell", cWhere);
+    INFO(cWhere());
+    // Where the guest's own physics left it: never pulled back to the host's.
+    CHECK(glm::distance(cCopyBone(0).Flight.Body.Position, starts[0] + cFall) < 5.f);
 }
 
 SCENARIO("The host's NPC plays a guest's kill move though the guest's copy is still on an earlier step", "[combat][kill-move][pair-claim]")

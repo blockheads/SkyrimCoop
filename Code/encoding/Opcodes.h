@@ -81,7 +81,8 @@
     X(TrapContactRequest)          \
     X(TrapHitRequest)              \
     X(ObjectStateRequest)          \
-    X(ConsoleCommandRequest)
+    X(ConsoleCommandRequest) \
+    X(ClaimedKillRequest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -171,7 +172,8 @@
     X(NotifyTrapHit) \
     X(NotifySaveWaiting) \
     X(NotifyCharacterChoices)      \
-    X(NotifyItemGift)
+    X(NotifyItemGift) \
+    X(NotifyClaimedKill)
 
 #define COOP_OPCODE(aName) k##aName,
 

@@ -6,6 +6,8 @@
 #include <ScopedSet.h>
 #include <ActorExtension.h>
 #include <PlayerCharacter.h>
+#include <AI/AIProcess.h>
+#include <Misc/MiddleProcess.h>
 
 extern thread_local bool g_forceAnimation;
 
@@ -61,6 +63,17 @@ bool DeathCalls::KillWithDeathAction(Actor& aActor, const ActionEvent& acAction)
     }
     World::Post(DeathActionReplayedEvent{aActor.formID, acAction.Tick});
     return pExtension->LatestAnimation.FinishAttempt(acAction.ActionId, cAttempt);
+}
+
+void DeathCalls::KillByClip(Actor& aActor) noexcept
+{
+    Actor* pKiller = CopyKiller(aActor);
+    // The counted kill is run here, not queued for the player as the hold ends (40036).
+    if (auto* pMiddle = aActor.currentProcess ? aActor.currentProcess->middleProcess : nullptr)
+        pMiddle->deferredKill = 1;
+    aActor.EndDeferredKill();
+    const ScopedSet cScope(g_forceAnimation, true);
+    aActor.KillImpl(pKiller, 100.f, true, false);
 }
 
 void DeathCalls::KillBesideGraph(Actor& aActor, const ActionEvent& acAction) noexcept

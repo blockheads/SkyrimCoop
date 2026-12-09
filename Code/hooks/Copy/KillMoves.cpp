@@ -17,3 +17,17 @@ bool SkyrimBridge::ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActi
     Actor* pActor = GetActor(acActor.FormId());
     return pActor && pActor->PerformPlainly(Cast<BGSAction>(TESForm::GetById(aActionId)));
 }
+
+void SkyrimBridge::CopyDiesByItsClip(const CopyActor& acCopy, bool aSet) noexcept
+{
+    BridgeTrail::Record("CopyDiesByItsClip", acCopy.FormId(), static_cast<uint32_t>(aSet));
+    if (Actor* pActor = GetActor(acCopy.FormId()))
+        ExtensionOf(*pActor)->DiesByClip.store(aSet, std::memory_order_release);
+}
+
+void SkyrimBridge::ActorDieInKillMove(const OwnedActor& acOwn) noexcept
+{
+    BridgeTrail::Record("ActorDieInKillMove", acOwn.FormId());
+    if (Actor* pActor = GetActor(acOwn.FormId()); pActor && pActor->IsInKillMove() && !pActor->IsDead())
+        pActor->EndKillMove();
+}

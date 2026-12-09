@@ -106,7 +106,13 @@ void FakeEngine::Frame()
     {
         if (!std::exchange(actor.KillQueued, false))
             continue;
-        if (actor.Copy || actor.KillHeld)
+        if (actor.Copy && ::ReplayState::ClipKills(actor.DiesByClip, 2))
+        {
+            // UpdateCopyAI: the counted kill of a copy that dies by its clip runs (DeathCalls::KillByClip).
+            CreditCopyKiller(cId);
+            KillActor(cId);
+        }
+        else if (actor.Copy || actor.KillHeld)
             actor.KillCounted = true;
         else if (!actor.Dead)
         {

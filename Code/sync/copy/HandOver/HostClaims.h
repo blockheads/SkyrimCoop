@@ -55,6 +55,7 @@ struct HostClaims
 private:
     void OnClaim(const ClaimRequest& acRequest, ConnectionId_t aSender) noexcept;
     void OnGiveBack(const ActorGiveBackRequest& acRequest, ConnectionId_t aSender) noexcept;
+    void OnClaimedKill(const ClaimedKillRequest& acRequest, ConnectionId_t aSender) noexcept;
     void Refuse(const ClaimRequest& acRequest, uint8_t aReason) noexcept;
     void Grant(Payloads::Claim aClaim, ConnectionId_t aTo) noexcept;
     // One member back (the holder's give-back, or none from it); the claim ends with its last.

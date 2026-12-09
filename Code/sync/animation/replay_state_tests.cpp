@@ -204,3 +204,12 @@ TEST_CASE("A copy in a kill move before its pair takes its owner's plain actions
     CHECK_FALSE(ReplayState::HeldBeforePair(true, false, true));   // a pair's own action
     CHECK_FALSE(ReplayState::HeldBeforePair(false, false, false)); // no kill move: played
 }
+
+TEST_CASE("A copy's counted kill runs only in a kill move this game holds the claim of", "[animation][kill-move]")
+{
+    // Skyrim: KillImpl 37896 under a deferred kill only counts (38617: MiddleHigh +0x2F8 from 1 up).
+    CHECK(ReplayState::ClipKills(true, 2));
+    CHECK_FALSE(ReplayState::ClipKills(true, 1));  // held, nothing counted: the clip's kill has not come
+    CHECK_FALSE(ReplayState::ClipKills(true, 0));
+    CHECK_FALSE(ReplayState::ClipKills(false, 2)); // no claim: it dies with its owner
+}

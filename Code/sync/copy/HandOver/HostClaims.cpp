@@ -16,6 +16,7 @@ HostClaims::HostClaims(HostRouter& aRouter, const HostPlayers& acPlayers, HostCh
 {
     aRouter.On(*this, &HostClaims::OnClaim);
     aRouter.On(*this, &HostClaims::OnGiveBack);
+    aRouter.On(*this, &HostClaims::OnClaimedKill);
     // A kill move's claim (kill-moves.md, "Claimed pairs"): an NPC in it alive, its graph running (kProcessMe).
     SetRule(Payloads::Claim::kKillMove, {.Allows = [this](const Payloads::Claim& acClaim) {
         return std::ranges::all_of(acClaim.Members, [&](const Payloads::ClaimMember& acMember) {
@@ -71,6 +72,22 @@ void HostClaims::OnClaim(const ClaimRequest& acRequest, ConnectionId_t aSender) 
     if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second.Allows && !cRule->second.Allows(acRequest))
         return Refuse(acRequest, Payloads::Claim::kCannotTake);
     Grant(acRequest, aSender);
+}
+
+// A kill move's victim died on its claim's holder's game: its owner's game kills it by that word.
+void HostClaims::OnClaimedKill(const ClaimedKillRequest& acRequest, ConnectionId_t aSender) noexcept
+{
+    const auto cIn = m_inClaim.find(acRequest.VictimId);
+    const auto cKillers = m_inClaim.find(acRequest.KillerId);
+    if (cIn == m_inClaim.end() || cKillers == m_inClaim.end() || cIn->second != cKillers->second || acRequest.VictimId == acRequest.KillerId)
+        return;
+    const Held& cClaim = m_claims.at(cIn->second);
+    if (cClaim.To != aSender || cClaim.Claim.Kind != Payloads::Claim::kKillMove || cClaim.Claim.ForId != acRequest.KillerId)
+        return;
+    spdlog::info("HostClaims: {:x} killed {:x} in claim {}", acRequest.KillerId, acRequest.VictimId, cIn->second);
+    NotifyClaimedKill notify;
+    static_cast<Payloads::ClaimedKill&>(notify) = acRequest;
+    m_players.SendTo(m_characters.OwnerOf(acRequest.VictimId), notify);
 }
 
 void HostClaims::Refuse(const ClaimRequest& acRequest, uint8_t aReason) noexcept

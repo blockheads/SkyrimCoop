@@ -93,6 +93,9 @@ public:
     // its session id, watched until they rest (40555 grabs a dead actor).
     using SessionOf_t = std::function<uint32_t(uint32_t aFormId)>;
     [[nodiscard]] virtual std::vector<BodyFrame> ReadHeld(const SessionOf_t& acSessionOf) noexcept = 0;
+    // A dead copy's ragdoll's simulated bodies by its session id, watched from now until they rest (as a held corpse's);
+    // none while it is not dead here or none simulates yet.
+    [[nodiscard]] virtual std::vector<BodyFrame> ReadCorpse(uint32_t aCopyFormId, uint32_t aSessionId) noexcept = 0;
     // What this game's own physics moves: the host's references' bodies awake and simulated here, where they are
     // (Moved, and as frames in Objects), those that came to rest here (ObjectsRested: Havok's sleep or still, as on
     // the host); this game's player's ragdoll while it simulates (dead), its awake bodies read now (Ragdoll) or every

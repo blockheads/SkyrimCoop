@@ -11,6 +11,7 @@
 class IActorBridge;
 struct ActionEvent;
 struct DisconnectedEvent;
+struct NotifyClaimedKill;
 struct UpdateEvent;
 struct World;
 
@@ -70,22 +71,34 @@ private:
     void OnAction(const ActionEvent& acAction) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
+    // This game's actor died in its kill move on the claim holder's game: it dies here by that word.
+    void OnClaimedKill(const NotifyClaimedKill& acMessage) noexcept;
 
     // A kill move one of this game's actors began on another game's actor.
     struct Move
     {
         Lease Claim;
         KillMoveAttacker Attacker;
+        uint32_t VictimId{};
         uint32_t VictimFormId{};
         uint32_t ActionId{};
+        bool Granted{};       // the victim's copy dies by its clip here
+        bool Told{};          // its death here told to the host
+        uint64_t DeadSince{}; // dead here, its owner's death not heard yet
     };
     // The attacker, if that form is still the actor the move began with and this game's.
     [[nodiscard]] std::optional<OwnedActor> Find(const KillMoveAttacker& acAttacker) const noexcept;
     // True once the move is over here: its lease is let go.
     [[nodiscard]] bool Run(Move& aMove) noexcept;
     void EndPair(const Move& acMove) noexcept;
+    // The claim held: the victim's copy dies by its own clip here (ReplayState::ClipKills), until the move is over.
+    void DiesByItsClip(Move& aMove, bool aSet) noexcept;
+    // True once a copy that died here has its owner's death, or was revived for an owner that lived.
+    [[nodiscard]] bool DeathSettled(Move& aMove) noexcept;
     // True once the swing is over: swung or given up.
     [[nodiscard]] bool RunSwing(const PlainSwings::Swing& acSwing) noexcept;
+
+    static constexpr uint64_t cOwnerDeathMs = 1500; // a copy dead by its clip, its owner's death never heard: it lived
 
     World& m_world;
     IActorBridge& m_actorBridge;

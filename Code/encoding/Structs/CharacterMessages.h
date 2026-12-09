@@ -88,6 +88,15 @@ struct ActorGiveBack
     bool Ended{};  // the host's: its claim's last member back
 };
 
+// A kill move's victim died by its clip on the game holding the move's claim: its owner's game kills it by that word.
+struct ClaimedKill
+{
+    bool operator==(const ClaimedKill&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(VictimId, KillerId); }
+    uint32_t VictimId{};
+    uint32_t KillerId{}; // the holder's actor, in the claim with it
+};
+
 // One part of an actor's record, from its owner (docs/design/one-simulator.md, piece 1).
 struct Record
 {
@@ -118,6 +127,9 @@ struct NotifyClaimRefused final : MessageOf<Payloads::Claim, kNotifyClaimRefused
 // Its holder gives it back; NotifyActorGiveBack: the host's game takes it once its copy ran the holder's ops.
 struct ActorGiveBackRequest final : MessageOf<Payloads::ActorGiveBack, kActorGiveBackRequest> {};
 struct NotifyActorGiveBack final : MessageOf<Payloads::ActorGiveBack, kNotifyActorGiveBack> {};
+// The claim's holder killed its kill move's victim; NotifyClaimedKill: to the victim's owner alone, which kills it.
+struct ClaimedKillRequest final : MessageOf<Payloads::ClaimedKill, kClaimedKillRequest> {};
+struct NotifyClaimedKill final : MessageOf<Payloads::ClaimedKill, kNotifyClaimedKill> {};
 // A part of an actor's record from its owner; NotifyRecord: every other game's CopyRecords takes it.
 struct RecordRequest final : MessageOf<Payloads::Record, kRecordRequest> {};
 struct NotifyRecord final : MessageOf<Payloads::Record, kNotifyRecord> {};

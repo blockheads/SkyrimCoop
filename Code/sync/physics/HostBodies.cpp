@@ -62,8 +62,10 @@ bool HostBodies::MayClaim(const BodyKey& acKey, ConnectionId_t aSender) const no
             return true;
         return !(m_game.IsKeyframed && m_game.IsKeyframed(acKey));
     }
-    // Its owner's ragdoll; a corpse, anyone's to drag (40555 grabs any dead actor).
-    return m_characters.OwnerOf(acKey.Actor) == aSender || (m_game.IsDead && m_game.IsDead(acKey.Actor));
+    // Its owner's ragdoll; a corpse, anyone's to drag (40555 grabs any dead actor); the victim of a kill move the
+    // sender holds the claim of (it killed it: its word may still be on its way to the host's game).
+    return m_characters.OwnerOf(acKey.Actor) == aSender || (m_game.IsDead && m_game.IsDead(acKey.Actor)) ||
+           m_characters.Claims().HolderOf(acKey.Actor) == aSender;
 }
 
 bool HostBodies::IsCopy(const BodyKey& acKey) const noexcept

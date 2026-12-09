@@ -1,0 +1,4 @@
+time	op	id	rva	item
+2026-12-09T15:16:59Z	read	42838	0x7cd430	{"name": "KillActorHandler::Handle"}
+2026-12-09T15:16:59Z	read	38617	0x6cc930	{"name": "Actor::DeferKill"}
+2026-12-09T15:33:15Z	read		0x663860	{"name": "sub_140663730"}

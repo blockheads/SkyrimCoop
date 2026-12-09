@@ -160,6 +160,22 @@ void GuestEngine::FollowOwnRagdoll() noexcept
     (void)m_moving.Follow(0x14);
 }
 
+std::vector<BodyFrame> GuestEngine::ReadCorpse(uint32_t aCopyFormId, uint32_t aSessionId) noexcept
+{
+    const auto* pCopy = Cast<Actor>(TESForm::GetById(aCopyFormId));
+    if (!pCopy || !pCopy->IsDead())
+        return {};
+    std::vector<BodyFrame> frames;
+    const auto cBodies = RagdollBodiesOf(*pCopy);
+    for (size_t i = 0; i < cBodies.size(); ++i)
+        if (BodyRead read; cBodies[i] && ReadBody(*cBodies[i], read) && read.Dynamic)
+            frames.push_back({.Key = {.Actor = aSessionId, .Index = static_cast<uint8_t>(i)}, .Position = read.Position, .Rotation = read.Rotation,
+                              .LinearVelocity = read.LinearVelocity, .AngularVelocity = read.AngularVelocity});
+    if (!frames.empty())
+        m_moving.Watch(aCopyFormId);
+    return frames;
+}
+
 std::vector<BodyFrame> GuestEngine::ReadHeld(const SessionOf_t& acSessionOf) noexcept
 {
     const PlayerCharacter* pPlayer = PlayerCharacter::Get();
@@ -168,16 +184,7 @@ std::vector<BodyFrame> GuestEngine::ReadHeld(const SessionOf_t& acSessionOf) noe
     if (const auto* pCopy = Cast<Actor>(pObject); pCopy && pCopy->IsDead() && acSessionOf)
     {
         const uint32_t cSession = acSessionOf(pCopy->formID);
-        if (!cSession)
-            return {};
-        m_moving.Watch(pCopy->formID);
-        std::vector<BodyFrame> frames;
-        const auto cBodies = RagdollBodiesOf(*pCopy);
-        for (size_t i = 0; i < cBodies.size(); ++i)
-            if (BodyRead read; cBodies[i] && ReadBody(*cBodies[i], read) && read.Dynamic)
-                frames.push_back({.Key = {.Actor = cSession, .Index = static_cast<uint8_t>(i)}, .Position = read.Position, .Rotation = read.Rotation,
-                                  .LinearVelocity = read.LinearVelocity, .AngularVelocity = read.AngularVelocity});
-        return frames;
+        return cSession ? ReadCorpse(pCopy->formID, cSession) : std::vector<BodyFrame>{};
     }
     const auto cId = pObject ? HostIdOf(*pObject) : std::nullopt;
     if (!cId)

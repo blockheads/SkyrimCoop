@@ -401,20 +401,25 @@ SCENARIO("A kill move's victim brushing a wall lives on to the clip's own kill",
     CHECK(guest.IsPlayerAlive());
 }
 
-SCENARIO_METHOD(PartyOfTwo<>, "A kill move's copy holds its pose from its clip's KillActor to its owner's death", "[combat][friendly-fire][kill-move]")
+SCENARIO_METHOD(PartyOfTwo<>, "A player's copy dies at its clip's KillActor on the game holding the kill move's claim", "[combat][friendly-fire][kill-move]")
 {
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
     StartKillMove(party, party.Host(), party.Guest(), "KillMove1HMGrappleStab");
     CopyCatchesUp(party, party.Host(), party.Guest(), 0x1000);
     const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
+    party.Until([&] { return host.Actors.at(cCopy).DiesByClip; }, "the host holds the claim");
     party.As(party.Host(), [&] {
         host.ClipKillActor(cCopy);
-        CHECK(host.PoseHeld(cCopy));
+        CHECK_FALSE(host.PoseHeld(cCopy));
     });
+    party.Frame();
+    CHECK(host.Actors.at(cCopy).Dead);
+    // Its owner's death, at its own clip's blow, finds it dead already.
     party.As(party.Guest(), [&] { guest.KillActor(FakeEngine::kPlayer); });
-    party.Until([&] { return host.Actors.at(cCopy).Dead; }, "the copy dies with its owner");
-    party.As(party.Host(), [&] { CHECK_FALSE(host.PoseHeld(cCopy)); });
+    for (int i = 0; i < 30; ++i)
+        party.Frame();
+    CHECK(host.Actors.at(cCopy).Dead);
 }
 
 SCENARIO("A kill move's victim copy out of its kill move at its blow keeps its ragdoll for its owner's death", "[combat][friendly-fire][kill-move][copy-ragdoll]")

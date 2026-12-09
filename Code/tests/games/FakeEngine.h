@@ -879,6 +879,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         bool GraphUpdating = true; // KillImpl clears kShouldAnimGraphUpdate; resurrection leaves it stopped.
         bool KillHeld = false;    // a scripted deferred kill (38616): every copy's (UpdateCopyAI), and it outlives the
                                   // copy (no engine path ends one, 38618's callers); held, a kill is only counted (37896)
+        bool DiesByClip = false;  // a copy in a kill move this game holds the claim of (CopyDiesByItsClip)
         bool KillCounted = false; // a kill held back (MiddleHigh +0x2F8 above 1): run or dropped as the hold ends (40036)
         bool KillQueued = false;  // QueueKill 37316's task waiting (MiddleHigh +0x331): run at the next frame's start
         uint32_t Commander = 0; // a summon's caster (MiddleProcess 0x218); this game's player's: Actor::IsPlayerSummon
@@ -2463,6 +2464,24 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void SetActionValue(uint32_t aFormId, int32_t aNoise) noexcept;
     void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
     void CopyLeaveKillMove(const CopyActor& acCopy) noexcept override;
+    void ActorDieInKillMove(const OwnedActor& acOwn) noexcept override
+    {
+        // 38614: out of the kill move, killed by the killer it recorded (+0x108).
+        const auto it = Actors.find(acOwn.FormId());
+        if (it == Actors.end() || !it->second.InKillMove || it->second.Dead)
+            return;
+        it->second.InKillMove = false;
+        if (it->second.Killer)
+        {
+            it->second.KilledBy = it->second.Killer;
+            KillActor(acOwn.FormId());
+        }
+    }
+    void CopyDiesByItsClip(const CopyActor& acCopy, bool aSet) noexcept override
+    {
+        if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())
+            it->second.DiesByClip = aSet;
+    }
     void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override
     {
         if (const auto it = Actors.find(acCopy.FormId()); it != Actors.end())

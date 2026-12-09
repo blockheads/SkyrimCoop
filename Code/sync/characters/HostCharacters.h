@@ -76,6 +76,7 @@ struct HostCharacters
     void SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOwnSessionId) noexcept;
     // Action claims (a ride, a kill move), which change their taken members' owner (SetOwner).
     [[nodiscard]] HostClaims& Claims() noexcept { return m_claims; }
+    [[nodiscard]] const HostClaims& Claims() const noexcept { return m_claims; }
     [[nodiscard]] const HostRides& Rides() const noexcept { return m_rides; }
     // Where each player's game is (the party tether).
     [[nodiscard]] HostArrivals& Arrivals() noexcept { return m_arrivals; }

@@ -146,6 +146,12 @@ constexpr bool PoseHeld(uint64_t aNow, uint64_t aHeldUntil, bool aDead) noexcept
     return !aDead && aNow < aHeldUntil;
 }
 
+// A copy never dies by itself (its scripted deferred kill) but in a kill move this game holds the host's claim of: the
+// kill its clip queued (42838, 38614), counted under the hold (MiddleHigh +0x2F8 above 1), goes through.
+constexpr bool ClipKills(bool aClaimHeld, uint32_t aDeferredKills) noexcept
+{
+    return aClaimHeld && aDeferredKills > 1;
+}
 // A kill move on an actor of another game is claimed through the host (HostClaims; one-simulator.md piece 4b): what a
 // game knows of the claim of the pair a copy replays.
 enum class ClaimAnswer : uint8_t
