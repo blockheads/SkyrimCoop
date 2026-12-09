@@ -83,6 +83,7 @@ private:
     void OnClipKill(const CopyKilledByClipEvent& acEvent) noexcept; // its victim's copy died by its clip
     void OnUpdate(const UpdateEvent&) noexcept;                 // its attacker left its clip: over
     void Refused(const KillMove& acMove) noexcept;
+    std::vector<KillMove>::iterator Forget(std::vector<KillMove>::iterator aMove) noexcept;
     [[nodiscard]] std::optional<OwnedActor> Own(uint32_t aSessionId) const noexcept;
     [[nodiscard]] std::optional<CopyActor> Copy(uint32_t aSessionId) const noexcept;
     // True once the swing is over: swung or given up.

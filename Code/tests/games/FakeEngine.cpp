@@ -110,7 +110,6 @@ void FakeEngine::Frame()
         if (actor.Copy && ::ReplayState::ClipKills(actor.DiesByClip, 2))
         {
             // UpdateCopyAI: the counted kill of a copy that dies by its clip runs (DeathCalls::KillByClip).
-            actor.DiesByClip = false;
             CreditCopyKiller(cId);
             KillActor(cId);
             World::Get().GetRunner().Trigger(CopyKilledByClipEvent{cId});
@@ -940,10 +939,7 @@ void FakeEngine::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
             it->second.KillHeld = true; // UpdateCopyAI's StartDeferredKill, each frame
         it->second.Copy = aCopy;
         if (!aCopy)
-        {
             it->second.TakenIn = HoldSession;
-            it->second.DiesByClip = false;
-        }
         ApplyHeld3D(aFormId); // SkyrimBridge::SetActorCopy
         // Skyrim: only Actor::EndInterruptPackage (37474) ends it; the engine then picks the actor's own package.
         if (cReleased && CopyPackage::EndsOnRelease(it->second.RunningPackageType, it->second.DoNothing.packFlags))
@@ -1078,7 +1074,6 @@ void FakeEngine::ReanimateActor(const CopyActor& acCopy) noexcept
     {
         ++it->second.ReanimateCalls;
         it->second.Dead = false;
-        it->second.DiesByClip = false;
         it->second.GraphUpdating = true;
         it->second.State1 = (it->second.State1 & ~ActorStateRules::kLifeMask) | 4u << 21;
         it->second.State2 &= ~kGettingUpReanimated; // FinishReanimate's other write
@@ -1115,7 +1110,6 @@ void FakeEngine::RespawnActor(uint32_t aFormId) noexcept
         const bool cWasDead = it->second.Dead;
         const auto cAction = it->second.LatestAnimation;
         it->second.Dead = it->second.Bleeding = false;
-        it->second.DiesByClip = false;
         it->second.LatestAnimation = {};
         it->second.GraphState.clear();
         it->second.GraphUpdating = true;

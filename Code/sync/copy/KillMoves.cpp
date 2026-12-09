@@ -71,7 +71,7 @@ void KillMoveService::OnHold(const HoldEvent& acEvent) noexcept
         spdlog::debug("Kill move of {:X} on {:X} over (host ended hold)", cMove->AttackerId, cMove->VictimId);
         break;
     }
-    m_moves.erase(cMove);
+    Forget(cMove);
 }
 
 // The pair ends here. A victim that cannot pair gets the engine's own fallback, a plain swing (42350); a dead one
@@ -109,17 +109,31 @@ void KillMoveService::OnClipKill(const CopyKilledByClipEvent& acEvent) noexcept
 void KillMoveService::OnUpdate(const UpdateEvent&) noexcept
 {
     // An answered move is over once its attacker left its clip (the engine has no event for it): its hold is let go.
-    std::erase_if(m_moves, [this](const KillMove& acMove) {
-        if (acMove.Held.GetState() == Hold::State::kPending)
-            return false;
-        const auto cAttacker = Own(acMove.AttackerId);
+    for (auto it = m_moves.begin(); it != m_moves.end();)
+    {
+        if (it->Held.GetState() == Hold::State::kPending)
+        {
+            ++it;
+            continue;
+        }
+        const auto cAttacker = Own(it->AttackerId);
         const auto cActor = cAttacker ? m_actorBridge.GetActorStateFields(cAttacker->FormId()) : ActorStateFields{};
         if (cActor.InKillMove || cActor.InPair)
-            return false;
-        spdlog::debug("Kill move of {:X} on {:X} over", acMove.AttackerId, acMove.VictimId);
-        return true;
-    });
+        {
+            ++it;
+            continue;
+        }
+        spdlog::debug("Kill move of {:X} on {:X} over", it->AttackerId, it->VictimId);
+        it = Forget(it);
+    }
     m_swings.Run([this](const PlainSwings::Swing& acSwing) { return RunSwing(acSwing); });
+}
+
+std::vector<KillMove>::iterator KillMoveService::Forget(std::vector<KillMove>::iterator aMove) noexcept
+{
+    if (const auto cCopy = Copy(aMove->VictimId))
+        m_actorBridge.CopyDiesByItsClip(*cCopy, false);
+    return m_moves.erase(aMove);
 }
 
 std::optional<OwnedActor> KillMoveService::Own(uint32_t aSessionId) const noexcept
@@ -156,6 +170,7 @@ bool KillMoveService::RunSwing(const PlainSwings::Swing& acSwing) noexcept
 
 void KillMoveService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
-    m_moves.clear();
+    while (!m_moves.empty())
+        Forget(m_moves.begin());
     m_swings.Clear();
 }

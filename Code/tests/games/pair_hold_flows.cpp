@@ -124,7 +124,10 @@ SCENARIO("The host's NPC whose own pair broke dies at once at the guest's word",
     pair.party.Until([&] { return pair.host.IsActorDead(pair.guard); }, "the host's guard dies at once at the holder's word");
     CHECK(pair.host.Actors.at(pair.guard).KilledBy == PlayerCopy(pair.host));
     CHECK(pair.guest.IsActorDead(pair.copy));
-    CHECK_FALSE(pair.guest.Actors.at(pair.copy).DiesByClip);
+    // Permission lasts with the move: gone once the attacker leaves its clip.
+    CHECK(pair.guest.Actors.at(pair.copy).DiesByClip);
+    pair.party.As(pair.party.Guest(), [&] { GuardPair::EndClips(pair.guest, FakeEngine::kPlayer, pair.copy); });
+    pair.party.Until([&] { return !pair.guest.Actors.at(pair.copy).DiesByClip; }, "the permission is cleared once the move is over");
 }
 
 SCENARIO("A guest's kill move's victim falls as the guest's physics drops it, on the host's game too", "[combat][kill-move][pair-hold][physics]")

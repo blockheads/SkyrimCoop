@@ -42,10 +42,7 @@ void SkyrimBridge::SetActorCopy(uint32_t aFormId, bool aCopy) noexcept
         const bool cReleased = pExt->IsCopy() && !aCopy;
         pExt->SetCopy(aCopy);
         if (!aCopy)
-        {
             pExt->TakenIn.store(GuestNpcs::Session()); // this game's own from now: not held (GuestNpcs)
-            pExt->DiesByClip.store(false, std::memory_order_release);
-        }
         GuestScripts::SetGuest(aFormId, pExt->IsOtherPlayer()); // GuestScripts' list follows the flags
         if (Actor* pActor = GetActor(aFormId))
         {
