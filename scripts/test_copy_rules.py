@@ -24,6 +24,11 @@ class SameName(unittest.TestCase):
                    "hooks/Copy/AiState.cpp": "", "hooks/Copy/Perks.cpp": ""}) as code:
             self.assertEqual(check_layout.undone_decisions(Path(code)), ["Hits"])
 
+    def test_a_folder_is_one_topic_named_by_the_folder(self):
+        with tree({"sync/copy/HandOver/HostClaims.cpp": "", "sync/copy/HandOver/Lease.h": "",
+                   "sync/copy/KillMoves/KillMoves.h": "", "hooks/Copy/HandOver.cpp": ""}) as code:
+            self.assertEqual(check_layout.undone_decisions(Path(code)), ["KillMoves"])
+
     def test_an_engine_only_topic_and_a_test_are_fine(self):
         with tree({"sync/copy/AiState.h": "", "sync/copy/ai_state_tests.cpp": "", "hooks/Copy/AiState.cpp": "",
                    "hooks/Copy/Perks.cpp": ""}) as code:
