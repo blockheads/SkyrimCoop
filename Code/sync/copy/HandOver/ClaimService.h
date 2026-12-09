@@ -43,7 +43,7 @@ private:
     [[nodiscard]] std::optional<uint32_t> ForId(const OwnedActor& acFor) const noexcept;
     void OnClaim(const NotifyClaim& acMessage) noexcept;
     void OnRefused(const NotifyClaimRefused& acMessage) noexcept;
-    void TakeMember(const Payloads::ClaimMember& acMember, const NotifyClaim& acClaim) noexcept;
+    void TakeMember(const ClaimMember& acMember, const NotifyClaim& acClaim) noexcept;
     void OnGiveBack(const NotifyActorGiveBack& acMessage) noexcept;
     void OnUpdate(const UpdateEvent&) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;

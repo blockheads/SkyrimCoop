@@ -251,7 +251,7 @@ void ClaimService::OnClaim(const NotifyClaim& acMessage) noexcept
     // A member passed on to another game's claim (a passenger driving on): a lease of ours that held it ends.
     std::erase_if(m_leases, [&](const LeaseRecord& acpRecord) {
         const bool cPassed = acpRecord->ClaimId && acpRecord->ClaimId != acMessage.ClaimId && std::ranges::any_of(acpRecord->Targets, [&](const Lease::Target& acTarget) {
-            return std::ranges::find(acMessage.Members, acTarget.SessionId, &Payloads::ClaimMember::ActorId) != acMessage.Members.end();
+            return std::ranges::find(acMessage.Members, acTarget.SessionId, &ClaimMember::ActorId) != acMessage.Members.end();
         });
         if (cPassed)
             acpRecord->Current = Lease::State::kEnded;
@@ -259,7 +259,7 @@ void ClaimService::OnClaim(const NotifyClaim& acMessage) noexcept
     });
 }
 
-void ClaimService::TakeMember(const Payloads::ClaimMember& acMember, const NotifyClaim& acClaim) noexcept
+void ClaimService::TakeMember(const ClaimMember& acMember, const NotifyClaim& acClaim) noexcept
 {
     Held& held = m_held[acMember.ActorId];
     held.ClaimId = acClaim.ClaimId;

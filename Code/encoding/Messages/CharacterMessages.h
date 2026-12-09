@@ -23,6 +23,14 @@
 #include <array>
 #include <optional>
 
+struct ClaimMember
+{
+    bool operator==(const ClaimMember&) const noexcept = default;
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Take); }
+    uint32_t ActorId{};
+    bool Take{};
+};
+
 namespace Payloads
 {
 // An actor's display name, when the host's game changed it (a quest alias's name set or cleared).
@@ -37,14 +45,6 @@ struct ActorName
 
 // An action's claim on the actors it involves (HostClaims; one-simulator.md, "Action claims"): the host grants all or
 // none. A taken member is the claimer's game's until given back; a locked one keeps its owner, busy meanwhile.
-struct ClaimMember
-{
-    bool operator==(const ClaimMember&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Take); }
-    uint32_t ActorId{};
-    bool Take{};
-};
-
 struct Claim
 {
     bool operator==(const Claim&) const noexcept = default;
