@@ -743,7 +743,7 @@ TEST_CASE("Physics: a guest's ragdoll rest clears its moving rows so stale ticks
         removalSession.Frame(1092);
         removalSession.Moving.Rested.clear();
 
-        RequestRemoveCharacter removeNpc;
+        RemoveCharacterRequest removeNpc;
         removeNpc.SessionId = cRemovedNpc;
         removalSession.Receive(kHost, removeNpc);
 

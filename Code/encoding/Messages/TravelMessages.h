@@ -126,6 +126,6 @@ struct PartyTravelRequest final : MessageOf<Payloads::PartyTravel, kPartyTravelR
 struct PartySummonRequest final : MessageOf<Payloads::PartyTravel, kPartySummonRequest> {};
 struct EnterCellRequest final : MessageOf<Payloads::EnterCell, kEnterCellRequest> {};
 struct NotifySetWaypoint final : MessageOf<Payloads::SetWaypoint, kNotifySetWaypoint> {};
-struct RequestSetWaypoint final : MessageOf<Payloads::SetWaypoint, kRequestSetWaypoint> {};
+struct SetWaypointRequest final : MessageOf<Payloads::SetWaypoint, kSetWaypointRequest> {};
 struct NotifyRemoveWaypoint final : MessageOf<Payloads::RemoveWaypoint, kNotifyRemoveWaypoint> {};
-struct RequestRemoveWaypoint final : MessageOf<Payloads::RemoveWaypoint, kRequestRemoveWaypoint> {};
+struct RemoveWaypointRequest final : MessageOf<Payloads::RemoveWaypoint, kRemoveWaypointRequest> {};

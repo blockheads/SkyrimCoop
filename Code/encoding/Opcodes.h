@@ -8,28 +8,28 @@
     X(AuthenticationRequest)        \
     X(AnnounceCharacterRequest)       \
     X(ReferencesMoveRequest)        \
-    X(RequestActorValueChanges)     \
-    X(RequestActorMaxValueChanges)  \
-    X(RequestHealthChangeBroadcast) \
+    X(ActorValueChangesRequest)     \
+    X(ActorMaxValueChangesRequest)  \
+    X(HealthChangeBroadcastRequest) \
     X(ActivateRequest)              \
     X(LockChangeRequest)            \
-    X(RequestDeathStateChange)      \
-    X(RequestInventoryChanges)      \
+    X(DeathStateChangeRequest)      \
+    X(InventoryChangesRequest)      \
     X(InterruptCastRequest)         \
     X(AddTargetRequest)             \
     X(RemoveSpellRequest)           \
     X(ProjectileLaunchRequest)      \
-    X(RequestRespawn)               \
+    X(RespawnRequest)               \
     X(SendChatMessageRequest)       \
     X(DialogueRequest)              \
     X(SubtitleRequest)              \
     X(PlayerLevelRequest)           \
-    X(RequestSetWaypoint)           \
-    X(RequestRemoveWaypoint)        \
+    X(SetWaypointRequest)           \
+    X(RemoveWaypointRequest)        \
     X(SetTimeCommandRequest)        \
-    X(RequestRemoveCharacter)       \
+    X(RemoveCharacterRequest)       \
     X(EnterCellRequest)             \
-    X(RequestActiveEffects)         \
+    X(ActiveEffectsRequest)         \
     X(TimeScaleRequest)             \
     X(DialogueStartRequest)         \
     X(DialogueOpenedRequest)        \

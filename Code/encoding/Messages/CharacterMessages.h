@@ -241,6 +241,6 @@ struct NotifyRecordAsk final : MessageOf<Payloads::RecordAsk, kNotifyRecordAsk> 
 struct AnnounceCharacterRequest final : MessageOf<Payloads::AnnounceCharacter, kAnnounceCharacterRequest> {};
 struct NotifyCharacterSpawn final : MessageOf<Payloads::CharacterSpawn, kNotifyCharacterSpawn> {};
 struct NotifyRemoveCharacter final : MessageOf<Payloads::RemoveCharacter, kNotifyRemoveCharacter> {};
-struct RequestRemoveCharacter final : MessageOf<Payloads::RemoveCharacter, kRequestRemoveCharacter> {};
+struct RemoveCharacterRequest final : MessageOf<Payloads::RemoveCharacter, kRemoveCharacterRequest> {};
 struct NotifyRespawn final : MessageOf<Payloads::Respawn, kNotifyRespawn> {};
-struct RequestRespawn final : MessageOf<Payloads::RespawnRequest, kRequestRespawn> {};
+struct RespawnRequest final : MessageOf<Payloads::RespawnRequest, kRespawnRequest> {};

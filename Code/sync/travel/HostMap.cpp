@@ -19,7 +19,7 @@ void HostMap::SendWaypoint(ConnectionId_t aPlayer) const noexcept
         m_network.Send(aPlayer, *m_waypoint);
 }
 
-void HostMap::OnSetWaypoint(const RequestSetWaypoint& acRequest, ConnectionId_t aSender) noexcept
+void HostMap::OnSetWaypoint(const SetWaypointRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     NotifySetWaypoint notify;
     notify.Position = acRequest.Position;
@@ -28,7 +28,7 @@ void HostMap::OnSetWaypoint(const RequestSetWaypoint& acRequest, ConnectionId_t 
     m_router.Deliver(notify, HostRouter::Delivery::FromAnyone, 0, aSender);
 }
 
-void HostMap::OnRemoveWaypoint(const RequestRemoveWaypoint&, ConnectionId_t aSender) noexcept
+void HostMap::OnRemoveWaypoint(const RemoveWaypointRequest&, ConnectionId_t aSender) noexcept
 {
     m_waypoint.reset();
     m_router.Deliver(NotifyRemoveWaypoint{}, HostRouter::Delivery::FromAnyone, 0, aSender);

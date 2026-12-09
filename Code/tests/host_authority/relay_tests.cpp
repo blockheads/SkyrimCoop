@@ -9,7 +9,7 @@ TEST_CASE("Active effects: relayed from the owner only, to everyone else", "[Hos
     Session session;
     const uint32_t cHostNpc = session.Character(kHost);
 
-    RequestActiveEffects effects;
+    ActiveEffectsRequest effects;
     effects.SessionId = cHostNpc;
     effects.EffectIds = {GameId(0, 0x12F03)};
     session.Receive(kPeer, effects);
@@ -134,7 +134,7 @@ TEST_CASE("An item change from a game that does not own the actor is dropped", "
     sword.Items.Entries.push_back({.BaseId = GameId(0, 0x12EB7), .Count = 1});
 
     // A guest's engine changed the host NPC's copy (an event, or a part of it): nothing reaches anyone.
-    RequestInventoryChanges change;
+    InventoryChangesRequest change;
     change.SessionId = cHostNpc;
     change.Item = sword.Items.Entries[0];
     session.Receive(kPeer, change);
@@ -155,7 +155,7 @@ TEST_CASE("A host script's item change on a guest's character goes to that guest
 {
     Session session;
     const uint32_t cGuestCharacter = session.Character(kPeer);
-    RequestInventoryChanges taken; // a quest's hand-in takes the guest's claw on the host's copy
+    InventoryChangesRequest taken; // a quest's hand-in takes the guest's claw on the host's copy
     taken.SessionId = cGuestCharacter;
     taken.Item = {.BaseId = GameId(0, 0x999E3), .Count = -1};
     session.Receive(kHost, taken);
@@ -187,7 +187,7 @@ TEST_CASE("Values: the owner's reach everyone else, nobody else's do", "[HostAut
     Session session;
     const uint32_t cHostNpc = session.Character(kHost);
 
-    RequestActorValueChanges values;
+    ActorValueChangesRequest values;
     values.Id = cHostNpc;
     values.Values[24] = 50.f; // health
     values.TemporaryValues[24] = 30.f;
@@ -208,7 +208,7 @@ TEST_CASE("Death: from the owner only", "[HostAuthority][Values]")
     Session session;
     const uint32_t cHostNpc = session.Character(kHost);
 
-    RequestDeathStateChange death;
+    DeathStateChangeRequest death;
     death.Id = cHostNpc;
     death.IsDead = true;
     death.DeathActionTick = 12345;
@@ -234,7 +234,7 @@ TEST_CASE("Hits: go to the actor's owner alone", "[HostAuthority][Values]")
     Session session;
     const uint32_t cHostNpc = session.Character(kHost);
 
-    RequestHealthChangeBroadcast hit;
+    HealthChangeBroadcastRequest hit;
     hit.Id = cHostNpc;
     hit.DeltaHealth = -12.f;
     session.Receive(kPeer, hit);
@@ -257,7 +257,7 @@ TEST_CASE("Friendly fire: a player's hit or spell on another player goes to that
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
 
-    RequestHealthChangeBroadcast hit;
+    HealthChangeBroadcastRequest hit;
     hit.Id = cOtherPlayer;
     hit.DeltaHealth = -20.f;
     hit.HasAttacker = true;
@@ -645,7 +645,7 @@ TEST_CASE("A record's part: its owner's reaches everyone else; nobody else's cou
     Session session;
     const uint32_t cHostNpc = session.Character(kHost);
 
-    ActorAiState ai;
+    AiStatePart ai;
     ai.Package = GameId(0, 0x1A6A5);
     ai.CombatTarget.SessionId = 7;
     RecordRequest part;
@@ -677,7 +677,7 @@ TEST_CASE("A joiner gets every part: each spawn carries its actor's record as la
     AnnounceCharacterRequest announce;
     announce.SessionId = session.NewCharacterId();
     announce.ReferenceId = GameId(1, 0x2000);
-    ActorAiState ai;
+    AiStatePart ai;
     ai.Package = GameId(0, 0x1A6A5);
     announce.Record.Parts.push_back({RecordKind::kAiState, 1, Wire::ToBytes(ai)});
     session.Receive(kHost, announce);
@@ -707,7 +707,7 @@ TEST_CASE("A joiner gets every part: each spawn carries its actor's record as la
     CHECK((*cNpc)->Record.Parts[0] == part.Part);
 
     // Gone, its record goes with it.
-    RequestRemoveCharacter remove;
+    RemoveCharacterRequest remove;
     remove.SessionId = announce.SessionId;
     session.Receive(kHost, remove);
     session.Outbox.clear();

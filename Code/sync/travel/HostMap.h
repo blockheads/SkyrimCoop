@@ -8,8 +8,8 @@
 
 struct HostNetwork;
 struct HostRouter;
-struct RequestRemoveWaypoint;
-struct RequestSetWaypoint;
+struct RemoveWaypointRequest;
+struct SetWaypointRequest;
 
 // The party's map marker: every game shows the last one set, kept for a joiner.
 struct HostMap
@@ -25,8 +25,8 @@ struct HostMap
     void SendWaypoint(ConnectionId_t aPlayer) const noexcept;
 
   private:
-    void OnSetWaypoint(const RequestSetWaypoint& acRequest, ConnectionId_t aSender) noexcept;
-    void OnRemoveWaypoint(const RequestRemoveWaypoint& acRequest, ConnectionId_t aSender) noexcept;
+    void OnSetWaypoint(const SetWaypointRequest& acRequest, ConnectionId_t aSender) noexcept;
+    void OnRemoveWaypoint(const RemoveWaypointRequest& acRequest, ConnectionId_t aSender) noexcept;
 
     const HostRouter& m_router;
     HostNetwork& m_network;

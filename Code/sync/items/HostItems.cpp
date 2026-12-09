@@ -26,7 +26,7 @@ HostItems::HostItems(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlaye
     aRouter.On(*this, &HostItems::OnRecipes);
 }
 
-void HostItems::OnInventoryChanges(const RequestInventoryChanges& acRequest, ConnectionId_t aSender) noexcept
+void HostItems::OnInventoryChanges(const InventoryChangesRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     // An actor's items reach its copies as its owner's part (HostRecords, kItems); the party's income and items here.
     if (m_partyItems.Change(acRequest, aSender))
@@ -175,7 +175,7 @@ void HostItems::OnContainerTransfer(const ContainerTransferRequest& acRequest, C
     // A put the host's player made with its real stack: its change, so the party's count is not taken twice.
     const bool cHostsOwn = moved.IsQuestItem;
     moved.IsQuestItem = false;
-    RequestInventoryChanges change;
+    InventoryChangesRequest change;
     change.SessionId = cHostsOwn ? m_characters.PlayerCharacterOf(m_players.Host()) : cPlayer;
     change.Item = moved;
     // Gold and party stacks are HostPartyItems' (inventory-changes.md "Gold"); the rest the looter's game applies.

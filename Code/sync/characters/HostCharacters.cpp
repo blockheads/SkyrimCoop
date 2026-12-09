@@ -85,13 +85,13 @@ void HostCharacters::OnAnnounceCharacter(const AnnounceCharacterRequest& acReque
     spdlog::info("HostCharacters: {:x} announced {:x}:{:x} as {:x}", aSender, acRequest.ReferenceId.ModId, acRequest.ReferenceId.BaseId, cSessionId);
 }
 
-void HostCharacters::OnRemoveCharacter(const RequestRemoveCharacter& acRequest, ConnectionId_t aSender) noexcept
+void HostCharacters::OnRemoveCharacter(const RemoveCharacterRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     if (OwnerOf(acRequest.SessionId) == aSender)
         RemoveCharacter(acRequest.SessionId, acRequest.Whereabouts);
 }
 
-void HostCharacters::OnRespawn(const RequestRespawn& acRequest, ConnectionId_t aSender) noexcept
+void HostCharacters::OnRespawn(const RespawnRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     const auto it = m_characters.find(acRequest.ActorId);
     if (it == m_characters.end())
@@ -141,7 +141,7 @@ void HostCharacters::OnRespawn(const RequestRespawn& acRequest, ConnectionId_t a
     m_players.SendToOthers(notify, aSender, Net::kReliable);
 }
 
-void HostCharacters::OnActiveEffects(const RequestActiveEffects& acRequest, ConnectionId_t aSender) noexcept
+void HostCharacters::OnActiveEffects(const ActiveEffectsRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     const auto it = m_characters.find(acRequest.SessionId);
     if (it == m_characters.end() || it->second.Owner != aSender)

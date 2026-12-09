@@ -96,7 +96,7 @@ struct AddTargetRequest final : MessageOf<Payloads::AddTarget, kAddTargetRequest
 struct NotifyAddTarget final : MessageOf<Payloads::AddTarget, kNotifyAddTarget> {};
 struct RemoveSpellRequest final : MessageOf<Payloads::RemoveSpell, kRemoveSpellRequest> {};
 struct NotifyRemoveSpell final : MessageOf<Payloads::RemoveSpell, kNotifyRemoveSpell> {};
-struct RequestActiveEffects final : MessageOf<Payloads::ActiveEffects, kRequestActiveEffects> {};
+struct ActiveEffectsRequest final : MessageOf<Payloads::ActiveEffects, kActiveEffectsRequest> {};
 struct NotifyActiveEffects final : MessageOf<Payloads::ActiveEffects, kNotifyActiveEffects> {};
 struct EffectFlashRequest final : MessageOf<Payloads::EffectFlash, kEffectFlashRequest> {};
 struct NotifyEffectFlash final : MessageOf<Payloads::EffectFlash, kNotifyEffectFlash> {};

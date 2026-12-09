@@ -765,7 +765,7 @@ void FakeEngine::RecordCreated(uint32_t aObject)
         return;
     }
     ObjectChange create{.Type = ObjectChange::Kind::kCreate, .Object = CreatedId(aObject), .Item = it->second.Item.BaseId};
-    create.Data = ObjectChange::PackPlacement({.Cell = SessionIdOf(it->second.Cell)});
+    create.Data = Wire::ToBytes(ObjectChange::Placement{.Cell = SessionIdOf(it->second.Cell)});
     create.Stacks = {it->second.Item};
     Recorded.push_back(std::move(create));
 }

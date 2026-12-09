@@ -58,7 +58,7 @@ SummonCreatureEffect::Finish     high process (37965 == 0): QueueKill unless dea
 ```
 
 Once the NiNode or handle is gone, the host's `RunActorDiscovery` raises `ActorRemovedEvent`,
-`RequestRemoveCharacter` reaches `HostCharacters::RemoveCharacter`, and `HostAuthority::ActorRemoved` forgets it in
+`RemoveCharacterRequest` reaches `HostCharacters::RemoveCharacter`, and `HostAuthority::ActorRemoved` forgets it in
 `HostRecords` and `HostDeath` (`Forget`). `RemoveCharacter` erases the character first, so `StandingPlayerFights`
 already skipped it (`OwnerOf` 0), but nothing made `HostDeath` reconsider: until 2026-11-29 the cached combat flag
 stayed on and the recovery timer never started, so a downed player waited for good (seen with `unstage` in

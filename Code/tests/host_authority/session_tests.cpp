@@ -325,7 +325,7 @@ TEST_CASE("An older AI state part does not end the fight that holds a downed pla
     session.Receive(kPeer, down);
 
     const auto cPart = [&](uint32_t aVersion, bool aFighting) {
-        ActorAiState ai;
+        AiStatePart ai;
         ai.Combat = aFighting;
         ai.CombatTarget.SessionId = aFighting ? cStanding : 0;
         RecordRequest part;
@@ -359,7 +359,7 @@ TEST_CASE("A host NPC removed mid-fight (disabled, a summon expired) no longer h
     down.Down = true;
     session.Receive(kPeer, down);
 
-    ActorAiState ai;
+    AiStatePart ai;
     ai.Combat = true;
     ai.CombatTarget.SessionId = cStanding;
     RecordRequest part;
@@ -384,7 +384,7 @@ TEST_CASE("A host NPC removed mid-fight (disabled, a summon expired) no longer h
     CHECK(session.SentTo<NotifyPlayerRespawn>(kPeer).empty());
 
     // Its actor goes while it fights: no AI state saying it stopped ever comes.
-    RequestRemoveCharacter removal;
+    RemoveCharacterRequest removal;
     removal.SessionId = cNpc;
     session.Receive(kHost, removal);
     CHECK_FALSE(cCombat());
@@ -416,8 +416,8 @@ TEST_CASE("A downed player respawns onto the standing player's own spot", "[Host
     const auto cRespawns = session.SentTo<NotifyPlayerRespawn>(kPeer);
     REQUIRE(cRespawns.size() == 1);
     // A floor the anchor stands on: the player's game finds its own beside it once there (DeathService).
+    CHECK(cRespawns[0]->CellId == arrival.CellId);
     CHECK(glm::vec3(cRespawns[0]->Position) == arrival.Position);
-    CHECK(cRespawns[0]->AnchorId == cStanding);
     CHECK(cRespawns[0]->Slot == 0);
 }
 

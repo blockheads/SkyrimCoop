@@ -252,7 +252,7 @@ bool FakeGuestEngine::ApplyObjectChange(const ObjectChange& acChange, bool aLoad
         if (cHere)
             return true;
         ObjectChange::Placement placement;
-        if (!ObjectChange::UnpackPlacement(acChange.Data, placement))
+        if (!Wire::FromBytes(acChange.Data, placement))
             return false;
         // Loaded with the host's save as this game joined: a save keeps a created reference's id (as GuestEngine).
         if (const auto cSaved = engine.References.find(0xFF000000 | acChange.Object.BaseId);

@@ -204,14 +204,14 @@ holder (the guest that claimed it): its victim is its own (TakeOwnership: the co
   victim's graph update: KillMoveEnd (38614) / KillActor (42838) -> QueueKill 37316, killer = its partner (+0x108)
   the task queue: KillImpl 37896 -> dead, ragdoll, OnDeath, ActorKill, story kill event (killer: its own player)
   KillMoveService: the pair over, no kill queued -> the give-back (after its last graph ops), where it lies
-  ActorValueService: its death goes out as an owner's: RequestDeathStateChange{dead, action tick, KillerId}
+  ActorValueService: its death goes out as an owner's: DeathStateChangeRequest{dead, action tick, KillerId}
 host: HostValues relays it (FromOwner); HostClaims takes back the actor (HostTakeBacks: owned again, placed)
 every copy's game (the host's too, before the take-back): the killer set on its copy (+0x108), then at its
   death action's playback KillImpl with that killer (Actor::CopyKiller): OnDeath(akKiller), the story event
 ```
 
 - **a. An owned actor's death today.** The owner's game sees it die (`ActorValueService::RunDeathStateUpdates`) and
-  sends `RequestDeathStateChange` (dead, the death action's tick, reanimated); the host relays it from the owner
+  sends `DeathStateChangeRequest` (dead, the death action's tick, reanimated); the host relays it from the owner
   (`HostValues`). A copy's game keeps it (`OnDeathStateChange`) until the copy replayed the owner's death action
   (`DeathActionReplayedEvent`), then kills the copy (`ApplyDeathState` -> `KillActor`): `Actor::Kill` ends the copy's
   scripted deferred kill (`EndDeferredKill` 38618) and calls `KillImpl` 37896 with the killer. Same message for a

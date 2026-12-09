@@ -59,19 +59,18 @@ struct PartyDeath
     std::string Error;
 };
 
-// The host to a downed player's game: respawn for that fall beside the standing character AnchorId, whose spot is
-// Position; Slot is its turn among those respawning there at once.
+// The host to a downed player's game: respawn for that fall beside a standing character, whose spot is Position;
+// Slot is its turn among those respawning there at once.
 struct PlayerRespawn
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
     {
-        aArchive(SessionId, Generation, AnchorId, CellId, WorldSpaceId, Position, Heading, Slot);
+        aArchive(SessionId, Generation, CellId, WorldSpaceId, Position, Heading, Slot);
     }
     bool operator==(const PlayerRespawn&) const noexcept = default;
 
     uint32_t SessionId{};
     uint32_t Generation{};
-    uint32_t AnchorId{};
     GameId CellId;
     GameId WorldSpaceId;
     Vector3_NetQuantize Position{};

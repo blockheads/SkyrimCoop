@@ -496,7 +496,7 @@ uint32_t FakeEngine::ScriptPlacesContainer(uint32_t aCell, uint32_t aBase, const
     References.at(cId).Items = acRolled;
     // ReadCreate: its base and where, no contents.
     ObjectChange create{.Type = ObjectChange::Kind::kCreate, .Object = CreatedId(cId), .Item = SessionIdOf(aBase)};
-    create.Data = ObjectChange::PackPlacement({.Cell = SessionIdOf(aCell)});
+    create.Data = Wire::ToBytes(ObjectChange::Placement{.Cell = SessionIdOf(aCell)});
     Recorded.push_back(std::move(create));
     return cId;
 }
@@ -510,7 +510,7 @@ uint32_t FakeEngine::ScriptPlaces(uint32_t aAt, uint32_t aBase)
     if (cActor != Actors.end())
         References.at(cId).Position = {cActor->second.Position[0], cActor->second.Position[1], cActor->second.Position[2]};
     ObjectChange create{.Type = ObjectChange::Kind::kCreate, .Object = CreatedId(cId), .Item = SessionIdOf(aBase)};
-    create.Data = ObjectChange::PackPlacement({.Cell = SessionIdOf(cCell)});
+    create.Data = Wire::ToBytes(ObjectChange::Placement{.Cell = SessionIdOf(cCell)});
     Recorded.push_back(std::move(create));
     return cId;
 }
@@ -521,10 +521,10 @@ std::optional<ObjectChange> FakeEngine::ContentsOf(uint32_t aContainer) const
     if (it == References.end() || !ContainerBases.contains(it->second.Base))
         return std::nullopt;
     ObjectChange contents{.Type = ObjectChange::Kind::kContents, .Object = ToSessionOrCreated(aContainer).value_or(GameId{})};
-    std::vector<ObjectChange::ItemCount> items;
+    ObjectChange::Contents items;
     for (const auto& [cItem, cCount] : it->second.Items)
-        items.push_back({ItemId(cItem).value_or(GameId{}), cCount});
-    contents.Data = ObjectChange::PackContents(items);
+        items.Items.push_back({ItemId(cItem).value_or(GameId{}), cCount});
+    contents.Data = Wire::ToBytes(items);
     contents.Stacks = it->second.Stacks;
     return contents;
 }
@@ -532,7 +532,9 @@ std::optional<ObjectChange> FakeEngine::ContentsOf(uint32_t aContainer) const
 void FakeEngine::ApplyContents(Reference& aContainer, const ObjectChange& acContents)
 {
     aContainer.Items.clear();
-    for (const auto& cItem : ObjectChange::UnpackContents(acContents.Data))
+    ObjectChange::Contents items;
+    (void)Wire::FromBytes(acContents.Data, items);
+    for (const auto& cItem : items.Items)
         SetCount(aContainer, ::ItemForm(cItem.Item), cItem.Count);
     aContainer.Stacks = acContents.Stacks;
 }
@@ -681,7 +683,7 @@ std::optional<std::vector<ObjectChange>> FakeEngine::CellState(const GameId& acC
         if (cReference.Cell == cCell && IsCreatedForm(cId) && cReference.Base)
         {
             ObjectChange create{.Type = ObjectChange::Kind::kCreate, .Object = CreatedId(cId), .Item = SessionIdOf(cReference.Base)};
-            create.Data = ObjectChange::PackPlacement({.Cell = SessionIdOf(cCell)});
+            create.Data = Wire::ToBytes(ObjectChange::Placement{.Cell = SessionIdOf(cCell)});
             rows.push_back(std::move(create));
             rows.push_back({.Type = ObjectChange::Kind::kEnabled, .Object = CreatedId(cId), .Value = EnabledValue(cReference)});
         }

@@ -56,7 +56,7 @@ void AiStateService::RelinkSeats(uint32_t aFormId) noexcept
 {
     m_records.ForEach(RecordKind::kAiState, [&](uint32_t aSessionId, const std::string& acBytes) {
         const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
-        ActorAiState state;
+        AiStatePart state;
         const auto cCopy = m_actorBridge.Copy(cFormId);
         if (!cCopy || !Wire::FromBytes(acBytes, state) || state.Furniture == AiTarget{})
             return;
@@ -89,10 +89,10 @@ void AiStateService::OnUpdate(const UpdateEvent&) noexcept
         const uint32_t cFormId = view.get<FormIdComponent>(cEntity).Id;
         const uint32_t cSessionId = view.get<LocalComponent>(cEntity).Id;
         const RecordPart* cpHeld = m_records.Find(cSessionId, RecordKind::kAiState);
-        ActorAiState held;
+        AiStatePart held;
         if (!cpHeld || !Wire::FromBytes(cpHeld->Bytes, held))
             continue;
-        const auto cChange = SceneRefresh::ReadChange(cSessionId, held, [&](uint32_t) -> std::optional<ActorAiState> {
+        const auto cChange = SceneRefresh::ReadChange(cSessionId, held, [&](uint32_t) -> std::optional<AiStatePart> {
             if (!m_actorBridge.ActorExists(cFormId) || m_actorBridge.IsActorCopy(cFormId))
                 return std::nullopt;
             return ReadState(cFormId);
@@ -102,9 +102,9 @@ void AiStateService::OnUpdate(const UpdateEvent&) noexcept
     }
 }
 
-ActorAiState AiStateService::ReadState(uint32_t aFormId) const noexcept
+AiStatePart AiStateService::ReadState(uint32_t aFormId) const noexcept
 {
-    ActorAiState state = ToState(m_actorBridge.GetActorAiFields(aFormId));
+    AiStatePart state = ToState(m_actorBridge.GetActorAiFields(aFormId));
     const CombatGroupRead cGroup = m_actorBridge.GetCombatGroup(aFormId);
     const auto cOwnPlayer = Utils::GetSessionIdByFormId(cPlayerFormId);
     if (!cGroup.Exists || !cOwnPlayer)
@@ -140,7 +140,7 @@ void AiStateService::SendOwned(uint32_t aFormId, uint32_t aSessionId) noexcept
 {
     if (!m_actorBridge.ActorExists(aFormId))
         return;
-    const ActorAiState cState = ReadState(aFormId);
+    const AiStatePart cState = ReadState(aFormId);
     std::string bytes = Wire::ToBytes(cState);
     // The record holds its last declared state.
     if (const RecordPart* cpHeld = m_records.Find(aSessionId, RecordKind::kAiState); cpHeld && cpHeld->Bytes == bytes)
@@ -154,7 +154,7 @@ void AiStateService::SendOwned(uint32_t aFormId, uint32_t aSessionId) noexcept
 std::vector<uint32_t> AiStateService::ApplyToCopy(uint32_t aSessionId, const std::string& acBytes) noexcept
 {
     const uint32_t cFormId = Utils::GetFormIdBySessionId(aSessionId);
-    ActorAiState state;
+    AiStatePart state;
     const auto cCopy = m_actorBridge.Copy(cFormId);
     if (!cCopy || !Wire::FromBytes(acBytes, state))
         return {};
@@ -164,7 +164,7 @@ std::vector<uint32_t> AiStateService::ApplyToCopy(uint32_t aSessionId, const std
     return NotHere(state);
 }
 
-std::vector<uint32_t> AiStateService::NotHere(const ActorAiState& acState) noexcept
+std::vector<uint32_t> AiStateService::NotHere(const AiStatePart& acState) noexcept
 {
     std::vector<uint32_t> missing;
     const auto cCheck = [&](const AiTarget& acTarget) {
@@ -180,7 +180,7 @@ std::vector<uint32_t> AiStateService::NotHere(const ActorAiState& acState) noexc
     return missing;
 }
 
-CopyCombatFields AiStateService::ToCombat(const ActorAiState& acState) noexcept
+CopyCombatFields AiStateService::ToCombat(const AiStatePart& acState) noexcept
 {
     CopyCombatFields fields;
     fields.State = acState.Combat;
@@ -192,9 +192,9 @@ CopyCombatFields AiStateService::ToCombat(const ActorAiState& acState) noexcept
     return fields;
 }
 
-ActorAiState AiStateService::ToState(const ActorAiFields& acFields) const noexcept
+AiStatePart AiStateService::ToState(const ActorAiFields& acFields) const noexcept
 {
-    ActorAiState state;
+    AiStatePart state;
     // A created form (an engine-made package) has no id the other games share: none.
     state.Package = ToSession(acFields.PackageId).value_or(GameId{});
     state.Scene = ToSession(acFields.SceneId).value_or(GameId{});
@@ -206,7 +206,7 @@ ActorAiState AiStateService::ToState(const ActorAiFields& acFields) const noexce
     return state;
 }
 
-ActorAiFields AiStateService::ToFields(const ActorAiState& acState) const noexcept
+ActorAiFields AiStateService::ToFields(const AiStatePart& acState) const noexcept
 {
     ActorAiFields fields;
     if (acState.Package != GameId{})

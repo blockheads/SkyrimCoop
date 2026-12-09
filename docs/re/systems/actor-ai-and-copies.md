@@ -825,7 +825,7 @@ meh321 where they have one, ours otherwise.
   copy's slots stayed empty (no AI), so its head never turned: `dialogue-copy-looks-at-speaker` (now `npc-looks-at-guest-talker`) (2026-10-31) showed
   the host's Lydia's dialogue slot on the talking player and her copy's none, and the graph sample in
   `animation-replay-recovery.md` differing only in `TargetLocation`. Now `AiStateEvents` hooks ProcessTracking:
-  an owner's slots changed since its last call raise `AiStateChangeEvent` (`ActorAiState::HeadTrack`, each slot by
+  an owner's slots changed since its last call raise `AiStateChangeEvent` (`AiStatePart::HeadTrack`, each slot by
   session id or form), and a copy's owner's slots (`ActorExtension::HeadTrack`) are put in before the engine reads
   them, so the copy's own engine turns its head. Compared as `ai_state.head_track`; GameTests `[headtrack]`.
   An owner beyond the distance gate is not processed, so its slot changes go out once it is close again.

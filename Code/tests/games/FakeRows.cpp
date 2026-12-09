@@ -7,7 +7,7 @@
 #include <core/FormIds.h>
 #include <core/Follows.h>
 #include <core/World.h>
-#include <actorstate/Factions.h>
+#include <actorstate/FactionsPart.h>
 #include <Values/Perks.h>
 
 template <> std::optional<std::variant<OwnedActor, CopyActor>> SideAt<OwnedActor, CopyActor>::At(uint32_t aFormId) noexcept
@@ -48,10 +48,10 @@ Applied ApplyPerks(CopyActor aCopy, const Perks& acPerks)
 }
 
 // Actor::GetFactions / SetFactions over Factions (Skyrim.esm factions: mod 0).
-Factions ReadFactions(OwnedActor aOwner)
+FactionsPart ReadFactions(OwnedActor aOwner)
 {
     const FakeEngine& cEngine = FakeEngine::Current();
-    Factions factions;
+    FactionsPart factions;
     if (const auto it = cEngine.Factions.find(aOwner.FormId()); it != cEngine.Factions.end())
         for (const auto& [cFaction, cRank] : it->second)
         {
@@ -62,7 +62,7 @@ Factions ReadFactions(OwnedActor aOwner)
     return factions;
 }
 
-Applied ApplyFactions(CopyActor aCopy, const Factions& acFactions)
+Applied ApplyFactions(CopyActor aCopy, const FactionsPart& acFactions)
 {
     auto& factions = FakeEngine::Current().Factions[aCopy.FormId()];
     factions.clear();
