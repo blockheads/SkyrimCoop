@@ -1,8 +1,7 @@
 # Followers
 
 An NPC that follows the player, with several players: who may recruit, order, trade with and dismiss the party's one
-follower and its one animal, whom each follows and where it goes. Parked here too: how the players find each other on
-the map and the compass.
+follower and its one animal, whom each follows and where it goes.
 
 ## From the general rules
 
@@ -56,11 +55,6 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R4. It goes where the party goes.** Whichever player led the travel and whichever it follows, it comes along as
   Skyrim brings its player's follower, and is afterwards the same follower of the same player, with no second
   recruiting. Told to wait, it stays behind, as in Skyrim.
-- **R5. Each player finds the others on its map and compass.** Every other player has a marker on a player's world
-  map and local map, outdoors and in an interior, with that player's name readable without pointing at it, and an
-  icon on its compass. The marker moves with its player, also while the map is open. It goes from every game when
-  its player leaves and is back, once, when that player returns. It is apart from the party's one map marker
-  ([the party's](../party/the-partys.md) R9), which it never moves or removes.
 
 Out of scope for now: a companion Skyrim does not keep in its follower's place (a quest's escort or helper, a mod's
 extra followers). It is not the party's one follower and nobody has a claim on it: whom it goes with is
@@ -83,15 +77,13 @@ host's player while it stands, the nearest living player only when the host's is
 "[followers][items]"`, on the duo `follower-switches-anchor`. R3 `UnitTests "[followers]"` (the return, an order
 meanwhile, the save), `HostAuthorityTests "[followers]"`, `GameTests "[followers][death][join]"`, on the duo
 `follower-anchor-dies`, `follower-anchor-saved`, `follower-placed-anchor-saved`, `save-load-gate`. R4 on the duo only:
-`follower-travels-with-anchor`, `follower-lands-on-guest`. R5 `GameTests "[party-markers][shared]"`,
-`"[party-markers][session]"`, `UnitTests "[party-markers]"` (the compass's bearing), on the duo
-`party-compass-markers`, `party-world-map-markers`.
+`follower-travels-with-anchor`, `follower-lands-on-guest`.
 
 Nothing checks: a second player asking while the place is taken, a spouse or a housecarl, or the fee split among the
 players; the nearest player before the host's; anything with a third player on the duo; a dismissal by a player it
 does not follow, or an errand ("I need you to do something") from anyone (R1); a follower sneaking with a guest, or
 whom it fights for; a fast travel, a carriage, a script's move or a follower told to wait when the party travels, and
-no fast test has a follower travel (R4); a dead player's marker, or the compass's icon in a fast test (R5). The fast
+no fast test has a follower travel (R4). The fast
 test has two players in the follower's pack at once, where [own game first](../general/own-game-first.md) has the
 second refused (Open questions). Open in `docs/bugs.md`: after a load door the follower was once not following its
 player within 15 s (1 of 5 runs of `follower-travels-with-anchor`).
@@ -148,5 +140,3 @@ whom a teammate fights for, and how the map and the compass draw a marker (`MapM
   chat. Which is wanted?
 - **Sending it home.** May any player dismiss the party's follower, as R1 has it from the lines every player is
   offered, or only the player it follows? Only that player's dismissal is checked.
-- **A dead player's marker, and the follower's.** Does a dead player keep its marker, on its body, and should the
-  party's follower have one?

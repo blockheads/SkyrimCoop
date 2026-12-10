@@ -66,8 +66,8 @@ Status: `done`, `todo`.
 - [head-tracking.md](features/head-tracking.md): where an actor looks. `done`
 - [travel.md](features/travel.md): load doors, fast travel, the party kept together, time, waiting, menus. `done`
 - [mounts.md](features/mounts.md): riding, a second rider. `done`
-- [followers.md](features/followers.md): the party's follower, and each player's marker on the others' maps. `done`
-- tools.md: chat, shared settings, dev commands. `todo`
+- [followers.md](features/followers.md): the party's follower. `done`
+- [tools.md](features/tools.md): chat, the party's list, commands, shared settings, the console, map markers. `done`
 
 ## A file
 
@@ -98,13 +98,3 @@ A feature file has up to five parts:
 - A statement that names a message, a component or a service is never a requirement.
 - Before writing a requirement, check the general rules and the party: most "the same on every game", "once" and
   "whose is it" statements are already there, and the feature only adds a line to its list.
-
-## Waiting for their feature's file
-
-Found while extracting another feature; each goes into its own file when that is written.
-
-- **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
-  difficulty; the party's list shows each player's name, level and health. Every game's chat says a player joined,
-  died and left, names the killer, and names who said which line. A guest's console command on the world changes
-  the host's world for everyone. Resting objects stay at rest at any frame rate, in single player too (an engine
-  fix).
