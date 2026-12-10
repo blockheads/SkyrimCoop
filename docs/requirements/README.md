@@ -43,25 +43,27 @@ The project's standing constraints (the host's game is the only authority, no se
 
 ## Inventory
 
-`Code/sync/` by size (lines without tests), with where its behaviour is stated. Status: `done`, `next`, `todo`.
+By what a player does, not by today's folders (a file here has to outlive them). Status: `done`, `next`, `todo`.
 
-| Feature | Lines | Fast tests | Status |
-|---|---|---|---|
-| kill moves (in `copy/`, `combat/`, `animation/`) | about 600 | 47 | `done`: [kill-moves.md](kill-moves.md) |
-| core (world, session, ids, records, router) | 5042 | 58 unit, 34 relay, 19 session | `todo` |
-| physics | 3905 | 40 unit, 66 flows, 19 host | `done`: [physics.md](physics.md) |
-| join | 3213 | 19 unit, 33 flows | `todo` |
-| characters | 3045 | 8 unit, 44 host | `todo` |
-| scripts | 2770 | 44 unit | `todo` |
-| animation | 2735 | 56 unit, 56 flows | `done`: [animation.md](animation.md) |
-| dialogue | 2544 | 21 unit, 17 flows, 43 host | `todo` |
-| items | 2024 | 13 unit, 50 flows | `todo` |
-| actor state, death | 2366 | 8 unit, 27 flows | `todo` |
-| magic | 1567 | 16 unit, 7 flows | `todo` |
-| travel, time, world | 4297 | 12 unit, 44 flows, 40 host | `todo` |
-| combat, crime, followers | 2223 | 49 unit, 51 flows | `todo` |
-| movement, copy | 1476 | 19 unit, 20 flows | `todo` |
-| mounts | 950 | 1 unit, 33 flows | `todo` |
+| File | What it covers | Status |
+|---|---|---|
+| [kill-moves.md](kill-moves.md) | finishing animations | `done` |
+| [animation.md](animation.md) | how an actor's body looks and moves | `done` |
+| [physics.md](physics.md) | loose objects, ragdolls, bodies | `done` |
+| session.md | hosting, joining, joining late, leaving, rejoining, saves and loads | `next` |
+| actors.md | who exists where: NPCs and players appearing, their looks, names, what they wear and hold | `next` |
+| movement.md | where an actor is and how it gets there | `todo` |
+| combat.md | hits, damage, health and other values, staggers, friendly fire, who NPCs fight | `todo` |
+| death.md | dying, bodies, revival, the party's wipe | `todo` |
+| magic.md | spells, shouts, effects, enchantments | `todo` |
+| items.md | inventories, containers, loose items, gold, what the party shares | `todo` |
+| world.md | quests, scripts, world state, doors, levers, locks, traps, plants | `todo` |
+| dialogue.md | talking to NPCs, scenes and cutscenes | `todo` |
+| crime.md | crime, bounties, guards, stealth | `todo` |
+| followers.md | followers, horses the party owns, markers | `todo` |
+| travel.md | fast travel, cell changes together, time, waiting, weather | `todo` |
+| mounts.md | riding, a second rider | `todo` |
+| tools.md | chat, shared settings, dev commands, bug reports | `todo` |
 
 ## Waiting for their feature's file
 
