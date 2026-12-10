@@ -55,7 +55,7 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | [actors.md](actors.md) | who exists where: NPCs and players appearing, their looks, names, what they wear and hold | `done` |
 | [movement.md](movement.md) | where an actor is and how it gets there | `done` |
 | [combat.md](combat.md) | hits, damage, health and other values, staggers, friendly fire, who NPCs fight | `done` |
-| death.md | dying, bodies, revival, the party's wipe | `todo` |
+| [death.md](death.md) | dying, bodies, revival, the party's wipe | `done` |
 | magic.md | spells, shouts, effects, enchantments | `todo` |
 | items.md | inventories, containers, loose items, gold, what the party shares | `todo` |
 | world.md | quests, scripts, world state, doors, levers, locks, traps, plants | `todo` |
@@ -70,32 +70,30 @@ By what a player does, not by today's folders (a file here has to outlive them).
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Death:** an actor's death comes after everything it did before it; a revived player stands again; a dead
-  player's body can be dragged like an NPC's; an actor dead or raised where a player arrives is so for that player;
-  after the party's wipe the host picks the save. A player killed by another player dies a real death, and every game names the killer.
 - **Magic:** a summon serves the player who cast it and counts against that player's limit; an effect's look is on
   an actor that appears while it lasts; a transformation changes only the player who took it; a returning character
-  keeps its own souls and words, and the party's words come from the host's world. A raised NPC walks after its caster on every game. A lasting effect of a hit (burning) shows on its victim on every game and ends on all.
+  keeps its own souls and words, and the party's words come from the host's world. A raised NPC walks after its caster on every game. A lasting effect of a hit (burning) shows on its victim on every game and ends on all. A dragon's soul reaches every player, whoever killed it.
 - **Items:** a dropped item is one item on every game, and when two players reach for it one gets it; a character
   brought to another host carries that host's party items and its own gold; what a quest's script puts on the
-  player, every player gets. An arrow that sticks in its victim is in its inventory on every game; a weapon's poison is on it on every game.
+  player, every player gets. An arrow that sticks in its victim is in its inventory on every game; a weapon's poison is on it on every game. A looted body is as empty on every game; what an NPC lets fall at its death is one item on every game; a dead
+  player's body cannot be looted.
 - **World:** a lever, lid or door ends at the same pose on every game, also for a player who joins after; a plant
   one player picks is picked on every game; a reference a script moves follows on every game; a trap hurts the
   player under it, whoever tripped it; a script waiting for an animation to end is answered; a joiner has the
-  host's quests with no stage's script run again; vampirism is each player's own and kept with the character. A script that counts "the player's" hits counts any player's.
+  host's quests with no stage's script run again; vampirism is each player's own and kept with the character. A script that counts "the player's" hits counts any player's. What a death sets off (a script, a quest stage) runs once.
 - **Head tracking:** an actor looks at and turns its head to the same target on every game.
 - **Dialogue:** a joiner is in a conversation under way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
-  Talk prompt. A seated actor can be talked to on every game.
+  Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies.
 - **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
   game; a joiner has the party's bounty; the witnesses of a player who left drop its crime. A player's blow on another player is no crime; a paid fine ends a guard's fight with the whole party; a
   player's stealth eye shows what the host's NPCs detect of it.
 - **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
-  player's marker on the others' maps goes when it leaves.
+  player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back.
 - **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's
   date, time and weather. An arriving player is put on a clear floor beside the party, and players arriving on one spot pass through each
-  other until one walks off.
+  other until one walks off. A dead player goes along with the party's travel and stays dead.
 - **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands; a joiner sees
   who rides what. A rider is where its mount carries it. Two players on one horse do not hit each other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
   difficulty; the party's list shows each player's name and level; resting objects stay at rest at any frame rate,
-  in single player too (an engine fix).
+  in single player too (an engine fix). Every game's chat says a player joined, died and left, and names the killer.
