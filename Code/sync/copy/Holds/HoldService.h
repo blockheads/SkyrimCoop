@@ -25,26 +25,9 @@ struct Hold::Record
     bool Kept{}; // its guard is still kept
 };
 
-// A hold as the host answered or ended it, on every game, once HoldService took it in: what its users go by.
-struct HoldEvent
-{
-    enum class Outcome : uint8_t
-    {
-        kGranted,
-        kRefused,
-        kEnded,
-    };
-
-    Payloads::Hold Heard;
-    Outcome State{};
-};
-
-// Holds on every game (HostHolds; docs/design/hold-parts.md; the guard's own code: Hold.cpp): asks the host for one, hears its answer, and releases it
-// once its guard is dropped. A hold's taken members change games with it, the same on every game: the holder's
-// game simulates them while it is held, the host's again as it ends. Every game keeps who holds what (ActionHolds)
-// and hears each answer and end as a HoldEvent.
-// What a hold is used for is its users': the host passes a holder's events for its held actors on to their owners
-// (HostRouter's FromHolder: a kill move's kill).
+// Holds on every game (HostHolds; docs/design/hold-parts.md; the guard's own code: Hold.cpp): asks the host for one,
+// hears its answer, and releases it once its guard is dropped. A hold's taken members change games with it, the same
+// on every game: the holder's game simulates them while it is held, the host's again as it ends.
 struct HoldService
 {
     HoldService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport) noexcept;

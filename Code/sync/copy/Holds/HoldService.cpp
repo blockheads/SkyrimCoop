@@ -82,14 +82,13 @@ void HoldService::Refused(const Payloads::Hold& acHeard, const HoldRecord& acpMi
         acpMine->Asked = acHeard;
         Close(*acpMine, Hold::State::kRefused);
     }
-    m_world.GetDispatcher().trigger(HoldEvent{acHeard, HoldEvent::Outcome::kRefused});
 }
 
 // Granted: its taken members are its holder's game's from here, and this game's own ask is held.
 void HoldService::Granted(const Payloads::Hold& acHeard, const HoldRecord& acpMine) noexcept
 {
     const bool cMoved = Move(acHeard, acpMine != nullptr, true);
-    const bool cNew = m_live.insert_or_assign(acHeard.HoldId, acHeard).second;
+    m_live.insert_or_assign(acHeard.HoldId, acHeard);
     if (acpMine)
     {
         acpMine->Current = Hold::State::kHeld;
@@ -98,8 +97,6 @@ void HoldService::Granted(const Payloads::Hold& acHeard, const HoldRecord& acpMi
         if (!acpMine->Kept || !cMoved)
             Release(*acpMine);
     }
-    if (cNew) // told again: no change to tell
-        m_world.GetDispatcher().trigger(HoldEvent{acHeard, HoldEvent::Outcome::kGranted});
 }
 
 // Over on every game: by its holder's word (Release), or the host's own (its member gone, a ride it ended). Its
@@ -112,8 +109,6 @@ void HoldService::OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept
     const auto cOurs = std::ranges::find(m_holds, acMessage.HoldId, [](const HoldRecord& acpRecord) { return acpRecord->Asked.HoldId; });
     if (acMessage.HoldId && cOurs != m_holds.end())
         Close(*HoldRecord(*cOurs), Hold::State::kEnded);
-    if (!cLive.empty())
-        m_world.GetDispatcher().trigger(HoldEvent{cLive.mapped(), HoldEvent::Outcome::kEnded});
 }
 
 bool HoldService::Move(const Payloads::Hold& acHold, bool aMine, bool aForHold) noexcept

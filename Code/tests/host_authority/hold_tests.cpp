@@ -178,7 +178,7 @@ TEST_CASE("Holds: an ask for an unowned actor or no members is refused to the se
     // Asking with no members: refused to the sender alone as well.
     session.Outbox.clear();
     HoldRequest empty;
-    empty.Kind = Payloads::Hold::kKillMove;
+    empty.Kind = 0xFF;
     empty.ForId = cPeerPlayer;
     empty.Tick = 100;
     session.Receive(kPeer, empty);

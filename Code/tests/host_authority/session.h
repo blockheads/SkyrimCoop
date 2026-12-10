@@ -65,7 +65,7 @@ inline HoldRequest RideHold(uint32_t aRider, uint32_t aMount)
 inline HoldRequest KillMoveHold(uint32_t aAttacker, uint32_t aVictim, bool aVictimIsPlayer = false, uint64_t aTick = 0)
 {
     HoldRequest hold;
-    hold.Kind = Payloads::Hold::kKillMove;
+    hold.Kind = 0xFF; // a hold kind with no feature rule
     hold.ForId = aAttacker;
     hold.Tick = aTick;
     hold.Members = {{aAttacker, false}, {aVictim, !aVictimIsPlayer}};

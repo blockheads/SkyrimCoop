@@ -452,13 +452,12 @@ SCENARIO("A hold gives back only what its own hold holds, and a second ask for h
         guardId = *Utils::GetSessionIdByFormId(pair.copy);
         const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
         REQUIRE(cPlayer);
-        first = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 1, {{guardId, true}});
-        second = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 2, {{guardId, true}});
+        first = holds.Ask(0xFF, *cPlayer, 1, {{guardId, true}});
+        second = holds.Ask(0xFF, *cPlayer, 2, {{guardId, true}});
     });
     CHECK(first.GetState() == Hold::State::kPending);
     pair.party.Until([&] { return first.GetState() == Hold::State::kHeld && second.GetState() == Hold::State::kRefused; },
                      "the host grants the first and refuses the second");
-    CHECK(second.Refusal() == Payloads::Hold::kHeld);
     pair.party.As(guest, [&] { second = {}; }); // a refused hold dropped lets nothing go
     pair.party.Run(200);
     CHECK(first.GetState() == Hold::State::kHeld);
@@ -468,7 +467,7 @@ SCENARIO("A hold gives back only what its own hold holds, and a second ask for h
     pair.party.As(guest, [&] {
         NotifyHold again;
         again.HoldId = 1;
-        again.Kind = Payloads::Hold::kKillMove;
+        again.Kind = 0xFF;
         again.ForId = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer);
         again.Tick = 1;
         again.Members = {{guardId, true}};
@@ -480,7 +479,7 @@ SCENARIO("A hold gives back only what its own hold holds, and a second ask for h
     // Let go: the guard is the host's again, and the same pair can be asked for anew.
     pair.party.As(guest, [&] { first = {}; });
     pair.party.Until([&] { return pair.guest.Actors.at(pair.copy).Copy && !pair.host.Actors.at(pair.guard).Copy; }, "the guard is back with the host");
-    pair.party.As(guest, [&] { second = holds.Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 3, {{guardId, true}}); });
+    pair.party.As(guest, [&] { second = holds.Ask(0xFF, *Side(pair.guest).Own(FakeEngine::kPlayer), 3, {{guardId, true}}); });
     pair.party.Until([&] { return second.GetState() == Hold::State::kHeld; }, "a new hold on the same pair is granted");
 
     // The guest leaves: what outlives the session reads ended, with nothing taken.
@@ -508,14 +507,14 @@ SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a cop
         const auto cOwned = Side(pair.guest).Own(cNew);
         REQUIRE(cOwned);
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
-        CHECK(pair.party.Guest().ctx().at<HoldService>().Ask(Payloads::Hold::kKillMove, *cOwned, 1, {{cGuardId, true}}).GetState() ==
+        CHECK(pair.party.Guest().ctx().at<HoldService>().Ask(0xFF, *cOwned, 1, {{cGuardId, true}}).GetState() ==
               Hold::State::kEnded);
     });
 
     // Taken by a hold, the sides swap in both games.
     Hold hold;
     pair.party.As(pair.party.Guest(), [&] {
-        hold = pair.party.Guest().ctx().at<HoldService>().Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1,
+        hold = pair.party.Guest().ctx().at<HoldService>().Ask(0xFF, *Side(pair.guest).Own(FakeEngine::kPlayer), 1,
                                                                    {{*Utils::GetSessionIdByFormId(pair.copy), true}});
     });
     pair.party.Until([&] { return (hold.GetState() == Hold::State::kHeld) && pair.host.Actors.at(pair.guard).Copy; }, "the guard is the guest's game's while the hold holds");
@@ -540,7 +539,7 @@ SCENARIO("A hold holds exactly the actors it names: its own actor stays free for
         for (const uint32_t cCopy : pair.guest.CopiesOf(kGuard))
         {
             const uint32_t cId = *Utils::GetSessionIdByFormId(cCopy);
-            (first.GetState() == Hold::State::kEnded ? first : second) = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, cCopy, {{cId, true}});
+            (first.GetState() == Hold::State::kEnded ? first : second) = holds.Ask(0xFF, *cPlayer, cCopy, {{cId, true}});
         }
     });
     pair.party.Until([&] { return first.GetState() == Hold::State::kHeld && second.GetState() == Hold::State::kHeld; }, "both are granted");
@@ -559,12 +558,12 @@ SCENARIO("A hold asked again right after its last was let go is granted: the end
     Hold first, second;
     pair.party.As(guest, [&] {
         guardId = *Utils::GetSessionIdByFormId(pair.copy);
-        first = holds.Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{guardId, true}});
+        first = holds.Ask(0xFF, *Side(pair.guest).Own(FakeEngine::kPlayer), 1, {{guardId, true}});
     });
     pair.party.Until([&] { return first.GetState() == Hold::State::kHeld; }, "the host grants the first");
     pair.party.As(guest, [&] {
         first = {};
-        second = holds.Ask(Payloads::Hold::kKillMove, *Side(pair.guest).Own(FakeEngine::kPlayer), 2, {{guardId, true}});
+        second = holds.Ask(0xFF, *Side(pair.guest).Own(FakeEngine::kPlayer), 2, {{guardId, true}});
     });
     pair.party.Until([&] { return second.GetState() != Hold::State::kPending; }, "the host answers the second");
     CHECK(second.GetState() == Hold::State::kHeld);
@@ -582,8 +581,8 @@ SCENARIO("A hold let go before the host's answer does not swallow a new ask", "[
     pair.party.As(guest, [&] {
         const uint32_t cGuardId = *Utils::GetSessionIdByFormId(pair.copy);
         const auto cPlayer = Side(pair.guest).Own(FakeEngine::kPlayer);
-        (void)holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 1, {{cGuardId, true}}); // let go at once, pending
-        second = holds.Ask(Payloads::Hold::kKillMove, *cPlayer, 2, {{cGuardId, true}});
+        (void)holds.Ask(0xFF, *cPlayer, 1, {{cGuardId, true}}); // let go at once, pending
+        second = holds.Ask(0xFF, *cPlayer, 2, {{cGuardId, true}});
     });
     CHECK(second.GetState() == Hold::State::kPending);
     pair.party.Until([&] { return second.GetState() != Hold::State::kPending; }, "the host answers it");

@@ -47,7 +47,6 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
 {
     using enum Delivery;
     m_router.SetOwners([this](uint32_t aActor) { return m_characters.OwnerOf(aActor); });
-    m_router.SetHolders([this](uint32_t aActor) { return m_characters.Holds().HolderOf(aActor); });
     m_characters.SetListeners({
         .PlayerBodyEntered = [this](ConnectionId_t aPlayer, uint32_t aId) { PlayerBodyEntered(aPlayer, aId); },
         .PlayerEntered = [this](ConnectionId_t aPlayer, uint32_t aId) { PlayerEntered(aPlayer, aId); },

@@ -38,11 +38,5 @@ void HostRouter::Deliver(const NotifyMessage& acNotify, Delivery aDelivery, uint
         if (cOwner != 0 && cOwner != aSender)
             m_network.Send(cOwner, acNotify);
         break;
-    case Delivery::FromHolder:
-        if (cOwner != 0 && cOwner != aSender && m_holderOf && m_holderOf(aActor) == aSender)
-            m_network.Send(cOwner, acNotify);
-        else
-            spdlog::debug("HostRouter: {:x} sent opcode {} for {:x}, which it does not hold", aSender, uint32_t(acNotify.GetOpcode()), aActor);
-        break;
     }
 }

@@ -13,16 +13,6 @@ Hold::State Hold::GetState() const noexcept
     return m_pRecord ? m_pRecord->Current : State::kEnded;
 }
 
-uint8_t Hold::Refusal() const noexcept
-{
-    return m_pRecord ? m_pRecord->Asked.Reason : 0;
-}
-
-bool Hold::Is(const Payloads::Hold& acHeard) const noexcept
-{
-    return m_pRecord && m_pRecord->Asked.Kind == acHeard.Kind && m_pRecord->Asked.ForId == acHeard.ForId && m_pRecord->Asked.Tick == acHeard.Tick;
-}
-
 void Hold::Drop() noexcept
 {
     if (!m_pRecord)

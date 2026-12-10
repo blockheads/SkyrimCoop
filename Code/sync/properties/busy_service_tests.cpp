@@ -9,7 +9,7 @@
 TEST_CASE("BusyService: set and clear update both actors and emit BusyChangedEvent", "[busy]")
 {
     entt::dispatcher dispatcher;
-    BusyService service(dispatcher);
+    const BusyService service(dispatcher);
     std::vector<BusyChangedEvent> events;
     struct Sink
     {
@@ -63,7 +63,7 @@ TEST_CASE("BusyService: set and clear update both actors and emit BusyChangedEve
 TEST_CASE("BusyService: remove character forgets its entries and disconnect clears all", "[busy]")
 {
     entt::dispatcher dispatcher;
-    BusyService service(dispatcher);
+    const BusyService service(dispatcher);
 
     NotifyBusy set;
     set.Kind = Payloads::Busy::kKillMove;

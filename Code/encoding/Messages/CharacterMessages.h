@@ -42,8 +42,7 @@ struct Hold
 
     enum Kind : uint8_t
     {
-        kRide,     // a rider's get-on: its horse taken
-        kKillMove, // a kill move: its attacker locked, its victim taken (an NPC) or locked (a player)
+        kRide, // a rider's get-on: its horse taken
     };
     enum Refusal : uint8_t
     {
