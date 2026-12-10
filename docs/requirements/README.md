@@ -60,7 +60,7 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | [items.md](items.md) | inventories, containers, loose items, gold, what the party shares | `done` |
 | [world.md](world.md) | quests, scripts, world state, doors, levers, locks, traps, plants | `done` |
 | dialogue.md | talking to NPCs, scenes and cutscenes | `todo` |
-| crime.md | crime, bounties, guards, stealth | `todo` |
+| [crime.md](crime.md) | crime, bounties, guards, stealth | `done` |
 | followers.md | followers, horses the party owns, markers | `todo` |
 | travel.md | fast travel, cell changes together, time, waiting, weather | `todo` |
 | mounts.md | riding, a second rider | `todo` |
@@ -83,21 +83,17 @@ things sit in two files or in none. Seen so far:
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Head tracking:** an actor looks at and turns its head to the same target on every game.
+- **Head tracking:** an actor looks at and turns its head to the same target on every game. An NPC that has not detected a player does not look at it; another player's character looks where its
+  player looks.
 - **Dialogue:** a joiner is in a conversation under way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
   Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies. Barter or training opens only for the player who picked the line. A cutscene takes every player's controls and gives them back; a scene that casts "the player" casts each
-  game's own character.
-- **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
-  game; a joiner has the party's bounty; the witnesses of a player who left drop its crime. A player's blow on another player is no crime; a paid fine ends a guard's fight with the whole party; a
-  player's stealth eye shows what the host's NPCs detect of it. An NPC that has not detected a player does
-  not know of it, whatever it knows of the other players (stealth). A player's invisibility counts for what the host's NPCs see and hear of it. A theft is judged by who saw the thief, wherever the other players stand; a confiscation takes the stolen items
-  of the player who chose it; a fine comes out of the payer's own gold. A house the party buys is every player's home.
+  game's own character. A greeting an NPC forces on the party (an arrest) opens for every player with the same choices.
 - **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
   player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back. A follower's trade opens for the player who asked; a hire fee is paid once, by the hirer. A horse the party buys is every player's; each player is named on the others' maps.
 - **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's
   date, time and weather. An arriving player is put on a clear floor beside the party, and players arriving on one spot pass through each
   other until one walks off. A dead player goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop the world for the others. A load door takes through the player who used it and never another player's character; any player's sleep is
-  the party's rest to the story.
+  the party's rest to the story. A fine's release and a jail sentence are travel the whole party makes.
 - **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands; a joiner sees
   who rides what. A rider is where its mount carries it. Two players on one horse do not hit each other. A summoned horse is ridden like any other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
