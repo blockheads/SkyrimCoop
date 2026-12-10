@@ -9,51 +9,35 @@ Skyrim's own behaviour is the base (README, "The base"); these are only what pla
 counting once is combat's, the hands and the casting animation are actors' and animation's, the ragdoll a shout
 causes is physics', a potion as an item is items'.
 
-- **R1. Every game sees what is cast.** Whoever casts it (a player, an NPC, a trap, an object a script casts from)
-  and whatever it is: its projectile, beam, area or blast flies from the same place the same way on every game, for
-  as long as it is held, and ends on all together. A player who arrives during a held cast sees it; a cast already
-  over is not played again.
+- **R1. Every game sees what is cast.** Whoever casts it (a player, an NPC, a trap) and whatever it is: its
+  projectile, beam, area or blast flies from the same place the same way on every game, for as long as it is held.
+  A player who arrives during a held cast sees it; a cast already over is not played again.
 - **R2. A spell does to any actor what it would in its caster's own game.** Harmful or helpful (a heal on another
-  player), it lands once on its target, judged as Skyrim judges it for that caster: its perks, its dual cast, the
-  target's resistance. The magicka and the skill experience are the caster's alone.
-- **R3. An actor's effects and spells are the same on every game.** Which effects are on it, from whom, and when
-  each ends; which spells, shouts and abilities it has. What an effect makes of it (invisible, paralysed, calmed,
-  afraid, behind a ward) it is on every game, and a script or a condition asking about it gets one answer.
-- **R4. An effect's look shows on every game.** On the actor Skyrim draws it on and for as long as Skyrim shows it:
-  held while the effect lasts or flashed once, gone on all at its end, and already there on an actor that appears
+  player), it lands once, judged as Skyrim judges it for that caster. The magicka and the experience are the
+  caster's alone.
+- **R3. An actor's effects are the same on every game.** Which effects are on it and when each ends; what an effect
+  makes of it (invisible, paralysed, calmed, behind a ward); and the effect's look, also on an actor that appears
   while it lasts.
-- **R5. A summon or a raised body is one actor, and its caster's.** One on every game, serving the player who cast
-  it: it follows that player, fights that player's enemies, counts against that player's limit alone and goes when
-  its spell ends. Also for a player who joins while it lives.
-- **R6. What a player takes on is that player's alone.** A potion, a disease, a blessing, a standing stone,
-  vampirism, a beast form, a power's or a shout's cooldown: only the character that took it changes, on every game
-  (two players at two shrines each get their own blessing). It stays with the character through leaving, coming
-  back and the host's loads.
-- **R7. The party is the Dragonborn.** A word of power one player learns every player knows, and a word wall
-  teaches whoever looks at it. A dragon's soul goes to every player, whoever killed it, and each spends its own.
-  Spells and powers the story grants go to every player, also to one who was away. A returning character keeps its
-  own souls and the words it unlocked.
+- **R4. A summon or a raised body is one actor, and its caster's.** It follows the player who cast it, fights that
+  player's enemies, counts against that player's limit alone and goes when its spell ends.
+- **R5. What a player takes on is that player's alone.** A potion, a disease, a blessing, a standing stone,
+  vampirism, a beast form, a cooldown: only the character that took it changes, and it stays with the character
+  through leaving, coming back and the host's loads.
+- **R6. The party is the Dragonborn.** A word of power one player learns every player knows; a dragon's soul goes to
+  every player, and each spends its own; spells and powers the story grants go to every player.
 
-Checked by: R1 `GameTests "[magic]"` (the Flames and one-shot flows), `"[magic][join]"`, `"[combat]"` (the storm
-bolt), `UnitTests "[TrapRules]"`, `"[casting-safety]"`, `HostAuthorityTests "[Magic]"` (shots), on the duo
-`cast-client-player`, `storm-call-bolts-reach-guest`, `flames_hurt_both`; R2 `UnitTests "[EffectRules]"`,
-`"[conditions][magic]"`, `GameTests "[magic][stamina]"`, `"[magic][friendly-fire]"`, on the duo
-`flames-client-hits-host-npc`, `friendly-fire-host-firebolt`, `fus-ro-dah-guest-hits-host`,
-`shout-disintegrates-lying-host`; R3 `UnitTests "[OwnerEffects]"`, `GameTests "[traps][effects]"`,
-`"[perks][magic]"`, `HostAuthorityTests "[Magic]"` (active effects, spell removal), on the duo
-`ability-stays-on-copy`; R4 `GameTests "[magic]"` (the burning flows), `"[instant-visuals]"`, `"[magic][reanimate]"`,
-on the duo `burning-shows-on-copy`, `copy-flashes-one-shot-effects`, `guest-summons-familiar` (its shader); R5
-`GameTests "[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo
-`guest-summons-familiar`, `reanimated-npc-stands-on-copies`, `reanimated-npc-kept-on-rejoin`,
-`host-loads-active-summon`; R6 `GameTests "[vampirism]"`, `"[dragonborn]"` (the beast form), `"[records]"`,
-`UnitTests "[records][own-state]"`, on the duo `client-beast-form-stays-client`, `host-beast-form-stays-host`,
-`vampirism-kept-across-rejoin`, `shrine-blesses-client`, `guest_keeps_own_state_on_reload`; R7
-`GameTests "[dragonborn]"`, `"[questions][sight]"`, `"[join][dragonborn]"`, `"[story-spells]"`, on the duo
-`guest-reads-word-wall`, `dragon-soul-reaches-party`, `guest-console-teaches-own-word`. Nothing checks a staff, a
-scroll, a rune, a cloak or an NPC's shout (R1); a heal or any helpful spell landing on another player in a game,
-or whose experience a cast earns (R2); invisibility, paralysis, calm, fear, frenzy or a ward on another game, or
-an effect's time left (R3); a thrall, an atronach or a summon in a fight (R5); a potion drunk, a disease caught
-from an NPC or a shout's cooldown (R6).
+Checked by: R1 `GameTests "[magic]"`, `"[magic][join]"`, `HostAuthorityTests "[Magic]"`, on the duo
+`cast-client-player`, `storm-call-bolts-reach-guest`, `flames_hurt_both`; R2 `UnitTests "[EffectRules]"`, `GameTests
+"[magic][friendly-fire]"`, on the duo `flames-client-hits-host-npc`, `friendly-fire-host-firebolt`,
+`fus-ro-dah-guest-hits-host`; R3 `UnitTests "[OwnerEffects]"`, `GameTests "[instant-visuals]"`,
+`"[traps][effects]"`, on the duo `ability-stays-on-copy`, `burning-shows-on-copy`, `copy-flashes-one-shot-effects`;
+R4 `GameTests "[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo
+`guest-summons-familiar`, `reanimated-npc-stands-on-copies`, `host-loads-active-summon`; R5 `GameTests
+"[vampirism]"`, `"[records]"`, on the duo `client-beast-form-stays-client`, `vampirism-kept-across-rejoin`,
+`shrine-blesses-client`; R6 `GameTests "[dragonborn]"`, `"[story-spells]"`, on the duo `guest-reads-word-wall`,
+`dragon-soul-reaches-party`. Nothing checks a staff, a scroll, a rune, a cloak or an NPC's shout (R1); a heal
+landing on another player (R2); invisibility, paralysis, calm, fear or a ward on another game (R3); a summon in a
+fight (R4); a potion drunk, a disease caught or a shout's cooldown (R5).
 
 ## Engine facts
 
@@ -103,25 +87,6 @@ Not listed: the two places a hand's spell is kept (38928, 37178: actors', `copy-
 ash does to a player's 3D (37616: death's, `death-disintegrate.md`), an instant cast left unfinished when its
 target location is missed (34404, 34435), and which script events an effect raises (34092). The first two belong to
 other files; the others constrain how a game is told, not what a player sees.
-
-## For other features
-
-- **items.md:** a potion or poison a player brews is the same one, with the same effects, in whoever's hands or
-  chest and after its maker comes back; an enchanted item keeps its enchantment wherever it goes, and enchanting a
-  party item improves every player's.
-- **items.md:** what a player has learned of ingredients' effects and of enchantments is its own and kept with
-  the character.
-- **actors.md:** the shout or power an actor has ready is the same on every game, and a hand holds its spell again
-  after a trip, a load or a rejoin.
-- **death.md:** a player turned to ash by another's spell dies a normal death, its body hidden on every game until
-  it stands again and no pile left; healing does not stand a downed player up early; a raised NPC dies again with
-  its spell on every game.
-- **combat.md:** a bolt a shout's script casts counts as its shouter's hit, on an NPC too.
-- **physics.md:** a shout's push knocks its victim down the same way on every game.
-- **crime.md:** a player's invisibility counts for what the host's NPCs see and hear of it.
-- **world.md:** a spell a statue, a trap or a hazard casts lands on the player in it, once.
-- **mounts.md:** a summoned horse is ridden like any other.
-- **tools.md:** `/heal` heals every player.
 
 ## Open questions
 
