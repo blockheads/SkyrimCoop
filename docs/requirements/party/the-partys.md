@@ -35,10 +35,12 @@ To the world, the party is one player. These are shared; whatever is not listed 
 - **R8. What a player buys or rents** (a house, a room, a horse) is every player's to use: each sleeps in the bed,
   takes from the house's chests and rides the horse, and none of it is a crime. A house, a horse and a room's rent are
   paid for as a [party payment](party-payment.md).
-- **R9. What Skyrim gives its player one of, the party has one of.** One follower and one animal between them, not one
-  each. The follower follows the player who recruited it, or who last told it to follow
-  ([followers](../features/followers.md) R2); because the party has only the one, its hire fee is a
-  [party payment](party-payment.md). One marker on the map: set, moved or removed by any player, for all.
+- **R9. What Skyrim limits its player to, the party shares.** The party has the follower places the host's game gives
+  its one player, between them and not that many each: one follower and one animal in Skyrim as shipped, more where a
+  mod gives the player more. The number is the game's; nothing here sets one. Each follower follows the player who
+  recruited it, or who last told it to follow ([followers](../features/followers.md) R2); because the places are the
+  party's, a hire fee is a [party payment](party-payment.md). One marker on the map: set, moved or removed by any
+  player, for all.
 - **R10. A scene or a cutscene.** What the story takes from its player (the controls, the camera, a fade, a shake,
   the music) it takes from every player, wherever they are, and gives back when it ends. Of two at once, each
   gives back only what it took. Unless it is one player's own moment (a lever it pulled, its own transformation):

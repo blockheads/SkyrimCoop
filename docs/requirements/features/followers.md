@@ -1,7 +1,7 @@
 # Followers
 
-An NPC that follows the player, with several players: who may recruit, order, trade with and dismiss the party's one
-follower and its one animal, whom each follows and where it goes.
+An NPC that follows the player, with several players: who may recruit, order, trade with and dismiss the party's
+followers and animals, whom each follows and where it goes. Skyrim as shipped has a place for one of each.
 
 ## From the general rules
 
@@ -13,9 +13,10 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **It is an NPC of the host's world** ([the same on every game](../general/same-on-every-game.md) R3, R4): a follower
   the host had before the session is the party's, a guest brings none from its own game, and none goes home with a
   guest.
-- **One follower and one animal for the party** ([the party's](../party/the-partys.md) R9): whoever Skyrim counts as
-  its player's follower (a hireling, a housecarl or a spouse once asked along). While the place is taken, a second
-  player who asks is answered as Skyrim answers its player who already has one.
+- **The follower places are the party's** ([the party's](../party/the-partys.md) R9): as many as the host's game
+  gives its one player (one follower and one animal as shipped, E3), filled by whoever Skyrim counts as its player's
+  follower (a hireling, a housecarl or a spouse once asked along). With no place free, a player who asks is answered
+  as Skyrim answers its player who has none free.
 - **Its hire fee is a party payment** ([a party payment](../party/party-payment.md) R4).
 - **Any player's asking is the player's** ([who the player is](../party/who-the-player-is.md) R1, R2, R5): the
   recruiting line, or the press that takes a stray dog along, counts whichever player does it, one time
@@ -41,13 +42,14 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 ## Requirements
 
-Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/). Each holds for
+every follower and animal the party has, by itself: none counts them, and none depends on there being one.
 
-- **R1. The follower is every player's to command.** Any player may talk to it, tell it to wait or to follow, trade
+- **R1. A follower is every player's to command.** Any player may talk to it, tell it to wait or to follow, trade
   with it and send it home, whoever recruited it and whomever it follows. Nobody needs another player's leave.
 - **R2. It follows the player who last told it to.** Recruiting it or telling it to follow makes it that player's.
   Nothing else does: not a trade, an errand or another player's order to wait. Told to wait, it follows nobody until
-  a player tells it to follow. The follower and the animal each have their own player.
+  a player tells it to follow. Each follower and each animal has its own player.
 - **R3. It is its player's again when that player is back.** While its player is dead or away it only follows
   someone else: it is not dismissed, asked again or paid again. When that player stands up or joins again it follows
   that player unasked, unless another player told it to follow meanwhile. A save keeps whose it is, for a player
@@ -56,8 +58,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   Skyrim brings its player's follower, and is afterwards the same follower of the same player, with no second
   recruiting. Told to wait, it stays behind, as in Skyrim.
 
-Out of scope for now: a companion Skyrim does not keep in its follower's place (a quest's escort or helper, a mod's
-extra followers). It is not the party's one follower and nobody has a claim on it: whom it goes with is
+Out of scope for now: a companion Skyrim does not keep in a follower's place (a quest's escort or helper). It
+is not a follower of the party's and nobody has a claim on it: whom it goes with is
 [which player](../party/which-player.md) R2's, and today it is the host's player. Also a follower when two players
 fight each other ([between players](../party/between-players.md)), and a summon or a raised body ([magic](magic.md)
 R2).
@@ -79,14 +81,14 @@ meanwhile, the save), `HostAuthorityTests "[followers]"`, `GameTests "[followers
 `follower-anchor-dies`, `follower-anchor-saved`, `follower-placed-anchor-saved`, `save-load-gate`. R4 on the duo only:
 `follower-travels-with-anchor`, `follower-lands-on-guest`.
 
-Nothing checks: a second player asking while the place is taken, a spouse or a housecarl, or the fee split among the
-players; the nearest player before the host's; anything with a third player on the duo; a dismissal by a player it
-does not follow, or an errand ("I need you to do something") from anyone (R1); a follower sneaking with a guest, or
-whom it fights for; a fast travel, a carriage, a script's move or a follower told to wait when the party travels, and
-no fast test has a follower travel (R4). The fast
-test has two players in the follower's pack at once, where [own game first](../general/own-game-first.md) has the
-second refused (Open questions). Open in `docs/bugs.md`: after a load door the follower was once not following its
-player within 15 s (1 of 5 runs of `follower-travels-with-anchor`).
+Nothing checks: a player asking with no place free, more than one follower at once (a mod that adds places), a spouse
+or a housecarl, or the fee split among the players; the nearest player before the host's; anything with a third player
+on the duo; a dismissal by a player it does not follow, or an errand ("I need you to do something") from anyone (R1);
+a follower sneaking with a guest, or whom it fights for; a fast travel, a carriage, a script's move or a follower told
+to wait when the party travels, and no fast test has a follower travel (R4). The fast test has two players in the
+follower's pack at once, where [own game first](../general/own-game-first.md) has the second refused (Open questions).
+Open in `docs/bugs.md`: after a load door the follower was once not following its player within 15 s (1 of 5 runs of
+`follower-travels-with-anchor`).
 
 ## Engine facts
 
