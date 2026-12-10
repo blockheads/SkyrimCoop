@@ -28,7 +28,7 @@ player's own, R9).
   script. The same holds for a thing that goes on watching for the player after one set it going (a word wall
   waiting to be looked at): any player satisfies it, whoever came first.
 - **R4. A condition about the player is judged for the player it concerns.** A dialogue line's, for the player it
-  is offered to ([dialogue](../features/dialogue.md) R2); a spell's or its effect's, for the player who cast it; a
+  is offered to ([dialogue](../features/dialogue.md) R3); a spell's or its effect's, for the player who cast it; a
   quest's start conditions on something a player did, for that player. Judged are that character's race, sex,
   class, factions, items, perks, Speech and whether it is detected. What is the party's reads the same whoever is
   judged: the quests' stages, an NPC's friendship, the bounty.
@@ -36,7 +36,7 @@ player's own, R9).
   detects, warns, arrests, attacks, follows, answers and looks at the player concerned, never the host's player
   for being the host's. Which player it picks is said where it is decided: in a fight
   ([combat](../features/combat.md) R3), after a crime ([crime](../features/crime.md) R1), in a conversation
-  ([dialogue](../features/dialogue.md) R4), by its senses ([stealth](../features/stealth.md) R1); a follower
+  ([dialogue](../features/dialogue.md) R7), by its senses ([stealth](../features/stealth.md) R1); a follower
   follows the player who asked it.
 - **R6. Where the story stages the player, every player's character plays the part.** When the story moves its
   player to a place, plays an animation on it or walks it through a scene, each player's own character is moved,
@@ -45,7 +45,7 @@ player's own, R9).
 - **R7. One answer for the party.** Where the story asks its player to choose, the party gives one answer and every
   player sees it given. A story's box with buttons shows on every screen and is the host's to answer. A
   conversation an NPC forces on the party is settled by one player's choice, and any conversation has one course
-  ([dialogue](../features/dialogue.md) R5, R3). A box one player's own deed brought up is that player's alone to
+  ([dialogue](../features/dialogue.md) R8, R5). A box one player's own deed brought up is that player's alone to
   see and to answer.
 
 Checked by: R1 `GameTests "[story]"`, `"[objects]"`, `"[party-items][item-events]"`, `UnitTests "[story]"`,

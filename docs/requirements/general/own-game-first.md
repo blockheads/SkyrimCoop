@@ -69,7 +69,7 @@ file named owns each.
 - **Starting a conversation** ([dialogue](../features/dialogue.md) R1): the menu opens once the host's game has
   started it. Refused (the NPC is fighting, the party is in another conversation), no menu opens and the chat says
   why.
-- **A line picked** ([dialogue](../features/dialogue.md) R3): it is said when the host's game says it, and the next
+- **A line picked** ([dialogue](../features/dialogue.md) R5): it is said when the host's game says it, and the next
   list follows; the list stays meanwhile. Picked second, nothing is said and the list is usable again; a line that
   is another player's to say is refused with a word in the chat.
 - **A lever, a button or a chain that a script works** ([world](../features/world.md)): it moves when the host's

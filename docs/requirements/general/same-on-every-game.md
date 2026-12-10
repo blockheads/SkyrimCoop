@@ -53,7 +53,7 @@ So that nobody reads the rule too widely. Each is owned by the file named.
 - **What is one player's:** its character's progress, what it carries, spends, earns and takes on, its statistics
   ([each player's own](../party/each-players-own.md)). The others see what shows of it (its looks, what it wears,
   a werewolf), not what it has.
-- **What each player is offered to say** ([dialogue](../features/dialogue.md) R2).
+- **What each player is offered to say** ([dialogue](../features/dialogue.md) R3).
 - **Exact places, poses and moments:** alike is within a few units and a little later
   ([close enough](close-enough.md)).
 - **The moment of arriving:** a moment as the game's files have it is accepted
