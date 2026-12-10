@@ -20,16 +20,28 @@ Skyrim's own behaviour is the base (README, "The base"); these are only what pla
 
 ## Engine facts
 
-- **E1. Skyrim starts it inside its own hit handling** (38949 into `StartPair` 32803). It cannot be held back for an
-  answer: the attacker's game is always playing before anyone else knows.
-- **E2. A real actor's half has to be a real pair.** Skyrim's lockouts and refusals for a paired actor are keyed on
-  the pair's instance; a half played alone has none (`kill-moves.md`, "What a pair's instance gives").
-- **E3. The clip kills, a frame late.** `KillActor` (42838) queues the death, which runs the next update (37896); some
-  clips kill at their end with no `KillActor`.
-- **E4. Playing the action sets both actors in a kill move** (39004). Two actors that only follow their graphs do
-  not get that state.
-- **E5. A victim's ragdoll contact kills it** (63092).
-- **E6. A pair starts only if each actor can reach its mark** (32792), judged on that game's positions.
+Each says how it is known: **read** (the function's code in IDA, with the date) or **measured** (seen on the duo).
+
+- **E1. A kill move starts as an action at the swing's start,** not at the hit. The attack input (42435, 42350)
+  performs an action; its selection picks the kill move's idle; `PerformAction` 38949 then calls `StartPair` 32803,
+  sends the graph event and runs 39004. *Read 2026-11-20, 38949 again 2026-12-10.*
+- **E2. The engine can pick first and perform later.** 38949 in query mode (action flags bit 0) runs the selection and
+  performs nothing; the same action passed again (flags 2) performs what was picked. *Read 2026-12-07 (comment at
+  0x1406dfc7a), 2026-12-10. Never used by our code; not tried on the duo.*
+- **E3. A refused kill move falls back to a plain swing in the player's controls** (42350's second try, the target
+  cleared). *Read 2026-11-20.*
+- **E4. Skyrim's limits on an actor in a kill move hang on the pair's instance** (`IsInInstance` 0x1405503f0: other
+  actions refused by 39002; the player's controls, menus, fast travel, save). A clip played outside an instance gets
+  a default scene and none of these. *Read 2026-12-09.*
+- **E5. "In a kill move" is set by the action, not the graph.** 39004, for an event starting `pa_Kill` with an actor
+  target, calls `EnterKillMove` 38613 on both (the flag `Actor+0x204` 0x4000, a deferred kill, the killer). *Read,
+  noted in `kill-moves.md`; date not recorded.*
+- **E6. The victim's death is queued by the clip.** `KillActorHandler` 42838 calls `QueueKill` 37316 with the other
+  participant as killer; `EndKillMove` 38614 also queues one, by the recorded killer, with no `KillActor` event.
+  *Read 2026-11-20. That the death lands one frame later is measured.*
+
+Not listed: what Skyrim does to the victim on a ragdoll contact (63092) or how it lays out the two actors (32792).
+Those are Skyrim's own behaviour, the base, and constrain nothing we choose.
 
 ## Who decides, and what crosses
 
@@ -40,6 +52,8 @@ Skyrim's own behaviour is the base (README, "The base"); these are only what pla
 
 ## Today's decisions
 
+- **D0.** The attacker's game plays the kill move at once and asks the host meanwhile. Stated as an engine fact
+  until 2026-12-10; it is a choice (E2 allows asking first). D3 and the stuck-actor faults below exist because of it.
 - **D1.** The attacker's game is trusted for the death. Not compared with other games; no source found either way.
 - **D2.** The answer carries the attacker's action, and every other game starts the kill move from it.
 - **D3.** A refused or crossed kill move is undone by resending its stop for up to 30 updates.

@@ -20,8 +20,10 @@ A requirement is true of any design. Three tests before writing one:
 
 1. **Requirements (R).** What a player sees or what must hold, in the glossary's words, each one checkable. No
    mechanism: "the victim dies once, at the blow, on every game", never "the lock carries the action".
-2. **Engine facts (E).** What Skyrim does that the design cannot change, each with its function id and its note in
-   `docs/re/systems/`. These are the constraints.
+2. **Engine facts (E).** What Skyrim does that the design cannot change, each with its function id and how it is
+   known: **read** (the code in IDA, with the date) or **measured** (seen on the duo, with the scenario). A sentence
+   with "cannot" or "has to" in it is a conclusion of ours: it goes under decisions unless the code read says so.
+   Skyrim's own behaviour that constrains no choice of ours is the base, not a fact to list.
 3. **Who decides, and what crosses.** Which game has the say for each part, and what has to travel between games,
    named by kind (`docs/design/sync-kinds.md`: existence, property, stream, event, request, lock).
 4. **Today's decisions (D).** How the current code meets the requirements where there was a choice. Free to change;
