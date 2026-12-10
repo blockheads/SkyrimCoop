@@ -7,15 +7,15 @@ What Havok simulates that players see or touch: loose objects, and the ragdolls 
 Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds.
 
 - **R1. At rest, everything lies alike on every game.** Once nothing moves it, an object is at the same place and
-  facing, and a body (dead or knocked down) lies the same, whatever moved it: a player, an NPC, a spell, a trap, a
-  script, its own fall. It then stays there.
-- **R2. In motion, everything is seen moving on every game** whose player is there: an object knocked or carried, a
-  body falling, dragged or getting up. Evenly, never past where it ends and never back.
+  facing, and a body (dead or knocked down) lies the same bone by bone, whatever moved it: a player, an NPC, a
+  spell, a trap, a script, its own fall. A few units apart is alike (5 at most). It then stays there.
+- **R2. In motion, everything is seen moving on every game,** however far its player is from it: an object knocked
+  or carried, a body falling, dragged or getting up, bone by bone. Evenly, never past where it ends and never back.
 - **R3. For the player touching it, physics is as in a single-player game.** What a player pushes, hits, carries,
   lets go or drags answers at once on that player's game and moves as far, as fast and as long as with nobody else
   playing. Nothing jumps, shakes, is put back or moves untouched. Another player's character counts as any actor.
-- **R4. An object in a player's hands is that player's.** Nobody else can take it out of them; let go, it is
-  anyone's again.
+- **R4. One player moves an object at a time.** While a player pushes, carries or drags it, nobody else can take it
+  or push it; once that player is done, it is anyone's again.
 - **R5. Arriving later shows the same world.** A player who joins, or comes to a place afterwards, sees every object
   and body where it lies for the others; after the host loads a save, every game has them as the save does.
 
@@ -70,15 +70,9 @@ crosshair), the let go (40557) and the fall's push at death (37896). Those are S
 
 ## Open questions
 
-- **R1 against R3:** a player's own push answers at once (R3) and the object ends in one place for all (R1). In
-  between the games differ. How long, and how far, is acceptable?
-- **Two players pushing one object at the same moment:** does each push have to count, or may one be lost? R1 (one
-  place in the end) is certain.
-- **A spell's or shout's blast:** Skyrim's push is random in each game (E4). Does the caster's own result have to
-  stand, as a push's does (R3), or may the caster's objects be corrected to another game's?
-- **How alike at rest:** the checks allow a unit or two, and about 3 degrees for a bone. Piles a few units apart are listed as bugs; whether a
-  player would notice was never asked.
-- **A living ragdoll while it falls and lies:** bone by bone alike, or only the same place and time? Skyrim's own
-  get-up differs from run to run (E8).
-- **Motion out of sight:** R2 asks for it only where a player is. Whether a far player should see it (through a
-  doorway, across a valley) was never stated; R5 covers where things end.
+- **While it moves, how far may two games differ?** A player's own push answers at once (R3) and the object ends in
+  one place for all (R1); in between the games differ. No limit set: how it plays today is fine for now
+  (2026-12-10).
+- **A spell's or shout's blast:** Skyrim's push is random in each game (E4). Whose result stands is not set: how it
+  plays today is fine for now (2026-12-10).
+- **When is a player done with an object (R4)?** When it lets go, or when the object has come to rest?
