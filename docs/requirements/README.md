@@ -53,7 +53,7 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | head-tracking.md | where an actor looks and turns its head | `todo` |
 | [session.md](session.md) | hosting, joining, joining late, leaving, rejoining, saves and loads | `done` |
 | [actors.md](actors.md) | who exists where: NPCs and players appearing, their looks, names, what they wear and hold | `done` |
-| movement.md | where an actor is and how it gets there | `todo` |
+| [movement.md](movement.md) | where an actor is and how it gets there | `done` |
 | combat.md | hits, damage, health and other values, staggers, friendly fire, who NPCs fight | `todo` |
 | death.md | dying, bodies, revival, the party's wipe | `todo` |
 | magic.md | spells, shouts, effects, enchantments | `todo` |
@@ -70,8 +70,6 @@ By what a player does, not by today's folders (a file here has to outlive them).
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Movement:** an actor on another game never steps back, stalls or shakes over a slow or lossy connection; a jump
-  rises and falls once; a player standing still stands at the same height on every game.
 - **Combat:** a blow's reaction (a stagger) plays once; an actor that looks seated, drawn, sneaking or blocking is
   so to the game showing it; a player who joins later sees an actor's health, magicka and stamina as they are.
 - **Death:** an actor's death comes after everything it did before it; a revived player stands again; a dead
@@ -79,7 +77,7 @@ Found while extracting another feature; each goes into its own file when that is
   after the party's wipe the host picks the save.
 - **Magic:** a summon serves the player who cast it and counts against that player's limit; an effect's look is on
   an actor that appears while it lasts; a transformation changes only the player who took it; a returning character
-  keeps its own souls and words, and the party's words come from the host's world.
+  keeps its own souls and words, and the party's words come from the host's world. A raised NPC walks after its caster on every game.
 - **Items:** a dropped item is one item on every game, and when two players reach for it one gets it; a character
   brought to another host carries that host's party items and its own gold; what a quest's script puts on the
   player, every player gets.
@@ -89,15 +87,16 @@ Found while extracting another feature; each goes into its own file when that is
   host's quests with no stage's script run again; vampirism is each player's own and kept with the character.
 - **Head tracking:** an actor looks at and turns its head to the same target on every game.
 - **Dialogue:** a joiner is in a conversation under way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
-  Talk prompt.
+  Talk prompt. A seated actor can be talked to on every game.
 - **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
   game; a joiner has the party's bounty; the witnesses of a player who left drop its crime.
 - **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
   player's marker on the others' maps goes when it leaves.
 - **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's
-  date, time and weather.
+  date, time and weather. An arriving player is put on a clear floor beside the party, and players arriving on one spot pass through each
+  other until one walks off.
 - **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands; a joiner sees
-  who rides what.
+  who rides what. A rider is where its mount carries it.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
   difficulty; the party's list shows each player's name and level; resting objects stay at rest at any frame rate,
   in single player too (an engine fix).
