@@ -50,8 +50,8 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | [kill-moves.md](kill-moves.md) | finishing animations | `done` |
 | [animation.md](animation.md) | how an actor's body looks and moves | `done` |
 | [physics.md](physics.md) | loose objects, ragdolls, bodies | `done` |
-| session.md | hosting, joining, joining late, leaving, rejoining, saves and loads | `next` |
-| actors.md | who exists where: NPCs and players appearing, their looks, names, what they wear and hold | `next` |
+| [session.md](session.md) | hosting, joining, joining late, leaving, rejoining, saves and loads | `done` |
+| [actors.md](actors.md) | who exists where: NPCs and players appearing, their looks, names, what they wear and hold | `done` |
 | movement.md | where an actor is and how it gets there | `todo` |
 | combat.md | hits, damage, health and other values, staggers, friendly fire, who NPCs fight | `todo` |
 | death.md | dying, bodies, revival, the party's wipe | `todo` |
@@ -69,20 +69,34 @@ By what a player does, not by today's folders (a file here has to outlive them).
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Actor state:** an actor that looks seated, drawn, sneaking or blocking is so to the game showing it (the
-  crosshair takes a seated NPC; a sneaking player is heard as its owner is).
 - **Movement:** an actor on another game never steps back, stalls or shakes over a slow or lossy connection; a jump
   rises and falls once; a player standing still stands at the same height on every game.
-- **Combat:** a blow's reaction (a stagger) plays once.
+- **Combat:** a blow's reaction (a stagger) plays once; an actor that looks seated, drawn, sneaking or blocking is
+  so to the game showing it; a player who joins later sees an actor's health, magicka and stamina as they are.
 - **Death:** an actor's death comes after everything it did before it; a revived player stands again; a dead
-  player's body can be dragged like an NPC's.
-- **Dialogue, AI:** an actor looks at and turns to the same target on every game.
-- **Scripts:** a script waiting for an animation to end is answered even when its own game shows the actor to nobody.
-- **Objects:** a lever, lid or door ends at the same pose on every game, also for a player who joins after; a plant
-  one player picks is picked on every game; a reference a script moves along a path follows on every game.
-- **Items:** a dropped item is one item on every game, and when two players reach for it one gets it.
-- **Traps:** a physics trap hurts the player under it, whoever tripped it.
-- **Session:** a player leaving leaves nothing stuck: whatever its actors were doing with others ends, what it
-  carried or dragged is free, and the others carry on.
-- **Settings:** a setting the party shares reaches every game (`/killmove` odds).
-- **Engine fixes:** resting objects stay at rest at any frame rate, in single player too.
+  player's body can be dragged like an NPC's; an actor dead or raised where a player arrives is so for that player;
+  after the party's wipe the host picks the save.
+- **Magic:** a summon serves the player who cast it and counts against that player's limit; an effect's look is on
+  an actor that appears while it lasts; a transformation changes only the player who took it; a returning character
+  keeps its own souls and words, and the party's words come from the host's world.
+- **Items:** a dropped item is one item on every game, and when two players reach for it one gets it; a character
+  brought to another host carries that host's party items and its own gold; what a quest's script puts on the
+  player, every player gets.
+- **World:** a lever, lid or door ends at the same pose on every game, also for a player who joins after; a plant
+  one player picks is picked on every game; a reference a script moves follows on every game; a trap hurts the
+  player under it, whoever tripped it; a script waiting for an animation to end is answered; a joiner has the
+  host's quests with no stage's script run again; vampirism is each player's own and kept with the character.
+- **Dialogue:** an actor looks at and turns to the same target on every game; a joiner is in a conversation under
+  way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
+  Talk prompt.
+- **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
+  game; a joiner has the party's bounty; the witnesses of a player who left drop its crime.
+- **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
+  player's marker on the others' maps goes when it leaves.
+- **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's
+  date, time and weather.
+- **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands; a joiner sees
+  who rides what.
+- **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
+  difficulty; the party's list shows each player's name and level; resting objects stay at rest at any frame rate,
+  in single player too (an engine fix).
