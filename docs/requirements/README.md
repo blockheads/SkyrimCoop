@@ -86,7 +86,8 @@ Found while extracting another feature; each goes into its own file when that is
   Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies.
 - **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
   game; a joiner has the party's bounty; the witnesses of a player who left drop its crime. A player's blow on another player is no crime; a paid fine ends a guard's fight with the whole party; a
-  player's stealth eye shows what the host's NPCs detect of it.
+  player's stealth eye shows what the host's NPCs detect of it. An NPC that has not detected a player does
+  not know of it, whatever it knows of the other players (stealth).
 - **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
   player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back.
 - **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's

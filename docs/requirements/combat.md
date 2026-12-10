@@ -8,19 +8,21 @@ Skyrim's own behaviour is the base (README, "The base"); these are only what pla
 spells themselves, crime and ragdolls have their own files.
 
 - **R1. What a player sees land, lands.** A player's swing, shot or spell hits what it hit on that player's own game.
-  A blow at a player (an NPC's swing, a trap) lands if it reached that player on its own game.
+  A blow at a player (an NPC's swing, a trap) lands if it reached that player on its own game. In doubt the player
+  is trusted: an attacking player's hit lands, and a defending player's block or dodge counts.
 - **R2. A hit counts once, on every game.** Whatever dealt it and whoever took it: the victim loses one hit's
   damage, reacts once (a stagger, a recoil) and its scripts hear one hit, from the actor who struck. Every game sees
   the shot fly and the victim react.
 - **R3. An actor's values and its state in a fight are the same on every game.** Health, magicka and stamina as they
   fall and come back; whether it is in combat, whom it fights, whether it blocks. A player in combat sees it as
   Skyrim shows it: red dots on the compass, the music, no waiting or fast travel.
-- **R4. Players can hurt each other.** A player's weapon, spell or shout does to another player's character what it
-  does to an NPC. No NPC takes a side over it, and it earns nothing.
-- **R5. NPCs fight the party as one.** An NPC that fights one player is every player's enemy, and goes for the
-  nearest player it has detected. A player it has not detected stays hidden from it.
+- **R4. Players can hurt each other, always.** A player's weapon, spell or shout does to another player's character
+  what it does to an NPC; there is no switch. No NPC takes a side over it, and it earns nothing.
+- **R5. NPCs fight the party as one, and the party is in combat together.** An NPC that fights one player is every
+  player's enemy; it goes for the player who hurt it most, then the nearest. While any player is in a fight, every
+  player is in combat.
 - **R6. What a fight earns goes to who earned it.** A blow's skill experience is the striker's alone; a kill is the
-  killer's on every game.
+  killer's on every game, and what counts kills (a quest's "kill N") counts it for every player who fought.
 
 Checked by: R1 `UnitTests "[HitRules]"`, `GameTests "[combat]"`, on the duo `client-melee-kill-credit`,
 `flames-client-hits-host-npc`; R2 `GameTests "[friendly-fire]"`, `"[melee-stagger]"`, `HostAuthorityTests
@@ -84,16 +86,3 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
 Not listed: how an NPC closes on its target and starts a swing (0x140882350, 49170), what makes an actor read as
 fleeing (37577), an essential NPC's recovery, and a moved actor's fight being stopped (37313). Those are Skyrim's own
 behaviour, the base, or constrain how a game is told, not what a player sees.
-
-## Open questions
-
-- **Nearest, or who hurt it most?** The decision says the nearest player; the tests also let a player who deals more
-  damage draw an NPC off a nearer one, as Skyrim's own scoring does (E4). Which stands when they disagree?
-- **Whose moment counts for a block or a dodge?** R1 takes the attacker's view. A victim who raised its shield or
-  stepped away on its own game just before is still hit; no source says whether its block then counts.
-- **One player in a fight, the others not:** the wait is shared and saving is the host's. Does one player's fight
-  stop the party's wait, the host's save or another player's fast travel? Sources only give each player its own state.
-- **Rewards counted by kills** (a quest's "kill N", a kill count, a mod's experience for kills): the killer's only
-  (R6), or everyone's who fought?
-- **Friendly fire has no switch,** and no NPC reacts to it. Is a party setting wanted, and does "no NPC" include the
-  victim's own follower or summon?
