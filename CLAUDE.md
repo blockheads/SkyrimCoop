@@ -212,7 +212,7 @@ the host's own game: the same, over an in-process route instead of enet
 ## Animation Synchronization
 
 - A copy's graph follows its owner's graph input stream (`sync/animation/GraphStream`, `hooks/Havok/GraphStreamHooks`)
-- Off its stream (a pair, a kill move, before its first sync point) it replays its owner's actions (`AnimationSystem`)
+- Beside the stream, `AnimationSystem` starts a pair whose partner is this game's own actor (`StartPair` 32803) and applies non-graph bookkeeping (death, knock-down/stand-up, kill-move flags, actor-state flags)
 
 ## Conventions
 

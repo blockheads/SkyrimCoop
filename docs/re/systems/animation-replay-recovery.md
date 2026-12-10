@@ -1,5 +1,11 @@
 # Recovering a refused copy action
 
+> **History (2026-12-10):** Plain action replay, the replay step machine (`ReplayStep.h`, `RunAnimationReplayStep`),
+> refused-action graph recovery (`ReplayGraph::Recover`), and `ActionEvent::GraphState` are deleted. Copies are animated
+> by their owners' graph input streams alone (`docs/design/graph-input-stream.md`); `AnimationSystem` only starts pairs
+> with this game's own actor (`IAnimationBody::StartPair`) and applies non-graph bookkeeping. `ActionClips::Request`
+> remains for the graph stream's own clip loading. The notes below are kept as history and engine findings.
+
 Native `follower-switches-anchor` still reproduced after the idle-query capture fix. Full graph snapshots immediately before and after native calls, matched by action/idles/tick, showed Lydia's owner in StandingIdlesBehavior's DialogueGeneric (44), while her copy had returned to MotionDrivenDialogue (43), with different IdleBaseA/IdleBaseB clip phases. The copy refused IdleStopInstant and retained the old latest gesture. Other samples accepted the same action without changing the owner's graph; a refusal count alone does not establish a visible fault.
 
 The vanilla behavior files confirm that clip annotations advance these machines independently (MotionDrivenDialogueNextClip). `bForceIdleStop` differed too, but BSIsActiveModifier writes it in idlebehavior/mt_behavior; it is not a missing engine input to force. Additional native action-output result, sequence and index fields were zero on both sides in the matched dialogue capture; they do not explain it. Evidence: ignored `build/branch-actions.json`, `build/output-actions.json`, their full host/guest logs and original diagnostic DLL/PDB.

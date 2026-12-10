@@ -17,9 +17,9 @@ its actor's pa_Kill... accepted
 (38949: StartPair 32803 began it)
   BusyRequest{kKillMove, attacker, --> neither actor busy/held,
     victim, tick, actionId}            KillMoveRules (NPC CanPair)
-  the pair plays on meanwhile          NotifyBusy{Set=true} -------> the attacker's copy replays pa_Kill...:
+  the pair plays on meanwhile          NotifyBusy{Set=true} -------> the attacker's copy starts pa_Kill...:
   its action sent, with its target                                   32803 with this game's own actor, which
-                                                                     plays its half (SettlePairedReplay)
+                                                                     plays its half (DecidePair)
 busy: its copy of the victim dies by
   its own clip here (AllowKillMoveDeath)
 its clip's KillActor (42838): the
@@ -115,10 +115,9 @@ The attacker's game decides the death and the victim's game obeys (`KillMoveServ
 
 ## A copy in a kill move before its pair (2026-12-05, `kill-moves-by-weapon`)
 
-Found while an NPC victim was taken (both halves copies on the host); the rules stay for any game where the victim is
-a copy. A copy in a kill move before its pair takes its owner's plain actions unplayed (`ReplayState::HeldBeforePair`:
-before it asks for their clips, which would hold the queue its pair waits in), and its half is left to the attacker's
-pair (`ReplayState::HalfLeftToPair`: played alone, it refuses that pair). Measured, not read: why the engine refuses a
+Found while an NPC victim was taken (both halves copies on the host); the rule stays for any game where the victim is
+a copy. Plain actions are no longer replayed on copies (stream-only), and the victim's half is left to the attacker's
+pair (`ReplayState::DecidePair`: played alone, it refuses that pair). Measured, not read: why the engine refuses a
 pair on a target whose `bIsSynced` is already on.
 
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")
@@ -331,9 +330,9 @@ death action
 - Both directions work the same; an NPC victim's owner is always the host.
 - A copy's half counts as at its mark (`HookUpdateSynchronizedClip`): its owner's game placed it.
 - The victim's own half comes back to the attacker's game as an action. That copy is already in the pair: skipped.
-- A replayed pair whose partner is a copy names no target event (`PlayReplayedAction`): 32803 makes no instance there,
-  and each copy plays its half alone, the victim's by its owner's action (the half `TESActionData::Func5` played on the
-  owner's game, sent as the victim's own action). Only the attacker's and the victim's own games hold an instance.
+- A pair whose partner is a copy makes no instance here: each copy takes its half from its owner's graph stream, and
+  `AnimationSystem` marks `EnterKillMove` on both. Only a pair whose partner is this game's own actor leaves the stream
+  and calls `IAnimationBody::StartPair` (32803). Only the attacker's and the victim's own games hold an instance.
 - An owner in an instance is recorded on but gives no sync point (`GraphStreams::HoldPointsWhile`): its synchronized
   clip waits for the mark on its instance (about 150 ms on the host, `KillMove1HMWolfA/B`, 2026-11-09), and its copies'
   clips take that wait as a pick (`HookUpdateSynchronizedClip`). A copy leaves the stream at the half's action only when
