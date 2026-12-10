@@ -88,8 +88,8 @@ struct CopyUpdate
         return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick <= Tick && cpBusy->Tick != Anim.LastKillMoveTick ? cpBusy : nullptr;
     }
 
-    // In a kill move while the host's Busy names it and its tick is due: the starter with no killer, its partner with
-    // the starter as killer, once a Busy. A pair with this game's own actor sets it itself (StartPair 32803).
+    // Its kill move follows the host's Busy. The starter's copy, its tick due, enters with its partner's copy in one
+    // frame, as the engine's one call does (39004); a pair with this game's own actor sets both itself (StartPair 32803).
     void FollowBusyKillMove() noexcept
     {
         const uint32_t cActorId = Utils::GetSessionIdByFormId(FormId).value_or(0);
@@ -104,17 +104,17 @@ struct CopyUpdate
                 Actors.CopyLeaveKillMove(Copy);
             return;
         }
-        if (cFields.InKillMove || cpBusy->Tick > Tick || cpBusy->Tick == Anim.KillMoveEnteredTick || !Actors.ActorHas3D(FormId))
+        if (cpBusy->Starter != cActorId || cpBusy->Tick > Tick || cpBusy->Tick == Anim.KillMoveEnteredTick || !Actors.ActorHas3D(FormId))
             return;
-        const uint32_t cOther = Utils::GetFormIdBySessionId(cpBusy->With);
-        if (cOther && Actors.Own(cOther))
+        const uint32_t cPartnerId = Utils::GetFormIdBySessionId(cpBusy->With);
+        if (cPartnerId && Actors.Own(cPartnerId))
             return;
-        const bool cStarter = cpBusy->Starter == cActorId;
-        const uint32_t cKiller = cStarter ? 0 : Utils::GetFormIdBySessionId(cpBusy->Starter);
-        if (!cStarter && !cKiller)
-            return;
-        Actors.CopyEnterKillMove(Copy, cKiller);
         Anim.KillMoveEnteredTick = cpBusy->Tick;
+        if (!cFields.InKillMove)
+            Actors.CopyEnterKillMove(Copy, 0);
+        const auto cPartner = cPartnerId ? Actors.Copy(cPartnerId) : std::nullopt;
+        if (cPartner && !Actors.IsActorDead(cPartnerId) && !Body.InKillMove(cPartnerId))
+            Actors.CopyEnterKillMove(*cPartner, FormId);
     }
 
     // A yielded pair: its clip has to leave before the pair that won can start.

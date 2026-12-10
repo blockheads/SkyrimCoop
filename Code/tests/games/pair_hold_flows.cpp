@@ -576,7 +576,10 @@ SCENARIO("A host's kill move on its own guard asks for Busy so both copies enter
     const uint32_t cHostCopy = PlayerCopy(pair.guest);
 
     pair.party.As(pair.party.Host(), [&] { REQUIRE(pair.host.PerformAnimation(FakeEngine::kPlayer, KillMoveOn(pair.guard))); });
-    pair.party.Until([&] { return pair.guest.Actors.at(cHostCopy).InKillMove && pair.guest.Actors.at(pair.copy).InKillMove; },
-                     "both copies enter the kill move together on the guest");
+    pair.party.Until([&] { return pair.guest.Actors.at(cHostCopy).InKillMove || pair.guest.Actors.at(pair.copy).InKillMove; },
+                     "a copy enters the kill move on the guest");
+    // Both in one frame, as the engine's one call does (39004; two frames apart failed host-kill-move, duo 2026-12-10).
+    CHECK(pair.guest.Actors.at(cHostCopy).InKillMove);
+    CHECK(pair.guest.Actors.at(pair.copy).InKillMove);
     CHECK(pair.guest.Actors.at(pair.copy).Killer == cHostCopy);
 }
