@@ -3,6 +3,19 @@
 What the mod has to do, extracted from the code, its tests and the engine notes (started 2026-12-10). The rewrite of
 `Code/sync/` is judged against these, not against today's code. One file per feature, all in the same four parts.
 
+## The base
+
+Skyrim's own behaviour in a single-player game is the requirement unless a file says otherwise. A feature file lists
+only what playing together adds or has to choose: what every game sees, who gets the credit, what happens when two
+players want the same thing.
+
+A requirement is true of any design. Three tests before writing one:
+
+- It names nothing we invented (a pair, a lock, a copy's stream, a message). Skyrim's own words are fine.
+- It would still be needed if the feature were built another way. If it exists only because of how we built it, it
+  is a decision (D) or a fault, not a requirement.
+- It belongs to this feature. "The body lies alike on every game" is physics, whatever dropped the body.
+
 ## The four parts of a feature file
 
 1. **Requirements (R).** What a player sees or what must hold, in the glossary's words, each one checkable. No
@@ -46,3 +59,13 @@ that states it. An R with no fast test is marked **untested**; a duo scenario al
 | combat, crime, followers | 2223 | 49 unit, 51 flows | `todo` |
 | movement, copy | 1476 | 19 unit, 20 flows | `todo` |
 | mounts | 950 | 1 unit, 33 flows | `todo` |
+
+## Waiting for their feature's file
+
+Found while extracting another feature; each goes into its own file when that is written.
+
+- **Animation and physics:** every animation and every body looks alike on every game (from kill moves: the clip in
+  step, the victim falling and lying in the same place).
+- **Session:** a player leaving leaves nothing stuck: whatever its actors were doing with others ends, and the others
+  carry on.
+- **Settings:** a setting the party shares reaches every game (`/killmove` odds).
