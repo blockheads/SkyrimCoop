@@ -53,6 +53,7 @@ every other section needs the duo.
 **Party travel**
 
 - [A passenger jumps 57 units as it takes the reins](#a-passenger-jumps-57-units-as-it-takes-the-reins): small
+- [A guest crashes loading the baseline after a failed ride](#a-guest-crashes-loading-the-baseline-after-a-failed-ride): small
 
 **Plugin compatibility**
 
@@ -360,6 +361,10 @@ Size: small. Needs: the duo (`guest-horse-in-trap`).
 - **The guest rides on its game, not on the host's** (2026-12-06, 2 of 2 runs, dev's build included): at the end
   comparison the guest's player (sid 2) has `placement.riding` true on its game and false on its copy, and the guest's
   horse (`FF000E..`, a reference the guest made) has no copy on the host.
+- 2026-12-10 (`agent/keep-corpse-killmoves`, the same at `34c52e190`, `371233f93` and `70b8c4075`): 3 of 3 in a
+  session of its own. After another scenario in the session (`kill-move-kills-guest`, 1 of 1 at the first and the last
+  of those commits) it fails earlier: "the trap hurts the horse" times out, health whole, the trap's contacts on the
+  host's game only.
 
 ## Ragdolls and death poses
 
@@ -558,6 +563,21 @@ Size: small. Needs: IDA, the duo (`party-shares-a-horse`), then GameTests.
   on: [host FF000834] jumped 67 units in 31 ms at 1.67 s" (the host's game, its horse).
 - 2026-12-07 (`agent/mount-flakes`): the same at get-on, "[host FF000E2D] jumped 67 units in 34 ms at 1.61 s", 1 of 4;
   once (1 of 4) its end comparison on another horse in the plains (`FF000F38`, not the shared one), 59 units apart.
+- 2026-12-09 (`agent/keep-corpse-killmoves`): at get-on again, "[host FF000889] jumped 55 units in 32 ms at 1.93 s"
+  and 59, 61 and 64 units in other runs, about 1 run in 5.
+
+### A guest crashes loading the baseline after a failed ride
+
+`party-shares-a-horse`, 3 of 3 times its get-on failed (2026-12-09, above): the guest's game crashed as the party
+loaded the host's save to restore the baseline. Access violation at 42774+0x31 (`jmp [r9+0x80]`, r9 `0xDBDB...`: the
+heap quarantine, a use after free) with an `AnimationStreamLoadGame`, the `BGSSaveLoadManager` and the guest's
+`PlayerCharacter` on the stack, called through our plugin. The rest of that run's scenarios did not run. 42774 is
+not read.
+
+Agent task: read 42774 and its caller in IDA (an animation graph's load from a save), then what of the guest's
+player, still seated or half on, the load reads freed.
+
+Size: small. Needs: IDA, the duo (`party-shares-a-horse`, until its get-on fails), heap history.
 
 ## Plugin compatibility
 
@@ -1090,7 +1110,8 @@ each, never the same set; alone, each passes but `guest-push-mixed-like-vanilla`
 - Once each: `guest-swing-moves-host` (the host's copy of the guest wears a sword its owner does not),
   `guest_drops_on_bottles_like_vanilla` (turns 10, vanilla up to 5), `guest-throw-lands-where-thrown` (staging: no
   clear bearing).
-- `World::Get() off the game's thread` logged 2 to 4 times a session.
+- `World::Get() off the game's thread` logged 2 to 4 times a session. 2026-12-09: one caller, by its return address
+  the `Actor::Kill` hook (37896) in `Code/hooks/ActorHooks/Item.cpp` asking `World::Get().GetTransport().IsOnline()`.
 
 ### Seen in the audit of 2026-12-01
 
@@ -1150,7 +1171,8 @@ Size: small. Needs: the duo.
 ### The host's copy of a guest off the floor after a knockdown
 
 `knockdown-front-and-back` 2 of 4 (the full run's audit, 2026-12-01): the host's copy of the guest's player sunk 32
-units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read.
+units, or floating 34, in the check before Lydia is removed, while its owner stands. Cause not read. 2026-12-09
+(`agent/keep-corpse-killmoves`): 2 of 8 with action replay removed and 3 of 8 before that (`371233f93`), 35.8 units.
 
 Agent task: trace the guest's player and its copy on the host through the get-up (`RagdollTrace`), and read which
 game's pose the copy keeps once its owner stands.

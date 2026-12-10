@@ -1,4 +1,4 @@
-// An actor this game takes, in Skyrim (sync/copy/Holds decides).
+// An actor this game takes, in Skyrim (CharacterService::TakeOwnership decides).
 #include <Bridges/SkyrimBridgeInternal.h>
 
 #include <AI/AIProcess.h>

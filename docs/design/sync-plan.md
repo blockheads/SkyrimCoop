@@ -50,9 +50,11 @@ Status: `done`, `running`, `next`, `later`, `dropped`. One line of evidence each
 ### 1. One at a time (Busy)
 
 - `done` 2026-12-09: kill moves on Busy; `KillMoveService` is five stateless handlers. Production +614 / -341.
-- `running`: every kill move asks; Busy starts the pair; Busy is the one source of "in a kill move".
-- `running`: rides onto Busy, then `Code/sync/copy/Holds/` (about 500 lines) deleted. Stop rule: rides stay on holds
-  if they need a guard object or per-kind state.
+- `done` 2026-12-10: every kill move asks; Busy starts the pair; Busy is the one source of "in a kill move" (a
+  starter's copy enters with its partner's copy in one frame). Duo: the eight kill move scenarios pass,
+  `host-kill-move` 6 of 6.
+- `done` 2026-12-10: rides on Busy; `Code/sync/copy/Holds/` and the `Hold*` messages deleted. An actor has one busy
+  entry across kinds. Duo: five ride scenarios pass. With the line above: production +588 / -1023, tests +152 / -685.
 - `later`: other one-at-a-time candidates (shared dialogue's speaker, a container, a crafting station): only when one
   shows a real conflict.
 
@@ -60,7 +62,8 @@ Status: `done`, `running`, `next`, `later`, `dropped`. One line of evidence each
 
 - `done` 2026-12-10: action replay deleted; a copy is animated by its owner's stream alone. Production +184 / -529,
   tests +59 / -584. Measured first: replay played 57 locomotion actions in eleven scenarios, no death or knock-down.
-- `running`: `AnimationSystem::Update` split into named steps.
+- `done` 2026-12-10: a copy's update is `CopyAnimation::Update` (`Code/sync/copy/Animation.cpp`), in named steps;
+  `AnimationSystem` keeps a new copy's queue and an action's target between games.
 - `later`: `GraphStreams` handles and the copy stream's state as one enum (audit work item 2).
 - `later`, only if seen in play: a fresh copy waits a median 0.5 s for its first sync point; the fix is the point
   sent with the spawn.
@@ -101,15 +104,11 @@ Status: `done`, `running`, `next`, `later`, `dropped`. One line of evidence each
 1. Which feature is the first declared property (3, `next`).
 2. Whether the audit's wiring pass goes before the property conversions (the audit says first; the conversion as a
    proof says one feature first).
-3. Whether a busy actor of one kind blocks another kind (a ridden horse as a kill move victim).
-4. Folders: `properties/` and `requests/` exist; `events/`, `streams/`, `existence/` only when a shared piece needs
+3. Folders: `properties/` and `requests/` exist; `events/`, `streams/`, `existence/` only when a shared piece needs
    them.
 
-## Known faults seen on the way (not this plan's; each needs a `docs/bugs.md` entry)
+## Known faults seen on the way (not this plan's)
 
-- `knockdown-front-and-back` fails about 3 runs in 8 (skeleton about 7 units off its owner), before and after the
-  replay cleanup.
-- `party-shares-a-horse`: the passenger's boarding jump (about 55 units), about 1 run in 5.
-- A guest can crash in 42774 when the party reloads the host's save after a failed scenario.
-- `World::Get()` read off the game's thread at `Code/hooks/ActorHooks/Item.cpp:218` when a copy's kill runs on a job
-  thread.
+In `docs/bugs.md`: "The host's copy of a guest off the floor after a knockdown", "A passenger jumps 57 units as it
+takes the reins", "A guest crashes loading the baseline after a failed ride", "A guest's horse in a trap has no copy
+on the host", and `World::Get()` off the game's thread (the audit of 2026-12-01).
