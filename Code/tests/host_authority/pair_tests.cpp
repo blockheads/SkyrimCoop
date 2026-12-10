@@ -89,7 +89,7 @@ TEST_CASE("Kill moves: crossed kill moves between two players, the host's first 
     CHECK(OwnerSeen(session, cOtherPlayer, kPeer) == kOtherPeer);
 }
 
-TEST_CASE("Kill moves: a hold on an NPC that cannot pair (dead, its graph stopped) is refused as such", "[HostAuthority][holds]")
+TEST_CASE("Kill moves: a busy request on an NPC that cannot pair (dead, its graph stopped) is refused as such", "[HostAuthority][busy]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
@@ -97,11 +97,19 @@ TEST_CASE("Kill moves: a hold on an NPC that cannot pair (dead, its graph stoppe
     session.CannotPair.insert(cWolf);
     session.Outbox.clear();
 
-    session.Receive(kPeer, Hold(cPeerPlayer, cWolf));
-    CHECK(Grants(session, kPeer).empty());
-    const auto cRefused = Refusals(session, kPeer);
+    BusyRequest ask;
+    ask.Kind = Payloads::Busy::kKillMove;
+    ask.Starter = cPeerPlayer;
+    ask.Partner = cWolf;
+    ask.Tick = 100;
+    ask.Detail = 45;
+    session.Receive(kPeer, ask);
+    CHECK(session.SentTo<NotifyBusy>(kPeer).empty());
+    const auto cRefused = session.SentTo<NotifyBusyRefused>(kPeer);
     REQUIRE(cRefused.size() == 1);
-    CHECK(cRefused[0]->Reason == Payloads::Hold::kCannotTake);
+    CHECK(cRefused[0]->Why == Payloads::Busy::kCannotPair);
+    CHECK(cRefused[0]->Detail == 45);
+    CHECK(session.SentTo<NotifyBusyRefused>(kHost).empty());
     CHECK(OwnerSeen(session, cWolf, kPeer) == kHost);
 }
 
@@ -155,7 +163,7 @@ TEST_CASE("Kill moves: a player joining while an NPC is lent gets it, as the hos
     CHECK(std::ranges::any_of(session.SentTo<NotifyCharacterSpawn>(cLate), [&](const auto* apSpawn) { return apSpawn->SessionId == cWolf; }));
 }
 
-TEST_CASE("Kill moves: a victim's death on its holder's game goes to its owner's game, from its holder only", "[HostAuthority][holds]")
+TEST_CASE("Kill moves: a victim's death on its starter's game goes to its owner's game, from its starter only", "[HostAuthority][busy]")
 {
     Session session;
     const uint32_t cWolf = session.Character(kHost);
@@ -165,14 +173,19 @@ TEST_CASE("Kill moves: a victim's death on its holder's game goes to its owner's
     kill.Id = cWolf;
     kill.KillerId = cPeerPlayer;
 
-    // No hold on it: nobody's word kills it.
+    // Not busy: nobody's word kills it.
     session.Outbox.clear();
     session.Receive(kPeer, kill);
     CHECK(session.SentTo<NotifyActorKill>(kHost).empty());
 
-    session.Receive(kPeer, Hold(cPeerPlayer, cWolf, true)); // locked, as a kill move asks: the host's still
+    BusyRequest ask;
+    ask.Kind = Payloads::Busy::kKillMove;
+    ask.Starter = cPeerPlayer;
+    ask.Partner = cWolf;
+    ask.Tick = 100;
+    session.Receive(kPeer, ask);
     session.Outbox.clear();
-    // Another game than its holder: refused.
+    // Another game than its starter: refused.
     session.Receive(kOtherPeer, kill);
     CHECK(session.SentTo<NotifyActorKill>(kHost).empty());
 
@@ -187,7 +200,12 @@ TEST_CASE("Kill moves: a victim's death on its holder's game goes to its owner's
     Session players;
     const uint32_t cKiller = players.Character(kPeer);
     const uint32_t cVictim = players.Character(kOtherPeer);
-    players.Receive(kPeer, Hold(cKiller, cVictim, true));
+    BusyRequest playerAsk;
+    playerAsk.Kind = Payloads::Busy::kKillMove;
+    playerAsk.Starter = cKiller;
+    playerAsk.Partner = cVictim;
+    playerAsk.Tick = 100;
+    players.Receive(kPeer, playerAsk);
     players.Outbox.clear();
     ActorKillRequest word;
     word.Id = cVictim;

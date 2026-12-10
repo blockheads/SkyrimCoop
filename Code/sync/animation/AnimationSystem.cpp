@@ -14,6 +14,7 @@
 #include <core/World.h>
 #include <physics/BodyService.h>
 #include <ports/IActorBridge.h>
+#include <properties/BusyService.h>
 
 #include <Messages/MovementMessages.h>
 #include <Wire/Buffer.h>
@@ -104,7 +105,11 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     using ReplayStep = AnimationReplayStep;
     auto& step = body.Step(*cCopy);
     const auto cHoldOf = [&](bool aKillMove, uint64_t aActionTick) {
-        return aKillMove ? aWorld.GetActionHolds().Of(Utils::GetSessionIdByFormId(aFormId).value_or(0), aActionTick) : ReplayState::HoldAnswer::kNotNeeded;
+        if (!aKillMove)
+            return ReplayState::HoldAnswer::kNotNeeded;
+        const uint32_t cActor = Utils::GetSessionIdByFormId(aFormId).value_or(0);
+        const Busy* cpBusy = aWorld.ctx().at<BusyService>().Get(cActor, Payloads::Busy::kKillMove);
+        return cpBusy && cpBusy->Tick == aActionTick ? ReplayState::HoldAnswer::kHeld : ReplayState::HoldAnswer::kRefused;
     };
     if (streams.OnStream(aFormId))
     {

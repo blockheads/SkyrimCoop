@@ -11,6 +11,7 @@
 #include <map>
 #include <NoCopyMove.h>
 
+struct HostBusy;
 struct HostRouter;
 struct HostCharacters;
 struct HostBodiesGame;
@@ -26,7 +27,7 @@ struct HostBodies
     using ConnectionId_t = Net::ConnectionId_t;
 
     HostBodies(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharacters& acCharacters,
-               const HostBodiesGame& acGame) noexcept;
+               const HostBusy& acBusy, const HostBodiesGame& acGame) noexcept;
 
     ~HostBodies() noexcept = default;
     NO_COPY_MOVE(HostBodies);
@@ -93,6 +94,7 @@ private:
     HostNetwork& m_network;
     const HostPlayers& m_players;
     const HostCharacters& m_characters;
+    const HostBusy& m_busy;
     const HostBodiesGame& m_game;
     BodyAuthority m_authority;
     std::map<BodyKey, Row> m_rows;

@@ -147,7 +147,7 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<ActorStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
     ctx().emplace<HoldService>(*this, m_dispatcher, m_transport);
     ctx().emplace<BusyService>(m_dispatcher);
-    ctx().emplace<KillMoveService>(*this, m_dispatcher, ctx().at<IActorBridge&>());
+    ctx().emplace<KillMoveService>(*this, m_dispatcher, ctx().at<IActorBridge&>(), ctx().at<BusyService>());
     ctx().emplace<InventoryService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>(),
                                    ctx().at<CopyRecords>());
     ctx().emplace<CutsceneService>(m_dispatcher, m_transport);

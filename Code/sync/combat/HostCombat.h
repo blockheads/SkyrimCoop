@@ -4,20 +4,20 @@
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 
+struct HostBusy;
 struct HostCharacters;
 struct HostCombatGame;
-struct HostHolds;
 struct HostPlayers;
 struct HostRouter;
 
-// Blows between games: a player's stagger on another's actor, traps (docs/design/traps.md), and who a kill move's
-// hold may name.
+// Blows between games: a player's stagger on another's actor, traps (docs/design/traps.md), and who a kill move may
+// name.
 struct HostCombat
 {
     using ConnectionId_t = Net::ConnectionId_t;
 
     // Registers its rules with aRouter.
-    HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostHolds& aHolds, const HostCombatGame& acGame) noexcept;
+    HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostBusy& aBusy, const HostCombatGame& acGame) noexcept;
     ~HostCombat() noexcept = default;
     NO_COPY_MOVE(HostCombat);
 

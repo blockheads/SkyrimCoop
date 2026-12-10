@@ -2,6 +2,7 @@
 
 #include <core/HostRouter.h>
 #include <characters/HostCharacters.h>
+#include <requests/HostBusy.h>
 #include <physics/HostBodiesGame.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
@@ -29,10 +30,11 @@ bool Apart(const BodyFrame& acA, const BodyFrame& acB) noexcept
 } // namespace
 
 HostBodies::HostBodies(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharacters& acCharacters,
-                       const HostBodiesGame& acGame) noexcept
+                       const HostBusy& acBusy, const HostBodiesGame& acGame) noexcept
     : m_network(aNetwork)
     , m_players(acPlayers)
     , m_characters(acCharacters)
+    , m_busy(acBusy)
     , m_game(acGame)
 {
     aRouter.On(*this, &HostBodies::OnStates);
@@ -63,9 +65,10 @@ bool HostBodies::MayClaim(const BodyKey& acKey, ConnectionId_t aSender) const no
         return !(m_game.IsKeyframed && m_game.IsKeyframed(acKey));
     }
     // Its owner's ragdoll; a corpse, anyone's to drag (40555 grabs any dead actor); the victim of a kill move the
-    // sender holds the claim of (it killed it: its word may still be on its way to the host's game).
+    // sender started (or a held actor: rides).
     return m_characters.OwnerOf(acKey.Actor) == aSender || (m_game.IsDead && m_game.IsDead(acKey.Actor)) ||
-           m_characters.Holds().HolderOf(acKey.Actor) == aSender;
+           m_characters.Holds().HolderOf(acKey.Actor) == aSender ||
+           m_busy.PartnerOf(acKey.Actor, Payloads::Busy::kKillMove) == aSender;
 }
 
 bool HostBodies::IsCopy(const BodyKey& acKey) const noexcept

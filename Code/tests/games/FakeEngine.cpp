@@ -112,7 +112,7 @@ void FakeEngine::Frame()
             // UpdateCopyAI: the counted kill of a copy that dies by its clip runs (DeathCalls::KillByClip).
             CreditCopyKiller(cId);
             KillActor(cId);
-            World::Get().GetRunner().Trigger(CopyKilledByClipEvent{cId});
+            World::Get().GetRunner().Trigger(CopyKilledByClipEvent{cId, actor.Killer});
         }
         else if (actor.Copy || actor.KillHeld)
             actor.KillCounted = true;

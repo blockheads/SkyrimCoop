@@ -75,7 +75,7 @@ void DeathCalls::KillByClip(Actor& aActor) noexcept
     aActor.EndDeferredKill();
     const ScopedSet cScope(g_forceAnimation, true);
     aActor.KillImpl(pKiller, 100.f, true, false);
-    World::Post(CopyKilledByClipEvent{aActor.formID});
+    World::Post(CopyKilledByClipEvent{aActor.formID, pKiller ? pKiller->formID : 0});
 }
 
 void DeathCalls::KillBesideGraph(Actor& aActor, const ActionEvent& acAction) noexcept

@@ -3,6 +3,7 @@
 #include <characters/ActorPools.h>
 #include <characters/HostCharacters.h>
 #include <core/HostRouter.h>
+#include <requests/HostBusy.h>
 #include <Messages/ActorStateMessages.h>
 
 namespace
@@ -14,14 +15,16 @@ void Keep(std::map<uint32_t, float>& aKept, const std::map<uint32_t, float>& acV
 }
 } // namespace
 
-HostValues::HostValues(HostRouter& aRouter, HostCharacters& aCharacters) noexcept
-    : m_characters(aCharacters)
+HostValues::HostValues(HostRouter& aRouter, HostCharacters& aCharacters, const HostBusy& acBusy) noexcept
+    : m_router(aRouter)
+    , m_characters(aCharacters)
+    , m_busy(acBusy)
 {
     using enum HostRouter::Delivery;
     aRouter.Relay<ActorValueChangesRequest, NotifyActorValueChanges>(FromOwner, &ActorValueChangesRequest::Id);
     aRouter.Relay<ActorMaxValueChangesRequest, NotifyActorMaxValueChanges>(FromOwner, &ActorMaxValueChangesRequest::Id);
     aRouter.Relay<DeathStateChangeRequest, NotifyDeathStateChange>(FromOwner, &DeathStateChangeRequest::Id);
-    aRouter.Relay<ActorKillRequest, NotifyActorKill>(FromHolder, &ActorKillRequest::Id);
+    aRouter.On(*this, &HostValues::OnActorKill);
     aRouter.Relay<HealthChangeBroadcastRequest, NotifyHealthChangeBroadcast>(ToOwner, &HealthChangeBroadcastRequest::Id);
     aRouter.Watch(*this, &HostValues::OnValues);
     aRouter.Watch(*this, &HostValues::OnMaxValues);
@@ -43,4 +46,14 @@ void HostValues::OnMaxValues(const ActorMaxValueChangesRequest& acRequest, Conne
 {
     if (auto* pRecord = m_characters.PlayerRecordOf(acRequest.Id, aSender))
         Keep(pRecord->InitialActorValues.ActorMaxValuesList, acRequest.Values);
+}
+
+void HostValues::OnActorKill(const ActorKillRequest& acRequest, ConnectionId_t aSender) const noexcept
+{
+    if (m_busy.PartnerOf(acRequest.Id, Payloads::Busy::kKillMove) != aSender)
+    {
+        spdlog::debug("HostValues: {:x} sent ActorKillRequest for {:x}, not its kill move starter", aSender, acRequest.Id);
+        return;
+    }
+    m_router.Deliver(MessageFrom<NotifyActorKill>(acRequest), HostRouter::Delivery::ToOwner, acRequest.Id, aSender);
 }

@@ -2,16 +2,17 @@
 
 #include <characters/HostCharacters.h>
 #include <combat/HostCombatGame.h>
-#include <copy/Holds/HostHolds.h>
+#include <combat/KillMoveRules.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
+#include <requests/HostBusy.h>
 #include <Messages/CombatMessages.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-HostCombat::HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostHolds& aHolds, const HostCombatGame& acGame) noexcept
+HostCombat::HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostBusy& aBusy, const HostCombatGame& acGame) noexcept
     : m_router(aRouter)
     , m_players(acPlayers)
     , m_characters(acCharacters)
@@ -20,12 +21,16 @@ HostCombat::HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const 
     aRouter.On(*this, &HostCombat::OnMeleeStagger);
     aRouter.On(*this, &HostCombat::OnTrapContact);
     aRouter.On(*this, &HostCombat::OnTrapHit);
-    // A kill move's hold (kill-moves.md, "Held pairs"): an NPC in it alive, its graph running (kProcessMe).
-    aHolds.SetRule(Payloads::Hold::kKillMove, {.Allows = [this](const Payloads::Hold& acHold) {
-        return std::ranges::all_of(acHold.Members, [&](const HoldMember& acMember) {
-            return m_characters.IsPlayerCharacter(acMember.ActorId) || !m_game.CanPair || m_game.CanPair(acMember.ActorId);
-        });
-    }});
+    // A kill move (kill-moves.md): an NPC in it alive, its graph running (kProcessMe).
+    aBusy.Judge(Payloads::Busy::kKillMove, [this](const BusyRequest& acRequest) {
+        const auto cParticipant = [this](uint32_t aId) {
+            return KillMoveRules::Participant{
+                .IsPlayer = m_characters.IsPlayerCharacter(aId),
+                .CanPair = !m_game.CanPair || m_game.CanPair(aId),
+            };
+        };
+        return KillMoveRules::Judge(cParticipant(acRequest.Starter), cParticipant(acRequest.Partner));
+    });
 }
 
 void HostCombat::OnMeleeStagger(const MeleeStaggerRequest& acRequest, ConnectionId_t aSender) const noexcept

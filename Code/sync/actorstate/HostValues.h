@@ -5,6 +5,7 @@
 
 #include <NoCopyMove.h>
 
+struct HostBusy;
 struct HostCharacters;
 struct HostRouter;
 
@@ -15,7 +16,7 @@ struct HostValues
     using ConnectionId_t = Net::ConnectionId_t;
 
     // Registers its rules with aRouter.
-    HostValues(HostRouter& aRouter, HostCharacters& aCharacters) noexcept;
+    HostValues(HostRouter& aRouter, HostCharacters& aCharacters, const HostBusy& acBusy) noexcept;
 
     ~HostValues() noexcept = default;
     NO_COPY_MOVE(HostValues);
@@ -25,6 +26,9 @@ private:
     // (docs/design/death.md, "Copies").
     void OnValues(const ActorValueChangesRequest& acRequest, ConnectionId_t aSender) noexcept;
     void OnMaxValues(const ActorMaxValueChangesRequest& acRequest, ConnectionId_t aSender) noexcept;
+    void OnActorKill(const ActorKillRequest& acRequest, ConnectionId_t aSender) const noexcept;
 
+    const HostRouter& m_router;
     HostCharacters& m_characters;
+    const HostBusy& m_busy;
 };
