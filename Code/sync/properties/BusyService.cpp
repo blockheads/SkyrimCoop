@@ -64,7 +64,7 @@ void BusyService::OnRemoveCharacter(const NotifyRemoveCharacter& acMessage) noex
 
 void BusyService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
-    auto entries = std::move(m_entries);
+    const auto entries = std::move(m_entries);
     m_entries.clear();
     for (const auto& [cKey, cEntry] : entries)
         m_dispatcher.trigger(BusyChangedEvent{cKey.first, cEntry, false});

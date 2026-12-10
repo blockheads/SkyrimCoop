@@ -59,9 +59,9 @@ void KillMoveService::OnRefused(const NotifyBusyRefused& acMessage) noexcept
     const uint32_t cVictimForm = Utils::GetFormIdBySessionId(acMessage.Partner);
     if (cVictimForm && m_actorBridge.ActorExists(cVictimForm))
         m_actorBridge.ActorYieldPair(*cAttacker, cVictimForm);
-    if (acMessage.Why == Payloads::Busy::kCannotPair && (!cVictimForm || !m_actorBridge.IsActorDead(cVictimForm)))
-        if (m_actorBridge.ActorPerformPlainly(*cAttacker, acMessage.Detail))
-            spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acMessage.Starter, acMessage.Detail);
+    const bool cSwing = acMessage.Why == Payloads::Busy::kCannotPair && (!cVictimForm || !m_actorBridge.IsActorDead(cVictimForm));
+    if (cSwing && m_actorBridge.ActorPerformPlainly(*cAttacker, acMessage.Detail))
+        spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acMessage.Starter, acMessage.Detail);
 }
 
 // Granted (Set) and Over (cleared): allow or disallow the victim's copy dying by its clip here.

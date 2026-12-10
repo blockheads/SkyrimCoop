@@ -31,7 +31,8 @@
 #include <movement/SnapshotAge.h>
 #include <movement/CopyStep.h>
 #include <movement/InterpolationSystem.h>
-#include <animation/AnimationSystem.h>
+#include <animation/IAnimationBody.h>
+#include <copy/Animation.h>
 
 #include <core/World.h>
 #include <core/SessionIds.h>
@@ -39,6 +40,41 @@
 
 #include <animation/GraphStream.h>
 #include <travel/TravelService.h>
+
+namespace
+{
+// An own actor's place and its actions since the last send, into the movement update.
+void SerializeOwn(World& aWorld, ReferencesMoveRequest& aMovementSnapshot, LocalComponent& localComponent, LocalAnimationComponent& animationComponent, const FormIdComponent& formIdComponent)
+{
+    const auto& cActors = aWorld.ctx().at<IActorBridge&>();
+    const uint32_t cFormId = formIdComponent.Id;
+    if (!cActors.ActorExists(cFormId))
+        return;
+
+    auto& update = aMovementSnapshot.Updates[localComponent.Id];
+    auto& movement = update.UpdatedMovement;
+
+    if (const uint32_t cCell = cActors.GetActorParentCellFormId(cFormId))
+        movement.CellId = ToSession(cCell).value_or(GameId{});
+    if (const uint32_t cWorldSpace = cActors.GetActorWorldSpaceFormId(cFormId))
+        movement.WorldSpaceId = ToSession(cWorldSpace).value_or(GameId{});
+
+    float x = 0.f, y = 0.f, z = 0.f;
+    cActors.GetActorPosition(cFormId, x, y, z);
+    movement.Position = {x, y, z};
+    cActors.GetActorRotation(cFormId, x, y, z);
+    movement.Rotation.x = x;
+    movement.Rotation.y = z;
+
+    movement.Direction = aWorld.ctx().at<IAnimationBody&>().Direction(cFormId);
+
+    for (const auto& entry : animationComponent.Actions)
+        update.ActionEvents.push_back(entry);
+    if (auto latestAction = animationComponent.GetLatestAction())
+        localComponent.CurrentAction = std::move(*latestAction);
+    animationComponent.Actions.clear();
+}
+} // namespace
 
 MovementService::MovementService(World& aWorld, entt::dispatcher& aDispatcher, TransportService& aTransport, IActorBridge& aActorBridge,
                                  IPlayerBridge& aPlayerBridge) noexcept
@@ -145,7 +181,7 @@ void MovementService::RunLocalUpdates() noexcept
         }
         localComponent.LastSentRound = m_round;
 
-        AnimationSystem::Serialize(m_world, message, localComponent, animationComponent, formIdComponent);
+        SerializeOwn(m_world, message, localComponent, animationComponent, formIdComponent);
         const auto it = message.Updates.find(localComponent.Id);
         if (m_jumped.erase(formIdComponent.Id) && it != message.Updates.end())
             it->second.UpdatedMovement.Teleported = true;
@@ -318,7 +354,7 @@ void MovementService::RunRemoteUpdates() noexcept
     {
         const auto& formIdComponent = animatedView.get<FormIdComponent>(entity);
 
-        AnimationSystem::Update(m_world, entity, formIdComponent.Id, animatedView.get<RemoteAnimationComponent>(entity),
+        CopyAnimation::Update(m_world, entity, formIdComponent.Id, animatedView.get<RemoteAnimationComponent>(entity),
                                 InterpolationSystem::PlaybackTick(m_world, entity));
     }
 }

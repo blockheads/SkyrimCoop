@@ -2,7 +2,6 @@
 #include <actorstate/ActorLeftKillMoveEvent.h>
 #include <actorstate/ActorStateService.h>
 #include <animation/GraphStream.h>
-#include <properties/BusyService.h>
 
 #include <ports/IActorBridge.h>
 #include <core/FormIdComponent.h>
@@ -36,7 +35,6 @@ ActorStateService::ActorStateService(World& aWorld, entt::dispatcher& aDispatche
         },
         [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(ReadPart(aFormId)); });
     Listen<UpdateEvent, &ActorStateService::OnUpdate>(m_connections, aDispatcher, this);
-    Listen<BusyChangedEvent, &ActorStateService::OnBusy>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &ActorStateService::OnDisconnected>(m_connections, aDispatcher, this);
 }
 
@@ -90,8 +88,6 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
     }
     for (const uint32_t cId : leftKillMoves)
         m_world.GetDispatcher().trigger(ActorLeftKillMoveEvent{cId});
-
-    ApplyKillMoves();
 
     for (auto& [cId, since] : m_handsTried)
         since += acEvent.Delta;
@@ -151,81 +147,15 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
             m_actorBridge.SetActorWeaponDrawnEx(*cCopy, part.HandsUp);
     }
 
-    if (m_world.ctx().at<BusyService>().Get(aId, Payloads::Busy::kKillMove))
-        m_busyKillMoves.insert(aId);
     if (ActorStateRules::WaitsToStand(part.Flags1, cFields.Flags1, cPlayback.has_value(),
                                       cAwaitingPoint || m_world.GetGraphStreams().Held(cFormId)))
         applied.Done = false;
     return applied;
 }
 
-void ActorStateService::OnBusy(const BusyChangedEvent& acEvent) noexcept
-{
-    if (acEvent.Entry.Kind == Payloads::Busy::kKillMove)
-        m_busyKillMoves.insert(acEvent.Actor);
-}
-
-void ActorStateService::ApplyKillMoves() noexcept
-{
-    const auto& cBusyService = m_world.ctx().at<BusyService>();
-    for (auto it = m_busyKillMoves.begin(); it != m_busyKillMoves.end();)
-    {
-        const uint32_t cId = *it;
-        const Busy* cpBusy = cBusyService.Get(cId, Payloads::Busy::kKillMove);
-        const uint32_t cFormId = Utils::GetFormIdBySessionId(cId);
-        const auto cCopy = cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt;
-        if (!cCopy)
-        {
-            it = cpBusy ? std::next(it) : m_busyKillMoves.erase(it);
-            continue;
-        }
-        const ActorStateFields cFields = m_actorBridge.GetActorStateFields(cFormId);
-        if (cpBusy)
-        {
-            const uint32_t cOtherForm = Utils::GetFormIdBySessionId(cpBusy->With);
-            if (cOtherForm && m_actorBridge.Own(cOtherForm))
-            {
-                // This game plays the real pair (32803), which sets InKillMove on both actors.
-                it = m_busyKillMoves.erase(it);
-                continue;
-            }
-            const auto cPlayback = m_world.GetGraphStreams().StreamPlayback(cFormId);
-            const uint64_t cNow = cPlayback.value_or(m_world.GetCopyClock().Now());
-            if (cFields.Dead || cFields.InKillMove)
-            {
-                it = m_busyKillMoves.erase(it);
-                continue;
-            }
-            if (m_actorBridge.ActorHas3D(cFormId) && cNow >= cpBusy->Tick)
-            {
-                const uint32_t cKiller = cpBusy->Starter == cId ? 0 : Utils::GetFormIdBySessionId(cpBusy->Starter);
-                if (cpBusy->Starter == cId || cKiller)
-                {
-                    m_actorBridge.CopyEnterKillMove(*cCopy, cKiller);
-                    it = m_busyKillMoves.erase(it);
-                    continue;
-                }
-            }
-            ++it;
-            continue;
-        }
-        if (cFields.InKillMove && !cFields.InPair && !cFields.Dead)
-        {
-            spdlog::debug("Copy {:X}: out of a kill move its owner left", cFormId);
-            m_actorBridge.CopyLeaveKillMove(*cCopy);
-            it = m_busyKillMoves.erase(it);
-        }
-        else if (cFields.InKillMove && !cFields.Dead)
-            ++it; // In its pair still: its own KillMoveEnd ends it; check again in case that never comes.
-        else
-            it = m_busyKillMoves.erase(it);
-    }
-}
-
 void ActorStateService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     m_due.clear();
-    m_busyKillMoves.clear();
     m_ownedInKillMove.clear();
     m_handsTried.clear();
 }

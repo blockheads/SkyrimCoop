@@ -8,40 +8,12 @@
 struct World;
 struct ReferencesMoveRequest;
 
-/**
- * @brief Plays a copy's owner's actions on it: what to take, wait for, skip or stage (IAnimationBody does the acts).
- */
+// An actor's action queue (a copy's is filled from its owner's) and an action's target between games. What a copy
+// takes from the queue is Code/sync/copy/Animation.
 struct AnimationSystem
 {
-    /**
-     * @brief Ran periodically to check for new animations to apply.
-     * @param aWorld The registry where the actor in question lives.
-     * @param aEntity The entity attached to the actor.
-     * @param aFormId The copy's actor.
-     * @param aAnimationComponent The animation component attached to the actor.
-     * @param aTick The current tick.
-     */
-    static void Update(World& aWorld, entt::entity aEntity, uint32_t aFormId, RemoteAnimationComponent& aAnimationComponent, uint64_t aTick) noexcept;
-    /**
-     * @brief Sets up the animation system for a particular actor.
-     * @param aWorld The registry where the actor in question lives.
-     * @param aEntity The entity attached to the actor.
-     */
+    // A new copy's empty queue.
     static void Setup(World& aWorld, entt::entity aEntity) noexcept;
-    /**
-     * @brief Adds an action (animation) to be processed.
-     * @param aAnimationComponent The animation component attached to the actor in question.
-     * @param acActionDiff The differential data of the animation.
-     */
-    /**
-     * @brief Serializes the actions to-be-sent.
-     * @param aWorld The registry where the actor in question lives.
-     * @param aMovementSnapshot The output of the animation data.
-     * @param localComponent The local component of the actor whose data is to be serialized.
-     * @param animationComponent The local animation component of the actor, used to give the output the session id of the actor.
-     * @param formIdComponent The form id component of the actor, used to fetch the actor pointer.
-     */
-    static void Serialize(World& aWorld, ReferencesMoveRequest& aMovementSnapshot, LocalComponent& localComponent, LocalAnimationComponent& animationComponent, FormIdComponent& formIdComponent);
     // An action's target between games: an actor by its session id (ActionEvent::TargetActor), any other reference
     // by its form id (the same in both games; a temporary one names nothing there and is dropped). Game thread.
     static void TargetToNetwork(ActionEvent& aAction) noexcept;

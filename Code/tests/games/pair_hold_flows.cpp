@@ -440,7 +440,7 @@ SCENARIO("A guest's kill move whose clip kills at its end, with no KillActor, st
 
 SCENARIO("The bridge proves an actor's side from the engine's flag: owned, a copy, none", "[combat][pair-hold][ownership]")
 {
-    GuardPair pair;
+    const GuardPair pair;
     // Owned with or without a session, a copy only of an actor that is here.
     CHECK(Side(pair.guest).Own(FakeEngine::kPlayer));
     CHECK_FALSE(Side(pair.guest).Copy(FakeEngine::kPlayer));
