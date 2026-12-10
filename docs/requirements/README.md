@@ -65,7 +65,7 @@ Status: `done`, `todo`.
 - [dialogue.md](features/dialogue.md): talking to NPCs. `done`
 - [head-tracking.md](features/head-tracking.md): where an actor looks. `done`
 - [travel.md](features/travel.md): load doors, fast travel, the party kept together, time, waiting, menus. `done`
-- mounts.md: riding, a second rider. `todo`
+- [mounts.md](features/mounts.md): riding, a second rider. `done`
 - followers.md: followers, markers. `todo`
 - tools.md: chat, shared settings, dev commands. `todo`
 
@@ -107,8 +107,6 @@ Found while extracting another feature; each goes into its own file when that is
   2026-12-10). It follows the player who recruited it: it falls back to the host when that player leaves and is
   that player's again on its return, and it follows a living player while that player is dead. A follower's trade
   opens for the player who asked. Each player is named on the others' maps, and its marker goes when it leaves.
-- **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands. A rider is
-  where its mount carries it. A summoned horse is ridden like any other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
   difficulty; the party's list shows each player's name, level and health. Every game's chat says a player joined,
   died and left, names the killer, and names who said which line. A guest's console command on the world changes

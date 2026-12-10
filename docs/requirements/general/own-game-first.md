@@ -75,7 +75,7 @@ file named owns each.
   is another player's to say is refused with a word in the chat.
 - **A lever, a button or a chain that a script works** ([world](../features/world.md)): it moves when the host's
   game's script moves it. A lever or a door that Skyrim moves without a script does not wait (R1).
-- **A seat behind another rider** (mounts, not written yet): seated once the host's game agrees; refused, the player
+- **A seat behind another rider** ([mounts](../features/mounts.md) R2): seated once the host's game agrees; refused, the player
   stays standing.
 - **A follower's trade** (followers, not written yet): its menu opens once the trade is this player's; while another
   player trades, the chat says so.
@@ -90,7 +90,7 @@ Open questions:
 - **A kill move** ([kill moves](../features/kill-moves.md) R1, R2): the pair starts at the swing. Refused, the
   player's half ends and the swing goes on as a plain one; when two players' kill moves on each other crossed, the
   loser's blow does not land at all.
-- **Getting on a horse** (mounts, not written yet): it starts at the press. Lost to another rider, the player gets
+- **Getting on a horse** ([mounts](../features/mounts.md)): it starts at the press. Lost to another rider, the player gets
   on, then off, and stands; one not yet in the saddle just stays standing.
 - **Dropping an item of the party's** where the host's game cannot let it lie
   ([the party's](../party/the-partys.md) R4): it is back in the player's inventory.
