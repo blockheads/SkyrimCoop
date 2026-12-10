@@ -50,6 +50,7 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | [kill-moves.md](kill-moves.md) | finishing animations | `done` |
 | [animation.md](animation.md) | how an actor's body looks and moves | `done` |
 | [physics.md](physics.md) | loose objects, ragdolls, bodies | `done` |
+| head-tracking.md | where an actor looks and turns its head | `todo` |
 | [session.md](session.md) | hosting, joining, joining late, leaving, rejoining, saves and loads | `done` |
 | [actors.md](actors.md) | who exists where: NPCs and players appearing, their looks, names, what they wear and hold | `done` |
 | movement.md | where an actor is and how it gets there | `todo` |
@@ -86,8 +87,8 @@ Found while extracting another feature; each goes into its own file when that is
   one player picks is picked on every game; a reference a script moves follows on every game; a trap hurts the
   player under it, whoever tripped it; a script waiting for an animation to end is answered; a joiner has the
   host's quests with no stage's script run again; vampirism is each player's own and kept with the character.
-- **Dialogue:** an actor looks at and turns to the same target on every game; a joiner is in a conversation under
-  way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
+- **Head tracking:** an actor looks at and turns its head to the same target on every game.
+- **Dialogue:** a joiner is in a conversation under way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
   Talk prompt.
 - **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
   game; a joiner has the party's bounty; the witnesses of a player who left drop its crime.

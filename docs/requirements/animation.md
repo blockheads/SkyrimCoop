@@ -10,7 +10,9 @@ mounts are also animation and have their own files.
 
 - **R1. An actor looks the same on every game.** Every animation it plays, whatever started it (a player's keys, its
   AI, a script, a furniture): the same animation, whole, with the prop in its hand and the furniture it works, and
-  where Skyrim picks one at random, the same pick. Whether or not its owner's player is looking at it.
+  where Skyrim picks one at random, the same pick. For whoever is looking at it, whether or not its owner's player
+  is; an actor nobody looks at need not animate. A player is shown in third person, whatever view it plays in.
+  Random picks an animation mod makes by itself (Open Animation Replacer) are out of scope.
 - **R2. In step with its owner.** Animations start, change and end in the owner's order, as little behind as the
   connection allows and no further behind as time goes on. Two actors in a paired animation stay in step with each
   other.
@@ -76,11 +78,5 @@ The first constrains how a game asks for clips, not what a player sees; the seco
 
 ## Open questions
 
-- **Animation mods' own random picks** (Open Animation Replacer): R1's "same pick" or out of scope? An open bug says
-  they differ; the generator is the mod's, not Skyrim's.
-- **How alike, how late?** No source gives a limit: today's measures are 150 to 300 ms behind and a leaning NPC's
-  hands 5 to 13 units off.
-- **A player in first person:** nothing states what the other games show of it; assumed its third-person animation.
-- **An actor nobody looks at:** does it have to animate on a game (its sounds, the animation events scripts hear)?
-  R1 only covers one that is watched.
-- **Head tracking:** filed under dialogue and AI above, but players see it as animation, and it has open bugs.
+- **How alike, how late?** No limit set: how it looks today is fine (2026-12-10; measured then, 150 to 300 ms behind
+  and a leaning NPC's hands 5 to 13 units off).
