@@ -76,7 +76,7 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   inventory; `TrainingMenu::Train` 52667 checks the player's count (37527) and pays through 37511 and
   `InventoryChanges::PayGold` 16117, a removal with the trainer as target. *Read 2026-12-02 (IDA, 1.7.104).*
 
-Not listed: a dying actor's weapon becoming an item (37320: death's E7); that an arrow can stay in what it hit
+Not listed: a dying actor's weapon becoming an item (37320: death's E5); that an arrow can stay in what it hit
 (stated in `docs/bugs.md`, seen 2026-12-08 in 1 of 3 runs, its function not found); a script's `AddItem` running
 later than its call (56349, 56095), an untouched container ignoring a removal (19689, 16039), a taken roll still
 counting one (16108) and `RemoveAllItems` leaving the player's quest objects (441570). The first is another file's,

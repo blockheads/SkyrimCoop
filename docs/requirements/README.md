@@ -54,7 +54,9 @@ Status: `done`, `todo`.
 - [combat.md](features/combat.md): hits and who an NPC goes for. `done`
 - [stealth.md](features/stealth.md): sneaking and being detected. `done`
 - [crime.md](features/crime.md): witnesses, guards, fines and jail. `done`
-- [death.md](features/death.md): a player's death, spectating, coming back, the wipe. `done`
+- [death.md](features/death.md): an actor dying; a player's real death. `done`
+- [spectating.md](features/spectating.md): what a dead player does. `done`
+- [respawn.md](features/respawn.md): coming back, and the party's wipe. `done`
 - [kill-moves.md](features/kill-moves.md): finishing animations. `done`
 - [magic.md](features/magic.md): spells, shouts, summons. `done`
 - [items.md](features/items.md): containers, loose items, what an item is. `done`

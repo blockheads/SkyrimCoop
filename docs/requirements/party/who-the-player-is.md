@@ -131,12 +131,12 @@ camera, and one call at a time inside a script object ([world](../features/world
 conversation being with this game's player and a speaker facing it ([dialogue](../features/dialogue.md) E1 to E5);
 item events reaching only what holds the reference ([items](../features/items.md) E5); crime kept for this game's
 player ([crime](../features/crime.md) E1); an NPC's senses of it ([stealth](../features/stealth.md) E3); who may
-kill a protected NPC ([death](../features/death.md) E3). No note reads how a scene casts its actors, or how a
+kill a protected NPC ([death](../features/death.md) E2). No note reads how a scene casts its actors, or how a
 forced greeting or a courier finds the player.
 
 ## Open questions
 
-- **Protected NPCs.** Skyrim lets only its own player kill one (death's E3). Is that any player, or only the
+- **Protected NPCs.** Skyrim lets only its own player kill one (death's E2). Is that any player, or only the
   host's? Nothing checks it; by the code read, another player's blow would only bring it down (inferred, not
   measured).
 - **A script nobody set off that acts on one player:** it takes an item or gold no quest holds, casts at "the
