@@ -2,7 +2,7 @@
 
 #include <actorstate/DeathActions.h>
 #include <animation/ActorStateRules.h>
-#include <animation/AnimationSystem.h>
+#include <animation/ActionTarget.h>
 #include <animation/GraphStream.h>
 #include <animation/IAnimationBody.h>
 #include <animation/KnockReplay.h>
@@ -151,7 +151,7 @@ struct CopyUpdate
             if (!Anim.TimePoints.empty())
             {
                 ActionEvent spawnAction = Anim.TimePoints.front();
-                AnimationSystem::TargetFromNetwork(spawnAction);
+                ActionTarget::FromNetwork(spawnAction);
                 if (!cOnStream)
                     spdlog::debug("Copy {:X} starts in its owner's graph state; spawn action {:X} '{}' taken", FormId,
                                   spawnAction.ActionId, spawnAction.EventName);
@@ -301,7 +301,7 @@ void CopyAnimation::Update(World& aWorld, entt::entity aEntity, const uint32_t a
     while (!aAnimationComponent.TimePoints.empty() && aAnimationComponent.TimePoints.front().Tick <= aTick)
     {
         ActionEvent action = aAnimationComponent.TimePoints.front();
-        AnimationSystem::TargetFromNetwork(action);
+        ActionTarget::FromNetwork(action);
         if (!step.RunDueAction(action))
             return;
     }

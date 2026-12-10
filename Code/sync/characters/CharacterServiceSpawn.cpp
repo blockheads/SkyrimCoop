@@ -36,7 +36,7 @@
 
 #include <movement/SnapshotAge.h>
 #include <movement/InterpolationSystem.h>
-#include <animation/AnimationSystem.h>
+#include <animation/ActionTarget.h>
 
 #include <core/World.h>
 #include <core/SessionIds.h>
@@ -213,7 +213,7 @@ void CharacterService::OnCharacterSpawn(const NotifyCharacterSpawn& acMessage) n
     interpolationComponent.RestartTick = SnapshotAge::Cutoff(acMessage.Tick, m_transport.GetTick(), 0);
     m_world.emplace_or_replace<OwnerPlaceComponent>(*entity, acMessage.CellId, GameId{}, GameClock::Now());
 
-    AnimationSystem::Setup(m_world, *entity);
+    m_world.emplace_or_replace<RemoteAnimationComponent>(*entity);
 
     m_world.emplace_or_replace<WaitingFor3D>(*entity, acMessage);
 
@@ -549,7 +549,7 @@ bool CharacterService::ReadCopy(uint32_t aSessionId, NotifyCharacterSpawn& aSpaw
     aSpawn.LatestAction = cState.LatestAction;
     aSpawn.GraphState = cState.GraphState;
     // Its owner's newest action, one this copy plays a playback delay later: played on the spawn, not taken as in a
-    // graph state read before it (AnimationSystem pops a spawn's action as in its state).
+    // graph state read before it (CopyAnimation pops a spawn's action as in its state).
     if (const auto* pAnimation = m_world.try_get<RemoteAnimationComponent>(cEntity); pAnimation && !pAnimation->TimePoints.empty())
     {
         aSpawn.LatestAction = pAnimation->TimePoints.back();
@@ -569,7 +569,7 @@ CharacterService::ActorLiveState CharacterService::ReadLiveState(uint32_t aFormI
     state.Rotation.y = z;
     state.Data = BuildActorData(aFormId);
     state.LatestAction = m_actorBridge.GetActorLatestAnimation(aFormId);
-    AnimationSystem::TargetToNetwork(state.LatestAction);
+    ActionTarget::ToNetwork(state.LatestAction);
     state.GraphState = m_actorBridge.SaveActorGraphState(aFormId);
     return state;
 }

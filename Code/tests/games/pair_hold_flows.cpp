@@ -358,7 +358,7 @@ SCENARIO("Two guests' kill moves on one NPC: the host's first hold plays, the ot
 
 SCENARIO("A refused kill move is not entered on the victim's game", "[combat][kill-move][pair-hold]")
 {
-    // Two copies on their streams enter a pair at its action (39004's EnterKillMove on each, AnimationSystem): a
+    // Two copies on their streams enter a pair at its action (39004's EnterKillMove on each, CopyAnimation): a
     // refused one would leave the watching game's NPC in a kill move with the loser as its killer.
     GuardPair pair(2);
     FakeEngine& other = Party::Engine(pair.party.Guest(1));

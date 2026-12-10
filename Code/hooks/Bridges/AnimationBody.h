@@ -5,7 +5,7 @@
 struct Actor;
 struct World;
 
-// Skyrim's actors as animation playback needs them (sync/animation/AnimationSystem), and the graph job's half.
+// Skyrim's actors as animation playback needs them (sync/copy/Animation), and the graph job's half.
 struct AnimationBody final : IAnimationBody
 {
     // This game's actor ends its pair with a copy (the host gave another pair Busy, or refused this one): both

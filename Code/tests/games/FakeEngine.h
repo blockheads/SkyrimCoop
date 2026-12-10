@@ -1097,7 +1097,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     void StepLoop(Actor& aActor);
     bool Replaying = false; // under StartPair (g_forceAnimation)
     void EndKillMove(uint32_t aFormId);
-    // ActionGetUp (the default object): replayed on a knocked-down copy it stands it up (AnimationSystem's
+    // ActionGetUp (the default object): replayed on a knocked-down copy it stands it up (CopyAnimation's
     // PerformAction, KnockReplay); nothing else ends a living copy's knock.
     static constexpr uint32_t kActionGetUp = 0x13FF0;
     static constexpr uint32_t kActionRagdoll = 0x13FEF; // what a knock plays (39895)

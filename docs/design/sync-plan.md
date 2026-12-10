@@ -63,7 +63,7 @@ Status: `done`, `running`, `next`, `later`, `dropped`. One line of evidence each
 - `done` 2026-12-10: action replay deleted; a copy is animated by its owner's stream alone. Production +184 / -529,
   tests +59 / -584. Measured first: replay played 57 locomotion actions in eleven scenarios, no death or knock-down.
 - `done` 2026-12-10: a copy's update is `CopyAnimation::Update` (`Code/sync/copy/Animation.cpp`), in named steps;
-  `AnimationSystem` keeps a new copy's queue and an action's target between games.
+  `AnimationSystem` is gone: an action's target between games is `animation/ActionTarget`.
 - `later`: `GraphStreams` handles and the copy stream's state as one enum (audit work item 2).
 - `later`, only if seen in play: a fresh copy waits a median 0.5 s for its first sync point; the fix is the point
   sent with the spawn.

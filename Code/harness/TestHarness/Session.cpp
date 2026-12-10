@@ -7,7 +7,7 @@
 #include <Messages/JoinMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <core/RunningGame.h>
-#include <animation/AnimationSystem.h>
+#include <animation/ActionTarget.h>
 #include <Values/GameVersions.h>
 #include <fstream>
 #include <algorithm>
@@ -126,7 +126,7 @@ nlohmann::json PollSession(const std::filesystem::path& directory)
         assign.Position.x += 150.f;
         assign.ChangeFlags = actors.SerializeActorNpc(0x14, assign.AppearanceBuffer);
         assign.LatestAction = actors.GetActorLatestAnimation(0x14);
-        AnimationSystem::TargetToNetwork(assign.LatestAction);
+        ActionTarget::ToNetwork(assign.LatestAction);
         assign.FaceTints = actors.GetActorFaceTints(0x14);
         const auto snapshot = directory / ("session-" + request);
         std::error_code ec;

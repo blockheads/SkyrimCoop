@@ -431,7 +431,7 @@ TEST_CASE("The live graph check compares a copy with its owner at the same owner
 TEST_CASE("A copy on its owner's stream keeps it when its spawn's graph state could load only later", "[animation][replay-start]")
 {
     // Skyrim (duo, Riverwood, 2026-11-09): a copy whose graph could take its spawn's state only after its stream had
-    // started loaded that state over the stream's, back in the chair it spawned in (AnimationSystem loaded it first).
+    // started loaded that state over the stream's, back in the chair it spawned in (CopyAnimation loaded it first).
     Party party(1, SmokeWorld, true);
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
@@ -665,7 +665,7 @@ TEST_CASE("A copy asking while its owner's walk blend cross-blends gets its poin
 TEST_CASE("A streamed copy knocked down with its owner gets up with it", "[animation][replay-start][knock]")
 {
     // Skyrim (duo, knockdown-lies-as-host, 2026-11-09): "got up: owner 1.54 s, copy never". A copy's own body stands
-    // up only by its owner's ActionGetUp (AnimationSystem, KnockReplay), which a copy on the stream takes as
+    // up only by its owner's ActionGetUp (CopyAnimation, KnockReplay), which a copy on the stream takes as
     // bookkeeping: that bookkeeping stands it up, and its graph's get-up is the stream's.
     WolfTurn wolf;
     for (auto* engine : {&wolf.host, &wolf.guest})

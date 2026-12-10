@@ -1,7 +1,7 @@
 // An owner's graph stream out to its copies, and its actions queued for the next snapshot.
 #include <animation/GraphStreamService.h>
 
-#include <animation/AnimationSystem.h>
+#include <animation/ActionTarget.h>
 #include <animation/GraphStream.h>
 #include <animation/LocalAnimationComponent.h>
 #include <core/FormIdComponent.h>
@@ -96,7 +96,7 @@ void GraphStreamService::OnActionEvent(const ActionEvent& acActionEvent) const n
         auto& localComponent = m_world.get<LocalAnimationComponent>(cEntity);
 
         ActionEvent action = acActionEvent;
-        AnimationSystem::TargetToNetwork(action);
+        ActionTarget::ToNetwork(action);
         localComponent.Append(action);
     }
 }

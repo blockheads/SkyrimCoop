@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-// An actor's body as animation playback needs it (AnimationSystem): the engine's facts by form id, its acts on a copy
+// An actor's body as animation playback needs it (copy/Animation): the engine's facts by form id, its acts on a copy
 // (CopyActor) but a pair's ends, which may be either side's.
 // Skyrim's is engine/Bridges/AnimationBody; the tests' is FakeAnimationBody.
 struct IAnimationBody

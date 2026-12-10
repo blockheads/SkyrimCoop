@@ -61,7 +61,7 @@ Features do not clean up: the host clears Busy on `BusyEndRequest`, actor remova
      - `OnBlow`: on `CopyKilledByClipEvent`, send `ActorKillRequest` (host checks `HostBusy::PartnerOf`) and take the
        ragdoll (`HostBodies::MayClaim` checks `HostBusy::PartnerOf`).
      - `OnLeft`: send `BusyEndRequest`.
-   - **Watching games:** `AnimationSystem::Update` starts a local-partner kill move directly from `Busy(kKillMove)` at
+   - **Watching games:** `CopyAnimation::Update` starts a local-partner kill move directly from `Busy(kKillMove)` at
      its tick on the copy's playback clock (`ActionEvent` in the queue applies state flags only). `ActorStateService`
      reads `Busy(kKillMove)` as the sole source for a watching copy's `InKillMove` flag and killer.
 3. **Rides (`kRide`):**

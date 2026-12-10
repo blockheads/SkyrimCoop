@@ -64,7 +64,6 @@
 #include <movement/SnapshotAge.h>
 #include <movement/CopyStep.h>
 #include <movement/InterpolationSystem.h>
-#include <animation/AnimationSystem.h>
 
 #include <core/World.h>
 #include <core/SessionIds.h>
@@ -163,7 +162,7 @@ void CharacterService::GiveUpOwnership(entt::entity aEntity, uint32_t aSessionId
     m_actorBridge.SetActorCopy(aFormId, true);
     auto& interpolation = InterpolationSystem::Setup(m_world, aEntity);
     m_actorBridge.GetActorPosition(aFormId, interpolation.Position.x, interpolation.Position.y, interpolation.Position.z);
-    AnimationSystem::Setup(m_world, aEntity);
+    m_world.emplace_or_replace<RemoteAnimationComponent>(aEntity);
 }
 
 void CharacterService::OnActorAdded(const ActorAddedEvent& acEvent) noexcept

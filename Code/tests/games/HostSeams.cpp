@@ -53,7 +53,6 @@
 #include <crime/CrimeService.h>
 #include <items/InventoryService.h>
 #include <ports/IPlayerBridge.h>
-#include <animation/AnimationSystem.h>
 #include <Bridges/FaceGenSystem.h>
 #include <animation/LocalAnimationComponent.h>
 #include <animation/RemoteAnimationComponent.h>

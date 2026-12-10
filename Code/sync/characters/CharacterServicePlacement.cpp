@@ -29,7 +29,6 @@
 #include <movement/SnapshotAge.h>
 #include <movement/CopyStep.h>
 #include <movement/InterpolationSystem.h>
-#include <animation/AnimationSystem.h>
 
 #include <core/World.h>
 #include <core/SessionIds.h>

@@ -652,7 +652,7 @@ def is_close( a, b, tolerance=1.0):
 
 
 def refused_replays(lines, since):
-    """The copies' replayed actions their graph refused (AnimationSystem's line) at or after `since`:
+    """The copies' replayed actions their graph refused (CopyAnimation's line) at or after `since`:
     {(copy form id, event or action id): count}."""
     counts = collections.Counter()
     for line in lines:

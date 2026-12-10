@@ -34,7 +34,6 @@
 
 #include <movement/SnapshotAge.h>
 #include <movement/InterpolationSystem.h>
-#include <animation/AnimationSystem.h>
 
 #include <core/World.h>
 #include <core/SessionIds.h>

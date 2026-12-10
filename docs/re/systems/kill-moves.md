@@ -320,7 +320,7 @@ PerformAction 38949
      Func5 plays the victim's half
          on the victim's copy
   action sent, with its target ----------> copy of the attacker replays pa_...
-                                           (AnimationSystem::Update, game thread)
+                                           (CopyAnimation::Update, game thread)
                                            -> 32803: the real victim plays its half
 HitFrame on the attacker: a forwarded ---> DamageActorHealth: refused while the
 hit                                        kill move holds the victim
@@ -420,7 +420,7 @@ can slow the clock, so wall times can run longer than the clip's. An early death
 ## What broke kill moves
 
 Four faults, all from each game running its half of one pair. The first three are fixed by `ReplayState` rules, used by
-`AnimationSystem` and the fake's replay; the fourth by the hook on 78260.
+`CopyAnimation` and the fake's replay; the fourth by the hook on 78260.
 
 **1. The pair's other half came back.** The victim's game sends its half as an action, and the attacker's game replayed it
 on a copy already in that pair: by 32803 a second pair on two paired actors looks accepted and its graph event still goes out.

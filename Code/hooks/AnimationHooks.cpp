@@ -107,7 +107,7 @@ struct PerformAction : Hooks::Detour<38949>
             pExtension->ClashUntil = 0;
         if (cAfter.Record)
         {
-            // What this actor's graph last took, owner or copy (see AnimationSystem for replays).
+            // What this actor's graph last took, owner or copy (see copy/Animation for a copy).
             pExtension->LatestAnimation.Write(action);
             if (apAction->action->formID == 0x132AF)
                 pExtension->LatestWeapEquipAnimation.Write(action);
