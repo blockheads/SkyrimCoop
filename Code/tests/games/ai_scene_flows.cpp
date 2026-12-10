@@ -103,6 +103,7 @@ constexpr uint32_t kHod = 0x1348A, kMill = 0x71DFC, kMillBase = 0x71C47, kHodMar
 
 void MillGraphs(FakeEngine& aEngine)
 {
+    aEngine.Graph = FakeGraphRules{};
     aEngine.GraphTransitions = {{{"Sandbox", "IdleMillLoadStart"}, "MillLoad"}, {{"MillLoad", "IdleStop"}, "Sandbox"}};
     aEngine.StateOutputs = {{"MillLoad", "MillLogPileLoadStart"}};
     aEngine.FurnitureTransitions = {{{"Idle", "MillLogPileLoadStart"}, "Loading"}};
@@ -161,6 +162,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A copy working a furniture drives the furniture's
     MillGraphs(host);
     MillGraphs(guest);
     host.Actors.at(hod).GraphState = guest.Actors.at(cCopy).GraphState = "Sandbox";
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "Hod's copy is on its owner's stream");
 
     party.As(party.Host(), [&] { host.SitsIn(hod, kMill); });
     party.Until([&] { return guest.Actors.at(cCopy).LinkedFurniture == kMill; }, "Hod's copy is linked to the mill as Hod is",
@@ -192,6 +194,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A copy sitting in a furniture whose 3D loads afte
     MillGraphs(host);
     MillGraphs(guest);
     host.Actors.at(hod).GraphState = guest.Actors.at(cCopy).GraphState = "Sandbox";
+    party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "Hod's copy is on its owner's stream");
     guest.FurnitureUnloaded.insert(kMill); // the guest's mill still loading its 3D
 
     party.As(party.Host(), [&] { host.SitsIn(hod, kMill); });

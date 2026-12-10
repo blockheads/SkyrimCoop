@@ -1655,7 +1655,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         const uint32_t cFormId = acCopy.FormId();
         if (!Actors.contains(cFormId) ||
             !::ReplayState::TakesOwnerBodies(IsLyingInRagdoll(cFormId), KnockStateOf(cFormId), Actors.at(cFormId).InKillMove,
-                                             Actors.at(cFormId).Dead || PoseHeld(cFormId)))
+                                             Actors.at(cFormId).Dead || Actors.at(cFormId).KillQueued || PoseHeld(cFormId)))
             return;
         auto& actor = Actors.at(cFormId);
         // Actor::SetBodiesLayer's queued calls, as the engine runs them.

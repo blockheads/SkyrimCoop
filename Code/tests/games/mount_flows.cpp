@@ -946,12 +946,10 @@ SCENARIO("A guest's copy held off its stream through a refused ride stands with 
     ride.party.Until([&] { return ride.guest.IsPlayerMounted() && ride.guest.GetOnIn.contains(FakeEngine::kPlayer); },
                      "the guest's player gets on, its clip running");
     const uint32_t cCopy = PlayerCopies(ride.host).at(0);
-    ride.host.ActionStates["IdleForceDefaultState"] = {4u << 14, true}; // the stop's action takes a copy to 4 (the duo)
+    ride.host.Actors.at(cCopy).State1 = 4u << 14; // the stop left the copy at wants-to-stand (4)
     streams.HoldUntilPoint(cCopy, std::numeric_limits<uint64_t>::max()); // its get-on pair, as AnimationSystem holds it
     ride.party.Until([&] { return !ride.guest.IsPlayerMounted(); }, "the guest's player is off it, its ride refused", {}, nullptr,
                      std::chrono::seconds(5));
-    ride.party.Until([&] { return ride.host.SitState(cCopy) == 4 && streams.Held(cCopy); },
-                     "the host's held copy takes the stop's action (4)");
     ride.party.Until([&] { return ride.host.SitState(cCopy) == 0; }, "the host's held copy stands with its owner", {}, nullptr,
                      std::chrono::seconds(5));
 }

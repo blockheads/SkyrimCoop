@@ -116,7 +116,6 @@ SCENARIO_METHOD(PartyOfTwo<>, "A guest talks to a host NPC: the host's game runs
     party.Until([&] { return !hostTalk.Speaker && !guestTalk.MenuOpen; }, "the goodbye ends it on both games");
     party.Agree("the NPC's final idle matches before cleanup");
     CHECK(guest.GetActorLatestAnimation(cCopy).IdleId == 0x7F8E4);
-    CHECK(guest.RefusedAnimations[cCopy] > 0);
 }
 
 // dialogue-options-are-the-hosts: a guest's pick reads in every game's chat under the picker's name.

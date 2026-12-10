@@ -17,6 +17,8 @@ void FakeEngine::KillBesideGraph(uint32_t aFormId, const ActionEvent& acAction)
     actor.PoseHeldUntil = 0;
     const bool cWasDead = actor.Dead;
     actor.Dead = true;
+    if (!Graph)
+        actor.GraphUpdating = false; // no stream to play the death clip
     actor.InKillMove = false; // KillImpl 37896 clears flags2 0x4000
     actor.LatestAnimation = acAction;
     if (!cWasDead)
