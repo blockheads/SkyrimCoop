@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 LIMIT = 50  # 57 on feature/ownership 982a61cad; the reference hooks split (OnNotCopy) took 7
-SIDE_LIMIT = 635  # 690 on feature/ownership be30cd257; the perks, factions and name rows took 13; the hand-over and kill moves to sync/copy 25; the reference hooks split 7
+SIDE_LIMIT = 628  # 690 on feature/ownership be30cd257; the perks, factions and name rows took 13; the hand-over and kill moves to sync/copy 25; the reference hooks split 7
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")
