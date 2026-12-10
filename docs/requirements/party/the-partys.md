@@ -26,10 +26,12 @@ To the world, the party is one player. These are shared; whatever is not listed 
   once.
 - **R6. Crime.** One bounty per hold for all players: a crime by any player raises it, and every game says so.
   Whoever holds that crime against the player (the hold's guards, the victim, a witness) holds it against every
-  player. Paid, served or pardoned, it is cleared for all.
+  player. Paid, served or pardoned, it is cleared for all. An NPC's friendship is the party's too:
+  what a friend allows one player (its items, its bed) it allows every player.
 - **R7. A fight.** An NPC that fights one player is every player's enemy, whatever began it (a blow, a crime, a
-  script), until it leaves the fight. While any player is in a fight, every player is in combat. What counts kills
-  (a quest's "kill N") counts for every player who fought.
+  script), until it leaves the fight. While any player is in a fight, every player is in combat. The kill itself is
+  the killer's ([each player's own](each-players-own.md)); what counts kills (a quest's "kill N") counts it for
+  every player who fought.
 - **R8. What a player buys or rents** (a house, a room, a horse) is every player's to use: each sleeps in the bed,
   takes from the house's chests and rides the horse, and none of it is a crime.
 - **R9. What Skyrim gives its player one of, the party has one of.** One follower and one animal between them, not
