@@ -75,8 +75,3 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
 
 Not listed: how the engine queues clip file loads (63969, 63997) and what furniture does to an actor's capsule (40063).
 The first constrains how a game asks for clips, not what a player sees; the second is movement's.
-
-## Open questions
-
-- **How alike, how late?** No limit set: how it looks today is fine (2026-12-10; measured then, 150 to 300 ms behind
-  and a leaning NPC's hands 5 to 13 units off).

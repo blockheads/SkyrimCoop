@@ -14,8 +14,8 @@ Skyrim's own behaviour is the base (README, "The base"); these are only what pla
 - **R3. For the player touching it, physics is as in a single-player game.** What a player pushes, hits, carries,
   lets go or drags answers at once on that player's game and moves as far, as fast and as long as with nobody else
   playing. Nothing jumps, shakes, is put back or moves untouched. Another player's character counts as any actor.
-- **R4. One player moves an object at a time.** While a player pushes, carries or drags it, nobody else can take it
-  or push it; once that player is done, it is anyone's again.
+- **R4. One player moves an object at a time.** From a player's push, grab or drag until the object has come to
+  rest, nobody else can take it or push it; at rest it is anyone's again.
 - **R5. Arriving later shows the same world.** A player who joins, or comes to a place afterwards, sees every object
   and body where it lies for the others; after the host loads a save, every game has them as the save does.
 
@@ -67,12 +67,3 @@ All from `docs/re/systems/physics.md`.
 
 Not listed: the grab and the corpse drag themselves (40552, 40555: a dead actor only, by the bone under the
 crosshair), the let go (40557) and the fall's push at death (37896). Those are Skyrim's own behaviour, the base.
-
-## Open questions
-
-- **While it moves, how far may two games differ?** A player's own push answers at once (R3) and the object ends in
-  one place for all (R1); in between the games differ. No limit set: how it plays today is fine for now
-  (2026-12-10).
-- **A spell's or shout's blast:** Skyrim's push is random in each game (E4). Whose result stands is not set: how it
-  plays today is fine for now (2026-12-10).
-- **When is a player done with an object (R4)?** When it lets go, or when the object has come to rest?
