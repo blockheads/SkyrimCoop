@@ -24,6 +24,7 @@
 #include <scripts/HostPlayerNatives.h>
 #include <core/HostPlayers.h>
 #include <characters/HostRecords.h>
+#include <requests/HostBusy.h>
 #include <core/HostRouter.h>
 #include <join/HostSaveTransfer.h>
 #include <join/HostSession.h>
@@ -101,6 +102,7 @@ struct HostAuthority
     // A character left the session: its record goes.
     void ActorRemoved(uint32_t aId) noexcept
     {
+        m_busy.OnGone(aId);
         m_records.Forget(aId);
         m_death.Forget(aId);
         m_bodies.OnActorRemoved(aId);
@@ -130,6 +132,7 @@ private:
     HostSaveTransfer m_transfer;
     HostSession m_session;
     HostCharacters m_characters;
+    HostBusy m_busy;
     HostValues m_values;
     HostMovement m_movement;
     HostClock m_clock;

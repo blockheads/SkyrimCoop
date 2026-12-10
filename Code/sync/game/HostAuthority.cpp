@@ -18,6 +18,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_transfer(aNetwork, m_game)
     , m_session(m_router, aNetwork, m_players, m_characters, m_transfer, m_game)
     , m_characters(m_router, aNetwork, m_players, m_game)
+    , m_busy(m_router, m_players, m_characters)
     , m_values(m_router, m_characters)
     , m_movement(m_router, aNetwork, m_players, m_characters)
     , m_clock(m_router, aNetwork, m_players, m_game)
@@ -52,6 +53,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         .PlayerEntered = [this](ConnectionId_t aPlayer, uint32_t aId) { PlayerEntered(aPlayer, aId); },
         .ActorAnnounced = [this](uint32_t aId, const RecordParts& acRecord) { ActorAnnounced(aId, acRecord); },
         .ActorRemoved = [this](uint32_t aId) { ActorRemoved(aId); },
+        .CharactersSent = [this](ConnectionId_t aPlayer) { m_busy.SendAll(aPlayer); },
         .RecordOf = [this](uint32_t aId) { return RecordOf(aId); },
     });
     m_records.OnKept = [this](uint32_t aId, const RecordPart& acPart) {
@@ -99,6 +101,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         m_session.OnPlayerLeft(aConnection);
         m_playerNatives.OnPlayerLeft(aConnection);
         m_records.OnPlayerLeft(aConnection);
+        m_busy.OnPlayerLeft(aConnection);
         m_characters.OnPlayerLeft(aConnection);
         m_leash.OnPlayerLeft(aConnection);
         m_players.Remove(aConnection);

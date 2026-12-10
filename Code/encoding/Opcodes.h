@@ -82,7 +82,9 @@
     X(ObjectStateRequest)          \
     X(ConsoleCommandRequest) \
     X(ActorKillRequest) \
-    X(MountRequest)
+    X(MountRequest) \
+    X(BusyRequest) \
+    X(BusyEndRequest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -171,7 +173,9 @@
     X(NotifySaveWaiting) \
     X(NotifyCharacterChoices)      \
     X(NotifyItemGift) \
-    X(NotifyActorKill)
+    X(NotifyActorKill) \
+    X(NotifyBusy) \
+    X(NotifyBusyRefused)
 
 #define COOP_OPCODE(aName) k##aName,
 

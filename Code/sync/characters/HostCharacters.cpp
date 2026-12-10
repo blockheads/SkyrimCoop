@@ -218,6 +218,8 @@ void HostCharacters::SendPlayersMet(ConnectionId_t aPlayer) noexcept
     spdlog::info("HostCharacters: {:x} reached the party it was brought to: {} players' characters each way", aPlayer,
                  count);
     m_holds.SendHolds(aPlayer);
+    if (m_listeners.CharactersSent)
+        m_listeners.CharactersSent(aPlayer);
     m_rides.SendRides(aPlayer);
 }
 
@@ -330,6 +332,8 @@ void HostCharacters::SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOw
     }
     spdlog::info("HostCharacters: {} characters for the player who joined ({:x})", count, aPlayer);
     m_holds.SendHolds(aPlayer);
+    if (m_listeners.CharactersSent)
+        m_listeners.CharactersSent(aPlayer);
     m_rides.SendRides(aPlayer);
 }
 

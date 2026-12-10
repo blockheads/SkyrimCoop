@@ -47,6 +47,7 @@ struct HostCharacters
         std::function<void(ConnectionId_t aPlayer, uint32_t aId)> PlayerEntered;
         std::function<void(uint32_t aId, const RecordParts& acRecord)> ActorAnnounced;
         std::function<void(uint32_t aId)> ActorRemoved;
+        std::function<void(ConnectionId_t aPlayer)> CharactersSent;
         // A character's record as its owner last declared it.
         std::function<RecordParts(uint32_t aId)> RecordOf;
     };
