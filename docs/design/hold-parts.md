@@ -1,5 +1,8 @@
 # One hold (2026-12-09)
 
+> **Update (2026-12-10):** Kill moves no longer use a hold; they moved onto **Busy** (`HostBusy`, `BusyService`;
+> `docs/design/sync-kinds.md`). Rides still use the hold code below until they move in a later task.
+
 Built on `agent/keep-corpse`. It follows `ownership.md` and reopens none of its decisions: a body's own protocol
 (touch and number) stays, and hands still change only where a guest's game must answer at once (decision 10).
 

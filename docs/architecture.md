@@ -98,6 +98,7 @@ Two rules keep this simple:
 
 - `core` uses no feature. A feature may use `core` and, sparingly, another feature. Only `game` uses them all.
 - Something goes in `core` only when three or more features need it.
+- Shared protocol pieces by sync kind (`properties/`, `requests/`) and how features declare what they sync are in [sync-kinds.md](design/sync-kinds.md).
 
 ## How a message flows
 
