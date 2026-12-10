@@ -35,7 +35,6 @@
 #include <actorstate/ActorValueService.h>
 #include <actorstate/AiStateService.h>
 #include <actorstate/ActorStateService.h>
-#include <copy/Holds/HoldService.h>
 #include <copy/KillMoves.h>
 #include <animation/ActorStateRules.h>
 #include <core/CopyRecords.h>

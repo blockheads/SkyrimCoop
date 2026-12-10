@@ -51,32 +51,21 @@ inline Mods HostPlugins()
 }
 
 // What a game on the host's build, game and plugins sends to join.
-// A rider's get-on: a hold on its horse (HostCharacters' ride rule).
-inline HoldRequest RideHold(uint32_t aRider, uint32_t aMount)
+// A rider's get-on: Busy(kRide) on its rider and horse.
+inline BusyRequest RideBusy(uint32_t aRider, uint32_t aMount)
 {
-    HoldRequest hold;
-    hold.Kind = Payloads::Hold::kRide;
-    hold.ForId = aRider;
-    hold.Members = {{aMount, true}};
-    return hold;
+    BusyRequest req;
+    req.Kind = Payloads::Busy::kRide;
+    req.Starter = aRider;
+    req.Partner = aMount;
+    return req;
 }
 
-// A kill move: its attacker locked, its victim taken (an NPC) or locked (a player).
-inline HoldRequest KillMoveHold(uint32_t aAttacker, uint32_t aVictim, bool aVictimIsPlayer = false, uint64_t aTick = 0)
+inline BusyEndRequest RideEnded(uint32_t aRider)
 {
-    HoldRequest hold;
-    hold.Kind = 0xFF; // a hold kind with no feature rule
-    hold.ForId = aAttacker;
-    hold.Tick = aTick;
-    hold.Members = {{aAttacker, false}, {aVictim, !aVictimIsPlayer}};
-    return hold;
-}
-
-// Its holder lets a hold go.
-inline HoldEndRequest HoldEnded(uint32_t aHoldId)
-{
-    HoldEndRequest end;
-    end.HoldId = aHoldId;
+    BusyEndRequest end;
+    end.Kind = Payloads::Busy::kRide;
+    end.Starter = aRider;
     return end;
 }
 
@@ -486,16 +475,6 @@ private:
     HostNetwork m_network;
     HostAuthority m_authority;
 };
-
-// The host's answers to holds sent to aTo: NotifyHold with a reason is a refusal.
-inline std::vector<const NotifyHold*> HoldAnswers(const Session& acSession, ConnectionId_t aTo, bool aRefused)
-{
-    auto answers = acSession.SentTo<NotifyHold>(aTo);
-    std::erase_if(answers, [&](const NotifyHold* apHold) { return (apHold->Reason != Payloads::Hold::kNone) != aRefused; });
-    return answers;
-}
-inline std::vector<const NotifyHold*> Grants(const Session& acSession, ConnectionId_t aTo) { return HoldAnswers(acSession, aTo, false); }
-inline std::vector<const NotifyHold*> Refusals(const Session& acSession, ConnectionId_t aTo) { return HoldAnswers(acSession, aTo, true); }
 } // namespace HostAuthorityTest
 
 using namespace HostAuthorityTest;

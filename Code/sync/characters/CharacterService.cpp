@@ -3,7 +3,6 @@
 #include <animation/GraphStream.h>
 #include <characters/ActorPools.h>
 #include <characters/CharacterService.h>
-#include <copy/Holds/HoldService.h>
 #include <core/MainLoopTasks.h>
 #include <actorstate/ActorValueService.h>
 #include <core/TransportService.h>

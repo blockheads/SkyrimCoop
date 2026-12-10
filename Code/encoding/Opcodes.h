@@ -72,8 +72,6 @@
     X(UnboardRequest)               \
     X(RecordRequest)                \
     X(RecordAskRequest) \
-    X(HoldEndRequest) \
-    X(HoldRequest)                 \
     X(SummonRequest)                \
     X(BodyStatesRequest)            \
     X(WeatherRegionRequest)        \
@@ -164,8 +162,6 @@
     X(NotifyUnboard)               \
     X(NotifyRecord)                \
     X(NotifyRecordAsk) \
-    X(NotifyHoldEnd) \
-    X(NotifyHold) \
     X(NotifyStealthEye) \
     X(NotifyLeash)                 \
     X(NotifyBodyStates) \

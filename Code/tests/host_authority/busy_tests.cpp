@@ -197,13 +197,13 @@ TEST_CASE("Busy: late joiner receives live entries", "[HostAuthority][busy]")
     CHECK(cSent[0]->Set);
 }
 
-TEST_CASE("Busy: actor in a hold is refused as busy", "[HostAuthority][busy]")
+TEST_CASE("Busy: a ridden horse is refused as a kill move victim", "[HostAuthority][busy]")
 {
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
-    session.Receive(kPeer, RideHold(cPeerPlayer, cHorse));
+    session.Receive(kPeer, RideBusy(cPeerPlayer, cHorse));
     session.Outbox.clear();
 
     session.Receive(kOtherPeer, AskBusy(cOtherPlayer, cHorse, 700, 11));

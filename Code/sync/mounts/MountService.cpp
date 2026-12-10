@@ -2,8 +2,9 @@
 #include <animation/GraphStreamService.h>
 #include <mounts/MountService.h>
 #include <characters/CharacterService.h>
-#include <copy/Holds/HoldService.h>
 #include <core/TransportService.h>
+#include <movement/InterpolationComponent.h>
+#include <properties/BusyService.h>
 
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
@@ -55,15 +56,14 @@ MountService::MountService(World& aWorld, entt::dispatcher& aDispatcher, Transpo
     Listen<DismountEvent, &MountService::OnDismountEvent>(m_connections, aDispatcher, this);
     Listen<NotifyDismount, &MountService::OnNotifyDismount>(m_connections, aDispatcher, this);
     Listen<NotifyUnboard, &MountService::OnNotifyUnboard>(m_connections, aDispatcher, this);
+    Listen<BusyChangedEvent, &MountService::OnBusy>(m_connections, aDispatcher, this);
+    Listen<NotifyBusyRefused, &MountService::OnBusyRefused>(m_connections, aDispatcher, this);
 }
 
 uint32_t MountService::RiddenMount() const noexcept
 {
     const auto cRide = m_rides.find(m_characters.CharacterId());
-    if (cRide == m_rides.end())
-        return 0;
-    const auto cState = cRide->second.Held.GetState();
-    return cState == Hold::State::kPending || cState == Hold::State::kHeld ? cRide->second.MountId : 0;
+    return cRide != m_rides.end() ? cRide->second : 0;
 }
 
 bool MountService::IsPartyMount(uint32_t aSessionId) const noexcept
@@ -76,7 +76,6 @@ void MountService::ApplyDueRides() noexcept
     // Each due part waits again in ApplyRide; one whose record went is dropped.
     for (const uint32_t cId : std::exchange(m_dueRides, {}))
         m_world.ctx().at<CopyRecords>().ApplyAgain(cId, RecordKind::kRide);
-    RunRides();
     EndRefusedRide();
     // A driver held off our player's mount: linked once our player is off it.
     for (auto it = m_heldRides.begin(); it != m_heldRides.end();)
@@ -104,20 +103,59 @@ bool MountService::HoldsRideOn(uint32_t aMountId, uint32_t aMountFormId) const n
            (aMountFormId && m_actorBridge.GetActorMount(m_playerBridge.GetPlayerFormId()) == aMountFormId);
 }
 
-void MountService::RunRides() noexcept
+void MountService::OnBusy(const BusyChangedEvent& acEvent) noexcept
 {
-    std::erase_if(m_rides, [this](const auto& acRide) {
-        const auto& [cRiderId, cRide] = acRide;
-        const auto cState = cRide.Held.GetState();
-        if (cState == Hold::State::kRefused && cRiderId == m_characters.CharacterId())
+    if (acEvent.Entry.Kind != Payloads::Busy::kRide || acEvent.Actor != acEvent.Entry.Starter)
+        return;
+    const uint32_t cMountId = acEvent.Entry.With;
+    if (acEvent.Set)
+    {
+        const bool cMine = m_world.GetActorIndex().BySession<LocalComponent>(acEvent.Entry.Starter) != entt::null;
+        const bool cMoved = MoveMount(cMountId, cMine, true);
+        if (cMine && (!cMoved || !m_rides.contains(acEvent.Entry.Starter)))
         {
-            // Another player got on first: ours gets off once its get-on is over.
-            spdlog::info("Ride on {:X} refused: our player gets off", cRide.MountId);
-            m_refusedRide = true;
-            m_pairEnded = false;
+            m_rides.erase(acEvent.Entry.Starter);
+            if (m_transport.IsConnected())
+            {
+                BusyEndRequest end;
+                end.Kind = Payloads::Busy::kRide;
+                end.Starter = acEvent.Entry.Starter;
+                m_transport.Send(end);
+            }
         }
-        return cState == Hold::State::kRefused || cState == Hold::State::kEnded;
-    });
+        return;
+    }
+    (void)MoveMount(cMountId, m_world.IsHosting(), false);
+    m_rides.erase(acEvent.Entry.Starter);
+}
+
+void MountService::OnBusyRefused(const NotifyBusyRefused& acMessage) noexcept
+{
+    if (acMessage.Kind != Payloads::Busy::kRide)
+        return;
+    m_rides.erase(acMessage.Starter);
+    if (acMessage.Starter == m_characters.CharacterId())
+    {
+        spdlog::info("Ride on {:X} refused: our player gets off", acMessage.Partner);
+        m_refusedRide = true;
+        m_pairEnded = false;
+    }
+}
+
+bool MountService::MoveMount(uint32_t aMountId, bool aMine, bool aForRide) noexcept
+{
+    const entt::entity cEntity = m_world.GetActorIndex().BySession<FormIdComponent>(aMountId);
+    if (cEntity == entt::null)
+        return !aMine || !aForRide;
+    const uint32_t cFormId = m_world.get<FormIdComponent>(cEntity).Id;
+    const bool cWasMine = m_world.all_of<LocalComponent>(cEntity);
+    if (aMine)
+        return cWasMine || m_characters.TakeOwnership(cFormId, aMountId, cEntity, aForRide);
+    if (cWasMine)
+        m_characters.GiveUpOwnership(cEntity, aMountId, cFormId);
+    else if (auto* pInterpolation = m_world.try_get<InterpolationComponent>(cEntity))
+        pInterpolation->RestartTick = 0; // another owner's clock from here
+    return true;
 }
 
 void MountService::EndRefusedRide() noexcept
@@ -181,9 +219,7 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
     if (!cRider || !cRiderId || !cMountId)
         return;
     // A get-on the engine retried (37905 again, mounts.md), its ride asked for already: the other games seat its copy again.
-    const auto cRide = m_rides.find(*cRiderId);
-    const auto cAsked = cRide == m_rides.end() ? Hold::State::kEnded : cRide->second.Held.GetState();
-    if (cRide != m_rides.end() && cRide->second.MountId == *cMountId && (cAsked == Hold::State::kPending || cAsked == Hold::State::kHeld))
+    if (const auto cRide = m_rides.find(*cRiderId); cRide != m_rides.end() && cRide->second == *cMountId)
     {
         MountRequest again;
         again.RiderId = *cRiderId;
@@ -191,11 +227,15 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
         m_transport.Send(again);
         return;
     }
-    // A ride is a hold on its horse (HostRides' rule): granted, it is ours to simulate (HoldService). None: no session.
-    auto hold = m_world.ctx().at<HoldService>().Ask(Payloads::Hold::kRide, *cRider, m_world.GetTick(), {{*cMountId, true}});
-    if (hold.GetState() == Hold::State::kEnded)
+    if (!m_transport.IsConnected())
         return;
-    m_rides[*cRiderId] = {std::move(hold), *cMountId};
+    BusyRequest request;
+    request.Kind = Payloads::Busy::kRide;
+    request.Starter = *cRiderId;
+    request.Partner = *cMountId;
+    request.Tick = m_world.GetTick();
+    m_transport.Send(request);
+    m_rides[*cRiderId] = *cMountId;
     if (acEvent.RiderID == m_playerBridge.GetPlayerFormId())
     {
         m_refusedRide = false;
@@ -408,12 +448,15 @@ void MountService::OnDismountEvent(const DismountEvent& acEvent) noexcept
         return;
     DismountRequest request;
     request.RiderId = ride.key();
-    request.MountId = ride.mapped().MountId;
+    request.MountId = ride.mapped();
     request.Whereabouts = m_characters.ReadWhereabouts(m_characters.FormOfSession(request.MountId));
-    // The ride's end told, then its hold released (the extracted ride dropped): the horse is the host's again. Its
-    // unsent graph ops go first: releasing it drops them.
+    // The ride's end told, then Busy cleared: the horse is the host's again. Unsent graph ops go first.
     m_world.ctx().at<GraphStreamService>().Send();
     m_transport.Send(request);
+    BusyEndRequest end;
+    end.Kind = Payloads::Busy::kRide;
+    end.Starter = ride.key();
+    m_transport.Send(end);
 }
 
 void MountService::OnNotifyDismount(const NotifyDismount& acMessage) noexcept
@@ -448,9 +491,8 @@ void MountService::OnNotifyDismount(const NotifyDismount& acMessage) noexcept
         m_characters.PlaceAt(cMountFormId, acMessage.Whereabouts);
         m_actorBridge.ActorEndMountPair(cMountFormId);
     }
-    // A held ride of ours the host ended (its rider removed): the host takes the horse back itself.
-    if (const auto cRide = m_rides.find(acMessage.RiderId);
-        cRide != m_rides.end() && cRide->second.MountId == acMessage.MountId && cRide->second.Held.GetState() == Hold::State::kHeld)
+    // A ride of ours the host ended (its rider removed): the host takes the horse back itself.
+    if (const auto cRide = m_rides.find(acMessage.RiderId); cRide != m_rides.end() && cRide->second == acMessage.MountId)
         m_rides.erase(cRide);
     // Our player's ride ended by the host's word with our player still on it (this game could not take the horse:
     // HostHolds::OnEnded): off it too. Off already in a dismount of its own.

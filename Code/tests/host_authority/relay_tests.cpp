@@ -802,7 +802,7 @@ TEST_CASE("A trap's contact and hit on a guest's ridden horse go by its rider's 
     CHECK(session.TrapsTouched.empty());
     CHECK(session.Outbox.empty());
 
-    session.Receive(kPeer, RideHold(session.Character(kPeer), cHorse));
+    session.Receive(kPeer, RideBusy(session.Character(kPeer), cHorse));
     session.Outbox.clear();
     session.Receive(kOtherPeer, contact);
     CHECK(session.TrapsTouched.empty());

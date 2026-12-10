@@ -13,14 +13,6 @@
 #include <Values/Tints.h>
 #include <Values/Vector3_NetQuantize.h>
 
-struct HoldMember
-{
-    bool operator==(const HoldMember&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(ActorId, Take); }
-    uint32_t ActorId{};
-    bool Take{};
-};
-
 namespace Payloads
 {
 // An actor's display name, when the host's game changed it (a quest alias's name set or cleared).
@@ -33,43 +25,6 @@ struct ActorName
     std::string Name;
 };
 
-// An action's hold on the actors it involves (HostHolds; one-simulator.md, "Action holds"): the host grants all or
-// none. A taken member is the holder's game's until given back; a locked one keeps its owner, busy meanwhile.
-struct Hold
-{
-    bool operator==(const Hold&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(HoldId, Kind, Reason, ForId, Tick, Wire::List(Members, kMaxMembers)); }
-
-    enum Kind : uint8_t
-    {
-        kRide, // a rider's get-on: its horse taken
-    };
-    enum Refusal : uint8_t
-    {
-        kNone,
-        kHeld,       // a member is in another hold (crossed kill moves, two riders): a kill move drops its blow
-        kCannotTake, // its kind's rule (a victim dead or frozen) or a summon: a kill move swings plainly (42350)
-        kNotOwner,   // sender does not own the acting actor, or named no members: sent to the sender only
-    };
-
-    uint32_t HoldId{}; // the host's, granted
-    uint8_t Kind{};
-    uint8_t Reason{}; // a refusal's
-    uint32_t ForId{}; // the acting actor (a rider, a kill move's attacker), its owner's game the holder
-    uint64_t Tick{};  // the action's
-    std::vector<HoldMember> Members;
-    static constexpr uint64_t kMaxMembers = 16;
-};
-
-// A hold over, every member back at once (a native travel's implicit dismount too): every game knows them by its
-// grant. One that died meanwhile died on its holder's game, as any actor a game owns: its death went out as an owner's.
-struct HoldEnd
-{
-    bool operator==(const HoldEnd&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(HoldId); }
-    uint32_t HoldId{};
-};
-
 // One player at a time with an actor (HostBusy, BusyService): "may I?" is a request; "yes" is set on both actors
 // and heard by every game; "no" goes to the asker only.
 struct Busy
@@ -80,12 +35,13 @@ struct Busy
     enum Kind : uint8_t
     {
         kKillMove,
+        kRide,
     };
     enum Refusal : uint8_t
     {
         kNone,
-        kBusy,       // either actor is already busy in this kind, or in a hold
-        kCannotPair, // the kind's own rule refused it (victim dead or cannot pair)
+        kBusy,       // either actor is already busy
+        kCannotPair, // the kind's own rule refused it (victim dead or cannot pair, invalid mount)
         kNotOwner,   // the asker does not own Starter
     };
 
@@ -279,14 +235,6 @@ struct RespawnRequest
 } // namespace Payloads
 
 struct NotifyActorName final : MessageOf<Payloads::ActorName, kNotifyActorName> {};
-// An action's hold (HostHolds: a ride, a kill move); NotifyHold: granted, to every game (the holder takes its taken
-// members); NotifyHoldRefused: to every game, its holder ends the action.
-struct HoldRequest final : MessageOf<Payloads::Hold, kHoldRequest> {};
-struct NotifyHold final : MessageOf<Payloads::Hold, kNotifyHold> {};
-// Its holder lets the hold go; NotifyHoldEnd: to every game, also when the host ends one itself (its holder left,
-// a member gone). The host's game takes a taken member back at once.
-struct HoldEndRequest final : MessageOf<Payloads::HoldEnd, kHoldEndRequest> {};
-struct NotifyHoldEnd final : MessageOf<Payloads::HoldEnd, kNotifyHoldEnd> {};
 struct BusyRequest final : MessageOf<Payloads::BusyAsk, kBusyRequest> {};
 struct BusyEndRequest final : MessageOf<Payloads::BusyEnd, kBusyEndRequest> {};
 struct NotifyBusy final : MessageOf<Payloads::Busy, kNotifyBusy> {};

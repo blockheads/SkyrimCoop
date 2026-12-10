@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include <copy/Holds/Hold.h>
 #include <core/Listen.h>
 #include <NoCopyMove.h>
 #include <Messages/MountMessages.h>
@@ -19,6 +18,8 @@ class IPlayerBridge;
 struct World;
 struct TransportService;
 struct CharacterService;
+struct BusyChangedEvent;
+struct NotifyBusyRefused;
 struct MountEvent;
 struct DismountEvent;
 struct BoardEvent;
@@ -75,8 +76,9 @@ private:
     void KeepMount(uint32_t aFormId) noexcept;
     void ReleaseMount(uint32_t aFormId) noexcept;
     void LeaveBoard() noexcept;
-    // Our rides the host refused or ended leave; our player off a refused one.
-    void RunRides() noexcept;
+    void OnBusy(const BusyChangedEvent& acEvent) noexcept;
+    void OnBusyRefused(const NotifyBusyRefused& acMessage) noexcept;
+    [[nodiscard]] bool MoveMount(uint32_t aMountId, bool aMine, bool aForRide) noexcept;
     std::vector<uint32_t> ApplyRide(uint32_t aId, const std::string& acBytes) noexcept;
     // Our player off a ride the host refused or ended, once its get-on is over.
     // Our player's own ride on that mount still runs: a copy's link onto it waits (m_heldRides).
@@ -97,13 +99,8 @@ private:
     uint32_t m_boardingMount{}; // session id: asked the host for a seat on it
     bool m_refusedRide{};       // our player's ride the host refused or ended: off once its get-on is over
     bool m_pairEnded{};         // that ride's get-on pair ended by hand (PlayerEndsMountPair)
-    // Each ride of a rider this game simulates (our player, the host's NPCs): its hold on the horse.
-    struct Ride
-    {
-        Hold Held;
-        uint32_t MountId{};
-    };
-    std::unordered_map<uint32_t, Ride> m_rides; // by rider session id
+    // Each ride of a rider this game simulates (our player, the host's NPCs): rider -> mount session id.
+    std::unordered_map<uint32_t, uint32_t> m_rides;
     std::unordered_map<uint32_t, uint32_t> m_drivers; // mount -> its driver, session ids
     std::unordered_map<uint32_t, uint32_t> m_heldRides; // mount -> a copy driver held off it while our player is on it
     std::unordered_set<uint32_t> m_dueRides; // session ids: a Ride part waiting for its copy's stream

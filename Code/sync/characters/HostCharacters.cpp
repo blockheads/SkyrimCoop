@@ -21,8 +21,7 @@ HostCharacters::HostCharacters(HostRouter& aRouter, HostNetwork& aNetwork, const
     : m_network(aNetwork)
     , m_players(acPlayers)
     , m_game(acGame)
-    , m_holds(aRouter, acPlayers, *this, acGame)
-    , m_rides(aRouter, aNetwork, acPlayers, *this, m_holds)
+    , m_rides(aRouter, aNetwork, acPlayers, *this)
     , m_arrivals(aRouter, aNetwork, acPlayers, *this)
 {
     aRouter.On(*this, &HostCharacters::OnAnnounceCharacter);
@@ -158,6 +157,11 @@ void HostCharacters::OnActiveEffects(const ActiveEffectsRequest& acRequest, Conn
     m_players.SendToOthers(notify, aSender);
 }
 
+bool HostCharacters::CanTake(uint32_t aSessionId) const noexcept
+{
+    return !m_game.Holdable || m_game.Holdable(aSessionId);
+}
+
 bool HostCharacters::SetOwner(uint32_t aSessionId, ConnectionId_t aTo) noexcept
 {
     const auto cCharacter = m_characters.find(aSessionId);
@@ -174,8 +178,6 @@ void HostCharacters::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
         if (cCharacter.Owner == aPlayer && cCharacter.PlayerRecord)
             owned.push_back(cSessionId);
     m_rides.PlayerLeft(aPlayer, cRider);
-    // Anything else it still holds (a kill move's partner) is the host's again.
-    m_holds.OnPlayerLeft(aPlayer);
     for (const uint32_t cSessionId : owned)
         RemoveCharacter(cSessionId);
 }
@@ -217,7 +219,6 @@ void HostCharacters::SendPlayersMet(ConnectionId_t aPlayer) noexcept
             }
     spdlog::info("HostCharacters: {:x} reached the party it was brought to: {} players' characters each way", aPlayer,
                  count);
-    m_holds.SendHolds(aPlayer);
     if (m_listeners.CharactersSent)
         m_listeners.CharactersSent(aPlayer);
     m_rides.SendRides(aPlayer);
@@ -319,10 +320,10 @@ void HostCharacters::SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOw
     size_t count = SendHostSpawns(aPlayer, aOwnSessionId);
     for (const auto& [cSessionId, cCharacter] : m_characters)
     {
-        // A held actor: the host's own spawns lack it.
-        const bool cHeld = m_holds.HolderOf(cSessionId);
+        // A ridden mount: the host's own spawns lack it.
+        const bool cRidden = cCharacter.Seats.Rider != 0;
         if (cSessionId == aOwnSessionId || cCharacter.Owner == cHost ||
-            !(cCharacter.PlayerRecord || cHeld) || !m_arrivals.WithHost(cCharacter.Owner))
+            !(cCharacter.PlayerRecord || cRidden) || !m_arrivals.WithHost(cCharacter.Owner))
             continue;
         if (const auto cSpawn = BuildSpawn(cSessionId))
         {
@@ -331,7 +332,6 @@ void HostCharacters::SendExistingCharacters(ConnectionId_t aPlayer, uint32_t aOw
         }
     }
     spdlog::info("HostCharacters: {} characters for the player who joined ({:x})", count, aPlayer);
-    m_holds.SendHolds(aPlayer);
     if (m_listeners.CharactersSent)
         m_listeners.CharactersSent(aPlayer);
     m_rides.SendRides(aPlayer);
@@ -349,7 +349,6 @@ void HostCharacters::RemoveCharacter(uint32_t aSessionId, const ActorWhereabouts
     m_players.SendToOthers(notify, it->second.Owner, Net::kReliable);
 
     m_characters.erase(it);
-    m_holds.Release(aSessionId);
     m_listeners.ActorRemoved(aSessionId);
     m_rides.Removed(aSessionId);
 }

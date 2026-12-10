@@ -1,7 +1,6 @@
 #include <requests/HostBusy.h>
 
 #include <characters/HostCharacters.h>
-#include <copy/Holds/HostHolds.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
 
@@ -42,6 +41,12 @@ void HostBusy::OnAsk(const BusyRequest& acRequest, ConnectionId_t aSender) noexc
     Set(acRequest, aSender);
 }
 
+bool HostBusy::IsBusy(uint32_t aActor) const noexcept
+{
+    const auto cIt = m_entries.lower_bound({aActor, 0});
+    return cIt != m_entries.end() && cIt->first.first == aActor;
+}
+
 uint8_t HostBusy::WhyNot(const BusyRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
     if (m_characters.OwnerOf(acRequest.Starter) != aSender)
@@ -50,9 +55,7 @@ uint8_t HostBusy::WhyNot(const BusyRequest& acRequest, ConnectionId_t aSender) c
         return Payloads::Busy::kBusy;
     if (!m_characters.OwnerOf(acRequest.Partner))
         return Payloads::Busy::kCannotPair;
-    if (m_entries.contains({acRequest.Starter, acRequest.Kind}) || m_entries.contains({acRequest.Partner, acRequest.Kind}))
-        return Payloads::Busy::kBusy;
-    if (m_characters.Holds().HolderOf(acRequest.Starter) != 0 || m_characters.Holds().HolderOf(acRequest.Partner) != 0)
+    if (IsBusy(acRequest.Starter) || IsBusy(acRequest.Partner))
         return Payloads::Busy::kBusy;
     if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second)
         return cRule->second(acRequest);
@@ -75,6 +78,8 @@ void HostBusy::Set(const BusyRequest& acRequest, ConnectionId_t aSender) noexcep
     notify.Set = true;
     notify.Action = acRequest.Action;
     m_players.SendToAll(notify);
+    if (const auto cHook = m_onSet.find(acRequest.Kind); cHook != m_onSet.end() && cHook->second)
+        cHook->second(acRequest, aSender);
 }
 
 void HostBusy::Clear(uint32_t aStarter, uint32_t aPartner, uint8_t aKind, uint64_t aTick) noexcept
@@ -89,6 +94,18 @@ void HostBusy::Clear(uint32_t aStarter, uint32_t aPartner, uint8_t aKind, uint64
     notify.Tick = aTick;
     notify.Set = false;
     m_players.SendToAll(notify);
+    if (const auto cHook = m_onClear.find(aKind); cHook != m_onClear.end() && cHook->second)
+        cHook->second(aStarter, aPartner);
+}
+
+void HostBusy::Release(uint32_t aActor, uint8_t aKind) noexcept
+{
+    const auto cIt = m_entries.find({aActor, aKind});
+    if (cIt == m_entries.end())
+        return;
+    const Entry cEntry = cIt->second;
+    const uint32_t cPartner = cEntry.Starter == aActor ? cEntry.With : aActor;
+    Clear(cEntry.Starter, cPartner, aKind, cEntry.Tick);
 }
 
 void HostBusy::OnEnd(const BusyEndRequest& acRequest, ConnectionId_t aSender) noexcept

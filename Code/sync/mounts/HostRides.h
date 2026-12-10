@@ -14,8 +14,8 @@
 #include <cstdint>
 #include <vector>
 
+struct HostBusy;
 struct HostCharacters;
-struct HostHolds;
 struct HostNetwork;
 struct HostPlayers;
 struct HostRouter;
@@ -35,11 +35,12 @@ struct HostRides
 {
     using ConnectionId_t = Net::ConnectionId_t;
 
-    // Registers its rules with aRouter, and the ride's hold rule with aHolds.
-    HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostHolds& aHolds) noexcept;
+    HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept;
 
     ~HostRides() noexcept = default;
     NO_COPY_MOVE(HostRides);
+
+    void BindBusy(HostBusy& aBusy) noexcept;
 
     // A rider's Ride part (RidePart) names a horse the host gave it a seat on (OnBoard), or none.
     [[nodiscard]] bool RideGranted(uint32_t aRider, const RecordPart& acPart) const noexcept;
@@ -64,6 +65,6 @@ private:
     HostNetwork& m_network;
     const HostPlayers& m_players;
     HostCharacters& m_characters;
-    HostHolds& m_holds;
+    HostBusy* m_pBusy{};
     std::unordered_map<uint32_t, ActorWhereabouts> m_left; // mount -> where its rider's game left it, until its ride ends
 };

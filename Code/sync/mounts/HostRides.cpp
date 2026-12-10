@@ -1,10 +1,10 @@
 #include <mounts/HostRides.h>
 
 #include <characters/HostCharacters.h>
-#include <copy/Holds/HostHolds.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
+#include <requests/HostBusy.h>
 
 #include <Messages/CharacterMessages.h>
 #include <Messages/MountMessages.h>
@@ -14,38 +14,44 @@
 #include <algorithm>
 #include <utility>
 
-HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters, HostHolds& aHolds) noexcept
+HostRides::HostRides(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, HostCharacters& aCharacters) noexcept
     : m_network(aNetwork)
     , m_players(acPlayers)
     , m_characters(aCharacters)
-    , m_holds(aHolds)
 {
     aRouter.On(*this, &HostRides::OnMount);
     aRouter.On(*this, &HostRides::OnDismount);
     aRouter.On(*this, &HostRides::OnBoard);
     aRouter.On(*this, &HostRides::OnUnboard);
-    // A ride is a hold on its horse (its rider's game simulates it, its movement the rider's input); every game hears
-    // who rides it. A hold that ends with its rider still marked (its game could not take the horse) ends the ride.
-    m_holds.SetRule(Payloads::Hold::kRide, {
-        .Allows = [this](const Payloads::Hold& acHold) {
-            const uint32_t cMountId = acHold.Members[0].ActorId;
-            return acHold.Members.size() == 1 && m_characters.SeatsOf(cMountId) &&
-                   !m_characters.PlayerRecordOf(cMountId, m_characters.OwnerOf(cMountId));
-        },
-        .Granted = [this](const Payloads::Hold& acHold, ConnectionId_t aTo) {
-            const uint32_t cMountId = acHold.Members[0].ActorId;
-            m_characters.SeatsOf(cMountId)->Rider = acHold.ForId;
-            NotifyMount notify;
-            notify.RiderId = acHold.ForId;
-            notify.MountId = cMountId;
-            spdlog::info("HostRides: {:x} rides {:x}, which is its game's now", aTo, cMountId);
-            m_players.SendToOthers(notify, aTo); // its rider's game knows
-        },
-        .Ended = [this](const Payloads::Hold& acHold) {
-            const uint32_t cMountId = acHold.Members.empty() ? 0 : acHold.Members[0].ActorId;
-            if (const RideSeats* cpSeats = m_characters.SeatsOf(cMountId); cpSeats && cpSeats->Rider == acHold.ForId)
-                EndRide(cMountId, acHold.ForId, false);
-        },
+}
+
+void HostRides::BindBusy(HostBusy& aBusy) noexcept
+{
+    m_pBusy = &aBusy;
+    // A ride is Busy(kRide) on its rider and horse: on grant, the rider's game owns the horse; on clear, the host does.
+    aBusy.Judge(Payloads::Busy::kRide, [this](const BusyRequest& acRequest) -> uint8_t {
+        const uint32_t cMountId = acRequest.Partner;
+        const bool cSameOwner = m_characters.OwnerOf(cMountId) == m_characters.OwnerOf(acRequest.Starter);
+        const bool cOk = m_characters.SeatsOf(cMountId) &&
+                         !m_characters.PlayerRecordOf(cMountId, m_characters.OwnerOf(cMountId)) &&
+                         (cSameOwner || m_characters.CanTake(cMountId));
+        return cOk ? Payloads::Busy::kNone : Payloads::Busy::kCannotPair;
+    });
+    aBusy.OnSet(Payloads::Busy::kRide, [this](const BusyRequest& acRequest, ConnectionId_t aTo) {
+        const uint32_t cMountId = acRequest.Partner;
+        m_characters.SetOwner(cMountId, aTo);
+        if (RideSeats* pSeats = m_characters.SeatsOf(cMountId))
+            pSeats->Rider = acRequest.Starter;
+        NotifyMount notify;
+        notify.RiderId = acRequest.Starter;
+        notify.MountId = cMountId;
+        spdlog::info("HostRides: {:x} rides {:x}, which is its game's now", aTo, cMountId);
+        m_players.SendToOthers(notify, aTo); // its rider's game knows
+    });
+    aBusy.OnClear(Payloads::Busy::kRide, [this](uint32_t aStarter, uint32_t aMountId) {
+        m_characters.SetOwner(aMountId, m_players.Host());
+        if (const RideSeats* cpSeats = m_characters.SeatsOf(aMountId); cpSeats && cpSeats->Rider == aStarter)
+            EndRide(aMountId, aStarter, false);
     });
 }
 
@@ -128,8 +134,8 @@ void HostRides::EndRide(uint32_t aMountId, uint32_t aRiderId, bool aRelease) noe
     // an unboard (a copy left linked reads the horse freed once it is deleted: mounts.md).
     for (const uint32_t cPassenger : cPassengers)
         SendUnboard(cPassenger, aMountId, m_characters.OwnerOf(cPassenger));
-    if (aRelease)
-        m_holds.Release(aMountId);
+    if (aRelease && m_pBusy)
+        m_pBusy->Release(aMountId, Payloads::Busy::kRide);
 }
 
 void HostRides::SendRides(ConnectionId_t aPlayer) const noexcept

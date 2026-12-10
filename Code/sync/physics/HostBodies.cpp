@@ -65,9 +65,8 @@ bool HostBodies::MayClaim(const BodyKey& acKey, ConnectionId_t aSender) const no
         return !(m_game.IsKeyframed && m_game.IsKeyframed(acKey));
     }
     // Its owner's ragdoll; a corpse, anyone's to drag (40555 grabs any dead actor); the victim of a kill move the
-    // sender started (or a held actor: rides).
+    // sender started.
     return m_characters.OwnerOf(acKey.Actor) == aSender || (m_game.IsDead && m_game.IsDead(acKey.Actor)) ||
-           m_characters.Holds().HolderOf(acKey.Actor) == aSender ||
            m_busy.PartnerOf(acKey.Actor, Payloads::Busy::kKillMove) == aSender;
 }
 
