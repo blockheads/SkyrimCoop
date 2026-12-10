@@ -1,0 +1,22 @@
+time	op	id	rva	item
+2026-12-10T04:51:45Z	read	32803	0x54fac0	{"name": "BGSSynchronizedAnimationManager::StartPair"}
+2026-12-10T04:51:51Z	read		0x6b64f4	{"name": "Actor::ModifyAnimationUpdateData"}
+2026-12-10T04:51:56Z	read	32847	0x551e40	{"name": "Character::sub_32847"}
+2026-12-10T04:51:57Z	read	32807	0x5502e0	{"name": "sub_1405502E0"}
+2026-12-10T04:51:57Z	read	52714	0x988600	{"name": "sub_140988600"}
+2026-12-10T04:51:58Z	read	52719	0x988e30	{"name": "sub_140988E30"}
+2026-12-10T04:52:11Z	read	42367	0x7b0010	{"name": "PlayerControls::sub_42367"}
+2026-12-10T04:52:12Z	read	40444	0x744320	{"name": "Actor::sub_40444"}
+2026-12-10T04:52:13Z	name	32847	0x551e40	{"addr": "0x140551e40", "name": "Actor::EnterPairedSim"}
+2026-12-10T04:52:13Z	name	32807	0x5502e0	{"addr": "0x1405502e0", "name": "BGSSynchronizedAnimationManager::PrintInstances"}
+2026-12-10T04:52:13Z	name	52714	0x988600	{"addr": "0x140988600", "name": "OpenPauseMenuIfAllowed_52714"}
+2026-12-10T04:52:13Z	name	52719	0x988e30	{"addr": "0x140988e30", "name": "CanOpenPauseMenu_52719"}
+2026-12-10T04:52:24Z	comment	32847	0x551e40	{"addr": "0x140551e40", "comment": "Called by StartPair 32803 on each Character once both halves are added and laid out. Sets Actor+0x204 0x800000 (the 'in a paired animation' flag: ModifyAnimationUpdateData 38054 then picks graph update mode 3), the character controller's +0x218 0x20000, and, when the actor is not in a sit/sleep state, bit 0x8000 on its collision filter when the layer is 0x1E (char controller). What a pair's instance gives a real actor beyond its clip. docs/re/systems/kill-moves.md"}
+2026-12-10T04:52:24Z	comment	32807	0x5502e0	{"addr": "0x1405502e0", "comment": "Console/debug dump of the live synchronized animation instances ('No Synchronized Animations currently active!'). Not on the kill move path."}
+2026-12-10T04:52:24Z	comment	52714	0x988600	{"addr": "0x140988600", "comment": "Opens a pause-type menu for the player unless VATS is on, the player is in a synchronized animation instance (IsInInstance), or the camera is in its furniture state. Shows that being in a pair's instance, not the clip, is what blocks the player's menus. Not on the kill move path itself."}
+2026-12-10T04:52:24Z	comment	52719	0x988e30	{"addr": "0x140988e30", "comment": "Predicate of 52714: menus allowed only when the player is not in a synchronized animation instance (IsInInstance), not in VATS, camera not in the furniture state."}
+2026-12-10T04:52:24Z	comment	42367	0x7b0010	{"addr": "0x1407b0010", "comment": "A PlayerControls permission check: false while the player is in a synchronized animation instance (IsInInstance), in VATS mode 4, or in certain actor states. With 52719, 40444, PlayerControls::ProcessEvent and PlayerCharacter::Update: the engine keys the player's lockout during a pair on instance membership, not on the clip or the kill move flag."}
+2026-12-10T04:52:24Z	comment	40444	0x744320	{"addr": "0x140744320", "comment": "The player's fast travel permission (HUD refusals: enemies near, over-encumbered, taking damage, in the air, from this location). Also refused while knocked down or in a synchronized animation instance (IsInInstance). Not on the kill move path."}
+2026-12-10T04:52:24Z	read	39002	0x6e1ca0	{"name": "coop_sub_14063CAA0"}
+2026-12-10T04:52:41Z	name	39002	0x6e1ca0	{"addr": "0x1406e1ca0", "name": "ActorMayPerformAction_39002"}
+2026-12-10T04:52:44Z	comment	39002	0x6e1ca0	{"addr": "0x1406e1ca0", "comment": "An action's check against its actor's state (a2: TESActionData, actor +8, action +0x18). Refuses (returns 0, graph effects still applied through ApplyActionGraphEffects) for: an actor in ragdoll unless the action is default object 106/107/108/110 (the get-up family); an actor whose graph bool at FixedStrings+0x578 is set AND that is in a synchronized animation instance (IsInInstance): a real actor inside a pair's instance takes no other action, so its own AI or input cannot break the pair. A half played as a lone clip outside an instance has no such guard. Then per-action refusals (sprint/stamina, sneak, bow, mount). docs/re/systems/kill-moves.md"}

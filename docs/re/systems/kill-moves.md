@@ -360,6 +360,18 @@ death action
 - **32803 (the pair's start).** If either actor is already in an instance, it does not start one: when both are in the
   same instance it returns true, as if this were that pair. Replaying a second pair there plays a second clip into the
   first, which ends both clips.
+- **What a pair's instance gives a real actor that a lone clip does not (read 2026-12-09).** A half plays alone
+  outside an instance (the default scene, above): two copies take a pair that way. In an instance:
+  - `StartPair` (32803) lays both out at their marks (32792), calls `Actor::EnterPairedSim` (32847) on each
+    (`Actor+0x204` 0x800000, the controller's `+0x218` 0x20000, bit 0x8000 on a layer-0x1E collision filter), binds
+    both generators to the instance's scene (32783), then plays the target's half (41557).
+  - An action's state check (39002) refuses every other action for an actor that is in an instance with its graph's
+    synced bool set: its own AI or input cannot break the pair. A lone clip has no such guard.
+  - The player's lockout is keyed on `IsInInstance`, not on the clip or the kill move flag: controls
+    (`PlayerControls::ProcessEvent`, 42367), menus (52714, 52719), saving (`BGSSaveLoadManager::Save_Impl`), fast travel
+    (40444), the kill camera (`VATS::UpdateKillCam`), `PlayerCharacter::Update`.
+  - So on the game that owns one of the two actors the pair is a real instance, started by one call. That is the one
+    case a copy leaves its stream for; it needs no general action replay.
 - **32782** refuses an actor in ragdoll, knocked down, or a player under VATS slowdown, and one whose graph has no such
   synchronized clip.
 - **32792** sweeps each supporting actor to its mark (`bhkCharacterController::TryMoveTo` 78260, a linear cast) and
@@ -384,7 +396,8 @@ death action
 `::RemapClipEvents` 63060 (`2_` events to the partner), `::GetClipRootTransform` 63058;
 `BSRagdollContactListenerModifier::contactPointCallback` 63092, `::Modify` 63091, `::AddListeners` 63093, `::Activate` 63088,
 `::Deactivate` 63089;
-`Character::EndKillMove` 38614. Each has a comment in the database. Added 2026-11-28: `Actor::EnterPairedSim` 32847,
+`Character::EndKillMove` 38614. Each has a comment in the database. Added 2026-12-09: `ActorMayPerformAction_39002`,
+`BGSSynchronizedAnimationManager::PrintInstances` 32807, `OpenPauseMenuIfAllowed_52714`, `CanOpenPauseMenu_52719`; comments on 42367 and 40444. Added 2026-11-28: `Actor::EnterPairedSim` 32847,
 `bhkBlendCollisionObject::SetMotionType` 78912, `::UpdateBoneFromBody` 78910, `BShkbAnimationGraph::WritePoseToBoneNodes`. Added 2026-11-22: `ActorProcess::IsKillQueued` 40011,
 `ActorProcess::SetKillQueued` 40012, `Actor::DeferKill` 38617, `Character::PlayRagdollInstant` 37186,
 `IAnimationGraphManagerHolder::HasRagdoll` 38085, `::SetRagdollMotionType` 38084, and their visitors.
