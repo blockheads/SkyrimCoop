@@ -10,52 +10,34 @@ dialogue and its cutscenes are dialogue's, the items a quest gives or counts are
 is physics', who exists is actors', a trap's blow is combat's and its flames magic's.
 
 - **R1. There is one story, and every game shows it.** Which quests run, their stages, objectives and markers, who
-  fills each role (a radiant quest's picks too), done or failed: the same on every game, in its journal as each
-  stage is set. A joiner has it as it stands, nothing announced again. The map's custom marker is the party's one.
+  fills each role, done or failed: the same on every game, in its journal as each stage is set. What the story puts
+  on the screen (a notification, a message box, a fade) every game shows; a box with choices is the host's to answer.
 - **R2. Any player's deed is the player's.** What Skyrim waits for its player to do counts whichever player does it,
-  once, in the one world: a kill, a hit, a lever pulled, a step on a plate or into a trigger, an item taken or
-  handed in, a place reached, a thing crafted, a stage a player's own item sets.
-- **R3. To a script, "the player" is the player who set it off.** What it then takes from, gives to, casts at,
-  measures or moves is that player and no other: the statue fires at who walked in, the altar takes the sword of who
-  offered it. A script nobody set off (a quest's timer) asks the party: the nearest player, any player seen.
+  once: a kill, a lever pulled, a step into a trigger, an item taken, a place reached. A trap, a puzzle or a trigger
+  works for whichever player is at it, also with the host's player far away.
+- **R3. To a script, "the player" is the player who set it off.** What it then takes from, gives to, casts at or
+  moves is that player and no other. A script nobody set off (a quest's timer) asks the party.
 - **R4. A script's work is done once.** However many games play, what a world script does (a stage set, an actor
-  placed, a door opened, a spell cast) happens once and is the same for all. A script on one player's own body or
-  screen (an effect on it, its beast form, a mod's menu) works for that player alone, as when playing alone.
-- **R5. Every game has the world in the same state,** whatever changed it (a player, a script, an NPC): a door, a
-  lock and its level, a lever's, chain's or puzzle ring's pose, a lid, a picked plant, a cut web, a reference
-  enabled, disabled, moved or animated, a global variable. One use is one change; who joins or comes later finds it so.
-- **R6. The world answers a guest as it answers the host.** A trap, a puzzle, a word wall or a trigger works for
-  whichever player is at it, each time, also with the host's player far away or looking elsewhere. A trap, a statue
-  or a hazard hurts the player in it, whoever set it off.
-- **R7. What the story grants, the party gets.** A quest's skill experience, skill levels, perk points, perks and
-  lasting raises go to every player, once each; what the story makes of the player (a spouse, a standing with an
-  NPC) it makes of every player. What a player earns by its own doing (a persuasion's Speech) stays its own.
-- **R8. What the story shows, every game shows.** A quest's notification, message box, fade or shake appears on
-  every game; a box with choices is the host's player's to answer and closes for all with that answer. What one
-  player's own action brings up shows on that player's game only.
+  placed, a door opened) happens once and is the same for all. A script on one player's own body or screen works
+  for that player alone.
+- **R5. Every game has the world in the same state,** whatever changed it: a door, a lock, a lever's pose, a picked
+  plant, a reference enabled, disabled or moved, a global variable. One use is one change; who joins or comes later
+  finds it so.
+- **R6. What the story grants, the party gets.** A quest's experience, skill levels, perks and lasting raises go to
+  every player, once each; what the story makes of the player (a spouse, a standing) it makes of every player.
 
-Checked by: R1 `GameTests "[world][quests]"`, `"[world][write-events]"`, `"[world][actor-alias]"`, `"[shared]"`,
-`HostAuthorityTests "[WorldState]"`, `UnitTests "[Quests]"`, on the duo `quest-stage-reaches-guest`,
-`quest-roles-match-host`, `quest-fill-loads-on-guest`, `late-join-gets-quests`, `faendal-letter`,
-`map-marker-reaches-everyone`; R2 `GameTests "[story]"`, `"[objects]"`, `"[item-events]"`, `UnitTests "[tags]"`,
-`"[arrivals]"`, `HostAuthorityTests "[Story]"`, `"[Scripts]"`, on the duo `plate-counts-client`,
-`vilkas-counts-client-hits`, `guest-script-stage-reaches-host`, `guest-location-change-starts-story`,
-`guest-craft-raises-story`, `guest-items-reach-quest-count`, `guest-trips-platform-guard`; R3 `GameTests
-"[questions]"`, `"[traps][effects]"`, `"[items-part]"`, `UnitTests "[party][route]"`, on the duo
-`sword-box-asks-client`, `statue-fires-at-client`, `relief-takes-client-relics`, `ring-turns-for-client`; R4
-`GameTests "[objects]"`, `"[summon]"`, `UnitTests "[own]"`, on the duo `death-stage-runs-once`,
-`guest-spawns-no-critters`, `host-beast-form-stays-host`; R5 `GameTests "[world]"`, `"[objects]"`,
-`"[traps][motion]"`, `HostAuthorityTests "[WorldState]"`, `"[objects]"`, `UnitTests "[world_state]"`, on the duo
-`guest-pulls-lever-furniture`, `late-join-gets-ring-pose`, `guest-lockpick-menu-builds-lock`,
-`guest-chest-lid-after-disable`, `world-changes-reach-guest`; R6 `GameTests "[traps]"`, `"[questions][sight]"`,
-`UnitTests "[sight]"`, on the duo `spike-wall-hurts-both`, `scythes-hurt-both`, `darts-hurt-puller`,
-`warehouse-traps-hurt-both`, `guest-reads-word-wall`; R7 `GameTests "[rewards]"`, `UnitTests "[rewards]"`,
-`"[party][dragonborn]"`, `HostAuthorityTests "[Scripts][rewards]"`, on the duo `marriage-is-the-partys` alone; R8
-`GameTests "[messages]"`, `"[cutscene][screen]"`, `"[questions][screen]"`, on the duo `story-box-host-answers`,
-`player-stage-cutscene-reaches-party`, `player-moment-stays-theirs`. Nothing checks a quest completing or failing
-on a guest or its markers (R1); a guest's kill or a book read moving a quest on (R2); a mod's menu script (R4); a
-pull chain, an ore vein, or a plant or a cell that Skyrim resets (R5); a quest's experience or perk in the real
-games (R7: the fast tests only).
+Checked by: R1 `GameTests "[world][quests]"`, `"[messages]"`, `HostAuthorityTests "[WorldState]"`, on the duo
+`quest-stage-reaches-guest`, `quest-roles-match-host`, `late-join-gets-quests`, `story-box-host-answers`; R2
+`GameTests "[story]"`, `"[objects]"`, `"[traps]"`, `HostAuthorityTests "[Story]"`, on the duo `plate-counts-client`,
+`guest-script-stage-reaches-host`, `guest-location-change-starts-story`, `spike-wall-hurts-both`,
+`guest-reads-word-wall`; R3 `GameTests "[questions]"`, `"[traps][effects]"`, on the duo `sword-box-asks-client`,
+`statue-fires-at-client`, `relief-takes-client-relics`; R4 `GameTests "[objects]"`, `UnitTests "[own]"`, on the duo
+`death-stage-runs-once`, `guest-spawns-no-critters`; R5 `GameTests "[world]"`, `"[objects]"`, `HostAuthorityTests
+"[WorldState]"`, on the duo `guest-pulls-lever-furniture`, `late-join-gets-ring-pose`, `world-changes-reach-guest`;
+R6 `GameTests "[rewards]"`, `UnitTests "[rewards]"`, on the duo `marriage-is-the-partys` alone. Nothing checks a
+quest completing or failing on a guest (R1); a guest's kill or a book read moving a quest on (R2); a mod's menu
+script (R4); a pull chain, an ore vein, or a plant Skyrim resets (R5); a quest's experience or perk in the real
+games (R6).
 
 ## Engine facts
 
@@ -113,23 +95,6 @@ Not listed: the lockpicking menu's build on the main thread (51950), an open doo
 disable or a global's write ends (19800, 19801, 55923), a stale alias freed while it is walked (12728) and the map
 marker's own functions (40535, 40536). Those are a menu's, the base, a crash's cause, or how a change is noticed,
 not a limit on what a player sees.
-
-## For other features
-
-- `items.md`: an item a quest's alias holds is the party's: whoever takes it, every player carries it and the quest
-  moves on; a quest's gold is the party's; an item a quest counts counts in any player's hands.
-- `items.md`: a chest holds the same things on every game, one a script places too; an item a script takes from
-  "the player" leaves the player it means.
-- `crime.md`: a house the party buys is every player's home; a shop its keeper has opened is open to every player.
-- `followers.md`: a horse the party buys is every player's; each player is named on the others' maps.
-- `dialogue.md`: a cutscene takes every player's controls and gives them back, a joiner's too, and two at once each
-  keep their own; a scene or a story's move that casts "the player" casts each game's own character; a quest
-  started in play offers its lines on every game.
-- `travel.md`: a load door takes through the player who used it and never another player's character; a script
-  that moves a guest's player leads the party there; any player's sleep is the party's rest to the story.
-- `mounts.md`: a trap that touches a ridden horse hurts it once.
-- `tools.md`: a guest's console command on the world changes the host's world for everyone; one on its own player
-  (a skill, a word) changes that player.
 
 ## Open questions
 

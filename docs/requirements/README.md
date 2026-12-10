@@ -58,7 +58,7 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | [death.md](death.md) | dying, bodies, revival, the party's wipe | `done` |
 | [magic.md](magic.md) | spells, shouts, effects, enchantments | `done` |
 | [items.md](items.md) | inventories, containers, loose items, gold, what the party shares | `done` |
-| world.md | quests, scripts, world state, doors, levers, locks, traps, plants | `todo` |
+| [world.md](world.md) | quests, scripts, world state, doors, levers, locks, traps, plants | `done` |
 | dialogue.md | talking to NPCs, scenes and cutscenes | `todo` |
 | crime.md | crime, bounties, guards, stealth | `todo` |
 | followers.md | followers, horses the party owns, markers | `todo` |
@@ -83,25 +83,23 @@ things sit in two files or in none. Seen so far:
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **World:** a lever, lid or door ends at the same pose on every game, also for a player who joins after; a plant
-  one player picks is picked on every game; a reference a script moves follows on every game; a trap hurts the
-  player under it, whoever tripped it; a script waiting for an animation to end is answered; a joiner has the
-  host's quests with no stage's script run again;  A script that counts "the player's" hits counts any player's. What a death sets off (a script, a quest stage) runs once. A spell a statue, a trap or a hazard casts lands on the player in it, once. What the story grants besides items (skill levels, a perk) goes to every player once.
 - **Head tracking:** an actor looks at and turns its head to the same target on every game.
 - **Dialogue:** a joiner is in a conversation under way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
-  Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies. Barter or training opens only for the player who picked the line.
+  Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies. Barter or training opens only for the player who picked the line. A cutscene takes every player's controls and gives them back; a scene that casts "the player" casts each
+  game's own character.
 - **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
   game; a joiner has the party's bounty; the witnesses of a player who left drop its crime. A player's blow on another player is no crime; a paid fine ends a guard's fight with the whole party; a
   player's stealth eye shows what the host's NPCs detect of it. An NPC that has not detected a player does
   not know of it, whatever it knows of the other players (stealth). A player's invisibility counts for what the host's NPCs see and hear of it. A theft is judged by who saw the thief, wherever the other players stand; a confiscation takes the stolen items
-  of the player who chose it; a fine comes out of the payer's own gold.
+  of the player who chose it; a fine comes out of the payer's own gold. A house the party buys is every player's home.
 - **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
-  player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back. A follower's trade opens for the player who asked; a hire fee is paid once, by the hirer.
+  player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back. A follower's trade opens for the player who asked; a hire fee is paid once, by the hirer. A horse the party buys is every player's; each player is named on the others' maps.
 - **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's
   date, time and weather. An arriving player is put on a clear floor beside the party, and players arriving on one spot pass through each
-  other until one walks off. A dead player goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop the world for the others.
+  other until one walks off. A dead player goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop the world for the others. A load door takes through the player who used it and never another player's character; any player's sleep is
+  the party's rest to the story.
 - **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands; a joiner sees
   who rides what. A rider is where its mount carries it. Two players on one horse do not hit each other. A summoned horse is ridden like any other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
   difficulty; the party's list shows each player's name and level; resting objects stay at rest at any frame rate,
-  in single player too (an engine fix). Every game's chat says a player joined, died and left, and names the killer.
+  in single player too (an engine fix). Every game's chat says a player joined, died and left, and names the killer. A guest's console command on the world changes the host's world for everyone.
