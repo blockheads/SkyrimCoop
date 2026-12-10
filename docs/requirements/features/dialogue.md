@@ -20,29 +20,37 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. Any player can talk to an NPC, and the others can join.** Nobody else is moved, turned or held for it. A
   player who talks to an NPC already in conversation is in it at the step it is at.
-- **R2. Each player is offered what its own character can say.** A topic is judged for that player's character
+- **R2. The party has one conversation at a time.** While one is under way, a player who asks another NPC is
+  refused.
+- **R3. Each player is offered what its own character can say.** A topic is judged for that player's character
   (its items, gold, Speech, race, perks) against the party's one story. A line said once is so for every player.
-- **R3. A conversation has one course.** At each step one line is said: the first pick stands, and a skip is for
-  all. It ends on every game when the last player leaves it or its speaker dies, fights or is gone.
-- **R4. The speaker turns to the player it answers:** who started, then who picked, then someone still in it.
-- **R5. A forced dialogue is the party's.** When an NPC forces a conversation (a guard's arrest, a courier), every
-  player is stopped and sees its choices, and one player's choice settles it for all. What that choice costs or
-  opens is its picker's, as with any line.
+- **R4. Every player sees the whole list.** A player's menu also lists what only another player can say, named for
+  that player, and one highlight is shared by all.
+- **R5. A conversation has one course.** At each step one line is said: the first pick stands, and any player's
+  skip skips the line for all. It ends on every game when the last player leaves it or its speaker dies, fights or
+  is gone.
+- **R6. A player standing by reads the conversation's lines,** at any distance.
+- **R7. The speaker turns to the player it answers:** who started, then who picked, then someone still in it.
+- **R8. A forced dialogue is the party's.** When an NPC forces a conversation (a guard's arrest, a courier), it
+  goes to the nearest player, else the host's; every player is stopped and sees its choices, and one player's
+  choice settles it for all. What that choice costs or opens is its picker's, as with any line.
+
+Out of scope for now: a brawl a line starts.
 
 Checked by: the same on every game `GameTests "[dialogue][dialogue-race][voice]"`, `UnitTests
 "[dialogue][voice]"`, `GameTests "[ai][scene-clear]"`, on the duo `copy-ends-voice-line`; arriving later `GameTests
 "[dialogue][join]"`; R1 `GameTests "[dialogue]"`, `HostAuthorityTests "[Dialogue]"`, on the duo
-`dialogue-nobody-moves`, `dialogue-join-by-talking`, `guest-crosshair-skips-leaning-npc`; R2
-`UnitTests "[conditions]"`, `GameTests "[dialogue][quests]"`, on the duo `dialogue-line-judged-for-guest`,
-`dialogue-said-once-line`; R3 `GameTests "[dialogue-race]"`, `"[dialogue-walk]"`, on the duo
+`dialogue-nobody-moves`, `dialogue-join-by-talking`, `guest-crosshair-skips-leaning-npc`; R2 on the duo
+`dialogue-refused-start`; R3 `UnitTests "[conditions]"`, `GameTests "[dialogue][quests]"`, on the duo
+`dialogue-line-judged-for-guest`, `dialogue-said-once-line`; R4 on the duo `dialogue-options-are-the-partys`,
+`dialogue-question-answered-by-who-can`; R5 `GameTests "[dialogue-race]"`, `"[dialogue-walk]"`, on the duo
 `dialogue-pick-reaches-host`, `dialogue-competing-picks-recover`, `dialogue-double-click-says-once`,
-`dialogue-guest-exits-alone`, `placed-speaker-deleted-mid-conversation`; R4 `GameTests "[dialogue][ai][headtrack]"`,
-on the duo `npc-looks-at-guest-talker`, `npc-turns-body-to-guest-talker`; R5 `GameTests "[force-greet]"`,
-`"[crime][dialogue]"`, on the duo `dialogue-npc-starts`, `guest-guard-arrest-jail`, `host-guard-arrest-jail`,
-`guest-guard-arrest-resist`, and nothing for a courier. The tests of R2 and R3 check more than is
-required here: a list that also names the other players' options, and one highlight for all (Open questions).
-Nothing checks a forced greet with a player far from the NPC (R1), lip movement, a shout in a fight, two NPCs
-talking or a scene's lines.
+`dialogue-guest-exits-alone`, `placed-speaker-deleted-mid-conversation`; R6 on the duo
+`dialogue-host-in-background`; R7 `GameTests "[dialogue][ai][headtrack]"`, on the duo `npc-looks-at-guest-talker`,
+`npc-turns-body-to-guest-talker`; R8 `GameTests "[force-greet]"`, `"[crime][dialogue]"`, on the duo
+`dialogue-npc-starts`, `guest-guard-arrest-jail`, `host-guard-arrest-jail`, `guest-guard-arrest-resist`, and
+nothing for a courier. Nothing checks a forced dialogue with a player far from the NPC, or which player it goes to
+(R8); lip movement, a shout in a fight, two NPCs talking or a scene's lines.
 
 ## Engine facts
 
@@ -89,16 +97,3 @@ world's E7 covers a script's "player"), the menu's 750 ms wait before it takes a
 in the SWF, lines Skyrim says by itself with no list (a courier's), a goodbye waiting for its script (19522) and a
 start that opens nothing (37200). Those are the base, or matter only to one way of building this. No note reads how
 a scene casts its actors or how a script takes the controls: scenes and cutscenes have no engine fact.
-
-## Open questions
-
-- **The others' options.** Does a player's menu also list what only another player can say, named for them, with
-  one highlight all share? Decided so on 2026-10-29 and checked today; the audit of 2026-12-08 asks whether it stays.
-- **Two NPCs at once.** Can two players each talk to a different NPC at the same time? Today the party has one
-  conversation: a second ask is refused, the host talking to another NPC ends the first, a forced greet waits.
-- **Whom an NPC greets.** Which player does a forced greet walk up to, is a player far away drawn into it, and do
-  NPCs say hello to, or comment on, a guest passing by? Only "every player is in it" is stated.
-- **A player standing by.** Today a player outside a conversation reads its lines at any distance, and one player's
-  skip cuts the line for all. Should a bystander hear by distance as in single player, and may anyone skip?
-- **A brawl, and a part for one.** No source says who fights a brawl a line starts or who wins its bet; and in a
-  scene with one part for "the player", what the other players' characters do on each screen.
