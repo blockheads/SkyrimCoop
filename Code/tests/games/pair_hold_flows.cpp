@@ -1,6 +1,8 @@
 // Kill moves as action holds (docs/re/systems/kill-moves.md): the host's first hold holds and locks both actors;
 // nothing changes hands. The victim's own game plays its half and kills it at its clip's blow, an NPC as a player.
 #include <animation/GraphStream.h>
+#include <animation/RemoteAnimationComponent.h>
+#include <Messages/CharacterMessages.h>
 #include "Fixtures.h"
 #include <actorstate/HealthChangeEvent.h>
 
@@ -630,4 +632,78 @@ SCENARIO("A kill move's blow on the victim's copy is dropped at its source, whil
     CHECK(thirdPartyEvents == 1);
     pair.party.Guest().GetDispatcher().sink<HealthChangeEvent>().disconnect(&attackerCounter);
     pair.party.Guest(1).GetDispatcher().sink<HealthChangeEvent>().disconnect(&thirdPartyCounter);
+}
+
+SCENARIO("A watching game whose replay reaches a kill move before NotifyBusy plays the remembered pair once Busy arrives",
+         "[combat][kill-move][busy]")
+{
+    GuardPair pair(2);
+    World& watcherWorld = pair.party.Guest(1);
+    FakeEngine& watcher = Party::Engine(watcherWorld);
+    uint32_t attackerSession = 0;
+    uint32_t guardSession = 0;
+    uint32_t attackerOnWatcher = 0;
+    pair.party.As(pair.party.Guest(), [&] { attackerSession = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer); });
+    pair.party.As(pair.party.Host(), [&] { guardSession = *Utils::GetSessionIdByFormId(pair.guard); });
+    pair.party.Until(
+        [&] {
+            pair.party.As(watcherWorld, [&] { attackerOnWatcher = Utils::GetFormIdBySessionId(attackerSession); });
+            return watcher.CopiesOf(kGuard).size() == 1 && attackerOnWatcher != 0;
+        },
+        "the watching game has both copies");
+    const uint32_t cGuardOnWatcher = watcher.CopiesOf(kGuard)[0];
+
+    // The watching game's replay reaches the kill move before NotifyBusy arrives: skipped, but remembered.
+    const uint64_t cActionTick = watcherWorld.GetCopyClock().Now();
+    pair.party.As(watcherWorld, [&] {
+        const entt::entity cEntity = watcherWorld.GetActorIndex().BySession<RemoteAnimationComponent>(attackerSession);
+        REQUIRE((cEntity != entt::null));
+        ActionEvent kill = KillMoveOn(0);
+        kill.Tick = cActionTick;
+        kill.TargetActor = guardSession + 1;
+        watcherWorld.get<RemoteAnimationComponent>(cEntity).TimePoints.push_back(kill);
+    });
+    pair.party.Until([&] { return watcher.GetActorLatestAnimation(attackerOnWatcher).EventName == "pa_KillMoveI"; },
+                     "the watcher's replay reaches the pair start", {}, &watcherWorld);
+    CHECK_FALSE(watcher.Actors.at(attackerOnWatcher).InKillMove);
+    CHECK_FALSE(watcher.Actors.at(cGuardOnWatcher).InKillMove);
+
+    // NotifyBusy then arrives for that tick: the watcher plays the remembered pair now.
+    pair.party.As(watcherWorld, [&] {
+        NotifyBusy busy;
+        busy.Kind = Payloads::Busy::kKillMove;
+        busy.Starter = attackerSession;
+        busy.Partner = guardSession;
+        busy.Tick = cActionTick;
+        busy.Set = true;
+        watcherWorld.GetDispatcher().trigger(busy);
+    });
+    pair.party.Until([&] { return watcher.Actors.at(attackerOnWatcher).InKillMove; },
+                     "the watcher plays the remembered pair once Busy arrives", {}, &watcherWorld);
+}
+
+SCENARIO("A watching game plays no pair when the host refuses another guest's kill move", "[combat][kill-move][busy]")
+{
+    GuardPair pair(2);
+    World& watcherWorld = pair.party.Guest(1);
+    FakeEngine& watcher = Party::Engine(watcherWorld);
+    uint32_t attackerSession = 0;
+    uint32_t attackerOnWatcher = 0;
+    pair.party.As(pair.party.Guest(), [&] { attackerSession = *Utils::GetSessionIdByFormId(FakeEngine::kPlayer); });
+    pair.party.Until(
+        [&] {
+            pair.party.As(watcherWorld, [&] { attackerOnWatcher = Utils::GetFormIdBySessionId(attackerSession); });
+            return watcher.CopiesOf(kGuard).size() == 1 && attackerOnWatcher != 0;
+        },
+        "the watching game has both copies");
+    const uint32_t cGuardOnWatcher = watcher.CopiesOf(kGuard)[0];
+
+    // Guard cannot pair: host refuses Guest(0) alone, never setting Busy; watcher sees the action and plays no pair.
+    pair.party.As(pair.party.Host(), [&] { pair.host.Actors.at(pair.guard).ProcessMe = false; });
+    pair.GuestSwings();
+    pair.party.Until([&] { return pair.guest.PlainSwings == 1; }, "the attacker swings plainly after refusal");
+    pair.party.Until([&] { return watcher.GetActorLatestAnimation(attackerOnWatcher).EventName == FakeEngine::kPlainSwing; },
+                     "the watcher catches up past the refused kill move to the plain swing");
+    CHECK_FALSE(watcher.Actors.at(attackerOnWatcher).InKillMove);
+    CHECK_FALSE(watcher.Actors.at(cGuardOnWatcher).InKillMove);
 }

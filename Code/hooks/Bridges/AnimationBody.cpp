@@ -1,6 +1,5 @@
 #include <Bridges/AnimationBody.h>
 #include <animation/GraphStream.h>
-#include <copy/Holds/ActionHolds.h>
 
 #include <Animation/TESActionData.h>
 #include <ActorActions.h>

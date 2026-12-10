@@ -69,7 +69,6 @@ private:
     void Granted(const Payloads::Hold& acHeard, const HoldRecord& acpMine) noexcept;
     void Refused(const Payloads::Hold& acHeard, const HoldRecord& acpMine) noexcept;
     void OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept;
-    void OnRemoveCharacter(const NotifyRemoveCharacter& acMessage) noexcept;
     // A hold's taken members are this game's from here (aMine), or another's: a copy here follows its new owner.
     // False: this game cannot simulate one.
     [[nodiscard]] bool Move(const Payloads::Hold& acHold, bool aMine, bool aForHold) noexcept;

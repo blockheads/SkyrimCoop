@@ -24,7 +24,6 @@
 #include "FakeHostEngine.h"
 #include <game/GuestService.h>
 
-#include <copy/Holds/ActionHolds.h>
 #include <animation/GraphStream.h>
 #include <core/UpdateEvent.h>
 #include <core/RunningGame.h>

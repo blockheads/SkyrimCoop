@@ -1,6 +1,5 @@
 #include <copy/Holds/HoldService.h>
 
-#include <copy/Holds/ActionHolds.h>
 #include <characters/CharacterService.h>
 #include <core/DisconnectedEvent.h>
 #include <core/FormIdComponent.h>
@@ -16,7 +15,6 @@ HoldService::HoldService(World& aWorld, entt::dispatcher& aDispatcher, Transport
 {
     Listen<NotifyHold, &HoldService::OnHold>(m_connections, aDispatcher, this);
     Listen<NotifyHoldEnd, &HoldService::OnHoldEnd>(m_connections, aDispatcher, this);
-    Listen<NotifyRemoveCharacter, &HoldService::OnRemoveCharacter>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &HoldService::OnDisconnected>(m_connections, aDispatcher, this);
 }
 
@@ -57,8 +55,6 @@ std::optional<uint32_t> HoldService::Mine(const OwnedActor& acFor) const noexcep
 void HoldService::OnHold(const NotifyHold& acMessage) noexcept
 {
     const HoldRecord pMine = RecordOf(acMessage);
-    if (!pMine)
-        m_world.GetActionHolds().Set(acMessage.ForId, {acMessage.Tick, acMessage.HoldId, acMessage.Reason == Payloads::Hold::kNone});
     if (acMessage.Reason == Payloads::Hold::kNone)
         Granted(acMessage, pMine);
     else
@@ -110,7 +106,6 @@ void HoldService::Granted(const Payloads::Hold& acHeard, const HoldRecord& acpMi
 // taken members are the host's game's again.
 void HoldService::OnHoldEnd(const NotifyHoldEnd& acMessage) noexcept
 {
-    m_world.GetActionHolds().End(acMessage.HoldId);
     const auto cLive = m_live.extract(acMessage.HoldId);
     if (!cLive.empty() && !Move(cLive.mapped(), m_world.IsHosting(), false))
         spdlog::error("Hold {}: over, but the host's game cannot take a member back", acMessage.HoldId);
@@ -163,15 +158,9 @@ void HoldService::Close(Hold::Record& aRecord, Hold::State aState) noexcept
     std::erase_if(m_holds, [&](const HoldRecord& acpRecord) { return acpRecord.get() == &aRecord; });
 }
 
-void HoldService::OnRemoveCharacter(const NotifyRemoveCharacter& acMessage) noexcept
-{
-    m_world.GetActionHolds().Forget(acMessage.SessionId);
-}
-
 void HoldService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     for (const HoldRecord& cpRecord : std::vector<HoldRecord>(m_holds))
         Close(*cpRecord, Hold::State::kEnded);
     m_live.clear();
-    m_world.GetActionHolds().Clear();
 }

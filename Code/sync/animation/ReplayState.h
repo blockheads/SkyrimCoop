@@ -144,12 +144,11 @@ constexpr bool ClipKills(bool aHoldHeld, uint32_t aDeferredKills) noexcept
 {
     return aHoldHeld && aDeferredKills > 1;
 }
-// A kill move on an actor of another game is held through the host (HostHolds; one-simulator.md piece 4b): what a
-// game knows of the hold of the pair a copy replays.
+// A kill move on an actor of another game is judged by the host (HostBusy / BusyService): what a game knows of
+// the pair a copy replays.
 enum class HoldAnswer : uint8_t
 {
     kNotNeeded, // no kill move: a mount's pair, a pair's other half
-    kUnknown,   // the host's answer is still on its way
     kHeld,
     kRefused,
 };
@@ -157,19 +156,16 @@ enum class HoldAnswer : uint8_t
 enum class PairOutcome : uint8_t
 {
     kPlay,  // the partner here is free
-    kSkip,  // refused by the host, or the partner is in a pair already (this pair's other half came back)
-    kYield, // the host gave the replayed pair the hold over this game's own: it ends its own pair, then plays that one
-    kWait,  // the host has not answered yet: the action stays first
+    kSkip,  // not busy (refused or not yet answered), or the partner is in a pair already
+    kYield, // the host gave the replayed pair Busy over this game's own: it ends its own pair, then plays that one
 };
 
 // A replayed pair whose partner is this game's own actor (its player, or the host's NPC). The engine takes a pair on two actors already paired as the
-// same pair and ends both clips at once (32803), so two crossed kill moves need one answer: the host's first hold.
+// same pair and ends both clips at once (32803), so two crossed kill moves need one answer: the host's Busy entry.
 constexpr PairOutcome SettlePairedReplay(bool aPartnerInKillMove, HoldAnswer aHold) noexcept
 {
     if (aHold == HoldAnswer::kRefused)
         return PairOutcome::kSkip;
-    if (aHold == HoldAnswer::kUnknown)
-        return PairOutcome::kWait;
     if (!aPartnerInKillMove)
         return PairOutcome::kPlay;
     return aHold == HoldAnswer::kHeld ? PairOutcome::kYield : PairOutcome::kSkip;

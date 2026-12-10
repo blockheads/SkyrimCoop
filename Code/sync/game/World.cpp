@@ -12,7 +12,6 @@
 #include <join/IJoinBridge.h>
 #include <ports/IPlayerBridge.h>
 #include <ports/IWorldBridge.h>
-#include <copy/Holds/ActionHolds.h>
 #include <animation/GraphStream.h>
 #include <core/TransportService.h>
 #include <core/RunnerService.h>
@@ -113,7 +112,6 @@ std::unique_ptr<IEngine> Registered(World& aWorld, std::unique_ptr<IEngine> apEn
 World::World(std::unique_ptr<IEngine> apEngine)
     : m_pEngine(Registered(*this, std::move(apEngine)))
     , m_pGraphStreams(std::make_unique<GraphStreams>())
-    , m_pActionHolds(std::make_unique<ActionHolds>())
     , m_runner(m_dispatcher)
     , m_transport(*this, m_dispatcher)
     , m_pCreatedIds(&ctx().emplace<CreatedIds>())

@@ -1,7 +1,6 @@
 #include <animation/AnimationSystem.h>
 
 #include <actorstate/DeathActions.h>
-#include <copy/Holds/ActionHolds.h>
 #include <animation/ActorStateRules.h>
 #include <animation/GraphStream.h>
 #include <animation/IAnimationBody.h>
@@ -43,13 +42,7 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         aAnimationComponent.LastRanAction = acAction;
         body.SetLatestAnimation(*cCopy, acAction);
     };
-    const auto cPop = [&] {
-        const uint64_t cTick = actions.front().Tick;
-        actions.pop_front();
-        if (actions.empty() || actions.front().Tick > cTick)
-            if (const auto cId = Utils::GetSessionIdByFormId(aFormId))
-                aWorld.GetActionHolds().Passed(*cId, cTick);
-    };
+    const auto cPop = [&] { actions.pop_front(); };
 
     body.DriveGraph(*cCopy);
 
@@ -104,14 +97,24 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     streams.SetPlayback(aFormId, aTick);
     using ReplayStep = AnimationReplayStep;
     auto& step = body.Step(*cCopy);
+    const uint32_t cActorId = Utils::GetSessionIdByFormId(aFormId).value_or(0);
+    const auto cBusyAt = [&](uint64_t aActionTick) {
+        const Busy* cpBusy = aWorld.ctx().at<BusyService>().Get(cActorId, Payloads::Busy::kKillMove);
+        return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick == aActionTick;
+    };
     const auto cHoldOf = [&](bool aKillMove, uint64_t aActionTick) {
         if (!aKillMove)
             return ReplayState::HoldAnswer::kNotNeeded;
-        const uint32_t cActor = Utils::GetSessionIdByFormId(aFormId).value_or(0);
-        const Busy* cpBusy = aWorld.ctx().at<BusyService>().Get(cActor, Payloads::Busy::kKillMove);
-        return cpBusy && cpBusy->Tick == aActionTick ? ReplayState::HoldAnswer::kHeld : ReplayState::HoldAnswer::kRefused;
+        return cBusyAt(aActionTick) ? ReplayState::HoldAnswer::kHeld : ReplayState::HoldAnswer::kRefused;
     };
-    if (streams.OnStream(aFormId))
+    const bool cOnStream = streams.OnStream(aFormId);
+    if (aAnimationComponent.RememberedKillMove && cBusyAt(aAnimationComponent.RememberedKillMove->Tick) &&
+        (cOnStream || step.Phase.load(std::memory_order_acquire) == ReplayStep::kIdle))
+    {
+        actions.push_front(std::move(*aAnimationComponent.RememberedKillMove));
+        aAnimationComponent.RememberedKillMove.reset();
+    }
+    if (cOnStream)
     {
         while (!actions.empty() && actions.front().Tick <= aTick)
         {
@@ -129,9 +132,11 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
                 const bool cPartner = body.Exists(action.TargetId);
                 const bool cKillMove = ReplayState::EntersKillMove(action.EventName);
                 const bool cPartnerCopy = cPartner && body.IsCopy(action.TargetId);
-                // Refused, its holder ended it: every game skips it.
+                // Not busy yet (refused or answer still on its way): skip, and remember this one pair start.
                 if (cHoldOf(cKillMove, action.Tick) == ReplayState::HoldAnswer::kRefused)
                 {
+                    if (cKillMove)
+                        aAnimationComponent.RememberedKillMove = action;
                     cPop();
                     cTaken(action);
                     continue;
@@ -276,11 +281,13 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         cPop();
         return;
     }
-    // Refused, its holder ended it: every game skips it.
+    // Not busy yet (refused or answer still on its way): skip, and remember this one pair start.
     const auto cHold = cHoldOf(cKillMove, first.Tick);
     if (cHold == ReplayState::HoldAnswer::kRefused)
     {
-        spdlog::debug("Copy {:X}: kill move '{}' not played, its hold refused", aFormId, first.EventName);
+        if (cKillMove)
+            aAnimationComponent.RememberedKillMove = first;
+        spdlog::debug("Copy {:X}: kill move '{}' skipped (not busy)", aFormId, first.EventName);
         cTaken(first);
         cPop();
         return;
@@ -289,10 +296,8 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     step.PairHere = cLocalPartner;
     if (cLocalPartner)
     {
-        // A kill move on this game's own actor goes by the host's answer to its hold (ActionHolds).
+        // A kill move on this game's own actor goes by the host's Busy entry.
         const auto cOutcome = ReplayState::SettlePairedReplay(body.InKillMove(cPartnerId), cHold);
-        if (cOutcome == ReplayState::PairOutcome::kWait)
-            return;
         if (cOutcome == ReplayState::PairOutcome::kYield)
         {
             spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's hold", cPartnerId, aFormId, first.EventName);

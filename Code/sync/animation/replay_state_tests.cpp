@@ -1,15 +1,12 @@
 #include <utility>
 #include <catch2/catch.hpp>
-#include <copy/Holds/ActionHolds.h>
 #include <Messages/CharacterMessages.h>
 #include <animation/ReplayState.h>
 
 TEST_CASE("A replayed pair on this game's player goes by the host's answer to its hold", "[copies][replay-state][kill-move]")
 {
     using namespace ReplayState;
-    // A kill move waits for the host's answer; refused, it is never played.
-    CHECK(SettlePairedReplay(false, HoldAnswer::kUnknown) == PairOutcome::kWait);
-    CHECK(SettlePairedReplay(true, HoldAnswer::kUnknown) == PairOutcome::kWait);
+    // Not busy (refused or not yet answered): skipped.
     CHECK(SettlePairedReplay(false, HoldAnswer::kRefused) == PairOutcome::kSkip);
     CHECK(SettlePairedReplay(true, HoldAnswer::kRefused) == PairOutcome::kSkip);
     // Held: played on a free player; one in its own kill move lost the hold, and yields.
@@ -147,37 +144,6 @@ TEST_CASE("A copy takes its half of a pair this game plays, and no other action 
     CHECK(CopyTakesAction(true, false, false));
     CHECK(CopyTakesAction(false, true, false));
     CHECK(CopyTakesAction(false, false, true)); // a taken NPC's half, both copies here
-}
-
-TEST_CASE("A copy's replay behind its owner still finds the answer to an earlier hold", "[copies][replay-state][kill-move]")
-{
-    using ReplayState::HoldAnswer;
-    ActionHolds holds;
-    // Two kill moves answered before the copy here played the first: one refused, one granted as hold 4.
-    holds.Set(7, {100, 0, false});
-    holds.Set(7, {200, 4, true});
-    CHECK(holds.Of(7, 100) == HoldAnswer::kRefused);
-    CHECK(holds.Of(7, 200) == HoldAnswer::kHeld);
-    CHECK(holds.Of(7, 300) == HoldAnswer::kUnknown);
-    holds.End(4); // its last member back
-    CHECK(holds.Of(7, 200) == HoldAnswer::kRefused);
-}
-
-TEST_CASE("ActionHolds entries leave once the copy's replay passes them, or when the actor leaves", "[copies][replay-state][holds]")
-{
-    using ReplayState::HoldAnswer;
-    ActionHolds holds;
-    holds.Set(7, {100, 1, true});
-    holds.Set(7, {200, 2, true});
-    holds.Set(8, {150, 3, false});
-    holds.Passed(7, 100);
-    CHECK(holds.Of(7, 100) == HoldAnswer::kUnknown);
-    CHECK(holds.Of(7, 200) == HoldAnswer::kHeld);
-    CHECK(holds.Of(8, 150) == HoldAnswer::kRefused);
-    holds.Passed(7, 250);
-    CHECK(holds.Of(7, 200) == HoldAnswer::kUnknown);
-    holds.Forget(8);
-    CHECK(holds.Of(8, 150) == HoldAnswer::kUnknown);
 }
 
 TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this game", "[copies][replay-state][kill-move]")

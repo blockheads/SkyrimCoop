@@ -1,6 +1,5 @@
 // HostHolds: action holds, one hold per actor (one-simulator.md, "Action holds").
 #include "session.h"
-#include <copy/Holds/ActionHolds.h>
 
 TEST_CASE("Holds: all or none: one member held refuses the hold, and a removed member ends its hold", "[HostAuthority][holds]")
 {
