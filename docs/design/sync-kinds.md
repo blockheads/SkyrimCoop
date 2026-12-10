@@ -3,8 +3,8 @@
 A feature declares what it syncs; shared code runs the protocol; a feature's own code is what it does in Skyrim plus
 pure rules.
 
-Only **kill moves** follow this shape so far. Rides and the remaining hold code are next; the other features still run
-their own protocols until moved one at a time.
+**Kill moves** and **rides** follow this shape so far; the old hold code (`HoldService`, `HostHolds`) is gone. The
+other features still run their own protocols until moved one at a time.
 
 ## Choosing a kind
 
@@ -36,29 +36,42 @@ Shared protocol pieces live by kind under `Code/sync/`:
 
 A feature's own handlers and pure rules stay in its feature folder (or `Code/sync/copy/` when they decide about a copy).
 
-## Worked example: kill moves
+## Worked examples: kill moves and rides
 
-Kill moves use `Busy` (`Payloads::Busy::kKillMove`) with no guard object, no pending list and no per-move state:
+Both use `Busy` (`Payloads::Busy::kKillMove`, `Payloads::Busy::kRide`) with no guard object, no pending list and no
+per-kind state in Busy. An actor is busy in at most one kind at a time (a ridden horse cannot be a kill-move victim).
+Features do not clean up: the host clears Busy on `BusyEndRequest`, actor removal, or player leave.
 
 1. **Protocol (shared):**
-   - `requests/HostBusy` judges `BusyRequest`, checks ownership, busy/hold collisions and the kind's rule, sets both
-     actors busy for every game (`NotifyBusy{Set=true}`), refuses the asker alone (`NotifyBusyRefused`), clears on
-     `BusyEndRequest`, actor removal or player leave (`NotifyBusy{Set=false}`), and resends live entries to joiners.
-   - `properties/BusyService` holds the per-actor, per-kind table on every game and emits `BusyChangedEvent`.
-2. **Pure rules (feature):** `combat/KillMoveRules.h` judges whether both participants may pair (players always; NPCs
-   via `CanPair`), registered on `HostBusy` by `HostCombat`.
-3. **Skyrim handlers (copy):** `copy/KillMoves.cpp` is five stateless handlers:
-   - `OnAction`: send `BusyRequest` when this game's actor starts a kill move pair on a copy.
-   - `OnRefused`: yield the pair, and if `kCannotPair` on a living victim, try `ActorPerformPlainly` once.
-   - `OnBusy`: set or clear `AllowKillMoveDeath` on the victim's copy.
-   - `OnBlow`: on `CopyKilledByClipEvent`, send `ActorKillRequest` (host checks `HostBusy::PartnerOf`) and take the
-     ragdoll (`HostBodies::MayClaim` checks `HostBusy::PartnerOf`).
-   - `OnLeft`: send `BusyEndRequest`.
-4. **Watching games:** `AnimationSystem::Update` plays a kill move pair when `Busy(kKillMove)` matches the action's
-   tick; otherwise it skips and remembers that one action on the copy, playing it if `Busy` arrives for that tick.
+   - `requests/HostBusy` judges `BusyRequest`, checks ownership, busy collisions across kinds and the kind's `Judge`
+     rule, sets both actors busy for every game (`NotifyBusy{Set=true}`, carrying `Action` for kill moves), refuses the
+     asker alone (`NotifyBusyRefused`), clears on `BusyEndRequest`, actor removal or player leave
+     (`NotifyBusy{Set=false}`), runs optional `OnSet`/`OnClear` hooks, and resends live entries to joiners.
+   - `properties/BusyService` holds the per-actor, per-kind table on every game and emits `BusyChangedEvent` (including
+     when entries drop on remove or disconnect).
+2. **Kill moves (`kKillMove`):**
+   - **Pure rules:** `combat/KillMoveRules.h` judges whether both participants may pair (players always; NPCs via
+     `CanPair`), registered on `HostBusy` by `HostCombat`.
+   - **Skyrim handlers (`copy/KillMoves.cpp`):**
+     - `OnAction`: send `BusyRequest` (with the `ActionEvent`) for every kill move this game's own actor starts,
+       whoever owns the victim.
+     - `OnRefused`: yield the pair on both actors, and if `kCannotPair` on a living victim, try `ActorPerformPlainly`
+       once.
+     - `OnBusy`: set or clear `AllowKillMoveDeath` on a copy victim.
+     - `OnBlow`: on `CopyKilledByClipEvent`, send `ActorKillRequest` (host checks `HostBusy::PartnerOf`) and take the
+       ragdoll (`HostBodies::MayClaim` checks `HostBusy::PartnerOf`).
+     - `OnLeft`: send `BusyEndRequest`.
+   - **Watching games:** `AnimationSystem::Update` starts a local-partner kill move directly from `Busy(kKillMove)` at
+     its tick on the copy's playback clock (`ActionEvent` in the queue applies state flags only). `ActorStateService`
+     reads `Busy(kKillMove)` as the sole source for a watching copy's `InKillMove` flag and killer.
+3. **Rides (`kRide`):**
+   - **Host (`mounts/HostRides`):** registers `Judge`, `OnSet` (hands the horse to the rider's game via `SetOwner` and
+     sends `NotifyMount`), and `OnClear` (returns the horse to the host via `SetOwner` and ends the ride).
+   - **Every game (`mounts/MountService`):** sends `BusyRequest{kRide}` on mount and `BusyEndRequest{kRide}` on
+     dismount; on `BusyChangedEvent{kRide}`, `MoveMount` takes or gives up ownership of the horse. Standing decisions:
+     no hand-back (the host takes the horse back the moment Busy clears, placing it at `DismountRequest::Whereabouts`)
+     and no pass-on (passengers get off when the driver dismounts or leaves).
 
 ## Not yet in this shape
 
-- **Rides** still use `HoldService` / `HostHolds` (`Code/sync/copy/Holds/`, `docs/design/hold-parts.md`) because a
-  ridden horse changes owner to its rider's game. While both exist, `HostBusy` also refuses an actor that is in a hold.
 - All other features remain in their existing service/host shapes until migrated.

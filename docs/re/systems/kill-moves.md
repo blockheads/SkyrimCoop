@@ -6,10 +6,12 @@ Reviewed and reproduced 2026-11-04 on 1.7.104. Scenarios `kill-move-runs-full-le
 
 ## Busy pairs (2026-12-10; moved off holds onto Busy)
 
-A kill move a game's own actor starts on an actor it does not own uses **Busy** (`HostBusy`, `BusyService`,
-`KillMoveService`; `docs/design/sync-kinds.md`): the host sets both actors busy in `kKillMove` for every game, and
-nothing changes hands. The victim's own game plays its half, an NPC (the host's) as a player's character; the
-attacker's game kills it at its own clip's blow ("The attacker kills", below).
+A kill move any game's own actor starts (whoever owns the victim) uses **Busy** (`HostBusy`, `BusyService`,
+`KillMoveService`; `docs/design/sync-kinds.md`): the host sets both actors busy in `kKillMove` for every game, carrying
+the pair's `ActionEvent`, and nothing changes hands. The victim's own game starts its half directly from `Busy(kKillMove)`
+at its tick on the copy's playback clock; watching games read `Busy(kKillMove)` in `ActorStateService` as the sole
+source for `InKillMove` and killer; the attacker's game kills a copy victim at its own clip's blow ("The attacker
+kills", below).
 
 ```
 attacker's game                       host                          victim's game (an NPC's: the host's)
@@ -66,9 +68,10 @@ a kill move's blow on the victim's copy (by its recorded killer): dropped at its
     makes one pick per perform, no retry. `Actor::PerformPlainly` is that second try.
 - **The kill is the attacker's game's, not the forwarded hit:** a hit on a copy in its kill move by its recorded killer
   is dropped at its source (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`), and the starter's word kills (`ActorValueService::OnActorKill`).
-- **A replay on another game** checks `BusyService::Get(attacker, kKillMove)` at the action's tick: if set, it plays
-  (yielding this game's own pair if crossed); if not set, it skips and remembers that one action on the copy, playing
-  it if `NotifyBusy` then arrives for that tick.
+- **Watching games** start a local-partner kill move directly from `Busy(kKillMove)` (which carries the `ActionEvent`)
+  at its tick on the copy's playback clock, yielding a losing local pair if crossed. A refused kill move never sets
+  `Busy`, so watching games have nothing to skip or remember; the queued action applies state flags only.
+  `ActorStateService` reads `Busy(kKillMove)` as the one source for a watching copy's `InKillMove` flag and killer.
 - **Learned on the duo (2026-11-20), each now a GameTests flow that failed first:**
   - *The plain swing bypassed our hook.* `ActorMediator::PerformAction` calls the trampoline: the swing was not sent and
     the yield's blow guard (`ClashUntil`) dropped its blow ("14's blow on FF00080D dropped"). `PerformPlainly` enters
@@ -331,8 +334,9 @@ death action
 - A copy's half counts as at its mark (`HookUpdateSynchronizedClip`): its owner's game placed it.
 - The victim's own half comes back to the attacker's game as an action. That copy is already in the pair: skipped.
 - A pair whose partner is a copy makes no instance here: each copy takes its half from its owner's graph stream, and
-  `AnimationSystem` marks `EnterKillMove` on both. Only a pair whose partner is this game's own actor leaves the stream
-  and calls `IAnimationBody::StartPair` (32803). Only the attacker's and the victim's own games hold an instance.
+  `ActorStateService` sets `InKillMove` on both from `Busy(kKillMove)`. Only a pair whose partner is this game's own
+  actor leaves the stream and calls `IAnimationBody::StartPair` (32803). Only the attacker's and the victim's own games
+  hold an instance.
 - An owner in an instance is recorded on but gives no sync point (`GraphStreams::HoldPointsWhile`): its synchronized
   clip waits for the mark on its instance (about 150 ms on the host, `KillMove1HMWolfA/B`, 2026-11-09), and its copies'
   clips take that wait as a pick (`HookUpdateSynchronizedClip`). A copy leaves the stream at the half's action only when
