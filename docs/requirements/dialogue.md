@@ -47,9 +47,10 @@ Checked by: R1 `GameTests "[dialogue]"`, `"[dialogue][join]"`, `"[force-greet]"`
 `GameTests "[dialogue][barter]"`, `"[rewards]"`, `UnitTests "[barter-reopen]"`, `"[party][route][barter]"`,
 `"[rewards]"`, on the duo `dialogue-picker-trains`, `dialogue-picker-gets-speech-experience`,
 `dialogue-host-barter-return-accepts-choice`, `dialogue-guest-barter-return-accepts-choice`,
-`dialogue-guest-placed-barter-reopens`, `guest-menus-close-when-target-goes`; R5 `GameTests "[dialogue][dialogue-race][voice]"`, `"[dialogue][ai][headtrack]"`,
-`UnitTests "[dialogue][voice]"`, `HostAuthorityTests "[Characters]"` (subtitles), on the duo `copy-ends-voice-line`,
-`npc-looks-at-guest-talker`, `npc-turns-body-to-guest-talker`; R6 `GameTests "[cutscene]"`, `"[ai][scene-clear]"`,
+`dialogue-guest-placed-barter-reopens`, `guest-menus-close-when-target-goes`; R5 `GameTests
+"[dialogue][dialogue-race][voice]"`, `"[dialogue][ai][headtrack]"`, `UnitTests "[dialogue][voice]"`,
+`HostAuthorityTests "[Characters]"` (subtitles), on the duo `copy-ends-voice-line`, `npc-looks-at-guest-talker`,
+`npc-turns-body-to-guest-talker`; R6 `GameTests "[cutscene]"`, `"[ai][scene-clear]"`,
 `UnitTests "[party]"`, `"[party][route][cutscenes]"`, `"[reach][cutscenes]"`, `"[scene-refresh]"`,
 `HostAuthorityTests "[Join]"`, on the duo `cutscene-controls-reach-party`, `player-moment-stays-theirs`,
 `player-stage-cutscene-reaches-party`, `story-animation-event-reaches-guest`, `elder-scroll-vision-reaches-party`,

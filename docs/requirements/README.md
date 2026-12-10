@@ -59,7 +59,7 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | [magic.md](magic.md) | spells, shouts, effects, enchantments | `done` |
 | [items.md](items.md) | inventories, containers, loose items, gold, what the party shares | `done` |
 | [world.md](world.md) | quests, scripts, world state, doors, levers, locks, traps, plants | `done` |
-| dialogue.md | talking to NPCs, scenes and cutscenes | `todo` |
+| [dialogue.md](dialogue.md) | talking to NPCs, scenes and cutscenes | `next`: extracted, not yet reviewed or folded |
 | [crime.md](crime.md) | crime, bounties, guards, stealth | `done` |
 | followers.md | followers, horses the party owns, markers | `todo` |
 | travel.md | fast travel, cell changes together, time, waiting, weather | `todo` |
