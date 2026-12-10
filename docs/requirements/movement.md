@@ -10,14 +10,15 @@ plays while it moves is animation's, a ragdoll physics', a rider mounts', the pa
 
 - **R1. An actor is where its owner has it, and gets there the same way.** Its place, facing and the floor it stands
   on; the same path at the same pace, walking, running, sneaking, swimming; a jump or a fall rises and falls once.
-  Standing still, it stands still.
+  Standing still, it stands still. A few units off is alike (5 at most); it does not have to be exact.
 - **R2. Smoothly.** An actor moving steadily is seen moving steadily, a little further with every frame, whatever
   the two games' frame rates. A poor connection only makes it later: it never steps back, stalls and then jumps, or
-  shakes.
+  shakes. An NPC far from every player may be shown more coarsely.
 - **R3. An actor moved at once is there at once.** Through a door, by fast travel, a script or a respawn: on every
   game it stands at its new place, never seen crossing the distance, and nothing takes it back.
 - **R4. It is in the way where its owner's is.** An actor that blocks and pushes does so on every game; one Skyrim
-  lets others pass through (seated, at its furniture) is passed through on every game.
+  lets others pass through (seated, at its furniture) is passed through on every game. Another player's character
+  is solid like any actor; only on arriving do players pass through each other (travel).
 
 Checked by: `GameTests "[copy-clock]"`, `"[copy-step]"`, `UnitTests "[copy-clock]"`, `"[copy-step]"`; by
 requirement: R1 `[physics][copy-step]` (a player standing still), `[copy-clock][copy-step]` (the jump), on the duo
@@ -69,16 +70,3 @@ From `docs/re/systems/actor-movement.md` unless another file is named.
 Not listed: where the movement job falls in the frame (the order within a frame is inferred, not read), what a
 culled actor's skeleton shows (animation's E8), what a standing capsule does to the objects beside it (physics' E2
 and E6), and where Skyrim keeps the walkable slope and step height (`terrain.md`: not found).
-
-## Open questions
-
-- **How close, how late?** No source gives a limit. Today's checks let a jump's top be 10 units off and call a
-  frame a third off its owner's pace a stutter; a creature's 2 to 3 units of wobble is listed as a bug.
-- **Players, NPCs, far actors:** may an NPC that is far off, out of sight or not fighting be shown more coarsely
-  than a player? Today it is; nobody stated it as wanted.
-- **An NPC near a guest and far from the host's player** moves cheaply on the host's game (E5, E6): passable, and
-  in steps. What the guest should see was never stated; the party being kept together bounds it.
-- **Players in each other's way:** R4 makes another player's character solid like an NPC. In doorways and narrow
-  halls, is that wanted, or should players pass through each other as they do on arriving?
-- **A connection that stops for long:** how long an actor nothing is heard of may stand before it counts as gone
-  (session's R6) is not said.
