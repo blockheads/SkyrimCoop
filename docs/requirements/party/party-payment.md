@@ -10,7 +10,7 @@ A price the whole party pays together. **New:** wanted, not in today's mod, and 
   until the price is covered.
 - **R3. A party that together has too little cannot pay.** Nobody is charged.
 - **R4. Only prices named here are party payments:** a guard's fine ([crime](../features/crime.md)), a house, a
-  horse. Every other price is the payer's own ([each player's own](each-players-own.md)). More are added here by
+  horse, a room's rent. Every other price is the payer's own ([each player's own](each-players-own.md)). More are added here by
   name.
 
 Checked by: nothing; not built. Today each of these prices is paid whole by the player who picks the line.
