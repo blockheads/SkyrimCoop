@@ -41,6 +41,187 @@ DueAction Classify(const ActionEvent& acAction, IAnimationBody::Action aKind) no
         return DueAction::kKnock;
     return DueAction::kPlain;
 }
+
+struct CopyUpdate
+{
+    World& Game;
+    entt::entity Entity;
+    uint32_t FormId;
+    RemoteAnimationComponent& Anim;
+    uint64_t Tick;
+    IAnimationBody& Body;
+    const IActorBridge& Actors;
+    CopyActor Copy;
+    GraphStreams& Streams;
+
+    void MarkTaken(const ActionEvent& acAction) noexcept
+    {
+        Anim.LastRanAction = acAction;
+        Body.SetLatestAnimation(Copy, acAction);
+    }
+
+    void TakeState(const ActionEvent& acAction) noexcept
+    {
+        Anim.TimePoints.pop_front();
+        const auto cState = Body.StateOf(FormId);
+        Body.SetState(Copy, {ActorStateRules::FromSnapshot1(acAction.StateAfter1, cState.Flags1),
+                             ActorStateRules::FromSnapshot2(acAction.StateAfter2, cState.Flags2)});
+        MarkTaken(acAction);
+    }
+
+    bool BusyAt(uint64_t aActionTick) const noexcept
+    {
+        const uint32_t cActorId = Utils::GetSessionIdByFormId(FormId).value_or(0);
+        const Busy* cpBusy = Game.ctx().at<BusyService>().Get(cActorId, Payloads::Busy::kKillMove);
+        return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick == aActionTick;
+    }
+
+    // A yielded pair: its clip has to leave before the pair that won can start.
+    bool FinishYieldedPair() noexcept
+    {
+        uint8_t& pairStops = Body.PairStops(Copy);
+        if (!pairStops)
+            return true;
+        --pairStops;
+        const uint32_t cPlayer = Body.ClashPartner(FormId);
+        if (ReplayState::ResendPairStop(1, Body.InKillMove(FormId), Body.InPairClip(FormId)))
+            Body.StopPairClip(FormId);
+        // A copy's bIsSynced outlasts its clip: only the local player's own clip holds the winner's pair back.
+        if (Body.Exists(cPlayer) && ReplayState::ResendPairStop(1, Body.InKillMove(cPlayer), Body.InPairClip(cPlayer)))
+        {
+            Body.StopPairClip(cPlayer);
+            if (pairStops)
+                return false;
+        }
+        return true;
+    }
+
+    // A fresh copy starts in its owner's graph state; on the stream its sync point is newer so it takes state flags alone.
+    bool LoadSpawnState() noexcept
+    {
+        const auto* pSpawn = Game.try_get<SpawnGraphStateComponent>(Entity);
+        if (!pSpawn)
+            return true;
+        const bool cOnStream = Streams.OnStream(FormId);
+        if (!cOnStream && (Game.all_of<WaitingFor3D>(Entity) || !Body.GraphReady(FormId)))
+            return false;
+        if (cOnStream ? Body.LoadGraphStateFlags(Copy, pSpawn->State) : Body.LoadGraphState(Copy, pSpawn->State))
+        {
+            if (!Anim.TimePoints.empty())
+            {
+                ActionEvent spawnAction = Anim.TimePoints.front();
+                AnimationSystem::TargetFromNetwork(spawnAction);
+                if (!cOnStream)
+                    spdlog::debug("Copy {:X} starts in its owner's graph state; spawn action {:X} '{}' taken", FormId,
+                                  spawnAction.ActionId, spawnAction.EventName);
+                MarkTaken(spawnAction);
+                Anim.TimePoints.pop_front();
+            }
+        }
+        else if (!cOnStream)
+            spdlog::warn("Copy {:X}: the owner's graph state did not load, replaying its last action", FormId);
+        Game.remove<SpawnGraphStateComponent>(Entity);
+        return true;
+    }
+
+    void PrepareStream() noexcept
+    {
+        Streams.SetPlayback(FormId, Tick);
+        if (Anim.RememberedKillMove && BusyAt(Anim.RememberedKillMove->Tick))
+        {
+            Anim.TimePoints.push_front(std::move(*Anim.RememberedKillMove));
+            Anim.RememberedKillMove.reset();
+        }
+        if (Streams.Held(FormId) && std::ranges::none_of(Anim.TimePoints, [&](const ActionEvent& acAction) {
+                return !acAction.TargetEventName.empty() && acAction.Tick <= Tick;
+            }))
+            Streams.PairPlayed(FormId);
+    }
+
+    bool RunPair(const ActionEvent& acAction) noexcept
+    {
+        const uint32_t cPartnerId = acAction.TargetId;
+        const bool cPartner = Body.Exists(cPartnerId);
+        const ReplayState::PairInput cIn{
+            ReplayState::EntersKillMove(acAction.EventName),
+            ReplayState::EntersKillMove(acAction.TargetEventName),
+            BusyAt(acAction.Tick),
+            cPartner,
+            cPartner && Body.IsCopy(cPartnerId),
+            cPartner && Body.IsMount(cPartnerId),
+            cPartner && Body.InKillMove(cPartnerId),
+            Streams.OnStream(FormId),
+            Body.GraphReady(FormId),
+        };
+        switch (ReplayState::DecidePair(cIn))
+        {
+        case ReplayState::PairStep::kRemember:
+            Anim.RememberedKillMove = acAction;
+            [[fallthrough]];
+        case ReplayState::PairStep::kSkip:
+            Anim.TimePoints.pop_front();
+            MarkTaken(acAction);
+            return true;
+        case ReplayState::PairStep::kHoldStream:
+            Streams.HoldUntilPoint(FormId, acAction.Tick);
+            return false;
+        case ReplayState::PairStep::kWait:
+            return false;
+        case ReplayState::PairStep::kYield:
+            spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", cPartnerId, FormId, acAction.EventName);
+            if (const auto cOwn = Actors.Own(cPartnerId))
+                Body.YieldPair(Copy, *cOwn);
+            return false;
+        case ReplayState::PairStep::kStartPair:
+            if (const auto cOwn = Actors.Own(cPartnerId); cOwn && Body.StartPair(Copy, *cOwn, acAction))
+                MarkTaken(acAction);
+            Anim.TimePoints.pop_front();
+            return true;
+        case ReplayState::PairStep::kEnterKillMove:
+            Body.EnterKillMove(FormId, 0);
+            Body.EnterKillMove(cPartnerId, FormId);
+            [[fallthrough]];
+        case ReplayState::PairStep::kTake:
+            TakeState(acAction);
+            return true;
+        }
+        return true;
+    }
+
+    bool RunDueAction(const ActionEvent& acAction) noexcept
+    {
+        switch (Classify(acAction, Body.KindOf(acAction.ActionId)))
+        {
+        case DueAction::kDeath:
+            if (!Body.IsDead(FormId))
+            {
+                spdlog::debug("Copy {:X} dies at its owner's death action {:X} '{}'", FormId, acAction.ActionId, acAction.EventName);
+                Body.KillBesideGraph(Copy, acAction);
+            }
+            TakeState(acAction);
+            return true;
+        case DueAction::kGetUp:
+            if (KnockReplay::StandsUp(Body.KnockState(FormId), true))
+                Body.StandUp(Copy);
+            TakeState(acAction);
+            return true;
+        case DueAction::kKnock:
+            if (!Body.IsDead(FormId) && KnockReplay::GoesDown(Body.KnockState(FormId), true))
+            {
+                spdlog::debug("Copy {:X}: down with its owner's ragdoll action", FormId);
+                Game.ctx().at<BodyService>().KnockDown(FormId);
+            }
+            TakeState(acAction);
+            return true;
+        case DueAction::kPlain:
+            TakeState(acAction);
+            return true;
+        case DueAction::kPair:
+            return RunPair(acAction);
+        }
+        return true;
+    }
+};
 } // namespace
 
 void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t aFormId, RemoteAnimationComponent& aAnimationComponent, const uint64_t aTick) noexcept
@@ -49,173 +230,20 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     const auto& cActors = aWorld.ctx().at<IActorBridge&>();
     const auto cCopy = cActors.Copy(aFormId);
     if (!cCopy)
-    {
-        if (body.Exists(aFormId))
-            spdlog::debug("Animation: {:X} is not a copy, its owner's actions not replayed", aFormId);
         return;
-    }
-    auto& actions = aAnimationComponent.TimePoints;
-    const auto cTaken = [&](const ActionEvent& acAction) {
-        aAnimationComponent.LastRanAction = acAction;
-        body.SetLatestAnimation(*cCopy, acAction);
-    };
-    const auto cPop = [&] { actions.pop_front(); };
 
+    CopyUpdate step{aWorld, aEntity, aFormId, aAnimationComponent, aTick, body, cActors, *cCopy, aWorld.GetGraphStreams()};
     body.DriveGraph(*cCopy);
+    if (!step.FinishYieldedPair() || !step.LoadSpawnState())
+        return;
+    step.PrepareStream();
 
-    // A yielded pair: its clip has to leave before the pair that won can start.
-    if (uint8_t& pairStops = body.PairStops(*cCopy); pairStops)
+    while (!aAnimationComponent.TimePoints.empty() && aAnimationComponent.TimePoints.front().Tick <= aTick)
     {
-        --pairStops;
-        const uint32_t cPlayer = body.ClashPartner(aFormId);
-        if (ReplayState::ResendPairStop(1, body.InKillMove(aFormId), body.InPairClip(aFormId)))
-            body.StopPairClip(aFormId);
-        // A copy's bIsSynced outlasts its clip: only the local player's own clip holds the winner's pair back.
-        if (body.Exists(cPlayer) && ReplayState::ResendPairStop(1, body.InKillMove(cPlayer), body.InPairClip(cPlayer)))
-        {
-            body.StopPairClip(cPlayer);
-            if (pairStops)
-                return;
-        }
-    }
-
-    // A fresh copy starts in its owner's graph state; the queue waits for it. On the stream, its sync point is newer:
-    // it takes that state's actor state alone (a sit state its owner's procedure set, with no action), and its
-    // spawn action is taken as off it.
-    auto& streams = aWorld.GetGraphStreams();
-    if (const auto* pSpawn = aWorld.try_get<SpawnGraphStateComponent>(aEntity))
-    {
-        const bool cOnStream = streams.OnStream(aFormId);
-        if (!cOnStream && (aWorld.all_of<WaitingFor3D>(aEntity) || !body.GraphReady(aFormId)))
-            return;
-        if (cOnStream ? body.LoadGraphStateFlags(*cCopy, pSpawn->State) : body.LoadGraphState(*cCopy, pSpawn->State))
-        {
-            // The state holds the spawn action's result: it is taken, not replayed.
-            if (!actions.empty())
-            {
-                ActionEvent spawnAction = actions.front();
-                TargetFromNetwork(spawnAction);
-                if (!cOnStream)
-                {
-                    spdlog::debug("Copy {:X} starts in its owner's graph state; spawn action {:X} '{}' taken", aFormId, spawnAction.ActionId,
-                                  spawnAction.EventName);
-                }
-                cTaken(spawnAction);
-                cPop();
-            }
-        }
-        else if (!cOnStream)
-            spdlog::warn("Copy {:X}: the owner's graph state did not load, replaying its last action", aFormId);
-        aWorld.remove<SpawnGraphStateComponent>(aEntity);
-    }
-
-    // A copy's graph is driven by its owner's stream alone: actions here are bookkeeping (death, knock-down, get-up,
-    // actor state flags) plus starting a pair whose partner is this game's own actor (StartPair 32803).
-    streams.SetPlayback(aFormId, aTick);
-    const uint32_t cActorId = Utils::GetSessionIdByFormId(aFormId).value_or(0);
-    const auto cBusyAt = [&](uint64_t aActionTick) {
-        const Busy* cpBusy = aWorld.ctx().at<BusyService>().Get(cActorId, Payloads::Busy::kKillMove);
-        return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick == aActionTick;
-    };
-    if (aAnimationComponent.RememberedKillMove && cBusyAt(aAnimationComponent.RememberedKillMove->Tick))
-    {
-        actions.push_front(std::move(*aAnimationComponent.RememberedKillMove));
-        aAnimationComponent.RememberedKillMove.reset();
-    }
-
-    // Held for its owner's pair: once that action has played here, it may ask for its sync point.
-    if (streams.Held(aFormId) &&
-        std::ranges::none_of(actions, [&](const ActionEvent& acAction) { return !acAction.TargetEventName.empty() && acAction.Tick <= aTick; }))
-        streams.PairPlayed(aFormId);
-
-    const auto cTakeState = [&](const ActionEvent& acAction) {
-        cPop();
-        const auto cState = body.StateOf(aFormId);
-        body.SetState(*cCopy, {ActorStateRules::FromSnapshot1(acAction.StateAfter1, cState.Flags1),
-                                ActorStateRules::FromSnapshot2(acAction.StateAfter2, cState.Flags2)});
-        cTaken(acAction);
-    };
-
-    while (!actions.empty() && actions.front().Tick <= aTick)
-    {
-        ActionEvent action = actions.front();
+        ActionEvent action = aAnimationComponent.TimePoints.front();
         TargetFromNetwork(action);
-        switch (Classify(action, body.KindOf(action.ActionId)))
-        {
-        case DueAction::kDeath:
-            if (!body.IsDead(aFormId))
-            {
-                spdlog::debug("Copy {:X} dies at its owner's death action {:X} '{}'", aFormId, action.ActionId, action.EventName);
-                body.KillBesideGraph(*cCopy, action);
-            }
-            cTakeState(action);
-            break;
-        case DueAction::kGetUp:
-            if (KnockReplay::StandsUp(body.KnockState(aFormId), true))
-                body.StandUp(*cCopy);
-            cTakeState(action);
-            break;
-        case DueAction::kKnock:
-            if (!body.IsDead(aFormId) && KnockReplay::GoesDown(body.KnockState(aFormId), true))
-            {
-                spdlog::debug("Copy {:X}: down with its owner's ragdoll action", aFormId);
-                aWorld.ctx().at<BodyService>().KnockDown(aFormId);
-            }
-            cTakeState(action);
-            break;
-        case DueAction::kPlain:
-            cTakeState(action);
-            break;
-        case DueAction::kPair:
-        {
-            const uint32_t cPartnerId = action.TargetId;
-            const bool cPartner = body.Exists(cPartnerId);
-            const ReplayState::PairInput cIn{
-                ReplayState::EntersKillMove(action.EventName),
-                ReplayState::EntersKillMove(action.TargetEventName),
-                cBusyAt(action.Tick),
-                cPartner,
-                cPartner && body.IsCopy(cPartnerId),
-                cPartner && body.IsMount(cPartnerId),
-                cPartner && body.InKillMove(cPartnerId),
-                streams.OnStream(aFormId),
-                body.GraphReady(aFormId),
-            };
-            switch (ReplayState::DecidePair(cIn))
-            {
-            case ReplayState::PairStep::kRemember:
-                aAnimationComponent.RememberedKillMove = action;
-                [[fallthrough]];
-            case ReplayState::PairStep::kSkip:
-                cPop();
-                cTaken(action);
-                break;
-            case ReplayState::PairStep::kHoldStream:
-                streams.HoldUntilPoint(aFormId, action.Tick);
-                return;
-            case ReplayState::PairStep::kWait:
-                return;
-            case ReplayState::PairStep::kYield:
-                spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", cPartnerId, aFormId, action.EventName);
-                if (const auto cOwn = cActors.Own(cPartnerId))
-                    body.YieldPair(*cCopy, *cOwn);
-                return;
-            case ReplayState::PairStep::kStartPair:
-                if (const auto cOwn = cActors.Own(cPartnerId); cOwn && body.StartPair(*cCopy, *cOwn, action))
-                    cTaken(action);
-                cPop();
-                break;
-            case ReplayState::PairStep::kEnterKillMove:
-                body.EnterKillMove(aFormId, 0);
-                body.EnterKillMove(cPartnerId, aFormId);
-                [[fallthrough]];
-            case ReplayState::PairStep::kTake:
-                cTakeState(action);
-                break;
-            }
-            break;
-        }
-        }
+        if (!step.RunDueAction(action))
+            return;
     }
 }
 
