@@ -167,7 +167,7 @@ void MovementService::RunLocalUpdates() noexcept
     {
         auto& localComponent = animatedLocalView.get<LocalComponent>(entity);
         auto& animationComponent = animatedLocalView.get<LocalAnimationComponent>(entity);
-        auto& formIdComponent = animatedLocalView.get<FormIdComponent>(entity);
+        const auto& formIdComponent = animatedLocalView.get<FormIdComponent>(entity);
         const uint32_t cFormId = formIdComponent.Id;
         // Its graph's inputs, for its copies (graph-input-stream.md): this game's NPCs and its player. Recorded on
         // through its death; one found dead is not started.
