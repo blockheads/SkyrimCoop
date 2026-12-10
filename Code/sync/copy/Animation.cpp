@@ -10,11 +10,11 @@
 #include <animation/ReplayState.h>
 #include <animation/SpawnGraphStateComponent.h>
 #include <characters/WaitingFor3D.h>
+#include <copy/KillMoves.h>
 #include <core/SessionIds.h>
 #include <core/World.h>
 #include <physics/BodyService.h>
 #include <ports/IActorBridge.h>
-#include <properties/BusyService.h>
 
 namespace
 {
@@ -81,62 +81,6 @@ struct CopyUpdate
         MarkTaken(acAction);
     }
 
-    [[nodiscard]] const Busy* DueKillMove() const noexcept
-    {
-        const uint32_t cActorId = Utils::GetSessionIdByFormId(FormId).value_or(0);
-        const Busy* cpBusy = Game.ctx().at<BusyService>().Get(cActorId, Payloads::Busy::kKillMove);
-        return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick <= Tick && cpBusy->Tick != Anim.LastKillMoveTick ? cpBusy : nullptr;
-    }
-
-    // Its kill move follows the host's Busy. The starter's copy, its tick due, enters with its partner's copy in one
-    // frame, as the engine's one call does (39004); a pair with this game's own actor sets both itself (StartPair 32803).
-    void FollowBusyKillMove() noexcept
-    {
-        const uint32_t cActorId = Utils::GetSessionIdByFormId(FormId).value_or(0);
-        const Busy* cpBusy = Game.ctx().at<BusyService>().Get(cActorId, Payloads::Busy::kKillMove);
-        const ActorStateFields cFields = Actors.GetActorStateFields(FormId);
-        if (cFields.Dead)
-            return;
-        if (!cpBusy)
-        {
-            // Its end is its own KillMoveEnd (42871) while its pair plays; with no pair it is ended here.
-            if (cFields.InKillMove && !cFields.InPair)
-                Actors.CopyLeaveKillMove(Copy);
-            return;
-        }
-        if (cpBusy->Starter != cActorId || cpBusy->Tick > Tick || cpBusy->Tick == Anim.KillMoveEnteredTick || !Actors.ActorHas3D(FormId))
-            return;
-        const uint32_t cPartnerId = Utils::GetFormIdBySessionId(cpBusy->With);
-        if (cPartnerId && Actors.Own(cPartnerId))
-            return;
-        Anim.KillMoveEnteredTick = cpBusy->Tick;
-        if (!cFields.InKillMove)
-            Actors.CopyEnterKillMove(Copy, 0);
-        const auto cPartner = cPartnerId ? Actors.Copy(cPartnerId) : std::nullopt;
-        if (cPartner && !Actors.IsActorDead(cPartnerId) && !Body.InKillMove(cPartnerId))
-            Actors.CopyEnterKillMove(*cPartner, FormId);
-    }
-
-    // A yielded pair: its clip has to leave before the pair that won can start.
-    bool FinishYieldedPair() noexcept
-    {
-        uint8_t& pairStops = Body.PairStops(Copy);
-        if (!pairStops)
-            return true;
-        --pairStops;
-        const uint32_t cPlayer = Body.ClashPartner(FormId);
-        if (ReplayState::ResendPairStop(1, Body.InKillMove(FormId), Body.InPairClip(FormId)))
-            Body.StopPairClip(FormId);
-        // A copy's bIsSynced outlasts its clip: only the local player's own clip holds the winner's pair back.
-        if (Body.Exists(cPlayer) && ReplayState::ResendPairStop(1, Body.InKillMove(cPlayer), Body.InPairClip(cPlayer)))
-        {
-            Body.StopPairClip(cPlayer);
-            if (pairStops)
-                return false;
-        }
-        return true;
-    }
-
     // A fresh copy starts in its owner's graph state; on the stream its sync point is newer so it takes state flags alone.
     bool LoadSpawnState() noexcept
     {
@@ -165,48 +109,14 @@ struct CopyUpdate
         return true;
     }
 
+    // Its stream plays at the copy's tick; held off for a pair, it comes back once no pair is left to start.
     void PrepareStream() noexcept
     {
         Streams.SetPlayback(FormId, Tick);
-        if (Streams.Held(FormId) && !DueKillMove() && std::ranges::none_of(Anim.TimePoints, [&](const ActionEvent& acAction) {
+        if (Streams.Held(FormId) && !CopyKillMove::Due(Game, FormId, Anim, Tick) && std::ranges::none_of(Anim.TimePoints, [&](const ActionEvent& acAction) {
                 return !acAction.TargetEventName.empty() && !ReplayState::EntersKillMove(acAction.EventName) && acAction.Tick <= Tick;
             }))
             Streams.PairPlayed(FormId);
-    }
-
-    // Busy(kKillMove) starts a kill move pair directly at its tick on the copy's playback clock.
-    bool StartBusyKillMove() noexcept
-    {
-        const Busy* cpBusy = DueKillMove();
-        if (!cpBusy)
-            return true;
-        const uint32_t cPartnerId = Utils::GetFormIdBySessionId(cpBusy->With);
-        const bool cPartner = cPartnerId && Body.Exists(cPartnerId);
-        if (cPartner && !Body.IsCopy(cPartnerId) && !Body.IsMount(cPartnerId))
-        {
-            if (Streams.OnStream(FormId))
-            {
-                Streams.HoldUntilPoint(FormId, cpBusy->Tick);
-                return false;
-            }
-            if (!Body.GraphReady(FormId))
-                return false;
-            if (Body.InKillMove(cPartnerId))
-            {
-                spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", cPartnerId, FormId, cpBusy->Action.EventName);
-                if (const auto cOwn = Actors.Own(cPartnerId))
-                    Body.YieldPair(Copy, *cOwn);
-                return false;
-            }
-            ActionEvent action = cpBusy->Action;
-            action.TargetId = cPartnerId;
-            if (const auto cOwn = Actors.Own(cPartnerId); cOwn && Body.StartPair(Copy, *cOwn, action))
-                MarkTaken(action);
-            Anim.LastKillMoveTick = cpBusy->Tick;
-            return true;
-        }
-        Anim.LastKillMoveTick = cpBusy->Tick;
-        return true;
     }
 
     bool RunPair(const ActionEvent& acAction) noexcept
@@ -281,8 +191,8 @@ struct CopyUpdate
 };
 } // namespace
 
-// A copy's graph follows its owner's stream alone. Its owner's actions are what the stream does not do: a death, a
-// knock-down or get-up, state flags, and a pair with this game's own actor (StartPair 32803).
+// A copy's graph follows its owner's stream alone. What the stream does not do: its kill move (copy/KillMoves), and
+// from its owner's actions a death, a knock-down or get-up, state flags, and a pair with this game's own actor.
 void CopyAnimation::Update(World& aWorld, entt::entity aEntity, const uint32_t aFormId, RemoteAnimationComponent& aAnimationComponent, const uint64_t aTick) noexcept
 {
     const auto cCopy = aWorld.ctx().at<IActorBridge&>().Copy(aFormId);
@@ -291,11 +201,10 @@ void CopyAnimation::Update(World& aWorld, entt::entity aEntity, const uint32_t a
 
     CopyUpdate step{aWorld, aEntity, aFormId, aAnimationComponent, aTick, *cCopy};
     step.Body.DriveGraph(*cCopy);
-    if (!step.FinishYieldedPair() || !step.LoadSpawnState())
+    if (!CopyKillMove::FinishYielded(aWorld, *cCopy) || !step.LoadSpawnState())
         return;
     step.PrepareStream();
-    step.FollowBusyKillMove();
-    if (!step.StartBusyKillMove())
+    if (!CopyKillMove::Follow(aWorld, *cCopy, aAnimationComponent, aTick))
         return;
 
     while (!aAnimationComponent.TimePoints.empty() && aAnimationComponent.TimePoints.front().Tick <= aTick)
