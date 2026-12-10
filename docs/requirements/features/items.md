@@ -11,8 +11,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
   is there (leveled loot), the host's roll.
 - **Loose items in the world:** one dropped is one item on every game; picked up, it is gone from all.
 - **What an item is:** tempered, enchanted, charged, poisoned, named, stolen.
-- **Of two players reaching for one item, one gets it** and the other nothing ([own game
-  first](../general/own-game-first.md) R4).
+- **Of two players reaching for one item, one gets it** and the other nothing
+  ([own game first](../general/own-game-first.md) R4).
 
 ## Requirements
 
