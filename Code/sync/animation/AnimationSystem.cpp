@@ -293,7 +293,6 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         return;
     }
     const bool cLocalPartner = cPartner && ReplayState::PairsHere(cPartnerCopy, body.IsMount(cPartnerId));
-    step.PairHere = cLocalPartner;
     if (cLocalPartner)
     {
         // A kill move on this game's own actor goes by the host's Busy entry.
@@ -315,8 +314,18 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
             cPop();
             return;
         }
+        if (const auto cOwn = cActors.Own(cPartnerId))
+        {
+            if (body.StartPair(*cCopy, *cOwn, first))
+                cTaken(first);
+            else
+                spdlog::debug("Copy {:X} refused paired action {:X} '{}'", aFormId, first.ActionId, first.EventName);
+        }
+        cPop();
+        return;
     }
-    if (cKind == IAnimationBody::Action::kGetUp || cLocalPartner)
+    step.PairHere = false;
+    if (cKind == IAnimationBody::Action::kGetUp)
     {
         step.Phase.store(ReplayStep::kBusy, std::memory_order_release);
         cPlayNow();

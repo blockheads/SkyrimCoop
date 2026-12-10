@@ -253,6 +253,35 @@ bool AnimationBody::PlayReplayed(const CopyActor& acCopy, const AnimationReplayS
     return PlayReplayedAction(ActorOf(acCopy.FormId()), acStep);
 }
 
+bool AnimationBody::StartPair(const CopyActor& acCopy, const OwnedActor& acOwn, const ActionEvent& acAction) noexcept
+{
+    Actor* pActor = ActorOf(acCopy.FormId());
+    Actor* pTarget = ActorOf(acOwn.FormId());
+    if (!pActor || !pTarget)
+        return false;
+    const auto pAction = Cast<BGSAction>(TESForm::GetById(acAction.ActionId));
+    const uint32_t cPreviousFlags1 = pActor->actorState.flags1;
+    const uint32_t cPreviousFlags2 = pActor->actorState.flags2;
+    pActor->actorState.flags1 = ActorStateRules::FromSnapshot1(acAction.State1, cPreviousFlags1);
+    pActor->actorState.flags2 = ActorStateRules::FromSnapshot2(acAction.State2, cPreviousFlags2);
+
+    TESActionData actionData(acAction.Type & 0x3, pActor, pAction, pTarget);
+    actionData.eventName.Set(acAction.EventName.c_str());
+    actionData.targetEventName.Set(acAction.TargetEventName.c_str());
+    actionData.idleForm = Cast<TESIdleForm>(TESForm::GetById(acAction.IdleId));
+    actionData.someFlag = ((acAction.Type & 0x4) != 0) ? 1 : 0;
+    if (acAction.GraphRandom)
+        pActor->SetGraphRandom(acAction.GraphRandom);
+
+    const bool cTaken = ActorActions::Force(&actionData);
+    if (!cTaken)
+    {
+        pActor->actorState.flags1 = cPreviousFlags1;
+        pActor->actorState.flags2 = cPreviousFlags2;
+    }
+    return cTaken;
+}
+
 void AnimationBody::StopPairClip(uint32_t aFormId) noexcept
 {
     ActorOf(aFormId)->StopPairClip();

@@ -57,6 +57,8 @@ struct IAnimationBody
     // The action's clips asked for, as on the owner; null when there is nothing to wait for.
     virtual std::shared_ptr<std::atomic<bool>> RequestClips(const CopyActor& acCopy, const std::string& acEvent) noexcept = 0;
     virtual bool PlayReplayed(const CopyActor& acCopy, const AnimationReplayStep& acStep) noexcept = 0;
+    // Start a paired animation on this game between a copy and this game's own actor (StartPair 32803, at once).
+    virtual bool StartPair(const CopyActor& acCopy, const OwnedActor& acOwn, const ActionEvent& acAction) noexcept = 0;
     virtual void StopPairClip(uint32_t aFormId) noexcept = 0;
     // Both halves of a pair in the kill move; a victim's killer is aKiller, 0 for the killer itself.
     virtual void EnterKillMove(uint32_t aFormId, uint32_t aKiller) noexcept = 0;

@@ -36,6 +36,15 @@ void FakeEngine::ReplayDeathAction(uint32_t aFormId, const ActionEvent& acAction
     World::Get().GetDispatcher().trigger(DeathActionReplayedEvent{aFormId, acAction.Tick});
 }
 
+bool FakeEngine::StartPair(uint32_t aFormId, const ActionEvent& acAction)
+{
+    Replaying = true;
+    const bool cTaken = ReplayAnimation(aFormId, acAction, true);
+    Replaying = false;
+    ApplyActionWrites(aFormId, acAction.EventName);
+    return cTaken;
+}
+
 bool FakeEngine::PlayReplayed(uint32_t aFormId, const ActionEvent& acAction)
 {
     if (::ReplayState::HeldByPair(Actors.at(aFormId).InKillMove, !acAction.TargetEventName.empty()))

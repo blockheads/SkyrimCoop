@@ -37,6 +37,7 @@ struct AnimationBody final : IAnimationBody
     bool LoadGraphState(const CopyActor& acCopy, const std::string& acState) noexcept override;
     std::shared_ptr<std::atomic<bool>> RequestClips(const CopyActor& acCopy, const std::string& acEvent) noexcept override;
     bool PlayReplayed(const CopyActor& acCopy, const AnimationReplayStep& acStep) noexcept override;
+    bool StartPair(const CopyActor& acCopy, const OwnedActor& acOwn, const ActionEvent& acAction) noexcept override;
     void StopPairClip(uint32_t aFormId) noexcept override;
     void EnterKillMove(uint32_t aFormId, uint32_t aKiller) noexcept override;
     void YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept override;

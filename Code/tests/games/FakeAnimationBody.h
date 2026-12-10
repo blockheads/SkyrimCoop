@@ -56,6 +56,10 @@ struct FakeAnimationBody final : IAnimationBody
     {
         return Engine.PlayReplayed(acCopy.FormId(), acStep.Action);
     }
+    bool StartPair(const CopyActor& acCopy, const OwnedActor&, const ActionEvent& acAction) noexcept override
+    {
+        return Engine.StartPair(acCopy.FormId(), acAction);
+    }
     void StopPairClip(uint32_t aFormId) noexcept override { Engine.StopPairClip(aFormId); }
     void EnterKillMove(uint32_t aFormId, uint32_t aKiller) noexcept override
     {

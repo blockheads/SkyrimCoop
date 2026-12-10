@@ -1112,7 +1112,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool PairMarkBlocked = false; // the mark sweep (TryMoveTo 78260) fails here: this game's positions, its own walls
     uint32_t BrokenPairs = 0; // a plain action took a copy out of its pair's clip, the pair ended before its blow
     uint32_t CollapsedPairs = 0; // a pair played on two actors already paired: both clips ended at once (32803)
-    bool ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction);
+    bool ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction, bool aPairHere = false);
+    bool StartPair(uint32_t aFormId, const ActionEvent& acAction);
     bool PlayReplayed(uint32_t aFormId, const ActionEvent& acAction); // AnimationSystem::PlayReplayedAction
     void StepLoop(Actor& aActor);
     bool Replaying = false; // under PlayReplayed (g_forceAnimation)
