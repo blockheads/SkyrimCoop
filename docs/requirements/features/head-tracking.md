@@ -20,10 +20,6 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **Whom an idle NPC glances at with several players near** ([which player](../party/which-player.md) R1 to R3): no
   claim, so the nearest player it has detected, not its game's own player first (E5).
 - **Whom a speaker turns to** ([dialogue](dialogue.md) R7): who started, then who picked, then someone still in it.
-- **This file is about heads, not bodies.** Which way an actor's body faces is the same on every game already
-  ([movement](movement.md)'s list). The one body a look turns is a speaker's (R2).
-- **In a conversation only the NPC turns** ([dialogue](dialogue.md) R1, [own game first](../general/own-game-first.md)
-  R5): no player's character is turned to face the speaker, neither the one talking nor one standing by.
 - **A target that is not there yet** on a game is looked at once it is, and whoever arrives finds each actor looking
   at what it looks at now ([arriving later](../general/arriving-later.md) R5, R1).
 - **For whoever is looking** ([animation](animation.md) R1): a head turns on a game whose player sees it, whether or
