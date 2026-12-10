@@ -20,7 +20,8 @@ one is picked where one of several has to be.
   - *Whom an NPC fights:* who hurt it most ([combat](../features/combat.md) R1).
   - *Whom a speaker turns to:* who started the conversation, then who picked the line
     ([dialogue](../features/dialogue.md) R7).
-  - *Whom a follower follows:* who recruited it ([the party's](the-partys.md) R9).
+  - *Whom a follower follows:* who recruited it, or who last told it to follow ([followers](../features/followers.md)
+    R2).
   - *No claim:* a forced conversation ([dialogue](../features/dialogue.md) R8), an idle NPC's glance
     ([head tracking](../features/head-tracking.md)), beside whom a dead player comes back
     ([respawn](../features/respawn.md) R2), whom a dead player watches first
@@ -43,7 +44,8 @@ one is picked where one of several has to be.
 
 Checked by: a claim, then the nearest `GameTests "[party-aggro]"`, `UnitTests "[party-aggro]"`, on the duo
 `party-aggro-host-first` (a fight), `GameTests "[dialogue][ai][headtrack]"` (a speaker); R3 and R4
-`HostAuthorityTests "[Dialogue]"` (whom a speaker faces when a player leaves), on the duo `follower-switches-anchor`;
+`HostAuthorityTests "[Dialogue]"` (whom a speaker faces when a player leaves), on the duo `follower-switches-anchor`,
+`follower-anchor-dies`;
 R5 on the duo `story-box-host-answers`, `GameTests "[join][join-placement]"`. Nothing checks the ladder as one rule:
 the nearest player for a forced conversation (today it goes to the host's player, `dialogue-npc-starts`), for an idle
 glance, for a respawn or a first watch with the living players apart, or for a script nobody's deed set off (today
