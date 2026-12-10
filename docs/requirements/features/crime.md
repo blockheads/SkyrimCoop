@@ -17,10 +17,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. A crime is judged by who saw the player who did it.** Its witnesses are the NPCs that have detected that
   player ([stealth](stealth.md)), wherever the others stand. Unseen, nothing is charged and nobody reacts.
-- **R2. A guard arrests the party.** Every player is stopped and sees the guard's choices; one player's choice
-  settles it.
-- **R3. A fine is the chooser's own.** It comes out of that player's gold, and the stolen goods taken are that
-  player's.
+- **R2. An arrest is a [forced dialogue](dialogue.md) with the party.** Crime adds nothing to it.
+- **R3. Paying a fine pays off the party's whole bounty in that hold,** whichever player pays. It is a
+  [party payment](../party/party-payment.md).
 - **R4. Jail takes the whole party, and costs every player.** Every player's stolen items go to the evidence chest
   and every player loses skill progress, as Skyrim's sentence does to its player. Nobody escapes alone: the party
   is kept together, so an escape is the whole party's.
@@ -28,9 +27,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 Checked by: the same on every game `GameTests "[world][ownership]"`, `"[world][crime]"`, `HostAuthorityTests
 "[crime]"`, on the duo `guest-trespass-state`, `guest-theft-bounty-message`; R1 `GameTests "[crime][witness]"`,
 `"[theft-warning]"`, `"[crime][pickpocket]"`, `UnitTests "[CrimeRules]"`, on the duo
-`guest-hidden-theft-host-seen`, `guest-theft-aggro`, `guest-pickpockets-lucan`; R2 `GameTests "[crime][dialogue]"`,
-on the duo `guest-guard-arrest-jail`, `host-guard-arrest-jail`, `guest-guard-arrest-resist`; R3 `GameTests
-"[crime]"` (the confiscation), on the duo `guest-guard-arrest-fine`, `guest-container-theft-and-fine`; R4
+`guest-hidden-theft-host-seen`, `guest-theft-aggro`, `guest-pickpockets-lucan`; R2 see dialogue's forced
+dialogue; R3 `GameTests "[party-aggro][crime]"` (the fine), on the duo `guest-guard-arrest-fine`,
+`guest-container-theft-and-fine`, where today the player who picks the line pays all of it; R4
 `GameTests "[travel][crime]"`, on the duo `guest-guard-arrest-jail`, `guest-ivarstead-jail-mouse`. Nothing checks an
 assault charged, or what a sentence costs each player or an escape (R4: only the party arriving and leaving).
 

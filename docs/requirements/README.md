@@ -40,6 +40,7 @@ A requirement goes in the first layer it fits.
 - [each-players-own.md](party/each-players-own.md): what is one player's (character, loot, spending, experience).
 - [between-players.md](party/between-players.md): what one player's character is to another player.
 - [who-the-player-is.md](party/who-the-player-is.md): what "the player" means to quests and scripts.
+- [party-payment.md](party/party-payment.md): a price the whole party pays together. **New**
 
 ### Features
 
@@ -71,6 +72,8 @@ No file says how the mod is built today: no decisions, no messages, no faults of
 read the same after a rewrite.
 
 A general or party file has **Requirements** (R) and what checks them.
+
+A file or a requirement marked **new** is wanted and not in today's mod: nothing checks it, and the rewrite adds it.
 
 A feature file has up to five parts:
 
