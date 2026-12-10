@@ -30,6 +30,8 @@ rewrite.
    with "cannot" or "has to" in it is a conclusion of ours and does not belong, unless the code read says so.
    Skyrim's own behaviour that constrains no choice is the base, not a fact to list.
 
+A file may end with **Open questions**: what the sources do not settle and a person has to decide.
+
 The project's standing constraints (the host's game is the only authority, no server, both runtimes) are in
 `CLAUDE.md` and are not repeated per feature.
 
@@ -47,11 +49,11 @@ The project's standing constraints (the host's game is the only authority, no se
 |---|---|---|---|
 | kill moves (in `copy/`, `combat/`, `animation/`) | about 600 | 47 | `done`: [kill-moves.md](kill-moves.md) |
 | core (world, session, ids, records, router) | 5042 | 58 unit, 34 relay, 19 session | `todo` |
-| physics | 3905 | 40 unit, 66 flows, 19 host | `todo` |
+| physics | 3905 | 40 unit, 66 flows, 19 host | `done`: [physics.md](physics.md) |
 | join | 3213 | 19 unit, 33 flows | `todo` |
 | characters | 3045 | 8 unit, 44 host | `todo` |
 | scripts | 2770 | 44 unit | `todo` |
-| animation | 2735 | 56 unit, 56 flows | `todo` |
+| animation | 2735 | 56 unit, 56 flows | `done`: [animation.md](animation.md) |
 | dialogue | 2544 | 21 unit, 17 flows, 43 host | `todo` |
 | items | 2024 | 13 unit, 50 flows | `todo` |
 | actor state, death | 2366 | 8 unit, 27 flows | `todo` |
@@ -65,8 +67,20 @@ The project's standing constraints (the host's game is the only authority, no se
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Animation and physics:** every animation and every body looks alike on every game (from kill moves: the clip in
-  step, the victim falling and lying in the same place).
-- **Session:** a player leaving leaves nothing stuck: whatever its actors were doing with others ends, and the others
-  carry on.
+- **Actor state:** an actor that looks seated, drawn, sneaking or blocking is so to the game showing it (the
+  crosshair takes a seated NPC; a sneaking player is heard as its owner is).
+- **Movement:** an actor on another game never steps back, stalls or shakes over a slow or lossy connection; a jump
+  rises and falls once; a player standing still stands at the same height on every game.
+- **Combat:** a blow's reaction (a stagger) plays once.
+- **Death:** an actor's death comes after everything it did before it; a revived player stands again; a dead
+  player's body can be dragged like an NPC's.
+- **Dialogue, AI:** an actor looks at and turns to the same target on every game.
+- **Scripts:** a script waiting for an animation to end is answered even when its own game shows the actor to nobody.
+- **Objects:** a lever, lid or door ends at the same pose on every game, also for a player who joins after; a plant
+  one player picks is picked on every game; a reference a script moves along a path follows on every game.
+- **Items:** a dropped item is one item on every game, and when two players reach for it one gets it.
+- **Traps:** a physics trap hurts the player under it, whoever tripped it.
+- **Session:** a player leaving leaves nothing stuck: whatever its actors were doing with others ends, what it
+  carried or dragged is free, and the others carry on.
 - **Settings:** a setting the party shares reaches every game (`/killmove` odds).
+- **Engine fixes:** resting objects stay at rest at any frame rate, in single player too.
