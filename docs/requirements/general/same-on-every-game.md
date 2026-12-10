@@ -69,8 +69,9 @@ So that nobody reads the rule too widely. Each is owned by the file named.
   file owns these: they are what the duo's end comparison leaves out. Which critters there are is the host's
   ([world](../features/world.md)); where each is along its flight is an open question.
 - **What no player can see:** the id a game gives a thing made in play, the letter case of a name (E4, E5), and
-  the flags Skyrim keeps for its own bookkeeping (a reference a quest holds in memory, a look-at target:
-  `docs/re/systems/form-state.md`).
+  the flags Skyrim keeps for its own bookkeeping (a reference a quest holds in memory, the mark on a reference
+  something looks at: `docs/re/systems/form-state.md`). Whom an actor looks at is not among them
+  ([head tracking](../features/head-tracking.md)).
 - **Mods:** the looks mods add ([actors](../features/actors.md)) and an animation mod's own random picks
   ([animation](../features/animation.md)) are out of scope.
 

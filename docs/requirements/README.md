@@ -62,7 +62,7 @@ Status: `done`, `todo`.
 - [items.md](features/items.md): containers, loose items, what an item is. `done`
 - [world.md](features/world.md): quests, scripts, the world's objects. `done`
 - [dialogue.md](features/dialogue.md): talking to NPCs. `done`
-- head-tracking.md: where an actor looks. `todo`
+- [head-tracking.md](features/head-tracking.md): where an actor looks. `done`
 - travel.md: load doors, fast travel, the party kept together, time, waiting, weather. `todo`
 - mounts.md: riding, a second rider. `todo`
 - followers.md: followers, markers. `todo`
@@ -102,9 +102,6 @@ A feature file has up to five parts:
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Head tracking:** an actor looks at and turns its head to the same target on every game. An NPC that has not
-  detected a player does not look at it; another player's character looks where its player looks. A speaker's head
-  and body turn back when the conversation ends.
 - **Followers:** the party has one follower between them, so its hire fee is a party payment (decided
   2026-12-10). It follows the player who recruited it: it falls back to the host when that player leaves and is
   that player's again on its return, and it follows a living player while that player is dead. A follower's trade
