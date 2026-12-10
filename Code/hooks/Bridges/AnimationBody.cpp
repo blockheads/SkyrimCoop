@@ -208,11 +208,6 @@ void AnimationBody::StopPairClip(uint32_t aFormId) noexcept
     ActorOf(aFormId)->StopPairClip();
 }
 
-void AnimationBody::EnterKillMove(uint32_t aFormId, uint32_t aKiller) noexcept
-{
-    ActorOf(aFormId)->EnterKillMove(aKiller ? ActorOf(aKiller) : nullptr);
-}
-
 void AnimationBody::YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept
 {
     YieldPair(World::Get(), ActorOf(acCopy.FormId()), ActorOf(acOwn.FormId()));

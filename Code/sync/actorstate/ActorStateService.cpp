@@ -1,6 +1,8 @@
+#include <Messages/CharacterMessages.h>
 #include <actorstate/ActorLeftKillMoveEvent.h>
 #include <actorstate/ActorStateService.h>
 #include <animation/GraphStream.h>
+#include <properties/BusyService.h>
 
 #include <ports/IActorBridge.h>
 #include <core/FormIdComponent.h>
@@ -34,6 +36,7 @@ ActorStateService::ActorStateService(World& aWorld, entt::dispatcher& aDispatche
         },
         [this](uint32_t aFormId) -> std::optional<std::string> { return Wire::ToBytes(ReadPart(aFormId)); });
     Listen<UpdateEvent, &ActorStateService::OnUpdate>(m_connections, aDispatcher, this);
+    Listen<BusyChangedEvent, &ActorStateService::OnBusy>(m_connections, aDispatcher, this);
     Listen<DisconnectedEvent, &ActorStateService::OnDisconnected>(m_connections, aDispatcher, this);
 }
 
@@ -49,9 +52,6 @@ ActorStatePart ActorStateService::ReadPart(uint32_t aFormId, const ActorStatePar
     part.Tick = m_world.GetFrameTick();
     part.Flags1 = cFields.Flags1 & ActorStateRules::kRecordBits1;
     part.Flags2 = cFields.Flags2 & ActorStateRules::kPartBits2;
-    part.InKillMove = cFields.InKillMove;
-    if (const auto cKiller = cFields.KillerFormId ? Utils::GetSessionIdByFormId(cFields.KillerFormId) : std::nullopt)
-        part.Killer = *cKiller + 1;
     const WeaponState cWeapon = m_actorBridge.GetWeaponState(aFormId);
     const bool cDead = cFields.Dead || ActorStateRules::IsDeath(ActorStateRules::LifeOf(cFields.Flags1));
     part.HandsUp = ActorStateRules::SettledHands(cWeapon, cDead).value_or(apLast ? apLast->HandsUp : HandsUp(cWeapon));
@@ -74,6 +74,11 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
         const uint32_t cId = view.get<LocalComponent>(cEntity).Id;
         if (!m_actorBridge.ActorExists(cFormId))
             continue;
+        const ActorStateFields cFields = m_actorBridge.GetActorStateFields(cFormId);
+        if (cFields.InKillMove)
+            m_ownedInKillMove.insert(cId);
+        else if (m_ownedInKillMove.erase(cId))
+            leftKillMoves.push_back(cId);
         // The record holds its last declared part.
         ActorStatePart last;
         const RecordPart* cpHeld = m_records.Find(cId, RecordKind::kActorState);
@@ -82,11 +87,11 @@ void ActorStateService::OnUpdate(const UpdateEvent& acEvent) noexcept
         if (cHeld && ActorStateRules::SameState(last, cPart))
             continue;
         m_records.Declare(cId, RecordKind::kActorState, Wire::ToBytes(cPart));
-        if (cHeld && last.InKillMove && !cPart.InKillMove)
-            leftKillMoves.push_back(cId);
     }
     for (const uint32_t cId : leftKillMoves)
         m_world.GetDispatcher().trigger(ActorLeftKillMoveEvent{cId});
+
+    ApplyKillMoves();
 
     for (auto& [cId, since] : m_handsTried)
         since += acEvent.Delta;
@@ -146,30 +151,81 @@ ActorStateService::Applied ActorStateService::TryApply(uint32_t aId) noexcept
             m_actorBridge.SetActorWeaponDrawnEx(*cCopy, part.HandsUp);
     }
 
-    if (ActorStateRules::EntersKillMove(part.InKillMove, cFields.InKillMove, cFields.Dead))
-    {
-        const uint32_t cKiller = part.Killer ? Utils::GetFormIdBySessionId(part.Killer - 1) : 0;
-        if (part.Killer && !cKiller)
-            applied.Missing.push_back(part.Killer - 1);
-        else
-            m_actorBridge.CopyEnterKillMove(*cCopy, cKiller);
-    }
-    else if (ActorStateRules::LeavesKillMove(part.InKillMove, cFields.InKillMove, cFields.InPair, cFields.Dead))
-    {
-        spdlog::debug("Copy {:X}: out of a kill move its owner left", cFormId);
-        m_actorBridge.CopyLeaveKillMove(*cCopy);
-    }
-    // In its pair still: its own KillMoveEnd ends it; looked at again in case that never comes.
-    else if (!part.InKillMove && cFields.InKillMove && !cFields.Dead)
-        applied.Done = false;
+    if (m_world.ctx().at<BusyService>().Get(aId, Payloads::Busy::kKillMove))
+        m_busyKillMoves.insert(aId);
     if (ActorStateRules::WaitsToStand(part.Flags1, cFields.Flags1, cPlayback.has_value(),
                                       cAwaitingPoint || m_world.GetGraphStreams().Held(cFormId)))
         applied.Done = false;
     return applied;
 }
 
+void ActorStateService::OnBusy(const BusyChangedEvent& acEvent) noexcept
+{
+    if (acEvent.Entry.Kind == Payloads::Busy::kKillMove)
+        m_busyKillMoves.insert(acEvent.Actor);
+}
+
+void ActorStateService::ApplyKillMoves() noexcept
+{
+    const auto& cBusyService = m_world.ctx().at<BusyService>();
+    for (auto it = m_busyKillMoves.begin(); it != m_busyKillMoves.end();)
+    {
+        const uint32_t cId = *it;
+        const Busy* cpBusy = cBusyService.Get(cId, Payloads::Busy::kKillMove);
+        const uint32_t cFormId = Utils::GetFormIdBySessionId(cId);
+        const auto cCopy = cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt;
+        if (!cCopy)
+        {
+            it = cpBusy ? std::next(it) : m_busyKillMoves.erase(it);
+            continue;
+        }
+        const ActorStateFields cFields = m_actorBridge.GetActorStateFields(cFormId);
+        if (cpBusy)
+        {
+            const uint32_t cOtherForm = Utils::GetFormIdBySessionId(cpBusy->With);
+            if (cOtherForm && m_actorBridge.Own(cOtherForm))
+            {
+                // This game plays the real pair (32803), which sets InKillMove on both actors.
+                it = m_busyKillMoves.erase(it);
+                continue;
+            }
+            const auto cPlayback = m_world.GetGraphStreams().StreamPlayback(cFormId);
+            const uint64_t cNow = cPlayback.value_or(m_world.GetCopyClock().Now());
+            if (cFields.Dead || cFields.InKillMove)
+            {
+                it = m_busyKillMoves.erase(it);
+                continue;
+            }
+            if (m_actorBridge.ActorHas3D(cFormId) && cNow >= cpBusy->Tick)
+            {
+                const uint32_t cKiller = cpBusy->Starter == cId ? 0 : Utils::GetFormIdBySessionId(cpBusy->Starter);
+                if (cpBusy->Starter == cId || cKiller)
+                {
+                    m_actorBridge.CopyEnterKillMove(*cCopy, cKiller);
+                    it = m_busyKillMoves.erase(it);
+                    continue;
+                }
+            }
+            ++it;
+            continue;
+        }
+        if (cFields.InKillMove && !cFields.InPair && !cFields.Dead)
+        {
+            spdlog::debug("Copy {:X}: out of a kill move its owner left", cFormId);
+            m_actorBridge.CopyLeaveKillMove(*cCopy);
+            it = m_busyKillMoves.erase(it);
+        }
+        else if (cFields.InKillMove && !cFields.Dead)
+            ++it; // In its pair still: its own KillMoveEnd ends it; check again in case that never comes.
+        else
+            it = m_busyKillMoves.erase(it);
+    }
+}
+
 void ActorStateService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
     m_due.clear();
+    m_busyKillMoves.clear();
+    m_ownedInKillMove.clear();
     m_handsTried.clear();
 }

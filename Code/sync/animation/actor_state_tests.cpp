@@ -50,18 +50,6 @@ TEST_CASE("A copy's part waits for its stream to reach its owner's frame", "[act
     CHECK(Due(false, 0, 100)); // off its stream (no stream, or held for a pair): at once
 }
 
-TEST_CASE("A copy enters its owner's kill move from the record, and leaves one its owner left once no pair plays", "[actor-state][kill-move]")
-{
-    CHECK(EntersKillMove(true, false, false));
-    CHECK_FALSE(EntersKillMove(true, true, false));  // in it already (its own action, off its stream)
-    CHECK_FALSE(EntersKillMove(true, false, true));
-
-    CHECK_FALSE(LeavesKillMove(false, true, true, false)); // its pair plays: its own KillMoveEnd (42871) ends it
-    CHECK(LeavesKillMove(false, true, false, false));      // made mid-kill-move, its end before its sync point
-    CHECK_FALSE(LeavesKillMove(true, true, false, false));
-    CHECK_FALSE(LeavesKillMove(false, true, false, true));
-}
-
 TEST_CASE("Drawn hands: the owner's settled state, put right on a copy once it is not mid-draw or on its stream", "[actor-state][weapon-draw]")
 {
     CHECK(SettledHands(WeaponState::Drawn, false) == true);
@@ -110,9 +98,9 @@ TEST_CASE("A sync point's sit state replaces only the copy's sit bits", "[actor-
 
 TEST_CASE("An owner's actor state part is news when any of its state changes, its tick aside", "[actor-state]")
 {
-    const ActorStatePart cPart{900000000123, kSneaking, kWantBlocking, true, 3, true, 100, 2.25f};
-    CHECK(SameState(cPart, ActorStatePart{1, kSneaking, kWantBlocking, true, 3, true, 100, 2.25f}));
-    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 3, true, 0, 2.25f})); // noise alone is news
-    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 3, true, 100, 1.0f})); // alpha alone is news
-    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 3, true, 100, 0.25f}));
+    const ActorStatePart cPart{900000000123, kSneaking, kWantBlocking, true, 100, 2.25f};
+    CHECK(SameState(cPart, ActorStatePart{1, kSneaking, kWantBlocking, true, 100, 2.25f}));
+    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 0, 2.25f})); // noise alone is news
+    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 100, 1.0f})); // alpha alone is news
+    CHECK_FALSE(SameState(cPart, ActorStatePart{cPart.Tick, kSneaking, kWantBlocking, true, 100, 0.25f}));
 }

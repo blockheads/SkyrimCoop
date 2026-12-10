@@ -165,11 +165,6 @@ struct CopyUpdate
             Anim.LastKillMoveTick = cpBusy->Tick;
             return true;
         }
-        if (cPartner)
-        {
-            Body.EnterKillMove(FormId, 0);
-            Body.EnterKillMove(cPartnerId, FormId);
-        }
         Anim.LastKillMoveTick = cpBusy->Tick;
         return true;
     }

@@ -1,8 +1,10 @@
 #include "Fixtures.h"
+#include <Messages/CharacterMessages.h>
 #include <animation/ActorStateRules.h>
 #include <core/CopyRecords.h>
 #include <core/SessionIds.h>
 #include <actorstate/ActorStatePart.h>
+#include <properties/BusyService.h>
 
 // Actor state as a record part (docs/design/one-simulator.md, piece 2): what an actor's owner set beside its graph
 // reaches its copy whenever that copy appears.
@@ -82,19 +84,26 @@ SCENARIO("A copy whose owner drew with no action it could replay shows its owner
     }
 }
 
-SCENARIO("A copy's kill move waits for its killer to appear", "[actor-state][kill-move][records]")
+SCENARIO("A copy's kill move waits for its killer to appear", "[actor-state][kill-move][busy]")
 {
-    // EnterKillMove (38613) records the victim's killer; on a copy it is entered from the record, with the killer's
-    // copy, once that copy exists (R5).
+    // EnterKillMove (38613) records the victim's killer; on a copy it is entered from Busy(kKillMove) once the
+    // killer's copy exists.
     Party party(1, TwoNpcs(kMerchant));
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
     party.Until([&] { return guest.IsActorCopy(kPlacedGuard); }, "the guest has the guard's copy");
     REQUIRE_FALSE(guest.IsActorCopy(kMerchant));
 
-    host.Actors.at(kPlacedGuard).InKillMove = true;
-    host.Actors.at(kPlacedGuard).Killer = kMerchant;
-    party.Until([&] { return HeldPart(party, party.Guest(), kPlacedGuard).InKillMove; }, "the guest holds the kill move part");
+    ActionEvent kill;
+    kill.ActionId = 0x13005;
+    kill.EventName = "pa_KillMoveI";
+    kill.TargetEventName = "KillMoveI";
+    kill.TargetId = kPlacedGuard;
+    party.As(party.Host(), [&] { REQUIRE(host.PerformAnimation(kMerchant, kill)); });
+    uint32_t guardSession = 0;
+    party.As(party.Host(), [&] { guardSession = *Utils::GetSessionIdByFormId(kPlacedGuard); });
+    party.Until([&] { return party.Guest().ctx().at<BusyService>().Get(guardSession, Payloads::Busy::kKillMove) != nullptr; },
+                "the guest holds Busy(kKillMove)");
     party.Frame();
     const auto& cCopy = guest.Actors.at(kPlacedGuard);
     CHECK_FALSE(cCopy.InKillMove); // its killer is not here
@@ -104,25 +113,39 @@ SCENARIO("A copy's kill move waits for its killer to appear", "[actor-state][kil
     party.Until([&] { return cCopy.InKillMove; }, "the guard's copy enters the kill move");
     CHECK(cCopy.Killer == kMerchant);
 
-    // Its owner left the kill move and no pair plays here (no clip, no KillMoveEnd to come): out of it, alive.
-    host.Actors.at(kPlacedGuard).InKillMove = false;
-    party.Until([&] { return !cCopy.InKillMove; }, "the copy leaves the kill move its owner left");
+    // Its starter left the kill move and no pair plays here (no clip, no KillMoveEnd to come): out of it, alive.
+    party.As(party.Host(), [&] {
+        host.EndKillMove(kMerchant);
+        host.EndKillMove(kPlacedGuard);
+    });
+    party.Until([&] { return !cCopy.InKillMove; }, "the copy leaves the kill move when Busy clears");
     CHECK_FALSE(cCopy.Dead);
     CHECK(cCopy.Killer == 0);
 }
 
-SCENARIO("A copy in its pair's clip keeps its kill move until its own end, whatever its owner's part says", "[actor-state][kill-move]")
+SCENARIO("A copy in its pair's clip keeps its kill move until its own end, whatever Busy says", "[actor-state][kill-move]")
 {
     Party party(1, TwoNpcs(0));
     auto& host = Party::Engine(party.Host());
     auto& guest = Party::Engine(party.Guest());
-    party.Until([&] { return guest.IsActorCopy(kPlacedGuard); }, "the guest has the guard's copy");
-    host.Actors.at(kPlacedGuard).InKillMove = true;
+    party.Until([&] { return guest.IsActorCopy(kPlacedGuard) && PlayerCopy(guest) != 0; }, "the guest has both copies");
+    ActionEvent kill;
+    kill.ActionId = 0x13005;
+    kill.EventName = "pa_KillMoveI";
+    kill.TargetEventName = "KillMoveI";
+    kill.TargetId = kPlacedGuard;
+    party.As(party.Host(), [&] { REQUIRE(host.PerformAnimation(FakeEngine::kPlayer, kill)); });
     auto& copy = guest.Actors.at(kPlacedGuard);
     party.Until([&] { return copy.InKillMove; }, "the copy enters the kill move");
     copy.InPairClip = true;
-    host.Actors.at(kPlacedGuard).InKillMove = false;
-    party.Until([&] { return !HeldPart(party, party.Guest(), kPlacedGuard).InKillMove; }, "the guest holds the part out of it");
+    uint32_t guardSession = 0;
+    party.As(party.Host(), [&] {
+        guardSession = *Utils::GetSessionIdByFormId(kPlacedGuard);
+        host.EndKillMove(FakeEngine::kPlayer);
+        host.EndKillMove(kPlacedGuard);
+    });
+    party.Until([&] { return party.Guest().ctx().at<BusyService>().Get(guardSession, Payloads::Busy::kKillMove) == nullptr; },
+                "Busy clears on the guest");
     for (int i = 0; i < 5; ++i)
         party.Frame();
     CHECK(copy.InKillMove); // its clip still plays

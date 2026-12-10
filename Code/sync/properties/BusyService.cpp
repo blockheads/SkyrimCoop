@@ -52,11 +52,20 @@ void BusyService::OnBusy(const NotifyBusy& acMessage) noexcept
 
 void BusyService::OnRemoveCharacter(const NotifyRemoveCharacter& acMessage) noexcept
 {
+    std::vector<Busy> removed;
     for (auto it = m_entries.lower_bound({acMessage.SessionId, 0}); it != m_entries.end() && it->first.first == acMessage.SessionId;)
+    {
+        removed.push_back(std::move(it->second));
         it = m_entries.erase(it);
+    }
+    for (const Busy& cEntry : removed)
+        m_dispatcher.trigger(BusyChangedEvent{acMessage.SessionId, cEntry, false});
 }
 
 void BusyService::OnDisconnected(const DisconnectedEvent&) noexcept
 {
+    auto entries = std::move(m_entries);
     m_entries.clear();
+    for (const auto& [cKey, cEntry] : entries)
+        m_dispatcher.trigger(BusyChangedEvent{cKey.first, cEntry, false});
 }

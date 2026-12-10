@@ -9,9 +9,11 @@
 #include <optional>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 class IActorBridge;
+struct BusyChangedEvent;
 struct World;
 struct TransportService;
 struct CopyRecords;
@@ -32,7 +34,9 @@ struct ActorStateService
 
 private:
     void OnUpdate(const UpdateEvent& acEvent) noexcept;
+    void OnBusy(const BusyChangedEvent& acEvent) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
+    void ApplyKillMoves() noexcept;
     struct Applied
     {
         bool Done;                     // false: looked at again next frame (its stream behind it, hands mid-animation,
@@ -49,6 +53,10 @@ private:
 
     // Copies whose newest part waits for their stream.
     std::set<uint32_t> m_due;
+    // Copies whose Busy(kKillMove) flag needs entering or leaving.
+    std::set<uint32_t> m_busyKillMoves;
+    // Owned actors currently in a kill move (to emit ActorLeftKillMoveEvent when they leave).
+    std::unordered_set<uint32_t> m_ownedInKillMove;
     // Copies whose hands were put right: seconds since (a refused draw is tried again, ActorStateRules::kHandsRetry).
     std::unordered_map<uint32_t, double> m_handsTried;
 

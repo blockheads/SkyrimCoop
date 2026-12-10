@@ -52,12 +52,6 @@ struct FakeAnimationBody final : IAnimationBody
         return Engine.StartPair(acCopy.FormId(), acAction);
     }
     void StopPairClip(uint32_t aFormId) noexcept override { Engine.StopPairClip(aFormId); }
-    void EnterKillMove(uint32_t aFormId, uint32_t aKiller) noexcept override
-    {
-        Engine.Actors.at(aFormId).InKillMove = true;
-        if (aKiller)
-            Engine.Actors.at(aFormId).Killer = aKiller;
-    }
     void YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept override { Engine.YieldPairOf(acOwn.FormId(), acCopy.FormId()); }
     void KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override
     {

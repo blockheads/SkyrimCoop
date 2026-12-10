@@ -79,20 +79,6 @@ constexpr bool Due(bool aOnStream, uint64_t aPlayback, uint64_t aPartTick) noexc
     return !aOnStream || aPlayback >= aPartTick;
 }
 
-// A part's kill move enters the copy's (38613, with its killer).
-constexpr bool EntersKillMove(bool aPartInKillMove, bool aCopyInKillMove, bool aCopyDead) noexcept
-{
-    return aPartInKillMove && !aCopyInKillMove && !aCopyDead;
-}
-
-// Its end is the copy's own KillMoveEnd (42871) while its pair plays. A copy still in one its owner left, with no
-// pair playing (made mid-kill-move, its end before its sync point), is taken out, its killer cleared first (38614
-// kills an actor with a killer).
-constexpr bool LeavesKillMove(bool aPartInKillMove, bool aCopyInKillMove, bool aCopyInPair, bool aCopyDead) noexcept
-{
-    return !aPartInKillMove && aCopyInKillMove && !aCopyInPair && !aCopyDead;
-}
-
 // Drawn hands: an owner's are declared once settled (drawn or sheathed), as the copy's own draw handlers (42824, 42825)
 // reach the same state from its stream. Not a dead or dying owner's: its hands drop with its death, which its copies
 // play later.
@@ -139,7 +125,7 @@ constexpr bool HoldsOwnersNoise(float aTimer) noexcept
 // The part's state alone, its tick aside: whether an owner has anything new to declare.
 inline bool SameState(const ActorStatePart& acLhs, const ActorStatePart& acRhs) noexcept
 {
-    return acLhs.Flags1 == acRhs.Flags1 && acLhs.Flags2 == acRhs.Flags2 && acLhs.InKillMove == acRhs.InKillMove && acLhs.Killer == acRhs.Killer &&
+    return acLhs.Flags1 == acRhs.Flags1 && acLhs.Flags2 == acRhs.Flags2 &&
            acLhs.HandsUp == acRhs.HandsUp && acLhs.Noise == acRhs.Noise && std::fabs(acLhs.Alpha - acRhs.Alpha) <= 1e-4f;
 }
 } // namespace ActorStateRules
