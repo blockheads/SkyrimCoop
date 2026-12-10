@@ -21,7 +21,7 @@ its actor's pa_Kill... accepted
     victim, tick, actionId}            KillMoveRules (NPC CanPair)
   the pair plays on meanwhile          NotifyLock{Set=true} -------> the attacker's copy starts pa_Kill...:
   its action sent, with its target                                   32803 with this game's own actor, which
-                                                                     plays its half (DecidePair)
+                                                                     plays its half
 busy: its copy of the victim dies by
   its own clip here (AllowKillMoveDeath)
 its clip's KillActor (42838): the
@@ -120,7 +120,7 @@ The attacker's game decides the death and the victim's game obeys (`KillMoveServ
 
 Found while an NPC victim was taken (both halves copies on the host); the rule stays for any game where the victim is
 a copy. Plain actions are no longer replayed on copies (stream-only), and the victim's half is left to the attacker's
-pair (`ReplayState::DecidePair`: played alone, it refuses that pair). Measured, not read: why the engine refuses a
+pair (`CopyAnimation`'s `RunPair`: played alone, it refuses that pair). Measured, not read: why the engine refuses a
 pair on a target whose `bIsSynced` is already on.
 
 ## A victim half cut short (2026-11-28, playtest "the guest's model stuck somewhere he was not")

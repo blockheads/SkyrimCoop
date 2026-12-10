@@ -4,12 +4,12 @@
 #include <Messages/CharacterMessages.h>
 #include <Values/ActionEvent.h>
 #include <actorstate/ActorLeftKillMoveEvent.h>
-#include <animation/GraphStream.h>
 #include <animation/IAnimationBody.h>
 #include <animation/RemoteAnimationComponent.h>
 #include <animation/ReplayState.h>
 #include <core/SessionIds.h>
 #include <core/TransportService.h>
+#include <copy/Animation.h>
 #include <core/World.h>
 #include <physics/BodyService.h>
 #include <ports/IActorBridge.h>
@@ -132,18 +132,12 @@ const ActorLock* StartedBy(const World& acWorld, uint32_t aFormId, uint64_t aTic
     return cpLock && cpLock->Starter == cActorId && cpLock->Tick <= aTick ? cpLock : nullptr;
 }
 
-// The real pair with this game's own actor: off its stream, its graph ready, the partner out of any other pair.
+// The real pair with this game's own actor, once the copy is ready and the partner is out of any other pair.
 bool StartPairWithOwn(World& aWorld, const CopyActor& acCopy, const OwnedActor& acOwn, RemoteAnimationComponent& aAnim, const ActorLock& acLocks) noexcept
 {
+    if (!CopyAnimation::ReadyForPair(aWorld, acCopy, acLocks.Tick))
+        return false;
     auto& body = aWorld.ctx().at<IAnimationBody&>();
-    auto& streams = aWorld.GetGraphStreams();
-    if (streams.OnStream(acCopy.FormId()))
-    {
-        streams.HoldUntilPoint(acCopy.FormId(), acLocks.Tick);
-        return false;
-    }
-    if (!body.GraphReady(acCopy.FormId()))
-        return false;
     if (body.InKillMove(acOwn.FormId()))
     {
         spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", acOwn.FormId(), acCopy.FormId(), acLocks.Action.EventName);
