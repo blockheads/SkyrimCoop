@@ -45,7 +45,6 @@
 #include <GuestNpcs.h>
 #include <actorstate/DeathActions.h>
 #include <animation/ReplayCapture.h>
-#include <animation/ReplayGraph.h>
 #include <characters/NpcSnapshot.h>
 #include <combat/HitEvent.h>
 #include <copy/Hits.h>

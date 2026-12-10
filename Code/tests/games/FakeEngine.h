@@ -15,7 +15,6 @@
 #include <travel/PartyMarkers.h>
 #include <combat/PartyThreat.h>
 #include <CopyPackage.h>
-#include <animation/ReplayStep.h>
 #include <animation/ReplayState.h>
 #include <animation/ActorClipSets.h>
 #include <animation/HeldClipLoads.h>
@@ -998,24 +997,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t HeldSpells[2]{};
         bool EquipmentNeedsReset = false;
         int EquipmentResets = 0; // ActorResetEquipment calls: the copy repair's strip and re-equip
-        struct ReplayState : AnimationReplayStep
-        {
-            ReplayState() = default;
-            ReplayState(const ReplayState& acOther) { *this = acOther; }
-            ReplayState& operator=(const ReplayState& acOther)
-            {
-                Phase.store(acOther.Phase.load());
-                Retries = acOther.Retries;
-                Action = acOther.Action;
-                PairHere = acOther.PairHere;
-                ClipsLoaded = acOther.ClipsLoaded;
-                return *this;
-            }
-            // Its atomic phase has no move: a move copies.
-            ReplayState(ReplayState&& aOther) noexcept { *this = std::as_const(aOther); }
-            ReplayState& operator=(ReplayState&& aOther) noexcept { return *this = std::as_const(aOther); }
-            ~ReplayState() = default;
-        } Replay;
         ActionEvent LatestAnimation;
         ActionEvent PairHalf; // its half of the pair it last took (32803 knows its instance's halves)
         std::string GraphState;
@@ -1102,7 +1083,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     mutable std::map<std::pair<uint32_t, uint32_t>, uint32_t> MaximumReads;
     // A behaviour's transitions; a clip's own annotation can advance only this game's graph.
     std::map<std::pair<std::string, std::string>, std::string> GraphTransitions;
-    std::map<uint32_t, uint32_t> RefusedAnimations;
     static constexpr uint8_t kBipedLayer = 8; // a ragdoll's bodies' collision layer in the world (L_BIPED)
     bool PairBlows = false; // an owner's pair lands its blow on its victim's copy after PairBlowFrames: uninterruptible (pa_KillMoveI)
     uint32_t PairStopsDropped = 0; // a clip's entry transition drops this many pairedStops (flags 0xd04)
@@ -1114,9 +1094,8 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     uint32_t CollapsedPairs = 0; // a pair played on two actors already paired: both clips ended at once (32803)
     bool ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction, bool aPairHere = false);
     bool StartPair(uint32_t aFormId, const ActionEvent& acAction);
-    bool PlayReplayed(uint32_t aFormId, const ActionEvent& acAction); // AnimationSystem::PlayReplayedAction
     void StepLoop(Actor& aActor);
-    bool Replaying = false; // under PlayReplayed (g_forceAnimation)
+    bool Replaying = false; // under StartPair (g_forceAnimation)
     void EndKillMove(uint32_t aFormId);
     // ActionGetUp (the default object): replayed on a knocked-down copy it stands it up (AnimationSystem's
     // PerformAction, KnockReplay); nothing else ends a living copy's knock.
@@ -1268,8 +1247,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         return it != Actors.end() && it->second.GraphReady;
     }
     bool HoldDeathActions = false;
-    bool RefuseDeathActions = false;
-    void ReplayDeathAction(uint32_t aFormId, const ActionEvent& acAction);
     void KillBesideGraph(uint32_t aFormId, const ActionEvent& acAction);
     static constexpr const char* kDeathEvent = "DeathAnim"; // its death action's graph event
     void FinishDeath(uint32_t aFormId);

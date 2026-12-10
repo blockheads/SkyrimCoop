@@ -101,18 +101,8 @@ struct PerformAction : Hooks::Detour<38949>
             .Accepted = res != 0,
             .Forced = g_forceAnimation,
             .PairHalf = cTaking.PairHalf,
-            .Paired = !action.TargetEventName.empty(),
-            .Streamed = res && cOwn && World::Streams().Streaming(pActor->formID),
-            .OwnBody = ReplayState::CopyOwnBody(pActor->InPair(), pActor->IsInKillMove(), (pActor->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0,
-                                                pActor->actorState.GetSitSleepState()),
             .Event = action.EventName,
         });
-        if (cAfter.GraphState)
-        {
-            COUNT_TIME("graph state save us");
-            pActor->SaveAnimationGraphState(action.GraphState);
-            COUNT("graph state bytes", action.GraphState.size());
-        }
         if (cAfter.ResetClash)
             pExtension->ClashUntil = 0;
         if (cAfter.Record)

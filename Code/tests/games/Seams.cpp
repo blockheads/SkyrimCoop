@@ -166,18 +166,6 @@ public:
         aWorld.Step(cDelta, cEngineFrameMs);
         m_dialogue.EngineFrame(aWorld.GetTransport().IsOnline());
         aWorld.ctx().at<FakeEngine&>().Releasing.clear();
-        auto& engine = aWorld.ctx().at<FakeEngine&>();
-        // The same graph-job phase machine as Skyrim, with the fake's graph behind it.
-        for (auto&& [cEntity, animation, form] : aWorld.view<RemoteAnimationComponent, FormIdComponent>().each())
-            if (engine.IsAnimationGraphReady(form.Id) && engine.Actors.at(form.Id).GraphUpdating && !aWorld.all_of<WaitingFor3D>(cEntity))
-            {
-                auto& step = engine.Actors.at(form.Id).Replay;
-                RunAnimationReplayStep(step, [&] {
-                    if (step.Action.GraphRandom)
-                        engine.Actors.at(form.Id).GraphRandom = step.Action.GraphRandom;
-                    return engine.PlayReplayed(form.Id, step.Action);
-                });
-            }
         auto& waitEngine = aWorld.ctx().at<FakeEngine&>();
         const float cTimeScale = waitEngine.Calendar.TimeScale;
         if (aWorld.ctx().at<FakeWait&>().Open)

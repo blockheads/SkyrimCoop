@@ -1118,7 +1118,6 @@ TEST_CASE("A streamed owner's action carries no graph state, and its copy still 
         sit.EventName = "sitEnter";
         REQUIRE(host.PerformAnimation(npc, sit));
     });
-    CHECK(host.Actors.at(npc).LatestAnimation.GraphState.empty());
     party.Until([&] { return guest.Actors.at(cCopy).GraphState == "Sitting"; }, "the copy sits by its owner's stream");
 }
 

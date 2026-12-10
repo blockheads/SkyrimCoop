@@ -107,15 +107,13 @@ nlohmann::json BuildStatus(const Harness& acHarness)
             it.value()["mod"]["runtime"] = {{"life_state", runtime->LifeState}, {"state1", runtime->State1}, {"state2", runtime->State2},
                 {"native_scene", runtime->NativeScene}, {"owner_scene", runtime->OwnerScene}, {"effective_scene", runtime->EffectiveScene},
                 {"extra_package", runtime->ExtraPackage}, {"extra_package_data", runtime->ExtraPackageData}, {"persistent", runtime->Persistent}, {"changes", runtime->Changes}};
-        if (it.value().value("role", std::string{}) == "copy")
-            it.value()["mod"]["replay_phase"] = EngineCalls::GetReplayPhase(static_cast<uint32_t>(std::stoul(it.key())));
         if (const auto visibility = EngineCalls::GetPoseVisibility(static_cast<uint32_t>(std::stoul(it.key()))))
             it.value()["mod"]["pose_visibility"] = {{"drawn", visibility->Drawn}, {"was_in_frustum", visibility->WasInFrustum},
                                                     {"culling_state", visibility->CullingState}, {"last_seen", visibility->LastSeen}};
     }
     const auto cAction = [](const ActionEvent& acAction) -> nlohmann::json {
         return {{"tick", acAction.Tick}, {"action", acAction.ActionId}, {"idle", acAction.IdleId},
-                {"event", acAction.EventName}, {"graph_bytes", acAction.GraphState.size()}};
+                {"event", acAction.EventName}};
     };
     auto& game = World::Get();
     for (auto&& [entity, form] : game.view<FormIdComponent>().each())
@@ -135,7 +133,6 @@ nlohmann::json BuildStatus(const Harness& acHarness)
             mod["animation_last_taken"] = cAction(animation->LastRanAction);
             mod["animation_head"] = animation->TimePoints.empty() ? nlohmann::json{} : cAction(animation->TimePoints.front());
             mod["animation_tail"] = animation->TimePoints.empty() ? nlohmann::json{} : cAction(animation->TimePoints.back());
-            mod["animation_staged_updates"] = animation->StagedUpdates;
             mod["animation_spawn_pending"] = game.all_of<SpawnGraphStateComponent>(entity);
         }
     }

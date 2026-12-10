@@ -163,7 +163,6 @@ TEST_CASE("Differential structures", "[encoding.differential]")
         sendAction.TargetActor = 0x1200003;
         sendAction.Type = 4;
         sendAction.GraphRandom = 0xC34A5C6E;
-        sendAction.GraphState = std::string("graph\0state", 11);
 
         {
             Buffer buff(1000);
@@ -182,7 +181,6 @@ TEST_CASE("Differential structures", "[encoding.differential]")
             Buffer::Writer writer(&buff);
 
             sendAction.EventName = "Plot twist !";
-            sendAction.GraphState.clear();
 
             WriteActionDiff(writer, sendAction, recvAction);
 

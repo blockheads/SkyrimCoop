@@ -45,27 +45,6 @@ void DeathCalls::Kill(Actor& aActor) noexcept
     */
 }
 
-bool DeathCalls::KillWithDeathAction(Actor& aActor, const ActionEvent& acAction) noexcept
-{
-    ActorExtension* pExtension = ExtensionOf(aActor);
-    if (pExtension->IsLocalPlayer())
-        return false;
-
-    // KillImpl (37896) performs the death animation, or RagdollInstant when told to ragdoll at once; a
-    // copy's own actions are refused unless forced.
-    const bool cRagdoll = SameName(acAction.EventName, "RagdollInstant");
-    const auto cAttempt = pExtension->LatestAnimation.BeginAttempt();
-    pExtension->PoseHeldUntil.store(0, std::memory_order_relaxed);
-    Actor* pKiller = CopyKiller(aActor);
-    aActor.EndDeferredKill();
-    {
-        const ScopedSet cScope(g_forceAnimation, true);
-        aActor.KillImpl(pKiller, 100.f, true, cRagdoll);
-    }
-    World::Post(DeathActionReplayedEvent{aActor.formID, acAction.Tick});
-    return pExtension->LatestAnimation.FinishAttempt(acAction.ActionId, cAttempt);
-}
-
 void DeathCalls::KillByClip(Actor& aActor) noexcept
 {
     Actor* pKiller = CopyKiller(aActor);

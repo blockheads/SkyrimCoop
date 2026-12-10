@@ -1,7 +1,6 @@
 #pragma once
 
 #include <animation/ActionState.h>
-#include <animation/ReplayStep.h>
 
 #include <array>
 #include <atomic>
@@ -61,10 +60,6 @@ struct ActorExtension
     // A copy's owner's place, stepped to in its movement job (HookApplyMovement; set by SkyrimBridge).
     float CopyGoal[3]{};
     bool HasCopyGoal = false;
-
-    // A copy's replayed action, applied at the start of its graph updates (AnimationSystem::RunReplayStep).
-    using ReplayStep = AnimationReplayStep;
-    ReplayStep Replay;
 
     // Hot reload: an extension made by an earlier load of the plugin holds strings and vectors
     // from that load's heap. It is reset (leaking them) before use, never freed or read.

@@ -41,12 +41,11 @@ struct UpdateKnockState : Hooks::OnCopy<39896>
 };
 
 // TESObjectREFR::sub_20123 (UpdateAnimationGraphs, our name): an actor's graph update in its animation job
-// (RunOneActorAnimationUpdateJob 41453). A copy's replayed action is applied in step with it.
+// (RunOneActorAnimationUpdateJob 41453). Holds a dying copy's pose until its owner's death arrives.
 struct UpdateAnimationGraphs : Hooks::OnCopy<20123>
 {
     static bool Hook(CopyRef aCopy, float aDelta)
     {
-        AnimationBody::RunReplayStep(aCopy.Get());
         if (ReplayState::PoseHeld(World::FrameTick(), ExtensionOf(*aCopy.Get())->PoseHeldUntil.load(std::memory_order_relaxed), aCopy->IsDead()))
         {
             HoldCopyRagdollStill(*aCopy.Get());

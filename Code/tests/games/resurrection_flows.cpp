@@ -134,7 +134,7 @@ void ResurrectOwner(bool aRefusedFirst, bool aCopyRefuses)
     }
     party.Until([&] { return !guest.IsActorDead(cCopy); }, "the copy finishes alive as its owner does");
     const auto cAttempts = guest.Actors.at(cCopy).ResurrectCalls;
-    party.As(party.Guest(), [&] { guest.ReplayDeathAction(cCopy, death); });
+    party.As(party.Guest(), [&] { guest.KillBesideGraph(cCopy, death); });
     for (int i = 0; i < 3; ++i)
         party.Step(party.Guest());
     CHECK_FALSE(host.IsActorDead(guard));

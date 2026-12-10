@@ -24,8 +24,6 @@ struct ActionEvent
     std::string EventName;
     std::string TargetEventName;
     uint32_t GraphRandom{0}; // the seed of its graph's picks (hkbBehaviorGraph's generator); 0: none read
-    // The resulting graph for an unpaired action, used if a copy cannot take its event.
-    std::string GraphState;
 
     // Equal on the wire: ActorId aside.
     bool operator==(const ActionEvent& acRhs) const noexcept
@@ -33,7 +31,7 @@ struct ActionEvent
         return Tick == acRhs.Tick && ActionId == acRhs.ActionId && TargetId == acRhs.TargetId && TargetActor == acRhs.TargetActor &&
                IdleId == acRhs.IdleId && State1 == acRhs.State1 && State2 == acRhs.State2 && StateAfter1 == acRhs.StateAfter1 &&
                StateAfter2 == acRhs.StateAfter2 && Type == acRhs.Type && EventName == acRhs.EventName && TargetEventName == acRhs.TargetEventName &&
-               GraphRandom == acRhs.GraphRandom && GraphState == acRhs.GraphState;
+               GraphRandom == acRhs.GraphRandom;
     }
 };
 

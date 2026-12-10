@@ -42,7 +42,6 @@
 #include <characters/ActorDeathChangeEvent.h>
 #include <characters/ReferenceLoadedEvent.h>
 #include <animation/ReplayCapture.h>
-#include <animation/ReplayGraph.h>
 #include <animation/ActionRules.h>
 #include <magic/ProjectileLaunchedEvent.h>
 #include <combat/TrapRules.h>
@@ -266,7 +265,6 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction, 
             half.EventName = acAction.TargetEventName;
             half.TargetEventName = acAction.EventName;
             half.GraphRandom = cPartner->second.GraphRandom;
-            half.GraphState.clear();
             if (!GraphTransitions.empty() && !cPartner->second.GraphState.empty())
             {
                 if (auto& streams = World::Get().GetGraphStreams(); Graph && streams.Recording(half.ActorId) && streams.HoldPointsWhile(half.ActorId, true))
@@ -314,14 +312,8 @@ bool FakeEngine::ReplayAnimation(uint32_t aFormId, const ActionEvent& acAction, 
         const bool cDropped = actor.Copy && World::Get().GetGraphStreams().OnStream(aFormId);
         if (cDropped || !TakeGraphEvent(actor, acAction.EventName))
         {
-            ++RefusedAnimations[aFormId];
-            if (!ReplayGraph::Recover(false, acAction.GraphState, cDropped, [&](std::string_view) {
-                return LoadActorGraphStateOf(aFormId, acAction.GraphState);
-            }))
-            {
-                actor.Weapon = cWeaponBefore;
-                return false;
-            }
+            actor.Weapon = cWeaponBefore;
+            return false;
         }
     }
     return true;
@@ -448,18 +440,12 @@ bool FakeEngine::PerformAnimation(uint32_t aFormId, ActionEvent aAction, bool aQ
     const auto cAfter = ActionRules::After({
         .Captured = cOutcome.Capture,
         .Accepted = cOutcome.Result != 0,
-        .Paired = !aAction.TargetEventName.empty(),
-        // Without a behaviour graph no copy is on a stream (a fixture's scripted transitions alone).
-        .Streamed = Graph && World::Get().GetGraphStreams().Streaming(aFormId),
-        .OwnBody = ::ReplayState::CopyOwnBody(false, false, false, SitState(aFormId)),
         .Event = aAction.EventName,
     });
     if (cAfter.Record)
         aAction.StateAfter1 = Actors.at(aFormId).State1;
     if (cAfter.ResetClash)
         Actors.at(aFormId).ClashUntil = 0;
-    if (cAfter.GraphState)
-        aAction.GraphState = SaveActorGraphState(aFormId);
     if (cAfter.Record)
         Actors.at(aFormId).LatestAnimation = aAction;
     if (cAfter.Send)

@@ -34,13 +34,6 @@ TEST_CASE("A blocked mark refuses an owner's pair, never a replayed one", "[copi
     CHECK(ReplayState::PairMarkClear(false, true));
 }
 
-TEST_CASE("A copy in a pair takes no plain action of its owner", "[copies][replay-state][kill-move]")
-{
-    CHECK(ReplayState::HeldByPair(true, false));
-    CHECK_FALSE(ReplayState::HeldByPair(true, true));
-    CHECK_FALSE(ReplayState::HeldByPair(false, false));
-}
-
 TEST_CASE("A yielded clip's blow is dropped until its player attacks anew", "[copies][replay-state][kill-move]")
 {
     CHECK(ReplayState::CancelledBlow(true));
@@ -83,15 +76,6 @@ TEST_CASE("A copy getting off its mount is on its own body until its sit state l
     CHECK(ReplayState::CopyOwnBody(false, false, true, 2)); // getting on: the engine's flag
     CHECK(ReplayState::CopyOwnBody(true, false, false, 0));
     CHECK(ReplayState::CopyOwnBody(false, true, false, 0));
-}
-
-TEST_CASE("An action carries its owner's graph state only for copies that take actions", "[replay-state]")
-{
-    CHECK(ReplayState::CarriesGraphState(false, false, false));
-    CHECK_FALSE(ReplayState::CarriesGraphState(true, false, false)); // a pair's half
-    CHECK_FALSE(ReplayState::CarriesGraphState(false, true, false)); // its copies replay its stream
-    CHECK(ReplayState::CarriesGraphState(false, true, true));        // on its own body: its copies play its actions
-    CHECK_FALSE(ReplayState::CarriesGraphState(true, true, true));
 }
 
 TEST_CASE("A copy stays on its stream through its owner's pair when its partner here is a copy too", "[replay-state][pair-stream]")
@@ -153,14 +137,6 @@ TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this g
     CHECK_FALSE(ReplayState::HalfLeftToPair("KillMoveI", true));     // the attacker's own action
     CHECK_FALSE(ReplayState::HalfLeftToPair("HorseEnter", true));    // a mount's pair: not a kill move
     CHECK_FALSE(ReplayState::HalfLeftToPair("", true));
-}
-
-TEST_CASE("A copy in a kill move before its pair takes its owner's plain actions unplayed", "[copies][replay-state][kill-move]")
-{
-    CHECK(ReplayState::HeldBeforePair(true, false, false));
-    CHECK_FALSE(ReplayState::HeldBeforePair(true, true, false));   // in its pair: as before (HeldByPair, once staged)
-    CHECK_FALSE(ReplayState::HeldBeforePair(true, false, true));   // a pair's own action
-    CHECK_FALSE(ReplayState::HeldBeforePair(false, false, false)); // no kill move: played
 }
 
 TEST_CASE("A copy's counted kill runs only in a kill move this game holds the hold of", "[animation][kill-move]")

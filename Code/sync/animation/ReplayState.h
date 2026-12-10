@@ -87,20 +87,6 @@ constexpr bool PairMarkClear(bool aMoved, bool aReplayed) noexcept
     return aMoved || aReplayed;
 }
 
-// A copy in a pair keeps it: its owner's plain action was sent before its game heard of the pair, and would take the
-// copy out of the clip, ending the pair before the blow (docs/re/systems/kill-moves.md).
-constexpr bool HeldByPair(bool aCopyInKillMove, bool aPaired) noexcept
-{
-    return aCopyInKillMove && !aPaired;
-}
-
-// A copy in a kill move, its pair not started here yet: its owner's plain action is taken unplayed at once (HeldByPair),
-// before it asks for clips and holds the queue its pair waits in (kill-moves.md).
-constexpr bool HeldBeforePair(bool aCopyInKillMove, bool aInPairClip, bool aPaired) noexcept
-{
-    return HeldByPair(aCopyInKillMove, aPaired) && !aInPairClip;
-}
-
 // A yielded pair: a clip behind an uninterruptible transition (pa_KillMoveI: 0xd04) ignores pairedStop until its blend
 // ends, so it is sent again while that clip plays; a new kill move is left alone.
 constexpr uint8_t cClashStopUpdates = 30;
@@ -184,13 +170,5 @@ constexpr bool CopyTakesAction(bool aForced, bool aPlayersPartner, bool aReplaye
 constexpr bool PairsHere(bool aPartnerIsCopy, bool aPartnerIsMount) noexcept
 {
     return !aPartnerIsCopy && !aPartnerIsMount;
-}
-
-// An accepted action carries its owner's whole graph state for a copy that refuses it (ReplayGraph::Recover). A pair's
-// halves never do. A streamed owner's copies take no actions, but while they are on their own bodies (aOwnBody: the
-// owner's own CopyOwnBody, its copies' follows it): then they play its actions (graph-input-stream.md, Cost measured).
-constexpr bool CarriesGraphState(bool aPaired, bool aStreamed, bool aOwnBody) noexcept
-{
-    return !aPaired && (!aStreamed || aOwnBody);
 }
 } // namespace ReplayState

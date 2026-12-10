@@ -2659,12 +2659,6 @@ std::optional<ActorRuntime> ReadActorRuntime(uint32_t aFormId) noexcept
     return result;
 }
 
-uint8_t GetReplayPhase(uint32_t aFormId) noexcept
-{
-    auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    return pActor ? ExtensionOf(*pActor)->Replay.Phase.load(std::memory_order_acquire) : 0;
-}
-
 std::optional<PoseVisibility> GetPoseVisibility(uint32_t aFormId) noexcept
 {
     auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));

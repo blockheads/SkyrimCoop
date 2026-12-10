@@ -17,10 +17,9 @@ enum Changed : uint16_t
     kTargetEventName = 1 << 6,
     kGraphRandom = 1 << 7,
     kTargetActor = 1 << 8,
-    kGraphState = 1 << 9,
-    kStateAfter = 1 << 10,
+    kStateAfter = 1 << 9,
 };
-constexpr uint32_t kChangedBits = 11;
+constexpr uint32_t kChangedBits = 10;
 
 uint32_t ReadVarInt32(Wire::Buffer::Reader& aReader) noexcept
 {
@@ -49,7 +48,6 @@ void WriteActionDiff(Wire::Buffer::Writer& aWriter, const ActionEvent& acAction,
     changed |= a.TargetEventName != p.TargetEventName ? kTargetEventName : 0;
     changed |= a.GraphRandom != p.GraphRandom ? kGraphRandom : 0;
     changed |= a.TargetActor != p.TargetActor ? kTargetActor : 0;
-    changed |= a.GraphState != p.GraphState ? kGraphState : 0;
     changed |= a.StateAfter1 != p.StateAfter1 || a.StateAfter2 != p.StateAfter2 ? kStateAfter : 0;
 
     aWriter.WriteBits(changed, kChangedBits);
@@ -75,8 +73,6 @@ void WriteActionDiff(Wire::Buffer::Writer& aWriter, const ActionEvent& acAction,
         Serialization::WriteVarInt(aWriter, a.GraphRandom);
     if (changed & kTargetActor)
         Serialization::WriteVarInt(aWriter, a.TargetActor);
-    if (changed & kGraphState)
-        Serialization::WriteString(aWriter, a.GraphState);
     if (changed & kStateAfter)
     {
         aWriter.WriteBits(a.StateAfter1, 32);
@@ -110,8 +106,6 @@ void ReadActionDiff(Wire::Buffer::Reader& aReader, ActionEvent& aAction) noexcep
         aAction.GraphRandom = ReadVarInt32(aReader);
     if (changed & kTargetActor)
         aAction.TargetActor = ReadVarInt32(aReader);
-    if (changed & kGraphState)
-        aAction.GraphState = Serialization::ReadString(aReader);
     if (changed & kStateAfter)
     {
         aAction.StateAfter1 = ReadBits32(aReader);

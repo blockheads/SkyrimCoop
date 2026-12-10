@@ -25,7 +25,6 @@ struct FakeAnimationBody final : IAnimationBody
         return aActionId == FakeEngine::kActionGetUp ? Action::kGetUp : aActionId == FakeEngine::kActionRagdoll ? Action::kRagdoll : Action::kOther;
     }
 
-    AnimationReplayStep& Step(const CopyActor& acCopy) noexcept override { return Engine.Actors.at(acCopy.FormId()).Replay; }
     uint8_t& PairStops(const CopyActor& acCopy) noexcept override { return Engine.Actors.at(acCopy.FormId()).PairStops; }
     [[nodiscard]] uint32_t ClashPartner(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).ClashPartner; }
 
@@ -48,14 +47,6 @@ struct FakeAnimationBody final : IAnimationBody
     {
         return Engine.LoadActorGraphStateOf(acCopy.FormId(), acState);
     }
-    std::shared_ptr<std::atomic<bool>> RequestClips(const CopyActor& acCopy, const std::string& acEvent) noexcept override
-    {
-        return Engine.RequestActionClips(acCopy.FormId(), acEvent);
-    }
-    bool PlayReplayed(const CopyActor& acCopy, const AnimationReplayStep& acStep) noexcept override
-    {
-        return Engine.PlayReplayed(acCopy.FormId(), acStep.Action);
-    }
     bool StartPair(const CopyActor& acCopy, const OwnedActor&, const ActionEvent& acAction) noexcept override
     {
         return Engine.StartPair(acCopy.FormId(), acAction);
@@ -71,11 +62,6 @@ struct FakeAnimationBody final : IAnimationBody
     void KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override
     {
         Engine.KillBesideGraph(acCopy.FormId(), acAction);
-    }
-    bool KillWithDeathAction(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override
-    {
-        Engine.ReplayDeathAction(acCopy.FormId(), acAction);
-        return true;
     }
     void StandUp(const CopyActor& acCopy) noexcept override { Engine.StandUp(acCopy.FormId()); }
 

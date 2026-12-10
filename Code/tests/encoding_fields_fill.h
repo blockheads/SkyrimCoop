@@ -147,7 +147,7 @@ inline void FillValue(FillArchive& aFill, RecordPart& aValue)
 inline void FillValue(FillArchive& aFill, ActionEvent& aValue)
 {
     aFill(aValue.Tick, aValue.ActionId, aValue.TargetId, aValue.TargetActor, aValue.IdleId, aValue.State1, aValue.State2, aValue.StateAfter1,
-          aValue.StateAfter2, aValue.Type, aValue.EventName, aValue.TargetEventName, aValue.GraphRandom, aValue.GraphState);
+          aValue.StateAfter2, aValue.Type, aValue.EventName, aValue.TargetEventName, aValue.GraphRandom);
 }
 inline void FillValue(FillArchive& aFill, Movement& aValue)
 {

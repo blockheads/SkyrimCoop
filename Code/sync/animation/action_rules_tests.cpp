@@ -24,13 +24,9 @@ TEST_CASE("A copy takes its half of this player's pair and of a replayed pair", 
     CHECK(Before({.Copy = true, .Replaying = true}) == Taking{.Take = true, .PairHalf = true});
 }
 
-TEST_CASE("An owner's accepted action is recorded and sent, with its graph state when a copy may need it", "[ActionRules]")
+TEST_CASE("An owner's accepted action is recorded and sent", "[ActionRules]")
 {
-    CHECK(After({.Captured = true, .Accepted = true, .Event = "IdleStop"}) == Outcome{.Record = true, .GraphState = true, .Send = true});
-    // A pair's halves never carry it; a streamed owner's copies need it only on their own bodies.
-    CHECK(After({.Captured = true, .Accepted = true, .Paired = true}) == Outcome{.Record = true, .Send = true});
-    CHECK(After({.Captured = true, .Accepted = true, .Streamed = true}) == Outcome{.Record = true, .Send = true});
-    CHECK(After({.Captured = true, .Accepted = true, .Streamed = true, .OwnBody = true}) == Outcome{.Record = true, .GraphState = true, .Send = true});
+    CHECK(After({.Captured = true, .Accepted = true, .Event = "IdleStop"}) == Outcome{.Record = true, .Send = true});
 }
 
 TEST_CASE("A refused action and a resolved query leave nothing", "[ActionRules]")
@@ -42,7 +38,7 @@ TEST_CASE("A refused action and a resolved query leave nothing", "[ActionRules]"
 TEST_CASE("A forced action and a pair's half are recorded, never sent", "[ActionRules]")
 {
     CHECK(After({.Captured = true, .Accepted = true, .Forced = true}) == Outcome{.Record = true});
-    CHECK(After({.Captured = true, .Accepted = true, .PairHalf = true, .Paired = true}) == Outcome{.Record = true});
+    CHECK(After({.Captured = true, .Accepted = true, .PairHalf = true}) == Outcome{.Record = true});
 }
 
 TEST_CASE("A new attack clears an earlier clash, whoever takes it", "[ActionRules]")

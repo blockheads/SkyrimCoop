@@ -41,16 +41,12 @@ struct Performed
     bool Accepted{}; // the engine's result
     bool Forced{};
     bool PairHalf{};
-    bool Paired{};   // the action names a target event
-    bool Streamed{}; // the owner's copies follow its graph stream
-    bool OwnBody{};  // ReplayState::CopyOwnBody of the actor
     std::string_view Event;
 };
 
 struct Outcome
 {
     bool Record{};     // the actor's latest animation, owner or copy
-    bool GraphState{}; // the action carries the owner's whole graph state
     bool ResetClash{}; // a new attack: an earlier clash no longer cancels its blow
     bool Send{};       // ActionEvent: the owner's own action, to its copies
     bool operator==(const Outcome&) const = default;
@@ -58,12 +54,11 @@ struct Outcome
 
 [[nodiscard]] constexpr Outcome After(const Performed& acPerformed) noexcept
 {
-    // A refused action is never replayed: a copy could take it.
+    // A refused action is never sent.
     if (!acPerformed.Captured || !acPerformed.Accepted)
         return {};
     const bool cOwn = !acPerformed.Forced && !acPerformed.PairHalf;
     return {.Record = true,
-            .GraphState = cOwn && ReplayState::CarriesGraphState(acPerformed.Paired, acPerformed.Streamed, acPerformed.OwnBody),
             .ResetClash = ReplayState::StartsAttack(acPerformed.Event),
             .Send = cOwn};
 }

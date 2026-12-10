@@ -104,7 +104,6 @@ std::optional<SightRead> ReadSight(uint32_t aDetectorId, uint32_t aTargetId);
 // The engine reads the player build uses too (bug reports).
 using namespace Diagnostics::EngineReads;
 
-uint8_t GetReplayPhase(uint32_t aFormId) noexcept;
 struct PoseVisibility
 {
     // Its 3D drawn this frame (not kNotVisible): only then does the engine pose its skeleton.

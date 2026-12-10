@@ -147,7 +147,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A newer death action is not undone by an older al
         party.Guest().GetDispatcher().trigger(alive);
         ActionEvent action;
         action.Tick = 124;
-        guest.ReplayDeathAction(cCopy, action);
+        guest.KillBesideGraph(cCopy, action);
     });
     for (int i = 0; i < 3; ++i)
         party.Step(party.Guest());
@@ -193,8 +193,6 @@ SCENARIO_METHOD(PartyOfTwo<>, "An NPC killed after party travel dies on its newl
     const uint32_t cAfterTravel = guest.CopiesOf(kGuard)[0];
     CHECK(cAfterTravel != cBeforeTravel);
     CHECK(SessionOf(party.Guest(), cAfterTravel) != cOldSession);
-    SECTION("the native death action succeeds") {}
-    SECTION("the native death action is refused") { guest.RefuseDeathActions = true; }
     party.As(party.Host(), [&] { host.Hit(actor, 200.f); });
     REQUIRE(host.IsActorDead(actor));
     party.Until([&] { return guest.IsActorDead(cAfterTravel); }, "the current copy dies by the owner's death");
