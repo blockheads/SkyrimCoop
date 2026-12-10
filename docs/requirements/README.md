@@ -102,10 +102,11 @@ Found while extracting another feature; each goes into its own file when that is
 - **Head tracking:** an actor looks at and turns its head to the same target on every game. An NPC that has not
   detected a player does not look at it; another player's character looks where its player looks. A speaker's head
   and body turn back when the conversation ends.
-- **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
-  follower whose player is dead follows a living player until that player is back. A follower's trade opens for
-  the player who asked; a hire fee is paid once, by the hirer; a follower recruited by a line is its picker's. Each
-  player is named on the others' maps, and its marker goes when it leaves.
+- **Followers:** the follower is the party's: one between them, its hire fee a party payment (decided 2026-12-10).
+  The sources still treat a follower as its recruiter's (it falls back to the host when that player leaves, and
+  follows a living player while that player is dead); the followers file has to say whom the party's follower
+  follows. A follower's trade opens for the player who asked. Each player is named on the others' maps, and its
+  marker goes when it leaves.
 - **Travel:** the party stays together: a player who joins or strays is brought to it. A joiner has the host's
   date, time and weather. An arriving player is put on a clear floor beside the party, moving nobody. A dead player
   goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop
