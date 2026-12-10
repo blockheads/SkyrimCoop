@@ -10,7 +10,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **Every animation an actor plays,** whatever started it (a player's keys, its AI, a script, a furniture): the same
   animation, whole, with the prop in its hand and the furniture it works, and where Skyrim picks one at random, the
   same pick.
-- **Two actors in a paired animation stay in step with each other** ([close enough](../general/close-enough.md) R6).
+- **What acts together stays together** ([close enough](../general/close-enough.md) R6): two actors in one animation
+  (a kill move) are in step with each other on every game, not each with its own owner.
 
 ## Requirements
 
