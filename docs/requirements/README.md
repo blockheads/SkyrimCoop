@@ -1,101 +1,118 @@
 # Requirements
 
-What the mod has to do, extracted from the code, its tests and the engine notes (started 2026-12-10). The rewrite of
-`Code/sync/` is judged against these, not against today's code. One file per feature, all in the same four parts.
+What the mod has to do, extracted from the code's tests and the engine notes (started 2026-12-10). The rewrite of
+`Code/sync/` is judged against these, not against today's code. Many small files in three layers.
 
 ## The base
 
-Skyrim's own behaviour in a single-player game is the requirement unless a file says otherwise. A feature file lists
-only what playing together adds or has to choose: what every game sees, who gets the credit, what happens when two
-players want the same thing.
+Skyrim's own behaviour in a single-player game is the requirement unless a file says otherwise. A file lists only
+what playing together adds or has to choose.
 
 A requirement is true of any design. Three tests before writing one:
 
 - It names nothing we invented (a pair, a lock, a copy's stream, a message). Skyrim's own words are fine.
-- It would still be needed if the feature were built another way. If it exists only because of how we built it, it
-  is a decision (D) or a fault, not a requirement.
-- It belongs to this feature. "The body lies alike on every game" is physics, whatever dropped the body.
-
-## A feature file
-
-Two parts, and nothing about how the mod is built today: no decisions, no messages, no faults of the current design.
-That knowledge stays where it is (the code, its tests, `docs/re/systems/`); a file here has to read the same after a
-rewrite.
-
-1. **Requirements (R).** What a player sees or what must hold, each one checkable, then one line naming what checks
-   them: the fast tests' tag and the duo scenarios, by name only. A requirement nothing checks is marked
-   **untested**; a duo scenario alone is a baseline, not proof.
-2. **Engine facts (E).** What Skyrim does that no design can change, each with its function id and how it is
-   known: **read** (the code in IDA, with the date) or **measured** (seen on the duo, with the scenario). A sentence
-   with "cannot" or "has to" in it is a conclusion of ours and does not belong, unless the code read says so.
-   Skyrim's own behaviour that constrains no choice is the base, not a fact to list.
-
-A file may end with **Open questions**: what the sources do not settle and a person has to decide.
+- It would still be needed if the feature were built another way.
+- It is in the right file: said once, in the most general file it is true of.
 
 The project's standing constraints (the host's game is the only authority, no server, both runtimes) are in
-`CLAUDE.md` and are not repeated per feature.
+`CLAUDE.md` and are not repeated here.
+
+## The three layers
+
+A requirement goes in the first layer it fits.
+
+1. **General rules** (`general/`): true of every feature, written once.
+2. **The party** (`party/`): who owns what when several players are the one Dragonborn.
+3. **Features** (`features/`): only what that feature adds beyond the first two.
+
+### General rules
+
+- [same-on-every-game.md](general/same-on-every-game.md): what there is, and how it is, is the same on every game.
+- [arriving-later.md](general/arriving-later.md): whoever arrives later finds everything as it is now.
+- [once.md](general/once.md): what happens, happens once.
+- [own-game-first.md](general/own-game-first.md): a player's own actions answer at once; in doubt the player is
+  trusted.
+- [close-enough.md](general/close-enough.md): alike within 5 units, smoothly, a poor connection only makes it later.
+
+### The party
+
+- [the-partys.md](party/the-partys.md): what is shared (the story, quest items, the bounty, a fight, cutscenes).
+- [each-players-own.md](party/each-players-own.md): what is one player's (character, loot, spending, experience).
+- [between-players.md](party/between-players.md): what one player's character is to another player.
+- [who-the-player-is.md](party/who-the-player-is.md): what "the player" means to quests and scripts.
+
+### Features
+
+Status: `done`, `todo`.
+
+- [session.md](features/session.md): hosting, joining, leaving, saves and loads. `done`
+- [actors.md](features/actors.md): who exists, how they look and what they are made of. `done`
+- [animation.md](features/animation.md): what an actor's body plays. `done`
+- [movement.md](features/movement.md): where an actor is and how it gets there. `done`
+- [physics.md](features/physics.md): loose objects, ragdolls, bodies. `done`
+- [combat.md](features/combat.md): hits and who an NPC goes for. `done`
+- [stealth.md](features/stealth.md): sneaking and being detected. `done`
+- [crime.md](features/crime.md): witnesses, guards, fines and jail. `done`
+- [death.md](features/death.md): a player's death, spectating, coming back, the wipe. `done`
+- [kill-moves.md](features/kill-moves.md): finishing animations. `done`
+- [magic.md](features/magic.md): spells, shouts, summons. `done`
+- [items.md](features/items.md): containers, loose items, what an item is. `done`
+- [world.md](features/world.md): quests, scripts, the world's objects. `done`
+- [dialogue.md](features/dialogue.md): talking to NPCs. `done`
+- head-tracking.md: where an actor looks. `todo`
+- travel.md: load doors, fast travel, the party kept together, time, waiting, weather. `todo`
+- mounts.md: riding, a second rider. `todo`
+- followers.md: followers, markers. `todo`
+- tools.md: chat, shared settings, dev commands. `todo`
+
+## A file
+
+No file says how the mod is built today: no decisions, no messages, no faults of the current design. A file has to
+read the same after a rewrite.
+
+A general or party file has **Requirements** (R) and what checks them.
+
+A feature file has up to five parts:
+
+1. **The same on every game.** The list of what the general rules cover for this feature.
+2. **Requirements (R).** Only what this feature adds beyond the general rules and the party.
+3. **Checked by.** The fast tests' tags and the duo scenarios, by name only, for the list and for each R. A duo
+   scenario alone is a baseline, not proof; what nothing checks is said.
+4. **Engine facts (E).** What Skyrim does that no design can change, each with its function id and how it is
+   known: **read** (the code in IDA, with the date) or **measured** (seen on the duo). A sentence with "cannot" or
+   "has to" in it is a conclusion of ours and does not belong, unless the code read says so.
+5. **Open questions.** What the sources do not settle and a person has to decide. Answered ones are written into
+   the requirements and removed.
 
 ## How a file is extracted
 
 - The test names and the scenarios' `DOC` lines are the raw statements. Most describe mechanism: about four in five
   fold into a requirement or are dropped.
 - A statement that names a message, a component or a service is never a requirement.
-
-## Inventory
-
-By what a player does, not by today's folders (a file here has to outlive them). Status: `done`, `next`, `todo`.
-
-| File | What it covers | Status |
-|---|---|---|
-| [kill-moves.md](kill-moves.md) | finishing animations | `done` |
-| [animation.md](animation.md) | how an actor's body looks and moves | `done` |
-| [physics.md](physics.md) | loose objects, ragdolls, bodies | `done` |
-| head-tracking.md | where an actor looks and turns its head | `todo` |
-| [session.md](session.md) | hosting, joining, joining late, leaving, rejoining, saves and loads | `done` |
-| [actors.md](actors.md) | who exists where: NPCs and players appearing, their looks, names, what they wear and hold | `done` |
-| [movement.md](movement.md) | where an actor is and how it gets there | `done` |
-| [combat.md](combat.md) | hits, damage, health and other values, staggers, friendly fire, who NPCs fight | `done` |
-| [death.md](death.md) | dying, bodies, revival, the party's wipe | `done` |
-| [magic.md](magic.md) | spells, shouts, effects, enchantments | `done` |
-| [items.md](items.md) | inventories, containers, loose items, gold, what the party shares | `done` |
-| [world.md](world.md) | quests, scripts, world state, doors, levers, locks, traps, plants | `done` |
-| [dialogue.md](dialogue.md) | talking to NPCs, scenes and cutscenes | `next`: extracted, not yet reviewed or folded |
-| [crime.md](crime.md) | crime, bounties, guards, stealth | `done` |
-| followers.md | followers, horses the party owns, markers | `todo` |
-| travel.md | fast travel, cell changes together, time, waiting, weather | `todo` |
-| mounts.md | riding, a second rider | `todo` |
-| tools.md | chat, shared settings, dev commands, bug reports | `todo` |
-
-## Second pass
-
-Once every file exists, the lines between them are drawn again: the first pass followed today's features, and some
-things sit in two files or in none. Seen so far:
-
-- **An actor's stats:** level, skills and perks are in actors; health, magicka and stamina in combat; known spells
-  in magic; factions in crime. One line is needed for which file owns what an actor is made of.
-- **Drawn, sneaking, sitting, blocking:** as a look in actors and animation, as a state in combat.
-- **Who gets a kill:** combat has it; death could.
-- **Vampirism and beast forms:** the condition is magic's, the form's look actors', keeping it session's.
-- **An actor being solid:** movement has it; physics could.
-- **What a joiner sees:** session says "all of it", and each file repeats it for its own things.
+- Before writing a requirement, check the general rules and the party: most "the same on every game", "once" and
+  "whose is it" statements are already there, and the feature only adds a line to its list.
 
 ## Waiting for their feature's file
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Head tracking:** an actor looks at and turns its head to the same target on every game. An NPC that has not detected a player does not look at it; another player's character looks where its
-  player looks.
-- **Dialogue:** a joiner is in a conversation under way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
-  Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies. Barter or training opens only for the player who picked the line. A cutscene takes every player's controls and gives them back; a scene that casts "the player" casts each
-  game's own character. A greeting an NPC forces on the party (an arrest) opens for every player with the same choices.
+- **Head tracking:** an actor looks at and turns its head to the same target on every game. An NPC that has not
+  detected a player does not look at it; another player's character looks where its player looks. A speaker's head
+  and body turn back when the conversation ends.
 - **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
-  player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back. A follower's trade opens for the player who asked; a hire fee is paid once, by the hirer. A horse the party buys is every player's; each player is named on the others' maps.
-- **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's
-  date, time and weather. An arriving player is put on a clear floor beside the party, and players arriving on one spot pass through each
-  other until one walks off. A dead player goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop the world for the others. A load door takes through the player who used it and never another player's character; any player's sleep is
-  the party's rest to the story. A fine's release and a jail sentence are travel the whole party makes.
-- **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands; a joiner sees
-  who rides what. A rider is where its mount carries it. Two players on one horse do not hit each other. A summoned horse is ridden like any other.
+  follower whose player is dead follows a living player until that player is back. A follower's trade opens for
+  the player who asked; a hire fee is paid once, by the hirer; a follower recruited by a line is its picker's. Each
+  player is named on the others' maps, and its marker goes when it leaves.
+- **Travel:** the party stays together: a player who joins or strays is brought to it. A joiner has the host's
+  date, time and weather. An arriving player is put on a clear floor beside the party, moving nobody. A dead player
+  goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop
+  the world for the others. A load door takes through the player who used it and never another player's character;
+  any player's sleep is the party's rest to the story. A fine's release and a jail sentence are travel the whole
+  party makes. A conversation ends on every game when the party travels.
+- **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands. A rider is
+  where its mount carries it. A summoned horse is ridden like any other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
-  difficulty; the party's list shows each player's name and level; resting objects stay at rest at any frame rate,
-  in single player too (an engine fix). Every game's chat says a player joined, died and left, and names the killer. A guest's console command on the world changes the host's world for everyone.
+  difficulty; the party's list shows each player's name, level and health. Every game's chat says a player joined,
+  died and left, names the killer, and names who said which line. A guest's console command on the world changes
+  the host's world for everyone. Resting objects stay at rest at any frame rate, in single player too (an engine
+  fix).

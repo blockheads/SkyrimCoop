@@ -3,40 +3,41 @@
 One player's game is everyone's: friends join it by a Steam invite, play their own characters in its world, leave and
 come back, and follow its saves and loads.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **Who is in the party:** every game shows it, and says when a player joins or leaves.
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds. What a joiner
-sees of each thing in the world (an actor's pose, an object's place, a quest's stage) is that thing's own file; here
-is only that a joiner gets all of it.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
 - **R1. A Steam invite is all it takes.** A player in their own game can invite friends at any moment; a friend who
-  accepts is brought in, from the main menu or out of a game of their own, with no address or setup. Every game
-  shows who is in the party.
-- **R2. A guest plays in the host's world as it is now.** Everything a save would keep is the host's, and what is
-  under way (a fight, a conversation, a ride) is under way for the joiner too, with nothing played again. It
-  arrives beside the party, moving nobody.
-- **R3. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along,
-  whole: looks, level, skills, spells, its own items. Coming back, it is as it was when it left.
-- **R4. Saving and loading are the host's.** A guest's own save or load does nothing and says why. The host's save
+  accepts is brought in, from the main menu or out of a game of their own, with no address or setup.
+- **R2. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along.
+  Coming back, it is as it was when it left.
+- **R3. Saving and loading are the host's.** A guest's own save or load does nothing and says why. The host's save
   keeps the whole party; when the host loads, every guest goes along without joining again.
-- **R5. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection): its
+- **R4. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection): its
   character is gone from every game, whatever it was doing with others ends, what it held is free, and the others
   carry on. The leaver's own game is as it was before the session.
-- **R6. The host leaving ends the session,** and every guest is told why. A connection that drops and comes back
+- **R5. The host leaving ends the session,** and every guest is told why. A connection that drops and comes back
   within moments is not a leave.
-- **R7. A join that cannot happen says why,** in words the joiner can act on (another version, other mods, a full
+- **R6. A join that cannot happen says why,** in words the joiner can act on (another version, other mods, a full
   party, a host that cannot be reached). A game that was refused affects nothing in the host's game.
 
-Checked by: R1 `GameTests "[steam]"`, on the duo `guest-joins-by-invite`, `loaded-save-hosts-then-joins-friend`,
-`party-panel`; R2 `GameTests "[join][save-sync]"`, `"[join-placement]"`, on the duo
-`guest-brings-character-into-hosts-world`, `late-join-gets-quests`, `guest-arrival-leaves-host-in-place`; R3
-`GameTests "[records]"`, `"[join][pick]"`, `"[join][creation]"`, on the duo `guest-makes-character-then-joins`,
-`guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R4 `GameTests "[load]"`, `"[save]"`, on the duo
-`guest-cannot-save`, `guest-cannot-load`, `host-quickloads-party`, `host-menu-loads-party`; R5
-`GameTests "[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`,
-`dialogue-guest-leaves-mid-line`; R6 `GameTests "[session]"`, no duo scenario; R7 `GameTests "[join]"`,
-`"[session][network]"`, on the duo `join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R5 for
-a game that crashed or was closed.
+Checked by: the same on every game on the duo `party-panel`; arriving later `GameTests "[join][save-sync]"`,
+`"[join-placement]"`, on the duo `guest-brings-character-into-hosts-world`, `late-join-gets-quests`,
+`guest-arrival-leaves-host-in-place`; R1 `GameTests "[steam]"`, on the duo `guest-joins-by-invite`,
+`loaded-save-hosts-then-joins-friend`; R2 `GameTests "[records]"`, `"[join][pick]"`, `"[join][creation]"`, on the
+duo `guest-makes-character-then-joins`, `guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3
+`GameTests "[load]"`, `"[save]"`, on the duo `guest-cannot-save`, `guest-cannot-load`, `host-quickloads-party`,
+`host-menu-loads-party`; R4 `GameTests "[session-exit]"`, on the duo `guest-quits-to-main-menu`,
+`mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`; R5 `GameTests "[session]"`, no duo scenario; R6
+`GameTests "[join]"`, `"[session][network]"`, on the duo `join-panel-shows-refusal`, `join-refused-plugins-differ`.
+Nothing checks R4 for a game that crashed or was closed.
 
 ## Engine facts
 
@@ -77,12 +78,9 @@ not what a player sees; the third is a crash's cause, not a limit on a choice.
 ## Open questions
 
 - **A session that ends without a clean leave** (a guest's crash, the host quitting without saving): how much of a
-  character's last minutes may be lost? R3 says "as it was when it left"; an open bug loses a leave's last change.
-- **A host's load of a save from before a guest joined:** today that guest keeps the character it plays, noted as
-  open in `progress.md`. Is that the wanted outcome, or a new character?
-- **The host leaving:** every source ends the session. Should a guest be able to carry on from the host's world as
-  it was, or is ending it the decision?
-- **How long, how smooth:** no source limits how long a join may take (measured: a save crossed Steam in under 4 s)
-  or says whether the host's game may hitch while someone joins or a guest's while the host saves.
-- **Keeping someone out:** no party limit of ours, no kick, no password; "not in 1.0". Is an invite the only gate
-  wanted?
+  character's last minutes may be lost?
+- **A host's load of a save from before a guest joined:** does that guest keep the character it plays, or start a
+  new one?
+- **The host leaving:** must it end the session, or may guests carry on from the host's world as it was?
+- **How long, how smooth:** may the host's game hitch while someone joins, or a guest's while the host saves?
+- **Keeping someone out:** is an invite the only gate wanted (no kick, no limit, no password)?

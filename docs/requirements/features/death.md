@@ -2,33 +2,33 @@
 
 An actor dying, going down or getting up again, and what a player's own death means while others play on.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **Whether an actor lives** (alive, bleeding out, dead, turned to ash, raised) is listed in [actors](actors.md);
+  what its body holds in [items](items.md); how the body lies in [physics](physics.md).
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds. How a body lies
-and is dragged is physics, a kill move its own file, who gets the kill combat, the items themselves items.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. An actor is dead on every game, or on none.** Whatever kills it (a blow, a spell, a fall, a script, the
-  console), it dies once, after everything it did before it. Going down without dying (an essential or protected
-  actor's bleedout), turning to ash, and being resurrected or raised happen on every game too.
-- **R2. A dead actor's body is there for every player.** It can be looted on every game and holds the same things.
-  A player who joins or arrives later finds each actor dead, down, raised or alive as it is now.
-- **R3. A player's death is a real death, and the dead player watches.** No reload: its character lies dead on
+- **R1. A death comes after everything the actor did before it,** on every game.
+- **R2. A player's death is a real death, and the dead player watches.** No reload: its character lies dead on
   every game. The dead player watches a living one, acts on nothing and goes where the party goes.
-- **R4. It comes back once no living player has fought for a short while** (ten seconds), and no sooner. It stands
+- **R3. It comes back once no living player has fought for a short while** (ten seconds), and no sooner. It stands
   beside a living player, whole, with all it carried and held.
-- **R5. When every player is dead, the party is wiped and the host picks the save.** Nothing loads by itself; the
+- **R4. When every player is dead, the party is wiped and the host picks the save.** Nothing loads by itself; the
   host loads a save of its choice and the whole party is back in it alive, each with their own character.
 
-Checked by: R1 `GameTests "[death]"`, `"[death][values]"`, `"[reanimate]"`, `"[resurrect-events]"`,
-`"[death][magic]"`, `HostAuthorityTests "[Values]"`, on the duo `death-stage-runs-once`, `death-host-npc`,
-`reanimated-npc-stands-on-copies`; R2 `GameTests "[reanimate][join]"`, `"[container-transfer]"`, on the duo
-`reanimated-npc-kept-on-rejoin`, `guest-loot-menu-follows-corpse`; R3 `GameTests "[death]"`,
-`"[death][friendly-fire]"`, `"[travel][death]"`, on the duo `death-spectate-host`, `death-spectate-guest`,
-`friendly-fire-kill`, `spectator-watches-kill-move`; R4 `GameTests "[death]"`, `"[death][travel]"`,
-`HostAuthorityTests "[death]"`, on the duo `guest-respawns-beside-host-at-wall`, `revived-guest-gets-up`; R5
-`GameTests "[death][join]"`, on the duo `death-wipe-host-loads`. Nothing checks a death by a fall or a script's
-kill, an essential or protected NPC going down and recovering, or an NPC's ash pile (R1), or which living player a
-dead one returns beside when they stand apart (R4).
+Checked by: once `GameTests "[death]"`, `"[death][values]"`, `HostAuthorityTests "[Values]"`, on the duo
+`death-stage-runs-once`; R2 `GameTests "[death]"`, `"[death][friendly-fire]"`, `"[travel][death]"`, on the duo
+`death-spectate-host`, `death-spectate-guest`, `friendly-fire-kill`, `spectator-watches-kill-move`; R3 `GameTests
+"[death]"`, `"[death][travel]"`, `HostAuthorityTests "[death]"`, on the duo `guest-respawns-beside-host-at-wall`,
+`revived-guest-gets-up`; R4 `GameTests "[death][join]"`, on the duo `death-wipe-host-loads`. Nothing checks R1 by
+itself, a death by a fall or a script's kill, or which living player a dead one returns beside when they stand
+apart (R3).
 
 ## Engine facts
 
@@ -71,13 +71,9 @@ Not listed: the fall's push at death (38630) and a lying body's layer (physics),
 
 ## Open questions
 
-- **A player who joins a wiped party** arrives alive among the dead. Does the wipe stand until the host loads, or
-  does the party live again? The tests only say that a joiner who then dies waits too.
-- **What a death costs.** Items, hands and abilities come back; Skyrim's resurrection drops every active effect (E4)
-  and no source says whether a blessing, a potion or a disease should survive, or with how much health it stands.
+- **A player who joins a wiped party** arrives alive among the dead. Does the wipe stand until the host loads?
+- **What a death costs.** Skyrim's resurrection drops every active effect. Should a blessing, a potion or a disease
+  survive, and with how much health does the player stand?
 - **Being brought back by someone.** Healing does not; a resurrection by a script or the console, or a Reanimate
   spell cast on a player's body, was never decided.
-- **Protected NPCs.** Skyrim lets only "the player" kill one (E3). Is any player's blow the player's, or only the
-  host's? Nothing states or checks it.
-- **A dead player's weapon** stays in its hand today; `docs/ideas.md` wants it to fall as in Skyrim, out of reach,
-  and be given back. Which look is the requirement?
+- **A dead player's weapon** stays in its hand today. Should it fall as in Skyrim?

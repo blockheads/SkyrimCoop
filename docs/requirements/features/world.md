@@ -3,41 +3,31 @@
 The one shared world and its story: quests and the journal, what scripts do and whom they mean by "the player", and
 the things players use in it (doors, locks, levers, traps, plants).
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **The story:** which quests run, their stages, objectives and markers, who fills each role, done or failed.
+- **What the story puts on the screen:** a notification, a message box, a fade.
+- **The world's objects:** a door, a lock, a lever's pose, a picked plant, a reference enabled, disabled or moved.
+- **Global variables.**
+- **A script's work** is done once, however many games play ([once](../general/once.md)).
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds. A quest's
-dialogue and its cutscenes are dialogue's, the items a quest gives or counts are items', where a moved object lies
-is physics', who exists is actors', a trap's blow is combat's and its flames magic's.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. There is one story, and every game shows it.** Which quests run, their stages, objectives and markers, who
-  fills each role, done or failed: the same on every game, in its journal as each stage is set. What the story puts
-  on the screen (a notification, a message box, a fade) every game shows; a box with choices is the host's to answer.
-- **R2. Any player's deed is the player's.** What Skyrim waits for its player to do counts whichever player does it,
-  once: a kill, a lever pulled, a step into a trigger, an item taken, a place reached. A trap, a puzzle or a trigger
-  works for whichever player is at it, also with the host's player far away.
-- **R3. To a script, "the player" is the player who set it off.** What it then takes from, gives to, casts at or
-  moves is that player and no other. A script nobody set off (a quest's timer) asks the party.
-- **R4. A script's work is done once.** However many games play, what a world script does (a stage set, an actor
-  placed, a door opened) happens once and is the same for all. A script on one player's own body or screen works
-  for that player alone.
-- **R5. Every game has the world in the same state,** whatever changed it: a door, a lock, a lever's pose, a picked
-  plant, a reference enabled, disabled or moved, a global variable. One use is one change; who joins or comes later
-  finds it so.
-- **R6. What the story grants, the party gets.** A quest's experience, skill levels, perks and lasting raises go to
-  every player, once each; what the story makes of the player (a spouse, a standing) it makes of every player.
+- **R1. The world answers whichever player is at it.** A trap, a puzzle, a word wall or a trigger works for the
+  player there, each time, also with the host's player far away or looking elsewhere.
 
-Checked by: R1 `GameTests "[world][quests]"`, `"[messages]"`, `HostAuthorityTests "[WorldState]"`, on the duo
-`quest-stage-reaches-guest`, `quest-roles-match-host`, `late-join-gets-quests`, `story-box-host-answers`; R2
-`GameTests "[story]"`, `"[objects]"`, `"[traps]"`, `HostAuthorityTests "[Story]"`, on the duo `plate-counts-client`,
-`guest-script-stage-reaches-host`, `guest-location-change-starts-story`, `spike-wall-hurts-both`,
-`guest-reads-word-wall`; R3 `GameTests "[questions]"`, `"[traps][effects]"`, on the duo `sword-box-asks-client`,
-`statue-fires-at-client`, `relief-takes-client-relics`; R4 `GameTests "[objects]"`, `UnitTests "[own]"`, on the duo
-`death-stage-runs-once`, `guest-spawns-no-critters`; R5 `GameTests "[world]"`, `"[objects]"`, `HostAuthorityTests
-"[WorldState]"`, on the duo `guest-pulls-lever-furniture`, `late-join-gets-ring-pose`, `world-changes-reach-guest`;
-R6 `GameTests "[rewards]"`, `UnitTests "[rewards]"`, on the duo `marriage-is-the-partys` alone. Nothing checks a
-quest completing or failing on a guest (R1); a guest's kill or a book read moving a quest on (R2); a mod's menu
-script (R4); a pull chain, an ore vein, or a plant Skyrim resets (R5); a quest's experience or perk in the real
-games (R6).
+Checked by: the same on every game `GameTests "[world]"`, `"[world][quests]"`, `"[objects]"`, `"[messages]"`,
+`HostAuthorityTests "[WorldState]"`, on the duo `quest-stage-reaches-guest`, `quest-roles-match-host`,
+`guest-pulls-lever-furniture`, `world-changes-reach-guest`; arriving later on the duo `late-join-gets-quests`,
+`late-join-gets-ring-pose`; once `GameTests "[objects]"`, on the duo `death-stage-runs-once`,
+`guest-spawns-no-critters`; R1 `GameTests "[traps]"`, `"[questions][sight]"`, on the duo `spike-wall-hurts-both`,
+`scythes-hurt-both`, `guest-reads-word-wall`. Nothing checks a quest completing or failing on a guest, a pull
+chain, an ore vein, or a plant Skyrim resets.
 
 ## Engine facts
 
@@ -98,13 +88,5 @@ not a limit on what a player sees.
 
 ## Open questions
 
-- **Places discovered.** Does one player's discovery put the place on every player's map, to fast travel to? No
-  source or test says; the same for a dungeon marked cleared.
-- **A book or a stone anyone can use.** The story's book (the Oghma Infinium) raises every player. Does a plain
-  skill book one player reads raise the reader alone, and is it then spent for the others?
-- **Two players at one thing at once** (a lever, a lock being picked, a puzzle): both, or one at a time? The
-  sources only say one use is one change.
-- **A reward that Skyrim scales by the player's level:** by the host's level, or each player's own? The tests give
-  every player what the host's game granted.
-- **Mods that listen to quests.** Skyrim's own journal is right on a guest; a mod counting quest starts and stops
-  there can miss one (an open bug). Must a guest's game raise every quest event the host's does?
+- **Two players at one thing at once** (a lever, a lock being picked, a puzzle): both, or one at a time?
+- **Mods that listen to quests.** Must a guest's game raise every quest event the host's does?

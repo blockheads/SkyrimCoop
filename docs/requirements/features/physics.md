@@ -2,31 +2,32 @@
 
 What Havok simulates that players see or touch: loose objects, and the ragdolls of knocked-down and dead actors.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **Where each loose object lies,** and how it faces, once nothing moves it; whatever moved it (a player, an NPC, a
+  spell, a trap, a script, its own fall).
+- **How a body lies,** dead or knocked down, bone by bone.
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. At rest, everything lies alike on every game.** Once nothing moves it, an object is at the same place and
-  facing, and a body (dead or knocked down) lies the same bone by bone, whatever moved it: a player, an NPC, a
-  spell, a trap, a script, its own fall. A few units apart is alike (5 at most). It then stays there.
-- **R2. In motion, everything is seen moving on every game,** however far its player is from it: an object knocked
-  or carried, a body falling, dragged or getting up, bone by bone. Evenly, never past where it ends and never back.
-- **R3. For the player touching it, physics is as in a single-player game.** What a player pushes, hits, carries,
-  lets go or drags answers at once on that player's game and moves as far, as fast and as long as with nobody else
-  playing. Nothing jumps, shakes, is put back or moves untouched. Another player's character counts as any actor.
-- **R4. One player moves an object at a time.** From a player's push, grab or drag until the object has come to
+- **R1. In motion, everything is seen moving on every game,** however far its player is from it: an object knocked
+  or carried, a body falling, dragged or getting up, bone by bone. Never past where it ends and never back.
+- **R2. One player moves an object at a time.** From a player's push, grab or drag until the object has come to
   rest, nobody else can take it or push it; at rest it is anyone's again.
-- **R5. Arriving later shows the same world.** A player who joins, or comes to a place afterwards, sees every object
-  and body where it lies for the others; after the host loads a save, every game has them as the save does.
 
-Checked by: `GameTests "[physics]"`, `HostAuthorityTests "[Physics]"`, `UnitTests "[physics]"`; by requirement:
-R1 `[mover]`, `[corpse-rest]`, `[still]`, `[placed]`, `[held-knock-rest]`, on the duo `ragdoll-lies-as-host`,
-`frozen-npc-corpse-rests-as-host`, `host-sets-down-item`, `guest-bump-moves-host`, `guest-swing-moves-host`,
-`knockdown-front-and-back`, `revived-guest-gets-up`; R2 `[watcher]`, `[rising]`, `[corpse-drag]`, on the duo
-`guest-throw-lands-where-thrown`, `guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; R3 `[woken-still]`, and
-on the duo only (a baseline: the fast tests have no Havok) the `*-like-vanilla` trials, `guest-bucket-trick`,
-`guest-holds-into-npc`; R4 `host-cannot-take-guest-hold`; R5 `[corpse-rest]` and `[placed]` (one flow each),
-`[traps][motion][load]`, no duo scenario.
+Checked by: the same on every game `GameTests "[physics]"`, `"[mover]"`, `"[corpse-rest]"`, `"[still]"`,
+`"[placed]"`, `"[held-knock-rest]"`, `HostAuthorityTests "[Physics]"`, `UnitTests "[physics]"`, on the duo
+`ragdoll-lies-as-host`, `frozen-npc-corpse-rests-as-host`, `host-sets-down-item`, `guest-bump-moves-host`,
+`guest-swing-moves-host`, `knockdown-front-and-back`, `revived-guest-gets-up`; arriving later `GameTests
+"[corpse-rest]"` and `"[placed]"` (one flow each), `"[traps][motion][load]"`, no duo scenario; R1 `GameTests
+"[watcher]"`, `"[rising]"`, `"[corpse-drag]"`, on the duo `guest-throw-lands-where-thrown`,
+`guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; R2 on the duo `host-cannot-take-guest-hold`. Nothing
+checks R2 for a pushed object that is still moving.
 
 ## Engine facts
 

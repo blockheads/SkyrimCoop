@@ -1,0 +1,71 @@
+# Crime
+
+Crime and stealth with several players: whose crime it is and who saw it, the bounty, guards and jail, who owns what,
+and which NPCs have detected which player.
+
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **Who owns what:** an item, a bed, a house or a shop has one owner for every player.
+- **The bounty** in each hold ([the party's](../party/the-partys.md)).
+
+## Requirements
+
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
+
+- **R1. A crime is judged by who saw the player who did it.** Its witnesses are the NPCs that have detected that
+  player ([stealth](stealth.md)), wherever the others stand. Unseen, nothing is charged and nobody reacts.
+- **R2. A guard arrests the party.** Every player is stopped and sees the guard's choices; one player's choice
+  settles it.
+- **R3. The fine and the stolen goods taken are the chooser's own; jail takes the whole party.**
+
+Checked by: the same on every game `GameTests "[world][ownership]"`, `"[world][crime]"`, `HostAuthorityTests
+"[crime]"`, on the duo `guest-trespass-state`, `guest-theft-bounty-message`; R1 `GameTests "[crime][witness]"`,
+`"[theft-warning]"`, `"[crime][pickpocket]"`, `UnitTests "[CrimeRules]"`, on the duo
+`guest-hidden-theft-host-seen`, `guest-theft-aggro`, `guest-pickpockets-lucan`; R2 `GameTests "[crime][dialogue]"`,
+on the duo `guest-guard-arrest-jail`, `host-guard-arrest-jail`, `guest-guard-arrest-resist`; R3 `GameTests
+"[crime]"` (the confiscation), `"[travel][crime]"`, on the duo `guest-guard-arrest-fine`,
+`guest-container-theft-and-fine`, `guest-ivarstead-jail-mouse`. Nothing checks an assault charged, or what a
+sentence does beyond the party arriving and leaving (R3).
+
+## Engine facts
+
+Each says how it is known: **read** (the function's code in IDA, with the date), **measured** (seen on the duo), or
+stated in a note that does not say how. From `docs/re/systems/crime.md` and `stealth.md` unless another file is named.
+
+- **E1. Skyrim keeps crime for the game's own player only.** `Actor::StealAlarm` 37422 returns for any other
+  criminal, 41349 keeps a crime only under the player's handle, and 37679 writes the bounty and its HUD line only
+  for the player. The reactions name the player, not the crime's target: the steal warning (37556, its steps 39673)
+  and the guards' combat (39695). An alarm that reaches anyone else ends in an assault with the faction made an
+  enemy, never the arrest (40076). *Read 2026-11-04 and 2026-11-13 (IDA, 1.7.104). Measured (date not recorded):
+  16 ms after a guest's theft judged as the host's player's, the owner's assault named the host's player.*
+- **E2. A crime is judged again after its alarm returned, by each witness on its own update.** `ProcessPendingCrime`
+  39631 and the alarm package (39651) look at the crime's criminal anew and choose the assault or the walk to the
+  arrest; a witness that does not see it drops the crime only once it holds a state of the criminal (37757). *Read
+  2026-11-04 and 2026-11-22 (IDA, 1.7.104). Measured 2026-11-22 (`guest-hidden-theft-host-seen`): the thief hidden
+  and another player in view, the owner had its alarm at 0.85 s and fought the player in view at 2.0 s.* Those
+  updates run on Skyrim's AI job threads, several actors at once. *Stated in `actor-ai-and-copies.md` and
+  `docs/design/thread-local-flags.md` (from our code's comments), not said how.*
+- **E3. Trespass is worked out each frame for the game's own player, from the cell's flags.**
+  `Actor::UpdateTrespassing` 37578 sets it for the player (18909: an owned cell, not public, not opened by its
+  owner, the player not allowed by the owner) and clears every other actor's. A shop is opened (19015) by its
+  owner's package unlocking its door (39105), or by a script's or the console's lock call. *Read 2026-11-29 (IDA,
+  1.7.104). Measured the same day: one shop at noon, flags 0xD1 on one game and 0x91 on the other, whose player
+  alone was a trespasser.*
+- **E4. A fine and a sentence act on the game's own player.** `PlayerCharacter::PayFine` 40659 and `GoToPrison`
+  40655 set a pending flag on the player, and `ProcessQueuedTravel` 40438 moves it to the faction's jail marker or
+  its release spot in the same call (40656, 40661). The bounty is a map on the player, by crime faction (40641).
+  *Read 2026-11-08 (IDA, 1.7.104, `player-travel.md`); the map read for its 1.7.104 offsets (`crime.md`, date not
+  recorded).*
+
+Not listed: the two warnings Skyrim gives before a seen theft is charged (37556), the pickpocket roll (40654), a
+created item's owner being found among loaded actors (41382), a unique owner lost when a clone of it is deleted
+(24683), a faction write raising no event (37686, 37688, 37677) and the prompt's text (24716, `dialogue.md`). Those
+are Skyrim's own behaviour, the base, or constrain how a game is told, not what a player sees.
+
+## Open questions
+
+- **What a sentence costs.** The party goes to jail together; nothing says whether every player loses skill
+  progress and has its items put in the evidence chest, or whether one player may escape alone.

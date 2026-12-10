@@ -3,34 +3,37 @@
 How an actor's body looks and moves on the games that do not own it: its idles, steps and turns, its hands, attacks,
 furniture, get-ups and dying.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **Every animation an actor plays,** whatever started it (a player's keys, its AI, a script, a furniture): the same
+  animation, whole, with the prop in its hand and the furniture it works, and where Skyrim picks one at random, the
+  same pick.
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds. Kill moves and
-mounts are also animation and have their own files.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. An actor looks the same on every game.** Every animation it plays, whatever started it (a player's keys, its
-  AI, a script, a furniture): the same animation, whole, with the prop in its hand and the furniture it works, and
-  where Skyrim picks one at random, the same pick. For whoever is looking at it, whether or not its owner's player
-  is; an actor nobody looks at need not animate. A player is shown in third person, whatever view it plays in.
-  Random picks an animation mod makes by itself (Open Animation Replacer) are out of scope.
-- **R2. In step with its owner.** Animations start, change and end in the owner's order, as little behind as the
-  connection allows and no further behind as time goes on. Two actors in a paired animation stay in step with each
-  other.
-- **R3. Smoothly.** Its pose moves on with every frame of the game showing it, never held and then jumped, whatever
-  the two games' frame rates and connection.
+- **R1. For whoever is looking.** An actor animates on a game whose player sees it, whether or not its owner's
+  player does. An actor nobody looks at need not animate.
+- **R2. A player is shown in third person,** whatever view it plays in.
+- **R3. In step with its owner.** Animations start, change and end in the owner's order. Two actors in a paired
+  animation stay in step with each other.
 - **R4. Fitting its movement.** It steps as far as it travels and acts where it stood: no sliding, no walking on the
   spot.
-- **R5. An actor that appears is already as its owner shows it.** For a player who joins late, a party that arrives,
-  an actor back in view or one whose body is built again: seated, mid-loop, drawn, sneaking or lying down at once,
-  with no start played again and no standing first.
 
-Checked by: `GameTests "[animation]"`, `"[copy-clock]"`, `"[actor-state]"`, `"[weapon-draw]"`, `"[furniture]"`; on the
-duo `npc-clips-match`, `copies_follow_owners_graphs_in_town`, `sneak-client-player`, `dive-client-player`,
-`story-animation-event-reaches-guest`, `copy_holds_furniture_prop`, `copy-worker-drives-furniture` (R1),
-`npc-counter-copy-falls-back-in`, `quick-sheathe-client-player`, `guest-leaves-crafting-mid-craft` (R2),
-`copy-poses-every-frame-guest` (R3), `actors-walk-after-arrival`, `copy-strafes-with-host` (R4),
-`seated-owner-copy-sits`, `hands-survive-reload-host-player`, `death-host-npc` (R5). Nothing checks R1 for an actor
-its owner's player cannot see.
+Out of scope: random picks an animation mod makes by itself (Open Animation Replacer).
+
+Checked by: the same on every game `GameTests "[animation]"`, `"[actor-state]"`, `"[weapon-draw]"`,
+`"[furniture]"`, on the duo `npc-clips-match`, `copies_follow_owners_graphs_in_town`, `sneak-client-player`,
+`dive-client-player`, `story-animation-event-reaches-guest`, `copy_holds_furniture_prop`,
+`copy-worker-drives-furniture`; arriving later on the duo `seated-owner-copy-sits`,
+`hands-survive-reload-host-player`, `death-host-npc`; R3 `GameTests "[copy-clock]"`, on the duo
+`npc-counter-copy-falls-back-in`, `quick-sheathe-client-player`, `guest-leaves-crafting-mid-craft`; R4 on the duo
+`actors-walk-after-arrival`, `copy-strafes-with-host`. Nothing checks R1 for an actor its owner's player cannot see,
+or R2.
 
 ## Engine facts
 

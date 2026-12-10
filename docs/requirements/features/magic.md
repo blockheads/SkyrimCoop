@@ -3,41 +3,31 @@
 Spells, shouts, powers, staves, scrolls, potions and enchantments: what a cast shows and does on the other games, the
 effects an actor carries, whose a summon is, and what of a player's magic is its own or the party's.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **A cast under way:** its projectile, beam, area or blast flies from the same place the same way, whoever casts
+  it (a player, an NPC, a trap), for as long as it is held.
+- **An actor's effects** are listed in [actors](actors.md).
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds. A hit's damage
-counting once is combat's, the hands and the casting animation are actors' and animation's, the ragdoll a shout
-causes is physics', a potion as an item is items'.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. Every game sees what is cast.** Whoever casts it (a player, an NPC, a trap) and whatever it is: its
-  projectile, beam, area or blast flies from the same place the same way on every game, for as long as it is held.
-  A player who arrives during a held cast sees it; a cast already over is not played again.
-- **R2. A spell does to any actor what it would in its caster's own game.** Harmful or helpful (a heal on another
-  player), it lands once, judged as Skyrim judges it for that caster. The magicka and the experience are the
-  caster's alone.
-- **R3. An actor's effects are the same on every game.** Which effects are on it and when each ends; what an effect
-  makes of it (invisible, paralysed, calmed, behind a ward); and the effect's look, also on an actor that appears
-  while it lasts.
-- **R4. A summon or a raised body is one actor, and its caster's.** It follows the player who cast it, fights that
-  player's enemies, counts against that player's limit alone and goes when its spell ends.
-- **R5. What a player takes on is that player's alone.** A potion, a disease, a blessing, a standing stone,
-  vampirism, a beast form, a cooldown: only the character that took it changes, and it stays with the character
-  through leaving, coming back and the host's loads.
-- **R6. The party is the Dragonborn.** A word of power one player learns every player knows; a dragon's soul goes to
-  every player, and each spends its own; spells and powers the story grants go to every player.
+- **R1. A spell does to any actor what it would in its caster's own game.** Harmful or helpful, it is judged as
+  Skyrim judges it for that caster: its perks, its dual cast, the target's resistance.
+- **R2. A summon or a raised body serves the player who cast it.** It follows that player, fights that player's
+  enemies and goes when its spell ends.
 
-Checked by: R1 `GameTests "[magic]"`, `"[magic][join]"`, `HostAuthorityTests "[Magic]"`, on the duo
-`cast-client-player`, `storm-call-bolts-reach-guest`, `flames_hurt_both`; R2 `UnitTests "[EffectRules]"`, `GameTests
-"[magic][friendly-fire]"`, on the duo `flames-client-hits-host-npc`, `friendly-fire-host-firebolt`,
-`fus-ro-dah-guest-hits-host`; R3 `UnitTests "[OwnerEffects]"`, `GameTests "[instant-visuals]"`,
-`"[traps][effects]"`, on the duo `ability-stays-on-copy`, `burning-shows-on-copy`, `copy-flashes-one-shot-effects`;
-R4 `GameTests "[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo
-`guest-summons-familiar`, `reanimated-npc-stands-on-copies`, `host-loads-active-summon`; R5 `GameTests
-"[vampirism]"`, `"[records]"`, on the duo `client-beast-form-stays-client`, `vampirism-kept-across-rejoin`,
-`shrine-blesses-client`; R6 `GameTests "[dragonborn]"`, `"[story-spells]"`, on the duo `guest-reads-word-wall`,
-`dragon-soul-reaches-party`. Nothing checks a staff, a scroll, a rune, a cloak or an NPC's shout (R1); a heal
-landing on another player (R2); invisibility, paralysis, calm, fear or a ward on another game (R3); a summon in a
-fight (R4); a potion drunk, a disease caught or a shout's cooldown (R5).
+Checked by: the same on every game `GameTests "[magic]"`, `HostAuthorityTests "[Magic]"`, on the duo
+`cast-client-player`, `storm-call-bolts-reach-guest`, `flames_hurt_both`; arriving later `GameTests
+"[magic][join]"`; R1 `UnitTests "[EffectRules]"`, `GameTests "[magic][friendly-fire]"`, on the duo
+`flames-client-hits-host-npc`, `friendly-fire-host-firebolt`, `fus-ro-dah-guest-hits-host`; R2 `GameTests
+"[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo `guest-summons-familiar`,
+`reanimated-npc-stands-on-copies`, `host-loads-active-summon`. Nothing checks a staff, a scroll, a rune, a cloak or
+an NPC's shout, or a summon in a fight (R2).
 
 ## Engine facts
 
@@ -90,12 +80,6 @@ other files; the others constrain how a game is told, not what a player sees.
 
 ## Open questions
 
-- **Magic that changes the world for its caster** (Slow Time, Clear Skies, Storm Call's weather, a detect spell's
-  glow): for the caster's game alone, or for every game? Only Storm Call's bolts are covered.
-- **Magic Skyrim never aims at its player:** friendly fire makes a player the target of calm, fear, frenzy,
-  paralysis or a soul trap. What does each do to a player, and does another player see an invisible one?
-- **A helpful spell on another player:** friendly fire earns nothing (combat R4). Does a heal earn its caster
-  Restoration experience, as on a follower?
-- **A summon or thrall whose player leaves, dies or travels on:** gone, waiting, or the host's? No source says.
-- **Vampirism is each player's and beast blood is the party's;** the cure of either is the story's and reaches
-  everyone today. Is a cure each player's own choice?
+- **Magic that changes the world for its caster** (Slow Time, Clear Skies, a detect spell's glow): for the caster's
+  game alone, or for every game?
+- **A summon whose player leaves, dies or travels on:** gone, waiting, or the host's?

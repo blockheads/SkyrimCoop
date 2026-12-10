@@ -2,40 +2,33 @@
 
 Hits and what they do: who is hit, what it costs them, who an NPC fights, and what a fight shows and earns each player.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **An actor's values and its state in a fight** are listed in [actors](actors.md).
+- **A shot in flight:** every game sees it fly and its victim react.
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds. Kill moves, dying,
-spells themselves, crime and ragdolls have their own files.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. What a player sees land, lands.** A player's swing, shot or spell hits what it hit on that player's own game.
-  A blow at a player (an NPC's swing, a trap) lands if it reached that player on its own game. In doubt the player
-  is trusted: an attacking player's hit lands, and a defending player's block or dodge counts.
-- **R2. A hit counts once, on every game.** Whatever dealt it and whoever took it: the victim loses one hit's
-  damage, reacts once (a stagger, a recoil) and its scripts hear one hit, from the actor who struck. Every game sees
-  the shot fly and the victim react.
-- **R3. An actor's values and its state in a fight are the same on every game.** Health, magicka and stamina as they
-  fall and come back; whether it is in combat, whom it fights, whether it blocks. A player in combat sees it as
-  Skyrim shows it: red dots on the compass, the music, no waiting or fast travel.
-- **R4. Players can hurt each other, always.** A player's weapon, spell or shout does to another player's character
-  what it does to an NPC; there is no switch. No NPC takes a side over it, and it earns nothing.
-- **R5. NPCs fight the party as one, and the party is in combat together.** An NPC that fights one player is every
-  player's enemy; it goes for the player who hurt it most, then the nearest. While any player is in a fight, every
-  player is in combat.
-- **R6. What a fight earns goes to who earned it.** A blow's skill experience is the striker's alone; a kill is the
-  killer's on every game, and what counts kills (a quest's "kill N") counts it for every player who fought.
+- **R1. A blow lands by the view of the player it concerns.** A player's swing, shot or spell hits what it hit on
+  that player's own game; a blow at a player (an NPC's swing, a trap) lands if it reached that player on its own
+  game.
+- **R2. A hit is one hit.** The victim loses one hit's damage, reacts once (a stagger, a recoil) and its scripts
+  hear one hit, from the actor who struck.
+- **R3. An NPC goes for the player who hurt it most, then the nearest.**
+- **R4. A player in combat sees it as Skyrim shows it:** the enemies' red dots on the compass, the music, no waiting
+  or fast travel.
 
 Checked by: R1 `UnitTests "[HitRules]"`, `GameTests "[combat]"`, on the duo `client-melee-kill-credit`,
 `flames-client-hits-host-npc`; R2 `GameTests "[friendly-fire]"`, `"[melee-stagger]"`, `HostAuthorityTests
 "[Values]"`, `"[Combat]"`, on the duo `friendly-fire-guest-lands-once`, `friendly-fire-host-lands-once`,
-`melee-bash-staggers-hosts-victim`, `storm-call-bolts-reach-guest`; R3 `GameTests "[values]"`,
-`"[fortified-pools]"`, `"[copy-combat]"`, `"[compass]"`, on the duo `enchanted-npc-pools-match-owner`,
-`copy-in-owners-combat`, `compass-enemies-on-guest`, `copy-regen-rate-in-combat`; R4 `GameTests "[friendly-fire]"`,
-on the duo `friendly-fire-host-firebolt`, `friendly-fire-kill`; R5 `GameTests "[party-aggro]"`, `UnitTests
-"[party-aggro]"`, on the duo `party-aggro-host-first`, `guest-angers-ally-party-enemy`,
-`host-dies-guest-still-fought`; R6 `GameTests "[combat]"` (the kill), on the duo `client-melee-kill-credit`,
-`client-spell-kill-credit`, and `xp-stays-personal` alone for experience (a baseline). Nothing checks the combat
-music or the refused wait and fast travel on a guest (R3), that a block lowers a hit from another game (R3), or
-that friendly fire earns nothing (R4).
+`melee-bash-staggers-hosts-victim`, `storm-call-bolts-reach-guest`; R3 `GameTests "[party-aggro]"`, `UnitTests
+"[party-aggro]"`, on the duo `party-aggro-host-first`; R4 `GameTests "[compass]"`, on the duo
+`compass-enemies-on-guest`. Nothing checks the combat music or the refused wait and fast travel on a guest (R4).
 
 ## Engine facts
 

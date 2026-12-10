@@ -3,33 +3,47 @@
 Who exists where: NPCs and players' characters being present on every game, being the same ones, and looking right
 standing still. How they move, animate, fight and what they carry to trade are other files.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **Which actors are there:** every NPC the host's game has and every player's character, each once. One enabled,
+  summoned or placed appears on all; one disabled, deleted or gone elsewhere is gone from all.
+- **Who each is:** where Skyrim rolls a leveled NPC or leveled wildlife, the one the host's game rolled.
+- **How it looks:** race, sex, body, face, name, what it wears, what each hand holds, a werewolf's or vampire
+  lord's form.
+- **What it is made of:** level, skills, perks; health, magicka, stamina and its other values; its factions.
+- **What is on it:** its active effects, when each ends, what each makes of it (invisible, paralysed, calmed,
+  behind a ward) and how each looks.
+- **What it is doing:** drawn or sheathed, sneaking, seated, blocking; in combat or not, and whom it fights.
+- **Whether it lives:** alive, bleeding out, dead, turned to ash, raised.
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. The same actors are there on every game.** Each game shows every NPC the host's game has and every player's
-  character, each once, and no other: only the host's actors are ever shown, and the party is kept together. One that is enabled, summoned or placed appears
-  on all; one disabled, deleted or gone elsewhere is gone from all.
-- **R2. It is the same actor on every game.** Where Skyrim rolls who an actor is (a leveled NPC, leveled wildlife),
-  the host's roll stands, each time it rolls, made with the host's player's level. Its level, skills and perks are
-  the same on every game.
-- **R3. It looks the same on every game.** Race, sex, body, face, name, what it wears, what each hand holds, a
-  werewolf's or vampire lord's form. As soon as it changes, and still so after a game builds the actor's 3D again.
-  Looks that mods add (RaceMenu overlays, body morphs) are out of scope.
-- **R4. An actor that appears is already as it is now.** For a player who joins late or again, a party arriving in
-  an area, and after the host loads a save: not as the game's files or the player's own save have it. A moment as
-  the game's files have it, until the host's game has said how it is, is accepted.
+- **R1. Only the host's actors are shown.** None that a guest's own game placed, spawned or walked there. The party
+  is kept together, so no player is where the host's game has nothing loaded.
+- **R2. The host's roll is made with the host's player's level,** each time it rolls.
+- **R3. Its looks survive its 3D being built again.**
 
-Checked by: `GameTests "[copies]"`, `"[names]"`, `"[equipment]"`, `"[summon]"`, `HostAuthorityTests "[Characters]"`;
-by requirement: R1 `[guest-own-npc]`, `[copies]`, `[summon]`, on the duo `guest_shows_only_hosts_npcs`,
-`guest-spawns-no-critters`, `host-ahead-npcs-reach-guest`, `guest-summons-familiar`; R2 `[npc-choice]`,
-`[placed-identity]`, `[copy-level]`, `[perks]`, on the duo `leveled-placed-npc-is-hosts`,
-`wildlife-takes-hosts-pick`, `party-shows-levels`; R3 `[copy-looks]`, `[names]`, `[equipment]`,
-`[outfit-rebuild]`, `[hand-spell]`, on the duo `names-in-every-case`, `guest-changes-looks-in-session`,
-`npc-equipment-lifecycle`, `player-equipment-guest`, `client-beast-form-stays-client`; R4 `[equipment]` (the two
-joining flows), `[copies]`, `[names]`, on the duo `guest-joins-elsewhere`, `guest-makes-character-then-joins`,
-`hands-survive-reload-host-player`. Nothing checks a roll the host's game makes again (R2: a cell's respawn) or the
-first moment an actor is seen (R4: the checks wait for it to be right).
+Out of scope: looks that mods add (RaceMenu overlays, body morphs).
+
+Checked by: the same on every game `GameTests "[copies]"`, `"[names]"`, `"[equipment]"`, `"[summon]"`,
+`"[copy-looks]"`, `"[hand-spell]"`, `"[copy-level]"`, `"[perks]"`, `"[values]"`, `"[fortified-pools]"`,
+`"[factions]"`, `"[actor-state]"`, `"[copy-combat]"`, `"[instant-visuals]"`, `HostAuthorityTests "[Characters]"`,
+`"[Values]"`, `UnitTests "[OwnerEffects]"`, on the duo `names-in-every-case`, `guest-changes-looks-in-session`,
+`npc-equipment-lifecycle`, `player-equipment-guest`, `client-beast-form-stays-client`, `party-shows-levels`,
+`enchanted-npc-pools-match-owner`, `copy-holds-owners-factions`, `guest-summons-familiar`, `ability-stays-on-copy`,
+`burning-shows-on-copy`, `copy-in-owners-combat`, `death-host-npc`, `reanimated-npc-stands-on-copies`; arriving later
+`GameTests "[equipment]"` (the two joining flows), `"[copies]"`, `"[names]"`, `"[reanimate][join]"`, on the duo
+`guest-joins-elsewhere`, `guest-makes-character-then-joins`, `hands-survive-reload-host-player`,
+`reanimated-npc-kept-on-rejoin`; R1 `GameTests "[guest-own-npc]"`, on the duo `guest_shows_only_hosts_npcs`,
+`guest-spawns-no-critters`, `host-ahead-npcs-reach-guest`; R2 `GameTests "[npc-choice]"`, `"[placed-identity]"`, on
+the duo `leveled-placed-npc-is-hosts`, `wildlife-takes-hosts-pick`; R3 `GameTests "[outfit-rebuild]"`. Nothing
+checks a roll the host's game makes again (R2: a cell's respawn); invisibility, paralysis, calm, fear or a ward on
+another game; an essential or protected NPC going down and recovering, or an ash pile.
 
 ## Engine facts
 

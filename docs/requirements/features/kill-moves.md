@@ -2,19 +2,25 @@
 
 A swing that Skyrim turns into a finishing animation of an attacker and its victim together.
 
+## The same on every game
+
+What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
+[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+
+- **A kill move plays on every game,** whoever starts it, between any two actors ([animation](animation.md)).
+- **The victim dies,** once ([once](../general/once.md)); the kill is the attacker's
+  ([each player's own](../party/each-players-own.md)).
+
 ## Requirements
 
-Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds.
+Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A kill move plays on every game.** Whoever starts it, between any two actors.
-- **R2. The victim dies, once, on every game.**
-- **R3. The kill is the attacker's,** on every game.
-- **R4. An actor is in one kill move at a time.**
-- **R5. A kill move that cannot happen is a plain swing,** as in Skyrim (a victim that is dead or cannot be paired).
-- **R6. A player can be the victim.**
+- **R1. An actor is in one kill move at a time.**
+- **R2. A kill move that cannot happen is a plain swing,** as in Skyrim (a victim that is dead or cannot be paired).
+- **R3. A player can be the victim.**
 
-Checked by: `GameTests "[kill-move]"`; on the duo `kill-moves-by-weapon` (R1, R2), `kill-move-drops-at-blow` (R2),
-`client-kill-move` (R3), `kill-moves-cross` (R4), `frozen-wolf-kill-move` (R5), `kill-move-kills-guest` (R6).
+Checked by: `GameTests "[kill-move]"`; on the duo, the same on every game and once `kill-moves-by-weapon`,
+`kill-move-drops-at-blow`; R1 `kill-moves-cross`; R2 `frozen-wolf-kill-move`; R3 `kill-move-kills-guest`.
 
 ## Engine facts
 
