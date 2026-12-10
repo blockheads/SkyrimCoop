@@ -40,6 +40,7 @@ A requirement goes in the first layer it fits.
 - [each-players-own.md](party/each-players-own.md): what is one player's (character, loot, spending, experience).
 - [between-players.md](party/between-players.md): what one player's character is to another player.
 - [who-the-player-is.md](party/who-the-player-is.md): what "the player" means to quests and scripts.
+- [which-player.md](party/which-player.md): the one ladder that picks a player where one of several has to be.
 - [party-payment.md](party/party-payment.md): a price the whole party pays together. **New**
 
 ### Features

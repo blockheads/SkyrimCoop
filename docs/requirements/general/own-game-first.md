@@ -255,7 +255,7 @@ Skyrim's limits on an actor in a kill move ([kill moves](../features/kill-moves.
   travel, wins every close race (`two-players-race-for-horse`). Should a guest's press count from when it was made?
 - **Where the host's player is favoured.** Decided, and exceptions to R6 that stay: the story's message box is the
   host's to answer (2026-10-27), a forced conversation goes to the host's player when no player is nearer
-  ([dialogue](../features/dialogue.md) R8), and Skyrim's rolls use the host's player's level
+  ([which player](../party/which-player.md) R1), and Skyrim's rolls use the host's player's level
   ([actors](../features/actors.md) R2). Still open: today the host talking to another NPC ends the party's
   conversation, where dialogue's R2 has any player refused. A fault?
 - **What nobody decides between two players today.** A chair or a bed, a door toggled by two, a merchant's last item

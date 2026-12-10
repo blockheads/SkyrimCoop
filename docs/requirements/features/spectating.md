@@ -12,7 +12,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A dead player watches a living one,** from outside, and can switch among the living players.
+- **R1. A dead player watches a living one,** from outside: first the nearest
+  ([which player](../party/which-player.md)), and it can switch among the living players.
 - **R2. It acts on nothing.** Nothing it presses moves its character or changes the world.
 - **R3. It goes where the party goes,** and stays dead on the way.
 

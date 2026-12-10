@@ -14,8 +14,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. A dead player comes back once no living player has fought for a short while** (ten seconds), and no
   sooner.
-- **R2. It stands beside a living player, with all it carried and held.** It keeps what Skyrim's resurrection keeps:
-  the active effects that drops are lost, as the price of dying.
+- **R2. It stands beside the nearest living player, with all it carried and held**
+  ([which player](../party/which-player.md)). It keeps what Skyrim's resurrection keeps: the active effects that drops
+  are lost, as the price of dying.
 - **R3. When every player is dead, the party is wiped and the host picks the save.** Nothing loads by itself; the
   host loads a save of its choice and the whole party is back in it alive, each with their own character.
 - **R4. A player who joins a wiped party is dead and watching too,** until the host loads.

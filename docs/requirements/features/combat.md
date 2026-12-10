@@ -1,6 +1,7 @@
 # Combat
 
-Hits and what they do: who is hit, what it costs them, who an NPC fights, and what a fight shows and earns each player.
+Hits and what they do: who is hit, what it costs them, who an NPC fights, and what a fight shows and earns each
+player.
 
 ## From the general rules
 
@@ -19,7 +20,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. An NPC goes for the player who hurt it most, then the nearest.**
+- **R1. An NPC goes for the player who hurt it most.** That is its claim in [which player](../party/which-player.md);
+  where no player has hurt it, the ladder there gives the nearest.
 - **R2. A player in combat sees it as Skyrim shows it:** on the compass the red dot of each enemy that is after it,
   the music, no waiting or fast travel.
 

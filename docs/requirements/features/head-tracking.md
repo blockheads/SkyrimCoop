@@ -17,6 +17,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **To an NPC, every player is the player** ([who the player is](../party/who-the-player-is.md) R5): it looks at the
   player concerned, never the host's player for being the host's. What Skyrim asks before an NPC looks at its player
   (that it has detected it, E4) is asked of each player on its own ([stealth](stealth.md) R1).
+- **Whom an idle NPC glances at with several players near** ([which player](../party/which-player.md) R1 to R3): no
+  claim, so the nearest player it has detected, not its game's own player first (E5).
 - **Whom a speaker turns to** ([dialogue](dialogue.md) R7): who started, then who picked, then someone still in it.
 - **Which way a body faces** is [movement](movement.md)'s list. No player's character is turned for a conversation
   ([dialogue](dialogue.md) R1, [own game first](../general/own-game-first.md) R5).
@@ -112,9 +114,6 @@ player, on a wolf).
 
 ## Open questions
 
-- **Whom an idle NPC looks at with several players near.** Skyrim's own pick takes its game's player first (E5), so
-  on the host's game the host's player has first call on every glance. The nearest player, any it has detected, or
-  as it falls today?
 - **A player in first person.** Its own game turns no head for it (E3) and the others show it in third person
   ([animation](animation.md) R2). Should its head there look at what Skyrim would pick in third person, follow where
   its player looks, or face forward? Today nothing is asked of it.

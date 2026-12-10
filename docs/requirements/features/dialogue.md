@@ -21,8 +21,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   player who talks to an NPC already in conversation is in it at the step it is at.
 - **R2. The party has one conversation at a time.** While one is under way, a player who asks another NPC is
   refused.
-- **R3. Each player is offered what its own character can say.** A topic is judged for that player's character
-  (its items, gold, Speech, race, perks: [who the player is](../party/who-the-player-is.md) R4) against the party's one
+- **R3. Each player is offered what its own character can say.** A topic is judged for that player's character (its
+  items, gold, Speech, race, perks: [who the player is](../party/who-the-player-is.md) R4) against the party's one
   story. A line said once is so for every player.
 - **R4. Every player sees the whole list.** A player's menu also lists what only another player can say, named for
   that player, and one highlight is shared by all.
@@ -30,10 +30,12 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   skip skips the line for all. It ends on every game when the last player leaves it or its speaker dies, fights or
   is gone.
 - **R6. A player standing by reads the conversation's lines,** at any distance.
-- **R7. The speaker turns to the player it answers:** who started, then who picked, then someone still in it.
-- **R8. A forced dialogue is the party's.** When an NPC forces a conversation (a guard's arrest, a courier), it
-  goes to the nearest player, else the host's; every player is stopped and sees its choices, and one player's
-  choice settles it for all. What that choice costs or opens is its picker's, as with any line.
+- **R7. The speaker turns to the player it answers.** Its claim in [which player](../party/which-player.md) is who
+  started, then who picked; after them the ladder there gives the nearest player still in the conversation.
+- **R8. A forced dialogue is the party's.** When an NPC forces a conversation (a guard's arrest, a courier), it goes
+  to the player [which player](../party/which-player.md) picks (no claim, so the nearest); every player is stopped and
+  sees its choices, and one player's choice settles it for all. What that choice costs or opens is its picker's, as
+  with any line.
 
 Out of scope for now: a brawl a line starts.
 
