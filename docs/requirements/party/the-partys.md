@@ -30,8 +30,8 @@ To the world, the party is one player. These are shared; whatever is not listed 
   what a friend allows one player (its items, its bed) it allows every player.
 - **R7. A fight.** An NPC that fights one player is every player's enemy, whatever began it (a blow, a crime, a
   script), until it leaves the fight. While any player is in a fight, every player is in combat. The kill itself is
-  the killer's ([each player's own](each-players-own.md)); what counts kills (a quest's "kill N") counts it for
-  every player who fought.
+  the killer's ([each player's own](each-players-own.md)); what counts kills (a quest's "kill N") counts the one
+  kill once, to the credit of every player who fought.
 - **R8. What a player buys or rents** (a house, a room, a horse) is every player's to use: each sleeps in the bed,
   takes from the house's chests and rides the horse, and none of it is a crime. A house, a horse and a room's rent are paid
   for as a [party payment](party-payment.md).

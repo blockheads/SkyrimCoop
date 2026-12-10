@@ -25,12 +25,12 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   host loads a save of its choice and the whole party is back in it alive, each with their own character. A player
   who joins a wiped party is dead and watching too, until the host loads.
 
-Checked by: once `GameTests "[death]"`, `"[death][values]"`, `HostAuthorityTests "[Values]"`, on the duo
-`death-stage-runs-once`; R2 `GameTests "[death]"`, `"[death][friendly-fire]"`, `"[travel][death]"`, on the duo
+Checked by: once `GameTests "[death]"`, `HostAuthorityTests "[Values]"`, on the duo `death-stage-runs-once`; R1
+`GameTests "[death][values]"`; R2 `GameTests "[death]"`, `"[death][friendly-fire]"`, `"[travel][death]"`, on the duo
 `death-spectate-host`, `death-spectate-guest`, `friendly-fire-kill`, `spectator-watches-kill-move`; R3 `GameTests
 "[death]"`, `"[death][travel]"`, `HostAuthorityTests "[death]"`, on the duo `guest-respawns-beside-host-at-wall`,
-`revived-guest-gets-up`; R4 `GameTests "[death][join]"`, on the duo `death-wipe-host-loads`. Nothing checks R1 by
-itself, a death by a fall or a script's kill, or which living player a dead one returns beside when they stand
+`revived-guest-gets-up`; R4 `GameTests "[death][join]"`, on the duo `death-wipe-host-loads`. Nothing checks a death
+by a fall or a script's kill, or which living player a dead one returns beside when they stand
 apart (R3), or a dead player's weapon falling and staying its own (R2).
 
 Out of scope for now: a player brought back by someone (a resurrection by a script or the console, a Reanimate spell
