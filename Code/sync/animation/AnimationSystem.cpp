@@ -20,9 +20,26 @@
 
 namespace
 {
-bool IsDying(const ActionEvent& acAction) noexcept
+enum class DueAction : uint8_t
 {
-    return DeathActions::IsDying(acAction.State1);
+    kDeath,
+    kPair,
+    kGetUp,
+    kKnock,
+    kPlain,
+};
+
+DueAction Classify(const ActionEvent& acAction, IAnimationBody::Action aKind) noexcept
+{
+    if (DeathActions::IsDying(acAction.State1))
+        return DueAction::kDeath;
+    if (!acAction.TargetEventName.empty())
+        return DueAction::kPair;
+    if (aKind == IAnimationBody::Action::kGetUp)
+        return DueAction::kGetUp;
+    if (aKind == IAnimationBody::Action::kRagdoll)
+        return DueAction::kKnock;
+    return DueAction::kPlain;
 }
 } // namespace
 
@@ -100,11 +117,6 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         const Busy* cpBusy = aWorld.ctx().at<BusyService>().Get(cActorId, Payloads::Busy::kKillMove);
         return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick == aActionTick;
     };
-    const auto cHoldOf = [&](bool aKillMove, uint64_t aActionTick) {
-        if (!aKillMove)
-            return ReplayState::HoldAnswer::kNotNeeded;
-        return cBusyAt(aActionTick) ? ReplayState::HoldAnswer::kHeld : ReplayState::HoldAnswer::kRefused;
-    };
     if (aAnimationComponent.RememberedKillMove && cBusyAt(aAnimationComponent.RememberedKillMove->Tick))
     {
         actions.push_front(std::move(*aAnimationComponent.RememberedKillMove));
@@ -116,95 +128,94 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
         std::ranges::none_of(actions, [&](const ActionEvent& acAction) { return !acAction.TargetEventName.empty() && acAction.Tick <= aTick; }))
         streams.PairPlayed(aFormId);
 
+    const auto cTakeState = [&](const ActionEvent& acAction) {
+        cPop();
+        const auto cState = body.StateOf(aFormId);
+        body.SetState(*cCopy, {ActorStateRules::FromSnapshot1(acAction.StateAfter1, cState.Flags1),
+                                ActorStateRules::FromSnapshot2(acAction.StateAfter2, cState.Flags2)});
+        cTaken(acAction);
+    };
+
     while (!actions.empty() && actions.front().Tick <= aTick)
     {
         ActionEvent action = actions.front();
-        if (IsDying(action) && !body.IsDead(aFormId))
-        {
-            spdlog::debug("Copy {:X} dies at its owner's death action {:X} '{}'", aFormId, action.ActionId, action.EventName);
-            body.KillBesideGraph(*cCopy, action);
-        }
         TargetFromNetwork(action);
-        if (!action.TargetEventName.empty())
+        switch (Classify(action, body.KindOf(action.ActionId)))
+        {
+        case DueAction::kDeath:
+            if (!body.IsDead(aFormId))
+            {
+                spdlog::debug("Copy {:X} dies at its owner's death action {:X} '{}'", aFormId, action.ActionId, action.EventName);
+                body.KillBesideGraph(*cCopy, action);
+            }
+            cTakeState(action);
+            break;
+        case DueAction::kGetUp:
+            if (KnockReplay::StandsUp(body.KnockState(aFormId), true))
+                body.StandUp(*cCopy);
+            cTakeState(action);
+            break;
+        case DueAction::kKnock:
+            if (!body.IsDead(aFormId) && KnockReplay::GoesDown(body.KnockState(aFormId), true))
+            {
+                spdlog::debug("Copy {:X}: down with its owner's ragdoll action", aFormId);
+                aWorld.ctx().at<BodyService>().KnockDown(aFormId);
+            }
+            cTakeState(action);
+            break;
+        case DueAction::kPlain:
+            cTakeState(action);
+            break;
+        case DueAction::kPair:
         {
             const uint32_t cPartnerId = action.TargetId;
             const bool cPartner = body.Exists(cPartnerId);
-            const bool cKillMove = ReplayState::EntersKillMove(action.EventName);
-            const bool cPartnerCopy = cPartner && body.IsCopy(cPartnerId);
-            if (ReplayState::HalfLeftToPair(action.TargetEventName, cPartner))
+            const ReplayState::PairInput cIn{
+                ReplayState::EntersKillMove(action.EventName),
+                ReplayState::EntersKillMove(action.TargetEventName),
+                cBusyAt(action.Tick),
+                cPartner,
+                cPartner && body.IsCopy(cPartnerId),
+                cPartner && body.IsMount(cPartnerId),
+                cPartner && body.InKillMove(cPartnerId),
+                streams.OnStream(aFormId),
+                body.GraphReady(aFormId),
+            };
+            switch (ReplayState::DecidePair(cIn))
             {
-                spdlog::debug("Copy {:X}: its half '{}' of {:X}'s kill move left to that pair", aFormId, action.EventName, cPartnerId);
+            case ReplayState::PairStep::kRemember:
+                aAnimationComponent.RememberedKillMove = action;
+                [[fallthrough]];
+            case ReplayState::PairStep::kSkip:
                 cPop();
                 cTaken(action);
-                continue;
-            }
-            const auto cHold = cHoldOf(cKillMove, action.Tick);
-            if (cHold == ReplayState::HoldAnswer::kRefused)
-            {
-                if (cKillMove)
-                    aAnimationComponent.RememberedKillMove = action;
-                cPop();
-                cTaken(action);
-                continue;
-            }
-            const bool cLocalPartner = cPartner && ReplayState::PairsHere(cPartnerCopy, body.IsMount(cPartnerId));
-            if (cLocalPartner)
-            {
-                if (streams.OnStream(aFormId))
-                {
-                    streams.HoldUntilPoint(aFormId, action.Tick);
-                    return;
-                }
-                if (!body.GraphReady(aFormId))
-                    return;
-                const auto cOutcome = ReplayState::SettlePairedReplay(body.InKillMove(cPartnerId), cHold);
-                if (cOutcome == ReplayState::PairOutcome::kYield)
-                {
-                    spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", cPartnerId, aFormId, action.EventName);
-                    if (const auto cOwn = cActors.Own(cPartnerId))
-                        body.YieldPair(*cCopy, *cOwn);
-                    else
-                        spdlog::debug("{:X} is not this game's actor: its pair with {:X} not yielded", cPartnerId, aFormId);
-                    return; // the action stays first: played once the clips have left
-                }
-                if (cOutcome == ReplayState::PairOutcome::kSkip)
-                {
-                    spdlog::debug("Copy {:X}: paired action {:X} '{}' not played on {:X} (refused, or in a pair)", aFormId, action.ActionId,
-                                  action.EventName, cPartnerId);
-                    cPop();
-                    cTaken(action);
-                    continue;
-                }
+                break;
+            case ReplayState::PairStep::kHoldStream:
+                streams.HoldUntilPoint(aFormId, action.Tick);
+                return;
+            case ReplayState::PairStep::kWait:
+                return;
+            case ReplayState::PairStep::kYield:
+                spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", cPartnerId, aFormId, action.EventName);
                 if (const auto cOwn = cActors.Own(cPartnerId))
-                {
-                    if (body.StartPair(*cCopy, *cOwn, action))
-                        cTaken(action);
-                    else
-                        spdlog::debug("Copy {:X} refused paired action {:X} '{}'", aFormId, action.ActionId, action.EventName);
-                }
+                    body.YieldPair(*cCopy, *cOwn);
+                return;
+            case ReplayState::PairStep::kStartPair:
+                if (const auto cOwn = cActors.Own(cPartnerId); cOwn && body.StartPair(*cCopy, *cOwn, action))
+                    cTaken(action);
                 cPop();
-                continue;
-            }
-            // What playing the action does beside the graph (39004): both in the kill move, the victim's killer.
-            if (cKillMove && cPartner)
-            {
+                break;
+            case ReplayState::PairStep::kEnterKillMove:
                 body.EnterKillMove(aFormId, 0);
                 body.EnterKillMove(cPartnerId, aFormId);
+                [[fallthrough]];
+            case ReplayState::PairStep::kTake:
+                cTakeState(action);
+                break;
             }
+            break;
         }
-        cPop();
-        const auto cKind = body.KindOf(action.ActionId);
-        if (KnockReplay::StandsUp(body.KnockState(aFormId), cKind == IAnimationBody::Action::kGetUp))
-            body.StandUp(*cCopy);
-        if (!body.IsDead(aFormId) && KnockReplay::GoesDown(body.KnockState(aFormId), cKind == IAnimationBody::Action::kRagdoll))
-        {
-            spdlog::debug("Copy {:X}: down with its owner's ragdoll action", aFormId);
-            aWorld.ctx().at<BodyService>().KnockDown(aFormId);
         }
-        const auto cState = body.StateOf(aFormId);
-        body.SetState(*cCopy, {ActorStateRules::FromSnapshot1(action.StateAfter1, cState.Flags1),
-                                ActorStateRules::FromSnapshot2(action.StateAfter2, cState.Flags2)});
-        cTaken(action);
     }
 }
 

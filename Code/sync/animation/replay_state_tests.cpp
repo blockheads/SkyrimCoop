@@ -1,30 +1,38 @@
+#include <array>
 #include <utility>
 #include <catch2/catch.hpp>
 #include <Messages/CharacterMessages.h>
 #include <animation/ReplayState.h>
 
-TEST_CASE("A replayed pair on this game's player goes by the host's answer to its hold", "[copies][replay-state][kill-move]")
+TEST_CASE("One decision governs a copy's due paired action", "[copies][replay-state][kill-move]")
 {
     using namespace ReplayState;
-    // Not busy (refused or not yet answered): skipped.
-    CHECK(SettlePairedReplay(false, HoldAnswer::kRefused) == PairOutcome::kSkip);
-    CHECK(SettlePairedReplay(true, HoldAnswer::kRefused) == PairOutcome::kSkip);
-    // Held: played on a free player; one in its own kill move lost the hold, and yields.
-    CHECK(SettlePairedReplay(false, HoldAnswer::kHeld) == PairOutcome::kPlay);
-    CHECK(SettlePairedReplay(true, HoldAnswer::kHeld) == PairOutcome::kYield);
-    // No kill move (a pair's other half coming back, a mount's pair): played unless the player is in a pair.
-    CHECK(SettlePairedReplay(false, HoldAnswer::kNotNeeded) == PairOutcome::kPlay);
-    CHECK(SettlePairedReplay(true, HoldAnswer::kNotNeeded) == PairOutcome::kSkip);
-}
-
-TEST_CASE("A replayed pair is made here with a partner of this game's own, a player or an NPC alike", "[copies][replay-state][kill-move]")
-{
-    using namespace ReplayState;
-    CHECK(PairsHere(false, false));
-    CHECK_FALSE(PairsHere(false, true)); // a mount: its owner played its half
-    CHECK_FALSE(PairsHere(true, false)); // a copy: each on its own stream
-    CHECK(PairOnStream(true));
-    CHECK_FALSE(PairOnStream(false));
+    struct Row
+    {
+        const char* Name = "";
+        PairInput In{};
+        PairStep Expected = PairStep::kSkip;
+    };
+    constexpr std::array<Row, 13> cRows{{
+        {"victim's half left to attacker's pair here", {.TargetKillMove = true, .PartnerHere = true}, PairStep::kSkip},
+        {"victim's half with no attacker here is taken", {.TargetKillMove = true, .PartnerHere = false}, PairStep::kTake},
+        {"kill move without Busy is remembered", {.KillMove = true, .BusyHeld = false, .PartnerHere = true}, PairStep::kRemember},
+        {"local partner on stream holds the stream off", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .OnStream = true, .GraphReady = true}, PairStep::kHoldStream},
+        {"local partner waits until graph is ready", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .GraphReady = false}, PairStep::kWait},
+        {"local partner free starts the kill move", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .GraphReady = true}, PairStep::kStartPair},
+        {"local partner in a losing kill move yields to held one", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .PartnerInKillMove = true, .GraphReady = true}, PairStep::kYield},
+        {"local non-kill-move pair starts when partner is free", {.PartnerHere = true, .GraphReady = true}, PairStep::kStartPair},
+        {"local non-kill-move pair skipped while partner in kill move", {.PartnerHere = true, .PartnerInKillMove = true, .GraphReady = true}, PairStep::kSkip},
+        {"two copies in a kill move enter kill-move flags", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .PartnerIsCopy = true}, PairStep::kEnterKillMove},
+        {"two copies in a mount pair are taken", {.PartnerHere = true, .PartnerIsCopy = true}, PairStep::kTake},
+        {"local mount pair is taken without StartPair", {.PartnerHere = true, .PartnerIsMount = true, .GraphReady = true}, PairStep::kTake},
+        {"kill move with absent partner is taken", {.KillMove = true, .BusyHeld = true, .PartnerHere = false}, PairStep::kTake},
+    }};
+    for (const auto& r : cRows)
+    {
+        INFO(r.Name);
+        CHECK(DecidePair(r.In) == r.Expected);
+    }
 }
 
 TEST_CASE("A blocked mark refuses an owner's pair, never a replayed one", "[copies][replay-state][kill-move]")
@@ -78,12 +86,6 @@ TEST_CASE("A copy getting off its mount is on its own body until its sit state l
     CHECK(ReplayState::CopyOwnBody(false, true, false, 0));
 }
 
-TEST_CASE("A copy stays on its stream through its owner's pair when its partner here is a copy too", "[replay-state][pair-stream]")
-{
-    CHECK(ReplayState::PairOnStream(true)); // a kill move's or a mount's alike
-    CHECK_FALSE(ReplayState::PairOnStream(false)); // this game's own actor, or not here: the instance or the action plays it
-}
-
 TEST_CASE("A pa_Kill action puts both actors in a kill move, as the engine's own test of its name", "[replay-state][pair-stream]")
 {
     CHECK(ReplayState::EntersKillMove("pa_KillMove1HMWolfA"));
@@ -128,15 +130,6 @@ TEST_CASE("A copy takes its half of a pair this game plays, and no other action 
     CHECK(CopyTakesAction(true, false, false));
     CHECK(CopyTakesAction(false, true, false));
     CHECK(CopyTakesAction(false, false, true)); // a taken NPC's half, both copies here
-}
-
-TEST_CASE("A copy's half of a kill move is left to its attacker's pair on this game", "[copies][replay-state][kill-move]")
-{
-    CHECK(ReplayState::HalfLeftToPair("pa_KillMoveI", true));
-    CHECK_FALSE(ReplayState::HalfLeftToPair("pa_KillMoveI", false)); // no attacker here: its half is all there is
-    CHECK_FALSE(ReplayState::HalfLeftToPair("KillMoveI", true));     // the attacker's own action
-    CHECK_FALSE(ReplayState::HalfLeftToPair("HorseEnter", true));    // a mount's pair: not a kill move
-    CHECK_FALSE(ReplayState::HalfLeftToPair("", true));
 }
 
 TEST_CASE("A copy's counted kill runs only in a kill move this game holds the hold of", "[animation][kill-move]")

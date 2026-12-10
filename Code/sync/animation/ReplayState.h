@@ -12,9 +12,9 @@ namespace ReplayState
 // ActorState1::sitSleepState's wants-to-stand: from an exit action until its clip's own exit event (42835).
 constexpr uint8_t kSitWantsToStand = 4;
 
-// A copy held off its stream for a pair with this game's actor (PairOnStream) stays on its own body until its half
-// has played out: out of the pair's instance and its kill move, on its mount (GETTING_ON_OFF_MOUNT, to 42881) or off
-// it (no Actor::Dismount sets that on a copy: its sit state).
+// A copy held off its stream for a pair with this game's actor stays on its own body until its half has played out:
+// out of the pair's instance and its kill move, on its mount (GETTING_ON_OFF_MOUNT, to 42881) or off it (no
+// Actor::Dismount sets that on a copy: its sit state).
 constexpr bool CopyOwnBody(bool aInPair, bool aInKillMove, bool aGettingOnOff, uint8_t aSitState) noexcept
 {
     return aInPair || aInKillMove || aGettingOnOff || aSitState == kSitWantsToStand;
@@ -26,13 +26,6 @@ constexpr bool CopyOwnBody(bool aInPair, bool aInKillMove, bool aGettingOnOff, u
 constexpr bool TakesOwnerBodies(bool aLiesInRagdoll, uint8_t aKnock, bool aInKillMove, bool aDying) noexcept
 {
     return !aLiesInRagdoll && !KnockReplay::BodiesSimulated(aKnock) && !aInKillMove && !aDying;
-}
-
-// A copy's owner's pair: on its stream with a copy partner here. A partner this game's own, or not here: its half is
-// its own body's.
-constexpr bool PairOnStream(bool aPartnerIsCopy) noexcept
-{
-    return aPartnerIsCopy;
 }
 
 // Playing a "pa_Kill..." action puts its actor and its target in a kill move (39004: EnterKillMove 38613 on each);
@@ -51,13 +44,6 @@ constexpr bool StartsWithNoCase(std::string_view acText, std::string_view acLowe
 constexpr bool EntersKillMove(std::string_view acEvent) noexcept
 {
     return StartsWithNoCase(acEvent, "pa_kill");
-}
-
-// A copy's half of another's kill move (its target event "pa_Kill..."), its attacker on this game: the attacker's pair
-// plays it (32803 -> 41557). Played alone first, its clip refuses that pair (kill-moves.md).
-constexpr bool HalfLeftToPair(std::string_view acTargetEvent, bool aPartnerHere) noexcept
-{
-    return aPartnerHere && EntersKillMove(acTargetEvent);
 }
 
 // ActorState1::sitSleepState's seated (PairedStopHandler 42868 at the get-on's end).
@@ -130,31 +116,49 @@ constexpr bool ClipKills(bool aHoldHeld, uint32_t aDeferredKills) noexcept
 {
     return aHoldHeld && aDeferredKills > 1;
 }
-// A kill move on an actor of another game is judged by the host (HostBusy / BusyService): what a game knows of
-// the pair a copy replays.
-enum class HoldAnswer : uint8_t
+// One decision for a copy's due paired action: victim's half, Busy hold, local partner (32803), or copy-pair flags.
+enum class PairStep : uint8_t
 {
-    kNotNeeded, // no kill move: a mount's pair, a pair's other half
-    kHeld,
-    kRefused,
+    kSkip,          // victim's half left to attacker's pair, or non-kill-move local partner is already in a kill move
+    kRemember,      // kill move without Busy yet: remember until the host answers
+    kHoldStream,    // local partner, copy is on stream: hold stream off until a sync point
+    kWait,          // local partner, graph not ready yet: wait in queue
+    kYield,         // local partner in a losing kill move: yield its pair and retry
+    kStartPair,     // local partner is free: start the pair directly (32803)
+    kEnterKillMove, // two copies (or mount) in a kill move: mark both in the kill move, take state flags
+    kTake,          // pair not played here: take state flags
 };
 
-enum class PairOutcome : uint8_t
+struct PairInput
 {
-    kPlay,  // the partner here is free
-    kSkip,  // not busy (refused or not yet answered), or the partner is in a pair already
-    kYield, // the host gave the replayed pair Busy over this game's own: it ends its own pair, then plays that one
+    bool KillMove = false;
+    bool TargetKillMove = false;
+    bool BusyHeld = false;
+    bool PartnerHere = false;
+    bool PartnerIsCopy = false;
+    bool PartnerIsMount = false;
+    bool PartnerInKillMove = false;
+    bool OnStream = false;
+    bool GraphReady = false;
 };
 
-// A replayed pair whose partner is this game's own actor (its player, or the host's NPC). The engine takes a pair on two actors already paired as the
-// same pair and ends both clips at once (32803), so two crossed kill moves need one answer: the host's Busy entry.
-constexpr PairOutcome SettlePairedReplay(bool aPartnerInKillMove, HoldAnswer aHold) noexcept
+constexpr PairStep DecidePair(const PairInput& acIn) noexcept
 {
-    if (aHold == HoldAnswer::kRefused)
-        return PairOutcome::kSkip;
-    if (!aPartnerInKillMove)
-        return PairOutcome::kPlay;
-    return aHold == HoldAnswer::kHeld ? PairOutcome::kYield : PairOutcome::kSkip;
+    if (acIn.PartnerHere && acIn.TargetKillMove)
+        return PairStep::kSkip;
+    if (acIn.KillMove && !acIn.BusyHeld)
+        return PairStep::kRemember;
+    if (acIn.PartnerHere && !acIn.PartnerIsCopy && !acIn.PartnerIsMount)
+    {
+        if (acIn.OnStream)
+            return PairStep::kHoldStream;
+        if (!acIn.GraphReady)
+            return PairStep::kWait;
+        if (acIn.PartnerInKillMove)
+            return acIn.KillMove ? PairStep::kYield : PairStep::kSkip;
+        return PairStep::kStartPair;
+    }
+    return acIn.KillMove && acIn.PartnerHere ? PairStep::kEnterKillMove : PairStep::kTake;
 }
 
 // A copy's own action is refused (its owner's game plays it) but for: one we force, its half of the local player's
@@ -163,12 +167,5 @@ constexpr PairOutcome SettlePairedReplay(bool aPartnerInKillMove, HoldAnswer aHo
 constexpr bool CopyTakesAction(bool aForced, bool aPlayersPartner, bool aReplayedPairHalf) noexcept
 {
     return aForced || aPlayersPartner || aReplayedPairHalf;
-}
-
-// A replayed pair makes an instance here (32803, its target's half played by it) with a partner of this game's own
-// that takes it: no mount (its owner played its half).
-constexpr bool PairsHere(bool aPartnerIsCopy, bool aPartnerIsMount) noexcept
-{
-    return !aPartnerIsCopy && !aPartnerIsMount;
 }
 } // namespace ReplayState
