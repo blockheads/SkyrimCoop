@@ -16,11 +16,14 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. A death comes after everything the actor did before it,** on every game.
 - **R2. A player's death is a real death, and the dead player watches.** No reload: its character lies dead on
-  every game. The dead player watches a living one, acts on nothing and goes where the party goes.
+  every game. The dead player watches a living one, acts on nothing and goes where the party goes. Its drawn weapon
+  falls as in Skyrim; nobody else can pick it up, and the player has it again when it comes back.
 - **R3. It comes back once no living player has fought for a short while** (ten seconds), and no sooner. It stands
-  beside a living player, whole, with all it carried and held.
+  beside a living player with all it carried and held. It keeps what Skyrim's resurrection keeps: the active
+  effects that drops are lost, as the price of dying.
 - **R4. When every player is dead, the party is wiped and the host picks the save.** Nothing loads by itself; the
-  host loads a save of its choice and the whole party is back in it alive, each with their own character.
+  host loads a save of its choice and the whole party is back in it alive, each with their own character. A player
+  who joins a wiped party is dead and watching too, until the host loads.
 
 Checked by: once `GameTests "[death]"`, `"[death][values]"`, `HostAuthorityTests "[Values]"`, on the duo
 `death-stage-runs-once`; R2 `GameTests "[death]"`, `"[death][friendly-fire]"`, `"[travel][death]"`, on the duo
@@ -28,7 +31,10 @@ Checked by: once `GameTests "[death]"`, `"[death][values]"`, `HostAuthorityTests
 "[death]"`, `"[death][travel]"`, `HostAuthorityTests "[death]"`, on the duo `guest-respawns-beside-host-at-wall`,
 `revived-guest-gets-up`; R4 `GameTests "[death][join]"`, on the duo `death-wipe-host-loads`. Nothing checks R1 by
 itself, a death by a fall or a script's kill, or which living player a dead one returns beside when they stand
-apart (R3).
+apart (R3), or a dead player's weapon falling and staying its own (R2).
+
+Out of scope for now: a player brought back by someone (a resurrection by a script or the console, a Reanimate spell
+on a player's body). Healing does not bring a player back.
 
 ## Engine facts
 
@@ -68,12 +74,3 @@ stated in a note that does not say how.
 
 Not listed: the fall's push at death (38630) and a lying body's layer (physics), how a kill move queues its kill
 (kill moves), what a frozen actor's death does (a harness case). Those belong to other files or constrain nothing here.
-
-## Open questions
-
-- **A player who joins a wiped party** arrives alive among the dead. Does the wipe stand until the host loads?
-- **What a death costs.** Skyrim's resurrection drops every active effect. Should a blessing, a potion or a disease
-  survive, and with how much health does the player stand?
-- **Being brought back by someone.** Healing does not; a resurrection by a script or the console, or a Reanimate
-  spell cast on a player's body, was never decided.
-- **A dead player's weapon** stays in its hand today. Should it fall as in Skyrim?
