@@ -19,7 +19,7 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   player's inventory alone; nobody else gets one. The exceptions are [the party's](the-partys.md): gold the world
   gives, a key, a story's gift, an item a quest holds.
 - **R4. What it spends.** A purchase, training, a room's rent or a hire fee takes only the payer's gold. A price the
-  party owes together (a guard's fine) is a [party payment](party-payment.md). A dragon soul a player has is that
+  party owes together (a guard's fine, a house, a horse) is a [party payment](party-payment.md). A dragon soul a player has is that
   player's to spend: the word it unlocks is unlocked for the spender alone.
 - **R5. What it earns by its own doing.** The skill experience of a player's own use of a skill (a blow, a cast, a
   persuasion, a trainer's lesson), and the levels it brings, are that player's and nobody else's. A kill is the

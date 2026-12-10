@@ -33,7 +33,8 @@ To the world, the party is one player. These are shared; whatever is not listed 
   the killer's ([each player's own](each-players-own.md)); what counts kills (a quest's "kill N") counts it for
   every player who fought.
 - **R8. What a player buys or rents** (a house, a room, a horse) is every player's to use: each sleeps in the bed,
-  takes from the house's chests and rides the horse, and none of it is a crime.
+  takes from the house's chests and rides the horse, and none of it is a crime. A house and a horse are paid for
+  as a [party payment](party-payment.md).
 - **R9. What Skyrim gives its player one of, the party has one of.** One follower and one animal between them, not
   one each. One marker on the map: set, moved or removed by any player, for all.
 - **R10. A scene or a cutscene.** What the story takes from its player (the controls, the camera, a fade, a shake,
