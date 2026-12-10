@@ -14,6 +14,6 @@ struct Participant
 constexpr uint8_t Judge(Participant aStarter, Participant aPartner) noexcept
 {
     const auto cAllowed = [](Participant aActor) { return aActor.IsPlayer || aActor.CanPair; };
-    return cAllowed(aStarter) && cAllowed(aPartner) ? Payloads::Lock::kNone : Payloads::Lock::kCannotPair;
+    return cAllowed(aStarter) && cAllowed(aPartner) ? Payloads::Lock::kNone : Payloads::Lock::kNotAllowed;
 }
 } // namespace KillMoveRules

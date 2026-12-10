@@ -1,5 +1,6 @@
 #pragma once
 
+#include <copy/Animation.h>
 #include <core/ActorProof.h>
 #include <core/Listen.h>
 
@@ -19,16 +20,12 @@ struct World;
 
 struct RemoteAnimationComponent;
 
-// A copy's kill move, each frame of its update (copy/Animation). It follows the host's Busy: with this game's own
+// A copy's kill move, each frame of its update (copy/Animation). It follows the host's Lock: with this game's own
 // actor it is the real pair (StartPair 32803), between two copies their kill move flags, both in one frame (39004).
 namespace CopyKillMove
 {
-// False while its pair with this game's own actor waits (its stream held, its graph, the partner's other pair).
-[[nodiscard]] bool Follow(World& aWorld, const CopyActor& acCopy, RemoteAnimationComponent& aAnim, uint64_t aTick) noexcept;
-// Busy names a kill move this copy starts and has not started here yet.
-[[nodiscard]] bool Due(const World& acWorld, uint32_t aFormId, const RemoteAnimationComponent& acAnim, uint64_t aTick) noexcept;
-// A yielded pair's clip has to leave before the pair that won can start: false while it has not.
-[[nodiscard]] bool FinishYielded(World& aWorld, const CopyActor& acCopy) noexcept;
+// kWaiting while a yielded clip is leaving or a local pair waits on stream/graph; kDone otherwise.
+[[nodiscard]] CopyAnimation::PairStart Update(World& aWorld, const CopyActor& acCopy, RemoteAnimationComponent& aAnim, uint64_t aTick) noexcept;
 } // namespace CopyKillMove
 
 // A copy died by its own kill-move clip (DeathCalls::KillByClip): the one moment the starter's game reports its death.

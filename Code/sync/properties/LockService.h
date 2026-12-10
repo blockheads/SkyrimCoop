@@ -6,8 +6,7 @@
 #include <NoCopyMove.h>
 
 #include <cstdint>
-#include <map>
-#include <utility>
+#include <unordered_map>
 #include <vector>
 
 struct DisconnectedEvent;
@@ -41,17 +40,17 @@ struct LockService
     ~LockService() noexcept = default;
     NO_COPY_MOVE(LockService);
 
-    // aActor's entry of aKind as the host set it, null if none.
+    // aActor's active lock of aKind, or null.
     [[nodiscard]] const ActorLock* Get(uint32_t aActor, uint8_t aKind) const noexcept;
+    // aActor's active lock of aKind when aActor is its Starter, or null.
+    [[nodiscard]] const ActorLock* Started(uint32_t aActor, uint8_t aKind) const noexcept;
 
 private:
-    using Key = std::pair<uint32_t, uint8_t>; // (actor, kind)
-
     void OnLock(const NotifyLock& acMessage) noexcept;
     void OnRemoveCharacter(const NotifyRemoveCharacter& acMessage) noexcept;
     void OnDisconnected(const DisconnectedEvent&) noexcept;
 
     entt::dispatcher& m_dispatcher;
-    std::map<Key, ActorLock> m_entries;
+    std::unordered_map<uint32_t, ActorLock> m_entries; // actor session id -> its one active lock
     std::vector<entt::scoped_connection> m_connections;
 };

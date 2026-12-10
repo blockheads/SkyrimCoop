@@ -35,7 +35,7 @@ void HostRides::BindLocks(HostLocks& aLocks) noexcept
         const bool cOk = m_characters.SeatsOf(cMountId) &&
                          !m_characters.PlayerRecordOf(cMountId, m_characters.OwnerOf(cMountId)) &&
                          (cSameOwner || m_characters.CanTake(cMountId));
-        return cOk ? Payloads::Lock::kNone : Payloads::Lock::kCannotPair;
+        return cOk ? Payloads::Lock::kNone : Payloads::Lock::kNotAllowed;
     });
     aLocks.OnSet(Payloads::Lock::kRide, [this](const LockRequest& acRequest, ConnectionId_t aTo) {
         const uint32_t cMountId = acRequest.Partner;

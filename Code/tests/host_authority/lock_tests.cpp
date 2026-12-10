@@ -11,7 +11,7 @@ LockRequest AskLock(uint32_t aStarter, uint32_t aPartner, uint64_t aTick = 100, 
     request.Starter = aStarter;
     request.Partner = aPartner;
     request.Tick = aTick;
-    request.Detail = aDetail;
+    request.Action.ActionId = aDetail;
     return request;
 }
 
@@ -84,12 +84,12 @@ TEST_CASE("Busy: non-owner and missing partner are refused to the asker only", "
     CHECK(session.SentTo<NotifyLockRefused>(kHost).empty());
     CHECK(session.SentTo<NotifyLockRefused>(kPeer).empty());
 
-    // Partner does not exist: kCannotPair to asker only.
+    // Partner does not exist: kNotAllowed to asker only.
     session.Outbox.clear();
     session.Receive(kPeer, AskLock(cPeerPlayer, 999999, 120, 66));
     const auto cMissing = session.SentTo<NotifyLockRefused>(kPeer);
     REQUIRE(cMissing.size() == 1);
-    CHECK(cMissing[0]->Why == Payloads::Lock::kCannotPair);
+    CHECK(cMissing[0]->Why == Payloads::Lock::kNotAllowed);
     CHECK(cMissing[0]->Detail == 66);
     CHECK(session.SentTo<NotifyLockRefused>(kHost).empty());
 }

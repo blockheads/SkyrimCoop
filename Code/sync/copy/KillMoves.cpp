@@ -36,15 +36,14 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
     const auto cVictimId = Utils::GetSessionIdByFormId(acAction.TargetId);
     if (!cAttackerId || !cVictimId || !Own(*cAttackerId))
         return;
-    // A second swing in a pair that is already busy: leave it alone.
-    if (const ActorLock* cpLock = m_locks.Get(*cAttackerId, Payloads::Lock::kKillMove); cpLock && cpLock->Starter == *cAttackerId && cpLock->With == *cVictimId)
+    // A second swing in a pair that is already locked: leave it alone.
+    if (const ActorLock* cpLock = m_locks.Started(*cAttackerId, Payloads::Lock::kKillMove); cpLock && cpLock->With == *cVictimId)
         return;
     LockRequest request;
     request.Kind = Payloads::Lock::kKillMove;
     request.Starter = *cAttackerId;
     request.Partner = *cVictimId;
     request.Tick = acAction.Tick;
-    request.Detail = acAction.ActionId;
     request.Action = acAction;
     request.Action.TargetId = 0;
     m_world.GetTransport().Send(request);
@@ -62,7 +61,7 @@ void KillMoveService::OnRefused(const NotifyLockRefused& acMessage) noexcept
     const uint32_t cVictimForm = Utils::GetFormIdBySessionId(acMessage.Partner);
     if (cVictimForm && m_actorBridge.ActorExists(cVictimForm))
         m_actorBridge.ActorYieldPair(*cAttacker, cVictimForm);
-    const bool cSwing = acMessage.Why == Payloads::Lock::kCannotPair && (!cVictimForm || !m_actorBridge.IsActorDead(cVictimForm));
+    const bool cSwing = acMessage.Why == Payloads::Lock::kNotAllowed && (!cVictimForm || !m_actorBridge.IsActorDead(cVictimForm));
     if (cSwing && m_actorBridge.ActorPerformPlainly(*cAttacker, acMessage.Detail))
         spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acMessage.Starter, acMessage.Detail);
 }
@@ -88,8 +87,8 @@ void KillMoveService::OnBlow(const CopyKilledByClipEvent& acEvent) noexcept
     const auto cKillerId = Utils::GetSessionIdByFormId(acEvent.KillerFormId);
     if (!cVictimId || !cKillerId || !Own(*cKillerId))
         return;
-    const ActorLock* cpLock = m_locks.Get(*cKillerId, Payloads::Lock::kKillMove);
-    if (!cpLock || cpLock->Starter != *cKillerId || cpLock->With != *cVictimId)
+    const ActorLock* cpLock = m_locks.Started(*cKillerId, Payloads::Lock::kKillMove);
+    if (!cpLock || cpLock->With != *cVictimId)
         return;
     spdlog::debug("Kill move of {:X} on {:X}: blow reported", *cKillerId, *cVictimId);
     ActorKillRequest request;
@@ -124,80 +123,8 @@ std::optional<CopyActor> KillMoveService::Copy(uint32_t aSessionId) const noexce
 
 namespace
 {
-// The Busy(kKillMove) this copy starts, its tick due on the copy's clock.
-const ActorLock* StartedBy(const World& acWorld, uint32_t aFormId, uint64_t aTick) noexcept
-{
-    const uint32_t cActorId = Utils::GetSessionIdByFormId(aFormId).value_or(0);
-    const ActorLock* cpLock = acWorld.ctx().at<LockService>().Get(cActorId, Payloads::Lock::kKillMove);
-    return cpLock && cpLock->Starter == cActorId && cpLock->Tick <= aTick ? cpLock : nullptr;
-}
-
-// The real pair with this game's own actor, once the copy is ready and the partner is out of any other pair.
-bool StartPairWithOwn(World& aWorld, const CopyActor& acCopy, const OwnedActor& acOwn, RemoteAnimationComponent& aAnim, const ActorLock& acLocks) noexcept
-{
-    if (!CopyAnimation::ReadyForPair(aWorld, acCopy, acLocks.Tick))
-        return false;
-    auto& body = aWorld.ctx().at<IAnimationBody&>();
-    if (body.InKillMove(acOwn.FormId()))
-    {
-        spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", acOwn.FormId(), acCopy.FormId(), acLocks.Action.EventName);
-        body.YieldPair(acCopy, acOwn);
-        return false;
-    }
-    ActionEvent action = acLocks.Action;
-    action.TargetId = acOwn.FormId();
-    if (body.StartPair(acCopy, acOwn, action))
-    {
-        aAnim.LastRanAction = action;
-        body.SetLatestAnimation(acCopy, action);
-    }
-    aAnim.KillMoveTick = acLocks.Tick;
-    return true;
-}
-} // namespace
-
-bool CopyKillMove::Due(const World& acWorld, uint32_t aFormId, const RemoteAnimationComponent& acAnim, uint64_t aTick) noexcept
-{
-    const ActorLock* cpLock = StartedBy(acWorld, aFormId, aTick);
-    return cpLock && cpLock->Tick != acAnim.KillMoveTick;
-}
-
-bool CopyKillMove::Follow(World& aWorld, const CopyActor& acCopy, RemoteAnimationComponent& aAnim, uint64_t aTick) noexcept
-{
-    auto& actors = aWorld.ctx().at<IActorBridge&>();
-    const uint32_t cFormId = acCopy.FormId();
-    if (!CopyKillMove::Due(aWorld, cFormId, aAnim, aTick))
-    {
-        // Busy over: its end is its own KillMoveEnd (42871) while its pair plays; with no pair it is ended here.
-        const ActorStateFields cFields = actors.GetActorStateFields(cFormId);
-        const uint32_t cActorId = Utils::GetSessionIdByFormId(cFormId).value_or(0);
-        if (cFields.InKillMove && !cFields.InPair && !cFields.Dead && !aWorld.ctx().at<LockService>().Get(cActorId, Payloads::Lock::kKillMove))
-            actors.CopyLeaveKillMove(acCopy);
-        return true;
-    }
-    const ActorLock& cLock = *StartedBy(aWorld, cFormId, aTick);
-    const uint32_t cPartnerId = Utils::GetFormIdBySessionId(cLock.With);
-    const auto& cBody = aWorld.ctx().at<IAnimationBody&>();
-    if (const auto cOwn = cPartnerId ? actors.Own(cPartnerId) : std::nullopt)
-    {
-        if (!cBody.IsMount(cPartnerId))
-            return StartPairWithOwn(aWorld, acCopy, *cOwn, aAnim, cLock);
-        aAnim.KillMoveTick = cLock.Tick;
-        return true;
-    }
-    // Two copies: no pair plays here, so each is put in its kill move, the partner with its killer.
-    if (actors.IsActorDead(cFormId) || !actors.ActorHas3D(cFormId))
-        return true;
-    aAnim.KillMoveTick = cLock.Tick;
-    if (!cBody.InKillMove(cFormId))
-        actors.CopyEnterKillMove(acCopy, 0);
-    const auto cPartner = cPartnerId ? actors.Copy(cPartnerId) : std::nullopt;
-    if (cPartner && !actors.IsActorDead(cPartnerId) && !cBody.InKillMove(cPartnerId))
-        actors.CopyEnterKillMove(*cPartner, cFormId);
-    return true;
-}
-
-bool CopyKillMove::FinishYielded(World& aWorld, const CopyActor& acCopy) noexcept
+// A yielded pair's clip has to leave before the pair that won can start: false while it has not.
+bool FinishYielded(World& aWorld, const CopyActor& acCopy) noexcept
 {
     auto& body = aWorld.ctx().at<IAnimationBody&>();
     const uint32_t cFormId = acCopy.FormId();
@@ -215,4 +142,48 @@ bool CopyKillMove::FinishYielded(World& aWorld, const CopyActor& acCopy) noexcep
         return !pairStops;
     }
     return true;
+}
+} // namespace
+
+CopyAnimation::PairStart CopyKillMove::Update(World& aWorld, const CopyActor& acCopy, RemoteAnimationComponent& aAnim, uint64_t aTick) noexcept
+{
+    if (!FinishYielded(aWorld, acCopy))
+        return CopyAnimation::PairStart::kWaiting;
+
+    auto& actors = aWorld.ctx().at<IActorBridge&>();
+    const auto& cLocks = aWorld.ctx().at<LockService>();
+    const uint32_t cFormId = acCopy.FormId();
+    const uint32_t cActorId = Utils::GetSessionIdByFormId(cFormId).value_or(0);
+    const ActorLock* cpLock = cLocks.Started(cActorId, Payloads::Lock::kKillMove);
+    if (!cpLock || cpLock->Tick > aTick || cpLock->Tick == aAnim.KillMoveTick)
+    {
+        // Lock over: its end is its own KillMoveEnd (42871) while its pair plays; with no pair it is ended here.
+        const ActorStateFields cFields = actors.GetActorStateFields(cFormId);
+        if (cFields.InKillMove && !cFields.InPair && !cFields.Dead && !cLocks.Get(cActorId, Payloads::Lock::kKillMove))
+            actors.CopyLeaveKillMove(acCopy);
+        return CopyAnimation::PairStart::kDone;
+    }
+
+    const uint32_t cPartnerId = Utils::GetFormIdBySessionId(cpLock->With);
+    const auto& cBody = aWorld.ctx().at<IAnimationBody&>();
+    if (const auto cOwn = cPartnerId ? actors.Own(cPartnerId) : std::nullopt)
+    {
+        if (!cBody.IsMount(cPartnerId))
+        {
+            if (CopyAnimation::StartLocalPair(aWorld, acCopy, *cOwn, aAnim, cpLock->Action, true) == CopyAnimation::PairStart::kWaiting)
+                return CopyAnimation::PairStart::kWaiting;
+        }
+        aAnim.KillMoveTick = cpLock->Tick;
+        return CopyAnimation::PairStart::kDone;
+    }
+    // Two copies: no pair plays here, so each is put in its kill move, the partner with its killer.
+    if (actors.IsActorDead(cFormId) || !actors.ActorHas3D(cFormId))
+        return CopyAnimation::PairStart::kDone;
+    aAnim.KillMoveTick = cpLock->Tick;
+    if (!cBody.InKillMove(cFormId))
+        actors.CopyEnterKillMove(acCopy, 0);
+    const auto cPartner = cPartnerId ? actors.Copy(cPartnerId) : std::nullopt;
+    if (cPartner && !actors.IsActorDead(cPartnerId) && !cBody.InKillMove(cPartnerId))
+        actors.CopyEnterKillMove(*cPartner, cFormId);
+    return CopyAnimation::PairStart::kDone;
 }

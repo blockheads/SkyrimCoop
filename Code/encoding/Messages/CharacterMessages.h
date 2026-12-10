@@ -40,8 +40,8 @@ struct Lock
     enum Refusal : uint8_t
     {
         kNone,
-        kLocked,       // either actor is already busy
-        kCannotPair, // the kind's own rule refused it (victim dead or cannot pair, invalid mount)
+        kLocked,     // either actor is already locked
+        kNotAllowed, // the kind's own rule refused it (victim dead or cannot pair, invalid mount)
         kNotOwner,   // the asker does not own Starter
     };
 
@@ -56,13 +56,12 @@ struct Lock
 struct LockAsk
 {
     bool operator==(const LockAsk&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Detail, Action); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Action); }
 
     uint8_t Kind{};
     uint32_t Starter{};
     uint32_t Partner{};
     uint64_t Tick{};
-    uint32_t Detail{};
     ActionEvent Action{};
 };
 

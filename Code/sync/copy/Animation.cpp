@@ -109,11 +109,10 @@ struct CopyUpdate
         return true;
     }
 
-    // Its stream plays at the copy's tick; held off for a pair, it comes back once no pair is left to start.
-    void PrepareStream() noexcept
+    // Held off its stream for a pair: once no pair is left to start, it may ask for its sync point.
+    void ReleaseStreamIfIdle() noexcept
     {
-        Streams.SetPlayback(FormId, Tick);
-        if (Streams.Held(FormId) && !CopyKillMove::Due(Game, FormId, Anim, Tick) && std::ranges::none_of(Anim.TimePoints, [&](const ActionEvent& acAction) {
+        if (Streams.Held(FormId) && std::ranges::none_of(Anim.TimePoints, [&](const ActionEvent& acAction) {
                 return !acAction.TargetEventName.empty() && !ReplayState::EntersKillMove(acAction.EventName) && acAction.Tick <= Tick;
             }))
             Streams.PairPlayed(FormId);
@@ -131,19 +130,21 @@ struct CopyUpdate
             MarkTaken(acAction);
             return true;
         }
-        if (!cHere || Body.IsCopy(cPartnerId) || Body.IsMount(cPartnerId))
+        const auto cOwn = cHere && !Body.IsMount(cPartnerId) ? Actors.Own(cPartnerId) : std::nullopt;
+        if (!cOwn)
         {
             TakeState(acAction);
             return true;
         }
-        if (!CopyAnimation::ReadyForPair(Game, Copy, acAction.Tick))
-            return false;
-        // Its partner in a kill move of its own: this pair is not played.
-        const bool cSkipped = Body.InKillMove(cPartnerId);
-        const auto cOwn = Actors.Own(cPartnerId);
-        Anim.TimePoints.pop_front();
-        if (cSkipped || (cOwn && Body.StartPair(Copy, *cOwn, acAction)))
+        if (Body.InKillMove(cPartnerId))
+        {
+            Anim.TimePoints.pop_front();
             MarkTaken(acAction);
+            return true;
+        }
+        if (CopyAnimation::StartLocalPair(Game, Copy, *cOwn, Anim, acAction, false) == CopyAnimation::PairStart::kWaiting)
+            return false;
+        Anim.TimePoints.pop_front();
         return true;
     }
 
@@ -183,15 +184,32 @@ struct CopyUpdate
 };
 } // namespace
 
-bool CopyAnimation::ReadyForPair(World& aWorld, const CopyActor& acCopy, const uint64_t aPairTick) noexcept
+CopyAnimation::PairStart CopyAnimation::StartLocalPair(World& aWorld, const CopyActor& acCopy, const OwnedActor& acOwn,
+                                                       RemoteAnimationComponent& aAnim, const ActionEvent& acAction, bool aYieldIfBusy) noexcept
 {
+    auto& body = aWorld.ctx().at<IAnimationBody&>();
     auto& streams = aWorld.GetGraphStreams();
     if (streams.OnStream(acCopy.FormId()))
     {
-        streams.HoldUntilPoint(acCopy.FormId(), aPairTick);
-        return false;
+        streams.HoldUntilPoint(acCopy.FormId(), acAction.Tick);
+        return PairStart::kWaiting;
     }
-    return aWorld.ctx().at<IAnimationBody&>().GraphReady(acCopy.FormId());
+    if (!body.GraphReady(acCopy.FormId()))
+        return PairStart::kWaiting;
+    if (aYieldIfBusy && body.InKillMove(acOwn.FormId()))
+    {
+        spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's lock", acOwn.FormId(), acCopy.FormId(), acAction.EventName);
+        body.YieldPair(acCopy, acOwn);
+        return PairStart::kWaiting;
+    }
+    ActionEvent action = acAction;
+    action.TargetId = acOwn.FormId();
+    if (body.StartPair(acCopy, acOwn, action))
+    {
+        aAnim.LastRanAction = action;
+        body.SetLatestAnimation(acCopy, action);
+    }
+    return PairStart::kDone;
 }
 
 // A copy's graph follows its owner's stream alone. What the stream does not do: its kill move (copy/KillMoves), and
@@ -204,11 +222,12 @@ void CopyAnimation::Update(World& aWorld, entt::entity aEntity, const uint32_t a
 
     CopyUpdate step{aWorld, aEntity, aFormId, aAnimationComponent, aTick, *cCopy};
     step.Body.DriveGraph(*cCopy);
-    if (!CopyKillMove::FinishYielded(aWorld, *cCopy) || !step.LoadSpawnState())
+    if (!step.LoadSpawnState())
         return;
-    step.PrepareStream();
-    if (!CopyKillMove::Follow(aWorld, *cCopy, aAnimationComponent, aTick))
+    step.Streams.SetPlayback(aFormId, aTick);
+    if (CopyKillMove::Update(aWorld, *cCopy, aAnimationComponent, aTick) == PairStart::kWaiting)
         return;
+    step.ReleaseStreamIfIdle();
 
     while (!aAnimationComponent.TimePoints.empty() && aAnimationComponent.TimePoints.front().Tick <= aTick)
     {

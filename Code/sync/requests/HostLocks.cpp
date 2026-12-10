@@ -15,7 +15,7 @@ NotifyLockRefused Refused(const LockRequest& acRequest, uint8_t aWhy) noexcept
     notify.Starter = acRequest.Starter;
     notify.Partner = acRequest.Partner;
     notify.Tick = acRequest.Tick;
-    notify.Detail = acRequest.Detail;
+    notify.Detail = acRequest.Action.ActionId;
     notify.Why = aWhy;
     return notify;
 }
@@ -54,7 +54,7 @@ uint8_t HostLocks::WhyNot(const LockRequest& acRequest, ConnectionId_t aSender) 
     if (acRequest.Starter == acRequest.Partner)
         return Payloads::Lock::kLocked;
     if (!m_characters.OwnerOf(acRequest.Partner))
-        return Payloads::Lock::kCannotPair;
+        return Payloads::Lock::kNotAllowed;
     if (IsLocked(acRequest.Starter) || IsLocked(acRequest.Partner))
         return Payloads::Lock::kLocked;
     if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second)
