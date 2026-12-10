@@ -7,15 +7,18 @@ standing still. How they move, animate, fight and what they carry to trade are o
 
 Skyrim's own behaviour is the base (README, "The base"); these are only what playing together adds.
 
-- **R1. The same actors are there on every game.** Where the party is, each game shows every NPC the host's game
-  has there and every player's character, each once, and no other. One that is enabled, summoned or placed appears
+- **R1. The same actors are there on every game.** Each game shows every NPC the host's game has and every player's
+  character, each once, and no other: only the host's actors are ever shown, and the party is kept together. One that is enabled, summoned or placed appears
   on all; one disabled, deleted or gone elsewhere is gone from all.
 - **R2. It is the same actor on every game.** Where Skyrim rolls who an actor is (a leveled NPC, leveled wildlife),
-  the host's roll stands, each time it rolls. Its level, skills and perks are the same on every game.
+  the host's roll stands, each time it rolls, made with the host's player's level. Its level, skills and perks are
+  the same on every game.
 - **R3. It looks the same on every game.** Race, sex, body, face, name, what it wears, what each hand holds, a
   werewolf's or vampire lord's form. As soon as it changes, and still so after a game builds the actor's 3D again.
+  Looks that mods add (RaceMenu overlays, body morphs) are out of scope.
 - **R4. An actor that appears is already as it is now.** For a player who joins late or again, a party arriving in
-  an area, and after the host loads a save: not as the game's files or the player's own save have it.
+  an area, and after the host loads a save: not as the game's files or the player's own save have it. A moment as
+  the game's files have it, until the host's game has said how it is, is accepted.
 
 Checked by: `GameTests "[copies]"`, `"[names]"`, `"[equipment]"`, `"[summon]"`, `HostAuthorityTests "[Characters]"`;
 by requirement: R1 `[guest-own-npc]`, `[copies]`, `[summon]`, on the duo `guest_shows_only_hosts_npcs`,
@@ -80,15 +83,3 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
 Not listed: what a deleted speaker does to a conversation (37541, dialogue's), a race switch's new graph and weapon
 state (37925, animation's), how an actor's alpha is stored (39961). Those belong to other files or constrain nothing
 here.
-
-## Open questions
-
-- **A player away from the host:** R1 only says "where the party is". The party is kept together today; what a
-  player sees in a place the host's game has not loaded was never stated.
-- **Whose level scales the world:** the host's roll stands (R2), and Skyrim rolls with its own player's level. A
-  low-level guest then meets the host's world; nobody decided that.
-- **Which stats belong here:** R2 names level, skills and perks. Known spells, factions and the size of the health,
-  magicka and stamina pools are left to magic, crime and combat; the sources do not draw the line.
-- **Mods' looks** (RaceMenu overlays, body morphs, an outfit distributor): in R3, or out of scope?
-- **The first moment (R4):** may an actor be seen undressed or with a default face for a frame before it is right?
-  No source gives a limit.

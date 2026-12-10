@@ -66,6 +66,19 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | mounts.md | riding, a second rider | `todo` |
 | tools.md | chat, shared settings, dev commands, bug reports | `todo` |
 
+## Second pass
+
+Once every file exists, the lines between them are drawn again: the first pass followed today's features, and some
+things sit in two files or in none. Seen so far:
+
+- **An actor's stats:** level, skills and perks are in actors; health, magicka and stamina in combat; known spells
+  in magic; factions in crime. One line is needed for which file owns what an actor is made of.
+- **Drawn, sneaking, sitting, blocking:** as a look in actors and animation, as a state in combat.
+- **Who gets a kill:** combat has it; death could.
+- **Vampirism and beast forms:** the condition is magic's, the form's look actors', keeping it session's.
+- **An actor being solid:** movement has it; physics could.
+- **What a joiner sees:** session says "all of it", and each file repeats it for its own things.
+
 ## Waiting for their feature's file
 
 Found while extracting another feature; each goes into its own file when that is written.
