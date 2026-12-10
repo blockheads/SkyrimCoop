@@ -106,8 +106,8 @@ Found while extracting another feature; each goes into its own file when that is
   2026-12-10). It follows the player who recruited it: it falls back to the host when that player leaves and is
   that player's again on its return, and it follows a living player while that player is dead. A follower's trade
   opens for the player who asked. Each player is named on the others' maps, and its marker goes when it leaves.
-- **Travel:** the party stays together: a player who joins or strays is brought to it. A joiner has the host's
-  date, time and weather. An arriving player is put on a clear floor beside the party, moving nobody. A dead player
+- **Travel:** the party stays together: a player who joins or strays is brought to it. The date, the hour, the weather
+  and slowed time are the same on every game, also for a joiner. An arriving player is put on a clear floor beside the party, moving nobody. A dead player
   goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop
   the world for the others. A load door takes through the player who used it and never another player's character;
   any player's sleep is the party's rest to the story. A fine's release and a jail sentence are travel the whole

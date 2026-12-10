@@ -12,11 +12,12 @@ What the general rules cover here ([the same on every game](../general/same-on-e
   summoned or placed appears on all; one disabled, deleted or gone elsewhere is gone from all.
 - **Who each is:** where Skyrim rolls a leveled NPC or leveled wildlife, the one the host's game rolled.
 - **How it looks:** race, sex, body, face, name, what it wears, what each hand holds, a werewolf's or vampire
-  lord's form.
+  lord's form, how see-through it is.
 - **What it is made of:** level, skills, perks; health, magicka, stamina and its other values; its factions.
 - **What is on it:** its active effects, when each ends, what each makes of it (invisible, paralysed, calmed,
   behind a ward) and how each looks.
-- **What it is doing:** drawn or sheathed, sneaking, seated, blocking; in combat or not, and whom it fights.
+- **What it is doing:** drawn or sheathed, sneaking, seated, blocking; in combat or not, and whom it fights; the
+  package an NPC runs.
 - **Whether it lives:** alive, bleeding out, dead, turned to ash, raised.
 
 ## Requirements

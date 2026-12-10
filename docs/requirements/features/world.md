@@ -10,7 +10,8 @@ What the general rules cover here ([the same on every game](../general/same-on-e
 
 - **The story:** which quests run, their stages, objectives and markers, who fills each role, done or failed.
 - **What the story puts on the screen:** a notification, a message box, a fade.
-- **The world's objects:** a door, a lock, a lever's pose, a picked plant, a reference enabled, disabled or moved.
+- **The world's objects:** a door, a lock, a lever's pose, a picked plant, a cut web, a reference enabled, disabled,
+  moved or scaled.
 - **Global variables.**
 - **A script's work** is done once, however many games play ([once](../general/once.md)).
 

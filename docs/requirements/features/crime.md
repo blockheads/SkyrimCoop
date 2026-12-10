@@ -8,7 +8,8 @@ and which NPCs have detected which player.
 What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
 [arriving later](../general/arriving-later.md), [once](../general/once.md)):
 
-- **Who owns what:** an item, a bed, a house or a shop has one owner for every player.
+- **Who owns what:** an item, a bed, a house or a shop has one owner for every player; a shop its keeper has opened
+  is open to every player.
 - **The bounty** in each hold ([the party's](../party/the-partys.md)).
 
 ## Requirements

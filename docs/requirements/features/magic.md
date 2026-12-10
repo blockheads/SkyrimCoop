@@ -80,6 +80,6 @@ other files; the others constrain how a game is told, not what a player sees.
 
 ## Open questions
 
-- **Magic that changes the world for its caster** (Slow Time, Clear Skies, a detect spell's glow): for the caster's
-  game alone, or for every game?
+- **Magic that changes the world for its caster** (Clear Skies, a detect spell's glow): for the caster's game
+  alone, or for every game? Slow Time already slows every game (`HostAuthorityTests "[TimeScale]"`).
 - **A summon whose player leaves, dies or travels on:** gone, waiting, or the host's?
