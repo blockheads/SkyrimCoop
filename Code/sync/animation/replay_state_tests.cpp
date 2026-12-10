@@ -4,7 +4,7 @@
 #include <Messages/CharacterMessages.h>
 #include <animation/ReplayState.h>
 
-TEST_CASE("One decision governs a copy's due paired action", "[copies][replay-state][kill-move]")
+TEST_CASE("One decision governs a copy's due non-kill-move paired action", "[copies][replay-state][kill-move]")
 {
     using namespace ReplayState;
     struct Row
@@ -13,20 +13,15 @@ TEST_CASE("One decision governs a copy's due paired action", "[copies][replay-st
         PairInput In{};
         PairStep Expected = PairStep::kSkip;
     };
-    constexpr std::array<Row, 13> cRows{{
+    constexpr std::array<Row, 8> cRows{{
         {"victim's half left to attacker's pair here", {.TargetKillMove = true, .PartnerHere = true}, PairStep::kSkip},
         {"victim's half with no attacker here is taken", {.TargetKillMove = true, .PartnerHere = false}, PairStep::kTake},
-        {"kill move without Busy is remembered", {.KillMove = true, .BusyHeld = false, .PartnerHere = true}, PairStep::kRemember},
-        {"local partner on stream holds the stream off", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .OnStream = true, .GraphReady = true}, PairStep::kHoldStream},
-        {"local partner waits until graph is ready", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .GraphReady = false}, PairStep::kWait},
-        {"local partner free starts the kill move", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .GraphReady = true}, PairStep::kStartPair},
-        {"local partner in a losing kill move yields to held one", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .PartnerInKillMove = true, .GraphReady = true}, PairStep::kYield},
-        {"local non-kill-move pair starts when partner is free", {.PartnerHere = true, .GraphReady = true}, PairStep::kStartPair},
-        {"local non-kill-move pair skipped while partner in kill move", {.PartnerHere = true, .PartnerInKillMove = true, .GraphReady = true}, PairStep::kSkip},
-        {"two copies in a kill move enter kill-move flags", {.KillMove = true, .BusyHeld = true, .PartnerHere = true, .PartnerIsCopy = true}, PairStep::kEnterKillMove},
+        {"local partner on stream holds the stream off", {.PartnerHere = true, .OnStream = true, .GraphReady = true}, PairStep::kHoldStream},
+        {"local partner waits until graph is ready", {.PartnerHere = true, .GraphReady = false}, PairStep::kWait},
+        {"local pair starts when partner is free", {.PartnerHere = true, .GraphReady = true}, PairStep::kStartPair},
+        {"local pair skipped while partner in kill move", {.PartnerHere = true, .PartnerInKillMove = true, .GraphReady = true}, PairStep::kSkip},
         {"two copies in a mount pair are taken", {.PartnerHere = true, .PartnerIsCopy = true}, PairStep::kTake},
         {"local mount pair is taken without StartPair", {.PartnerHere = true, .PartnerIsMount = true, .GraphReady = true}, PairStep::kTake},
-        {"kill move with absent partner is taken", {.KillMove = true, .BusyHeld = true, .PartnerHere = false}, PairStep::kTake},
     }};
     for (const auto& r : cRows)
     {

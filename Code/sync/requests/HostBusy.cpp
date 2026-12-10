@@ -62,9 +62,9 @@ uint8_t HostBusy::WhyNot(const BusyRequest& acRequest, ConnectionId_t aSender) c
 void HostBusy::Set(const BusyRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     m_entries[{acRequest.Starter, acRequest.Kind}] = {
-        .With = acRequest.Partner, .Starter = acRequest.Starter, .Tick = acRequest.Tick, .Owner = aSender};
+        .With = acRequest.Partner, .Starter = acRequest.Starter, .Tick = acRequest.Tick, .Owner = aSender, .Action = acRequest.Action};
     m_entries[{acRequest.Partner, acRequest.Kind}] = {
-        .With = acRequest.Starter, .Starter = acRequest.Starter, .Tick = acRequest.Tick, .Owner = aSender};
+        .With = acRequest.Starter, .Starter = acRequest.Starter, .Tick = acRequest.Tick, .Owner = aSender, .Action = acRequest.Action};
     spdlog::info("HostBusy: {:x} set kind {} for {:x} with {:x} at {}", aSender, acRequest.Kind, acRequest.Starter,
                  acRequest.Partner, acRequest.Tick);
     NotifyBusy notify;
@@ -73,6 +73,7 @@ void HostBusy::Set(const BusyRequest& acRequest, ConnectionId_t aSender) noexcep
     notify.Partner = acRequest.Partner;
     notify.Tick = acRequest.Tick;
     notify.Set = true;
+    notify.Action = acRequest.Action;
     m_players.SendToAll(notify);
 }
 
@@ -148,6 +149,7 @@ void HostBusy::SendAll(ConnectionId_t aPlayer) const noexcept
         notify.Partner = cEntry.With;
         notify.Tick = cEntry.Tick;
         notify.Set = true;
+        notify.Action = cEntry.Action;
         m_players.SendTo(aPlayer, notify);
     }
 }

@@ -44,6 +44,7 @@ private:
         uint32_t Starter{};
         uint64_t Tick{};
         ConnectionId_t Owner{};
+        ActionEvent Action{};
     };
     using Key = std::pair<uint32_t, uint8_t>; // (actor, kind)
 

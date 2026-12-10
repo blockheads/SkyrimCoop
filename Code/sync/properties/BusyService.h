@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Values/ActionEvent.h>
 #include <core/Listen.h>
 
 #include <NoCopyMove.h>
@@ -20,6 +21,7 @@ struct Busy
     uint32_t With{};
     uint32_t Starter{};
     uint64_t Tick{};
+    ActionEvent Action{};
 
     bool operator==(const Busy&) const noexcept = default;
 };

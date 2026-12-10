@@ -19,8 +19,8 @@ const Busy* BusyService::Get(uint32_t aActor, uint8_t aKind) const noexcept
 
 void BusyService::OnBusy(const NotifyBusy& acMessage) noexcept
 {
-    const Busy cStarter{.Kind = acMessage.Kind, .With = acMessage.Partner, .Starter = acMessage.Starter, .Tick = acMessage.Tick};
-    const Busy cPartner{.Kind = acMessage.Kind, .With = acMessage.Starter, .Starter = acMessage.Starter, .Tick = acMessage.Tick};
+    const Busy cStarter{.Kind = acMessage.Kind, .With = acMessage.Partner, .Starter = acMessage.Starter, .Tick = acMessage.Tick, .Action = acMessage.Action};
+    const Busy cPartner{.Kind = acMessage.Kind, .With = acMessage.Starter, .Starter = acMessage.Starter, .Tick = acMessage.Tick, .Action = acMessage.Action};
     if (acMessage.Set)
     {
         const auto cSet = [&](uint32_t aActor, const Busy& acEntry) {

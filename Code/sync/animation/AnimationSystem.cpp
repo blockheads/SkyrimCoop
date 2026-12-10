@@ -33,7 +33,8 @@ DueAction Classify(const ActionEvent& acAction, IAnimationBody::Action aKind) no
 {
     if (DeathActions::IsDying(acAction.State1))
         return DueAction::kDeath;
-    if (!acAction.TargetEventName.empty())
+    // Kill moves start from Busy(kKillMove); their queued action applies state flags only.
+    if (!acAction.TargetEventName.empty() && !ReplayState::EntersKillMove(acAction.EventName))
         return DueAction::kPair;
     if (aKind == IAnimationBody::Action::kGetUp)
         return DueAction::kGetUp;
@@ -69,11 +70,11 @@ struct CopyUpdate
         MarkTaken(acAction);
     }
 
-    bool BusyAt(uint64_t aActionTick) const noexcept
+    const Busy* DueKillMove() const noexcept
     {
         const uint32_t cActorId = Utils::GetSessionIdByFormId(FormId).value_or(0);
         const Busy* cpBusy = Game.ctx().at<BusyService>().Get(cActorId, Payloads::Busy::kKillMove);
-        return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick == aActionTick;
+        return cpBusy && cpBusy->Starter == cActorId && cpBusy->Tick <= Tick && cpBusy->Tick != Anim.LastKillMoveTick ? cpBusy : nullptr;
     }
 
     // A yielded pair: its clip has to leave before the pair that won can start.
@@ -127,15 +128,50 @@ struct CopyUpdate
     void PrepareStream() noexcept
     {
         Streams.SetPlayback(FormId, Tick);
-        if (Anim.RememberedKillMove && BusyAt(Anim.RememberedKillMove->Tick))
-        {
-            Anim.TimePoints.push_front(std::move(*Anim.RememberedKillMove));
-            Anim.RememberedKillMove.reset();
-        }
-        if (Streams.Held(FormId) && std::ranges::none_of(Anim.TimePoints, [&](const ActionEvent& acAction) {
-                return !acAction.TargetEventName.empty() && acAction.Tick <= Tick;
+        if (Streams.Held(FormId) && !DueKillMove() && std::ranges::none_of(Anim.TimePoints, [&](const ActionEvent& acAction) {
+                return !acAction.TargetEventName.empty() && !ReplayState::EntersKillMove(acAction.EventName) && acAction.Tick <= Tick;
             }))
             Streams.PairPlayed(FormId);
+    }
+
+    // Busy(kKillMove) starts a kill move pair directly at its tick on the copy's playback clock.
+    bool StartBusyKillMove() noexcept
+    {
+        const Busy* cpBusy = DueKillMove();
+        if (!cpBusy)
+            return true;
+        const uint32_t cPartnerId = Utils::GetFormIdBySessionId(cpBusy->With);
+        const bool cPartner = cPartnerId && Body.Exists(cPartnerId);
+        if (cPartner && !Body.IsCopy(cPartnerId) && !Body.IsMount(cPartnerId))
+        {
+            if (Streams.OnStream(FormId))
+            {
+                Streams.HoldUntilPoint(FormId, cpBusy->Tick);
+                return false;
+            }
+            if (!Body.GraphReady(FormId))
+                return false;
+            if (Body.InKillMove(cPartnerId))
+            {
+                spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", cPartnerId, FormId, cpBusy->Action.EventName);
+                if (const auto cOwn = Actors.Own(cPartnerId))
+                    Body.YieldPair(Copy, *cOwn);
+                return false;
+            }
+            ActionEvent action = cpBusy->Action;
+            action.TargetId = cPartnerId;
+            if (const auto cOwn = Actors.Own(cPartnerId); cOwn && Body.StartPair(Copy, *cOwn, action))
+                MarkTaken(action);
+            Anim.LastKillMoveTick = cpBusy->Tick;
+            return true;
+        }
+        if (cPartner)
+        {
+            Body.EnterKillMove(FormId, 0);
+            Body.EnterKillMove(cPartnerId, FormId);
+        }
+        Anim.LastKillMoveTick = cpBusy->Tick;
+        return true;
     }
 
     bool RunPair(const ActionEvent& acAction) noexcept
@@ -143,9 +179,7 @@ struct CopyUpdate
         const uint32_t cPartnerId = acAction.TargetId;
         const bool cPartner = Body.Exists(cPartnerId);
         const ReplayState::PairInput cIn{
-            ReplayState::EntersKillMove(acAction.EventName),
             ReplayState::EntersKillMove(acAction.TargetEventName),
-            BusyAt(acAction.Tick),
             cPartner,
             cPartner && Body.IsCopy(cPartnerId),
             cPartner && Body.IsMount(cPartnerId),
@@ -155,9 +189,6 @@ struct CopyUpdate
         };
         switch (ReplayState::DecidePair(cIn))
         {
-        case ReplayState::PairStep::kRemember:
-            Anim.RememberedKillMove = acAction;
-            [[fallthrough]];
         case ReplayState::PairStep::kSkip:
             Anim.TimePoints.pop_front();
             MarkTaken(acAction);
@@ -167,20 +198,11 @@ struct CopyUpdate
             return false;
         case ReplayState::PairStep::kWait:
             return false;
-        case ReplayState::PairStep::kYield:
-            spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's busy", cPartnerId, FormId, acAction.EventName);
-            if (const auto cOwn = Actors.Own(cPartnerId))
-                Body.YieldPair(Copy, *cOwn);
-            return false;
         case ReplayState::PairStep::kStartPair:
             if (const auto cOwn = Actors.Own(cPartnerId); cOwn && Body.StartPair(Copy, *cOwn, acAction))
                 MarkTaken(acAction);
             Anim.TimePoints.pop_front();
             return true;
-        case ReplayState::PairStep::kEnterKillMove:
-            Body.EnterKillMove(FormId, 0);
-            Body.EnterKillMove(cPartnerId, FormId);
-            [[fallthrough]];
         case ReplayState::PairStep::kTake:
             TakeState(acAction);
             return true;
@@ -237,6 +259,8 @@ void AnimationSystem::Update(World& aWorld, entt::entity aEntity, const uint32_t
     if (!step.FinishYieldedPair() || !step.LoadSpawnState())
         return;
     step.PrepareStream();
+    if (!step.StartBusyKillMove())
+        return;
 
     while (!aAnimationComponent.TimePoints.empty() && aAnimationComponent.TimePoints.front().Tick <= aTick)
     {

@@ -42,6 +42,8 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
     request.Partner = *cVictimId;
     request.Tick = acAction.Tick;
     request.Detail = acAction.ActionId;
+    request.Action = acAction;
+    request.Action.TargetId = 0;
     m_world.GetTransport().Send(request);
 }
 

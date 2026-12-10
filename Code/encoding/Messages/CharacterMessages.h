@@ -75,7 +75,7 @@ struct HoldEnd
 struct Busy
 {
     bool operator==(const Busy&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Set); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Set, Action); }
 
     enum Kind : uint8_t
     {
@@ -94,18 +94,20 @@ struct Busy
     uint32_t Partner{};
     uint64_t Tick{};
     bool Set{};
+    ActionEvent Action{};
 };
 
 struct BusyAsk
 {
     bool operator==(const BusyAsk&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Detail); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Detail, Action); }
 
     uint8_t Kind{};
     uint32_t Starter{};
     uint32_t Partner{};
     uint64_t Tick{};
     uint32_t Detail{};
+    ActionEvent Action{};
 };
 
 struct BusyRefused

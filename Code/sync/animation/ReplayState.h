@@ -116,24 +116,19 @@ constexpr bool ClipKills(bool aHoldHeld, uint32_t aDeferredKills) noexcept
 {
     return aHoldHeld && aDeferredKills > 1;
 }
-// One decision for a copy's due paired action: victim's half, Busy hold, local partner (32803), or copy-pair flags.
+// One decision for a copy's due non-kill-move paired action (mounts, paired idles, and skipping a kill move's victim half).
 enum class PairStep : uint8_t
 {
-    kSkip,          // victim's half left to attacker's pair, or non-kill-move local partner is already in a kill move
-    kRemember,      // kill move without Busy yet: remember until the host answers
-    kHoldStream,    // local partner, copy is on stream: hold stream off until a sync point
-    kWait,          // local partner, graph not ready yet: wait in queue
-    kYield,         // local partner in a losing kill move: yield its pair and retry
-    kStartPair,     // local partner is free: start the pair directly (32803)
-    kEnterKillMove, // two copies (or mount) in a kill move: mark both in the kill move, take state flags
-    kTake,          // pair not played here: take state flags
+    kSkip,       // victim's half left to attacker's pair, or local partner is already in a kill move
+    kHoldStream, // local partner, copy is on stream: hold stream off until a sync point
+    kWait,       // local partner, graph not ready yet: wait in queue
+    kStartPair,  // local partner is free: start the pair directly (32803)
+    kTake,       // pair not played here: take state flags
 };
 
 struct PairInput
 {
-    bool KillMove = false;
     bool TargetKillMove = false;
-    bool BusyHeld = false;
     bool PartnerHere = false;
     bool PartnerIsCopy = false;
     bool PartnerIsMount = false;
@@ -146,19 +141,15 @@ constexpr PairStep DecidePair(const PairInput& acIn) noexcept
 {
     if (acIn.PartnerHere && acIn.TargetKillMove)
         return PairStep::kSkip;
-    if (acIn.KillMove && !acIn.BusyHeld)
-        return PairStep::kRemember;
     if (acIn.PartnerHere && !acIn.PartnerIsCopy && !acIn.PartnerIsMount)
     {
         if (acIn.OnStream)
             return PairStep::kHoldStream;
         if (!acIn.GraphReady)
             return PairStep::kWait;
-        if (acIn.PartnerInKillMove)
-            return acIn.KillMove ? PairStep::kYield : PairStep::kSkip;
-        return PairStep::kStartPair;
+        return acIn.PartnerInKillMove ? PairStep::kSkip : PairStep::kStartPair;
     }
-    return acIn.KillMove && acIn.PartnerHere ? PairStep::kEnterKillMove : PairStep::kTake;
+    return PairStep::kTake;
 }
 
 // A copy's own action is refused (its owner's game plays it) but for: one we force, its half of the local player's
