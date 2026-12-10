@@ -772,7 +772,7 @@ TEST_CASE("Mounts: a player getting on the host's horse makes it its game's to m
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
 
-    const BusyRequest mount = RideBusy(cPeerPlayer, cHorse);
+    const LockRequest mount = RideLock(cPeerPlayer, cHorse);
     session.Receive(kPeer, mount);
     // Every other game hears who rides it; the rider's game takes the horse by its hold's grant.
     for (const auto cTo : {kHost, kOtherPeer})
@@ -781,8 +781,8 @@ TEST_CASE("Mounts: a player getting on the host's horse makes it its game's to m
         CHECK(session.SentTo<NotifyMount>(cTo)[0]->MountId == cHorse);
     }
     CHECK(session.SentTo<NotifyMount>(kPeer).empty());
-    REQUIRE(session.SentTo<NotifyBusy>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyBusy>(kPeer)[0]->Set);
+    REQUIRE(session.SentTo<NotifyLock>(kPeer).size() == 1);
+    CHECK(session.SentTo<NotifyLock>(kPeer)[0]->Set);
 
     // Its rider's game moves it now; the host's no longer does.
     session.Outbox.clear();
@@ -801,18 +801,18 @@ TEST_CASE("Mounts: getting off gives the horse back to the host", "[HostAuthorit
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    const BusyRequest mount = RideBusy(cPeerPlayer, cHorse);
+    const LockRequest mount = RideLock(cPeerPlayer, cHorse);
     session.Receive(kPeer, mount);
     session.Outbox.clear();
 
     DismountRequest dismount;
     dismount.RiderId = cPeerPlayer;
     dismount.MountId = cHorse;
-    const BusyEndRequest giveBack = RideEnded(cPeerPlayer);
+    const LockEndRequest giveBack = RideEnded(cPeerPlayer);
     session.Receive(kOtherPeer, dismount); // not its rider
     session.Receive(kOtherPeer, giveBack); // nor its starter's owner
     CHECK(session.SentTo<NotifyDismount>(kHost).empty());
-    CHECK(session.SentTo<NotifyBusy>(kHost).empty());
+    CHECK(session.SentTo<NotifyLock>(kHost).empty());
 
     session.Receive(kPeer, dismount);
     session.Receive(kPeer, giveBack);
@@ -821,8 +821,8 @@ TEST_CASE("Mounts: getting off gives the horse back to the host", "[HostAuthorit
     {
         REQUIRE(session.SentTo<NotifyDismount>(cTo).size() == 1);
         CHECK(session.SentTo<NotifyDismount>(cTo)[0]->MountId == cHorse);
-        REQUIRE(session.SentTo<NotifyBusy>(cTo).size() == 1);
-        CHECK_FALSE(session.SentTo<NotifyBusy>(cTo)[0]->Set);
+        REQUIRE(session.SentTo<NotifyLock>(cTo).size() == 1);
+        CHECK_FALSE(session.SentTo<NotifyLock>(cTo)[0]->Set);
     }
 
     // The host's game moves it again; the rider's no longer does.
@@ -840,7 +840,7 @@ TEST_CASE("Mounts: a rider leaving gives its horse back to the host, which keeps
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    const BusyRequest mount = RideBusy(cPeerPlayer, cHorse);
+    const LockRequest mount = RideLock(cPeerPlayer, cHorse);
     session.Receive(kPeer, mount);
     session.Outbox.clear();
 
@@ -866,10 +866,10 @@ TEST_CASE("Mounts: the host's NPC on its horse reaches the others; no one mounts
     const uint32_t cRider = session.Character(kHost);
     const uint32_t cHorse = session.Character(kHost);
 
-    const BusyRequest mount = RideBusy(cRider, cHorse);
+    const LockRequest mount = RideLock(cRider, cHorse);
     session.Receive(kPeer, mount); // not its rider: refused to the sender only
-    REQUIRE(session.SentTo<NotifyBusyRefused>(kPeer).size() == 1);
-    CHECK(session.SentTo<NotifyBusyRefused>(kPeer)[0]->Why == Payloads::Busy::kNotOwner);
+    REQUIRE(session.SentTo<NotifyLockRefused>(kPeer).size() == 1);
+    CHECK(session.SentTo<NotifyLockRefused>(kPeer)[0]->Why == Payloads::Lock::kNotOwner);
     CHECK(session.SentTo<NotifyMount>(kHost).empty());
     CHECK(session.SentTo<NotifyMount>(kOtherPeer).empty());
     session.Outbox.clear();
@@ -971,14 +971,14 @@ TEST_CASE("Mounts: a horse has one rider; a second getting on within the round t
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
-    const BusyRequest first = RideBusy(cPeerPlayer, cHorse);
+    const LockRequest first = RideLock(cPeerPlayer, cHorse);
     session.Receive(kPeer, first);
     session.Outbox.clear();
 
-    const BusyRequest second = RideBusy(cOtherPlayer, cHorse);
+    const LockRequest second = RideLock(cOtherPlayer, cHorse);
     session.Receive(kOtherPeer, second);
-    REQUIRE(session.SentTo<NotifyBusyRefused>(kOtherPeer).size() == 1);
-    CHECK(session.SentTo<NotifyBusyRefused>(kOtherPeer)[0]->Starter == cOtherPlayer);
+    REQUIRE(session.SentTo<NotifyLockRefused>(kOtherPeer).size() == 1);
+    CHECK(session.SentTo<NotifyLockRefused>(kOtherPeer)[0]->Starter == cOtherPlayer);
     for (const auto cTo : {kHost, kPeer, kOtherPeer})
         CHECK(session.SentTo<NotifyMount>(cTo).empty());
     // Still the first rider's game that moves it.
@@ -994,11 +994,11 @@ TEST_CASE("Mounts: a horse has one rider; a second getting on within the round t
     session.Receive(kPeer, off);
     session.Outbox.clear();
     session.Receive(kOtherPeer, second);
-    CHECK(session.SentTo<NotifyBusyRefused>(kOtherPeer).size() == 1); // still the first's game's
+    CHECK(session.SentTo<NotifyLockRefused>(kOtherPeer).size() == 1); // still the first's game's
     session.Receive(kPeer, RideEnded(cPeerPlayer));
     session.Outbox.clear();
     session.Receive(kOtherPeer, second);
-    CHECK(session.SentTo<NotifyBusyRefused>(kOtherPeer).empty());
+    CHECK(session.SentTo<NotifyLockRefused>(kOtherPeer).empty());
     CHECK(session.SentTo<NotifyMount>(kHost).size() == 1);
 }
 
@@ -1007,7 +1007,7 @@ TEST_CASE("Mounts: a player joining later hears who rides what after its spawns"
     Session session;
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
-    const BusyRequest mount = RideBusy(cPeerPlayer, cHorse);
+    const LockRequest mount = RideLock(cPeerPlayer, cHorse);
     session.Receive(kPeer, mount);
     session.Outbox.clear();
 
@@ -1029,14 +1029,14 @@ TEST_CASE("Mounts: a rider's character removed gives its horse back", "[HostAuth
     const uint32_t cHorse = session.Character(kHost);
     const uint32_t cPeerPlayer = session.Character(kPeer);
     const uint32_t cOtherPlayer = session.Character(kOtherPeer);
-    const BusyRequest mount = RideBusy(cPeerPlayer, cHorse);
+    const LockRequest mount = RideLock(cPeerPlayer, cHorse);
     session.Receive(kPeer, mount);
 
     // Announced again (a respawn): its old character goes, and the ride with it.
     session.Character(kPeer);
-    const BusyRequest other = RideBusy(cOtherPlayer, cHorse);
+    const LockRequest other = RideLock(cOtherPlayer, cHorse);
     session.Receive(kOtherPeer, other);
-    CHECK(session.SentTo<NotifyBusyRefused>(kOtherPeer).empty());
+    CHECK(session.SentTo<NotifyLockRefused>(kOtherPeer).empty());
     CHECK(session.SentTo<NotifyMount>(kHost).size() == 1);
 }
 
@@ -1051,7 +1051,7 @@ struct Ride
     uint32_t Passenger = session.Character(kOtherPeer);
     Ride()
     {
-        const BusyRequest mount = RideBusy(Driver, Horse);
+        const LockRequest mount = RideLock(Driver, Horse);
         session.Receive(kPeer, mount);
         session.Outbox.clear();
     }
@@ -1146,8 +1146,8 @@ TEST_CASE("Mounts: the driver gets off with a passenger aboard: the ride is over
     {
         REQUIRE(ride.session.SentTo<NotifyDismount>(cTo).size() == 1);
         CHECK(ride.session.SentTo<NotifyDismount>(cTo)[0]->RiderId == ride.Driver);
-        REQUIRE(ride.session.SentTo<NotifyBusy>(cTo).size() == 1);
-        CHECK_FALSE(ride.session.SentTo<NotifyBusy>(cTo)[0]->Set);
+        REQUIRE(ride.session.SentTo<NotifyLock>(cTo).size() == 1);
+        CHECK_FALSE(ride.session.SentTo<NotifyLock>(cTo)[0]->Set);
         CHECK(ride.session.SentTo<NotifyMount>(cTo).empty());
     }
     // Its passenger's copies off with it (its own game takes it off at NotifyDismount).

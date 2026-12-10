@@ -18,8 +18,8 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_transfer(aNetwork, m_game)
     , m_session(m_router, aNetwork, m_players, m_characters, m_transfer, m_game)
     , m_characters(m_router, aNetwork, m_players, m_game)
-    , m_busy(m_router, m_players, m_characters)
-    , m_values(m_router, m_characters, m_busy)
+    , m_locks(m_router, m_players, m_characters)
+    , m_values(m_router, m_characters, m_locks)
     , m_movement(m_router, aNetwork, m_players, m_characters)
     , m_clock(m_router, aNetwork, m_players, m_game)
     , m_wait(m_router, aNetwork, m_players, m_game, m_game)
@@ -29,7 +29,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_eye(m_players, m_characters, m_game)
     , m_worldState(m_router, aNetwork, m_players, m_game)
     , m_items(m_router, aNetwork, m_players, m_characters, m_partyItems, m_game)
-    , m_bodies(m_router, aNetwork, m_players, m_characters, m_busy, m_game)
+    , m_bodies(m_router, aNetwork, m_players, m_characters, m_locks, m_game)
     , m_timeScale(m_router, aNetwork, m_players)
     , m_dialogue(m_router, aNetwork, m_players, m_characters)
     , m_playerNatives(m_router, aNetwork, m_players, m_characters)
@@ -40,20 +40,20 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
     , m_followers(m_players, m_characters, m_death, m_game)
     , m_devTools(m_router, aNetwork, m_players, m_characters, m_game, m_leash)
     , m_objects(m_router, m_players, m_characters, m_game)
-    , m_combat(m_router, m_players, m_characters, m_busy, m_game)
+    , m_combat(m_router, m_players, m_characters, m_locks, m_game)
     , m_magic(m_router, m_players, m_characters, m_game)
     , m_graph(m_router, m_players, m_characters)
     , m_map(m_router, aNetwork)
 {
     using enum Delivery;
     m_router.SetOwners([this](uint32_t aActor) { return m_characters.OwnerOf(aActor); });
-    m_characters.Rides().BindBusy(m_busy);
+    m_characters.Rides().BindLocks(m_locks);
     m_characters.SetListeners({
         .PlayerBodyEntered = [this](ConnectionId_t aPlayer, uint32_t aId) { PlayerBodyEntered(aPlayer, aId); },
         .PlayerEntered = [this](ConnectionId_t aPlayer, uint32_t aId) { PlayerEntered(aPlayer, aId); },
         .ActorAnnounced = [this](uint32_t aId, const RecordParts& acRecord) { ActorAnnounced(aId, acRecord); },
         .ActorRemoved = [this](uint32_t aId) { ActorRemoved(aId); },
-        .CharactersSent = [this](ConnectionId_t aPlayer) { m_busy.SendAll(aPlayer); },
+        .CharactersSent = [this](ConnectionId_t aPlayer) { m_locks.SendAll(aPlayer); },
         .RecordOf = [this](uint32_t aId) { return RecordOf(aId); },
     });
     m_records.OnKept = [this](uint32_t aId, const RecordPart& acPart) {
@@ -101,7 +101,7 @@ HostAuthority::HostAuthority(HostNetwork& aNetwork, HostGame aGame) noexcept
         m_session.OnPlayerLeft(aConnection);
         m_playerNatives.OnPlayerLeft(aConnection);
         m_records.OnPlayerLeft(aConnection);
-        m_busy.OnPlayerLeft(aConnection);
+        m_locks.OnPlayerLeft(aConnection);
         m_characters.OnPlayerLeft(aConnection);
         m_leash.OnPlayerLeft(aConnection);
         m_players.Remove(aConnection);

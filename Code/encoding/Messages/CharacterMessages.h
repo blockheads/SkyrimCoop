@@ -25,11 +25,11 @@ struct ActorName
     std::string Name;
 };
 
-// One player at a time with an actor (HostBusy, BusyService): "may I?" is a request; "yes" is set on both actors
+// One player at a time with an actor (HostLocks, LockService): "may I?" is a request; "yes" is set on both actors
 // and heard by every game; "no" goes to the asker only.
-struct Busy
+struct Lock
 {
-    bool operator==(const Busy&) const noexcept = default;
+    bool operator==(const Lock&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Set, Action); }
 
     enum Kind : uint8_t
@@ -40,7 +40,7 @@ struct Busy
     enum Refusal : uint8_t
     {
         kNone,
-        kBusy,       // either actor is already busy
+        kLocked,       // either actor is already busy
         kCannotPair, // the kind's own rule refused it (victim dead or cannot pair, invalid mount)
         kNotOwner,   // the asker does not own Starter
     };
@@ -53,9 +53,9 @@ struct Busy
     ActionEvent Action{};
 };
 
-struct BusyAsk
+struct LockAsk
 {
-    bool operator==(const BusyAsk&) const noexcept = default;
+    bool operator==(const LockAsk&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Detail, Action); }
 
     uint8_t Kind{};
@@ -66,9 +66,9 @@ struct BusyAsk
     ActionEvent Action{};
 };
 
-struct BusyRefused
+struct LockRefused
 {
-    bool operator==(const BusyRefused&) const noexcept = default;
+    bool operator==(const LockRefused&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter, Partner, Tick, Detail, Why); }
 
     uint8_t Kind{};
@@ -79,9 +79,9 @@ struct BusyRefused
     uint8_t Why{};
 };
 
-struct BusyEnd
+struct LockEnd
 {
-    bool operator==(const BusyEnd&) const noexcept = default;
+    bool operator==(const LockEnd&) const noexcept = default;
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Kind, Starter); }
 
     uint8_t Kind{};
@@ -235,10 +235,10 @@ struct RespawnRequest
 } // namespace Payloads
 
 struct NotifyActorName final : MessageOf<Payloads::ActorName, kNotifyActorName> {};
-struct BusyRequest final : MessageOf<Payloads::BusyAsk, kBusyRequest> {};
-struct BusyEndRequest final : MessageOf<Payloads::BusyEnd, kBusyEndRequest> {};
-struct NotifyBusy final : MessageOf<Payloads::Busy, kNotifyBusy> {};
-struct NotifyBusyRefused final : MessageOf<Payloads::BusyRefused, kNotifyBusyRefused> {};
+struct LockRequest final : MessageOf<Payloads::LockAsk, kLockRequest> {};
+struct LockEndRequest final : MessageOf<Payloads::LockEnd, kLockEndRequest> {};
+struct NotifyLock final : MessageOf<Payloads::Lock, kNotifyLock> {};
+struct NotifyLockRefused final : MessageOf<Payloads::LockRefused, kNotifyLockRefused> {};
 // A part of an actor's record from its owner; NotifyRecord: every other game's CopyRecords takes it.
 struct RecordRequest final : MessageOf<Payloads::Record, kRecordRequest> {};
 struct NotifyRecord final : MessageOf<Payloads::Record, kNotifyRecord> {};

@@ -24,7 +24,7 @@
 #include <actorstate/AiStateService.h>
 #include <actorstate/ActorStateService.h>
 #include <copy/KillMoves.h>
-#include <properties/BusyService.h>
+#include <properties/LockService.h>
 #include <core/CopyRecords.h>
 #include <core/CopyRecordsService.h>
 #include <dialogue/DialogueService.h>
@@ -142,8 +142,8 @@ World::World(std::unique_ptr<IEngine> apEngine)
     ctx().emplace<CopyRecordsService>(*this, m_dispatcher, m_transport, ctx().at<CopyRecords>());
     ctx().emplace<AiStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
     ctx().emplace<ActorStateService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<CopyRecords>());
-    ctx().emplace<BusyService>(m_dispatcher);
-    ctx().emplace<KillMoveService>(*this, m_dispatcher, ctx().at<IActorBridge&>(), ctx().at<BusyService>());
+    ctx().emplace<LockService>(m_dispatcher);
+    ctx().emplace<KillMoveService>(*this, m_dispatcher, ctx().at<IActorBridge&>(), ctx().at<LockService>());
     ctx().emplace<InventoryService>(*this, m_dispatcher, m_transport, ctx().at<IActorBridge&>(), ctx().at<IFormBridge&>(),
                                    ctx().at<CopyRecords>());
     ctx().emplace<CutsceneService>(m_dispatcher, m_transport);
@@ -193,7 +193,7 @@ World::~World()
     ctx().erase<CutsceneService>();
     ctx().erase<InventoryService>();
     ctx().erase<KillMoveService>();
-    ctx().erase<BusyService>();
+    ctx().erase<LockService>();
     ctx().erase<ActorStateService>();
     ctx().erase<AiStateService>();
     ctx().erase<CopyRecordsService>();

@@ -52,19 +52,19 @@ inline Mods HostPlugins()
 
 // What a game on the host's build, game and plugins sends to join.
 // A rider's get-on: Busy(kRide) on its rider and horse.
-inline BusyRequest RideBusy(uint32_t aRider, uint32_t aMount)
+inline LockRequest RideLock(uint32_t aRider, uint32_t aMount)
 {
-    BusyRequest req;
-    req.Kind = Payloads::Busy::kRide;
+    LockRequest req;
+    req.Kind = Payloads::Lock::kRide;
     req.Starter = aRider;
     req.Partner = aMount;
     return req;
 }
 
-inline BusyEndRequest RideEnded(uint32_t aRider)
+inline LockEndRequest RideEnded(uint32_t aRider)
 {
-    BusyEndRequest end;
-    end.Kind = Payloads::Busy::kRide;
+    LockEndRequest end;
+    end.Kind = Payloads::Lock::kRide;
     end.Starter = aRider;
     return end;
 }

@@ -116,41 +116,6 @@ constexpr bool ClipKills(bool aHoldHeld, uint32_t aDeferredKills) noexcept
 {
     return aHoldHeld && aDeferredKills > 1;
 }
-// One decision for a copy's due non-kill-move paired action (mounts, paired idles, and skipping a kill move's victim half).
-enum class PairStep : uint8_t
-{
-    kSkip,       // victim's half left to attacker's pair, or local partner is already in a kill move
-    kHoldStream, // local partner, copy is on stream: hold stream off until a sync point
-    kWait,       // local partner, graph not ready yet: wait in queue
-    kStartPair,  // local partner is free: start the pair directly (32803)
-    kTake,       // pair not played here: take state flags
-};
-
-struct PairInput
-{
-    bool TargetKillMove = false;
-    bool PartnerHere = false;
-    bool PartnerIsCopy = false;
-    bool PartnerIsMount = false;
-    bool PartnerInKillMove = false;
-    bool OnStream = false;
-    bool GraphReady = false;
-};
-
-constexpr PairStep DecidePair(const PairInput& acIn) noexcept
-{
-    if (acIn.PartnerHere && acIn.TargetKillMove)
-        return PairStep::kSkip;
-    if (acIn.PartnerHere && !acIn.PartnerIsCopy && !acIn.PartnerIsMount)
-    {
-        if (acIn.OnStream)
-            return PairStep::kHoldStream;
-        if (!acIn.GraphReady)
-            return PairStep::kWait;
-        return acIn.PartnerInKillMove ? PairStep::kSkip : PairStep::kStartPair;
-    }
-    return PairStep::kTake;
-}
 
 // A copy's own action is refused (its owner's game plays it) but for: one we force, its half of the local player's
 // pair, or its half of a pair this game replays between two copies (a taken NPC's: 32803 plays it through Func5 41557,

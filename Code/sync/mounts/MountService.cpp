@@ -4,7 +4,7 @@
 #include <characters/CharacterService.h>
 #include <core/TransportService.h>
 #include <movement/InterpolationComponent.h>
-#include <properties/BusyService.h>
+#include <properties/LockService.h>
 
 #include <core/FormIdComponent.h>
 #include <core/LocalComponent.h>
@@ -56,8 +56,8 @@ MountService::MountService(World& aWorld, entt::dispatcher& aDispatcher, Transpo
     Listen<DismountEvent, &MountService::OnDismountEvent>(m_connections, aDispatcher, this);
     Listen<NotifyDismount, &MountService::OnNotifyDismount>(m_connections, aDispatcher, this);
     Listen<NotifyUnboard, &MountService::OnNotifyUnboard>(m_connections, aDispatcher, this);
-    Listen<BusyChangedEvent, &MountService::OnBusy>(m_connections, aDispatcher, this);
-    Listen<NotifyBusyRefused, &MountService::OnBusyRefused>(m_connections, aDispatcher, this);
+    Listen<LockChangedEvent, &MountService::OnLock>(m_connections, aDispatcher, this);
+    Listen<NotifyLockRefused, &MountService::OnLockRefused>(m_connections, aDispatcher, this);
 }
 
 uint32_t MountService::RiddenMount() const noexcept
@@ -103,9 +103,9 @@ bool MountService::HoldsRideOn(uint32_t aMountId, uint32_t aMountFormId) const n
            (aMountFormId && m_actorBridge.GetActorMount(m_playerBridge.GetPlayerFormId()) == aMountFormId);
 }
 
-void MountService::OnBusy(const BusyChangedEvent& acEvent) noexcept
+void MountService::OnLock(const LockChangedEvent& acEvent) noexcept
 {
-    if (acEvent.Entry.Kind != Payloads::Busy::kRide || acEvent.Actor != acEvent.Entry.Starter)
+    if (acEvent.Entry.Kind != Payloads::Lock::kRide || acEvent.Actor != acEvent.Entry.Starter)
         return;
     const uint32_t cMountId = acEvent.Entry.With;
     if (acEvent.Set)
@@ -117,8 +117,8 @@ void MountService::OnBusy(const BusyChangedEvent& acEvent) noexcept
             m_rides.erase(acEvent.Entry.Starter);
             if (m_transport.IsConnected())
             {
-                BusyEndRequest end;
-                end.Kind = Payloads::Busy::kRide;
+                LockEndRequest end;
+                end.Kind = Payloads::Lock::kRide;
                 end.Starter = acEvent.Entry.Starter;
                 m_transport.Send(end);
             }
@@ -129,9 +129,9 @@ void MountService::OnBusy(const BusyChangedEvent& acEvent) noexcept
     m_rides.erase(acEvent.Entry.Starter);
 }
 
-void MountService::OnBusyRefused(const NotifyBusyRefused& acMessage) noexcept
+void MountService::OnLockRefused(const NotifyLockRefused& acMessage) noexcept
 {
-    if (acMessage.Kind != Payloads::Busy::kRide)
+    if (acMessage.Kind != Payloads::Lock::kRide)
         return;
     m_rides.erase(acMessage.Starter);
     if (acMessage.Starter == m_characters.CharacterId())
@@ -229,8 +229,8 @@ void MountService::OnMountEvent(const MountEvent& acEvent) noexcept
     }
     if (!m_transport.IsConnected())
         return;
-    BusyRequest request;
-    request.Kind = Payloads::Busy::kRide;
+    LockRequest request;
+    request.Kind = Payloads::Lock::kRide;
     request.Starter = *cRiderId;
     request.Partner = *cMountId;
     request.Tick = m_world.GetTick();
@@ -453,8 +453,8 @@ void MountService::OnDismountEvent(const DismountEvent& acEvent) noexcept
     // The ride's end told, then Busy cleared: the horse is the host's again. Unsent graph ops go first.
     m_world.ctx().at<GraphStreamService>().Send();
     m_transport.Send(request);
-    BusyEndRequest end;
-    end.Kind = Payloads::Busy::kRide;
+    LockEndRequest end;
+    end.Kind = Payloads::Lock::kRide;
     end.Starter = ride.key();
     m_transport.Send(end);
 }

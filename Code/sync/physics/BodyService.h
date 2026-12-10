@@ -47,7 +47,7 @@ struct BodyService
         [[nodiscard]] virtual bool SimulatesActor(uint32_t aSessionId) const noexcept = 0;
         // This game killed that copy: its ragdoll falls as this game's physics drops it, every other game's from its
         // states.
-        virtual void TakeRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept = 0;
+        virtual void ClaimRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept = 0;
     };
 
     BodyService(World& aWorld, entt::dispatcher& aDispatcher, IBodyBridge& aBridge) noexcept;
@@ -57,10 +57,10 @@ struct BodyService
 
     void SetKeeper(Keeper* apKeeper) noexcept { m_pKeeper = apKeeper; }
     // The host's game takes none: its physics has every body nobody took.
-    void TakeRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
+    void ClaimRagdoll(uint32_t aSessionId, uint64_t aTick) noexcept
     {
         if (m_pKeeper)
-            m_pKeeper->TakeRagdoll(aSessionId, aTick);
+            m_pKeeper->ClaimRagdoll(aSessionId, aTick);
     }
     // This game's actors' ragdolls came to rest (its own physics read them, keyed by session id): each one's rest is its
     // record part (RecordKind::kRagdoll), which every other game gets and every later spawn of it carries; one awake

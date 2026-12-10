@@ -2,32 +2,32 @@
 
 #include <Messages/CharacterMessages.h>
 #include <core/DisconnectedEvent.h>
-#include <properties/BusyService.h>
+#include <properties/LockService.h>
 
 #include <vector>
 
-TEST_CASE("BusyService: set and clear update both actors and emit BusyChangedEvent", "[busy]")
+TEST_CASE("LockService: set and clear update both actors and emit LockChangedEvent", "[busy]")
 {
     entt::dispatcher dispatcher;
-    const BusyService service(dispatcher);
-    std::vector<BusyChangedEvent> events;
+    const LockService service(dispatcher);
+    std::vector<LockChangedEvent> events;
     struct Sink
     {
-        std::vector<BusyChangedEvent>& Out;
-        void On(const BusyChangedEvent& acEvent) noexcept { Out.push_back(acEvent); }
+        std::vector<LockChangedEvent>& Out;
+        void On(const LockChangedEvent& acEvent) noexcept { Out.push_back(acEvent); }
     } sink{events};
-    dispatcher.sink<BusyChangedEvent>().connect<&Sink::On>(sink);
+    dispatcher.sink<LockChangedEvent>().connect<&Sink::On>(sink);
 
-    NotifyBusy set;
-    set.Kind = Payloads::Busy::kKillMove;
+    NotifyLock set;
+    set.Kind = Payloads::Lock::kKillMove;
     set.Starter = 10;
     set.Partner = 20;
     set.Tick = 500;
     set.Set = true;
     dispatcher.trigger(set);
 
-    const Busy* cpStarter = service.Get(10, Payloads::Busy::kKillMove);
-    const Busy* cpPartner = service.Get(20, Payloads::Busy::kKillMove);
+    const ActorLock* cpStarter = service.Get(10, Payloads::Lock::kKillMove);
+    const ActorLock* cpPartner = service.Get(20, Payloads::Lock::kKillMove);
     REQUIRE(cpStarter != nullptr);
     REQUIRE(cpPartner != nullptr);
     CHECK(cpStarter->With == 20);
@@ -48,11 +48,11 @@ TEST_CASE("BusyService: set and clear update both actors and emit BusyChangedEve
     CHECK(events.empty());
 
     // Clearing removes both entries and emits two clear events.
-    NotifyBusy clear = set;
+    NotifyLock clear = set;
     clear.Set = false;
     dispatcher.trigger(clear);
-    CHECK(service.Get(10, Payloads::Busy::kKillMove) == nullptr);
-    CHECK(service.Get(20, Payloads::Busy::kKillMove) == nullptr);
+    CHECK(service.Get(10, Payloads::Lock::kKillMove) == nullptr);
+    CHECK(service.Get(20, Payloads::Lock::kKillMove) == nullptr);
     REQUIRE(events.size() == 2);
     CHECK(events[0].Actor == 10);
     CHECK_FALSE(events[0].Set);
@@ -60,13 +60,13 @@ TEST_CASE("BusyService: set and clear update both actors and emit BusyChangedEve
     CHECK_FALSE(events[1].Set);
 }
 
-TEST_CASE("BusyService: remove character forgets its entries and disconnect clears all", "[busy]")
+TEST_CASE("LockService: remove character forgets its entries and disconnect clears all", "[busy]")
 {
     entt::dispatcher dispatcher;
-    const BusyService service(dispatcher);
+    const LockService service(dispatcher);
 
-    NotifyBusy set;
-    set.Kind = Payloads::Busy::kKillMove;
+    NotifyLock set;
+    set.Kind = Payloads::Lock::kKillMove;
     set.Starter = 10;
     set.Partner = 20;
     set.Tick = 500;
@@ -76,9 +76,9 @@ TEST_CASE("BusyService: remove character forgets its entries and disconnect clea
     NotifyRemoveCharacter removed;
     removed.SessionId = 20;
     dispatcher.trigger(removed);
-    CHECK(service.Get(20, Payloads::Busy::kKillMove) == nullptr);
-    CHECK(service.Get(10, Payloads::Busy::kKillMove) != nullptr);
+    CHECK(service.Get(20, Payloads::Lock::kKillMove) == nullptr);
+    CHECK(service.Get(10, Payloads::Lock::kKillMove) != nullptr);
 
     dispatcher.trigger(DisconnectedEvent{});
-    CHECK(service.Get(10, Payloads::Busy::kKillMove) == nullptr);
+    CHECK(service.Get(10, Payloads::Lock::kKillMove) == nullptr);
 }

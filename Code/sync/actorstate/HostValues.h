@@ -5,7 +5,7 @@
 
 #include <NoCopyMove.h>
 
-struct HostBusy;
+struct HostLocks;
 struct HostCharacters;
 struct HostRouter;
 
@@ -16,7 +16,7 @@ struct HostValues
     using ConnectionId_t = Net::ConnectionId_t;
 
     // Registers its rules with aRouter.
-    HostValues(HostRouter& aRouter, HostCharacters& aCharacters, const HostBusy& acBusy) noexcept;
+    HostValues(HostRouter& aRouter, HostCharacters& aCharacters, const HostLocks& acLocks) noexcept;
 
     ~HostValues() noexcept = default;
     NO_COPY_MOVE(HostValues);
@@ -30,5 +30,5 @@ private:
 
     const HostRouter& m_router;
     HostCharacters& m_characters;
-    const HostBusy& m_busy;
+    const HostLocks& m_locks;
 };

@@ -495,7 +495,7 @@ SCENARIO("A kill move's blow on the victim's copy is dropped at its source, whil
     pair.party.Guest(1).GetDispatcher().sink<HealthChangeEvent>().disconnect(&thirdPartyCounter);
 }
 
-SCENARIO("A watching game whose replay reaches a kill move before NotifyBusy plays the remembered pair once Busy arrives",
+SCENARIO("A watching game whose replay reaches a kill move before NotifyLock plays the remembered pair once Busy arrives",
          "[combat][kill-move][busy]")
 {
     GuardPair pair(2);
@@ -514,7 +514,7 @@ SCENARIO("A watching game whose replay reaches a kill move before NotifyBusy pla
         "the watching game has both copies");
     const uint32_t cGuardOnWatcher = watcher.CopiesOf(kGuard)[0];
 
-    // The watching game's replay reaches the kill move before NotifyBusy arrives: skipped, but remembered.
+    // The watching game's replay reaches the kill move before NotifyLock arrives: skipped, but remembered.
     const uint64_t cActionTick = watcherWorld.GetCopyClock().Now();
     pair.party.As(watcherWorld, [&] {
         const entt::entity cEntity = watcherWorld.GetActorIndex().BySession<RemoteAnimationComponent>(attackerSession);
@@ -529,10 +529,10 @@ SCENARIO("A watching game whose replay reaches a kill move before NotifyBusy pla
     CHECK_FALSE(watcher.Actors.at(attackerOnWatcher).InKillMove);
     CHECK_FALSE(watcher.Actors.at(cGuardOnWatcher).InKillMove);
 
-    // NotifyBusy then arrives for that tick: the watcher plays the remembered pair now.
+    // NotifyLock then arrives for that tick: the watcher plays the remembered pair now.
     pair.party.As(watcherWorld, [&] {
-        NotifyBusy busy;
-        busy.Kind = Payloads::Busy::kKillMove;
+        NotifyLock busy;
+        busy.Kind = Payloads::Lock::kKillMove;
         busy.Starter = attackerSession;
         busy.Partner = guardSession;
         busy.Tick = cActionTick;

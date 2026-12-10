@@ -6,7 +6,7 @@ Reviewed and reproduced 2026-11-04 on 1.7.104. Scenarios `kill-move-runs-full-le
 
 ## Busy pairs (2026-12-10; moved off holds onto Busy)
 
-A kill move any game's own actor starts (whoever owns the victim) uses **Busy** (`HostBusy`, `BusyService`,
+A kill move any game's own actor starts (whoever owns the victim) uses **Busy** (`HostLocks`, `LockService`,
 `KillMoveService`; `docs/design/sync-kinds.md`): the host sets both actors busy in `kKillMove` for every game, carrying
 the pair's `ActionEvent`, and nothing changes hands. The victim's own game starts its half directly from `Busy(kKillMove)`
 at its tick on the copy's playback clock; watching games read `Busy(kKillMove)` in `ActorStateService` as the sole
@@ -17,9 +17,9 @@ kills", below).
 attacker's game                       host                          victim's game (an NPC's: the host's)
 its actor's pa_Kill... accepted
 (38949: StartPair 32803 began it)
-  BusyRequest{kKillMove, attacker, --> neither actor busy/held,
+  LockRequest{kKillMove, attacker, --> neither actor busy/held,
     victim, tick, actionId}            KillMoveRules (NPC CanPair)
-  the pair plays on meanwhile          NotifyBusy{Set=true} -------> the attacker's copy starts pa_Kill...:
+  the pair plays on meanwhile          NotifyLock{Set=true} -------> the attacker's copy starts pa_Kill...:
   its action sent, with its target                                   32803 with this game's own actor, which
                                                                      plays its half (DecidePair)
 busy: its copy of the victim dies by
@@ -28,15 +28,15 @@ its clip's KillActor (42838): the
   copy dies a frame later (37896)
   ActorKillRequest{victim, killer} --> from its starter alone ------> NotifyActorKill: in its kill move, ended by
   its ragdoll is this game's physics'  (HostValues / HostBodies)      its recorded killer (38614); else KillImpl
-  (BodyService::TakeRagdoll)        <-- its death, as an owner's <--- its death sent (KillerId)
+  (BodyService::ClaimRagdoll)        <-- its death, as an owner's <--- its death sent (KillerId)
 its own actor out of its kill move:
-  BusyEndRequest{kKillMove, attacker} -> NotifyBusy{Set=false} -----> cleared on every game
-refused (NotifyBusyRefused, to the asker alone): the attacker yields its pair;
-  kBusy (either actor already busy or in a hold: crossed kill moves): its blow dropped
+  LockEndRequest{kKillMove, attacker} -> NotifyLock{Set=false} -----> cleared on every game
+refused (NotifyLockRefused, to the asker alone): the attacker yields its pair;
+  kLocked (either actor already busy or in a hold: crossed kill moves): its blow dropped
   kCannotPair (an NPC dead or kProcessMe clear): tries ActorPerformPlainly once (42350's second try)
   kNotOwner (sender does not own Starter): no plain swing
   other games never receive the refusal: they skip a pair start not marked Busy (remembering it once in case
-    NotifyBusy arrives after the replay reaches that tick)
+    NotifyLock arrives after the replay reaches that tick)
 a kill move's blow on the victim's copy (by its recorded killer): dropped at its source (hooks/Copy/Hits.cpp, CopyHits)
 ```
 
@@ -81,14 +81,14 @@ a kill move's blow on the victim's copy (by its recorded killer): dropped at its
     `ShortD` hit applied at 04.812 as a plain death, the host's pair reaching the guest at 04.895 behind the yield's wait.
     The kill move's blow on the victim's copy is dropped at its source (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`):
     a kill move's hit is never forwarded to its victim.
-- The kill move's judgement is `KillMoveRules::Judge` (registered on `HostBusy` by `HostCombat`): players always
+- The kill move's judgement is `KillMoveRules::Judge` (registered on `HostLocks` by `HostCombat`): players always
   allowed; an NPC must be able to pair (`HostGame::CanPair`).
 - Seen, not read: a frozen wolf (AI off) at -24 health after two plain hits, not dead.
 
 ## The attacker kills, and owns the fall (2026-12-09; on Busy 2026-12-10)
 
 A copy killed on the attacker's game while `Busy(kKillMove)` is dead on every game, and its ragdoll is that game's.
-The attacker's game decides the death and the victim's game obeys (`KillMoveService`); `HostBusy` only locks the two.
+The attacker's game decides the death and the victim's game obeys (`KillMoveService`); `HostLocks` only locks the two.
 
 - **What it replaced.** The victim's copy held its pose at its clip's `KillActor` (`PoseHeldUntil`, 1.5 s) until its
   owner's death arrived. Measured on the duo (`kill-move-on`): 22 frozen frames, 347 to 363 ms, on the attacker's
@@ -101,14 +101,14 @@ The attacker's game decides the death and the victim's game obeys (`KillMoveServ
   `DeathCalls::KillByClip`: the hold ended, `KillImpl` 37896 with the copy's killer). The copy dies the frame after
   its clip's blow, as Skyrim's own victim does. A game that did not start the move still holds the pose.
 - **Its owner's game** dies by the starter's word (`ActorKillRequest`, which `HostValues::OnActorKill` passes on only
-  from `HostBusy::PartnerOf(victim, kKillMove)`), at once: in its kill move, `Character::EndKillMove` 38614 (its
+  from `HostLocks::PartnerOf(victim, kKillMove)`), at once: in its kill move, `Character::EndKillMove` 38614 (its
   recorded killer); out of it, `KillImpl` 37896 by the attacker, so a copy dead on the attacker's game never has
   a living owner.
 - **The blow.** A hit on a copy in its kill move by its recorded killer is dropped at its source
   (`hooks/Copy/Hits.cpp`, `CopyHits::IsKillMoveBlow`), never forwarded, kept or applied later.
-- **The fall.** The attacker's game takes the dead copy's ragdoll (`BodyService::TakeRagdoll`, the path a dragged
-  corpse takes; `HostBodies::MayClaim` accepts `HostBusy::PartnerOf(victim, kKillMove)`), so every other game plays
-  the attacker's frames. The busy entry ends when the attacker leaves its clip (`BusyEndRequest`); the host accepts
+- **The fall.** The attacker's game takes the dead copy's ragdoll (`BodyService::ClaimRagdoll`, the path a dragged
+  corpse takes; `HostBodies::MayClaim` accepts `HostLocks::PartnerOf(victim, kKillMove)`), so every other game plays
+  the attacker's frames. The busy entry ends when the attacker leaves its clip (`LockEndRequest`); the host accepts
   the starter's frames while busy and anyone's for a corpse after. The death's report (`ActorKillRequest`) and the
   ragdoll's take are `KillMoveService::OnBlow`'s (on `CopyKilledByClipEvent` from `DeathCalls::KillByClip`).
 - **Measured after (one `pa_KillMoveI`):** no frozen frames; the guest's victim dead at 3196 ms, the host's at 3230 ms;

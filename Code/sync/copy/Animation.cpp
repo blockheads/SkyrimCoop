@@ -119,39 +119,31 @@ struct CopyUpdate
             Streams.PairPlayed(FormId);
     }
 
+    // A due pair that is not a kill move (a paired idle). Played here only with this game's own actor.
     bool RunPair(const ActionEvent& acAction) noexcept
     {
         const uint32_t cPartnerId = acAction.TargetId;
-        const bool cPartner = Body.Exists(cPartnerId);
-        const ReplayState::PairInput cIn{
-            ReplayState::EntersKillMove(acAction.TargetEventName),
-            cPartner,
-            cPartner && Body.IsCopy(cPartnerId),
-            cPartner && Body.IsMount(cPartnerId),
-            cPartner && Body.InKillMove(cPartnerId),
-            Streams.OnStream(FormId),
-            Body.GraphReady(FormId),
-        };
-        switch (ReplayState::DecidePair(cIn))
+        const bool cHere = Body.Exists(cPartnerId);
+        // A kill move's victim half: its attacker's pair plays it.
+        if (cHere && ReplayState::EntersKillMove(acAction.TargetEventName))
         {
-        case ReplayState::PairStep::kSkip:
             Anim.TimePoints.pop_front();
             MarkTaken(acAction);
             return true;
-        case ReplayState::PairStep::kHoldStream:
-            Streams.HoldUntilPoint(FormId, acAction.Tick);
-            return false;
-        case ReplayState::PairStep::kWait:
-            return false;
-        case ReplayState::PairStep::kStartPair:
-            if (const auto cOwn = Actors.Own(cPartnerId); cOwn && Body.StartPair(Copy, *cOwn, acAction))
-                MarkTaken(acAction);
-            Anim.TimePoints.pop_front();
-            return true;
-        case ReplayState::PairStep::kTake:
+        }
+        if (!cHere || Body.IsCopy(cPartnerId) || Body.IsMount(cPartnerId))
+        {
             TakeState(acAction);
             return true;
         }
+        if (!CopyAnimation::ReadyForPair(Game, Copy, acAction.Tick))
+            return false;
+        // Its partner in a kill move of its own: this pair is not played.
+        const bool cSkipped = Body.InKillMove(cPartnerId);
+        const auto cOwn = Actors.Own(cPartnerId);
+        Anim.TimePoints.pop_front();
+        if (cSkipped || (cOwn && Body.StartPair(Copy, *cOwn, acAction)))
+            MarkTaken(acAction);
         return true;
     }
 
@@ -190,6 +182,17 @@ struct CopyUpdate
     }
 };
 } // namespace
+
+bool CopyAnimation::ReadyForPair(World& aWorld, const CopyActor& acCopy, const uint64_t aPairTick) noexcept
+{
+    auto& streams = aWorld.GetGraphStreams();
+    if (streams.OnStream(acCopy.FormId()))
+    {
+        streams.HoldUntilPoint(acCopy.FormId(), aPairTick);
+        return false;
+    }
+    return aWorld.ctx().at<IAnimationBody&>().GraphReady(acCopy.FormId());
+}
 
 // A copy's graph follows its owner's stream alone. What the stream does not do: its kill move (copy/KillMoves), and
 // from its owner's actions a death, a knock-down or get-up, state flags, and a pair with this game's own actor.

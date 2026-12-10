@@ -5,14 +5,14 @@
 #include <combat/KillMoveRules.h>
 #include <core/HostPlayers.h>
 #include <core/HostRouter.h>
-#include <requests/HostBusy.h>
+#include <requests/HostLocks.h>
 #include <Messages/CombatMessages.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 
-HostCombat::HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostBusy& aBusy, const HostCombatGame& acGame) noexcept
+HostCombat::HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostLocks& aLocks, const HostCombatGame& acGame) noexcept
     : m_router(aRouter)
     , m_players(acPlayers)
     , m_characters(acCharacters)
@@ -22,7 +22,7 @@ HostCombat::HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const 
     aRouter.On(*this, &HostCombat::OnTrapContact);
     aRouter.On(*this, &HostCombat::OnTrapHit);
     // A kill move (kill-moves.md): an NPC in it alive, its graph running (kProcessMe).
-    aBusy.Judge(Payloads::Busy::kKillMove, [this](const BusyRequest& acRequest) {
+    aLocks.Judge(Payloads::Lock::kKillMove, [this](const LockRequest& acRequest) {
         const auto cParticipant = [this](uint32_t aId) {
             return KillMoveRules::Participant{
                 .IsPlayer = m_characters.IsPlayerCharacter(aId),

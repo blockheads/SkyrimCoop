@@ -1,4 +1,4 @@
-#include <requests/HostBusy.h>
+#include <requests/HostLocks.h>
 
 #include <characters/HostCharacters.h>
 #include <core/HostPlayers.h>
@@ -8,9 +8,9 @@
 
 namespace
 {
-NotifyBusyRefused Refused(const BusyRequest& acRequest, uint8_t aWhy) noexcept
+NotifyLockRefused Refused(const LockRequest& acRequest, uint8_t aWhy) noexcept
 {
-    NotifyBusyRefused notify;
+    NotifyLockRefused notify;
     notify.Kind = acRequest.Kind;
     notify.Starter = acRequest.Starter;
     notify.Partner = acRequest.Partner;
@@ -21,19 +21,19 @@ NotifyBusyRefused Refused(const BusyRequest& acRequest, uint8_t aWhy) noexcept
 }
 } // namespace
 
-HostBusy::HostBusy(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters) noexcept
+HostLocks::HostLocks(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters) noexcept
     : m_players(acPlayers)
     , m_characters(acCharacters)
 {
-    aRouter.On(*this, &HostBusy::OnAsk);
-    aRouter.On(*this, &HostBusy::OnEnd);
+    aRouter.On(*this, &HostLocks::OnAsk);
+    aRouter.On(*this, &HostLocks::OnEnd);
 }
 
-void HostBusy::OnAsk(const BusyRequest& acRequest, ConnectionId_t aSender) noexcept
+void HostLocks::OnAsk(const LockRequest& acRequest, ConnectionId_t aSender) noexcept
 {
-    if (const auto cWhy = WhyNot(acRequest, aSender); cWhy != Payloads::Busy::kNone)
+    if (const auto cWhy = WhyNot(acRequest, aSender); cWhy != Payloads::Lock::kNone)
     {
-        spdlog::info("HostBusy: {:x} asked kind {} for {:x} with {:x} at {}: refused ({})", aSender, acRequest.Kind,
+        spdlog::info("HostLocks: {:x} asked kind {} for {:x} with {:x} at {}: refused ({})", aSender, acRequest.Kind,
                      acRequest.Starter, acRequest.Partner, acRequest.Tick, cWhy);
         m_players.SendTo(aSender, Refused(acRequest, cWhy));
         return;
@@ -41,36 +41,36 @@ void HostBusy::OnAsk(const BusyRequest& acRequest, ConnectionId_t aSender) noexc
     Set(acRequest, aSender);
 }
 
-bool HostBusy::IsBusy(uint32_t aActor) const noexcept
+bool HostLocks::IsLocked(uint32_t aActor) const noexcept
 {
     const auto cIt = m_entries.lower_bound({aActor, 0});
     return cIt != m_entries.end() && cIt->first.first == aActor;
 }
 
-uint8_t HostBusy::WhyNot(const BusyRequest& acRequest, ConnectionId_t aSender) const noexcept
+uint8_t HostLocks::WhyNot(const LockRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
     if (m_characters.OwnerOf(acRequest.Starter) != aSender)
-        return Payloads::Busy::kNotOwner;
+        return Payloads::Lock::kNotOwner;
     if (acRequest.Starter == acRequest.Partner)
-        return Payloads::Busy::kBusy;
+        return Payloads::Lock::kLocked;
     if (!m_characters.OwnerOf(acRequest.Partner))
-        return Payloads::Busy::kCannotPair;
-    if (IsBusy(acRequest.Starter) || IsBusy(acRequest.Partner))
-        return Payloads::Busy::kBusy;
+        return Payloads::Lock::kCannotPair;
+    if (IsLocked(acRequest.Starter) || IsLocked(acRequest.Partner))
+        return Payloads::Lock::kLocked;
     if (const auto cRule = m_rules.find(acRequest.Kind); cRule != m_rules.end() && cRule->second)
         return cRule->second(acRequest);
-    return Payloads::Busy::kNone;
+    return Payloads::Lock::kNone;
 }
 
-void HostBusy::Set(const BusyRequest& acRequest, ConnectionId_t aSender) noexcept
+void HostLocks::Set(const LockRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     m_entries[{acRequest.Starter, acRequest.Kind}] = {
         .With = acRequest.Partner, .Starter = acRequest.Starter, .Tick = acRequest.Tick, .Owner = aSender, .Action = acRequest.Action};
     m_entries[{acRequest.Partner, acRequest.Kind}] = {
         .With = acRequest.Starter, .Starter = acRequest.Starter, .Tick = acRequest.Tick, .Owner = aSender, .Action = acRequest.Action};
-    spdlog::info("HostBusy: {:x} set kind {} for {:x} with {:x} at {}", aSender, acRequest.Kind, acRequest.Starter,
+    spdlog::info("HostLocks: {:x} set kind {} for {:x} with {:x} at {}", aSender, acRequest.Kind, acRequest.Starter,
                  acRequest.Partner, acRequest.Tick);
-    NotifyBusy notify;
+    NotifyLock notify;
     notify.Kind = acRequest.Kind;
     notify.Starter = acRequest.Starter;
     notify.Partner = acRequest.Partner;
@@ -82,12 +82,12 @@ void HostBusy::Set(const BusyRequest& acRequest, ConnectionId_t aSender) noexcep
         cHook->second(acRequest, aSender);
 }
 
-void HostBusy::Clear(uint32_t aStarter, uint32_t aPartner, uint8_t aKind, uint64_t aTick) noexcept
+void HostLocks::Clear(uint32_t aStarter, uint32_t aPartner, uint8_t aKind, uint64_t aTick) noexcept
 {
     m_entries.erase({aStarter, aKind});
     m_entries.erase({aPartner, aKind});
-    spdlog::info("HostBusy: kind {} for {:x} with {:x} cleared", aKind, aStarter, aPartner);
-    NotifyBusy notify;
+    spdlog::info("HostLocks: kind {} for {:x} with {:x} cleared", aKind, aStarter, aPartner);
+    NotifyLock notify;
     notify.Kind = aKind;
     notify.Starter = aStarter;
     notify.Partner = aPartner;
@@ -98,7 +98,7 @@ void HostBusy::Clear(uint32_t aStarter, uint32_t aPartner, uint8_t aKind, uint64
         cHook->second(aStarter, aPartner);
 }
 
-void HostBusy::Release(uint32_t aActor, uint8_t aKind) noexcept
+void HostLocks::Release(uint32_t aActor, uint8_t aKind) noexcept
 {
     const auto cIt = m_entries.find({aActor, aKind});
     if (cIt == m_entries.end())
@@ -108,7 +108,7 @@ void HostBusy::Release(uint32_t aActor, uint8_t aKind) noexcept
     Clear(cEntry.Starter, cPartner, aKind, cEntry.Tick);
 }
 
-void HostBusy::OnEnd(const BusyEndRequest& acRequest, ConnectionId_t aSender) noexcept
+void HostLocks::OnEnd(const LockEndRequest& acRequest, ConnectionId_t aSender) noexcept
 {
     const auto cIt = m_entries.find({acRequest.Starter, acRequest.Kind});
     if (cIt == m_entries.end() || cIt->second.Starter != acRequest.Starter || cIt->second.Owner != aSender)
@@ -117,7 +117,7 @@ void HostBusy::OnEnd(const BusyEndRequest& acRequest, ConnectionId_t aSender) no
     Clear(cEntry.Starter, cEntry.With, acRequest.Kind, cEntry.Tick);
 }
 
-void HostBusy::OnGone(uint32_t aActor) noexcept
+void HostLocks::OnGone(uint32_t aActor) noexcept
 {
     struct Cleared
     {
@@ -137,7 +137,7 @@ void HostBusy::OnGone(uint32_t aActor) noexcept
         Clear(cCleared.Starter, cCleared.Partner, cCleared.Kind, cCleared.Tick);
 }
 
-void HostBusy::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
+void HostLocks::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
 {
     struct Cleared
     {
@@ -154,13 +154,13 @@ void HostBusy::OnPlayerLeft(ConnectionId_t aPlayer) noexcept
         Clear(cCleared.Starter, cCleared.Partner, cCleared.Kind, cCleared.Tick);
 }
 
-void HostBusy::SendAll(ConnectionId_t aPlayer) const noexcept
+void HostLocks::SendAll(ConnectionId_t aPlayer) const noexcept
 {
     for (const auto& [cKey, cEntry] : m_entries)
     {
         if (cKey.first != cEntry.Starter)
             continue;
-        NotifyBusy notify;
+        NotifyLock notify;
         notify.Kind = cKey.second;
         notify.Starter = cEntry.Starter;
         notify.Partner = cEntry.With;
@@ -171,7 +171,7 @@ void HostBusy::SendAll(ConnectionId_t aPlayer) const noexcept
     }
 }
 
-HostBusy::ConnectionId_t HostBusy::PartnerOf(uint32_t aActor, uint8_t aKind) const noexcept
+HostLocks::ConnectionId_t HostLocks::PartnerOf(uint32_t aActor, uint8_t aKind) const noexcept
 {
     const auto cIt = m_entries.find({aActor, aKind});
     if (cIt == m_entries.end() || cIt->second.Starter == aActor)

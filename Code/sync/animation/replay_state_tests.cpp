@@ -4,32 +4,6 @@
 #include <Messages/CharacterMessages.h>
 #include <animation/ReplayState.h>
 
-TEST_CASE("One decision governs a copy's due non-kill-move paired action", "[copies][replay-state][kill-move]")
-{
-    using namespace ReplayState;
-    struct Row
-    {
-        const char* Name = "";
-        PairInput In{};
-        PairStep Expected = PairStep::kSkip;
-    };
-    constexpr std::array<Row, 8> cRows{{
-        {"victim's half left to attacker's pair here", {.TargetKillMove = true, .PartnerHere = true}, PairStep::kSkip},
-        {"victim's half with no attacker here is taken", {.TargetKillMove = true, .PartnerHere = false}, PairStep::kTake},
-        {"local partner on stream holds the stream off", {.PartnerHere = true, .OnStream = true, .GraphReady = true}, PairStep::kHoldStream},
-        {"local partner waits until graph is ready", {.PartnerHere = true, .GraphReady = false}, PairStep::kWait},
-        {"local pair starts when partner is free", {.PartnerHere = true, .GraphReady = true}, PairStep::kStartPair},
-        {"local pair skipped while partner in kill move", {.PartnerHere = true, .PartnerInKillMove = true, .GraphReady = true}, PairStep::kSkip},
-        {"two copies in a mount pair are taken", {.PartnerHere = true, .PartnerIsCopy = true}, PairStep::kTake},
-        {"local mount pair is taken without StartPair", {.PartnerHere = true, .PartnerIsMount = true, .GraphReady = true}, PairStep::kTake},
-    }};
-    for (const auto& r : cRows)
-    {
-        INFO(r.Name);
-        CHECK(DecidePair(r.In) == r.Expected);
-    }
-}
-
 TEST_CASE("A blocked mark refuses an owner's pair, never a replayed one", "[copies][replay-state][kill-move]")
 {
     CHECK(ReplayState::PairMarkClear(true, false));

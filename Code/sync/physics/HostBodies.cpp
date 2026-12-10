@@ -2,7 +2,7 @@
 
 #include <core/HostRouter.h>
 #include <characters/HostCharacters.h>
-#include <requests/HostBusy.h>
+#include <requests/HostLocks.h>
 #include <physics/HostBodiesGame.h>
 #include <core/HostNetwork.h>
 #include <core/HostPlayers.h>
@@ -30,11 +30,11 @@ bool Apart(const BodyFrame& acA, const BodyFrame& acB) noexcept
 } // namespace
 
 HostBodies::HostBodies(HostRouter& aRouter, HostNetwork& aNetwork, const HostPlayers& acPlayers, const HostCharacters& acCharacters,
-                       const HostBusy& acBusy, const HostBodiesGame& acGame) noexcept
+                       const HostLocks& acLocks, const HostBodiesGame& acGame) noexcept
     : m_network(aNetwork)
     , m_players(acPlayers)
     , m_characters(acCharacters)
-    , m_busy(acBusy)
+    , m_locks(acLocks)
     , m_game(acGame)
 {
     aRouter.On(*this, &HostBodies::OnStates);
@@ -67,7 +67,7 @@ bool HostBodies::MayClaim(const BodyKey& acKey, ConnectionId_t aSender) const no
     // Its owner's ragdoll; a corpse, anyone's to drag (40555 grabs any dead actor); the victim of a kill move the
     // sender started.
     return m_characters.OwnerOf(acKey.Actor) == aSender || (m_game.IsDead && m_game.IsDead(acKey.Actor)) ||
-           m_busy.PartnerOf(acKey.Actor, Payloads::Busy::kKillMove) == aSender;
+           m_locks.PartnerOf(acKey.Actor, Payloads::Lock::kKillMove) == aSender;
 }
 
 bool HostBodies::IsCopy(const BodyKey& acKey) const noexcept

@@ -18,8 +18,8 @@ class IPlayerBridge;
 struct World;
 struct TransportService;
 struct CharacterService;
-struct BusyChangedEvent;
-struct NotifyBusyRefused;
+struct LockChangedEvent;
+struct NotifyLockRefused;
 struct MountEvent;
 struct DismountEvent;
 struct BoardEvent;
@@ -76,8 +76,8 @@ private:
     void KeepMount(uint32_t aFormId) noexcept;
     void ReleaseMount(uint32_t aFormId) noexcept;
     void LeaveBoard() noexcept;
-    void OnBusy(const BusyChangedEvent& acEvent) noexcept;
-    void OnBusyRefused(const NotifyBusyRefused& acMessage) noexcept;
+    void OnLock(const LockChangedEvent& acEvent) noexcept;
+    void OnLockRefused(const NotifyLockRefused& acMessage) noexcept;
     [[nodiscard]] bool MoveMount(uint32_t aMountId, bool aMine, bool aForRide) noexcept;
     std::vector<uint32_t> ApplyRide(uint32_t aId, const std::string& acBytes) noexcept;
     // Our player off a ride the host refused or ended, once its get-on is over.

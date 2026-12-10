@@ -4,7 +4,7 @@
 #include <NoCopyMove.h>
 #include <network/ENetInterface.h>
 
-struct HostBusy;
+struct HostLocks;
 struct HostCharacters;
 struct HostCombatGame;
 struct HostPlayers;
@@ -17,7 +17,7 @@ struct HostCombat
     using ConnectionId_t = Net::ConnectionId_t;
 
     // Registers its rules with aRouter.
-    HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostBusy& aBusy, const HostCombatGame& acGame) noexcept;
+    HostCombat(HostRouter& aRouter, const HostPlayers& acPlayers, const HostCharacters& acCharacters, HostLocks& aLocks, const HostCombatGame& acGame) noexcept;
     ~HostCombat() noexcept = default;
     NO_COPY_MOVE(HostCombat);
 

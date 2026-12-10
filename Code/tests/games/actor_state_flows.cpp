@@ -4,7 +4,7 @@
 #include <core/CopyRecords.h>
 #include <core/SessionIds.h>
 #include <actorstate/ActorStatePart.h>
-#include <properties/BusyService.h>
+#include <properties/LockService.h>
 
 // Actor state as a record part (docs/design/one-simulator.md, piece 2): what an actor's owner set beside its graph
 // reaches its copy whenever that copy appears.
@@ -102,7 +102,7 @@ SCENARIO("A copy's kill move waits for its killer to appear", "[actor-state][kil
     party.As(party.Host(), [&] { REQUIRE(host.PerformAnimation(kMerchant, kill)); });
     uint32_t guardSession = 0;
     party.As(party.Host(), [&] { guardSession = *Utils::GetSessionIdByFormId(kPlacedGuard); });
-    party.Until([&] { return party.Guest().ctx().at<BusyService>().Get(guardSession, Payloads::Busy::kKillMove) != nullptr; },
+    party.Until([&] { return party.Guest().ctx().at<LockService>().Get(guardSession, Payloads::Lock::kKillMove) != nullptr; },
                 "the guest holds Busy(kKillMove)");
     party.Frame();
     const auto& cCopy = guest.Actors.at(kPlacedGuard);
@@ -144,7 +144,7 @@ SCENARIO("A copy in its pair's clip keeps its kill move until its own end, whate
         host.EndKillMove(FakeEngine::kPlayer);
         host.EndKillMove(kPlacedGuard);
     });
-    party.Until([&] { return party.Guest().ctx().at<BusyService>().Get(guardSession, Payloads::Busy::kKillMove) == nullptr; },
+    party.Until([&] { return party.Guest().ctx().at<LockService>().Get(guardSession, Payloads::Lock::kKillMove) == nullptr; },
                 "Busy clears on the guest");
     for (int i = 0; i < 5; ++i)
         party.Frame();

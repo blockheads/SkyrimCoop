@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <vector>
 
-struct HostBusy;
+struct HostLocks;
 struct HostCharacters;
 struct HostNetwork;
 struct HostPlayers;
@@ -40,7 +40,7 @@ struct HostRides
     ~HostRides() noexcept = default;
     NO_COPY_MOVE(HostRides);
 
-    void BindBusy(HostBusy& aBusy) noexcept;
+    void BindLocks(HostLocks& aLocks) noexcept;
 
     // A rider's Ride part (RidePart) names a horse the host gave it a seat on (OnBoard), or none.
     [[nodiscard]] bool RideGranted(uint32_t aRider, const RecordPart& acPart) const noexcept;
@@ -65,6 +65,6 @@ private:
     HostNetwork& m_network;
     const HostPlayers& m_players;
     HostCharacters& m_characters;
-    HostBusy* m_pBusy{};
+    HostLocks* m_pLocks{};
     std::unordered_map<uint32_t, ActorWhereabouts> m_left; // mount -> where its rider's game left it, until its ride ends
 };

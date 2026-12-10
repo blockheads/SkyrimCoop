@@ -3,7 +3,7 @@
 #include <characters/ActorPools.h>
 #include <characters/HostCharacters.h>
 #include <core/HostRouter.h>
-#include <requests/HostBusy.h>
+#include <requests/HostLocks.h>
 #include <Messages/ActorStateMessages.h>
 
 namespace
@@ -15,10 +15,10 @@ void Keep(std::map<uint32_t, float>& aKept, const std::map<uint32_t, float>& acV
 }
 } // namespace
 
-HostValues::HostValues(HostRouter& aRouter, HostCharacters& aCharacters, const HostBusy& acBusy) noexcept
+HostValues::HostValues(HostRouter& aRouter, HostCharacters& aCharacters, const HostLocks& acLocks) noexcept
     : m_router(aRouter)
     , m_characters(aCharacters)
-    , m_busy(acBusy)
+    , m_locks(acLocks)
 {
     using enum HostRouter::Delivery;
     aRouter.Relay<ActorValueChangesRequest, NotifyActorValueChanges>(FromOwner, &ActorValueChangesRequest::Id);
@@ -50,7 +50,7 @@ void HostValues::OnMaxValues(const ActorMaxValueChangesRequest& acRequest, Conne
 
 void HostValues::OnActorKill(const ActorKillRequest& acRequest, ConnectionId_t aSender) const noexcept
 {
-    if (m_busy.PartnerOf(acRequest.Id, Payloads::Busy::kKillMove) != aSender)
+    if (m_locks.PartnerOf(acRequest.Id, Payloads::Lock::kKillMove) != aSender)
     {
         spdlog::debug("HostValues: {:x} sent ActorKillRequest for {:x}, not its kill move starter", aSender, acRequest.Id);
         return;
