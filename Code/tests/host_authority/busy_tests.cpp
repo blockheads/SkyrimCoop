@@ -212,3 +212,24 @@ TEST_CASE("Busy: actor in a hold is refused as busy", "[HostAuthority][busy]")
     CHECK(cRefused[0]->Why == Payloads::Busy::kBusy);
     CHECK(cRefused[0]->Detail == 11);
 }
+
+TEST_CASE("Busy: a game asking for two actors it owns is granted and every game is told", "[HostAuthority][busy]")
+{
+    Session session;
+    const uint32_t cHostPlayer = session.Character(kHost);
+    const uint32_t cHostGuard = session.Character(kHost);
+    session.Outbox.clear();
+
+    session.Receive(kHost, AskBusy(cHostPlayer, cHostGuard, 800, 45));
+    for (const ConnectionId_t cPlayer : {kHost, kPeer, kOtherPeer})
+    {
+        const auto cSet = session.SentTo<NotifyBusy>(cPlayer);
+        REQUIRE(cSet.size() == 1);
+        CHECK(cSet[0]->Kind == Payloads::Busy::kKillMove);
+        CHECK(cSet[0]->Starter == cHostPlayer);
+        CHECK(cSet[0]->Partner == cHostGuard);
+        CHECK(cSet[0]->Tick == 800);
+        CHECK(cSet[0]->Set);
+    }
+    CHECK(session.SentTo<NotifyBusyRefused>(kHost).empty());
+}

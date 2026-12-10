@@ -24,14 +24,14 @@ KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, I
     Listen<ActorLeftKillMoveEvent, &KillMoveService::OnLeft>(m_connections, aDispatcher, this);
 }
 
-// Start: this game's own actor began a kill move pair on a copy (32803 -> 38949).
+// Start: every kill move this game's own actor starts asks for Busy, whoever owns the victim (32803 -> 38949).
 void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
 {
     if (acAction.TargetEventName.empty() || !ReplayState::EntersKillMove(acAction.EventName) || !m_world.GetTransport().IsConnected())
         return;
     const auto cAttackerId = Utils::GetSessionIdByFormId(acAction.ActorId);
     const auto cVictimId = Utils::GetSessionIdByFormId(acAction.TargetId);
-    if (!cAttackerId || !cVictimId || !Own(*cAttackerId) || !Copy(*cVictimId))
+    if (!cAttackerId || !cVictimId || !Own(*cAttackerId))
         return;
     // A second swing in a pair that is already busy: leave it alone.
     if (const Busy* cpBusy = m_busy.Get(*cAttackerId, Payloads::Busy::kKillMove); cpBusy && cpBusy->Starter == *cAttackerId && cpBusy->With == *cVictimId)
@@ -54,10 +54,10 @@ void KillMoveService::OnRefused(const NotifyBusyRefused& acMessage) noexcept
     if (!cAttacker)
         return;
     spdlog::info("Kill move of {:X} on {:X} refused by the host ({}): ended here", acMessage.Starter, acMessage.Partner, acMessage.Why);
-    const auto cVictim = Copy(acMessage.Partner);
-    if (cVictim)
-        m_actorBridge.ActorYieldPair(*cAttacker, cVictim->FormId());
-    if (acMessage.Why == Payloads::Busy::kCannotPair && (!cVictim || !m_actorBridge.IsActorDead(cVictim->FormId())))
+    const uint32_t cVictimForm = Utils::GetFormIdBySessionId(acMessage.Partner);
+    if (cVictimForm && m_actorBridge.ActorExists(cVictimForm))
+        m_actorBridge.ActorYieldPair(*cAttacker, cVictimForm);
+    if (acMessage.Why == Payloads::Busy::kCannotPair && (!cVictimForm || !m_actorBridge.IsActorDead(cVictimForm)))
         if (m_actorBridge.ActorPerformPlainly(*cAttacker, acMessage.Detail))
             spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acMessage.Starter, acMessage.Detail);
 }

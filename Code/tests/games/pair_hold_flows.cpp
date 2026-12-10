@@ -706,3 +706,15 @@ SCENARIO("A watching game plays no pair when the host refuses another guest's ki
     CHECK_FALSE(watcher.Actors.at(attackerOnWatcher).InKillMove);
     CHECK_FALSE(watcher.Actors.at(cGuardOnWatcher).InKillMove);
 }
+
+SCENARIO("A host's kill move on its own guard asks for Busy so both copies enter the kill move on the guest", "[combat][kill-move][busy]")
+{
+    GuardPair pair;
+    pair.party.Until([&] { return PlayerCopy(pair.guest) != 0; }, "the guest has the host's player copy");
+    const uint32_t cHostCopy = PlayerCopy(pair.guest);
+
+    pair.party.As(pair.party.Host(), [&] { REQUIRE(pair.host.PerformAnimation(FakeEngine::kPlayer, KillMoveOn(pair.guard))); });
+    pair.party.Until([&] { return pair.guest.Actors.at(cHostCopy).InKillMove && pair.guest.Actors.at(pair.copy).InKillMove; },
+                     "both copies enter the kill move together on the guest");
+    CHECK(pair.guest.Actors.at(pair.copy).Killer == cHostCopy);
+}
