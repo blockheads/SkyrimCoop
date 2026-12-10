@@ -19,16 +19,20 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   player ([stealth](stealth.md)), wherever the others stand. Unseen, nothing is charged and nobody reacts.
 - **R2. A guard arrests the party.** Every player is stopped and sees the guard's choices; one player's choice
   settles it.
-- **R3. The fine and the stolen goods taken are the chooser's own; jail takes the whole party.**
+- **R3. A fine is the chooser's own.** It comes out of that player's gold, and the stolen goods taken are that
+  player's.
+- **R4. Jail takes the whole party, and costs every player.** Every player's stolen items go to the evidence chest
+  and every player loses skill progress, as Skyrim's sentence does to its player. Nobody escapes alone: the party
+  is kept together, so an escape is the whole party's.
 
 Checked by: the same on every game `GameTests "[world][ownership]"`, `"[world][crime]"`, `HostAuthorityTests
 "[crime]"`, on the duo `guest-trespass-state`, `guest-theft-bounty-message`; R1 `GameTests "[crime][witness]"`,
 `"[theft-warning]"`, `"[crime][pickpocket]"`, `UnitTests "[CrimeRules]"`, on the duo
 `guest-hidden-theft-host-seen`, `guest-theft-aggro`, `guest-pickpockets-lucan`; R2 `GameTests "[crime][dialogue]"`,
 on the duo `guest-guard-arrest-jail`, `host-guard-arrest-jail`, `guest-guard-arrest-resist`; R3 `GameTests
-"[crime]"` (the confiscation), `"[travel][crime]"`, on the duo `guest-guard-arrest-fine`,
-`guest-container-theft-and-fine`, `guest-ivarstead-jail-mouse`. Nothing checks an assault charged, or what a
-sentence does beyond the party arriving and leaving (R3).
+"[crime]"` (the confiscation), on the duo `guest-guard-arrest-fine`, `guest-container-theft-and-fine`; R4
+`GameTests "[travel][crime]"`, on the duo `guest-guard-arrest-jail`, `guest-ivarstead-jail-mouse`. Nothing checks an
+assault charged, or what a sentence costs each player or an escape (R4: only the party arriving and leaving).
 
 ## Engine facts
 
@@ -64,8 +68,3 @@ Not listed: the two warnings Skyrim gives before a seen theft is charged (37556)
 created item's owner being found among loaded actors (41382), a unique owner lost when a clone of it is deleted
 (24683), a faction write raising no event (37686, 37688, 37677) and the prompt's text (24716, `dialogue.md`). Those
 are Skyrim's own behaviour, the base, or constrain how a game is told, not what a player sees.
-
-## Open questions
-
-- **What a sentence costs.** The party goes to jail together; nothing says whether every player loses skill
-  progress and has its items put in the evidence chest, or whether one player may escape alone.
