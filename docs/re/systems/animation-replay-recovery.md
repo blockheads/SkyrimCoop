@@ -2,7 +2,7 @@
 
 > **History (2026-12-10):** Plain action replay, the replay step machine (`ReplayStep.h`, `RunAnimationReplayStep`),
 > refused-action graph recovery (`ReplayGraph::Recover`), and `ActionEvent::GraphState` are deleted. Copies are animated
-> by their owners' graph input streams alone (`docs/design/graph-input-stream.md`); `AnimationSystem` only starts pairs
+> by their owners' graph input streams alone; `AnimationSystem` only starts pairs
 > with this game's own actor (`IAnimationBody::StartPair`) and applies non-graph bookkeeping. `ActionClips::Request`
 > remains for the graph stream's own clip loading. The notes below are kept as history and engine findings.
 
