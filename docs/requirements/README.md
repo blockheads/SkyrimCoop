@@ -16,29 +16,28 @@ A requirement is true of any design. Three tests before writing one:
   is a decision (D) or a fault, not a requirement.
 - It belongs to this feature. "The body lies alike on every game" is physics, whatever dropped the body.
 
-## The four parts of a feature file
+## A feature file
 
-1. **Requirements (R).** What a player sees or what must hold, in the glossary's words, each one checkable. No
-   mechanism: "the victim dies once, at the blow, on every game", never "the lock carries the action".
-2. **Engine facts (E).** What Skyrim does that the design cannot change, each with its function id and how it is
+Two parts, and nothing about how the mod is built today: no decisions, no messages, no faults of the current design.
+That knowledge stays where it is (the code, its tests, `docs/re/systems/`); a file here has to read the same after a
+rewrite.
+
+1. **Requirements (R).** What a player sees or what must hold, each one checkable, then one line naming what checks
+   them: the fast tests' tag and the duo scenarios, by name only. A requirement nothing checks is marked
+   **untested**; a duo scenario alone is a baseline, not proof.
+2. **Engine facts (E).** What Skyrim does that no design can change, each with its function id and how it is
    known: **read** (the code in IDA, with the date) or **measured** (seen on the duo, with the scenario). A sentence
-   with "cannot" or "has to" in it is a conclusion of ours: it goes under decisions unless the code read says so.
-   Skyrim's own behaviour that constrains no choice of ours is the base, not a fact to list.
-3. **Who decides, and what crosses.** Which game has the say for each part, and what has to travel between games,
-   named by kind (`docs/design/sync-kinds.md`: existence, property, stream, event, request, lock).
-4. **Today's decisions (D).** How the current code meets the requirements where there was a choice. Free to change;
-   listed so a rewrite drops them on purpose, not by accident.
+   with "cannot" or "has to" in it is a conclusion of ours and does not belong, unless the code read says so.
+   Skyrim's own behaviour that constrains no choice is the base, not a fact to list.
 
-Each R and E names its evidence: the fast test (`GameTests`, `UnitTests`, `HostAuthorityTests`) or the duo scenario
-that states it. An R with no fast test is marked **untested**; a duo scenario alone is a baseline, not proof.
+The project's standing constraints (the host's game is the only authority, no server, both runtimes) are in
+`CLAUDE.md` and are not repeated per feature.
 
 ## How a file is extracted
 
 - The test names and the scenarios' `DOC` lines are the raw statements. Most describe mechanism: about four in five
-  fold into a requirement or become a D.
-- A statement that names a message, a component or a service is never an R.
-- An odd branch in the code with no test and no note is listed under **Unexplained** with its file and line: either
-  an engine fact nobody wrote down, or dead weight.
+  fold into a requirement or are dropped.
+- A statement that names a message, a component or a service is never a requirement.
 
 ## Inventory
 
