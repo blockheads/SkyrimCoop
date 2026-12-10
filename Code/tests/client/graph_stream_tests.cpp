@@ -589,7 +589,6 @@ TEST_CASE("An owner in a pair is recorded on, and gives no point until it is out
     streams.OnUpdated(0x50, graph.Vars);
     (void)streams.TakeOps();
     CHECK(streams.HoldPointsWhile(0x50, true));
-    CHECK_FALSE(streams.Streaming(0x50)); // a copy held off its stream plays its actions: they carry its graph state
     streams.OnEvent(0x50, 2, 3, graph.Vars, graph.Seed);
     streams.OnUpdate(0x50, 2, 0.016f, graph.Vars, graph.Seed);
     streams.OnPick(0x50, 100, 0); // its clip waits at the mark (63050)
@@ -604,7 +603,6 @@ TEST_CASE("An owner in a pair is recorded on, and gives no point until it is out
     streams.WantPoint(0x50);
     CHECK_FALSE(streams.PointWanted(0x50)); // kept for after the pair
     CHECK_FALSE(streams.HoldPointsWhile(0x50, false));
-    CHECK(streams.Streaming(0x50));
     CHECK(streams.PointWanted(0x50));
 }
 

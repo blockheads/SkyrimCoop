@@ -181,9 +181,6 @@ struct GraphStreams
         uint64_t Count = 0;
         uint64_t LastTick = 0;
     };
-    // Recorded and not on its own body: its copies' graphs take its stream alone, so its movement carries no graph
-    // variables and it sends no graph points.
-    [[nodiscard]] bool Streaming(uint32_t aFormId) const;
     void OnEvent(uint32_t aFormId, uint64_t aTick, uint16_t aEventId, std::span<const uint32_t> aWords,
                  const GraphSeed& acSeed);
     void OnClips(uint32_t aFormId, uint64_t aTick, uint8_t aSet, uint16_t aEventId);

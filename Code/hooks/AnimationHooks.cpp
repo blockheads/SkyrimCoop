@@ -125,12 +125,6 @@ struct PerformAction : Hooks::Detour<38949>
         }
         return res;
     }
-
-    // Skyrim's own action, past this hook: not captured or sent (ActorMediator::PerformAction, a replay's).
-    static uint8_t Plain(ActorMediator* apThis, TESActionData* apAction)
-    {
-        return Real(apThis, apAction);
-    }
 };
 
 // bhkCharacterController::TryMoveTo 78260, the sweep a pair starts with (32792): each game judges it on its own positions,
@@ -176,11 +170,6 @@ Hooks::Initializer s_animationHook(
         Hooks::Install<TryMoveTo>();
     });
 } // namespace
-
-bool ActorActions::Perform(TESActionData* apAction) noexcept
-{
-    return ::PerformAction::Plain(ActorMediator::Get(), apAction) != 0;
-}
 
 bool ActorActions::Force(TESActionData* apAction) noexcept
 {

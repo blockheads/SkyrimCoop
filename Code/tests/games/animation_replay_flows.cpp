@@ -1112,7 +1112,7 @@ TEST_CASE("A streamed owner's action carries no graph state, and its copy still 
     const uint32_t cCopy = OneCopy(party, guest, 0x13487, "the copy appears");
     party.Until([&] { return party.Guest().GetGraphStreams().OnStream(cCopy); }, "the copy is on its owner's stream");
     party.As(party.Host(), [&] {
-        REQUIRE(party.Host().GetGraphStreams().Streaming(npc));
+        REQUIRE(party.Host().GetGraphStreams().Recording(npc));
         ActionEvent sit;
         sit.ActionId = 0x13031;
         sit.EventName = "sitEnter";
