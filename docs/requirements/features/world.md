@@ -25,8 +25,8 @@ Checked by: the same on every game `GameTests "[world]"`, `"[world][quests]"`, `
 `HostAuthorityTests "[WorldState]"`, on the duo `quest-stage-reaches-guest`, `quest-roles-match-host`,
 `guest-pulls-lever-furniture`, `world-changes-reach-guest`; arriving later on the duo `late-join-gets-quests`,
 `late-join-gets-ring-pose`; once `GameTests "[objects]"`, on the duo `death-stage-runs-once`,
-`guest-spawns-no-critters`; R1 `GameTests "[traps]"`, `"[questions][sight]"`, on the duo `spike-wall-hurts-both`,
-`scythes-hurt-both`, `guest-reads-word-wall`. Nothing checks a quest completing or failing on a guest, a pull
+`guest-spawns-no-critters`; R1 `GameTests "[traps]"`, `"[questions][sight]"`, on the duo `spike_wall_hurts_both`,
+`scythes_hurt_both`, `guest-reads-word-wall`. Nothing checks a quest completing or failing on a guest, a pull
 chain, an ore vein, or a plant Skyrim resets.
 
 ## Engine facts
