@@ -34,8 +34,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **Its trade opens for the player who picked the line** ([each player's own](../party/each-players-own.md) R8), and
   may wait for the host's game ([own game first](../general/own-game-first.md) R2).
 - **Its pack is a container like any other** ([items](items.md) R1, [each player's own](../party/each-players-own.md)
-  R3): what a player takes from it is that player's alone and leaves the follower once; what one player gave it,
-  another can take.
+  R3): any number of players are in it at once, as at a chest; what a player takes from it is that player's alone
+  and leaves the follower once; what one player gave it, another can take.
 - **Arriving, it is there at once and pushes nobody** ([movement](movement.md) R1,
   [between players](../party/between-players.md) R5): a follower that lands on the players' spot is passed through
   until it has stepped off.
@@ -46,7 +46,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 every follower and animal the party has, by itself: none counts them, and none depends on there being one.
 
 - **R1. A follower is every player's to command.** Any player may talk to it, tell it to wait or to follow, trade
-  with it and send it home, whoever recruited it and whomever it follows. Nobody needs another player's leave.
+  with it and send it home, whoever recruited it and whomever it follows. Nobody needs another player's leave. Sent
+  home by any player, it is dismissed for the whole party.
 - **R2. It follows the player who last told it to.** Recruiting it or telling it to follow makes it that player's.
   Nothing else does: not a trade, an errand or another player's order to wait. Told to wait, it follows nobody until
   a player tells it to follow. Each follower and each animal has its own player.
@@ -85,8 +86,7 @@ Nothing checks: a player asking with no place free, more than one follower at on
 or a housecarl, or the fee split among the players; the nearest player before the host's; anything with a third player
 on the duo; a dismissal by a player it does not follow, or an errand ("I need you to do something") from anyone (R1);
 a follower sneaking with a guest, or whom it fights for; a fast travel, a carriage, a script's move or a follower told
-to wait when the party travels, and no fast test has a follower travel (R4). The fast test has two players in the
-follower's pack at once, where [own game first](../general/own-game-first.md) has the second refused (Open questions).
+to wait when the party travels, and no fast test has a follower travel (R4).
 Open in `docs/bugs.md`: after a load door the follower was once not following its player within 15 s (1 of 5 runs of
 `follower-travels-with-anchor`).
 
@@ -134,11 +134,3 @@ changes made outside it ([items](items.md)'s E8); the party's one map marker
 ([the party's](../party/the-partys.md)'s E7). Left out as not read: how Skyrim refuses its player a second follower,
 whom a teammate fights for, and how the map and the compass draw a marker (`MapMenu::RefreshMarkers` 53111 and
 `Compass::Update` 51668 are only named in `docs/re/ENGINE_REFERENCE.md`).
-
-## Open questions
-
-- **One at a time in its pack?** The fast test has two players in the follower's inventory at once, as at a chest
-  ([items](items.md) R1); [own game first](../general/own-game-first.md) has the second refused with a word in the
-  chat. Which is wanted?
-- **Sending it home.** May any player dismiss the party's follower, as R1 has it from the lines every player is
-  offered, or only the player it follows? Only that player's dismissal is checked.

@@ -78,7 +78,7 @@ file named owns each.
 - **A seat behind another rider** ([mounts](../features/mounts.md) R2): seated once the host's game agrees; refused,
   the player stays standing.
 - **A follower's trade** ([followers](../features/followers.md)): its menu opens once the host's game has opened the
-  trade for this player. Whether a second player may trade meanwhile is asked there.
+  trade for this player. Another player trading meanwhile is no bar: its pack is used like a chest.
 - **A wait or a sleep** ([travel](../features/travel.md) R4): the party's together. The hours pass once every game is
   ready, the host's player waiting like the rest.
 - **A guest's own save or load** does not wait: it is refused at once and says why
@@ -165,8 +165,7 @@ jump or grab and looks at that player's game, and nothing compares a press's del
 (`press_to_motion` measures it by hand, E1); nothing checks that a door opens at once for the player who opened it
 (the flows wait only for the host's). For R2, that the player keeps its controls while it waits; how long a wait lasts
 or what shows during it (the ride and conversation flows delay the answer to see who is first, not what the one
-waiting sees); a word to the player who reached second for an item, a horse or a kill move; and whether a follower's
-trade is one player's at a time (a survey note says refused, a fast test has two trade at once). For R3, a block or a
+waiting sees); a word to the player who reached second for an item, a horse or a kill move. For R3, a block or a
 dodge, by anyone against anything; a miss (a blow that reached on one game and not on the other); an NPC's swing that
 reached a player on the host's game alone, on the duo; a hit the host's game would refuse after the player saw it
 land; and for what the world does to a player with no actor behind it the checks go both ways: a trap's touch and a
