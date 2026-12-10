@@ -34,8 +34,9 @@ again, a dead player standing up); and every game at once, when the host loads a
   ([actors](../features/actors.md) R1).
 
 Checked by: R1 for a player joining or joining again `GameTests "[copies]"` (the joining flows),
-`"[copies][session]"`, `"[equipment]"` (the two joining flows), `"[items]"` (a second guest), `"[world]"` (the join and the away flows),
-`"[world][join]"`, `"[join][save-sync]"`, `"[shared][join]"`, `"[join][party-items]"`, `"[join][dragonborn]"`,
+`"[copies][session]"`, `"[equipment]"` (the two joining flows), `"[items]"` (a second guest), `"[world]"` (the join
+and the away flows), `"[world][join]"`, `"[join][save-sync]"`, `"[shared][join]"`, `"[join][party-items]"`,
+`"[join][dragonborn]"`,
 `"[join][dragonborn][story-spells]"`, `"[items][potions]"`, `"[perks][values]"`,
 `"[values][fortified-pools][fortified-record]"`, `"[physics][corpse-rest][ragdoll-part]"`, `"[traps][motion]"`,
 `HostAuthorityTests "[Join]"`, `"[WorldState]"`, `"[Characters]"`, `"[Time]"`, `"[Weather]"`, `"[Player]"`,
@@ -100,17 +101,18 @@ stated in a note that does not say how. Only what makes arriving differ from hav
   finished (35567). *Read (IDA, 1.7.104, 2026-11-23, `save-game.md`, "Inside a load").*
 - **E2. A quest's state taken from a save is fields, and nothing runs.** `TESQuest::LoadGame` 25030 writes each
   stage's done bit, the current stage, each objective's state, the quest's flags and its aliases: no event, journal
-  entry or message. Setting a stage (`TESQuest::SetStage` 25004) does all of those, in the game that sets it
+  entry or notice. Setting a stage (`TESQuest::SetStage` 25004) does all of those, in the game that sets it
   ([world](../features/world.md)'s E4). *Read (IDA, 1.6.1170, 2026-10-20, `quest-apply.md`).*
 - **E3. A game sets a cell up by itself as it loads it.** It takes back the changes it stored when the cell
   unloaded (`StoreChangesOnUnload` 35570, `LoadStoredChanges` 35569), sends `TESCellFullyLoadedEvent` once per load
   (19146), on which the script machine walks the cell's references for `OnCellLoad` (53964), and its player's
   arrival in a new place queues a story event of its own (`PlayerCharacter::SetParentCell`, 32359). *35570 and
-  35569 read (IDA, 1.6.1170, 2026-10-20, `form-state.md`); 19146 and 53964 read (the same note, date not recorded); the arrival read
-  (IDA, 1.6.1170, 2026-10-27 and 2026-10-28, `story-manager.md`).* Scripts' `OnLoad` and the engine's cell jobs set
-  locks as it loads. *Stated in `guest-world-events.md`, not said how; measured 2026-10-21: one game's cell loads
-  made 25 lock changes no player made.* What it rolls then is [actors](../features/actors.md)' E1 and
-  [items](../features/items.md)' E1; the quests an arrival starts, world's E5.
+  35569 read (IDA, 1.6.1170, 2026-10-20, `form-state.md`); 19146 and 53964 read (the same note, date not
+  recorded); the arrival read (IDA, 1.6.1170, 2026-10-27 and 2026-10-28, `story-manager.md`).* Scripts' `OnLoad`
+  and the engine's cell jobs set locks as it loads. *Stated in `guest-world-events.md`, not said how; measured
+  2026-10-21: one game's cell loads made 25 lock changes no player made.* What it rolls then is
+  [actors](../features/actors.md)' E1 and [items](../features/items.md)' E1; the quests an arrival starts, world's
+  E5.
 - **E4. A build of 3D starts from what the reference records, with no motion.** `TESObjectREFR::Load3D` 19727 is
   what a cell's attach, an enable and a move all load through, and it gives a deleted or disabled reference none.
   An actor's makes a new head and fills its hands by the worn marks (actors' E4, E5). A door's or a lid's poses it
