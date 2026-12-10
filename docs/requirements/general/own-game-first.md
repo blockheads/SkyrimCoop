@@ -15,7 +15,8 @@ the host's player as for a guest's (R6).
   letting go of an object; a door, a plain lever, a lock being picked; a drop; a kill move; getting on a free
   horse; its own menus and what it does in them with what it carries (wearing, drinking, buying, selling). Each
   starts on the frame it would with nobody else playing, whatever the connection. No other game is waited for, and
-  the player is never held still, slowed or left without its controls for one.
+  the player is never held still, slowed or left without its controls for one. The party's own moments are the
+  exception: a travel, a wait or a sleep, and time slowed for all ([travel](../features/travel.md) R1, R4, R6).
 - **R2. Only what the shared world has to give may wait for the host's game.** A thing taken out of the world or put
   into it (from a chest, a body or a pocket, off the ground), a conversation and each line said in it, what a script
   does at a pull or a press, a place beside another player (a seat behind a rider), a wait or a sleep. While it
@@ -42,15 +43,15 @@ the host's player as for a guest's (R6).
   other's deed happens not at all ([once](once.md) R5): no item, no line, no price paid. If it had already begun on
   its own game (R1), it ends the way Skyrim itself ends such a thing (the pair breaks and the swing goes on as a
   plain one; the rider gets on, then off) and leaves the player standing, in control and with its menu usable.
-- **R5. As in single player: nothing is taken back in front of the player.** An object a player moves goes as far,
-  as fast and for as long as with nobody else playing; nothing jumps in a frame, shakes or moves untouched, and
-  what rests stays at rest. The measure is a game with no session, not the other player's game. What its own action
-  did stays done: an object is not put back or pulled elsewhere, a thing let go does not jump in flight or after it
-  lands, a hit it saw land is not unmade, what it carries is not taken out of its hands, and its character is never
-  moved, turned or snapped to a place by another game. Only two things undo what a player saw: a deed that had begun
-  at once and could not happen (another player was first, or the host's game cannot do it: a victim that cannot be
-  paired, a place where an item cannot lie), which ends as R4 says; and what the host's game then does to the world
-  for its own reasons.
+- **R5. As in single player: nothing is taken back in front of the player.** An object a player moves goes as far, as
+  fast and for as long as with nobody else playing; nothing jumps in a frame, shakes or moves untouched, and what
+  rests stays at rest. The measure is a game with no session, not the other player's game. What its own action did
+  stays done: an object is not put back or pulled elsewhere, a thing let go does not jump in flight or after it lands,
+  a hit it saw land is not unmade, what it carries is not taken out of its hands, and its character is never moved,
+  turned or snapped to a place by another game, but for the party's travel ([travel](../features/travel.md) R1 to R3).
+  Only two things undo what a player saw: a deed that had begun at once and could not happen (another player was
+  first, or the host's game cannot do it: a victim that cannot be paired, a place where an item cannot lie), which
+  ends as R4 says; and what the host's game then does to the world for its own reasons.
 - **R6. The host's player is a player like any other.** It is held to R1 to R5 as a guest's is, and in anything two
   players contest its action counts no more and no sooner: an NPC weighs its blows as it weighs a guest's, it
   cannot take what a guest holds, and reaching second for an item, a horse or a line it loses. What outranks a
@@ -78,8 +79,8 @@ file named owns each.
   stays standing.
 - **A follower's trade** (followers, not written yet): its menu opens once the trade is this player's; while another
   player trades, the chat says so.
-- **A wait or a sleep** (travel, not written yet): the party's together. The hours pass once every game is ready,
-  the host's player waiting like the rest.
+- **A wait or a sleep** ([travel](../features/travel.md) R4): the party's together. The hours pass once every game is
+  ready, the host's player waiting like the rest.
 - **A guest's own save or load** does not wait: it is refused at once and says why
   ([session](../features/session.md) R3).
 

@@ -63,7 +63,7 @@ Status: `done`, `todo`.
 - [world.md](features/world.md): quests, scripts, the world's objects. `done`
 - [dialogue.md](features/dialogue.md): talking to NPCs. `done`
 - [head-tracking.md](features/head-tracking.md): where an actor looks. `done`
-- travel.md: load doors, fast travel, the party kept together, time, waiting, weather. `todo`
+- [travel.md](features/travel.md): load doors, fast travel, the party kept together, time, waiting, menus. `done`
 - mounts.md: riding, a second rider. `todo`
 - followers.md: followers, markers. `todo`
 - tools.md: chat, shared settings, dev commands. `todo`
@@ -106,12 +106,6 @@ Found while extracting another feature; each goes into its own file when that is
   2026-12-10). It follows the player who recruited it: it falls back to the host when that player leaves and is
   that player's again on its return, and it follows a living player while that player is dead. A follower's trade
   opens for the player who asked. Each player is named on the others' maps, and its marker goes when it leaves.
-- **Travel:** the party stays together: a player who joins or strays is brought to it. The date, the hour, the weather
-  and slowed time are the same on every game, also for a joiner. An arriving player is put on a clear floor beside the
-  party, moving nobody. A dead player goes along with the party's travel and stays dead. An open menu (inventory, a
-  book, barter, a lock) does not stop the world for the others. A load door takes through the player who used it and
-  never another player's character; any player's sleep is the party's rest to the story. A fine's release and a jail
-  sentence are travel the whole party makes. A conversation ends on every game when the party travels.
 - **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands. A rider is
   where its mount carries it. A summoned horse is ridden like any other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's

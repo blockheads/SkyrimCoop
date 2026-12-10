@@ -99,7 +99,8 @@ for each player. The file named owns the kind.
   own action: once, on that player's screen ([each player's own](../party/each-players-own.md) R8).
 - **A crime charged:** once in the world. One bounty for the party, said once on every game; a fine or a sentence
   is carried out one time ([crime](../features/crime.md), [the party's](../party/the-partys.md) R6).
-- **Time passed by a wait, a sleep or a fast travel:** passes one time for the party (travel, not yet written).
+- **Time passed by a wait, a sleep or a fast travel:** passes one time for the party
+  ([travel](../features/travel.md) R1, R4).
 - **A sound:** no file says. A line's voice is the line's; for the rest see the open questions.
 
 Checked by: R1 for a blow `GameTests "[friendly-fire]"` (a sword, an explosion and a reflection, each landing once),
