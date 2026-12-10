@@ -2,14 +2,16 @@
 
 What Havok simulates that players see or touch: loose objects, and the ragdolls of knocked-down and dead actors.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Where each loose object lies,** and how it faces, once nothing moves it; whatever moved it (a player, an NPC, a
-  spell, a trap, a script, its own fall).
+  spell, a trap, a script, its own fall). Whether that holds for an object no player has touched is an open
+  question in [the same on every game](../general/same-on-every-game.md).
 - **How a body lies,** dead or knocked down, bone by bone.
+- **One player moves an object at a time** ([own game first](../general/own-game-first.md) R4): from a player's push,
+  grab or drag until the object has come to rest, nobody else can take it or push it; at rest it is anyone's again.
 
 ## Requirements
 
@@ -17,8 +19,6 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. In motion, everything is seen moving on every game,** however far its player is from it: an object knocked
   or carried, a body falling, dragged or getting up, bone by bone. Never past where it ends and never back.
-- **R2. One player moves an object at a time.** From a player's push, grab or drag until the object has come to
-  rest, nobody else can take it or push it; at rest it is anyone's again.
 
 Checked by: the same on every game `GameTests "[physics]"`, `"[mover]"`, `"[corpse-rest]"`, `"[still]"`,
 `"[placed]"`, `"[held-knock-rest]"`, `HostAuthorityTests "[Physics]"`, `UnitTests "[physics]"`, on the duo
@@ -26,8 +26,9 @@ Checked by: the same on every game `GameTests "[physics]"`, `"[mover]"`, `"[corp
 `guest-swing-moves-host`, `knockdown-front-and-back`, `revived-guest-gets-up`; arriving later `GameTests
 "[corpse-rest]"` and `"[placed]"` (one flow each), `"[traps][motion][load]"`, no duo scenario; R1 `UnitTests
 "[watcher]"`, `GameTests "[rising]"`, `"[corpse-drag]"`, on the duo `guest-throw-lands-where-thrown`,
-`guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; R2 on the duo `host-cannot-take-guest-hold`. Nothing
-checks R2 for a pushed object that is still moving.
+`guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; one mover on the duo `host-cannot-take-guest-hold`. Nothing
+checks one mover for a pushed object that is still moving, and one `GameTests "[physics][mover]"` flow goes against
+it: the last toucher takes a plate another player's bucket is still moving.
 
 ## Engine facts
 

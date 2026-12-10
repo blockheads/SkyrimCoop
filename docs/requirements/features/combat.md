@@ -2,33 +2,34 @@
 
 Hits and what they do: who is hit, what it costs them, who an NPC fights, and what a fight shows and earns each player.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **An actor's values and its state in a fight** are listed in [actors](actors.md).
 - **A shot in flight:** every game sees it fly and its victim react.
+- **A blow lands as the player it concerns saw it** ([own game first](../general/own-game-first.md) R3): a player's
+  swing, shot or spell hits what it hit on that player's own game; a blow at a player lands if it reached that player
+  there.
+- **A hit is one hit** ([once](../general/once.md)): the victim loses one hit's damage, reacts once (a stagger, a
+  recoil) and its scripts hear one hit, from the actor who struck.
+- **Every player is in combat while any is** ([the party's](../party/the-partys.md) R7).
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A blow lands by the view of the player it concerns.** A player's swing, shot or spell hits what it hit on
-  that player's own game; a blow at a player (an NPC's swing, a trap) lands if it reached that player on its own
-  game.
-- **R2. A hit is one hit.** The victim loses one hit's damage, reacts once (a stagger, a recoil) and its scripts
-  hear one hit, from the actor who struck.
-- **R3. An NPC goes for the player who hurt it most, then the nearest.**
-- **R4. A player in combat sees it as Skyrim shows it:** the enemies' red dots on the compass, the music, no waiting
-  or fast travel.
+- **R1. An NPC goes for the player who hurt it most, then the nearest.**
+- **R2. A player in combat sees it as Skyrim shows it:** on the compass the red dot of each enemy that is after it,
+  the music, no waiting or fast travel.
 
-Checked by: R1 `UnitTests "[HitRules]"`, `GameTests "[combat]"`, on the duo `client-melee-kill-credit`,
-`flames-client-hits-host-npc`; R2 `GameTests "[friendly-fire]"`, `"[melee-stagger]"`, `HostAuthorityTests
-"[Values]"`, `"[Combat]"`, on the duo `friendly-fire-guest-lands-once`, `friendly-fire-host-lands-once`,
-`melee-bash-staggers-hosts-victim`, `storm-call-bolts-reach-guest`; R3 `GameTests "[party-aggro]"`, `UnitTests
-"[party-aggro]"`, on the duo `party-aggro-host-first`; R4 `GameTests "[compass]"`, on the duo
-`compass-enemies-on-guest`. Nothing checks the combat music or the refused wait and fast travel on a guest (R4).
+Checked by: a blow as its player saw it `UnitTests "[HitRules]"`, `GameTests "[combat]"`, on the duo
+`client-melee-kill-credit`, `flames-client-hits-host-npc`; a hit is one hit `GameTests "[friendly-fire]"`,
+`"[melee-stagger]"`, `HostAuthorityTests "[Values]"`, `"[Combat]"`, on the duo `friendly-fire-guest-lands-once`,
+`friendly-fire-host-lands-once`, `melee-bash-staggers-hosts-victim`, `storm-call-bolts-reach-guest`; R1 `GameTests
+"[party-aggro]"`, `UnitTests "[party-aggro]"`, on the duo `party-aggro-host-first`; R2 `GameTests "[compass]"`, on the
+duo `compass-enemies-on-guest`. Nothing checks the combat music or the refused wait and fast travel on a guest (R2),
+or a player far from the fight being in combat.
 
 ## Engine facts
 

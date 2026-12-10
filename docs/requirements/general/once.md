@@ -64,7 +64,7 @@ for each player. The file named owns the kind.
 
 - **A blow** (a swing, a shot, a bash, a spell's or a trap's hit): once in the world. One hit's damage, one
   reaction, one hit heard by the victim's scripts, from the actor who struck; every game shows that one blow
-  ([combat](../features/combat.md) R2, [between players](../party/between-players.md) R1).
+  ([combat](../features/combat.md), [between players](../party/between-players.md) R1).
 - **A cast:** one cast on every game, with one projectile or blast, paid for once by its caster; each bolt or jet of
   a spell that goes on is its own ([magic](../features/magic.md)).
 - **A one-shot visual** (a flash, a shader that plays and ends): once on each game, each time
@@ -93,7 +93,7 @@ for each player. The file named owns the kind.
 - **A spoken line:** said once in the world (its script, what it costs and what it sets, one time, its picker's);
   heard once on each game ([dialogue](../features/dialogue.md)).
 - **A trap firing:** once in the world each time it is set off, seen on every game; its hit is one blow
-  ([world](../features/world.md) R1).
+  ([world](../features/world.md)).
 - **The story's notice, box or fade:** once on each screen, and a box is answered one time
   ([world](../features/world.md), [who the player is](../party/who-the-player-is.md) R7). A notice about a player's
   own action: once, on that player's screen ([each player's own](../party/each-players-own.md) R8).
@@ -191,16 +191,5 @@ sound and in which game, and whether a stage set a second time does its work aga
 
 - **Sound.** Is a sound an event every game hears once (a blow's impact, a door, a trap's clank, a shout), or each
   game's own? No file names it and no comparison hears it.
-- **What a mod hears.** Must every game raise each engine event once (a hit's, a death's, a quest's stop) for the
-  plugins and scripts listening there, or only show its effect? `docs/bugs.md` has a quest's stop that a plugin on
-  a guest's game can miss. [World](../features/world.md) asks the same of quests.
-- **A deed refused after its player saw it begin.** A player's own game answers at once
-  ([own game first](own-game-first.md)), so the loser of two may see its deed start (on the horse, then off). May
-  it, or must a deed that will not happen never show? And is the player told why?
 - **Two killing blows at once.** One death, but whose kill is it, and does the second blow still earn its player
   experience and a hit's script event?
-- **While a connection is out.** A drop that comes back within moments is not a leave
-  ([session](../features/session.md) R5). Does what the player did meanwhile count once it is back, or is it undone
-  on its game? And how much of a leaver's last moments may be lost (asked in session too)?
-- **Two players at one thing** (a lever, a lock, a puzzle): R5 only says that where one deed can happen, one does.
-  Whether both may is [world](../features/world.md)'s open question.

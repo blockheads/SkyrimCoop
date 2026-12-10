@@ -24,7 +24,8 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   player's to spend: the word it unlocks is unlocked for the spender alone.
 - **R5. What it earns by its own doing.** The skill experience of a player's own use of a skill (a blow, a cast, a
   persuasion, a trainer's lesson), and the levels it brings, are that player's and nobody else's. A kill is the
-  killer's: every game, the story and scripts name the player who struck the last blow.
+  killer's, the player who struck the last blow: every game names it, and so do the scripts the death runs
+  ([who the player is](who-the-player-is.md) R2).
 - **R6. What it takes on.** A potion drunk, a poison, a disease, a shrine's blessing, a standing stone, vampirism
   with its hunger, a beast form, a power's cooldown: only that character changes. The others see the change (a
   vampire's face, a werewolf) and are not changed by it.

@@ -3,14 +3,14 @@
 How an actor's body looks and moves on the games that do not own it: its idles, steps and turns, its hands, attacks,
 furniture, get-ups and dying.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Every animation an actor plays,** whatever started it (a player's keys, its AI, a script, a furniture): the same
   animation, whole, with the prop in its hand and the furniture it works, and where Skyrim picks one at random, the
   same pick.
+- **Two actors in a paired animation stay in step with each other** ([close enough](../general/close-enough.md) R6).
 
 ## Requirements
 
@@ -19,8 +19,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R1. For whoever is looking.** An actor animates on a game whose player sees it, whether or not its owner's
   player does. An actor nobody looks at need not animate.
 - **R2. A player is shown in third person,** whatever view it plays in.
-- **R3. In step with its owner.** Animations start, change and end in the owner's order. Two actors in a paired
-  animation stay in step with each other.
+- **R3. In step with its owner.** Animations start, change and end in the owner's order.
 - **R4. Fitting its movement.** It steps as far as it travels and acts where it stood: no sliding, no walking on the
   spot.
 
@@ -66,8 +65,9 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   38054 then runs its graph (its events fire) and no pose is written. *Read 2026-11-05 (IDA, 1.7.104); measured the
   same day (duo, Riverwood: a culled NPC ran 1,234 units with its feet still).*
 - **E9. Props are the graph's output.** A clip's `AnimObjLoad` and `AnimObjDraw` events load and show an idle's prop
-  (handler 42888 calls 43571, handler 42889 calls 43572); a loaded save shows them with no event (43580). *Read 2026-11-16 (IDA, 1.7.104).*
-  Some idles raise them only as the idle starts. *Measured (duo trace, Riverwood, 2026-11-16).*
+  (handler 42888 calls 43571, handler 42889 calls 43572); a loaded save shows them with no event (43580). *Read
+  2026-11-16 (IDA, 1.7.104).* Some idles raise them only as the idle starts. *Measured (duo trace, Riverwood,
+  2026-11-16).*
 - **E10. A furniture's own graph hears its user's graph events** from the moment `AIProcess::SetSitSleepState` 39912
   makes it a dependent of the actor's graphs (63364, passed on by 63372) until the actor leaves (63366). *Read and
   measured 2026-11-22 (IDA, 1.7.104; Riverwood's sawmill on the duo).*

@@ -154,9 +154,6 @@ conversation that was under way at the save.
 - **Something caught in motion.** A door swinging, a body falling, an object in the air, a shot in flight, a kill
   move or a get-up half played: at the point it has reached, or at its end, as Skyrim poses a loaded door (E4)? And
   what can only be entered at its start (a spoken line, a sound, music): the rest of it, or nothing?
-- **What was handed out once before the arriver came** (a key, a gift, a reward's levels, gold): asked in
-  [the party's](../party/the-partys.md). The sources settle only that the arriver has what the party holds now: the
-  quests, the items a quest holds, the words, the story's spells, the bounty, the marker.
 - **A join as a deed.** Does a player arriving where the party already stands count as the player reaching that
   place ([who the player is](../party/who-the-player-is.md) R1), or does a join count for nothing in the story?
 - **What a guest did while its connection was down** (an item taken, an NPC struck, a door opened on its own game):

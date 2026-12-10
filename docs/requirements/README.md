@@ -79,7 +79,8 @@ A file or a requirement marked **new** is wanted and not in today's mod: nothing
 
 A feature file has up to five parts:
 
-1. **The same on every game.** The list of what the general rules cover for this feature.
+1. **From the general rules.** The list of what the general rules and the party already say that applies to this
+   feature, each with a pointer to the rule. Said there, not again here.
 2. **Requirements (R).** Only what this feature adds beyond the general rules and the party.
 3. **Checked by.** The fast tests' tags and the duo scenarios, by name only, for the list and for each R. A duo
    scenario alone is a baseline, not proof; what nothing checks is said.
@@ -109,11 +110,11 @@ Found while extracting another feature; each goes into its own file when that is
   that player's again on its return, and it follows a living player while that player is dead. A follower's trade
   opens for the player who asked. Each player is named on the others' maps, and its marker goes when it leaves.
 - **Travel:** the party stays together: a player who joins or strays is brought to it. The date, the hour, the weather
-  and slowed time are the same on every game, also for a joiner. An arriving player is put on a clear floor beside the party, moving nobody. A dead player
-  goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop
-  the world for the others. A load door takes through the player who used it and never another player's character;
-  any player's sleep is the party's rest to the story. A fine's release and a jail sentence are travel the whole
-  party makes. A conversation ends on every game when the party travels.
+  and slowed time are the same on every game, also for a joiner. An arriving player is put on a clear floor beside the
+  party, moving nobody. A dead player goes along with the party's travel and stays dead. An open menu (inventory, a
+  book, barter, a lock) does not stop the world for the others. A load door takes through the player who used it and
+  never another player's character; any player's sleep is the party's rest to the story. A fine's release and a jail
+  sentence are travel the whole party makes. A conversation ends on every game when the party travels.
 - **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands. A rider is
   where its mount carries it. A summoned horse is ridden like any other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's

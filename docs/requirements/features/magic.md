@@ -3,10 +3,9 @@
 Spells, shouts, powers, staves, scrolls, potions and enchantments: what a cast shows and does on the other games, the
 effects an actor carries, whose a summon is, and what of a player's magic is its own or the party's.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **A cast under way:** its projectile, beam, area or blast flies from the same place the same way, whoever casts
   it (a player, an NPC, a trap), for as long as it is held.

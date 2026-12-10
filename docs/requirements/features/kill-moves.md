@@ -2,10 +2,9 @@
 
 A swing that Skyrim turns into a finishing animation of an attacker and its victim together.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **A kill move plays on every game,** whoever starts it, between any two actors ([animation](animation.md)).
 - **The victim dies,** once ([once](../general/once.md)); the kill is the attacker's
@@ -17,7 +16,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. An actor is in one kill move at a time.**
 - **R2. A kill move that cannot happen is a plain swing,** as in Skyrim (a victim that is dead or cannot be paired).
-- **R3. A player can be the victim.**
+- **R3. A player can be the victim,** of an NPC's kill move or another player's
+  ([between players](../party/between-players.md) R1).
 
 Checked by: `GameTests "[kill-move]"`; on the duo, the same on every game and once `kill-moves-by-weapon`,
 `kill-move-drops-at-blow`; R1 `kill-moves-cross`; R2 `frozen-wolf-kill-move`; R3 `kill-move-kills-guest`.

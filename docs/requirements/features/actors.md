@@ -3,10 +3,9 @@
 Who exists where: NPCs and players' characters being present on every game, being the same ones, and looking right
 standing still. How they move, animate, fight and what they carry to trade are other files.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Which actors are there:** every NPC the host's game has and every player's character, each once. One enabled,
   summoned or placed appears on all; one disabled, deleted or gone elsewhere is gone from all.

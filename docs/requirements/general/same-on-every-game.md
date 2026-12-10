@@ -16,10 +16,10 @@ feature leans on it and only lists what it covers there, under "The same on ever
   the others lack. What a guest's game would make, start, move or change on its own (its NPCs living their day, the
   quests it would start, the loot it would roll, its own weather and clock) is not shown and counts for nothing,
   and neither does anything of the game a guest played before it joined ([arriving later](arriving-later.md)).
-- **R4. Where games differ, the host's game is right about the world and each player's game about its own
-  character.** Every NPC, every object, the story, the weather, the date and the hour are as the host's game has
-  them. A player's character (where it is, what it does, how it looks, what it carries) is as that player's own
-  game has it, and so is what that player is moving with its own hands or riding, for as long as it does
+- **R4. Where games differ, the host's game is right about the world and each player's game about its own character.**
+  Every NPC, every object, the story, the weather, the date and the hour are as the host's game has them. A player's
+  character (where it is, what it does, how it looks, what it carries) is as that player's own game has it, and so is
+  what that player rides, for as long as it rides, and what it moves with its own hands, until that has come to rest
   ([own game first](own-game-first.md)). The other games come to agree with that one, never the reverse, and a
   difference does not last: games that differ for a moment agree again with nobody doing anything.
 - **R5. Where Skyrim rolls, one roll stands,** and every game shows its result. Whose roll:
@@ -61,7 +61,7 @@ So that nobody reads the rule too widely. Each is owned by the file named.
 - **Where no player is:** a game need not hold what is in a place its player is not at. The party is kept together
   ([actors](../features/actors.md) R1), and a player finds a place as it is on arriving.
 - **An actor nobody is looking at** need not animate ([animation](../features/animation.md) R1), and **an NPC far
-  from every player** may be shown more coarsely ([movement](../features/movement.md) R2).
+  from every player** may be shown more coarsely ([close enough](close-enough.md) R5).
 - **A blast's push:** how a spell's blast or a shout spins and scatters loose objects, and the blast's own debris,
   is each game's, accepted as it plays today ([physics](../features/physics.md) E4).
 - **Motion a game makes for itself that nothing depends on:** a plant's or a hanging animal's sway, a banner or a
@@ -168,5 +168,5 @@ critical hit or a lock's roll.
 - **Rolls no note reads:** a critical hit, a lock, a merchant's restock. Does R5's last line settle them, and for
   the chance in a player's blow at an NPC is it the attacker's game that rolls, or the host's?
 - **State only a mod would read.** Is "the same" judged by what a player perceives, or also by what a plugin or a
-  mod's script on a guest's game reads of the world (an NPC's package, a quest's events, a global)?
-  [World](../features/world.md) asks it for quests.
+  mod's script on a guest's game reads of the world (an NPC's package, a global) and hears of its events (a hit's,
+  a death's, a quest's stop: `docs/bugs.md` has a quest's stop that a plugin on a guest's game can miss)?

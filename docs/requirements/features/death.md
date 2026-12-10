@@ -2,27 +2,26 @@
 
 An actor dying. What a dead player then does is [spectating](spectating.md); how it ends is [respawn](respawn.md).
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Whether an actor lives** (alive, bleeding out, dead, turned to ash, raised) is listed in [actors](actors.md);
   what its body holds in [items](items.md); how the body lies in [physics](physics.md).
+- **A death comes after everything the actor did before it,** on every game ([once](../general/once.md) R5).
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A death comes after everything the actor did before it,** on every game.
-- **R2. A player's death is a real death.** No reload: its character lies dead on every game.
-- **R3. A dead player's drawn weapon falls, and stays its own.** It falls as in Skyrim; nobody else can pick it up,
+- **R1. A player's death is a real death.** No reload: its character lies dead on every game.
+- **R2. A dead player's drawn weapon falls, and stays its own.** It falls as in Skyrim; nobody else can pick it up,
   and the player has it again when it comes back.
 
-Checked by: once `GameTests "[death]"`, `HostAuthorityTests "[Values]"`, on the duo `death-stage-runs-once`; R1
-`GameTests "[death][values]"`; R2 `GameTests "[death]"`, `"[death][friendly-fire]"`, on the duo
+Checked by: once `GameTests "[death]"`, `HostAuthorityTests "[Values]"`, on the duo `death-stage-runs-once`; its order
+`GameTests "[death][values]"`; R1 `GameTests "[death]"`, `"[death][friendly-fire]"`, on the duo
 `death-spectate-host`, `death-spectate-guest`, `friendly-fire-kill`. Nothing checks a death by a fall or a script's
-kill, or R3.
+kill, or R2.
 
 ## Engine facts
 

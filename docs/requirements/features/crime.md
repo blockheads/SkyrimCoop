@@ -1,12 +1,10 @@
 # Crime
 
-Crime and stealth with several players: whose crime it is and who saw it, the bounty, guards and jail, who owns what,
-and which NPCs have detected which player.
+Crime with several players: whose crime it is and who saw it, the bounty, guards and jail, and who owns what.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Who owns what:** an item, a bed, a house or a shop has one owner for every player; a shop its keeper has opened
   is open to every player.

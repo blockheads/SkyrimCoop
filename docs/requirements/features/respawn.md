@@ -2,10 +2,9 @@
 
 How a player's death ends: it comes back, or the whole party is wiped.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Who is dead and who is back,** and that the party is wiped.
 

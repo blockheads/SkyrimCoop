@@ -3,34 +3,34 @@
 What is in whose inventory and in which container on every game: looting, dropping and picking up, trading, crafting,
 gold, and what of it is one player's or the party's.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **What every container, body, merchant and NPC holds,** item for item, whoever changed it; where Skyrim rolls what
   is there (leveled loot), the host's roll.
 - **Loose items in the world:** one dropped is one item on every game; picked up, it is gone from all.
 - **What an item is:** tempered, enchanted, charged, poisoned, named, stolen.
+- **Of two players reaching for one item, one gets it** and the other nothing ([own game
+  first](../general/own-game-first.md) R4).
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. Of two players reaching for one item, one gets it** and the other nothing.
-- **R2. Any number of players use one container at a time.** Nothing is locked. A list held open follows what the
+- **R1. Any number of players use one container at a time.** Nothing is locked. A list held open follows what the
   others take and put; a press on something gone takes nothing.
-- **R3. An item stays what it is, wherever it goes.** Its next holder, the chest, the floor and the merchant have
+- **R2. An item stays what it is, wherever it goes.** Its next holder, the chest, the floor and the merchant have
   it as it was. An item a player made is the same item in anyone's hands.
 
 Checked by: the same on every game `GameTests "[container-transfer]"`, `"[items-part]"`, `"[loose]"`,
 `"[drops]"`, `HostAuthorityTests "[Items]"`, on the duo `chest-take-all`, `guest-loots-hosts-roll`,
 `placed-leveled-items-are-hosts`, `host-drop-reaches-guest`, `guest-drop-reaches-host`, `world-changes-reach-guest`;
-R1 `GameTests "[container-transfer]"` (the last-item flows); R2 `GameTests "[item-menu]"`, on the duo
+one of two gets it `GameTests "[container-transfer]"` (the last-item flows); R1 `GameTests "[item-menu]"`, on the duo
 `host-chest-list-follows-changes`, `guest-chest-list-follows-changes`, `guest-loot-menu-follows-corpse`,
-`guest-barter-follows-merchant-stock`; R3 `GameTests "[potions]"`, `UnitTests "[ItemChanges]"`, on the duo
+`guest-barter-follows-merchant-stock`; R2 `GameTests "[potions]"`, `UnitTests "[ItemChanges]"`, on the duo
 `guest-container-take-keeps-extra-data`, `guest-container-theft-is-stolen`. Nothing checks a merchant's gold, two
-players reaching for one item on the duo (R1), or tempering and enchanting at a station on the duo (R3).
+players reaching for one item on the duo, or tempering and enchanting at a station on the duo (R2).
 
 ## Engine facts
 

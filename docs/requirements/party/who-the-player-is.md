@@ -35,7 +35,7 @@ player's own, R9).
 - **R5. To an NPC, every player is the player.** Whatever an NPC does to Skyrim's player it does to any player: it
   detects, warns, arrests, attacks, follows, answers and looks at the player concerned, never the host's player
   for being the host's. Which player it picks is said where it is decided: in a fight
-  ([combat](../features/combat.md) R3), after a crime ([crime](../features/crime.md) R1), in a conversation
+  ([combat](../features/combat.md) R1), after a crime ([crime](../features/crime.md) R1), in a conversation
   ([dialogue](../features/dialogue.md) R7), by its senses ([stealth](../features/stealth.md) R1); a follower
   follows the player who asked it.
 - **R6. Where the story stages the player, every player's character plays the part.** When the story moves its
@@ -143,8 +143,9 @@ forced greeting or a courier finds the player.
   player" or hurts it. Which player? Today the host's.
 - **A condition nobody's deed is behind** (an NPC's package, a scene's start, a quest that starts by itself): today
   it reads the host's player. Should it ask the party as a script does (R3)?
-- **An NPC the story sends after the player** (a courier, hired thugs, an escort): which player does it seek, and
-  does it wait for one or for all? Dialogue's "Whom an NPC greets" asks the same of a forced greeting.
+- **An NPC the story sends after the player** (hired thugs, an escort): which player does it seek, and does it
+  wait for one or for all? One that forces a conversation (a courier) goes to the nearest player
+  ([dialogue](../features/dialogue.md) R8).
 - **A deed whose player is lost on the way.** A picked line starts a scene and the scene's end sets a stage: by
   then nothing says whose pick it was, and the stage means the host's player. Should what follows a scene still
   mean the player whose deed began it?

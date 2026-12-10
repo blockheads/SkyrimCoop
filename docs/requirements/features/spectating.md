@@ -2,10 +2,9 @@
 
 What a dead player does until it is back.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Nothing of its own:** whom a dead player watches is that player's alone.
 

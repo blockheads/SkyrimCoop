@@ -16,8 +16,8 @@ To the world, the party is one player. These are shared; whatever is not listed 
   whoever earned it. Each player's experience is worked out for its own character, with its own perks and bonuses.
 - **R3. The Dragonborn's.** A word of power one player learns, at a wall or taught by the story, every player
   knows; a word the story unlocks is unlocked for all. A dragon's soul goes to every player, whoever killed the
-  dragon. A spell or power the story gives, every player has, and loses when the story takes it back. A soul
-  spent is its spender's, and so is the word it unlocks.
+  dragon. A spell or power the story gives, every player has, and loses when the story takes it back. Spending
+  a soul is [each player's own](each-players-own.md) (R4).
 - **R4. What the story holds or hands out.** An item a quest holds (the Golden Claw) is one item that every player
   carries: stored, sold, dropped, improved or taken by the story, it is so for all, and its quest follows it
   whoever handles it. A key, or an item the story gives its player or dresses it in, every player gets as its
@@ -33,8 +33,8 @@ To the world, the party is one player. These are shared; whatever is not listed 
   the killer's ([each player's own](each-players-own.md)); what counts kills (a quest's "kill N") counts the one
   kill once, to the credit of every player who fought.
 - **R8. What a player buys or rents** (a house, a room, a horse) is every player's to use: each sleeps in the bed,
-  takes from the house's chests and rides the horse, and none of it is a crime. A house, a horse and a room's rent are paid
-  for as a [party payment](party-payment.md).
+  takes from the house's chests and rides the horse, and none of it is a crime. A house, a horse and a room's rent are
+  paid for as a [party payment](party-payment.md).
 - **R9. What Skyrim gives its player one of, the party has one of.** One follower and one animal between them, not
   one each. The follower follows the player who recruited it; because the party has only the one, its hire fee is
   a [party payment](party-payment.md). One marker on the map: set, moved or removed by any player, for all.
@@ -131,5 +131,4 @@ stated only in the scenarios), and how many followers its own quest allows.
 - **A quest that counts items:** should it count the party's together? Today the last player to pick one up sets it.
 - **Cures.** Vampirism is each player's, but its cure is the story's and reaches everyone today. Is a cure each
   player's own choice?
-- **The edges of a fight.** Is a player the enemies have not detected, or one far away, in combat too (no waiting,
-  no fast travel)? And what is "fought" for a kill to count: a blow, being a target, or being in the party?
+- **What "fought" is,** for a kill to count (R7): a blow, being a target, or being in the party?

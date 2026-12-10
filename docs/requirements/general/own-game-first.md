@@ -29,7 +29,7 @@ the host's player as for a guest's (R6).
   - *Between two players* both are trusted: whether the blow reached is as the attacker saw it; what it then costs
     the struck player (a block held up, its armour, a resistance) is as the struck player's game has it.
   - *What it pushed, knocked, threw or dragged* goes where it went on its own game and lies where it came to rest
-    there ([physics](../features/physics.md) R2).
+    there ([physics](../features/physics.md)).
   - *A chance in its own attempt* (a pocket picked, being caught at it) is its own game's roll, made once.
   - *A kill move* its own game found room for plays, on the victim's game too.
 
@@ -61,10 +61,10 @@ the host's player as for a guest's (R6).
 What the sources show waiting today, each accepted as it plays; what is never accepted is at the end. The feature
 file named owns each.
 
-- **An item taken from or put into a chest, a body or a pocket** ([items](../features/items.md) R1, R2): the menu
+- **An item taken from or put into a chest, a body or a pocket** ([items](../features/items.md) R1): the menu
   stays open and usable and the item stays listed until the host's game has moved it; a press on something gone
   takes nothing. Opening the container itself does not wait, and neither does a trade with a merchant.
-- **A loose item picked up** ([items](../features/items.md) R1): it lies there until it is the player's. Reached for
+- **A loose item picked up** ([items](../features/items.md)): it lies there until it is the player's. Reached for
   second, it is gone and the player gets nothing, with no word.
 - **Starting a conversation** ([dialogue](../features/dialogue.md) R1): the menu opens once the host's game has
   started it. Refused (the NPC is fighting, the party is in another conversation), no menu opens and the chat says
@@ -247,15 +247,16 @@ Skyrim's limits on an actor in a kill move ([kill moves](../features/kill-moves.
   it?
 - **Begun and undone.** A kill move and a get-on start at the press and can be undone before the player's eyes when
   another player was first. Accepted as they play today, or should the player's game ask first where Skyrim allows
-  it (E4), at the price of the press answering later? [Once](once.md) asks the same.
+  it (E4), at the price of the press answering later? And is the player told why its deed ended?
 - **How long a wait may be.** Nothing bounds it and nothing shows it: over a slow connection a take or a pick just
   answers late. Is there a delay past which it is a fault, and should the player be shown that its press was heard?
 - **Who is first.** Today the first to reach the host's game, so the host's player, whose press has no way to
   travel, wins every close race (`two-players-race-for-horse`). Should a guest's press count from when it was made?
-- **Where the host's player is favoured.** An NPC's forced greeting goes to the host's player
-  (`dialogue-npc-starts`), the story's message box is the host's to answer (`story-box-host-answers`, decided
-  2026-10-27), the host talking to another NPC ends the party's conversation, and Skyrim's rolls use the host's
-  player's level. Are these exceptions to R6 that stay, or faults?
+- **Where the host's player is favoured.** Decided, and exceptions to R6 that stay: the story's message box is the
+  host's to answer (2026-10-27), a forced conversation goes to the host's player when no player is nearer
+  ([dialogue](../features/dialogue.md) R8), and Skyrim's rolls use the host's player's level
+  ([actors](../features/actors.md) R2). Still open: today the host talking to another NPC ends the party's
+  conversation, where dialogue's R2 has any player refused. A fault?
 - **What nobody decides between two players today.** A chair or a bed, a door toggled by two, a merchant's last item
   bought twice, and what the world does to a player with no actor behind it (a hazard or a dart is the host's
   game's to judge, a trap's touch the struck player's). One rule for each, as R3 and R4 have it?

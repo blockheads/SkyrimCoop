@@ -120,8 +120,6 @@ an actor Skyrim does not take for its player is reported as an assault. How a ho
 
 - **Spells Skyrim never aims at its player:** a player can be the target of calm, fear, frenzy or paralysis. What
   does each do to a player, and does another player see an invisible one?
-- **When the two games disagree.** The attacker saw its blow land; the defender saw itself step clear. Both are
-  trusted ([own game first](../general/own-game-first.md)). Today the attacker's view stands. Is a dodge lost?
 - **Followers and summons.** No NPC takes a side (R3), yet a summon fights its caster's enemies. Does a struck
   player's summon or the party's follower stay out? And is a player who strikes another's summon the party's enemy?
 - **The difficulty setting.** Skyrim's damage function applies its game's difficulty multiplier (combat's E1). A

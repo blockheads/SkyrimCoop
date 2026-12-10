@@ -3,10 +3,9 @@
 One player's game is everyone's: friends join it by a Steam invite, play their own characters in its world, leave and
 come back, and follow its saves and loads.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **Who is in the party:** every game shows it, and says when a player joins or leaves.
 
@@ -31,13 +30,13 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 Checked by: the same on every game on the duo `party-panel`; arriving later `GameTests "[join][save-sync]"`,
 `"[join-placement]"`, on the duo `guest-brings-character-into-hosts-world`, `late-join-gets-quests`,
 `guest-arrival-leaves-host-in-place`; R1 `GameTests "[steam]"`, on the duo `guest-joins-by-invite`,
-`loaded-save-hosts-then-joins-friend`; R2 `GameTests "[records]"`, `"[join][pick]"`, `"[join][creation]"`, on the
-duo `guest-makes-character-then-joins`, `guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3
-`GameTests "[load]"`, `"[save]"`, on the duo `guest-cannot-save`, `guest-cannot-load`, `host-quickloads-party`,
-`host-menu-loads-party`; R4 `GameTests "[session-exit]"`, on the duo `guest-quits-to-main-menu`,
-`mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`; R5 `GameTests "[session]"`, no duo scenario; R6
-`GameTests "[join]"`, `"[session][network]"`, on the duo `join-panel-shows-refusal`, `join-refused-plugins-differ`.
-Nothing checks R4 for a game that crashed or was closed.
+`loaded-save-hosts-then-joins-friend`; R2 `GameTests "[records][rewards][join]"`, `"[records][knowledge]"`,
+`"[records][potions]"`, `"[join][pick]"`, `"[join][creation]"`, on the duo `guest-makes-character-then-joins`,
+`guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3 `GameTests "[load]"`, `"[save]"`, on the duo
+`guest-cannot-save`, `guest-cannot-load`, `host-quickloads-party`, `host-menu-loads-party`; R4 `GameTests
+"[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`; R5
+`GameTests "[session]"`, no duo scenario; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
+`join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R4 for a game that crashed or was closed.
 
 ## Engine facts
 
@@ -83,4 +82,6 @@ not what a player sees; the third is a crash's cause, not a limit on a choice.
   new one?
 - **The host leaving:** must it end the session, or may guests carry on from the host's world as it was?
 - **How long, how smooth:** may the host's game hitch while someone joins, or a guest's while the host saves?
+- **Where a returning player stands:** where it left, as today (`GameTests "[join][join-placement]"`), or beside
+  the party like a first-time joiner?
 - **Keeping someone out:** is an invite the only gate wanted (no kick, no limit, no password)?

@@ -3,10 +3,9 @@
 Talking to NPCs with several players: who is in a conversation, what each player may say, what every game hears of
 it, and the scenes and cutscenes the story plays.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
 - **A conversation under way,** and the step it is at.
 - **What an NPC says:** the same line in its voice, with its subtitle and lip movement, for as long as the speaker
@@ -23,7 +22,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R2. The party has one conversation at a time.** While one is under way, a player who asks another NPC is
   refused.
 - **R3. Each player is offered what its own character can say.** A topic is judged for that player's character
-  (its items, gold, Speech, race, perks) against the party's one story. A line said once is so for every player.
+  (its items, gold, Speech, race, perks: [who the player is](../party/who-the-player-is.md) R4) against the party's one
+  story. A line said once is so for every player.
 - **R4. Every player sees the whole list.** A player's menu also lists what only another player can say, named for
   that player, and one highlight is shared by all.
 - **R5. A conversation has one course.** At each step one line is said: the first pick stands, and any player's

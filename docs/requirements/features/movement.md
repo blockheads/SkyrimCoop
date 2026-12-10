@@ -3,15 +3,15 @@
 Where an actor is and how it gets there, as the games that do not own it see it: its place, facing and pace, on the
 ground, in the air and in water.
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
-- **Where an actor is:** its place, facing and the floor it stands on. Standing still, it stands still, within the wobble
-  [close enough](../general/close-enough.md) allows.
+- **Where an actor is:** its place, facing and the floor it stands on. Standing still, it stands still, within the
+  wobble [close enough](../general/close-enough.md) allows.
 - **How it gets there:** the same path at the same pace, walking, running, sneaking, swimming; a jump or a fall
   rises and falls once.
+- **An NPC far from every player may be shown more coarsely** ([close enough](../general/close-enough.md) R5).
 
 ## Requirements
 
@@ -19,16 +19,15 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. An actor moved at once is there at once.** Through a door, by fast travel, a script or a respawn: on every
   game it stands at its new place, never seen crossing the distance, and nothing takes it back.
-- **R2. An NPC far from every player may be shown more coarsely.**
-- **R3. It is in the way where its owner's is.** An actor that blocks and pushes does so on every game; one Skyrim
+- **R2. It is in the way where its owner's is.** An actor that blocks and pushes does so on every game; one Skyrim
   lets others pass through (seated, at its furniture) is passed through on every game.
 
-Checked by: the same on every game `GameTests "[copy-step]"`, `"[physics][copy-step]"` (a player standing
-still), `"[copy-clock][copy-step]"` (the jump), on the duo `copy-strafes-with-host`, `copy-jumps-smoothly-guest`,
-`copy-leaves-water-with-owner`, `dive-client-player`, `copy_leaves_furniture_steady`; R1 `GameTests
-"[travel][copy-step]"`, on the duo `copies_keep_place_on_arrival`, `teleport-keeps-copies`; R3 `GameTests
-"[copies][copy-step]"`, on the duo `copy_leaves_furniture_steady`, `guest-holds-into-npc`. Nothing checks facing,
-stairs, slopes, sprinting, a fall off a ledge or a creature standing still.
+Checked by: the same on every game `GameTests "[copy-step]"`, `"[physics][copy-step]"` (a player standing still),
+`"[copy-clock][copy-step]"` (the jump), on the duo `copy-strafes-with-host`, `copy-jumps-smoothly-guest`,
+`copy-leaves-water-with-owner`, `dive-client-player`, `copy-leaves-furniture-steady` (an open bug in `docs/bugs.md`);
+R1 `GameTests "[travel][copy-step]"`, on the duo `copies_keep_place_on_arrival`, `teleport-keeps-copies`; R2
+`GameTests "[copies][copy-step]"`, on the duo `copy-leaves-furniture-steady`, `guest-holds-into-npc`. Nothing checks
+facing, stairs, slopes, sprinting, a fall off a ledge or a creature standing still.
 
 ## Engine facts
 

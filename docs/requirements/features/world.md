@@ -3,32 +3,34 @@
 The one shared world and its story: quests and the journal, what scripts do and whom they mean by "the player", and
 the things players use in it (doors, locks, levers, traps, plants).
 
-## The same on every game
+## From the general rules
 
-What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
-[arriving later](../general/arriving-later.md), [once](../general/once.md)):
+What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
-- **The story:** which quests run, their stages, objectives and markers, who fills each role, done or failed.
-- **What the story puts on the screen:** a notification, a message box, a fade.
+- **The story:** which quests run, their stages, objectives and markers, who fills each role, done or failed
+  ([the party's](../party/the-partys.md) R1).
+- **What the story puts on the screen:** a notification, a message box, a fade ([the party's](../party/the-partys.md)
+  R10).
 - **The world's objects:** a door, a lock, a lever's pose, a picked plant, a cut web, a reference enabled, disabled,
   moved or scaled.
 - **Global variables.**
 - **A script's work** is done once, however many games play ([once](../general/once.md)).
+- **The world answers whichever player is at it** ([who the player is](../party/who-the-player-is.md) R1 to R3): a trap,
+  a puzzle, a word wall or a trigger works for the player there, each time, also with the host's player far away
+  or looking elsewhere.
 
 ## Requirements
 
-Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
-
-- **R1. The world answers whichever player is at it.** A trap, a puzzle, a word wall or a trigger works for the
-  player there, each time, also with the host's player far away or looking elsewhere.
+None of its own: everything the world owes is the [general rules](../general/) and [the party](../party/) applied
+to its things, as listed above.
 
 Checked by: the same on every game `GameTests "[world]"`, `"[world][quests]"`, `"[objects]"`, `"[messages]"`,
 `HostAuthorityTests "[WorldState]"`, on the duo `quest-stage-reaches-guest`, `quest-roles-match-host`,
 `guest-pulls-lever-furniture`, `world-changes-reach-guest`; arriving later on the duo `late-join-gets-quests`,
 `late-join-gets-ring-pose`; once `GameTests "[objects]"`, on the duo `death-stage-runs-once`,
-`guest-spawns-no-critters`; R1 `GameTests "[traps]"`, `"[questions][sight]"`, on the duo `spike_wall_hurts_both`,
-`scythes_hurt_both`, `guest-reads-word-wall`. Nothing checks a quest completing or failing on a guest, a pull
-chain, an ore vein, or a plant Skyrim resets.
+`guest-spawns-no-critters`; whichever player is at it `GameTests "[traps]"`, `"[questions][sight]"`, on the duo
+`spike_wall_hurts_both`, `scythes_hurt_both`, `guest-reads-word-wall`. Nothing checks a quest completing or failing on
+a guest, a pull chain, an ore vein, or a plant Skyrim resets.
 
 ## Engine facts
 
@@ -90,4 +92,3 @@ not a limit on what a player sees.
 ## Open questions
 
 - **Two players at one thing at once** (a lever, a lock being picked, a puzzle): both, or one at a time?
-- **Mods that listen to quests.** Must a guest's game raise every quest event the host's does?
