@@ -891,9 +891,6 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
         uint32_t PairVictim = 0;
         uint32_t KillMoveEndIn = 0; // frames until its own clip's KillMoveEnd (KillMoveEndHandler 42871), 0 none
         uint32_t KillActorIn = 0; // frames until its victim half's clip sends KillActor (42838), 0 none
-        uint32_t ClashPartner = 0;
-        uint64_t ClashUntil = 0;
-        uint8_t PairStops = 0;
         bool PairedWithCopy = false;
         uint64_t PoseHeldUntil = 0;
         bool InPairClip = false;    // bIsSynced: on through a pair's clip
@@ -1096,6 +1093,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
     bool StartPair(uint32_t aFormId, const ActionEvent& acAction);
     void StepLoop(Actor& aActor);
     bool Replaying = false; // under StartPair (g_forceAnimation)
+    bool StartingGrantedPair = false; // under ActorStartPair (host-granted local pair)
     void EndKillMove(uint32_t aFormId);
     // ActionGetUp (the default object): replayed on a knocked-down copy it stands it up (CopyAnimation's
     // PerformAction, KnockReplay); nothing else ends a living copy's knock.
@@ -2456,9 +2454,7 @@ struct FakeEngine : StillBridges, IJoinBridge, IBodyBridge, IBodyReads
             it->second.Killer = aKillerFormId;
     }
     void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForHold) noexcept override;
-    void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept override;
-    void YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept; // the engine's own end of a pair
-    bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept override;
+    [[nodiscard]] bool ActorStartPair(const OwnedActor& acOwn, uint32_t aPartnerFormId, const ActionEvent& acAction) noexcept override;
     [[nodiscard]] bool ActorCanPair(uint32_t aFormId) const noexcept override
     {
         const auto it = Actors.find(aFormId);

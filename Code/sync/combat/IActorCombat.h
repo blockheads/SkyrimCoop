@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Values/ActionEvent.h>
 #include <core/ActorProof.h>
 #include <NoCopyMove.h>
 #include <vector>
@@ -58,10 +59,8 @@ struct IActorCombat
     // A copy this game took (TakeOwnership): its scripted deferred kill ends (40036), a kill it counted dropped (a
     // death is its owner's word). aForHold: taken for a hold, its fight stays its owners'.
     virtual void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForHold) noexcept = 0;
-    // This game's actor ends its pair with a copy: the host refused its hold, or gave another the hold.
-    virtual void ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept = 0;
-    // The action again with no target, as the engine's own second try after a refused pair (42350); true if taken.
-    virtual bool ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept = 0;
+    // Start a host-granted kill move pair on our own actor with aPartnerFormId (StartPair 32803).
+    [[nodiscard]] virtual bool ActorStartPair(const OwnedActor& acOwn, uint32_t aPartnerFormId, const ActionEvent& acAction) noexcept = 0;
     // Alive, its graph running (kProcessMe), no player's summon: it can be lent for a pair's half.
     [[nodiscard]] virtual bool ActorCanPair(uint32_t aFormId) const noexcept = 0;
     // One of this game's actors: its combat group, for its AI state record.

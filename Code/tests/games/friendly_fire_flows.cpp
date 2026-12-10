@@ -357,6 +357,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A kill move plays both halves on the victim's gam
                 "both games have the other's player");
 
     StartKillMove(party, party.Host(), party.Guest(), "KillMoveI");
+    party.Until([&] { return host.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the host grants the kill move");
     CopyCatchesUp(party, party.Host(), party.Guest(), 0x1000);
     CHECK(guest.Actors.at(FakeEngine::kPlayer).InKillMove);
     CHECK(guest.Actors.at(CopyOfPlayer(party, party.Guest(), party.Host())).InKillMove);
@@ -381,7 +382,7 @@ SCENARIO("A victim's last move, sent before it heard of the kill move, leaves th
                 "both games have the other's player");
 
     StartKillMove(party, party.Host(), party.Guest(), "KillMove1HMBackStab");
-    REQUIRE(host.Actors.at(CopyOfPlayer(party, party.Host(), party.Guest())).InKillMove);
+    party.Until([&] { return host.Actors.at(CopyOfPlayer(party, party.Host(), party.Guest())).InKillMove; }, "the host grants the kill move");
     CopyCatchesUp(party, party.Guest(), party.Host(), 0x1000);
     CHECK(host.BrokenPairs == 0);
     CHECK(host.Actors.at(CopyOfPlayer(party, party.Host(), party.Guest())).InKillMove);
@@ -395,6 +396,7 @@ SCENARIO("A kill move's victim brushing a wall lives on to the clip's own kill",
                 "both games have the other's player");
 
     StartKillMove(party, party.Host(), party.Guest(), "KillMove1HMBackStab");
+    party.Until([&] { return Party::Engine(party.Host()).Actors.at(FakeEngine::kPlayer).InKillMove; }, "the host grants the kill move");
     CopyCatchesUp(party, party.Host(), party.Guest(), 0x1000);
     REQUIRE(guest.Actors.at(FakeEngine::kPlayer).InKillMove);
     party.As(party.Guest(), [&] { guest.RagdollContact(FakeEngine::kPlayer); });
@@ -406,6 +408,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A player's copy dies at its clip's KillActor on t
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
     StartKillMove(party, party.Host(), party.Guest(), "KillMove1HMGrappleStab");
+    party.Until([&] { return host.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the host grants the kill move");
     CopyCatchesUp(party, party.Host(), party.Guest(), 0x1000);
     const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
     party.Until([&] { return host.Actors.at(cCopy).DiesByClip; }, "the host holds the hold");
@@ -433,6 +436,7 @@ SCENARIO("A kill move's victim copy out of its kill move at its blow keeps its r
     party.Until([&] { return CopyOfPlayer(party, party.Host(), party.Guest()) && CopyOfPlayer(party, party.Guest(), party.Host()); },
                 "both games have the other's player");
     StartKillMove(party, party.Host(), party.Guest(), "KillMoveI");
+    party.Until([&] { return host.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the host grants the kill move");
     CopyCatchesUp(party, party.Guest(), party.Host(), 0x1000);
     const uint32_t cCopy = CopyOfPlayer(party, party.Host(), party.Guest());
     REQUIRE(host.Actors.at(cCopy).DynamicBodies);
@@ -482,6 +486,7 @@ SCENARIO_METHOD(PartyOfTwo<>, "A kill move plays on a victim's game that has no 
 
     guest.PairMarkBlocked = true;
     StartKillMove(party, party.Host(), party.Guest(), "KillMove1HMBackStab");
+    party.Until([&] { return host.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the host grants the kill move");
     CopyCatchesUp(party, party.Host(), party.Guest(), 0x1000);
     CHECK(guest.Actors.at(FakeEngine::kPlayer).InKillMove);
 
@@ -491,7 +496,11 @@ SCENARIO_METHOD(PartyOfTwo<>, "A kill move plays on a victim's game that has no 
     own.EventName = "pa_KillMoveI";
     own.TargetEventName = "KillMoveI";
     own.TargetId = CopyOfPlayer(party, party.Guest(), party.Host());
-    party.As(party.Guest(), [&] { CHECK_FALSE(guest.PerformAnimation(FakeEngine::kPlayer, own)); });
+    party.As(party.Guest(), [&] { guest.PerformAnimation(FakeEngine::kPlayer, own); });
+    for (int i = 0; i < 10; ++i)
+        party.Frame();
+    CHECK_FALSE(guest.Actors.at(FakeEngine::kPlayer).InKillMove);
+    CHECK_FALSE(host.Actors.at(FakeEngine::kPlayer).InKillMove);
 }
 
 namespace
@@ -512,6 +521,8 @@ void CrossKillMoves(Party& aParty, bool aHostFirst, int aGap, uint32_t aStopsDro
     if (aGap)
         aParty.Until([&] { return ++frames > aGap; }, "the second player swings a moment later");
     StartKillMove(aParty, second, first, "KillMoveD");
+    aParty.Until([&] { return host.Actors.at(FakeEngine::kPlayer).InKillMove || guest.Actors.at(FakeEngine::kPlayer).InKillMove; },
+                 "the host grants one of the crossed kill moves");
     int caught = 0;
     BothCatchUp(aParty, 0x1000, 0x1001, caught);
 }
@@ -646,8 +657,7 @@ SCENARIO("A yielded clip that drops pairedStop never lands its blow", "[combat][
     FakeEngine& guest = Party::Engine(party.Guest());
     guest.PairBlowFrames = 40; // the later swing's clip is shorter: its blow would land first
     CrossKillMoves(party, true, 5, cDropped);
-    if (cDropped < ReplayState::cClashStopUpdates)
-        CHECK(guest.Actors.at(FakeEngine::kPlayer).InKillMove); // its clip left, so the winner's pair could play
+    CHECK(guest.Actors.at(FakeEngine::kPlayer).InKillMove); // no losing clip ever started, so the winner's pair plays
     // A clip that outlasts the resends: the winner's held blow lands as its hold ends, at its clip's KillMoveEnd
     // (4 x PairBlowFrames after its blow).
     party.Until([&] { return !host.IsPlayerAlive() || !guest.IsPlayerAlive(); }, "a blow lands");

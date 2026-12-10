@@ -25,9 +25,6 @@ struct FakeAnimationBody final : IAnimationBody
         return aActionId == FakeEngine::kActionGetUp ? Action::kGetUp : aActionId == FakeEngine::kActionRagdoll ? Action::kRagdoll : Action::kOther;
     }
 
-    uint8_t& PairStops(const CopyActor& acCopy) noexcept override { return Engine.Actors.at(acCopy.FormId()).PairStops; }
-    [[nodiscard]] uint32_t ClashPartner(uint32_t aFormId) const noexcept override { return Engine.Actors.at(aFormId).ClashPartner; }
-
     void DriveGraph(const CopyActor&) noexcept override {}
     void SetState(const CopyActor& acCopy, State aState) noexcept override
     {
@@ -51,8 +48,6 @@ struct FakeAnimationBody final : IAnimationBody
     {
         return Engine.StartPair(acCopy.FormId(), acAction);
     }
-    void StopPairClip(uint32_t aFormId) noexcept override { Engine.StopPairClip(aFormId); }
-    void YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept override { Engine.YieldPairOf(acOwn.FormId(), acCopy.FormId()); }
     void KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override
     {
         Engine.KillBesideGraph(acCopy.FormId(), acAction);

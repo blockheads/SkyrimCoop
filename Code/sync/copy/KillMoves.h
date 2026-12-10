@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Values/ActionEvent.h>
 #include <copy/Animation.h>
 #include <core/ActorProof.h>
 #include <core/Listen.h>
@@ -11,11 +12,9 @@
 #include <vector>
 
 class IActorBridge;
-struct ActionEvent;
 struct ActorLeftKillMoveEvent;
 struct LockChangedEvent;
 struct LockService;
-struct NotifyLockRefused;
 struct World;
 
 struct RemoteAnimationComponent;
@@ -24,9 +23,15 @@ struct RemoteAnimationComponent;
 // actor it is the real pair (StartPair 32803), between two copies their kill move flags, both in one frame (39004).
 namespace CopyKillMove
 {
-// kWaiting while a yielded clip is leaving or a local pair waits on stream/graph; kDone otherwise.
+// kWaiting while a local pair waits on stream/graph; kDone otherwise.
 [[nodiscard]] CopyAnimation::PairStart Update(World& aWorld, const CopyActor& acCopy, RemoteAnimationComponent& aAnim, uint64_t aTick) noexcept;
 } // namespace CopyKillMove
+
+// A local actor's kill move deferred in StartPair (32803) until the host grants Lock(kKillMove).
+struct KillMoveAskEvent
+{
+    ActionEvent Action{};
+};
 
 // A copy died by its own kill-move clip (DeathCalls::KillByClip): the one moment the starter's game reports its death.
 struct CopyKilledByClipEvent
@@ -35,9 +40,10 @@ struct CopyKilledByClipEvent
     uint32_t KillerFormId{};
 };
 
-// Kill moves between games (docs/re/systems/kill-moves.md): five stateless handlers on Busy (HostLocks / LockService).
-// The attacker's game asks on pair start, allows its victim copy to die by its clip while busy, reports the blow
-// (ActorKillRequest + ragdoll), and releases on leaving its clip; on refusal it yields and tries a plain swing once.
+// Kill moves between games (docs/re/systems/kill-moves.md): four stateless handlers on Lock (HostLocks / LockService).
+// StartPair (32803) defers a local kill move until the host grants the lock (meanwhile Skyrim's 42350 starts a plain
+// swing wind-up at 0 ms); on grant, the attacker starts the real pair, allows its victim copy to die by its clip,
+// reports the blow (ActorKillRequest + ClaimRagdoll), and releases on leaving its clip.
 struct KillMoveService
 {
     KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, IActorBridge& aActorBridge, const LockService& acLocks) noexcept;
@@ -46,8 +52,7 @@ struct KillMoveService
     NO_COPY_MOVE(KillMoveService);
 
 private:
-    void OnAction(const ActionEvent& acAction) noexcept;
-    void OnRefused(const NotifyLockRefused& acMessage) noexcept;
+    void OnAsk(const KillMoveAskEvent& acEvent) noexcept;
     void OnLock(const LockChangedEvent& acEvent) noexcept;
     void OnBlow(const CopyKilledByClipEvent& acEvent) noexcept;
     void OnLeft(const ActorLeftKillMoveEvent& acEvent) noexcept;

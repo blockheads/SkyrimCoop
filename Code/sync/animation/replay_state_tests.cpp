@@ -11,25 +11,6 @@ TEST_CASE("A blocked mark refuses an owner's pair, never a replayed one", "[copi
     CHECK(ReplayState::PairMarkClear(false, true));
 }
 
-TEST_CASE("A yielded clip's blow is dropped until its player attacks anew", "[copies][replay-state][kill-move]")
-{
-    CHECK(ReplayState::CancelledBlow(true));
-    CHECK_FALSE(ReplayState::CancelledBlow(false));
-    CHECK(ReplayState::StartsAttack("attackStart"));
-    CHECK(ReplayState::StartsAttack("attackPowerStartLeft"));
-    CHECK(ReplayState::StartsAttack("pa_KillMoveI"));
-    CHECK_FALSE(ReplayState::StartsAttack("KillMoveI")); // the victim's half
-    CHECK_FALSE(ReplayState::StartsAttack("moveStop"));
-}
-
-TEST_CASE("pairedStop is sent again only while the cancelled clip plays", "[copies][replay-state][kill-move]")
-{
-    CHECK(ReplayState::ResendPairStop(1, false, true));
-    CHECK_FALSE(ReplayState::ResendPairStop(0, false, true));
-    CHECK_FALSE(ReplayState::ResendPairStop(1, true, true)); // a new kill move
-    CHECK_FALSE(ReplayState::ResendPairStop(1, false, false));
-}
-
 TEST_CASE("Contact kills a kill move's victim only when both halves are this game's", "[copies][replay-state][kill-move]")
 {
     CHECK(ReplayState::ContactKills(false));

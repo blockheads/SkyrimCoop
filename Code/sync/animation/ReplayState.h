@@ -73,28 +73,6 @@ constexpr bool PairMarkClear(bool aMoved, bool aReplayed) noexcept
     return aMoved || aReplayed;
 }
 
-// A yielded pair: a clip behind an uninterruptible transition (pa_KillMoveI: 0xd04) ignores pairedStop until its blend
-// ends, so it is sent again while that clip plays; a new kill move is left alone.
-constexpr uint8_t cClashStopUpdates = 30;
-constexpr uint64_t cClashGuardMs = 5000; // past the longest kill clip
-
-constexpr bool ResendPairStop(uint8_t aStopsLeft, bool aInKillMove, bool aInClip) noexcept
-{
-    return aStopsLeft && !aInKillMove && aInClip;
-}
-
-// A blow from a yielded clip: its hitter's kill move yielded and it has started no attack since, whatever half it plays
-// now (HitFrame and PairEnd can share a frame). Its own new swing or pair ends this.
-constexpr bool CancelledBlow(bool aInClashWindow) noexcept
-{
-    return aInClashWindow;
-}
-
-constexpr bool StartsAttack(std::string_view acEvent) noexcept
-{
-    return acEvent.starts_with("attack") || acEvent.starts_with("pa_");
-}
-
 // A kill move's victim dies on any ragdoll contact (63092). Only when both halves are this game's.
 constexpr bool ContactKills(bool aPairedWithCopy) noexcept
 {

@@ -83,8 +83,8 @@ SCENARIO("A guest's kill move on a host NPC plays on the host's game with its ow
     pair.party.Until([&] { return other.CopiesOf(kGuard).size() == 1 && PlayerCopy(other) != 0; }, "the second guest has the guard and the first guest");
     const uint32_t cOtherCopy = other.CopiesOf(kGuard)[0];
     pair.GuestSwings();
-    CHECK(pair.guest.Actors.at(pair.copy).InKillMove);
     pair.Paired();
+    CHECK(pair.guest.Actors.at(pair.copy).InKillMove);
     CHECK(pair.host.CollapsedPairs + pair.guest.CollapsedPairs == 0);
 
     // The guest's clip's blow: it holds the hold, so its copy of the guard dies there, a frame on, for nobody here
@@ -344,7 +344,7 @@ SCENARIO("Two guests' kill moves on one NPC: the host's first hold plays, the ot
     pair.Paired();
     pair.party.Until([&] { return !other.Actors.at(FakeEngine::kPlayer).InKillMove; }, "the refused guest's pair ends");
     CHECK(other.Actors.at(cOtherCopy).Copy);
-    CHECK(other.PlainSwings == 0);
+    CHECK(other.PlainSwings == 1);
     CHECK_FALSE(other.IsActorDead(cOtherCopy));
     CHECK_FALSE(pair.host.IsActorDead(pair.guard));
     // Its clip's blow, were it still to come, is dropped.
@@ -382,7 +382,8 @@ SCENARIO("A refused kill move is not entered on the victim's game", "[combat][ki
                      "the host's game plays the first guest's pair");
     const uint32_t otherOnHost = pair.host.Actors.at(cCopies[0]).InPair ? cCopies[1] : cCopies[0];
     pair.party.As(pair.party.Guest(1), [&] { REQUIRE(other.PerformAnimation(FakeEngine::kPlayer, KillMoveOn(cOtherCopy))); });
-    pair.party.Until([&] { return pair.host.GetActorLatestAnimation(otherOnHost).EventName == "pa_KillMoveI"; }, "the host's copy reached the refused kill move");
+    pair.party.Until([&] { return pair.host.GetActorLatestAnimation(otherOnHost).EventName == FakeEngine::kPlainSwing; },
+                     "the host's copy reached the refused guest's plain swing");
     CHECK_FALSE(pair.host.Actors.at(otherOnHost).InKillMove);
     CHECK(pair.host.Actors.at(pair.guard).Killer != otherOnHost);
 }

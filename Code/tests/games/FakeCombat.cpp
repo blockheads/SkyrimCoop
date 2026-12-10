@@ -1,5 +1,7 @@
 #include "FakeEngine.h"
 #include <actorstate/AiStateChangeEvent.h>
+#include <copy/KillMoves.h>
+#include <core/TransportService.h>
 #include <core/World.h>
 #include <death/CriticalStageRules.h>
 #include <animation/DeferredClips.h>
@@ -133,35 +135,18 @@ void FakeEngine::CreditCopyKiller(uint32_t aFormId) noexcept
         it->second.KilledBy = it->second.Killer != kPlayer ? it->second.Killer : 0;
 }
 
-void FakeEngine::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept
+bool FakeEngine::ActorStartPair(const OwnedActor& acOwn, uint32_t aPartnerFormId, const ActionEvent& acAction) noexcept
 {
-    YieldPairOf(acOwn.FormId(), aCopyFormId);
-}
-
-void FakeEngine::YieldPairOf(uint32_t aOwnFormId, uint32_t aCopyFormId) noexcept
-{
-    if (!Actors.contains(aOwnFormId) || !Actors.contains(aCopyFormId))
-        return;
-    for (const uint32_t cHalf : {aCopyFormId, aOwnFormId})
-    {
-        StopPairClip(cHalf);
-        EndKillMove(cHalf);
-    }
-    Actors.at(aCopyFormId).ClashPartner = aOwnFormId;
-    Actors.at(aCopyFormId).PairStops = ::ReplayState::cClashStopUpdates;
-    Actors.at(aOwnFormId).ClashUntil = World::Get().GetFrameTick() + ::ReplayState::cClashGuardMs;
-}
-
-bool FakeEngine::ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept
-{
-    const uint32_t cFormId = acActor.FormId();
-    ActionEvent swing;
-    swing.ActionId = aActionId;
-    swing.EventName = kPlainSwing;
-    if (!Actors.contains(cFormId) || !PerformAnimation(cFormId, swing))
+    const uint32_t cFormId = acOwn.FormId();
+    if (!Actors.contains(cFormId) || !Actors.contains(aPartnerFormId))
         return false;
-    ++PlainSwings;
-    return true;
+    ActionEvent action = acAction;
+    action.ActorId = cFormId;
+    action.TargetId = aPartnerFormId;
+    const bool cWasGranted = std::exchange(StartingGrantedPair, true);
+    const bool cOk = PerformAnimation(cFormId, action);
+    StartingGrantedPair = cWasGranted;
+    return cOk;
 }
 
 bool FakeEngine::PoseHeld(uint32_t aFormId) const noexcept
@@ -417,6 +402,22 @@ bool FakeEngine::PerformAnimation(uint32_t aFormId, ActionEvent aAction, bool aQ
     aAction.Tick = World::Get().GetFrameTick();
     aAction.ActorId = aFormId;
     aAction.GraphRandom = Actors.at(aFormId).GraphRandom;
+    // StartPairHook (32803): defer fresh local kill moves until the host grants Lock(kKillMove); PlayerControls (42350)
+    // starts a normal swing wind-up at 0 ms in the meantime.
+    if (!aQuery && !Replaying && !StartingGrantedPair && !aAction.TargetEventName.empty() && ::ReplayState::EntersKillMove(aAction.EventName) &&
+        World::Get().GetTransport().IsConnected())
+    {
+        World::Get().GetDispatcher().trigger(KillMoveAskEvent{aAction});
+        if (aFormId == kPlayer)
+        {
+            ActionEvent swing;
+            swing.ActionId = aAction.ActionId;
+            swing.EventName = kPlainSwing;
+            if (PerformAnimation(aFormId, swing))
+                ++PlainSwings;
+        }
+        return true;
+    }
     if (ClipFiles.contains(aAction.EventName))
     {
         // Its process loads the action's clip set first (39625), in its stream's place.
@@ -440,14 +441,12 @@ bool FakeEngine::PerformAnimation(uint32_t aFormId, ActionEvent aAction, bool aQ
     const auto cAfter = ActionRules::After({
         .Captured = cOutcome.Capture,
         .Accepted = cOutcome.Result != 0,
-        .Event = aAction.EventName,
     });
     if (cAfter.Record)
+    {
         aAction.StateAfter1 = Actors.at(aFormId).State1;
-    if (cAfter.ResetClash)
-        Actors.at(aFormId).ClashUntil = 0;
-    if (cAfter.Record)
         Actors.at(aFormId).LatestAnimation = aAction;
+    }
     if (cAfter.Send)
         World::Get().GetDispatcher().trigger(aAction);
     return cOutcome.Result != 0;
@@ -483,8 +482,6 @@ void FakeEngine::Strikes(uint32_t aHitter, uint32_t aHittee, float aDamage)
 {
     // DealDamage 38627: the blow passes through a player riding the same horse.
     if (!Actors.contains(aHittee) || HitRules::RideTogether(PartyOf(aHittee), PartyOf(aHitter), GetActorMount(aHittee), GetActorMount(aHitter)))
-        return;
-    if (::ReplayState::CancelledBlow(World::FrameTick() < Actors.at(aHitter).ClashUntil))
         return;
     TakesDamage(aHittee, aHitter, aDamage);
 }

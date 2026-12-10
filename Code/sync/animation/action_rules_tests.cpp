@@ -26,24 +26,17 @@ TEST_CASE("A copy takes its half of this player's pair and of a replayed pair", 
 
 TEST_CASE("An owner's accepted action is recorded and sent", "[ActionRules]")
 {
-    CHECK(After({.Captured = true, .Accepted = true, .Event = "IdleStop"}) == Outcome{.Record = true, .Send = true});
+    CHECK(After({.Captured = true, .Accepted = true}) == Outcome{.Record = true, .Send = true});
 }
 
 TEST_CASE("A refused action and a resolved query leave nothing", "[ActionRules]")
 {
-    CHECK(After({.Captured = true, .Accepted = false, .Event = "attackStart"}) == Outcome{});
-    CHECK(After({.Captured = false, .Accepted = true, .Event = "attackStart"}) == Outcome{});
+    CHECK(After({.Captured = true, .Accepted = false}) == Outcome{});
+    CHECK(After({.Captured = false, .Accepted = true}) == Outcome{});
 }
 
 TEST_CASE("A forced action and a pair's half are recorded, never sent", "[ActionRules]")
 {
     CHECK(After({.Captured = true, .Accepted = true, .Forced = true}) == Outcome{.Record = true});
     CHECK(After({.Captured = true, .Accepted = true, .PairHalf = true}) == Outcome{.Record = true});
-}
-
-TEST_CASE("A new attack clears an earlier clash, whoever takes it", "[ActionRules]")
-{
-    CHECK(After({.Captured = true, .Accepted = true, .Event = "attackStart"}).ResetClash);
-    CHECK(After({.Captured = true, .Accepted = true, .Forced = true, .Event = "pa_KillMove"}).ResetClash);
-    CHECK_FALSE(After({.Captured = true, .Accepted = true, .Event = "IdleStop"}).ResetClash);
 }

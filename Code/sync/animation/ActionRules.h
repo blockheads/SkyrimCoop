@@ -41,14 +41,12 @@ struct Performed
     bool Accepted{}; // the engine's result
     bool Forced{};
     bool PairHalf{};
-    std::string_view Event;
 };
 
 struct Outcome
 {
-    bool Record{};     // the actor's latest animation, owner or copy
-    bool ResetClash{}; // a new attack: an earlier clash no longer cancels its blow
-    bool Send{};       // ActionEvent: the owner's own action, to its copies
+    bool Record{}; // the actor's latest animation, owner or copy
+    bool Send{};   // ActionEvent: the owner's own action, to its copies
     bool operator==(const Outcome&) const = default;
 };
 
@@ -58,8 +56,6 @@ struct Outcome
     if (!acPerformed.Captured || !acPerformed.Accepted)
         return {};
     const bool cOwn = !acPerformed.Forced && !acPerformed.PairHalf;
-    return {.Record = true,
-            .ResetClash = ReplayState::StartsAttack(acPerformed.Event),
-            .Send = cOwn};
+    return {.Record = true, .Send = cOwn};
 }
 } // namespace ActionRules

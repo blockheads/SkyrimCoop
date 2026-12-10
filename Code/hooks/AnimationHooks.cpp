@@ -27,6 +27,8 @@
 #include <animation/ActionRules.h>
 #include <animation/ReplayCapture.h>
 #include <animation/ReplayState.h>
+#include <copy/KillMoves.h>
+#include <core/TransportService.h>
 #include <HookSwitch.h>
 #include <Hooks/Sides.h>
 #include <ScopedSet.h>
@@ -44,9 +46,29 @@ thread_local bool g_forceAnimation = false;
 thread_local bool s_playerAction = false;
 // A replayed action under way: its owner's game judged it.
 thread_local bool s_replayedAction = false;
+// StartPair (32803) deferred a fresh local kill move until the host grants Lock(kKillMove).
+thread_local bool s_deferredKillMove = false;
+// A host-granted local pair under way: StartPairHook lets it through, PerformAction records and sends it.
+thread_local bool s_grantedPair = false;
 
 namespace
 {
+// BGSSynchronizedAnimationManager::StartPair (32803): defer fresh local kill moves until the host grants Lock(kKillMove).
+// Returning 0 causes PlayerControls (42350) to start a normal swing wind-up at 0 ms; on grant, ActorStartPair cuts in.
+struct StartPairHook : Hooks::Detour<32803>
+{
+    static int Hook(void* apThis, TESActionData* apAction)
+    {
+        if (!s_replayedAction && !s_grantedPair && !g_forceAnimation && apAction && apAction->targetEventName.AsAscii()[0] != '\0' &&
+            ReplayState::EntersKillMove(apAction->eventName.AsAscii()) &&
+            entt::locator<World>::has_value() && World::Get().GetTransport().IsConnected())
+        {
+            s_deferredKillMove = true;
+            return 0;
+        }
+        return Real(apThis, apAction);
+    }
+};
 // ActorMediator::PerformAction (38949): reads the action, ActionRules decides before and after the engine's call.
 struct PerformAction : Hooks::Detour<38949>
 {
@@ -75,11 +97,23 @@ struct PerformAction : Hooks::Detour<38949>
 
         action.GraphRandom = pActor->GetGraphRandom();
 
+        s_deferredKillMove = false;
         const auto cOutcome = [&] {
             const ScopedSet cPlayerAction(s_playerAction, s_playerAction || pActor == PlayerCharacter::Get());
             return ReplayCapture::Run(apAction->someFlag, [&] { return Real(apThis, apAction); });
         }();
         const auto res = cOutcome.Result;
+
+        if (std::exchange(s_deferredKillMove, false))
+        {
+            action.EventName = apAction->eventName.AsAscii();
+            action.TargetEventName = apAction->targetEventName.AsAscii();
+            action.StateAfter1 = pActor->actorState.flags1;
+            action.StateAfter2 = pActor->actorState.flags2;
+            action.IdleId = apAction->idleForm ? apAction->idleForm->formID : 0;
+            World::Post(KillMoveAskEvent{std::move(action)});
+            return 0;
+        }
 
         // A resolved idle query selected an animation but never performed it (38949).
         if (!cOutcome.Capture)
@@ -101,10 +135,7 @@ struct PerformAction : Hooks::Detour<38949>
             .Accepted = res != 0,
             .Forced = g_forceAnimation,
             .PairHalf = cTaking.PairHalf,
-            .Event = action.EventName,
         });
-        if (cAfter.ResetClash)
-            pExtension->ClashUntil = 0;
         if (cAfter.Record)
         {
             // What this actor's graph last took, owner or copy (see copy/Animation for a copy).
@@ -165,6 +196,7 @@ Hooks::Initializer s_animationHook(
     []
     {
         const HookGate cGate(__FILE__);
+        Hooks::Install<StartPairHook>();
         Hooks::Install<PerformAction>();
         Hooks::Install<ContactPoint>();
         Hooks::Install<TryMoveTo>();
@@ -181,6 +213,22 @@ bool ActorActions::Force(TESActionData* apAction) noexcept
     if (!pActor || EngineVirtual(pActor->animationGraphHolder).IsReady())
     {
         const ScopedSet cScope(s_replayedAction, true);
+        result = PerformComplexAction(ActorMediator::Get(), apAction);
+    }
+
+    return result;
+}
+
+bool ActorActions::PerformGrantedPair(TESActionData* apAction) noexcept
+{
+    ENGINE_FUNCTION(PerformComplexAction, 38953);
+
+    uint8_t result = 0;
+
+    auto pActor = static_cast<Actor*>(apAction->actor);
+    if (!pActor || EngineVirtual(pActor->animationGraphHolder).IsReady())
+    {
+        const ScopedSet cScope(s_grantedPair, true);
         result = PerformComplexAction(ActorMediator::Get(), apAction);
     }
 

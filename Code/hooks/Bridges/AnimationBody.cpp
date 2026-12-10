@@ -60,20 +60,6 @@ Actor* ActorOf(uint32_t aFormId) noexcept
 
 extern thread_local const char* g_animErrorCode;
 
-void AnimationBody::YieldPair(World& aWorld, Actor* apCopy, Actor* apOwn) noexcept
-{
-    apCopy->EndPairs();
-    apCopy->EndKillMove();
-    apOwn->EndPairs();
-    apOwn->EndKillMove();
-    ExtensionOf(*apCopy)->ClashPartner = apOwn->formID;
-    ExtensionOf(*apCopy)->PairStops = ReplayState::cClashStopUpdates;
-    ExtensionOf(*apOwn)->ClashUntil = aWorld.GetFrameTick() + ReplayState::cClashGuardMs;
-    // The kill cam of the swing that lost: left running, its end cuts the winner's pair short.
-    if (auto* pVats = VATS::Get(); apOwn == PlayerCharacter::Get() && pVats && pVats->mode == VATS::kKillCam)
-        pVats->End();
-}
-
 bool AnimationBody::Exists(uint32_t aFormId) const noexcept
 {
     return ActorOf(aFormId) != nullptr;
@@ -137,16 +123,6 @@ IAnimationBody::Action AnimationBody::KindOf(uint32_t aActionId) const noexcept
     return cIs(DefaultObjectManager::kActionGetUp) ? Action::kGetUp : cIs(DefaultObjectManager::kActionRagdoll) ? Action::kRagdoll : Action::kOther;
 }
 
-uint8_t& AnimationBody::PairStops(const CopyActor& acCopy) noexcept
-{
-    return ExtensionOf(*ActorOf(acCopy.FormId()))->PairStops;
-}
-
-uint32_t AnimationBody::ClashPartner(uint32_t aFormId) const noexcept
-{
-    return ExtensionOf(*ActorOf(aFormId))->ClashPartner;
-}
-
 void AnimationBody::DriveGraph(const CopyActor& acCopy) noexcept
 {
     ActorOf(acCopy.FormId())->flags2 |= Actor::kForceAnimGraphUpdate;
@@ -201,16 +177,6 @@ bool AnimationBody::StartPair(const CopyActor& acCopy, const OwnedActor& acOwn, 
         pActor->actorState.flags2 = cPreviousFlags2;
     }
     return cTaken;
-}
-
-void AnimationBody::StopPairClip(uint32_t aFormId) noexcept
-{
-    ActorOf(aFormId)->StopPairClip();
-}
-
-void AnimationBody::YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept
-{
-    YieldPair(World::Get(), ActorOf(acCopy.FormId()), ActorOf(acOwn.FormId()));
 }
 
 void AnimationBody::KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept

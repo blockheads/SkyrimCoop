@@ -7,9 +7,9 @@
 #include <animation/IAnimationBody.h>
 #include <animation/RemoteAnimationComponent.h>
 #include <animation/ReplayState.h>
+#include <copy/Animation.h>
 #include <core/SessionIds.h>
 #include <core/TransportService.h>
-#include <copy/Animation.h>
 #include <core/World.h>
 #include <physics/BodyService.h>
 #include <ports/IActorBridge.h>
@@ -20,20 +20,20 @@ KillMoveService::KillMoveService(World& aWorld, entt::dispatcher& aDispatcher, I
     , m_actorBridge(aActorBridge)
     , m_locks(acLocks)
 {
-    Listen<ActionEvent, &KillMoveService::OnAction>(m_connections, aDispatcher, this);
-    Listen<NotifyLockRefused, &KillMoveService::OnRefused>(m_connections, aDispatcher, this);
+    Listen<KillMoveAskEvent, &KillMoveService::OnAsk>(m_connections, aDispatcher, this);
     Listen<LockChangedEvent, &KillMoveService::OnLock>(m_connections, aDispatcher, this);
     Listen<CopyKilledByClipEvent, &KillMoveService::OnBlow>(m_connections, aDispatcher, this);
     Listen<ActorLeftKillMoveEvent, &KillMoveService::OnLeft>(m_connections, aDispatcher, this);
 }
 
-// Start: every kill move this game's own actor starts asks for Busy, whoever owns the victim (32803 -> 38949).
-void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
+// Start: a local kill move was deferred in StartPair (32803); ask the host for Lock(kKillMove) before playing it.
+void KillMoveService::OnAsk(const KillMoveAskEvent& acEvent) noexcept
 {
-    if (acAction.TargetEventName.empty() || !ReplayState::EntersKillMove(acAction.EventName) || !m_world.GetTransport().IsConnected())
+    const ActionEvent& cAction = acEvent.Action;
+    if (cAction.TargetEventName.empty() || !ReplayState::EntersKillMove(cAction.EventName) || !m_world.GetTransport().IsConnected())
         return;
-    const auto cAttackerId = Utils::GetSessionIdByFormId(acAction.ActorId);
-    const auto cVictimId = Utils::GetSessionIdByFormId(acAction.TargetId);
+    const auto cAttackerId = Utils::GetSessionIdByFormId(cAction.ActorId);
+    const auto cVictimId = Utils::GetSessionIdByFormId(cAction.TargetId);
     if (!cAttackerId || !cVictimId || !Own(*cAttackerId))
         return;
     // A second swing in a pair that is already locked: leave it alone.
@@ -43,33 +43,20 @@ void KillMoveService::OnAction(const ActionEvent& acAction) noexcept
     request.Kind = Payloads::Lock::kKillMove;
     request.Starter = *cAttackerId;
     request.Partner = *cVictimId;
-    request.Tick = acAction.Tick;
-    request.Action = acAction;
+    request.Tick = cAction.Tick;
+    request.Action = cAction;
     request.Action.TargetId = 0;
     m_world.GetTransport().Send(request);
 }
 
-// Denied: yield the pair, and if the victim cannot pair and is alive, try a plain swing once (42350).
-void KillMoveService::OnRefused(const NotifyLockRefused& acMessage) noexcept
-{
-    if (acMessage.Kind != Payloads::Lock::kKillMove)
-        return;
-    const auto cAttacker = Own(acMessage.Starter);
-    if (!cAttacker)
-        return;
-    spdlog::info("Kill move of {:X} on {:X} refused by the host ({}): ended here", acMessage.Starter, acMessage.Partner, acMessage.Why);
-    const uint32_t cVictimForm = Utils::GetFormIdBySessionId(acMessage.Partner);
-    if (cVictimForm && m_actorBridge.ActorExists(cVictimForm))
-        m_actorBridge.ActorYieldPair(*cAttacker, cVictimForm);
-    const bool cSwing = acMessage.Why == Payloads::Lock::kNotAllowed && (!cVictimForm || !m_actorBridge.IsActorDead(cVictimForm));
-    if (cSwing && m_actorBridge.ActorPerformPlainly(*cAttacker, acMessage.Detail))
-        spdlog::info("Kill move refused: {:X} swings plainly (action {:X})", acMessage.Starter, acMessage.Detail);
-}
-
-// Granted (Set) and Over (cleared): allow or disallow the victim's copy dying by its clip here.
+// Granted (Set): start the deferred kill move on our actor and allow a copy victim to die by its clip.
+// Over (!Set): disallow clip death on the victim copy.
 void KillMoveService::OnLock(const LockChangedEvent& acEvent) noexcept
 {
-    if (acEvent.Entry.Kind != Payloads::Lock::kKillMove || acEvent.Actor != acEvent.Entry.Starter || !Own(acEvent.Actor))
+    if (acEvent.Entry.Kind != Payloads::Lock::kKillMove || acEvent.Actor != acEvent.Entry.Starter)
+        return;
+    const auto cAttacker = Own(acEvent.Actor);
+    if (!cAttacker)
         return;
     if (const auto cVictim = Copy(acEvent.Entry.With))
     {
@@ -77,10 +64,23 @@ void KillMoveService::OnLock(const LockChangedEvent& acEvent) noexcept
         spdlog::debug("Kill move of {:X} on {:X} {}", acEvent.Actor, acEvent.Entry.With, acEvent.Set ? "granted" : "over");
     }
     else if (acEvent.Set)
-        spdlog::debug("Kill move of {:X} on {:X} granted, but victim's copy is not here", acEvent.Actor, acEvent.Entry.With);
+        spdlog::debug("Kill move of {:X} on {:X} granted, victim owned here or absent", acEvent.Actor, acEvent.Entry.With);
+    if (!acEvent.Set)
+        return;
+    const uint32_t cPartnerForm = Utils::GetFormIdBySessionId(acEvent.Entry.With);
+    if (cPartnerForm && m_actorBridge.ActorStartPair(*cAttacker, cPartnerForm, acEvent.Entry.Action))
+        return;
+    // Attacker or victim could not start the pair (died/ragdolled during the round trip): release the lock.
+    if (m_world.GetTransport().IsConnected())
+    {
+        LockEndRequest end;
+        end.Kind = Payloads::Lock::kKillMove;
+        end.Starter = acEvent.Actor;
+        m_world.GetTransport().Send(end);
+    }
 }
 
-// Blow: the victim's copy died by its clip here while this game's actor is Busy(kKillMove) with it.
+// Blow: the victim's copy died by its clip here while this game's actor holds Lock(kKillMove) with it.
 void KillMoveService::OnBlow(const CopyKilledByClipEvent& acEvent) noexcept
 {
     const auto cVictimId = Utils::GetSessionIdByFormId(acEvent.FormId);
@@ -121,35 +121,8 @@ std::optional<CopyActor> KillMoveService::Copy(uint32_t aSessionId) const noexce
     return cFormId ? m_actorBridge.Copy(cFormId) : std::nullopt;
 }
 
-namespace
-{
-// A yielded pair's clip has to leave before the pair that won can start: false while it has not.
-bool FinishYielded(World& aWorld, const CopyActor& acCopy) noexcept
-{
-    auto& body = aWorld.ctx().at<IAnimationBody&>();
-    const uint32_t cFormId = acCopy.FormId();
-    uint8_t& pairStops = body.PairStops(acCopy);
-    if (!pairStops)
-        return true;
-    --pairStops;
-    if (ReplayState::ResendPairStop(1, body.InKillMove(cFormId), body.InPairClip(cFormId)))
-        body.StopPairClip(cFormId);
-    // A copy's bIsSynced outlasts its clip: only the local player's own clip holds the winner's pair back.
-    const uint32_t cPlayer = body.ClashPartner(cFormId);
-    if (body.Exists(cPlayer) && ReplayState::ResendPairStop(1, body.InKillMove(cPlayer), body.InPairClip(cPlayer)))
-    {
-        body.StopPairClip(cPlayer);
-        return !pairStops;
-    }
-    return true;
-}
-} // namespace
-
 CopyAnimation::PairStart CopyKillMove::Update(World& aWorld, const CopyActor& acCopy, RemoteAnimationComponent& aAnim, uint64_t aTick) noexcept
 {
-    if (!FinishYielded(aWorld, acCopy))
-        return CopyAnimation::PairStart::kWaiting;
-
     auto& actors = aWorld.ctx().at<IActorBridge&>();
     const auto& cLocks = aWorld.ctx().at<LockService>();
     const uint32_t cFormId = acCopy.FormId();
@@ -170,7 +143,7 @@ CopyAnimation::PairStart CopyKillMove::Update(World& aWorld, const CopyActor& ac
     {
         if (!cBody.IsMount(cPartnerId))
         {
-            if (CopyAnimation::StartLocalPair(aWorld, acCopy, *cOwn, aAnim, cpLock->Action, true) == CopyAnimation::PairStart::kWaiting)
+            if (CopyAnimation::StartLocalPair(aWorld, acCopy, *cOwn, aAnim, cpLock->Action) == CopyAnimation::PairStart::kWaiting)
                 return CopyAnimation::PairStart::kWaiting;
         }
         aAnim.KillMoveTick = cpLock->Tick;

@@ -1,21 +1,27 @@
-// A kill move on another game's actor in Skyrim (sync/copy/KillMoves decides): the pair yielded, the plain swing,
-// (docs/re/systems/kill-moves.md).
+// A kill move on another game's actor in Skyrim (sync/copy/KillMoves decides): starting a host-granted pair,
+// allowing clip death, and killing the real victim (docs/re/systems/kill-moves.md).
+#include <ActorActions.h>
+#include <Animation/TESActionData.h>
 #include <Bridges/SkyrimBridgeInternal.h>
+#include <Forms/BGSAction.h>
+#include <Forms/TESIdleForm.h>
 
-void SkyrimBridge::ActorYieldPair(const OwnedActor& acOwn, uint32_t aCopyFormId) noexcept
+bool SkyrimBridge::ActorStartPair(const OwnedActor& acOwn, uint32_t aPartnerFormId, const ActionEvent& acAction) noexcept
 {
-    BridgeTrail::Record("ActorYieldPair", acOwn.FormId(), aCopyFormId);
-    Actor* pOwn = GetActor(acOwn.FormId());
-    Actor* pCopy = GetActor(aCopyFormId);
-    if (pOwn && pCopy)
-        AnimationBody::YieldPair(World::Get(), pCopy, pOwn);
-}
-
-bool SkyrimBridge::ActorPerformPlainly(const OwnedActor& acActor, uint32_t aActionId) noexcept
-{
-    BridgeTrail::Record("ActorPerformPlainly", acActor.FormId(), aActionId);
-    Actor* pActor = GetActor(acActor.FormId());
-    return pActor && pActor->PerformPlainly(Cast<BGSAction>(TESForm::GetById(aActionId)));
+    BridgeTrail::Record("ActorStartPair", acOwn.FormId(), aPartnerFormId);
+    Actor* pActor = GetActor(acOwn.FormId());
+    Actor* pTarget = GetActor(aPartnerFormId);
+    if (!pActor || !pTarget)
+        return false;
+    auto* pAction = Cast<BGSAction>(TESForm::GetById(acAction.ActionId));
+    TESActionData actionData(acAction.Type & 0x3, pActor, pAction, pTarget);
+    actionData.eventName.Set(acAction.EventName.c_str());
+    actionData.targetEventName.Set(acAction.TargetEventName.c_str());
+    actionData.idleForm = Cast<TESIdleForm>(TESForm::GetById(acAction.IdleId));
+    actionData.someFlag = ((acAction.Type & 0x4) != 0) ? 1 : 0;
+    if (acAction.GraphRandom)
+        pActor->SetGraphRandom(acAction.GraphRandom);
+    return ActorActions::PerformGrantedPair(&actionData);
 }
 
 void SkyrimBridge::AllowKillMoveDeath(const CopyActor& acCopy, bool aSet) noexcept

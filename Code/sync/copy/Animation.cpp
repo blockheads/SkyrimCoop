@@ -142,7 +142,7 @@ struct CopyUpdate
             MarkTaken(acAction);
             return true;
         }
-        if (CopyAnimation::StartLocalPair(Game, Copy, *cOwn, Anim, acAction, false) == CopyAnimation::PairStart::kWaiting)
+        if (CopyAnimation::StartLocalPair(Game, Copy, *cOwn, Anim, acAction) == CopyAnimation::PairStart::kWaiting)
             return false;
         Anim.TimePoints.pop_front();
         return true;
@@ -185,7 +185,7 @@ struct CopyUpdate
 } // namespace
 
 CopyAnimation::PairStart CopyAnimation::StartLocalPair(World& aWorld, const CopyActor& acCopy, const OwnedActor& acOwn,
-                                                       RemoteAnimationComponent& aAnim, const ActionEvent& acAction, bool aYieldIfBusy) noexcept
+                                                       RemoteAnimationComponent& aAnim, const ActionEvent& acAction) noexcept
 {
     auto& body = aWorld.ctx().at<IAnimationBody&>();
     auto& streams = aWorld.GetGraphStreams();
@@ -196,12 +196,6 @@ CopyAnimation::PairStart CopyAnimation::StartLocalPair(World& aWorld, const Copy
     }
     if (!body.GraphReady(acCopy.FormId()))
         return PairStart::kWaiting;
-    if (aYieldIfBusy && body.InKillMove(acOwn.FormId()))
-    {
-        spdlog::debug("{:X}'s pair yields to {:X}'s '{}', the host's lock", acOwn.FormId(), acCopy.FormId(), acAction.EventName);
-        body.YieldPair(acCopy, acOwn);
-        return PairStart::kWaiting;
-    }
     ActionEvent action = acAction;
     action.TargetId = acOwn.FormId();
     if (body.StartPair(acCopy, acOwn, action))

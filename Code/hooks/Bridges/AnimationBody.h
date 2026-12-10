@@ -8,11 +8,6 @@ struct World;
 // Skyrim's actors as animation playback needs them (sync/copy/Animation), and the graph job's half.
 struct AnimationBody final : IAnimationBody
 {
-    // This game's actor ends its pair with a copy (the host gave another pair Busy, or refused this one): both
-    // out of the instance and the kill move, its clip stopped until it leaves, its blow dropped, its kill cam ended
-    // (docs/re/systems/kill-moves.md, "Yielding").
-    static void YieldPair(World& aWorld, Actor* apCopy, Actor* apOwn) noexcept;
-
     [[nodiscard]] bool Exists(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsDead(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsCopy(uint32_t aFormId) const noexcept override;
@@ -24,16 +19,12 @@ struct AnimationBody final : IAnimationBody
     [[nodiscard]] State StateOf(uint32_t aFormId) const noexcept override;
     [[nodiscard]] float Direction(uint32_t aFormId) const noexcept override;
     [[nodiscard]] Action KindOf(uint32_t aActionId) const noexcept override;
-    uint8_t& PairStops(const CopyActor& acCopy) noexcept override;
-    [[nodiscard]] uint32_t ClashPartner(uint32_t aFormId) const noexcept override;
     void DriveGraph(const CopyActor& acCopy) noexcept override;
     void SetState(const CopyActor& acCopy, State aState) noexcept override;
     void SetLatestAnimation(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override;
     bool LoadGraphStateFlags(const CopyActor& acCopy, const std::string& acState) noexcept override;
     bool LoadGraphState(const CopyActor& acCopy, const std::string& acState) noexcept override;
     bool StartPair(const CopyActor& acCopy, const OwnedActor& acOwn, const ActionEvent& acAction) noexcept override;
-    void StopPairClip(uint32_t aFormId) noexcept override;
-    void YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept override;
     void KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept override;
     void StandUp(const CopyActor& acCopy) noexcept override;
 };

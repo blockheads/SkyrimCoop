@@ -48,6 +48,7 @@ struct TrapData;
 
 ENGINE_SIGNATURE(19790, char(Actor*, NiPoint3& acPosition)); // TESObjectREFR::SetPosition
 ENGINE_SIGNATURE(21622, bool(Actor*, TESForm* apPerk, void* apUnk1, double* afReturnValue)); // GameFunc::native::HasPerk
+ENGINE_SIGNATURE(32803, int(void*, TESActionData*)); // BGSSynchronizedAnimationManager::StartPair
 ENGINE_SIGNATURE(34140, void(ActorMagicCaster*, bool)); // ActorMagicCaster::InterruptCastImpl
 ENGINE_SIGNATURE(34143, void(ActorMagicCaster*, float aDelta)); // ActorMagicCaster::Update
 ENGINE_SIGNATURE(34144, void(ActorMagicCaster*, bool sbSuccess, int32_t auiTargetCount, MagicItem* apSpell)); // ActorMagicCaster::Func9_34144

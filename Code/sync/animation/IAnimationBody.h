@@ -40,10 +40,6 @@ struct IAnimationBody
     // What the engine's default objects say an action is (DefaultObjectManager).
     [[nodiscard]] virtual Action KindOf(uint32_t aActionId) const noexcept = 0;
 
-    // A copy's pair-yield state, kept on its actor.
-    [[nodiscard]] virtual uint8_t& PairStops(const CopyActor& acCopy) noexcept = 0;
-    [[nodiscard]] virtual uint32_t ClashPartner(uint32_t aFormId) const noexcept = 0;
-
     // Acts.
     // Off-screen graphs update only now and then (38054); a copy's is driven every frame.
     virtual void DriveGraph(const CopyActor& acCopy) noexcept = 0;
@@ -54,9 +50,6 @@ struct IAnimationBody
     virtual bool LoadGraphState(const CopyActor& acCopy, const std::string& acState) noexcept = 0;
     // Start a paired animation on this game between a copy and this game's own actor (StartPair 32803, at once).
     virtual bool StartPair(const CopyActor& acCopy, const OwnedActor& acOwn, const ActionEvent& acAction) noexcept = 0;
-    virtual void StopPairClip(uint32_t aFormId) noexcept = 0;
-    // This game's actor ends its pair with a copy (docs/re/systems/kill-moves.md, "Yielding").
-    virtual void YieldPair(const CopyActor& acCopy, const OwnedActor& acOwn) noexcept = 0;
     // The kill beside the graph (its death's clip is its stream's).
     virtual void KillBesideGraph(const CopyActor& acCopy, const ActionEvent& acAction) noexcept = 0;
     // Its own body prepared and queued to rise (BeginGetUp 40150, knock state 5).

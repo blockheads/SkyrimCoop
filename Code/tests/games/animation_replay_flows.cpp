@@ -819,7 +819,7 @@ TEST_CASE("A guest's kill move takes a streamed copy off its stream until the pa
     wolf.party.As(wolf.party.Guest(), [&] { started = wolf.guest.PerformAnimation(FakeEngine::kPlayer, kill); });
     REQUIRE(started);
     const auto& cCopy = wolf.guest.Actors.at(wolf.copy);
-    CHECK(cCopy.InKillMove);
+    wolf.party.Until([&] { return cCopy.InKillMove; }, "the host grants the kill move");
     CHECK(streams.Held(wolf.copy));
     CHECK_FALSE(streams.OnStream(wolf.copy));
     // The pair ends without a kill: the copy asks for a new point and follows its owner again.
@@ -851,6 +851,7 @@ TEST_CASE("A copy in a kill move keeps its own ragdoll in the world, whatever it
     party.As(party.Host(), [&] { started = host.PerformAnimation(FakeEngine::kPlayer, kill); });
     REQUIRE(started);
     const auto& cCopy = host.Actors.at(cVictim);
+    party.Until([&] { return cCopy.InKillMove; }, "the host grants the kill move");
     REQUIRE(cCopy.BodiesLayer == FakeEngine::kBipedLayer);
     guest.Actors.at(FakeEngine::kPlayer).BodiesLayer = 0;
     const uint32_t cMovements = cCopy.Movements;
@@ -932,7 +933,7 @@ TEST_CASE("Two copies of one game's pair stay on their streams, their clip waiti
     kill.TargetEventName = "KillMoveI";
     kill.TargetId = wolf.wolf;
     wolf.party.As(wolf.party.Host(), [&] { REQUIRE(wolf.host.PerformAnimation(FakeEngine::kPlayer, kill)); });
-    REQUIRE(cOwner.InPair);
+    wolf.party.Until([&] { return cOwner.InPair; }, "the host grants the kill move");
     bool held = false;
     wolf.party.Until([&] {
         held |= streams.Held(wolf.copy);
@@ -1193,8 +1194,9 @@ TEST_CASE("A copy's death comes at playback, however late its owner's last actio
     kill.EventName = "pa_KillMoveI";
     kill.TargetEventName = "KillMoveI";
     kill.TargetId = wolf.wolf;
+    wolf.party.As(wolf.party.Host(), [&] { REQUIRE(wolf.host.PerformAnimation(FakeEngine::kPlayer, kill)); });
+    wolf.party.Until([&] { return wolf.host.Actors.at(wolf.wolf).InKillMove; }, "the host grants the kill move");
     wolf.party.As(wolf.party.Host(), [&] {
-        REQUIRE(wolf.host.PerformAnimation(FakeEngine::kPlayer, kill));
         // Its owner's actions as the pair starts, all in one frame.
         for (size_t i = 0; i < cEvents.size(); ++i)
         {

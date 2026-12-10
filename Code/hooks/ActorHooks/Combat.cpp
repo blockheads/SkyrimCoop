@@ -24,21 +24,6 @@ struct DoDamage : Hooks::OnOwned<37335>
     }
 };
 
-// DealDamage 38627 (Precision's name; void: its early returns leave RAX unset): one weapon hit on its chosen target. A
-// blow from its pair's clip after the pair yielded lands nowhere (ReplayState::CancelledBlow).
-struct DealDamage : Hooks::OnOwned<38627>
-{
-    static void Hook(OwnedRef aOwned, Actor* apTarget, void* apArrow, bool aLeftHand)
-    {
-        if (apTarget && ReplayState::CancelledBlow(World::FrameTick() < ExtensionOf(*aOwned.Get())->ClashUntil))
-        {
-            spdlog::debug("{:X}'s blow on {:X} dropped: its pair yielded", aOwned->formID, apTarget->formID);
-            return;
-        }
-        Real(aOwned.Get(), apTarget, apArrow, aLeftHand);
-    }
-};
-
 // ValueModifierEffect 35086: an effect puts its value on its target. A heal on health is told.
 struct ApplyActorEffect : Hooks::OnOwned<35086>
 {
@@ -55,7 +40,6 @@ Hooks::Initializer s_actorCombatHooks(
     {
         const HookGate cGate(__FILE__);
         Hooks::Install<DoDamage>();
-        Hooks::Install<DealDamage>();
         Hooks::Install<ApplyActorEffect>();
     });
 } // namespace
