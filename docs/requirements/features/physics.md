@@ -24,8 +24,8 @@ Checked by: the same on every game `GameTests "[physics]"`, `"[mover]"`, `"[corp
 `"[placed]"`, `"[held-knock-rest]"`, `HostAuthorityTests "[Physics]"`, `UnitTests "[physics]"`, on the duo
 `ragdoll-lies-as-host`, `frozen-npc-corpse-rests-as-host`, `host-sets-down-item`, `guest-bump-moves-host`,
 `guest-swing-moves-host`, `knockdown-front-and-back`, `revived-guest-gets-up`; arriving later `GameTests
-"[corpse-rest]"` and `"[placed]"` (one flow each), `"[traps][motion][load]"`, no duo scenario; R1 `GameTests
-"[watcher]"`, `"[rising]"`, `"[corpse-drag]"`, on the duo `guest-throw-lands-where-thrown`,
+"[corpse-rest]"` and `"[placed]"` (one flow each), `"[traps][motion][load]"`, no duo scenario; R1 `UnitTests
+"[watcher]"`, `GameTests "[rising]"`, `"[corpse-drag]"`, on the duo `guest-throw-lands-where-thrown`,
 `guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; R2 on the duo `host-cannot-take-guest-hold`. Nothing
 checks R2 for a pushed object that is still moving.
 

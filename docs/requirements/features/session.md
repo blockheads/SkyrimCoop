@@ -17,7 +17,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R1. A Steam invite is all it takes.** A player in their own game can invite friends at any moment; a friend who
   accepts is brought in, from the main menu or out of a game of their own, with no address or setup.
 - **R2. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along.
-  Coming back, it is as it was when it left.
+  Coming back, it is as it was when it left; when the host loads a save, it is as that save has it.
 - **R3. Saving and loading are the host's.** A guest's own save or load does nothing and says why. The host's save
   keeps the whole party; when the host loads, every guest goes along without joining again.
 - **R4. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection): its

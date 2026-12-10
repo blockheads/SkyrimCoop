@@ -8,7 +8,8 @@ ground, in the air and in water.
 What the general rules cover here ([the same on every game](../general/same-on-every-game.md),
 [arriving later](../general/arriving-later.md), [once](../general/once.md)):
 
-- **Where an actor is:** its place, facing and the floor it stands on. Standing still, it stands still.
+- **Where an actor is:** its place, facing and the floor it stands on. Standing still, it stands still, within the wobble
+  [close enough](../general/close-enough.md) allows.
 - **How it gets there:** the same path at the same pace, walking, running, sneaking, swimming; a jump or a fall
   rises and falls once.
 
