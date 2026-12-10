@@ -57,7 +57,7 @@ By what a player does, not by today's folders (a file here has to outlive them).
 | [combat.md](combat.md) | hits, damage, health and other values, staggers, friendly fire, who NPCs fight | `done` |
 | [death.md](death.md) | dying, bodies, revival, the party's wipe | `done` |
 | [magic.md](magic.md) | spells, shouts, effects, enchantments | `done` |
-| items.md | inventories, containers, loose items, gold, what the party shares | `todo` |
+| [items.md](items.md) | inventories, containers, loose items, gold, what the party shares | `done` |
 | world.md | quests, scripts, world state, doors, levers, locks, traps, plants | `todo` |
 | dialogue.md | talking to NPCs, scenes and cutscenes | `todo` |
 | crime.md | crime, bounties, guards, stealth | `todo` |
@@ -70,27 +70,23 @@ By what a player does, not by today's folders (a file here has to outlive them).
 
 Found while extracting another feature; each goes into its own file when that is written.
 
-- **Items:** a dropped item is one item on every game, and when two players reach for it one gets it; a character
-  brought to another host carries that host's party items and its own gold; what a quest's script puts on the
-  player, every player gets. An arrow that sticks in its victim is in its inventory on every game; a weapon's poison is on it on every game. A looted body is as empty on every game; what an NPC lets fall at its death is one item on every game; a dead
-  player's body cannot be looted. A potion a player brews is the same one in whoever's hands; an enchanted item keeps its enchantment wherever it
-  goes.
 - **World:** a lever, lid or door ends at the same pose on every game, also for a player who joins after; a plant
   one player picks is picked on every game; a reference a script moves follows on every game; a trap hurts the
   player under it, whoever tripped it; a script waiting for an animation to end is answered; a joiner has the
-  host's quests with no stage's script run again;  A script that counts "the player's" hits counts any player's. What a death sets off (a script, a quest stage) runs once. A spell a statue, a trap or a hazard casts lands on the player in it, once.
+  host's quests with no stage's script run again;  A script that counts "the player's" hits counts any player's. What a death sets off (a script, a quest stage) runs once. A spell a statue, a trap or a hazard casts lands on the player in it, once. What the story grants besides items (skill levels, a perk) goes to every player once.
 - **Head tracking:** an actor looks at and turns its head to the same target on every game.
 - **Dialogue:** a joiner is in a conversation under way at its step; a conversation ends on every game when its speaker goes; another player's character offers no
-  Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies.
+  Talk prompt. A seated actor can be talked to on every game. A menu on an actor closes when it dies. Barter or training opens only for the player who picked the line.
 - **Crime:** another player's character offers no Pickpocket prompt; an actor's factions answer the same on every
   game; a joiner has the party's bounty; the witnesses of a player who left drop its crime. A player's blow on another player is no crime; a paid fine ends a guard's fight with the whole party; a
   player's stealth eye shows what the host's NPCs detect of it. An NPC that has not detected a player does
-  not know of it, whatever it knows of the other players (stealth). A player's invisibility counts for what the host's NPCs see and hear of it.
+  not know of it, whatever it knows of the other players (stealth). A player's invisibility counts for what the host's NPCs see and hear of it. A theft is judged by who saw the thief, wherever the other players stand; a confiscation takes the stolen items
+  of the player who chose it; a fine comes out of the payer's own gold.
 - **Followers:** a follower whose player leaves falls back to the host and is that player's again on its return; a
-  player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back.
+  player's marker on the others' maps goes when it leaves. A follower whose player is dead follows a living player until that player is back. A follower's trade opens for the player who asked; a hire fee is paid once, by the hirer.
 - **Travel:** the party stays together: a player who joins or strays is brought to it; a joiner has the host's
   date, time and weather. An arriving player is put on a clear floor beside the party, and players arriving on one spot pass through each
-  other until one walks off. A dead player goes along with the party's travel and stays dead.
+  other until one walks off. A dead player goes along with the party's travel and stays dead. An open menu (inventory, a book, barter, a lock) does not stop the world for the others.
 - **Mounts:** a horse has one driver; a horse whose rider leaves is the host's again where it stands; a joiner sees
   who rides what. A rider is where its mount carries it. Two players on one horse do not hit each other. A summoned horse is ridden like any other.
 - **Tools:** a setting the party shares reaches every game (`/killmove` odds); guests play at the host's
