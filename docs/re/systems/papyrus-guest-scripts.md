@@ -483,3 +483,15 @@ tracks `1.7.104/` only):
   screen/control calls (`Call::kScreen`, `Call::kControls`) local on both host and guest unless a player's story stage
   takes over (`Within(..., true)`). Other GTS `OnInit` notifications (`FE874857` `DNAM=0`, `2052F914`, `3200CCD1`) were
   measured before and after the fix in GTS logs.
+
+## A dispatched call's arguments and its object (2026-12-11, IDA 1.7.104, read)
+
+- `DispatchStaticCall` (104802, VM vfunc 0x26) only queues the call with the arguments its `IFunctionArguments`
+  fills. When the queued call runs (`0x1414BA380`), 105148 (`coop_VM_CheckCallArguments`) compares each argument's
+  type word with its parameter's and fails the call on any difference (`0x1414CDE07`, "Type mismatch for argument").
+  An object's type word is its class info, compared by pointer: an Actor passed for an ObjectReference parameter
+  fails. Only a None argument to an object parameter is given the parameter's type; None to a non-object parameter
+  is logged and passes.
+- `DispatchMethodCall` by handle (104803, vfunc 0x28) asks `FindBoundObject` (104792, vfunc 0x1C) for an object
+  attached to that handle for the class; it makes none. With none, nothing is dispatched and it answers false
+  (`0x1414B403D`).

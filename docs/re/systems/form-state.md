@@ -52,6 +52,16 @@ Not covered yet:
   replace. `FormState` does not write or read it, so a moved reference's position does not travel.
 - **Created forms (`0xFF`)**: each game numbers its own. A reference to one needs the id map of step 4.
 
+Read 2026-12-11 (IDA 1.7.104): `TESForm`'s constructor (14593) gives a new form `TESDataHandler::GetNextID` when the
+data handler exists and is not loading plugins, so a form made in play takes the next id of the game that makes it.
+An exterior cell is one: `PlayerCharacter::PlaceInExterior` (40745), finding no cell at the target's grid in the
+worldspace's map or through 20460, makes one (`0x1401BAB60`: a new `TESObjectCELL`, its grid set, added to the
+worldspace; called at `0x14075F836`). Other places that make exterior cells were not read.
+`TESDataHandler::GetNextID` (13740) hands out its counter (`+0xD50`) and moves it on, skipping an id still in the
+form map or in use by the save (`BGSSaveLoadGame::IsFormIDInUse`); at `0x3FFFFF` in the low 24 bits it wraps to the
+high byte's `0x800`. So a freed created id is given again only after the counter wraps; what a load sets it to was
+not read.
+
 ## Upstream's version, fixed
 
 `TESNPC::Serialize`/`Deserialize` (the copies' appearance) were the only user, with guessed layouts:

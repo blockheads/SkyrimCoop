@@ -175,3 +175,9 @@ load, queues `PlayerTravelQueuedEvent` for the rules and releases loading only a
 sent. It catches coc's inline queue as well as 40442's callers. No networking runs in the native cell-lock path.
 The actual arrival still reconciles the tether. Timings and cached-load/network limits:
 `docs/design/party-travel.md`.
+
+Read 2026-12-11 (IDA 1.7.104): 40438 sends `PositionPlayerEvent` through the player's event source (`+0x390` on
+1.7.104) with 0x14076D890, which holds only that source's own lock while it calls each sink (`0x14076D8C0`). 40438
+takes no cell lock of its own around the sends (`TESObjectCELL` 18958 and 18959 there are getters), and
+`ProcessEvents_Enter` (36564) calls it at `0x1406588DE` with none taken just before. Whether a lock taken inside the
+destination's load is still held at the send was not read.

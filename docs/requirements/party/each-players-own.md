@@ -91,8 +91,9 @@ cooldowns kept on the actor, and a summon's limit on its caster (magic E8, E6).
   the quest log, the objectives, the crime maps and the map markers. *Stated in `save-game.md` ("The player in a
   save", 2026-10-24) with each field's offset, not said how.* The body's weight is written with the actor, not its
   base. *Measured 2026-10-24 (a weight set by the console came back after a save and a new process).*
-  `PlayerCharacter::AddPerk` 40681 appends an entry also for a perk the player already holds at that rank. *Stated
-  in a comment in `Code/hooks/Bridges/JoinBridge.cpp`, not said how.*
+  `PlayerCharacter::AddPerk` 40681 appends an entry also for a perk the player already holds at that rank; one held
+  at another rank has its entry's rank changed instead. *Read (IDA, 1.7.104, 2026-12-11, `save-game.md`, "The player
+  in a save").*
 - **E2. Favourites are kept in two places.** An item's is a mark on its stack in the holder's inventory
   (`InventoryChanges::SetFavorite` 16098, the number key by 11664). A spell's or a shout's is in one list a game
   (`MagicFavorites` 403337, 52004), saved as global data (52012) and pruned of what its player does not have

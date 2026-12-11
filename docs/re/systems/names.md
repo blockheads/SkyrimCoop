@@ -14,6 +14,11 @@ duo, "fast" is `GameTests [names]`.
   (`TESForm::GetFormName`, 14720).
 - `ExtraTextDisplayData` is either a custom name (alias `-2`, pooled text) or a quest alias's message
   (`GenerateName`, 12775). It saves with the reference (12773, 12774).
+- **A tempered item's name (read 2026-12-11).** 12768 keeps the generated name in `+0x10` and makes it again when the
+  temper factor it is asked with differs from the one it kept (`+0x2C`): a custom name is first cut back to its own
+  length (`usCustomNameLength`, `+0x30`; `TrimCustomName` 12776), then 12775 appends `" (%s)"`, the temper level's
+  text, for a factor above 0 other than 1. So the stored display string can hold the suffix; `+0x30` is the name's
+  own length.
 - **The name is not always in the save data.** `TESActorBase::SaveGame` (24387) writes `TESFullName` only with change flag
   `0x20`, and `RaceSexMenu::ChangeName` (52415) is what marks it for the player. A character nobody named this
   session has no `0x20`.

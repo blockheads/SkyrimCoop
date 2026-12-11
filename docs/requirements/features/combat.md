@@ -97,8 +97,10 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   free the actor's combat controller on the task pool. *`403935` and `46899` read (IDA, 1.7.104, `combat-targets.md`,
   "Rules from the PR #130 review", date not recorded); `56626`, `37313`, `36960`, and `38566` read (IDA, 1.7.104,
   2026-12-05, `combat-targets.md`, "Foes left behind, and a warp") and the stop measured 31 ms after the move.*
-- **E10. The HUD can refuse the enemy's health bar for an actor whose health is still full.** *Stated in a comment
-  in `Code/sync/combat/CombatService.cpp`, not said how; the function is not named there.*
+- **E10. The HUD can refuse the enemy's health bar for an actor whose health is still full.** The meter's message
+  (52844) is judged in `EnemyHealth` 51672: the actor is shown only when its combat group targets the player or its
+  health is damaged; an actor at full health not fighting the player is refused. *Read (IDA, 1.7.104, 2026-12-11,
+  `combat-targets.md`, "Who counts as attacked, and the friendly-hit count").*
 
 Not listed, said in another file: skill experience worked out inside the player's own game ([the
 party's](../party/the-partys.md)'s E3). Not listed: how an NPC closes on its target and starts a swing (0x140882350,

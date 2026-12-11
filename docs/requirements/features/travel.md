@@ -98,9 +98,9 @@ stated in a note that does not say how.
   another interior, another worldspace or more than 4096 units outdoors. A jail sentence and a fine's release are
   written inside 40438 itself (40656, 40661). The console's `SetPos` (22053) queues nothing. *Read (IDA, 1.6.1170,
   2026-10-13; 1.7.104, 2026-11-08 and 2026-11-09, `player-travel.md`).* Walking across a cell border is no travel.
-  *Stated in the same note, not said how.* `PositionPlayerEvent` is sent while the engine holds its cell locks.
-  *Stated in a comment in `Code/sync/travel/TravelService.cpp` and in `player-travel.md` ("Departure before
-  arrival", 2026-10-27), not said how.*
+  *Stated in the same note, not said how.* `PositionPlayerEvent`'s handlers run inside 40438, while the player's
+  event source holds its own lock; 40438 takes no cell lock of its own around the send. *Read (IDA, 1.7.104,
+  2026-12-11, `player-travel.md`, "Departure before arrival").*
 - **E2. A travel checks where it lands against the terrain only.** `PlayerCharacter::PlaceInCell` 40744, which every
   queued travel ends in, puts the player 10 units over the target, outdoors lifts it to the land's height plus 32
   (18998), then runs up to 100 character steps with no velocity (`Actor::Move` 37507) until it settles; no static is

@@ -44,14 +44,20 @@ stated in a note that does not say how.
   effect, abilities too, and leaves the player's skeleton in its death ragdoll and its camera in the bleedout
   state. *Stated in `physics.md`, not said how.* It plays the graph's reset action (`kActionResetAnimationGraph`,
   106) while the actor is still dead, before its life state changes, and `Actor::DoReset3D` 40255 builds the worn
-  models again, not the graph. *Read (IDA, 2026-11-18, `physics.md`, "Resurrect and the knock state").* An actor
+  models again, not the graph. *Read (IDA, 2026-11-18, `physics.md`, "Resurrect and the knock state").* 37321
+  does not look at whether the graph took that action. *Read (IDA, 1.7.104, 2026-12-11, `actor-state.md`, "Death's
+  graph and speech flags").* An actor
   whose graph refused that action stays in its death state and refuses every action after. *Stated in comments in
   `Code/sync/death/DeathService.h` and `Code/sync/characters/CharacterService.h`, not said how; `physics.md` names
   an NPC whose dead graph refused it.*
-- **E2. Death stops an actor's graph and its voice, and `Actor::Resurrect` starts neither again.** A dead actor
-  loses the flags that let its graph update and let it speak (`SHOULD_ANIM_GRAPH_UPDATE`, `CAN_SPEAK` in the
-  actor's `flags2`); after 37321 the player's are still clear, and only a save's load sets them. *Stated in comments
-  in `Code/hooks/PlayerCharacterHooks.cpp` and `Code/sync/characters/IActorIdentity.h`, not said how.* A Reanimate
+- **E2. Death stops an actor's graph and its voice, and `Actor::Resurrect` starts neither again.** The flag that
+  lets an actor's graph update (`SHOULD_ANIM_GRAPH_UPDATE`, `flags2` 0x100) is cleared by `Actor::KillImpl` 37896
+  on one of its ragdoll paths, not on every death; the speech flag (`CAN_SPEAK`, 0x2000) is worked out on each run
+  of `Character::UpdateAI` 37347, clear while the actor is dead, paralyzed, knocked down or unconscious and set
+  otherwise, and the player's own update (40748) runs 37347 too. 37321 writes neither flag. The graph's flag is set
+  again by other paths, among them `Actor::StopInteractingQuick` 38697 on every call, `MoveToHigh` 37621,
+  `MoveToLow` 37622 and a sit or sleep state of 7 (39912). *Read (IDA, 1.7.104, 2026-12-11, `actor-state.md`,
+  "Death's graph and speech flags").* A Reanimate
   effect's start sets the graph's flag itself (`ReanimateEffect::Start` 34750: `flags2 |= 0x100`). *Read (IDA,
   1.7.104, 2026-12-03, `reanimate.md`).* An NPC's speech flag is set by its own AI update while it is alive, not
   knocked down and not unconscious (`Actor` vfunc 0x99). *Stated in `actor-ai-and-copies.md` (the table of what
@@ -59,9 +65,10 @@ stated in a note that does not say how.
 - **E3. After `Actor::Resurrect` what the hands held is still marked worn and no longer in the hands**
   ([actors](actors.md)'s E5: the two are kept apart). Equipped again without being taken off first, the item leaves
   a stale worn mark in the inventory. *Stated in comments in `Code/hooks/PlayerCharacterHooks.cpp`, not said how.*
-- **E4. `Actor::CastPermanentMagic` 38753 casts the base's abilities, not the ones added in play.** The spells in
-  `Actor::addedSpells` (where `Actor::AddSpell` 38716 records them: [actors](actors.md)'s E11) come back only by a
-  permanent cast of each (`MagicCaster` 34402). *Stated in comments in `Code/hooks/PlayerCharacterHooks.cpp`, not
-  said how.*
+- **E4. `Actor::CastPermanentMagic` 38753 casts the base's abilities, not the ones added in play.** It casts the
+  base NPC's spell list, the race's, the spells of the quest aliases holding the actor and one default spell (through
+  `MagicCaster` 34402, the caster's permanent cast), and never walks `Actor::addedSpells`, where `Actor::AddSpell`
+  38716 records them ([actors](actors.md)'s E11). *Read (IDA, 1.7.104, 2026-12-11, `actor-values.md`, "Adding a
+  spell casts an ability; an invisibility's end").*
 
 A dead player's Journal still opens and loads ([spectating](spectating.md) E1): that is how the host picks the save.

@@ -156,10 +156,12 @@ stated in a note that does not say how.
   asked inside the event, still answers the scene that ended. *Stated in `actor-ai-and-copies.md`, "The package and
   the other AI state fields" (2026-10-22), not said how.*
 - **E16. The VM takes an object argument only as its parameter's own type.** A call dispatched into the VM
-  (`IVirtualMachine::DispatchStaticCall`, `DispatchMethodCall`) with an object typed more narrowly than its
-  parameter (an Actor where an ObjectReference is declared) fails. A method call is made on the form's script
-  object, and a form with no script of its own (a plain NPC) has none until it is bound to its type. *Stated in
-  comments in `Code/hooks/Papyrus/GlobalCall.cpp`, not said how.*
+  (`IVirtualMachine::DispatchStaticCall` 104802, `DispatchMethodCall` 104803) is queued, and when it runs 105148
+  checks each argument's type against its parameter's by identity: an object typed more narrowly than its
+  parameter (an Actor where an ObjectReference is declared) fails the call. A method call by handle is made only on
+  a script object already attached to the form for that class (`FindBoundObject` 104792, which makes none); with
+  none, nothing is called. *Read (IDA, 1.7.104, 2026-12-11, `papyrus-guest-scripts.md`, "A dispatched call's
+  arguments and its object").*
 
 Not listed: the lockpicking menu's build on the main thread (51950: [time](time.md)'s E5), where an enable, a
 disable or a global's write ends (19800, 19801, 55923) and the map marker's own functions (40535, 40536). Those are

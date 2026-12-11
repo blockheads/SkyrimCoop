@@ -21,12 +21,12 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   game cannot save, a join waits and says why; one that has waited some minutes is refused and says so (R6).
 - **R2. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along: on
   joining it picks a character the host's save keeps for it, one of its own, or a new one, and backing out leaves its
-  own game as it was. A new one is offered at the main menu; out of a game of its own a player can bring the
-  character it is playing instead. A new character plays no intro: it starts in the prisoner's clothes, with the
-  spells Skyrim gives a new character of its race, and one made for a join that then fails is kept for the next
-  join. A character that has played elsewhere since comes as it is now: the newer record wins. Its timed
-  effects and cooldowns run on only while it plays. Coming back, it is as it was when it left, and it stands beside
-  the party like any joiner ([travel](travel.md) R3; **new**). However the session
+  own game as it was. All three are offered wherever it accepts the invite (**new**: a new one from inside a game of
+  its own); out of a game of its own it can also bring the character it is playing. A new character plays no intro:
+  it starts in the prisoner's clothes, with the spells Skyrim gives a new character of its race, and one made for a
+  join that then fails is kept for the next join. A character that has played elsewhere since comes as it is now:
+  the newer record wins. Its timed effects and cooldowns run on only while it plays. Coming back, it is as it was
+  when it left, and it stands beside the party like any joiner ([travel](travel.md) R3; **new**). However the session
   ended for it (its own crash, a lost connection, the host quitting without saving), it loses at most the last moments
   of play. When the host loads a save, it is as that save has it; a save from before it joined does not have it, and
   then it keeps the character it plays.

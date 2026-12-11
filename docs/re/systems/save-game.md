@@ -347,6 +347,17 @@ Found by `guest-makes-character-then-joins` (2026-10-24):
   overlay masks (`0xB30`, `GetTints` prefers them): the head shows the overlay's colours (a vampire's pale skin,
   `0x7A86A7` on a Nord) while the save keeps the own masks. Copies are painted from what the head shows
   (`GetPlayerFaceTints`); the join record keeps the own masks (`JoinBridge::ReadPlayer`).
+- **A perk added again (read 2026-12-11, IDA 1.7.104).** `PlayerCharacter::AddPerk` (40681) runs its worker
+  (`0x140761800`; a rank of 0 means the held rank + 1, refused above the perk's ranks), which walks the rank entries
+  (`+0x4C0`) with `AddPerkVisitor` (23828): an entry for the perk at another rank is changed in place and nothing is
+  appended; one at the same rank is passed over, so a new entry is appended (`0x1407618AA`). The perk goes into
+  `+0x4D8` only if it is not there.
+- **A new base loaded from save data (read 2026-12-11, IDA 1.7.104).** A new `TESNPC` (its constructor at
+  `0x1403BB820`, `TESNPC::InitializeData` 24659 at `0x1403BBDCD`) starts with no race (`TESRaceForm` 14890), class,
+  combat style, original race or outfits. `TESNPC::LoadGame` (24778) reads the class only under change flag 0x400
+  and the race (and original race) only under 0x2000000. The constructor also makes the spell list (`+0xA0`) with
+  no spell data (`+0xA8` null, `0x1401F0A70`) and the attack data form (`+0x128`) with no map (`+0x130` null,
+  `0x1401D19F0`); 24659 writes neither. Where a load fills them was not read.
 
 ## The VM drain is not a gameplay update (2026-10-29)
 

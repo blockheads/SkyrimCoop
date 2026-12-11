@@ -708,3 +708,22 @@ when the actor has a process, then `Character::MarkEquippedWorn` (38001) counts 
 (`InventoryChanges::GetItemCount`, `0x1406B2711`) and returns at 0: nothing is marked worn (no `AddWornItem` 16066)
 and no equip event is sent. So armour not carried is not put on; what a hand item not carried shows was not read
 further.
+
+## An add's count and its list (2026-12-11, IDA 1.7.104, read)
+
+- `TESObjectREFR::AddToInventoryChanges` 19688 (the add under `Actor::AddObjectToContainer` 37525) calls
+  `InventoryChanges::AddListFrom` 16053 with the list as given. With no entry for the object yet, the entry takes the
+  whole count (`0x14022C6C5`) and the list goes in as it is: 16053 never writes `ExtraCount` on it, and a list with
+  none counts 1 (`ExtraDataList::GetCount` 11704). So an add of two with such a list is one item with the list's data
+  and one plain. When the entry already holds a list with the same data, the whole count goes onto that list's
+  `ExtraCount` and the given list is not kept (`0x14022C970`); otherwise the list is put at the head of the entry's
+  lists as it is.
+- A pickup's add, `InventoryChanges::AddList` 16052 (from the reference, through 19687), differs: a new entry's
+  copied list gets `SetCount` when the count is over 1 (`0x14022C04E`).
+- `PlayerCharacter::PickUpObject` 40533 never tests the reference's deleted or disabled flag: it adds the item
+  (19687, 16052), then marks the reference deleted (vfunc 0x23, `0x14074CB1B`) and removes it (`0x14074CB21`). A
+  second call on the same reference adds its item again.
+- The equip workers read their actor with no null test. 38929 reads `Actor`+0xCC for an item with an equip slot
+  (`0x1406DE9C1`; 38928 and 38930 the same, the unequips 38933 to 38935 read the race at `+0x1F8` instead), and all
+  six (38928 to 38930, 38933 to 38935) end with a call (38557) that reads the process (`+0xF8`) whatever the item
+  (`0x1406DEC6C`): a null actor always faults.

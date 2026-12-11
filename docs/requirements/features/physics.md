@@ -61,10 +61,10 @@ All from `docs/re/systems/physics.md`.
   holds no contact points until a collide step runs. *Read 2026-11-15. Measured (the duo's `push_mixed` trial): a
   wheel put to rest that way, then walked into, rose 30 units in 10 of 13 pushes; vanilla's rose 1 to 3.*
   Updating a body's collision filter (`bhkWorldObject::UpdateCollisionFilter` 77794, `bhkWorld` 77925,
-  `hkpWorld::updateCollisionFilterOnEntity` 61321) re-evaluates its collision agents the same way, leaving it with no
-  contact points until a collide step runs. *Read (IDA, 1.7.104, 2026-11-15, `physics.md`, "The collision filter", "A
-  rest needs its contacts"); dropping contacts for a step on 77794 also stated in a comment in
-  `Code/sync/physics/BodyGroups.h`.*
+  `hkpWorld::updateCollisionFilterOnEntity` 61321) keeps each agent whose pair still collides at the same collision
+  quality, its contact points too; it removes the agent of a pair the filter now refuses, and a pair newly allowed or
+  whose quality changed gets a new agent with no contact points until a collide step runs. *Read (IDA, 1.7.104,
+  2026-11-15 and 2026-12-11, `physics.md`, "The collision filter", "A rest needs its contacts").*
 - **E6. Every character whose controller steps pushes.** `ScaleObjectImpulse` 78304 has no test for the player, and
   the proxy (62648) pushes a loose body that overlaps its capsule out every step, with no motion needed. *Read
   2026-11-15 and 2026-11-22; the creep measured 2026-11-22 (0.3 units/s, 229 activations in 4 s).*

@@ -99,9 +99,12 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   releases its variable set unless the graph keeps it when inactive (`+0x48`). Activating a node enters each
   machine's start state before its state is set, and entering a state raises its enter events (59365) into the
   queue: a graph restored that way held 6 to 13 events where its source's queue was empty. *Read 2026-11-09 (the
-  same note, "A graph's whole state"); the counts measured.* A node that uses no sync points leaves its count of
-  them unset: one read over 8, more than its sync info has room for. *Stated in a comment in
-  `Code/sync/animation/GraphState.cpp`, not said how.*
+  same note, "A graph's whole state"); the counts measured.* A node's sync info (eight sync points and their count)
+  is not zeroed when its node info is made (59327): it is copied from the node's previous entry, else left as the
+  memory was. The default sync update (58538) writes a count of 0, but a state machine (59348), behaviour graph
+  (58336), behaviour reference (59242) and manual selector (59553) never write their own, so their count can be
+  anything, more than the eight a sync info has room for. *Read (IDA, 1.7.104, 2026-12-11,
+  `animation-replay-recovery.md`, "A node's sync info").*
 - **E12. Cloning an `hkbEventsFromRangeModifier` leaves `inputValue` and `lowerBound` uninitialized.**
   `hkbEventsFromRangeModifier::cloneNode` 59727 allocates the clone and calls its copy constructor 59723, which copies
   `enable` and `eventRanges` and resets `wasActiveInPreviousFrame`, but never copies `inputValue` or `lowerBound`.
@@ -128,10 +131,12 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   request the other way first undoes a pending one (4 to 3, 1 to 0), and the write at a clip's end (38979, from E2's
   handlers) is skipped while the opposite request is pending. *Read (IDA, 1.7.104, 2026-11-22 and 2026-12-06,
   `actor-state.md`, "What a copy's start leaves out" and "A copy's sheathe"). Measured 2026-12-06: a sheathe asked
-  during a draw read 4 for about 46 frames, until its action was taken.* On an actor whose own draw and sheathe
-  actions are refused a 1 or a 4 can stay for good and swallow each new request, and a draw asked of an actor
-  already flagged drawn is ignored. *Stated in comments in `Code/sync/animation/WeaponState.h` and
-  `Code/hooks/ItemCalls.cpp`, not said how.*
+  during a draw read 4 for about 46 frames, until its action was taken.* A pending request asked again runs its
+  action again; one the other way only undoes it and plays nothing; a draw asked at 2 or 3 (drawing, drawn) and a
+  sheathe asked at 5 or 0 do nothing. 37279 never retries by itself: a non-player's high-process AI
+  (`AIProcess::UpdateHighProcessAI` 39637) asks again on each pass while the weapon state is not the one it wants,
+  so an actor whose AI does not run keeps a 1 or a 4 until something asks again. *Read (IDA, 1.7.104, 2026-12-11,
+  `actor-state.md`, "A pending draw or sheathe asked again").*
 - **E16. A queued clip load names its requester's lock and callback by pointer, and keeps neither alive.**
   `AnimationFileManagerSingleton` queues a load (63969, 63968) with the callback and the requester's lock. Its job
   (63980, every frame) ends in 63997, which takes every finished live load's lock with no manager lock held, then

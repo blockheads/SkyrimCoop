@@ -130,8 +130,11 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   a quest alias"). Measured 2026-11-07 (a disabled guard freed on cell unload), 2026-11-22 (`actor-ai-and-copies.md`,
   "A copy in a detached cell is never moved to its new one": an actor in a detached cell stayed at process level 1
   with 0 calls to `37352`), and 2026-12-05 (a demoted wolf collected at once).* A persistent outdoor reference outside
-  the loaded cells has no parent cell, only its worldspace. *Stated in a comment in
-  `Code/sync/characters/CharacterServicePlacement.cpp`, not said how.*
+  the loaded cells can have no parent cell, only its worldspace: when an exterior cell (not the worldspace's
+  persistent one) is destroyed, its persistent references are left alive with no parent cell (19410, 19468), and
+  `GetWorldSpace` (19816) then answers the worldspace of the reference's `ExtraPersistentCell` (19817). *Read (IDA,
+  1.7.104, 2026-12-11, `copy-lifecycle.md`, "A reference's place when it is not loaded"); when an unloaded cell is
+  destroyed not read. Measured (same note, date not recorded): Olava and Skulvar with cell 0 and a worldspace.*
 - **E7. Every game runs every NPC it has, on its own clock.** `Character::UpdateAI` 37347 is called at each process
   level (41369, 41305, 41304, 41302), so a persistent NPC outside the loaded area walks its schedule. *Read
   2026-11-09 (IDA, 1.7.104). Measured the same day: two NPCs walked into Whiterun on one game only.*
@@ -174,9 +177,10 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   1.7.104, 2026-10-22, 2026-11-02, 2026-11-06, and 2026-12-03, `actor-ai-and-copies.md`, "The cut", "The package and
   the other AI state fields", "Empty copied packages", and "A copy's stored package"). Measured 2026-11-06
   (`crash-2026-11-06-14-31-22`), 2026-11-07 (Lucan standing still 38 s on a delete-when-done do-nothing package), and
-  2026-12-03 (`copy-unloads-with-stored-package`).* `Actor::PutCreatedPackage` 37570 refuses a mount still in its
-  paired transition, and `Actor::InitiateDoNothingPackage` 37402 works only in high or middle-high process. *Stated
-  in comments in `Code/hooks/ActorStateCalls.cpp`, not said how.*
+  2026-12-03 (`copy-unloads-with-stored-package`).* `Actor::PutCreatedPackage` 37570 does nothing for an actor with
+  no process or one flagged getting on or off a mount (`flags2` 0x8), and `Actor::InitiateDoNothingPackage` 37402
+  makes its package only in high or middle-high process. *Read (IDA, 1.7.104, 2026-12-11, `actor-ai-and-copies.md`,
+  "When a created package is refused").*
 - **E14. An actor's alpha lives on its middle-high process and encodes instant snaps above `1.5`.**
   `MiddleProcess::alphaMult` (`+0x2C8`, initialized to `1.0f` by 40098, read by `ActorProcess::GetAlpha` 39960 and
   written by `ActorProcess::SetAlpha` 39961) exists only once the actor has a middle-high process.
@@ -186,21 +190,26 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   34913 subtracts `2.0f` when `> 1.9f`). *Read (IDA, 1.7.104 and 1.6.1170, 2026-12-01, `actor-state.md`, "Actor
   alpha"). Measured (QASmoke NPC Eurydice showing `2.25` vs `1.0`).*
 - **E15. A write to the Dragon Souls value announces a soul.** Actor value 133 has an update sink of its own (38505,
-  reached from `Actor::SendActorValueUpdate` 38470 in the same call as the write): a gain shows the "Dragon soul
-  absorbed" notice and sends `DragonSoulsGained`. *Stated in comments in `Code/hooks/DragonSouls.h` and
-  `Code/hooks/DragonSouls.cpp`, not said how.*
+  reached from `Actor::SendActorValueUpdate` 38470 in the same call as the write): a gain shows the HUD's "Dragon
+  Soul Acquired" message and sends `DragonSoulsGained`; a loss does neither. *Read (IDA, 1.7.104, 2026-12-11,
+  `actor-values.md`, "The Dragon Souls value's sink").*
 - **E16. A race switch resets the actor, not only its race.** `Actor::SwitchRace` 37925 returns at once for the race
   the actor has (`+0x1F8`) and for a dead actor. `TESNPC::SetRaceForm` 24669 does nothing when the base already has
   that race; when it sets it, the actor's state is zeroed (`ActorState::ResetForResurrect` 38989: weapon state 0,
   sheathed) and what it was using is let go. Either way the damaged flags of its values are worked out again
   (38480), its permanent magic is cast (`CastPermanentMagic` 38753), its magic and regeneration updated (38785),
   and it gets a new graph. *Read (IDA, 1.7.104, 2026-11-28, `actor-state.md`, "A race switch and a copy's hands");
-  the new graph measured, which call builds it not read.* The switch works the actor's values out again from the
-  new race. *Stated in a comment in `Code/sync/actorstate/ActorValueService.h`, not said how.*
+  the new graph measured, which call builds it not read.* Unless asked to keep the original, the switch also runs
+  the actor's `InitValues` (37922): an auto-calc NPC's base gets its skills and its health, magicka and stamina
+  worked out again from the new race and its class (24765); for any actor the cached values are reset. *Read (IDA,
+  1.7.104, 2026-12-11, `actor-state.md`, "A race switch and a copy's hands").*
 - **E17. An NPC base's save data holds only the sections its change flags name.** `TESNPC::SaveGame` 24777 writes
   by change flag. *Stated in `save-game.md`, "The player in a save" (2026-10-24), not said how.* A new base loaded
-  from such data has nothing in what the flags left out: its attack data, class, combat style, race, default outfit
-  and spell list. *Stated in a comment in `Code/hooks/CharacterCalls.cpp`, not said how.*
+  from such data starts with no race, class, combat style or default outfit (`TESNPC::InitializeData` 24659), and
+  `TESNPC::LoadGame` 24778 reads its class and race only under their change flags (0x400, 0x2000000). *Read (IDA,
+  1.7.104, 2026-12-11, `save-game.md`, "The player in a save").* Its attack data and spell list start empty the
+  same way: the constructor leaves both with no data, and 24659 writes neither. *Read (same note); where a load
+  fills them not read.*
 - **E18. An actor placed in play raised no loaded event when its 3D came.** No `TESObjectLoadedEvent` was seen for
   the 3D of an actor the mod had placed and queued itself (a familiar's and a bandit's alike); where the engine
   sends that event was not found. *Measured 2026-11-21 (`summons.md`, "A copy's effect visuals at its spawn"); not

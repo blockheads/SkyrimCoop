@@ -103,8 +103,8 @@ stated in a note that does not say how.
 - **E3. Skyrim's follower quest has two places.** `DialogueFollower` (750BA) holds one follower in alias 0 and one
   animal in alias 1. *Stated in `followers.md` (2026-10-27), not said how.* The recruiting line (B0EE6, info B0EE9)
   is a goodbye whose end script fills the place. *Read from Skyrim.esm (2026-11-29, `dialogue.md`).* The recruit
-  is made a teammate (E4) before its place is filled. *Stated in a comment in
-  `Code/sync/followers/HostFollowers.cpp`, not said how.* The wandering
+  is made a teammate (E4) before its place is filled (`DialogueFollowerScript`'s `SetFollower`, `SetAnimal`).
+  *Read from the game's script source (2026-12-11, `followers.md`, "The recruit's order").* The wandering
   dog (109487) is recruited by its script's `OnActivate`, with no menu. *Stated in `followers.md`, not said how.*
 - **E4. Being a follower is a flag and a value on the actor.** `Actor::SetPlayerTeammate` 37717 sets the teammate
   bit (bit 26 at +0xE8) and whether it does favours; told to wait is actor value 95, which Follow clears (38465).

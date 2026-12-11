@@ -699,6 +699,13 @@ Keyframed to dynamic takes the short branch: the motion object is swapped (61519
 updated (`hkpWorld::updateCollisionFilterOnEntity`, 61321), which makes the agents its new quality type needs: a keyframed body has none with fixed
 geometry. Those agents hold no contact points until a collide step runs on the body.
 
+What 61321 does with the agents a body has (read 2026-12-11, IDA 1.7.104; 77794 reaches it through 77925, under the
+world's write lock when `bUseWorldLock_HAVOK` is set, with a full check): it keeps each agent whose pair the filter
+still allows at the same collision quality, contact points and all; it removes an agent whose pair the filter now
+refuses, and replaces one whose quality changed with a new agent (no contact points); the broadphase is asked again,
+and a pair the filter now allows gets a new agent too. So a group write that leaves the floor pair allowed keeps
+the floor's contacts; only a quality change (as from keyframed to dynamic) or a pair newly allowed starts with none.
+
 So a body keyframed, put at a pose, set dynamic and deactivated at once (60850) sleeps on a floor Havok has no
 contact with (read). Inferred, not read in the contact solver: a character's push has a downward part (the capsule's
 round end on the object's top edge), which the floor's contact normally cancels; without it the body sinks for one

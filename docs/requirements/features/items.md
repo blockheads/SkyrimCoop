@@ -58,8 +58,10 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
 - **E3. Tempering and enchanting change a stack where it lies.** 16145 and `InventoryChanges::EnchantObject` 16146
   split one off a counted stack and set its health or enchantment; the enchanter's rename (51415) sets a custom
   name. Nothing is removed or added. *Read 2026-10-30 (IDA, 1.6.1170).* A custom name's display string
-  (`ExtraTextDisplayData::DisplayName`) carries the temper suffix the engine appends; the name's own length is
-  `usCustomNameLength`. *Stated in a comment in `Code/hooks/ItemCalls.cpp`, not said how.*
+  (`ExtraTextDisplayData::DisplayName`) can carry the temper suffix: the name read (12768) is made again when the
+  temper factor changes, the custom name cut back to its own length (`usCustomNameLength`, 12776) and `" (<temper
+  level>)"` appended for a factor above 0 other than 1 (12775). *Read (IDA, 1.7.104, 2026-12-11, `names.md`, "How
+  the engine reads a name").*
 - **E4. A quest's item tells its quest where it went.** A list moved to a target container goes whole, its alias
   with it, and its script hears the new container (16053, `SendContainerChangedEvent` 16149); removed with no
   target, the script hears no container and the list and its alias are freed (16065). *Read 2026-11-23 (IDA,
@@ -128,9 +130,11 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
 - **E13. Runtime-created potions and enchantments are destroyed once nothing holds them.** Created forms (`0xFF...`)
   managed by `BGSCreatedObjectManager` are reference-counted; when a created potion or enchantment reaches count 0,
   `BGSCreatedObjectManager::DecrementRef` queues it for destruction through `GarbageCollector::DestroyForm` (36460),
-  after which its form id is no longer valid and may be reused. *Read (IDA, 1.7.104, 2026-11-28,
-  `2026-11-12-guest-gc-deletes-null-vtable.md`); invalidation and reuse also stated in a comment in
-  `Code/sync/core/RecipeBook.cpp`.*
+  after which its form id is no longer valid. *Read (IDA, 1.7.104, 2026-11-28,
+  `2026-11-12-guest-gc-deletes-null-vtable.md`).* A new created form takes the next id from a counter that only
+  goes up, skipping ids still in use, and wraps at `0x3FFFFF` (`TESDataHandler::GetNextID` 13740): a freed id is
+  given again only after a wrap. *Read (IDA, 1.7.104, 2026-12-11, `form-state.md`, "Form ids inside the data");
+  what a load sets the counter to not read.*
 - **E14. A removal given a list takes from that list alone, and a fresh roll's items are all in lists.**
   `InventoryChanges::RemoveItem` (16059) given an `ExtraDataList` takes from that list: one rebuilt with the same
   data is not the stack's own and removes nothing. Given none, it takes the loose count first (the base
@@ -142,8 +146,10 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   (2026-11-01), not said how.* A base container's leveled lists are entries of its own beside its items (form type
   53), each counted by 16108. *Measured (`inventory-changes.md`, "A base container's leveled lists", date not
   recorded: a bandit's three lists, count 1 each).* A list stands for one item unless it holds a count
-  (`ExtraCount`): an add of two with a list that has none adds one with the list's data and one plain. *Stated in
-  a comment in `Code/hooks/ItemCalls.cpp`, not said how.*
+  (`ExtraCount`, `ExtraDataList::GetCount` 11704): an add (`InventoryChanges::AddListFrom` 16053, under
+  `Actor::AddObjectToContainer` 37525) of two with a list that has none, for an object not yet carried, adds one
+  with the list's data and one plain; when the entry already holds a list with the same data, the whole count goes
+  onto that list's count. *Read (IDA, 1.7.104, 2026-12-11, `inventory-changes.md`, "An add's count and its list").*
 - **E15. Unequipping everything can walk a freed node.** `ActorEquipManager::UnequipAll` (38899) walks the worn
   items (`InventoryChanges::VisitWornItems` 16096), taking each node's next before the visit. The visit's unequip
   (38901, `InventoryChanges::UnequipWornList` 16067) frees a list left empty, and an entry left with no list and
@@ -151,8 +157,10 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   walk then goes to. The console's `UnequipAll` (22352) and Papyrus `Actor.UnequipAll` call 38899 too. *Read (IDA,
   1.7.104, 2026-11-27, `inventory-changes.md`, "UnequipAll's walk follows a node its unequip freed"). Measured
   2026-11-27 and 2026-11-28 with heap history: a guest stopped at 16096+0x45 on a node freed 17 ms and 9 ms
-  before, inside the same walk.* The equip workers read their actor unchecked (38929 reads `+0xCC`). *Stated in a
-  comment in `Code/hooks/EquipManagerHooks.cpp`, not said how.*
+  before, inside the same walk.* The equip and unequip workers (38928 to 38930, 38933 to 38935) read their actor
+  with no null test: each ends with a call (38557) that reads its process (`+0xF8`) whatever the item, so a null
+  actor always faults; 38929 also reads `+0xCC` for an item with an equip slot. *Read (IDA, 1.7.104, 2026-12-11,
+  `inventory-changes.md`, "An add's count and its list").*
 - **E16. A forced equip cannot be taken off by the player.** An equip with `forceEquip` (`EquipNow` 38001 passing
   `EquipData+0x21` to `Actor::AddWornItem` 38004; the console's and Papyrus's `EquipItem` with `abPreventRemoval`)
   marks the worn list `ExtraCannotWear`. *Read (`inventory-changes.md`, "Worn items on a 3D load", runtime and
@@ -160,8 +168,9 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   the console's `equipitem` still replaces it. *Measured 2026-11-01 (the same note, "Worn on add";
   `guest-swaps-armor-after-join`).*
 - **E17. The player's pickup does not ask whether the item is already gone.** `PlayerCharacter::PickUpObject`
-  (40533) given a reference marked deleted hands its item out again. *Stated in a comment in
-  `Code/hooks/PlayerCharacterHooks.cpp`, not said how.*
+  (40533) tests neither the reference's deleted flag nor its disabled flag: it adds the item, then marks the
+  reference deleted and removes it, so a second call on the same reference hands its item out again. *Read (IDA,
+  1.7.104, 2026-12-11, `inventory-changes.md`, "An add's count and its list").*
 
 Not listed: a dying actor's weapon becoming an item (37320: death's E5); that an arrow can stay in what it hit
 (stated in `docs/bugs.md`, seen 2026-12-08 in 1 of 3 runs, its function not found); a script's `AddItem` running

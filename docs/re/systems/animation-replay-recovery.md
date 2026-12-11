@@ -485,6 +485,16 @@ ExitCurrentState (59411): +0x102 bit 0 set -> states[+0x102 >> 1]'s exit (59366)
 - Readout: `Give` warns of a machine whose index is past its states (or whose states array is null) after a restore,
   following no pointer.
 
+### A node's sync info (read 2026-12-11, IDA 1.7.104)
+
+- A node info (0x90) made in `hkbBehaviorGraph` 59327 is appended to a grown array and not zeroed: only `+0x50` up is
+  written (`0x140AF15B2`). Its sync info (`+0x00` to `+0x50`: eight sync points, then base frequency, local time,
+  speed, the count of points at `+0x4C`, flags) is copied from the node's previous entry when it had one, else left
+  as the memory was until the node's `UpdateSync` (vfunc 0x19, `0x140AF17C0`).
+- The default `UpdateSync` 58538 writes base frequency 0, local time 0, speed 1, count and flags 0. A state machine
+  (59348), behaviour graph (58336), behaviour reference (59242) and manual selector (59553) write only `+0x89` and
+  `+0x68` (their child's entry): their own sync info, count included, is never written.
+
 ## Why copies refuse (2026-11-09)
 
 Measured in a wolf fight on the duo (a harness probe on `BShkbAnimationGraph::SendEvent` 63591, read in IDA: owner

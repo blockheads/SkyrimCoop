@@ -1015,6 +1015,11 @@ no rest reached the guest, and the guest's copy, which updates, ragdolled and la
 harness thaws a frozen actor at its death (`harness/TestHarness/FrozenActors.h`, polled each frame). `SetRestrained(false)`
 (37488) writes life state 0 only while it reads 6, so the thaw leaves a dying actor dying.
 
+Read 2026-12-11: `Character::UpdateAI` (37347) itself never writes life state 2. Its two `SetLifeState` calls write 0,
+from 7 (essential down: `0x14067A65F`, `0x14067A6F0`), and it tests the dead state (`0x400000`) only to read it.
+Of `SetLifeState`'s other callers with 2: `InitItemImpl`, `FinishLoadGame`, `KillImmediate`, 41311 and 41313. So
+the dying-to-dead write for a loaded actor is still not found (a callee of 37347, or a direct write of the bits).
+
 
 ### Empty copied packages (2026-11-02 review, Steam 1.7.104)
 
@@ -1045,3 +1050,11 @@ keeps both. An `ExtraPackageData` with null data (11902 keeps the entry) saves n
 Measured: the scenario's copy crashed the guest at the playtest's address before the fix. The old package beneath the do-nothing one stays hidden from readers by the 37399 mask ("Empty copied
 packages"), which made the removal redundant. The removal predates that mask (2026-10-28). A held copy is kept as one more owner since 2026-12-05, so an alias's let-go no longer saves it at all while
 held (copy-lifecycle.md, "A held copy and a quest alias"); the pair stays whole for the save when it is let go.
+
+### When a created package is refused (2026-12-11, Steam 1.7.104, read)
+
+- `Actor::InitiateDoNothingPackage` (37402) makes its package only when the actor has a process at level 0 or 1
+  (high, middle-high: process `+0x137` below 2, `0x14067FCBB`), then puts it through vfunc 0xDF (37570).
+- `Actor::PutCreatedPackage` (37570) does nothing for an actor with no process or with `flags2` bit 0x8 (`+0x204`,
+  CommonLib `kGettingOnOffMount`, `0x1406915D9`). Which of rider and mount holds that bit in a mount's transition was
+  not read.

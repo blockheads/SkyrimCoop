@@ -71,6 +71,17 @@ for its own casts. Conditions about the caster or the player are judged for the 
   `ShouldModifyOnFinish` answers yes), reads the actor's value of the effect's actor value (+0x90). At 0 or less:
   `SetRefraction(true, 0)` and `UpdateAlpha`, the actor shows. Above 0: only `SetRefraction` with a power for that
   value, the actor stays unseen (`0x1405C91F3`).
+- `Actor::CastPermanentMagic` (38753; enchantments only, base, race, a default spell): by the instant caster it casts
+  the base NPC's spell list, the race's and the spells of the quest aliases holding the actor
+  (`CastAliasSpellVisitor`, `0x1406D6135`), and default object 24 through the caster's permanent cast (34402). It
+  never walks `addedSpells`.
+
+## The Dragon Souls value's sink (1.7.104, read in IDA 2026-12-11)
+
+`Actor::SendActorValueUpdate` (38470) calls the value's entry in `ActorValueUpdateSinks`; the writes call it directly
+(`SetBaseActorValue`, `ModifyActorValue`, `Actor::SetActorValueModifiers`). Entry 133 (Dragon Souls) is 38505 (set at
+`0x1406C57C8`): on a gain only (delta above 0) it queues the HUD's "Dragon Soul Acquired" message (`0x1409369C0`)
+and sends `DragonSoulsGained`.
 
 ## Copies
 

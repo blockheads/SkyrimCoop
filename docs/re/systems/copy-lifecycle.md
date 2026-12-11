@@ -69,6 +69,13 @@ stayed on and the recovery timer never started, so a downed player waited for go
 - **Measured:** a persistent reference outdoors out of the loaded cells has no parent cell, only a worldspace and a
   position (Olava `1A699`, Skulvar `1A69C`: `cell` 0, `worldspace` 60 or 107119). `ReadWhereabouts` read that as "no
   whereabouts", and the guest's copy stayed where it stood with no owner (`held-copy-goes-with-owner`, the entry's message).
+- **Read (2026-12-11, IDA 1.7.104):** where that comes from. A cell's destructor clears its references (18877, 19410),
+  and the functor for each (19468, `0x1402DC620`) gives a persistent reference in an exterior cell that is not itself
+  persistent (18903, the cell's flag `0x400`) `SetParentCell(null)` (19818) and leaves it alive; a non-persistent one,
+  or any in an interior, gets null and goes to `GarbageCollector::Add`. `GetWorldSpace` (19816) of a reference with no
+  parent cell asks `GetSaveParentCell` (19817), which for a persistent one returns its `ExtraPersistentCell`, and
+  answers that cell's worldspace. A cell's unload alone (19113, 19230) leaves persistent references in it, still
+  parented; when an unloaded exterior cell is destroyed was not read.
 - **Measured:** a plugin's non-persistent reference that follows to a cell the guest has not loaded stops existing:
   `TESForm::GetById` finds nothing (guard `D8C56`, sent to cell `9A26`; the host's stayed, with 3D). That it was
   `UpdateProcessLevel` that freed it is inferred from the read above; nothing traced the call. The plugin brings the

@@ -387,6 +387,11 @@ Aldis (`41FB9`) went from the host to the guest's copy when the guest was the ne
   past its shortcuts asks `ShouldAttack` 37534) or the attacker doing a favour.
 - Anger (37463) is not set in 38626 itself: 37425 sets it for an attacker that is `g_thePlayer` (read), and 39359
   (above).
+- **The enemy meter refuses a calm actor at full health.** The meter's message (type 8 with the actor's handle,
+  posted by 52844) is judged in `EnemyHealth` 51672: the actor is shown when its combat group has the player among
+  its targets (`Actor::IsCombatTarget` 38571), or when its Health (actor value 0x18) is damaged; otherwise the
+  message changes nothing. When a handle the player holds at `+0x9CC` (1.7.104; not identified) names a
+  reference, that one is judged instead and shown whatever its health (`0x140939184` to `0x1409391AD`).
 
 ## The real player's chase, for comparison
 

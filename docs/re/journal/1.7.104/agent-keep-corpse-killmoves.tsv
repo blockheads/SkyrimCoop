@@ -85,3 +85,101 @@ time	op	id	rva	item
 2026-12-11T19:42:14Z	comment	52848	0x98ddd0	{"addr": "0x14098DDD0", "comment": "Builds a FaderData UI message (InterfaceStrings+8): duration a1 at +0x20, callback a2 (refcounted) at +0x10, type 7; queued via FaderData::sub_52877. The callback runs after the fade.\nRead 2026-12-11: the fade is to black and stays (data+0x24 = 0, +0x25 = 1, +0x26 = 1); the Journal's load uses it (53315 at 0x1409AC3C9, FadeThenLoadCallback), and the callback runs at FaderMenu::FadeDone 51526."}
 2026-12-11T19:42:14Z	comment	25857	0x3fd450	{"addr": "0x1403FD450", "comment": "From 1.6.1170 (instruction offsets require review): per body of a woken island (FOIslandActivationListener 25849): records the reference's havok move, moves its 3D under the cell's DynamicNode (task queue or direct) (verified in IDA 2026-10-24). docs/re/systems/physics.md\nRead again 2026-12-11: AddChange(4) is called only when a2 is set and the reference is not an actor or Actor::IsInRagdollState; it runs on activation (25849), entity added and motion type set, not while an awake body moves. Other AddChange(4) callers read: AIProcess::KnockParalyze 39894 (always, before the ragdoll is added) and Actor::PotentiallyFixRagdollState 37359; by search also KillImpl, KillDying, PlayerCharacter::StartGrabObject, SetMotionTypeFunctor."}
 2026-12-11T19:44:39Z	comment		0x5c91f3	{"addr": "0x1405C91F3", "comment": "34370 InvisibilityEffect::Finish, after ValueModifierEffect's finish 35085 (ModifyOnFinish, vfunc 0x1F, when ShouldModifyOnFinish, vfunc 0x1E, answers yes): reads the actor's value of the effect's actor value (+0x90). At 0 or less: SetRefraction(true, 0) (vfunc 0xC3) and UpdateAlpha (vfunc 0xE0), the actor shows again. Above 0: SetRefraction with a power for that value, and no UpdateAlpha: the actor stays unseen. Read 2026-12-11."}
+2026-12-11T20:09:21Z	read	38929	0x6de920	{"name": "coop_RealEquip"}
+2026-12-11T20:12:24Z	comment		0x6de9c1	{"addr": "0x1406de9c1", "comment": "Actor+0xCC read with no null test (only for an item with an equip slot), though 0x1406deb76 tests the actor later. The same in the spell and shout equips 38928, 38930; the unequips 38934, 38933, 38935 read the race (Actor+0x1F8, its +0x108) unchecked instead. Read 2026-12-11."}
+2026-12-11T20:12:24Z	comment		0x6dec6c	{"addr": "0x1406dec6c", "comment": "0x1406C9110 reads Actor+0xF8 (the process) with no null test, whatever the item: all six equip workers (38928-38930, 38933-38935) end with this call, so a null actor always faults. Read 2026-12-11."}
+2026-12-11T20:12:24Z	comment		0x74ca2c	{"addr": "0x14074ca2c", "comment": "40533 never tests the reference's deleted (0x20) or disabled flag: the item is added here (19687 -> InventoryChanges__AddList 16052), then the reference gets SetDelete(1) (vfunc 0x23, 0x14074cb1b) and RemovePickedUp (at once or queued, 0x14074cb21). A second call on the same reference adds its item again. Read 2026-12-11."}
+2026-12-11T20:12:24Z	comment		0x22c6c5	{"addr": "0x14022c6c5", "comment": "No entry for the object yet: the entry takes the whole count (count 0 reads as 1) and the given list, if it holds data, goes in as it is. 16053 never writes ExtraCount on the given list, and a list without one counts 1 (ExtraDataList::GetCount 11704): count 2 with such a list = one with the list's data, one plain. Read 2026-12-11."}
+2026-12-11T20:12:24Z	comment		0x22c970	{"addr": "0x14022c970", "comment": "An entry that already holds a list with the same data (DiffersFrom both ways 0): the whole added count goes onto that list's ExtraCount and the given list is not kept. Otherwise the given list is put at the head of the entry's lists as it is (0x14022cb3b); either way the entry's count rises by the whole count (0x14022cc18). Read 2026-12-11."}
+2026-12-11T20:12:30Z	read	37279	0x675930	{"name": "Actor::DrawWeaponMagicHands"}
+2026-12-11T20:13:25Z	comment		0x675997	{"addr": "0x140675997", "comment": "A draw asked at 2 or 3 does nothing. At 0, 1 or 5 the draw action runs: so a pending draw (1) asked again is tried again, not swallowed; only a sheathe asked at 1 drops it (to 0) and plays nothing. Read 2026-12-11."}
+2026-12-11T20:13:25Z	comment		0x675ab9	{"addr": "0x140675ab9", "comment": "A sheathe asked at 5 or 0 does nothing. At 2, 3 or 4 the sheathe action runs: a pending sheathe (4) asked again is tried again; only a draw asked at 4 drops it (to 3) and plays nothing. Nothing in 37279 retries by itself. Read 2026-12-11."}
+2026-12-11T20:13:25Z	comment		0x705c20	{"addr": "0x140705c20", "comment": "The retry of a refused draw or sheathe is here, not in 37279: each high-process AI pass of a non-player calls vfunc 0xA6 (37279) again while the weapon state is not the one it wants (sheathe while state >= 3, 0x14070601f too; draw while < 3). An actor whose AI does not run keeps a 1 or 4 until something asks again. Read 2026-12-11."}
+2026-12-11T20:13:50Z	read	59327	0xaf10b0	{"name": "coop_hkbBehaviorGraph_ActivateNodeLeafFirst"}
+2026-12-11T20:15:06Z	name	58538	0xadc030	{"addr": "0x140adc030", "name": "coop_hkbGenerator_UpdateSyncDefault"}
+2026-12-11T20:15:06Z	name	59348	0xaf3740	{"addr": "0x140af3740", "name": "coop_hkbStateMachine_UpdateSync"}
+2026-12-11T20:15:11Z	comment		0xaf15b2	{"addr": "0x140af15b2", "comment": "A new node info (0x90, appended to a grown array, not zeroed): only +0x50 up is written here. Its sync info (+0x00-0x50, numSyncPoints at +0x4C) is copied from the node's previous entry when it had one that was not redirected (0x140af162f), else left as the memory was until the node's UpdateSync below. Read 2026-12-11."}
+2026-12-11T20:15:11Z	comment		0xaf17c0	{"addr": "0x140af17c0", "comment": "hkbGenerator::UpdateSync (vfunc 0x19; context, this entry in r8), generators only (+0x85). The default (58538) writes baseFrequency 0, localTime 0, speed 1 and count and flags 0. A state machine (59348), behaviour graph (58336), behaviour reference (59242) and manual selector (59553) write only +0x89 = 1 and +0x68 = their child's entry: their own sync info, count included, is never written. Read 2026-12-11."}
+2026-12-11T20:15:11Z	comment	58538	0xadc030	{"addr": "0x140adc030", "comment": "58538 hkbGenerator's default UpdateSync(this, context, nodeInfo): sync info +0x40 = 0 (baseFrequency, localTime), +0x48 = 1.0 with +0x4C-0x4F = 0 (numSyncPoints, cyclic, mirrored, additive). Slot 0x19 of hkbReferencePoseGenerator, BSBoneSwitchGenerator, BGSGamebryoSequenceGenerator; called by the BS generators with no child. Read 2026-12-11."}
+2026-12-11T20:15:17Z	read	37321	0x678560	{"name": "Actor::Resurrect"}
+2026-12-11T20:19:20Z	read	38004	0x6b3650	{"name": "Actor::AddWornItem"}
+2026-12-11T20:20:01Z	read	105148	0x14cdd10	{"name": "sub_1414CDD10"}
+2026-12-11T20:24:25Z	read	16052	0x22b990	{"name": "InventoryChanges__AddList"}
+2026-12-11T20:24:42Z	read	19688	0x2e7c40	{"name": "TESObjectREFR::AddToInventoryChanges"}
+2026-12-11T20:25:48Z	read		0x705b80	{"name": "AIProcess::UpdateHighProcessAI"}
+2026-12-11T20:27:44Z	read		0x7602dd	{"name": "PlayerCharacter::UpdateDeathReload"}
+2026-12-11T20:28:57Z	comment		0x679e64	{"addr": "0x140679e64", "comment": "flags2 (+0x204) CAN_SPEAK (0x2000) worked out on every run: set when not paralyzed (flags1 bit 31), not dead (vfunc 0x99), knock state 0 and life state not 3 (unconscious); else cleared. The player runs this too, from 40748 (0x1407602DD). Read 2026-12-11."}
+2026-12-11T20:28:57Z	comment		0x6ab42a	{"addr": "0x1406ab42a", "comment": "flags2 SHOULD_ANIM_GRAPH_UPDATE (0x100) cleared, on the ragdoll branch where var_3A0 is 0 (from 0x1406AB1E0), then motion type set. Not on every death path. Read 2026-12-11."}
+2026-12-11T20:28:57Z	comment		0x6d2a70	{"addr": "0x1406d2a70", "comment": "Sets flags2 SHOULD_ANIM_GRAPH_UPDATE (0x100) on every call. Other setters (search for or [r+204h], 100h): 34750, 37171, InitiateGetUpPackage 37569, MoveToHigh, MoveToLow, SetSitSleepState 39912 (state 7). Read 2026-12-11."}
+2026-12-11T20:28:57Z	comment		0x678643	{"addr": "0x140678643", "comment": "kActionResetAnimationGraph's answer is not looked at, and 37321 writes neither flags2 0x100 nor 0x2000 itself. Read 2026-12-11."}
+2026-12-11T20:29:02Z	read	39336	0x6f4800	{"name": "sub_1406F4800"}
+2026-12-11T20:29:09Z	read	37592	0x692580	{"name": "Actor::sub_37592"}
+2026-12-11T20:29:31Z	read	38753	0x6d6020	{"name": "Actor::CastPermanentMagic"}
+2026-12-11T20:29:40Z	comment		0x6d6135	{"addr": "0x1406d6135", "comment": "38753's casts: with a2 only TESObjectREFR 34619; else (instant caster, vfunc 0x5C with 3) the base NPC's spell list (a3, base +0xA8), the race's (a4, Actor+0x1F8, its +0x48) and the aliases' spells (here, CastAliasSpellVisitor); a5: default object 24 through 34402. Actor+0x190 (addedSpells, AddSpell 38716) is never walked. Read 2026-12-11."}
+2026-12-11T20:30:14Z	read		0x1461d00	{"name": "__int64"}
+2026-12-11T20:30:27Z	read	104802	0x14b3ca0	{"name": "sub_1414B3CA0"}
+2026-12-11T20:30:47Z	read	104803	0x14b3ff0	{"name": "BSScript::Internal::VirtualMachine::Func40_104803"}
+2026-12-11T20:30:54Z	read	104792	0x14b2710	{"name": "BSScript::Internal::VirtualMachine::FindBoundObject"}
+2026-12-11T20:31:02Z	name	105148	0x14cdd10	{"addr": "0x1414cdd10", "name": "coop_VM_CheckCallArguments"}
+2026-12-11T20:31:02Z	name	104802	0x14b3ca0	{"addr": "0x1414b3ca0", "name": "BSScript::Internal::VirtualMachine::DispatchStaticCall"}
+2026-12-11T20:31:06Z	comment		0x14cde07	{"addr": "0x1414cde07", "comment": "An argument's type word must equal its parameter's: an object argument's type (its class info pointer) is compared by pointer, so an Actor for an ObjectReference parameter is a 'Type mismatch' and the call fails. Only a None argument (type 0) to an object parameter is turned into that type; None to a non-object parameter is logged but passes. Called from 0x1414BA9D0 (sub_1414BA380, a queued call's run); a failure skips the call. Read 2026-12-11."}
+2026-12-11T20:31:06Z	comment		0x14b403d	{"addr": "0x1414b403d", "comment": "DispatchMethodCall by handle (vfunc 0x28): FindBoundObject 104792 (vfunc 0x1C, finds an attached object, makes none); with none, nothing is dispatched and the answer is false. Read 2026-12-11."}
+2026-12-11T20:31:06Z	comment	39336	0x6f4800	{"addr": "0x1406f4800", "comment": "Not on the path read: from Actor::Resurrect, clears the byte at (process+0x10)+0x46B. Read 2026-12-11."}
+2026-12-11T20:31:06Z	comment		0x14b3e3b	{"addr": "0x1414b3e3b", "comment": "DispatchStaticCall (vfunc 0x26) only queues the call with its arguments (filled by IFunctionArguments vfunc 1); their types are checked later by 105148 when the call runs. Read 2026-12-11."}
+2026-12-11T20:31:29Z	read	52857	0x98e4e0	{"name": "coop_RealShowList"}
+2026-12-11T20:31:53Z	comment		0x98e573	{"addr": "0x14098e573", "comment": "52857 queues a UI message of type 0 (kUpdate, not a show) to DialogueMenu (InterfaceStrings+152), data byte +0x20 = aNewList. UI::ProcessMessages 82082 hands it to the menu (or down the stack from it); the stack is ordered by depth (+0x18) only. Whether the list then takes the screen and input from BarterMenu is in DialogueMenu's movie, not read. Read 2026-12-11."}
+2026-12-11T20:31:59Z	read	37402	0x67fc60	{"name": "Actor::InitiateDoNothingPackage"}
+2026-12-11T20:32:00Z	read	37570	0x691590	{"name": "Actor::PutCreatedPackage"}
+2026-12-11T20:32:06Z	comment		0x6915d9	{"addr": "0x1406915d9", "comment": "37570 does nothing for an actor with no process or with flags2 (+0x204) bit 0x8 set (CommonLib kGettingOnOffMount); which of rider and mount holds it during the transition was not read. Read 2026-12-11."}
+2026-12-11T20:32:06Z	comment		0x67fcbb	{"addr": "0x14067fcbb", "comment": "37402 makes its package only with a process at level 0 or 1 (+0x137 < 2: high, middle-high); then vfunc 0xDF (PutCreatedPackage 37570). Read 2026-12-11."}
+2026-12-11T20:32:30Z	read	38505	0x6c6f50	{"name": "coop_RealSoulSink"}
+2026-12-11T20:32:32Z	read	51649	0x9369c0	{"name": "sub_1409369C0"}
+2026-12-11T20:32:33Z	read	38470	0x6c54c0	{"name": "Actor::SendActorValueUpdate"}
+2026-12-11T20:32:45Z	name	51649	0x9369c0	{"addr": "0x1409369C0", "name": "coop_ShowDragonSoulAcquired"}
+2026-12-11T20:32:47Z	comment		0x6c6f5a	{"addr": "0x1406c6f5a", "comment": "38505, the update sink of actor value 133 (DragonSouls; ActorValueUpdateSinks[133], set at 0x1406C57C8), called by SendActorValueUpdate 38470. Only a gain (delta > 0): a HUD message 'Dragon Soul Acquired' (0x1409369C0, type 22) and a DragonSoulsGained event. Read 2026-12-11."}
+2026-12-11T20:33:15Z	read	37922	0x6ad3b0	{"name": "Actor::Func280_37922"}
+2026-12-11T20:33:17Z	read	40490	0x749a40	{"name": "PlayerCharacter::Func280_40490"}
+2026-12-11T20:33:20Z	read	24723	0x3c28e0	{"name": "TESNPC::sub_24723"}
+2026-12-11T20:33:20Z	read	38478	0x6c57f0	{"name": "Character::sub_38478"}
+2026-12-11T20:33:29Z	read		0x3c3df0	{"name": "TESNPC::AttachHead"}
+2026-12-11T20:33:40Z	read	24765	0x3c66f0	{"name": "TESNPC::sub_24765"}
+2026-12-11T20:33:45Z	name	37922	0x6ad3b0	{"addr": "0x1406ad3b0", "name": "Actor::InitValues"}
+2026-12-11T20:33:45Z	name	24765	0x3c66f0	{"addr": "0x1403c66f0", "name": "coop_TESNPC_AutoCalcStats"}
+2026-12-11T20:33:45Z	name	24723	0x3c28e0	{"addr": "0x1403c28e0", "name": "coop_TESNPC_InitValues"}
+2026-12-11T20:33:47Z	comment		0x6ad3bf	{"addr": "0x1406ad3bf", "comment": "37922 Actor::InitValues (vfunc 0x118, CommonLib name; SwitchRace 37925 calls it when keepOriginal is false). The base: 24723 -> 24765 only for an auto-calc NPC (vfunc 0x3E IsAutoCalc) with a race (+0x158) and class (+0x1C0): skills from the race's boosts and the class, health/magicka/stamina from the race's starting values plus the NPC's offsets; then 38478 and ResetActorValueCaches. Read 2026-12-11."}
+2026-12-11T20:34:23Z	read	24659	0x3bbd80	{"name": "TESNPC::InitializeData"}
+2026-12-11T20:34:41Z	comment		0x3bbdcd	{"addr": "0x1403bbdcd", "comment": "A new TESNPC (ctor 0x1403BB820 -> here): class (+0x1C0), gift filter, combat style (+0x1D8), original race, default and sleep outfits (+0x218, +0x220) null; race (+0x158) null from TESRaceForm 14890. TESNPC::LoadGame 24778 reads the class only under change flag 0x400 and the race under 0x2000000. Read 2026-12-11."}
+2026-12-11T20:37:44Z	read	12768	0x189740	{"name": "ExtraTextDisplayData::GetDisplayName"}
+2026-12-11T20:37:48Z	read	12776	0x189df0	{"name": "ExtraTextDisplayData::TrimCustomName"}
+2026-12-11T20:37:49Z	read	12775	0x189b40	{"name": "ExtraTextDisplayData::GenerateName"}
+2026-12-11T20:38:12Z	read	40681	0x75bb70	{"name": "PlayerCharacter::AddPerk"}
+2026-12-11T20:38:17Z	read	40770	0x761800	{"name": "sub_140761800"}
+2026-12-11T20:38:25Z	name	40770	0x761800	{"addr": "0x140761800", "name": "coop_PlayerCharacter_AddPerkRank"}
+2026-12-11T20:38:27Z	comment		0x7618aa	{"addr": "0x1407618aa", "comment": "40681's worker (perk, rank; 0 = held rank + 1): refused above the perk's ranks (+0x52). AddPerkVisitor 23828 over the rank entries (+0x4C0): an entry for the perk at another rank is changed in place and nothing is appended; one at the same rank is passed over, so a new entry {perk, rank} is appended: the perk held at that rank gets a second entry. 40681 then adds the perk to +0x4D8 only if it is not there. Read 2026-12-11."}
+2026-12-11T20:38:51Z	read	13363	0x1a6540	{"name": "sub_1401A6540"}
+2026-12-11T20:38:59Z	read	41051	0x76d890	{"name": "sub_14076D890"}
+2026-12-11T20:39:21Z	comment		0x7435f5	{"addr": "0x1407435f5", "comment": "PositionPlayerEvent sent through the player's event source (+0x390) by 0x14076D890, which holds only the source's own lock (+0x48 in the source, 0x14076D8C0) while it calls each sink. 40438 takes no cell lock of its own around the sends (TESObjectCELL 18958/18959 are getters); ProcessEvents_Enter calls it at 0x1406588DE with none taken just before. Read 2026-12-11."}
+2026-12-11T20:40:00Z	read	40745	0x75f510	{"name": "sub_14075F510"}
+2026-12-11T20:40:02Z	read	13710	0x1bab60	{"name": "sub_1401BAB60"}
+2026-12-11T20:40:07Z	read	19013	0x2bf550	{"name": "sub_1402BF550"}
+2026-12-11T20:40:22Z	name	40745	0x75f510	{"addr": "0x14075f510", "name": "PlayerCharacter::PlaceInExterior"}
+2026-12-11T20:40:22Z	name	13710	0x1bab60	{"addr": "0x1401bab60", "name": "coop_TESDataHandler_CreateExteriorCell"}
+2026-12-11T20:40:22Z	name	41051	0x76d890	{"addr": "0x14076d890", "name": "coop_PositionPlayerEventSource_SendEvent"}
+2026-12-11T20:40:24Z	comment		0x75f836	{"addr": "0x14075f836", "comment": "40745: no cell at the target's grid in the worldspace's map or 20460: a new exterior cell is made here (0x1401BAB60: a TESObjectCELL whose id comes from TESForm's constructor 14593, TESDataHandler::GetNextID when no plugin is loading), its grid set and added to the worldspace. Read 2026-12-11."}
+2026-12-11T20:40:24Z	comment	13363	0x1a6540	{"addr": "0x1401a6540", "comment": "13363, called by 40438 around a travel's load (a1 1 before, 0 after): closes menus, fades, the loading menu, terrain updates. Not on the lock path read: takes no cell lock. Read 2026-12-11."}
+2026-12-11T20:41:24Z	read	77794	0x1047ba0	{"name": "bhkWorldObject::sub_77794"}
+2026-12-11T20:41:24Z	read	77925	0x104fb60	{"name": "bhkWorld::sub_77925"}
+2026-12-11T20:41:25Z	read	61321	0xb56fd0	{"name": "sub_140B56FD0"}
+2026-12-11T20:42:13Z	comment		0xb573dd	{"addr": "0x140b573dd", "comment": "61321 agent check: an existing agent whose pair the filter still allows and whose collision quality index (dispatcher table by both quality types) is unchanged is kept, contacts and all (a4==1: its shape collection filter updated). Quality changed: the pair is queued to get a new agent. Read 2026-12-11."}
+2026-12-11T20:42:13Z	comment		0xb5744a	{"addr": "0x140b5744a", "comment": "61321: removes the agent of a pair the filter now refuses or whose quality changed (0x140B7EFF0); the latter gets a fresh agent, with no contact points, from the queued pairs. With a3==0 the broadphase is queried again and newly allowed pairs get new agents. Read 2026-12-11."}
+2026-12-11T20:42:36Z	read	19816	0x2f3e00	{"name": "LoadedState::GetWorldspace"}
+2026-12-11T20:42:42Z	read	19817	0x2f3e40	{"name": "TESObjectREFR::GetSaveParentCell"}
+2026-12-11T20:43:27Z	read	19468	0x2dc620	{"name": "sub_1402DC620"}
+2026-12-11T20:43:52Z	name	19468	0x2dc620	{"addr": "0x1402dc620", "name": "coop_TESObjectCELL_ReleaseReferenceOnClear"}
+2026-12-11T20:43:52Z	name	19013	0x2bf550	{"addr": "0x1402bf550", "name": "coop_TESObjectCELL_SetInteriorFlag"}
+2026-12-11T20:43:52Z	name	61321	0xb56fd0	{"addr": "0x140b56fd0", "name": "hkpWorld::updateCollisionFilterOnEntity"}
+2026-12-11T20:43:54Z	comment		0x2dc7b3	{"addr": "0x1402dc7b3", "comment": "19468, per reference when a cell's references are cleared (19410, from the cell's destructor via 18877): a persistent reference in an exterior cell that is not itself persistent (18903: cell flag 0x400) gets SetParentCell(null) and lives on, with no parent cell; its worldspace then comes through ExtraPersistentCell (GetSaveParentCell 19817, GetWorldSpace 19816). Non-persistent ones, or any in an interior: parent null and GarbageCollector::Add. Read 2026-12-11."}
+2026-12-11T20:44:23Z	read	51672	0x9390e0	{"name": "EnemyHealth::sub_51672"}
+2026-12-11T20:44:23Z	read	52844	0x98db30	{"name": "coop_showEnemyHealth"}
+2026-12-11T20:44:39Z	comment		0x9391a1	{"addr": "0x1409391a1", "comment": "51672, the enemy meter message (type 8, handle at +40; posted by 52844): the actor is shown when it has the player as a combat target (IsCombatTarget, mode 1) or its Health (AV 0x18) is damaged (mode 2). An actor at full health not fighting the player is refused. When the player's handle at +0x9CC (not identified) names a reference, that one is judged instead and shown as long as it exists. Read 2026-12-11."}
+2026-12-11T20:45:29Z	comment		0x3bb835	{"addr": "0x1403bb835", "comment": "TESNPC ctor: TESSpellList at +0xA0 made with actorEffects (+0xA8) null (0x1401F0A70); BGSAttackDataForm at +0x128 with attackDataMap (+0x130) null (0x1401D19F0); InitializeData 24659 writes neither. Read 2026-12-11."}

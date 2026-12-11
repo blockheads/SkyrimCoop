@@ -23,6 +23,11 @@ The follow procedure's target, read on 1.7.104 (2026-11-04):
 So an unchanged state keeps its first target until the procedure restarts, which is why a new anchor needs the
 rebuild below.
 
+The recruit's order (read 2026-12-11, the game's script source `DialogueFollowerScript.psc` in the shared checkout's
+`build/re/scripts`): `SetFollower` takes it out of the dismissed faction, raises its relationship rank to 3 when it is
+0 to 2, calls `SetPlayerTeammate()`, then `pFollowerAlias.ForceRefTo` and sets `PlayerFollowerCount` to 1.
+`SetAnimal` does the same with `SetPlayerTeammate(abCanDoFavor = false)` before `pAnimalAlias.ForceRefTo`.
+
 When the follow procedure is left with no target, and why nothing restarts it (1.7.104, 2026-11-07):
 
 ```

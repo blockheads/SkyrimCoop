@@ -111,8 +111,11 @@ stated in a note that does not say how. Only what bears on the rule as a whole a
 - **E4. What a game makes in play gets an id of that game's own.** Created forms (ids from 0xFF000000) are numbered
   by the game that makes them: a dropped item, a summon, a script's placed object, a leveled actor's temporary NPC.
   *Stated in `form-state.md` (2026-10-20), not said how. Measured 2026-11-21 (actors' E8: a game's own familiar
-  under a form id of its own).* An exterior cell with no plugin record is made by the game that loads it, under
-  such an id too. *Stated in a comment in `Code/sync/core/FormIds.h` and in `projectiles.md`, not said how.*
+  under a form id of its own).* An exterior cell with no plugin record is made by the game that needs it, under
+  such an id too: a form made in play takes `TESDataHandler::GetNextID` in `TESForm`'s constructor (14593), and the
+  player's travel outdoors (`PlayerCharacter::PlaceInExterior` 40745) makes the cell at its target's grid when the
+  worldspace has none. *Read (IDA, 1.7.104, 2026-12-11, `form-state.md`, "Form ids inside the data"); other places
+  that make such cells not read.*
 - **E5. A name's letter case is each game's own.** A form's name and a reference's own name are pooled strings
   (`BSFixedString`, set by 69165), and the pool ignores case: a name reads back in the spelling that game pooled
   first. *Stated in `leveled-npc-copy-names.md` and `engine-names.md`, from CommonLibSSE-NG's headers, not said
