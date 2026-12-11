@@ -58,12 +58,18 @@ stated in a note that does not say how.
   in another cell. NPCs lock and unlock the doors they own (39105, 39106), and scripts and cell jobs set locks as a
   cell loads. *The first two read (IDA, 1.7.104, 2026-11-20, `activation.md`); the cell-load callers stated in
   `guest-world-events.md`, not said how. Measured 2026-10-21 (the same note): one game's cell loads made 25 lock
-  changes no player made.*
+  changes no player made.* An unlock keeps the lock's data: the console's `unlock` and `LockpickingMenu::Unlock`
+  51968 call `Lock::SetLock(false)` and 19512 and leave `ExtraLock` on the reference with its level (unlocked,
+  level 25). *Stated in `form-state.md` ("Unlocked references with a lock level", 2026-12-02), not said how.*
 - **E4. Setting a stage does everything in the game that sets it; loading one does nothing.** `TESQuest::SetStage`
   25004 judges the stage's conditions against that game's player, completes or fails the quest with its notice,
   writes the journal and sends the stage event whose sink runs the stage's script (53987). A save's load
   (`TESQuest::LoadGame` 25030) only writes fields: no event, journal entry or notice. *Read (IDA, 1.6.1170,
-  2026-10-20, `quest-apply.md`).*
+  2026-10-20, `quest-apply.md`).* A quest's dialogue lines are read in only by its start: 25086 (run when the quest
+  starts, unless it starts with the game, flags `0x10`) gathers its topics (25085) and reads each one's lines from
+  every loaded plugin (25519), so a quest whose running flag was only written has no lines. *Measured 2026-10-30
+  (`party-buys-house-guest`: a line's form did not exist in the game that had not started its quest); the functions
+  stated in `dialogue.md`, "A quest's lines exist only once it starts", not said how.*
 - **E5. Every game starts quests by itself.** Story events (68 raise sites: an arrival, a kill, a craft, a script's)
   are queued by 32359; each frame `BGSStoryTeller::Update` 32483 walks the story tree (32372), its conditions
   judged with this game's player (32429, 32430), fills the picked quests' aliases (25048) and resets and starts
@@ -88,13 +94,14 @@ stated in a note that does not say how.
   `ProcessTrapHit` 56212. `PlayAnimationAndWait` 56206 waits for the graph's event, and an object's graph is stepped
   (19204) only while this game's camera has faded it in (19384). *Read (IDA, 1.7.104, 2026-11-23, `traps.md`).
   Measured the same day: with the host's player away, a spike wall swung once for eight steps on its plate.*
-  `bhkTrapListener::ContactRemoved` 26068 raises `TESTrapHitEvent` type 1 (`OnTrapHitStop`) with its velocity and
-  position vectors left uninitialized on the stack. A placed hazard (`Hazard` 43959, `HazardTargets::CheckActor`
+  `bhkTrapListener::ContactRemoved` 26068 raises `TESTrapHitEvent` type 1 (`OnTrapHitStop`) with both its
+  vectors copied from one stack slot that holds the hit actor's pointer and 8 bytes never written: a stop carries no
+  velocity or position. A placed hazard (`Hazard` 43959, `HazardTargets::CheckActor`
   43987) casts its spell on each actor in range through a stack `NonActorMagicCaster` with no reference whenever
   `MagicItem::IsSpellTarget` 34513 finds no active effect of that spell on the actor. *`26068` and `43987` read (IDA,
   1.7.104, 2026-11-23, `traps.md`, "A trap that touches" and "Explosions: their hit, poison and line of sight";
-  `34513` read 2026-11-24 in `agent-traps-synced.tsv`); `26068`'s uninitialized vectors stated in a comment in
-  `Code/sync/combat/TrapRules.h`, not said how.*
+  `34513` read 2026-11-24 in `agent-traps-synced.tsv`; `26068`'s vectors read 2026-12-11, `traps.md`, "A contact's
+  end carries no vectors").*
 - **E10. Destructible damage is refused on an already-destroyed reference, stops at capped stages, and repair records no
   form change.** `TESObjectREFR::DamageObject` 19526 runs only on references with form flag `0x1000000` (destructible)
   and, unless `allowDestroyed` is set, refuses any reference with form flag `0x800000` (destroyed).
@@ -116,8 +123,44 @@ stated in a note that does not say how.
   136), after which `12728` continues reading the freed array's count (`+0x20`), data (`+0x10`), and lock (`+0x28`).
   *Read (IDA, 1.7.104, 2026-11-28, `form-state.md`, "A stale alias on a loaded reference"). Measured 2026-11-28 (crash
   `2026-11-28-03-51-50` on `10A7C2` / CR03).*
+- **E12. A door or lid posed by a load stands at its closing clip's first key, not where its opening ended.**
+  `TESObjectREFR::InitNonNPCAnimation` 19757, at a non-actor's 3D load, calls `BGSOpenCloseForm::SetOpenState` 14287
+  with its snap every time, and an activation (`OpenOrClose` 14284) snaps too when the reference's cell is not
+  attached. Snapped, `PlayAnimation_Impl` 14297 activates the opposite clip at its first key (an offset of
+  −FLT_MAX: `NiControllerSequence::Update` 72460, 72474), updates the 3D once, deactivates it and updates the
+  collision (78383): an open door is posed by `Close` at its begin key, which on `RuinsWoodDoor01` misses `Open`'s
+  last key by 0.0114 rad. *Read (IDA, 1.7.104, 2026-12-06, `form-state.md`, "A snapped door"). Measured the same day
+  (`guest-picks-character-at-join`, `guest-swaps-armor-after-join`): a door opened before a guest joined stood 0.65
+  degrees apart on the two games; single player shows the same after a cell's reload.* A lid whose open state flips
+  while it has no 3D (a disabled chest) comes up part open on its next 3D (0.116 of the open 0.128 rad, every run);
+  why was not read. *Measured 2026-11-18 (`guest-chest-lid-after-disable`; `guest-world-events.md`, "A lid after a
+  disable").*
+- **E13. Moving an object by `MoveTo` takes it out of the world and puts it back.** `MoveTo_Impl` 56626 disables the
+  reference, sets its position, angle, 3D and collision, moves it to its cell (`MoveRefToNewSpace`) and enables it;
+  on a placeable water (QASmoke's `40248BF`) that crashed the cell animations job (`bhkPlaceableWater::IsActive`
+  32101). `SetPositionOnAxis` 22053 sets the position, the 3D's translation and its collision (78383) and updates
+  the node in place (70251); `SetRotation` 22054 does the same for an angle without the update, so the turn shows
+  only once something updates the 3D. Papyrus' `SetPosition` and `SetAngle` reach those two through the task pool.
+  *Stated in `form-state.md`, "Change records" (the section is headed IDA 1.6.1170, 2026-10-21; this entry's own
+  date and how are not said); the crash measured in QASmoke.*
+- **E14. A lid's toggle remembers who activated it until its clip's event.** `BGSOpenCloseForm::OpenOrClose` 14284
+  records its activator on the reference (`ExtraOpenCloseActivateRef`, set by 11802) and acts on the lid's `Open` or
+  `Close` event (14285): the recorded activator gets the base's open or close (a container's opens the menu for
+  this game's player), then the record is cleared. A lid interrupted before its event keeps the record, `SetOpenState`
+  14287 without its snap clears nothing, and that lid's next event, whoever caused it, goes to the recorded
+  activator. *Read (IDA, 2026-10-23, `guest-world-events.md`, "Containers: changes as counts"). Measured the same
+  day (`chest-take-all`: an open from another game, reaching a chest its player had just closed, opened that
+  player's menu again).*
+- **E15. A scene's stop is announced before its actors are let go.** The scene's stop (24140) sends `TESSceneEvent`
+  and only then clears the scene from its actors (through `Actor` vfunc 0x4B), so `Actor::GetCurrentScene` 37247,
+  asked inside the event, still answers the scene that ended. *Stated in `actor-ai-and-copies.md`, "The package and
+  the other AI state fields" (2026-10-22), not said how.*
+- **E16. The VM takes an object argument only as its parameter's own type.** A call dispatched into the VM
+  (`IVirtualMachine::DispatchStaticCall`, `DispatchMethodCall`) with an object typed more narrowly than its
+  parameter (an Actor where an ObjectReference is declared) fails. A method call is made on the form's script
+  object, and a form with no script of its own (a plain NPC) has none until it is bound to its type. *Stated in
+  comments in `Code/hooks/Papyrus/GlobalCall.cpp`, not said how.*
 
-Not listed: the lockpicking menu's build on the main thread (51950: [time](time.md)'s E5), an open door's pose after
-a load (19757, 14297: an asset gap Skyrim shows alone too), where an enable, a disable or a global's write ends
-(19800, 19801, 55923) and the map marker's own functions (40535, 40536). Those are another file's, the base, or how
-a change is noticed, not a limit on what a player sees.
+Not listed: the lockpicking menu's build on the main thread (51950: [time](time.md)'s E5), where an enable, a
+disable or a global's write ends (19800, 19801, 55923) and the map marker's own functions (40535, 40536). Those are
+another file's, or how a change is noticed, not a limit on what a player sees.

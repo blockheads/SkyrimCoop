@@ -48,6 +48,14 @@ A projectile's spell lands only through its shooter's caster. An activator's cas
 shooterless explosion does (its damage, enchantment and push) was not read when this was written; one whose base
 explodes is now relayed like any other (below, "How we sync it"), its hit on a guest the host's. Not read either: where an effect's own explosion field (EAFE3 here) is played.
 
+## A launch that makes nothing (2026-12-11, IDA 1.7.104, read)
+
+`Projectile::Launch` (44108) answers handle 0 when its launch data holds no base projectile (+0x20), when the base's
+type flags name none of the seven kinds, when the projectile's allocation fails, or when no handle is free (36435).
+`MagicCaster::FireProjectile` (34452) turns the handle it gets back into a pointer (34484: null for handle 0) and at
+`+0x379` (`0x1405CEC29`) reads `[projectile+0x12C]` with no null test: a launch that makes nothing crashes its caller
+there.
+
 ## How we sync it
 
 `HookLaunch` (44108) raised `ProjectileLaunchedEvent` for every launch, but `CombatService` sent only a launch whose

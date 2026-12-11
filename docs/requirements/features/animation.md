@@ -18,12 +18,13 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
 - **R1. For whoever is looking.** An actor animates on every game whose player sees it, whoever else does or does
-  not: an NPC the host's player cannot see still animates for the guest who looks at it. An actor nobody looks at
-  need not animate.
+  not: an NPC the host's player cannot see still animates for the guest who looks at it (**new** for one too far
+  from the host's player for the host's game to animate it). An actor nobody looks at is
+  [close enough](../general/close-enough.md) R5's.
 - **R2. A player is shown in third person,** whatever view it plays in.
 - **R3. In the order of the game that is right about it**
-  ([the same on every game](../general/same-on-every-game.md) R4). Animations start, change and end in the order
-  they do there.
+  ([the same on every game](../general/same-on-every-game.md) R4, [once](../general/once.md) R3). Animations start,
+  change and end in the order they do there.
 - **R4. Fitting its movement.** It steps as far as it travels and acts where it stood: no sliding, no walking on the
   spot.
 
@@ -36,7 +37,8 @@ Checked by: the same on every game `GameTests "[animation]"`, `"[actor-state]"`,
 `hands-survive-reload-host-player`, `death-host-npc`; R3 `GameTests "[copy-clock]"`, on the duo
 `npc-counter-copy-falls-back-in`, `quick-sheathe-client-player`, `guest-leaves-crafting-mid-craft`; R4 on the duo
 `actors-walk-after-arrival`, `copy-strafes-with-host`. Nothing checks R1 for an actor the host's player cannot see,
-or R2.
+or R2. Today an NPC the host's game keeps below high process (out of its own player's reach) animates for nobody,
+a guest beside it included; one in high process animates for a guest while the host's player looks away (E8).
 
 ## Engine facts
 
@@ -84,6 +86,22 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   running transition of a machine it has data for and restarts it; a machine without data goes to its start state.
   Havok's own whole-graph restore (58373) is in the game, called by nothing, and as built sets no node's state (60079
   walks with 59319, which never reads the map of states). *Read 2026-11-09; 58373's result measured on the duo first.*
+  Havok's states do not hold all of a graph. Skyrim's own node classes have no internal state class, and their
+  running members are left out of their reflection (`BSTimerModifier::secondsElapsed`,
+  `BSEventEveryNEventsModifier::numberOfEventsSeen`, a tweener's start and time). *Read 2026-11-09
+  (`animation-replay-recovery.md`, "A node's internal state, by reflection").* `BSCyclicBlendTransitionGenerator`'s
+  update (63132) writes its blend value into its blender's `blendParameter`, a plain member no state carries; frozen
+  (mode 1 at `+0xA8`), the blender keeps the value of the freeze. In mode 2 or 3 (a cross-blend running or asked
+  for) it runs a transition effect between two blenders that only its event handler links (63133); a graph given
+  mode 2 without that link reads both generators as null in 59960 (called by 63140) and crashes. *Read 2026-11-09
+  and 2026-11-10 (IDA, 1.7.104, journal `agent-copy-idle-graph.tsv`). Measured on the duo: a restored graph blending
+  left where its source blended right (2026-11-09), and the crash (2026-11-10).* A graph's deactivate (58331)
+  releases its variable set unless the graph keeps it when inactive (`+0x48`). Activating a node enters each
+  machine's start state before its state is set, and entering a state raises its enter events (59365) into the
+  queue: a graph restored that way held 6 to 13 events where its source's queue was empty. *Read 2026-11-09 (the
+  same note, "A graph's whole state"); the counts measured.* A node that uses no sync points leaves its count of
+  them unset: one read over 8, more than its sync info has room for. *Stated in a comment in
+  `Code/sync/animation/GraphState.cpp`, not said how.*
 - **E12. Cloning an `hkbEventsFromRangeModifier` leaves `inputValue` and `lowerBound` uninitialized.**
   `hkbEventsFromRangeModifier::cloneNode` 59727 allocates the clone and calls its copy constructor 59723, which copies
   `enable` and `eventRanges` and resets `wasActiveInPreviousFrame`, but never copies `inputValue` or `lowerBound`.
@@ -104,6 +122,33 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   scratch bones into `poseLocal` with no `onFraction` check (0x140bccc5a), posing the skeleton (63856) with
   uninitialized values that can produce NaN transforms. Without foot IK, the other branch copies 0 bones. *Read and
   measured (IDA, 1.7.104, 2026-12-04, `audio.md`, "The cause (2026-12-04)").*
+- **E15. A draw or a sheathe the graph refuses stays asked for.** `Actor::DrawWeaponMagicHands` 37279 keeps the
+  weapon state in `actorState1` bits 5 to 7. A sheathe from drawn (3) runs `ActionSheath` through `TESActionData`
+  41557: taken, the state is 5; refused, 4. A draw from sheathed (0) runs `ActionDraw`: taken, 2; refused, 1. A
+  request the other way first undoes a pending one (4 to 3, 1 to 0), and the write at a clip's end (38979, from E2's
+  handlers) is skipped while the opposite request is pending. *Read (IDA, 1.7.104, 2026-11-22 and 2026-12-06,
+  `actor-state.md`, "What a copy's start leaves out" and "A copy's sheathe"). Measured 2026-12-06: a sheathe asked
+  during a draw read 4 for about 46 frames, until its action was taken.* On an actor whose own draw and sheathe
+  actions are refused a 1 or a 4 can stay for good and swallow each new request, and a draw asked of an actor
+  already flagged drawn is ignored. *Stated in comments in `Code/sync/animation/WeaponState.h` and
+  `Code/hooks/ItemCalls.cpp`, not said how.*
+- **E16. A queued clip load names its requester's lock and callback by pointer, and keeps neither alive.**
+  `AnimationFileManagerSingleton` queues a load (63969, 63968) with the callback and the requester's lock. Its job
+  (63980, every frame) ends in 63997, which takes every finished live load's lock with no manager lock held, then
+  the manager's lock, calls each callback, and unlocks only the loads still live. A cancel (63971, 63986) compares
+  pointers and clears a finished load's live byte. A lock freed while its load is queued is taken in freed memory:
+  memory since reused reads as held, 63997 spins, the frame waits for that job (36555) and the game freezes with no
+  crash. The engine's own requesters cancel before their lock goes (41692, 39258, 39798); by the order read, a
+  cancel that comes after 63997 took the lock leaves it held (not measured). The queue takes no reference on the
+  callback (63998): a process's instant-set slot (assigned by 39731) is its only owner, the engine loads an instant
+  set only into an empty slot (39291), and an interaction's end (39798) releases a kept set instead of cancelling
+  the queued load. So a slot assigned again, or an interaction ended with a set kept, while a load is queued frees
+  the callback 63997 then calls. And 63997 calls back holding both locks, where a callback (37373) takes the graph
+  manager's lock (32932), which `BSAnimationGraphManager::Update` 63358 holds through a graph's update: a load asked
+  for inside a graph's update takes them the other way round, and the two jobs stop each other for good. *Read (IDA,
+  1.7.104, 2026-11-17, 2026-11-22 and 2026-11-28, `animation-file-loads.md`). Measured: the freeze (a playtest of
+  2026-11-16; on the duo 2026-11-17 with freed memory filled), the deadlock (2026-11-22,
+  `guest-ivarstead-jail-mouse`, the watchdog's stacks) and the freed callback's crash at 63997 (2026-11-17,
+  2026-11-27, and made certain on the duo 2026-11-28).*
 
-Not listed: how the engine queues clip file loads (63969, 63997) and what furniture does to an actor's capsule (40063).
-The first constrains how a game asks for clips, not what a player sees; the second is movement's.
+Not listed: what furniture does to an actor's capsule (40063), which is movement's.

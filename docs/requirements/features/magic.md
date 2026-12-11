@@ -19,12 +19,15 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. A spell does to any actor what it would in its caster's own game.** Harmful or helpful, it is judged as
   Skyrim judges it for that caster: its perks, its dual cast, the target's resistance.
-- **R2. A summon or a raised body serves the player who cast it.** It follows that player, fights that player's
-  enemies and goes when its spell ends. While its caster is dead or away it need not follow anyone else; when its
-  caster is back, it follows its caster again.
-- **R3. Magic that changes the world changes it on every game.** Clear Skies clears every game's sky, whoever
-  shouts it, and Slow Time slows every game ([time](time.md) R3). What a spell shows its caster alone (a detect
-  spell's glow, night vision) stays on its caster's screen ([each player's own](../party/each-players-own.md) R8).
+- **R2. A summon or a raised body serves the player who cast it.** Whose it is, and whose limit it counts against,
+  is [each player's own](../party/each-players-own.md) R7. It follows that player, fights that player's enemies and
+  goes when its spell ends. While its caster is dead or away it need not follow anyone else; when its caster is
+  back, it follows its caster again (for a caster who left the session and came back: **new**).
+- **R3. Magic that changes the world changes it on every game**
+  ([the same on every game](../general/same-on-every-game.md) R2). Clear Skies clears every game's sky, whoever
+  shouts it (a guest's: **new**), and Slow Time slows every game ([time](time.md) R3). What a spell shows its
+  caster alone (a detect spell's glow, night vision) stays on its caster's screen
+  ([each player's own](../party/each-players-own.md) R8).
 
 Checked by: the same on every game `GameTests "[magic]"`, `HostAuthorityTests "[Magic]"`, on the duo
 `cast-client-player`, `storm-call-bolts-reach-guest`, `flames_hurt_both`; arriving later `GameTests
@@ -32,8 +35,8 @@ Checked by: the same on every game `GameTests "[magic]"`, `HostAuthorityTests "[
 `flames-client-hits-host-npc`, `friendly-fire-host-firebolt`, `fus-ro-dah-guest-hits-host`; R2 `GameTests
 "[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo `guest-summons-familiar`,
 `reanimated-npc-stands-on-copies`, `host-loads-active-summon`. Nothing checks a staff, a scroll, a rune, a cloak or
-an NPC's shout, a summon in a fight or one whose caster is dead (R2), or Clear Skies and a detect spell on another
-game (R3).
+an NPC's shout, a summon in a fight or one whose caster is dead or has left and come back (R2), or Clear Skies and
+a detect spell on another game (R3: today a guest's Clear Skies does not reach the host's sky).
 
 ## Engine facts
 
@@ -44,9 +47,10 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   target as subject, the caster as target), the target's resistance, a hostile effect refused on an invulnerable
   target. A spell entry's own conditions are read again while the effect lasts (34092, 34063, 34062). `GetIsID`
   21487 compares the base form. *Read 2026-11-23 (IDA, 1.7.104, `conditions.md`, `actor-values.md`).*
-  Adding a hostile effect directly through `MagicTarget::AddTarget` 34526 does not run an NPC's attack reaction
-  (`fUnk_Attacked` 38626), so the target does not fight back, flee, or raise an alarm from `34526` alone. *Stated in a
-  comment in `Code/sync/magic/MagicService.cpp`, not said how.*
+  An NPC's attack reaction is not in 34526: `Actor`'s own `AddTarget` (38786) calls 34526 and, after a success, sends
+  `TESMagicEffectApplyEvent` and, for a spell with hostile effects from a caster of another base, queues
+  `fUnk_Attacked` 38626 (task 36988) with the target's aggression. 34526 called by itself runs neither. *Read (IDA,
+  1.7.104, 2026-12-11, `combat-targets.md`, "Who counts as attacked, and the friendly-hit count").*
 - **E2. A projectile's spell lands through its shooter's magic caster.** `Projectile::GetMagicCaster` 44169 takes
   the shooter's; `ApplySpellOnHit` 44206 with none applies nothing; an area spell reaches the actors around through
   34412, each by 34526. An explosion applies its own base's damage and enchantment, not the spell (43849). *Read
@@ -72,12 +76,12 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   without the effect's FX Persist flag it plays once and ends by itself (34769, 34913). *Read 2026-10-22 and
   2026-12-03 (IDA, `change-events.md`, `reanimate.md`). Measured: a reanimate held by its caster glows on the
   corpse; Gift of Charity's shader ends while its hour runs.*
-  An instant (zero-duration) fire-and-forget effect with FX Persist (`EffectSetting::flags` bit 12) still ends at once
-  and plays only a single flash; an effect with `kNoHitEffect` (bit 27) draws no hit visuals
-  (`ActiveEffect::ShouldApplyHitEffects` 40508). *Instant FX Persist stated in `change-events.md` (2026-10-27,
-  "Instant FX Persist"), not said how; `40508` read (IDA, 1.7.104, 2026-12-03, `agent-resurrect-follower-frozen.tsv`);
-  `kNoHitEffect` bit 27 stated in `Code/sync/magic/HitVisualsRules.h` and `Code/hooks/EffectEvents.cpp`, not said
-  how.*
+  `ActiveEffect::Update` 34092 tests `kNoHitEffect` (`EffectSetting::flags` bit 27) at the effect's start: set, 34094
+  is not called (`ActiveEffect::ShouldApplyHitEffects` 40508 does not read the flag). In that same call an effect
+  whose duration is not above its elapsed time is finished and its look stopped (34050), FX Persist (bit 12) or not:
+  a zero-duration effect's look starts and stops at once. *Read (IDA, 1.7.104, 2026-12-11, `change-events.md`, "Where
+  an effect's hit effects start and stop"). That such an effect shows a single flash stated in `change-events.md`
+  (2026-10-27, "Instant FX Persist"), not said how.*
 - **E8. Timed effects and power cooldowns are on the actor, and a load replaces them.** The effect list is the
   process's (38795; `LoadActiveEffectList` 34077 deletes every current effect first); a cast power gets one game
   day's cooldown on `Actor+0x188` (38736), counted down by 38824 and cleared by `Actor::Revert` (38825). *Read
@@ -90,11 +94,11 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   `eState == kCasting` alone for non-concentration spells, so the instant caster stays stuck with `pCurrentSpell` set
   until `FinishCast` 34435 clears it. *Read (IDA, 1.7.104 and 1.6.1170, 2026-12-02, `player-save-state.md`,
   "`CastSpellImmediate` skips `FinishCast` on missed target-location effects").*
-- **E10. `MagicCaster::FireProjectile` 34452 assumes `Projectile::Launch` 44108 returns a non-null projectile.** `34452`
-  fills `Projectile::LaunchData`, calls `44108`, and dereferences the returned projectile pointer at `+0x374` with no
-  null check. *`34452` calling `44108` read (IDA, 1.7.104, 2026-11-24, `projectiles.md`, "Spell.RemoteCast to the
-  launch"); the unchecked null dereference at `+0x374` stated in `Code/hooks/Projectiles/ProjectileHooks.cpp`, not
-  said how.*
+- **E10. `MagicCaster::FireProjectile` 34452 assumes `Projectile::Launch` 44108 made a projectile.** `44108` answers
+  handle 0 when its launch data has no base projectile, the base's type flags name no kind, the allocation fails or
+  no handle is free. `34452` fills `Projectile::LaunchData`, calls `44108`, turns the handle into a pointer (34484:
+  null for handle 0) and reads `[projectile+0x12C]` at `+0x379` with no null test: a launch that makes nothing
+  crashes there. *Read (IDA, 1.7.104, 2026-12-11, `projectiles.md`, "A launch that makes nothing").*
 
 Not listed, said in another file: a raised body being alive with no resurrection and no death event
 ([death](death.md)'s E3). Not listed: the two places a hand's spell is kept (38928, 37178: actors',

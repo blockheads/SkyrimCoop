@@ -62,6 +62,23 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   when its `scripted` argument matches the hold's scripted flag (`+0x332`) — every engine caller of `38618` passes
   `0`, while Papyrus passes `1` — and queues any counted kill credited to `g_thePlayer`. *Read (IDA, 1.7.104,
   2026-11-19 and 2026-11-20, `kill-moves.md`, "Why a copy never dies by its clip" and "Read in IDA").*
+- **E8. A pair starts only if it can be laid out on the game that starts it.** `StartPair` 32803 adds each half
+  (32782, which refuses an actor in ragdoll or knocked down, and one whose graph has no such clip), lays them out
+  (`LayoutParticipants` 32792: each supporting actor swept to its mark at the lead's height by
+  `bhkCharacterController::TryMoveTo` 78260, the pair refused if one is blocked) and plays the target's half as an
+  action (41557). Any of them failing ends both halves, and a refused pair falls to the next idle. Each game judges
+  the sweep on its own positions. *Read (IDA, 1.7.104, 2026-11-23 and 2026-12-02, `kill-moves.md`, "Slopes", "What
+  a first blow needs" and "Engine facts"). Measured (the same note, "What broke kill moves", date not recorded):
+  in one layout the victim's game refused 4 of 10 pairs its attacker's game had started.* With either actor
+  already in an instance 32803 starts none, and returns true when both are in the same one. *Read (the same note,
+  "Engine facts", date not recorded).*
+- **E9. A kill move's victim dies at once when its body touches something.** While the victim's state is active
+  its keyframed ragdoll reports contacts, and `BSRagdollContactListenerModifier`'s callback 63092 (the node
+  `VictimState_RagdollListener` in `1hm_behavior.hkx`) sends `KillActor` on any penetrating contact with a body it
+  does not watch: the victim dies there, credited to its partner (`KillActorHandler` 42838). Skyrim checks room
+  for the supporting actor only (E8). *The node read from the behaviour, 63092 named in IDA (`kill-moves.md`,
+  "Early deaths: the victim touched a wall", date not recorded). Measured there with a contact hook: a victim
+  touched a static 15 ms before its `KillActor`, 0.71 s into a 2.4 s clip; about 1 round in 40 on that stage.*
 
-Not listed: what Skyrim does to the victim on a ragdoll contact (63092) or how it lays out the two actors (32792).
-Those are Skyrim's own behaviour, the base, and constrain nothing we choose.
+Not listed, said in another file: a synchronized clip advancing only while every partner is at its mark, and a
+paired actor moving by the pair's offset ([close enough](../general/close-enough.md)'s E6).

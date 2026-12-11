@@ -29,9 +29,9 @@ Checked by: the same on every game `GameTests "[physics]"`, `"[mover]"`, `"[corp
 `guest-swing-moves-host`, `knockdown-front-and-back`, `revived-guest-gets-up`; arriving later `GameTests
 "[corpse-rest]"` and `"[placed]"` (one flow each), `"[traps][motion][load]"`, no duo scenario; R1 `UnitTests
 "[watcher]"`, `GameTests "[rising]"`, `"[corpse-drag]"`, on the duo `guest-throw-lands-where-thrown`,
-`guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; one mover on the duo `host-cannot-take-guest-hold`. Nothing
-checks one mover for a pushed object that is still moving, and one `GameTests "[physics][mover]"` flow goes against
-it: the last toucher takes a plate another player's bucket is still moving. Nothing checks R2.
+`guest-drags-host-corpse`, `fus-ro-dah-host-hits-guest`; one holder on the duo `host-cannot-take-guest-hold`; a
+pushed object going as its last toucher sent it `GameTests "[physics][mover]"` (the last toucher takes a plate
+another player's bucket is still moving). Nothing checks R2.
 
 ## Engine facts
 
@@ -84,17 +84,24 @@ All from `docs/re/systems/physics.md`.
   read 0 right after the call. `BeginGetUp` 40150 sets the graph's `iGetUpType` to 1 or 2, plays `kActionGetUp`
   (default object 108) and sets knock state 5, which the knock update (39896) turns into 6; only the graph's
   `GetUpEnd` event (`GetUpEndHandler` 42880, requiring `iGetUpType` 1 or 2) queues `AIProcess::EndKnockState` 39897
-  (36918) to return knock state to 0, otherwise the actor stays at 6. Neither a revived player's next ragdoll nor a
-  lying living actor's get-up necessarily marks `CHANGE_REFR_HAVOK_MOVE` (0x4) again. *39895 checked in IDA
-  2026-10-26, 40150/42880/39897 read in IDA 2026-11-18 (`physics.md`, "Knockdown"); the `CHANGE_REFR_HAVOK_MOVE`
-  behaviour stated in comments in `Code/sync/physics/PhysicsBodies.cpp`, not said how.*
+  (36918) to return knock state to 0, otherwise the actor stays at 6. `CHANGE_REFR_HAVOK_MOVE` (0x4) is marked when a
+  body activates (25857: a woken island, an added entity, a set motion type; an actor's only while it is in its
+  ragdoll state) and by `AIProcess::KnockParalyze` 39894 and `Actor::PotentiallyFixRagdollState` 37359 themselves; a
+  body that goes on moving marks nothing. *39895 checked in IDA 2026-10-26, 40150/42880/39897 read in IDA 2026-11-18
+  (`physics.md`, "Knockdown"); the mark read (IDA, 1.7.104, 2026-12-11, `physics.md`, "When a havok move is
+  recorded").* Neither a revived player's next ragdoll nor a lying living actor's get-up necessarily marks it again.
+  *Stated in comments in `Code/sync/physics/PhysicsBodies.cpp`, not said how; which of the marking paths either
+  passes was not read.*
 - **E9. A script's motion type is set in the game that runs the script** (`ObjectReference.SetMotionType` 56232,
   its functor 56332, `NiAVObject::SetMotionType` 77866, then the havok change a save keeps). *Read and measured
   2026-11-24 (a tripwire's rope keyframed in the game that ran the script, dynamic in the other).*
-- **E10. A ragdoll driver's graph holder is not always an actor.** `hkbRagdollDriver::driveToPose` 58291 and
-  `hkbRagdollDriver::sub_58292` 58292 also run for non-actor animation graphs, such as a loaded Long Bow, whose
-  `BShkbAnimationGraph::holder` is not an `Actor`. *Stated in a comment in `Code/hooks/Havok/CopyRagdollPhysics.cpp`,
-  not said how.*
+- **E10. A ragdoll driver's graph holder is not always an actor.** `BShkbAnimationGraph`'s constructor (63555) stores
+  its holder at `+0x210`: the actor from 37979, the reference from `TESObjectREFR::ConstructAnimationGraph` 20108 and
+  40753, and null from `SimpleAnimationGraphManagerHolder` 32973 and `WeaponAnimationGraphManagerHolder` 32989. The
+  graph's ragdoll step (63562), which calls `hkbRagdollDriver::driveToPose` 58291 and `hkbRagdollDriver::sub_58292`
+  58292, tests the physics world and the ragdoll track's weight, never the holder. *Read (IDA, 1.7.104, 2026-12-11,
+  `physics.md`, "A graph whose holder is not an actor").* A loaded Long Bow's graph reached the driver. *Stated in a
+  comment in `Code/hooks/Havok/CopyRagdollPhysics.cpp` (a crash, 2026-10-28), not said how.*
 - **E11. A dead ragdoll's joints stay powered and target that game's animation pose.** While a graph's powered ragdoll
   track (track 6) is on, `hkbRagdollDriver::driveToPose` 58291 calls `hkaRagdollInstance_SetMotorTargetsFromPose`
   64095 (after 58302) to set each joint motor's target angle or rotation from that game's own pose. A dead player's
@@ -127,6 +134,14 @@ All from `docs/re/systems/physics.md`.
   ragdoll passes the stillness test (37689: root and torso squared speeds under 0.025) or the timer expires. Only the
   graph's `GetUpEnd` event (`GetUpEndHandler` 42880, `AIProcess::EndKnockState` 39897) returns knock state to 0. *Read
   (IDA, 2026-10-25 and 1.7.104, 2026-11-18, `physics.md`, "Knockdown").*
+- **E15. A dynamic body poses its bone, in the world or out of it.** `bhkBlendCollisionObject::UpdateBoneFromBody`
+  78910 blends the bone's world transform between its animation and its body by the blend strength (`+0x28`: 0 for
+  a dynamic motion type, 1 otherwise, set by `SetMotionType` 78912), with no test that the body is in a world;
+  `hkbRagdollDriver::driveToPose` 58291 sets a body's motion straight on Havok (60908), not through 78912. The one
+  engine end of a living actor's ragdoll read (`AIProcess::EndKnockState` 39897) removes the bodies, then keyframes
+  the 3D. *Read (IDA, 1.7.104, 2026-11-28, `kill-moves.md`, "A victim half cut short"). Measured there on the duo:
+  an actor whose bodies left the world still dynamic kept its skeleton where they were, while its reference
+  walked on.*
 
 Not listed: the grab and the corpse drag themselves (40552, 40555: a dead actor only, by the bone under the
 crosshair), the let go (40557) and the fall's push at death (37896). Those are Skyrim's own behaviour, the base.

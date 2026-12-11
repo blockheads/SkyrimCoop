@@ -7,13 +7,15 @@ gold, and what of it is one player's or the party's.
 
 What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
-- **What every container, body, merchant and NPC holds,** item for item, whoever changed it; where Skyrim rolls what
-  is there (leveled loot), the host's roll.
+- **What every container, body, merchant and NPC holds,** item for item, whoever changed it (a merchant's stock
+  after a guest's trade: **new**); where Skyrim rolls what is there (leveled loot), the host's roll.
 - **Loose items in the world:** one dropped is one item on every game; picked up, it is gone from all.
 - **An item moves once** ([once](../general/once.md)): taken, stored, dropped, given, sold, bought or stolen, it
   leaves one holder and arrives at one other, none made or lost on the way. An item made or used up (forged,
   brewed, a potion drunk, an arrow shot) is so once, in its maker's or user's own inventory.
-- **What an item is:** tempered, enchanted, charged, poisoned, named, stolen.
+- **What an item is:** tempered, enchanted, charged, poisoned, named (the name an enchanter types for its piece:
+  **new**), stolen.
+- **What an actor wears and what its hands hold** is listed in [actors](actors.md).
 - **Of two players reaching for one item, one gets it** and the other nothing
   ([own game first](../general/own-game-first.md) R4).
 
@@ -24,7 +26,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R1. Any number of players use one container at a time.** Nothing is locked. A list held open follows what the
   others take and put; a press on something gone takes nothing.
 - **R2. An item stays what it is, wherever it goes.** Its next holder, the chest, the floor and the merchant have
-  it as it was. An item a player made is the same item in anyone's hands.
+  it as it was. An item a player made (a potion or a poison it brewed, a piece it enchanted) is the same item in
+  anyone's hands: the same name and the same effects, as strong and as long.
 
 Checked by: the same on every game `GameTests "[container-transfer]"`, `"[items-part]"`, `"[loose]"`,
 `"[drops]"`, `HostAuthorityTests "[Items]"`, on the duo `chest-take-all`, `guest-loots-hosts-roll`,
@@ -33,7 +36,9 @@ one of two gets it `GameTests "[container-transfer]"` (the last-item flows); R1 
 `host-chest-list-follows-changes`, `guest-chest-list-follows-changes`, `guest-loot-menu-follows-corpse`,
 `guest-barter-follows-merchant-stock`; R2 `GameTests "[potions]"`, `UnitTests "[ItemChanges]"`, on the duo
 `guest-container-take-keeps-extra-data`, `guest-container-theft-is-stolen`. Nothing checks a merchant's gold, two
-players reaching for one item on the duo, or tempering and enchanting at a station on the duo (R2).
+players reaching for one item on the duo, or tempering and enchanting at a station on the duo (R2). Today a guest's
+purchase or sale of an ordinary item does not reach the host's merchant, and nothing watches the enchanter's rename
+(51415, E3).
 
 ## Engine facts
 
@@ -52,7 +57,9 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   Measured (`guest-container-theft-is-stolen`).*
 - **E3. Tempering and enchanting change a stack where it lies.** 16145 and `InventoryChanges::EnchantObject` 16146
   split one off a counted stack and set its health or enchantment; the enchanter's rename (51415) sets a custom
-  name. Nothing is removed or added. *Read 2026-10-30 (IDA, 1.6.1170).*
+  name. Nothing is removed or added. *Read 2026-10-30 (IDA, 1.6.1170).* A custom name's display string
+  (`ExtraTextDisplayData::DisplayName`) carries the temper suffix the engine appends; the name's own length is
+  `usCustomNameLength`. *Stated in a comment in `Code/hooks/ItemCalls.cpp`, not said how.*
 - **E4. A quest's item tells its quest where it went.** A list moved to a target container goes whole, its alias
   with it, and its script hears the new container (16053, `SendContainerChangedEvent` 16149); removed with no
   target, the script hears no container and the list and its alias are freed (16065). *Read 2026-11-23 (IDA,
@@ -98,25 +105,63 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   1.7.104, 2026-11-22, `inventory-changes.md`, "A worn item removed from an actor with no process: the list freed
   twice"). Measured 2026-11-22 (`guest-ivarstead-fine-mouse-sweep` and `held_copy_shown_again_frees_no_list_twice`
   with heap history and quarantine).*
-- **E11. Unequipping an item that is being removed retries until it succeeds.** When Skyrim removes a worn item and
-  calls `ActorEquipManager::UnequipObject`'s worker (38934), a refused unequip causes the engine to retry
-  indefinitely. *Stated in a comment in `Code/hooks/Copy/Equipment.cpp`, not said how.*
+- **E11. A worn item that stays worn is not removed, and removing everything can then loop without end.**
+  `InventoryChanges::RemoveItem` (16059), given a worn list on an actor with a process, unequips through
+  `ActorEquipManager::UnequipObject` (38901, its worker 38934) and compares the entry's worn lists with those before:
+  unchanged, it removes nothing and returns. `InventoryChanges::RemoveAllItems` (441567) walks the base container's
+  items (441568) by asking again for the head of an entry's extra lists (441569, no count test when the entry has
+  more than one list): a worn head list that stays worn, with another list behind it, is asked for without end. Its
+  pass over the changes (441570, 441571) counts down and ends. *Read (IDA, 1.7.104, 2026-12-11,
+  `inventory-changes.md`, "A worn item that stays worn through a removal").*
 - **E12. Not all inventory additions and removals go through `Actor::AddObjectToContainer` (37525) or
   `TESObjectREFR::RemoveItem` (19689).** Papyrus `Actor.EquipItem` (54661) adds an unheld item directly through
   `InventoryChanges::AddListFrom` (16053) and queues an equip via `ActorEquipManager::EquipObject` (38894); console
   `AddItem` (22000) on non-actors and alchemy crafting (51354) add directly through `TESObjectREFR` 19688. Gold
   payments such as training (`TrainingMenu::Train` 52667 → `TESObjectREFR::PayGoldToContainer` 37511 →
-  `InventoryChanges::PayGold` 16117) and soul-trapped gems remove items directly through
-  `InventoryChanges::RemoveItem` (16059). *Read (IDA, 1.7.104, 2026-11-23 and 2026-12-02, `inventory-changes.md`, "A
-  script's EquipItem" and "Gold: income shared, a spend its spender's"; `console.md` for `22000`/`19688`); alchemy
-  crafting (`51354`) and soul-trapped gems stated in comments in `Code/hooks/ActorHooks/Item.cpp` and
-  `Code/hooks/ReferenceHooks/Item.cpp`, not said how.*
+  `InventoryChanges::PayGold` 16117) remove items directly through `InventoryChanges::RemoveItem` (16059), and so
+  does a trapped soul (`Actor::TrapSoul` 38818): a gem the soul fills exactly, with a filled form of its own, is
+  swapped on the inventory changes (the filled form added by 16053, the empty gem removed by 16059); any other gem
+  keeps its entry and gets the soul written on it. *Read (IDA, 1.7.104, 2026-11-23 and 2026-12-02,
+  `inventory-changes.md`, "A script's EquipItem" and "Gold: income shared, a spend its spender's"; `console.md` for
+  `22000`/`19688`; alchemy crafting (`51354`) and the trapped soul read 2026-12-11, `inventory-changes.md`, "Adds
+  and removes that skip the usual entry points").*
 - **E13. Runtime-created potions and enchantments are destroyed once nothing holds them.** Created forms (`0xFF...`)
   managed by `BGSCreatedObjectManager` are reference-counted; when a created potion or enchantment reaches count 0,
   `BGSCreatedObjectManager::DecrementRef` queues it for destruction through `GarbageCollector::DestroyForm` (36460),
   after which its form id is no longer valid and may be reused. *Read (IDA, 1.7.104, 2026-11-28,
   `2026-11-12-guest-gc-deletes-null-vtable.md`); invalidation and reuse also stated in a comment in
   `Code/sync/core/RecipeBook.cpp`.*
+- **E14. A removal given a list takes from that list alone, and a fresh roll's items are all in lists.**
+  `InventoryChanges::RemoveItem` (16059) given an `ExtraDataList` takes from that list: one rebuilt with the same
+  data is not the stack's own and removes nothing. Given none, it takes the loose count first (the base
+  container's count plus the entry's, less every list's), then from the entry's lists in list order, on the player
+  skipping worn ones. *Read (IDA, 1.7.104, 2026-12-04, `inventory-changes.md`, "Removing"); the rebuilt list
+  measured 2026-10-30 (one with a custom name and a health removed nothing).* A container's leveled entries rolled
+  by 16038 hold each item in a list of its own (`ExtraLeveledItem`, gold with `ExtraCount` too) while the changes'
+  entry counts 0; `InventoryChanges::GetItemCount` (16108) gives the true count. *Stated in `inventory-changes.md`
+  (2026-11-01), not said how.* A base container's leveled lists are entries of its own beside its items (form type
+  53), each counted by 16108. *Measured (`inventory-changes.md`, "A base container's leveled lists", date not
+  recorded: a bandit's three lists, count 1 each).* A list stands for one item unless it holds a count
+  (`ExtraCount`): an add of two with a list that has none adds one with the list's data and one plain. *Stated in
+  a comment in `Code/hooks/ItemCalls.cpp`, not said how.*
+- **E15. Unequipping everything can walk a freed node.** `ActorEquipManager::UnequipAll` (38899) walks the worn
+  items (`InventoryChanges::VisitWornItems` 16096), taking each node's next before the visit. The visit's unequip
+  (38901, `InventoryChanges::UnequipWornList` 16067) frees a list left empty, and an entry left with no list and
+  no count delta leaves the entry list: at the head, the next node is copied in and freed (16180), the node the
+  walk then goes to. The console's `UnequipAll` (22352) and Papyrus `Actor.UnequipAll` call 38899 too. *Read (IDA,
+  1.7.104, 2026-11-27, `inventory-changes.md`, "UnequipAll's walk follows a node its unequip freed"). Measured
+  2026-11-27 and 2026-11-28 with heap history: a guest stopped at 16096+0x45 on a node freed 17 ms and 9 ms
+  before, inside the same walk.* The equip workers read their actor unchecked (38929 reads `+0xCC`). *Stated in a
+  comment in `Code/hooks/EquipManagerHooks.cpp`, not said how.*
+- **E16. A forced equip cannot be taken off by the player.** An equip with `forceEquip` (`EquipNow` 38001 passing
+  `EquipData+0x21` to `Actor::AddWornItem` 38004; the console's and Papyrus's `EquipItem` with `abPreventRemoval`)
+  marks the worn list `ExtraCannotWear`. *Read (`inventory-changes.md`, "Worn items on a 3D load", runtime and
+  date not recorded).* The player can then neither take the item off nor replace it from the inventory menu, while
+  the console's `equipitem` still replaces it. *Measured 2026-11-01 (the same note, "Worn on add";
+  `guest-swaps-armor-after-join`).*
+- **E17. The player's pickup does not ask whether the item is already gone.** `PlayerCharacter::PickUpObject`
+  (40533) given a reference marked deleted hands its item out again. *Stated in a comment in
+  `Code/hooks/PlayerCharacterHooks.cpp`, not said how.*
 
 Not listed: a dying actor's weapon becoming an item (37320: death's E5); that an arrow can stay in what it hit
 (stated in `docs/bugs.md`, seen 2026-12-08 in 1 of 3 runs, its function not found); a script's `AddItem` running

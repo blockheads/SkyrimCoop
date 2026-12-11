@@ -15,7 +15,7 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **The hours of a wait, a sleep or a fast travel pass once for the party** ([once](../general/once.md) R1): whoever
   waited or travelled, every game's date moves on by them one time.
 - **Any player's sleep is the party's rest** ([who the player is](../party/who-the-player-is.md) R1): the story
-  hears a sleep whoever slept.
+  hears a sleep whoever slept, and every player is rested (**new**).
 - **Nobody waits while any player is in a fight** ([combat](combat.md) R2,
   [the party's](../party/the-partys.md) R7).
 - **The host's player is a player like any other** ([own game first](../general/own-game-first.md) R5): its wait is
@@ -28,8 +28,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R1. A wait or a sleep is one for the party.** Any player starts it: every game's wait opens with the same hours
   and counts down together. Nobody is asked, and any player's cancel ends it for all, as does a player joining or
   leaving or the host loading. If any game cannot wait (Skyrim refuses it there, or it is not ready within moments)
-  nobody waits and no hour passes. When a player sleeps the party sleeps: every player is rested
-  ([who the player is](../party/who-the-player-is.md) R1). Of two asked at once the first stands.
+  nobody waits and no hour passes. Of two asked at once the first stands.
 - **R2. In a session no menu stops the world.** A player's own menu (inventory, magic, skills, map, journal, a
   container, barter, a book, a lock, crafting, training, the console) pauses neither the others' games nor its own:
   time passes, NPCs act and its character stands in the running world while it reads. Only the party's wait or sleep
@@ -56,7 +55,8 @@ guest has the host's weather, date and hour) and `journey-first-session`; time p
 pace on both games).
 
 Nothing checks: the weather of two regions at once, on the duo (the list); a wait refused or cancelled by another
-player on the duo, or every player rested by one player's sleep (today only the sleeper is) (R1); a player struck
+player on the duo (R1); every player rested by one player's sleep (the list; today the sleep's scripts mean the host's
+player); a player struck
 while its menu is open, or the magic, skills, favourites and container menus on the duo (R2); Slow Time itself, in
 any test: the fast tests slow a clock by hand (R3); a third player, on the duo.
 
@@ -94,16 +94,17 @@ stated in a note that does not say how.
   it), and `LockpickingMenu::ProcessMessage` 51950 builds the lock's 3D (51960) only on the main thread
   (`GetCurrentThreadId() == Main+0x28`), leaving an unpaused lockpicking menu unbuilt. *Read (IDA, 1.7.104, date not
   recorded, `lockpicking.md`, "Who sends kUpdate on which thread"); measured 2026-11-22 on the duo (nothing drawn and
-  no input bar with pause flags cleared).* `BookMenu::ProcessMessage` 51049 checks `MenuMode` 35406 and defers
-  building the book's 3D while unpaused; `MapMenu`'s local-map updater (53112) sets `kFreezeFrameBackground` and
-  freezes the render frame, `MapMenu::ProcessMessage` 53102 restarts marker picks on generic `kUpdate` messages while
-  unpaused, and `Main::UpdatePlayer` 36581 skips the player update when the player's model is absent.
-  `StatsMenu::ProcessMessage` 52510 sets `kFreezeFrameBackground` and gates appearance and updates, 52518 gates its
-  controls, and `FavoritesMenu` 51538 gates hotkey numbering on paused state. *Stated in comments in
-  `Code/hooks/Interface/LiveMenuHooks.cpp`, `Code/hooks/Interface/Menus/SkillsMenu.cpp`, and
-  `Code/hooks/Interface/UIHooks.cpp`, not said how.*
+  no input bar with pause flags cleared).* `BookMenu::ProcessMessage` 51049 builds the book's 3D (51058)
+  only when `MenuMode` 35406 answers false for job mode 1, and the favorites menu's and the stats menu's input
+  handlers (51538, 52518) answer false while it answers true. `StatsMenu::ProcessMessage` 52510 handles a `kUpdate`
+  only on the thread whose id `BSWin32SystemUtility` holds at `+0x110`, and sets its own `kFreezeFrameBackground`.
+  `MapMenu`'s local map (53112) sets `kFreezeFrameBackground` while it shows, `MapMenu::ProcessMessage` 53102 calls
+  53108 on every `kUpdate` without data, and `Main` 36581 calls the player's update only when the player has a model.
+  *Read (IDA, 1.7.104, 2026-12-11, `lockpicking.md`, "Other menus that read the job mode or the thread"). Not read:
+  what 53112's call of `0x140CE3AB0` and 53108 do (the render frame's freeze and the marker pick in Skyrim Souls RE's
+  source).*
 
-Not listed, said in other files: each game rolls its own weather and counts its own time
-([the same on every game](../general/same-on-every-game.md)'s E1, E2); Wait is closed to a dead player
-([spectating](spectating.md)'s E1). Left out as not read: the code that refuses a wait, and how a weather's fade is
-timed.
+Not listed, said in other files: each game rolls its own weather, shows the map's own while its map is open, and
+counts its own time ([the same on every game](../general/same-on-every-game.md)'s E1, E2); Wait is closed to a
+dead player ([spectating](spectating.md)'s E1). Left out as not read: the code that refuses a wait, and how a
+weather's fade is timed.

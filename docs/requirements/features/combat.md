@@ -21,7 +21,9 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
 - **R1. An NPC goes for the player who hurt it most.** That is its claim in [which player](../party/which-player.md);
-  where no player has hurt it, the ladder there gives the nearest.
+  where no player has hurt it, the ladder there gives the nearest. Recent hurt counts for more than old hurt, so a
+  player who keeps at it can pull the NPC off another; and it does not switch hit for hit: it stays on its target
+  until another player has clearly hurt it more.
 - **R2. A player in combat sees it as Skyrim shows it:** on the compass the red dot of each enemy that is after it,
   the music, no waiting or fast travel, and the health bar of what it strikes, at once.
 
@@ -60,11 +62,19 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   Measured (`guest-trips-platform-guard`): a guard a script set on one player never took the other beside it.* The
   grudges Skyrim keeps for "the player" (a crime, `kAngryWithPlayer`, an enemy faction) are on a game's own player.
   *Stated in `combat-targets.md`, not said how.*
-  The friendly-hit allowance (`iFriendHitNonCombatAllowed` 370673, `iFriendHitCombatAllowed` 370670,
-  `iAllyHitNonCombatAllowed` 370679, `iAllyHitCombatAllowed` 370676) and escalation to `kAngryWithPlayer` (37463) in
-  `fUnk_Attacked` 38626 apply only to hits from this game's player; an ally or friend ignores hits from any other
-  allied actor. *`kAngryWithPlayer` (37463) read (IDA, 1.7.104, 2026-11-17, `combat-targets.md`); the friendly-hit
-  tolerance in `38626` stated in a comment in `Code/hooks/Bridges/SkyrimBridgeCombat.cpp`, not said how.*
+  `fUnk_Attacked` 38626 counts friendly hits only for an attacker that is this game's player (`g_thePlayer`) on its
+  ally, friend or commanded actor: at or under the allowance (`iFriendHitNonCombatAllowed` 370673,
+  `iFriendHitCombatAllowed` 370670, `iAllyHitNonCombatAllowed` 370679, `iAllyHitCombatAllowed` 370676; 1000 with form
+  flag `0x100000`) the victim only says its line. Any other attacker has no count: the assault (39359) follows at
+  once, and only when `Actor::CanAttackActor` 37532 (through `ShouldAttack` 37534) allows it or the attacker is doing
+  a favour. `kAngryWithPlayer` (37463) is set outside 38626: in 37425 for a `g_thePlayer` attacker, and in 39359.
+  *Read (IDA, 1.7.104, 2026-12-11, `combat-targets.md`, "Who counts as attacked, and the friendly-hit count");
+  39359's read 2026-11-17 (same note).*
+  `ShouldAttack` 37534 in mode `0xFF` attacks a target that is not the player when the target's combat group
+  targets the asker (`IsCombatTarget` 38571) and the target is not fleeing (37577), unless it is an ally or a
+  friend; the player's own group never counts there. *Read (IDA, 1.7.104, 2026-11-29, `combat-targets.md`, "A
+  player's copy"). Measured the same day (`guest-crime-flags`): it answered yes about a guest's character on the
+  host's game at reaction 0, not angry and in no enemy faction, after the fine was paid.*
 - **E6. A player's combat state is counted from the combat groups that list it.** `PlayerCharacter::UpdateInCombat`
   41238 sets the player's flag while any group has it among its targets (41261) or its own group has targets; any
   other actor's `IsInCombat` 38562 asks its combat controller. The compass's red dots are the members of those same
@@ -87,6 +97,8 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   free the actor's combat controller on the task pool. *`403935` and `46899` read (IDA, 1.7.104, `combat-targets.md`,
   "Rules from the PR #130 review", date not recorded); `56626`, `37313`, `36960`, and `38566` read (IDA, 1.7.104,
   2026-12-05, `combat-targets.md`, "Foes left behind, and a warp") and the stop measured 31 ms after the move.*
+- **E10. The HUD can refuse the enemy's health bar for an actor whose health is still full.** *Stated in a comment
+  in `Code/sync/combat/CombatService.cpp`, not said how; the function is not named there.*
 
 Not listed, said in another file: skill experience worked out inside the player's own game ([the
 party's](../party/the-partys.md)'s E3). Not listed: how an NPC closes on its target and starts a swing (0x140882350,

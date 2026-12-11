@@ -677,3 +677,34 @@ Measured: the guest restarted, joined and loaded QASmoke; the cell's state carri
 `C2CE8` (taken by `guest-container-theft-is-stolen`). The guest logged a removal of each item, and its chest still
 held them all (`names-in-every-case`'s end comparison). `SetContainerCount` now makes the changes (16040) before it
 removes.
+
+## A worn item that stays worn through a removal (2026-12-11, IDA 1.7.104, read)
+
+- `ActorEquipManager` 38934's only caller is `UnequipObject` 38901, which ignores what it returns and answers
+  `EquipData`+0x24. `InventoryChanges::RemoveItem` (16059), given a worn extra list on an actor with a process,
+  unequips through 38901 (`0x140230287`) and then compares the entry's worn lists with those before (`0x140230359`,
+  `0x1402303A0`): unchanged, it removes nothing and returns.
+- `InventoryChanges::RemoveAllItems` (441567) walks the base container's items (441568) by asking for the head of an
+  entry's extra lists again and again through 441569, which with more than one list in the entry hands the head back
+  with no count test. A worn head list that stays worn, with another list behind it, is asked for without end. The
+  changes pass (441570, 441571) counts down and ends. So a refused unequip makes 16059 a no-op, and only that one
+  walk endless.
+
+## Adds and removes that skip the usual entry points (2026-12-11, IDA 1.7.104, read)
+
+- The alchemy menu's craft (51354, from 51377) gives the made potion or poison (`BGSCreatedObjectManager`) to the
+  player straight through `TESObjectREFR::AddToInventoryChanges` 19688 (`0x14091FC7A`), not through
+  `Actor::AddObjectToContainer` 37525. 19688's callers: 37525, 51354, `0x1401EE5B0` and `0x14023BEE0` (not read).
+- `Actor::TrapSoul` (38818): a gem the soul fills exactly, with a filled form of its own (`TESSoulGem`+0x100), is
+  swapped on the inventory changes themselves: the filled form added (16053) and the empty gem removed with
+  `InventoryChanges::RemoveItem` 16059, neither through 37525 or `TESObjectREFR::RemoveItem` 19689. Any other gem
+  keeps its entry and gets the soul written on it.
+
+## Equipping an item the actor does not carry (2026-12-11, IDA 1.7.104, read)
+
+`ActorEquipManager::EquipObject` (38894) does not ask whether the actor carries the item: it fills `EquipData` and
+calls 38929. 38929 puts an item that has an equip slot into the process's hands (`ActorProcess::AddEquippedObject`)
+when the actor has a process, then `Character::MarkEquippedWorn` (38001) counts the item
+(`InventoryChanges::GetItemCount`, `0x1406B2711`) and returns at 0: nothing is marked worn (no `AddWornItem` 16066)
+and no equip event is sent. So armour not carried is not put on; what a hand item not carried shows was not read
+further.

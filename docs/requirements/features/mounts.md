@@ -19,12 +19,12 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **Getting on and off play in full on every game** ([animation](animation.md)), also when the ride has already
   ended by the time a watching game shows the get-off ([once](../general/once.md) R1).
 - **When a rider leaves the session, its character is gone from the horse** ([session](session.md) R4), however it
-  left (a quit, a crash, a lost connection). The horse is not left ridden by nobody: a passenger takes over (R3),
-  or else the horse is free for anyone.
+  left (a quit, a crash, a lost connection). The horse is not left ridden by nobody: a passenger takes over
+  (R3, **new**), or else the horse is free for anyone.
 - **Players on one horse do not hit each other** ([between players](../party/between-players.md) R2).
 - **A bought horse is every player's to ride** ([the party's](../party/the-partys.md) R8), and its price is a
-  [party payment](../party/party-payment.md). Taking a horse nobody in the party owns is theft, as in Skyrim, on
-  the party's bounty ([the party's](../party/the-partys.md) R6).
+  [party payment](../party/party-payment.md) (**new**). Taking a horse nobody in the party owns is theft, as in
+  Skyrim, on the party's bounty ([the party's](../party/the-partys.md) R6).
 - **With nobody riding it, a horse is an NPC like any other** ([actors](actors.md), [movement](movement.md)). The
   party's travel itself is [travel](travel.md)'s.
 
@@ -45,14 +45,14 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R4. Horses travel as Skyrim has them travel.** A ridden horse arrives where its rider arrives, on every game:
   not left behind, and not shown in both places. Its riders arrive as Skyrim has its player arrive from that
   travel. On a fast travel each player's last ridden horse comes along, as Skyrim brings its player's; a horse two
-  players last rode comes once (**new**: today only a horse being ridden travels).
+  players last rode comes once (**new**).
 - **R5. The riders are hit as one.** **New.** They sit in the same place on the horse, so a blow that reaches one
   of them reaches every rider on it, and each takes it. When the horse dies, every rider falls off.
 - **R6. A summoned horse is ridden like any other.** **New.** Any player can drive it or ride with its driver,
   whoever summoned it.
 
-Out of scope for now: a passenger fighting from the horse (today it can neither draw, swing, shoot nor cast, and
-the driver fights with weapons only, as in Skyrim); mounts other than a horse (a tamed dragon).
+Out of scope for now: a passenger fighting from the horse (it need not draw, swing, shoot or cast; the driver
+fights with weapons only, as in Skyrim); mounts other than a horse (a tamed dragon).
 
 Checked by: who rides what `GameTests "[mounts]"` (the host rides, and both guests show it), `HostAuthorityTests
 "[Characters]"` (the Mounts cases: an NPC on its horse reaches the others), on the duo `host-rides-horse`,
@@ -86,8 +86,10 @@ Nothing checks: a rider's death, or its horse dying under it; a fine, jail or th
 Skyrim; that the horse stands where its rider left it, beyond the scenarios' end comparison and the cell it is in
 after a travel (R1); on the duo, a guest driving with the host as passenger, a passenger getting off by itself, or
 the driver leaving with one aboard; anywhere, two passengers at once, or a passenger taking over (R2, R3); a
-passenger when the party travels, a rider's own fast travel, or each player's last ridden horse coming along (R4); a
-ride joined into on the duo; a horse taken that no player owns, or a horse a guest buys; a summoned horse in Skyrim.
+passenger when the party travels, a rider's own fast travel, or each player's last ridden horse coming along (R4:
+today only a horse being ridden travels); a passenger with a weapon or a spell (today it can neither draw, swing,
+shoot nor cast); a ride joined into on the duo; a horse taken that no player owns, or a horse a guest buys; a
+summoned horse in Skyrim.
 Open in `docs/bugs.md`: a guest's horse in a trap not on the host's game (`guest-horse-in-trap`); a rider or a horse
 jumping 50 to 67 units in a frame at a get-on, about 1 run in 5 of `party-shares-a-horse`; a rider taken off its
 horse on a watching game between Skyrim's tries of a get-on; a trap's hit on a horse whose rider just got off
@@ -153,6 +155,14 @@ stated in a note that does not say how.
   back mid-pair", and `player-mount.md`, "The new driver's horse left in the old driver's exit pair", and
   `HorseBehavior.hkx` via `behavior_dump.py`); refusal retries and non-steering measured on the duo (2026-11-17 and
   2026-11-18).*
+- **E9. A deleted horse lets go of one rider only.** `MountInteraction::SeatRider` 40358 has the mount's graph
+  manager attach the rider's (`AttachSyncedManager` 63365) with the mount's own bound channels, each holding the
+  mount's `Actor*` raw, and the rider's graph update (63358) polls them every frame. Only
+  `MountInteraction::UnbindGraphs` 40354 (from `RefrInteraction::Detach` 41539) undoes it. A deleted horse ends
+  only the interaction its own one slot names (41535, E1, E2): a second rider stays bound, and its next update
+  reads the freed horse (`ActorSpeedChannel::Read` 42767). *Read (IDA, 2026-12-09, `player-mount.md`,
+  "Passengers"). Measured the same day on the duo: the host's game crashed there on a horse deleted with a
+  passenger still linked.*
 
 Not listed, said in other files: Skyrim's get-off refusing during a get-on, and a forced stop then leaving the
 rider crouched ([own game first](../general/own-game-first.md)'s E6); the one-frame move to the saddle

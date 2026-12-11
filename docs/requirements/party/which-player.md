@@ -19,7 +19,7 @@ one is picked where one of several has to be.
 - **R2. A feature names only its claim.** One with none starts at the nearest. Between the last two rungs little
   depends on the order: where a pick has no claim, any living player in the session serves, and the simplest pick
   that never lands on a player R3 skips is enough. The claims:
-  - *Whom an NPC fights:* who hurt it most ([combat](../features/combat.md) R1).
+  - *Whom an NPC fights:* who hurt it most, recent hurt first ([combat](../features/combat.md) R1).
   - *Whom a speaker turns to:* who started the conversation, then who picked the line
     ([dialogue](../features/dialogue.md) R7).
   - *Whom a follower follows:* who last told it to follow, recruiting it included
@@ -30,9 +30,10 @@ one is picked where one of several has to be.
     ([respawn](../features/respawn.md) R2), whom a dead player watches first
     ([spectating](../features/spectating.md) R1), an NPC the story sends after the player, and a script nobody's
     deed set off that acts on one player ([who the player is](who-the-player-is.md) R3).
-- **R3. A player it cannot be is skipped.** One who is dead or has left the session, one not in what is picked for
-  (a speaker turns only to a player in the conversation), and, where Skyrim asks that an NPC has detected its
-  player, one the NPC has not detected ([stealth](../features/stealth.md) R1).
+- **R3. A player it cannot be is skipped.** One who is dead (for a script's question to the party: **new**) or has
+  left the session, one not in what is picked for (a speaker turns only to a player in the conversation), and,
+  where Skyrim asks that an NPC has detected its player, one the NPC has not detected
+  ([stealth](../features/stealth.md) R1).
 - **R4. A pick that no longer holds is made again.** When the picked player dies, leaves or drops out of what it was
   picked for, the pick moves down the ladder at once and is never left on nobody. Where Skyrim itself picks again
   (an NPC in a fight weighing who hurt it), the ladder is asked again each time. Whether a pick moves to a player

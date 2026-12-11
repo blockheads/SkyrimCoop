@@ -135,7 +135,8 @@ stated in a note that does not say how. Only what makes arriving differ from hav
   goes to its start state. A machine starts in the state a graph variable names at the instant it activates
   (`ChooseStartStateId` 59405). *Read 2026-11-09 and 2026-11-07 (IDA, 1.7.104, `animation-replay-recovery.md`;
   [animation](../features/animation.md)'s E11 and E4).* A saved graph holds no clip times. *Stated in the same
-  note, not said how.*
+  note, not said how.* After a load a reference's graph can hold the saved state while its nodes are not yet where
+  that state puts them. *Stated in a comment in `Code/hooks/Bridges/GuestEngine.cpp`, not said how.*
 - **E6. A load replaces an actor's timed effects, and a look that does not persist is not shown again.**
   `LoadActiveEffectList` 34077 reverts and deletes every current effect before it reads the saved ones. An effect's
   look without the FX Persist flag plays once and ends by itself while the effect runs on (34769, 34913). *34077

@@ -28,7 +28,8 @@ the requirement, and can be loosened or tightened freely.
   2026-12-10). But it is about as late after an hour as after a minute, and after a hitch it catches up within
   moments, smoothly, never by a jump.
 - **R5. Coarser where nobody would see it.** An NPC far from every player may be shown more coarsely, and an actor
-  nobody is looking at need not animate ([animation](../features/animation.md) R1). When a player comes near or
+  nobody is looking at need not animate ([animation](../features/animation.md) R1: for whoever looks, it does). When
+  a player comes near or
   turns to look, it is already where it should be, doing what it should: nothing seen popping or catching up.
 - **R6. What acts together stays together.** Two things acting together stay in step on a watching game: the
   partners of a paired animation, a rider and its horse, a carried object and the hand holding it, a blow and its

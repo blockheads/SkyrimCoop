@@ -392,3 +392,18 @@ IDA 1.7.104, read for save sync (`docs/design/join-flow.md`, the world). Format 
   3-23% of 16 KiB content-defined blocks; the raw bodies, with the earlier save as a zstd prefix (level 9, long
   window), differ by 0.2 MB in one place and 1.1 MB after a move from an inn to the city. A raw body alone is 1.55 MB
   in zstd against 2.8 MB in the engine's LZ4.
+
+## The Journal's load: a fade, then the load (2026-12-11, IDA 1.7.104, read)
+
+```text
+JournalMenu::ProcessMessage (53315), the "LoadGame" update message (0x1409AC3C9)
+  FaderData 52848: a fade to black that stays (data +0x24 = 0, +0x25 = 1, +0x26 = 1), callback FadeThenLoadCallback
+  the Journal is not closed here
+FaderMenu::FadeDone (51526): a fade out with the stay flag (menu +0x39, set by 51527) queues no hide for the menu
+  the callback (53344) -> load by index -> LoadEntryRequest 0x50001000 -> Load_Impl (35728)
+```
+
+- `Load_Impl` (35728) answers 1 on every path (`0x140622FDC`), and its callers ignore the answer.
+- So from the menu's confirm to the load itself only the fade's callback acts: the Journal stays open and the Fader
+  Menu stays black, and nothing on this path takes either away. What closes them in a load that runs was not read.
+- A fade's callback runs at `FadeDone`, read here for this fade.

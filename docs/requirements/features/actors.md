@@ -18,8 +18,9 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **How it looks:** race, sex, body, face, name, what it wears, what each hand holds, a werewolf's or vampire
   lord's form, how see-through it is. Its looks are the same after its 3D is built again
   ([arriving later](../general/arriving-later.md) R1).
-- **What it is made of:** health, magicka, stamina and its other values; its level; its factions; and of a
-  player's character its skills, perks and spells, which a spell's or a line's conditions judge by on any game.
+- **What it is made of:** health, magicka, stamina and its other values (an NPC's other values as they are when a
+  game arrives: **new**); its level (an NPC's: **new**); its factions; and of a player's character its skills,
+  perks and spells, which a spell's or a line's conditions judge by on any game.
 - **What is on it:** its active effects, when each ends, what each makes of it (invisible, paralysed, calmed,
   behind a ward) and how each looks.
 - **What it is doing:** drawn or sheathed, sneaking, seated, blocking; in combat or not, and whom it fights; the
@@ -47,7 +48,8 @@ duo `guest-joins-elsewhere`, `guest-makes-character-then-joins`, `hands-survive-
 "[npc-choice]"`, `"[placed-identity]"`, on the duo `leveled-placed-npc-is-hosts`, `wildlife-takes-hosts-pick`; looks
 after a rebuild `GameTests "[outfit-rebuild]"`. Nothing checks a roll the host's game makes again (a cell's
 respawn); invisibility, paralysis, calm, fear or a ward on another game; an essential or protected NPC going down
-and recovering, or an ash pile.
+and recovering, or an ash pile. Today an NPC's values other than its three pools reach another game only when they
+change, not when that game arrives, and only a player's level is sent: an NPC's is each game's own reckoning.
 
 ## Engine facts
 
@@ -87,6 +89,14 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   new head and face material (39395, `TESNPC::BuildHead` 24731), attached on the loader thread for a queued actor
   (13108). *Read 2026-11-08 and 2026-12-04 (IDA, 1.7.104). Measured 2026-11-09 (`guest-changes-looks-in-session`): a
   player's base holds no tint layers, its `PlayerCharacter` 34 masks.*
+  A player's tint masks belong to its race and sex: they point at the race's tint layers for its sex, 40696 builds
+  them again from the race at default colours (40697 then takes an NPC's tint layers), and masks loaded from a save
+  have type 0, so only a mask's texture says which it is. *Stated in `save-game.md`, "The player in a save" (found
+  2026-10-24 by `guest-makes-character-then-joins`), not said how.* `TESNPC::BuildHead` builds from the base's own
+  head parts unless `TESNPC::HasOverlays` 24790 holds (`overlayRace`, `+0x1E8`, set and not its race, `+0x158`): then
+  from the base's overlays (24791, 24792), as a vampire keeps its old face. *Stated in `copy-face-tints.md`, "Which
+  head part is the face" (a note of 2026-11-08, its engine path read in IDA, 1.7.104), not said how for this part;
+  measured there (`guest-changes-looks-in-session`): a vampire's face looked up by its own part had no geometry.*
 - **E5. What the hands hold is kept apart from what is marked worn,** and either changes without the other
   (`AIProcess::equippedObjects`; `ExtraWorn`, `ExtraWornLeft`). An equip fills each hand the item's slot covers
   (38929, 39192): a torch always the left (17619). A 3D load fills hands by the mark's side, not the item's slot,
@@ -100,8 +110,10 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   (`Actor+0xF8`), while selecting it (`Actor::SelectSpell` 38826) either way; `Actor::Set3D(null)` (37178) reverts
   selected spells and reloading 3D re-equips nothing. *Read (IDA, 1.7.104, `hand-slots.md`, "The equip", date not
   recorded; and 2026-11-07, `copy-hand-spells.md`, "Selected, not held"). Empty hand with selected spell measured
-  2026-11-07 (`copy-keeps-spell-after-party-travel`).* `ActorEquipManager::EquipObject` does nothing for an item the
-  actor does not carry. *Stated in a comment in `Code/sync/items/InventoryService.cpp`, not said how.*
+  2026-11-07 (`copy-keeps-spell-after-party-travel`).* `ActorEquipManager::EquipObject` (38894) does not ask
+  whether the actor carries the item: `Character::MarkEquippedWorn` (38001) counts it and at 0 marks nothing worn and
+  sends no equip event, though 38929 has by then put an item with an equip slot into the hands of an actor with a
+  process. *Read (IDA, 1.7.104, 2026-12-11, `inventory-changes.md`, "Equipping an item the actor does not carry").*
 - **E6. A disabled or deleted reference gets no 3D, and a game frees actors whose cell it has not loaded.**
   `TESObjectREFR::Load3D` 19727 returns null for either flag first. `UpdateProcessLevel` 37501 gives up a
   non-persistent actor below high process whose cell is not loaded; a cell's unload frees its references except
@@ -138,12 +150,15 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   Vampire Lord loads, its default animation state is non-levitating even if the `isLevitating` animation variable is
   set (requiring a `LevitationToggle` animation event), and Dawnguard's Vampire Lord body piece (`0x2011a84`) is added
   and equipped for the body model to appear. *Stated in a comment in `Code/hooks/ItemCalls.cpp`, not said how.*
-- **E11. `Actor::AddSpell` casts an added ability onto the actor.** Calling `Actor::AddSpell` (38716) with an ability
-  spell applies its effects to the actor rather than only recording the spell in `Actor::addedSpells` for `HasSpell`
-  queries. *Stated in a comment in `Code/hooks/Copy/Perks.cpp`, not said how.*
-- **E12. `InvisibilityEffect::Finish` does not immediately clear the `Invisibility` actor value.** When
-  `InvisibilityEffect::Finish` (34370) runs on an actor, its `Invisibility` actor value (`kInvisibility`) has not
-  updated to `0` in time during that finish path. *Stated in a comment in `Code/hooks/Copy/Values.cpp`, not said how.*
+- **E11. `Actor::AddSpell` casts an added ability onto the actor.** `Actor::AddSpell` (38716), given a permanent spell
+  (`MagicItem::IsPermanent`) whose effects the actor does not hold yet, casts it on the actor at once through the
+  actor's instant caster, and then records the spell in `Actor::addedSpells` unless the actor already has it. *Read
+  (IDA, 1.7.104, 2026-12-11, `actor-values.md`, "Adding a spell casts an ability; an invisibility's end").*
+- **E12. An ending invisibility shows the actor only if its actor value is then 0 or less.**
+  `InvisibilityEffect::Finish` (34370) runs `ValueModifierEffect`'s finish (35085), then reads the actor's value of
+  the effect's actor value: at 0 or less it clears the refraction and updates the actor's alpha; above 0 it only sets
+  a refraction for that value and the actor stays unseen. *Read (IDA, 1.7.104, 2026-12-11, `actor-values.md`, "Adding
+  a spell casts an ability; an invisibility's end").*
 - **E13. Package slots, creation, and interrupt storage have strict engine invariants.** `Actor::GetCurrentPackage`
   (37399) reads `AIProcess::currentPackage.package`, falling back to `ExtraPackage` when the running slot holds an
   interrupt package (procedure types `0x14`–`0x26` except `0x1A` and `0x1E`, including do-nothing); interrupt packages
@@ -159,7 +174,9 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   1.7.104, 2026-10-22, 2026-11-02, 2026-11-06, and 2026-12-03, `actor-ai-and-copies.md`, "The cut", "The package and
   the other AI state fields", "Empty copied packages", and "A copy's stored package"). Measured 2026-11-06
   (`crash-2026-11-06-14-31-22`), 2026-11-07 (Lucan standing still 38 s on a delete-when-done do-nothing package), and
-  2026-12-03 (`copy-unloads-with-stored-package`).*
+  2026-12-03 (`copy-unloads-with-stored-package`).* `Actor::PutCreatedPackage` 37570 refuses a mount still in its
+  paired transition, and `Actor::InitiateDoNothingPackage` 37402 works only in high or middle-high process. *Stated
+  in comments in `Code/hooks/ActorStateCalls.cpp`, not said how.*
 - **E14. An actor's alpha lives on its middle-high process and encodes instant snaps above `1.5`.**
   `MiddleProcess::alphaMult` (`+0x2C8`, initialized to `1.0f` by 40098, read by `ActorProcess::GetAlpha` 39960 and
   written by `ActorProcess::SetAlpha` 39961) exists only once the actor has a middle-high process.
@@ -168,6 +185,28 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   `currentFade` immediately to `alpha - 2.0f` when `> 1.5f` instead of fading (and `ShaderReferenceEffect::Update`
   34913 subtracts `2.0f` when `> 1.9f`). *Read (IDA, 1.7.104 and 1.6.1170, 2026-12-01, `actor-state.md`, "Actor
   alpha"). Measured (QASmoke NPC Eurydice showing `2.25` vs `1.0`).*
+- **E15. A write to the Dragon Souls value announces a soul.** Actor value 133 has an update sink of its own (38505,
+  reached from `Actor::SendActorValueUpdate` 38470 in the same call as the write): a gain shows the "Dragon soul
+  absorbed" notice and sends `DragonSoulsGained`. *Stated in comments in `Code/hooks/DragonSouls.h` and
+  `Code/hooks/DragonSouls.cpp`, not said how.*
+- **E16. A race switch resets the actor, not only its race.** `Actor::SwitchRace` 37925 returns at once for the race
+  the actor has (`+0x1F8`) and for a dead actor. `TESNPC::SetRaceForm` 24669 does nothing when the base already has
+  that race; when it sets it, the actor's state is zeroed (`ActorState::ResetForResurrect` 38989: weapon state 0,
+  sheathed) and what it was using is let go. Either way the damaged flags of its values are worked out again
+  (38480), its permanent magic is cast (`CastPermanentMagic` 38753), its magic and regeneration updated (38785),
+  and it gets a new graph. *Read (IDA, 1.7.104, 2026-11-28, `actor-state.md`, "A race switch and a copy's hands");
+  the new graph measured, which call builds it not read.* The switch works the actor's values out again from the
+  new race. *Stated in a comment in `Code/sync/actorstate/ActorValueService.h`, not said how.*
+- **E17. An NPC base's save data holds only the sections its change flags name.** `TESNPC::SaveGame` 24777 writes
+  by change flag. *Stated in `save-game.md`, "The player in a save" (2026-10-24), not said how.* A new base loaded
+  from such data has nothing in what the flags left out: its attack data, class, combat style, race, default outfit
+  and spell list. *Stated in a comment in `Code/hooks/CharacterCalls.cpp`, not said how.*
+- **E18. An actor placed in play raised no loaded event when its 3D came.** No `TESObjectLoadedEvent` was seen for
+  the 3D of an actor the mod had placed and queued itself (a familiar's and a bandit's alike); where the engine
+  sends that event was not found. *Measured 2026-11-21 (`summons.md`, "A copy's effect visuals at its spawn"); not
+  measured for an actor Skyrim places.*
 
-Not listed: what a deleted speaker does to a conversation (37541, dialogue's), a race switch's new graph and weapon
-state (37925, animation's). Those belong to other files.
+Not listed: what a deleted speaker does to a conversation (37541, dialogue's); a draw or a sheathe the graph refuses
+([animation](animation.md)'s E15); that another mod (po3_FEC) copies the first bytes of `TESNPC::UpdateHeadState`
+24724 (`hook-coexistence.md`). The first two belong to other files; the third limits how a head's build is noticed,
+not what a player sees.

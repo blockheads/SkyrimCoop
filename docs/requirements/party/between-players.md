@@ -10,20 +10,21 @@ To the world the party is one player; to each other the players are separate peo
 
 - **R1. Players can hurt each other, always.** A player's swing, shot, bash, spell, shout or kill move does to
   another player's character what it does to an NPC: the damage, the stagger, the knock-down, the death. A helping
-  spell (a heal) reaches it too. Its damage is scaled by the difficulty once, as damage taken by the struck player.
+  spell (a heal) reaches it too. Its damage is scaled by the difficulty once, as damage taken by the struck player
+  (**new**).
   A spell that steers an NPC's mind (calm, fear, frenzy) does nothing to a player, which has no AI; paralysis works
   as on an NPC. An invisible player is invisible to the others too. There is no switch. It lands as the attacker's
   game has it, the struck player's block and armour included
   ([a player's own game first](../general/own-game-first.md) R3).
 - **R2. Three exceptions to R1.** Players on one horse do not hit each other: a blow passes through the other rider,
   and no kill move pairs them. A player already in a kill move is taken by no second one
-  ([kill moves](../features/kill-moves.md)). A player turned to ash leaves no ash pile and comes back whole; its body
+  ([kill moves](../features/kill-moves.md) R1). A player turned to ash leaves no ash pile and comes back whole; its body
   need not show meanwhile.
 - **R3. It stays between the two.** A blow or a kill between players is no crime: no bounty, no witness, no guard.
   No NPC takes a side or turns on the attacker: a follower or a summon stays out, as Skyrim's follower ignores its
   player's stray blow. A player's blow at another player's summon is a blow at an NPC like any other. It earns the
-  attacker nothing: no skill experience, no kill counted. A player killed by another dies a real death
-  ([death](../features/death.md)), and every game is told who killed it.
+  attacker nothing: no skill experience, no kill counted (all of it **new**). A player killed by another dies a
+  real death ([death](../features/death.md)), and every game is told who killed it.
 - **R4. A player's character offers nothing to use.** Under another player's crosshair a living player offers no
   Talk, no Pickpocket and no other prompt, and Activate on it does nothing; its dead body offers only to be
   dragged (R6). What text the crosshair shows over it is not a requirement. No player opens or changes what
@@ -62,16 +63,17 @@ one spot), on the duo `party-stacks-on-arrival`, `follower-lands-on-guest`; R6 `
 `host-drags-dead-guest`; R7 `GameTests "[stealth][copies]"`, on the duo `other-player-looking-leaves-eye-hidden`.
 
 Nothing checks: a heal on another player in a flow or on the duo, a block lowering another player's blow, or a
-lasting effect (a burn, a poison, a paralysis), the difficulty's scaling, a mind spell or invisibility between
-players (R1); a shot from the saddle past the other rider (R2); that a blow between players charges no bounty, calls
-no guard, draws no follower or summon in, gives no experience and counts no kill (R3: all of it but the struck
-player's own reaction); the missing Search prompt over a dead player on the duo, a guest pressing Activate on the
-dead host, or the dead body's prompt, where the two fast tests disagree (`UnitTests "[dialogue]"` has it offer the
-drag, `GameTests "[dialogue][copies][crosshair]"` has it empty), or a name under the crosshair: today a living
-player shows none and a dead one reads "Disrespect" (R4); a player walking into, standing on or blocking another:
-solid is checked only against NPCs, in movement's tests, and nothing checks that brushing past makes no noise (R5);
-a guest dragging another guest on the duo, or what a drag is when the dead player comes back (R6); a crime done
-before another player's eyes alone, on the duo (R7).
+lasting effect (a burn, a poison, a paralysis), the difficulty's scaling (today a blow between players is scaled on
+the attacker's game, as damage dealt to an NPC), a mind spell or invisibility between players (R1); a shot from the
+saddle past the other rider (R2); that a blow between players charges no bounty, calls no guard, draws no follower
+or summon in, gives no experience and counts no kill (R3: all of it but the struck player's own reaction; today
+nothing else holds them back); the missing Search prompt over a dead player on the duo, a guest pressing Activate
+on the dead host, or the dead body's prompt, where the two fast tests disagree (`UnitTests "[dialogue]"` has it
+offer the drag, `GameTests "[dialogue][copies][crosshair]"` has it empty), or a name under the crosshair: today a
+living player shows none and a dead one reads "Disrespect" (R4); a player walking into, standing on or blocking
+another: solid is checked only against NPCs, in movement's tests, and nothing checks that brushing past makes no
+noise (R5); a guest dragging another guest on the duo, or what a drag is when the dead player comes back (R6); a
+crime done before another player's eyes alone, on the duo (R7).
 
 ## Engine facts
 
@@ -116,8 +118,10 @@ player's crosshair, in its swing or in its way.
 Not listed, said in the feature files: a hit's path, its reaction and its experience made together, and a swing's hit
 starting from its clip ([combat](../features/combat.md)'s E1 to E3); a kill's killer stored with the kill, Skyrim's
 own effects never turning its player to ash, and a dying hand's weapon dropped ([death](../features/death.md)'s E2,
-E4, E5); the stealth eye counting every nearby actor that is no teammate, no summon and not flagged off it
-([stealth](../features/stealth.md)'s E2); crime kept only for a game's own player ([crime](../features/crime.md)'s
-E1); a kill move started at the swing ([kill moves](../features/kill-moves.md)'s E1). Left out as not read in the
-notes: what Skyrim does when an ally is struck (its allowance of friendly hits is only named), and whether a blow on
-an actor Skyrim does not take for its player is reported as an assault. How a horse takes a rider is mounts'.
+E4, E5); what a dead actor's hands still hold lying on its body's layer, in its group
+([physics](../features/physics.md)'s E7); the stealth eye counting every nearby actor that is no teammate, no
+summon and not flagged off it ([stealth](../features/stealth.md)'s E2); crime kept only for a game's own player
+([crime](../features/crime.md)'s E1); a kill move started at the swing
+([kill moves](../features/kill-moves.md)'s E1). Left out as not read in the notes: what Skyrim does when an ally is
+struck (its allowance of friendly hits is only named), and whether a blow on an actor Skyrim does not take for its
+player is reported as an assault. How a horse takes a rider is mounts'.

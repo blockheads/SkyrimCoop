@@ -40,6 +40,23 @@ only: +0x11C was read there), and when a kUpdate leaves the menu unbuilt it queu
 Those run from `HookMainLoop` before `Main::Update` (the same place a journal save runs, `pausing-menus.md`); that no
 UI job runs then is inferred from `Main::Update` waiting for its frame jobs (35409) before it returns.
 
+## Other menus that read the job mode or the thread (2026-12-11, IDA 1.7.104, read)
+
+`coop_menuMode(1)` (35406) is true while the job manager's mode is 1.
+
+- `BookMenu::ProcessMessage` (51049, `0x14090643D`): with no book 3D yet (+0x70), 51058 builds it only when
+  `coop_menuMode(1)` is false.
+- The favorites menu's and the stats menu's input handlers (`CanProcess`, 51538 and 52518) answer false while
+  `coop_menuMode(1)` is true.
+- `StatsMenu::ProcessMessage` (52510): a kUpdate is handled only on the thread whose id `BSWin32SystemUtility` holds
+  at +0x110 (`0x14097729E`); further down the menu sets its own flag 0x20, `kFreezeFrameBackground` (`0x140977460`).
+- `MapMenu` 53112 (the local map shown or hidden): shown, it sets the menu's `kFreezeFrameBackground` and calls
+  `0x140CE3AB0` on a global (not read; Skyrim Souls RE: the frame freeze); hidden, it clears the flag.
+- `MapMenu::ProcessMessage` (53102): a kUpdate with no data calls 53108 each time (not read; Skyrim Souls RE: it
+  restarts the marker pick).
+- `Main` 36581 (`0x140659F1A`): outside menu mode the player's update (vfunc 0xAD) is called only when the player's
+  `Get3D` answers a model; the cell and grid part after it runs either way.
+
 ## Our hooks on this path
 
 - 51959 `HookLockOpen` (CrimeBridge): counts lock attempts for the guest's crime request.

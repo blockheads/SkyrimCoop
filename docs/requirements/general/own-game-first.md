@@ -38,8 +38,8 @@ host's player as for a guest's (R5).
   item, picks a line at a step of a conversation, drives a horse, kills in a kill move. The one the host's game
   takes first has it, and every game agrees. The other's deed does not happen ([once](once.md) R1): no item, no
   line, no price, and the player is left standing, in control, its menu usable: never crouched, frozen or stuck in
-  a pose. The same holds for a chair, a bed, a door, a lever, a lock or a puzzle, and a merchant's last item: one
-  player at a time.
+  a pose. The same holds for a chair, a bed, a door, a lever, a lock or a puzzle, and a merchant's last item
+  (**new**): one player at a time.
 - **R5. The host's player is a player like any other.** It is held to R1 to R4 as a guest's is, and in anything two
   players contest its action counts no more: an NPC weighs its blows as it weighs a guest's, and it cannot grab what
   a guest is carrying. What outranks a player is the host's game, never the host's player. The exceptions, each
@@ -123,9 +123,9 @@ dodge, by anyone against anything; a miss (a blow that reached on one game and n
 that reached a player on the host's game alone, on the duo; a hit the host's game would refuse after the player saw
 it land; and for what the world does to a player with no actor behind it the checks go both ways: a trap's touch and
 a falling body are the struck player's own game's, a hazard's, an explosion's or an object's dart's effect is as the
-host's game judged it (`GameTests "[traps]"`). For R4, two players at one item on the duo; one mover for an object
-that was pushed and still moves, where a fast test has the later push take it (`GameTests "[physics][mover]"`, "the
-last toucher has it"); two players at one door, lever, bed or chair, or buying a merchant's last item. For R3
+host's game judged it (`GameTests "[traps]"`). For R4, two players at one item on the duo; two players at one door,
+lever, bed or chair, or buying a merchant's last item (today a guest's purchase does not reach the host's merchant:
+[items](../features/items.md)). For R3
 (nothing taken back), single player as the measure of anything but loose objects (a swing's timing, a cast, a jump,
 a kill move); on any game with more than one guest; that what a player carries is never taken from it after it
 showed there; and the trials themselves fail now and then (`docs/bugs.md`, "Physics against vanilla": an object put

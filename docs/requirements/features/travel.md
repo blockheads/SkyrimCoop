@@ -40,9 +40,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   ([who the player is](../party/who-the-player-is.md) R6). Nobody is asked
   and nobody stays behind: one in a menu, in a conversation or dead is taken along. A fast travel or a carriage that
   Skyrim would refuse any living player (over-encumbered, in the air, in a fight) is refused for the whole party,
-  and the chat says which player holds it back and why (**new**: today only the traveller's own game is asked). A
-  carriage's fare is a
-  [party payment](../party/party-payment.md). Of two travels the party ends together where the later one led.
+  and the chat says which player holds it back and why (**new**). A carriage's fare is a
+  [party payment](../party/party-payment.md) (**new**). Of two travels the party ends together where the later one
+  led.
 - **R2. A guest that strays is brought back to the host's player.** Outdoors the players may walk apart as far as the
   host's game has the land loaded around its own player. A guest beyond that for more than a moment sees a ten-second
   countdown on its own screen; back inside in time, it ends; still out, the guest is put where the host's player then
@@ -78,12 +78,13 @@ where the host arrived), `"[join][join-placement]"`, `UnitTests "[checked-placem
 `journey-first-session`.
 
 Nothing checks: a carriage, or the map's own fast travel (the console's `FastTravel` stands in for it); a travel
-Skyrim refuses its traveller, with several players; a player taken out of a kill move, a crafting station, a lock, a
+Skyrim refuses its traveller, with several players, or would refuse another player (today only the traveller's own
+game is asked); a player taken out of a kill move, a crafting station, a lock, a
 trade or a bed; two players travelling to two places at the same moment (R1); a countdown that runs out, on the duo
-(R2); a join with no clear spot beside the host's player (R3: the fast test only holds the join back); a third
-player, on the duo. Open in `docs/bugs.md`: a guest that never arrives after a fast travel (1 of 5 runs of
-`party-fast-travels`; at least once its game had crashed), and the host's character shown sunk 26 units after two
-load doors (unclear, not rerun).
+(R2); a join with no clear spot beside the host's player (R3: the fast test only holds the join back; today a join
+held back for 20 s fails); a third player, on the duo. Open in `docs/bugs.md`: a guest that never arrives after a
+fast travel (1 of 5 runs of `party-fast-travels`; at least once its game had crashed), and the host's character
+shown sunk 26 units after two load doors (unclear, not rerun).
 
 ## Engine facts
 
@@ -97,7 +98,9 @@ stated in a note that does not say how.
   another interior, another worldspace or more than 4096 units outdoors. A jail sentence and a fine's release are
   written inside 40438 itself (40656, 40661). The console's `SetPos` (22053) queues nothing. *Read (IDA, 1.6.1170,
   2026-10-13; 1.7.104, 2026-11-08 and 2026-11-09, `player-travel.md`).* Walking across a cell border is no travel.
-  *Stated in the same note, not said how.*
+  *Stated in the same note, not said how.* `PositionPlayerEvent` is sent while the engine holds its cell locks.
+  *Stated in a comment in `Code/sync/travel/TravelService.cpp` and in `player-travel.md` ("Departure before
+  arrival", 2026-10-27), not said how.*
 - **E2. A travel checks where it lands against the terrain only.** `PlayerCharacter::PlaceInCell` 40744, which every
   queued travel ends in, puts the player 10 units over the target, outdoors lifts it to the land's height plus 32
   (18998), then runs up to 100 character steps with no velocity (`Actor::Move` 37507) until it settles; no static is

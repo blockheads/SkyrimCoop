@@ -421,6 +421,32 @@ warning (37556) or StartAlarm; the witness loop only when the crime has a factio
 So stole-today still clear after a seen theft (the harness's `actor_state`) does not say where it stopped: before
 its owner actor, never run, `40600(player, 4)`, or a stale day, the last two going on to the crime.
 
+## Owners, relationships, the faction's enemy flag (2026-12-11, IDA 1.7.104, read)
+
+- **A temporary owner is refused.** `ExtraDataList::SetOwnerForm` (11609) does nothing for an owner whose form id is
+  temporary (`TESForm::IsTemporaryFormID`), unless the thread's byte at TLS +0x5D8 is set (tested first).
+- **Relationships are kept by base.** 24075 and 24084 key the `BGSRelationship` map on the two forms' ids (the
+  smaller in the low half); Papyrus `Actor.SetRelationshipRank` (54759) passes the two actors' base objects
+  (`Actor`+0x40).
+- **Stolen items a quest holds are passed over.** 16120 skips an extra list with no owner (`0x14023B31E`) or with a
+  quest-object alias (`ExtraDataList::HasQuestObjectAlias`, `0x14023B327`); the owner filter follows (`0x14023B35A`).
+- **The player-enemy flag is the faction's own.** `SetPlayerEnemy` (24505) writes only the faction's flag (+0x58 bit
+  8) and the time (+0xFC), then 37668 on the player; Papyrus `Faction.SetPlayerEnemy` and the console call it, and
+  none of them touches the player's crime-gold map. The read (24504) clears the flag itself once
+  `iCrimeEnemyCoolDownTimer` hours have passed since it was set.
+- **A cleared bounty keeps its entry.** `PlayerCharacter::ClearAllCrimeGold` (40653) zeroes the faction's violent and
+  non-violent bounty and writes the entry back (insert or assign, `0x1407664B0`): the entry stays, at 0, and is made
+  if there was none.
+- **`ShouldAttack` reads the target's own flag.** 37534 reads the target's flags2 (+0x204) bit 0x8000 whoever the
+  target is: at aggression 0 with an enemy reaction it answers yes only for a target with the bit (`0x14068C55C`),
+  and for a player target with the bit the guard and `kAngryWithPlayer` tests are skipped (`0x14068C4A9`).
+- **A reaction is cached until it is reset.** 37534 reuses an `ActorKnowledge` entry's reaction (+0x18) while it is
+  not 4 (42714 fills it from `ComputeReaction` 37667). `Character::ResetKnowledgeOfActor` (37668) sets it to 4 in every
+  entry the actor holds and, with `true`, in every high actor's and the player's entry about it.
+- **A broken pick, or the unlock, rolls the crime.** 51981 has two callers: `DamagePick` (51975), once for each pick
+  that breaks (a caught player's menu closes), and `Unlock` (51968), once and only while `reported` (+0x121) is
+  clear (`0x14094F15C`). Nothing calls it while the pick only turns.
+
 ## What SkyrimCoop does about it
 
 The party rule (`party-model.md`, Crime): one player's crime flags the whole party, and a hostile NPC attacks whoever is

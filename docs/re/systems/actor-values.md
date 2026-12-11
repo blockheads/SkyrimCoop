@@ -62,6 +62,16 @@ both effects: rate 0. The force and its hook are gone: the owner's engine decide
 for its own casts. Conditions about the caster or the player are judged for the casting player's copy
 ([conditions.md](conditions.md#a-spell-from-another-players-character-1.7.104-read-in-ida-2026-11-23)).
 
+## Adding a spell casts an ability; an invisibility's end (1.7.104, read in IDA 2026-12-11)
+
+- `Actor::AddSpell` (38716): a permanent spell (`MagicItem::IsPermanent`) whose effects the actor does not hold yet
+  is cast on the actor at once, by its instant caster (`GetMagicCaster(3)`); then, unless the actor already has the
+  spell, it is pushed on `addedSpells` (`Actor`+0x190).
+- `InvisibilityEffect::Finish` (34370), after `ValueModifierEffect`'s finish (35085: `ModifyOnFinish` when
+  `ShouldModifyOnFinish` answers yes), reads the actor's value of the effect's actor value (+0x90). At 0 or less:
+  `SetRefraction(true, 0)` and `UpdateAlpha`, the actor shows. Above 0: only `SetRefraction` with a power for that
+  value, the actor stays unseen (`0x1405C91F3`).
+
 ## Copies
 
 The owner sends every actor value (`ActorValueService::BroadcastActorValues`, health also through `RunHealthUpdates`); copies force health,

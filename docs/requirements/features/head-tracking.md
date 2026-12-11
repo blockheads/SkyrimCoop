@@ -27,14 +27,14 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R3. Every game sees the head turned to the same target.** The same target, not the same point in space: each
   game turns the head to where it shows that target, so a player an NPC looks at is looked in the face on its own
   game. Where Skyrim has an actor look back and forth between two targets (in a scene's line, E7), every game shows
-  each turn when the host's game makes it, not on a timing of its own.
-- **R4. A speaker turns its head, and its body where Skyrim would.** Its head goes to the player it answers
-  ([dialogue](dialogue.md) R7); its body turns too where Skyrim would turn it to its own player (spoken to from
-  behind). When that player leaves the conversation it turns to the next at once, and when the conversation ends
-  it looks away.
+  each turn when the host's game makes it, not on a timing of its own (**new**).
+- **R4. A speaker turns its head, and its body where Skyrim would.** Whom it turns to is [dialogue](dialogue.md)
+  R7's, and whom next when that player leaves the conversation, [which player](../party/which-player.md) R4's. Its
+  head goes to that player, and its body too where Skyrim would turn it to its own player (spoken to from behind).
+  When the conversation ends it looks away.
 - **R5. Players see each other's heads turn.** A player's character looks at whatever its own game has it look at,
   another player included, and every game shows that. A player in first person, whom the others see in third
-  person ([animation](animation.md) R2), looks where Skyrim would have it look in third person.
+  person ([animation](animation.md) R2), looks where Skyrim would have it look in third person (**new**).
 
 Everything else an NPC looks at (another NPC, a marker, its enemy in a fight, what a script points it at) is as in
 Skyrim: the base.
@@ -55,8 +55,9 @@ game at that player's character), on the duo `npc-looks-at-guest-talker`. R4 `Ga
 head points, on any game (every check names the target, none measures the turn); an NPC's idle glance at a player,
 or which player it takes (R1, R2); that an NPC does not look at a guest's player it has not detected (Skyrim's own
 rule asks only about its game's player, E4); a look a joiner finds under way; a head near one player and far from
-the host's; a player in first person (the checks pass over it); a script's look, or the two looks of a scene's line
-(E7); a speaker's body after its conversation ends. Open in `docs/bugs.md`: "Headtracking on copies" (a player's
+the host's; a player in first person (the checks pass over it; today nothing has it look anywhere); a script's
+look, or the two looks of a scene's line (E7; today each game turns between them on its own timer); a speaker's
+body after its conversation ends. Open in `docs/bugs.md`: "Headtracking on copies" (a player's
 character shown looking at the other player while its own game has it look at nothing) and "A speaker's copy faces
 apart after a guest's conversation".
 

@@ -21,10 +21,9 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   player's inventory alone; nobody else gets one. The exceptions are [the party's](the-partys.md): gold the world
   gives, a key, a story's gift, an item a quest holds.
 - **R4. What it spends and what it sells for.** A purchase or training takes only the payer's gold, at the price its
-  own Speech and perks set. A sale pays the seller alone, and gold one player gives another only moves (**new**:
-  today every gain of gold reaches every player). The few
-  prices the party owes together are named in [a party payment](party-payment.md) (R4 there). A dragon soul a player
-  has is that player's to spend: the word it unlocks is unlocked for the spender alone.
+  own Speech and perks set. A sale pays the seller alone, and gold one player gives another only moves (**new**).
+  The few prices the party owes together are named in [a party payment](party-payment.md) R4 (**new**). A dragon
+  soul a player has is that player's to spend: the word it unlocks is unlocked for the spender alone.
 - **R5. What it earns by its own doing.** The skill experience of a player's own use of a skill (a blow, a cast, a
   persuasion, a trainer's lesson, healing another player), and the levels it brings, are that player's and nobody
   else's. A kill is the killer's, the player who struck the last blow: every game names it, and so do the scripts
@@ -33,16 +32,19 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   with its hunger, a beast form, a power's cooldown: only that character changes. The others see the change (a
   vampire's face, a werewolf) and are not changed by it. Only the story's cure is the party's
   ([the party's](the-partys.md) R2).
-- **R7. Its summons.** A summon or a raised body is its caster's ([magic](../features/magic.md)) and counts against
-  that player's limit alone: a player's second summon ends its own first, never another player's.
+- **R7. Its summons.** A summon or a raised body is its caster's and counts against that player's limit alone: a
+  player's second summon ends its own first, never another player's. What it does for its caster is
+  [magic](../features/magic.md) R2.
 - **R8. Its own screen.** A menu opens only for the player who opened it: its inventory, magic, skills, map and
   journal, a container, a book, a lock, a crafting station. What a dialogue line opens (barter, training) opens for
   the player who picked the line. A notice about a player's own action shows on that player's screen alone.
-- **R9. Scripts on its body or screen.** A script that belongs to one player's character (an effect on it) or to its
-  screen (a mod's menu, a key) works for that player alone. What such a script starts and keeps going is that
-  player's own too: each vampire has its own hunger, each werewolf its own change.
-- **R10. Whether it is hidden.** Each player is detected, or not, on its own; [stealth](../features/stealth.md) says
-  how.
+- **R9. Scripts on its body or screen.** A script that belongs to one player's character (an effect on it, a weapon
+  or a piece of armour it has) or to its screen (a mod's menu, a key) works for that player alone. What such a
+  script starts and keeps going is that player's own too: each vampire has its own hunger, each werewolf its own
+  change. So is what it keeps count of in a global variable (a vampire's stage, E5): each player has its own value,
+  but for the clock's variables, which stay the world's.
+- **R10. Whether it is hidden.** Each player is detected, or not, on its own; [stealth](../features/stealth.md) R1
+  says by what.
 
 Checked by: R1 `GameTests "[copy-looks]"`, `"[names]"`, `"[perks]"`, `"[copy-level]"`, `HostAuthorityTests
 "[Player]"`, `"[Characters][perks]"` (each shows the others a player's own, and only its own), on the duo
@@ -68,10 +70,11 @@ summon is, not the limit); R8 `GameTests "[dialogue][barter]"`, `"[messages]"`, 
 `guest-hidden-theft-host-seen`. Nothing checks a level-up's choice or a perk taken in the skills menu (R1); a
 player's statistics, what a guest knows on the duo, or a book or a tome read (R2); that a bought, forged or
 enchanted item reaches nobody else (R3); a soul spent on the duo, a price at the trader's own Speech, or a sale
-paying the seller alone (today every player is paid) (R4); the experience of a spell cast, a craft, a picked lock or
-a heal on another player (R5); a potion drunk, a poison, a disease caught from an enemy or a shout's cooldown (R6);
-the summon limit with two players' summons (R7); a book, a lock or a crafting station staying off the other screens
-(R8); a mod's menu in the real games (R9).
+paying the seller alone or gold a player gives another only moving (today every gain of gold reaches every player)
+(R4); the experience of a spell cast, a craft, a picked lock or a heal on another player (R5); a potion drunk, a
+poison, a disease caught from an enemy or a shout's cooldown (R6); the summon limit with two players' summons (R7);
+a book, a lock or a crafting station staying off the other screens (R8); a mod's menu in the real games, or a
+script on a weapon or a piece of armour (R9).
 
 ## Engine facts
 
@@ -88,6 +91,8 @@ cooldowns kept on the actor, and a summon's limit on its caster (magic E8, E6).
   the quest log, the objectives, the crime maps and the map markers. *Stated in `save-game.md` ("The player in a
   save", 2026-10-24) with each field's offset, not said how.* The body's weight is written with the actor, not its
   base. *Measured 2026-10-24 (a weight set by the console came back after a save and a new process).*
+  `PlayerCharacter::AddPerk` 40681 appends an entry also for a perk the player already holds at that rank. *Stated
+  in a comment in `Code/hooks/Bridges/JoinBridge.cpp`, not said how.*
 - **E2. Favourites are kept in two places.** An item's is a mark on its stack in the holder's inventory
   (`InventoryChanges::SetFavorite` 16098, the number key by 11664). A spell's or a shout's is in one list a game
   (`MagicFavorites` 403337, 52004), saved as global data (52012) and pruned of what its player does not have

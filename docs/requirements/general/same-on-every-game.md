@@ -30,7 +30,8 @@ feature leans on it and only lists what it covers there, under "The same on ever
   ([each player's own](../party/each-players-own.md) R2, R8). What the story takes from the screen is the party's
   ([the party's](../party/the-partys.md) R10).
 - **What is one player's:** its progress, what it carries, spends and earns, its statistics
-  ([each player's own](../party/each-players-own.md)). The others see what shows of it, not what it has.
+  ([each player's own](../party/each-players-own.md)). The others see what shows of it and get none of it. Its
+  character itself is the same on every game, what it is made of included ([actors](../features/actors.md)'s list).
 - **Exact places, poses and moments:** alike to the eye and a little later ([close enough](close-enough.md)).
 - **Where no player is:** a game need not hold a place its player is not at; a player finds it as it is on
   arriving ([arriving later](arriving-later.md) R1).
@@ -94,6 +95,10 @@ stated in a note that does not say how. Only what bears on the rule as a whole a
   `currentGameHour` reads as nearly a full day passed (exceeding the climate interval of at most 23 hours) and drops
   `overrideWeather` at once. *Read (IDA, 1.7.104, date not recorded, `weather.md`, "What it means for coop"); measured
   there (at timescale 2000, stepping the hour back dropped the override and rolled weather about once a second).*
+  The world map's camera forces a weather of its own as an override (`Sky::ForceWeather` 26243, called from RVA
+  0x9A04EF), so while its map is open a game's sky shows that one. *The caller read (IDA, 1.7.104, date not
+  recorded, `weather.md`); that it is the weather with form id 0xA6858 stated in `Code/engine/Sky/Sky.h`
+  (`kWorldMapWeather`), not said how.*
 - **E2. Each game counts its own time.** `Calendar::Update` 36291 adds its game's frame seconds, times the
   `TimeScale` global, to `GameHour` and derives the date and `GameDaysPassed` from it; a wait or a sleep (40485)
   and a fast travel (40445) are the same call with a bigger step. *Read (IDA, 1.6.1170, checked 2026-10-20,
@@ -106,7 +111,8 @@ stated in a note that does not say how. Only what bears on the rule as a whole a
 - **E4. What a game makes in play gets an id of that game's own.** Created forms (ids from 0xFF000000) are numbered
   by the game that makes them: a dropped item, a summon, a script's placed object, a leveled actor's temporary NPC.
   *Stated in `form-state.md` (2026-10-20), not said how. Measured 2026-11-21 (actors' E8: a game's own familiar
-  under a form id of its own).*
+  under a form id of its own).* An exterior cell with no plugin record is made by the game that loads it, under
+  such an id too. *Stated in a comment in `Code/sync/core/FormIds.h` and in `projectiles.md`, not said how.*
 - **E5. A name's letter case is each game's own.** A form's name and a reference's own name are pooled strings
   (`BSFixedString`, set by 69165), and the pool ignores case: a name reads back in the spelling that game pooled
   first. *Stated in `leveled-npc-copy-names.md` and `engine-names.md`, from CommonLibSSE-NG's headers, not said

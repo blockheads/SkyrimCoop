@@ -984,3 +984,22 @@ each frame (job table, actor-movement.md "Where a copy's step falls in the frame
   runs from our update after the respawn's arrival, never inside either (read in IDA).
 - Driver layout: CommonLibSSE-NG `hkbRagdollDriver` (from activeragdoll); the output tracks are
   `hkbGeneratorOutputTracks` in `Havok/BShkbAnimationGraph.h`.
+
+## A graph whose holder is not an actor (2026-12-11, IDA 1.7.104, read)
+
+`BShkbAnimationGraph`'s constructor (63555) stores its holder at +0x210. The holder is the actor from 37979, the
+reference from `TESObjectREFR::ConstructAnimationGraph` (20108) and 40753, and null from
+`SimpleAnimationGraphManagerHolder` (32973) and `WeaponAnimationGraphManagerHolder` (32989). The graph's ragdoll step
+(63562), which calls the driver's 58291 and 58292, tests only the physics world (+0x238) and the ragdoll track's
+weight, never the holder. That a loaded Long Bow's graph reached the driver (the crash of 2026-10-28) was measured
+then, not read here.
+
+## When a havok move is recorded (2026-12-11, IDA 1.7.104, read)
+
+`hkpRigidBody::OnActivated` (25857) records the move (`AddChange` 0x4) only when its flag argument is set and the
+reference is not an actor or the actor is in its ragdoll state (`Actor::IsInRagdollState`). It runs when an island
+wakes (25849), an entity is added and a motion type is set: nothing records a move while an awake body goes on
+moving. Other callers of `AddChange(4)` read: `AIProcess::KnockParalyze` (39894, before it adds the ragdoll) and
+`Actor::PotentiallyFixRagdollState` (37359); by search also `Actor::KillImpl`, `Actor::KillDying`,
+`PlayerCharacter::StartGrabObject` and the script `SetMotionType` functor. Which of these a revived player's next
+ragdoll or a lying actor's get-up passes was not read.

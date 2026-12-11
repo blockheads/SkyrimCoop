@@ -171,3 +171,9 @@ push reaches its player a round trip late, so the return swing meets it still st
   so its effects have no caster at all. An explosion's effects have the explosion as caster.
 - `MagicCaster__CastSpellImmediateBase` (34404) goes to `FindTargets` (34410); an area effect visits the actors in range
   (`MagicCaster__AreaTargetVisitor` 34461: skipped if the caster's actor, without 3D, a ghost, or out of the area).
+
+## A contact's end carries no vectors (2026-12-11, IDA 1.7.104, read)
+
+`bhkTrapListener`'s contact-removed callback (26068) fills its event's two vectors (+0x20, +0x30) from one 16-byte
+stack slot (`0x140408312`..`0x14040831E`) whose low 8 bytes are the hit actor's pointer and whose high 8 bytes are
+never written: a stop's velocity and position are not a velocity or a position.

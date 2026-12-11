@@ -50,6 +50,10 @@ stated in a note that does not say how.
   `DropHeldItemsOnDeath` 37320: the shield, the ammo or torch and each hand's drawn weapon leave the inventory as
   references owned by the player (20198). *Read (IDA, 1.7.104, 2026-11-05, `death-drops.md`). Measured the same day:
   a player's death left one sword on each game, still there after it stood up.*
+- **E6. A body is searched only once its life state is dead.** An actor that dies is dying first, and the upkeep in
+  its AI update (`Character::UpdateAI` 37347) takes a lying body on to dead (the state `Actor::SetLifeState` 37612
+  sets); a body still dying does not open to Activate. *Stated in a comment in `Code/hooks/Copy/Movement.cpp`, not
+  said how.*
 
 Not listed: the fall's push at death (38630) and a lying body's layer (physics), how a kill move queues its kill
 (kill moves), what a frozen actor's death does (a harness case). Those belong to other files or constrain nothing here.

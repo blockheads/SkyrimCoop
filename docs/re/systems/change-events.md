@@ -201,3 +201,13 @@ their 100 ms comparison; unchanged health/magicka/stamina and maxima are no long
   a presence bit and varint to both request and notification. HostAuthorityTests round-trip zero/large ticks
   and verify the relay preserves them; GameTests covers both arrival orders, refused replay/resurrection,
   rapid resurrection, later deaths, pool cap/current order, missing/reloaded copies, quiet pools and frame batches.
+
+## Where an effect's hit effects start and stop (2026-12-11, IDA 1.7.104, read)
+
+- `kNoHitEffect` (`EffectSetting` flags +0x68, bit 27) is tested in `ActiveEffect::Update` (34092, `0x1405BCFE8`) at
+  the effect's start: set, `StartHitEffects` (34094) is not called. 40508 does not read the flag (it only limits the
+  player's hit effects while a menu pauses the game).
+- In the same 34092 call an effect without `ActiveEffect` flags 0x4100 whose duration (+0x74) is not above its
+  elapsed time (+0x70), or whose setting has flag 0x200, is marked done, then finished and `StopHitEffects` (34050)
+  called (`0x1405BD3DB`): a zero-duration effect's hit effects start and stop in one call, FX Persist or not. What
+  that leaves on screen is the 2026-10-22 read above (a finished shader plays its pass and ends), not read again.

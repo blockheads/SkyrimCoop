@@ -16,20 +16,25 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. A Steam invite is all it takes.** A player in their own game can invite friends at any moment; a friend who
   accepts is brought in, from the main menu or out of a game of their own, with no address or setup. A host playing
-  alone who accepts an invite leaves its own session to join; one with guests in its game is told to end it first.
-  While the host's game cannot save, a join waits and says why.
+  alone who accepts an invite leaves its own session to join; one with guests in its game is told to end it first,
+  and a guest who accepts an invite to another session is told to leave the one it is in first. While the host's
+  game cannot save, a join waits and says why; one that has waited some minutes is refused and says so (R6).
 - **R2. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along: on
   joining it picks a character the host's save keeps for it, one of its own, or a new one, and backing out leaves its
-  own game as it was. A character that has played elsewhere since comes as it is now: the newer record wins. Its timed
+  own game as it was. A new one is offered at the main menu; out of a game of its own a player can bring the
+  character it is playing instead. A new character plays no intro: it starts in the prisoner's clothes, with the
+  spells Skyrim gives a new character of its race, and one made for a join that then fails is kept for the next
+  join. A character that has played elsewhere since comes as it is now: the newer record wins. Its timed
   effects and cooldowns run on only while it plays. Coming back, it is as it was when it left, and it stands beside
-  the party like any joiner ([travel](travel.md) R3; **new**: today it comes back where it left). However the session
+  the party like any joiner ([travel](travel.md) R3; **new**). However the session
   ended for it (its own crash, a lost connection, the host quitting without saving), it loses at most the last moments
   of play. When the host loads a save, it is as that save has it; a save from before it joined does not have it, and
   then it keeps the character it plays.
 - **R3. Saving and loading are the host's.** A guest's own save or load does nothing and says why (its autosaves say
-  so once). The host's Load menu lists only the saves of the playthrough the session is in, and a load that fails
-  leaves the party playing and says so. The host's save keeps the whole party; when the host loads, every guest goes
-  along without joining again.
+  so once), and its Load menu lists no saves. The host's Load menu lists only the saves of the playthrough the
+  session is in; a load of another playthrough's save asked for another way (the console) is refused and says why.
+  A load that fails leaves the party playing and says so. The host's save keeps the whole party; when the host
+  loads, every guest goes along without joining again.
 - **R4. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection): its
   character is gone from every game, whatever it was doing with others ends, what it held is free, and the others
   carry on. The leaver's own game is as it was before the session.
@@ -48,7 +53,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 Accepted: the host's game may hitch while someone joins, and a guest's while the host saves.
 
-Out of scope for now: keeping someone out other than by not inviting them (a kick, a limit, a password).
+Out of scope for now: keeping someone out other than by not inviting them (a kick, a limit the host sets, a
+password).
 
 Checked by: the same on every game on the duo `party-panel`; arriving later `GameTests "[join][save-sync]"`,
 `"[join-placement]"`, on the duo `guest-brings-character-into-hosts-world`, `late-join-gets-quests`,
@@ -60,8 +66,8 @@ Checked by: the same on every game on the duo `party-panel`; arriving later `Gam
 "[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`;
 R5 `GameTests "[session]"`, no duo scenario; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
 `join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R4 for a game that crashed or was closed,
-a save from before a guest joined (R2), or R7 (not built). Today a returning player stands where it left (`GameTests
-"[join][join-placement]"`), not beside the party (R2).
+a save from before a guest joined (R2), a guest accepting an invite to another session (R1), or R7 (not built).
+Today a returning player stands where it left (`GameTests "[join][join-placement]"`), not beside the party (R2).
 
 ## Engine facts
 
@@ -93,17 +99,40 @@ From `docs/re/systems/save-game.md` unless another file is named.
   `PlayerCharacter::SaveGame`: inventory with favourites, active effects, cooldowns, trainings, camera) and the
   save's global data (misc stats 36834, magic favourites 52012, player controls) lie beside the quest log and the
   world's forms in the one file. *Read (IDA, 1.7.104, 2026-11-23, `player-save-state.md`); the quest log beside it
-  stated in `save-game.md` (2026-10-24), not said how.*
+  stated in `save-game.md` (2026-10-24), not said how.* The loaders of that global data (misc stats 36835, magic
+  favourites 52013, player controls 42363) check no bounds: the count reader 36004 takes 1, 2 or 4 bytes by its low
+  2 bits (3 reads nothing), and the string reader 36002 copies a u16 length into a 1024-byte stack buffer, so a
+  longer name overflows the stack. *Read (IDA, 1.7.104, 2026-11-23, `player-save-state.md`).*
 - **E6. Quitting to the main menu happens frames later.** `Game.QuitToMainMenu` 55490 queues a fade whose callback
   (55646) only sets `Main::resetGame`; the main loop's reset then opens the menu. *Read (IDA, 1.7.104, 2026-11-18).
   That the callback runs at the fade's end is inferred; measured: the menu came about 2 s after the leave.*
 - **E7. SKSE's loader starts the game without Steam's launch arguments.** An invite accepted with the game closed
   gives Steam's `+connect_lobby`; the loader's `CreateProcess` passes a null command line, so the game never has it.
   *Measured (the two-accounts closed-game test, `character-start.md`; date not recorded).*
-- **E8. The Journal starts its loading fade before calling `BGSSaveLoadManager::Load_Impl` 35728.** When `Load_Impl`
-  35728 returns false on a Journal load, `Fader Menu` and `Journal Menu` stay open until both are hidden. *Stated in a
-  comment in `Code/hooks/SaveLoadManagerHooks.cpp`, not said how.*
+- **E8. The Journal starts its loading fade before calling `BGSSaveLoadManager::Load_Impl` 35728, and nothing before
+  the load takes the fade or the Journal away.** `JournalMenu::ProcessMessage` 53315 answers its load with a fade to
+  black that stays (52848) and does not close the Journal; the fade's end (`FaderMenu::FadeDone` 51526) queues no
+  hide for the `Fader Menu` and runs the callback (53344) that leads to `Load_Impl` 35728. `Load_Impl` answers 1 on
+  every path and its callers ignore the answer. *Read (IDA, 1.7.104, 2026-12-11, `save-game.md`, "The Journal's load:
+  a fade, then the load"); what closes the two menus in a load that runs was not read.*
+- **E9. Closing the window destroys it before the game quits, and a frame can still run on it.** `WindowProc` 36649
+  has no `WM_CLOSE` case: the X button and Alt+F4 go to `DefWindowProcA`, which destroys the window, and only its
+  `WM_DESTROY` case sets `Main::quitGame`. `WinMain`'s loop (36544) pumps the messages, runs the frame if the window
+  is active or `bAlwaysActive` (380768) is set, and only then tests `quitGame`. That frame's `Renderer::Begin` calls
+  `WindowSizeChanged` 77238, which checks no result: on the gone window it resizes the swap chain, and
+  `CreateSwapChainRenderTarget` reads through a back buffer it was not given. *Read (IDA, 1.7.104, 2026-11-27,
+  `game-window.md`). Measured: a guest's crash dump of 2026-11-26 (Windows, native DXGI); under Wine the frame ran
+  on the destroyed window without crashing.*
+- **E10. A new game is the main menu's own callback, and a start by cell from the main menu skips it.**
+  `NewGame_Enter` 52118 (bound to the menu's `StartNewGame`) starts the INI's intro quest and gives the game its
+  character id (`BGSSaveLoadManager::GenerateCharacterID` 35757, a random id not yet in the character map).
+  `PlayerCharacter::CenterOnCell_Impl` 40437 from the main menu enters a fresh world with neither: no intro, and
+  the character id stays 0. *52118 and 40437 read (IDA, 1.6.1170, `character-start.md`, "Native bindings checked in
+  IDA", date not recorded); 35757 read and the id 0 measured (1.7.104, 2026-11-28, `save-game.md`, "A game without a
+  character").* Such a start's player carries development equipment, and a race's learned spells (vanilla: a
+  Breton's Conjure Familiar, a Dunmer's Sparks, an Altmer's Fury) are given by the intro quest's script after naming
+  (`MQ101QuestScript.AddRaceSpells`, quest `3372B`); the race's own spell list holds its abilities and powers.
+  *Stated in `character-start.md` (the script from the vanilla source in `Data/Scripts.zip`), not said how.*
 
-Not listed: how the Load menu builds its rows (52892, 35743), the save file's compression (109333, 109334) and what
-closing the window does to the renderer (`game-window.md`). The first two constrain how a save is listed or carried,
-not what a player sees; the third is a crash's cause, not a limit on a choice.
+Not listed: how the Load menu builds its rows (52892, 35743) and the save file's compression (109333, 109334). They
+constrain how a save is listed or carried, not what a player sees.
