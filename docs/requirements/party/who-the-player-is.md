@@ -12,8 +12,10 @@ player's own, R9).
 - **R1. Any player's deed is the player's.** What the world waits for its player to do counts whichever player does
   it, with the host's player far away or unable to do it: a step into a trigger or onto a plate, a lever or a
   puzzle's ring worked, a hit, a kill, an item taken that a quest watches for, a place reached, a thing crafted, a
-  skill or a level gained, a sleep, a line picked, a stage set by a script of the player's own (an item it uses).
-  It counts in the party's one story; players who arrive together arrive once.
+  skill or a level gained, a sleep, a line picked, a stage set by a script of the player's own (an item it uses). It
+  counts in the party's one story; players who arrive together arrive once. When one player sleeps, the party
+  sleeps: every player is rested, and gets what Skyrim gives its player for a sleep (the rested bonus; **new**:
+  today only the sleeper is rested).
 - **R2. A script a player's deed set off means that player.** However the script names the player
   (`Game.GetPlayer`, a reference it kept, a quest alias that holds the player, a comparison with it), it is the
   player whose deed ran it, through all the deed leads to: the calls it makes, the timers it sets, a spell it casts
@@ -23,24 +25,28 @@ player's own, R9).
   the story grants, shows and stages is the party's ([the party's](the-partys.md) R2 to R5 and R10; R6 here).
 - **R3. A script nobody's deed set off asks the party.** A quest's own timer, or a stage no player's deed led to,
   has no one player to mean. Whether the player is near, in a place, in sight or looking at a thing is yes if it is
-  so for any player, so the player is gone only when every player is; how far the player is, is the nearest
-  player's distance. Each question is answered by itself: one player's look and another's distance can satisfy one
-  script. The same holds for a thing that goes on watching for the player after one set it going (a word wall
-  waiting to be looked at): any player satisfies it, whoever came first. Where such a script acts on one player
-  (takes gold no quest holds, casts at "the player", hurts it), [which player](which-player.md) picks: the nearest
-  to what the script belongs to, else the host's.
+  so for any player, so the player is gone only when every player is; how far the player is, is the nearest player's
+  distance. Each question is answered by itself: one player's look and another's distance can satisfy one script.
+  The same holds for a thing that goes on watching for the player after one set it going (a word wall waiting to be
+  looked at): any player satisfies it, whoever came first. Where such a script acts on one player (takes gold no
+  quest holds, casts at "the player", hurts it), [which player](which-player.md) picks: the nearest to what the
+  script belongs to, else the host's. A condition no player's deed is behind (an NPC's package, a scene's start, a
+  quest that starts by itself) asks the party the same way.
 - **R4. A condition about the player is judged for the player it concerns.** A dialogue line's, for the player it
   is offered to ([dialogue](../features/dialogue.md) R3); a spell's or its effect's, for the player who cast it; a
   quest's start conditions on something a player did, for that player. Judged are that character's race, sex,
   class, factions, items, perks, Speech and whether it is detected. What is the party's reads the same whoever is
   judged: the quests' stages, an NPC's friendship, the bounty.
 - **R5. To an NPC, every player is the player.** Whatever an NPC does to Skyrim's player it does to any player: it
-  detects, warns, arrests, attacks, follows, answers and looks at the player concerned, never the host's player
-  for being the host's. Where it has to pick one of several, [which player](which-player.md) picks, and
-  the feature names only its claim (a fight: [combat](../features/combat.md) R1; a conversation:
-  [dialogue](../features/dialogue.md) R7; a follower: the player who asked it). A crime is judged for the player who
-  did it ([crime](../features/crime.md) R1), and its senses for each player on its own
-  ([stealth](../features/stealth.md) R1).
+  detects, warns, arrests, attacks, follows, answers and looks at the player concerned, never the host's player for
+  being the host's. Any player can kill an NPC Skyrim protects from all but its player. An NPC the story sends after
+  the player (hired thugs, an escort) seeks or waits for the player [which player](which-player.md) picks, as a
+  follower follows one, and turns to the next when that one dies or leaves. Where it has to pick one of several,
+  [which player](which-player.md) picks, and the feature names only its claim (a fight:
+  [combat](../features/combat.md) R1; a conversation: [dialogue](../features/dialogue.md) R7; a follower:
+  [followers](../features/followers.md) R2). A crime is judged for the player who did it
+  ([crime](../features/crime.md) R1), and its senses for each player on its own ([stealth](../features/stealth.md)
+  R1).
 - **R6. Where the story stages the player, every player's character plays the part.** When the story moves its
   player to a place, plays an animation on it or walks it through a scene, each player's own character is moved,
   posed or walked, as Skyrim would its one player. If it is one player's own moment (a lever that moves its
@@ -74,12 +80,15 @@ at its first step, an open bug); R7 `GameTests "[messages]"`, `UnitTests "[party
 "[crime][dialogue]"`, on the duo `story-box-host-answers`, `relief-takes-client-relics` (a deed's box),
 `guest-guard-arrest-fine`, `guest-guard-arrest-jail`.
 
-Nothing checks: a kill a quest waits for or counts, a book read, or a quest that hears every item its player
-takes and names none (R1); on the duo, a stage's script taking from the player whose deed set it (R2); on the duo,
-a quest's timer asking where the player is (only the word wall is there), and anywhere the player gone only when
-every player is, or sight lost by all (R3); a perk's condition, or a quest's start conditions beyond an arrival's
-(R4); a courier, hired thugs, an escort, or whom a forced greeting walks up to (R5); a scene that passes, and
-what the other players' characters do in a part for one (R6); on the duo, a courier's forced dialogue (R7).
+Nothing checks: a kill a quest waits for or counts, a book read, or a quest that hears every item its player takes
+and names none, or every player rested by one player's sleep (today the sleep's scripts mean the host's player)
+(R1); on the duo, a stage's script taking from the player whose deed set it, or a stage set when a scene the deed
+began ends (today the host's player) (R2); on the duo, a quest's timer asking where the player is (only the word
+wall is there), and anywhere the player gone only when every player is, or sight lost by all, or a condition no deed
+is behind (today the host's player) (R3); a perk's condition, or a quest's start conditions beyond an arrival's
+(R4); a courier, hired thugs, an escort, whom a forced greeting walks up to, or a protected NPC killed by a guest
+(R5); a scene that passes, and what the other players' characters do in a part for one (R6); on the duo, a courier's
+forced dialogue (R7).
 
 ## Engine facts
 
@@ -123,9 +132,6 @@ stated in a note that does not say how. Only what bears on there being one playe
   flagged as a box (`BGSMessage` flags bit 0), queues a `MessageBoxMenu` (52271) and suspends the calling script;
   unflagged, it shows a HUD line and returns at once. `Debug.MessageBox` 55376 always opens the menu (52269).
   *Read (IDA, 1.7.104, 2026-12-01, `papyrus-guest-scripts.md`).*
-- **E7. A package aimed at the player holds the player's own reference.** `PlayerFollowerPackage` (5C84B) stores a
-  reference to the player, and the follow procedure takes its target from it when it starts (27770, 29846).
-  *Stated in `followers.md`, not said how.*
 
 Not listed, said in other files: a script's call with no target reaching this game's player and screen
 ([the party's](the-partys.md) E1); an activation's screen half and a lever furniture working only for this game's
@@ -134,20 +140,6 @@ camera, and one call at a time inside a script object ([world](../features/world
 conversation being with this game's player and a speaker facing it ([dialogue](../features/dialogue.md) E1 to E5);
 item events reaching only what holds the reference ([items](../features/items.md) E5); crime kept for this game's
 player ([crime](../features/crime.md) E1); an NPC's senses of it ([stealth](../features/stealth.md) E3); who may
-kill a protected NPC ([death](../features/death.md) E2). No note reads how a scene casts its actors, or how a
+kill a protected NPC ([death](../features/death.md) E2); a follower's package holding this game's player
+([followers](../features/followers.md) E1). No note reads how a scene casts its actors, or how a
 forced greeting or a courier finds the player.
-
-## Open questions
-
-- **Protected NPCs.** Skyrim lets only its own player kill one (death's E2). Is that any player, or only the
-  host's? Nothing checks it; by the code read, another player's blow would only bring it down (inferred, not
-  measured).
-- **A condition nobody's deed is behind** (an NPC's package, a scene's start, a quest that starts by itself): today
-  it reads the host's player. Should it ask the party as a script does (R3)?
-- **An NPC the story sends after the player** (hired thugs, an escort) seeks the player
-  [which player](which-player.md) picks. Does an escort then wait for that one player, or for all?
-- **A deed whose player is lost on the way.** A picked line starts a scene and the scene's end sets a stage: by
-  then nothing says whose pick it was, and the stage means the host's player. Should what follows a scene still
-  mean the player whose deed began it?
-- **A sleep.** Any player's sleep is the party's rest, and the scripts that hear it mean the host's player, whoever
-  slept. Should they mean the sleeper (its rested bonus), or every player?

@@ -14,20 +14,22 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. A dead player comes back once no living player has fought for a short while** (ten seconds), and no
   sooner.
-- **R2. It stands beside the nearest living player, with all it carried and held**
-  ([which player](../party/which-player.md)). It keeps what Skyrim's resurrection keeps: the active effects that drops
-  are lost, as the price of dying.
+- **R2. It stands beside a living player, with all it carried and held** ([which player](../party/which-player.md) R2:
+  any of them serves). Dying costs it its timed effects (a potion's, a blessing's, a spell on it) and nothing else. It
+  keeps its abilities (a standing stone's, its race's, a disease, vampirism:
+  [each player's own](../party/each-players-own.md) R6), and its summons live on until their spells end
+  ([magic](magic.md) R2).
 - **R3. When every player is dead, the party is wiped and the host picks the save.** Nothing loads by itself; the
   host loads a save of its choice and the whole party is back in it alive, each with their own character.
-- **R4. A player who joins a wiped party is dead and watching too,** until the host loads.
+- **R4. A player who joins a wiped party is dead and watching too,** until the host loads. **New.**
 
 Out of scope for now: a player brought back by someone (a resurrection by a script or the console, a Reanimate spell
 on a player's body). Healing does not bring a player back.
 
 Checked by: R1 and R2 `GameTests "[death]"`, `"[death][travel]"`, `HostAuthorityTests "[death]"`, on the duo
 `guest-respawns-beside-host-at-wall`, `revived-guest-gets-up`; R3 `GameTests "[death][join]"`, on the duo
-`death-wipe-host-loads`. Nothing checks which living player a dead one returns beside when they stand apart, that
-its effects are lost (R2), or R4.
+`death-wipe-host-loads`. Nothing checks which living player a dead one returns beside when they stand apart, which
+effects are lost and which kept (R2), or R4.
 
 ## Engine facts
 

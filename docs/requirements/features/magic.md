@@ -10,6 +10,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **A cast under way:** its projectile, beam, area or blast flies from the same place the same way, whoever casts
   it (a player, an NPC, a trap), for as long as it is held.
 - **An actor's effects** are listed in [actors](actors.md).
+- **A cast is one cast** ([once](../general/once.md)): one projectile or blast on every game, paid for once by its
+  caster; each bolt or jet of a spell that goes on is its own. A one-shot flash plays once on each game.
 
 ## Requirements
 
@@ -18,7 +20,11 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R1. A spell does to any actor what it would in its caster's own game.** Harmful or helpful, it is judged as
   Skyrim judges it for that caster: its perks, its dual cast, the target's resistance.
 - **R2. A summon or a raised body serves the player who cast it.** It follows that player, fights that player's
-  enemies and goes when its spell ends.
+  enemies and goes when its spell ends. While its caster is dead or away it need not follow anyone else; when its
+  caster is back, it follows its caster again.
+- **R3. Magic that changes the world changes it on every game.** Clear Skies clears every game's sky, whoever
+  shouts it, and Slow Time slows every game ([time](time.md) R3). What a spell shows its caster alone (a detect
+  spell's glow, night vision) stays on its caster's screen ([each player's own](../party/each-players-own.md) R8).
 
 Checked by: the same on every game `GameTests "[magic]"`, `HostAuthorityTests "[Magic]"`, on the duo
 `cast-client-player`, `storm-call-bolts-reach-guest`, `flames_hurt_both`; arriving later `GameTests
@@ -26,7 +32,8 @@ Checked by: the same on every game `GameTests "[magic]"`, `HostAuthorityTests "[
 `flames-client-hits-host-npc`, `friendly-fire-host-firebolt`, `fus-ro-dah-guest-hits-host`; R2 `GameTests
 "[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo `guest-summons-familiar`,
 `reanimated-npc-stands-on-copies`, `host-loads-active-summon`. Nothing checks a staff, a scroll, a rune, a cloak or
-an NPC's shout, or a summon in a fight (R2).
+an NPC's shout, a summon in a fight or one whose caster is dead (R2), or Clear Skies and a detect spell on another
+game (R3).
 
 ## Engine facts
 
@@ -37,6 +44,9 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   target as subject, the caster as target), the target's resistance, a hostile effect refused on an invulnerable
   target. A spell entry's own conditions are read again while the effect lasts (34092, 34063, 34062). `GetIsID`
   21487 compares the base form. *Read 2026-11-23 (IDA, 1.7.104, `conditions.md`, `actor-values.md`).*
+  Adding a hostile effect directly through `MagicTarget::AddTarget` 34526 does not run an NPC's attack reaction
+  (`fUnk_Attacked` 38626), so the target does not fight back, flee, or raise an alarm from `34526` alone. *Stated in a
+  comment in `Code/sync/magic/MagicService.cpp`, not said how.*
 - **E2. A projectile's spell lands through its shooter's magic caster.** `Projectile::GetMagicCaster` 44169 takes
   the shooter's; `ApplySpellOnHit` 44206 with none applies nothing; an area spell reaches the actors around through
   34412, each by 34526. An explosion applies its own base's damage and enchantment, not the spell (43849). *Read
@@ -57,28 +67,37 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   caster's limit (a setting and perk entry 68) dispels the oldest; the effect's finish (34991) kills or deletes the
   summon. *Read 2026-11-21 (IDA, 1.7.104, `summons.md`). Measured the same day: a familiar gone at its spell's
   60 s; one made for another actor followed it and fought its attacker.*
-- **E7. A raised body is alive without a resurrection or a death event.** `ReanimateEffect::Start` 34750 restores
-  health and starts a get-up; `Character::FinishReanimate` 38820, the only caller of 37490, sets life state 4
-  (alive to `IsDead` 37483) only for an actor with a reanimator in its process; the effect's finish (34751) queues
-  a kill. *Read 2026-12-03 (IDA, 1.7.104, `reanimate.md`). Measured the same day
-  (`reanimated-npc-stands-on-copies`).*
-- **E8. An effect's look plays on its visuals' target, not always its holder, and lasts only with FX Persist.**
+- **E7. An effect's look plays on its visuals' target, not always its holder, and lasts only with FX Persist.**
   It starts in 34094 and stops in 34050; `CommandEffect` (34255, reanimate too) draws on the commanded actor;
   without the effect's FX Persist flag it plays once and ends by itself (34769, 34913). *Read 2026-10-22 and
   2026-12-03 (IDA, `change-events.md`, `reanimate.md`). Measured: a reanimate held by its caster glows on the
   corpse; Gift of Charity's shader ends while its hour runs.*
-- **E9. Timed effects and power cooldowns are on the actor, and a load replaces them.** The effect list is the
+  An instant (zero-duration) fire-and-forget effect with FX Persist (`EffectSetting::flags` bit 12) still ends at once
+  and plays only a single flash; an effect with `kNoHitEffect` (bit 27) draws no hit visuals
+  (`ActiveEffect::ShouldApplyHitEffects` 40508). *Instant FX Persist stated in `change-events.md` (2026-10-27,
+  "Instant FX Persist"), not said how; `40508` read (IDA, 1.7.104, 2026-12-03, `agent-resurrect-follower-frozen.tsv`);
+  `kNoHitEffect` bit 27 stated in `Code/sync/magic/HitVisualsRules.h` and `Code/hooks/EffectEvents.cpp`, not said
+  how.*
+- **E8. Timed effects and power cooldowns are on the actor, and a load replaces them.** The effect list is the
   process's (38795; `LoadActiveEffectList` 34077 deletes every current effect first); a cast power gets one game
   day's cooldown on `Actor+0x188` (38736), counted down by 38824 and cleared by `Actor::Revert` (38825). *Read
   2026-11-23 (IDA, 1.7.104, `player-save-state.md`).*
+- **E9. An instant target-location cast leaves `MagicCaster::pCurrentSpell` stuck when its raycast misses.**
+  `MagicCaster::CastSpellImmediate` 34404 sets `pCurrentSpell` (`+0x28`) and calls `MagicCaster::FindTargets` 34410,
+  which sets `eState = kCasting` (6); for `TARGET_LOCATION` (4), `FindTargets` ignores the desired target and raycasts
+  from the camera (`FindPickTarget`), taking an early exit on a miss that skips `MagicCaster::FinishCast` 34435
+  (unlike `DirectlyApplySpell` 34409, which calls `InterruptCast(false)`). `MagicCaster::UpdateImpl` 34400 leaves
+  `eState == kCasting` alone for non-concentration spells, so the instant caster stays stuck with `pCurrentSpell` set
+  until `FinishCast` 34435 clears it. *Read (IDA, 1.7.104 and 1.6.1170, 2026-12-02, `player-save-state.md`,
+  "`CastSpellImmediate` skips `FinishCast` on missed target-location effects").*
+- **E10. `MagicCaster::FireProjectile` 34452 assumes `Projectile::Launch` 44108 returns a non-null projectile.** `34452`
+  fills `Projectile::LaunchData`, calls `44108`, and dereferences the returned projectile pointer at `+0x374` with no
+  null check. *`34452` calling `44108` read (IDA, 1.7.104, 2026-11-24, `projectiles.md`, "Spell.RemoteCast to the
+  launch"); the unchecked null dereference at `+0x374` stated in `Code/hooks/Projectiles/ProjectileHooks.cpp`, not
+  said how.*
 
-Not listed: the two places a hand's spell is kept (38928, 37178: actors', `copy-hand-spells.md`), what turning to
-ash does to a player's 3D (37616: death's, `death-disintegrate.md`), an instant cast left unfinished when its
-target location is missed (34404, 34435), and which script events an effect raises (34092). The first two belong to
-other files; the others constrain how a game is told, not what a player sees.
-
-## Open questions
-
-- **Magic that changes the world for its caster** (Clear Skies, a detect spell's glow): for the caster's game
-  alone, or for every game? Slow Time already slows every game (`HostAuthorityTests "[TimeScale]"`).
-- **A summon whose player leaves, dies or travels on:** gone, waiting, or the host's?
+Not listed, said in another file: a raised body being alive with no resurrection and no death event
+([death](death.md)'s E3). Not listed: the two places a hand's spell is kept (38928, 37178: actors',
+`copy-hand-spells.md`), what turning to ash does to a player's 3D (37616: death's, `death-disintegrate.md`), and
+which script events an effect raises (34092). The first two belong to other files; the last constrains how a game is
+told, not what a player sees.

@@ -1,71 +1,64 @@
 # Head tracking
 
-Where an actor looks: its head and eyes turned to another actor, a player's character or a marker, and a speaker
-turned to the player it answers. A part of [animation](animation.md) with rules of its own.
+Where an actor looks: its head and eyes turned to a player, another actor or a marker. A part of
+[animation](animation.md) with a few rules of its own.
 
 ## From the general rules
 
 What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
-- **Whom or what an actor looks at:** the same target on every game, whatever set it (its own idle glance, an action,
-  a script, a fight, a conversation, its package), as the game that is right about the actor has it: the host's for
-  an NPC, a player's own for its character ([the same on every game](../general/same-on-every-game.md) R4). A target
-  made in play (a summon, a script's actor) is the same one on every game.
-- **No game adds a look of its own** ([the same on every game](../general/same-on-every-game.md) R3 to R5): the
-  glance a guest's game would pick for an NPC, at its own player first (E5), is not shown. Where Skyrim picks, one
-  pick stands. A look that has ended on the game that is right about it does not stay on another.
-- **To an NPC, every player is the player** ([who the player is](../party/who-the-player-is.md) R5): it looks at the
-  player concerned, never the host's player for being the host's. What Skyrim asks before an NPC looks at its player
-  (that it has detected it, E4) is asked of each player on its own ([stealth](stealth.md) R1).
-- **Whom an idle NPC glances at with several players near** ([which player](../party/which-player.md) R1 to R3): no
-  claim, so the nearest player it has detected, not its game's own player first (E5).
-- **Whom a speaker turns to** ([dialogue](dialogue.md) R7): who started, then who picked, then someone still in it.
-- **A target that is not there yet** on a game is looked at once it is, and whoever arrives finds each actor looking
-  at what it looks at now ([arriving later](../general/arriving-later.md) R5, R1).
-- **For whoever is looking** ([animation](animation.md) R1): a head turns on a game whose player sees it, whether or
-  not the host's player is near.
-- **Smoothly, and only later** ([close enough](../general/close-enough.md) R2, R3): a head turns once to its target,
-  never back and forth between one game's target and another's.
-- **What no player can see need not agree** ([the same on every game](../general/same-on-every-game.md), "Not the
-  same, on purpose"): what an actor that turns no head (dead, dying, knocked down, asleep: E2) holds as its target,
-  and a look at itself.
+- **Every game shows an actor looking at the same thing**
+  ([the same on every game](../general/same-on-every-game.md) R4): the host's game decides what an NPC looks at, a
+  player's own game what its character looks at.
+- **A joiner finds each actor looking at what it looks at now** ([arriving later](../general/arriving-later.md) R1).
+- **A head turns smoothly** ([close enough](../general/close-enough.md) R2), on every game whose player sees it
+  ([animation](animation.md) R1).
+- **A speaker looks at the player it answers** ([dialogue](dialogue.md) R7).
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A look is at the target where the watching game shows it.** The same target on every game, not the same
-  point. A player an NPC looks at is looked in the face on its own game, and every other game sees the head turned
-  to that player's character as it shows it.
-- **R2. A speaker turns head and body, as Skyrim turns them to its own player.** Its head goes to the player it
-  answers ([dialogue](dialogue.md) R7), and its body too wherever Skyrim would turn it to its own player (spoken to
-  from behind) and nowhere else. When that player leaves the conversation it turns to the next at once, not at its
-  next line. When the conversation ends it looks away on every game.
-- **R3. A player's character looks at another player without detecting it.** It looks at what its own game has it
-  look at, another player's character included, and every game shows that look for as long as its own game holds it.
-  Players never detect each other ([between players](../party/between-players.md) R7); the rule by which Skyrim
-  takes a look off a player its looker has not detected (E4) takes none off here.
+- **R1. An NPC looks at any player as Skyrim's NPCs look at its player.** **New.** A guest's character counts exactly
+  as the host's does: a player who walks up to an NPC is looked at, whichever player it is, also when the host's
+  player is far away. As in Skyrim, an NPC does not look at a player it has not detected.
+- **R2. With several players near, it looks at the nearest** ([which player](../party/which-player.md); **new**), and
+  turns to another who comes nearer at its next glance.
+- **R3. Every game sees the head turned to the same target.** The same target, not the same point in space: each
+  game turns the head to where it shows that target, so a player an NPC looks at is looked in the face on its own
+  game. Where Skyrim has an actor look back and forth between two targets (in a scene's line, E7), every game shows
+  each turn when the host's game makes it, not on a timing of its own.
+- **R4. A speaker turns its head, and its body where Skyrim would.** Its head goes to the player it answers
+  ([dialogue](dialogue.md) R7); its body turns too where Skyrim would turn it to its own player (spoken to from
+  behind). When that player leaves the conversation it turns to the next at once, and when the conversation ends
+  it looks away.
+- **R5. Players see each other's heads turn.** A player's character looks at whatever its own game has it look at,
+  another player included, and every game shows that. A player in first person, whom the others see in third
+  person ([animation](animation.md) R2), looks where Skyrim would have it look in third person.
+
+Everything else an NPC looks at (another NPC, a marker, its enemy in a fight, what a script points it at) is as in
+Skyrim: the base.
 
 Checked by: the same target `GameTests "[dialogue][ai][headtrack]"`, `"[ai][headtrack]"` (a target that reached the
 other game after the look began), the whole-party comparison named in
 [the same on every game](../general/same-on-every-game.md), which reads where each actor looks, and
 `"[copies][desync-checks][headtrack]"` (it catches a head turned elsewhere and passes over a dead or knocked-down
-actor, a look at itself and a look under a higher one); on the duo the end comparison after every scenario, where both
-games read a look, and `npc-looks-at-guest-talker`. Every player is the player
-`GameTests "[dialogue][ai][headtrack]"`, on the duo `npc-looks-at-guest-talker`; the look that needs detection
-`GameTests "[stealth][headtrack]"`, for the host's player alone. R1 `GameTests "[dialogue][ai][headtrack]"` (the
-guest's game has the NPC look at its own player, the host's game at that player's character), on the duo
-`npc-looks-at-guest-talker`. R2 `GameTests "[dialogue][ai][headtrack]"` (the head through a start, two picks and the
-end; the player it faces leaving; the body, from behind), `UnitTests "[dialogue][headtrack]"`,
-`HostAuthorityTests "[Dialogue]"` (whom it faces when a player leaves), on the duo `npc-looks-at-guest-talker`,
-`npc-turns-body-to-guest-talker`. R3 `GameTests "[stealth][copies][headtrack]"`, `UnitTests "[detection-rules]"`, on
-the duo `guest-rides-host-horse` (its end comparison). Nothing checks: where a head points, on any game (every check
-names the target, none measures the turn); an NPC's idle glance at a player, or which player it takes; that an NPC
-does not look at a guest's player it has not detected (Skyrim's own rule asks only about its game's player, E4); a
-look a joiner finds under way; a head near one player and far from the host's; a player in first person (the checks
-pass over it); a script's look, or the two looks of a scene's line (E7); a speaker's body after its conversation ends.
-Open in `docs/bugs.md`: "Headtracking on copies" (a player's character shown looking at the other player while its own
-game has it look at nothing) and "A speaker's copy faces apart after a guest's conversation".
+actor, a look at itself and a look under a higher one); on the duo the end comparison after every scenario, where
+both games read a look, and `npc-looks-at-guest-talker`. R1 `GameTests "[dialogue][ai][headtrack]"`, on the duo
+`npc-looks-at-guest-talker`; the look that needs detection `GameTests "[stealth][headtrack]"`, for the host's player
+alone. R3 `GameTests "[dialogue][ai][headtrack]"` (the guest's game has the NPC look at its own player, the host's
+game at that player's character), on the duo `npc-looks-at-guest-talker`. R4 `GameTests "[dialogue][ai][headtrack]"`
+(the head through a start, two picks and the end; the player it faces leaving; the body, from behind), `UnitTests
+"[dialogue][headtrack]"`, `HostAuthorityTests "[Dialogue]"` (whom it faces when a player leaves), on the duo
+`npc-looks-at-guest-talker`, `npc-turns-body-to-guest-talker`. R5 `GameTests "[stealth][copies][headtrack]"`,
+`UnitTests "[detection-rules]"`, on the duo `guest-rides-host-horse` (its end comparison). Nothing checks: where a
+head points, on any game (every check names the target, none measures the turn); an NPC's idle glance at a player,
+or which player it takes (R1, R2); that an NPC does not look at a guest's player it has not detected (Skyrim's own
+rule asks only about its game's player, E4); a look a joiner finds under way; a head near one player and far from
+the host's; a player in first person (the checks pass over it); a script's look, or the two looks of a scene's line
+(E7); a speaker's body after its conversation ends. Open in `docs/bugs.md`: "Headtracking on copies" (a player's
+character shown looking at the other player while its own game has it look at nothing) and "A speaker's copy faces
+apart after a guest's conversation".
 
 ## Engine facts
 
@@ -109,13 +102,3 @@ this: the graph's own readers of a slot (43657: in vanilla only the block-antici
 head following the actor's path when it has no target (37851), the flag Skyrim keeps on a reference that is looked
 at (19584, `form-state.md`). Not found: what writes the action slot as an actor dies (measured: each game's own
 player, on a wolf).
-
-## Open questions
-
-- **A player in first person.** Its own game turns no head for it (E3) and the others show it in third person
-  ([animation](animation.md) R2). Should its head there look at what Skyrim would pick in third person, follow where
-  its player looks, or face forward? Today nothing is asked of it.
-- **An NPC near one player and far from the host's.** The host's game turns no head and picks no glance for an NPC
-  more than 2000 units from its own player (E2, E5). Must it still glance at the player standing beside it?
-- **A scene's two looks.** Each game times the turns between a scene actor's two targets by itself (E7). The same
-  target at the same moment on every game, or only the same two?

@@ -8,15 +8,15 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 - **Whether an actor lives** (alive, bleeding out, dead, turned to ash, raised) is listed in [actors](actors.md);
   what its body holds in [items](items.md); how the body lies in [physics](physics.md).
-- **A death comes after everything the actor did before it,** on every game ([once](../general/once.md) R5).
+- **A death comes after everything the actor did before it,** on every game ([once](../general/once.md) R3).
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
 - **R1. A player's death is a real death.** No reload: its character lies dead on every game.
-- **R2. A dead player's drawn weapon falls, and stays its own.** It falls as in Skyrim; nobody else can pick it up,
-  and the player has it again when it comes back.
+- **R2. A dead player's drawn weapon stays its own.** Whether it falls or stays in the hand, nobody else can pick
+  it up, and the player has it again when it comes back.
 
 Checked by: once `GameTests "[death]"`, `HostAuthorityTests "[Values]"`, on the duo `death-stage-runs-once`; its order
 `GameTests "[death][values]"`; R1 `GameTests "[death]"`, `"[death][friendly-fire]"`, on the duo
@@ -37,9 +37,9 @@ stated in a note that does not say how.
   only when the attacker is the player. *The path stated in `actor-ai-and-copies.md` (2026-10-13), not said how;
   37229 read (IDA, 2026-11-22, `dev-commands.md`).*
 - **E3. A raised body is alive without a resurrection or a death event.** `ReanimateEffect::Start` 34750 restores
-  health and plays the get-up; at its end `Character::FinishReanimate` 38820 sets life state 4, which `IsDead` 37483
-  reads as alive, only for an actor whose process names its reanimator; the effect's end queues a normal kill
-  (34751). *Read (IDA, 1.7.104, 2026-12-03, `reanimate.md`). Measured the same day
+  health and plays the get-up; at its end `Character::FinishReanimate` 38820, the only caller of 37490, sets life
+  state 4, which `IsDead` 37483 reads as alive, only for an actor whose process names its reanimator; the effect's
+  end queues a normal kill (34751). *Read (IDA, 1.7.104, 2026-12-03, `reanimate.md`). Measured the same day
   (`reanimated-npc-stands-on-copies`): a game's actor with no reanimator stood up and stayed dead, life state 2.*
 - **E4. An ash or goo death takes the actor's 3D away.** `Actor::SetCriticalStage` 37615 stores the stage and
   `ApplyCriticalStage` 37616, at its end stage (2 or 4), stops the middle process, clears the 3D and kills an actor

@@ -14,10 +14,16 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **The world's objects:** a door, a lock, a lever's pose, a picked plant, a cut web, a reference enabled, disabled,
   moved or scaled.
 - **Global variables.**
-- **A script's work** is done once, however many games play ([once](../general/once.md)).
-- **The world answers whichever player is at it** ([who the player is](../party/who-the-player-is.md) R1 to R3): a trap,
-  a puzzle, a word wall or a trigger works for the player there, each time, also with the host's player far away
-  or looking elsewhere.
+- **What a script plays on an actor or an object** (a visual effect, a shader, an animation): on every game
+  ([the same on every game](../general/same-on-every-game.md) R2).
+- **The host's game rolls** what the story starts by chance and anything a script rolls
+  ([the same on every game](../general/same-on-every-game.md) R5).
+- **A script's work** is done once, however many games play ([once](../general/once.md)): a stage set, an actor or
+  object placed, a spell cast, an item given. A trap fires once each time it is set off, and its hit is one blow.
+  The story's notice, box or fade shows once on each screen, and a box is answered one time.
+- **The world answers whichever player is at it** ([who the player is](../party/who-the-player-is.md) R1 to R3): a
+  trap, a puzzle, a word wall or a trigger works for the player there, each time, also with the host's player far
+  away or looking elsewhere.
 
 ## Requirements
 
@@ -82,13 +88,36 @@ stated in a note that does not say how.
   `ProcessTrapHit` 56212. `PlayAnimationAndWait` 56206 waits for the graph's event, and an object's graph is stepped
   (19204) only while this game's camera has faded it in (19384). *Read (IDA, 1.7.104, 2026-11-23, `traps.md`).
   Measured the same day: with the host's player away, a spike wall swung once for eight steps on its plate.*
+  `bhkTrapListener::ContactRemoved` 26068 raises `TESTrapHitEvent` type 1 (`OnTrapHitStop`) with its velocity and
+  position vectors left uninitialized on the stack. A placed hazard (`Hazard` 43959, `HazardTargets::CheckActor`
+  43987) casts its spell on each actor in range through a stack `NonActorMagicCaster` with no reference whenever
+  `MagicItem::IsSpellTarget` 34513 finds no active effect of that spell on the actor. *`26068` and `43987` read (IDA,
+  1.7.104, 2026-11-23, `traps.md`, "A trap that touches" and "Explosions: their hit, poison and line of sight";
+  `34513` read 2026-11-24 in `agent-traps-synced.tsv`); `26068`'s uninitialized vectors stated in a comment in
+  `Code/sync/combat/TrapRules.h`, not said how.*
+- **E10. Destructible damage is refused on an already-destroyed reference, stops at capped stages, and repair records no
+  form change.** `TESObjectREFR::DamageObject` 19526 runs only on references with form flag `0x1000000` (destructible)
+  and, unless `allowDestroyed` is set, refuses any reference with form flag `0x800000` (destroyed).
+  `BGSDestructibleObjectForm::DamageObject` 14158 skips disabled, deleted, or 3D-less references, lowers
+  `ExtraObjectHealth` (`0x55`), stops at any stage flagged as capped (flag 1) regardless of `allowDestroyed`, sets
+  destroyed at health 0 (`TESForm::SetDestroyed` 14649), swaps the model (`ExtraDataList::SetModelSwap` 11967) and
+  reloads 3D (13355), and records only `CHANGE_REFR_EXTRA_GAME_ONLY` (`0x80000000`). `TESObjectREFR::ClearDestruction`
+  14181 removes the health and model swap, clears the destroyed flag, and reloads 3D without recording any form
+  change; any actor's melee hit frame (`42828` → `38603` → `38628`) calls `19526` in the game playing the clip. *Read
+  (IDA, 1.7.104, 2026-11-27, `destruction.md`, "What a cut web is" and "The fix"). Measured 2026-11-27 (the same
+  note): Bleak Falls Barrow's webs cap their first stage at 99% (10 → 9.9 → 2.2 → 0), and setting only the destroyed
+  flag left the web whole and uncuttable.*
+- **E11. Clearing the last stale quest alias during a runtime reference load frees the array while `FinishLoadGame` is
+  still walking it.** `ExtraAliasInstanceArray::FinishLoadGame` 12728 (called from `TESObjectREFR::FinishLoadGame`
+  19531 → `ExtraDataList::FinishLoadGame` 12097, including from runtime `InitAndFinishLoadedForms` 35567) walks the
+  alias array under its lock and calls `ClearRefAlias` 24012 → `19653` → `ExtraDataList::RemoveAliasInstance` 12047
+  for each alias whose quest no longer holds that reference (25066). When `12047` removes the final entry (`12719`)
+  and no save is loading (`BGSSaveLoadGame+0x340` bit 1 clear), it frees the `ExtraAliasInstanceArray` (`RemoveByType`
+  136), after which `12728` continues reading the freed array's count (`+0x20`), data (`+0x10`), and lock (`+0x28`).
+  *Read (IDA, 1.7.104, 2026-11-28, `form-state.md`, "A stale alias on a loaded reference"). Measured 2026-11-28 (crash
+  `2026-11-28-03-51-50` on `10A7C2` / CR03).*
 
-Not listed: the lockpicking menu's build on the main thread (51950), an open door's pose after a load (19757,
-14297: an asset gap Skyrim shows alone too), how a destructible keeps its health (19526, 14158), where an enable, a
-disable or a global's write ends (19800, 19801, 55923), a stale alias freed while it is walked (12728) and the map
-marker's own functions (40535, 40536). Those are a menu's, the base, a crash's cause, or how a change is noticed,
-not a limit on what a player sees.
-
-## Open questions
-
-- **Two players at one thing at once** (a lever, a lock being picked, a puzzle): both, or one at a time?
+Not listed: the lockpicking menu's build on the main thread (51950: [time](time.md)'s E5), an open door's pose after
+a load (19757, 14297: an asset gap Skyrim shows alone too), where an enable, a disable or a global's write ends
+(19800, 19801, 55923) and the map marker's own functions (40535, 40536). Those are another file's, the base, or how
+a change is noticed, not a limit on what a player sees.

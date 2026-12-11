@@ -9,9 +9,11 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 - **A conversation under way,** and the step it is at.
 - **What an NPC says:** the same line in its voice, with its subtitle and lip movement, for as long as the speaker
-  says it; a conversation's line, a greeting, a shout in a fight, a scene's line. Heard once
-  ([once](../general/once.md)).
+  says it; a conversation's line, a greeting, a shout in a fight, a scene's line. Said once in the world (its
+  script, what it costs and what it sets, one time) and heard once on each game ([once](../general/once.md)).
 - **A scene:** its actors at the same point on every game.
+- **The host's game picks** which line an NPC says where it has several, and what it says unasked
+  ([the same on every game](../general/same-on-every-game.md) R5).
 
 ## Requirements
 
@@ -25,17 +27,21 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   items, gold, Speech, race, perks: [who the player is](../party/who-the-player-is.md) R4) against the party's one
   story. A line said once is so for every player.
 - **R4. Every player sees the whole list.** A player's menu also lists what only another player can say, named for
-  that player, and one highlight is shared by all.
-- **R5. A conversation has one course.** At each step one line is said: the first pick stands, and any player's
-  skip skips the line for all. It ends on every game when the last player leaves it or its speaker dies, fights or
-  is gone.
-- **R6. A player standing by reads the conversation's lines,** at any distance.
+  that player, and one highlight, moved by the keys or the wheel, is shared by all; a mouse's hover is its own.
+- **R5. A conversation has one course.** At each step one line is said: the first pick stands, and any player's skip
+  skips the line for all. A menu a line opens (barter, a follower's items) sets the conversation aside for its player,
+  who is back at its step on closing it. It ends on every game when the last player leaves it or its speaker dies,
+  fights or is gone.
+- **R6. A player standing by follows the conversation, at any distance.** It reads what the NPC says as Skyrim's
+  subtitles, and each line another player picks in the chat, under the picker's name ([tools](tools.md) R2). It
+  hears the voice only as far as Skyrim carries it.
 - **R7. The speaker turns to the player it answers.** Its claim in [which player](../party/which-player.md) is who
-  started, then who picked; after them the ladder there gives the nearest player still in the conversation.
+  started, then who picked; after them any player still in the conversation serves.
 - **R8. A forced dialogue is the party's.** When an NPC forces a conversation (a guard's arrest, a courier), it goes
-  to the player [which player](../party/which-player.md) picks (no claim, so the nearest); every player is stopped and
+  to the player [which player](../party/which-player.md) picks (no claim: any living player serves); every player is
+  stopped and
   sees its choices, and one player's choice settles it for all. What that choice costs or opens is its picker's, as
-  with any line.
+  with any line, but for a [party payment](../party/party-payment.md) (a guard's fine).
 
 Out of scope for now: a brawl a line starts.
 
@@ -87,12 +93,21 @@ stated in a note that does not say how. From `docs/re/systems/dialogue.md` unles
   a speaker killed mid-answer ended it 50 ms later, a fight in the frame it began; which condition they set is not
   read.* A placed speaker marked deleted faults there (39373 on its null process): *read and measured
   (`copy-lifecycle.md`, date not recorded; `placed-speaker-deleted-mid-conversation`).*
+  Picking a goodbye line sets `forceGoodbye` (`+0xB2`) at the pick (`SaySelected` 35283); `Advance` 35285 normally
+  waits for the line's end to set `shutMenu`, but `DialogueMenu::PopulateTopicList` 51515 sets `shutMenu` whenever it
+  runs with `forceGoodbye` set (or with no option left), ending the conversation mid-line. *Read (IDA, 1.7.104,
+  2026-11-27, `dialogue.md`, "The host talking to an NPC saying a guest's goodbye"); measured 2026-11-27 on the duo
+  (`dialogue-host-talks-during-guest-turn-in`, ended 94 ms after the press).*
 - **E7. Each game picks and times an NPC's line itself.** A random topic's line is rolled at each list build
   (25544); *read (IDA, 1.6.1170, 2026-10-19); measured 2026-12-06 (Belethor's barter topic: two lines from two
   builds of one list, the roll inferred).* What an actor says unasked (a scene's line 37468, a comment, a combat
   grunt) is chosen where its AI runs: *stated in `actor-ai-and-copies.md`, not said how.* A line lasts its sound's
   length plus 0.5 s, or its text's length where there is no sound: *stated (1.7.104, 2026-11-03), not said how;
   measured there: one answer 36.8 s with no audio driver, 16.1 s on a null audio device.*
+- **E8. `Actor::SpeakSound` 37542 crashes on an actor with no process.** 37542 (`+0xD4`) reads the actor's
+  `currentProcess` (`+0xF8`) and passes it unchecked to `AIProcess::GetLipData` 39373, which dereferences `0x10` when
+  the actor has no process yet. *Read (IDA, 2026-10-23, `docs/re/crashes/2026-10-23-voice-on-unloaded-copy.md`).
+  Measured 2026-10-23 on the duo (access violation reading `0x10` in 39373 on a loading actor).*
 
 Not listed: that a quest's lines exist only once it starts (25086), where a line's menu opens (55582, 50955, 54728:
 world's E7 covers a script's "player"), the menu's 750 ms wait before it takes a pick and its highlight living only

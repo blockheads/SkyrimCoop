@@ -5,75 +5,46 @@ feature leans on it and only lists what it covers there, under "The same on ever
 
 ## Requirements
 
-- **R1. Every game has the same things, in the same state.** The same actors, objects and items exist on the host's
-  game and on every guest's, and each is on one game as it is on the others: what a player can see or hear of it,
-  and what a player can do with it. It holds between any two games, two guests' as well. Each feature's file lists
-  what this covers for it.
-- **R2. A change reaches every game.** Whatever changed it (a player, an NPC, a script, the console, or Skyrim by
-  itself: a timer, a schedule, a cell's reset), wherever the players stand and whichever of them is looking. Nobody
-  has to look, wait, travel or load for it; it is only as late as [close enough](close-enough.md) allows.
-- **R3. No game adds to the world by itself.** None shows an actor, an object, an item, a quest or an effect that
-  the others lack. What a guest's game would make, start, move or change on its own (its NPCs living their day, the
-  quests it would start, the loot it would roll, its own weather and clock) is not shown and counts for nothing,
-  and neither does anything of the game a guest played before it joined ([arriving later](arriving-later.md)).
-- **R4. Where games differ, the host's game is right about the world and each player's game about its own character.**
-  Every NPC, every object, the story, the weather, the date and the hour are as the host's game has them. A player's
-  character (where it is, what it does, how it looks, what it carries) is as that player's own game has it, and so is
-  what that player rides, for as long as it rides, and what it moves with its own hands, until that has come to rest
-  ([own game first](own-game-first.md)). The other games come to agree with that one, never the reverse, and a
-  difference does not last: games that differ for a moment agree again with nobody doing anything.
-- **R5. Where Skyrim rolls, one roll stands,** and every game shows its result. Whose roll:
-  - *Who a leveled NPC or animal is,* each time it is rolled: the host's, at the host's player's level
-    ([actors](../features/actors.md)).
-  - *What a chest, a body or a merchant holds, and which item a placed leveled item is:* the host's
-    ([items](../features/items.md)).
-  - *The weather:* the host's, for the region a player is in.
-  - *What the story starts by chance, and anything a script rolls:* the host's ([world](../features/world.md)).
-  - *Which line an NPC says where it has several, and what it says unasked:* the host's
-    ([dialogue](../features/dialogue.md)).
-  - *Which animation plays where Skyrim picks among several* (an idle, a swing, a kill move's variant): the host's
-    for an NPC, a player's own game's for its character ([animation](../features/animation.md),
-    [kill moves](../features/kill-moves.md)).
-  - *A chance in a blow, a spell or a player's own attempt* (an NPC's swing that may miss, a resistance, a
-    pickpocket): rolled once, by the game that judges it ([combat](../features/combat.md),
-    [magic](../features/magic.md), [own game first](own-game-first.md)).
-
-  Any other roll follows R4: the host's for the world and its NPCs, a player's own game's for that player's
-  character.
+- **R1. Every game has the same world.** The same actors, objects and items, each in the same state: what a player
+  can see or hear of it, and what it can do with it. Between any two games, two guests' too. Each feature file
+  lists what this covers for it.
+- **R2. Every change reaches every game,** whatever made it (a player, an NPC, a script, the console, or Skyrim by
+  itself: a timer, a schedule, a cell's reset) and wherever the players are. Nobody has to look, wait or travel for
+  it.
+- **R3. No game adds to the world by itself.** What a guest's game would make, start or change on its own (its NPCs
+  living their day, quests it would start, loot it would roll, its own weather and clock), and anything from the
+  game it played before joining, is not shown and counts for nothing.
+- **R4. The host's game is right about the world; each player's game about its own character.** Every NPC, every
+  object, the story, the weather and the time are as the host's game has them. A player's character (where it is,
+  what it does, how it looks, what it carries) is as its own game has it, and so is the horse it drives, while it
+  drives, and what it moves with its own hands, until that comes to rest ([own game first](own-game-first.md)).
+  The other games follow that one, and a difference never lasts.
+- **R5. Where Skyrim rolls, one roll stands,** and every game shows it: the host's game's for the world and its
+  NPCs (leveled actors and loot, the weather, an NPC's line or idle, a script's roll), a player's own game's for its
+  character (its idle, its swing, a pocket picked). Leveled rolls use the host's player's level. Each feature file
+  names its own rolls.
 
 ## Not the same, on purpose
 
-So that nobody reads the rule too widely. Each is owned by the file named.
-
-- **A player's own screen:** its menus, the notices about its own actions, its stealth eye, its view (first or
-  third person) and its camera ([each player's own](../party/each-players-own.md) R2 and R8,
-  [stealth](../features/stealth.md) R2). What the story takes from the screen is the party's
-  ([the party's](../party/the-partys.md) R10). To the others a player is shown in third person
-  ([animation](../features/animation.md) R2).
-- **What is one player's:** its character's progress, what it carries, spends, earns and takes on, its statistics
-  ([each player's own](../party/each-players-own.md)). The others see what shows of it (its looks, what it wears,
-  a werewolf), not what it has.
-- **What each player is offered to say** ([dialogue](../features/dialogue.md) R3).
-- **Exact places, poses and moments:** alike is within a few units and a little later
-  ([close enough](close-enough.md)).
-- **The moment of arriving:** a moment as the game's files have it is accepted
-  ([arriving later](arriving-later.md)).
-- **Where no player is:** a game need not hold what is in a place its player is not at. The party is kept together
-  ([actors](../features/actors.md) R1), and a player finds a place as it is on arriving.
-- **An actor nobody is looking at** need not animate ([animation](../features/animation.md) R1), and **an NPC far
-  from every player** may be shown more coarsely ([close enough](close-enough.md) R5).
-- **A blast's push:** how a spell's blast or a shout spins and scatters loose objects, and the blast's own debris,
-  is each game's, accepted as it plays today ([physics](../features/physics.md) E4).
-- **Motion a game makes for itself that nothing depends on:** a plant's or a hanging animal's sway, a banner or a
-  branch in the wind, a mill's turning log, a model's own looping animation. Each runs on its game's clock. No
-  file owns these: they are what the duo's end comparison leaves out. Which critters there are is the host's
-  ([world](../features/world.md)); where each is along its flight is an open question.
-- **What no player can see:** the id a game gives a thing made in play, the letter case of a name (E4, E5), and
-  the flags Skyrim keeps for its own bookkeeping (a reference a quest holds in memory, the mark on a reference
-  something looks at: `docs/re/systems/form-state.md`). Whom an actor looks at is not among them
-  ([head tracking](../features/head-tracking.md)).
-- **Mods:** the looks mods add ([actors](../features/actors.md)) and an animation mod's own random picks
-  ([animation](../features/animation.md)) are out of scope.
+- **A player's own screen:** its menus, its own notices, its stealth eye, first or third person, its camera
+  ([each player's own](../party/each-players-own.md) R2, R8). What the story takes from the screen is the party's
+  ([the party's](../party/the-partys.md) R10).
+- **What is one player's:** its progress, what it carries, spends and earns, its statistics
+  ([each player's own](../party/each-players-own.md)). The others see what shows of it, not what it has.
+- **Exact places, poses and moments:** alike to the eye and a little later ([close enough](close-enough.md)).
+- **Where no player is:** a game need not hold a place its player is not at; a player finds it as it is on
+  arriving ([arriving later](arriving-later.md) R1).
+- **What nobody looks at:** an actor nobody sees need not animate, and one far from every player may be coarser
+  ([close enough](close-enough.md) R5).
+- **Motion nothing depends on:** a blast's scatter and debris ([physics](../features/physics.md) E4), a plant's or
+  a banner's sway, a mill's log, a model's own looping animation. Each runs on its own game.
+- **Critters:** a butterfly, a moth, a fish, a bird. Each game has its own, where it likes.
+- **Ambient things:** rain and snow as they fall, lightning, footsteps and other ambient sound, blood on the
+  ground. Each game's own.
+- **What no player can see:** the id a game gives a thing made in play, a name's letter case (E4, E5), Skyrim's
+  bookkeeping flags.
+- **Mods' looks and an animation mod's own random picks:** out of scope, and so is what a plugin or a mod's
+  script on a guest's game reads of the world or hears of its events: "the same" is what a player perceives.
 
 Checked by: as a whole, two comparisons that every test leans on. In the fast tests, the actor comparison that the
 flows of 39 `GameTests` files wait on after their steps (`Party::Agree`): each actor is on every other game
@@ -95,18 +66,17 @@ scenario `world-changes-reach-guest` makes each change the host's console can ma
 move, turn, scale, lock, open, add items, give an owner, create), one at a time, then compares the whole loaded
 world; `coop_test.py desync` and `world-diff` run the two comparisons by hand. R3 `GameTests "[guest-own-npc]"`,
 on the duo `guest_shows_only_hosts_npcs`, `guest-spawns-no-critters`, `guest-location-change-starts-story`. R5 is
-checked roll by roll in the feature files; the weather and the hour, which no feature file lists yet,
-`HostAuthorityTests "[Weather]"`, `"[Time]"`, `GameTests "[world]"` (the flows of `clock_weather_flows.cpp`).
+checked roll by roll in the feature files; the weather and the hour are [time](../features/time.md)'s list.
 Everything else is each feature's own checks, named in its file beside its list.
 
 Nothing checks: two guests against each other in Skyrim (the duo is a host and one guest); the story, the global
 variables and what is the party's in the end comparison (only their own scenarios read them); what the end
 comparison leaves out as each game's own (a projectile or a hazard in flight, a blast's debris, a critter and its
 markers, where a loose item no player carried lies, a plant's sway); an actor's place closer than 50 units (64 in
-the fast tests), against the few units [close enough](close-enough.md) asks; sound, in either comparison; that a
+the fast tests), though [close enough](close-enough.md) is judged by eye; sound, in either comparison; that a
 difference does not last (R4), beyond what an actor wears (`UnitTests "[equipment-repair]"`, `GameTests
-"[outfit-rebuild]"`): the comparisons only pass over a difference shorter than their window; a roll made again
-(a cell's respawn), a critical hit, or any roll no feature file names (R5).
+"[outfit-rebuild]"`): the comparisons only pass over a difference shorter than their window; a roll made again (a
+cell's respawn), a critical hit, or any roll no feature file names (R5).
 
 ## Engine facts
 
@@ -120,6 +90,10 @@ stated in a note that does not say how. Only what bears on the rule as a whole a
   (`TESRegion::SetCurrentWeather` 16448, a roll of its own list where the shown one is not in it). A script's or
   the console's weather (26241, 26243) is no roll, and a forced one expires after the same interval. A load sets
   every region again. *Read (IDA, 1.7.104, `weather.md`, date not recorded).*
+  Elapsed hours in 26231 wrap by adding 24 whenever `lastWeatherUpdate > currentGameHour`, so any backward step of
+  `currentGameHour` reads as nearly a full day passed (exceeding the climate interval of at most 23 hours) and drops
+  `overrideWeather` at once. *Read (IDA, 1.7.104, date not recorded, `weather.md`, "What it means for coop"); measured
+  there (at timescale 2000, stepping the hour back dropped the override and rolled weather about once a second).*
 - **E2. Each game counts its own time.** `Calendar::Update` 36291 adds its game's frame seconds, times the
   `TimeScale` global, to `GameHour` and derives the date and `GameDaysPassed` from it; a wait or a sleep (40485)
   and a fast travel (40445) are the same call with a bigger step. *Read (IDA, 1.6.1170, checked 2026-10-20,
@@ -156,18 +130,3 @@ actor it has ([combat](../features/combat.md)'s E7); has its NPCs ask only about
 a mill's log, a fish) runs on each game's clock is inferred from the duo's runs
 (`scripts/coop_harness/common.py`, `docs/bugs.md`), and no note reads Skyrim's random number generator, a
 critical hit or a lock's roll.
-
-## Open questions
-
-- **Critters.** The host's are the ones there. Must a butterfly or a fish also be at the same place on every game,
-  or only be the same ones? No comparison looks at where they are.
-- **An object nobody has touched.** Physics' list has a loose object lie the same on every game whatever moved it,
-  its own fall included; the end comparison leaves out where an item no player carried lies, and `docs/bugs.md`
-  lists such objects a few units apart as undecided. The same, or each game's own until someone moves it?
-- **Ambient things no source names:** rain and snow as they fall, lightning, footsteps and other sounds, blood on
-  the ground. Each game's own unless one is said to matter?
-- **Rolls no note reads:** a critical hit, a lock, a merchant's restock. Does R5's last line settle them, and for
-  the chance in a player's blow at an NPC is it the attacker's game that rolls, or the host's?
-- **State only a mod would read.** Is "the same" judged by what a player perceives, or also by what a plugin or a
-  mod's script on a guest's game reads of the world (an NPC's package, a global) and hears of its events (a hit's,
-  a death's, a quest's stop: `docs/bugs.md` has a quest's stop that a plugin on a guest's game can miss)?

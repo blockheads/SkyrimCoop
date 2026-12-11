@@ -10,28 +10,28 @@ Arriving later is: a player joining a session under way, or joining again; a gue
 back; the party travelling into an area; an actor or an object a game shows anew (its cell loaded, its 3D built
 again, a dead player standing up); and every game at once, when the host loads a save. One rule for all of them.
 
-- **R1. Whoever arrives finds everything as it is now.** What each feature lists under "The same on every game" is,
-  for the arriver, as the others have it at that moment: not as the game's files have it, and not as the arriver's own
-  game or save last had it, however long it was away. After the host's load, "now" is the loaded save on every game,
-  and nothing from before the load is left on any. What is a player's own stays that player's
-  ([each player's own](../party/each-players-own.md), [session](../features/session.md) R2 and R3).
-- **R2. What is under way is under way for the arriver, at the point it has reached.** A fight, a conversation at its
-  step, a spell being held, a ride, an NPC seated or in the middle of an animation, a summon or a raised body and
-  whose it is, an effect that still runs, the story's hold on the controls, a slowed clock. The arriver is in the
-  middle of it with everyone else, and it ends for the arriver when it ends for them.
-- **R3. What is over is not played again for the arriver.** A line already spoken, a cast that has ended, a one-time
-  effect, a death: the arriver finds what they left and is not shown them happening. The story is taken as it
-  stands: nothing the party did before is announced, no stage's script runs, nothing is given a second time.
+- **R1. Whoever arrives gets the host's state as it is now.** Everything each feature lists under "The same on every
+  game" is as the host's game has it at that moment: not as Skyrim's data files have it, and not as the arriver's own
+  game or save last had it. What a guest did on its own game while its connection was down is not kept: it comes back
+  to the host's state (**new**, with [session](../features/session.md) R7). After the host's load, every game is the
+  loaded save, as Skyrim's own load puts the host's game, with nothing left from before. What is a player's own stays
+  that player's ([each player's own](../party/each-players-own.md), [session](../features/session.md) R2 and R3).
+- **R2. What is under way is joined where it is.** A fight, a conversation at its step, a spell being held, a ride,
+  an NPC seated or mid-animation, a summon and whose it is, an effect still running, the story's hold on the
+  controls, a slowed clock, a door mid-swing, a body falling: the arriver finds each at the point it has reached,
+  and it ends for the arriver when it ends for everyone.
+- **R3. What is over is not played again.** A line already spoken, a cast that has ended, a death: the arriver finds
+  the result, not the event. Nothing the party did before is announced again, no stage's script runs, and nothing is
+  given a second time; what was handed out while it was away it gets once ([the party's](../party/the-partys.md)
+  R2).
 - **R4. An arrival changes nothing for those already there.** Nobody is moved, turned, pushed or stopped, and
-  nothing is said, shown, given, run or started over on their games because someone arrived. All they notice is the
-  arriver.
-- **R5. Nothing that happens during an arrival is missed.** What changes while a game is still loading, or before
-  the thing it concerns is there on that game, holds once it is, in the order it happened: an NPC that drew its
-  weapon, was renamed or died meanwhile has done so when the arriver first sees it.
-- **R6. A moment as the game's files have it is accepted,** until the host's game has said how a thing is. Then it
-  is put right at once: not seen crossing to its place, sliding there, or playing through what it missed. The moment
-  is for how a thing is; an actor the host's game does not have there is not shown at all
-  ([actors](../features/actors.md) R1).
+  nothing is said, shown, given or started over on their games. All they notice is the arriver.
+- **R5. Nothing that happens during an arrival is missed.** What changes while a game is still loading holds once
+  it has loaded, in order: an NPC that drew its weapon, was renamed or died meanwhile has done so when the arriver
+  first sees it.
+- **R6. The arriver sees the place only once it is right.** **New.** Its loading screen stays up until the host's
+  state is in, so nothing is seen as Skyrim's data files have it, snapping to its place or playing through what it
+  missed.
 
 Checked by: R1 for a player joining or joining again `GameTests "[copies]"` (the joining flows),
 `"[copies][session]"`, `"[equipment]"` (the two joining flows), `"[items]"` (a second guest), `"[world]"` (the join
@@ -79,8 +79,8 @@ its file's "Checked by".
 Nothing checks, by kind of arrival: what a guest whose connection came back finds changed, or what becomes of what
 it did while cut off (and no duo scenario drops a connection); after the host's load, the quests, containers and
 doors on a guest, or anything that was under way at the save or at the load; an actor that comes back into view
-after being out of sight or far off; on the duo, a second guest joining (it has two games). By what is under way:
-a fight for a joiner (who fights whom, the compass, being in combat); a kill move (only the host's side,
+after being out of sight or far off; on the duo, a second guest joining (it has two games). By what is under way: a
+fight for a joiner (who fights whom, the compass, being in combat); a kill move (only the host's side,
 `HostAuthorityTests "[busy]"`); a scene at its point; a shared wait or sleep; a fade, the camera or the music a
 cutscene holds; how much time an effect has left; a line being spoken as a player joins the session; a door, a lever
 or a trap mid-swing; a body mid-fall, an object in the air or in a player's hands, a shot in flight; a knockdown, a
@@ -88,7 +88,8 @@ get-up or a bleedout; a player dead or watching when another joins, short of a w
 On the duo a held spell, a ride, a conversation and the controls are never joined into: those are in the fast tests
 alone. For R3 nothing checks a sound, or how a body that died while the arriver was away comes to lie when its cell
 loads (only a join beside it); for R4, that those already there see no notice, journal entry or item when someone
-arrives, or that an arrival starts no quest; for R6, how long the moment is, or what is on screen during it.
+arrives, or that an arrival starts no quest; for R6, that the loading screen stays up until the host's state is in
+(today a place can show briefly as Skyrim's data files have it, and things then snap to their places).
 
 ## Engine facts
 
@@ -122,6 +123,13 @@ stated in a note that does not say how. Only what makes arriving differ from hav
   `form-state.md`, "A snapped door"; measured there: a door a game loaded open stood 0.0114 rad short of where the
   game that opened it showed it; that a game with no session shows the same is stated, not said how); 43580 read
   2026-11-16 (IDA, 1.7.104, `animation-objects.md`).*
+  If a container is disabled (`TESObjectREFR::Disable` 19801 drops its 3D) and its open state flips while it has no 3D
+  — such as `ContainerMenu`'s destructor (51125) calling `OpenOrClose` 14284 when `GetOpenState` 14288 is 1, or
+  `SetOpenState` 14287 running without 3D — re-enabling it (`Enable` 19800) loads a new 3D whose lid stays partly open
+  even though its open state is closed, until `SetOpenState` 14287 is called with snap after 3D returns
+  (`QueuedReference::Finish` 13022 does not fire for that re-enable job). *Read (IDA, 1.7.104, 2026-11-18,
+  `guest-world-events.md`, "A lid after a disable"). Measured 2026-11-18 (`guest-chest-lid-after-disable`): the new
+  3D's lid came up at 0.116 of the 0.128 rad open angle every run.*
 - **E5. Skyrim's own restore of an animation graph does not put it back mid-clip.** `SaveDataRestoreFunctor` 65149
   ends every running transition of a machine it has data for and starts the machine again; a machine without data
   goes to its start state. A machine starts in the state a graph variable names at the instant it activates
@@ -133,7 +141,7 @@ stated in a note that does not say how. Only what makes arriving differ from hav
   look without the FX Persist flag plays once and ends by itself while the effect runs on (34769, 34913). *34077
   read 2026-11-23 (IDA, 1.7.104, `player-save-state.md`); the look read 2026-10-22 and 2026-12-03 (IDA,
   `change-events.md`, `reanimate.md`). Measured: Gift of Charity's shader ends while its hour runs
-  ([magic](../features/magic.md)'s E8, E9).*
+  ([magic](../features/magic.md)'s E7, E8).*
 - **E7. A save does not hold all that a running game has.** A leveled actor's rolled base has empty save data
   (actors' E1); a script's fill or clear of a quest's alias records no change (25052, 25051: world's E6); a player's
   face tints are not in its NPC record (actors' E4). *The first measured 2026-10-30 and 2026-11-04
@@ -145,18 +153,3 @@ Skyrim itself puts NPCs around a load ([movement](../features/movement.md)'s E8)
 (session's E5); a clip binding its file as it activates (animation's E6); how long a spoken line lasts
 ([dialogue](../features/dialogue.md)'s E7). No note reads what Skyrim's own load does with a fight, a scene or a
 conversation that was under way at the save.
-
-## Open questions
-
-- **How long a moment is, and what it may show.** May the arriver's view open before the host's game has spoken for
-  what is in sight, so that things settle while watched, or only once they are right? And does the moment cover
-  only actors, or a door, a chest's contents and a loose object too?
-- **Something caught in motion.** A door swinging, a body falling, an object in the air, a shot in flight, a kill
-  move or a get-up half played: at the point it has reached, or at its end, as Skyrim poses a loaded door (E4)? And
-  what can only be entered at its start (a spoken line, a sound, music): the rest of it, or nothing?
-- **A join as a deed.** Does a player arriving where the party already stands count as the player reaching that
-  place ([who the player is](../party/who-the-player-is.md) R1), or does a join count for nothing in the story?
-- **What a guest did while its connection was down** (an item taken, an NPC struck, a door opened on its own game):
-  kept when it comes back, or undone?
-- **Under way at the save.** After the host's load, must every game be back in the middle of what was under way
-  when the save was made (a fight, a conversation, a ride), or only as far as Skyrim's own load puts the host back?

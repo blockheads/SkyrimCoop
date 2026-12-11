@@ -8,7 +8,11 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 - **Who owns what:** an item, a bed, a house or a shop has one owner for every player; a shop its keeper has opened
   is open to every player.
-- **The bounty** in each hold ([the party's](../party/the-partys.md)).
+- **The bounty** in each hold, and a fine paid by any player clearing it for all
+  ([the party's](../party/the-partys.md) R6). The fine is a [party payment](../party/party-payment.md).
+- **An arrest is a forced dialogue with the party** ([dialogue](dialogue.md) R8).
+- **A crime is charged once** ([once](../general/once.md)): one bounty for the party, said once on every game; a
+  fine or a sentence is carried out one time.
 
 ## Requirements
 
@@ -16,21 +20,19 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 - **R1. A crime is judged by who saw the player who did it.** Its witnesses are the NPCs that have detected that
   player ([stealth](stealth.md)), wherever the others stand. Unseen, nothing is charged and nobody reacts.
-- **R2. An arrest is a [forced dialogue](dialogue.md) with the party.** Crime adds nothing to it.
-- **R3. Paying a fine pays off the party's whole bounty in that hold,** whichever player pays. It is a
-  [party payment](../party/party-payment.md).
-- **R4. Jail takes the whole party, and costs every player.** Every player's stolen items go to the evidence chest
-  and every player loses skill progress, as Skyrim's sentence does to its player. Nobody escapes alone: the party
-  is kept together, so an escape is the whole party's.
+- **R2. Jail takes the whole party, and costs every player.** **New:** today the party goes to jail and only the
+  travel is shared. Every player's stolen items go to the evidence chest and every player loses skill progress, as
+  Skyrim's sentence does to its player. A fine paid takes every player's stolen items too, as Skyrim's fine takes
+  its player's. Nobody escapes alone: the party is kept together, so an escape is the whole party's.
 
 Checked by: the same on every game `GameTests "[world][ownership]"`, `"[world][crime]"`, `HostAuthorityTests
 "[crime]"`, on the duo `guest-trespass-state`, `guest-theft-bounty-message`; R1 `GameTests "[crime][witness]"`,
 `"[theft-warning]"`, `"[crime][pickpocket]"`, `UnitTests "[CrimeRules]"`, on the duo
-`guest-hidden-theft-host-seen`, `guest-theft-aggro`, `guest-pickpockets-lucan`; R2 see dialogue's forced
-dialogue; R3 `GameTests "[party-aggro][crime]"` (the fine), on the duo `guest-guard-arrest-fine`,
-`guest-container-theft-and-fine`, where today the player who picks the line pays all of it; R4
+`guest-hidden-theft-host-seen`, `guest-theft-aggro`, `guest-pickpockets-lucan`; an arrest: see dialogue's forced
+dialogue; the fine `GameTests "[party-aggro][crime]"`, on the duo `guest-guard-arrest-fine`,
+`guest-container-theft-and-fine`, where today the player who picks the line pays all of it; R2
 `GameTests "[travel][crime]"`, on the duo `guest-guard-arrest-jail`, `guest-ivarstead-jail-mouse`. Nothing checks an
-assault charged, or what a sentence costs each player or an escape (R4: only the party arriving and leaving).
+assault charged, or what a sentence costs each player or an escape (R2: only the party arriving and leaving).
 
 ## Engine facts
 
@@ -61,8 +63,24 @@ stated in a note that does not say how. From `docs/re/systems/crime.md` and `ste
   its release spot in the same call (40656, 40661). The bounty is a map on the player, by crime faction (40641).
   *Read 2026-11-08 (IDA, 1.7.104, `player-travel.md`); the map read for its 1.7.104 offsets (`crime.md`, date not
   recorded).*
+- **E5. Steal warnings and confiscations take matching stolen stacks from `g_thePlayer` via
+  `InventoryChanges::Confiscate` 16120 and skip quest objects.** During a steal warning (`AIProcess::ProcStealWarning`
+  39673), the owner calls `16120` with its own form as the owner filter (`0x14023B35A`) to move every stack owned by
+  it from `g_thePlayer` back to itself (or its container) and frees the crime without reporting it. `16120` skips any
+  inventory list flagged as a quest object (`0x14023B327`). *`39673` and `16120`'s owner filter read (IDA, 1.7.104,
+  2026-11-13, `crime.md`, "The steal warning"); skipping quest-object lists (`0x14023B327`) stated in a comment in
+  `Code/sync/crime/CrimeService.cpp`, not said how.*
+- **E6. Lockpicking checks for witnesses repeatedly while the pick turns until the menu's `reported` flag is set.**
+  `LockpickingMenu::OpenMenu` 51959 stores the locked reference at `406271`; while picking,
+  `LockpickingMenu::CheckLockpickCrime` 51981 reads that target and, if it is owned and the player is detected
+  (`41408 > 0`), rolls perk entry 86 and on a catch calls `SetEscaping` (when jailed) or `TrespassAlarm`, sets the
+  menu's `reported` flag (`+0x121` on 1.7.104, `+0x10D` on 1.6.1170), and returns that flag. *`51959` and `406271`
+  read (IDA, 1.7.104, `lockpicking.md`, "The path", date not recorded); `51981` read (IDA, 1.7.104, 2026-11-29,
+  `agent-restore-1170.tsv` and `runtime-versions.md`); repeated calls while the pick turns stated in a comment in
+  `Code/sync/crime/HostCrime.cpp`, not said how.*
 
-Not listed: the two warnings Skyrim gives before a seen theft is charged (37556), the pickpocket roll (40654), a
-created item's owner being found among loaded actors (41382), a unique owner lost when a clone of it is deleted
-(24683), a faction write raising no event (37686, 37688, 37677) and the prompt's text (24716, `dialogue.md`). Those
-are Skyrim's own behaviour, the base, or constrain how a game is told, not what a player sees.
+Not listed: the two warnings Skyrim gives before a seen theft is charged (37556: the party's,
+[the party's](../party/the-partys.md) R6), the pickpocket roll (40654), a created item's owner being found among
+loaded actors (41382), a unique owner lost when a clone of it is deleted (24683), a faction write raising no event
+(37686, 37688, 37677) and the prompt's text (24716, `dialogue.md`). Those are Skyrim's own behaviour, the base, or
+constrain how a game is told, not what a player sees.

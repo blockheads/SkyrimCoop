@@ -1,93 +1,85 @@
 # Followers
 
-An NPC that follows the player, with several players: who may recruit, order, trade with and dismiss the party's
-followers and animals, whom each follows and where it goes. Skyrim as shipped has a place for one of each.
+An NPC that follows the player, when there are several players: who can recruit it, give it orders, trade with it
+and dismiss it, which player it follows and where it goes. Skyrim as shipped allows one follower and one animal.
 
 ## From the general rules
 
 What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
-- **Who the follower is, and how it is:** which NPC is the party's follower or its animal, whether it follows or was
-  told to wait, what it carries and what it wears. A joiner finds it so, and after the host's load it is as the save
-  has it ([arriving later](../general/arriving-later.md) R1).
-- **It is an NPC of the host's world** ([the same on every game](../general/same-on-every-game.md) R3, R4): a follower
-  the host had before the session is the party's, a guest brings none from its own game, and none goes home with a
-  guest.
-- **The follower places are the party's** ([the party's](../party/the-partys.md) R9): as many as the host's game
-  gives its one player (one follower and one animal as shipped, E3), filled by whoever Skyrim counts as its player's
-  follower (a hireling, a housecarl or a spouse once asked along). With no place free, a player who asks is answered
-  as Skyrim answers its player who has none free.
+- **The follower is the same on every game:** which NPC it is, whether it follows or waits, what it carries and
+  what it wears. A joiner finds it so, and after the host's load it is as the save has it
+  ([arriving later](../general/arriving-later.md) R1).
+- **It is an NPC of the host's world** ([the same on every game](../general/same-on-every-game.md) R3, R4): a
+  follower the host had before the session is the party's, and a guest brings none in from its own game and takes
+  none home. How many there can be is whatever the host's game allows (E3).
 - **Its hire fee is a party payment** ([a party payment](../party/party-payment.md) R4).
-- **Any player's asking is the player's** ([who the player is](../party/who-the-player-is.md) R1, R2, R5): the
-  recruiting line, or the press that takes a stray dog along, counts whichever player does it, one time
-  ([once](../general/once.md) R1).
-- **Whom it follows** ([which player](../party/which-player.md) R1 to R4): the claim is its recruiter's, or whoever's
-  R2 here makes it. With that player dead or gone it follows the nearest living player, else the host's, at once and
-  never nobody.
-- **It serves the player it follows as Skyrim's follower serves its player**
-  ([who the player is](../party/who-the-player-is.md) R5): it keeps up with that player, waits for it and sneaks when
-  it sneaks, not the host's player for being the host's.
-- **The party's fight is its fight** ([the party's](../party/the-partys.md) R7): an NPC that fights any player is an
-  enemy to it, whichever player it follows.
-- **Talking to it is the party's one conversation** ([dialogue](dialogue.md) R1 to R5): once it is the party's, every
-  player is offered a follower's lines.
-- **Its trade opens for the player who picked the line** ([each player's own](../party/each-players-own.md) R8), and
-  may wait for the host's game ([own game first](../general/own-game-first.md) R2).
-- **Its pack is a container like any other** ([items](items.md) R1, [each player's own](../party/each-players-own.md)
-  R3): any number of players are in it at once, as at a chest; what a player takes from it is that player's alone
-  and leaves the follower once; what one player gave it, another can take.
-- **Arriving, it is there at once and pushes nobody** ([movement](movement.md) R1,
-  [between players](../party/between-players.md) R5): a follower that lands on the players' spot is passed through
-  until it has stepped off.
+- **Any player can recruit** ([who the player is](../party/who-the-player-is.md) R1, R2): the recruiting line, or
+  activating a stray dog, works for whichever player does it, one time ([once](../general/once.md) R1).
+- **It treats the player it follows as Skyrim's follower treats its player**
+  ([who the player is](../party/who-the-player-is.md) R5): it keeps up with that player, waits for it and sneaks
+  when it sneaks. Which player that is, is R2 here.
+- **It fights the party's enemies** ([the party's](../party/the-partys.md) R7), and stays out of a fight between
+  two players ([between players](../party/between-players.md) R3).
+- **Every player is offered its dialogue lines,** in the party's one conversation ([dialogue](dialogue.md) R1 to
+  R5).
+- **Its trade menu opens for the player who picked the line** ([each player's own](../party/each-players-own.md)
+  R8), and may wait for the host's game ([own game first](../general/own-game-first.md) R2).
+- **Its inventory works like a chest** ([items](items.md) R1): several players can have it open at once, what a
+  player takes is that player's alone, and what one player gave it another can take.
+- **When it arrives it is there at once and pushes nobody** ([movement](movement.md) R1,
+  [between players](../party/between-players.md) R5): if it lands on the players' spot, they pass through each
+  other until it has stepped off.
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/). Each holds for
-every follower and animal the party has, by itself: none counts them, and none depends on there being one.
+every follower and animal the party has, however many that is.
 
-- **R1. A follower is every player's to command.** Any player may talk to it, tell it to wait or to follow, trade
-  with it and send it home, whoever recruited it and whomever it follows. Nobody needs another player's leave. Sent
-  home by any player, it is dismissed for the whole party.
-- **R2. It follows the player who last told it to.** Recruiting it or telling it to follow makes it that player's.
-  Nothing else does: not a trade, an errand or another player's order to wait. Told to wait, it follows nobody until
-  a player tells it to follow. Each follower and each animal has its own player.
-- **R3. It is its player's again when that player is back.** While its player is dead or away it only follows
-  someone else: it is not dismissed, asked again or paid again. When that player stands up or joins again it follows
-  that player unasked, unless another player told it to follow meanwhile. A save keeps whose it is, for a player
-  who was away when the save was made too.
-- **R4. It goes where the party goes.** Whichever player led the travel and whichever it follows, it comes along as
-  Skyrim brings its player's follower, and is afterwards the same follower of the same player, with no second
-  recruiting. Told to wait, it stays behind, as in Skyrim.
+- **R1. The follower is the party's.** Any player can recruit it, talk to it, tell it to wait or to follow, trade
+  with it or dismiss it, and no player needs another's permission. Dismissed by one player, it is dismissed for
+  all.
+- **R2. Which player it follows is picked from one priority list** ([which player](../party/which-player.md) R1 to
+  R4), the first that applies:
+  1. the player who last told it to follow (recruiting it counts);
+  2. another living player: the nearest or the host's, in either order.
+- **R3. Following someone else for a while changes nothing else.** It is not dismissed, and nobody has to recruit
+  or pay it again. A save keeps who last told it to follow, also for a player who was not in the session when the
+  save was made.
+- **R4. It travels with the party.** Whichever player led the travel and whichever it follows, it comes along the
+  way Skyrim brings its player's follower, and afterwards follows the same player as before, with no second
+  recruiting. One told to wait stays behind, as in Skyrim.
 
-Out of scope for now: a companion Skyrim does not keep in a follower's place (a quest's escort or helper). It
-is not a follower of the party's and nobody has a claim on it: whom it goes with is
-[which player](../party/which-player.md) R2's, and today it is the host's player. Also a follower when two players
-fight each other ([between players](../party/between-players.md)), and a summon or a raised body ([magic](magic.md)
-R2).
+Out of scope for now:
 
-Checked by: who the follower is `GameTests "[followers][actors]"` (the host's own follower kept at hosting, a guest's
-saved one not made a second), `"[followers][items]"`; any player's asking `GameTests "[dialogue][followers]"`,
-`"[followers][actors]"` (the dog's press reaches the host's game once), `HostAuthorityTests "[followers]"`, on the duo
-`follower-guest-recruits`, `follower-dog`, `follower-hireling` (where today the hirer pays the whole fee); whom it
-follows meanwhile `UnitTests "[followers]"`, `HostAuthorityTests "[followers]"`, `GameTests
-"[followers][death][join]"`, on the duo `follower-anchor-dies`, all of which have today's order, not the ladder's: the
-host's player while it stands, the nearest living player only when the host's is down; the trade's menu and the pack
-`GameTests "[followers][items]"` (the picker's menu alone, the item taken once); landing on a spot `UnitTests
-"[arrival-stack]"`, `GameTests "[travel]"` (the follower's flow), on the duo `follower-lands-on-guest`. R1 `GameTests
-"[followers][items]"` (a player it does not follow trades with it), `HostAuthorityTests "[followers]"`, on the duo
-`follower-switches-anchor` (the host tells a guest's follower to wait). R2 `UnitTests "[followers]"`,
-`HostAuthorityTests "[followers]"` (a trade changes nothing, waiting, the animal's own player), `GameTests
-"[followers][items]"`, on the duo `follower-switches-anchor`. R3 `UnitTests "[followers]"` (the return, an order
-meanwhile, the save), `HostAuthorityTests "[followers]"`, `GameTests "[followers][death][join]"`, on the duo
-`follower-anchor-dies`, `follower-anchor-saved`, `follower-placed-anchor-saved`, `save-load-gate`. R4 on the duo only:
+- An NPC that walks with the player without being its follower (a quest's escort or helper). No player has a claim
+  on it, so [which player](../party/which-player.md) R2 picks whom it goes with; today that is the host's player.
+- A summon or a raised body ([magic](magic.md) R2).
+
+Checked by: who the follower is `GameTests "[followers][actors]"` (the host's own follower kept at hosting, a
+guest's saved one not made a second), `"[followers][items]"`; any player's asking `GameTests
+"[dialogue][followers]"`, `"[followers][actors]"` (the dog's press reaches the host's game once),
+`HostAuthorityTests "[followers]"`, on the duo `follower-guest-recruits`, `follower-dog`, `follower-hireling` (where
+today the hirer pays the whole fee); whom it follows while its player is dead or away (R2) `UnitTests
+"[followers]"`, `HostAuthorityTests "[followers]"`, `GameTests "[followers][death][join]"`, on the duo
+`follower-anchor-dies`, all of which have today's order, not the ladder's: the host's player while it stands, the
+nearest living player only when the host's is down; the trade's menu and the pack `GameTests "[followers][items]"`
+(the picker's menu alone, the item taken once); landing on a spot `UnitTests "[arrival-stack]"`, `GameTests
+"[travel]"` (the follower's flow), on the duo `follower-lands-on-guest`. R1 `GameTests "[followers][items]"` (a
+player it does not follow trades with it), `HostAuthorityTests "[followers]"`, on the duo `follower-switches-anchor`
+(the host tells a guest's follower to wait). R2 `UnitTests "[followers]"`, `HostAuthorityTests "[followers]"` (a
+trade changes nothing, waiting, the animal's own player), `GameTests "[followers][items]"`, on the duo
+`follower-switches-anchor`. The return and an order meanwhile (R2), and the save (R3) `UnitTests "[followers]"`,
+`HostAuthorityTests "[followers]"`, `GameTests "[followers][death][join]"`, on the duo `follower-anchor-dies`,
+`follower-anchor-saved`, `follower-placed-anchor-saved`, `save-load-gate`. R4 on the duo only:
 `follower-travels-with-anchor`, `follower-lands-on-guest`.
 
-Nothing checks: a player asking with no place free, more than one follower at once (a mod that adds places), a spouse
-or a housecarl, or the fee split among the players; the nearest player before the host's; anything with a third player
-on the duo; a dismissal by a player it does not follow, or an errand ("I need you to do something") from anyone (R1);
-a follower sneaking with a guest, or whom it fights for; a fast travel, a carriage, a script's move or a follower told
-to wait when the party travels, and no fast test has a follower travel (R4).
-Open in `docs/bugs.md`: after a load door the follower was once not following its player within 15 s (1 of 5 runs of
+Nothing checks: a player asking when the party already has a follower, more than one follower at once (a mod that
+allows more), a spouse or a housecarl, or the fee split among the players; the nearest player before the host's;
+anything with a third player on the duo; a dismissal by a player it does not follow, or an errand ("I need you to do
+something") from anyone (R1); a follower sneaking with a guest, or whom it fights for; a fast travel, a carriage, a
+script's move or a follower told to wait when the party travels, and no fast test has a follower travel (R4). Open
+in `docs/bugs.md`: after a load door the follower was once not following its player within 15 s (1 of 5 runs of
 `follower-travels-with-anchor`).
 
 ## Engine facts
@@ -96,8 +88,7 @@ Each says how it is known: **read** (the function's code in IDA, with the date),
 stated in a note that does not say how.
 
 - **E1. Skyrim's follower package names its game's player, and a follow keeps the target it started with.**
-  `PlayerFollowerPackage` (5C84B) stores a reference to the player
-  ([who the player is](../party/who-the-player-is.md)'s E7). The follow procedure resolves it as it starts
+  `PlayerFollowerPackage` (5C84B) stores a reference to the player. The follow procedure resolves it as it starts
   (27770 through `PackageTarget::resolve` 29846, in 0x14046EAD0) and stores it; its update (28640) copies the stored
   target every time, with no new resolve. *Read (IDA, 1.7.104, 2026-11-04, `followers.md`).*
 - **E2. A follow that lost its target is not started again by itself.** The update ends the procedure when its target
@@ -130,7 +121,5 @@ Not listed, said in other files: where Skyrim itself places followers around a l
 ([movement](movement.md)'s E8); an actor on a player's spot pushing it off
 ([between players](../party/between-players.md)'s E5); a teammate left out of the stealth eye and not loud to walk
 into ([stealth](stealth.md)'s E2, [between players](../party/between-players.md)'s E4); an item menu not told of
-changes made outside it ([items](items.md)'s E8); the party's one map marker
-([the party's](../party/the-partys.md)'s E7). Left out as not read: how Skyrim refuses its player a second follower,
-whom a teammate fights for, and how the map and the compass draw a marker (`MapMenu::RefreshMarkers` 53111 and
-`Compass::Update` 51668 are only named in `docs/re/ENGINE_REFERENCE.md`).
+changes made outside it ([items](items.md)'s E8). Left out as not read: how Skyrim refuses its player a second
+follower, and whom a teammate fights for.

@@ -6,16 +6,21 @@ What a dead player does until it is back.
 
 What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
-- **Nothing of its own:** whom a dead player watches is that player's alone.
+- **Whom a dead player watches is that player's alone:** its own screen
+  ([each player's own](../party/each-players-own.md) R8). Nothing of it is the same on every game.
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A dead player watches a living one,** from outside: first the nearest
-  ([which player](../party/which-player.md)), and it can switch among the living players.
-- **R2. It acts on nothing.** Nothing it presses moves its character or changes the world.
+- **R1. A dead player watches a living one,** from outside: first any of them
+  ([which player](../party/which-player.md) R2), and it can switch among the living players.
+- **R2. It acts on nothing.** Nothing it presses moves its character or changes the world. Its menus are as
+  Skyrim leaves them to a dead player: only the Journal opens (E1). It can still read the chat and type to the
+  party ([tools](tools.md) R1).
 - **R3. It goes where the party goes,** and stays dead on the way.
+- **R4. It is told where it stands,** on its own screen: that it has fallen, that the party is still fighting, how
+  long until it is back, and, when the party is wiped, that the host picks a save ([respawn](respawn.md) R1, R3).
 
 Checked by: `GameTests "[death]"`, `"[travel][death]"`, on the duo `death-spectate-host`, `death-spectate-guest`,
 `spectator-watches-kill-move`.

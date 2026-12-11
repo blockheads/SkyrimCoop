@@ -14,7 +14,7 @@ What the [general rules](../general/) and [the party](../party/) already say tha
   there.
 - **A hit is one hit** ([once](../general/once.md)): the victim loses one hit's damage, reacts once (a stagger, a
   recoil) and its scripts hear one hit, from the actor who struck.
-- **Every player is in combat while any is** ([the party's](../party/the-partys.md) R7).
+- **The party is in a fight while any player is** ([the party's](../party/the-partys.md) R7).
 
 ## Requirements
 
@@ -23,7 +23,7 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R1. An NPC goes for the player who hurt it most.** That is its claim in [which player](../party/which-player.md);
   where no player has hurt it, the ladder there gives the nearest.
 - **R2. A player in combat sees it as Skyrim shows it:** on the compass the red dot of each enemy that is after it,
-  the music, no waiting or fast travel.
+  the music, no waiting or fast travel, and the health bar of what it strikes, at once.
 
 Checked by: a blow as its player saw it `UnitTests "[HitRules]"`, `GameTests "[combat]"`, on the duo
 `client-melee-kill-credit`, `flames-client-hits-host-npc`; a hit is one hit `GameTests "[friendly-fire]"`,
@@ -60,6 +60,11 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   Measured (`guest-trips-platform-guard`): a guard a script set on one player never took the other beside it.* The
   grudges Skyrim keeps for "the player" (a crime, `kAngryWithPlayer`, an enemy faction) are on a game's own player.
   *Stated in `combat-targets.md`, not said how.*
+  The friendly-hit allowance (`iFriendHitNonCombatAllowed` 370673, `iFriendHitCombatAllowed` 370670,
+  `iAllyHitNonCombatAllowed` 370679, `iAllyHitCombatAllowed` 370676) and escalation to `kAngryWithPlayer` (37463) in
+  `fUnk_Attacked` 38626 apply only to hits from this game's player; an ally or friend ignores hits from any other
+  allied actor. *`kAngryWithPlayer` (37463) read (IDA, 1.7.104, 2026-11-17, `combat-targets.md`); the friendly-hit
+  tolerance in `38626` stated in a comment in `Code/hooks/Bridges/SkyrimBridgeCombat.cpp`, not said how.*
 - **E6. A player's combat state is counted from the combat groups that list it.** `PlayerCharacter::UpdateInCombat`
   41238 sets the player's flag while any group has it among its targets (41261) or its own group has targets; any
   other actor's `IsInCombat` 38562 asks its combat controller. The compass's red dots are the members of those same
@@ -74,11 +79,16 @@ Each says how it is known: **read** (the function's code in IDA, with the date) 
   out (38469 reads it), and restoring damage heals no further than the two together. *Stated in
   `fortified-copy-pools.md`, the query checked against CommonLibSSE-NG, not said read. Measured 2026-10-30: one NPC's
   magicka 205 on one game and 175 on the other, permanent 175 on both.*
-- **E9. Skill experience is worked out inside the player's own game.** A use passes
-  `PlayerCharacter::AddSkillExperience` 40488 into `PlayerSkills::AdvanceSkill` 41561, which applies that player's
-  use multipliers and perks (entry point 22); trainers and books (41562) do not pass 40488. *Read 2026-10-19 (IDA,
-  1.6.1170, `experience.md`).*
+- **E9. `CombatManager` grows its groups array under `StartCombat`'s spinlock, and warping an actor stops its fight.**
+  `Actor::StartCombat` 38561 holds spinlock `403935` around `CombatManager::StartCombatGroup` 46873, `JoinCombatGroup`
+  46874, and storing the actor's combat controller; the combat job grows the manager's groups array in `46899` without
+  taking the manager's `+0x18` lock, and group IDs are reused array slots. Moving an actor through `MoveTo_Impl` 56626
+  calls `Actor::WarpTo` 37313 with `resetAI = 1`, which queues task 43 (36960) to call `Actor::StopCombat` 38566 and
+  free the actor's combat controller on the task pool. *`403935` and `46899` read (IDA, 1.7.104, `combat-targets.md`,
+  "Rules from the PR #130 review", date not recorded); `56626`, `37313`, `36960`, and `38566` read (IDA, 1.7.104,
+  2026-12-05, `combat-targets.md`, "Foes left behind, and a warp") and the stop measured 31 ms after the move.*
 
-Not listed: how an NPC closes on its target and starts a swing (0x140882350, 49170), what makes an actor read as
-fleeing (37577), an essential NPC's recovery, and a moved actor's fight being stopped (37313). Those are Skyrim's own
+Not listed, said in another file: skill experience worked out inside the player's own game ([the
+party's](../party/the-partys.md)'s E3). Not listed: how an NPC closes on its target and starts a swing (0x140882350,
+49170), what makes an actor read as fleeing (37577), and an essential NPC's recovery. Those are Skyrim's own
 behaviour, the base, or constrain how a game is told, not what a player sees.

@@ -32,7 +32,7 @@ A requirement goes in the first layer it fits.
 - [once.md](general/once.md): what happens, happens once.
 - [own-game-first.md](general/own-game-first.md): a player's own actions answer at once; in doubt the player is
   trusted.
-- [close-enough.md](general/close-enough.md): alike within 5 units, smoothly, a poor connection only makes it later.
+- [close-enough.md](general/close-enough.md): alike to the eye, smoothly, a poor connection only makes it later.
 
 ### The party
 
@@ -64,17 +64,19 @@ Status: `done`, `todo`.
 - [world.md](features/world.md): quests, scripts, the world's objects. `done`
 - [dialogue.md](features/dialogue.md): talking to NPCs. `done`
 - [head-tracking.md](features/head-tracking.md): where an actor looks. `done`
-- [travel.md](features/travel.md): load doors, fast travel, the party kept together, time, waiting, menus. `done`
+- [travel.md](features/travel.md): load doors, fast travel, the party kept together, where an arriver is put. `done`
+- [time.md](features/time.md): the clock, the weather, waiting and sleeping, menus, time slowed. `done`
 - [mounts.md](features/mounts.md): riding, a second rider. `done`
 - [followers.md](features/followers.md): the party's follower. `done`
-- [tools.md](features/tools.md): chat, the party's list, commands, shared settings, the console, map markers. `done`
+- [tools.md](features/tools.md): chat, the party's list, map markers, the difficulty; dev tools best effort. `done`
 
 ## A file
 
 No file says how the mod is built today: no decisions, no messages, no faults of the current design. A file has to
 read the same after a rewrite.
 
-A general or party file has **Requirements** (R) and what checks them.
+A general or party file has **Requirements** (R), what checks them, its **Engine facts** (E) and its **Open
+questions**, as parts 2 to 5 below.
 
 A file or a requirement marked **new** is wanted and not in today's mod: nothing checks it, and the rewrite adds it.
 
@@ -82,14 +84,15 @@ A feature file has up to five parts:
 
 1. **From the general rules.** The list of what the general rules and the party already say that applies to this
    feature, each with a pointer to the rule. Said there, not again here.
-2. **Requirements (R).** Only what this feature adds beyond the general rules and the party.
+2. **Requirements (R).** Only what this feature adds beyond the general rules and the party. A requirement that
+   only repeats or points at another file's is a line of part 1 instead; a feature may have none of its own.
 3. **Checked by.** The fast tests' tags and the duo scenarios, by name only, for the list and for each R. A duo
    scenario alone is a baseline, not proof; what nothing checks is said.
 4. **Engine facts (E).** What Skyrim does that no design can change, each with its function id and how it is
    known: **read** (the code in IDA, with the date) or **measured** (seen on the duo). A sentence with "cannot" or
    "has to" in it is a conclusion of ours and does not belong, unless the code read says so.
-5. **Open questions.** What the sources do not settle and a person has to decide. Answered ones are written into
-   the requirements and removed.
+5. **Open questions.** What the sources do not settle and a person has to decide, each asked once, in the file
+   whose requirement the answer changes. Answered ones are written into the requirements and removed.
 
 ## How a file is extracted
 

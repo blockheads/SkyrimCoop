@@ -10,6 +10,9 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **What every container, body, merchant and NPC holds,** item for item, whoever changed it; where Skyrim rolls what
   is there (leveled loot), the host's roll.
 - **Loose items in the world:** one dropped is one item on every game; picked up, it is gone from all.
+- **An item moves once** ([once](../general/once.md)): taken, stored, dropped, given, sold, bought or stolen, it
+  leaves one holder and arrives at one other, none made or lost on the way. An item made or used up (forged,
+  brewed, a potion drunk, an arrow shot) is so once, in its maker's or user's own inventory.
 - **What an item is:** tempered, enchanted, charged, poisoned, named, stolen.
 - **Of two players reaching for one item, one gets it** and the other nothing
   ([own game first](../general/own-game-first.md) R4).
@@ -72,9 +75,48 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   faction's chest's and its owned containers' lists (13770, 16135), and a sale goes to that chest when there is one
   (50951). *Read 2026-11-22 and 2026-12-04 (IDA, 1.7.104, `item-menus.md`). Measured
   (`guest-loot-menu-follows-corpse`: "Clothes" listed twice, held once).*
+  Because `ContainerMenu` (51126), `BarterMenu` (50945), and `InventoryMenu` (51848) alias live `ExtraDataList*`
+  pointers via `InventoryChanges::GetInventoryItemAt` (16106), freeing or merging a listed `ExtraDataList`
+  (`InventoryChanges::RemoveItem` 16059, `UnequipWornList` 16067 under `38934`) while the menu is open leaves dangling
+  pointers that crash on hover (`51130`) or take (`51132`) inside `GetExtraData` (12329). An inventory update naming a
+  form (`SendInventoryUpdateMessage` 52849 with a non-null form) only adds that form to the menu's changed set; the
+  next null-form update runs a partial rebuild (`51146` / `50960`) for only that set and empties it, so a full rebuild
+  (`51144` / `50959`) runs only when the changed set is empty (requiring a second null-form update if it was not).
+  *Read (IDA, 1.7.104, 2026-11-22 and 2026-11-23, `item-menus.md`, "How ContainerMenu lists and reads items" and "The
+  crashes"). Measured 2026-11-22 (two guest crashes on hover/take in `GetExtraData` 12329 on Windows); double `52849`
+  also noted in `Code/hooks/Bridges/ContainerItems.cpp` from Skyrim Souls RE's `ItemMenuUpdater`.*
 - **E9. Gold is an item, paid out of the inventory that pays.** Gold001 (form 0xF) is counted in each actor's
   inventory; `TrainingMenu::Train` 52667 checks the player's count (37527) and pays through 37511 and
   `InventoryChanges::PayGold` 16117, a removal with the trainer as target. *Read 2026-12-02 (IDA, 1.7.104).*
+- **E10. Removing a worn stack from an actor with no `AIProcess` can use and free its `ExtraDataList` twice.** When
+  `InventoryChanges::RemoveItem` (16059) removes a worn stack from an actor without an `AIProcess` (such as a disabled
+  actor during `TESObjectREFR::Enable` 19800 → `ResetInventory` 37322 before its new process is built), it calls
+  `UnequipForRemove` (19694) → `Actor::UnequipItem` (37975) → `InventoryChanges::UnequipWornList` (16067), which frees
+  the `ExtraDataList` if unwearing leaves it empty or merges it into an identical list on the same entry. Unlike
+  `ActorEquipManager::UnequipObject` (38901), `19694` always returns `1`, which `16059` treats as the list surviving
+  and passes the freed pointer into a nested `16059` call, causing a use-after-free and double free. *Read (IDA,
+  1.7.104, 2026-11-22, `inventory-changes.md`, "A worn item removed from an actor with no process: the list freed
+  twice"). Measured 2026-11-22 (`guest-ivarstead-fine-mouse-sweep` and `held_copy_shown_again_frees_no_list_twice`
+  with heap history and quarantine).*
+- **E11. Unequipping an item that is being removed retries until it succeeds.** When Skyrim removes a worn item and
+  calls `ActorEquipManager::UnequipObject`'s worker (38934), a refused unequip causes the engine to retry
+  indefinitely. *Stated in a comment in `Code/hooks/Copy/Equipment.cpp`, not said how.*
+- **E12. Not all inventory additions and removals go through `Actor::AddObjectToContainer` (37525) or
+  `TESObjectREFR::RemoveItem` (19689).** Papyrus `Actor.EquipItem` (54661) adds an unheld item directly through
+  `InventoryChanges::AddListFrom` (16053) and queues an equip via `ActorEquipManager::EquipObject` (38894); console
+  `AddItem` (22000) on non-actors and alchemy crafting (51354) add directly through `TESObjectREFR` 19688. Gold
+  payments such as training (`TrainingMenu::Train` 52667 → `TESObjectREFR::PayGoldToContainer` 37511 →
+  `InventoryChanges::PayGold` 16117) and soul-trapped gems remove items directly through
+  `InventoryChanges::RemoveItem` (16059). *Read (IDA, 1.7.104, 2026-11-23 and 2026-12-02, `inventory-changes.md`, "A
+  script's EquipItem" and "Gold: income shared, a spend its spender's"; `console.md` for `22000`/`19688`); alchemy
+  crafting (`51354`) and soul-trapped gems stated in comments in `Code/hooks/ActorHooks/Item.cpp` and
+  `Code/hooks/ReferenceHooks/Item.cpp`, not said how.*
+- **E13. Runtime-created potions and enchantments are destroyed once nothing holds them.** Created forms (`0xFF...`)
+  managed by `BGSCreatedObjectManager` are reference-counted; when a created potion or enchantment reaches count 0,
+  `BGSCreatedObjectManager::DecrementRef` queues it for destruction through `GarbageCollector::DestroyForm` (36460),
+  after which its form id is no longer valid and may be reused. *Read (IDA, 1.7.104, 2026-11-28,
+  `2026-11-12-guest-gc-deletes-null-vtable.md`); invalidation and reuse also stated in a comment in
+  `Code/sync/core/RecipeBook.cpp`.*
 
 Not listed: a dying actor's weapon becoming an item (37320: death's E5); that an arrow can stay in what it hit
 (stated in `docs/bugs.md`, seen 2026-12-08 in 1 of 3 runs, its function not found); a script's `AddItem` running

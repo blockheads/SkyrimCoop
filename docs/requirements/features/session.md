@@ -7,25 +7,48 @@ come back, and follow its saves and loads.
 
 What the [general rules](../general/) and [the party](../party/) already say that applies here:
 
-- **Who is in the party:** every game shows it, and says when a player joins or leaves.
+- **Who is in the party:** the same on every game. Where it is shown, and how a join or a leave is said, is
+  [tools](tools.md) R2 and R3.
 
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
 - **R1. A Steam invite is all it takes.** A player in their own game can invite friends at any moment; a friend who
-  accepts is brought in, from the main menu or out of a game of their own, with no address or setup.
-- **R2. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along.
-  Coming back, it is as it was when it left; when the host loads a save, it is as that save has it.
-- **R3. Saving and loading are the host's.** A guest's own save or load does nothing and says why. The host's save
-  keeps the whole party; when the host loads, every guest goes along without joining again.
+  accepts is brought in, from the main menu or out of a game of their own, with no address or setup. A host playing
+  alone who accepts an invite leaves its own session to join; one with guests in its game is told to end it first.
+  While the host's game cannot save, a join waits and says why.
+- **R2. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along: on
+  joining it picks a character the host's save keeps for it, one of its own, or a new one, and backing out leaves its
+  own game as it was. A character that has played elsewhere since comes as it is now: the newer record wins. Its timed
+  effects and cooldowns run on only while it plays. Coming back, it is as it was when it left, and it stands beside
+  the party like any joiner ([travel](travel.md) R3; **new**: today it comes back where it left). However the session
+  ended for it (its own crash, a lost connection, the host quitting without saving), it loses at most the last moments
+  of play. When the host loads a save, it is as that save has it; a save from before it joined does not have it, and
+  then it keeps the character it plays.
+- **R3. Saving and loading are the host's.** A guest's own save or load does nothing and says why (its autosaves say
+  so once). The host's Load menu lists only the saves of the playthrough the session is in, and a load that fails
+  leaves the party playing and says so. The host's save keeps the whole party; when the host loads, every guest goes
+  along without joining again.
 - **R4. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection): its
   character is gone from every game, whatever it was doing with others ends, what it held is free, and the others
   carry on. The leaver's own game is as it was before the session.
-- **R5. The host leaving ends the session,** and every guest is told why. A connection that drops and comes back
-  within moments is not a leave.
-- **R6. A join that cannot happen says why,** in words the joiner can act on (another version, other mods, a full
-  party, a host that cannot be reached). A game that was refused affects nothing in the host's game.
+- **R5. The host leaving ends the session,** and every guest is told why.
+- **R6. A join that cannot happen says why,** in words the joiner can act on (another version, other mods, a party as
+  large as Steam's lobby allows, a host that cannot be reached). The host is told too. A game that was refused affects
+  nothing in the host's game.
+- **R7. A dropped connection is shown first, and is a leave only after a while.** **New.**
+  - *While a guest's connection is down,* the party's list marks that player as reconnecting on every other game,
+    and its character stands where it was: it does not move and cannot be hurt.
+  - *The guest's own game* says the connection is lost and that it is trying again. It is not thrown out at once.
+  - *Back within the grace time* (30 seconds), it plays on where it stood: no join, and nothing said in the chat.
+  - *Past the grace time* it is a leave (R4): the chat says the player lost its connection, and its own game says
+    why and is as it was before the session.
+  - *Coming back after that* is a join like any other (R1, R2).
+
+Accepted: the host's game may hitch while someone joins, and a guest's while the host saves.
+
+Out of scope for now: keeping someone out other than by not inviting them (a kick, a limit, a password).
 
 Checked by: the same on every game on the duo `party-panel`; arriving later `GameTests "[join][save-sync]"`,
 `"[join-placement]"`, on the duo `guest-brings-character-into-hosts-world`, `late-join-gets-quests`,
@@ -34,9 +57,11 @@ Checked by: the same on every game on the duo `party-panel`; arriving later `Gam
 `"[records][potions]"`, `"[join][pick]"`, `"[join][creation]"`, on the duo `guest-makes-character-then-joins`,
 `guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3 `GameTests "[load]"`, `"[save]"`, on the duo
 `guest-cannot-save`, `guest-cannot-load`, `host-quickloads-party`, `host-menu-loads-party`; R4 `GameTests
-"[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`; R5
-`GameTests "[session]"`, no duo scenario; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
-`join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R4 for a game that crashed or was closed.
+"[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`;
+R5 `GameTests "[session]"`, no duo scenario; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
+`join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R4 for a game that crashed or was closed,
+a save from before a guest joined (R2), or R7 (not built). Today a returning player stands where it left (`GameTests
+"[join][join-placement]"`), not beside the party (R2).
 
 ## Engine facts
 
@@ -45,6 +70,12 @@ From `docs/re/systems/save-game.md` unless another file is named.
 
 - **E1. Every save is one function.** `BGSSaveLoadManager::Save_Impl` 35727 is called by the console, the Journal,
   the autosaves and the quicksave key, and none of them reads its result. *Read (IDA, 1.6.1170, 2026-10-23).*
+  Device-2 saves (console and Journal) serialize synchronously on the calling thread and freeze the Papyrus VM
+  (`FreezeAndWait` 54015 -> 53958 -> `IsCompletelyFrozen` 104770), while `Console::RunQueuedCommands` 442673 runs in
+  `Main::Update` 36564 after the actor and VM job stages have started. Running a device-2 save while a VM worker is
+  active in 104767 deadlocks on `SkyrimVM::frozenLock` and `frozenStacksLock` (via 53922 and 104770). *Read (IDA,
+  1.6.1170, 2026-10-29, `docs/re/crashes/2026-10-29-synchronous-save-phase.md`, "Native lock cycle"); measured
+  2026-10-29 (startup `save` hung the main loop for 10 s, confirmed by watchdog stacks).*
 - **E2. Skyrim refuses a save at some moments.** `CanSaveGame` 35734 is false while the player is dying or dead, in
   VATS, getting on or off a mount, in a synchronized animation or in an animated, transition or furniture camera;
   35727 also asks `UI::IsSavingAllowed` 82077, which wants every open menu to allow saving. *Read (IDA, 2026-12-04 and
@@ -69,19 +100,10 @@ From `docs/re/systems/save-game.md` unless another file is named.
 - **E7. SKSE's loader starts the game without Steam's launch arguments.** An invite accepted with the game closed
   gives Steam's `+connect_lobby`; the loader's `CreateProcess` passes a null command line, so the game never has it.
   *Measured (the two-accounts closed-game test, `character-start.md`; date not recorded).*
+- **E8. The Journal starts its loading fade before calling `BGSSaveLoadManager::Load_Impl` 35728.** When `Load_Impl`
+  35728 returns false on a Journal load, `Fader Menu` and `Journal Menu` stay open until both are hidden. *Stated in a
+  comment in `Code/hooks/SaveLoadManagerHooks.cpp`, not said how.*
 
 Not listed: how the Load menu builds its rows (52892, 35743), the save file's compression (109333, 109334) and what
 closing the window does to the renderer (`game-window.md`). The first two constrain how a save is listed or carried,
 not what a player sees; the third is a crash's cause, not a limit on a choice.
-
-## Open questions
-
-- **A session that ends without a clean leave** (a guest's crash, the host quitting without saving): how much of a
-  character's last minutes may be lost?
-- **A host's load of a save from before a guest joined:** does that guest keep the character it plays, or start a
-  new one?
-- **The host leaving:** must it end the session, or may guests carry on from the host's world as it was?
-- **How long, how smooth:** may the host's game hitch while someone joins, or a guest's while the host saves?
-- **Where a returning player stands:** where it left, as today (`GameTests "[join][join-placement]"`), or beside
-  the party like a first-time joiner?
-- **Keeping someone out:** is an invite the only gate wanted (no kick, no limit, no password)?

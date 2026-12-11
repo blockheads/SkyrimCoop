@@ -13,38 +13,47 @@ To the world, the party is one player. These are shared; whatever is not listed 
   Skyrim runs for one player's own body (its vampirism, its beast form).
 - **R2. What the story grants.** Skill experience, skill levels, perk points, a perk given or taken back, a lasting
   change to a value (carry weight), a title or a place in a faction, a spouse: every player gets it, once each,
-  whoever earned it. Each player's experience is worked out for its own character, with its own perks and bonuses.
+  whoever earned it. Each player's experience is worked out for its own character, with its own perks and bonuses. A
+  reward Skyrim scales by level is rolled at the host's player's level. A cure the story gives (vampirism's,
+  lycanthropy's) cures every player. A player who joins later or was away gets, once, what was handed out meanwhile:
+  a reward's levels and perks, a key, a gift, gold (R4, R5). **New:** today a joiner gets only the items a quest
+  holds.
 - **R3. The Dragonborn's.** A word of power one player learns, at a wall or taught by the story, every player
   knows; a word the story unlocks is unlocked for all. A dragon's soul goes to every player, whoever killed the
   dragon. A spell or power the story gives, every player has, and loses when the story takes it back. Spending
   a soul is [each player's own](each-players-own.md) (R4).
 - **R4. What the story holds or hands out.** An item a quest holds (the Golden Claw) is one item that every player
-  carries: stored, sold, dropped, improved or taken by the story, it is so for all, and its quest follows it
-  whoever handles it. A key, or an item the story gives its player or dresses it in, every player gets as its
-  own, a key only if it has none. An item a player dropped that a quest then takes stays that player's.
-- **R5. Gold the world gives.** Gold a player finds, is paid or is rewarded, every player gains: the same amount,
-  once.
-- **R6. Crime.** One bounty per hold for all players: a crime by any player raises it, and every game says so.
-  Whoever holds that crime against the player (the hold's guards, the victim, a witness) holds it against every
-  player. Paid, served or pardoned, it is cleared for all. An NPC's friendship is the party's too:
-  what a friend allows one player (its items, its bed) it allows every player.
+  carries: stored, sold, dropped, improved or taken by the story, it is so for all, and its quest follows it whoever
+  handles it. A player can tell it from its own items (a mark on its name). A key, or an item the story gives its
+  player or dresses it in, every player gets as its own, a key only if it has none. An item a player dropped that a
+  quest then takes stays that player's. A quest that counts items (bring ten of something) counts every player's
+  together, and its hand-in takes them from the players as a [party payment](party-payment.md) takes gold (**new**,
+  with the party payment).
+- **R5. Gold the world gives.** Gold a player finds, loots or is rewarded, every player gains: the same amount,
+  once. A sale pays the seller alone, and gold passed from one player to another only moves
+  ([each player's own](each-players-own.md) R4).
+- **R6. Crime.** One bounty per hold for all players: a crime by any player raises it, and every game says so. The
+  warnings Skyrim gives before a seen theft is charged are the party's: two for all, not two each. Whoever holds
+  that crime against the player (the hold's guards, the victim, a witness) holds it against every player. Paid,
+  served or pardoned, it is cleared for all. An NPC's friendship is the party's too: what a friend allows one player
+  (its items, its bed) it allows every player.
 - **R7. A fight.** An NPC that fights one player is every player's enemy, whatever began it (a blow, a crime, a
-  script), until it leaves the fight. While any player is in a fight, every player is in combat. The kill itself is
+  script), until it leaves the fight. While any player is in a fight the party is in one: nobody waits, fast travels or
+  comes back from death ([respawn](../features/respawn.md) R1). The kill itself is
   the killer's ([each player's own](each-players-own.md)); what counts kills (a quest's "kill N") counts the one
-  kill once, to the credit of every player who fought.
+  kill once, to the credit of every player.
 - **R8. What a player buys or rents** (a house, a room, a horse) is every player's to use: each sleeps in the bed,
   takes from the house's chests and rides the horse, and none of it is a crime. A house, a horse and a room's rent are
-  paid for as a [party payment](party-payment.md).
-- **R9. What Skyrim limits its player to, the party shares.** The party has the follower places the host's game gives
-  its one player, between them and not that many each: one follower and one animal in Skyrim as shipped, more where a
-  mod gives the player more. The number is the game's; nothing here sets one. Each follower follows the player who
-  recruited it, or who last told it to follow ([followers](../features/followers.md) R2); because the places are the
-  party's, a hire fee is a [party payment](party-payment.md). One marker on the map: set, moved or removed by any
-  player, for all.
+  paid for as a [party payment](party-payment.md) (**new**).
+- **R9. The followers and the map's marker.** A follower is the party's, not one player's: any player commands it,
+  and which player it follows is picked from a list ([followers](../features/followers.md) R1, R2). Its hire fee is
+  a [party payment](party-payment.md) (**new**). The map is the party's: a place one player discovers is on every
+  player's map, to fast travel to (**new**), and the one custom marker is set, moved or removed by any player, for all.
 - **R10. A scene or a cutscene.** What the story takes from its player (the controls, the camera, a fade, a shake,
   the music) it takes from every player, wherever they are, and gives back when it ends. Of two at once, each
-  gives back only what it took. Unless it is one player's own moment (a lever it pulled, its own transformation):
-  then it is that player's alone.
+  gives back only what it took. What the story shows its player (a notice, an objective, a box with buttons) it
+  shows on every screen; who answers a box is [who the player is](who-the-player-is.md) R7. Unless it is one
+  player's own moment (a lever it pulled, its own transformation): then it is that player's alone.
 
 Checked by: R1 is [world](../features/world.md)'s list, `GameTests "[world][quests]"`, `UnitTests
 "[own][system-quests]"` (the quests one per player), on the duo `quest-stage-reaches-guest`, `faendal-letter`; R2
@@ -74,11 +83,14 @@ who arrives later ([arriving later](../general/arriving-later.md)): `GameTests "
 `"[join][dragonborn]"`, `"[story-spells]"`, `"[records][rewards][join]"`, `"[cutscene][join]"`, `"[shared][join]"`,
 `HostAuthorityTests "[crime]"` (the joiner's flow), `"[Join]"` (the marker), on the duo `late-join-gets-quests`.
 
-Nothing checks: a quest failed, or completed on a guest's game (R1); a thane's title or a guild's standing (R2); a
+Nothing checks: a quest failed, or completed on a guest's game (R1); a thane's title or a guild's standing, a reward
+rolled at the host's player's level, a cure reaching every player, or what a player who was away gets on its return
+(R2: the join flows of `"[party-items]"` and `HostAuthorityTests "[Purse]"` hold today's opposite, nothing given); a
+quest counting the party's items together and its hand-in (R4, today the last player to pick one up sets the count); a
 bounty raised in a second hold on the duo, where only its enemy flag is, or one cleared by a sentence served (R6);
-that a player the fight has not reached is in combat, or any kill count (R7); a horse a guest buys (R8); that a
-second player's recruit takes no second follower's place (R9); the camera, the music, a video, or a player far
-from the scene (R10).
+that a player the fight has not reached is in combat, or any kill count (R7); a horse a guest buys (R8); that a second
+player's recruit gives the party no second follower, or a place discovered on every map (R9); the camera, the music, a
+video, or a player far from the scene (R10).
 
 ## Engine facts
 
@@ -98,14 +110,21 @@ stated in a note that does not say how. Only what bears on sharing: where Skyrim
   `teachword` run in the host's game taught the host's player and the guest's nothing.*
 - **E3. Experience is worked out by the game it is given in.** A reward's `Game.AdvanceSkill` passes
   `PlayerCharacter::AddSkillExperience` 40488 into `PlayerSkills::AdvanceSkill` 41561, with that player's use
-  multipliers and perks (entry point 22); levels given outright (55616, 41562) skip 40488. A gain read after 41561
-  already holds them. *40488, 41561 and 41562 read 2026-10-19 (IDA, 1.6.1170, `experience.md`); the reward's path
-  stated in the same note (2026-10-27), not said how. Measured then: a 0.75 Alteration reward, its gain also
-  passed on between the games, came to 2.25.*
+  multipliers and perks (entry point 22); levels given outright, a trainer's and a book's (55616, 41562), skip
+  40488. A gain read after 41561 already holds them. *40488, 41561 and 41562 read 2026-10-19 (IDA, 1.6.1170,
+  `experience.md`); the reward's path stated in the same note (2026-10-27), not said how. Measured then: a 0.75
+  Alteration reward, its gain also passed on between the games, came to 2.25.*
 - **E4. Skyrim keeps a crime's grudges against its own player, in four places.** The hold's faction made an enemy
   (24504), the crimes listed on the victim (extra 0x34), an NPC's angry-with-player flag (37463: a theft's owner,
   a witness) and the crime's witness list (42505, 42506; the guards 39695 alerts are only there). *Read 2026-11-10
   (IDA, `crime.md`).* The bounty itself is a map on that player: [crime](../features/crime.md)'s E1 and E4.
+  A crime faction's player-enemy flag (`24504`) can be set with no entry in the player's crime-gold map (and clearing
+  a bounty leaves an empty entry in that map), and `Actor::flags2` bit `0x8000` (attack-on-sight) is also checked on
+  NPC targets by `ShouldAttack` 37534. Observers cache crime reactions until `Character::ResetKnowledgeOfActor` 37668
+  clears them. *`24504` read (IDA, 2026-11-10, `crime.md`, "Who an NPC fights for a party crime"); `37668` noted in
+  `change-events.md` (line 99) and `actor-ai-and-copies.md` (line 108), not said how; the empty gold-map entry,
+  mapless faction hostility, and `flags2 & 0x8000` on NPC targets stated in comments in
+  `Code/hooks/Bridges/CrimeBridge.cpp`, not said how.*
 - **E5. A player's friendships are a map on the player.** By faction (`PlayerCharacter` +0x460), filled only by
   `Actor.SetRelationshipRank` (37674) and the save; an owner's leave for the player asks it (`GetOwnerFriendship`
   40669, in `IsAllowedByOwner` 18908). *Read 2026-11-29 (IDA, 1.7.104, `crime.md`, "An open shop").*
@@ -116,6 +135,14 @@ stated in a note that does not say how. Only what bears on sharing: where Skyrim
 - **E7. The map's marker is one reference held by the player.** `PlayerCharacter::SetPlayerMapMarker` 40535 makes
   it once (its handle at `PlayerCharacter` +0x92C) and moves it; `ClearPlayerMapMarker` 40536 releases it, on the
   box's Remove It and on an engine reset too. *Read 2026-10-13 (IDA, 1.6.1170, `map-markers.md`).*
+- **E8. Ownership ignores temporary forms, and relationships key on NPC base forms.** `ExtraDataList::SetOwnerForm`
+  11609 ignores a temporary (`0xFF`) form as owner, and during plugin load (`TESObjectREFR::Load` 19506 → `11595`)
+  receives the unresolved owner form ID (such as `0x7`) cast as a `TESForm*` pointer rather than a resolved object.
+  `BGSRelationship` (set by `24075` from `Actor.SetRelationshipRank` 54759, read by `BGSRelationship::GetRelationship`
+  24084) keys relationships on the two actors' `TESNPC` base forms rather than their references. *Unresolved form ID
+  passed to `11609` on plugin load read (IDA, 2026-10-23, `crashes/2026-10-23-owner-form-id-on-load.md`); `11609`
+  ignoring temporary forms and `24075`/`24084` keying on base forms stated in comments in
+  `Code/hooks/Papyrus/GuestScripts.cpp`, not said how.*
 
 Not listed, said in the feature files: a fight takes one target at a time and a player's combat state is counted
 from the groups that list it ([combat](../features/combat.md)'s E5, E6); a quest's item tells its quest where it
@@ -124,14 +151,3 @@ went, item events reach only what holds the reference, a drop can start a quest,
 every game starts quests by itself ([world](../features/world.md)'s E4, E5). Left out as not read in the notes:
 how Skyrim marks what its player bought (the player's faction on a house and a horse, the player on a rented bed,
 stated only in the scenarios), and how many followers its own quest allows.
-
-## Open questions
-
-- **Places discovered.** Does one player's discovery put the place on every player's map, to fast travel to?
-- **A reward Skyrim scales by level:** by the host's level, or each player's own?
-- **A player who joins later, or was away,** has the quest-held items, the words and the story's spells, but none
-  of what was handed out once meanwhile: a key, a gift, a reward's levels or perks, gold. Intended?
-- **A quest that counts items:** should it count the party's together? Today the last player to pick one up sets it.
-- **Cures.** Vampirism is each player's, but its cure is the story's and reaches everyone today. Is a cure each
-  player's own choice?
-- **What "fought" is,** for a kill to count (R7): a blow, being a target, or being in the party?
