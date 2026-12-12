@@ -9,8 +9,9 @@ Fake-engine and Skyrim coverage exercise different boundaries; neither replaces 
 `GameTests` is the gate for each [milestone](rewrite.md#11-build-order-for-the-full-rewrite).
 During the cutover Xmake includes the ported cases explicitly. Preserve unported cases and compare the
 built list with the original situations at `dc4d621a2`. Report coverage per target. Run the complete gate
-once the plugin and harness are wired. Finish each native slice with a [short live check](#native-slice-checks).
-Keep broad duo runs for final integration.
+once the plugin and harness are wired. Collect [short live checks](#native-slice-checks) for the final integration run.
+Use matching plugin builds and fresh fixtures. Intermediate rewrite versions change the network,
+party save and portable character formats.
 
 Run `scripts/check.sh --rewrite` from the checkout. It builds and runs the four native suites with ASan
 and UBSan on Linux, cross-compiles the active Windows plugin and hot reload loader, checks the layer and
@@ -345,6 +346,8 @@ DLL hash and packet and engine logs with each result.
 
 | Scenario | Native evidence still needed |
 | --- | --- |
+| `native-mounts` | Drive with both seats, board, dismount and remount. Confirm both controllers, graph links and passenger cleanup after leaving. |
+| `native-pairs` | Check both actor graphs, one final blow, recovery from interruption, input restoration and credit on the initiating game. |
 | `native-save` | Reload twice with the guest away from the host. Verify both positions, character values, the old handles, private base counts and the guest NPC's advancing graph. Check the next capture for pending deletes. |
 | `visit-exit` | Check the portable character and original solo world on voluntary departure and host exit. Test a quicksave during retirement, including with a menu up, then reload the first successful save. Record the time until writes resume. |
 | `party-save` | Check Journal creation and overwrite, quickload, door autosave and guest refusals. Overwrite once more as a solo host, then reload and rejoin with the retained character. |

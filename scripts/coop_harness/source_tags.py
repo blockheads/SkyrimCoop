@@ -203,7 +203,10 @@ FILE_TAGS = {
     "Code/hooks/Copy/.clang-tidy": set(),  # lint settings: no runtime change
     "Code/hooks/Copy/Factions": {"ai"},
     "Code/hooks/Copy/Holds": {"kill-move", "physics", "spawn"},
-    "Code/hooks/Copy/KillMoves": {"combat", "kill-move"},
+    "Code/hooks/Intercepts/Pairs": {"combat", "kill-move"},
+    "Code/adapters/Pairs": {"combat", "kill-move"},
+    "Code/hooks/Intercepts/Mounts": {"mounts", "movement"},
+    "Code/adapters/Mounts": {"mounts", "movement"},
     "Code/hooks/Copy/Names": {"quest", "spawn"},
     "Code/hooks/Copy/Perks": {"magic", "rewards", "scripts", "values"},
     "Code/hooks/Copy/Rows": {"ai", "spawn"},
@@ -395,7 +398,7 @@ FILE_TAGS = {
     # Code/sync/copy
     "Code/sync/copy/Holds/HoldService": {"kill-move", "physics", "spawn"},
     "Code/sync/copy/Holds/HostHolds": {"kill-move", "physics", "spawn"},
-    "Code/sync/copy/KillMoves": {"combat", "kill-move"},
+    "Code/sync/kill_moves": {"combat", "kill-move"},
     "Code/sync/copy/Holds/Hold": {"kill-move", "physics", "spawn"},
 
     # Code/sync/core

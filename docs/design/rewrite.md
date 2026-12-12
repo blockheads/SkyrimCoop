@@ -72,8 +72,8 @@ host       ResolveBoarding  -> publish or release
 ```text
 Code/
   engine/                       Skyrim types, addresses and native calls
-  hooks/Mounts.cpp              installation and interception
-  adapters/Mounts.cpp           native observations and operations
+  hooks/Intercepts/Mounts.cpp   installation and interception
+  adapters/Mounts/              native observations and operations
   sync/
     game/                       construct features and connect entry points
     core/                       inbox, identities, time and delivery
@@ -664,7 +664,7 @@ ReplaceOfferAndDrive    retire exactly that offer, then apply Drive
 Join                    hold rider as Boarding, send permission to that rider
 ```
 
-**Free horse.** Preserve `hooks/ActorHooks/Mount.cpp` and `sync/mounts/MountService.cpp`. Start immediately. 37905 can return false after a low-process attachment. Report a start or surviving link with its press number. Continue the same get-on after grant. Change `Starting` to `Driven` when established. A rider already detached gives the grant back.
+**Free horse.** `hooks/Intercepts/Mounts.cpp` and `adapters/Mounts/` preserve the native path from `hooks/ActorHooks/Mount.cpp` at `dc4d621a2`. Start immediately. 37905 can return false after a low-process attachment. Report a start or surviving link with its press number. Continue the same get-on after grant. Change `Starting` to `Driven` when established. A rider already detached gives the grant back.
 
 **Lost race.** `DecideRefusedRide` compares press, interaction and horse. Stop steering and hold back the winner's presentation. Follow `EndRefusedRide`. Request the matching pair end once if needed, then wait for the transition to clear before stopping a rider still mounted on that horse. Forcing exit too early can leave a crouched rider.
 
@@ -816,7 +816,7 @@ struct SeatView
 Pass the current `Driven` record and its passenger row for this player, either possibly absent. Read the live slot and current graph pose. A joiner installs the graph sync point first. Slot, graph, detach and rebuild events wake the rule. Clear `installedBy` on 3D replacement. Retire old native readers independently.
 
 ```cpp
-// adapters/Mounts.cpp, scoped to freshly resolved live handles
+// adapters/Mounts/Actions.cpp, scoped to freshly resolved live handles
 SeatObservation ApplySeat(Actor& rider, Actor& horse, ActionId boarding)
 {
     if (InteractionId(rider) == boarding && rider.GetRiddenMount() == &horse)
@@ -848,7 +848,7 @@ A get-off press can fail. End the ride at actual detach, including jail, death, 
 
 **Port the existing path.** Retain controller and graph attachment, the timing in `MountService::ApplyRide` and driver slot repair in `KeepDriverOn`. Before destroying a horse, enumerate every registered rider link. Unbind while both managers resolve and account for outstanding readers. Controller 20318 may still follow a retained saddle node. A recursive lock alone proves nothing about reader lifetime. Controller-only seating remains an experiment outside the rewrite.
 
-**Evidence and tests.** See `docs/re/systems/{player-mount,mounts}.md` and `Code/hooks/ActorHooks/Mount.cpp`. Cover comparisons in `tests/unit/mounts/`. Retain `tests/games/mount_flows.cpp`'s late grant after taking a free horse, refusal and missing horse-half cases. Exercise two drivers, two passengers, partial attachment, driver leaving first, queued reseating and stale detach after remount. Final checks cover gait, collision, camera, long rides, removal and 3D replacement.
+**Evidence and tests.** See `docs/re/systems/{player-mount,mounts}.md` and `Code/hooks/Intercepts/Mounts.cpp`. Cover comparisons in `tests/unit/mounts/`. Retain `tests/games/mount_flows.cpp`'s late grant after taking a free horse, refusal and missing horse-half cases. Exercise two drivers, two passengers, partial attachment, driver leaving first, queued reseating and stale detach after remount. Final checks cover gait, collision, camera, long rides, removal and 3D replacement.
 
 ### 5. The same pattern for a kill move
 
@@ -874,11 +874,11 @@ on pair end     retain outstanding kill work
 on blow         check origin, end life once and hand off fall
 ```
 
-**Selection.** Preserve `StartPairHook` in `hooks/AnimationHooks.cpp` and `sync/copy/KillMoves.cpp`'s sequence. `rules/Selection.cpp` defers a fresh pair at 32803. The ordinary wind-up starts on the input frame. Ask for both actors together. Replay and granted starts bypass deferral. R1–2, E1–3.
+**Selection.** `hooks/Intercepts/Pairs.cpp` preserves the `StartPairHook` sequence from `dc4d621a2`. `rules/Selection.cpp` defers a fresh pair at 32803. The ordinary wind-up starts on the input frame. Ask for both actors together. Replay and granted starts bypass deferral. R1–2, E1–3.
 
 **Grant.** Authenticate the attacker's owner, compare lives, apply `CanStartTogether` and check eligibility. Install both roles or neither. Protect the victim while held. Only a timely grant for the pending swing can interrupt it. An ordinary hit closes the window. On refusal, failed start or late answer, release unused roles and keep one plain swing.
 
-**Native operation.** `adapters/KillMoves.cpp` resolves fresh actors and forms and preserves the mechanics of `hooks/Copy/KillMoves.cpp` and `hooks/AnimationHooks.cpp`.
+**Native operation.** `adapters/Pairs/` resolves fresh actors and forms and preserves the mechanics of `hooks/Copy/KillMoves.cpp` and `hooks/AnimationHooks.cpp` at `dc4d621a2`.
 
 ```cpp
 bool StartSelectedPair(Actor& attacker, Actor& victim,
