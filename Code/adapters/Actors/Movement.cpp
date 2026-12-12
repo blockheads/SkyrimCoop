@@ -71,7 +71,8 @@ TESObjectCELL* AttachedDestination(const TESObjectCELL& aHere, const Location& a
             return cell == &aHere ? cell : nullptr;
         int32_t x{}, y{};
         if (cell->worldspace && cell->worldspace == aHere.worldspace && cell->GetGrid(x, y) &&
-            std::floor(aTarget.x / 4096.f) == x && std::floor(aTarget.y / 4096.f) == y)
+            std::floor(aTarget.x / 4096.f) == static_cast<float>(x) &&
+            std::floor(aTarget.y / 4096.f) == static_cast<float>(y))
             return cell;
     }
     return nullptr;

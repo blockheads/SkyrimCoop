@@ -11,6 +11,13 @@
 
 namespace Coop::Runtime
 {
+void PlaySession::BetweenFrames(bool aCreating)
+{
+    m_play.BetweenFrames(aCreating);
+    if (m_network.InParty() && !m_network.Held() && !Saves().ChangingWorld() && !Saves().Transferring() && Ready())
+        m_difficulty.Update(m_network.Playing(), m_network.Hosting());
+}
+
 PlayFrame PlaySession::Pump(Game* apGame)
 {
     using namespace std::chrono;
@@ -91,6 +98,7 @@ void PlaySession::RequestMainMenu()
 
 void PlaySession::EndVisit()
 {
+    m_difficulty.Stop();
     Saves().EndVisit();
 }
 

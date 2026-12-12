@@ -1,4 +1,5 @@
 #pragma once
+#include <Play/Difficulty.h>
 #include <Play/Travelers.h>
 #include <game/PlaySession.h>
 
@@ -7,10 +8,10 @@ namespace Coop::Runtime
 class PlaySession final : private PlayPort
 {
   public:
-    explicit PlaySession(NetworkGame& aNetwork) : m_play(aNetwork, *this)
+    explicit PlaySession(NetworkGame& aNetwork) : m_network(aNetwork), m_play(aNetwork, *this)
     {
     }
-    explicit PlaySession(Visit& aVisit) : m_play(aVisit, *this)
+    explicit PlaySession(Visit& aVisit) : m_network(aVisit.Network()), m_play(aVisit, *this)
     {
     }
 
@@ -20,20 +21,14 @@ class PlaySession final : private PlayPort
     }
     void Joining(uint64_t aAccount)
     {
+        m_difficulty.Begin();
         m_play.Joining(aAccount);
     }
     void Selected()
     {
         m_play.Selected();
     }
-    // The VM callback can run on a worker. Only the main loop services the session.
-    void Update()
-    {
-    }
-    void BetweenFrames(bool aCreating = false)
-    {
-        m_play.BetweenFrames(aCreating);
-    }
+    void BetweenFrames(bool aCreating = false);
     void Leave(GuestDeparture aCause = GuestDeparture::Quit)
     {
         m_play.Leave(aCause);
@@ -86,6 +81,8 @@ class PlaySession final : private PlayPort
     void EndVisit() override;
     void Notify(std::string_view aMessage) override;
 
+    NetworkGame& m_network;
+    Difficulty m_difficulty;
     Travelers m_profiles;
     Coop::PlaySession m_play;
 };

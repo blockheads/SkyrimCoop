@@ -8,6 +8,7 @@
 #include <adapters/Saves/SaveList.h>
 #include <array>
 #include <core/Posted.h>
+#include <join/Images.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Runtime
@@ -119,6 +120,12 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     WorldRecord record{transfer ? s_private->records : view->records};
     if (!transfer && view->mode == SaveMode::Solo)
         record = Saves().Archive().Solo();
+    if (!transfer && view->mode == SaveMode::Host)
+    {
+        record.bytes = WriteParty(*view);
+        if (!record.bytes)
+            return Refuse(request, *view, SaveFailure::RecordFailed);
+    }
     const auto reason = SaveWrite::Run(std::move(record), [&] { return aSave.Run(); });
     if (reason != SaveFailure::None)
         return Refuse(request, *view, reason);
@@ -163,7 +170,7 @@ void PublishSaves(std::shared_ptr<const std::string> aRecords)
 {
     // The serial owner calls BeginSaves before each host capture. Only the first publication can win.
     const auto frame = Access();
-    if (aRecords && !s_access.Publish(frame, std::move(aRecords)))
+    if (aRecords && !s_access.Publish(frame, std::move(aRecords), Saves().Archive().TakePositions()))
         spdlog::warn("Rejected a party record outside an open host save boundary");
 }
 
