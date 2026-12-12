@@ -3298,14 +3298,25 @@ class ClipLoads(unittest.TestCase):
         self.ctx.failure = TestFailure
 
     def test_missed_replies_leave_the_hold_for_unstage(self):
+        from coop_harness.actions.repro import ReproActions
         self.ctx.player_command.side_effect = [TestFailure("timeout"), {"held": True}, {"held": False}]
         with self.assertRaisesRegex(TestFailure, "timeout"):
             ActorsActions.hold_clip_loads(self.ctx, "client")
         with self.assertRaisesRegex(TestFailure, "did not confirm"):
             ActorsActions.hold_clip_loads(self.ctx, "client", False)
         self.assertEqual(self.ctx.CLIP_LOADS_HELD, {"client"})
-        ActorsActions.hold_clip_loads(self.ctx, "client", False)
+        self.ctx.hold_clip_loads.side_effect = lambda *args: ActorsActions.hold_clip_loads(self.ctx, *args)
+        self.ctx.staged.return_value = []
+        self.ctx.LINE_DELAY = 40
+        ReproActions.unstage(self.ctx)
         self.assertFalse(self.ctx.CLIP_LOADS_HELD)
+        self.assertEqual(self.ctx.LINE_DELAY, 0)
+        ReproActions.unstage(self.ctx)
+        self.ctx.hold_clip_loads.assert_called_once_with("client", False)
+        self.ctx.line_delay.assert_called_once_with(0)
+        self.assertEqual([sent.args for sent in self.ctx.player_command.call_args_list], [
+            ("client", {"cmd": "clip_loads", "hold": held}) for held in (True, False, False)
+        ])
 
     def test_deletion_must_keep_the_same_copy_reader(self):
         ctx = self.ctx
@@ -4139,10 +4150,6 @@ class LocalPaths(unittest.TestCase):
             self.assertEqual(self.value(home, "COOP_DUO_USER", COOP_DUO_USER=""), "")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class VoiceWatching(unittest.TestCase):
     """coop_harness/voice_watch.py and the voice verbs: one watch's samples, layered lines, cleanup."""
 
@@ -4166,6 +4173,8 @@ class VoiceWatching(unittest.TestCase):
         session = Session.__new__(Session)
         session.voice = lambda instance, form: {"sound": form, "seconds": 1.0}
         session.resolve = lambda name, game: {"a": 11, "b": 22}[name]
+        session.freeze_world = Mock()
+        self.addCleanup(session.voice_unwatch)
         session.voice_mark("a")
         first = session.VOICE_WATCH
         session.voice_mark("b")
@@ -4173,16 +4182,22 @@ class VoiceWatching(unittest.TestCase):
         time.sleep(0.15)
         self.assertEqual(session.voice_lines()["sounds"], [22])
         session.voice_mark("a")
-        last = session.VOICE_WATCH
+        manual = session.VOICE_WATCH
         self.assertEqual(session.voice_unwatch()["sounds"], [11])
+        self.assertFalse(manual._thread.is_alive())
+        session.voice_mark("b")
+        last = session.VOICE_WATCH
+        session.unstage()
         self.assertFalse(last._thread.is_alive())
         self.assertIsNone(session.voice_unwatch())
+        session.freeze_world.assert_called_once_with(False)
 
     def test_expecting_needs_a_line_at_the_mark(self):
         session = Session.__new__(Session)
         session.voice = lambda instance, form: {"sound": -1}
         session.resolve = lambda name, game: 1
         session.failure = TestFailure
+        self.addCleanup(session.voice_unwatch)
         session.voice_mark("a", wait=0)
         with self.assertRaises(TestFailure):
             session.expect_no_line_layered()
@@ -5284,3 +5299,7 @@ class PackDuoTests(unittest.TestCase):
             ("", "FF000600.disable"),
             ("", "FF000600.markfordelete"),
         ])
+
+
+if __name__ == "__main__":
+    unittest.main()
