@@ -37,7 +37,9 @@ TEST_CASE("Only one proven binding can be improved and its wear stays local",
     auto after = before;
     after.health = 1.2f;
     const Bag held{{worn, 1}};
-    const auto proposed = ChangedAlias(before, {{after, 1}});
+    InventoryView view;
+    view.amounts[before] = 1;
+    const auto proposed = ChangedAlias(view, before, {{after, 1}});
     REQUIRE(proposed);
     REQUIRE(proposed->after);
     const auto edit = MatchAliasEdit(held, *proposed);
@@ -47,18 +49,22 @@ TEST_CASE("Only one proven binding can be improved and its wear stays local",
     CHECK(edit->after->health == 1.2f);
     CHECK_FALSE(MatchAliasEdit({{before, 2}}, *proposed));
     CHECK_FALSE(MatchAliasEdit({{after, 1}}, *proposed));
-    CHECK_FALSE(ChangedAlias(before, {{worn, 1}}));
+    CHECK_FALSE(ChangedAlias(view, before, {{worn, 1}}));
     after.alias = SubjectId{0x123400000002};
-    CHECK_FALSE(ChangedAlias(before, {{after, 1}}));
+    CHECK_FALSE(ChangedAlias(view, before, {{after, 1}}));
     after.alias = before.alias;
     after.owner = ItemId{5};
     CHECK_FALSE(MatchAliasEdit(held, {before, after}));
-    CHECK_FALSE(ChangedAlias(StackKey{before.base}, {}));
+    const StackKey plain{before.base};
+    CHECK_FALSE(ChangedAlias(view, plain, {}));
+    CHECK_FALSE(ChangedAlias(view, before, {{plain, 1}})); // Losing the binding can leave the item.
+    view.amounts[plain] = 1;
+    CHECK(ChangedAlias(view, before, {{plain, 1}}) == AliasEdit{before, {}});
     CHECK_FALSE(MatchAliasEdit(held, {before, {}}));
     CHECK_FALSE(LastAlias({{before, 1}, {StackKey{before.base}, 1}}, before.base));
     after = before;
     after.effects.push_back({ItemId{0xff001234}});
-    CHECK_FALSE(ChangedAlias(before, {{after, 1}}));
+    CHECK_FALSE(ChangedAlias(view, before, {{after, 1}}));
     after.effects.front().effect = ItemId{0x1234};
-    CHECK(ChangedAlias(before, {{after, 1}}));
+    CHECK(ChangedAlias(view, before, {{after, 1}}));
 }

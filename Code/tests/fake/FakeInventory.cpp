@@ -138,7 +138,8 @@ std::optional<Bag> FakeInventory::ReadStacks(ItemId aBase)
         return {};
     Bag result;
     for (const auto& [key, count] : bag)
-        if ((aBase == ItemId{} || key.base == aBase) && count)
+        if ((aBase == ItemId{} || key.base == aBase) && count &&
+            (unreadable == SubjectId{} || key.alias != unreadable))
             result.emplace(key, count);
     return result;
 }

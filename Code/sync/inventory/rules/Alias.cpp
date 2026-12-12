@@ -46,18 +46,19 @@ bool Improved(const StackKey& aBefore, const StackKey& aAfter)
 }
 } // namespace
 
-std::optional<AliasEdit> ChangedAlias(const StackKey& aBefore, const Bag& aNow)
+std::optional<AliasEdit> ChangedAlias(const InventoryView& aView, const StackKey& aBefore, const Bag& aNow)
 {
-    if (aBefore.alias == SubjectId{} || aBefore.base >= ItemId{0xff000000} || !aBefore.WellFormed())
+    if (aBefore.alias == SubjectId{} || aBefore.base >= ItemId{0xff000000} || !aBefore.WellFormed() ||
+        aView.CountStack(aBefore) != 1)
         return {};
     const StackKey* current{};
-    bool other{};
+    bool replaced{};
     for (const auto& [item, count] : aNow)
     {
         if (item.base != aBefore.base || !count)
             continue;
         if (item.alias != aBefore.alias)
-            other = true;
+            replaced = replaced || count > aView.CountStack(item);
         else if (current || count != 1)
             return {};
         else
@@ -66,7 +67,7 @@ std::optional<AliasEdit> ChangedAlias(const StackKey& aBefore, const Bag& aNow)
     if (current && Improved(aBefore, *current))
         return AliasEdit{aBefore, *current};
     // A script may have released the alias while leaving the same base in this bag.
-    if (!current && !other)
+    if (!current && !replaced)
         return AliasEdit{aBefore, {}};
     return {};
 }
@@ -75,8 +76,7 @@ std::optional<AliasEdit> MatchAliasEdit(const Bag& aBag, const AliasEdit& aEdit)
 {
     const auto& from = aEdit.before;
     if (!from.WellFormed() || from.alias == SubjectId{} || from.base >= ItemId{0xff000000} ||
-        BoundCount(aBag, from) != 1 ||
-        (aEdit.after && !Improved(from, *aEdit.after)))
+        BoundCount(aBag, from) != 1 || (aEdit.after && !Improved(from, *aEdit.after)))
         return {};
     for (const auto& [item, count] : aBag)
         if (count == 1 && item.base == from.base && item.alias == from.alias)

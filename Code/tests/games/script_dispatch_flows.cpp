@@ -915,6 +915,14 @@ TEST_CASE_METHOD(ScriptGames, "A script consuming the party's last bound sword r
     REQUIRE(host.HostItems()->CountStack(ana, sword) == 1);
     REQUIRE(host.HostItems()->CountStack(ben, sword) == 1);
     const bool picked = GENERATE(true, false);
+    const int twins = GENERATE(0, 1);
+    // The host can already own a plain twin when the quest takes the guest's only sword.
+    if (twins)
+    {
+        homeBag.bag[StackKey{sword.base}] = twins;
+        host.Items().StackChanged(sword.base);
+        Frames();
+    }
     if (picked)
     {
         const auto cause = Pick();
@@ -932,11 +940,11 @@ TEST_CASE_METHOD(ScriptGames, "A script consuming the party's last bound sword r
     }
     Frames(16);
     CHECK(host.HostItems()->CountItem(ben, sword.base) == 0);
-    CHECK(host.HostItems()->CountItem(ana, sword.base) == 0);
+    CHECK(host.HostItems()->CountItem(ana, sword.base) == twins);
     CHECK(awayBag.bag[sword] == 0);
     CHECK(homeBag.bag[sword] == 0);
     CHECK(awayBag.bag[StackKey{sword.base}] == 0);
-    CHECK(homeBag.bag[StackKey{sword.base}] == 0);
+    CHECK(homeBag.bag[StackKey{sword.base}] == twins);
 }
 
 TEST_CASE_METHOD(ScriptGames, "A story dresses both players and their copies in removable Fine Clothes",

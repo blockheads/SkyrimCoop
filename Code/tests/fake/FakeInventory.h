@@ -72,6 +72,14 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
             marked.insert(aItem);
         return true;
     }
+    SubjectId unreadable{};
+    bool AliasGone(const StackKey& aItem) override
+    {
+        for (const auto& [key, count] : bag)
+            if (key.alias == aItem.alias && count)
+                return false;
+        return true;
+    }
     AliasAccess EditAlias(const AliasEdit& aEdit) override
     {
         if (reader)

@@ -6,7 +6,8 @@ namespace Coop
 {
 [[nodiscard]] AliasStack PlacedAlias(SubjectId aObject, const StackKey& aItem);
 [[nodiscard]] int64_t BoundCount(const Bag& aBag, const StackKey& aItem);
-[[nodiscard]] std::optional<AliasEdit> ChangedAlias(const StackKey& aBefore, const Bag& aNow);
+[[nodiscard]] std::optional<AliasEdit> ChangedAlias(const InventoryView& aView, const StackKey& aBefore,
+                                                     const Bag& aNow);
 [[nodiscard]] std::optional<AliasEdit> MatchAliasEdit(const Bag& aBag, const AliasEdit& aEdit);
 [[nodiscard]] std::optional<AliasEdit> LastAlias(const Bag& aBag, ItemId aItem);
 [[nodiscard]] bool CanReportBinding(const Bag& aHost, const Bag& aPlayer, const Amount& aChange);

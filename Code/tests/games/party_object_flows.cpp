@@ -513,3 +513,26 @@ TEST_CASE_METHOD(Party, "Guest temper and host enchant improve the same marked s
     CHECK(home.bag.at(enchanted) == 1);
     CHECK(authority.CountStack(ana, enchanted) == 1);
 }
+
+TEST_CASE_METHOD(Party, "An unreadable quest list is not a confirmed removal",
+                 "[party-items][req:party/the-partys:R4]")
+{
+    const auto sword = Bound(ItemId{0x12eb7}, 4);
+    PlaceItem(home, sword);
+    PlaceItem(away, sword);
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    REQUIRE(away.bag.at(sword) == 1);
+    home.unreadable = sword.alias;
+    host.Items().ReviewBag();
+    Settle();
+    CHECK(home.bag.at(sword) == 1);
+    CHECK(away.bag.at(sword) == 1);
+    CHECK(authority.CountStack(ana, sword) == 1);
+    CHECK(authority.CountStack(ben, sword) == 1);
+    home.unreadable = {};
+    host.Items().ReviewBag();
+    Settle();
+    CHECK(authority.CountStack(ana, sword) == 1);
+    CHECK(authority.CountStack(ben, sword) == 1);
+}

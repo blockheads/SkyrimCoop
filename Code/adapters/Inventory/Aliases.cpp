@@ -157,6 +157,11 @@ AliasObservation PlacedItems::Transfer(const AliasWork& aWork)
             HasList(PlayerCharacter::Get(), move.list)};
 }
 
+bool PlacedItems::AliasGone(const StackKey& aItem)
+{
+    return InWorld() && HasList(PlayerCharacter::Get(), {aItem.alias, {}, aItem.base}) == false;
+}
+
 AliasAccess PlacedItems::EditAlias(const AliasEdit& aEdit)
 {
     if (ReadingItems())

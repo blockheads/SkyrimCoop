@@ -53,8 +53,16 @@ void Inventory::ObserveChanges(ItemId aBase, const Bag& aCurrent)
         }
         // Send the observed edit before its two stack deltas, while the host can still check the old list.
         if (change.delta == -1 && change.item.alias != SubjectId{} && m_session.AcceptingInput())
-            if (const auto edit = ChangedAlias(change.item, aCurrent))
-                m_session.Send(MessageFrom<RequestAliasEdit>({m_actor, *edit}));
+        {
+            if (const auto edit = ChangedAlias(m_view, change.item, aCurrent))
+            {
+                auto* aliases = m_port.Aliases();
+                if (!edit->after && aliases && !aliases->AliasGone(change.item))
+                    continue; // Keep the known list until a conclusive read.
+                if (aliases)
+                    m_session.Send(MessageFrom<RequestAliasEdit>({m_actor, *edit}));
+            }
+        }
         for (auto it = m_dropped.begin(); change.delta < 0 && it != m_dropped.end();)
         {
             auto& [ref, ground] = *it++;

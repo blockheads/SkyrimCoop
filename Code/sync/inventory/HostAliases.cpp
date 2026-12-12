@@ -4,6 +4,7 @@
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
+#include <inventory/rules/Take.h>
 #include <party/rules/Ownership.h>
 
 namespace Coop
@@ -19,7 +20,7 @@ void HostInventory::OnAliasEdit(PlayerId aSender, const ObservedAlias& aReport)
     // reporting a loss, and an echo of an improvement no longer matches the host's previous list.
     if (aSender == m_host)
         m_out.Publish(MessageFrom<NotifyAliasEdit>(edit));
-    else if (edit.after && owner->alive && MatchAliasEdit(Contents(m_host), edit))
+    else if (edit.after && Eligible(owner, aReport.player) && MatchAliasEdit(Contents(m_host), edit))
         m_out.SendTo(m_host, MessageFrom<NotifyAliasEdit>(edit));
 }
 
