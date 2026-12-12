@@ -12,11 +12,17 @@ struct FakeCopies final : CopyPort
     // The engine can report a stored package when its running package is do-nothing.
     std::map<SubjectId, std::pair<uint32_t, uint32_t>> storedPackage;
     std::map<SubjectId, uint32_t> localScene;
+    bool busyBody{};
     bool CanSavePackage(SubjectId aActor) const
     {
         const auto [package, data] = storedPackage.at(aActor);
         return (package == 0) == (data == 0);
     }
+    std::map<SubjectId, FurnitureBodies> physics;
+    std::map<uint32_t, unsigned> furnitureModels;
+    std::map<SubjectId, ObjectAddress> linked;
+    std::map<SubjectId, unsigned> managers;
+    std::map<uint32_t, std::vector<uint16_t>> delivered;
     struct Base
     {
         Appearance looks;
@@ -131,6 +137,7 @@ struct FakeCopies final : CopyPort
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
+    bool Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     bool hasDeathPort{}, dying{};
     unsigned resurrections{}, reanimations{};

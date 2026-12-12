@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 
 struct NotifyMessage;
@@ -45,7 +46,9 @@ class Copies
         return m_view;
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void Capture(GameLoop, uint64_t aNow, const Looks& aLooks);
+    using SeatId = std::function<ObjectId(uint32_t)>;
+    void Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId& aId);
+    void Furniture(GameLoop, const std::function<ObjectAddress(ObjectId)>& aResolve);
     [[nodiscard]] std::span<const ActorSource> Sources(GameLoop) const
     {
         return m_sources;
@@ -70,7 +73,7 @@ class Copies
                 const std::function<bool(const ActorKey&)>& aPositioned);
 
   private:
-    void Discover(const Looks& aLooks);
+    void Discover(const Looks& aLooks, const SeatId& aId);
     void ReadValues();
     void ShowValues(std::span<const ActorLife> aPaired);
     void SyncFactions(std::span<const ActorLife> aPaired);
@@ -131,6 +134,7 @@ class Copies
     // A failed delta must retry even values that changed back to the base form's defaults.
     enum class Read { First, Retry };
     std::map<SubjectId, Read> m_reads;
+    std::set<SubjectId> m_seated;
     std::optional<ActorReport> m_report;
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;

@@ -3,6 +3,7 @@
 #include <set>
 #include <span>
 #include <string_view>
+#include <world/ObjectTypes.h>
 
 namespace Coop
 {
@@ -31,6 +32,9 @@ struct CopyPort
     virtual void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) = 0;
     virtual void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) = 0;
     virtual void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) = 0;
+    // A missing address while seated means the twin is still loading.
+    // A false return on standing means the actor is busy or its registration changed.
+    virtual bool Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture) = 0;
     virtual void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) = 0;
     virtual void Revive(const PlaybackActor& aActor, bool aRaised) = 0;
     virtual void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) = 0;

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <copy/rules/Representation.h>
+#include <core/rules/Object.h>
 #include <limits>
 #include <string_view>
 
@@ -44,6 +45,33 @@ void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aS
 }
 } // namespace
 
+std::vector<FurnitureStep> FurnitureBodies::Steps(BipedState aTarget) const
+{
+    std::vector<FurnitureStep> steps;
+    if (graphsStep && !aTarget.graphsStep)
+        steps.push_back(FurnitureStep::Detach);
+    if (aTarget.layer)
+    {
+        if (layer != aTarget.layer || !ownGroup || dynamic || !inWorld)
+        {
+            steps.push_back(FurnitureStep::Keyframe);
+            steps.push_back(FurnitureStep::Layer);
+            if (!inWorld)
+                steps.push_back(FurnitureStep::Add);
+        }
+    }
+    else
+    {
+        if (inWorld)
+            steps.push_back(FurnitureStep::Remove);
+        if (dynamic || inWorld)
+            steps.push_back(FurnitureStep::Keyframe);
+    }
+    if (!graphsStep && aTarget.graphsStep)
+        steps.push_back(FurnitureStep::Attach);
+    return steps;
+}
+
 bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget)
 {
     aSeen.health = RoundReadback(aSeen.health, aTarget.health);
@@ -55,6 +83,10 @@ bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget)
     aSeen.gaze = aTarget.gaze;
     if (aTarget.dead)
         aSeen.drawn = aTarget.drawn;
+    // The actor's graph owns sit state. Furniture uses a separate, model-aware link.
+    aSeen.biped = aTarget.biped;
+    aSeen.furniture = aTarget.furniture;
+    aSeen.seated = aTarget.seated;
     return aSeen == aTarget;
 }
 
@@ -203,6 +235,11 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
     const auto& looks = aReport.looks;
     const auto& state = aReport.state;
     if (state.raised && (state.dead || aSender != aHost || (apRole && apRole->player)))
+        return {};
+    if (state.biped.layer && state.biped.layer != 8 && state.biped.layer != 33)
+        return {};
+    if (state.scene >= 0xff000000 || state.package >= 0xff000000 ||
+        (state.furniture != ObjectId{} && (!state.seated || !ValidObject(state.furniture))))
         return {};
     if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || *state.mountOwner >= 0xff000000))
         return {};

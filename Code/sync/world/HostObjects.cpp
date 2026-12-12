@@ -73,6 +73,12 @@ ObjectId HostObjects::Id(uint32_t aForm) const
     return record ? record->latest.id : ObjectId{aForm};
 }
 
+ObjectAddress HostObjects::CreatedAddress(ObjectId aId) const
+{
+    const auto* record = Find(m_records, aId.form);
+    return record && record->latest.id == aId ? record->address : ObjectAddress{};
+}
+
 std::optional<ObjectFacts> HostObjects::Read(WorldPort& aPort, ObjectId aId) const
 {
     if (!ValidObject(aId) || Id(aId.form) != aId)

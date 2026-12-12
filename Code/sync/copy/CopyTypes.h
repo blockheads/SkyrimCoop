@@ -84,6 +84,23 @@ struct PoolWrite
     bool operator==(const PoolWrite&) const = default;
 };
 
+// 40063 detaches graph physics before the actor's keyframed bodies become pickable.
+enum class FurnitureStep : uint8_t
+{
+    Detach,
+    Remove,
+    Keyframe,
+    Layer,
+    Add,
+    Attach
+};
+struct FurnitureBodies
+{
+    uint8_t layer{};
+    bool graphsStep{true}, dynamic{}, inWorld{}, ownGroup{true};
+    [[nodiscard]] std::vector<FurnitureStep> Steps(BipedState aTarget) const;
+};
+
 struct NativeActor
 {
     ActorKey key;

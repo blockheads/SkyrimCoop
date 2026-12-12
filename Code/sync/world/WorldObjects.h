@@ -22,6 +22,7 @@ class WorldObjects
         return m_input;
     }
     void Appeared(uint32_t aForm);
+    [[nodiscard]] ObjectId Shared(uint32_t aForm) const;
     [[nodiscard]] std::optional<ObjectAddress> ReplicaOf(ObjectId aId) const;
     void Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
@@ -42,7 +43,6 @@ class WorldObjects
         bool animated{};
         std::deque<std::variant<ObjectReport, PlayClip>> ordered;
     };
-    [[nodiscard]] ObjectId Shared(uint32_t aForm) const;
     [[nodiscard]] std::optional<ObjectFacts> Here(ObjectId aId) const;
     void Wake(uint32_t aForm, ActorLife aPlayer);
     void Pick(const HarvestGrant& aGrant, ActorLife aPlayer);

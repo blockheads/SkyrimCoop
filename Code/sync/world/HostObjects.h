@@ -30,6 +30,7 @@ class HostObjects
         return {m_records.size(), m_picks.size()};
     }
     [[nodiscard]] ObjectId Id(uint32_t aForm) const;
+    [[nodiscard]] ObjectAddress CreatedAddress(ObjectId aId) const;
 
   private:
     struct Picking

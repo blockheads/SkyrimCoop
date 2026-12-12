@@ -6,6 +6,7 @@
 #include <copy/rules/Representation.h>
 #include <core/Lookup.h>
 #include <core/Session.h>
+#include <core/rules/Object.h>
 #include <utility>
 
 namespace Coop
@@ -123,11 +124,24 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_reads.erase(body->actor);
         m_factions.erase(body->actor);
         m_sentFactions.erase(body->actor);
+        m_seated.erase(body->actor);
         m_dirty = true;
     }
 }
 
-void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks)
+namespace
+{
+void IdentifyFurniture(ActorCondition& aState, const Copies::SeatId& aId)
+{
+    if (aState.furniture.form)
+    {
+        const auto id = aId(aState.furniture.form);
+        aState.furniture = ValidObject(id) ? id : ObjectId{};
+    }
+}
+} // namespace
+
+void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId& aId)
 {
     if (!m_pPort)
         return;
@@ -137,11 +151,12 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks)
         return;
     m_nextRead = aNow + 100;
     if (m_view.here == m_view.host)
-        Discover(aLooks);
+        Discover(aLooks, aId);
     auto player = m_pPort->ReadPlayer();
     if (!player)
         return;
     player->body = m_view.local;
+    IdentifyFurniture(player->state, aId);
     if (const auto* look = Find(aLooks, player->body.actor); look && look->body == player->body)
         player->state.gaze = look->gaze;
     if (player != m_report)
@@ -151,7 +166,27 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks)
     }
 }
 
-void Copies::Discover(const Looks& aLooks)
+void Copies::Furniture(GameLoop, const std::function<ObjectAddress(ObjectId)>& aResolve)
+{
+    if (!m_pPort || !m_session.AcceptingInput())
+        return;
+    for (const auto& [id, row] : m_view.actors)
+    {
+        const auto& state = row.record.actor.state;
+        const bool seated = state.seated && !state.dead;
+        if (!row.binding || row.binding->body != row.record.actor.body || (!seated && !m_seated.contains(id)))
+            continue;
+        // Either graph can appear after the first report, or be replaced at the same form.
+        const auto address = seated && ValidObject(state.furniture) ? aResolve(state.furniture) : ObjectAddress{};
+        const bool done = m_pPort->Seat(PlaybackActor(*row.binding), seated, state.biped, address);
+        if (seated)
+            m_seated.insert(id);
+        else if (done)
+            m_seated.erase(id);
+    }
+}
+
+void Copies::Discover(const Looks& aLooks, const SeatId& aId)
 {
     auto seen = m_pPort->ReadNpcs();
     if (!seen)
@@ -166,6 +201,8 @@ void Copies::Discover(const Looks& aLooks)
     }
     for (auto& npc : *seen)
     {
+        if (npc.actor)
+            IdentifyFurniture(npc.actor->state, aId);
         const auto id = NpcSubject(npc.form);
         const auto* look = Find(aLooks, id);
         const auto* resident = Find(m_residents, id);

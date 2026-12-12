@@ -150,6 +150,9 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     m_outfits.clear();
     values.clear();
     changed = {};
+    linked.clear();
+    managers.clear();
+    physics.clear();
     for (const auto& [id, actor] : actors)
     {
         if (aCleanup == CopyCleanup::AfterLoad)
@@ -206,6 +209,9 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
         values.erase(actor->key.body.actor);
         Remove(actor->key);
         visible.erase(aActor.Key().body.actor);
+        linked.erase(actor->key.body.actor);
+        managers.erase(actor->key.body.actor);
+        physics.erase(actor->key.body.actor);
         actors.erase(aActor.Key().body.actor);
         const auto form = aActor.Key().form;
         if (form < 0xff000000)
@@ -267,6 +273,49 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
             actor->inventory.clear();
         }
     }
+}
+
+bool FakeCopies::Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture)
+{
+    const auto& key = aActor.Key();
+    const auto id = key.body.actor;
+    if (!actors.contains(id) || actors.at(id).key != key || busyBody)
+        return false;
+    linked.erase(id);
+    managers.erase(id);
+    if (aSeated && key.model && key.graph && furnitureModels.contains(aFurniture.form))
+    {
+        linked[id] = aFurniture;
+        managers[id] = furnitureModels.at(aFurniture.form);
+    }
+    auto& pose = physics[id];
+    for (const auto step : pose.Steps(aBiped))
+    {
+        switch (step)
+        {
+        case FurnitureStep::Detach:
+            pose.graphsStep = false;
+            break;
+        case FurnitureStep::Remove:
+            pose.inWorld = false;
+            pose.layer = 0;
+            break;
+        case FurnitureStep::Keyframe:
+            pose.dynamic = false;
+            break;
+        case FurnitureStep::Layer:
+            pose.layer = aBiped.layer;
+            pose.ownGroup = true;
+            break;
+        case FurnitureStep::Add:
+            pose.inWorld = true;
+            break;
+        case FurnitureStep::Attach:
+            pose.graphsStep = true;
+            break;
+        }
+    }
+    return true;
 }
 
 void FakeCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints)

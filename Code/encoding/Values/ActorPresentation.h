@@ -2,6 +2,7 @@
 #include <Values/ActorMotion.h>
 #include <Values/Identity.h>
 #include <Values/Tints.h>
+#include <Values/WorldObject.h>
 #include <Wire/Archive.h>
 #include <array>
 #include <cmath>
@@ -149,6 +150,14 @@ struct ActorFactions
     bool operator==(const ActorFactions&) const = default;
 };
 
+// Capsule collision travels with motion. The biped and its graph can change while standing still.
+struct BipedState
+{
+    uint8_t layer{};
+    bool graphsStep{true};
+    bool operator==(const BipedState&) const = default;
+};
+
 struct ActorCondition
 {
     uint32_t level{};
@@ -166,10 +175,15 @@ struct ActorCondition
     std::optional<uint32_t> mountOwner;
     bool raised{};
     uint8_t down{}; // Only essential down (7) and bleedout (8) travel here.
+    uint32_t scene{}, package{};
+    BipedState biped;
+    ObjectId furniture;
     template <class T> void Fields(T& a) noexcept
     {
         a(level, health, magicka, stamina, alpha, drawn, sneaking, seated, blocking, dead, gaze, mountOwner,
-          raised, down);
+          raised, down, scene, package, biped.layer, biped.graphsStep);
+        if (seated)
+            a(furniture);
     }
     bool operator==(const ActorCondition&) const = default;
 };
