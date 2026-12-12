@@ -75,7 +75,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
-    dialogue.Present(loop, aPlayer);
+    dialogue.Present(loop, aPlayer, inventory.Player(aPlayer).alive);
 }
 
 bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)

@@ -15,12 +15,9 @@ void Game::Spoken(NpcSpeech aSpeech)
 void Game::Live::Talk(DialoguePort* apPort)
 {
     const auto requests = host ? host->dialogue.Drain(loop) : std::vector<DialogueRequest>{};
-    if (!apPort || !session.AcceptingInput())
-        return;
-
     const auto& view = copies.View(loop);
-    if (!apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker))
-        return;
+    if (!apPort || !session.AcceptingInput() || !apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker))
+        return dialogue.MissedFrame(loop);
     if (host && (!requests.empty() || host->dialogue.Current().turn.conversation != ActionId{}))
     {
         std::vector<Talker> party;
