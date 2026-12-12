@@ -570,3 +570,72 @@ TEST_CASE_METHOD(FightGames, "World teardown stops live hands and summons once a
     }
     CHECK_FALSE(home.magic.input);
 }
+
+TEST_CASE_METHOD(FightGames, "Only the caster learns from an effective heal on another player",
+                 "[magic][friendly-fire][healing][req:party/between-players:R3][req:general/once:R1]")
+{
+    JoinThird();
+    const bool hosting = GENERATE(false, true);
+    auto& caster = hosting ? home : guest;
+    auto& bystander = hosting ? guest : home;
+    const SpellLanding heal{caster.body, third, 0x12fcc, 0x1cea4, 1, 18.f};
+    const HealUse use{caster.body, third, heal.spell, heal.effect, heal.entry, .25f};
+    other.magic.onApply = [&](const SpellLanding&) {
+        // The effect used a quarter of its potential on the recipient's actual health deficit.
+        other.magic.input->Post(use);
+    };
+    caster.magic.input->Post(heal);
+    Frames(12);
+    REQUIRE(other.magic.applied == std::vector{heal});
+    REQUIRE(caster.magic.practice.size() == 1);
+    CHECK(caster.magic.practice.front().scale == .25f);
+    CHECK(caster.magic.practice.front().spell == heal.spell);
+    CHECK(other.magic.practice.empty());
+    CHECK(bystander.magic.practice.empty());
+
+    // A second callback cannot spend the same hit, and a bystander cannot confirm a new one.
+    other.magic.input->Post(use);
+    Frames(8);
+    CHECK(caster.magic.practice.size() == 1);
+    other.magic.onApply = {};
+    caster.magic.input->Post(heal);
+    Frames(7);
+    bystander.magic.input->Post(use);
+    Frames(7);
+    CHECK(caster.magic.practice.size() == 1);
+    host.Leave(cy);
+    Frames(7);
+    CHECK(caster.magic.practice.size() == 1);
+}
+
+TEST_CASE_METHOD(FightGames, "A missing, late, or unrelated heal cannot award practice",
+                 "[magic][healing][req:party/between-players:R3]")
+{
+    const SpellLanding heal{second, first, 0x12fcc, 0x1cea4, 1, 18.f};
+    HealUse use{second, first, heal.spell, heal.effect, heal.entry, .5f};
+    home.magic.input->Post(use);
+    Frames(7);
+    CHECK(guest.magic.practice.empty());
+    guest.magic.input->Post(heal);
+    Frames(7);
+    REQUIRE(home.magic.applied == std::vector{heal});
+    SECTION("Full health")
+    {
+        use.scale = 0;
+    }
+    SECTION("Same spell but another effect")
+    {
+        ++use.entry;
+    }
+    SECTION("The old landing expired")
+    {
+        now += 6000;
+    }
+    SECTION("The caster died")
+    {
+        host.SetPlayer(ben, {second, false});
+    }
+    home.magic.input->Post(use);
+    Frames(7);
+    CHECK(guest.magic.practice.empty());
+}

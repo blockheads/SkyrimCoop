@@ -194,3 +194,25 @@ TEST_CASE("Invisibility alone is a lasting effect until its total strength reach
     aura.invisibility = std::numeric_limits<float>::quiet_NaN();
     CHECK_FALSE(AcceptEffects(player.owner, aura, player, {}));
 }
+
+TEST_CASE("The host checks the healed player's life, origin, order and observed share",
+          "[EffectRules][healing][req:party/between-players:R3]")
+{
+    const ActorFacts source{{SubjectId{12}, LifeId{2}}, PlayerId{5}, true, true};
+    const ActorFacts target{{SubjectId{13}, LifeId{8}}, PlayerId{7}, true, true};
+    HealUse use{source.body, target.body, 12, 13, 2, .4f, 3};
+    CHECK(AcceptHeal(target.owner, use, source, target, 2));
+    CHECK_FALSE(AcceptHeal(source.owner, use, source, target, 2));
+    CHECK_FALSE(AcceptHeal(target.owner, use, source, target, 3));
+    auto npc = target;
+    npc.player = false;
+    CHECK_FALSE(AcceptHeal(target.owner, use, source, npc, 2));
+    auto stale = target;
+    stale.body.life = LifeId{9};
+    CHECK_FALSE(AcceptHeal(target.owner, use, source, stale, 2));
+    for (const float value : {0.f, -1.f, 1.1f, std::numeric_limits<float>::quiet_NaN()})
+    {
+        use.scale = value;
+        CHECK_FALSE(AcceptHeal(target.owner, use, source, target, 2));
+    }
+}

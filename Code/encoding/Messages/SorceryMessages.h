@@ -6,6 +6,7 @@ namespace Payloads
 using Coop::AuraState;
 using Coop::EffectBurst;
 using Coop::HandCast;
+using Coop::HealUse;
 using Coop::SpellFlight;
 using Coop::SpellLanding;
 } // namespace Payloads
@@ -20,4 +21,6 @@ struct RequestAuraState final : MessageOf<Payloads::AuraState, kRequestAuraState
 struct NotifyAuraState final : MessageOf<Payloads::AuraState, kNotifyAuraState> {};
 struct RequestEffectBurst final : MessageOf<Payloads::EffectBurst, kRequestEffectBurst> {};
 struct NotifyEffectBurst final : MessageOf<Payloads::EffectBurst, kNotifyEffectBurst> {};
+struct RequestHealUse final : MessageOf<Payloads::HealUse, kRequestHealUse> {};
+struct NotifyHealUse final : MessageOf<Payloads::HealUse, kNotifyHealUse> {};
 // clang-format on

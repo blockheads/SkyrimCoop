@@ -22,6 +22,7 @@ struct MagicPort
     virtual void Stop(const HandCast& aCast) = 0;
     virtual SpellResult Launch(const SpellFlight& aShot) = 0;
     virtual SpellResult Apply(const SpellLanding& aEffect) = 0;
+    virtual void Practice(const HealUse& aUse) = 0;
     virtual SpellResult Flash(const EffectBurst& aFlash) = 0;
     virtual bool Present(const AuraState& aState, std::span<const uint32_t> aPrevious) = 0;
 };

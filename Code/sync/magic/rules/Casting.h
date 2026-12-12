@@ -13,6 +13,8 @@ namespace Coop
                               const ActorFacts& aTarget);
 [[nodiscard]] bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot,
                                      const ActorFacts& aSource);
+[[nodiscard]] bool AcceptHeal(PlayerId aFrom, const HealUse& aUse, const ActorFacts& aCaster,
+                              const ActorFacts& aTarget, uint64_t aLast);
 [[nodiscard]] bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource,
                                  const ActorFacts& aTarget, ActionId aRide, ActionId aOther,
                                  const AuraState* apCaster = nullptr);

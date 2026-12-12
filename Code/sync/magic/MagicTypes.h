@@ -69,7 +69,7 @@ enum class SpellResult : uint8_t
     Applied,
     Attacked
 };
-using MagicEvent = std::variant<HandCast, SpellFlight, SpellLanding, EffectBurst>;
+using MagicEvent = std::variant<HandCast, SpellFlight, SpellLanding, EffectBurst, HealUse>;
 using SpellBook = std::map<SubjectId, AuraState>;
 using SpellHand = std::pair<SubjectId, uint8_t>;
 } // namespace Coop

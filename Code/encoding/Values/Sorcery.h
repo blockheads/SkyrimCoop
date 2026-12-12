@@ -75,6 +75,21 @@ struct SpellLanding
     bool operator==(const SpellLanding&) const = default;
 };
 
+// The recipient observed the fraction used by its effect. Only the caster computes skill experience.
+struct HealUse
+{
+    ActorLife caster, target;
+    uint32_t spell{}, effect{};
+    uint16_t entry{};
+    float scale{};
+    uint64_t number{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(caster, target, spell, effect, entry, scale, number);
+    }
+    bool operator==(const HealUse&) const = default;
+};
+
 struct SpellFlight
 {
     ActorLife shooter;

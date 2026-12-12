@@ -90,6 +90,11 @@ struct FakeMagic final : MagicPort
         launches.push_back(aShot);
         return SpellResult::Applied;
     }
+    std::vector<HealUse> practice;
+    void Practice(const HealUse& aUse) override
+    {
+        practice.push_back(aUse);
+    }
     SpellResult Apply(const SpellLanding& aEffect) override
     {
         attempts.push_back(aEffect);

@@ -44,6 +44,12 @@ void Magic::Report(const CopyView& aView, uint64_t aNow)
             m_session.Send(MessageFrom<RequestSpellFlight>(*shot));
         else if (const auto* landing = std::get_if<SpellLanding>(&event))
             m_session.Send(MessageFrom<RequestSpellLanding>(*landing));
+        else if (const auto* use = std::get_if<HealUse>(&event))
+        {
+            auto report = *use;
+            report.number = ++m_heals;
+            m_session.Send(MessageFrom<RequestHealUse>(report));
+        }
         else if (const auto* flash = std::get_if<EffectBurst>(&event))
             m_session.Send(MessageFrom<RequestEffectBurst>(*flash));
     }
@@ -87,6 +93,8 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
         m_pending.push_back({*shot});
     if (const auto* effect = MessageAs<NotifySpellLanding>(aNotice))
         m_pending.push_back({*effect});
+    if (const auto* use = MessageAs<NotifyHealUse>(aNotice); use && use->caster == aView.local)
+        m_pending.push_back({*use});
     if (const auto* flash = MessageAs<NotifyEffectBurst>(aNotice))
         m_pending.push_back({*flash});
     if (const auto* state = MessageAs<NotifyAuraState>(aNotice))

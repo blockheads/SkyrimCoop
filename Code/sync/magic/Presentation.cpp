@@ -162,6 +162,11 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
             if (result == SpellResult::Attacked && !target->record.player)
                 attacks.push_back(*effect);
         }
+        else if (const auto* use = std::get_if<HealUse>(&aWork.event))
+        {
+            if (use->caster == aView.local && Current(aView, use->target))
+                m_port->Practice(*use);
+        }
         else if (const auto* cast = std::get_if<HandCast>(&aWork.event))
         {
             if (const auto* row = Current(aView, cast->caster); row && !row->record.actor.state.dead)

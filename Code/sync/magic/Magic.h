@@ -74,6 +74,6 @@ class Magic
     std::vector<Delivery> m_pending;
     LandingCounts m_counts;
     SubjectId m_cursor{};
-    uint64_t m_scan{};
+    uint64_t m_scan{}, m_heals{};
 };
 } // namespace Coop

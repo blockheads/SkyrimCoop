@@ -121,6 +121,14 @@ bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot,
            Finite(aShot.origin) && Finite(aShot.angles);
 }
 
+bool AcceptHeal(PlayerId aFrom, const HealUse& aUse, const ActorFacts& aCaster, const ActorFacts& aTarget,
+                uint64_t aLast)
+{
+    return aTarget.player && aTarget.alive && Owns(aFrom, aUse.target, aTarget) &&
+           aCaster.player && aCaster.alive && aCaster.body == aUse.caster && aCaster.owner != aFrom &&
+           aUse.number > aLast && aUse.scale > 0.f && aUse.scale <= 1.f && Form(aUse.spell) && Form(aUse.effect);
+}
+
 bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource,
                    const ActorFacts& aTarget, ActionId aRide, ActionId aOther, const AuraState* apCaster)
 {

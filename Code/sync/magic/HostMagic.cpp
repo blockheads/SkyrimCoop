@@ -1,4 +1,5 @@
 #include <Messages/SorceryMessages.h>
+#include <algorithm>
 #include <core/Lookup.h>
 #include <magic/HostMagic.h>
 #include <magic/rules/Casting.h>
@@ -32,6 +33,8 @@ void HostMagic::Cast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aC
 }
 void HostMagic::Stop(ActorLife aCaster)
 {
+    m_lastHeal.erase(aCaster.actor);
+    std::erase_if(m_landings, [&](const Landing& aHit) { return aHit.caster == aCaster || aHit.target == aCaster; });
     // A raised actor can die again before the next active effect scan.
     const auto state = m_effects.find(aCaster.actor);
     if (state != m_effects.end() && state->second.body == aCaster && state->second.raised)
@@ -66,12 +69,38 @@ void HostMagic::Launch(PlayerId aFrom, const SpellFlight& aShot, const ActorFact
         m_out.Broadcast(MessageFrom<NotifySpellFlight>(aShot), aFrom);
 }
 void HostMagic::Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFacts& aSource, const ActorFacts& aTarget,
-                     ActionId aRide, ActionId aOther)
+                     ActionId aRide, ActionId aOther, uint64_t aNow)
 {
-    if (AcceptLanding(aFrom, m_host, aEffect, aSource, aTarget, aRide, aOther, Find(m_effects, aEffect.caster.actor)))
-        m_out.SendTo(aEffect.caster == aEffect.target ? m_host : aTarget.owner, MessageFrom<NotifySpellLanding>(aEffect));
-    else
+    if (!AcceptLanding(aFrom, m_host, aEffect, aSource, aTarget, aRide, aOther, Find(m_effects, aEffect.caster.actor)))
+    {
         ++m_rejected;
+        return;
+    }
+    if (aTarget.player && aEffect.kind == LandingKind::Ordinary && aEffect.spell)
+    {
+        // Remember one possible use per approved effect, without retaining the spell recipe.
+        while (!m_landings.empty() && (m_landings.size() >= 256 || m_landings.front().until <= aNow))
+            m_landings.pop_front();
+        m_landings.push_back({aEffect.caster, aEffect.target, aEffect.spell, aEffect.effect, aEffect.entry, aNow + 5000});
+    }
+    m_out.SendTo(aEffect.caster == aEffect.target ? m_host : aTarget.owner, MessageFrom<NotifySpellLanding>(aEffect));
+}
+
+void HostMagic::Heal(PlayerId aFrom, const HealUse& aUse, const ActorFacts& aCaster, const ActorFacts& aTarget,
+                     uint64_t aNow)
+{
+    const auto* last = Find(m_lastHeal, aUse.target.actor);
+    if (!AcceptHeal(aFrom, aUse, aCaster, aTarget, last ? *last : 0))
+        return;
+    m_lastHeal[aUse.target.actor] = aUse.number;
+    const auto hit = std::ranges::find_if(m_landings, [&](const Landing& aHit) {
+        return aNow < aHit.until && aHit.caster == aUse.caster && aHit.target == aUse.target &&
+               aHit.spell == aUse.spell && aHit.effect == aUse.effect && aHit.entry == aUse.entry;
+    });
+    if (hit == m_landings.end())
+        return;
+    m_landings.erase(hit);
+    m_out.SendTo(aCaster.owner, MessageFrom<NotifyHealUse>(aUse));
 }
 void HostMagic::Effects(PlayerId aFrom, AuraState aState, const ActorFacts& aBody, const ActorFacts& aLeader)
 {
