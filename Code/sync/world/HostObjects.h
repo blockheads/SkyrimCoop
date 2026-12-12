@@ -1,6 +1,8 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <functional>
+#include <utility>
 #include <inventory/InventoryTypes.h>
 #include <party/ActivityTypes.h>
 #include <span>
@@ -11,7 +13,9 @@ namespace Coop
 class HostObjects
 {
   public:
-    explicit HostObjects(Session& aSession) : m_here(aSession.Local()), m_out(aSession)
+    using Simulated = std::function<bool(SubjectId)>;
+    explicit HostObjects(Session& aSession, Simulated aSimulated = {})
+        : m_here(aSession.Local()), m_out(aSession), m_simulated(std::move(aSimulated))
     {
     }
     void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, ActionId aSave = {});
@@ -59,6 +63,7 @@ class HostObjects
     void Variables(WorldPort& aPort);
     void Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
     void Flush(WorldPort& aPort);
+    [[nodiscard]] uint32_t ReferenceFields(ObjectId aId, uint32_t aFields) const;
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});
     void Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer);
     void Create(WorldPort& aPort, ObjectAddress aObject, bool aInherited = false);
@@ -68,6 +73,7 @@ class HostObjects
 
     PlayerId m_here;
     HostOutput m_out;
+    Simulated m_simulated;
     bool m_initial{true};
     std::map<std::pair<uint32_t, uint32_t>, VisualCue> m_playing;
     std::vector<VisualCue> m_visuals;

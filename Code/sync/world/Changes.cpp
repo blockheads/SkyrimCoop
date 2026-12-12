@@ -16,10 +16,20 @@ void HostObjects::Saved(GameLoop, ActionId aOldest)
     });
 }
 
+uint32_t HostObjects::ReferenceFields(ObjectId aId, uint32_t aFields) const
+{
+    // A simulated prop can also be a world object. Its transform has one writer.
+    // Created references still need the move record that gives them a birthplace.
+    if ((aFields & ObjectMove) && aId.birth == ActionId{} && m_simulated && m_simulated(SubjectId{aId.form}))
+        return aFields & ~ObjectMove;
+    return aFields;
+}
+
 void HostObjects::Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer)
 {
     auto state = aRecord.latest;
     state.snap = true;
+    state.fields = ReferenceFields(state.id, state.fields);
     if (aRecord.animated)
     {
         if (const auto current = Read(aPort, state.id); current && current->base == state.base)
@@ -37,7 +47,7 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
     auto object = Read(aPort, id);
     if (!object)
         return;
-    auto fields = Applicable(*object, aChange.fields);
+    auto fields = ReferenceFields(id, Applicable(*object, aChange.fields));
     if (fields & ObjectGraph)
     {
         // Animation input is ordered separately. A late arrival needs the pose at that time.

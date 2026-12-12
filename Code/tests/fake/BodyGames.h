@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <fake/FakeSave.h>
+#include <fake/FakeWorld.h>
 #include <fake/PlaybackGames.h>
 #include <physics/BodyPort.h>
 
@@ -161,13 +162,14 @@ struct BodyGame
     FakeInventory items;
     FakeCopies actors;
     FakeBodies native;
+    FakeWorld objects;
     FakeSave files{items, actors};
     FakePlayback playback{actors};
     Game game;
     BodyGame(PlayerId aPlayer, ActorLife aBody, bool aMovement = false)
         : player(aPlayer), body(aBody),
           game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors,
-                .movement = aMovement ? &playback : nullptr, .saves = &files, .physics = &native})
+                .movement = aMovement ? &playback : nullptr, .saves = &files, .physics = &native, .objects = &objects})
     {
         files.motions = &native.applied;
         items.objects[bucket.subject] = true;
@@ -189,6 +191,7 @@ struct BodyGames
     Game& host = home.game;
     uint64_t now{1000};
     bool dropMotion{};
+    bool checkPhase{};
     bool left{};
     bool joined{};
     int lost{};
@@ -213,6 +216,17 @@ struct BodyGames
             else
                 host.Bind(aSender.player).Receive(std::move(packet.bytes));
     }
+    void Update(BodyGame& aGame)
+    {
+        const auto bodies = aGame.native.writes.size();
+        const auto hands = aGame.items.placements;
+        aGame.game.UpdateAt(now);
+        if (checkPhase)
+        {
+            CHECK(aGame.native.writes.size() == bodies);
+            CHECK(aGame.items.placements == hands);
+        }
+    }
     void Frame(int aCount = 1)
     {
         for (int i = 0; i < aCount; ++i)
@@ -221,7 +235,7 @@ struct BodyGames
                 Receive(away);
             if (joined)
                 Receive(observer);
-            host.UpdateAt(now);
+            Update(home);
             for (auto& packet : host.Outgoing())
             {
                 if (!packet.reliable && dropMotion)
@@ -230,9 +244,9 @@ struct BodyGames
                     (packet.destination == ben ? away : observer).game.Bind(ana).Receive(std::move(packet.bytes));
             }
             if (!left)
-                away.game.UpdateAt(now);
+                Update(away);
             if (joined)
-                observer.game.UpdateAt(now);
+                Update(observer);
             host.BetweenFrames();
             if (!left)
                 away.game.BetweenFrames();

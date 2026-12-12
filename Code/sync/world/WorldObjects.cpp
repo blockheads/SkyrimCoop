@@ -1,3 +1,4 @@
+#include <Messages/BodyMessages.h>
 #include <Messages/ObjectMessages.h>
 #include <Messages/WorldMessages.h>
 #include <core/Lookup.h>
@@ -124,6 +125,21 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
     }
     if (m_input->Hosting())
         return;
+    if (const auto* track = MessageAs<NotifyBodyTrack>(aNotice))
+    {
+        // A model can become dynamic after an ordinary move was queued for it.
+        const auto id = track->latest.id;
+        if (id.life == LifeId{} && id.subject < SubjectId{0xff000000})
+            if (auto* record = Find(m_records, ObjectId{static_cast<uint32_t>(id.subject)}))
+            {
+                record->waiting &= ~ObjectMove;
+                record->latest.fields &= ~ObjectMove;
+                for (auto& pending : record->ordered)
+                    if (auto* row = std::get_if<ObjectReport>(&pending))
+                        row->fields &= ~ObjectMove;
+            }
+        return;
+    }
     if (const auto* visual = MessageAs<NotifyWorldVisual>(aNotice); visual && ValidVisual(*visual))
         m_visuals.push_back({*visual, aNow});
     if (const auto* changes = MessageAs<NotifyGlobals>(aNotice))
