@@ -1,0 +1,145 @@
+#include <Messages/SorceryMessages.h>
+#include <algorithm>
+#include <core/Lookup.h>
+#include <magic/Magic.h>
+#include <magic/rules/Casting.h>
+
+namespace Coop
+{
+namespace
+{
+const Representation* Current(const CopyView& aView, ActorLife aBody)
+{
+    const auto* row = Find(aView.actors, aBody.actor);
+    return row && row->record.actor.body == aBody ? row : nullptr;
+}
+} // namespace
+
+void Magic::Observe(const CopyView& aView, uint64_t aNow)
+{
+    std::set<SubjectId> dirty;
+    for (const auto body : m_input->changed.Drain())
+        if (Current(aView, body))
+            dirty.insert(body.actor);
+    // Changes normally wake their holder. Also cover saves, command changes,
+    // and effects already running when the port first attached.
+    if (aNow >= m_scan)
+    {
+        auto it = aView.actors.upper_bound(m_cursor);
+        for (unsigned count = 0; it != aView.actors.end() && count < 12; ++it)
+        {
+            m_cursor = it->first;
+            if (it->second.record.owner == aView.here)
+            {
+                dirty.insert(it->first);
+                ++count;
+            }
+        }
+        if (it == aView.actors.end())
+        {
+            m_cursor = {};
+            m_scan = aNow + 300;
+        }
+    }
+    for (const auto id : dirty)
+    {
+        const auto& record = aView.actors.at(id).record;
+        if (record.owner != aView.here)
+            continue;
+        auto observed = m_port->Observe(record.actor.body);
+        if (!observed)
+            continue;
+        const auto* previous = Find(m_seen, id);
+        if (previous ? *previous == *observed : EmptyEffects(*observed))
+            continue;
+        m_session.Send(MessageFrom<RequestAuraState>(*observed));
+        if (EmptyEffects(*observed))
+            m_seen.erase(id);
+        else
+            m_seen[id] = std::move(*observed);
+    }
+}
+
+void Magic::Present(const CopyView& aView, uint64_t aNow)
+{
+    for (auto& [hand, channel] : m_channels)
+    {
+        const auto* row = Current(aView, channel.cast.caster);
+        if (!row || !row->ready || !row->binding || row->record.actor.state.dead)
+            continue;
+        if (channel.binding == row->binding && aNow < channel.check)
+            continue;
+        channel.check = aNow + 250;
+        if (m_port->Casting(channel.cast) || m_port->Cast(channel.cast) == SpellResult::Applied)
+            channel.binding = row->binding;
+        else
+            channel.binding.reset();
+    }
+    for (auto& [id, shown] : m_shown)
+    {
+        const auto& state = m_copies.at(id);
+        const auto* row = Current(aView, state.body);
+        if (!row || !row->ready || !row->binding)
+            continue;
+        if (shown.binding == *row->binding && aNow < shown.check)
+            continue;
+        if (shown.binding != *row->binding)
+        {
+            shown.binding = *row->binding;
+            shown.drawn.clear();
+        }
+        shown.check = aNow + 500;
+        if (m_port->Present(state, shown.drawn))
+        {
+            shown.drawn = state.drawn;
+            if (state.drawn.empty() && state.commander == ActorLife{} && !state.raised)
+                shown.check = UINT64_MAX;
+        }
+    }
+}
+
+std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
+{
+    std::vector<SpellLanding> attacks;
+    if (!m_port || !m_session.AcceptingInput())
+        return attacks;
+    m_port->Publish(m_input, aView.world, aView.here != aView.host, m_copies);
+    Observe(aView, aNow);
+    Present(aView, aNow);
+    std::erase_if(m_pending, [&](Delivery& aWork) {
+        if (!aWork.until)
+            aWork.until = aNow + 1000;
+        if (aNow >= aWork.until)
+            return true;
+        SpellResult result = SpellResult::Refused;
+        if (const auto* effect = std::get_if<SpellLanding>(&aWork.event))
+        {
+            const auto* source = Current(aView, effect->caster);
+            const auto* target = Current(aView, effect->target);
+            if (!source || source->record.actor.state.dead || !target ||
+                target->record.actor.state.dead != (effect->kind == LandingKind::Raise))
+                return true;
+            result = m_port->Apply(*effect);
+            if (result == SpellResult::Attacked && !target->record.player)
+                attacks.push_back(*effect);
+        }
+        else if (const auto* cast = std::get_if<HandCast>(&aWork.event))
+        {
+            if (const auto* row = Current(aView, cast->caster); row && !row->record.actor.state.dead)
+                result = m_port->Cast(*cast);
+        }
+        else if (const auto* shot = std::get_if<SpellFlight>(&aWork.event))
+        {
+            if (shot->shooter == ActorLife{} || Current(aView, shot->shooter))
+                result = m_port->Launch(*shot);
+        }
+        else if (const auto* flash = std::get_if<EffectBurst>(&aWork.event))
+        {
+            if (Current(aView, flash->body))
+                result = m_port->Flash(*flash);
+        }
+        return result != SpellResult::Missing;
+    });
+    return attacks;
+}
+} // namespace Coop

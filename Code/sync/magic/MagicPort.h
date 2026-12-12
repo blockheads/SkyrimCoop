@@ -1,0 +1,25 @@
+#pragma once
+#include <magic/MagicCallbacks.h>
+#include <memory>
+#include <optional>
+#include <span>
+
+namespace Coop
+{
+struct MagicPort
+{
+    virtual ~MagicPort() = default;
+    virtual void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId aWorld, bool aGuest,
+                         const SpellBook& aCopies) = 0;
+    virtual void Clear(const MagicCallbacks& aInput, bool aReplaced) = 0;
+    virtual std::optional<AuraState> Observe(ActorLife aBody) const = 0;
+    virtual SpellResult Cast(const HandCast& aCast) = 0;
+    virtual bool Casting(const HandCast& aCast) const = 0;
+    virtual void Stop(const HandCast& aCast) = 0;
+    virtual SpellResult Launch(const SpellFlight& aShot) = 0;
+    virtual SpellResult Apply(const SpellLanding& aEffect) = 0;
+    virtual SpellResult Flash(const EffectBurst& aFlash) = 0;
+    virtual bool Present(const AuraState& aState, std::span<const uint32_t> aPrevious) = 0;
+    virtual void Dismiss(ActorLife aCaster) = 0;
+};
+} // namespace Coop
