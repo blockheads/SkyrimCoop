@@ -17,9 +17,9 @@ namespace LocalPlay
 void Update();
 void BetweenFrames();
 
-// Both session.txt spellings now transfer the host's save.
-[[nodiscard]] uint16_t Host(bool = true);
-[[nodiscard]] bool Connect(uint16_t aPort, bool = true);
+// Local accounts use the same picker, save transfer and install as a Steam visit.
+[[nodiscard]] uint16_t Host();
+[[nodiscard]] bool Connect(uint16_t aPort);
 [[nodiscard]] std::string Problem();
 [[nodiscard]] bool Installed();
 void Disconnect();

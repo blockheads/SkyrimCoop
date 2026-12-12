@@ -8,6 +8,7 @@
 #include <Hooks/Initializer.h>
 #include <Intercepts/Frames.h>
 #include <NvidiaUtil.h>
+#include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <Plugin.h>
@@ -20,6 +21,7 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 #if COOP_TEST_HARNESS
+#include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/TestHarness.h>
 #endif
 
@@ -98,15 +100,18 @@ void BetweenFrames()
     CrashHandler::OnMainLoopTick();
     (void)Coop::Runtime::FinishFileJobs();
 #if COOP_TEST_HARNESS
+    if (!Coop::LocalPlay::Active())
+        Coop::Runtime::OnlineFrame();
     TestHarness::Poll();
 #else
-    Coop::Runtime::Saves().Pump(nullptr);
+    Coop::Runtime::OnlineFrame();
 #endif
 }
 
 void ConnectHooks() noexcept
 {
     Coop::Runtime::ConnectHooks();
+    Coop::Runtime::InstallOnline();
     Hooks::SetFrameCallbacks(&BetweenFrames, [] { g_plugin->Update(); });
     HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,
                           .SetHangDiagnostic = &CrashHandler::SetHangDiagnostic,

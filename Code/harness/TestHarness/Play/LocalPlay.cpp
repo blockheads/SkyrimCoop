@@ -1,4 +1,7 @@
 #include <Opcodes.h>
+#include <Play/CharacterMenu.h>
+#include <Play/Online.h>
+#include <Play/PartyHud.h>
 #include <Play/PlaySession.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
@@ -21,7 +24,8 @@ std::map<std::string, uint64_t> s_bytes;
 std::optional<Runtime::PlaySession> s_play;
 constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
 
-std::optional<Character> s_traveler;
+std::optional<Runtime::CharacterMenu> s_menu;
+Runtime::PartyHud s_hud;
 std::string s_problem;
 
 void CountPacket(bool aRequest, std::string_view aBytes)
@@ -37,11 +41,11 @@ void CountPacket(bool aRequest, std::string_view aBytes)
 
 std::unique_ptr<NetworkGame> Open(bool aHost)
 {
-    if (s_session || !Runtime::Ready() || Native::ReadingItems())
+    if (s_session || Runtime::OnlineBusy() || !Runtime::Ready() || Native::ReadingItems())
         return {};
     s_problem.clear();
     s_bytes.clear();
-    s_traveler.reset();
+    s_hud.Clear();
     const auto other = aHost ? kGuestAccount : kHostAccount;
     auto session =
         std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), [other](uint16_t) { return other; });
@@ -49,17 +53,21 @@ std::unique_ptr<NetworkGame> Open(bool aHost)
     return session;
 }
 
-bool Select(NetworkGame& aSession)
+bool SelectCurrent()
 {
-    if (!s_traveler || !aSession.Offer())
+    if (!s_menu || !s_session->Offer())
         return true;
-    const auto& offer = *aSession.Offer();
-    const auto rows = Choices(offer, {}, &*s_traveler, nullptr);
-    const auto row = std::ranges::find_if(rows, [](const PickRow& aRow) { return aRow.shown.id == s_traveler->id; });
-    if (row == rows.end())
+    const auto panel = DescribeJoin(s_menu->Facts(RoomState::Connected));
+    const auto row = std::ranges::find_if(panel.choices, [](const JoinRow& aRow) {
+        return aRow.character && aRow.character->source == CharacterSourceRow::Current;
+    });
+    if (row == panel.choices.end())
+    {
+        s_problem = panel.message.empty() ? "The imported character was unavailable." : panel.message;
         return false;
-    const auto pick = Pick(*row, offer, {}, &*s_traveler, nullptr);
-    return pick && aSession.Choose(*pick);
+    }
+    s_menu->Respond(DecideJoinAction(panel, panel.revision, static_cast<size_t>(row - panel.choices.begin())));
+    return !s_session->Offer();
 }
 } // namespace
 
@@ -68,7 +76,7 @@ bool Active()
     return s_play.has_value();
 }
 
-uint16_t Host(bool)
+uint16_t Host()
 {
     auto session = Open(true);
     if (!session)
@@ -85,24 +93,14 @@ uint16_t Host(bool)
     return port;
 }
 
-bool Connect(uint16_t aPort, bool)
+bool Connect(uint16_t aPort)
 {
     auto session = Open(false);
     if (!session || !session->Connect(aPort))
         return false;
     auto& play = s_play.emplace(*session);
-    // Use the same import and picker as the Steam path. Only the account and row selection are scripted.
-    auto& profiles = play.Profiles();
-    const auto saved = Runtime::Saves().Archive().Open();
-    s_traveler =
-        profiles.CurrentPlayer(kGuestAccount, saved ? &*saved : nullptr, {SubjectId{kGuestAccount}, LifeId{1}});
-    if (!s_traveler)
-    {
-        s_problem = profiles.Problem();
-        s_play.reset();
-        return false;
-    }
     s_session = std::move(session);
+    s_menu.emplace(*s_session, play, Runtime::Creator()).Start(kGuestAccount);
     play.Joining(kGuestAccount);
     return true;
 }
@@ -117,7 +115,6 @@ void Update()
 {
     if (!s_play)
         return;
-    s_play->Update();
 #if COOP_PROFILER
     static unsigned frames{};
     if (++frames % 30 == 0 && TracyIsConnected)
@@ -133,20 +130,24 @@ void BetweenFrames()
 {
     if (!s_play)
         return;
-    s_play->BetweenFrames();
-    if (!Select(*s_session))
-    {
-        s_problem = "The current character was unavailable in the picker.";
+    s_play->BetweenFrames(s_menu && s_menu->Creating());
+    if (s_menu)
+        s_menu->Observe();
+    if (!SelectCurrent())
         Disconnect();
-    }
+    const auto panel = s_menu ? DescribeJoin(s_menu->Facts(RoomState::Connected)) : JoinPanel{};
+    std::vector<Ui::Intent> inputs;
+    for (const auto& command : s_hud.Draw(s_session->InParty() ? s_session->Playing() : nullptr, panel, inputs))
+        if (command.action == ChatAction::Leave)
+            Disconnect();
     if (!s_play->Idle())
         return;
     if (s_problem.empty())
         s_problem = s_play->Problem();
     spdlog::info("Local session closed: {}", s_problem);
+    s_menu.reset();
     s_play.reset();
     s_session.reset();
-    s_traveler.reset();
 }
 
 bool Finish()

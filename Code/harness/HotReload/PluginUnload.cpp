@@ -1,3 +1,4 @@
+#include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <Plugin.h>
@@ -31,7 +32,8 @@ extern "C" void* SkyrimCoop_MainLoopAddress()
 extern "C" bool SkyrimCoop_Unload()
 {
     spdlog::info("Hot reload: unloading the plugin");
-    if (!Coop::Runtime::Saves().Idle() || !TestHarness::Shutdown() || !Coop::Runtime::FinishFileJobs())
+    if (!Coop::Runtime::Saves().Idle() || !TestHarness::Shutdown() || !Coop::Runtime::StopOnline() ||
+        !Coop::Runtime::FinishFileJobs())
         return false;
     Coop::CoSave::Detach();
     Coop::Runtime::Stop();
