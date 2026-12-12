@@ -1,6 +1,6 @@
+#include <DirectCall.h>
 #include <Functions/References.h>
 #include <HookSwitch.h>
-#include <Hooks/CallSite.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
@@ -98,8 +98,9 @@ Initializer s_followers([] {
         return;
     const VersionDbPtr<uint8_t> update(37348);
     ENGINE_FUNCTION(sneak, 24917);
-    auto* site = update.Get() + SkyrimRuntime::TeammateSneakCall;
-    if (CallTarget(site) != reinterpret_cast<uintptr_t>(sneak.Get()))
+    auto* site =
+        DirectCall::Match(update.Get(), SkyrimRuntime::TeammateSneakCall, reinterpret_cast<uintptr_t>(sneak.Get()));
+    if (!site)
     {
         spdlog::warn("Unrecognised teammate sneak call. Keeping native sneak.");
         return;
