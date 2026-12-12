@@ -1,0 +1,82 @@
+# Service menus and merchant stock on Steam 1.7.104
+
+[Read journal](../journal/1.7.104/rewrite-commerce.tsv). Addresses below are executable RVAs. These are
+static reads. Live menu, callback and save checks remain outstanding.
+
+## Which game opens the menu
+
+Use one dispatch at NativeFunctionBase::Call (104651, 14A9C10). It reads the stack frame at stack+60h and
+copies its self from frame+28h. The nonlatent success path stores the return value at stack+70h and returns
+0 (completed). For a latent binding (function+42h), it calls WaitOnLatent at 14A9CEB before dispatch and
+returns 2. Choose a routed call before entering that path. Keep solo calls and the local customer's own
+native calls intact. Resolve the actual native's provider against the host's current NPCs. The line names
+the customer, who may be talking to somebody else.
+
+| Native | Evidence and presentation on the picker's game |
+| --- | --- |
+| Actor.ShowBarterMenu | 54765 at A02DD0 tail-calls 50955 with self. The registration at A088F0 uses A0B450, NativeFunction0&lt;Actor,void&gt;. Console 22340 at 35C103 also ignores the result. Treat 50955 (901CC0) as void(Actor*). It checks UI pause availability, sets the merchant handle and queues kShow. AL does not prove success. Calculate the copy's vendor faction with 37383 first. |
+| Game.ShowTrainingMenu | 55582 at A2AEA0 takes argument 0 in R9 and jumps to 52942 at 992270. That function retains the actor in a UIMessageDataPtr for the Training Menu show. |
+| Actor.OpenInventory | 54728 at A017C0 checks the **host actor's** flags at +E8 bit 26 (teammate) or argument 0 (force). Then it opens 51140 in mode 3. A copy may lack that bit. |
+| Actor.ShowGiftMenu | At A08A3E the binding is NativeLatentFunction4&lt;Actor,int,bool,BGSListForm*,bool,bool&gt;. 54766 at A02DE0 chooses player → self when argument 0 is true, self → player otherwise. It supplies the filter and stolen-item flag, and passes a fourth flag that 51576 does not read on this build. |
+
+GiftMenu::OpenMenu_Impl (51576, 930040) dereferences its third argument, a pointer to a callback smart
+pointer. For presentation without a local VM stack, pass the **address of an empty pointer**. Preserve
+the filter by plugin form ID (BGSListForm, type 91). Never send a VM pointer or an FF form. The ordinary
+native allocates the callback with stack ID at +10h and VM at +18h. A second request while occupied calls
+the incoming callback's slot 1 with zero. A routed zero-result policy can return integer 0 and completed
+from 104651 before waiting. This loses the actual gift value. A script depending on that value needs a
+proper reply to its own stack.
+
+Use **kHide (3)** to interrupt a local gift. UI::ProcessMessages (82082) passes both 3 and 4 to the menu
+unchanged at 116A02A. Only case 3 in 92ED20 runs and clears GiftMenu::callbackFn (92F20A, 92F21D).
+A0C350 sends the accumulated integer to VM slot +158h. A force-hide alone risks leaving the callback live.
+51567 (92F6B0) registers ItemSelect at 92FB30. It borrows a list matching the ownership filter and calls
+the giver's +2B0h removal at 92FC8B with reason 4 and the receiver. It adds quantity × entry value to
+menu+70h and marks ItemList+50h pending. Copy the selection inside the call. Defer edits to these lists
+until GiftMenu closes. The local menu can count a selection before host acceptance.
+
+## Whose stock and how much
+
+* 37383 (67ED10) caches the faction at actor+168h using time at +170h. Recalculation checks hours,
+  conditions and vendor area. 13770 (1C22F0) reads that field directly at 1C23FD. It merges actor stock
+  and the faction's merchant container (+D0h) into TESDataHandler+DB8h. 13773 (1C2BE0) also considers
+  nearby owned references in a buy/sell area. Only actor and chest stock are replicated here.
+* Before reading the chest, 13770 calls 24495 (3B4780) at 1C241C. With a chest, reset occurs if the
+  faction's last day (+D8h) is -1 or unsigned(today - last) reaches the interval at 209C650. It writes
+  today **before** calling the chest's +450h reset. Two guest opens on that day share the roll with
+  the host under the normal positive reset interval. Run that guarded step on host open. Never rebuild
+  another shopper's global list to inspect it.
+* ItemSelect (50951, 9014E0) reads menu at FxDelegateArgs+18h and arguments at +28h. They supply
+  quantity, unit price and buy flag. 51017 (905290) returns no selection during UpdatePending. Row+8
+  borrows InventoryEntryData. The sell helper 941290 can unequip, so avoid using it to inspect a row.
+  The buyer needs the total in menu+98h. Sale payout is min(total, menu+9Ch) at 90175A–901777. The
+  vendor chest receives the goods or payment when present. 15994 (228940) calculates the Speech award
+  from the original entry. 50951 awards skill 17 at 9015CB or 9016B8. The replacement awards it on
+  acceptance only. It trusts the customer's own displayed unit price and omits native TimesBartered
+  and other presentation effects of replaying the entire callback.
+* An unnamed inventory update in 50945 (900580) rebuilds via 50958 (902270) and 50959 (9026A0).
+  50957 (901F10) reads the new till from the merged inventory at 902049. For list lifetimes see
+  [item menus](item-menus.md).
+
+## Fees and interrupted writes
+
+52667 (985A90) checks the player's gold, pays the trainer at menu+38h through 37511 at 985B53
+(return 985B58, +C8h), increments the skill and then player+940h. 37511 (68A930) also serves fines
+and other payments. Use one detour and distinguish the caller. 16117 (239CD0) locates gold and uses
+16059 with reason 4 and the trainer as destination. Observe the player's actual loss, capped by the
+charge, and match it to the gold lists. A host lesson already paid the real provider.
+
+The host save checks both HostInventory::Accounted (fees) and HostHolders::Settled (stock inverses).
+A customer leaving does not cancel either debt. An active reader delays writes. For unavailable handles
+allow 120 misses per failed exchange or fee. On a retired life, permanent loss or changed inverse
+precondition, abandon the affected leg. The old holder can remain short. Never pay a replacement or
+retry coins already submitted and spent inside the native call. A refused sale never credits the player.
+
+## Related item lifetimes
+
+* 40454 (746E00) returns its output handle pointer, writing an invalid handle at 746ED2 or 747283,
+  or creating the reference handle at 74728F. A drop needs the real reference and a matching bag loss.
+* 51354 (91FAB0) creates a potion or poison through 36167/36168 (63F270/63F320). The helper at
+  6404D0 compares ordered effects. The crafting call releases its temporary with 36171 (63F650) after
+  adding the item. 11822 (169C60) uses 184B90 to hold a poison on a list separately. A brewed stack
+  uses its recipe. A change to one such form rereads the brewed group.
