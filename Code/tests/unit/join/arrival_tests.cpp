@@ -1,0 +1,113 @@
+#include <array>
+#include <catch2/catch.hpp>
+#include <join/rules/Arrival.h>
+#include <join/rules/Restore.h>
+#include <party/rules/Rewards.h>
+
+using namespace Coop;
+
+TEST_CASE("The destination owns reward progress and the guest receives only the selected bag", "[join][rewards]")
+{
+    const StoryId here{28};
+    const ItemId key{12};
+    const std::array awards{Gift{kGold, 4}, Gift{key, 1, true}, Gift{kGold, 6}};
+    const Character current{CharacterId{5}, {SubjectId{3}, LifeId{4}}, {{kGold, 20}, {key, 1}}, StoryId{999}, 77};
+    auto saved = current;
+    saved.bag = {{kGold, 7}};
+    saved.receivedThrough = 1;
+    const auto travelled = ResolveCharacter(current, &saved, here, awards, CharacterSource::Joining);
+    REQUIRE(travelled);
+    CHECK(travelled->bag.at(kGold) == 26);
+    CHECK(travelled->bag.at(key) == 1);
+    CHECK(travelled->receivedThrough == 3);
+    const auto loaded = ResolveCharacter(current, &saved, here, awards, CharacterSource::Carried);
+    REQUIRE(loaded);
+    CHECK(loaded->bag.at(kGold) == 13);
+    CHECK(loaded->bag.at(key) == 1);
+    const auto carried = ResolveCharacter(current, nullptr, here, awards, CharacterSource::Carried);
+    REQUIRE(carried);
+    CHECK(carried->bag == current.bag);
+    CHECK(carried->receivedThrough == 3);
+    const auto fresh = ResolveCharacter(current, nullptr, here, awards, CharacterSource::Joining);
+    REQUIRE(fresh);
+    CHECK(fresh->bag.at(kGold) == 30);
+    CHECK(fresh->bag.at(key) == 1);
+
+    WorldSave host;
+    host.key = {WorldId{10}, ActionId{9}};
+    host.story = here;
+    host.rewards.assign(awards.begin(), awards.end());
+    host.characters.push_back(*loaded);
+    const auto projection = ForGuest(host, *travelled, host.key);
+    CHECK(ValidSave(projection));
+    CHECK(projection.rewards.empty());
+    REQUIRE(projection.characters.size() == 1);
+    CHECK(projection.characters.front().bag == travelled->bag);
+    CHECK(projection.characters.front().receivedThrough == 0);
+    CHECK(loaded->receivedThrough == 3);
+    CHECK_FALSE(RewardCount(INT32_MAX, {kGold, 1}));
+    CHECK_FALSE(RewardCount(0, {kGold, 0}));
+    CHECK_FALSE(RewardCount(0, {{}, 1}));
+}
+
+TEST_CASE("Native and serial evidence must agree before the save deadline", "[join][save]")
+{
+    CHECK(DecideSave({false, false, true}, 42, 42) == SaveStep::Capture);
+    CHECK(DecideSave({true, false, true}, 42, 42) == SaveStep::Wait);
+    CHECK(DecideSave({false, true, true}, 42, 42) == SaveStep::Wait);
+    CHECK(DecideSave({false, false, false}, 42, 180041) == SaveStep::Wait);
+    CHECK(DecideSave({false, false, true}, 42, 180042) == SaveStep::Expire);
+    CHECK(ResolveLoad(LoadResult::Pending, LoadResult::Refused) == LoadStep::Resume);
+    CHECK(ResolveLoad(LoadResult::Reverting, LoadResult::Pending) == LoadStep::Ignore);
+    CHECK(ResolveLoad(LoadResult::Reverting, LoadResult::Refused) == LoadStep::Stop);
+    CHECK(ResolveLoad(LoadResult::Failed, LoadResult::Loaded) == LoadStep::Ignore);
+}
+
+TEST_CASE("Give the same key only to those who lack it and refuse an overflowing gift for everyone", "[rewards]")
+{
+    const PlayerId a{1}, b{2};
+    const std::array holdings{Holding{a, INT32_MAX}, Holding{b, 0}};
+    const ItemId key{12};
+    CHECK_FALSE(DecideReward({key, 1}, holdings));
+    const auto credits = DecideReward({key, 1, true}, holdings);
+    REQUIRE(credits);
+    CHECK(*credits == std::vector<Holding>{{a, 0}, {b, 1}});
+}
+
+TEST_CASE("A carried player shares the host's arrival position without inheriting a different character's graph",
+          "[join][load][req:features/session:R2]")
+{
+    const Character host{CharacterId{1}, {SubjectId{2}, LifeId{1}}};
+    const Character guest{CharacterId{3}, {SubjectId{4}, LifeId{1}}};
+    WorldSave saved;
+    saved.characters.push_back(host);
+    saved.motion.push_back({{host.body, {}, 100, {SubjectId{9}, 320}}});
+    saved.graphs.push_back({{{guest.body, 2}, 5, 3}, 100, 5, "OtherIdle"});
+    const auto placement = PlaceOnLoad(saved, guest, nullptr, host);
+    REQUIRE(placement.position);
+    CHECK(placement.position->latest.body == guest.body);
+    CHECK(placement.position->latest.place == saved.motion.front().latest.place);
+    CHECK_FALSE(placement.graph);
+}
+
+TEST_CASE("Admission requires the installed image, and terminal replies cannot restart a transfer", "[join][save]")
+{
+    const WorldId world{4};
+    const SaveKey key{world, ActionId{6}};
+    const std::string digest(32, 'a');
+    const EntryStatus initial{{world, {}}};
+    const EntryStatus start{key, EntryPhase::Transfer, digest};
+    const EntryStatus installed{key, EntryPhase::Installed, digest};
+    const EntryStatus ready{key, EntryPhase::Ready, digest};
+    const EntryStatus timeout{key, EntryPhase::TimedOut};
+    CHECK(DecideEntry(world, initial, start) == EntryStep::Advance);
+    CHECK(DecideEntry(world, start, ready) == EntryStep::Ignore);
+    CHECK(DecideEntry(world, start, timeout) == EntryStep::Discard);
+    CHECK(DecideEntry(world, installed, ready) == EntryStep::Advance);
+    CHECK(DecideEntry(world, ready, timeout) == EntryStep::Ignore);
+    CHECK(DecideEntry(world, timeout, start) == EntryStep::Ignore);
+    CHECK(DecideReply({key}, true, 0, 15, initial) == ReplyStep::BeginTransfer);
+    CHECK(DecideReply(start, false, 14, 15, installed) == ReplyStep::Ignore);
+    CHECK(DecideReply(start, false, 15, 15, {key, EntryPhase::Installed, "other"}) == ReplyStep::Ignore);
+    CHECK(DecideReply(start, false, 15, 15, installed) == ReplyStep::Admit);
+}

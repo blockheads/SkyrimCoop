@@ -4,7 +4,7 @@
 
 #include "CrashHandler.h"
 
-// The plugin's lifetime: logging and the crash handler from SKSE's load, the world once the game runs.
+// SKSE owns the plugin lifetime. A play session starts only after a world has loaded.
 struct Plugin final
 {
     Plugin();
@@ -17,7 +17,7 @@ struct Plugin final
 
     // Every hook the plugin's files registered (Initializer), installed at SKSE's load.
     static void InstallHooks();
-    // Creates the world (SKSE's load, after InstallHooks).
+    // Finish process setup after installing the hooks.
     void Start();
     // Every frame (the Papyrus VM's update hook).
     void Update();

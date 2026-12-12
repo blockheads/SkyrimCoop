@@ -1,0 +1,24 @@
+#pragma once
+#include <copy/CopyTypes.h>
+
+namespace Coop
+{
+[[nodiscard]] bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired);
+[[nodiscard]] LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, bool aAlive,
+                                  bool aRetired);
+[[nodiscard]] std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, const ActorRole* apRole,
+                                                           const ActorReport& aReport, bool aRetired);
+[[nodiscard]] bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorLife aBody);
+[[nodiscard]] Gaze ThirdPersonGaze(const Tracking& aTracking, const ActorCondition& aState);
+[[nodiscard]] bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Activity aActivity);
+[[nodiscard]] bool PresentHere(PlayerId aHere, const ActorRecord& aRecord);
+[[nodiscard]] bool CanKeepShowing(const Representation& aCurrent, const ActorRecord& aNext);
+[[nodiscard]] bool CurrentCallback(const Representation* apRow, const ActorKey& aKey);
+[[nodiscard]] bool AcceptChange(WorldId aWorld, const Representation* apRow, const RegistrationChange& aChange);
+[[nodiscard]] bool RemovalBlocked(const ActorLife& aBody, const std::optional<NativeActor>& aSeen);
+[[nodiscard]] bool MatchesLife(const Representation* apRow, ActorLife aBody);
+[[nodiscard]] bool ContinueBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,
+                                 const std::optional<ActorKey>& aAfter);
+[[nodiscard]] BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
+                                    const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen);
+} // namespace Coop

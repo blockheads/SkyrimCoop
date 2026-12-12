@@ -2,7 +2,7 @@
 
 #include <spdlog/sinks/sink.h>
 
-#include "core/Trail.h"
+#include "Diagnostics/Trail.h"
 
 #include <cstdint>
 #include <memory>

@@ -3,6 +3,7 @@
 # the plugin, dead code and lint (docs/design/lint.md). About 2-4 minutes in a worktree (skipped when only .md files
 # changed); the pre-push hook (scripts/hooks/pre-push) runs it. Configures xmake first if this checkout never has.
 #   scripts/check.sh            # everything
+#   scripts/check.sh --rewrite  # current handler milestones only (partial gameplay suites)
 #   scripts/check.sh --no-dll   # the native tests only (no Windows toolchain)
 # Skyrim's scenarios are not part of it: run the affected ones before a feature push (coop_test.py scenario).
 set -uo pipefail
@@ -22,9 +23,11 @@ esac
 PY=scripts/py  # python3, or python in Git Bash
 
 DLL=1
+REWRITE=0
 for argument in "$@"; do
     case "$argument" in
         --no-dll) DLL=0 ;;
+        --rewrite) REWRITE=1 ;;
         *) echo "unknown argument: $argument" >&2; exit 2 ;;
     esac
 done
@@ -36,7 +39,7 @@ docs_only() {
     files="$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)"
     [[ -n "$files" ]] && ! grep -qvE '\.md$|^docs/re/journal/' <<< "$files"
 }
-if [[ "${CHECK_FORCE:-}" != 1 ]] && docs_only; then
+if (( ! REWRITE )) && [[ "${CHECK_FORCE:-}" != 1 ]] && docs_only; then
     echo "check: only docs (.md, RE journals) changed since origin/dev; skipped (CHECK_FORCE=1 runs it all)"
     "$PY" scripts/check_re.py  # the RE notes' check is quick and docs are what it checks
     exit $?
@@ -111,7 +114,11 @@ finish() {
     exit 0
 }
 
-echo "check: tiers 1-2"
+if (( REWRITE )); then
+    echo "check: handler rewrite, partial gameplay suites"
+else
+    echo "check: tiers 1-2"
+fi
 MSVC_CONFIG="build/msvc-config"
 [[ ${COOP_SKYRIM_VERSION:-latest} == 1.6.1170 ]] && MSVC_CONFIG+="-1.6.1170"
 configured "$NATIVE_CONFIG" || step "configure tests" native f
@@ -124,12 +131,30 @@ fi
 for target in UnitTests HostAuthorityTests TPTests GameTests; do
     step "build $target" native build -j8 "$target"
     [[ " ${FAILED[*]-} " == *" build $target "* ]] && continue
-    if [[ $target == GameTests ]]; then
+    if [[ $target == GameTests ]] && (( ! REWRITE )); then
         step "run $target" game_tests
     else
         step "run $target" "$BIN/$target$EXE"
     fi
 done
+check_layers() {
+    step "check layout" "$PY" scripts/check_layout.py --strict
+    step "check copy ratchets" "$PY" scripts/check_copy_flag.py
+    step "check copy rules" "$PY" -m unittest discover -s scripts -p test_copy_rules.py
+    step "check layout rule" "$PY" -m unittest discover -s scripts -p test_check_layout.py
+    step "check lint script" "$PY" -m unittest discover -s scripts -p test_lint.py
+}
+if (( REWRITE )); then
+    if (( DLL )); then
+        step "build plugin" scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin
+        step "build loader" scripts/xmake-msvc.sh build -j8 SkyrimCoopLoader
+        step "plugin lint" "$PY" scripts/lint.py --rewrite-plugin
+    fi
+    check_layers
+    step "handler lint" env COOP_SANITIZE=1 "$PY" scripts/lint.py --rewrite
+    finish
+fi
+
 step "build coop_peer" native build -j8 coop_peer  # the scenarios' stand-in game: built so it cannot rot
 step "build SaveTransferBench" native build -j8 SaveTransferBench
 step "check harness lifecycle" "$PY" -m unittest discover -s scripts -p test_coop_harness.py
@@ -142,18 +167,14 @@ step "check gate configure" "$PY" -m unittest discover -s scripts -p test_check.
 step "check repro MCP" "$PY" -m unittest discover -s scripts -p test_coop_mcp.py
 step "check scenario origins" "$PY" scripts/check_scenarios.py
 step "check affected tags" "$PY" scripts/coop_test.py affected --check
-step "check layout" "$PY" scripts/check_layout.py --strict
-step "check copy ratchets" "$PY" scripts/check_copy_flag.py
-step "check copy rules" "$PY" -m unittest discover -s scripts -p test_copy_rules.py
+check_layers
 step "check dialogue place" "$PY" scripts/check_dialogue_place.py
 step "check dialogue place rule" "$PY" -m unittest discover -s scripts -p test_dialogue_place.py
-step "check layout rule" "$PY" -m unittest discover -s scripts -p test_check_layout.py
 # ruff is one of the scripts' packages (pyproject.toml); missing, the step fails rather than skipping.
 if command -v ruff > /dev/null; then step "check Python" ruff check scripts
 else step "check Python" bash -c 'echo "ruff not installed: python3 -m pip install ruff (or uv tool install ruff)"; exit 1'; fi
 step "check stack walks" "$PY" -m unittest discover -s scripts -p test_stack_walk.py
 step "check IDA hooks" "$PY" -m unittest discover -s scripts -p 'test_ida_hook.py'
-step "check lint script" "$PY" -m unittest discover -s scripts -p test_lint.py
 step "check RE notes" bash -c "$PY -m unittest discover -s scripts -p test_check_re.py && $PY scripts/check_re.py"
 step "build UiWorkbench" native build -j8 UiWorkbench
 if [[ " ${FAILED[*]-} " != *" build UiWorkbench "* ]]; then

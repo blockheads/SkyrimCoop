@@ -1,0 +1,146 @@
+#pragma once
+#include <fake/FakeKillMoves.h>
+#include <fake/RideGames.h>
+
+namespace Coop::Tests
+{
+inline Attack Swing(ActorLife aAttacker = second, ActorLife aVictim = guard, uint64_t aNumber = 1)
+{
+    return {aAttacker, aVictim, aNumber, {6, 155, 226, 89, "pa_KillMove", "VictimStart"}};
+}
+
+struct PairGame
+{
+    PlayerId player;
+    ActorLife body;
+    FakeInventory bag;
+    FakeCopies actors;
+    FakePlayback playback{actors};
+    FakeSave files{bag, actors};
+    FakeMounts mounts{playback};
+    FakeKillMoves native{playback.positions};
+    Game game;
+    uint64_t nextTask{};
+    PairGame(PlayerId aPlayer, ActorLife aBody)
+        : player(aPlayer), body(aBody), game(world, aPlayer, ana, aBody,
+                                             {.inventory = bag,
+                                              .copies = &actors,
+                                              .movement = &playback,
+                                              .animation = &playback,
+                                              .saves = &files,
+                                              .mounts = &mounts,
+                                              .kills = &native})
+    {
+        playback.local[body.actor] = {world, body, 20, 2, 3, 4};
+    }
+    void Register(ActorLife aBody)
+    {
+        const auto seen = playback.ObserveController(world, aBody);
+        REQUIRE(seen);
+        auto& actor = native.actors[aBody.actor];
+        actor.key = seen->key;
+        playback.positions.try_emplace(aBody.actor, Location{hall, player == ben ? 210.f : 65.f});
+        actor.hasClip = true;
+        actor.controls = 31;
+        actor.camera = 2;
+        actor.random = 4;
+    }
+    PairEnded Active()
+    {
+        REQUIRE_FALSE(native.calls.empty());
+        const auto& call = native.calls.back();
+        const auto& actor = native.At(call.actors.attacker.body);
+        REQUIRE(actor.instance);
+        return {call.pair, *actor.instance};
+    }
+    struct Job
+    {
+        QueuedKill task;
+        std::optional<ActorLife> credit;
+    };
+    Job Queue(const PairEnded& aPair, Origin aOrigin = Origin::ClipKill)
+    {
+        const auto& keys = aPair.instance.actors;
+        const QueuedKill task{TaskId{++nextTask},
+                              aPair.pair,
+                              aPair.instance,
+                              keys.attacker.body,
+                              keys.victim.body,
+                              aOrigin,
+                              game.Actors().Status()->actors.at(keys.victim.body.actor).record.player};
+        return {task, game.Kills().Queued(task)};
+    }
+    KillDelivery Execute(const Job& aJob, bool aHeld = false)
+    {
+        auto& actor = native.At(aJob.task.victim);
+        const bool alive = !actor.dead;
+        if (!aHeld)
+            actor.dead = true;
+        auto place = actor.place;
+        place.lying = true;
+        KillDelivery done{world, aJob.task.task, actor.key.body, alive, !actor.dead, place, native.tick};
+        game.Kills().Delivered(done);
+        return done;
+    }
+};
+
+struct PairGames
+{
+    PairGame home{ana, first}, guest{ben, second}, observer{cy, third};
+    Game& host = home.game;
+    uint64_t now{1200};
+
+    PairGames()
+    {
+        for (auto* current : {&home, &guest, &observer})
+        {
+            REQUIRE(host.Join(current->player, {current->body}));
+            current->game.Actors().Report(Dressed(current->body));
+        }
+        for (const auto npc : {guard, bay})
+        {
+            home.playback.local[npc.actor] = {world, npc, 301, 13, 2, 3};
+            host.Actors().Report(Dressed(npc));
+        }
+        host.Rides().Report({bay, {}, {hall, 10}, 800});
+        Frame(12);
+        for (auto* current : {&home, &guest, &observer})
+            for (const auto actor : {first, second, third, guard, bay})
+                current->Register(actor);
+    }
+    void Receive(PairGame& aGame)
+    {
+        for (auto& packet : aGame.game.Outgoing())
+            host.Bind(aGame.player).Receive(std::move(packet.bytes));
+    }
+    void Frame(int aCount = 1)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            Receive(guest);
+            Receive(observer);
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+            {
+                const auto& target = packet.destination == ben ? guest : observer;
+                target.game.Bind(ana).Receive(std::move(packet.bytes));
+            }
+            for (auto* current : {&guest, &observer})
+                current->game.UpdateAt(now);
+            for (auto* current : {&home, &guest, &observer})
+                current->game.BetweenFrames();
+            ++now;
+        }
+    }
+    PairEnded Begin(PairGame& aStarter, const Attack& aAttack)
+    {
+        REQUIRE(aStarter.game.SelectPair(aAttack));
+        Frame(6);
+        return aStarter.Active();
+    }
+    bool Dead(ActorLife aBody)
+    {
+        return host.Actors().Status()->actors.at(aBody.actor).record.actor.state.dead;
+    }
+};
+} // namespace Coop::Tests

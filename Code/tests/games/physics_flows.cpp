@@ -1483,7 +1483,7 @@ SCENARIO("A guest's player holds the plate: the host's player cannot grab it, no
         BodyOf(party.Guest(0), kPlate).Flight.Body.LinearVelocity = {0.f, 0.f, 1.f};
         return BodyOf(party.Host(), kPlate).Drives > 0 && BodyOf(party.Guest(1), kPlate).Drives > 0;
     }, "every other game shows the guest's hold");
-    THEN("neither the host's player nor the other guest's can grab it, nor take it (activation refused)")
+    THEN("neither the host's player nor the other guest's can grab it")
     {
         CHECK_FALSE(host.TryGrab(kPlate));
         CHECK_FALSE(other.TryGrab(kPlate));
@@ -1506,7 +1506,7 @@ SCENARIO_METHOD(PartyOfTwo<Plugins>, "The host's player holds a bucket: a guest'
     hostBucket.Flight.Body.Position = {100.f, 260.f, 200.f};
     hostBucket.Awake = true;
     party.Until([&] { return BodyOf(party.Guest(), kBucket).Drives > 0; }, "the guest's game shows the host's hold");
-    THEN("the guest's player cannot grab it, nor take it (activation refused)")
+    THEN("the guest's player cannot grab it")
     {
         CHECK_FALSE(guest.TryGrab(kBucket));
         CHECK(host.Grabbed == kBucket);

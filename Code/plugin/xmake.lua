@@ -25,22 +25,28 @@ target(name)
     -- offsetof checks on engine structs (non-standard layout by design) and clang-cl's PCH include rule: expected.
     add_cxflags("-Wno-invalid-offsetof", "-Wno-microsoft-include", {tools = {"clang_cl"}})
 
-    -- The hooks and plugin layers. The engine (Code/engine) and sync (Code/sync) layers are their own targets.
-    add_headerfiles("**.h", "../hooks/**.h")
-    -- Unit tests sit beside what they test (*_tests.cpp) and build in UnitTests only.
-    add_files("**.cpp|skse_entry.cpp|**_tests.cpp", "../hooks/**.cpp|**_tests.cpp")
+    -- Keep old intercepts out of the installer until their feature has a production owner.
+    -- Every file in adapters and every installed hook is linked into the real SKSE DLL.
+    add_headerfiles("**.h", "../hooks/**.h", "../adapters/**.h")
+    add_files("main.cpp", "skse_globals.cpp", "Plugin.cpp", "PluginPaths.cpp", "NvidiaUtil.cpp")
+    add_files("CrashHandler.cpp", "Breadcrumbs.cpp", "HeapHistory.cpp", "Diagnostics/Profile.cpp")
+    add_files("Diagnostics/Folders.cpp", "Diagnostics/CrashReports.cpp", "Diagnostics/Export.cpp")
+    add_files("Diagnostics/LogRing.cpp", "Diagnostics/Zip.cpp", "../sync/tools/ReportPaths.cpp")
+    add_files("../hooks/Hooks/FunctionHook.cpp", "../hooks/Hooks/Handoff.cpp", "../hooks/Hooks/PatchJournal.cpp", "../hooks/Hooks/Diagnostics.cpp")
+    add_files("../hooks/BSCore/LockOrder.cpp", "../hooks/HookSwitch.cpp", "../hooks/LoadGameEvents.cpp", "../hooks/ContainerEvents.cpp")
+    add_files("../hooks/Intercepts/*.cpp", "../adapters/**.cpp", "Play/*.cpp")
     -- HotReload/Handoff.h is used by production code either way: without the harness it is no-ops.
     add_headerfiles("../harness/HotReload/Handoff.h")
     add_test_harness_define()
     if has_config("test_harness") then
-        add_files("../harness/**.cpp|**_tests.cpp")
+        add_files("../harness/HotReload/*.cpp", "../harness/TestHarness/CommandServer.cpp")
+        add_files("../harness/TestHarness/ControlFiles.cpp", "../harness/TestHarness/TestHarness.cpp", "../harness/TestHarness/Play/*.cpp")
         add_headerfiles("../harness/**.h")
     end
     add_deps("SkyrimEncoding", "SkyrimCoopEngine", "SkyrimCoopSync")
 
     -- Core dependencies (always needed)
     add_deps(
-        "UiModels",
         "CommonLib",
         "BaseLib",
         "Network",

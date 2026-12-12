@@ -22,10 +22,7 @@
 #include "PluginPaths.h"
 #include "Startup.h"
 #include <hotreload/Exports.h>
-#include "core/RunningGame.h"
 #include "RuntimeVersion.h"
-#include "CoSave.h"
-#include "HotReload/Handoff.h"
 #if COOP_TEST_HARNESS
 #include "TestHarness/TestHarness.h"
 #endif
@@ -165,8 +162,6 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     InstallAbortLogging(pluginDirectory);
     const std::filesystem::path gamePath = pluginDirectory.parent_path().parent_path().parent_path();
     PluginPaths::SetDirectory(pluginDirectory);
-    RunningGame::SetVersions(apSkse->runtimeVersion, apSkse->skseVersion);
-    RunningGame::SetScriptExtender(reinterpret_cast<const void*>(apSkse->QueryInterface));
 #if COOP_TEST_HARNESS
     // SKSETaskInterface (kTask = 4): { version, AddTask, AddUITask }.
     struct TaskInterface
@@ -178,13 +173,6 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     const auto* pTasks = static_cast<const TaskInterface*>(apSkse->QueryInterface(4));
     TestHarness::Configure(pluginDirectory, pTasks ? pTasks->AddUITask : nullptr);
 #endif
-
-    // SKSE's serialization interface (3) for the co-save. A hot reload's client gets the handle from the first.
-    const auto cHandedOff = CoopReload::TakeHandoff("skse_plugin_handle");
-    const uint32_t cHandle = cHandedOff ? static_cast<uint32_t>(std::strtoul(cHandedOff->c_str(), nullptr, 10)) : apSkse->GetPluginHandle();
-    if (!cHandedOff)
-        CoopReload::HandOff("skse_plugin_handle", std::to_string(cHandle));
-    CoSave::Start(apSkse->QueryInterface(3), cHandle, !cHandedOff);
 
     const std::string exeVersion(SkyrimRuntime::Name);
 

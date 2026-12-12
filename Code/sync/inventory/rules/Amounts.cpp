@@ -1,0 +1,72 @@
+#include <algorithm>
+#include <inventory/rules/Amounts.h>
+
+namespace Coop
+{
+std::optional<Adjustment> DecideReport(const Taker* apPlayer, const Report& aReport, uint64_t aLast, int32_t aCount)
+{
+    const auto delta = aReport.amount.delta;
+    // The change already happened to this character. A respawn doesn't replace its bag.
+    if (!apPlayer || apPlayer->body.actor != aReport.actor.actor || aReport.change <= aLast ||
+        !aReport.amount.item.WellFormed() || !delta || delta == INT32_MIN)
+        return {};
+    const auto accepted = std::clamp(delta, -aCount, INT32_MAX - aCount);
+    return Adjustment{accepted, accepted - delta};
+}
+
+std::optional<int64_t> ApplyAmount(int64_t aTotal, int32_t aDelta)
+{
+    if ((aDelta > 0 && aTotal > INT64_MAX - aDelta) || (aDelta < 0 && aTotal < INT64_MIN - aDelta))
+        return {};
+    return aTotal + aDelta;
+}
+
+int32_t Missing(int64_t aDesired, int32_t aObserved)
+{
+    return static_cast<int32_t>(std::clamp<int64_t>(aDesired, 0, INT32_MAX)) - aObserved;
+}
+
+std::vector<Amount> StackChanges(const Bag& aBefore, const Bag& aAfter)
+{
+    std::vector<Amount> changes;
+    for (const auto& [key, count] : aBefore)
+    {
+        const auto current = aAfter.find(key);
+        const auto delta = (current == aAfter.end() ? 0 : current->second) - count;
+        if (delta)
+            changes.push_back({key, delta});
+    }
+    for (const auto& [key, count] : aAfter)
+        if (count && !aBefore.contains(key))
+            changes.push_back({key, count});
+    return changes;
+}
+
+std::vector<Amount> LocalChanges(const InventoryView& aView, const std::map<StackKey, PendingAdjustment>& aPending,
+                                 ItemId aBase, const Bag& aCurrent)
+{
+    Bag expected;
+    for (const auto& [item, count] : aView.amounts)
+    {
+        if (item.base != aBase)
+            continue;
+        const auto pending = aPending.find(item);
+        // A local spend can cross an incoming amount. Compare to what the player had before the host edit.
+        const auto before = pending == aPending.end() ? std::optional{count} : pending->second.before;
+        if (before)
+            expected[item] = static_cast<int32_t>(std::clamp<int64_t>(*before, 0, INT32_MAX));
+        else if (aCurrent.contains(item))
+            expected[item] = aCurrent.at(item);
+    }
+    return StackChanges(expected, aCurrent);
+}
+
+FollowUp AfterAdjust(int64_t aDesired, std::optional<int32_t> aBefore, std::optional<int32_t> aAfter)
+{
+    if (aAfter && !Missing(aDesired, *aAfter))
+        return FollowUp::Done;
+    if (!aAfter || aBefore == aAfter)
+        return FollowUp::Wait;
+    return FollowUp::Next;
+}
+} // namespace Coop

@@ -8,6 +8,9 @@
 
 struct AIProcess;
 struct Actor;
+struct ActivateHandler;
+struct ButtonEvent;
+struct PlayerControlsData;
 struct ActorKnowledge;
 struct ActorMagicCaster;
 struct ActorMediator;
@@ -213,6 +216,8 @@ ENGINE_SIGNATURE(40500, void(bool)); // PlayerCharacter::SetGodMode
 ENGINE_SIGNATURE(40533, char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)); // PlayerCharacter::PickUpObject
 ENGINE_SIGNATURE(40535, void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell)); // PlayerCharacter::SetPlayerMapMarker
 ENGINE_SIGNATURE(40536, void(PlayerCharacter*)); // PlayerCharacter::ClearPlayerMapMarker
+ENGINE_SIGNATURE(40552, void(PlayerCharacter*)); // PlayerCharacter::StartGrabObject
+ENGINE_SIGNATURE(40553, void(PlayerCharacter*)); // PlayerCharacter::ReleaseGrab
 ENGINE_SIGNATURE(40563, void(PlayerCharacter*, int32_t aDifficulty));
 ENGINE_SIGNATURE(40586, void(PlayerCharacter*, bool)); // PlayerCharacter::SetAIDriven
 ENGINE_SIGNATURE(40659, void(PlayerCharacter*, TESFaction*, bool, bool)); // PlayerCharacter::PayFine
@@ -220,6 +225,7 @@ ENGINE_SIGNATURE(40669, uint32_t(PlayerCharacter*, TESForm*)); // PlayerCharacte
 ENGINE_SIGNATURE(40696, void(PlayerCharacter*));
 ENGINE_SIGNATURE(41238, void(PlayerCharacter*, float)); // PlayerCharacter::UpdateInCombat
 ENGINE_SIGNATURE(41533, void(Actor*)); // Actor::OnInteractionSeated
+ENGINE_SIGNATURE(42420, void(ActivateHandler*, ButtonEvent*, PlayerControlsData*)); // ActivateHandler::ProcessButton
 ENGINE_SIGNATURE(42704, void(ActorKnowledge*, CrimeEngine::DetectionState*)); // ActorKnowledge__SetDetectionState
 ENGINE_SIGNATURE(47272, Actor*(Actor*, float, void*)); // Actor_PickSwingTarget
 ENGINE_SIGNATURE(47297, bool(Actor* apAttacker, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apAttackData, float aConeMult, float* apAngle, bool aIgnoreAngleOffset)); // Actor::IsInAttackCone

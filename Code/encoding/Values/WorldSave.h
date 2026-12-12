@@ -1,0 +1,104 @@
+#pragma once
+#include <Values/ActorMotion.h>
+#include <Values/ActorPresentation.h>
+#include <Values/GraphPlayback.h>
+#include <Values/Holdings.h>
+#include <map>
+#include <vector>
+
+namespace Coop
+{
+enum class CharacterId : uint64_t
+{
+};
+enum class StoryId : uint64_t
+{
+};
+struct SaveKey
+{
+    WorldId world{};
+    ActionId action{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(world, action);
+    }
+    bool operator==(const SaveKey&) const = default;
+};
+struct Gift
+{
+    ItemId item{};
+    int32_t count{};
+    bool key{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(item, count, key);
+    }
+    bool operator==(const Gift&) const = default;
+};
+
+struct Character
+{
+    CharacterId id{};
+    ActorLife body{};
+    Bag bag;
+    StoryId lastWorld{};
+    uint64_t receivedThrough{};
+    bool alive{true};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, body, Wire::List(bag, 65536), lastWorld, receivedThrough, alive);
+    }
+    bool operator==(const Character&) const = default;
+};
+
+struct SavedStock
+{
+    SubjectId merchant{};
+    ItemId item{};
+    uint64_t revision{};
+    int32_t count{};
+    int32_t till{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(merchant, item, revision, count, till);
+    }
+    bool operator==(const SavedStock&) const = default;
+};
+
+struct SavedInventory
+{
+    std::vector<LooseItem> objects;
+    std::vector<AliasStack> aliases;
+    std::vector<SavedStock> stock;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(Wire::List(objects, 1000000), Wire::List(aliases, 65536), Wire::List(stock, 65536));
+    }
+    bool operator==(const SavedInventory&) const = default;
+};
+
+// The co-op section of the co-save. Only the selected character travels with a guest's image.
+struct WorldSave
+{
+    static constexpr uint32_t kVersion = 3;
+    uint32_t version{kVersion};
+    SaveKey key;
+    StoryId story{};
+    std::vector<Gift> rewards;
+    std::vector<Character> characters;
+    SavedInventory inventory;
+    std::vector<ActorRecord> actors;
+    std::vector<MotionState> motion;
+    std::vector<GraphPoint> graphs;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(version);
+        if constexpr (T::kReading)
+            if (version != kVersion)
+                return;
+        a(key, story, Wire::List(rewards, 1000000), Wire::List(characters, 65536), inventory, Wire::List(actors, 65536),
+          Wire::List(motion, 65536), Wire::List(graphs, 65536));
+    }
+    bool operator==(const WorldSave&) const = default;
+};
+} // namespace Coop

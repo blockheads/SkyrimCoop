@@ -167,6 +167,14 @@ struct MemoryLink final : Net::Link
         return true;
     }
 
+    uint16_t ListenLocal(size_t aPeers) noexcept override
+    {
+        for (uint16_t port = 49152; port != 0; ++port)
+            if (Listen(port, false, aPeers))
+                return port;
+        return 0;
+    }
+
     bool Open(size_t aPeers) noexcept override
     {
         m_slots = std::min(aPeers, m_slotIds.size());

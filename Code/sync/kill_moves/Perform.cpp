@@ -1,0 +1,179 @@
+#include <algorithm>
+#include <core/Lookup.h>
+#include <kill_moves/KillMoves.h>
+#include <kill_moves/rules/Death.h>
+#include <kill_moves/rules/Selection.h>
+
+namespace Coop
+{
+namespace
+{
+struct LayoutSweep final : PairSweep
+{
+    explicit LayoutSweep(const PairAction& aAction) : action(aAction)
+    {
+    }
+    const PairAction& action;
+    [[nodiscard]] bool Clear(const Sweep& aSweep) const override
+    {
+        return AllowSweep(action, aSweep);
+    }
+};
+
+} // namespace
+
+void KillMoves::Start(Run& aRun, uint64_t aPlayback)
+{
+    const auto& pair = aRun.pair;
+    const auto& attack = pair.attack;
+    const bool replay = pair.starter != m_session.Local();
+    if (!m_session.AcceptingInput() || (replay ? pair.phase != PairPhase::Playing : pair.phase != PairPhase::Starting))
+        return;
+    const auto before = m_pPort->Observe(attack);
+    const auto step =
+        DecideStart(m_session.World(), pair, Find(m_swings, attack.attacker.actor), replay, aPlayback, before);
+    if (step == StartStep::Wait)
+        return;
+    aRun.playback = PairPlayback::Performing;
+    if (!replay)
+        Hit(attack.attacker, attack.swing);
+    if (step == StartStep::Perform && before.attacker && before.victim)
+    {
+        aRun.before = before;
+        const auto action = PrepareAction(pair, {before.attacker->key, before.victim->key}, replay);
+        if (!replay)
+            m_pPort->AllowClipDeath(action.actors.victim, true);
+        if (attack.selection.random)
+            m_pPort->SetGraphRandom(action.actors.attacker, attack.selection.random);
+        const bool returned = m_pPort->PerformGrantedPair(action, LayoutSweep(action));
+        const auto after = m_pPort->Observe(attack);
+        aRun.instance = ResolvePairStart(action, before, after, returned);
+        if (aRun.instance && after.attacker && after.victim)
+        {
+            aRun.playback = PairPlayback::Playing;
+            if (!replay)
+                Step(pair, PairPhase::Playing, {after.attacker->place, after.victim->place, after.tick});
+            if (attack.victim == m_local)
+                m_pPort->RestrictPlayer(*aRun.instance);
+            return;
+        }
+        aRun.instance = StartedHalf(action, after);
+        Restore(aRun, true);
+        aRun.instance.reset();
+    }
+    else
+        aRun.playback = PairPlayback::Skipped;
+    if (!replay)
+    {
+        Step(pair, PairPhase::Retired);
+        aRun.pair.phase = PairPhase::Retired;
+    }
+}
+
+void KillMoves::Restore(Run& aRun, bool aFailed)
+{
+    const auto& attack = aRun.pair.attack;
+    auto seen = m_pPort->Observe(attack);
+    const auto& instance = aRun.instance;
+    if (instance)
+    {
+        // Stopping the lead can also stop the partner. Read both again before a second call.
+        if (DecidePairExit(*instance, seen) == PairExit::Lead)
+        {
+            m_pPort->StopHalf(instance->actors.attacker, instance->id);
+            seen = m_pPort->Observe(attack);
+        }
+        if (DecidePairExit(*instance, seen) == PairExit::Partner)
+        {
+            m_pPort->StopHalf(instance->actors.victim, instance->id);
+            seen = m_pPort->Observe(attack);
+        }
+    }
+    const auto id = instance ? instance->id : InstanceId{};
+    const auto& prior = aRun.before;
+    if (prior.attacker && CanRestore(*prior.attacker, seen.attacker))
+    {
+        m_pPort->Restore(*prior.attacker, id, aFailed);
+        // Restoring the lead can start another interaction on the partner.
+        seen = m_pPort->Observe(attack);
+    }
+    if (prior.victim && CanRestore(*prior.victim, seen.victim))
+        m_pPort->Restore(*prior.victim, id, aFailed);
+    aRun.playback = PairPlayback::Restored;
+}
+
+void KillMoves::RevokePermission(const Run& aRun)
+{
+    // The clip's queued kill can still run after controls and camera are back.
+    const auto& victim = aRun.before.victim;
+    if (victim && aRun.pair.starter == m_session.Local())
+        m_pPort->AllowClipDeath(victim->key, victim->clipDeath);
+}
+
+void KillMoves::ApplyDeaths()
+{
+    for (const auto& attack : std::exchange(m_deaths, {}))
+    {
+        const auto seen = m_pPort->Observe(attack);
+        switch (DecideDeathPlayback(m_session.World(), attack.victim, seen.victim))
+        {
+        case DeathStep::Wait:
+            m_deaths.push_back(attack);
+            break;
+        case DeathStep::Die:
+            if (seen.victim)
+                m_pPort->Die(seen.victim->key);
+            break;
+        case DeathStep::Done:
+            break;
+        }
+    }
+    // Credit belongs to the confirmed blow even if the victim's copy has unloaded.
+    for (const auto& event : std::exchange(m_awards, {}))
+        m_pPort->Award(event);
+}
+
+void KillMoves::BetweenFrames(uint64_t aPlayback)
+{
+    m_paired.clear();
+    if (m_runs.empty() && m_deaths.empty() && m_awards.empty())
+        return;
+    for (auto& [id, run] : m_runs)
+    {
+        if (!m_pPort)
+            continue;
+        if (run.instance && run.playback == PairPlayback::Playing)
+        {
+            const auto seen = m_pPort->Observe(run.pair.attack);
+            if (!StillPaired(*run.instance, seen))
+                Finish(run);
+        }
+        if (run.playback == PairPlayback::Finishing)
+            Restore(run, false);
+        if (run.playback == PairPlayback::Waiting)
+            Start(run, aPlayback);
+        if (run.pair.phase == PairPhase::Retired)
+            RevokePermission(run);
+        if (run.instance && run.playback == PairPlayback::Playing)
+        {
+            m_paired.push_back(run.pair.attack.attacker);
+            m_paired.push_back(run.pair.attack.victim);
+        }
+    }
+    std::erase_if(m_runs, [](const auto& aRow) { return aRow.second.pair.phase == PairPhase::Retired; });
+    ApplyDeaths();
+    Publish();
+}
+
+void KillMoves::Shutdown()
+{
+    m_published.store(nullptr);
+    if (m_pPort)
+        for (auto& [id, run] : m_runs)
+        {
+            if (run.instance && run.playback != PairPlayback::Restored)
+                Restore(run, false);
+            RevokePermission(run);
+        }
+}
+} // namespace Coop

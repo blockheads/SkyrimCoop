@@ -67,6 +67,18 @@ TESObjectREFR* TESObjectREFR::GetByHandle(uint32_t aHandle) noexcept
     return pResult;
 }
 
+uint32_t TESObjectREFR::FormIdByHandle(uint32_t aHandle) noexcept
+{
+    ENGINE_FUNCTION(s_getRefrByHandle, 17201);
+    TESObjectREFR* pRef = nullptr;
+    s_getRefrByHandle.Get()(aHandle, pRef);
+    if (!pRef)
+        return 0;
+    const uint32_t id = pRef->formID;
+    pRef->handleRefObject.DecRefHandle();
+    return id;
+}
+
 uint32_t TESObjectREFR::ActorIdByHandle(uint32_t aHandle) noexcept
 {
     ENGINE_FUNCTION(s_getRefrByHandle, 17201);

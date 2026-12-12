@@ -1,0 +1,53 @@
+#pragma once
+#include <atomic>
+#include <inventory/InventoryPort.h>
+
+struct TESObjectREFR;
+struct PlayerCharacter;
+namespace Coop::Native
+{
+[[nodiscard]] bool InWorld();
+[[nodiscard]] std::string LoadOrder();
+[[nodiscard]] std::optional<SubjectId> Target();
+[[nodiscard]] LocalObject InspectPlaced(SubjectId aObject);
+[[nodiscard]] std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject);
+
+class PlacedItems final : public InventoryPort, public GripPort
+{
+  public:
+    using Original = void (*)(PlayerCharacter&, TESObjectREFR&, int32_t);
+    explicit PlacedItems(Original aOriginal) : m_original(aOriginal)
+    {
+    }
+    GripPort* Grips() override
+    {
+        return this;
+    }
+    void HoldAttempted();
+    std::optional<NativeGrip> Hand() override;
+    std::optional<Pose> Position(SubjectId aObject) override;
+    BodyAccess Place(const Pose& aPose, bool aHeld) override;
+    bool Free(SubjectId aObject) override;
+    bool FreeAll(bool aWorldReplaced) override;
+    void ReleaseGrip(NativeGrip aGrip) override;
+    std::optional<LooseItem> InspectLoose(SubjectId aObject) override;
+    LocalObject Observe(SubjectId aObject) override;
+    void MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase) override;
+    void RemoveFromWorld(SubjectId aObject) override;
+    std::optional<Bag> ReadStacks(ItemId aBase) override;
+    std::optional<int32_t> Count(const StackKey& aItem) override;
+    bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved) override;
+    void Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
+
+  private:
+    struct Motion
+    {
+        uintptr_t identity{};
+        uint8_t type{};
+    };
+    // A loaded 3D may be replaced. Save the identity for comparison only.
+    std::map<SubjectId, Motion> m_pinned;
+    Original m_original;
+    std::atomic<uint64_t> m_press;
+};
+} // namespace Coop::Native

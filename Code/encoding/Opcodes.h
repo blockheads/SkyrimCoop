@@ -82,7 +82,31 @@
     X(ActorKillRequest) \
     X(MountRequest) \
     X(LockRequest) \
-    X(LockEndRequest)
+    X(LockEndRequest) \
+    X(RequestTake) \
+    X(RequestGrab) \
+    X(RequestRelease) \
+    X(RequestPose) \
+    X(RequestAlias) \
+    X(RequestTrade) \
+    X(RequestAmount) \
+    X(RequestActorReport) \
+    X(RequestRetireActor) \
+    X(RequestActorSample) \
+    X(RequestMotionEdit) \
+    X(RequestHandoff) \
+    X(RequestGraphPoint) \
+    X(RequestGraphRun) \
+    X(RequestGraphRefresh) \
+    X(RequestEntry) \
+    X(RequestHorseReport) \
+    X(RequestRide) \
+    X(RequestBoardingResult) \
+    X(RequestRideEnd) \
+    X(RequestPair) \
+    X(RequestPairStep) \
+    X(RequestBlow) \
+    X(RequestBodyDrag)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -171,7 +195,32 @@
     X(NotifyItemGift) \
     X(NotifyActorKill) \
     X(NotifyLock) \
-    X(NotifyLockRefused)
+    X(NotifyLockRefused) \
+    X(NotifyLooseItem) \
+    X(NotifyTaken) \
+    X(NotifyUnavailable) \
+    X(NotifyQuantity) \
+    X(NotifyAmount) \
+    X(NotifyPose) \
+    X(NotifyAlias) \
+    X(NotifyAliasMoved) \
+    X(NotifyStock) \
+    X(NotifyActorRecord) \
+    X(NotifyRetireActor) \
+    X(NotifyPlayerLife) \
+    X(NotifyActorSample) \
+    X(NotifyMotionState) \
+    X(NotifyGraphPoint) \
+    X(NotifyGraphRun) \
+    X(NotifyGraphGap) \
+    X(NotifyGraphRefresh) \
+    X(NotifyEntry) \
+    X(NotifyReload) \
+    X(NotifyHorse) \
+    X(NotifySeatOffer) \
+    X(NotifyRideRefused) \
+    X(NotifyPair) \
+    X(NotifyPairDeath)
 
 #define COOP_OPCODE(aName) k##aName,
 

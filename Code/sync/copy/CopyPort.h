@@ -1,0 +1,19 @@
+#pragma once
+#include <copy/CopyTypes.h>
+
+namespace Coop
+{
+// Resolve the registration again at each operation. Report missing 3D and process separately.
+struct CopyPort
+{
+    virtual ~CopyPort() = default;
+    [[nodiscard]] virtual std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const = 0;
+    virtual void Create(WorldId aWorld, ActorLife aBody, uint32_t aBase) = 0;
+    virtual void Retire(const PlaybackActor& aActor) = 0;
+    virtual void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) = 0;
+    virtual void Paint(const PlaybackActor& aActor, const std::vector<uint32_t>& aTints) = 0;
+    virtual void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) = 0;
+    virtual void Equip(const PlaybackActor& aActor, const Hands& aHands) = 0;
+    virtual void Restore(const PlaybackActor& aActor, const ActorCondition& aState) = 0;
+};
+} // namespace Coop

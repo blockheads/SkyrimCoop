@@ -1,0 +1,176 @@
+#pragma once
+#include <animation/Animation.h>
+#include <animation/HostGraphs.h>
+#include <copy/Copies.h>
+#include <copy/HostActors.h>
+#include <death/HostDeaths.h>
+#include <inventory/HostInventory.h>
+#include <inventory/Inventory.h>
+#include <join/Visits.h>
+#include <join/WorldLoad.h>
+#include <kill_moves/HostPairs.h>
+#include <kill_moves/KillMoves.h>
+#include <mounts/HostMounts.h>
+#include <mounts/Mounts.h>
+#include <movement/HostMotion.h>
+#include <movement/Motion.h>
+
+namespace Coop
+{
+// The ports outlive the game. A missing presentation port leaves that feature headless.
+struct GamePorts
+{
+    InventoryPort& inventory;
+    CopyPort* copies{};
+    MovementPort* movement{};
+    AnimationPort* animation{};
+    SavePort* saves{};
+    MountPort* mounts{};
+    KillMovePort* kills{};
+};
+
+// The listener outlives each loaded world. Only the transport binds authenticated senders.
+class Game
+{
+  public:
+    Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts);
+    ~Game();
+    Game(const Game&) = delete;
+    Game& operator=(const Game&) = delete;
+    Game(Game&&) = delete;
+    Game& operator=(Game&&) = delete;
+    [[nodiscard]] Motion& Movement()
+    {
+        return m_live->motion;
+    }
+    [[nodiscard]] Mounts& Rides()
+    {
+        return m_live->mounts;
+    }
+    // True consumes this selection. Only the owner starts a fresh swing.
+    [[nodiscard]] bool SelectPair(const Attack& aAttack, PairSource aSource = PairSource::Selection);
+    [[nodiscard]] KillMoves& Kills()
+    {
+        return m_live->kills;
+    }
+    [[nodiscard]] Animation& Graphs()
+    {
+        return m_live->animation;
+    }
+    [[nodiscard]] Copies& Actors()
+    {
+        return m_live->copies;
+    }
+    [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag = {}, CharacterId aId = {},
+                            BagSource aSource = BagSource::Selected);
+    [[nodiscard]] std::optional<Character> Preview(const Character& aCharacter) const;
+    [[nodiscard]] bool Enter(PlayerId aPlayer, const Character& aCharacter);
+    [[nodiscard]] bool Grant(Gift aGift);
+    [[nodiscard]] bool Save();
+    [[nodiscard]] bool Load(WorldId aNext, NativeSave aFiles);
+    void Files(FilePickup aPickup)
+    {
+        m_files.Post(std::move(aPickup));
+    }
+    void Loaded(LoadObservation aObservation)
+    {
+        m_load.Observe(aObservation);
+    }
+    [[nodiscard]] SaveResult Saving() const;
+    [[nodiscard]] LoadResult Loading() const
+    {
+        return m_load.Result();
+    }
+    [[nodiscard]] const EntryStatus& Entry() const
+    {
+        return m_load.Entry();
+    }
+    [[nodiscard]] WorldId World() const
+    {
+        return m_live->session.World();
+    }
+    void SetPlayer(PlayerId aPlayer, Taker aTaker);
+    void Leave(PlayerId aPlayer);
+    [[nodiscard]] Connection Bind(PlayerId aSender) const
+    {
+        return m_live->session.Bind(aSender);
+    }
+    [[nodiscard]] std::vector<Packet> Outgoing();
+    [[nodiscard]] HostInventory* HostItems()
+    {
+        return !Paused() && m_live->host ? &m_live->host->inventory : nullptr;
+    }
+    [[nodiscard]] Inventory& Items()
+    {
+        return m_live->inventory;
+    }
+    [[nodiscard]] const Inventory& Items() const
+    {
+        return m_live->inventory;
+    }
+    void Update(bool aFrozen = false);
+    void UpdateAt(uint64_t aNow, bool aFrozen = false);
+    void BetweenFrames();
+
+  private:
+    struct Host
+    {
+        explicit Host(Session& aSession)
+            : inventory(aSession), actors(aSession), motion(aSession), graphs(aSession), visits(aSession),
+              mounts(aSession, activities), pairs(aSession, activities), deaths(aSession)
+        {
+        }
+        HostInventory inventory;
+        HostActors actors;
+        HostMotion motion;
+        HostGraphs graphs;
+        Visits visits;
+        Activities activities;
+        HostMounts mounts;
+        HostPairs pairs;
+        HostDeaths deaths;
+        void EndLife(ActorLife aBody, const Fatality* apCredit);
+        void StopPair(ActorLife aBody);
+        [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
+        [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
+        void Drive(const std::optional<DriveChange>& aChange);
+        [[nodiscard]] Character Current(PlayerId aPlayer) const;
+        [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
+        void RestoreBody(const Visitor& aVisitor);
+        void Present(PlayerId aPlayer);
+        void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal);
+        void Retire(ActorLife aBody);
+    };
+    struct Live
+    {
+        Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts);
+        void Shutdown();
+        Session session;
+        Inventory inventory;
+        Copies copies;
+        Motion motion;
+        Animation animation;
+        Mounts mounts;
+        KillMoves kills;
+        std::optional<Host> host;
+    };
+    void Notice(const NotifyMessage& aNotice);
+    [[nodiscard]] bool Paused() const
+    {
+        return m_load.Paused();
+    }
+    void CaptureSave(Host& aHost);
+    void Reply(Host& aHost, PlayerId aPlayer, const EntryStatus& aReply);
+    void ReplaceHost(Host& aPrevious, const LoadJob& aJob);
+    void Install(const WorldSave& aRecords);
+    void Reload(const Coop::Reload& aReload);
+    void Replace(WorldId aWorld, ActorLife aLocal);
+    GamePorts m_ports;
+    PlayerId m_hostId;
+    std::unique_ptr<Live> m_live;
+    WorldLoad m_load;
+    Posted<FilePickup> m_files;
+    uint64_t m_now{};
+    bool m_running{};
+};
+} // namespace Coop

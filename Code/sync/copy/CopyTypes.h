@@ -1,0 +1,88 @@
+#pragma once
+#include <Values/ActorPresentation.h>
+#include <array>
+#include <core/ActorTypes.h>
+#include <map>
+#include <optional>
+#include <set>
+
+namespace Coop
+{
+struct ActorRole
+{
+    ActorLife body{};
+    PlayerId owner{};
+    bool player{};
+    bool alive{true};
+};
+
+struct Tracking
+{
+    std::array<std::optional<ActorLife>, 6> slots{};
+    bool firstPerson{};
+    float aimYaw{};
+    float aimPitch{};
+};
+
+struct NativeActor
+{
+    ActorKey key;
+    bool process{};
+    Appearance looks;
+    std::vector<Garment> inventory;
+    Hands hands;
+    ActorCondition state;
+};
+
+struct Representation
+{
+    ActorRecord record;
+    std::optional<ActorKey> binding;
+    bool ready{};
+};
+
+struct RegistrationChange
+{
+    ActorKey previous;
+    std::optional<ActorKey> replacement;
+};
+
+struct CopyView
+{
+    WorldId world{};
+    PlayerId here{};
+    PlayerId host{};
+    ActorLife local{};
+    std::map<SubjectId, Representation> actors;
+    std::set<std::pair<SubjectId, LifeId>> retired;
+};
+enum class LifeStep : uint8_t
+{
+    Reject,
+    Retain,
+    Replace
+};
+
+enum class Activity : uint8_t
+{
+    Ai,
+    Damage,
+    Script,
+    Award,
+    Render
+};
+enum class BuildStep : uint8_t
+{
+    Create,
+    Retire,
+    Appearance,
+    Paint,
+    Inventory,
+    Hands,
+    State,
+    Wait,
+    Ready,
+    Gone,
+    Stale
+};
+} // namespace Coop

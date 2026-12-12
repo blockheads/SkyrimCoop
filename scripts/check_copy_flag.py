@@ -8,6 +8,7 @@
    (the flag, CopyActor/CopyRef/OwnedActor/OwnedRef, RemoteComponent/LocalComponent, the Copy()/Own() proofs) outside
    the places that are about copies: Code/sync/copy, Code/sync/core (the pipe and the proofs), Code/hooks/Copy and
    the hooks' split (Hooks/Sides, ActorTokens.h). Unit tests and the harness are not counted.
+   Sync features must stay at zero even when the legacy count drops.
     scripts/check_copy_flag.py           # fails above a limit
     scripts/check_copy_flag.py --list    # every read and mention
 """
@@ -16,7 +17,7 @@ import sys
 from pathlib import Path
 
 LIMIT = 49  # 57 on feature/ownership 982a61cad; the reference hooks split (OnNotCopy) took 7
-SIDE_LIMIT = 625  # 690 on feature/ownership be30cd257; the perks, factions and name rows took 13; the hand-over and kill moves to sync/copy 25; the reference hooks split 7
+SIDE_LIMIT = 255  # After retiring the old sync features: 243 in hooks, 12 in plugin.
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")
@@ -55,7 +56,7 @@ def mentions(root=ROOT):
     paths = [path for path in sources(code) if is_feature(path.relative_to(code).as_posix())]
     for path, number, line in lines(paths):
         for _ in SIDE.finditer(COMMENT.sub("", line)):
-            yield f"{path.relative_to(root)}:{number}: {line.strip()}"
+            yield f"{path.relative_to(root).as_posix()}:{number}: {line.strip()}"
 
 
 def ratchet(name, found, limit, advice):
@@ -68,14 +69,17 @@ def ratchet(name, found, limit, advice):
     return 0
 
 
-def main():
-    flag, side = list(reads()), list(mentions())
+def main(root=ROOT):
+    flag, side = list(reads(root)), list(mentions(root))
+    sync = [hit for hit in side if hit.startswith("Code/sync/")]
     if "--list" in sys.argv:
         print("\n".join(flag + side))
-    return ratchet("copy flag reads in Code/hooks outside Copy/", flag, LIMIT,
-                   "a new read of the copy flag: split the hook by its side instead (Hooks/Sides.h)") | \
-        ratchet("side mentions in features", side, SIDE_LIMIT,
-                "a feature names a copy: what a copy does goes to Code/hooks/Copy, what decides it to Code/sync/copy")
+    failed = ratchet("copy flag reads in Code/hooks outside Copy/", flag, LIMIT,
+                     "a new read of the copy flag: split the hook by its side instead (Hooks/Sides.h)")
+    failed |= ratchet("side mentions in features", side, SIDE_LIMIT,
+                      "a feature names a copy: what a copy does goes to Code/hooks/Copy, what decides it to Code/sync/copy")
+    failed |= ratchet("side mentions in sync features", sync, 0, "move copy decisions to Code/sync/copy")
+    return failed
 
 
 if __name__ == "__main__":

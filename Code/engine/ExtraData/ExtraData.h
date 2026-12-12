@@ -32,6 +32,7 @@ enum class ExtraDataType : uint32_t
     AliasInstanceArray = 0x88,
     PromotedRef = 0x8C, // ExtraPromotedRef: the owners holding the reference persistent (15330, 12059)
     OutfitItem = 0x8E,
+    LeveledItemBase = 0x90, // XLIB on a placed reference, read by PickLeveledBase 20232
     TextDisplayData = 0x99,
     Enchantment = 0x9B,
     Soul = 0x9C,

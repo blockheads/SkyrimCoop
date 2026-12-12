@@ -1,0 +1,118 @@
+#pragma once
+#include <atomic>
+#include <core/Posted.h>
+#include <inventory/InventoryPort.h>
+#include <memory>
+#include <set>
+#include <variant>
+
+struct NotifyMessage;
+namespace Coop
+{
+class Session;
+class HostInventory;
+class Inventory
+{
+  public:
+    Inventory(Session& aSession, InventoryPort& aPort, ActorLife aActor);
+    bool PickUp(SubjectId aObject);
+    void StackChanged(ItemId aBase);
+    // The character is already in the world. Reconcile changes made during admission once readers leave.
+    void ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent);
+    // Worker callbacks only post observations. Commands run on the gameplay thread.
+    void Moved(WorldId aWorld, const Pose& aPose);
+    void Appeared(WorldId aWorld, SubjectId aObject);
+    void ReadersFinished();
+
+    void LetGo(const Pose& aRest);
+    void TradeAt(const Stock& aOffer, Side aSide);
+    void Applied(const Amount& aAmount);
+    void TakeAlias(SubjectId aSource, SubjectId aStack);
+    [[nodiscard]] std::shared_ptr<const InventoryView> Status() const
+    {
+        return m_published.load();
+    }
+
+  private:
+    friend class Game;
+    friend class HostInventory;
+    [[nodiscard]] std::optional<LooseItem> InspectLoose(SubjectId aObject)
+    {
+        return m_port.InspectLoose(aObject);
+    }
+    [[nodiscard]] AliasObservation Transfer(const AliasWork& aWork);
+    void SetLife(ActorLife aActor);
+    void InstallBag(const Bag& aSelected, const Bag& aLoaded);
+    [[nodiscard]] bool Settled() const;
+    void OnNotice(const NotifyMessage& aNotice);
+    void Publish();
+    void Unpublish()
+    {
+        m_published.store(nullptr);
+    }
+    void Complete(HostInventory* apHost);
+    void SendMotion();
+    void ObserveHand(uint64_t aNow);
+    void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
+    void Released(SubjectId aObject, GripPort& aPort);
+    void BetweenFrames(HostInventory* apHost);
+    void OnObject(const LooseItem& aItem);
+    void MatchRoll(SubjectId aObject, const RollCorrection& aRoll);
+    void OnTaken(const Taken& aTaken);
+    FollowUp Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen);
+    void ReadBack(ItemId aBase);
+    // A grab may be in flight when a tap arrives. Its answer belongs to that press alone.
+    struct AwaitReference
+    {
+        ActorLife actor;
+    };
+    struct ReleaseHand
+    {
+        NativeGrip press;
+    };
+    struct Remove
+    {
+    };
+    struct CollectStack
+    {
+        Quantity stack;
+    };
+    using ObjectStep = std::variant<std::monostate, AwaitReference, RollCorrection, ReleaseHand, Remove, CollectStack>;
+    struct ObjectWork
+    {
+        ObjectStep step;
+        std::optional<Attempt> claim;
+        bool waiting{};
+        Placement placement{};
+    };
+    void PresentObjects();
+    FollowUp Present(SubjectId aObject, const ObjectStep& aStep);
+    void Refused(const Unavailable& aRefusal);
+    void WakeObjects(bool aReadersFinished);
+    bool Collecting(ItemId aBase) const;
+    void RefreshStacks();
+    void AccountLocal(const StackKey& aItem, int32_t aDelta);
+    void AdjustStacks();
+    Session& m_session;
+    InventoryPort& m_port;
+    ActorLife m_actor;
+    InventoryView m_view;
+    std::atomic<std::shared_ptr<const InventoryView>> m_published;
+    std::optional<NativeGrip> m_hand;
+    std::optional<Pose> m_sample;
+    uint64_t m_sentAt{};
+    uint64_t m_number{};
+    uint64_t m_change{};
+    std::map<SubjectId, ObjectWork> m_objects;
+    // An original pickup can change several keys of one base (for example equipping the new item).
+    std::map<ItemId, Bag> m_readbacks;
+    std::set<ItemId> m_changed;
+    std::map<StackKey, PendingAdjustment> m_adjustments;
+    std::optional<Amount> m_echo;
+    bool m_presenting{};
+    bool m_dirty{true};
+    std::atomic<bool> m_readersFinished;
+    Posted<SubjectId> m_appeared;
+    Posted<Pose> m_moved;
+};
+} // namespace Coop

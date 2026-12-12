@@ -1,19 +1,20 @@
--- Tier 2 (docs/design/testing.md): whole games in this process, each a World with its real services on a fake
--- engine (FakeEngine, Seams.cpp), and the host's rules. Run: build/linux/x86_64/<mode>/GameTests
+-- Partial rewrite suite. Keep unported flows on disk until each feature returns.
 target("GameTests")
     set_kind("binary")
     set_group("Tests")
-    set_languages("cxx23")
-    set_pcxxheader("Pch.h")
-    -- clang-cl finds the header from xmake's generated PCH source only by the Microsoft search rule.
-    if is_plat("windows") then add_cxflags("-Wno-microsoft-include") end
-    -- The sync layer is its own target (Code/sync). Two engine files that are pure enough to run here.
-    add_files("*.cpp", "../../engine/Interface/PartyMarkerLabel.cpp")
-    add_deps("SkyrimCoopSync")
-    -- ../../plugin: the diagnostics readouts the fake engine fills.
-    add_includedirs(".", "../../plugin", "../../hooks", "../../engine")
-    add_deps("SkyrimEncoding", "Network", "CommonLib")
-    add_packages("catch2", "glm", "spdlog", "enet6", "entt", "snappy", "nlohmann_json", "zstd", "lz4", "zlib")
-    if is_plat("linux") then add_syslinks("pthread") end
-    if is_plat("windows") then add_syslinks("bcrypt") end
+    add_files("../main.cpp", "../fake/FakeInventory.cpp", "pickup_flows.cpp", "alias_flows.cpp", "commerce_flows.cpp")
+    add_files("stack_pickup_flows.cpp")
+    add_files("../fake/FakeCopies.cpp", "representation_flows.cpp", "sample_flows.cpp")
+    add_files("../fake/FakePlayback.cpp", "motion_playback_flows.cpp", "graph_playback_flows.cpp")
+    add_files("clip_lifetime_flows.cpp", "connection_flows.cpp")
+    add_files("../fake/FakeSave.cpp", "arrival_flows.cpp", "restore_flows.cpp")
+    add_includedirs("..")
+    add_files("../../plugin/Play/GameInput.cpp", "../../harness/TestHarness/Play/LocalSession.cpp", "transport_flows.cpp")
+    add_deps("Network")
+    add_packages("enet6")
+    add_files("../fake/FakeKillMoves.cpp", "kill_move_flows.cpp", "blow_flows.cpp")
+    add_files("pair_recovery_flows.cpp")
+    add_files("../fake/FakeMounts.cpp", "riding_flows.cpp", "passenger_flows.cpp", "seat_recovery_flows.cpp")
+    add_deps("SkyrimCoopSync", "SkyrimCoopRules", "SkyrimEncoding", "SkyrimSaveTransfer")
+    add_packages("catch2")
 target_end()

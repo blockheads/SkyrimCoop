@@ -1,0 +1,222 @@
+#include <PartySize.h>
+#include <Wire/NotifyMessageFactory.h>
+#include <Wire/RequestMessageFactory.h>
+#include <algorithm>
+#include <core/Session.h>
+#include <mutex>
+#include <utility>
+
+namespace Coop
+{
+namespace
+{
+struct Incoming
+{
+    PlayerId sender;
+    std::string bytes;
+};
+
+std::string Encode(WorldId aWorld, const auto& aMessage)
+{
+    Wire::Buffer buffer;
+    Wire::Buffer::Writer writer(&buffer);
+    Wire::Write(writer, aWorld);
+    aMessage.Serialize(writer);
+    return buffer.ToString(writer.Size());
+}
+} // namespace
+
+struct Inbox
+{
+    std::mutex mutex;
+    std::vector<Incoming> arrivals;
+};
+
+void Connection::Receive(std::string aBytes) const
+{
+    if (const auto inbox = m_inbox.lock())
+    {
+        std::lock_guard lock(inbox->mutex);
+        inbox->arrivals.push_back({m_sender, std::move(aBytes)});
+    }
+}
+
+Session::Session(WorldId aWorld, PlayerId aLocal, PlayerId aHost)
+    : m_world(aWorld), m_local(aLocal), m_host(aHost), m_inbox(std::make_shared<Inbox>())
+{
+}
+
+void Session::ContinueConnections(Session& aPrevious)
+{
+    // Transport binds once. Drain still checks each packet against the new world and roster.
+    m_inbox.swap(aPrevious.m_inbox);
+    m_retired = std::move(aPrevious.m_retired);
+}
+
+bool Session::Available(PlayerId aPlayer) const
+{
+    return m_local == m_host && (aPlayer == m_host || m_members.contains(m_host)) && aPlayer != PlayerId{} &&
+           !m_retired.contains(aPlayer) && m_members.size() + m_arriving.size() < kMaxPartyPlayers &&
+           !m_members.contains(aPlayer) && !m_arriving.contains(aPlayer);
+}
+
+bool Session::Admit(PlayerId aPlayer)
+{
+    return Available(aPlayer) && m_members.insert(aPlayer).second;
+}
+
+bool Session::Reserve(PlayerId aPlayer)
+{
+    return aPlayer != m_host && Available(aPlayer) && m_arriving.try_emplace(aPlayer).second;
+}
+
+void Session::Retain(PlayerId aPlayer)
+{
+    m_arriving.at(aPlayer).retaining = true;
+}
+
+void Session::Activate(PlayerId aPlayer)
+{
+    const auto pending = m_arriving.extract(aPlayer);
+    if (pending.empty())
+        return;
+    m_members.insert(aPlayer);
+    for (auto& packet : pending.mapped().changes)
+        m_packets.push_back(std::move(packet));
+}
+
+void Session::Leave(PlayerId aPlayer)
+{
+    m_members.erase(aPlayer);
+    m_arriving.erase(aPlayer);
+    m_retired.insert(aPlayer);
+    std::erase_if(m_packets, [aPlayer](const Packet& aPacket) { return aPacket.destination == aPlayer; });
+}
+
+Connection Session::Bind(PlayerId aSender) const
+{
+    if (aSender == m_local ||
+        (m_local == m_host ? !m_members.contains(aSender) && !m_arriving.contains(aSender) : aSender != m_host))
+        return {{}, aSender};
+    return {m_inbox, aSender};
+}
+
+std::vector<Delivery> Session::Drain()
+{
+    std::vector<Incoming> batch;
+    {
+        std::lock_guard lock(m_inbox->mutex);
+        batch.swap(m_inbox->arrivals);
+    }
+    std::vector<Delivery> result;
+    for (const auto& entry : batch)
+    {
+        Wire::Buffer::Reader reader(entry.bytes);
+        WorldId world{};
+        Wire::Read(reader, world);
+        if (world != m_world || reader.Failed())
+            continue;
+        Delivery message{entry.sender};
+        if (m_local == m_host && entry.sender != PlayerId{})
+        {
+            if (!m_members.contains(entry.sender) && !m_arriving.contains(entry.sender))
+                continue;
+            message.request = RequestMessageFactory{}.Extract(reader);
+            if (m_arriving.contains(entry.sender) && message.request && message.request->GetOpcode() != kRequestEntry)
+                continue;
+        }
+        else
+            message.notice = NotifyMessageFactory{}.Extract(reader);
+        if ((message.request || message.notice) && reader.BitsLeft() < 8)
+            result.push_back(std::move(message));
+    }
+    return result;
+}
+
+std::vector<Packet> Session::Outgoing()
+{
+    return std::exchange(m_packets, {});
+}
+
+void Session::Route(PlayerId aTo, std::string aBytes, bool aReliable)
+{
+    if (aTo == m_local)
+        Connection(m_inbox, PlayerId{}).Receive(std::move(aBytes));
+    else
+        m_packets.push_back({aTo, std::move(aBytes), aReliable});
+}
+
+void Session::Send(const RequestMessage& aRequest)
+{
+    if (!m_playing && aRequest.GetOpcode() != kRequestEntry)
+        return;
+    auto bytes = Encode(m_world, aRequest);
+    if (m_local == m_host)
+        Connection(m_inbox, m_local).Receive(std::move(bytes));
+    else
+        Route(m_host, std::move(bytes), true);
+}
+
+void Session::SendPose(const RequestPose& aPose)
+{
+    if (!m_playing)
+        return;
+    if (m_local == m_host)
+        return Send(aPose);
+    Route(m_host, Encode(m_world, aPose), false);
+}
+
+void Session::SendPose(const RequestActorSample& aPose)
+{
+    if (!m_playing)
+        return;
+    if (m_local == m_host)
+        return Send(aPose);
+    Route(m_host, Encode(m_world, aPose), false);
+}
+
+void HostOutput::SendTo(PlayerId aTo, const NotifyMessage& aNotice)
+{
+    if (m_session.m_members.contains(aTo) || m_session.m_arriving.contains(aTo))
+        m_session.Route(aTo, Encode(m_session.World(), aNotice), true);
+}
+
+void HostOutput::Reject(PlayerId aTo, const NotifyMessage& aReason)
+{
+    if (!m_session.m_arriving.contains(aTo))
+        return;
+    m_session.Leave(aTo);
+    m_session.Route(aTo, Encode(m_session.World(), aReason), true);
+}
+
+void HostOutput::Distribute(const std::string& aBytes, bool aReliable, PlayerId aExcept)
+{
+    for (const auto player : m_session.m_members)
+        if (player != aExcept)
+            m_session.Route(player, aBytes, aReliable);
+}
+
+void HostOutput::Publish(const NotifyMessage& aChange)
+{
+    const auto bytes = Encode(m_session.World(), aChange);
+    Distribute(bytes, true);
+    for (auto& [player, arrival] : m_session.m_arriving)
+        if (arrival.retaining)
+            arrival.changes.push_back({player, bytes, true});
+}
+
+void HostOutput::Broadcast(const NotifyMessage& aNotice, PlayerId aExcept)
+{
+    Distribute(Encode(m_session.World(), aNotice), true, aExcept);
+}
+
+void HostOutput::RelayPose(const NotifyPose& aPose)
+{
+    Distribute(Encode(m_session.World(), aPose), false);
+}
+
+void HostOutput::RelayPose(const NotifyActorSample& aPose)
+{
+    Distribute(Encode(m_session.World(), aPose), false);
+}
+} // namespace Coop

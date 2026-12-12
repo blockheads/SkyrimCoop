@@ -1,145 +1,269 @@
-#include "TestHarness/GraphStreamCheck.h"
-#include "TestHarness/TestHarness.h"
-#include "TestHarness/Harness.h"
-#include "TestHarness/ActivateWatch.h"
-#include "TestHarness/ClipLoads.h"
-#include "TestHarness/Commands.h"
-#include "TestHarness/DeafDevices.h"
-#include "TestHarness/EngineCalls.h"
-#include "TestHarness/Status.h"
-#include "TestHarness/SwingWatch.h"
-#include <core/Counters.h>
-#include <Diagnostics/EngineReads.h>
-#include <Main.h>
-
-#include <future>
+#include <Functions/References.h>
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
+#include <Play/Runtime.h>
+#include <PlayerCharacter.h>
+#include <ProcAddress.h>
+#include <RTTI.h>
+#include <TestHarness/CommandServer.h>
+#include <TestHarness/ControlFiles.h>
+#include <TestHarness/Play/Console.h>
+#include <TestHarness/Play/LocalPlay.h>
+#include <TestHarness/Play/Session.h>
+#include <TestHarness/TestHarness.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Inventory/Stacks.h>
+#include <chrono>
+#include <fstream>
+#include <hotreload/Exports.h>
+#include <inventory/InventoryTypes.h>
+#include <nlohmann/json.hpp>
 
 namespace TestHarness
 {
 namespace
 {
-std::chrono::steady_clock::time_point s_nextFilePoll{};
-// The status file written off the game thread; a write still running skips the next.
-std::future<void> s_statusWrite;
+using Json = nlohmann::json;
+using Clock = std::chrono::steady_clock;
+namespace Play = Coop::LocalPlay;
 
-// Tutorial help popups ("Magicka Low", "Health Low"...) swallow all input and console commands
-// until closed, which stalls the harness: close them as soon as they open.
-void CloseTutorialPopups()
+struct Session
 {
-    if (!EngineCalls::IsMenuOpen("Tutorial Menu"))
-        return;
-    EngineCalls::SetMenuShown("Tutorial Menu", false);
-    spdlog::info("Closed a tutorial popup");
+    std::string request;
+    std::string state{"idle"};
+    std::string error;
+    uint16_t port{};
+    Clock::time_point deadline;
+
+    void Poll(const std::filesystem::path& aDirectory, Clock::time_point aNow)
+    {
+        std::ifstream file(aDirectory / "session.txt");
+        std::string line;
+        if (std::getline(file, line) && !line.empty() && line != request)
+        {
+            if (const auto join = JoinPort(line))
+            {
+                request = line;
+                state = "waiting_for_world";
+                port = *join;
+                error.clear();
+                deadline = aNow + std::chrono::seconds(60);
+            }
+        }
+        if (state == "waiting_for_world" && Coop::Runtime::Ready() && !Coop::Native::ReadingItems())
+        {
+            if (port)
+                state = Play::Connect(port) ? "joining" : "failed";
+            else
+            {
+                port = Play::Host();
+                state = port ? "ready" : "failed";
+            }
+            if (state == "failed")
+                error = "could not open the local session";
+        }
+        if (state == "joining" && !Play::Connecting())
+        {
+            state = Play::InventoryStatus() ? "ready" : "failed";
+            if (state == "failed")
+                error = "join failed, check the host port, build and load order";
+        }
+        if ((state == "joining" || state == "waiting_for_world") && aNow >= deadline)
+        {
+            if (state == "joining")
+                Play::Disconnect();
+            state = "failed";
+            error = "timed out waiting for both games";
+        }
+        if (state == "ready" && !Play::InventoryStatus())
+            state = "disconnected";
+    }
+};
+
+ControlFiles s_files;
+CommandServer s_commands;
+Session s_session;
+bool s_started{};
+Clock::time_point s_nextPoll;
+
+Json ReloadStatus()
+{
+    const auto loader = GetModuleHandleW(L"SkyrimCoopLoader.dll");
+    if (!loader)
+        return nullptr;
+    const auto generation = PROC_ADDRESS(loader, SkyrimCoopLoader_Generation);
+    const auto error = PROC_ADDRESS(loader, SkyrimCoopLoader_LastError);
+    if (!generation || !error)
+        return nullptr;
+    return {{"generation", generation()}, {"error", error()}};
+}
+
+Json Status()
+{
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto view = Play::InventoryStatus();
+    const auto totals = Play::Totals();
+    return {{"ok", true},
+            {"pid", GetCurrentProcessId()},
+            {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},
+            {"boot", {{"command", s_files.BootCommand()}, {"state", s_files.BootState()}}},
+            {"console_id", s_files.ConsoleId()},
+            {"session",
+             {{"request", s_session.request},
+              {"state", s_session.state},
+              {"port", s_session.port},
+              {"error", s_session.error},
+              {"world_ready", Coop::Runtime::Ready()}}},
+            {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes}}},
+            {"player", view ? static_cast<uint32_t>(view->player) : 0},
+            {"reload", ReloadStatus()}};
+}
+
+Json Error(std::string_view aReason)
+{
+    return {{"ok", false}, {"error", aReason}};
+}
+
+Json PickupStatus(Coop::SubjectId aObject)
+{
+    const auto view = Play::InventoryStatus();
+    if (!view)
+        return Error("no session");
+    const auto seen = Coop::Native::InspectPlaced(aObject);
+    const auto it = view->objects.find(aObject);
+    Json result{{"ok", true},
+                {"known", it != view->objects.end()},
+                {"native_present", seen.inWorld ? Json(*seen.inWorld) : Json(nullptr)},
+                {"held", seen.held == aObject},
+                {"native_quantity", seen.stack ? Json(seen.stack->count) : Json(nullptr)},
+                {"native_item", seen.stack ? Json(static_cast<uint64_t>(seen.stack->item.base)) : Json(nullptr)}};
+    // A fresh cup may have no shared record before the first tap. Give the test a native baseline too.
+    const auto* item = seen.stack ? &seen.stack->item : nullptr;
+    if (it != view->objects.end())
+    {
+        result["present"] = it->second.present;
+        result["item"] = static_cast<uint64_t>(it->second.item.base);
+        result["quantity"] = it->second.count;
+        item = &it->second.item;
+    }
+    if (!item)
+        return result;
+    result["expected"] = view->Count(*item);
+    int64_t expectedBase = 0;
+    for (const auto& [key, count] : view->amounts)
+        if (key.base == item->base)
+            expectedBase += count;
+    result["expected_base"] = expectedBase;
+    result["carried"] = nullptr;
+    result["carried_base"] = nullptr;
+    if (!Coop::Native::ReadingItems())
+    {
+        const auto bag = Coop::Native::ReadBag(item->base);
+        result["carried"] = bag.contains(*item) ? bag.at(*item) : 0;
+        int64_t total = 0;
+        for (const auto& [key, count] : bag)
+            total += count;
+        result["carried_base"] = total;
+    }
+    return result;
+}
+
+Json Command(const Json& aRequest)
+{
+    if (!aRequest.is_object())
+        return Error("expected a JSON object");
+    const auto command = aRequest.value("cmd", "");
+    if (command == "status")
+        return Status();
+    if (command == "disconnect")
+    {
+        Play::Disconnect();
+        s_session.state = "disconnected";
+        return {{"ok", true}};
+    }
+    if (command == "reload")
+    {
+        const auto request = PROC_ADDRESS(GetModuleHandleW(L"SkyrimCoopLoader.dll"), SkyrimCoopLoader_RequestReload);
+        if (!request)
+            return Error("not loaded by SkyrimCoopLoader");
+        request();
+        return {{"ok", true}, {"reload", ReloadStatus()}};
+    }
+    if (!Coop::Runtime::Ready())
+        return Error("not in the world yet");
+    if (command != "activate" && command != "pickup_status")
+        return Error("unsupported command in the handler rewrite");
+    const auto& value = aRequest.at("object");
+    if (!value.is_number_unsigned())
+        return Error("expected an unsigned form id");
+    const auto id = value.get<uint64_t>();
+    if (!id || id > UINT32_MAX)
+        return Error("invalid object");
+    if (command == "pickup_status")
+        return PickupStatus(Coop::SubjectId{id});
+    auto* object = Cast<TESObjectREFR>(TESForm::GetById(static_cast<uint32_t>(id)));
+    if (!object || object->IsDeleted() || object->IsDisabled())
+        return Error("no live reference");
+    ENGINE_FUNCTION(activate, 19796);
+    activate.Get()(object, PlayerCharacter::Get(), 0, nullptr, 1, 0);
+    return {{"ok", true}};
+}
+
+CommandServer::Reply Dispatch(const std::string& aLine)
+{
+    try
+    {
+        return {Command(Json::parse(aLine, nullptr, false)).dump(), {}};
+    }
+    catch (const Json::exception& error)
+    {
+        return {Error(error.what()).dump(), {}};
+    }
 }
 } // namespace
 
-Harness& Harness::Get()
-{
-    // Process-lifetime. Shut down from the hot reload, never from CRT destructors/DllMain.
-    static Harness* s_harness = new Harness;
-    return *s_harness;
-}
-
 void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITask)(void*))
 {
-    Harness::Get().Files.Configure(acPluginDirectory);
+    s_files.Configure(acPluginDirectory);
     EngineCalls::SetUITaskQueue(apAddUITask);
-    // Before any hook is installed: the hooks hand their state across a cog swap through the loader.
     Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
+}
+
+void Update()
+{
+    Play::Update();
 }
 
 void Poll()
 {
-    auto& harness = Harness::Get();
-    if (harness.Files.Directory().empty())
+    Play::BetweenFrames();
+    if (s_files.Directory().empty())
         return;
     EngineCalls::EndConsolePauses();
-    // A frame on a destroyed window resizes a swap chain it no longer has (docs/re/systems/game-window.md).
-    static bool s_windowGone = false;
-    if (const HWND cWindow = EngineCalls::GameWindow(); cWindow && !s_windowGone && !IsWindow(cWindow))
+    if (!s_started)
     {
-        s_windowGone = true;
-        spdlog::error("Harness: a frame ran after the game's window was destroyed");
+        s_started = true;
+        if (!s_commands.Start(s_files.Directory().string(), &Dispatch))
+            spdlog::warn("Harness socket unavailable");
     }
-    if (!harness.CommandsStarted)
-    {
-        harness.CommandsStarted = true;
-        GraphStreamCheck::Install();
-        DeafDevices::Install();
-        SwingWatch::Install();
-        if (!harness.Commands.Start(harness.Files.Directory().string(), [&harness](const std::string& acRequest) { return StartCommand(harness, acRequest); }))
-            spdlog::warn("Command server did not start; the test harness falls back to control files");
-    }
-    harness.Inputs.Poll();
-    harness.Schedule.Poll(harness);
-    harness.Commands.Poll();
-    harness.Events.Poll();
-
-    // A repro's frozen world: this frame's world update ran or not, and whether the next one runs.
-    if (Main* pMain = Main::Get())
-    {
-        const bool cRan = !pMain->freezeTime && !Diagnostics::EngineReads::GetMenuPauseCount();
-        const bool cFreeze = harness.Stepper.Poll(cRan);
-        if (harness.Stepper.Frozen())
-            pMain->freezeTime = cFreeze;
-    }
-
-    if (harness.Files.InWorld())
-    {
-        // A frozen actor that died needs its update to finish dying (FrozenActors).
-        harness.Frozen.Poll(EngineCalls::ActorLife, [](uint32_t aDead) {
-            if (EngineCalls::FreezeActor(aDead, false))
-                spdlog::info("Thawed {:X} at its death: frozen, it would never finish dying", aDead);
-        }, EngineCalls::ForgetFrozen);
-        harness.Actions.Poll(harness);
-        harness.Input.Poll();
-    }
-    if (harness.Trace.Recording())
-        harness.Trace.Poll();
-    if (harness.Bodies.Recording() && harness.Files.InWorld())
-        harness.Bodies.Poll();
-    if (ActivateWatch::Watching() && harness.Files.InWorld())
-        ActivateWatch::Poll();
-    if (ClipLoads::Watching() && harness.Files.InWorld())
-        ClipLoads::Poll();
-    if (harness.Files.InWorld())
-    {
-        harness.Dialogue.Poll();
-        harness.Gait.Poll();
-        harness.Jitter.Poll();
-        harness.Terrain.Poll();
-    }
-
-    const auto cNow = std::chrono::steady_clock::now();
-    if (cNow < s_nextFilePoll)
+    s_commands.Poll();
+    const auto now = Clock::now();
+    if (now < s_nextPoll)
         return;
-    s_nextFilePoll = cNow + std::chrono::milliseconds(250);
-    harness.Files.PollBootCommand();
-    if (harness.Files.InWorld())
-    {
-        harness.Files.PollConsoleCommand();
-        CloseTutorialPopups();
-    }
-    if (s_statusWrite.valid() && s_statusWrite.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-        return;
-    COUNT_TIME("harness status file us");
-    s_statusWrite = std::async(std::launch::async, [&files = harness.Files, status = BuildStatus(harness)] {
-        files.WriteStatus(status.dump(2, ' ', false, nlohmann::json::error_handler_t::replace));
-    });
+    s_nextPoll = now + std::chrono::milliseconds(250);
+    s_files.PollBootCommand();
+    if (s_files.InWorld())
+        s_files.PollConsoleCommand();
+    s_session.Poll(s_files.Directory(), now);
+    s_files.WriteStatus(Status().dump(-1, ' ', false, Json::error_handler_t::replace));
 }
 
-void Shutdown()
+bool Shutdown()
 {
-    StopQuestTrace();
-    StopSampler(); // its thread runs our code
-    if (s_statusWrite.valid())
-        s_statusWrite.wait();
-    // Off the graphs before this DLL goes (a hot reload): they would call into it.
-    Harness::Get().Trace.Stop();
-    Harness::Get().Inputs.Stop();
-    Harness::Get().Events.Stop();
-    Harness::Get().Commands.Stop();
+    if (!Play::Finish())
+        return false;
+    s_commands.Stop();
+    EngineCalls::EndConsolePauses();
+    return true;
 }
 } // namespace TestHarness

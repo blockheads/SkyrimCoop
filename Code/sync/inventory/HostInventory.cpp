@@ -1,0 +1,178 @@
+#include <Messages/InventoryMessages.h>
+#include <core/Lookup.h>
+#include <inventory/HostInventory.h>
+#include <inventory/Inventory.h>
+#include <inventory/rules/Take.h>
+
+namespace Coop
+{
+void HostInventory::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource)
+{
+    m_order.push_back(aPlayer);
+    m_players.emplace(aPlayer, aTaker);
+    m_bags.emplace(aPlayer, std::move(aBag));
+    if (aSource != BagSource::HostImage)
+        WriteSnapshot(aPlayer);
+    else
+    {
+        // Reliable changes since the image have already been queued. Add the latest samples.
+        for (const auto& [id, item] : m_objects)
+            if (item.grip)
+                m_out.SendTo(aPlayer, MessageFrom<NotifyLooseItem>(item));
+    }
+    if (aSource == BagSource::AlreadyLoaded)
+        return;
+    for (const auto& [item, count] : m_bags.at(aPlayer))
+        m_out.SendTo(aPlayer, MessageFrom<NotifyQuantity>({item, count}));
+}
+
+void HostInventory::Drop(PlayerId aPlayer)
+{
+    if (const auto* object = Find(m_hands, aPlayer))
+    {
+        auto& item = m_objects.at(*object);
+        item.grip.reset();
+        m_hands.erase(aPlayer);
+        m_out.Publish(MessageFrom<NotifyLooseItem>(item));
+    }
+}
+
+void HostInventory::Leave(PlayerId aPlayer)
+{
+    Drop(aPlayer);
+    std::erase(m_order, aPlayer);
+    m_reports.erase(aPlayer);
+    for (auto& [key, listing] : m_stock)
+        listing.quotes.erase(aPlayer);
+    m_playersChanged = true;
+    m_players.erase(aPlayer);
+    m_bags.erase(aPlayer);
+}
+
+void HostInventory::SetPlayer(PlayerId aPlayer, Taker aTaker)
+{
+    auto* player = Find(m_players, aPlayer);
+    if (!player)
+        return;
+    m_playersChanged = true;
+    if (!Eligible(&aTaker, player->body))
+        Drop(aPlayer);
+    *player = aTaker;
+}
+
+void HostInventory::Place(LooseItem aItem)
+{
+    if (aItem.object == SubjectId{} || !aItem.item.WellFormed() || aItem.count <= 0)
+        return;
+    aItem.pose.object = aItem.object;
+    if (m_objects.emplace(aItem.object, aItem).second)
+        m_out.Publish(MessageFrom<NotifyLooseItem>(aItem));
+}
+
+int32_t HostInventory::Count(PlayerId aPlayer, const StackKey& aItem) const
+{
+    const auto* bag = Find(m_bags, aPlayer);
+    const auto* count = bag ? Find(*bag, aItem) : nullptr;
+    return count ? *count : 0;
+}
+
+void HostInventory::Change(PlayerId aPlayer, const Amount& aAmount)
+{
+    m_bags.at(aPlayer)[aAmount.item] += aAmount.delta;
+    m_out.SendTo(aPlayer, MessageFrom<NotifyAmount>(aAmount));
+}
+
+void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal)
+{
+    const auto* known = Find(m_objects, aTap.object);
+    const auto* player = Find(m_players, aSender);
+    if (const auto reason = RefuseTap(player, known, aTap))
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, *reason}));
+
+    // 40533 can reach us before registration. Only the host resolves the reference and its count.
+    auto item = aLocal.InspectLoose(aTap.object);
+    if (!item || !item->item.WellFormed())
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Gone}));
+    item->grip = known ? known->grip : std::nullopt;
+    if (known)
+        item->pose = known->pose;
+    item->pose.object = aTap.object;
+    const auto result = DecideTake(player, &*item, aTap, Count(aSender, item->item));
+    if (const auto* reason = std::get_if<Reason>(&result))
+    {
+        Unavailable reply{aTap.object, *reason};
+        if (*reason == Reason::DifferentStack)
+            reply.roll = RollCorrection{aTap.actor, aTap.seen.item.base, {item->item, item->count}};
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(reply));
+    }
+    auto taken = std::get<Taken>(result);
+    taken.winner = aSender;
+    if (taken.released)
+        m_hands.erase(taken.released->writer);
+    item->present = false;
+    item->grip.reset();
+    m_objects[aTap.object] = *item;
+    m_bags.at(aSender)[taken.stack.item] += taken.stack.count;
+    m_out.Publish(MessageFrom<NotifyTaken>(taken));
+}
+
+void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal)
+{
+    if (!m_objects.contains(aGrab.object) && Eligible(Find(m_players, aSender), aGrab.actor))
+        if (const auto inspected = aLocal.InspectLoose(aGrab.object))
+            Place(*inspected);
+    auto* item = Find(m_objects, aGrab.object);
+    if (auto reason = RefuseGrab(Find(m_players, aSender), item, aGrab, m_hands.contains(aSender)))
+        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, *reason, aGrab.press}));
+    item->grip = Grip{aSender, m_out.NewAction()};
+    item->pose.action = item->grip->action;
+    item->pose.tick = 0;
+    m_hands[aSender] = aGrab.object;
+    m_out.Publish(MessageFrom<NotifyLooseItem>(*item));
+}
+
+void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
+{
+    auto* item = Find(m_objects, aRelease.rest.object);
+    if (const auto rest = DecideRelease(Find(m_players, aSender), item, aSender, aRelease))
+    {
+        item->pose = *rest;
+        Drop(aSender);
+    }
+}
+
+void HostInventory::OnRequest(PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal)
+{
+    if (const auto* trade = MessageAs<RequestTrade>(aMessage))
+        return OnTrade(aSender, *trade);
+    if (const auto* report = MessageAs<RequestAmount>(aMessage))
+        return OnReport(aSender, *report);
+    if (const auto* alias = MessageAs<RequestAlias>(aMessage))
+        return OnAlias(aSender, *alias);
+    if (const auto* tap = MessageAs<RequestTake>(aMessage))
+        return OnTake(aSender, *tap, aLocal);
+    if (const auto* grab = MessageAs<RequestGrab>(aMessage))
+        return OnGrab(aSender, *grab, aLocal);
+    if (const auto* release = MessageAs<RequestRelease>(aMessage))
+        return OnRelease(aSender, *release);
+    if (const auto* pose = MessageAs<RequestPose>(aMessage))
+    {
+        auto* item = Find(m_objects, pose->object);
+        if (!AcceptPose(item, aSender, *pose))
+            return;
+        item->pose = *pose;
+        m_out.RelayPose(MessageFrom<NotifyPose>(*pose));
+    }
+}
+
+void HostInventory::WriteSnapshot(PlayerId aRecipient)
+{
+    for (const auto& [key, listing] : m_stock)
+        if (const auto offer = OfferFor(aRecipient, key))
+            m_out.SendTo(aRecipient, MessageFrom<NotifyStock>(*offer));
+    for (const auto& [id, list] : m_aliases)
+        m_out.SendTo(aRecipient, MessageFrom<NotifyAlias>(list));
+    for (const auto& [id, item] : m_objects)
+        m_out.SendTo(aRecipient, MessageFrom<NotifyLooseItem>(item));
+}
+} // namespace Coop

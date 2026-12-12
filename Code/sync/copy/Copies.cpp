@@ -1,0 +1,181 @@
+#include <Messages/CopyMessages.h>
+#include <algorithm>
+#include <copy/Copies.h>
+#include <copy/rules/Representation.h>
+#include <core/Lookup.h>
+#include <core/Session.h>
+#include <utility>
+
+namespace Coop
+{
+Copies::Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort)
+    : m_session(aSession), m_pPort(apPort), m_view{aSession.World(), aSession.Local(), aHost, aLocal}
+{
+    Publish();
+}
+
+void Copies::Report(ActorReport aReport, const Tracking& aTracking)
+{
+    aReport.state.gaze = ThirdPersonGaze(aTracking, aReport.state);
+    m_session.Send(MessageFrom<RequestActorReport>(aReport));
+}
+
+void Copies::RetireNpc(ActorLife aBody)
+{
+    m_session.Send(MessageFrom<RequestRetireActor>(aBody));
+}
+
+bool Copies::Allow(const ActorKey& aActor, bool aNpc, Activity aActivity) const
+{
+    return AllowActivity(Status().get(), aActor, aNpc, aActivity);
+}
+
+void Copies::Changed(const ActorKey& aPrevious, std::optional<ActorKey> aReplacement)
+{
+    m_changes.Post({aPrevious, aReplacement});
+}
+
+void Copies::Publish()
+{
+    if (std::exchange(m_dirty, false))
+        m_published.store(std::make_shared<const CopyView>(m_view));
+}
+
+void Copies::OnNotice(const NotifyMessage& aNotice)
+{
+    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
+    {
+        m_view.local = *body;
+        m_dirty = true;
+    }
+    if (const auto* record = MessageAs<NotifyActorRecord>(aNotice))
+    {
+        const auto id = record->actor.body.actor;
+        auto& row = m_view.actors[id];
+        row.ready = CanKeepShowing(row, *record);
+        row.record = *record;
+        if (PresentHere(m_view.here, *record))
+            m_pending.insert(id);
+        m_dirty = true;
+    }
+    if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
+    {
+        const auto* row = Find(m_view.actors, body->actor);
+        if (!MatchesLife(row, *body))
+            return;
+        m_view.retired.emplace(body->actor, body->life);
+        if (PresentHere(m_view.here, row->record))
+            m_retiring.emplace_back(*body, row->binding);
+        m_view.actors.erase(body->actor);
+        m_pending.erase(body->actor);
+        m_dirty = true;
+    }
+}
+
+void Copies::Update()
+{
+    for (const auto& result : std::exchange(m_results, {}))
+    {
+        if (result.attempted == BuildStep::Retire && result.after && RemovalBlocked(result.body, result.after))
+        {
+            m_blockedRemoval[result.body.actor] = result.after->key;
+            continue;
+        }
+        auto* row = Find(m_view.actors, result.body.actor);
+        if (!MatchesLife(row, result.body))
+            continue;
+        const auto next = DecideBuild(m_view.world, result.body, &row->record.actor, row->binding, result.after);
+        if (next == BuildStep::Stale)
+            continue;
+        if (result.after)
+            row->binding = result.after->key;
+        else
+            row->binding.reset();
+        row->ready = next == BuildStep::Ready;
+        m_dirty = true;
+        if (ContinueBuild(result.attempted, next, result.before, row->binding))
+            m_pending.insert(result.body.actor);
+    }
+    for (const auto& change : m_changes.Drain())
+    {
+        const auto& key = change.previous;
+        if (const auto* blocked = Find(m_blockedRemoval, key.body.actor); blocked && *blocked == key)
+        {
+            m_retiring.emplace_back(key.body, key);
+            m_blockedRemoval.erase(key.body.actor);
+            if (m_view.actors.contains(key.body.actor))
+                m_pending.insert(key.body.actor);
+            continue;
+        }
+        auto* row = Find(m_view.actors, key.body.actor);
+        if (AcceptChange(m_view.world, row, change) && PresentHere(m_view.here, row->record))
+        {
+            if (change.replacement)
+                row->binding = change.replacement;
+            row->ready = false;
+            m_pending.insert(key.body.actor);
+            m_dirty = true;
+        }
+    }
+}
+
+void Copies::BetweenFrames(std::span<const ActorLife> aRetained)
+{
+    if (!m_pPort)
+        return;
+    for (const auto& [body, binding] : std::exchange(m_retiring, {}))
+    {
+        if (std::ranges::find(aRetained, body) != aRetained.end())
+            m_retiring.emplace_back(body, binding);
+        else
+            Apply(body, nullptr, binding);
+    }
+    for (const auto id : std::exchange(m_pending, {}))
+    {
+        const auto& row = m_view.actors.at(id);
+        Apply(row.record.actor.body, &row.record.actor, row.binding);
+    }
+}
+
+void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding)
+{
+    auto seen = m_pPort->Observe(m_view.world, aBody.actor);
+    const auto step = DecideBuild(m_view.world, aBody, apTarget, aBinding, seen);
+    if (step == BuildStep::Create && apTarget)
+        m_pPort->Create(m_view.world, aBody, apTarget->looks.base);
+    else if (step == BuildStep::Retire && seen)
+        m_pPort->Retire(PlaybackActor(seen->key));
+    else if (seen && apTarget)
+    {
+        const PlaybackActor actor(seen->key);
+        switch (step)
+        {
+        case BuildStep::Appearance:
+            m_pPort->SetAppearance(actor, apTarget->looks);
+            break;
+        case BuildStep::Paint:
+            m_pPort->Paint(actor, apTarget->looks.tints);
+            break;
+        case BuildStep::Inventory:
+            m_pPort->Dress(actor, apTarget->inventory);
+            break;
+        case BuildStep::Hands:
+            m_pPort->Equip(actor, apTarget->hands);
+            break;
+        case BuildStep::State:
+            m_pPort->Restore(actor, apTarget->state);
+            break;
+        case BuildStep::Create:
+        case BuildStep::Retire:
+        case BuildStep::Ready:
+        case BuildStep::Wait:
+        case BuildStep::Stale:
+        case BuildStep::Gone:
+            m_results.push_back({aBody, step, std::move(seen)});
+            return;
+        }
+    }
+    const std::optional<ActorKey> before = seen ? std::optional{seen->key} : std::nullopt;
+    m_results.push_back({aBody, step, m_pPort->Observe(m_view.world, aBody.actor), before});
+}
+} // namespace Coop

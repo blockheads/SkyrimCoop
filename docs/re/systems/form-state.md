@@ -186,6 +186,9 @@ Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its b
   and with a pick: vfunc 0x84 (`SetObjectReference` 19785: the base at +0x40 and its destructible flag), records
   `0x80`, then `sub_19671`. Called from the cell's reference loads (`sub_1402C9990`, `sub_1402CC7F0`, both under
   `TESObjectCELL` 19084). The pick is per game: two games show different books.
+  Rechecked on Steam 1.7.104 in IDA on 2026-12-11. At `0x140301770` the lookup (`0x140166f90`) reads
+  extra type 144 and its pointer at +16. The pick calls virtual 0x84 at `0x140301804` and marks 0x80 at
+  `0x140301815`. A different book on a plain reference gives no such evidence of a leveled roll.
 
 
 ## Animation, activating children, created references (2026-10-21)

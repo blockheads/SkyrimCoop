@@ -1,0 +1,243 @@
+#include <fake/PairGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up until the grant reaches that swing",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:R2]")
+{
+    const auto attack = Swing();
+    auto& kills = guest.game.Kills();
+    CHECK_FALSE(guest.game.SelectPair(attack, PairSource::Replay));
+    CHECK_FALSE(guest.game.SelectPair(attack, PairSource::Granted));
+    REQUIRE(guest.game.SelectPair(attack));
+    CHECK(guest.native.swings == std::vector{attack});
+    CHECK(guest.native.calls.empty());
+    CHECK(home.native.calls.empty());
+    Frame();
+    REQUIRE(guest.native.calls.size() == 1);
+    const auto& start = guest.native.calls.front();
+    CHECK(start.type == 2);
+    CHECK(start.flag);
+    CHECK(start.action == attack.selection.action);
+    CHECK(start.idle == attack.selection.idle);
+    CHECK(start.lead == attack.selection.lead);
+    CHECK(start.partner == attack.selection.partner);
+    CHECK(start.source == PairSource::Granted);
+    CHECK(guest.native.At(second).random == attack.selection.random);
+    CHECK(guest.native.At(guard).clipDeath);
+    CHECK(guest.game.Kills().Protected(guard));
+    CHECK(observer.native.calls.empty());
+    Frame(5);
+    for (auto* game : {&home, &observer})
+    {
+        REQUIRE(game->native.calls.size() == 1);
+        CHECK(game->native.calls.front().source == PairSource::Replay);
+        CHECK(game->native.swings.empty());
+        CHECK(game->native.At(second).place == guest.native.At(second).place);
+        CHECK(game->native.At(guard).place == guest.native.At(guard).place);
+        REQUIRE(game->native.At(guard).instance);
+        CHECK(game->native.At(guard).instance == game->native.At(second).instance);
+        CHECK_FALSE(game->native.At(guard).clipDeath);
+    }
+    kills.Ended(guest.Active());
+    Frame(7);
+    CHECK_FALSE(kills.Protected(guard));
+    CHECK_FALSE(guest.native.At(guard).clipDeath);
+    CHECK(guest.native.At(second).random == 4);
+    CHECK(guest.native.swings.size() == 1);
+    CHECK_FALSE(Dead(guard));
+}
+
+TEST_CASE_METHOD(PairGames, "Two guests compete for one NPC, the other keeps a single ordinary swing",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:R1]")
+{
+    REQUIRE(guest.game.SelectPair(Swing()));
+    REQUIRE(observer.game.SelectPair(Swing(third)));
+    Frame(6);
+    CHECK(guest.native.swings.size() == 1);
+    CHECK(observer.native.swings.size() == 1);
+    for (auto* game : {&home, &guest, &observer})
+    {
+        REQUIRE(game->native.calls.size() == 1);
+        CHECK(game->native.calls.front().actors.attacker.body == second);
+        CHECK(game->game.Kills().Protected(guard));
+    }
+    guest.game.Kills().Ended(guest.Active());
+    Frame(6);
+    CHECK_FALSE(host.Kills().Protected(guard));
+    const auto next = Begin(observer, Swing(third, guard, 2));
+    CHECK(next.instance.actors.attacker.body == third);
+}
+
+TEST_CASE_METHOD(PairGames, "The kill move cannot claim a ridden victim or its driver",
+                 "[mounts][combat][kill-move][pair-hold][req:features/kill-moves:R2]")
+{
+    REQUIRE(host.Rides().Press(bay));
+    Frame(7);
+    REQUIRE(std::holds_alternative<Driven>(host.Rides().Current(bay.actor)->state));
+    REQUIRE(guest.game.SelectPair(Swing(second, bay)));
+    Frame(5);
+    REQUIRE(guest.game.SelectPair(Swing(second, first, 2)));
+    Frame(5);
+    CHECK(guest.native.swings.size() == 2);
+    CHECK(guest.native.calls.empty());
+    CHECK(home.mounts.links.contains(first.actor));
+    const auto link = home.mounts.Remove(first.actor);
+    host.Rides().Detached({link});
+    Frame(5);
+    const auto granted = Begin(guest, Swing(second, bay, 3));
+    CHECK(granted.instance.actors.victim.body == bay);
+}
+
+TEST_CASE_METHOD(PairGames, "A late grant or a failed start leaves one plain swing and releases both actors",
+                 "[kill-move][pair-hold][req:features/kill-moves:R2]")
+{
+    const auto attack = Swing();
+    REQUIRE(guest.game.SelectPair(attack));
+    SECTION("A normal hit closed the window")
+    {
+        guest.game.Kills().Hit(second, attack.swing);
+    }
+    SECTION("A new attack replaced it")
+    {
+        ++guest.native.At(second).swing;
+    }
+    SECTION("The victim was knocked down")
+    {
+        guest.native.At(guard).knockedDown = true;
+    }
+    SECTION("The victim changed life")
+    {
+        guest.native.At(guard).key.body.life = LifeId{555};
+    }
+    SECTION("The original sweep is blocked")
+    {
+        guest.native.blocked = true;
+    }
+    SECTION("Only the lead started")
+    {
+        guest.native.noPartner = true;
+    }
+    SECTION("The native call reported failure after attachment")
+    {
+        guest.native.fail = true;
+    }
+    Frame(8);
+    CHECK(guest.native.swings.size() == 1);
+    CHECK(home.native.calls.empty());
+    CHECK_FALSE(guest.native.At(second).instance);
+    CHECK_FALSE(guest.native.At(second).killFlag);
+    CHECK_FALSE(guest.native.At(guard).clipDeath);
+    CHECK(guest.native.At(second).random == 4);
+    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(Dead(guard));
+    REQUIRE(observer.game.SelectPair(Swing(third)));
+    Frame(4);
+    REQUIRE(observer.native.At(guard).instance);
+}
+
+TEST_CASE_METHOD(PairGames, "Only an approved replay sweep can bypass a blocked mark and restrict the victim",
+                 "[kill-move][replay][pair-hold][req:features/kill-moves:E8]")
+{
+    guest.native.blocked = true;
+    guest.native.stopBoth = GENERATE(true, false);
+    bool succeeds = false;
+    SECTION("The approved victim mark")
+    {
+        succeeds = true;
+    }
+    SECTION("A different sweep stays blocked")
+    {
+        guest.native.otherSweep = true;
+    }
+    SECTION("A clip without both kill flags never owns controls")
+    {
+        guest.native.missingFlag = true;
+    }
+    const auto original = guest.native.At(second).place;
+    const auto active = Begin(home, Swing(guard, second));
+    REQUIRE(guest.native.calls.size() == 1);
+    CHECK(guest.native.restrictions == (succeeds ? 1 : 0));
+    if (succeeds)
+    {
+        CHECK(guest.native.At(second).controls == 0);
+        CHECK(guest.native.At(second).camera == 7);
+        CHECK(guest.native.At(second).place == home.native.At(second).place);
+    }
+    else
+    {
+        CHECK(guest.native.At(second).place == original);
+        CHECK(guest.native.At(second).controls == 31);
+        CHECK_FALSE(guest.native.At(second).instance);
+    }
+    host.Kills().Ended(active);
+    Frame(8);
+    CHECK(guest.native.At(second).controls == 31);
+    CHECK(guest.native.At(second).camera == 2);
+    CHECK_FALSE(guest.native.At(second).killFlag);
+    if (succeeds)
+        CHECK(guest.native.stopped.size() == (guest.native.stopBoth ? 1 : 2));
+}
+
+TEST_CASE_METHOD(PairGames, "A later unrelated instance survives cleanup when the starter disconnects",
+                 "[kill-move][pair-hold][session-exit][req:features/kill-moves:E4]")
+{
+    const auto active = Begin(guest, Swing(second, third));
+    REQUIRE(observer.native.At(third).controls == 0);
+    auto replacement = observer.Active().instance;
+    replacement.id = InstanceId{902};
+    observer.native.At(second).instance = replacement;
+    host.Leave(ben);
+    Frame(6);
+    CHECK(observer.native.At(second).instance == replacement);
+    CHECK_FALSE(observer.native.At(third).instance);
+    CHECK(observer.native.At(third).controls == 31);
+    CHECK(observer.native.At(third).camera == 2);
+    CHECK_FALSE(host.Kills().Protected(third));
+    CHECK_FALSE(Dead(third));
+    CHECK(home.native.awards.empty());
+    CHECK(active.instance.id != replacement.id);
+}
+
+TEST_CASE_METHOD(PairGames, "A paused native load cannot start a wind-up or a pending pair",
+                 "[kill-move][load][req:features/session:R3]")
+{
+    REQUIRE(host.Save());
+    Frame(4);
+    REQUIRE(home.files.saves == 1);
+    host.Files({home.files.key, home.files.saved});
+    Frame();
+    REQUIRE(host.SelectPair(Swing(first)));
+    host.Update();
+    home.files.result = LoadResult::Pending;
+    REQUIRE(host.Load(WorldId{991}, home.files.saved));
+    CHECK_FALSE(host.SelectPair(Swing(first, guard, 2)));
+    Frame(4);
+    CHECK(home.native.swings.size() == 1);
+    CHECK(home.native.calls.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing after its ordinary hit",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:R2]")
+{
+    const auto swing = Swing();
+    auto& kills = guest.game.Kills();
+    REQUIRE(guest.game.SelectPair(swing));
+    kills.Hit(swing.attacker, swing.swing);
+    static_cast<void>(guest.game.SelectPair(swing));
+    Frame(7);
+    CHECK(guest.native.swings.size() == 1);
+    CHECK(guest.native.calls.empty());
+    CHECK_FALSE(kills.Protected(guard));
+}
+
+TEST_CASE_METHOD(PairGames, "A local selection on a copy cannot start another player's ordinary swing",
+                 "[combat][kill-move][copies][req:general/same-on-every-game:R4]")
+{
+    REQUIRE(observer.game.SelectPair(Swing()));
+    REQUIRE(host.SelectPair(Swing()));
+    Frame(6);
+    CHECK(home.native.swings.empty());
+    CHECK(observer.native.swings.empty());
+    CHECK(observer.native.calls.empty());
+}

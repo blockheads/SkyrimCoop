@@ -1,0 +1,80 @@
+#pragma once
+#include <fake/FakeSave.h>
+#include <fake/PlaybackGames.h>
+
+namespace Coop::Tests
+{
+constexpr ItemId keepsake{555}, boots{777}, token{333};
+constexpr CharacterId hostId{801}, guestId{802};
+constexpr WorldId rewindWorld{240}, nextWorld{241};
+
+struct SaveGames
+{
+    FakeInventory homeBag, awayBag;
+    FakeCopies homeActors, awayActors;
+    FakePlayback home{homeActors}, away{awayActors};
+    FakeSave writer{homeBag, homeActors}, reader{awayBag, awayActors};
+    Game host{world,
+              ana,
+              ana,
+              first,
+              {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer}};
+    Game guest{world,
+               ben,
+               ana,
+               second,
+               {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader}};
+    Character brought{guestId, second, {{boots, 2}, {kGold, 41}}, StoryId{77}, 999};
+    uint64_t now{1200};
+    SaveGames()
+    {
+        REQUIRE(host.Join(ana, {first}, {{keepsake, 8}, {kGold, 12}}, hostId));
+        host.HostItems()->Place({cup, mug, true});
+        homeBag.objects[cup] = true;
+        homeBag.stacks[cup] = {mug, 1};
+        home.local[guard.actor] = source;
+        Frame(4);
+    }
+    void Deliver()
+    {
+        for (auto& packet : host.Outgoing())
+            guest.Bind(ana).Receive(std::move(packet.bytes));
+        guest.UpdateAt(now);
+    }
+    void Frame(int aCount = 1)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            for (auto& packet : guest.Outgoing())
+                host.Bind(ben).Receive(std::move(packet.bytes));
+            host.UpdateAt(now);
+            Deliver();
+            host.BetweenFrames();
+            guest.BetweenFrames();
+            ++now;
+        }
+    }
+    void PickUp()
+    {
+        REQUIRE(host.Saving() == SaveResult::Writing);
+        host.Files({writer.key, writer.saved});
+    }
+    NativeSave SaveNow()
+    {
+        REQUIRE(host.Save());
+        Frame(5);
+        PickUp();
+        Frame();
+        REQUIRE(host.Saving() == SaveResult::Saved);
+        return writer.saved;
+    }
+    void Arrive()
+    {
+        REQUIRE(host.Enter(ben, brought));
+        Frame(4);
+        PickUp();
+        Frame(18);
+        REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    }
+};
+} // namespace Coop::Tests

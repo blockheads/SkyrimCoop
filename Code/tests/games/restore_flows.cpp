@@ -1,0 +1,323 @@
+#include <algorithm>
+#include <fake/SaveGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+Character Saved(const NativeSave& aSave, CharacterId aId)
+{
+    const auto records = ReadRecords(aSave.records);
+    REQUIRE(records);
+    const auto it = std::ranges::find(records->characters, aId, &Character::id);
+    REQUIRE(it != records->characters.end());
+    return *it;
+}
+} // namespace
+
+TEST_CASE_METHOD(SaveGames, "Rewinding before a friend joined carries their bag through the loaded reward count",
+                 "[join][saves][records][rewards][load][req:features/session:R2]")
+{
+    REQUIRE(host.Grant({token, 2}));
+    REQUIRE(host.Grant({token, 3}));
+    host.Movement().Change({MotionChange::Start, {first, {}, 800, {hall, 15}}});
+    const auto beforeBen = SaveNow();
+    Arrive();
+    REQUIRE(awayBag.bag[token] == 5);
+    REQUIRE(host.Grant({token, 4}));
+    guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 51}}});
+    guest.Actors().Report(Dressed(second));
+    Tap(guest);
+    Frame(6);
+    REQUIRE(awayBag.bag[token] == 9);
+    REQUIRE(awayBag.bag[mug] == 1);
+    REQUIRE(host.Load(rewindWorld, beforeBen));
+    Frame(24);
+    REQUIRE(host.World() == rewindWorld);
+    REQUIRE(guest.World() == rewindWorld);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(homeBag.bag[token] == 5);
+    CHECK(awayBag.bag[token] == 9);
+    CHECK(awayBag.bag[mug] == 1);
+    CHECK(awayBag.bag[boots] == 2);
+    CHECK(awayBag.bag[keepsake] == 0);
+    CHECK(guest.Items().Status()->objects.at(cup).present);
+    REQUIRE(host.Movement().Current(second.actor));
+    CHECK(host.Movement().Current(second.actor)->latest.place.x == 15);
+    CHECK(host.Actors().Status()->actors.at(second.actor).record.actor.looks == Dressed(second).looks);
+    const auto carried = Saved(SaveNow(), guestId);
+    CHECK(carried.lastWorld == static_cast<StoryId>(world));
+    CHECK(carried.receivedThrough == 2);
+    CHECK(carried.bag.at(token) == 9);
+
+    REQUIRE(host.Grant({token, 7}));
+    Frame(4);
+    CHECK(homeBag.bag[token] == 12);
+    CHECK(awayBag.bag[token] == 16);
+    const auto after = Saved(SaveNow(), guestId);
+    CHECK(after.receivedThrough == 3);
+    CHECK(after.bag.at(token) == 16);
+}
+
+TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and loading that save brings it back",
+                 "[join][saves][records][load][req:features/session:R3]")
+{
+    Arrive();
+    REQUIRE(host.Grant({token, 6}));
+    guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 75}}});
+    guest.Actors().Report(Dressed(second));
+    host.Actors().Report(Dressed(guard));
+    host.Movement().Change({MotionChange::Start, {guard, {}, 901, {hall, 44}}});
+    home.captured = Loop();
+    host.Graphs().Point(source, Loop());
+    host.HostItems()->Restock({plate, boots}, 4, 36);
+    Tap(guest);
+    Frame(12);
+    const auto earlier = SaveNow();
+    CHECK(Saved(earlier, guestId).receivedThrough == 1);
+    REQUIRE(host.Grant({token, 20}));
+    awayBag.bag[boots] += 9;
+    guest.Items().Applied({boots, 9});
+    const auto track = guest.Movement().Current(second.actor);
+    REQUIRE(track);
+    guest.Movement().Change({MotionChange::Teleport, {second, track->latest.action, 950, {hall, 93}}});
+    host.HostItems()->Restock({plate, boots}, 100, 77);
+    Frame(5);
+    CHECK(awayBag.bag[token] == 26);
+    CHECK(awayBag.bag[boots] == 11);
+    CHECK(host.Movement().Current(second.actor)->latest.place.x == 93);
+    REQUIRE_FALSE(guest.Load(rewindWorld, earlier));
+    for (const auto stamp : {rewindWorld, nextWorld})
+    {
+        REQUIRE(host.Load(stamp, earlier));
+        Frame(24);
+        REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+        CHECK(guest.World() == stamp);
+        CHECK(host.World() == stamp);
+        CHECK_FALSE(host.Load(world, earlier));
+        CHECK(awayBag.bag[token] == 6);
+        CHECK(awayBag.bag[boots] == 2);
+        CHECK(awayBag.bag[mug] == 1);
+        CHECK_FALSE(guest.Items().Status()->objects.at(cup).present);
+        REQUIRE(guest.Movement().Current(second.actor));
+        CHECK(guest.Movement().Current(second.actor)->latest.place.x == 75);
+        CHECK(guest.Movement().Current(second.actor)->writer == ben);
+        REQUIRE(guest.Movement().Current(guard.actor));
+        CHECK(guest.Movement().Current(guard.actor)->latest.place.x == 44);
+        REQUIRE_FALSE(away.restores.empty());
+        CHECK(away.restores.back() == Loop());
+        CHECK(awayActors.actors.at(guard.actor).key.world == stamp);
+        CHECK(away.events.empty());
+        host.HostItems()->Quote(ben, {plate, boots}, {7, 4});
+        REQUIRE(host.Grant({token, 1}));
+        Frame(3);
+        CHECK(awayBag.bag[token] == 7);
+        CHECK(guest.Items().Status()->offers.at({plate, boots}).count == 4);
+    }
+}
+
+TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled one or a new one",
+                 "[join][pick][records][rewards][req:features/session:R2]")
+{
+    REQUIRE(host.Grant({token, 2}));
+    Arrive();
+    host.Leave(ben);
+    REQUIRE(host.Grant({token, 5}));
+    Character choice{guestId, third, {{token, 33}}, static_cast<StoryId>(world), 999};
+    int expected = 7;
+    SECTION("This world has the character")
+    {
+    }
+    SECTION("A character that played elsewhere returns with that progress")
+    {
+        choice.lastWorld = StoryId{15};
+        expected = 38;
+    }
+    SECTION("Another character starts at zero")
+    {
+        choice.id = CharacterId{777};
+        choice.bag.clear();
+    }
+    const auto preview = host.Preview(choice);
+    REQUIRE(preview);
+    CHECK(preview->bag.at(token) == expected);
+    CHECK(preview->receivedThrough == 2);
+    FakeInventory bag;
+    FakeCopies actors;
+    FakeSave port(bag, actors);
+    Game fresh{world, cy, ana, third, {.inventory = bag, .saves = &port}};
+    REQUIRE(host.Enter(cy, choice));
+    for (int i = 0; i < 20; ++i)
+    {
+        for (auto& packet : fresh.Outgoing())
+            host.Bind(cy).Receive(std::move(packet.bytes));
+        host.UpdateAt(++now);
+        for (auto& packet : host.Outgoing())
+        {
+            REQUIRE(packet.destination == cy);
+            fresh.Bind(ana).Receive(std::move(packet.bytes));
+        }
+        fresh.UpdateAt(now);
+        host.BetweenFrames();
+        fresh.BetweenFrames();
+        if (host.Saving() == SaveResult::Writing)
+            PickUp();
+    }
+    REQUIRE(fresh.Entry().phase == EntryPhase::Ready);
+    CHECK(bag.bag[token] == expected);
+    CHECK(host.HostItems()->Count(cy, token) == expected);
+}
+
+TEST_CASE_METHOD(SaveGames, "Refusing a load resumes the old world but a failed revert stops shared edits",
+                 "[load][req:features/session:R3]")
+{
+    const auto earlier = SaveNow();
+    Arrive();
+    writer.result = LoadResult::Pending;
+    REQUIRE(host.Load(rewindWorld, earlier));
+    CHECK_FALSE(host.HostItems());
+    Frame(2);
+    REQUIRE(writer.loads == 1);
+    const auto load = writer.key;
+    now += 250000;
+    host.Loaded({{world, ActionId{998}}, LoadResult::Loaded});
+    Frame(2);
+    REQUIRE(host.Loading() == LoadResult::Pending);
+    REQUIRE(host.World() == world);
+    CHECK_FALSE(host.Grant({token, 1}));
+    SECTION("Pre-revert refusal clears the fade and keeps the session")
+    {
+        host.Loaded({load, LoadResult::Refused});
+        Frame(2);
+        CHECK(writer.fades == 1);
+        CHECK(host.Loading() == LoadResult::Refused);
+        REQUIRE(host.HostItems());
+        Tap(guest);
+        Frame(5);
+        CHECK(awayBag.bag[mug] == 1);
+        host.Loaded({load, LoadResult::Loaded});
+        Frame();
+        CHECK(host.World() == world);
+    }
+    SECTION("Revert is destructive even if the final observation says refused")
+    {
+        host.Loaded({load, LoadResult::Reverting});
+        Frame(2);
+        REQUIRE(host.Loading() == LoadResult::Reverting);
+        host.Loaded({load, LoadResult::Refused});
+        Frame(3);
+        CHECK(host.Loading() == LoadResult::Failed);
+        CHECK_FALSE(host.HostItems());
+        CHECK_FALSE(host.Save());
+        CHECK_FALSE(host.Load(nextWorld, earlier));
+        CHECK_FALSE(host.Items().PickUp(cup));
+        CHECK_FALSE(homeBag.held);
+        CHECK(writer.fades == 0);
+        CHECK(writer.loads == 1);
+    }
+    SECTION("The confirmed load may take a long time")
+    {
+        writer.FinishLoad();
+        host.Loaded({load, LoadResult::Loaded});
+        Frame(23);
+        REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+        CHECK(guest.World() == rewindWorld);
+        CHECK(host.World() == rewindWorld);
+    }
+}
+
+TEST_CASE_METHOD(SaveGames, "A guest whose load fails leaves the rest of the party playing",
+                 "[join][load][req:features/session:R3]")
+{
+    reader.result = GENERATE(LoadResult::Failed, LoadResult::Refused);
+    REQUIRE(host.Enter(ben, brought));
+    Frame();
+    PickUp();
+    Frame(12);
+    REQUIRE(reader.loads == 1);
+    CHECK(guest.Loading() == reader.result);
+    CHECK(reader.fades == (reader.result == LoadResult::Refused ? 1 : 0));
+    REQUIRE(host.HostItems());
+    CHECK(host.HostItems()->Count(ben, kGold) == 0);
+    Tap(host);
+    Frame(4);
+    CHECK(homeBag.bag[mug] == 1);
+    CHECK(host.Save());
+}
+
+TEST_CASE_METHOD(SaveGames, "A host load drops pending capture, retained edits and late files from the old world",
+                 "[join][load][save-sync][req:features/session:R3]")
+{
+    const auto earlier = SaveNow();
+    REQUIRE(host.Enter(ben, brought));
+    Frame(2);
+    const auto pending = writer.key;
+    const auto files = writer.saved;
+    Tap(host);
+    Frame(3);
+    REQUIRE(host.Load(rewindWorld, earlier));
+    host.Files({pending, files});
+    Frame(10);
+    CHECK(reader.loads == 0);
+    CHECK(guest.Entry().phase == EntryPhase::Failed);
+    REQUIRE(host.World() == rewindWorld);
+    CHECK(host.Items().Status()->objects.at(cup).present);
+    CHECK(homeBag.bag[mug] == 0);
+    CHECK(host.Save());
+}
+
+TEST_CASE_METHOD(SaveGames, "A save assigning the same actor to two current players is refused before native load",
+                 "[join][load][req:features/session:R3]")
+{
+    Arrive();
+    auto previous = SaveNow();
+    auto records = ReadRecords(previous.records);
+    REQUIRE(records);
+    REQUIRE(records->characters.size() == 2);
+    records->characters.back().body = records->characters.front().body;
+    previous.records = WriteRecords(*records);
+    CHECK_FALSE(host.Load(nextWorld, previous));
+    Frame(3);
+    CHECK(writer.loads == 0);
+    CHECK(host.World() == world);
+    CHECK(host.HostItems());
+}
+
+TEST_CASE_METHOD(SaveGames, "A saved body keeps its last position without reviving the old writer or its victim",
+                 "[load][movement][kill-move][req:features/kill-moves:R3]")
+{
+    host.Actors().Report(Dressed(guard));
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, {hall, 58}}});
+    Frame(5);
+    auto fallen = Dressed(guard);
+    fallen.state.dead = true;
+    fallen.state.health = 0;
+    host.Actors().Report(fallen);
+    Frame(4);
+    const auto before = SaveNow();
+    REQUIRE(host.Load(rewindWorld, before));
+    Frame(8);
+    REQUIRE(host.World() == rewindWorld);
+    const auto* rest = host.Movement().Current(guard.actor);
+    REQUIRE(rest);
+    CHECK(rest->latest.place == Location{hall, 58});
+    CHECK(rest->writer == ana);
+    CHECK(rest->resting);
+    CHECK(rest->driver == ActorLife{});
+    const auto claim = rest->latest.action;
+
+    // An early alive report from the same life cannot undo the loaded death.
+    host.Actors().Report(Dressed(guard));
+    host.Movement().Drag({guard, first, claim});
+    Frame(5);
+    const auto* dragged = host.Movement().Current(guard.actor);
+    REQUIRE(dragged);
+    CHECK(dragged->driver == first);
+    CHECK(dragged->latest.action != claim);
+    const auto saved = ReadRecords(SaveNow().records);
+    REQUIRE(saved);
+    const auto row =
+        std::ranges::find_if(saved->actors, [](const ActorRecord& aRow) { return aRow.actor.body == guard; });
+    REQUIRE(row != saved->actors.end());
+    CHECK(row->actor.state.dead);
+}

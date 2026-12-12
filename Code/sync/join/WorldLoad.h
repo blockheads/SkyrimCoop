@@ -1,0 +1,76 @@
+#pragma once
+#include <core/Posted.h>
+#include <core/Session.h>
+#include <join/Images.h>
+#include <join/SavePort.h>
+
+namespace Coop
+{
+struct LoadJob
+{
+    SaveKey key;
+    WorldId destination{};
+    NativeSave files;
+    WorldSave records;
+    CharacterRoster roster;
+};
+
+struct BagInstall
+{
+    Bag selected;
+    Bag loaded;
+};
+
+// Survives replacement of the live world. Never retain a Session across that boundary.
+class WorldLoad
+{
+  public:
+    WorldLoad(WorldId aInitial, bool aHost, SavePort* apPort) : m_used{aInitial}, m_host(aHost), m_port(apPort)
+    {
+    }
+    [[nodiscard]] bool Paused() const;
+    [[nodiscard]] bool CanEnter(WorldId aWorld) const;
+    [[nodiscard]] LoadResult Result() const
+    {
+        return m_loading;
+    }
+    [[nodiscard]] const EntryStatus& Entry() const
+    {
+        return m_entry;
+    }
+    [[nodiscard]] bool Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying);
+    void Receive(Session& aSession, const EntryStatus& aStatus);
+    void Receive(Session& aSession, const NotifySaveChunk& aChunk);
+    void Observe(LoadObservation aObservation)
+    {
+        m_observations.Post(aObservation);
+    }
+    [[nodiscard]] std::optional<LoadJob> Complete(Session& aSession);
+    [[nodiscard]] std::optional<BagInstall> BetweenFrames();
+    void Depart(Session& aSession);
+    [[nodiscard]] std::vector<Packet> Outgoing(Session& aSession);
+    void Replaced(WorldId aWorld);
+    void AwaitImage(Session& aSession);
+    void Install(Bag aSelected);
+    void Finish(Session& aSession, bool aSettled);
+    void Fail()
+    {
+        m_loading = LoadResult::Failed;
+    }
+
+  private:
+    void Respond(Session& aSession, EntryPhase aPhase);
+    std::set<WorldId> m_used;
+    bool m_host;
+    SavePort* m_port;
+    std::vector<Packet> m_departing;
+    Posted<LoadObservation> m_observations;
+    std::optional<LoadJob> m_load;
+    LoadResult m_loading{LoadResult::Playing};
+    EntryStatus m_entry;
+    SaveTransfer::Assembly m_assembly;
+    std::optional<Bag> m_installBag;
+    bool m_installing{};
+    bool m_clearFade{};
+};
+} // namespace Coop

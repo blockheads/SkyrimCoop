@@ -362,6 +362,15 @@ pickup is a theft (`StealAlarm` 37422, `crime.md`). A grab holds the object wher
 the crosshair was (carried looking down at the floor, it hangs just off it); turning the player at once
 (`setangle`) drops it, as does jamming it against something that does not give.
 
+**Activate and handoff, rechecked in IDA on Steam 1.7.104 on 2026-12-11.** After the first hold attempt,
+42420 sets the handler byte at `+0x19`. Both that byte and the pending byte at `+0x18` clear on release.
+A failed attempt can leave the pending byte set. The first change to the attempted byte is the point to
+consume a placed item's pending tap. A normal short press never reaches that change. StartGrabObject
+(40552, `0x140751870`) reads the crosshair handle at `+4`. ReleaseGrab (40553, `0x140751a30`) takes the
+player alone and calls DestroyMouseSprings for **any** nonzero mode at player `+0xB04`. Check mode 1 and
+the actual held identity immediately before releasing. These are code reads. The rewritten hooks still
+need the final live check for a refused hold, a new tap and a change of held object.
+
 ## Dragging a corpse (read in IDA on 1.7.104, 2026-11-27)
 
 Vanilla's corpse drag is the hand grab above, nothing of its own:

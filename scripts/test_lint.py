@@ -63,6 +63,19 @@ class TestFiles(unittest.TestCase):
 
 
 class Arguments(unittest.TestCase):
+    def test_rewrite_scope_follows_the_object_target_even_with_shared_sources(self):
+        for target in ("SkyrimCoopRules", "SkyrimCoopSync", "SkyrimSaveTransfer", "SkyrimEncoding",
+                       "UnitTests", "HostAuthorityTests", "GameTests", "TPTests"):
+            self.assertTrue(lint.rewrite_unit(["-o", f"build/sanitize/.objs/{target}/linux/a.cpp.o"]))
+        self.assertTrue(lint.rewrite_unit([r"-Fobuild\.objs\GameTests\windows\a.cpp.obj"]))
+        self.assertFalse(lint.rewrite_unit(["-ICode/sync", "build/.objs/Plugin/linux/a.cpp.o"]))
+        self.assertFalse(lint.rewrite_unit(["build/.objs/GameTestsLegacy/linux/a.cpp.o"]))
+        for target in ("SkyrimCoopObjects", "SkyrimCoopPlugin", "SkyrimCoopLoader"):
+            args = [f"-Fobuild/.objs/{target}/windows/a.cpp.obj"]
+            self.assertTrue(lint.rewrite_unit(args, plugin=True))
+            self.assertFalse(lint.rewrite_unit(args))
+        self.assertFalse(lint.rewrite_unit(["build/.objs/GameTests/linux/a.cpp.o"], plugin=True))
+
     def test_clang_cl_loses_the_pch_and_outputs_and_names_its_sysroot(self):
         package = "/home/u/.xmake/packages/s/spdlog/include"
         arguments = lint.lint_arguments(["/x/msvc-bin/clang-cl", "-Zi", "-WX", "-YuClientPch.h", "-FIClientPch.h",

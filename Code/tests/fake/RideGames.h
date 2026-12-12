@@ -1,0 +1,125 @@
+#pragma once
+#include <fake/FakeMounts.h>
+#include <fake/FakeSave.h>
+#include <fake/PlaybackGames.h>
+
+namespace Coop::Tests
+{
+constexpr ActorLife bay{SubjectId{711}, LifeId{2}}, grey{SubjectId{712}, LifeId{3}};
+constexpr PlayerId dan{53};
+constexpr ActorLife fourth{SubjectId{57}, LifeId{2}};
+
+struct RiderGame
+{
+    PlayerId player;
+    ActorLife body;
+    FakeInventory bag;
+    FakeCopies actors;
+    FakePlayback playback{actors};
+    FakeMounts native{playback};
+    FakeSave files{bag, actors};
+    Game game;
+    RiderGame(PlayerId aPlayer, ActorLife aBody)
+        : player(aPlayer), body(aBody), game(world, player, ana, body,
+                                             {.inventory = bag,
+                                              .copies = &actors,
+                                              .movement = &playback,
+                                              .animation = &playback,
+                                              .saves = &files,
+                                              .mounts = &native})
+    {
+        playback.local[body.actor] = {world, body, 20, 2, 3, 4};
+    }
+    void Pose(uint64_t aTick = 900)
+    {
+        auto point = Loop(1, aTick);
+        point.next.stream.body = body;
+        point.state = "Saddle";
+        playback.captured = point;
+        game.Graphs().Point(playback.local.at(body.actor), point);
+    }
+    Interaction Dismount(std::optional<ActorSample> aLast = {})
+    {
+        const auto link = native.Remove(body.actor);
+        game.Rides().Detached({link, aLast});
+        return link;
+    }
+    const Horse& HorseAt(ActorLife aHorse = bay)
+    {
+        const auto* current = game.Rides().Current(aHorse.actor);
+        REQUIRE(current);
+        return *current;
+    }
+    const Driven& Ride(ActorLife aHorse = bay)
+    {
+        const auto& horse = HorseAt(aHorse);
+        REQUIRE(std::holds_alternative<Driven>(horse.state));
+        return std::get<Driven>(horse.state);
+    }
+};
+
+struct RideGames
+{
+    RiderGame home{ana, first}, benGame{ben, second}, cyGame{cy, third}, late{dan, fourth};
+    Game& host = home.game;
+    uint64_t now{1300};
+    std::vector<RiderGame*> guests{&benGame, &cyGame};
+
+    RideGames()
+    {
+        for (auto* player : {&home, &benGame, &cyGame})
+        {
+            REQUIRE(host.Join(player->player, {player->body}));
+            player->game.Actors().Report(Dressed(player->body));
+        }
+        for (const auto horse : {bay, grey})
+        {
+            home.playback.local[horse.actor] = {world, horse, static_cast<uint32_t>(horse.actor), 20, 3, 4};
+            host.Actors().Report(Dressed(horse));
+            host.Rides().Report({horse, {}, {hall, 5}, 800});
+        }
+        Frame(12);
+    }
+    void Receive(RiderGame& aGame)
+    {
+        for (auto& packet : aGame.game.Outgoing())
+            host.Bind(aGame.player).Receive(std::move(packet.bytes));
+    }
+    void Frame(int aCount = 1)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            for (auto* guest : guests)
+                Receive(*guest);
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+                for (const auto* guest : guests)
+                    if (packet.destination == guest->player)
+                    {
+                        guest->game.Bind(ana).Receive(std::move(packet.bytes));
+                        break;
+                    }
+            for (auto* guest : guests)
+                guest->game.UpdateAt(now);
+            host.BetweenFrames();
+            for (auto* guest : guests)
+                guest->game.BetweenFrames();
+            ++now;
+        }
+    }
+    void Drive(RiderGame& aDriver)
+    {
+        REQUIRE(aDriver.game.Rides().Press(bay));
+        aDriver.Pose();
+        Frame(8);
+        REQUIRE(home.Ride().driver.player == aDriver.player);
+    }
+    void JoinSeat(RiderGame& aRider)
+    {
+        REQUIRE(aRider.game.Rides().Press(bay));
+        aRider.Pose();
+        Frame(8);
+        REQUIRE(home.Ride().passengers.contains(aRider.player));
+    }
+};
+} // namespace Coop::Tests

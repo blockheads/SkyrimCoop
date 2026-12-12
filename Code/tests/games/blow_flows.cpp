@@ -1,0 +1,309 @@
+#include <algorithm>
+#include <fake/PairGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either callback order with zero local credit",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:E6]")
+{
+    const auto active = Begin(guest, Swing());
+    const bool endFirst = GENERATE(false, true);
+    const auto origin = GENERATE(Origin::ClipKill, Origin::EndKill);
+    if (endFirst)
+        guest.game.Kills().Ended(active);
+    const auto job = guest.Queue(active, origin);
+    CHECK_FALSE(job.credit);
+    CHECK(job.task.killer == second);
+    if (!endFirst)
+        guest.game.Kills().Ended(active);
+    Frame(6);
+    CHECK_FALSE(guest.native.At(second).instance);
+    CHECK_FALSE(guest.native.At(guard).killFlag);
+    CHECK_FALSE(Dead(guard));
+    CHECK(host.Kills().Protected(guard));
+    CHECK(guest.native.awards.empty());
+    const auto done = guest.Execute(job);
+    guest.game.Kills().Delivered(done);
+    Frame(8);
+    CHECK(Dead(guard));
+    CHECK_FALSE(host.Kills().Protected(guard));
+    REQUIRE(guest.native.awards.size() == 1);
+    const auto& death = guest.native.awards.front();
+    CHECK(death.reward == ben);
+    CHECK(death.blow.attacker == second);
+    CHECK(death.blow.victim == guard);
+    CHECK(death.blow.pair == active.pair);
+    CHECK(guest.native.deaths.empty());
+    CHECK(home.native.deaths.size() == 1);
+    CHECK(observer.native.deaths.size() == 1);
+    CHECK(home.native.awards.empty());
+    CHECK(observer.native.awards.empty());
+    guest.game.Kills().Delivered(done);
+    Frame(4);
+    CHECK(guest.native.awards.size() == 1);
+}
+
+TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the host after the pair started",
+                 "[kill-move][pair-hold][reentry][req:features/kill-moves:E6]")
+{
+    guest.native.nested = [&] {
+        const auto active = guest.Active();
+        const auto queued = guest.Queue(active);
+        guest.Execute(queued);
+        guest.game.Kills().Ended(active);
+        guest.game.Update();
+        guest.game.BetweenFrames();
+    };
+    REQUIRE(guest.game.SelectPair(Swing()));
+    Frame(10);
+    CHECK(Dead(guard));
+    CHECK(guest.native.awards.size() == 1);
+    REQUIRE(host.Movement().Current(guard.actor));
+    CHECK(host.Movement().Current(guard.actor)->writer == ben);
+    CHECK_FALSE(host.Kills().Protected(guard));
+}
+
+TEST_CASE_METHOD(PairGames, "Only the synchronized victim's new wall contact is suppressed",
+                 "[kill-move][contact][req:features/kill-moves:E9]")
+{
+    const auto active = Begin(guest, Swing());
+    Contact wall{active.instance, active.instance.actors.victim, false, true};
+    CHECK(guest.game.Kills().Suppress(wall));
+    wall.before = true;
+    CHECK_FALSE(guest.game.Kills().Suppress(wall));
+    wall.before = false;
+    wall.listener = active.instance.actors.attacker;
+    CHECK_FALSE(guest.game.Kills().Suppress(wall));
+    wall.listener = active.instance.actors.victim;
+    ++wall.listener.registration;
+    CHECK_FALSE(guest.game.Kills().Suppress(wall));
+    const auto unrelated = guest.Queue(active, Origin::Contact);
+    guest.game.Kills().Delivered({world, unrelated.task.task, guard, true, false, {hall}, 999});
+    Frame(4);
+    CHECK_FALSE(Dead(guard));
+    CHECK(guest.native.awards.empty());
+    const auto proper = guest.Queue(active);
+    guest.Execute(proper);
+    Frame(5);
+    CHECK(Dead(guard));
+    CHECK(guest.native.awards.size() == 1);
+}
+
+TEST_CASE_METHOD(PairGames, "A counted or cancelled job is not evidence for a later death",
+                 "[kill-move][pair-hold][req:features/kill-moves:E7]")
+{
+    const auto active = Begin(guest, Swing());
+    auto& kills = guest.game.Kills();
+    const auto job = guest.Queue(active);
+    kills.Ended(active);
+    SECTION("Scripted hold only increments the count")
+    {
+        guest.Execute(job, true);
+    }
+    SECTION("The native queue cancels the exact job")
+    {
+        kills.Cancelled({world, job.task.task});
+    }
+    Frame(7);
+    REQUIRE_FALSE(host.Kills().Protected(guard));
+    REQUIRE_FALSE(Dead(guard));
+    kills.Delivered({world, job.task.task, guard, true, false, {hall}, 999});
+    const auto replacement = Begin(guest, Swing(second, guard, 2));
+    CHECK(replacement.instance.id != active.instance.id);
+    kills.Delivered({world, job.task.task, guard, true, false, {hall}, 1000});
+    Frame(4);
+    CHECK_FALSE(Dead(guard));
+    CHECK(guest.native.awards.empty());
+    CHECK(host.Kills().Protected(guard));
+}
+
+TEST_CASE_METHOD(PairGames, "A victim owner's confirmation waits for the starter's blow without a player reward",
+                 "[combat][kill-move][pair-hold][friendly-fire][req:features/kill-moves:R3]")
+{
+    const auto active = Begin(guest, Swing(second, third));
+    REQUIRE(observer.native.At(third).controls == 0);
+    auto early = Dressed(third);
+    early.state.dead = true;
+    observer.native.At(third).dead = true;
+    observer.game.Actors().Report(early);
+    Frame(4);
+    REQUIRE_FALSE(Dead(third));
+    CHECK(host.HostItems()->Player(cy).alive);
+    CHECK_FALSE(host.Movement().Current(third.actor));
+    SECTION("The starter delivers its task")
+    {
+        const auto job = guest.Queue(active);
+        CHECK_FALSE(job.credit);
+        guest.Execute(job);
+        guest.game.Kills().Ended(active);
+        Frame(8);
+        REQUIRE(host.Movement().Current(third.actor));
+        CHECK(host.Movement().Current(third.actor)->writer == ben);
+        CHECK(observer.native.deaths.empty());
+    }
+    SECTION("The starter leaves before delivering any task")
+    {
+        host.Leave(ben);
+        Frame(6);
+        CHECK_FALSE(host.Movement().Current(third.actor));
+    }
+    CHECK(Dead(third));
+    CHECK_FALSE(host.HostItems()->Player(cy).alive);
+    CHECK(observer.native.At(third).controls == 31);
+    CHECK(observer.native.At(third).camera == 2);
+    CHECK(observer.native.awards.empty());
+    CHECK(guest.native.awards.empty());
+    CHECK(home.native.awards.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "After a victim's life changes, an old task cannot kill the replacement",
+                 "[combat][kill-move][lifetime][req:general/once:R1]")
+{
+    const auto active = Begin(guest, Swing(second, third));
+    const auto job = guest.Queue(active);
+    const ActorLife replacement{third.actor, LifeId{47}};
+    host.SetPlayer(cy, {replacement});
+    Frame(4);
+    observer.game.Actors().Report(Dressed(replacement));
+    guest.game.Kills().Delivered({world, job.task.task, third, true, false, {hall}, 1090});
+    Frame(5);
+    CHECK_FALSE(Dead(replacement));
+    CHECK(host.HostItems()->Player(cy).alive);
+    CHECK_FALSE(host.Kills().Protected(third));
+    CHECK_FALSE(host.Movement().Current(third.actor));
+    CHECK(guest.native.awards.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, drag or disconnect",
+                 "[combat][kill-move][physics][req:features/kill-moves:R3]")
+{
+    const auto active = Begin(guest, Swing());
+    const auto task = guest.Queue(active);
+    guest.Execute(task);
+    guest.game.Kills().Ended(active);
+    Frame(8);
+    REQUIRE(Dead(guard));
+    const auto* initial = guest.game.Movement().Current(guard.actor);
+    REQUIRE(initial);
+    REQUIRE(initial->writer == ben);
+    auto sample = initial->latest;
+    sample.tick = 1010;
+    sample.place.x = 312;
+    guest.game.Movement().Sample(world, sample);
+    Frame(5);
+    REQUIRE(host.Movement().Current(guard.actor));
+    CHECK(host.Movement().Current(guard.actor)->latest == sample);
+    CHECK(home.playback.positions.at(guard.actor).x == 312);
+    CHECK(observer.playback.positions.at(guard.actor).x == 312);
+    float expected = 312;
+    SECTION("The final rest is reliable even if the last sample is lost")
+    {
+        auto rest = sample;
+        rest.tick = 1040;
+        rest.place.x = 404;
+        expected = 404;
+        guest.game.Movement().Change({MotionChange::Rest, rest});
+    }
+    SECTION("A drag wins before rest")
+    {
+        observer.game.Movement().Drag({guard, third, sample.action});
+        Frame(5);
+        const auto* drag = observer.game.Movement().Current(guard.actor);
+        REQUIRE(drag);
+        REQUIRE(drag->writer == cy);
+        REQUIRE(drag->latest.action != sample.action);
+        auto rest = drag->latest;
+        rest.tick = 1100;
+        rest.place.x = 511;
+        expected = 511;
+        observer.game.Movement().Change({MotionChange::Rest, rest});
+    }
+    SECTION("The starter leaves during the fall")
+    {
+        host.Leave(ben);
+    }
+    Frame(6);
+    sample.tick = 1210;
+    sample.place.x = 890;
+    guest.game.Movement().Change({MotionChange::Rest, sample});
+    Frame(4);
+    for (auto* game : {&host, &observer.game})
+    {
+        const auto* rest = game->Movement().Current(guard.actor);
+        REQUIRE(rest);
+        CHECK(rest->resting);
+        CHECK(rest->writer == ana);
+        CHECK(rest->latest.action != sample.action);
+        CHECK(rest->latest.place.x == expected);
+    }
+    CHECK(home.playback.positions.at(guard.actor).x == expected);
+    CHECK(observer.playback.positions.at(guard.actor).x == expected);
+}
+
+TEST_CASE_METHOD(PairGames, "Two independent pairs finish in opposite order without sharing credit or controls",
+                 "[kill-move][combat][pair-hold][req:party/each-players-own:R5]")
+{
+    const ActorLife bandit{SubjectId{7123}, LifeId{4}};
+    home.playback.local[bandit.actor] = {world, bandit, 455, 17, 2, 3};
+    host.Actors().Report(Dressed(bandit));
+    Frame(8);
+    for (auto* game : {&home, &guest, &observer})
+        game->Register(bandit);
+
+    REQUIRE(guest.game.SelectPair(Swing()));
+    REQUIRE(host.SelectPair(Swing(bandit, third)));
+    Frame(8);
+    REQUIRE(home.native.calls.size() == 2);
+    REQUIRE(guest.native.calls.size() == 2);
+    REQUIRE(observer.native.At(third).controls == 0);
+    const auto active = [](PairGame& game, ActorLife attacker) {
+        const auto& instance = game.native.At(attacker).instance;
+        REQUIRE(instance);
+        const auto it = std::ranges::find_if(
+            game.native.calls, [attacker](const auto& action) { return action.actors.attacker.body == attacker; });
+        REQUIRE(it != game.native.calls.end());
+        return PairEnded{it->pair, *instance};
+    };
+    const auto player = active(guest, second);
+    const auto npc = active(home, bandit);
+    const auto delayed = guest.Queue(player);
+    guest.game.Kills().Ended(player);
+    Frame(4);
+    CHECK_FALSE(Dead(guard));
+    CHECK_FALSE(Dead(third));
+    REQUIRE(observer.native.At(third).controls == 0);
+    const auto immediate = home.Queue(npc);
+    home.Execute(immediate);
+    home.game.Kills().Ended(npc);
+    Frame(6);
+    REQUIRE(Dead(third));
+    CHECK_FALSE(Dead(guard));
+    CHECK(guest.native.awards.empty());
+    CHECK(observer.native.At(third).controls == 31);
+    guest.Execute(delayed);
+    Frame(5);
+    REQUIRE(Dead(guard));
+    REQUIRE(guest.native.awards.size() == 1);
+    CHECK(guest.native.awards.front().blow.pair == player.pair);
+    CHECK(home.native.awards.empty());
+    CHECK(observer.native.awards.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "An unloaded victim does not delay or repeat the killer's credit",
+                 "[kill-move][combat][req:party/each-players-own:R5]")
+{
+    const auto active = Begin(guest, Swing());
+    const auto task = guest.Queue(active);
+    guest.Execute(task);
+    guest.game.Kills().Ended(active);
+    const auto body = guest.native.actors.extract(guard.actor);
+    Frame(8);
+    REQUIRE(Dead(guard));
+    REQUIRE(guest.native.awards.size() == 1);
+    CHECK(guest.native.awards.front().blow.pair == active.pair);
+    guest.native.actors.emplace(guard.actor, body.mapped());
+    Frame(5);
+    CHECK(guest.native.awards.size() == 1);
+    CHECK(home.native.awards.empty());
+    CHECK(observer.native.awards.empty());
+}

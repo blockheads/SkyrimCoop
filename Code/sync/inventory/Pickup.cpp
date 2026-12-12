@@ -1,0 +1,108 @@
+#include <Messages/InventoryMessages.h>
+#include <core/Lookup.h>
+#include <core/Session.h>
+#include <inventory/Inventory.h>
+#include <inventory/rules/Amounts.h>
+#include <inventory/rules/Take.h>
+
+namespace Coop
+{
+bool Inventory::PickUp(SubjectId aObject)
+{
+    if (m_presenting || !m_session.AcceptingInput())
+        return false;
+    const auto seen = m_port.Observe(aObject);
+    if (!seen.inWorld)
+    {
+        auto& work = m_objects[aObject];
+        if (std::holds_alternative<std::monostate>(work.step))
+            work.step = AwaitReference{m_actor};
+    }
+    else if (*seen.inWorld && seen.stack)
+        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, *seen.stack}));
+    return true;
+}
+
+void Inventory::MatchRoll(SubjectId aObject, const RollCorrection& aRoll)
+{
+    const auto* known = Find(m_view.objects, aObject);
+    if ((known && !known->present) || !CanMatchRoll(aObject, aRoll, m_port.Observe(aObject), m_actor))
+        return;
+    m_port.MatchRoll(aObject, aRoll.previous, aRoll.expected.item.base);
+    const auto seen = m_port.Observe(aObject);
+    if (seen.inWorld == true && seen.stack == aRoll.expected)
+        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, *seen.stack}));
+}
+
+void Inventory::OnTaken(const Taken& aTaken)
+{
+    const auto* current = Find(m_view.objects, aTaken.object);
+    const auto receipt = DecideReceipt(m_view.player, current, aTaken);
+    switch (receipt)
+    {
+    case Receipt::Ignore:
+        return;
+    case Receipt::Collect: {
+        auto& total = m_view.amounts[aTaken.stack.item];
+        const auto next = ApplyAmount(total, aTaken.stack.count);
+        if (!next)
+            return;
+        // Credit once, whether a same-key host adjustment arrived before or after the grant.
+        AccountLocal(aTaken.stack.item, aTaken.stack.count);
+        total = *next;
+        break;
+    }
+    case Receipt::Remove:
+        break;
+    }
+    const auto pose = current ? current->pose : Pose{aTaken.object};
+    m_view.objects[aTaken.object] = {aTaken.object, aTaken.stack.item, false, {}, pose, aTaken.stack.count};
+    m_objects[aTaken.object] = {receipt == Receipt::Collect ? ObjectStep{CollectStack{aTaken.stack}}
+                                                            : ObjectStep{Remove{}}};
+}
+
+FollowUp Inventory::Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen)
+{
+    const auto base = aStack.item.base;
+    // Keep the next pickup of this base out of a pending native read.
+    if (m_readbacks.contains(base))
+        return FollowUp::Next;
+
+    auto before = m_port.ReadStacks(base);
+    if (!before)
+        return FollowUp::Wait;
+    const auto held = (*before)[aStack.item];
+    switch (DecidePickup(aStack, aSeen, held))
+    {
+    case PickupStep::Wait:
+        return FollowUp::Wait;
+    case PickupStep::Reject:
+        Applied({aStack.item, -aStack.count});
+        return FollowUp::Done;
+    case PickupStep::Collect:
+        break;
+    }
+
+    auto& expected = m_readbacks[base];
+    expected = std::move(*before);
+    const bool called = m_port.PickUp(aObject, aStack, held);
+    if (called)
+        expected[aStack.item] += aStack.count;
+    ReadBack(base);
+    // Only a refusal before the original call is safe to retry.
+    return called ? FollowUp::Done : FollowUp::Next;
+}
+
+void Inventory::ReadBack(ItemId aBase)
+{
+    const auto current = m_port.ReadStacks(aBase);
+    if (!current)
+        return;
+
+    // The original can run scripts or equip the item. Never refill its old key with Adjust.
+    const auto changes = StackChanges(m_readbacks.at(aBase), *current);
+    m_readbacks.erase(aBase);
+    for (const auto& change : changes)
+        Applied(change);
+}
+} // namespace Coop

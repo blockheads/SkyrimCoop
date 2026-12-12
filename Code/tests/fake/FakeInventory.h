@@ -1,0 +1,86 @@
+#pragma once
+#include <functional>
+#include <inventory/InventoryPort.h>
+#include <set>
+
+namespace Coop
+{
+struct FakeInventory final : InventoryPort, GripPort, AliasPort
+{
+    bool grips{true}, aliases{true}, telekinesis{};
+    GripPort* Grips() override
+    {
+        return grips ? this : nullptr;
+    }
+    AliasPort* Aliases() override
+    {
+        return aliases ? this : nullptr;
+    }
+    std::map<SubjectId, bool> objects;
+    std::map<SubjectId, Quantity> stacks;
+    std::set<SubjectId> leveled;
+    std::optional<SubjectId> held;
+    Bag bag;
+    int releases{}, removals{}, writes{};
+    int inspections{}, pickupAttempts{}, adjustments{}, deletes{};
+    std::vector<Quantity> pickups;
+    std::function<void()> beforePickup;
+    bool reader{};
+    std::function<void()> reenter;
+    std::map<SubjectId, SubjectId> holders;
+    std::vector<AliasWork> operations;
+    bool refuse{}, uncertain{};
+    int aliasEvents{};
+    AliasObservation Transfer(const AliasWork& aWork) override;
+    std::optional<LooseItem> InspectLoose(SubjectId aObject) override;
+    uint64_t nativePress{};
+    std::optional<NativeGrip> Hand() override
+    {
+        if (!held || telekinesis || !objects.contains(*held))
+            return {};
+        return NativeGrip{*held, nativePress};
+    }
+    std::map<SubjectId, Pose> positions;
+    int placements{}, placementAttempts{};
+    std::set<SubjectId> supported;
+    void Gravity(SubjectId aObject)
+    {
+        if (positions.contains(aObject) && !supported.contains(aObject))
+            positions[aObject].z -= 5;
+    }
+    std::optional<Pose> Position(SubjectId aObject) override
+    {
+        if (positions.contains(aObject))
+            return positions.at(aObject);
+        return {};
+    }
+    BodyAccess Place(const Pose& aPose, bool aHeld) override;
+    bool Free(SubjectId aObject) override
+    {
+        supported.erase(aObject);
+        return true;
+    }
+    int freeAttempts{};
+    bool busy{};
+    bool FreeAll(bool aWorldReplaced) override
+    {
+        if (!aWorldReplaced)
+        {
+            ++freeAttempts;
+            if (busy)
+                return false;
+        }
+        supported.clear();
+        return true;
+    }
+    bool TryGrab(SubjectId aObject);
+    LocalObject Observe(SubjectId aObject) override;
+    void ReleaseGrip(NativeGrip aGrip) override;
+    void MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase) override;
+    void RemoveFromWorld(SubjectId aObject) override;
+    std::optional<int32_t> Count(const StackKey& aItem) override;
+    std::optional<Bag> ReadStacks(ItemId aBase) override;
+    bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved) override;
+    void Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;
+};
+} // namespace Coop

@@ -1,0 +1,91 @@
+#include <fake/FakeCopies.h>
+#include <utility>
+
+namespace Coop::Tests
+{
+std::optional<NativeActor> FakeCopies::Observe(WorldId, SubjectId aId) const
+{
+    const auto it = actors.find(aId);
+    if (it == actors.end())
+        return {};
+    return it->second;
+}
+
+NativeActor* FakeCopies::Resolve(const PlaybackActor& aActor, BuildStep aCall)
+{
+    calls.push_back(aCall);
+    if (const auto run = std::exchange(reenter, {}))
+        run();
+    const auto it = actors.find(aActor.Key().body.actor);
+    if (it == actors.end() || it->second.key != aActor.Key() || refuse == aCall)
+        return nullptr;
+    return &it->second;
+}
+
+void FakeCopies::Create(WorldId aWorld, ActorLife aBody, uint32_t aBase)
+{
+    calls.push_back(BuildStep::Create);
+    if (refuse == BuildStep::Create)
+        return;
+    NativeActor actor{{aWorld, aBody, nextForm++, ++registration, 1, 1}, hasProcess};
+    actor.looks.base = aBase;
+    actors.emplace(aBody.actor, actor);
+}
+
+void FakeCopies::Retire(const PlaybackActor& aActor)
+{
+    if (Resolve(aActor, BuildStep::Retire))
+        actors.erase(aActor.Key().body.actor);
+}
+
+void FakeCopies::Rebuild(SubjectId aId)
+{
+    auto& actor = actors.at(aId);
+    ++actor.key.model;
+    ++actor.key.graph;
+    actor.looks.tints.clear();
+    actor.hands = {};
+    actor.state = {};
+}
+
+void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)
+{
+    if (auto* actor = Resolve(aActor, BuildStep::Appearance))
+    {
+        const bool changed = actor->looks.race != aLooks.race;
+        auto tints = actor->looks.tints;
+        actor->looks = aLooks;
+        actor->looks.tints = std::move(tints);
+        if (changed)
+        {
+            // SwitchRace (37925) resets state and replaces the graph.
+            Rebuild(aActor.Key().body.actor);
+            actor->inventory.clear();
+        }
+    }
+}
+
+void FakeCopies::Paint(const PlaybackActor& aActor, const std::vector<uint32_t>& aTints)
+{
+    if (auto* actor = Resolve(aActor, BuildStep::Paint); actor && actor->key.model)
+        actor->looks.tints = aTints;
+}
+
+void FakeCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems)
+{
+    if (auto* actor = Resolve(aActor, BuildStep::Inventory))
+        actor->inventory = aItems;
+}
+
+void FakeCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
+{
+    if (auto* actor = Resolve(aActor, BuildStep::Hands); actor && actor->process)
+        actor->hands = aHands;
+}
+
+void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState)
+{
+    if (auto* actor = Resolve(aActor, BuildStep::State); actor && actor->process)
+        actor->state = aState;
+}
+} // namespace Coop::Tests

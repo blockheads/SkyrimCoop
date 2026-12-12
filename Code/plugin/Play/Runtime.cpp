@@ -1,0 +1,101 @@
+#include <ContainerEvents.h>
+#include <Intercepts/Pickup.h>
+#include <LoadGameEvents.h>
+#include <Play/GameInput.h>
+#include <Play/Runtime.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <atomic>
+#include <inventory/rules/Take.h>
+
+namespace Coop::Runtime
+{
+namespace
+{
+Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
+std::atomic<std::shared_ptr<GameInput>> s_input;
+constexpr uint32_t kPlayer = 0x14;
+
+bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
+{
+    const auto queue = s_input.load();
+    if (!queue || queue->replaced)
+        return false;
+    const auto id = Native::PlacedId(apObject);
+    if (!id)
+        return false;
+    if (aCount > 0)
+        queue->pickups.Post(*id);
+    return true;
+}
+
+bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
+{
+    const auto queue = s_input.load();
+    if (!queue || queue->replaced || aBefore == aAfter)
+        return false;
+    if (aAfter)
+        s_inventory.HoldAttempted();
+    return ConsumeFailedHold(aBefore, aAfter, aPending, Native::Target().has_value());
+}
+
+void WorldChanged()
+{
+    if (const auto input = s_input.load())
+        input->replaced = true;
+}
+
+void Appeared(uint32_t aForm)
+{
+    if (const auto input = s_input.load())
+        input->appeared.Post(SubjectId{aForm});
+}
+
+void Changed(uint32_t aActor, uint32_t aBase)
+{
+    if (aActor != kPlayer)
+        return;
+    if (const auto input = s_input.load())
+        input->changed.Post(ItemId{aBase});
+}
+
+void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
+{
+    if (aFrom == kPlayer || aTo == kPlayer)
+        Changed(kPlayer, aBase);
+}
+} // namespace
+
+void ConnectHooks()
+{
+    ContainerEvents::Configure(&Moved, &Changed);
+    Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
+    LoadGameEvents::Configure(&WorldChanged, &Appeared);
+}
+
+bool Ready()
+{
+    return Native::InWorld();
+}
+
+InventoryPort& Inventory()
+{
+    return s_inventory;
+}
+
+void Attach(std::shared_ptr<GameInput> aInput)
+{
+    if (aInput)
+    {
+        LoadGameEvents::Start();
+        ContainerEvents::Start();
+    }
+    s_input.store(std::move(aInput));
+}
+
+void Stop()
+{
+    Attach(nullptr);
+    ContainerEvents::Stop();
+    LoadGameEvents::Stop();
+}
+} // namespace Coop::Runtime

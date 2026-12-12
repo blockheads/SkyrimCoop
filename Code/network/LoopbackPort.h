@@ -10,6 +10,9 @@
 
 namespace Net
 {
+// Zero when the system cannot read the bound address.
+[[nodiscard]] uint16_t BoundPort(ENetSocket aSocket, ENetAddressType aType) noexcept;
+
 // A UDP socket on 127.0.0.1, one end of a tunnel: an enet host in this process sends to it, and what comes through the
 // tunnel goes back to that host's port. Non-blocking; polled.
 struct LoopbackPort

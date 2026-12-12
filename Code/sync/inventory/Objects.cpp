@@ -1,0 +1,132 @@
+#include <algorithm>
+#include <core/Lookup.h>
+#include <inventory/Inventory.h>
+#include <inventory/rules/Take.h>
+
+namespace Coop
+{
+void Inventory::Refused(const Unavailable& aRefusal)
+{
+    m_view.refusal = aRefusal;
+    const auto id = aRefusal.object;
+    if (const auto* known = Find(m_view.objects, id); known && !known->present)
+        return;
+    if (aRefusal.reason == Reason::DifferentStack && aRefusal.roll)
+        m_objects[id].step = *aRefusal.roll;
+    auto* work = Find(m_objects, id);
+    if (work && work->claim && RefusedPress(&*work->claim, aRefusal))
+    {
+        work->claim.reset();
+        if (m_hand && m_hand->object == id)
+            work->step = ReleaseHand{*m_hand};
+    }
+}
+
+bool Inventory::Collecting(ItemId aBase) const
+{
+    return std::ranges::any_of(m_objects, [aBase](const auto& aRow) {
+        const auto* pickup = std::get_if<CollectStack>(&aRow.second.step);
+        return pickup && pickup->stack.item.base == aBase;
+    });
+}
+
+void Inventory::PresentObjects()
+{
+    for (auto& [id, work] : m_objects)
+    {
+        if (work.waiting || std::holds_alternative<AwaitReference>(work.step))
+            continue;
+        if (!std::holds_alternative<std::monostate>(work.step))
+        {
+            const auto next = Present(id, work.step);
+            work.waiting = next == FollowUp::Wait;
+            if (next != FollowUp::Done)
+                continue;
+            work.step = {};
+        }
+        if (work.placement != Placement::Pending || work.claim)
+            continue;
+        auto* grips = m_port.Grips();
+        const auto* item = Find(m_view.objects, id);
+        const auto result =
+            grips && item && item->present ? grips->Place(item->pose, item->grip.has_value()) : BodyAccess::Absent;
+        work.placement = AfterPlacement(result);
+    }
+    std::erase_if(m_objects, [](const auto& aRow) {
+        const auto& work = aRow.second;
+        return std::holds_alternative<std::monostate>(work.step) && !work.claim && work.placement == Placement::None;
+    });
+}
+
+FollowUp Inventory::Present(SubjectId aObject, const ObjectStep& aStep)
+{
+    if (const auto* roll = std::get_if<RollCorrection>(&aStep))
+    {
+        MatchRoll(aObject, *roll);
+        return FollowUp::Done;
+    }
+
+    auto* grips = m_port.Grips();
+    if ((std::holds_alternative<CollectStack>(aStep) || std::holds_alternative<Remove>(aStep)) && grips &&
+        !grips->Free(aObject))
+        return FollowUp::Next;
+    const auto seen = m_port.Observe(aObject);
+    const auto* pickup = std::get_if<CollectStack>(&aStep);
+    if (pickup && seen.held != aObject)
+        return Collect(aObject, pickup->stack, seen);
+
+    const auto* release = std::get_if<ReleaseHand>(&aStep);
+    const auto refused = release ? std::optional{release->press} : std::nullopt;
+    const auto hand = seen.held == aObject && grips ? grips->Hand() : std::nullopt;
+    const auto step = DecideClear(aObject, seen, hand, refused);
+    switch (step)
+    {
+    case ClearStep::WatchGrip:
+        return FollowUp::Next;
+    case ClearStep::Release:
+        if (grips && hand)
+            grips->ReleaseGrip(*hand);
+        break;
+    case ClearStep::Remove:
+        m_port.RemoveFromWorld(aObject);
+        break;
+    case ClearStep::Wait:
+        return FollowUp::Wait;
+    case ClearStep::Done:
+        return FollowUp::Done;
+    }
+    if (pickup)
+        return FollowUp::Next;
+    const auto after = m_port.Observe(aObject);
+    const auto current = after.held == aObject && grips ? grips->Hand() : std::nullopt;
+    return AfterClear(step, DecideClear(aObject, after, current, refused));
+}
+
+void Inventory::WakeObjects(bool aReadersFinished)
+{
+    // A wake can arrive inside the very call that found the reference unavailable.
+    for (const auto id : m_appeared.Drain())
+    {
+        const auto* item = Find(m_view.objects, id);
+        if (item && item->present && item->grip && item->grip->writer != m_view.player && item->pose.tick)
+            m_objects[id].placement = Placement::Pending;
+        auto* work = Find(m_objects, id);
+        if (!work)
+            continue;
+        work->waiting = false;
+        if (work->placement == Placement::Unloaded)
+            work->placement = Placement::Pending;
+        if (const auto* tap = std::get_if<AwaitReference>(&work->step))
+        {
+            const bool current = tap->actor == m_actor;
+            work->step = {};
+            if (current)
+                PickUp(id);
+        }
+    }
+    if (aReadersFinished)
+        for (auto& [id, work] : m_objects)
+            if (std::holds_alternative<CollectStack>(work.step))
+                work.waiting = false;
+}
+} // namespace Coop

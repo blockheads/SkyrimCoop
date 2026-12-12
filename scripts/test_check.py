@@ -70,6 +70,19 @@ class Configure(unittest.TestCase):
     def test_no_dll_leaves_windows_alone(self):
         self.assertFalse(any(call.startswith('xmake-msvc.sh') for call in self.run_check('--no-dll')))
 
+    def test_rewrite_compiles_the_plugin_and_the_loader(self):
+        calls = self.run_check('--rewrite')
+        self.assertIn('xmake-msvc.sh build -j8 SkyrimCoopPlugin', calls)
+        self.assertIn('xmake-msvc.sh build -j8 SkyrimCoopLoader', calls)
+        self.assertIn('plugin lint', self.output)
+
+    def test_rewrite_no_dll_builds_just_the_four_native_suites(self):
+        calls = self.run_check('--rewrite', '--no-dll')
+        self.assertEqual(calls, [f'{NATIVE} f', *(f'{NATIVE} build -j8 {name}' for name in
+                                                 ('UnitTests', 'HostAuthorityTests', 'TPTests', 'GameTests'))])
+        self.assertIn("partial", self.output)
+        self.assertIn("FAILED", self.output)
+
     def test_failed_configure_is_reported_and_builds_nothing(self):
         calls = self.run_check(stub_f=1)
         self.assertFalse(any('build' in call for call in calls))

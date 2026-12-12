@@ -1,0 +1,79 @@
+#pragma once
+#include <Values/Arrival.h>
+#include <map>
+#include <optional>
+#include <string>
+
+namespace Coop
+{
+using CharacterRoster = std::map<PlayerId, Character>;
+
+struct RestoredBody
+{
+    std::optional<ActorReport> appearance;
+    std::optional<MotionState> position;
+    std::optional<GraphPoint> graph;
+};
+
+struct NativeSave
+{
+    std::string game;
+    std::string records;
+    bool operator==(const NativeSave&) const = default;
+};
+enum class SaveResult : uint8_t
+{
+    Waiting,
+    Busy,
+    Refused,
+    Writing,
+    Saved,
+    Failed,
+    TimedOut
+};
+enum class LoadResult : uint8_t
+{
+    Playing,
+    Requested,
+    Pending,
+    Reverting,
+    Refused,
+    Loaded,
+    Failed
+};
+struct FilePickup
+{
+    SaveKey key;
+    std::optional<NativeSave> files;
+};
+struct LoadObservation
+{
+    SaveKey key;
+    LoadResult result{};
+};
+struct SaveBoundary
+{
+    bool unrecordedInventory{};
+    bool nativeChanges{};
+    bool available{};
+};
+enum class SaveStep : uint8_t
+{
+    Wait,
+    Capture,
+    Expire
+};
+enum class CharacterSource : uint8_t
+{
+    Joining,
+    Carried
+};
+enum class LoadStep : uint8_t
+{
+    Ignore,
+    Wait,
+    Resume,
+    Replace,
+    Stop
+};
+} // namespace Coop

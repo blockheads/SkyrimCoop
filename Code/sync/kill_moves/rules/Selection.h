@@ -1,0 +1,26 @@
+#pragma once
+#include <Values/ActorPresentation.h>
+#include <kill_moves/PairTypes.h>
+#include <party/ActivityTypes.h>
+
+namespace Coop
+{
+[[nodiscard]] bool DeferPair(const Attack& aAttack, PairSource aSource);
+[[nodiscard]] bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const ActorRecord* apAttacker,
+                                const SwingWindow* apPrevious);
+[[nodiscard]] bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
+                            const ActorFacts& aVictim);
+[[nodiscard]] StepResult DecidePairStep(PlayerId aSender, const Pair& aPair, const PairStep& aStep,
+                                        const ActorFacts& aAttacker, const ActorFacts& aVictim);
+[[nodiscard]] PairPlayback FollowPair(PairPlayback aLocal, PairPhase aHost);
+[[nodiscard]] StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay,
+                                    uint64_t aPlayback, const PairObservation& aBefore);
+[[nodiscard]] PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay);
+[[nodiscard]] bool AllowSweep(const PairAction& aAction, const Sweep& aSweep);
+[[nodiscard]] std::optional<NativeInstance> ResolvePairStart(const PairAction& aAction, const PairObservation& aBefore,
+                                                             const PairObservation& aAfter, bool aReturned);
+[[nodiscard]] std::optional<NativeInstance> StartedHalf(const PairAction& aAction, const PairObservation& aAfter);
+[[nodiscard]] bool StillPaired(const NativeInstance& aInstance, const PairObservation& aSeen);
+[[nodiscard]] bool CanRestore(const PairActor& aBefore, const std::optional<PairActor>& aCurrent);
+[[nodiscard]] PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& aSeen);
+} // namespace Coop

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Checks the layers in docs/architecture.md: plugin -> hooks -> engine, hooks -> sync, and sync's feature folders.
+"""Checks the layers in docs/architecture.md and the handler boundaries in docs/design/rewrite.md section 1.
 
-A file's folder is its place: Code/plugin, Code/hooks, Code/engine, Code/harness, Code/sync/<feature>. This reads
+A file's folder is its place: Code/plugin, Code/hooks, Code/adapters, Code/engine, Code/sync/<feature>, etc. This reads
 every file's includes and prints what breaks the rules: the engine using anything of ours, core using a feature, sync
 using the engine or hooks, two features using each other. An engine file naming our hooks' words (Hooks::, World,
 Copy::, ...) fails too: a forced header (the PCH) reaches it with no include. So does an include string that two
 layers both answer (the include roots are flat).
 --strict fails on the rules marked "must be 0" and on a sync file outside a feature folder (scripts/check.sh runs it).
-Also rule 2 of the two copy folders (docs/design/ownership.md): a topic in Code/sync/copy (what decides about a copy)
-has a file of the same name in Code/hooks/Copy (what does it); an engine-only topic (perks) is fine. A folder in
-Code/sync/copy is one topic, named by the folder.
+An engine port in sync must be exercised by a fake. Check its actual include under tests/fake; hook filenames
+do not describe which operations the fake and the native adapter implement.
 Encoding's three rules (docs/design/encoding-layout.md): it includes no layer above it; every Values/ header is named,
 directly or through another value, by a messages file; a messages file is includes, its own top-level types, one
 Payloads block, then its message lines.
@@ -17,13 +16,14 @@ Payloads block, then its message lines.
     scripts/check_layout.py --list     # every offending include
 """
 import collections
+import posixpath
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
-LAYERS = ("sync", "hooks", "engine", "plugin", "harness", "encoding")  # also where an include is looked up, as the build does
+LAYERS = ("sync", "hooks", "adapters", "engine", "plugin", "harness", "encoding", "network", "common", "base")
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 
 
@@ -33,36 +33,37 @@ def place(relative):
         return parts[0]
     if len(parts) == 2:
         return "sync/core" if parts[1] == "SyncPch.h" else None
-    # Code/sync/ports: the ports every feature shares, and the last ones that still name engine types.
-    return "ports" if parts[1] == "ports" else f"sync/{parts[1]}"
+    return f"sync/{parts[1]}"
 
 
 def collect():
     files = {}
-    for layer in LAYERS:
+    for layer in (*LAYERS, "hotreload", "vanilla_harness", "ui_models", "ui_workbench", "tests"):
         for path in sorted((CODE / layer).rglob("*")):
-            if path.suffix in (".h", ".cpp"):
+            if path.suffix in (".h", ".hpp", ".cpp"):
                 relative = path.relative_to(CODE).as_posix()
                 files[relative] = place(relative)
     return files
 
 
 def resolve(include, source, files):
-    beside = (Path(source).parent / include).as_posix()
-    # Code/ itself is an include root too (CommonLib's): <sync/core/World.h>.
-    for candidate in [beside] + [f"{layer}/{include}" for layer in LAYERS] + [include]:
+    # Resolve .. relative to each search root, including Code/ itself.
+    include = include.replace("\\", "/")
+    for root in (posixpath.dirname(source), *LAYERS, "", "tests"):
+        candidate = posixpath.normpath(posixpath.join("Code", root, include)).removeprefix("Code/")
         if candidate in files:
             return candidate
     return None
 
 
-def undone_decisions(code=CODE):
-    """Rule 2: the Code/sync/copy topics with no file of the same name in Code/hooks/Copy (a decision nothing does).
-    A topic is a file or a folder (Code/sync/copy/Holds/: its files keep their own names, Host* ones too)."""
-    def topics(folder):
-        return {path.stem for path in folder.glob("*")
-                if path.is_dir() or (path.suffix in (".h", ".cpp") and not path.stem.endswith("_tests"))}
-    return sorted(topics(code / "sync" / "copy") - topics(code / "hooks" / "Copy"))
+def ports_without_fakes(files):
+    """A feature can own any number of intercepts, including none. Its ports need a fake consumer."""
+    ports = {path for path in files if re.fullmatch(r"sync/[^/]+/[^/]+Port\.h", path)}
+    for source in files:
+        if source.startswith("tests/fake/"):
+            for include in INCLUDE.findall((CODE / source).read_text(errors="ignore")):
+                ports.discard(resolve(include, source, files))
+    return sorted(ports)
 
 
 DECLARED = re.compile(r"^(?:struct|enum(?: class)?|using)\s+(\w+)", re.M)
@@ -118,55 +119,116 @@ def ambiguous_includes(files):
     by_name = collections.defaultdict(list)
     for relative in files:
         layer, _, name = relative.partition("/")
-        if relative.endswith(".h"):
+        if layer in LAYERS and relative.endswith((".h", ".hpp")):
             by_name[name].append(layer)
     return sorted((name, layers) for name, layers in by_name.items() if len(layers) > 1)
 
 
+def is_feature(place):
+    return place.startswith("sync/") and place not in ("sync/core", "sync/game")
+
+
+# Only top-level feature headers advertise values or native interfaces.
+RULE = re.compile(r"sync/[^/]+/rules/")
+VALUE = re.compile(r"sync/[^/]+/[^/]*(?:Types|Values)\.h$")
+INTERFACE = re.compile(r"sync/[^/]+/[^/]*(?:Port|Callbacks?)\.h$")
+
+
+# Keep the existing native helpers reachable only from their original intercepts during cutover.
+# Delete each pair when that intercept moves to its adapter.
+LEGACY_HOOK_INCLUDES = {
+    ("hooks/ActionClips.cpp", "sync/animation/HeldClipLoads.h"),
+    ("hooks/ActionClips.cpp", "sync/animation/NextClipLoad.h"),
+    ("hooks/FarAnimations.cpp", "sync/animation/ClipHolds.h"),
+    ("hooks/Havok/GraphStreamHooks.cpp", "sync/animation/DeferredClips.h"),
+    ("hooks/Fixes/HavokStepFix.cpp", "sync/physics/HavokStep.h"),
+}
+HOOK_SCHEDULING = {"sync/core/MainLoopTasks.h", "sync/core/TaskQueue.h", "sync/core/ActorProof.h"}
+
+
+def import_error(source, origin, included, target):
+    if target == "tests" or included.endswith("_tests.cpp"):
+        return "production includes tests"
+    if origin == "engine" and target not in ("engine", "common", "base"):
+        return "the engine uses hooks, sync or another higher layer"
+    if origin == "plugin" and included.startswith("harness/TestHarness/Play/"):
+        return "plugin uses test-only admission or console commands"
+    if source.startswith("plugin/Play/") and target == "harness":
+        return "player input depends on the harness"
+    # Intercepts and event sinks only forward the observations wired by the plugin.
+    intercept = source.startswith(("hooks/Intercepts/", "hooks/LoadGameEvents.", "hooks/ContainerEvents."))
+    if intercept and target not in ("hooks", "engine", "common", "base"):
+        return "an intercept reaches beyond the engine and hook support"
+    if origin == "hooks" and target in ("plugin", "harness"):
+        return "hooks use the plugin or the harness"
+    if origin == "hooks" and RULE.match(included):
+        return "hooks use sync rules directly"
+    if origin == "encoding" and target not in ("encoding", "common", "base"):
+        return "encoding uses a layer above it"
+
+    if origin == "sync/core" and (is_feature(target) or target == "sync/game"):
+        return "core uses a feature or game"
+    if is_feature(origin) and target == "sync/game":
+        return "a feature uses game, the wiring"
+    if origin.startswith("sync/") and target in ("engine", "hooks", "adapters", "plugin", "harness"):
+        return "sync uses the engine, hooks, adapters, plugin or harness"
+
+    value = included.startswith("encoding/Values/") or VALUE.match(included)
+    if origin == "hooks" and target.startswith("sync/"):
+        public = value or INTERFACE.match(included) or target == "sync/game" or included in HOOK_SCHEDULING
+        if not public and (source, included) not in LEGACY_HOOK_INCLUDES:
+            return "hooks reach sync internals directly"
+    if VALUE.match(source) and not value:
+        return "sync value header includes something other than values"
+    if INTERFACE.match(source) and not (value or INTERFACE.match(included)):
+        return "port or callback header exposes more than values, callbacks or ports"
+    if origin == "adapters" and target not in ("adapters", "engine"):
+        if target == "sync/game" or not (value or INTERFACE.match(included)):
+            return "adapter uses more than values, callbacks or ports"
+    if RULE.match(source):
+        helper = RULE.match(included) and target in (origin, "sync/core", "sync/party")
+        if not (value or helper):
+            return "rule uses more than values or pure helpers"
+    if is_feature(origin) and is_feature(target) and target not in (origin, "sync/party") and not value:
+        return "a feature uses another feature's private header"
+
+
 def main(argv):
     files = collect()
-    edges = collections.defaultdict(list)  # (from, to) -> [(source, included)]
+    findings = collections.defaultdict(lambda: collections.defaultdict(list))
+    features = collections.defaultdict(list)
     for source, origin in files.items():
-        if origin is None:
+        if origin in (None, "tests") or source.endswith("_tests.cpp"):
             continue
         text = (CODE / source).read_text(errors="ignore")
         for include in INCLUDE.findall(text):
             included = resolve(include, source, files)
             target = files.get(included) if included else None
-            if target and target != origin:
-                edges[(origin, target)].append((source, included))
+            if not target:
+                continue
+            error = import_error(source, origin, included, target)
+            if error:
+                findings[error + " (must be 0)"][origin, target].append((source, included))
+            if origin != target and is_feature(origin) and is_feature(target):
+                features[origin, target].append((source, included))
 
-    def count(test):
-        return {pair: uses for pair, uses in edges.items() if test(*pair)}
-
-    def is_feature(target):
-        return target.startswith("sync/") and target not in ("sync/core", "sync/game")
-
-    findings = [
-        ("core uses a feature (must be 0)", count(lambda a, b: a == "sync/core" and (is_feature(b) or b == "sync/game"))),
-        ("a feature uses game, the wiring (must be 0)", count(lambda a, b: is_feature(a) and b == "sync/game")),
-        ("sync uses the engine or hooks (must be 0)", count(lambda a, b: a.startswith("sync/") and b in ("engine", "hooks"))),
-        ("sync uses the plugin or the harness (must be 0)", count(lambda a, b: a.startswith("sync/") and b in ("plugin", "harness"))),
-        ("the engine uses hooks, sync, the plugin or the harness (must be 0)",
-         count(lambda a, b: a == "engine" and (b in ("hooks", "ports", "plugin", "harness") or b.startswith("sync/")))),
-        ("hooks use the plugin or the harness (must be 0)", count(lambda a, b: a == "hooks" and b in ("plugin", "harness"))),
-        ("encoding uses a layer above it (must be 0)", count(lambda a, b: a == "encoding")),
-        ("two features use each other", {pair: uses for pair, uses in edges.items()
-                                         if is_feature(pair[0]) and is_feature(pair[1]) and (pair[1], pair[0]) in edges}),
-    ]
+    failed = bool(findings)
+    findings["two features use each other"] = {pair: uses for pair, uses in features.items()
+                                               if (pair[1], pair[0]) in features}
     unplaced = sorted(name for name, target in files.items() if target is None)
     listing = "--list" in argv
-    total = 0
-    for title, found in findings:
+    for title, found in findings.items():
         includes = sum(len(uses) for uses in found.values())
-        if "must be 0" in title:
-            total += includes
         print(f"{includes:5}  {title}")
         for (origin, target), uses in sorted(found.items(), key=lambda item: -len(item[1])):
             print(f"         {len(uses):4}  {origin} -> {target}")
             if listing:
                 for source, included in uses:
                     print(f"                 {source} includes {included}")
+    misplaced = sorted(name for name in files if name.startswith("sync/") and name.endswith("_tests.cpp"))
+    print(f"{len(misplaced):5}  tests in Code/sync belong under Code/tests (must be 0)")
+    for name in misplaced:
+        print(f"         {name}")
     print(f"{len(unplaced):5}  files in Code/sync outside a feature folder (must be 0)")
     for name in unplaced:
         print(f"         {name}")
@@ -178,9 +240,9 @@ def main(argv):
     print(f"{len(ambiguous):5}  include strings two layers answer (must be 0)")
     for name, layers in ambiguous:
         print(f"         {name}: {', '.join(layers)}")
-    undone = undone_decisions(CODE)
-    print(f"{len(undone):5}  Code/sync/copy topics with no file of their name in Code/hooks/Copy (must be 0)")
-    for name in undone:
+    missing_fakes = ports_without_fakes(files)
+    print(f"{len(missing_fakes):5}  sync ports with no include in Code/tests/fake (must be 0)")
+    for name in missing_fakes:
         print(f"         {name}")
     unreached = unreached_values(CODE)
     print(f"{len(unreached):5}  Values/ headers no messages file names (must be 0)")
@@ -192,8 +254,8 @@ def main(argv):
         print(f"         {name}:{line}")
     sizes = collections.Counter(target for target in files.values() if target)
     print("\nfiles per place: " + ", ".join(f"{target} {n}" for target, n in sorted(sizes.items())))
-    return 1 if "--strict" in argv and (total or unplaced or undone or words or ambiguous
-                                          or unreached or misshapen) else 0
+    return 1 if "--strict" in argv and (failed or misplaced or unplaced or missing_fakes or words or ambiguous
+                                       or unreached or misshapen) else 0
 
 
 if __name__ == "__main__":

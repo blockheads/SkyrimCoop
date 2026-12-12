@@ -1,0 +1,35 @@
+#pragma once
+#include <mounts/MountTypes.h>
+
+namespace Coop
+{
+enum class RideExit : uint8_t
+{
+    Ignore,
+    EndRide,
+    RemovePassenger
+};
+enum class LinkStep : uint8_t
+{
+    Keep,
+    WaitForExit,
+    Stop,
+    Forget
+};
+struct LinkCleanup
+{
+    LinkStep step;
+    bool releaseBindings;
+};
+
+[[nodiscard]] RideExit DecideRideEnd(PlayerId aSender, const Horse& aHorse, const RideEnd& aEnd);
+[[nodiscard]] std::optional<ActionId> DetachedRide(const Horse* apHorse, const Interaction& aLink);
+[[nodiscard]] DriverPhase RefuseDriver(DriverPhase aPhase);
+[[nodiscard]] DriverPhase DetachDriver(DriverPhase aPhase);
+[[nodiscard]] std::optional<SeatOutcome> ResolveDriver(const RideStart& aStart, const SeatView& aSeen);
+[[nodiscard]] RefusedStep DecideRefusedRide(const RidePress& aPress, const std::optional<Interaction>& aOriginal,
+                                            const SeatView& aSeen, bool aEnded);
+[[nodiscard]] LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
+                                        const std::optional<RideStart>& aStart,
+                                        const std::optional<SeatAttempt>& aAttempt);
+} // namespace Coop

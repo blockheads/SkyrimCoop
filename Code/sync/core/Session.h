@@ -1,0 +1,133 @@
+#pragma once
+#include <Values/Identity.h>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct RequestMessage;
+struct NotifyMessage;
+struct RequestPose;
+struct NotifyPose;
+struct RequestActorSample;
+struct NotifyActorSample;
+
+namespace Coop
+{
+struct Packet
+{
+    PlayerId destination;
+    std::string bytes;
+    bool reliable;
+};
+
+struct Inbox;
+
+// Bind once at authentication. A packet carries no sender field.
+class Connection
+{
+  public:
+    void Receive(std::string aBytes) const;
+
+  private:
+    friend class Session;
+    Connection(std::weak_ptr<Inbox> aInbox, PlayerId aSender) : m_inbox(std::move(aInbox)), m_sender(aSender)
+    {
+    }
+    std::weak_ptr<Inbox> m_inbox;
+    PlayerId m_sender;
+};
+
+struct Delivery
+{
+    PlayerId sender;
+    std::unique_ptr<RequestMessage> request;
+    std::unique_ptr<NotifyMessage> notice;
+};
+
+class Session
+{
+  public:
+    Session(WorldId aWorld, PlayerId aLocal, PlayerId aHost);
+    ~Session() = default;
+    Session(Session&&) = delete;
+    Session& operator=(Session&&) = delete;
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    [[nodiscard]] PlayerId Local() const
+    {
+        return m_local;
+    }
+    [[nodiscard]] WorldId World() const
+    {
+        return m_world;
+    }
+    // Serial inputs with immediate native effects check this before calling their port.
+    [[nodiscard]] bool AcceptingInput() const
+    {
+        return m_playing;
+    }
+    void SetPlaying(bool aPlaying)
+    {
+        m_playing = aPlaying;
+    }
+    void ContinueConnections(Session& aPrevious);
+    [[nodiscard]] bool Admit(PlayerId aPlayer);
+    // An authenticated arrival can acknowledge installation but cannot submit gameplay.
+    [[nodiscard]] bool Reserve(PlayerId aPlayer);
+    void Retain(PlayerId aPlayer);
+    void Activate(PlayerId aPlayer);
+    void Leave(PlayerId aPlayer);
+    [[nodiscard]] Connection Bind(PlayerId aSender) const;
+    [[nodiscard]] std::vector<Delivery> Drain();
+    [[nodiscard]] std::vector<Packet> Outgoing();
+    void Send(const RequestMessage& aRequest);
+    void SendPose(const RequestPose& aPose);
+    void SendPose(const RequestActorSample& aPose);
+
+  private:
+    friend class HostOutput;
+    [[nodiscard]] bool Available(PlayerId aPlayer) const;
+    void Route(PlayerId aTo, std::string aBytes, bool aReliable);
+    WorldId m_world;
+    PlayerId m_local;
+    PlayerId m_host;
+    std::set<PlayerId> m_members;
+    struct Pending
+    {
+        bool retaining{};
+        std::vector<Packet> changes;
+    };
+    std::map<PlayerId, Pending> m_arriving;
+    std::set<PlayerId> m_retired;
+    std::shared_ptr<Inbox> m_inbox;
+    std::vector<Packet> m_packets;
+    bool m_playing{true};
+    uint64_t m_nextAction{};
+};
+
+class HostOutput
+{
+  public:
+    explicit HostOutput(Session& aSession) : m_session(aSession)
+    {
+    }
+    [[nodiscard]] ActionId NewAction()
+    {
+        return ActionId{++m_session.m_nextAction};
+    }
+    void SendTo(PlayerId aTo, const NotifyMessage& aNotice);
+    void Reject(PlayerId aTo, const NotifyMessage& aReason);
+    // Publish retains durable changes for arrivals. Broadcast reaches only games already playing.
+    void Publish(const NotifyMessage& aChange);
+    void Broadcast(const NotifyMessage& aNotice, PlayerId aExcept = {});
+    void RelayPose(const NotifyPose& aPose);
+    void RelayPose(const NotifyActorSample& aPose);
+
+  private:
+    void Distribute(const std::string& aBytes, bool aReliable, PlayerId aExcept = {});
+    Session& m_session;
+};
+} // namespace Coop

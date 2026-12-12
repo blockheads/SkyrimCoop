@@ -13,7 +13,7 @@ import check_layout  # noqa: E402
 ENGINE_STRUCT = "#pragma once\nstruct Actor { int x; };\n"
 
 
-def strict(files):
+def strict(files, *options):
     """check_layout --strict on a tree of files under Code/: its exit code and what it printed."""
     with tempfile.TemporaryDirectory() as directory:
         code = Path(directory)
@@ -22,13 +22,180 @@ def strict(files):
             (code / name).write_text(text)
         output = io.StringIO()
         with mock.patch.object(check_layout, "CODE", code), contextlib.redirect_stdout(output):
-            return check_layout.main(["--strict"]), output.getvalue()
+            return check_layout.main(["--strict", *options]), output.getvalue()
+
+
+class PortCoverage(unittest.TestCase):
+    def test_forwarding_hook_alone_cannot_exercise_a_port(self):
+        result, text = strict({"sync/copy/CopyPort.h": "", "hooks/Copy/CopyPort.cpp": "#include <copy/CopyPort.h>"})
+        self.assertEqual(result, 1)
+        self.assertIn("sync/copy/CopyPort.h", text)
+
+    def test_fake_uses_the_port_without_needing_a_hook_of_the_same_name(self):
+        result, text = strict({"sync/copy/CopyPort.h": "", "sync/copy/rules/Seat.cpp": "",
+                               "tests/fake/FakeActors.h": "#include <copy/CopyPort.h>"})
+        self.assertEqual(result, 0, text)
+
+    def test_an_unrelated_port_with_the_same_filename_cannot_stand_in(self):
+        result, text = strict({"sync/copy/ActorPort.h": "", "sync/actors/ActorPort.h": "",
+                               "tests/fake/FakeActors.h": "#include <actors/ActorPort.h>"})
+        self.assertEqual(result, 1)
+        self.assertIn("sync/copy/ActorPort.h", text)
+
+    def test_a_pure_feature_needs_no_hook_or_port(self):
+        result, text = strict({"sync/copy/rules/Head.cpp": "", "sync/party/rules/Payment.cpp": "",
+                               "hooks/Copy/Perks.cpp": ""})
+        self.assertEqual(result, 0, text)
+
+
+class HandlerLayout(unittest.TestCase):
+    def assert_forbidden(self, source, header, include=None):
+        code, printed = strict({source: f'#include "{include or header}"\n', header: ""}, "--list")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(f"{source} includes {header}", printed)
+
+    def test_installed_intercepts_only_use_hook_support_and_engine_types(self):
+        hook = "hooks/Intercepts/Pickup.cpp"
+        code, printed = strict({
+            hook: '#include <Hooks/Sides.h>\n#include <Functions/Actor.h>\n#include "Pickup.h"\n',
+            "hooks/Intercepts/Pickup.h": "", "hooks/Hooks/Sides.h": "", "engine/Functions/Actor.h": "",
+        })
+        self.assertEqual(code, 0, printed)
+        for header in ("sync/game/Game.h", "sync/inventory/InventoryTypes.h", "adapters/Inventory/PlacedItems.h",
+                       "network/Link.h", "encoding/Values/Holdings.h", "plugin/Play/Runtime.h", "harness/Helper.h"):
+            with self.subTest(header=header):
+                self.assert_forbidden(hook, header)
+
+    def test_plugin_does_not_depend_on_local_admission(self):
+        local = "harness/TestHarness/Play/LocalSession.h"
+        for source in ("plugin/Plugin.cpp", "plugin/Play/Runtime.cpp"):
+            self.assert_forbidden(source, local, "TestHarness/Play/LocalSession.h")
+        self.assert_forbidden("plugin/Play/GameInput.h", "harness/TestHarness/TestHarness.h")
+
+    def test_event_sinks_share_the_intercept_boundary(self):
+        for source in ("hooks/ContainerEvents.cpp", "hooks/LoadGameEvents.cpp"):
+            self.assert_forbidden(source, "sync/game/Game.h", "game/Game.h")
+
+    def test_legacy_hooks_forward_through_game_without_importing_rules_or_stores(self):
+        hook = "hooks/Inventory.cpp"
+        code, printed = strict({
+            hook: "#include <game/Game.h>\n#include <inventory/InventoryCallbacks.h>\n"
+                  "#include <inventory/InventoryTypes.h>\n#include <actor_values/ActorValues.h>",
+            "sync/actor_values/ActorValues.h": "",
+            "sync/game/Game.h": "", "sync/inventory/InventoryCallbacks.h": "", "sync/inventory/InventoryTypes.h": "",
+        })
+        self.assertEqual(code, 0, printed)
+        for header in ("rules/Take.h", "Inventory.h", "HostInventory.h", "ItemStore.h", "Ledger.h"):
+            with self.subTest(header=header):
+                self.assert_forbidden(hook, f"sync/inventory/{header}", f"inventory/{header}")
+
+    def test_hooks_cannot_address_feature_state_or_the_serial_inbox_by_another_name(self):
+        for header in ("copy/Copies.h", "animation/HostGraphs.h", "movement/Motion.h", "core/Session.h",
+                       "animation/HeldClipLoads.h"):
+            self.assert_forbidden("hooks/New.cpp", f"sync/{header}", header)
+
+    def test_game_connects_features_and_features_use_core_party_and_public_values(self):
+        code, printed = strict({
+            "sync/game/Game.cpp": "#include <mounts/Mounts.h>\n#include <core/Session.h>",
+            "sync/mounts/Mounts.h": '#include "MountPort.h"\n#include <party/Activities.h>\n'
+                                    '#include <core/Session.h>\n#include <actors/ActorTypes.h>',
+            "sync/mounts/MountPort.h": "", "sync/party/Activities.h": "",
+            "tests/fake/FakeMounts.h": "#include <mounts/MountPort.h>",
+            "sync/core/Session.h": "", "sync/actors/ActorTypes.h": "",
+        })
+        self.assertEqual(code, 0, printed)
+
+    def test_reverse_and_private_imports_fail(self):
+        for source, header in [
+            ("sync/core/Session.h", "sync/game/Game.h"),
+            ("sync/core/Session.h", "sync/mounts/MountTypes.h"),
+            ("sync/mounts/Mounts.cpp", "sync/game/Game.h"),
+            ("sync/mounts/Mounts.cpp", "sync/actors/ActorStore.h"),
+            ("sync/mounts/Mounts.cpp", "sync/actors/ActorPort.h"),
+            ("sync/mounts/Mounts.cpp", "sync/actors/rules/Select.h"),
+            ("sync/mounts/Mounts.cpp", "adapters/Mounts.h"),
+            ("engine/Actor.h", "adapters/Mounts.h"),
+            ("engine/Actor.h", "network/Client.h"),
+        ]:
+            with self.subTest(source=source, header=header):
+                self.assert_forbidden(source, header)
+
+    def test_rules_and_adapters_share_values_but_only_adapters_call_the_engine(self):
+        values = '#include <mounts/MountTypes.h>\n#include <core/Values.h>\n#include <Values/GameId.h>\n'
+        code, printed = strict(EncodingRules.VALUES | {
+            "sync/mounts/rules/Board.cpp": values + '#include "./Seat.h"\n#include <party/rules/Payment.h>',
+            "sync/mounts/rules/Seat.h": '#include "../MountTypes.h"',
+            "sync/mounts/MountTypes.h": "", "sync/core/Values.h": "", "sync/party/rules/Payment.h": "",
+            "adapters/Mounts.cpp": values + '#include <Actor.h>\n#include <mounts/MountPort.h>\n'
+                                            '#include <mounts/MountCallbacks.h>',
+            "engine/Actor.h": "", "sync/mounts/MountPort.h": "", "sync/mounts/MountCallbacks.h": "",
+            "tests/fake/FakeMounts.h": "#include <mounts/MountPort.h>",
+        })
+        self.assertEqual(code, 0, printed)
+
+    def test_rules_cannot_reach_implementation_even_in_their_own_feature(self):
+        for header in ("sync/mounts/Mounts.h", "sync/mounts/MountStore.h", "sync/mounts/MountPort.h",
+                       "sync/core/Session.h", "sync/party/Activities.h", "engine/Actor.h", "hooks/Call.h",
+                       "adapters/Mounts.h", "network/Client.h", "encoding/Wire/Archive.h"):
+            with self.subTest(header=header):
+                self.assert_forbidden("sync/mounts/rules/Board.cpp", header)
+
+    def test_value_headers_cannot_bring_a_store_or_port_into_a_rule(self):
+        files = EncodingRules.VALUES | {
+            "sync/mounts/rules/Board.cpp": '#include "../MountTypes.h"',
+            "sync/mounts/MountTypes.h": '#include "SeatValues.h"',
+            "sync/mounts/SeatValues.h": "#include <Values/GameId.h>",
+        }
+        code, printed = strict(files)
+        self.assertEqual(code, 0, printed)
+        for source, header in [("MountTypes.h", "MountStore.h"), ("SeatValues.h", "MountPort.h")]:
+            with self.subTest(source=source):
+                code, printed = strict(files | {f"sync/mounts/{source}": f'#include "{header}"',
+                                                 f"sync/mounts/{header}": ""}, "--list")
+                self.assertEqual(code, 1, printed)
+                self.assertIn(f"sync/mounts/{source} includes sync/mounts/{header}", printed)
+
+    def test_traversal_is_checked_from_the_file_and_the_include_roots(self):
+        source = "sync/mounts/rules/Board.h"
+        self.assert_forbidden(source, "sync/mounts/MountStore.h", "../MountStore.h")
+        self.assert_forbidden(source, "engine/Actor.h", "../../../engine/Actor.h")
+        self.assert_forbidden(source, "engine/Actor.h", "../../../../Code/engine/Actor.h")
+        self.assert_forbidden(source, "sync/game/Game.h", "mounts/../game/Game.h")
+
+    def test_adapters_cannot_reach_feature_implementations_or_decisions(self):
+        for header in ("sync/mounts/Mounts.h", "sync/mounts/MountStore.h", "sync/mounts/rules/Board.h",
+                       "sync/game/Game.h", "sync/core/Session.h", "hooks/Call.h", "network/Client.h"):
+            with self.subTest(header=header):
+                self.assert_forbidden("adapters/Mounts.cpp", header)
+
+    def test_adapter_interfaces_cannot_expose_a_store(self):
+        for name in ("InventoryPort.h", "InventoryCallbacks.h"):
+            with self.subTest(name=name):
+                source = f"sync/inventory/{name}"
+                files = {"adapters/Inventory.cpp": f"#include <inventory/{name}>",
+                         "tests/fake/Gear.h": f"#include <inventory/{name}>",
+                         source: '#include "InventoryTypes.h"', "sync/inventory/InventoryTypes.h": ""}
+                code, printed = strict(files)
+                self.assertEqual(code, 0, printed)
+                code, printed = strict(files | {source: '#include "Store.h"', "sync/inventory/Store.h": ""}, "--list")
+                self.assertEqual(code, 1, printed)
+                self.assertIn(f"{source} includes sync/inventory/Store.h", printed)
+
+    def test_tests_have_their_own_tree_and_can_use_production(self):
+        code, printed = strict({"tests/unit/mounts/board_tests.cpp": "#include <mounts/Mounts.h>",
+                                "sync/mounts/Mounts.h": "", "hooks/old_tests.cpp": ""})
+        self.assertEqual(code, 0, printed)
+        code, printed = strict({"sync/mounts/board_tests.cpp": ""})
+        self.assertEqual(code, 1)
+        self.assertIn("sync/mounts/board_tests.cpp", printed)
+        self.assert_forbidden("sync/mounts/Mounts.cpp", "tests/fake/Mounts.h", "../../tests/fake/Mounts.h")
+        self.assert_forbidden("plugin/Plugin.cpp", "tests/fake/Mounts.h")
 
 
 class EngineUsesNothingOfOurs(unittest.TestCase):
     def test_hooks_on_the_engine_and_sync_pass(self):
-        code, _ = strict({"engine/Actor.h": ENGINE_STRUCT, "sync/combat/HitRules.h": "#pragma once\n",
-                          "hooks/Combat/Hits.cpp": "#include <Actor.h>\n#include <combat/HitRules.h>\n"})
+        code, _ = strict({"engine/Actor.h": ENGINE_STRUCT, "sync/combat/HitCallbacks.h": "#pragma once\n",
+                          "hooks/Combat/Hits.cpp": "#include <Actor.h>\n#include <combat/HitCallbacks.h>\n"})
         self.assertEqual(code, 0)
 
     def test_the_engine_including_hooks_or_sync_fails(self):

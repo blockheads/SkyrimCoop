@@ -1,0 +1,124 @@
+#pragma once
+#include <Values/Holdings.h>
+#include <map>
+
+namespace Coop
+{
+enum class BagSource : uint8_t
+{
+    Selected,
+    AlreadyLoaded,
+    HostImage
+};
+
+struct Taker
+{
+    ActorLife body;
+    bool alive{true};
+    bool controlsLocked{};
+};
+
+// The same reference can leave and reenter the same hand between two frames.
+struct NativeGrip
+{
+    SubjectId object{};
+    uint64_t press{};
+    bool operator==(const NativeGrip&) const = default;
+};
+
+enum class Placement : uint8_t
+{
+    None,
+    Pending,
+    Unloaded
+};
+
+enum class BodyAccess : uint8_t
+{
+    Placed,
+    Absent,
+    Unloaded,
+    Busy
+};
+
+struct LocalObject
+{
+    std::optional<SubjectId> held;
+    std::optional<bool> inWorld;
+    std::optional<Quantity> stack;
+    bool leveled{};
+};
+
+struct Attempt
+{
+    uint64_t number{};
+    std::optional<Pose> released;
+};
+enum class GripStep : uint8_t
+{
+    Keep,
+    Clear,
+    Confirm,
+    Release
+};
+enum class FollowUp : uint8_t
+{
+    Done,
+    Next,
+    Wait
+};
+enum class ClearStep : uint8_t
+{
+    Release,
+    WatchGrip,
+    Remove,
+    Wait,
+    Done
+};
+enum class Receipt : uint8_t
+{
+    Ignore,
+    Remove,
+    Collect
+};
+enum class PickupStep : uint8_t
+{
+    Wait,
+    Collect,
+    Reject
+};
+struct OfferKey
+{
+    SubjectId merchant;
+    ItemId item;
+    auto operator<=>(const OfferKey&) const = default;
+};
+struct Prices
+{
+    int32_t buy{};
+    int32_t sell{};
+};
+// A relative host change starts from the last known native count. An absolute snapshot replaces it.
+struct PendingAdjustment
+{
+    std::optional<int64_t> before;
+    bool waiting{};
+};
+
+struct InventoryView
+{
+    WorldId world{};
+    PlayerId player{};
+    std::map<SubjectId, LooseItem> objects;
+    std::map<StackKey, int64_t> amounts;
+    std::map<OfferKey, Stock> offers;
+    std::map<SubjectId, AliasStack> aliases;
+    std::optional<AliasMoved> lastMove;
+    std::optional<Unavailable> refusal;
+    [[nodiscard]] int64_t Count(const StackKey& aItem) const
+    {
+        const auto it = amounts.find(aItem);
+        return it == amounts.end() ? 0 : it->second;
+    }
+};
+} // namespace Coop

@@ -1,0 +1,184 @@
+#include <algorithm>
+#include <join/rules/Arrival.h>
+#include <party/rules/Rewards.h>
+#include <set>
+
+namespace Coop
+{
+bool ValidCharacter(const Character& aCharacter)
+{
+    return aCharacter.id != CharacterId{} && aCharacter.body.actor != SubjectId{} && aCharacter.body.life != LifeId{} &&
+           std::ranges::all_of(aCharacter.bag,
+                               [](const auto& aRow) { return aRow.first.WellFormed() && aRow.second >= 0; });
+}
+
+std::optional<Character> ResolveCharacter(const Character& aCurrent, const Character* apSaved, StoryId aWorld,
+                                          std::span<const Gift> aRewards, CharacterSource aSource)
+{
+    if (!ValidCharacter(aCurrent) || (apSaved && apSaved->id != aCurrent.id))
+        return {};
+    const bool carried = aSource == CharacterSource::Carried;
+    Character selected = apSaved && (carried || aCurrent.lastWorld == aWorld) ? *apSaved : aCurrent;
+    if (!carried)
+        selected.body = aCurrent.body;
+    // Reward progress belongs to the destination's record, never to the imported bag.
+    selected.receivedThrough = apSaved ? apSaved->receivedThrough : (carried ? aRewards.size() : 0);
+    selected.lastWorld = aWorld;
+    if (selected.receivedThrough > aRewards.size() || !ValidCharacter(selected))
+        return {};
+    while (selected.receivedThrough < aRewards.size())
+    {
+        const auto gift = aRewards[selected.receivedThrough];
+        auto& count = selected.bag[gift.item];
+        const auto next = RewardCount(count, gift);
+        if (!next)
+            return {};
+        count = *next;
+        ++selected.receivedThrough;
+    }
+    return selected;
+}
+
+bool Expired(uint64_t aRequested, uint64_t aNow)
+{
+    return aNow >= aRequested && aNow - aRequested >= 180000;
+}
+
+SaveStep DecideSave(SaveBoundary aBoundary, uint64_t aRequested, uint64_t aNow)
+{
+    if (Expired(aRequested, aNow))
+        return SaveStep::Expire;
+    if (aBoundary.unrecordedInventory || aBoundary.nativeChanges || !aBoundary.available)
+        return SaveStep::Wait;
+    return SaveStep::Capture;
+}
+
+LoadStep ResolveLoad(LoadResult aPhase, LoadResult aReport)
+{
+    if (aPhase != LoadResult::Requested && aPhase != LoadResult::Pending && aPhase != LoadResult::Reverting)
+        return LoadStep::Ignore;
+    switch (aReport)
+    {
+    case LoadResult::Pending:
+        return aPhase == LoadResult::Reverting ? LoadStep::Ignore : LoadStep::Wait;
+    case LoadResult::Reverting:
+        return LoadStep::Wait;
+    case LoadResult::Refused:
+        return aPhase == LoadResult::Reverting ? LoadStep::Stop : LoadStep::Resume;
+    case LoadResult::Failed:
+        return LoadStep::Stop;
+    case LoadResult::Loaded:
+        return LoadStep::Replace;
+    case LoadResult::Playing:
+    case LoadResult::Requested:
+        return LoadStep::Ignore;
+    }
+    return LoadStep::Ignore;
+}
+
+namespace
+{
+bool ValidInventory(const SavedInventory& aInventory)
+{
+    std::set<SubjectId> objects;
+    for (const auto& item : aInventory.objects)
+        if (item.object == SubjectId{} || !item.item.WellFormed() || !item.pose.WellFormed() || item.count <= 0 ||
+            !objects.insert(item.object).second)
+            return false;
+    std::set<SubjectId> stacks;
+    for (const auto& list : aInventory.aliases)
+        if (!stacks.insert(list.stack).second)
+            return false;
+
+    // The stock is per item. All of a merchant's listings draw on the same till.
+    std::set<std::pair<SubjectId, ItemId>> listings;
+    std::map<SubjectId, int32_t> tills;
+    for (const auto& offer : aInventory.stock)
+    {
+        if (offer.count < 0 || offer.till < 0 || !listings.emplace(offer.merchant, offer.item).second)
+            return false;
+        const auto [it, inserted] = tills.emplace(offer.merchant, offer.till);
+        if (!inserted && it->second != offer.till)
+            return false;
+    }
+    return true;
+}
+} // namespace
+
+bool ValidSave(const WorldSave& aSave)
+{
+    if (aSave.version != WorldSave::kVersion || aSave.story == StoryId{} || aSave.key.world == WorldId{} ||
+        aSave.key.action == ActionId{})
+        return false;
+    if (!ValidInventory(aSave.inventory))
+        return false;
+    std::set<CharacterId> ids;
+    for (const auto& character : aSave.characters)
+        if (!ValidCharacter(character) || character.receivedThrough > aSave.rewards.size() ||
+            !ids.insert(character.id).second)
+            return false;
+    return std::ranges::all_of(aSave.rewards, [](const Gift& aGift) { return RewardCount(0, aGift).has_value(); });
+}
+
+WorldSave ForGuest(const WorldSave& aWorld, const Character& aCharacter, SaveKey aKey)
+{
+    WorldSave result;
+    result.key = aKey;
+    result.story = aWorld.story;
+    result.characters.push_back(aCharacter);
+    result.characters.back().receivedThrough = 0;
+    result.inventory.objects = aWorld.inventory.objects;
+    result.inventory.aliases = aWorld.inventory.aliases;
+    result.actors = aWorld.actors;
+    // Motion and graph points come from their current writers when the image has loaded.
+    return result;
+}
+
+bool MatchesPickup(SaveKey aKey, const FilePickup& aFiles, const std::string& aSection)
+{
+    return aKey == aFiles.key && aFiles.files && !aFiles.files->game.empty() && aFiles.files->records == aSection;
+}
+
+EntryStep DecideEntry(WorldId aWorld, const EntryStatus& aCurrent, const EntryStatus& aNotice)
+{
+    if (aNotice.key.world != aWorld || aNotice.key.action == ActionId{} ||
+        (aCurrent.key.action != ActionId{} && aCurrent.key != aNotice.key))
+        return EntryStep::Ignore;
+
+    switch (aCurrent.phase)
+    {
+    case EntryPhase::Waiting:
+        if (aNotice.phase == EntryPhase::Waiting ||
+            (aNotice.phase == EntryPhase::Transfer && aNotice.digest.size() == 32))
+            return EntryStep::Advance;
+        break;
+    case EntryPhase::Transfer:
+        break;
+    case EntryPhase::Installed:
+        if (aNotice.phase == EntryPhase::Ready && aNotice.digest == aCurrent.digest)
+            return EntryStep::Advance;
+        break;
+    default:
+        return EntryStep::Ignore;
+    }
+    if (aNotice.phase == EntryPhase::Failed || aNotice.phase == EntryPhase::Refused ||
+        aNotice.phase == EntryPhase::TimedOut)
+        return EntryStep::Discard;
+    return EntryStep::Ignore;
+}
+
+ReplyStep DecideReply(const EntryStatus& aStatus, bool aAwaitingWorld, size_t aSent, size_t aSize,
+                      const EntryStatus& aReply)
+{
+    if (aAwaitingWorld && aReply.phase == EntryPhase::Waiting && aReply.key == SaveKey{aStatus.key.world, {}})
+        return ReplyStep::BeginTransfer;
+    if (aReply.key != aStatus.key)
+        return ReplyStep::Ignore;
+    if (aReply.phase == EntryPhase::Failed || aReply.phase == EntryPhase::Refused)
+        return ReplyStep::Reject;
+    if (aSent == aSize && aStatus.phase == EntryPhase::Transfer && aReply.phase == EntryPhase::Installed &&
+        aStatus.digest == aReply.digest)
+        return ReplyStep::Admit;
+    return ReplyStep::Ignore;
+}
+} // namespace Coop

@@ -1,0 +1,27 @@
+#pragma once
+#include <kill_moves/PairTypes.h>
+
+namespace Coop
+{
+// Valid only for the synchronous layout sweep inside PerformGrantedPair.
+struct PairSweep
+{
+    virtual ~PairSweep() = default;
+    [[nodiscard]] virtual bool Clear(const Sweep& aSweep) const = 0;
+};
+
+struct KillMovePort
+{
+    virtual ~KillMovePort() = default;
+    virtual void WindUp(const Attack& aAttack) = 0;
+    [[nodiscard]] virtual PairObservation Observe(const Attack& aAttack) const = 0;
+    virtual void AllowClipDeath(const ActorKey& aVictim, bool aAllow) = 0;
+    virtual void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) = 0;
+    [[nodiscard]] virtual bool PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep) = 0;
+    virtual void RestrictPlayer(const NativeInstance& aInstance) = 0;
+    virtual void StopHalf(const ActorKey& aActor, InstanceId aInstance) = 0;
+    virtual void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) = 0;
+    virtual void Die(const ActorKey& aVictim) = 0;
+    virtual void Award(const Fatality& aDeath) = 0;
+};
+} // namespace Coop

@@ -5,6 +5,8 @@ with --all. Fails on any warning in our code; prints how many
 NOLINT marks the code holds. Run by scripts/check.sh.
   scripts/lint.py            # the files the changes reach
   scripts/lint.py --all      # every file (minutes)
+  scripts/lint.py --rewrite  # handler targets in the configured native build
+  scripts/lint.py --rewrite-plugin  # active SKSE plugin, adapters, hooks, harness and loader
   scripts/lint.py FILE...    # these files
   scripts/lint.py --fix [FILE...]  # merge the anonymous namespaces it safely can (every .cpp by default); never in the gate
 A file that came out clean is skipped until it, a header it includes, its command or the lint's rules change
@@ -62,15 +64,32 @@ def lint_arguments(arguments):
             if not a.startswith("-mfpu")]
 
 
-def write_database():
+def rewrite_unit(arguments, plugin=False):
+    """Use the native targets' actual object paths so unported sources stay out of the partial gate."""
+    if plugin:
+        return any(re.search(r"\.objs/(SkyrimCoopObjects|SkyrimCoopPlugin|SkyrimCoopLoader)/", arg.replace("\\", "/"))
+                   for arg in arguments)
+    return any(re.search(r"\.objs/(Network|SkyrimCoopRules|SkyrimCoopSync|SkyrimSaveTransfer|SkyrimEncoding|UnitTests|HostAuthorityTests|"
+                         r"GameTests|TPTests)/", arg.replace("\\", "/")) for arg in arguments)
+
+
+def write_database(rewrite=False, plugin=False):
     """build/lint/compile_commands.json from the build's, our files only."""
-    if subprocess.run([str(ROOT / "scripts/compile_commands.sh")], cwd=ROOT, capture_output=True).returncode:
+    source = BUILD_DATABASE
+    command = [str(ROOT / "scripts/compile_commands.sh")]
+    if rewrite:
+        source = DATABASE.parent / ("plugin" if plugin else "native") / "compile_commands.json"
+        wrapper = "xmake-msvc.sh" if plugin or sys.platform == "win32" else "xmake-linux.sh"
+        command = [str(ROOT / "scripts" / wrapper), "project", "-k", "compile_commands", str(source.parent)]
+    if subprocess.run(command, cwd=ROOT, capture_output=True).returncode:
         return False
     entries = []
-    for entry in json.loads(BUILD_DATABASE.read_text()):
+    for entry in json.loads(source.read_text()):
         if NOT_OURS.search(relative(Path(entry["directory"]) / entry["file"])):
             continue
         arguments = entry.get("arguments") or shlex.split(entry["command"])
+        if rewrite and not rewrite_unit(arguments, plugin):
+            continue
         entries.append({"directory": entry["directory"], "file": entry["file"], "arguments": lint_arguments(arguments)})
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     DATABASE.write_text(json.dumps(entries, indent=1))
@@ -447,12 +466,17 @@ def run(files, inputs):
 def main(arguments):
     if arguments[:1] == ["--fix"]:
         return fix_main([relative(Path(name).resolve()) for name in arguments[1:]])
-    if not write_database():
-        print("lint: scripts/compile_commands.sh failed: configure both builds first")
+    plugin = arguments == ["--rewrite-plugin"]
+    rewrite = plugin or arguments == ["--rewrite"]
+    if not write_database(rewrite, plugin):
+        print("lint: failed to generate compilation database, check build configuration")
         return 1
     known = sorted(name for name in database_files() if not NOT_OURS.search(name))
     inputs = Inputs(json.loads(DATABASE.read_text()))
-    if arguments == ["--all"]:
+    if rewrite and not known:
+        print("lint: no rewrite targets in compilation database")
+        return 1
+    if rewrite or arguments == ["--all"]:
         files = known
     elif arguments:
         files = [relative(Path(name).resolve()) for name in arguments]

@@ -1,0 +1,47 @@
+#include <fake/FakeSave.h>
+#include <random>
+
+namespace Coop::Tests
+{
+bool FakeSave::Save(SaveKey aKey, const std::string& aRecords)
+{
+    ++saves;
+    key = aKey;
+    if (refuse)
+        return false;
+    Wire::Buffer bytes;
+    Wire::Buffer::Writer writer(&bytes);
+    Wire::WriteArchive{writer}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
+                               Wire::List(inventory.stacks, 65536));
+    saved = {bytes.ToString(writer.Size()), aRecords};
+    // Opaque game data large enough to need several real compressed pieces.
+    std::mt19937 random(static_cast<std::mt19937::result_type>(aKey.action));
+    for (int i = 0; i < 110000; ++i)
+        saved.game.push_back(static_cast<char>(random() & 255U));
+    if (onSave)
+        onSave();
+    return true;
+}
+
+LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
+{
+    ++loads;
+    key = aKey;
+    loaded = aFiles;
+    if (result == LoadResult::Loaded)
+        FinishLoad();
+    return result;
+}
+
+void FakeSave::FinishLoad()
+{
+    Wire::Buffer::Reader reader(loaded.game);
+    inventory.bag.clear();
+    inventory.objects.clear();
+    inventory.held.reset();
+    actors.actors.clear();
+    Wire::ReadArchive{reader}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
+                              Wire::List(inventory.stacks, 65536));
+    inherited = inventory.bag;
+}
+} // namespace Coop::Tests

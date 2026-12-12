@@ -1,0 +1,170 @@
+#include <algorithm>
+#include <cmath>
+#include <copy/rules/Representation.h>
+
+namespace Coop
+{
+bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired)
+{
+    return !apCurrent && !aRetired && aBody.actor != SubjectId{} && aBody.life != LifeId{};
+}
+
+LifeStep DecideLife(const ActorRole* apRole, PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aRetired)
+{
+    if (!apRole || !apRole->player || apRole->owner != aPlayer || apRole->body.actor != aBody.actor ||
+        aBody.life == LifeId{} || aRetired)
+        return LifeStep::Reject;
+    if (apRole->body != aBody)
+        return LifeStep::Replace;
+    return aAlive && !apRole->alive ? LifeStep::Reject : LifeStep::Retain;
+}
+
+std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, const ActorRole* apRole,
+                                             const ActorReport& aReport, bool aRetired)
+{
+    if (apRole)
+    {
+        if (apRole->body != aReport.body || apRole->owner != aSender || (!apRole->player && aSender != aHost) ||
+            (!apRole->alive && !aReport.state.dead) || (apRole->player && apRole->alive && aReport.state.dead))
+            return {};
+    }
+    else if (aSender != aHost || !CanRegister(apRole, aReport.body, aRetired))
+        return {};
+
+    const auto& looks = aReport.looks;
+    const auto& state = aReport.state;
+    if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||
+        !std::isfinite(state.health) || !std::isfinite(state.magicka) || !std::isfinite(state.stamina) ||
+        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > 1 || !std::isfinite(state.gaze.pitch) ||
+        !std::isfinite(state.gaze.yaw))
+        return {};
+    if (std::ranges::any_of(aReport.inventory,
+                            [](const Garment& aItem) { return !aItem.count || aItem.item == ItemId{}; }))
+        return {};
+    return ActorRecord{aSender, apRole && apRole->player, aReport};
+}
+
+bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorLife aBody)
+{
+    return aSender == aHost && apRole && !apRole->player && apRole->body == aBody;
+}
+
+Gaze ThirdPersonGaze(const Tracking& aTracking, const ActorCondition& aState)
+{
+    if (aState.dead)
+        return {};
+    for (auto it = aTracking.slots.rbegin(); it != aTracking.slots.rend(); ++it)
+        if (*it)
+            return {*it};
+    if (aTracking.firstPerson)
+        return {{}, aTracking.aimYaw, aTracking.aimPitch};
+    return aState.gaze;
+}
+
+bool ContinueBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,
+                   const std::optional<ActorKey>& aAfter)
+{
+    return (aNext != aAttempted || aBefore != aAfter) && aNext != BuildStep::Wait && aNext != BuildStep::Ready &&
+           aNext != BuildStep::Stale;
+}
+
+bool PresentHere(PlayerId aHere, const ActorRecord& aRecord)
+{
+    return aHere != aRecord.owner;
+}
+
+bool MatchesLife(const Representation* apRow, ActorLife aBody)
+{
+    return apRow && apRow->record.actor.body == aBody;
+}
+
+bool CanKeepShowing(const Representation& aCurrent, const ActorRecord& aNext)
+{
+    const auto& before = aCurrent.record.actor;
+    const auto& after = aNext.actor;
+    // A new aim or health sample leaves the installed model usable.
+    return aCurrent.ready && aCurrent.record.owner == aNext.owner && before.body == after.body &&
+           before.looks == after.looks && before.inventory == after.inventory && before.hands == after.hands;
+}
+
+bool CurrentCallback(const Representation* apRow, const ActorKey& aKey)
+{
+    return MatchesLife(apRow, aKey.body) && apRow->binding == aKey;
+}
+
+bool AcceptChange(WorldId aWorld, const Representation* apRow, const RegistrationChange& aChange)
+{
+    const auto& old = aChange.previous;
+    if (!MatchesLife(apRow, old.body) || old.world != aWorld)
+        return false;
+    if (apRow->binding ? apRow->binding != old : old != ActorKey{aWorld, old.body})
+        return false;
+    const auto& next = aChange.replacement;
+    return !next || (next->world == aWorld && next->body == old.body && next->registration && next->form);
+}
+
+bool RemovalBlocked(const ActorLife& aBody, const std::optional<NativeActor>& aSeen)
+{
+    return aSeen && aSeen->key.body == aBody;
+}
+
+bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Activity aActivity)
+{
+    if (!apView)
+        return true;
+    if (apView->world != aKey.world || apView->retired.contains({aKey.body.actor, aKey.body.life}))
+        return false;
+    const auto it = apView->actors.find(aKey.body.actor);
+    if (it == apView->actors.end())
+        return aNpc ? apView->here == apView->host : aKey.body == apView->local;
+    const auto& row = it->second;
+    if (!MatchesLife(&row, aKey.body))
+        return false;
+    if (!PresentHere(apView->here, row.record))
+        return true;
+    switch (aActivity)
+    {
+    case Activity::Render:
+        return CurrentCallback(&row, aKey) && row.ready;
+    case Activity::Ai:
+    case Activity::Damage:
+    case Activity::Script:
+    case Activity::Award:
+        return false;
+    }
+    return false;
+}
+
+BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,
+                      const std::optional<ActorKey>& aBinding, const std::optional<NativeActor>& aSeen)
+{
+    if (!aSeen)
+        return apTarget ? BuildStep::Create : BuildStep::Gone;
+
+    const auto& key = aSeen->key;
+    if (key.world != aWorld || key.body != aBody || !key.form || !key.registration ||
+        (aBinding && (key.registration != aBinding->registration || key.form != aBinding->form)))
+        return BuildStep::Stale;
+    if (!apTarget)
+        return BuildStep::Retire;
+
+    const auto& seen = aSeen->looks;
+    const auto& want = apTarget->looks;
+    if (seen.base != want.base || seen.race != want.race || seen.name != want.name || seen.female != want.female ||
+        seen.weight != want.weight || seen.face != want.face)
+        return BuildStep::Appearance;
+    if (!key.model)
+        return BuildStep::Wait;
+    if (seen.tints != want.tints)
+        return BuildStep::Paint;
+    if (aSeen->inventory != apTarget->inventory)
+        return BuildStep::Inventory;
+    if (!aSeen->process)
+        return BuildStep::Wait;
+    if (aSeen->hands != apTarget->hands)
+        return BuildStep::Hands;
+    if (aSeen->state != apTarget->state)
+        return BuildStep::State;
+    return BuildStep::Ready;
+}
+} // namespace Coop

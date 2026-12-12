@@ -1,0 +1,94 @@
+#include <mounts/rules/Boarding.h>
+#include <party/rules/Activities.h>
+
+namespace Coop
+{
+HorseUpdate DecideHorseReport(PlayerId aHost, PlayerId aSender, const Horse* apCurrent, const HorseReport& aReport,
+                              ActorFacts aMount, ActorFacts aNpc, bool aNpcRetired)
+{
+    if (aSender != aHost || aMount.player || !aMount.alive || aMount.body != aReport.horse)
+        return {};
+    if (apCurrent)
+    {
+        const auto* old = std::get_if<NpcRide>(&apCurrent->state);
+        if (apCurrent->body != aMount.body || (!old && !std::holds_alternative<Free>(apCurrent->state)))
+            return {};
+        if (old ? aReport.npc == old->rider : !aReport.npc)
+            return {HorseStep::Keep};
+        if (old && aMount.use == Claim{Role::Ridden, apCurrent->ride})
+            aMount.use.reset();
+    }
+    if (!aReport.npc)
+        return {HorseStep::Replace};
+    if (aNpcRetired || aReport.npc->actor == SubjectId{} || aReport.npc->life == LifeId{})
+        return {};
+
+    // The host can see an NPC riding before it sends that actor's appearance.
+    if (aNpc.body == ActorLife{})
+        aNpc = {*aReport.npc, aHost, false, true, aNpc.use};
+    if (aNpc.player || aNpc.body != *aReport.npc || !CanStartTogether(aMount, aNpc))
+        return {};
+    return {HorseStep::Replace, aNpc};
+}
+
+Board DecideBoard(const Horse* apHorse, const ActorFacts& aMount, const ActorFacts& aRider, PlayerId aSender,
+                  const RidePress& aPress, const Boarding* apOffer)
+{
+    if (!apHorse || apHorse->body != aPress.horse || aMount.body != aPress.horse || apHorse->ride != aPress.rideSeen ||
+        aRider.body != aPress.rider || !aRider.player || aRider.owner != aSender || !aMount.alive || !aRider.alive)
+        return Board::Refuse;
+    if (std::holds_alternative<Free>(apHorse->state))
+    {
+        auto rider = aRider;
+        const bool replace = apOffer && apOffer->player == aSender && apOffer->rider == rider.body &&
+                             apOffer->press < aPress.number && rider.use == Claim{Role::Boarding, apOffer->id};
+        if (replace)
+            rider.use.reset();
+        if (!CanStartTogether(aMount, rider))
+            return Board::Refuse;
+        return replace ? Board::ReplaceOfferAndDrive : Board::Drive;
+    }
+    const auto* ride = std::get_if<Driven>(&apHorse->state);
+    if (!ride || aRider.use || ride->driver.player == aSender || ride->passengers.contains(aSender) ||
+        aMount.use != Claim{Role::Ridden, apHorse->ride})
+        return Board::Refuse;
+    return Board::Join;
+}
+
+Resolution ResolveBoarding(PlayerId aSender, const Boarding& aOffer, const Horse& aHorse, const ActorFacts& aRider,
+                           const BoardingResult& aResult)
+{
+    if (aOffer.player != aSender || aResult.id != aOffer.id || aResult.horse != aOffer.horse ||
+        aResult.rider != aOffer.rider || aRider.use != Claim{Role::Boarding, aOffer.id})
+        return Resolution::Ignore;
+    if (aRider.body != aOffer.rider || !aRider.alive || aRider.owner != aSender || aHorse.body != aOffer.horse ||
+        aHorse.ride != aOffer.ride || !std::holds_alternative<Driven>(aHorse.state) ||
+        aResult.outcome != SeatOutcome::Seated)
+        return Resolution::Cancel;
+    return Resolution::Confirm;
+}
+
+Resolution ResolveStart(PlayerId aSender, const Horse& aHorse, const ActorFacts& aRider, const BoardingResult& aResult)
+{
+    const auto* start = std::get_if<Starting>(&aHorse.state);
+    if (!start || start->driver.player != aSender || start->driver.body != aResult.rider ||
+        aHorse.body != aResult.horse || aHorse.ride != aResult.id || aRider.use != Claim{Role::Driving, aResult.id})
+        return Resolution::Ignore;
+    return aRider.body == aResult.rider && aRider.alive && aResult.outcome == SeatOutcome::Seated ? Resolution::Confirm
+                                                                                                  : Resolution::Cancel;
+}
+
+bool CanUseOffer(const Boarding& aOffer, const RidePress* apWaiting, const Horse* apHorse, ActorLife aLocal,
+                 const SeatView& aSeen)
+{
+    return apWaiting && apHorse && aOffer.rider == aLocal && !aSeen.link && !aSeen.mounted && !aSeen.transition &&
+           *apWaiting == RidePress{aOffer.horse, aOffer.rider, aOffer.ride, aOffer.press} &&
+           apHorse->body == aOffer.horse && apHorse->ride == aOffer.ride &&
+           std::holds_alternative<Driven>(apHorse->state);
+}
+
+bool MatchesStart(const RidePress& aPress, const Interaction& aLink)
+{
+    return aLink.press == aPress.number && aLink.horse == aPress.horse && aLink.rider == aPress.rider;
+}
+} // namespace Coop

@@ -1,0 +1,188 @@
+#include <Messages/ArrivalMessages.h>
+#include <join/WorldLoad.h>
+#include <join/rules/Arrival.h>
+#include <join/rules/Restore.h>
+#include <utility>
+
+namespace Coop
+{
+bool WorldLoad::Paused() const
+{
+    return m_loading == LoadResult::Requested || m_loading == LoadResult::Pending ||
+           m_loading == LoadResult::Reverting || m_loading == LoadResult::Failed;
+}
+
+bool WorldLoad::CanEnter(WorldId aWorld) const
+{
+    return !Paused() && aWorld != WorldId{} && !m_used.contains(aWorld);
+}
+
+bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying)
+{
+    if (!m_host || !m_port || !CanEnter(aNext) || aFiles.game.empty())
+        return false;
+    auto records = ReadRecords(aFiles.records);
+    if (!records || records->key.world == aNext)
+        return false;
+    auto roster = ResolveRoster(*records, aPlaying);
+    if (!roster)
+        return false;
+    const SaveKey key{aSession.World(), HostOutput(aSession).NewAction()};
+    m_load = LoadJob{key, aNext, std::move(aFiles), std::move(*records), std::move(*roster)};
+    aSession.SetPlaying(false);
+    m_loading = LoadResult::Requested;
+    return true;
+}
+
+std::optional<BagInstall> WorldLoad::BetweenFrames()
+{
+    if (std::exchange(m_clearFade, false))
+        m_port->ClearFade();
+    if (m_loading == LoadResult::Requested && m_load)
+    {
+        m_loading = LoadResult::Pending;
+        Observe({m_load->key, m_port->Load(m_load->key, m_load->files)});
+    }
+    if (Paused() || !m_installBag)
+        return {};
+    BagInstall install{std::move(*m_installBag), m_port->ReadBag()};
+    m_installBag.reset();
+    return install;
+}
+
+std::optional<LoadJob> WorldLoad::Complete(Session& aSession)
+{
+    for (const auto& report : m_observations.Drain())
+    {
+        if (!m_load || m_load->key != report.key || m_loading == LoadResult::Requested)
+            continue;
+        switch (ResolveLoad(m_loading, report.result))
+        {
+        case LoadStep::Ignore:
+            continue;
+        case LoadStep::Wait:
+            m_loading = report.result;
+            continue;
+        case LoadStep::Resume:
+            m_clearFade = true;
+            m_loading = LoadResult::Refused;
+            if (m_host)
+                aSession.SetPlaying(true);
+            else
+                Respond(aSession, EntryPhase::Refused);
+            break;
+        case LoadStep::Stop:
+            Fail();
+            if (!m_host)
+            {
+                static_cast<void>(aSession.Outgoing());
+                Respond(aSession, EntryPhase::Failed);
+                Depart(aSession);
+            }
+            break;
+        case LoadStep::Replace:
+            m_loading = LoadResult::Loaded;
+            return std::exchange(m_load, {});
+        }
+        m_load.reset();
+    }
+    return {};
+}
+
+void WorldLoad::Depart(Session& aSession)
+{
+    m_departing = aSession.Outgoing();
+}
+
+std::vector<Packet> WorldLoad::Outgoing(Session& aSession)
+{
+    auto result = std::exchange(m_departing, {});
+    if (!Paused())
+        for (auto& packet : aSession.Outgoing())
+            result.push_back(std::move(packet));
+    return result;
+}
+
+void WorldLoad::Replaced(WorldId aWorld)
+{
+    m_used.insert(aWorld);
+    m_installBag.reset();
+    m_installing = false;
+    m_assembly = {};
+}
+
+void WorldLoad::AwaitImage(Session& aSession)
+{
+    m_entry = {{aSession.World(), {}}};
+    Respond(aSession, EntryPhase::Waiting);
+}
+
+void WorldLoad::Install(Bag aSelected)
+{
+    m_installBag = std::move(aSelected);
+    m_installing = !m_host;
+}
+
+void WorldLoad::Finish(Session& aSession, bool aSettled)
+{
+    if (m_installing && !m_installBag && aSettled)
+    {
+        m_installing = false;
+        Respond(aSession, EntryPhase::Installed);
+    }
+}
+
+void WorldLoad::Respond(Session& aSession, EntryPhase aPhase)
+{
+    m_entry.phase = aPhase;
+    aSession.Send(MessageFrom<RequestEntry>(m_entry));
+}
+
+void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
+{
+    if (m_host)
+        return;
+    switch (DecideEntry(aSession.World(), m_entry, aStatus))
+    {
+    case EntryStep::Ignore:
+        return;
+    case EntryStep::Advance:
+        aSession.SetPlaying(aStatus.phase == EntryPhase::Ready);
+        m_entry = aStatus;
+        return;
+    case EntryStep::Discard:
+        aSession.SetPlaying(false);
+        // The last chunk and a timeout can be waiting in the very same receive queue.
+        if (m_loading == LoadResult::Requested)
+        {
+            m_load.reset();
+            m_loading = LoadResult::Playing;
+        }
+        m_entry = aStatus;
+        m_assembly = {};
+        m_installBag.reset();
+        m_installing = false;
+        return;
+    }
+}
+
+void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
+{
+    if (m_host || m_entry.phase != EntryPhase::Transfer || m_load || m_installing || aChunk.Ahead ||
+        aChunk.Save != m_entry.digest)
+        return;
+    if (!m_port || !m_assembly.Add(aChunk))
+        return Respond(aSession, EntryPhase::Failed);
+    if (!m_assembly.Complete())
+        return;
+    auto files = OpenImage(m_assembly.Get(), m_entry);
+    m_assembly = {};
+    if (!files)
+        return Respond(aSession, EntryPhase::Failed);
+    auto records = ReadRecords(files->records);
+    if (!records || records->key != m_entry.key || records->characters.size() != 1 || !records->rewards.empty())
+        return Respond(aSession, EntryPhase::Failed);
+    m_load = LoadJob{m_entry.key, aSession.World(), std::move(*files), std::move(*records)};
+    m_loading = LoadResult::Requested;
+}
+} // namespace Coop

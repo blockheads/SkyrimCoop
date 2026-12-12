@@ -1,4 +1,5 @@
 #include "Link.h"
+#include "LoopbackPort.h"
 
 #include <NoCopyMove.h>
 
@@ -46,6 +47,14 @@ struct EnetLink final : Link
         // such as the host's own 127.0.0.1 connection.
         m_pHost = enet_host_create(aDualStack ? ENET_ADDRESS_TYPE_ANY : cType, &address, aPeers, kChannels, 0, 0);
         return m_pHost != nullptr;
+    }
+
+    uint16_t ListenLocal(size_t aPeers) noexcept override
+    {
+        ENetAddress address{};
+        enet_address_build_loopback(&address, ENET_ADDRESS_TYPE_IPV6);
+        m_pHost = enet_host_create(ENET_ADDRESS_TYPE_IPV6, &address, aPeers, kChannels, 0, 0);
+        return m_pHost ? BoundPort(m_pHost->socket, ENET_ADDRESS_TYPE_IPV6) : 0;
     }
 
     bool Open(size_t aPeers) noexcept override

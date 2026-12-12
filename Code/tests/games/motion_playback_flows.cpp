@@ -1,0 +1,139 @@
+#include <fake/PlaybackGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(PlaybackGames, "A lost pose before a reliable rest leaves the actor exactly at rest",
+                 "[copy-step][copy-clock][req:general/close-enough:R1]")
+{
+    auto sample = Start();
+    sample.tick = 960;
+    sample.place.x = 60;
+    host.Movement().Sample(world, sample);
+    host.UpdateAt(now);
+    const auto late = host.Outgoing();
+    REQUIRE(late.size() == 1);
+    CHECK_FALSE(late.front().reliable);
+    sample.tick = 990;
+    sample.place.x = 90;
+    host.Movement().Sample(world, sample);
+    host.UpdateAt(now);
+    auto lost = host.Outgoing();
+    REQUIRE(lost.size() == 1);
+    CHECK_FALSE(lost.front().reliable);
+    sample.tick = 1000;
+    sample.place = {hall, 99, 4, 12, 1.2f, -0.2f};
+    host.Movement().Change({MotionChange::Rest, sample});
+    host.UpdateAt(now);
+    auto rest = host.Outgoing();
+    REQUIRE(rest.size() == 1);
+    REQUIRE(rest.front().reliable);
+    guest.Bind(ana).Receive(std::move(rest.front().bytes));
+    Frame();
+    CHECK(away.positions.at(guard.actor) == sample.place);
+    guest.Bind(ana).Receive(late.front().bytes);
+    now = 1800;
+    Frame();
+    REQUIRE(guest.Movement().Current(guard.actor));
+    CHECK(guest.Movement().Current(guard.actor)->resting);
+    CHECK(away.positions.at(guard.actor) == sample.place);
+    CHECK(home.moves.empty());
+}
+
+TEST_CASE_METHOD(PlaybackGames,
+                 "A copy's capsule collides only when its owner's does: in furniture it is not pushed off",
+                 "[copies][copy-step][req:features/movement:R1][req:features/movement:R2]")
+{
+    auto sample = Start();
+    sample.place.x = 90;
+    sample.tick = 990;
+    host.Movement().Sample(world, sample);
+    host.UpdateAt(now);
+    auto held = host.Outgoing();
+    REQUIRE(held.size() == 1);
+    sample.place = {SubjectId{987}, -1200, 1800, 70, 3.1f, 0, true, false};
+    sample.tick = 1100;
+    host.Movement().Change({MotionChange::Teleport, sample});
+    host.UpdateAt(now);
+    auto teleport = host.Outgoing();
+    REQUIRE(teleport.size() == 1);
+    CHECK(teleport.front().reliable);
+    guest.Bind(ana).Receive(std::move(teleport.front().bytes));
+    Frame();
+    CHECK(away.positions.at(guard.actor) == sample.place);
+    CHECK(away.moves.back() == TravelStep::Place);
+    guest.Bind(ana).Receive(std::move(held.front().bytes));
+    Frame();
+    CHECK(away.positions.at(guard.actor) == sample.place);
+    const auto* current = guest.Movement().Current(guard.actor);
+    REQUIRE(current);
+    CHECK(current->latest.action != sample.action);
+    sample = current->latest;
+    ++sample.tick;
+    sample.place.collides = true;
+    host.Movement().Change({MotionChange::Rest, sample});
+    Frames(2);
+    CHECK(away.positions.at(guard.actor).collides);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new writer together",
+                 "[copy-step][req:general/once:R4]")
+{
+    auto sample = Start();
+    sample.tick = 950;
+    sample.place.x = 50;
+    host.Movement().Sample(world, sample);
+    host.UpdateAt(now);
+    auto held = host.Outgoing();
+    REQUIRE(held.size() == 1);
+    host.Movement().Handover({guard, sample.action, second});
+    Frames(2);
+    const auto* assigned = guest.Movement().Current(guard.actor);
+    REQUIRE(assigned);
+    CHECK(assigned->writer == ben);
+    CHECK(assigned->latest.action != sample.action);
+    CHECK(assigned->latest.place == sample.place);
+    CHECK(away.positions.at(guard.actor) == sample.place);
+    guest.Bind(ana).Receive(std::move(held.front().bytes));
+    auto moving = assigned->latest;
+    moving.place.x = 200;
+    moving.tick = 1100;
+    guest.Movement().Sample(world, moving);
+    guest.UpdateAt(now);
+    auto packet = guest.Outgoing();
+    REQUIRE(packet.size() == 1);
+    CHECK_FALSE(packet.front().reliable);
+    host.Bind(ben).Receive(packet.front().bytes);
+    now = 1160;
+    Frames(2);
+    CHECK(host.Movement().Playback() > 950);
+    CHECK(home.positions.at(guard.actor).x == Approx(static_cast<float>(host.Movement().Playback() - 900)));
+    host.Leave(ben);
+    host.Bind(ben).Receive(std::move(packet.front().bytes));
+    Frames(2);
+    const auto* after = host.Movement().Current(guard.actor);
+    REQUIRE(after);
+    CHECK(after->resting);
+    CHECK(after->writer == ana);
+    CHECK(after->latest.place == moving.place);
+    CHECK(home.positions.at(guard.actor) == moving.place);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "The controller is resolved again after the renderer changes during placement",
+                 "[copy-step][lifetime]")
+{
+    auto sample = Start();
+    const auto old = awayActors.actors.at(guard.actor).key;
+    away.beforeWrite = [&] { awayActors.Rebuild(guard.actor); };
+    sample.tick = 1400;
+    sample.place.x = 800;
+    host.Movement().Change({MotionChange::Teleport, sample});
+    Frames(2);
+    CHECK(away.positions.at(guard.actor).x == 0);
+    guest.Actors().Changed(old);
+    Frames(8);
+    CHECK(away.positions.at(guard.actor).x == 800);
+    host.Actors().RetireNpc(guard);
+    Frames(2);
+    CHECK_FALSE(guest.Movement().Current(guard.actor));
+    CHECK_FALSE(awayActors.actors.contains(guard.actor));
+}

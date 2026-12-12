@@ -1,4 +1,6 @@
-"""The two copy folders' checks (docs/design/ownership.md): rule 1's count and rule 2's names."""
+"""Copy simulation checks. Port coverage is tested with the other layer rules."""
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -6,7 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_copy_flag  # noqa: E402
-import check_layout  # noqa: E402
 
 
 def tree(files):
@@ -18,24 +19,18 @@ def tree(files):
     return directory
 
 
-class SameName(unittest.TestCase):
-    def test_a_decision_with_no_file_that_does_it_is_found(self):
-        with tree({"sync/copy/AiState.h": "", "sync/copy/Hits.h": "", "sync/copy/hits_tests.cpp": "",
-                   "hooks/Copy/AiState.cpp": "", "hooks/Copy/Perks.cpp": ""}) as code:
-            self.assertEqual(check_layout.undone_decisions(Path(code)), ["Hits"])
-
-    def test_a_folder_is_one_topic_named_by_the_folder(self):
-        with tree({"sync/copy/Holds/HostHolds.cpp": "", "sync/copy/Holds/Hold.h": "",
-                   "sync/copy/KillMoves/KillMoves.h": "", "hooks/Copy/Holds.cpp": ""}) as code:
-            self.assertEqual(check_layout.undone_decisions(Path(code)), ["KillMoves"])
-
-    def test_an_engine_only_topic_and_a_test_are_fine(self):
-        with tree({"sync/copy/AiState.h": "", "sync/copy/ai_state_tests.cpp": "", "hooks/Copy/AiState.cpp": "",
-                   "hooks/Copy/Perks.cpp": ""}) as code:
-            self.assertEqual(check_layout.undone_decisions(Path(code)), [])
-
-
 class FeaturesNeverMentionCopies(unittest.TestCase):
+    def test_legacy_headroom_cannot_hide_a_sync_side_check(self):
+        line = "if (actor.IsCopy()) return;\n"
+        with tree({"Code/hooks/Old.cpp": line, "Code/sync/core/Proof.h": line,
+                   "Code/sync/copy/Actor.cpp": line}) as root:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(check_copy_flag.main(Path(root)), 0)
+                rule = Path(root) / "Code/sync/inventory/rules/Take.cpp"
+                rule.parent.mkdir(parents=True)
+                rule.write_text(line)
+                self.assertEqual(check_copy_flag.main(Path(root)), 1)
+
     def test_a_feature_naming_a_side_is_counted_and_the_copy_places_are_not(self):
         line = "if (m_bridge.Copy(aFormId)) Use(CopyActor{}); // a CopyRef in a comment\n"
         with tree({"Code/sync/combat/A.cpp": line, "Code/sync/copy/B.h": line, "Code/sync/core/C.cpp": line,

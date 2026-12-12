@@ -1,0 +1,65 @@
+#pragma once
+#include <atomic>
+#include <copy/CopyPort.h>
+#include <copy/rules/Representation.h>
+#include <core/Posted.h>
+#include <memory>
+#include <set>
+#include <span>
+
+struct NotifyMessage;
+namespace Coop
+{
+class Session;
+class Copies
+{
+  public:
+    Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort);
+    void Report(ActorReport aReport, const Tracking& aTracking = {});
+    void RetireNpc(ActorLife aBody);
+
+    // Callback threads use one pinned view and post the registration they observed.
+    [[nodiscard]] std::shared_ptr<const CopyView> Status() const
+    {
+        return m_published.load();
+    }
+    [[nodiscard]] bool Allow(const ActorKey& aActor, bool aNpc, Activity aActivity) const;
+    void Changed(const ActorKey& aPrevious, std::optional<ActorKey> aReplacement = {});
+
+  private:
+    friend class Game;
+    void Unpublish()
+    {
+        m_published.store(nullptr);
+    }
+    template <class Present> void Play(const Present& aPresent) const
+    {
+        for (const auto& [id, row] : m_view.actors)
+            if (row.binding && AllowActivity(&m_view, *row.binding, !row.record.player, Activity::Render))
+                aPresent(PlaybackActor(*row.binding));
+    }
+    void OnNotice(const NotifyMessage& aNotice);
+    void Update();
+    void BetweenFrames(std::span<const ActorLife> aRetained);
+    void Publish();
+    void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding);
+
+    struct Result
+    {
+        ActorLife body;
+        BuildStep attempted{};
+        std::optional<NativeActor> after;
+        std::optional<ActorKey> before;
+    };
+    Session& m_session;
+    CopyPort* m_pPort;
+    CopyView m_view;
+    std::atomic<std::shared_ptr<const CopyView>> m_published;
+    Posted<RegistrationChange> m_changes;
+    std::map<SubjectId, ActorKey> m_blockedRemoval;
+    std::set<SubjectId> m_pending;
+    std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;
+    std::vector<Result> m_results;
+    bool m_dirty{true};
+};
+} // namespace Coop

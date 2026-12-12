@@ -8,6 +8,7 @@
 
 #ifdef _WIN32
 #include <winsock2.h>
+#include <ws2tcpip.h>
 using SocketLength = int;
 #else
 #include <netinet/in.h>
@@ -17,6 +18,22 @@ using SocketLength = socklen_t;
 
 namespace Net
 {
+uint16_t BoundPort(ENetSocket aSocket, ENetAddressType aType) noexcept
+{
+    // enet6's address helper can pass an uninitialized length. Ask the system with the exact size.
+    const auto port = [aSocket](auto aAddress) -> uint16_t {
+        SocketLength length = sizeof(aAddress);
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the socket API takes sockaddr
+        if (getsockname(aSocket, reinterpret_cast<sockaddr*>(&aAddress), &length) != 0 || length != static_cast<SocketLength>(sizeof(aAddress)))
+            return 0;
+        if constexpr (requires { aAddress.sin_port; })
+            return ntohs(aAddress.sin_port);
+        else
+            return ntohs(aAddress.sin6_port);
+    };
+    return aType == ENET_ADDRESS_TYPE_IPV4 ? port(sockaddr_in{}) : port(sockaddr_in6{});
+}
+
 LoopbackPort::LoopbackPort() noexcept
 {
     ENetInterface::Acquire();
@@ -40,20 +57,23 @@ bool LoopbackPort::Open() noexcept
     ENetAddress address{};
     enet_address_build_loopback(&address, ENET_ADDRESS_TYPE_IPV4);
     address.port = 0;
-    // The port bound, from the system: enet6's enet_socket_get_address fails for an IPv4 socket on Windows.
-    sockaddr_in bound{};
-    SocketLength length = sizeof(bound);
-    const char* pFailed = enet_socket_bind(m_socket, &address) < 0                                          ? "bind"
-                          : getsockname(m_socket, reinterpret_cast<sockaddr*>(&bound), &length) != 0        ? "getsockname" // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast): the socket API
-                          : enet_socket_set_option(m_socket, ENET_SOCKOPT_NONBLOCK, 1) < 0                  ? "nonblock"
-                                                                                                            : nullptr;
+    const char* pFailed = nullptr;
+    if (enet_socket_bind(m_socket, &address) < 0)
+        pFailed = "bind";
+    else
+    {
+        m_port = BoundPort(m_socket, ENET_ADDRESS_TYPE_IPV4);
+        if (!m_port)
+            pFailed = "getsockname";
+        else if (enet_socket_set_option(m_socket, ENET_SOCKOPT_NONBLOCK, 1) < 0)
+            pFailed = "nonblock";
+    }
     if (pFailed)
     {
         spdlog::error("LoopbackPort: {} failed", pFailed);
         Close();
         return false;
     }
-    m_port = ntohs(bound.sin_port);
     return true;
 }
 

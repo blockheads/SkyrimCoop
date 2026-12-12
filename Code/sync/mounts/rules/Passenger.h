@@ -1,0 +1,14 @@
+#pragma once
+#include <mounts/MountTypes.h>
+
+namespace Coop
+{
+[[nodiscard]] bool MatchesNodes(WorldId aWorld, ActorLife aRider, ActorLife aHorse, const MountNodes& aNodes);
+[[nodiscard]] bool Installed(const SeatView& aView);
+[[nodiscard]] std::vector<Seat> Seats(const Horse& aHorse);
+[[nodiscard]] std::optional<SeatOutcome> ResolveSeat(const Boarding& aAttempt, const SeatView& aSeen);
+[[nodiscard]] bool HoldsSlot(const Seat& aSeat, const Interaction& aLink);
+[[nodiscard]] bool ReadyToBoard(WorldId aWorld, ActorLife aRider, const Horse& aHorse, const SeatView& aView);
+[[nodiscard]] SeatStep DecidePassengerSeat(const Seat& aSeat, const SeatView& aView, std::optional<uint64_t> aPlayback,
+                                           const Saddle* apLastAttempt);
+} // namespace Coop

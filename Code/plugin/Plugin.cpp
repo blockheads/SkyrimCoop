@@ -1,40 +1,30 @@
-#include <Plugin.h>
 #include <Breadcrumbs.h>
-#include <VersionDb.h>
-
-#include <deque>
-#include <Hooks/FunctionHook.h>
-
-
-#include <SkyrimEngine.h>
-#include <core/World.h>
-#include <PluginPaths.h>
+#include <CrashHandler.h>
 #include <Diagnostics/Folders.h>
 #include <Diagnostics/LogRing.h>
+#include <HeapHistory.h>
+#include <Hooks/Diagnostics.h>
+#include <Hooks/FunctionHook.h>
+#include <Hooks/Initializer.h>
+#include <Intercepts/Frames.h>
+#include <NvidiaUtil.h>
+#include <Play/Runtime.h>
+#include <Plugin.h>
+#include <PluginPaths.h>
+#include <Startup.h>
+#include <VersionDb.h>
+#include <core/Profile.h>
+#include <deque>
+#include <spdlog/sinks/rotating_file_sink.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
+#include <spdlog/spdlog.h>
 #if COOP_TEST_HARNESS
 #include <TestHarness/TestHarness.h>
 #endif
 
-#include <spdlog/spdlog.h>
-#include <spdlog/sinks/rotating_file_sink.h>
-#include <spdlog/sinks/stdout_color_sinks.h>
-
-#include <RenderSystemD3D11.h>
-#include <Ui/UiService.h>
-
-
-#include <NvidiaUtil.h>
-#include <Hooks/Initializer.h>
-#include <Bridges/BridgeTrail.h>
-#include <Hooks/Diagnostics.h>
-#include <Hooks/UiCallbacks.h>
-#include <CrashHandler.h>
-#include <HeapHistory.h>
-#include <Ui/UiInput.h>
-
 Plugin::Plugin()
 {
-    // Set console code page to UTF-8 so console known how to interpret string data
+    // Show UTF-8 names correctly in the console.
     SetConsoleOutputCP(CP_UTF8);
 
     const auto logPath = PluginPaths::GetDirectory() / "logs";
@@ -78,9 +68,6 @@ Plugin::~Plugin() = default;
 
 void Plugin::Start()
 {
-    CreateWorld();
-    World::Get().ctx().emplace<RenderSystemD3D11>(World::Get().ctx().at<UiService>());
-
     // TODO: Figure out a way to un-blacklist NvCamera64.dll (see DllBlocklist.cpp). Then this hack can be removed
     if (IsNvidiaOverlayLoaded())
         ApplyNvidiaFix();
@@ -88,34 +75,32 @@ void Plugin::Start()
 
 void Plugin::Update()
 {
-    // Reverting a change that used to be here to disable bUseFaceGenPreprocessedHeads==true (which is
-    // the default) handling. Extensive testing over months by multiple parties showed that enabling
-    // the flag introduces no issues WITH PROPERLY GENERATED CHARACTERS (in-game character generation
-    // or showracemenu). The shortcut of  "coc riverwood" from the main menu skips proper character generation.
-    //
-    // Plus, having it on  has some benefits like helping with neck seams. Comment to avoid revisiting.
-    //
-    // There are still some issues to track down, like hair color and maybe face tint not syncing correctly,
-    // but they are unrelated and unchanged by this flag.
-    //
-
     // Make sure the window stays active
     POINTER_SKYRIMSE(uint32_t, bAlwaysActive, 380768);
 
     *bAlwaysActive = 1;
 
-    // Not World::Get(): its thread check (World.cpp) counts this thread from inside the update.
-    entt::locator<World>::value().Update();
+    PROFILE_FRAME();
+#if COOP_TEST_HARNESS
+    TestHarness::Update();
+#endif
+    Profile::PlotFrame();
 }
 
 namespace
 {
-RenderSystemD3D11* s_pRenderer = nullptr;
+void BetweenFrames()
+{
+    CrashHandler::OnMainLoopTick();
+#if COOP_TEST_HARNESS
+    TestHarness::Poll();
+#endif
+}
 
-// What our hooks and bridges call of the plugin's (its diagnostics, its UI): set before any hook is installed.
 void ConnectHooks() noexcept
 {
-    BridgeTrail::SetRecorder(&Breadcrumbs::Record);
+    Coop::Runtime::ConnectHooks();
+    Hooks::SetFrameCallbacks(&BetweenFrames, [] { g_plugin->Update(); });
     HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,
                           .SetHangDiagnostic = &CrashHandler::SetHangDiagnostic,
                           .SetSpinLockWait = &CrashHandler::SetSpinLockWait},
@@ -129,16 +114,6 @@ void ConnectHooks() noexcept
                           .GuardedSize = &HeapHistory::GuardedSize,
                           .GuardFree = &HeapHistory::GuardFree,
                           .Explain = &HeapHistory::Explain});
-    UiCallbacks::Set({.AttachRenderer = [](IDXGISwapChain* apSwapChain, bool aArrangeWindows) -> bool
-                      {
-                          s_pRenderer = World::Get().ctx().find<RenderSystemD3D11>();
-                          if (s_pRenderer)
-                              s_pRenderer->OnDeviceCreation(apSwapChain, aArrangeWindows);
-                          return s_pRenderer != nullptr;
-                      },
-                      .Render = [] { s_pRenderer->OnRender(); },
-                      .CursorDisplay = [] { s_pRenderer->OnCursorDisplay(); },
-                      .TakeInput = &UiInput::Take});
 }
 
 // SKYRIMCOOP_PROBE=13408,36559: engine functions (Address Library IDs) whose calls leave crash

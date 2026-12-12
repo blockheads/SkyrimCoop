@@ -260,7 +260,18 @@ void Reload()
     s_realMainLoop = nullptr;
 
     Log("Unloading the old client");
-    s_client.Unload();
+    if (!s_client.Unload())
+    {
+        // The old client still owns a physics body. Keep its hooks alive while it finishes cleanup.
+        FreeLibrary(next.Module);
+        --s_generation;
+        s_lastError = "a carried object is still being released";
+        Log(std::format("Refused: {}", s_lastError));
+        if (!HookOutermost())
+            Log(std::format("Fatal: {}", s_lastError));
+        RemoveVectoredExceptionHandler(cCrashLogger);
+        return;
+    }
     s_client = next;
     s_lastError.clear();
     Log("Starting the new client");

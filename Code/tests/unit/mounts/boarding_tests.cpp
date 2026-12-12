@@ -1,0 +1,158 @@
+#include <catch2/catch.hpp>
+#include <mounts/rules/Boarding.h>
+#include <mounts/rules/Dismount.h>
+#include <mounts/rules/Passenger.h>
+#include <party/rules/Activities.h>
+
+using namespace Coop;
+namespace
+{
+constexpr ActorLife horse{SubjectId{1}, LifeId{2}}, rider{SubjectId{3}, LifeId{4}}, driver{SubjectId{5}, LifeId{6}};
+constexpr PlayerId ana{1}, ben{2};
+constexpr ActionId ride{7}, permission{11};
+constexpr Boarding offer{permission, ride, horse, rider, ben, 8};
+constexpr RidePress press{horse, rider, ride, 8};
+constexpr ActorFacts mount{horse, ana, false, true};
+constexpr ActorFacts player{rider, ben, true, true};
+} // namespace
+
+TEST_CASE("An empty period cannot become permission to board a later ride", "[mounts][holds]")
+{
+    Horse free{horse, ride};
+    auto use = mount;
+    auto guest = player;
+    CHECK(DecideBoard(&free, use, guest, ben, press, nullptr) == Board::Drive);
+    CHECK(DecideBoard(nullptr, use, guest, ben, press, nullptr) == Board::Refuse);
+    CHECK(DecideBoard(&free, use, guest, ana, press, nullptr) == Board::Refuse);
+    guest.use = Claim{Role::Boarding, permission};
+    CHECK(DecideBoard(&free, use, guest, ben, press, &offer) == Board::Refuse);
+    auto fresh = press;
+    ++fresh.number;
+    CHECK(DecideBoard(&free, use, guest, ben, fresh, &offer) == Board::ReplaceOfferAndDrive);
+    guest.use = Claim{Role::Passenger, permission};
+    CHECK(DecideBoard(&free, use, guest, ben, fresh, &offer) == Board::Refuse);
+    guest.use.reset();
+    free.state = Driven{{ana, driver, 1}};
+    free.ride = ActionId{15};
+    use.use = Claim{Role::Ridden, free.ride};
+    CHECK(DecideBoard(&free, use, guest, ben, press, nullptr) == Board::Refuse);
+    fresh.rideSeen = free.ride;
+    CHECK(DecideBoard(&free, use, guest, ben, fresh, nullptr) == Board::Join);
+    guest.alive = false;
+    CHECK(DecideBoard(&free, use, guest, ben, fresh, nullptr) == Board::Refuse);
+    CHECK_FALSE(CanStartTogether(player, player));
+}
+
+TEST_CASE("Seat permission and its result belong to one driver, rider and press", "[mounts][passengers]")
+{
+    Horse driven{horse, ride, Driven{{ana, driver, 1}}};
+    SeatView seen;
+    REQUIRE(CanUseOffer(offer, &press, &driven, rider, seen));
+    seen.link = Interaction{WorldId{5}, rider, horse, 99, 8, permission};
+    CHECK_FALSE(CanUseOffer(offer, &press, &driven, rider, seen));
+    seen.pending = true;
+    CHECK_FALSE(ResolveSeat(offer, seen));
+    seen.pending = false;
+    seen.nodes = MountNodes{{WorldId{5}, rider, 1, 2, 3, 4}, {WorldId{5}, horse, 4, 5, 6, 7}};
+    seen.nativeStarted = true;
+    seen.sitState = 3;
+    seen.controller = Saddle{*seen.link, *seen.nodes};
+    CHECK(ResolveSeat(offer, seen) == SeatOutcome::Refused);
+    seen.graph = seen.controller;
+    CHECK(ResolveSeat(offer, seen) == SeatOutcome::Seated);
+    ++seen.nodes->horse.model;
+    CHECK(ResolveSeat(offer, seen) == SeatOutcome::Refused);
+
+    auto guest = player;
+    guest.use = Claim{Role::Boarding, permission};
+    const BoardingResult result{horse, rider, permission, SeatOutcome::Seated, 25};
+    CHECK(ResolveBoarding(ana, offer, driven, guest, result) == Resolution::Ignore);
+    CHECK(ResolveBoarding(ben, offer, driven, guest, result) == Resolution::Confirm);
+    driven.ride = ActionId{30};
+    CHECK(ResolveBoarding(ben, offer, driven, guest, result) == Resolution::Cancel);
+    guest.use = Claim{Role::Boarding, ActionId{21}};
+    CHECK(ResolveBoarding(ben, offer, driven, guest, result) == Resolution::Ignore);
+}
+
+TEST_CASE("A refused get-on cannot end another interaction even on the same horse", "[mounts][one-rider]")
+{
+    const Interaction original{WorldId{9}, rider, horse, 44, 8};
+    SeatView seen;
+    seen.link = original;
+    seen.transition = true;
+    CHECK(DecideRefusedRide(press, original, seen, false) == RefusedStep::EndPair);
+    CHECK(DecideRefusedRide(press, original, seen, true) == RefusedStep::Wait);
+    seen.transition = false;
+    CHECK(DecideRefusedRide(press, original, seen, true) == RefusedStep::Stop);
+    ++seen.link->serial;
+    CHECK(DecideRefusedRide(press, original, seen, true) == RefusedStep::Done);
+    ++seen.link->press;
+    CHECK(DecideRefusedRide(press, {}, seen, false) == RefusedStep::Done);
+}
+
+TEST_CASE("A rider can end only their part of the same ride", "[mounts][passengers]")
+{
+    const Horse driven{horse, ride, Driven{{ana, driver, 1}, 20, {{ben, Passenger{rider, permission, 30}}}}};
+    const RideEnd off{horse, rider, permission};
+    const RideEnd stop{horse, driver, ride};
+    CHECK(DecideRideEnd(ben, driven, off) == RideExit::RemovePassenger);
+    CHECK(DecideRideEnd(ana, driven, off) == RideExit::Ignore);
+    CHECK(DecideRideEnd(ben, driven, stop) == RideExit::Ignore);
+    CHECK(DecideRideEnd(ana, driven, stop) == RideExit::EndRide);
+    CHECK(DecideRideEnd(ben, driven, {horse, rider, ActionId{73}}) == RideExit::Ignore);
+    CHECK(DecideRideEnd(ana, {horse, ride, Starting{{ana, driver, 1}}}, stop) == RideExit::EndRide);
+}
+
+TEST_CASE("A rebuild drops old bindings, an exit keeps the link, and another link is left untouched",
+          "[mounts][passengers][lifetime]")
+{
+    const WorldId world{1};
+    const MountNodes nodes{{world, rider, 1, 2, 3, 4}, {world, horse, 4, 5, 6, 7}};
+    const Interaction link{world, rider, horse, 99, 8, permission};
+    const RideLink record{link, permission, Saddle{link, nodes}};
+    SeatView seen;
+    seen.link = link;
+    seen.nodes = nodes;
+    const SeatAttempt boarding{offer, OfferPhase::Installing};
+    const auto keep = DecideCleanup(record, seen, nullptr, {}, boarding);
+    CHECK(keep.step == LinkStep::Keep);
+    CHECK_FALSE(keep.releaseBindings);
+    ++seen.nodes->horse.model;
+    const auto changed = DecideCleanup(record, seen, nullptr, {}, boarding);
+    CHECK(changed.step == LinkStep::Keep);
+    CHECK(changed.releaseBindings);
+    seen.exitPlaying = true;
+    CHECK(DecideCleanup(record, seen, nullptr, {}, {}).step == LinkStep::WaitForExit);
+    seen.exitPlaying = false;
+    CHECK(DecideCleanup(record, seen, nullptr, {}, {}).step == LinkStep::Stop);
+    ++seen.link->serial;
+    CHECK(DecideCleanup(record, seen, nullptr, {}, {}).step == LinkStep::Forget);
+}
+
+TEST_CASE("A driver reports once and gives back a grant received after detach", "[mounts][req:features/mounts:R1]")
+{
+    RideStart start{press};
+    SeatView seen;
+    seen.transition = true;
+    start.phase = DetachDriver(start.phase);
+    CHECK_FALSE(ResolveDriver(start, seen));
+    start.grant = permission;
+    CHECK(ResolveDriver(start, seen) == SeatOutcome::Refused);
+
+    start.phase = DriverPhase::Starting;
+    CHECK_FALSE(ResolveDriver(start, seen));
+    seen.transition = false;
+    seen.sitState = 3;
+    const WorldId world{9};
+    start.link = seen.link = Interaction{world, rider, horse, 44, press.number};
+    seen.nodes = MountNodes{{world, rider, 1, 2, 3, 4}, {world, horse, 4, 5, 6, 7}};
+    seen.controller = seen.graph = Saddle{*seen.link, *seen.nodes};
+    CHECK(ResolveDriver(start, seen) == SeatOutcome::Seated);
+    ++seen.link->serial;
+    CHECK(ResolveDriver(start, seen) == SeatOutcome::Refused);
+    start.phase = DriverPhase::Reported;
+    CHECK_FALSE(ResolveDriver(start, seen));
+    CHECK(DetachDriver(start.phase) == DriverPhase::Refused);
+    CHECK(DetachDriver(DriverPhase::EndingPair) == DriverPhase::EndingPair);
+    CHECK(RefuseDriver(DriverPhase::EndingPair) == DriverPhase::EndingPair);
+}

@@ -1,0 +1,109 @@
+#include <algorithm>
+#include <mounts/Mounts.h>
+#include <mounts/rules/Dismount.h>
+#include <mounts/rules/Passenger.h>
+
+namespace Coop
+{
+void Mounts::Track(const SeatView& aView, ActionId aAction, const std::optional<Saddle>& aAttempt)
+{
+    // Detach can run inside quick seating. Either binding may survive the native interaction.
+    for (const auto& binding : {aView.controller, aView.graph})
+        if (binding && binding->link.action == aAction && binding->link != aView.link)
+        {
+            RideLink orphan{binding->link, aAction, binding};
+            Release(orphan);
+            if (aView.controller == aView.graph)
+                break;
+        }
+    if (!aView.link)
+        return;
+    const auto& link = *aView.link;
+    if (link.action != ActionId{} && link.action != aAction)
+        return;
+    auto& record = m_links[link.rider.actor];
+    if (record.link != link)
+    {
+        Release(record);
+        record = RideLink{link, aAction};
+    }
+    record.action = aAction;
+    if (aView.controller && aView.controller->link == link)
+        record.installed = aView.controller;
+    else if (aView.graph && aView.graph->link == link)
+        record.installed = aView.graph;
+
+    if (aAttempt && aAttempt->link == link)
+        record.lastAttempt = aAttempt;
+    if (!record.lastAttempt || aView.pending)
+        return;
+    if (Installed(aView))
+        record.lastAttempt.reset();
+    else if (record.installed == record.lastAttempt)
+        Release(record);
+}
+
+void Mounts::Release(RideLink& aRecord)
+{
+    if (!aRecord.installed)
+        return;
+    const auto seat = *aRecord.installed;
+    aRecord.installed.reset();
+    m_pPort->UnbindGraph(seat);
+    m_pPort->ReleaseController(seat);
+    if (m_pPort->Readers(seat))
+        m_readers.push_back(seat);
+}
+
+bool Mounts::Blocked(ActorLife aBody) const
+{
+    return std::ranges::any_of(
+        m_readers, [aBody](const Saddle& aSeat) { return aSeat.link.rider == aBody || aSeat.link.horse == aBody; });
+}
+
+void Mounts::Clean()
+{
+    std::erase_if(m_readers, [this](const Saddle& aSeat) { return !m_pPort->Readers(aSeat); });
+    m_retained.clear();
+    for (auto it = m_links.begin(); it != m_links.end();)
+    {
+        auto& record = it->second;
+        const auto& link = record.link;
+        const auto seen = m_pPort->Observe(link.world, link.rider, link.horse);
+        const auto plan = DecideCleanup(record, seen, Current(link.horse.actor), m_start, m_attempt);
+        if (plan.releaseBindings)
+            Release(record);
+        if (plan.step == LinkStep::Stop && !record.ending && !Blocked(link.rider))
+        {
+            record.ending = true;
+            m_pPort->StopRiding(link);
+        }
+        if (plan.step == LinkStep::Forget ||
+            (record.ending && m_pPort->Observe(link.world, link.rider, link.horse).link != link))
+        {
+            it = m_links.erase(it);
+            continue;
+        }
+        if (plan.step != LinkStep::Keep)
+        {
+            m_retained.push_back(link.rider);
+            m_retained.push_back(link.horse);
+        }
+        ++it;
+    }
+}
+
+void Mounts::Shutdown()
+{
+    if (!m_pPort)
+        return;
+    for (auto& [id, record] : m_links)
+        Release(record);
+    m_pPort->DrainReaders();
+    for (const auto& [id, record] : m_links)
+        if (!record.ending)
+            m_pPort->StopRiding(record.link);
+    m_links.clear();
+    m_readers.clear();
+}
+} // namespace Coop

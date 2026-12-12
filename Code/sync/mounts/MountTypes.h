@@ -1,0 +1,133 @@
+#pragma once
+#include <Values/Riding.h>
+#include <core/ActorTypes.h>
+
+namespace Coop
+{
+enum class Board : uint8_t
+{
+    Refuse,
+    Drive,
+    ReplaceOfferAndDrive,
+    Join
+};
+enum class Resolution : uint8_t
+{
+    Ignore,
+    Cancel,
+    Confirm
+};
+enum class RefusedStep : uint8_t
+{
+    Wait,
+    EndPair,
+    Stop,
+    Done
+};
+enum class SeatStep : uint8_t
+{
+    Wait,
+    Link,
+    Seat,
+    Done
+};
+struct DriveChange
+{
+    ActorLife horse;
+    ActorLife driver;
+    bool begin{};
+    std::optional<ActorSample> last;
+};
+
+// The native interaction survives a renderer rebuild. Its controller and graph bindings do not.
+struct Interaction
+{
+    WorldId world{};
+    ActorLife rider;
+    ActorLife horse;
+    uint64_t serial{};
+    uint64_t press{};
+    ActionId action{};
+    bool operator==(const Interaction&) const = default;
+};
+struct MountNodes
+{
+    ActorKey rider;
+    ActorKey horse;
+    bool operator==(const MountNodes&) const = default;
+};
+struct Saddle
+{
+    Interaction link;
+    MountNodes nodes;
+    bool operator==(const Saddle&) const = default;
+};
+enum class DriverPhase : uint8_t
+{
+    Starting,
+    Detached,
+    Reported,
+    Refused,
+    EndingPair
+};
+enum class OfferPhase : uint8_t
+{
+    Waiting,
+    Installing,
+    Reported
+};
+struct RideStart
+{
+    RidePress press;
+    std::optional<Interaction> link;
+    ActionId grant{};
+    DriverPhase phase{DriverPhase::Starting};
+};
+struct SeatAttempt
+{
+    Boarding offer;
+    OfferPhase phase{OfferPhase::Waiting};
+    bool cancelled{};
+};
+struct RideLink
+{
+    Interaction link;
+    ActionId action{};
+    std::optional<Saddle> installed;
+    std::optional<Saddle> lastAttempt;
+    bool ending{};
+};
+struct Detach
+{
+    Interaction link;
+    std::optional<ActorSample> last;
+};
+struct SeatView
+{
+    std::optional<MountNodes> nodes;
+    std::optional<Interaction> link;
+    std::optional<Interaction> slot;
+    std::optional<Saddle> controller;
+    std::optional<Saddle> graph;
+    bool pending{};
+    bool nativeStarted{};
+    bool transition{};
+    bool mounted{};
+    int sitState{};
+    bool seatedPose{};
+    bool exitPlaying{};
+    bool steering{};
+    uint64_t tick{};
+};
+struct Seat
+{
+    ActorLife horse;
+    ActorLife rider;
+    ActorLife driver;
+    ActionId ride{};
+    ActionId action{};
+    uint64_t tick{};
+    uint64_t driverPress{};
+    bool operator==(const Seat&) const = default;
+};
+} // namespace Coop

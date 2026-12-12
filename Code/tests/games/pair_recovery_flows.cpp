@@ -1,0 +1,118 @@
+#include <fake/PairGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(PairGames, "The clip can still queue its kill after both visible halves have exited",
+                 "[combat][kill-move][pair-hold][req:features/kill-moves:E6]")
+{
+    const auto active = Begin(guest, Swing());
+    auto& kills = guest.game.Kills();
+    kills.Ended(active);
+    Frame();
+    REQUIRE_FALSE(guest.native.At(guard).instance);
+    CHECK(guest.native.At(guard).clipDeath);
+    const auto queued = guest.Queue(active, Origin::EndKill);
+    Frame(5);
+    REQUIRE(guest.native.At(guard).clipDeath);
+    REQUIRE(host.Kills().Protected(guard));
+    SECTION("The queued task executes")
+    {
+        guest.Execute(queued);
+        Frame(6);
+        CHECK(Dead(guard));
+        CHECK(guest.native.awards.size() == 1);
+    }
+    SECTION("The queued task is cancelled")
+    {
+        kills.Cancelled({world, queued.task.task});
+        Frame(6);
+        CHECK_FALSE(Dead(guard));
+        CHECK(guest.native.awards.empty());
+    }
+    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(guest.native.At(guard).clipDeath);
+}
+
+TEST_CASE_METHOD(PairGames, "Ordinary motion cannot displace a playing pair, and resumes on release",
+                 "[kill-move][copy-step][replay][req:features/kill-moves:E4]")
+{
+    host.Movement().Change({MotionChange::Start, {guard, {}, 850, {hall, 42}}});
+    Frame(4);
+    REQUIRE(observer.playback.positions.at(guard.actor).x == 42);
+    const auto active = Begin(guest, Swing());
+    REQUIRE(observer.native.At(guard).instance);
+    const auto mark = guest.native.At(guard).place;
+    REQUIRE(observer.playback.positions.at(guard.actor) == mark);
+    auto sample = host.Movement().Current(guard.actor)->latest;
+    sample.place.x = 60;
+    sample.tick = 930;
+    host.Movement().Change({MotionChange::Rest, sample});
+    Frame(5);
+    CHECK(observer.playback.positions.at(guard.actor) == mark);
+    guest.game.Kills().Ended(active);
+    Frame(6);
+    CHECK_FALSE(observer.native.At(guard).instance);
+    CHECK(observer.playback.positions.at(guard.actor).x == 60);
+}
+
+TEST_CASE_METHOD(PairGames, "An NPC starter keeps its original credit without awarding the host player",
+                 "[kill-move][combat][pair-hold][req:party/each-players-own:R5]")
+{
+    const auto active = Begin(home, Swing(guard, bay));
+    const auto job = home.Queue(active);
+    CHECK(job.credit == guard);
+    home.Execute(job);
+    host.Kills().Ended(active);
+    Frame(8);
+    CHECK(Dead(bay));
+    CHECK(host.Movement().Current(bay.actor)->writer == ana);
+    CHECK(home.native.awards.empty());
+    CHECK(observer.native.awards.empty());
+    CHECK(guest.native.awards.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "A failed victim replay still receives the confirmed death and fall exactly once",
+                 "[kill-move][replay][friendly-fire][req:features/kill-moves:R3]")
+{
+    observer.native.blocked = true;
+    observer.native.otherSweep = true;
+    const auto active = Begin(guest, Swing(second, third));
+    REQUIRE(observer.native.calls.size() == 1);
+    REQUIRE_FALSE(observer.native.At(third).instance);
+    REQUIRE(observer.native.restrictions == 0);
+    const auto done = guest.Execute(guest.Queue(active));
+    Frame(4);
+    REQUIRE(Dead(third));
+    REQUIRE(observer.native.deaths.size() == 1);
+    CHECK(observer.native.At(third).place == done.place);
+    CHECK(observer.native.At(third).controls == 31);
+    CHECK(observer.native.At(third).camera == 2);
+    guest.game.Kills().Ended(active);
+    Frame(6);
+    CHECK(observer.native.deaths.size() == 1);
+    CHECK(guest.native.awards.empty());
+    CHECK_FALSE(observer.game.Kills().Protected(third));
+}
+
+TEST_CASE_METHOD(PairGames, "Recovery leaves a new animation started during the first restore in control",
+                 "[kill-move][pair-hold][req:features/kill-moves:R1]")
+{
+    const auto active = Begin(guest, Swing());
+    auto replacement = active.instance;
+    replacement.id = InstanceId{0x222};
+    guest.native.restored = [&](ActorLife aActor) {
+        if (aActor == second)
+        {
+            auto& other = guest.native.At(guard);
+            other.instance = replacement;
+            other.camera = 91;
+            other.controls = 3;
+        }
+    };
+    guest.game.Kills().Ended(active);
+    Frame(4);
+    const auto& other = guest.native.At(guard);
+    REQUIRE(other.instance == replacement);
+    CHECK(other.camera == 91);
+    CHECK(other.controls == 3);
+}

@@ -1,0 +1,325 @@
+#include <Forms/TESObjectCELL.h>
+#include <Functions/Actor.h>
+#include <Havok/bhkCollision.h>
+#include <Interface/CrosshairPickData.h>
+#include <NetImmerse/NiNode.h>
+#include <PlayerCharacter.h>
+#include <RTTI.h>
+#include <RuntimeVersion.h>
+#include <TES.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Inventory/Stacks.h>
+
+namespace Coop::Native
+{
+bool InWorld()
+{
+    auto* player = PlayerCharacter::Get();
+    return player && player->parentCell && player->parentCell->formID && player->GetNiNode();
+}
+
+std::string LoadOrder()
+{
+    auto* manager = ModManager::Get();
+    if (!manager)
+        return {};
+    std::string order;
+    for (const auto* mod : manager->mods)
+        if (mod && mod->IsLoaded())
+            order += std::format("{}:{}:{}\n", mod->IsLite(), mod->GetId(), mod->filename);
+    if (!order.empty())
+        order += SkyrimRuntime::Name;
+    return order;
+}
+
+namespace
+{
+bool ItemBase(const TESForm* apBase)
+{
+    if (!apBase || apBase->IsTemporary())
+        return false;
+    switch (apBase->formType)
+    {
+    case FormType::Scroll:
+    case FormType::Armor:
+    case FormType::Book:
+    case FormType::Ingredient:
+    case FormType::Misc:
+    case FormType::Weapon:
+    case FormType::Ammo:
+    case FormType::Key:
+    case FormType::Alchemy:
+    case FormType::SoulGem:
+        return true;
+    default:
+        return false;
+    }
+}
+} // namespace
+
+std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject)
+{
+    if (!apObject || apObject->formType != FormType::Reference || !apObject->formID || apObject->IsTemporary() ||
+        !ItemBase(apObject->baseForm))
+        return {};
+    return SubjectId{apObject->formID};
+}
+
+namespace
+{
+TESObjectREFR* Resolve(SubjectId aId)
+{
+    if (aId == SubjectId{} || aId >= SubjectId{0xff000000})
+        return nullptr;
+    auto* object = Cast<TESObjectREFR>(TESForm::GetById(static_cast<uint32_t>(aId)));
+    return PlacedId(object) == aId ? object : nullptr;
+}
+
+bool Present(const TESObjectREFR& aObject)
+{
+    return !aObject.IsDisabled() && !aObject.IsDeleted();
+}
+
+std::optional<SubjectId> Held()
+{
+    const auto* player = PlayerCharacter::Get();
+    if (player && player->grabMode && player->grabbedObject)
+        if (const auto id = TESObjectREFR::FormIdByHandle(player->grabbedObject))
+            return SubjectId{id};
+    return {};
+}
+} // namespace
+
+std::optional<SubjectId> Target()
+{
+    const auto* pick = CrosshairPickData::Get();
+    if (!pick || !pick->targetHandle)
+        return {};
+    const SubjectId id{TESObjectREFR::FormIdByHandle(pick->targetHandle)};
+    return PlacedId(Resolve(id));
+}
+
+void PlacedItems::HoldAttempted()
+{
+    if (const auto* player = PlayerCharacter::Get(); player && player->grabMode == 1 && player->grabbedObject)
+        ++m_press;
+}
+
+std::optional<NativeGrip> PlacedItems::Hand()
+{
+    // Telekinesis also holds the reference. It blocks pickup, but ReleaseGrab must not end the spell.
+    const auto* player = PlayerCharacter::Get();
+    if (!player || player->grabMode != 1)
+        return {};
+    const auto press = m_press.load();
+    const auto hand = Held();
+    if (!hand || !Resolve(*hand) || m_press.load() != press)
+        return {};
+    return NativeGrip{*hand, press};
+}
+
+namespace
+{
+// This pickup path covers one rigid body. Never move just one part of a compound reference.
+bhkNiCollisionObject* SingleBody(TESObjectREFR* apObject)
+{
+    auto* node = apObject && !apObject->IsDeleted() ? apObject->GetNiNode() : nullptr;
+    if (!node)
+        return nullptr;
+    const auto collisions = CollisionObjectsOf(*node);
+    if (collisions.size() != 1 || !collisions.front()->body->referencedObject)
+        return nullptr;
+    return collisions.front();
+}
+} // namespace
+
+std::optional<Pose> PlacedItems::Position(SubjectId aObject)
+{
+    const auto* collision = SingleBody(Resolve(aObject));
+    if (!collision)
+        return {};
+    const auto* body = collision->body->referencedObject;
+    auto* world = WorldOf(*body);
+    if (!world)
+        return {};
+    const BSReadLockGuard guard(world->worldLock);
+    const auto& p = body->translation;
+    const auto& r = body->rotations[1];
+    const auto q = glm::normalize(glm::quat(r[3], r[0], r[1], r[2]));
+    return Pose{aObject, {}, 0, p[0] * cHavokToGame, p[1] * cHavokToGame, p[2] * cHavokToGame, {q.x, q.y, q.z, q.w}};
+}
+
+BodyAccess PlacedItems::Place(const Pose& aPose, bool aHeld)
+{
+    const auto id = aPose.object;
+    if (Held() == id)
+        return BodyAccess::Busy;
+    if (!aHeld && !Free(id))
+        return BodyAccess::Busy;
+    auto* object = Resolve(id);
+    if (!object)
+        return BodyAccess::Unloaded;
+    if (!Present(*object))
+    {
+        Free(id);
+        return BodyAccess::Absent;
+    }
+    auto* collision = SingleBody(object);
+    if (!collision)
+        return object->GetNiNode() ? BodyAccess::Absent : BodyAccess::Unloaded;
+    const auto* body = collision->body->referencedObject;
+    const auto identity = reinterpret_cast<uintptr_t>(body);
+    if (!WorldOf(*body))
+        return BodyAccess::Busy;
+    if (body->IsDynamic())
+    {
+        if (aHeld)
+            m_pinned[id] = {identity, body->motionType};
+    }
+    else if (!m_pinned.contains(id) || m_pinned.at(id).identity != identity ||
+             body->motionType != hkpRigidBody::kKeyframed)
+        return BodyAccess::Absent;
+
+    // The holder supplies the transform. A stationary remote cup needs support between packets too.
+    const auto& q = aPose.rotation;
+    if (!PlaceBody(*collision->body, {aPose.x, aPose.y, aPose.z}, glm::normalize(glm::quat(q.w, q.x, q.y, q.z)), {}, {},
+                   !aHeld))
+        return BodyAccess::Busy;
+    FollowBody(*collision);
+    return BodyAccess::Placed;
+}
+
+bool PlacedItems::Free(SubjectId aObject)
+{
+    const auto pinned = m_pinned.find(aObject);
+    if (pinned == m_pinned.end())
+        return true;
+    if (auto* collision = SingleBody(Resolve(aObject)))
+    {
+        const auto* body = collision->body->referencedObject;
+        const auto& saved = pinned->second;
+        if (reinterpret_cast<uintptr_t>(body) == saved.identity && body->motionType == hkpRigidBody::kKeyframed &&
+            WorldOf(*body) && !FreeBody(*collision, static_cast<hkpRigidBody::MotionType>(saved.type)))
+            return false;
+    }
+    m_pinned.erase(pinned);
+    return true;
+}
+
+bool PlacedItems::FreeAll(bool aWorldReplaced)
+{
+    if (aWorldReplaced)
+        m_pinned.clear();
+    for (auto it = m_pinned.begin(); it != m_pinned.end();)
+    {
+        const auto id = it->first;
+        ++it;
+        Free(id);
+    }
+    return m_pinned.empty();
+}
+
+void PlacedItems::ReleaseGrip(NativeGrip aGrip)
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || Hand() != aGrip || player->grabMode != 1 || m_press.load() != aGrip.press)
+        return;
+    ENGINE_FUNCTION(releaseGrab, 40553);
+    releaseGrab(player);
+}
+
+LocalObject PlacedItems::Observe(SubjectId aObject)
+{
+    return InspectPlaced(aObject);
+}
+
+LocalObject InspectPlaced(SubjectId aObject)
+{
+    LocalObject seen{Held()};
+    if (auto* object = Resolve(aObject))
+    {
+        seen.inWorld = Present(*object);
+        if (*seen.inWorld)
+        {
+            auto* list = object->GetExtraDataList();
+            seen.leveled = list && list->Contains(ExtraDataType::LeveledItemBase);
+            seen.stack = Stack(*object->baseForm, list);
+        }
+    }
+    return seen;
+}
+
+std::optional<LooseItem> PlacedItems::InspectLoose(SubjectId aObject)
+{
+    const auto seen = Observe(aObject);
+    if (!seen.stack)
+        return {};
+    return LooseItem{.object = aObject, .item = seen.stack->item, .present = true, .count = seen.stack->count};
+}
+
+void PlacedItems::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
+{
+    if (aBase == ItemId{} || aBase >= ItemId{0xff000000} || Held() == aObject)
+        return;
+    auto* base = TESForm::GetById(static_cast<uint32_t>(aBase));
+    auto* object = Resolve(aObject);
+    if (!object || !Present(*object) || ItemId{object->baseForm->formID} != aPrevious || !ItemBase(base))
+        return;
+    const auto* list = object->GetExtraDataList();
+    if (!list || !list->Contains(ExtraDataType::LeveledItemBase))
+        return;
+    // PickLeveledBase 20232 installs the base and marks CHANGE_REFR_BASEOBJECT. Replace the old model too.
+    object->SetBaseForm(base);
+    if (auto* current = Resolve(aObject); current && ItemId{current->baseForm->formID} == aBase)
+    {
+        current->MarkChanged(TESObjectREFR::CHANGE_REFR_BASEOBJECT);
+        if (current->GetNiNode() && Present(*current))
+            current->Reload3D();
+    }
+}
+
+void PlacedItems::RemoveFromWorld(SubjectId aObject)
+{
+    auto* object = Resolve(aObject);
+    if (!object || !Present(*object) || Held() == aObject)
+        return;
+    object->DisableImpl();
+    if (auto* current = Resolve(aObject); current && !current->IsDeleted())
+        current->SetDelete(true);
+}
+
+std::optional<Bag> PlacedItems::ReadStacks(ItemId aBase)
+{
+    if (!InWorld() || ReadingItems())
+        return {};
+    return ReadBag(aBase);
+}
+
+std::optional<int32_t> PlacedItems::Count(const StackKey& aItem)
+{
+    const auto bag = ReadStacks(aItem.base);
+    if (!bag)
+        return {};
+    const auto found = bag->find(aItem);
+    return found == bag->end() ? 0 : found->second;
+}
+
+bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved)
+{
+    if (Count(aStack.item) != aObserved || Held() == aObject)
+        return false;
+    auto* player = PlayerCharacter::Get();
+    auto* object = Resolve(aObject);
+    // 40533 adds even a deleted item. Do the last check at the call and retain no pointers past it.
+    if (!player || !object || !Present(*object) || Stack(*object->baseForm, object->GetExtraDataList()) != aStack)
+        return false;
+    m_original(*player, *object, aStack.count);
+    return true;
+}
+
+void PlacedItems::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
+{
+    if (aDelta && Count(aItem) == aObserved)
+        ChangeStack(aItem, aDelta);
+}
+} // namespace Coop::Native

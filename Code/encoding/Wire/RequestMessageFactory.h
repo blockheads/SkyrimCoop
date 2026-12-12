@@ -5,9 +5,15 @@
 #include <Messages/AnimationMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <Messages/CombatMessages.h>
+#include <Messages/PairMessages.h>
+#include <Messages/RideMessages.h>
+#include <Messages/ArrivalMessages.h>
+#include <Messages/PlaybackMessages.h>
+#include <Messages/CopyMessages.h>
 #include <Messages/CrimeMessages.h>
 #include <Messages/DeathMessages.h>
 #include <Messages/DialogueMessages.h>
+#include <Messages/InventoryMessages.h>
 #include <Messages/ItemMessages.h>
 #include <Messages/JoinMessages.h>
 #include <Messages/MagicMessages.h>

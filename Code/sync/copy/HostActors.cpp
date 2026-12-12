@@ -1,0 +1,131 @@
+#include <Messages/CopyMessages.h>
+#include <copy/HostActors.h>
+#include <copy/rules/Representation.h>
+#include <core/Lookup.h>
+
+namespace Coop
+{
+const ActorRole* HostActors::Role(SubjectId aId) const
+{
+    return Find(m_roles, aId);
+}
+
+bool HostActors::Retired(ActorLife aBody) const
+{
+    return m_retired.contains({aBody.actor, aBody.life});
+}
+
+bool HostActors::CanJoin(ActorLife aBody) const
+{
+    return CanRegister(Role(aBody.actor), aBody, Retired(aBody));
+}
+
+void HostActors::Join(PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aHasImage)
+{
+    m_roles[aBody.actor] = {aBody, aPlayer, true, aAlive};
+    m_players[aPlayer] = aBody;
+    if (!aHasImage)
+        WriteSnapshot(aPlayer);
+}
+
+std::optional<PlayerChange> HostActors::SetPlayer(PlayerId aPlayer, ActorLife aBody, bool aAlive)
+{
+    PlayerChange change;
+    const auto* role = Find(m_roles, aBody.actor);
+    switch (DecideLife(role, aPlayer, aBody, aAlive, Retired(aBody)))
+    {
+    case LifeStep::Reject:
+        return {};
+    case LifeStep::Replace:
+        change.retired = m_players.at(aPlayer);
+        Retire(m_players.at(aPlayer));
+        m_players[aPlayer] = aBody;
+        m_roles[aBody.actor] = {aBody, aPlayer, true, aAlive};
+        m_out.SendTo(aPlayer, MessageFrom<NotifyPlayerLife>(aBody));
+        break;
+    case LifeStep::Retain:
+        if (!aAlive)
+            change.stopped = aBody;
+        m_roles.at(aBody.actor).alive = aAlive;
+        if (auto* row = Find(m_actors, aBody.actor))
+        {
+            row->actor.state.dead = !aAlive;
+            m_out.Publish(MessageFrom<NotifyActorRecord>(*row));
+        }
+        break;
+    }
+    return change;
+}
+
+void HostActors::Died(ActorLife aBody)
+{
+    auto* role = Find(m_roles, aBody.actor);
+    if (!role || role->body != aBody)
+        return;
+    role->alive = false;
+    if (auto* row = Find(m_actors, aBody.actor))
+    {
+        row->actor.state.dead = true;
+        row->actor.state.health = 0;
+        m_out.Publish(MessageFrom<NotifyActorRecord>(*row));
+    }
+}
+
+void HostActors::Retire(ActorLife aBody)
+{
+    m_roles.erase(aBody.actor);
+    m_actors.erase(aBody.actor);
+    m_retired.emplace(aBody.actor, aBody.life);
+    m_out.Publish(MessageFrom<NotifyRetireActor>(aBody));
+}
+
+std::optional<ActorLife> HostActors::Leave(PlayerId aPlayer)
+{
+    const auto entry = m_players.extract(aPlayer);
+    if (entry.empty())
+        return {};
+    Retire(entry.mapped());
+    return entry.mapped();
+}
+
+std::optional<ActorLife> HostActors::OnRequest(PlayerId aSender, const RequestMessage& aMessage)
+{
+    if (const auto* report = MessageAs<RequestActorReport>(aMessage))
+    {
+        const auto body = report->body;
+        if (auto result = DecideActorReport(m_host, aSender, Role(body.actor), *report, Retired(body)))
+        {
+            m_roles[body.actor] = {body, result->owner, result->player, !result->actor.state.dead};
+            m_actors[body.actor] = *result;
+            m_out.Publish(MessageFrom<NotifyActorRecord>(*result));
+        }
+    }
+    if (const auto* body = MessageAs<RequestRetireActor>(aMessage);
+        body && CanRetire(m_host, aSender, Role(body->actor), *body))
+    {
+        Retire(*body);
+        return *body;
+    }
+    return {};
+}
+
+const ActorRecord* HostActors::Record(SubjectId aId) const
+{
+    return Find(m_actors, aId);
+}
+
+std::vector<ActorRecord> HostActors::Snapshot() const
+{
+    std::vector<ActorRecord> rows;
+    rows.reserve(m_actors.size());
+    for (const auto& [id, row] : m_actors)
+        rows.push_back(row);
+    return rows;
+}
+
+void HostActors::WriteSnapshot(PlayerId aRecipient)
+{
+    for (const auto& [id, row] : m_actors)
+        m_out.SendTo(aRecipient, MessageFrom<NotifyActorRecord>(row));
+}
+} // namespace Coop

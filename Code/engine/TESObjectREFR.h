@@ -59,6 +59,8 @@ struct TESObjectREFR : TESForm
     };
 
     static TESObjectREFR* GetByHandle(uint32_t aHandle) noexcept;
+    // Keep the lookup reference alive through the identity read.
+    static uint32_t FormIdByHandle(uint32_t aHandle) noexcept;
     // The actor's form id, its reference held while read (GetByHandle's pointer is unowned once returned); 0 otherwise.
     static uint32_t ActorIdByHandle(uint32_t aHandle) noexcept;
     // A reference not in memory, read from its plugin as a quest's alias fill reads one (the promote task's list,

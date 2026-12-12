@@ -1,0 +1,116 @@
+#pragma once
+#include <Values/Identity.h>
+#include <Wire/Archive.h>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace Coop
+{
+// The owner's logical graph incarnation, independent of each game's local graph registration.
+struct GraphStreamId
+{
+    ActorLife body{};
+    uint64_t generation{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(body, generation);
+    }
+    bool operator==(const GraphStreamId&) const = default;
+};
+
+struct ClipSet
+{
+    uint8_t slot{};
+    std::string event;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(slot, event);
+    }
+    bool operator==(const ClipSet&) const = default;
+};
+
+struct GraphVariables
+{
+    std::vector<uint32_t> words;
+    uint32_t seed{};
+    uint32_t random{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(Wire::List(words, 65536), seed, random);
+    }
+    bool operator==(const GraphVariables&) const = default;
+};
+
+// Count operations too. Two events may arrive in separate runs before one update.
+struct GraphCursor
+{
+    GraphStreamId stream;
+    uint64_t operation{};
+    uint64_t update{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(stream, operation, update);
+    }
+    bool operator==(const GraphCursor&) const = default;
+};
+
+struct GraphPoint
+{
+    GraphCursor next;
+    uint64_t tick{};
+    uint32_t project{};
+    std::string state;
+    GraphVariables variables;
+    std::vector<ClipSet> clips;
+    std::vector<uint32_t> props;
+    bool activeNodesChanged{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(next, tick, project, Wire::Blob(state, 1024ULL * 1024), variables, Wire::List(clips, 8),
+          Wire::List(props, 16), activeNodesChanged);
+    }
+    bool operator==(const GraphPoint&) const = default;
+};
+
+enum class GraphOperation : uint8_t
+{
+    Event,
+    Update,
+    Generate,
+    Load
+};
+struct GraphInput
+{
+    GraphOperation kind{};
+    uint64_t tick{};
+    float step{};
+    uint16_t event{};
+    GraphVariables variables;
+    ClipSet clip;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(kind);
+        if (kind == GraphOperation::Update)
+            a(tick, step);
+        if (kind == GraphOperation::Event)
+            a(event);
+        if (kind == GraphOperation::Event || kind == GraphOperation::Update)
+            a(variables);
+        if (kind == GraphOperation::Load)
+            a(clip);
+    }
+    bool operator==(const GraphInput&) const = default;
+};
+
+struct GraphRun
+{
+    GraphCursor first;
+    std::vector<GraphInput> inputs;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(first, Wire::List(inputs, 1024));
+    }
+    bool operator==(const GraphRun&) const = default;
+};
+} // namespace Coop

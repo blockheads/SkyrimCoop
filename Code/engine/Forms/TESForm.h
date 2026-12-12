@@ -6,6 +6,7 @@
 enum class FormType : uint8_t
 {
     Spell = 22, // SpellItem (SPEL)
+    Scroll = 23,
     Activator = 24, // TESObjectACTI
     Armor = 26,
     Book = 27,
@@ -13,11 +14,14 @@ enum class FormType : uint8_t
     Door = 29,
     Furniture = 40,
     Ingredient = 30,
+    Misc = 32,
     Weapon = 41,
     Ammo = 42,
     Npc = 43,
     LeveledCharacter = 44,
+    Key = 45,
     Alchemy = 46,
+    SoulGem = 52,
     LeveledItem = 53,
     Cell = 60,
     Reference = 61,

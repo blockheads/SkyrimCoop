@@ -1,0 +1,264 @@
+#include <algorithm>
+#include <fake/ActorGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE("A guest's player gets a copy on the host's game", "[copies][req:general/same-on-every-game:R4]")
+{
+    ActorGames p;
+    Tracking aim;
+    aim.firstPerson = true;
+    aim.aimYaw = 1.12f;
+    aim.aimPitch = -0.26f;
+    p.guest.Actors().Report(Dressed(second), aim);
+    p.Settle();
+    REQUIRE(p.away.actors.empty());
+    const auto& shown = p.home.actors.at(second.actor);
+    CHECK(shown.state.gaze.yaw == aim.aimYaw);
+    CHECK(shown.state.gaze.pitch == aim.aimPitch);
+    CHECK(p.host.Actors().Allow(shown.key, false, Activity::Render));
+    for (const auto action : {Activity::Ai, Activity::Damage, Activity::Script, Activity::Award})
+    {
+        CHECK_FALSE(p.host.Actors().Allow(shown.key, false, action));
+        CHECK(p.guest.Actors().Allow({world, second}, false, action));
+    }
+    CHECK_FALSE(p.guest.Actors().Allow({world, guard}, true, Activity::Ai));
+    CHECK_FALSE(p.guest.Actors().Allow({world, guard}, true, Activity::Render));
+    const auto key = shown.key;
+    p.host.Leave(ben);
+    p.Settle();
+    CHECK(p.home.actors.empty());
+    CHECK_FALSE(p.host.Actors().Allow(key, false, Activity::Script));
+}
+
+TEST_CASE("A player's looks change on the existing copies",
+          "[copies][copy-looks][hand-spell][actor-state][req:features/head-tracking:R5]")
+{
+    ActorGames p;
+    p.away.hasProcess = false;
+    auto owner = Dressed(first);
+    p.host.Actors().Report(owner);
+    p.Settle();
+    auto& shown = p.away.actors.at(first.actor);
+    CHECK(shown.looks == owner.looks);
+    CHECK(shown.inventory == owner.inventory);
+    CHECK(shown.hands == Hands{});
+    CHECK_FALSE(p.guest.Actors().Status()->actors.at(first.actor).ready);
+    p.away.calls.clear();
+    p.Settle();
+    CHECK(p.away.calls.empty());
+    shown.process = true;
+    p.away.refuse = BuildStep::Hands;
+    p.guest.Actors().Changed(shown.key);
+    p.Settle();
+    CHECK(p.away.calls == std::vector{BuildStep::Hands});
+    p.away.refuse.reset();
+    p.guest.Actors().Changed(shown.key);
+    p.Settle();
+    CHECK(shown.hands == owner.hands);
+    CHECK(shown.state == owner.state);
+    const auto before = shown.key;
+    ++owner.looks.race;
+    owner.looks.name = "Farkas";
+    ++owner.state.level;
+    owner.state.gaze.target = second;
+    p.away.calls.clear();
+    p.host.Actors().Report(owner);
+    p.Settle();
+    CHECK(shown.key.body == before.body);
+    CHECK(shown.key.registration == before.registration);
+    CHECK(shown.key.graph != before.graph);
+    CHECK(shown.looks == owner.looks);
+    CHECK(shown.hands == owner.hands);
+    CHECK(shown.state == owner.state);
+    CHECK(p.away.calls == std::vector{BuildStep::Appearance, BuildStep::Paint, BuildStep::Inventory, BuildStep::Hands,
+                                      BuildStep::State});
+}
+
+TEST_CASE("A player's copy keeps its painted face when its 3D is built again",
+          "[copies][copy-looks][outfit-rebuild][req:features/actors:E4]")
+{
+    ActorGames p;
+    const auto owner = Dressed(guard);
+    p.host.Actors().Report(owner);
+    p.Settle();
+    const auto pinned = p.guest.Actors().Status();
+    auto& shown = p.away.actors.at(guard.actor);
+    const auto old = shown.key;
+    p.away.Rebuild(guard.actor);
+    p.guest.Actors().Changed(old);
+    p.away.reenter = [&] {
+        CHECK_FALSE(p.guest.Actors().Allow(shown.key, true, Activity::Damage));
+        p.guest.Update();
+        p.guest.BetweenFrames();
+        p.away.Rebuild(guard.actor);
+        p.guest.Actors().Changed(old, shown.key);
+    };
+    p.Settle();
+    CHECK(shown.looks == owner.looks);
+    CHECK(shown.hands == owner.hands);
+    CHECK(shown.state == owner.state);
+    CHECK(pinned->actors.at(guard.actor).binding == old);
+    CHECK_FALSE(p.guest.Actors().Allow(old, true, Activity::Render));
+    shown.looks.tints.clear();
+    p.away.calls.clear();
+    p.guest.Actors().Changed(old);
+    auto stale = shown.key;
+    stale.world = WorldId{2};
+    p.guest.Actors().Changed(stale);
+    p.Settle();
+    CHECK(p.away.calls.empty());
+    CHECK(shown.looks.tints.empty());
+}
+
+TEST_CASE("A registration replaced during an equip needs a new binding, even at the same form", "[copies][lifetime]")
+{
+    ActorGames p;
+    p.host.Actors().Report(Dressed(guard));
+    p.Settle();
+    const auto old = p.away.actors.at(guard.actor).key;
+    auto now = old;
+    ++now.registration;
+    p.away.reenter = [&] {
+        p.away.actors.erase(guard.actor);
+        p.away.actors.emplace(guard.actor, NativeActor{now, true});
+    };
+    auto changed = Dressed(guard);
+    ++changed.hands.leftSpell;
+    p.host.Actors().Report(changed);
+    p.Settle();
+    CHECK(p.away.actors.at(guard.actor).hands == Hands{});
+    p.guest.Actors().Changed(old, now);
+    p.Settle();
+    CHECK(p.away.actors.at(guard.actor).hands == changed.hands);
+    CHECK_FALSE(p.guest.Actors().Allow(old, true, Activity::Render));
+    p.away.reenter = [&] { p.away.actors.erase(guard.actor); };
+    ++changed.state.level;
+    p.host.Actors().Report(changed);
+    p.Settle();
+    CHECK(p.away.actors.at(guard.actor).state == changed.state);
+}
+
+TEST_CASE("Retirement ends one life and late work cannot touch its successor", "[copies][req:general/once:R3]")
+{
+    ActorGames p;
+    p.host.Actors().Report(Dressed(guard));
+    p.Settle();
+    const auto old = p.away.actors.at(guard.actor).key;
+    p.away.nextForm = old.form;
+    p.away.refuse = BuildStep::Retire;
+    p.host.Actors().RetireNpc(guard);
+    p.Settle();
+    CHECK_FALSE(p.guest.Actors().Allow(old, true, Activity::Ai));
+    p.away.refuse.reset();
+    p.guest.Actors().Changed(old);
+    p.Settle();
+    CHECK(p.away.actors.empty());
+    const ActorLife next{guard.actor, LifeId{43}};
+    p.host.Actors().Report(Dressed(next));
+    p.host.Actors().Report(Dressed(guard));
+    p.host.Actors().RetireNpc(guard);
+    p.Settle();
+    const auto key = p.away.actors.at(guard.actor).key;
+    CHECK(key.form == old.form);
+    CHECK(key.registration != old.registration);
+    CHECK(key.body == next);
+    p.away.calls.clear();
+    p.guest.Actors().Changed(old);
+    p.Settle();
+    CHECK(p.away.calls.empty());
+}
+
+TEST_CASE("A later arrival sees the current appearance and hands with no old rebuilds",
+          "[copies][req:general/arriving-later:R1]")
+{
+    ActorGames p;
+    auto owner = Dressed(guard);
+    p.host.Actors().Report(owner);
+    ++owner.looks.race;
+    owner.hands = {};
+    p.host.Actors().Report(owner);
+    p.Settle();
+    FakeCopies arriving;
+    FakeInventory bag;
+    Game newcomer(world, cy, ana, third, {.inventory = bag, .copies = &arriving});
+    REQUIRE(p.host.Join(cy, {third}));
+    for (auto& packet : p.host.Outgoing())
+    {
+        REQUIRE(packet.destination == cy);
+        newcomer.Bind(ana).Receive(std::move(packet.bytes));
+    }
+    for (int i = 0; i < 10; ++i)
+    {
+        newcomer.Update();
+        newcomer.BetweenFrames();
+    }
+    REQUIRE(arriving.actors.size() == 1);
+    CHECK(arriving.actors.at(guard.actor).looks == owner.looks);
+    CHECK(arriving.actors.at(guard.actor).hands == owner.hands);
+    CHECK(std::ranges::count(arriving.calls, BuildStep::Appearance) == 1);
+}
+
+TEST_CASE("A new player life replaces both the inventory sender and the represented actor",
+          "[copies][req:general/once:R3]")
+{
+    ActorGames p;
+    p.guest.Actors().Report(Dressed(second));
+    p.Settle();
+    p.host.SetPlayer(ben, {second, false});
+    p.guest.Actors().Report(Dressed(second));
+    p.Settle();
+    CHECK(p.home.actors.at(second.actor).state.dead);
+    const ActorLife next{second.actor, LifeId{4}};
+    p.host.SetPlayer(ben, {next});
+    p.host.SetPlayer(ben, {second});
+    p.guest.Actors().Report(Dressed(second));
+    p.Settle();
+    REQUIRE(p.home.actors.empty());
+    p.guest.Actors().Report(Dressed(next));
+    p.host.HostItems()->Place({cup, mug, true});
+    p.awayBag.objects[cup] = p.homeBag.objects[cup] = true;
+    p.awayBag.stacks[cup] = p.homeBag.stacks[cup] = {mug, 1};
+    p.Settle();
+    CHECK(p.home.actors.at(second.actor).key.body == next);
+    Tap(p.guest);
+    p.Settle();
+    CHECK(p.host.HostItems()->Count(ben, mug) == 1);
+}
+
+TEST_CASE("New aim and health samples keep an installed actor visible", "[copies][req:features/head-tracking:R5]")
+{
+    ActorGames p;
+    const auto inventory = p.guest.Items().Status();
+    auto actor = Dressed(first);
+    p.host.Actors().Report(actor);
+    p.Settle();
+    const auto key = p.away.actors.at(first.actor).key;
+    REQUIRE(p.guest.Actors().Allow(key, false, Activity::Render));
+    for (int i = 0; i < 12; ++i)
+    {
+        actor.state.health += 1.0f;
+        actor.state.gaze.yaw += 0.01f;
+        p.host.Actors().Report(actor);
+        p.Step();
+        CHECK(p.guest.Actors().Allow(key, false, Activity::Render));
+    }
+    p.Settle();
+    CHECK(p.away.actors.at(first.actor).state == actor.state);
+    CHECK(p.guest.Items().Status() == inventory);
+}
+
+TEST_CASE("A retired NPC is distinct from a local NPC the host has never shared", "[copies][req:general/once:R3]")
+{
+    ActorGames p;
+    const ActorKey stale{world, guard, 1, 2, 3, 4};
+    REQUIRE(p.host.Actors().Allow(stale, true, Activity::Script));
+    p.host.Actors().Report(Dressed(guard));
+    p.Settle();
+    p.host.Actors().RetireNpc(guard);
+    p.Settle();
+    CHECK_FALSE(p.host.Actors().Allow(stale, true, Activity::Script));
+    auto next = stale;
+    next.body.life = LifeId{99};
+    CHECK(p.host.Actors().Allow(next, true, Activity::Script));
+}

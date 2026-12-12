@@ -1,0 +1,6 @@
+time	op	id	rva	item
+2026-12-12T04:28:13Z	read	42420	0x7b2660	{"name": "ActivateHandler::ProcessButton"}
+2026-12-12T04:28:25Z	read	40552	0x751870	{"name": "PlayerCharacter::StartGrabObject"}
+2026-12-12T04:28:25Z	read	40553	0x751a30	{"name": "sub_140751A30"}
+2026-12-12T04:28:25Z	read	20232	0x301750	{"name": "TESObjectREFR::PickLeveledBase"}
+2026-12-12T04:28:41Z	read		0x166f90	{"name": "sub_140166F90"}

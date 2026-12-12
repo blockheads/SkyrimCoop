@@ -1,0 +1,165 @@
+#include <core/rules/Location.h>
+#include <kill_moves/rules/Selection.h>
+#include <party/rules/Activities.h>
+
+namespace Coop
+{
+namespace
+{
+bool Ready(WorldId aWorld, const PairActor& aActor, ActorLife aBody)
+{
+    const auto& key = aActor.key;
+    return key.world == aWorld && key.body == aBody && key.registration && key.model && key.graph && !aActor.dead &&
+           !aActor.ragdoll && !aActor.knockedDown && aActor.hasClip && !aActor.instance && !aActor.killFlag;
+}
+} // namespace
+
+bool DeferPair(const Attack& aAttack, PairSource aSource)
+{
+    const auto& pick = aAttack.selection;
+    return aSource == PairSource::Selection && aAttack.swing && pick.action && pick.idle &&
+           pick.lead.starts_with("pa_Kill") && !pick.partner.empty();
+}
+
+bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const ActorRecord* apAttacker,
+                  const SwingWindow* apPrevious)
+{
+    if (apPrevious && apPrevious->attack.attacker == aAttack.attacker && apPrevious->attack.swing >= aAttack.swing)
+        return false;
+    if (!apAttacker)
+        return aAttack.attacker == aLocal;
+    return apAttacker->actor.body == aAttack.attacker && apAttacker->owner == aHere && !apAttacker->actor.state.dead &&
+           (!apAttacker->player || aAttack.attacker == aLocal);
+}
+
+bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
+              const ActorFacts& aVictim)
+{
+    return aSender == aAttacker.owner && aAttack.attacker == aAttacker.body && aAttack.victim == aVictim.body &&
+           aAttack.swing > aPrevious && DeferPair(aAttack, PairSource::Selection) &&
+           CanStartTogether(aAttacker, aVictim);
+}
+
+StepResult DecidePairStep(PlayerId aSender, const Pair& aPair, const PairStep& aStep, const ActorFacts& aAttacker,
+                          const ActorFacts& aVictim)
+{
+    const auto& attack = aPair.attack;
+    if (aPair.starter != aSender || aPair.id != aStep.pair || attack.swing != aStep.swing ||
+        attack.attacker != aStep.attacker || attack.victim != aStep.victim || aAttacker.body != attack.attacker ||
+        aVictim.body != attack.victim || aAttacker.use != Claim{Role::Attacker, aPair.id} ||
+        aVictim.use != Claim{Role::Victim, aPair.id})
+        return StepResult::Ignore;
+    if (aStep.phase == PairPhase::Retired)
+        return StepResult::Release;
+    if (aPair.phase == PairPhase::Playing && aStep.phase == PairPhase::Finishing)
+        return StepResult::Finish;
+    if (aPair.phase != PairPhase::Starting || aStep.phase != PairPhase::Playing)
+        return StepResult::Ignore;
+    if (!aAttacker.alive || !aVictim.alive || !ValidLocation(aStep.layout.lead) ||
+        !ValidLocation(aStep.layout.partner) || aStep.layout.lead.cell != aStep.layout.partner.cell)
+        return StepResult::Release;
+    return StepResult::Play;
+}
+
+PairPlayback FollowPair(PairPlayback aLocal, PairPhase aHost)
+{
+    if (aHost != PairPhase::Finishing && aHost != PairPhase::Retired)
+        return aLocal;
+    if (aLocal == PairPlayback::Waiting)
+        return PairPlayback::Skipped;
+    return aLocal == PairPlayback::Playing ? PairPlayback::Finishing : aLocal;
+}
+
+StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSwing, bool aReplay, uint64_t aPlayback,
+                      const PairObservation& aBefore)
+{
+    const auto& attack = aPair.attack;
+    if (!aReplay && (!apSwing || apSwing->closed || apSwing->attack != attack))
+        return StartStep::Refuse;
+    if (aReplay && (aPair.layout.tick > aPlayback || !aBefore.attacker || !aBefore.victim))
+        return StartStep::Wait;
+    if (!aBefore.attacker || !aBefore.victim || !Ready(aWorld, *aBefore.attacker, attack.attacker) ||
+        !Ready(aWorld, *aBefore.victim, attack.victim))
+        return StartStep::Refuse;
+    if (!aReplay && (aBefore.attacker->hit || aBefore.attacker->swing != attack.swing))
+        return StartStep::Refuse;
+    return StartStep::Perform;
+}
+
+PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay)
+{
+    const auto& selected = aPair.attack.selection;
+    PairAction result{aPair.id,        aActors,          selected.type & 3U,
+                      selected.action, selected.idle,    (selected.type & 4U) != 0,
+                      selected.lead,   selected.partner, aReplay ? PairSource::Replay : PairSource::Granted};
+    if (aReplay)
+        result.layout = aPair.layout;
+    return result;
+}
+
+bool AllowSweep(const PairAction& aAction, const Sweep& aSweep)
+{
+    return aSweep.clear || (aAction.source == PairSource::Replay && aAction.layout && aAction.pair == aSweep.pair &&
+                            aAction.actors == aSweep.actors && aAction.layout->partner == aSweep.target);
+}
+
+namespace
+{
+bool MatchesAction(const PairAction& aAction, const NativeInstance& aInstance)
+{
+    return aInstance.id != InstanceId{} && aInstance.actors == aAction.actors && aInstance.action == aAction.action &&
+           aInstance.idle == aAction.idle;
+}
+
+bool InInstance(const std::optional<PairActor>& aActor, const ActorKey& aKey, const NativeInstance& aInstance)
+{
+    return aActor && aActor->key == aKey && aActor->instance == aInstance;
+}
+} // namespace
+
+std::optional<NativeInstance> ResolvePairStart(const PairAction& aAction, const PairObservation& aBefore,
+                                               const PairObservation& aAfter, bool aReturned)
+{
+    if (!aReturned || !aBefore.attacker || !aBefore.victim || aBefore.attacker->instance || aBefore.victim->instance ||
+        !aAfter.attacker || !aAfter.victim || !aAfter.attacker->instance ||
+        aAfter.attacker->instance != aAfter.victim->instance || !aAfter.attacker->killFlag ||
+        !aAfter.victim->killFlag || aBefore.attacker->key != aAfter.attacker->key ||
+        aBefore.victim->key != aAfter.victim->key || aAfter.attacker->key != aAction.actors.attacker ||
+        aAfter.victim->key != aAction.actors.victim || !MatchesAction(aAction, *aAfter.attacker->instance))
+        return {};
+    return aAfter.attacker->instance;
+}
+
+std::optional<NativeInstance> StartedHalf(const PairAction& aAction, const PairObservation& aAfter)
+{
+    // A failed native call can leave just one participant attached.
+    const auto& lead = aAfter.attacker;
+    if (lead && lead->key == aAction.actors.attacker && lead->instance && MatchesAction(aAction, *lead->instance))
+        return lead->instance;
+    const auto& partner = aAfter.victim;
+    if (partner && partner->key == aAction.actors.victim && partner->instance &&
+        MatchesAction(aAction, *partner->instance))
+        return partner->instance;
+    return {};
+}
+
+bool StillPaired(const NativeInstance& aInstance, const PairObservation& aSeen)
+{
+    return InInstance(aSeen.attacker, aInstance.actors.attacker, aInstance) &&
+           InInstance(aSeen.victim, aInstance.actors.victim, aInstance);
+}
+
+bool CanRestore(const PairActor& aBefore, const std::optional<PairActor>& aCurrent)
+{
+    return aCurrent && aCurrent->key == aBefore.key && !aCurrent->instance;
+}
+
+PairExit DecidePairExit(const NativeInstance& aInstance, const PairObservation& aSeen)
+{
+    if (InInstance(aSeen.attacker, aInstance.actors.attacker, aInstance))
+        return PairExit::Lead;
+    if (InInstance(aSeen.victim, aInstance.actors.victim, aInstance))
+        return PairExit::Partner;
+    return PairExit::Done;
+}
+} // namespace Coop

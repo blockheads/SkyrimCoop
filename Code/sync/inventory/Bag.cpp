@@ -1,0 +1,94 @@
+#include <Messages/InventoryMessages.h>
+#include <algorithm>
+#include <core/Session.h>
+#include <inventory/Inventory.h>
+#include <inventory/rules/Amounts.h>
+
+namespace Coop
+{
+void Inventory::StackChanged(ItemId aBase)
+{
+    if (aBase != ItemId{})
+        m_changed.insert(aBase);
+}
+
+void Inventory::RefreshStacks()
+{
+    // Container and equip events may arrive together, or inside our own pickup or adjustment.
+    // Compare one complete base after those writes settle, including keys that disappeared.
+    std::erase_if(m_changed, [&](ItemId aBase) {
+        if (m_readbacks.contains(aBase) || Collecting(aBase))
+            return false;
+        const auto current = m_port.ReadStacks(aBase);
+        if (!current)
+            return false;
+        for (const auto& change : LocalChanges(m_view, m_adjustments, aBase, *current))
+            Applied(change);
+        return true;
+    });
+}
+
+void Inventory::Applied(const Amount& aAmount)
+{
+    // These native changes are counted together by the pickup's before/after inventory reads.
+    if (m_readbacks.contains(aAmount.item.base))
+        return;
+    // Only our own write is an echo. A script can change another item in the same call.
+    if (m_echo == aAmount)
+    {
+        m_echo.reset();
+        return;
+    }
+    if (!m_session.AcceptingInput() || !aAmount.item.WellFormed() || !aAmount.delta || aAmount.delta == INT32_MIN)
+        return;
+    auto& total = m_view.amounts[aAmount.item];
+    if (const auto next = ApplyAmount(total, aAmount.delta))
+    {
+        AccountLocal(aAmount.item, aAmount.delta);
+        total = *next;
+        m_dirty = true;
+        m_session.Send(MessageFrom<RequestAmount>({m_actor, ++m_change, aAmount}));
+    }
+}
+
+void Inventory::AccountLocal(const StackKey& aItem, int32_t aDelta)
+{
+    const auto row = m_adjustments.find(aItem);
+    if (row == m_adjustments.end())
+        return;
+    auto& before = row->second.before;
+    if (before)
+        before = ApplyAmount(*before, aDelta);
+}
+
+void Inventory::AdjustStacks()
+{
+    for (auto it = m_adjustments.begin(); it != m_adjustments.end();)
+    {
+        const auto current = it++;
+        const auto& item = current->first;
+        auto& work = current->second;
+        if (work.waiting || m_readbacks.contains(item.base) || Collecting(item.base) || m_changed.contains(item.base))
+            continue;
+
+        const auto before = m_port.Count(item);
+        if (before)
+            if (const auto delta = Missing(m_view.Count(item), *before))
+            {
+                m_echo = Amount{item, delta};
+                m_port.Adjust(item, *before, delta);
+                m_echo.reset();
+            }
+        const auto after = m_port.Count(item);
+        const auto next = AfterAdjust(m_view.Count(item), before, after);
+        if (next == FollowUp::Done)
+            m_adjustments.erase(current);
+        else
+        {
+            if (after)
+                work.before = *after;
+            work.waiting = next == FollowUp::Wait;
+        }
+    }
+}
+} // namespace Coop

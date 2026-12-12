@@ -160,7 +160,8 @@ struct PlayerCharacter : Actor
     struct CombatGroup* combatGroup;
     uint8_t pad9E0[0xAC8 - 0x9D8];
     TESForm* locationForm;
-    uint8_t padAC8[0x28];
+    uint8_t padAC8[0x24];
+    uint32_t grabMode; // 40552 and 42420. 1 for Activate and 2 for telekinesis.
     int32_t difficulty;
     uint32_t assumedIdentity;
     int8_t murder;
@@ -180,6 +181,7 @@ struct PlayerCharacter : Actor
 static_assert(offsetof(PlayerCharacter, perkRanks) == 0x4B8 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, objectives) == 0x588 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, queuedTarget) == 0x648 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(PlayerCharacter, grabMode) == 0xAFC + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, difficulty) == 0xB00 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, perkPoints) == 0xB09 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, flagsB0A) == 0xB0A + SkyrimRuntime::PlayerShift);
