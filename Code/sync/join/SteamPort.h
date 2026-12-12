@@ -1,0 +1,76 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace Coop
+{
+// One game thread owns the port. Poll transfers copies of Steam's callback data to that thread.
+struct SteamPort
+{
+    using SteamId = uint64_t;
+    using Connection = uint32_t;
+    // Drain a full ENet window inside a frame, before ENet starts retransmitting.
+    static constexpr int32_t kSendRate = 4 * 1024 * 1024;
+    static constexpr int32_t kSendBuffer = 2 * 1024 * 1024;
+
+    struct LaunchArguments
+    {
+        std::string Process;
+        std::string Apps;
+    };
+    struct LobbyResult
+    {
+        bool Done{};
+        SteamId Lobby{};
+        int Reason{};
+    };
+    struct Events
+    {
+        std::vector<SteamId> JoinRequests;
+        std::vector<Connection> Incoming;
+        std::vector<Connection> Connected;
+        // Receive the last messages before the next Poll releases these handles.
+        std::vector<std::pair<Connection, std::string>> Closed;
+    };
+    struct ConnectionInfo
+    {
+        SteamId Peer{}; // Authenticated Steam account, zero until Connected.
+        bool Relayed{};
+        std::string Description;
+    };
+
+    virtual ~SteamPort() = default;
+    [[nodiscard]] virtual bool IsReady() noexcept = 0;
+    [[nodiscard]] virtual SteamId GetUserId() noexcept = 0;
+    [[nodiscard]] virtual std::string GetPersonaName() noexcept = 0;
+    [[nodiscard]] virtual LaunchArguments GetLaunchArguments() noexcept = 0;
+    [[nodiscard]] virtual Events Poll() noexcept = 0;
+
+    // One outstanding create or join. LeaveLobby(0) abandons a pending request.
+    [[nodiscard]] virtual bool CreateLobby(int aMaxMembers) noexcept = 0;
+    [[nodiscard]] virtual bool JoinLobby(SteamId aLobby) noexcept = 0;
+    [[nodiscard]] virtual LobbyResult PollLobbyRequest() noexcept = 0;
+    [[nodiscard]] virtual SteamId GetLobbyOwner(SteamId aLobby) noexcept = 0;
+    // P2P accepts connection attempts from any user of the app. Check membership before admission.
+    [[nodiscard]] virtual bool IsLobbyMember(SteamId aLobby, SteamId aUser) noexcept = 0;
+    [[nodiscard]] virtual bool SetLobbyData(SteamId aLobby, const std::string& acKey,
+                                            const std::string& acValue) noexcept = 0;
+    [[nodiscard]] virtual std::string GetLobbyData(SteamId aLobby, const std::string& acKey) noexcept = 0;
+    [[nodiscard]] virtual bool InviteToLobby(SteamId aLobby, SteamId aFriend) noexcept = 0;
+    virtual void LeaveLobby(SteamId aLobby) noexcept = 0;
+
+    [[nodiscard]] virtual bool Listen() noexcept = 0;
+    virtual void StopListening() noexcept = 0;
+    [[nodiscard]] virtual Connection Connect(SteamId aPeer) noexcept = 0;
+    [[nodiscard]] virtual bool Accept(Connection aConnection) noexcept = 0;
+    [[nodiscard]] virtual ConnectionInfo GetConnectionInfo(Connection aConnection) noexcept = 0;
+    [[nodiscard]] virtual bool Send(Connection aConnection, const void* apData, size_t aSize,
+                                    bool aReliable) noexcept = 0;
+    [[nodiscard]] virtual std::vector<std::vector<uint8_t>> Receive(Connection aConnection) noexcept = 0;
+    virtual void Close(Connection aConnection) noexcept = 0;
+};
+} // namespace Coop
