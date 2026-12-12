@@ -34,6 +34,18 @@ std::optional<Exposure> Senses::Read(ActorLife aPlayer) const
                     player->GetActorValue(ActorValueInfo::kMovementNoiseMult)};
 }
 
+bool Senses::Changed(ActorLife aPlayer)
+{
+    const auto view = Active();
+    if (!view)
+        return false;
+    const auto it = view->actors->actors.find(aPlayer.actor);
+    if (it == view->actors->actors.end() || it->second.life != aPlayer)
+        return true; // An unloaded copy clears its last reading without a witness walk.
+    const auto watch = view->players.find(it->second.handle);
+    return watch != view->players.end() && watch->second->dirty.exchange(false, std::memory_order_relaxed);
+}
+
 std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
 {
     const auto view = Active();
@@ -104,7 +116,11 @@ void Senses::Publish(const StealthCallbacks& aInput, ActorLife aLocal, bool aGue
     {
         if (!row.Player())
             continue;
-        view->players.insert(row.handle);
+        const auto prior = current->players.find(row.handle);
+        if (prior != current->players.end() && prior->second->body == row.life)
+            view->players.emplace(row.handle, prior->second);
+        else
+            view->players.emplace(row.handle, std::make_shared<Watch>(row.life));
         if (row.life == aLocal)
         {
             view->here = row.handle;
@@ -142,7 +158,6 @@ void Senses::Clear(const StealthCallbacks& aInput)
     DetachJobs();
     m_input = nullptr;
     m_rebind = false;
-    m_dirty.store(false, std::memory_order_relaxed);
     m_jobs.Reset();
 }
 } // namespace Coop::Native

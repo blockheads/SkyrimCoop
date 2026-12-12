@@ -14,10 +14,11 @@ void Senses::Pass(ActorKnowledge* apKnowledge, CrimeEngine::DetectionState* apSt
         return;
     const auto from = apKnowledge->hOwner;
     const auto to = apKnowledge->hTarget;
-    if (!view->players.contains(to))
+    const auto target = view->players.find(to);
+    if (target == view->players.end())
         return;
     if (!view->guest && to != view->here)
-        m_dirty.store(true, std::memory_order_relaxed);
+        target->second->dirty.store(true, std::memory_order_relaxed);
     const bool hide = StealthCallbacks::HidePass(view->actors->copies.contains(from), view->players.contains(from),
                                                  true, to == view->here);
     const DetectionPass seen{apState->Level, apState->LineOfSight, apState->Seen, apState->Unk16};
@@ -75,7 +76,10 @@ bool Senses::Light(void* apProcess, float& aLight) const
     const auto target = view->actors->Resolve(found->second);
     if (!target.Get() || target.Get()->currentProcess != apProcess)
         return false;
-    aLight = static_cast<float>(view->exposure.at(found->second.actor).light);
+    const auto exposure = view->exposure.find(found->second.actor);
+    if (exposure == view->exposure.end() || exposure->second.body != found->second)
+        return false;
+    aLight = static_cast<float>(exposure->second.light);
     return true;
 }
 

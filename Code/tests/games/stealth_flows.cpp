@@ -119,3 +119,25 @@ TEST_CASE_METHOD(FightGames, "A moving guest earns Sneak use near an unaware wit
     CHECK(guest.stealth.sneakUse == initial + .5f);
     CHECK(home.stealth.sneakUse == 0.f);
 }
+
+TEST_CASE_METHOD(FightGames, "One guest's detection jobs never wake the party's whole witness list", "[stealth][eye]")
+{
+    JoinThird();
+    auto& senses = home.stealth;
+    senses.passes.emplace();
+    // Start just after an idle refresh.
+    const auto before = senses.scans[third.actor];
+    for (unsigned i = 0; i < 12 && senses.scans[third.actor] == before; ++i)
+        Frames(1);
+    REQUIRE(senses.scans[third.actor] > before);
+    senses.scans.clear();
+    for (unsigned i = 0; i < 6; ++i)
+    {
+        senses.passes->insert(second.actor);
+        Frames(1);
+    }
+    CHECK(senses.scans[second.actor] == 3);
+    CHECK(senses.scans[third.actor] == 0);
+    Frames(5);
+    CHECK(senses.scans[third.actor] == 1);
+}

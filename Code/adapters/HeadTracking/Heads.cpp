@@ -93,10 +93,16 @@ void Heads::Publish(const TrackingCallbacks& aInput, WorldId aWorld, const Looks
             continue;
         // A worker can still be inside a previous frame's 38009. Reuse its answer only for this binding.
         const auto last = previous->selected.find(id);
-        if (last != previous->selected.end() && previous->actors->actors.at(id) == row)
-            view->selected.emplace(id, last->second);
-        else
-            view->selected.emplace(id, std::make_shared<std::atomic<uint32_t>>());
+        if (last != previous->selected.end() && previous->actors)
+        {
+            const auto old = previous->actors->actors.find(id);
+            if (old != previous->actors->actors.end() && old->second == row)
+            {
+                view->selected.emplace(id, last->second);
+                continue;
+            }
+        }
+        view->selected.emplace(id, std::make_shared<std::atomic<uint32_t>>());
     }
     m_jobs.Publish(std::move(view));
 }

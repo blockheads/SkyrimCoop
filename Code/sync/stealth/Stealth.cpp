@@ -44,13 +44,8 @@ void Stealth::BetweenFrames(GameLoop, const CopyView& aActors, HostStealth* apHo
         return;
     static const Exposures empty;
     m_port->Publish(m_input, aActors.local, !apHost, m_eye, apHost ? apHost->Players() : empty);
-    // One wave of jobs can span several frames. Coalesce wakes without losing the last one.
-    if (aNow < m_nextWake)
+    if (aNow < m_next)
         return;
-    const bool changed = apHost && m_port->Changed();
-    if (!changed && aNow < m_next)
-        return;
-    m_nextWake = aNow + 33;
     m_next = aNow + 100;
     if (!apHost)
     {
@@ -61,14 +56,21 @@ void Stealth::BetweenFrames(GameLoop, const CopyView& aActors, HostStealth* apHo
         }
         return;
     }
-    // 37758 queues the next request as the previous reading ages, even for a stationary player.
+    // A wave of completed jobs wakes just its player. Even an idle witness needs a fresh request
+    // before its knowledge ages out, and a combat group can change without a detection job.
+    const bool refresh = aNow >= m_refresh;
+    if (refresh)
+        m_refresh = aNow + 500;
     for (const auto& [id, row] : aActors.actors)
     {
         const auto& record = row.record;
         if (!record.player || record.owner == aActors.here)
             continue;
         const auto body = record.actor.body;
-        apHost->Report(record.owner, body, record.actor.state.dead ? std::nullopt : m_port->Inspect(body));
+        if (record.actor.state.dead)
+            apHost->Report(record.owner, body, {});
+        else if (m_port->Changed(body) || refresh)
+            apHost->Report(record.owner, body, m_port->Inspect(body));
     }
 }
 

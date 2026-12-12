@@ -16,8 +16,8 @@ const Fighting::Body* Fighting::View::Find(const Actor* apActor) const
     const auto it = identities.find(apActor);
     if (it == identities.end())
         return nullptr;
-    const auto& row = actors.at(it->second);
-    return row.form == apActor->formID ? &row : nullptr;
+    const auto row = actors.find(it->second);
+    return row != actors.end() && row->second.form == apActor->formID ? &row->second : nullptr;
 }
 
 Reference Fighting::View::Resolve(ActorLife aBody) const

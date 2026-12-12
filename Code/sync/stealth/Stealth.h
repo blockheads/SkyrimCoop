@@ -23,6 +23,6 @@ class Stealth
     StealthCallbacks m_input;
     std::optional<Exposure> m_sent;
     std::optional<EyeReading> m_eye;
-    uint64_t m_next{}, m_nextWake{};
+    uint64_t m_next{}, m_refresh{};
 };
 } // namespace Coop

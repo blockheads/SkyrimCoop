@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include <stealth/StealthPort.h>
 #include <utility>
 
@@ -33,13 +34,15 @@ struct FakeStealth final : StealthPort
         if (level && level < 100 && level != EyeReading::kUnseen)
             sneakUse += .5f * aSeconds;
     }
-    bool dirty{};
-    bool Changed() override
+    std::optional<std::set<SubjectId>> passes;
+    mutable std::map<SubjectId, unsigned> scans;
+    bool Changed(ActorLife aPlayer) override
     {
-        return std::exchange(dirty, false);
+        return !passes || passes->erase(aPlayer.actor) != 0;
     }
     [[nodiscard]] std::optional<Detection> Inspect(ActorLife aTarget) const override
     {
+        ++scans[aTarget.actor];
         const auto it = witnesses.find(aTarget.actor);
         if (it == witnesses.end())
             return {};

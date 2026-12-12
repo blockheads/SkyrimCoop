@@ -11,10 +11,7 @@ class Senses final : public StealthPort
     {
     }
     std::optional<Exposure> Read(ActorLife aPlayer) const override;
-    bool Changed() override
-    {
-        return m_dirty.exchange(false, std::memory_order_relaxed);
-    }
+    bool Changed(ActorLife aPlayer) override;
     std::optional<Detection> Inspect(ActorLife aTarget) const override;
     void Publish(const StealthCallbacks& aInput, ActorLife aLocal, bool aGuest,
                  const std::optional<EyeReading>& aEye, const Exposures& aPlayers) override;
@@ -32,6 +29,14 @@ class Senses final : public StealthPort
     bool DetectionLevel(Actor* apVictim, Actor* apStriker, int32_t& aLevel) const;
 
   private:
+    struct Watch
+    {
+        explicit Watch(ActorLife aBody) : body(aBody)
+        {
+        }
+        ActorLife body;
+        std::atomic<bool> dirty{true};
+    };
     struct View
     {
         std::shared_ptr<const Fighting::View> actors;
@@ -39,7 +44,7 @@ class Senses final : public StealthPort
         bool guest{};
         std::optional<EyeReading> eye;
         Exposures exposure;
-        std::set<uint32_t> players;
+        std::map<uint32_t, std::shared_ptr<Watch>> players;
         uint32_t here{};
         std::map<const void*, ActorLife> light;
         std::set<const ActorValueOwner*> trained;
@@ -51,7 +56,6 @@ class Senses final : public StealthPort
     const StealthCallbacks* m_input{};
     WorkerView<View> m_jobs;
     std::atomic<bool> m_active{};
-    mutable std::atomic<bool> m_dirty{};
     mutable bool m_rebind{}; // Inspect and Publish run between frames.
 };
 } // namespace Coop::Native

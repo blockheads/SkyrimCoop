@@ -139,7 +139,10 @@ void Heads::Ambient(Actor* apActor, TESObjectREFR*& apTarget, Engine::SignatureO
     {
         // 38009 owns the resulting smart pointer and releases it after setting the default slot.
         ENGINE_FUNCTION(resolve, 17201);
-        auto handle = view->actors->actors.at(player.actor).handle;
+        const auto body = view->actors->actors.find(player.actor);
+        if (body == view->actors->actors.end() || body->second.life != player)
+            return;
+        auto handle = body->second.handle;
         resolve(handle, apTarget);
         return;
     }
