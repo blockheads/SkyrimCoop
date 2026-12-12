@@ -6,6 +6,7 @@
 #include <RTTI.h>
 #include <RmlUi/Core.h>
 #include <TestHarness/Play/Actions.h>
+#include <TestHarness/Play/ControlStage.h>
 #include <TestHarness/Play/ControlFixture.h>
 #include <TestHarness/Play/PlayerInput.h>
 #include <array>
@@ -24,10 +25,7 @@ namespace
 using Json = nlohmann::json;
 Controls::Actions s_action;
 
-Json Failure(std::string_view aReason)
-{
-    return {{"ok", false}, {"error", aReason}};
-}
+using Controls::Failure;
 
 Json InputState()
 {
@@ -169,7 +167,7 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
         return s_action.State();
 
     if (aCommand != "input" && aCommand != "act" && aCommand != "interrupt")
-        return {};
+        return Controls::StageActor(aCommand, aRequest);
     if (!Coop::Runtime::Ready())
         return Failure("not in the world yet");
     if (aCommand == "input")
