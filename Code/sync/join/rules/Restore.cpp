@@ -27,15 +27,17 @@ bool AtSavedPosition(const Location& aSeen, const Location& aTarget)
 
 bool ApplyPositions(WorldSave& aSave, const GuestPositions& aPositions)
 {
+    bool applied = false;
     for (const auto& row : aPositions)
     {
         auto* saved = SavedCharacter(aSave, row.id);
         if (!saved || row.id == aSave.player || saved->account != row.account || saved->body != row.body ||
             !ValidLocation(row.place))
-            return false;
+            continue;
         saved->position = row.place;
+        applied = true;
     }
-    return true;
+    return applied;
 }
 
 std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const CharacterRoster& aPlaying)

@@ -20,11 +20,13 @@ std::shared_ptr<const std::string> WriteParty(const SaveAccess& aAccess)
     if (!aAccess.records || aAccess.positions.empty())
         return aAccess.records;
     auto party = ReadRecords(*aAccess.records);
-    if (!party || party->key.world != WorldId{aAccess.world} || !ApplyPositions(*party, aAccess.positions))
+    if (!party || party->key.world != WorldId{aAccess.world})
         return {};
+    if (!ApplyPositions(*party, aAccess.positions))
+        return aAccess.records;
     auto bytes = WriteRecords(*party);
     if (bytes.size() > kMaxCoSaveRecordSize)
-        return {};
+        return aAccess.records;
     return std::make_shared<const std::string>(std::move(bytes));
 }
 

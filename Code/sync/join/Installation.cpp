@@ -118,9 +118,14 @@ std::optional<BagInstall> Installation::Dress(SavePort& aPort)
     return {};
 }
 
-void Installation::Place(PlacementPort* apPlacement)
+void Installation::Place(PlacementPort* apPlacement, uint64_t aNow)
 {
-    if (!apPlacement || !m_selected.position)
+    // Skyrim can settle the player outside the exact target or keep a cell busy. Neither loses a visit.
+    constexpr uint64_t kPlacementMs = 2000;
+    if (!m_placingSince)
+        m_placingSince = aNow;
+    if (!apPlacement || !m_selected.position || !m_selected.alive ||
+        (aNow >= *m_placingSince && aNow - *m_placingSince >= kPlacementMs))
     {
         m_step = Step::Finished;
         return;
@@ -156,7 +161,7 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow, Pl
         else if (m_step == Step::Personal)
             Fail("Timed out reading the restored inventory.");
         else if (m_step == Step::Placement)
-            Fail("Timed out returning to the saved position.");
+            m_step = Step::Finished;
         else
             Fail("Timed out restoring equipment.");
         return {};
@@ -190,7 +195,7 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow, Pl
             m_step = Step::Placement;
     }
     if (m_step == Step::Placement)
-        Place(apPlacement);
+        Place(apPlacement, aNow);
     return {};
 }
 

@@ -114,7 +114,10 @@ GuestPositions Game::Positions() const
     {
         if (player == m_hostId)
             continue;
-        const auto body = host.inventory.Player(player).body;
+        const auto& actor = host.inventory.Player(player);
+        if (!actor.alive)
+            continue;
+        const auto body = actor.body;
         if (const auto place = host.motion.Position(body))
             positions.push_back({progress.character, progress.account, body, *place});
     }

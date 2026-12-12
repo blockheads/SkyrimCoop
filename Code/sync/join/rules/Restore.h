@@ -4,6 +4,7 @@
 namespace Coop
 {
 [[nodiscard]] bool AtSavedPosition(const Location& aSeen, const Location& aTarget);
+// Ignore obsolete seats. Return whether any character gained a position.
 [[nodiscard]] bool ApplyPositions(WorldSave& aSave, const GuestPositions& aPositions);
 [[nodiscard]] std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const CharacterRoster& aPlaying);
 // An invalid host fails the load. A missing row in the result rejects just that guest.

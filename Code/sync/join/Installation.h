@@ -50,13 +50,14 @@ class Installation
 
   private:
     [[nodiscard]] std::optional<BagInstall> Dress(SavePort& aPort);
-    void Place(PlacementPort* apPlacement);
+    void Place(PlacementPort* apPlacement, uint64_t aNow);
     void Fail(std::string_view aReason);
     Character m_selected;
     uint64_t m_started;
     std::string m_problem;
     Step m_step{Step::Begin};
     std::optional<size_t> m_remaining;
+    std::optional<uint64_t> m_placingSince;
     bool m_moving{};
 };
 } // namespace Coop
