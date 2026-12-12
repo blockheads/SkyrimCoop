@@ -25,6 +25,26 @@ def strict(files, *options):
             return check_layout.main(["--strict", *options]), output.getvalue()
 
 
+class HookSites(unittest.TestCase):
+    def test_two_features_cannot_detour_the_same_site(self):
+        files = {"hooks/Intercepts/Death.cpp": "struct Activate : Detour<24715> {};",
+                 "hooks/Intercepts/Dialogue.cpp": "struct ActivateNpc : Hooks::Detour<24715> {};"}
+        code, printed = strict(files)
+        self.assertEqual(code, 1)
+        self.assertIn("24715", printed)
+        self.assertIn("Death.cpp", printed)
+        self.assertIn("Dialogue.cpp", printed)
+
+    def test_match_instantiated_detours_but_ignore_comments_and_retired_hooks(self):
+        files = {"hooks/Intercepts/Physics.cpp": "template <unsigned I> struct Change : Detour<I> {};\n"
+                 "Install<Change<14607>>();\nInstall<Change<14608>>();",
+                 "hooks/Intercepts/World.cpp": "// struct Old : Detour<14607> {};",
+                 "hooks/Old.cpp": "struct Old : Detour<14607> {};"}
+        self.assertEqual(strict(files)[0], 0)
+        files["hooks/Intercepts/World.cpp"] += "\nstruct Change : Detour<14608> {};"
+        self.assertEqual(strict(files)[0], 1)
+
+
 class NativeUtilities(unittest.TestCase):
     def test_scoped_engine_calls_do_not_open_the_rest_of_common_to_adapters(self):
         files = {"common/ScopedSet.h": "", "common/NoCopyMove.h": "", "common/Unrelated.h": "",

@@ -66,19 +66,18 @@ void ConnectDeath(Native::PlayerDeath& aDeath, std::shared_ptr<GameInput> (*aInp
         .killed = &Killed,
         .mass = [](const NiAVObject* apRoot) { return Controls() ? s_native->BodyWeight(apRoot) : std::nullopt; },
         .prompt = &Prompt,
-        .activate = [](TESObjectREFR* apTarget, TESObjectREFR* apUser) {
-            return Controls() && s_native->Activated(apTarget, apUser);
-        },
         .critical = &Critical,
         .pile = [](Actor* apActor) { return Controls() && !CriticalStage::TakesAshPile(s_native->Player(apActor)); },
-        .shown = [](PlayerCharacter* apPlayer) {
-            if (const auto controls = Controls(); controls && controls->ash)
-                Native::PlayerDeath::OnShow(apPlayer);
-        },
-        .controls = [](uint32_t aFlags, bool aEnable) {
-            const auto controls = Controls();
-            return controls ? controls->Filter(aFlags, aEnable) : aFlags;
-        },
+        .shown =
+            [](PlayerCharacter* apPlayer) {
+                if (const auto controls = Controls(); controls && controls->ash)
+                    Native::PlayerDeath::OnShow(apPlayer);
+            },
+        .controls =
+            [](uint32_t aFlags, bool aEnable) {
+                const auto controls = Controls();
+                return controls ? controls->Filter(aFlags, aEnable) : aFlags;
+            },
     });
 }
 } // namespace Coop::Runtime

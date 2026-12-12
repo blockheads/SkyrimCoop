@@ -34,17 +34,6 @@ struct Mass : Detour<26020>
     }
 };
 
-struct ActivateActor : Detour<24715>
-{
-    static bool Hook(TESForm* apBase, TESObjectREFR* apTarget, TESObjectREFR* apUser, uint8_t aFlag,
-                     TESForm* apObject, int32_t aCount)
-    {
-        if (s_calls.activate && s_calls.activate(apTarget, apUser))
-            return true;
-        return Real(apBase, apTarget, apUser, aFlag, apObject, aCount);
-    }
-};
-
 struct Stage : Detour<37615>
 {
     static void Hook(Actor* apActor, uint32_t aStage)
@@ -91,7 +80,6 @@ struct Toggle : Detour<68545>
 Initializer s_death([] {
     Install<DropHands>();
     Install<Mass>();
-    Install<ActivateActor>();
     Install<Stage>();
     Install<Pile>();
     Install<ShowRoot>();

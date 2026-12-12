@@ -17,7 +17,6 @@ struct DeathCallbacks
     void (*killed)(Actor*, Actor*);
     std::optional<float> (*mass)(const NiAVObject*);
     std::optional<bool> (*prompt)(TESObjectREFR*, BSString*);
-    bool (*activate)(TESObjectREFR*, TESObjectREFR*);
     bool (*critical)(Actor*, uint32_t);
     bool (*pile)(Actor*);
     void (*shown)(PlayerCharacter*);

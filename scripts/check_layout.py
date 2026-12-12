@@ -216,15 +216,26 @@ def import_error(source, origin, included, target):
         return "a feature uses another feature's private header"
 
 
+# A detour replaces the function entry. The plugin must connect all consumers through one hook.
+DETOUR = re.compile(r":\s*(?:public\s+)?(?:Hooks::)?Detour\s*<\s*(\d+)\s*>")
+INSTANTIATION = re.compile(r"\bInstall\s*<\s*\w+\s*<\s*(\d+)\s*>\s*>")
+
+
 def main(argv):
     files = collect()
     findings = collections.defaultdict(lambda: collections.defaultdict(list))
     features = collections.defaultdict(list)
     friends = []
+    detours = collections.defaultdict(list)
     for source, origin in files.items():
         if origin is None or (origin != "tests" and source.endswith("_tests.cpp")):
             continue
         text = (CODE / source).read_text(errors="ignore")
+        if source.startswith("hooks/Intercepts/"):
+            definitions = COMMENTS.sub("", text)
+            for pattern in (DETOUR, INSTANTIATION):
+                for site in pattern.findall(definitions):
+                    detours[site].append(source)
         if is_feature(origin) and re.search(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:Coop::)?Game\s*;", COMMENTS.sub("", text)):
             friends.append(source)
         for include in INCLUDE.findall(text):
@@ -242,7 +253,11 @@ def main(argv):
             if origin != target and is_feature(origin) and is_feature(target):
                 features[origin, target].append((source, included))
 
-    failed = bool(findings or friends)
+    duplicates = {site: sources for site, sources in detours.items() if len(sources) > 1}
+    print(f"{len(duplicates):5}  duplicate native detour sites (must be 0)")
+    for site, sources in sorted(duplicates.items()):
+        print(f"         {site}: {', '.join(sorted(sources))}")
+    failed = bool(findings or friends or duplicates)
     print(f"{len(friends):5}  features granting Game private access (must be 0)")
     for source in sorted(friends):
         print(f"         {source} (use GameLoop for lifecycle methods)")

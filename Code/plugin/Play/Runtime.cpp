@@ -58,10 +58,9 @@ Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendG
                                               &Riding::Driving, &Paired});
 Riding s_riding(s_actors, s_animation);
 Native::Pairs s_pairs{s_actors, s_animation};
-Native::PlayerDeath s_death{
-    s_actors, &Hooks::ToggleDeathControls,
-    [](const ActorKey& aVictim) { return CanAct() && s_pairs.Die(aVictim, std::nullopt); },
-    [](uint32_t aHorse) { s_riding.DismountSummon(aHorse); }};
+Native::PlayerDeath s_death{s_actors, &Hooks::ToggleDeathControls,
+                            [](const ActorKey& aVictim) { return CanAct() && s_pairs.Die(aVictim, std::nullopt); },
+                            [](uint32_t aHorse) { s_riding.DismountSummon(aHorse); }};
 Native::PlayerTravel s_travel(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
@@ -120,7 +119,10 @@ void ConnectPairs()
 void ConnectDialogue()
 {
     static constexpr Hooks::DialogueCallbacks callbacks{
-        .activate = [](auto... args) { return s_dialogue.Activate(args...); },
+        .activate =
+            [](TESObjectREFR* apTarget, TESObjectREFR* apUser) {
+                return CanAct() && (s_death.Activated(apTarget, apUser) || s_dialogue.Activate(apTarget, apUser));
+            },
         .otherPlayer = [](Actor* apActor) { return s_dialogue.OtherPlayer(apActor); },
         .start = [](Actor* apActor, bool aForced, TESTopicInfo* apInfo,
                     bool& aQueued) { return s_dialogue.Asked(apActor, aForced, apInfo, aQueued); },
