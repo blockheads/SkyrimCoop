@@ -1,0 +1,63 @@
+#pragma once
+#include <scenes/ScenePort.h>
+#include <utility>
+
+namespace Coop::Tests
+{
+struct FakeScenes final : ScenePort
+{
+    ScreenView view{.enabled = UINT32_MAX};
+    std::vector<ScreenEffect> played;
+    std::vector<ScreenQuestion> shown;
+    std::vector<ActionId> closed;
+    std::vector<std::pair<WaitingStack, int32_t>> resumed;
+    std::optional<ScreenAnswer> answer;
+    bool refuse{};
+
+    ScreenView Read() const override
+    {
+        return view;
+    }
+
+    bool Play(const ScreenEffect& aEffect, const ActorKey*) override
+    {
+        played.push_back(aEffect);
+        switch (aEffect.op)
+        {
+        case ScreenOp::Controls:
+            if (aEffect.release)
+                view.enabled |= aEffect.flags;
+            else
+                view.enabled &= ~aEffect.flags;
+            break;
+        case ScreenOp::Perspective:
+            view.first = aEffect.flags != 0;
+            break;
+        case ScreenOp::Driven:
+            view.driven = !aEffect.release;
+            break;
+        default:
+            break;
+        }
+        return true;
+    }
+
+    bool Open(const ScreenQuestion& aBox) override
+    {
+        shown.push_back(aBox);
+        return !refuse;
+    }
+    std::optional<ScreenAnswer> Poll() override
+    {
+        return std::exchange(answer, {});
+    }
+    void Close(ActionId aId) override
+    {
+        closed.push_back(aId);
+    }
+    void Resume(WaitingStack aStack, int32_t aAnswer) override
+    {
+        resumed.emplace_back(aStack, aAnswer);
+    }
+};
+} // namespace Coop::Tests

@@ -1,0 +1,50 @@
+#include <catch2/catch.hpp>
+#include <limits>
+#include <scenes/rules/Screen.h>
+#include <scripts/rules/Invocation.h>
+
+using namespace Coop;
+
+namespace
+{
+constexpr WorldId world{3};
+constexpr PlayerId host{2}, guest{4};
+constexpr ActorLife actor{SubjectId{5}, LifeId{1}};
+const ScriptView view{world, host, host, {{guest, actor}}};
+} // namespace
+
+TEST_CASE("A story stage keeps the doer and shares its screen across subsequent calls", "[screen][scripts]")
+{
+    const SceneSource pull{{world, {.player = guest, .character = actor}}, 7};
+    CHECK(ScreenAudience(pull.cause, host) == guest);
+    const auto stage = PlanNative(view, pull.cause, {{"Quest", "SetStage"}});
+    CHECK(stage.cause.line.player == guest);
+    CHECK(ScreenAudience(stage.cause, host) == PlayerId{});
+    const auto setup = DeliverScript(view, {123, "OnInit"}, {}, {});
+    REQUIRE(setup);
+    CHECK(ScreenAudience(*setup, host) == host);
+    const auto load = DeliverScript(view, {123, "OnPlayerLoadGame"}, {}, {});
+    REQUIRE(load);
+    CHECK(ScreenAudience(*load, host) == host);
+}
+
+TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed conditions", "[messages]")
+{
+    const ScreenQuestion question{ActionId{5}, host, {"Test", {{"Yes"}, {""}, {"No"}}}};
+    CHECK_FALSE(AcceptAnswer(question, guest, {question.id, 2}));
+    CHECK_FALSE(AcceptAnswer(question, host, {ActionId{3}, 2}));
+    CHECK_FALSE(AcceptAnswer(question, host, {question.id, 1}));
+    CHECK_FALSE(AcceptAnswer(question, host, {question.id, 3}));
+    CHECK(AcceptAnswer(question, host, {question.id, 2}));
+    CHECK(AcceptAnswer(question, host, {question.id, kNoButton}));
+}
+
+TEST_CASE("Untrusted screen effects cannot index a third POV slot or play an arbitrary file", "[screen]")
+{
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Controls, .flags = UINT32_MAX}));
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Film, .text = "../skyrim.ini"}));
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Film, .text = "C:\\movie.bik"}));
+    CHECK(ValidScreenEffect({.op = ScreenOp::Film, .text = "BGS_Logo.bik"}));
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Music, .form = 0xff003333}));
+    CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Shake, .strength = std::numeric_limits<float>::infinity()}));
+}
