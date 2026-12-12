@@ -107,8 +107,13 @@ Steam executable and source only. No new live timings or skill deltas were measu
   A hit uses the last private reading and can race a newer detection. Scene turns shorter
   than the 100 ms observation interval can be missed. Changes to or from either special
   Sneak input (0 and -1000) bypass the ordinary five-point threshold.
-- Light changes ride the player's upstream movement samples with reliable repair while
-  dirty. Life, action noise and movement noise changes send immediately at the next sample.
+- Light changes ride upstream movement samples. After 100 ms with the same pose,
+  `RecordMovement` sends one reliable `Rest`. Further unchanged poses send nothing, and
+  `AcceptSample` rejects samples while resting. A light can still change or the last moving
+  sample can be lost. The guest therefore sends the latest changed light reliably at most
+  once a second on its own. Life, action noise and movement noise changes send immediately
+  at the next reading. The host compares guest ticks so a delayed packet on either channel
+  cannot roll light back.
   The detection skill read assumes the integrated training path has applied the guest's
   current skills to its copy. Check that value on the host after a rebind.
 - The harness request `{"cmd":"senses","eye":true}` exposes the local eye and local Sneak

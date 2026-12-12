@@ -146,22 +146,32 @@ TEST_CASE_METHOD(FightGames, "One guest's detection jobs never wake the party's 
     CHECK(senses.scans[third.actor] == 1);
 }
 
-TEST_CASE_METHOD(FightGames, "A stopped guest repairs a missed change in light without streaming reliably", "[stealth]")
+TEST_CASE("Light still changes after a guest's movement stream closes at rest", "[stealth][movement]")
 {
+    FightGames games(true);
+    auto& guest = games.guest;
+    const auto& received = games.home.stealth.received;
+    guest.playback.player = Location{cup};
     guest.stealth.local = Exposure{second, 0, 30, 1.f};
-    Frames();
-    REQUIRE(home.stealth.received.at(second.actor).light == 30);
+    games.Frames(6);
+    const auto* track = guest.game.Movement().Current(second.actor);
+    REQUIRE(track);
+    REQUIRE(track->resting);
+    const auto rest = track->latest;
+    REQUIRE(received.at(second.actor).light == 30);
     for (int i = 0; i < 5; ++i)
     {
         guest.stealth.local->light = 10 + i;
-        Frames(2);
-        CHECK(home.stealth.received.at(second.actor).light == 30);
+        games.Frames(2);
+        CHECK(received.at(second.actor).light == 30);
     }
-    Frames(10);
-    CHECK(home.stealth.received.at(second.actor).light == 14);
+    games.Frames(10);
+    CHECK(received.at(second.actor).light == 14);
+    REQUIRE(guest.game.Movement().Current(second.actor));
+    CHECK(guest.game.Movement().Current(second.actor)->latest == rest);
     guest.stealth.local->movementNoise = .5f;
-    Frames(4);
-    CHECK(home.stealth.received.at(second.actor).movementNoise == .5f);
+    games.Frames(4);
+    CHECK(received.at(second.actor).movementNoise == .5f);
 }
 
 TEST_CASE("The host sees a moving guest enter light before the reliable repair", "[stealth][movement]")

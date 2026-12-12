@@ -55,6 +55,7 @@ void Stealth::BetweenFrames(GameLoop, const CopyView& aActors, HostStealth* apHo
         const bool important = !m_seen || ChangedExposure(*m_seen, *player);
         m_lightChanged |= m_seen && m_seen->light != player->light;
         m_seen = player;
+        // RecordMovement stops sending after Rest. Light can still change while the player stands still.
         if (important || (m_lightChanged && aNow >= m_repair))
         {
             m_session.Send(MessageFrom<RequestExposure>({*player, aNow}));
