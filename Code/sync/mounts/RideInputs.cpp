@@ -7,7 +7,7 @@ namespace Coop
 std::optional<RidePress> RideInputs::Begin(WorldId aWorld, ActorLife aRider, ActorLife aHorse)
 {
     const std::lock_guard guard(m_lock);
-    if (!m_horses || m_world != aWorld || m_call || m_blocked)
+    if (!m_horses || m_world != aWorld || m_call || m_blocked || m_occupied)
         return {};
     const auto* horse = Find(*m_horses, aHorse.actor);
     if (!horse || !CanBeginRide(horse, aHorse, m_local, aRider))
@@ -26,7 +26,7 @@ void RideInputs::Started(WorldId aWorld, const RidePress& aPress, bool aStarted,
         return;
     if (aLink && (aLink->world != aWorld || !MatchesStart(aPress, *aLink)))
         aLink.reset();
-    m_posted = aPress.number;
+    ++m_posted;
     m_blocked = true;
     m_driving = aPress.horse;
     m_events.Post(RideStart{aPress, aLink});
@@ -35,7 +35,7 @@ void RideInputs::Started(WorldId aWorld, const RidePress& aPress, bool aStarted,
 bool RideInputs::Board(WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool aActivate)
 {
     const std::lock_guard guard(m_lock);
-    if (!m_horses || m_world != aWorld || m_call || m_blocked || m_waiting)
+    if (!m_horses || m_world != aWorld || m_call || m_blocked || m_occupied || m_waiting)
         return false;
     const auto* horse = Find(*m_horses, aHorse.actor);
     if (!horse || !CanBoardRide(horse, aHorse, aDriver, m_player, m_local))
@@ -43,8 +43,8 @@ bool RideInputs::Board(WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool
     if (aActivate)
     {
         m_waiting = true;
-        m_posted = ++m_number;
-        m_events.Post(RidePress{aHorse, m_local, horse->ride, m_posted});
+        ++m_posted;
+        m_events.Post(RidePress{aHorse, m_local, horse->ride, ++m_number});
     }
     return true;
 }
@@ -52,8 +52,15 @@ bool RideInputs::Board(WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool
 void RideInputs::Detached(const Detach& aEnd)
 {
     const std::lock_guard guard(m_lock);
-    if (m_world == aEnd.link.world && m_local == aEnd.link.rider)
-        m_events.Post(aEnd);
+    if (m_world != aEnd.link.world || m_local != aEnd.link.rider)
+        return;
+    if (m_occupied == aEnd.link)
+    {
+        m_occupied.reset();
+        m_driving.reset();
+    }
+    ++m_posted;
+    m_events.Post(aEnd);
 }
 
 std::optional<ActorLife> RideInputs::Driving() const

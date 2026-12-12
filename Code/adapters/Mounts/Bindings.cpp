@@ -187,16 +187,20 @@ uint32_t Riding::SeatRider(RefrInteraction* apLink, Actor** apRider, Actor** apH
     std::shared_ptr<Installation> seat;
     if (link)
     {
-        const auto frame = state->frame.load();
-        link->pending = false;
+        const auto frame = state->frame.Read();
+        link->pending = true;
+        const auto* rider = frame ? frame->Find(link->id.rider) : nullptr;
+        const auto* horse = frame ? frame->Find(link->id.horse) : nullptr;
         if (!frame || frame->world != link->id.world || state->closing || link->detached || !apRider || !apHorse ||
+            !rider || !horse || rider->identity != *apRider || horse->identity != *apHorse ||
+            rider->handle != link->rider.handle || horse->handle != link->horse.handle ||
             *apRider != link->rider.identity || *apHorse != link->horse.identity || !link->references->Matches(*link) ||
             (link->driver && HeldBy(*apHorse) != link->driver))
+        {
+            link->pending = false;
             return 2; // Retired queued seat, the same failure as a missing reference in 40358.
-        const auto* rider = frame->Find(link->id.rider);
-        const auto* horse = frame->Find(link->id.horse);
-        seat = std::make_shared<Installation>(
-            link, MountNodes{rider ? rider->key : link->rider.key, horse ? horse->key : link->horse.key});
+        }
+        seat = std::make_shared<Installation>(link, MountNodes{rider->key, horse->key});
     }
     const ScopedSet capture(s_installing, seat.get());
     const auto result = apOriginal(apLink, apRider, apHorse);
@@ -205,6 +209,8 @@ uint32_t Riding::SeatRider(RefrInteraction* apLink, Actor** apRider, Actor** apH
         const std::lock_guard guard(state->lock);
         state->seats.push_back(std::move(seat));
     }
+    if (link)
+        link->pending = false;
     return result;
 }
 

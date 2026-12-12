@@ -15,6 +15,7 @@ struct HorseUpdate
     HorseStep step{};
     std::optional<ActorFacts> rider;
 };
+[[nodiscard]] bool HorseChanged(const Horse* apCurrent, const HorseReport& aReport);
 [[nodiscard]] HorseUpdate DecideHorseReport(PlayerId aHost, PlayerId aSender, const Horse* apCurrent,
                                             const HorseReport& aReport, ActorFacts aMount, ActorFacts aNpc,
                                             bool aNpcRetired);

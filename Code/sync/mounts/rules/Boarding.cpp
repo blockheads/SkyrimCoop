@@ -3,6 +3,15 @@
 
 namespace Coop
 {
+bool HorseChanged(const Horse* apCurrent, const HorseReport& aReport)
+{
+    if (!apCurrent || apCurrent->body != aReport.horse)
+        return true;
+    if (const auto* npc = std::get_if<NpcRide>(&apCurrent->state))
+        return aReport.npc != npc->rider;
+    return std::holds_alternative<Free>(apCurrent->state) && aReport.npc.has_value();
+}
+
 HorseUpdate DecideHorseReport(PlayerId aHost, PlayerId aSender, const Horse* apCurrent, const HorseReport& aReport,
                               ActorFacts aMount, ActorFacts aNpc, bool aNpcRetired)
 {

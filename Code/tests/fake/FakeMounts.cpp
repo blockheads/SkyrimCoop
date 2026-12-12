@@ -1,3 +1,4 @@
+#include <catch2/catch.hpp>
 #include <fake/FakeMounts.h>
 #include <utility>
 
@@ -63,18 +64,23 @@ void FakeMounts::Attach(const MountNodes& aNodes, ActionId aAction, uint64_t aPr
 bool FakeMounts::Start(const RidePress& aPress)
 {
     ++starts;
-    const auto rider = Key(aPress.rider);
-    const auto horse = Key(aPress.horse);
-    if (!rider || !horse)
+    if (!Key(aPress.rider) || !Key(aPress.horse))
         return false;
     if (attachStart)
-    {
-        const MountNodes nodes{*rider, *horse};
-        Attach(nodes, {}, aPress.number);
-        SeatOnMount({links.at(aPress.rider.actor), nodes});
-        steering.insert(aPress.rider.actor);
-    }
+        FinishApproach(aPress);
     return startReturn;
+}
+
+void FakeMounts::FinishApproach(const RidePress& aPress)
+{
+    const auto rider = Key(aPress.rider);
+    const auto horse = Key(aPress.horse);
+    REQUIRE(rider);
+    REQUIRE(horse);
+    const MountNodes nodes{*rider, *horse};
+    Attach(nodes, {}, aPress.number);
+    SeatOnMount({links.at(aPress.rider.actor), nodes});
+    steering.insert(aPress.rider.actor);
 }
 
 void FakeMounts::PutOnMount(const MountNodes& aNodes, const Boarding& aOffer)
@@ -121,6 +127,12 @@ void FakeMounts::EndPair(const Interaction& aLink)
 {
     if (links.contains(aLink.rider.actor) && links.at(aLink.rider.actor) == aLink)
         pairs.push_back(aLink);
+}
+
+void FakeMounts::EndHorsePair(const Interaction& aDriver)
+{
+    if (slots.contains(aDriver.horse.actor) && slots.at(aDriver.horse.actor) == aDriver)
+        horsePairs.push_back(aDriver);
 }
 
 void FakeMounts::StopRiding(const Interaction& aLink)
@@ -175,5 +187,22 @@ void FakeMounts::DrainReaders()
 {
     ++drains;
     reading.reset();
+}
+
+std::vector<Interaction> FakeMounts::Links(WorldId aWorld) const
+{
+    std::vector<Interaction> result;
+    for (const auto& [id, link] : links)
+        if (link.world == aWorld)
+            result.push_back(link);
+    return result;
+}
+
+void FakeMounts::Retire(WorldId aWorld)
+{
+    for (const auto& link : Links(aWorld))
+        static_cast<void>(Remove(link.rider.actor));
+    std::erase_if(controllers, [aWorld](const auto& aRow) { return aRow.second.link.world == aWorld; });
+    std::erase_if(graphs, [aWorld](const auto& aRow) { return aRow.second.link.world == aWorld; });
 }
 } // namespace Coop::Tests

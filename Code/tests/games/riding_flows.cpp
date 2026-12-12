@@ -35,6 +35,29 @@ TEST_CASE_METHOD(RideGames, "A 37905 callback posts the actual start once withou
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
 }
 
+TEST_CASE_METHOD(RideGames, "A delayed 41540 attachment continues the original approach after the grant",
+                 "[mounts][one-rider][req:features/mounts:E8]")
+{
+    const auto input = benGame.game.Rides().Inputs();
+    auto& native = benGame.native;
+    const auto press = input->Begin(world, second, bay);
+    REQUIRE(press);
+    native.attachStart = false;
+    native.gettingOnOff = true;
+    input->Started(world, *press, native.Start(*press), {});
+    Frame(6);
+    REQUIRE(std::holds_alternative<Starting>(home.HorseAt().state));
+    CHECK_FALSE(input->Begin(world, second, bay));
+    native.FinishApproach(*press);
+    native.gettingOnOff = false;
+    benGame.Pose();
+    Frame(8);
+    CHECK(home.Ride().driver.press == press->number);
+    CHECK_FALSE(input->Begin(world, second, grey));
+    CHECK(native.starts == 1);
+    CHECK(native.attaches == 1);
+}
+
 TEST_CASE_METHOD(RideGames, "Ride text is a query and only activation on the observed driver asks for a seat",
                  "[mounts][passengers][req:features/mounts:R2][req:features/mounts:E1]")
 {
@@ -124,6 +147,8 @@ TEST_CASE_METHOD(RideGames, "A ride let go before the host's answer gives its ho
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
     CHECK(home.HorseAt().ride != free);
     CHECK(benGame.native.links.empty());
+    CHECK(benGame.native.controllers.empty());
+    CHECK(benGame.native.graphs.empty());
     Drive(cyGame);
 }
 

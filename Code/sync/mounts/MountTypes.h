@@ -96,6 +96,7 @@ struct RideLink
     std::optional<Saddle> installed;
     std::optional<Saddle> lastAttempt;
     bool ending{};
+    bool driverCopy{};
 };
 struct Detach
 {

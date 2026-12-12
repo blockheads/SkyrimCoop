@@ -14,7 +14,8 @@ struct FakeMounts final : MountPort
     std::map<SubjectId, Interaction> links, slots;
     std::map<SubjectId, Saddle> controllers, graphs;
     std::set<SubjectId> hidden, steering, standing, exiting, suppressed;
-    std::vector<Interaction> pairs, stops, repairs;
+    std::vector<Interaction> pairs, horsePairs, stops, repairs;
+    std::vector<HorseReport> horses;
     std::vector<Saddle> unbound, released, seated;
     uint64_t serial{}, tick{900};
     int starts{}, quick{}, attaches{}, drains{};
@@ -24,9 +25,18 @@ struct FakeMounts final : MountPort
     std::function<void()> nested;
     std::function<void()> onSeat;
 
+    void Publish(WorldId, std::span<const ActorSource>, uint64_t) override
+    {
+    }
+    [[nodiscard]] std::vector<HorseReport> Horses() const override
+    {
+        return horses;
+    }
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
     [[nodiscard]] bool Start(const RidePress& aPress) override;
+    void FinishApproach(const RidePress& aPress);
     void EndPair(const Interaction& aLink) override;
+    void EndHorsePair(const Interaction& aDriver) override;
     void StopRiding(const Interaction& aLink) override;
     void SetSteering(const Interaction& aLink, bool aEnabled) override;
     void PutOnMount(const MountNodes& aNodes, const Boarding& aOffer) override;
@@ -37,6 +47,8 @@ struct FakeMounts final : MountPort
     void ReleaseController(const Saddle& aSeat) override;
     [[nodiscard]] uint32_t Readers(const Saddle& aSeat) const override;
     void DrainReaders() override;
+    [[nodiscard]] std::vector<Interaction> Links(WorldId aWorld) const override;
+    void Retire(WorldId aWorld) override;
     [[nodiscard]] Interaction Remove(SubjectId aRider);
 
   private:

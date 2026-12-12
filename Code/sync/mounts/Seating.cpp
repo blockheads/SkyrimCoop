@@ -97,18 +97,16 @@ void Mounts::Present(const Seat& aSeat, std::span<const GraphTime> aPlayed)
         return;
     const auto world = m_session.World();
     const auto seen = m_pPort->Observe(world, aSeat.rider, aSeat.horse);
+    const auto reins = DecideReins(aSeat, m_local, seen);
+    if (seen.link && reins.restore)
+        m_pPort->RestoreSlot(*seen.link);
+    if (seen.link && reins.steering)
+        m_pPort->SetSteering(*seen.link, *reins.steering);
     if (!seen.nodes || !MatchesNodes(world, aSeat.rider, aSeat.horse, *seen.nodes))
         return;
     const bool local = aSeat.rider == m_local;
     if (!seen.link && local)
         return;
-    if (seen.link && aSeat.rider == aSeat.driver && HoldsSlot(aSeat, *seen.link))
-    {
-        if (!seen.slot)
-            m_pPort->RestoreSlot(*seen.link);
-        if (seen.steering != local)
-            m_pPort->SetSteering(*seen.link, local);
-    }
     std::optional<uint64_t> tick;
     if (local)
         tick = seen.tick;
@@ -135,7 +133,12 @@ void Mounts::Present(const Seat& aSeat, std::span<const GraphTime> aPlayed)
     const auto after = m_pPort->Observe(world, aSeat.rider, aSeat.horse);
     if (!after.link || after.link->action == aSeat.action ||
         (aSeat.driver == aSeat.rider && HoldsSlot(aSeat, *after.link)))
+    {
         Track(after, aSeat.action, attempt);
+        if (after.link && !local && aSeat.driverPress && aSeat.rider == aSeat.driver)
+            if (auto* driver = Find(m_links, aSeat.rider.actor); driver && driver->link == after.link)
+                driver->driverCopy = true;
+    }
 }
 
 void Mounts::BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed)

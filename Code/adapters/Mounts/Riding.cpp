@@ -66,6 +66,9 @@ std::shared_ptr<NativeLink> RideState::Find(RefrInteraction* apLink)
 
 std::shared_ptr<NativeLink> RideState::Find(const Interaction& aLink)
 {
+    const auto current = frame.Read();
+    if (!current || current->world != aLink.world)
+        return {};
     const std::lock_guard guard(lock);
     for (const auto& [native, link] : links)
         if (link->id == aLink && !link->detached)
@@ -96,26 +99,52 @@ void Riding::Shutdown()
 {
     if (!m_state)
         return;
-    m_state->frame.store(nullptr);
+    m_state->frame.Detach();
     DrainReaders();
     auto expected = m_state;
     g_riding.compare_exchange_strong(expected, nullptr);
     m_state.reset();
 }
 
+void Riding::DetachJobs()
+{
+    if (const auto state = g_riding.load())
+        state->frame.Detach();
+}
+
+std::vector<Interaction> Riding::Links(WorldId aWorld) const
+{
+    std::vector<Interaction> result;
+    const auto frame = m_state ? m_state->frame.Read() : nullptr;
+    if (!frame || frame->world != aWorld)
+        return result;
+    const std::lock_guard guard(m_state->lock);
+    for (const auto& [native, link] : m_state->links)
+        if (link->id.world == aWorld && !link->detached)
+            result.push_back(link->id);
+    return result;
+}
+
+void Riding::Retire(WorldId aWorld)
+{
+    if (!m_state || (m_state->world != WorldId{} && m_state->world != aWorld))
+        return;
+    // DrainReaders has closed installation. A callback holding the old state cannot register in the next one.
+    m_state->frame.Detach();
+    auto next = std::make_shared<RideState>();
+    next->input = m_state->input;
+    auto previous = m_state;
+    if (g_riding.compare_exchange_strong(previous, next))
+        m_state = std::move(next);
+}
+
 void Riding::Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow)
 {
-    if (!m_state)
+    if (!m_state || !m_state->frame.Read() || m_state->closing)
         return;
-    const auto previous = m_state->frame.load();
-    if (previous && previous->world != aWorld)
-    {
-        DrainReaders();
-        std::map<RefrInteraction*, std::shared_ptr<NativeLink>> old;
-        const std::lock_guard guard(m_state->lock);
-        old.swap(m_state->links);
-        m_state->approach.reset();
-    }
+    if (m_state->world != WorldId{} && m_state->world != aWorld)
+        return;
+    m_state->world = aWorld;
     m_state->Reap();
     auto frame = std::make_shared<RideFrame>();
     frame->world = aWorld;
@@ -145,8 +174,7 @@ void Riding::Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint
         const std::lock_guard guard(m_state->lock);
         m_state->approach.reset();
     }
-    m_state->frame.store(std::move(frame));
-    m_state->closing = false;
+    m_state->frame.Publish(std::move(frame));
 }
 
 std::optional<ActorLife> Riding::HorseLife(WorldId aWorld, const Actor* apActor)
@@ -154,7 +182,7 @@ std::optional<ActorLife> Riding::HorseLife(WorldId aWorld, const Actor* apActor)
     if (!apActor || !apActor->IsMount())
         return {};
     const auto state = g_riding.load();
-    const auto frame = state ? state->frame.load() : nullptr;
+    const auto frame = state ? state->frame.Read() : nullptr;
     if (!frame || frame->world != aWorld || state->closing)
         return {};
     if (const auto* row = frame->ByActor(apActor))
@@ -165,7 +193,7 @@ std::optional<ActorLife> Riding::HorseLife(WorldId aWorld, const Actor* apActor)
 std::vector<HorseReport> Riding::Horses() const
 {
     std::vector<HorseReport> reports;
-    const auto frame = m_state ? m_state->frame.load() : nullptr;
+    const auto frame = m_state ? m_state->frame.Read() : nullptr;
     if (!frame)
         return reports;
     for (const auto& source : frame->horses)
@@ -196,7 +224,7 @@ std::vector<HorseReport> Riding::Horses() const
 SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const
 {
     SeatView view;
-    const auto frame = m_state ? m_state->frame.load() : nullptr;
+    const auto frame = m_state ? m_state->frame.Read() : nullptr;
     if (!frame || frame->world != aWorld)
         return view;
     view.tick = frame->tick;
@@ -205,16 +233,20 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
         const auto& press = m_state->approach;
         view.pending = press && press->rider == aRider && press->horse == aHorse;
     }
-    m_state->Bindings(view, aWorld, aRider, aHorse);
+    // 40358 publishes its installations before clearing pending. Sample pending before reading bindings.
+    const auto finish = [&] {
+        m_state->Bindings(view, aWorld, aRider, aHorse);
+        return view;
+    };
     const auto* rider = frame->Find(aRider);
     const auto* horse = frame->Find(aHorse);
     if (!rider || !horse)
-        return view;
+        return finish();
     const RidePair pair(*rider, *horse);
     auto* actor = pair.rider.Get();
     auto* mount = pair.horse.Get();
     if (!actor || !mount)
-        return view;
+        return finish();
     if (rider->Matches(actor) && horse->Matches(mount))
         view.nodes = MountNodes{rider->key, horse->key};
     const auto native = HeldBy(actor);
@@ -246,6 +278,6 @@ SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) con
     BSFixedString riding("bIsRiding");
     EngineVirtual(actor->animationGraphHolder).GetVariableBool(&riding, &view.seatedPose);
     view.exitPlaying = view.sitState == 4 && view.riderPairClip;
-    return view;
+    return finish();
 }
 } // namespace Coop::Native

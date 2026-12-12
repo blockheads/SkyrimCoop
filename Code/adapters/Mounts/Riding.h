@@ -31,13 +31,14 @@ class Riding final : public MountPort
     NO_COPY_MOVE(Riding);
     void Install(RideInput aInput);
     void Shutdown();
-    void Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow);
-    [[nodiscard]] std::vector<HorseReport> Horses() const;
+    static void DetachJobs();
+    void Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
+    [[nodiscard]] std::vector<HorseReport> Horses() const override;
     [[nodiscard]] static std::optional<ActorLife> HorseLife(WorldId aWorld, const Actor* apActor);
 
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
     [[nodiscard]] bool Start(const RidePress& aPress) override;
-    void EndHorsePair(const Interaction& aDriver);
+    void EndHorsePair(const Interaction& aDriver) override;
     void EndPair(const Interaction& aLink) override;
     void StopRiding(const Interaction& aLink) override;
     void SetSteering(const Interaction& aLink, bool aEnabled) override;
@@ -49,6 +50,8 @@ class Riding final : public MountPort
     void ReleaseController(const Saddle& aSeat) override;
     [[nodiscard]] uint32_t Readers(const Saddle& aSeat) const override;
     void DrainReaders() override;
+    [[nodiscard]] std::vector<Interaction> Links(WorldId aWorld) const override;
+    void Retire(WorldId aWorld) override;
 
     // Static entry points for Hooks::MountCallbacks. Only Publish visits the actor registry.
     static bool Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>* apOriginal);

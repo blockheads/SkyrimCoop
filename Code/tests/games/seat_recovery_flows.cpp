@@ -119,3 +119,37 @@ TEST_CASE("An old 37905 return cannot publish into a replacement game", "[mounts
     CHECK_FALSE(old->Begin(world, first, grey));
     CHECK_FALSE(old->Board(world, bay, second, true));
 }
+
+TEST_CASE_METHOD(RideGames, "A seat installed during revocation waits for the final reader",
+                 "[mounts][lifetime][req:features/mounts:E9]")
+{
+    Drive(home);
+    auto& viewer = cyGame.native;
+    viewer.onSeat = [&] { viewer.pending = true; };
+    viewer.controller = viewer.graph = false;
+    JoinSeat(benGame);
+    REQUIRE(viewer.pending);
+    REQUIRE_FALSE(viewer.controllers.contains(second.actor));
+    const auto lateSeat = viewer.seated.back();
+    REQUIRE(lateSeat.link.rider == second);
+    home.Dismount();
+    // The driver ends the ride. Complete the queued 40358 after delivery, before presentation.
+    home.game.UpdateAt(++now);
+    home.game.UpdateAt(++now);
+    for (auto& packet : host.Outgoing())
+        if (packet.destination == cy)
+            cyGame.game.Bind(ana).Receive(std::move(packet.bytes));
+    cyGame.game.UpdateAt(now);
+    REQUIRE(std::holds_alternative<Free>(cyGame.HorseAt().state));
+    viewer.pending = false;
+    viewer.controllers[second.actor] = lateSeat;
+    viewer.graphs[second.actor] = lateSeat;
+    viewer.reading = lateSeat;
+    cyGame.game.BetweenFrames();
+    CHECK_FALSE(viewer.controllers.contains(second.actor));
+    CHECK_FALSE(viewer.graphs.contains(second.actor));
+    CHECK(viewer.links.contains(second.actor));
+    viewer.reading.reset();
+    cyGame.game.BetweenFrames();
+    CHECK_FALSE(viewer.links.contains(second.actor));
+}

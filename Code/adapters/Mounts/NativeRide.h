@@ -1,5 +1,6 @@
 #pragma once
 #include <RefrInteraction.h>
+#include <WorkerView.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Mounts/Riding.h>
@@ -52,7 +53,8 @@ extern thread_local const Interaction* g_attaching;
 struct RideState
 {
     RideInput input{};
-    std::atomic<std::shared_ptr<const RideFrame>> frame;
+    WorkerView<RideFrame> frame;
+    WorldId world{}; // Frame thread only, even after the callback view is withdrawn.
     std::mutex lock;
     std::atomic<bool> closing{};
     std::optional<RidePress> approach;

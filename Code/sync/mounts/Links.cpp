@@ -70,12 +70,19 @@ void Mounts::Clean()
         auto& record = it->second;
         const auto& link = record.link;
         const auto seen = m_pPort->Observe(link.world, link.rider, link.horse);
+        // A queued 40358 may finish after our last observation, even on the frame of revocation.
+        if (!record.installed && seen.controller && seen.controller->link == link)
+            record.installed = seen.controller;
+        if (!record.installed && seen.graph && seen.graph->link == link)
+            record.installed = seen.graph;
         const auto plan = DecideCleanup(record, seen, Current(link.horse.actor), m_start, m_attempt);
         if (plan.releaseBindings)
             Release(record);
         if (plan.step == LinkStep::Stop && !record.ending && !Blocked(link.rider))
         {
             record.ending = true;
+            if (m_hosting && plan.endHorsePair)
+                m_pPort->EndHorsePair(link);
             m_pPort->StopRiding(link);
         }
         if (plan.step == LinkStep::Forget ||
@@ -93,7 +100,7 @@ void Mounts::Clean()
     }
 }
 
-void Mounts::Shutdown(GameLoop)
+void Mounts::Shutdown(GameLoop, bool aReplaced)
 {
     m_inputs->Close();
     if (!m_pPort)
@@ -101,9 +108,11 @@ void Mounts::Shutdown(GameLoop)
     for (auto& [id, record] : m_links)
         Release(record);
     m_pPort->DrainReaders();
-    for (const auto& [id, record] : m_links)
-        if (!record.ending)
-            m_pPort->StopRiding(record.link);
+    if (!aReplaced)
+        for (const auto& link : m_pPort->Links(m_session.World()))
+            m_pPort->StopRiding(link);
+    m_pPort->Retire(m_session.World());
+    m_pPort = nullptr;
     m_links.clear();
     m_readers.clear();
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include <core/Posted.h>
+#include <map>
 #include <memory>
 #include <mounts/MountTypes.h>
 #include <mutex>
@@ -30,6 +31,7 @@ class RideInputs
     PlayerId m_player{};
     ActorLife m_local;
     std::optional<ActorLife> m_driving;
+    std::optional<Interaction> m_occupied;
     uint64_t m_number{}, m_posted{};
     std::optional<RidePress> m_call;
     bool m_blocked{};

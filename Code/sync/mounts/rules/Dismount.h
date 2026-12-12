@@ -20,6 +20,7 @@ struct LinkCleanup
 {
     LinkStep step;
     bool releaseBindings;
+    bool endHorsePair{};
 };
 
 [[nodiscard]] RideExit DecideRideEnd(PlayerId aSender, const Horse& aHorse, const RideEnd& aEnd);

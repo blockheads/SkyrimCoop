@@ -3,6 +3,12 @@
 
 namespace Coop
 {
+struct Reins
+{
+    bool restore{};
+    std::optional<bool> steering;
+};
+[[nodiscard]] Reins DecideReins(const Seat& aSeat, ActorLife aLocal, const SeatView& aSeen);
 [[nodiscard]] bool MatchesNodes(WorldId aWorld, ActorLife aRider, ActorLife aHorse, const MountNodes& aNodes);
 [[nodiscard]] bool Installed(const SeatView& aView);
 [[nodiscard]] std::vector<Seat> Seats(const Horse& aHorse);

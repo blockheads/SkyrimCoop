@@ -109,6 +109,11 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
         return {LinkStep::Keep, rebuilt};
     if (aSeen.exitPlaying)
         return {LinkStep::WaitForExit, rebuilt};
-    return {LinkStep::Stop, true};
+    // On handback the last PairEnd can still be in the former driver's graph stream.
+    const bool handback = aRecord.driverCopy && apHorse && apHorse->body == aRecord.link.horse &&
+                          std::holds_alternative<Free>(apHorse->state) &&
+                          (!aSeen.slot || aSeen.slot == aRecord.link) &&
+                          (!aStart || aStart->press.horse != apHorse->body);
+    return {LinkStep::Stop, true, handback};
 }
 } // namespace Coop

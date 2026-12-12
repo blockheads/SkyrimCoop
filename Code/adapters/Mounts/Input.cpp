@@ -17,7 +17,7 @@ bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
         return false;
     auto* mount = static_cast<Actor*>(apTarget);
     const auto state = g_riding.load();
-    const auto frame = state ? state->frame.load() : nullptr;
+    const auto frame = state ? state->frame.Read() : nullptr;
     if (!frame || state->closing || !mount->IsMount() || mount->IsDead())
         return false;
     const auto* player = PlayerCharacter::Get();
@@ -53,8 +53,8 @@ void Riding::Activate(Actor* apRider, TESObjectREFR* apTarget)
 
 bool Riding::Start(const RidePress& aPress)
 {
-    const auto frame = m_state ? m_state->frame.load() : nullptr;
-    if (!frame || frame->player != aPress.rider)
+    const auto frame = m_state ? m_state->frame.Read() : nullptr;
+    if (!frame || m_state->closing || frame->player != aPress.rider)
         return false;
     const auto* rider = frame->Find(aPress.rider);
     const auto* horse = frame->Find(aPress.horse);
@@ -71,7 +71,7 @@ bool Riding::Start(const RidePress& aPress)
 bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>* apOriginal)
 {
     const auto state = g_riding.load();
-    const auto frame = state ? state->frame.load() : nullptr;
+    const auto frame = state ? state->frame.Read() : nullptr;
     if (!frame || state->closing || !apRider || !apHorse || apRider != PlayerCharacter::Get())
         return apOriginal(apRider, apHorse);
     const auto* horse = frame->ByActor(apHorse);
@@ -87,8 +87,10 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
     }
     if (previous && previous->horse == horse->key.body && previous->rider == frame->player)
         return apOriginal(apRider, apHorse);
-    const auto press = s_explicitStart ? std::optional{*s_explicitStart}
-                                       : state->input.begin(frame->world, frame->player, horse->key.body);
+    const bool direct = s_explicitStart && s_explicitStart->horse == horse->key.body &&
+                        s_explicitStart->rider == frame->player;
+    const auto press = direct ? std::optional{*s_explicitStart}
+                              : state->input.begin(frame->world, frame->player, horse->key.body);
     if (!press)
         return false;
     {
@@ -97,6 +99,8 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
     }
     const bool started = apOriginal(apRider, apHorse);
     // Low process installs the interaction synchronously and returns false.
+    if (state->closing || !state->frame.Read())
+        return started;
     const Reference ref(rider->handle, rider->identity, rider->key.form);
     const auto link = state->Find(HeldBy(ref.Get()).get());
     std::optional<Interaction> survived;
@@ -108,7 +112,7 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
         if (state->approach == press)
             state->approach.reset();
     }
-    if (!s_explicitStart)
+    if (!direct)
         state->input.started(frame->world, *press, started, survived);
     return started;
 }
@@ -116,7 +120,7 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
 void Riding::Attached(RefrInteraction* apLink)
 {
     const auto state = g_riding.load();
-    const auto frame = state ? state->frame.load() : nullptr;
+    const auto frame = state ? state->frame.Read() : nullptr;
     if (!frame || state->closing || !apLink)
         return;
     const auto* rider = frame->ByHandle(apLink->actorHandle);
@@ -145,7 +149,7 @@ uint64_t Riding::Detach(RefrInteraction* apLink, bool aFlag, Engine::SignatureOf
     if (link && !link->detached.exchange(true))
     {
         link->pending = false;
-        if (const auto frame = state->frame.load(); frame && frame->world == link->id.world)
+        if (const auto frame = state->frame.Read(); frame && frame->world == link->id.world)
             state->input.detached(link->id);
     }
     return result;
@@ -156,7 +160,7 @@ thread_local const Interaction* g_attaching;
 void RideState::Register(std::shared_ptr<NativeLink> aLink)
 {
     const std::lock_guard guard(lock);
-    const auto current = frame.load();
+    const auto current = frame.Read();
     if (closing || !current || current->world != aLink->rider.key.world || links.contains(aLink->native.get()))
         return; // 38699 resumes the interaction installed by 41532.
     Interaction id{aLink->rider.key.world, aLink->rider.key.body, aLink->horse.key.body, ++s_serial};

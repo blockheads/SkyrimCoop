@@ -177,3 +177,42 @@ TEST_CASE("A driver reports once and gives back a grant received after detach", 
     CHECK(DetachDriver(DriverPhase::EndingPair) == DriverPhase::EndingPair);
     CHECK(RefuseDriver(DriverPhase::EndingPair) == DriverPhase::EndingPair);
 }
+
+TEST_CASE("Only a changed native rider is a new horse report", "[mounts][req:features/mounts:R2]")
+{
+    Horse current{horse, ride};
+    HorseReport seen{horse};
+    CHECK(HorseChanged(nullptr, seen));
+    CHECK_FALSE(HorseChanged(&current, seen));
+    seen.npc = rider;
+    CHECK(HorseChanged(&current, seen));
+    current.state = NpcRide{rider};
+    CHECK_FALSE(HorseChanged(&current, seen));
+    seen.npc.reset();
+    CHECK(HorseChanged(&current, seen));
+    current.state = Driven{{ana, driver, 1}};
+    CHECK_FALSE(HorseChanged(&current, seen));
+}
+
+TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand-back][req:features/mounts:E3]")
+{
+    const Seat seat{horse, driver, driver, ride, ride, 12, 4};
+    const Interaction link{WorldId{1}, driver, horse, 13, 0, ride};
+    SeatView seen;
+    seen.link = link;
+    const auto repair = DecideReins(seat, driver, seen);
+    CHECK(repair.restore);
+    CHECK(repair.steering == true);
+    seen.slot = link;
+    seen.steering = true;
+    CHECK_FALSE(DecideReins(seat, driver, seen).steering.has_value());
+    CHECK(DecideReins(seat, rider, seen).steering == false);
+
+    const Horse free{horse, ActionId{12}};
+    RideLink copy{link, ride};
+    copy.driverCopy = true;
+    CHECK(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    seen.slot->serial++;
+    CHECK_FALSE(DecideReins(seat, rider, seen).steering.has_value());
+    CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+}

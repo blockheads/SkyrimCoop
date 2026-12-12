@@ -8,6 +8,18 @@
 
 namespace Coop
 {
+void Mounts::Publish(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow, bool aHosting)
+{
+    if (!m_pPort)
+        return;
+    m_hosting = aHosting;
+    m_pPort->Publish(m_session.World(), aSources, aNow);
+    if (aHosting && m_session.AcceptingInput())
+        for (const auto& report : m_pPort->Horses())
+            if (HorseChanged(Current(report.horse.actor), report))
+                Report(report);
+}
+
 void Mounts::Report(const HorseReport& aHorse)
 {
     m_session.Send(MessageFrom<RequestHorseReport>(aHorse));
@@ -50,17 +62,14 @@ void Mounts::DrainInputs()
     // Keep a detach and a new start in callback order even when both arrive before this update.
     for (const auto& event : m_inputs->m_events.Drain())
     {
+        ++m_processed;
         if (const auto* end = std::get_if<Detach>(&event))
             OnDetach(*end);
         else if (const auto* start = std::get_if<RideStart>(&event))
-        {
-            m_processed = start->press.number;
             OnStarted(*start);
-        }
         else
         {
             const auto& press = std::get<RidePress>(event);
-            m_processed = press.number;
             if (press.rider != m_local)
                 continue;
             m_waiting = press;
@@ -80,6 +89,9 @@ void Mounts::OnStarted(const RideStart& aStart)
         m_attempt.reset();
     }
     m_start = aStart;
+    // Detach can arrive in this same batch, before the first frame can inspect the bindings.
+    if (aStart.link)
+        m_links.try_emplace(aStart.press.rider.actor, RideLink{*aStart.link});
     if (aStart.press.rider != m_local)
         m_start->phase = DriverPhase::Refused;
     else
@@ -117,8 +129,13 @@ void Mounts::PublishInputs()
         inputs.m_horses = std::make_shared<const RideInputs::Horses>(m_horses);
         m_changed = false;
     }
+    // Never overwrite a new callback's reservation with last update's flags.
     if (inputs.m_posted == m_processed)
     {
+        const auto* record = Find(m_links, m_local.actor);
+        inputs.m_occupied.reset();
+        if (record && !record->ending && record->link.rider == m_local)
+            inputs.m_occupied = record->link;
         inputs.m_blocked = !m_session.AcceptingInput() || m_start ||
                            (m_attempt && m_attempt->phase != OfferPhase::Waiting);
         inputs.m_waiting = m_waiting.has_value();

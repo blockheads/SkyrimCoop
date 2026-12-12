@@ -58,6 +58,23 @@ bool HoldsSlot(const Seat& aSeat, const Interaction& aLink)
             (aLink.action == ActionId{} && aLink.press && aLink.press == aSeat.driverPress));
 }
 
+Reins DecideReins(const Seat& aSeat, ActorLife aLocal, const SeatView& aSeen)
+{
+    if (!aSeen.link || aSeen.exitPlaying || aSeen.link->rider != aSeat.rider || aSeen.link->horse != aSeat.horse)
+        return {};
+    const bool local = aSeat.rider == aLocal;
+    if (aSeat.driver != aSeat.rider)
+    {
+        if (local && aSeen.steering && aSeen.link->action == aSeat.action && aSeen.slot &&
+            HoldsSlot(aSeat, *aSeen.slot))
+            return {false, false};
+        return {};
+    }
+    if (!HoldsSlot(aSeat, *aSeen.link) || (aSeen.slot && aSeen.slot != aSeen.link))
+        return {};
+    return {!aSeen.slot, aSeen.steering != local ? std::optional{local} : std::nullopt};
+}
+
 bool ReadyToBoard(WorldId aWorld, ActorLife aRider, const Horse& aHorse, const SeatView& aView)
 {
     // PutOnMount fills an empty slot, which would make the passenger the native driver.

@@ -36,7 +36,7 @@ bool CurrentNodes(const RegisteredActor& aRider, const RegisteredActor& aHorse, 
 std::shared_ptr<NativeLink> Attach(RideState& aState, const MountNodes& aNodes, const Interaction& aRequest,
                                    const Boarding* apOffer)
 {
-    const auto frame = aState.frame.load();
+    const auto frame = aState.frame.Read();
     if (!frame || frame->world != aRequest.world)
         return {};
     const auto* rider = frame->Find(aRequest.rider);
@@ -98,7 +98,7 @@ void Riding::Link(const MountNodes& aNodes, ActionId aAction)
 void Riding::SeatOnMount(const Saddle& aSeat)
 {
     const auto link = m_state->Find(aSeat.link);
-    const auto frame = m_state->frame.load();
+    const auto frame = m_state->frame.Read();
     if (!link || !frame)
         return;
     const auto* rider = frame->Find(aSeat.link.rider);
@@ -140,12 +140,13 @@ void Riding::SetSteering(const Interaction& aLink, bool aEnabled)
         return;
     ENGINE_FUNCTION(enable, 41710);
     ENGINE_FUNCTION(disable, 41709);
+    const auto slot = HeldBy(pair.horse.Get());
     if (aEnabled)
     {
-        if (HeldBy(pair.horse.Get()) == link->native)
+        if (slot == link->native)
             enable(control);
     }
-    else
+    else if (!slot || slot == link->native || slot == link->driver)
         disable(control);
 }
 
@@ -155,7 +156,10 @@ void Riding::EndHorsePair(const Interaction& aDriver)
     if (!link)
         return;
     const RidePair pair(link->rider, link->horse);
-    if (pair.Matches(*link) && HeldBy(pair.horse.Get()) == link->native)
+    if (!pair.Matches(*link))
+        return;
+    const auto slot = HeldBy(pair.horse.Get());
+    if (!slot || slot == link->native)
         pair.horse.Get()->EndMountPair();
 }
 

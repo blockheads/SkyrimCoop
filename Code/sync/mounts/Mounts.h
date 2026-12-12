@@ -29,9 +29,10 @@ class Mounts
     void FinalSample(GameLoop, const ActorSample& aSample);
 
     void Update(GameLoop);
+    void Publish(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow, bool aHosting);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed);
-    void Shutdown(GameLoop);
+    void Shutdown(GameLoop, bool aReplaced = false);
     [[nodiscard]] std::span<const ActorLife> Retained(GameLoop) const
     {
         return m_retained;
@@ -61,6 +62,7 @@ class Mounts
     std::shared_ptr<RideInputs> m_inputs = std::make_shared<RideInputs>();
     uint64_t m_processed{};
     bool m_changed{true};
+    bool m_hosting{};
     std::optional<ActorSample> m_last;
     std::optional<RidePress> m_waiting;
     std::optional<RideStart> m_start;
