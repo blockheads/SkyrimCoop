@@ -4,7 +4,7 @@
 #include <Events.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <VersionDb.h>
 #include <HookSwitch.h>
 #include <Functions/Core.h>

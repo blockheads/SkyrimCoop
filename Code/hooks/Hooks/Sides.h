@@ -32,7 +32,7 @@
 // (a hook not split by side, the engine's own signature).
 namespace Hooks
 {
-namespace SidesDetail
+namespace Detail
 {
 inline constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
@@ -101,7 +101,7 @@ __forceinline decltype(auto) CallWith(Fn* apFn, TI aI, TJ aJ, A&... aArgs) noexc
 
 template <uint32_t Id, class Sig = Engine::SignatureOf<Id>> class Split;
 template <class T> struct Installer;
-} // namespace SidesDetail
+} // namespace Detail
 
 template <uint32_t Id, class Sig = Engine::SignatureOf<Id>> struct HookBase;
 template <class T> const void* EntryOf() noexcept;
@@ -112,8 +112,8 @@ template <uint32_t Id, class R, class... A> struct HookBase<Id, R(A...)>
     static constexpr uint32_t kId = Id;
 
 protected:
-    __forceinline static R Real(A... aArgs) { return SidesDetail::Split<Id>::s_real(aArgs...); }
-    [[nodiscard]] static const void* Caller() noexcept { return SidesDetail::Split<Id>::s_caller; }
+    __forceinline static R Real(A... aArgs) { return Detail::Split<Id>::s_real(aArgs...); }
+    [[nodiscard]] static const void* Caller() noexcept { return Detail::Split<Id>::s_caller; }
 };
 
 // What a copy does in place of the engine's call (Code/engine/Copy/ only).
@@ -148,7 +148,7 @@ template <uint32_t Id> struct Detour : HookBase<Id>
     static constexpr bool kRecorded = true;
 };
 
-namespace SidesDetail
+namespace Detail
 {
 // One detour per ID: Before, then the actor's side read once (SideOf), then its Hook, or Skyrim's own.
 template <uint32_t Id, class R, class... A> class Split<Id, R(A...)>
@@ -282,12 +282,12 @@ template <class T> struct Installer
         }
     }
 };
-} // namespace SidesDetail
+} // namespace Detail
 
 // Installs a hook struct (each file's Hooks::Initializer).
 template <class T> void Install() noexcept
 {
-    SidesDetail::Installer<T>::Install();
+    Detail::Installer<T>::Install();
 }
 
 // The code the engine's call enters: T::Hook for a Detour, the side split for the others (LockOrder::IgnoreFrames).
@@ -296,13 +296,13 @@ template <class T> const void* EntryOf() noexcept
     if constexpr (std::is_base_of_v<Detour<T::kId>, T>)
         return reinterpret_cast<const void*>(&T::Hook);
     else
-        return reinterpret_cast<const void*>(&SidesDetail::Split<T::kId>::Run);
+        return reinterpret_cast<const void*>(&Detail::Split<T::kId>::Run);
 }
 
 // A Detour installed at once, not with the delayed hooks (a hook the engine runs before they go in).
 template <class T> void InstallImmediate() noexcept
 {
     static_assert(std::is_base_of_v<Detour<T::kId>, T>, "only a Detour is installed at once");
-    SidesDetail::Installer<T>::Install(false);
+    Detail::Installer<T>::Install(false);
 }
 } // namespace Hooks

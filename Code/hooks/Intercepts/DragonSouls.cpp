@@ -4,7 +4,7 @@
 #include <Functions/Actor.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <VersionDb.h>
 #include <atomic>
 #include <utility>

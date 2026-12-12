@@ -3,7 +3,7 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/JitAssembly.h>
 #include <Hooks/Memory.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/HeadTracking.h>
 #include <RuntimeVersion.h>
 #include <cstring>

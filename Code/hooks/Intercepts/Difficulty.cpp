@@ -1,7 +1,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Difficulty.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Difficulty.h>
 #include <TES.h>
 #include <atomic>

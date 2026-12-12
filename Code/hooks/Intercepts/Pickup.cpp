@@ -1,7 +1,7 @@
 #include <BSInput/ActivateHandler.h>
 #include <Functions/Actor.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Pickup.h>
 
 namespace Hooks

@@ -2,7 +2,7 @@
 #include <string>
 #include <string_view>
 
-namespace Hooks::SidesDetail
+namespace Hooks::Detail
 {
 // clang-cl and GCC print a substitution list. MSVC prints the specialization inline.
 constexpr std::string_view DetourName(std::string_view aSignature)
@@ -42,4 +42,4 @@ template <class T> const char* NameOf() noexcept
     static const std::string channel(name);
     return channel.c_str();
 }
-} // namespace Hooks::SidesDetail
+} // namespace Hooks::Detail

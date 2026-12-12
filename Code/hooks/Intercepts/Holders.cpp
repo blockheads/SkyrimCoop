@@ -6,7 +6,7 @@
 #include <Functions/Interface.h>
 #include <Functions/References.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Drops.h>
 #include <Intercepts/Holders.h>
 #include <Interface/ItemMenuWatch.h>

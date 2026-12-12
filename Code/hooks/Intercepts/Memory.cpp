@@ -2,7 +2,7 @@
 #include <HookSwitch.h>
 #include <Hooks/Diagnostics.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 
 namespace Hooks
 {

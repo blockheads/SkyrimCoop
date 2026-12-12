@@ -3,7 +3,7 @@
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Memory.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Followers.h>
 #include <RuntimeVersion.h>
 #include <ScopedSet.h>

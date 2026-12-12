@@ -5,7 +5,7 @@
 #include <DirectCall.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Memory.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/LiveMenus.h>
 #include <PlayerCharacter.h>
 #include <RuntimeVersion.h>

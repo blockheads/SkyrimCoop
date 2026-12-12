@@ -1,7 +1,7 @@
 #include <Forms/TESActorBase.h>
 #include <Functions/Forms.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/ActorBase.h>
 #include <atomic>
 

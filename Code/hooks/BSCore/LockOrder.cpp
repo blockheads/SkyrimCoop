@@ -18,7 +18,7 @@
 #include <span>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <VersionDb.h>
 #include <RuntimeVersion.h>
 #include <ScopedSet.h>

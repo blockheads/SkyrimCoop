@@ -2,7 +2,7 @@
 #include <Functions/Papyrus.h>
 #include <Functions/SaveLoad.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Objects.h>
 
 namespace Hooks

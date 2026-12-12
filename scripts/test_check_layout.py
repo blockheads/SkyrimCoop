@@ -94,8 +94,8 @@ class HandlerLayout(unittest.TestCase):
     def test_installed_intercepts_only_use_hook_support_and_engine_types(self):
         hook = "hooks/Intercepts/Pickup.cpp"
         code, printed = strict({
-            hook: '#include <Hooks/Sides.h>\n#include <Functions/Actor.h>\n#include "Pickup.h"\n',
-            "hooks/Intercepts/Pickup.h": "", "hooks/Hooks/Sides.h": "", "engine/Functions/Actor.h": "",
+            hook: '#include <Hooks/Detour.h>\n#include <Functions/Actor.h>\n#include "Pickup.h"\n',
+            "hooks/Intercepts/Pickup.h": "", "hooks/Hooks/Detour.h": "", "engine/Functions/Actor.h": "",
         })
         self.assertEqual(code, 0, printed)
         for header in ("sync/game/Game.h", "sync/inventory/InventoryTypes.h", "adapters/Inventory/PlacedItems.h",

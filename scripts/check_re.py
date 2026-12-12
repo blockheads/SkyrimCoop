@@ -73,7 +73,7 @@ TABLE = "Code/engine/Functions/"
 # engine address. Call-site trampolines (SwapCall, PutCall) hook a call, not an ID, and keep their own type.
 UNTYPED = (
     (re.compile(r"\bHooks::Trampoline<(?!\s*Engine::SignatureOf<)"), "a trampoline typed apart from its ID: "
-     "a hook struct (Hooks/Sides.h) or Hooks::TrampolineOf<id>"),
+     "a hook struct (Hooks/Detour.h) or Hooks::TrampolineOf<id>"),
     (re.compile(r"\bMH_CreateHook\(\s*\w+\.GetPtr\(\)"), "an engine function hooked through MinHook: Hooks::HookNow<id>"),
     (re.compile(r"\bFunctionHook\("), "a FunctionHook built by hand: Hooks::Install, Hooks::Chain or Hooks::HookNow"),
 )

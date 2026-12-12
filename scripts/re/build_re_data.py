@@ -219,7 +219,7 @@ def scan_our_code():
     function = re.compile(r"\bENGINE_FUNCTION\(\s*(\w+)\s*,\s*(\d+)\s*\)|\bEngine::Function<\s*(\d+)\s*>\s*(\w+)")
     hook_call = re.compile(r'\bHooks::(?:Hook|Chain|HookNow)<\s*(\d+)\s*>\(\s*&?\s*([\w.]+)\s*,\s*&?(\w+)')
     hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*([\w.]+)\s*,\s*&?(\w+)\s*\)")
-    # A hook struct (Hooks/Sides.h): its base names the ID, its trampoline is the base's Real.
+    # A hook struct (Hooks/Detour.h): its base names the ID, its trampoline is the base's Real.
     hook_side = re.compile(r"\bstruct\s+(\w+)\s*:\s*Hooks::(OnCopy|OnOwned|OnNotCopy|CopyCause|Before|Detour)<\s*(\d+)\s*>")
     resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*([\w.]+)\s*\)")
     uses = defaultdict(list)

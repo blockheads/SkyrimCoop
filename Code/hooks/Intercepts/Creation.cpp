@@ -1,6 +1,6 @@
 #include <Functions/Core.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Creation.h>
 
 namespace Hooks

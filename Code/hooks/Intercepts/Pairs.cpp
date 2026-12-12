@@ -1,6 +1,6 @@
 #include <Havok/bhkCollision.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Death.h>
 #include <Intercepts/Combat.h>
 #include <Intercepts/Pairs.h>

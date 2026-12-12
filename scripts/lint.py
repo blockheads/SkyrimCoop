@@ -38,7 +38,7 @@ RULE_TEXT = {
     "hand_scoped": "a thread-local set and put back by hand (ScopedSet)",
     "anonymous_reopened": "an anonymous namespace closed and opened again with nothing between that must be outside "
                           "(merge them)",
-    "loose_trampoline": "a hook by trampoline variable: a hook struct (Hooks/Sides.h, Hooks::Install) instead",
+    "loose_trampoline": "a hook by trampoline variable: a hook struct (Hooks/Detour.h, Hooks::Install) instead",
 }
 
 
@@ -272,11 +272,11 @@ def anonymous_reopened(text):
     return found
 
 
-# A hook is a struct (Hooks/Sides.h); a trampoline variable is left only where the struct form has none: a hook chained
+# A hook is a struct (Hooks/Detour.h); a trampoline variable is left only where the struct form has none: a hook chained
 # under another (Hooks::Chain) or one the harness puts in while the game runs (Hooks::HookNow).
 LOOSE_TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<|\bHOOK_ID(?:_IMMEDIATE)?\(")
 TRAMPOLINE_LEFTOVERS = {
-    "Code/hooks/Hooks/FunctionHook.h", "Code/hooks/Hooks/Sides.h",
+    "Code/hooks/Hooks/FunctionHook.h", "Code/hooks/Hooks/Detour.h",
     "Code/hooks/Bridges/CrimeBridge.cpp",  # Chain under PartyAggro's 37534 and 37667
     "Code/harness/TestHarness/ActivateWatch.cpp", "Code/harness/TestHarness/AnimationTrace.cpp",
     "Code/harness/TestHarness/ClipLoads.cpp", "Code/harness/TestHarness/GraphStreamCheck.cpp",

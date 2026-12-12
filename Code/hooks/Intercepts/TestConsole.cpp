@@ -1,7 +1,7 @@
 #include <Functions/Core.h>
 #include <Functions/Interface.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/TestConsole.h>
 
 namespace Hooks

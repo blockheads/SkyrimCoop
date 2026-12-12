@@ -121,7 +121,7 @@ namespace Hooks
         static constexpr uint32_t kId = Id;
     };
 
-    // Points aTrampoline at its engine function: a hook struct's Real (Hooks/Sides.h) or a chained one.
+    // Points aTrampoline at its engine function: a hook struct's Real (Hooks/Detour.h) or a chained one.
     template<uint32_t Id, uint32_t TrampolineId>
     void Resolve(TrampolineOf<TrampolineId>& aTrampoline) noexcept
     {

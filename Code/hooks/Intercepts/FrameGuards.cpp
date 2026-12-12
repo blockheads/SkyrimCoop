@@ -1,6 +1,6 @@
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/FrameGuards.h>
 
 namespace Hooks

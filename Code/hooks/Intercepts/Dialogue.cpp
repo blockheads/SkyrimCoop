@@ -1,5 +1,5 @@
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Dialogue.h>
 #include <atomic>
 

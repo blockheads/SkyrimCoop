@@ -1,6 +1,6 @@
 #include <Functions/Havok.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Combat.h>
 
 namespace Hooks

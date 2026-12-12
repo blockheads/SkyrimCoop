@@ -1,7 +1,7 @@
 #include <Functions/Havok.h>
 #include <Functions/Misc.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Graphs.h>
 
 namespace Hooks

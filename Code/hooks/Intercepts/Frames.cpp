@@ -3,7 +3,7 @@
 #include <Functions/Core.h>
 #include <Functions/Misc.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Frames.h>
 #include <Misc/GameVM.h>
 #include <utility>

@@ -6,7 +6,7 @@
 #include <Functions/Papyrus.h>
 #include <Functions/References.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Actors.h>
 #include <Intercepts/Physics.h>
 #include <Intercepts/Scripts.h>

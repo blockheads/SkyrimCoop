@@ -1,6 +1,6 @@
 #include <BSCore/LockOrder.h>
 #include <Hooks/Initializer.h>
-#include <Hooks/Sides.h>
+#include <Hooks/Detour.h>
 #include <Intercepts/Spatial.h>
 #include <atomic>
 
