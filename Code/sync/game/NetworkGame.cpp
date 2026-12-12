@@ -188,13 +188,13 @@ void NetworkGame::BetweenFrames()
     m_game->BetweenFrames();
 }
 
-void NetworkGame::Lost(uint16_t aPort, std::string aReason)
+void NetworkGame::Lost(uint16_t aPort, std::string_view aReason)
 {
     if (!m_line)
         return;
     auto* host = std::get_if<HostConnections>(&m_line->side);
     if (!host)
-        return Close(std::move(aReason));
+        return Close(aReason);
     for (const auto& [peer, state] : host->connections)
         if (m_line->link->PeerPort(peer) == aPort)
         {
