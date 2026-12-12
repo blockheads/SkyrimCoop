@@ -1,0 +1,201 @@
+#include <Components/BGSDestructibleObjectForm.h>
+#include <ExtraData/ExtraFlags.h>
+#include <ExtraData/ExtraObjectHealth.h>
+#include <ExtraData/ExtraTeleport.h>
+#include <Forms/TESBoundObject.h>
+#include <Forms/TESObjectCELL.h>
+#include <Functions/Forms.h>
+#include <Functions/References.h>
+#include <Misc/SetMotionTypeFunctor.h>
+#include <SaveLoad.h>
+#include <TES.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/World/WorldRefs.h>
+
+namespace Coop::Native
+{
+namespace
+{
+uint32_t Number(const TESForm* apForm)
+{
+    return apForm ? apForm->formID : 0;
+}
+
+uint32_t Saved(const TESForm& aForm)
+{
+    auto* game = BGSSaveLoadGame::Get();
+    constexpr uint32_t mask = TESObjectREFR::CHANGE_FORM_FLAGS | TESObjectREFR::CHANGE_REFR_MOVE |
+                              TESObjectREFR::CHANGE_REFR_CELL_CHANGED | TESObjectREFR::CHANGE_REFR_SCALE |
+                              TESObjectREFR::CHANGE_REFR_EXTRA_OWNERSHIP | TESObjectREFR::CHANGE_OBJECT_EXTRA_LOCK |
+                              TESObjectREFR::CHANGE_OBJECT_EMPTY | TESObjectREFR::CHANGE_OBJECT_OPEN_STATE |
+                              TESObjectREFR::CHANGE_REFR_ANIMATION | TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY;
+    return game ? game->ChangeFlags(aForm, aForm.formType == FormType::Cell ? 10u : mask) : 0;
+}
+
+const ExtraTeleport* Destination(const TESObjectREFR& aObject)
+{
+    return static_cast<ExtraTeleport*>(aObject.extraData.GetByType(ExtraDataType::Teleport));
+}
+
+ObjectKind Kind(const TESObjectREFR& aRef)
+{
+    switch (aRef.baseForm->formType)
+    {
+    case FormType::Door: return Destination(aRef) ? ObjectKind::Passage : ObjectKind::Door;
+    case FormType::Container: return ObjectKind::Chest;
+    case FormType::Activator: return ObjectKind::Activator;
+    case FormType::Furniture: return aRef.IsActivatorFurniture() ? ObjectKind::Lever : ObjectKind::Other;
+    case FormType::Tree:
+    case FormType::Flora: return ObjectKind::Plant;
+    default: return ObjectKind::Other;
+    }
+}
+} // namespace
+
+bool WorldRefs::Physical(const TESObjectREFR* apRef)
+{
+    return apRef && apRef->formType == FormType::Reference && apRef->baseForm && !apRef->baseForm->IsTemporary() &&
+           !ItemBase(apRef->baseForm) && apRef->baseForm->formType != FormType::LeveledItem;
+}
+
+HeldObject::HeldObject(ObjectAddress aAddress) : m_form(aAddress.form)
+{
+    ENGINE_FUNCTION(resolve, 17201);
+    if (aAddress.handle)
+        resolve(aAddress.handle, m_ref);
+}
+
+HeldObject::~HeldObject()
+{
+    if (m_ref)
+        m_ref->handleRefObject.DecRefHandle();
+}
+
+TESObjectREFR* HeldObject::Get() const&
+{
+    return WorldRefs::Physical(m_ref) && (!m_form || m_ref->formID == m_form) ? m_ref : nullptr;
+}
+
+ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
+{
+    const HeldObject held({0, aHandle});
+    return {Number(held.Get()), aHandle};
+}
+
+ObjectDirty WorldRefs::Motion(const SetMotionTypeFunctor& aJob)
+{
+    const HeldObject held({0, aJob.reference});
+    auto* ref = held.Get();
+    if (!ref || !ref->GetNiNode())
+        return {};
+    return {ref->formID, ObjectPhysics, {aJob.motionType, aJob.allowActivate}};
+}
+
+std::vector<uint32_t> WorldRefs::Attached() const
+{
+    std::vector<uint32_t> result;
+    auto* world = TES::Get();
+    if (!world)
+        return result;
+    for (auto* cell : world->AttachedCells())
+    {
+        if (!cell || !cell->IsFullyLoaded())
+            continue;
+        result.push_back(cell->formID);
+        for (auto* ref : cell->GetReferences())
+        {
+            if (!Physical(ref) || ref->IsTemporary())
+                continue;
+            if (m_recorded(false, Saved(*ref)))
+                result.push_back(ref->formID);
+            if (ref->baseForm->formType == FormType::Door)
+                if (const auto* exit = Destination(*ref); exit && exit->teleportData)
+                    if (auto other = TESObjectREFR::FormIdByHandle(exit->teleportData->linkedDoor))
+                        result.push_back(other);
+        }
+    }
+    return result;
+}
+
+Activation WorldRefs::Press(TESObjectREFR& aObject)
+{
+    Activation result{aObject.formID, aObject.baseForm->formID, Kind(aObject)};
+    const auto* flags = static_cast<ExtraFlags*>(aObject.extraData.GetByType(ExtraDataType::Flags));
+    result.blocked = flags && (flags->flags & ExtraFlags::kBlockActivate);
+    if (result.kind == ObjectKind::Door || result.kind == ObjectKind::Chest || result.kind == ObjectKind::Passage)
+        if (const auto* lock = aObject.GetLock())
+            result.locked = lock->IsLocked();
+    if (result.kind == ObjectKind::Door || result.kind == ObjectKind::Chest || result.kind == ObjectKind::Activator)
+    {
+        const auto open = aObject.GetOpenState();
+        result.open = open == TESObjectREFR::kOpen || open == TESObjectREFR::kOpening;
+        result.moving = open == TESObjectREFR::kOpening || open == TESObjectREFR::kClosing;
+    }
+    return result;
+}
+
+float WorldRefs::Health(const TESObjectREFR& aRef)
+{
+    if (!(aRef.formFlags & 0x1000000) || !aRef.baseForm)
+        return -1.f;
+    if (const auto* extra = static_cast<ExtraObjectHealth*>(aRef.extraData.GetByType(ExtraDataType::ObjectHealth)))
+        return extra->health;
+    ENGINE_FUNCTION(destructible, 14152);
+    const auto* base = destructible(aRef.baseForm);
+    return base && base->data ? static_cast<float>(base->data->health) : -1.f;
+}
+
+std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
+{
+    auto* form = TESForm::GetById(aForm);
+    if (!form)
+        return {};
+    ObjectFacts facts;
+    auto& state = facts.state;
+    if (form->formType == FormType::Cell)
+    {
+        auto* cell = static_cast<TESObjectCELL*>(form);
+        facts.address.form = aForm;
+        facts.kind = ObjectKind::Cell;
+        facts.recorded = m_recorded(true, Saved(*cell));
+        state.owner = Number(cell->GetOwner());
+        state.access = cell->GetSavedFlags();
+        return facts;
+    }
+    if (form->formType != FormType::Reference)
+        return {};
+    auto* ref = static_cast<TESObjectREFR*>(form);
+    if (!Physical(ref))
+        return {};
+    facts.address = {aForm, ref->GetHandle().handle.iBits};
+    facts.base = ref->baseForm->formID;
+    facts.model = ref->GetNiNode() != nullptr;
+    facts.recorded = m_recorded(false, Saved(*ref));
+    const auto press = Press(*ref);
+    facts.kind = press.kind;
+    facts.blocked = press.blocked;
+    facts.moving = press.moving;
+    state.flags = {ref->IsDisabled(), ref->IsDeleted(), (ref->formFlags & 0x800000) != 0};
+    state.harvested = (ref->formFlags & 0x2000) != 0;
+    state.open = press.open;
+    if (facts.kind == ObjectKind::Door || facts.kind == ObjectKind::Chest || facts.kind == ObjectKind::Passage)
+        if (const auto* lock = ref->GetLock())
+            state.lock = {lock->IsLocked(), lock->lockLevel};
+    state.health = Health(*ref);
+    state.pose = {Number(ref->GetParentCellEx()), {ref->position.x, ref->position.y, ref->position.z},
+                  {ref->rotation.x, ref->rotation.y, ref->rotation.z}};
+    state.scale = ref->scale;
+    state.owner = Number(ref->GetOwner());
+    return facts;
+}
+
+std::string WorldRefs::Pose(ObjectAddress aObject) const
+{
+    const HeldObject held(aObject);
+    std::string graphs;
+    auto* ref = held.Get();
+    if (!ref || !ref->GetNiNode() || !ref->SaveGraphs(graphs) || graphs.size() > 65535)
+        return {};
+    return graphs;
+}
+} // namespace Coop::Native

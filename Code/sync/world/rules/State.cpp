@@ -28,6 +28,13 @@ uint32_t ChangedFields(uint32_t aFlags)
     return fields;
 }
 
+uint32_t RecordedFields(bool aCell, uint32_t aFlags)
+{
+    if (aCell)
+        return ((aFlags & 2) ? CellAccess : 0u) | ((aFlags & 8) ? ObjectOwner : 0u);
+    return ChangedFields(aFlags) | ((aFlags & 0x10000000) ? ObjectGraph : 0u);
+}
+
 uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
 {
     if (aObject.kind == ObjectKind::Cell)
