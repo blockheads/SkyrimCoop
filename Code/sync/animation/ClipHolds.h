@@ -24,11 +24,21 @@ template <class TKey> class ClipHolds
         {
         }
     }
-    // Lock-free once every hold has ended: the engine asks for each object each frame, from its job threads.
+    // 19384 asks on the job threads for every off-camera object. Stay idle until an animation starts.
+    template <class TClock> [[nodiscard]] bool HeldIfActive(TKey aKey, TClock aClock) noexcept
+    {
+        return m_last.load(std::memory_order_relaxed) != 0 && Held(aKey, aClock());
+    }
     [[nodiscard]] bool Held(TKey aKey, TimePoint aNow) noexcept
     {
-        if (aNow.time_since_epoch().count() >= m_last.load(std::memory_order_relaxed))
+        auto last = m_last.load(std::memory_order_relaxed);
+        if (aNow.time_since_epoch().count() >= last)
+        {
+            // A concurrent Hold may already have extended the deadline.
+            if (last)
+                m_last.compare_exchange_strong(last, 0, std::memory_order_relaxed);
             return false;
+        }
         std::scoped_lock _{m_lock};
         const auto it = m_until.find(aKey);
         return it != m_until.end() && it->second > aNow;

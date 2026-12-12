@@ -214,10 +214,9 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
         .open = &Open,
         .snap = &Snap,
         .animation = &Animation,
-        .held =
-            [](const void* apNode) {
-                return s_clips.Held(apNode, std::chrono::steady_clock::now()) && Input() != nullptr;
-            },
+        .held = [](const void* apNode) {
+            return s_clips.HeldIfActive(apNode, [] { return std::chrono::steady_clock::now(); }) && Input() != nullptr;
+        },
         .damage = &Damage,
         .repair =
             [](TESObjectREFR* apRef) {
