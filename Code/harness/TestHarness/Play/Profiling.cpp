@@ -23,7 +23,7 @@ using Json = nlohmann::json;
 struct FrameTime
 {
     Clock::time_point end;
-    double ms;
+    double ms{};
 };
 std::array<FrameTime, 16384> s_history{};
 Clock::time_point s_last{};
