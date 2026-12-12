@@ -63,6 +63,7 @@ struct AdmissionGames
         guest.BetweenFrames();
         if (apOther)
             apOther->BetweenFrames();
+        home.deleting = away.deleting = false; // Rendering runs before the next main loop.
         if (writer.saves > posted)
         {
             host.Playing()->Files({writer.key, writer.saved});
@@ -520,6 +521,8 @@ TEST_CASE_METHOD(AdmissionGames, "After an ordinary reload both games rebuild pl
     Until([&] { return guest.InParty() && home.actors.size() == 1 && away.actors.size() == 1; });
     const auto visitor = home.actors.begin()->second.key;
     const auto owner = away.actors.begin()->second.key;
+    // On 1.7.104 the transfer made on the deletion frame failed standalone Papyrus loading.
+    writer.onSave = [&] { CHECK_FALSE(home.deleting); };
     const bool reused = GENERATE(false, true);
     if (reused)
         home.spawned.at(visitor.form) = 101; // The loaded world uses that form for a different actor.
