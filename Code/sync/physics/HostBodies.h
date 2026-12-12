@@ -2,6 +2,7 @@
 #include <core/Session.h>
 #include <functional>
 #include <physics/BodyPort.h>
+#include <physics/rules/Stream.h>
 #include <set>
 
 namespace Coop
@@ -22,6 +23,7 @@ struct BodyWorld
     std::function<const ActorRole*(SubjectId)> actor;
     std::function<PlayerId(ActorLife, PlayerId)> fallWriter;
     std::function<void(const BodyTrack&, bool)> follow;
+    std::function<std::optional<Location>(PlayerId)> viewer;
 };
 
 class HostBodies
@@ -53,6 +55,8 @@ class HostBodies
     void Answer(PlayerId aSender, BodyId aId, uint64_t aNow);
     void Install(BodyTrack aTrack, uint64_t aNow);
     void Close(BodySample aSample);
+    void Relay(const BodyTrack& aTrack, const BodySample& aNext, uint64_t aNow);
+    void Flush(uint64_t aNow);
     HostOutput m_out;
     PlayerId m_host;
     BodyPort* m_pPort;
@@ -63,7 +67,13 @@ class HostBodies
     uint64_t m_sweep{};
     ActionId m_lastRest{};
     ActionId m_trimmed{};
-    std::map<PlayerId, ActionId> m_joined;
+    struct Viewer
+    {
+        ActionId joinedAt{};
+        BodyBudget budget;
+        std::map<BodyId, BodyReceipt> sent;
+    };
+    std::map<PlayerId, Viewer> m_joined;
     std::map<BodyId, ActionId> m_placed;
     std::map<SubjectId, ModelSetting> m_settings;
 };

@@ -51,6 +51,9 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
 {
     const auto id = aTrack.latest.id;
     aTrack.latest.action = m_out.NewAction();
+    if (id.life == LifeId{})
+        for (auto& [_, viewer] : m_joined)
+            viewer.sent.erase(id);
     const bool placed = aTrack.resting && aTrack.latest.phase != BodyPhase::Standing;
     if (placed)
     {
@@ -88,7 +91,7 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
     if (id.life == LifeId{} && facts.barrier == ActionId{})
         facts.barrier = m_trimmed;
     if (const auto* joined = Find(m_joined, aSender))
-        facts.joinedAt = *joined;
+        facts.joinedAt = joined->joinedAt;
     const auto* track = Find(m_tracks, id);
     if (id.life == LifeId{} && PlacedBody(id.subject))
     {
@@ -153,15 +156,60 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
         auto* track = Find(m_tracks, sample->id);
         if (Available(sample->id) && AcceptBodySample(track, aSender, *sample))
         {
+            Relay(*track, *sample, aNow);
             track->latest = *sample;
             m_heard[sample->id] = aNow;
             m_world.follow(*track, false);
-            m_out.RelayPose(MessageFrom<NotifyBodySample>(*sample), aSender);
         }
     }
     else
         return false;
     return true;
+}
+
+void HostBodies::Relay(const BodyTrack& aTrack, const BodySample& aNext, uint64_t aNow)
+{
+    if (aNext.phase != BodyPhase::Loose)
+        return m_out.RelayPose(MessageFrom<NotifyBodySample>(aNext), aTrack.writer);
+    if (aTrack.writer != m_host)
+        m_out.SendBodyTo(m_host, MessageFrom<NotifyBodySample>(aNext));
+    const auto& last = aTrack.latest;
+    for (auto& [player, viewer] : m_joined)
+        if (player != m_host && player != aTrack.writer)
+            viewer.sent.try_emplace(last.id, BodyReceipt{last.tick, aNow, last.parts.front().position});
+}
+
+void HostBodies::Flush(uint64_t aNow)
+{
+    std::vector<BodyCandidate> due;
+    for (auto& [player, viewer] : m_joined)
+    {
+        if (viewer.sent.empty())
+            continue;
+        const auto eye = m_world.viewer ? m_world.viewer(player) : std::nullopt;
+        due.clear();
+        std::erase_if(viewer.sent, [&](const auto& entry) {
+            const auto& [id, receipt] = entry;
+            const auto* track = Find(m_tracks, id);
+            if (!track || track->resting)
+                return true;
+            const auto& next = track->latest;
+            if (next.tick > receipt.tick && NearBody(next, eye))
+                due.push_back({id, 80u + 52u * static_cast<uint32_t>(next.parts.size()),
+                               BodyPriority(receipt, next, aNow)});
+            return false;
+        });
+        if (due.empty())
+            continue;
+        const auto batch = SelectBodies(viewer.budget, due, aNow);
+        viewer.budget = batch.left;
+        for (auto id : batch.send)
+        {
+            const auto& next = m_tracks.at(id).latest;
+            m_out.SendBodyTo(player, MessageFrom<NotifyBodySample>(next));
+            viewer.sent.at(id) = {next.tick, aNow, next.parts.front().position};
+        }
+    }
 }
 
 void HostBodies::Close(BodySample aSample)
@@ -230,6 +278,7 @@ void HostBodies::Tick(uint64_t aNow)
         if (lostHand || (aNow > heard && aNow - heard > 2000))
             Close(track.latest);
     }
+    Flush(aNow);
 }
 
 void HostBodies::Leave(PlayerId aPlayer)
@@ -274,7 +323,7 @@ std::vector<BodySample> HostBodies::PendingRests() const
 
 void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
 {
-    m_joined[aPlayer] = m_lastRest;
+    m_joined[aPlayer] = Viewer{m_lastRest};
     for (const auto& [id, setting] : m_settings)
         if (m_pPort->ModelOf(id) == setting.model)
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodySetting>(setting.value));

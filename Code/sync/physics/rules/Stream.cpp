@@ -1,0 +1,47 @@
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <physics/rules/Stream.h>
+
+namespace Coop
+{
+namespace
+{
+float Distance(BodyVector a, BodyVector b)
+{
+    return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+} // namespace
+
+bool NearBody(const BodySample& aSample, const std::optional<Location>& aViewer)
+{
+    if (!aViewer)
+        return true;
+    const BodyVector eye{aViewer->x, aViewer->y, aViewer->z};
+    return std::ranges::any_of(aSample.parts, [&](const auto& part) { return Distance(eye, part.position) <= 4096; });
+}
+
+float BodyPriority(const BodyReceipt& aLast, const BodySample& aSample, uint64_t aNow)
+{
+    const auto age = aNow - std::min(aNow, aLast.sentAt);
+    // Even a small displacement eventually outranks the fastest fresh throw.
+    return static_cast<float>(age) + std::min(250.f, Distance(aLast.position, aSample.parts.front().position));
+}
+
+BodyBatch SelectBodies(BodyBudget aBudget, std::span<BodyCandidate> aDue, uint64_t aNow)
+{
+    const auto dt = aNow - std::min(aNow, aBudget.updated);
+    aBudget.updated = aNow;
+    aBudget.available = std::min(aBudget.burst, aBudget.available + aBudget.rate * static_cast<float>(dt) / 1000.f);
+    std::ranges::sort(aDue, std::greater{}, &BodyCandidate::priority);
+    BodyBatch result{aBudget};
+    for (const auto& item : aDue)
+    {
+        if (item.bytes > result.left.available)
+            break;
+        result.left.available -= static_cast<float>(item.bytes);
+        result.send.push_back(item.id);
+    }
+    return result;
+}
+} // namespace Coop

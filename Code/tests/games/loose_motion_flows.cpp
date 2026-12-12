@@ -192,3 +192,36 @@ TEST_CASE_METHOD(BodyGames, "A pending rest waits through missing 3D and locked 
         CHECK(away.native.Count(BodyWrite::Place) == 1);
     }
 }
+
+TEST_CASE_METHOD(BodyGames, "Each viewer hears nearby clutter in motion and the final rest even from far away",
+                 "[physics][stream][req:features/physics:R1][req:general/close-enough:R1]")
+{
+    JoinObserver();
+    Frame(6);
+    away.game.Movement().Change({MotionChange::Start, {second, {}, now, {hall, 0}}});
+    observer.game.Movement().Change({MotionChange::Start, {third, {}, now, {hall, 20000}}});
+    Frame(7);
+    REQUIRE(host.Movement().Current(second.actor));
+    REQUIRE(host.Movement().Current(third.actor));
+    home.native.At().touched = home.native.At(saucer).touched = true;
+    home.native.Move(bucket, 100);
+    home.native.Move(saucer, 19900);
+    Frame(8);
+    const auto distant = observer.Track().latest;
+    const auto other = away.Track(saucer).latest;
+    home.native.Move(bucket, 170);
+    home.native.Move(saucer, 19980);
+    Frame(10);
+    CHECK(away.Track().latest.parts.front().position.x == 170);
+    CHECK(observer.Track(saucer).latest.parts.front().position.x == 19980);
+    CHECK(observer.Track().latest == distant);
+    CHECK(away.Track(saucer).latest == other);
+    Frame(42);
+    for (auto* viewer : {&away, &observer})
+    {
+        REQUIRE(viewer->Track().resting);
+        REQUIRE(viewer->Track(saucer).resting);
+        CHECK(viewer->native.At().sample.parts.front().position.x == Approx(170).margin(0.5));
+        CHECK(viewer->native.At(saucer).sample.parts.front().position.x == Approx(19980).margin(0.5));
+    }
+}
