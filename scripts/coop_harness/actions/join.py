@@ -78,6 +78,14 @@ def _observe_join(ctx, attempt):
     return guest, join
 
 
+def _creator_ready(ctx, menus):
+    if RACE_MENU not in menus:
+        return False
+    index = ctx.race_panel("_SubList1.selectedIndex")
+    return (type(index) in (int, float) and index >= 0
+            and ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.LoadingIconInstance._visible") == 0)
+
+
 def _check_pick(ctx, picked, expected, created_name):
     """Check source as well as identity. Two versions in the picker can share a key."""
     if not isinstance(picked, dict) or picked.get("kind") not in ("kept", "mine", "bring", "new", "created"):
@@ -675,11 +683,7 @@ class JoinActions:
             if join.get("state") == "creating_character" and not created_name:
                 if not make_character:
                     raise ctx.failure(f"[guest] {what} opened the creator instead of an existing character")
-                if (isinstance(menus, list) and RACE_MENU in menus
-                        and ctx.race_panel("_SubList1.selectedIndex") not in (None, -1)
-                        and ctx.menu_var("client", RACE_MENU, f"{RACE_BASE}.LoadingIconInstance._visible") == 0):
-                    return "creator"
-                return None
+                return "creator" if isinstance(menus, list) and _creator_ready(ctx, menus) else None
             if (join.get("state") != "joined" or join.get("joining") is not False
                     or not playing_as(guest, guest=True) or guest["session"].get("transfer") is not True
                     or not isinstance(menus, list)
@@ -911,7 +915,7 @@ class JoinActions:
 
     def makes_new_character(ctx, race=KHAJIIT_RACE):
         """Customize and name the creator opened by joining, without manual New Game or startup prompts."""
-        ctx.wait_for("[client] joining opens character creation", lambda: ctx.race_panel("_SubList1.selectedIndex") is not None, 90)
+        ctx.wait_for("[client] joining opens character creation", lambda: _creator_ready(ctx, ctx.menus("client")), 90)
         identity = lambda: ctx.player_snapshot("client").get("identity") or {}
         ctx.selects_race(race, identity)
         ctx.clicks_race_tab()

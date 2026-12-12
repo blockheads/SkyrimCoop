@@ -7,6 +7,7 @@ from unittest.mock import Mock, call, patch
 
 from .actions import join as join_actions
 from .actions.join import JoinActions
+from .common import BODY_CATEGORY, NEW_CHARACTER_NAME, RACE_MENU
 from .scenarios import join
 
 
@@ -204,6 +205,21 @@ class SteamAdmission(unittest.TestCase):
         ctx.tap_key.assert_called_once_with("client", 0x03)
         ctx.steam_arrival.assert_called_once_with(100, 300, 830)
         ctx.player_command.assert_not_called()
+
+    def test_steam_creation_waits_for_the_race_list_and_loading_icon_before_input(self):
+        ctx = self.ctx
+        ctx.menus.side_effect = [{"Loading Menu"}, {RACE_MENU}, {RACE_MENU}, {RACE_MENU}]
+        ctx.race_panel.side_effect = [-1, 0, 0, BODY_CATEGORY]
+        ctx.menu_var.side_effect = [True, False]
+        ctx.selects_race.side_effect = lambda race, read: self.assertEqual(ctx.menu_var.call_count, 2)
+        ctx.player_snapshot.return_value = dict(identity=dict(name="Prisoner"))
+        ctx.form_save.return_value = dict(data="aa")
+        ctx.player_record.return_value = dict(tints=[dict(color=12)])
+        made, sections, tints = JoinActions.makes_new_character(ctx)
+        self.assertEqual(made["name"], NEW_CHARACTER_NAME)
+        self.assertEqual(len(sections), 3)
+        self.assertEqual(tints, [dict(color=12)])
+        ctx.finishes_race_menu.assert_called_once_with("finishes and names the character", NEW_CHARACTER_NAME)
 
     def test_two_native_models_and_the_authenticated_guest_seat_are_required(self):
         ctx = self.ctx
