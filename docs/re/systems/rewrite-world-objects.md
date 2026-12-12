@@ -43,5 +43,9 @@ callers including script and reset paths still report their changes.
   ends before the script runs. Check duplicate guest OnActivate delivery for predicted uses and harvest.
 * Check a key and a lockpick on an ordinary door, a chest and a linked load door. The player alone travels.
   Confirm a pending harvest clears on reply or retirement, including a long load.
-* Check a late save in Whiterun for attached references, object records, messages and frame cost at
-  entry and rejoin. A shared save-key filter across objects, holders and physics remains separate work.
+* On a late save in Whiterun, compare harness status \`game.objects.records\`, \`pending_grants\` and
+  \`states_sent\` before and after entry and rejoin. The first two count the host's current world.
+  The last counts successful NotifyObjectState sends per recipient since the harness opened the session.
+  The \`WorldRefs::Attached\` log gives the selected count and scan time in microseconds on the first
+  frame of each world. It excludes later queued work. A shared save-key filter across objects, holders
+  and physics remains separate work.

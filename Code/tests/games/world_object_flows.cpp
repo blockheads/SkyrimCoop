@@ -269,6 +269,7 @@ TEST_CASE_METHOD(ObjectGames, "A delayed grant cannot make a second harvest avai
 {
     REQUIRE(away.Press(guest, plant) == PressStep::Order);
     Frame(1);
+    REQUIRE(host.CountObjects().pendingGrants == 1);
     now += 30000;
     host.UpdateAt(now);
     host.BetweenFrames();
@@ -277,6 +278,7 @@ TEST_CASE_METHOD(ObjectGames, "A delayed grant cannot make a second harvest avai
     CHECK(home.picks == 0);
     CHECK(away.picks == 1);
     CHECK(home.events == std::vector<ActorLife>{second});
+    CHECK(host.CountObjects().pendingGrants == 0);
 }
 
 TEST_CASE_METHOD(ObjectGames, "An unsuccessful harvest never consumes the host plant",
@@ -293,7 +295,9 @@ TEST_CASE_METHOD(ObjectGames, "An unsuccessful harvest never consumes the host p
     SECTION("The winner left before the grant")
     {
         Frame(1);
+        REQUIRE(host.CountObjects().pendingGrants == 1);
         host.Leave(ben);
+        CHECK(host.CountObjects().pendingGrants == 0);
     }
     CHECK_FALSE(home.At(plant).state.harvested);
     CHECK(home.Press(host, plant) == PressStep::Order);
@@ -396,6 +400,7 @@ TEST_CASE("Static edits already in the transferred save do not become fresh part
     party.host.Objects().Appeared(door);
     party.Frame();
     party.Join();
+    CHECK(party.host.CountObjects().records == 0);
     CHECK(party.home.inspections == 0);
     CHECK(party.away.inspections == 0);
     CHECK(party.late.inspections == 0);
@@ -404,6 +409,7 @@ TEST_CASE("Static edits already in the transferred save do not become fresh part
     party.home.At(door).state.scale = 150;
     party.host.Objects().Inputs()->Changed(door, ObjectScale);
     party.Frame();
+    CHECK(party.host.CountObjects().records == 1);
     CHECK(party.away.At(door).state.scale == 150);
     CHECK(party.late.At(door).state.scale == 150);
 }

@@ -8,6 +8,7 @@
 #include <network/ConnectionQuality.h>
 #include <string>
 #include <vector>
+#include <world/ObjectTypes.h>
 
 namespace Coop
 {
@@ -34,6 +35,12 @@ void Disconnect();
 [[nodiscard]] DeathScreen ReadDeath();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
+struct ObjectProgress
+{
+    ObjectCounts host;
+    uint64_t statesSent{};
+};
+[[nodiscard]] ObjectProgress ReadObjects();
 struct PairProgress
 {
     PairTotals totals;

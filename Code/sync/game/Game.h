@@ -110,6 +110,10 @@ class Game
     {
         return m_live->objects;
     }
+    [[nodiscard]] ObjectCounts CountObjects() const
+    {
+        return m_live->host ? m_live->host->objects.Counts() : ObjectCounts{};
+    }
     [[nodiscard]] Travel& Trips()
     {
         return m_live->travel;

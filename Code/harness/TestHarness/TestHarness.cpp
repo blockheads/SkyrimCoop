@@ -259,6 +259,10 @@ Json Status()
     const auto totals = Play::Totals();
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
+    const auto objects = Play::ReadObjects();
+    game["objects"] = {{"records", objects.host.records},
+                       {"pending_grants", objects.host.pendingGrants},
+                       {"states_sent", objects.statesSent}};
     return {{"ok", true},
             {"pid", GetCurrentProcessId()},
             {"menus", OpenMenus()},

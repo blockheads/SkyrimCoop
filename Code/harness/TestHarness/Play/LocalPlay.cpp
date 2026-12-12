@@ -25,6 +25,7 @@ namespace
 {
 std::unique_ptr<NetworkGame> s_session;
 std::map<std::string, uint64_t> s_bytes;
+uint64_t s_objectStates{};
 std::optional<Runtime::PlaySession> s_play;
 constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
 
@@ -39,9 +40,12 @@ void CountPacket(bool aRequest, std::string_view aBytes)
     WorldId world{};
     Wire::Read(reader, world);
     uint64_t opcode{};
-    if (!reader.Failed() && reader.ReadBits(opcode, 8))
-        s_bytes[aRequest ? RequestName(static_cast<unsigned>(opcode)) : NotifyName(static_cast<unsigned>(opcode))] +=
-            aBytes.size();
+    if (reader.Failed() || !reader.ReadBits(opcode, 8))
+        return;
+    if (!aRequest && opcode == kNotifyObjectState)
+        ++s_objectStates;
+    s_bytes[aRequest ? RequestName(static_cast<unsigned>(opcode)) : NotifyName(static_cast<unsigned>(opcode))] +=
+        aBytes.size();
 }
 
 std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
@@ -50,6 +54,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
         return {};
     s_problem.clear();
     s_bytes.clear();
+    s_objectStates = 0;
     s_hud.Clear();
     const auto other = aHost ? kGuestAccount : kHostAccount;
     auto session =
@@ -236,6 +241,12 @@ std::optional<BodyTrack> ReadBody(BodyId aId)
     if (const auto* track = game ? game->Physics().Current(aId) : nullptr)
         return *track;
     return {};
+}
+
+ObjectProgress ReadObjects()
+{
+    const auto* game = s_session ? s_session->Playing() : nullptr;
+    return {game ? game->CountObjects() : ObjectCounts{}, s_session ? s_objectStates : 0};
 }
 
 PairProgress ReadPair(ActorLife aVictim)
