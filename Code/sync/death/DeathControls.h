@@ -28,7 +28,7 @@ class DeathControls
     [[nodiscard]] uint32_t Release();
 
   private:
-    std::atomic<bool> m_ash{};
+    std::atomic<bool> m_ash;
     mutable std::mutex m_mutex;
     ActorLife m_killer{};
     uint32_t m_mask{};

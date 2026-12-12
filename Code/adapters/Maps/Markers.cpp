@@ -146,7 +146,9 @@ void Map::Draw(MapMenu& aMenu)
         for (const auto& [player, marker] : view->members)
         {
             const auto name = "Player" + std::to_string(static_cast<uint32_t>(player));
-            const auto path = layer + "." + name;
+            auto path = layer;
+            path += '.';
+            path += name;
             if (!AttachPin(movie, layer, name, m_clips.size() + 1))
             {
                 movie.Invoke((layer + ".removeMovieClip").c_str(), nullptr, nullptr, 0);

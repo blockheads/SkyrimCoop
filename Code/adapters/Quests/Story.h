@@ -1,4 +1,5 @@
 #pragma once
+#include <ScopedSet.h>
 #include <quests/QuestTypes.h>
 #include <scripts/ScriptTypes.h>
 
@@ -14,11 +15,8 @@ class StoryScope
 {
   public:
     explicit StoryScope(const ScriptCause* apCause);
-    ~StoryScope();
-    StoryScope(const StoryScope&) = delete;
-    StoryScope& operator=(const StoryScope&) = delete;
 
   private:
-    const ScriptCause* m_previous;
+    ScopedSet<const ScriptCause*> m_scope;
 };
 } // namespace Coop::Native

@@ -34,7 +34,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     {
     }
     void Initialize();
-    bool Available() const override
+    [[nodiscard]] bool Available() const override
     {
         return Active() != nullptr;
     }

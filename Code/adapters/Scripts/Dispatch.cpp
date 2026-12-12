@@ -492,6 +492,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         const auto answer = Question(*calls, *view, plan, self, Form(frame.Argument(0)), *stack, apVm);
         if (answer)
             return *answer;
+    }
     if (callback >= 55255 && callback <= 55949)
     {
         if (const auto screens = input->screens.load(); screens && input->CanAct())

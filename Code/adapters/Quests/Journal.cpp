@@ -264,13 +264,8 @@ bool Journal::IsReplay(const TESQuestStageEvent& aEvent)
 void Journal::FinishItem(const TESQuestStageEvent& aEvent)
 {
     // SkyrimVM's no-fragment branch at 53987 invokes vtable slot 1.
-    struct Callback
-    {
-        virtual void Destroy(bool aFree) = 0;
-        virtual void Run() = 0;
-    };
     if (aEvent.callback)
-        static_cast<Callback*>(aEvent.callback)->Run();
+        aEvent.callback->Run();
 }
 
 void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSnapshot)

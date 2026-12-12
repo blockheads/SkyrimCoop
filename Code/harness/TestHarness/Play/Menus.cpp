@@ -150,7 +150,7 @@ Json MapStatus(uint32_t aReference)
     const auto* map = ui && !ui->closingAllMenus && ui->GetMenuOpen("MapMenu")
                           ? static_cast<MapMenu*>(ui->FindMenuByName("MapMenu"))
                           : nullptr;
-    auto ports = Coop::Runtime::Ports();
+    const auto ports = Coop::Runtime::Ports();
     Json result{{"ok", true}, {"map_ready", map && map->controlsReady}, {"local_map", map && map->localMapShown},
                 {"local_map_ready", map && map->localMapControlsReady}, {"players", Json::array()}};
     if (const auto here = ports.movement->ReadPlayerPlace())

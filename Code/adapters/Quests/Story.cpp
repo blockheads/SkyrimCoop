@@ -99,13 +99,8 @@ const ScriptCause* ActiveStory() noexcept
     return s_judged;
 }
 
-StoryScope::StoryScope(const ScriptCause* apCause) : m_previous(std::exchange(s_judged, apCause))
+StoryScope::StoryScope(const ScriptCause* apCause) : m_scope(s_judged, apCause)
 {
-}
-
-StoryScope::~StoryScope()
-{
-    s_judged = m_previous;
 }
 
 std::optional<ObservedStory> ObserveStory(const BGSStoryEvent& aEvent)
