@@ -1,3 +1,4 @@
+#include <AI/AIProcess.h>
 #include <AI/Movement/PlayerControls.h>
 #include <Camera/PlayerCamera.h>
 #include <Forms/TESObjectCELL.h>
