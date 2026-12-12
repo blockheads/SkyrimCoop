@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <copy/rules/Representation.h>
+#include <limits>
 
 namespace Coop
 {
@@ -12,18 +13,45 @@ bool ValidPool(const ActorPool& aPool)
            std::isfinite(aPool.permanent + aPool.temporary);
 }
 
+// Skyrim reads the total back after adding several single-precision modifiers.
+// Allow the rounding of those sums, including cancellation near zero.
+bool SameValue(float aSeen, float aTarget)
+{
+    const float scale = std::max(std::abs(aSeen), std::abs(aTarget));
+    const float tolerance = std::max(.0001f, 4 * std::numeric_limits<float>::epsilon() * scale);
+    return std::isfinite(scale) && std::abs(aSeen - aTarget) <= tolerance;
+}
+
+bool SamePool(const ActorPool& aSeen, const ActorPool& aTarget)
+{
+    return SameValue(aSeen.permanent, aTarget.permanent) && SameValue(aSeen.temporary, aTarget.temporary) &&
+           SameValue(aSeen.current, aTarget.current);
+}
+
 void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aSeen, const ActorPool& aTarget)
 {
-    if (aSeen == aTarget)
+    if (SamePool(aSeen, aTarget))
         return;
     // Either modifier can change the current value, even if the two original readings agree.
-    if (aSeen.permanent != aTarget.permanent)
+    if (!SameValue(aSeen.permanent, aTarget.permanent))
         aWrites.push_back({aPool, PoolPart::Permanent, aTarget.permanent});
-    if (aSeen.temporary != aTarget.temporary)
+    if (!SameValue(aSeen.temporary, aTarget.temporary))
         aWrites.push_back({aPool, PoolPart::Temporary, aTarget.temporary});
     aWrites.push_back({aPool, PoolPart::Current, aTarget.current});
 }
 } // namespace
+
+bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget)
+{
+    if (!SamePool(aSeen.health, aTarget.health) || !SamePool(aSeen.magicka, aTarget.magicka) ||
+        !SamePool(aSeen.stamina, aTarget.stamina))
+        return false;
+    // Compare every other field exactly, including new fields added to ActorCondition.
+    aSeen.health = aTarget.health;
+    aSeen.magicka = aTarget.magicka;
+    aSeen.stamina = aTarget.stamina;
+    return aSeen == aTarget;
+}
 
 std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCondition& aTarget)
 {
@@ -69,10 +97,13 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
 
     const auto& looks = aReport.looks;
     const auto& state = aReport.state;
+    // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
+    constexpr float kInstantAlpha = 2.f;
     if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||
         !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
-        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > 3 || (state.alpha > 1 && state.alpha < 2) ||
-        state.level > UINT16_MAX || !std::isfinite(state.gaze.pitch) || !std::isfinite(state.gaze.yaw))
+        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
+        (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
+        !std::isfinite(state.gaze.pitch) || !std::isfinite(state.gaze.yaw))
         return {};
     if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
         std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||
@@ -113,7 +144,8 @@ BuildWork AfterBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<
     if (aNext != aAttempted || aBefore != aAfter)
         return BuildWork::Apply;
     // Equipment can finish on a later frame without changing the model or graph.
-    if (aNext == BuildStep::Inventory || aNext == BuildStep::Hands || aNext == BuildStep::State)
+    // Actor-value callbacks already wake the same registration after a state write.
+    if (aNext == BuildStep::Inventory || aNext == BuildStep::Hands)
         return BuildWork::Observe;
     return BuildWork::Sleep;
 }
@@ -207,7 +239,7 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
         return BuildStep::Wait;
     if (aSeen->hands != apTarget->hands)
         return BuildStep::Hands;
-    if (aSeen->state != apTarget->state)
+    if (!SameCondition(aSeen->state, apTarget->state))
         return BuildStep::State;
     return BuildStep::Ready;
 }

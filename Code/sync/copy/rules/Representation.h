@@ -3,6 +3,7 @@
 
 namespace Coop
 {
+[[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
 [[nodiscard]] std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCondition& aTarget);
 [[nodiscard]] bool CanRender(BuildStep aStep);
 [[nodiscard]] bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired);

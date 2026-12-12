@@ -9,6 +9,7 @@
 #include <adapters/Actors/Appearance.h>
 #include <adapters/Actors/Reference.h>
 #include <copy/rules/Population.h>
+#include <copy/rules/Representation.h>
 #include <game/Game.h>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -96,8 +97,9 @@ void DescribeRegistration(Json& aRow, const Coop::CopyView& aWorld, const Coop::
         aRow["looks"] = seen->looks == expected.looks;
         aRow["outfit"] = seen->inventory == expected.inventory;
         aRow["hands"] = seen->hands == expected.hands;
-        aRow["state"] = seen->state == expected.state;
-        if (seen->state != expected.state)
+        const bool same = Coop::SameCondition(seen->state, expected.state);
+        aRow["state"] = same;
+        if (!same)
         {
             const auto pool = [](const Coop::ActorPool& aPool) {
                 return Json{aPool.permanent, aPool.temporary, aPool.current};

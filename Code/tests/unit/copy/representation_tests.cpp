@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <cmath>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <limits>
@@ -38,8 +39,9 @@ TEST_CASE("A registered copy never runs local AI or damage while its serial view
 TEST_CASE("Unfinished native writes are checked without reissuing the command", "[copies][hands]")
 {
     const ActorKey key{WorldId{1}, {SubjectId{2}, LifeId{3}}, 33, 4, 5, 6};
-    for (const auto step : {BuildStep::Inventory, BuildStep::Hands, BuildStep::State})
+    for (const auto step : {BuildStep::Inventory, BuildStep::Hands})
         CHECK(AfterBuild(step, step, key, key) == BuildWork::Observe);
+    CHECK(AfterBuild(BuildStep::State, BuildStep::State, key, key) == BuildWork::Sleep);
     CHECK(AfterBuild(BuildStep::Hands, BuildStep::State, key, key) == BuildWork::Apply);
     CHECK(AfterBuild(BuildStep::Paint, BuildStep::Paint, key, key) == BuildWork::Sleep);
     CHECK(AfterBuild(BuildStep::Hands, BuildStep::Ready, key, key) == BuildWork::Sleep);
@@ -152,4 +154,24 @@ TEST_CASE("An unfinished player copy can retire before the first published bindi
     const ActorLife replacement{key.body.actor, LifeId{2}};
     CHECK_FALSE(RemovalBlocked(replacement, copy));
     CHECK(DecideBuild(key.world, replacement, nullptr, {}, copy) == BuildStep::Stale);
+}
+
+TEST_CASE("Only actor pools allow engine rounding in the state readback", "[actor-state]")
+{
+    ActorCondition state;
+    state.health = {200, 0, 90};
+    auto read = state;
+    read.health.current = std::nextafter(90.f, 0.f);
+    read.health.permanent = std::nextafter(200.f, 300.f);
+    read.health.temporary = .00001f;
+    CHECK(SameCondition(read, state));
+    CHECK(ReconcilePools(read, state).empty());
+    read.drawn = true;
+    CHECK_FALSE(SameCondition(read, state));
+    read = state;
+    read.health.current = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(SameCondition(read, state));
+    read.health.current = 90.01f;
+    CHECK_FALSE(SameCondition(read, state));
+    CHECK(ReconcilePools(read, state).size() == 1);
 }

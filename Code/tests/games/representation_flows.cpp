@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <fake/ActorGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -361,4 +362,24 @@ TEST_CASE_METHOD(ActorGames, "A missed stat write leaves the graph playable and 
     away.changes.push_back({shown.key, shown.key});
     Settle();
     CHECK(shown.state == report.state);
+}
+
+TEST_CASE_METHOD(ActorGames, "The last rounding bit of a restored pool cannot keep waking a copy",
+                 "[values][fortified-pools][req:general/same-on-every-game:R3]")
+{
+    const auto mage = Dressed(guard);
+    host.Actors().Report(mage);
+    Settle();
+    auto& copy = away.actors.at(guard.actor);
+    away.valueWrites.clear();
+    copy.state.magicka.current = std::nextafter(mage.state.magicka.current, 0.f);
+    away.changes.push_back({copy.key, copy.key});
+    Settle();
+    CHECK(away.valueWrites.empty());
+    CHECK(guest.Actors().Allow(copy.key, true, Activity::Render));
+    copy.state.magicka.current -= .01f;
+    away.changes.push_back({copy.key, copy.key});
+    Settle();
+    CHECK(away.valueWrites.size() == 1);
+    CHECK(copy.state == mage.state);
 }
