@@ -16,8 +16,9 @@ struct CrimeCallbacks
     virtual void Served(JailSentence aSentence) = 0;
     // The two opaque tokens are compared only, and only inside one world's callbacks.
     // Each worker assignment supersedes that process's pending record.
-    void Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel);
-    [[nodiscard]] WitnessDecision Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const;
+    void Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel,
+                ActorLife aDoer = {});
+    [[nodiscard]] PendingWitness Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const;
     void Resolved(uintptr_t aProcess, uintptr_t aCrime);
     [[nodiscard]] static bool Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown);
     [[nodiscard]] static std::optional<TheftTarget> TheftAlarm(TheftTarget aItem, bool aCreated, bool aSameCell,
@@ -28,7 +29,7 @@ struct CrimeCallbacks
     {
         uintptr_t crime;
         uint32_t witness;
-        WitnessDecision decision;
+        PendingWitness finding;
     };
     mutable std::mutex m_mutex;
     std::map<uintptr_t, Finding> m_pending;

@@ -44,9 +44,14 @@ struct FakeJustice final : CrimePort
     static constexpr uint32_t keeperHandle = 87;
     uintptr_t pending{};
 
-    void Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView&) override
+    std::map<SubjectId, ActorLife> players;
+    void Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView& aView) override
     {
         input = std::move(aInput);
+        players.clear();
+        for (const auto& [id, actor] : aView.actors)
+            if (actor.record.player)
+                players[id] = actor.record.actor.body;
     }
     void Clear(const CrimeCallbacks& aInput) override
     {
@@ -123,11 +128,17 @@ struct FakeJustice final : CrimePort
         }
         thefts.push_back(aDeed);
         pending = thefts.size();
-        input->Assign(keeperProcess, pending, keeperHandle, true, detection[aDeed.player.actor]);
+        const auto sight = detection.find(aDeed.player.actor);
+        input->Assign(keeperProcess, pending, keeperHandle, true, sight == detection.end() ? -1000 : sight->second,
+                      aDeed.player);
     }
     void Respond()
     {
-        if (input->Pending(keeperProcess, pending, keeperHandle) == WitnessDecision::Seen)
+        const auto finding = input->Pending(keeperProcess, pending, keeperHandle);
+        const auto doer = players.find(finding.awaiting.actor);
+        if (doer != players.end() && doer->second == finding.awaiting && !detection.contains(doer->first))
+            return;
+        if (finding.decision == WitnessDecision::Seen)
             Report(19);
         input->Resolved(keeperProcess, std::exchange(pending, 0));
     }

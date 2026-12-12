@@ -69,9 +69,10 @@ TEST_CASE_METHOD(CrimeGames, "Another player in sight cannot expose a hidden gue
                  "[crime][witness][req:features/crime:R1]")
 {
     home.law.detection[first.actor] = 50;
+    home.law.detection[second.actor] = -18;
     Take();
     REQUIRE(home.law.pending);
-    REQUIRE(home.law.input->Pending(FakeJustice::keeperProcess, home.law.pending, FakeJustice::keeperHandle) ==
+    REQUIRE(home.law.input->Pending(FakeJustice::keeperProcess, home.law.pending, FakeJustice::keeperHandle).decision ==
             WitnessDecision::Drop);
     home.law.detection[second.actor] = 100;
     home.law.Respond();
@@ -415,13 +416,18 @@ TEST_CASE_METHOD(CrimeGames, "A witnessed theft adds one line to the thief and b
     }
 }
 
-TEST_CASE_METHOD(CrimeGames, "No detection of a thief at the deed cannot become sight of a different player",
-                 "[crime][witness][req:features/crime:R1][req:party/between-players:R7]")
+TEST_CASE_METHOD(CrimeGames, "A witness waits for the unknown thief's own state and drops an unseen crime",
+                 "[crime][witness][req:features/crime:R1][req:features/crime:E2][req:party/between-players:R7]")
 {
     home.law.detection[first.actor] = 34;
     Take();
     REQUIRE(home.law.pending);
-    Frame(10);
+    for (int n = 0; n < 10; ++n)
+    {
+        home.law.Respond();
+        Frame(1);
+        REQUIRE(home.law.pending);
+    }
     SECTION("The first result for the guest is hidden")
     {
         home.law.detection[second.actor] = -18;
@@ -430,6 +436,11 @@ TEST_CASE_METHOD(CrimeGames, "No detection of a thief at the deed cannot become 
     {
         host.Leave(ben);
         guests.clear();
+        Frame();
+    }
+    SECTION("Only now does the keeper see the guest")
+    {
+        home.law.detection[second.actor] = 50;
     }
     home.law.Respond();
     Frame();

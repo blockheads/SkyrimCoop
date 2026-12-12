@@ -50,4 +50,10 @@ enum class WitnessDecision : uint8_t
     Drop,
     Seen
 };
+
+struct PendingWitness
+{
+    WitnessDecision decision{};
+    ActorLife awaiting; // 37757 must find the first state of this life before dropping the crime.
+};
 } // namespace Coop

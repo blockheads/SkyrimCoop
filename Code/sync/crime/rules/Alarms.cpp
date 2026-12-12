@@ -21,11 +21,15 @@ bool CheckLock(const Offence& aAlarm, uint32_t aCaught)
     return aAlarm.opening > aCaught;
 }
 
-WitnessDecision JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel)
+PendingWitness JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel, ActorLife aDoer)
 {
     if (!aPlayer)
-        return WitnessDecision::Native;
-    return aNpc && aLevel > 0 ? WitnessDecision::Seen : WitnessDecision::Drop;
+        return {};
+    if (aNpc && aLevel > 0)
+        return {WitnessDecision::Seen};
+    // 37764 returns -1000 when it queues a first reading. Wait as 39631 does, but
+    // a later detection result cannot establish sight at this earlier deed.
+    return {WitnessDecision::Drop, aNpc && aLevel == -1000 ? aDoer : ActorLife{}};
 }
 
 bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)

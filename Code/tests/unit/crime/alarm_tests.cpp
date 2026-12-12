@@ -5,11 +5,15 @@ using namespace Coop;
 
 TEST_CASE("A deferred witness has the doer's result, and no player or ghost is a witness", "[CrimeRules]")
 {
-    CHECK(JudgeWitness(true, true, 1) == WitnessDecision::Seen);
-    CHECK(JudgeWitness(true, true, 0) == WitnessDecision::Drop);
-    CHECK(JudgeWitness(true, true, -1000) == WitnessDecision::Drop);
-    CHECK(JudgeWitness(true, false, 100) == WitnessDecision::Drop);
-    CHECK(JudgeWitness(false, true, -100) == WitnessDecision::Native);
+    const ActorLife thief{SubjectId{19}, LifeId{4}};
+    CHECK(JudgeWitness(true, true, -1000, thief).awaiting == thief);
+    CHECK(JudgeWitness(true, true, -5, thief).awaiting == ActorLife{});
+    CHECK(JudgeWitness(true, false, -1000, thief).awaiting == ActorLife{});
+    CHECK(JudgeWitness(true, true, 1).decision == WitnessDecision::Seen);
+    CHECK(JudgeWitness(true, true, 0).decision == WitnessDecision::Drop);
+    CHECK(JudgeWitness(true, true, -1000).decision == WitnessDecision::Drop);
+    CHECK(JudgeWitness(true, false, 100).decision == WitnessDecision::Drop);
+    CHECK(JudgeWitness(false, true, -100).decision == WitnessDecision::Native);
     CHECK_FALSE(HasGrudge(false, false, false, false));
     CHECK(HasGrudge(true, false, false, false));
     CHECK(HasGrudge(false, true, false, false));

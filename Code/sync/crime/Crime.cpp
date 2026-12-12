@@ -4,23 +4,24 @@
 
 namespace Coop
 {
-void CrimeCallbacks::Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel)
+void CrimeCallbacks::Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel,
+                            ActorLife aDoer)
 {
     std::lock_guard guard(m_mutex);
-    const auto decision = JudgeWitness(aCrime != 0, aNpc, aLevel);
-    if (decision == WitnessDecision::Native)
+    const auto finding = JudgeWitness(aCrime != 0, aNpc, aLevel, aDoer);
+    if (finding.decision == WitnessDecision::Native)
         m_pending.erase(aProcess);
     else
-        m_pending.insert_or_assign(aProcess, Finding{aCrime, aWitness, decision});
+        m_pending.insert_or_assign(aProcess, Finding{aCrime, aWitness, finding});
 }
 
-WitnessDecision CrimeCallbacks::Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const
+PendingWitness CrimeCallbacks::Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const
 {
     std::lock_guard guard(m_mutex);
     const auto it = m_pending.find(aProcess);
     if (it == m_pending.end() || it->second.crime != aCrime)
-        return WitnessDecision::Native;
-    return it->second.witness == aWitness ? it->second.decision : WitnessDecision::Drop;
+        return {};
+    return it->second.witness == aWitness ? it->second.finding : PendingWitness{WitnessDecision::Drop};
 }
 
 void CrimeCallbacks::Resolved(uintptr_t aProcess, uintptr_t aCrime)

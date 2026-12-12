@@ -346,6 +346,7 @@ void* Justice::Assigned(AIProcess* apProcess, void* apCrime, Engine::SignatureOf
         uint32_t handle{};
         bool npc{};
         int32_t level{};
+        ActorLife doer{};
         auto* player = PlayerCharacter::Get();
         if (s_doer && apCrime && player && m_canAct() &&
             static_cast<CrimeEngine::Crime*>(apCrime)->Criminal == player->GetHandle().handle.iBits)
@@ -364,11 +365,15 @@ void* Justice::Assigned(AIProcess* apProcess, void* apCrime, Engine::SignatureOf
                     npc = !row.Player();
                     ENGINE_FUNCTION(detection, 37764);
                     if (npc)
+                    {
+                        if (const auto* source = actors->Find(s_doer))
+                            doer = source->life;
                         level = detection(witness, s_doer, 3);
+                    }
                     break;
                 }
         }
-        world->input->Assign(reinterpret_cast<uintptr_t>(apProcess), crime, handle, npc, level);
+        world->input->Assign(reinterpret_cast<uintptr_t>(apProcess), crime, handle, npc, level, doer);
     }
     return apReal(apProcess, apCrime);
 }
@@ -385,11 +390,23 @@ void* Justice::Judge(AIProcess* apProcess, Actor* apWitness, Engine::SignatureOf
     const auto process = reinterpret_cast<uintptr_t>(apProcess);
     const auto crime = reinterpret_cast<uintptr_t>(pending);
     const auto handle = apWitness->GetHandle().handle.iBits;
-    const auto decision = world->input->Pending(process, crime, handle);
-    if (decision == WitnessDecision::Native)
+    const auto finding = world->input->Pending(process, crime, handle);
+    if (finding.decision == WitnessDecision::Native)
         return apReal(apProcess, apWitness);
-    if (decision == WitnessDecision::Drop)
+    if (!m_canAct())
+        return nullptr;
+    if (finding.decision == WitnessDecision::Drop)
     {
+        if (finding.awaiting != ActorLife{})
+        {
+            const auto actors = m_combat.Actors();
+            const auto doer = actors ? actors->Resolve(finding.awaiting) : Reference{};
+            ENGINE_FUNCTION(state, 37757);
+            if (doer.Get() && !state(apWitness, doer.Get()))
+                return nullptr;
+        }
+        if (apProcess->highProcess != high || high->pendingCrime != pending)
+            return nullptr;
         ENGINE_FUNCTION(remove, 42507);
         remove(reinterpret_cast<CrimeEngine::Crime*>(high->pendingCrime), &handle);
         ENGINE_FUNCTION(clear, 39557);
