@@ -6,6 +6,21 @@ using namespace Coop::Tests;
 TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advances the shared clock",
                  "[time][world][travel][req:features/travel:R1][req:general/once:R1]")
 {
+    const auto followsHost = [&] {
+        // The fake host stands still between advances. Guests project at most the
+        // elapsed 15 frames from the last authoritative update, on the same date.
+        REQUIRE(home.clock.local.calendar);
+        for (const auto* peer : {&away, &other})
+        {
+            REQUIRE(peer->clock.local.calendar);
+            auto seen = *peer->clock.local.calendar;
+            const auto& expected = *home.clock.local.calendar;
+            CHECK(seen.Time >= expected.Time);
+            CHECK(seen.Time <= expected.Time + 15 * 16 * expected.TimeScale / 3600000.f);
+            seen.Time = expected.Time;
+            CHECK(seen == expected);
+        }
+    };
     away.native.markers.emplace(88, road);
     away.native.skippedHours = 2.75f;
     other.native.skippedHours = 4; // Even if a following engine reports elapsed time.
@@ -14,8 +29,7 @@ TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advance
     Together(road);
     CHECK(home.clock.advances == 1);
     CHECK(home.clock.local.calendar->Time == 1.25f);
-    CHECK(away.clock.local.calendar == home.clock.local.calendar);
-    CHECK(other.clock.local.calendar == home.clock.local.calendar);
+    followsHost();
 
     // The host's native calendar already advanced during its own travel.
     home.clock.Advance(1.5f);
@@ -25,8 +39,8 @@ TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advance
     Frames(15);
     Together(inn);
     CHECK(home.clock.advances == 2);
-    CHECK(away.clock.local.calendar->Time == 2.75f);
-    CHECK(other.clock.local.calendar == home.clock.local.calendar);
+    CHECK(home.clock.local.calendar->Time == 2.75f);
+    followsHost();
 }
 
 TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, then its actual landing wins",
