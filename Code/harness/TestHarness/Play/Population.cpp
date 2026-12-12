@@ -1,3 +1,6 @@
+#include <Combat/CombatController.h>
+#include <Combat/CombatGroup.h>
+#include <Forms/ActorValueInfo.h>
 #include <Forms/TESNPC.h>
 #include <NetImmerse/NiNode.h>
 #include <Play/Runtime.h>
@@ -30,6 +33,37 @@ struct Original
     uint32_t base;
 };
 std::map<uint32_t, Original> s_originals;
+
+Json CombatStatus(const Actor& aActor)
+{
+    const auto form = [](uint32_t aHandle) {
+        const Coop::Native::Reference actor(aHandle);
+        return actor.Get() ? actor.Get()->formID : 0u;
+    };
+    const auto* player = PlayerCharacter::Get();
+    const auto* controller = aActor.pCombatController;
+    auto* group = &aActor == player ? player->combatGroup : controller ? controller->pCombatGroup : nullptr;
+    Json result{{"state", aActor.GetCombatState()},
+                {"target", controller ? form(controller->targetHandle) : 0u},
+                {"health", aActor.GetActorValue(ActorValueInfo::kHealth)},
+                {"killer", aActor.IsDead() ? form(aActor.killerHandle) : 0u},
+                {"group", nullptr},
+                {"enemies", Json::array()}};
+    if (group)
+    {
+        std::vector<uint32_t> targets;
+        {
+            const BSReadLockGuard read(group->lock);
+            for (const auto& target : group->targets)
+                targets.push_back(target.targetHandle);
+        }
+        result["group"] = group->groupID;
+        for (const auto handle : targets)
+            if (const auto id = form(handle))
+                result["enemies"].push_back(id);
+    }
+    return result;
+}
 
 Json Timings()
 {
@@ -254,6 +288,7 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
                  {"model", model != nullptr},
                  {"root", model ? Position(model->world.translate) : Json(nullptr)},
                  {"dead", actor->IsDead()},
+                 {"combat", CombatStatus(*actor)},
                  {"sit", actor->actorState.GetSitSleepState()},
                  {"subject", 0},
                  {"ready", false},
@@ -278,9 +313,13 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
         actors.push_back(std::move(row));
     }
     std::erase_if(s_privateBases, [](const auto& aRow) { return TESForm::GetById(aRow.first) != aRow.second; });
+    const auto* player = PlayerCharacter::Get();
     return {{"ok", true},
             {"registered_private_bases", s_privateBases.size()},
             {"actors", std::move(actors)},
+            {"party_combat", Coop::LocalPlay::PartyInCombat()},
+            {"player_combat", player && player->IsFlaggedInCombat()},
+            {"player_fight", player ? CombatStatus(*player) : Json(nullptr)},
             {"frames", aFrames},
             {"frame_ms", aFrameMs},
             {"changed_models", changedModels},

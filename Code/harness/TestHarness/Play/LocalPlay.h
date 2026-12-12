@@ -37,6 +37,7 @@ struct PairProgress
     bool hostRest{};
 };
 [[nodiscard]] PairProgress ReadPair(ActorLife aVictim);
+[[nodiscard]] bool PartyInCombat();
 [[nodiscard]] std::vector<GraphTime> Played();
 [[nodiscard]] Net::WireTotals Totals();
 [[nodiscard]] std::map<std::string, uint64_t> SentBytes();

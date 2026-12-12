@@ -200,6 +200,11 @@ std::shared_ptr<const InventoryView> InventoryStatus()
     return s_session && s_session->Playing() ? s_session->Playing()->Items().Status() : nullptr;
 }
 
+bool PartyInCombat()
+{
+    return s_session && s_session->Playing() && s_session->Playing()->InCombat();
+}
+
 std::shared_ptr<const CopyView> ActorStatus()
 {
     return s_session && s_session->Playing() ? s_session->Playing()->Actors().Status() : nullptr;
