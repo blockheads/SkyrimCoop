@@ -2,29 +2,24 @@
 
 #include <Wire/Message.h>
 #include <Messages/WorldMessages.h>
-#include <Values/GameId.h>
-#include <Values/TimeModel.h>
-
-enum class WaitAction : uint8_t
-{
-    Start,
-    Ready,
-    Progress,
-    Cancel,
-    Failed
-};
-
-enum class WaitPhase : uint8_t
-{
-    Preparing,
-    Running,
-    Progress,
-    Finished,
-    Refused
-};
+#include <Values/Rest.h>
 
 namespace Payloads
 {
+using Coop::RestInput;
+using Coop::RestState;
+
+struct LocalClock
+{
+    float rate{1.f};
+    bool combat{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(rate, combat);
+    }
+    bool operator==(const LocalClock&) const = default;
+};
+
 // The slowest clock the other players' games want: the receiving game runs no faster.
 struct TimeScale
 {
@@ -39,70 +34,39 @@ struct TimeSettings
     template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(timeModel); }
     bool operator==(const TimeSettings&) const noexcept = default;
 
-
     TimeModel timeModel;
 };
 
 struct SetTimeCommand
 {
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    uint32_t minutes{};
+    template <class T> void Fields(T& a) noexcept
     {
-        aArchive(Wire::Bits<8>(Hours), Wire::Bits<8>(Minutes), Wire::Bits<32>(PlayerId));
+        a(minutes);
     }
-    bool operator==(const SetTimeCommand&) const noexcept = default;
+    bool operator==(const SetTimeCommand&) const = default;
+};
 
-    uint8_t Hours{};
-    uint8_t Minutes{};
-    uint32_t PlayerId{};
+// Static forms use the matched installation's load order, including light plugins.
+struct WeatherRegion
+{
+    uint32_t region{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(region);
+    }
+    bool operator==(const WeatherRegion&) const = default;
 };
 
 struct WeatherChange
 {
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Id); }
-    bool operator==(const WeatherChange&) const noexcept = default;
-
-    GameId Id;
-};
-
-// A guest's player's weather region now (Sky::PlayerWeatherRegion; none: an interior without a sky, or none known).
-struct WeatherRegion
-{
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Region); }
-    bool operator==(const WeatherRegion&) const noexcept = default;
-
-    GameId Region;
-};
-
-// Only the host's game reports Progress; every player can cancel the current wait.
-struct Wait
-{
-    WaitAction Action{WaitAction::Start};
-    uint32_t Id{};
-    uint32_t Hours{};            // Start: chosen hours
-    uint32_t RemainingSeconds{}; // Progress: the native player's countdown, including partial hours
-    bool Sleeping{};
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    uint32_t region{};
+    uint32_t weather{};
+    template <class T> void Fields(T& a) noexcept
     {
-        aArchive(Wire::Bits<8>(Action), Id, Hours, RemainingSeconds, Sleeping);
+        a(region, weather);
     }
-    bool operator==(const Wait&) const noexcept = default;
-};
-
-// Preparing opens and pauses every game; Running follows only after every menu is ready.
-struct WaitState
-{
-    WaitPhase Phase{WaitPhase::Preparing};
-    uint32_t Id{};
-    uint32_t Hours{};
-    uint32_t RemainingSeconds{};
-    bool Sleeping{}; // The bed's player, and the host's party avatar for sleep events; other guests wait.
-    bool Driver{};   // Only the host's native menu advances on its timer.
-    TimeModel Calendar;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept
-    {
-        aArchive(Wire::Bits<8>(Phase), Id, Hours, RemainingSeconds, Sleeping, Driver, Calendar);
-    }
-    bool operator==(const WaitState&) const noexcept = default;
+    bool operator==(const WeatherChange&) const = default;
 };
 
 // Only the completed shared rest asks for this refresh; ordinary cell loads use CellStateRequest.
@@ -126,12 +90,12 @@ struct WaitWorld
 
 struct NotifyTimeScale final : MessageOf<Payloads::TimeScale, kNotifyTimeScale> {};
 // How fast a player's game wants its clock to run (1 normal; a kill cam, Slow Time or a bow zoom slow it).
-struct TimeScaleRequest final : MessageOf<Payloads::TimeScale, kTimeScaleRequest> {};
+struct TimeScaleRequest final : MessageOf<Payloads::LocalClock, kTimeScaleRequest> {};
 struct NotifyTimeSettings final : MessageOf<Payloads::TimeSettings, kNotifyTimeSettings> {};
 struct SetTimeCommandRequest final : MessageOf<Payloads::SetTimeCommand, kSetTimeCommandRequest> {};
 struct NotifyWeatherChange final : MessageOf<Payloads::WeatherChange, kNotifyWeatherChange> {};
 struct WeatherRegionRequest final : MessageOf<Payloads::WeatherRegion, kWeatherRegionRequest> {};
-struct WaitRequest final : MessageOf<Payloads::Wait, kWaitRequest> {};
-struct NotifyWaitState final : MessageOf<Payloads::WaitState, kNotifyWaitState> {};
+struct WaitRequest final : MessageOf<Payloads::RestInput, kWaitRequest> {};
+struct NotifyWaitState final : MessageOf<Payloads::RestState, kNotifyWaitState> {};
 struct WaitWorldRequest final : MessageOf<Payloads::WaitWorldRequest, kWaitWorldRequest> {};
 struct NotifyWaitWorld final : MessageOf<Payloads::WaitWorld, kNotifyWaitWorld> {};

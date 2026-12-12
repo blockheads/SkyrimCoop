@@ -1,0 +1,94 @@
+#include <catch2/catch.hpp>
+#include <limits>
+#include <time/rules/Clock.h>
+#include <time/rules/Menus.h>
+#include <time/rules/Rest.h>
+
+using namespace Coop;
+
+namespace
+{
+constexpr PlayerId host{11}, guest{22}, other{33};
+constexpr RestState nap{ActionId{19}, guest, 3, 2, true, RestPhase::Opening, 7200, {}};
+} // namespace
+
+TEST_CASE("Only the initiator's choice and the party's combat admit a rest", "[time][wait][req:features/time:R1]")
+{
+    ClockParty party{{host, {}}, {guest, {}}, {other, {}}};
+    const RestInput start{RestAction::Start, 3, 24, true};
+    CHECK(DecideRest(party, nullptr, guest, start) == RestDecision::Open);
+    CHECK(DecideRest(party, &nap, host, start) == RestDecision::Refuse);
+    CHECK(DecideRest(party, nullptr, guest, {RestAction::Start, 4, 25}) == RestDecision::Refuse);
+    CHECK_FALSE(ValidHours(1.5));
+    CHECK_FALSE(ValidHours(std::numeric_limits<double>::quiet_NaN()));
+    party[other].combat = true;
+    CHECK(DecideRest(party, nullptr, guest, start) == RestDecision::Refuse);
+    CHECK(NextRest(party, host, nap, 0, false) == RestPhase::Finished);
+    party[other].combat = false;
+    party[host].ready = true;
+    CHECK(NextRest(party, host, nap, 100, false) == RestPhase::Opening);
+    CHECK(NextRest(party, host, nap, 2000, false) == RestPhase::Running);
+    CHECK(NextRest(party, host, nap, 15000, false) == RestPhase::Finished);
+    CHECK(DecideRest(party, &nap, host, {RestAction::Withdraw, 3}) == RestDecision::Ignore);
+    CHECK(DecideRest(party, &nap, guest, {RestAction::Withdraw, 3}) == RestDecision::Interrupt);
+    CHECK(DecideRest(party, &nap, other, {RestAction::Cancel, 19}) == RestDecision::Interrupt);
+    CHECK(DecideRest(party, &nap, other, {RestAction::Cancel, 18}) == RestDecision::Ignore);
+    party[guest].choice = 3;
+    CHECK(DecideRest(party, nullptr, guest, start) == RestDecision::Ignore);
+}
+
+TEST_CASE("A terminal sleep update catches up exactly the seconds already counted", "[time][wait][party-rest]")
+{
+    auto end = nap;
+    end.phase = RestPhase::Finished;
+    end.remaining = 5700;
+    CHECK(AcceptRest(&nap, end));
+    CHECK(FollowRest(end, 7200));
+    CHECK_FALSE(FollowRest(end, 5700));
+    CHECK_FALSE(AcceptRest(nullptr, end));
+    end.remaining = 7201;
+    CHECK_FALSE(AcceptRest(&nap, end));
+    end.remaining = 0;
+    end.id = ActionId{20};
+    CHECK_FALSE(AcceptRest(&nap, end));
+}
+
+TEST_CASE("Clock anchors bound prediction, midnight, travel and rate inputs", "[time][world][travel]")
+{
+    ClockAnchor anchor{{3600, 23.5f, 201, 11, 31, 92}, 77};
+    const auto next = ProjectClock(anchor, 1077, .25f);
+    CHECK(next.Time == 23.75f);
+    CHECK_FALSE(SendClock(anchor, next, 1077, .25f));
+    CHECK(ProjectClock(anchor, 1077, 1.f).Time == 24);
+    CHECK(SendClock(anchor, {3600, .4f, 202, 0, 1, 93}, 1077, 1.f));
+    CHECK(HoursUntil(23.5f, 30) == 1.f);
+    CHECK(HoursUntil(11, 1440) == 0);
+    CHECK(AdvanceTrip(host, guest, 1, 2, 3.f));
+    CHECK_FALSE(AdvanceTrip(host, guest, 2, 2, 3.f));
+    CHECK_FALSE(AdvanceTrip(host, host, 1, 2, 3.f));
+    CHECK_FALSE(AdvanceTrip(host, guest, 1, 2, std::numeric_limits<float>::infinity()));
+    CHECK_FALSE(ValidRate(0));
+    CHECK_FALSE(ValidRate(std::numeric_limits<float>::quiet_NaN()));
+    CHECK_FALSE(StaticWeatherForm(0xff010001));
+    CHECK_FALSE(StaticWeatherForm(0xa6858));
+    CHECK(StaticWeatherForm(0xfe001033));
+}
+
+TEST_CASE("Personal menus run only in party play and looting a corpse stays possible", "[menus][req:features/time:R2]")
+{
+    for (const auto* name : {"Journal Menu", "Lockpicking Menu", "Book Menu", "Crafting Menu", "Console",
+                             "ContainerMenu", "BarterMenu", "InventoryMenu", "FavoritesMenu", "mapmenu",
+                             "StatsMenu", "MagicMenu", "Training Menu", "Sleep/Wait Menu"})
+    {
+        CHECK(SessionFlags(name, kPauseFlags | 2, true) == 2);
+        CHECK(SessionFlags(name, kPauseFlags | 2, false) == (kPauseFlags | 2));
+    }
+    CHECK(SessionFlags("Loading Menu", kPauseFlags, true) == kPauseFlags);
+    CHECK_FALSE(CloseWindow({{1, false, true}, 10}, {1, false, true, 200}));
+    CHECK(CloseWindow({{1}, 10}, {1, false, true, 200}));
+    CHECK(CloseWindow({{1}, 10}, {1, true}));
+    CHECK(CloseWindow({{1}, 10}, {1, false, false, 401}));
+    const MenuWatch far{{1, false, false, 600}, 450};
+    CHECK_FALSE(CloseWindow(far, {1, false, false, 550}));
+    CHECK(CloseWindow(far, {1, false, false, 551}));
+}

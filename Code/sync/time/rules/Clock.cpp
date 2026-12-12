@@ -1,0 +1,80 @@
+#include <algorithm>
+#include <cmath>
+#include <time/rules/Clock.h>
+
+namespace Coop
+{
+bool ValidClock(const TimeModel& aTime)
+{
+    return aTime.Month < 12 && aTime.Day >= 1 && aTime.Day <= 31 && aTime.Time >= 0 && aTime.Time <= 24 &&
+           std::isfinite(aTime.TimeScale) && aTime.TimeScale >= 0;
+}
+
+bool ValidRate(float aRate)
+{
+    return aRate > 0 && aRate <= 1;
+}
+
+float SlowestOther(const ClockParty& aPlayers, PlayerId aPlayer)
+{
+    float rate = 1;
+    for (const auto& [player, clock] : aPlayers)
+        if (player != aPlayer)
+            rate = std::min(rate, clock.rate);
+    return rate;
+}
+
+float ClockRate(float aLocal, float aOthers)
+{
+    return aOthers < 1.f ? std::min(aLocal, aOthers) : aLocal;
+}
+
+TimeModel ProjectClock(const ClockAnchor& aAnchor, uint64_t aNow, float aRate)
+{
+    // Skyrim owns midnight (including the date, month length, and whole days passed).
+    // Never predict through one or extrapolate indefinitely during a stalled connection.
+    auto time = aAnchor.calendar;
+    if (aNow > aAnchor.at)
+    {
+        const auto ms = std::min<uint64_t>(aNow - aAnchor.at, 3000);
+        time.Time = std::min(24.f, time.Time + static_cast<float>(ms) * aRate * time.TimeScale / 3600000.f);
+    }
+    return time;
+}
+
+bool SendClock(const std::optional<ClockAnchor>& aLast, const TimeModel& aCurrent, uint64_t aNow, float aRate)
+{
+    if (!aLast || aNow < aLast->at || aNow - aLast->at >= 2000)
+        return true;
+    auto predicted = ProjectClock(*aLast, aNow, aRate);
+    if (std::abs(predicted.Time - aCurrent.Time) > 1.f / 60)
+        return true;
+    predicted.Time = aCurrent.Time;
+    return predicted != aCurrent;
+}
+
+float HoursUntil(float aHour, uint32_t aMinutes)
+{
+    if (aMinutes >= 24 * 60)
+        return 0;
+    const float gap = static_cast<float>(aMinutes) / 60.f - aHour;
+    return gap < 0 ? gap + 24.f : gap;
+}
+
+bool AdvanceTrip(PlayerId aHost, PlayerId aLeader, uint64_t aPrevious, uint64_t aTrip, float aHours)
+{
+    // 36291 counts one DaysPassed event per call. Longer trips must be applied one day at a time.
+    return aHost != aLeader && aTrip > aPrevious && aHours > 0 && aHours <= 24.f * 31;
+}
+
+bool StaticWeatherForm(uint32_t aForm)
+{
+    return aForm && aForm < 0xff000000 && aForm != 0xa6858; // the world map's private weather
+}
+
+bool UseRegionWeather(const SkyView& aSky, uint32_t aRegion)
+{
+    const bool forced = aSky.overrideWeather == aSky.shown || (!aSky.region && aSky.set == aSky.shown);
+    return !forced && aRegion && aRegion != aSky.region;
+}
+} // namespace Coop

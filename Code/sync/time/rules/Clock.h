@@ -1,0 +1,17 @@
+#pragma once
+#include <time/TimeTypes.h>
+
+namespace Coop
+{
+[[nodiscard]] bool ValidClock(const TimeModel& aTime);
+[[nodiscard]] bool ValidRate(float aRate);
+[[nodiscard]] float SlowestOther(const ClockParty& aPlayers, PlayerId aPlayer);
+[[nodiscard]] float ClockRate(float aLocal, float aOthers);
+[[nodiscard]] TimeModel ProjectClock(const ClockAnchor& aAnchor, uint64_t aNow, float aRate);
+[[nodiscard]] bool SendClock(const std::optional<ClockAnchor>& aLast, const TimeModel& aCurrent, uint64_t aNow,
+                             float aRate);
+[[nodiscard]] float HoursUntil(float aHour, uint32_t aMinutes);
+[[nodiscard]] bool AdvanceTrip(PlayerId aHost, PlayerId aLeader, uint64_t aPrevious, uint64_t aTrip, float aHours);
+[[nodiscard]] bool StaticWeatherForm(uint32_t aForm);
+[[nodiscard]] bool UseRegionWeather(const SkyView& aSky, uint32_t aRegion);
+} // namespace Coop
