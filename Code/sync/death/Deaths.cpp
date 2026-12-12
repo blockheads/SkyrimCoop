@@ -14,6 +14,8 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
 {
     if (const auto* notice = MessageAs<NotifyRecovery>(aNotice); notice && notice->body == aView.local)
     {
+        if (notice->stage == RecoveryStage::Waiting && !m_session.AcceptingInput())
+            m_session.WaitForHostLoad();
         m_status = *notice;
         m_down = true;
     }

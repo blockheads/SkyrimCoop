@@ -30,9 +30,9 @@ class HostDeaths
     {
         return !m_down.empty();
     }
-    [[nodiscard]] bool Wiped() const
+    [[nodiscard]] bool Wiped(size_t aPlaying) const
     {
-        return m_wiped;
+        return m_wiped || (Active() && m_down.size() == aPlaying);
     }
     [[nodiscard]] std::vector<ReturnOrder> Update(std::span<const PartyLife> aParty, uint64_t aNow, bool aPaused);
 

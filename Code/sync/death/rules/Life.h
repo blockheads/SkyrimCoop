@@ -10,6 +10,11 @@ namespace Coop
     return aActor.player && aActor.owner == aSender && aActor.body == aBody && aActor.alive;
 }
 
+[[nodiscard]] inline ActorLife PlayerKiller(const ActorFacts& aActor, ActorLife aSeen)
+{
+    return aActor.player && aActor.body == aSeen ? aSeen : ActorLife{};
+}
+
 enum class BodyStep
 {
     None,

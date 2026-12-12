@@ -3,23 +3,6 @@
 
 namespace Coop
 {
-void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit)
-{
-    const auto actor = Facts(aBody.actor);
-    if (!deaths.EndLife(actor, aBody, apCredit))
-        return;
-    actors.Died(aBody);
-    combat.Gone(aBody);
-    if (actor.player)
-    {
-        auto player = inventory.Player(actor.owner);
-        player.alive = false;
-        inventory.SetPlayer(loop, actor.owner, player);
-    }
-    if (apCredit)
-        motion.Fall(*apCredit);
-}
-
 void Game::Host::StopPair(ActorLife aBody)
 {
     if (const auto confirmed = pairs.Gone(aBody))

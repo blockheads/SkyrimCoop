@@ -11,10 +11,12 @@ bool Game::Load(WorldId aNext, NativeSave aFiles)
 {
     if (!m_live->host || !m_live->host->visits.Playing(m_hostId))
         return false;
-    CharacterRoster playing;
+    const auto& host = *m_live->host;
+    CharacterRoster playing = host.visits.waiting;
     for (const auto player : m_live->host->inventory.JoinOrder())
         playing.emplace(player, m_live->host->Current(player));
-    if (!m_load.Request(m_live->session, aNext, std::move(aFiles), playing))
+    if (!m_load.Request(m_live->session, aNext, std::move(aFiles), playing,
+                        {host.Wiped(), &host.visits.waiting}))
         return false;
     m_live->mounts.Suspend(loop);
     m_live->host->time.Interrupt(loop);
@@ -79,11 +81,12 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
     if (!m_live->host || !m_ports.saves || !m_load.CanEnter(aNext))
         return false;
     const auto& previous = *m_live->host;
-    CharacterRoster guests;
+    CharacterRoster guests = previous.visits.waiting;
     for (const auto player : previous.inventory.JoinOrder())
         if (player != m_hostId)
             guests.emplace(player, previous.Current(player));
-    auto following = FollowHost(apLoaded, aLocal, guests, static_cast<StoryId>(aNext));
+    auto following = FollowHost(apLoaded, aLocal, guests, static_cast<StoryId>(aNext),
+                                {previous.Wiped(), &previous.visits.waiting});
     if (!following)
         return false;
 
@@ -137,9 +140,10 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
         retained.emplace(character.id, character);
     std::map<PlayerId, Visitor> roster;
     // A member may have left during the load. No one else can enter while paused.
-    for (const auto player : aPrevious.inventory.JoinOrder())
+    for (const auto& [player, selected] : aJob.roster)
     {
-        const auto& selected = aJob.roster.at(player);
+        if (!aPrevious.visits.Playing(player) && !aPrevious.visits.waiting.contains(player))
+            continue;
         auto& returning = roster[player];
         returning.selected = selected;
         if (player != m_hostId)

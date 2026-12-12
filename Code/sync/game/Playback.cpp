@@ -2,6 +2,7 @@
 #include <Messages/CharacterSheetMessages.h>
 #include <Messages/ConversationMessages.h>
 #include <Messages/CopyMessages.h>
+#include <Messages/DeathMessages.h>
 #include <Messages/FightMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/PlaybackMessages.h>
@@ -40,6 +41,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             inventory.InterruptOffers(loop);
         return;
     }
+    if (const auto* fall = MessageAs<RequestPlayerFall>(aRequest))
+        return Fall(aSender, *fall);
     if (const auto* trip = MessageAs<PartyTravelRequest>(aRequest))
         return OnTravel(aSender, *trip, aNow);
     if (const auto* holder = MessageAs<RequestHolder>(aRequest))

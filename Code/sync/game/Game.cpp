@@ -20,7 +20,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue)
+      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue), deaths(session, aPorts.death)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders).tools.RestoreDifficulty(loop, aDifficulty);
@@ -34,6 +34,7 @@ bool Game::Live::Settled() const
 void Game::Live::EndActivities(bool aReplaced)
 {
     session.SetPlaying(false);
+    deaths.Shutdown(loop, aReplaced);
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
@@ -63,6 +64,7 @@ std::vector<Packet> Game::Outgoing()
 void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
 {
     const auto& player = inventory.Player(aPlayer);
+    deaths.Life(aPlayer, player.body, player.alive);
     travel.Join(loop, aPlayer, player.body, player.alive, aAtHost);
     for (const auto member : inventory.JoinOrder())
     {
@@ -116,6 +118,7 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
     const auto change = host.actors.SetPlayer(aPlayer, aTaker.body, aTaker.alive);
     if (!change)
         return;
+    host.deaths.Life(aPlayer, aTaker.body, aTaker.alive);
     host.inventory.SetPlayer(loop, aPlayer, aTaker);
     host.tools.Life(loop, aPlayer, aTaker.body, aTaker.alive);
     if (change->retired)
@@ -150,6 +153,7 @@ void Game::Leave(PlayerId aPlayer)
     visits.Cancel(aPlayer);
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
+    m_live->host->deaths.Leave(aPlayer);
     m_live->host->tools.Leave(loop, aPlayer);
     m_live->host->time.Leave(loop, aPlayer);
     m_live->host->travel.Leave(loop, aPlayer);
@@ -167,7 +171,11 @@ void Game::Update(bool aFrozen)
 
 void Game::UpdateAt(uint64_t aNow, bool aFrozen)
 {
-    if (aFrozen || m_running)
+    if (m_running)
+        return;
+    if ((aFrozen || Paused()) && m_live->host)
+        m_live->host->deaths.Pause();
+    if (aFrozen)
         return;
     m_running = true;
     m_now = aNow;
@@ -235,6 +243,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     if (const auto* update = MessageAs<NotifyConversation>(aNotice); update && update->interrupt)
         m_live->inventory.CloseOffers(loop);
     m_live->dialogue.OnNotice(loop, aNotice);
+    m_live->deaths.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->tools.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
@@ -326,7 +335,9 @@ void Game::BetweenFrames()
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         TravelBetweenFrames();
-        m_live->copies.Capture(loop, m_now);
+        RecoverPlayers();
+        if (!m_live->deaths.Returning())
+            m_live->copies.Capture(loop, m_now);
         if (m_ports.holders)
             TransferItems();
         m_live->CaptureMotion(m_now);
@@ -338,6 +349,7 @@ void Game::BetweenFrames()
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
+        m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
         m_live->animation.BetweenFrames(loop, paired);
         m_live->Talk(m_ports.dialogue);
         if (m_live->host)

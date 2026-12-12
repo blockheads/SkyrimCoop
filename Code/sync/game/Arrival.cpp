@@ -110,6 +110,8 @@ bool Game::Enter(PlayerId aPlayer, const Character& aCharacter)
     auto selected = Preview(aCharacter);
     if (!m_live->host || !selected || !m_ports.saves || !m_live->host->actors.CanJoin(selected->body))
         return false;
+    if (m_live->host->Wiped())
+        return m_live->host->Wait(aPlayer, aCharacter);
     if (!m_live->host->visits.Enter(aPlayer, std::move(*selected), m_now))
         return false;
     m_live->host->time.Interrupt(loop);

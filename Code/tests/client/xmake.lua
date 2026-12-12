@@ -32,6 +32,7 @@ target("UnitTests")
     add_files("../unit/animation/gait_measure_tests.cpp", "../unit/animation/replay_tests.cpp")
     add_includedirs("..")
     add_files("../unit/travel/travel_tests.cpp")
+    add_files("../unit/death/recovery_tests.cpp")
     add_packages("catch2")
 target_end()
 

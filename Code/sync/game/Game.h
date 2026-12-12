@@ -7,6 +7,7 @@
 #include <copy/HostActors.h>
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
+#include <death/Deaths.h>
 #include <death/HostDeaths.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
@@ -47,6 +48,7 @@ struct GamePorts
     TravelPort* travel{};
     TravelCompanions* companions{};
     DialoguePort* dialogue{};
+    DeathPort* death{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -73,6 +75,14 @@ class Game
         return m_live->dialogue;
     }
     void Spoken(NpcSpeech aSpeech);
+    [[nodiscard]] Deaths& Life()
+    {
+        return m_live->deaths;
+    }
+    [[nodiscard]] const Deaths& Life() const
+    {
+        return m_live->deaths;
+    }
     [[nodiscard]] Motion& Movement()
     {
         return m_live->motion;
@@ -144,12 +154,13 @@ class Game
     }
     [[nodiscard]] bool CanReceivePlayer() const
     {
-        return m_live->host && !Paused() && !m_live->host->visits.capture;
+        return m_live->host && !Paused() && (!m_live->host->visits.capture || m_live->host->Wiped());
     }
     [[nodiscard]] bool HasSeat(PlayerId aPlayer) const
     {
         return m_live->host &&
-               (m_live->host->visits.Playing(aPlayer) || m_live->host->visits.visitors.contains(aPlayer));
+               (m_live->host->visits.Playing(aPlayer) || m_live->host->visits.visitors.contains(aPlayer) ||
+                m_live->host->visits.waiting.contains(aPlayer));
     }
     [[nodiscard]] StoryId Story() const
     {
@@ -231,7 +242,13 @@ class Game
         HostCombat combat;
         HostTravel travel;
         HostDialogue dialogue;
-        void EndLife(ActorLife aBody, const Fatality* apCredit);
+        [[nodiscard]] bool Wiped() const
+        {
+            return deaths.Wiped(inventory.JoinOrder().size());
+        }
+        [[nodiscard]] bool Wait(PlayerId aPlayer, const Character& aChoice);
+        void Fall(PlayerId aSender, const PlayerFall& aReport);
+        void EndLife(ActorLife aBody, const Fatality* apCredit, ActorLife aKiller = {});
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
         [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
@@ -274,6 +291,7 @@ class Game
         Combat combat;
         Travel travel;
         Dialogue dialogue;
+        Deaths deaths;
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);
@@ -281,6 +299,7 @@ class Game
     void TransferItems();
     void TravelNotice(const NotifyMessage& aNotice);
     void TravelBetweenFrames();
+    void RecoverPlayers();
     [[nodiscard]] bool Paused() const
     {
         return m_load.Paused();
