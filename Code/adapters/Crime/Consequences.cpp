@@ -49,34 +49,48 @@ void Justice::Report(Actor* apActor, CrimeEngine::Crime* apCrime, Engine::Signat
         world->input->Report({apCrime->Faction->formID, apCrime->Bounty & 0xffff});
 }
 
-FinePaid Justice::StopFighting(TESFaction* apFaction) const
+FinePaid Justice::FightingParty(TESFaction* apFaction) const
 {
+    // Either Skyrim's own settlement or stopping one player's combat can erase the
+    // other targets. Capture lives first so Combat can retire every matching grudge.
     FinePaid result;
+    const auto actors = m_combat.Actors();
+    if (!actors)
+        return result;
+    for (const auto& [id, row] : actors->actors)
+    {
+        if (row.Player())
+            continue;
+        const auto ref = actors->Resolve(row.life);
+        auto* actor = ref.Get();
+        if (!actor || actor->GetCrimeFaction() != apFaction)
+            continue;
+        const auto* target = actors->Find(actor->GetCombatTarget());
+        if (target && target->Player())
+            result.fighters.push_back(row.life);
+    }
+    return result;
+}
+
+void Justice::StopFighting() const
+{
     auto* lists = ProcessLists::Get();
     const auto actors = m_combat.Actors();
-    if (!lists || !actors || !apFaction)
-        return result;
+    if (!lists || !actors)
+        return;
     ENGINE_FUNCTION(reset, 37668);
     for (const auto& [id, row] : actors->actors)
     {
+        if (!row.Player())
+            continue;
         const auto ref = actors->Resolve(row.life);
         auto* actor = ref.Get();
         if (!actor)
             continue;
-        if (row.Player())
-        {
-            if (row.side == CombatSide::OtherPlayer)
-                lists->StopCombatAndAlarmOnActor(actor, false);
-            reset(actor, true);
-        }
-        else if (actor->GetCrimeFaction() == apFaction)
-        {
-            const auto* target = actors->Find(actor->GetCombatTarget());
-            if (target && target->Player())
-                result.fighters.push_back(row.life);
-        }
+        if (row.side == CombatSide::OtherPlayer)
+            lists->StopCombatAndAlarmOnActor(actor, false);
+        reset(actor, true);
     }
-    return result;
 }
 
 bool Justice::Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost, const void* apCaller)
@@ -102,14 +116,13 @@ void Justice::Fine(PlayerCharacter* apPlayer, TESFaction* apFaction, bool aTrave
     // All accepted guard choices, including guests', run in the host dialogue.
     if (!world->host || !m_canAct() || !apFaction)
         return;
-    uint32_t gold{};
+    auto result = FightingParty(apFaction);
     {
-        const ScopedSet bill(s_price, &gold);
+        const ScopedSet bill(s_price, &result.gold);
         const ScopedSet evidence(s_confiscating, true);
         apReal(apPlayer, apFaction, aTravel, aStolen);
     }
-    auto result = StopFighting(apFaction);
-    result.gold = gold;
+    StopFighting();
     world->input->Paid(std::move(result));
 }
 
@@ -121,12 +134,16 @@ uintptr_t Justice::Prison(PlayerCharacter* apPlayer, TESFaction* apFaction, bool
         return apReal(apPlayer, apFaction, aTake, aFlag);
     if (!world->host || !m_canAct() || !apFaction)
         return 0;
+    auto fighters = FightingParty(apFaction);
     const ScopedSet evidence(s_confiscating, true);
     const auto result = apReal(apPlayer, apFaction, aTake, aFlag);
     // Synchronized animation can defer the entire operation to a later 40655.
     const auto* jailed = reinterpret_cast<CrimeEngine::Player*>(apPlayer);
     if (jailed->JailFaction == apFaction && jailed->JailSentence > 0)
-        world->input->Paid(StopFighting(apFaction));
+    {
+        StopFighting();
+        world->input->Paid(std::move(fighters));
+    }
     return result;
 }
 
