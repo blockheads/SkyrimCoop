@@ -32,6 +32,7 @@ class HostInventory
     void ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount, const QuantityContext& aContext, bool aWorld);
 
     void Place(LooseItem aItem);
+    void Spawn(GameLoop, const GroundStack& aStack);
     [[nodiscard]] const Taker* FindPlayer(PlayerId aPlayer) const;
     [[nodiscard]] const LooseItem* Object(SubjectId aObject) const;
     [[nodiscard]] bool CarryingObject(PlayerId aPlayer) const;

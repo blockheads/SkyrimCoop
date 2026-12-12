@@ -26,6 +26,18 @@ void HostInventory::ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t
         {id, stack->item, true, {}, {id}, stack->count, DropOrigin{*aReport.drop, aPlayer, aReport.change}});
 }
 
+void HostInventory::Spawn(GameLoop, const GroundStack& aStack)
+{
+    // A console placement has no original on the ground and no corresponding player debit.
+    if (!aStack.site.WellFormed() || !aStack.stack.item.WellFormed() || aStack.stack.count <= 0 ||
+        aStack.stack.count > INT16_MAX)
+        return;
+    auto id = DropId(m_out.NewAction());
+    while (m_objects.contains(id))
+        id = DropId(m_out.NewAction());
+    m_drops.push_back({id, aStack.stack.item, true, {}, {id}, aStack.stack.count, DropOrigin{aStack.site}});
+}
+
 void HostInventory::PublishDrops(Inventory& aLocal)
 {
     std::erase_if(m_drops, [&](const LooseItem& item) {
@@ -42,8 +54,9 @@ void HostInventory::PublishDrops(Inventory& aLocal)
         if (placed.state == DropState::Failed)
         {
             // The owner reclaims a refused binding. An ordinary drop remains private.
-            m_out.SendTo(origin.player,
-                         MessageFrom<NotifyUnavailable>({{}, Reason::TransferFailed, 0, {}, origin.change}));
+            if (origin.player != PlayerId{})
+                m_out.SendTo(origin.player,
+                             MessageFrom<NotifyUnavailable>({{}, Reason::TransferFailed, 0, {}, origin.change}));
             return true;
         }
         if (fromHostBag)
