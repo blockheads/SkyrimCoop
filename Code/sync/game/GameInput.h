@@ -25,6 +25,7 @@ struct GameInput final : DialogueCallbacks
     std::atomic<std::shared_ptr<TravelGate>> travel;
     std::atomic<std::shared_ptr<WorldInput>> objects;
     Posted<HolderInput> holders;
+    Posted<Lesson> tuition;
     Posted<uint32_t> holderChanges;
     std::atomic<bool> readersFinished;
     std::atomic<std::shared_ptr<RideInputs>> rides;

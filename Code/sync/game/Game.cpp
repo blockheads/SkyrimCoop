@@ -292,6 +292,17 @@ bool Game::ClearCopies()
     return true;
 }
 
+void Game::Trained(const Lesson& aLesson)
+{
+    auto& live = *m_live;
+    if (!m_ports.holders || !live.session.AcceptingInput() || aLesson.paid <= 0)
+        return;
+    const auto target = ResolveMenuHolder(aLesson.trainer, live.copies.View(loop), live.copies.Sources(loop));
+    if (target && target->id.life != LifeId{})
+        live.inventory.Applied({StackKey{kGold}, -aLesson.paid}, ActorLife{target->id.object, target->id.life});
+    live.inventory.StackChanged(kGold);
+}
+
 void Game::TransferItems()
 {
     auto& live = *m_live;
@@ -299,6 +310,12 @@ void Game::TransferItems()
     if (live.host)
     {
         auto& host = *live.host;
+        while (const auto* bill = host.inventory.NextPayment(loop))
+        {
+            if (!host.holders.PayTrainer(loop, *bill, host.actors.Role(bill->trainer.actor), sources))
+                break;
+            host.inventory.Paid(loop);
+        }
         while (const auto* order = host.holders.Next(loop))
         {
             const auto player = order->sender;

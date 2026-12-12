@@ -44,6 +44,9 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         aGame.Holders().Changed(form);
     if (readersFinished.exchange(false))
         aGame.Items().ReadersFinished();
+    for (const auto& lesson : tuition.Drain())
+        if (aReady && CanAct())
+            aGame.Trained(lesson);
     for (const auto item : changed.Drain())
         aGame.Items().StackChanged(item);
     for (const auto choice : rest.Drain())

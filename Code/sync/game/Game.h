@@ -207,6 +207,7 @@ class Game
     {
         return m_live->tools;
     }
+    void Trained(const Lesson& aLesson);
     [[nodiscard]] Coop::Holders& Holders()
     {
         return m_live->holders;

@@ -77,6 +77,17 @@ bool Barter(const FxDelegateArgs& aArgs)
     return true;
 }
 
+uintptr_t Payment(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aCost, Hooks::PayGold aPay)
+{
+    const auto input = ActionInput();
+    const auto bill = input ? Native::TrainingCharge(apPayer, apTarget) : std::nullopt;
+    const auto result = aPay(apPayer, apTarget, aCost);
+    if (bill && input->CanAct())
+        if (const auto paid = Native::PaidGold(*bill, aCost))
+            input->tuition.Post({bill->trainer, paid});
+    return result;
+}
+
 bool Move(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase, ExtraDataList* apList,
           int32_t aCount, ITEM_REMOVE_REASON aReason)
 {
@@ -120,7 +131,7 @@ void ConnectItems()
 {
     Native::SetAliasSelector(&SelectAlias);
     ContainerEvents::Configure(&Moved, &Changed);
-    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Move});
+    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
 }
 } // namespace Coop::Runtime
