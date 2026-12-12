@@ -20,12 +20,34 @@ TEST_CASE("The player's spell is judged at the caster, an NPC or object at the s
 TEST_CASE("Mind control between players is refused on the caster and recipient sides", "[EffectRules][req:party/between-players:R1]")
 {
     using enum SpellSide;
-    CHECK_FALSE(CanInfluence(Player, OtherPlayer));
-    CHECK_FALSE(CanInfluence(OtherPlayer, Player));
-    CHECK_FALSE(CanInfluence(OtherPlayer, OtherPlayer));
-    CHECK(CanInfluence(Player, NpcCopy));
-    CHECK(CanInfluence(OtherPlayer, Npc));
-    CHECK(CanInfluence(Npc, Player));
+    for (const auto control : {ControlEffect::Mind, ControlEffect::Command})
+    {
+        CHECK_FALSE(CanInfluence(Player, OtherPlayer, control));
+        CHECK_FALSE(CanInfluence(OtherPlayer, Player, control));
+        CHECK_FALSE(CanInfluence(OtherPlayer, OtherPlayer, control));
+        CHECK(CanInfluence(Player, NpcCopy, control));
+        CHECK(CanInfluence(OtherPlayer, Npc, control));
+    }
+    CHECK(CanInfluence(Player, OtherPlayer, ControlEffect::None));
+    CHECK(CanInfluence(Npc, Player, ControlEffect::Mind));
+    CHECK(CanInfluence(Player, Player, ControlEffect::Mind));
+    CHECK_FALSE(CanInfluence(Npc, Player, ControlEffect::Command));
+    CHECK_FALSE(CanInfluence(World, Player, ControlEffect::Command));
+}
+
+TEST_CASE("A player never acquires a commander or a reanimated life", "[EffectRules][req:party/between-players:R1]")
+{
+    const PlayerId guest{33}, host{12};
+    const ActorFacts from{{SubjectId{44}, LifeId{72}}, guest, true, true};
+    ActorFacts dead{{SubjectId{48}, LifeId{82}}, host, true, false};
+    SpellLanding raise{from.body, dead.body, 123, 456};
+    raise.kind = LandingKind::Raise;
+    CHECK_FALSE(AcceptLanding(guest, host, raise, from, dead, {}, {}));
+    const ActorFacts standing{dead.body, host, true, true};
+    CHECK_FALSE(AcceptEffects(host, AuraState{dead.body, from.body}, standing, from));
+    CHECK_FALSE(AcceptEffects(host, AuraState{dead.body, {}, true}, standing, from));
+    dead.player = false;
+    CHECK(AcceptLanding(guest, host, raise, from, dead, {}, {}));
 }
 TEST_CASE("Summoning is shared only after a guest's own successful add", "[EffectRules]")
 {

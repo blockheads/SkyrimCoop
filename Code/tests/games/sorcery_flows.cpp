@@ -127,24 +127,42 @@ TEST_CASE_METHOD(FightGames,
     for (const auto* side : {&home, &guest, &other})
         CHECK(side->native.reactions.empty());
 }
-TEST_CASE_METHOD(FightGames, "A mixed spell still paralyzes another player while its frenzy affects only NPCs",
+TEST_CASE_METHOD(FightGames, "Command and fear affect NPCs while paralysis also reaches a player",
                  "[magic][friendly-fire][req:party/between-players:R1]")
 {
     JoinThird();
-    auto frenzy = fire;
-    frenzy.target = third;
-    auto paralysis = frenzy;
+    const auto control = GENERATE(ControlEffect::Command, ControlEffect::Mind);
+    auto influence = fire;
+    influence.target = third;
+    auto paralysis = influence;
     ++paralysis.entry;
     ++paralysis.effect;
-    other.magic.influence.insert(frenzy.effect);
-    home.magic.influence.insert(frenzy.effect);
-    guest.magic.input->Post(frenzy);
+    other.magic.control[influence.effect] = control;
+    home.magic.control[influence.effect] = control;
+    guest.magic.input->Post(influence);
     guest.magic.input->Post(paralysis);
     guest.magic.input->Post(fire);
     Frames(10);
     CHECK(other.magic.applied == std::vector{paralysis});
     CHECK(home.magic.applied == std::vector{fire});
     CHECK(other.game.SpellCounts().refused == 1);
+}
+
+TEST_CASE_METHOD(FightGames, "A dead host cannot become another player's thrall",
+                 "[magic][reanimate][death][req:party/between-players:R1][req:features/magic:R2]")
+{
+    home.actors.player = Dressed(first);
+    home.life.Die();
+    Frames(8);
+    REQUIRE(guest.actors.actors.at(first.actor).state.dead);
+    // Even a stale or unfiltered request for a host-owned corpse stops before native AddTarget.
+    const SpellLanding raise{second, first, 0x16c3f, 0x16c3d, 0, 75, 1, {}, 1, false, false, LandingKind::Raise};
+    const auto rejected = host.SpellCounts().rejected;
+    guest.magic.input->Post(raise);
+    Frames(8);
+    CHECK(host.SpellCounts().rejected == rejected + 1);
+    CHECK(home.magic.attempts.empty());
+    CHECK(guest.actors.actors.at(first.actor).state.dead);
 }
 
 TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first tick, across a join and after a reset",

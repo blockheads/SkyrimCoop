@@ -14,6 +14,12 @@ enum class SpellSide : uint8_t
     NpcCopy,
     Hidden
 };
+enum class ControlEffect : uint8_t
+{
+    None,
+    Mind,
+    Command
+};
 struct LandingFacts
 {
     SpellSide from{};

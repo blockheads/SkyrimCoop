@@ -40,11 +40,15 @@ bool ValidTraining(const PlayerTraining& aTraining)
 }
 } // namespace
 
-bool CanInfluence(SpellSide aFrom, SpellSide aTo)
+bool CanInfluence(SpellSide aFrom, SpellSide aTo, ControlEffect aControl)
 {
     using enum SpellSide;
-    return !((aFrom == Player && aTo == OtherPlayer) ||
-             (aFrom == OtherPlayer && (aTo == Player || aTo == OtherPlayer)));
+    if (aControl == ControlEffect::None || (aTo != Player && aTo != OtherPlayer))
+        return true;
+    // As in AcceptEffects, no game can assign a commander to a player or raise one as a thrall.
+    if (aControl == ControlEffect::Command)
+        return false;
+    return aFrom != OtherPlayer && !(aFrom == Player && aTo == OtherPlayer);
 }
 
 SpellLandingStep JudgeLanding(const LandingFacts& aFacts)

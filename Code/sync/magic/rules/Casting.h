@@ -4,7 +4,7 @@
 
 namespace Coop
 {
-[[nodiscard]] bool CanInfluence(SpellSide aFrom, SpellSide aTo);
+[[nodiscard]] bool CanInfluence(SpellSide aFrom, SpellSide aTo, ControlEffect aControl);
 [[nodiscard]] SpellLandingStep JudgeLanding(const LandingFacts& aFacts);
 [[nodiscard]] CastingStep ShowCast(const CastFacts& aCast);
 [[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, bool aRemote);

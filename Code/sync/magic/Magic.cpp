@@ -8,9 +8,9 @@
 
 namespace Coop
 {
-bool MagicCallbacks::CanInfluence(SpellSide aFrom, SpellSide aTo)
+bool MagicCallbacks::CanInfluence(SpellSide aFrom, SpellSide aTo, ControlEffect aControl)
 {
-    return Coop::CanInfluence(aFrom, aTo);
+    return Coop::CanInfluence(aFrom, aTo, aControl);
 }
 SpellLandingStep MagicCallbacks::Landing(const LandingFacts& aFacts)
 {

@@ -25,6 +25,7 @@ namespace
 thread_local MagicTarget::AddTargetData* s_add{};
 thread_local Actor* s_playerCaster{};
 thread_local bool s_effect{};
+thread_local SpellItem* s_hitSpell{};
 
 // Check the possible results of 23542 without rolling the attacker's conditions again.
 SpellItem* HitSpellFor(const Actor& aCaster, uint32_t aSpell)
@@ -47,10 +48,22 @@ SpellItem* HitSpellFor(const Actor& aCaster, uint32_t aSpell)
     return nullptr;
 }
 
-bool Influence(const EffectSetting& aEffect)
+ControlEffect ControlOf(const EffectSetting& aEffect)
 {
     using namespace EffectArchetypes;
-    return aEffect.eArchetype == kCalm || aEffect.eArchetype == kDemoralize || aEffect.eArchetype == kFrenzy;
+    switch (aEffect.eArchetype)
+    {
+    case kCalm:
+    case kDemoralize:
+    case kFrenzy:
+    case kTurnUndead:
+        return ControlEffect::Mind;
+    case kCommandSummoned:
+    case kReanimate:
+        return ControlEffect::Command;
+    default:
+        return ControlEffect::None;
+    }
 }
 
 LandingKind Kind(const EffectSetting& aEffect)
@@ -104,8 +117,14 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     const auto kind = setting ? Kind(*setting) : LandingKind::Ordinary;
     const auto source = Side(*view, caster);
     const auto destination = Side(*view, target);
-    if (setting && Influence(*setting) && !MagicCallbacks::CanInfluence(source, destination))
-        return false;
+    const auto control = setting ? ControlOf(*setting) : ControlEffect::None;
+    if (control != ControlEffect::None)
+    {
+        // 38766 uses the victim's own caster for the selected perk spell.
+        const auto author = s_hitSpell && spell == s_hitSpell && caster == target ? SpellSide::OtherPlayer : source;
+        if (!MagicCallbacks::CanInfluence(author, destination, control))
+            return false;
+    }
     const auto step = MagicCallbacks::Landing({source, destination, caster == target, view->guest, Personal(setting),
                                                caster && caster != target && m_combat.Together(caster, target), kind});
     if (step == SpellLandingStep::Ignore)
@@ -168,6 +187,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
         if (!selected || m_copies.Mode(target) != ActorMode::Local)
             return SpellResult::Refused;
         ENGINE_FUNCTION(apply, 38766);
+        const ScopedSet hit(s_hitSpell, selected);
         apply(target, selected, caster, nullptr);
         return SpellResult::Applied;
     }
@@ -178,7 +198,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
     auto* item = spell->listOfEffects[e.entry];
     if (!item || !item->pEffectSetting || item->pEffectSetting->formID != e.effect || Personal(item->pEffectSetting) ||
         Kind(*item->pEffectSetting) != e.kind ||
-        (Influence(*item->pEffectSetting) && !MagicCallbacks::CanInfluence(SpellSide::OtherPlayer, Side(*view, target))))
+        !MagicCallbacks::CanInfluence(SpellSide::OtherPlayer, Side(*view, target), ControlOf(*item->pEffectSetting)))
         return SpellResult::Refused;
     MagicTarget::AddTargetData data{};
     data.pCaster = caster;
