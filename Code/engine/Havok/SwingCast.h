@@ -43,7 +43,6 @@ enum class Reach
 // Takes out of an hkpAllCdPointCollector (a swing's, or a projectile's in 44204) the hits on references aDrop names,
 // keeping the rest nearest first; the hits left.
 int32_t DropHits(void* apCollector, const std::function<bool(const TESObjectREFR&)>& aDrop) noexcept;
-// The collision group its phantom ignores now (25932 sets it to the swinger's), and that actor's group.
-[[nodiscard]] uint32_t CollectorGroup(const void* apCollector) noexcept;
+// The actor's collision group (37560).
 [[nodiscard]] uint32_t GroupOf(Actor& aActor) noexcept;
 } // namespace GameSwingCast

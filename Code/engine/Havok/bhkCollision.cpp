@@ -1,11 +1,9 @@
 #include <Havok/bhkCollision.h>
 
-#include <BSCore/BSSpinLock.h>
 #include <NetImmerse/NiAVObject.h>
 #include <NetImmerse/NiNode.h>
 #include <TESObjectREFR.h>
 
-#include <iterator>
 #include <utility>
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
@@ -28,7 +26,7 @@ constexpr uint8_t kMaxBodies = 255;
 // 60850 on aBody's island (world write lock held) if every other body is still and none kept awake; each body keeps
 // its fastest speeds, not 60850's HK_REAL_MAX (physics.md, "When an island sleeps").
 bool DeactivateIsland(hkpRigidBody& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
-                      const std::function<bool(const bhkWorldObject*)>& acOwnMotion = {}) noexcept
+                      const std::function<bool(const bhkWorldObject*)>& acOwnMotion) noexcept
 {
     ENGINE_FUNCTION(s_deactivate, 60850);
     const hkpSimulationIsland* pIsland = aBody.simulationIsland;
@@ -91,51 +89,7 @@ bool Keyframe(bhkWorldObject& aBody) noexcept
     s_setMotionType(&aBody, hkpRigidBody::kKeyframed);
     return aBody.referencedObject->motionType == hkpRigidBody::kKeyframed;
 }
-
-// hkpRigidBody::setMotionType (60908) as bhkRigidBody::SetMotionType (78077) calls it (the world's write lock, then
-// the engine's motion type lock 411545), but not woken: a woken island runs the engine's activation listener (25857),
-// which takes its reference's extra data lock under the world's (docs/re/systems/physics.md, "Motion type and
-// kSetLocal"). Then kSetLocal as bhkCollisionObject::SetMotionType (78182) sets it.
-bool SetMotionTypeAsleep(bhkNiCollisionObject& aCollision, hkpRigidBody& aBody, hkpRigidBody::MotionType aMotion) noexcept
-{
-    constexpr int cDoNotActivate = 0;
-    constexpr int cFilterUpdateFullCheck = 0;
-    ENGINE_FUNCTION(s_setMotionType, 60908);
-    const VersionDbPtr<BSSpinLock> motionTypeLock(411545);
-    TESObjectREFR* pReference = ReferenceOf(aBody);
-    const BSWriteLockGuard worldLock(WorldOf(aBody)->worldLock);
-    // The callback needs extra data. A cell unload may hold it while waiting for this world: defer, never wait here.
-    BSReadWriteLock* pExtra = pReference ? &pReference->extraData.lock : nullptr;
-    if (pExtra && !pExtra->TryLockForWrite())
-        return false;
-    struct UnlockExtra
-    {
-        explicit UnlockExtra(BSReadWriteLock* apLock) noexcept : pLock(apLock) {}
-        ~UnlockExtra() { if (pLock) pLock->UnlockForWrite(); }
-        NO_COPY_MOVE(UnlockExtra);
-        BSReadWriteLock* pLock;
-    };
-    const UnlockExtra extraLock{pExtra};
-    {
-        BSSpinLock& lock = *motionTypeLock.Get();
-        lock.Lock(1);
-        s_setMotionType(&aBody, aMotion, cDoNotActivate, cFilterUpdateFullCheck, -2);
-        lock.Unlock();
-    }
-    if (aBody.IsDynamic())
-        aCollision.flags |= bhkNiCollisionObject::kSetLocal;
-    else
-        aCollision.flags &= ~bhkNiCollisionObject::kSetLocal;
-    return true;
-}
 } // namespace
-
-void HoldBodies(NiAVObject& aRoot) noexcept
-{
-    for (bhkWorldObject* pBody : RigidBodiesOf(aRoot))
-        SetVelocities(*pBody, {}, {});
-    aRoot.SetMotionType(hkpRigidBody::kKeyframed, true, false, false);
-}
 
 std::vector<bhkNiCollisionObject*> CollisionObjectsOf(NiAVObject& aRoot) noexcept
 {
@@ -233,14 +187,6 @@ bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const g
     return true;
 }
 
-bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept
-{
-    if (!aBody.referencedObject || !WorldOf(*aBody.referencedObject) || !Keyframe(aBody))
-        return false;
-    SetVelocities(aBody, acLinearVelocity, acAngularVelocity);
-    return true;
-}
-
 bool SleepBody(const bhkWorldObject& aBody, TStillToSleep apStill, const std::function<bool(const bhkWorldObject*)>& acKeepsAwake,
                const std::function<bool(const bhkWorldObject*)>& acOwnMotion) noexcept
 {
@@ -320,39 +266,6 @@ bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept
     }
     ENGINE_FUNCTION(s_updateCollisionFilter, 77794);
     s_updateCollisionFilter(&aBody);
-    return true;
-}
-
-bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion, const glm::vec3& acLinearVelocity,
-              const glm::vec3& acAngularVelocity, bool aAsleep, TStillToSleep apStill) noexcept
-{
-    bhkWorldObject* pWorldObject = aCollision.body;
-    hkpRigidBody* pBody = pWorldObject ? pWorldObject->referencedObject : nullptr;
-    if (!pBody || !WorldOf(*pBody))
-        return false;
-    if (aAsleep)
-    {
-        // Still from its hold; a rest at a teetering pose woken would roll off again.
-        if (!SetMotionTypeAsleep(aCollision, *pBody, aMotion))
-            return false;
-        if (!pBody->IsDynamic())
-            return false;
-        const BSWriteLockGuard _(WorldOf(*pBody)->worldLock);
-        // Still where it was put, for Havok's sleep test; written on the motion, as 78089 would wake it (lock order).
-        std::fill(std::begin(pBody->linearVelocity), std::end(pBody->linearVelocity), 0.f);
-        std::fill(std::begin(pBody->angularVelocity), std::end(pBody->angularVelocity), 0.f);
-        // Beside a body still moving it is left awake, to settle as Havok has it.
-        if (apStill)
-            DeactivateIsland(*pBody, apStill, {});
-        return true;
-    }
-    constexpr size_t cSetMotionType = 0x2E;
-    using TSetMotionType = bool(bhkNiCollisionObject*, uint32_t aType, bhkWorldObject* apBody, bool aActivate);
-    auto* const* pVtable = *reinterpret_cast<TSetMotionType***>(&aCollision);
-    pVtable[cSetMotionType](&aCollision, aMotion, pWorldObject, true);
-    if (!pBody->IsDynamic())
-        return false;
-    SetVelocities(*pWorldObject, acLinearVelocity, acAngularVelocity);
     return true;
 }
 

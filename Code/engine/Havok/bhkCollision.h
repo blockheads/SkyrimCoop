@@ -168,11 +168,6 @@ struct bhkBlendCollisionObject : bhkNiCollisionObject
 static_assert(offsetof(bhkBlendCollisionObject, blendStrength) == 0x28);
 static_assert(offsetof(bhkBlendCollisionObject, motionType) == 0x30);
 
-// Every physics body under the 3D comes to a stop (bhkRigidBody::SetLinearVelocity 78089, SetAngularVelocity 78090)
-// and stays there: keyframed (NiAVObject::SetMotionType 77866, as Papyrus SetMotionType(Motion_Keyframed)), moved only
-// by its reference's position.
-void HoldBodies(NiAVObject& aRoot) noexcept;
-
 // Havok's units to the game's (bhkWorld's scale, 0.0142875).
 constexpr float cHavokToGame = 1.f / 0.0142875f;
 
@@ -219,9 +214,6 @@ struct CollisionPartner
 [[nodiscard]] std::vector<CollisionPartner> CollisionPartnersOf(const bhkWorldObject& acBody) noexcept;
 // The dynamic bodies Havok paired with it (its collidable's collision entries), read under the world's read lock.
 [[nodiscard]] std::vector<const hkpRigidBody*> TouchingOf(const bhkWorldObject& acBody) noexcept;
-// Keyframed and moving so: Havok carries it over the next step (swept, pushing what it meets at that speed), where
-// placing it each frame (60898) starts its contacts over every frame.
-bool SteerKeyframed(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept;
 // Its collision group (filter info's high 16 bits) set, and its world told (bhkWorldObject::UpdateCollisionFilter
 // 77794); the group it had, none if it is not in a world.
 std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noexcept;
@@ -229,12 +221,6 @@ std::optional<uint16_t> SetBodyGroup(bhkWorldObject& aBody, uint16_t aGroup) noe
 inline constexpr uint8_t kNonCollidableLayer = 15;
 // Its collision layer (filter info's low 7 bits) set, its world told as SetBodyGroup; false if it is not in a world.
 bool SetBodyLayer(bhkWorldObject& aBody, uint8_t aLayer) noexcept;
-// Simulated again as aMotion (the type it had before it was keyframed), moving so: through its collision object
-// (bhkCollisionObject::SetMotionType 78182, vfunc 0x2E), which sets kSetLocal back for a dynamic body, then 78089,
-// 78090; aAsleep: still, never woken (hkpRigidBody::setMotionType 60908 not activating; hkpEntity::deactivate 60850)
-// until something touches it, if apStill (as SleepBody's) finds the rest of its island still.
-bool FreeBody(bhkNiCollisionObject& aCollision, hkpRigidBody::MotionType aMotion, const glm::vec3& acLinearVelocity = {},
-              const glm::vec3& acAngularVelocity = {}, bool aAsleep = false, TStillToSleep apStill = nullptr) noexcept;
 
 // What a contact listener hears (hkpContactPointEvent; contactPointCallback 63092).
 struct hkpContactPointEvent
