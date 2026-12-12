@@ -5,6 +5,7 @@
 #include <Utils.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Exit.h>
+#include <adapters/Saves/Scratch.h>
 #include <chrono>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -49,6 +50,8 @@ HostPlayer PlaySession::ReadHost(uint64_t aAccount, const WorldSave* apRecords)
 {
     HostPlayer host;
     host.player = m_profiles.HostPlayer(aAccount, apRecords);
+    if (host.player && !Native::Scratch::PrepareHostIdentity())
+        return {.problem = "Skyrim could not select the current character for saving."};
     if (host.player)
         host.world = m_profiles.NewWorldId();
     host.problem = m_profiles.Problem();
