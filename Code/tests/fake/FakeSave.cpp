@@ -191,6 +191,9 @@ bool FakeSave::Favorites(std::span<const Favorite> aItems)
 
 bool FakeSave::Globals(const PersonalState& aPersonal)
 {
+    const auto clock = Personal::Feeding(aPersonal.vampire, daysPassed);
+    lastFeed = clock.last;
+    hungerHours = clock.interval;
     inheritedSheet.personal.vampire = aPersonal.vampire;
     inheritedSheet.personal.counters = aPersonal.counters;
     calls.emplace_back("globals");

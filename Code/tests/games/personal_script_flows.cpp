@@ -1,0 +1,244 @@
+#include <algorithm>
+#include <fake/FakeScripts.h>
+#include <fake/RewardGames.h>
+#include <join/rules/Personal.h>
+#include <scripts/rules/Body.h>
+#include <scripts/rules/Invocation.h>
+#include <utility>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint32_t vampire = 0xed06d, firstPower = 0x2e1c3, secondPower = 0x2e1c4;
+constexpr uint32_t nord = 0x13746, khajiit = 0x13745, nordVampire = 0x88794, khajiitVampire = 0x88845;
+constexpr uint64_t quest = 0xffff000eafd5, disease = 0x2001200000014;
+
+// The few statements from PlayerVampireQuestScript exercised below. The VM belongs to each game.
+// Routing, timer ownership, actor reports, records, wire, arrival and the journal use production code.
+struct Body
+{
+    RewardPlayer& player;
+    CharacterSheet& Sheet() const
+    {
+        return player.save.sheet.value();
+    }
+    void Race(uint32_t aRace)
+    {
+        auto report = Dressed(player.profile.body);
+        report.looks.race = aRace;
+        player.copies.player = report;
+        player.game.Actors().Report(report);
+    }
+    bool Has(uint32_t aSpell) const
+    {
+        const auto& spells = Sheet().spells;
+        return std::ranges::find(spells, aSpell) != spells.end();
+    }
+    void Run(BodyAction aAction)
+    {
+        const auto vm = player.game.ScriptInput();
+        const auto self = vm->Native(11, quest).cause;
+        REQUIRE(self.personal);
+        REQUIRE(self.line.character == player.profile.body);
+        auto& sheet = Sheet();
+        auto& state = sheet.personal.vampire;
+        if (aAction == BodyAction::Cure)
+        {
+            if (state.cureRace)
+                Race(state.cureRace);
+            std::erase(sheet.spells, firstPower);
+            std::erase(sheet.spells, secondPower);
+            state = {};
+        }
+        else
+        {
+            if (aAction == BodyAction::Change)
+            {
+                const auto race = player.copies.player->looks.race;
+                state.cureRace = race;
+                Race(race == khajiit ? khajiitVampire : nordVampire);
+                sheet.spells.push_back(firstPower);
+            }
+            state.stage = 1;
+            state.days = 0;
+            std::erase(sheet.spells, secondPower);
+        }
+        sheet.personal.counters[vampire] = state.stage ? 1.f : 0.f;
+        player.save.hungerHours = Personal::Feeding(state, player.save.daysPassed).interval;
+        vm->Registered(quest, RegistrationFor(state.stage ? "RegisterForUpdateGameTime" : "UnregisterForUpdateGameTime"),
+                       self);
+    }
+    void Turn()
+    {
+        const auto vm = player.game.ScriptInput();
+        const auto cause = vm->Event({disease, "OnEffectStart"}, {});
+        REQUIRE(cause);
+        REQUIRE(vm->InvokeBody(*cause, BodyAction::Change));
+        Run(BodyAction::Change);
+    }
+    void Hunger()
+    {
+        if (!player.save.hungerHours)
+            return;
+        const auto vm = player.game.ScriptInput();
+        const auto event = vm->Event({quest, "OnUpdateGameTime"}, {});
+        REQUIRE(event);
+        REQUIRE(event->personal);
+        REQUIRE(event->timer);
+        vm->Query(41, event, quest, {}, "OnUpdateGameTime");
+        vm->Start(41, 42);
+        REQUIRE(vm->Native(42, 0).cause.line.character == player.profile.body);
+        auto& state = Sheet().personal.vampire;
+        REQUIRE(state.stage == 1);
+        ++state.stage;
+        ++state.days;
+        Sheet().spells.push_back(secondPower);
+        vm->End(42);
+    }
+};
+
+struct VampireVisit
+{
+    FakeScripts native;
+    RewardGames games{nullptr, nullptr, &native};
+    Body host{games.home}, guest{games.away};
+
+    VampireVisit()
+    {
+        games.Start();
+        host.Race(nord);
+        host.Sheet().personal.counters[vampire] = 0;
+        games.away.profile.sheet->personal.counters[vampire] = 0;
+    }
+    void Join()
+    {
+        games.away.save.inheritedSheet = host.Sheet();
+        games.Join(games.away);
+        guest.Race(khajiit);
+        games.Frame(12);
+        REQUIRE(games.home.copies.actors.at(second.actor).looks.race == khajiit);
+    }
+    void Deliver(BodyAction aAction)
+    {
+        games.Frame(5);
+        REQUIRE(native.actions == std::vector{aAction});
+        guest.Run(native.actions.front());
+        native.actions.clear();
+        games.Frame(10);
+        CHECK(native.actions.empty());
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder eats and Falion cures each player's own race",
+                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    Join();
+    guest.Turn();
+    games.Frame(12);
+    const auto vm = games.host.ScriptInput();
+    CHECK(vm->BodyQuest(quest));
+    CHECK_FALSE(games.away.game.JournalInput()->Shared(kVampireQuest));
+    CHECK(games.away.game.JournalInput()->Shared(0x5c625));
+    CHECK(games.host.JournalInput()->Shared(0x5c625));
+    CHECK(games.home.copies.actors.at(second.actor).looks.race == khajiitVampire);
+    CHECK(games.home.copies.player->looks.race == nord);
+    CHECK(guest.Has(firstPower));
+    CHECK_FALSE(host.Has(firstPower));
+    CHECK(host.Sheet().personal.vampire.stage == 0);
+    CHECK(host.Sheet().personal.counters.at(vampire) == 0);
+    CHECK(guest.Sheet().personal.counters.at(vampire) == 1);
+
+    guest.Hunger();
+    host.Hunger();
+    CHECK(guest.Has(secondPower));
+    CHECK_FALSE(host.Has(secondPower));
+    // The host's feed fragment receives the guest copy as its doer, then waits before calling the quest.
+    const auto copy = games.home.copies.actors.at(second.actor).key.form;
+    const std::array args{copy};
+    vm->Query(1, {}, 0xffff000cf02c, args);
+    vm->Start(1, 2);
+    games.Frame();
+    CHECK_FALSE(vm->InvokeBody(vm->Native(2, 0xffff000cf02c).cause, VampireAction("VampireFeed")));
+    vm->End(2);
+    Deliver(BodyAction::Feed);
+    CHECK_FALSE(guest.Has(secondPower));
+    CHECK(guest.Sheet().personal.vampire.stage == 1);
+    CHECK(host.Sheet().personal.vampire.stage == 0);
+
+    SECTION("Falion also clears both hungry players and preserves their different cure races")
+    {
+        host.Turn();
+        CHECK(games.home.copies.player->looks.race == nordVampire);
+        host.Hunger();
+    }
+    SECTION("A human host remains human") {}
+    REQUIRE(vm->InvokeBody({world}, VampireAction("VampireCure")));
+    host.Run(BodyAction::Cure);
+    Deliver(BodyAction::Cure);
+    CHECK(games.away.copies.player->looks.race == khajiit);
+    CHECK(games.home.copies.actors.at(second.actor).looks.race == khajiit);
+    CHECK(games.home.copies.player->looks.race == nord);
+    for (const auto& owner : {guest, host})
+    {
+        CHECK(owner.Sheet().personal.vampire.stage == 0);
+        CHECK(owner.Sheet().personal.counters.at(vampire) == 0);
+        CHECK_FALSE(owner.Has(firstPower));
+        CHECK_FALSE(owner.Has(secondPower));
+        CHECK(owner.player.save.hungerHours == 0);
+    }
+}
+
+TEST_CASE_METHOD(VampireVisit, "A returning vampire keeps the guest record's race, hunger interval and elapsed days",
+                 "[vampirism][system-quests][join][req:party/each-players-own:R9]")
+{
+    Join();
+    guest.Turn();
+    guest.Sheet().personal.vampire.days = 0.75f;
+    games.away.game.ReportCharacter(guestId, second, guest.Sheet());
+    games.Frame(6);
+    const auto kept = games.host.PlayingCharacter(ben);
+    REQUIRE(kept);
+    REQUIRE(kept->sheet);
+    CHECK(kept->sheet->personal.vampire == VampireState{1, khajiit, 0.75f});
+    host.Turn();
+    host.Hunger();
+    games.host.Leave(ben);
+    games.guests.erase(ben);
+    games.Frame(6);
+    RewardPlayer back{cy, third, guestId, 202};
+    back.profile.lastWorld = kept->lastWorld;
+    back.save.inheritedSheet = host.Sheet();
+    back.save.daysPassed = 124;
+    games.Join(back);
+    Body returned{back};
+    REQUIRE(returned.Sheet().personal.vampire == VampireState{1, khajiit, 0.75f});
+    CHECK(returned.Sheet().personal.counters.at(vampire) == 1);
+    CHECK(back.save.hungerHours == 12);
+    CHECK(back.save.lastFeed == 123.25f);
+    CHECK_FALSE(back.game.JournalInput()->Shared(kVampireQuest));
+    REQUIRE_FALSE(returned.Has(secondPower));
+    returned.Hunger();
+    CHECK(returned.Has(secondPower));
+    CHECK(host.Sheet().personal.vampire == VampireState{2, nord, 1});
+}
+
+TEST_CASE_METHOD(VampireVisit, "A first visit clears the host save's vampire quest and hunger registration",
+                 "[vampirism][system-quests][join][req:party/each-players-own:R9]")
+{
+    host.Turn();
+    games.away.save.hungerHours = 12;
+    Join();
+    CHECK_FALSE(games.away.game.JournalInput()->Shared(kVampireQuest));
+    guest.Hunger();
+    CHECK(guest.Sheet().personal.vampire == VampireState{});
+    CHECK(guest.Sheet().personal.counters.at(vampire) == 0);
+    CHECK(games.away.save.hungerHours == 0);
+    CHECK_FALSE(guest.Has(firstPower));
+    CHECK_FALSE(guest.Has(secondPower));
+    CHECK(host.Sheet().personal.vampire.stage == 1);
+    CHECK(host.Has(firstPower));
+    CHECK(games.home.save.hungerHours == 12);
+}
