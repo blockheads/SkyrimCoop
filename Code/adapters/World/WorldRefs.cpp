@@ -188,6 +188,17 @@ std::vector<uint32_t> WorldRefs::Attached(ObjectScan aScan) const
     return result;
 }
 
+bool HeldObject::Alive() const
+{
+    // 17201 pins the original handle. Detaching a cell or losing the model need not end the allocation.
+    return m_ref && m_ref->formID == m_form && !m_ref->IsDeleted();
+}
+
+bool WorldRefs::Alive(ObjectAddress aObject) const
+{
+    return HeldObject(aObject).Alive();
+}
+
 bool WorldRefs::NeedsInspection(uint32_t aForm, ObjectScan aScan) const
 {
     const bool access = aScan != ObjectScan::Poses;

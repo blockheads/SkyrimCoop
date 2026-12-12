@@ -21,6 +21,7 @@ class HeldObject
     explicit HeldObject(ObjectAddress aAddress);
     NO_COPY_MOVE(HeldObject);
     ~HeldObject();
+    [[nodiscard]] bool Alive() const;
     [[nodiscard]] TESObjectREFR* Get() const&;
     [[nodiscard]] TESObjectREFR* Get() const&& = delete;
 
@@ -50,6 +51,7 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] std::vector<uint32_t> Attached(ObjectScan aScan) const override;
     void Record(ObjectAddress aObject, uint32_t aFields, uint32_t aRecorded) override;
     [[nodiscard]] bool NeedsInspection(uint32_t aForm, ObjectScan aScan) const override;
+    [[nodiscard]] bool Alive(ObjectAddress aObject) const override;
     [[nodiscard]] std::optional<ObjectFacts> Inspect(uint32_t aForm) const override;
     [[nodiscard]] std::string Pose(ObjectAddress aObject) const override;
     std::optional<ObjectAddress> Create(const ObjectReport& aObject) override;

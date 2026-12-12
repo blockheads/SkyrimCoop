@@ -114,6 +114,7 @@ struct FakeWorld final : WorldPort
     uint32_t next{0xff00f000};
     int opens{}, snaps{}, picks{}, edits{}, damages{}, posesApplied{}, clipAttempts{};
     mutable int inspections{};
+    mutable std::vector<ObjectAddress> checked;
     bool refuse{}, busy{}, deferMove{};
     int recordWrites{};
     std::optional<ObjectPose> queuedPose;
@@ -174,6 +175,12 @@ struct FakeWorld final : WorldPort
             return true;
         const auto fields = found->second.recorded;
         return aScan == ObjectScan::ChangesAndAccess ? fields != 0 : (fields & (ObjectGraph | ObjectOpen)) != 0;
+    }
+    bool Alive(ObjectAddress aObject) const override
+    {
+        checked.push_back(aObject);
+        const auto it = objects.find(aObject.form);
+        return it != objects.end() && it->second.address == aObject && !it->second.state.flags.deleted;
     }
     std::optional<ObjectFacts> Inspect(uint32_t aForm) const override
     {

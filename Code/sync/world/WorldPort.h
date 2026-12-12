@@ -40,6 +40,8 @@ struct WorldPort
     [[nodiscard]] virtual std::vector<uint32_t> Attached(ObjectScan aScan) const = 0;
     virtual void Record(ObjectAddress aObject, uint32_t aFields, uint32_t aRecorded) = 0;
     [[nodiscard]] virtual bool NeedsInspection(uint32_t aForm, ObjectScan aScan) const = 0;
+    // A disabled reference or one without a model can still own this handle.
+    [[nodiscard]] virtual bool Alive(ObjectAddress aObject) const = 0;
     [[nodiscard]] virtual std::optional<ObjectFacts> Inspect(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::string Pose(ObjectAddress aObject) const = 0;
     [[nodiscard]] virtual std::optional<ObjectAddress> Create(const ObjectReport& aObject) = 0;
