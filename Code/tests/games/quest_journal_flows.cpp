@@ -1,5 +1,6 @@
 #include <Messages/WorldMessages.h>
 #include <Wire/NotifyMessageFactory.h>
+#include <algorithm>
 #include <copy/rules/Population.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
@@ -389,7 +390,13 @@ TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and 
     row.roles.front().x = 4;
     host.JournalInput()->Moved(0x1a677);
     Frame();
-    CHECK(away.roles.back().role.x == 4);
+    // A move refreshes the whole record, including the location in slot 5.
+    const auto moved = std::find_if(away.roles.rbegin(), away.roles.rend(),
+                                    [](const RoleTarget& target) { return target.role.slot == 3; });
+    REQUIRE(moved != away.roles.rend());
+    CHECK(moved->role == row.roles.front());
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{0x1a677});
+    CHECK((guest.JournalInput()->Role(radiant, 5) == RoleAddress{0, 0x18a56}));
     row.roles = {{3}, {5, RoleKind::Location}};
     host.JournalInput()->Changed(radiant);
     Frame();
