@@ -126,7 +126,8 @@
     X(RequestSpellLanding) \
     X(RequestAuraState) \
     X(RequestEffectBurst) \
-    X(RequestScriptAction)
+    X(RequestScriptAction) \
+    X(RequestOffence)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -268,7 +269,11 @@
     X(NotifySpellFlight) \
     X(NotifySpellLanding) \
     X(NotifyAuraState) \
-    X(NotifyEffectBurst)
+    X(NotifyEffectBurst) \
+    X(NotifyPartyCrime) \
+    X(NotifyBountyLine) \
+    X(NotifyLockCaught) \
+    X(NotifyServedTime)
 
 #define COOP_OPCODE(aName) k##aName,
 

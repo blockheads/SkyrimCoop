@@ -20,6 +20,7 @@
 #include <Messages/ConversationMessages.h>
 #include <Messages/DialogueMessages.h>
 #include <Messages/HolderMessages.h>
+#include <Messages/JusticeMessages.h>
 #include <Messages/InventoryMessages.h>
 #include <Messages/ItemMessages.h>
 #include <Messages/JoinMessages.h>
