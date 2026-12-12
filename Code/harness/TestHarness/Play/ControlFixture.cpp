@@ -8,9 +8,12 @@
 #include <TestHarness/Play/Actions.h>
 #include <TestHarness/Play/ControlFixture.h>
 #include <TestHarness/Play/ControlStage.h>
+#include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/PlayerInput.h>
+#include <TestHarness/Play/Scheduled.h>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cwchar>
 #include <limits>
 #include <map>
@@ -24,6 +27,12 @@ namespace
 {
 using Json = nlohmann::json;
 Controls::Actions s_action;
+Controls::Scheduled s_scheduled;
+
+double NowMs()
+{
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 using Controls::Failure;
 
@@ -135,6 +144,30 @@ Json Input(const Json& aRequest)
         return Failure("the input system is not up");
     return {{"ok", true}, {"held", *held}};
 }
+
+// A scheduled delivery runs outside the RPC's JSON error boundary. Check every field before queueing.
+bool ValidInput(std::string_view aCommand, const Json& aRequest)
+{
+    const auto number = [&](const char* key) { return !aRequest.contains(key) || aRequest[key].is_number_integer(); };
+    if (aRequest.contains("down") && !aRequest["down"].is_boolean())
+        return false;
+    if (aCommand == "input")
+        return aRequest.contains("button") && aRequest["button"].is_string();
+    if (aCommand == "char")
+        return aRequest.contains("text") && aRequest["text"].is_string();
+    if (aCommand == "key")
+        return aRequest.contains("scan") && number("scan");
+    return number("button") && number("dx") && number("dy");
+}
+
+Json Deliver(std::string_view aCommand, const Json& aRequest)
+{
+    if (aCommand == "input")
+        return Coop::Runtime::Ready() ? Input(aRequest) : Failure("not in the world yet");
+    if (auto sent = MenuCommand(aCommand, aRequest))
+        return std::move(*sent);
+    return Failure("no such device command");
+}
 } // namespace
 
 void ObserveControlUi(Rml::Context& aContext)
@@ -168,6 +201,18 @@ void ObserveControlUi(Rml::Context& aContext)
 
 std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aRequest)
 {
+    if (aCommand == "clock")
+        return s_scheduled.Clock(NowMs());
+    if (aCommand == "scheduled")
+        return s_scheduled.Take(aRequest.value("id", uint64_t{}));
+    if (aCommand == "input" || aCommand == "key" || aCommand == "mouse" || aCommand == "char")
+    {
+        if (!ValidInput(aCommand, aRequest))
+            return Failure("invalid input fields");
+        if (aRequest.contains("at"))
+            return s_scheduled.Queue(aCommand, aRequest, Coop::Runtime::Ready());
+        return Deliver(aCommand, aRequest);
+    }
     if (aCommand == "input_state")
         return InputState();
     if (aCommand == "ui_element")
@@ -188,7 +233,7 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
     if (aCommand == "act_state" || aCommand == "act_cancel")
         return s_action.State();
 
-    if (aCommand != "input" && aCommand != "act" && aCommand != "interrupt")
+    if (aCommand != "act" && aCommand != "interrupt")
     {
         if (auto result = Controls::StageView(aCommand, aRequest))
             return result;
@@ -196,8 +241,6 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
     }
     if (!Coop::Runtime::Ready())
         return Failure("not in the world yet");
-    if (aCommand == "input")
-        return Input(aRequest);
     if (aCommand == "interrupt")
         return Interrupt(aRequest);
     return s_action.Start(aRequest);
@@ -208,19 +251,23 @@ void PollControls()
     s_listening.store(true);
     const bool ready = Coop::Runtime::Ready();
     Controls::WatchSwings(ready);
-    if (!ready)
+    if (ready)
+    {
+        Controls::PollButtons();
+        s_action.Poll();
+    }
+    else
     {
         s_action.Cancel();
         Controls::ReleaseButtons();
-        return;
     }
-    Controls::PollButtons();
-    s_action.Poll();
+    s_scheduled.Poll(NowMs(), ready, Deliver);
 }
 
 void StopControls()
 {
     s_listening.store(false);
+    s_scheduled = {};
     Controls::WatchSwings(false);
     s_action.Cancel();
     Controls::ReleaseButtons();

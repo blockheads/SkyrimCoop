@@ -11,7 +11,7 @@ class Context;
 
 namespace TestHarness
 {
-// Dispatch before the world gate. MenuCommand handles raw key, mouse and char events.
+// Dispatch before MenuCommand and the world gate so timed device events can be queued.
 [[nodiscard]] std::optional<nlohmann::json> ControlFixture(std::string_view aCommand, const nlohmann::json& aRequest);
 void PollControls();
 void StopControls();
