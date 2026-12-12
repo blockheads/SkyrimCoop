@@ -194,10 +194,10 @@ struct CrimeGame
         game.UpdateAt(aNow);
         game.BetweenFrames();
     }
-    void Pick()
+    void Pick(uint32_t aRow = 0)
     {
         auto& dialogue = game.Conversations();
-        dialogue.Vote(MakeVote(dialogue.Current(), body, DialogueAction::Pick, 0));
+        dialogue.Vote(MakeVote(dialogue.Current(), body, DialogueAction::Pick, aRow));
     }
 };
 

@@ -143,19 +143,35 @@ TEST_CASE_METHOD(CrimeGames, "A successful pickpocket uses the leveled owner's o
     const ItemId original{0x17045};
     const StackKey plain{Stolen().base};
     home.actors.population = std::vector<NpcObservation>{{form, 91, Dressed(guard)}};
-    home.holders.objects[form] = {91, original, {{plain, 1}}, true};
+    const int32_t count = GENERATE(1, 2);
+    home.holders.objects[form] = {91, original, {{plain, count}}, true};
     Frame();
     const auto copy = guest.actors.actors.at(NpcSubject(form)).key;
     REQUIRE(copy.form != form);
     const HolderMenu pocket{copy.form, 92, true};
-    guest.holders.objects[pocket.form] = {pocket.handle, ItemId{0xff987654}, {{plain, 1}}, true};
+    guest.holders.objects[pocket.form] = {pocket.handle, ItemId{0xff987654}, {{plain, count}}, true};
     guest.game.Holders().Use({pocket});
     Frame();
-    for (int attempt = 0; attempt != 2; ++attempt)
+    const bool caught = GENERATE(false, true);
+    if (caught)
+    {
+        guest.law.input->Alarm({.player = second, .victim = copy.body});
+        Frame();
+        CHECK(home.law.pockets == std::vector{std::pair{second, copy.body}});
+        CHECK(home.law.thefts.empty());
+        CHECK(home.holders.objects.at(form).items == Bag{{plain, count}});
+        CHECK(guest.holders.objects.at(pocket.form).items == Bag{{plain, count}});
+        CHECK(bags.CountItem(ben, plain.base) == 0);
+        CHECK(guest.items.CountStack(Stolen(original)) == 0);
+        return;
+    }
+    guest.game.Holders().Use({pocket, HolderMove{HolderActions::Steal, {plain, 1}}});
+    if (count == 1) // Another press cannot take from an empty pocket.
         guest.game.Holders().Use({pocket, HolderMove{HolderActions::Steal, {plain, 1}}});
     Frame();
-    CHECK(home.holders.objects.at(form).items.empty());
-    CHECK(guest.holders.objects.at(pocket.form).items.empty());
+    const auto remaining = count == 1 ? Bag{} : Bag{{plain, 1}};
+    CHECK(home.holders.objects.at(form).items == remaining);
+    CHECK(guest.holders.objects.at(pocket.form).items == remaining);
     CHECK(bags.CountStack(ben, Stolen(original)) == 1);
     CHECK(guest.items.CountStack(Stolen(original)) == 1);
     CHECK(home.law.thefts.empty());
@@ -163,7 +179,7 @@ TEST_CASE_METHOD(CrimeGames, "A successful pickpocket uses the leveled owner's o
 }
 
 TEST_CASE_METHOD(CrimeGames, "A caught pickpocket reports a victim and a lock stops rolling at the first catch",
-                 "[crime][pickpocket][req:features/crime:R1]")
+                 "[crime][pickpocket][req:features/crime:R1][req:features/crime:E6]")
 {
     Join();
     home.law.catchOn = 2;
@@ -184,7 +200,7 @@ TEST_CASE_METHOD(CrimeGames, "A caught pickpocket reports a victim and a lock st
 
 TEST_CASE("A guest's guard line spends the combined purse once and sends all stolen lists to the host chest",
           "[crime][dialogue][party-aggro][req:features/dialogue:R8][req:features/crime:R2]"
-          "[req:party/party-payment:R1][req:party/party-payment:R2]")
+          "[req:party/party-payment:R1][req:party/party-payment:R2][req:general/once:R1]")
 {
     const auto item = Stolen();
     const auto ring = Stolen(ItemId{0x56});
@@ -203,6 +219,7 @@ TEST_CASE("A guest's guard line spends the combined purse once and sends all sto
         games.host.Items().StackChanged(item.base);
         ++home.holders.objects[evidenceChest.form].items[item];
         home.law.input->Confiscate({{}, {}, evidenceChest});
+        home.law.input->Confiscate({{}, {}, evidenceChest}); // A second pass over the same lists.
         home.law.Write({});
     };
     games.Arrest();
@@ -221,6 +238,7 @@ TEST_CASE("A guest's guard line spends the combined purse once and sends all sto
         CHECK(games.bags.CountStack(id, item) == 0);
     CHECK(games.bags.CountStack(ben, ring) == 0);
     CHECK(home.holders.objects.at(evidenceChest.form).items == Bag{{item, 6}, {ring, 1}});
+    CHECK(home.law.failed.empty());
 }
 
 TEST_CASE_METHOD(CrimeGames, "Resisting an arrest leaves the crime in force when the guard starts fighting",
@@ -277,13 +295,17 @@ TEST_CASE("Only a guest carries stolen goods into a fine with an untouched evide
 }
 
 TEST_CASE("The jail marker and release carry every player and only serving costs skill progress",
-          "[travel][crime][dialogue][req:features/crime:R2][req:features/travel:R1]")
+          "[travel][crime][dialogue][req:features/crime:R2][req:features/travel:R1][req:features/"
+          "dialogue:R8][req:features/crime:E4]")
 {
     CrimeGames games({{Stolen(), 1}});
-    games.Join();
+    games.Join({{Stolen(), 2}});
     auto& home = games.home;
     home.holders.untouched = evidenceChest.form;
     home.law.Report(111);
+    const DialogueLine submit{0x267dd, 0xad7c7, 22, "I submit. Take me to jail."};
+    const DialogueLine fine{0x267db, 0x267e0, 22, "Pay the bounty. (111 gold)"};
+    home.menu.reading.lines = {{ben, submit}};
     home.menu.onSay = [&](const LineCause&) {
         home.law.input->Confiscate({{}, {}, evidenceChest});
         // 40438 consumes the marker in the same call that queues it. Only the landing is observed.
@@ -291,14 +313,40 @@ TEST_CASE("The jail marker and release carry every player and only serving costs
         games.host.Trips().Gate()->Moved({TravelGate::Step::Run});
     };
     games.Arrest();
-    games.guest.Pick();
+    for (auto* peer : games.guests)
+    {
+        REQUIRE(peer->menu.screen.open);
+        const auto& turn = peer->game.Conversations().Current();
+        CHECK(turn.forced);
+        CHECK(turn.speaker == guard);
+        CHECK(turn.greeting == home.menu.reading.greeting);
+        REQUIRE(peer->menu.drawn.size() == 1);
+        CHECK(peer->menu.drawn.front().line.info == submit.info);
+    }
+    home.menu.reading.lines = {{ben, fine}, {ben, submit}};
+    games.Frame();
+    for (const auto* peer : games.guests)
+    {
+        REQUIRE(peer->menu.drawn.size() == 2);
+        CHECK(peer->menu.drawn[0].line.info == fine.info);
+        CHECK(peer->menu.drawn[1].line.info == submit.info);
+    }
+    games.guest.Pick(1);
     games.Frame(20);
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.menu.picks.front().info == submit.info);
+    CHECK(home.menu.picks.front().player == ben);
+    for (auto* peer : games.guests)
+    {
+        CHECK(peer->menu.picks.empty());
+        CHECK(peer->items.CountStack(Stolen()) == 0);
+    }
     for (const auto* side : {&home, &games.guest, &games.other})
     {
         REQUIRE(side->travel.Here() == jail);
         CHECK(side->law.costs.empty());
     }
-    REQUIRE(home.holders.objects.at(evidenceChest.form).items.at(Stolen()) == 1);
+    REQUIRE(home.holders.objects.at(evidenceChest.form).items.at(Stolen()) == 3);
     SECTION("Serve")
     {
         home.law.Serve(111);
@@ -324,7 +372,7 @@ TEST_CASE("The jail marker and release carry every player and only serving costs
 }
 
 TEST_CASE_METHOD(CrimeGames, "A shop keeper's unlock, closing and house ownership reach the other cell",
-                 "[world][ownership][crime][req:party/the-partys:R8]")
+                 "[world][ownership][crime][req:party/the-partys:R8][req:features/crime:E3]")
 {
     constexpr uint32_t cell = 0x165b3;
     auto& state = home.objects.At(cell).state;
