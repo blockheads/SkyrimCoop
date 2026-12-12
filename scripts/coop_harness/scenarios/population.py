@@ -191,7 +191,7 @@ def verify_retirement(ctx, copies=None):
         forms = [row["first_copy"]] if quick else sorted(copies[who])
         log(f"[{who}] retired {', '.join(f'{form:08X}' for form in forms)} "
             f"leave_frame={row['left_frame']} collected_frame={row.get('collected_frame', 0)} "
-            f"confirmed_frame={row['frames']}")
+            f"confirmed_frame={row['frames']} reused={row.get('reused', [])}")
 
 
 def quick_leave(ctx):

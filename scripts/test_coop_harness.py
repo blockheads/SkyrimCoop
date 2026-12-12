@@ -941,7 +941,8 @@ class NpcCopies(unittest.TestCase):
 
     def test_quick_leave_needs_a_real_first_copy_and_an_empty_form_table_after_a_second_of_frames(self):
         row = dict(remaining=[], frames=453, left_frame=393, collected_frame=395, first_copy=0xFF000834)
-        self.assertTrue(population.released(row, True))
+        self.assertTrue(population.released(dict(row, reused=[0xFF000834]), True))
+        self.assertFalse(population.released(dict(row, remaining=[dict(handle=123)], reused=[0xFF000834]), True))
         for change in (dict(remaining=[dict(disabled=True, deleted=True)]), dict(frames=452),
                        dict(first_copy=0), dict(first_copy=population.ORGNAR), dict(left_frame=0), dict(collected_frame=396)):
             self.assertFalse(population.released(dict(row, **change), True))

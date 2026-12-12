@@ -43,7 +43,15 @@ then drops the model via 12358 or task 24 (36943). It sets temporary-reference f
 14664. Unless persistent it queues a DeleteFunctor at `+0xa45489` for after rendering. Its
 56116 resolves the handle again and calls 36459 if the reference still exists and is not persistent.
 This handles an already disabled actor without changing the disabled flag. Never enqueue task 80
-for deletion. Adopted placed actors stay registered.
+for deletion. Adopted placed actors stay registered. A quest alias can make a temporary actor
+persistent. Both paths skip collection in that case. Check alias ownership on release when the
+quest adapter lands and inspect the retirement report for a surviving form.
+
+The Papyrus declaration has no value result. The native returns the scheduling result in AL
+(`+0xa45489`, `+0xa454b3`). It returns 1 at `+0xa454ef` after reporting immediate completion to
+the VM with the supplied stack ID. A player refusal first logs with that same ID at `+0xa454d6`.
+A deferred failure passes the stored ID to the VM in 56116. The old wrapper also used 0.
+The adapter checks the deleted flag, independently of the scheduling result.
 
 The disable slot (`+0x448`) on an ordinary reference resolves to 19801 itself. The loose
 object in `PlacedItems` has no actor task 80. A model rebuild also uses 19801 synchronously,

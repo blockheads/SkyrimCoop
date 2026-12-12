@@ -4,8 +4,9 @@
 
 namespace TestHarness
 {
-// Earliest published remote player registration, before waiting for a model or a graph.
-[[nodiscard]] uint32_t PlayerCopy();
-[[nodiscard]] nlohmann::json RegisteredForms(const nlohmann::json& aForms);
+void LeaveOnFirstCopy();
+// Returns true once, on the frame the guest should disconnect.
+[[nodiscard]] bool SawFirstCopy(uint64_t aFrame);
+[[nodiscard]] nlohmann::json Departure(const nlohmann::json& aForms, uint64_t aFrame);
 [[nodiscard]] nlohmann::json Population(uint64_t aFrames, int64_t aFrameMs);
 } // namespace TestHarness

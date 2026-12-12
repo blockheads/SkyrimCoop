@@ -162,6 +162,10 @@ On Steam 1.7.104, revision `1a473671f` and harness SHA-256
 The inn sampled 17.95–18.91 ms per frame and the market 18.22–21.77 ms. These are whole-game
 frame intervals. Neither check timed individual hooks. Neither looked up the old temporary forms.
 The later `045113-duo` on `159822388` reproduced a retained form after 433 frames.
+On `045724-duo` (`26aa6cfc2`) the guest left on frame 47 and the copy was absent by frame 107.
+On `050048-duo` (`5a0ad0c64`) lookup first failed two frames after departure (50 to 52), then a live
+form used the same number. That run failed the numeric-only check. The probe now follows the
+original generation of the handle as well.
 See [copy retirement](../re/systems/copy-lifecycle.md) for the engine paths.
 
 #### Next native checks

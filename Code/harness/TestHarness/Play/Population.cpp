@@ -24,6 +24,44 @@ using Json = nlohmann::json;
 // This reports observed model changes. A reload which reuses the same address can escape a sample.
 std::map<uint32_t, const void*> s_originals;
 
+// A temporary form number can be reused a few frames after collection. Keep the original
+// handle (including its generation), never a strong reference that would pin the actor.
+std::map<uint32_t, uint32_t> s_handles;
+struct LeaveProbe
+{
+    bool armed{};
+    uint32_t form{};
+    uint64_t left{};
+    uint64_t collected{};
+};
+LeaveProbe s_probe;
+
+bool HandleExists(uint32_t aHandle)
+{
+    ENGINE_FUNCTION(resolve, 17201);
+    TESObjectREFR* ref{};
+    resolve(aHandle, ref);
+    if (!ref)
+        return false;
+    ref->handleRefObject.DecRefHandle();
+    return true;
+}
+
+bool StillRegistered(uint32_t aForm)
+{
+    const auto saved = s_handles.find(aForm);
+    if (saved == s_handles.end() || HandleExists(saved->second))
+        return true;
+    auto* form = TESForm::GetById(aForm);
+    // A deleted actor can outlive its handle. A later user of the same number
+    // gets a different handle, even when it is another actor.
+    if (aForm == s_probe.form && s_probe.collected)
+        return false;
+    if (!form || form->formType != Actor::Type)
+        return false;
+    return form->IsDeleted() || static_cast<Actor*>(form)->GetHandle().handle.iBits == saved->second;
+}
+
 Json Position(const NiPoint3& aPoint)
 {
     return {aPoint.x, aPoint.y, aPoint.z};
@@ -78,23 +116,58 @@ void DescribeRegistration(Json& aRow, const Coop::CopyView& aWorld, const Coop::
 }
 } // namespace
 
-uint32_t PlayerCopy()
+void LeaveOnFirstCopy()
 {
-    if (const auto view = Coop::LocalPlay::ActorStatus())
-        for (const auto& [id, report] : view->actors)
-            if (report.record.player && report.binding)
-                return report.binding->form;
-    return 0;
+    s_probe = {.armed = true};
 }
 
-Json RegisteredForms(const Json& aForms)
+bool SawFirstCopy(uint64_t aFrame)
 {
+    if (s_probe.form && !s_probe.collected && !StillRegistered(s_probe.form))
+        s_probe.collected = aFrame;
+    if (!s_probe.armed)
+        return false;
+    const auto view = Coop::LocalPlay::ActorStatus();
+    if (!view)
+        return false;
+    for (const auto& [id, report] : view->actors)
+    {
+        if (!report.record.player || !report.binding)
+            continue;
+        auto* actor = Cast<Actor>(TESForm::GetById(report.binding->form));
+        if (!actor || !actor->IsTemporary() || actor->IsDeleted())
+            continue;
+        s_handles[actor->formID] = actor->GetHandle().handle.iBits;
+        s_probe = {.form = actor->formID, .left = aFrame};
+        return true;
+    }
+    return false;
+}
+
+Json Departure(const Json& aForms, uint64_t aFrame)
+{
+    auto forms = aForms.get<std::vector<uint32_t>>();
+    if (s_probe.form)
+        forms.push_back(s_probe.form);
     Json remaining = Json::array();
-    for (const auto& id : aForms)
-        if (auto* form = TESForm::GetById(id.get<uint32_t>()))
+    Json reused = Json::array();
+    for (const auto id : forms)
+    {
+        const bool registered = StillRegistered(id);
+        auto* form = TESForm::GetById(id);
+        if (registered)
             remaining.push_back(
-                {{"form", form->formID}, {"deleted", form->IsDeleted()}, {"disabled", form->IsDisabled()}});
-    return remaining;
+                {{"form", id}, {"deleted", form && form->IsDeleted()}, {"disabled", form && form->IsDisabled()}});
+        else if (form)
+            reused.push_back(id);
+    }
+    return {{"ok", true},
+            {"first_copy", s_probe.form},
+            {"left_frame", s_probe.left},
+            {"collected_frame", s_probe.collected},
+            {"frames", aFrame},
+            {"remaining", std::move(remaining)},
+            {"reused", std::move(reused)}};
 }
 
 Json Population(uint64_t aFrames, int64_t aFrameMs)
@@ -121,6 +194,8 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
         if (!npc || actor->formID == 0x14 || actor->IsDisabled())
             continue;
         const auto mode = registry->Mode(actor);
+        if (mode == Coop::ActorMode::Copy && actor->IsTemporary())
+            s_handles[actor->formID] = handle;
         const auto* model = actor->GetNiNode();
         if (!model && mode == Coop::ActorMode::Local)
             continue;

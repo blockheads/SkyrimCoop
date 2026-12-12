@@ -33,10 +33,6 @@ namespace Play = Coop::LocalPlay;
 GaitWatch s_gait;
 uint64_t s_frames{};
 Clock::time_point s_firstFrame;
-bool s_leaveOnCopy{};
-uint32_t s_leftCopy{};
-uint64_t s_leftFrame{};
-uint64_t s_collectedFrame{};
 
 struct Session
 {
@@ -221,21 +217,11 @@ Json Command(const Json& aRequest)
     {
         if (s_session.state != "idle")
             return Error("arm before joining");
-        s_leaveOnCopy = true;
+        LeaveOnFirstCopy();
         return {{"ok", true}};
     }
     if (command == "retirement")
-    {
-        auto forms = aRequest.value("forms", Json::array());
-        if (s_leftCopy)
-            forms.push_back(s_leftCopy);
-        return {{"ok", true},
-                {"first_copy", s_leftCopy},
-                {"left_frame", s_leftFrame},
-                {"collected_frame", s_collectedFrame},
-                {"frames", s_frames},
-                {"remaining", RegisteredForms(forms)}};
-    }
+        return Departure(aRequest.value("forms", Json::array()), s_frames);
     if (command == "population")
         return Population(s_frames,
                           std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - s_firstFrame).count());
@@ -306,18 +292,10 @@ void Poll()
     Play::BetweenFrames();
     if (s_files.Directory().empty())
         return;
-    if (s_leftCopy && !s_collectedFrame && !TESForm::GetById(s_leftCopy))
-        s_collectedFrame = s_frames;
-    if (s_leaveOnCopy)
+    if (SawFirstCopy(s_frames))
     {
-        if (const auto form = PlayerCopy())
-        {
-            s_leaveOnCopy = false;
-            s_leftCopy = form;
-            s_leftFrame = s_frames;
-            Play::Disconnect();
-            s_session.state = "disconnected";
-        }
+        Play::Disconnect();
+        s_session.state = "disconnected";
     }
     s_gait.Poll();
     EngineCalls::EndConsolePauses();
