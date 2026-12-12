@@ -6,7 +6,7 @@
 
 namespace Coop
 {
-void HostInventory::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource)
+void HostInventory::Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource)
 {
     m_order.push_back(aPlayer);
     m_players.emplace(aPlayer, aTaker);
@@ -38,7 +38,7 @@ void HostInventory::Drop(PlayerId aPlayer)
     }
 }
 
-void HostInventory::Leave(PlayerId aPlayer)
+void HostInventory::Leave(GameLoop, PlayerId aPlayer)
 {
     Drop(aPlayer);
     std::erase(m_order, aPlayer);
@@ -51,7 +51,7 @@ void HostInventory::Leave(PlayerId aPlayer)
     m_bags.erase(aPlayer);
 }
 
-void HostInventory::SetPlayer(PlayerId aPlayer, Taker aTaker)
+void HostInventory::SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker)
 {
     auto* player = Find(m_players, aPlayer);
     if (!player)
@@ -142,7 +142,7 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
     }
 }
 
-void HostInventory::OnRequest(PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal)
+void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal)
 {
     if (const auto* trade = MessageAs<RequestTrade>(aMessage))
         return OnTrade(aSender, *trade);

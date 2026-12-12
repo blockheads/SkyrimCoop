@@ -1,4 +1,5 @@
 #pragma once
+#include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <deque>
@@ -40,19 +41,25 @@ class HostInventory
     }
     [[nodiscard]] int32_t Count(PlayerId aPlayer, const StackKey& aItem) const;
 
+    [[nodiscard]] std::vector<Holding> Holdings(ItemId aItem) const;
+
+    void Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource);
+    [[nodiscard]] SavedInventory Snapshot(GameLoop) const;
+    [[nodiscard]] bool Accounted(GameLoop, const Inventory& aLocal) const;
+    void Restore(GameLoop, const SavedInventory& aInventory);
+    void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
+    void Leave(GameLoop, PlayerId aPlayer);
+    void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal);
+    void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit)
+    {
+        Change(aPlayer, aCredit);
+    }
+
   private:
-    friend class Game;
     friend class Inventory;
     void Complete(bool aReadersFinished);
     void BetweenFrames(Inventory& aLocal);
-    void Join(PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource);
     void WriteSnapshot(PlayerId aRecipient);
-    [[nodiscard]] SavedInventory Snapshot() const;
-    [[nodiscard]] bool Accounted(const Inventory& aLocal) const;
-    void Restore(const SavedInventory& aInventory);
-    void SetPlayer(PlayerId aPlayer, Taker aTaker);
-    void Leave(PlayerId aPlayer);
-    void OnRequest(PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal);
     void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
     void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal);
     void OnRelease(PlayerId aSender, const Release& aRelease);
@@ -61,7 +68,6 @@ class HostInventory
 
     void OnTrade(PlayerId aSender, const Trade& aTrade);
     void OnReport(PlayerId aSender, const Report& aReport);
-    [[nodiscard]] std::vector<Holding> Holdings(ItemId aItem) const;
     std::vector<PlayerId> m_order;
     struct Listing
     {

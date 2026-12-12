@@ -10,7 +10,7 @@ bool Game::SelectPair(const Attack& aAttack, PairSource aSource)
     if (!actors)
         return false;
     const auto* attacker = Find(actors->actors, aAttack.attacker.actor);
-    return m_live->kills.Select(aAttack, aSource, attacker ? &attacker->record : nullptr);
+    return m_live->kills.Select(loop, aAttack, aSource, attacker ? &attacker->record : nullptr);
 }
 
 void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit)
@@ -23,7 +23,7 @@ void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit)
     {
         auto player = inventory.Player(actor.owner);
         player.alive = false;
-        inventory.SetPlayer(actor.owner, player);
+        inventory.SetPlayer(loop, actor.owner, player);
     }
     if (apCredit)
         motion.Fall(*apCredit);

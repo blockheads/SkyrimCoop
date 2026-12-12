@@ -1,5 +1,6 @@
 #pragma once
 #include <animation/ClipQueue.h>
+#include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <deque>
@@ -19,8 +20,13 @@ class Animation
     void Changed(const ActorKey& aSource);
     [[nodiscard]] std::vector<GraphTime> Played() const;
 
+    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void Capture(GameLoop);
+    void Play(GameLoop, const PlaybackActor& aActor, uint64_t aTick);
+    void BetweenFrames(GameLoop);
+    void Shutdown(GameLoop);
+
   private:
-    friend class Game;
     struct Stream
     {
         StreamPosition position;
@@ -35,15 +41,10 @@ class Animation
         ActorKey key;
         std::variant<GraphPoint, GraphRun, std::monostate> data;
     };
-    void OnNotice(const NotifyMessage& aNotice);
     void OnPoint(const GraphPoint& aPoint);
     void OnRun(const GraphRun& aRun);
-    void Capture();
-    void Play(const PlaybackActor& aActor, uint64_t aTick);
     [[nodiscard]] bool Perform(const PlaybackActor& aActor, const GraphInput& aInput);
     void Interrupt(Stream& aStream);
-    void BetweenFrames();
-    void Shutdown();
     Session& m_session;
     AnimationPort* m_pPort;
     Posted<Recording> m_recordings;

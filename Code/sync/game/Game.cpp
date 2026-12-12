@@ -1,5 +1,4 @@
 #include <Messages/ArrivalMessages.h>
-#include <Messages/CopyMessages.h>
 #include <Wire/Message.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
@@ -25,11 +24,11 @@ void Game::Live::Shutdown()
 {
     // Native drains may reenter. Keep this world addressable until all readers have returned.
     session.SetPlaying(false);
-    inventory.Unpublish();
-    copies.Unpublish();
-    kills.Shutdown();
-    mounts.Shutdown();
-    animation.Shutdown();
+    inventory.Unpublish(loop);
+    copies.Unpublish(loop);
+    kills.Shutdown(loop);
+    mounts.Shutdown(loop);
+    animation.Shutdown(loop);
 }
 
 Game::~Game()
@@ -61,7 +60,7 @@ bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSo
         return false;
     host->visits.playing[aPlayer] = {aId, host->visits.rewards.size()};
     host->visits.offline.erase(aId);
-    host->inventory.Join(aPlayer, aTaker, std::move(aBag), aSource);
+    host->inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
     host->actors.Join(aPlayer, aTaker.body, aTaker.alive);
     host->Present(aPlayer);
     return true;
@@ -78,7 +77,7 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
     const auto change = host.actors.SetPlayer(aPlayer, aTaker.body, aTaker.alive);
     if (!change)
         return;
-    host.inventory.SetPlayer(aPlayer, aTaker);
+    host.inventory.SetPlayer(loop, aPlayer, aTaker);
     if (change->retired)
         host.Retire(*change->retired);
     if (change->stopped)
@@ -108,7 +107,7 @@ void Game::Leave(PlayerId aPlayer)
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);
-    m_live->host->inventory.Leave(aPlayer);
+    m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
         m_live->host->Retire(*body);
 }
@@ -134,11 +133,11 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
     if (!Paused())
     {
         auto& live = *m_live;
-        live.inventory.Complete(HostItems());
-        live.motion.SendSamples();
-        live.copies.Update();
-        live.mounts.Update();
-        live.kills.Update();
+        live.inventory.Complete(loop, HostItems());
+        live.motion.SendSamples(loop);
+        live.copies.Update(loop);
+        live.mounts.Update(loop);
+        live.kills.Update(loop);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
         for (const auto& input : live.session.Drain())
@@ -162,13 +161,14 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         }
         if (m_live->host)
             m_live->host->visits.Transfer(m_now);
-        m_load.Finish(m_live->session, m_live->inventory.Settled());
-        m_live->copies.Publish();
-        m_live->inventory.Publish();
-        m_live->motion.Advance(aNow);
-        m_live->animation.Capture();
-        m_live->copies.Play(
-            [this](const PlaybackActor& aActor) { m_live->animation.Play(aActor, m_live->motion.Playback()); });
+        m_load.Finish(m_live->session, m_live->inventory.Settled(loop));
+        m_live->copies.Publish(loop);
+        m_live->inventory.Publish(loop);
+        m_live->motion.Advance(loop, aNow);
+        m_live->animation.Capture(loop);
+        m_live->copies.Play(loop, [this](const PlaybackActor& aActor) {
+            m_live->animation.Play(loop, aActor, m_live->motion.Playback());
+        });
     }
     m_running = false;
 }
@@ -179,14 +179,12 @@ void Game::Notice(const NotifyMessage& aNotice)
         return m_load.Receive(m_live->session, *status);
     if (const auto* piece = MessageAs<NotifySaveChunk>(aNotice))
         return m_load.Receive(m_live->session, *piece);
-    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
-        m_live->inventory.SetLife(*body);
-    m_live->inventory.OnNotice(aNotice);
-    m_live->copies.OnNotice(aNotice);
-    m_live->motion.OnNotice(aNotice, m_now);
-    m_live->animation.OnNotice(aNotice);
-    m_live->mounts.OnNotice(aNotice);
-    m_live->kills.OnNotice(aNotice);
+    m_live->inventory.OnNotice(loop, aNotice);
+    m_live->copies.OnNotice(loop, aNotice);
+    m_live->motion.OnNotice(loop, aNotice, m_now);
+    m_live->animation.OnNotice(loop, aNotice);
+    m_live->mounts.OnNotice(loop, aNotice);
+    m_live->kills.OnNotice(loop, aNotice);
 }
 
 void Game::BetweenFrames()
@@ -198,14 +196,15 @@ void Game::BetweenFrames()
     if (!Paused())
     {
         if (bag)
-            m_live->inventory.InstallBag(bag->selected, bag->loaded);
-        m_live->inventory.BetweenFrames(HostItems(), m_now);
-        m_live->kills.BetweenFrames(m_live->motion.Playback());
+            m_live->inventory.InstallBag(loop, bag->selected, bag->loaded);
+        m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
+        m_live->kills.BetweenFrames(loop, m_live->motion.Playback());
         if (m_ports.mounts)
-            m_live->mounts.BetweenFrames(m_live->animation.Played());
-        m_live->copies.BetweenFrames(m_live->mounts.Retained());
-        m_live->motion.Present(*m_live->copies.Status(), m_live->mounts.Attached(), m_live->kills.Paired());
-        m_live->animation.BetweenFrames();
+            m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
+        m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop));
+        m_live->motion.Present(loop, *m_live->copies.Status(), m_live->mounts.Attached(loop),
+                               m_live->kills.Paired(loop));
+        m_live->animation.BetweenFrames(loop);
         if (m_live->host)
             CaptureSave(*m_live->host);
     }

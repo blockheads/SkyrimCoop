@@ -1,3 +1,4 @@
+#include <Messages/CopyMessages.h>
 #include <Messages/InventoryMessages.h>
 #include <core/Lookup.h>
 #include <core/Session.h>
@@ -12,19 +13,13 @@ namespace Coop
 Inventory::Inventory(Session& aSession, InventoryPort& aPort, ActorLife aActor)
     : m_session(aSession), m_port(aPort), m_actor(aActor), m_view{aSession.World(), aSession.Local()}
 {
-    Publish();
 }
 
-void Inventory::Publish()
+void Inventory::Publish(GameLoop)
 {
     if (!std::exchange(m_dirty, false))
         return;
     m_published.store(std::make_shared<const InventoryView>(m_view));
-}
-
-void Inventory::SetLife(ActorLife aActor)
-{
-    m_actor = aActor;
 }
 
 void Inventory::TradeAt(const Stock& aOffer, Side aSide)
@@ -38,8 +33,13 @@ void Inventory::TakeAlias(SubjectId aSource, SubjectId aStack)
     m_session.Send(MessageFrom<RequestAlias>({m_actor, aSource, aStack}));
 }
 
-void Inventory::OnNotice(const NotifyMessage& aNotice)
+void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
+    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
+    {
+        m_actor = *body;
+        return;
+    }
     if (const auto* offer = MessageAs<NotifyStock>(aNotice))
         m_view.offers[{offer->merchant, offer->item}] = *offer;
     else if (const auto* list = MessageAs<NotifyAlias>(aNotice))
@@ -96,7 +96,7 @@ void Inventory::ReadersFinished()
     m_readersFinished = true;
 }
 
-void Inventory::BetweenFrames(HostInventory* apHost, uint64_t aNow)
+void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
 {
     m_presenting = true;
     ObserveHand(aNow);
@@ -126,7 +126,7 @@ AliasObservation Inventory::Transfer(const AliasWork& aWork)
     return result;
 }
 
-void Inventory::Complete(HostInventory* apHost)
+void Inventory::Complete(GameLoop, HostInventory* apHost)
 {
     const bool readersFinished = m_readersFinished.exchange(false);
     if (apHost)

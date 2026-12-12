@@ -49,6 +49,14 @@ class PortCoverage(unittest.TestCase):
 
 
 class HandlerLayout(unittest.TestCase):
+    def test_game_can_issue_the_loop_key_but_cannot_read_feature_internals(self):
+        result, text = strict({"sync/core/GameLoop.h": "class GameLoop { friend class Game; };",
+                               "sync/copy/Copies.h": "// friend class Game;"})
+        self.assertEqual(result, 0, text)
+        result, text = strict({"sync/copy/Copies.h": "class Copies { friend class Game; };"})
+        self.assertEqual(result, 1)
+        self.assertIn("sync/copy/Copies.h", text)
+
     def assert_forbidden(self, source, header, include=None):
         code, printed = strict({source: f'#include "{include or header}"\n', header: ""}, "--list")
         self.assertEqual(code, 1, printed)

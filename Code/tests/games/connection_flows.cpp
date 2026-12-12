@@ -1,6 +1,9 @@
 #include <fake/SaveGames.h>
+#include <type_traits>
 using namespace Coop;
 using namespace Coop::Tests;
+
+static_assert(!std::is_default_constructible_v<GameLoop> && !std::is_aggregate_v<GameLoop>);
 
 TEST_CASE_METHOD(SaveGames, "One authenticated connection survives installation and rewind, an old pickup does not",
                  "[join][load][req:features/session:R3]")

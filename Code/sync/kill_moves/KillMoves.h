@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ActorPresentation.h>
 #include <atomic>
+#include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <kill_moves/KillMovePort.h>
@@ -21,18 +22,17 @@ class KillMoves
     void Cancelled(CancelKill aJob);
     void Ended(PairEnded aEnd);
 
-  private:
-    friend class Game;
-    [[nodiscard]] bool Select(const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
-    void Update();
-    void OnNotice(const NotifyMessage& aNotice);
-    void BetweenFrames(uint64_t aPlayback);
-    [[nodiscard]] std::span<const ActorLife> Paired() const
+    [[nodiscard]] bool Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
+    void Update(GameLoop);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void BetweenFrames(GameLoop, uint64_t aPlayback);
+    [[nodiscard]] std::span<const ActorLife> Paired(GameLoop) const
     {
         return m_paired;
     }
-    void Shutdown();
+    void Shutdown(GameLoop);
 
+  private:
     struct Run
     {
         Pair pair;

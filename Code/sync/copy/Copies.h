@@ -2,6 +2,7 @@
 #include <atomic>
 #include <copy/CopyPort.h>
 #include <copy/rules/Representation.h>
+#include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <memory>
 #include <set>
@@ -26,22 +27,22 @@ class Copies
     [[nodiscard]] bool Allow(const ActorKey& aActor, bool aNpc, Activity aActivity) const;
     void Changed(const ActorKey& aPrevious, std::optional<ActorKey> aReplacement = {});
 
-  private:
-    friend class Game;
-    void Unpublish()
+    void Unpublish(GameLoop)
     {
         m_published.store(nullptr);
     }
-    template <class Present> void Play(const Present& aPresent) const
+    template <class Present> void Play(GameLoop, const Present& aPresent) const
     {
         for (const auto& [id, row] : m_view.actors)
             if (row.binding && AllowActivity(&m_view, *row.binding, !row.record.player, Activity::Render))
                 aPresent(PlaybackActor(*row.binding));
     }
-    void OnNotice(const NotifyMessage& aNotice);
-    void Update();
-    void BetweenFrames(std::span<const ActorLife> aRetained);
-    void Publish();
+    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void Update(GameLoop);
+    void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained);
+    void Publish(GameLoop);
+
+  private:
     void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding);
 
     struct Result
@@ -54,12 +55,12 @@ class Copies
     Session& m_session;
     CopyPort* m_pPort;
     CopyView m_view;
-    std::atomic<std::shared_ptr<const CopyView>> m_published;
+    std::atomic<std::shared_ptr<const CopyView>> m_published{std::make_shared<const CopyView>(m_view)};
     Posted<RegistrationChange> m_changes;
     std::map<SubjectId, ActorKey> m_blockedRemoval;
     std::set<SubjectId> m_pending;
     std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;
     std::vector<Result> m_results;
-    bool m_dirty{true};
+    bool m_dirty{};
 };
 } // namespace Coop

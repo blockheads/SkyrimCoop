@@ -8,7 +8,7 @@
 
 namespace Coop
 {
-SavedInventory HostInventory::Snapshot() const
+SavedInventory HostInventory::Snapshot(GameLoop) const
 {
     SavedInventory result;
     for (const auto& [id, item] : m_objects)
@@ -20,7 +20,7 @@ SavedInventory HostInventory::Snapshot() const
     return result;
 }
 
-void HostInventory::Restore(const SavedInventory& aInventory)
+void HostInventory::Restore(GameLoop, const SavedInventory& aInventory)
 {
     for (auto item : aInventory.objects)
     {
@@ -46,17 +46,17 @@ void Inventory::ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent)
     m_dirty = true;
 }
 
-void Inventory::InstallBag(const Bag& aSelected, const Bag& aLoaded)
+void Inventory::InstallBag(GameLoop aLoop, const Bag& aSelected, const Bag& aLoaded)
 {
     // Native load installs the host's bag. Missing rows are also authoritative.
     for (const auto& [item, count] : aLoaded)
         if (count && !aSelected.contains(item))
-            OnNotice(MessageFrom<NotifyQuantity>({item, 0}));
+            OnNotice(aLoop, MessageFrom<NotifyQuantity>({item, 0}));
     for (const auto& [item, count] : aSelected)
-        OnNotice(MessageFrom<NotifyQuantity>({item, count}));
+        OnNotice(aLoop, MessageFrom<NotifyQuantity>({item, count}));
 }
 
-bool Inventory::Settled() const
+bool Inventory::Settled(GameLoop) const
 {
     // Motion and unresolved input don't change the character's bag or hold up a joining player.
     const bool pending = std::ranges::any_of(m_objects, [](const auto& aRow) {
@@ -69,7 +69,7 @@ bool Inventory::Settled() const
     return !pending && m_readbacks.empty() && m_changed.empty() && m_adjustments.empty();
 }
 
-bool HostInventory::Accounted(const Inventory& aLocal) const
+bool HostInventory::Accounted(GameLoop, const Inventory& aLocal) const
 {
     // The host's applied amounts travel through loopback too. An unrelated stream need never be idle.
     const auto* last = Find(m_reports, m_host);

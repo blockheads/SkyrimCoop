@@ -133,7 +133,7 @@ void KillMoves::ApplyDeaths()
         m_pPort->Award(event);
 }
 
-void KillMoves::BetweenFrames(uint64_t aPlayback)
+void KillMoves::BetweenFrames(GameLoop, uint64_t aPlayback)
 {
     m_paired.clear();
     if (m_runs.empty() && m_deaths.empty() && m_awards.empty())
@@ -165,7 +165,7 @@ void KillMoves::BetweenFrames(uint64_t aPlayback)
     Publish();
 }
 
-void KillMoves::Shutdown()
+void KillMoves::Shutdown(GameLoop)
 {
     m_published.store(nullptr);
     if (m_pPort)

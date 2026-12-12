@@ -1,4 +1,5 @@
 #pragma once
+#include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <mounts/MountPort.h>
@@ -19,20 +20,20 @@ class Mounts
     // The detach hook captures the interaction before calling the original, then posts it.
     void Detached(const Detach& aEnd);
 
-  private:
-    friend class Game;
-    void Update();
-    void OnNotice(const NotifyMessage& aNotice);
-    void BetweenFrames(std::span<const GraphTime> aPlayed);
-    void Shutdown();
-    [[nodiscard]] std::span<const ActorLife> Retained() const
+    void Update(GameLoop);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed);
+    void Shutdown(GameLoop);
+    [[nodiscard]] std::span<const ActorLife> Retained(GameLoop) const
     {
         return m_retained;
     }
-    [[nodiscard]] std::span<const ActorLife> Attached() const
+    [[nodiscard]] std::span<const ActorLife> Attached(GameLoop) const
     {
         return m_attached;
     }
+
+  private:
     void OnHorse(const Horse& aHorse);
     void OnDetach(const Detach& aEnd);
     void OnOffer(const Boarding& aOffer);

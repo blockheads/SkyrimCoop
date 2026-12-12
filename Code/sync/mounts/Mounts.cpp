@@ -98,7 +98,7 @@ void Mounts::OnDetach(const Detach& aEnd)
         m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, row->action, aEnd.last}));
 }
 
-void Mounts::Update()
+void Mounts::Update(GameLoop)
 {
     for (const auto& end : m_ends.Drain())
         OnDetach(end);
@@ -158,7 +158,7 @@ void Mounts::OnHorse(const Horse& aHorse)
     }
 }
 
-void Mounts::OnNotice(const NotifyMessage& aNotice)
+void Mounts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* horse = MessageAs<NotifyHorse>(aNotice))
         return OnHorse(*horse);

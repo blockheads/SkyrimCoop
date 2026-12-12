@@ -22,7 +22,7 @@ void Animation::Changed(const ActorKey& aSource)
     m_recordings.Post({aSource, std::monostate{}});
 }
 
-void Animation::Capture()
+void Animation::Capture(GameLoop)
 {
     if (!m_pPort)
         return;
@@ -55,7 +55,7 @@ void Animation::Capture()
     }
 }
 
-void Animation::OnNotice(const NotifyMessage& aNotice)
+void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
@@ -134,7 +134,7 @@ std::vector<GraphTime> Animation::Played() const
     return times;
 }
 
-void Animation::Play(const PlaybackActor& aActor, uint64_t aTick)
+void Animation::Play(GameLoop, const PlaybackActor& aActor, uint64_t aTick)
 {
     const auto& key = aActor.Key();
     auto* stream = Find(m_streams, key.body.actor);
@@ -201,13 +201,13 @@ bool Animation::Perform(const PlaybackActor& aActor, const GraphInput& aInput)
     return false;
 }
 
-void Animation::BetweenFrames()
+void Animation::BetweenFrames(GameLoop)
 {
     if (m_pPort)
         m_clips.BetweenFrames(*m_pPort);
 }
 
-void Animation::Shutdown()
+void Animation::Shutdown(GameLoop)
 {
     m_streams.clear();
     if (m_pPort)

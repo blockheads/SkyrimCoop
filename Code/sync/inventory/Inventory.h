@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <inventory/InventoryPort.h>
 #include <memory>
@@ -33,29 +34,28 @@ class Inventory
         return m_published.load();
     }
 
+    void InstallBag(GameLoop, const Bag& aSelected, const Bag& aLoaded);
+    [[nodiscard]] bool Settled(GameLoop) const;
+    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void Publish(GameLoop);
+    void Unpublish(GameLoop)
+    {
+        m_published.store(nullptr);
+    }
+    void Complete(GameLoop, HostInventory* apHost);
+    void BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow);
+
   private:
-    friend class Game;
     friend class HostInventory;
     [[nodiscard]] std::optional<LooseItem> InspectLoose(SubjectId aObject)
     {
         return m_port.InspectLoose(aObject);
     }
     [[nodiscard]] AliasObservation Transfer(const AliasWork& aWork);
-    void SetLife(ActorLife aActor);
-    void InstallBag(const Bag& aSelected, const Bag& aLoaded);
-    [[nodiscard]] bool Settled() const;
-    void OnNotice(const NotifyMessage& aNotice);
-    void Publish();
-    void Unpublish()
-    {
-        m_published.store(nullptr);
-    }
-    void Complete(HostInventory* apHost);
     void SendMotion();
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
     void Released(SubjectId aObject, GripPort& aPort);
-    void BetweenFrames(HostInventory* apHost, uint64_t aNow);
     void OnObject(const LooseItem& aItem);
     FollowUp MatchRoll(SubjectId aObject, const RollCorrection& aRoll);
     void OnTaken(const Taken& aTaken);
@@ -97,7 +97,7 @@ class Inventory
     InventoryPort& m_port;
     ActorLife m_actor;
     InventoryView m_view;
-    std::atomic<std::shared_ptr<const InventoryView>> m_published;
+    std::atomic<std::shared_ptr<const InventoryView>> m_published{std::make_shared<const InventoryView>(m_view)};
     std::optional<NativeGrip> m_hand;
     std::optional<Pose> m_sample;
     uint64_t m_sentAt{};
@@ -110,7 +110,7 @@ class Inventory
     std::map<StackKey, PendingAdjustment> m_adjustments;
     std::optional<Amount> m_echo;
     bool m_presenting{};
-    bool m_dirty{true};
+    bool m_dirty{};
     std::atomic<bool> m_readersFinished;
     Posted<SubjectId> m_appeared;
     Posted<Pose> m_moved;

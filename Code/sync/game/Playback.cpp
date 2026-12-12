@@ -82,6 +82,6 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             Drive(mounts.Gone(role->body));
         }
     }
-    inventory.OnRequest(aSender, aRequest, aLocal);
+    inventory.OnRequest(loop, aSender, aRequest, aLocal);
 }
 } // namespace Coop

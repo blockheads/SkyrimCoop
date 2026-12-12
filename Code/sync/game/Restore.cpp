@@ -90,7 +90,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     for (const auto& actor : saved.actors)
         if (!actor.player)
             static_cast<void>(host.actors.OnRequest(m_hostId, MessageFrom<RequestActorReport>(actor.actor)));
-    host.inventory.Restore(saved.inventory);
+    host.inventory.Restore(loop, saved.inventory);
     for (const auto& track : saved.motion)
     {
         const auto* role = host.actors.Role(track.latest.body.actor);

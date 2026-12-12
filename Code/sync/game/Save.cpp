@@ -23,7 +23,7 @@ WorldSave Game::Host::Snapshot(SaveKey aKey) const
         records.characters.push_back(character);
     for (const auto& [player, progress] : visits.playing)
         records.characters.push_back(Current(player));
-    records.inventory = inventory.Snapshot();
+    records.inventory = inventory.Snapshot(loop);
     records.actors = actors.Snapshot();
     records.motion = motion.Snapshot();
     records.graphs = graphs.Snapshot();
@@ -56,7 +56,7 @@ bool Game::Grant(Gift aGift)
             continue;
         }
         if (amount)
-            host.inventory.Change(player, {aGift.item, amount});
+            host.inventory.Reward(loop, player, {aGift.item, amount});
         ++visits.playing.at(player).receivedThrough;
     }
     return true;
@@ -86,7 +86,7 @@ void Game::CaptureSave(Host& aHost)
     auto& batch = visits.capture;
     if (!batch || visits.saving == SaveResult::Writing)
         return;
-    const SaveBoundary boundary{!aHost.inventory.Accounted(m_live->inventory), !m_live->inventory.Settled(),
+    const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), !m_live->inventory.Settled(loop),
                                 m_ports.saves->CanSave()};
     switch (DecideSave(boundary, batch->since, m_now))
     {

@@ -197,10 +197,13 @@ def main(argv):
     files = collect()
     findings = collections.defaultdict(lambda: collections.defaultdict(list))
     features = collections.defaultdict(list)
+    friends = []
     for source, origin in files.items():
         if origin in (None, "tests") or source.endswith("_tests.cpp"):
             continue
         text = (CODE / source).read_text(errors="ignore")
+        if is_feature(origin) and re.search(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:Coop::)?Game\s*;", COMMENTS.sub("", text)):
+            friends.append(source)
         for include in INCLUDE.findall(text):
             included = resolve(include, source, files)
             target = files.get(included) if included else None
@@ -212,7 +215,10 @@ def main(argv):
             if origin != target and is_feature(origin) and is_feature(target):
                 features[origin, target].append((source, included))
 
-    failed = bool(findings)
+    failed = bool(findings or friends)
+    print(f"{len(friends):5}  features granting Game private access (must be 0)")
+    for source in sorted(friends):
+        print(f"         {source} (use GameLoop for lifecycle methods)")
     findings["two features use each other"] = {pair: uses for pair, uses in features.items()
                                                if (pair[1], pair[0]) in features}
     unplaced = sorted(name for name, target in files.items() if target is None)

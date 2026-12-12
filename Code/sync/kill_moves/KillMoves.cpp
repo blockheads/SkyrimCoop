@@ -14,7 +14,7 @@ KillMoves::KillMoves(Session& aSession, ActorLife aLocal, KillMovePort* apPort)
     Publish();
 }
 
-bool KillMoves::Select(const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker)
+bool KillMoves::Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker)
 {
     if (!m_session.AcceptingInput() || !m_pPort || !DeferPair(aAttack, aSource))
         return false;
@@ -138,7 +138,7 @@ void KillMoves::Process(const KillDelivery& aDelivery)
     m_jobs.erase(aDelivery.task);
 }
 
-void KillMoves::Update()
+void KillMoves::Update(GameLoop)
 {
     // PerformGrantedPair posted its start first, even for callbacks nested inside the call.
     for (const auto& callback : m_callbacks.Drain())
@@ -155,7 +155,7 @@ void KillMoves::Update()
         }
 }
 
-void KillMoves::OnNotice(const NotifyMessage& aNotice)
+void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* life = MessageAs<NotifyPlayerLife>(aNotice))
         m_local = *life;

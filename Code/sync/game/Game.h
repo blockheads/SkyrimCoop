@@ -3,6 +3,7 @@
 #include <animation/HostGraphs.h>
 #include <copy/Copies.h>
 #include <copy/HostActors.h>
+#include <core/GameLoop.h>
 #include <death/HostDeaths.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
@@ -113,6 +114,7 @@ class Game
     void BetweenFrames();
 
   private:
+    static constexpr GameLoop loop{};
     struct Host
     {
         explicit Host(Session& aSession)

@@ -138,7 +138,7 @@ void Mounts::Present(const Seat& aSeat, std::span<const GraphTime> aPlayed)
         Track(after, aSeat.action, attempt);
 }
 
-void Mounts::BetweenFrames(std::span<const GraphTime> aPlayed)
+void Mounts::BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed)
 {
     if (!m_pPort)
         return;

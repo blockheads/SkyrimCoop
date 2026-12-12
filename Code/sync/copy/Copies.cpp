@@ -11,7 +11,6 @@ namespace Coop
 Copies::Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort)
     : m_session(aSession), m_pPort(apPort), m_view{aSession.World(), aSession.Local(), aHost, aLocal}
 {
-    Publish();
 }
 
 void Copies::Report(ActorReport aReport, const Tracking& aTracking)
@@ -35,13 +34,13 @@ void Copies::Changed(const ActorKey& aPrevious, std::optional<ActorKey> aReplace
     m_changes.Post({aPrevious, aReplacement});
 }
 
-void Copies::Publish()
+void Copies::Publish(GameLoop)
 {
     if (std::exchange(m_dirty, false))
         m_published.store(std::make_shared<const CopyView>(m_view));
 }
 
-void Copies::OnNotice(const NotifyMessage& aNotice)
+void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
     {
@@ -72,7 +71,7 @@ void Copies::OnNotice(const NotifyMessage& aNotice)
     }
 }
 
-void Copies::Update()
+void Copies::Update(GameLoop)
 {
     for (const auto& result : std::exchange(m_results, {}))
     {
@@ -119,7 +118,7 @@ void Copies::Update()
     }
 }
 
-void Copies::BetweenFrames(std::span<const ActorLife> aRetained)
+void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained)
 {
     if (!m_pPort)
         return;

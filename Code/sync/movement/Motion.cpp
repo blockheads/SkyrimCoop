@@ -35,7 +35,7 @@ void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
         m_samples.Post(aSample);
 }
 
-void Motion::SendSamples()
+void Motion::SendSamples(GameLoop)
 {
     std::map<SubjectId, ActorSample> latest;
     for (const auto& sample : m_samples.Drain())
@@ -51,7 +51,7 @@ void Motion::SendSamples()
         m_session.SendPose(MessageFrom<RequestActorSample>(sample));
 }
 
-void Motion::OnNotice(const NotifyMessage& aNotice, uint64_t aNow)
+void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
         m_tracks.erase(retired->actor);
@@ -72,7 +72,7 @@ void Motion::OnNotice(const NotifyMessage& aNotice, uint64_t aNow)
     }
 }
 
-void Motion::Advance(uint64_t aNow)
+void Motion::Advance(GameLoop, uint64_t aNow)
 {
     std::erase_if(m_arrivals,
                   [aNow](const Arrival& aArrival) { return aNow > aArrival.now && aNow - aArrival.now > 3000; });
@@ -85,7 +85,8 @@ void Motion::Advance(uint64_t aNow)
     }
 }
 
-void Motion::Present(const CopyView& aActors, std::span<const ActorLife> aAttached, std::span<const ActorLife> aPaired)
+void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLife> aAttached,
+                     std::span<const ActorLife> aPaired)
 {
     if (!m_pPort)
         return;

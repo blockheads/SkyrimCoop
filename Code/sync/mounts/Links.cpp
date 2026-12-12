@@ -93,7 +93,7 @@ void Mounts::Clean()
     }
 }
 
-void Mounts::Shutdown()
+void Mounts::Shutdown(GameLoop)
 {
     if (!m_pPort)
         return;

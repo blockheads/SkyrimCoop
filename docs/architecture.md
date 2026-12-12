@@ -169,7 +169,10 @@ Installed intercepts in `hooks/Intercepts/` and the load and inventory event sin
 declarations, hook support and common or base headers. The plugin connects their callbacks. The layout check rejects direct imports of gameplay,
 adapters, transport, the plugin or harness from these files. It also rejects harness dependencies from
 `plugin/Play/` and direct imports of local admission by the plugin.
-The smoke cases establish what they actually do.
+Features expose inputs and read-only observations. Reserve delivery, publication, presentation and teardown
+for the game loop. Use the [GameLoop key](../Code/sync/core/GameLoop.h) as the first parameter of these
+methods, for example `void OnNotice(GameLoop, const NotifyMessage&)`. Only `Game` can create the key.
+The compiler keeps the feature's records private and the layout check rejects blanket friendship with `Game`.
 
 Construct host-only writers on the host. A guest cannot ask a port for a shared edit. Deliver accepted results to
 local presentation on the host as well. Only one serial update per game writes gameplay state. A synchronous

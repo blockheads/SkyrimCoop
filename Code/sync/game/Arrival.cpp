@@ -31,7 +31,7 @@ void Game::Reply(Host& aHost, PlayerId aPlayer, const EntryStatus& aReply)
 
     m_live->session.Activate(aPlayer);
     aHost.actors.Join(aPlayer, selected.body, selected.alive, true);
-    aHost.inventory.Join(aPlayer, {selected.body, selected.alive}, selected.bag, BagSource::HostImage);
+    aHost.inventory.Join(loop, aPlayer, {selected.body, selected.alive}, selected.bag, BagSource::HostImage);
     aHost.RestoreBody(*visitor);
     aHost.Present(aPlayer);
     aHost.visits.Ready(aPlayer, *visitor);

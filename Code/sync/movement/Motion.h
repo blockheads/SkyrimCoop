@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/PairedAction.h>
 #include <copy/CopyTypes.h>
+#include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
 #include <deque>
@@ -27,12 +28,13 @@ class Motion
         return m_time.tick;
     }
 
+    void SendSamples(GameLoop);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
+    void Advance(GameLoop, uint64_t aNow);
+    void Present(GameLoop, const CopyView& aActors, std::span<const ActorLife> aAttached,
+                 std::span<const ActorLife> aPaired);
+
   private:
-    friend class Game;
-    void SendSamples();
-    void OnNotice(const NotifyMessage& aNotice, uint64_t aNow);
-    void Advance(uint64_t aNow);
-    void Present(const CopyView& aActors, std::span<const ActorLife> aAttached, std::span<const ActorLife> aPaired);
     struct Track
     {
         MotionState state;
