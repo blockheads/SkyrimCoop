@@ -53,6 +53,7 @@
 #include <adapters/Holders/Containers.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <chrono>
@@ -329,6 +330,7 @@ Json SaveRecords()
             characters.push_back({{"id", static_cast<uint64_t>(character.id)},
                                   {"level", character.sheet ? character.sheet->level : 0},
                                   {"alive", character.alive},
+                                  {"vampire_stage", character.sheet ? Json(character.sheet->personal.vampire.stage) : Json(nullptr)},
                                   {"gold", Coop::CountItem(character.bag, Coop::kGold)}});
     return {{"ok", true},
             {"player", records ? static_cast<uint64_t>(records->player) : 0},
@@ -538,6 +540,11 @@ Json Command(const Json& aRequest)
                 {"base", Fingerprint(sheet.base)},
                 {"skills", Fingerprint(Wire::ToBytes(sheet.skills))},
                 {"race", player->race->formID},
+                {"script_state_skips", Coop::Native::SkippedBodyState()},
+                {"vampire_stage", sheet.personal.vampire.stage},
+                {"days_since_feed", sheet.personal.vampire.days},
+                {"player_is_vampire", sheet.personal.counters.contains(0xed06d)
+                                          ? Json(sheet.personal.counters.at(0xed06d)) : Json(nullptr)},
                 {"perks", sheet.perks},
                 {"spells", spells},
                 {"globals", sheet.personal.globals.size()},

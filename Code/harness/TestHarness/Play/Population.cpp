@@ -153,6 +153,7 @@ void DescribeRegistration(Json& aRow, const Coop::CopyView& aWorld, const Coop::
     if (const auto seen = Coop::Runtime::Ports().copies->Observe(aWorld.world, key.body.actor))
     {
         const auto& expected = aRecord.record.actor;
+        aRow["race"] = seen->looks.race;
         aRow["looks"] = seen->looks == expected.looks;
         aRow["outfit"] = seen->inventory == expected.inventory;
         aRow["hands"] = seen->hands == expected.hands;
