@@ -293,6 +293,15 @@ world ID, the native players and the host's records, plus model and graph readin
   This run sampled the restored graphs once. The scenario now also checks two readings
   of the same placed NPC on the guest to verify that playback keeps advancing.
 
+- Run `20261212-081451-duo` on `ad71de22f` restored both characters and three copies
+  on the guest. Orgnar's copy advanced from tick 648986063 to 648986400 on registration
+  13. Both games had zero changed models and no hidden actors. The logs counted 8 and
+  11 inversions before ENet and three on the host after it, with no overlap. The fourth
+  actor on the host exposed a gap in the assertions. Run `20261212-081828-duo` on
+  `ee06b2f24` confirmed a surviving [guest actor](../re/systems/copy-lifecycle.md).
+  Its registration was gone but its live handle remained. Check both the save's change
+  forms and the original reference on every reload.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with

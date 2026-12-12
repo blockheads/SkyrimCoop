@@ -59,6 +59,28 @@ then enables the same reference without deleting it. These reads cover the disab
 The fast-leave check also exercises a departure while a new model may still be loading.
 It cannot establish the lifetime of every engine job.
 
+## A skipped player copy can survive a host load
+
+Measured on Steam 1.7.104 in `20261212-081828-duo`. The host's temporary guest actor
+`FF00083F` and its private base `FF00083C` were both absent from the ESS change forms
+(`scripts/re/save_diff.py`). After the host reloaded, the actor still had handle
+`0010FFFD`, the same private base and in-game flags `FFFF`. It had moved, was still
+rendered, and appeared as a local actor beside the new guest copy. Eight seconds later
+the old handle was still registered. The change flags went from `70000022` to
+`80000001`. The observation does not isolate which flag affected the load.
+
+Read on the same build, recorded in `rewrite-handlers.tsv`. The engine's
+`RevertFormsNotInSave` (35566) walks a change map. For a temporary form it found,
+`+0x615840` calls ClearForm (35588). Its reference cases at `+0x617E3E` go to
+35590, which removes the reference from its cell if present and tails to the garbage
+collector. This is no guarantee for every fileless actor in the process lists.
+
+Withdraw the movement, overlap and graph views at preparation. Once a replacement
+world is usable, resolve a spawned actor through its original handle and require the
+same address, form, base and spawn marker before calling the existing delete path.
+Never delete a placed reference. An interrupted replace discards registrations without
+touching the actors. The file reader's storage stays alive until completion on all paths.
+
 ## How an actor loses its process or its form
 
 ```

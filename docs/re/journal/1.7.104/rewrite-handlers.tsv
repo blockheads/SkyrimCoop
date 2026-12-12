@@ -46,3 +46,8 @@ time	op	id	rva	item
 2026-12-12T11:58:45Z	read	442580	0x627de0	{"name":"LoadGame_HookTarget_Enter"}
 2026-12-12T11:58:45Z	comment	442580	0x62810c	{"addr":"0x14062810c","comment":"Sixth argument to 35600 in [rsp+28h]. Loaded from outer byte argument 5."}
 2026-12-12T11:58:45Z	comment	35600	0x618a9d	{"addr":"0x140618a9d","comment":"Reads sixth argument byte and forwards it to the plugin-list reader."}
+2026-12-12T14:22:12Z	read	35566	0x615690	{"name":"BGSSaveLoadGame__RevertFormsNotInSave"}
+2026-12-12T14:22:12Z	read	35588	0x617df0	{"name":"sub_140617DF0"}
+2026-12-12T14:22:12Z	read	35590	0x617f50	{"name":"sub_140617F50"}
+2026-12-12T14:22:12Z	comment	35566	0x615840	{"addr":"0x140615840","comment":"Temporary form found by the change-map walk goes to ClearForm (35588). Absence from the ESS alone does not imply collection. A fileless co-op actor survived a host load in 20261212-081828-duo."}
+2026-12-12T14:22:12Z	comment	35588	0x617e3e	{"addr":"0x140617e3e","comment":"ClearForm dispatches reference types including ACHR to 35590. The reference path removes it from its cell if present and queues GarbageCollector::Add."}
