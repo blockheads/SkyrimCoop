@@ -1,0 +1,193 @@
+#include <algorithm>
+#include <party/rules/Payment.h>
+#include <scripts/rules/Invocation.h>
+
+namespace Coop
+{
+namespace
+{
+constexpr uint32_t kLocalPlayer = 0x14;
+
+// Papyrus pools names with the spelling it encountered first.
+bool Named(std::string_view aName, std::string_view aExpected)
+{
+    constexpr auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : static_cast<int>(c); };
+    return std::ranges::equal(aName, aExpected, {}, lower, lower);
+}
+
+const ScriptMember* Owner(const ScriptView& aView, uint64_t aHandle)
+{
+    // An alias names its quest. Only forms and active effects name their owner in the low word.
+    return (aHandle >> 32) == 0xffff || (aHandle >> 48) == 2
+               ? ScriptPlayer(aView, static_cast<uint32_t>(aHandle))
+               : nullptr;
+}
+
+ScriptCause For(const ScriptView& aView, const ScriptMember* apPlayer, bool aPersonal)
+{
+    ScriptCause cause{aView.world};
+    cause.personal = aPersonal;
+    if (apPlayer)
+    {
+        cause.line.player = apPlayer->player;
+        cause.line.character = apPlayer->body;
+    }
+    return cause;
+}
+
+NativeTask Task(NativeCall aCall)
+{
+    if (Named(aCall.type, "Game"))
+    {
+        if (Named(aCall.name, "GetPlayer"))
+            return NativeTask::Player;
+        if (Named(aCall.name, "ShowTrainingMenu"))
+            return NativeTask::Training;
+    }
+    if (Named(aCall.type, "Actor"))
+    {
+        if (Named(aCall.name, "ShowBarterMenu"))
+            return NativeTask::Barter;
+        if (Named(aCall.name, "OpenInventory"))
+            return NativeTask::Inventory;
+        if (Named(aCall.name, "GetBribeAmount"))
+            return NativeTask::Bribe;
+        if (Named(aCall.name, "HasPerk"))
+            return NativeTask::Perk;
+        if (Named(aCall.name, "GetLevel"))
+            return NativeTask::Level;
+        if (Named(aCall.name, "GetGoldAmount"))
+            return NativeTask::Count;
+    }
+    if (Named(aCall.type, "ObjectReference"))
+    {
+        if (Named(aCall.name, "RemoveItem"))
+            return NativeTask::Remove;
+        if (Named(aCall.name, "GetItemCount") || Named(aCall.name, "GetGoldAmount") || Named(aCall.name, "GetGold"))
+            return NativeTask::Count;
+    }
+    if (Named(aCall.type, "ReferenceAlias") && (Named(aCall.name, "GetReference") || Named(aCall.name, "GetActorReference")))
+        return NativeTask::Alias;
+    if (Named(aCall.type, "Quest") && (Named(aCall.name, "SetStage") || Named(aCall.name, "SetCurrentStageID") ||
+                                       Named(aCall.name, "Start")))
+        return NativeTask::Story;
+    if (Named(aCall.type, "Scene") && (Named(aCall.name, "Start") || Named(aCall.name, "ForceStart")))
+        return NativeTask::Story;
+    if (Named(aCall.type, "Spell") && (Named(aCall.name, "Cast") || Named(aCall.name, "RemoteCast")))
+        return NativeTask::Cast;
+    return NativeTask::Other;
+}
+} // namespace
+
+const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm)
+{
+    for (const auto& row : aView.party)
+        if (aForm == kLocalPlayer ? row.player == aView.local : row.copy && row.copy->form == aForm && aForm)
+            return &row;
+    return nullptr;
+}
+
+const ScriptMember* Addressed(const ScriptView& aView, const ScriptCause& aCause)
+{
+    if (aCause.world != aView.world)
+        return nullptr;
+    if (aCause.line.player == PlayerId{})
+        return ScriptPlayer(aView, kLocalPlayer);
+    for (const auto& row : aView.party)
+        if (row.player == aCause.line.player && row.body == aCause.line.character)
+            return &row;
+    return nullptr;
+}
+
+UpdateEvent UpdateFor(std::string_view aName)
+{
+    if (Named(aName, "OnUpdate"))
+        return UpdateEvent::RealTime;
+    return Named(aName, "OnUpdateGameTime") ? UpdateEvent::GameTime : UpdateEvent::None;
+}
+
+TimerChange RegistrationFor(std::string_view aName)
+{
+    if (Named(aName, "RegisterForSingleUpdate"))
+        return {UpdateEvent::RealTime, Registration::Once};
+    if (Named(aName, "RegisterForUpdate"))
+        return {UpdateEvent::RealTime, Registration::Repeat};
+    if (Named(aName, "UnregisterForUpdate"))
+        return {UpdateEvent::RealTime, Registration::Stop};
+    if (Named(aName, "RegisterForSingleUpdateGameTime"))
+        return {UpdateEvent::GameTime, Registration::Once};
+    if (Named(aName, "RegisterForUpdateGameTime"))
+        return {UpdateEvent::GameTime, Registration::Repeat};
+    if (Named(aName, "UnregisterForUpdateGameTime"))
+        return {UpdateEvent::GameTime, Registration::Stop};
+    return {};
+}
+
+std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aEvent,
+                                         std::optional<ScriptCause> aParent, std::optional<ScriptCause> aTimer)
+{
+    const auto* owner = Owner(aView, aEvent.handle);
+    if (owner && owner->player != aView.local)
+        return {}; // A copy's personal effect runs on its owner's game.
+    if (aTimer)
+        return aTimer;
+    if (owner || aEvent.localInput || Named(aEvent.name, "OnPlayerLoadGame"))
+        return For(aView, ScriptPlayer(aView, kLocalPlayer), true);
+    if (aView.local != aView.host)
+        return {};
+    auto cause = aParent.value_or(ScriptCause{aView.world});
+    cause.personal = false;
+    return cause;
+}
+
+ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aParent, uint64_t aSelf, uint32_t aArgument)
+{
+    if (aParent && aParent->line.player != PlayerId{})
+        return *aParent;
+    if (const auto* owner = Owner(aView, aSelf))
+        return For(aView, owner, true);
+    if (const auto* actor = ScriptPlayer(aView, aArgument))
+        return For(aView, actor, false);
+    return aParent.value_or(ScriptCause{aView.world});
+}
+
+std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause& aCause, ItemId aItem)
+{
+    const auto* actor = Addressed(aView, aCause);
+    if (!actor || !aView.balances || aItem == ItemId{})
+        return {};
+    const QuantityContext context{aCause.personal ? Operation::Personal : Operation::WorldScript};
+    if (QuantitySource(context, aItem) == Source::Party)
+        return static_cast<int32_t>(std::min<int64_t>(INT32_MAX, aView.balances->gold));
+    const auto person = aView.balances->bags.find(actor->player);
+    if (person == aView.balances->bags.end())
+        return {};
+    const auto item = person->second.find(aItem);
+    return item == person->second.end() ? 0 : static_cast<int32_t>(std::min<int64_t>(INT32_MAX, item->second));
+}
+
+NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall)
+{
+    NativePlan plan{Task(aCall), aCause};
+    if (plan.task == NativeTask::Story)
+        plan.cause.personal = false;
+    const auto* actor = Addressed(aView, aCause);
+    if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))
+        return plan;
+    const bool remote = actor->player != aView.local;
+    if (plan.task == NativeTask::Level && remote && actor->level)
+        plan.answer = actor->level;
+    if (plan.task == NativeTask::Perk && remote && actor->level && aCall.form)
+        plan.answer = actor->perks.contains(aCall.form) ? 1 : 0;
+    if (plan.task == NativeTask::Count && !Named(aCall.name, "GetItemCount"))
+        aCall.form = static_cast<uint32_t>(kGold);
+    // A transfer to a named container is an item move. Do not turn it into a price.
+    const ItemId item{aCall.form};
+    const bool price = item == kGold && !aCause.personal;
+    if (plan.task == NativeTask::Count && (price || remote))
+        plan.answer = ScriptQuantity(aView, aCause, item);
+    if (plan.task == NativeTask::Remove && !aCall.transfer && aCall.form && (price || remote))
+        plan.debit = true;
+    return plan;
+}
+} // namespace Coop

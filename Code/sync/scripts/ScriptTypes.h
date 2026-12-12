@@ -1,0 +1,94 @@
+#pragma once
+#include <dialogue/DialogueTypes.h>
+#include <map>
+#include <memory>
+#include <string_view>
+
+namespace Coop
+{
+// The line's player and character also identify the doer of an ordinary event.
+// A story can address one person without spending only that person's gold.
+struct ScriptCause
+{
+    WorldId world{};
+    LineCause line;
+    int32_t stage{-1};
+    bool personal{}, timer{};
+};
+
+struct ScriptMember
+{
+    PlayerId player{};
+    ActorLife body{};
+    std::optional<ActorKey> copy;
+    uint16_t level{};
+    float speech{};
+    std::map<uint32_t, uint8_t> perks;
+    bool operator==(const ScriptMember&) const = default;
+};
+
+struct ScriptBalances
+{
+    uint64_t version{};
+    int64_t gold{};
+    std::map<PlayerId, std::map<ItemId, int64_t>> bags;
+};
+
+struct ScriptView
+{
+    WorldId world{};
+    PlayerId local{}, host{};
+    std::vector<ScriptMember> party;
+    std::shared_ptr<const ScriptBalances> balances;
+    uint64_t revision{};
+    std::map<uint32_t, ActorLife> targets;
+};
+
+enum class UpdateEvent : uint8_t
+{
+    None, RealTime, GameTime
+};
+enum class Registration : uint8_t
+{
+    None, Once, Repeat, Stop
+};
+struct TimerChange
+{
+    UpdateEvent event{};
+    Registration action{};
+};
+
+struct ScriptEvent
+{
+    uint64_t handle{};
+    std::string_view name;
+    bool localInput{};
+};
+
+enum class NativeTask : uint8_t
+{
+    Other, Player, Alias, Story, Count, Remove, Barter, Inventory, Training, Bribe, Perk, Level, Cast
+};
+
+struct NativeCall
+{
+    std::string_view type, name;
+    uint32_t self{}, form{};
+    bool transfer{};
+};
+
+struct NativePlan
+{
+    NativeTask task{};
+    ScriptCause cause;
+    std::optional<int32_t> answer;
+    bool debit{};
+};
+
+struct DelayedScript
+{
+    uint32_t stack{};
+    ScriptCause cause;
+    bool debit{};
+};
+} // namespace Coop

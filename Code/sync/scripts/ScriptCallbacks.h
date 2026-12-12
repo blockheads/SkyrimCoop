@@ -1,0 +1,51 @@
+#pragma once
+#include <Values/ScriptActions.h>
+#include <atomic>
+#include <mutex>
+#include <scripts/ScriptTypes.h>
+#include <span>
+
+namespace Coop
+{
+// One world. The lock protects only invocation records and value posts. Never call the VM under it.
+class ScriptCallbacks
+{
+  public:
+    explicit ScriptCallbacks(ScriptView aView);
+    [[nodiscard]] std::shared_ptr<const ScriptView> View() const;
+    void Publish(ScriptView aView);
+    [[nodiscard]] std::optional<ScriptCause> Event(ScriptEvent aEvent, std::optional<ScriptCause> aParent);
+    void Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf, std::span<const uint32_t> aArguments);
+    void Start(uintptr_t aQuery, uintptr_t aStack);
+    void End(uintptr_t aStack);
+    [[nodiscard]] std::optional<ScriptCause> Stack(uintptr_t aStack) const;
+    [[nodiscard]] bool SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRight) const;
+    [[nodiscard]] NativePlan Native(uintptr_t aStack, NativeCall aCall, uint64_t aCaller) const;
+    void Registered(uint64_t aHandle, std::string_view aName, const ScriptCause& aCause);
+    void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
+    [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
+    void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount);
+    void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
+    [[nodiscard]] std::vector<ScriptAction> Drain();
+
+  private:
+    struct Timer
+    {
+        ScriptCause cause;
+        bool once{};
+    };
+    std::atomic<std::shared_ptr<const ScriptView>> m_view;
+    mutable std::mutex m_lock;
+    std::map<uintptr_t, ScriptCause> m_queries, m_stacks;
+    std::map<uintptr_t, DelayedScript> m_jobs;
+    std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
+    std::vector<ScriptAction> m_pending;
+};
+
+struct ScriptGate
+{
+    virtual ~ScriptGate() = default;
+    [[nodiscard]] virtual bool CanAct() const noexcept = 0;
+    std::atomic<std::shared_ptr<ScriptCallbacks>> scripts;
+};
+} // namespace Coop

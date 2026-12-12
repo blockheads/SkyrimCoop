@@ -1,0 +1,164 @@
+#include <scripts/ScriptCallbacks.h>
+#include <scripts/rules/Invocation.h>
+#include <utility>
+
+namespace Coop
+{
+ScriptCallbacks::ScriptCallbacks(ScriptView aView)
+{
+    Publish(std::move(aView));
+}
+
+std::shared_ptr<const ScriptView> ScriptCallbacks::View() const
+{
+    return m_view.load();
+}
+
+void ScriptCallbacks::Publish(ScriptView aView)
+{
+    m_view.store(std::make_shared<const ScriptView>(std::move(aView)));
+}
+
+std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optional<ScriptCause> aParent)
+{
+    std::optional<ScriptCause> timer;
+    const auto event = UpdateFor(aEvent.name);
+    if (event != UpdateEvent::None)
+    {
+        // One delivery can fan out to multiple queries for the same handle.
+        std::lock_guard lock(m_lock);
+        const auto it = m_timers.find({aEvent.handle, event});
+        if (it != m_timers.end())
+        {
+            timer = it->second.cause;
+            timer->timer = true;
+            if (it->second.once)
+                m_timers.erase(it);
+        }
+    }
+    return DeliverScript(*View(), aEvent, aParent, timer);
+}
+
+void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf,
+                            std::span<const uint32_t> aArguments)
+{
+    const auto view = View();
+    uint32_t actor{};
+    for (const auto form : aArguments)
+        if (ScriptPlayer(*view, form))
+        {
+            actor = form;
+            break;
+        }
+    const auto cause = Invocation(*view, aParent, aSelf, actor);
+    std::lock_guard lock(m_lock);
+    m_queries.insert_or_assign(aQuery, cause);
+}
+
+void ScriptCallbacks::Start(uintptr_t aQuery, uintptr_t aStack)
+{
+    std::lock_guard lock(m_lock);
+    if (const auto it = m_queries.find(aQuery); it != m_queries.end())
+    {
+        m_stacks.insert_or_assign(aStack, it->second);
+        m_queries.erase(it);
+    }
+    else
+        m_stacks.erase(aStack);
+}
+
+void ScriptCallbacks::End(uintptr_t aStack)
+{
+    std::lock_guard lock(m_lock);
+    m_stacks.erase(aStack);
+}
+
+std::optional<ScriptCause> ScriptCallbacks::Stack(uintptr_t aStack) const
+{
+    std::lock_guard lock(m_lock);
+    const auto it = m_stacks.find(aStack);
+    if (it != m_stacks.end())
+        return it->second;
+    return {};
+}
+
+bool ScriptCallbacks::SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRight) const
+{
+    constexpr uint32_t playerRef = 0x14;
+    if (aLeft != playerRef && aRight != playerRef)
+        return false;
+    const auto cause = Stack(aStack);
+    const auto view = View();
+    const auto* actor = cause ? Addressed(*view, *cause) : nullptr;
+    return actor && actor->copy && actor->copy->form == (aLeft == playerRef ? aRight : aLeft);
+}
+
+NativePlan ScriptCallbacks::Native(uintptr_t aStack, NativeCall aCall, uint64_t aCaller) const
+{
+    const auto view = View();
+    const auto cause = Stack(aStack);
+    // A loaded stack has no saved ancestry. Its actual effect or player can still identify the owner.
+    return PlanNative(*view, cause ? *cause : Invocation(*view, {}, aCaller, 0), aCall);
+}
+
+void ScriptCallbacks::Registered(uint64_t aHandle, std::string_view aName, const ScriptCause& aCause)
+{
+    const auto change = RegistrationFor(aName);
+    if (!aHandle || change.action == Registration::None)
+        return;
+    const auto key = std::pair{aHandle, change.event};
+    std::lock_guard lock(m_lock);
+    if (change.action == Registration::Stop)
+        m_timers.erase(key);
+    else
+        m_timers.insert_or_assign(key, Timer{aCause, change.action == Registration::Once});
+}
+
+void ScriptCallbacks::Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob)
+{
+    std::lock_guard lock(m_lock);
+    if (aJob)
+        m_jobs.insert_or_assign(aFunctor, *aJob);
+    else
+        m_jobs.erase(aFunctor);
+}
+
+std::optional<DelayedScript> ScriptCallbacks::Run(uintptr_t aFunctor, uint32_t aStack)
+{
+    std::lock_guard lock(m_lock);
+    const auto job = m_jobs.extract(aFunctor);
+    if (job && job.mapped().stack == aStack)
+        return job.mapped();
+    return {};
+}
+
+void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount)
+{
+    const auto view = View();
+    const auto* actor = Addressed(*view, aCause);
+    if (view->local != view->host || !actor || !aCount || aItem == ItemId{})
+        return;
+    const auto op = aCause.personal ? ScriptOp::Personal : ScriptOp::Price;
+    std::lock_guard lock(m_lock);
+    m_pending.push_back({op, actor->player, actor->body, {}, aItem, aCount});
+}
+
+void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget)
+{
+    const auto view = View();
+    const auto* actor = Addressed(*view, aCause);
+    const auto target = view->targets.find(aTarget);
+    if (view->local != view->host || !actor || target == view->targets.end())
+        return;
+    const auto op = aTask == NativeTask::Training ? ScriptOp::Training :
+                    aTask == NativeTask::Inventory ? ScriptOp::Inventory : ScriptOp::Barter;
+    std::lock_guard lock(m_lock);
+    m_pending.push_back({op, actor->player, actor->body, target->second});
+}
+
+std::vector<ScriptAction> ScriptCallbacks::Drain()
+{
+    std::lock_guard lock(m_lock);
+    return std::exchange(m_pending, {});
+}
+} // namespace Coop
