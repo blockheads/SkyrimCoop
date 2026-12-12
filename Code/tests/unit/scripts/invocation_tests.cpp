@@ -4,6 +4,7 @@
 #include <memory>
 #include <scripts/DirectTypes.h>
 #include <scripts/ScriptCallbacks.h>
+#include <scripts/rules/Body.h>
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Orders.h>
 
@@ -579,4 +580,92 @@ TEST_CASE("Only a live deed may send a feeding to another player's body",
     CHECK(vm.DrainBodies().empty());
     CHECK(vm.InvokeBody({world}, BodyAction::Cure));
     REQUIRE(vm.DrainBodies().size() == 1);
+}
+
+TEST_CASE("A direct update query keeps the registered guest owner and stops at a one-shot delivery",
+          "[scripts][req:party/each-players-own:R9]")
+{
+    auto view = Party();
+    view.local = guest;
+    ScriptCallbacks vm(view);
+    constexpr uint64_t alias = 0x0000000200044000;
+    vm.Query(1, {}, alias, {}, "OnPlayerLoadGame");
+    vm.Start(1, 10);
+    const auto loaded = vm.Native(10, alias).cause;
+    REQUIRE(loaded.personal);
+    CHECK(loaded.setup);
+    vm.Registered(alias, RegistrationFor("RegisterForSingleUpdate"), loaded);
+    vm.End(10);
+    vm.Query(2, {}, alias, {}, "OnUpdate");
+    vm.Start(2, 11);
+    const auto timer = vm.Native(11, alias).cause;
+    CHECK(timer.personal);
+    CHECK(timer.timer);
+    CHECK(timer.setup);
+    CHECK(timer.line.character == second);
+    vm.Query(3, {}, alias, {}, "OnUpdate");
+    vm.Start(3, 12);
+    CHECK_FALSE(vm.Native(12, alias).cause.personal);
+}
+
+TEST_CASE("Equipping a scripted item runs for the real wearer, never the other game's copy",
+          "[scripts][req:party/each-players-own:R9]")
+{
+    auto view = Party();
+    CHECK_FALSE(DeliverEquipment(view, copy));
+    CHECK(DeliverEquipment(view, 0x13486));
+    view.local = guest;
+    CHECK_FALSE(DeliverEquipment(view, 0x13486));
+    CHECK(DeliverEquipment(view, 0x14));
+    ScriptCallbacks vm(view);
+    for (const auto name : {"OnEquipped", "OnUnequipped"})
+    {
+        constexpr uint64_t armor = 0xfffffe000940;
+        const auto event = vm.Event({armor, name}, {});
+        REQUIRE(event);
+        vm.Query(1, event, armor, std::array{0x14u}, name);
+        vm.Start(1, 2);
+        const auto owner = vm.Native(2, armor).cause;
+        CHECK(owner.personal);
+        CHECK(owner.line.character == second);
+        vm.End(2);
+        CHECK_FALSE(vm.Event({armor, "OnActivate"}, {}));
+    }
+}
+
+TEST_CASE("A body quest's return race belongs to the player who began that change",
+          "[system-quests][req:party/each-players-own:E5][req:party/each-players-own:R9]")
+{
+    constexpr uint32_t khajiit = 0x13745, nord = 0x13746, wolf = 0xcdd84, lord = 0x200283a;
+    for (const auto beast : {wolf, lord})
+    {
+        ShapeChange shift;
+        CHECK(shift.Race(second, beast, khajiit, beast) == beast);
+        CHECK(shift.Race(first, beast, beast, nord) == nord);
+        CHECK(shift.Race(second, beast, beast, nord) == khajiit);
+        CHECK(shift.Race(second, beast, nord, beast) == beast);
+        CHECK(shift.Race(second, beast, beast, 0) == nord);
+        CHECK(shift.Race(second, beast, nord, khajiit) == khajiit);
+    }
+}
+
+TEST_CASE("A body helper may start without claiming an existing journal quest or the engine's wrappers",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    CHECK_FALSE(BodyMethod("Quest"));
+    CHECK_FALSE(BodyMethod("ReferenceAlias"));
+    CHECK(BodyMethod("CharacterEffects"));
+    CHECK(BodyRecord("DLC1PlayerVampireQuest"));
+    CHECK_FALSE(BodyRecord("VC01"));
+    CHECK_FALSE(BodyRecord("C00"));
+    auto view = Party();
+    view.local = guest;
+    const auto personal = LocalScript(view, {});
+    NativeCall start{{"Quest", "Start"}, 200};
+    CHECK(PlanNative(view, personal, start).cause.personal);
+    start.sharedQuest = true;
+    CHECK(PlanNative(view, personal, start).cause.story);
+    CHECK(PlanNative(view, personal, start).suppress);
+    start.bodyQuest = true;
+    CHECK_FALSE(PlanNative(view, personal, start).suppress);
 }

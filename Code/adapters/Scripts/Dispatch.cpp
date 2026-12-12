@@ -1,5 +1,6 @@
 #include <Forms/TESFaction.h>
 #include <Forms/TESQuest.h>
+#include <Forms/TESRace.h>
 #include <Functions/Actor.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
@@ -462,11 +463,21 @@ BSScript::CallResult Dispatch::Method(BSScript::IFunction* apFunction, BSScript:
     const auto original = [&] { return apReal(apFunction, appStack, apLogger, apVm, aFlag); };
     auto* stack = appStack ? *appStack : nullptr;
     auto* top = stack ? stack->pTop : nullptr;
-    if (!top || !top->pPrevious || !apFunction || !apVm)
+    if (!top || !apFunction || !apVm)
         return original();
     const auto calls = Active();
     if (!calls)
         return original();
+    if (!top->pPrevious)
+    {
+        if (EquipmentEvent(Text(apFunction->GetName())))
+        {
+            ScriptArguments args(*top, apFunction->GetParamCount());
+            if (!DeliverEquipment(*calls->View(), args.FirstForm()))
+                return Empty(*stack);
+        }
+        return original();
+    }
     const auto quest = Form(&top->self);
     if (!quest || quest == kPlayer || quest >= 0xff000000 || !BodyMethod(Text(apFunction->GetObjectTypeName())))
         return original();
@@ -489,8 +500,11 @@ BSScript::CallResult Dispatch::Method(BSScript::IFunction* apFunction, BSScript:
         return original();
 
     auto cause = invocation.cause;
-    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == 0x5c625)
-        cause.line.quest = 0x5c625;
+    if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == kCureQuest)
+    {
+        cause.line.quest = kCureQuest;
+        cause.personal = false;
+    }
     if (!calls->InvokeBody(cause, action))
         return Empty(*stack);
     // A common cure may have received the doer's copy from Game.GetPlayer. The callee owns this frame.
@@ -532,7 +546,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto& view = invocation.view;
     NativeCall call{kind, self};
     if (kind.task == NativeTask::Story && self)
+    {
         call.bodyQuest = calls->BodyQuest(self);
+        if (kind.startsQuest && !call.bodyQuest)
+        {
+            const auto* form = TESForm::GetById(self);
+            const auto* quest = form && form->formType == FormType::Quest ? static_cast<const TESQuest*>(form) : nullptr;
+            call.sharedQuest = !quest || !quest->IsStopped() || !quest->objectives.Empty();
+        }
+    }
     if (kind.weather && *kind.weather != WeatherAction::Release)
     {
         call.overrideWeather = frame.Flag(0);
@@ -586,6 +608,30 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         input->CastWeather(*plan.weather);
     if (plan.suppress)
         return Empty(*stack);
+    if (kind.race && self == kPlayer && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
+    {
+        auto* owner = top.pPrevious->self.GetObject();
+        auto* player = PlayerCharacter::Get();
+        auto* target = frame.Argument(0);
+        if (owner && target && player && player->race)
+        {
+            // The two tracking scripts in the transferred ESS may still name the host's original race.
+            auto beast = Form(owner->GetVariable("::WerewolfBeastRace_var"));
+            if (!beast)
+                beast = Form(owner->GetVariable("::VampireLordRace_var"));
+            const auto requested = Form(target);
+            const auto race = calls->Race(plan.cause.line.character, beast, player->race->formID, requested);
+            if (race != requested)
+            {
+                auto* original = TESForm::GetById(race);
+                if (!original || original->formType != FormType::Race || original->IsDeleted())
+                    return Empty(*stack);
+                target->SetForm(original, apVm);
+                if (!target->GetObject())
+                    return Empty(*stack);
+            }
+        }
+    }
     if ((kind.place || kind.disable) && plan.cause.personal && view->local != view->host &&
         BSScript::IsFormHandle(caller) && BSScript::FormIdOfHandle(caller) == kVampireQuest)
     {
@@ -825,9 +871,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
-    if (kind.startsQuest && self && !call.bodyQuest)
-        calls->StartedQuest(self, plan.cause.personal);
+    // Start can synchronously deliver stage zero. Withdraw a provisional owner on a rejected start.
+    const bool starting = kind.startsQuest && self && !call.bodyQuest && plan.cause.personal;
+    if (starting)
+        calls->StartedQuest(self, true);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
+    if (starting && result != BSScript::CallResult::kInProgress &&
+        (result != BSScript::CallResult::kCompleted || stack->returnValue.type != BSScript::Variable::kBoolean ||
+         !stack->returnValue.data.b))
+        calls->StartedQuest(self, false);
     if (result == BSScript::CallResult::kCompleted || result == BSScript::CallResult::kInProgress)
     {
         if (plan.nextSeller)

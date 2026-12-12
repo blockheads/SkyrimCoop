@@ -115,6 +115,13 @@ enum class NativeTask : uint8_t
     Dress
 };
 
+struct ShapeChange
+{
+    ActorLife owner{};
+    uint32_t form{}, original{};
+    [[nodiscard]] uint32_t Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested);
+};
+
 struct NativeKind
 {
     NativeKind() = default;
@@ -126,7 +133,7 @@ struct NativeKind
     uint8_t target{};
     Award award{};
     bool method{}, startsQuest{}, relationship{};
-    bool place{}, disable{};
+    bool place{}, disable{}, race{};
 };
 
 struct ScriptGrant
@@ -154,7 +161,7 @@ struct NativeCall
     bool overrideWeather{}, accelerate{};
     std::optional<RewardSource> origin;
     bool preventRemoval{};
-    bool bodyQuest{};
+    bool bodyQuest{}, sharedQuest{};
 };
 
 struct NativePlan

@@ -296,6 +296,7 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
         place = Named(aName, "PlaceAtMe");
         disable = Named(aName, "Disable") || Named(aName, "DisableNoWait");
     }
+    race = Named(aType, "Actor") && Named(aName, "SetRace");
     startsQuest = Named(aType, "Quest") && Named(aName, "Start");
     relationship =
         Named(aType, "Actor") && (Named(aName, "GetRelationshipRank") || Named(aName, "SetRelationshipRank"));
@@ -367,7 +368,8 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
 {
     aCause = CurrentDeed(aView, aCause);
     NativePlan plan{aCall.kind.task, aCause};
-    if (plan.task == NativeTask::Story && aCause.personal && (aCall.kind.startsQuest || aCall.bodyQuest))
+    if (plan.task == NativeTask::Story && aCause.personal &&
+        (aCall.bodyQuest || (aCall.kind.startsQuest && !aCall.sharedQuest)))
         plan.task = NativeTask::Other;
     if (plan.task == NativeTask::Story)
     {
@@ -403,7 +405,7 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     }
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
     plan.suppress =
-        (aView.local != aView.host && !aCause.personal && !aCall.kind.utility) || (aCause.personal && !actor);
+        (aView.local != aView.host && !plan.cause.personal && !aCall.kind.utility) || (aCause.personal && !actor);
     plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
                                 plan.task == NativeTask::Training);
     // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.

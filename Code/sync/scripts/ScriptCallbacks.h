@@ -41,6 +41,7 @@ class ScriptCallbacks
     void CompleteItem(const DelayedScript& aJob, ScriptItemRun aRun);
     void Dress(const NativePlan& aPlan);
     void RememberSeller(uintptr_t aStack, PlayerId aSeller);
+    [[nodiscard]] uint32_t Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested);
     void StartedQuest(uint32_t aQuest, bool aPersonal);
     [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
     [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, BodyAction aAction);
@@ -67,10 +68,13 @@ class ScriptCallbacks
         ScriptCause cause;
         PlayerId seller{};
     };
+    [[nodiscard]] std::optional<ScriptCause> TakeTimer(uint64_t aHandle, UpdateEvent aEvent);
+    [[nodiscard]] bool OwnsQuest(uint64_t aHandle) const; // m_lock held
     std::map<uintptr_t, ScriptCause> m_queries;
     std::map<uintptr_t, StackState> m_stacks;
     std::map<uintptr_t, DelayedScript> m_jobs;
     std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
+    ShapeChange m_shift;
     std::set<uint32_t> m_bodyQuests;
     std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;

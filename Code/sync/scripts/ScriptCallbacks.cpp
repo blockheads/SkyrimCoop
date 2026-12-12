@@ -26,23 +26,25 @@ void ScriptCallbacks::Publish(ScriptView aView)
         Changed();
 }
 
+std::optional<ScriptCause> ScriptCallbacks::TakeTimer(uint64_t aHandle, UpdateEvent aEvent)
+{
+    if (aEvent == UpdateEvent::None)
+        return {};
+    const std::lock_guard lock(m_lock);
+    const auto it = m_timers.find({aHandle, aEvent});
+    if (it == m_timers.end())
+        return {};
+    auto cause = it->second.cause;
+    cause.timer = true;
+    if (it->second.once)
+        m_timers.erase(it);
+    return cause;
+}
+
 std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optional<ScriptCause> aParent)
 {
-    std::optional<ScriptCause> timer;
-    const auto event = UpdateFor(aEvent.name);
-    if (event != UpdateEvent::None)
-    {
-        // One delivery can fan out to multiple queries for the same handle.
-        std::lock_guard lock(m_lock);
-        const auto it = m_timers.find({aEvent.handle, event});
-        if (it != m_timers.end())
-        {
-            timer = it->second.cause;
-            timer->timer = true;
-            if (it->second.once)
-                m_timers.erase(it);
-        }
-    }
+    // One delivery can fan out to multiple queries for the same handle.
+    const auto timer = TakeTimer(aEvent.handle, UpdateFor(aEvent.name));
     if (BodyQuest(aEvent.handle))
     {
         // Synthetic inventory changes on the host are for the story aliases only.
@@ -50,6 +52,9 @@ std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optio
             return {};
         return LocalScript(*View(), aEvent.name);
     }
+    // The wearer is available only after the VM packs the event's arguments.
+    if ((aEvent.handle >> 32) == 0xffff && EquipmentEvent(aEvent.name))
+        return ScriptCause{View()->world};
     return DeliverScript(*View(), aEvent, aParent, timer);
 }
 
@@ -64,9 +69,13 @@ void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent
             actor = form;
             break;
         }
-    // A direct VM query (notably OnInit) need not pass through SendEvent.
-    const auto cause = BodyQuest(aSelf) ? LocalScript(*view, aName)
-                                        : MarkSetup(Invocation(*view, aParent, aSelf, actor), aName);
+    // The VM can queue a timer or lifecycle event without going through SendEvent.
+    if (!aParent)
+        aParent = TakeTimer(aSelf, UpdateFor(aName));
+    const bool local = BodyQuest(aSelf) || Named(aName, "OnPlayerLoadGame") ||
+                       (EquipmentEvent(aName) && !aArguments.empty() && aArguments.front() == 0x14);
+    const auto cause = local ? LocalScript(*view, aName)
+                             : MarkSetup(Invocation(*view, aParent, aSelf, actor), aName);
     std::lock_guard lock(m_lock);
     m_queries.insert_or_assign(aQuery, cause);
 }
@@ -124,8 +133,7 @@ ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller) con
         const auto it = m_stacks.find(aStack);
         if (it != m_stacks.end() && it->second.cause.personal)
             return {view, it->second.cause, it->second.seller};
-        const auto quest = static_cast<uint32_t>(aCaller);
-        if (!(aCaller >> 48) && (quest == kVampireQuest || quest == kWerewolfQuest || m_bodyQuests.contains(quest)))
+        if (OwnsQuest(aCaller))
             return {view, LocalScript(*view, {})};
         if (it != m_stacks.end())
             return {view, it->second.cause, it->second.seller};
@@ -227,6 +235,12 @@ void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t
     m_pending.push_back({op, actor->player, actor->body, target->second});
 }
 
+uint32_t ScriptCallbacks::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested)
+{
+    const std::lock_guard lock(m_lock);
+    return m_shift.Race(aOwner, aBeast, aCurrent, aRequested);
+}
+
 void ScriptCallbacks::StartedQuest(uint32_t aQuest, bool aPersonal)
 {
     if (!aQuest || aQuest >= 0xff000000)
@@ -240,13 +254,18 @@ void ScriptCallbacks::StartedQuest(uint32_t aQuest, bool aPersonal)
 
 bool ScriptCallbacks::BodyQuest(uint64_t aHandle) const
 {
+    const std::lock_guard lock(m_lock);
+    return OwnsQuest(aHandle);
+}
+
+bool ScriptCallbacks::OwnsQuest(uint64_t aHandle) const
+{
     // A form or alias contains the owning quest in the low word. An effect contains its actor.
     if (!aHandle || (aHandle >> 48))
         return false;
     const auto quest = static_cast<uint32_t>(aHandle);
     if (quest == kVampireQuest || quest == kWerewolfQuest)
         return true;
-    std::lock_guard lock(m_lock);
     return m_bodyQuests.contains(quest);
 }
 

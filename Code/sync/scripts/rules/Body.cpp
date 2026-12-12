@@ -22,11 +22,35 @@ bool ReceivesBody(const ScriptView& aView, const ScriptMember& aPlayer,
     if (aView.local != aView.host || aPlayer.travelling)
         return false;
     // Falion finishes the common cure. Feeding and a directed transformation follow the original life.
-    if (aAction == BodyAction::Cure && (aCause.line.quest == 0x5c625 || aCause.line.player == PlayerId{}))
+    if (aAction == BodyAction::Cure && (aCause.line.quest == kCureQuest || aCause.line.player == PlayerId{}))
         return !aCause.departed;
     if (aCause.line.player == PlayerId{})
         return !aCause.departed && aPlayer.player == aView.local;
     return aCause.line.player == aPlayer.player && aCause.line.character == aPlayer.body;
+}
+
+uint32_t ShapeChange::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested)
+{
+    if (!aBeast || aBeast >= 0xff000000 || !aCurrent || aCurrent >= 0xff000000)
+        return aRequested;
+    if (aRequested == aBeast && aCurrent != aBeast)
+        *this = {aOwner, aBeast, aCurrent};
+    // Until Skyrim has actually changed back, repeated requests must still give the same answer.
+    if (owner == aOwner && form == aBeast && aCurrent == aBeast && aRequested != aBeast)
+        return original;
+    return aRequested;
+}
+
+bool EquipmentEvent(std::string_view aName)
+{
+    return Named(aName, "OnEquipped") || Named(aName, "OnUnequipped");
+}
+
+bool DeliverEquipment(const ScriptView& aView, uint32_t aWearer)
+{
+    if (const auto* player = ScriptPlayer(aView, aWearer))
+        return player->player == aView.local;
+    return aView.local == aView.host;
 }
 
 bool BodyMethod(std::string_view aType)
