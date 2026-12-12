@@ -195,6 +195,11 @@ bool Installed()
     return s_session && s_session->InParty() && s_session->Playing()->Loading() == LoadResult::Loaded;
 }
 
+Conversation ConversationStatus()
+{
+    return s_session && s_session->Playing() ? s_session->Playing()->Conversations().Current() : Conversation{};
+}
+
 std::shared_ptr<const InventoryView> InventoryStatus()
 {
     return s_session && s_session->Playing() ? s_session->Playing()->Items().Status() : nullptr;

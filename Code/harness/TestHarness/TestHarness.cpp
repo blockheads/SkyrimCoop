@@ -17,6 +17,7 @@
 #include <TestHarness/GaitWatch.h>
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
+#include <TestHarness/Play/DialogueStatus.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/MountStatus.h>
@@ -347,6 +348,12 @@ Json Command(const Json& aRequest)
         return Error("not in the world yet");
     if (command == "sky")
         return ReadSky(aRequest.value("region", 0u));
+    if (command == "dialogue")
+        return DialogueStatus(s_frames);
+    if (command == "dialogue_trace")
+        return TakeDialogueTrace();
+    if (command == "force_greet")
+        return {{"ok", true}, {"started", ForceGreet(aRequest.value("actor", 0u))}};
     if (command == "save_folder")
         return {{"ok", true}, {"path", BGSSaveLoadManager::SaveFilePath("SkyrimCoop").parent_path().string()}};
     if (command == "save_records")
@@ -499,6 +506,7 @@ void Poll()
     }
     PollPairStatus();
     s_gait.Poll();
+    ObserveDialogue();
     EngineCalls::EndConsolePauses();
     if (!s_started)
     {

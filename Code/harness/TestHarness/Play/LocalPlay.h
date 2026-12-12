@@ -10,6 +10,7 @@
 
 namespace Coop
 {
+struct Conversation;
 struct InventoryView;
 struct CopyView;
 struct CombatLosses;
@@ -28,6 +29,7 @@ void BetweenFrames();
 void Disconnect();
 [[nodiscard]] bool Finish();
 [[nodiscard]] bool Connecting();
+[[nodiscard]] Conversation ConversationStatus();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
 struct PairProgress
