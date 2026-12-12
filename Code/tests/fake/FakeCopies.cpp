@@ -1,4 +1,4 @@
-#include <adapters/Actors/Retirement.h>
+#include <Actors/Retirement.h>
 #include <algorithm>
 #include <fake/FakeCopies.h>
 #include <utility>
@@ -48,15 +48,15 @@ namespace
 struct SpawnedActor
 {
     bool disabled{}, queued{}, deleted{};
-    bool IsTemporary() const
+    [[nodiscard]] bool IsTemporary() const
     {
         return true;
     }
-    bool IsDeleted() const
+    [[nodiscard]] bool IsDeleted() const
     {
         return deleted;
     }
-    bool IsDisabled() const
+    [[nodiscard]] bool IsDisabled() const
     {
         return disabled;
     }
