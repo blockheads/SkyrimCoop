@@ -211,12 +211,50 @@ TEST_CASE_METHOD(CrimeGames, "Resisting an arrest leaves the crime in force when
     CHECK(guest.law.costs.empty());
 }
 
+TEST_CASE("Only a guest carries stolen goods into a fine with an untouched evidence chest",
+          "[crime][req:features/crime:R2][req:party/party-payment:R1]")
+{
+    CrimeGames games({{Stolen(), 2}, {goldStack, 6}}, {{goldStack, 6}});
+    auto& home = games.home;
+    home.holders.untouched = evidenceChest.form;
+    home.holders.reading = true;
+    home.law.input->Paid({8, {}});
+    home.law.input->Confiscate({{}, {}, evidenceChest});
+    games.Frame();
+    REQUIRE(home.holders.untouched == evidenceChest.form);
+    REQUIRE(home.law.failed.empty());
+    REQUIRE(games.bags.CountStack(ben, Stolen()) == 2);
+    home.holders.reading = false;
+    SECTION("The first deposit opens the chest")
+    {
+        games.Frame();
+        CHECK(home.holders.untouched == 0);
+        CHECK(games.bags.CountStack(ben, Stolen()) == 0);
+        CHECK(games.guest.items.CountStack(Stolen()) == 0);
+        CHECK(home.holders.objects.at(evidenceChest.form).items.at(Stolen()) == 2);
+        CHECK(home.law.failed.empty());
+        games.Join();
+        CHECK(games.bags.CountStack(cy, Stolen()) == 0);
+    }
+    SECTION("A refused edit is counted once and leaves the original bag intact")
+    {
+        home.holders.refuse = true;
+        games.Frame();
+        CHECK(home.law.failed == std::vector<Quantity>{{Stolen(), 2}});
+        CHECK(games.bags.CountStack(ben, Stolen()) == 2);
+        CHECK(home.holders.objects.at(evidenceChest.form).items.empty());
+    }
+    CHECK(games.bags.CountItem(ana, kGold) == 2);
+    CHECK(games.bags.CountItem(ben, kGold) == 2);
+}
+
 TEST_CASE("The jail marker and release carry every player and only serving costs skill progress",
           "[travel][crime][dialogue][req:features/crime:R2][req:features/travel:R1]")
 {
     CrimeGames games({{Stolen(), 1}});
     games.Join();
     auto& home = games.home;
+    home.holders.untouched = evidenceChest.form;
     home.law.Report(111);
     home.menu.onSay = [&](const LineCause&) {
         home.law.input->Confiscate({{}, {}, evidenceChest});

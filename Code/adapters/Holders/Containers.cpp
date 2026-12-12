@@ -162,7 +162,8 @@ int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdi
     return count;
 }
 
-std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit)
+std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit,
+                                bool aPrepare)
 {
     if (!apRef || apRef == PlayerCharacter::Get() || apRef->formID != aTarget.form || apRef->IsDeleted() ||
         apRef->IsDisabled() || !apRef->baseForm || !apRef->GetContainer())
@@ -180,6 +181,17 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     if (!handle || (aTarget.handle && handle != aTarget.handle))
         return HolderRead{};
     Removal removal;
+    if (aPrepare && !apRef->FindContainerChanges())
+    {
+        // No host list need have crossed 16120. Let 16040 initialize the chest before counting.
+        const ItemMenuWatch::Change listed(apRef);
+        if (ReadingMenu())
+            return {};
+        if (!apRef->GetContainerChanges())
+            return HolderRead{};
+        if (ReadingMenu())
+            return {};
+    }
     if (!apEdit)
         return Inspect(*apRef, handle, nullptr, removal);
 
@@ -236,17 +248,17 @@ bool MovingPlayerStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem)
     return aFrom && aFrom == s_moving.from && aTo == s_moving.to && aItem == s_moving.item;
 }
 
-std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const HolderEdit* apEdit)
+std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const HolderEdit* apEdit, bool aPrepare)
 {
     if (!InWorld() || ReadingMenu())
         return {};
     // GiftMenu borrows lists too. It has no ItemMenuWatch rebuild, so edits wait for its close.
-    if (const auto* ui = UI::Get(); apEdit && ui && ui->GetMenuOpen("GiftMenu"))
+    if (const auto* ui = UI::Get(); (apEdit || aPrepare) && ui && ui->GetMenuOpen("GiftMenu"))
         return {};
     if (aTarget.copy)
     {
         const auto actor = m_actors.Resolve(*aTarget.copy);
-        return Visit(actor.Get(), aTarget, apEdit);
+        return Visit(actor.Get(), aTarget, apEdit, aPrepare);
     }
 
     uint32_t handle = aTarget.handle;
@@ -262,7 +274,7 @@ std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const 
     ENGINE_FUNCTION(resolve, 17201);
     TESObjectREFR* ref{};
     resolve(handle, ref);
-    auto result = Visit(ref, aTarget, apEdit);
+    auto result = Visit(ref, aTarget, apEdit, aPrepare);
     if (ref)
         ref->handleRefObject.DecRefHandle();
     return result;
@@ -271,6 +283,11 @@ std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const 
 std::optional<HolderRead> Containers::Read(const HolderTarget& aTarget)
 {
     return Access(aTarget, nullptr);
+}
+
+std::optional<HolderRead> Containers::PrepareDeposit(const HolderTarget& aTarget)
+{
+    return Access(aTarget, nullptr, true);
 }
 
 std::optional<HolderRead> Containers::Change(const HolderTarget& aTarget, const HolderEdit& aEdit)

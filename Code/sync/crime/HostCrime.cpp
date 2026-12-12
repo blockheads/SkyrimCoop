@@ -95,6 +95,8 @@ std::vector<SubjectId> HostCrime::Alarm(GameLoop, uint64_t aNow)
 void HostCrime::Returned(GameLoop, int32_t aCount)
 {
     auto& next = m_evidence.front();
+    if (!aCount)
+        m_port->FailedDeposit(next.destination, next.due);
     if (!aCount || aCount >= next.due.count)
         m_evidence.pop_front();
     else

@@ -20,10 +20,11 @@ class Containers final : public HolderPort
     std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override;
     void Notify(std::string_view aMessage) override;
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;
+    std::optional<HolderRead> PrepareDeposit(const HolderTarget& aTarget) override;
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override;
 
   private:
-    std::optional<HolderRead> Access(const HolderTarget& aTarget, const HolderEdit* apEdit);
+    std::optional<HolderRead> Access(const HolderTarget& aTarget, const HolderEdit* apEdit, bool aPrepare = false);
     ActorCopies& m_actors;
 };
 

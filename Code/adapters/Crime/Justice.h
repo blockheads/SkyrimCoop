@@ -25,6 +25,7 @@ class Justice final : public CrimePort
     void Caught(uint32_t aOpening) override;
     void LoseProgress(int32_t aBounty) override;
     bool Owned(SubjectId aObject) const override;
+    void FailedDeposit(const HolderTarget& aTarget, const Quantity& aDue) override;
     void Steal(const Theft& aDeed) override;
     void Pickpocket(ActorLife aPlayer, ActorLife aVictim) override;
     bool TryLock(ActorLife aPlayer, uint32_t aLock) override;
@@ -77,6 +78,7 @@ class Justice final : public CrimePort
     [[nodiscard]] ActorLife Body(const Actor* apActor, bool aPlayer) const;
     [[nodiscard]] bool Grudge(Actor* apWitness, Actor* apTarget) const;
     [[nodiscard]] FinePaid StopFighting(TESFaction* apFaction) const;
+    uint64_t m_failedDeposits{};
     Fighting& m_combat;
     bool (*m_canAct)();
     void (*m_serve)(Skills**, int32_t);

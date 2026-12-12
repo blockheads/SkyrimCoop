@@ -16,6 +16,7 @@ struct FakeHolders final : HolderPort
     // 16059 keeps a chest's leveled list and its entry even at zero.
     std::map<uint32_t, Bag> rolls;
     bool reading{}, refuse{}, pending{};
+    uint32_t untouched{};
     int reads{}, writes{}, generation{}, listed{};
     int32_t chunk{INT32_MAX};
     std::function<void()> beforeWrite, duringWrite;
@@ -49,13 +50,21 @@ struct FakeHolders final : HolderPort
         }
         return listed == generation;
     }
+    std::optional<HolderRead> PrepareDeposit(const HolderTarget& aTarget) override
+    {
+        if (!reading && aTarget.form == untouched && objects.contains(untouched) &&
+            objects.at(untouched).handle == aTarget.handle)
+            untouched = 0;
+        return Read(aTarget);
+    }
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override
     {
         ++reads;
         if (reading)
             return {};
         const auto row = objects.find(aTarget.form);
-        if (row == objects.end() || (aTarget.handle && aTarget.handle != row->second.handle))
+        if (aTarget.form == untouched || row == objects.end() ||
+            (aTarget.handle && aTarget.handle != row->second.handle))
             return HolderRead{};
         return Inspect(aTarget.form);
     }

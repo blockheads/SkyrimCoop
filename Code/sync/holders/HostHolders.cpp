@@ -162,7 +162,7 @@ std::optional<int32_t> HostHolders::Deposit(GameLoop, const HolderTarget& aTarge
 {
     if (!m_pPort || aCount <= 0)
         return 0;
-    auto before = m_pPort->Read(aTarget);
+    auto before = m_pPort->PrepareDeposit(aTarget);
     if (!before)
         return {};
     aItem.worn = aItem.wornLeft = false;

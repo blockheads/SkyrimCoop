@@ -6,6 +6,7 @@
 #include <VersionDb.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Crime/Justice.h>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -164,6 +165,12 @@ uintptr_t Justice::Seize(ExtraContainerChanges::Data* apItems, TESObjectREFR* ap
             return 0;
     }
     return apItems ? apReal(apItems, apFrom, apTo, apOwner, aAll, aShow) : 0;
+}
+
+void Justice::FailedDeposit(const HolderTarget& aTarget, const Quantity& aDue)
+{
+    spdlog::warn("Evidence deposit failed #{} for {} x {:X} into {:X}", ++m_failedDeposits, aDue.count,
+                 static_cast<uint64_t>(aDue.item.base), aTarget.form);
 }
 
 bool Justice::Sentence(int32_t aBounty) const

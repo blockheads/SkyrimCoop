@@ -84,6 +84,11 @@ struct FakeJustice final : CrimePort
     {
         return true;
     }
+    std::vector<Quantity> failed;
+    void FailedDeposit(const HolderTarget&, const Quantity& aDue) override
+    {
+        failed.push_back(aDue);
+    }
     void Steal(const Theft& aDeed) override
     {
         thefts.push_back(aDeed);
