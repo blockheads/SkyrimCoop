@@ -1,0 +1,288 @@
+#include <AI/AIProcess.h>
+#include <AI/Movement/PlayerControls.h>
+#include <Animation/GraphReference.h>
+#include <BSAnimationGraphManager.h>
+#include <Camera/PlayerCamera.h>
+#include <Forms/TESObjectCELL.h>
+#include <Havok/bhkCharacterController.h>
+#include <Misc/MiddleProcess.h>
+#include <Utils.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Pairs/Pairs.h>
+#include <algorithm>
+#include <vector>
+
+namespace Coop::Native
+{
+void Pairs::Publish(WorldId aWorld, uint64_t aTick, std::span<const PairBinding> aActors)
+{
+    std::map<SubjectId, Entry> next;
+    for (const auto& binding : aActors)
+    {
+        const auto& key = binding.key;
+        if (key.world != aWorld || !key.registration || !key.model || !key.graph || key.body.life == LifeId{} ||
+            key.body.actor == SubjectId{} || (!binding.copy && !binding.player && !binding.handle))
+            continue;
+        const auto ref = binding.copy ? m_copies.Resolve(key) : Reference(ActorSource{key.body, key.form, binding.handle});
+        auto* actor = ref.Get();
+        if (!actor || actor->formID != key.form || actor->IsDeleted())
+            continue;
+        Entry row{binding, actor, actor->GetNiNode()};
+        row.binding.handle = actor->GetHandle().handle.iBits;
+        row.graph = actor->GraphKey(0, &row.manager);
+        if (row.model && row.graph && row.binding.handle != *TESObjectREFR::GetNullHandle())
+            next.emplace(key.body.actor, row);
+    }
+
+    std::lock_guard guard(m_lock);
+    m_tick = aTick;
+    for (auto& [id, row] : next)
+    {
+        const auto it = m_actors.find(id);
+        if (it == m_actors.end())
+            continue;
+        const auto& old = it->second;
+        if (old.binding.key != row.binding.key || old.binding.handle != row.binding.handle ||
+            old.binding.copy != row.binding.copy || old.binding.player != row.binding.player ||
+            old.identity != row.identity || old.model != row.model || old.manager != row.manager || old.graph != row.graph)
+            continue;
+        row = old;
+        // PairEnd may precede KillActor in the same native update. After it only accepted jobs survive.
+        if (row.scene)
+        {
+            row.scene->starting = false;
+            row.scene->finishing = false;
+        }
+    }
+    m_actors.swap(next);
+}
+
+void Pairs::Forget(const void* apManager)
+{
+    std::lock_guard guard(m_lock);
+    std::erase_if(m_actors, [apManager](const auto& aRow) { return aRow.second.manager == apManager; });
+}
+
+void Pairs::Clear()
+{
+    std::vector<CancelKill> cancelled;
+    {
+        std::lock_guard guard(m_lock);
+        m_actors.clear();
+        for (auto& [address, job] : m_jobs)
+        {
+            if (!job.cancelled)
+                cancelled.push_back({job.queued.instance.actors.victim.world, job.queued.task});
+            // Consume this exact node on dispatch even if its handle names a new life after load.
+            job.cancelled = true;
+        }
+    }
+    for (const auto& event : cancelled)
+        m_events.cancelled(event);
+}
+
+uint64_t Pairs::Tick() const
+{
+    std::lock_guard guard(m_lock);
+    return m_tick;
+}
+
+std::optional<Pairs::Entry> Pairs::Read(ActorLife aBody) const
+{
+    std::lock_guard guard(m_lock);
+    const auto it = m_actors.find(aBody.actor);
+    if (it != m_actors.end() && it->second.binding.key.body == aBody)
+        return it->second;
+    return {};
+}
+
+std::optional<Pairs::Entry> Pairs::Read(const ActorKey& aKey) const
+{
+    auto row = Read(aKey.body);
+    if (row && row->binding.key == aKey)
+        return row;
+    return {};
+}
+
+std::optional<Pairs::Entry> Pairs::Identify(const Actor* apActor) const
+{
+    if (!apActor)
+        return {};
+    std::optional<Entry> found;
+    {
+        std::lock_guard guard(m_lock);
+        for (const auto& [id, row] : m_actors)
+            if (row.identity == apActor && row.binding.key.form == apActor->formID)
+            {
+                found = row;
+                break;
+            }
+    }
+    if (found && found->binding.handle != apActor->GetHandle().handle.iBits)
+        return {};
+    return found;
+}
+
+bool Pairs::Current(const Entry& aEntry, Actor* apActor) const
+{
+    if (!apActor || apActor != aEntry.identity || !apActor->parentCell || apActor->IsDeleted() ||
+        apActor->GetNiNode() != aEntry.model || apActor->GetHandle().handle.iBits != aEntry.binding.handle)
+        return false;
+    const void* manager{};
+    if (apActor->GraphKey(0, &manager) != aEntry.graph || manager != aEntry.manager)
+        return false;
+    const auto now = Read(aEntry.binding.key);
+    return now && now->identity == apActor && now->model == aEntry.model && now->graph == aEntry.graph &&
+           now->manager == manager && now->binding.handle == aEntry.binding.handle;
+}
+
+Location Pairs::Position(const Actor& aActor)
+{
+    const auto* process = aActor.currentProcess;
+    const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr;
+    const auto& p = aActor.position;
+    return {aActor.parentCell ? SubjectId{aActor.parentCell->formID} : SubjectId{},
+            p.x, p.y, p.z, aActor.rotation.z, aActor.rotation.x,
+            controller && controller->state == bhkCharacterController::kOnGround,
+            aActor.CapsuleCollides(), aActor.LiesInRagdoll()};
+}
+
+void Pairs::Place(Actor& aActor, const Location& aPlace)
+{
+    ENGINE_FUNCTION(pitch, 19787);
+    ENGINE_FUNCTION(yaw, 19789);
+    pitch(&aActor, aPlace.pitch);
+    yaw(&aActor, aPlace.yaw);
+    aActor.SetPosition(NiPoint3(glm::vec3(aPlace.x, aPlace.y, aPlace.z)), true);
+}
+
+std::optional<PairEligibility> Pairs::Eligibility(ActorLife aBody) const
+{
+    const auto row = Read(aBody);
+    if (!row)
+        return {};
+    const auto& binding = row->binding;
+    const Reference ref(binding.handle, row->identity, binding.key.form);
+    auto* actor = ref.Get();
+    if (!Current(*row, actor))
+        return {};
+    return Facts(*row, *actor);
+}
+
+PairEligibility Pairs::Facts(const Entry& aEntry, const Actor& aActor)
+{
+    const auto& binding = aEntry.binding;
+    return {binding.key, binding.player, binding.copy, aActor.IsDead(),
+            (aActor.flags1 & Actor::kProcessMe) != 0, aActor.IsPlayerSummon()};
+}
+
+bool Pairs::Ready(const Entry& aEntry, Actor& aActor, const std::string& aEvent) const
+{
+    if (aEvent.empty() || aEvent.find('\0') != std::string::npos || !aActor.currentProcess ||
+        !EngineVirtual(aActor.animationGraphHolder).IsReady())
+        return false;
+
+    // Repeat the read-only clip lookup from 32782, without adding a participant.
+    return WithGraphReference<BSAnimationGraphManager>(
+        [&](auto** out) { return EngineVirtual(aActor.animationGraphHolder).GetBSAnimationGraph(out); },
+        [&](auto* manager) {
+            if (manager != aEntry.manager)
+                return false;
+            ENGINE_FUNCTION(find, 32818);
+            ENGINE_FUNCTION(release, 68175);
+            const BSFixedString event(aEvent.c_str());
+            SynchronizedClips clips;
+            SynchronizedClipQuery query{&event, &clips};
+            auto* input = &query;
+            find(manager, &input);
+            const bool found = clips.data && clips.size && clips.data[0].generator;
+            if (clips.data)
+                release(&clips);
+            return found;
+        });
+}
+
+std::optional<PairActor> Pairs::ObserveActor(ActorLife aBody, const std::string& aEvent) const
+{
+    const auto row = Read(aBody);
+    if (!row)
+        return {};
+    const auto& key = row->binding.key;
+    const Reference ref(row->binding.handle, row->identity, key.form);
+    auto* actor = ref.Get();
+    if (!Current(*row, actor))
+        return {};
+    PairActor seen{key, Position(*actor)};
+    seen.dead = actor->IsDead();
+    seen.knockedDown = actor->actorState.IsKnockedDown();
+    seen.ragdoll = actor->IsInRagdollState();
+    seen.killFlag = actor->IsInKillMove();
+    seen.random = actor->GetGraphRandom();
+    if (actor == PlayerCharacter::Get())
+    {
+        if (const auto* controls = BSInputEnableManager::Get())
+            seen.controls = controls->enabledControls;
+        if (const auto* camera = PlayerCamera::Get(); camera && camera->state)
+            seen.camera = camera->state->id;
+    }
+    seen.instance = Membership(*row, *actor);
+    if (!seen.instance && !seen.dead && !seen.killFlag)
+        seen.hasClip = Ready(*row, *actor, aEvent);
+    const auto latest = Read(key);
+    if (!latest)
+        return {};
+    seen.clipDeath = latest->clipDeath;
+    const auto& swing = latest->swing;
+    seen.swing = swing.admitted && Read(swing.target) ? swing.id : 0;
+    seen.hit = swing.hit;
+    return seen;
+}
+
+PairObservation Pairs::Observe(const Attack& aAttack) const
+{
+    return {ObserveActor(aAttack.attacker, aAttack.selection.lead),
+            ObserveActor(aAttack.victim, aAttack.selection.partner), Tick()};
+}
+
+void Pairs::AllowClipDeath(const ActorKey& aVictim, bool aAllow)
+{
+    std::lock_guard guard(m_lock);
+    const auto it = m_actors.find(aVictim.body.actor);
+    if (it != m_actors.end() && it->second.binding.key == aVictim)
+        it->second.clipDeath = aAllow;
+}
+
+bool Pairs::ClipDeathAllowed(const ActorKey& aKey) const
+{
+    const auto row = Read(aKey);
+    return row && row->clipDeath;
+}
+
+void Pairs::SetGraphRandom(const ActorKey& aActor, uint32_t aRandom)
+{
+    const auto row = Read(aActor);
+    if (!row)
+        return;
+    const Reference ref(row->binding.handle, row->identity, aActor.form);
+    auto* actor = ref.Get();
+    if (!Current(*row, actor) || actor->InPair())
+        return;
+    {
+        std::lock_guard guard(m_lock);
+        const auto it = m_actors.find(aActor.body.actor);
+        if (it == m_actors.end() || it->second.binding.key != aActor)
+            return;
+        it->second.seeded = true;
+    }
+    actor->SetGraphRandom(aRandom);
+}
+
+bool Pairs::Protected(TESObjectREFR* apRef) const
+{
+    if (apRef && apRef->formType == Actor::Type)
+        if (const auto row = Identify(static_cast<Actor*>(apRef)))
+            return m_events.protect(row->binding.key.body);
+    return false;
+}
+} // namespace Coop::Native

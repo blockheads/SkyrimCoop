@@ -1,0 +1,264 @@
+#include <AI/AIProcess.h>
+#include <Animation/ActorMediator.h>
+#include <Animation/TESActionData.h>
+#include <Camera/PlayerCamera.h>
+#include <Forms/BGSAction.h>
+#include <Forms/TESIdleForm.h>
+#include <Forms/TESObjectCELL.h>
+#include <Misc/MiddleProcess.h>
+#include <ScopedSet.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Pairs/Pairs.h>
+#include <cstring>
+
+namespace Coop::Native
+{
+namespace
+{
+struct Selection
+{
+    TESActionData* data{};
+    ActorKey actor;
+    uint32_t random{};
+    uint32_t type{};
+    bool deferred{};
+};
+
+struct Grant
+{
+    TESActionData& data;
+    const PairAction& action;
+    const PairSweep& sweep;
+    const void* scene{};
+    InstanceId id{};
+};
+
+thread_local Selection* s_selection{};
+thread_local Grant* s_grant{};
+thread_local Grant* s_start{};
+thread_local Grant* s_layout{};
+} // namespace
+
+uint8_t Pairs::Action(ActorMediator* apMediator, TESActionData* apData, Engine::SignatureOf<38949>* apReal)
+{
+    Selection selection;
+    // 32803 performs the target's half through 41557 -> 38949 inside the grant.
+    if (!s_grant && apData && !(apData->someFlag & (BGSActionData::kTransitionNoAnimation | BGSActionData::kSkip)))
+    {
+        Actor* actor = *apData->actor;
+        if (const auto row = Identify(actor))
+            selection = {apData, row->binding.key, actor->GetGraphRandom(),
+                         apData->unkInput | (apData->someFlag ? 4U : 0U)};
+    }
+    const ScopedSet scope(s_selection, &selection);
+    const auto result = apReal(apMediator, apData);
+    return selection.deferred ? 0 : result;
+}
+
+int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<32803>* apReal)
+{
+    const ScopedSet scope(s_start, s_grant && &s_grant->data == apData ? s_grant : nullptr);
+    auto* pick = s_selection;
+    if (!s_start && pick && pick->data == apData && pick->deferred)
+        return 0;
+    if (!s_start && apData && pick && pick->data == apData && apData->action &&
+        apData->idleForm && apData->target && apData->target->formType == Actor::Type)
+    {
+        const auto* lead = apData->eventName.AsAscii();
+        const auto* partner = apData->targetEventName.AsAscii();
+        const auto attacker = Identify(*apData->actor);
+        const auto victim = Identify(static_cast<Actor*>(*apData->target));
+        if (lead && *lead && partner && *partner && attacker && victim && attacker->binding.key == pick->actor)
+        {
+            Attack attack{pick->actor.body, victim->binding.key.body, 0,
+                          {pick->type, apData->action->formID, apData->idleForm->formID, pick->random, lead, partner}};
+            Swing previous;
+            {
+                std::lock_guard guard(m_lock);
+                const auto it = m_actors.find(attack.attacker.actor);
+                if (it != m_actors.end() && it->second.binding.key == pick->actor)
+                {
+                    attack.swing = ++m_nextSwing;
+                    previous = it->second.swing;
+                    it->second.swing = {attack.swing, victim->binding.key};
+                }
+            }
+            if (attack.swing && m_events.select(attack, PairSource::Selection))
+            {
+                pick->deferred = true;
+                return 0;
+            }
+            std::lock_guard guard(m_lock);
+            const auto it = m_actors.find(attack.attacker.actor);
+            if (attack.swing && it != m_actors.end() && it->second.swing.id == attack.swing)
+                it->second.swing = previous;
+        }
+    }
+    return apReal(apManager, apData);
+}
+
+void Pairs::WindUp(const Attack& aAttack)
+{
+    // The refusal at 32803 already made 42350 retry without a target on the input frame.
+    // Admit that swing only. A late serial callback must never reopen it or start a second one.
+    std::lock_guard guard(m_lock);
+    const auto it = m_actors.find(aAttack.attacker.actor);
+    if (it != m_actors.end() && it->second.binding.key.body == aAttack.attacker &&
+        it->second.swing.id == aAttack.swing && it->second.swing.target.body == aAttack.victim)
+        it->second.swing.admitted = true;
+}
+
+void Pairs::Hit(Actor* apActor)
+{
+    const auto row = Identify(apActor);
+    if (!row || !row->swing.id || row->swing.hit)
+        return;
+    const auto& key = row->binding.key;
+    {
+        std::lock_guard guard(m_lock);
+        const auto it = m_actors.find(key.body.actor);
+        if (it == m_actors.end() || it->second.binding.key != key ||
+            it->second.swing.id != row->swing.id || it->second.swing.hit)
+            return;
+        it->second.swing.hit = true;
+    }
+    m_events.hit(key.body, row->swing.id);
+}
+
+bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep)
+{
+    const auto lead = Read(aAction.actors.attacker);
+    const auto partner = Read(aAction.actors.victim);
+    if (!lead || !partner || lead->identity == partner->identity)
+        return false;
+    const Reference first(lead->binding.handle, lead->identity, aAction.actors.attacker.form);
+    const Reference second(partner->binding.handle, partner->identity, aAction.actors.victim.form);
+    auto* actor = first.Get();
+    auto* target = second.Get();
+    const auto available = [&](const Entry& row, Actor* p) {
+        return Current(row, p) && !p->IsDead() && !p->actorState.IsKnockedDown() && !p->IsInRagdollState() &&
+               !p->InPair() && !p->IsInKillMove();
+    };
+    if (!available(*lead, actor) || !available(*partner, target) || !m_events.eligible(Facts(*lead, *actor)) ||
+        !m_events.eligible(Facts(*partner, *target)) || !Ready(*lead, *actor, aAction.lead) ||
+        !Ready(*partner, *target, aAction.partner))
+        return false;
+
+    auto* action = Cast<BGSAction>(TESForm::GetById(aAction.action));
+    auto* idle = Cast<TESIdleForm>(TESForm::GetById(aAction.idle));
+    auto* mediator = ActorMediator::Get();
+    if (!action || action->IsDeleted() || !idle || idle->IsDeleted() || !mediator)
+        return false;
+    const auto remember = [&](const Entry& row, Actor& body) {
+        const auto* middle = body.currentProcess ? body.currentProcess->middleProcess : nullptr;
+        const auto assigned = &body == target ? lead->binding.handle : *TESObjectREFR::GetNullHandle();
+        Recovery saved{body.killerHandle, assigned, middle && middle->deferredKill != 0};
+        if (&body == PlayerCharacter::Get())
+            if (const auto* camera = PlayerCamera::Get(); camera && camera->state)
+            {
+                saved.camera = camera->state->id == TESCameraState::kFirstPerson;
+                saved.target = camera->cameraTarget;
+            }
+        std::lock_guard guard(m_lock);
+        const auto it = m_actors.find(row.binding.key.body.actor);
+        if (it == m_actors.end() || it->second.binding.key != row.binding.key)
+            return false;
+        it->second.scene.reset();
+        it->second.recovery = saved;
+        return true;
+    };
+    if (!remember(*lead, *actor) || !remember(*partner, *target))
+        return false;
+
+    if (const auto& layout = aAction.layout)
+    {
+        if (layout->lead.cell != SubjectId{actor->parentCell->formID} ||
+            layout->partner.cell != SubjectId{target->parentCell->formID})
+            return false;
+        Place(*actor, layout->lead);
+        if (!available(*lead, actor) || !available(*partner, target))
+            return false;
+        Place(*target, layout->partner);
+    }
+    if (!available(*lead, actor) || !available(*partner, target) || action->IsDeleted() || idle->IsDeleted())
+        return false;
+
+    // 38953 runs 32803, the graph event and 39004 directly, using this exact pick.
+    TESActionData data(aAction.type, actor, action, target);
+    data.eventName.Set(aAction.lead.c_str());
+    data.targetEventName.Set(aAction.partner.c_str());
+    data.idleForm = idle;
+    data.someFlag = aAction.flag ? 1U : 0U;
+    Grant grant{data, aAction, aSweep};
+    const ScopedSet scope(s_grant, &grant);
+    ENGINE_FUNCTION(perform, 38953);
+    return perform(mediator, &data) != 0;
+}
+
+void Pairs::Participant(BGSSynchronizedAnimationInstance* apScene, uint32_t aHandle, const BSFixedString* apName)
+{
+    std::lock_guard guard(m_lock);
+    for (auto& [id, row] : m_actors)
+    {
+        if (row.binding.handle != aHandle)
+            continue;
+        // A successful foreign Add supersedes even a scene at the same address.
+        row.scene.reset();
+        auto* grant = s_start;
+        if (grant && (!grant->scene || grant->scene == apScene))
+        {
+            const auto& action = grant->action;
+            const auto& key = row.binding.key;
+            if ((apName == &grant->data.eventName && key == action.actors.attacker) ||
+                (apName == &grant->data.targetEventName && key == action.actors.victim))
+            {
+                if (!grant->scene)
+                {
+                    grant->scene = apScene;
+                    grant->id = InstanceId{++m_nextInstance};
+                }
+                NativeInstance instance{grant->id, action.actors, action.action, action.idle};
+                row.scene = Scene{apScene, {action.pair, instance}};
+                return;
+            }
+        }
+        row.seeded = false;
+        row.recovery.reset();
+        return;
+    }
+}
+
+bool Pairs::Layout(BGSSynchronizedAnimationInstance* apScene, Engine::SignatureOf<32792>* apReal)
+{
+    const ScopedSet scope(s_layout, s_start && s_start->scene == apScene ? s_start : nullptr);
+    return apReal(apScene);
+}
+
+bool Pairs::SweepClear(bhkCharacterController* apController, const void* apPoint, bool aClear)
+{
+    const auto* grant = s_layout;
+    if (!grant || !apPoint || aClear)
+        return aClear;
+    const auto& action = grant->action;
+    const auto lead = Read(action.actors.attacker);
+    const auto partner = Read(action.actors.victim);
+    if (!lead || !partner || !lead->scene || !partner->scene || lead->scene->ended || partner->scene->ended ||
+        lead->scene->pair.instance.id != grant->id || partner->scene->pair.instance.id != grant->id)
+        return false;
+    // The support can be either actor. The current layout only approves a partner destination.
+    auto* victim = static_cast<Actor*>(*grant->data.target);
+    if (*grant->data.actor != lead->identity || victim != partner->identity)
+        return false;
+    const auto* process = victim->currentProcess;
+    if (!process || !process->middleProcess ||
+        process->middleProcess->charController != apController)
+        return false;
+    auto mark = Position(*victim);
+    float point[3];
+    std::memcpy(point, apPoint, sizeof(point));
+    mark.x = point[0];
+    mark.y = point[1];
+    mark.z = point[2];
+    return grant->sweep.Clear({action.pair, action.actors, mark, aClear});
+}
+} // namespace Coop::Native
