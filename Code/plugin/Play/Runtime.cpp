@@ -221,6 +221,7 @@ void ConnectMagic()
          .guest = [] { return s_magic.Guest(); },
          .add = [](MagicTarget* apTarget, MagicTarget::AddTargetData& aData,
                    Engine::SignatureOf<34526>* apReal) { return s_magic.Add(apTarget, aData, apReal); },
+         .hitSpell = [](auto... args) { return s_magic.HitSpell(args...); },
          .copyPerks = [](const Actor* apActor) { return s_magic.CopyPerks(apActor); },
          .evaluate = [](auto... args) { s_magic.Evaluate(args...); },
          .visual = [](auto... args) { s_magic.Visual(args...); },
