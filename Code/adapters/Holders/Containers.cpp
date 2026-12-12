@@ -3,6 +3,7 @@
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESFaction.h>
 #include <Interface/ItemMenuWatch.h>
+#include <Interface/UI.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -234,6 +235,9 @@ bool MovingPlayerStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem)
 std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const HolderEdit* apEdit)
 {
     if (!InWorld() || ReadingMenu())
+        return {};
+    // GiftMenu borrows lists too. It has no ItemMenuWatch rebuild, so edits wait for its close.
+    if (const auto* ui = UI::Get(); apEdit && ui && ui->GetMenuOpen("GiftMenu"))
         return {};
     if (aTarget.copy)
     {

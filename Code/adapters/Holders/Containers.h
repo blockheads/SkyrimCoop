@@ -32,6 +32,13 @@ class Containers final : public HolderPort
 
 // On the menu thread. Only values leave the call. A matching but unsupported selection is consumed.
 [[nodiscard]] HolderInput OpenHolderMenu(uint32_t aHandle);
+struct TrainingBill
+{
+    HolderMenu trainer;
+    int32_t before{};
+};
+[[nodiscard]] std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget);
+[[nodiscard]] int32_t PaidGold(const TrainingBill& aBill, uint32_t aCost);
 [[nodiscard]] HolderInput SelectBarter(const FxDelegateArgs& aArgs);
 struct HolderSelection
 {

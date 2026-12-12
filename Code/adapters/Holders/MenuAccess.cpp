@@ -74,6 +74,25 @@ HolderInput OpenHolderMenu(uint32_t aHandle)
     return {{form, aHandle, TESObjectREFR::ActorIdByHandle(aHandle) == form}};
 }
 
+std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget)
+{
+    const auto* player = PlayerCharacter::Get();
+    const auto* ui = UI::Get();
+    if (!player || apPayer != player || !apTarget || apTarget == player || apTarget->formType != FormType::Character ||
+        !ui || !ui->GetMenuOpen("Training Menu"))
+        return {};
+    return TrainingBill{{apTarget->formID, apTarget->GetHandle().handle.iBits, true}, player->GetGoldAmount()};
+}
+
+int32_t PaidGold(const TrainingBill& aBill, uint32_t aCost)
+{
+    const auto* player = PlayerCharacter::Get();
+    if (!player || aCost > INT32_MAX || aBill.before < 0)
+        return 0;
+    const auto after = player->GetGoldAmount();
+    return after < 0 ? 0 : std::clamp(aBill.before - after, 0, static_cast<int32_t>(aCost));
+}
+
 HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase,
                                  ExtraDataList* apList, int32_t aCount, ITEM_REMOVE_REASON aReason)
 {
@@ -83,11 +102,15 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
         aReason == ITEM_REMOVE_REASON::kDropping || aReason == ITEM_REMOVE_REASON::kSelling)
         return {};
     if (MovingPlayerStack(apFrom->formID, apTo->formID, apBase->formID) ||
-        MovingAlias(apFrom->formID, apTo->formID, apBase->formID) || !ui || !ui->GetMenuOpen("ContainerMenu"))
+        MovingAlias(apFrom->formID, apTo->formID, apBase->formID) || !ui)
         return {};
     const bool store = apFrom == player;
     const auto* holder = store ? apTo : apFrom;
-    const auto handle = ContainerMenu::GetTargetRefHandle();
+    const bool gift = aReason == ITEM_REMOVE_REASON::kStoreInContainer && holder->formType == FormType::Character &&
+                      ui->GetMenuOpen("GiftMenu");
+    if (!gift && !ui->GetMenuOpen("ContainerMenu"))
+        return {};
+    const auto handle = gift ? holder->GetHandle().handle.iBits : ContainerMenu::GetTargetRefHandle();
     if (!handle || holder->GetHandle().handle.iBits != handle)
         return {};
 
@@ -100,7 +123,7 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kSteal) == HolderReason::Steal);
     static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kStoreInContainer) == HolderReason::Container);
     static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kStoreInTeammate) == HolderReason::Teammate);
-    const HolderAction action{store, static_cast<HolderReason>(aReason)};
+    const HolderAction action{store, static_cast<HolderReason>(aReason), gift};
     return {true, HolderInput{menu, HolderMove{action, std::move(*stack)}}};
 }
 } // namespace Coop::Native
