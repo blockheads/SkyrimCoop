@@ -35,6 +35,8 @@ class Dialogue
     Session& m_session;
     DialoguePort* m_pPort;
     Conversation m_current;
+    // Both this reader and HostOutput::NewAction's counter belong to Game::Live.
+    // A host load replaces both. Only the authenticated transport inbox survives.
     ActionId m_leaving{}, m_revision{};
     std::optional<NpcSpeech> m_subtitle;
     DialogueMenuState m_menu;

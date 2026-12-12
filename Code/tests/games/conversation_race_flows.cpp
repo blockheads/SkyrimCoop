@@ -1,5 +1,8 @@
+#include <Messages/ConversationMessages.h>
+#include <Wire/NotifyMessageFactory.h>
 #include <algorithm>
 #include <fake/ConversationGames.h>
+#include <fake/SaveGames.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -298,4 +301,72 @@ TEST_CASE("A disconnect closes the mirror even if its speaker just lost its hand
     host.Update();
     host.BetweenFrames();
     CHECK_FALSE(home.menu.reading.active);
+}
+
+TEST_CASE("A host load restarts conversation ordering on the same authenticated connection",
+          "[dialogue][dialogue-race][load][join][req:features/session:R3][req:features/dialogue:R1]")
+{
+    FakeConversation talk, mirror;
+    SaveGames games(nullptr, nullptr, &talk, &mirror);
+    const auto save = games.SaveNow();
+    games.Arrive();
+    auto& guest = games.guest;
+    const auto wire = guest.Bind(ana);
+    const auto ask = [&] {
+        games.host.Actors().Report(Dressed(guard));
+        games.Frame(8);
+        guest.Conversations().Vote({DialogueAction::Talk, second, guard});
+        games.Frame();
+    };
+    const auto deliver = [&](std::string& aCopy) {
+        ActionId revision{};
+        for (auto& packet : games.host.Outgoing())
+        {
+            Wire::Buffer::Reader in(packet.bytes);
+            WorldId stamp{};
+            Wire::Read(in, stamp);
+            const auto message = NotifyMessageFactory{}.Extract(in);
+            REQUIRE(message);
+            if (const auto* update = MessageAs<NotifyConversation>(*message))
+            {
+                revision = update->revision;
+                aCopy = packet.bytes;
+            }
+            wire.Receive(std::move(packet.bytes));
+        }
+        games.Frame(6);
+        return revision;
+    };
+    ask();
+    games.Frame(6);
+    REQUIRE(mirror.screen.open);
+    for (unsigned i = 0; i < 32; ++i)
+    {
+        guest.Conversations().Vote(MakeVote(guest.Conversations().Current(), second, DialogueAction::Highlight, i % 2));
+        games.Frame();
+    }
+    guest.Conversations().Vote(MakeVote(guest.Conversations().Current(), second, DialogueAction::Leave));
+    games.Frame();
+    std::string close;
+    const auto old = deliver(close);
+    REQUIRE(old != ActionId{});
+    REQUIRE_FALSE(mirror.screen.open);
+    REQUIRE(games.host.Load(rewindWorld, save));
+    games.Frame(24);
+    REQUIRE(guest.World() == rewindWorld);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    ask();
+    std::string open;
+    const auto fresh = deliver(open);
+    REQUIRE(fresh != ActionId{});
+    CHECK(fresh < old);
+    REQUIRE(mirror.screen.open);
+    wire.Receive(close);
+    games.Frame(5);
+    REQUIRE(mirror.drawn.size() == 2);
+    guest.Conversations().Vote(MakeVote(guest.Conversations().Current(), second, DialogueAction::Pick));
+    games.Frame(5);
+    REQUIRE(talk.picks.size() == 1);
+    CHECK(talk.picks.front().player == ben);
+    CHECK(mirror.answer == "Work?");
 }
