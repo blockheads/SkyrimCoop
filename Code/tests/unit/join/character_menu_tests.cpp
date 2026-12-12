@@ -22,6 +22,9 @@ TEST_CASE("Menu decisions apply only to the offered revision and visible source"
     auto wrong = pick;
     wrong.character->source = CharacterSourceRow::Local;
     CHECK(DecideMenuResponse(wrong, facts, false) == MenuResponse::Ignore);
+    auto unstamped = pick;
+    unstamped.revision.reset();
+    CHECK(DecideMenuResponse(unstamped, facts, false) == MenuResponse::Ignore);
     ++facts.revision;
     for (const auto& old : {pick, create, back})
         CHECK(DecideMenuResponse(old, facts, false) == MenuResponse::Ignore);

@@ -1,6 +1,8 @@
 #include <catch2/catch.hpp>
 #include <fake/FakeCharacterMenu.h>
 #include <join/CharacterMenu.h>
+#include <join/rules/Arrival.h>
+#include <join/rules/Picker.h>
 #include <utility>
 
 using namespace Coop;
@@ -143,6 +145,112 @@ TEST_CASE_METHOD(MenuFlow, "The guest selects an exact host, local or current pr
     Frame();
     CHECK(Panel().state == JoinState::Joined);
     CHECK_FALSE(Panel().visible);
+}
+
+TEST_CASE_METHOD(MenuFlow, "Two saves of one character enter with the exact progress the guest picked",
+                 "[join][pick][req:features/session:R2]")
+{
+    auto& local = port.profiles.front();
+    auto& current = *port.current.player;
+    current = local;
+    local.sheet->level = 12;
+    local.bag[StackKey{ItemId{15}}] = 90;
+    current.sheet->level = GENERATE(uint16_t{5}, uint16_t{12}, uint16_t{18});
+    Open();
+    const auto panel = Panel();
+    REQUIRE(panel.choices.size() == 4);
+    const bool currentFirst = current.sheet->level > local.sheet->level;
+    const auto row = GENERATE(1u, 2u);
+    const bool bringCurrent = (row == 1) == currentFirst;
+    const auto& expected = bringCurrent ? current : local;
+    const auto& choice = panel.choices.at(row);
+    REQUIRE(choice.character);
+    CHECK(choice.character->source == (bringCurrent ? CharacterSourceRow::Current : CharacterSourceRow::Local));
+    CHECK(choice.character->shown == DescribeCharacter(expected));
+    CHECK(panel.choices.at(1).source != panel.choices.at(2).source);
+
+    Press(row);
+    REQUIRE(port.sent.size() == 1);
+    const auto& selected = port.sent.front();
+    CHECK(selected.shown == choice.character->shown);
+    REQUIRE(selected.carried);
+    CHECK(selected.carried->sheet == *expected.sheet);
+    CHECK(selected.carried->bag == expected.bag);
+    CHECK(port.selected == 1);
+}
+
+TEST_CASE_METHOD(MenuFlow, "Only the copy last played in the destination resolves to the host's level",
+                 "[join][pick][req:features/session:R2]")
+{
+    const auto& label = catalogue.records.front();
+    auto saved = Traveler(label.id, label.name);
+    saved.lastWorld = catalogue.story;
+    saved.sheet->level = label.level;
+    auto& local = port.profiles.front();
+    auto& current = *port.current.player;
+    local = current = saved;
+    const bool sameStory = GENERATE(true, false);
+    auto& elsewhere = sameStory ? local : current;
+    elsewhere.lastWorld = StoryId{42};
+    elsewhere.sheet->level = 12;
+    (sameStory ? current : local).sheet->level = 2;
+    Open();
+    const auto panel = Panel();
+    REQUIRE(panel.choices.size() == 3);
+    REQUIRE(panel.choices.at(0).character);
+    REQUIRE(panel.choices.at(1).character);
+    CHECK(panel.choices.at(0).character->shown == DescribeCharacter(elsewhere));
+    CHECK(panel.choices.at(1).character->shown == label);
+    CHECK(panel.choices.at(1).character->source == CharacterSourceRow::Host);
+
+    const auto row = GENERATE(0u, 1u);
+    Press(row);
+    REQUIRE(port.sent.size() == 1);
+    const auto& pick = port.sent.front();
+    CHECK(pick.carried.has_value() == (row == 0));
+    const auto player = Identify(pick, account, current.body, {&saved, 1});
+    REQUIRE(player);
+    const auto preview = ResolveCharacter(*player, &saved, catalogue.story, {}, CharacterSource::Joining);
+    REQUIRE(preview);
+    CHECK(DescribeCharacter(*preview) == panel.choices.at(row).character->shown);
+    CHECK(DecidePick(catalogue, pick, player, preview) == PickStep::Enter);
+}
+
+TEST_CASE_METHOD(MenuFlow, "An identical import keeps a single current row despite a different actor or reward cursor",
+                 "[join][pick][req:features/session:R2]")
+{
+    auto& local = port.profiles.front();
+    port.current.player = local;
+    local.body.life = LifeId{7};
+    local.receivedThrough = 12;
+    Open();
+    const auto panel = Panel();
+    REQUIRE(panel.choices.size() == 3);
+    REQUIRE(panel.choices.at(1).character);
+    CHECK(panel.choices.at(1).character->source == CharacterSourceRow::Current);
+}
+
+TEST_CASE_METHOD(MenuFlow, "A replacement portable save invalidates the old click even at the same level",
+                 "[join][pick][req:features/session:R2]")
+{
+    auto& local = port.profiles.front();
+    port.current.player = local;
+    local.sheet->perkPoints = 2;
+    Open();
+    const auto before = Panel();
+    const auto pick = DecideJoinAction(before, before.revision, 1);
+    REQUIRE(pick.character);
+    REQUIRE(pick.character->source == CharacterSourceRow::Local);
+    local.sheet->perkPoints = 3;
+    port.offer->world = WorldId{10};
+    Frame();
+    REQUIRE(Panel().choices.at(1).character == pick.character);
+    menu.Respond(pick);
+    CHECK(port.sent.empty());
+    Press(1);
+    REQUIRE(port.sent.size() == 1);
+    REQUIRE(port.sent.front().carried);
+    CHECK(port.sent.front().carried->sheet.perkPoints == 3);
 }
 
 TEST_CASE_METHOD(MenuFlow, "A refreshed catalogue invalidates old decisions even when labels match",

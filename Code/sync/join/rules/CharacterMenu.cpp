@@ -60,7 +60,7 @@ MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFa
         return Ignore;
     if (aInput.action == JoinAction::Create)
         return aFacts.inGame && !aHasBackup ? BackUp : Create;
-    if (aInput.action == JoinAction::Choose && aInput.character &&
+    if (aInput.action == JoinAction::Choose && aInput.revision && aInput.character &&
         std::ranges::find(aFacts.rows, *aInput.character) != aFacts.rows.end())
         return Select;
     return Ignore;

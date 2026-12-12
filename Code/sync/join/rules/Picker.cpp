@@ -2,6 +2,7 @@
 #include <join/rules/Arrival.h>
 #include <join/rules/Picker.h>
 #include <join/rules/Talents.h>
+#include <utility>
 
 namespace Coop
 {
@@ -13,16 +14,37 @@ const Character* FindRecord(std::span<const Character> aRecords, CharacterId aId
     return it == aRecords.end() ? nullptr : &*it;
 }
 
-void Offer(std::vector<PickRow>& aRows, const Catalogue& aOffer, const Character& aRecord, CharacterSourceRow aSource)
+std::optional<PickRow> Preview(const Catalogue& aOffer, const Character& aRecord, CharacterSourceRow aSource)
 {
     auto label = DescribeCharacter(aRecord);
     if (!label)
-        return;
-    const auto existing = std::ranges::find_if(aRows, [&](const PickRow& aRow) { return aRow.shown.id == label->id; });
+        return {};
+    // Resolve against the original catalogue even if another import already replaced the host's row.
+    if (aRecord.lastWorld == aOffer.story)
+    {
+        const auto saved = std::ranges::find(aOffer.records, aRecord.id, &CharacterLabel::id);
+        if (saved != aOffer.records.end())
+            return PickRow{*saved, CharacterSourceRow::Host};
+    }
+    return PickRow{std::move(*label), aSource};
+}
+
+void Offer(std::vector<PickRow>& aRows, PickRow aRow, bool aKeepBoth = false)
+{
+    const auto existing =
+        std::ranges::find_if(aRows, [&](const PickRow& row) { return row.shown.id == aRow.shown.id; });
     if (existing == aRows.end())
-        aRows.push_back({std::move(*label), aSource});
-    else if (aRecord.lastWorld != aOffer.story || existing->source != CharacterSourceRow::Host)
-        *existing = {std::move(*label), aSource};
+        return aRows.push_back(std::move(aRow));
+    if (!aKeepBoth || *existing == aRow)
+    {
+        *existing = std::move(aRow);
+        return;
+    }
+
+    // Order the two playable versions by level. The portable one stays first on a tie.
+    if (aRow.shown.level > existing->shown.level)
+        std::swap(*existing, aRow);
+    aRows.insert(existing + 1, std::move(aRow));
 }
 } // namespace
 
@@ -40,12 +62,30 @@ std::vector<PickRow> Choices(const Catalogue& aOffer, std::span<const Character>
     rows.reserve(aOffer.records.size() + aLocal.size() + 2);
     for (const auto& label : aOffer.records)
         rows.push_back({label, CharacterSourceRow::Host});
+    const Character* portable{};
     for (const auto& record : aLocal)
-        Offer(rows, aOffer, record, CharacterSourceRow::Local);
+    {
+        auto row = Preview(aOffer, record, CharacterSourceRow::Local);
+        if (!row)
+            continue;
+        Offer(rows, std::move(*row));
+        if (apCurrent && record.id == apCurrent->id)
+            portable = &record;
+    }
     if (apCurrent)
-        Offer(rows, aOffer, *apCurrent, CharacterSourceRow::Current);
+    {
+        if (auto row = Preview(aOffer, *apCurrent, CharacterSourceRow::Current))
+        {
+            const bool different = portable && (portable->lastWorld != apCurrent->lastWorld ||
+                                                portable->sheet != apCurrent->sheet || portable->bag != apCurrent->bag);
+            Offer(rows, std::move(*row), different);
+        }
+    }
     if (apCreated)
-        Offer(rows, aOffer, *apCreated, CharacterSourceRow::Created);
+    {
+        if (auto row = Preview(aOffer, *apCreated, CharacterSourceRow::Created))
+            Offer(rows, std::move(*row));
+    }
     return rows;
 }
 
@@ -70,7 +110,7 @@ std::optional<Selection> Pick(const PickRow& aRow, const Catalogue& aOffer, std:
         record = FindRecord(aLocal, aRow.shown.id);
         break;
     }
-    if (!record || DescribeCharacter(*record) != aRow.shown)
+    if (!record || Preview(aOffer, *record, aRow.source) != aRow)
         return {};
     const auto& sheet = record->sheet;
     if (!sheet)
