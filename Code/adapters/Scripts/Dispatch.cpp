@@ -11,6 +11,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Quests/Story.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
 #include <adapters/Scripts/Rewards.h>
@@ -205,7 +206,7 @@ BSScript::CallResult Empty(BSScript::Stack& aStack)
 
 const ScriptCause* ActiveScript() noexcept
 {
-    return s_active ? &s_active->cause : nullptr;
+    return s_active ? &s_active->cause : ActiveStory();
 }
 
 void Dispatch::Initialize()
@@ -230,6 +231,8 @@ std::optional<ScriptCause> Dispatch::Parent(const ScriptCallbacks& aCalls) const
 {
     if (s_active && s_active->calls == &aCalls)
         return s_active->cause;
+    if (const auto* story = ActiveStory(); story && story->world == aCalls.View()->world)
+        return *story;
     if (const auto* line = ActiveLine(); line && !line->line.judging)
         return ScriptCause{aCalls.View()->world, line->line, line->stage};
     return {};
