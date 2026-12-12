@@ -18,7 +18,7 @@ struct AddChange : Detour<14607>
     {
         const auto result = Real(apForm, aFlags);
         if (s_refs.changed)
-            s_refs.changed(apForm, aFlags, bool(result & 0xFF));
+            s_refs.changed(apForm, aFlags, bool(result & 0xFF), _ReturnAddress());
         return result;
     }
 };
@@ -30,7 +30,7 @@ struct ForcedChange : Detour<14608>
     {
         const auto result = Real(apForm, aFlags);
         if (s_refs.changed)
-            s_refs.changed(apForm, aFlags, bool(result & 0xFF));
+            s_refs.changed(apForm, aFlags, bool(result & 0xFF), _ReturnAddress());
         return result;
     }
 };

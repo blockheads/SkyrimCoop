@@ -395,6 +395,7 @@ void PreparingLoad(bool aBeforeRevert)
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
+    AttachMap(false);
     s_heads.DetachJobs();
     s_senses.DetachJobs();
     s_magic.DetachJobs();
@@ -425,6 +426,7 @@ void ConnectHooks()
     ConnectMounts(s_riding);
     ConnectTime();
     ConnectTravel();
+    ConnectMaps();
     ConnectItems();
     ConnectObjects(s_actors, s_physics);
     ConnectQuests();
@@ -508,7 +510,8 @@ GamePorts Ports()
             .stealth = &s_senses,
             .tracking = &s_heads,
             .rewards = &s_scripts,
-            .quests = &QuestJournal(s_actors)};
+            .quests = &QuestJournal(s_actors),
+            .maps = &Maps()};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -524,6 +527,7 @@ void Attach(std::shared_ptr<GameInput> aInput)
     s_physics.Detach();
     DetachObjects();
     s_followers.Detach();
+    AttachMap(aInput != nullptr);
     if (aInput)
         s_followers.Attach();
     Hooks::WatchQuests(aInput != nullptr);

@@ -2,12 +2,14 @@
 #include <cstdint>
 #include <memory>
 
+struct TESForm;
 struct TESObjectREFR;
 
 namespace Coop
 {
 struct GameInput;
 struct InventoryPort;
+struct MapPort;
 struct TimePort;
 struct WorldPort;
 namespace Native
@@ -23,6 +25,10 @@ namespace Runtime
 [[nodiscard]] std::shared_ptr<GameInput> ActionInput();
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
+void ConnectMaps();
+void MapChanged(const TESForm* apForm, uint32_t aFlags, const void* apCaller);
+void AttachMap(bool aAttached);
+[[nodiscard]] MapPort& Maps();
 void ConnectItems();
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies);
 void DetachObjects();

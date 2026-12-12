@@ -235,11 +235,12 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
     static const auto& bodies = aBodies;
     Hooks::SetReferenceCallbacks({
         .changed =
-            [](const TESForm* apForm, uint32_t aFlags, bool aRecorded) {
+            [](const TESForm* apForm, uint32_t aFlags, bool aRecorded, const void* apCaller) {
                 if (aRecorded)
                     bodies.Change(apForm, aFlags);
                 QuestChange(apForm, aFlags);
                 Changed(apForm, aFlags);
+                MapChanged(apForm, aFlags, apCaller);
             },
         .removed = &Removed,
         .moved = &Moved,
