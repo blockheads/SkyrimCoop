@@ -1,16 +1,43 @@
 #pragma once
 #include <algorithm>
+#include <common/AliasArrayWalks.h>
 #include <map>
 #include <quests/QuestPort.h>
 #include <set>
 
 namespace Coop::Tests
 {
+// 12728 clears a stale entry and reads the array again, even after clearing the last one.
+struct StoredAliases
+{
+    struct Array
+    {
+        unsigned remaining{};
+    } entries;
+
+    bool freed{};
+    bool readAfterFree{};
+
+    void Load()
+    {
+        AliasArrayWalks<Array, StoredAliases> walks;
+        auto* after = walks.Visit(&entries, [&] {
+            --entries.remaining; // 12719
+            if (!walks.Defer(&entries, this) && !entries.remaining)
+                freed = true; // 12047
+            readAfterFree = freed; // 12728, before it releases the array's lock
+        });
+        if (after && !after->entries.remaining)
+            after->freed = true;
+    }
+};
+
 struct FakeQuests final : QuestPort
 {
     std::map<uint32_t, QuestRecord> records;
     std::map<uint32_t, uint16_t> privateFlags;
     std::set<uint32_t> unavailable, unloaded;
+    std::map<uint32_t, StoredAliases> stale;
     std::vector<std::pair<uint32_t, uint32_t>> released;
     std::vector<JournalNotice> log, notices;
     std::vector<std::pair<uint32_t, FinishNotice>> status;
@@ -61,7 +88,10 @@ struct FakeQuests final : QuestPort
             roles.push_back(aRole);
         if (aRole.role.kind == RoleKind::Location)
             return LocatedRole{{0, form}};
-        return LocatedRole{{form}, unloaded.erase(form) != 0};
+        const bool loading = unloaded.erase(form) != 0;
+        if (loading && stale.contains(form))
+            stale.at(form).Load();
+        return LocatedRole{{form}, loading};
     }
     void Release(uint32_t aQuest, uint32_t aHandle) override
     {

@@ -283,9 +283,16 @@ host, the guest reads it from the plugin, CR03 stops. Later a fill read from the
 pass over a reference whose stored changes still name an alias its quest no longer holds, the only one (crash
 2026-11-28-03-51-50: `10A7C2`, CR03 Animal Pelt Collection, as the guest joined).
 
-The plugin's hooks (`ReferenceHooks/AliasInstances.cpp`): while 12728 walks, 12047 removes the entry but keeps the
-emptied array (as in a save's load); after the walk, an array left empty is removed, under the list's lock, unless a
-save is loading.
+On Steam 1.7.104 the intercepts in `hooks/Intercepts/References.cpp` forward 12728 and 12047 to
+`adapters/World/LoadedAliases.cpp`. The adapter calls 12719 immediately on the walked array.
+Only the outermost walk of that array may release it. Once 12728 returns, the adapter takes the list
+lock and rechecks array identity, emptiness and the save-loading bit before removing type 136.
+Other arrays keep the original 12047 path, even during a nested load.
+
+The 1.7.104 read was rechecked on 2026-12-12 at 0x1401884a0 and 0x140172a00. The GameTests
+case `Loading a new quest target clears the last stale alias after the reader returns` loads an
+unattached guest reference. The separate `stale-alias-reference-loads` scenario uses real CR03
+and the harness's `quest_force_alias` and `demote_reference` commands.
 
 ## Updating a copy's appearance (2026-10-27)
 

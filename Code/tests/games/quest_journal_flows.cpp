@@ -336,6 +336,23 @@ TEST_CASE_METHOD(JournalGames, "An NPC alias shows its target without adding its
     CHECK(remote.objects.at(merchant.form).items.at(item) == 1);
 }
 
+TEST_CASE_METHOD(JournalGames, "Loading a new quest target clears the last stale alias after the reader returns",
+                 "[world][quests][alias-walks][req:features/world:E11][req:party/the-partys:R1]")
+{
+    Frame();
+    constexpr uint32_t ref = 0x10a7c2;
+    away.unloaded.insert(ref);
+    auto& list = away.stale[ref];
+    list.entries.remaining = 1;
+    home.records[radiant] = {radiant, 1, 10, {10}, {}, {{3, RoleKind::Reference, {ref}, {}, 0x3c}}};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    REQUIRE(guest.JournalInput()->Role(radiant, 3) == RoleAddress{ref});
+    CHECK_FALSE(list.readAfterFree);
+    CHECK(list.entries.remaining == 0);
+    CHECK(list.freed);
+}
+
 TEST_CASE_METHOD(JournalGames, "Two markers release one remote promotion only after the last role clears",
                  "[world][quests][actor-alias][req:party/the-partys:R1]")
 {

@@ -33,6 +33,8 @@ Engine::SignatureOf<19796> PressReference;
 
 struct ReferenceCallbacks
 {
+    void (*finishAliases)(ExtraAliasInstanceArray*, void*, Engine::SignatureOf<12728>*);
+    bool (*removeAlias)(ExtraDataList*, void*);
     void (*changed)(const TESForm*, uint32_t, bool);
     void (*removed)(uint32_t, uint32_t);
     void (*moved)(TESObjectREFR*, char);

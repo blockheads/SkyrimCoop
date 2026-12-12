@@ -39,6 +39,7 @@
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/MountStatus.h>
 #include <TestHarness/Play/PairStatus.h>
+#include <TestHarness/Play/QuestFixtures.h>
 #include <TestHarness/Play/QuestStatus.h>
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/SpatialStatus.h>
@@ -569,6 +570,8 @@ Json Command(const Json& aRequest)
     }
     if (command == "death_status")
         return DeathStatus();
+    if (auto reply = QuestFixture(command, aRequest))
+        return std::move(*reply);
     if (command == "quest_status")
         return QuestStatus(aRequest);
     if (command == "pair_status")

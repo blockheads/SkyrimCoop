@@ -23,6 +23,7 @@
 #include <adapters/Saves/Progress.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/World/GlobalForms.h>
+#include <adapters/World/LoadedAliases.h>
 #include <adapters/World/WorldRefs.h>
 #include <animation/ClipHolds.h>
 #include <game/GameInput.h>
@@ -359,6 +360,8 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
     });
     static const auto& bodies = aBodies;
     Hooks::SetReferenceCallbacks({
+        .finishAliases = &Native::FinishAliases,
+        .removeAlias = &Native::RemoveLoadedAlias,
         .changed =
             [](const TESForm* apForm, uint32_t aFlags, bool aRecorded) {
                 if (aRecorded)

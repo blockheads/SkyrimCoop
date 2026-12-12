@@ -11,6 +11,25 @@ namespace
 {
 ReferenceCallbacks s_refs{};
 
+struct FinishAliases : Detour<12728>
+{
+    static void Hook(ExtraAliasInstanceArray* apArray, void* apRef)
+    {
+        if (s_refs.finishAliases)
+            return s_refs.finishAliases(apArray, apRef, Real);
+        Real(apArray, apRef);
+    }
+};
+
+struct RemoveAlias : Detour<12047>
+{
+    static void Hook(ExtraDataList* apList, void* apAlias)
+    {
+        if (!s_refs.removeAlias || !s_refs.removeAlias(apList, apAlias))
+            Real(apList, apAlias);
+    }
+};
+
 struct AddChange : Detour<14607>
 {
     static constexpr bool kRecorded = false;
@@ -94,6 +113,8 @@ struct Created : Detour<13723>
 };
 
 Initializer s_referenceHooks([] {
+    Install<FinishAliases>();
+    Install<RemoveAlias>();
     Install<AddChange>();
     Install<ForcedChange>();
     Install<RemoveFlags>();
