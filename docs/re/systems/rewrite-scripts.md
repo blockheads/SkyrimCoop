@@ -25,6 +25,36 @@
   to the call. The comparison site is CodeTasklet 105220. 53954 and 53955 publish delayed jobs.
   A cast runs later in 55744, with its own copy of the cause.
 
+## The picker's statistics
+
+In the installed scripts, `TIF__00036A32.Fragment_0` calls `FavorDialogueScript.Persuade`
+(lines 53–64). After Speech XP it increments Persuasions. Bribes and Intimidations must
+both be nonzero for achievement 28. [Console observations](console.md) identify a separate
+misc-stat table in each game. `Game.psc` and the [native inventory](../papyrus_natives.tsv)
+give the signatures. Skyrim and DLC script calls use achievement IDs 1 through 75.
+
+Only Skyrim's static `Game.QueryStat`, `IncrementStat` and `AddAchievement` with matching
+signatures qualify. The guest checks the local binding again. Host picks, causeless host
+calls and local personal scripts keep Skyrim's own implementation. A guest deed waits
+through 104851 on the host. The guest queues the typed operation via `DispatchStaticCall`
+under its own player cause. Even a void increment finishes before the next query from
+that stack. See [the VM evidence](papyrus-guest-scripts.md) for 104651, 104853 and 104807.
+
+The host accepts one answer from that guest for that actor life and ticket. It resumes
+only the original live stack. Departure, refusal or five seconds without a reply give
+zero for a query and no value for a void call. Replacement discards the old wait. At
+most 32 waits are outstanding. The save gate includes these waits because Skyrim has
+no functor to restore them. A successful increment returns just the owner's
+[global 0](player-save-state.md) for the host's character record. An unreadable block
+leaves the previous value and raises a bounded warning. A late native may still run
+after timeout. Its change then relies on subsequent character publication. These
+operations never enter the party reward history.
+
+Check `[player-stats]` in UnitTests, HostAuthorityTests and GameTests, then
+`dialogue-picker-gets-speech-experience` on 1.7.104. The guest log records completion
+of the native call. It cannot establish a Steam unlock. This rewrite has no live
+measurement here.
+
 ## Payment and screens
 
 * RemoveItem 56218 allocates 0x30 bytes. At 0x140a483ed–0x140a4841a it fills the stack (+0xc),

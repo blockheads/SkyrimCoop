@@ -866,17 +866,20 @@ def scenario_natives_reach_matches_ida(ctx):
         raise ctx.failure(f"[host] {len(differ)} global natives read otherwise than IDA: " + "; ".join(differ))
 
 def scenario_dialogue_picker_gets_speech_experience(ctx):
-    """A persuade's Speech experience is the picker's: the host's game says every line and runs its script for the
-    player who picked it (party-model.md, rule 2), and the Game.AdvanceSkill in it runs on that player's game. The
-    client talks to Ungrien's copy, asks about the Black-Briars and persuades him (FavorDialogueScript.Persuade; the
-    host's list, judged for the host's Speech, set to 30): the client's Speech gains experience, the host's does
-    not. The persuade sizes it from Game.GetPlayer().GetAv("Speechcraft"), the client's character on the host, which
-    carries the client's Speech (45). Its Game.QueryStat asks the client's game, whose bribes and intimidations are
-    counted (the host's are not): the achievement it then gives goes to the client's game. Then the host persuades
-    another Ungrien itself (his topic is gone once he is persuaded): its own Speech gains it, the client's not."""
+    """Only the picker gains Speech XP and one Persuasion from Ungrien's Black-Briar dialogue.
+    The guest has 45 Speech and the host 30. FavorDialogueScript.Persuade sizes the XP from the
+    picker's Speech on the host. Only the guest has both Bribes and Intimidations, so its two
+    QueryStat results should lead to Game.AddAchievement(28) on the guest. Observe the VM call
+    without assuming Steam grants an unlock. The host then persuades a fresh Ungrien."""
     speech = {name: ctx.skill(name, SPEECH_SKILL)[0] for name in ("", "client")}
-    stats = {name: {stat: ctx.misc_stat(name, stat) for stat in PERSUADE_ACHIEVEMENT_STATS} for name in ("", "client")}
+    names = (*PERSUADE_ACHIEVEMENT_STATS, "Persuasions")
+    stats = {name: {stat: ctx.misc_stat(name, stat) for stat in names} for name in ("", "client")}
     npc, _, copy = ctx.spawn_host_npc(UNGRIEN, restrained=True)
+
+    def achievements(mark):
+        return [line for line in ctx.log_trail("client", mark)[0]
+                if "Guest VM completed Game.AddAchievement(28)" in line["text"]]
+
     def persuade(name, talk_to):
         other = "client" if name == "" else ""
         ctx.place_before(name, talk_to, 110)
@@ -886,8 +889,11 @@ def scenario_dialogue_picker_gets_speech_experience(ctx):
         ctx.pick_with_keys(name, UNGRIEN_TOPIC)
         ctx.wait_for(f"[{name or 'host'}] its menu lists the persuade", lambda: ctx.lists_topic(name, UNGRIEN_PERSUADE_TOPIC), 30)
         before = {player: ctx.skill(player, SPEECH_SKILL) for player in ("", "client")}
+        counts = {player: ctx.misc_stat(player, "Persuasions") for player in before}
         ctx.pick_with_keys(name, UNGRIEN_PERSUADE_TOPIC)
         ctx.wait_for(f"[{name or 'host'}] its Speech gains the persuade's experience", lambda: ctx.skill(name, SPEECH_SKILL) > before[name], 30)
+        ctx.wait_for(f"[{name or 'host'}] its Persuasions increases by one",
+                     lambda: ctx.misc_stat(name, "Persuasions") == counts[name] + 1, 10)
         frame = ctx.game_frame("")
         def other_unchanged():
             if ctx.skill(other, SPEECH_SKILL) != before[other]:
@@ -895,6 +901,11 @@ def scenario_dialogue_picker_gets_speech_experience(ctx):
                                   f"{before[other]} -> {ctx.skill(other, SPEECH_SKILL)}")
             return ctx.game_frame("") > frame + 120
         ctx.wait_for(f"[{other or 'host'}] its Speech stays as it was", other_unchanged, 10)
+        for player in before:
+            actual = ctx.misc_stat(player, "Persuasions")
+            if actual != counts[player] + (player == name):
+                raise ctx.failure(f"[{player or 'host'}] wrong Persuasions after {name or 'host'} picked it, "
+                                  f"{counts[player]} -> {actual}")
         ctx.close_dialogues()
     try:
         ctx.console_on("", "player.setav speechcraft 30")
@@ -908,15 +919,17 @@ def scenario_dialogue_picker_gets_speech_experience(ctx):
         ctx.place_before("", npc, 800, 90)
         _, since = ctx.log_trail("client")
         persuade("client", copy)
-        ctx.wait_for("[client] the persuade's achievement runs here: its QueryStat answered for the client",
-                 lambda: ctx.natives_run_for_host(since, "AddAchievement"), 10)
+        ctx.wait_for("[client] the guest's stats satisfy the persuade and its VM finishes AddAchievement",
+                     lambda: achievements(since), 10)
+        if len(achievements(since)) != 1:
+            raise ctx.failure("[client] the persuade ran AddAchievement more than once")
         ctx.remove_host_npc(npc)
         npc, _, copy = ctx.spawn_host_npc(UNGRIEN, restrained=True)
         ctx.place_before("client", copy, 800, 90)
         _, since = ctx.log_trail("client")
         persuade("", npc)
-        if achievements := ctx.natives_run_for_host(since, "AddAchievement"):
-            raise ctx.failure(f"[client] the host's own persuade gave the client's game an achievement: {achievements[0]}")
+        if unexpected := achievements(since):
+            raise ctx.failure(f"[client] the host's own persuade ran on the guest: {unexpected[0]}")
         ctx.hold()
     finally:
         ctx.close_dialogues()
