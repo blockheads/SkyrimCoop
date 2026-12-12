@@ -151,7 +151,7 @@ void Game::CaptureSave(Host& aHost)
         return;
     const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), !m_live->inventory.Settled(loop),
                                 m_ports.saves->CanSave()};
-    switch (DecideSave(boundary, batch->since, m_now))
+    switch (DecideSave(boundary, batch->since.value_or(m_now), m_now))
     {
     case SaveStep::Wait:
         visits.saving = SaveResult::Busy;

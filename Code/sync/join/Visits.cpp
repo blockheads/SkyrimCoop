@@ -114,7 +114,9 @@ void Visits::Transfer(uint64_t aNow)
     std::vector<PlayerId> expired;
     for (auto& [player, visitor] : visitors)
     {
-        if (Expired(visitor.since, aNow))
+        if (!visitor.since)
+            visitor.since = aNow;
+        if (Expired(*visitor.since, aNow))
         {
             expired.push_back(player);
             continue;
@@ -138,6 +140,8 @@ void Visits::Transfer(uint64_t aNow)
 void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
 {
     auto& batch = capture;
+    if (batch && !batch->since)
+        batch->since = aNow;
     for (const auto& result : aFiles)
     {
         if (!batch || saving != SaveResult::Writing || result.key != batch->key)
@@ -161,7 +165,7 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
             }
         }
     }
-    if (batch && Expired(batch->since, aNow))
+    if (batch && Expired(*batch->since, aNow))
         Abort(SaveResult::TimedOut, EntryPhase::TimedOut);
 }
 } // namespace Coop

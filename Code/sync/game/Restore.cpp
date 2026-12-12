@@ -99,12 +99,12 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
     auto& visits = m_live->host->visits;
     HostOutput out(m_live->session);
     const SaveKey key{World(), out.NewAction()};
-    Capture batch{key, m_now};
+    // The last update ran before Skyrim loaded. Start both waits on the first resumed update.
+    Capture batch{key};
     for (const auto& [player, _] : guests)
     {
         auto& visitor = visits.visitors[player];
         visitor.status = {key, EntryPhase::Waiting};
-        visitor.since = m_now;
         visitor.awaitingWorld = true;
         const auto returning = following->extract(player);
         if (returning.empty())

@@ -327,6 +327,7 @@ TEST_CASE_METHOD(AdmissionGames, "An ordinary host load takes one new snapshot a
     REQUIRE(host.Playing() == &game);
     CHECK(game.PlayingCharacter(friendId)->sheet == changed);
     CHECK(writer.saves == saves);
+    now += 180001;
     REQUIRE(host.ResumeHost(newWorld, *hostPlayer, existing ? &*saved : nullptr));
     REQUIRE(host.Callbacks());
     CHECK(host.Callbacks() != previous);

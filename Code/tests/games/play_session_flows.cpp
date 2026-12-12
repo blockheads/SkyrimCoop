@@ -81,6 +81,8 @@ TEST_CASE_METHOD(TransportGames, "A held host polls departures and stages the re
     CHECK(local.files.saves == 1);
     local.native.nextWorld = WorldId{42};
     local.native.archive.Replace({});
+    // Skyrim can spend longer than an entire arrival budget inside the native load.
+    now += 180001;
     Loaded(local);
     Step();
     REQUIRE(host.Hosting());
@@ -90,7 +92,10 @@ TEST_CASE_METHOD(TransportGames, "A held host polls departures and stages the re
     CHECK(host.Playing()->World() == WorldId{42});
     CHECK(local.native.reads == 2);
     if (!leaves)
+    {
+        REQUIRE(host.Playing()->Saving() != SaveResult::TimedOut);
         Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42}; });
+    }
     CHECK(visitor.files.loads == (leaves ? 1 : 2));
     CHECK(host.HasGuests() == !leaves);
 }

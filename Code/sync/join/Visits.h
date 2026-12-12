@@ -3,6 +3,7 @@
 #include <join/Images.h>
 #include <join/SavePort.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -12,7 +13,7 @@ struct Visitor
 {
     EntryStatus status;
     Character selected;
-    uint64_t since{};
+    std::optional<uint64_t> since;
     SaveTransfer::Stream stream;
     size_t offset{};
     bool awaitingWorld{};
@@ -22,7 +23,7 @@ struct Visitor
 struct Capture
 {
     SaveKey key;
-    uint64_t since{};
+    std::optional<uint64_t> since;
     std::string records;
     // One fresh ESS, with a private projection for each guest following that save.
     std::map<PlayerId, WorldSave> guests;
