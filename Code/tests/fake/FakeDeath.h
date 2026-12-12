@@ -12,7 +12,7 @@ struct FakeDeath final : DeathPort
     {
     }
     DeathObservation observation;
-    bool unavailable{}, reloadHeld{}, inHead{}, ragdoll{}, refuseRemoval{}, restored{};
+    bool unavailable{}, reloadHeld{}, inHead{}, ragdoll{}, refuseRemoval{}, hidden{};
     uint32_t enabled{0xff};
     unsigned revives{}, removals{}, deaths{}, quiet{}, watches{};
     std::optional<ActorKey> watching;
@@ -20,6 +20,23 @@ struct FakeDeath final : DeathPort
     std::optional<Destination> stood;
     std::vector<uint32_t> timed, abilities;
 
+    std::map<SubjectId, std::vector<uint32_t>> summons;
+
+    void HideBody(bool aHidden) override
+    {
+        hidden = aHidden;
+    }
+    void Dismiss(const ActorKey* apCopy) override
+    {
+        if (apCopy)
+        {
+            const auto it = copies.actors.find(apCopy->body.actor);
+            if (it != copies.actors.end() && it->second.key == *apCopy)
+                summons.erase(apCopy->body.actor);
+        }
+        else if (copies.player)
+            summons.erase(copies.player->body.actor);
+    }
     void Die(ActorLife aKiller = {}, LifeStage aStage = LifeStage::Dead)
     {
         observation.stage = aStage;

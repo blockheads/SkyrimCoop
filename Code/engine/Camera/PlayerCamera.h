@@ -22,6 +22,7 @@ struct PlayerCamera : public TESCamera
     // Spectating is third person only: back to it when the view drops into the watched one's head (the POV key, a
     // zoom all the way in).
     void KeepSpectating() noexcept;
+    static void ForgetSpectator() noexcept;
     // Out of the bleedout state (a dying player's death camera) into the one under it (50824).
     void LeaveBleedout(bool aInstant) noexcept;
 

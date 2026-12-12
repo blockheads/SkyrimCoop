@@ -174,6 +174,24 @@ void Riding::EndPair(const Interaction& aLink)
         pair.rider.Get()->EndMountPair();
 }
 
+void Riding::DismountSummon(uint32_t aHorseHandle)
+{
+    // End the passengers first, while the driver still holds the mount. Every call may detach another link.
+    if (!m_state)
+        return;
+    const auto links = Links(m_state->world);
+    for (bool passengers : {true, false})
+        for (const auto& id : links)
+        {
+            const auto link = m_state->Find(id);
+            if (!link || link->horse.handle != aHorseHandle || bool(link->driver) != passengers)
+                continue;
+            const RidePair pair(link->rider, link->horse);
+            if (pair.Matches(*link))
+                pair.rider.Get()->EndRideNow();
+        }
+}
+
 void Riding::StopRiding(const Interaction& aLink)
 {
     const auto link = m_state->Find(aLink);

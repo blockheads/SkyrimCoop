@@ -108,6 +108,13 @@ bool ActorCopies::Owns(const Actor* apActor) const
     return jobs && jobs->Find(apActor);
 }
 
+bool ActorCopies::PlayerCopy(const Actor* apActor) const
+{
+    const auto jobs = m_jobs.Read();
+    const auto* body = jobs && apActor ? jobs->Find(apActor) : nullptr;
+    return body && body->player;
+}
+
 ActorMode ActorCopies::Mode(const Actor* apActor) const
 {
     if (!apActor)
@@ -133,6 +140,7 @@ void ActorCopies::Publish()
     {
         jobs->actors.push_back(entry.body);
         jobs->actors.back().key = entry.key;
+        jobs->actors.back().player = entry.kind == CopyKind::Player;
     }
     std::ranges::sort(jobs->actors, std::less<const Actor*>{}, &Body::identity);
     for (const auto& [id, horse] : m_horses)

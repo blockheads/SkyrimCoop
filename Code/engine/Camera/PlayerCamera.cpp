@@ -82,6 +82,12 @@ void PlayerCamera::Spectate(Actor* apWatched) noexcept
     s_spectating = true;
 }
 
+void PlayerCamera::ForgetSpectator() noexcept
+{
+    s_spectating = false;
+    s_watched = 0;
+}
+
 void PlayerCamera::KeepSpectating() noexcept
 {
     if (s_spectating && cameraTarget == s_watched && state && state->id == TESCameraState::kFirstPerson)

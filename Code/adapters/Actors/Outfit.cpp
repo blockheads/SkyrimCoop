@@ -38,6 +38,8 @@ TESForm* Item(ItemId aItem, bool aHeld)
     return (aHeld ? HeldType(form->formType) : WornType(form->formType)) ? form : nullptr;
 }
 
+} // namespace
+
 bool BothSlots(const TESForm* apItem)
 {
     if (!apItem || apItem->formType != FormType::Weapon)
@@ -48,6 +50,8 @@ bool BothSlots(const TESForm* apItem)
     return slot && covers(slot, slots.leftEquipSlot) && covers(slot, slots.rightEquipSlot);
 }
 
+namespace
+{
 // An adopted NPC may already carry the item in its base container.
 // Never retain a stack pointer across AddObjectToContainer or an equip call.
 void PutOn(Actor& aActor, TESForm& aItem, TESForm* apSlot, int aRequired = 1)

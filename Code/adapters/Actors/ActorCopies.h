@@ -107,6 +107,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     // In subject order, including registrations waiting for 3D.
     [[nodiscard]] std::vector<RegisteredActor> Registrations() const;
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
+    [[nodiscard]] bool PlayerCopy(const Actor* apActor) const;
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     // Host horses keep their original registration. They never enter the copy population or deletion queue.
     void TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors);
@@ -128,6 +129,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         ActorKey key;
         std::optional<Location> goal;
         uint16_t level{};
+        bool player{};
         // A per-registration signal. A late worker only wakes its original body.
         std::shared_ptr<std::atomic<bool>> pools = std::make_shared<std::atomic<bool>>();
         [[nodiscard]] bool Matches(const Actor* apActor) const;
