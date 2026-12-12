@@ -447,6 +447,7 @@ TEST_CASE("A door settles both riders before either dismounts, and a refused map
         CHECK(rider->travel.nativeMoves == 1);
         CHECK(rider->travel.Here() == cave);
         CHECK(rider->HorseAt().ride == ride);
+    }
 }
 
 TEST_CASE_METHOD(RideGames, "A guest drives Frost while the host's quest adds and removes his name",
