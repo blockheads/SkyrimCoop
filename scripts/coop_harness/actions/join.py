@@ -13,6 +13,7 @@ from ..common import (
     BODY_CATEGORY,
     BODY_TAB,
     DOWN_KEY,
+    ENTER_KEY,
     ESCAPE_KEY,
     EYES_CATEGORY,
     FACE_CATEGORY,
@@ -71,7 +72,7 @@ def _observe_join(ctx, attempt):
     return guest, join
 
 
-def _check_pick(ctx, picked, expected, named):
+def _check_pick(ctx, picked, expected, created_name):
     """Check source as well as identity. Two versions in the picker can share a key."""
     if not isinstance(picked, dict) or picked.get("kind") not in ("kept", "mine", "bring", "new", "created"):
         raise ctx.failure(f"[guest] no accepted character row: {picked}")
@@ -85,8 +86,38 @@ def _check_pick(ctx, picked, expected, named):
             or any(c not in "0123456789abcdef" for c in installed)
             or key != ("0000000000000000" if kind == "new" else installed)):
         raise ctx.failure(f"[guest] installed key {installed} for picker row {picked}")
-    if named != (kind in ("new", "created")) or (named and record.get("name") != "Courier"):
+    if bool(created_name) != (kind in ("new", "created")) or (created_name and record.get("name") != created_name):
         raise ctx.failure(f"[guest] installed {record.get('name')!r} for picker row {picked}")
+
+
+def _pick_visible(ctx, what, read_panel, kind, name=None, key=None):
+    """Use only a displayed choice. Equal names and two versions of the same id are both possible."""
+    def shown():
+        panel = read_panel()
+        if panel.get("state") != "choosing_character" or panel.get("visible") is not True:
+            return None
+        rows = panel["characters"]
+        matches = [i for i, row in enumerate(rows) if row["kind"] == kind
+                   and (name is None or row["name"] == name) and (key is None or row["key"] == key)]
+        if len(matches) != 1:
+            raise ctx.failure(f"[guest] {what} needs one {kind} row for {name!r} {key!r}: {rows}")
+        index = matches[0]
+        element = ctx.ui_element("client", f"pick-{index}")
+        label = rows[index]["name"] or "New character"
+        if element.get("shown") is True and label in element.get("text", ""):
+            return index, rows
+
+    index, rows = ctx.wait_for(f"[guest] {what} shows the character in the picker", shown, 30)
+    if index < 9:
+        ctx.tap_key("client", 0x02 + index)
+    else:
+        # A new panel starts on row zero. Move clamps at the last row, including New character.
+        for _ in range(index):
+            ctx.tap_key("client", DOWN_KEY)
+        ctx.tap_key("client", ENTER_KEY)
+    ctx.wait_for(f"[guest] {what} accepts the key",
+                 lambda: read_panel().get("state") in ("creating_character", "receiving_world", "loading", "joined"), 10)
+    return rows[index], rows
 
 
 class JoinActions:
@@ -142,21 +173,6 @@ class JoinActions:
             source = newest.with_suffix(suffix)
             if source.exists():
                 (saves / (name + suffix)).write_bytes(source.read_bytes())
-        return {"planted": name, "from": newest.name}
-
-
-    def plant_save_from(ctx, instance, source, save, character="0BEEF001"):
-        """A save of the player's own in the game's Saves folder: the source game's save `save` copied under an engine
-        name of `character` (Save900_, dropped by drop_planted_saves). Its header's name and level are its player's."""
-        newest = ctx.game(source).my_games / "Saves" / f"{save}.ess"
-        # A console save is written on a main loop frame after the command.
-        ctx.wait_for(f"[{source or 'host'}] wrote {save}", newest.exists, 15)
-        saves = ctx.game(instance).my_games / "Saves"
-        saves.mkdir(parents=True, exist_ok=True)
-        name = f"Save900_{character}_0_4F776E_Tamriel_000001_20260101120000_1_1"
-        for suffix in (".ess", ".skse"):
-            if (path := newest.with_suffix(suffix)).exists():
-                (saves / (name + suffix)).write_bytes(path.read_bytes())
         return {"planted": name, "from": newest.name}
 
 
@@ -541,14 +557,14 @@ class JoinActions:
         ctx.finishes_join(what, timeout, attempt=_begin_join(ctx), make_character=make_character, expected=expected)
 
 
-    def finishes_join(ctx, what, timeout=240, *, attempt=None, make_character=False, expected=None):
+    def finishes_join(ctx, what, timeout=240, *, attempt=None, make_character=False, expected=None, customize=False):
         """Follow one admission through the creator, installation and arrival in the host's current world."""
-        named = False
+        created_name = appearance = None
 
         def ready():
             guest, join = _observe_join(ctx, attempt)
             menus = guest.get("menus")
-            if join.get("state") == "creating_character" and not named:
+            if join.get("state") == "creating_character" and not created_name:
                 if not make_character:
                     raise ctx.failure(f"[guest] {what} opened the creator instead of an existing character")
                 if (isinstance(menus, list) and RACE_MENU in menus
@@ -566,18 +582,23 @@ class JoinActions:
             port = guest["session"].get("port")
             if (playing_as(host, guest=False) and port and host["session"].get("port") == port
                     and type(world) is int and world > 0 and host["session"].get("world") == world):
-                _check_pick(ctx, join.get("picked"), expected, named)
+                _check_pick(ctx, join.get("picked"), expected, created_name)
                 return "joined"
 
         if ctx.wait_for(f"[guest] {what} in the host's world", ready, timeout) == "creator":
-            ctx.finishes_race_menu(f"{what} and names a new character", "Courier")
-            named = True
+            if customize:
+                appearance = ctx.makes_new_character()
+                created_name = NEW_CHARACTER_NAME
+            else:
+                created_name = "Courier"
+                ctx.finishes_race_menu(f"{what} and names a new character", created_name)
             ctx.wait_for(f"[guest] {what} with the new character", ready, timeout)
         ctx.wait_for("Each game shows the other player", ctx.both_see_each_other, 60)
         ctx.wait_for(f"[guest] {what} with the host's weather and calendar", lambda: not ctx.world_sync_problems(), 30)
         ctx.wait_for(f"[guest] {what} once the fade is over",
                      lambda: "Fader Menu" not in ctx.menus("client"), 15)
         ctx.apply_pack_world_memcap(_game=ctx.guest)
+        return appearance
 
 
     def picker_rows(ctx, instance="client"):
@@ -586,30 +607,22 @@ class JoinActions:
 
 
     def joins_picking(ctx, what, kind, name=None, timeout=240, key=None):
-        """Pick a visible row by number through the game's input dispatch, then verify the installed character."""
+        """Pick a row through the game's input dispatch, then verify the installed character."""
         attempt = _begin_join(ctx, choose=True)
-
-        def shown():
-            _, panel = _observe_join(ctx, attempt)
-            if panel.get("state") != "choosing_character" or panel.get("visible") is not True:
-                return None
-            rows = panel["characters"]
-            index = next((i for i, row in enumerate(rows) if row["kind"] == kind
-                          and (name is None or row["name"] == name) and (key is None or row["key"] == key)), None)
-            if index is None or index > 8:
-                raise ctx.failure(f"[guest] {what} has no {kind} row {name or key or ''} among the first nine: {rows}")
-            element = ctx.ui_element("client", f"pick-{index}")
-            label = rows[index]["name"] or "New character"
-            if element.get("shown") is True and label in element.get("text", ""):
-                return index, rows
-
-        index, rows = ctx.wait_for(f"[guest] {what} shows the character in the picker", shown, 30)
-        ctx.tap_key("client", 0x02 + index)
-        ctx.wait_for(f"[guest] {what} accepts the key",
-                     lambda: _observe_join(ctx, attempt)[1].get("state") in
-                     ("creating_character", "receiving_world", "loading", "joined"), 10)
-        ctx.finishes_join(what, timeout, attempt=attempt, make_character=kind == "new", expected=rows[index])
+        picked, rows = _pick_visible(ctx, what, lambda: _observe_join(ctx, attempt)[1], kind, name, key)
+        ctx.finishes_join(what, timeout, attempt=attempt, make_character=kind == "new", expected=picked)
         return rows
+
+
+    def joins_creating(ctx, what):
+        """Create a distinct character even when this account already has local or kept characters."""
+        attempt = _begin_join(ctx, choose=True)
+        picked, rows = _pick_visible(ctx, what, lambda: _observe_join(ctx, attempt)[1], "new")
+        appearance = ctx.finishes_join(what, attempt=attempt, make_character=True, expected=picked, customize=True)
+        key = ctx.player_record("client")["key"]
+        if any(row["key"] == key for row in rows):
+            raise ctx.failure(f"[guest] New character reused an offered key {key}")
+        return appearance
 
 
     def restart_client_at_main_menu(ctx):

@@ -25,6 +25,7 @@ from ..common import (
     UP_KEY,
 )
 from ..errors import TestFailure
+from ..game import between_visits, player_loaded
 from ..utilities import log
 from ..comparisons import (
     distance,
@@ -246,22 +247,26 @@ def scenario_guest_arrival_leaves_host_in_place(ctx):
 def scenario_guest_brings_character_into_hosts_world(ctx):
     """A friend new to the host's save joins from a game of its own (a direct connection): its game takes its
     character (level 9, Armsman, Firebolt, an iron sword), receives the host's save and loads it, and plays that
-    character in the host's world, which the host's game then keeps (JoinService, HostSaveTransfer, JoinBridge)."""
-    key = ctx.player_record("client")["key"]
-    ctx.disconnect_client()
-    ctx.wait_on("", "the client's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
-    ctx.player_command("", {"cmd": "forget_record", "key": key})
+    character in the host's world, which the host's game then keeps."""
+    existing = set(ctx.kept_records(""))
+    ctx.guest_leaves_to_main_menu()
+    ctx.console_on("client", "coc QASmoke")
+    ctx.wait_for("[client] starts a fresh solo character",
+                 lambda: player_loaded(status := ctx.guest.read_status() or {}) and between_visits(status), 90)
     for line in ("player.setlevel 9", "player.addperk BABE4", "player.addspell 12FD0", f"player.additem {IRON_SWORD:X} 1"):
         ctx.console_on("client", line)
     own = ctx.player_record("client")
     if own["level"] != 9 or ARMSMAN not in own["perks"] or FIREBOLT_SPELL not in own["spells"]:
         raise ctx.failure(f"[client] its own character did not take the changes: {own}")
     try:
-        ctx.joins_with_world("from its own game")
+        ctx.joins_picking("from its own game", "bring", name=own["name"])
     finally:
         if ctx.game_state("client").get("online") is not True and not ctx.join_status("client").get("joining"):
             ctx.rejoin_client()
     record = ctx.player_record("client")
+    key = record["key"]
+    if key in existing:
+        raise ctx.failure(f"[client] its fresh solo character replaced a kept character {key}")
     for what, ok in (("level 9", record["level"] == 9), ("Armsman", ARMSMAN in record["perks"]),
                      ("Firebolt", FIREBOLT_SPELL in record["spells"]), ("the sword", f"0:{IRON_SWORD:X}" in record["items"]),
                      ("its name", record["name"] == own["name"])):
@@ -290,22 +295,19 @@ def poses_end_as_hosts(ctx):
         raise ctx.failure(f"{error}: {differences}") from None
 
 def scenario_guest_makes_character_then_joins(ctx, steam=False):
-    """An unknown friend joins first, then creates and names Rinara and arrives automatically. The host's
+    """A friend picks New character, names Rinara and arrives automatically. The host's
     copy matches her chosen appearance, spells and inventory; another invite uses the kept character. `steam`: the
     friend joins by a Steam invite (two accounts), and the next invite is a Steam one too."""
-    account = f"steam:{ctx.steam_accounts()[1]}" if steam else ctx.player_record("client")["account"]
+    original = ctx.player_record("client")["key"]
     _game = ctx.game('client')
     load_order = ctx.load_order_file(_game=_game).read_bytes()
     ctx.restart_client_at_main_menu()
     try:
-        # A player new to the host's save and to co-op: none of its characters kept there or here.
-        ctx.player_command("", {"cmd": "forget_record", "account": account})
-        ctx.player_command("client", {"cmd": "forget_record", "here": True})
         if steam:
             ctx.client_accepts_steam_invite()
+            made, mine, made_tints = ctx.makes_new_character(KHAJIIT_RACE)
         else:
-            ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port()})
-        made, mine, made_tints = ctx.makes_new_character(KHAJIIT_RACE)
+            made, mine, made_tints = ctx.joins_creating("creates a character from the main menu")
         sections = list(mine)
         base_sections = lambda: {flag: ctx.form_save("client", 0x14, base=True, flags=flag)["data"] for flag in sections}
         ctx.wait_for("[client] naming automatically joins the original host",
@@ -354,16 +356,14 @@ def scenario_guest_makes_character_then_joins(ctx, steam=False):
             ctx.wait_for("[client] the next Steam invite loads its kept character",
                      lambda: ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"), 240, _game=_game)
         else:
-            ctx.joins_with_world("the next invite loads the kept character")
+            ctx.joins_picking("the next invite loads the kept character", "kept", key=key)
         if (ctx.player_snapshot("client").get("identity") or {}).get("name") != NEW_CHARACTER_NAME:
             raise ctx.failure("the next invite did not restore the newly kept character")
     finally:  # the duo's character again, in QASmoke, joined
         if steam:
             ctx.steam_sessions_end()
-        if made_key := (ctx.player_record("client") or {}).get("key"):  # main-menu joins pick the newest file
-            ctx.player_command("client", {"cmd": "forget_record", "key": made_key, "here": True})
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("client").get("online")))
-        ctx.rejoin_client()
+        ctx.joins_picking("returns as the original guest", "kept", key=original)
 
 def scenario_first_time_join_by_invite(ctx):
     """An unknown friend joins by a Steam invite, creates and names Rinara and arrives: the creation through Steam."""

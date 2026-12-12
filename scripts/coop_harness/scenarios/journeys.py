@@ -10,7 +10,6 @@ from ..common import (
     HOME_CELL,
     INN_DOOR_OUTSIDE,
     ITEM_LISTS,
-    KHAJIIT_RACE,
     KOLBJORN_CELL,
     KOLBJORN_PLATE,
     LUTE_QUEST,
@@ -93,32 +92,23 @@ def scenario_journey_first_session(ctx):
     """Journey 1: a new friend joins from the main menu, makes a character, arrives beside the host, picks up an
     item, leaves to the main menu, and rejoins as the kept character with its items."""
     journey = "journey-first-session"
-    key = ctx.player_record("client")["key"]
-    account = ctx.player_record("client")["account"]
+    original = ctx.player_record("client")["key"]
     load_order = ctx.load_order_file(_game=ctx.game("client")).read_bytes()
     chest_before = ctx.container_items("", SMALL_CHEST)
     if ctx.container_items("client", SMALL_CHEST) != chest_before:
         raise ctx.failure(f"[{journey}] SMALL_CHEST differs before starting")
 
     try:
-        with _step(ctx, journey, "leave-as-unknown-friend"):
+        with _step(ctx, journey, "leave-to-main-menu"):
             ctx.quit_to_main_menu("client")
             ctx.wait_for("[host] drops the leaving guest", lambda: not ctx.session_players(""), 15)
             ctx.wait_on("", "the guest's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
             if not ctx.game_state("").get("hosting") or ctx.game_state("client").get("online"):
                 raise ctx.failure("quit did not leave the guest offline and the host hosting")
-            # New to the host's save and to co-op: none of its characters kept there or here.
-            ctx.player_command("", {"cmd": "forget_record", "account": account})
-            ctx.player_command("client", {"cmd": "forget_record", "here": True})
 
         with _step(ctx, journey, "create-character-and-join"):
-            ctx.player_command("client", {"cmd": "join_world", "port": ctx.session_port()})
-            made, mine, made_tints = ctx.makes_new_character(KHAJIIT_RACE)
-            ctx.wait_for("[client] naming automatically joins the host",
-                         lambda: ctx.game_state("client").get("online") and not ctx.join_status("client").get("joining"), 240)
-            ctx.wait_for("each game shows the other player", ctx.both_see_each_other, 60)
-            key = ctx.player_record("client")["key"]  # the made character's id
-            ctx.wait_for("[client] syncs weather and calendar on arrival", lambda: not ctx.world_sync_problems(), 30)
+            made, mine, made_tints = ctx.joins_creating("names a new character and joins")
+            key = ctx.player_record("client")["key"]
             copy = ctx.client_on_host()
             _assert_same_character(ctx, copy, made, made_tints=made_tints, base_sections=mine)
             gap = distance(ctx.my_position(""), ctx.my_position("client"))
@@ -156,7 +146,7 @@ def scenario_journey_first_session(ctx):
             ctx.wait_on("", "the guest's character leaves the host's game", lambda actors: ctx.other_player(actors) is None)
             if not ctx.game_state("").get("hosting") or ctx.game_state("client").get("online"):
                 raise ctx.failure("quit did not leave the guest offline and the host hosting")
-            ctx.joins_with_world("rejoins as kept character")
+            ctx.joins_picking("rejoins as kept character", "kept", key=key)
             record = ctx.player_record("client")
             if record["key"] != key or record["name"] != NEW_CHARACTER_NAME:
                 raise ctx.failure(f"[client] rejoined as {record}, expected {NEW_CHARACTER_NAME} under {key}")
@@ -189,10 +179,8 @@ def scenario_journey_first_session(ctx):
         if ctx.game_state("client").get("online"):
             ctx.disconnect_client()
             ctx.wait_for("[host] drops the guest before baseline restart", lambda: not ctx.game_state("").get("players"), 15)
-        ctx.player_command("", {"cmd": "forget_record", "key": key})
-        ctx.player_command("client", {"cmd": "forget_record", "key": key, "here": True})  # main-menu joins pick the newest
         ctx.restart_client(load_order, dropped=bool(ctx.game_state("").get("players")))
-        ctx.rejoin_client()
+        ctx.joins_picking("returns as the original guest", "kept", key=original)
 
 
 def _fight_wolf_and_verify(ctx, attacker, weapon, held_items):

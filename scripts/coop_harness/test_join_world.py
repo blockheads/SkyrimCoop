@@ -6,7 +6,7 @@ from unittest.mock import Mock, call
 from .actions.actors import ActorsActions
 from .actions.join import JoinActions
 from .actions.session import SessionActions
-from .common import RACE_MENU
+from .common import DOWN_KEY, ENTER_KEY, NEW_CHARACTER_NAME, RACE_MENU
 from .game import between_visits
 from .session import Session
 
@@ -133,6 +133,47 @@ class JoinWorld(unittest.TestCase):
         ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468, "choose": True})
         self.assertEqual(ctx.ui_element.call_args_list, [call("client", "pick-1")] * 3)
         ctx.tap_key.assert_called_once_with("client", 0x03)
+
+    def test_new_character_uses_the_last_row_without_forgetting_existing_characters(self):
+        ctx = self.ctx
+        rows = [dict(KEPT, key=f"{i:016x}", name=NEW_CHARACTER_NAME) for i in range(1, 11)] + [NEW]
+        panel = dict(heartbeat("choosing_character", state="joining", transfer=False),
+                     game={"join": dict(state="choosing_character", visible=True, characters=rows)})
+        creating = dict(heartbeat("creating_character", state="creating", picked=NEW), menus=[RACE_MENU])
+        ctx.guest.read_status.side_effect = [panel, creating, creating, heartbeat(picked=NEW)]
+        ctx.ui_element.return_value = dict(shown=True, text="New character")
+        ctx.race_panel.return_value = 0
+        ctx.menu_var.return_value = False
+        ctx.player_record.return_value = dict(key="000000000000000b", name=NEW_CHARACTER_NAME)
+        appearance = ({"name": NEW_CHARACTER_NAME}, {16: "00"}, [{"color": 3}])
+        ctx.makes_new_character.return_value = appearance
+        self.assertEqual(JoinActions.joins_creating(ctx, "create"), appearance)
+        ctx.player_command.assert_called_once_with("client", {"cmd": "join_world", "port": 2468, "choose": True})
+        ctx.ui_element.assert_called_once_with("client", "pick-10")
+        self.assertEqual(ctx.tap_key.call_args_list, [call("client", DOWN_KEY)] * 10 + [call("client", ENTER_KEY)])
+        ctx.makes_new_character.assert_called_once_with()
+        ctx.finishes_race_menu.assert_not_called()
+
+    def test_new_character_must_receive_an_id_absent_from_the_picker(self):
+        ctx = self.ctx
+        panel = dict(heartbeat(), game={"join": dict(state="choosing_character", visible=True, characters=[KEPT, NEW])})
+        creating = dict(heartbeat("creating_character", state="creating", picked=NEW), menus=[RACE_MENU])
+        ctx.guest.read_status.side_effect = [panel, creating, creating, heartbeat(picked=NEW)]
+        ctx.ui_element.return_value = dict(shown=True, text="New character")
+        ctx.race_panel.return_value = 0
+        ctx.menu_var.return_value = False
+        ctx.player_record.return_value = dict(key=KEPT["key"], name=NEW_CHARACTER_NAME)
+        with self.assertRaisesRegex(AssertionError, "reused an offered key"):
+            JoinActions.joins_creating(ctx, "create")
+
+    def test_ambiguous_kept_names_do_not_pick_the_first_character(self):
+        ctx = self.ctx
+        rows = [KEPT, dict(KEPT, key="0000000000000003")]
+        ctx.guest.read_status.return_value = dict(heartbeat(), game={"join": dict(
+            state="choosing_character", visible=True, characters=rows)})
+        with self.assertRaisesRegex(AssertionError, "needs one kept row"):
+            JoinActions.joins_picking(ctx, "rejoin", "kept", name="Rin")
+        ctx.tap_key.assert_not_called()
 
     def test_automatic_join_needs_the_picked_key_even_when_the_installed_name_matches(self):
         ctx = self.ctx
