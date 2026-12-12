@@ -15,6 +15,7 @@ struct ScriptProfile
     ActorLife body{};
     const Bag& bag;
     bool alive{true};
+    bool travelling{};
 };
 
 class Scripts

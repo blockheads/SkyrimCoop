@@ -55,7 +55,8 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
     // roster, bag, or live target.
     const auto same = [&](const ScriptProfile& profile, const ScriptMember& member) {
         return profile.player == member.player && profile.body == member.body && profile.alive == member.alive &&
-               Binding(aView, profile) == member.copy && (!member.copy || !m_port || member.handle);
+               profile.travelling == member.travelling && Binding(aView, profile) == member.copy &&
+               (!member.copy || !m_port || member.handle);
     };
     if (old->balances && old->balances->version == aVersion && std::ranges::equal(aProfiles, old->party, same) &&
         SameTargets(*old, aSources))
@@ -86,6 +87,7 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
     {
         ScriptMember member{profile.player, profile.body, Binding(aView, profile)};
         member.alive = profile.alive;
+        member.travelling = profile.travelling;
         if (member.copy)
         {
             const auto previous = std::ranges::find(old->party, member.player, &ScriptMember::player);

@@ -243,6 +243,14 @@ TravelEffect HostTravel::Arrive(PlayerId aPlayer, Member& aMember, const TravelR
     return effect;
 }
 
+bool HostTravel::InTransit(PlayerId aPlayer) const
+{
+    // A vote alone leaves the current camera in place.
+    const auto* member = Find(m_players, aPlayer);
+    return !member || !member->player.here || member->joining || member->moving != ActionId{} ||
+           member->recall != ActionId{} || (member->returning && !member->returning->landed);
+}
+
 std::optional<Destination> HostTravel::SettledAt(PlayerId aPlayer) const
 {
     const auto* member = Find(m_players, aPlayer);

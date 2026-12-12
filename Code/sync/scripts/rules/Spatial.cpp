@@ -172,7 +172,7 @@ bool SightQuestion::Current(const ScriptView& aView) const
 
 bool SightQuestion::Asks(const ScriptMember& aMember) const
 {
-    return aMember.alive && SpatialQuestion::Includes(aMember, only);
+    return aMember.alive && !aMember.travelling && SpatialQuestion::Includes(aMember, only);
 }
 
 void SightAnswer::Include(std::optional<bool> aReading)

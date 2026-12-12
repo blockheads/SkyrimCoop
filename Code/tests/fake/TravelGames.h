@@ -1,6 +1,7 @@
 #pragma once
 #include <fake/FakeFollowers.h>
 #include <fake/FakeMap.h>
+#include <fake/FakeScripts.h>
 #include <fake/FakeTime.h>
 #include <fake/FakeTravel.h>
 #include <fake/Party.h>
@@ -22,6 +23,7 @@ struct TravelingGame
     FakeTravel native{playback};
     FakeTime clock;
     FakeMap map;
+    FakeScripts scripts;
     Game game;
     TravelingGame(PlayerId aPlayer, ActorLife aBody, Destination aStart)
         : game(world, aPlayer, ana, aBody,
@@ -31,7 +33,7 @@ struct TravelingGame
                 .time = &clock,
                 .travel = &native,
                 .companions = &native,
-                .followers = &followers,
+                .scripts = &scripts, .followers = &followers,
                 .maps = &map})
     {
         native.Stand(aStart);

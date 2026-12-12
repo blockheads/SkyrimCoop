@@ -246,6 +246,30 @@ TEST_CASE("A viewer changing lives cannot extend a waiting stack's deadline", "[
     CHECK(sight.Refresh(view, 1500).results.empty());
 }
 
+TEST_CASE("A departing camera releases its old answer, its ticket and its wait", "[questions][sight]")
+{
+    auto view = Party();
+    SightCallbacks sight;
+    REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
+    REQUIRE(sight.Wait(5, 6, wall));
+    auto frame = sight.Refresh(view, 25);
+    REQUIRE(frame.requests.size() == 1);
+    const auto before = frame.requests.front().check;
+    view.party[1].travelling = true;
+    frame = sight.Refresh(view, 50);
+    REQUIRE(frame.results.size() == 1);
+    CHECK_FALSE(frame.results.front().sees);
+    CHECK_FALSE(sight.Waiting());
+    CHECK(sight.Read(view, wall, false) == false);
+    CHECK(sight.Read(view, wall, true) == true);
+    view.party[1].travelling = false;
+    sight.Report(guest, {second, guest, true, true}, {before, true, true});
+    REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
+    frame = sight.Refresh(view, 75);
+    REQUIRE(frame.requests.size() == 1);
+    CHECK(frame.requests.front().check.ticket != before.ticket);
+}
+
 TEST_CASE("A dead viewer cannot veto last loss and a new life needs its own first report", "[questions][sight]")
 {
     auto view = Party();

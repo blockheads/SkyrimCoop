@@ -24,6 +24,7 @@ class HostTravel
     void Observe(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, const std::optional<Location>& aPlace);
     void Decline(GameLoop, PlayerId aSender, const TravelRequest& aRequest);
     [[nodiscard]] TravelEffect OnRequest(GameLoop, PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
+    [[nodiscard]] bool InTransit(PlayerId aPlayer) const;
     [[nodiscard]] std::optional<Destination> SettledAt(PlayerId aPlayer) const;
     [[nodiscard]] std::optional<ReturnTrip> Returning(PlayerId aPlayer) const;
     void ReturnTo(GameLoop, PlayerId aPlayer, const Journey& aMove, uint64_t aNow);

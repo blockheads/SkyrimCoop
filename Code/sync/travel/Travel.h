@@ -13,6 +13,10 @@ class Travel
     {
     }
 
+    [[nodiscard]] bool Enabled() const
+    {
+        return m_port != nullptr;
+    }
     [[nodiscard]] std::shared_ptr<TravelGate> Gate() const
     {
         return m_gate;

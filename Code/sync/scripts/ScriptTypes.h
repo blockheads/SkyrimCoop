@@ -30,6 +30,7 @@ struct ScriptMember
     std::optional<ActorKey> copy;
     uint32_t handle{};
     bool alive{true};
+    bool travelling{};
     bool operator==(const ScriptMember&) const = default;
 };
 
