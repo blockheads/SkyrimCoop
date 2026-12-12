@@ -1,0 +1,30 @@
+#pragma once
+#include <copy/CopyTypes.h>
+#include <holders/HolderTypes.h>
+#include <inventory/InventoryTypes.h>
+#include <span>
+
+namespace Coop
+{
+[[nodiscard]] std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole,
+                                                     std::span<const ActorSource> aSources);
+[[nodiscard]] std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView);
+[[nodiscard]] std::optional<HolderTarget> MenuTarget(HolderMenu aMenu, const CopyView& aView,
+                                                     std::span<const ActorSource> aSources);
+[[nodiscard]] bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen);
+[[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,
+                                                          const ActorRole* apRole,
+                                                          std::span<const ActorSource> aSources);
+[[nodiscard]] bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest);
+struct HolderTransfer
+{
+    HolderEdit edit;
+    StackKey carried;
+};
+[[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const HolderRead& aHolder,
+                                                           const Bag& aBag);
+// Signed change to the player. Never award an unequip, a refusal or someone else's simultaneous edit.
+[[nodiscard]] int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter);
+[[nodiscard]] bool ValidContents(const HolderContents& aContents);
+[[nodiscard]] std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aWanted);
+} // namespace Coop

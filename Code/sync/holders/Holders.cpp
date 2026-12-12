@@ -1,0 +1,112 @@
+#include <Messages/CopyMessages.h>
+#include <Messages/HolderMessages.h>
+#include <core/Session.h>
+#include <holders/Holders.h>
+#include <holders/HostHolders.h>
+#include <holders/rules/Transfer.h>
+#include <utility>
+
+namespace Coop
+{
+void Holders::Use(HolderInput aInput)
+{
+    if (m_pPort && m_session.AcceptingInput())
+        m_inputs.push_back(std::move(aInput));
+}
+
+void Holders::Changed(uint32_t aForm)
+{
+    if (m_pPort && aForm)
+        m_changed.insert(aForm);
+}
+
+void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice)
+{
+    if (MessageAs<NotifyPlayerLife>(aNotice))
+    {
+        m_inputs.clear();
+        m_open.reset();
+    }
+    if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
+        m_replicas.erase({gone->actor, gone->life});
+    if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
+    {
+        auto& row = m_replicas[contents->holder];
+        // The same revision answers a reopen after a local reset or an unrelated roll.
+        if (contents->revision >= row.contents.revision)
+        {
+            row.contents = *contents;
+            row.dirty = true;
+        }
+    }
+}
+
+void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
+{
+    while (!m_inputs.empty())
+    {
+        const auto& input = m_inputs.front();
+        const auto target = MenuTarget(input.menu, aView, aSources);
+        if (!input.move)
+            m_open.reset();
+        if (target && (!input.move || SameMenu(*target, m_open)))
+        {
+            // Validate the local menu handle as well, particularly for a reused guest FF form.
+            const auto current = m_pPort->Read(*target);
+            if (!current)
+                return;
+            if (current->handle == target->handle)
+            {
+                m_open = target;
+                m_session.Send(MessageFrom<RequestHolder>({aView.local, target->id, ++m_press, input.move}));
+            }
+        }
+        m_inputs.pop_front();
+    }
+}
+
+void Holders::Present(const CopyView& aView)
+{
+    for (auto& [id, row] : m_replicas)
+    {
+        const auto target = LocalTarget(id, aView);
+        if (!target || (!row.dirty && row.binding == target->copy && !m_changed.contains(target->form)))
+            continue;
+        row.binding = target->copy;
+        auto seen = m_pPort->Read(*target);
+        row.dirty = !seen;
+        if (!seen || !seen->handle)
+            continue;
+        auto current = *target;
+        current.handle = seen->handle;
+        // Bound the work per frame even when a script puts the same item straight back.
+        for (int n = 0; n < 32; ++n)
+        {
+            const auto edit = NextHolderEdit(*seen, row.contents.items);
+            if (!edit)
+            {
+                row.dirty = false;
+                break;
+            }
+            auto after = m_pPort->Change(current, *edit);
+            row.dirty = !after || ObservedMove(*edit, *seen, *after) != 0;
+            if (!after || !row.dirty)
+                break;
+            seen = std::move(after);
+        }
+    }
+}
+
+void Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+                            HostHolders* apHost)
+{
+    if (!m_pPort)
+        return;
+    Send(aView, aSources);
+    if (apHost)
+        apHost->Refresh(aLoop, *m_pPort, m_changed);
+    else
+        Present(aView);
+    m_changed.clear();
+}
+} // namespace Coop

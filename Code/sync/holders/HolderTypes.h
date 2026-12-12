@@ -1,0 +1,69 @@
+#pragma once
+#include <Values/Holder.h>
+#include <algorithm>
+#include <core/ActorTypes.h>
+
+namespace Coop
+{
+struct HolderMenu
+{
+    uint32_t form{};
+    uint32_t handle{};
+    bool actor{};
+    bool operator==(const HolderMenu&) const = default;
+};
+
+struct HolderInput
+{
+    HolderMenu menu;
+    std::optional<HolderMove> move;
+};
+
+struct HolderTarget
+{
+    HolderId id;
+    uint32_t form{};
+    uint32_t handle{};
+    std::optional<ActorKey> copy;
+};
+
+struct OpenHolder
+{
+    ActorLife actor;
+    HolderId id;
+    uint32_t handle{};
+};
+
+// 16059 keeps a taken roll's list at zero. Use the entry delta, never 16108's fallback to one.
+// Listed includes even unsupported or bound lists so a loose removal cannot spill into one.
+struct HolderCounts
+{
+    int64_t base{};
+    int32_t delta{};
+    int64_t listed{};
+    bool rolled{};
+    [[nodiscard]] int32_t Total() const
+    {
+        return static_cast<int32_t>(std::clamp<int64_t>((rolled ? 0 : base) + delta, 0, INT32_MAX));
+    }
+    [[nodiscard]] int32_t Loose() const
+    {
+        return static_cast<int32_t>(std::max<int64_t>(0, Total() - listed));
+    }
+};
+
+struct HolderRead
+{
+    uint32_t handle{};
+    ItemId owner{};
+    Bag items;
+    bool process{};
+};
+
+struct HolderEdit
+{
+    StackKey item;
+    int32_t before{};
+    int32_t delta{};
+};
+} // namespace Coop

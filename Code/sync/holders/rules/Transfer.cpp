@@ -1,0 +1,98 @@
+#include <holders/rules/Transfer.h>
+
+namespace Coop
+{
+namespace
+{
+int32_t Count(const Bag& aBag, const StackKey& aItem)
+{
+    const auto row = aBag.find(aItem);
+    return row == aBag.end() ? 0 : row->second;
+}
+
+StackKey Unworn(StackKey aItem)
+{
+    aItem.worn = aItem.wornLeft = false;
+    return aItem;
+}
+
+int64_t Carried(const Bag& aBag, const StackKey& aItem)
+{
+    int64_t count = 0;
+    for (const auto& [key, n] : aBag)
+        if (key.base == aItem.base && Unworn(key) == aItem)
+            count += n;
+    return count;
+}
+
+bool Movable(const StackKey& aItem, bool aProcess)
+{
+    return aItem.WellFormed() && !aItem.quest && !aItem.cannotWear && (aProcess || (!aItem.worn && !aItem.wornLeft));
+}
+} // namespace
+
+bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest)
+{
+    return aPlayer.body == aRequest.actor && aPlayer.alive && !aPlayer.controlsLocked && aRequest.press;
+}
+
+std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag)
+{
+    const auto& [item, count] = aMove.stack;
+    const bool store = aMove.action == HolderAction::Store;
+    if (!aHolder.handle || count <= 0 || !Movable(item, !store && aHolder.process) ||
+        (!store && aMove.action != HolderAction::Take && aMove.action != HolderAction::Steal))
+        return {};
+
+    auto carried = Unworn(item);
+    // With no native target 16059 doesn't stamp the theft. Only a verified owner can supply the stamp.
+    if (aMove.action == HolderAction::Steal && item.owner == ItemId{} && item.base != kGold)
+        carried.owner = aHolder.owner;
+
+    const int32_t held = Count(aHolder.items, item);
+    const int32_t owned = Count(aBag, carried);
+    const int32_t available = store ? owned : held;
+    const int32_t destination = store ? held : owned;
+    if (available <= 0 || destination < 0 || destination == INT32_MAX)
+        return {};
+    const auto n = std::min({count, available, INT32_MAX - destination});
+    return HolderTransfer{{item, held, store ? n : -n}, std::move(carried)};
+}
+
+int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter)
+{
+    if (!aBefore.handle || aBefore.handle != aAfter.handle || aEdit.delta == INT32_MIN)
+        return 0;
+    // A worn list can change key even if 16059 did not remove it.
+    const auto item = Unworn(aEdit.item);
+    const auto taken = Carried(aBefore.items, item) - Carried(aAfter.items, item);
+    return static_cast<int32_t>(std::clamp<int64_t>(taken, std::min(0, -aEdit.delta), std::max(0, -aEdit.delta)));
+}
+
+bool ValidContents(const HolderContents& aContents)
+{
+    return aContents.revision != ActionId{} && aContents.holder.object != SubjectId{} &&
+           std::ranges::all_of(aContents.items,
+                               [](const auto& aRow) { return Movable(aRow.first, true) && aRow.second > 0; });
+}
+
+std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aWanted)
+{
+    // The copy's outfit owns wearing. Match quantities without manufacturing worn lists.
+    std::map<StackKey, int64_t> needed;
+    for (const auto& [key, count] : aWanted)
+        needed[Unworn(key)] += count;
+    for (const auto& [key, count] : aLocal.items)
+        needed[Unworn(key)] -= count;
+    for (const auto& [key, count] : aLocal.items)
+    {
+        const auto remove = -needed.at(Unworn(key));
+        if (remove > 0 && Movable(key, aLocal.process))
+            return HolderEdit{key, count, -static_cast<int32_t>(std::min<int64_t>(count, remove))};
+    }
+    for (const auto& [key, count] : needed)
+        if (count > 0 && count <= INT32_MAX - Count(aLocal.items, key))
+            return HolderEdit{key, Count(aLocal.items, key), static_cast<int32_t>(count)};
+    return {};
+}
+} // namespace Coop
