@@ -11,12 +11,12 @@ namespace Coop::Native
 {
 namespace
 {
-struct Start
+struct PhaseCheck
 {
     const TESCondition* list{};
     bool waiting{};
 };
-thread_local Start* s_start;
+thread_local PhaseCheck* s_start;
 
 struct Walk
 {
@@ -62,7 +62,7 @@ bool AsksSight(const TESCondition& aList)
 
 bool Dispatch::Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex, Engine::SignatureOf<24304>* apReal)
 {
-    Start start{&apPhase->start};
+    PhaseCheck start{&apPhase->start};
     const ScopedSet scope(s_start, &start);
     // 24126 advances past an unstarted phase on false. True keeps it selected for the next update.
     return apReal(apPhase, apScene, aIndex) || start.waiting;
