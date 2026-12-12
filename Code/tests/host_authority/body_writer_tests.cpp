@@ -210,6 +210,20 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     CHECK(after.at(ben).sampled.bytes == bytes);
     CHECK(after.at(cy).sent.samples == 2);
     CHECK(after.at(cy).withheld.samples == 1);
+
+    // The last viewer still has one point waiting. A real rest reaches both now and cancels that retry.
+    for (auto sample : bodies.Snapshot())
+    {
+        sample.tick = 410;
+        sample.parts.front().position.x = 19.071f;
+        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Rest, first, sample}), 410));
+    }
+    const auto rests = session.Outgoing();
+    REQUIRE(rests.size() == 6);
+    CHECK(std::ranges::all_of(rests, &Packet::reliable));
+    bodies.Tick(1000);
+    CHECK(session.Outgoing().empty());
+    CHECK(bodies.Traffic().at(cy).sent.bytes == after.at(cy).sent.bytes);
     bodies.Leave(cy);
     CHECK_FALSE(bodies.Traffic().contains(cy));
 }

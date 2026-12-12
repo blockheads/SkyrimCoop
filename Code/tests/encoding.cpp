@@ -732,8 +732,8 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
         CHECK(notice.parts.front().position == part.position);
         CHECK(notice.parts.front().linear == part.linear);
         CHECK(notice.parts.front().angular == part.angular);
-        part.position.x = std::numeric_limits<float>::quiet_NaN();
-        part.linear.y = std::numeric_limits<float>::infinity();
+        part.position = {std::numeric_limits<float>::quiet_NaN(), 0, 0};
+        part.linear = {0, std::numeric_limits<float>::infinity(), 0};
         part.rotation = {0, 0, 0, 0};
         const auto invalid = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
         REQUIRE(invalid.parts.size() == 1);
