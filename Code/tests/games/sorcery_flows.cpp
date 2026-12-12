@@ -4,8 +4,8 @@ using namespace Coop::Tests;
 namespace
 {
 constexpr HandCast flames{second, 0x12fcd, 1, true, true, guard};
-constexpr SpellLanding fire{second, guard, 0x12fcd, 0x13ca9, 2, 19.5f, .75f, {42, -33, 0},
-                            1, true, true, LandingKind::Ordinary, 0x1000123};
+const SpellLanding fire{second, guard, 0x12fcd, 0x13ca9, 2, 19.5f, .75f, {42, -33, 0},
+                        1, true, true, LandingKind::Ordinary, 0x1000123};
 constexpr ActorLife familiar{SubjectId{0x8100011223344556}, LifeId{73}};
 } // namespace
 TEST_CASE_METHOD(FightGames, "Held Flames follows its caster to a late arrival and stops on the original hand",
