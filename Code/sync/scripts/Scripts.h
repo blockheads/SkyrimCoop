@@ -29,12 +29,13 @@ class Scripts
                  std::span<const ScriptProfile> aProfiles, uint64_t aVersion, int64_t aGold);
     void Submit(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void Present(GameLoop, const CopyView& aView);
+    [[nodiscard]] bool Present(GameLoop, const CopyView& aView, uint64_t aNow);
 
   private:
     Session& m_session;
     ScriptPort* m_port;
     std::shared_ptr<ScriptCallbacks> m_input;
     std::optional<ScriptMenu> m_open;
+    std::optional<uint64_t> m_waiting;
 };
 } // namespace Coop

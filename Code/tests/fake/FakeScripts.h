@@ -24,10 +24,14 @@ struct FakeScripts final : ScriptPort
     {
         heard.push_back({aCause.line.player, aItem, aChange});
     }
-    void Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override
+    bool ready{true};
+    bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override
     {
+        if (!ready)
+            return false;
         menus.push_back(aMenu);
         targets.push_back(aTarget);
+        return true;
     }
 };
 } // namespace Coop::Tests

@@ -224,6 +224,34 @@ TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its 
     CHECK(away.menus.size() == 1);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A picker waits briefly for the trainer and never replays an expired menu",
+                 "[scripts][req:features/dialogue:R5][req:party/each-players-own:R8]")
+{
+    const auto cause = Pick();
+    away.ready = false;
+    vm->Open(cause, NativeTask::Training, innkeeper);
+    Frames();
+    REQUIRE(away.menus.empty());
+    SECTION("The actor becomes usable")
+    {
+        away.ready = true;
+        Frames();
+        CHECK(away.menus.size() == 1);
+    }
+    SECTION("The actor stays unavailable")
+    {
+        static_cast<void>(guest.Tools().DrainChat());
+        now += 2500;
+        Frames();
+        away.ready = true;
+        Frames();
+        CHECK(away.menus.empty());
+        const auto lines = guest.Tools().DrainChat();
+        REQUIRE_FALSE(lines.empty());
+        CHECK(lines.back().text.find("unavailable") != std::string::npos);
+    }
+}
+
 TEST_CASE_METHOD(ScriptGames, "A foreign order is refused and a departing picker leaves only the party's price",
                  "[scripts][req:party/who-the-player-is:R2]")
 {

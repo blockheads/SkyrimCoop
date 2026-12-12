@@ -23,7 +23,7 @@ class Dispatch final : public ScriptPort
     void Initialize();
     [[nodiscard]] uint32_t Handle(const ActorKey& aCopy) override;
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override;
-    void Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;
+    bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;
 
     void Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
                Engine::SignatureOf<104800>* apReal);

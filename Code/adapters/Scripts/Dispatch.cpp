@@ -197,13 +197,13 @@ void Dispatch::Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange)
     NotifyPlayerAliases(aItem, aChange);
 }
 
-void Dispatch::Show(const ScriptMenu& aMenu, const ActorKey& aTarget)
+bool Dispatch::Show(const ScriptMenu& aMenu, const ActorKey& aTarget)
 {
     if (!Active())
-        return;
+        return true; // A travel or exit hold discards the order.
     const auto actor = m_actors.Resolve(aTarget);
     if (!actor.Get() || actor.Get()->IsDead() || actor.Get()->IsDisabled() || !actor.Get()->currentProcess)
-        return;
+        return false;
     ENGINE_FUNCTION(vendor, 37383);
     ENGINE_FUNCTION(barter, 50955);
     ENGINE_FUNCTION(inventory, 51140);
@@ -223,6 +223,7 @@ void Dispatch::Show(const ScriptMenu& aMenu, const ActorKey& aTarget)
     default:
         break;
     }
+    return true;
 }
 
 void Dispatch::Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,

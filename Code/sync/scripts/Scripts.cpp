@@ -134,20 +134,34 @@ void Scripts::Submit(GameLoop)
 
 void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
-    if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice);
-        menu && IsScriptMenu(menu->operation) && m_session.AcceptingInput())
+    if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice); menu && IsScriptMenu(menu->operation) &&
+        m_session.AcceptingInput())
+    {
         m_open = *menu;
+        m_waiting.reset();
+    }
 }
 
-void Scripts::Present(GameLoop, const CopyView& aView)
+bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
 {
     const auto menu = std::exchange(m_open, {});
     if (!menu || !m_port || !m_session.AcceptingInput() || menu->character != aView.local)
-        return;
+        return true;
+    if (!m_waiting)
+        m_waiting = aNow;
+    constexpr uint64_t waitMs = 2000;
+    if (aNow - *m_waiting >= waitMs)
+        return false;
     const auto it = aView.actors.find(menu->target.actor);
-    if (it == aView.actors.end() || !it->second.binding || it->second.binding->body != menu->target ||
-        it->second.record.player || it->second.record.actor.state.dead || !it->second.ready)
-        return;
-    m_port->Show(*menu, *it->second.binding);
+    if (it != aView.actors.end())
+    {
+        const auto& row = it->second;
+        if (row.record.player || row.record.actor.state.dead || row.record.actor.body != menu->target)
+            return false;
+        if (row.ready && row.binding && row.binding->body == menu->target && m_port->Show(*menu, *row.binding))
+            return true;
+    }
+    m_open = menu;
+    return true;
 }
 } // namespace Coop
