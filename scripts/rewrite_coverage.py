@@ -1,5 +1,6 @@
 """Compare GameTests source declarations with the pre-rewrite suite.
 
+Retire this migration report with the final legacy flow source.
 Run python3 scripts/rewrite_coverage.py from the repo root. Use --cases to
 find a legacy title, --active for possible replacements, --holes for gaps,
 --requirements for evidence locations and inherited bullets. Maintain reviewed
