@@ -8,6 +8,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
+#include <adapters/Dialogue/LineJudgement.h>
 #include <algorithm>
 #include <cmath>
 
@@ -66,6 +67,15 @@ bool Current(const DialogueRoster& aRoster, const CopyView& aView, std::span<con
 const DialogueContext* ActiveLine() noexcept
 {
     return s_context;
+}
+
+LineJudgement::LineJudgement(const TESTopic& aTopic, Actor& aSpeaker, Actor& aCharacter, const LineCause& aCandidate)
+    : m_context{{aCandidate.conversation, aCandidate.speaker, aCandidate.player, aCandidate.character, aTopic.formID,
+                 0, Id(aTopic.ownerQuest), aCandidate.step, true},
+                &aSpeaker,
+                &aCharacter},
+      m_scope(s_context, &m_context)
+{
 }
 
 bool Conversations::Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking)
@@ -391,11 +401,10 @@ void Conversations::Judge(MenuTopicManager& aManager, Actor* apSpeaker, const Di
             const auto actor = Resolve(body);
             if (!actor.Get())
                 continue;
-            const DialogueContext context{{target->cause.conversation, target->cause.speaker, player, body, id, 0,
-                                           Id(topic->ownerQuest), target->cause.step, true},
-                                          apSpeaker,
-                                          actor.Get()};
-            const ScopedSet<const DialogueContext*> scope(s_context, &context);
+            auto candidate = target->cause;
+            candidate.player = player;
+            candidate.character = body;
+            const LineJudgement judging(*topic, *apSpeaker, *actor.Get(), candidate);
             auto* info = topic->LineFor(apSpeaker, actor.Get());
             if (auto* option = info ? aManager.BuildOption(topic, info) : nullptr)
             {
