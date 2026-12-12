@@ -426,6 +426,21 @@ TEST_CASE_METHOD(ActorGames, "A guest's ranks reach the host and a later arrival
     Settle();
     CHECK(home.factions.at(copy.key.form) == away.factions.at(0x14));
 
+    // A same-race barber edit installs a new private base before any model replacement.
+    const auto original = copy.key;
+    const auto reads = away.factionReads;
+    auto edited = Dressed(second);
+    edited.looks.face.sliders[0] = .5f;
+    home.reenter = [&] {
+        REQUIRE(home.calls.back() == BuildStep::Appearance);
+        home.factions.at(original.form).clear();
+    };
+    guest.Actors().Report(edited);
+    Settle();
+    CHECK(copy.key == original);
+    CHECK(home.factions.at(original.form) == away.factions.at(0x14));
+    CHECK(away.factionReads == reads);
+
     FakeInventory bag;
     FakeCopies actors;
     Game later{world, cy, ana, third, {.inventory = bag, .copies = &actors}};

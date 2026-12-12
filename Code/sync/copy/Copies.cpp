@@ -440,6 +440,9 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
         switch (step)
         {
         case BuildStep::Appearance:
+            // Replacing the base can clear ranks without changing the registration or model.
+            if (auto* membership = Find(m_factions, aBody.actor))
+                membership->installed.reset();
             if (seen->npcBase)
                 m_pPort->Choose(actor, ChooseNpc(*seen, apTarget->looks));
             else
