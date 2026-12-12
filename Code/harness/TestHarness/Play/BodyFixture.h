@@ -5,6 +5,10 @@
 #include <string_view>
 
 struct TESObjectREFR;
+namespace Coop
+{
+class Motion;
+}
 
 namespace TestHarness
 {
@@ -13,6 +17,7 @@ namespace TestHarness
 [[nodiscard]] nlohmann::json BodyCollisions(TESObjectREFR& aRef);
 
 // On the game thread after the world update, before polling commands. Stop before unloading the harness.
-void PollBodyFixture();
+// Supply local play motion to include its writer and playback clock in traces. Never retained.
+void PollBodyFixture(const Coop::Motion* apMotion = nullptr);
 void StopBodyFixture();
 } // namespace TestHarness

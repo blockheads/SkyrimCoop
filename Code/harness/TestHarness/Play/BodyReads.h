@@ -48,7 +48,7 @@ TESObjectREFR* Reference(uint32_t aForm);
 bhkCharacterController* Controller(const Actor& aActor);
 Json Inspect(std::string_view aCommand, Actor& aActor);
 Json Trace(const Json& aRequest);
-void PollTrace();
+void PollTrace(const Coop::Motion* apMotion);
 void StopTrace();
 Json Jitter(const Json& aRequest);
 void PollJitter();
