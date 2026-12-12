@@ -120,9 +120,8 @@ void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader
     // A missing reference (unloaded cell) says nothing about membership. A different reference does.
     for (const auto& [form, actor] : aScene.actors)
     {
-        if (const auto* old = Find(m_members, form);
-            old && (!IsFollower(actor) || old->ref.base != actor.ref.base ||
-                    (old->ref.handle && old->ref.handle != actor.ref.handle)))
+        if (const auto* old = Find(m_members, form); old && (!IsFollower(actor) || old->ref.base != actor.ref.base ||
+                                                             (old->ref.handle && old->ref.handle != actor.ref.handle)))
         {
             m_changed |= old->prefers != CharacterId{};
             m_members.erase(form);
@@ -222,6 +221,7 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
         if (player.alive)
             m_port->Locate(player, player.player == m_host);
     std::vector<uint32_t> watch;
+    watch.reserve(m_members.size() + m_events.size() + m_horses.size() + m_presses.size());
     for (const auto& [form, member] : m_members)
         watch.push_back(form);
     for (const auto& event : m_events)
@@ -256,7 +256,8 @@ void HostFollowers::Shutdown(GameLoop, bool aReplaced)
         m_port->Locate(local, true);
         for (const auto& [form, target] : m_targets)
             if (const auto* actor = Find(scene.actors, form);
-                actor && actor->ref == target.follower && RestartFollow(*actor, m_members.at(form).package, local.handle))
+                actor && actor->ref == target.follower &&
+                RestartFollow(*actor, m_members.at(form).package, local.handle))
                 m_port->Restart(target.follower);
     }
     m_targets.clear();

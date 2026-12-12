@@ -58,7 +58,7 @@ void HostCrime::Alarm(GameLoop)
         else if (m_last.contains(sender) && CheckLock(alarm, m_last.at(sender).caught) &&
                  m_port->TryLock(alarm.player, alarm.lock))
         {
-            if (auto it = m_last.find(sender); it != m_last.end())
+            if (const auto it = m_last.find(sender); it != m_last.end())
             {
                 it->second.caught = alarm.opening;
                 m_out.SendTo(sender, MessageFrom<NotifyLockCaught>({alarm.opening}));

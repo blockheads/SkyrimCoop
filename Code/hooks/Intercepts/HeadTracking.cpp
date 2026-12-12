@@ -67,7 +67,7 @@ template <uint32_t Id>
 void Redirect(uint8_t* apFrom, ptrdiff_t aOffset, Engine::SignatureOf<Id>*& aOriginal, Engine::SignatureOf<Id>* apHook)
 {
     const Engine::Function<Id> target;
-    if (auto* site = DirectCall::Match(apFrom, aOffset, reinterpret_cast<uintptr_t>(target.Get())))
+    if (const auto* site = DirectCall::Match(apFrom, aOffset, reinterpret_cast<uintptr_t>(target.Get())))
         SwapCall(site, aOriginal, apHook);
     else
         spdlog::warn("Head tracking call to {} changed. Keeping the existing call.", Id);

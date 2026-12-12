@@ -30,16 +30,15 @@ void Game::Live::RunScripts(uint64_t aNow)
     scripts.Publish(loop, copies.View(loop), copies.Sources(loop), profiles, version, gold);
 }
 
-void Game::OrderScript(PlayerId aSender, const ScriptAction& aRequest)
+void Game::OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest)
 {
-    auto& host = *m_live->host;
-    const auto* current = host.inventory.FindPlayer(aRequest.player);
-    const auto player = current ? host.Facts(current->body.actor) : ActorFacts{};
-    const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, player, host.Facts(aRequest.target.actor));
+    const auto* current = aHost.inventory.FindPlayer(aRequest.player);
+    const auto player = current ? aHost.Facts(current->body.actor) : ActorFacts{};
+    const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, player, aHost.Facts(aRequest.target.actor));
     if (order.charge)
     {
         const ScriptPayment payment(aRequest.item, aRequest.watch);
-        host.inventory.Charge(aRequest.player, aRequest.item, aRequest.count, payment.For(*order.charge));
+        aHost.inventory.Charge(aRequest.player, aRequest.item, aRequest.count, payment.For(*order.charge));
     }
     if (order.menu)
         HostOutput(m_live->session).SendTo(aRequest.player, MessageFrom<NotifyScriptMenu>(*order.menu));

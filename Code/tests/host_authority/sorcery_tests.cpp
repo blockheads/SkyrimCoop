@@ -15,7 +15,7 @@ TEST_CASE_METHOD(FightGames, "Only the authenticated live caster can ask the tar
     };
     post(first, first, LandingKind::Summon);
     post(second, guard, LandingKind::Summon);
-    post(second, first, static_cast<LandingKind>(3));
+    post(second, first, LandingKind::HitSpell);
     post(second, old, LandingKind::Ordinary);
     post(second, guard, LandingKind::Raise);
     post(second, second, LandingKind::Ordinary);
@@ -42,8 +42,8 @@ TEST_CASE_METHOD(FightGames, "No borrowed channels, fake commanders, forged obje
     guest.magic.input->Post(SpellFlight{.projectile = 0xe4cb5, .cell = 0x321, .weapon = 0x123, .spell = 0xe4cb7});
     guest.magic.input->Post(SpellFlight{.projectile = 0xe4cb5, .cell = 0x321, .spell = 0xe4cb7});
     guest.magic.input->Post(SpellFlight{.shooter = first, .projectile = 7, .cell = 2, .spell = 9, .remote = true});
-    guest.magic.input->Post(SpellFlight{.shooter = second, .object = 5, .projectile = 7, .cell = 2,
-                                       .spell = 9, .remote = true});
+    guest.magic.input->Post(
+        SpellFlight{.shooter = second, .object = 5, .projectile = 7, .cell = 2, .spell = 9, .remote = true});
     guest.magic.Set({second, first});
     Session stale(WorldId{0x10019}, ben, ana);
     stale.Send(MessageFrom<RequestEffectBurst>({second, 0x13ca9}));

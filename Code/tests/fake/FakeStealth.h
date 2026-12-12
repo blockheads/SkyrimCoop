@@ -10,7 +10,7 @@ struct FakeStealth final : StealthPort
     std::optional<EyeReading> eye;
     Exposures received;
     std::map<SubjectId, Detection> witnesses;
-    std::optional<Exposure> Read(ActorLife aPlayer) const override
+    [[nodiscard]] std::optional<Exposure> Read(ActorLife aPlayer) const override
     {
         return local && local->body == aPlayer ? local : std::nullopt;
     }
@@ -19,7 +19,7 @@ struct FakeStealth final : StealthPort
     {
         return std::exchange(dirty, false);
     }
-    std::optional<Detection> Inspect(ActorLife aTarget) const override
+    [[nodiscard]] std::optional<Detection> Inspect(ActorLife aTarget) const override
     {
         const auto it = witnesses.find(aTarget.actor);
         if (it == witnesses.end())

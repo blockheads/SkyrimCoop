@@ -349,7 +349,7 @@ TEST_CASE("A posted sentence or fine prevents a save from capturing yesterday's 
 {
     CrimeGames games({{goldStack, 4}}, {{goldStack, 2}});
     auto& host = games.host;
-    auto& law = games.home.law;
+    const auto& law = games.home.law;
     REQUIRE(host.SavingRecords());
     SECTION("The payment has not reached the party yet")
     {

@@ -153,7 +153,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
     return {.waiting = progress.remaining != 0,
             .amount = Amount{plan->carried, progress.moved},
-            .source = *target,
+            .source = target,
             .owner = owner,
             .action = action};
 }

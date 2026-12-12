@@ -98,7 +98,7 @@ Initializer s_followers([] {
         return;
     const VersionDbPtr<uint8_t> update(37348);
     ENGINE_FUNCTION(sneak, 24917);
-    auto* site =
+    const auto* site =
         DirectCall::Match(update.Get(), SkyrimRuntime::TeammateSneakCall, reinterpret_cast<uintptr_t>(sneak.Get()));
     if (!site)
     {

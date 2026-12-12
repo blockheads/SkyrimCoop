@@ -13,6 +13,7 @@
 #include <dialogue/Dialogue.h>
 #include <dialogue/HostDialogue.h>
 #include <followers/Followers.h>
+#include <head_tracking/HeadTracking.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
 #include <inventory/HostInventory.h>
@@ -21,7 +22,6 @@
 #include <join/WorldLoad.h>
 #include <kill_moves/HostPairs.h>
 #include <kill_moves/KillMoves.h>
-#include <head_tracking/HeadTracking.h>
 #include <magic/HostMagic.h>
 #include <magic/Magic.h>
 #include <mounts/HostMounts.h>
@@ -362,17 +362,17 @@ class Game
         WorldObjects objects;
         Scripts scripts;
         Crime crime;
-        void UpdateCrime();
+        void UpdateCrime(Host& aHost);
         Followers followers;
         void FollowersBetweenFrames(uint64_t aNow);
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);
-    void OrderScript(PlayerId aSender, const ScriptAction& aRequest);
+    void OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();
     void TransferItems();
-    void ReturnEvidence();
+    void ReturnEvidence(Host& aHost);
     void TravelNotice(const NotifyMessage& aNotice);
     void TravelBetweenFrames();
     void RecoverPlayers();

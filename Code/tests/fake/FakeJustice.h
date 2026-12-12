@@ -195,7 +195,7 @@ struct CrimeGames
             now += 50;
             home.Step(now);
             for (auto& packet : host.Outgoing())
-                for (auto* game : guests)
+                for (const auto* game : guests)
                     if (packet.destination == game->id)
                         game->game.Bind(ana).Receive(std::move(packet.bytes));
             for (auto* game : guests)

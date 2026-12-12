@@ -163,8 +163,10 @@ void InstallCalls()
     const VersionDbPtr<uint8_t> strike(44016);
     ENGINE_FUNCTION(combat, 38571);
     ENGINE_FUNCTION(level, 37764);
-    auto* targets = DirectCall::Match(strike.Get(), SkyrimRuntime::StrikeCombatTarget, reinterpret_cast<uintptr_t>(combat.Get()));
-    auto* detected = DirectCall::Match(strike.Get(), SkyrimRuntime::StrikeDetection, reinterpret_cast<uintptr_t>(level.Get()));
+    const auto* targets =
+        DirectCall::Match(strike.Get(), SkyrimRuntime::StrikeCombatTarget, reinterpret_cast<uintptr_t>(combat.Get()));
+    const auto* detected =
+        DirectCall::Match(strike.Get(), SkyrimRuntime::StrikeDetection, reinterpret_cast<uintptr_t>(level.Get()));
     if (targets && detected)
     {
         SwapCall(targets, s_combat, &Combat);
@@ -176,11 +178,13 @@ void InstallCalls()
     const VersionDbPtr<uint8_t> sense(37774);
     ENGINE_FUNCTION(light, 39509);
     ENGINE_FUNCTION(skill, 27284);
-    if (auto* site = DirectCall::Match(sense.Get(), SkyrimRuntime::DetectionLight, reinterpret_cast<uintptr_t>(light.Get())))
+    if (const auto* site =
+            DirectCall::Match(sense.Get(), SkyrimRuntime::DetectionLight, reinterpret_cast<uintptr_t>(light.Get())))
         SwapCall(site, s_light, &Light);
     else
         spdlog::warn("Changed light call in 37774.");
-    if (auto* site = DirectCall::Match(sense.Get(), SkyrimRuntime::DetectionSneak, reinterpret_cast<uintptr_t>(skill.Get())))
+    if (const auto* site =
+            DirectCall::Match(sense.Get(), SkyrimRuntime::DetectionSneak, reinterpret_cast<uintptr_t>(skill.Get())))
         SwapCall(site, s_skill, &Skill);
     else
         spdlog::warn("Changed sneak call in 37774.");

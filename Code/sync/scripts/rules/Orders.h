@@ -1,9 +1,9 @@
 #pragma once
 #include <Values/ScriptActions.h>
-#include <party/ActivityTypes.h>
-#include <party/PaymentTypes.h>
 #include <array>
 #include <optional>
+#include <party/ActivityTypes.h>
+#include <party/PaymentTypes.h>
 
 namespace Coop
 {
@@ -14,6 +14,9 @@ class ScriptPayment
     ScriptPayment(ItemId aItem, WatchedItem aWatch);
     ScriptPayment(const ScriptPayment&) = delete;
     ScriptPayment& operator=(const ScriptPayment&) = delete;
+    ScriptPayment(ScriptPayment&&) = delete;
+    ScriptPayment& operator=(ScriptPayment&&) = delete;
+    ~ScriptPayment() = default;
     [[nodiscard]] QuantityContext For(Operation aOperation) const&;
 
   private:

@@ -84,7 +84,7 @@ TEST_CASE("A crafted landing identifies exactly one ordered entry without local 
     const ActorFacts from{{SubjectId{44}, LifeId{72}}, guest, true, true};
     const ActorFacts to{{SubjectId{48}, LifeId{82}}, host, false, true};
     SpellLanding hit{from.body, to.body, 0, 456};
-    const auto valid = [&]() { return AcceptLanding(guest, host, hit, from, to, {}, {}); };
+    const auto valid = [&] { return AcceptLanding(guest, host, hit, from, to, {}, {}); };
     CHECK_FALSE(valid());
     auto& recipe = hit.crafted.emplace();
     recipe.effects.push_back({ItemId{456}, 10.f, 0, 12, 8.f});
@@ -93,20 +93,47 @@ TEST_CASE("A crafted landing identifies exactly one ordered entry without local 
         recipe.kind = kind;
         CHECK(valid());
     }
-    SECTION("A plugin form and a recipe are mutually exclusive") { hit.spell = 123; }
-    SECTION("No unrecognized manager") { recipe.kind = static_cast<RecipeKind>(16); }
-    SECTION("A local id cannot stand in for a spell") { hit.spell = 0xff001234; }
+    SECTION("A plugin form and a recipe are mutually exclusive")
+    {
+        hit.spell = 123;
+    }
+    SECTION("No unrecognized manager")
+    {
+        recipe.kind = static_cast<RecipeKind>(16);
+    }
+    SECTION("A local id cannot stand in for a spell")
+    {
+        hit.spell = 0xff001234;
+    }
     SECTION("The source cannot be two different things")
     {
         hit.source = 777;
         hit.sourceIsSpell = true;
     }
-    SECTION("The selected index must exist") { hit.entry = 1; }
-    SECTION("The selected entry must agree") { hit.effect = 123; }
-    SECTION("Even unselected slots must name stable effects") { recipe.effects.push_back({ItemId{0xff000007}}); }
-    SECTION("No invalid magnitudes") { recipe.effects[0].magnitude = std::numeric_limits<float>::quiet_NaN(); }
-    SECTION("No invalid costs") { recipe.effects[0].cost = std::numeric_limits<float>::infinity(); }
-    SECTION("No oversized recipes") { recipe.effects.resize(257, recipe.effects.front()); }
+    SECTION("The selected index must exist")
+    {
+        hit.entry = 1;
+    }
+    SECTION("The selected entry must agree")
+    {
+        hit.effect = 123;
+    }
+    SECTION("Even unselected slots must name stable effects")
+    {
+        recipe.effects.push_back({ItemId{0xff000007}});
+    }
+    SECTION("No invalid magnitudes")
+    {
+        recipe.effects[0].magnitude = std::numeric_limits<float>::quiet_NaN();
+    }
+    SECTION("No invalid costs")
+    {
+        recipe.effects[0].cost = std::numeric_limits<float>::infinity();
+    }
+    SECTION("No oversized recipes")
+    {
+        recipe.effects.resize(257, recipe.effects.front());
+    }
     CHECK_FALSE(valid());
 }
 

@@ -43,7 +43,7 @@ struct FakeFollowers final : FollowerPort
         ++reads;
         auto result = scene;
         for (const auto& source : aSources)
-            if (auto actor = result.actors.find(source.form);
+            if (const auto actor = result.actors.find(source.form);
                 actor != result.actors.end() && actor->second.ref.handle == source.handle)
                 actor->second.body = source.body;
         return result;

@@ -18,7 +18,7 @@ namespace DirectCall
     return reinterpret_cast<uintptr_t>(apSite) + 5 + static_cast<uintptr_t>(static_cast<intptr_t>(displacement));
 }
 
-[[nodiscard]] inline uint8_t* Match(uint8_t* apBase, std::ptrdiff_t aOffset, uintptr_t aTarget) noexcept
+[[nodiscard]] inline const uint8_t* Match(const uint8_t* apBase, std::ptrdiff_t aOffset, uintptr_t aTarget) noexcept
 {
     if (!apBase || !aTarget)
         return nullptr;

@@ -960,7 +960,8 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
     REQUIRE(p.one.items.bag == Bag{{sword, 1}});
     p.together = false;
     p.host.game.Leave(ben);
-    auto seller = menus.objects.extract(shopkeeper.form);
+    auto seller = menus.objects.at(shopkeeper.form);
+    menus.objects.erase(shopkeeper.form);
     menus.duringWrite = {};
     menus.reading = false;
     p.Settle();
@@ -969,7 +970,7 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
 
     SECTION("the same handle becomes available")
     {
-        menus.objects.insert(std::move(seller));
+        menus.objects.emplace(shopkeeper.form, seller);
         p.Settle();
         CHECK(menus.objects.at(shopkeeper.form).items == Bag{{coins, 3}});
         CHECK(menus.writes == 2);
@@ -977,8 +978,8 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
     }
     SECTION("a replacement must not receive the debt or stall saving forever")
     {
-        seller.mapped().handle++;
-        menus.objects.insert(std::move(seller));
+        seller.handle++;
+        menus.objects.emplace(shopkeeper.form, seller);
         for (int i = 0; i < 150; ++i)
             p.Step();
         CHECK(menus.objects.at(shopkeeper.form).items.empty());
@@ -987,8 +988,8 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
     }
     SECTION("a script already changed this same list")
     {
-        seller.mapped().items[coins] = 2;
-        menus.objects.insert(std::move(seller));
+        seller.items[coins] = 2;
+        menus.objects.emplace(shopkeeper.form, seller);
         p.Settle();
         CHECK(menus.objects.at(shopkeeper.form).items == Bag{{coins, 2}});
         CHECK(menus.writes == 1);
@@ -1005,7 +1006,8 @@ TEST_CASE("Training waits for the same provider, never pays a replacement and ne
     p.one.game.Holders().Use({});
     p.Settle();
     auto& menus = p.host.menus;
-    auto trainer = menus.objects.extract(shopkeeper.form);
+    auto trainer = menus.objects.at(shopkeeper.form);
+    menus.objects.erase(shopkeeper.form);
     p.one.items.bag[coins] = 19;
     p.one.game.Trained({{shopkeeper.form, 93, true}, 11});
     p.Settle();
@@ -1029,7 +1031,7 @@ TEST_CASE("Training waits for the same provider, never pays a replacement and ne
     SECTION("the trainer returns, accepts four coins at a time and immediately spends the first two")
     {
         menus.chunk = 4;
-        menus.objects.insert(std::move(trainer));
+        menus.objects.emplace(shopkeeper.form, trainer);
         menus.duringWrite = [&] {
             if (menus.writes == 1)
             {
@@ -1048,8 +1050,8 @@ TEST_CASE("Training waits for the same provider, never pays a replacement and ne
     }
     SECTION("a new actor takes the old form")
     {
-        trainer.mapped().handle = 123;
-        menus.objects.insert(std::move(trainer));
+        trainer.handle = 123;
+        menus.objects.emplace(shopkeeper.form, trainer);
         p.host.actors.population = std::vector<NpcObservation>{{shopkeeper.form, 123, Dressed(guard)}};
         p.Settle();
         CHECK(menus.writes == 0);

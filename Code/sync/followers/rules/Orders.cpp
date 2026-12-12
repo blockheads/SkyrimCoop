@@ -1,5 +1,5 @@
-#include <followers/rules/Orders.h>
 #include <cmath>
+#include <followers/rules/Orders.h>
 #include <limits>
 
 namespace Coop
@@ -24,10 +24,10 @@ const Leader* FollowWhom(std::span<const Leader> aParty, CharacterId aPreferred,
         if (fallback && fallback->player == aHost)
             continue;
         const auto& to = player.place;
-        const auto distance = aFrom.space != to.space || (!to.space && aFrom.place.cell != to.place.cell)
-                                  ? std::numeric_limits<float>::max()
-                                  : std::hypot(aFrom.place.x - to.place.x, aFrom.place.y - to.place.y,
-                                               aFrom.place.z - to.place.z);
+        const auto distance =
+            aFrom.space != to.space || (!to.space && aFrom.place.cell != to.place.cell)
+                ? std::numeric_limits<float>::max()
+                : std::hypot(aFrom.place.x - to.place.x, aFrom.place.y - to.place.y, aFrom.place.z - to.place.z);
         if (!fallback || player.player == aHost || distance < nearest)
         {
             fallback = &player;
@@ -51,8 +51,8 @@ CharacterId FollowOrder(const FollowerEvent& aEvent, const Companion& aActor, st
 bool RequestActivation(const Companion& aActor)
 {
     // Leave talk, search and riding to their own paths. A script may recruit through OnActivate alone.
-    return aActor.active && !aActor.talks && !aActor.dead && !aActor.disabled && !aActor.commanded &&
-           !aActor.mount && !aActor.combat && !aActor.ridden;
+    return aActor.active && !aActor.talks && !aActor.dead && !aActor.disabled && !aActor.commanded && !aActor.mount &&
+           !aActor.combat && !aActor.ridden;
 }
 
 bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts aPlayer, ActorFacts aTarget,
@@ -89,7 +89,8 @@ Destination CompanionSpot(Destination aArrival, uint32_t aSlot)
 {
     // Skyrim brings them behind the player (37434). Leave the centre clear for the party and its riders.
     auto& point = aArrival.place;
-    const float back = 160.f * static_cast<float>(1 + aSlot / 3);
+    const auto row = 1 + aSlot / 3;
+    const float back = 160.f * static_cast<float>(row);
     const float side = aSlot % 3 == 0 ? 0.f : aSlot % 3 == 1 ? -160.f : 160.f;
     point.x += side * std::cos(point.yaw) - back * std::sin(point.yaw);
     point.y -= side * std::sin(point.yaw) + back * std::cos(point.yaw);

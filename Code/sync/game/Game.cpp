@@ -24,10 +24,10 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
       combat(session, aPorts.combat), magic(session, aPorts.magic), stealth(session, aPorts.stealth),
-      tracking(aPorts.tracking), travel(session, aPorts.travel),
-      dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics),
-      objects(session, aHost, aPorts.objects), scripts(session, aHost, aActor, aPorts.scripts),
-      crime(session, aPorts.crime), followers(session, aLocal == aHost ? nullptr : aPorts.followers)
+      tracking(aPorts.tracking), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
+      deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects),
+      scripts(session, aHost, aActor, aPorts.scripts), crime(session, aPorts.crime),
+      followers(session, aLocal == aHost ? nullptr : aPorts.followers)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
@@ -236,7 +236,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             if (input.request && live.host)
             {
                 if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
-                    OrderScript(input.sender, *order);
+                    OrderScript(*live.host, input.sender, *order);
                 else
                     live.host->OnRequest(input.sender, *input.request, live.inventory, m_now);
             }
@@ -253,12 +253,13 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         if (m_live->host)
         {
             // Include this batch's native bag reports before deciding which stolen lists remain.
-            m_live->UpdateCrime();
+            auto& host = *m_live->host;
+            m_live->UpdateCrime(host);
             // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
-            for (const auto key : m_live->host->inventory.TakeKeys(loop))
+            for (const auto key : host.inventory.TakeKeys(loop))
                 static_cast<void>(Grant({key, 1, true}));
-            m_live->host->physics.Tick(m_now);
-            m_live->host->visits.Transfer(m_now);
+            host.physics.Tick(m_now);
+            host.visits.Transfer(m_now);
         }
         m_load.Finish(m_live->session, m_live->Settled());
         m_live->copies.Publish(loop);
@@ -415,16 +416,17 @@ void Game::BetweenFrames()
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
         if (m_ports.crime && m_live->host && m_live->session.AcceptingInput())
         {
-            m_live->host->crime.Alarm(loop);
-            ReturnEvidence();
+            auto& host = *m_live->host;
+            host.crime.Alarm(loop);
+            ReturnEvidence(host);
         }
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         TravelBetweenFrames();
         RecoverPlayers();
         if (!m_live->deaths.Returning())
         {
-            const auto& looks = m_live->tracking.Capture(loop, m_live->copies.Sources(loop), m_now,
-                                                         m_live->session.AcceptingInput());
+            const auto& looks =
+                m_live->tracking.Capture(loop, m_live->copies.Sources(loop), m_now, m_live->session.AcceptingInput());
             m_live->copies.Capture(loop, m_now, looks);
         }
         if (m_ports.holders)

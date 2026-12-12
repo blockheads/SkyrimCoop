@@ -93,7 +93,7 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
             if (!member.handle && m_port)
                 member.handle = m_port->Handle(*member.copy);
         }
-        next.party.push_back(std::move(member));
+        next.party.push_back(member);
     }
     // Source zero is the local character. NPCs are resolved by their live form on this game only.
     for (const auto& source : aSources)
@@ -134,8 +134,8 @@ void Scripts::Submit(GameLoop)
 
 void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
-    if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice); menu && IsScriptMenu(menu->operation) &&
-        m_session.AcceptingInput())
+    if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice);
+        menu && IsScriptMenu(menu->operation) && m_session.AcceptingInput())
     {
         m_open = *menu;
         m_waiting.reset();

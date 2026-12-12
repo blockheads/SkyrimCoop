@@ -294,7 +294,7 @@ template <class T> void SwapWarningCall(uint32_t aFunction, uint32_t aOffset, ui
 {
     const VersionDbPtr<uint8_t> function(aFunction);
     const VersionDbPtr<uint8_t> callee(aCallee);
-    if (auto* site = DirectCall::Match(function.Get(), aOffset, reinterpret_cast<uintptr_t>(callee.Get())))
+    if (const auto* site = DirectCall::Match(function.Get(), aOffset, reinterpret_cast<uintptr_t>(callee.Get())))
         SwapCall(site, aReal, aHook);
     else
         spdlog::error("Invalid steal warning call {}+{:X}", aFunction, aOffset);
@@ -314,7 +314,8 @@ Initializer s_install([] {
     // 1.7.104, the skill loss in ServeTime, before its WaitStep loop.
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const VersionDbPtr<uint8_t> jail(40656);
-    if (auto* site = DirectCall::Match(jail.Get(), SkyrimRuntime::ServeTimeSkillCall, image + SkyrimRuntime::ServeTimeSkillTarget))
+    if (const auto* site = DirectCall::Match(jail.Get(), SkyrimRuntime::ServeTimeSkillCall,
+                                             image + SkyrimRuntime::ServeTimeSkillTarget))
         SwapCall(site, s_serve, &Sentence);
     else
         spdlog::error("Jail skill call missing");

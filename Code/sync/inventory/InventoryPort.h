@@ -51,7 +51,7 @@ struct InventoryPort
     {
         return nullptr;
     }
-    virtual bool WouldSteal(SubjectId aObject) const = 0;
+    [[nodiscard]] virtual bool WouldSteal(SubjectId aObject) const = 0;
     virtual bool IsKey(ItemId aBase) = 0;
     // The host reads the placed reference on the serial thread before awarding it.
     virtual std::optional<LooseItem> InspectLoose(SubjectId aObject) = 0;

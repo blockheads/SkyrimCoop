@@ -18,7 +18,7 @@ ScriptView Party()
 {
     ScriptView view{world, host, host};
     view.party = {{host, first}, {guest, second, ActorKey{world, second, copy}}};
-    auto amounts = std::make_shared<ScriptBalances>();
+    const auto amounts = std::make_shared<ScriptBalances>();
     amounts->gold = 11;
     amounts->bags[guest] = {{kGold, 5}, {ItemId{26}, 4}};
     view.balances = amounts;
@@ -306,7 +306,7 @@ TEST_CASE("Only the host VM orders a script action for a matching life",
 TEST_CASE("Only a matched filter on the calling quest groups a player's goods", "[scripts][req:party/party-payment:R5]")
 {
     auto view = Party();
-    auto amounts = std::make_shared<ScriptBalances>(*view.balances);
+    const auto amounts = std::make_shared<ScriptBalances>(*view.balances);
     amounts->spendable[ItemId{26}] = 9;
     view.balances = amounts;
     const ScriptCause cause{world, {ActionId{7}, npc, guest, second}};

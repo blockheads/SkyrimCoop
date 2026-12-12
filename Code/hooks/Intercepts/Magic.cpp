@@ -32,7 +32,7 @@ void InstallHitSpell(uint32_t aCaller, ptrdiff_t aOffset)
         return;
     const VersionDbPtr<uint8_t> caller(aCaller);
     ENGINE_FUNCTION(apply, 38766);
-    if (auto* site = DirectCall::Match(caller.Get(), aOffset, reinterpret_cast<uintptr_t>(apply.Get())))
+    if (const auto* site = DirectCall::Match(caller.Get(), aOffset, reinterpret_cast<uintptr_t>(apply.Get())))
         SwapCall(site, s_hitSpell, &HitSpell);
     else
         spdlog::warn("Hit perk site {} changed, keeping its native call", aCaller);
