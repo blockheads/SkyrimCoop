@@ -2,6 +2,7 @@
 #include <Events/EventDispatcher.h>
 #include <Functions/Actor.h>
 #include <Functions/References.h>
+#include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/WorldRefs.h>
