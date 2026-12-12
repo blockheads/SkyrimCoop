@@ -1,3 +1,4 @@
+#include <array>
 #include <fake/ActorGames.h>
 #include <fake/FakeScripts.h>
 #include <game/GameInput.h>
@@ -174,4 +175,17 @@ TEST_CASE_METHOD(Watchers, "A guest holding for entry accepts no camera work",
     Frames(4);
     CHECK(away.checks.empty());
     CHECK_FALSE(Ask().has_value());
+}
+
+TEST_CASE_METHOD(Watchers, "A word wall can take the host's sight and a different player's distance",
+                 "[questions][sight][req:party/who-the-player-is:R3]")
+{
+    away.visible = false;
+    CHECK(Ask(true) == true);
+    Frames(3);
+    CHECK(Ask(false) == false);
+    CHECK(Ask(true) == true);
+    CHECK(Distance(first) > 400.);
+    CHECK(Distance() < 400.);
+    CHECK_FALSE(vm->sight.Waiting());
 }

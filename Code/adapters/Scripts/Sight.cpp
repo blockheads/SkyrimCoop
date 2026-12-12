@@ -38,6 +38,8 @@ std::optional<bool> Dispatch::See(SightTarget aTarget, const std::optional<Actor
     if (!aTarget.placed)
         return Visible(player, player);
     auto* ref = Cast<TESObjectREFR>(TESForm::GetById(aTarget.placed));
+    if (!ref)
+        return {};
     return Visible(player, ref);
 }
 

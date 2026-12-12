@@ -113,8 +113,7 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
         camera.sent = aNow;
         work.requests.push_back({camera.player, camera.check});
     }
-    if (m_cameras.empty())
-        std::erase_if(m_paused, [&](const Paused& p) { return aNow > p.used && aNow - p.used > 10000; });
+    std::erase_if(m_paused, [&](const Paused& p) { return aNow > p.used && aNow - p.used > 10000; });
     return work;
 }
 

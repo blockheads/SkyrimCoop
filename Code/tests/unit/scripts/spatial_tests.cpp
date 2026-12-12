@@ -24,7 +24,7 @@ TEST_CASE("Compare the minimum once, including a negative or an upper bound", "[
 {
     SpatialAnswer distance(SpatialQuestion::Condition(1).test);
     distance.Include(900.);
-    distance.Include(std::numeric_limits<float>::max());
+    distance.Include(static_cast<double>(std::numeric_limits<float>::max()));
     distance.Include(-1.);
     distance.Include(100.);
     CHECK(distance.value == 100.);
@@ -209,4 +209,54 @@ TEST_CASE("Spells preserve the victim and read explicit and implicit player fact
     for (const auto function : {375, 376, 403, 459})
         CHECK_FALSE(DirectTest{static_cast<uint16_t>(function), true}.Redirect().runOnCharacter);
     CHECK(DirectTest{45, true}.Redirect().runOnCharacter);
+}
+
+TEST_CASE("Idle cameras send nothing, active cameras keep their last sight through a late or unready refresh",
+          "[conditions][questions][sight]")
+{
+    auto view = Party();
+    SightCallbacks sight;
+    const ActorFacts viewer{second, guest, true, true};
+    REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
+    auto frame = sight.Refresh(view, 20);
+    REQUIRE(frame.requests.size() == 1);
+    sight.Report(guest, viewer, {frame.requests[0].check, true, true});
+    CHECK(sight.Refresh(view, 300).requests.empty());
+    REQUIRE(sight.Read(view, wall, false) == true);
+    frame = sight.Refresh(view, 330);
+    REQUIRE(frame.requests.size() == 1);
+    const auto check = frame.requests[0].check;
+    CHECK(sight.Read(view, wall, false) == true);
+    CHECK(sight.Refresh(view, 500).requests.empty());
+    const auto retry = sight.Refresh(view, 2500);
+    REQUIRE(retry.requests.size() == 1);
+    CHECK(retry.requests[0].check == check);
+    sight.Report(guest, viewer, {check, false, false});
+    CHECK(sight.Read(view, wall, false) == true);
+    view.party.pop_back();
+    CHECK(SpatialQuestion::Solo(view));
+    CHECK(ScriptQuestion::Ask(view, ScriptCause{world}, NativeTask::Distance, 0x14, 0x1234).test == SpatialTest::None);
+    CHECK(sight.Read(view, wall, false) == false);
+}
+
+TEST_CASE("A dead viewer cannot veto last loss and a new life needs its own first report", "[questions][sight]")
+{
+    auto view = Party();
+    SightCallbacks sight;
+    CHECK_FALSE(sight.Read(view, wall, false).has_value());
+    const auto work = sight.Refresh(view, 25);
+    REQUIRE(work.requests.size() == 1);
+    const auto before = work.requests.front().check;
+    sight.Report(guest, {second, guest, true, true}, {before, true, true});
+    CHECK(sight.Read(view, wall, false) == true);
+    view.party.back().alive = false;
+    CHECK(sight.Refresh(view, 50).requests.empty());
+    CHECK(sight.Read(view, wall, false) == false);
+    view.party.back().body.life = LifeId{2};
+    view.party.back().alive = true;
+    CHECK_FALSE(sight.Read(view, wall, false).has_value());
+    const auto renewed = sight.Refresh(view, 75);
+    REQUIRE(renewed.requests.size() == 1);
+    CHECK(renewed.requests.front().check.viewer == view.party.back().body);
+    CHECK(renewed.requests.front().check.ticket != before.ticket);
 }
