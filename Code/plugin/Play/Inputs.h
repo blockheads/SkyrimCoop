@@ -27,6 +27,7 @@ namespace Runtime
 // Pin exactly one installed world for a native action. Loading and retirement events
 // instead reach the original world through Runtime's load callbacks.
 [[nodiscard]] std::shared_ptr<GameInput> ActionInput();
+void ConnectDeveloper();
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
 void ConnectMaps(std::shared_ptr<GameInput> (*apInput)());

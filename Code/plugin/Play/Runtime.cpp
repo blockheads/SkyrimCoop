@@ -29,6 +29,7 @@
 #include <Play/Storage.h>
 #include <SaveLoad.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Tools/Developer.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Combat/Fighting.h>
@@ -77,6 +78,7 @@ bool CanAct();
 bool Paired(const ActorKey& aKey);
 
 Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
+Native::Developer s_developer(s_actors);
 Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose,
                                               &Riding::Driving, &Paired});
 Riding s_riding(s_actors, s_animation);
@@ -453,6 +455,7 @@ void PreparingLoad(bool aBeforeRevert)
 void ConnectHooks()
 {
     WatchStorage();
+    ConnectDeveloper();
     ConnectMounts(s_riding);
     ConnectTime();
     ConnectTravel();
@@ -548,7 +551,8 @@ GamePorts Ports()
             .rewards = &s_scripts,
             .quests = &QuestJournal(s_actors),
             .maps = &Maps(),
-            .scenes = &s_screen};
+            .scenes = &s_screen,
+            .developer = &s_developer};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -564,6 +568,7 @@ void Attach(std::shared_ptr<GameInput> aInput)
     s_physics.Detach();
     DetachObjects();
     s_followers.Detach();
+    s_developer.KillMoveChance({});
     AttachMap(aInput != nullptr);
     if (aInput)
         s_followers.Attach();
