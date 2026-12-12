@@ -1,0 +1,9 @@
+#pragma once
+#include <dialogue/DialogueTypes.h>
+
+namespace Coop
+{
+[[nodiscard]] TalkPress DecideTalk(bool aCanAct, bool aHost, bool aForced, bool aPlayer, bool aKnown);
+[[nodiscard]] bool TurnForSpeaker(bool aTurns, bool aTalkingToPlayer, bool aMatchingTarget);
+[[nodiscard]] bool CloseForDialogue(std::string_view aName, bool aInteractive);
+} // namespace Coop

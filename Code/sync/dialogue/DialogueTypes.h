@@ -7,6 +7,20 @@
 
 namespace Coop
 {
+enum class TalkPress : uint8_t
+{
+    Consume,
+    Ask,
+    Force
+};
+
+struct DialogueDecisions
+{
+    TalkPress (*talk)(bool, bool, bool, bool, bool);
+    bool (*turn)(bool, bool, bool);
+    bool (*close)(std::string_view, bool);
+};
+
 struct Talker
 {
     PlayerId player{};
