@@ -223,7 +223,6 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.copies.Update(loop);
         live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);
-        live.magic.Update(loop);
         live.crime.Update(loop);
         live.combat.Update(loop, live.copies.View(loop), aNow);
         if (live.host)
