@@ -19,6 +19,9 @@ void HostObjects::Join(GameLoop, PlayerId aPlayer, ActorLife aBody, ActionId aSa
 std::vector<std::pair<ObjectId, ObjectAddress>> HostObjects::Rest(GameLoop, WorldPort& aPort, ActionId aCompleted)
 {
     m_completed = aCompleted;
+    for (auto& [_, waiting] : m_missing)
+        std::erase_if(waiting, [this](const MissingForm& row) { return !CanDeferRefresh(row.request, m_completed); });
+    std::erase_if(m_missing, [](const auto& entry) { return entry.second.empty(); });
     std::vector<std::pair<ObjectId, ObjectAddress>> chests;
     if (aCompleted != ActionId{})
         for (const auto form : aPort.Attached(ObjectScan::Poses))
@@ -34,6 +37,7 @@ void HostObjects::Retire(GameLoop, ActorLife aBody)
 {
     if (const auto* player = Find(m_players, aBody.actor); player && player->first == aBody)
     {
+        m_missing.erase(player->second);
         m_joining.erase(player->second);
         m_players.erase(aBody.actor);
     }
@@ -51,6 +55,12 @@ void HostObjects::Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
 {
     if (MayUse(aPlayer, aActor, aUse))
         m_orders.push_back({aPlayer, aUse});
+}
+
+bool HostObjects::Current(const ObjectOrder& aOrder) const
+{
+    const auto* player = Find(m_players, aOrder.use.player.actor);
+    return player && player->first == aOrder.use.player && player->second == aOrder.player;
 }
 
 void HostObjects::MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const ActorFacts& aActor,
@@ -90,6 +100,12 @@ void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
 
 void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
 {
+    if (const auto* cell = std::get_if<LoadedCell>(&aEvent))
+    {
+        if (!m_missing.empty())
+            m_appeared.insert(cell->form);
+        return;
+    }
     if (const auto* cue = std::get_if<VisualCue>(&aEvent))
     {
         m_visuals.push_back(*cue);
@@ -193,10 +209,12 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
             Picked(aPort, aOrder, *pick);
         return;
     }
+    const bool local = m_here == aOrder.player;
+    if (!local && CanDeferRefresh(use, m_completed))
+        return Lookup(aPort, aOrder);
     const auto here = Read(aPort, use.id);
     if (!here)
         return;
-    const bool local = m_here == aOrder.player;
     const auto* old = Find(m_records, form);
     const auto used = old ? old->latest.used : ActionId{};
     ObjectReport result{use.id, here->base, used, 0, here->state};
@@ -255,8 +273,80 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
     Capture(aPort, {form, changed});
 }
 
+void HostObjects::Lookup(WorldPort& aPort, const ObjectOrder& aOrder)
+{
+    if (auto* waiting = Find(m_missing, aOrder.player))
+    {
+        for (auto& row : *waiting)
+        {
+            if (!row.Matches(aOrder.use))
+                continue;
+            // A second attachment can expose another change the host has already cleared.
+            row.request.observed |= aOrder.use.observed;
+            row.due = m_frame;
+            m_nextRetry = m_frame;
+            row.retries = 0;
+            return;
+        }
+    }
+    const auto here = Read(aPort, aOrder.use.id);
+    if (!Current(aOrder))
+        return;
+    if (here)
+        return Refresh(aPort, aOrder, *here);
+
+    // One guest walking through many cells cannot evict another guest's reads.
+    constexpr size_t limit = 256;
+    auto& waiting = m_missing[aOrder.player];
+    if (waiting.size() == limit)
+        waiting.pop_front();
+    const auto due = NextRefreshRead(m_frame, 0);
+    waiting.push_back({aOrder.use, due, 1});
+    m_nextRetry = std::min(m_nextRetry, due);
+}
+
+void HostObjects::RetryRefreshes(WorldPort& aPort)
+{
+    if (m_missing.empty() || (m_appeared.empty() && m_nextRetry > m_frame))
+        return;
+    m_nextRetry = UINT64_MAX;
+    constexpr size_t budget = 8;
+    std::vector<ObjectOrder> ready;
+    for (auto& [player, waiting] : m_missing)
+    {
+        for (auto& row : waiting)
+        {
+            if (m_appeared.contains(row.request.id.form))
+            {
+                row.due = m_frame;
+                row.retries = 0;
+            }
+            if (row.due <= m_frame && ready.size() < budget)
+            {
+                ready.push_back({player, row.request});
+                row.due = NextRefreshRead(m_frame, row.retries++);
+            }
+            m_nextRetry = std::min(m_nextRetry, row.due);
+        }
+    }
+    // Native reads can reenter Leave. Keep values across the call and find the same reader afterwards.
+    for (const auto& order : ready)
+    {
+        if (!Current(order))
+            continue;
+        const auto here = Read(aPort, order.use.id);
+        auto* waiting = Find(m_missing, order.player);
+        if (!here || !waiting)
+            continue;
+        if (std::erase_if(*waiting, [&](const MissingForm& row) { return row.Matches(order.use); }))
+            Refresh(aPort, order, *here);
+    }
+    std::erase_if(m_missing, [](const auto& entry) { return entry.second.empty(); });
+}
+
 void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources)
 {
+    ++m_frame;
     Variables(aPort);
     if (m_initial)
     {
@@ -282,11 +372,10 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
     m_joining.clear();
     // Skyrim may reenter Leave during an activation. Retire must not invalidate this batch.
     for (const auto& order : std::exchange(m_orders, {}))
-    {
-        const auto* current = Find(m_players, order.use.player.actor);
-        if (current && current->first == order.use.player && current->second == order.player)
+        if (Current(order))
             Use(aPort, order);
-    }
+    RetryRefreshes(aPort);
+    m_appeared.clear();
     for (const auto& move : std::exchange(m_moves, {}))
         if (!Move(aPort, move, aLocal, aSources))
             ++m_ignoredMoves;

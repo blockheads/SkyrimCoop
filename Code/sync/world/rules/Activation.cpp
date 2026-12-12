@@ -1,3 +1,4 @@
+#include <array>
 #include <cmath>
 #include <world/rules/Activation.h>
 
@@ -22,6 +23,20 @@ bool MayUse(PlayerId aSender, const ActorFacts& aPlayer, const ObjectUse& aUse)
         return false;
     return aPlayer.alive || aUse.verb == ObjectVerb::Refresh || aUse.verb == ObjectVerb::Harvested ||
            aUse.verb == ObjectVerb::Refused;
+}
+
+bool CanDeferRefresh(const ObjectUse& aUse, ActionId aCompleted)
+{
+    // Only placed forms keep their identity while absent. An old rest cannot repair a newer one.
+    return aUse.verb == ObjectVerb::Refresh && ValidObject(aUse.id) && aUse.id.birth == ActionId{} &&
+           (aUse.seen == ActionId{} || aUse.seen == aCompleted);
+}
+
+uint64_t NextRefreshRead(uint64_t aFrame, unsigned aRetry)
+{
+    // Registration can finish just after a load callback. Then wait for the next attachment.
+    constexpr std::array delays{1u, 4u, 16u, 64u};
+    return aRetry < delays.size() ? aFrame + delays[aRetry] : UINT64_MAX;
 }
 
 UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aUsed, bool aHostPlayer, bool aPicking)

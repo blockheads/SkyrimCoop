@@ -506,6 +506,47 @@ TEST_CASE_METHOD(ClockGames, "A rest refreshes the attached door even if fast-fo
     CHECK(replicas.inspections == inspections);
 }
 
+TEST_CASE_METHOD(ClockGames, "A missing reference can repair the guest's record only for the same rest",
+                 "[time][wait][world][arrival][req:features/time:E1][req:general/once:R3]")
+{
+    constexpr uint32_t stone = 0x1a002;
+    auto& copy = replicas.Put(stone, ObjectKind::Other);
+    copy.state.scale = 135;
+    copy.recorded = ObjectScale;
+    replicas.attached = {stone};
+    host.Time().Choose({1});
+    Settle();
+    REQUIRE(home.driver);
+    guest.Time().Cancel();
+    Settle();
+    REQUIRE_FALSE(away.open);
+    REQUIRE(originals.inspections > 0);
+    REQUIRE(copy.state.scale == 135);
+
+    SECTION("The host finds the reference after cancellation")
+    {
+        originals.Put(stone, ObjectKind::Other);
+        host.Objects().Appeared(stone);
+        Settle();
+        CHECK(copy.state.scale == 100);
+        CHECK(copy.recorded == 0);
+        CHECK(replicas.recordWrites == 1);
+    }
+    SECTION("Another wait has begun")
+    {
+        host.Time().Choose({2});
+        Settle();
+        REQUIRE(away.open);
+        const auto reads = originals.inspections;
+        originals.Put(stone, ObjectKind::Other);
+        host.Objects().Appeared(stone);
+        Settle();
+        CHECK(originals.inspections == reads);
+        CHECK(copy.state.scale == 135);
+        CHECK(replicas.recordWrites == 0);
+    }
+}
+
 TEST_CASE_METHOD(ClockGames, "A rest repairs only its settled records and yields to a newer edit",
                  "[time][wait][world][req:features/time:E1][req:general/once:R3]")
 {

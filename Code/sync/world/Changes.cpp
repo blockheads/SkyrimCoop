@@ -219,7 +219,6 @@ void HostObjects::Flush(WorldPort& aPort)
         if (const auto pose = object->recorded & (ObjectGraph | ObjectOpen))
             Capture(aPort, {form, pose});
     }
-    m_appeared.clear();
 
     // Multiple axes and change flags in a native operation need only one read. Do not fold across a clip.
     std::map<uint32_t, ObjectDirty> dirty;

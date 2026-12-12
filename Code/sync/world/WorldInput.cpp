@@ -66,8 +66,7 @@ bool WorldInput::Console(std::string_view aFunction, std::string_view aLine, uin
 
 void WorldInput::Loaded(uint32_t aCell)
 {
-    if (!m_host)
-        m_events.Post(LoadedCell{aCell});
+    m_events.Post(LoadedCell{aCell});
 }
 
 void WorldInput::Changed(uint32_t aForm, uint32_t aFields)

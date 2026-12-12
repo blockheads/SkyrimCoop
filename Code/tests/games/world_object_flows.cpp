@@ -502,15 +502,18 @@ TEST_CASE_METHOD(ObjectGames, "A late interior and its linked door wake only the
     const auto reads = home.inspections;
     REQUIRE(reads > 0);
     CHECK(reads < 20);
+    CHECK(host.SavePoint()); // A missing read owes no native change.
     Frame(64);
     CHECK(home.inspections == reads);
 
+    // Even the host's load event can run just before registration finishes.
+    host.Objects().Inputs()->Loaded(shop);
+    Frame(2);
     auto& cell = home.Put(shop, ObjectKind::Cell);
     cell.state.owner = 0x93b17;
     cell.state.access = 0x40;
     auto& passage = home.Put(inside, ObjectKind::Passage);
     passage.state.lock = {false, 50};
-    host.Objects().Inputs()->Loaded(shop);
     Frame();
     CHECK(away.At(shop).state == cell.state);
     CHECK(late.At(shop).state.owner == 0);
@@ -523,6 +526,42 @@ TEST_CASE_METHOD(ObjectGames, "A late interior and its linked door wake only the
     CHECK(away.At(inside).state.lock == ObjectLock{true, 25});
     CHECK(home.edits == 0);
     CHECK(host.CountObjects().records == 0);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A burst of missing doors cannot evict another guest's shop or all retry at once",
+                 "[world][arrival][req:general/arriving-later:R1][req:general/arriving-later:R4]")
+{
+    Join();
+    constexpr uint32_t shop = 0x165b3, firstDoor = 0x21100, count = 260;
+    late.Put(shop, ObjectKind::Cell);
+    third.Objects().Inputs()->Loaded(shop);
+    Frame(2);
+    for (uint32_t form = firstDoor; form < firstDoor + count; ++form)
+    {
+        away.Put(form, ObjectKind::Passage);
+        guest.Objects().Appeared(form);
+    }
+    Frame(2);
+    home.Put(shop, ObjectKind::Cell).state.access = 0x40;
+    host.Objects().Inputs()->Loaded(shop);
+    for (uint32_t form = firstDoor; form < firstDoor + count; ++form)
+    {
+        home.Put(form, ObjectKind::Passage).state.lock = {true, 25};
+        host.Objects().Appeared(form);
+    }
+    const auto before = home.inspections;
+    Frame(1);
+    CHECK(home.inspections - before <= 8);
+    Frame(40);
+    CHECK(late.At(shop).state.access == 0x40);
+    CHECK(away.At(firstDoor + count - 1).state.lock.locked);
+    CHECK(away.edits == 256);
+    const auto reads = home.inspections;
+    Frame(80);
+    CHECK(home.inspections == reads);
+    guest.Objects().Appeared(firstDoor);
+    Frame();
+    CHECK(away.At(firstDoor).state.lock.locked);
 }
 
 TEST_CASE_METHOD(ObjectGames, "A scripted ring's current pose is read again after a guest rebuilds its model",

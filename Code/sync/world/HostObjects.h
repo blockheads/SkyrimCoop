@@ -1,6 +1,7 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <deque>
 #include <functional>
 #include <utility>
 #include <inventory/InventoryTypes.h>
@@ -52,6 +53,17 @@ class HostObjects
         HarvestGrant grant;
         PlayerId player{};
     };
+    struct MissingForm
+    {
+        ObjectUse request;
+        uint64_t due{};
+        unsigned retries{};
+
+        [[nodiscard]] bool Matches(const ObjectUse& aUse) const
+        {
+            return request.id == aUse.id && request.player == aUse.player && request.seen == aUse.seen;
+        }
+    };
     struct Record
     {
         ObjectReport latest;
@@ -63,7 +75,10 @@ class HostObjects
     };
     [[nodiscard]] bool Move(WorldPort& aPort, const NpcMove& aMove, ActorLife aLocal,
                             std::span<const ActorSource> aSources);
+    [[nodiscard]] bool Current(const ObjectOrder& aOrder) const;
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
+    void Lookup(WorldPort& aPort, const ObjectOrder& aOrder);
+    void RetryRefreshes(WorldPort& aPort);
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
     void Variables(WorldPort& aPort);
@@ -97,6 +112,9 @@ class HostObjects
     std::vector<NpcMove> m_moves;
     std::vector<WorldCommand> m_commands;
     std::vector<ObjectOrder> m_orders;
+    // A failed lookup owes a private snapshot, never a native edit or a save barrier.
+    std::map<PlayerId, std::deque<MissingForm>> m_missing;
+    uint64_t m_frame{}, m_nextRetry{UINT64_MAX};
     std::vector<ObjectEvent> m_events;
     std::vector<TrapTouch> m_contacts;
     std::set<uint32_t> m_appeared;

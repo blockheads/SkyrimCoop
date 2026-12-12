@@ -93,6 +93,34 @@ TEST_CASE("Cell and reference changes have different meanings for the same flags
           (ObjectFlags | ObjectScale | ObjectOwner | ObjectLocked | ObjectOpen | ObjectHarvest | ObjectHealth));
 }
 
+TEST_CASE("Only a placed object's current read may wait for a missing form",
+          "[world][objects][arrival][req:general/arriving-later:R1][req:general/once:R1]")
+{
+    const ActionId rest{17};
+    ObjectUse use{{SubjectId{11}, LifeId{2}}, {0x165b3}, ObjectVerb::Refresh};
+    CHECK(CanDeferRefresh(use, rest));
+    use.seen = rest;
+    CHECK(CanDeferRefresh(use, rest));
+    CHECK_FALSE(CanDeferRefresh(use, {}));
+    CHECK_FALSE(CanDeferRefresh(use, ActionId{18}));
+    use.seen = {};
+    for (const auto action : {ObjectVerb::Activate, ObjectVerb::Unlock, ObjectVerb::Lid, ObjectVerb::Damage,
+                              ObjectVerb::Harvested, ObjectVerb::Refused})
+    {
+        use.verb = action;
+        CHECK_FALSE(CanDeferRefresh(use, rest));
+    }
+    use.verb = ObjectVerb::Refresh;
+    use.id = {0xff000143, ActionId{71}};
+    CHECK_FALSE(CanDeferRefresh(use, rest));
+    use.id = {};
+    CHECK_FALSE(CanDeferRefresh(use, rest));
+
+    CHECK(NextRefreshRead(7, 0) == 8);
+    CHECK(NextRefreshRead(8, 1) > 9);
+    CHECK(NextRefreshRead(92, 4) == UINT64_MAX);
+}
+
 TEST_CASE("A damage proposal only lowers finite object health", "[objects][destruction]")
 {
     CHECK(ProposeDamage(10.f, 0.f));
