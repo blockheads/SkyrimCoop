@@ -124,8 +124,8 @@ do not synchronize with plain stores by Skyrim or preclude a later graph update.
 Only guest **player** exposure affects the host's witnesses. Stealth::BetweenFrames reads the
 local player, the host inspects remote players and AcceptExposure requires a player life.
 Senses::Publish only installs exposure on player copies, Senses::Pass hides a copy's result
-against the local player, and the guest eye uses the host answer. The remaining direct
-reader of an NPC copy's iActionValue in this path is diagnostics (EngineReads.cpp).
+against the local player, and the guest eye uses the host answer. The plugin has no
+direct reader of an NPC copy's iActionValue here. EngineReads.cpp is outside its build list.
 Skyrim owns that NPC's noise and its countdown throughout the visit. There is no captured
 NPC noise, held timer or cleanup write. This deliberately removes the old held-noise test's
 premise. Player bump, muffle and release are covered in stealth_flows.cpp.

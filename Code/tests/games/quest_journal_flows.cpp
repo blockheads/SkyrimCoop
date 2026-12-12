@@ -629,7 +629,9 @@ TEST_CASE_METHOD(JournalGames, "Only a placed quest target kept by the guest fol
     home.records[radiant] = {radiant, 1, 10, {10}, {{20, 1}}, {{3, RoleKind::Reference, {ref}, {}, 0x3c}}};
     hosts.population = std::vector<NpcObservation>{{ref, 22, Dressed({})}};
     hosts.aliases.insert(ref);
-    const bool held = GENERATE(true, false);
+    enum class Owner { None, Plugin, Quest };
+    const auto owner = GENERATE(Owner::None, Owner::Plugin, Owner::Quest);
+    const bool held = owner != Owner::None;
     if (held)
         guests.persistent.insert(ref);
     Frame(16);
@@ -647,8 +649,22 @@ TEST_CASE_METHOD(JournalGames, "Only a placed quest target kept by the guest fol
     if (held)
         CHECK(guests.questTargets.at(target) == far);
     CHECK(away.roles.back().form == target);
+    if (owner == Owner::Quest)
+    {
+        home.records[radiant].roles.clear();
+        host.JournalInput()->Changed(radiant);
+        Frame();
+        CHECK(away.records[radiant].roles.empty());
+        // Skyrim releases the last alias owner in a detached cell. The reference can vanish.
+        guests.persistent.erase(target);
+        guests.unavailable.insert(target);
+        Frame();
+        CHECK_FALSE(guests.persistent.contains(target));
+        CHECK_FALSE(guests.actors.contains(id));
+        CHECK_FALSE(guests.StartModel(target));
+    }
     REQUIRE(guest.ReleaseWorld());
-    CHECK(guests.persistent.contains(target) == held);
+    CHECK(guests.persistent.contains(target) == (owner == Owner::Plugin));
     CHECK_FALSE(guests.deleted.contains(id));
 }
 

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <copy/rules/Representation.h>
 #include <fake/ActorGames.h>
 #include <fake/ArrivalPackets.h>
 #include <fake/PairGames.h>
@@ -634,7 +635,7 @@ TEST_CASE_METHOD(ActorGames, "A guest selects, switches and clears a shout witho
 }
 
 TEST_CASE_METHOD(ActorGames, "Both players level on the existing copies without replacing their models",
-                 "[copies][actor-state][req:general/same-on-every-game:R4]")
+                 "[copies][copy-level][actor-state][req:general/same-on-every-game:R4]")
 {
     auto left = Dressed(first);
     auto right = Dressed(second);
@@ -643,15 +644,18 @@ TEST_CASE_METHOD(ActorGames, "Both players level on the existing copies without 
     Settle();
     const auto guestKey = home.actors.at(second.actor).key;
     const auto hostKey = away.actors.at(first.actor).key;
-    left.state.level = 31;
-    right.state.level = 77;
-    host.Actors().Report(left);
-    guest.Actors().Report(right);
-    Settle();
-    CHECK(home.actors.at(second.actor).state.level == 77);
-    CHECK(away.actors.at(first.actor).state.level == 31);
-    CHECK(home.actors.at(second.actor).key == guestKey);
-    CHECK(away.actors.at(first.actor).key == hostKey);
+    for (const auto level : {31u, 13u, 2u})
+    {
+        left.state.level = level;
+        right.state.level = level == 31 ? 77 : level;
+        host.Actors().Report(left);
+        guest.Actors().Report(right);
+        Settle();
+        CHECK(home.actors.at(second.actor).state.level == right.state.level);
+        CHECK(away.actors.at(first.actor).state.level == left.state.level);
+        CHECK(home.actors.at(second.actor).key == guestKey);
+        CHECK(away.actors.at(first.actor).key == hostKey);
+    }
 }
 
 TEST_CASE_METHOD(PairGames, "An observer's victim waits for the attacker's model and exits alive after release",
@@ -708,4 +712,36 @@ TEST_CASE_METHOD(PairGames, "A stale end cannot release a playing copy and a los
         CHECK_FALSE(observer.Input()->Protected(guard));
     }
     CHECK_FALSE(victim.dead);
+}
+
+TEST_CASE_METHOD(ActorGames, "A copy's name, magicka and mid-sheathe faults are visible before correction",
+                 "[copies][desync-checks][req:general/same-on-every-game:R4]")
+{
+    auto target = Dressed(guard);
+    target.looks.name = "Onmund";
+    host.Actors().Report(target);
+    Settle();
+    auto& copy = away.actors.at(guard.actor);
+    const auto key = copy.key;
+    const auto compare = [&] { return DecideBuild(world, guard, &target, key, away.Observe(world, guard.actor)); };
+    REQUIRE(compare() == BuildStep::Ready);
+    SECTION("A name from a different roll")
+    {
+        copy.looks.name = "Bandit Outlaw";
+        CHECK(compare() == BuildStep::Appearance);
+    }
+    SECTION("A missing fortification")
+    {
+        copy.state.magicka.current -= 30.f;
+        CHECK(compare() == BuildStep::State);
+    }
+    SECTION("A draw in progress with the same drawn bit")
+    {
+        copy.weaponChanging = true;
+        CHECK(compare() == BuildStep::State);
+    }
+    guest.Actors().Changed(key);
+    Settle();
+    CHECK(compare() == BuildStep::Ready);
+    CHECK(copy.key == key);
 }
