@@ -126,7 +126,7 @@ TEST_CASE_METHOD(SceneGames, "A save waits for the named chooser from the VM cal
 }
 
 TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then closes everywhere",
-                 "[messages][req:party/who-the-player-is:R7][req:general/once:R1]")
+                 "[messages][req:party/who-the-player-is:R7][req:party/which-player:R5][req:general/once:R1]")
 {
     host.SetPlayer(ana, {first, false});
     REQUIRE(vm->Ask(quest, waiting, box));

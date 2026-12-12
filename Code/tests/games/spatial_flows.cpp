@@ -77,7 +77,7 @@ struct Watchers
 } // namespace
 
 TEST_CASE_METHOD(Watchers, "Only the guest is close enough for WIAdditem03Say and the siege scene's first alternative",
-                 "[questions][conditions][req:party/who-the-player-is:R3]")
+                 "[questions][conditions][req:party/who-the-player-is:R3][req:party/which-player:R3]")
 {
     // PACK 0010FE01 (<750), SCEN 00106E33 (<1500 OR ...), QUST 0009BB27 (<= a global).
     const auto range = static_cast<float>(Distance());
@@ -91,6 +91,9 @@ TEST_CASE_METHOD(Watchers, "Only the guest is close enough for WIAdditem03Say an
     REQUIRE(event);
     CHECK(event->line.character == second);
     CHECK_FALSE(SpatialQuestion::Party(*event));
+    host.SetPlayer(ben, {second, false});
+    Frames(2);
+    CHECK(Distance() == 1900.);
     host.Leave(ben);
     Frames(2);
     CHECK(Distance() == 1900.);
@@ -185,7 +188,7 @@ TEST_CASE_METHOD(Watchers, "A guest holding for entry accepts no camera work",
 }
 
 TEST_CASE_METHOD(Watchers, "A word wall can take the host's sight and a different player's distance",
-                 "[questions][sight][req:party/who-the-player-is:R3]")
+                 "[questions][sight][req:party/who-the-player-is:R3][req:party/which-player:R5]")
 {
     away.visible = false;
     CHECK(Ask(true) == true);

@@ -146,7 +146,7 @@ TEST_CASE_METHOD(FightGames, "A distant player's own fight blocks the party unti
 }
 
 TEST_CASE_METHOD(FightGames, "A far guest can pull a guard off the host by doing more real damage",
-                 "[party-aggro][combat][req:features/combat:R1]")
+                 "[party-aggro][combat][req:features/combat:R1][req:party/which-player:R2][req:party/which-player:R3]")
 {
     home.native.local[guard.actor] = {guard, 1, 17, first, {first, second}};
     home.native.input->LostHealth(guard, first, 10);
@@ -161,7 +161,11 @@ TEST_CASE_METHOD(FightGames, "A far guest can pull a guard off the host by doing
     CHECK(select(first) == second);
     candidates[1].invisible = true;
     CHECK(select(second) == first);
+    candidates[0].invisible = true;
+    CHECK(select(first) == ActorLife{});
     candidates[1].invisible = false;
+    CHECK(select({}) == second);
+    candidates[0].invisible = false;
     home.native.input->LostHealth(guard, first, 50);
     Frames();
     CHECK(select(second) == first);
@@ -241,7 +245,7 @@ TEST_CASE_METHOD(FightGames, "A late hit from a released world cannot damage the
 }
 
 TEST_CASE_METHOD(FightGames, "Only a confirmed host NPC kill awards the guest, once even if the copy is rebuilding",
-                 "[combat][req:party/each-players-own:R5][req:general/once:R1]")
+                 "[combat][req:party/each-players-own:R5][req:general/once:R1][req:party/who-the-player-is:R5]")
 {
     guest.StrikeAt(guard, 200);
     Frames();
@@ -249,6 +253,9 @@ TEST_CASE_METHOD(FightGames, "Only a confirmed host NPC kill awards the guest, o
     REQUIRE(home.native.hits.size() == 1);
     const auto& hit = home.native.hits.front();
     CHECK(hit.attacker == second);
+    // The protected check accepts a guest as player. Credit still belongs to the actual hitter.
+    REQUIRE(CombatCallbacks::PlayerFinisher(CombatSide::OtherPlayer, CombatSide::Npc, false));
+    CHECK_FALSE(CombatCallbacks::PlayerFinisher(CombatSide::World, CombatSide::Npc, false));
     auto dead = Dressed(guard);
     dead.state.dead = true;
     dead.state.health.current = 0;
