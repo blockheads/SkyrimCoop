@@ -6,11 +6,12 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_scenarios  # noqa: E402
@@ -19,7 +20,7 @@ from coop_harness.actions import repro  # noqa: E402
 from coop_harness.actions.together import TogetherActions  # noqa: E402
 from coop_harness.duo_lock import Token, holds_duo  # noqa: E402
 from coop_harness.errors import TestFailure  # noqa: E402
-from coop_harness.objects import trace_lines  # noqa: E402
+from coop_harness.objects import AnimTrace, trace_lines  # noqa: E402
 
 
 class FakeSession:
@@ -60,6 +61,14 @@ def registered(session):
 
 
 class Tools(unittest.TestCase):
+    def setUp(self):
+        # Rounds and large results must not share the running server's output directory.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        output = patch.object(mcp_tools, "TEST_HOME", Path(folder.name))
+        output.start()
+        self.addCleanup(output.stop)
+
     def test_verb_calls_a_session_method_with_host_or_guest_and_records_once(self):
         session = FakeSession()
         registered(session)
@@ -139,9 +148,20 @@ class Trace(unittest.TestCase):
 
 
 class NestedTraces(unittest.TestCase):
-    def test_a_trace_inside_another_shares_the_recorder_and_leaves_it_running(self):
-        from coop_harness.objects import AnimTrace
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for setting in (patch("coop_harness.objects.TRACES", Path(folder.name)),
+                        patch.dict(os.environ, COOP_TRACE_VIDEO="0")):
+            setting.start()
+            self.addCleanup(setting.stop)
+        ctx = self.ctx = FakeSession(Path(folder.name) / "tp_client.log")
+        ctx.host, ctx.guest = Mock(), Mock()
+        ctx.game = {"": ctx.host, "client": ctx.guest}.__getitem__
+        ctx.refresh_handles = Mock()
+        ctx.resolve = lambda name, game: {("hero", "host"): 20, ("hero", "guest"): 77}[name, game]
 
+    def test_a_trace_inside_another_shares_the_recorder_and_leaves_it_running(self):
         class Recorder:  # the harness's one anim_trace per game: start adds actors, every call takes what's new
             def __init__(self):
                 self.pending, self.stopped, self.t = [], False, 0
@@ -155,33 +175,77 @@ class NestedTraces(unittest.TestCase):
                 taken, self.pending = self.pending, []
                 return {"ok": True, "entries": taken}
 
-        class Ctx:
-            def __init__(self):
-                self.recorder = Recorder()
-                self.host = self.recorder
-
-            def game(self, name):
-                return self.recorder
-
-            def failure(self, text):
-                return TestFailure(text)
-
-        ctx = Ctx()
-        with tempfile.TemporaryDirectory() as folder, patch("coop_harness.objects.TRACES", Path(folder)), \
-             patch.object(AnimTrace, "_logs"):
-            outer = AnimTrace(ctx, "outer", {"": {0x14: "player"}}, video=False).__enter__()
-            ctx.recorder.record(0x14, "before")
+        ctx, recorder = self.ctx, Recorder()
+        ctx.host.rpc.side_effect = recorder.rpc
+        with AnimTrace(ctx, "outer", {"": {0x14: "player"}}, video=False) as outer:
+            recorder.record(0x14, "before")
             with AnimTrace(ctx, "inner", {"": {0x14: "me", 0x99: "other"}}, video=False) as inner:
-                ctx.recorder.record(0x14, "during")
-                ctx.recorder.record(0x99, "other's")
+                recorder.record(0x14, "during")
+                recorder.record(0x99, "other's")
                 inner.take()
-            self.assertFalse(ctx.recorder.stopped, "the outer trace still records")
-            ctx.recorder.record(0x14, "after")
+            self.assertFalse(recorder.stopped, "the outer trace still records")
+            recorder.record(0x14, "after")
             outer.take()
             self.assertEqual([e["event"] for e in outer.entries], ["before", "during", "after"])
             self.assertEqual([e["event"] for e in inner.entries], ["during", "other's"])
-            outer.__exit__(None, None, None)
-            self.assertTrue(ctx.recorder.stopped)
+            self.assertEqual([e["who"] for e in inner.entries], ["me", "other"])
+        self.assertTrue(recorder.stopped)
+        self.assertEqual(ctx.OPEN_TRACES, [])
+
+    def test_mcp_matches_graph_inputs_actions_and_outputs_across_both_games(self):
+        ctx = self.ctx
+        empty = dict(ok=True, entries=[])
+        action = dict(kind="action", actor=20, t=1000000, f=5, event="pa_KillMoveA", action=0x1234, idle=0, target=0)
+        taken = dict(kind="input", actor=20, t=1002000, f=5, event="Start", taken=True)
+        refused = dict(taken, actor=77, t=1001000, f=7, taken=False)
+        output = dict(kind="graph", actor=20, t=1003000, f=6, project="Character", event="KillActor", payload="victim")
+        ctx.host.rpc.side_effect = [empty, dict(ok=True, entries=[action, taken]), dict(ok=True, entries=[output])]
+        ctx.guest.rpc.side_effect = [empty, dict(ok=True, entries=[refused]), empty]
+        state = registered(ctx)
+        start = mcp_tools.TOOLS["trace_start"](["hero"], floats=["Speed"], ints=["iState"])
+        self.assertTrue(start["ok"], start)
+        trace = state["trace"]
+        read = mcp_tools.TOOLS["trace_read"](kinds=["input"])
+        self.assertTrue(read["ok"], read)
+        self.assertEqual(read["total"], 2)
+        self.assertIn("client hero f7 input Start (not taken)", read["lines"][0])
+        self.assertIn("host   hero f5 input Start", read["lines"][1])
+        self.assertNotIn("not taken", read["lines"][1])
+        stop = mcp_tools.TOOLS["trace_stop"]()
+        self.assertEqual(stop, dict(ok=True, dir=start["dir"], entries=4))
+        self.assertIsNone(state["trace"])
+        self.assertEqual(ctx.OPEN_TRACES, [])
+        for game, actor in ((ctx.host, 20), (ctx.guest, 77)):
+            request = dict(cmd="anim_trace", actors=[actor], bools=["bIsSynced"], floats=["Speed"], ints=["iState"])
+            self.assertEqual(game.rpc.call_args_list, [
+                call(request, timeout=10),
+                call(dict(cmd="anim_trace"), timeout=10),
+                call(dict(cmd="anim_trace", stop=True), timeout=10),
+            ])
+        event = trace.find("", "hero", "KillActor")
+        self.assertEqual(trace.action_before(event)["action"], 0x1234)
+        self.assertEqual(event["payload"], "victim")
+        self.assertEqual(json.loads((trace.dir / "trace.json").read_text())["entries"], trace.entries)
+        self.assertIn("KillActor (victim)", (trace.dir / "timeline.txt").read_text())
+
+    def test_failed_guest_start_releases_only_its_own_recorders_and_keeps_the_first_error(self):
+        ctx = self.ctx
+        empty = dict(ok=True, entries=[])
+        pending = dict(kind="graph", actor=20, event="Idle", t=1000, f=1)
+        ctx.host.rpc.side_effect = [empty, empty, dict(ok=True, entries=[pending]), empty]
+        ctx.guest.rpc.side_effect = [dict(ok=False, error="animation trace holder unavailable"),
+                                     dict(ok=False, error="animation trace inactive")]
+        state = registered(ctx)
+        with AnimTrace(ctx, "outer", {"": {20: "hero"}}, video=False) as outer:
+            result = mcp_tools.TOOLS["trace_start"](["hero"])
+            self.assertEqual(result, dict(ok=False, failure="[client] anim_trace: animation trace holder unavailable"))
+            self.assertIsNone(state["trace"])
+            self.assertEqual(ctx.OPEN_TRACES, [outer])
+            self.assertIsNotNone(outer.find("", "hero", "Idle"))
+            ctx.host.rpc.assert_called_with({"cmd": "anim_trace", "stop": False}, timeout=10)
+            ctx.guest.rpc.assert_called_with({"cmd": "anim_trace", "stop": True}, timeout=10)
+        ctx.host.rpc.assert_called_with({"cmd": "anim_trace", "stop": True}, timeout=10)
+        self.assertEqual(ctx.OPEN_TRACES, [])
 
 
 class Handles(unittest.TestCase):
@@ -399,14 +463,15 @@ class Together(unittest.TestCase):
                 case "scheduled":
                     return {"ok": True, "done": True, "frame": 9, "late_ms": 0.4, "result": {"ok": True}}
             return {"ok": True, "queued": 3} if "at" in request else {"ok": True}
-        with patch.object(game, "_rpc", side_effect=fake_rpc):
-            game_module.SCHEDULE.at = time.monotonic() + 0.1
+        with patch.object(game, "_rpc", side_effect=fake_rpc), \
+             patch.object(game_module, "SCHEDULE", threading.local()) as schedule:
+            schedule.at = time.monotonic() + 0.1
             self.assertEqual(game.rpc({"cmd": "key", "scan": 18, "down": True}), {"ok": True})
             game.rpc({"cmd": "key", "scan": 18, "down": False})
+            self.assertEqual(schedule.landed, {"game": "client", "frame": 9, "late_ms": 0.4})
         keys = [r for r in sent if r["cmd"] == "key"]
         self.assertIn("at", keys[0])
         self.assertNotIn("at", keys[1])
-        self.assertEqual(game_module.SCHEDULE.landed["frame"], 9)
 
     @unittest.skipIf(game_module.WINDOWS, "netem and the duo lock are Linux only")
     def test_line_delay_needs_the_duo(self):
@@ -439,6 +504,20 @@ class Together(unittest.TestCase):
         for direction, command in zip(("dport", "sport"), filters):
             self.assertEqual(command[command.index(direction) + 1], "47312")
             self.assertIn("match ip protocol 17 0xff", " ".join(command))
+        self.assertEqual(ctx.LINE_DELAY, 0)
+
+    def test_line_delay_rolls_back_both_links_and_loopback_when_the_last_filter_fails(self):
+        ctx = self.Ctx()
+        ctx.session_port = Mock(return_value=47312)
+        ctx.sudo = Mock(side_effect=lambda *cmd: Mock(returncode=int("sport" in cmd), stderr="filter refused"))
+        with patch.object(game_module, "check_duo_held") as held, self.assertRaisesRegex(TestFailure, "filter refused"):
+            ctx.line_delay(40, jitter_ms=5)
+        held.assert_called_once_with({"cmd": "line_delay"})
+        calls = [sent.args for sent in ctx.sudo.call_args_list]
+        self.assertIn("sport", calls[-4])
+        self.assertEqual([cmd[-6:] for cmd in calls[-3:]], [
+            ("tc", "qdisc", "del", "dev", device, "root") for device in ("coop2-host", "coop2-ns", "lo")
+        ])
         self.assertEqual(ctx.LINE_DELAY, 0)
 
     def test_together_exports_its_lanes(self):
@@ -532,10 +611,14 @@ class DuoRefusal(unittest.TestCase):
     def test_diagnostic_reads_pass_and_reads_that_set_do_not(self):
         self.hold(1)
         with patch.object(game_module, "FRONTS", set()):
-            for command in ("quest", "graph_bool", "gait", "perf", "global", "skill", "script_var", "trainings"):
+            for command in ("quest", "graph_bool", "anim_trace", "gait", "perf", "global", "skill", "info_said",
+                            "script_var", "trainings"):
                 game_module.check_duo_held({"cmd": command})
-            for request in ({"cmd": "script_var", "value": 1}, {"cmd": "trainings", "set": 2}):
-                with self.assertRaises(TestFailure):
+            for request in ({"cmd": "script_var", "value": 1}, {"cmd": "trainings", "set": 2},
+                            {"cmd": "info_said", "said": False}, {"cmd": "activate_watch", "refs": [20]},
+                            {"cmd": "activate_watch", "stop": True}, {"cmd": "clip_loads", "hold": True},
+                            {"cmd": "clip_loads", "hold": False}):
+                with self.subTest(request=request), self.assertRaisesRegex(TestFailure, "holds no duo"):
                     game_module.check_duo_held(request)
 
 
