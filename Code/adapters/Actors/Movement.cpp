@@ -116,9 +116,10 @@ std::optional<Location> ActorCopies::ReadLocation(const ActorSource& aSource) co
 
 void ActorCopies::TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors)
 {
-    bool changed = std::erase_if(m_horses, [&](const auto& aRow) {
-        return std::ranges::find(aHorses, aRow.second.entry.key.body, &ActorSource::body) == aHorses.end();
-    }) != 0;
+    bool changed =
+        std::erase_if(m_horses, [&](const auto& aRow) {
+            return std::ranges::find(aHorses, aRow.second.entry.key.body, &ActorSource::body) == aHorses.end();
+        }) != 0;
     for (const auto& source : aHorses)
     {
         const auto& actor = aActors.at(source.body.actor);
@@ -170,6 +171,17 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
     return {};
 }
 
+bool ActorCopies::PlaceFallen(const ActorSource& aSource, const Location& aPlace)
+{
+    const Reference ref(aSource);
+    auto* actor = ref.Get();
+    if (!actor || !actor->parentCell || SubjectId{actor->parentCell->formID} != aPlace.cell || !actor->IsDead() ||
+        !actor->LiesInRagdoll() || actor->IsInKillMove())
+        return false;
+    actor->SetPosition(Point(aPlace), true);
+    return true;
+}
+
 void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
 {
     auto* entry = Find(aKey);
@@ -199,6 +211,12 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
         actor->MoveTo(static_cast<TESObjectCELL*>(cell), Point(aPlace));
+        return;
+    }
+    if (aPlace.lying)
+    {
+        if (actor->IsDead() && actor->LiesInRagdoll() && !actor->IsInKillMove())
+            actor->SetPosition(Point(aPlace), true);
         return;
     }
     Turn(*actor, aPlace);

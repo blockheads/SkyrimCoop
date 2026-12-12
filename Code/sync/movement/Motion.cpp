@@ -35,8 +35,17 @@ void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
         m_samples.Post(aSample);
 }
 
-std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow,
-                                           std::optional<ActorLife> aDriving)
+void Motion::Send(const MovementReport& aReport)
+{
+    m_sent[aReport.sample.body.actor] = aReport;
+    if (aReport.edit)
+        Change({*aReport.edit, aReport.sample});
+    else
+        Sample(m_session.World(), aReport.sample);
+}
+
+std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource> aSources, const CopyView& aActors,
+                                           uint64_t aNow, std::optional<ActorLife> aDriving)
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return {};
@@ -53,20 +62,40 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         const auto place = m_pPort->ReadLocation(source);
         if (!place)
             continue;
-        if (source.body == aDriving && track && track->state.writer == m_session.Local())
+        if (source.body == aDriving && track && track->state.writer == aActors.here)
             lastDrive = ActorSample{source.body, track->state.latest.action, aNow, *place};
-        auto& last = m_sent[id];
-        const auto report =
-            RecordMovement(source.body, m_session.Local(), track ? &track->state : nullptr, last, *place, aNow);
-        if (!report)
-            continue;
-        last = report;
-        if (report->edit)
-            Change({*report->edit, report->sample});
-        else
-            Sample(m_session.World(), report->sample);
+        const auto* row = Find(aActors.actors, id);
+        if (row && row->record.actor.state.dead)
+        {
+            if (track && track->state.latest.body == source.body)
+                if (auto report = RecordFall(aActors.here, track->state, m_sent[id], *place, aNow))
+                    Send(*report);
+        }
+        else if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, m_sent[id],
+                                              *place, aNow))
+            Send(*report);
     }
+    RecordCopyFalls(aActors, aNow);
     return lastDrive;
+}
+
+void Motion::RecordCopyFalls(const CopyView& aActors, uint64_t aNow)
+{
+    // A guest can own the fall of a copy it never owns as an actor.
+    for (const auto& [id, track] : m_tracks)
+    {
+        if (track.state.writer != aActors.here || track.state.resting)
+            continue;
+        const auto* row = Find(aActors.actors, id);
+        const auto body = track.state.latest.body;
+        if (!row || row->record.owner == aActors.here || row->record.actor.body != body ||
+            !row->record.actor.state.dead || !row->binding)
+            continue;
+        const auto seen = m_pPort->ObserveController(aActors.world, body);
+        if (seen && seen->key == *row->binding)
+            if (auto report = RecordFall(aActors.here, track.state, m_sent[id], seen->place, aNow))
+                Send(*report);
+    }
 }
 
 void Motion::SendSamples(GameLoop)
@@ -134,8 +163,9 @@ void Motion::Advance(GameLoop, uint64_t aNow)
     }
 }
 
-void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLife> aAttached,
-                     std::span<const ActorLife> aPaired, std::optional<ActorLife> aDriving)
+void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
+                     std::span<const ActorLife> aAttached, std::span<const ActorLife> aPaired,
+                     std::optional<ActorLife> aDriving)
 {
     if (!m_pPort)
         return;
@@ -158,9 +188,25 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
         const auto& points = track.points;
         const auto target =
             points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], m_clock.Tick());
-        const auto seen = m_pPort->ObserveController(aActors.world, track.state.latest.body);
-        const auto step =
-            DecideStep(aActors.world, aActors.here, track.state, Find(aActors.actors, id), seen, target, track.jump);
+        const auto* row = Find(aActors.actors, id);
+        if (target.lying && row && row->record.owner == aActors.here && row->record.actor.body == latest.body &&
+            row->record.actor.state.dead)
+        {
+            // Owned actors have no copy registration. Resolve this life's source and check native death again.
+            const auto source = std::ranges::find(aSources, latest.body, &ActorSource::body);
+            if (source != aSources.end())
+            {
+                if (track.state.writer != aActors.here || (track.state.resting && track.jump))
+                {
+                    const auto at = m_pPort->ReadLocation(*source);
+                    if (at && (Reached(*at, target) || m_pPort->PlaceFallen(*source, target)))
+                        track.jump = false;
+                }
+                continue;
+            }
+        }
+        const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
+        const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump);
         if (!seen)
             continue;
         switch (step)

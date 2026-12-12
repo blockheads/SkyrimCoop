@@ -258,8 +258,8 @@ void Game::BetweenFrames()
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
         m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired);
-        m_live->motion.Present(loop, *m_live->copies.Status(), m_live->mounts.Attached(loop), paired,
-                               m_live->mounts.Driving());
+        m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
+                               m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->animation.BetweenFrames(loop, paired);
         if (m_live->host)
             CaptureSave(*m_live->host);

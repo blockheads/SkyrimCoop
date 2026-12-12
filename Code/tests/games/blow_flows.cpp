@@ -332,3 +332,30 @@ TEST_CASE_METHOD(PairGames, "An unloaded victim does not delay or repeat the kil
     CHECK(home.native.awards.empty());
     CHECK(observer.native.awards.empty());
 }
+
+TEST_CASE_METHOD(PairGames, "Movement reads the starter's falling copy and gives rest back to the host",
+                 "[combat][kill-move][physics][req:features/kill-moves:R3]")
+{
+    const auto pair = Begin(guest, Swing());
+    const auto delivery = guest.Execute(guest.Queue(pair));
+    guest.Input()->Ended(pair);
+    Frame(7);
+    REQUIRE(Dead(guard));
+    REQUIRE(host.Movement().Current(guard.actor));
+    CHECK(host.Movement().Current(guard.actor)->writer == ben);
+    auto& body = guest.playback.positions.at(guard.actor);
+    body = delivery.place;
+    body.x = 311;
+    Frame(3);
+    CHECK(host.Movement().Current(guard.actor)->latest.place == body);
+    CHECK_FALSE(host.Movement().Current(guard.actor)->resting);
+    body.x = 399;
+    Frame(10);
+    const auto* rest = host.Movement().Current(guard.actor);
+    REQUIRE(rest);
+    CHECK(rest->resting);
+    CHECK(rest->writer == ana);
+    CHECK(rest->latest.place == body);
+    CHECK(home.playback.positions.at(guard.actor) == body);
+    CHECK(observer.playback.positions.at(guard.actor) == body);
+}

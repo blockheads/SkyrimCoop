@@ -158,3 +158,28 @@ TEST_CASE("Placement needs a resolved reference but does not require a temporary
     row.binding = seen.key;
     CHECK(DecideStep(seen.key.world, here, motion, &row, seen, goal, false) == TravelStep::Hold);
 }
+
+TEST_CASE("A fall follows the starter's ragdoll until a quiet interval or a drag", "[kill-move][movement]")
+{
+    const PlayerId owner{4};
+    const ActorLife body{SubjectId{1}, LifeId{3}};
+    Location place{SubjectId{12}, 20};
+    MotionState track{{body, ActionId{12}, 300, place}, owner};
+    CHECK_FALSE(RecordFall(owner, track, {}, place, 700));
+    place.lying = true;
+    const auto first = RecordFall(owner, track, {}, place, 710);
+    REQUIRE(first);
+    CHECK_FALSE(first->edit);
+    place.x += 80;
+    const auto moved = RecordFall(owner, track, first, place, 730);
+    REQUIRE(moved);
+    CHECK_FALSE(moved->edit);
+    CHECK_FALSE(RecordFall(owner, track, moved, place, 829));
+    CHECK_FALSE(RecordFall(PlayerId{2}, track, moved, place, 830));
+    const auto rest = RecordFall(owner, track, moved, place, 830);
+    REQUIRE(rest);
+    CHECK(rest->edit == MotionChange::Rest);
+    CHECK_FALSE(RecordFall(owner, track, rest, place, 960));
+    track.driver = {SubjectId{2}, LifeId{4}};
+    CHECK_FALSE(RecordFall(owner, track, moved, place, 960));
+}

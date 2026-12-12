@@ -27,6 +27,15 @@ std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBo
     return {};
 }
 
+bool FakePlayback::PlaceFallen(const ActorSource& aSource, const Location& aPlace)
+{
+    const auto key = Resolve(aSource.body.actor);
+    if (!key || key->body != aSource.body)
+        return false;
+    Place(*key, aPlace);
+    return true;
+}
+
 void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace)
 {
     if (Live(aKey))

@@ -89,6 +89,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<Location> ReadPlayerPlace() const override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
+    [[nodiscard]] bool PlaceFallen(const ActorSource& aSource, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
 

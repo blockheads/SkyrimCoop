@@ -31,14 +31,18 @@ class Motion
     }
 
     [[nodiscard]] std::optional<ActorSample> Capture(GameLoop, std::span<const ActorSource> aSources,
-                                                     uint64_t aNow, std::optional<ActorLife> aDriving);
+                                                     const CopyView& aActors, uint64_t aNow,
+                                                     std::optional<ActorLife> aDriving);
     void SendSamples(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Advance(GameLoop, uint64_t aNow);
-    void Present(GameLoop, const CopyView& aActors, std::span<const ActorLife> aAttached,
-                 std::span<const ActorLife> aPaired, std::optional<ActorLife> aDriving);
+    void Present(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
+                 std::span<const ActorLife> aAttached, std::span<const ActorLife> aPaired,
+                 std::optional<ActorLife> aDriving);
 
   private:
+    void Send(const MovementReport& aReport);
+    void RecordCopyFalls(const CopyView& aActors, uint64_t aNow);
     struct Track
     {
         MotionState state;

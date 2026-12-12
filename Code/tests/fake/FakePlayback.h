@@ -85,6 +85,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<uint64_t> released;
 
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
+    [[nodiscard]] bool PlaceFallen(const ActorSource& aSource, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;

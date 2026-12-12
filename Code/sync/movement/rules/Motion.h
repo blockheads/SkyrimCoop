@@ -8,6 +8,9 @@ namespace Coop
 [[nodiscard]] std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,
                                                            const std::optional<MovementReport>& aLast,
                                                            const Location& aPlace, uint64_t aNow);
+[[nodiscard]] std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTrack,
+                                                       const std::optional<MovementReport>& aLast,
+                                                       const Location& aPlace, uint64_t aNow);
 [[nodiscard]] std::optional<MotionState> RestoreMotion(const ActorRole& aActor, const MotionState& aSaved,
                                                        PlayerId aHost);
 [[nodiscard]] std::optional<MotionState> DecideDrag(const MotionState* apTrack, const ActorRole* apDragger,

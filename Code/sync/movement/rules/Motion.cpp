@@ -39,6 +39,28 @@ std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, co
     return MovementReport{sample, {}};
 }
 
+std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTrack,
+                                         const std::optional<MovementReport>& aLast, const Location& aPlace,
+                                         uint64_t aNow)
+{
+    const auto& first = aTrack.latest;
+    if (aTrack.writer != aHere || aTrack.resting || aTrack.driver != ActorLife{} || !aPlace.lying ||
+        !ValidLocation(aPlace) || aPlace.cell != first.place.cell || aNow <= first.tick)
+        return {};
+    const ActorSample sample{first.body, first.action, aNow, aPlace};
+    // The blow can precede the ragdoll. Start the quiet interval at its first real observation.
+    if (!aLast || aLast->sample.body != first.body || aLast->sample.action != first.action)
+        return MovementReport{sample, {}};
+    const auto& previous = aLast->sample;
+    if (aLast->edit || aNow <= previous.tick || aNow - previous.tick < 16)
+        return {};
+    if (!Reached(previous.place, aPlace))
+        return MovementReport{sample, {}};
+    if (aNow - previous.tick < 100)
+        return {};
+    return MovementReport{sample, MotionChange::Rest};
+}
+
 bool CanMove(const ActorRole* apActor, ActorLife aBody)
 {
     return apActor && apActor->body == aBody && apActor->alive;
@@ -193,7 +215,7 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
         (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
         (aTarget.lying && !apRow->record.actor.state.dead))
         return TravelStep::Hold;
-    if (aTrack.writer == aHere && !aJump)
+    if (aTrack.writer == aHere && (!aJump || (apRow->record.actor.state.dead && !aTrack.resting)))
         return TravelStep::Hold;
     const auto& at = aSeen->place;
     // Moving back to an attached cell is what lets Skyrim build the next model.
