@@ -254,6 +254,8 @@ void ConnectCombat()
         .warned = &Native::Justice::Warned,
         .turn = &Native::Justice::Turn,
         .sentence = [](int32_t aBounty) { return s_crime.Sentence(aBounty); },
+        .enemy = [](auto... args) { return s_crime.Enemy(args...); },
+        .changed = [] { s_crime.Changed(); },
     });
 }
 

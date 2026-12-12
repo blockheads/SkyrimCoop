@@ -292,7 +292,8 @@ void Game::Notice(const NotifyMessage& aNotice)
         if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
             if (const auto* player = m_live->host->inventory.FindPlayer(taken->winner))
                 m_live->host->crime.TakenBy(loop, *taken, player->body);
-    m_live->crime.OnNotice(loop, aNotice);
+    if (!m_live->host)
+        m_live->crime.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
