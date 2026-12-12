@@ -44,6 +44,9 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   script starts and keeps going is that player's own too: each vampire has its own hunger, each werewolf its own
   change. So is what it keeps count of in a global variable (a vampire's stage, E5): each player has its own value,
   but for the clock's variables, which stay the world's.
+  The current [script dispatch path](../../re/systems/rewrite-scripts.md) lets a guest receive a plugin's
+  event, a load event and a personal timer on an alias. An engine event on a quest alias alone cannot identify a
+  personal quest. Guest scripts relying on such an alias for item, equip or location changes can miss those events.
 - **R10. Whether it is hidden.** Each player is detected, or not, on its own; [stealth](../features/stealth.md) R1
   says by what.
 

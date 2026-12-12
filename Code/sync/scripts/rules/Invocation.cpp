@@ -149,6 +149,11 @@ TimerChange RegistrationFor(std::string_view aName)
     return {};
 }
 
+bool ScriptEvent::Plugin(uintptr_t aSender, uintptr_t aBegin, uintptr_t aEnd)
+{
+    return aSender && aBegin && aEnd > aBegin && (aSender < aBegin || aSender >= aEnd);
+}
+
 std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aEvent,
                                          std::optional<ScriptCause> aParent, std::optional<ScriptCause> aTimer)
 {
@@ -157,7 +162,10 @@ std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aE
         return {}; // A copy's personal effect runs on its owner's game.
     if (aTimer)
         return aTimer;
-    if (owner || aEvent.localInput || Named(aEvent.name, "OnPlayerLoadGame"))
+    // Our own synthetic alias event also originates outside Skyrim. Preserve its explicit world doer.
+    if (aEvent.fromPlugin && aParent)
+        return aParent;
+    if (owner || aEvent.fromPlugin || Named(aEvent.name, "OnPlayerLoadGame"))
         return For(aView, ScriptPlayer(aView, kLocalPlayer), true);
     if (aView.local != aView.host)
         return {};

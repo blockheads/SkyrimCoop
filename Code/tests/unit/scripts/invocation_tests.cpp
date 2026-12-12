@@ -124,6 +124,30 @@ TEST_CASE("Timers replace the registration of that clock and delayed casts outli
     CHECK_FALSE(vm.Run(99, 7));
 }
 
+TEST_CASE("A plugin can message an alias, but an engine alias is not proof that the quest is personal",
+          "[scripts][req:party/each-players-own:R9]")
+{
+    constexpr uint64_t alias = 0x000000050003372b;
+    CHECK_FALSE(ScriptEvent::Plugin(0, 100, 200));
+    CHECK_FALSE(ScriptEvent::Plugin(100, 100, 200));
+    CHECK_FALSE(ScriptEvent::Plugin(199, 100, 200));
+    CHECK(ScriptEvent::Plugin(200, 100, 200));
+    CHECK(ScriptEvent::Plugin(99, 100, 200));
+    auto view = Party();
+    const ScriptCause picked{world, {{}, npc, guest, second}};
+    const auto relay = DeliverScript(view, {alias, "OnItemAdded", true}, picked, {});
+    REQUIRE(relay);
+    CHECK(relay->line.player == guest);
+    CHECK_FALSE(relay->personal);
+    view.local = guest;
+    ScriptCallbacks vm(view);
+    CHECK(vm.Event({alias, "OnMenuOpen", true}, {})->personal);
+    CHECK(vm.Event({alias, "OnPlayerLoadGame"}, {})->personal);
+    CHECK_FALSE(vm.Event({alias, "OnItemAdded"}, {}));
+    CHECK_FALSE(vm.Event({alias, "OnLocationChange"}, {}));
+    CHECK_FALSE(vm.Event({alias, "OnObjectEquipped"}, {}));
+}
+
 TEST_CASE("A guest delivers personal effects and startup without running the world's activation",
           "[scripts][req:party/each-players-own:R9]")
 {

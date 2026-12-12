@@ -66,7 +66,8 @@ struct ScriptEvent
 {
     uint64_t handle{};
     std::string_view name;
-    bool localInput{};
+    bool fromPlugin{};
+    [[nodiscard]] static bool Plugin(uintptr_t aSender, uintptr_t aBegin, uintptr_t aEnd);
 };
 
 enum class NativeTask : uint8_t

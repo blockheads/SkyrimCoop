@@ -14,7 +14,6 @@
 #include <adapters/Scripts/Filters.h>
 #include <algorithm>
 #include <array>
-#include <format>
 #include <new>
 #include <vector>
 #include <scripts/DirectTypes.h>
@@ -157,15 +156,13 @@ const ScriptCause* ActiveScript() noexcept
 
 void Dispatch::Initialize()
 {
-    const auto& version = SkyrimRuntime::Version;
-    const auto module =
-        GetModuleHandleW(std::format(L"skse64_{}_{}_{}.dll", version[0], version[1], version[2]).c_str());
+    const auto module = GetModuleHandleW(nullptr);
     if (module)
     {
-        m_skse = Key(module);
+        m_image = Key(module);
         const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(m_skse + static_cast<uintptr_t>(dos->e_lfanew));
-        m_skseEnd = m_skse + nt->OptionalHeader.SizeOfImage;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(m_image + static_cast<uintptr_t>(dos->e_lfanew));
+        m_imageEnd = m_image + nt->OptionalHeader.SizeOfImage;
     }
 }
 
@@ -234,8 +231,8 @@ void Dispatch::Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, 
     const auto calls = Active();
     if (!calls)
         return apReal(apVm, aHandle, aEvent, apArgs);
-    const auto sender = Key(apSender);
-    const auto cause = calls->Event({aHandle, Text(aEvent), m_skse <= sender && sender < m_skseEnd}, Parent(*calls));
+    const auto plugin = ScriptEvent::Plugin(Key(apSender), m_image, m_imageEnd);
+    const auto cause = calls->Event({aHandle, Text(aEvent), plugin}, Parent(*calls));
     if (!cause)
         return;
     const Invocation event{calls.get(), *cause};

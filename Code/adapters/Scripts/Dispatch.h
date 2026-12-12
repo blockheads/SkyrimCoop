@@ -46,6 +46,6 @@ class Dispatch final : public ScriptPort
     [[nodiscard]] static int32_t Bribe(Actor& aNpc, Actor& aActor, const ScriptMember& aMember);
     ActorCopies& m_actors;
     Input m_input;
-    uintptr_t m_skse{}, m_skseEnd{};
+    uintptr_t m_image{}, m_imageEnd{};
 };
 } // namespace Coop::Native
