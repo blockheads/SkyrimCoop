@@ -75,13 +75,15 @@ struct PersonalState
     uint32_t training{};
     bool firstPerson{};
     uint32_t leftSpell{}, rightSpell{}, voice{};
+    std::map<uint32_t, float> counters; // Personal GLOB records, separate from save block types.
     template <class T> void Fields(T& a) noexcept
     {
         const auto global = [](auto& archive, uint32_t& id, std::string& data) {
             archive(id, Wire::Blob(data, 1U << 20));
         };
         a(Wire::List(favorites, 65535), Wire::List(globals, 3, global), damage, Wire::List(effects, 65535),
-          Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice);
+          Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice,
+          Wire::List(counters, 256));
     }
     bool operator==(const PersonalState&) const = default;
 };

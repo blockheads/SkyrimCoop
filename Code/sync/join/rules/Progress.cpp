@@ -44,7 +44,8 @@ auto ProgressFields(const CharacterSheet& aSheet)
     return std::tie(aSheet.name, aSheet.level, aSheet.base, aSheet.tints, aSheet.weight, aSheet.experience,
                     aSheet.threshold, aSheet.skills, aSheet.perkPoints, aSheet.perks, aSheet.spells, aSheet.words,
                     aSheet.values, aSheet.permanent, aSheet.ingredients, aSheet.enchantments, aSheet.books,
-                    aSheet.personal.training, aSheet.personal.favorites, aSheet.personal.globals);
+                    aSheet.personal.training, aSheet.personal.favorites, aSheet.personal.globals,
+                    aSheet.personal.counters);
 }
 } // namespace
 

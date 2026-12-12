@@ -15,6 +15,7 @@
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Personal.h>
+#include <adapters/World/Variables.h>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -241,6 +242,7 @@ std::optional<PersonalState> ReadPersonal(PlayerCharacter& aPlayer, const Person
     state.damage = condition->damage;
     state.firstPerson = condition->firstPerson;
     state.training = aPlayer.skillTrainingsThisLevel;
+    state.counters = ReadCounters();
     const auto [left, right, voice] = HeldMagic(aPlayer);
     state.leftSpell = left;
     state.rightSpell = right;
@@ -305,7 +307,7 @@ bool RestoreFavorites(const PlayerCharacter& aPlayer, std::span<const Favorite> 
 
 bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState)
 {
-    if (!Available(aPlayer))
+    if (!Available(aPlayer) || !RestoreCounters(aState.counters))
         return false;
     for (const auto& [type, bytes] : aState.globals)
         if (!FormState::LoadGlobal(type, bytes))

@@ -435,6 +435,7 @@ TEST_CASE_METHOD(SaveGames,
     sheet.enchantments = {25};
     sheet.personal.effects.push_back({55, 0, 9, 20});
     sheet.personal.cooldowns[25] = 1.25f;
+    sheet.personal.counters[0xed06d] = 0.f;
     sheet.personal.favorites.push_back({StackKey{boots}, 3});
     sheet.words = {41, 42};
     sheet.personal.damage[0] = -8.f;
@@ -450,6 +451,7 @@ TEST_CASE_METHOD(SaveGames,
     reader.inheritedSheet.words = {43};
     reader.inheritedSheet.perks[99] = 2;
     reader.inheritedSheet.personal.rightSpell = 52;
+    reader.inheritedSheet.personal.counters[0xed06d] = 3.f;
     reader.afterEffects.damage[0] = -2.f;
     StackKey worn{ItemId{502}};
     worn.wornLeft = true;
@@ -465,6 +467,7 @@ TEST_CASE_METHOD(SaveGames,
     CHECK(reader.discoveries.learnEnchantments == sheet.enchantments);
     CHECK(reader.selections == std::vector<Personal::Selection>{{1, 0}, {1, 51}});
     CHECK(reader.favorites == sheet.personal.favorites);
+    CHECK(reader.inheritedSheet.personal.counters == sheet.personal.counters);
     CHECK(reader.whenPersonal.at(StackKey{boots}) == 2);
     CHECK(reader.whenPersonal.at(worn) == 1);
     CHECK(reader.casts == std::vector<uint32_t>{55});

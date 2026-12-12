@@ -2,6 +2,7 @@
 #include <join/rules/Personal.h>
 #include <join/rules/Sheet.h>
 #include <limits>
+#include <limits>
 #include <string>
 
 using namespace Coop;
@@ -44,6 +45,18 @@ TEST_CASE("A favorite follows the exact restored stack even when a plain stack s
     const auto onlyPlain = Personal::Plan(player, {{plain, 1}}, {});
     REQUIRE(onlyPlain);
     CHECK(onlyPlain->favorites == std::vector<Favorite>{{plain, -1}});
+}
+
+TEST_CASE("Private counter keys travel by plugin form and values must be finite", "[join][globals]")
+{
+    PersonalState player;
+    player.counters.emplace(0xfe001822, 5.f);
+    REQUIRE(Personal::Valid(player));
+    player.counters[0xff001822] = 8.f;
+    CHECK_FALSE(Personal::Valid(player));
+    player.counters.clear();
+    player.counters[0xed06d] = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(Personal::Valid(player));
 }
 
 TEST_CASE("A malformed global prevents a personal restore before any native changes", "[join][records][own-state]")

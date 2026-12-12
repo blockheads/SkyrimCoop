@@ -170,8 +170,9 @@ bool FakeSave::Favorites(std::span<const Favorite> aItems)
     return true;
 }
 
-bool FakeSave::Globals(const PersonalState&)
+bool FakeSave::Globals(const PersonalState& aPersonal)
 {
+    inheritedSheet.personal.counters = aPersonal.counters;
     calls.emplace_back("globals");
     return true;
 }
