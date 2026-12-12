@@ -1,6 +1,7 @@
 #pragma once
 #include <death/DeathPort.h>
 #include <fake/FakeTravel.h>
+#include <functional>
 
 namespace Coop::Tests
 {
@@ -41,13 +42,20 @@ struct FakeDeath final : DeathPort
         copies.spawned.at(actor.key.form) = actor.key.registration;
         actor.state.dead = false;
     }
+    std::vector<ActorLife> dismissed;
+    std::function<void(ActorLife)> onDismiss;
     void Dismiss(const ActorKey* apCopy) override
     {
         if (apCopy)
         {
             const auto it = copies.actors.find(apCopy->body.actor);
             if (it != copies.actors.end() && it->second.key == *apCopy)
+            {
+                dismissed.push_back(apCopy->body);
                 summons.erase(apCopy->body.actor);
+                if (onDismiss)
+                    onDismiss(apCopy->body);
+            }
         }
         else if (copies.player)
             summons.erase(copies.player->body.actor);

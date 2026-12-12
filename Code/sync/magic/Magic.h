@@ -16,10 +16,9 @@ class Magic
     }
     void Update(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
-    void Leaving(GameLoop, ActorLife aCaster);
     void BeforeRetirement(GameLoop);
     [[nodiscard]] std::vector<SpellLanding> BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
-    void Shutdown(GameLoop, const CopyView& aView, bool aReplaced);
+    void Shutdown(GameLoop, bool aReplaced);
 
   private:
     struct Input final : MagicCallbacks
@@ -65,7 +64,6 @@ class Magic
     std::map<SubjectId, Shown> m_shown;
     std::vector<HandCast> m_stop;
     std::vector<Shown> m_remove;
-    std::vector<ActorLife> m_departed;
     std::vector<Delivery> m_pending;
     SubjectId m_cursor{};
     uint64_t m_scan{};

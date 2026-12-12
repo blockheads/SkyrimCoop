@@ -26,13 +26,6 @@ bool Flashing(const EffectSetting& aSetting, float aDuration)
                                  aSetting.flags & EffectSetting::kFXPersist, aDuration,
                                  aSetting.castType == MagicSystem::FIRE_AND_FORGET);
 }
-bool Servant(const ActiveEffect& aEffect, uint32_t aHandle)
-{
-    const auto* setting = Setting(aEffect);
-    return setting && !(aEffect.uiFlags & 0x40000) && aEffect.hCaster == aHandle &&
-           (setting->eArchetype == EffectArchetypes::kSummonCreature ||
-            setting->eArchetype == EffectArchetypes::kReanimate);
-}
 void Draw(Actor* apActor, const EffectSetting& aEffect, float aDuration, std::span<const uint32_t> aPlaying)
 {
     const auto missing = [&](const TESForm* apForm) {
@@ -209,30 +202,5 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
             Draw(actor, *effect, -1.f, playing);
     }
     return true;
-}
-void Spells::Dismiss(ActorLife aCaster)
-{
-    const auto view = Read();
-    if (!view)
-        return;
-    const auto ref = view->actors->Resolve(aCaster);
-    auto* actor = ref.Get();
-    if (!actor)
-        return;
-    const auto handle = actor->GetHandle().handle.iBits;
-    std::vector<uint16_t> pending;
-    if (auto* effects = actor->GetActiveEffects())
-        for (const auto* effect : *effects)
-            if (effect && Servant(*effect, handle))
-                pending.push_back(effect->usUniqueID);
-    // Dispel can unlink other effects too. Never keep a list cursor across it.
-    for (const auto id : pending)
-        if (auto* effects = actor->GetActiveEffects())
-            for (auto* effect : *effects)
-                if (effect && effect->usUniqueID == id && Servant(*effect, handle))
-                {
-                    effect->Dispel(true);
-                    break;
-                }
 }
 } // namespace Coop::Native

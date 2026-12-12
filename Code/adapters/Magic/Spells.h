@@ -23,7 +23,6 @@ class Spells final : public MagicPort
     SpellResult Apply(const SpellLanding&) override;
     SpellResult Flash(const EffectBurst&) override;
     bool Present(const AuraState&, std::span<const uint32_t>) override;
-    void Dismiss(ActorLife) override;
 
     void Free(ActorMagicCaster*) const;
     bool Start(ActorMagicCaster*, MagicItem*) const;

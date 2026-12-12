@@ -4,29 +4,29 @@ using namespace Coop;
 TEST_CASE("The player's spell is judged at the caster, an NPC or object at the struck player", "[EffectRules]")
 {
     using enum SpellSide;
-    CHECK(JudgeLanding({Player, OtherPlayer}) == LandingStep::AskOwner);
-    CHECK(JudgeLanding({Player, NpcCopy}) == LandingStep::AskOwner);
-    CHECK(JudgeLanding({Player, Npc}) == LandingStep::Native);
-    CHECK(JudgeLanding({NpcCopy, Player}) == LandingStep::Native);
-    CHECK(JudgeLanding({World, Player}) == LandingStep::Native);
-    CHECK(JudgeLanding({Npc, OtherPlayer}) == LandingStep::Ignore);
-    CHECK(JudgeLanding({World, OtherPlayer}) == LandingStep::Ignore);
-    CHECK(JudgeLanding({OtherPlayer, Player}) == LandingStep::Ignore);
-    CHECK(JudgeLanding({OtherPlayer, Npc}) == LandingStep::Ignore);
-    CHECK(JudgeLanding({Hidden, Player}) == LandingStep::Ignore);
-    CHECK(JudgeLanding({Player, OtherPlayer, false, false, false, true}) == LandingStep::Ignore);
+    CHECK(JudgeLanding({Player, OtherPlayer}) == SpellLandingStep::AskOwner);
+    CHECK(JudgeLanding({Player, NpcCopy}) == SpellLandingStep::AskOwner);
+    CHECK(JudgeLanding({Player, Npc}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({NpcCopy, Player}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({World, Player}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({Npc, OtherPlayer}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({World, OtherPlayer}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({OtherPlayer, Player}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({OtherPlayer, Npc}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({Hidden, Player}) == SpellLandingStep::Ignore);
+    CHECK(JudgeLanding({Player, OtherPlayer, false, false, false, true}) == SpellLandingStep::Ignore);
 }
 TEST_CASE("Summoning and clearing the sky are shared only after a guest's own successful add", "[EffectRules]")
 {
     using enum SpellSide;
     for (auto kind : {LandingKind::Summon, LandingKind::ClearSkies})
     {
-        CHECK(JudgeLanding({Player, Player, true, true, false, false, kind}) == LandingStep::ShareSuccess);
-        CHECK(JudgeLanding({Player, Player, true, false, false, false, kind}) == LandingStep::Native);
-        CHECK(JudgeLanding({OtherPlayer, OtherPlayer, true, false, false, false, kind}) == LandingStep::Ignore);
+        CHECK(JudgeLanding({Player, Player, true, true, false, false, kind}) == SpellLandingStep::ShareSuccess);
+        CHECK(JudgeLanding({Player, Player, true, false, false, false, kind}) == SpellLandingStep::Native);
+        CHECK(JudgeLanding({OtherPlayer, OtherPlayer, true, false, false, false, kind}) == SpellLandingStep::Ignore);
     }
-    CHECK(JudgeLanding({Player, Player, true, true, true}) == LandingStep::Native);
-    CHECK(JudgeLanding({Player, OtherPlayer, false, false, true}) == LandingStep::Ignore);
+    CHECK(JudgeLanding({Player, Player, true, true, true}) == SpellLandingStep::Native);
+    CHECK(JudgeLanding({Player, OtherPlayer, false, false, true}) == SpellLandingStep::Ignore);
     CHECK(ShowCast({.concentration = true, .personal = true}) == CastingStep::None);
 }
 TEST_CASE("An actor's concentration runs on copies while each trap jet travels by launch", "[EffectRules]")

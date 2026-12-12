@@ -22,8 +22,9 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
-      deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects)
+      combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel),
+      dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics),
+      objects(session, aHost, aPorts.objects)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders, aPorts.physics).tools.RestoreDifficulty(loop, aDifficulty);
@@ -40,13 +41,15 @@ void Game::Live::EndActivities(bool aReplaced)
     session.SetPlaying(false);
     travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
-    deaths.Shutdown(loop, aReplaced);
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
     mounts.Shutdown(loop, aReplaced);
     // Stop riders before dispelling the guests' summoned mounts.
-    magic.Shutdown(loop, copies.View(loop), aReplaced);
+    if (!aReplaced)
+        deaths.Leave(loop, copies.View(loop));
+    deaths.Shutdown(loop, aReplaced);
+    magic.Shutdown(loop, aReplaced);
 }
 
 void Game::Live::Shutdown(bool aReplaced)
@@ -177,10 +180,7 @@ void Game::Leave(PlayerId aPlayer)
     m_live->host->holders.Leave(loop, aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
-    {
-        m_live->magic.Leaving(loop, *body);
         m_live->host->Retire(*body);
-    }
 }
 
 void Game::Update(bool aFrozen)
@@ -287,8 +287,6 @@ void Game::Notice(const NotifyMessage& aNotice)
 
 bool Game::ReleaseWorld()
 {
-    if (m_cleanup == CopyCleanup::Leave)
-        m_live->deaths.Leave(loop, m_live->copies.View(loop));
     m_live->EndActivities(m_cleanup != CopyCleanup::Leave);
     return ClearCopies();
 }

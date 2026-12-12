@@ -30,8 +30,8 @@ TESObjectCELL* Cell(const SpellFlight& aShot)
         if (aShot.cell && Id(cell) == aShot.cell)
             return cell;
         int32_t x{}, y{};
-        if (!aShot.cell && aShot.world && cell->GetGrid(x, y) && std::floor(aShot.origin[0] / 4096.f) == x &&
-            std::floor(aShot.origin[1] / 4096.f) == y)
+        if (!aShot.cell && aShot.world && cell->GetGrid(x, y) && std::floor(aShot.origin[0] / 4096.f) == static_cast<float>(x) &&
+            std::floor(aShot.origin[1] / 4096.f) == static_cast<float>(y)
             return cell;
     }
     return nullptr;

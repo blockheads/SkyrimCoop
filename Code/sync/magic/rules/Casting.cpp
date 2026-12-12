@@ -25,29 +25,29 @@ bool Storm(uint32_t aSpell)
 }
 } // namespace
 
-LandingStep JudgeLanding(const LandingFacts& f)
+SpellLandingStep JudgeLanding(const LandingFacts& f)
 {
     using enum SpellSide;
     if (f.together || f.to == Hidden || f.from == Hidden)
-        return LandingStep::Ignore;
+        return SpellLandingStep::Ignore;
     if (f.to == World)
-        return LandingStep::Native;
+        return SpellLandingStep::Native;
     if (f.privateEffect)
-        return f.to == Player && f.from != OtherPlayer ? LandingStep::Native : LandingStep::Ignore;
+        return f.to == Player && f.from != OtherPlayer ? SpellLandingStep::Native : SpellLandingStep::Ignore;
     if (f.kind == LandingKind::Summon || f.kind == LandingKind::ClearSkies)
     {
         if (f.same && f.from == Player && f.guest)
-            return LandingStep::ShareSuccess;
-        return f.from == Player || f.from == Npc ? LandingStep::Native : LandingStep::Ignore;
+            return SpellLandingStep::ShareSuccess;
+        return f.from == Player || f.from == Npc ? SpellLandingStep::Native : SpellLandingStep::Ignore;
     }
     if (f.from == OtherPlayer)
-        return LandingStep::Ignore;
+        return SpellLandingStep::Ignore;
     if (f.to == NpcCopy || f.to == OtherPlayer)
-        return f.from == Player ? LandingStep::AskOwner : LandingStep::Ignore;
+        return f.from == Player ? SpellLandingStep::AskOwner : SpellLandingStep::Ignore;
     // The struck player judges NPC and environmental magic. Only the host runs NPC vs NPC.
     if (f.from == NpcCopy && f.to != Player)
-        return LandingStep::Ignore;
-    return LandingStep::Native;
+        return SpellLandingStep::Ignore;
+    return SpellLandingStep::Native;
 }
 
 CastingStep ShowCast(const CastFacts& f)

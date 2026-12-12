@@ -20,6 +20,5 @@ struct MagicPort
     virtual SpellResult Apply(const SpellLanding& aEffect) = 0;
     virtual SpellResult Flash(const EffectBurst& aFlash) = 0;
     virtual bool Present(const AuraState& aState, std::span<const uint32_t> aPrevious) = 0;
-    virtual void Dismiss(ActorLife aCaster) = 0;
 };
 } // namespace Coop

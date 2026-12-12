@@ -149,7 +149,7 @@ TEST_CASE_METHOD(FightGames, "A guest's familiar serves that caster through deat
         host.Actors().Report(Dressed(familiar));
         home.magic.Set(command);
     };
-    home.magic.onDismiss = [&](ActorLife aBody) {
+    home.life.onDismiss = [&](ActorLife aBody) {
         if (aBody != second)
             return;
         CHECK(home.actors.actors.contains(second.actor));
@@ -167,14 +167,14 @@ TEST_CASE_METHOD(FightGames, "A guest's familiar serves that caster through deat
     Frames(6);
     host.SetPlayer(ben, {second, false});
     Frames(8);
-    CHECK(home.magic.dismissed.empty());
+    CHECK(home.life.dismissed.empty());
     CHECK(home.magic.stops == std::vector{flames});
     CHECK(other.actors.actors.contains(familiar.actor));
     host.Leave(ben);
     guests = {&other};
     Frames(12);
-    home.magic.onDismiss = {};
-    CHECK(home.magic.dismissed == std::vector{second});
+    home.life.onDismiss = {};
+    CHECK(home.life.dismissed == std::vector{second});
     CHECK_FALSE(other.actors.actors.contains(familiar.actor));
 }
 TEST_CASE_METHOD(FightGames, "The same servant can follow the returning caster's new life without another summon",
@@ -194,12 +194,12 @@ TEST_CASE_METHOD(FightGames, "The same servant can follow the returning caster's
     home.magic.Set({familiar, back});
     Frames(10);
     CHECK(guest.magic.shown.at(familiar.actor).commander == back);
-    CHECK(home.magic.dismissed.empty());
+    CHECK(home.life.dismissed.empty());
     CHECK(home.magic.applied.empty());
     host.Leave(ben);
     guests.clear();
     Frames();
-    CHECK(home.magic.dismissed == std::vector{back});
+    CHECK(home.life.dismissed == std::vector{back});
 }
 TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the new life, separately from its holder",
                  "[magic][reanimate][req:features/magic:R2]")
@@ -320,14 +320,14 @@ TEST_CASE_METHOD(FightGames, "World teardown stops live hands and summons once a
         static_cast<void>(host.ReleaseWorld());
         static_cast<void>(host.ReleaseWorld());
         CHECK(home.magic.stops == std::vector{flames});
-        CHECK(home.magic.dismissed == std::vector{second});
+        CHECK(home.life.dismissed == std::vector{second});
     }
     SECTION("References already belong to the next world")
     {
         host.AbandonWorld();
         static_cast<void>(host.ReleaseWorld());
         CHECK(home.magic.stops.empty());
-        CHECK(home.magic.dismissed.empty());
+        CHECK(home.life.dismissed.empty());
     }
     CHECK_FALSE(home.magic.input);
 }

@@ -24,7 +24,7 @@ struct LandingFacts
     bool together{};
     LandingKind kind{};
 };
-enum class LandingStep : uint8_t
+enum class SpellLandingStep : uint8_t
 {
     Native,
     Ignore,

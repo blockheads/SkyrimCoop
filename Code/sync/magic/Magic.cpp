@@ -8,7 +8,7 @@
 
 namespace Coop
 {
-LandingStep MagicCallbacks::Landing(const LandingFacts& aFacts)
+SpellLandingStep MagicCallbacks::Landing(const LandingFacts& aFacts)
 {
     return JudgeLanding(aFacts);
 }
@@ -95,39 +95,24 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
     }
 }
 
-void Magic::Leaving(GameLoop, ActorLife aCaster)
-{
-    if (m_port)
-        m_departed.push_back(aCaster);
-}
-
 void Magic::BeforeRetirement(GameLoop)
 {
     if (!m_port)
         return;
     // Resolve against the previous frame while the retiring actor is still registered.
-    for (const auto caster : std::exchange(m_departed, {}))
-        m_port->Dismiss(caster);
     for (const auto& cast : std::exchange(m_stop, {}))
         m_port->Stop(cast);
     for (const auto& shown : std::exchange(m_remove, {}))
         m_port->Present({shown.binding.body}, shown.drawn);
 }
 
-void Magic::Shutdown(GameLoop aLoop, const CopyView& aView, bool aReplaced)
+void Magic::Shutdown(GameLoop aLoop, bool aReplaced)
 {
     if (!m_port)
         return;
     if (!aReplaced)
     {
         BeforeRetirement(aLoop);
-        // End the guests' timers locally and their commanding effects on the host.
-        if (aView.here != aView.host)
-            m_port->Dismiss(aView.local);
-        else
-            for (const auto& [id, row] : aView.actors)
-                if (row.record.player && row.record.owner != aView.here)
-                    m_port->Dismiss(row.record.actor.body);
         for (const auto& [key, channel] : m_channels)
             if (channel.binding)
                 m_port->Stop(channel.cast);

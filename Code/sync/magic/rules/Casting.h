@@ -4,7 +4,7 @@
 
 namespace Coop
 {
-[[nodiscard]] LandingStep JudgeLanding(const LandingFacts& aFacts);
+[[nodiscard]] SpellLandingStep JudgeLanding(const LandingFacts& aFacts);
 [[nodiscard]] CastingStep ShowCast(const CastFacts& aCast);
 [[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, uint32_t aSpell);
 [[nodiscard]] bool FlashVisual(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget);

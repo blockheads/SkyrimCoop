@@ -13,9 +13,7 @@ struct FakeMagic final : MagicPort
     std::vector<SpellFlight> launches;
     std::vector<SpellLanding> attempts, applied;
     std::vector<EffectBurst> bursts;
-    std::vector<ActorLife> dismissed;
     std::function<void(const SpellLanding&)> onApply;
-    std::function<void(ActorLife)> onDismiss;
     SpellResult outcome{SpellResult::Applied};
     bool waiting{};
     void Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId, bool,
@@ -87,12 +85,6 @@ struct FakeMagic final : MagicPort
             return false;
         shown[aState.body.actor] = aState;
         return true;
-    }
-    void Dismiss(ActorLife aCaster) override
-    {
-        dismissed.push_back(aCaster);
-        if (onDismiss)
-            onDismiss(aCaster);
     }
 };
 } // namespace Coop::Tests

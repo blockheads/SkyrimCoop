@@ -49,10 +49,10 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     const auto step = MagicCallbacks::Landing({Side(*view, caster), Side(*view, target), caster == target, view->guest,
                                                Personal(setting),
                                                caster && caster != target && m_combat.Together(caster, target), kind});
-    if (step == LandingStep::Ignore)
+    if (step == SpellLandingStep::Ignore)
         return false;
     const auto* to = view->actors->Find(target);
-    if (step == LandingStep::Native)
+    if (step == SpellLandingStep::Native)
     {
         const bool taken = apReal(apTarget, aData);
         if (taken && to && m_canAct())
@@ -61,12 +61,12 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     }
     const auto* from = view->actors->Find(caster);
     if (!from || !to || !setting || !spell || !m_canAct())
-        return step == LandingStep::ShareSuccess && apReal(apTarget, aData);
+        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
     uint32_t index = 0;
     while (index < spell->listOfEffects.length && spell->listOfEffects[index] != aData.pEffectItem)
         ++index;
     if (index == spell->listOfEffects.length || index > UINT16_MAX)
-        return step == LandingStep::ShareSuccess && apReal(apTarget, aData);
+        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
     const bool heal = spell->IsHealingSpell();
     const auto& point = aData.ExplosionLocation;
     const SpellLanding event{from->life,
@@ -84,11 +84,11 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
                              heal && caster->HasPerk(0x581f9),
                              kind,
                              aData.pSource && aData.pSource->formID < 0xff000000 ? aData.pSource->formID : 0};
-    if (step == LandingStep::ShareSuccess && !apReal(apTarget, aData))
+    if (step == SpellLandingStep::ShareSuccess && !apReal(apTarget, aData))
         return false;
     if (m_canAct())
         view->input->Post(event);
-    return step == LandingStep::ShareSuccess;
+    return step == SpellLandingStep::ShareSuccess;
 }
 SpellResult Spells::Apply(const SpellLanding& e)
 {

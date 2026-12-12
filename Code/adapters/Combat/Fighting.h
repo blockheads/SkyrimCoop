@@ -18,8 +18,8 @@ class Fighting final : public CombatPort
 {
   public:
     using Die = bool (*)(const ActorKey&, std::optional<ActorLife>);
-    using Protected = bool (*)(TESObjectREFR*);
-    Fighting(ActorCopies& aCopies, bool (*aCanAct)(), Die aDie, Protected aProtected)
+    using ProtectionCheck = bool (*)(TESObjectREFR*);
+    Fighting(ActorCopies& aCopies, bool (*aCanAct)(), Die aDie, ProtectionCheck aProtected)
         : m_copies(aCopies), m_canAct(aCanAct), m_die(aDie), m_protected(aProtected)
     {
     }
@@ -103,7 +103,7 @@ class Fighting final : public CombatPort
     ActorCopies& m_copies;
     bool (*m_canAct)();
     Die m_die;
-    Protected m_protected;
+    ProtectionCheck m_protected;
     [[nodiscard]] bool Active() const
     {
         return m_state.load(std::memory_order_acquire) == State::Ready;
