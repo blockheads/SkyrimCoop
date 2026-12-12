@@ -145,14 +145,15 @@ std::vector<Ui::Intent> Update(const JoinPanel& acPanel, Ui::Content aContent)
         view.join.choices.push_back({cRow.name, cRow.source});
 
     const auto cMenus = Adapter::ReadMenus(view.join.Buttons());
-    view.onlyHudOpen = cMenus.onlyHudOpen;
+    // A guest waiting for the wipe load can still be in the main menu.
+    view.onlyHudOpen = cMenus.onlyHudOpen || view.content.death.waiting;
     const Ui::HudVisibility cHud{cMenus.menuSystemVisible, cMenus.hudOpen,     cMenus.movieReady,
                                  cMenus.blockingMenu,      cMenus.rootVisible, cMenus.hudClipVisible,
                                  cMenus.healthClipVisible};
     view.hudVisible = cHud.AllowsParty();
     if (cMenus.cursor)
         view.cursor = Ui::Cursor{cMenus.cursor->x, cMenus.cursor->y};
-    if (cMenus.blockingMenu)
+    if (cMenus.blockingMenu && !view.content.death.waiting)
         view.content.death = {};
 
     auto& ui = s_pipeline->ui;

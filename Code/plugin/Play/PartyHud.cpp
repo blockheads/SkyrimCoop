@@ -1,5 +1,6 @@
 #include <Play/PartyHud.h>
 #include <Play/Runtime.h>
+#include <death/rules/Spectating.h>
 #include <game/Game.h>
 #include <join/rules/JoinPanel.h>
 #include <tools/rules/Chat.h>
@@ -24,7 +25,18 @@ std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, s
     content.connected = apGame || Ready();
     if (apGame)
     {
-        content.death.leashSeconds = apGame->Trips().LeashSeconds();
+        const auto screen = apGame->Life().Screen();
+        if (screen.visible)
+        {
+            content.death.visible = true;
+            content.death.waiting = apGame->Life().Waiting();
+            content.death.status = RecoveryText(screen, apGame->HostItems() != nullptr);
+            content.spectating = screen.watching != PlayerId{};
+            if (content.spectating)
+                content.death.name = apGame->Tools().Name(screen.watching);
+        }
+        else
+            content.death.leashSeconds = apGame->Trips().LeashSeconds();
         for (auto& row : apGame->Tools().Roster())
             content.party.push_back({std::move(row.name), row.host, row.level, row.health});
         for (auto& line : apGame->Tools().DrainChat())
@@ -37,6 +49,12 @@ std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, s
     std::vector<ChatCommand> commands;
     for (auto& input : Presentation::Update(aPanel, std::move(content)))
     {
+        if (const auto* cycle = std::get_if<Ui::CycleSpectator>(&input))
+        {
+            if (apGame && apGame->AcceptingInput())
+                apGame->Life().Cycle(cycle->direction);
+            continue;
+        }
         const auto* text = std::get_if<Ui::SubmitChat>(&input);
         if (!text)
         {

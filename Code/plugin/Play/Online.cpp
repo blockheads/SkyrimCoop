@@ -7,6 +7,7 @@
 #include <adapters/Saves/Exit.h>
 #include <adapters/Saves/Install.h>
 #include <adapters/Steam/Steam.h>
+#include <game/Game.h>
 #include <join/rules/Friends.h>
 
 namespace Coop::Runtime
@@ -141,11 +142,16 @@ void Online::Command(const ChatCommand& aCommand)
 void Online::Draw()
 {
     const auto& network = m_visit.Network();
-    auto* game = network.InParty() ? network.Playing() : nullptr;
-    const auto panel = DescribeJoin(m_menu.Facts(m_visit.Room().GetStatus().state));
+    const bool waiting = network.Playing() && network.Playing()->Life().Waiting() && !m_play.Leaving();
+    auto* game = network.InParty() || waiting ? network.Playing() : nullptr;
+    auto panel = DescribeJoin(m_menu.Facts(m_visit.Room().GetStatus().state));
+    if (waiting)
+        panel = {.revision = panel.revision};
     std::vector<Ui::Intent> inputs;
     for (const auto& command : m_hud.Draw(game, panel, inputs))
         Command(command);
+    if (waiting)
+        return;
     // A pick can replace the offer. Check against the current revision before every subsequent action.
     for (const auto& input : inputs)
     {

@@ -20,6 +20,7 @@ std::string RecoveryText(const DeathScreen& aScreen, bool aHost)
     switch (aScreen.stage)
     {
     case RecoveryStage::Waiting:
+        return "The party has fallen. Waiting for the host to load a save. Press Enter to chat or type /leave.";
     case RecoveryStage::Wiped:
         return aHost ? "The party has fallen. Open the Journal and load a save."
                      : "The party has fallen. Waiting for the host to load a save.";

@@ -57,6 +57,7 @@ struct DeathPanel
     bool visible{};
     std::string name, status;
     int leashSeconds{};
+    bool waiting{};
 };
 
 struct Cursor

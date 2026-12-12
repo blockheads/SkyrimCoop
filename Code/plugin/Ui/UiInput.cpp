@@ -168,7 +168,8 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
                 m_pending.draft += cText;
         }
     }
-    return taken;
+    // Do not drive the old world or its main menu through a waiting guest's chat screen.
+    return taken || acLatest.content.death.waiting;
 }
 
 UiInput::Frame UiInput::Read(const Ui::Snapshot& acShown, bool aChatLoaded, bool aJoinLoaded) noexcept
