@@ -16,6 +16,7 @@ struct ActorCallbacks
     SuppressDecision regenerate{};
     void (*value)(const Actor*, uint32_t){};
     void (*resurrect)(Actor*, bool, void (*)(Actor*, bool)){};
+    void (*reanimate)(Actor*, void (*)(Actor*)){};
     UpdateCopy update{};
     UpdateCopy package{};
     MoveCopy move{};

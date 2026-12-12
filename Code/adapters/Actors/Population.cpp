@@ -63,9 +63,24 @@ Appearance NpcLooks(const TESNPC& aBase)
 
 void ActorCopies::Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool))
 {
-    const bool dead = apActor && apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local && apActor->IsDead();
+    const bool dead = apActor && apActor->IsDead();
     apReal(apActor, aReset);
-    if (dead && !apActor->IsDead())
+    if (dead)
+        RecordRevival(apActor);
+}
+
+void ActorCopies::FinishReanimate(Actor* apActor, void (*apReal)(Actor*))
+{
+    // 38820 can also be called without a reanimator. Only the actual transition starts a life.
+    const bool dead = apActor && apActor->IsDead();
+    apReal(apActor);
+    if (dead)
+        RecordRevival(apActor);
+}
+
+void ActorCopies::RecordRevival(Actor* apActor)
+{
+    if (apActor->formID != 0x14 && Mode(apActor) == ActorMode::Local && !apActor->IsDead())
     {
         const std::lock_guard guard(m_modelLock);
         m_revived[apActor->formID] = apActor;

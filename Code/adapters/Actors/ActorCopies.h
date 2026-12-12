@@ -107,6 +107,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     void Revive(const PlaybackActor& aActor, bool aRaised) override;
     void Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool));
+    void FinishReanimate(Actor* apActor, void (*apReal)(Actor*));
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
@@ -252,6 +253,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::mutex m_valueLock;
     ValueChanges m_changedValues;
     std::mutex m_modelLock;
+    void RecordRevival(Actor* apActor);
     std::map<uint32_t, const Actor*> m_revived;
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;

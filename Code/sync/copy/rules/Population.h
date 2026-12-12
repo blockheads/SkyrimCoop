@@ -16,6 +16,7 @@ struct Resident
     ActorSource source;
     ActorReport report;
     bool teammate{};
+    bool pendingRevival{}; // The completion can precede a readable process.
 };
 struct Census
 {

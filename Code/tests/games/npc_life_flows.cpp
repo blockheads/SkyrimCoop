@@ -142,6 +142,24 @@ TEST_CASE_METHOD(Village, "A raised NPC keeps the get-up graph, joins standing a
     CHECK(other.actors.actors.at(kActor).state.raised);
     CHECK(other.actors.reanimations == 1);
     CHECK(other.actors.resurrections == 0);
+
+    // A second death and 38820 can both complete before the next census. The raised bit stays set.
+    const auto previous = Copy().key.body;
+    Resident().revived = true;
+    if (!withinOneScan)
+    {
+        const auto actor = Resident().actor;
+        Resident().actor.reset();
+        Frames(4);
+        REQUIRE(Copy().key.body == previous);
+        Resident().actor = actor;
+    }
+    Frames(16);
+    REQUIRE(Copy().key.body != previous);
+    CHECK(Copy().state.raised);
+    CHECK(other.actors.actors.at(kActor).key.body == Copy().key.body);
+    CHECK(guest.actors.reanimations == 2);
+    CHECK(other.actors.reanimations == 2);
     Die();
     CHECK(Copy().state.dead);
     CHECK_FALSE(Copy().state.raised);

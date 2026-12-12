@@ -39,7 +39,7 @@ bool SameLife(const Resident& aPrevious, const NpcObservation& aSeen)
         return true;
     const auto& before = aPrevious.report.state;
     const auto& now = aSeen.actor->state;
-    return !aSeen.revived && (now.dead || (!before.dead && before.raised == now.raised));
+    return !aSeen.revived && !aPrevious.pendingRevival && (now.dead || (!before.dead && before.raised == now.raised));
 }
 } // namespace
 
@@ -65,7 +65,8 @@ Census ComparePopulation(const CopyView& aView, const std::map<SubjectId, Reside
         if (!keep || before->report != report)
             result.changed.push_back(report);
         const ActorSource source{body, seen.form, seen.handle, {}, seen.fighting};
-        result.present.emplace(id, Resident{source, std::move(report), seen.teammate});
+        const bool pending = !seen.actor && (seen.revived || (before && before->pendingRevival));
+        result.present.emplace(id, Resident{source, std::move(report), seen.teammate, pending});
     }
     for (const auto& [id, previous] : aPrevious)
     {
