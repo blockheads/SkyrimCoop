@@ -99,7 +99,7 @@ TEST_CASE_METHOD(ObjectGames, "The host orders competing pulls and plays each le
 }
 
 TEST_CASE_METHOD(ObjectGames, "Scripted activations naming the player can chain while the host player is dead",
-                 "[objects][activation][world]")
+                 "[objects][activation][world][req:party/who-the-player-is:R2][req:features/world:E1]")
 {
     host.SetPlayer(ana, {first, false});
     Frame();
@@ -143,7 +143,7 @@ TEST_CASE_METHOD(ObjectGames, "Two guests predict the same lever but each sees o
 }
 
 TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays with travel",
-                 "[objects][world][travel]")
+                 "[objects][world][travel][req:general/own-game-first:R1][req:features/travel:R1]")
 {
     CHECK(away.Press(guest, door) == PressStep::Predict);
     CHECK(away.At(door).state.open);
@@ -169,7 +169,7 @@ TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays
 }
 
 TEST_CASE_METHOD(ObjectGames, "A key or successful pick shares the resulting open state without another press",
-                 "[objects][activation][world]")
+                 "[objects][activation][world][req:features/world:E3][req:general/same-on-every-game:R2]")
 {
     for (const auto kind : {ObjectKind::Door, ObjectKind::Chest})
     {
@@ -207,7 +207,7 @@ TEST_CASE_METHOD(ObjectGames, "An unchanged native refusal corrects a guest's pr
 }
 
 TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other games see the lid",
-                 "[objects][world][holders]")
+                 "[objects][world][holders][req:features/world:E14][req:general/same-on-every-game:R2]")
 {
     away.At(door).kind = home.At(door).kind = ObjectKind::Chest;
     CHECK(away.Press(guest, door) == PressStep::Local);
@@ -302,7 +302,7 @@ TEST_CASE_METHOD(ObjectGames, "An unsuccessful harvest never consumes the host p
 }
 
 TEST_CASE_METHOD(ObjectGames, "A guest's cut waits for the host's web model and stops at a repair",
-                 "[objects][world][destruction]")
+                 "[objects][world][destruction][req:features/world:E10]")
 {
     home.At(web).model = false;
     away.At(web).state.health = 2.2f;
@@ -329,7 +329,7 @@ TEST_CASE_METHOD(ObjectGames, "A guest's cut waits for the host's web model and 
 }
 
 TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair resolve to the latest health",
-                 "[objects][world][destruction]")
+                 "[objects][world][destruction][req:features/world:E10][req:general/same-on-every-game:R2]")
 {
     Join();
     late.At(web).model = false;
@@ -380,7 +380,8 @@ TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair
     }
 }
 
-TEST_CASE("Static edits already in the transferred save do not become fresh party changes", "[objects][world][arrival]")
+TEST_CASE("Static edits already in the transferred save do not become fresh party changes",
+          "[objects][world][arrival][req:general/arriving-later:R3]")
 {
     ObjectGames party(false);
     for (auto* port : {&party.home, &party.away, &party.late})
@@ -407,7 +408,8 @@ TEST_CASE("Static edits already in the transferred save do not become fresh part
     CHECK(party.late.At(door).state.scale == 150);
 }
 
-TEST_CASE("A saved open door and a scripted pose are still restored on arrival", "[objects][world][arrival]")
+TEST_CASE("A saved open door and a scripted pose are still restored on arrival",
+          "[objects][world][arrival][req:features/world:E12][req:general/arriving-later:R1]")
 {
     ObjectGames party(false);
     party.home.attached = {door, lever};
@@ -423,7 +425,7 @@ TEST_CASE("A saved open door and a scripted pose are still restored on arrival",
 }
 
 TEST_CASE_METHOD(ObjectGames, "A guest's local change record is corrected even when the host is back at default",
-                 "[objects][world][arrival]")
+                 "[objects][world][arrival][req:general/same-on-every-game:R4]")
 {
     auto& guestDoor = away.At(door);
     guestDoor.state.scale = 225;
@@ -437,7 +439,7 @@ TEST_CASE_METHOD(ObjectGames, "A guest's local change record is corrected even w
 }
 
 TEST_CASE_METHOD(ObjectGames, "A scripted ring's current pose is read again after a guest rebuilds its model",
-                 "[objects][world][pose]")
+                 "[objects][world][pose][req:general/arriving-later:R1]")
 {
     home.At(lever).recorded = ObjectGraph;
     home.poses[lever] = "Done";
@@ -454,7 +456,7 @@ TEST_CASE_METHOD(ObjectGames, "A scripted ring's current pose is read again afte
 }
 
 TEST_CASE_METHOD(ObjectGames, "One pose per frame, the final scale and owner and no replay on arrival",
-                 "[objects][world][join]")
+                 "[objects][world][join][req:general/arriving-later:R3][req:features/world:E13]")
 {
     auto& state = home.At(lever).state;
     for (int i = 0; i < 10; ++i)
@@ -522,7 +524,8 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receive
     CHECK(away.hits.size() == 1);
 }
 
-TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse until dismount", "[world][traps][mounts]")
+TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse until dismount",
+                 "[world][traps][mounts][req:features/mounts:R3][req:features/world:E9]")
 {
     home.objects.Put(lever, ObjectKind::Activator);
     const TrapTouch contact{{lever}, bay, TrapTouch::Start};
@@ -539,7 +542,7 @@ TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse unt
 }
 
 TEST_CASE_METHOD(ObjectGames, "Only a matching inherited reference can stand for a saved creation",
-                 "[objects][world][create][arrival]")
+                 "[objects][world][create][arrival][req:general/arriving-later:R1][req:general/same-on-every-game:R3]")
 {
     constexpr uint32_t form = 0xff012345;
     auto& saved = home.Put(form, ObjectKind::Activator);
@@ -562,7 +565,8 @@ TEST_CASE_METHOD(ObjectGames, "Only a matching inherited reference can stand for
     CHECK(home.activations == std::vector<ActorLife>{second});
 }
 
-TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin", "[world][objects][create]")
+TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin",
+                 "[world][objects][create][req:general/same-on-every-game:R2]")
 {
     constexpr uint32_t form = 0xff010123;
     auto& made = home.Put(form, ObjectKind::Activator);
