@@ -45,7 +45,7 @@ class PlayerDeath final : public DeathPort
 
     [[nodiscard]] bool Player(const Actor* apActor) const;
     [[nodiscard]] static Actor* SummonCaster(const ActiveEffect* apEffect);
-    [[nodiscard]] static bool Reviving(const Actor* apActor);
+    [[nodiscard]] static const Actor* Reviving();
     [[nodiscard]] ActorLife Killer(const Actor* apActor) const;
     [[nodiscard]] std::optional<float> BodyWeight(const NiAVObject* apRoot) const;
     [[nodiscard]] Actor* Copy(TESObjectREFR* apTarget) const;

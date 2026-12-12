@@ -24,10 +24,11 @@ std::shared_ptr<DeathControls> Controls()
 
 bool SpareEffect(ActiveEffect* apEffect, bool aDispelAll)
 {
-    if (!Controls())
+    const auto* returning = aDispelAll ? Native::PlayerDeath::Reviving() : nullptr;
+    if (aDispelAll && !returning)
         return false;
     const auto* caster = Native::PlayerDeath::SummonCaster(apEffect);
-    return KeepSummon(s_native->Player(caster), aDispelAll, Native::PlayerDeath::Reviving(caster));
+    return caster && Controls() && KeepSummon(s_native->Player(caster), aDispelAll, caster == returning);
 }
 
 void Killed(Actor* apActor, Actor* apKiller)

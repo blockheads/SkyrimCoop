@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <Effects/ActiveEffect.h>
+#include <Forms/EffectSetting.h>
 #include <Magic/EffectItem.h>
 #include <Misc/MiddleProcess.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -17,9 +18,14 @@ struct Command
     uint16_t effect;
 };
 
-bool Active(const ActiveEffect* apEffect)
+bool Summon(const ActiveEffect* apEffect)
 {
-    return apEffect && !(apEffect->uiFlags & 0x40000);
+    if (!apEffect || (apEffect->uiFlags & 0x40000))
+        return false;
+    const auto* item = static_cast<const EffectItem*>(apEffect->pEffect);
+    const auto* setting = item ? item->pEffectSetting : nullptr;
+    return setting && (setting->eArchetype == EffectArchetypes::kSummonCreature ||
+                       setting->eArchetype == EffectArchetypes::kReanimate);
 }
 
 ActiveEffect* FindCommand(const Actor& aCaster, Command aCommand)
@@ -27,16 +33,10 @@ ActiveEffect* FindCommand(const Actor& aCaster, Command aCommand)
     const auto* middle = aCaster.currentProcess ? aCaster.currentProcess->middleProcess : nullptr;
     if (middle)
         for (const auto& entry : middle->commandedActors)
-            if (entry.handle == aCommand.handle && Active(entry.pEffect) &&
+            if (entry.handle == aCommand.handle && Summon(entry.pEffect) &&
                 entry.pEffect->usUniqueID == aCommand.effect)
                 return entry.pEffect;
     return nullptr;
-}
-
-bool Summon(const ActiveEffect* apEffect)
-{
-    const auto* item = Active(apEffect) ? static_cast<const EffectItem*>(apEffect->pEffect) : nullptr;
-    return item && item->pEffectSetting && item->IsSummonEffect();
 }
 
 ActiveEffect* FindSummon(Actor& aCaster, uint16_t aId)
@@ -51,7 +51,7 @@ ActiveEffect* FindSummon(Actor& aCaster, uint16_t aId)
 
 Actor* PlayerDeath::SummonCaster(const ActiveEffect* apEffect)
 {
-    // 34992 commands through the owner of the effect's target.
+    // Only a live servant effect warrants a target lookup. Reanimate also lives on the caster.
     return Summon(apEffect) && apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr;
 }
 
@@ -65,7 +65,7 @@ bool PlayerDeath::HasCommands(Actor& aCaster)
 {
     if (const auto* middle = aCaster.currentProcess ? aCaster.currentProcess->middleProcess : nullptr)
         for (const auto& entry : middle->commandedActors)
-            if (Active(entry.pEffect))
+            if (Summon(entry.pEffect))
                 return true;
     if (auto* effects = aCaster.GetActiveEffects())
         for (const auto* effect : *effects)
@@ -80,13 +80,13 @@ void PlayerDeath::Dismiss(const ActorKey* apCopy)
     auto* caster = apCopy ? ref.Get() : PlayerCharacter::Get();
     if (!caster)
         return;
-    // The command list includes raised servants, whose effect is on the servant. Summons may
-    // still be forming and have only a caster effect. Dispel and detach can both run scripts.
+    // The command list gives us the handle for dismounting. A new servant can still have
+    // only a caster effect. Dispel and detach can both run scripts.
     std::vector<Command> commands;
     std::vector<uint16_t> summons;
     if (const auto* middle = caster->currentProcess ? caster->currentProcess->middleProcess : nullptr)
         for (const auto& entry : middle->commandedActors)
-            if (Active(entry.pEffect))
+            if (Summon(entry.pEffect))
                 commands.push_back({entry.handle, entry.pEffect->usUniqueID});
     if (auto* effects = caster->GetActiveEffects())
         for (const auto* effect : *effects)

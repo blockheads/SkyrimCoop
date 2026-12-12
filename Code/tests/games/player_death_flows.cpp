@@ -175,6 +175,28 @@ TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight count
     CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
 }
 
+TEST_CASE_METHOD(DeathGames, "A spell ending while its caster is dead is never restored on return",
+                 "[death][summon][req:features/magic:R2][req:features/respawn:R2]")
+{
+    const auto caster = home.copies.actors.at(second.actor).key;
+    away.death.summons[second.actor] = {12};
+    home.death.summons[second.actor] = {73};
+    away.death.Die();
+    Frames(6);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    REQUIRE(home.death.summons.contains(second.actor));
+    // Skyrim expires the last effect before the host orders a return.
+    home.death.summons.erase(second.actor);
+    away.death.summons.erase(second.actor);
+    now += 11000;
+    Frames(24);
+    REQUIRE(away.death.revives == 1);
+    CHECK_FALSE(away.death.summons.contains(second.actor));
+    CHECK_FALSE(home.death.summons.contains(second.actor));
+    CHECK(home.copies.deleted.contains(second.actor));
+    CHECK(home.copies.actors.at(second.actor).key.registration != caster.registration);
+}
+
 TEST_CASE_METHOD(DeathGames, "A guest leaving during return frees the waiting caster and its commands",
                  "[death][summon][req:features/magic:R2]")
 {

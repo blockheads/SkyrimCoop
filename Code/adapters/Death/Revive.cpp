@@ -79,9 +79,9 @@ void RestoreAbilities(PlayerCharacter& aPlayer)
 }
 } // namespace
 
-bool PlayerDeath::Reviving(const Actor* apActor)
+const Actor* PlayerDeath::Reviving()
 {
-    return apActor && s_reviving == apActor;
+    return s_reviving;
 }
 
 bool PlayerDeath::RestoreDeath()

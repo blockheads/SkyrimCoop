@@ -26,6 +26,7 @@ struct DropHands : Detour<37320>
 
 struct EndsOnDeath : Detour<34084>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(ActiveEffect* apEffect)
     {
         return Real(apEffect) && !(s_calls.spareEffect && s_calls.spareEffect(apEffect, false));
@@ -34,6 +35,7 @@ struct EndsOnDeath : Detour<34084>
 
 struct DispelVisitor : Detour<34573>
 {
+    static constexpr bool kRecorded = false;
     static uint32_t Hook(void* apVisitor, ActiveEffect* apEffect)
     {
         if (s_calls.spareEffect && s_calls.spareEffect(apEffect, true))
