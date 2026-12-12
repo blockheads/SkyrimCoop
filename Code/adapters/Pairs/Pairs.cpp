@@ -307,7 +307,8 @@ bool Pairs::OwnsGraph(const ActorKey& aKey) const
     // 63587, 63591 and 63568 run for the whole crowd. Only a matching claim
     // needs the mutable registration check (a manager may have just retired).
     const auto* reader = m_graphReader.Published();
-    if (!reader || !reader->input->OwnsGraph(aKey))
+    // A reader racing Reset can see the empty snapshot for the next world.
+    if (!reader || !reader->input || !reader->input->OwnsGraph(aKey))
         return false;
     const std::lock_guard guard(m_lock);
     const auto it = m_actors.find(aKey.body.actor);
