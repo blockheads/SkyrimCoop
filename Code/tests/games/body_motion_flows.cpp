@@ -1,4 +1,5 @@
 #include <Messages/PlaybackMessages.h>
+#include <fake/ArrivalPackets.h>
 #include <fake/BodyGames.h>
 
 using namespace Coop;
@@ -17,7 +18,13 @@ TEST_CASE_METHOD(BodyGames, "A guest push stays dynamic and a later push takes a
     away.native.Move(saucer, 8);
     other.contacts = {bucket};
     other.sample.parts[0].linear.x = 4;
-    Frame(8);
+    unsigned sentPose{};
+    for (int i = 0; i < 8; ++i)
+    {
+        Frame();
+        sentPose += DeliverGuestRequests(away.game, host, kRequestBodySample, false);
+    }
+    REQUIRE(sentPose > 0);
     REQUIRE(home.Track(saucer).writer == ben);
     CHECK(home.native.Count(BodyWrite::Steer) > 0);
     CHECK(home.native.At().sample.parts[0].position.x > 0);

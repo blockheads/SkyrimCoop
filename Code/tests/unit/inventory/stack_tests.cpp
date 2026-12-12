@@ -174,3 +174,35 @@ TEST_CASE("A wardrobe change prefers the plain garment and never equips a bound 
     tailored.worn = true;
     CHECK_FALSE(StoryClothes({{tailored, 1}, {plain, 2}}, plain.base));
 }
+
+TEST_CASE("Stack reports change only the affected counts and replay to the exact bag", "[ItemChanges]")
+{
+    const StackKey sword{ItemId{0x12eb7}};
+    auto worn = sword;
+    worn.worn = true;
+    worn.enchantment = ItemId{0x4b21};
+    worn.charge = 500.f;
+    auto drained = worn;
+    drained.charge = 420.f;
+    auto stolen = sword;
+    stolen.owner = ItemId{0x1347b};
+    const StackKey gold{kGold};
+    const Bag before{{gold, 10}, {sword, 2}, {worn, 1}};
+    const Bag after{{gold, 7}, {sword, 2}, {stolen, 1}, {drained, 1}};
+
+    const auto changes = StackChanges(before, after);
+    REQUIRE(changes.size() == 4);
+    Bag applied = before;
+    for (const auto& change : changes)
+    {
+        CHECK(change.item != sword);
+        auto& count = applied[change.item];
+        count += change.delta;
+        REQUIRE(count >= 0);
+        if (!count)
+            applied.erase(change.item);
+    }
+    CHECK(applied == after);
+    CHECK(StackChanges(applied, after).empty());
+    CHECK(StackChanges({{sword, 1}}, {{worn, 1}}) == std::vector<Amount>{{sword, -1}, {worn, 1}});
+}

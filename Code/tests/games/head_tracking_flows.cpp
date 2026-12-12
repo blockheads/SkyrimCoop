@@ -107,12 +107,24 @@ TEST_CASE_METHOD(FightGames, "A late target wakes a retained look and a later li
     home.tracking.sources[kNpc.actor].slots[2] = Gaze{third};
     Speaker(*this);
     CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
-    JoinThird();
-    REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == third);
-    host.SetPlayer(cy, {{third.actor, LifeId{2}}});
-    other.game.Actors().Report(Dressed({third.actor, LifeId{2}}));
-    Frames(12);
-    CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+    SECTION("A newer look cancels the wait for the original target")
+    {
+        home.tracking.sources[kNpc.actor].slots[2] = Gaze{second};
+        Frames();
+        REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
+        JoinThird();
+        CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
+        CHECK(other.tracking.shown.at(kNpc.actor).gaze.target == second);
+    }
+    SECTION("The current target arrives and is then replaced")
+    {
+        JoinThird();
+        REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == third);
+        host.SetPlayer(cy, {{third.actor, LifeId{2}}});
+        other.game.Actors().Report(Dressed({third.actor, LifeId{2}}));
+        Frames(12);
+        CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
+    }
 }
 
 TEST_CASE_METHOD(FightGames, "A speaker looks at the newly registered copy of a created listener",

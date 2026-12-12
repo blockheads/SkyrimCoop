@@ -1,4 +1,5 @@
 #include <Wire/Archive.h>
+#include <algorithm>
 #include <catch2/catch.hpp>
 #include <fake/CharacterDirectory.h>
 #include <filesystem>
@@ -125,6 +126,10 @@ TEST_CASE("An incomplete or lossy guest capture leaves the last playable snapsho
     SECTION("An invalid stack")
     {
         next.bag[StackKey{kGold}] = -1;
+    }
+    SECTION("A zero character id cannot replace a profile")
+    {
+        next.id = CharacterId{};
     }
     SECTION("A character without an account or sheet is valid only for local play")
     {
@@ -268,4 +273,43 @@ TEST_CASE("A world destination never travels in a portable character", "[join][r
     REQUIRE(bytes);
     CHECK(bytes == EncodePortable(portable));
     CHECK(DecodePortable(*bytes) == portable);
+}
+
+TEST_CASE("A portable bag keeps distinct brews and a weapon coating without local form ids", "[join][records][recipes]")
+{
+    auto guest = Guest();
+    StackKey potion{kBrewed};
+    potion.mixture = Mixture{false, {{ItemId{0x3eaf3}, 25, 0, 60, 30}, {ItemId{0xfe005801}, 50, 0, 0, 20}}};
+    auto stronger = potion;
+    stronger.mixture->effects.front().magnitude = 26;
+    auto reversed = potion;
+    std::ranges::reverse(reversed.mixture->effects);
+    auto poison = potion;
+    poison.mixture->poison = true;
+    StackKey sword{ItemId{0x12eb7}};
+    sword.poison = kBrewed;
+    sword.poisonCount = 2;
+    sword.mixture = poison.mixture;
+    guest.bag = {{potion, 3}, {stronger, 1}, {reversed, 1}, {poison, 2}, {sword, 1}};
+    REQUIRE(guest.bag.size() == 5);
+    const auto bytes = EncodePortable(guest);
+    REQUIRE(bytes);
+    CHECK(DecodePortable(*bytes) == guest);
+
+    SECTION("A missing recipe cannot stand in for another bottle")
+    {
+        potion.mixture.reset();
+        guest.bag[potion] = 1;
+    }
+    SECTION("An ordinary potion cannot coat the blade")
+    {
+        sword.mixture = potion.mixture;
+        guest.bag[sword] = 1;
+    }
+    SECTION("A local magic effect cannot survive a new game")
+    {
+        stronger.mixture->effects.back().effect = ItemId{0xff005801};
+        guest.bag[stronger] = 1;
+    }
+    CHECK_FALSE(EncodePortable(guest));
 }

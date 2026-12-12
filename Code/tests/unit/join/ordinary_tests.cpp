@@ -13,7 +13,10 @@ TEST_CASE("A host uses only an ordinary engine save stem or the full name report
     for (std::string_view stem :
          {"Quicksave0_92E593CB_1_746573746572_Tamriel_000008_20261031204500_1_1",
           "autosave3_92e593cb_1_746573746572_Tamriel_000008_20261031204500_1_1",
-          "Save4_ABC467A6_0_7363726F6D626F6E697573_RiftenWorld_000123_20261108211500_1_1", "inn before-trade"})
+          "Save4_ABC467A6_0_7363726F6D626F6E697573_RiftenWorld_000123_20261108211500_1_1",
+          "Save1_AADE737C_0_507269736F6E6572_Tamriel_000005_20251102180742_1_1",
+          "Save2_00000000_1_4368726973204372696E676C65_IvarsteadVilemyrInn_000014_20261031195031_1_1",
+          "inn before-trade"})
     {
         const auto leaf = std::string(stem) + ".ess";
         CHECK(OrdinaryStem(stem, false) == stem);

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <copy/rules/Population.h>
+#include <fake/ArrivalPackets.h>
 #include <fake/TravelGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -52,7 +53,13 @@ TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, th
     other.native.dialogue = true;
     away.native.loading = true;
     away.native.queue = QueuedMove{jail, 0, true};
-    Frames(10);
+    unsigned sentTrip{};
+    for (int i = 0; i < 10; ++i)
+    {
+        Frames();
+        sentTrip += DeliverGuestRequests(guest, host, kPartyTravelRequest, true);
+    }
+    REQUIRE(sentTrip > 0);
     CHECK(away.native.Here() == inn);
     CHECK(home.native.Here() == jail);
     CHECK(other.native.Here() == jail);

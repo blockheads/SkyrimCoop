@@ -1,9 +1,34 @@
 #pragma once
+#include <Opcodes.h>
+#include <Wire/Archive.h>
 #include <Wire/NotifyMessageFactory.h>
 #include <fake/Party.h>
+#include <utility>
 
 namespace Coop::Tests
 {
+// Count a specific request on Ben's connection while delivering every packet to the host.
+inline unsigned DeliverGuestRequests(Game& aGuest, Game& aHost, RequestOpcode aType, bool aReliable)
+{
+    unsigned count{};
+    for (auto& packet : aGuest.Outgoing())
+    {
+        Wire::Buffer::Reader input(packet.bytes);
+        WorldId stamp{};
+        Wire::Read(input, stamp);
+        REQUIRE(stamp == world);
+        uint64_t opcode{};
+        REQUIRE(input.ReadBits(opcode, sizeof(RequestOpcode) * 8));
+        if (opcode == aType)
+        {
+            CHECK(packet.reliable == aReliable);
+            ++count;
+        }
+        aHost.Bind(ben).Receive(std::move(packet.bytes));
+    }
+    return count;
+}
+
 inline auto ReadNotice(const Packet& aPacket)
 {
     Wire::Buffer::Reader input(aPacket.bytes);

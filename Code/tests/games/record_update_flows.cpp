@@ -5,8 +5,10 @@
 #include <fake/SaveGames.h>
 #include <fake/TransportGames.h>
 #include <fstream>
+#include <join/Images.h>
 #include <join/PartyArchive.h>
 #include <join/rules/Progress.h>
+#include <string_view>
 #include <utility>
 
 using namespace Coop;
@@ -103,13 +105,24 @@ TEST_CASE_METHOD(SaveGames, "A guest's current sheet reaches the next save and t
 {
     brought.account = 202;
     brought.sheet = PlayerSheet("Ben");
+    StackKey sword{ItemId{0x12eb7}};
+    sword.health = 1.1f;
+    brought.bag[sword] = 1;
     Arrive();
     CHECK_FALSE(guest.PlayingCharacter(ana));
     CHECK_FALSE(guest.PlayingCharacter(ben));
     auto changed = *brought.sheet;
     changed.skills[4] = {57, 12.5f, 50, 1};
     changed.perks[23] = 1;
-    changed.personal.effects.push_back({55, 0, 9, 20});
+    changed.ingredients = {{0x77e1c, {5, 2}}, {0xfe005801, {15, 3}}};
+    changed.enchantments = {0x10fb95, 0x02000abc};
+    auto& personal = changed.personal;
+    personal.favorites = {{sword, 2}, {StackKey{boots}, -1}};
+    personal.training = 3;
+    personal.firstPerson = true;
+    personal.damage = {-40.f, -12.5f, 0.f};
+    personal.effects = {{55, 0, 9, 20}, {0x5ad5c, 3, 2.5f, 60}};
+    personal.cooldowns[0xe40c8] = 1300;
     guest.ReportCharacter(guestId, second, changed);
     REQUIRE(host.Grant({token, 2}));
     auto expected = host.PlayingCharacter(ben);
@@ -129,6 +142,15 @@ TEST_CASE_METHOD(SaveGames, "A guest's current sheet reaches the next save and t
     host.Update();
     CHECK_FALSE(host.PlayingCharacter(ben));
     CHECK(host.SavedCharacters(202) == std::vector<Character>{*expected});
+
+    // The host keeps playing. Neither the short effect nor the cooldown runs down while Ben is away.
+    host.UpdateAt(now + 5000000);
+    host.BetweenFrames();
+    const auto offline = host.SavingRecords();
+    REQUIRE(offline);
+    const auto later = ReadRecords(*offline);
+    REQUIRE(later);
+    CHECK(std::ranges::count(later->characters, *expected) == 1);
 }
 
 TEST_CASE_METHOD(SaveGames, "Sheet reports require the authenticated player, character, current life and all talents",
@@ -1060,4 +1082,37 @@ TEST_CASE_METHOD(TransportGames, "A guest can play its changed character from th
     CHECK(joining.files.casts == std::vector<uint32_t>{18});
     CHECK(joining.files.deltas.damage[2] == -9);
     CHECK(joining.files.deltas.firstPerson == true);
+}
+
+TEST_CASE("The host accepts only a complete character record with understood personal quest fields",
+          "[records][save][scripts][req:features/session:R2][req:party/each-players-own:R9]")
+{
+    FakeInventory bag;
+    Game host(world, ana, ana, first, {.inventory = bag});
+    Character local{hostId, first, {}, {}, 0, true, 101, PlayerSheet("Ana")};
+    auto& personal = local.sheet->personal;
+    personal.counters[0xeafd6] = 1;
+    auto& quest = personal.scripts[0xeafd5];
+    quest.clocksKnown = true;
+    quest.game = {12000, true};
+    quest.fields = {{"playervampirequestscript", "::vampirestatus_var", FieldKind::Integer, 2},
+                    {"playervampirequestscript", "::lastfeedtime_var", FieldKind::ElapsedDays,
+                     std::bit_cast<uint32_t>(31.5f)},
+                    {"playervampirequestscript", "::curerace_var", FieldKind::Race, 0x13746},
+                    {"playervampirequestscript", "::unset_var", FieldKind::Race, 0}};
+    REQUIRE(host.OpenHost(local, nullptr));
+    const auto bytes = host.SavingRecords();
+    REQUIRE(bytes);
+    auto read = ReadRecords(*bytes);
+    REQUIRE(read);
+    REQUIRE(read->characters.size() == 1);
+    REQUIRE(read->characters.front().sheet == local.sheet);
+    for (size_t count = 0; count < bytes->size(); ++count)
+    {
+        CAPTURE(count);
+        CHECK_FALSE(ReadRecords(std::string_view(*bytes).substr(0, count)));
+    }
+    CHECK_FALSE(ReadRecords(*bytes + "x"));
+    read->characters.front().sheet->personal.scripts.at(0xeafd5).fields.front().kind = static_cast<FieldKind>(9);
+    CHECK_FALSE(ReadRecords(WriteRecords(*read)));
 }

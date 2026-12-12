@@ -810,3 +810,32 @@ TEST_CASE_METHOD(ActorGames, "A refused package repair asks the host once and re
     }
     CHECK(copy.state.package == owner.state.package);
 }
+
+TEST_CASE_METHOD(ActorGames, "A guest announces its own actor once per change and never reports a copy",
+                 "[copies][records][req:general/same-on-every-game:R4]")
+{
+    host.Actors().Report(Dressed(first));
+    Settle();
+    REQUIRE(away.actors.contains(first.actor));
+    away.player = Dressed(second);
+    unsigned reports{};
+    const auto sample = [&](uint64_t now) {
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+        reports += DeliverGuestRequests(guest, host, kRequestActorReport, true);
+        host.UpdateAt(now);
+        host.BetweenFrames();
+    };
+    sample(10000);
+    REQUIRE(reports == 1);
+    away.actors.at(first.actor).state.level = 50;
+    sample(10200);
+    CHECK(reports == 1);
+    ++away.player->state.level;
+    sample(10400);
+    CHECK(reports == 2);
+    sample(10600);
+    CHECK(reports == 2);
+    Settle();
+    CHECK(home.actors.at(second.actor).state.level == away.player->state.level);
+}

@@ -635,3 +635,33 @@ TEST_CASE_METHOD(MenuFlow, "Cancellation during room entry retires the attempt b
     CHECK(port.createdReads == 0);
     CHECK(port.sent.empty());
 }
+
+TEST_CASE_METHOD(MenuFlow, "A full host offer keeps one row for a returning player and still offers imports",
+                 "[join][pick][req:features/session:R2]")
+{
+    port.offer = catalogue;
+    for (uint64_t id = 2; id <= 256; ++id)
+        port.offer->records.push_back({CharacterId{id}, "Bryn", 12});
+    auto& returned = port.profiles.front();
+    returned.lastWorld = catalogue.story;
+    returned.sheet->level = 18;
+    port.profiles.push_back(Traveler(CharacterId{700}, "Aela"));
+    port.current.player = Traveler(CharacterId{701}, "Serana");
+    Frame();
+    const auto panel = Panel();
+    REQUIRE(panel.choices.size() == 259);
+    const auto& kept = panel.choices.at(1).character;
+    REQUIRE(kept);
+    CHECK(kept->source == CharacterSourceRow::Host);
+    CHECK(kept->shown == port.offer->records.at(1));
+    REQUIRE(panel.choices.at(256).character);
+    CHECK(panel.choices.at(256).character->source == CharacterSourceRow::Local);
+    REQUIRE(panel.choices.at(257).character);
+    CHECK(panel.choices.at(257).character->source == CharacterSourceRow::Current);
+    CHECK_FALSE(panel.choices.back().character);
+    Press(256);
+    REQUIRE(port.sent.size() == 1);
+    CHECK(port.sent.front().shown.id == CharacterId{700});
+    REQUIRE(port.sent.front().carried);
+    CHECK(port.sent.front().carried->sheet == *port.profiles.back().sheet);
+}

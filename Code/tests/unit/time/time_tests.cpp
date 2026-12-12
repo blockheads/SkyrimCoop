@@ -115,7 +115,9 @@ TEST_CASE("Personal menus run only in party play and looting a corpse stays poss
     CHECK_FALSE(CloseWindow({{1, false, true}, 10}, {1, false, true, 200}));
     CHECK(CloseWindow({{1}, 10}, {1, false, true, 200}));
     CHECK(CloseWindow({{1}, 10}, {1, true}));
+    CHECK_FALSE(CloseWindow({{1}, 10}, {1, false, false, 400}));
     CHECK(CloseWindow({{1}, 10}, {1, false, false, 401}));
+    CHECK(CloseWindow({{1}, 10}, {2, false, false, 10}));
     const MenuWatch far{{1, false, false, 600}, 450};
     CHECK_FALSE(CloseWindow(far, {1, false, false, 550}));
     CHECK(CloseWindow(far, {1, false, false, 551}));
