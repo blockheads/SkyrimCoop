@@ -573,11 +573,11 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
                                                     : ScreenEffect{.op = ScreenOp::Animation, .text = frame.Text(1)};
             if (part == PlayerPart::Guest)
             {
-                screens->Post(source, std::move(effect));
-                // A synchronous bool cannot promise that the distant actor accepted an idle.
+                // A synchronous VM call can observe admission here, before the guest performs the idle.
+                const bool accepted = screens->Post(source, std::move(effect));
                 if (callback == 54732)
                 {
-                    stack->returnValue.Set(false);
+                    stack->returnValue.Set(accepted);
                     return BSScript::CallResult::kCompleted;
                 }
                 return Empty(*stack);

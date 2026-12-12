@@ -684,6 +684,22 @@ TEST_CASE_METHOD(SceneGames, "A lever stages its guest's bleedout and recovery i
     CHECK(lever.Part(view, 0x14) == PlayerPart::Ignore);
 }
 
+TEST_CASE_METHOD(SceneGames, "Private PlayIdle reports acceptance only while the current world can take the call",
+                 "[cutscene][body][req:party/who-the-player-is:R6]")
+{
+    const ScreenEffect idle{.op = ScreenOp::Idle, .form = 0x10deb8};
+    REQUIRE(vm->Post(lever, idle));
+    CHECK_FALSE(vm->Post(lever, {.op = ScreenOp::Idle, .form = 0xff000123}));
+    CHECK_FALSE(vm->Post({}, idle));
+    Frames();
+    REQUIRE(away.played.size() == 1);
+    CHECK(away.played.front().form == idle.form);
+    CHECK(away.played.front().target == second);
+    CHECK(home.played.empty());
+    REQUIRE(host.ReleaseWorld());
+    CHECK_FALSE(vm->Post(lever, idle));
+}
+
 TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a scene package",
                  "[cutscene][scene][req:party/who-the-player-is:R6][req:party/the-partys:R10]")
 {

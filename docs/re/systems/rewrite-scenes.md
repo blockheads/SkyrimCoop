@@ -108,7 +108,8 @@ A guest's private action is directed to that life alone.
 * 54732 passes the actor, idle and a null target to 55105. A live process and a valid
   idle are required. The host's actual bool is returned and only successful party
   idles are relayed. For a private remote idle there is no synchronous result from
-  that game. The VM receives false, and the request is sent once. The receiver calls
+  that game. The VM receives true once this world's inbox accepts the request.
+  An invalid idle or a closed inbox returns false. The receiver calls
   54732 with its own VM, player and plugin idle. Graph events use the player's graph
   holder with the supplied name. These inputs have no replay on join.
 * 56199 constructs a 64-byte MoveToFunctor. The mover and marker handles are at

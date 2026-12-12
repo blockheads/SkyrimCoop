@@ -11,7 +11,7 @@ class SceneCallbacks
     SceneCallbacks(WorldId aWorld, PlayerId aHost) : m_world(aWorld), m_host(aHost)
     {
     }
-    void Post(SceneSource aSource, ScreenEffect aEffect);
+    bool Post(SceneSource aSource, ScreenEffect aEffect);
     [[nodiscard]] bool Ask(SceneSource aSource, WaitingStack aStack, ScriptBox aBox);
     // A save may arrive between a VM post and its serial pickup, or while the chooser is reading.
     [[nodiscard]] std::optional<PlayerId> WaitingFor() const;

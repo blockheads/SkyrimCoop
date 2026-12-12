@@ -5,13 +5,15 @@
 
 namespace Coop
 {
-void SceneCallbacks::Post(SceneSource aSource, ScreenEffect aEffect)
+bool SceneCallbacks::Post(SceneSource aSource, ScreenEffect aEffect)
 {
     if (aSource.cause.world != m_world || !ValidScreenEffect(aEffect))
-        return;
+        return false;
     const std::lock_guard lock(m_lock);
-    if (!m_closed)
-        m_calls.push_back({aSource, std::move(aEffect)});
+    if (m_closed)
+        return false;
+    m_calls.push_back({aSource, std::move(aEffect)});
+    return true;
 }
 
 bool SceneCallbacks::Ask(SceneSource aSource, WaitingStack aStack, ScriptBox aBox)
