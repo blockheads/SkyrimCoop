@@ -350,3 +350,47 @@ TEST_CASE_METHOD(PlaybackGames, "Losing the motion packet at a gesture keeps the
     CHECK(away.events.front().first == 43);
     CHECK(away.positions.at(guard.actor).x == Approx(100));
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A final reliable stop received during a hitch catches up without a one-frame leap",
+                 "[copies][copy-clock][req:general/close-enough:R3][req:general/close-enough:R4]")
+{
+    auto sample = Start();
+    sample.tick = 1000;
+    sample.place.x = 10;
+    host.Movement().Sample(world, sample);
+    Frame();
+    const auto last = away.positions.at(guard.actor);
+    sample.tick = 2000;
+    sample.place.x = 110;
+    host.Movement().Change({MotionChange::Rest, sample});
+    now += 1400;
+    Frame();
+    REQUIRE(guest.Movement().Current(guard.actor)->resting);
+    CHECK(away.positions.at(guard.actor) == last);
+    float previous = last.x;
+    for (int i = 0; i < 24; ++i)
+    {
+        now += 16;
+        Frame();
+        const auto x = away.positions.at(guard.actor).x;
+        CHECK(x >= previous);
+        CHECK(x <= previous + 7);
+        previous = x;
+    }
+    CHECK(away.positions.at(guard.actor) == sample.place);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Ending an unavailable graph releases only the waiting model",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    away.deferGraph = true;
+    Point(Loop());
+    Start();
+    REQUIRE_FALSE(away.scheduled.expired());
+    REQUIRE_FALSE(awayActors.visible.contains(guard.actor));
+    home.local.erase(guard.actor);
+    Frames(4);
+    CHECK(away.scheduled.expired());
+    CHECK(awayActors.visible.at(guard.actor) == awayActors.actors.at(guard.actor).key);
+    CHECK(away.restores.empty());
+}

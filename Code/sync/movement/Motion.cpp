@@ -286,7 +286,8 @@ void Motion::Advance(GameLoop, uint64_t aNow)
                 points.pop_front();
         };
         // Compare once against the whole received batch. Intermediate guesses were never displayed.
-        const bool hitch = !track.jump && !track.state.resting && tick - previous > 250;
+        // A reliable stop can arrive in the same batch as the last missed strides.
+        const bool hitch = !track.jump && points.size() > 1 && tick - previous > 250;
         if (hitch && !track.predicted)
             track.predicted = track.Target(previous);
         if (track.predicted)
