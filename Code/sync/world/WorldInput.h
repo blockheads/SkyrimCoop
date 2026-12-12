@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <core/Posted.h>
 #include <world/ObjectTypes.h>
 
@@ -17,7 +18,7 @@ class WorldInput
     }
     [[nodiscard]] PressStep Press(const Activation& aPress);
     void Unlock(uint32_t aForm, uint8_t aLevel);
-    void Lid(uint32_t aForm, bool aOpen);
+    void Lid(uint32_t aForm, bool aOpen, bool aPlayer = true);
     void Damage(uint32_t aForm, float aHealth);
     void Changed(uint32_t aForm, uint32_t aFields);
     void Created(ObjectAddress aObject);
@@ -32,6 +33,7 @@ class WorldInput
 
   private:
     bool m_host;
+    std::atomic<uint32_t> m_lid{};
     Posted<ObjectEvent> m_events;
 };
 } // namespace Coop

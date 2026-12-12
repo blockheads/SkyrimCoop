@@ -17,10 +17,23 @@ void WorldInput::Unlock(uint32_t aForm, uint8_t aLevel)
         m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Unlock, {}, 0, false, aLevel});
 }
 
-void WorldInput::Lid(uint32_t aForm, bool aOpen)
+void WorldInput::Lid(uint32_t aForm, bool aOpen, bool aPlayer)
 {
-    if (!m_host)
-        m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Lid, {}, 0, aOpen});
+    if (m_host)
+        return;
+    // The lid can close when its menu closes, outside the original activation.
+    if (aOpen)
+    {
+        if (!aPlayer || m_lid.exchange(aForm) == aForm)
+            return;
+    }
+    else
+    {
+        auto expected = aForm;
+        if (!m_lid.compare_exchange_strong(expected, 0))
+            return;
+    }
+    m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Lid, {}, 0, aOpen});
 }
 
 void WorldInput::Damage(uint32_t aForm, float aHealth)
