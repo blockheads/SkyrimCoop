@@ -19,7 +19,8 @@ void Game::Live::Talk(DialoguePort* apPort)
         return;
 
     const auto& view = copies.View(loop);
-    apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker);
+    if (!apPort->Bind(view, copies.Sources(loop), dialogue.Current().speaker))
+        return;
     if (host && (!requests.empty() || host->dialogue.Current().turn.conversation != ActionId{}))
     {
         std::vector<Talker> party;
