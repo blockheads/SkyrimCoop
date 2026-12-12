@@ -663,7 +663,7 @@ TEST_CASE_METHOD(ScriptGames, "A story gift reaches both the living and the dead
     vm->Start(1, 72);
     const auto recipient = guestPicks ? homeActors.actors.at(second.actor).key.form : 0x14;
     NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
-    give.origin = RewardSource{0x14, true};
+    give.origin = RewardSource{.self = 0x14};
     QueueItem(31, give);
     RunItem(31, {kGold, 10, {}, recipient});
     REQUIRE_FALSE(host.SavePoint());
@@ -690,7 +690,7 @@ TEST_CASE_METHOD(ScriptGames, "Selling goods reserves one payment on that stack 
     REQUIRE(removal.nextSeller == ben);
     vm->RememberSeller(72, *removal.nextSeller);
     NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
-    give.origin = RewardSource{0x14, true};
+    give.origin = RewardSource{.self = 0x14};
     QueueItem(31, give);
     RunItem(31, {kGold, 6, {}, recipient});
     Frames();
