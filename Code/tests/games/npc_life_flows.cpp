@@ -467,3 +467,59 @@ TEST_CASE_METHOD(Village, "A temporary NPC returning to the party dies on the re
     CHECK(guest.actors.spawned.at(old.form) == 987);
     CHECK(guest.life.deaths == 1);
 }
+
+TEST_CASE("A confirmed NPC death bypasses late actions while a surviving graph keeps playing its death clip",
+          "[animation][death-stream][req:features/animation:R3][req:general/once:R2]")
+{
+    FightGames games(false, true);
+    auto& owner = games.home.playback;
+    auto& copy = games.guest.playback;
+    owner.local[guard.actor] = source;
+    auto point = Loop(1, games.now);
+    owner.Emit(source, point);
+    games.Frames();
+    REQUIRE(copy.restores.size() == 1);
+    copy.deferGraph = true;
+    owner.Emit(source, {point.next, {Event(34), StepAt(games.now)}});
+    point.next.operation += 2;
+    ++point.next.update;
+    games.Frames(10);
+    REQUIRE_FALSE(copy.scheduled.expired());
+    const bool offStream = GENERATE(false, true);
+    if (offStream)
+    {
+        owner.local.erase(guard.actor);
+        games.Frames();
+        REQUIRE(copy.scheduled.expired());
+    }
+
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    const auto died = games.now;
+    games.host.Actors().Report(dead);
+    games.Frames(1);
+    REQUIRE(games.guest.actors.actors.at(guard.actor).state.dead);
+    CHECK(games.now - died < 100);
+    REQUIRE(games.guest.life.deaths == 1);
+    if (!offStream)
+    {
+        const auto job = copy.scheduled.lock();
+        REQUIRE(job);
+        REQUIRE(job->Execute(games.guest.actors.actors.at(guard.actor).key, copy) == GraphResult::Applied);
+        copy.deferGraph = false;
+        owner.Emit(source, {point.next, {Event(35), StepAt(games.now), {GraphOperation::Generate},
+                                         StepAt(games.now + 50)}});
+        games.Frames(8);
+        REQUIRE(copy.events.size() == 2);
+        CHECK(copy.events.front().first == 34);
+        CHECK(copy.events.back().first == 35);
+        CHECK(copy.steps.size() == 3);
+        CHECK(copy.resumed.empty());
+        CHECK(games.guest.game.Graphs().Played().size() == 1);
+    }
+    else
+        CHECK(copy.events.empty());
+    CHECK(copy.restores.size() == 1);
+    CHECK(games.guest.life.deaths == 1);
+}

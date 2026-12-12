@@ -371,3 +371,39 @@ TEST_CASE_METHOD(RideGames, "Travel closes new ride presses but the current worl
     CHECK_FALSE(callbacks.RideCallbacks(false));
     CHECK_FALSE(callbacks.RideCallbacks(true));
 }
+
+TEST_CASE_METHOD(RideGames, "Mounting preserves both host graph streams and their synchronized mark answers",
+                 "[mounts][animation][req:features/animation:R3][req:features/mounts:R1]")
+{
+    auto horse = Loop(1, 900);
+    horse.next.stream.body = bay;
+    home.playback.Emit(home.playback.local.at(bay.actor), horse);
+    home.Pose();
+    Frame(6);
+    REQUIRE(cyGame.playback.restores.size() == 2);
+    std::map<SubjectId, std::vector<int32_t>> marks;
+    cyGame.playback.onInput = [&](ActorLife aBody, const GraphInput& aInput) {
+        if (aInput.kind == GraphOperation::Update)
+            marks[aBody.actor].push_back(NodeChoice(aInput.picks, 16, -1));
+    };
+    REQUIRE(home.game.Rides().Press(bay));
+    for (const auto actor : {first, bay})
+    {
+        auto cursor = horse.next;
+        cursor.stream.body = actor;
+        auto waiting = StepAt(910);
+        waiting.picks = {{16, 2}};
+        auto seated = StepAt(935);
+        seated.picks = {{16, 7}};
+        seated.variables.sit = actor == first ? 3 : 0;
+        home.playback.Emit(home.playback.local.at(actor.actor),
+                           {cursor, {Event(21), waiting, {GraphOperation::Generate}, seated}});
+    }
+    Frame(12);
+    REQUIRE(home.Ride().driver.player == ana);
+    CHECK(marks[first.actor] == std::vector<int32_t>{2, 7});
+    CHECK(marks[bay.actor] == marks[first.actor]);
+    CHECK(cyGame.playback.graphs.at(first.actor).variables.sit == 3);
+    CHECK(cyGame.playback.restores.size() == 2);
+    CHECK(cyGame.playback.resumed.empty());
+}

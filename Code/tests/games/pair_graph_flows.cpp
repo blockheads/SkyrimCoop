@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <fake/PairGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -83,4 +85,72 @@ TEST_CASE_METHOD(PairGames, "A guest pair overtakes an earlier swing still loadi
         CHECK(watcher->Input()->OwnsGraph(call.actors.attacker));
         CHECK(watcher->Input()->OwnsGraph(call.actors.victim));
     }
+}
+
+TEST_CASE_METHOD(PairGames, "All three players replay both other players' attacks on distinct graph streams",
+                 "[animation][players][req:features/animation:R3]")
+{
+    const std::array players{&home, &guest, &observer};
+    uint16_t attack = 70;
+    for (auto* player : players)
+    {
+        const auto key = player->playback.local.at(player->body.actor);
+        auto point = Loop(key.graph, now - 100);
+        point.next.stream.body = key.body;
+        player->playback.Emit(key, point);
+        auto step = StepAt(now);
+        step.variables.words = {attack};
+        player->playback.Emit(key, {point.next, {Event(attack), step, {GraphOperation::Generate}}});
+        ++attack;
+    }
+    Frame(9);
+    for (const auto* viewer : players)
+    {
+        const auto& seen = viewer->playback;
+        REQUIRE(seen.restores.size() == 2);
+        REQUIRE(seen.events.size() == 2);
+        REQUIRE(seen.graphs.size() == 2);
+        CHECK_FALSE(seen.graphs.contains(viewer->body.actor));
+        attack = 70;
+        for (const auto* owner : players)
+        {
+            if (owner != viewer)
+            {
+                const auto& graph = seen.graphs.at(owner->body.actor);
+                CHECK(graph.next.stream.body == owner->body);
+                CHECK(graph.variables.words == std::vector<uint32_t>{attack});
+                CHECK(std::ranges::count_if(seen.events, [attack](const auto& e) { return e.first == attack; }) == 1);
+            }
+            ++attack;
+        }
+    }
+}
+
+TEST_CASE_METHOD(PairGames, "A paired player copy retains its biped despite the owner's ordinary layer reports",
+                 "[animation][kill-move][copy-ragdoll][req:features/kill-moves:E4]")
+{
+    auto player = Dressed(second);
+    player.state.biped.layer = 8;
+    guest.game.Actors().Report(player);
+    guest.game.Movement().Change({MotionChange::Start, {second, {}, now, {hall, 225}}});
+    Frame(6);
+    REQUIRE(guest.game.Movement().Current(second.actor));
+    auto sample = guest.game.Movement().Current(second.actor)->latest;
+    const auto active = Begin(home, Swing(first, second));
+    REQUIRE(home.Input()->OwnsGraph(active.instance.actors.victim));
+    auto& biped = home.actors.physics[second.actor];
+    biped = {8, true, false, true}; // AddRagdollHandler 42873
+    player.state.biped.layer = 0;
+    for (int i = 0; i < 5; ++i)
+    {
+        sample.tick = now;
+        sample.place.x += 1;
+        guest.game.Movement().Sample(world, sample);
+        guest.game.Actors().Report(player);
+        Frame();
+        CHECK(biped.layer == 8);
+        CHECK(biped.inWorld);
+    }
+    CHECK(host.Actors().Status()->actors.at(second.actor).record.actor.state.biped.layer == 0);
+    CHECK(home.Input()->OwnsGraph(active.instance.actors.victim));
 }
