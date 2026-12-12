@@ -10,11 +10,22 @@
 
 namespace Coop
 {
-// One game thread owns the port. Poll transfers copies of Steam's callback data to that thread.
-struct SteamPort
+// Identity queries may refresh the Steam API. They cannot join, leave or consume events.
+struct SteamDirectory
 {
     using SteamId = uint64_t;
     using FriendList = std::map<SteamId, std::string>;
+
+    virtual ~SteamDirectory() = default;
+    [[nodiscard]] virtual SteamId GetUserId() noexcept = 0;
+    [[nodiscard]] virtual std::string GetPersonaName() noexcept = 0;
+    // Read on demand. An unavailable directory is different from an empty one.
+    [[nodiscard]] virtual std::optional<FriendList> GetFriends() noexcept = 0;
+};
+
+// One game thread owns the port. Poll transfers copies of Steam's callback data to that thread.
+struct SteamPort : SteamDirectory
+{
     using Connection = uint32_t;
     // Drain a full ENet window inside a frame, before ENet starts retransmitting.
     static constexpr int32_t kSendRate = 4 * 1024 * 1024;
@@ -61,12 +72,7 @@ struct SteamPort
         bool Relayed{};
     };
 
-    virtual ~SteamPort() = default;
     [[nodiscard]] virtual bool IsReady() noexcept = 0;
-    [[nodiscard]] virtual SteamId GetUserId() noexcept = 0;
-    [[nodiscard]] virtual std::string GetPersonaName() noexcept = 0;
-    // Read on demand. An unavailable directory is different from an empty one.
-    [[nodiscard]] virtual std::optional<FriendList> GetFriends() noexcept = 0;
     [[nodiscard]] virtual LaunchArguments GetLaunchArguments() noexcept = 0;
     [[nodiscard]] virtual Events Poll() noexcept = 0;
 

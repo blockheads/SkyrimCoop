@@ -63,7 +63,9 @@ Observation order matters on Steam 1.7.104.
 | Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
 
 The [layout check](../../scripts/check_layout.py) counts production conditionals, including guarded
-includes. The ceiling is 53 in 20 files. Lower `HARNESS_LIMIT` as gates disappear. The check accepts
+includes. The ceiling is 53 in 20 files. Lower `HARNESS_LIMIT` as gates disappear. A new probe
+must reuse an existing observation, replace one, or install a harness-only detour on an address
+with no production hook. Keep the ceiling fixed when adding commands. The check accepts
 a single observer call on existing values or a reviewed header at its specific site. It also pins
 the two lifecycle bindings to their files.
 
@@ -75,6 +77,10 @@ the two lifecycle bindings to their files.
   (51110 and 442673), Havok activation (60849 and 61525), and animation file jobs (63980).
   The last one can hold a job at a scenario's request. Shutdown and world loss release that hold.
   A command checks the actual installation before claiming that an observation is available.
+
+The online callback sees only the account and friend queries in `SteamDirectory`, the room,
+the game and the join panel. It cannot accept a Steam invite or poll the transport. Tests drive
+admission through the normal UI and chat requests.
 
 Two other controls wrap existing callbacks. After the plugin connects callbacks and before
 hook commit, the harness wraps the existing device poll and console line callbacks. Suppress physical

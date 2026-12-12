@@ -261,7 +261,7 @@ void ReadParty(Json& aResult, Coop::Game& aGame)
 }
 } // namespace
 
-void ObserveSteam(Coop::SteamPort& aSteam, const Coop::SteamRoom& aRoom, const Coop::NetworkGame& aNetwork,
+void ObserveSteam(Coop::SteamDirectory& aSteam, const Coop::SteamRoom& aRoom, const Coop::NetworkGame& aNetwork,
                   const Coop::JoinPanel& aPanel)
 {
     const auto& room = aRoom.GetStatus();

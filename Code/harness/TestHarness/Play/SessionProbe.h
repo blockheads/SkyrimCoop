@@ -8,7 +8,7 @@ namespace Coop
 {
 struct JoinPanel;
 class NetworkGame;
-struct SteamPort;
+struct SteamDirectory;
 class SteamRoom;
 } // namespace Coop
 
@@ -22,7 +22,7 @@ namespace TestHarness
 [[nodiscard]] std::optional<nlohmann::json> SessionProbe(std::string_view aCommand, const nlohmann::json& aRequest);
 
 // Between frames, after the production menu has observed the Steam visit. Borrows only for the call.
-void ObserveSteam(Coop::SteamPort& aSteam, const Coop::SteamRoom& aRoom, const Coop::NetworkGame& aNetwork,
+void ObserveSteam(Coop::SteamDirectory& aSteam, const Coop::SteamRoom& aRoom, const Coop::NetworkGame& aNetwork,
                   const Coop::JoinPanel& aPanel);
 // Render thread next to ObserveControlUi. Reads chat and party only on request.
 void ObserveSessionUi(Rml::Context& aContext);
