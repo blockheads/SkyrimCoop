@@ -17,6 +17,18 @@ struct CharacterUpdate
     }
     bool operator==(const CharacterUpdate&) const = default;
 };
+struct PracticeUpdate
+{
+    Coop::CharacterId id{};
+    Coop::ActorLife body{};
+    Coop::SkillUpdates skills;
+
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, body, Wire::List(skills, 18));
+    }
+    bool operator==(const PracticeUpdate&) const = default;
+};
 struct RewardDelivery
 {
     Coop::CharacterId id{};
@@ -34,5 +46,6 @@ struct RewardDelivery
 // clang-format off
 } // namespace Payloads
 struct RequestCharacterSheet final : MessageOf<Payloads::CharacterUpdate, kRequestCharacterSheet> {};
+struct RequestSkillPractice final : MessageOf<Payloads::PracticeUpdate, kRequestSkillPractice> {};
 struct NotifyStoryReward final : MessageOf<Payloads::RewardDelivery, kNotifyStoryReward> {};
 // clang-format on

@@ -3,6 +3,7 @@
 #include <Functions/Progress.h>
 #include <Interface/MenuOpenCloseEvent.h>
 #include <Interface/UI.h>
+#include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
@@ -124,6 +125,19 @@ void SkillUsed(int32_t aSkill, float aExperience) noexcept
 {
     if (s_watching && aExperience > 0 && aSkill >= ActorValueInfo::kOneHanded && aSkill <= ActorValueInfo::kEnchanting)
         ++s_skillUses;
+}
+
+std::optional<SkillExperience> ReadPractice() noexcept
+{
+    const auto* player = PlayerCharacter::Get();
+    const auto* skills = player && player->pSkills ? *player->pSkills : nullptr;
+    if (!skills || player->IsStillLoading() || player->IsDeleted())
+        return {};
+    SkillExperience result{};
+    static_assert(Skills::kTotal == result.size());
+    for (size_t i = 0; i < result.size(); ++i)
+        result[i] = skills->skills[i].xp;
+    return result;
 }
 
 uint64_t SkillUses() noexcept

@@ -3,10 +3,24 @@
 #include <core/Lookup.h>
 #include <join/Visits.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Progress.h>
 #include <utility>
 
 namespace Coop
 {
+void PartyRecords::Practice(PlayerId aPlayer, const SkillUpdates& aSkills)
+{
+    const auto* progress = Find(Read().playing, aPlayer);
+    if (!progress || !progress->sheet || !ValidPractice(aSkills))
+        return;
+    const auto& current = progress->sheet->skills;
+    if (std::ranges::all_of(aSkills, [&](const auto& row) { return current[row.first].experience == row.second; }))
+        return;
+    auto& skills = Edit().playing.at(aPlayer).sheet->skills;
+    for (const auto& [index, xp] : aSkills)
+        skills[index].experience = xp;
+}
+
 Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
 {
     auto* visitor = Find(visitors, aPlayer);

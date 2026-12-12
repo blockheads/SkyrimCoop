@@ -7,6 +7,9 @@
 
 namespace Coop
 {
+using SkillExperience = std::array<float, 18>;
+using SkillUpdates = std::map<uint8_t, float>; // Zero-based Skill index and current XP, never a gain to replay.
+
 struct Skill
 {
     float level{}, experience{}, threshold{};

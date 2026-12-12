@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <join/rules/Progress.h>
+#include <limits>
 
 using namespace Coop;
 
@@ -265,10 +266,27 @@ TEST_CASE("A burst of practice has a trailing read without delaying levels or ex
     using enum ProgressBoundary;
     const auto saved = ProgressFile::Saved;
     const ProgressStamp seen{1, 4};
-    CHECK(NextProgress(seen, {1, 5}, false, saved) == ProgressWork::ReadGuest);
+    CHECK(NextProgress(seen, {1, 5}, false, saved) == ProgressWork::Practice);
     CHECK(NextProgress(seen, {1, 9}, false, saved, Playing, 5999, 1000) == ProgressWork::Idle);
-    CHECK(NextProgress(seen, {1, 9}, false, saved, Playing, 6000, 1000) == ProgressWork::ReadGuest);
+    CHECK(NextProgress(seen, {1, 9}, false, saved, Playing, 6000, 1000) == ProgressWork::Practice);
     CHECK(NextProgress(seen, seen, false, saved, Playing, 6000, 1000) == ProgressWork::Idle);
     CHECK(NextProgress(seen, {2, 5}, true, saved, Playing, 1001, 1000) == ProgressWork::ReadHost);
     CHECK(NextProgress(seen, {1, 5}, false, saved, Exit, 1001, 1000) == ProgressWork::ReadGuest);
+}
+
+TEST_CASE("A practice report includes only changed skill experience",
+          "[join][progress][req:party/each-players-own:R5]")
+{
+    SkillExperience before{};
+    before[17] = 20;
+    auto after = before;
+    CHECK(ChangedSkills(before, after).empty());
+    after[1] = 0.125f;
+    after[17] = 0;
+    const auto changes = ChangedSkills(before, after);
+    CHECK(changes == SkillUpdates{{1, 0.125f}, {17, 0}});
+    CHECK(ValidPractice(changes));
+    CHECK_FALSE(ValidPractice({{18, 1}}));
+    CHECK_FALSE(ValidPractice({{2, -1}}));
+    CHECK_FALSE(ValidPractice({{4, std::numeric_limits<float>::infinity()}}));
 }

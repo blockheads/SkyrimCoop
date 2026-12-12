@@ -36,6 +36,7 @@ enum class ProgressFile : uint8_t
 enum class ProgressWork : uint8_t
 {
     Idle,
+    Practice,
     ReadHost,
     ReadGuest,
     RetryStore,
@@ -47,6 +48,10 @@ struct ProgressPlan
     bool report{};
     bool store{};
 };
+
+[[nodiscard]] SkillExperience ExperienceOf(const CharacterSheet& aSheet);
+[[nodiscard]] SkillUpdates ChangedSkills(const SkillExperience& aBefore, const SkillExperience& aAfter);
+[[nodiscard]] bool ValidPractice(const SkillUpdates& aSkills);
 
 // A new guest needs a first local copy even if installation reproduced the selected character exactly.
 [[nodiscard]] ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting,

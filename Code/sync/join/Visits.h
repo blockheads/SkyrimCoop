@@ -62,6 +62,7 @@ class PartyRecords
         m_published.reset();
         return m_roster;
     }
+    void Practice(PlayerId aPlayer, const SkillUpdates& aSkills);
     [[nodiscard]] std::shared_ptr<const std::string> Cached(uint64_t aInventoryVersion) const
     {
         return m_inventoryVersion == aInventoryVersion ? m_published : nullptr;

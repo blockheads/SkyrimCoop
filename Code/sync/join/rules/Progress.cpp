@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <join/rules/Progress.h>
 #include <tuple>
 
@@ -19,6 +21,30 @@ std::string_view ProgressNotice(ProgressResult aResult) noexcept
     return {};
 }
 
+SkillExperience ExperienceOf(const CharacterSheet& aSheet)
+{
+    SkillExperience result{};
+    static_assert(result.size() == std::tuple_size_v<decltype(aSheet.skills)>);
+    std::ranges::transform(aSheet.skills, result.begin(), &Skill::experience);
+    return result;
+}
+
+SkillUpdates ChangedSkills(const SkillExperience& aBefore, const SkillExperience& aAfter)
+{
+    SkillUpdates changes;
+    for (uint8_t i = 0; i < aAfter.size(); ++i)
+        if (aAfter[i] != aBefore[i])
+            changes.emplace(i, aAfter[i]);
+    return changes;
+}
+
+bool ValidPractice(const SkillUpdates& aSkills)
+{
+    return std::ranges::all_of(aSkills, [](const auto& entry) {
+        return entry.first < std::tuple_size_v<SkillExperience> && std::isfinite(entry.second) && entry.second >= 0;
+    });
+}
+
 ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting, ProgressFile aFile,
                           ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aLastSkillRead)
 {
@@ -26,14 +52,15 @@ ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool 
     constexpr uint64_t practiceMs = 5000;
     const bool practice = aRevision.skillUses != aHandled.skillUses &&
                           (!aLastSkillRead || aNow < *aLastSkillRead || aNow - *aLastSkillRead >= practiceMs);
-    if (practice || aRevision.events != aHandled.events || aBoundary != ProgressBoundary::Playing)
+    if (aRevision.events != aHandled.events || aBoundary != ProgressBoundary::Playing)
         return aHosting ? ProgressWork::ReadHost : ProgressWork::ReadGuest;
-    if (aHosting || aFile == ProgressFile::Saved)
-        return ProgressWork::Idle;
-    if (aFile == ProgressFile::New)
+    if (!aHosting && aFile == ProgressFile::New)
         return ProgressWork::ReadGuest;
-    // Give a failed write one retry without recapturing. A persistent failure waits for the next event or boundary.
-    return aFile == ProgressFile::Retry ? ProgressWork::RetryStore : ProgressWork::Failed;
+    if (!aHosting && aFile == ProgressFile::Retry)
+        return ProgressWork::RetryStore;
+    if (practice)
+        return ProgressWork::Practice;
+    return !aHosting && aFile == ProgressFile::Failed ? ProgressWork::Failed : ProgressWork::Idle;
 }
 
 namespace

@@ -134,7 +134,8 @@
     X(RequestReportSight) \
     X(RequestMapChange) \
     X(RequestScreenAnswer) \
-    X(RequestHealUse)
+    X(RequestHealUse) \
+    X(RequestSkillPractice)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

@@ -25,8 +25,11 @@ for the award. The skill increase, learned spell and book menu close already sig
 ## Fractional experience
 
 The [Sneak read](rewrite-stealth.md) and [skill event read](progress-events.md) cover 40488 and 41561.
-After a permitted 40488 call the existing combat intercept now also signals skill use. The first use
-requests a read between frames. Further uses within five seconds share one trailing read. An ordinary
-event or exit still reads immediately. With no use pending the passage of time alone does no work.
-Only an actual change to the character warrants a report or write. The existing timer and health
-comparison still applies. A crash can lose the tail of a burst. No raw XP is applied on another game.
+After a permitted 40488 call the existing combat intercept signals skill use. The first use requests
+the 18 XP floats between frames. Further uses within five seconds share one trailing read. No pending
+use means no read. Only changed counters go to the host as absolute values, identified by character
+and actor life. A practice read never captures the full sheet or writes a file.
+
+A level, menu close, other normal progress trigger or departure still captures the entire character.
+A guest crash can lose practice since that last full local file. An ordinary host save contains the
+last delivered counters. Queued story rewards withhold partial updates until the final complete sheet.
