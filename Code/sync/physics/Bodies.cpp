@@ -282,6 +282,7 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
     }
     else if (aCommand.write == BodyWrite::Place || aCommand.write == BodyWrite::PlaceAsleep)
     {
+        aCommand.root = goal.root;
         aCommand.parts = goal.parts;
         aPlay.placed = true;
     }

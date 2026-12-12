@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 
@@ -59,7 +60,7 @@ class MovingGroups
             m_owners.erase(cOwner);
         }
     }
-    [[nodiscard]] size_t InUse() const noexcept
+    [[nodiscard]] std::size_t InUse() const noexcept
     {
         return m_users.size();
     }

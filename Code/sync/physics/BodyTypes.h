@@ -51,6 +51,7 @@ struct BodyCommand
     bool release{};
     bool followNode{};
     BodyWrite write{};
+    Location root;
     std::vector<RigidPose> parts;
 };
 } // namespace Coop

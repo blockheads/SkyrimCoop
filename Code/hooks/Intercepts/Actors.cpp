@@ -8,6 +8,7 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Actors.h>
+#include <Intercepts/Physics.h>
 #include <Misc/GameVM.h>
 #include <QueuedReference.h>
 #include <RuntimeVersion.h>
@@ -55,6 +56,8 @@ struct CompareFilterInfo : Detour<78553>
     {
         if (s_callbacks.passThrough && s_callbacks.passThrough(aFirst, aSecond))
             return false;
+        if (const auto result = BodyCollision(aFirst, aSecond))
+            return *result;
         return Real(apFilter, aFirst, aSecond);
     }
 };

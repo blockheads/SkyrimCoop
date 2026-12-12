@@ -1,0 +1,98 @@
+#pragma once
+#include <Havok/BodyEvents.h>
+#include <WorkerView.h>
+#include <atomic>
+#include <core/Posted.h>
+#include <physics/BodyPort.h>
+#include <physics/rules/BodyGroups.h>
+#include <set>
+
+struct Actor;
+struct TESForm;
+struct hkbRagdollDriver;
+
+namespace Coop::Native
+{
+class ActorCopies;
+class Simulation final : public BodyPort
+{
+  public:
+    Simulation(ActorCopies& aCopies, bool (*aCanAct)()) : m_copies(aCopies), m_canAct(aCanAct)
+    {
+    }
+    [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override;
+    [[nodiscard]] BodyScene Read(const CopyView& aView, std::span<const ActorSource> aSources,
+                                 std::span<const BodyId> aWatch) override;
+    void Present(std::span<const BodyCommand> aCommands) override;
+    bool SetMotion(const BodySetting& aSetting) override;
+    void Clear(bool aReplaced) override;
+    void Detach();
+    void Change(const TESForm* apForm, uint32_t aFlags) const;
+    void Motion(const SetMotionTypeFunctor* apFunctor) const;
+    void Interaction(const void* apListener, const InteractionEvent* apEvent, InteractionResult* apResult) const;
+    bool Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, const float* apImpulse) const;
+    bool Hold(const Actor* apActor) const;
+    std::optional<bool> Collision(uint32_t aFirst, uint32_t aSecond) const;
+    void Driven(const hkbRagdollDriver* apDriver) const;
+
+  private:
+    struct Events
+    {
+        Posted<uint32_t> changed;
+        Posted<BodySetting> settings;
+        struct Push
+        {
+            uint32_t form;
+            const hkpRigidBody* identity;
+        };
+        Posted<Push> pushes;
+    };
+    struct Drive
+    {
+        std::vector<const hkpRigidBody*> bones;
+        std::vector<RigidPose> velocities;
+    };
+    struct Jobs
+    {
+        std::shared_ptr<Events> events;
+        const void* local{};
+        std::set<const void*> controllers;
+        std::set<const Actor*> copies;
+        std::set<const Actor*> lying;
+        std::map<const hkpRigidBody*, Drive> drives;
+    };
+    struct Model
+    {
+        uint32_t form{};
+        const TESObjectREFR* identity{};
+        const void* node{};
+        std::vector<bhkWorldObject*> parts;
+        std::vector<bhkWorldObject*> held;
+        std::vector<bhkNiCollisionObject*> collisions;
+    };
+    struct Filter
+    {
+        uint32_t form;
+        const TESObjectREFR* identity;
+        const void* node;
+        const hkpRigidBody* body;
+        uint16_t original;
+        uint16_t applied;
+    };
+    using FilterMap = std::map<bhkWorldObject*, Filter>;
+    static void Restore(const Filter& aFilter, bhkWorldObject* apIdentity);
+    void Groups(std::span<const BodyCommand> aCommands);
+    void Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& aJobs);
+    [[nodiscard]] WorkerView<Jobs>::Snapshot Active() const;
+    static bool Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase);
+    ActorCopies& m_copies;
+    bool (*m_canAct)();
+    std::atomic<bool> m_enabled{};
+    WorkerView<Jobs> m_jobs;
+    std::shared_ptr<Jobs> m_next;
+    std::map<BodyId, Model> m_scene;
+    FilterMap m_filters;
+    std::set<const bhkWorldObject*> m_moving;
+    BodyGroups::MovingGroups m_groups;
+};
+} // namespace Coop::Native

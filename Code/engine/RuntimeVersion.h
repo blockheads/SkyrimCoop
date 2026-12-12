@@ -36,6 +36,7 @@ inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 
 // Return from ObjectReference.Delete (56154) calling QueuePostRenderCall (53955).
 inline constexpr ptrdiff_t DeleteQueueReturn = Version == std::array{1, 7, 104, 0} ? 0x129 : 0;
 // Live menu call sites and expected targets, read on Steam 1.7.104 only.
+inline constexpr bool PhysicsSites = Version == std::array{1, 7, 104, 0};
 inline constexpr bool LiveMenusVerified = Version == std::array{1, 7, 104, 0};
 inline constexpr ptrdiff_t MenuStackCall = 0x682; // 82082
 inline constexpr uintptr_t MenuStackTarget = 0x116BA60;

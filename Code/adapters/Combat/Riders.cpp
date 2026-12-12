@@ -12,6 +12,11 @@ namespace
 thread_local Actor* s_swinger{};
 }
 
+Actor* Fighting::Swinger()
+{
+    return s_swinger;
+}
+
 void* Fighting::Swing(void* apActor, Engine::SignatureOf<38628>* apReal)
 {
     const ScopedSet scope(s_swinger, static_cast<Actor*>(apActor));
