@@ -40,15 +40,17 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   what the party found or was given (a quest's item, a key, the story's gift); and which command a player typed
   (R6). One player alone reads why it was refused, and how a mistyped command is used. A player is named as its
   character is named then.
-- **R3. The party's list shows every other player:** its name, its level and its health as they are now, which
-  of them is the host's, and which is reconnecting ([session](session.md) R7).
+- **R3. The party's list shows every other player:** its name, its level and its health as they are now, and which of
+  them is the host's.
 - **R4. The difficulty is the host's.** A guest plays at it from the moment it joins, follows the host's change at
   once, cannot set its own while in the session, and has its own back when it leaves.
 - **R5. Each player finds the others on its map and compass.** Every other player has a marker on a player's world
   map and local map, outdoors and in an interior, with that player's name readable without pointing at it, and an
   icon on its compass. The marker moves with its player, also while the map is open. A dead player's marker stays
-  on its body. It goes from every game when its player leaves and is back, once, when that player returns. It is
-  apart from the party's one map marker ([the party's](../party/the-partys.md) R9), which it never moves or removes.
+  on its body, or where the body lay while it does not show (one turned to ash:
+  [between players](../party/between-players.md) R2). It goes from every game when its player leaves and is back,
+  once, when that player returns. It is apart from the party's one map marker
+  ([the party's](../party/the-partys.md) R9), which it never moves or removes.
   Followers get no marker of ours: only what Skyrim itself shows.
 - **R6. Developer tools work well enough to debug with.** The chat's commands (a line starting with `/`, not sent as a
   line of chat, only named as R2 says: `/tpa`, `/settime`, `/spawn`, `/weather`, `/killall`, `/leash`, `/heal`,

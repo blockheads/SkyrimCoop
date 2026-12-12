@@ -21,7 +21,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   or carried, a body falling, dragged or getting up, bone by bone. Never past where it ends and never back.
 - **R2. An item a player holds can still be picked up.** **New.** Another player who presses Activate on an item a
   player is carrying takes it into its own inventory, as from the ground, and the carrier's hands are empty. Only
-  grabbing and pushing it are held off while it is moved.
+  grabbing and pushing it are held off while it is moved. The pickup ends the carry on every game: the item is
+  the taker's, and no game shows it in the carrier's hands or in the world after it. A grab that is held off is not
+  a pickup: a player who holds Activate to grab what another carries takes nothing when it lets go.
 
 Checked by: the same on every game `GameTests "[physics]"`, `"[mover]"`, `"[corpse-rest]"`, `"[still]"`,
 `"[placed]"`, `"[held-knock-rest]"`, `HostAuthorityTests "[Physics]"`, `UnitTests "[physics]"`, on the duo

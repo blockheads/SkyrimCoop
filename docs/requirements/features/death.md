@@ -20,8 +20,9 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 
 Checked by: once `GameTests "[death]"`, `HostAuthorityTests "[Values]"`, on the duo `death-stage-runs-once`; its order
 `GameTests "[death][values]"`; R1 `GameTests "[death]"`, `"[death][friendly-fire]"`, on the duo
-`death-spectate-host`, `death-spectate-guest`, `friendly-fire-kill`. Nothing checks a death by a fall or a script's
-kill, or R2.
+`death-spectate-host`, `death-spectate-guest`, `friendly-fire-kill`; R2 `GameTests "[death][items]"` (a drawn sword
+stays in the dead player's hands, out of reach, and is its own again when it comes back). Nothing checks a death by
+a fall or a script's kill, or, for R2, a weapon that falls from the hand.
 
 ## Engine facts
 

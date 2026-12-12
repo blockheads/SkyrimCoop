@@ -87,7 +87,9 @@ A feature file has up to five parts:
 2. **Requirements (R).** Only what this feature adds beyond the general rules and the party. A requirement that
    only repeats or points at another file's is a line of part 1 instead; a feature may have none of its own.
 3. **Checked by.** The fast tests' tags and the duo scenarios, by name only, for the list and for each R. A duo
-   scenario alone is a baseline, not proof; what nothing checks is said.
+   scenario alone is a baseline, not proof; what nothing checks is said. Where an existing test asserts the
+   opposite of an R, the R wins: the paragraph names the test as holding today's opposite, and the rewrite keeps the
+   test's situation and replaces its assertion.
 4. **Engine facts (E).** What Skyrim does that no design can change, each with its function id and how it is
    known: **read** (the code in IDA, with the date) or **measured** (seen on the duo). A sentence with "cannot" or
    "has to" in it is a conclusion of ours and does not belong, unless the code read says so.

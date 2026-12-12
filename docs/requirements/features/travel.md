@@ -47,13 +47,13 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   host's game has the land loaded around its own player. A guest beyond that for more than a moment sees a ten-second
   countdown on its own screen; back inside in time, it ends; still out, the guest is put where the host's player then
   stands. Nobody else is told or moved. A player who joins where the party is not is brought to it at once, with no
-  countdown. A dead guest is neither counted down nor brought back. While the host's player is dead nobody is held to
-  it: the living walk where they like until it is back.
-- **R3. An arriving player is put where it can stand, and pushes nobody.** With a travel every player stands on the
-  spot the traveller arrived at, facing as it faces. A player joining, new or returning, is put beside the host's
-  player: on a floor, with room to stand and nothing between the two; two placed at once stand apart. No arrival
-  puts a player inside a wall or a step, beyond a wall or over a drop. Where there is no room beside the host's
-  player, a joining or returning player is held back until there is.
+  countdown. A dead guest is neither counted down nor brought back. The limit holds around the host's player dead or
+  alive.
+- **R3. An arriving player stands on the spot of the player it arrives at, and pushes nobody.** With a travel every
+  player stands on the spot the traveller arrived at, facing as it faces. A player joining, new or returning, and a
+  guest brought back (R2) stand on the host's player's spot; a dead player coming back stands on a living player's
+  ([respawn](respawn.md) R2). Whoever shares a spot passes through the others until it has stepped off
+  ([between players](../party/between-players.md) R5). Nobody is held back for want of room.
 
 Said in other files: the chat's commands that move the party or let a guest stray (`/tpa`, `/leash`:
 [tools](tools.md) R6); a rider's horse on a travel ([mounts](mounts.md) R4); a follower's travel
@@ -69,7 +69,8 @@ leaving before the traveller has arrived; its flow of a move inside the cell hol
 along), `"[travel][dialogue]"`, `"[travel][death]"`,
 `HostAuthorityTests "[Characters]"` (the Party tether cases), on the duo `party-uses-door`, `party-fast-travels`,
 `guest-quest-teleport`, `load-door-not-replayed`, `party-travel-with-menu`, `party-quick-travel` (one player's two
-travels in a row), `journey-dungeon-trip`. R2 `GameTests "[leash]"`, `HostAuthorityTests "[Leash]"`, on the duo
+travels in a row), `journey-dungeon-trip`. R2 `GameTests "[leash]"`, `HostAuthorityTests "[Leash]"` (its cases of
+the host's player down hold today's opposite: no guest is counted down or brought to it), on the duo
 `host-ahead-npcs-reach-guest` (the countdown starts and stops; it never runs out there); a joiner brought to the
 party `GameTests "[copies]"` (the two flows of a guest joining elsewhere), `"[copies][session]"`,
 `HostAuthorityTests "[Characters]"`, on the duo `guest-joins-elsewhere`. R3 `GameTests "[travel]"` (the guest stands
@@ -79,12 +80,14 @@ where the host arrived), `"[join][join-placement]"`, `UnitTests "[checked-placem
 
 Nothing checks: a carriage, or the map's own fast travel (the console's `FastTravel` stands in for it); a travel
 Skyrim refuses its traveller, with several players, or would refuse another player (today only the traveller's own
-game is asked); a player taken out of a kill move, a crafting station, a lock, a
-trade or a bed; two players travelling to two places at the same moment (R1); a countdown that runs out, on the duo
-(R2); a join with no clear spot beside the host's player (R3: the fast test only holds the join back; today a join
-held back for 20 s fails); a third player, on the duo. Open in `docs/bugs.md`: a guest that never arrives after a
-fast travel (1 of 5 runs of `party-fast-travels`; at least once its game had crashed), and the host's character
-shown sunk 26 units after two load doors (unclear, not rerun).
+game is asked); a player taken out of a kill move, a crafting station, a lock, a trade or a bed; two players
+travelling to two places at the same moment (R1); a countdown that runs out, on the duo (R2); a join onto the host's
+player's own spot (R3: today a joiner is put beside the host's player where there is room,
+`UnitTests "[checked-placement]"`, a join with no clear spot is held back and fails after 20 s, and a returning
+player stands where it left, `GameTests "[join][join-placement]"`: all three today's opposite); a third player,
+on the duo. Open in `docs/bugs.md`: a guest that never arrives after a fast travel (1 of 5 runs of
+`party-fast-travels`; at least once its game had crashed), and the host's character shown sunk 26 units after two load
+doors (unclear, not rerun).
 
 ## Engine facts
 

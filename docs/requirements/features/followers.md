@@ -34,7 +34,9 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 ## Requirements
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/). Each holds for
-every follower and animal the party has, however many that is (beyond Skyrim's one of each: **new**).
+every follower and animal the party has, however many that is (beyond Skyrim's one of each: **new**). A follower
+is any NPC a player has recruited that follows or waits at a player's word, whether or not it fills one of the two
+places of Skyrim's own follower quest (E3, E4).
 
 - **R1. Any player commands it.** The follower is the party's ([the party's](../party/the-partys.md) R9): any
   player can talk to it, tell it to wait or to follow, trade with it or dismiss it, and no player needs another's
@@ -44,16 +46,15 @@ every follower and animal the party has, however many that is (beyond Skyrim's o
   1. the player who last told it to follow (recruiting it counts);
   2. another living player: the nearest or the host's, in either order.
 - **R3. Following someone else for a while changes nothing else.** It is not dismissed, and nobody has to recruit
-  or pay it again. A save keeps who last told it to follow, also for a player who was not in the session when the
-  save was made.
+  or pay it again.
 - **R4. It travels with the party.** Whichever player led the travel and whichever it follows, it comes along the
   way Skyrim brings its player's follower, and afterwards follows the same player as before, with no second
   recruiting. One told to wait stays behind, as in Skyrim.
 
-Out of scope for now:
+Not a follower, and said in other files:
 
-- An NPC that walks with the player without being its follower (a quest's escort or helper). No player has a claim
-  on it, so [which player](../party/which-player.md) R2 picks whom it goes with
+- An NPC that walks with the player without being its follower (a quest's escort or helper). It is still owed its
+  player: no player has a claim on it, so [which player](../party/which-player.md) R2 picks whom it goes with
   ([who the player is](../party/who-the-player-is.md) R5).
 - A summon or a raised body ([magic](magic.md) R2).
 
@@ -81,9 +82,9 @@ spouse or a housecarl, or the fee split among the players; the nearest player be
 anything with a third player on the duo; a dismissal by a player it does not follow, or an errand ("I need you to do
 something") from anyone (R1); a follower sneaking with a guest, or whom it fights for; a fast travel, a carriage, a
 script's move or a follower told to wait when the party travels, and no fast test has a follower travel (R4); whom
-an escort or a quest's helper goes with (out of scope; today the host's player). Open
-in `docs/bugs.md`: after a load door the follower was once not following its player within 15 s (1 of 5 runs of
-`follower-travels-with-anchor`).
+an escort or a quest's helper goes with ([who the player is](../party/who-the-player-is.md) R5's; today the host's
+player). Open in `docs/bugs.md`: after a load door the follower was once not following its player within 15 s (1 of
+5 runs of `follower-travels-with-anchor`).
 
 ## Engine facts
 

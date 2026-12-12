@@ -18,11 +18,12 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   favourites and their number keys; whether it plays in first or third person; how often it has trained this level;
   its statistics. A player never finds another player's in their place.
 - **R3. What it takes and what it makes.** What a player loots, picks up, buys, brews, forges or enchants is in that
-  player's inventory alone; nobody else gets one. The exceptions are [the party's](the-partys.md): gold the world
+  player's inventory alone; nobody else gets one. The exceptions are [the party's](the-partys.md): gold the story
   gives, a key, a story's gift, an item a quest holds.
 - **R4. What it spends and what it sells for.** A purchase or training takes only the payer's gold, at the price its
-  own Speech and perks set. A sale pays the seller alone, and gold one player gives another only moves (**new**).
-  The few prices the party owes together are named in [a party payment](party-payment.md) R4 (**new**). A dragon
+  own Speech and perks set. A sale pays the seller alone (**new**).
+  Gold a script of the world takes is the party's to pay ([a party payment](party-payment.md) R4;
+  **new**). A dragon
   soul a player has is that player's to spend: the word it unlocks is unlocked for the spender alone.
 - **R5. What it earns by its own doing.** The skill experience of a player's own use of a skill (a blow, a cast, a
   persuasion, a trainer's lesson, healing another player), and the levels it brings, are that player's and nobody
@@ -70,11 +71,12 @@ summon is, not the limit); R8 `GameTests "[dialogue][barter]"`, `"[messages]"`, 
 `guest-hidden-theft-host-seen`. Nothing checks a level-up's choice or a perk taken in the skills menu (R1); a
 player's statistics, what a guest knows on the duo, or a book or a tome read (R2); that a bought, forged or
 enchanted item reaches nobody else (R3); a soul spent on the duo, a price at the trader's own Speech, or a sale
-paying the seller alone or gold a player gives another only moving (today every gain of gold reaches every player)
-(R4); the experience of a spell cast, a craft, a picked lock or a heal on another player (R5); a potion drunk, a
-poison, a disease caught from an enemy or a shout's cooldown (R6); the summon limit with two players' summons (R7);
-a book, a lock or a crafting station staying off the other screens (R8); a mod's menu in the real games, or a
-script on a weapon or a piece of armour (R9).
+paying the seller alone, or gold found or looted staying its finder's (today every gain of gold reaches every
+player: `GameTests "[purse]"`, `"[container-transfer]"` (the gold flow) and `HostAuthorityTests "[Purse]"` hold that
+opposite) (R4); the experience of a spell cast, a craft, a picked lock or a heal on another player (R5); a potion
+drunk, a poison, a disease caught from an enemy or a shout's cooldown (R6); the summon limit with two players'
+summons (R7); a book, a lock or a crafting station staying off the other screens (R8); a mod's menu in the real
+games, or a script on a weapon or a piece of armour (R9).
 
 ## Engine facts
 

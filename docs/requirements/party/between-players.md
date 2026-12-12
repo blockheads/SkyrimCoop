@@ -22,17 +22,20 @@ To the world the party is one player; to each other the players are separate peo
   need not show meanwhile.
 - **R3. It stays between the two.** A blow or a kill between players is no crime: no bounty, no witness, no guard.
   No NPC takes a side or turns on the attacker: a follower or a summon stays out, as Skyrim's follower ignores its
-  player's stray blow. A player's blow at another player's summon is a blow at an NPC like any other. It earns the
-  attacker nothing: no skill experience, no kill counted (all of it **new**). A player killed by another dies a
-  real death ([death](../features/death.md)), and every game is told who killed it.
+  player's stray blow. A blow or a kill between players earns the attacker nothing: no skill experience, no kill
+  counted (all of it **new**). A spell that helps another player (a heal) earns its caster what it earns on anyone
+  ([each player's own](each-players-own.md) R5), and a player's blow at another player's summon is a blow at an NPC
+  like any other, and earns as one. A player killed by another dies a real death ([death](../features/death.md)),
+  and every game is told who killed it.
 - **R4. A player's character offers nothing to use.** Under another player's crosshair a living player offers no
   Talk, no Pickpocket and no other prompt, and Activate on it does nothing; its dead body offers only to be
   dragged (R6). What text the crosshair shows over it is not a requirement. No player opens or changes what
   another carries, alive or dead. To give something, a player drops it or leaves it in a container.
 - **R5. A player's character is solid, like any actor.** It stands in the way where it stands
-  ([movement](../features/movement.md)). Only those who arrive on one spot together (the players, and a follower
-  that lands on it) pass through each other, each until it has stepped off; nobody is pushed from where it stands.
-  Players are each other's teammates: brushing past another player makes no noise for the NPCs around (E4).
+  ([movement](../features/movement.md)). Only those who share a spot by arriving (a travel, a join, a return from
+  death, a follower that lands on it) pass through each other, each until it has stepped off; nobody is pushed from
+  where it stands. Players are each other's teammates: brushing past another player makes no noise for the NPCs around
+  (E4).
 - **R6. A dead player's body can be dragged, by any player.** Held and pulled as an NPC's body is, as far and as
   easily. It lies where it was left on every game, the dead player's own too.
 - **R7. Players do not detect each other.** A sneaking player watched only by another player stays hidden: its

@@ -11,7 +11,8 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **The driver steers the horse, and every game shows where it goes**
   ([the same on every game](../general/same-on-every-game.md) R4), across a cell border too.
 - **Getting on a free horse happens at once** ([own game first](../general/own-game-first.md) R1).
-- **One player drives a horse at a time** ([own game first](../general/own-game-first.md) R4).
+- **One player drives a horse at a time** ([own game first](../general/own-game-first.md) R4): of two who reach
+  for a free horse the first has it, and the other is left standing beside it, in control.
 - **A joiner finds riders already seated** ([arriving later](../general/arriving-later.md) R2, R3): the driver and
   any passenger, with no get-on shown.
 - **Rider and horse move together** ([close enough](../general/close-enough.md) R6), and getting on and off is as
@@ -19,8 +20,7 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 - **Getting on and off play in full on every game** ([animation](animation.md)), also when the ride has already
   ended by the time a watching game shows the get-off ([once](../general/once.md) R1).
 - **When a rider leaves the session, its character is gone from the horse** ([session](session.md) R4), however it
-  left (a quit, a crash, a lost connection). The horse is not left ridden by nobody: a passenger takes over
-  (R3, **new**), or else the horse is free for anyone.
+  left (a quit, a crash, a lost connection). Nobody takes over for it (R3): the horse is free for anyone to drive.
 - **Players on one horse do not hit each other** ([between players](../party/between-players.md) R2).
 - **A bought horse is every player's to ride** ([the party's](../party/the-partys.md) R8), and its price is a
   [party payment](../party/party-payment.md) (**new**). Taking a horse nobody in the party owns is theft, as in
@@ -39,53 +39,53 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   with an NPC rider. Any number of players can ride with one driver. Only the driver steers, and a passenger goes
   where the horse goes. A passenger is seated at once, with no climbing animation, and the characters sit in the
   same place and clip into each other: both accepted for now.
-- **R3. Riders drive in the order they got on.** **New.** The first on drives. A passenger gets off when it likes,
-  and the others ride on. When the driver gets off, leaves or dies, the rider who got on next becomes the driver
-  and the horse rides on with whoever is still on it.
+- **R3. A horse has one driver, and nobody takes over.** The first on drives. A passenger gets off when it likes.
+  When the driver gets off, leaves or dies the ride is over for the horse (R1): no passenger becomes the driver.
+  Whether a passenger is put off with the driver or sits on until it gets off is not a requirement; a horse with no
+  driver is free for anyone to drive.
 - **R4. Horses travel as Skyrim has them travel.** A ridden horse arrives where its rider arrives, on every game:
   not left behind, and not shown in both places. Its riders arrive as Skyrim has its player arrive from that
   travel. On a fast travel each player's last ridden horse comes along, as Skyrim brings its player's; a horse two
   players last rode comes once (**new**).
-- **R5. The riders are hit as one.** **New.** They sit in the same place on the horse, so a blow that reaches one
-  of them reaches every rider on it, and each takes it. When the horse dies, every rider falls off.
-- **R6. A summoned horse is ridden like any other.** **New.** Any player can drive it or ride with its driver,
+- **R5. A summoned horse is ridden like any other.** **New.** Any player can drive it or ride with its driver,
   whoever summoned it.
 
 Out of scope for now: a passenger fighting from the horse (it need not draw, swing, shoot or cast; the driver
 fights with weapons only, as in Skyrim); mounts other than a horse (a tamed dragon).
 
-Checked by: who rides what `GameTests "[mounts]"` (the host rides, and both guests show it), `HostAuthorityTests
-"[Characters]"` (the Mounts cases: an NPC on its horse reaches the others), on the duo `host-rides-horse`,
-`guest-rides-host-horse` (the rider and the horse compared while riding); the driver steering `GameTests
-"[mounts]"`, `"[copies][guest-own-npc][mounts]"`, `HostAuthorityTests "[Characters]"`, on the duo
-`guest-rides-host-horse`, `guest-rides-across-border`, and for a trap the horse steps in `GameTests
-"[traps][mounts]"`, `HostAuthorityTests "[traps]"`, `UnitTests "[TrapRules]"`, on the duo `guest-horse-in-trap`
-(fails today, an open bug); one driver `GameTests "[mounts][one-rider]"`, `"[mounts][holds]"`, `HostAuthorityTests
-"[Characters][mounts]"`, on the duo `two-players-race-for-horse`; arriving later `GameTests "[mounts][late-ride]"`,
-`"[mounts][passengers][late-ride]"`, `HostAuthorityTests "[Characters][mounts]"`, `"[Characters][passengers]"`;
-together and smooth `GameTests "[animation][replay-start][pair-stream]"`, `UnitTests "[replay][passengers]"`,
-`"[copy-step]"`, on the duo `party-shares-a-horse` (no jump but one to the saddle, no rest pose, every rider within
-80 units of the horse after a drive); the get-off played whole `GameTests "[mounts][riders][hand-back]"`, `UnitTests
-"[replay][graph-stream]"`; players on one horse `UnitTests "[HitRules]"`, `GameTests
-"[mounts][passengers][friendly-fire]"`, on the duo `riders-hit-through-each-other`; a bought horse `GameTests
-"[world][ownership]"`, `"[names][mounts]"`, on the duo `party-buys-horse-host` (the guest rides it with no bounty).
-R1 `GameTests "[mounts]"` (the get-off and the lost connection), `"[mounts][ride-end]"` (the get-off's end, a fine,
-a load), `"[mounts][riders]"`, `"[mounts][ride-end][riders]"` (the next rider at once), `"[mounts][holds]"`,
-`HostAuthorityTests "[Characters]"` (getting off, a rider leaving), `"[Characters][mounts]"` (a rider's character
-removed), on the duo `guest-rides-host-horse`, `host-rides-horse`, `guest-rides-across-border`,
-`mounted-guest-leaves`; R2 `GameTests "[mounts][passengers]"` (the refused flows too), `HostAuthorityTests
-"[Characters][passengers]"`, on the duo `party-shares-a-horse` (the prompt, seated on both games, the host driving
-both); R3 `GameTests "[mounts][passengers]"` (a passenger gets off, the driver gets off, both at once, the host
-riding with a guest who drives), `HostAuthorityTests "[Characters][passengers]"` (the driver getting off and the
-driver leaving), on the duo `party-shares-a-horse`, all of which have today's rule, not this one: when the driver
-gets off, the passenger is put off too and nobody takes over; R4 `GameTests "[mounts]"` (the host travels while the
-guest rides, who arrives standing beside its horse), on the duo `party-travel-mounted-guest`; R5 and R6 nothing: not
-built, and `GameTests "[mounts][holds]"` has another player's get-on of the host's summoned horse refused.
+Checked by: who rides what `GameTests "[mounts]"` (the host rides, and both guests show it),
+`HostAuthorityTests "[Characters]"` (the Mounts cases: an NPC on its horse reaches the others), on the duo
+`host-rides-horse`, `guest-rides-host-horse` (the rider and the horse compared while riding); the driver steering
+`GameTests "[mounts]"`, `"[copies][guest-own-npc][mounts]"`, `HostAuthorityTests "[Characters]"`, on the duo
+`guest-rides-host-horse`, `guest-rides-across-border`, and for a trap the horse steps in
+`GameTests "[traps][mounts]"`, `HostAuthorityTests "[traps]"`, `UnitTests "[TrapRules]"`, on the duo
+`guest-horse-in-trap` (fails today, an open bug); one driver `GameTests "[mounts][one-rider]"`, `"[mounts][holds]"`,
+`HostAuthorityTests "[Characters][mounts]"`, on the duo `two-players-race-for-horse`; arriving later
+`GameTests "[mounts][late-ride]"`, `"[mounts][passengers][late-ride]"`, `HostAuthorityTests "[Characters][mounts]"`,
+`"[Characters][passengers]"`; together and smooth `GameTests "[animation][replay-start][pair-stream]"`,
+`UnitTests "[replay][passengers]"`, `"[copy-step]"`, on the duo `party-shares-a-horse` (no jump but one to the saddle,
+no rest pose, every rider within 80 units of the horse after a drive); the get-off played whole
+`GameTests "[mounts][riders][hand-back]"`, `UnitTests "[replay][graph-stream]"`; players on one horse
+`UnitTests "[HitRules]"`, `GameTests "[mounts][passengers][friendly-fire]"`, on the duo
+`riders-hit-through-each-other`; a bought horse `GameTests "[world][ownership]"`, `"[names][mounts]"`, on the duo
+`party-buys-horse-host` (the guest rides it with no bounty). R1 `GameTests "[mounts]"` (the get-off and the lost
+connection), `"[mounts][ride-end]"` (the get-off's end, a fine, a load), `"[mounts][riders]"`,
+`"[mounts][ride-end][riders]"` (the next rider at once), `"[mounts][holds]"`, `HostAuthorityTests "[Characters]"`
+(getting off, a rider leaving), `"[Characters][mounts]"` (a rider's character removed), on the duo
+`guest-rides-host-horse`, `host-rides-horse`, `guest-rides-across-border`, `mounted-guest-leaves`; R2
+`GameTests "[mounts][passengers]"` (the refused flows too), `HostAuthorityTests "[Characters][passengers]"`, on the
+duo `party-shares-a-horse` (the prompt, seated on both games, the host driving both); R3
+`GameTests "[mounts][passengers]"` (a passenger gets off, the driver gets off, both at once, the host riding with a
+guest who drives), `HostAuthorityTests "[Characters][passengers]"` (the driver getting off and the driver leaving), on
+the duo `party-shares-a-horse`, where a passenger is put off with its driver; R4 `GameTests "[mounts]"` (the host
+travels while the guest rides, who arrives standing beside its horse), on the duo `party-travel-mounted-guest`; R5
+nothing: not built, and `GameTests "[mounts][holds]"` has another player's get-on of the host's summoned horse
+refused.
 
 Nothing checks: a rider's death, or its horse dying under it; a fine, jail or the host's load ending a ride in
 Skyrim; that the horse stands where its rider left it, beyond the scenarios' end comparison and the cell it is in
 after a travel (R1); on the duo, a guest driving with the host as passenger, a passenger getting off by itself, or
-the driver leaving with one aboard; anywhere, two passengers at once, or a passenger taking over (R2, R3); a
+the driver leaving with one aboard; anywhere, two passengers at once (R2); a
 passenger when the party travels, a rider's own fast travel, or each player's last ridden horse coming along (R4:
 today only a horse being ridden travels); a passenger with a weapon or a spell (today it can neither draw, swing,
 shoot nor cast); a ride joined into on the duo; a horse taken that no player owns, or a horse a guest buys; a

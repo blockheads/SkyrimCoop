@@ -17,9 +17,9 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. For whoever is looking.** An actor animates on every game whose player sees it, whoever else does or does
-  not: an NPC the host's player cannot see still animates for the guest who looks at it (**new** for one too far
-  from the host's player for the host's game to animate it). An actor nobody looks at is
+- **R1. For whoever is looking.** An actor animates on every game whose player sees it, whoever else does or does not:
+  an NPC the host's player cannot see still animates for the guest who looks at it. Accepted: an NPC too far from the
+  host's player for the host's game to animate it need not animate for a guest near it. An actor nobody looks at is
   [close enough](../general/close-enough.md) R5's.
 - **R2. A player is shown in third person,** whatever view it plays in.
 - **R3. In the order of the game that is right about it**

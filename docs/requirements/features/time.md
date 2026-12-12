@@ -26,17 +26,20 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
 - **R1. A wait or a sleep is one for the party.** Any player starts it: every game's wait opens with the same hours
-  and counts down together. Nobody is asked, and any player's cancel ends it for all, as does a player joining or
-  leaving or the host loading. If any game cannot wait (Skyrim refuses it there, or it is not ready within moments)
-  nobody waits and no hour passes. Of two asked at once the first stands.
+  and counts down together. Nobody is asked and no game can refuse it: as with a travel, every player is taken along
+  whatever it is doing. Only what Skyrim refuses the player who starts it, and a fight any player is in, stops it
+  before it starts. Any player's cancel ends it for all, as does a player joining or leaving or the host loading.
+  Ended early, the hours already counted have passed, once for the party, and a sleep cut short rests every player
+  as Skyrim rests its player for one. Of two asked at once the first stands.
 - **R2. In a session no menu stops the world.** A player's own menu (inventory, magic, skills, map, journal, a
   container, barter, a book, a lock, crafting, training, the console) pauses neither the others' games nor its own:
   time passes, NPCs act and its character stands in the running world while it reads. Only the party's wait or sleep
   and a loading screen hold a game. A menu on something that is gone, dead or left behind (a container, a merchant)
   closes. With no session, menus pause as in Skyrim.
 - **R3. Time slowed for one player is slowed for all.** Whatever slows one game's whole clock (Slow Time, a kill cam's
-  slow motion) slows every game as much and for as long. Of two the slower holds, and it ends for all when it ends or
-  its player leaves. What makes the slowing player faster than the rest inside it stays that player's.
+  slow motion) slows every game as much and for as long. Of two the slower holds; when it ends or its player leaves,
+  the other holds for as long as it still runs, and the clock is back for all when the last has ended. What makes
+  the slowing player faster than the rest inside it stays that player's.
 
 Said in other files: the chat's command that sets the clock (`/settime`: [tools](tools.md) R6); the party's travel
 ([travel](travel.md) R1).
@@ -55,7 +58,9 @@ guest has the host's weather, date and hour) and `journey-first-session`; time p
 pace on both games).
 
 Nothing checks: the weather of two regions at once, on the duo (the list); a wait refused or cancelled by another
-player on the duo (R1); every player rested by one player's sleep (the list; today the sleep's scripts mean the host's
+player on the duo (R1; `GameTests "[wait]"`, the flow of a wait released, holds today's opposite in its first case:
+another player's game that cannot wait refuses the wait); the hours kept by a wait ended early, or a sleep cut
+short (R1); every player rested by one player's sleep (the list; today the sleep's scripts mean the host's
 player); a player struck
 while its menu is open, or the magic, skills, favourites and container menus on the duo (R2); Slow Time itself, in
 any test: the fast tests slow a clock by hand (R3); a third player, on the duo.

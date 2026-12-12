@@ -17,15 +17,20 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. An actor is in one kill move at a time.**
+- **R1. An actor is in one kill move at a time.** Until it ends, its victim is safe from every other blow, any
+  player's included, as in Skyrim.
 - **R2. A kill move that cannot happen is a plain swing,** as in Skyrim (a victim that is dead or cannot be paired).
-  No kill move takes a player's summon.
+  So is one that loses its victim to another player's kill move ([own game first](../general/own-game-first.md)
+  R4).
 - **R3. The victim falls as its killer's game has it.** The game that plays the kill move's last blow is right about
   how the body falls and where it lies ([own game first](../general/own-game-first.md) R3), and every game shows that.
+  That holds until the body lies still or a player drags it; from then it is a body like any other, moved by
+  whoever moves it.
 
 Checked by: `GameTests "[kill-move]"`; on the duo, the same on every game and once `kill-moves-by-weapon`,
-`kill-move-drops-at-blow`; R1 `kill-moves-cross`; R2 `frozen-wolf-kill-move`; a player as the victim
-`kill-move-kills-guest`.
+`kill-move-drops-at-blow`; R1 `kill-moves-cross`; R2 `frozen-wolf-kill-move`, and for one lost to another player
+`GameTests "[combat][kill-move][pair-hold]"` (two guests' kill moves on one NPC: the second ends with no blow); a
+player as the victim `kill-move-kills-guest`. Nothing checks a body dragged before its fall has ended (R3).
 
 ## Engine facts
 

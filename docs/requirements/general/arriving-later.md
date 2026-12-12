@@ -6,14 +6,13 @@ alike for whoever comes to it late, too.
 
 ## Requirements
 
-Arriving later is: a player joining a session under way, or joining again; a guest whose connection dropped and came
-back; the party travelling into an area; an actor or an object a game shows anew (its cell loaded, its 3D built
-again, a dead player standing up); and every game at once, when the host loads a save. One rule for all of them.
+Arriving later is: a player joining a session under way, or joining again; the party travelling into an area; an actor
+or an object a game shows anew (its cell loaded, its 3D built again, a dead player standing up); and every game at
+once, when the host loads a save. One rule for all of them.
 
 - **R1. Whoever arrives gets the host's state as it is now.** Everything each feature lists under "The same on every
   game" is as the host's game has it at that moment: not as Skyrim's data files have it, and not as the arriver's own
-  game or save last had it. What a guest did on its own game while its connection was down is not kept: it comes back
-  to the host's state (**new**, with [session](../features/session.md) R7). After the host's load, every game is the
+  game or save last had it. After the host's load, every game is the
   loaded save, as Skyrim's own load puts the host's game, with nothing left from before. What is a player's own stays
   that player's ([each player's own](../party/each-players-own.md), [session](../features/session.md) R2 and R3).
 - **R2. What is under way is joined where it is.** A fight, a conversation at its step, a spell being held, a ride,
@@ -31,7 +30,9 @@ again, a dead player standing up); and every game at once, when the host loads a
   first sees it.
 - **R6. The arriver sees the place only once it is right.** **New.** Its loading screen stays up until the host's
   state is in, so nothing is seen as Skyrim's data files have it, snapping to its place or playing through what it
-  missed.
+  missed. Where there is no loading screen (an actor or an object a game shows anew, its 3D built again), the
+  thing itself stays hidden until it is right, and nothing else is hidden for it: the first frame it is visible it
+  is already as the host's game has it. What ended while it was hidden is not played when it shows (R3).
 
 Checked by: R1 for a player joining or joining again `GameTests "[copies]"` (the joining flows),
 `"[copies][session]"`, `"[equipment]"` (the two joining flows), `"[items]"` (a second guest), `"[world]"` (the join
@@ -52,10 +53,12 @@ a guest never loaded), `"[travel]"`, `"[wait][world]"`, `HostAuthorityTests "[Ch
 load `GameTests "[load][join]"`, `"[traps][motion][load]"`, `"[names]"`, `"[records][load][join]"`,
 `"[records][load][join][magic]"`, `"[join][pick][load]"`, `"[death][join]"`, on the duo `host-quickloads-party`,
 `host-menu-loads-party`, `host-loads-active-summon`, `guest_keeps_own_state_on_reload`, `death-wipe-host-loads`; for
-a connection that came back `GameTests "[session]"` (each game has the other's player again), `"[crime]"` (the
-reconnecting flow: the bounty). R2 a conversation `GameTests "[dialogue][join]"`, `HostAuthorityTests "[Join]"`,
-`"[Dialogue]"`; a held spell `GameTests "[magic][join]"`; a ride `"[mounts][late-ride]"`,
-`"[mounts][passengers][late-ride]"`, `HostAuthorityTests "[Characters][mounts]"`, `"[Characters][passengers]"`; an
+a guest that comes back after its connection dropped `GameTests "[session]"` (each game has the other's player
+again), `"[crime]"` (the reconnecting flow: the bounty); both have the guest come back by itself, today's opposite of
+[session](../features/session.md) R4, where a lost connection is a leave and coming back a join. R2 a conversation
+`GameTests "[dialogue][join]"`, `HostAuthorityTests "[Join]"`, `"[Dialogue]"`; a held spell `GameTests
+"[magic][join]"`; a ride `"[mounts][late-ride]"`, `"[mounts][passengers][late-ride]"`, `HostAuthorityTests
+"[Characters][mounts]"`, `"[Characters][passengers]"`; an
 animation `GameTests "[animation][replay-points]"`, `"[animation][replay-start]"` (mid-blend, mid-idle with its
 props), `"[equipment][players][weapon-draw]"`, on the duo `seated-owner-copy-sits`, `copy_holds_furniture_prop`,
 `npc-counter-copy-falls-back-in`; a summon, a raised body, a burning NPC `GameTests "[magic][summon]"`,
@@ -76,8 +79,8 @@ flows), `"[physics][placed]"`, `"[values]"`, `"[death][values]"`, `"[death][trav
 `actors-walk-after-arrival`, `guest_shows_only_hosts_npcs`. Each feature's own arriving-later checks are named in
 its file's "Checked by".
 
-Nothing checks, by kind of arrival: what a guest whose connection came back finds changed, or what becomes of what
-it did while cut off (and no duo scenario drops a connection); after the host's load, the quests, containers and
+Nothing checks, by kind of arrival: what a guest that joins again after a lost connection finds changed (and no duo
+scenario drops a connection); after the host's load, the quests, containers and
 doors on a guest, or anything that was under way at the save or at the load; an actor that comes back into view
 after being out of sight or far off; on the duo, a second guest joining (it has two games). By what is under way: a
 fight for a joiner (who fights whom, the compass, being in combat); a kill move (only the host's side,
@@ -89,7 +92,8 @@ On the duo a held spell, a ride, a conversation and the controls are never joine
 alone. For R3 nothing checks a sound, or how a body that died while the arriver was away comes to lie when its cell
 loads (only a join beside it); for R4, that those already there see no notice, journal entry or item when someone
 arrives, or that an arrival starts no quest; for R6, that the loading screen stays up until the host's state is in
-(today a place can show briefly as Skyrim's data files have it, and things then snap to their places).
+(today a place can show briefly as Skyrim's data files have it, and things then snap to their places), or that a
+thing built again with no loading screen is hidden until it is right.
 
 ## Engine facts
 

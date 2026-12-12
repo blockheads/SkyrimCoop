@@ -21,53 +21,56 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   game cannot save, a join waits and says why; one that has waited some minutes is refused and says so (R6).
 - **R2. A guest plays its own character, and keeps it.** Made with Skyrim's character creation or brought along: on
   joining it picks a character the host's save keeps for it, one of its own, or a new one, and backing out leaves its
-  own game as it was. All three are offered wherever it accepts the invite (**new**: a new one from inside a game of
-  its own); out of a game of its own it can also bring the character it is playing. A new character plays no intro:
-  it starts in the prisoner's clothes, with the spells Skyrim gives a new character of its race, and one made for a
-  join that then fails is kept for the next join. A character that has played elsewhere since comes as it is now:
-  the newer record wins. Its timed effects and cooldowns run on only while it plays. Coming back, it is as it was
-  when it left, and it stands beside the party like any joiner ([travel](travel.md) R3; **new**). However the session
-  ended for it (its own crash, a lost connection, the host quitting without saving), it loses at most the last moments
-  of play. When the host loads a save, it is as that save has it; a save from before it joined does not have it, and
-  then it keeps the character it plays.
+  own game as it was, in the menu or the game it accepted from. All three are offered wherever it accepts the invite
+  (**new**: a new one from inside a game of its own); out of a game of its own it can also bring the character it is
+  playing. The pick shows each character as it will enter: the name and level listed are the ones it then plays with
+  (**new** where the host's save and the guest's own record of it differ). A new character plays no intro: it starts
+  in the prisoner's clothes, with the spells Skyrim gives a new character of its race. A character that has played
+  elsewhere since comes as it is now: the newer record wins. Its timed effects and cooldowns run on only while it
+  plays. Coming back, it is as it was when it left, and it arrives at the party like any joiner ([travel](travel.md)
+  R3; **new**). However the session ended for it (its own crash, a lost connection, the host quitting without saving),
+  it loses at most the last moments of play. When the host loads a save, it is as that save has it; a save from before
+  it joined does not have it, and then it keeps the character it plays, counted as having had all that save's story
+  has handed out ([the party's](../party/the-partys.md) R2).
 - **R3. Saving and loading are the host's.** A guest's own save or load does nothing and says why (its autosaves say
-  so once), and its Load menu lists no saves. The host's Load menu lists only the saves of the playthrough the
-  session is in; a load of another playthrough's save asked for another way (the console) is refused and says why.
-  A load that fails leaves the party playing and says so. The host's save keeps the whole party; when the host
-  loads, every guest goes along without joining again.
-- **R4. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection): its
-  character is gone from every game, whatever it was doing with others ends, what it held is free, and the others
-  carry on. The leaver's own game is as it was before the session.
+  so once), and its Load menu lists no saves. The host may load any of its saves. A load that is refused leaves the
+  party playing and says why. A load that runs brings every player into the save the host chose: the host's save
+  keeps the whole party, and every guest goes along without joining again. A guest whose game cannot get that world
+  tries again or leaves (R4); the others play on in it.
+- **R4. A player leaving leaves nothing stuck.** However it leaves (a quit, a crash, a lost connection, which is a
+  leave at once): its character is gone from every game, whatever it was doing with others ends, what it held is free,
+  and the others carry on. The leaver's own game is as it was before the session, its own saves, difficulty and
+  settings untouched ([tools](tools.md) R4), and says why; coming back is a join like any other (R1, R2).
 - **R5. The host leaving ends the session,** and every guest is told why.
 - **R6. A join that cannot happen says why,** in words the joiner can act on (another version, other mods, a party as
-  large as Steam's lobby allows, a host that cannot be reached). The host is told too. A game that was refused affects
-  nothing in the host's game.
-- **R7. A dropped connection is shown first, and is a leave only after a while.** **New.**
-  - *While a guest's connection is down,* the party's list marks that player as reconnecting on every other game,
-    and its character stands where it was: it does not move and cannot be hurt.
-  - *The guest's own game* says the connection is lost and that it is trying again. It is not thrown out at once.
-  - *Back within the grace time* (30 seconds), it plays on where it stood: no join, and nothing said in the chat.
-  - *Past the grace time* it is a leave (R4): the chat says the player lost its connection, and its own game says
-    why and is as it was before the session.
-  - *Coming back after that* is a join like any other (R1, R2).
+  large as Steam's lobby allows, a host that cannot be reached). The host is told too, of a join that reached its
+  game. A game that was refused affects nothing in the host's game. A join that cannot finish (the host's world never
+  arrives) ends and says why; it does not wait for ever.
 
 Accepted: the host's game may hitch while someone joins, and a guest's while the host saves.
 
-Out of scope for now: keeping someone out other than by not inviting them (a kick, a limit the host sets, a
-password).
+Out of scope for now: keeping someone out other than by not inviting them (a kick, a limit the host sets, a password);
+a grace time in which a guest whose connection dropped plays on where it stood.
 
 Checked by: the same on every game on the duo `party-panel`; arriving later `GameTests "[join][save-sync]"`,
 `"[join-placement]"`, on the duo `guest-brings-character-into-hosts-world`, `late-join-gets-quests`,
 `guest-arrival-leaves-host-in-place`; R1 `GameTests "[steam]"`, on the duo `guest-joins-by-invite`,
 `loaded-save-hosts-then-joins-friend`; R2 `GameTests "[records][rewards][join]"`, `"[records][knowledge]"`,
-`"[records][potions]"`, `"[join][pick]"`, `"[join][creation]"`, on the duo `guest-makes-character-then-joins`,
+`"[records][potions]"`, `"[join][pick]"`, `"[join][creation]"`, `"[join][saves]"` (a join after the host loaded a
+save that lacks the joiner's character, then one that has it), on the duo `guest-makes-character-then-joins`,
 `guest-picks-character-at-join`, `guest_keeps_own_state_on_reload`; R3 `GameTests "[load]"`, `"[save]"`, on the duo
 `guest-cannot-save`, `guest-cannot-load`, `host-quickloads-party`, `host-menu-loads-party`; R4 `GameTests
 "[session-exit]"`, on the duo `guest-quits-to-main-menu`, `mounted-guest-leaves`, `dialogue-guest-leaves-mid-line`;
 R5 `GameTests "[session]"`, no duo scenario; R6 `GameTests "[join]"`, `"[session][network]"`, on the duo
 `join-panel-shows-refusal`, `join-refused-plugins-differ`. Nothing checks R4 for a game that crashed or was closed,
-a save from before a guest joined (R2), a guest accepting an invite to another session (R1), or R7 (not built).
-Today a returning player stands where it left (`GameTests "[join][join-placement]"`), not beside the party (R2).
+the host loading, with a guest playing, a save from before that guest joined (R2: `"[join][saves]"` has the guest
+leave first), the pick showing the character that enters (R2), a guest that cannot get the loaded world (R3), or a
+guest accepting an invite to another session (R1).
+Holding today's opposite: a returning player stands where it left (`GameTests "[join][join-placement]"`), not at
+the party (R2); the pick offers no new character from inside a game (`UnitTests "[join]"`, the picker's list; R2);
+in a game the host's Journal lists and loads only the loaded playthrough's saves (`GameTests "[load][saves]"`,
+`UnitTests "[save]"`; R3); a guest whose host dropped and came back is in the session again by itself (`GameTests
+"[session]"`, the first flow; R4).
 
 ## Engine facts
 
@@ -90,7 +93,9 @@ From `docs/re/systems/save-game.md` unless another file is named.
   (`Thread::LoadGame_HookTarget` 35600): every form the save lists is put back to its plugin state, forms the game
   changed that the save does not list too (35566), then each takes the save's data. Quickload (52251 through 35769)
   and the main menu's Continue (52117) reach it without passing `Load_Impl` 35728, and Continue takes the newest
-  save file of any character. *Read (IDA, 1.7.104, 2026-11-23 and 2026-11-27).*
+  save file of any character. *Read (IDA, 1.7.104, 2026-11-23 and 2026-11-27).* The one failure return found in
+  35600 branches off before 35779 prepares the load, so before the revert; none was found after it. *Read in IDA
+  by a reviewer 2026-12-11 (1.7.104), not re-read.*
 - **E4. A save's character is in its file name, not in the file.** The name carries the id and a modded flag
   (parsed by 109348); a load sets the game's current character from the loaded file's name (442580), and a name
   without the engine's fields gives character 0. The Journal's Save and Load list the current character's saves

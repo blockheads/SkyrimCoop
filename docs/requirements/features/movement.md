@@ -11,7 +11,7 @@ What the [general rules](../general/) and [the party](../party/) already say tha
   wobble [close enough](../general/close-enough.md) allows.
 - **How it gets there:** the same path at the same pace, walking, running, sneaking, swimming; a jump or a fall
   rises and falls once.
-- **An NPC far from every player may be shown more coarsely** ([close enough](../general/close-enough.md) R5).
+- **An NPC far from the host's player may be shown more coarsely** ([close enough](../general/close-enough.md) R5).
 
 ## Requirements
 

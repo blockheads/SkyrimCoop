@@ -20,10 +20,14 @@ plate is its own event. Each feature file says what this means for its own event
 - **R3. In order.** Cause before effect, on every game: a death comes after the blows before it, what a deed sets
   off comes after the deed, and what is over stays over (a blow from before a death does not kill the actor raised
   since). Of two events at the same moment, whichever the host's game takes first comes first: of two killing
-  blows, the first is the kill and the second an ordinary hit, which still earns its experience.
+  blows, the first is the kill and the second an ordinary hit, which still earns its experience (but for a blow
+  at another player, which earns none: [between players](../party/between-players.md) R3).
 - **R4. All or nothing.** When a player leaves, a connection drops or the host loads while something is happening,
   it either happened for every game or for none: no item gone from one place and in no other, no reward half given,
-  nothing left waiting for a player who is gone. After the host's load only what the save holds has happened.
+  nothing left waiting for a player who is gone. After the host's load only what the save holds has happened. This
+  holds within one world. A guest cut off in the middle of a trade, with the host out of reach, may play its
+  character elsewhere at once from its own last save, and what was changing hands may then be in both games or in
+  neither: that is accepted, and nothing holds the character back for it.
 
 Not once for all: what each game has as its own ([the same on every game](same-on-every-game.md), "Not the same,
 on purpose") may happen on each game separately, and what a guest's game would do by itself (its NPCs' own blows,

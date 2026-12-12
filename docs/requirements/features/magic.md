@@ -17,12 +17,15 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A spell does to any actor what it would in its caster's own game.** Harmful or helpful, it is judged as
-  Skyrim judges it for that caster: its perks, its dual cast, the target's resistance.
+- **R1. A spell does to any actor what Skyrim has that caster's spell do.** Harmful or helpful, it is worked out as
+  Skyrim works it out for that caster: its perks, its dual cast, the target's resistance. Whose game says whether it
+  reached its target is [own game first](../general/own-game-first.md) R3's order: the caster's for a player's
+  spell, the struck player's for an NPC's or a trap's.
 - **R2. A summon or a raised body serves the player who cast it.** Whose it is, and whose limit it counts against,
   is [each player's own](../party/each-players-own.md) R7. It follows that player, fights that player's enemies and
-  goes when its spell ends. While its caster is dead or away it need not follow anyone else; when its caster is
-  back, it follows its caster again (for a caster who left the session and came back: **new**).
+  goes when its spell ends. While its caster is dead it need not follow anyone else; when its caster is back, it
+  follows its caster again. When its caster leaves the session, however it leaves, the summon ends at once, and
+  nothing of it is kept for the caster's return (**new**).
 - **R3. Magic that changes the world changes it on every game**
   ([the same on every game](../general/same-on-every-game.md) R2). Clear Skies clears every game's sky, whoever
   shouts it (a guest's: **new**), and Slow Time slows every game ([time](time.md) R3). What a spell shows its
@@ -35,7 +38,7 @@ Checked by: the same on every game `GameTests "[magic]"`, `HostAuthorityTests "[
 `flames-client-hits-host-npc`, `friendly-fire-host-firebolt`, `fus-ro-dah-guest-hits-host`; R2 `GameTests
 "[magic][summon]"`, `"[reanimate]"`, `HostAuthorityTests "[Summons]"`, on the duo `guest-summons-familiar`,
 `reanimated-npc-stands-on-copies`, `host-loads-active-summon`. Nothing checks a staff, a scroll, a rune, a cloak or
-an NPC's shout, a summon in a fight or one whose caster is dead or has left and come back (R2), or Clear Skies and
+an NPC's shout, a summon in a fight or one whose caster is dead or has left (R2), or Clear Skies and
 a detect spell on another game (R3: today a guest's Clear Skies does not reach the host's sky).
 
 ## Engine facts

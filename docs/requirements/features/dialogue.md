@@ -24,15 +24,19 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R2. The party has one conversation at a time.** While one is under way, a player who asks another NPC is
   refused.
 - **R3. Each player is offered what its own character can say.** A topic is judged for that player's character (its
-  items, gold, Speech, race, perks: [who the player is](../party/who-the-player-is.md) R4) against the party's one
-  story. A line said once is so for every player.
+  items, Speech, race, perks: [who the player is](../party/who-the-player-is.md) R4) against the party's one
+  story. Its gold is the exception: whether the player can pay is judged against the party's gold together, since
+  the party pays what a picked line costs ([a party payment](../party/party-payment.md) R4; **new**). A line said
+  once is so for every player.
 - **R4. Every player sees the whole list.** A player's menu also lists what only another player can say, named for
-  that player, and one highlight, moved by the keys or the wheel, is shared by all; a mouse's hover is its own.
+  that player, who alone can pick it; one highlight, moved by the keys or the wheel, is shared by all; a mouse's hover
+  is its own. When the highlighted line goes from the list, the highlight is on the first line.
 - **R5. A conversation has one course.** At each step one line is said: the first pick stands, and any player's skip
-  skips the line for all. Where Skyrim goes on to the next line by itself (a courier's deliveries, E11), no player
-  is offered a list. A menu a line opens (barter, a follower's items) sets the conversation aside for its player,
-  who is back at its step on closing it. It ends on every game when the last player leaves it or its speaker dies,
-  fights or is gone.
+  skips the line for all. A pick made on a list that has since changed picks nothing: no line is said, nothing is
+  spent, and the line now in its place is not picked. Where Skyrim goes on to the next line by itself (a courier's
+  deliveries, E11), no player is offered a list. A menu a line opens (barter, a follower's items) sets the
+  conversation aside for its player, who is back at its step on closing it. It ends on every game when the last
+  player leaves it or its speaker dies, fights or is gone.
 - **R6. A player standing by follows the conversation, at any distance.** It reads what the NPC says as Skyrim's
   subtitles, and each line another player picks in the chat, under the picker's name ([tools](tools.md) R2). It
   hears the voice only as far as Skyrim carries it.
@@ -40,9 +44,11 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   started, then who picked; after them any player still in the conversation serves.
 - **R8. A forced dialogue is the party's.** When an NPC forces a conversation (a guard's arrest, a courier), it goes
   to the player [which player](../party/which-player.md) picks (no claim: any living player serves; **new**); every
-  player is stopped and sees its choices, and one player's choice settles it for all. What that choice costs or
-  opens is its picker's, as with any line, but for a [party payment](../party/party-payment.md) (a guard's fine;
-  **new**).
+  player is stopped and sees its choices, and one player's choice settles it for all. It comes before whatever a
+  player has open: each game closes its player's trade and every other open menu before it shows the conversation, and
+  what was already bought or sold stands. The conversation does not wait for a slow game, whose player may miss a
+  choice (**new**). What that choice opens is its picker's, as with any line, and the gold it costs is a [party
+  payment](../party/party-payment.md) (a guard's fine; **new**).
 
 Out of scope for now: a brawl a line starts.
 
@@ -51,15 +57,17 @@ Checked by: the same on every game `GameTests "[dialogue][dialogue-race][voice]"
 "[dialogue][join]"`; R1 `GameTests "[dialogue]"`, `HostAuthorityTests "[Dialogue]"`, on the duo
 `dialogue-nobody-moves`, `dialogue-join-by-talking`, `guest-crosshair-skips-leaning-npc`; R2 on the duo
 `dialogue-refused-start`; R3 `UnitTests "[conditions]"`, `GameTests "[dialogue][quests]"`, on the duo
-`dialogue-line-judged-for-guest`, `dialogue-said-once-line`; R4 on the duo `dialogue-options-are-the-partys`,
-`dialogue-question-answered-by-who-can`; R5 `GameTests "[dialogue-race]"`, `"[dialogue-walk]"`, on the duo
-`dialogue-pick-reaches-host`, `dialogue-competing-picks-recover`, `dialogue-double-click-says-once`,
-`dialogue-guest-exits-alone`, `placed-speaker-deleted-mid-conversation`; R6 on the duo
-`dialogue-host-in-background`; R7 `GameTests "[dialogue][ai][headtrack]"`, on the duo `npc-looks-at-guest-talker`,
-`npc-turns-body-to-guest-talker`; R8 `GameTests "[force-greet]"`, `"[crime][dialogue]"`, on the duo
-`dialogue-npc-starts`, `guest-guard-arrest-jail`, `host-guard-arrest-jail`, `guest-guard-arrest-resist`, and
-nothing for a courier. Nothing checks a forced dialogue with a player far from the NPC, or which player it goes to
-(R8: today the host's player, dead or alive); lip movement, a shout in a fight, two NPCs talking or a scene's lines.
+`dialogue-line-judged-for-guest`, `dialogue-said-once-line`; R4 `GameTests "[dialogue]"` (every menu shows the
+party's list and a player says only its own options; one highlight moved on every menu), on the duo
+`dialogue-options-are-the-partys`, `dialogue-question-answered-by-who-can`; R5 `GameTests "[dialogue-race]"`,
+`"[dialogue-walk]"`, on the duo `dialogue-pick-reaches-host`, `dialogue-competing-picks-recover`,
+`dialogue-double-click-says-once`, `dialogue-guest-exits-alone`, `placed-speaker-deleted-mid-conversation`; R6 on
+the duo `dialogue-host-in-background`; R7 `GameTests "[dialogue][ai][headtrack]"`, on the duo
+`npc-looks-at-guest-talker`, `npc-turns-body-to-guest-talker`; R8 `GameTests "[force-greet]"`,
+`"[crime][dialogue]"`, on the duo `dialogue-npc-starts`, `guest-guard-arrest-jail`, `host-guard-arrest-jail`,
+`guest-guard-arrest-resist`, and nothing for a courier. Nothing checks a forced dialogue with a player far from the
+NPC, or which player it goes to (R8: today the host's player, dead or alive); lip movement, a shout in a fight, two
+NPCs talking or a scene's lines.
 
 ## Engine facts
 

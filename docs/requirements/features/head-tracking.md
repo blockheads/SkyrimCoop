@@ -34,7 +34,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
   When the conversation ends it looks away.
 - **R5. Players see each other's heads turn.** A player's character looks at whatever its own game has it look at,
   another player included, and every game shows that. A player in first person, whom the others see in third
-  person ([animation](animation.md) R2), looks where Skyrim would have it look in third person (**new**).
+  person ([animation](animation.md) R2), looks where Skyrim would have it look in third person (**new**): at what
+  its character would look at had its player switched to third person where it stands, aiming as it aims.
 
 Everything else an NPC looks at (another NPC, a marker, its enemy in a fight, what a script points it at) is as in
 Skyrim: the base.

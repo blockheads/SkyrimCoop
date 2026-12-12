@@ -9,9 +9,12 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 - **An actor's values and its state in a fight** are listed in [actors](actors.md).
 - **A shot in flight:** every game sees it fly and its victim react.
-- **A blow lands as the player it concerns saw it** ([own game first](../general/own-game-first.md) R3): a player's
-  swing, shot or spell hits what it hit on that player's own game; a blow at a player lands if it reached that player
-  there.
+- **A blow lands as the player it concerns saw it** ([own game first](../general/own-game-first.md) R3, which says
+  whose game judges it): a player's swing, shot or spell hits what it hit on that player's own game, another player
+  included; an NPC's blow at a player, or the world's, lands if it reached that player on its own game.
+- **A blow between players earns the attacker nothing** ([between players](../party/between-players.md) R3): no
+  experience, no crime, no kill counted. A heal earns as any heal does
+  ([each player's own](../party/each-players-own.md) R5).
 - **A hit is one hit** ([once](../general/once.md)): the victim loses one hit's damage, reacts once (a stagger, a
   recoil) and its scripts hear one hit, from the actor who struck.
 - **The party is in a fight while any player is** ([the party's](../party/the-partys.md) R7).
@@ -23,7 +26,8 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 - **R1. An NPC goes for the player who hurt it most.** That is its claim in [which player](../party/which-player.md);
   where no player has hurt it, the ladder there gives the nearest. Recent hurt counts for more than old hurt, so a
   player who keeps at it can pull the NPC off another; and it does not switch hit for hit: it stays on its target
-  until another player has clearly hurt it more.
+  until another player has clearly hurt it more. Two players trading like blows leave it on the one it has; a
+  target that dies, leaves or hides from it is dropped at once ([which player](../party/which-player.md) R4).
 - **R2. A player in combat sees it as Skyrim shows it:** on the compass the red dot of each enemy that is after it,
   the music, no waiting or fast travel, and the health bar of what it strikes, at once.
 
@@ -33,7 +37,9 @@ Checked by: a blow as its player saw it `UnitTests "[HitRules]"`, `GameTests "[c
 `friendly-fire-host-lands-once`, `melee-bash-staggers-hosts-victim`, `storm-call-bolts-reach-guest`; R1 `GameTests
 "[party-aggro]"`, `UnitTests "[party-aggro]"`, on the duo `party-aggro-host-first`; R2 `GameTests "[compass]"`, on the
 duo `compass-enemies-on-guest`. Nothing checks the combat music or the refused wait and fast travel on a guest (R2),
-or a player far from the fight being in combat.
+a player far from the fight being in combat, or that hurt alone decides among players who have hurt an NPC (R1:
+today nearness is weighed with the hurt and can outweigh it). For the world's blow at a player the fast tests hold
+both answers ([own game first](../general/own-game-first.md)'s "Nothing checks").
 
 ## Engine facts
 

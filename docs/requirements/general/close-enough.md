@@ -20,17 +20,17 @@ the requirement, and can be loosened or tightened freely.
   no shake, no hop, whatever the two games' frame rates. Where Skyrim alone is uneven (an object jolting in a pile,
   a rider put on its saddle), no more uneven than Skyrim alone. A thing moved at once (through a door, by a script)
   is there at once ([movement](../features/movement.md) R1): that is no jump.
-- **R3. A poor connection makes it later, never different.** Over a slow, uneven or lossy connection what is shown
-  is later, and nothing ends differently ([once](once.md) R1, R4). How smooth it still looks depends on how bad the
-  connection is: no smoothness is owed over a bad one. A connection
-  gone for more than moments is [session](../features/session.md) R7's.
+- **R3. A poor connection makes it later, never different.** Over a slow, uneven or lossy connection what is shown is
+  later, and nothing ends differently ([once](once.md) R1, R4). How smooth it still looks depends on how bad the
+  connection is: no smoothness is owed over a bad one. A connection that is lost is a leave
+  ([session](../features/session.md) R4).
 - **R4. It does not fall further behind.** How late is not set, and how it looks today is fine (decided
   2026-12-10). But it is about as late after an hour as after a minute, and after a hitch it catches up within
   moments, smoothly, never by a jump.
-- **R5. Coarser where nobody would see it.** An NPC far from every player may be shown more coarsely, and an actor
-  nobody is looking at need not animate ([animation](../features/animation.md) R1: for whoever looks, it does). When
-  a player comes near or
-  turns to look, it is already where it should be, doing what it should: nothing seen popping or catching up.
+- **R5. Coarser where nobody would see it.** An NPC far from the host's player may be shown more coarsely, whoever
+  else is near it (accepted), and an actor nobody is looking at need not animate
+  ([animation](../features/animation.md) R1: for whoever looks, it does). When a player comes near or turns to look,
+  it is already where it should be, doing what it should: nothing seen popping or catching up.
 - **R6. What acts together stays together.** Two things acting together stay in step on a watching game: the
   partners of a paired animation, a rider and its horse, a carried object and the hand holding it, a blow and its
   victim's reaction, an actor's animation and its movement ([animation](../features/animation.md) R4).

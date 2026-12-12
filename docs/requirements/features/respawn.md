@@ -12,27 +12,30 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
-- **R1. A dead player comes back once no living player has fought for a short while** (ten seconds), and no
-  sooner.
-- **R2. It stands beside a living player, with all it carried and held** ([which player](../party/which-player.md) R2:
-  any of them serves): on a floor, with room to stand, as a joiner is put ([travel](travel.md) R3). Where there is no
-  such room it is not kept waiting: it stands on that player's own spot, and the two pass through each other until
-  one steps off, as players who arrive on one spot do ([between players](../party/between-players.md) R5). Dying
+- **R1. A dead player comes back once no living player has fought for a short while** (ten seconds), and no sooner.
+  The ten seconds run from its death or from the end of the last fight a living player was in, whichever came later,
+  and only time played counts: not a loading screen, not a pause.
+- **R2. It stands on a living player's spot, with all it carried and held** ([which player](../party/which-player.md)
+  R2: any of them serves), as every arrival does ([travel](travel.md) R3): the two pass through each other until one
+  steps off ([between players](../party/between-players.md) R5). Dying
   costs it its timed effects (a potion's, a blessing's, a spell on it) and nothing else. It
   keeps its abilities (a standing stone's, its race's, a disease, vampirism:
   [each player's own](../party/each-players-own.md) R6), and its summons live on until their spells end
   ([magic](magic.md) R2).
 - **R3. When every player is dead, the party is wiped and the host picks the save.** Nothing loads by itself; the
   host loads a save of its choice and the whole party is back in it alive, each with their own character.
-- **R4. A player who joins a wiped party is dead and watching too,** until the host loads. **New.**
+- **R4. A player who joins a wiped party waits with it.** It gets the chat and the wipe's screen at once, and enters
+  the world when the host loads, alive like the others. **New.**
 
 Out of scope for now: a player brought back by someone (a resurrection by a script or the console, a Reanimate spell
 on a player's body). Healing does not bring a player back.
 
 Checked by: R1 and R2 `GameTests "[death]"`, `"[death][travel]"`, `HostAuthorityTests "[death]"`, on the duo
 `guest-respawns-beside-host-at-wall`, `revived-guest-gets-up`; R3 `GameTests "[death][join]"`, on the duo
-`death-wipe-host-loads`. Nothing checks which living player a dead one returns beside when they stand apart, a
-return with no room beside that player, which effects are lost and which kept (R2), or R4.
+`death-wipe-host-loads`. Nothing checks which living player a dead one returns to when they stand apart, a return onto
+that player's own spot (today it is put beside the player where there is room, `guest-respawns-beside-host-at-wall`),
+which effects are lost and which kept (R2), or R4: `GameTests "[death][join]"` (a guest joining a wiped party)
+holds today's opposite, the joiner entering the world and dying there to wait.
 
 ## Engine facts
 

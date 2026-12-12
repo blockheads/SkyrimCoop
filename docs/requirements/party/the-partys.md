@@ -15,8 +15,10 @@ To the world, the party is one player. These are shared; whatever is not listed 
   change to a value (carry weight), a title or a place in a faction, a spouse: every player gets it, once each,
   whoever earned it. Each player's experience is worked out for its own character, with its own perks and bonuses. A
   reward Skyrim scales by level is rolled at the host's player's level. A cure the story gives (vampirism's,
-  lycanthropy's) cures every player. A player who joins later or was away gets, once, what was handed out meanwhile:
-  a reward's levels and perks, a key, a gift, gold (R4, R5; **new**).
+  lycanthropy's) cures every player. A player who joins later or was away gets, once, all the story has handed out
+  that its character has not had: a reward's levels and perks, a key, a gift, gold (R4, R5; **new**). That holds
+  on a character's first visit too, for what was handed out before it ever came, and for each character a player
+  brings.
 - **R3. The Dragonborn's.** A word of power one player learns, at a wall or taught by the story, every player
   knows; a word the story unlocks is unlocked for all. A dragon's soul goes to every player, whoever killed the
   dragon. A spell or power the story gives, every player has, and loses when the story takes it back. Spending
@@ -28,9 +30,9 @@ To the world, the party is one player. These are shared; whatever is not listed 
   takes hold of because that player dropped it (a bystander picks it up to hand it back) stays that player's. A quest
   that counts items (bring ten of something) counts every player's together, and how its hand-in takes them from the
   players is [a party payment](party-payment.md) R5's (both **new**).
-- **R5. Gold the world gives.** Gold a player finds, loots or is rewarded, every player gains: the same amount,
-  once. What a sale pays, and gold passed from one player to another, is
-  [each player's own](each-players-own.md) R4.
+- **R5. Gold the story gives.** Gold the story rewards its player with, every player gains: the same amount, once.
+  It is a story's gift like any other (R4). All other gold is an item like any other: what a player finds, loots or
+  is paid in a sale is that player's own ([each player's own](each-players-own.md) R3, R4; **new**).
 - **R6. Crime.** One bounty per hold for all players: a crime by any player raises it, and every game says so. The
   warnings Skyrim gives before a seen theft is charged are the party's: two for all, not two each. Whoever holds
   that crime against the player (the hold's guards, the victim, a witness) holds it against every player. Paid,
@@ -86,9 +88,12 @@ who arrives later ([arriving later](../general/arriving-later.md)): `GameTests "
 
 Nothing checks: a quest failed, or completed on a guest's game (R1); a thane's title or a guild's standing, a reward
 rolled at the host's player's level, a cure reaching every player, or what a player who was away gets on its return
-(R2: the join flows of `"[party-items]"` and `HostAuthorityTests "[Purse]"` hold today's opposite, a joiner given
-only the items a quest holds); a quest counting the party's items together and its hand-in (R4, today the last
-player to pick one up sets the count); a bounty raised in a second hold on the duo, where only its enemy flag is,
+(R2: the join flows of `"[party-items]"`, `"[records][rewards][join]"` and `HostAuthorityTests "[Purse]"` hold
+today's opposite, a joiner given only the items a quest holds and none of what was granted while it was away); a
+quest counting the party's items together and its hand-in (R4, today the last player to pick one up sets the
+count); that gold a player finds, loots or is paid stays its own (R5: `GameTests "[purse]"`, `"[container-transfer]"`
+(the gold flow) and `HostAuthorityTests "[Purse]"` hold today's opposite, every gain of gold shared); a bounty
+raised in a second hold on the duo, where only its enemy flag is,
 or one cleared by a sentence served (R6); that a player the fight has not reached is in combat, a fast travel
 refused for another player's fight (today it is not), or any kill count (R7); a horse a guest buys (R8); that a
 second player's recruit gives the party no second follower, or a place discovered on every map (R9); the camera,

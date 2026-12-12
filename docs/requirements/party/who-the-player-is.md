@@ -15,24 +15,29 @@ player's own, R9).
   skill or a level gained, a sleep, a line picked, a stage set by a script of the player's own (an item it uses). It
   counts in the party's one story; players who arrive together arrive once. When one player sleeps, the party
   sleeps: every player is rested, and gets what Skyrim gives its player for a sleep (the rested bonus; **new**).
-- **R2. A script a player's deed set off means that player.** However the script names the player
-  (`Game.GetPlayer`, a reference it kept, a quest alias that holds the player, a comparison with it), it is the
-  player whose deed ran it, through all the deed leads to: the calls it makes, the timers it sets, a spell it casts
-  later, a stage it sets, a scene it starts and what that scene's end runs (the scene: **new**). What it counts,
-  asks, takes, casts at, hurts or opens on a screen is that player's and no other's: the sword is taken from the
-  player who offered it, the statue fires at the player who walked in, a persuasion reads its picker's Speech, a
-  death's script names the killer. Once the deed moves the story on, what the story grants, shows and stages is the
-  party's ([the party's](the-partys.md) R2 to R5 and R10; R6 here).
-- **R3. A script nobody's deed set off asks the party.** A quest's own timer, or a stage no player's deed led to,
-  has no one player to mean. Whether the player is near, in a place, in sight or looking at a thing is yes if it is
-  so for any player, so the player is gone only when every player is (sight lost only once every player has lost
-  it: **new**); how far the player is, is the nearest player's distance. Each question is answered by itself: one
-  player's look and another's distance can satisfy one script. The same holds for a thing that goes on watching
-  for the player after one set it going (a word wall waiting to be looked at): any player satisfies it, whoever
-  came first. Where such a script acts on one player (takes gold no quest holds, casts at "the player", hurts it),
-  [which player](which-player.md) picks: the nearest to what the script belongs to, else the host's (**new**). A
-  condition no player's deed is behind (an NPC's package, a scene's start, a quest that starts by itself) asks the
-  party the same way (**new**).
+- **R2. A script a player's deed set off means that player.** However the script names the player (`Game.GetPlayer`, a
+  reference it kept, a quest alias that holds the player, a comparison with it), it is the player whose deed ran it,
+  through all the deed leads to: the calls it makes, the timers it sets, a spell it casts later, a stage it sets, a
+  scene it starts and what that scene's end runs (the scene: **new**). What it counts, asks, takes, casts at, hurts or
+  opens on a screen is that player's and no other's: the sword is taken from the player who offered it, the statue
+  fires at the player who walked in, a persuasion reads its picker's Speech, a death's script names the killer. Once
+  the deed moves the story on, what the story grants, shows and stages is the party's ([the party's](the-partys.md) R2
+  to R5 and R10; R6 here), and gold it takes the party pays ([a party payment](party-payment.md) R4). The deed's
+  player is kept while the game runs on. After the host loads a save, what a deed had left waiting no longer has its
+  player and asks the party (R3; **new**).
+- **R3. A script nobody's deed set off asks the party.** A quest's own timer, or a stage no player's deed led to, has
+  no one player to mean. Whether the player is near, in a place, in sight or looking at a thing is yes if it is so for
+  any player, so the player is gone only when every player is (sight lost only once every player has lost it:
+  **new**); how far the player is, is the nearest player's distance. Each question is answered by itself: one player's
+  look and another's distance can satisfy one script. The same holds for a thing that goes on watching for the player
+  after one set it going (a word wall waiting to be looked at): any player satisfies it, whoever came first. Where
+  such a script acts on one player (casts at "the player", hurts it; gold it takes is a [party
+  payment](party-payment.md)), [which player](which-player.md) picks: the nearest to what the script belongs to, else
+  the host's (**new**). It picks once, when it acts, and what follows from that act stays with that player; a question
+  the script asked before does not pick it. A condition no player's deed is behind (an NPC's package, a scene's start,
+  a quest that starts by itself) asks the party the same way, so a guest alone can set it off (**new**). A game that
+  has not answered yet counts for neither side: "nobody sees it" is so only once every player's game has said no
+  (**new**).
 - **R4. A condition about the player is judged for the player it concerns.** A dialogue line's, for the player it
   is offered to ([dialogue](../features/dialogue.md) R3); a spell's or its effect's, for the player who cast it; a
   quest's start conditions on something a player did, for that player. Judged are that character's race, sex,
@@ -53,10 +58,10 @@ player's own, R9).
   posed or walked, as Skyrim would its one player. If it is one player's own moment (a lever that moves its
   puller), only that player's character is.
 - **R7. One answer for the party.** Where the story asks its player to choose, the party gives one answer and every
-  player sees it given. A story's box with buttons shows on every screen and is the host's to answer. A
+  player sees it given. A story's box with buttons shows on every screen and is the host's to answer, dead or alive. A
   conversation an NPC forces on the party is settled by one player's choice, and any conversation has one course
-  ([dialogue](../features/dialogue.md) R8, R5). A box one player's own deed brought up is that player's alone to
-  see and to answer.
+  ([dialogue](../features/dialogue.md) R8, R5). A box one player's own deed brought up is that player's alone to see
+  and to answer.
 
 Checked by: R1 `GameTests "[story]"`, `"[objects]"`, `"[party-items][item-events]"`, `UnitTests "[story]"`,
 `"[arrivals]"` (arriving together), `HostAuthorityTests "[Story]"`, `"[Scripts]"` (a player's own script's stage),

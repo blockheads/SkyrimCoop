@@ -19,10 +19,11 @@ feature leans on it and only lists what it covers there, under "The same on ever
   what it does, how it looks, what it carries) is as its own game has it, and so is the horse it drives, while it
   drives, and what it moves with its own hands, until that comes to rest ([own game first](own-game-first.md)).
   The other games follow that one, and a difference never lasts.
-- **R5. Where Skyrim rolls, one roll stands,** and every game shows it: the host's game's for the world and its
-  NPCs (leveled actors and loot, the weather, an NPC's line or idle, a script's roll), a player's own game's for its
-  character (its idle, its swing, a pocket picked). Leveled rolls use the host's player's level. Each feature file
-  names its own rolls.
+- **R5. Where Skyrim rolls, one roll stands,** and every game shows it: the host's game's for the world and its NPCs
+  (leveled actors and loot, the weather, an NPC's line or idle, a script's roll), a player's own game's for its
+  character (its idle, its swing, a pocket picked). Where Skyrim rolls by its player's level, it is the host's
+  player's; a roll Skyrim makes by another level (an NPC's own) is as in a game alone. Each feature file names its own
+  rolls.
 
 ## Not the same, on purpose
 
@@ -35,10 +36,12 @@ feature leans on it and only lists what it covers there, under "The same on ever
 - **Exact places, poses and moments:** alike to the eye and a little later ([close enough](close-enough.md)).
 - **Where no player is:** a game need not hold a place its player is not at; a player finds it as it is on
   arriving ([arriving later](arriving-later.md) R1).
-- **What nobody looks at:** an actor nobody sees need not animate, and one far from every player may be coarser
+- **What nobody looks at:** an actor nobody sees need not animate, and one far from the host's player may be coarser
   ([close enough](close-enough.md) R5).
-- **Motion nothing depends on:** a blast's scatter and debris ([physics](../features/physics.md) E4), a plant's or
-  a banner's sway, a mill's log, a model's own looping animation. Each runs on its own game.
+- **Motion nothing depends on:** a blast's debris and how what it scatters flies ([physics](../features/physics.md)
+  E4), a plant's or a banner's sway, a mill's log, a model's own looping animation. Each runs on its own game. Where
+  an object a player can take or move comes to rest is still the same on every game
+  ([physics](../features/physics.md)'s list).
 - **Critters:** a butterfly, a moth, a fish, a bird. Each game has its own, where it likes.
 - **Ambient things:** rain and snow as they fall, lightning, footsteps and other ambient sound, blood on the
   ground. Each game's own.

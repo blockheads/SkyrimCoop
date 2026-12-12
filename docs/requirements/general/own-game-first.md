@@ -11,18 +11,24 @@ A player's own action is what it does with its own character, its hands and its 
 host's player as for a guest's (R5).
 
 - **R1. A player's own action answers at once.** Moving, fighting, casting, grabbing and carrying, a door or a plain
-  lever, a lock, a drop, a kill move, getting on a free horse, its own menus: each starts on the frame it would in
-  single player, whatever the connection. The player is never held still, slowed or left without its controls
-  waiting for another game. The exceptions are the party's own moments: a travel, a wait or a sleep, and time
-  slowed for all ([travel](../features/travel.md) R1, [time](../features/time.md) R1, R3).
+  lever, a lock, a drop, getting on a free horse, its own menus: each starts on the frame it would in single player,
+  whatever the connection. The player is never held still, slowed or left without its controls waiting for another
+  game. The exceptions are the party's own moments: a travel, a wait or a sleep, and time slowed for all
+  ([travel](../features/travel.md) R1, [time](../features/time.md) R1, R3).
 - **R2. Only what the shared world has to give may wait for the host's game.** Taking an item out of the world or
   putting one in, a conversation and its lines, what a script does at a press, a seat on another player's horse, a
-  wait or a sleep. Each feature file says which of its actions wait. While it waits the player plays on, and
-  nothing is shown as done that is not (the item still listed, the line unsaid). The answer either does it or leaves
-  everything as it was, and a refusal the player cannot see the cause of says why, to that player alone.
-- **R3. What a player saw happen is what happened, and it stays done.** In doubt the player is trusted:
+  kill move (the swing itself starts at once; it becomes the kill move if the host's game answers in time, and is a
+  plain swing if not), a wait or a sleep. Each feature file says which of its actions wait. While it waits the player
+  plays on, and nothing is shown as done that is not (the item still listed, the line unsaid). The answer either does
+  it or leaves everything as it was, and a refusal the player cannot see the cause of says why, to that player alone.
+- **R3. What a player saw happen is what happened, and it stays done.** In doubt the player is trusted. Whose game
+  judges a blow is the first of these that applies: players on one horse do not hit each other at all
+  ([between players](../party/between-players.md) R2); a player's blow, at an NPC or at another player, is judged by
+  the attacker's game; an NPC's blow at a player, and the world's (a trap, a hazard, a blast no player made, a
+  falling body), by the struck player's game. So:
   - *its own blow* hit whom it hit on its own game, and nobody it missed there;
-  - *a blow at it* lands only if it reached its character on its own game (its block counts);
+  - *an NPC's blow at it, or the world's,* lands only if it reached its character on its own game (its block
+    counts);
   - *between two players,* the blow is as the attacker's game has it: whether it reached, whether it was blocked
     and what it costs (armour, a resistance). A side-step or a block the attacker's game did not show is lost, as
     in most online games. Both games then show the same one outcome;
@@ -33,22 +39,25 @@ host's player as for a guest's (R5).
   Nothing it did is taken back in front of it: a hit it saw land is not unmade, an object is not put back or snapped,
   and its character is never moved or turned by another game, except by the party's travel. Only R4, and what the
   host's game then does to the world for its own reasons (a script, the console), can undo it; an object still in a
-  player's hands stays there.
+  player's hands stays there, but for an item another player picks up out of them
+  ([physics](../features/physics.md) R2; **new**).
 - **R4. Of two players at one thing, one has it, and the other is as it was before.** One holds an object, takes an
-  item, picks a line at a step of a conversation, drives a horse, kills in a kill move. The one the host's game
-  takes first has it, and every game agrees. The other's deed does not happen ([once](once.md) R1): no item, no
-  line, no price, and the player is left standing, in control, its menu usable: never crouched, frozen or stuck in
-  a pose. The same holds for a chair, a bed, a door, a lever, a lock or a puzzle, and a merchant's last item
-  (**new**): one player at a time.
+  item, picks a line at a step of a conversation, drives a horse, kills in a kill move. The first that can happen,
+  in the order the host's game takes them, has it, and every game agrees; only that one changes anything the
+  players share. The other's deed does not happen ([once](once.md) R1): no item, no line, no price, and the player
+  is left standing, in control, its menu usable: never crouched, frozen or stuck in a pose. What it had begun on
+  its own game (R1) ends as Skyrim ends a deed that cannot happen: a kill move lost to another player's is one
+  plain swing, and the kill move's own blow is never dealt. The same holds for a chair, a bed, a door, a lever, a
+  lock or a puzzle, and a merchant's last item (**new**): one player at a time.
 - **R5. The host's player is a player like any other.** It is held to R1 to R4 as a guest's is, and in anything two
-  players contest its action counts no more: an NPC weighs its blows as it weighs a guest's, and it cannot grab what
-  a guest is carrying. What outranks a player is the host's game, never the host's player. The exceptions, each
-  owned by the file named: the story's choice box is the host's player's to answer
-  ([who the player is](../party/who-the-player-is.md) R7); the last rung of the ladder that picks one player is the
-  host's player, and a guest who strays is brought to it ([which player](../party/which-player.md) R1, R5); the
-  host's rolls are made at the host's player's level ([the same on every game](same-on-every-game.md) R5); the
-  difficulty is the host's ([tools](../features/tools.md) R4); and in a close race its press, which has no way to
-  travel, reaches the host's game first (R4).
+  players contest its action counts no more: an NPC weighs its blows as it weighs a guest's, and it cannot grab what a
+  guest is carrying. What outranks a player is the host's game, never the host's player. The exceptions, each owned by
+  the file named: the story's choice box is the host's player's to answer
+  ([who the player is](../party/who-the-player-is.md) R7); the ladder that picks one player may end on the host's
+  player, and a guest who strays is brought to it ([which player](../party/which-player.md) R1, R5); the host's rolls
+  are made at the host's player's level ([the same on every game](same-on-every-game.md) R5); the difficulty is the
+  host's ([tools](../features/tools.md) R4); and in a close race its press, which has no way to travel, reaches the
+  host's game first (R4).
 
 Checked by: R1 no test measures it. That a player's own game acts by itself before any answer shows only in passing:
 `GameTests "[physics][mover]"` (a bump, a sword's knock, a carry and a drop move the guest's own object as its own
@@ -122,10 +131,11 @@ one waiting sees); a word to the player who reached second for an item, a horse 
 dodge, by anyone against anything; a miss (a blow that reached on one game and not on the other); an NPC's swing
 that reached a player on the host's game alone, on the duo; a hit the host's game would refuse after the player saw
 it land; and for what the world does to a player with no actor behind it the checks go both ways: a trap's touch and
-a falling body are the struck player's own game's, a hazard's, an explosion's or an object's dart's effect is as the
-host's game judged it (`GameTests "[traps]"`). For R4, two players at one item on the duo; two players at one door,
-lever, bed or chair, or buying a merchant's last item (today a guest's purchase does not reach the host's merchant:
-[items](../features/items.md)). For R3
+a falling body are the struck player's own game's, while a hazard's, an explosion's or an object's dart's effect is
+as the host's game judged it: there `GameTests "[traps]"` (the hazard's flow and the dart's) and `UnitTests
+"[HitRules]"` (the world's hit on a player) hold today's opposite of R3. For R4, two players at one item on the
+duo; two players at one door, lever, bed or chair, or buying a merchant's last item (today a guest's purchase does
+not reach the host's merchant: [items](../features/items.md)). For R3
 (nothing taken back), single player as the measure of anything but loose objects (a swing's timing, a cast, a jump,
 a kill move); on any game with more than one guest; that what a player carries is never taken from it after it
 showed there; and the trials themselves fail now and then (`docs/bugs.md`, "Physics against vanilla": an object put

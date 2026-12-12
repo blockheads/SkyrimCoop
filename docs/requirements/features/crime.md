@@ -19,11 +19,14 @@ What the [general rules](../general/) and [the party](../party/) already say tha
 Only what this feature adds beyond the [general rules](../general/) and [the party](../party/).
 
 - **R1. A crime is judged by who saw the player who did it.** Its witnesses are the NPCs that have detected that
-  player ([stealth](stealth.md)), wherever the others stand. Unseen, nothing is charged and nobody reacts.
+  player ([stealth](stealth.md)), wherever the others stand. Unseen, nothing is charged and nobody reacts. Who saw
+  it is settled at the deed and stands through what follows (a warning, a chase, an arrest), also when the doer
+  hides or leaves: an NPC that sees another player afterwards is no witness to it.
 - **R2. Jail takes the whole party, and costs every player.** The costs are **new**: every player's stolen items go
   to the evidence chest and every player loses skill progress, as Skyrim's sentence does to its player, and a fine
-  paid takes every player's stolen items too, as Skyrim's fine takes its player's. Nobody escapes alone: the party
-  is kept together ([travel](travel.md) R1, R2), so an escape is the whole party's.
+  paid takes every player's stolen items too, as Skyrim's fine takes its player's. An item a quest holds is never
+  taken, as in Skyrim (E5; [the party's](../party/the-partys.md) R4). Nobody escapes alone: the party is kept
+  together ([travel](travel.md) R1, R2), so an escape is the whole party's.
 
 Checked by: the same on every game `GameTests "[world][ownership]"`, `"[world][crime]"`, `HostAuthorityTests
 "[crime]"`, on the duo `guest-trespass-state`, `guest-theft-bounty-message`; R1 `GameTests "[crime][witness]"`,
@@ -32,8 +35,8 @@ Checked by: the same on every game `GameTests "[world][ownership]"`, `"[world][c
 dialogue; the fine `GameTests "[party-aggro][crime]"`, on the duo `guest-guard-arrest-fine`,
 `guest-container-theft-and-fine`, where today the player who picks the line pays all of it; R2
 `GameTests "[travel][crime]"`, on the duo `guest-guard-arrest-jail`, `guest-ivarstead-jail-mouse`. Nothing checks an
-assault charged, or what a sentence costs each player or an escape (R2: today only the travel is shared, and the
-checks see only the party arriving and leaving).
+assault charged, a crime whose doer left before its witnesses reacted (R1), or what a sentence costs each player or
+an escape (R2: today only the travel is shared, and the checks see only the party arriving and leaving).
 
 ## Engine facts
 
