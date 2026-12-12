@@ -15,7 +15,9 @@ uint16_t MovingGroups::Take(uint16_t aOwn)
             ++m_users[it->second];
             return it->second;
         }
-    for (uint32_t i = 0; i <= kMovingLast - kMovingFirst; ++i)
+    if (InUse() == kMovingLast - kMovingFirst + 1)
+        return aOwn; // A full pool keeps native filters for new bodies.
+    for (;;)
     {
         const uint16_t cGroup = m_next;
         m_next = m_next == kMovingLast ? kMovingFirst : static_cast<uint16_t>(m_next + 1);
@@ -29,7 +31,6 @@ uint16_t MovingGroups::Take(uint16_t aOwn)
         }
         return cGroup;
     }
-    return aOwn; // every one in use: its own group, the engine's rules
 }
 
 void MovingGroups::Give(uint16_t aMoving)

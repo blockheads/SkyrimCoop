@@ -16,7 +16,7 @@ using namespace Coop::Tests;
 
 namespace
 {
-constexpr uint32_t lute = 0xd93fa, radiant = 0x25230;
+constexpr uint32_t lute = 0xd93fa, radiant = 0x25230, localNeeds = 0xfe000251;
 constexpr JournalNotice firstItem{lute, 15, 2}, nextItem{lute, 20, 7}, shown{lute, 20, 1, true};
 constexpr uint32_t arrival = 10;
 const ObservedStory enters{{arrival, StorySource::Arrival,
@@ -28,11 +28,12 @@ struct JournalGames
     FakeInventory a, b, c;
     FakeCopies hosts, guests;
     FakeHolders local{a}, remote{b};
-    FakeScripts scripts;
+    FakeScripts scripts, guestScripts{{{localNeeds, {"LocalNeeds", true}}}};
     FakeQuests home, away, late;
     Game host{world, ana, ana, first,
               {.inventory = a, .copies = &hosts, .holders = &local, .scripts = &scripts, .quests = &home}};
-    Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .holders = &remote, .quests = &away}};
+    Game guest{world, ben, ana, second,
+               {.inventory = b, .copies = &guests, .holders = &remote, .scripts = &guestScripts, .quests = &away}};
     Game observer{world, cy, ana, third, {.inventory = c, .quests = &late}};
     uint64_t now{1000};
     bool joined{};
@@ -235,18 +236,19 @@ TEST_CASE_METHOD(JournalGames, "Completion, failure, stop and reset preserve the
 TEST_CASE_METHOD(JournalGames, "One selected failed log entry issues no second completion and a personal quest stays local",
                  "[world][quests][req:party/the-partys:R1][req:general/once:R1]")
 {
-    guest.JournalInput()->Personal(radiant);
-    home.records[radiant].flags = 1;
+    REQUIRE_FALSE(guest.JournalInput()->Shared(localNeeds));
+    home.records[localNeeds] = {localNeeds, 1};
+    away.records[localNeeds] = {localNeeds};
     Frame();
     away.itemFails = true;
     home.records[lute] = {lute, 0x42, 20, {20}};
     host.JournalInput()->Notice(nextItem);
-    host.JournalInput()->Notice({radiant, 10, 1});
+    host.JournalInput()->Notice({localNeeds, 10, 1});
     Frame();
     CHECK(away.notices == std::vector{nextItem});
     CHECK(away.records[lute] == home.records[lute]);
     CHECK(away.status.empty());
-    CHECK(away.records[radiant].flags == 0);
+    CHECK(away.records.at(localNeeds).flags == 0);
 }
 
 TEST_CASE_METHOD(JournalGames, "Movement reaches the journal only while a shared role watches that form",
@@ -312,8 +314,8 @@ TEST_CASE_METHOD(JournalGames, "Stopping a transferred quest hides the saved tar
     host.JournalInput()->Changed(radiant);
     Frame();
     CHECK(input->Role(radiant, 4) == RoleAddress{0x1a678});
-    input->Personal(radiant);
-    CHECK_FALSE(input->Role(radiant, 4));
+    input->Show(localNeeds, {{4, RoleAddress{0x1a678}}}, false);
+    CHECK_FALSE(input->Role(localNeeds, 4));
     CHECK(away.records.at(radiant).roles == std::vector{original});
 }
 
@@ -777,7 +779,6 @@ TEST_CASE_METHOD(JournalGames, "A console stage on the guest's own werewolf ques
     home.records[beast] = {beast};
     away.records[beast] = {beast, kQuestRunning};
     const auto input = guest.JournalInput();
-    input->Personal(beast);
     Frame();
     REQUIRE_FALSE(guest.Objects().Inputs()->Console("SetStage", "setstage 2BA16 100", 0));
     REQUIRE(DecideStage(false, input->Shared(beast), false) == StageAction::Vanilla);

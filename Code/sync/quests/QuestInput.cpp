@@ -40,11 +40,9 @@ JournalChanges QuestInput::Drain()
 
 std::optional<RoleAddress> QuestInput::Role(uint32_t aQuest, uint32_t aSlot) const
 {
-    if (personalQuest && personalQuest(aQuest))
+    if (!Shared(aQuest))
         return {};
     const std::lock_guard lock(m_lock);
-    if (m_personal.contains(aQuest))
-        return {};
     if (m_stopped.contains(aQuest))
         return RoleAddress{};
     if (const auto* roles = Find(m_shown, aQuest))
@@ -74,18 +72,9 @@ void QuestInput::Show(uint32_t aQuest, ShownRoles aRoles, bool aStopped)
         m_shown[aQuest].swap(aRoles);
 }
 
-void QuestInput::Personal(uint32_t aQuest)
-{
-    const std::lock_guard lock(m_lock);
-    m_personal.insert(aQuest);
-}
-
 bool QuestInput::Shared(uint32_t aQuest) const
 {
-    if (personalQuest && personalQuest(aQuest))
-        return false;
-    const std::lock_guard lock(m_lock);
-    return !m_personal.contains(aQuest);
+    return !personalQuest || !personalQuest(aQuest);
 }
 
 void QuestInput::LocalHandle(uint32_t aHandle)

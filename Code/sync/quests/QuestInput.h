@@ -35,7 +35,6 @@ class QuestInput
     void Show(uint32_t aQuest, ShownRoles aRoles, bool aStopped);
 
     // The script owner identifies a personal system quest. An event on an alias alone proves nothing.
-    void Personal(uint32_t aQuest);
     [[nodiscard]] bool Shared(uint32_t aQuest) const;
     void LocalHandle(uint32_t aHandle);
     void Raised(uint32_t aId, const ScriptMember& aPlayer);
@@ -47,7 +46,7 @@ class QuestInput
     // Leaf lock. Only copy facts under it, never call the engine, a port or another inbox.
     mutable std::mutex m_lock;
     std::map<uint32_t, ShownRoles> m_shown;
-    std::set<uint32_t> m_personal, m_stopped;
+    std::set<uint32_t> m_stopped;
     JournalChanges m_changes;
     uint32_t m_localHandle{};
     PartyLocations m_locations;
