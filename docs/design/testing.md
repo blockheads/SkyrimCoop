@@ -15,7 +15,7 @@ Run `scripts/check.sh --rewrite` from the checkout. It builds and runs the four 
 and UBSan on Linux, cross-compiles the active Windows plugin and hot reload loader, checks the layer and
 copy boundaries, and runs clang-tidy and the AST checks on both builds. It never starts Skyrim.
 The [requirement check](../../scripts/check_game_requirements.py) asks the built GameTests binary for its tags
-and test names. Give a gameplay case a tag such as `[req:features/physics:R2]`. Use `[infrastructure]` for
+and test names. See `build/check/game-requirements.log` for the count. Give a gameplay case a tag such as `[req:features/physics:R2]`. Use `[infrastructure]` for
 harness or lifetime checks that make no gameplay assertion. A link identifies the rule exercised. Full coverage still needs review.
 Use `scripts/check.sh --rewrite --no-dll` for a machine without the Windows toolchain. The full integration
 gate still includes unported UI, harness and peer checks.
@@ -31,7 +31,7 @@ build/sanitize/linux/x86_64/debug/GameTests
 
 The [party fixture](../../Code/tests/fake/Party.h) passes encoded bytes between production game instances.
 It supplies the connection identity, controls delivery and advances both games. The live Steam connection,
-the plugin callbacks, and the actual quest stage after a transfer still require integration checks.
+callbacks beyond the placed pickup path, and the actual quest stage after a transfer still require integration checks.
 The cases moved from `Code/sync/` to `Code/tests/unit/` remain acceptance material until their features
 return. Check the source lists in [UnitTests](../../Code/tests/client/xmake.lua),
 [HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) and [GameTests](../../Code/tests/games/xmake.lua)
@@ -49,10 +49,11 @@ two competing guests, release and regrab, late arrival, load replacement and dis
 [stack cases](../../Code/tests/games/stack_pickup_flows.cpp) cover numbered stacks, different placed rolls,
 an inventory reader and scripts that change or consume a pickup.
 
-The 2026-12-12 check used two fresh Steam 1.7.104 games with the same plugin order and the harness
-from `6c3937c6c`. Both reported a heartbeat and a loaded world. The [scenario](../../scripts/coop_harness/scenarios/pickup.py)
-connected them once, then activated three placed references in order. Both games lost each reference and
-both reported the expected inventory counts.
+On 2026-12-12 the [scenario](../../scripts/coop_harness/scenarios/pickup.py) passed on the original harness
+at `6c3937c6c` and again after the cleanup at `2e6bea602`. Each run started two fresh Steam 1.7.104 games
+with the same plugin order. Both reported a heartbeat and a loaded world. The harness connected them
+once per run and activated three placed references in order. Both games lost each reference and read back
+the same counts on both runs.
 
 | Taker | Fort Greenwall reference | Host before → after | Guest before → after |
 |---|---|---|---|
