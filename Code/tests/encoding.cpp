@@ -4,6 +4,7 @@
 #include <memory>
 #include <queue>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -18,6 +19,7 @@
 
 #include <catch2/catch.hpp>
 
+#include <Messages/AdmissionMessages.h>
 #include <Messages/TravelMessages.h>
 #include <Messages/ItemMessages.h>
 #include <Wire/RequestMessageFactory.h>
@@ -386,6 +388,63 @@ TEST_CASE("Packets", "[encoding.packets]")
         CHECK(received.Position == move.Position);
         INFO(writer.Size() << " bytes");
         CHECK(writer.Size() <= 65); // with the bodies layer and GraphsStepPhysics (a byte)
+    }
+}
+
+TEST_CASE("Admission records start with the shared protocol before a game session exists", "[encoding.admission]")
+{
+    using namespace std::string_literals;
+    const auto check = []<class T>(const T& aSent, std::string_view aGolden) {
+        CHECK(Wire::ToBytes(aSent) == aGolden);
+        Wire::Buffer::Reader reader(aGolden);
+        T received;
+        Wire::Read(reader, received);
+        REQUIRE_FALSE(reader.Failed());
+        CHECK(reader.BitsLeft() < 8);
+        CHECK(received == aSent);
+        CHECK_FALSE(Wire::FromBytes(aGolden.substr(0, aGolden.size() - 1), received));
+    };
+
+    const Coop::WorldId world{42};
+    const Coop::StoryId story{77};
+    const Coop::CharacterLabel label{Coop::CharacterId{300}, "Ria", 7};
+    SECTION("Hello owns the build, packed Skyrim and SKSE versions and full and light plugin slots")
+    {
+        const Mods plugins{{{"Skyrim.esm", 0, false}, {"Light.esl", 0x123, true}}};
+        const Payloads::Hello hello{.install = {"sky", {0x01070680, 0x02030010}, plugins}};
+        check(hello, "\x0d\x03sky\x80\x8d\x9c\x08\x90\x80\x8c\x10"
+                     "\x02\0\0\x80\x02Skyrim.esm\x23\x01\x13\0Light.esl"s);
+        CHECK(&hello.install.View().plugins == &hello.install.plugins);
+    }
+
+    SECTION("A saved choice sends only the offer and label. An import adds its story, bag and sheet")
+    {
+        Payloads::Choice choice{.selection = {world, label, {}}};
+        check(choice, "\x0d\x2a\xac\x02\x03Ria\x07\0"s);
+
+        auto& carried = choice.selection.carried.emplace();
+        carried.from = Coop::StoryId{12};
+        carried.bag[Coop::StackKey{Coop::kGold}] = 20;
+        carried.sheet.name = label.name;
+        carried.sheet.level = label.level;
+        carried.sheet.base = "x\0y"s;
+        carried.sheet.threshold = 1;
+        carried.sheet.perkPoints = 2;
+        carried.sheet.personal.training = 5;
+        carried.sheet.personal.firstPerson = true;
+        carried.sheet.personal.voice = 3;
+        const std::string emptySkills(18 * 13, '\0');
+        const std::string emptyKnowledgeAndEffects(23, '\0');
+        check(choice, "\x0d\x2a\xac\x02\x03Ria\x07\x19\x02\x1e\0\0\0\x14\x03Ria\x07\x03x\0y"
+                      "\0\0\0\x48\x42\0\0\0\0\0\0\x80\x3f"s +
+                          emptySkills + "\x02" + emptyKnowledgeAndEffects + "\x05\x01\0\x06\0"s);
+    }
+
+    SECTION("An answer offers labels, assigns a seat or gives the refusal reason")
+    {
+        check(Payloads::Answer{.catalogue = {world, story, {label}}}, "\x0d\x2a\x4d\x01\xac\x02\x03Ria\x07\0\0"s);
+        check(Payloads::Answer{.catalogue = {world, story, {}}, .seat = Coop::PlayerId{3}}, "\x0d\x2a\x4d\0\x03\0"s);
+        check(Payloads::Answer{.reason = "Mismatch"}, "\x0d\0\0\0\0\x08Mismatch"s);
     }
 }
 
