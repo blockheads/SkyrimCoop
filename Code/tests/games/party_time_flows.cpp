@@ -289,6 +289,7 @@ TEST_CASE_METHOD(ClockGames, "A guest sleeps even when the host cannot show the 
     Settle();
     CHECK(home.advances == 4);
     CHECK(away.elapsed == 3600);
+    CHECK(away.followedHours == std::vector<float>{22.75f, 23.f, 23.25f, 23.5f});
     CHECK(away.local.calendar == home.local.calendar);
     now += 1000;
     SECTION("Completion")
@@ -296,6 +297,8 @@ TEST_CASE_METHOD(ClockGames, "A guest sleeps even when the host cannot show the 
         Settle();
         CHECK(home.advances == 8);
         CHECK(away.elapsed == 7200);
+        CHECK(away.followedHours == std::vector<float>{22.75f, 23.f, 23.25f, 23.5f, 23.75f, 24.f, .25f, .5f});
+        CHECK(away.local.calendar == home.local.calendar);
         CHECK(away.interrupted == 0);
     }
     SECTION("Guest cancels on the next tick")

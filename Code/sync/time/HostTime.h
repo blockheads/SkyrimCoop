@@ -23,7 +23,7 @@ class HostTime
   private:
     void Rates();
     void Request(PlayerId aSender, const RestInput& aRequest);
-    void Countdown(RestState& rest, TimePort& aPort, const TimeModel& aCalendar, uint64_t aNow);
+    void Countdown(RestState& rest, std::optional<RestCounter> aCounter, const TimeModel& aCalendar, uint64_t aNow);
     void Weather(TimePort& aPort, const SkyView& aSky);
     PlayerId m_host;
     HostOutput m_out;

@@ -118,25 +118,16 @@ void HostTime::Request(PlayerId aSender, const RestInput& aRequest)
     }
 }
 
-void HostTime::Countdown(RestState& rest, TimePort& aPort, const TimeModel& aCalendar, uint64_t aNow)
+void HostTime::Countdown(RestState& rest, std::optional<RestCounter> aCounter, const TimeModel& aCalendar, uint64_t aNow)
 {
     if (!m_opened)
         m_since = aNow;
     const auto before = rest.remaining;
-    if (rest.phase == RestPhase::Running)
+    if (aCounter && aCounter->remaining < before)
     {
-        // Sample even on an interrupt. The driver may have run another native step this frame.
-        if (const auto counter = aPort.Remaining())
-        {
-            const auto left =
-                DriveRest(*counter, aNow, m_nextStep, m_interrupted) ? aPort.StepRest() : counter->remaining;
-            if (left < before)
-            {
-                rest.remaining = left;
-                m_nextStep = NextStepAt(aNow, before, left);
-                m_since = aNow;
-            }
-        }
+        rest.remaining = aCounter->remaining;
+        m_nextStep = NextStepAt(aNow, before, rest.remaining);
+        m_since = aNow;
     }
     const auto phase = NextRest(m_players, rest, aNow - std::min(m_since, aNow), m_interrupted);
     if (phase == RestPhase::Running && rest.phase == RestPhase::Opening)
@@ -184,12 +175,17 @@ void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
 {
     if (m_weather)
         aPort.ForceWeather(std::exchange(m_weather, 0));
+    // A movie may have stepped even on an interrupt. Only the movie-free host needs a step here.
+    auto counter = m_rest && m_rest->phase == RestPhase::Running ? aPort.Remaining() : std::nullopt;
+    if (counter && DriveRest(*counter, aNow, m_nextStep, m_interrupted))
+        counter->remaining = aPort.StepRest();
+    // 40485 also advances the calendar. Publish both values from the same completed step.
     auto local = aPort.ReadTime();
     Weather(aPort, local.sky);
     if (!local.calendar || !ValidClock(*local.calendar))
         return;
     if (m_rest)
-        return Countdown(*m_rest, aPort, *local.calendar, aNow);
+        return Countdown(*m_rest, counter, *local.calendar, aNow);
     if ((!m_trips.empty() || m_minutes) && local.calendar->TimeScale > 0)
     {
         for (const float hours : m_trips)

@@ -1,6 +1,7 @@
 #pragma once
 #include <catch2/catch.hpp>
 #include <time/TimePort.h>
+#include <vector>
 
 namespace Coop::Tests
 {
@@ -8,6 +9,7 @@ struct FakeTime final : TimePort
 {
     LocalTime local{TimeModel{20, 22.5f, 201, 11, 31, 83}, {11, 101}};
     std::map<uint32_t, uint32_t> regions;
+    std::vector<float> followedHours;
     float limit{1};
     uint32_t held{}, remaining{}, elapsed{};
     bool open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{}, manual{};
@@ -117,6 +119,7 @@ struct FakeTime final : TimePort
     {
         REQUIRE_FALSE(driver);
         REQUIRE(aRemaining < remaining);
+        followedHours.push_back(local.calendar->Time);
         elapsed += remaining - aRemaining;
         remaining = aRemaining;
     }
