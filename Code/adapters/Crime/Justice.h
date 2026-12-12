@@ -57,7 +57,7 @@ class Justice final : public CrimePort
     bool LockCrime(void* apMenu, Engine::SignatureOf<51981>* apReal) const;
     static TESObjectREFR* Warned(TESObjectREFR* apPassed, bool aStart);
     static const NiPoint3* Turn(const NiPoint3* apPoint);
-    static bool Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost);
+    static bool Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost, const void* apCaller);
     bool Sentence(int32_t aBounty) const;
     bool Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_t aFlags,
                 Engine::SignatureOf<37534>* apReal) const;

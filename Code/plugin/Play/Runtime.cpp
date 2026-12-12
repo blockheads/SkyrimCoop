@@ -158,7 +158,6 @@ void ConnectScripts()
 void ConnectDialogue()
 {
     static constexpr Hooks::DialogueCallbacks callbacks{
-        .countGold = [](auto... args) { return s_dialogue.CountGold(args...); },
         .activate =
             [](TESObjectREFR* apTarget, TESObjectREFR* apUser) {
                 return CanAct() && (s_death.Activated(apTarget, apUser) || s_dialogue.Activate(apTarget, apUser));
@@ -308,11 +307,6 @@ bool ChoosePackage(Actor* apActor)
 }
 
 } // namespace
-
-bool PayFine(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aGold, const void* apCaller)
-{
-    return s_scripts.Fine(apPayer, apTarget, aGold, apCaller);
-}
 
 std::shared_ptr<GameInput> ActionInput()
 {

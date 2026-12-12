@@ -23,7 +23,8 @@ class ScriptCallbacks
         return m_revision.load();
     }
     [[nodiscard]] std::optional<ScriptCause> Event(ScriptEvent aEvent, std::optional<ScriptCause> aParent);
-    void Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf, std::span<const uint32_t> aArguments);
+    void Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf,
+               std::span<const uint32_t> aArguments);
     void Start(uintptr_t aQuery, uintptr_t aStack);
     void End(uintptr_t aStack);
     [[nodiscard]] std::optional<ScriptCause> Stack(uintptr_t aStack) const;
@@ -33,8 +34,7 @@ class ScriptCallbacks
     void Registered(uint64_t aHandle, std::string_view aName, const ScriptCause& aCause);
     void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
     [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
-    void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, bool aFine = false,
-                 WatchedItem aWatch = {});
+    void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch = {});
     void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
     [[nodiscard]] std::vector<ScriptAction> Drain();
 

@@ -199,6 +199,7 @@ HitResult Combat::Apply(const Strike& hit, uint64_t aNow, bool aProvoke)
     const auto result = m_pPort->Apply(hit, reaction);
     if (result == HitResult::Applied && reaction == HitReaction::Anger)
     {
+        m_pardoned.erase(hit.victim.actor);
         auto& enemy = m_enemies[hit.victim.actor];
         enemy.npc = hit.victim;
         enemy.hostile = true;

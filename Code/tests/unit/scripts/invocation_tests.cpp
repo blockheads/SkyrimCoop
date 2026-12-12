@@ -1,9 +1,9 @@
 #include <array>
 #include <catch2/catch.hpp>
 #include <scripts/DirectTypes.h>
-#include <scripts/rules/Orders.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Invocation.h>
+#include <scripts/rules/Orders.h>
 
 using namespace Coop;
 
@@ -168,9 +168,9 @@ TEST_CASE("Only the host VM orders a script action for a matching life",
           "[scripts][req:party/party-payment:R4][req:features/dialogue:R5]")
 {
     const ActorFacts player{second, guest, true, true}, target{npc, host, false, true};
-    ScriptAction request{ScriptOp::Fine, guest, second, {}, kGold, 22};
+    ScriptAction request{ScriptOp::Price, guest, second, {}, kGold, 22};
     CHECK_FALSE(DecideScriptOrder(host, guest, request, player, target).charge);
-    CHECK(DecideScriptOrder(host, host, request, player, target).charge == Operation::Fine);
+    CHECK(DecideScriptOrder(host, host, request, player, target).charge == Operation::WorldScript);
     request = {ScriptOp::Training, guest, second, npc};
     CHECK_FALSE(DecideScriptOrder(host, guest, request, player, target).menu);
     CHECK(DecideScriptOrder(host, host, request, player, target).menu == ScriptMenu{ScriptOp::Training, second, npc});
@@ -178,8 +178,7 @@ TEST_CASE("Only the host VM orders a script action for a matching life",
     CHECK_FALSE(DecideScriptOrder(host, host, request, player, target).menu);
 }
 
-TEST_CASE("Only a matched filter on the calling quest groups a player's goods",
-          "[scripts][req:party/party-payment:R5]")
+TEST_CASE("Only a matched filter on the calling quest groups a player's goods", "[scripts][req:party/party-payment:R5]")
 {
     auto view = Party();
     auto amounts = std::make_shared<ScriptBalances>(*view.balances);

@@ -17,7 +17,9 @@ class Dispatch final : public ScriptPort
 {
   public:
     using Input = std::shared_ptr<ScriptGate> (*)();
-    Dispatch(ActorCopies& aActors, Input aInput) : m_actors(aActors), m_input(aInput) {}
+    Dispatch(ActorCopies& aActors, Input aInput) : m_actors(aActors), m_input(aInput)
+    {
+    }
     void Initialize();
     [[nodiscard]] uint32_t Handle(const ActorKey& aCopy) override;
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override;
@@ -34,8 +36,8 @@ class Dispatch final : public ScriptPort
     bool Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::SignatureOf<53954>* apReal);
     BSScript::Variable* CastSpell(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
                                   Engine::SignatureOf<55744>* apReal);
-    BSScript::Variable* Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult, Engine::SignatureOf<56098>* apReal);
-    bool Fine(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCount, const void* apCaller);
+    BSScript::Variable* Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
+                               Engine::SignatureOf<56098>* apReal);
     bool Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);
 
   private:
@@ -45,6 +47,5 @@ class Dispatch final : public ScriptPort
     ActorCopies& m_actors;
     Input m_input;
     uintptr_t m_skse{}, m_skseEnd{};
-    const void* m_fineReturn{};
 };
 } // namespace Coop::Native

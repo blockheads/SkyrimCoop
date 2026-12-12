@@ -1,7 +1,9 @@
 #include <Crime.h>
 #include <Forms/TESFaction.h>
+#include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <TES.h>
+#include <VersionDb.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Crime/Justice.h>
 
@@ -73,9 +75,14 @@ FinePaid Justice::StopFighting(TESFaction* apFaction) const
     return result;
 }
 
-bool Justice::Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost)
+bool Justice::Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost, const void* apCaller)
 {
     if (!s_price || apTo || apFrom != PlayerCharacter::Get())
+        return false;
+    // Other native payments can nest inside a fine. Only the verified call in PayFine settles this one.
+    static const VersionDbPtr<uint8_t> fine(40659);
+    const auto* start = fine.Get();
+    if (!SkyrimRuntime::FinePaymentReturn || !start || apCaller != start + SkyrimRuntime::FinePaymentReturn)
         return false;
     *s_price = aCost;
     s_price = nullptr;

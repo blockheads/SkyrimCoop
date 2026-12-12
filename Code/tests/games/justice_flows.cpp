@@ -124,7 +124,9 @@ TEST_CASE("A guest's guard line spends the combined purse once and sends all sto
     home.law.Report(11);
     home.menu.onSay = [&](const LineCause& aCause) {
         REQUIRE(aCause.player == ben);
-        REQUIRE(home.menu.gold == 11);
+        const auto view = games.host.ScriptInput()->View();
+        REQUIRE(view->balances);
+        REQUIRE(view->balances->gold == 11);
         home.law.input->Paid({11, {guard}});
         // 16120 moved the host list synchronously. The host native event is the only debit for it.
         home.items.bag.erase(item);

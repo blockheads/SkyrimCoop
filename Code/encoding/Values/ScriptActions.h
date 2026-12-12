@@ -5,7 +5,11 @@ namespace Coop
 {
 enum class ScriptOp : uint8_t
 {
-    Price, Personal, Fine, Barter, Inventory, Training
+    Price,
+    Personal,
+    Barter,
+    Inventory,
+    Training
 };
 
 // Populated only after the calling quest's live player alias matched this item.

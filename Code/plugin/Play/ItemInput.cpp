@@ -97,7 +97,7 @@ bool Barter(const FxDelegateArgs& aArgs)
 uintptr_t Payment(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aCost, const void* apCaller,
                   Hooks::PayGold aPay)
 {
-    if (PayFine(apPayer, apTarget, aCost, apCaller))
+    if (Native::Justice::Payment(apPayer, apTarget, aCost, apCaller))
         return 0;
     const auto input = ActionInput();
     const auto bill = input ? Native::TrainingCharge(apPayer, apTarget, apCaller) : std::nullopt;

@@ -100,7 +100,8 @@ TEST_CASE_METHOD(ScriptGames, "Travel blocks new script work and a replaced inpu
     CHECK_FALSE(input.ActiveScripts());
 }
 
-TEST_CASE_METHOD(ScriptGames, "A guest lever pull survives a wait and a chained activation while a host event interleaves",
+TEST_CASE_METHOD(ScriptGames,
+                 "A guest lever pull survives a wait and a chained activation while a host event interleaves",
                  "[scripts][req:party/who-the-player-is:R1][req:party/who-the-player-is:R2]")
 {
     const auto copy = homeActors.actors.at(second.actor).key.form;
@@ -161,7 +162,7 @@ TEST_CASE_METHOD(ScriptGames, "The dialogue payer survives a timer and a queued 
     CHECK(thirdBag.bag[goldStack] == 1);
     CHECK(DirectTest{48, true}.Judge(*vm->View(), cause).value == 2.f);
     // Skyrim asks for more than the remaining balance. Do not run another affordability check.
-    vm->Removed(cause, kGold, 99, true);
+    vm->Removed(cause, kGold, 99);
     Frames();
     CHECK(awayBag.bag[goldStack] == 0);
     CHECK(thirdBag.bag[goldStack] == 0);
@@ -252,7 +253,7 @@ TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collecti
     Frames();
     const auto job = vm->Run(5, 11);
     REQUIRE(job);
-    vm->Removed(job->cause, plant, 9, false, job->watch);
+    vm->Removed(job->cause, plant, 9, job->watch);
     Frames();
     CHECK(homeBag.bag[stack] == 2);
     CHECK(awayBag.bag[stack] == 1);

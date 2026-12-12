@@ -147,12 +147,6 @@ void Dispatch::Initialize()
         const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(m_skse + static_cast<uintptr_t>(dos->e_lfanew));
         m_skseEnd = m_skse + nt->OptionalHeader.SizeOfImage;
     }
-    if constexpr (SkyrimRuntime::FinePaymentReturn)
-    {
-        const VersionDbPtr<uint8_t> fine(40659);
-        if (const auto* start = fine.Get())
-            m_fineReturn = start + SkyrimRuntime::FinePaymentReturn;
-    }
 }
 
 std::shared_ptr<ScriptCallbacks> Dispatch::Active() const
@@ -277,7 +271,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto name = Text(apFunction->GetName());
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
     NativeCall call{Text(apFunction->GetObjectTypeName()), name, self, Form(frame.Argument(0)),
-                          HandleOf(frame.Argument(3)) != 0};
+                    HandleOf(frame.Argument(3)) != 0};
     if (const auto* first = frame.Argument(0); first && first->type == BSScript::Variable::kString && first->data.s)
         call.value = first->data.s;
     const auto caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
@@ -423,21 +417,9 @@ BSScript::Variable* Dispatch::Remove(RemoveItemFunctor* apJob, BSScript::Variabl
     const ScopedSet<const Invocation*> scope(s_active, &removing);
     if (!delayed->debit)
         return apReal(apJob, apResult);
-    calls->Removed(delayed->cause, ItemId{apJob->item}, apJob->count, false, delayed->watch);
+    calls->Removed(delayed->cause, ItemId{apJob->item}, apJob->count, delayed->watch);
     // The return buffer is uninitialized. Skyrim still resumes its waiting stack once.
     return new (apResult) BSScript::Variable();
 }
 
-bool Dispatch::Fine(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCount, const void* apCaller)
-{
-    if (!m_fineReturn || apCaller != m_fineReturn || apTo || apFrom != PlayerCharacter::Get())
-        return false;
-    const auto calls = Active();
-    if (!calls)
-        return false;
-    const auto view = calls->View();
-    if (view->local == view->host)
-        calls->Removed(Parent(*calls).value_or(ScriptCause{view->world}), kGold, aCount, true);
-    return true;
-}
 } // namespace Coop::Native
