@@ -8,7 +8,7 @@
 #include <Forms/TESIdleForm.h>
 #include <Havok/BShkbAnimationGraph.h>
 #include <Havok/Ragdoll.h>
-#include <Intercepts/Graphs.h>
+#include <Intercepts/Observers.h>
 #include <NetImmerse/NiNode.h>
 #include <TestHarness/Play/BodyParts.h>
 #include <TestHarness/Play/ControlFixture.h>
@@ -286,7 +286,7 @@ void SampleActor(Log& aLog, Actor& aActor, Watch& aWatch)
 
 Json Finish()
 {
-    Hooks::SetGraphObserver(nullptr);
+    Hooks::g_eventObserver.store(nullptr);
     Coop::Native::g_actionObserver.store(nullptr);
     const auto log = s_log.exchange(nullptr);
     for (auto& [form, watch] : s_recorder.watched)
@@ -364,7 +364,7 @@ Json Trace(const Json& aRequest)
     {
         log = std::make_shared<Log>();
         s_log.store(log);
-        Hooks::SetGraphObserver(&Input);
+        Hooks::g_eventObserver.store(&Input);
         Coop::Native::g_actionObserver.store(&Action);
     }
     auto previous = log->Take();

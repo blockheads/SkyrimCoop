@@ -1,5 +1,5 @@
 #include <Havok/SwingCast.h>
-#include <Intercepts/Combat.h>
+#include <Intercepts/Observers.h>
 #include <PlayerCharacter.h>
 #include <TES.h>
 #include <TestHarness/Play/ControlStage.h>
@@ -71,11 +71,11 @@ void WatchSwings(bool aActive)
     if (aActive)
     {
         s_watch.store(std::make_shared<Watch>());
-        Hooks::SetSwingObserver(&Observed);
+        Hooks::g_swingObserver.store(&Observed);
     }
     else
     {
-        Hooks::SetSwingObserver(nullptr);
+        Hooks::g_swingObserver.store(nullptr);
         s_watch.store(nullptr);
     }
 }

@@ -4,7 +4,7 @@
 #include <Hooks/Detour.h>
 #include <Intercepts/Graphs.h>
 #if COOP_TEST_HARNESS
-#include <atomic>
+#include <Intercepts/Observers.h>
 #endif
 
 namespace Hooks
@@ -12,9 +12,6 @@ namespace Hooks
 namespace
 {
 GraphCallbacks s_callbacks{};
-#if COOP_TEST_HARNESS
-std::atomic<GraphObserver> s_observer{};
-#endif
 
 struct GraphUpdate : Detour<63587>
 {
@@ -84,7 +81,7 @@ struct GraphSendEvent : Detour<63591>
     {
         const bool taken = Real(apGraph, apEvent);
 #if COOP_TEST_HARNESS
-        if (const auto observe = s_observer.load())
+        if (const auto observe = g_eventObserver.load())
             observe(apGraph, apEvent, taken);
 #endif
         return taken;
@@ -190,13 +187,6 @@ uint64_t GeneratePose(BShkbAnimationGraph* apGraph, char aQueued)
 {
     return GraphGenerate::Plain(apGraph, aQueued);
 }
-
-#if COOP_TEST_HARNESS
-void SetGraphObserver(GraphObserver aObserver)
-{
-    s_observer.store(aObserver);
-}
-#endif
 
 void SetGraphCallbacks(GraphCallbacks aCallbacks)
 {

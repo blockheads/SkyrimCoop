@@ -20,15 +20,4 @@ struct QuestCallbacks
 
 void SetQuestCallbacks(QuestCallbacks aCallbacks);
 void WatchQuests(bool aOn);
-
-#if COOP_TEST_HARNESS
-struct QuestTrace
-{
-    void (*target)(uint32_t, uint32_t, uint32_t);
-    void (*fragment)(uint32_t);
-    void (*stage)(uint32_t, bool);
-    void (*visit)(const BGSStoryEvent&, bool);
-};
-void SetQuestTrace(const QuestTrace* apTrace);
-#endif
 } // namespace Hooks

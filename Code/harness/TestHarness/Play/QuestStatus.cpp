@@ -1,5 +1,5 @@
 #include <Events.h>
-#include <Intercepts/Quests.h>
+#include <Intercepts/Observers.h>
 #include <Play/Inputs.h>
 #include <Play/Runtime.h>
 #include <PlayerCharacter.h>
@@ -93,7 +93,7 @@ constexpr Hooks::QuestTrace s_trace{&Target, &Fragment, &Stage, &Visit};
 
 void StopQuestStatus()
 {
-    Hooks::SetQuestTrace(nullptr);
+    Hooks::g_questObserver.store(nullptr);
     if (s_events)
         s_events->eventProcessedEvent.UnRegisterSink(&s_processed);
     s_events = nullptr;
@@ -125,7 +125,7 @@ Json QuestStatus(const Json& aRequest)
         }
         s_events = events;
         s_events->eventProcessedEvent.RegisterSink(&s_processed);
-        Hooks::SetQuestTrace(&s_trace);
+        Hooks::g_questObserver.store(&s_trace);
     }
     Json objectives = Json::array(), roles = Json::array(), history = Json::array(), arrivals = Json::array();
     for (const auto& objective : record->objectives)

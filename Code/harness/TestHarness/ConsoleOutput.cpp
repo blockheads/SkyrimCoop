@@ -4,6 +4,8 @@
 #include <Interface/ConsoleLog.h>
 #include <TESObjectREFR.h>
 
+#include <Hooks/Initializer.h>
+#include <Intercepts/Observers.h>
 #include <Intercepts/TestConsole.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -27,7 +29,8 @@ struct Ticket
 std::deque<Ticket> s_waiting;
 std::map<uint64_t, std::vector<std::string>> s_ran;
 uint64_t s_next = 1;
-thread_local bool t_running{};
+Hooks::ConsoleLine s_compile{};
+thread_local unsigned t_queueDepth{};
 thread_local Ticket* t_pCurrent = nullptr;
 
 void Printed(ConsoleLog* apThis)
@@ -39,25 +42,31 @@ void Printed(ConsoleLog* apThis)
         t_pCurrent->Output.push_back(std::move(line));
 }
 
-void RunQueue(void (*apReal)())
+void Queue(bool aEntering)
 {
-    const ScopedSet capture(t_running, true);
-    apReal();
+    if (aEntering)
+        ++t_queueDepth;
+    else
+        --t_queueDepth;
 }
 
 // Each queued line runs here; the first waiting ticket with its text takes what it prints.
 void RunLine(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apTarget,
              Engine::SignatureOf<441582>* apReal)
 {
+    const auto run = [&](void* apSelected) {
+        if (s_compile)
+            s_compile(apThis, apCompiler, aCompilerName, apSelected, apReal);
+        else
+            apReal(apThis, apCompiler, aCompilerName, apSelected);
+    };
     const char* pText = apThis->text ? apThis->text : "";
-    const auto cTicket = t_running ? std::ranges::find_if(s_waiting,
-                                                          [pText](const Ticket& acTicket) {
-                                                              return _stricmp(acTicket.Line.c_str(), pText) == 0;
-                                                          })
-                                   : s_waiting.end();
+    const auto cTicket = t_queueDepth ? std::ranges::find_if(s_waiting, [pText](const Ticket& acTicket) {
+        return _stricmp(acTicket.Line.c_str(), pText) == 0;
+    }) : s_waiting.end();
     if (cTicket == s_waiting.end())
     {
-        apReal(apThis, apCompiler, aCompilerName, apTarget);
+        run(apTarget);
         return;
     }
     Ticket ticket = std::move(*cTicket);
@@ -70,7 +79,7 @@ void RunLine(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apT
     else
     {
         const ScopedSet<Ticket*> cCurrent(t_pCurrent, &ticket);
-        apReal(apThis, apCompiler, aCompilerName, pTarget);
+        run(pTarget);
     }
     if (!ticket.Output.empty())
         spdlog::info("Console '{}' printed: {}", ticket.Line,
@@ -79,11 +88,16 @@ void RunLine(Script* apThis, void* apCompiler, uint32_t aCompilerName, void* apT
     while (s_ran.size() > 256)
         s_ran.erase(s_ran.begin());
 }
+
+// After Runtime::ConnectHooks, before hook commit. Selected targets must still
+// go through the production compiler callback, including its object tracking.
+Hooks::Initializer s_capture([] { s_compile = Hooks::SetConsoleLine(&RunLine); });
 } // namespace
 
 void Connect()
 {
-    Hooks::SetConsoleCapture({&Printed, &RunQueue, &RunLine});
+    static constexpr Hooks::ConsoleTrace trace{&Printed, &Queue};
+    Hooks::g_consoleObserver.store(&trace);
 }
 
 uint64_t Expect(const std::string& acLine, uint32_t aTargetFormId)

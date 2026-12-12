@@ -7,6 +7,8 @@
 #include <Functions/Core.h>
 #include <Havok/bhkCharacterController.h>
 #include <Havok/bhkCollision.h>
+#include <Hooks/Initializer.h>
+#include <Intercepts/Observers.h>
 #include <Intercepts/Ui.h>
 #include <Misc/MiddleProcess.h>
 #include <NetImmerse/NiCamera.h>
@@ -82,6 +84,24 @@ bool DevicePolling()
     const auto* flag = std::getenv("SKYRIMCOOP_IGNORE_DEVICES");
     return !flag || !*flag || std::string_view(flag) == "0";
 }
+
+// ConnectHooks has registered the UI, and no hook can run until commit. Keep
+// every callback including the UI's own input policy when using real devices.
+bool (*s_pollDevices)(){};
+bool PollDevices()
+{
+    static const bool enabled = DevicePolling();
+    if (!enabled && Hooks::g_inputObserver.load())
+        return false;
+    return !s_pollDevices || s_pollDevices();
+}
+
+Hooks::Initializer s_devices([] {
+    auto ui = Hooks::SetUiCallbacks({});
+    s_pollDevices = ui.pollDevices;
+    ui.pollDevices = &PollDevices;
+    Hooks::SetUiCallbacks(ui);
+});
 
 bool GraphFlag(Actor& aActor, const char* apName)
 {
@@ -174,8 +194,7 @@ bool MoveMouse(int32_t aX, int32_t aY)
 void WatchDevices(bool aActive)
 {
     // Manual input on the Windows duo is opt-in. Injected commands go straight to SendEvent.
-    static const Hooks::InputProbe probe{DevicePolling(), &InputSent};
-    Hooks::SetInputProbe(aActive ? &probe : nullptr);
+    Hooks::g_inputObserver.store(aActive ? &InputSent : nullptr);
 }
 
 void PollButtons()

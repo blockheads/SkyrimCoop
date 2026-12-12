@@ -7,10 +7,12 @@
 #include <Hooks/Detour.h>
 #include <Intercepts/Quests.h>
 #include <RuntimeVersion.h>
-#include <atomic>
 #include <iterator>
 #include <spdlog/spdlog.h>
 #include <utility>
+#if COOP_TEST_HARNESS
+#include <Intercepts/Observers.h>
+#endif
 
 namespace Hooks
 {
@@ -152,35 +154,24 @@ struct EnsureStarted : Detour<25003>
     }
 };
 
-#if COOP_TEST_HARNESS
-std::atomic<const QuestTrace*> s_trace;
-
 struct FindFragment : Detour<53429>
 {
     static bool Hook(void* apMap, uint32_t aQuest, uint32_t aStage, uint32_t aItem, void* apScript, void* apFunction)
     {
         const bool found = Real(apMap, aQuest, aStage, aItem, apScript, apFunction);
-        if (const auto* trace = s_trace.load(); trace && found)
-            trace->fragment(aQuest);
+#if COOP_TEST_HARNESS
+        if (const auto* observe = g_questObserver.load(); observe && found)
+            observe->fragment(aQuest);
+#endif
         return found;
     }
 };
-#endif
 
 // A plugin can wrap any one of these calls independently. Keep its target per site and let
 // the original read finish before substituting a displayed slot. All other callers stay native.
 using Handle = BSPointerHandle<TESObjectREFR>;
 Engine::SignatureOf<25066>* s_reference[std::size(SkyrimRuntime::QuestReferences)]{};
 Engine::SignatureOf<25067>* s_location[std::size(SkyrimRuntime::QuestLocations)]{};
-
-#if COOP_TEST_HARNESS
-template <size_t I> void TraceReference(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle)
-{
-    if constexpr (SkyrimRuntime::QuestReferences[I].marker)
-        if (const auto* trace = s_trace.load())
-            trace->target(aQuest, aSlot, aHandle);
-}
-#endif
 
 template <size_t I> Handle* ReadReference(TESQuest* apQuest, Handle* apOut, uint32_t aSlot)
 {
@@ -192,7 +183,8 @@ template <size_t I> Handle* ReadReference(TESQuest* apQuest, Handle* apOut, uint
         return result;
     apOut->handle.iBits = *shown;
 #if COOP_TEST_HARNESS
-    TraceReference<I>(apQuest->formID, aSlot, *shown);
+    if (const auto* observe = g_questObserver.load(); observe && SkyrimRuntime::QuestReferences[I].marker)
+        observe->target(apQuest->formID, aSlot, *shown);
 #endif
     return result;
 }
@@ -232,8 +224,8 @@ struct Stage : Detour<53987>
     {
         const bool skipped = apEvent && s_calls.stage && s_calls.stage(*apEvent);
 #if COOP_TEST_HARNESS
-        if (const auto* trace = s_trace.load(); trace && apEvent)
-            trace->stage(apEvent->formId, skipped);
+        if (const auto* observe = g_questObserver.load(); observe && apEvent)
+            observe->stage(apEvent->formId, skipped);
 #endif
         return skipped ? 0 : Real(apVm, apEvent, apSource);
     }
@@ -256,8 +248,8 @@ struct Visit : Detour<32372>
                            bool* apB, void* apQuests)
     {
 #if COOP_TEST_HARNESS
-        if (const auto* trace = s_trace.load(); trace && apEvent)
-            trace->visit(*apEvent, true);
+        if (const auto* observe = g_questObserver.load(); observe && apEvent)
+            observe->visit(*apEvent, true);
 #endif
         return Real(apManager, apEvent, apTimer, apTimedOut, apA, apB, apQuests);
     }
@@ -266,8 +258,8 @@ struct Visit : Detour<32372>
                          bool* apB, void* apQuests)
     {
 #if COOP_TEST_HARNESS
-        if (const auto* trace = s_trace.load(); trace && apEvent)
-            trace->visit(*apEvent, false);
+        if (const auto* observe = g_questObserver.load(); observe && apEvent)
+            observe->visit(*apEvent, false);
 #endif
         if (s_calls.visit)
             return s_calls.visit(apManager, apEvent, apTimer, apTimedOut, apA, apB, apQuests, &Invoke);
@@ -304,13 +296,6 @@ Initializer s_quests([] {
 #endif
 });
 } // namespace
-
-#if COOP_TEST_HARNESS
-void SetQuestTrace(const QuestTrace* apTrace)
-{
-    s_trace.store(apTrace);
-}
-#endif
 
 void SetQuestCallbacks(QuestCallbacks aCallbacks)
 {

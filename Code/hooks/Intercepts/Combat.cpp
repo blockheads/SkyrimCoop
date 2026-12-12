@@ -3,7 +3,7 @@
 #include <Hooks/Detour.h>
 #include <Intercepts/Combat.h>
 #if COOP_TEST_HARNESS
-#include <atomic>
+#include <Intercepts/Observers.h>
 #endif
 
 namespace Hooks
@@ -11,9 +11,6 @@ namespace Hooks
 namespace
 {
 CombatCallbacks s_combat{};
-#if COOP_TEST_HARNESS
-std::atomic<SwingObserver> s_swingObserver;
-#endif
 
 struct CanBeKilledBy : Detour<37229>
 {
@@ -121,7 +118,7 @@ struct Sweep : Detour<25931>
         const bool hit = Real(apCollector, apWorld, apFrom, apDirection, aLength) &&
                          (!s_combat.sweep || s_combat.sweep(apCollector));
 #if COOP_TEST_HARNESS
-        if (const auto observe = s_swingObserver.load())
+        if (const auto observe = g_swingObserver.load())
             observe(apCollector, apFrom, apDirection, aLength, hit);
 #endif
         return hit;
@@ -264,13 +261,6 @@ Initializer s_combatHooks([] {
     Install<ShouldAttack>();
 });
 } // namespace
-
-#if COOP_TEST_HARNESS
-void SetSwingObserver(SwingObserver aObserve)
-{
-    s_swingObserver.store(aObserve);
-}
-#endif
 
 void SetCombatCallbacks(CombatCallbacks aCallbacks)
 {

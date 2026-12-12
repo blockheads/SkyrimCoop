@@ -11,17 +11,14 @@
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <spdlog/spdlog.h>
+#include <utility>
 #if COOP_TEST_HARNESS
-#include <atomic>
+#include <Intercepts/Observers.h>
 #endif
 
 namespace
 {
 Hooks::UiCallbacks s_callbacks{};
-#if COOP_TEST_HARNESS
-std::atomic<const Hooks::InputProbe*> s_probe;
-#endif
-
 // Detour the game's procedure so the registered window class survives a plugin swap.
 struct WindowProc : Hooks::Detour<36649>
 {
@@ -68,10 +65,6 @@ struct PollDevices : Hooks::Detour<68617>
 {
     static void Hook(BSInputDeviceManager* apManager, float aDelta)
     {
-#if COOP_TEST_HARNESS
-        if (const auto* probe = s_probe.load(); probe && !probe->pollDevices)
-            return;
-#endif
         if (!s_callbacks.pollDevices || s_callbacks.pollDevices())
             Real(apManager, aDelta);
     }
@@ -84,8 +77,8 @@ struct SendInputChain : Hooks::Detour<68655>
         // The UI borrows the entire chain, including text and controller events.
         const bool taken = appChain && s_callbacks.takeInput && s_callbacks.takeInput(*appChain);
 #if COOP_TEST_HARNESS
-        if (const auto* probe = s_probe.load(); probe && appChain)
-            probe->sent(*appChain, taken);
+        if (const auto observe = Hooks::g_inputObserver.load(); observe && appChain)
+            observe(*appChain, taken);
 #endif
         if (!taken)
             Real(apSource, appChain);
@@ -135,14 +128,7 @@ Hooks::Initializer s_ui([] {
 });
 } // namespace
 
-#if COOP_TEST_HARNESS
-void Hooks::SetInputProbe(const InputProbe* apProbe) noexcept
+Hooks::UiCallbacks Hooks::SetUiCallbacks(UiCallbacks aCallbacks) noexcept
 {
-    s_probe.store(apProbe);
-}
-#endif
-
-void Hooks::SetUiCallbacks(UiCallbacks aCallbacks) noexcept
-{
-    s_callbacks = aCallbacks;
+    return std::exchange(s_callbacks, aCallbacks);
 }
