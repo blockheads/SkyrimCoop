@@ -4,6 +4,7 @@
 #include <NetImmerse/NiControllerSequence.h>
 #include <Play/Inputs.h>
 #include <PlayerCharacter.h>
+#include <SaveLoad.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Combat/Fighting.h>
@@ -182,8 +183,10 @@ void Moved(TESObjectREFR* apRef)
 
 void Created(uint32_t aHandle)
 {
-    if (aHandle && !WorldRefs::applying)
-        if (const auto input = Input())
+    if (!aHandle || WorldRefs::applying)
+        return;
+    if (const auto input = Input())
+        if (const auto* game = BGSSaveLoadGame::Get(); game && !game->IsSavingOrLoading())
             input->Created(WorldRefs::Spawned(aHandle));
 }
 

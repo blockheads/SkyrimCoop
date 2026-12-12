@@ -12,6 +12,8 @@ void WorldObjects::Wake(uint32_t aForm, ActorLife aPlayer)
     if (!ValidObject(id))
         return;
     auto* record = Find(m_records, id);
+    if (!record && !m_port->HasChanges(aForm))
+        return;
     if (record)
     {
         // The incoming file and a rebuilt 3D need a pose, never an old activation.

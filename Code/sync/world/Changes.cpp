@@ -108,6 +108,9 @@ void HostObjects::Flush(WorldPort& aPort)
 {
     for (auto form : m_appeared)
     {
+        // TESObjectLoadedEvent includes every piece of scenery. Leave untouched references without a handle.
+        if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) && !aPort.HasChanges(form))
+            continue;
         // The host can start from a save which already contains this reference.
         if (form >= 0xff000000 && !m_records.contains(form))
             if (const auto saved = aPort.Inspect(form))

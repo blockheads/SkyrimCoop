@@ -44,6 +44,11 @@ struct FakeWorld final : WorldPort
     {
         return attached;
     }
+    bool HasChanges(uint32_t aForm) const override
+    {
+        const auto found = objects.find(aForm);
+        return found != objects.end() && found->second.recorded;
+    }
     std::optional<ObjectFacts> Inspect(uint32_t aForm) const override
     {
         if (objects.contains(aForm))

@@ -9,6 +9,7 @@ struct WorldPort
 {
     virtual ~WorldPort() = default;
     [[nodiscard]] virtual std::vector<uint32_t> Attached() const = 0;
+    [[nodiscard]] virtual bool HasChanges(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::optional<ObjectFacts> Inspect(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::string Pose(ObjectAddress aObject) const = 0;
     [[nodiscard]] virtual std::optional<ObjectAddress> Create(const ObjectReport& aObject) = 0;

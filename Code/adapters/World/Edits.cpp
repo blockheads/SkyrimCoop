@@ -83,16 +83,18 @@ void Move(TESObjectREFR& aRef, const ObjectPose& aPose)
             return;
         aRef.MoveTo(cell, Point(aPose.position));
     }
-    constexpr char axes[] = {'X', 'Y', 'Z'};
-    for (uint8_t i = 0; i < 3; ++i)
+    constexpr std::array axes{'X', 'Y', 'Z'};
+    for (std::size_t axis = 0; axis < axes.size(); ++axis)
     {
-        if (aRef.position[i] != aPose.position[i])
-            aRef.SetPositionOnAxis(axes[i], aPose.position[i]);
-        if (aRef.rotation[i] != aPose.rotation[i])
-            aRef.SetAngleOnAxis(axes[i], glm::degrees(aPose.rotation[i]));
+        const auto index = static_cast<int>(axis);
+        if (aRef.position[index] != aPose.position[axis])
+            aRef.SetPositionOnAxis(axes[axis], aPose.position[axis]);
+        if (aRef.rotation[index] != aPose.rotation[axis])
+            aRef.SetAngleOnAxis(axes[axis], glm::degrees(aPose.rotation[axis]));
     }
+    if (auto* node = aRef.GetNiNode())
+        node->Update(NiUpdateData::kDirty);
 }
-
 } // namespace
 
 std::optional<ObjectAddress> WorldRefs::Create(const ObjectReport& aObject)

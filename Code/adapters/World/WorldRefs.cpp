@@ -20,15 +20,26 @@ uint32_t Number(const TESForm* apForm)
     return apForm ? apForm->formID : 0;
 }
 
-uint32_t Saved(const TESForm& aForm)
+uint32_t Mask(const TESForm& aForm)
 {
-    auto* game = BGSSaveLoadGame::Get();
     constexpr uint32_t mask = TESObjectREFR::CHANGE_FORM_FLAGS | TESObjectREFR::CHANGE_REFR_MOVE |
                               TESObjectREFR::CHANGE_REFR_CELL_CHANGED | TESObjectREFR::CHANGE_REFR_SCALE |
                               TESObjectREFR::CHANGE_REFR_EXTRA_OWNERSHIP | TESObjectREFR::CHANGE_OBJECT_EXTRA_LOCK |
                               TESObjectREFR::CHANGE_OBJECT_EMPTY | TESObjectREFR::CHANGE_OBJECT_OPEN_STATE |
                               TESObjectREFR::CHANGE_REFR_ANIMATION | TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY;
-    const auto wanted = aForm.formType == FormType::Cell ? 10u : mask;
+    return aForm.formType == FormType::Cell ? 10u : mask;
+}
+
+bool RecordedChange(const TESForm& aForm)
+{
+    auto* game = BGSSaveLoadGame::Get();
+    return game && game->HasChange(aForm, Mask(aForm));
+}
+
+uint32_t Saved(const TESForm& aForm)
+{
+    auto* game = BGSSaveLoadGame::Get();
+    const auto wanted = Mask(aForm);
     return game && game->HasChange(aForm, wanted) ? game->ChangeFlags(aForm, wanted) : 0;
 }
 
@@ -112,7 +123,7 @@ std::vector<uint32_t> WorldRefs::Attached() const
         {
             if (!Physical(ref))
                 continue;
-            if (ref->IsTemporary() || m_recorded(false, Saved(*ref)))
+            if (ref->IsTemporary() || RecordedChange(*ref))
                 result.push_back(ref->formID);
             if (ref->baseForm->formType == FormType::Door)
                 if (const auto* exit = Destination(*ref); exit && exit->teleportData)
@@ -121,6 +132,13 @@ std::vector<uint32_t> WorldRefs::Attached() const
         }
     }
     return result;
+}
+
+bool WorldRefs::HasChanges(uint32_t aForm) const
+{
+    const auto* form = TESForm::GetById(aForm);
+    return form && (form->formType == FormType::Cell || form->formType == FormType::Reference) &&
+           RecordedChange(*form);
 }
 
 Activation WorldRefs::Press(TESObjectREFR& aObject)
