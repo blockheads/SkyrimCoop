@@ -200,7 +200,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
         return before;
 
-    if (player && apEdit->player == HolderAction::Store)
+    if (player && apEdit->player->store)
     {
         // A put selects from the player's lists, even if the chest already has the same stack.
         removal = {};
