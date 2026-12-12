@@ -1,4 +1,4 @@
-#include "Values/NodeMemory.h"
+#include "Wire/NodeMemory.h"
 
 #include <Wire/Serialization.h>
 #include <cstring>

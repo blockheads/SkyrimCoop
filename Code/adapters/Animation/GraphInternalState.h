@@ -9,7 +9,7 @@ struct BShkbAnimationGraph;
 struct hkEventContext;
 
 // A behaviour graph's whole state through Havok's own save and restore (docs/re/systems/animation-replay-recovery.md,
-// A graph's whole state): what a sync point carries (encoding/Values/GraphState.h).
+// A graph's whole state): what a sync point carries (encoding/Wire/GraphState.h).
 namespace GraphInternalState
 {
 [[nodiscard]] Engine::SignatureOf<59318>* RestoreWalk() noexcept;

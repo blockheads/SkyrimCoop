@@ -1,4 +1,4 @@
-#include <Values/GraphState.h>
+#include <Wire/GraphState.h>
 
 #include <catch2/catch.hpp>
 

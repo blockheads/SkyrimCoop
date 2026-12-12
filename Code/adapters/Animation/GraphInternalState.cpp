@@ -9,8 +9,8 @@
 #include <Havok/hkbCharacter.h>
 #include <Havok/hkbNode.h>
 #include <ScopedSet.h>
-#include <Values/GraphState.h>
-#include <Values/NodeMemory.h>
+#include <Wire/GraphState.h>
+#include <Wire/NodeMemory.h>
 #include <bit>
 #include <cstring>
 #include <memory>
