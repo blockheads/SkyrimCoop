@@ -22,7 +22,11 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     switch (NextProgress(m_handled, revision, aHosting, m_file, aBoundary))
     {
     case ProgressWork::Idle:
-        return Ready;
+        // One fallback read even when a refused award raised no progress event. If this
+        // reader also fails, wait for an ordinary revision or save/exit boundary.
+        if (!aGame.NeedsRewardSheet() || m_unavailable)
+            return Ready;
+        break;
     case ProgressWork::Failed:
         return WriteFailed;
     case ProgressWork::RetryStore:

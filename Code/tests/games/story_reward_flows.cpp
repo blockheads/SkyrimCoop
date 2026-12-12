@@ -1,4 +1,6 @@
+#include <fake/FakePlay.h>
 #include <fake/RewardGames.h>
+#include <game/Progress.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -258,6 +260,11 @@ TEST_CASE_METHOD(RewardGames, "An unreadable sheet releases host saves and the n
 {
     Start();
     Join(away);
+    FakePlay native(away.save, away.profile.account);
+    Progress progress;
+    progress.Start(world, away.profile, native.ProgressRevision());
+    REQUIRE(progress.Capture(away.game, native, false, now, ProgressBoundary::Playing) == ProgressResult::Ready);
+    REQUIRE(native.progressReads == 1);
     home.native.readable = away.native.readable = false;
     Story(soul);
     Frame(50);
@@ -268,7 +275,8 @@ TEST_CASE_METHOD(RewardGames, "An unreadable sheet releases host saves and the n
     CHECK(host.SavingRecords());
     REQUIRE(away.game.NeedsRewardSheet());
     REQUIRE(host.PlayingCharacter(ben)->receivedThrough == 0);
-    away.game.ReportCharacter(guestId, second, *away.save.sheet);
+    REQUIRE(progress.Capture(away.game, native, false, now, ProgressBoundary::Playing) == ProgressResult::Ready);
+    CHECK(native.progressReads == 2);
     Frame(4);
     CHECK_FALSE(away.game.NeedsRewardSheet());
     CHECK(host.PlayingCharacter(ben)->sheet->values.at(133) == 1);
