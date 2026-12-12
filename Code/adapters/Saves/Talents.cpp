@@ -125,7 +125,7 @@ void ApplyTints(PlayerCharacter& aPlayer, const CharacterSheet& aSheet)
 }
 } // namespace
 
-void ReadPerkRanks(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks)
+void ReadPerkRanks(const PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks)
 {
     aPerks.clear();
     for (const auto* entry : aPlayer.perkRanks)
@@ -135,8 +135,7 @@ void ReadPerkRanks(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks
             rank = std::max(rank, entry->rank);
         }
 }
-void ReadPerksAndSpells(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks,
-                        std::vector<uint32_t>& aSpells)
+void ReadPerksAndSpells(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks, std::vector<uint32_t>& aSpells)
 {
     ReadPerkRanks(aPlayer, aPerks);
     aSpells.clear();

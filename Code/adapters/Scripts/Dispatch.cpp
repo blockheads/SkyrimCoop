@@ -24,7 +24,7 @@ namespace
 {
 struct Invocation
 {
-    const ScriptCallbacks* calls;
+    const ScriptCallbacks* calls{};
     ScriptCause cause;
     uint32_t stack{};
     NativeTask task{};
@@ -88,7 +88,7 @@ class Frame
     NO_COPY_MOVE(Frame);
     ~Frame()
     {
-        for (auto& saved : m_saved)
+        for (const auto& saved : m_saved)
         {
             BSScript::Variable replacement;
             replacement.type = saved.slot->type;
@@ -377,7 +377,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             return Empty(*stack);
     }
 
-    const Invocation native{calls.get(), plan.cause, stack->stackId, plan.task, plan.debit, call.watch, plan.targetPlayer};
+    const Invocation native{calls.get(), plan.cause, stack->stackId,   plan.task,
+                            plan.debit,  call.watch, plan.targetPlayer};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
     if (plan.task == NativeTask::Story &&
@@ -406,8 +407,8 @@ bool Dispatch::Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::Si
     if (!calls || s_active->calls != calls.get() || job->stackId != s_active->stack)
         return apReal(apVm, appJob);
     const auto key = Key(job);
-    calls->Queue(key, DelayedScript{job->stackId, s_active->cause, s_active->debit, s_active->watch,
-                                    s_active->targetPlayer});
+    calls->Queue(
+        key, DelayedScript{job->stackId, s_active->cause, s_active->debit, s_active->watch, s_active->targetPlayer});
     const bool queued = apReal(apVm, appJob);
     if (!queued)
         calls->Queue(key, {});

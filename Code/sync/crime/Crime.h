@@ -28,7 +28,7 @@ struct CrimeInput final : CrimeCallbacks
     }
     void Confiscate(Confiscation aOrder) override
     {
-        confiscations.Post(std::move(aOrder));
+        confiscations.Post(aOrder);
     }
     void Paid(FinePaid aFine) override
     {

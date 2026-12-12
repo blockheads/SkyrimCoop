@@ -23,6 +23,6 @@ struct MagicCallbacks
     static bool Flash(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget);
 
   private:
-    std::atomic<uint64_t> m_unsupported{};
+    std::atomic<uint64_t> m_unsupported;
 };
 } // namespace Coop

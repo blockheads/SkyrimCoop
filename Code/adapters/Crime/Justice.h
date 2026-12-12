@@ -78,7 +78,7 @@ class Justice final : public CrimePort, private BSTEventSink<CrimeGoldEvent>
     {
         std::shared_ptr<CrimeCallbacks> input;
         bool host{};
-        std::atomic<uint32_t> opening{}, caught{};
+        std::atomic<uint32_t> opening, caught;
     };
     [[nodiscard]] bool Copy(const Actor* apActor) const;
     [[nodiscard]] ActorLife Body(const Actor* apActor, bool aPlayer) const;

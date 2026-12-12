@@ -57,7 +57,7 @@ float Read(const Setting& aSetting)
     return std::bit_cast<float>(static_cast<uint32_t>(aSetting.data));
 }
 
-SpeechCheck Speech(Actor& aNpc, Actor& aActor)
+SpeechCheck Speech(const Actor& aNpc, const Actor& aActor)
 {
     // 37498–37500 read the process player internally, even with a different subject.
     // Use the same copied actor that Skyrim's ordinary skill and perk queries inspect.

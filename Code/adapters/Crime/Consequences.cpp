@@ -159,7 +159,7 @@ uintptr_t Justice::Seize(ExtraContainerChanges::Data* apItems, TESObjectREFR* ap
             else if (!apTo->IsTemporary())
                 target.id.object = SubjectId{target.form};
             if (target.id.object != SubjectId{})
-                world->input->Confiscate(std::move(order));
+                world->input->Confiscate(order);
         }
         if (thief)
             return 0;

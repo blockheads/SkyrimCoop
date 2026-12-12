@@ -23,7 +23,8 @@ class ScriptCallbacks
         return m_revision.load();
     }
     [[nodiscard]] std::optional<ScriptCause> Event(ScriptEvent aEvent, std::optional<ScriptCause> aParent);
-    void Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf, std::span<const uint32_t> aArguments);
+    void Query(uintptr_t aQuery, std::optional<ScriptCause> aParent, uint64_t aSelf,
+               std::span<const uint32_t> aArguments);
     void Discard(uintptr_t aQuery);
     void Start(uintptr_t aQuery, uintptr_t aStack);
     void End(uintptr_t aStack);
@@ -46,7 +47,7 @@ class ScriptCallbacks
         bool once{};
     };
     std::atomic<std::shared_ptr<const ScriptView>> m_view;
-    std::atomic<uint64_t> m_revision{};
+    std::atomic<uint64_t> m_revision;
     // Leaf lock. SendEvent can already hold Skyrim's world lock. No VM, engine or other lock under this one.
     mutable std::mutex m_lock;
     std::map<uintptr_t, ScriptCause> m_queries, m_stacks;

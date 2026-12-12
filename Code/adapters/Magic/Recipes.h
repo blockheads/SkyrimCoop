@@ -1,4 +1,5 @@
 #pragma once
+#include <NoCopyMove.h>
 #include <Values/Sorcery.h>
 #include <adapters/Inventory/Stacks.h>
 #include <set>
@@ -13,8 +14,7 @@ class LandingSpell
   public:
     explicit LandingSpell(const SpellLanding& aEvent);
     ~LandingSpell();
-    LandingSpell(const LandingSpell&) = delete;
-    LandingSpell& operator=(const LandingSpell&) = delete;
+    NO_COPY_MOVE(LandingSpell);
 
     [[nodiscard]] MagicItem* Get() const
     {
