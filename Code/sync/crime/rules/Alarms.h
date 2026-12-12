@@ -10,7 +10,7 @@ namespace Coop
 [[nodiscard]] bool CheckLock(const Offence& aAlarm, uint32_t aCaught);
 [[nodiscard]] WitnessDecision JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel);
 [[nodiscard]] bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown);
-[[nodiscard]] bool IllegalTake(bool aCreated, bool aSameCell, bool aOwnerLoaded);
+[[nodiscard]] std::optional<TheftTarget> LooseAlarm(TheftTarget aItem, bool aCreated, bool aSameCell, uint32_t aKeeper);
 [[nodiscard]] SkillUpdates SentenceLoss(const CharacterSheet& aSheet, uint32_t aLosses);
 [[nodiscard]] bool Evidence(const StackKey& aItem, ItemId aOwner);
 [[nodiscard]] std::optional<Theft> ContainerAlarm(ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction,

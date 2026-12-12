@@ -515,3 +515,37 @@ TEST_CASE("A fine cannot charge a player who arrives after the guard has been pa
     CHECK(games.other.items.CountStack(Stolen()) == 1);
     CHECK(games.home.holders.objects.at(evidenceChest.form).items.empty());
 }
+
+TEST_CASE("A guest stealing a host drop names the loaded keeper with the item's owner even a cell away",
+          "[crime][loose][drops][req:features/crime:R1][req:general/once:R1]")
+{
+    const auto keeperCell = GENERATE(0x31d2eu, 0x31d2fu);
+    constexpr DropSite site{0x31d2e, 0, {10, 15, 20}};
+    constexpr NativeDrop original{0xff002f15, 0x110421};
+    constexpr uint32_t keeper = 0x13486;
+    const Quantity dagger{Stolen(ItemId{0x13479}), 1};
+    CrimeGames games({}, {{dagger.item, 1}});
+    auto& home = games.home;
+    auto& guest = games.guest;
+    home.items.bag.erase(dagger.item);
+    home.items.loose[original] = {dagger, site};
+    games.host.Items().Dropped(original);
+    games.Frame();
+    REQUIRE(guest.items.twins.size() == 1);
+    const auto [id, twin] = *guest.items.twins.begin();
+    REQUIRE(twin.form != original.form);
+    REQUIRE(home.items.twins.at(id) == original);
+    REQUIRE(guest.items.stacks.at(id) == dagger);
+    home.law.cell = site.cell;
+    home.law.drops[id] = {{original.form, dagger.item.owner}, keeper, keeperCell};
+    guest.items.forbidden.insert(id);
+    REQUIRE(guest.game.Items().PickUp(id));
+    games.Frame();
+    CHECK(guest.items.pickups == std::vector{dagger});
+    CHECK(games.bags.CountStack(ana, dagger.item) == 0);
+    CHECK(games.bags.CountStack(ben, dagger.item) == 1);
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().object == id);
+    CHECK(home.law.thefts.front().player == second);
+    CHECK(home.law.targets == std::vector<TheftTarget>{{keeper, dagger.item.owner}});
+}

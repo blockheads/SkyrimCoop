@@ -34,9 +34,10 @@ bool CrimeCallbacks::Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
 {
     return HasGrudge(aEnemy, aVictim, aAngry, aKnown);
 }
-bool CrimeCallbacks::TheftAlarm(bool aCreated, bool aSameCell, bool aOwnerLoaded)
+std::optional<TheftTarget> CrimeCallbacks::TheftAlarm(TheftTarget aItem, bool aCreated, bool aSameCell,
+                                                      uint32_t aKeeper)
 {
-    return IllegalTake(aCreated, aSameCell, aOwnerLoaded);
+    return LooseAlarm(aItem, aCreated, aSameCell, aKeeper);
 }
 
 void Crime::Update(GameLoop)

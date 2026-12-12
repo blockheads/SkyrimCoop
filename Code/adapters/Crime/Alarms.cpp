@@ -129,8 +129,11 @@ void Justice::Steal(const Theft& aDeed)
     const auto found = handle ? Reference(handle) : Reference{};
     auto* keeper = found.Get();
     const bool loaded = keeper && keeper->currentProcess && keeper != player && !Copy(keeper);
-    if (CrimeCallbacks::TheftAlarm(created, same, loaded))
-        steal(player, created ? keeper : target, target->baseForm, aDeed.stack.count, 0, owner, true);
+    const auto alarm =
+        CrimeCallbacks::TheftAlarm({target->formID, ItemId{owner->formID}}, created, same, loaded ? keeper->formID : 0);
+    if (alarm)
+        steal(player, alarm->form == target->formID ? target : keeper, target->baseForm, aDeed.stack.count, 0, owner,
+              true);
 }
 
 void Justice::StealAlarm(Actor* apActor, TESObjectREFR* apRef, TESForm* apItem, int32_t aCount, int32_t aTotal,

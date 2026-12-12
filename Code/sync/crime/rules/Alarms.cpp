@@ -33,10 +33,15 @@ bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
     return aEnemy || aVictim || aAngry || aKnown;
 }
 
-bool IllegalTake(bool aCreated, bool aSameCell, bool aOwnerLoaded)
+std::optional<TheftTarget> LooseAlarm(TheftTarget aItem, bool aCreated, bool aSameCell, uint32_t aKeeper)
 {
-    // Permission was decided on the taking character. A created item can name its owner in another loaded cell.
-    return aCreated ? aOwnerLoaded : aSameCell;
+    // 40533 changes the target, never the item's ownership. A keeper found by 41382
+    // can be in another loaded cell. A placed item's alarm stays on the item.
+    if (!aItem.form || aItem.owner == ItemId{} || (aCreated ? !aKeeper : !aSameCell))
+        return {};
+    if (aCreated)
+        aItem.form = aKeeper;
+    return aItem;
 }
 
 SkillUpdates SentenceLoss(const CharacterSheet& aSheet, uint32_t aLosses)

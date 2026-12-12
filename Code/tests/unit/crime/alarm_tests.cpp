@@ -19,12 +19,15 @@ TEST_CASE("A deferred witness has the doer's result, and no player or ghost is a
 
 TEST_CASE("A made item's owner can be another cell away, a placed target cannot", "[CrimeRules]")
 {
-    CHECK(IllegalTake(true, false, true));
-    CHECK_FALSE(IllegalTake(true, true, false));
-    CHECK(IllegalTake(true, true, true));
-    CHECK_FALSE(IllegalTake(false, false, true));
-    CHECK(IllegalTake(false, true, false));
-    CHECK(IllegalTake(false, true, true));
+    constexpr TheftTarget dropped{0xff004444, ItemId{0x13479}}, placed{0x34d, dropped.owner};
+    constexpr TheftTarget keeper{0x13486, dropped.owner};
+    CHECK(LooseAlarm(dropped, true, false, keeper.form) == keeper);
+    CHECK_FALSE(LooseAlarm(dropped, true, true, 0));
+    CHECK(LooseAlarm(dropped, true, true, keeper.form) == keeper);
+    CHECK_FALSE(LooseAlarm(placed, false, false, keeper.form));
+    CHECK(LooseAlarm(placed, false, true, 0) == placed);
+    CHECK(LooseAlarm(placed, false, true, keeper.form) == placed);
+    CHECK_FALSE(LooseAlarm({placed.form}, false, true, keeper.form));
 }
 
 TEST_CASE("Only a real withdrawal carries the host's owner, including stolen gold", "[CrimeRules]")

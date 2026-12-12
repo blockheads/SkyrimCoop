@@ -35,6 +35,15 @@ struct Theft
     std::optional<HolderTarget> container;
 };
 
+// A 37422 target and the item's owning base or faction. A local form is only
+// meaningful during the call which looked it up. It never travels on the wire.
+struct TheftTarget
+{
+    uint32_t form{};
+    ItemId owner{};
+    bool operator==(const TheftTarget&) const = default;
+};
+
 enum class WitnessDecision : uint8_t
 {
     Native,

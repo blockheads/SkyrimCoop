@@ -28,6 +28,14 @@ struct FakeJustice final : CrimePort
     std::vector<int32_t> costs;
     std::vector<std::pair<ActorLife, ActorLife>> pockets;
     std::vector<Theft> thefts;
+    struct Loose
+    {
+        TheftTarget item;
+        uint32_t keeper{}, keeperCell{};
+    };
+    std::map<SubjectId, Loose> drops;
+    uint32_t cell{};
+    std::vector<TheftTarget> targets;
     std::vector<uint32_t> caught;
     std::vector<std::pair<ActorLife, uint32_t>> checks;
     uint32_t catchOn{};
@@ -105,6 +113,14 @@ struct FakeJustice final : CrimePort
     }
     void Steal(const Theft& aDeed) override
     {
+        if (const auto found = drops.find(aDeed.object); found != drops.end())
+        {
+            const auto& drop = found->second;
+            const auto target = CrimeCallbacks::TheftAlarm(drop.item, true, drop.keeperCell == cell, drop.keeper);
+            if (!target)
+                return;
+            targets.push_back(*target);
+        }
         thefts.push_back(aDeed);
         pending = thefts.size();
         input->Assign(keeperProcess, pending, keeperHandle, true, detection[aDeed.player.actor]);
