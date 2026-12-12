@@ -103,16 +103,19 @@ TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned 
     auto owned = sword;
     owned.owner = ItemId{17};
     p.host.menus.objects.at(chest.form).owner = ItemId{0x1347B};
-    p.host.Contents() = {{sword, 1}, {owned, 1}, {goldStack, 20}};
+    p.host.menus.rolls[chest.form] = {{sword, 1}, {goldStack, 20}};
+    p.host.Contents()[owned] = 1;
     p.one.Contents() = {{StackKey{ItemId{77}}, 2}};
     p.one.Open();
     p.Settle();
-    REQUIRE(p.one.Contents() == p.host.Contents());
+    REQUIRE(p.one.Contents() == Bag{{sword, 1}, {owned, 1}, {goldStack, 20}});
     for (const auto& [item, count] : p.one.Contents())
         p.one.Move(HolderAction::Steal, count, item);
     p.Settle();
     auto stolen = sword;
     stolen.owner = ItemId{0x1347B};
+    CHECK(p.host.menus.rolls.at(chest.form).at(sword) == 0);
+    CHECK(p.host.menus.rolls.at(chest.form).at(goldStack) == 0);
     CHECK(p.one.items.bag == Bag{{stolen, 1}, {owned, 1}, {goldStack, 20}});
     CHECK(p.host.items.bag.empty());
     CHECK(p.two.items.bag.empty());

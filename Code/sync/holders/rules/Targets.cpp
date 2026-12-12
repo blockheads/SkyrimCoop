@@ -32,8 +32,9 @@ std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView)
         return Placed(aId);
     const auto& actor = it->second;
     const auto& key = actor.binding;
-    if (actor.record.player || !actor.ready || !key || !key->registration || key->world != aView.world ||
-        key->body != ActorLife{aId.object, aId.life} || key->body != actor.record.actor.body)
+    if (actor.record.player || !actor.ready || !key || !key->form || key->form == 0x14 || !key->registration ||
+        key->world != aView.world || key->body != ActorLife{aId.object, aId.life} ||
+        key->body != actor.record.actor.body)
         return {};
     return HolderTarget{aId, key->form, 0, key};
 }

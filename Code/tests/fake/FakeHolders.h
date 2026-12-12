@@ -9,6 +9,8 @@ namespace Coop::Tests
 struct FakeHolders final : HolderPort
 {
     std::map<uint32_t, HolderRead> objects;
+    // 16059 keeps a chest's leveled list and its entry even at zero.
+    std::map<uint32_t, Bag> rolls;
     bool reading{}, refuse{}, pending{};
     int writes{}, generation{}, listed{};
     int32_t chunk{INT32_MAX};
@@ -30,7 +32,7 @@ struct FakeHolders final : HolderPort
         const auto row = objects.find(aTarget.form);
         if (row == objects.end() || (aTarget.handle && aTarget.handle != row->second.handle))
             return HolderRead{};
-        return row->second;
+        return Inspect(aTarget.form);
     }
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override
     {
@@ -40,24 +42,44 @@ struct FakeHolders final : HolderPort
         if (!before || !before->handle || refuse)
             return before;
         auto& row = objects.at(aTarget.form);
-        const auto it = row.items.find(aEdit.item);
-        const auto count = it == row.items.end() ? 0 : it->second;
+        const auto it = before->items.find(aEdit.item);
+        const auto count = it == before->items.end() ? 0 : it->second;
         if (count != aEdit.before)
-            return row;
-        const auto delta = std::clamp(aEdit.delta, -chunk, chunk);
-        const auto next = count + delta;
-        if (next > 0)
-            row.items[aEdit.item] = next;
+            return before;
+        auto delta = std::clamp(aEdit.delta, -chunk, chunk);
+        auto& lists = rolls[aTarget.form];
+        const auto roll = lists.find(aEdit.item);
+        if (delta < 0 && roll != lists.end() && roll->second > 0)
+        {
+            delta = std::max(delta, -roll->second);
+            roll->second += delta;
+        }
         else
-            row.items.erase(aEdit.item);
+        {
+            auto& held = row.items[aEdit.item];
+            held += delta;
+            if (!held)
+                row.items.erase(aEdit.item);
+        }
         ++writes;
         ++generation;
         pending = true;
         if (duringWrite)
             duringWrite();
-        auto after = row;
+        auto after = Inspect(aTarget.form);
         after.attempted = delta < 0 ? -delta : delta;
         return after;
+    }
+
+  private:
+    HolderRead Inspect(uint32_t aForm) const
+    {
+        auto result = objects.at(aForm);
+        if (const auto row = rolls.find(aForm); row != rolls.end())
+            for (const auto& [item, count] : row->second)
+                if (const auto n = HolderCounts{0, count, 1, true}.Total())
+                    result.items[item] += n;
+        return result;
     }
 };
 } // namespace Coop::Tests

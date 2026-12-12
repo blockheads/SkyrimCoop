@@ -21,6 +21,12 @@ struct Removal
     int32_t count{};
 };
 
+bool HeldBase(const TESForm* apForm)
+{
+    // A carried torch is also a held item, even though a placed light is not a loose pickup.
+    return ItemBase(apForm) || (apForm && !apForm->IsTemporary() && apForm->formType == FormType::Light);
+}
+
 int32_t Listed(const ExtraDataList& aList)
 {
     const auto* extra = static_cast<const ExtraCount*>(aList.GetByType(ExtraCount::eExtraData));
@@ -65,12 +71,12 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
     std::map<ItemId, HolderCounts> counts;
     if (const auto* base = aRef.GetContainer())
         for (uint32_t i = 0; i < base->count; ++i)
-            if (const auto* entry = base->entries[i]; entry && ItemBase(entry->form))
+            if (const auto* entry = base->entries[i]; entry && HeldBase(entry->form))
                 counts[ItemId{entry->form->formID}].base += entry->count;
     if (const auto* changes = aRef.FindContainerChanges(); changes && changes->entries)
         for (const auto* entry : *changes->entries)
         {
-            if (!entry || !ItemBase(entry->form))
+            if (!entry || !HeldBase(entry->form))
                 continue;
             auto& row = counts[ItemId{entry->form->formID}];
             row.delta = entry->count;
@@ -140,7 +146,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         item.quest || item.cannotWear)
         return HolderRead{};
     auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(item.base)));
-    if (!ItemBase(base))
+    if (!HeldBase(base))
         return HolderRead{};
 
     const ItemMenuWatch::Change listed(apRef);
@@ -150,6 +156,8 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     if (!apRef->GetContainerChanges())
         return HolderRead{};
     const auto before = Inspect(*apRef, handle, &item, removal);
+    if (ReadingMenu())
+        return {};
     const auto row = before.items.find(item);
     if ((row == before.items.end() ? 0 : row->second) != apEdit->before ||
         ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
