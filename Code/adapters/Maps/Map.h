@@ -2,6 +2,7 @@
 #include <Interface/FxDelegateArgs.h>
 #include <Primitives.h>
 #include <WorkerView.h>
+#include <atomic>
 #include <maps/MapPort.h>
 #include <utility>
 #include <vector>
@@ -11,6 +12,12 @@ struct TESForm;
 
 namespace Coop::Native
 {
+struct CompassSlots
+{
+    uint32_t start{}, count{};
+    bool operator==(const CompassSlots&) const = default;
+};
+
 class Map final : public MapPort
 {
   public:
@@ -27,6 +34,10 @@ class Map final : public MapPort
     void Draw(MapMenu& aMenu);
     void BeforeCompass();
     void AfterCompass(bool aDrew);
+    [[nodiscard]] CompassSlots Slots() const
+    {
+        return m_slots.load();
+    }
 
   private:
     struct Overlay
@@ -51,7 +62,7 @@ class Map final : public MapPort
     std::vector<Clip> m_clips;
     uint64_t m_drawn{};
     std::vector<GFxValue> m_values;
-    WorkerView<Overlay>::Snapshot m_upload;
-    uint32_t m_start{}, m_previousStart{}, m_previousCount{};
+    CompassSlots m_appended;
+    std::atomic<CompassSlots> m_slots{};
 };
 } // namespace Coop::Native

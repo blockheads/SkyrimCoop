@@ -21,18 +21,20 @@ def evidence(ctx, game, label, menu, paths):
 
 def compass(ctx):
     for game in ("", "client"):
-        name = ctx.map_status(game)["players"][0]["name"]
-        root = "_root.HUDMovieBaseInstance"
-        ctx.wait_for(f"[{game or 'host'}] compass tracks {name}",
-                     lambda: value(ctx, game, "HUD Menu", root + ".SkyrimCoopPartyCount") == 1, 5)
-        index = int(value(ctx, game, "HUD Menu", root + ".SkyrimCoopPartyStart"))
-        marker = root + f".CompassMarkerList.{index}.movie"
-        ctx.wait_for(f"[{game or 'host'}] {name}'s compass icon is drawn",
-                     lambda: value(ctx, game, "HUD Menu", marker + ".partyName") == name and
-                     (value(ctx, game, "HUD Menu", marker + "._alpha") or 0) > 0 and
-                     (value(ctx, game, "HUD Menu", marker + "._xscale") or 0) > 0, 5)
-        evidence(ctx, game, "compass", "HUD Menu", [root + ".SkyrimCoopPartyCount", marker + ".partyName",
-                 marker + "._x", marker + "._alpha", marker + "._xscale"])
+        def drawn():
+            status = ctx.map_status(game)
+            if status["compass_count"] != 1 or len(status["players"]) != 1:
+                return False
+            path = f"_root.HUDMovieBaseInstance.CompassMarkerList.{status['compass_start']}.movie"
+            return (value(ctx, game, "HUD Menu", path + "._currentframe") == status["compass_frame"] and
+                    (value(ctx, game, "HUD Menu", path + "._alpha") or 0) > 0 and
+                    (value(ctx, game, "HUD Menu", path + "._xscale") or 0) > 0)
+
+        ctx.wait_for(f"[{game or 'host'}] the other player's compass icon is drawn", drawn, 5)
+        index = ctx.map_status(game)["compass_start"]
+        marker = f"_root.HUDMovieBaseInstance.CompassMarkerList.{index}.movie"
+        evidence(ctx, game, "compass", "HUD Menu",
+                 [marker + suffix for suffix in ("._currentframe", "._x", "._alpha", "._xscale")])
 
 
 def world_map(ctx):

@@ -5,7 +5,6 @@
 #include <adapters/Maps/Map.h>
 #include <adapters/Maps/Movie.h>
 #include <cmath>
-#include <utility>
 
 namespace Coop::Native
 {
@@ -19,17 +18,12 @@ GFxMovie* Hud()
     auto* menu = ui ? ui->FindMenuByName("HUD Menu") : nullptr;
     return menu ? menu->uiMovie : nullptr;
 }
-
-void Name(GFxMovie& aMovie, uint32_t aIndex, const char* apName)
-{
-    const auto path = "_root.HUDMovieBaseInstance.CompassMarkerList." + std::to_string(aIndex);
-    Movie::Set(aMovie, path + ".movie.partyName", Movie::String(apName));
-}
 } // namespace
 
 // 51668 has resized the native array and finished filling all four values per marker.
 void Map::BeforeCompass()
 {
+    m_appended = {};
     const auto view = m_view.Read();
     if (!view || view->members.empty())
         return;
@@ -56,32 +50,13 @@ void Map::BeforeCompass()
         return;
     const auto start = static_cast<uint32_t>(*length);
     if (hud->SetVariableArray(5, kArray, start, m_values.data(), static_cast<uint32_t>(m_values.size()), 0))
-    {
-        m_start = start / 4;
-        m_upload = view;
-    }
+        m_appended = {start / 4, static_cast<uint32_t>(m_values.size() / 4)};
 }
 
 void Map::AfterCompass(bool aDrew)
 {
-    const auto view = std::move(m_upload);
-    if (!view && !m_previousCount)
-        return;
-    auto* hud = Hud();
-    if (!hud)
-        return;
-    uint32_t count{};
-    if (view && aDrew)
-        for (const auto& [player, marker] : view->members)
-            if (marker.bearing)
-                Name(*hud, m_start + count++, marker.name.c_str());
-    // Vanilla recycles HUD clips. Remove our labels from slots now used for something else.
-    for (uint32_t i = m_previousStart; i < m_previousStart + m_previousCount; ++i)
-        if (i < m_start || i >= m_start + count)
-            Name(*hud, i, "");
-    m_previousStart = count ? m_start : 0;
-    m_previousCount = count;
-    Movie::Set(*hud, "_root.HUDMovieBaseInstance.SkyrimCoopPartyCount", Movie::Number(count));
-    Movie::Set(*hud, "_root.HUDMovieBaseInstance.SkyrimCoopPartyStart", Movie::Number(m_previousStart));
+    const auto shown = aDrew ? m_appended : CompassSlots{};
+    if (shown != m_slots.load())
+        m_slots.store(shown);
 }
 } // namespace Coop::Native

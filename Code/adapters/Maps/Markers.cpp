@@ -108,6 +108,7 @@ void Map::Show(const PartyMarkers& aMarkers)
 void Map::Clear()
 {
     m_view.Detach();
+    m_slots.store(CompassSlots{});
 }
 
 void Map::Attach()

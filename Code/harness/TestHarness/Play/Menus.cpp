@@ -1,6 +1,7 @@
 #include <AI/Movement/PlayerControls.h>
 #include <BSInput/InputEvent.h>
 #include <Functions/Core.h>
+#include <Interface/CompassFrames.h>
 #include <Interface/GFxArray.h>
 #include <Interface/GFxMovie.h>
 #include <Interface/IMenu.h>
@@ -11,6 +12,7 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
 #include <VersionDb.h>
+#include <adapters/Maps/Map.h>
 #include <adapters/Saves/Exit.h>
 #include <game/Game.h>
 #include <nlohmann/json.hpp>
@@ -153,6 +155,12 @@ Json MapStatus(uint32_t aReference)
     const auto ports = Coop::Runtime::Ports();
     Json result{{"ok", true}, {"map_ready", map && map->controlsReady}, {"local_map", map && map->localMapShown},
                 {"local_map_ready", map && map->localMapControlsReady}, {"players", Json::array()}};
+    const auto slots = static_cast<const Coop::Native::Map*>(ports.maps)->Slots();
+    result["compass_start"] = slots.start;
+    result["compass_count"] = slots.count;
+    POINTER_SKYRIMSE(CompassFrames, frames, 406118);
+    if (frames.Get())
+        result["compass_frame"] = frames->player;
     if (const auto here = ports.movement->ReadPlayerPlace())
         result["cell"] = static_cast<uint64_t>(here->cell);
     if (!map && !Coop::Runtime::Ready())
