@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <copy/rules/Representation.h>
 #include <fake/PlaybackGames.h>
 #include <format>
 #include <random>
@@ -357,4 +358,129 @@ TEST_CASE_METHOD(PlaybackGames, "A quick turn and a damped walk read the owner's
     CHECK(fast);
     CHECK(passes == 6);
     CHECK(rightAt == 5);
+}
+
+namespace
+{
+struct BodyPose
+{
+    float head{}, pelvis{}, floorGap{};
+};
+
+struct BodyReading
+{
+    BodyPose current, drawn;
+    bool visible{true};
+
+    void Render(BodyPose aPose)
+    {
+        current = aPose;
+        if (visible)
+            drawn = aPose;
+    }
+    void Look(bool aVisible)
+    {
+        visible = aVisible;
+        Render(current);
+    }
+};
+
+struct ActorCheck : PlaybackGames
+{
+    ActorReport owner{Dressed(guard)};
+    BodyReading original, shown;
+    uint16_t event{};
+
+    ActorCheck()
+    {
+        owner.looks.name = "Onmund";
+        host.Actors().Report(owner);
+        Frames(8);
+        Point(Loop());
+        away.onInput = [&](ActorLife aBody, const GraphInput& aInput) {
+            if (aBody == guard && aInput.kind == GraphOperation::Event)
+                event = aInput.event;
+        };
+    }
+
+    void Gesture()
+    {
+        home.Emit(source, {Loop().next, {Event(53), StepAt(920), {GraphOperation::Generate}}});
+        Frames(3);
+        REQUIRE(event == 53);
+    }
+
+    [[nodiscard]] std::vector<std::string_view> Differences()
+    {
+        std::vector<std::string_view> fields;
+        const auto& copy = awayActors.actors.at(guard.actor);
+        if (owner.looks.name != copy.looks.name)
+            fields.push_back("name");
+        if (owner.state.magicka != copy.state.magicka)
+            fields.push_back("magicka");
+        if (NeedsDraw(copy, owner.state))
+            fields.push_back("weapon_state");
+        if (event != 53)
+            fields.push_back("animation");
+        // Skyrim can advance a graph while retaining the last visible head and pelvis.
+        if (original.visible && shown.visible)
+        {
+            if (std::abs(original.drawn.head - shown.drawn.head) > 20.f)
+                fields.push_back("pose.head");
+            if (std::abs(original.drawn.pelvis - shown.drawn.pelvis) > 20.f)
+                fields.push_back("pose.pelvis");
+            if (std::abs(original.drawn.floorGap - shown.drawn.floorGap) > 20.f)
+                fields.push_back("pose.floor_gap");
+        }
+        return fields;
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(ActorCheck, "An NPC gesture exposes copy faults before the next correction",
+                 "[copies][desync-checks][animation][req:general/same-on-every-game:R4]")
+{
+    Gesture();
+    original.Render({83.1f, 50.5f, -1.4f});
+    shown.Render(original.current);
+    REQUIRE(Differences().empty());
+    const std::string_view fault =
+        GENERATE("animation", "name", "magicka", "weapon_state", "pose.head", "pose.pelvis", "pose.floor_gap");
+    auto& copy = awayActors.actors.at(guard.actor);
+    if (fault == "animation")
+        event = 0;
+    else if (fault == "name")
+        copy.looks.name = "Bandit Outlaw";
+    else if (fault == "magicka")
+        copy.state.magicka.current -= 30.f;
+    else if (fault == "weapon_state")
+        copy.weaponChanging = true;
+    else if (fault == "pose.head")
+        shown.drawn.head = 122.2f;
+    else if (fault == "pose.pelvis")
+        shown.drawn.pelvis += 21.f;
+    else
+        shown.drawn.floorGap += 21.f;
+    CHECK(Differences() == std::vector<std::string_view>{fault});
+}
+
+TEST_CASE_METHOD(ActorCheck, "Culling leaves old bones while a landing still reaches the NPC graph",
+                 "[copies][animation][culled-pose][req:features/animation:R1]")
+{
+    const BodyPose landing{88.f, 52.f, -1.4f}, standing{124.f, 71.f, 0.f};
+    auto& hidden = GENERATE(true, false) ? original : shown;
+    hidden.Render(landing);
+    hidden.Look(false);
+    Gesture();
+    original.Render(standing);
+    shown.Render(standing);
+    REQUIRE(hidden.drawn.head == landing.head);
+    CHECK(away.graphs.at(guard.actor).tick == 920);
+    CHECK(Differences().empty());
+    event = 0;
+    CHECK(Differences() == std::vector<std::string_view>{"animation"});
+    event = 53;
+    hidden.Look(true);
+    CHECK(hidden.drawn.head == standing.head);
+    CHECK(Differences().empty());
 }
