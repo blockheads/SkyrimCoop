@@ -611,6 +611,7 @@ TEST_CASE("Shared globals catch up on join and guests keep personal writes", "[g
         port->globals[hour] = {.form = hour, .value = 16.f, .calendar = true};
     }
     games.away.globals[story].value = 0.f;
+    games.host.Objects().Inputs()->Wrote({story}); // Changed while the initial save was in flight.
     games.away.globals[beast].value = 4.f;
     games.away.globals[hour].value = 15.f;
     games.Frame();
@@ -638,7 +639,8 @@ TEST_CASE("Shared globals catch up on join and guests keep personal writes", "[g
     CHECK(games.away.globals[story].value == 7.f);
     CHECK(games.home.globals[story].value == 7.f);
     CHECK(games.home.globalEdits == 0);
-    CHECK(games.home.scans == 1);
+    CHECK(games.home.scans == 0);
+    CHECK(games.away.scans == 1);
 }
 
 TEST_CASE_METHOD(ObjectGames, "Each flash plays once but an arrival only sees the continuing shader and art",
@@ -712,4 +714,31 @@ TEST_CASE_METHOD(ObjectGames, "Scripted effects address a player's own body and 
     CHECK(away.targets.back().handle == away.At(away.births.front()).address.handle);
     CHECK(away.draws.back().target.object.birth != ActionId{});
     CHECK(home.draws.empty());
+}
+
+TEST_CASE("A late join keeps the save baseline and catches a counter restored while in flight",
+          "[world][globals][req:general/same-on-every-game:R2]")
+{
+    ObjectGames games(false);
+    constexpr uint32_t saved = 0x3800, restored = 0x3801;
+    for (auto* game : {&games.home, &games.away, &games.late})
+    {
+        game->globals[saved] = {saved, 6.f};
+        game->globals[restored] = {restored, 4.f};
+    }
+    games.Frame();
+    games.away.globals[saved].value = 8.f;
+    games.guest.Objects().Inputs()->Wrote({saved});
+    games.home.globals[restored].value = 12.f;
+    games.host.Objects().Inputs()->Wrote({restored});
+    games.Frame();
+    CHECK(games.away.globals.at(saved).value == 6.f);
+    games.late.globals[restored].value = 12.f; // Value in the transferred save.
+    games.home.globals[restored].value = 4.f;
+    games.host.Objects().Inputs()->Wrote({restored});
+    games.Join();
+    CHECK(games.late.globals.at(restored).value == 4.f);
+    CHECK(games.late.globalEdits == 1);
+    CHECK(games.away.globals.at(restored).value == 4.f);
+    CHECK(games.home.scans == 0);
 }

@@ -28,11 +28,8 @@ void Send(const std::map<uint32_t, float>& aValues, const auto& aSend)
 
 void HostObjects::Variables(WorldPort& aPort)
 {
-    if (m_initial)
-        for (const auto& value : aPort.Variables())
-            if (value.Shared() && !m_personal.contains(value.form))
-                m_globals[value.form] = value.value;
-
+    // Every guest starts from a host save. Keep each subsequent write, including a return
+    // to an earlier value, since a guest may have taken its save between two writes.
     std::map<uint32_t, float> changes;
     for (const auto form : m_written)
     {
@@ -63,6 +60,13 @@ void HostObjects::Variables(WorldPort& aPort)
 
 void WorldObjects::Variables()
 {
+    // Repair a guest-local write even when the host has never edited this global. A delivered
+    // change from the host may already have arrived ahead of the first presentation.
+    if (m_initial)
+        for (const auto& value : m_port->Variables())
+            if (value.Shared() && !m_personal.contains(value.form))
+                m_globals.try_emplace(value.form, value.value);
+
     for (const auto form : m_written)
     {
         if (!form || m_personal.contains(form))

@@ -36,6 +36,11 @@ TEST_CASE("A guest gets the current globals once, then only exact changes", "[Ho
     engine.globals[0x38] = {.form = 0x38, .calendar = true};
     engine.globals[local] = {local, 12.f};
     input->Wrote({local, true});
+    engine.globals[0x990] = {0x990, 19.f}; // Unchanged since Skyrim loaded this save.
+    update();
+    CHECK(globals(viewer).empty());
+    input->Wrote({friends});
+    input->Wrote({encounters});
     update();
     CHECK(globals(viewer).size() == 2);
     input->Wrote({friends});
@@ -61,7 +66,7 @@ TEST_CASE("A guest gets the current globals once, then only exact changes", "[Ho
     update();
     CHECK(globals(viewer).empty());
     CHECK(globals(late).empty());
-    CHECK(engine.scans == 1);
+    CHECK(engine.scans == 0);
 }
 
 TEST_CASE("The first write after an empty table also reaches a guest", "[HostAuthority][WorldState][globals]")
@@ -88,5 +93,5 @@ TEST_CASE("The first write after an empty table also reaches a guest", "[HostAut
             if (const auto* batch = MessageAs<NotifyGlobals>(*event.notice))
                 sent = batch->Values;
     CHECK(sent == std::vector<GlobalValue>{{GameId{0xfe, 0x22c123}, 4.f}});
-    CHECK(engine.scans == 1);
+    CHECK(engine.scans == 0);
 }
