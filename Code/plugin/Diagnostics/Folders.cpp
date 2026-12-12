@@ -1,6 +1,7 @@
 #include "Diagnostics/Folders.h"
 #include <ProcAddress.h>
 #include "Diagnostics/ReportPaths.h"
+#include "Diagnostics/Retention.h"
 
 #include <BuildVersion.h>
 #include <PluginPaths.h>
@@ -94,6 +95,9 @@ void CopyToClipboard(const std::string& acText) noexcept
 
 std::filesystem::path ExportNow(std::string_view aPlayer) noexcept
 {
+    const auto writer = Retention::LockWriter();
+    if (!writer)
+        return {};
     const auto cMark = Coop() / "last_export";
     std::error_code error;
     // The first export: the last week.
@@ -111,6 +115,7 @@ std::filesystem::path ExportNow(std::string_view aPlayer) noexcept
         return {};
     }
     std::ofstream(cMark, std::ios::trunc) << cId;
+    Retention::Prune(Reports());
     spdlog::info("Export: {} files into {}", cFiles.size(), zip.string());
     return zip;
 }

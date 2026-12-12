@@ -1,4 +1,5 @@
 #include "Diagnostics/Export.h"
+#include "Diagnostics/Retention.h"
 #include "Diagnostics/Zip.h"
 #include <format>
 
@@ -18,12 +19,13 @@ void AddMatching(std::vector<ExportFile>& aFiles, const std::filesystem::path& a
                  const std::string& acPrefix, std::optional<std::filesystem::file_time_type> aSince)
 {
     std::error_code error;
-    if (acFolder.empty())
+    if (!Retention::Directory(acFolder))
         return;
     for (const auto& cEntry : std::filesystem::directory_iterator(acFolder, error))
     {
         const std::string cName = cEntry.path().filename().string();
-        if (cEntry.is_regular_file(error) && cName.starts_with(aStart) && cName.ends_with(aEnd) && Newer(cEntry.path(), aSince))
+        if (cName.starts_with(aStart) && cName.ends_with(aEnd) && Retention::File(cEntry.path()) &&
+            Newer(cEntry.path(), aSince))
             aFiles.emplace_back(cEntry.path(), std::format("{}/{}", acPrefix, cName));
     }
 }
@@ -33,10 +35,20 @@ std::vector<ExportFile> ExportFiles(const ExportSources& acSources, std::optiona
 {
     std::vector<ExportFile> files;
     std::error_code error;
-    if (!acSources.Reports.empty() && std::filesystem::is_directory(acSources.Reports, error))
-        for (const auto& cEntry : std::filesystem::recursive_directory_iterator(acSources.Reports, error))
-            if (cEntry.is_regular_file(error) && Newer(cEntry.path(), aSince))
-                files.emplace_back(cEntry.path(), "reports/" + std::filesystem::relative(cEntry.path(), acSources.Reports, error).generic_string());
+    if (Retention::Directory(acSources.Reports))
+    {
+        for (std::filesystem::recursive_directory_iterator it(acSources.Reports, error), end; !error && it != end;
+             it.increment(error))
+        {
+            const auto& path = it->path();
+            if (Retention::Directory(path))
+                continue;
+            it.disable_recursion_pending();
+            if (path.filename() != Retention::kMarker && path.filename() != Retention::kGroup &&
+                Retention::File(path) && Newer(path, aSince))
+                files.emplace_back(path, "reports/" + path.lexically_relative(acSources.Reports).generic_string());
+        }
+    }
     AddMatching(files, acSources.PluginLogs, "tp_client", ".log", "logs", aSince);
     AddMatching(files, acSources.CrashLogs, "crash-", ".log", "crash", aSince);
     AddMatching(files, acSources.Dumps, "crash_", ".dmp", "crash", aSince);

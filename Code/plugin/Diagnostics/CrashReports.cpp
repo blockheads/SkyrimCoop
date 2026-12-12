@@ -1,5 +1,6 @@
 #include "Diagnostics/CrashReports.h"
 #include "Diagnostics/ReportPaths.h"
+#include "Diagnostics/Retention.h"
 
 #include <format>
 #include <fstream>
@@ -31,13 +32,15 @@ std::optional<std::filesystem::path> NewestAfter(const std::filesystem::path& ac
     std::optional<std::filesystem::path> newest;
     std::filesystem::file_time_type newestTime = aSince;
     std::error_code error;
-    if (acFolder.empty())
+    if (!Retention::Directory(acFolder))
         return newest;
     for (const auto& cEntry : std::filesystem::directory_iterator(acFolder, error))
     {
         const std::string cName = cEntry.path().filename().string();
+        if (!cName.starts_with(aStart) || !cName.ends_with(aEnd) || !Retention::File(cEntry.path()))
+            continue;
         const auto cTime = TimeOf(cEntry.path());
-        if (cName.starts_with(aStart) && cName.ends_with(aEnd) && cTime && *cTime > newestTime)
+        if (cTime && *cTime > newestTime)
         {
             newest = cEntry.path();
             newestTime = *cTime;
@@ -74,26 +77,38 @@ std::optional<std::filesystem::path> CollectLastRun(const Marks& acMarks, const 
     if (!cLastRun || !LastRunEndedBadly(acMarks, acSources))
         return std::nullopt;
     const auto cStarted = *cLastRun;
-    auto folder = acSources.Reports / (NewReportId() + "-crash");
+    const auto folder = acSources.Reports / (NewReportId() + "-crash");
     std::error_code error;
-    std::filesystem::create_directories(folder, error);
+    if (!Retention::Directory(acSources.Reports, true) || !std::filesystem::create_directory(folder, error))
+        return {};
+    Retention::Paths files;
+    const auto copy = [&](const std::filesystem::path& aSource) {
+        const auto target = folder / aSource.filename();
+        if (Retention::File(aSource) && std::filesystem::copy_file(aSource, target, error))
+            files.push_back(target);
+    };
     const auto cCrashLog = CrashLogAfter(acSources.CrashLogs, cStarted);
     const auto cDump = DumpAfter(acSources.Dumps, cStarted);
     if (cCrashLog)
-        std::filesystem::copy_file(*cCrashLog, folder / cCrashLog->filename(), std::filesystem::copy_options::overwrite_existing, error);
+        copy(*cCrashLog);
     // This game's plugin logs, the rotated ones too (tp_client<instance>.log, .1.log, ...).
     const std::string cLog = std::format("tp_client{}", aInstance);
-    for (const auto& cEntry : std::filesystem::directory_iterator(acSources.PluginLogs, error))
-    {
-        const std::string cName = cEntry.path().filename().string();
-        if (cName.starts_with(cLog + ".") && cName.ends_with(".log"))
-            std::filesystem::copy_file(cEntry.path(), folder / cName, std::filesystem::copy_options::overwrite_existing, error);
-    }
+    if (Retention::Directory(acSources.PluginLogs))
+        for (const auto& entry : std::filesystem::directory_iterator(acSources.PluginLogs, error))
+        {
+            const auto name = entry.path().filename().string();
+            if (name.starts_with(cLog + ".") && name.ends_with(".log"))
+                copy(entry.path());
+        }
     // The dump stays in the game's folder: the export zips it beside the report.
-    std::ofstream(folder / "note.txt") << std::format(
+    const auto note = std::format(
         "kind: {}\ncrash_log: {}\ndump: {}\n",
         cCrashLog || cDump ? "crash" : "ended (no crash log or dump: a freeze ended by the player, or the game was closed)",
         cCrashLog ? cCrashLog->filename().string() : "none", cDump ? cDump->filename().string() : "none");
+    files.push_back(folder / "note.txt");
+    if (!Retention::WriteNew(files.back(), note))
+        return {};
+    (void)Retention::Seal(folder, std::move(files));
     return folder;
 }
 
