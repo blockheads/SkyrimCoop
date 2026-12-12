@@ -471,3 +471,30 @@ TEST_CASE_METHOD(RewardGames, "A returning character gets story spells granted a
     CHECK(reopened.away.save.sheet->permanent.at(32) == 363);
     CHECK(reopened.away.native.applied == std::vector<StoryReward>{{Award::RemoveSpell, beast}});
 }
+
+TEST_CASE_METHOD(RewardGames, "Arrivals keep their own purses and catch up only on story gold",
+                 "[purse][join][req:party/the-partys:R5][req:party/the-partys:R2]")
+{
+    RewardPlayer other{cy, third, CharacterId{0x1111222233334444}, 303};
+    home.bag.bag[goldStack] = home.profile.bag[goldStack] = 300;
+    away.profile.bag[goldStack] = 999;
+    other.profile.bag[goldStack] = 77;
+    Start();
+    Join(away);
+    CHECK(home.bag.bag.at(goldStack) == 300);
+    CHECK(away.bag.bag.at(goldStack) == 999);
+    away.bag.bag[goldStack] += 50;
+    away.game.Items().StackChanged(kGold);
+    Frame(8);
+    CHECK(host.HostItems()->CountItem(ana, kGold) == 300);
+    CHECK(host.HostItems()->CountItem(ben, kGold) == 1049);
+    REQUIRE(host.Grant({kGold, 25}));
+    Frame(10);
+    Join(other);
+    Frame(10);
+    CHECK(home.bag.bag.at(goldStack) == 325);
+    CHECK(away.bag.bag.at(goldStack) == 1074);
+    CHECK(other.bag.bag.at(goldStack) == 102);
+    for (const auto* peer : {&home, &away, &other})
+        CHECK(host.HostItems()->CountItem(peer->seat, kGold) == peer->bag.bag.at(goldStack));
+}

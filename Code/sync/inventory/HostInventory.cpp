@@ -69,6 +69,7 @@ void HostInventory::Leave(GameLoop, PlayerId aPlayer)
     Drop(aPlayer);
     std::erase(m_order, aPlayer);
     m_reports.erase(aPlayer);
+    m_gold.erase(aPlayer);
     m_hands.erase(aPlayer);
     for (auto& [key, listing] : m_stock)
         listing.quotes.erase(aPlayer);

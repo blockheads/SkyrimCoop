@@ -196,3 +196,62 @@ TEST_CASE_METHOD(SaveGames, "An installed guest gets the current party and diffi
     Frame(4);
     CHECK(guest.Tools().Difficulty() == 0);
 }
+
+TEST_CASE("Each purse pays its own expenses and only story income and charges are shared",
+          "[purse][req:party/the-partys:R5][req:party/party-payment:R4]")
+{
+    Party p;
+    const auto check = [&](int host, int guest) {
+        p.Settle();
+        CHECK(p.authority.CountItem(ana, kGold) == host);
+        CHECK(p.authority.CountItem(ben, kGold) == guest);
+        CHECK(p.home.bag[goldStack] == host);
+        CHECK(p.away.bag[goldStack] == guest);
+    };
+    p.away.bag[goldStack] = 100;
+    p.guest.Items().StackChanged(kGold);
+    check(0, 100);
+    p.home.bag[goldStack] = 100;
+    p.host.Items().StackChanged(kGold);
+    check(100, 100);
+    p.home.bag[goldStack] -= 40;
+    p.host.Items().StackChanged(kGold);
+    p.away.bag[goldStack] -= 30;
+    p.guest.Items().StackChanged(kGold);
+    check(60, 70);
+    REQUIRE(p.host.Grant({kGold, 25}));
+    check(85, 95);
+    p.authority.Charge(ben, kGold, 10, {Operation::WorldScript});
+    check(80, 90);
+    p.authority.Charge(ben, kGold, 1000, {Operation::Personal});
+    check(80, 0);
+}
+
+TEST_CASE_METHOD(Party, "Every screen names the spender once and ordinary income stays quiet",
+                 "[purse][chat][req:features/tools:R2]")
+{
+    auto player = Dressed(first);
+    player.looks.name = "Vera";
+    host.Actors().Report(player);
+    guest.Actors().Report(Dressed(second));
+    Settle();
+    static_cast<void>(host.Tools().DrainChat());
+    static_cast<void>(guest.Tools().DrainChat());
+    const bool local = GENERATE(true, false);
+    auto& native = local ? home : away;
+    auto& game = local ? host : guest;
+    native.bag[goldStack] = 100;
+    game.Items().StackChanged(kGold);
+    Settle();
+    CHECK(host.Tools().DrainChat().empty());
+    CHECK(guest.Tools().DrainChat().empty());
+    native.bag[goldStack] -= 30;
+    game.Items().StackChanged(kGold);
+    game.Items().StackChanged(kGold);
+    Settle();
+    CHECK(authority.CountItem(local ? ana : ben, kGold) == 70);
+    CHECK(authority.CountItem(local ? ben : ana, kGold) == 0);
+    const std::vector<ChatLine> expected{{{}, {}, local ? "Vera spent 30 gold" : "Ria spent 30 gold", true}};
+    CHECK(host.Tools().DrainChat() == expected);
+    CHECK(guest.Tools().DrainChat() == expected);
+}

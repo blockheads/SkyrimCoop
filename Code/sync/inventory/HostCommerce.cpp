@@ -99,6 +99,8 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
     }
     if (edit->accepted)
         m_roster.Edit().at(aSender).bag[item] += edit->accepted;
+    if (item.base == kGold && !aReport.drop && edit->accepted)
+        m_gold[aSender].reported += edit->accepted;
     if (aReport.drop)
         ReserveDrop(aSender, aReport, edit->accepted);
     else if (const auto due = TrainerPayment(aSender, m_host, aReport, edit->accepted))
@@ -145,7 +147,25 @@ int64_t HostInventory::QuantityFor(PlayerId aPlayer, ItemId aItem, const Quantit
 void HostInventory::Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount)
 {
     for (const auto& change : StackDebits(Contents(aPlayer), aItem, aCount))
+    {
         Change(aPlayer, change);
+        if (aItem == kGold)
+            m_gold[aPlayer].paid -= change.delta;
+    }
+}
+
+std::vector<Holding> HostInventory::TakeSpending(GameLoop)
+{
+    std::vector<Holding> spent;
+    // Native changes arrive one stack at a time. Regrouping the same coins costs nothing.
+    for (const auto& [player, gold] : m_gold)
+    {
+        const auto cost = gold.paid + (gold.reported < 0 ? -gold.reported : 0);
+        if (cost)
+            spent.push_back({player, cost});
+    }
+    m_gold.clear();
+    return spent;
 }
 
 void HostInventory::Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext)

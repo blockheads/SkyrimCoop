@@ -43,6 +43,7 @@ class HostInventory
         m_payments.pop_front();
     }
     [[nodiscard]] std::vector<ItemId> TakeKeys(GameLoop);
+    [[nodiscard]] std::vector<Holding> TakeSpending(GameLoop);
 
     [[nodiscard]] std::span<const PlayerId> JoinOrder() const
     {
@@ -77,7 +78,11 @@ class HostInventory
     void BoughtOrSold(GameLoop, PlayerId aPlayer, std::span<const Amount> aAmounts)
     {
         for (const auto& amount : aAmounts)
+        {
             Change(aPlayer, amount);
+            if (amount.item.base == kGold && amount.delta < 0)
+                m_gold[aPlayer].paid -= amount.delta;
+        }
     }
     void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit)
     {
@@ -165,6 +170,11 @@ class HostInventory
     PlayerId m_host;
     std::vector<ItemId> m_keys;
     std::deque<Tuition> m_payments;
+    struct GoldChanges
+    {
+        int64_t reported{}, paid{};
+    };
+    std::map<PlayerId, GoldChanges> m_gold;
     std::map<SubjectId, AliasStack> m_aliases;
     std::map<SubjectId, Transfer> m_pending;
     Posted<SubjectId> m_changed;

@@ -13,6 +13,15 @@ void HostTools::Refuse(GameLoop, PlayerId aPlayer, std::string_view aReason)
     m_out.SendTo(aPlayer, MessageFrom<NotifyChatLine>({{}, ChatText(aReason)}));
 }
 
+void HostTools::Spent(GameLoop, PlayerId aPlayer, int64_t aGold)
+{
+    if (const auto* member = Find(m_members, aPlayer))
+    {
+        const auto text = ChatText(member->name + " spent " + std::to_string(aGold) + " gold");
+        m_out.Broadcast(MessageFrom<NotifyChatLine>({{}, text}));
+    }
+}
+
 void HostTools::Command(GameLoop, PlayerId aPlayer, std::string_view aCommand)
 {
     if (const auto* member = Find(m_members, aPlayer))

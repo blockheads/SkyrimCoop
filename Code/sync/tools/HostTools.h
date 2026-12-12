@@ -16,6 +16,7 @@ class HostTools
     {
     }
     void Refuse(GameLoop, PlayerId aPlayer, std::string_view aReason);
+    void Spent(GameLoop, PlayerId aPlayer, int64_t aGold);
     void Command(GameLoop, PlayerId aPlayer, std::string_view aCommand);
     [[nodiscard]] const PartyProfiles& Members() const
     {
