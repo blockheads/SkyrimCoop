@@ -40,7 +40,7 @@ void Map::BeforeCompass()
     {
         if (!marker.bearing)
             continue;
-        m_values.push_back(Movie::Number(*marker.bearing));
+        m_values.push_back(Movie::Number(static_cast<double>(*marker.bearing)));
         m_values.push_back(Movie::Number(100));
         m_values.push_back(Movie::Number(frames->player));
         m_values.push_back(Movie::Number(100));

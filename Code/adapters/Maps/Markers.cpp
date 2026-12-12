@@ -175,8 +175,8 @@ void Map::Draw(MapMenu& aMenu)
         Set(movie, clip.visible, Boolean(visible));
         if (visible)
         {
-            Set(movie, clip.x, Number(screen.x * *width));
-            Set(movie, clip.y, Number((1.f - screen.y) * *height));
+            Set(movie, clip.x, Number(static_cast<double>(screen.x) * *width));
+            Set(movie, clip.y, Number((1.0 - static_cast<double>(screen.y)) * *height));
         }
     }
 }

@@ -130,7 +130,8 @@
      "05441efc103ffe10300008241dfddfbffffffffffff01cdbdfbffffffffffff0100009a41d58205e5a2050000b24187e305998306a9a306c5"
      "bcf9ffffffffffff017500733237dd8307eda30700"},
     {"NotifyItemDropped", "359120a340b360"}, {"NotifyKillCredit", "7701010101"}, {"NotifyLockCaught", "8e9120"},
-    {"NotifyLockCrime", "339120"}, {"NotifyMeleeStagger", "389120a34000005040"}, {"NotifyMount", "0e9120a340"},
+    {"NotifyLockCrime", "339120"}, {"NotifyMapChange", "9323415c0c18000000a8400000c8400000e840"},
+    {"NotifyMeleeStagger", "389120a34000005040"}, {"NotifyMount", "0e9120a340"},
     {"NotifyMountRefused", "489120a340"}, {"NotifyNpcSpeech", "7901010102733100"},
     {"NotifyObjectChanges",
      "249120a3400201b360c58001027335027336f7e0010289810299a102abc102bbe102cd810302dda103efc103819efcffffffffffff0100008"
@@ -283,6 +284,7 @@
      "fffff01cdbdfbffffffffffff0100009a41020000a2419bddfaffffffffffff0189bdfaffffffffffff010000ba410904000000ca41c5bcf9"
      "ffffffffffff01b59cf9ffffffffffff010000e241020000ea4181bcf8ffffffffffff01f19bf8ffffffffffff0100000142cfdbf7fffffff"
      "fffff01037a77efffffffffffff035a37efffffffffffff0300"},
+    {"RequestMapChange", "7f010123415c0c18000000a8400000c8400000e840"},
     {"RequestObjectUse", "7201019120010101a3408b000000a840"}, {"RequestOffence", "7a010191200101a340b360"},
     {"RequestPlayerFall", "6e01010101"}, {"RequestReportSight", "7e0101010101912002"},
     {"RequestScriptAction", "79010101010101019120a340b360"},
