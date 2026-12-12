@@ -72,7 +72,9 @@ TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to 
     Frames();
     CHECK_FALSE(away.death.watching);
     guest.Life().Cycle(-1);
+    const auto previous = away.copies.actors.at(first.actor).key;
     away.copies.Rebuild(first.actor);
+    away.copies.changes.push_back({previous, away.copies.actors.at(first.actor).key});
     away.death.observation.storyCamera = false;
     Frames(5);
     REQUIRE(away.death.watching);

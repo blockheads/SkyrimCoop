@@ -41,7 +41,7 @@ TEST_CASE_METHOD(TravelGames, "An outdoor warning belongs to the guest outside a
     Frames(12);
     CHECK(guest.Trips().LeashSeconds() == 0);
     const auto moves = away.native.nativeMoves;
-    now += 16000;
+    now += 8000; // Past the warning deadline, before a dead guest can respawn.
     Frames(10);
     CHECK(away.native.nativeMoves == moves);
 }
@@ -158,7 +158,7 @@ TEST_CASE_METHOD(TravelGames, "An interrupted recall is replaced only after its 
         host.SetPlayer(ben, {second, false});
         Frames(5);
         away.native.loading = false;
-        now += 16000;
+        now += 8000; // A return after ten quiet seconds is a respawn, not a leash recall.
         Frames(8);
         CHECK(away.native.Here() == farRoad);
         CHECK(away.native.follows.size() == calls);
