@@ -364,3 +364,25 @@ TEST_CASE("A stolen horse is never recalled and a horse last ridden by two playe
     REQUIRE(ai.moved.size() == 1);
     CHECK(horse.place.space == road.space);
 }
+
+TEST_CASE_METHOD(SaveGames, "A removed character loses its claims without stranding the rest of the save",
+                 "[followers][join][req:features/followers:R3]")
+{
+    Arrive();
+    auto saved = SaveNow();
+    auto records = ReadRecords(saved);
+    REQUIRE(records);
+    records->followers = {{kPlaced, 0x41, guestId}, {kPlaced, 0x41, CharacterId{9999}}};
+    records->horses = {{711, 0x41, CharacterId{9999}}};
+    const auto patched = ProjectCoSave(saved.coSave, WriteRecords(*records));
+    REQUIRE(patched);
+    saved.coSave = *patched;
+    REQUIRE(host.Load(rewindWorld, saved));
+    Frame(32);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    const auto next = host.SavePoint();
+    REQUIRE(next);
+    REQUIRE(next->followers.size() == 1);
+    CHECK(next->followers.front().character == guestId);
+    CHECK(next->horses.empty());
+}

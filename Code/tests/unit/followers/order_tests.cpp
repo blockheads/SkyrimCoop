@@ -121,6 +121,9 @@ TEST_CASE("Host preferences stay with the save and refer to real characters", "[
     CHECK_FALSE(ValidSave(save));
     save.followers.pop_back();
     save.horses.front().character = CharacterId{7};
+    save.followers.push_back({0xff001010, 0x109487, CharacterId{7}});
+    CHECK(ValidSave(save));
+    save.horses.front().form = 0x14;
     CHECK_FALSE(ValidSave(save));
 }
 

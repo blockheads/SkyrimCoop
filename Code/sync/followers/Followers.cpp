@@ -4,6 +4,7 @@
 #include <core/Lookup.h>
 #include <followers/Followers.h>
 #include <followers/rules/Orders.h>
+#include <set>
 #include <utility>
 
 namespace Coop
@@ -63,21 +64,39 @@ void HostFollowers::Send(std::map<SubjectId, PartyFollower> aNext)
     m_shown = std::move(aNext);
 }
 
+namespace
+{
+std::set<CharacterId> SavedCharacters(const WorldSave& aRecords)
+{
+    std::set<CharacterId> ids;
+    for (const auto& character : aRecords.characters)
+        ids.insert(character.id);
+    return ids;
+}
+} // namespace
+
 void HostFollowers::Save(WorldSave& aRecords) const
 {
+    if (m_members.empty() && m_horses.empty())
+        return;
+    const auto ids = SavedCharacters(aRecords);
     for (const auto& [form, member] : m_members)
-        if (member.prefers != CharacterId{})
+        if (ids.contains(member.prefers))
             aRecords.followers.push_back({form, member.ref.base, member.prefers});
     for (const auto& [character, horse] : m_horses)
-        aRecords.horses.push_back({horse.form, horse.base, character});
+        if (ids.contains(character))
+            aRecords.horses.push_back({horse.form, horse.base, character});
 }
 
 void HostFollowers::Restore(const WorldSave& aRecords)
 {
+    const auto ids = SavedCharacters(aRecords);
     for (const auto& saved : aRecords.followers)
-        m_members[saved.form] = {{saved.form, saved.base}, saved.character};
+        if (ids.contains(saved.character))
+            m_members[saved.form] = {{saved.form, saved.base}, saved.character};
     for (const auto& horse : aRecords.horses)
-        m_horses[horse.character] = {horse.form, horse.base};
+        if (ids.contains(horse.character))
+            m_horses[horse.character] = {horse.form, horse.base};
 }
 
 void HostFollowers::Changed(FollowerEvent aEvent)

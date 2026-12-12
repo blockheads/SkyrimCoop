@@ -152,16 +152,17 @@ bool ValidSave(const WorldSave& aSave)
             return false;
     if (aSave.followers.size() > 65536 || aSave.horses.size() > 65536)
         return false;
-    const auto valid = [&](const SavedCompanion& aEntry) {
-        return aEntry.form && aEntry.form != 0x14 && aEntry.base && ids.contains(aEntry.character);
+    // Claims are optional. Restore ignores a character no longer present in the party.
+    const auto valid = [](const SavedCompanion& aEntry) {
+        return aEntry.form && aEntry.form != 0x14 && aEntry.base && aEntry.character != CharacterId{};
     };
     std::set<uint32_t> followers;
     for (const auto& follower : aSave.followers)
-        if (!valid(follower) || !followers.insert(follower.form).second)
+        if (!valid(follower) || (ids.contains(follower.character) && !followers.insert(follower.form).second))
             return false;
     std::set<CharacterId> riders;
     for (const auto& horse : aSave.horses)
-        if (!valid(horse) || !riders.insert(horse.character).second)
+        if (!valid(horse) || (ids.contains(horse.character) && !riders.insert(horse.character).second))
             return false;
     if (aSave.player != CharacterId{} && !ids.contains(aSave.player))
         return false;
