@@ -33,8 +33,6 @@ class Conversations final : public DialoguePort
     {
     }
     void Detach();
-    void PartyGold(int64_t aGold) override;
-    [[nodiscard]] bool CountGold(TESObjectREFR* apSubject, TESForm* apItem, double* apResult) const;
     [[nodiscard]] bool Bind(const CopyView& aActors, std::span<const ActorSource> aSources,
                             ActorLife aSpeaking) override;
     void Reset(bool aReplaced) override;
@@ -109,7 +107,6 @@ class Conversations final : public DialoguePort
     std::atomic<uint32_t> m_response;
     uint64_t m_judgement{}, m_facts{};
     std::atomic<bool> m_shown, m_mirror, m_closing;
-    int64_t m_gold{};
     std::shared_ptr<const BuildResult> m_judged;
     std::map<PlayerId, ActorLife> m_candidates;
     std::vector<LineForPlayer> m_lines;

@@ -9,17 +9,6 @@ namespace
 {
 std::atomic<const DialogueCallbacks*> s_calls;
 
-struct CountItems : Detour<21435>
-{
-    static constexpr bool kRecorded = false;
-    static bool Hook(TESObjectREFR* apSubject, TESForm* apItem, void* apOther, double* apResult)
-    {
-        if (const auto* calls = s_calls.load(); calls && calls->countGold(apSubject, apItem, apResult))
-            return true;
-        return Real(apSubject, apItem, apOther, apResult);
-    }
-};
-
 struct ActivateNpc : Detour<24715>
 {
     static bool Hook(TESForm* apBase, TESObjectREFR* apTarget, TESObjectREFR* apUser, uint8_t aFlag, TESForm* apObject,
@@ -223,7 +212,6 @@ struct Rotate : Detour<38011>
 };
 
 Initializer s_install([] {
-    Install<CountItems>();
     Install<ActivateNpc>();
     Install<CanTalk>();
     Install<ProcessResponse>();
