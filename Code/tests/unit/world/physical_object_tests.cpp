@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch.hpp>
-#include <hooks/Intercepts/PlayerPress.h>
+#include <DirectCall.h>
 #include <limits>
 #include <world/rules/Activation.h>
 #include <world/rules/State.h>
@@ -16,16 +16,16 @@ TEST_CASE("Only the verified crosshair call site forwards a physical press", "[o
     constexpr std::array<uint8_t, 5> call{0xe8, 0x1e, 0xfb, 0xb9, 0xff};
     std::copy(call.begin(), call.end(), pick.begin() + 0x10d);
     const auto activate = reinterpret_cast<uintptr_t>(pick.data()) - 0x751580 + 0x2f11b0;
-    CHECK(Hooks::PlayerPressCall(pick.data(), activate) == &pick[0x10d]);
-    CHECK_FALSE(Hooks::PlayerPressCall(pick.data(), activate + 1));
-    CHECK_FALSE(Hooks::PlayerPressCall(nullptr, activate));
+    CHECK(DirectCall::Match(pick.data(), 0x10d, activate) == &pick[0x10d]);
+    CHECK_FALSE(DirectCall::Match(pick.data(), 0x10d, activate + 1));
+    CHECK_FALSE(DirectCall::Match(nullptr, 0x10d, activate));
     pick[0x10d] = 0xe9;
-    CHECK_FALSE(Hooks::PlayerPressCall(pick.data(), activate));
+    CHECK_FALSE(DirectCall::Match(pick.data(), 0x10d, activate));
     // Another E8 to the very same destination, one instruction earlier, must stay native.
     std::copy(call.begin(), call.end(), pick.begin() + 0x108);
     pick[0x109] += 5;
-    REQUIRE(Hooks::CallTarget(&pick[0x108]) == activate);
-    CHECK_FALSE(Hooks::PlayerPressCall(pick.data(), activate));
+    REQUIRE(DirectCall::Target(&pick[0x108]) == activate);
+    CHECK_FALSE(DirectCall::Match(pick.data(), 0x10d, activate));
 }
 
 TEST_CASE("Only plain interactions are predicted and the load door never replays", "[objects][world]")

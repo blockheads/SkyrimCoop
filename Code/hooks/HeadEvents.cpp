@@ -2,7 +2,7 @@
 #include <characters/ActorHeadUpdateEvent.h>
 #include <Forms/TESNPC.h>
 #include <HookSwitch.h>
-#include <Hooks/CallSite.h>
+#include <DirectCall.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <VersionDb.h>
@@ -43,7 +43,7 @@ template <size_t I> uint64_t HookUpdateHeadState(TESNPC* apNpc, Actor* apActor, 
 template <size_t I> void HookCallSite()
 {
     uint8_t* pSite = cCallSites[I].pFunction->Get() + cCallSites[I].Offset;
-    if (!Hooks::CallTarget(pSite))
+    if (!DirectCall::Target(pSite))
     {
         spdlog::error("HeadEvents: no call to UpdateHeadState at call site {}: head updates there go unseen", I);
         return;

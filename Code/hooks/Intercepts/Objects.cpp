@@ -5,7 +5,8 @@
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Objects.h>
-#include <Intercepts/PlayerPress.h>
+#include <DirectCall.h>
+#include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <spdlog/spdlog.h>
 
@@ -24,7 +25,7 @@ void InstallPress()
         return;
     const VersionDbPtr<uint8_t> pick(40548);
     ENGINE_FUNCTION(activate, 19796);
-    if (auto* site = PlayerPressCall(pick.Get(), reinterpret_cast<uintptr_t>(activate.Get())))
+    if (auto* site = DirectCall::Match(pick.Get(), SkyrimRuntime::PickActivateCall, reinterpret_cast<uintptr_t>(activate.Get())))
         SwapCall(site, s_pick, &PressReference);
     else
         spdlog::warn("ActivatePickRef no longer calls ActivateRef at the verified site. Keeping native activation.");

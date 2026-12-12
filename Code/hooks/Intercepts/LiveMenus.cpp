@@ -2,7 +2,7 @@
 #include <Functions/Core.h>
 #include <Functions/Interface.h>
 #include <HookSwitch.h>
-#include <Hooks/CallSite.h>
+#include <DirectCall.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
@@ -41,7 +41,7 @@ template <uint32_t Id> void ModeCall(ptrdiff_t aOffset)
     const VersionDbPtr<uint8_t> function(Id);
     const VersionDbPtr<uint8_t> mode(35406);
     auto* site = function.Get();
-    if (site && CallTarget(site + aOffset) == reinterpret_cast<uintptr_t>(mode.Get()))
+    if (site && DirectCall::Target(site + aOffset) == reinterpret_cast<uintptr_t>(mode.Get()))
         SwapCall(site + aOffset, s_mode<Id>, &MenuMode<Id>);
 }
 
@@ -101,7 +101,7 @@ Initializer s_menus([] {
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const VersionDbPtr<uint8_t> process(82082);
     if (auto* site = process.Get();
-        site && CallTarget(site + SkyrimRuntime::MenuStackCall) == image + SkyrimRuntime::MenuStackTarget)
+        site && DirectCall::Target(site + SkyrimRuntime::MenuStackCall) == image + SkyrimRuntime::MenuStackTarget)
         SwapCall(site + SkyrimRuntime::MenuStackCall, s_find, &OnStack);
     else
         return; // No live menu support without the stack check.
@@ -119,7 +119,7 @@ Initializer s_menus([] {
     }
     const VersionDbPtr<uint8_t> map(53112);
     if (auto* site = map.Get();
-        site && CallTarget(site + SkyrimRuntime::LocalMapFreezeCall) == image + SkyrimRuntime::LocalMapFreezeTarget)
+        site && DirectCall::Target(site + SkyrimRuntime::LocalMapFreezeCall) == image + SkyrimRuntime::LocalMapFreezeTarget)
         SwapCall(site + SkyrimRuntime::LocalMapFreezeCall, s_freeze, &Freeze);
     Install<LocalMap>();
     Install<MapMessages>();

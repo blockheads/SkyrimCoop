@@ -3,7 +3,7 @@
 #include <Functions/Core.h>
 #include <Functions/Graphics.h>
 #include <HookSwitch.h>
-#include <Hooks/CallSite.h>
+#include <DirectCall.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
@@ -97,7 +97,7 @@ Hooks::Initializer s_ui([] {
         Hooks::Put(mem::pointer(pTable + SkyrimRuntime::CursorPostDisplaySlot), &CursorPostDisplay);
     }
     const VersionDbPtr<uint8_t> end(77246);
-    if (auto* pEnd = end.Get(); pEnd && Hooks::CallTarget(pEnd + SkyrimRuntime::RendererStopTimerCall))
+    if (auto* pEnd = end.Get(); pEnd && DirectCall::Target(pEnd + SkyrimRuntime::RendererStopTimerCall))
         Hooks::SwapCall(pEnd + SkyrimRuntime::RendererStopTimerCall, s_stopTimer, &StopTimer);
     else
         spdlog::error("UI: Renderer::End has no StopTimer call at 77246 + {:#x}",
