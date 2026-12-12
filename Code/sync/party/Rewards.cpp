@@ -40,14 +40,15 @@ void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, Ch
     delivery.sent = aBody;
 }
 
-bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory)
+bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory,
+                         const CharacterSheet& aSheet)
 {
     auto* delivery = Find(m_deliveries, aPlayer);
     const bool sent = delivery && delivery->sent;
     // Never save an unmarked checkpoint containing an in-flight gain against the old cursor.
     if (!aThrough)
         return !sent;
-    if (!AcceptReward(aThrough, aReceived, sent, aHistory))
+    if (!AcceptReward(aThrough, aReceived, sent, aHistory) || RevocationPending(*aHistory[aReceived].change, aSheet))
         return false;
     delivery->sent.reset();
     return true;
@@ -56,7 +57,7 @@ bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived
 void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     const auto* next = MessageAs<NotifyStoryReward>(aNotice);
-    if (!next || !ValidAward(next->reward) || next->id == CharacterId{})
+    if (!next || next->id != m_character || next->id == CharacterId{} || !ValidAward(next->reward))
         return;
     if (!next->through)
     {

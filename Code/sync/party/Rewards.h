@@ -27,7 +27,8 @@ class HostRewards
     void Leave(PlayerId aPlayer);
     void Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, CharacterId aCharacter, uint64_t aIndex,
                const StoryReward& aReward);
-    [[nodiscard]] bool Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory);
+    [[nodiscard]] bool Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived, std::span<const Gift> aHistory,
+                              const CharacterSheet& aSheet);
 
   private:
     struct Delivery
@@ -43,10 +44,15 @@ class HostRewards
 class Rewards
 {
   public:
+    void Installed(GameLoop, CharacterId aCharacter)
+    {
+        m_character = aCharacter;
+    }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, ActorLife aLocal, uint64_t aNow);
 
   private:
+    CharacterId m_character{};
     std::deque<Payloads::RewardDelivery> m_personal;
     std::optional<Payloads::RewardDelivery> m_next;
     std::shared_ptr<std::atomic_bool> m_completed;

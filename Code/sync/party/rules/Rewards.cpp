@@ -3,6 +3,7 @@
 #include <limits>
 #include <party/rules/Payment.h>
 #include <party/rules/Rewards.h>
+#include <string_view>
 
 namespace Coop
 {
@@ -16,9 +17,15 @@ bool ValidAward(const StoryReward& aReward)
     switch (kind)
     {
     case AdvanceSkill:
+        return !name.empty() && !form && !count && amount > 0;
     case ModActorValue:
     case ForceActorValue:
-        return !name.empty() && !form && !count && (kind != AdvanceSkill || amount > 0);
+    {
+        // A spend or an absolute balance is never a party reward, even in an imported history.
+        constexpr auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : static_cast<int>(c); };
+        const bool souls = std::ranges::equal(name, std::string_view("dragonsouls"), {}, lower);
+        return !name.empty() && !form && !count && (!souls || (kind == ModActorValue && amount > 0));
+    }
     case IncrementSkill:
         return !name.empty() && !form && !count && amount == 0;
     case IncrementSkillBy:
@@ -83,6 +90,23 @@ std::optional<int32_t> RewardCount(int64_t aBefore, const Gift& aGift)
     if (aBefore > std::numeric_limits<int32_t>::max() - aGift.count)
         return {};
     return static_cast<int32_t>(aBefore) + aGift.count;
+}
+
+// A slow native grant can leave several item credits waiting behind it. Reserve their space
+// when accepting another credit, without changing the actual balance used for payments.
+int32_t PendingBalance(const Bag& aBag, const Gift& aGift, std::span<const Gift> aHistory, uint64_t aReceived)
+{
+    auto count = RewardBalance(aBag, aGift);
+    if (aGift.key)
+        return count;
+    for (auto i = aReceived; i < aHistory.size(); ++i)
+    {
+        const auto& earlier = aHistory[i];
+        if (earlier.item != aGift.item || (earlier.key && RewardBalance(aBag, earlier)))
+            continue;
+        count = RewardCount(count, earlier).value_or(INT32_MAX);
+    }
+    return count;
 }
 
 // Count everyone, including players mid-transfer. A key already held still advances story progress.

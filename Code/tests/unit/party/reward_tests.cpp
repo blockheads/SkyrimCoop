@@ -28,6 +28,12 @@ TEST_CASE("One destination cursor stops before an operation requiring the instal
     REQUIRE(retained);
     CHECK(retained->bag.empty());
     CHECK(retained->receivedThrough == 3);
+    const auto pending = PendingBalance(fresh->bag, Gift{kGold, 1}, history, fresh->receivedThrough);
+    CHECK(pending == 13);
+    CHECK_FALSE(RewardCount(pending, Gift{kGold, INT32_MAX - 12}));
+    auto full = imported;
+    full.bag[StackKey{kGold}] = INT32_MAX - 12;
+    CHECK_FALSE(ResolveCharacter(full, nullptr, here, history, CharacterSource::Joining));
     CHECK(AcceptReward(2, 1, true, history));
     CHECK_FALSE(AcceptReward(2, 1, false, history));
     CHECK_FALSE(AcceptReward(3, 1, true, history));
@@ -41,6 +47,8 @@ TEST_CASE("A saved reward is exactly one well-formed story operation", "[rewards
     CHECK(ValidGift({.change = spell}));
     CHECK_FALSE(ValidGift({kGold, 2, false, spell}));
     CHECK_FALSE(ValidAward({Award::TeachWord}));
+    CHECK_FALSE(ValidAward({.kind = Award::ModActorValue, .amount = -1, .name = "dragonSOULS"}));
+    CHECK_FALSE(ValidAward({.kind = Award::ForceActorValue, .amount = 12, .name = "DragonSouls"}));
     CHECK_FALSE(ValidAward({static_cast<Award>(255), 33}));
     CHECK_FALSE(ValidAward(
         {.kind = Award::AdvanceSkill, .amount = std::numeric_limits<float>::infinity(), .name = "Restoration"}));

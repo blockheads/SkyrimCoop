@@ -161,3 +161,37 @@ TEST_CASE_METHOD(RewardGames, "A delayed VM completion and unavailable sheet nev
     CHECK(after->bag.at(goldStack) == 9);
     CHECK(away.native.applied == std::vector{soul});
 }
+
+TEST_CASE_METHOD(RewardGames, "Leaving during a native grant preserves the last confirmed sheet and its matching count",
+                 "[rewards][req:party/the-partys:R2][req:general/arriving-later:R3]")
+{
+    Start();
+    Join(away);
+    away.native.deferred = true;
+    Story({.kind = Award::AddPerkPoints, .count = 2});
+    Frame(5);
+    REQUIRE(away.native.returning);
+    REQUIRE(away.save.sheet->perkPoints == 2);
+    host.Leave(ben);
+    guests.erase(ben);
+    away.native.returning->store(true);
+    Frame(8);
+    const auto saved = host.SavePoint();
+    REQUIRE(saved);
+    const auto offline = host.SavedCharacters(202);
+    REQUIRE(offline.size() == 1);
+    CHECK(offline.front().sheet->perkPoints == 0);
+    CHECK(offline.front().receivedThrough == 0);
+
+    RewardGames returning;
+    returning.home.profile.sheet = home.save.sheet;
+    returning.Start(&*saved);
+    returning.away.profile.lastWorld = saved->story;
+    returning.away.profile.sheet = away.save.sheet;
+    returning.Join(returning.away);
+    const auto restored = returning.host.PlayingCharacter(ben);
+    REQUIRE(restored);
+    CHECK(restored->receivedThrough == 1);
+    CHECK(restored->sheet->perkPoints == 2);
+    CHECK(returning.away.native.quiet == std::vector{true});
+}

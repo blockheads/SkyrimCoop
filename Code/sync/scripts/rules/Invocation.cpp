@@ -275,11 +275,6 @@ std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryRe
     const bool story = aSource.quest || cause.stage >= 0 || cause.line.player == PlayerId{};
     switch (aReward.kind)
     {
-    case ModActorValue:
-    case ForceActorValue:
-        if (Named(aReward.name, "DragonSouls") && (aReward.kind != ModActorValue || aReward.amount <= 0))
-            return {}; // No shared spend or absolute balance.
-        break;
     case AdvanceSkill:
     case AddSpell:
     case RemoveSpell:

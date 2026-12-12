@@ -42,23 +42,29 @@ std::optional<Character> ResolveCharacter(const Character& aCurrent, const Chara
     selected.lastWorld = aWorld;
     if (selected.receivedThrough > aRewards.size() || !ValidCharacter(selected))
         return {};
-    while (selected.receivedThrough < aRewards.size())
+    // Only the installed character can compute progression. Check the rest for overflow now,
+    // but do not credit items beyond that point until the owning game confirms the earlier award.
+    std::optional<Bag> projected;
+    for (auto i = selected.receivedThrough; i < aRewards.size(); ++i)
     {
-        const auto& gift = aRewards[selected.receivedThrough];
-        // Only the installed character can compute progression. Resume here after Ready.
+        const auto& gift = aRewards[i];
         if (gift.change)
         {
             if (!ValidGift(gift))
                 return {};
-            break;
+            if (!projected)
+                projected = selected.bag;
+            continue;
         }
-        const auto count = RewardBalance(selected.bag, gift);
+        auto& bag = projected ? *projected : selected.bag;
+        const auto count = RewardBalance(bag, gift);
         const auto next = RewardCount(count, gift);
         if (!next)
             return {};
         if (*next != count)
-            selected.bag[StackKey{gift.item}] = *next;
-        ++selected.receivedThrough;
+            bag[StackKey{gift.item}] = *next;
+        if (!projected)
+            ++selected.receivedThrough;
     }
     return selected;
 }
