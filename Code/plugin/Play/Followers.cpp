@@ -1,4 +1,5 @@
 #include <Actor.h>
+#include <PlayerCharacter.h>
 #include <Intercepts/Followers.h>
 #include <Play/Followers.h>
 #include <Play/Inputs.h>
@@ -48,19 +49,16 @@ std::optional<bool> PressFollower(TESObjectREFR* apTarget)
     const auto input = s_input();
     if (!input)
         return {};
-    auto* actor = static_cast<Actor*>(apTarget);
-    if (!RequestActivation(Native::Companions::Base(*actor), actor->IsDead(),
-                           (actor->flags1 & Actor::kPlayerTeammate) != 0))
-        return {};
     if (!input->CanControl())
         return false;
+    auto* actor = static_cast<Actor*>(apTarget);
+    const auto* local = PlayerCharacter::Get();
+    if (!local || actor == local || local->actorState.IsSneaking() || s_dialogue->OtherPlayer(actor) ||
+        !RequestActivation(Native::Companions::Interaction(*actor)))
+        return {};
     const auto [player, target] = s_dialogue->Interaction(actor);
     if (target == ActorLife{})
         return false;
-    // Copies do not own teammate flags or aliases. A member's next press is ordinary dialogue.
-    if (const auto members = input->followers.load())
-        if (const auto it = members->find(target.actor); it != members->end() && it->second.body == target)
-            return {};
     input->followerPresses.Post({player, target});
     return true;
 }

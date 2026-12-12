@@ -28,9 +28,6 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         if (travel.load() != gate)
             travel.store(gate);
     }
-    const auto& members = aGame.Companions().Members();
-    if (const auto previous = followers.load(); !previous || *previous != members)
-        followers.store(std::make_shared<const Members>(members));
     for (const auto& [player, target] : followerPresses.Drain())
         if (aReady && CanControl())
             aGame.Companions().Press(player, target);

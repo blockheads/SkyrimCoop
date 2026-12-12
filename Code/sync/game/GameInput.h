@@ -30,8 +30,6 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     std::atomic<std::shared_ptr<WorldInput>> objects;
     Posted<FollowerEvent> followerEvents;
     Posted<std::pair<ActorLife, ActorLife>> followerPresses;
-    using Members = std::map<SubjectId, PartyFollower>;
-    std::atomic<std::shared_ptr<const Members>> followers;
     Posted<HolderInput> holders;
     Posted<Lesson> tuition;
     Posted<uint32_t> holderChanges;
