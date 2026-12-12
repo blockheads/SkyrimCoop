@@ -104,7 +104,7 @@ void Identity(Json& aRow, Coop::CharacterId aId, uint64_t aAccount, Coop::StoryI
 
 Json PlayerRecord(const PlayerCharacter& aPlayer, const Coop::SaveAccess& aAccess)
 {
-    const auto& saves = Coop::Runtime::Saves();
+    auto& saves = Coop::Runtime::Saves();
     const auto read = Coop::ReadCharacter(saves.Player());
     if (!read.sheet)
         return Failure(read.problem);
@@ -265,7 +265,7 @@ std::optional<nlohmann::json> BaselineFixture(std::string_view aCommand, const J
 {
     if (aCommand != "player_record" && aCommand != "records" && aCommand != "player_state")
         return {};
-    auto& saves = Coop::Runtime::Saves();
+    const auto& saves = Coop::Runtime::Saves();
     if (!Coop::Runtime::Ready() || saves.ChangingWorld() || saves.Transferring())
         return Failure("world loading");
     if (aCommand == "records")
