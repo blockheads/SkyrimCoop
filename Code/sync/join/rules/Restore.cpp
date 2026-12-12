@@ -16,6 +16,28 @@ template <class T> auto* SavedCharacter(T& aSave, CharacterId aId)
     const auto it = std::ranges::find(aSave.characters, aId, &Character::id);
     return it == aSave.characters.end() ? nullptr : &*it;
 }
+
+std::optional<Character> ReloadCharacter(PlayerId aPlayer, const Character& aCurrent, const Character* apSaved,
+                                         StoryId aStory, std::span<const Gift> aRewards, ReloadContext aContext)
+{
+    const bool firstEntry = aContext.waiting && aContext.waiting->contains(aPlayer);
+    const auto source = firstEntry && !apSaved ? CharacterSource::Joining : CharacterSource::Carried;
+    auto selected = ResolveCharacter(aCurrent, apSaved, aStory, aRewards, source);
+    if (!selected)
+        return {};
+    if (firstEntry)
+        selected->position.reset();
+    if (aContext.wiped && !selected->alive)
+    {
+        selected->alive = true;
+        if (selected->sheet)
+        {
+            selected->sheet->personal.damage[0] = 0;
+            selected->sheet->personal.effects.clear();
+        }
+    }
+    return selected;
+}
 } // namespace
 
 bool AtSavedPosition(const Location& aSeen, const Location& aTarget)
@@ -40,7 +62,8 @@ bool ApplyPositions(WorldSave& aSave, const GuestPositions& aPositions)
     return applied;
 }
 
-std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const CharacterRoster& aPlaying)
+std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const CharacterRoster& aPlaying,
+                                             ReloadContext aContext)
 {
     // Resolve everyone before allowing a native load to revert the current world.
     std::set<SubjectId> used;
@@ -53,7 +76,7 @@ std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const Chara
     for (const auto& [player, current] : aPlaying)
     {
         const auto* saved = SavedCharacter(aSave, current.id);
-        auto selected = ResolveCharacter(current, saved, aSave.story, aSave.rewards, CharacterSource::Carried);
+        auto selected = ReloadCharacter(player, current, saved, aSave.story, aSave.rewards, aContext);
         // Only compare seats within the same roster. An absent guest may occupy a saved guest's old seat.
         if (!selected || (saved && !used.insert(saved->body.actor).second))
             return {};
@@ -67,7 +90,7 @@ std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const Chara
 }
 
 std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Character& aLocal,
-                                          const CharacterRoster& aGuests, StoryId aFallback)
+                                          const CharacterRoster& aGuests, StoryId aFallback, ReloadContext aContext)
 {
     if (!ValidCharacter(aLocal) || !aLocal.account || aFallback == StoryId{})
         return {};
@@ -82,7 +105,7 @@ std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Char
         if (current.id == aLocal.id || !used.insert(current.body.actor).second)
             continue;
         const auto* saved = apRecords ? SavedCharacter(*apRecords, current.id) : nullptr;
-        auto selected = ResolveCharacter(current, saved, story, rewards, CharacterSource::Carried);
+        auto selected = ReloadCharacter(player, current, saved, story, rewards, aContext);
         if (!selected)
             continue;
         if (!saved)
@@ -123,10 +146,12 @@ RestoredBody PlaceOnLoad(const WorldSave& aSave, const Character& aSelected, con
     }
     if (!saved || saved->body != body || std::ranges::count(aSave.characters, body, &Character::body) != 1)
     {
-        if (apBefore && apBefore->actor.body == body)
+        if (apBefore && apBefore->actor.body == body && apBefore->actor.state.dead != aSelected.alive)
             result.appearance = apBefore->actor;
         return result;
     }
+    if (aSelected.alive && !saved->alive)
+        return result; // No corpse or death graph from before a wipe.
     for (const auto& actor : aSave.actors)
         if (actor.player && actor.actor.body == body)
             result.appearance = actor.actor;

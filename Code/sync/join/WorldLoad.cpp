@@ -20,14 +20,15 @@ bool WorldLoad::CanEnter(WorldId aWorld) const
     return !Paused() && aWorld != WorldId{} && !m_used.contains(aWorld);
 }
 
-bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying)
+bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying,
+                        ReloadContext aContext)
 {
     if (!m_host || !m_port || !CanEnter(aNext) || aFiles.game.empty())
         return false;
     auto records = ReadRecords(aFiles);
     if (!records || records->key.world == aNext)
         return false;
-    auto roster = ResolveRoster(*records, aPlaying);
+    auto roster = ResolveRoster(*records, aPlaying, aContext);
     if (!roster)
         return false;
     const SaveKey key{aSession.World(), HostOutput(aSession).NewAction()};

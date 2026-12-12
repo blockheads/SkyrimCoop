@@ -390,3 +390,28 @@ TEST_CASE("An arrival needs the right cell and allows the player's native floor 
     CHECK_FALSE(AtSavedPosition({target.cell, 41, 70, 61}, target));
     CHECK_FALSE(AtSavedPosition({target.cell, 41, 51, 161}, target));
 }
+
+TEST_CASE("A wiped party returns alive and a first entry gets the loaded world's missing gifts",
+          "[death][join][req:features/respawn:R3][req:features/respawn:R4]")
+{
+    using namespace Coop;
+    const PlayerId returning{2}, waiting{3};
+    const ItemId gift{67};
+    Character dead{CharacterId{40}, {SubjectId{4}, LifeId{8}}, {}, StoryId{18}, 0, false};
+    Character newcomer{CharacterId{41}, {SubjectId{5}, LifeId{1}}, {}, StoryId{70}, 19, true};
+    WorldSave save;
+    save.story = StoryId{18};
+    save.rewards = {{gift, 2, false}};
+    save.characters.push_back(dead);
+    const CharacterRoster atWipe{{waiting, newcomer}};
+    const CharacterRoster all{{returning, dead}, {waiting, newcomer}};
+    const auto restored = ResolveRoster(save, all, {true, &atWipe});
+    REQUIRE(restored);
+    CHECK(restored->at(returning).alive);
+    CHECK(restored->at(waiting).alive);
+    CHECK(restored->at(waiting).bag.at(StackKey{gift}) == 2);
+    CHECK(restored->at(waiting).receivedThrough == 1);
+    const auto ordinary = ResolveRoster(save, {{returning, dead}});
+    REQUIRE(ordinary);
+    CHECK_FALSE(ordinary->at(returning).alive);
+}

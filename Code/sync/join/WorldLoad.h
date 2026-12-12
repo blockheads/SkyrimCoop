@@ -33,7 +33,8 @@ class WorldLoad
     {
         return m_entry;
     }
-    [[nodiscard]] bool Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying);
+    [[nodiscard]] bool Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying,
+                               ReloadContext aContext = {});
     void Receive(Session& aSession, const EntryStatus& aStatus);
     void Receive(Session& aSession, const NotifySaveChunk& aChunk);
     void Observe(LoadObservation aObservation)

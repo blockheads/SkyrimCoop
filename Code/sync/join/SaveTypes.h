@@ -24,6 +24,13 @@ struct EquipmentRead
 
 using CharacterRoster = std::map<PlayerId, Character>;
 
+// Borrowed only while selecting the roster before a host load.
+struct ReloadContext
+{
+    bool wiped{};
+    const CharacterRoster* waiting{};
+};
+
 struct GuestPosition
 {
     CharacterId id{};
