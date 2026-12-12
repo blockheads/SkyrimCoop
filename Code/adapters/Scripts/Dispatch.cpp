@@ -190,8 +190,7 @@ RewardSource SourceOf(const ScriptCallbacks& aCalls, uint64_t aCaller, uint32_t 
         form = static_cast<const TESObjectREFR*>(form)->baseForm;
     if (form)
     {
-        source.quest = form->formType == FormType::Quest;
-        source.body = source.quest && aCalls.BodyQuest(id);
+        source.body = form->formType == FormType::Quest && aCalls.BodyQuest(id);
         source.equipment = form->formType == FormType::Armor || form->formType == FormType::Weapon;
     }
     return source;
@@ -470,7 +469,13 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     else if (!kind.relationship && kind.award != Award::None && view->host == view->local)
     {
-        const auto source = SourceOf(*calls, top.pPrevious ? caller : 0, kind.method ? self : kPlayer);
+        auto source = SourceOf(*calls, top.pPrevious ? caller : 0, kind.method ? self : kPlayer);
+        if (kind.award == Award::AdvanceSkill && top.pPrevious && top.pPrevious->pFunction)
+        {
+            auto& origin = *top.pPrevious->pFunction;
+            source.script = Text(origin.GetObjectTypeName());
+            source.function = Text(origin.GetName());
+        }
         grant = invocation.Grant(source, ReadAward(frame, kind.award));
         if (grant && grant->only != PlayerId{})
         {

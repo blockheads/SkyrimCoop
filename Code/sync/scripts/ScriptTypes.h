@@ -125,7 +125,8 @@ struct ScriptGrant
 struct RewardSource
 {
     uint32_t self{};
-    bool quest{}, equipment{}, body{};
+    bool equipment{}, body{};
+    std::string_view script, function; // Borrowed from the calling frame for this decision only.
 };
 
 struct NativeCall

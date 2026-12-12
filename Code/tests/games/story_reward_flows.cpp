@@ -10,7 +10,7 @@ const StoryReward soul{.kind = Award::ModActorValue, .amount = 1.f, .name = "Dra
 } // namespace
 
 TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit levels and perks through its own game",
-                 "[rewards][req:party/the-partys:R2]")
+                 "[rewards][req:party/the-partys:R2][req:party/each-players-own:R5]")
 {
     RewardPlayer other{cy, third, CharacterId{0x1111222233334444}, 303};
     Start();
@@ -43,11 +43,16 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
     CHECK(home.native.applied.size() == 6);
     CHECK_FALSE(away.native.quiet.front());
 
-    host.ScriptInput()->Granted({{.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"}, ben, second});
+    const ScriptInvocation picked{host.ScriptInput()->View(), {world, {{}, {}, ben, second}}};
+    const auto personal = picked.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"},
+                                       {.kind = Award::AdvanceSkill, .amount = 4.f, .name = "Speechcraft"});
+    REQUIRE(personal);
+    host.ScriptInput()->Granted(*personal);
     Story({Award::Relationship, 0x1414D, 4});
     Story({Award::RemovePerk, perk});
     Frame(12);
-    CHECK(away.native.applied.size() == 9);
+    REQUIRE(away.native.applied.size() == 9);
+    CHECK(away.native.applied.at(6).name == "Speechcraft");
     CHECK(other.native.applied.size() == 8);
     CHECK(home.native.applied.size() == 8);
     CHECK(away.native.ranks.at(0x1414D) == 4);

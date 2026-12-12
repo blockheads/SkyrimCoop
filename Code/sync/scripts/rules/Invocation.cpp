@@ -271,28 +271,16 @@ std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryRe
     if (!target)
         return {}; // A real NPC's progression belongs to that NPC.
 
-    using enum Award;
-    const bool story = aSource.quest || cause.stage >= 0 || cause.line.player == PlayerId{};
-    switch (aReward.kind)
+    // Ungrien's TIF__00036A32 calls FavorDialogueScript.Persuade, which advances the
+    // speaker's own Speech (papyrus-guest-scripts.md). A topic fragment itself grants to all.
+    if (aReward.kind == Award::AdvanceSkill && Named(aReward.name, "Speechcraft") &&
+        Named(aSource.script, "FavorDialogueScript") && Named(aSource.function, "Persuade"))
     {
-    case AdvanceSkill:
-    case AddSpell:
-    case RemoveSpell:
-    case SetFactionRank:
-    case AddToFaction:
-    case RemoveFromFaction:
-        if (!story)
-        {
-            // A persuasion's Speech (or a personal spell) belongs to its picker alone.
-            const auto* picker = Addressed(*view, cause);
-            if (!picker || picker->player == view->local || picker->player != cause.line.player ||
-                (aSource.self != kLocalPlayer && picker != target))
-                return {};
-            return ScriptGrant{std::move(aReward), picker->player, picker->body};
-        }
-        break;
-    default:
-        break; // Explicit levels, perks, wall words and story unlocks include pre-stage fragments.
+        const auto* picker = Addressed(*view, cause);
+        if (!picker || picker->player == view->local || picker->player != cause.line.player ||
+            (aSource.self != kLocalPlayer && picker != target))
+            return {};
+        return ScriptGrant{std::move(aReward), picker->player, picker->body};
     }
     return ScriptGrant{std::move(aReward)};
 }
