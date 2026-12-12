@@ -88,6 +88,12 @@ TEST_CASE_METHOD(PlaybackGames, "Late samples, loss and a quiet line change dela
         guest.UpdateAt(now);
         guest.BetweenFrames();
         const float x = away.positions.at(guard.actor).x;
+        if (i == 499)
+        {
+            const auto delay = now - guest.Movement().Playback();
+            CHECK(delay >= 130 + 60);
+            CHECK(delay <= 158 + 7 + 60);
+        }
         CHECK(x >= previous - .001f);
         previous = x;
     }

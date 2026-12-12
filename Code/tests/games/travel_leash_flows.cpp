@@ -46,6 +46,36 @@ TEST_CASE_METHOD(TravelGames, "An outdoor warning belongs to the guest outside a
     CHECK(away.native.nativeMoves == moves);
 }
 
+TEST_CASE_METHOD(TravelGames, "Only the missing guest sees ten through one and a fresh warning on the next excursion",
+                 "[travel][leash][req:features/travel:R2]")
+{
+    Outdoors();
+    away.native.Stand(farRoad);
+    Frames(8);
+    now += 2000;
+    std::vector<int> seconds;
+    for (int i = 0; i < 700 && away.native.Here() == farRoad; ++i)
+    {
+        Frames();
+        REQUIRE(host.Trips().LeashSeconds() == 0);
+        REQUIRE(other.game.Trips().LeashSeconds() == 0);
+        const int left = guest.Trips().LeashSeconds();
+        if (left && (seconds.empty() || seconds.back() != left))
+            seconds.push_back(left);
+    }
+    CHECK(seconds == std::vector{10, 9, 8, 7, 6, 5, 4, 3, 2, 1});
+    Frames(12);
+    Together(road);
+    CHECK(guest.Trips().LeashSeconds() == 0);
+    CHECK(away.native.nativeMoves == 2);
+    CHECK(other.native.nativeMoves == 1);
+    away.native.Stand(farRoad);
+    Frames(8);
+    now += 2000;
+    Frames(4);
+    CHECK(guest.Trips().LeashSeconds() == 10);
+}
+
 TEST_CASE_METHOD(TravelGames, "A down host still anchors the loaded grid and the return uses its latest spot",
                  "[travel][leash][req:features/travel:R2]")
 {
