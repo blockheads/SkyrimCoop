@@ -15,6 +15,22 @@ PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal)
     return aCause.personal ? aLocal : PlayerId{};
 }
 
+PlayerId EffectAudience(const ScriptCause& aCause, PlayerId aLocal, ScreenOp aOp)
+{
+    // A wall can still be watching the whole party after the first entrant set its timer.
+    if (aCause.timer && !aCause.personal && !aCause.setup && aOp != ScreenOp::Controls && aOp != ScreenOp::Driven)
+        return {};
+    return ScreenAudience(aCause, aLocal);
+}
+
+bool LocalRestriction(const ScriptCause& aCause, const ScreenEffect& aEffect)
+{
+    // A restriction alone (e.g. fighting disabled) doesn't start a cutscene.
+    constexpr uint32_t restrictions = Control::fight | Control::sneak | Control::menus;
+    return aEffect.op == ScreenOp::Controls && !aEffect.release && !(aEffect.flags & ~restrictions) && !aCause.story &&
+           !aCause.line.info && !aCause.personal && !aCause.setup && aCause.line.player == PlayerId{};
+}
+
 bool SceneSource::RelayBox(const ScriptView& aView) const
 {
     // A local private box can keep its original Skyrim callback. Only the world VM has a stack to relay.

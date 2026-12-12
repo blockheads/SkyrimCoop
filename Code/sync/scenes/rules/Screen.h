@@ -6,6 +6,8 @@ namespace Coop
 {
 // No player denotes a story moment on every screen.
 [[nodiscard]] PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal);
+[[nodiscard]] PlayerId EffectAudience(const ScriptCause& aCause, PlayerId aLocal, ScreenOp aOp);
+[[nodiscard]] bool LocalRestriction(const ScriptCause& aCause, const ScreenEffect& aEffect);
 [[nodiscard]] bool ValidScreenEffect(const ScreenEffect& aEffect);
 [[nodiscard]] bool ValidBox(const ScriptBox& aBox);
 [[nodiscard]] bool CanPresent(const ScriptCause& aCause, PlayerId aHost, std::span<const PlayerId> aPlayers);

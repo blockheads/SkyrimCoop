@@ -98,3 +98,20 @@ TEST_CASE("Untrusted screen effects cannot index a third POV slot or play an arb
     CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Music, .form = 0xff003333}));
     CHECK_FALSE(ValidScreenEffect({.op = ScreenOp::Shake, .strength = std::numeric_limits<float>::infinity()}));
 }
+
+TEST_CASE("Only a world timer's screen effects follow the wall, its question keeps its chooser",
+          "[questions][screen][req:party/who-the-player-is:R7][req:party/the-partys:R10]")
+{
+    ScriptCause tick{world, {.player = guest, .character = actor}};
+    tick.timer = true;
+    CHECK(EffectAudience(tick, host, ScreenOp::Shake) == PlayerId{});
+    CHECK(BoxChooser(tick, host) == guest);
+    tick.personal = true;
+    CHECK(EffectAudience(tick, host, ScreenOp::Shake) == guest);
+    tick.personal = false;
+    tick.setup = true;
+    CHECK(EffectAudience(tick, host, ScreenOp::Shake) == host);
+    CHECK(LocalRestriction({world}, {.op = ScreenOp::Controls, .flags = Control::sneak | Control::menus}));
+    CHECK_FALSE(LocalRestriction({world}, {.op = ScreenOp::Controls, .flags = Control::move}));
+    CHECK_FALSE(LocalRestriction({.world = world, .story = true}, {.op = ScreenOp::Controls, .flags = Control::fight}));
+}

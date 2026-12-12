@@ -28,6 +28,8 @@ class HostScenes
     HostOutput m_output;
     PlayerId m_host;
     std::map<ActionId, Pending> m_questions;
+    // Local restrictions have separate holders, including when the same script later takes movement.
+    std::map<uint64_t, ScreenChange> m_restrictions;
     std::vector<ScreenReply> m_replies;
     // Only active holds. A private hold can never be inherited by a joiner.
     std::map<std::pair<PlayerId, uint64_t>, ScreenLayers> m_holders;

@@ -17,7 +17,6 @@ void HostScenes::Send(PlayerId aAudience, const NotifyMessage& aMessage)
 void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
 {
     const auto& cause = aCall.source.cause;
-    const auto player = ScreenAudience(cause, m_host);
     if (!CanPresent(cause, m_host, aPlayers))
     {
         if (aCall.stack.number)
@@ -25,15 +24,37 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
         return;
     }
 
-    const auto id = m_output.NewAction();
     if (aCall.box)
     {
+        const auto id = m_output.NewAction();
+        const auto player = ScreenAudience(cause, m_host);
         const ScreenQuestion question{id, BoxChooser(cause, m_host), std::move(*aCall.box)};
         m_questions.emplace(id, Pending{question, player, aCall.stack});
         Send(player, MessageFrom<NotifyScreenQuestion>(question));
         return;
     }
 
+    const auto owner = aCall.source.owner;
+    const auto player = EffectAudience(cause, m_host, aCall.effect.op);
+    if (LocalRestriction(cause, aCall.effect))
+    {
+        const auto id = m_output.NewAction();
+        auto& held = m_restrictions.try_emplace(owner, ScreenChange{id, id, aCall.effect}).first->second;
+        held.effect.flags |= aCall.effect.flags;
+        return Send(m_host, MessageFrom<NotifyScreenChange>({id, held.holder, aCall.effect}));
+    }
+    if (player == PlayerId{} && aCall.effect.op == ScreenOp::Controls && aCall.effect.release)
+    {
+        if (auto it = m_restrictions.find(owner); it != m_restrictions.end())
+        {
+            auto& held = it->second;
+            held.effect.flags &= ~aCall.effect.flags;
+            Send(m_host, MessageFrom<NotifyScreenChange>({m_output.NewAction(), held.holder, aCall.effect}));
+            if (!held.effect.flags)
+                m_restrictions.erase(it);
+        }
+    }
+    const auto id = m_output.NewAction();
     ScreenChange change{id, {}, std::move(aCall.effect)};
     if (Lasting(change.effect.op))
     {
