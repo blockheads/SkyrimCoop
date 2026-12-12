@@ -5,6 +5,7 @@
 #include <inventory/InventoryTypes.h>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace Coop
 {
@@ -38,8 +39,9 @@ struct HolderTransfer
 };
 [[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
                                                            const HolderRead& aHolder, const Bag& aBag);
-// One exact list at a time. Both the script's player and the other bag can change during a reader wait.
-[[nodiscard]] std::optional<Amount> NextScriptStack(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther);
+// Pin the original quantities. A reader wait can introduce new stock or a different personal stack.
+[[nodiscard]] std::vector<Amount> PlanScriptStacks(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther);
+[[nodiscard]] bool CanMoveScriptStack(ScriptOp aOperation, const Amount& aPart, const Bag& aPlayer, const Bag& aOther);
 // Signed change to the player. Never award an unequip, a refusal or someone else's simultaneous edit.
 [[nodiscard]] int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter);
 [[nodiscard]] bool ValidContents(const HolderContents& aContents);

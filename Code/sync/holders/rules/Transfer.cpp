@@ -111,32 +111,35 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
     return HolderTransfer{{std::move(source), held, store ? n : -n, player}, std::move(carried)};
 }
 
-std::optional<Amount> NextScriptStack(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther)
+std::vector<Amount> PlanScriptStacks(const ScriptAction& aMove, const Bag& aPlayer, const Bag& aOther)
 {
     if (!aMove.count || aMove.count > INT32_MAX || aMove.item == ItemId{} || aMove.item >= ItemId{0xff000000})
         return {};
     const auto count = static_cast<int32_t>(aMove.count);
     if (aMove.operation == ScriptOp::Add)
-    {
-        const StackKey item{aMove.item};
-        if (Count(aPlayer, item) > INT32_MAX - count)
-            return {};
-        return Amount{item, count};
-    }
-    const bool store = aMove.operation == ScriptOp::Store;
-    if (!store && aMove.operation != ScriptOp::Take)
+        return {{StackKey{aMove.item}, count}};
+    if (aMove.operation == ScriptOp::Store)
+        return StackDebits(aPlayer, aMove.item, count);
+    if (aMove.operation != ScriptOp::Take)
         return {};
-    const auto& source = store ? aPlayer : aOther;
-    const auto& destination = store ? aOther : aPlayer;
-    for (const auto& debit : StackDebits(source, aMove.item, count))
-    {
-        const int32_t held = Count(destination, debit.item);
-        if (held < 0 || held == INT32_MAX || !debit.item.WellFormed())
-            continue;
-        const auto amount = std::min(-debit.delta, INT32_MAX - held);
-        return Amount{debit.item, store ? -amount : amount};
-    }
-    return {};
+    auto parts = StackDebits(aOther, aMove.item, count);
+    for (auto& part : parts)
+        part.delta = -part.delta;
+    return parts;
+}
+
+bool CanMoveScriptStack(ScriptOp aOperation, const Amount& aPart, const Bag& aPlayer, const Bag& aOther)
+{
+    if (!aPart.item.WellFormed() || aPart.item.RequiresActorState() || !aPart.delta || aPart.delta == INT32_MIN)
+        return false;
+    const bool store = aOperation == ScriptOp::Store;
+    const auto count = store ? -aPart.delta : aPart.delta;
+    const auto held = Count(store ? aOther : aPlayer, aPart.item);
+    if (count <= 0 || held < 0 || held > INT32_MAX - count)
+        return false;
+    if (aOperation == ScriptOp::Add)
+        return aPart.item == StackKey{aPart.item.base};
+    return (store || aOperation == ScriptOp::Take) && Count(store ? aPlayer : aOther, aPart.item) >= count;
 }
 
 int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter)

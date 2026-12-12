@@ -2,11 +2,13 @@
 #include <algorithm>
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <cstddef>
 #include <deque>
 #include <holders/HolderPort.h>
 #include <holders/rules/Transfer.h>
 #include <party/PaymentTypes.h>
 #include <variant>
+#include <vector>
 
 namespace Coop
 {
@@ -14,6 +16,8 @@ struct ScriptMove
 {
     ScriptAction action;
     uint32_t handle{};
+    std::vector<Amount> parts;
+    std::size_t next{};
 };
 
 struct ScriptDebit

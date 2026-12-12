@@ -15,7 +15,7 @@ void HostHolders::Script(GameLoop, const ScriptAction& aMove, std::optional<Oper
 HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                       std::span<const ActorSource> aSources, const Bag* apOther)
 {
-    auto& action = aMove.action;
+    const auto& action = aMove.action;
     const auto finish = [&] {
         m_pending.pop_front();
         return HolderResult{};
@@ -45,29 +45,37 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         aMove.handle = target->handle = read->handle;
         before = std::move(*read);
     }
-    auto amount = NextScriptStack(action, aBag, otherPlayer ? *apOther : before.items);
-    if (!amount)
+    const auto& items = otherPlayer ? *apOther : before.items;
+    if (aMove.parts.empty())
+        aMove.parts = PlanScriptStacks(action, aBag, items);
+    if (aMove.next >= aMove.parts.size())
         return finish();
+    auto& due = aMove.parts[aMove.next];
+    if (!CanMoveScriptStack(action.operation, due, aBag, items))
+        return finish();
+    auto amount = due;
     if (target)
     {
-        const auto* held = Find(before.items, amount->item);
-        const HolderEdit edit{amount->item, held ? *held : 0, -amount->delta};
+        const auto* held = Find(before.items, amount.item);
+        const HolderEdit edit{amount.item, held ? *held : 0, -amount.delta};
         auto after = m_pPort->Change(*target, edit);
         if (!after)
             return {true};
-        amount->delta = ObservedMove(edit, before, *after);
+        amount.delta = ObservedMove(edit, before, *after);
         if (after->handle == target->handle)
             Remember(*target, std::move(*after));
         for (auto& [id, shop] : m_shops)
             if (shop.merchant.id == target->id || shop.chest.id == target->id)
                 shop.refresh = true;
-        if (!amount->delta)
+        if (!amount.delta)
             return finish();
     }
 
     // The next step must see the ledger after this change and resolve the holder anew.
-    action.count -= static_cast<uint32_t>(amount->delta < 0 ? -amount->delta : amount->delta);
-    const bool more = action.count != 0;
+    due.delta -= amount.delta;
+    if (!due.delta)
+        ++aMove.next;
+    const bool more = aMove.next < aMove.parts.size();
     if (more)
         m_pending.front().credited = true;
     else

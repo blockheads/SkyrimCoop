@@ -605,3 +605,27 @@ TEST_CASE_METHOD(ScriptGames, "A peer cannot forge the host's delayed AddItem", 
     CHECK(awayBag.bag[goldStack] == 5);
     CHECK(host.HostItems()->CountStack(ben, goldStack) == 5);
 }
+
+TEST_CASE_METHOD(ScriptGames, "An oversized script withdrawal cannot take a later restock",
+                 "[script-items][req:general/once:R1]")
+{
+    vm->Query(1, Pick(), 12, {});
+    vm->Start(1, 72);
+    auto& npc = holders.objects[innkeeper];
+    npc.handle = 22;
+    npc.items[goldStack] = 3;
+    holders.chunk = 2;
+    holders.duringWrite = [&] { holders.reading = true; };
+    QueueItem(91, {"ObjectReference", "RemoveItem", innkeeper, 15, 0x14});
+    RunItem(91, {kGold, 20, innkeeper, homeActors.actors.at(second.actor).key.form});
+    Frames();
+    REQUIRE(npc.items.at(goldStack) == 1);
+    npc.items[goldStack] += 7;
+    holders.duringWrite = {};
+    holders.reading = false;
+    Frames(12);
+    CHECK(npc.items.at(goldStack) == 7);
+    CHECK(awayBag.bag.at(goldStack) == 8);
+    CHECK(holders.writes == 2);
+    CHECK(host.SavePoint());
+}

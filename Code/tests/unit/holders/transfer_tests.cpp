@@ -173,12 +173,15 @@ TEST_CASE("A script spends plain items first and keeps each eligible variant int
     quest.quest = true;
     Bag carried{{ring, 2}, {named, 3}, {worn, 1}, {quest, 1}};
     ScriptAction move{ScriptOp::Store, guest, {}, {}, ring.base, 6};
-    CHECK(NextScriptStack(move, carried, {}) == Amount{ring, -2});
-    carried.erase(ring);
-    CHECK(NextScriptStack(move, carried, {}) == Amount{named, -3});
-    CHECK_FALSE(NextScriptStack(move, carried, {{named, INT32_MAX}}));
-    move.operation = ScriptOp::Take;
-    CHECK(NextScriptStack(move, {}, carried) == Amount{named, 3});
+    const auto parts = PlanScriptStacks(move, carried, {});
+    REQUIRE(parts == std::vector<Amount>{{ring, -2}, {named, -3}});
+    CHECK(CanMoveScriptStack(move.operation, parts.back(), carried, {}));
+    CHECK_FALSE(CanMoveScriptStack(move.operation, parts.back(), carried, {{named, INT32_MAX}}));
     carried.erase(named);
-    CHECK_FALSE(NextScriptStack(move, {}, carried));
+    carried[ring] += 7;
+    CHECK_FALSE(CanMoveScriptStack(move.operation, parts.back(), carried, {}));
+    move.operation = ScriptOp::Take;
+    CHECK(PlanScriptStacks(move, {}, carried) == std::vector<Amount>{{ring, 6}});
+    carried.erase(ring);
+    CHECK(PlanScriptStacks(move, {}, carried).empty());
 }
