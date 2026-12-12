@@ -54,7 +54,7 @@ private:
 template <class Before> class FrozenActors
 {
 public:
-    enum class Life
+    enum class Life : uint8_t
     {
         Alive,
         Dead,

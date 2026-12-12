@@ -658,7 +658,7 @@ TEST_CASE_METHOD(ObjectGames, "A late arrival gets a script hazard only while it
                  "[world][objects][traps][req:general/arriving-later:R3]")
 {
     constexpr uint32_t form = 0xff013345;
-    auto& made = home.Put(form, ObjectKind::Hazard);
+    const auto& made = home.Put(form, ObjectKind::Hazard);
     away.hazards.insert(made.base);
     late.hazards.insert(made.base);
     host.Objects().Inputs()->Created(made.address);

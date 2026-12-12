@@ -54,7 +54,7 @@ struct Body
     {
         return player.save.sheet.value();
     }
-    PersonalQuest& Script() const
+    [[nodiscard]] PersonalQuest& Script() const
     {
         return Sheet().personal.scripts.at(kVampireQuest);
     }

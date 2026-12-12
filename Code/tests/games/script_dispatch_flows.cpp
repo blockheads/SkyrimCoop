@@ -48,7 +48,7 @@ struct ScriptGames
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
     uint64_t now{1000};
 
-    ScriptGames(FakeScripts::Installed aHome = {}, FakeScripts::Installed aAway = {})
+    explicit ScriptGames(FakeScripts::Installed aHome = {}, FakeScripts::Installed aAway = {})
         : home(std::move(aHome)), away(std::move(aAway))
     {
         REQUIRE(host.Join(ana, {first}, {{goldStack, 1}}));
