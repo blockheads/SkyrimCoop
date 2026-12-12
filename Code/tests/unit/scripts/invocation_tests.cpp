@@ -79,8 +79,8 @@ TEST_CASE("A missing doer releases the world task without handing over a persona
     CHECK(read.cause.line.player == PlayerId{});
     CHECK(Addressed(view, read.cause)->player == host);
     CHECK_FALSE(Addressed(view, personal));
-    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 26}).suppress);
-    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 15}).debit);
+    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 26}, lever).suppress);
+    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 15}, lever).debit);
     vm.Removed(personal, kGold, 4);
     vm.Removed(picked, ItemId{26}, 4);
     CHECK(vm.Drain().empty());
