@@ -1,4 +1,5 @@
 #include <fake/FakeJustice.h>
+#include <join/Images.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -435,4 +436,78 @@ TEST_CASE_METHOD(CrimeGames, "No detection of a thief at the deed cannot become 
     CHECK_FALSE(home.law.pending);
     CHECK(home.law.state == PartyCrime{});
     CHECK(home.law.lines.empty());
+}
+
+TEST_CASE("A guest leaving a fine owes its share and only the evidence the host actually receives",
+          "[crime][save][req:features/crime:R2][req:general/once:R4][req:party/party-payment:R1]")
+{
+    auto stolen = Stolen();
+    stolen.health = 1.2f;
+    stolen.name = "Orgnar's blade";
+    const StackKey plain{stolen.base};
+    CrimeGames games({{stolen, 3}, {plain, 1}, {goldStack, 10}}, {{goldStack, 8}});
+    auto& home = games.home;
+    auto& host = games.host;
+    auto& box = home.holders.objects.at(evidenceChest.form);
+    REQUIRE(host.SavingRecords());
+    home.holders.reading = true;
+    home.holders.chunk = 1;
+    home.law.input->Paid({8, {}});
+    home.law.input->Confiscate({{}, {}, evidenceChest});
+    const auto leave = [&] {
+        host.Leave(ben);
+        games.guests.clear();
+    };
+    SECTION("The disconnect reaches the game before its next update")
+    {
+        leave();
+    }
+    SECTION("The native reader held all the lists at disconnect")
+    {
+        games.Frame();
+        leave();
+    }
+    SECTION("The first native insertion announces the disconnect")
+    {
+        home.holders.duringWrite = [&] {
+            if (home.holders.writes == 1)
+            {
+                leave();
+                home.holders.reading = true;
+            }
+        };
+        home.holders.reading = false;
+        games.Frame();
+        REQUIRE(box.items.at(stolen) == 1);
+    }
+    games.Frame();
+    CHECK_FALSE(host.SavingRecords());
+    CHECK(games.bags.CountItem(ana, kGold) == 4);
+    home.holders.reading = false;
+    games.Frame();
+    REQUIRE(home.law.failed.empty());
+    CHECK(box.items == Bag{{stolen, 3}});
+    const auto bytes = host.SavingRecords();
+    REQUIRE(bytes);
+    const auto saved = ReadRecords(*bytes);
+    REQUIRE(saved);
+    const auto guest = std::ranges::find(saved->characters, second, &Character::body);
+    REQUIRE(guest != saved->characters.end());
+    CHECK(guest->bag.at(goldStack) == 6);
+    CHECK(guest->bag.at(plain) == 1);
+    CHECK(guest->bag.at(stolen) == 0);
+}
+
+TEST_CASE("A fine cannot charge a player who arrives after the guard has been paid",
+          "[crime][req:features/crime:R2][req:party/party-payment:R1]")
+{
+    CrimeGames games({{goldStack, 6}}, {{goldStack, 6}});
+    games.home.law.input->Paid({6, {}});
+    games.home.law.input->Confiscate({{}, {}, evidenceChest});
+    games.Join({{goldStack, 6}, {Stolen(), 1}});
+    CHECK(games.bags.CountItem(ana, kGold) == 3);
+    CHECK(games.bags.CountItem(ben, kGold) == 3);
+    CHECK(games.bags.CountItem(cy, kGold) == 6);
+    CHECK(games.other.items.CountStack(Stolen()) == 1);
+    CHECK(games.home.holders.objects.at(evidenceChest.form).items.empty());
 }
