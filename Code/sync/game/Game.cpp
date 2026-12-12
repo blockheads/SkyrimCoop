@@ -19,7 +19,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor),
       copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
       animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
-      kills(session, aActor, aPorts.kills), holders(session, aPorts.holders)
+      kills(session, aActor, aPorts.kills), holders(session, aPorts.holders), combat(session, aPorts.combat)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders).tools.RestoreDifficulty(loop, aDifficulty);
@@ -34,6 +34,7 @@ bool Game::Live::Settled() const
 void Game::Live::EndActivities(bool aReplaced)
 {
     session.SetPlaying(false);
+    combat.Shutdown(loop);
     kills.Shutdown(loop);
     mounts.Shutdown(loop, aReplaced);
 }
@@ -71,6 +72,7 @@ void Game::Host::Present(PlayerId aPlayer)
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     holders.WriteSnapshot(loop, aPlayer);
+    combat.WriteSnapshot(aPlayer);
 }
 
 bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
@@ -117,6 +119,7 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
         host.Retire(*change->retired);
     if (change->stopped)
     {
+        host.combat.Gone(*change->stopped);
         host.StopPair(*change->stopped);
         host.Drive(host.mounts.Gone(*change->stopped));
         host.motion.DriverGone(*change->stopped);
@@ -185,6 +188,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.motion.SendSamples(loop);
         live.copies.Update(loop);
         live.kills.Update(loop, aNow);
+        live.combat.Update(loop, live.copies.View(loop), aNow);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
         for (const auto& input : live.session.Drain())
@@ -239,6 +243,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->RideNotice(aNotice);
     m_live->kills.OnNotice(loop, aNotice);
+    m_live->combat.OnNotice(loop, aNotice);
 }
 
 bool Game::ReleaseWorld()
@@ -329,6 +334,7 @@ void Game::BetweenFrames()
         m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired);
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
+        m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->animation.BetweenFrames(loop, paired);
         if (m_live->host)
             CaptureSave(*m_live->host);

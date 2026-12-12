@@ -2,6 +2,7 @@
 #include <ContainerEvents.h>
 #include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
+#include <Intercepts/Combat.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Holders.h>
@@ -21,6 +22,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
+#include <adapters/Combat/Fighting.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
@@ -63,6 +65,10 @@ Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
+Native::Fighting s_combat{s_actors, [] {
+                              const auto input = s_input.load();
+                              return input && input->CanAct();
+                          }};
 constexpr uint32_t kPlayer = 0x14;
 
 std::shared_ptr<RideInputs> Rides()
@@ -174,7 +180,7 @@ bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
     const auto id = Native::PlacedId(apObject);
     if (!id)
         return false;
-    if (aCount > 0)
+    if (aCount > 0 && queue->CanAct())
         queue->pickups.Post(*id);
     return true;
 }
@@ -311,6 +317,7 @@ void PreparingLoad()
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
+    s_combat.DetachJobs();
     s_pairs.DetachJobs();
     const auto input = s_input.load();
     if (!input)
@@ -328,6 +335,7 @@ void ConnectHooks()
     WatchStorage();
     ConnectMounts();
     Hooks::BindPairs<s_pairs>();
+    Hooks::BindCombat<s_combat>();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::SetAliasSelector(&SelectAlias);
@@ -423,7 +431,8 @@ GamePorts Ports()
             .mounts = &s_riding,
             .kills = &s_pairs,
             .holders = &s_holders,
-            .time = &s_time};
+            .time = &s_time,
+            .combat = &s_combat};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

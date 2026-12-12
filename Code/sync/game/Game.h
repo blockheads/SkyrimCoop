@@ -1,6 +1,8 @@
 #pragma once
 #include <animation/Animation.h>
 #include <animation/HostGraphs.h>
+#include <combat/Combat.h>
+#include <combat/HostCombat.h>
 #include <copy/Copies.h>
 #include <copy/HostActors.h>
 #include <core/GameLoop.h>
@@ -37,6 +39,7 @@ struct GamePorts
     KillMovePort* kills{};
     HolderPort* holders{};
     TimePort* time{};
+    CombatPort* combat{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -49,6 +52,11 @@ class Game
     Game& operator=(const Game&) = delete;
     Game(Game&&) = delete;
     Game& operator=(Game&&) = delete;
+    // With no player, any living party member counts (waiting, travel and respawn).
+    [[nodiscard]] bool InCombat(PlayerId aPlayer = {}) const
+    {
+        return m_live->combat.InCombat(m_live->copies.View(loop), aPlayer);
+    }
     [[nodiscard]] Motion& Movement()
     {
         return m_live->motion;
@@ -107,6 +115,10 @@ class Game
     [[nodiscard]] const EntryStatus& Entry() const
     {
         return m_load.Entry();
+    }
+    [[nodiscard]] bool AcceptingInput() const
+    {
+        return !Paused() && m_live->session.AcceptingInput();
     }
     void WaitForEntry()
     {
@@ -183,7 +195,7 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession)
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession)
         {
         }
         Session& session;
@@ -199,6 +211,7 @@ class Game
         HostTools tools;
         HostHolders holders;
         HostTime time;
+        HostCombat combat;
         void EndLife(ActorLife aBody, const Fatality* apCredit);
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
@@ -237,6 +250,7 @@ class Game
         Mounts mounts;
         KillMoves kills;
         Coop::Holders holders;
+        Combat combat;
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);

@@ -1,6 +1,7 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/CharacterSheetMessages.h>
 #include <Messages/CopyMessages.h>
+#include <Messages/FightMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
@@ -17,6 +18,7 @@ ActorFacts Game::Host::Facts(SubjectId aId) const
 
 void Game::Host::Retire(ActorLife aBody)
 {
+    combat.Gone(aBody);
     StopPair(aBody);
     Drive(mounts.Gone(aBody));
     motion.Retire(aBody);
@@ -39,6 +41,15 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (tools.OnRequest(loop, aSender, aRequest) || time.OnRequest(loop, aSender, aRequest) ||
         OnPair(aSender, aRequest))
         return;
+    if (const auto* hit = MessageAs<RequestStrike>(aRequest))
+        return combat.Hit(aSender, *hit, Facts(hit->attacker.actor), Facts(hit->victim.actor));
+    if (const auto* fight = MessageAs<RequestFight>(aRequest))
+    {
+        std::vector<ActorFacts> enemies;
+        for (const auto enemy : fight->enemies)
+            enemies.push_back(Facts(enemy.actor));
+        return combat.Report(aSender, *fight, Facts(fight->body.actor), enemies);
+    }
     if (const auto* horse = MessageAs<RequestHorseReport>(aRequest))
     {
         if (mounts.Report(aSender, *horse, Facts(horse->horse.actor),
@@ -97,6 +108,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
                 tools.Observe(loop, *record);
         if (report->state.dead && role && role->body == report->body && !role->alive)
         {
+            combat.Gone(role->body);
             StopPair(role->body);
             Drive(mounts.Gone(role->body));
         }

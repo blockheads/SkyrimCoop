@@ -209,7 +209,7 @@ void PlaySession::Disconnect()
 void PlaySession::BetweenFrames(bool aCreating)
 {
     const auto frame = m_port.Pump(m_network.Playing());
-    if (frame.changingWorld || frame.transferring || frame.mainMenu)
+    if (!frame.ready || frame.changingWorld || frame.transferring || frame.mainMenu)
         if (const auto input = m_network.Callbacks())
             input->playing = false;
     if (m_network.Hosting() && !HostFrame(frame))
@@ -238,8 +238,8 @@ void PlaySession::BetweenFrames(bool aCreating)
     auto* game = m_network.Playing();
     auto input = game ? m_network.Callbacks() : nullptr;
     if (input)
-        input->playing = m_network.InParty() && !Leaving() && !frame.changingWorld && !frame.transferring &&
-                         !frame.mainMenu;
+        input->playing = m_network.InParty() && !Leaving() && frame.ready && !frame.changingWorld &&
+                         !frame.transferring && !frame.mainMenu && game->AcceptingInput();
     m_port.BindInput(std::move(input));
     if (game && frame.ready)
     {

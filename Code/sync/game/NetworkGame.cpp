@@ -120,9 +120,13 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
     if (m_game)
     {
         const auto world = m_game->World();
+        if (aReplacing || !InParty() || m_resumeBag || !m_game->AcceptingInput())
+            m_input->playing = false;
         if (!aReplacing && InParty())
             m_input->Deliver(*m_game, !m_resumeBag);
         m_game->UpdateAt(aNow);
+        if (!m_game->AcceptingInput())
+            m_input->playing = false;
         if (m_game->World() != world || (aReplacing && m_game->Loading() == LoadResult::Loaded))
             RenewInput();
     }

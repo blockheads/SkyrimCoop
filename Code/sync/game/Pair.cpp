@@ -19,6 +19,7 @@ void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit)
     if (!deaths.EndLife(actor, aBody, apCredit))
         return;
     actors.Died(aBody);
+    combat.Gone(aBody);
     if (actor.player)
     {
         auto player = inventory.Player(actor.owner);
