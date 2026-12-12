@@ -504,8 +504,9 @@ void ConnectHooks()
          },
          .update = &UpdateCopy,
          .package = &ChoosePackage,
-         .move = [](Actor* apActor,
-                    float aDelta) { return !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta, &Paired); },
+         .move = [](Actor* apActor, float aDelta) {
+             return CanAct() && !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta, &Paired);
+         },
          .height = [](Actor* actor, const NiPoint3& at) { return CanAct() && s_actors.FootHeight(actor, at); },
          .refuseModel = [](TESObjectREFR* apReference) { return s_actors.RefuseModel(apReference); },
          .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); },

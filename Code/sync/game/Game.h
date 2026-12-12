@@ -316,7 +316,9 @@ class Game
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession),
               stealth(aSession), travel(aSession), dialogue(aSession),
-              physics(aSession, aPorts.physics, PhysicsWorld()), objects(aSession), crime(aSession, aPorts.crime),
+              physics(aSession, aPorts.physics, PhysicsWorld()),
+              objects(aSession, [port = aPorts.physics](SubjectId id) { return port && port->Inspect(id); }),
+              crime(aSession, aPorts.crime),
               followers(aSession, aPorts.followers), quests(aSession), maps(aSession), scenes(aSession)
         {
         }
