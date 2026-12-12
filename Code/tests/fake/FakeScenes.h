@@ -27,6 +27,7 @@ struct FakeScenes final : ScenePort
     {
         auto result = player;
         result.driven = view.driven;
+        result.idle = !result.running.form;
         return result;
     }
     std::optional<PackageSlot> StartPackage(uint32_t aForm) override

@@ -32,6 +32,22 @@ struct WaitingStack
     bool operator==(const WaitingStack&) const = default;
 };
 
+// Local identities only. Never dereference a remembered address or put it on the wire.
+struct PackageSlot
+{
+    uint32_t form{};
+    uintptr_t process{}, data{};
+    uint32_t started{};
+    bool operator==(const PackageSlot&) const = default;
+};
+
+struct ScenePlayer
+{
+    SubjectId cell{};
+    PackageSlot running;
+    bool idle{}, driven{}, dead{}, mounted{}, paired{}, knocked{}, crafting{}, travelling{};
+};
+
 struct ScreenView
 {
     uint32_t enabled{};

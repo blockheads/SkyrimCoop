@@ -51,3 +51,6 @@ time	op	id	rva	item
 2026-12-12T19:15:49Z	read	55105	0xa12e60	{"name":"Character::sub_55105"}
 2026-12-12T19:15:49Z	read	56199	0xa46420	{"name":"papyrus::ObjectReference::MoveTo"}
 2026-12-12T19:15:49Z	read	56101	0xa41d60	{"name":"SkyrimScript::MoveToFunctor::Func1_56101"}
+2026-12-12T20:03:27Z	read	40586	0x7559f0	{"name":"PlayerCharacter::SetAIDriven"}
+2026-12-12T20:03:30Z	read	38959	0x6e0420	{"name":"ActorPackage::InitFromPackage"}
+2026-12-12T20:03:36Z	read		0x6e0e60	{"name":"sub_1406E0E60"}

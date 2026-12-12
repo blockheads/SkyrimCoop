@@ -46,21 +46,36 @@ void ScreenPlayback::ReturnCamera(ScenePort& aPort)
     aPort.Play({.op = ScreenOp::Camera, .release = true}, &target);
 }
 
-void ScreenPlayback::Scene(ScenePort& aPort, const CopyView& aView)
+void ScreenPlayback::Scene(ScenePort& aPort, const CopyView& aView, const MotionState* apHost)
 {
-    const auto package = PlayerScenePackage(aView);
     if (m_detached)
         return;
-    if (package == m_package)
-    {
-        if (m_retryDriven)
-            Play(aPort, *std::exchange(m_retryDriven, {}));
-        return;
-    }
-    // A local layer, distinct from any VM script or host action holding SetPlayerAIDriven.
+    const auto package = PlayerScenePackage(aView, apHost);
+    const bool walk = package && apHost && CanWalk(aPort.Stage(), apHost->latest.place.cell, m_taken.driven, m_package);
+
+    // This layer can overlap a script's independent SetPlayerAIDriven.
     constexpr ActionId scene{UINT64_MAX};
-    Change(aPort, {{}, scene, {.op = ScreenOp::Driven, .release = package == 0, .form = package}});
-    m_package = package;
+    if (walk != m_walking)
+    {
+        m_walking = walk;
+        Change(aPort, {{}, scene, {.op = ScreenOp::Driven, .release = !walk}});
+    }
+    else if (m_retryDriven)
+        Play(aPort, *std::exchange(m_retryDriven, {}));
+
+    if (m_detached)
+        return;
+    if (m_package && (!walk || m_package->form != package))
+        aPort.EndPackage(*std::exchange(m_package, {}));
+    if (walk && m_taken.driven && !m_package)
+    {
+        m_package = aPort.StartPackage(package);
+        if (!m_package)
+        {
+            m_walking = false;
+            Change(aPort, {{}, scene, {.op = ScreenOp::Driven, .release = true}});
+        }
+    }
 }
 
 void ScreenPlayback::Camera(ScenePort& aPort, const CopyView& aView, std::span<const ActorSource> aSources)
@@ -96,5 +111,9 @@ void ScreenPlayback::Detach(ScenePort* apOld)
     ReturnCamera(*apOld);
     for (const auto& release : ReleaseScreen(std::exchange(m_layers, {})))
         Play(*apOld, release);
+    if (m_taken.driven)
+        Play(*apOld, {.op = ScreenOp::Driven, .release = true});
+    if (m_package)
+        apOld->EndPackage(*std::exchange(m_package, {}));
 }
 } // namespace Coop

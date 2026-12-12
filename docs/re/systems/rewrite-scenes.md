@@ -132,3 +132,37 @@ A guest's private action is directed to that life alone.
   be queued, the receiving game logs and counts a recall request. Only the matching
   guest, life and outstanding trip or deed can trigger the host's join recall.
   The script queue, dialogue and control release never wait for that trip.
+
+## Who owns a scene walk on Steam 1.7.104
+
+A forced greeting can cast a visiting player's copy on the host. For that actor 37247
+must read the host scene, even if the visitor reports no scene. On guests the same
+query on a copy reads the reported scene. The report applied to a copy is tracked
+separately from the host's native answer. No copy starts a second scene.
+
+The walk comes only from the host player's live scene and package. A guest waits for
+the matching life's motion cell because a newly spawned copy can still be standing at
+the guest. It also waits through travel, death, a fall, a mounted or paired action,
+crafting, and an unrelated AI hold or running package. A blocked player can take
+the current walk once safe. A finished walk has no replay. A script's own request
+for AI control can outlast the package.
+
+* 40586 at RVA 7559f0 calls the movement controller at +60 or +68 hex. On release
+  it reads the running package through the player process, handles camera type 37,
+  then clears bit 3 of the byte at +bea. It leaves the slot occupied. Both the
+  controller and process must exist. A failed live control change retries.
+* 38959 at RVA 6e0420 takes the slot lock when the package changes. The call at
+  6e049e to 6e0e60 releases the previous package. It also ends and clears the old
+  package data, target and procedure state before testing the successor at 6e050c.
+  Passing null therefore ends a walk without installing a replacement. At scene
+  end or leave we release our driven layer, then clear only our own slot with
+  matching process, form, data identity and start-time bits. We never dereference
+  saved addresses. These identities assume no complete same-frame reuse of all
+  four values between main-loop observations. A world replacement invalidates them.
+  As with other control releases, a departing player needs its controller and
+  process still present for 40586. A missing controller cannot be operated on.
+
+The harness population reply counts changes to a known life's package on the
+reporting side (`package_changes`). The subset where all other actor fields match
+is `package_only`. Take deltas around a market walk. Initial sightings and life
+replacements do not count.

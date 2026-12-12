@@ -3,16 +3,32 @@
 
 namespace Coop
 {
-uint32_t PlayerScenePackage(const CopyView& aView)
+uint32_t PlayerScenePackage(const CopyView& aView, const MotionState* apHost)
 {
-    if (aView.host != aView.here)
-        for (const auto& [id, row] : aView.actors)
-            if (row.record.player && row.record.owner == aView.host)
-            {
-                const auto& state = row.record.actor.state;
-                return state.scene && !state.dead ? state.package : 0;
-            }
-    return 0;
+    if (aView.host == aView.here || !apHost || apHost->writer != aView.host)
+        return 0;
+    if (const auto local = aView.actors.find(aView.local.actor);
+        local != aView.actors.end() && local->second.record.actor.body == aView.local &&
+        local->second.record.actor.state.dead)
+        return 0;
+    const auto it = aView.actors.find(apHost->latest.body.actor);
+    if (it == aView.actors.end())
+        return 0;
+    const auto& row = it->second.record;
+    if (!row.player || row.owner != aView.host || row.actor.body != apHost->latest.body)
+        return 0;
+    const auto& state = row.actor.state;
+    return state.scene && !state.dead ? state.package : 0;
+}
+
+bool CanWalk(const ScenePlayer& aPlayer, SubjectId aCell, bool aDriving, const std::optional<PackageSlot>& aInstalled)
+{
+    if (aCell == SubjectId{} || aPlayer.cell != aCell || !aPlayer.running.process || aPlayer.dead || aPlayer.mounted ||
+        aPlayer.paired || aPlayer.knocked || aPlayer.crafting || aPlayer.travelling)
+        return false;
+    if (aPlayer.driven && !aDriving)
+        return false;
+    return aInstalled ? aPlayer.driven && aPlayer.running == *aInstalled : aPlayer.idle;
 }
 
 ScreenStepPlan DecideScreenStep(TakenScreen aTaken, ScreenView aNow, ScreenEffect aEffect)
@@ -50,7 +66,7 @@ ScreenStepPlan DecideScreenStep(TakenScreen aTaken, ScreenView aNow, ScreenEffec
         if (aEffect.release && !aTaken.driven)
             return {aTaken};
         aTaken.driven = !aEffect.release && (aTaken.driven || !aNow.driven);
-        if (aEffect.release != aNow.driven && !(aTaken.driven && aEffect.form))
+        if (aEffect.release != aNow.driven)
             return {aTaken};
         break;
     default:

@@ -8,6 +8,9 @@ struct ScenePort
 {
     virtual ~ScenePort() = default;
     [[nodiscard]] virtual ScreenView Read() const = 0;
+    [[nodiscard]] virtual ScenePlayer Stage() const = 0;
+    [[nodiscard]] virtual std::optional<PackageSlot> StartPackage(uint32_t aForm) = 0;
+    virtual void EndPackage(PackageSlot aSlot) = 0;
     // A false result made no change. A target, when supplied, is the current local registration.
     virtual bool Play(const ScreenEffect& aEffect, const SceneTarget* apTarget) = 0;
     virtual bool Open(const ScreenQuestion& aBox) = 0;

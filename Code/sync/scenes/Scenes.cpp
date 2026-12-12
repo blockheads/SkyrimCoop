@@ -100,7 +100,8 @@ void Scenes::ShowBox(const Conversation& aTalk)
     m_session.Send(MessageFrom<RequestScreenAnswer>(*choice));
 }
 
-void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources)
+void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+                           const MotionState* apHost)
 {
     if (!m_session.AcceptingInput())
         return;
@@ -113,7 +114,7 @@ void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
                 continue;
             m_screen->Change(*m_port, change);
         }
-        m_screen->Scene(*m_port, aView);
+        m_screen->Scene(*m_port, aView, apHost);
         m_screen->Camera(*m_port, aView, aSources);
     }
     else

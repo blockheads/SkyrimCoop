@@ -1,11 +1,15 @@
+#include <AI/AIProcess.h>
 #include <AI/Movement/PlayerControls.h>
 #include <Camera/PlayerCamera.h>
 #include <Forms/TESIdleForm.h>
+#include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <Functions/AI.h>
+#include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Papyrus.h>
 #include <Functions/Screen.h>
+#include <Interface/UI.h>
 #include <Misc/GameVM.h>
 #include <RTTI.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -44,6 +48,13 @@ TESForm* ResolveForm(uint32_t aId, FormType aType)
 {
     auto* form = aId ? TESForm::GetById(aId) : nullptr;
     return form && form->formType == aType && !form->IsDeleted() ? form : nullptr;
+}
+
+PackageSlot Running(const AIProcess& aProcess)
+{
+    const auto& slot = aProcess.currentPackage;
+    return {slot.package ? slot.package->formID : 0, reinterpret_cast<uintptr_t>(&aProcess),
+            reinterpret_cast<uintptr_t>(slot.data), std::bit_cast<uint32_t>(slot.packageStartTime)};
 }
 
 bool Camera(ActorCopies& aActors, const SceneTarget& aTarget)
@@ -98,6 +109,51 @@ ScreenView PlayerScreen::Read() const
     return seen;
 }
 
+ScenePlayer PlayerScreen::Stage() const
+{
+    const auto* ui = UI::Get();
+    auto* player = PlayerCharacter::Get();
+    if (!ui || !player || !player->currentProcess || !player->movementDrivenControl || !player->parentCell ||
+        !player->parentCell->IsFullyLoaded() || !player->GetNiNode())
+        return {};
+    const auto* current = player->currentProcess->currentPackage.package;
+    return {.cell = SubjectId{player->parentCell->formID},
+            .running = Running(*player->currentProcess),
+            .idle = !current || current->packType == TESPackage::kDoNothing,
+            .driven = (player->playerFlags2 & 8) != 0,
+            .dead = player->IsDead(),
+            .mounted = player->GetRiddenMount() != nullptr,
+            .paired = player->InPair() || player->IsInKillMove(),
+            .knocked = player->actorState.GetKnockState() != 0 || player->LiesInRagdoll(),
+            .crafting = ui->GetMenuOpen("Crafting Menu"),
+            .travelling = player->queuedTarget.Valid};
+}
+
+std::optional<PackageSlot> PlayerScreen::StartPackage(uint32_t aForm)
+{
+    auto* player = PlayerCharacter::Get();
+    auto* package = Cast<TESPackage>(TESForm::GetById(aForm));
+    if (!player || !player->currentProcess || !package || package->IsTemporary() || package->IsDeleted())
+        return {};
+    const auto* current = player->currentProcess->currentPackage.package;
+    if (current && (current == package || current->packType != TESPackage::kDoNothing))
+        return {};
+    player->PutOwnerPackage(package);
+    if (!player->currentProcess || player->currentProcess->currentPackage.package != package)
+        return {};
+    return Running(*player->currentProcess);
+}
+
+void PlayerScreen::EndPackage(PackageSlot aSlot)
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || !player->currentProcess || Running(*player->currentProcess) != aSlot)
+        return;
+    // 40586 releases movement control only. 38959 ends the old data even when given no successor.
+    ENGINE_FUNCTION(clear, 38959);
+    clear(&player->currentProcess->currentPackage, nullptr, nullptr, player);
+}
+
 bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget)
 {
     const auto flags = aEffect.flags;
@@ -138,13 +194,7 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
     case ScreenOp::Driven:
         if (auto* player = PlayerCharacter::Get(); player && player->movementDrivenControl && player->currentProcess)
         {
-            auto* package =
-                !aEffect.release && aEffect.form ? Cast<TESPackage>(TESForm::GetById(aEffect.form)) : nullptr;
-            if (!aEffect.release && aEffect.form && (!package || package->IsTemporary() || package->IsDeleted()))
-                return false;
             player->SetAIDriven(!aEffect.release);
-            if (package)
-                player->PutOwnerPackage(package);
             return true;
         }
         return false;

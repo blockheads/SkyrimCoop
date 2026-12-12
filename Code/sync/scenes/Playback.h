@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/ActorMotion.h>
 #include <copy/CopyTypes.h>
 #include <scenes/ScenePort.h>
 
@@ -9,7 +10,7 @@ class ScreenPlayback
 {
   public:
     void Change(ScenePort& aPort, const ScreenChange& aChange);
-    void Scene(ScenePort& aPort, const CopyView& aView);
+    void Scene(ScenePort& aPort, const CopyView& aView, const MotionState* apHost);
     void Camera(ScenePort& aPort, const CopyView& aView, std::span<const ActorSource> aSources);
     void Detach(ScenePort* apOld);
     [[nodiscard]] bool Directing() const;
@@ -23,7 +24,8 @@ class ScreenPlayback
     std::optional<SceneTarget> m_camera;
     std::optional<ScreenEffect> m_retryDriven;
     uint32_t m_previous{}, m_installed{};
-    uint32_t m_package{};
+    std::optional<PackageSlot> m_package;
+    bool m_walking{};
     bool m_detached{};
 };
 } // namespace Coop

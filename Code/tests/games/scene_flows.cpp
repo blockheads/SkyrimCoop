@@ -752,6 +752,13 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
         host.SetPlayer(ana, {first, false});
         Frames();
     }
+    SECTION("A guest's death reaches the session before its native ragdoll")
+    {
+        guest.Actors().Report(Dressed(second));
+        Frames();
+        host.SetPlayer(ben, {second, false});
+        Frames();
+    }
     SECTION("Disconnect releases the player's scene")
     {
         REQUIRE(guest.ReleaseWorld());
@@ -796,14 +803,38 @@ TEST_CASE_METHOD(SceneGames, "A walk waits for the host's cell and yields to the
     CHECK_FALSE(away.view.driven); // The copy can spawn beside us before the host has sent its place.
     const auto ready = away.player;
     host.Movement().Change({MotionChange::Start, {first, {}, 800, {ready.cell}}});
-    SECTION("Across the door") { away.player.cell = SubjectId{222}; }
-    SECTION("Dead") { away.player.dead = true; }
-    SECTION("On horseback") { away.player.mounted = true; }
-    SECTION("In a kill move") { away.player.paired = true; }
-    SECTION("At a workbench") { away.player.crafting = true; }
-    SECTION("Waiting to travel") { away.player.travelling = true; }
-    SECTION("Recovering from a fall") { away.player.knocked = true; }
-    SECTION("Another running package") { away.player.running.form = 0x4123; }
+    SECTION("Across the door")
+    {
+        away.player.cell = SubjectId{222};
+    }
+    SECTION("Dead")
+    {
+        away.player.dead = true;
+    }
+    SECTION("On horseback")
+    {
+        away.player.mounted = true;
+    }
+    SECTION("In a kill move")
+    {
+        away.player.paired = true;
+    }
+    SECTION("At a workbench")
+    {
+        away.player.crafting = true;
+    }
+    SECTION("Waiting to travel")
+    {
+        away.player.travelling = true;
+    }
+    SECTION("Recovering from a fall")
+    {
+        away.player.knocked = true;
+    }
+    SECTION("Another running package")
+    {
+        away.player.running.form = 0x4123;
+    }
     Frames();
     CHECK_FALSE(away.view.driven);
     CHECK(away.starts == 0);
