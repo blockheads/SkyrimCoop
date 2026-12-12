@@ -18,5 +18,5 @@ struct GameVersions
 
 namespace Coop
 {
-inline constexpr uint32_t kProtocol = 41;
+inline constexpr uint32_t kProtocol = 42;
 } // namespace Coop
