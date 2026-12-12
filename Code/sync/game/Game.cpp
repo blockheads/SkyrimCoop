@@ -491,8 +491,7 @@ void Game::BetweenFrames()
                                       m_now);
         if (m_live->session.AcceptingInput())
             m_live->tracking.Present(loop, m_live->copies.Status());
-        m_live->scenes.BetweenFrames(loop, m_live->host ? &m_live->host->scenes : nullptr,
-                                     m_live->copies.View(loop), m_live->copies.Sources(loop));
+        m_live->scenes.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop));
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired, m_live->scenes.Playback()->Directing());
         if (m_ports.maps && m_live->session.AcceptingInput())
         {
@@ -529,6 +528,7 @@ void Game::BetweenFrames()
         if (m_ports.followers)
             m_live->FollowersBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);
+        m_live->scenes.Questions(loop, m_live->host ? &m_live->host->scenes : nullptr, m_live->dialogue.Current());
         if (m_live->host)
             CaptureSave(*m_live->host);
     }
