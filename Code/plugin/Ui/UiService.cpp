@@ -13,6 +13,9 @@
 #include <filesystem>
 #include <spdlog/spdlog.h>
 #include <utility>
+#if COOP_TEST_HARNESS
+#include <Ui/LayoutObserver.h>
+#endif
 
 namespace
 {
@@ -331,7 +334,7 @@ void UiService::Documents::Render(const Ui::Snapshot& acShown, Rml::Vector2i aSi
     UpdateDeath(acShown.content.death);
     m_pContext->Update();
 #if COOP_TEST_HARNESS
-    if (const auto observe = UiService::observer.load())
+    if (const auto observe = Ui::g_layoutObserver.load())
         observe(*m_pContext);
 #endif
 

@@ -1,4 +1,6 @@
 #include <Intercepts/Observers.h>
+#include <Ui/LayoutObserver.h>
+#include <adapters/Interface/WindowObserver.h>
 #include <adapters/Pairs/ActionObserver.h>
 
 namespace Hooks
@@ -15,3 +17,47 @@ namespace Coop::Native
 {
 std::atomic<ActionObserver> g_actionObserver{};
 } // namespace Coop::Native
+
+namespace Ui
+{
+std::atomic<LayoutObserver> g_layoutObserver{};
+} // namespace Ui
+
+namespace Coop::Native::Presentation
+{
+namespace
+{
+// Tile the test games once, when their windows are created. Reattaching never moves them.
+void ArrangeWindows(HWND aWindow, const char* apClass) noexcept
+{
+    RECT game{};
+    const int cScreenWidth = GetSystemMetrics(SM_CXSCREEN);
+    if (!aWindow || !GetWindowRect(aWindow, &game) || cScreenWidth <= 0)
+        return;
+    const int cWidth = game.right - game.left;
+    const int cHeight = game.bottom - game.top;
+    if (cWidth * 100 >= cScreenWidth * 76)
+        return;
+
+    HWND other = FindWindowA(apClass, nullptr);
+    if (other == aWindow)
+        other = FindWindowExA(nullptr, aWindow, apClass, nullptr);
+    const bool cSideBySide = cWidth * 100 <= cScreenWidth * 51;
+    const int cLeft = cSideBySide ? cWidth - 16 : cScreenWidth - cWidth;
+    constexpr UINT cFlags = SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER;
+    if (other)
+    {
+        const int cTop = cSideBySide ? 0 : GetSystemMetrics(SM_CYSCREEN) - cHeight - 48;
+        SetWindowPos(aWindow, nullptr, cLeft, cTop, 0, 0, cFlags);
+    }
+    RECT console{};
+    if (const auto window = GetConsoleWindow(); window && GetWindowRect(window, &console))
+    {
+        const int cConsoleLeft = cSideBySide ? cLeft : cScreenWidth - (console.right - console.left);
+        SetWindowPos(window, nullptr, other ? cConsoleLeft : 0, other && !cSideBySide ? 0 : cHeight, 0, 0, cFlags);
+    }
+}
+} // namespace
+
+std::atomic<WindowObserver> g_windowObserver{&ArrangeWindows};
+} // namespace Coop::Native::Presentation

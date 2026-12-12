@@ -9,45 +9,15 @@
 #include <adapters/Interface/Presentation.h>
 #include <limits>
 #include <utility>
+#if COOP_TEST_HARNESS
+#include <adapters/Interface/WindowObserver.h>
+#endif
 
 namespace Coop::Native::Presentation
 {
 namespace
 {
 constexpr char kWindowClass[] = "SkyrimCoop";
-
-#if COOP_TEST_HARNESS
-// Tile the test games once, when their windows are created. Reattaching never moves them.
-void ArrangeWindows(HWND aWindow) noexcept
-{
-    RECT game{};
-    const int cScreenWidth = GetSystemMetrics(SM_CXSCREEN);
-    if (!aWindow || !GetWindowRect(aWindow, &game) || cScreenWidth <= 0)
-        return;
-    const int cWidth = game.right - game.left;
-    const int cHeight = game.bottom - game.top;
-    if (cWidth * 100 >= cScreenWidth * 76)
-        return;
-
-    HWND other = FindWindowA(kWindowClass, nullptr);
-    if (other == aWindow)
-        other = FindWindowExA(nullptr, aWindow, kWindowClass, nullptr);
-    const bool cSideBySide = cWidth * 100 <= cScreenWidth * 51;
-    const int cLeft = cSideBySide ? cWidth - 16 : cScreenWidth - cWidth;
-    constexpr UINT cFlags = SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER;
-    if (other)
-    {
-        const int cTop = cSideBySide ? 0 : GetSystemMetrics(SM_CYSCREEN) - cHeight - 48;
-        SetWindowPos(aWindow, nullptr, cLeft, cTop, 0, 0, cFlags);
-    }
-    RECT console{};
-    if (const auto window = GetConsoleWindow(); window && GetWindowRect(window, &console))
-    {
-        const int cConsoleLeft = cSideBySide ? cLeft : cScreenWidth - (console.right - console.left);
-        SetWindowPos(window, nullptr, other ? cConsoleLeft : 0, other && !cSideBySide ? 0 : cHeight, 0, 0, cFlags);
-    }
-}
-#endif
 } // namespace
 
 void Prepare(BSGraphics::RendererInitOSData& aOS) noexcept
@@ -60,7 +30,8 @@ Window Created(const BSGraphics::Renderer& acRenderer) noexcept
 {
     const auto& cWindow = acRenderer.Data.RenderWindowA[0];
 #if COOP_TEST_HARNESS
-    ArrangeWindows(cWindow.hWnd);
+    if (const auto observe = g_windowObserver.load())
+        observe(cWindow.hWnd, kWindowClass);
 #endif
     return {cWindow.hWnd, cWindow.pSwapChain};
 }
