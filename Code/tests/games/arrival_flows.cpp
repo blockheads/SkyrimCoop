@@ -25,7 +25,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     REQUIRE(writer.saves == 0);
     Frame(4);
     REQUIRE(writer.saves == 1);
-    const auto captured = ReadRecords(writer.saved.records);
+    const auto captured = ReadRecords(writer.saved);
     REQUIRE(captured);
     REQUIRE(captured->characters.size() == 1);
     CHECK(captured->characters[0].bag.at(goldStack) == 19);
@@ -72,9 +72,11 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     Frame(7);
     REQUIRE(reader.loads == 1);
     REQUIRE(reader.loaded.game == writer.saved.game);
+    CHECK(reader.loaded.coSave.starts_with("SKSE"));
+    CHECK(reader.loaded.coSave.contains("other plugin"));
     REQUIRE(reader.inherited.at(StackKey{keepsake}) == 8);
     REQUIRE(reader.inherited.at(goldStack) == 19);
-    const auto guestRecords = ReadRecords(reader.loaded.records);
+    const auto guestRecords = ReadRecords(reader.loaded);
     REQUIRE(guestRecords);
     REQUIRE(guestRecords->characters.size() == 1);
     const auto& privateRow = guestRecords->characters.front();
@@ -212,6 +214,9 @@ TEST_CASE_METHOD(SaveGames, "File pickup requires the same world, request and co
     host.Files({previous, writer.saved});
     host.Files({{nextWorld, writer.key.action}, writer.saved});
     host.Files({writer.key, stale});
+    auto malformed = writer.saved;
+    malformed.coSave.pop_back();
+    host.Files({writer.key, malformed});
     Frame(5);
     CHECK(host.Saving() == SaveResult::Writing);
     CHECK(guest.Entry().phase == EntryPhase::Waiting);

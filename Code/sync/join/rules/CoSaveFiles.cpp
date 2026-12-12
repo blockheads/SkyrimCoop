@@ -1,5 +1,5 @@
 #include <cstddef>
-#include <join/CoSaveFiles.h>
+#include <join/rules/CoSaveFiles.h>
 #include <set>
 
 namespace Coop

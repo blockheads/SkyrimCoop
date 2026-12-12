@@ -21,7 +21,7 @@ bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, con
 {
     if (!m_host || !m_port || !CanEnter(aNext) || aFiles.game.empty())
         return false;
-    auto records = ReadRecords(aFiles.records);
+    auto records = ReadRecords(aFiles);
     if (!records || records->key.world == aNext)
         return false;
     auto roster = ResolveRoster(*records, aPlaying);
@@ -182,7 +182,7 @@ void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
     m_assembly = {};
     if (!files)
         return Respond(aSession, EntryPhase::Failed);
-    auto records = ReadRecords(files->records);
+    auto records = ReadRecords(*files);
     if (!records || records->key != m_entry.key || records->characters.size() != 1 || !records->rewards.empty())
         return Respond(aSession, EntryPhase::Failed);
     m_load = LoadJob{m_entry.key, aSession.World(), std::move(*files), std::move(*records)};

@@ -1,5 +1,6 @@
 #include <join/Images.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/CoSaveFiles.h>
 
 namespace Coop
 {
@@ -21,11 +22,20 @@ std::optional<WorldSave> ReadRecords(std::string_view aBytes)
     return result;
 }
 
-std::optional<SaveTransfer::Stream> PrepareImage(const std::string& aGame, const WorldSave& aGuest)
+std::optional<WorldSave> ReadRecords(const NativeSave& aFiles)
 {
-    if (!ValidSave(aGuest) || aGame.empty())
+    const auto section = ReadCoSave(aFiles.coSave);
+    return section ? ReadRecords(*section) : std::nullopt;
+}
+
+std::optional<SaveTransfer::Stream> PrepareImage(const NativeSave& aFiles, const WorldSave& aGuest)
+{
+    if (!ValidSave(aGuest) || aFiles.game.empty())
         return {};
-    const auto image = SaveTransfer::MakeImage({aGame, WriteRecords(aGuest)});
+    auto projected = ProjectCoSave(aFiles.coSave, WriteRecords(aGuest));
+    if (!projected)
+        return {};
+    const auto image = SaveTransfer::MakeImage({aFiles.game, std::move(*projected)});
     if (!image)
         return {};
     auto bytes = SaveTransfer::Encode(image->Data);

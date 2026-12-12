@@ -118,7 +118,7 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
             continue;
         if (batch->projection)
         {
-            auto image = PrepareImage(result.files->game, *batch->projection);
+            auto image = PrepareImage(*result.files, *batch->projection);
             if (!image)
             {
                 saving = SaveResult::Failed;

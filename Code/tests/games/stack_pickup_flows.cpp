@@ -101,7 +101,7 @@ TEST_CASE_METHOD(SaveGames, "An arriving bag replaces the native image by exact 
     guest.Items().PickUp(plate);
     Frame(5);
     REQUIRE(awayBag.pickups == std::vector{Quantity{Heirloom(), 2}});
-    const auto records = ReadRecords(SaveNow().records);
+    const auto records = ReadRecords(SaveNow());
     REQUIRE(records);
     const auto& saved = records->characters.at(1).bag;
     CHECK(saved.at(made) == 3);

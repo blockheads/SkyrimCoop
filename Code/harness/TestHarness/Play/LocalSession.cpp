@@ -12,7 +12,7 @@ namespace Coop
 namespace
 {
 constexpr PlayerId kHost{1};
-constexpr uint32_t kProtocol = 9;
+constexpr uint32_t kProtocol = 10;
 constexpr uint64_t kHandshakeMs = 15000;
 
 struct Introduction

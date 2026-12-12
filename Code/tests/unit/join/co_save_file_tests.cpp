@@ -1,5 +1,5 @@
 #include <catch2/catch.hpp>
-#include <join/CoSaveFiles.h>
+#include <join/rules/CoSaveFiles.h>
 
 using namespace Coop;
 using namespace std::string_literals;

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <join/rules/Arrival.h>
+#include <join/rules/CoSaveFiles.h>
 #include <party/rules/Rewards.h>
 #include <set>
 
@@ -137,7 +138,8 @@ WorldSave ForGuest(const WorldSave& aWorld, const Character& aCharacter, SaveKey
 
 bool MatchesPickup(SaveKey aKey, const FilePickup& aFiles, const std::string& aSection)
 {
-    return aKey == aFiles.key && aFiles.files && !aFiles.files->game.empty() && aFiles.files->records == aSection;
+    return aKey == aFiles.key && aFiles.files && !aFiles.files->game.empty() &&
+           ReadCoSave(aFiles.files->coSave) == aSection;
 }
 
 EntryStep DecideEntry(WorldId aWorld, const EntryStatus& aCurrent, const EntryStatus& aNotice)

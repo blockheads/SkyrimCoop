@@ -18,7 +18,7 @@ struct RestoredBody
 struct NativeSave
 {
     std::string game;
-    std::string records;
+    std::string coSave; // Complete .skse file, including the other plugins.
     bool operator==(const NativeSave&) const = default;
 };
 enum class SaveResult : uint8_t

@@ -55,7 +55,7 @@ TEST_CASE_METHOD(SaveGames, "A grant that overflows the arriving character advan
     CHECK_FALSE(host.Grant({token, 1}));
     CHECK(host.HostItems()->CountStack(ana, StackKey{token}) == 0);
     Frame();
-    const auto records = ReadRecords(writer.saved.records);
+    const auto records = ReadRecords(writer.saved);
     REQUIRE(records);
     CHECK(records->rewards.empty());
     PickUp();

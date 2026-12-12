@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <fake/SaveGames.h>
+#include <join/rules/CoSaveFiles.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -7,7 +8,7 @@ namespace
 {
 Character Saved(const NativeSave& aSave, CharacterId aId)
 {
-    const auto records = ReadRecords(aSave.records);
+    const auto records = ReadRecords(aSave);
     REQUIRE(records);
     const auto it = std::ranges::find(records->characters, aId, &Character::id);
     REQUIRE(it != records->characters.end());
@@ -273,11 +274,11 @@ TEST_CASE_METHOD(SaveGames, "A save assigning the same actor to two current play
 {
     Arrive();
     auto previous = SaveNow();
-    auto records = ReadRecords(previous.records);
+    auto records = ReadRecords(previous);
     REQUIRE(records);
     REQUIRE(records->characters.size() == 2);
     records->characters.back().body = records->characters.front().body;
-    previous.records = WriteRecords(*records);
+    previous.coSave = ProjectCoSave(previous.coSave, WriteRecords(*records)).value();
     CHECK_FALSE(host.Load(nextWorld, previous));
     Frame(3);
     CHECK(writer.loads == 0);
@@ -316,7 +317,7 @@ TEST_CASE_METHOD(SaveGames, "A saved body keeps its last position without revivi
     REQUIRE(dragged);
     CHECK(dragged->driver == first);
     CHECK(dragged->latest.action != claim);
-    const auto saved = ReadRecords(SaveNow().records);
+    const auto saved = ReadRecords(SaveNow());
     REQUIRE(saved);
     const auto row =
         std::ranges::find_if(saved->actors, [](const ActorRecord& aRow) { return aRow.actor.body == guard; });
