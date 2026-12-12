@@ -58,6 +58,7 @@ Runtime::PartyHud s_hud;
 TestHarness::SessionPicker s_picker;
 PickMode s_mode{};
 JoinPanel s_panel;
+std::optional<JoinRow> s_picked;
 std::string s_problem;
 
 void CountPacket(bool aRequest, std::string_view aBytes)
@@ -113,6 +114,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
     // A dismissed or superseded refusal no longer owns the panel.
     Retire();
     s_panel = {};
+    s_picked.reset();
     // Let CanStart report world readiness so a permanent refusal reaches the caller immediately.
     s_problem = Runtime::SessionProblem();
     if (!s_problem.empty())
@@ -143,6 +145,18 @@ JoinPanel CurrentPanel()
     return DescribeJoin(s_menu->Facts(idle ? RoomState::Idle : RoomState::Connected));
 }
 
+void Respond(const JoinDecision& aDecision)
+{
+    s_menu->Respond(aDecision);
+    const auto facts = s_menu->Facts(s_play->Idle() ? RoomState::Idle : RoomState::Connected);
+    // A click can be stale or the backup can fail. Record only the row the live menu accepted.
+    if (aDecision.action == JoinAction::Choose && facts.choiceSent)
+        s_picked = JoinRow{.character = aDecision.character};
+    else if (aDecision.action == JoinAction::Create && facts.creating)
+        s_picked = JoinRow{};
+    s_panel = DescribeJoin(facts);
+}
+
 void SelectCharacter()
 {
     if (s_mode == PickMode::Automatic)
@@ -159,11 +173,11 @@ void SelectCharacter()
         s_mode = PickMode::Requested;
     }
     const auto input = s_picker.Next(s_panel);
-    if (input.action == JoinAction::Ignore)
-        s_menu->Notice(JoinReason::Refused, s_panel.message.empty() ? "The requested character was unavailable."
-                                                                   : s_panel.message);
-    else
-        s_menu->Respond(input);
+    if (input.action != JoinAction::Ignore)
+        return Respond(input);
+    s_menu->Notice(JoinReason::Refused, s_panel.message.empty() ? "The requested character was unavailable."
+                                                               : s_panel.message);
+    s_panel = CurrentPanel();
 }
 
 void ObserveMenu()
@@ -178,13 +192,12 @@ void ObserveMenu()
         }
     }
     s_panel = CurrentPanel();
+    if (s_panel.state == JoinState::ChoosingCharacter)
+        s_picked.reset(); // A refreshed offer needs another accepted pick.
     if (!s_menu || s_mode == PickMode::Interactive || s_play->Idle() || s_play->Leaving())
         return;
     if (s_panel.state == JoinState::ChoosingCharacter)
-    {
         SelectCharacter();
-        s_panel = CurrentPanel();
-    }
     if (s_menu->Reason() != JoinReason::None)
     {
         s_problem = s_panel.message;
@@ -192,16 +205,14 @@ void ObserveMenu()
     }
 }
 
-void Respond(const Ui::Intent& aInput)
+void HandleInput(const Ui::Intent& aInput)
 {
     if (!s_menu)
         return;
     if (const auto* pick = std::get_if<Ui::PickCharacter>(&aInput))
-        s_menu->Respond(DecideJoinAction(s_panel, pick->revision, pick->row));
+        Respond(DecideJoinAction(s_panel, pick->revision, pick->row));
     else if (const auto* back = std::get_if<Ui::Back>(&aInput))
-        s_menu->Respond(DecideJoinAction(s_panel, back->revision, {}));
-    // A previous click may have consumed the offer or changed the panel revision.
-    s_panel = CurrentPanel();
+        Respond(DecideJoinAction(s_panel, back->revision, {}));
 }
 
 std::string_view RowKind(CharacterSourceRow aSource)
@@ -219,6 +230,18 @@ std::string_view RowKind(CharacterSourceRow aSource)
     }
     return {};
 }
+
+nlohmann::json PickerRow(const JoinRow& aRow)
+{
+    // New has no character id until the creator completes. Its menu key stays zero.
+    const auto& pick = aRow.character;
+    const CharacterLabel empty;
+    const auto& label = pick ? pick->shown : empty;
+    return {{"kind", pick ? RowKind(pick->source) : "new"},
+            {"key", std::format("{:016x}", static_cast<uint64_t>(label.id))},
+            {"name", label.name},
+            {"level", label.level}};
+}
 } // namespace
 
 void ReadJoin(nlohmann::json& aGame)
@@ -226,15 +249,7 @@ void ReadJoin(nlohmann::json& aGame)
     using Json = nlohmann::json;
     auto rows = Json::array();
     for (const auto& row : s_panel.choices)
-    {
-        const auto& pick = row.character;
-        const CharacterLabel empty;
-        const auto& label = pick ? pick->shown : empty;
-        rows.push_back({{"kind", pick ? RowKind(pick->source) : "new"},
-                        {"key", std::format("{:016x}", static_cast<uint64_t>(label.id))},
-                        {"name", label.name},
-                        {"level", label.level}});
-    }
+        rows.push_back(PickerRow(row));
     auto& join = aGame["join"];
     join = {{"state", JoinStateName(s_panel.state)},
             {"reason", JoinReasonName(s_panel.reason)},
@@ -244,6 +259,7 @@ void ReadJoin(nlohmann::json& aGame)
             {"joining", s_menu && Connecting() && !s_play->Leaving() && s_panel.reason == JoinReason::None},
             {"visible", s_panel.visible},
             {"revision", s_panel.revision},
+            {"picked", s_picked ? PickerRow(*s_picked) : Json(nullptr)},
             {"characters", std::move(rows)}};
     const auto* game = s_session ? s_session->Playing() : nullptr;
     if (s_menu)
@@ -368,7 +384,7 @@ void BetweenFrames()
             Disconnect();
     if (!waiting)
         for (const auto& input : inputs)
-            Respond(input);
+            HandleInput(input);
     // Keep a real refusal available to Copy and Back after the connection closes.
     if (InSession() || s_panel.visible)
         return;
