@@ -1,5 +1,6 @@
 #include <Messages/ObjectMessages.h>
 #include <core/Lookup.h>
+#include <utility>
 #include <world/HostObjects.h>
 #include <world/WorldObjects.h>
 #include <world/rules/Console.h>
@@ -43,8 +44,9 @@ std::optional<MarkerRequest> WorldInput::CloseMarkers()
     const std::lock_guard lock(m_lock);
     m_closed = true;
     m_waiting = false;
-    if (m_marker.ticket && !m_form)
-        return m_marker;
+    const auto marker = std::exchange(m_marker, {});
+    if (marker.ticket && !m_form)
+        return marker;
     return {};
 }
 

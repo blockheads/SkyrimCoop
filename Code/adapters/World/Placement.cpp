@@ -26,7 +26,8 @@ void WorldRefs::Answer(MarkerStack aStack, ObjectAddress aMarker)
 {
     auto* game = GameVM::Get();
     auto* vm = game ? game->virtualMachine : nullptr;
-    if (!vm)
+    // Shutdown can see a different world. ReturnToStack also checks the exact running and latent entries.
+    if (!vm || reinterpret_cast<uintptr_t>(vm) != aStack.vm)
         return;
     BSScript::Variable result;
     if (aMarker.handle)

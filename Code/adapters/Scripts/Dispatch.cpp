@@ -650,7 +650,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if ((kind.place || kind.disable) && plan.cause.personal && view->local != view->host &&
         BSScript::IsFormHandle(caller) && BSScript::FormIdOfHandle(caller) == kVampireQuest)
     {
-        const MarkerStack waiting{stack->stackId, Key(stack)};
+        const MarkerStack waiting{stack->stackId, Key(stack), Key(apVm)};
         if (input->CanAct())
         {
             if (kind.place && self == kPlayer && frame.FirstForm() == kScriptMarker && frame.Number(1) == 1 &&

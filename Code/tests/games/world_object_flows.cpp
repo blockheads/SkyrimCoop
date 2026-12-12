@@ -1417,3 +1417,25 @@ TEST_CASE_METHOD(ObjectGames, "A late placement cannot resume a guest stack afte
     CHECK(home.At(home.births.front()).state.flags.disabled);
     CHECK(away.answers.size() == 1);
 }
+
+TEST_CASE_METHOD(ObjectGames, "A departing guest releases a personal placement once even across a load",
+                 "[world][scripts][req:party/each-players-own:R9]")
+{
+    const auto input = guest.Objects().Inputs();
+    const MarkerStack pending{8, 100};
+    REQUIRE(input->PlaceMarker(pending, second));
+    if (GENERATE(false, true))
+    {
+        guest.UpdateAt(++now);
+        guest.BetweenFrames();
+    }
+    if (GENERATE(false, true))
+        guest.AbandonWorld();
+    REQUIRE(guest.ReleaseWorld());
+    REQUIRE(guest.ReleaseWorld());
+    REQUIRE(away.answers.size() == 1);
+    CHECK(away.answers.front().first == pending);
+    CHECK(away.answers.front().second == ObjectAddress{});
+    CHECK_FALSE(input->WaitingMarker());
+    CHECK_FALSE(input->PlaceMarker({9, 101}, second));
+}
