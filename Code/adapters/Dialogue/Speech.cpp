@@ -6,6 +6,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <array>
+#include <dialogue/rules/Lines.h>
 
 namespace Coop::Native
 {
@@ -125,6 +126,8 @@ void Conversations::Hear(const NpcSpeech& aSpeech)
     auto* actor = speaker.Get();
     if (!actor || m_actors.Mode(actor) != ActorMode::Copy || OtherPlayer(actor))
         return;
+    if (!CanHear(aSpeech.part, actor->currentProcess != nullptr, actor->GetNiNode() != nullptr))
+        return;
     const ScopedSet playback(s_playing, true);
     if (aSpeech.part == SpeechPart::Subtitle)
     {
@@ -133,8 +136,6 @@ void Conversations::Hear(const NpcSpeech& aSpeech)
             subtitle(subtitles, actor, aSpeech.text.c_str(), aSpeech.force);
         return;
     }
-    if (!actor->currentProcess || !actor->GetNiNode())
-        return;
     actor->StopCurrentDialogue(true);
     if (aSpeech.part == SpeechPart::Voice && actor->currentProcess)
     {

@@ -1,5 +1,6 @@
 #pragma once
 #include <dialogue/DialoguePort.h>
+#include <dialogue/rules/Lines.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeFollowers.h>
 #include <fake/FakeHolders.h>
@@ -22,6 +23,7 @@ struct FakeConversation final : DialoguePort
     DialogueDisplay display;
     std::vector<LineCause> starts, picks;
     std::vector<NpcSpeech> heard;
+    const FakeCopies* speakers{};
     std::vector<DialogueRow> drawn;
     std::string answer;
     unsigned delay{};
@@ -167,6 +169,13 @@ struct FakeConversation final : DialoguePort
     }
     void Hear(const NpcSpeech& aSpeech) override
     {
+        if (speakers)
+        {
+            const auto it = speakers->actors.find(aSpeech.speaker.actor);
+            if (it == speakers->actors.end() || it->second.key.body != aSpeech.speaker ||
+                !CanHear(aSpeech.part, it->second.process, it->second.key.model != 0))
+                return;
+        }
         heard.push_back(aSpeech);
     }
 };
@@ -197,6 +206,7 @@ struct TalkGame
                                             .tracking = &tracking,
                                             .quests = &quests})
     {
+        menu.speakers = &copies;
     }
     const Conversation& Current()
     {

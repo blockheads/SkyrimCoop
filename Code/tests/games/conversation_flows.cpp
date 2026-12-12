@@ -509,3 +509,37 @@ TEST_CASE_METHOD(ConversationGames, "A forced greeting replaces a leftover nativ
     CHECK(guest.menu.drawn == home.menu.drawn);
     CHECK(guest.menu.display.turn == home.Current().turn);
 }
+
+TEST_CASE_METHOD(ConversationGames, "An unloaded speaker stays silent without losing its subtitle or the next voice",
+                 "[copies][dialogue][voice][req:features/dialogue:R6]")
+{
+    constexpr ActorLife vilkas{SubjectId{0x1a695}, LifeId{1}};
+    host.Actors().Report(Dressed(vilkas));
+    Frame(12);
+    auto& speaker = guest.copies.actors.at(vilkas.actor);
+    const auto registered = speaker.key;
+    SECTION("The model is still loading")
+    {
+        speaker.key.model = 0;
+    }
+    SECTION("The process has gone")
+    {
+        speaker.process = false;
+    }
+    const NpcSpeech line{vilkas, SpeechPart::Voice, "Data\\Sound\\Voice\\Skyrim.esm\\Vilkas\\hello.wav"};
+    const NpcSpeech words{vilkas, SpeechPart::Subtitle, "Hello."};
+    const NpcSpeech reply{guard, SpeechPart::Voice, "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\hello.wav"};
+    host.Spoken(line);
+    host.Spoken(words);
+    host.Spoken(reply);
+    Frame();
+    CHECK(guest.menu.heard == std::vector<NpcSpeech>{words, reply});
+    speaker.process = true;
+    guest.copies.Rebuild(vilkas.actor);
+    guest.game.Actors().Changed(registered, speaker.key);
+    Frame();
+    CHECK(guest.menu.heard.size() == 2);
+    host.Spoken(line);
+    Frame();
+    CHECK(guest.menu.heard == std::vector<NpcSpeech>{words, reply, line});
+}
