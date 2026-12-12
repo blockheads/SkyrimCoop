@@ -248,6 +248,22 @@ character installation. It skips Steam invites and the interactive picker.
 This does not exercise a late save, interruption after preparation, new character creation,
 a populated favourites list, active effects or cooldowns.
 
+#### Solo save routes on Steam 1.7.104
+
+`solo-save` needs an empty Saves directory inside the isolated host prefix, a fresh Sleeping
+Giant Inn start and no network session. The scenario checks both file headers and rechecks the
+original pair before confirming an overwrite. It removes only the files it created and still
+recognises. Do not point this at a player's directory.
+
+Run `20261212-073315-duo` passed on `5f58c2d75`. Journal New restored 140 gold, Overwrite
+replaced the first pair and restored 157, F5 then F9 restored 174, and Continue from the
+main menu restored the load door's Tamriel autosave with 191. Each load followed another grant
+of 17. All refusal counters stayed at zero. Earlier runs caught input during the load fade
+and a confirmation left open by injected menu events. Wait for gameplay input and press Return
+through the game window on the overwrite prompt. The final logs contain 15 host and 7 idle
+client lock inversions including COC and native load stacks, no live overlap or critical log.
+This checks a never-hosted game. No party records were required.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with

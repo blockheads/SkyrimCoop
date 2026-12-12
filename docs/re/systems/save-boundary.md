@@ -3,7 +3,8 @@
 [Session R3–R5](../../requirements/features/session.md) and the
 [execution rules](../../design/rewrite.md#where-code-runs) apply. The
 [reads](../journal/1.7.104/rewrite-save-boundary.tsv) below are from Steam 1.7.104 on 2026-12-12.
-Addresses are RVAs. No new live measurements.
+Addresses are RVAs. [Solo Journal and load checks](../../design/testing.md#solo-save-routes-on-steam-17104)
+on the same runtime cover successful writes and replacement without a party.
 
 ## Which calls can move
 
