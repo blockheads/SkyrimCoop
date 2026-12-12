@@ -114,7 +114,8 @@
     X(RequestHolder) \
     X(RequestStrike) \
     X(RequestFight) \
-    X(RequestDialogueVote)
+    X(RequestDialogueVote) \
+    X(RequestPlayerFall)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -238,7 +239,9 @@
     X(NotifyFight) \
     X(NotifyKillCredit) \
     X(NotifyConversation) \
-    X(NotifyNpcSpeech)
+    X(NotifyNpcSpeech) \
+    X(NotifyPlayerFall) \
+    X(NotifyRecovery)
 
 #define COOP_OPCODE(aName) k##aName,
 

@@ -1,0 +1,82 @@
+#include <catch2/catch.hpp>
+#include <vector>
+#include <death/rules/Life.h>
+#include <death/rules/Recovery.h>
+#include <death/rules/Spectating.h>
+
+using namespace Coop;
+
+namespace
+{
+constexpr PlayerId host{1}, guest{2}, other{3};
+constexpr ActorLife down{SubjectId{12}, LifeId{3}};
+constexpr Destination hall{0, {SubjectId{5}, 0, 0, 0}};
+constexpr Destination farEnd{0, {SubjectId{5}, 40, 0, 0}};
+constexpr Destination byDoor{0, {SubjectId{5}, 0, -3, 0}};
+} // namespace
+
+TEST_CASE("Only this life and its owner can report a fall", "[death][req:general/once:R3]")
+{
+    ActorFacts actor{down, guest, true, true};
+    CHECK(AcceptFall(guest, actor, down));
+    CHECK_FALSE(AcceptFall(host, actor, down));
+    CHECK_FALSE(AcceptFall(guest, actor, {down.actor, LifeId{2}}));
+    actor.player = false;
+    CHECK_FALSE(AcceptFall(guest, actor, down));
+    actor.player = true;
+    actor.alive = false;
+    CHECK_FALSE(AcceptFall(guest, actor, down));
+}
+
+TEST_CASE("Ten played seconds start again when a fight ends", "[death][req:features/respawn:R1]")
+{
+    RecoveryClock clock;
+    clock = AdvanceRecovery(clock, 5000, false, false);
+    clock = AdvanceRecovery(clock, 14999, false, false);
+    CHECK(clock.remaining == 1);
+    clock = AdvanceRecovery(clock, 15000, true, false);
+    clock = AdvanceRecovery(clock, 20000, false, false);
+    CHECK(clock.remaining == 10000);
+    clock = AdvanceRecovery(clock, 24000, false, false);
+    clock = AdvanceRecovery(clock, 24001, false, true);
+    clock = AdvanceRecovery(clock, 80500, false, false);
+    CHECK(clock.remaining == 6000);
+    clock = AdvanceRecovery(clock, 86500, false, false);
+    CHECK(clock.remaining == 0);
+}
+
+TEST_CASE("The closest eligible survivor wins first watch and return, then cycling keeps the choice",
+          "[death][req:party/which-player:R2][req:features/spectating:R1]")
+{
+    const std::vector<Survivor> choices{{host, farEnd}, {other, byDoor}};
+    CHECK(ChooseSurvivor(host, hall, choices) == other);
+    CHECK(ChooseSurvivor(host, {}, choices) == host);
+    CHECK(ChooseSurvivor(host, hall, {}) == PlayerId{});
+    CHECK(WatchSurvivor(choices, other, host, 0) == other);
+    CHECK(WatchSurvivor(choices, other, other, 1) == host);
+    CHECK(WatchSurvivor(choices, host, host, -1) == other);
+    CHECK(WatchSurvivor(choices, guest, host, 0) == host);
+}
+
+TEST_CASE("A death owns only the controls it took", "[death][cutscene]")
+{
+    CHECK(ReleaseControls(0b1011, 0b0011) == 0b1000);
+    CHECK(ReleaseControls(0b1011, 0) == 0b1011);
+}
+
+TEST_CASE("Recovery requires the same body, its landing and a living anchor", "[death][travel]")
+{
+    const Recovery status{down, RecoveryStage::Returning};
+    const std::vector<Survivor> survivors{{host, farEnd}};
+    PartyLife member{guest, down, false, false, hall};
+    CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Travel);
+    member.returning = ReturnTrip{{ActionId{3}, host, 0, TravelOrder::Recall, farEnd}};
+    CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Wait);
+    member.returning->landed = true;
+    CHECK(DecideRecovery(status, member, survivors, true) == RecoveryStep::Wait);
+    CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Stand);
+    CHECK(DecideRecovery(status, member, {}, false) == RecoveryStep::Cancel);
+    CHECK(DecideRecovery({down, RecoveryStage::Fighting}, member, survivors, false) == RecoveryStep::Cancel);
+    member.body = *NextLife(down);
+    CHECK(DecideRecovery(status, member, survivors, false) == RecoveryStep::Wait);
+}

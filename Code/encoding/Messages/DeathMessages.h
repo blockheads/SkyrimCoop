@@ -3,6 +3,7 @@
 #include <Wire/Message.h>
 #include <PartySize.h>
 #include <Values/GameId.h>
+#include <Values/PlayerDeath.h>
 #include <Values/Vector3_NetQuantize.h>
 #include <string>
 #include <vector>
@@ -20,6 +21,9 @@ struct PartyDeathPlayer
 
 namespace Payloads
 {
+using Coop::PlayerFall;
+using Coop::Recovery;
+
 // A player going down and coming back (docs/design/death.md): a player's game and the host's HostDeath.
 
 
@@ -105,3 +109,6 @@ struct NotifyPartyDeath final : MessageOf<Payloads::PartyDeath, kNotifyPartyDeat
 struct NotifyPlayerRespawn final : MessageOf<Payloads::PlayerRespawn, kNotifyPlayerRespawn> {};
 struct NotifyPartyReload final : MessageOf<Payloads::PartyReload, kNotifyPartyReload> {};
 struct NotifyPlayerPerished final : MessageOf<Payloads::PlayerPerished, kNotifyPlayerPerished> {};
+struct RequestPlayerFall final : MessageOf<Payloads::PlayerFall, kRequestPlayerFall> {};
+struct NotifyPlayerFall final : MessageOf<Payloads::PlayerFall, kNotifyPlayerFall> {};
+struct NotifyRecovery final : MessageOf<Payloads::Recovery, kNotifyRecovery> {};
