@@ -156,14 +156,39 @@ TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays
 
     away.At(door).kind = home.At(door).kind = ObjectKind::Passage;
     CHECK(away.Press(guest, door) == PressStep::Local);
+    const auto before = away.ReadPress(inside);
     away.At(inside).state.lock.locked = false;
-    guest.Objects().Inputs()->Unlock(inside, 25);
+    guest.Objects().Inputs()->FinishLocal(before, away.ReadPress(inside));
     Frame();
     CHECK_FALSE(home.At(inside).state.lock.locked);
     CHECK(home.activations.size() == 2);
     Join();
     CHECK(late.At(inside).state.lock == ObjectLock{false, 25});
     CHECK(late.activations.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A key or successful pick shares the resulting open state without another press",
+                 "[objects][activation][world]")
+{
+    for (const auto kind : {ObjectKind::Door, ObjectKind::Chest})
+    {
+        const auto form = kind == ObjectKind::Door ? door : inside;
+        for (auto* port : {&home, &away})
+            port->Put(form, kind).state.lock = {true, 25};
+        REQUIRE(away.Press(guest, form) == PressStep::Local);
+        const auto before = away.ReadPress(form);
+        guest.Objects().Inputs()->FinishLocal(before, before); // Only opened the lockpicking menu.
+        Frame();
+        REQUIRE(home.At(form).state.lock.locked);
+        away.At(form).state.lock.locked = false;
+        away.At(form).state.open = true;
+        guest.Objects().Inputs()->FinishLocal(before, away.ReadPress(form));
+        Frame();
+        CHECK_FALSE(home.At(form).state.lock.locked);
+        CHECK(home.At(form).state.open);
+        CHECK(away.At(form).state.open);
+        CHECK(home.activations.empty());
+    }
 }
 
 TEST_CASE_METHOD(ObjectGames, "An unchanged native refusal corrects a guest's predicted door",

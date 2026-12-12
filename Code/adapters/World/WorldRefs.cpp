@@ -8,6 +8,7 @@
 #include <Functions/References.h>
 #include <SaveLoad.h>
 #include <TES.h>
+#include <VersionDb.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/World/WorldRefs.h>
 
@@ -141,6 +142,15 @@ bool WorldRefs::HasChanges(uint32_t aForm) const
            RecordedChange(*form);
 }
 
+ObjectAddress WorldRefs::PickTarget()
+{
+    static const VersionDbPtr<TESObjectREFR*> target(406271);
+    auto* ref = target.Get() ? *target.Get() : nullptr;
+    if (!Physical(ref))
+        return {};
+    return {ref->formID, ref->GetHandle().handle.iBits};
+}
+
 Activation WorldRefs::Press(TESObjectREFR& aObject)
 {
     Activation result{aObject.formID, aObject.baseForm->formID, Kind(aObject)};
@@ -148,7 +158,10 @@ Activation WorldRefs::Press(TESObjectREFR& aObject)
     result.blocked = flags && (flags->flags & ExtraFlags::kBlockActivate);
     if (result.kind == ObjectKind::Door || result.kind == ObjectKind::Chest || result.kind == ObjectKind::Passage)
         if (const auto* lock = aObject.GetLock())
+        {
             result.locked = lock->IsLocked();
+            result.level = lock->lockLevel;
+        }
     if (result.kind == ObjectKind::Door || result.kind == ObjectKind::Chest || result.kind == ObjectKind::Activator)
     {
         const auto open = aObject.GetOpenState();
@@ -202,9 +215,7 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
     state.flags = {ref->IsDisabled(), ref->IsDeleted(), (ref->formFlags & 0x800000) != 0};
     state.harvested = (ref->formFlags & 0x2000) != 0;
     state.open = press.open;
-    if (facts.kind == ObjectKind::Door || facts.kind == ObjectKind::Chest || facts.kind == ObjectKind::Passage)
-        if (const auto* lock = ref->GetLock())
-            state.lock = {lock->IsLocked(), lock->lockLevel};
+    state.lock = {press.locked, press.level};
     state.health = Health(*ref);
     state.pose = {Number(ref->GetParentCellEx()),
                   {ref->position.x, ref->position.y, ref->position.z},

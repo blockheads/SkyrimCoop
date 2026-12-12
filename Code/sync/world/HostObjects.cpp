@@ -149,8 +149,12 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
             Clip(aPort, {use.id, pull.clip, aOrder.player});
         return;
     }
+    case UseStep::UnlockOpen:
+        result.fields = ObjectOpen;
+        result.state.open = true;
+        [[fallthrough]];
     case UseStep::Unlock:
-        result.fields = ObjectLocked;
+        result.fields |= ObjectLocked;
         result.state.lock.locked = false;
         break;
     case UseStep::Lid:

@@ -139,7 +139,7 @@ void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
     // OpenOrClose can remove the open-state flag when the player's menu closes.
     for (const auto form : m_lids)
         if (const auto chest = Here(Shared(form)); chest && chest->kind == ObjectKind::Chest && !chest->state.open)
-            m_input->Lid(form, false, false);
+            m_input->Lid(form, false);
     m_lids.clear();
     for (const auto form : m_appeared)
         Wake(form, aLocal);

@@ -51,6 +51,7 @@ class WorldRefs final : public WorldPort
 
     [[nodiscard]] static bool Placeable(const TESForm& aBase);
     [[nodiscard]] static bool Physical(const TESObjectREFR* apRef);
+    [[nodiscard]] static ObjectAddress PickTarget();
     [[nodiscard]] static Activation Press(TESObjectREFR& aObject);
     [[nodiscard]] static float Health(const TESObjectREFR& aRef);
     [[nodiscard]] static ObjectAddress Spawned(uint32_t aHandle);

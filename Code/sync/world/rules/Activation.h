@@ -11,6 +11,7 @@ enum class UseStep : uint8_t
     Activate,
     OfferPlant,
     Unlock,
+    UnlockOpen,
     Lid,
     WaitForModel,
     Damage

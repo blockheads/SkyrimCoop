@@ -31,11 +31,16 @@ struct FakeWorld final : WorldPort
     {
         return objects.at(aForm);
     }
+    Activation ReadPress(uint32_t aForm)
+    {
+        const auto& here = At(aForm);
+        return {aForm, here.base, here.kind, here.state.lock.locked, here.state.open, here.blocked, here.moving,
+                here.state.lock.level};
+    }
     PressStep Press(Game& aGame, uint32_t aForm)
     {
         auto& here = At(aForm);
-        const auto step = aGame.Objects().Inputs()->Press(
-            {aForm, here.base, here.kind, here.state.lock.locked, here.state.open, here.blocked, here.moving});
+        const auto step = aGame.Objects().Inputs()->Press(ReadPress(aForm));
         if (step == PressStep::Predict)
             static_cast<void>(Pull(here));
         return step;

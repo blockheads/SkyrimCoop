@@ -24,6 +24,13 @@ TEST_CASE("A player use names its current life, its object and the activation it
     CHECK(DecideUse(use, here, {}, false, false) == UseStep::Reject);
     use.level = 25;
     CHECK(DecideUse(use, here, {}, false, false) == UseStep::Unlock);
+    use.open = true;
+    here.kind = ObjectKind::Passage;
+    CHECK(DecideUse(use, here, {}, false, false) == UseStep::Unlock);
+    here.kind = ObjectKind::Door;
+    CHECK(DecideUse(use, here, {}, false, false) == UseStep::UnlockOpen);
+    ++here.base;
+    CHECK(DecideUse(use, here, {}, false, false) == UseStep::Reject);
     use.player.life = LifeId{1};
     CHECK_FALSE(MayUse(guest, player, use));
     use.player = body;

@@ -45,6 +45,7 @@ struct Activation
     bool open{};
     bool blocked{};
     bool moving{};
+    uint8_t level{};
 };
 
 enum class PressStep : uint8_t

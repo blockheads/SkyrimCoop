@@ -13,20 +13,25 @@ PressStep WorldInput::Press(const Activation& aPress)
     return step;
 }
 
-void WorldInput::Unlock(uint32_t aForm, uint8_t aLevel)
+void WorldInput::FinishLocal(const Activation& aBefore, const Activation& aAfter)
 {
-    if (!m_host)
-        m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Unlock, {}, 0, false, aLevel});
+    if (m_host || aBefore.form != aAfter.form || aBefore.base != aAfter.base)
+        return;
+    // A key or lockpick can also open the target in the same native call. Send the unlock before a lid.
+    if (aBefore.locked && !aAfter.locked)
+        m_events.Post(ObjectUse{{}, {aBefore.form}, ObjectVerb::Unlock, {}, aBefore.base, aAfter.open, aBefore.level});
+    if (aBefore.kind == ObjectKind::Chest && aBefore.open != aAfter.open)
+        Lid(aBefore.form, aAfter.open);
 }
 
-void WorldInput::Lid(uint32_t aForm, bool aOpen, bool aPlayer)
+void WorldInput::Lid(uint32_t aForm, bool aOpen)
 {
     if (m_host)
         return;
     // The lid can close when its menu closes, outside the original activation.
     if (aOpen)
     {
-        if (!aPlayer || m_lid.exchange(aForm) == aForm)
+        if (m_lid.exchange(aForm) == aForm)
             return;
     }
     else

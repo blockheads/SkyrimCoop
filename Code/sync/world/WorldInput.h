@@ -17,8 +17,8 @@ class WorldInput
         return m_host;
     }
     [[nodiscard]] PressStep Press(const Activation& aPress);
-    void Unlock(uint32_t aForm, uint8_t aLevel);
-    void Lid(uint32_t aForm, bool aOpen, bool aPlayer = true);
+    void FinishLocal(const Activation& aBefore, const Activation& aAfter);
+    void Lid(uint32_t aForm, bool aOpen);
     void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
     void Changed(uint32_t aForm, uint32_t aFields);

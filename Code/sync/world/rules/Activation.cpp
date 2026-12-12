@@ -52,8 +52,11 @@ UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aU
             return UseStep::Activate;
         return UseStep::Reject;
     case ObjectVerb::Unlock:
-        if (here.lock.locked && here.lock.level == aUse.level &&
-            (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Passage || aObject.kind == ObjectKind::Chest))
+        if (aUse.base != aObject.base || !here.lock.locked || here.lock.level != aUse.level)
+            return UseStep::Reject;
+        if (aObject.kind == ObjectKind::Door)
+            return aUse.open && !here.open && !aObject.moving ? UseStep::UnlockOpen : UseStep::Unlock;
+        if (aObject.kind == ObjectKind::Passage || aObject.kind == ObjectKind::Chest)
             return UseStep::Unlock;
         return UseStep::Reject;
     case ObjectVerb::Lid:

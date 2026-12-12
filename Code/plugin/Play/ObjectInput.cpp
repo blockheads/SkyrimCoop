@@ -5,7 +5,6 @@
 #include <Play/Inputs.h>
 #include <PlayerCharacter.h>
 #include <SaveLoad.h>
-#include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Mounts/Riding.h>
@@ -25,7 +24,6 @@ namespace
 using Native::WorldRefs;
 
 Native::ActorCopies* s_copies{};
-thread_local bool s_playerUnlock{};
 ClipHolds<const void*> s_clips;
 
 std::shared_ptr<WorldInput> Input()
@@ -50,32 +48,35 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
     const auto step = input->Press(before);
     if (step == PressStep::Refuse || step == PressStep::Order)
         return step == PressStep::Order;
-    const ScopedSet scope(s_playerUnlock, true);
+    if (input->Hosting() || (!before.locked && before.kind != ObjectKind::Chest))
+        return original();
+    const Native::HeldObject target({before.form, apRef->GetHandle().handle.iBits});
     const bool result = original();
-    if (before.kind == ObjectKind::Chest && !input->Hosting())
-    {
-        const auto after = WorldRefs::Press(*apRef);
-        if (before.open != after.open)
-            input->Lid(after.form, after.open);
-    }
+    if (auto* ref = target.Get(); ref && !ref->IsDeleted())
+        input->FinishLocal(before, WorldRefs::Press(*ref));
     return result;
 }
 
 void Pick(void* apMenu, Engine::SignatureOf<51968>* apReal)
 {
-    const ScopedSet scope(s_playerUnlock, Input() != nullptr);
+    const auto input = Input();
+    if (!input || input->Hosting())
+        return apReal(apMenu);
+    const Native::HeldObject target(WorldRefs::PickTarget());
+    auto* ref = target.Get();
+    if (!ref)
+        return apReal(apMenu);
+    const auto before = WorldRefs::Press(*ref);
     apReal(apMenu);
+    if (auto* after = target.Get(); after && !after->IsDeleted())
+        input->FinishLocal(before, WorldRefs::Press(*after));
 }
 
 void LockChanged(TESObjectREFR* apRef)
 {
     const auto input = Input();
-    if (!input || !WorldRefs::Physical(apRef))
-        return;
-    input->Changed(apRef->formID, ObjectLocked);
-    if (s_playerUnlock && !WorldRefs::applying)
-        if (const auto* lock = apRef->GetLock(); lock && !lock->IsLocked())
-            input->Unlock(apRef->formID, lock->lockLevel);
+    if (input && input->Hosting() && WorldRefs::Physical(apRef))
+        input->Changed(apRef->formID, ObjectLocked);
 }
 
 void Open(TESObjectREFR* apRef, bool aOpen)
@@ -85,8 +86,8 @@ void Open(TESObjectREFR* apRef, bool aOpen)
         return;
     if (input->Hosting())
         input->Changed(apRef->formID, ObjectOpen);
-    else if (!WorldRefs::applying && apRef->baseForm->formType == FormType::Container)
-        input->Lid(apRef->formID, aOpen, s_playerUnlock);
+    else if (!aOpen && !WorldRefs::applying && apRef->baseForm->formType == FormType::Container)
+        input->Lid(apRef->formID, false);
 }
 
 void Snap(TESObjectREFR* apRef, NiControllerSequence* apTo)
