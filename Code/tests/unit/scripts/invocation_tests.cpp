@@ -518,3 +518,65 @@ TEST_CASE("Only the host's story can dress the party through a player's body",
     view.local = guest;
     CHECK_FALSE(PlanNative(view, {world}, call).items);
 }
+
+TEST_CASE("An effect starts a private quest whose alias and returning timers still work after a wait",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    auto view = Party();
+    view.local = guest;
+    ScriptCallbacks vm(view);
+    constexpr uint32_t quest = 0x2000abc;
+    constexpr uint64_t effect = 0x2001200000014, alias = 0x0000000502000abc;
+    const auto start = vm.Event({effect, "OnEffectStart"}, {});
+    REQUIRE(start);
+    vm.Query(1, start, effect, {});
+    vm.Start(1, 2);
+    const auto call = vm.Native(2, effect).Plan({{"Quest", "Start"}, quest});
+    REQUIRE_FALSE(call.suppress);
+    CHECK(call.cause.personal);
+    CHECK_FALSE(call.cause.story);
+    vm.StartedQuest(quest, call.cause.personal);
+    vm.End(2);
+    for (const auto name : {"OnObjectEquipped", "OnLocationChange", "OnItemAdded", "OnUpdateGameTime"})
+    {
+        const auto event = vm.Event({alias, name}, {});
+        REQUIRE(event);
+        CHECK(event->personal);
+        CHECK(event->line.player == guest);
+    }
+    vm.Query(3, {}, alias, {}, "OnUpdate");
+    vm.Start(3, 4);
+    CHECK(vm.Native(4, 0).cause.personal);
+    CHECK(vm.Native(5, alias).cause.personal);
+    CHECK_FALSE(vm.Event({alias + 1, "OnObjectEquipped"}, {}));
+    CHECK_FALSE(vm.Event({0x2001202000abc, "OnEffectStart"}, {}));
+    CHECK_FALSE(vm.BodyQuest(0x5c625));
+    CHECK(vm.Native(4, alias).Plan({{"Quest", "SetCurrentStageID"}, 0x5c625}).cause.story);
+}
+
+TEST_CASE("Only a live deed may send a feeding to another player's body",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    ScriptCallbacks vm(Party());
+    const ScriptCause picked{world, {{}, npc, guest, second}};
+    CHECK_FALSE(vm.InvokeBody(picked, BodyAction::Feed));
+    const auto sent = vm.DrainBodies();
+    REQUIRE(sent.size() == 1);
+    CHECK(sent.front().body == second);
+    CHECK(sent.front().action == BodyAction::Feed);
+    auto gone = picked;
+    gone.line.character = npc;
+    CHECK_FALSE(vm.InvokeBody(gone, BodyAction::Feed));
+    gone.departed = true;
+    gone.line.player = {};
+    CHECK_FALSE(vm.InvokeBody(gone, BodyAction::Feed));
+    CHECK(vm.DrainBodies().empty());
+    auto personal = picked;
+    personal.personal = true;
+    personal.line.player = host;
+    personal.line.character = first;
+    CHECK(vm.InvokeBody(personal, BodyAction::Cure));
+    CHECK(vm.DrainBodies().empty());
+    CHECK(vm.InvokeBody({world}, BodyAction::Cure));
+    REQUIRE(vm.DrainBodies().size() == 1);
+}

@@ -42,7 +42,9 @@ class ScriptCallbacks
     void Dress(const NativePlan& aPlan);
     void RememberSeller(uintptr_t aStack, PlayerId aSeller);
     void StartedQuest(uint32_t aQuest, bool aPersonal);
-    [[nodiscard]] bool BodyQuest(uint32_t aQuest) const;
+    [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
+    [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, BodyAction aAction);
+    [[nodiscard]] std::vector<BodyCall> DrainBodies();
     void Granted(ScriptGrant aGrant);
     [[nodiscard]] std::vector<ScriptGrant> DrainGrants();
     void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch = {});
@@ -70,6 +72,7 @@ class ScriptCallbacks
     std::map<uintptr_t, DelayedScript> m_jobs;
     std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
     std::set<uint32_t> m_bodyQuests;
+    std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;
 };

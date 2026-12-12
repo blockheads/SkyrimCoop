@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <core/Lookup.h>
 #include <quests/QuestInput.h>
+#include <scripts/ScriptCallbacks.h>
 #include <utility>
 
 namespace Coop
@@ -40,6 +41,8 @@ JournalChanges QuestInput::Drain()
 
 std::optional<RoleAddress> QuestInput::Role(uint32_t aQuest, uint32_t aSlot) const
 {
+    if (scripts && scripts->BodyQuest(aQuest))
+        return {};
     const std::lock_guard lock(m_lock);
     if (m_personal.contains(aQuest))
         return {};
@@ -80,6 +83,8 @@ void QuestInput::Personal(uint32_t aQuest)
 
 bool QuestInput::Shared(uint32_t aQuest) const
 {
+    if (scripts && scripts->BodyQuest(aQuest))
+        return false;
     const std::lock_guard lock(m_lock);
     return !m_personal.contains(aQuest);
 }

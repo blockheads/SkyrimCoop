@@ -153,6 +153,7 @@ struct NativeCall
     bool overrideWeather{}, accelerate{};
     std::optional<RewardSource> origin;
     bool preventRemoval{};
+    bool bodyQuest{};
 };
 
 struct NativePlan

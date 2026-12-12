@@ -8,16 +8,16 @@
 
 namespace Coop
 {
-namespace
-{
-constexpr uint32_t kLocalPlayer = 0x14;
-
 // Papyrus pools names with the spelling it encountered first.
 bool Named(std::string_view aName, std::string_view aExpected)
 {
     constexpr auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : static_cast<int>(c); };
     return std::ranges::equal(aName, aExpected, {}, lower, lower);
 }
+
+namespace
+{
+constexpr uint32_t kLocalPlayer = 0x14;
 
 bool CharacterHandle(uint64_t aHandle)
 {
@@ -362,6 +362,8 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
 {
     aCause = CurrentDeed(aView, aCause);
     NativePlan plan{aCall.kind.task, aCause};
+    if (plan.task == NativeTask::Story && aCause.personal && (aCall.kind.startsQuest || aCall.bodyQuest))
+        plan.task = NativeTask::Other;
     if (plan.task == NativeTask::Story)
     {
         plan.cause.personal = false;

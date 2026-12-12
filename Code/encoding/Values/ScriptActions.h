@@ -3,6 +3,25 @@
 
 namespace Coop
 {
+// A live call into the recipient's own instance. No VM names, pointers or saved calls cross games.
+enum class BodyAction : uint8_t
+{
+    None,
+    Feed,
+    Change,
+    Cure
+};
+
+struct BodyCall
+{
+    ActorLife body{};
+    BodyAction action{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(body, action);
+    }
+};
+
 enum class ScriptOp : uint8_t
 {
     Price,

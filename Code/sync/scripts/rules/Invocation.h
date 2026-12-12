@@ -3,6 +3,7 @@
 
 namespace Coop
 {
+[[nodiscard]] bool Named(std::string_view aName, std::string_view aExpected);
 [[nodiscard]] const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm);
 [[nodiscard]] const ScriptMember* Addressed(const ScriptView& aView, const ScriptCause& aCause);
 [[nodiscard]] ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause);

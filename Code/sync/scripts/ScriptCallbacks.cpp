@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <scripts/ScriptCallbacks.h>
+#include <scripts/rules/Body.h>
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Orders.h>
 #include <utility>
@@ -42,6 +43,13 @@ std::optional<ScriptCause> ScriptCallbacks::Event(ScriptEvent aEvent, std::optio
                 m_timers.erase(it);
         }
     }
+    if (BodyQuest(aEvent.handle))
+    {
+        // Synthetic inventory changes on the host are for the story aliases only.
+        if (aEvent.fromPlugin && aParent && !aParent->personal)
+            return {};
+        return LocalScript(*View(), aEvent.name);
+    }
     return DeliverScript(*View(), aEvent, aParent, timer);
 }
 
@@ -57,7 +65,8 @@ void ScriptCallbacks::Query(uintptr_t aQuery, std::optional<ScriptCause> aParent
             break;
         }
     // A direct VM query (notably OnInit) need not pass through SendEvent.
-    const auto cause = MarkSetup(Invocation(*view, aParent, aSelf, actor), aName);
+    const auto cause = BodyQuest(aSelf) ? LocalScript(*view, aName)
+                                        : MarkSetup(Invocation(*view, aParent, aSelf, actor), aName);
     std::lock_guard lock(m_lock);
     m_queries.insert_or_assign(aQuery, cause);
 }
@@ -112,7 +121,13 @@ ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller) con
     const auto view = View();
     {
         std::lock_guard lock(m_lock);
-        if (const auto it = m_stacks.find(aStack); it != m_stacks.end())
+        const auto it = m_stacks.find(aStack);
+        if (it != m_stacks.end() && it->second.cause.personal)
+            return {view, it->second.cause, it->second.seller};
+        const auto quest = static_cast<uint32_t>(aCaller);
+        if (!(aCaller >> 48) && (quest == kVampireQuest || quest == kWerewolfQuest || m_bodyQuests.contains(quest)))
+            return {view, LocalScript(*view, {})};
+        if (it != m_stacks.end())
             return {view, it->second.cause, it->second.seller};
     }
     // A loaded stack has no saved ancestry. Its actual effect or player can still identify the owner.
@@ -214,6 +229,8 @@ void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t
 
 void ScriptCallbacks::StartedQuest(uint32_t aQuest, bool aPersonal)
 {
+    if (!aQuest || aQuest >= 0xff000000)
+        return;
     std::lock_guard lock(m_lock);
     if (aPersonal)
         m_bodyQuests.insert(aQuest);
@@ -221,10 +238,40 @@ void ScriptCallbacks::StartedQuest(uint32_t aQuest, bool aPersonal)
         m_bodyQuests.erase(aQuest);
 }
 
-bool ScriptCallbacks::BodyQuest(uint32_t aQuest) const
+bool ScriptCallbacks::BodyQuest(uint64_t aHandle) const
+{
+    // A form or alias contains the owning quest in the low word. An effect contains its actor.
+    if (!aHandle || (aHandle >> 48))
+        return false;
+    const auto quest = static_cast<uint32_t>(aHandle);
+    if (quest == kVampireQuest || quest == kWerewolfQuest)
+        return true;
+    std::lock_guard lock(m_lock);
+    return m_bodyQuests.contains(quest);
+}
+
+bool ScriptCallbacks::InvokeBody(const ScriptCause& aCause, BodyAction aAction)
+{
+    const auto view = View();
+    bool here{};
+    for (const auto& member : view->party)
+        if (ReceivesBody(*view, member, aCause, aAction))
+        {
+            if (member.player == view->local)
+                here = true;
+            else
+            {
+                std::lock_guard lock(m_lock);
+                m_bodies.push_back({member.body, aAction});
+            }
+        }
+    return here;
+}
+
+std::vector<BodyCall> ScriptCallbacks::DrainBodies()
 {
     std::lock_guard lock(m_lock);
-    return m_bodyQuests.contains(aQuest);
+    return std::exchange(m_bodies, {});
 }
 
 void ScriptCallbacks::Granted(ScriptGrant aGrant)
