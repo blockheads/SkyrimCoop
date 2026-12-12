@@ -43,7 +43,9 @@ TEST_CASE_METHOD(CrimeGames, "Another player in sight cannot expose a hidden gue
 {
     home.law.detection[first.actor] = 50;
     Take();
-    REQUIRE(home.law.pending == std::vector{WitnessDecision::Drop});
+    REQUIRE(home.law.pending);
+    REQUIRE(home.law.input->Pending(FakeJustice::keeperProcess, home.law.pending, FakeJustice::keeperHandle) ==
+            WitnessDecision::Drop);
     home.law.detection[second.actor] = 100;
     home.law.Respond();
     Frame();

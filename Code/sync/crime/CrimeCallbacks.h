@@ -1,5 +1,7 @@
 #pragma once
 #include <crime/CrimeTypes.h>
+#include <map>
+#include <mutex>
 
 namespace Coop
 {
@@ -11,8 +13,22 @@ struct CrimeCallbacks
     virtual void Confiscate(Confiscation aOrder) = 0;
     virtual void Paid(FinePaid aFine) = 0;
     virtual void Served(ServedTime aSentence) = 0;
-    [[nodiscard]] static WitnessDecision JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel);
+    // The two opaque tokens are compared only, and only inside one world's callbacks.
+    // Each worker assignment supersedes that process's pending record.
+    void Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel);
+    [[nodiscard]] WitnessDecision Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const;
+    void Resolved(uintptr_t aProcess, uintptr_t aCrime);
     [[nodiscard]] static bool Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown);
     [[nodiscard]] static bool TheftAlarm(bool aCreated, bool aSameCell, bool aAllowed, bool aOwnerLoaded);
+
+  private:
+    struct Finding
+    {
+        uintptr_t crime;
+        uint32_t witness;
+        WitnessDecision decision;
+    };
+    mutable std::mutex m_mutex;
+    std::map<uintptr_t, Finding> m_pending;
 };
 } // namespace Coop

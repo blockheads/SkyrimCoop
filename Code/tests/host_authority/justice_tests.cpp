@@ -4,6 +4,24 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+TEST_CASE_METHOD(CrimeGames, "A late witness completion cannot erase the next assignment", "[crime][witness]")
+{
+    auto& law = *home.law.input;
+    law.Assign(11, 81, 43, true, -1000);
+    law.Assign(12, 81, 55, true, 33);
+    CHECK(law.Pending(11, 81, 43) == WitnessDecision::Drop);
+    CHECK(law.Pending(12, 81, 55) == WitnessDecision::Seen);
+    law.Assign(11, 82, 43, true, 10);
+    law.Resolved(11, 81);
+    CHECK(law.Pending(11, 81, 43) == WitnessDecision::Native);
+    CHECK(law.Pending(11, 82, 45) == WitnessDecision::Drop);
+    CHECK(law.Pending(11, 82, 43) == WitnessDecision::Seen);
+    law.Assign(11, 0, 0, false, 0);
+    CHECK(law.Pending(11, 82, 43) == WitnessDecision::Native);
+    law.Resolved(12, 81);
+    CHECK(law.Pending(12, 81, 55) == WitnessDecision::Native);
+}
+
 TEST_CASE_METHOD(CrimeGames, "Only an authenticated current player can name a caught pickpocket's NPC", "[crime]")
 {
     const auto submit = [&](Offence aAlarm, WorldId aWorld = world) {

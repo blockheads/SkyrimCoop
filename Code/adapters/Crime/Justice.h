@@ -2,8 +2,8 @@
 #include <Functions/Core.h>
 #include <Functions/Interface.h>
 #include <adapters/Combat/Fighting.h>
+#include <atomic>
 #include <crime/CrimePort.h>
-#include <mutex>
 
 struct Skills;
 namespace Coop::Native
@@ -66,19 +66,12 @@ class Justice final : public CrimePort
 
   private:
     static Actor* WarnedThief();
-    struct Finding
-    {
-        const void* crime{};
-        uint32_t witness{};
-        WitnessDecision decision{};
-    };
+    static bool MissingThief();
     struct CrimeWorld
     {
         std::shared_ptr<CrimeCallbacks> input;
         bool host{};
         std::atomic<uint32_t> opening{}, caught{};
-        std::mutex mutex;
-        std::map<const AIProcess*, Finding> pending;
     };
     [[nodiscard]] bool Copy(const Actor* apActor) const;
     [[nodiscard]] ActorLife Body(const Actor* apActor, bool aPlayer) const;

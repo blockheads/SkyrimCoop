@@ -17,6 +17,7 @@ namespace
 // These references are pinned by the enclosing native operation. No pointer escapes to a later job.
 thread_local Actor* s_doer{};
 thread_local Actor* s_warned{};
+thread_local bool s_missingThief{};
 thread_local Actor* s_seen{};
 
 TESObjectREFR*& LockTarget()
@@ -345,11 +346,15 @@ void* Justice::Assigned(AIProcess* apProcess, void* apCrime, Engine::SignatureOf
     const auto world = m_world.load();
     if (world && world->host)
     {
-        Finding finding;
-        if (s_doer && apCrime && m_canAct())
+        uintptr_t crime{};
+        uint32_t handle{};
+        bool npc{};
+        int32_t level{};
+        auto* player = PlayerCharacter::Get();
+        if (s_doer && apCrime && player && m_canAct() &&
+            static_cast<CrimeEngine::Crime*>(apCrime)->Criminal == player->GetHandle().handle.iBits)
         {
-            finding.crime = apCrime;
-            finding.decision = WitnessDecision::Drop;
+            crime = reinterpret_cast<uintptr_t>(apCrime);
             if (const auto actors = m_combat.Actors())
                 for (const auto& [id, row] : actors->actors)
                 {
@@ -359,18 +364,15 @@ void* Justice::Assigned(AIProcess* apProcess, void* apCrime, Engine::SignatureOf
                     auto* witness = ref.Get();
                     if (!witness || witness->currentProcess != apProcess)
                         break;
-                    finding.witness = row.handle;
+                    handle = row.handle;
+                    npc = !row.Player();
                     ENGINE_FUNCTION(detection, 37764);
-                    const auto level = row.Player() ? 0 : detection(witness, s_doer, 3);
-                    finding.decision = CrimeCallbacks::JudgeWitness(true, !row.Player(), level);
+                    if (npc)
+                        level = detection(witness, s_doer, 3);
                     break;
                 }
         }
-        std::lock_guard guard(world->mutex);
-        if (finding.crime)
-            world->pending[apProcess] = finding;
-        else
-            world->pending.erase(apProcess);
+        world->input->Assign(reinterpret_cast<uintptr_t>(apProcess), crime, handle, npc, level);
     }
     return apReal(apProcess, apCrime);
 }
@@ -384,17 +386,13 @@ void* Justice::Judge(AIProcess* apProcess, Actor* apWitness, Engine::SignatureOf
     if (!world || !world->host)
         return apReal(apProcess, apWitness);
     const auto* pending = high->pendingCrime;
-    Finding finding;
-    {
-        std::lock_guard guard(world->mutex);
-        const auto it = world->pending.find(apProcess);
-        if (it != world->pending.end() && it->second.crime == pending)
-            finding = it->second;
-    }
-    if (!finding.crime)
-        return apReal(apProcess, apWitness);
+    const auto process = reinterpret_cast<uintptr_t>(apProcess);
+    const auto crime = reinterpret_cast<uintptr_t>(pending);
     const auto handle = apWitness->GetHandle().handle.iBits;
-    if (finding.decision == WitnessDecision::Drop || finding.witness != handle)
+    const auto decision = world->input->Pending(process, crime, handle);
+    if (decision == WitnessDecision::Native)
+        return apReal(apProcess, apWitness);
+    if (decision == WitnessDecision::Drop)
     {
         ENGINE_FUNCTION(remove, 42507);
         remove(reinterpret_cast<CrimeEngine::Crime*>(high->pendingCrime), &handle);
@@ -404,12 +402,7 @@ void* Justice::Judge(AIProcess* apProcess, Actor* apWitness, Engine::SignatureOf
     const ScopedSet seen(s_seen, apWitness);
     auto* result = apReal(apProcess, apWitness);
     if (!apProcess->highProcess || apProcess->highProcess->pendingCrime != pending)
-    {
-        std::lock_guard guard(world->mutex);
-        const auto it = world->pending.find(apProcess);
-        if (it != world->pending.end() && it->second.crime == pending)
-            world->pending.erase(it);
-    }
+        world->input->Resolved(process, crime);
     return result;
 }
 
@@ -424,7 +417,10 @@ void Justice::Warning(AIProcess* apProcess, Actor* apActor, Engine::SignatureOf<
         package->packTarget->targetType != 0)
         return apReal(apProcess, apActor);
     const Reference target(package->packTarget->handle);
-    const ScopedSet<Actor*> warned(s_warned, Copy(target.Get()) ? target.Get() : nullptr);
+    auto* thief = target.Get();
+    const ScopedSet<Actor*> warned(s_warned, Copy(thief) ? thief : nullptr);
+    // A departed target must never make 16120 take the local player's items instead.
+    const ScopedSet missing(s_missingThief, !s_warned && (!thief || thief != PlayerCharacter::Get()));
     apReal(apProcess, apActor);
 }
 
@@ -456,6 +452,11 @@ int32_t Justice::Reaction(Actor* apActor, Actor* apOther, bool aIgnore, Engine::
         return normal;
     auto* player = PlayerCharacter::Get();
     return player && player->currentProcess ? apReal(apActor, player, aIgnore) : normal;
+}
+
+bool Justice::MissingThief()
+{
+    return s_missingThief;
 }
 
 Actor* Justice::WarnedThief()

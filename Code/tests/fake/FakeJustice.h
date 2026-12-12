@@ -30,7 +30,9 @@ struct FakeJustice final : CrimePort
     std::vector<std::pair<ActorLife, uint32_t>> checks;
     uint32_t catchOn{};
     std::map<SubjectId, int32_t> detection;
-    std::vector<WitnessDecision> pending;
+    static constexpr uintptr_t keeperProcess = 30;
+    static constexpr uint32_t keeperHandle = 87;
+    uintptr_t pending{};
 
     void Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView&) override
     {
@@ -85,13 +87,14 @@ struct FakeJustice final : CrimePort
     void Steal(const Theft& aDeed) override
     {
         thefts.push_back(aDeed);
-        pending.push_back(CrimeCallbacks::JudgeWitness(true, true, detection[aDeed.player.actor]));
+        pending = thefts.size();
+        input->Assign(keeperProcess, pending, keeperHandle, true, detection[aDeed.player.actor]);
     }
     void Respond()
     {
-        for (auto finding : std::exchange(pending, {}))
-            if (finding == WitnessDecision::Seen)
-                Report(19);
+        if (input->Pending(keeperProcess, pending, keeperHandle) == WitnessDecision::Seen)
+            Report(19);
+        input->Resolved(keeperProcess, std::exchange(pending, 0));
     }
     void Pickpocket(ActorLife aPlayer, ActorLife aVictim) override
     {

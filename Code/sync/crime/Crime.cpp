@@ -4,10 +4,32 @@
 
 namespace Coop
 {
-WitnessDecision CrimeCallbacks::JudgeWitness(bool aPlayer, bool aNpc, int32_t aLevel)
+void CrimeCallbacks::Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel)
 {
-    return Witness(aPlayer, aNpc, aLevel);
+    std::lock_guard guard(m_mutex);
+    const auto decision = Witness(aCrime != 0, aNpc, aLevel);
+    if (decision == WitnessDecision::Native)
+        m_pending.erase(aProcess);
+    else
+        m_pending.insert_or_assign(aProcess, Finding{aCrime, aWitness, decision});
 }
+
+WitnessDecision CrimeCallbacks::Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const
+{
+    std::lock_guard guard(m_mutex);
+    const auto it = m_pending.find(aProcess);
+    if (it == m_pending.end() || it->second.crime != aCrime)
+        return WitnessDecision::Native;
+    return it->second.witness == aWitness ? it->second.decision : WitnessDecision::Drop;
+}
+
+void CrimeCallbacks::Resolved(uintptr_t aProcess, uintptr_t aCrime)
+{
+    std::lock_guard guard(m_mutex);
+    if (const auto it = m_pending.find(aProcess); it != m_pending.end() && it->second.crime == aCrime)
+        m_pending.erase(it);
+}
+
 bool CrimeCallbacks::Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
 {
     return HasGrudge(aEnemy, aVictim, aAngry, aKnown);
