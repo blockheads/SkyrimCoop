@@ -37,6 +37,7 @@ class Dispatch final : public ScriptPort
     bool Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::SignatureOf<53954>* apReal);
     BSScript::Variable* CastSpell(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
                                   Engine::SignatureOf<55744>* apReal);
+    BSScript::Variable* Add(AddItemFunctor* apJob, BSScript::Variable* apResult, Engine::SignatureOf<56095>* apReal);
     BSScript::Variable* Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
                                Engine::SignatureOf<56098>* apReal);
     bool Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);

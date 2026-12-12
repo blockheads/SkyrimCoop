@@ -24,6 +24,19 @@ struct ScriptCastFunctor
 static_assert(offsetof(ScriptCastFunctor, source) == 0x18 && offsetof(ScriptCastFunctor, target) == 0x1c);
 static_assert(offsetof(ScriptCastFunctor, blame) == 0x20 && offsetof(ScriptCastFunctor, vm) == 0x28);
 
+// 56095 reads the recipient handle, item form, count, silent flag and VM in this order.
+struct AddItemFunctor
+{
+    GuestScripts::DelayFunctor job;
+    uint32_t destination, item, count;
+    bool silent;
+    uint8_t pad1D[3];
+    void* vm;
+};
+static_assert(offsetof(AddItemFunctor, destination) == 0x10 && offsetof(AddItemFunctor, item) == 0x14);
+static_assert(offsetof(AddItemFunctor, count) == 0x18 && offsetof(AddItemFunctor, silent) == 0x1c);
+static_assert(offsetof(AddItemFunctor, vm) == 0x20 && sizeof(AddItemFunctor) == 0x28);
+
 // Filled by 56218, consumed by 56098. CommonLibSSE-NG RemoveItemFunctor.
 struct RemoveItemFunctor
 {

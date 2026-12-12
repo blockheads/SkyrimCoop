@@ -139,6 +139,15 @@ struct ScriptInvocation
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
 };
 
+// The engine resolves the job handles at run time. Only AddItem has no source.
+struct ScriptItemRun
+{
+    ItemId item{};
+    uint32_t count{};
+    std::optional<uint32_t> source;
+    uint32_t destination{};
+};
+
 struct DelayedScript
 {
     uint32_t stack{};

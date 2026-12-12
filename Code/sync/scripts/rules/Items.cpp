@@ -59,19 +59,35 @@ NativePlan PlanScriptItems(const ScriptView& aView, const NativeCall& aCall, con
     return aPlan;
 }
 
-std::optional<ScriptAction> CompletedItem(const ScriptView& aView, const DelayedScript& aJob, ItemId aItem,
-                                          uint32_t aCount)
+std::optional<ScriptAction> CompletedItem(const ScriptView& aView, const DelayedScript& aJob, ScriptItemRun aRun)
 {
-    if (!aJob.items || aView.local != aView.host || aView.world != aJob.cause.world || aItem != aJob.items->item ||
-        !aCount || aCount > INT32_MAX)
+    if (!aJob.items || aView.local != aView.host || aView.world != aJob.cause.world || aRun.item != aJob.items->item ||
+        !aRun.count || aRun.count > INT32_MAX)
         return {};
     auto action = *aJob.items;
-    // The doer can return to life during a wait. Never redirect a departed player's bag to the host.
+    const bool transfer = action.operation == ScriptOp::Store || action.operation == ScriptOp::Take;
+    if (aRun.source.has_value() != transfer)
+        return {};
+    auto bag = aRun.destination;
+    if (aRun.source)
+    {
+        const bool store = action.operation == ScriptOp::Store;
+        if (store)
+            bag = *aRun.source;
+        const uint32_t other = store ? aRun.destination : *aRun.source;
+        if (!other || OtherEnd(aView, ScriptPlayer(aView, other), other) != action.target)
+            return {};
+    }
+
+    // A return to life can retire the old copy during a wait. Never switch to a new owner.
+    const auto* owner = ScriptPlayer(aView, bag);
     const auto member = std::ranges::find(aView.party, action.player, &ScriptMember::player);
-    if (member == aView.party.end())
+    if (member == aView.party.end() || (owner && owner->player != action.player))
+        return {};
+    if (!owner && member->body == action.character)
         return {};
     action.character = member->body;
-    action.count = aCount;
+    action.count = aRun.count;
     return action;
 }
 } // namespace Coop

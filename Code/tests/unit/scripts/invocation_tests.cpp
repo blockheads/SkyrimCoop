@@ -399,19 +399,38 @@ TEST_CASE("A queued gift checks its evaluated item and stays with its player thr
     const auto plan = PlanNative(view, {world, {{}, {}, guest, second}}, {{"ObjectReference", "AddItem"}, 0x14, 26});
     REQUIRE(plan.items);
     const DelayedScript job{42, plan.cause, false, {}, false, plan.items};
-    vm.CompleteItem(job, kGold, 3);
-    vm.CompleteItem(job, ItemId{26}, UINT32_MAX);
+    vm.CompleteItem(job, {kGold, 3, {}, copy});
+    vm.CompleteItem(job, {ItemId{26}, UINT32_MAX, {}, copy});
+    vm.CompleteItem(job, {ItemId{26}, 1, {}, 0x14});
     CHECK(vm.Drain().empty());
     vm.Queue(99, job);
     view.party.back().body.life = LifeId{3};
+    view.party.back().copy.reset();
     vm.Publish(view);
     const auto run = vm.Run(99, 42);
     REQUIRE(run);
-    vm.CompleteItem(*run, ItemId{26}, 3);
+    vm.CompleteItem(*run, {ItemId{26}, 3, {}, 0});
     const ScriptAction expected{ScriptOp::Add, guest, view.party.back().body, {}, ItemId{26}, 3};
     CHECK(vm.Drain() == std::vector{expected});
     view.party.pop_back();
     vm.Publish(view);
-    vm.CompleteItem(job, ItemId{26}, 3);
+    vm.CompleteItem(job, {ItemId{26}, 3, {}, copy});
     CHECK(vm.Drain().empty());
+}
+
+TEST_CASE("A delayed move verifies the two actual handles and the original NPC life",
+          "[script-items][req:general/once:R4]")
+{
+    auto view = Party();
+    view.targets[42] = npc;
+    const auto plan = PlanNative(view, {world}, {"ObjectReference", "RemoveItem", copy, 26, 42});
+    REQUIRE(plan.items);
+    const DelayedScript job{1, plan.cause, false, {}, plan.items};
+    CHECK(CompletedItem(view, job, {ItemId{26}, 2, copy, 42}));
+    CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, {}, 42}));
+    CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, copy, 0}));
+    CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, copy, 43}));
+    CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, 0x14, 42}));
+    view.targets.at(42).life = LifeId{99};
+    CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, copy, 42}));
 }

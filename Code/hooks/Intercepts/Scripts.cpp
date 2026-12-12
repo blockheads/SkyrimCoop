@@ -110,6 +110,16 @@ struct CastJob : Detour<55744>
     }
 };
 
+struct AddJob : Detour<56095>
+{
+    static BSScript::Variable* Hook(AddItemFunctor* apJob, BSScript::Variable* apResult)
+    {
+        if (const auto* calls = s_calls.load())
+            return calls->add(apJob, apResult, &Real);
+        return Real(apJob, apResult);
+    }
+};
+
 struct RemoveJob : Detour<56098>
 {
     static BSScript::Variable* Hook(RemoveItemFunctor* apJob, BSScript::Variable* apResult)
@@ -141,6 +151,7 @@ Initializer s_install([] {
     Install<Compare>();
     Install<QueueJob>();
     Install<CastJob>();
+    Install<AddJob>();
     Install<RemoveJob>();
     Install<CheckItem>();
     // The engine dispatches trigger events under its world lock and runs conditions across subsystems.

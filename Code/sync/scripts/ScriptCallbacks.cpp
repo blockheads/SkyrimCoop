@@ -148,9 +148,9 @@ std::optional<DelayedScript> ScriptCallbacks::Run(uintptr_t aFunctor, uint32_t a
     return {};
 }
 
-void ScriptCallbacks::CompleteItem(const DelayedScript& aJob, ItemId aItem, uint32_t aCount)
+void ScriptCallbacks::CompleteItem(const DelayedScript& aJob, ScriptItemRun aRun)
 {
-    const auto action = CompletedItem(*View(), aJob, aItem, aCount);
+    const auto action = CompletedItem(*View(), aJob, aRun);
     if (!action)
         return;
     std::lock_guard lock(m_lock);

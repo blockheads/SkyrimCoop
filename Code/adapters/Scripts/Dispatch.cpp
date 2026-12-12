@@ -27,8 +27,7 @@ struct Invocation
     const ScriptCallbacks* calls{};
     ScriptCause cause;
     uint32_t stack{};
-    NativeTask task{};
-    bool debit{};
+    const NativePlan* plan{}; // Borrowed only while the native is constructing its job.
     WatchedItem watch;
     bool targetPlayer{};
 };
@@ -319,17 +318,26 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     if (kind.target)
         call.target = Form(frame.Argument(kind.target));
-    const bool items = kind.task == NativeTask::Remove || (kind.task == NativeTask::Count && !kind.gold);
+    const bool items = kind.task == NativeTask::Remove || kind.task == NativeTask::Add ||
+                       (kind.task == NativeTask::Count && !kind.gold);
     if (items || kind.task == NativeTask::Training)
         call.form = Form(frame.Argument(0));
-    if (kind.task == NativeTask::Remove)
-        call.transfer = HandleOf(frame.Argument(3)) != 0;
     if (items && call.form)
     {
+        if (nativeName.Is("RemoveItem"))
+        {
+            const auto to = HandleOf(frame.Argument(3));
+            // A supplied but invalid target must never turn a transfer into a party price.
+            if (to)
+                call.destination = BSScript::IsFormHandle(to) && BSScript::FormIdOfHandle(to)
+                                       ? BSScript::FormIdOfHandle(to)
+                                       : UINT32_MAX;
+        }
         auto* item = TESForm::GetById(call.form);
         if (!ItemBase(item))
             call.form = 0; // A specific reference or a form list has its own native semantics.
-        else if (caller && !(caller >> 48) && !call.transfer && item->formID != static_cast<uint32_t>(kGold))
+        else if (caller && !(caller >> 48) && !call.destination && !nativeName.Is("AddItem") &&
+                 item->formID != static_cast<uint32_t>(kGold))
         {
             auto quest = BSScript::FormIdOfHandle(caller);
             if (invocation.cause.line.info == quest)
@@ -390,8 +398,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             return Empty(*stack);
     }
 
-    const Invocation native{calls.get(), plan.cause, stack->stackId,   plan.task,
-                            plan.debit,  call.watch, plan.targetPlayer};
+    const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
     if (plan.task == NativeTask::Story &&
@@ -414,14 +421,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
 bool Dispatch::Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::SignatureOf<53954>* apReal)
 {
     auto* job = appJob ? *appJob : nullptr;
-    if (!job || !s_active || (s_active->task != NativeTask::Cast && s_active->task != NativeTask::Remove))
+    const auto* plan = s_active ? s_active->plan : nullptr;
+    if (!job || !plan || (plan->task != NativeTask::Cast && plan->task != NativeTask::Remove && !plan->items))
         return apReal(apVm, appJob);
     const auto calls = Active();
     if (!calls || s_active->calls != calls.get() || job->stackId != s_active->stack)
         return apReal(apVm, appJob);
     const auto key = Key(job);
-    calls->Queue(
-        key, DelayedScript{job->stackId, s_active->cause, s_active->debit, s_active->watch, s_active->targetPlayer});
+    calls->Queue(key, DelayedScript{job->stackId, plan->cause, plan->debit, s_active->watch,
+                                    plan->targetPlayer, plan->items});
     const bool queued = apReal(apVm, appJob);
     if (!queued)
         calls->Queue(key, {});
@@ -458,25 +466,53 @@ BSScript::Variable* Dispatch::CastSpell(GuestScripts::DelayFunctor* apJob, BSScr
     return apReal(apJob, apResult);
 }
 
-BSScript::Variable* Dispatch::Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
-                                     Engine::SignatureOf<56098>* apReal)
+namespace
 {
-    const auto input = m_input();
-    const auto calls = input ? input->scripts.load() : nullptr;
+ScriptItemRun ReadItemJob(const AddItemFunctor& aJob)
+{
+    return {ItemId{aJob.item}, aJob.count, {}, TESObjectREFR::FormIdByHandle(aJob.destination)};
+}
+
+ScriptItemRun ReadItemJob(const RemoveItemFunctor& aJob)
+{
+    return {ItemId{aJob.item}, aJob.count, TESObjectREFR::FormIdByHandle(aJob.source),
+            TESObjectREFR::FormIdByHandle(aJob.destination)};
+}
+
+template <class Job>
+BSScript::Variable* RunItem(const std::shared_ptr<ScriptGate>& aInput, Job* apJob, BSScript::Variable* apResult,
+                            BSScript::Variable* (*apReal)(Job*, BSScript::Variable*))
+{
+    const auto calls = aInput ? aInput->scripts.load() : nullptr;
     if (!calls || !apJob)
         return apReal(apJob, apResult);
     const auto delayed = calls->Run(Key(apJob), apJob->job.stackId);
     if (!delayed)
         return apReal(apJob, apResult);
-    if (!input->CanAct())
+    if (!aInput->CanAct())
         return new (apResult) BSScript::Variable();
-    const Invocation removing{calls.get(), delayed->cause};
-    const ScopedSet<const Invocation*> scope(s_active, &removing);
-    if (!delayed->debit)
+    const Invocation moving{calls.get(), delayed->cause};
+    const ScopedSet<const Invocation*> scope(s_active, &moving);
+    if (delayed->items)
+        calls->CompleteItem(*delayed, ReadItemJob(*apJob));
+    else if (delayed->debit)
+        calls->Removed(delayed->cause, ItemId{apJob->item}, apJob->count, delayed->watch);
+    else
         return apReal(apJob, apResult);
-    calls->Removed(delayed->cause, ItemId{apJob->item}, apJob->count, delayed->watch);
     // The return buffer is uninitialized. Skyrim still resumes its waiting stack once.
     return new (apResult) BSScript::Variable();
 }
+} // namespace
 
+BSScript::Variable* Dispatch::Add(AddItemFunctor* apJob, BSScript::Variable* apResult,
+                                  Engine::SignatureOf<56095>* apReal)
+{
+    return RunItem(m_input(), apJob, apResult, apReal);
+}
+
+BSScript::Variable* Dispatch::Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
+                                     Engine::SignatureOf<56098>* apReal)
+{
+    return RunItem(m_input(), apJob, apResult, apReal);
+}
 } // namespace Coop::Native
