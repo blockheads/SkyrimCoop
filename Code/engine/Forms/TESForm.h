@@ -33,6 +33,7 @@ enum class FormType : uint8_t
     Key = 45,
     Alchemy = 46,
     Projectile = 50, // BGSProjectile (PROJ)
+    Hazard = 51,     // BGSHazard (HAZD), the base of a placed PHZD
     SoulGem = 52,
     LeveledItem = 53,
     Cell = 60,

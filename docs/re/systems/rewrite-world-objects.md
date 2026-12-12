@@ -33,6 +33,38 @@ an existing door or lid on every 3D load. Omit its change notification while kee
 and the [end-key correction](form-state.md#a-snapped-door-2026-12-06-ida-17104) in 14297. Other
 callers including script and reset paths still report their changes.
 
+## Explosion placement and independent hazards
+
+[The traps read](../journal/1.7.104/agent-traps-synced.tsv) identifies the object at
+BGSExplosion +0xB8, placed through CreateReferenceAtLocation (13723, 0x1401BC1C0) with
+its handle kept at Explosion +0x100. At dc4d621a2, ModManagerHooks.cpp scoped the call
+and HostEngine.cpp omitted its creation. A script could independently place a hazard
+through [PlaceAtMe](../journal/1.7.104/agent-piece-7.tsv) (56203, 0x140A46DE0).
+
+The active projectile path replays a launch on the other games. Each game runs its own
+explosion. References.cpp reports whether 13723 ran inside 43830 on this thread. A
+nested 13723 starts with its own cause. The callback checks the active world and the
+save/load guard, pins the returned handle through 17201 and posts only a form, handle
+and cause. HostObjects rechecks the allocation between frames. It remembers the handle
+of an ordinary blast child so a later model load cannot introduce it as a saved object.
+A replacement handle can reuse the number. A guest also records its own placements
+so they cannot be adopted from the transferred save.
+
+A temporary PHZD with a plugin HAZD base needs a creation outside the explosion.
+There is no inference from model load alone. A shared hazard uses the normal birth,
+pose and flags. Its spell and repeat check stay with [43987](traps.md#explosions-their-hit-poison-and-line-of-sight-read-and-measured-2026-11-23).
+Before sending a late snapshot the host retires missing or deleted hazards.
+GameTests "[traps][magic][objects]" covers a fire rune from either player and an
+independent placement of the same base. The object cases cover ordinary blast children,
+form reuse and expiry before join.
+
+**Native checks outstanding.** The generated 1.7.104 table locates 43830 at
+0x1407E45B0. The traps journal describes 0x1407E4600. Confirm the path between them
+and the call to 13723 before relying on the scope. It cannot identify a placement
+dispatched to a later task after 43830 returns. Check the output handle on that path
+and count PHZD references on both games for one rune and the WarehouseTraps fire plate.
+The fake exercises the reported cause and the resulting placements.
+
 ## What comes from the transferred save
 
 The host keeps the last placed edit per form. A saved mask covering **every** edited field allows

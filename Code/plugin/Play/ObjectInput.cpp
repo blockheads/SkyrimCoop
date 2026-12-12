@@ -270,7 +270,8 @@ bool Hit(Actor* apActor, const TrapData& aData)
 
 void Changed(const TESForm* apForm, uint32_t aFlags)
 {
-    if (!apForm || (apForm->formType != FormType::Reference && apForm->formType != FormType::Cell))
+    if (!apForm || (apForm->formType != FormType::Reference && apForm->formType != FormType::Cell &&
+                    apForm->formType != FormType::PlacedHazard))
         return;
     const auto fields = RecordedFields(apForm->formType == FormType::Cell, aFlags);
     if (fields)
@@ -291,18 +292,18 @@ void Moved(TESObjectREFR* apRef)
 {
     if (apRef)
         QuestMoved(apRef->formID);
-    if (apRef && apRef->formType == FormType::Reference)
+    if (apRef && (apRef->formType == FormType::Reference || apRef->formType == FormType::PlacedHazard))
         if (const auto input = Input())
             input->Changed(apRef->formID, ObjectMove);
 }
 
-void Created(uint32_t aHandle)
+void Created(uint32_t aHandle, bool aExplosion)
 {
     if (!aHandle || WorldRefs::applying)
         return;
     if (const auto input = Input())
         if (const auto* game = BGSSaveLoadGame::Get(); game && !game->IsSavingOrLoading())
-            input->Created(WorldRefs::Spawned(aHandle));
+            input->Created(WorldRefs::Spawned(aHandle), aExplosion ? ObjectOrigin::Explosion : ObjectOrigin::Placed);
 }
 
 } // namespace

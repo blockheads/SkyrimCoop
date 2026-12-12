@@ -103,7 +103,8 @@ std::optional<ObjectAddress> WorldRefs::Create(const ObjectReport& aObject)
     auto* cell = Cell(pose.cell);
     auto* base = TESForm::GetById(aObject.base);
     auto* manager = ModManager::Get();
-    if (!manager || !cell || (!cell->IsInterior() && !cell->worldspace) || !base || !Placeable(*base))
+    if (!manager || !cell || (!cell->IsInterior() && !cell->worldspace) || !base || base->IsDeleted() ||
+        base->IsTemporary() || (!Placeable(*base) && base->formType != FormType::Hazard))
         return {};
     auto position = Point(pose.position);
     auto rotation = Point(pose.rotation);
@@ -112,10 +113,11 @@ std::optional<ObjectAddress> WorldRefs::Create(const ObjectReport& aObject)
     ENGINE_FUNCTION(create, 13723);
     create(manager, handle, base, &position, &rotation, cell->IsInterior() ? cell : nullptr, cell->worldspace, nullptr,
            0, reinterpret_cast<uintptr_t>(&noRoom), 0, 1);
-    const auto result = Spawned(handle);
-    if (result.form < 0xff000000)
+    const HeldObject placed({0, handle});
+    const auto* ref = placed.Get();
+    if (!ref || !ref->IsTemporary() || ref->IsDeleted() || ref->baseForm->formID != aObject.base)
         return {};
-    return result;
+    return ObjectAddress{ref->formID, handle};
 }
 
 void WorldRefs::Damage(TESObjectREFR& aRef, float aTarget) const

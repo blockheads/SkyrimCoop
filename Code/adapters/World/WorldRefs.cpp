@@ -59,6 +59,12 @@ bool Passage(const TESObjectREFR& aRef)
     return aRef.baseForm && aRef.baseForm->formType == FormType::Door && Destination(aRef);
 }
 
+bool PlacedHazard(const TESObjectREFR* apRef)
+{
+    return apRef && apRef->formType == FormType::PlacedHazard && apRef->IsTemporary() && apRef->baseForm &&
+           apRef->baseForm->formType == FormType::Hazard && !apRef->baseForm->IsTemporary();
+}
+
 ObjectKind Kind(const TESObjectREFR& aRef)
 {
     switch (aRef.baseForm->formType)
@@ -110,7 +116,9 @@ HeldObject::~HeldObject()
 
 TESObjectREFR* HeldObject::Get() const&
 {
-    return WorldRefs::Physical(m_ref) && (!m_form || m_ref->formID == m_form) ? m_ref : nullptr;
+    if (!m_ref || (m_form && m_ref->formID != m_form))
+        return nullptr;
+    return WorldRefs::Physical(m_ref) || PlacedHazard(m_ref) ? m_ref : nullptr;
 }
 
 ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
@@ -251,27 +259,33 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
         state.access = cell->GetSavedFlags();
         return facts;
     }
-    if (form->formType != FormType::Reference)
+    if (form->formType != FormType::Reference && form->formType != FormType::PlacedHazard)
         return {};
     auto* ref = static_cast<TESObjectREFR*>(form);
-    if (!Physical(ref))
+    const bool hazard = PlacedHazard(ref);
+    if (!hazard && !Physical(ref))
         return {};
     facts.address = {aForm, ref->GetHandle().handle.iBits};
     facts.base = ref->baseForm->formID;
     facts.model = ref->GetNiNode() != nullptr;
+    state.flags = {ref->IsDisabled(), ref->IsDeleted(), (ref->formFlags & 0x800000) != 0};
+    state.pose = {Number(ref->GetParentCellEx()),
+                  {ref->position.x, ref->position.y, ref->position.z},
+                  {ref->rotation.x, ref->rotation.y, ref->rotation.z}};
+    if (hazard)
+    {
+        facts.kind = ObjectKind::Hazard;
+        return facts;
+    }
     facts.recorded = m_recorded(false, Saved(*ref));
     const auto press = Press(*ref);
     facts.kind = press.kind;
     facts.blocked = press.blocked;
     facts.moving = press.moving;
-    state.flags = {ref->IsDisabled(), ref->IsDeleted(), (ref->formFlags & 0x800000) != 0};
     state.harvested = (ref->formFlags & 0x2000) != 0;
     state.open = press.open;
     state.lock = {press.locked, press.level};
     state.health = Health(*ref);
-    state.pose = {Number(ref->GetParentCellEx()),
-                  {ref->position.x, ref->position.y, ref->position.z},
-                  {ref->rotation.x, ref->rotation.y, ref->rotation.z}};
     state.scale = ref->scale;
     state.owner = Number(ref->GetOwner());
     return facts;

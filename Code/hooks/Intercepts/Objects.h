@@ -38,7 +38,7 @@ struct ReferenceCallbacks
     void (*changed)(const TESForm*, uint32_t, bool);
     void (*removed)(uint32_t, uint32_t);
     void (*moved)(TESObjectREFR*, char);
-    void (*created)(uint32_t);
+    void (*created)(uint32_t, bool aExplosion);
 };
 
 void SetReferenceCallbacks(ReferenceCallbacks aCallbacks);
