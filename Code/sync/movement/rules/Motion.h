@@ -26,6 +26,7 @@ namespace Coop
 [[nodiscard]] std::optional<MotionState> DecideHandoff(const ActorRole* apActor, const ActorRole* apDriver,
                                                        const MotionState* apTrack, PlayerId aHost, PlayerId aSender,
                                                        const Handoff& aChange);
+[[nodiscard]] bool AcceptMotion(const MotionState* apTrack, const MotionState& aState);
 [[nodiscard]] bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint);
 [[nodiscard]] bool CanMove(const ActorRole* apActor, ActorLife aBody);
 [[nodiscard]] std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost);

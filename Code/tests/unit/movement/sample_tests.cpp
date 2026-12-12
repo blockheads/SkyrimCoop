@@ -124,6 +124,21 @@ TEST_CASE("A registered copy without 3D can change cells but cannot step", "[cop
     CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Hold);
 }
 
+TEST_CASE("An older movement snapshot cannot reopen a closed action", "[movement][travel]")
+{
+    const ActorLife body{SubjectId{10}, LifeId{3}};
+    const MotionState current{{body, ActionId{4}, 100, {SubjectId{3}, 5}}, PlayerId{1}};
+    auto next = current;
+    CHECK(AcceptMotion(nullptr, current));
+    CHECK_FALSE(AcceptMotion(&current, next));
+    next.latest.action = ActionId{3};
+    ++next.latest.tick;
+    CHECK_FALSE(AcceptMotion(&current, next));
+    next.latest.action = ActionId{5};
+    next.latest.tick = 0;
+    CHECK(AcceptMotion(&current, next));
+}
+
 TEST_CASE("A pose changing hands starts the next writer's sequence afresh", "[movement][copy-clock]")
 {
     const ActorLife horse{SubjectId{10}, LifeId{1}};

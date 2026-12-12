@@ -153,6 +153,12 @@ std::optional<MotionState> RestBody(const MotionState* apTrack, PlayerId aSender
     return MotionState{rest, aHost, true};
 }
 
+bool AcceptMotion(const MotionState* apTrack, const MotionState& aState)
+{
+    // Host actions order grants, jumps and snapshots. Writer ticks can restart on every handoff.
+    return !apTrack || apTrack->latest.action < aState.latest.action;
+}
+
 bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint)
 {
     if (!apTrack || apTrack->resting || apTrack->writer != aSender)

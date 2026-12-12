@@ -237,8 +237,7 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     {
         const auto id = state->latest.body.actor;
         const auto* previousState = Current(id);
-        if (previousState && previousState->latest.body == state->latest.body &&
-            previousState->latest.action == state->latest.action)
+        if (!AcceptMotion(previousState, *state))
             return;
         m_ragdolls.erase(id);
         const bool jump = PlaceOnReceipt(previousState, *state, m_session.Local());

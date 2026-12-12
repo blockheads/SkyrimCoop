@@ -1,3 +1,4 @@
+#include <Messages/PlaybackMessages.h>
 #include <fake/PlaybackGames.h>
 #include <fake/FakeWorld.h>
 using namespace Coop;
@@ -470,4 +471,105 @@ TEST_CASE_METHOD(PlaybackGames, "An interrupted seat yields to the ragdoll and w
         CHECK(pose.graphsStep);
         CHECK_FALSE(awayActors.linked.contains(guard.actor));
     }
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A jump outranks stale samples and snapshots without losing a queued gesture",
+                 "[travel][copy-step][req:features/movement:R1][req:general/close-enough:R6]")
+{
+    const bool crossCell = GENERATE(false, true);
+    auto jump = Start();
+    const auto old = *guest.Movement().Current(guard.actor);
+    const auto point = Loop();
+    Point(point);
+    jump.tick = now;
+    jump.place = {crossCell ? SubjectId{987} : hall, 1500, 20};
+    host.Movement().Change({MotionChange::Teleport, jump});
+    Frame();
+    REQUIRE(away.positions.at(guard.actor) == jump.place);
+    const auto placed = *guest.Movement().Current(guard.actor);
+    REQUIRE(placed.latest.action > old.latest.action);
+
+    Session wire(world, ana, ana);
+    REQUIRE(wire.Admit(ana));
+    REQUIRE(wire.Admit(ben));
+    HostOutput out(wire);
+    auto late = old.latest;
+    late.tick = now - 80;
+    late.place.x = -30;
+    out.RelayPose(MessageFrom<NotifyActorSample>(late));
+    late.tick = now - 40;
+    late.place.x = 0;
+    out.RelayPose(MessageFrom<NotifyActorSample>(late));
+    out.SendTo(ben, MessageFrom<NotifyMotionState>(old));
+    for (auto& packet : wire.Outgoing())
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+    home.Emit(source, {point.next, {Event(43), StepAt(now - 40)}});
+    for (int i = 0; i < 40; ++i)
+    {
+        now += 16;
+        Frame();
+        CHECK(guest.Movement().Current(guard.actor)->latest == placed.latest);
+        CHECK(away.positions.at(guard.actor) == jump.place);
+    }
+    REQUIRE(away.events.size() == 1);
+    CHECK(away.events.front().first == 43);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "The first due stride after handoff starts from the inherited position",
+                 "[copy-step][req:general/close-enough:R2]")
+{
+    const Location before{hall, 900, 700};
+    home.positions[guard.actor] = before;
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, before}});
+    Frames(2);
+    const auto action = guest.Movement().Current(guard.actor)->latest.action;
+    host.Movement().Handover({guard, action, second});
+    Frames(2);
+    REQUIRE(home.positions.at(guard.actor) == before);
+    auto sample = guest.Movement().Current(guard.actor)->latest;
+    sample.place.x = 950;
+    sample.tick = host.Movement().Playback();
+    guest.Movement().Sample(world, sample);
+    guest.UpdateAt(now);
+    Frame(); // The host accepts the request. Playback receives its echo on the next drain.
+    CHECK(home.positions.at(guard.actor) == before);
+    Frame();
+    REQUIRE(host.Movement().Current(guard.actor)->latest == sample);
+    CHECK(home.positions.at(guard.actor) == sample.place);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An arrival receives the guest's newest jumping position, cell and writer tick",
+                 "[travel][copy-step][req:general/arriving-later:R6][req:features/movement:R1]")
+{
+    guest.Actors().Report(Dressed(second));
+    guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 50}}});
+    Frames(6);
+    auto jump = guest.Movement().Current(second.actor)->latest;
+    jump.tick = now + 5;
+    jump.place = {SubjectId{987}, 1500, 20};
+    guest.Movement().Change({MotionChange::Teleport, jump});
+    Frames(3);
+    const auto latest = host.Movement().Current(second.actor)->latest;
+    REQUIRE(latest.tick == jump.tick);
+    REQUIRE(latest.place == jump.place);
+
+    FakeInventory items;
+    FakeCopies copies;
+    FakePlayback playback{copies};
+    Game late(world, cy, ana, third, {.inventory = items, .copies = &copies, .movement = &playback});
+    REQUIRE(host.Join(cy, {third}));
+    for (auto& packet : host.Outgoing())
+        if (packet.destination == cy)
+            late.Bind(ana).Receive(std::move(packet.bytes));
+    for (int i = 0; i < 16; ++i)
+    {
+        late.UpdateAt(now);
+        late.BetweenFrames();
+        REQUIRE(late.Movement().Current(second.actor));
+        CHECK(late.Movement().Current(second.actor)->latest == latest);
+        if (copies.visible.contains(second.actor))
+            CHECK(playback.positions.at(second.actor) == jump.place);
+        now += 16;
+    }
+    CHECK(copies.visible.contains(second.actor));
 }
