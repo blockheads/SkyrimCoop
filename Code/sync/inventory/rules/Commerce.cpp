@@ -3,6 +3,16 @@
 
 namespace Coop
 {
+std::optional<Tuition> TrainerPayment(PlayerId aPlayer, PlayerId aHost, const Report& aReport, int32_t aAccepted)
+{
+    // 52667 already put a host student's gold in the real trainer. A guest paid its copy.
+    if (aPlayer == aHost || !aReport.trainer || aReport.trainer->life == LifeId{} ||
+        aReport.trainer->actor == SubjectId{} || aReport.amount.item != StackKey{kGold} ||
+        aAccepted >= 0 || aAccepted == INT32_MIN)
+        return {};
+    return Tuition{*aReport.trainer, -aAccepted};
+}
+
 std::variant<Exchange, Reason> DecideTrade(const Taker* apPlayer, const Stock* apStock, const Trade& aTrade,
                                            int32_t aGoods, int64_t aGold, int32_t aTill)
 {

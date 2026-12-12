@@ -151,6 +151,33 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
     return {progress.remaining != 0, Amount{plan->carried, progress.moved}};
 }
 
+bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
+                             std::span<const ActorSource> aSources)
+{
+    auto trainer = HostTarget({aPayment.trainer.actor, aPayment.trainer.life}, apRole, aSources);
+    if (!trainer)
+        return true;
+    auto seen = m_pPort->Read(*trainer);
+    if (!seen)
+        return false;
+    const StackKey gold{kGold};
+    const auto* held = Find(seen->items, gold);
+    const auto count = held ? *held : 0;
+    if (!seen->handle || count > INT32_MAX - aPayment.paid)
+        return true;
+    auto after = m_pPort->Change(*trainer, {gold, count, aPayment.paid});
+    if (!after)
+        return false;
+    if (after->handle)
+    {
+        Remember(*trainer, std::move(*after));
+        for (auto& [player, shop] : m_shops)
+            if (shop.merchant.id == trainer->id)
+                shop.refresh = true;
+    }
+    return true;
+}
+
 void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 {
     ReturnStock();

@@ -4,6 +4,9 @@
 
 namespace Coop
 {
+[[nodiscard]] std::optional<Tuition> TrainerPayment(PlayerId aPlayer, PlayerId aHost, const Report& aReport,
+                                                     int32_t aAccepted);
+
 struct Exchange
 {
     int32_t goods{};

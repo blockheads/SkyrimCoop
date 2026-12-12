@@ -123,12 +123,20 @@ bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aO
     return aTarget.copy ? aOpen->copy && aTarget.copy->registration == aOpen->copy->registration : !aOpen->copy;
 }
 
+bool IsGift(HolderAction aAction)
+{
+    return aAction.gift;
+}
+
 std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,
                                             const ActorRole* apRole, std::span<const ActorSource> aSources)
 {
     auto target = HostTarget(aRequest.holder, apRole, aSources);
     if (!target || !aRequest.move)
         return target;
+    // GiftMenu supplies both actor handles to the move. There is no ContainerMenu registration.
+    if (IsGift(aRequest.move->action))
+        return apRole && apRole->alive ? target : std::nullopt;
     if (!apOpen || apOpen->actor != aRequest.actor || apOpen->id != aRequest.holder ||
         (target->handle && target->handle != apOpen->handle))
         return {};

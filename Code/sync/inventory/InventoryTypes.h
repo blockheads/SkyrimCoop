@@ -11,6 +11,12 @@ enum class BagSource : uint8_t
     HostImage
 };
 
+struct Tuition
+{
+    ActorLife trainer;
+    int32_t paid{};
+};
+
 struct Taker
 {
     ActorLife body;

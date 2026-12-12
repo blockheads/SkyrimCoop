@@ -28,7 +28,7 @@ void Inventory::RefreshStacks()
     });
 }
 
-void Inventory::Applied(const Amount& aAmount)
+void Inventory::Applied(const Amount& aAmount, std::optional<ActorLife> aTrainer)
 {
     // These native changes are counted together by the pickup's before/after inventory reads.
     if (m_readbacks.contains(aAmount.item.base))
@@ -49,7 +49,7 @@ void Inventory::Applied(const Amount& aAmount)
         if (aAmount.item.HasBinding() && total > 0)
             m_marks.insert(aAmount.item);
         m_dirty = true;
-        m_session.Send(MessageFrom<RequestAmount>({m_actor, ++m_change, aAmount}));
+        m_session.Send(MessageFrom<RequestAmount>({m_actor, ++m_change, aAmount, aTrainer}));
     }
 }
 

@@ -180,9 +180,10 @@ struct Report
     ActorLife actor{};
     uint64_t change{};
     Amount amount{};
+    std::optional<ActorLife> trainer;
     template <class T> void Fields(T& a) noexcept
     {
-        a(actor, change, amount);
+        a(actor, change, amount, trainer);
     }
     bool operator==(const Report&) const = default;
 };

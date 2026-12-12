@@ -28,9 +28,10 @@ struct HolderAction
 {
     bool store{};
     HolderReason reason{};
+    bool gift{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(store, reason);
+        a(store, reason, gift);
     }
     bool operator==(const HolderAction&) const = default;
 };
@@ -40,6 +41,8 @@ namespace HolderActions
 inline constexpr HolderAction Take{false, HolderReason::Remove};
 inline constexpr HolderAction Steal{false, HolderReason::Steal};
 inline constexpr HolderAction Store{true, HolderReason::Container};
+inline constexpr HolderAction Give{true, HolderReason::Container, true};
+inline constexpr HolderAction Receive{false, HolderReason::Remove, true};
 } // namespace HolderActions
 
 struct HolderMove

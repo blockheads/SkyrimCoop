@@ -34,6 +34,14 @@ class HostInventory
     [[nodiscard]] const Taker* FindPlayer(PlayerId aPlayer) const;
     [[nodiscard]] const LooseItem* Object(SubjectId aObject) const;
     [[nodiscard]] bool CarryingObject(PlayerId aPlayer) const;
+    [[nodiscard]] const Tuition* NextPayment(GameLoop) const
+    {
+        return m_payments.empty() ? nullptr : &m_payments.front();
+    }
+    void Paid(GameLoop)
+    {
+        m_payments.pop_front();
+    }
     [[nodiscard]] std::vector<ItemId> TakeKeys(GameLoop);
 
     [[nodiscard]] std::span<const PlayerId> JoinOrder() const
@@ -147,6 +155,7 @@ class HostInventory
     HostOutput m_out;
     PlayerId m_host;
     std::vector<ItemId> m_keys;
+    std::deque<Tuition> m_payments;
     std::map<SubjectId, AliasStack> m_aliases;
     std::map<SubjectId, Transfer> m_pending;
     Posted<SubjectId> m_changed;

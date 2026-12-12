@@ -66,9 +66,8 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
         return Reason::Overflow;
     const auto total = count * aPrice.unit;
     Sale sale;
-    switch (aSelection.action)
+    if (aSelection.action == HolderActions::Take)
     {
-    case HolderAction::Take:
         if (!Withdraw(sale, aStock, item, count))
             return Reason::StaleOffer;
         if (CountItem(aBag, kGold, ItemScope::Spendable) < total)
@@ -78,7 +77,9 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
         sale.player = StackDebits(aBag, kGold, total);
         sale.player.push_back({item, count});
         return sale;
-    case HolderAction::Store: {
+    }
+    if (aSelection.action == HolderActions::Store)
+    {
         // 50951 caps the agreed sale at the gold shown in the menu.
         const auto paid = std::min(total, aPrice.till);
         if (Count(aBag, item) < count || !Withdraw(sale, aStock, gold, paid))
@@ -90,8 +91,6 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
             sale.player.push_back({gold, paid});
         return sale;
     }
-    default:
-        return Reason::StaleOffer;
-    }
+    return Reason::StaleOffer;
 }
 } // namespace Coop

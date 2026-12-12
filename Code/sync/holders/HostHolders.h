@@ -40,6 +40,8 @@ class HostHolders
     }
     [[nodiscard]] HolderResult Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                      std::span<const ActorSource> aSources);
+    [[nodiscard]] bool PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
+                                  std::span<const ActorSource> aSources);
     void Refresh(GameLoop, const std::set<uint32_t>& aChanged);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);

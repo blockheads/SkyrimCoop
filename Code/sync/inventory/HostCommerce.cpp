@@ -99,6 +99,8 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
     }
     if (edit->accepted)
         m_roster.Edit().at(aSender).bag[item] += edit->accepted;
+    if (const auto due = TrainerPayment(aSender, m_host, aReport, edit->accepted))
+        m_payments.push_back(*due);
     if (edit->correction)
         m_out.SendTo(aSender, MessageFrom<NotifyAmount>({item, edit->correction}));
 }

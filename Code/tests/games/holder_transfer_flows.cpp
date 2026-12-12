@@ -765,7 +765,7 @@ TEST_CASE("The merchant buys the exact named stack and pays only the seller from
     Players p({{named, 3}});
     OpenShops(p, {{sword, 1}});
     p.two.menus.reading = true;
-    Shop(p.one, HolderMove{HolderAction::Store, {named, 2}}, 4);
+    Shop(p.one, HolderMove{HolderActions::Store, {named, 2}}, 4);
     p.Settle();
     CHECK(p.one.items.bag.at(coins) == 8);
     CHECK(p.one.items.bag.at(named) == 1);
@@ -780,7 +780,7 @@ TEST_CASE("The merchant buys the exact named stack and pays only the seller from
     CHECK(p.two.Contents() == p.host.Contents());
     CHECK(p.two.menus.Hover());
 
-    Shop(p.one, HolderMove{HolderAction::Take, {named, 1}}, 7, 2);
+    Shop(p.one, HolderMove{HolderActions::Take, {named, 1}}, 7, 2);
     p.one.game.Holders().Use({}); // Closing after submitting still earns the buyer's Speech.
     p.Settle();
     CHECK(p.one.items.bag.at(coins) == 1);
@@ -798,7 +798,7 @@ TEST_CASE("Guests and the host race for one merchant item while a reader delays 
     p.host.items.bag[coins] = 12;
     p.host.game.Items().StackChanged(kGold);
     OpenShops(p, {{sword, 1}});
-    const HolderMove buy{HolderAction::Take, {sword, 1}};
+    const HolderMove buy{HolderActions::Take, {sword, 1}};
     p.host.menus.reading = true;
     Shop(p.one, buy, 7);
     p.Step();
@@ -830,7 +830,7 @@ TEST_CASE("Merchant stock is re-read before charging and a short native exchange
     {
         p.host.menus.duringWrite = [&] { p.host.menus.reading = true; };
     }
-    Shop(p.one, HolderMove{HolderAction::Take, {sword, 2}}, 7);
+    Shop(p.one, HolderMove{HolderActions::Take, {sword, 2}}, 7);
     p.Settle();
     p.host.menus.duringWrite = {};
     p.host.menus.reading = false;
@@ -840,4 +840,52 @@ TEST_CASE("Merchant stock is re-read before charging and a short native exchange
     CHECK(p.one.Contents() == p.host.Contents());
     CHECK(p.one.menus.notices.size() == 1);
     CHECK(p.one.menus.speech.empty());
+}
+
+TEST_CASE("A guest's training debits the student's purse once and reaches the trainer across a reader",
+          "[training][req:party/each-players-own:R4]")
+{
+    Players p({{coins, 30}});
+    OpenShops(p, {});
+    p.one.game.Holders().Use({});
+    p.Settle();
+    // 52667 already paid and taught the student. The container event and the payment meet in one frame.
+    p.one.items.bag[coins] = 19;
+    p.one.menus.objects.at(shopkeeper.form).items[coins] += 11;
+    GameInput input;
+    input.playing = true;
+    input.tuition.Post({{shopkeeper.form, 93, true}, 11});
+    input.changed.Post(kGold);
+    input.Deliver(p.one.game, true);
+    p.host.menus.reading = true;
+    p.Settle();
+    CHECK(p.host.game.HostItems()->CountStack(ben, coins) == 19);
+    CHECK(p.host.menus.objects.at(shopkeeper.form).items.at(coins) == 3);
+    p.host.menus.reading = false;
+    p.Settle();
+    CHECK(p.host.menus.objects.at(shopkeeper.form).items.at(coins) == 14);
+    CHECK(p.two.menus.objects.at(shopkeeper.form).items.at(coins) == 14);
+    CHECK(p.one.items.bag.at(coins) == 19);
+    CHECK(p.host.items.bag.empty());
+    CHECK(p.one.menus.speech.empty());
+}
+
+TEST_CASE("A gift menu gives the named list and takes a gift without opening a container",
+          "[gifts][req:features/items:R2]")
+{
+    auto item = sword;
+    item.name = "Keepsake";
+    Players p({{item, 1}});
+    OpenShops(p, {});
+    p.one.game.Holders().Use({});
+    p.two.game.Holders().Use({});
+    p.Settle();
+    p.one.Move(HolderActions::Give, 1, item, {shopkeeper.form, 93, true});
+    p.Settle();
+    CHECK(p.host.game.HostItems()->CountStack(ben, item) == 0);
+    CHECK(p.host.menus.objects.at(shopkeeper.form).items.at(item) == 1);
+    p.two.Move(HolderActions::Receive, 1, item, {shopkeeper.form, 94, true});
+    p.Settle();
+    CHECK(p.two.items.bag.at(item) == 1);
+    CHECK_FALSE(p.host.menus.objects.at(shopkeeper.form).items.contains(item));
 }

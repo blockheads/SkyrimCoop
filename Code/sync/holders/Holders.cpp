@@ -62,7 +62,9 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
             m_refusal = Reason::TransferFailed;
         else if (input.move)
         {
-            if (!target || !SameMenu(*target, m_open) || input.barter.has_value() != (m_opening != 0))
+            if (target && !input.barter && IsGift(input.move->action))
+                m_session.Send(MessageFrom<RequestHolder>({aView.local, target->id, ++m_press, input.move}));
+            else if (!target || !SameMenu(*target, m_open) || input.barter.has_value() != (m_opening != 0))
                 m_refusal = Reason::Gone;
             else if (input.barter && m_revision == ActionId{})
                 m_shopRefusal = Reason::StaleOffer;

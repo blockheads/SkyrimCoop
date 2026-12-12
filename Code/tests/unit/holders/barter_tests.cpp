@@ -1,3 +1,4 @@
+#include <inventory/rules/Commerce.h>
 #include <catch2/catch.hpp>
 #include <holders/rules/Barter.h>
 
@@ -17,7 +18,7 @@ TEST_CASE("A shop exchanges whole selections against one personal purse and the 
     const ShopStock stock{
         {SubjectId{10}, LifeId{2}}, ActionId{3}, {{knife, 1}, {gold, 4}}, 77, {{named, 2}, {gold, 6}}};
     const BarterPrice quote{stock.revision, 7, 10};
-    const HolderMove buy{HolderAction::Take, {named, 2}};
+    const HolderMove buy{HolderActions::Take, {named, 2}};
     const Bag purse{{gold, 9}, {otherGold, 5}};
     const auto order = PlanBarter(stock, quote, buy, purse);
     REQUIRE(std::holds_alternative<Sale>(order));
@@ -33,14 +34,14 @@ TEST_CASE("A shop exchanges whole selections against one personal purse and the 
     CHECK(std::get<Reason>(PlanBarter(stock, {ActionId{1}, 7, 10}, buy, purse)) == Reason::StaleOffer);
     CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, 7, 11}, buy, purse)) == Reason::StaleOffer);
     CHECK(std::get<Reason>(PlanBarter(stock, {stock.revision, INT32_MAX, 10}, buy, purse)) == Reason::Overflow);
-    CHECK(std::get<Reason>(PlanBarter(stock, quote, {HolderAction::Take, {knife, 2}}, purse)) == Reason::StaleOffer);
+    CHECK(std::get<Reason>(PlanBarter(stock, quote, {HolderActions::Take, {knife, 2}}, purse)) == Reason::StaleOffer);
 }
 
 TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack", "[barter]")
 {
     const ShopStock shop{{SubjectId{12}, LifeId{1}}, ActionId{2}, {{gold, 3}}, 74, {{gold, 2}}};
     const BarterPrice price{shop.revision, 7, 5};
-    const auto result = PlanBarter(shop, price, {HolderAction::Store, {knife, 1}}, {{knife, 1}});
+    const auto result = PlanBarter(shop, price, {HolderActions::Store, {knife, 1}}, {{knife, 1}});
     REQUIRE(std::holds_alternative<Sale>(result));
     const auto& sale = std::get<Sale>(result);
     CHECK(sale.player == std::vector<Amount>{{knife, -1}, {gold, 5}});
@@ -54,7 +55,21 @@ TEST_CASE("Sales use the till the seller saw and cannot sell a protected stack",
         item.quest = i == 1;
         item.cannotWear = i == 2;
         item.alias = i == 3 ? SubjectId{0x100000001} : SubjectId{};
-        CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderAction::Store, {item, 1}}, {{item, 1}})));
+        CHECK(std::holds_alternative<Reason>(PlanBarter(shop, price, {HolderActions::Store, {item, 1}}, {{item, 1}})));
     }
 }
 } // namespace
+
+
+TEST_CASE("A trainer receives only a guest's actual accepted debit", "[training]")
+{
+    constexpr PlayerId owner{1}, payer{2};
+    const ActorLife teacher{SubjectId{74}, LifeId{2}};
+    Report payment{{}, 1, {gold, -10}, teacher};
+    REQUIRE(TrainerPayment(payer, owner, payment, -6));
+    CHECK(TrainerPayment(payer, owner, payment, -6)->paid == 6);
+    CHECK_FALSE(TrainerPayment(owner, owner, payment, -10));
+    CHECK_FALSE(TrainerPayment(payer, owner, payment, 0));
+    payment.amount.item = knife;
+    CHECK_FALSE(TrainerPayment(payer, owner, payment, -10));
+}

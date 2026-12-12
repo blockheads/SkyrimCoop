@@ -32,7 +32,7 @@ class Inventory
         m_dirty = true;
     }
     void TradeAt(const Stock& aOffer, Side aSide);
-    void Applied(const Amount& aAmount);
+    void Applied(const Amount& aAmount, std::optional<ActorLife> aTrainer = {});
     void TakeAlias(SubjectId aSource, SubjectId aStack);
     [[nodiscard]] std::shared_ptr<const InventoryView> Status() const
     {

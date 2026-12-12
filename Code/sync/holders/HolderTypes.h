@@ -14,6 +14,12 @@ struct HolderMenu
     bool operator==(const HolderMenu&) const = default;
 };
 
+struct Lesson
+{
+    HolderMenu trainer;
+    int32_t paid{};
+};
+
 struct HolderInput
 {
     HolderMenu menu;

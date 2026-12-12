@@ -96,7 +96,7 @@ HolderInput SelectBarter(const FxDelegateArgs& aArgs)
     if (!std::isfinite(speech))
         return invalid;
     auto press = OpenHolderMenu(BarterMenu::GetTargetRefHandle());
-    press.move = HolderMove{aArgs.args[2].value.boolean ? HolderAction::Take : HolderAction::Store, std::move(*stack)};
+    press.move = HolderMove{aArgs.args[2].value.boolean ? HolderActions::Take : HolderActions::Store, std::move(*stack)};
     press.barter = BarterPrice{{}, *price, menu->merchantGold};
     press.speech = speech;
     return press;
