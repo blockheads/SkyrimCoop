@@ -191,11 +191,19 @@ bool Conversations::Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser)
     // 24715 can ignore the active speaker before it reaches 37200.
     const auto roster = m_roster.Read();
     const auto target = m_target.load();
-    if (!roster || (!target && roster->speaking.actor == SubjectId{}))
+    if (!roster)
         return false;
     const auto body = Identify(actor, *roster);
-    if (body.actor == SubjectId{} || (target ? target->cause.speaker : roster->speaking) != body)
+    if (body.actor == SubjectId{})
         return false;
+    if ((target ? target->cause.speaker : roster->speaking) != body)
+    {
+        // A copy can pick a goodbye in 24715 and return before 37200. Keep stealing and looting native.
+        ENGINE_FUNCTION(canTalk, 37469);
+        if (roster->local == roster->host || !actor->currentProcess || actor->IsDead() || actor->IsInCombat() ||
+            PlayerCharacter::Get()->actorState.IsSneaking() || !canTalk(actor))
+            return false;
+    }
     input->Vote({DialogueAction::Talk, roster->player, body});
     return true;
 }

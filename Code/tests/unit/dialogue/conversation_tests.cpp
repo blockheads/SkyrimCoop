@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <dialogue/rules/Conversation.h>
+#include <dialogue/rules/Intercept.h>
 #include <dialogue/rules/Lines.h>
 #include <dialogue/rules/Menu.h>
 
@@ -121,4 +122,22 @@ TEST_CASE("Only engine voice names travel to the audio player", "[dialogue][voic
     CHECK_FALSE(ValidSpeech({npc, SpeechPart::Voice, "Data\\Sound\\Voice\\..\\bad.wav"}));
     CHECK_FALSE(ValidSpeech({npc, SpeechPart::Voice, "C:\\voice.wav"}));
     CHECK_FALSE(ValidSpeech({npc, SpeechPart::Subtitle, std::string(kDialogueText + 1, 'x')}));
+}
+
+TEST_CASE("Only the host may forward a forced greeting, and a talker must be a known NPC",
+          "[dialogue][force-greet][req:features/dialogue:R1]")
+{
+    CHECK(DecideTalk(true, false, false, false, true) == TalkPress::Ask);
+    CHECK(DecideTalk(true, true, true, false, true) == TalkPress::Force);
+    CHECK(DecideTalk(true, false, true, false, true) == TalkPress::Consume);
+    CHECK(DecideTalk(true, true, false, true, true) == TalkPress::Consume);
+    CHECK(DecideTalk(true, true, false, false, false) == TalkPress::Consume);
+    CHECK(DecideTalk(false, true, false, false, true) == TalkPress::Consume);
+    CHECK(TurnForSpeaker(false, true, true));
+    CHECK_FALSE(TurnForSpeaker(false, true, false));
+    CHECK_FALSE(TurnForSpeaker(true, true, true));
+    CHECK(CloseForDialogue("BarterMenu", false));
+    CHECK(CloseForDialogue("Custom shop", true));
+    CHECK_FALSE(CloseForDialogue("HUD Menu", true));
+    CHECK_FALSE(CloseForDialogue("Loading Menu", true));
 }

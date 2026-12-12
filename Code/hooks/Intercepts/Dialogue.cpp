@@ -29,6 +29,16 @@ struct CanTalk : Detour<37469>
     }
 };
 
+struct ProcessResponse : Detour<39643>
+{
+    static uint64_t Hook(void* apProcess, DialogueItem* apVoice, Actor* apTalking, Actor* apTarget, bool aFlag)
+    {
+        if (const auto* calls = s_calls.load(); calls && calls->otherPlayer(apTalking))
+            return 0;
+        return Real(apProcess, apVoice, apTalking, apTarget, aFlag);
+    }
+};
+
 struct StartDialogue : Detour<37200>
 {
     static bool Hook(Actor* apActor, bool aStart, bool aForced, TESTopicInfo* apInfo)
@@ -190,6 +200,7 @@ struct Rotate : Detour<38011>
 Initializer s_install([] {
     Install<ActivateNpc>();
     Install<CanTalk>();
+    Install<ProcessResponse>();
     Install<StartDialogue>();
     Install<ShowMenu>();
     Install<TurnToSpeaker>();
