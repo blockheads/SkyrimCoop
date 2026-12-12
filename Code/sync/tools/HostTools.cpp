@@ -8,6 +8,11 @@
 
 namespace Coop
 {
+void HostTools::Refuse(GameLoop, PlayerId aPlayer, std::string_view aReason)
+{
+    m_out.SendTo(aPlayer, MessageFrom<NotifyChatLine>({{}, ChatText(aReason)}));
+}
+
 void HostTools::Command(GameLoop, PlayerId aPlayer, std::string_view aCommand)
 {
     if (const auto* member = Find(m_members, aPlayer))

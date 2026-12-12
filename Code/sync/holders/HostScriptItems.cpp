@@ -1,7 +1,5 @@
-#include <Messages/PartyToolsMessages.h>
 #include <core/Lookup.h>
 #include <holders/HostHolders.h>
-#include <tools/rules/Chat.h>
 
 namespace Coop
 {
@@ -39,10 +37,8 @@ HolderResult HostHolders::BlockedScript(ScriptMove& aMove, HolderBlock aReason, 
         auto item = m_pPort->ItemName(action.item);
         if (item.empty())
             item = "item " + std::to_string(static_cast<uint64_t>(action.item));
-        const auto text = ChatText("Could not finish moving " + item + ". The container was unavailable.");
-        m_out.SendTo(action.player, MessageFrom<NotifyChatLine>({{}, text}));
         m_pending.pop_front();
-        return {};
+        return {.refusal = "Could not finish moving " + item + ". The container was unavailable."};
     }
     // Only the next unrelated press can proceed. Never skip past another script or payment.
     if (aReason == HolderBlock::Missing && m_pending.size() > 1)

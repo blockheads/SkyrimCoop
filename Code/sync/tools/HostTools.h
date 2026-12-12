@@ -15,6 +15,7 @@ class HostTools
     explicit HostTools(Session& aSession) : m_out(aSession), m_host(aSession.Local())
     {
     }
+    void Refuse(GameLoop, PlayerId aPlayer, std::string_view aReason);
     void Command(GameLoop, PlayerId aPlayer, std::string_view aCommand);
     [[nodiscard]] const PartyProfiles& Members() const
     {

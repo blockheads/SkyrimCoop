@@ -8,6 +8,7 @@
 #include <holders/HolderPort.h>
 #include <holders/rules/Transfer.h>
 #include <party/PaymentTypes.h>
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -58,6 +59,7 @@ struct HolderResult
     PlayerId other{};
     std::optional<ScriptDebit> debit;
     std::optional<Gift> gift;
+    std::string refusal;
 };
 
 class HostHolders

@@ -391,7 +391,9 @@ void Game::TransferItems()
                                     : nullptr;
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
                                                    role, sources, other, m_now);
-            if (const auto& debit = result.debit)
+            if (!result.refusal.empty())
+                host.tools.Refuse(loop, player, result.refusal);
+            else if (const auto& debit = result.debit)
             {
                 const ScriptPayment payment(debit->item, debit->watch);
                 host.inventory.Charge(debit->picker, debit->item, debit->count, payment.For(debit->source));
