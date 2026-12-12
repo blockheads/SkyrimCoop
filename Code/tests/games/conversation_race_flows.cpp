@@ -294,6 +294,10 @@ TEST_CASE("A disconnect closes the mirror even if its speaker just lost its hand
             copies.actors.erase(guard.actor);
         }
         host.Leave(ben);
+        // NetworkGame releases native world state before destroying the session.
+        REQUIRE(away.ReleaseWorld());
+        CHECK_FALSE(menu.screen.open);
+        CHECK(copies.actors.empty());
     }
     CHECK_FALSE(menu.screen.open);
     CHECK(menu.display.speaker == ActorLife{});

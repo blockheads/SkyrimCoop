@@ -285,7 +285,9 @@ TEST_CASE("A spoken barter fragment opens on its picker and advances only that c
         REQUIRE(games.home.native.Apply(practice, false, std::make_shared<std::atomic_bool>(false)));
     games.Frame(12);
     REQUIRE(picker.native.applied == std::vector{practice});
-    CHECK(picker.save.sheet->skills[0].experience == practice.amount);
+    REQUIRE(picker.save.sheet);
+    CHECK(picker.save.sheet->skills[11].experience == practice.amount);
+    CHECK(picker.save.sheet->skills[0].experience == 0);
     CHECK((remote ? games.home : games.away).native.applied.empty());
     CHECK(observer.native.applied.empty());
 }
