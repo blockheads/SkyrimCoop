@@ -5,9 +5,19 @@
 
 namespace Coop
 {
+bool GlobalReading::Mutable() const
+{
+    return form && form < 0xff000000 && !constant && !calendar;
+}
+
 bool GlobalReading::Shared() const
 {
-    return form && form < 0xff000000 && !constant && !calendar && !personal;
+    return Mutable() && !personal;
+}
+
+bool GlobalReading::Progress(bool aKnown, float aBefore) const
+{
+    return Mutable() && (aKnown ? Changed(aBefore) : personal);
 }
 
 bool GlobalReading::Changed(float aPrevious) const
@@ -17,7 +27,7 @@ bool GlobalReading::Changed(float aPrevious) const
 
 bool GlobalReading::CharacterCounter(std::string_view aEditorId, bool aBeastPoints)
 {
-    // Player-owned counters already present in a loaded save, before the first personal script runs.
+    // Seed a first join from an existing save even when no personal script has run yet.
     // Exact GLOB editor IDs. Story milestones and merchant investments can have very similar names.
     static constexpr std::string_view counters[]{
         "PlayerIsVampire", "PlayerIsWerewolf", "PlayerWerewolfShiftBackTime", "VampireFeedReady",

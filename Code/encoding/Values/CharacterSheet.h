@@ -86,7 +86,7 @@ struct PersonalState
         };
         a(Wire::List(favorites, 65535), Wire::List(globals, 3, global), damage, Wire::List(effects, 65535),
           Wire::List(cooldowns, 65535), training, firstPerson, leftSpell, rightSpell, voice,
-          Wire::List(counters, 256));
+          Wire::List(counters, 65535));
     }
     bool operator==(const PersonalState&) const = default;
 };

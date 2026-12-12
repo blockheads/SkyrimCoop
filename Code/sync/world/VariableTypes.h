@@ -10,7 +10,9 @@ struct GlobalReading
     uint32_t form{};
     float value{};
     bool constant{}, calendar{}, personal{};
+    [[nodiscard]] bool Mutable() const;
     [[nodiscard]] bool Shared() const;
+    [[nodiscard]] bool Progress(bool aKnown, float aBefore) const;
     [[nodiscard]] bool Changed(float aPrevious) const;
     [[nodiscard]] static bool CharacterCounter(std::string_view aEditorId, bool aBeastPoints);
 };

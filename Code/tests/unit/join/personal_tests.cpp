@@ -52,6 +52,12 @@ TEST_CASE("Private counter keys travel by plugin form and values must be finite"
     PersonalState player;
     player.counters.emplace(0xfe001822, 5.f);
     REQUIRE(Personal::Valid(player));
+    for (uint32_t id = 0x11000000; id < 0x11000100; ++id)
+        player.counters.emplace(id, 0.f);
+    REQUIRE(Personal::Valid(player));
+    player.counters[0x38] = 8.f;
+    CHECK_FALSE(Personal::Valid(player));
+    player.counters.erase(0x38);
     player.counters[0xff001822] = 8.f;
     CHECK_FALSE(Personal::Valid(player));
     player.counters.clear();
