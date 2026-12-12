@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <scripts/BodyTypes.h>
 #include <vector>
 
 namespace Coop
@@ -22,6 +23,7 @@ void Stop();
 [[nodiscard]] bool Ready();
 [[nodiscard]] GamePorts Ports();
 [[nodiscard]] std::vector<uint32_t> PersonalQuestIds();
+[[nodiscard]] ScriptStatus PersonalScriptStatus();
 void Attach(std::shared_ptr<GameInput> aInput);
 } // namespace Runtime
 } // namespace Coop

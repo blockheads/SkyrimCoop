@@ -427,6 +427,11 @@ std::shared_ptr<GameInput> ActionInput()
     return input && input->CanAct() ? input : nullptr;
 }
 
+ScriptStatus PersonalScriptStatus()
+{
+    return s_scripts.PersonalStatus();
+}
+
 std::vector<uint32_t> PersonalQuestIds()
 {
     // Character installation also needs read-only ownership while live input is closed.
