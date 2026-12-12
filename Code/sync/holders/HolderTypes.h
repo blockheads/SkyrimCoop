@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <core/ActorTypes.h>
 #include <functional>
+#include <span>
 #include <vector>
 #include <world/ObjectTypes.h>
 
@@ -93,5 +94,7 @@ struct HolderEdit
     int32_t delta{};
     // Host personal transfers and all quest lists move directly to or from Skyrim's player.
     std::optional<HolderAction> player;
+    // Quest transfers recheck both lists at the last moment, while native handles are valid.
+    bool (*recheck)(const HolderMove&, std::span<const Quantity>, std::span<const Quantity>){};
 };
 } // namespace Coop

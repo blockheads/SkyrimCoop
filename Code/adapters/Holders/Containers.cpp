@@ -13,7 +13,6 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
-#include <holders/rules/Transfer.h>
 
 namespace Coop::Native
 {
@@ -240,8 +239,8 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         const auto action = *apEdit->player;
         const auto count = action.store ? apEdit->delta : -apEdit->delta;
         const auto selected = action.store ? carriedList : removal;
-        if (!selected.list || selected.count != count ||
-            !BindingFits({action, {item, count}}, before.bindings, bag.bindings))
+        if (!selected.list || selected.count != count || !apEdit->recheck ||
+            !apEdit->recheck({action, {item, count}}, before.bindings, bag.bindings))
             return before;
         if (ReadingMenu())
             return {};

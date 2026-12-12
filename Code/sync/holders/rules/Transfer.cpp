@@ -64,7 +64,7 @@ HolderEdit BindingEdit(const HolderMove& aMove)
 {
     const auto count = aMove.stack.count;
     const bool store = aMove.action.store;
-    return {aMove.stack.item, store ? 0 : count, store ? count : -count, aMove.action};
+    return {aMove.stack.item, store ? 0 : count, store ? count : -count, aMove.action, &BindingFits};
 }
 
 bool MovableBinding(const Quantity& aStack)

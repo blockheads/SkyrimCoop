@@ -125,7 +125,7 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, bool aInherite
     birth.snap = aInherited;
     if (!ValidReport(birth))
         return;
-    m_records.emplace(aObject.form, Record{birth, aObject, false, false, here->kind == ObjectKind::Chest});
+    m_records.emplace(aObject.form, Record{.latest = birth, .address = aObject, .chest = here->kind == ObjectKind::Chest});
     m_out.Publish(MessageFrom<NotifyObjectState>(birth));
 }
 

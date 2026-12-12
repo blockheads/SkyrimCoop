@@ -100,6 +100,13 @@ struct FakeHolders final : HolderPort
             const auto stack = m_inventory.bound.find(id);
             if (!aEdit.player || refuseBinding || stack == m_inventory.bound.end() || stack->second != aEdit.item)
                 return before;
+            std::vector<Quantity> carriedLists;
+            for (const auto& [item, count] : m_inventory.bag)
+                if (item.HasBinding() && count > 0)
+                    carriedLists.push_back({item, count});
+            if (!aEdit.recheck || !aEdit.recheck({*aEdit.player, {aEdit.item, std::abs(aEdit.delta)}},
+                                                 before->bindings, carriedLists))
+                return before;
             if (aEdit.delta == 1)
             {
                 const auto carried = m_inventory.bag.find(aEdit.item);
