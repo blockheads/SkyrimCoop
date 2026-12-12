@@ -248,8 +248,8 @@ class Game
         HostTime time;
         HostCombat combat;
         HostTravel travel;
-        HostBodies physics;
         HostDialogue dialogue;
+        HostBodies physics;
         [[nodiscard]] bool Wiped() const
         {
             return deaths.Wiped(inventory.JoinOrder().size());
