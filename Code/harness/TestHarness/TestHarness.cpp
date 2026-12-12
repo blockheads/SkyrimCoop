@@ -31,6 +31,7 @@
 #include <core/Profile.h>
 #include <format>
 #include <fstream>
+#include <game/Game.h>
 #include <hotreload/Exports.h>
 #include <inventory/InventoryTypes.h>
 #include <join/Installation.h>
@@ -216,6 +217,39 @@ Json LogTrail(const Json& aRequest)
     return {{"ok", true}, {"next", next}, {"lines", std::move(lines)}};
 }
 
+int64_t ExpectedCount(const Coop::InventoryView& aView, Coop::ItemId aBase)
+{
+    int64_t count = 0;
+    for (const auto& [key, n] : aView.amounts)
+        if (key.base == aBase)
+            count += n;
+    return count;
+}
+
+// Observe the native chest without opening it or registering it with the host. A menu can
+// borrow the player's lists, so only compare carried counts before opening and after closing.
+Json HolderStatus(uint32_t aForm, uint64_t aBase)
+{
+    const auto view = Play::InventoryStatus();
+    const auto ports = Coop::Runtime::Ports();
+    if (!view || !ports.holders)
+        return Error("no session");
+    if (aForm >= 0xff000000 || !aBase || aBase >= 0xff000000)
+        return Error("expected a placed container and item base");
+    const auto holder = ports.holders->Read({{Coop::SubjectId{aForm}}, aForm});
+    if (holder && !holder->handle)
+        return Error("no live container");
+    const Coop::ItemId item{aBase};
+    Json result{{"ok", true}, {"held", nullptr}, {"carried", nullptr}, {"expected", ExpectedCount(*view, item)}};
+    if (holder)
+    {
+        result["held"] = Coop::CountItem(holder->items, item);
+        if (!Coop::Native::ReadingItems())
+            result["carried"] = Coop::CountItem(Coop::Native::ReadBag(item), item);
+    }
+    return result;
+}
+
 Json PickupStatus(Coop::SubjectId aObject)
 {
     const auto view = Play::InventoryStatus();
@@ -242,11 +276,7 @@ Json PickupStatus(Coop::SubjectId aObject)
     if (!item)
         return result;
     result["expected"] = view->CountStack(*item);
-    int64_t expectedBase = 0;
-    for (const auto& [key, count] : view->amounts)
-        if (key.base == item->base)
-            expectedBase += count;
-    result["expected_base"] = expectedBase;
+    result["expected_base"] = ExpectedCount(*view, item->base);
     result["carried"] = nullptr;
     result["carried_base"] = nullptr;
     if (!Coop::Native::ReadingItems())
@@ -387,7 +417,7 @@ Json Command(const Json& aRequest)
                 {"actors", s_gait.Read(aRequest.value("seconds", 3.0))},
                 {"clips", {{"pending", clips.pending}, {"detached", clips.detached}, {"oldest_ms", clips.oldestMs}}}};
     }
-    if (command != "activate" && command != "pickup_status" && command != "carry_status")
+    if (command != "activate" && command != "pickup_status" && command != "carry_status" && command != "holder_status")
         return Error("unsupported command in the handler rewrite");
     const auto& value = aRequest.at("object");
     if (!value.is_number_unsigned())
@@ -395,6 +425,13 @@ Json Command(const Json& aRequest)
     const auto id = value.get<uint64_t>();
     if (!id || id > UINT32_MAX)
         return Error("invalid object");
+    if (command == "holder_status")
+    {
+        const auto& item = aRequest.at("item");
+        if (!item.is_number_unsigned())
+            return Error("expected an unsigned item id");
+        return HolderStatus(static_cast<uint32_t>(id), item.get<uint64_t>());
+    }
     if (command == "carry_status")
     {
         auto row = PickupStatus(Coop::SubjectId{id});
