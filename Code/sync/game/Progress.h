@@ -1,7 +1,6 @@
 #pragma once
 #include <join/ProgressPort.h>
 #include <join/rules/Progress.h>
-#include <string>
 
 namespace Coop
 {
@@ -25,7 +24,7 @@ class Progress
     // A bag-only checkpoint can include a newer personal state than the sheet sent to the host.
     std::optional<CharacterSheet> m_reported;
     ProgressStamp m_handled;
-    std::string m_sampledName;
+    uint64_t m_lastNameRead{};
     SkillExperience m_practice{};
     std::optional<uint64_t> m_lastSkillRead;
     ProgressFile m_file{};

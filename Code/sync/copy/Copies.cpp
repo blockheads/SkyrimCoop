@@ -169,6 +169,7 @@ void Copies::Capture(GameLoop, uint64_t aNow, const Looks& aLooks, const SeatId&
     auto player = m_pPort->ReadPlayer();
     if (!player)
         return;
+    ++m_playerReads;
     player->body = m_view.local;
     IdentifyFurniture(player->state, aId);
     if (const auto* look = Find(aLooks, player->body.actor); look && look->body == player->body)

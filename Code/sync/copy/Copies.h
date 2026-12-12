@@ -21,9 +21,16 @@ class Copies
   public:
     Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort);
     // Between frames, before the host has echoed this game's own report.
-    [[nodiscard]] std::string_view SampledName() const
+    struct NameSample
     {
-        return m_report && m_report->body == m_view.local ? std::string_view(m_report->looks.name) : std::string_view{};
+        uint64_t read{};
+        std::string_view name;
+    };
+    [[nodiscard]] NameSample SampledName() const
+    {
+        if (!m_report || m_report->body != m_view.local)
+            return {};
+        return {m_playerReads, m_report->looks.name};
     }
     void Report(const ActorReport& aReport);
     void RetireNpc(ActorLife aBody, const NpcDeparture& aDeparture = {});
@@ -153,6 +160,7 @@ class Copies
     };
     std::map<SubjectId, AppliedSeat> m_seated;
     std::optional<ActorReport> m_report;
+    uint64_t m_playerReads{};
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;
     std::vector<ActorSource> m_teammates;

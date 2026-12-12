@@ -1200,3 +1200,34 @@ TEST_CASE_METHOD(NamedParty, "A silent rename waits out an inventory reader with
     REQUIRE(visitor.native.stored);
     CHECK(visitor.native.stored->sheet->name == "Rinara");
 }
+
+TEST_CASE_METHOD(NamedParty, "A menu checkpoint between two identical name samples still sees a silent reversal",
+                 "[names][records][transport][req:features/session:R2]")
+{
+    StartPair();
+    now += 110;
+    Step(); // The actor sampler just saw Ben.
+    const auto before = visitor.native.progressReads;
+    Name(visitor, "Rinara");
+    ++visitor.native.revision;
+    Step(); // Race menu closed before the next 100 ms actor read.
+    REQUIRE(visitor.native.stored);
+    REQUIRE(visitor.native.stored->sheet);
+    REQUIRE(visitor.native.stored->sheet->name == "Rinara");
+    Step();
+    REQUIRE(visitor.native.progressReads == before + 1);
+
+    const bool reverted = GENERATE(false, true);
+    if (reverted)
+        Name(visitor, "Ben");
+    now += 110;
+    Step();
+    const auto& expected = visitor.copies.player->looks.name;
+    CHECK(visitor.native.progressReads == before + (reverted ? 2 : 1));
+    CHECK(visitor.native.stored->sheet->name == expected);
+    const auto player = guest.Playing()->Items().Status()->player;
+    Until([&] {
+        const auto current = host.Playing()->PlayingCharacter(player);
+        return current && current->sheet && current->sheet->name == expected && Named();
+    });
+}
