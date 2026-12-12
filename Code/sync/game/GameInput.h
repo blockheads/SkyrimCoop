@@ -14,6 +14,7 @@
 namespace Coop
 {
 class Game;
+class WorldInput;
 class DeathControls;
 class QuestInput;
 class RideInputs;
@@ -22,6 +23,8 @@ class ScreenPlayback;
 // A callback holds an inbox for one world, never a Game or an engine reference.
 struct GameInput final : DialogueCallbacks, ScriptGate
 {
+    std::atomic<std::shared_ptr<WorldInput>> objects;
+    void PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause) override;
     std::atomic<std::shared_ptr<DeathControls>> death;
     std::atomic<bool> fallen;
     [[nodiscard]] bool PickPin(std::optional<MapPoint> aPin);

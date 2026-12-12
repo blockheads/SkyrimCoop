@@ -1,9 +1,17 @@
 #include <game/Game.h>
 #include <game/GameInput.h>
 #include <maps/rules/Map.h>
+#include <world/rules/Visuals.h>
 
 namespace Coop
 {
+void GameInput::PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause)
+{
+    const auto world = objects.load();
+    if (world && CanAct() && !aCause.setup && RelayVisual(world->Hosting(), false, true, aCause.personal))
+        world->Visual({.target = aHandle, .viewer = aCause.line.character, .subgraph = std::move(aName)});
+}
+
 void GameInput::PublishLife(const Game& aGame)
 {
     const auto journal = aGame.JournalInput();

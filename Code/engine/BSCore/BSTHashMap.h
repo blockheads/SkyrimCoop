@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../common/ChainedLookup.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -18,16 +19,7 @@ template <class Key, class Value> struct BSTHashMap
     // The caller supplies the engine hash for this key type and holds the table's lock.
     [[nodiscard]] const Entry* Find(const Key& aKey, uint32_t aHash) const noexcept
     {
-        if (!entries || !capacity)
-            return nullptr;
-        const auto* entry = &entries[aHash & (capacity - 1)];
-        for (auto left = capacity; left && entry && entry != sentinel && entry->next; --left)
-        {
-            if (entry->key == aKey)
-                return entry;
-            entry = entry->next;
-        }
-        return nullptr;
+        return Coop::FindInBucket(entries, capacity, sentinel, aKey, aHash);
     }
 
     struct Iterator

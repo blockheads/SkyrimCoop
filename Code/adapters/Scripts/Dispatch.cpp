@@ -27,8 +27,7 @@
 #include <scripts/DirectTypes.h>
 #include <utility>
 #include <vector>
-#include <world/WorldInput.h>
-#include <world/rules/Visuals.h>
+#include <Values/WorldVisual.h>
 
 namespace Coop::Native
 {
@@ -635,16 +634,18 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
 
     // Actor.PlaySubGraphAnimation is a void call. Copy the argument before the VM releases the frame.
-    std::optional<VisualCue> subgraph;
-    if (callback == 54734 && self && !plan.cause.setup && RelayVisual(view->host == view->local, false, true, plan.cause.personal))
+    uint32_t graphTarget{};
+    std::string subgraph;
+    if (callback == 54734 && self)
     {
         const auto* name = frame.Argument(0);
         auto* target = self == kPlayer && plan.remote ? actor : Cast<Actor>(TESForm::GetById(self));
         if (target && name && name->type == BSScript::Variable::kString && name->data.s && *name->data.s &&
             std::string_view(name->data.s).size() <= kSubgraphLength)
-            subgraph = VisualCue{.target = target->GetHandle().handle.iBits,
-                                 .viewer = plan.cause.line.character,
-                                 .subgraph = name->data.s};
+        {
+            graphTarget = target->GetHandle().handle.iBits;
+            subgraph = name->data.s;
+        }
     }
     const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
@@ -662,9 +663,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     if (result == BSScript::CallResult::kCompleted)
     {
-        if (subgraph && input->ActiveScripts() == calls)
-            if (const auto world = input->objects.load())
-                world->Visual(std::move(*subgraph));
+        if (graphTarget && input->ActiveScripts() == calls)
+            input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
         if (kind.timer.action != Registration::None)
             calls->Registered(handle, kind.timer, plan.cause);
         if (plan.remote && plan.task == NativeTask::Alias && Form(&stack->returnValue) == kPlayer)
