@@ -20,6 +20,7 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/MountStatus.h>
+#include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/Session.h>
@@ -405,6 +406,8 @@ Json Command(const Json& aRequest)
             return Error("expected an unsigned horse subject");
         return MountStatus(subject.get<uint64_t>());
     }
+    if (command == "pair_status")
+        return PairStatus(aRequest);
     if (command == "population")
         return Population(s_frames,
                           std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - s_firstFrame).count());
@@ -488,6 +491,7 @@ void Poll()
         Play::Disconnect();
         s_session.state = "disconnected";
     }
+    PollPairStatus();
     s_gait.Poll();
     EngineCalls::EndConsolePauses();
     if (!s_started)
@@ -510,6 +514,7 @@ void Poll()
 
 bool Shutdown()
 {
+    StopPairStatus();
     if (!Play::Finish())
         return false;
     s_commands.Stop();

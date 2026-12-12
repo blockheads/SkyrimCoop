@@ -23,6 +23,10 @@ class KillMoves
         return m_input;
     }
     [[nodiscard]] bool Settled() const;
+    [[nodiscard]] PairTotals Totals() const
+    {
+        return m_totals;
+    }
 
     [[nodiscard]] bool Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
     void Update(GameLoop, uint64_t aNow);
@@ -89,6 +93,7 @@ class KillMoves
     ActorLife m_local;
     KillMovePort* m_pPort;
     std::shared_ptr<Inbox> m_input{std::make_shared<Inbox>()};
+    PairTotals m_totals;
     uint64_t m_now{};
     std::map<SubjectId, SwingWindow> m_swings;
     std::map<ActionId, Run> m_runs;

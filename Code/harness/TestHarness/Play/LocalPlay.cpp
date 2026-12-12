@@ -6,6 +6,7 @@
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <TestHarness/Play/LocalPlay.h>
+#include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/Session.h>
 #include <Wire/Archive.h>
 #include <adapters/Inventory/Stacks.h>
@@ -136,6 +137,7 @@ bool Connect(uint16_t aPort, bool aCreate)
 
 void Disconnect()
 {
+    TestHarness::StopPairStatus();
     if (s_menu)
         s_menu->Stop();
     else if (s_play)
@@ -201,6 +203,22 @@ std::shared_ptr<const InventoryView> InventoryStatus()
 std::shared_ptr<const CopyView> ActorStatus()
 {
     return s_session && s_session->Playing() ? s_session->Playing()->Actors().Status() : nullptr;
+}
+
+PairProgress ReadPair(ActorLife aVictim)
+{
+    auto* game = s_session ? s_session->Playing() : nullptr;
+    const auto view = ActorStatus();
+    if (!game || !view)
+        return {};
+    PairProgress progress{game->Kills().Totals(), game->Kills().Settled()};
+    const auto* track = game->Movement().Current(aVictim.actor);
+    if (track && track->latest.body == aVictim)
+    {
+        progress.guestFall = track->writer != view->host && !track->resting;
+        progress.hostRest = track->writer == view->host && track->resting && track->latest.place.lying;
+    }
+    return progress;
 }
 
 std::vector<GraphTime> Played()

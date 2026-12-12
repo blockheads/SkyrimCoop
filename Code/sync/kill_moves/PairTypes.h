@@ -56,6 +56,15 @@ enum class StepResult : uint8_t
     Release
 };
 
+// Serial counters for diagnosing accepted jobs and completed effects in one loaded world.
+struct PairTotals
+{
+    uint64_t queued{};
+    uint64_t cancelled{};
+    uint64_t delivered{};
+    uint64_t awards{};
+};
+
 struct SwingWindow
 {
     Attack attack;

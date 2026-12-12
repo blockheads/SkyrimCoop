@@ -109,6 +109,7 @@ struct Watch
     int64_t exit{};
     bool replaced{};
     bool observerPaired{};
+    bool guestFall{};
 };
 
 std::optional<Watch> s_watch;
@@ -164,6 +165,8 @@ void Record(Watch& aWatch, const Coop::PairObservation& aSeen)
     const auto& lead = *aSeen.attacker;
     const auto& victim = *aSeen.victim;
     const auto& scene = lead.instance;
+    if (victim.dead && Coop::LocalPlay::ReadPair(victim.key.body).guestFall)
+        aWatch.guestFall = true;
     if (!aWatch.instance && scene && scene->id != Coop::InstanceId{} && scene->actors == aWatch.keys &&
         victim.instance == scene && lead.killFlag && victim.killFlag)
     {
@@ -196,6 +199,7 @@ Json NativeActor(Actor& aActor, const Coop::PairActor& aSeen)
             {"cell", static_cast<uint64_t>(aSeen.place.cell)},
             {"health", aActor.GetActorValue(ActorValueInfo::kHealth)},
             {"dead", aSeen.dead},
+            {"lying", aSeen.place.lying},
             {"restrained", ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeRestrained},
             {"process", (aActor.flags1 & Actor::kProcessMe) != 0},
             {"ground", aSeen.place.grounded && !GraphFlag(aActor, "bInJumpState")},
@@ -220,8 +224,16 @@ Json Evidence(const Watch& aWatch)
         events = s_listener.events;
     }
     const auto& instance = aWatch.instance;
+    const auto progress = Coop::LocalPlay::ReadPair(aWatch.keys.victim.body);
     return {{"instance", instance ? static_cast<uint64_t>(instance->id) : 0},
             {"action", instance ? instance->action : 0},
+            {"accepted", progress.totals.queued},
+            {"delivered", progress.totals.delivered},
+            {"cancelled", progress.totals.cancelled},
+            {"awards", progress.totals.awards},
+            {"settled", progress.settled},
+            {"guest_fall", aWatch.guestFall},
+            {"host_rest", progress.hostRest},
             {"idle", instance ? instance->idle : 0},
             {"start_us", aWatch.start},
             {"exit_us", aWatch.exit},

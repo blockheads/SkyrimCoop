@@ -9,7 +9,7 @@ from .scenarios import native_pairs as pairs
 def actor(form, life, registration, spot):
     return dict(form=form, life=life, registration=registration, position=spot, cell=pairs.HALL,
                 model=registration + 1, graph=registration + 2,
-                process=True, dead=False, ground=True, health=3, restrained=True,
+                process=True, dead=False, lying=False, ground=True, health=3, restrained=True,
                 weapon=pairs.IRON_SWORD, weapon_state=pairs.WEAPON_DRAWN, equipping=False, attacking=False,
                 pair=False, flag=False, synced=False, queued=False, clip_death=False, deferred=0)
 
@@ -19,14 +19,17 @@ def observations():
     for n, who in enumerate(pairs.PLAYERS, 1):
         before[who] = dict(world=81, local=(1 << 32) + n, cell=pairs.HALL, controls=127,
                            blocked=False, camera=0, target=n,
+                           watch=dict(accepted=1, delivered=1, cancelled=2, awards=1),
                            attacker=actor(0xFF000017 if who == "host" else 0x14, 1, n, pairs.LEAD_SPOT),
                            victim=actor(0xFF000070 + n, 3, n + 8, pairs.WOLF_SPOT))
     before["guest"].update(attack_target=before["guest"]["victim"]["form"], should_attack_kill=True)
     after = deepcopy(before)
     for n, who in enumerate(pairs.PLAYERS, 1):
         row = after[who]
-        row["victim"]["dead"] = True
+        row["victim"].update(dead=True, lying=True)
         row["watch"] = dict(instance=n, action=50, idle=61, start_us=1_100_000, exit_us=2_800_000,
+                            settled=True, guest_fall=True, host_rest=True, cancelled=2,
+                            accepted=n, delivered=n, awards=n,
                             replaced=False, observer_paired=False, kill_actor=0, kill_actor_us=0, kill_end_us=0,
                             dying=1, dying_us=2_200_000, deaths=1, death_us=2_700_000,
                             other_death_events=0, killer=row["attacker"]["form"])
@@ -84,6 +87,17 @@ class NativePairs(unittest.TestCase):
                     after[who]["watch"].update(change)
                     self.assertIsNotNone(pairs.problem(before, after))
 
+    def test_one_starter_task_award_and_shared_rest(self):
+        for who, change in (
+            ("guest", dict(accepted=1)), ("guest", dict(delivered=1)), ("guest", dict(cancelled=3)),
+            ("guest", dict(awards=3)), ("host", dict(awards=2)), ("host", dict(delivered=2)),
+            ("host", dict(guest_fall=False)), ("guest", dict(host_rest=False)), ("host", dict(settled=False)),
+        ):
+            with self.subTest(who=who, change=change):
+                before, after = observations()
+                after[who]["watch"].update(change)
+                self.assertIsNotNone(pairs.problem(before, after))
+
     def test_identity_and_recovery_are_required_after_death(self):
         for part, change in (
             (None, dict(world=9)), (None, dict(local=1)), (None, dict(blocked=True)),
@@ -93,6 +107,7 @@ class NativePairs(unittest.TestCase):
             ("victim", dict(graph=100)), ("attacker", dict(model=100)),
             ("victim", dict(dead=False)), ("victim", dict(synced=True)),
             ("victim", dict(queued=True)), ("victim", dict(clip_death=True)),
+            ("victim", dict(lying=False)), ("victim", dict(position=(800, 2000, 6900))),
             ("victim", dict(deferred=2)), ("attacker", dict(deferred=1)),
         ):
             with self.subTest(part=part, change=change):

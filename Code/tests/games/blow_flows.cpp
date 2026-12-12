@@ -44,6 +44,12 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
     guest.Input()->Delivered(done);
     Frame(4);
     CHECK(guest.native.awards.size() == 1);
+    const auto totals = guest.game.Kills().Totals();
+    CHECK(totals.queued == 1);
+    CHECK(totals.delivered == 1);
+    CHECK(totals.cancelled == 0);
+    CHECK(totals.awards == 1);
+    CHECK(host.Kills().Totals().queued == 0);
 }
 
 TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the host after the pair started",

@@ -134,7 +134,9 @@ void KillMoves::ApplyDeaths()
     {
         if (!m_input->Read())
             return;
-        if (!m_pPort->Award(event))
+        if (m_pPort->Award(event))
+            ++m_totals.awards;
+        else
             m_awards.push_back(event);
     }
 }

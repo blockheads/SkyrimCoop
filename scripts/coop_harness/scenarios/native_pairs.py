@@ -5,7 +5,7 @@ from contextlib import ExitStack
 
 from . import arrival, carry, native_save, pickup, population
 from ..common import (
-    BLOW_TOLERANCE, CREATED_ID, HOME_CELL, IRON_SWORD, KILL_MOVE_BLOW_WINDOW,
+    BLOW_TOLERANCE, CREATED_ID, HOME_CELL, IRON_SWORD, KILL_MOVE_APART, KILL_MOVE_BLOW_WINDOW,
     KILL_MOVE_DEATHS_APART, KILL_MOVE_DROP, KILL_MOVE_LAG, KILL_MOVE_RANDOM,
     MELEE_GAP, WEAPON_DRAWN, WEAPON_SHEATHED, WOLF,
 )
@@ -148,12 +148,14 @@ def finished(rows):
 
 def restored(before, rows):
     for who, row in rows.items():
-        if (not row["watch"]["exit_us"] or row["blocked"] or row["attacker"]["dead"]
+        watch = row["watch"]
+        if (not watch["exit_us"] or not watch["settled"] or not watch["host_rest"]
+                or not row["victim"]["lying"] or row["blocked"] or row["attacker"]["dead"]
                 or not clear(row["attacker"]) or not clear(row["victim"]) or row["victim"]["deferred"]
                 or row["attacker"]["deferred"] != before[who]["attacker"]["deferred"]
                 or any(row[key] != before[who][key] for key in ("controls", "camera", "target"))):
             return False
-    return True
+    return math.dist(*(rows[who]["victim"]["position"] for who in PLAYERS)) <= KILL_MOVE_APART
 
 
 def problem(before, rows):
@@ -167,6 +169,13 @@ def problem(before, rows):
         return "different paired action or idle"
     for who, row in rows.items():
         w = row["watch"]
+        if not w["guest_fall"]:
+            return f"[{who}] never observed guest authority over the fall"
+        for key in ("accepted", "delivered", "cancelled", "awards"):
+            expected = int(who == "guest" and key != "cancelled")
+            count = w[key] - before[who]["watch"][key]
+            if count != expected:
+                return f"[{who}] {key} changed by {count}, expected {expected}"
         if w["replaced"] or w["observer_paired"] or not 0 < w["start_us"] < w["exit_us"]:
             return f"[{who}] wrong pair, observer or exit"
         if (w["dying"] != 1 or w["deaths"] != 1 or w["other_death_events"] or not row["victim"]["dead"]
@@ -192,7 +201,7 @@ def problem(before, rows):
     if abs((host["dying_us"] - host["start_us"]) - (blow - guest["start_us"])) > BLOW_TOLERANCE * 1e6:
         return "different pace to the blow"
     if not restored(before, rows):
-        return "pair state, controls or camera left behind"
+        return "pair jobs, controls, camera or body placement did not settle"
 
 
 def swing(ctx):
@@ -248,7 +257,7 @@ def run(ctx):
         observe(ctx, "guest wolf receives KillActor", lambda r: r["guest"]["watch"]["kill_actor"],
                 KILL_MOVE_BLOW_WINDOW)
         observe(ctx, "final native death on both games", finished, 10)
-        clean = observe(ctx, "pair flags, controls and camera restored", lambda r: restored(before, r), 10)
+        clean = observe(ctx, "pair settled, controls restored and the host took the resting body", lambda r: restored(before, r), 10)
 
         # Keep both listeners active through the next inputs so a second delayed death is visible.
         if error := problem(before, clean):

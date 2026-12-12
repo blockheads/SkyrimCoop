@@ -189,6 +189,7 @@ check_layers() {
     step "check lint script" "$PY" -m unittest discover -s scripts -p test_lint.py
 }
 if (( REWRITE )); then
+    step "check native pair observations" "$PY" -m unittest discover -s scripts -p test_native_pairs.py
     if (( DLL )); then
         if [[ "$HOST_OS" == Linux ]]; then
             step "Windows tests" scripts/check_windows_tests.sh

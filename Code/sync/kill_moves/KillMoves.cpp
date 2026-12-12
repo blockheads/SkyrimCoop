@@ -170,13 +170,14 @@ void KillMoves::Process(const QueuedKill& aTask)
 {
     const auto* run = Find(m_runs, aTask.pair);
     if (run && run->instance && run->pair.starter == m_session.Local() && MatchesTask(run->pair, *run->instance, aTask))
-        m_jobs.try_emplace(aTask.task, aTask);
+        if (m_jobs.try_emplace(aTask.task, aTask).second)
+            ++m_totals.queued;
 }
 
 void KillMoves::Process(const CancelKill& aCancel)
 {
-    if (aCancel.world == m_session.World())
-        m_jobs.erase(aCancel.task);
+    if (aCancel.world == m_session.World() && m_jobs.erase(aCancel.task))
+        ++m_totals.cancelled;
 }
 
 void KillMoves::Process(const KillDelivery& aDelivery)
@@ -189,6 +190,7 @@ void KillMoves::Process(const KillDelivery& aDelivery)
         if (auto blow = ResolveBlow(run->pair, *run->instance, *task, aDelivery))
         {
             run->blowReported = true;
+            ++m_totals.delivered;
             m_session.Send(MessageFrom<RequestBlow>(*blow));
         }
     m_jobs.erase(aDelivery.task);

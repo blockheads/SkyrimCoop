@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Identity.h>
 #include <core/ActorTypes.h>
+#include <kill_moves/PairTypes.h>
 #include <map>
 #include <memory>
 #include <network/ConnectionQuality.h>
@@ -28,6 +29,14 @@ void Disconnect();
 [[nodiscard]] bool Connecting();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
+struct PairProgress
+{
+    PairTotals totals;
+    bool settled{};
+    bool guestFall{};
+    bool hostRest{};
+};
+[[nodiscard]] PairProgress ReadPair(ActorLife aVictim);
 [[nodiscard]] std::vector<GraphTime> Played();
 [[nodiscard]] Net::WireTotals Totals();
 [[nodiscard]] std::map<std::string, uint64_t> SentBytes();
