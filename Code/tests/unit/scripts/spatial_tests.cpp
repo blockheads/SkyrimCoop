@@ -150,3 +150,47 @@ TEST_CASE("A waiting stack is retired exactly once and never crosses a world bou
     CHECK(vm.sight.Close().empty());
     CHECK_FALSE(vm.sight.Wait(3, 7, wall));
 }
+
+TEST_CASE("Live, replaced and loaded timers distinguish an ongoing watcher from an owner's effect",
+          "[questions][sight][req:party/who-the-player-is:R3]")
+{
+    const auto view = Party();
+    ScriptCallbacks vm(view);
+    constexpr uint64_t trigger = 0xffff00001234;
+    const ScriptCause entered{world, {{}, {}, guest, second}};
+    const ScriptCause personal{world, {{}, {}, host, first}, -1, true};
+    const auto update = RegistrationFor("RegisterForUpdate");
+    const auto distance = NativeKind{"ObjectReference", "GetDistance"}.task;
+    const auto los = NativeKind{"Actor", "HasLOS"}.task;
+    const auto near = [&](const ScriptCause& cause) {
+        return ScriptQuestion::Ask(view, cause, distance, 0x1234, copy).test;
+    };
+    vm.Registered(trigger, update, entered);
+    const auto live = vm.Event({trigger, "OnUpdate"}, {});
+    REQUIRE(live);
+    CHECK(near(*live) == SpatialTest::Distance);
+    CHECK(near(entered) == SpatialTest::None);
+    CHECK(ScriptQuestion::Ask(view, *live, los, 0x1234, 0x14).test == SpatialTest::Sight);
+    CHECK_FALSE(ScriptQuestion::Ask(view, *live, los, 0x1234, 0x14).subject);
+    CHECK(ScriptQuestion::Ask(view, entered, los, 0x14, 0x1234).only == second);
+    vm.Registered(trigger, update, personal);
+    const auto replaced = vm.Event({trigger, "OnUpdate"}, {});
+    REQUIRE(replaced);
+    CHECK(near(*replaced) == SpatialTest::None);
+    CHECK(ScriptQuestion::Ask(view, *replaced, los, 0x14, 0x1234).test == SpatialTest::None);
+    CHECK(ScriptQuestion::Registration(view, 0xffff00000014) == first);
+    CHECK(ScriptQuestion::Registration(view, trigger) == ActorLife{});
+    ScriptCallbacks loaded(view);
+    const auto resumed = loaded.Native(1, trigger);
+    CHECK(near(resumed.cause) == SpatialTest::Distance);
+    auto away = view;
+    away.local = guest;
+    CHECK(ScriptQuestion::Ask(away, *live, distance, 0x1234, 0x14).test == SpatialTest::None);
+    CHECK(ScriptQuestion::Ask(view, *live, distance, 0x1234, 0x5678).test == SpatialTest::None);
+    CHECK(ScriptQuestion::Ask(view, *live, NativeTask::Other, 0x14, 0x5678).test == SpatialTest::None);
+    PlaceChoice choice;
+    CHECK(choice.Prefer(false, 900.f));
+    CHECK(choice.Prefer(false, 100.f));
+    CHECK(choice.Prefer(true, 500.f));
+    CHECK_FALSE(choice.Prefer(false, 20.f));
+}

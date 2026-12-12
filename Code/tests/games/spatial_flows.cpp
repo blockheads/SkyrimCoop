@@ -1,0 +1,177 @@
+#include <fake/ActorGames.h>
+#include <fake/FakeScripts.h>
+#include <game/GameInput.h>
+#include <scripts/DirectTypes.h>
+#include <scripts/rules/Invocation.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr SightQuestion wall{{{}, 0x709d4}};
+constexpr uint64_t trigger = 0xffff00001234;
+
+struct Watchers
+{
+    FakeInventory homeBag, awayBag;
+    FakeCopies homeActors, awayActors;
+    FakeScripts home, away;
+    Game host{world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .scripts = &home}};
+    Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &awayActors, .scripts = &away}};
+    std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
+    uint64_t now{1000};
+
+    Watchers()
+    {
+        REQUIRE(host.Join(ana, {first}));
+        REQUIRE(host.Join(ben, {second}));
+        homeActors.player = Dressed(first);
+        awayActors.player = Dressed(second);
+        Frames(12);
+        REQUIRE(vm->View()->party.size() == 2);
+        REQUIRE(homeActors.actors.contains(second.actor));
+    }
+
+    void Frames(int aCount, bool aHold = false)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            now += 25;
+            if (!aHold)
+                for (auto& packet : guest.Outgoing())
+                    host.Bind(ben).Receive(std::move(packet.bytes));
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            guest.UpdateAt(now);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+        }
+    }
+
+    std::optional<bool> Ask(bool aHost = false)
+    {
+        return vm->sight.Read(*vm->View(), wall, aHost);
+    }
+
+    double Distance(ActorLife aOnly = {})
+    {
+        SpatialAnswer answer(SpatialQuestion::Condition(1).test);
+        const auto view = vm->View();
+        for (const auto& person : view->party)
+            if (SpatialQuestion::Includes(person, aOnly))
+            {
+                if (person.player == ana)
+                    answer.Include(1900.);
+                else if (person.copy && homeActors.actors.at(person.body.actor).key == person.copy)
+                    answer.Include(100.);
+            }
+        return answer.value;
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(Watchers, "Only the guest is close enough for WIAdditem03Say and the siege scene's first alternative",
+                 "[questions][conditions][req:party/who-the-player-is:R3]")
+{
+    // PACK 0010FE01 (<750), SCEN 00106E33 (<1500 OR ...), QUST 0009BB27 (<= a global).
+    const auto range = static_cast<float>(Distance());
+    CHECK_FALSE(DirectTest::Passes(static_cast<float>(Distance(first)), 4, 750.f));
+    CHECK(DirectTest::Passes(range, 4, 750.f));
+    CHECK(DirectTest::Passes(range, 4, 1500.f));
+    CHECK(DirectTest::Passes(range, 5, 100.f));
+    CHECK_FALSE(DirectTest::Passes(range, 2, 700.f)); // C00VilkasTrainInTrainingYard
+    const auto view = vm->View();
+    const auto event = SpatialQuestion::Event(*view, 7, std::array{homeActors.actors.at(second.actor).key.form});
+    REQUIRE(event);
+    CHECK(event->line.character == second);
+    CHECK_FALSE(SpatialQuestion::Party(*event));
+    host.Leave(ben);
+    Frames(2);
+    CHECK(Distance() == 1900.);
+}
+
+TEST_CASE_METHOD(Watchers, "Only a confirmed last loss opens a nobody-sees-it scene",
+                 "[questions][conditions][sight][req:party/who-the-player-is:R3]")
+{
+    away.visible = true;
+    CHECK_FALSE(Ask().has_value());
+    Frames(4, true);
+    REQUIRE_FALSE(away.checks.empty());
+    CHECK(away.checks.front() == wall.target);
+    CHECK_FALSE(Ask().has_value());
+    Frames(2);
+    CHECK(Ask() == true);
+    // Same aim, different obstruction on the guest. A delayed report has no bearing on the old answer.
+    away.visible = false;
+    Frames(8, true);
+    CHECK(Ask() == true);
+    Frames(3);
+    CHECK(Ask() == false);
+    CHECK(Ask(true) == true);
+    CHECK(home.checks.empty());
+}
+
+TEST_CASE_METHOD(Watchers, "A Papyrus call waits once for a guest camera, then the wall polls without a new wait",
+                 "[questions][sight][req:party/who-the-player-is:R3]")
+{
+    const uint32_t copy = homeActors.actors.at(second.actor).key.form;
+    const ScriptCause deed{world, {{}, {}, ben, second}};
+    const auto view = vm->View();
+    const auto los = NativeKind{"Actor", "HasLOS"}.task;
+    const auto direct = ScriptQuestion::Ask(*view, deed, los, copy, wall.target.placed);
+    REQUIRE(direct.only == second);
+    const SightQuestion question{wall.target, direct.only};
+    CHECK_FALSE(vm->sight.Read(*view, question, true).has_value());
+    REQUIRE(vm->sight.Wait(15, 71, question));
+    away.visible.reset();
+    Frames(5);
+    CHECK(home.returns.empty());
+    away.visible = true;
+    Frames(8);
+    REQUIRE(home.returns.size() == 1);
+    CHECK(home.returns.front() == std::pair{71u, true});
+
+    vm->Registered(trigger, RegistrationFor("RegisterForSingleUpdate"), deed);
+    const auto tick = vm->Event({trigger, "OnUpdate"}, {});
+    REQUIRE(tick);
+    REQUIRE(tick->timer);
+    CHECK(ScriptQuestion::Ask(*view, *tick, los, copy, wall.target.placed).only == ActorLife{});
+    CHECK(Ask() == true);
+    CHECK(Distance() == 100.);
+    Frames(8);
+    CHECK(home.returns.size() == 1);
+}
+
+TEST_CASE_METHOD(Watchers, "A departed viewer releases a waiting read and a late yes cannot resurrect visibility",
+                 "[questions][sight][req:party/who-the-player-is:R3]")
+{
+    away.visible = true;
+    CHECK_FALSE(Ask().has_value());
+    REQUIRE(vm->sight.Wait(18, 26, wall));
+    Frames(4, true);
+    REQUIRE_FALSE(away.checks.empty());
+    host.Leave(ben);
+    Frames(4);
+    REQUIRE(home.returns.size() == 1);
+    CHECK(home.returns.front() == std::pair{26u, false});
+    CHECK(Ask() == false);
+    CHECK_FALSE(vm->sight.Waiting());
+}
+
+TEST_CASE_METHOD(Watchers, "A guest holding for entry accepts no camera work",
+                 "[questions][sight]")
+{
+    GameInput input;
+    input.PublishLife(guest);
+    input.playing = true;
+    REQUIRE(input.ActiveScripts());
+    input.replaced = true;
+    CHECK_FALSE(input.ActiveScripts());
+    guest.WaitForEntry();
+    CHECK_FALSE(Ask().has_value());
+    Frames(4);
+    CHECK(away.checks.empty());
+    CHECK_FALSE(Ask().has_value());
+}
