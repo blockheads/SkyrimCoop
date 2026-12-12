@@ -138,10 +138,7 @@ ActorCondition Condition(const Actor& aActor)
 
 void PlayerCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems)
 {
-    const auto* entry = Find(aActor.Key());
-    if (!entry)
-        return;
-    const Reference ref(entry->handle, entry->body.identity, entry->key.form);
+    const auto ref = Resolve(aActor.Key());
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
@@ -158,10 +155,7 @@ void PlayerCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>
 
 void PlayerCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 {
-    const auto* entry = Find(aActor.Key());
-    if (!entry)
-        return;
-    const Reference ref(entry->handle, entry->body.identity, entry->key.form);
+    const auto ref = Resolve(aActor.Key());
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
@@ -196,10 +190,7 @@ void PlayerCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 
 void PlayerCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState)
 {
-    const auto* entry = Find(aActor.Key());
-    if (!entry)
-        return;
-    const Reference ref(entry->handle, entry->body.identity, entry->key.form);
+    const auto ref = Resolve(aActor.Key());
     if (auto* actor = ref.Get())
     {
         actor->actorState.SetSneakingFlag(aState.sneaking);

@@ -7,6 +7,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Players/PlayerCopies.h>
 #include <atomic>
+#include <copy/rules/Representation.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
 
@@ -62,6 +63,32 @@ void Changed(uint32_t aActor, uint32_t aBase)
         input->changed.Post(ItemId{aBase});
 }
 
+bool SuppressAi(const Actor* apActor)
+{
+    return !AllowEngineActivity(s_players.Owns(apActor), Activity::Ai);
+}
+
+bool SuppressDamage(const Actor* apActor)
+{
+    return !AllowEngineActivity(s_players.Owns(apActor), Activity::Damage);
+}
+
+bool UpdateCopy(Actor* apActor)
+{
+    if (!SuppressAi(apActor))
+        return false;
+    Native::Upkeep(*apActor);
+    return true;
+}
+
+bool ChoosePackage(Actor* apActor)
+{
+    if (!SuppressAi(apActor))
+        return false;
+    Native::KeepIdlePackage(*apActor);
+    return true;
+}
+
 void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 {
     if (aFrom == kPlayer || aTo == kPlayer)
@@ -72,20 +99,11 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 void ConnectHooks()
 {
     ContainerEvents::Configure(&Moved, &Changed);
-    Hooks::SetActorCallbacks([](const Actor* apActor) { return s_players.Owns(apActor); },
-                             [](Actor* apActor) {
-                                 if (!s_players.Owns(apActor))
-                                     return false;
-                                 Native::Upkeep(*apActor);
-                                 return true;
-                             },
-                             [](Actor* apActor) {
-                                 if (!s_players.Owns(apActor))
-                                     return false;
-                                 Native::KeepIdlePackage(*apActor);
-                                 return true;
-                             },
-                             [](Actor* apActor, float aDelta) { return s_players.Step(apActor, aDelta); });
+    Hooks::SetActorCallbacks({.combat = &SuppressAi,
+                              .damage = &SuppressDamage,
+                              .update = &UpdateCopy,
+                              .package = &ChoosePackage,
+                              .move = [](Actor* apActor, float aDelta) { return s_players.Step(apActor, aDelta); }});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
 }
@@ -97,7 +115,7 @@ bool Ready()
 
 GamePorts Ports()
 {
-    return {s_inventory, &s_players, &s_players};
+    return {.inventory = s_inventory, .copies = &s_players, .movement = &s_players};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

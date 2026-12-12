@@ -4,8 +4,8 @@
 #include <copy/rules/Representation.h>
 #include <core/GameLoop.h>
 #include <core/Posted.h>
+#include <map>
 #include <memory>
-#include <set>
 #include <span>
 
 struct NotifyMessage;
@@ -59,7 +59,8 @@ class Copies
     std::atomic<std::shared_ptr<const CopyView>> m_published{std::make_shared<const CopyView>(m_view)};
     Posted<RegistrationChange> m_changes;
     std::map<SubjectId, ActorKey> m_blockedRemoval;
-    std::set<SubjectId> m_pending;
+    // A step names the write awaiting readback. An empty entry requests fresh work.
+    std::map<SubjectId, std::optional<BuildStep>> m_pending;
     std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;
     std::vector<Result> m_results;
     std::optional<ActorReport> m_report;

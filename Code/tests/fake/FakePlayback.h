@@ -21,6 +21,7 @@ struct FakePlayback final : MovementPort, AnimationPort
     }
     std::map<SubjectId, ActorKey> local;
     std::map<SubjectId, Location> positions;
+    std::map<SubjectId, Location> targets;
     std::vector<TravelStep> moves;
     uint32_t project{73};
     std::optional<GraphPoint> captured;
@@ -49,7 +50,7 @@ struct FakePlayback final : MovementPort, AnimationPort
 
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;
-    void Drive(const ActorKey& aKey, const Location& aTarget) override;
+    void SetDriveTargets(std::span<const Controller> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] std::optional<GraphPoint> Capture(const ActorKey& aActor) const override;
     [[nodiscard]] bool RestoreGraph(const PlaybackActor& aActor, const GraphPoint& aPoint) override;

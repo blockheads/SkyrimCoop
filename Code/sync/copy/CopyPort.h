@@ -8,6 +8,7 @@ struct CopyPort
 {
     virtual ~CopyPort() = default;
     [[nodiscard]] virtual std::optional<ActorReport> ReadPlayer() const = 0;
+    // Include later changes to equipped hands. An earlier equip can finish after a newer report.
     [[nodiscard]] virtual std::vector<RegistrationChange> Changes() = 0;
     virtual bool Clear(bool aReplaced) = 0;
     [[nodiscard]] virtual std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const = 0;

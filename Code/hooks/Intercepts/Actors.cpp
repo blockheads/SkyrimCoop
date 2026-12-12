@@ -9,16 +9,13 @@ namespace Hooks
 {
 namespace
 {
-SuppressDecision s_suppress;
-UpdateCopy s_update;
-UpdateCopy s_package;
-MoveCopy s_move;
+ActorCallbacks s_callbacks{};
 
 struct UpdateAI : Detour<37347>
 {
     static void Hook(Actor* apActor, float aDelta)
     {
-        if (!s_update || !s_update(apActor))
+        if (!s_callbacks.update || !s_callbacks.update(apActor))
             Real(apActor, aDelta);
     }
 };
@@ -27,7 +24,7 @@ struct ApplyMovement : Detour<37356>
 {
     static void Hook(Actor* apActor, float aDelta)
     {
-        if (!s_move || !s_move(apActor, aDelta))
+        if (!s_callbacks.move || !s_callbacks.move(apActor, aDelta))
             Real(apActor, aDelta);
     }
 };
@@ -36,7 +33,7 @@ struct StartCombat : Detour<38561>
 {
     static bool Hook(Actor* apActor, Actor* apTarget, void* apGroup)
     {
-        if (s_suppress && s_suppress(apActor))
+        if (s_callbacks.combat && s_callbacks.combat(apActor))
             return false;
         return Real(apActor, apTarget, apGroup);
     }
@@ -46,7 +43,7 @@ struct CheckForNewPackage : Detour<39114>
 {
     static bool Hook(void* apProcess, Actor* apActor, uint64_t aFlags)
     {
-        if (s_package && s_package(apActor))
+        if (s_callbacks.package && s_callbacks.package(apActor))
             return false;
         return Real(apProcess, apActor, aFlags);
     }
@@ -56,7 +53,7 @@ struct DoDamage : Detour<37335>
 {
     static bool Hook(Actor* apActor, float aDamage, Actor* apHitter, bool aNoDifficulty)
     {
-        if (s_suppress && s_suppress(apActor))
+        if (s_callbacks.damage && s_callbacks.damage(apActor))
             return false;
         return Real(apActor, aDamage, apHitter, aNoDifficulty);
     }
@@ -76,11 +73,8 @@ Initializer s_actors([] {
 });
 } // namespace
 
-void SetActorCallbacks(SuppressDecision aSuppressDecision, UpdateCopy aUpdate, UpdateCopy aPackage, MoveCopy aMove)
+void SetActorCallbacks(ActorCallbacks aCallbacks)
 {
-    s_suppress = aSuppressDecision;
-    s_update = aUpdate;
-    s_package = aPackage;
-    s_move = aMove;
+    s_callbacks = aCallbacks;
 }
 } // namespace Hooks

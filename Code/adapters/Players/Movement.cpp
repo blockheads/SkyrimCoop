@@ -10,6 +10,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Players/PlayerCopies.h>
 #include <adapters/Players/Reference.h>
+#include <algorithm>
 #include <cmath>
 
 namespace Coop::Native
@@ -59,7 +60,7 @@ std::optional<Controller> PlayerCopies::ObserveController(WorldId aWorld, ActorL
     if (it == m_entries.end() || it->second.key.world != aWorld || it->second.key.body != aBody)
         return {};
     const auto& entry = it->second;
-    const Reference ref(entry.handle, entry.body.identity, entry.key.form);
+    const auto ref = entry.Resolve();
     if (const auto* actor = ref.Get(); actor && actor->parentCell)
         return Controller{entry.key, Position(*actor)};
     return {};
@@ -75,7 +76,7 @@ void PlayerCopies::Place(const ActorKey& aKey, const Location& aPlace)
         entry->body.goal.reset();
         Publish();
     }
-    const Reference ref(entry->handle, entry->body.identity, entry->key.form);
+    const auto ref = entry->Resolve();
     auto* actor = ref.Get();
     if (!actor || !actor->parentCell || !actor->IsTemporary() || static_cast<uint64_t>(aPlace.cell) > UINT32_MAX)
         return;
@@ -94,22 +95,31 @@ void PlayerCopies::Place(const ActorKey& aKey, const Location& aPlace)
     actor->SetPosition(Point(aPlace), true);
 }
 
-void PlayerCopies::Drive(const ActorKey& aKey, const Location& aTarget)
+void PlayerCopies::SetDriveTargets(std::span<const Controller> aTargets)
 {
-    auto* entry = Find(aKey);
-    if (!entry)
-        return;
-    const Reference ref(entry->handle, entry->body.identity, entry->key.form);
-    if (auto* actor = ref.Get())
+    bool changed{};
+    for (auto& [id, entry] : m_entries)
     {
-        if (actor->rotation.z != aTarget.yaw || actor->rotation.x != aTarget.pitch)
-            Turn(*actor, aTarget);
-        if (entry->body.goal != aTarget)
+        std::optional<Location> goal;
+        const auto target = std::ranges::find(aTargets, entry.key, &Controller::key);
+        if (target != aTargets.end())
         {
-            entry->body.goal = aTarget;
-            Publish();
+            const auto ref = entry.Resolve();
+            if (auto* actor = ref.Get())
+            {
+                goal = target->place;
+                if (actor->rotation.z != goal->yaw || actor->rotation.x != goal->pitch)
+                    Turn(*actor, *goal);
+            }
+        }
+        if (entry.body.goal != goal)
+        {
+            entry.body.goal = goal;
+            changed = true;
         }
     }
+    if (changed)
+        Publish();
 }
 
 // Called in Skyrim's movement job. Actor::Move takes a displacement in local coordinates.

@@ -55,7 +55,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         row.ready = CanKeepShowing(row, *record);
         row.record = *record;
         if (PresentHere(m_view.here, *record))
-            m_pending.insert(id);
+            m_pending[id].reset();
         m_dirty = true;
     }
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
@@ -107,14 +107,19 @@ void Copies::Update(GameLoop)
         const auto next = DecideBuild(m_view.world, result.body, &row->record.actor, row->binding, result.after);
         if (next == BuildStep::Stale)
             continue;
-        if (result.after)
-            row->binding = result.after->key;
-        else
-            row->binding.reset();
-        row->ready = next == BuildStep::Ready;
-        m_dirty = true;
-        if (ContinueBuild(result.attempted, next, result.before, row->binding))
-            m_pending.insert(result.body.actor);
+        const auto binding = result.after ? std::optional{result.after->key} : std::nullopt;
+        const bool ready = next == BuildStep::Ready;
+        if (row->binding != binding || row->ready != ready)
+        {
+            row->binding = binding;
+            row->ready = ready;
+            m_dirty = true;
+        }
+        const auto work = AfterBuild(result.attempted, next, result.before, binding);
+        if (work == BuildWork::Apply)
+            m_pending[result.body.actor].reset();
+        else if (work == BuildWork::Observe)
+            m_pending.try_emplace(result.body.actor, next);
     }
     for (const auto& change : m_changes.Drain())
     {
@@ -124,7 +129,7 @@ void Copies::Update(GameLoop)
             m_retiring.emplace_back(key.body, key);
             m_blockedRemoval.erase(key.body.actor);
             if (m_view.actors.contains(key.body.actor))
-                m_pending.insert(key.body.actor);
+                m_pending[key.body.actor].reset();
             continue;
         }
         auto* row = Find(m_view.actors, key.body.actor);
@@ -133,7 +138,7 @@ void Copies::Update(GameLoop)
             // An empty replacement from the native registry confirms loss of its handle.
             row->binding = change.replacement;
             row->ready = false;
-            m_pending.insert(key.body.actor);
+            m_pending[key.body.actor].reset();
             m_dirty = true;
         }
     }
@@ -150,10 +155,13 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained)
         else
             Apply(body, nullptr, binding);
     }
-    for (const auto id : std::exchange(m_pending, {}))
+    for (const auto& [id, checking] : std::exchange(m_pending, {}))
     {
         const auto& row = m_view.actors.at(id);
-        Apply(row.record.actor.body, &row.record.actor, row.binding);
+        if (checking)
+            m_results.push_back({row.record.actor.body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
+        else
+            Apply(row.record.actor.body, &row.record.actor, row.binding);
     }
 }
 

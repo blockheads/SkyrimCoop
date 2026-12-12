@@ -69,11 +69,17 @@ Gaze ThirdPersonGaze(const Tracking& aTracking, const ActorCondition& aState)
     return aState.gaze;
 }
 
-bool ContinueBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,
-                   const std::optional<ActorKey>& aAfter)
+BuildWork AfterBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,
+                     const std::optional<ActorKey>& aAfter)
 {
-    return (aNext != aAttempted || aBefore != aAfter) && aNext != BuildStep::Wait && aNext != BuildStep::Ready &&
-           aNext != BuildStep::Stale;
+    if (aNext == BuildStep::Wait || aNext == BuildStep::Ready || aNext == BuildStep::Gone || aNext == BuildStep::Stale)
+        return BuildWork::Sleep;
+    if (aNext != aAttempted || aBefore != aAfter)
+        return BuildWork::Apply;
+    // Equipment can finish on a later frame without changing the model or graph.
+    if (aNext == BuildStep::Inventory || aNext == BuildStep::Hands || aNext == BuildStep::State)
+        return BuildWork::Observe;
+    return BuildWork::Sleep;
 }
 
 bool PresentHere(PlayerId aHere, const ActorRecord& aRecord)
@@ -116,6 +122,11 @@ bool RemovalBlocked(const ActorLife& aBody, const std::optional<NativeActor>& aS
     return aSeen && aSeen->key.body == aBody;
 }
 
+bool AllowEngineActivity(bool aCopy, Activity aActivity, bool aReadyToRender)
+{
+    return !aCopy || (aActivity == Activity::Render && aReadyToRender);
+}
+
 bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Activity aActivity)
 {
     if (!apView)
@@ -128,19 +139,8 @@ bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Acti
     const auto& row = it->second;
     if (!MatchesLife(&row, aKey.body))
         return false;
-    if (!PresentHere(apView->here, row.record))
-        return true;
-    switch (aActivity)
-    {
-    case Activity::Render:
-        return CurrentCallback(&row, aKey) && row.ready;
-    case Activity::Ai:
-    case Activity::Damage:
-    case Activity::Script:
-    case Activity::Award:
-        return false;
-    }
-    return false;
+    return AllowEngineActivity(PresentHere(apView->here, row.record), aActivity,
+                               row.ready && CurrentCallback(&row, aKey));
 }
 
 BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarget,

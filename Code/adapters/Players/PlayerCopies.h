@@ -9,6 +9,8 @@ struct TESNPC;
 
 namespace Coop::Native
 {
+class Reference;
+
 // Only the frame thread resolves handles or mutates this registry. Jobs see a pointer
 // for equality only, paired with its form number and a value copy of the movement target.
 class PlayerCopies final : public CopyPort, public MovementPort
@@ -28,7 +30,7 @@ class PlayerCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<Location> ReadLocation() const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;
-    void Drive(const ActorKey& aKey, const Location& aTarget) override;
+    void SetDriveTargets(std::span<const Controller> aTargets) override;
 
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta) const;
@@ -43,6 +45,7 @@ class PlayerCopies final : public CopyPort, public MovementPort
     };
     struct Entry
     {
+        [[nodiscard]] Reference Resolve() const;
         Body body;
         ActorKey key;
         uint32_t handle{};
@@ -51,12 +54,14 @@ class PlayerCopies final : public CopyPort, public MovementPort
         const void* graph{};
         bool process{};
         bool material{};
+        Hands hands;
         std::vector<Tints::Entry> painted;
     };
 
     [[nodiscard]] static bool Remove(const Entry& aEntry);
     void Publish();
     void Refresh(Entry& aEntry, Actor& aActor);
+    [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] Entry* Find(const ActorKey& aKey);
     std::atomic<std::shared_ptr<const std::vector<Body>>> m_jobs;
     std::map<SubjectId, Entry> m_entries;

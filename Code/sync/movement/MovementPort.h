@@ -1,5 +1,6 @@
 #pragma once
 #include <movement/MovementTypes.h>
+#include <span>
 
 namespace Coop
 {
@@ -9,6 +10,7 @@ struct MovementPort
     [[nodiscard]] virtual std::optional<Location> ReadLocation() const = 0;
     [[nodiscard]] virtual std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const = 0;
     virtual void Place(const ActorKey& aKey, const Location& aPlace) = 0;
-    virtual void Drive(const ActorKey& aKey, const Location& aTarget) = 0;
+    // Replace the full set each frame. A missing controller stops following its previous goal.
+    virtual void SetDriveTargets(std::span<const Controller> aTargets) = 0;
 };
 } // namespace Coop

@@ -9,6 +9,7 @@ namespace Coop::Native
 class Reference
 {
   public:
+    Reference() = default;
     Reference(uint32_t aHandle, const Actor* apIdentity, uint32_t aForm)
     {
         ENGINE_FUNCTION(resolve, 17201);
@@ -25,7 +26,8 @@ class Reference
         if (m_pRef)
             m_pRef->handleRefObject.DecRefHandle();
     }
-    [[nodiscard]] Actor* Get() const
+    [[nodiscard]] Actor* Get() const&& = delete;
+    [[nodiscard]] Actor* Get() const&
     {
         return m_pActor;
     }

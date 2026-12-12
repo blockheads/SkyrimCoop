@@ -22,6 +22,28 @@ TEST_CASE("The registration, model and graph have separate lifetimes", "[copies]
     CHECK(DecideBuild(WorldId{2}, life, &target, {}, seen) == BuildStep::Stale);
 }
 
+TEST_CASE("A registered copy never runs local AI or damage while its serial view catches up", "[copies]")
+{
+    for (const auto activity : {Activity::Ai, Activity::Damage, Activity::Script, Activity::Award})
+    {
+        CHECK(AllowEngineActivity(false, activity));
+        CHECK_FALSE(AllowEngineActivity(true, activity));
+        CHECK_FALSE(AllowEngineActivity(true, activity, true));
+    }
+    CHECK_FALSE(AllowEngineActivity(true, Activity::Render));
+    CHECK(AllowEngineActivity(true, Activity::Render, true));
+}
+
+TEST_CASE("Unfinished native writes are checked without reissuing the command", "[copies][hands]")
+{
+    const ActorKey key{WorldId{1}, {SubjectId{2}, LifeId{3}}, 33, 4, 5, 6};
+    for (const auto step : {BuildStep::Inventory, BuildStep::Hands, BuildStep::State})
+        CHECK(AfterBuild(step, step, key, key) == BuildWork::Observe);
+    CHECK(AfterBuild(BuildStep::Hands, BuildStep::State, key, key) == BuildWork::Apply);
+    CHECK(AfterBuild(BuildStep::Paint, BuildStep::Paint, key, key) == BuildWork::Sleep);
+    CHECK(AfterBuild(BuildStep::Hands, BuildStep::Ready, key, key) == BuildWork::Sleep);
+}
+
 TEST_CASE("A higher head tracking slot wins over aim and a dead actor looks nowhere", "[headtrack]")
 {
     Tracking aim;

@@ -42,6 +42,17 @@ PlayerCopies::Entry* PlayerCopies::Find(const ActorKey& aKey)
     return it != m_entries.end() && it->second.key == aKey ? &it->second : nullptr;
 }
 
+Reference PlayerCopies::Entry::Resolve() const
+{
+    return {handle, body.identity, key.form};
+}
+
+Reference PlayerCopies::Resolve(const ActorKey& aKey)
+{
+    const auto* entry = Find(aKey);
+    return entry ? entry->Resolve() : Reference{};
+}
+
 std::optional<ActorReport> PlayerCopies::ReadPlayer() const
 {
     if (!InWorld())
@@ -81,7 +92,7 @@ std::vector<RegistrationChange> PlayerCopies::Changes()
     for (auto it = m_entries.begin(); it != m_entries.end();)
     {
         auto& entry = it->second;
-        const Reference ref(entry.handle, entry.body.identity, entry.key.form);
+        const auto ref = entry.Resolve();
         auto* actor = ref.Get();
         if (!actor)
         {
@@ -92,11 +103,14 @@ std::vector<RegistrationChange> PlayerCopies::Changes()
         const auto before = entry.key;
         const bool hadMaterial = entry.material;
         const bool hadProcess = entry.process;
+        const auto hands = entry.hands;
         Refresh(entry, *actor);
+        entry.hands = HeldItems(*actor);
         const bool lostPaint = !entry.painted.empty() && !IsPainted(actor);
         if (lostPaint)
             entry.painted.clear();
-        if (before != entry.key || hadProcess != entry.process || hadMaterial != entry.material || lostPaint)
+        if (before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
+            hands != entry.hands || lostPaint)
             result.push_back({before, entry.key});
         ++it;
     }
@@ -111,7 +125,7 @@ std::optional<NativeActor> PlayerCopies::Observe(WorldId aWorld, SubjectId aId) 
     if (it == m_entries.end() || it->second.key.world != aWorld)
         return {};
     const auto& entry = it->second;
-    const Reference ref(entry.handle, entry.body.identity, entry.key.form);
+    const auto ref = entry.Resolve();
     auto* actor = ref.Get();
     auto* npc = actor ? Cast<TESNPC>(actor->baseForm) : nullptr;
     if (!npc)
@@ -190,7 +204,7 @@ void PlayerCopies::Retire(const PlaybackActor& aActor)
 
 bool PlayerCopies::Remove(const Entry& aEntry)
 {
-    const Reference ref(aEntry.handle, aEntry.body.identity, aEntry.key.form);
+    const auto ref = aEntry.Resolve();
     if (auto* actor = ref.Get(); actor && actor->IsTemporary())
     {
         actor->DisableImpl();
@@ -214,7 +228,7 @@ void PlayerCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& 
     auto* entry = Find(aActor.Key());
     if (!entry)
         return;
-    const Reference ref(entry->handle, entry->body.identity, entry->key.form);
+    const auto ref = entry->Resolve();
     auto* actor = ref.Get();
     if (!actor || actor->baseForm != entry->base || !entry->base->IsTemporary())
         return;
@@ -241,7 +255,7 @@ void PlayerCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::E
     auto* entry = Find(aActor.Key());
     if (!entry)
         return;
-    const Reference ref(entry->handle, entry->body.identity, entry->key.form);
+    const auto ref = entry->Resolve();
     if (auto* actor = ref.Get(); actor && PaintFace(actor, aTints))
         entry->painted = aTints;
 }

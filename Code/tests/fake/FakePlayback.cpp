@@ -35,12 +35,16 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace)
     }
 }
 
-void FakePlayback::Drive(const ActorKey& aKey, const Location& aTarget)
+void FakePlayback::SetDriveTargets(std::span<const Controller> aTargets)
 {
-    if (Live(aKey))
+    targets.clear();
+    for (const auto& [key, place] : aTargets)
     {
+        if (!Live(key))
+            continue;
+        targets[key.body.actor] = place;
         moves.push_back(TravelStep::Drive);
-        positions[aKey.body.actor] = aTarget;
+        positions[key.body.actor] = place;
     }
 }
 

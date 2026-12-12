@@ -263,3 +263,41 @@ TEST_CASE("A retired NPC is distinct from a local NPC the host has never shared"
     next.body.life = LifeId{99};
     CHECK(p.host.Actors().Allow(next, true, Activity::Script));
 }
+
+TEST_CASE_METHOD(ActorGames, "An equip can finish after its call without replacing the copy or its graph",
+                 "[copies][hands][req:features/actors:E4]")
+{
+    auto target = Dressed(first);
+    target.state = {};
+    away.refuse = BuildStep::Hands;
+    host.Actors().Report(target);
+    Settle();
+    REQUIRE_FALSE(guest.Actors().Status()->actors.at(first.actor).ready);
+    away.refuse.reset();
+    auto& shown = away.actors.at(first.actor);
+    shown.hands = target.hands;
+    Settle();
+    CHECK(guest.Actors().Status()->actors.at(first.actor).ready);
+    CHECK(std::ranges::count(away.calls, BuildStep::Hands) == 1);
+}
+
+TEST_CASE_METHOD(ActorGames, "An older delayed equip cannot win after a newer report clears the hands",
+                 "[copies][hands][req:features/actors:E4]")
+{
+    auto target = Dressed(first);
+    target.state = {};
+    away.refuse = BuildStep::Hands;
+    host.Actors().Report(target);
+    Settle();
+    const auto delayed = target.hands;
+    target.hands = {};
+    host.Actors().Report(target);
+    Settle();
+    away.refuse.reset();
+    auto& shown = away.actors.at(first.actor);
+    shown.hands = delayed;
+    Settle();
+    CHECK(shown.hands == target.hands);
+    CHECK(guest.Actors().Status()->actors.at(first.actor).ready);
+    CHECK(std::ranges::count(away.calls, BuildStep::Hands) == 2);
+}

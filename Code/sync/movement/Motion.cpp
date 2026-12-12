@@ -112,6 +112,8 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
 {
     if (!m_pPort)
         return;
+    std::vector<Controller> targets;
+    targets.reserve(m_tracks.size());
     for (auto& [id, track] : m_tracks)
     {
         const auto& latest = track.state.latest;
@@ -120,7 +122,8 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
             (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end()))
             continue;
         const auto& points = track.points;
-        const auto target = points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], m_time.tick);
+        const auto target =
+            points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], m_time.tick);
         const auto seen = m_pPort->ObserveController(aActors.world, track.state.latest.body);
         const auto step =
             DecideStep(aActors.world, aActors.here, track.state, Find(aActors.actors, id), seen, target, track.jump);
@@ -134,7 +137,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
             m_pPort->Place(seen->key, target);
             break;
         case TravelStep::Drive:
-            m_pPort->Drive(seen->key, target);
+            targets.push_back({seen->key, target});
             break;
         }
         if (track.jump && step == TravelStep::Place)
@@ -144,5 +147,6 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
                 track.jump = false;
         }
     }
+    m_pPort->SetDriveTargets(targets);
 }
 } // namespace Coop

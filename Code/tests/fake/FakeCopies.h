@@ -17,10 +17,20 @@ struct FakeCopies final : CopyPort
     }
     std::vector<RegistrationChange> Changes() override
     {
+        for (const auto& [id, actor] : actors)
+        {
+            auto& previous = m_hands[id];
+            if (previous != actor.hands)
+            {
+                changes.push_back({actor.key, actor.key});
+                previous = actor.hands;
+            }
+        }
         return std::exchange(changes, {});
     }
     bool Clear(bool) override
     {
+        m_hands.clear();
         actors.clear();
         return true;
     }
@@ -42,6 +52,7 @@ struct FakeCopies final : CopyPort
     void Rebuild(SubjectId aId);
 
   private:
+    std::map<SubjectId, Hands> m_hands;
     NativeActor* Resolve(const PlaybackActor& aActor, BuildStep aCall);
 };
 } // namespace Coop::Tests
