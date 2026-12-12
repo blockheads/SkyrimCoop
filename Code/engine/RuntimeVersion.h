@@ -29,6 +29,8 @@ inline constexpr size_t LockpickShift = 0x14;
 #endif
 
 inline constexpr uint32_t SleepWaitOk = Version == std::array{1, 7, 104, 0} ? 524025 : 52488;
+// MagicCaster::FireProjectile (34452), the pointer load before its first projectile access.
+inline constexpr ptrdiff_t FiredProjectile = Version == std::array{1, 7, 104, 0} ? 0x374 : 0;
 
 // Return from ConsoleFunc::SaveGame's call to 35727. Zero leaves all device 2 saves synchronous.
 inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 0} ? 0xC9 : 0;

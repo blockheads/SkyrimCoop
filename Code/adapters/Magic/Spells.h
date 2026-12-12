@@ -1,0 +1,62 @@
+#pragma once
+#include <Functions/Forms.h>
+#include <adapters/Combat/Fighting.h>
+#include <magic/MagicPort.h>
+
+namespace Coop::Native
+{
+class Spells final : public MagicPort
+{
+  public:
+    Spells(Fighting& aCombat, ActorCopies& aCopies, bool (*aCanAct)())
+        : m_combat(aCombat), m_copies(aCopies), m_canAct(aCanAct)
+    {
+    }
+    void Publish(std::shared_ptr<MagicCallbacks>, WorldId, bool, const SpellBook&) override;
+    void Clear(const MagicCallbacks&, bool) override;
+    void DetachJobs();
+    std::optional<AuraState> Observe(ActorLife) const override;
+    SpellResult Cast(const HandCast&) override;
+    bool Casting(const HandCast&) const override;
+    void Stop(const HandCast&) override;
+    SpellResult Launch(const SpellFlight&) override;
+    SpellResult Apply(const SpellLanding&) override;
+    SpellResult Flash(const EffectBurst&) override;
+    bool Present(const AuraState&, std::span<const uint32_t>) override;
+    void Dismiss(ActorLife) override;
+
+    void Free(ActorMagicCaster*) const;
+    bool Start(ActorMagicCaster*, MagicItem*) const;
+    void Interrupt(ActorMagicCaster*) const;
+    bool Guest() const;
+    bool Add(MagicTarget*, MagicTarget::AddTargetData&, Engine::SignatureOf<34526>*) const;
+    static void Adjust(ActiveEffect*, Actor*, MagicTarget*);
+    static bool Perk(Actor*, TESForm*, double*);
+    void Evaluate(ActiveEffect*, float, bool, Engine::SignatureOf<34062>*) const;
+    static bool Condition(const TESConditionItem*, ConditionCheckParams&, Engine::SignatureOf<29924>*);
+    void Visual(ActiveEffect*, bool, bool) const;
+    std::optional<bool> Has(MagicTarget*, MagicItem*, EffectSetting*, BGSKeyword*, MagicItem**) const;
+    BSPointerHandle<Projectile>* Fire(BSPointerHandle<Projectile>*, Projectile::LaunchData&, bool,
+                                      Engine::SignatureOf<44108>*) const;
+
+  private:
+    struct View
+    {
+        std::shared_ptr<MagicCallbacks> input;
+        WorkerView<Fighting::View>::Snapshot actors;
+        SpellBook copies;
+        bool guest{};
+    };
+    using Snapshot = WorkerView<View>::Snapshot;
+    [[nodiscard]] Snapshot Read() const;
+    [[nodiscard]] SpellSide Side(const View&, const Actor*) const;
+    static bool Personal(const EffectSetting*);
+    static bool Channel(MagicItem*);
+    Fighting& m_combat;
+    ActorCopies& m_copies;
+    bool (*m_canAct)();
+    WorkerView<View> m_jobs;
+    std::atomic<bool> m_active{};
+    std::shared_ptr<MagicCallbacks> m_input;
+};
+} // namespace Coop::Native

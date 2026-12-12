@@ -78,6 +78,7 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
         }))
         return;
     auto next = std::make_shared<View>();
+    next->world = aActors.world;
     next->input = std::move(aInput);
     next->opponents = aEnemies;
     for (const auto& row : m_rows)

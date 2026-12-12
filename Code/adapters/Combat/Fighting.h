@@ -1,5 +1,6 @@
 #pragma once
 #include <Functions/Actor.h>
+#include <Functions/Magic.h>
 #include <Functions/References.h>
 #include <WorkerView.h>
 #include <atomic>
@@ -57,7 +58,6 @@ class Fighting final : public CombatPort
     bool Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_t aFlags,
                 Engine::SignatureOf<37534>* apReal) const;
 
-  private:
     struct Body
     {
         ActorLife life;
@@ -72,6 +72,7 @@ class Fighting final : public CombatPort
     };
     struct View
     {
+        WorldId world;
         std::shared_ptr<CombatCallbacks> input;
         std::set<uint32_t> copies;
         Opponents opponents;
@@ -81,6 +82,14 @@ class Fighting final : public CombatPort
         [[nodiscard]] Reference Resolve(ActorLife aBody) const;
         [[nodiscard]] HitRoute Route(Actor* apHitter, Actor* apVictim, bool aReflection = false) const;
     };
+    [[nodiscard]] WorkerView<View>::Snapshot Actors() const
+    {
+        return Read();
+    }
+    bool Protected(Actor* apActor) const;
+    void Value(ActiveEffect*, Actor*, float, unsigned, Engine::SignatureOf<35086>*) const;
+
+  private:
     [[nodiscard]] bool Filter(Actor* apActor, void* apCollector) const;
     void Listen(bool aEnable);
     bool m_listening{};

@@ -1,5 +1,6 @@
 #include <Actor.h>
 #include <Combat/HitData.h>
+#include <Effects/ValueModifierEffect.h>
 #include <Events.h>
 #include <Forms/ActorValueInfo.h>
 #include <Functions/Core.h>
@@ -16,6 +17,8 @@ namespace Coop::Native
 {
 namespace
 {
+thread_local Actor* s_valueTarget{};
+
 // ProcessHit can queue itself. Only the invocation producing contact, damage
 // or stagger sends a strike. A nested hit gets its own frame.
 struct ImpactFrame
@@ -136,6 +139,23 @@ uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::Sign
     return result;
 }
 
+bool Fighting::Protected(Actor* apActor) const
+{
+    return m_protected(apActor);
+}
+
+void Fighting::Value(ActiveEffect* apEffect, Actor* apTarget, float aValue, unsigned aFlags,
+                     Engine::SignatureOf<35086>* apReal) const
+{
+    if (!Active())
+        return apReal(apEffect, apTarget, aValue, aFlags);
+    if (apTarget && aValue > 0 && m_copies.Mode(apTarget) != ActorMode::Local && HealsHealth(apEffect, aValue))
+        return;
+    // Already judged by AddTarget on this actor's game. Do not send a second strike.
+    const ScopedSet scope(s_valueTarget, apTarget);
+    apReal(apEffect, apTarget, aValue, aFlags);
+}
+
 bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw,
                       Engine::SignatureOf<37335>* apReal) const
 {
@@ -144,6 +164,8 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
         return apReal(apVictim, aDamage, apHitter, aRaw);
     if (m_protected(apVictim))
         return false;
+    if (apVictim && apVictim == s_valueTarget)
+        return m_copies.Mode(apVictim) == ActorMode::Local && apReal(apVictim, aDamage, apHitter, aRaw);
     const bool reflected = !s_impact && s_swing && s_swing == apVictim;
     const auto route = view->Route(apHitter, apVictim, reflected);
     if (route == HitRoute::Native)

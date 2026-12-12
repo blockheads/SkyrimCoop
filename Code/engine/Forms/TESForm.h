@@ -31,6 +31,7 @@ enum class FormType : uint8_t
     LeveledCharacter = 44,
     Key = 45,
     Alchemy = 46,
+    Projectile = 50, // BGSProjectile (PROJ)
     SoulGem = 52,
     LeveledItem = 53,
     Cell = 60,

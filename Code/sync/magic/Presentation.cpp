@@ -70,10 +70,9 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
         if (channel.binding == row->binding && aNow < channel.check)
             continue;
         channel.check = aNow + 250;
-        if (m_port->Casting(channel.cast) || m_port->Cast(channel.cast) == SpellResult::Applied)
-            channel.binding = row->binding;
-        else
-            channel.binding.reset();
+        channel.binding = row->binding;
+        if (!m_port->Casting(channel.cast) && m_port->Cast(channel.cast) == SpellResult::Refused)
+            channel.check = UINT64_MAX;
     }
     for (auto& [id, shown] : m_shown)
     {
