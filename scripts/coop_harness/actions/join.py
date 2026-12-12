@@ -44,7 +44,6 @@ from ..common import (
 from ..errors import TestFailure
 from ..game import between_visits, playing_as
 from ..comparisons import distance
-from ..utilities import log
 from ..objects import Watch
 
 
