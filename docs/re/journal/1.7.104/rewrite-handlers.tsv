@@ -39,3 +39,5 @@ time	op	id	rva	item
 2026-12-12T10:59:32Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Func1_56116"}
 2026-12-12T11:18:03Z	comment	13739	0x1bda21	{"addr":"0x1401bda21","comment":"Rewind nextID to an eligible released created form. 13740 can allocate it on the next call."}
 2026-12-12T11:18:03Z	comment	14627	0x1e5eb2	{"addr":"0x1401e5eb2","comment":"Pass removed ID in EDX to 13739 after cleaning the form table and change record."}
+2026-12-12T11:47:15Z	read	41302	0x77be80	{"name":"ProcessLists::UpdateLowActorsAI"}
+2026-12-12T11:47:15Z	comment	41302	0x77bf3c	{"addr":"0x14077bf3c","comment":"Advance the low actor index. Workers share the counter and stop at the list length or time budget."}

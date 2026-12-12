@@ -193,6 +193,31 @@ No adapter holding a lock across a callback appears in either direction. These a
 at different times. Revisit any simultaneous overlap, stall or new caller.
 See [copy retirement](../re/systems/copy-lifecycle.md) for the engine paths.
 
+#### Which profiles can be compared
+
+Discard frame times, callback timings (including `actor_timings`), hook rates and per-hook crash names
+on `feature/ownership` and its descendants between `132469cda` and the fix `906d9d1bc`. That includes
+the inn and market samples above. Every detour reported `const`, so even the lock hooks entered the
+recorder's shared spinlock. This changed timing and scheduling. The observed lock orders and byte
+counts remain evidence. The timing problem did not affect `dev`. See the
+[recorder investigation](../re/systems/breadcrumbs-cost.md).
+
+On Steam 1.7.104, run `054014-duo` at `906d9d1bc`, SHA-256
+`f80d108791ae347bcf9a8fe655b3ec3ba65c916ee6263a9cae90fcd2e4fcc8bc`, repeated the market check.
+All 28 common actors were represented at join. All 27 remaining were represented at 5, 10 and 15 s.
+All seven changed roots had different base templates. No clip remained pending at those three samples.
+
+Six seconds of `profile --stacks --seconds 6 --instance both --no-tracy` in `20261212-054052`:
+
+| Game | Median frame | 95th | 99th | Frames ≥100 ms | Recorded calls/s |
+|---|---:|---:|---:|---:|---:|
+| Host | 16.4 ms | 31.3 ms | 36.3 ms | 0 | 17,764 |
+| Guest | 18.0 ms | 31.7 ms | 35.1 ms | 0 | 107,679 |
+
+Both logs had five order inversions before ENet and two afterwards. The later engine paths were
+`17fa69 → 1047ff2` vs `104ad57 → 17e87d` or `104ad57 → 170bad`. Only the lock tracker appeared
+from the plugin. No simultaneous overlap was reported. A short capture cannot rule out a rare stall.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
