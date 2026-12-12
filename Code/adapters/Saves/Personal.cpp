@@ -247,10 +247,7 @@ std::optional<PersonalState> ReadPersonal(PlayerCharacter& aPlayer, const Person
     if (!counters)
         return {};
     state.counters = std::move(*counters);
-    const auto vampire = ReadVampire(aChecks, state.counters.contains(0xed06d) && state.counters.at(0xed06d) > 0);
-    if (!vampire)
-        return {};
-    state.vampire = *vampire;
+    state.vampire = ReadVampire(aChecks, state.counters.contains(0xed06d) && state.counters.at(0xed06d) > 0);
     const auto [left, right, voice] = HeldMagic(aPlayer);
     state.leftSpell = left;
     state.rightSpell = right;
@@ -315,8 +312,9 @@ bool RestoreFavorites(const PlayerCharacter& aPlayer, std::span<const Favorite> 
 
 bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState, const PersonalChecks& aChecks)
 {
-    if (!Available(aPlayer) || !RestoreCounters(aState.counters) || !RestoreVampire(aChecks, aState.vampire))
+    if (!Available(aPlayer) || !RestoreCounters(aState.counters))
         return false;
+    RestoreVampire(aChecks, aState.vampire);
     for (const auto& [type, bytes] : aState.globals)
         if (!FormState::LoadGlobal(type, bytes))
             return false;

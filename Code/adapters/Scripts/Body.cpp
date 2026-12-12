@@ -6,6 +6,7 @@
 #include <adapters/Saves/Personal.h>
 #include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <atomic>
 #include <cmath>
 #include <spdlog/spdlog.h>
 
@@ -13,6 +14,15 @@ namespace Coop::Native
 {
 namespace
 {
+std::atomic<uint64_t> s_skipped{};
+
+void SkipState(const char* apOperation)
+{
+    if (s_skipped.fetch_add(1, std::memory_order_relaxed) == 0)
+        spdlog::warn("Cannot {} personal script state. Continuing with the rest of the character. "
+                     "Further skips are counted.", apOperation);
+}
+
 struct BodyArguments final : BSScript::IFunctionArguments
 {
     explicit BodyArguments(BSScript::IVirtualMachine& aVm) : vm(aVm) {}
@@ -86,7 +96,8 @@ struct Vampire
         race = object->GetVariable("::CureRace_var");
         return std::isfinite(day) && status && status->type == BSScript::Variable::kInteger &&
                last && last->type == BSScript::Variable::kFloat && timer && timer->type == BSScript::Variable::kFloat &&
-               race && (race->type == BSScript::Variable::kEmpty || race->type >= BSScript::Variable::kMax);
+               race && (race->type == BSScript::Variable::kEmpty || race->type == BSScript::Variable::kObject ||
+                        (race->type > BSScript::Variable::kMax && (race->type & 1) == 0));
     }
 
     float day{};
@@ -95,9 +106,8 @@ struct Vampire
     BSScript::Object* object{};
     uint64_t handle{};
 };
-} // namespace
 
-std::optional<VampireState> ReadVampire(const PersonalChecks& aChecks, bool aExpected)
+std::optional<VampireState> CaptureVampire(const PersonalChecks& aChecks, bool aExpected)
 {
     Vampire quest;
     if (!quest.object && !aExpected)
@@ -110,7 +120,7 @@ std::optional<VampireState> ReadVampire(const PersonalChecks& aChecks, bool aExp
     return aChecks.hunger(quest.status->data.i, id, quest.day, quest.last->data.f);
 }
 
-bool RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState)
+bool ApplyVampire(const PersonalChecks& aChecks, const VampireState& aState)
 {
     Vampire quest;
     if (!quest.object)
@@ -136,6 +146,27 @@ bool RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState)
     // One registration per handle. Do not race two asynchronously dispatched unregister/register calls.
     return clock.interval > 0.f ? quest.Queue("RegisterForUpdateGameTime", false, clock.interval)
                                 : quest.Queue("UnregisterForUpdateGameTime");
+}
+
+} // namespace
+
+uint64_t SkippedBodyState()
+{
+    return s_skipped.load(std::memory_order_relaxed);
+}
+
+VampireState ReadVampire(const PersonalChecks& aChecks, bool aExpected)
+{
+    if (const auto state = CaptureVampire(aChecks, aExpected))
+        return *state;
+    SkipState("capture");
+    return {};
+}
+
+void RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState)
+{
+    if (!ApplyVampire(aChecks, aState))
+        SkipState("restore");
 }
 
 std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(std::string_view)) const

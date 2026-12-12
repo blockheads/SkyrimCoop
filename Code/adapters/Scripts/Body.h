@@ -1,12 +1,13 @@
 #pragma once
 #include <Values/CharacterSheet.h>
-#include <optional>
 
 namespace Coop::Native
 {
 struct PersonalChecks;
 
 // Called alongside the personal GLOB records, outside VM callbacks.
-[[nodiscard]] std::optional<VampireState> ReadVampire(const PersonalChecks& aChecks, bool aExpected);
-[[nodiscard]] bool RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState);
+// A missing or changed script never makes the rest of a character unavailable.
+[[nodiscard]] uint64_t SkippedBodyState();
+[[nodiscard]] VampireState ReadVampire(const PersonalChecks& aChecks, bool aExpected);
+void RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState);
 } // namespace Coop::Native
