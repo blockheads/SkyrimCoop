@@ -267,7 +267,7 @@ struct Fields
         return complete;
     }
 
-    bool Apply(const QuestScripts& aQuest, const PersonalQuest& aSaved, const PersonalChecks& aChecks) const
+    [[nodiscard]] bool Apply(const QuestScripts& aQuest, const PersonalQuest& aSaved, const PersonalChecks& aChecks) const
     {
         const auto values = aChecks.load(aSaved, state, day);
         if (!values)

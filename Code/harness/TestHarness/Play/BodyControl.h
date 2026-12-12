@@ -68,7 +68,7 @@ public:
 
     template <class Restore> bool Thaw(uint32_t aHandle, const Restore& aRestore)
     {
-        auto saved = m_saved.extract(aHandle);
+        const auto saved = m_saved.extract(aHandle);
         if (saved.empty())
             return false;
         aRestore(aHandle, saved.mapped());
@@ -85,7 +85,7 @@ public:
                 ++it;
                 continue;
             }
-            auto saved = m_saved.extract(it++);
+            const auto saved = m_saved.extract(it++);
             if (life == Life::Dead)
                 aRestore(saved.key(), saved.mapped());
         }

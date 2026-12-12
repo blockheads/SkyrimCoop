@@ -104,7 +104,11 @@ Attention ReadAttention(Actor& aActor, ActorRead aRead)
     POINTER_SKYRIMSE(float, normal, 370871);
     POINTER_SKYRIMSE(float, large, 370879);
     const auto* race = aActor.race;
-    const float range = race && race->size == TESRace::kSizeExtraLarge ? *large.Get() : *normal.Get();
+    const auto* distance = race && race->size == TESRace::kSizeExtraLarge ? large.Get() : normal.Get();
+    const auto* setting = disabled.Get();
+    if (!distance || !setting)
+        return read;
+    const float range = *distance;
     const auto& p = aActor.position;
     const auto& q = player->position;
     const auto* controller = middle ? middle->charController : nullptr;
@@ -112,7 +116,7 @@ Attention ReadAttention(Actor& aActor, ActorRead aRead)
     read.shut = HeadTrackRead::ShutBy({
         .Life = ActorState::LifeStateOf(aActor.actorState.flags1),
         .Dead = aActor.IsDead(),
-        .Disabled = static_cast<uint8_t>(disabled.Get()->data) != 0,
+        .Disabled = static_cast<uint8_t>(setting->data) != 0,
         .Knock = aActor.actorState.GetKnockState(),
         .SitSleep = aActor.actorState.GetSitSleepState(),
         .ProcessLevel = process->processLevel,
@@ -177,7 +181,7 @@ nlohmann::json Ragdoll(const Actor& aActor)
         ++inWorld;
         awake += body->IsActive();
         const auto& v = body->linearVelocity;
-        const auto speed = static_cast<float>(std::hypot(v[0], v[1], v[2])) * cHavokToGame;
+        const auto speed = std::hypot(v[0], v[1], v[2]) * cHavokToGame;
         fastest = std::max(fastest, speed);
     }
     return {{"bodies", bodies.size()}, {"in_world", inWorld}, {"awake", awake}, {"fastest", fastest}};

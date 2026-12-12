@@ -44,8 +44,8 @@ namespace Coop
 [[nodiscard]] bool MatchesLife(const Representation* apRow, ActorLife aBody);
 struct BuildRetry
 {
-    BuildStep step;
-    uint64_t due;
+    BuildStep step{};
+    uint64_t due{};
     std::size_t attempt{};
 };
 [[nodiscard]] std::optional<BuildRetry> RetryBuild(BuildStep aAttempted, BuildStep aNext, const ActorRecord& aRecord,

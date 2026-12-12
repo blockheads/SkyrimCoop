@@ -59,8 +59,8 @@ struct Grid
     float cell, west, north;
     int side;
 
-    float X(int aColumn) const { return west + (static_cast<float>(aColumn) + 0.5f) * cell; }
-    float Y(int aRow) const { return north - (static_cast<float>(aRow) + 0.5f) * cell; }
+    [[nodiscard]] float X(int aColumn) const { return west + (static_cast<float>(aColumn) + 0.5f) * cell; }
+    [[nodiscard]] float Y(int aRow) const { return north - (static_cast<float>(aRow) + 0.5f) * cell; }
 };
 void ReadNavmesh(Json& aResult, const Grid& aGrid, uint32_t aTarget);
 Json Terrain(std::string_view aCommand, const Json& aRequest);

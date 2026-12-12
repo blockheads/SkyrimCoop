@@ -84,7 +84,7 @@ struct Watched
         heading.Add({glm::degrees(aActor.rotation.z), 0, 0});
     }
 
-    Json Write() const
+    [[nodiscard]] Json Write() const
     {
         auto path = Json::array();
         for (const auto& step : race)

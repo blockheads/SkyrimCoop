@@ -41,7 +41,7 @@ struct HolderList
     {
     }
     const uint32_t handle;
-    std::atomic<bool> ready{};
+    std::atomic<bool> ready;
 };
 
 struct HolderMenu

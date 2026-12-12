@@ -121,7 +121,7 @@ struct Scan
     std::set<uint32_t> refs;
     Json result;
 
-    int Count() const { return grid.side * grid.side; }
+    [[nodiscard]] int Count() const { return grid.side * grid.side; }
 
     void Fail(const char* aReason)
     {

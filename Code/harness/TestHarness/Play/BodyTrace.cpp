@@ -28,7 +28,7 @@ struct Track
     uint64_t tick{};
     bool rest{};
 
-    Json Write() const
+    [[nodiscard]] Json Write() const
     {
         return {{"writer", static_cast<uint32_t>(writer)}, {"action", static_cast<uint64_t>(action)}, {"tick", tick}, {"rest", rest}};
     }
@@ -59,7 +59,7 @@ struct Frame
     std::optional<Coop::Grip> grip;
     std::optional<uint64_t> playback;
 
-    Json Write() const;
+    [[nodiscard]] Json Write() const;
 };
 
 std::set<uint32_t> s_watched;

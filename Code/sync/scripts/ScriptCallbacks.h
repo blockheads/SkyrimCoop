@@ -87,7 +87,7 @@ class ScriptCallbacks
     ShapeChange m_shift;
     const std::set<uint32_t> m_bodyQuests; // From local records only, fixed for the life of the world.
     std::array<std::atomic<uint64_t>, kBodyDropNames.size()> m_dropped{};
-    std::atomic<uint32_t> m_warnings{};
+    std::atomic<uint32_t> m_warnings;
     std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;
@@ -96,7 +96,7 @@ class ScriptCallbacks
     {
         WaitingStack stack;
         ActorLife player;
-        uint32_t form;
+        uint32_t form{};
     };
     std::map<uint64_t, ReturnedMarker> m_returned;
     std::map<uint64_t, WaitingStack> m_placing;

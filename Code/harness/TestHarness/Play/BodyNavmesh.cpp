@@ -1,4 +1,5 @@
 #include <AI/Movement/Pathing.h>
+#include <NoCopyMove.h>
 #include <Functions/AI.h>
 #include <Functions/Core.h>
 #include <PlayerCharacter.h>
@@ -18,6 +19,7 @@ struct AnyTriangle final : FindTriangleForLocationFilter
 // Keep the pathing cell held until the last triangle read. See docs/re/systems/pathing.md.
 struct Location
 {
+    NO_COPY_MOVE(Location);
     BSPathingLocation value{};
     uint32_t mesh{};
 
@@ -85,7 +87,7 @@ struct Pieces
 // At each cell centre keep the covering triangle nearest the requested height.
 Json Raster(const Grid& aGrid, const BSNavmesh& aMesh, const Pieces& aPieces)
 {
-    const size_t count = static_cast<size_t>(aGrid.side * aGrid.side);
+    const size_t count = static_cast<size_t>(aGrid.side) * static_cast<size_t>(aGrid.side);
     std::vector<int> piece(count, -1);
     std::vector<float> z(count);
     const auto index = [&](float aDistance) {
@@ -114,7 +116,7 @@ Json Raster(const Grid& aGrid, const BSNavmesh& aMesh, const Pieces& aPieces)
                 const float v = ((c.y - a.y) * x + (a.x - c.x) * y) / det;
                 if (u < 0 || v < 0 || u + v > 1)
                     continue;
-                const auto cell = static_cast<size_t>(row * aGrid.side + col);
+                const auto cell = static_cast<size_t>(row) * static_cast<size_t>(aGrid.side) + static_cast<size_t>(col);
                 const float height = a.z * u + b.z * v + c.z * (1.f - u - v);
                 if (piece[cell] < 0 || std::abs(height - aGrid.at[2]) < std::abs(z[cell] - aGrid.at[2]))
                 {
@@ -187,7 +189,7 @@ void ReadNavmesh(Json& aResult, const Grid& aGrid, uint32_t aTarget)
         return;
     Pieces pieces{std::vector<int>(mesh->triangles.size, -1)};
     const auto label = [&](const NiPoint3& aPoint) {
-        Location at(system, player, aPoint);
+        const Location at(system, player, aPoint);
         return at.mesh == spot.mesh ? pieces.Visit(*mesh, spot.mesh, at.value.triangle) : -1;
     };
     const int mine = label(player.position), theirs = target ? label(target->position) : -1;

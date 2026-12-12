@@ -40,7 +40,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     std::atomic<std::shared_ptr<QuestInput>> quests;
     Posted<FollowerEvent> followerEvents;
     Posted<std::pair<ActorLife, ActorLife>> followerPresses;
-    std::atomic<LootWorld> loot{};
+    std::atomic<LootWorld> loot;
     void PrepareLoad();
     void OpenHolder(HolderInput aOpen);
     [[nodiscard]] bool CanTransfer(uint32_t aHandle) const;
