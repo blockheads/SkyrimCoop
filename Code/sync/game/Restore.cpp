@@ -48,6 +48,61 @@ void Game::Host::RestoreBody(const Visitor& aVisitor)
         graphs.Restore(*role, *aVisitor.body.graph);
 }
 
+void Game::LeaveWorld(WorldId aNext, const std::map<PlayerId, Visitor>& aRoster)
+{
+    // Deliver only the transition on the old connection. New packets wait for the new-world acknowledgement.
+    static_cast<void>(m_live->session.Outgoing());
+    HostOutput previous(m_live->session);
+    for (const auto& [player, visitor] : m_live->host->visits.visitors)
+        previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, EntryPhase::Failed}));
+    for (const auto& [player, visitor] : aRoster)
+        if (player != m_hostId)
+            previous.SendTo(player, MessageFrom<NotifyReload>({aNext, visitor.selected.body}));
+    m_load.Depart(m_live->session);
+}
+
+bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded)
+{
+    if (!m_live->host || !m_ports.saves || !m_load.CanEnter(aNext))
+        return false;
+    auto& previous = *m_live->host;
+    CharacterRoster guests;
+    for (const auto player : previous.inventory.JoinOrder())
+        if (player != m_hostId)
+            guests.emplace(player, previous.Current(player));
+    auto following = FollowHost(apLoaded, aLocal, guests, static_cast<StoryId>(aNext));
+    if (!following)
+        return false;
+
+    std::map<PlayerId, Visitor> roster;
+    for (auto& [player, selected] : *following)
+        roster[player].selected = std::move(selected);
+    LeaveWorld(aNext, roster);
+    Replace(aNext, aLocal.body);
+    if (!OpenHost(aLocal, apLoaded))
+        return false;
+    m_live->session.SetPlaying(true);
+    if (roster.empty())
+        return true;
+
+    // The file chosen by the host may have no co-save at all. Capture the running world
+    // once after the load, with the same projection and readiness checks as a normal join.
+    auto& visits = m_live->host->visits;
+    const SaveKey key{World(), HostOutput(m_live->session).NewAction()};
+    visits.capture = Capture{key, m_now};
+    for (auto& [player, visitor] : roster)
+    {
+        if (!m_live->session.Reserve(player))
+            return false;
+        visitor.status = {key, EntryPhase::Waiting};
+        visitor.since = m_now;
+        visitor.awaitingWorld = true;
+        visits.capture->guests.try_emplace(player);
+        visits.visitors.emplace(player, std::move(visitor));
+    }
+    return true;
+}
+
 void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
 {
     const auto& saved = aJob.records;
@@ -73,15 +128,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
         retained[selected.id] = returning.selected;
     }
 
-    // Deliver only the transition on the old connection. New packets wait for the new-world acknowledgement.
-    static_cast<void>(m_live->session.Outgoing());
-    HostOutput previous(m_live->session);
-    for (const auto& [player, visitor] : aPrevious.visits.visitors)
-        previous.Reject(player, MessageFrom<NotifyEntry>({visitor.status.key, EntryPhase::Failed}));
-    for (const auto& [player, visitor] : roster)
-        if (player != m_hostId)
-            previous.SendTo(player, MessageFrom<NotifyReload>({aJob.destination, visitor.selected.body}));
-    m_load.Depart(m_live->session);
+    LeaveWorld(aJob.destination, roster);
 
     const auto& local = roster.at(m_hostId);
     Replace(aJob.destination, local.selected.body);

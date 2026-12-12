@@ -19,10 +19,10 @@ struct Visitor
 struct Capture
 {
     SaveKey key;
-    PlayerId recipient{};
     uint64_t since{};
     std::string records;
-    std::optional<WorldSave> projection;
+    // One fresh ESS, with a private projection for each guest following that save.
+    std::map<PlayerId, WorldSave> guests;
 };
 
 struct Visits
@@ -35,6 +35,8 @@ struct Visits
     [[nodiscard]] Visitor* Reply(PlayerId aPlayer, const EntryStatus& aReply);
     void Ready(PlayerId aPlayer, Visitor& aVisitor);
     void Reject(PlayerId aPlayer, EntryPhase aReason);
+    void Cancel(PlayerId aPlayer);
+    void Abort(SaveResult aResult, EntryPhase aReason);
     void PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow);
     void Transfer(uint64_t aNow);
 

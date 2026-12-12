@@ -25,6 +25,7 @@ WorldSave Game::Host::Snapshot(SaveKey aKey) const
     WorldSave records;
     records.key = aKey;
     records.story = visits.story;
+    records.player = visits.playing.at(session.Local()).character;
     records.rewards = visits.rewards;
     for (const auto& [id, character] : visits.offline)
         records.characters.push_back(character);
@@ -71,6 +72,20 @@ bool Game::Grant(Gift aGift)
     return true;
 }
 
+std::optional<WorldSave> Game::SavePoint()
+{
+    if (Paused() || !m_live->host)
+        return {};
+    auto& host = *m_live->host;
+    if (!host.visits.playing.contains(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) ||
+        !m_live->inventory.Settled(loop))
+        return {};
+    auto records = host.Snapshot({World(), HostOutput(m_live->session).NewAction()});
+    if (!ValidSave(records))
+        return {};
+    return records;
+}
+
 SaveResult Game::Saving() const
 {
     return m_live->host ? m_live->host->visits.saving : SaveResult::Refused;
@@ -84,7 +99,7 @@ bool Game::Save()
     if (visits.capture || !visits.playing.contains(m_hostId))
         return false;
     const SaveKey key{World(), HostOutput(m_live->session).NewAction()};
-    visits.capture = Capture{key, {}, m_now};
+    visits.capture = Capture{key, m_now};
     visits.saving = SaveResult::Waiting;
     return true;
 }
@@ -103,8 +118,7 @@ void Game::CaptureSave(Host& aHost)
         visits.saving = SaveResult::Busy;
         return;
     case SaveStep::Expire:
-        visits.saving = SaveResult::TimedOut;
-        return visits.Reject(batch->recipient, EntryPhase::TimedOut);
+        return visits.Abort(SaveResult::TimedOut, EntryPhase::TimedOut);
     case SaveStep::Capture:
         break;
     }
@@ -112,30 +126,21 @@ void Game::CaptureSave(Host& aHost)
     const auto key = batch->key;
     const auto records = aHost.Snapshot(key);
     if (!ValidSave(records))
+        return visits.Abort(SaveResult::Failed, EntryPhase::Failed);
+    for (auto& [player, projection] : batch->guests)
     {
-        visits.saving = SaveResult::Failed;
-        return visits.Reject(batch->recipient, EntryPhase::Failed);
-    }
-    if (batch->recipient != PlayerId{})
-    {
-        auto& visitor = visits.visitors.at(batch->recipient);
+        auto& visitor = visits.visitors.at(player);
         auto bag = ArrivalBag(std::move(visitor.selected.bag), aHost.inventory.Contents(m_hostId),
                               visits.offline.contains(visitor.selected.id));
         if (!bag)
-        {
-            visits.saving = SaveResult::Failed;
-            return visits.Reject(batch->recipient, EntryPhase::Failed);
-        }
+            return visits.Abort(SaveResult::Failed, EntryPhase::Failed);
         visitor.selected.bag = std::move(*bag);
-        batch->projection = ForGuest(records, visitor.selected, key);
-        m_live->session.Retain(batch->recipient);
+        projection = ForGuest(records, visitor.selected, visitor.status.key);
+        m_live->session.Retain(player);
     }
     batch->records = WriteRecords(records);
     visits.saving = SaveResult::Writing;
     if (!m_ports.saves->Save(key, batch->records) && batch && batch->key == key)
-    {
-        visits.saving = SaveResult::Refused;
-        visits.Reject(batch->recipient, EntryPhase::Refused);
-    }
+        visits.Abort(SaveResult::Refused, EntryPhase::Refused);
 }
 } // namespace Coop

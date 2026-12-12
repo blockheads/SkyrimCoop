@@ -105,11 +105,7 @@ void Game::Leave(PlayerId aPlayer)
         visits.offline[current.id] = std::move(current);
         visits.playing.erase(aPlayer);
     }
-    if (visits.capture && visits.capture->recipient == aPlayer)
-    {
-        visits.capture.reset();
-        visits.saving = SaveResult::Failed;
-    }
+    visits.Cancel(aPlayer);
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);

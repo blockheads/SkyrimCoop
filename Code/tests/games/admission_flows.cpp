@@ -147,3 +147,53 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
     CHECK(writer.saves == 0);
     CHECK_FALSE(host.HasGuests());
 }
+
+TEST_CASE_METHOD(AdmissionGames, "An ordinary host load takes one new snapshot and retains the connected guest",
+                 "[transport][join][load][req:features/session:R3]")
+{
+    Connect();
+    for (int frame = 0; frame < 1000 && !guest.InParty(); ++frame)
+        Step();
+    REQUIRE(guest.InParty());
+    constexpr PlayerId owner{1}, friendId{2};
+    auto& game = *host.Playing();
+    auto saved = game.SavePoint();
+    REQUIRE(saved);
+    REQUIRE(saved->player == hostId);
+    auto current = game.PlayingCharacter(friendId);
+    REQUIRE(current);
+    auto changed = *current->sheet;
+    changed.level += 2;
+    guest.Playing()->ReportCharacter(guestId, current->body, changed);
+    for (int frame = 0; frame < 20; ++frame)
+        Step();
+    REQUIRE(game.PlayingCharacter(friendId)->sheet == changed);
+
+    const auto hostPlayer = game.PlayingCharacter(owner);
+    REQUIRE(hostPlayer);
+    const auto existing = GENERATE(true, false);
+    const int saves = writer.saves;
+    const int loads = reader.loads;
+    const auto newWorld = WorldId{9774};
+    REQUIRE(game.ResumeHost(newWorld, *hostPlayer, existing ? &*saved : nullptr));
+    for (int frame = 0; frame < 1000 && (reader.loads == loads || !guest.InParty()); ++frame)
+        Step();
+    INFO(guest.Problem());
+    CAPTURE(writer.saves, reader.loads, host.HasGuests(), static_cast<int>(game.Saving()));
+    REQUIRE(guest.Playing());
+    CAPTURE(static_cast<int>(guest.Playing()->Entry().phase), static_cast<int>(guest.Playing()->Loading()));
+    REQUIRE(guest.InParty());
+    CHECK(guest.Playing()->World() == newWorld);
+    REQUIRE(reader.sheet);
+    CHECK(reader.sheet->level == (existing ? carried.sheet->level : changed.level));
+    CHECK(game.Story() == (existing ? saved->story : static_cast<StoryId>(newWorld)));
+    CHECK(writer.loads == 0);
+    CHECK(writer.saves == saves + 1);
+    CHECK(reader.loads == loads + 1);
+    auto image = ReadRecords(reader.loaded);
+    REQUIRE(image);
+    CHECK(image->player == guestId);
+    REQUIRE(image->characters.size() == 1);
+    CHECK(image->characters.front().id == guestId);
+    CHECK(host.HasGuests());
+}

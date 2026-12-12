@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <join/Visits.h>
 #include <join/rules/Arrival.h>
+#include <utility>
 
 namespace Coop
 {
@@ -58,7 +59,8 @@ bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)
         !m_session.Reserve(aPlayer))
         return false;
     const SaveKey key{m_session.World(), m_out.NewAction()};
-    capture = Capture{key, aPlayer, aNow};
+    capture = Capture{key, aNow};
+    capture->guests.try_emplace(aPlayer);
     saving = SaveResult::Waiting;
     auto& visitor = visitors[aPlayer];
     visitor = {{key, EntryPhase::Waiting}, std::move(aSelected), aNow};
@@ -66,10 +68,28 @@ bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)
     return true;
 }
 
+void Visits::Cancel(PlayerId aPlayer)
+{
+    if (capture && capture->guests.erase(aPlayer) && capture->guests.empty())
+    {
+        capture.reset();
+        saving = SaveResult::Failed;
+    }
+}
+
+void Visits::Abort(SaveResult aResult, EntryPhase aReason)
+{
+    auto batch = std::exchange(capture, {});
+    saving = aResult;
+    if (!batch)
+        return;
+    for (const auto& [player, _] : batch->guests)
+        Reject(player, aReason);
+}
+
 void Visits::Reject(PlayerId aPlayer, EntryPhase aReason)
 {
-    if (capture && capture->recipient == aPlayer)
-        capture.reset();
+    Cancel(aPlayer);
     const auto visitor = visitors.extract(aPlayer);
     if (visitor.empty())
         return;
@@ -109,31 +129,25 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
     {
         if (!batch || saving != SaveResult::Writing || result.key != batch->key)
             continue;
-        const auto player = batch->recipient;
         if (!result.files)
-        {
-            saving = SaveResult::Failed;
-            return Reject(player, EntryPhase::Failed);
-        }
+            return Abort(SaveResult::Failed, EntryPhase::Failed);
         if (!MatchesPickup(batch->key, result, batch->records))
             continue;
-        if (batch->projection)
-        {
-            auto image = PrepareImage(*result.files, *batch->projection);
-            if (!image)
-            {
-                saving = SaveResult::Failed;
-                return Reject(player, EntryPhase::Failed);
-            }
-            visitors.at(player).stream = std::move(*image);
-        }
+        auto completed = std::move(batch->guests);
         batch.reset();
         saving = SaveResult::Saved;
+        for (const auto& [player, projection] : completed)
+        {
+            if (auto image = PrepareImage(*result.files, projection))
+                visitors.at(player).stream = std::move(*image);
+            else
+            {
+                saving = SaveResult::Failed;
+                Reject(player, EntryPhase::Failed);
+            }
+        }
     }
     if (batch && Expired(batch->since, aNow))
-    {
-        saving = SaveResult::TimedOut;
-        Reject(batch->recipient, EntryPhase::TimedOut);
-    }
+        Abort(SaveResult::TimedOut, EntryPhase::TimedOut);
 }
 } // namespace Coop

@@ -165,3 +165,37 @@ TEST_CASE("A destination may replace only its own account's sheet and rejects in
     }
     CHECK_FALSE(ValidCharacter(current));
 }
+
+TEST_CASE("Following a loaded host preserves the connected body and reads only the right account", "[join][load]")
+{
+    const PlayerId peer{2};
+    const Character local{
+        CharacterId{10}, {SubjectId{5}, LifeId{7}}, {}, {}, 0, true, 100, CharacterSheet{.name = "A", .base = "a"}};
+    const Character guest{
+        CharacterId{11}, {SubjectId{6}, LifeId{2}}, {}, {}, 0, true, 101, CharacterSheet{.name = "B", .base = "b"}};
+    const CharacterRoster party{{peer, guest}};
+    WorldSave saved;
+    saved.key = {WorldId{5}, ActionId{8}};
+    saved.story = StoryId{9};
+    saved.player = local.id;
+    saved.rewards = {{kGold, 10}};
+    saved.characters = {local};
+    auto carried = FollowHost(&saved, local, party, StoryId{20});
+    REQUIRE(carried);
+    CHECK(carried->at(peer).bag.empty());
+    CHECK(carried->at(peer).receivedThrough == 1);
+    saved.characters.push_back(guest);
+    auto& earlier = saved.characters.back();
+    earlier.body = {SubjectId{33}, LifeId{8}};
+    earlier.bag[StackKey{kGold}] = 5;
+    auto restored = FollowHost(&saved, local, party, StoryId{20});
+    REQUIRE(restored);
+    CHECK(restored->at(peer).body == guest.body);
+    CHECK(restored->at(peer).bag.at(StackKey{kGold}) == 15);
+    earlier.account = 999;
+    CHECK_FALSE(FollowHost(&saved, local, party, StoryId{20}));
+    saved.player = guest.id;
+    CHECK_FALSE(FollowHost(&saved, local, {}, StoryId{20}));
+    saved.player = CharacterId{555};
+    CHECK_FALSE(ValidSave(saved));
+}

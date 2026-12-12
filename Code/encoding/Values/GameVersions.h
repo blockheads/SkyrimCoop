@@ -1,6 +1,5 @@
 #pragma once
 
-
 #include <cstdint>
 
 // The Skyrim runtime and SKSE a game runs, packed as SKSE packs them (major << 24 | minor << 16 |
@@ -11,10 +10,13 @@ struct GameVersions
     uint32_t Skse{};
 
     bool operator==(const GameVersions&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Runtime, Skse); }
+    template <class TArchive> void Fields(TArchive& aArchive) noexcept
+    {
+        aArchive(Runtime, Skse);
+    }
 };
 
 namespace Coop
 {
-inline constexpr uint32_t kProtocol = 13;
+inline constexpr uint32_t kProtocol = 14;
 } // namespace Coop

@@ -83,10 +83,11 @@ struct SavedInventory
 // The co-op section of the co-save. Only the selected character travels with a guest's image.
 struct WorldSave
 {
-    static constexpr uint32_t kVersion = 7;
+    static constexpr uint32_t kVersion = 8;
     uint32_t version{kVersion};
     SaveKey key;
     StoryId story{};
+    CharacterId player{}; // The character at this keyboard, independent of connection and roster order.
     std::vector<Gift> rewards;
     std::vector<Character> characters;
     SavedInventory inventory;
@@ -99,8 +100,8 @@ struct WorldSave
         if constexpr (T::kReading)
             if (version != kVersion)
                 return;
-        a(key, story, Wire::List(rewards, 1000000), Wire::List(characters, 65536), inventory, Wire::List(actors, 65536),
-          Wire::List(motion, 65536), Wire::List(graphs, 65536));
+        a(key, story, player, Wire::List(rewards, 1000000), Wire::List(characters, 65536), inventory,
+          Wire::List(actors, 65536), Wire::List(motion, 65536), Wire::List(graphs, 65536));
     }
     bool operator==(const WorldSave&) const = default;
 };

@@ -34,6 +34,31 @@ std::optional<CharacterRoster> ResolveRoster(const WorldSave& aSave, const Chara
     return roster;
 }
 
+std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Character& aLocal,
+                                          const CharacterRoster& aGuests, StoryId aFallback)
+{
+    if (!ValidCharacter(aLocal) || !aLocal.account || aFallback == StoryId{})
+        return {};
+    if (apRecords && (!ValidSave(*apRecords) || (apRecords->player != CharacterId{} && apRecords->player != aLocal.id)))
+        return {};
+    const auto story = apRecords ? apRecords->story : aFallback;
+    const auto rewards = apRecords ? std::span<const Gift>(apRecords->rewards) : std::span<const Gift>{};
+    CharacterRoster roster;
+    std::set<SubjectId> used{aLocal.body.actor};
+    for (const auto& [player, current] : aGuests)
+    {
+        if (current.id == aLocal.id || !used.insert(current.body.actor).second)
+            return {};
+        auto selected = ResolveCharacter(current, apRecords ? SavedCharacter(*apRecords, current.id) : nullptr, story,
+                                         rewards, CharacterSource::Carried);
+        if (!selected)
+            return {};
+        selected->body = current.body;
+        roster.emplace(player, std::move(*selected));
+    }
+    return roster;
+}
+
 RestoredBody PlaceOnLoad(const WorldSave& aSave, const Character& aSelected, const ActorRecord* apBefore,
                          const Character& aHost)
 {

@@ -168,3 +168,50 @@ TEST_CASE_METHOD(SaveGames, "Sheet reports require the authenticated player, cha
     Frame();
     CHECK(host.PlayingCharacter(ben) == current);
 }
+
+TEST_CASE("A friend leaving during a shared reload cannot cancel another friend's image",
+          "[records][join][load][req:features/session:R3][req:features/session:R4]")
+{
+    FakeInventory bag, other;
+    FakeCopies actors, copies;
+    FakeSave writing{bag, actors}, reading{other, copies};
+    Game host(world, ana, ana, first, {.inventory = bag, .saves = &writing});
+    Game guest(world, ben, ana, second, {.inventory = other, .saves = &reading});
+    const Character local{hostId, first, {{goldStack, 55}}, StoryId{34}, 0, true, 101, PlayerSheet("Home")};
+    bag.bag = local.bag;
+    REQUIRE(host.OpenHost(local, nullptr));
+    REQUIRE(host.Join(ben, {second}, {{goldStack, 12}}, guestId));
+    REQUIRE(host.Join(cy, {third}, {{goldStack, 24}}, CharacterId{803}));
+    auto saved = host.SavePoint();
+    REQUIRE(saved);
+    const auto when = GENERATE(0, 1, 2);
+    REQUIRE(host.ResumeHost(nextWorld, local, &*saved));
+    if (when == 0)
+        host.Leave(cy);
+    host.BetweenFrames();
+    REQUIRE(writing.saves == 1);
+    if (when == 1)
+        host.Leave(cy);
+    host.Files({writing.key, writing.saved});
+    for (int frame = 0; frame < 80; ++frame)
+    {
+        for (auto& packet : host.Outgoing())
+            if (packet.destination == ben)
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+        guest.Update();
+        guest.BetweenFrames();
+        for (auto& packet : guest.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        host.Update();
+        host.BetweenFrames();
+    }
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(writing.saves == 1);
+    REQUIRE(reading.loads == 1);
+    auto records = ReadRecords(reading.loaded);
+    REQUIRE(records);
+    CHECK(records->player == guestId);
+    REQUIRE(records->characters.size() == 1);
+    CHECK(records->characters.front().bag.at(goldStack) == 12);
+    CHECK(other.bag.at(goldStack) == 12);
+}

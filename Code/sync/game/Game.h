@@ -72,6 +72,9 @@ class Game
     [[nodiscard]] std::optional<Character> Preview(const Character& aCharacter) const;
     [[nodiscard]] bool Enter(PlayerId aPlayer, const Character& aCharacter);
     [[nodiscard]] bool Grant(Gift aGift);
+    // Ordinary saves use Skyrim's own file request. Keep the record at the same serial boundary.
+    [[nodiscard]] std::optional<WorldSave> SavePoint();
+    [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
     [[nodiscard]] bool Save();
     [[nodiscard]] bool Load(WorldId aNext, NativeSave aFiles);
     void Files(FilePickup aPickup)
@@ -187,6 +190,7 @@ class Game
         return m_load.Paused();
     }
     void CaptureSave(Host& aHost);
+    void LeaveWorld(WorldId aNext, const std::map<PlayerId, Visitor>& aRoster);
     void ReplaceHost(Host& aPrevious, const LoadJob& aJob);
     void Install(const WorldSave& aRecords);
     void Reload(const Coop::Reload& aReload);

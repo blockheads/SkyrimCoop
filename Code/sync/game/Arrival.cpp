@@ -35,6 +35,7 @@ bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
     // Skyrim already applied the host's inventory, equipment and all rewards in this save.
     if (!Join(m_hostId, {aCharacter.body, aCharacter.alive}, aCharacter.bag, aCharacter.id, BagSource::AlreadyLoaded))
         return false;
+    m_live->inventory.ResumeLocal(aCharacter.bag, aCharacter.bag);
     auto& visits = m_live->host->visits;
     if (apRecords)
     {

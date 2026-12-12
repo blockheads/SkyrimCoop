@@ -122,6 +122,8 @@ bool ValidSave(const WorldSave& aSave)
         if (!ValidCharacter(character) || character.receivedThrough > aSave.rewards.size() ||
             !ids.insert(character.id).second)
             return false;
+    if (aSave.player != CharacterId{} && !ids.contains(aSave.player))
+        return false;
     return std::ranges::all_of(aSave.rewards, [](const Gift& aGift) { return RewardCount(0, aGift).has_value(); });
 }
 
@@ -130,6 +132,7 @@ WorldSave ForGuest(const WorldSave& aWorld, const Character& aCharacter, SaveKey
     WorldSave result;
     result.key = aKey;
     result.story = aWorld.story;
+    result.player = aCharacter.id;
     result.characters.push_back(aCharacter);
     result.characters.back().receivedThrough = 0;
     result.inventory.objects = aWorld.inventory.objects;
