@@ -472,6 +472,12 @@ void ConnectHooks()
          .combat = &SuppressLocalAction,
          .regenerate = &SuppressRegeneration,
          .value = &ValueChanged,
+         .resurrect = [](Actor* apActor, bool aReset, void (*apReal)(Actor*, bool)) {
+             if (CanAct())
+                 s_actors.Resurrect(apActor, aReset, apReal);
+             else
+                 apReal(apActor, aReset);
+         },
          .update = &UpdateCopy,
          .package = &ChoosePackage,
          .move = [](Actor* apActor,
