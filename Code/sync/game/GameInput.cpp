@@ -13,6 +13,9 @@ void GameInput::PublishLife(const Game& aGame)
 
 void GameInput::Deliver(Game& aGame, bool aReady)
 {
+    const auto world = aReady ? aGame.Objects().Inputs() : nullptr;
+    if (objects.load() != world)
+        objects.store(world);
     const auto current = aReady ? aGame.Rides().Inputs() : nullptr;
     if (rides.load() != current)
         rides.store(current);
@@ -32,7 +35,10 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     {
         aGame.Items().Appeared(aGame.World(), object);
         if (object <= SubjectId{UINT32_MAX})
+        {
             aGame.Holders().Changed(static_cast<uint32_t>(object));
+            aGame.Objects().Appeared(static_cast<uint32_t>(object));
+        }
     }
     for (const auto form : holderChanges.Drain())
         aGame.Holders().Changed(form);

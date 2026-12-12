@@ -31,6 +31,8 @@
 #include <tools/PartyTools.h>
 #include <travel/HostTravel.h>
 #include <travel/Travel.h>
+#include <world/HostObjects.h>
+#include <world/WorldObjects.h>
 
 namespace Coop
 {
@@ -52,6 +54,7 @@ struct GamePorts
     DialoguePort* dialogue{};
     DeathPort* death{};
     BodyPort* physics{};
+    WorldPort* objects{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -93,6 +96,10 @@ class Game
     [[nodiscard]] Motion& Movement()
     {
         return m_live->motion;
+    }
+    [[nodiscard]] WorldObjects& Objects()
+    {
+        return m_live->objects;
     }
     [[nodiscard]] Travel& Trips()
     {
@@ -230,7 +237,7 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders, BodyPort* apPhysics)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld())
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld()), objects(aSession)
         {
         }
         Session& session;
@@ -250,6 +257,7 @@ class Game
         HostTravel travel;
         HostDialogue dialogue;
         HostBodies physics;
+        HostObjects objects;
         [[nodiscard]] BodyWorld PhysicsWorld();
         [[nodiscard]] bool Wiped() const
         {
@@ -299,6 +307,7 @@ class Game
         Coop::Holders holders;
         Combat combat;
         Travel travel;
+        WorldObjects objects;
         Dialogue dialogue;
         Deaths deaths;
         Bodies physics;

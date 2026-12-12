@@ -20,7 +20,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics)
+      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders, aPorts.physics).tools.RestoreDifficulty(loop, aDifficulty);
@@ -28,7 +28,8 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
 
 bool Game::Live::Settled() const
 {
-    return inventory.Settled(loop) && kills.Settled() && (!host || (host->pairs.Settled() && host->holders.Settled()));
+    return inventory.Settled(loop) && kills.Settled() &&
+           (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled()));
 }
 
 void Game::Live::EndActivities(bool aReplaced)
@@ -73,6 +74,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
         tools.Snapshot(loop, aPlayer, member, current.alive, actors.Record(current.body.actor));
     }
     time.Join(loop, aPlayer);
+    objects.Join(loop, aPlayer, player.body);
     motion.WriteSnapshot(aPlayer);
     physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
@@ -124,7 +126,10 @@ void Game::SetPlayer(PlayerId aPlayer, Taker aTaker)
     host.inventory.SetPlayer(loop, aPlayer, aTaker);
     host.tools.Life(loop, aPlayer, aTaker.body, aTaker.alive);
     if (change->retired)
+    {
         host.Retire(*change->retired);
+        host.objects.Join(loop, aPlayer, aTaker.body);
+    }
     if (change->stopped)
     {
         host.combat.Gone(*change->stopped);
@@ -196,6 +201,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.inventory.Complete(loop, HostItems());
         live.motion.SendSamples(loop);
         live.copies.Update(loop);
+        live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);
         live.combat.Update(loop, live.copies.View(loop), aNow);
         if (live.host)
@@ -261,6 +267,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->RideNotice(aNotice);
     m_live->kills.OnNotice(loop, aNotice);
     m_live->combat.OnNotice(loop, aNotice);
+    m_live->objects.OnNotice(loop, aNotice, m_now);
     TravelNotice(aNotice);
 }
 
@@ -358,6 +365,12 @@ void Game::BetweenFrames()
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
         m_live->animation.BetweenFrames(loop, paired);
+        if (m_ports.objects && m_live->session.AcceptingInput())
+        {
+            if (m_live->host)
+                m_live->host->objects.BetweenFrames(loop, *m_ports.objects, m_now);
+            m_live->objects.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
+        }
         m_live->PhysicsBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);
         if (m_live->host)

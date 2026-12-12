@@ -34,6 +34,7 @@ target("UnitTests")
     add_includedirs("..")
     add_files("../unit/travel/travel_tests.cpp")
     add_files("../unit/death/recovery_tests.cpp", "../unit/death/critical_stage_tests.cpp")
+    add_files("../unit/world/physical_object_tests.cpp")
     add_packages("catch2")
 target_end()
 

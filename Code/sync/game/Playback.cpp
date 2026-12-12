@@ -5,6 +5,7 @@
 #include <Messages/DeathMessages.h>
 #include <Messages/FightMessages.h>
 #include <Messages/HolderMessages.h>
+#include <Messages/ObjectMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
 #include <Messages/TravelMessages.h>
@@ -28,6 +29,7 @@ void Game::Host::Retire(ActorLife aBody)
     motion.Retire(aBody);
     graphs.Retire(aBody);
     holders.Retire(loop, aBody);
+    objects.Retire(loop, aBody);
 }
 
 void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow)
@@ -46,6 +48,10 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return Fall(aSender, *fall);
     if (const auto* trip = MessageAs<PartyTravelRequest>(aRequest))
         return OnTravel(aSender, *trip, aNow);
+    if (const auto* use = MessageAs<RequestObjectUse>(aRequest))
+        return objects.Request(loop, aSender, Facts(use->player.actor), *use);
+    if (const auto* touch = MessageAs<RequestTrapTouch>(aRequest))
+        return objects.Contact(loop, aSender, Facts(touch->target.actor), *touch);
     if (const auto* holder = MessageAs<RequestHolder>(aRequest))
     {
         if (visits.Playing(aSender))
