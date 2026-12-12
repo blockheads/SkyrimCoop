@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/FakeCombat.h>
+#include <fake/FakeMagic.h>
 
 namespace Coop::Tests
 {
@@ -10,9 +11,11 @@ struct Fighter
     FakeInventory bag;
     FakeCopies actors;
     FakeCombat native;
+    FakeMagic magic;
     Game game;
     Fighter(PlayerId aPlayer, ActorLife aBody)
-        : id(aPlayer), body(aBody), game(world, id, ana, body, {.inventory = bag, .copies = &actors, .combat = &native})
+        : id(aPlayer), body(aBody),
+          game(world, id, ana, body, {.inventory = bag, .copies = &actors, .combat = &native, .magic = &magic})
     {
     }
     void StrikeAt(ActorLife aVictim, float aDamage, float aStagger = 0)

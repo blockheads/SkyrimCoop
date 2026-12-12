@@ -1,0 +1,236 @@
+#include <fake/FightGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+namespace
+{
+constexpr HandCast flames{second, 0x12fcd, 1, true, true, guard};
+constexpr SpellLanding fire{second, guard, 0x12fcd, 0x13ca9, 2, 19.5f, .75f, {42, -33, 0}, 1, true, true};
+constexpr ActorLife familiar{SubjectId{0x8100011223344556}, LifeId{73}};
+} // namespace
+TEST_CASE_METHOD(FightGames, "Held Flames follows its caster to a late arrival and stops on the original hand",
+                 "[magic][join][req:general/once:R1][req:features/magic:R1]")
+{
+    guest.magic.input->Post(flames);
+    guest.magic.input->Post(flames);
+    Frames(10);
+    CHECK(home.magic.casts == std::vector{flames});
+    CHECK(guest.magic.casts.empty());
+    JoinThird();
+    CHECK(other.magic.casts == std::vector{flames});
+    guest.magic.input->Post(HandCast{second, 0, 0});
+    Frames();
+    CHECK(home.magic.Casting(flames));
+    guest.magic.input->Post(HandCast{second, 0, 1});
+    Frames(9);
+    for (const auto* side : {&home, &other})
+    {
+        CHECK(side->magic.stops == std::vector{flames});
+        CHECK_FALSE(side->magic.Casting(flames));
+        CHECK(side->magic.casts.size() == 1);
+    }
+}
+TEST_CASE_METHOD(FightGames,
+                 "An NPC channel waits for its actor, resumes after interruption and never starts after release",
+                 "[magic][join][req:features/magic:R1]")
+{
+    const HandCast jet{guard, 0x12fcd, 0, false, true, second};
+    guest.magic.waiting = true;
+    home.magic.input->Post(jet);
+    Frames(8);
+    JoinThird();
+    CHECK(other.magic.casts == std::vector{jet});
+    CHECK(guest.magic.casts.empty());
+    other.magic.channels.clear();
+    Frames(8);
+    CHECK(other.magic.casts == std::vector{jet, jet});
+    home.magic.input->Post(HandCast{guard, 0, 0});
+    Frames();
+    guest.magic.waiting = false;
+    Frames(12);
+    CHECK(guest.magic.casts.empty());
+    CHECK(other.magic.stops == std::vector{jet});
+}
+TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain distinct while their lasting effect joins",
+                 "[magic][instant-visuals][join][req:general/once:R1]")
+{
+    const HandCast once{second, 0x27eb6, 0, false, false, second};
+    const EffectBurst flash{second, 0x13ca9};
+    const AuraState held{second, {}, false, {{once.spell, flash.effect}}, {}};
+    for (int i = 0; i < 2; ++i)
+    {
+        guest.magic.input->Post(once);
+        guest.magic.input->Post(flash);
+    }
+    guest.magic.Set(held);
+    Frames(12);
+    CHECK(home.magic.casts == std::vector{once, once});
+    CHECK(home.magic.bursts == std::vector{flash, flash});
+    CHECK(home.magic.known.at(second.actor) == held);
+    CHECK(home.magic.shown.at(second.actor).drawn.empty());
+    CHECK(guest.magic.bursts.empty());
+    JoinThird();
+    CHECK(other.magic.known.at(second.actor) == held);
+    CHECK(other.magic.casts.empty());
+    CHECK(other.magic.bursts.empty());
+    guest.magic.Set({second});
+    Frames();
+    CHECK(other.magic.known.at(second.actor).held.empty());
+}
+TEST_CASE_METHOD(FightGames, "Landing carries the exact entry and cast inputs to the NPC owner, only success provokes",
+                 "[magic][combat][req:features/magic:R1][req:general/own-game-first:R3]")
+{
+    home.magic.outcome = SpellResult::Refused;
+    guest.magic.input->Post(fire);
+    Frames(9);
+    CHECK(home.magic.attempts == std::vector{fire});
+    CHECK(home.native.reactions.empty());
+    home.magic.outcome = SpellResult::Attacked;
+    guest.magic.input->Post(fire);
+    Frames(9);
+    CHECK(home.magic.applied == std::vector{fire});
+    CHECK(home.native.retaliated == std::vector{second});
+    CHECK(home.native.health.at(guard.actor) == 180.f);
+    CHECK(guest.magic.attempts.empty());
+    JoinThird();
+    CHECK(other.magic.attempts.empty());
+}
+TEST_CASE_METHOD(FightGames,
+                 "A dual heal and a hostile spell each reach just the struck player, without party aggression",
+                 "[magic][friendly-fire][stamina][req:features/magic:R1][req:party/between-players:R1]")
+{
+    JoinThird();
+    const SpellLanding heal{second, third, 0x12fcc, 0x1cea4, 1, 18.f, 1.f, {4, 5, 6}, 0, true, false, true, true};
+    guest.magic.input->Post(heal);
+    auto attack = fire;
+    attack.caster = first;
+    attack.target = second;
+    guest.magic.outcome = SpellResult::Attacked;
+    home.magic.input->Post(attack);
+    Frames(10);
+    CHECK(other.magic.applied == std::vector{heal});
+    CHECK(guest.magic.applied == std::vector{attack});
+    CHECK(home.magic.applied.empty());
+    for (const auto* side : {&home, &guest, &other})
+        CHECK(side->native.reactions.empty());
+}
+TEST_CASE_METHOD(FightGames, "A landing awaiting a reference expires and cannot transfer to the next life",
+                 "[magic][req:general/once:R3][req:general/once:R4]")
+{
+    home.magic.outcome = SpellResult::Missing;
+    guest.magic.input->Post(fire);
+    Frames(7);
+    REQUIRE_FALSE(home.magic.attempts.empty());
+    SECTION("The target retires")
+    {
+        host.Actors().RetireNpc(guard);
+        host.Actors().Report(Dressed({guard.actor, LifeId{44}}));
+        Frames();
+    }
+    SECTION("The target never became available")
+    {
+        Frames(30);
+    }
+    home.magic.outcome = SpellResult::Applied;
+    Frames();
+    CHECK(home.magic.applied.empty());
+}
+TEST_CASE_METHOD(FightGames, "A guest's familiar serves that caster through death, then leaves with the player",
+                 "[magic][summon][join][req:features/magic:R2][req:party/each-players-own:R7]")
+{
+    const SpellLanding summon{second,       second, 0x640b6, 0x64bcd, 0,     1,     1,
+                              {10, 20, 30}, 1,      false,   false,   false, false, LandingKind::Summon};
+    const AuraState command{familiar, second};
+    home.magic.onApply = [&](const SpellLanding& aSpell) {
+        REQUIRE(aSpell == summon);
+        host.Actors().Report(Dressed(familiar));
+        home.magic.Set(command);
+    };
+    home.magic.onDismiss = [&](ActorLife aBody) {
+        CHECK(aBody == second);
+        CHECK(home.actors.actors.contains(second.actor));
+        host.Actors().RetireNpc(familiar);
+    };
+    guest.magic.input->Post(summon);
+    Frames(16);
+    REQUIRE(home.magic.applied == std::vector{summon});
+    CHECK(guest.magic.applied.empty());
+    CHECK(guest.magic.shown.at(familiar.actor) == command);
+    JoinThird();
+    CHECK(other.magic.shown.at(familiar.actor) == command);
+    CHECK(other.magic.applied.empty());
+    guest.magic.input->Post(flames);
+    Frames(6);
+    host.SetPlayer(ben, {second, false});
+    Frames(8);
+    CHECK(home.magic.dismissed.empty());
+    CHECK(home.magic.stops == std::vector{flames});
+    CHECK(other.actors.actors.contains(familiar.actor));
+    host.Leave(ben);
+    guests = {&other};
+    Frames(12);
+    CHECK(home.magic.dismissed == std::vector{second});
+    CHECK_FALSE(other.actors.actors.contains(familiar.actor));
+}
+TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the new life, separately from its holder",
+                 "[magic][reanimate][req:features/magic:R2]")
+{
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    host.Actors().Report(dead);
+    Frames(8);
+    const SpellLanding raise{second, guard, 0x16c3f, 0x16c3d, 0,     75,    1,
+                             {},     1,     false,   false,   false, false, LandingKind::Raise};
+    guest.magic.input->Post(raise);
+    Frames(6);
+    REQUIRE(home.magic.applied == std::vector{raise});
+    const ActorLife raised{guard.actor, LifeId{47}};
+    host.Actors().RetireNpc(guard);
+    host.Actors().Report(Dressed(raised));
+    Frames(10);
+    const AuraState glow{raised, second, true, {}, {raise.effect}};
+    guest.magic.waiting = true;
+    home.magic.Set(glow);
+    Frames();
+    CHECK(guest.magic.known.at(raised.actor) == glow);
+    guest.magic.waiting = false;
+    Frames(15);
+    CHECK(guest.magic.shown.at(raised.actor) == glow);
+    CHECK_FALSE(guest.magic.shown.contains(second.actor));
+    home.magic.Set({raised});
+    Frames();
+    CHECK(guest.magic.shown.at(raised.actor).drawn.empty());
+}
+TEST_CASE_METHOD(FightGames,
+                 "Storm Call bolts and an object's successive jets travel separately from the guest's weather shout",
+                 "[magic][req:features/magic:R3][req:general/once:R1]")
+{
+    SpellFlight bolt{.projectile = 0xe4cb5,
+                     .world = 0x3c,
+                     .spell = 0xe4cb7,
+                     .origin = {1, 2, 3},
+                     .angles = {4, 5, 6},
+                     .hand = 3,
+                     .area = 5,
+                     .power = .8f,
+                     .scale = 2,
+                     .autoAim = true};
+    auto puff = bolt;
+    puff.object = 0x444;
+    puff.spell = 0x12fcd;
+    puff.projectile = 0x12345;
+    const SpellLanding skies{second, second, 0x1234, 0x2345, 0,     1,     1,
+                             {},     2,      false,  false,  false, false, LandingKind::ClearSkies};
+    guest.magic.input->Post(bolt);
+    home.magic.input->Post(puff);
+    home.magic.input->Post(puff);
+    guest.magic.input->Post(skies);
+    Frames(9);
+    CHECK(home.magic.applied == std::vector{skies});
+    CHECK(home.magic.launches == std::vector{bolt});
+    CHECK(guest.magic.launches == std::vector{puff, puff});
+    CHECK(guest.magic.applied.empty());
+    JoinThird();
+    CHECK(other.magic.launches.empty());
+    CHECK(other.magic.applied.empty());
+}

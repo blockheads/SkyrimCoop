@@ -1,0 +1,66 @@
+#include <catch2/catch.hpp>
+#include <magic/rules/Casting.h>
+using namespace Coop;
+TEST_CASE("The player's spell is judged at the caster, an NPC or object at the struck player", "[EffectRules]")
+{
+    using enum SpellSide;
+    CHECK(JudgeLanding({Player, OtherPlayer}) == LandingStep::AskOwner);
+    CHECK(JudgeLanding({Player, NpcCopy}) == LandingStep::AskOwner);
+    CHECK(JudgeLanding({Player, Npc}) == LandingStep::Native);
+    CHECK(JudgeLanding({NpcCopy, Player}) == LandingStep::Native);
+    CHECK(JudgeLanding({World, Player}) == LandingStep::Native);
+    CHECK(JudgeLanding({Npc, OtherPlayer}) == LandingStep::Ignore);
+    CHECK(JudgeLanding({World, OtherPlayer}) == LandingStep::Ignore);
+    CHECK(JudgeLanding({OtherPlayer, Player}) == LandingStep::Ignore);
+    CHECK(JudgeLanding({OtherPlayer, Npc}) == LandingStep::Ignore);
+    CHECK(JudgeLanding({Hidden, Player}) == LandingStep::Ignore);
+    CHECK(JudgeLanding({Player, OtherPlayer, false, false, false, true}) == LandingStep::Ignore);
+}
+TEST_CASE("Summoning and clearing the sky are shared only after a guest's own successful add", "[EffectRules]")
+{
+    using enum SpellSide;
+    for (auto kind : {LandingKind::Summon, LandingKind::ClearSkies})
+    {
+        CHECK(JudgeLanding({Player, Player, true, true, false, false, kind}) == LandingStep::ShareSuccess);
+        CHECK(JudgeLanding({Player, Player, true, false, false, false, kind}) == LandingStep::Native);
+        CHECK(JudgeLanding({OtherPlayer, OtherPlayer, true, false, false, false, kind}) == LandingStep::Ignore);
+    }
+    CHECK(JudgeLanding({Player, Player, true, true, true}) == LandingStep::Native);
+    CHECK(JudgeLanding({Player, OtherPlayer, false, false, true}) == LandingStep::Ignore);
+    CHECK(ShowCast({.concentration = true, .personal = true}) == CastingStep::None);
+}
+TEST_CASE("An actor's concentration runs on copies while each trap jet travels by launch", "[EffectRules]")
+{
+    using enum SpellSide;
+    CHECK(ShowCast({.concentration = true, .healing = true}) == CastingStep::Hold);
+    CHECK(ShowCast({.ward = true}) == CastingStep::Once);
+    CHECK(ShowCast({.invisible = true}) == CastingStep::Once);
+    CHECK(ShowCast({}) == CastingStep::None);
+    CHECK(JudgeShot(NpcCopy, true, true, 0x12fcd) == ShotStep::Native);
+    CHECK(JudgeShot(OtherPlayer, false, false, 1) == ShotStep::Suppress);
+    CHECK(JudgeShot(Player, false, true, 1) == ShotStep::Send);
+    CHECK(JudgeShot(World, true, false, 0x12fcd) == ShotStep::Send);
+    CHECK(JudgeShot(World, false, true, 0xe98a3) == ShotStep::Send);
+    CHECK(JudgeShot(World, false, true, 0x123) == ShotStep::Native);
+}
+TEST_CASE("Instant persistent art can flash once, a concentration pulse cannot", "[EffectRules]")
+{
+    CHECK(FlashVisual(true, false, true, 0, true));
+    CHECK(FlashVisual(true, false, false, 500, true));
+    CHECK_FALSE(FlashVisual(true, false, true, 0, false));
+    CHECK_FALSE(FlashVisual(true, false, true, 1, true));
+    CHECK_FALSE(FlashVisual(true, true, false, 0, true));
+    CHECK_FALSE(FlashVisual(false, false, false, 0, true));
+}
+TEST_CASE("Protection and fellow riders refuse even a correctly identified player spell", "[EffectRules]")
+{
+    const PlayerId guest{33}, host{12};
+    const ActorFacts from{{SubjectId{44}, LifeId{72}}, guest, true, true};
+    ActorFacts to{{SubjectId{48}, LifeId{82}}, host, true, true};
+    const SpellLanding hit{from.body, to.body, 123, 456};
+    const ActionId ride{22};
+    CHECK(AcceptLanding(guest, host, hit, from, to, {}, {}));
+    CHECK_FALSE(AcceptLanding(guest, host, hit, from, to, ride, ride));
+    to.use = Claim{Role::Victim, ride};
+    CHECK_FALSE(AcceptLanding(guest, host, hit, from, to, {}, {}));
+}
