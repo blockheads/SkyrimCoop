@@ -1,4 +1,5 @@
 #include <ContainerEvents.h>
+#include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
@@ -12,6 +13,7 @@
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/FormState.h>
+#include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
 #include <atomic>
 #include <copy/rules/Population.h>
@@ -76,7 +78,10 @@ void Changed(uint32_t aActor, uint32_t aBase)
     if (aActor != kPlayer)
         return;
     if (const auto input = s_input.load())
+    {
         input->changed.Post(ItemId{aBase});
+        Native::SignalProgress();
+    }
 }
 
 bool SuppressLocalAction(const Actor* apActor)
@@ -128,6 +133,7 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 void ConnectHooks()
 {
     WatchStorage();
+    Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
     Hooks::SetFormIdCallbacks({&Native::FormState::WriteId, &Native::FormState::ReadId});
@@ -179,6 +185,8 @@ GamePorts Ports()
 
 void Attach(std::shared_ptr<GameInput> aInput)
 {
+    if (s_input.load() == aInput)
+        return;
     if (aInput)
     {
         LoadGameEvents::Start();
@@ -208,6 +216,7 @@ bool FinishFileJobs()
 void Stop()
 {
     Attach(nullptr);
+    Native::StopWatchingProgress();
     ContainerEvents::Stop();
     LoadGameEvents::Stop();
 }

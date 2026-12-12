@@ -136,6 +136,13 @@ std::optional<Character> Storage::TakeGuest()
     return std::exchange(m_guest, {});
 }
 
+void Storage::EndVisit()
+{
+    m_displaced = false;
+    m_guest.reset();
+    ForgetBackup();
+}
+
 bool Storage::BackUp()
 {
     if (m_backup || !CanSave() || m_invalid)
@@ -216,6 +223,8 @@ LoadResult Storage::Pump(Game* apGame)
                 spdlog::warn("Unexpected native load during world transfer");
             break;
         case LoadEvent::Preparing:
+            if (m_transfer && m_transfer->key != SaveKey{})
+                m_displaced = true;
             proof.prepared = true;
             break;
         case LoadEvent::Finished:

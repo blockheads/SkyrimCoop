@@ -39,6 +39,11 @@ class Storage final : public SavePort
         return m_archive;
     }
     [[nodiscard]] std::optional<Character> TakeGuest();
+    [[nodiscard]] bool Displaced() const
+    {
+        return m_displaced;
+    }
+    void EndVisit();
     // Creating a character from a loaded solo game needs a way back until entry succeeds.
     [[nodiscard]] bool BackUp();
     [[nodiscard]] bool HasBackup() const
@@ -77,6 +82,7 @@ class Storage final : public SavePort
     };
     PartyArchive m_archive;
     bool m_invalid{};
+    bool m_displaced{};
     std::optional<Ordinary> m_ordinary;
     std::optional<Backup> m_backup;
     std::optional<Character> m_guest;

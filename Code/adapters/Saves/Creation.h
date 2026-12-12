@@ -16,6 +16,7 @@ class Creation final : public CreationPort
     NO_COPY_MOVE(Creation);
 
     [[nodiscard]] static bool MainMenu();
+    [[nodiscard]] static bool RaceMenu();
     [[nodiscard]] static bool Loading();
     [[nodiscard]] CreationMenus Menus() const override;
     [[nodiscard]] bool Available() const override;
@@ -37,7 +38,6 @@ class Creation final : public CreationPort
     [[nodiscard]] static bool CallbacksIdle();
 
   private:
-    [[nodiscard]] static bool RaceMenu();
     [[nodiscard]] static bool Naming();
 
     uint32_t m_character{};
