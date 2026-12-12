@@ -87,15 +87,20 @@ bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const Actor
     return aTarget.dead || (aSeen.drawn == aTarget.drawn && aSeen.sneaking == aTarget.sneaking);
 }
 
-bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
-                 std::span<const GraphTime> aPlayed)
+std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed)
 {
-    if (!aKey.model || !aPositioned)
-        return false;
-    // A graph job may still be queued on the worker, or belong to the previous model.
-    return !aPoint || std::ranges::any_of(aPlayed, [&](const GraphTime& aPose) {
-        return aPose.actor == aKey && aPose.tick >= *aPoint;
-    });
+    // Animation publishes one completed job per subject in subject order.
+    const auto pose = std::ranges::lower_bound(aPlayed, aKey.body.actor, {},
+                                               [](const GraphTime& aTime) { return aTime.actor.body.actor; });
+    if (pose == aPlayed.end() || pose->actor != aKey)
+        return {};
+    return pose->tick;
+}
+
+bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
+                 std::optional<uint64_t> aThrough)
+{
+    return aKey.model && aPositioned && (!aPoint || (aThrough && *aThrough >= *aPoint));
 }
 
 bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired)

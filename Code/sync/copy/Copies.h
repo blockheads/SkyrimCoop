@@ -89,6 +89,7 @@ class Copies
     {
         GraphStreamId stream;
         uint64_t tick{};
+        bool installed{};
     };
     std::map<SubjectId, Pose> m_poses;
     // A step names the write awaiting readback. An empty entry requests fresh work.

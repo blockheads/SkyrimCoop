@@ -428,3 +428,27 @@ TEST_CASE_METHOD(PlaybackGames, "Changing only the graph of a walking copy does 
     CHECK(std::ranges::find(away.moves, TravelStep::Place) == away.moves.end());
     CHECK(awayActors.visible.contains(guard.actor));
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A model catches up work received during its first pose job before showing",
+                 "[copies][spawn-loading][req:general/arriving-later:R6][req:general/close-enough:R6]")
+{
+    away.deferGraph = true;
+    const auto point = Loop();
+    Point(point);
+    Start();
+    const auto& key = awayActors.actors.at(guard.actor).key;
+    const auto installing = away.scheduled.lock();
+    REQUIRE(installing);
+    home.Emit(source, {point.next, {StepAt(921), StepAt(933)}});
+    Frames(2);
+    REQUIRE(installing->Execute(key, away) == GraphResult::Applied);
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    const auto catchingUp = away.scheduled.lock();
+    REQUIRE(catchingUp);
+    REQUIRE(catchingUp != installing);
+    REQUIRE(catchingUp->Execute(key, away) == GraphResult::Applied);
+    Frame();
+    CHECK(away.steps.size() == 2);
+    CHECK(awayActors.visible.at(guard.actor) == key);
+}

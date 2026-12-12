@@ -80,11 +80,11 @@ TEST_CASE("A pose from the previous registration cannot release a newly placed m
     GraphTime pose{key, 99};
     CHECK_FALSE(ReadyToShow(key, false, {}, {}));
     CHECK(ReadyToShow(key, true, {}, {}));
-    CHECK_FALSE(ReadyToShow(key, true, 100, {&pose, 1}));
+    CHECK_FALSE(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
     pose.tick = 101;
-    CHECK(ReadyToShow(key, true, 100, {&pose, 1}));
+    CHECK(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
     --pose.actor.model;
-    CHECK_FALSE(ReadyToShow(key, true, 100, {&pose, 1}));
+    CHECK_FALSE(ReadyToShow(key, true, 100, PlayedThrough(key, {&pose, 1})));
 
     ActorCondition target;
     target.sneaking = true;

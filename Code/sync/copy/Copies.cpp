@@ -48,7 +48,19 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_poses[point->next.stream.body.actor] = {point->next.stream, point->tick};
     // On a late join the live stream may arrive while the host is requesting a fresh point.
     if (const auto* run = MessageAs<NotifyGraphRun>(aNotice))
-        m_poses.try_emplace(run->first.stream.body.actor, Pose{run->first.stream});
+    {
+        const auto stream = run->first.stream;
+        auto& pose = m_poses[stream.body.actor];
+        if (pose.stream != stream)
+            pose = {stream};
+        if (!pose.installed)
+            for (auto it = run->inputs.rbegin(); it != run->inputs.rend(); ++it)
+                if (it->kind == GraphOperation::Update)
+                {
+                    pose.tick = it->tick;
+                    break;
+                }
+    }
     if (const auto* gap = MessageAs<NotifyGraphGap>(aNotice))
         m_poses[gap->body.actor] = {*gap, 0};
     if (const auto* end = MessageAs<NotifyGraphEnd>(aNotice))
@@ -254,12 +266,19 @@ void Copies::Reveal(GameLoop, std::span<const GraphTime> aPlayed,
             return false;
         const auto& key = *row->binding;
         std::optional<uint64_t> point;
-        if (const auto* pose = Find(m_poses, id);
-            pose && pose->stream.body == key.body && !row->record.actor.state.dead)
+        std::optional<uint64_t> through;
+        if (auto* pose = Find(m_poses, id); pose && pose->stream.body == key.body && !row->record.actor.state.dead)
+        {
+            // Wait through the updates received during installation. Freeze that cutoff
+            // on the first completed job so a continuously walking actor can catch it.
+            through = PlayedThrough(key, aPlayed);
+            if (through)
+                pose->installed = true;
             point = pose->tick;
+        }
         // A corpse already present in the loaded save can have no walking stream at all.
         const bool placedBody = row->record.actor.state.dead && KindOf(row->record) == CopyKind::Placed;
-        if (!ReadyToShow(key, placedBody || aPositioned(key), point, aPlayed))
+        if (!ReadyToShow(key, placedBody || aPositioned(key), point, through))
             return false;
         const auto seen = m_pPort->Observe(m_view.world, id);
         const auto& target = row->record.actor;
