@@ -1,7 +1,14 @@
+#include <Messages/AdmissionMessages.h>
+#include <Messages/PartyToolsMessages.h>
+#include <Wire/Serialization.h>
+#include <algorithm>
 #include <fake/ActorGames.h>
 #include <fake/PlaybackGames.h>
 #include <fake/TransportGames.h>
 #include <harness/TestHarness/Play/Session.h>
+#include <network/LoopbackPort.h>
+#include <network/Packet.h>
+#include <vector>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -667,4 +674,93 @@ TEST_CASE_METHOD(
     // The host retires one player. The guest clears its entire session.
     CHECK(home.deleted == std::multiset<SubjectId>{other.actor});
     CHECK(away.deleted == std::multiset<SubjectId>{self.actor});
+}
+
+TEST_CASE("The packet reader rejects oversized lengths before allocating a guest payload",
+          "[network][session][req:features/session:R6]")
+{
+    std::vector<uint8_t> message(1001, 'a');
+    message.front() = Net::kPayload;
+    Net::Packet packet{message};
+    const auto packed = packet.Compress();
+    REQUIRE(packed.front() == Net::kCompressedPayload);
+    std::vector<uint8_t> decoded;
+    REQUIRE(Net::Uncompress(packed.data() + 1, packed.size() - 1, decoded));
+    CHECK(decoded == std::vector<uint8_t>(1000, 'a'));
+
+    // The length alone is enough to reject the first two. The small packet is truncated.
+    for (const uint64_t size : {uint64_t{Net::kMaxUncompressed} + 1, uint64_t{0xffffffff}, uint64_t{100}})
+    {
+        Wire::Buffer buffer;
+        Wire::Buffer::Writer writer(&buffer);
+        Wire::Serialization::WriteVarInt(writer, size);
+        CHECK_FALSE(Net::Uncompress(buffer.GetData(), writer.Size(), decoded));
+        if (size > Net::kMaxUncompressed)
+            CHECK(decoded.size() == 1000);
+    }
+}
+
+TEST_CASE_METHOD(TransportGames, "Unseated traffic cannot speak or interrupt a playing guest on the host listener",
+                 "[network][session][transport][req:features/session:R6]")
+{
+    const auto attempt = GENERATE(0, 1, 2); // unknown account, invalid install length, offered but never seated
+    here.objects[cup] = true;
+    here.stacks[cup] = {plainMug, 1};
+    Connect();
+    const auto seats = host.Playing()->HostItems()->JoinOrder();
+    const std::vector<PlayerId> roster(seats.begin(), seats.end());
+    static_cast<void>(host.Playing()->Tools().DrainChat());
+    static_cast<void>(guest.Playing()->Tools().DrainChat());
+
+    auto link = Net::MakeLink();
+    const auto source = link->ListenLocal(1);
+    REQUIRE(source);
+    if (attempt != 0)
+        REQUIRE(accounts.emplace(source, visitor.account + 1).second);
+    const auto peer = link->Connect(Net::LoopbackAddress(port));
+    REQUIRE(peer);
+    const auto wait = [&](Net::LinkEvent::Kind aKind) {
+        bool seen{};
+        Until([&] {
+            Net::LinkEvent event;
+            while (!seen && link->Poll(event))
+                seen = event.Type == aKind;
+            return seen;
+        });
+    };
+    wait(Net::LinkEvent::Kind::kConnect);
+    const auto send = [&](const std::string& aBytes) {
+        REQUIRE(link->Send(peer, aBytes.data(), static_cast<uint32_t>(aBytes.size()), true));
+        link->Flush();
+    };
+    if (attempt == 2)
+    {
+        send(Wire::ToBytes(Payloads::Hello{.install = install}));
+        wait(Net::LinkEvent::Kind::kReceive);
+    }
+    Wire::Buffer buffer;
+    Wire::Buffer::Writer writer(&buffer);
+    if (attempt == 1)
+    {
+        Wire::Write(writer, kProtocol);
+        Wire::Serialization::WriteVarInt(writer, uint64_t{1} << 40);
+    }
+    else
+    {
+        Wire::Write(writer, world);
+        RequestChatLine chat;
+        chat.text = "not seated";
+        chat.Serialize(writer);
+    }
+    send(buffer.ToString(writer.Size()));
+    wait(Net::LinkEvent::Kind::kDisconnect);
+    REQUIRE(host.InParty());
+    REQUIRE(guest.InParty());
+    CHECK(std::ranges::equal(host.Playing()->HostItems()->JoinOrder(), roster));
+    for (auto* game : {host.Playing(), guest.Playing()})
+        for (const auto& line : game->Tools().DrainChat())
+            CHECK(line.text != "not seated");
+    guest.Callbacks()->pickups.Post(cup);
+    Until([&] { return there.bag[plainMug] == 1 && !here.objects.at(cup); });
+    CHECK(here.bag[plainMug] == 0);
 }
