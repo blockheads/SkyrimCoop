@@ -2,8 +2,10 @@
 #include <dialogue/DialoguePort.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeFollowers.h>
+#include <fake/FakeHolders.h>
 #include <fake/FakePlayback.h>
 #include <fake/FakeQuests.h>
+#include <fake/FakeScripts.h>
 #include <fake/FakeTracking.h>
 #include <functional>
 
@@ -180,13 +182,17 @@ struct TalkGame
     FakeTracking tracking;
     FakePlayback movement{copies};
     FakeConversation menu;
+    FakeHolders holders{bag};
+    FakeScripts scripts;
     Game game;
-    TalkGame(PlayerId aPlayer, ActorLife aBody)
+    TalkGame(PlayerId aPlayer, ActorLife aBody, bool aTrade = false)
         : id(aPlayer), player(aBody), game(world, id, ana, player,
                                            {.inventory = bag,
                                             .copies = &copies,
                                             .movement = &movement,
+                                            .holders = aTrade ? &holders : nullptr,
                                             .dialogue = &menu,
+                                            .scripts = aTrade ? &scripts : nullptr,
                                             .followers = &followers,
                                             .tracking = &tracking,
                                             .quests = &quests})
@@ -223,7 +229,8 @@ struct ConversationGames
     Game& host = home.game;
     uint64_t now{1000};
 
-    ConversationGames()
+    explicit ConversationGames(bool aTrade = false)
+        : home(ana, first, aTrade), guest(ben, second, aTrade), witness(cy, third, aTrade)
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}, {{goldStack, 10}}));

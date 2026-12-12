@@ -5,6 +5,7 @@
 #include <fake/TravelGames.h>
 #include <game/GameInput.h>
 #include <join/rules/CoSaveFiles.h>
+#include <scripts/DirectTypes.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -122,6 +123,7 @@ TEST_CASE_METHOD(TravelGames, "A guest presses one spawned dog once and takes no
     other.game.Companions().Press(thirdTraveler, body);
     Frames(6);
     REQUIRE(home.followers.activated.size() == 1);
+    CHECK(home.followers.activated.front().first == dog.ref);
     CHECK(home.followers.activated.front().second == static_cast<uint32_t>(ben));
     CHECK(host.Companions().Members().empty());
     dog.teammate = true;
@@ -484,8 +486,18 @@ TEST_CASE_METHOD(TravelGames, "The existing census finds a mod teammate on load 
     home.copies.population = std::vector<NpcObservation>{{kCreated, npc.ref.handle, Dressed({}), true}};
     Frames(20);
     REQUIRE(ai.targets.at(kCreated).leader == 14);
-    REQUIRE(guest.Companions().Members().contains(NpcSubject(kCreated)));
+    const auto id = NpcSubject(kCreated);
+    REQUIRE(guest.Companions().Members().contains(id));
+    const auto copy = away.copies.actors.at(id).key;
+    REQUIRE(copy.form != kCreated);
+    // The guest discovers the host save's temporary NPC only after the party copy exists.
+    CHECK_FALSE(away.copies.StartModel(kCreated));
+    away.copies.FinishModel(kCreated);
     Frames(70);
+    CHECK(away.copies.hidden.contains(kCreated));
+    CHECK(away.copies.actors.at(id).key == copy);
+    CHECK(guest.Companions().Members().size() == 1);
+    CHECK(ai.targets.size() == 1);
     const auto reads = ai.reads;
     home.copies.population->front().actor->state.health.current -= 5;
     Frames(30);
@@ -522,4 +534,107 @@ TEST_CASE_METHOD(RideGames, "A follower keeps its claim while its guest is away 
     CHECK(npc.target == static_cast<uint32_t>(dan));
     REQUIRE(late.game.Companions().FindMember(npc.body));
     CHECK(late.game.Companions().FindMember(npc.body)->leader == fourth);
+}
+
+TEST_CASE("The trade picker takes a follower's item once without changing who it follows",
+          "[followers][items][dialogue][req:features/followers:R1][req:features/followers:R2][req:features/items:R1]")
+{
+    ConversationGames party{true};
+    auto& home = party.home;
+    auto& buyer = party.guest;
+    auto& leader = party.witness;
+    party.JoinThird();
+    const ActorLife body{NpcSubject(kPlaced), LifeId{1}};
+    auto& npc = home.followers.Add(kPlaced, body);
+    home.copies.population = std::vector<NpcObservation>{{kPlaced, npc.ref.handle, Dressed(body), true}};
+    party.Frame(10);
+    party.host.FollowerChanged(Order(npc, FollowerWrite::Follow, cy, third));
+    party.Frame();
+    REQUIRE(home.followers.targets.at(kPlaced).leader == static_cast<uint32_t>(cy));
+
+    const StackKey pick{ItemId{0xa}};
+    const auto& buyerCopy = buyer.copies.actors.at(body.actor).key;
+    const auto& leaderCopy = leader.copies.actors.at(body.actor).key;
+    const HolderMenu firstMenu{buyerCopy.form, 97, true};
+    const HolderMenu secondMenu{leaderCopy.form, 98, true};
+    auto& inventory = home.holders.objects[kPlaced];
+    inventory = {npc.ref.handle, {}, {{pick, 1}}, true};
+    buyer.holders.objects[firstMenu.form] = {firstMenu.handle, {}, {}, true};
+    leader.holders.objects[secondMenu.form] = {secondMenu.handle, {}, {}, true};
+    buyer.Ask(body);
+    party.Frame();
+    REQUIRE(buyer.menu.screen.open);
+    buyer.Press(DialogueAction::Pick, 1);
+    party.Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    const auto cause = home.menu.picks.front();
+    REQUIRE(cause.player == ben);
+    REQUIRE(cause.character == second);
+    REQUIRE(cause.info == 21);
+    const auto vm = party.host.ScriptInput();
+    REQUIRE(vm);
+    vm->Open({world, cause, 1}, NativeTask::Inventory, kPlaced);
+    party.Frame();
+    CHECK(home.scripts.menus.empty());
+    CHECK(leader.scripts.menus.empty());
+    REQUIRE(buyer.scripts.menus == std::vector<ScriptMenu>{{ScriptOp::Inventory, second, body}});
+    REQUIRE(buyer.scripts.targets.front() == buyerCopy);
+    buyer.menu.screen.otherMenu = true;
+    buyer.game.Holders().Use({firstMenu});
+    party.Frame();
+    CHECK_FALSE(buyer.menu.screen.open);
+    CHECK(home.menu.reading.active);
+    leader.game.Holders().Use({secondMenu});
+    party.Frame();
+    REQUIRE(buyer.holders.objects.at(firstMenu.form).items == Bag{{pick, 1}});
+    REQUIRE(leader.holders.objects.at(secondMenu.form).items == Bag{{pick, 1}});
+    buyer.game.Holders().Use({firstMenu, HolderMove{HolderActions::Take, {pick, 1}}});
+    party.Frame(12);
+    CHECK(inventory.items.empty());
+    CHECK(home.holders.writes == 1);
+    CHECK(leader.holders.objects.at(secondMenu.form).items.empty());
+    CHECK(buyer.holders.objects.at(firstMenu.form).items.empty());
+    CHECK(buyer.bag.bag.at(pick) == 1);
+    CHECK_FALSE(home.bag.bag.contains(pick));
+    CHECK_FALSE(leader.bag.bag.contains(pick));
+    CHECK(party.host.HostItems()->CountStack(ben, pick) == 1);
+    CHECK(home.followers.targets.at(kPlaced).leader == static_cast<uint32_t>(cy));
+
+    home.menu.reading.lines = {{ben, {31, 34, 12, "Follow me."}}};
+    buyer.menu.screen.otherMenu = false;
+    party.Frame();
+    REQUIRE(buyer.menu.screen.open);
+    REQUIRE(buyer.menu.drawn.size() == 1);
+    CHECK(home.menu.starts.size() == 1);
+    buyer.Press(DialogueAction::Pick);
+    party.Frame();
+    REQUIRE(home.menu.picks.size() == 2);
+    party.host.FollowerChanged({kPlaced, npc.ref.handle, FollowerWrite::Follow, home.menu.picks.back()});
+    party.Frame();
+    CHECK(home.followers.targets.at(kPlaced).leader == static_cast<uint32_t>(ben));
+    REQUIRE(leader.game.Companions().FindMember(body));
+    CHECK(leader.game.Companions().FindMember(body)->leader == second);
+}
+
+TEST_CASE("Hosting keeps the temporary follower already in the player's world",
+          "[followers][actors][req:party/the-partys:R9][req:general/arriving-later:R1]")
+{
+    FakeInventory inventory;
+    FakeCopies actors;
+    FakeFollowers ai;
+    const auto& npc = ai.Add(kCreated, {});
+    actors.population = std::vector<NpcObservation>{{kCreated, npc.ref.handle, Dressed({}), true}};
+    Game game{world, ana, ana, first, {.inventory = inventory, .copies = &actors, .followers = &ai}};
+    REQUIRE(game.Join(ana, {first}));
+    for (uint64_t frame = 1; frame <= 12; ++frame)
+    {
+        game.UpdateAt(frame * 50);
+        game.BetweenFrames();
+    }
+    const auto id = NpcSubject(kCreated);
+    REQUIRE(game.Companions().Members().contains(id));
+    CHECK(ai.targets.at(kCreated).leader == 14);
+    CHECK(game.Actors().Status()->actors.at(id).record.owner == ana);
+    CHECK_FALSE(actors.actors.contains(id));
+    CHECK_FALSE(actors.deleted.contains(id));
 }
