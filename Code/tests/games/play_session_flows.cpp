@@ -686,17 +686,17 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
         REQUIRE(stale.samples.size() == 1);
         stale.samples.front().body.life = LifeId{55};
         const auto fallback = WriteParty(stale);
-        REQUIRE(fallback);
-        CHECK(*fallback == *pinned->records);
+        REQUIRE(fallback.bytes == pinned->records);
+        CHECK_FALSE(fallback.omittedPositions);
         stale.samples.insert(stale.samples.begin(), pinned->samples.front());
-        const auto mixed = WriteParty(stale);
+        const auto mixed = WriteParty(stale).bytes;
         REQUIRE(mixed);
         const auto valid = ReadRecords(*mixed);
         REQUIRE(valid);
         CHECK(valid->characters.back().position == earlier);
         return;
     }
-    const auto bytes = WriteParty(*pinned);
+    const auto bytes = WriteParty(*pinned).bytes;
     REQUIRE(bytes);
     const auto saved = ReadRecords(*bytes);
     REQUIRE(saved);
@@ -704,7 +704,7 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
     CHECK_FALSE(saved->characters.front().position);
     CHECK(saved->characters.back().position == earlier);
     CHECK(saved->motion.empty());
-    const auto newer = WriteParty(*current);
+    const auto newer = WriteParty(*current).bytes;
     REQUIRE(newer);
     const auto moved = ReadRecords(*newer);
     REQUIRE(moved);
@@ -777,6 +777,9 @@ TEST_CASE_METHOD(TransportGames, "A voluntary return ignores the saved place eve
     local.native.archive.Replace(std::make_shared<const std::string>(WriteRecords(records)));
     visitor.native.afterLoad = [&] { visitor.playback.player = anchor; };
     Host();
+    const auto beforeJoin = local.native.archive.Open();
+    REQUIRE(beforeJoin);
+    CHECK(std::ranges::count(beforeJoin->characters, kept) == 1);
     Dial(visitor);
     Until([&] { return guest.Offer().has_value(); });
     REQUIRE(guest.Offer()->records.size() == 1);
@@ -906,7 +909,7 @@ TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three gue
             });
         });
     });
-    const auto chosen = WriteParty(*local.native.access.Read());
+    const auto chosen = WriteParty(*local.native.access.Read()).bytes;
     REQUIRE(chosen);
     const auto saved = ReadRecords(*chosen);
     REQUIRE(saved);
@@ -926,7 +929,7 @@ TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three gue
                    return current && current->sheet && current->sheet->level == 22 && !player->items.objects.at(cup);
                });
     });
-    const auto newer = WriteParty(*local.native.access.Read());
+    const auto newer = WriteParty(*local.native.access.Read()).bytes;
     REQUIRE(newer);
     CHECK(*newer != *chosen);
 

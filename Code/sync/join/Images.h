@@ -1,12 +1,21 @@
 #pragma once
+#include <cstddef>
 #include <join/SaveLibrary.h>
 #include <join/SaveTypes.h>
+#include <join/rules/CoSaveFiles.h>
 #include <memory>
 
 namespace Coop
 {
 struct SaveAccess;
-[[nodiscard]] std::shared_ptr<const std::string> WriteParty(const SaveAccess& aAccess);
+
+struct PartyWrite
+{
+    std::shared_ptr<const std::string> bytes; // Empty if even the aged party without positions cannot be written.
+    bool omittedPositions{}; // The size limit forced a return to the prior set or to no positions.
+};
+
+[[nodiscard]] PartyWrite WriteParty(const SaveAccess& aAccess, size_t aLimit = kMaxCoSaveRecordSize);
 [[nodiscard]] std::string WriteRecords(const WorldSave& aWorld);
 [[nodiscard]] std::optional<WorldSave> ReadRecords(std::string_view aBytes);
 [[nodiscard]] std::optional<WorldSave> ReadRecords(const NativeSave& aFiles);

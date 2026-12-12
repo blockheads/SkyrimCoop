@@ -186,13 +186,16 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     // A solo save after hosting still carries the whole party. Pin the exact version
     // and require its SKSE write before the Journal may retire an older pair.
     WorldRecord record{transfer ? s_private->records : view->records};
+    bool omittedPositions{};
     if (!transfer && view->mode == SaveMode::Solo)
         record = Saves().Archive().Solo();
     if (!transfer && view->mode == SaveMode::Host)
     {
-        record.bytes = WriteParty(*view);
-        if (!record.bytes)
+        auto party = WriteParty(*view);
+        if (!party.bytes)
             return Refuse(request, *view, SaveFailure::RecordFailed);
+        record.bytes = std::move(party.bytes);
+        omittedPositions = party.omittedPositions;
     }
     uint64_t serial{};
     const auto reason = SaveWrite::Run(std::move(record), [&] {
@@ -218,6 +221,9 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
     }
     if (reason != SaveFailure::None)
         return Refuse(request, *view, reason);
+    if (omittedPositions && s_access.RecordPositionFallback())
+        spdlog::warn("Party record exceeded {} bytes. Saved guest timers without the latest positions.",
+                     kMaxCoSaveRecordSize);
     if (transfer)
         s_private->written = true;
     return true;
@@ -253,6 +259,11 @@ SaveRefusals SaveRefusalCounts(SaveFailure aReason) noexcept
     const auto& counts = s_counts[index];
     const auto autosaves = counts.autosaves.load(std::memory_order_relaxed);
     return {autosaves + counts.other.load(std::memory_order_relaxed), autosaves};
+}
+
+uint64_t SavePositionFallbacks() noexcept
+{
+    return s_access.PositionFallbacks();
 }
 
 void WatchSaveRequests()

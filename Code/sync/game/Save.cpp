@@ -224,7 +224,7 @@ PartyArchive::Record PartyArchive::Publish(Game& aHost, bool aLeaving)
         // A later solo save copies this version verbatim. Keep timers as of departure, without a live position.
         for (auto& sample : m_samples)
             sample.place.reset();
-        bytes = WriteParty({SaveMode::Host, static_cast<uint64_t>(aHost.World()), bytes, TakeSamples()});
+        bytes = WriteParty({SaveMode::Host, static_cast<uint64_t>(aHost.World()), bytes, TakeSamples()}).bytes;
     }
     if (bytes && bytes != Current())
         Replace(bytes);
@@ -244,12 +244,10 @@ std::shared_ptr<const std::string> Game::SavingRecords()
             return cached;
         return {};
     }
-    // Movement and elapsed time are pinned separately. The cache always holds the reported timers.
-    auto point = SaveBase();
+    // Reported guests have no live position here. Keep any destinations still held for returning characters.
+    const auto point = SaveBase();
     if (!point)
         return {};
-    for (auto& character : point->characters)
-        character.position.reset();
     return records.Publish(version, WriteRecords(*point));
 }
 
