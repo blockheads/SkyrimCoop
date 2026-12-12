@@ -37,6 +37,35 @@ TEST_CASE_METHOD(ConversationGames, "A guest talks privately and the host joins 
     CHECK_FALSE(home.menu.screen.open);
 }
 
+TEST_CASE_METHOD(ConversationGames, "Running the speaker in the background gives the host no pick",
+                 "[dialogue][dialogue-walk][req:features/dialogue:R1][req:features/dialogue:R5]")
+{
+    guest.Ask();
+    Frame();
+    REQUIRE(home.menu.reading.active);
+    REQUIRE_FALSE(home.menu.screen.open);
+    REQUIRE_FALSE(guest.menu.drawn.empty());
+    const auto turn = guest.Current().turn;
+
+    // Even a press naming the exact displayed row cannot speak for the guest.
+    GameInput input;
+    input.playing = true;
+    input.Vote(MakeVote(guest.Current(), first, DialogueAction::Pick));
+    input.Deliver(host, true);
+    Frame();
+    CHECK(home.menu.picks.empty());
+    CHECK(guest.Current().turn == turn);
+
+    guest.menu.Elapse(750);
+    REQUIRE(guest.Click());
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.menu.picks.front().character == second);
+    CHECK(home.menu.picks.front().info == 13);
+    CHECK(guest.menu.picks.empty());
+    CHECK_FALSE(home.menu.screen.open);
+}
+
 TEST_CASE_METHOD(ConversationGames, "The host can look away until joining and again after leaving a guest's conversation",
                  "[dialogue][dialogue-walk][req:features/dialogue:R1]")
 {
