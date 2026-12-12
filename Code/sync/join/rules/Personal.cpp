@@ -133,6 +133,34 @@ bool StoreQuest(QuestStates& aStates, uint32_t aId, PersonalQuest aQuest)
     return false;
 }
 
+bool ApplyScriptFields(QuestStates& aStates, const ScriptUpdates& aUpdates)
+{
+    if (aUpdates.empty() || aUpdates.size() > kMaxPersonalQuests)
+        return false;
+    std::vector<std::pair<uint32_t*, uint32_t>> writes;
+    for (auto it = aUpdates.begin(); it != aUpdates.end(); ++it)
+    {
+        const auto quest = aStates.find(it->quest);
+        if (quest == aStates.end() || it->fields.empty() || it->fields.size() > kMaxScriptFields ||
+            std::any_of(aUpdates.begin(), it, [&](const auto& old) { return old.quest == it->quest; }))
+            return false;
+        auto& fields = quest->second.fields;
+        for (auto row = it->fields.begin(); row != it->fields.end(); ++row)
+        {
+            const auto matches = [&](const ScriptField& field) { return SameSlot(field, *row); };
+            const auto slot = std::ranges::find_if(fields, matches);
+            if (slot == fields.end() || slot->kind != row->kind || row->kind == FieldKind::ElapsedDays ||
+                !ValidField(*row) || std::any_of(it->fields.begin(), row, matches))
+                return false;
+            if (slot->bits != row->bits)
+                writes.emplace_back(&slot->bits, row->bits);
+        }
+    }
+    for (const auto& [slot, bits] : writes)
+        *slot = bits;
+    return !writes.empty();
+}
+
 uint32_t UnmatchedRows(const PersonalQuest& aSaved, const PersonalQuest& aHere)
 {
     uint32_t missing{};

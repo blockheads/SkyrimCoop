@@ -13,6 +13,8 @@ namespace Coop::Personal
 [[nodiscard]] std::optional<uint32_t> LoadField(const ScriptField& aSaved, const ScriptField& aHere, float aDay);
 
 [[nodiscard]] bool StoreQuest(QuestStates& aStates, uint32_t aId, PersonalQuest aQuest);
+// Validate the entire report before writing. Only a changed record needs publishing again.
+[[nodiscard]] bool ApplyScriptFields(QuestStates& aStates, const ScriptUpdates& aUpdates);
 [[nodiscard]] uint32_t UnmatchedRows(const PersonalQuest& aSaved, const PersonalQuest& aHere);
 [[nodiscard]] std::optional<std::vector<uint32_t>> LoadFields(const PersonalQuest& aSaved,
                                                               const PersonalQuest& aHere, float aDay);

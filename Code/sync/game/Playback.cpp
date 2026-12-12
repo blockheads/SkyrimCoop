@@ -46,6 +46,13 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
 {
     if (const auto* practice = MessageAs<RequestSkillPractice>(aRequest))
         return RecordPractice(aSender, practice->id, practice->body, practice->skills);
+    if (const auto* fields = MessageAs<RequestScriptFields>(aRequest))
+    {
+        const auto* progress = ProgressFor(aSender, fields->id, fields->body);
+        if (progress && rewards.Accept(aSender, 0, progress->receivedThrough))
+            visits.records.ScriptFields(aSender, fields->quests);
+        return;
+    }
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet, update->through);
     if (const auto* deed = MessageAs<StoryEventRequest>(aRequest))

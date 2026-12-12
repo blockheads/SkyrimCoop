@@ -117,6 +117,23 @@ struct PersonalQuest
 
 using QuestStates = std::map<uint32_t, PersonalQuest>;
 
+// Keep repeated keys visible to the receiver. A map would silently overwrite the first edit.
+struct QuestUpdate
+{
+    uint32_t quest{};
+    std::vector<ScriptField> fields;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(Wire::Bits<32>(quest), Wire::List(fields, kMaxScriptFields, [](auto& row, ScriptField& field) {
+              row(Wire::Blob(field.script, 128), Wire::Blob(field.name, 128), Wire::Bits<8>(field.kind),
+                  Wire::Bits<32>(field.bits));
+          }));
+    }
+    bool operator==(const QuestUpdate&) const = default;
+};
+
+using ScriptUpdates = std::vector<QuestUpdate>;
+
 // These clocks run only while the character is playing. File time and party time never age them.
 struct PersonalState
 {

@@ -143,7 +143,8 @@
     X(RequestWorldCommand) \
     X(RequestNpcMove) \
     X(RequestNpcRefresh) \
-    X(RequestScriptPlace)
+    X(RequestScriptPlace) \
+    X(RequestScriptFields)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

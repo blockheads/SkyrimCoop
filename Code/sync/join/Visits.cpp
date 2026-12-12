@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <join/Visits.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Personal.h>
 #include <join/rules/Progress.h>
 #include <join/rules/Restore.h>
 #include <utility>
@@ -36,6 +37,13 @@ void PartyRecords::Practice(PlayerId aPlayer, const SkillUpdates& aSkills)
     m_published.reset();
     for (const auto& [index, xp] : aSkills)
         progress->sheet->skills[index].experience = xp;
+}
+
+void PartyRecords::ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates)
+{
+    auto* progress = Find(m_roster.playing, aPlayer);
+    if (progress && progress->sheet && Personal::ApplyScriptFields(progress->sheet->personal.scripts, aUpdates))
+        m_published.reset();
 }
 
 Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)

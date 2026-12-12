@@ -85,3 +85,94 @@ TEST_CASE_METHOD(RewardGames, "Practice can update only the sending character's 
     send(guestId, second, {{0, 4}});
     CHECK(host.PlayingCharacter(ben) == expected);
 }
+
+TEST_CASE_METHOD(RewardGames, "Personal field reports can only update existing slots on the sender's settled life",
+                 "[progress][scripts][authority][req:party/each-players-own:R9]")
+{
+    Start();
+    auto& quest = away.profile.sheet->personal.scripts[100];
+    quest.fields = {{"needs", "stage", FieldKind::Integer, 1}, {"needs", "age", FieldKind::ElapsedDays, 0},
+                    {"cold", "stage", FieldKind::Boolean, 0}};
+    quest.clocksKnown = true;
+    quest.game = {300, true};
+    Join(away);
+    const auto before = host.PlayingCharacter(ben);
+    REQUIRE(before);
+    REQUIRE(before->sheet);
+    REQUIRE(before->sheet->personal.scripts.at(100) == quest);
+    const auto send = [&](CharacterId id, ActorLife body, const ScriptUpdates& updates) {
+        Session sender(world, ben, ana);
+        sender.Send(MessageFrom<RequestScriptFields>({id, body, updates}));
+        auto packets = sender.Outgoing();
+        REQUIRE(packets.size() == 1);
+        CHECK(packets.front().reliable);
+        if (updates.size() == 1 && updates.front().fields.size() == 1)
+            CHECK(packets.front().bytes.size() < 96);
+        host.Bind(ben).Receive(std::move(packets.front().bytes));
+        Frame();
+    };
+
+    const ScriptField stage{"needs", "stage", FieldKind::Integer, 4};
+    const ScriptUpdates update{{100, {stage}}};
+    const auto old = host.SavingRecords();
+    REQUIRE(old);
+    send(hostId, second, update);
+    send(guestId, first, update);
+    send(guestId, {second.actor, LifeId{99}}, update);
+    send(guestId, second, {{100, {stage}}, {100, {quest.fields.back()}}});
+    send(guestId, second, {{100, {stage}}, {101, {stage}}});
+    send(guestId, second, {{100, {stage, stage}}});
+    send(guestId, second, {{100, {stage, {"other", "stage", FieldKind::Integer, 1}}}});
+    send(guestId, second, {{100, {stage, {"cold", "unknown", FieldKind::Boolean, 1}}}});
+    send(guestId, second, {{100, {stage, {"cold", "stage", FieldKind::Integer, 1}}}});
+    send(guestId, second, {{100, {stage, {"cold", "stage", static_cast<FieldKind>(255), 1}}}});
+    send(guestId, second, {{100, {stage, {"cold", "stage", FieldKind::Boolean, 2}}}});
+    send(guestId, second, {{100, {stage, quest.fields[1]}}});
+    CHECK(host.PlayingCharacter(ben) == before);
+    CHECK(host.SavingRecords() == old);
+
+    send(guestId, second, update);
+    auto expected = *before;
+    expected.sheet->personal.scripts.at(100).fields.front() = stage;
+    CHECK(host.PlayingCharacter(ben) == expected);
+    const auto changed = host.SavingRecords();
+    REQUIRE(changed);
+    CHECK(changed != old);
+    send(guestId, second, update);
+    CHECK(host.SavingRecords() == changed);
+
+    away.native.deferred = true;
+    Story({.kind = Award::AdvanceSkill, .amount = 4, .name = "OneHanded"});
+    Frame(4);
+    send(guestId, second, {{100, {quest.fields.front()}}});
+    CHECK(host.PlayingCharacter(ben) == expected);
+}
+
+TEST_CASE("Personal row packets bound both counts before reading the fields",
+          "[progress][scripts][authority][req:party/each-players-own:R9]")
+{
+    Payloads::ScriptFieldUpdate report{guestId, second, {}};
+    for (uint32_t id = 1; id <= kMaxPersonalQuests; ++id)
+    {
+        auto& quest = report.quests.emplace_back();
+        quest.quest = id;
+        for (uint32_t i = 0; i < kMaxScriptFields; ++i)
+            quest.fields.push_back({"needs", std::to_string(i), FieldKind::Integer, i});
+    }
+    Payloads::ScriptFieldUpdate received;
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(report), received));
+    REQUIRE(received == report);
+    SECTION("Too many quests")
+    {
+        report.quests.emplace_back();
+    }
+    SECTION("Too many fields on one quest")
+    {
+        report.quests.front().fields.emplace_back();
+    }
+    SECTION("Overlong variable name")
+    {
+        report.quests.front().fields.front().name.resize(129, 'a');
+    }
+    CHECK_FALSE(Wire::FromBytes(Wire::ToBytes(report), received));
+}
