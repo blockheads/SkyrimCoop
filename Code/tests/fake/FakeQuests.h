@@ -11,7 +11,7 @@ struct FakeQuests final : QuestPort
     std::map<uint32_t, QuestRecord> records;
     std::map<uint32_t, uint16_t> privateFlags;
     std::set<uint32_t> unavailable, unloaded;
-    std::vector<uint32_t> released;
+    std::vector<std::pair<uint32_t, uint32_t>> released;
     std::vector<JournalNotice> log, notices;
     std::vector<std::pair<uint32_t, FinishNotice>> status;
     std::vector<uint32_t> dialogue;
@@ -62,9 +62,9 @@ struct FakeQuests final : QuestPort
             return LocatedRole{{0, form}};
         return LocatedRole{{form}, unloaded.erase(form) != 0};
     }
-    void Release(uint32_t, uint32_t aHandle) override
+    void Release(uint32_t aQuest, uint32_t aHandle) override
     {
-        released.push_back(aHandle);
+        released.emplace_back(aQuest, aHandle);
     }
     std::vector<JournalNotice> History() override
     {

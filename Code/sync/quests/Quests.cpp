@@ -77,28 +77,33 @@ void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const C
         // Hide the previous life even while its replacement is missing.
         shown[role.slot] = target ? target->address : RoleAddress{};
         if (target && target->promoted)
-            m_promoted[aQuest].insert(target->address.handle);
+            m_promoted.try_emplace(target->address.handle, Promotion{aQuest});
         if (!target || role.kind == RoleKind::Actor || role.target.birth != ActionId{})
             waiting.push_back(role);
     }
     if (aRetry || !waiting.empty())
         m_waiting[aQuest] = std::move(waiting);
     // HUDMenu's normal target refresh reads the new slots, even for an already listed objective.
-    if (!aRetry || shown != previous)
-        m_input->Show(aQuest, shown, aStopped);
+    if (aRetry && shown == previous)
+        return;
+    m_input->Show(aQuest, shown, aStopped);
 
-    // Two slots may name one remote reference. Release only promotions acquired by this journal.
-    if (auto* loaded = Find(m_promoted, aQuest))
-    {
-        std::erase_if(*loaded, [&](uint32_t handle) {
-            if (std::ranges::any_of(shown, [=](const auto& slot) { return slot.second.handle == handle; }))
-                return false;
-            m_port->Release(aQuest, handle);
-            return true;
-        });
-        if (loaded->empty())
-            m_promoted.erase(aQuest);
-    }
+    // Once loaded, other quests see an already persistent form. Keep its original owner until
+    // the last slot in the last quest lets go. Never release persistence inherited from the save.
+    if (m_promoted.empty())
+        return;
+    for (const auto& [slot, role] : previous)
+        if (auto* held = Find(m_promoted, role.handle))
+            held->quests.erase(aQuest);
+    for (const auto& [slot, role] : shown)
+        if (auto* held = Find(m_promoted, role.handle))
+            held->quests.insert(aQuest);
+    std::erase_if(m_promoted, [&](const auto& entry) {
+        if (!entry.second.quests.empty())
+            return false;
+        m_port->Release(entry.second.owner, entry.first);
+        return true;
+    });
 }
 
 void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestObjectHere& aObjects)

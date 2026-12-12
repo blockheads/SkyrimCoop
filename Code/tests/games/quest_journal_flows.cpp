@@ -349,11 +349,21 @@ TEST_CASE_METHOD(JournalGames, "Two markers release one remote promotion only af
     host.JournalInput()->Changed(radiant);
     Frame();
     CHECK(away.released.empty());
+
+    // A different quest can now find the persistent form without a second promotion.
+    home.records[lute] = {lute, 1, 15, {15}, {}, {row.roles.back()}};
+    host.JournalInput()->Changed(lute);
+    Frame();
     row = {radiant};
     host.JournalInput()->Changed(radiant);
     Frame();
-    CHECK(away.released == std::vector{ref});
+    CHECK(away.released.empty());
     CHECK(guest.JournalInput()->Role(radiant, 4) == RoleAddress{});
+    CHECK(guest.JournalInput()->Role(lute, 4) == RoleAddress{ref});
+    home.records[lute] = {lute};
+    host.JournalInput()->Changed(lute);
+    Frame();
+    CHECK((away.released == std::vector{std::pair{radiant, ref}}));
 }
 
 TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and clear independently of stage playback",

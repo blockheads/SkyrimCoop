@@ -39,7 +39,12 @@ class Quests
     bool m_installed{};
     std::vector<JournalPage> m_pages;
     std::map<uint32_t, std::vector<QuestRole>> m_waiting;
-    std::map<uint32_t, std::set<uint32_t>> m_promoted;
+    struct Promotion
+    {
+        uint32_t owner{};
+        std::set<uint32_t> quests;
+    };
+    std::map<uint32_t, Promotion> m_promoted; // handle -> original persistence owner and current readers
     uint64_t m_nextRetry{};
 };
 } // namespace Coop
