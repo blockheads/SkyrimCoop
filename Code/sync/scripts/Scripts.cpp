@@ -6,6 +6,32 @@
 
 namespace Coop
 {
+namespace
+{
+std::optional<ActorKey> Binding(const CopyView& aView, const ScriptProfile& aProfile)
+{
+    const auto it = aView.actors.find(aProfile.body.actor);
+    if (it == aView.actors.end() || !it->second.binding || it->second.binding->body != aProfile.body ||
+        !it->second.record.player || it->second.record.owner != aProfile.player)
+        return {};
+    return it->second.binding;
+}
+
+bool SameTargets(const ScriptView& aPrevious, std::span<const ActorSource> aSources)
+{
+    size_t actors{};
+    for (const auto& source : aSources)
+        if (source.form && source.handle)
+        {
+            const auto it = aPrevious.targets.find(source.form);
+            if (it == aPrevious.targets.end() || it->second != source.body)
+                return false;
+            ++actors;
+        }
+    return actors == aPrevious.targets.size();
+}
+} // namespace
+
 Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort* apPort)
     : m_session(aSession), m_port(apPort),
       m_input(std::make_shared<ScriptCallbacks>(ScriptView{aSession.World(), aSession.Local(), aHost,
@@ -23,6 +49,20 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
             m_input->Publish({aView.world, aView.here, aView.host, {{aView.here, aView.local}}});
         return;
     }
+
+    // Avoid rebuilding every player's perks and the NPC map on unchanged frames.
+    const auto same = [&](const ScriptProfile& profile, const ScriptMember& member) {
+        if (profile.player != member.player || profile.body != member.body || Binding(aView, profile) != member.copy ||
+            (member.copy && m_port && !member.handle))
+            return false;
+        const auto* sheet = profile.sheet;
+        return sheet ? member.level == sheet->level && member.speech == sheet->skills[11].level &&
+                           member.perks == sheet->perks
+                     : !member.level;
+    };
+    if (old->balances && old->balances->version == aVersion && std::ranges::equal(aProfiles, old->party, same) &&
+        SameTargets(*old, aSources))
+        return;
 
     ScriptView next{aView.world, aView.here, aView.host};
     next.balances = old->balances;
@@ -44,13 +84,12 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
         }
         next.balances = std::move(amounts);
     }
+    next.party.reserve(aProfiles.size());
     for (const auto& profile : aProfiles)
     {
-        ScriptMember member{profile.player, profile.body};
-        if (const auto it = aView.actors.find(member.body.actor); it != aView.actors.end() && it->second.binding &&
-            it->second.binding->body == member.body && it->second.record.player && it->second.record.owner == member.player)
+        ScriptMember member{profile.player, profile.body, Binding(aView, profile)};
+        if (member.copy)
         {
-            member.copy = it->second.binding;
             const auto previous = std::ranges::find(old->party, member.player, &ScriptMember::player);
             if (previous != old->party.end() && previous->copy == member.copy)
                 member.handle = previous->handle;
@@ -66,18 +105,6 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
         next.party.push_back(std::move(member));
     }
     // Source zero is the local character. NPCs are resolved by their live form on this game only.
-    size_t actors{};
-    bool changed{};
-    for (const auto& source : aSources)
-        if (source.form && source.handle)
-        {
-            ++actors;
-            const auto it = old->targets.find(source.form);
-            if (it == old->targets.end() || it->second != source.body)
-                changed = true;
-        }
-    if (!changed && actors == old->targets.size() && next.balances == old->balances && next.party == old->party)
-        return;
     for (const auto& source : aSources)
         if (source.form && source.handle)
             next.targets.emplace(source.form, source.body);
