@@ -3,9 +3,10 @@
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
-#include <world/rules/Traps.h>
-#include <spdlog/sinks/ringbuffer_sink.h>
 #include <spdlog/spdlog.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <sstream>
+#include <world/rules/Traps.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -845,10 +846,11 @@ TEST_CASE_METHOD(ObjectGames, "A script moving a reference every frame neither f
     struct Log
     {
         std::shared_ptr<spdlog::logger> previous{spdlog::default_logger()};
-        std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> lines{std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(512)};
+        std::ostringstream lines;
         Log()
         {
-            auto logger = std::make_shared<spdlog::logger>("object moves", lines);
+            auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(lines);
+            auto logger = std::make_shared<spdlog::logger>("object moves", sink);
             logger->set_level(spdlog::level::info);
             spdlog::set_default_logger(logger);
         }
@@ -867,8 +869,7 @@ TEST_CASE_METHOD(ObjectGames, "A script moving a reference every frame neither f
     CHECK(away.At(lever).state.pose.position[0] == 160.f);
     CHECK(away.edits == 60);
     CHECK(host.CountObjects().records == 1);
-    for (const auto& line : log.lines->last_formatted())
-        CHECK_FALSE(line.contains("object changes"));
+    CHECK_FALSE(log.lines.view().contains("object changes"));
 }
 
 TEST_CASE_METHOD(ObjectGames, "Disabling an open chest under the host's menu closes both rebuilt lids",
