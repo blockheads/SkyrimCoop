@@ -59,14 +59,7 @@ bool LocalRestriction(const ScriptCause& aCause, const ScreenEffect& aEffect)
            !aCause.line.info && !aCause.personal && !aCause.setup && aCause.line.player == PlayerId{};
 }
 
-bool SceneSource::GuestNotice() const
-{
-    // Only a fresh, unowned HUD line. A loaded stack or a host story already has a presenter.
-    return !cause.untracked && !cause.personal && !cause.story && !cause.setup && !cause.departed &&
-           !cause.line.info && !cause.line.quest && cause.line.player == PlayerId{};
-}
-
-MessageRoute SceneSource::Message(const ScriptView& aView, bool aModal) const
+MessageRoute SceneSource::Message(const ScriptView& aView) const
 {
     if (cause.world != aView.world || (cause.departed && !cause.story && !cause.line.info))
         return MessageRoute::Ignore;
@@ -74,10 +67,10 @@ MessageRoute SceneSource::Message(const ScriptView& aView, bool aModal) const
         return MessageRoute::Local;
     if (aView.local == aView.host)
         return MessageRoute::Relay;
-    if (!GuestNotice())
+    // The host already presents the story. A direct guest query can only address its own screen.
+    if (cause.untracked || cause.story || cause.line.info || cause.line.quest || cause.line.player != PlayerId{})
         return MessageRoute::Ignore;
-    // A guest's modal callback always answers its own VM.
-    return aModal ? MessageRoute::Local : MessageRoute::Relay;
+    return MessageRoute::Local;
 }
 
 std::optional<ScreenEffect> SceneSource::Follow(const ScriptView& aView, uint32_t aForm) const

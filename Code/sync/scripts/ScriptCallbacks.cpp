@@ -104,6 +104,71 @@ void ScriptCallbacks::End(uintptr_t aStack)
     sight.End(aStack);
     std::lock_guard lock(m_lock);
     m_stacks.erase(aStack);
+    if (!m_returned.empty())
+        std::erase_if(m_returned, [&](const auto& row) { return row.second.stack.instance == aStack; });
+    if (m_placing.empty())
+        return;
+    std::erase_if(m_placing, [&](const auto& row) { return row.second.instance == aStack; });
+    std::erase_if(m_places, [&](const auto& post) { return !post.disable && !m_placing.contains(post.ticket); });
+}
+
+PlacementPost ScriptCallbacks::WaitForPlacement(WaitingStack aStack, ScriptPlace aRequest)
+{
+    const std::lock_guard lock(m_lock);
+    if (m_closed)
+        return *m_closed;
+    if (!aStack.instance || !aStack.number || aRequest.disable || m_placing.size() >= kMaxPlacements)
+        return PlacementPost::Refused;
+    if (std::ranges::any_of(m_placing, [&](const auto& row) { return row.second == aStack; }))
+        return PlacementPost::Refused;
+    aRequest.ticket = ++m_ticket;
+    m_placing.emplace(aRequest.ticket, aStack);
+    m_places.push_back(aRequest);
+    return PlacementPost::Queued;
+}
+
+std::vector<ScriptPlace> ScriptCallbacks::DrainPlacements()
+{
+    const std::lock_guard lock(m_lock);
+    return std::exchange(m_places, {});
+}
+
+std::optional<WaitingStack> ScriptCallbacks::FinishPlacement(const ScriptPlaced& aReply, ObjectAddress aLocal)
+{
+    const std::lock_guard lock(m_lock);
+    const auto waiting = m_placing.extract(aReply.ticket);
+    if (waiting.empty())
+        return {};
+    if (aReply.marker && aLocal.form)
+    {
+        m_returned.emplace(aReply.ticket, ReturnedMarker{waiting.mapped(), aReply.player, aLocal.form});
+        if (m_returned.size() > kMaxPlacements)
+            m_returned.erase(m_returned.begin());
+    }
+    return waiting.mapped();
+}
+
+bool ScriptCallbacks::DisablePlaced(WaitingStack aStack, uint32_t aForm)
+{
+    const std::lock_guard lock(m_lock);
+    const auto it = std::ranges::find_if(m_returned, [&](const auto& row) {
+        return row.second.stack == aStack && row.second.form == aForm;
+    });
+    if (it == m_returned.end())
+        return false;
+    m_places.push_back({it->second.player, it->first, {}, true});
+    m_returned.erase(it);
+    return true;
+}
+
+std::map<uint64_t, WaitingStack> ScriptCallbacks::ClosePlacements(bool aReplaced)
+{
+    const std::lock_guard lock(m_lock);
+    if (!m_closed)
+        m_closed = aReplaced ? PlacementPost::Replaced : PlacementPost::Refused;
+    m_places.clear();
+    m_returned.clear();
+    return std::exchange(m_placing, {});
 }
 
 std::optional<ScriptCause> ScriptCallbacks::Stack(uintptr_t aStack) const

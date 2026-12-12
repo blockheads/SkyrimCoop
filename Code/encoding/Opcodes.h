@@ -142,8 +142,8 @@
     X(RequestBeastPoints) \
     X(RequestWorldCommand) \
     X(RequestNpcMove) \
-    X(RequestScreenNotice) \
-    X(RequestNpcRefresh)
+    X(RequestNpcRefresh) \
+    X(RequestScriptPlace)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -305,7 +305,7 @@
     X(NotifyActorFactions) \
     X(NotifyHolderBinding) \
     X(NotifyBodyCall) \
-    X(NotifyMarkerAnswer)
+    X(NotifyScriptPlaced)
 
 #define COOP_OPCODE(aName) k##aName,
 

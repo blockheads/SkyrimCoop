@@ -742,27 +742,34 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             }
         }
     }
-    if ((kind.place || kind.disable) && plan.cause.personal && view->local != view->host)
+    if (kind.disable && plan.cause.personal && view->local != view->host && input->CanAct() &&
+        calls->DisablePlaced({stack->stackId, Key(stack), Key(apVm)}, self))
+        return Empty(*stack);
+    if ((callback == 56203 || callback == 56204) && view->local != view->host && self == kPlayer)
     {
-        const MarkerStack waiting{stack->stackId, Key(stack), Key(apVm)};
-        if (input->CanAct())
+        ScriptPlacement what{frame.FirstForm()};
+        if (callback == 56204)
         {
-            // A single ordinary static has one replicated object and one ObjectReference return.
-            const auto* base = kind.place && self == kPlayer ? TESForm::GetById(frame.FirstForm()) : nullptr;
-            if (base && base->formType == FormType::Static && !base->IsTemporary() && !base->IsDeleted() &&
-                frame.Number(1) == 1 && !frame.Flag(2) && !frame.Flag(3))
-            {
-                reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
-                if (!input->PlaceMarker(waiting, plan.cause.line.character, base->formID))
-                {
-                    BSScript::Variable none;
-                    apVm->ReturnToStack(waiting.number, waiting.instance, none);
-                }
-                return BSScript::CallResult::kInProgress;
-            }
-            if (kind.disable && input->HideMarker(waiting, self))
-                return Empty(*stack);
+            if (HandleOf(frame.Argument(2)))
+                return Empty(*stack); // A supplied encounter zone cannot be treated as the default zone.
+            what.actor = true;
+            what.level = frame.Number(1);
         }
+        else
+        {
+            what.count = frame.Number(1);
+            what.persistent = frame.Flag(2);
+            what.disabled = frame.Flag(3);
+        }
+        const auto request = invocation.Place(self, what);
+        if (!request || !input->CanAct() || input->ActiveScripts() != calls)
+            return Empty(*stack);
+        const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
+        reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
+        // Shutdown can win between the VM wait and the post. A replaced VM owns no such return.
+        if (calls->WaitForPlacement(waiting, *request) == PlacementPost::Refused)
+            apVm->ReturnToStack(waiting.number, waiting.instance, BSScript::Variable{});
+        return BSScript::CallResult::kInProgress;
     }
     // 56199 normally queues a post-render MoveToFunctor. Only intercept a registered guest NPC copy.
     // Player movement (including a story trip) retains its separate travel path.

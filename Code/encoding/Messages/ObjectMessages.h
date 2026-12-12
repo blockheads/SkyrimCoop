@@ -8,7 +8,6 @@ namespace Payloads
 {
 using Coop::BeastPointChange;
 using Coop::HarvestGrant;
-using Coop::MarkerAnswer;
 using Coop::NpcMove;
 using Coop::ObjectClip;
 using Coop::ObjectReport;
@@ -24,7 +23,6 @@ struct RequestBeastPoints final : MessageOf<Payloads::BeastPointChange, kRequest
 struct RequestWorldCommand final : MessageOf<Payloads::WorldCommand, kRequestWorldCommand> {};
 struct RequestNpcMove final : MessageOf<Payloads::NpcMove, kRequestNpcMove> {};
 struct RequestTrapTouch final : MessageOf<Payloads::TrapTouch, kRequestTrapTouch> {};
-struct NotifyMarkerAnswer final : MessageOf<Payloads::MarkerAnswer, kNotifyMarkerAnswer> {};
 struct NotifyObjectState final : MessageOf<Payloads::ObjectReport, kNotifyObjectState> {};
 struct NotifyObjectClip final : MessageOf<Payloads::ObjectClip, kNotifyObjectClip> {};
 struct NotifyHarvest final : MessageOf<Payloads::HarvestGrant, kNotifyHarvest> {};

@@ -53,9 +53,6 @@ class WorldObjects
     [[nodiscard]] VisualAddress Address(VisualTarget aTarget, ActorLife aLocal) const;
     void Apply(Replica& aRecord, uint32_t aFields, bool aSnap);
     void Present(ObjectId aId, uint64_t aNow);
-    void Markers(ActorLife aPlayer, uint64_t aNow);
-    std::optional<uint64_t> m_sent;
-    std::optional<MarkerAnswer> m_answer;
     Session& m_session;
     WorldPort* m_port;
     std::shared_ptr<WorldInput> m_input;

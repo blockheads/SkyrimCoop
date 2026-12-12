@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/rules/Object.h>
 #include <limits>
@@ -299,6 +301,27 @@ bool ValidLook(ActorLife aBody, const Gaze& aLook)
     return aLook.slot < 6 && aLook.marker < 0xff000000 && !(aLook.aiming && (aLook.marker || aLook.target)) &&
            (!aLook.target || (!aLook.marker && *aLook.target != aBody && aLook.target->actor != SubjectId{} &&
                               aLook.target->life != LifeId{}));
+}
+
+std::optional<BuildRetry> RetryBuild(BuildStep aAttempted, BuildStep aNext, const ActorRecord& aRecord,
+                                     const std::optional<NativeActor>& aSeen, const BuildRetry* apPrevious,
+                                     uint64_t aNow)
+{
+    if (aNext == BuildStep::State && aSeen && NeedsDraw(*aSeen, aRecord.actor.state))
+    {
+        if (apPrevious && apPrevious->step == aNext && (aAttempted != aNext || aNow < apPrevious->due))
+            return *apPrevious;
+        if (aAttempted == aNext)
+            return BuildRetry{aNext, aNow + 250};
+    }
+    // Placed references wake on attachment. A failed local spawn has no handle to observe yet.
+    if (aNext != BuildStep::Create || aAttempted != aNext || aSeen || KindOf(aRecord) == CopyKind::Placed)
+        return {};
+    constexpr std::array delays{250u, 1000u, 2000u};
+    const auto attempt = apPrevious && apPrevious->step == aNext ? apPrevious->attempt : 0;
+    if (attempt == delays.size())
+        return {};
+    return BuildRetry{aNext, aNow + delays[attempt], attempt + 1};
 }
 
 BuildWork AfterBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,

@@ -2,7 +2,6 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Functions/References.h>
-#include <Misc/GameVM.h>
 #include <RTTI.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -12,36 +11,6 @@
 
 namespace Coop::Native
 {
-std::optional<ObjectPose> WorldRefs::MarkerPose(ActorLife aPlayer, uint32_t aBase)
-{
-    const auto* base = TESForm::GetById(aBase);
-    if (!base || base->IsTemporary() || base->IsDeleted() || base->formType != FormType::Static)
-        return {};
-    const auto player = m_actors.ResolveBody(aPlayer);
-    auto* actor = player.Get();
-    const auto* cell = actor ? actor->GetParentCellEx() : nullptr;
-    if (!cell || !cell->IsFullyLoaded() || cell->IsTemporary())
-        return {};
-    return ObjectPose{cell->formID, {actor->position.x, actor->position.y, actor->position.z}, {0, 0, actor->rotation.z}};
-}
-
-void WorldRefs::Answer(MarkerStack aStack, ObjectAddress aMarker)
-{
-    auto* game = GameVM::Get();
-    auto* vm = game ? game->virtualMachine : nullptr;
-    // Shutdown can see a different world. ReturnToStack also checks the exact running and latent entries.
-    if (!vm || reinterpret_cast<uintptr_t>(vm) != aStack.vm)
-        return;
-    BSScript::Variable result;
-    if (aMarker.handle)
-    {
-        const HeldObject pinned(aMarker);
-        if (auto* ref = pinned.Get(); ref && !ref->IsDeleted())
-            result.SetForm(ref, vm);
-    }
-    vm->ReturnToStack(aStack.number, aStack.instance, result);
-}
-
 std::optional<SpawnPoint> WorldRefs::SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase)
 {
     const auto* base = TESForm::GetById(aBase);

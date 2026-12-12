@@ -29,6 +29,7 @@ class HostObjects
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
     void BeastPoints(GameLoop, PlayerId aSender, const ActorFacts& aActor, BeastPointChange aChange);
     void Observe(GameLoop, ObjectEvent aEvent);
+    void DisablePlaced(GameLoop, WorldPort& aPort, ObjectId aId);
     void Appeared(GameLoop, uint32_t aForm);
     void BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
     [[nodiscard]] bool Settled() const
@@ -60,8 +61,6 @@ class HostObjects
     };
     [[nodiscard]] bool Move(WorldPort& aPort, const NpcMove& aMove, ActorLife aLocal,
                             std::span<const ActorSource> aSources);
-    void Marker(WorldPort& aPort, PlayerId aPlayer, const WorldCommand& aCommand);
-    std::map<SubjectId, MarkerAnswer> m_markers;
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);

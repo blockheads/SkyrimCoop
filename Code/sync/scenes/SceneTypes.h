@@ -28,16 +28,8 @@ struct SceneSource
     ScriptCause cause;
     uint64_t owner{};
     [[nodiscard]] PlayerPart Part(const ScriptView& aView, uint32_t aForm, bool aMove = false) const;
-    [[nodiscard]] MessageRoute Message(const ScriptView& aView, bool aModal) const;
-    [[nodiscard]] bool GuestNotice() const;
+    [[nodiscard]] MessageRoute Message(const ScriptView& aView) const;
     [[nodiscard]] std::optional<ScreenEffect> Follow(const ScriptView& aView, uint32_t aForm) const;
-};
-
-struct WaitingStack
-{
-    uint32_t number{};
-    uintptr_t instance{};
-    bool operator==(const WaitingStack&) const = default;
 };
 
 // Local identities only. Never dereference a remembered address or put it on the wire.

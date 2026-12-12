@@ -1,9 +1,12 @@
 #include <Messages/StoryCallMessages.h>
+#include <algorithm>
 #include <array>
+#include <core/rules/NpcSubject.h>
 #include <death/rules/Recovery.h>
 #include <fake/ConversationGames.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeScripts.h>
+#include <fake/FakeWorld.h>
 #include <game/GameInput.h>
 #include <party/rules/Ownership.h>
 #include <scripts/DirectTypes.h>
@@ -23,6 +26,7 @@ struct ScriptGames
     FakeInventory homeBag, awayBag, thirdBag;
     FakeCopies homeActors, awayActors;
     FakeScripts home, away;
+    FakeWorld homeWorld, awayWorld;
     FakeHolders holders{homeBag}, replicas{awayBag};
     FakeConversation dialogue, mirror;
     Game host{
@@ -30,13 +34,15 @@ struct ScriptGames
         ana,
         ana,
         first,
-        {.inventory = homeBag, .copies = &homeActors, .holders = &holders, .dialogue = &dialogue, .scripts = &home}};
+        {.inventory = homeBag, .copies = &homeActors, .holders = &holders, .dialogue = &dialogue,
+         .objects = &homeWorld, .scripts = &home}};
     Game guest{
         world,
         ben,
         ana,
         second,
-        {.inventory = awayBag, .copies = &awayActors, .holders = &replicas, .dialogue = &mirror, .scripts = &away}};
+        {.inventory = awayBag, .copies = &awayActors, .holders = &replicas, .dialogue = &mirror,
+         .objects = &awayWorld, .scripts = &away}};
     Game witness{world, cy, ana, third, {.inventory = thirdBag}};
     GameInput input;
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
@@ -80,6 +86,31 @@ struct ScriptGames
             homeActors.Render();
             awayActors.Render();
         }
+    }
+
+    void Place(WaitingStack aStack, ScriptPlacement aWhat)
+    {
+        const auto calls = guest.ScriptInput();
+        const auto cause = calls->Event({0xffff00000014, "OnEffectStart"}, {});
+        REQUIRE(cause);
+        calls->Query(41, cause, 0xffff00000014, {});
+        calls->Start(41, aStack.instance);
+        const auto request = calls->Native(aStack.instance, 0xffff00000014).Place(0x14, aWhat);
+        REQUIRE(request);
+        REQUIRE(calls->WaitForPlacement(aStack, *request) == PlacementPost::Queued);
+        CHECK(away.placed.empty());
+    }
+
+    void CreateMarker(uint32_t aForm)
+    {
+        home.onPlace = [this, aForm](const ActorKey& aPlayer, const ScriptPlacement& aWhat) {
+            auto& made = homeWorld.Put(aForm, ObjectKind::Other);
+            made.state.pose = homeWorld.actorPlaces.at(aPlayer.body.actor);
+            made.base = aWhat.base;
+            host.Objects().Inputs()->Created(made.address);
+            return CreatedReference{made.address, false, true};
+        };
+        homeWorld.actorPlaces[second.actor] = {0x30a4f, {12, 31, 4}};
     }
 
     void QueueItem(uintptr_t aJob, NativeCall aCall)
@@ -1254,4 +1285,260 @@ TEST_CASE_METHOD(ScriptGames, "The stage request limit counts excess unique writ
     Frames();
     CHECK(home.advanced.size() == 17);
     CHECK(vm->PersonalStatus().Count(BodyDrop::StageLimit) == 1);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A guest placement waits for the exact host actor and returns the ready local copy",
+                 "[scripts][summon][req:general/same-on-every-game:R4][req:features/actors:E8]")
+{
+    constexpr WaitingStack stack{42, 101};
+    constexpr ScriptPlacement what{.base = 0x1e7d5, .actor = true};
+    constexpr ObjectAddress made{0xff010045, 777};
+    home.onPlace = [&](const ActorKey&, const ScriptPlacement&) {
+        homeActors.population->push_back({made.form, made.handle, std::nullopt});
+        return CreatedReference{made, true};
+    };
+    Place(stack, what);
+    Frames();
+    REQUIRE(home.placements.size() == 1);
+    CHECK(home.placements.front() == std::pair{homeActors.actors.at(second.actor).key, what});
+    Frames(20); // Created, no reportable model yet.
+    CHECK(away.placed.empty());
+    CHECK(away.placements.empty());
+    auto& npc = homeActors.population->back();
+    npc.actor = Dressed({});
+    npc.actor->looks.base = what.base;
+    SECTION("Discovery precedes construction of the guest model")
+    {
+        awayActors.refuse = BuildStep::Create;
+        Frames(12);
+        CHECK(away.placed.empty());
+        awayActors.refuse.reset();
+        Frames(20);
+        const auto id = NpcSubject(made.form);
+        REQUIRE(awayActors.actors.contains(id));
+        const auto& copy = awayActors.actors.at(id).key;
+        CHECK(awayActors.actors.at(id).looks.base == what.base);
+        CHECK(std::ranges::count_if(awayActors.actors, [&](const auto& row) {
+            return row.second.looks.base == what.base;
+        }) == 1);
+        REQUIRE(copy.form != made.form);
+        REQUIRE(away.placed.size() == 1);
+        CHECK(away.placed.front().first == stack);
+        CHECK(away.placed.front().second.actor == copy);
+        CHECK(away.placed.front().second.object == ObjectAddress{});
+        CHECK(awayActors.created.at(id) == CopyKind::Created);
+        CHECK(home.placements.size() == 1);
+    }
+    SECTION("A different handle recycles the host form before announcement")
+    {
+        ++npc.handle;
+        Frames(18);
+        REQUIRE(awayActors.actors.contains(NpcSubject(made.form)));
+        now += 5100;
+        Frames();
+        CHECK(away.placed == std::vector{std::pair{stack, LocalPlacement{}}});
+    }
+}
+
+TEST_CASE_METHOD(ScriptGames, "A guest leaving during PlaceAtMe resumes its original stack with None exactly once",
+                 "[scripts][summon][req:general/once:R4]")
+{
+    constexpr WaitingStack stack{44, 103};
+    Place(stack, {.base = 0x3b});
+    SECTION("Before the worker post is sent")
+    {
+        CHECK(guest.ScriptInput()->Stack(stack.instance).has_value());
+    }
+    SECTION("After sending but before receiving a host result")
+    {
+        guest.UpdateAt(++now);
+        guest.BetweenFrames();
+        guest.UpdateAt(++now);
+    }
+    SECTION("The VM has already been replaced")
+    {
+        guest.AbandonWorld();
+        REQUIRE(guest.ReleaseWorld());
+        CHECK(guest.ScriptInput()->WaitForPlacement(stack, {}) == PlacementPost::Replaced);
+        CHECK(away.placed.empty());
+        return;
+    }
+    REQUIRE(guest.ReleaseWorld());
+    CHECK(guest.ScriptInput()->WaitForPlacement(stack, {}) == PlacementPost::Refused);
+    REQUIRE(guest.ReleaseWorld());
+    CHECK(away.placed == std::vector{std::pair{stack, LocalPlacement{}}});
+    CHECK(home.placements.empty());
+}
+
+TEST_CASE_METHOD(ScriptGames, "PlaceAtMe returns a born object only to the stack that asked for it",
+                 "[scripts][summon][req:general/same-on-every-game:E4][req:general/once:R1]")
+{
+    constexpr WaitingStack stack{44, 103};
+    constexpr ScriptPlacement marker{.base = 0x3b, .persistent = true, .disabled = true};
+    home.onPlace = [&](const ActorKey&, const ScriptPlacement& aWhat) {
+        auto& made = homeWorld.Put(0xff010023, ObjectKind::Other);
+        made.base = aWhat.base;
+        made.state.flags.disabled = aWhat.disabled;
+        host.Objects().Inputs()->Created(made.address);
+        return CreatedReference{made.address};
+    };
+    Place(stack, marker);
+    SECTION("An actual copy with its own local form")
+    {
+        Frames(18);
+        REQUIRE(home.placements.size() == 1);
+        CHECK(home.placements.front().second == marker);
+        REQUIRE(awayWorld.births.size() == 1);
+        const auto& twin = awayWorld.At(awayWorld.births.front());
+        REQUIRE(twin.address.form != 0xff010023);
+        CHECK(twin.state.flags.disabled);
+        REQUIRE(away.placed.size() == 1);
+        CHECK(away.placed.front().first == stack);
+        CHECK_FALSE(away.placed.front().second.actor);
+        CHECK(away.placed.front().second.object == twin.address);
+        CHECK_FALSE(guest.ScriptInput()->DisablePlaced(stack, twin.address.form));
+    }
+    SECTION("A stack retired before its worker post was collected")
+    {
+        guest.ScriptInput()->End(stack.instance);
+        Frames();
+        CHECK(home.placements.empty());
+        CHECK(away.placed.empty());
+    }
+    SECTION("A native refusal is an immediate None")
+    {
+        home.onPlace = {};
+        Frames();
+        CHECK(away.placed == std::vector{std::pair{stack, LocalPlacement{}}});
+    }
+}
+
+TEST_CASE_METHOD(ScriptGames, "Only a live guest can place at its body and a repeated ticket creates nothing",
+                 "[scripts][summon][req:general/once:R1][req:general/same-on-every-game:R4]")
+{
+    const auto send = [&](const ScriptPlace& aRequest) {
+        Wire::Buffer bytes;
+        Wire::Buffer::Writer writer(&bytes);
+        Wire::Write(writer, world);
+        MessageFrom<RequestScriptPlace>(aRequest).Serialize(writer);
+        host.Bind(ben).Receive(bytes.ToString(writer.Size()));
+    };
+    constexpr ScriptPlacement marker{.base = 0x3b};
+    send({first, 1, marker});
+    send({third, 2, marker});
+    send({second, 3, {.base = 0xff000123}});
+    send({second, 4, {.base = 0x3b, .count = UINT32_MAX}});
+    Frames();
+    CHECK(home.placements.empty());
+    send({second, 5, marker});
+    send({second, 5, marker});
+    Frames();
+    send({second, 5, marker});
+    Frames();
+    CHECK(home.placements == std::vector{std::pair{homeActors.actors.at(second.actor).key, marker}});
+    CHECK(away.placed.empty()); // No local stack was waiting for these packets.
+}
+
+TEST_CASE_METHOD(ScriptGames, "An old placement result cannot resume a new stack using the same number",
+                 "[scripts][summon][req:general/once:R4]")
+{
+    constexpr WaitingStack previous{42, 101}, next{42, 102};
+    constexpr ObjectAddress made{0xff010045, 777};
+    home.onPlace = [&](const ActorKey&, const ScriptPlacement&) { return CreatedReference{made, true}; };
+    Place(previous, {.base = 0x1e7d5, .actor = true});
+    Frames();
+    REQUIRE(home.placements.size() == 1);
+    guest.ScriptInput()->End(previous.instance);
+    home.onPlace = {};
+    Place(next, {.base = 0x3b});
+    Frames();
+    CHECK(away.placed == std::vector{std::pair{next, LocalPlacement{}}});
+    homeActors.population->push_back({made.form, made.handle, Dressed({})});
+    Frames(24);
+    REQUIRE(awayActors.actors.contains(NpcSubject(made.form)));
+    CHECK(home.placements.size() == 2);
+    CHECK(away.placed == std::vector{std::pair{next, LocalPlacement{}}});
+}
+
+TEST_CASE_METHOD(ScriptGames, "The vampire's script gets one host-created marker and disables that exact replica",
+                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    constexpr uint32_t remote = 0xff001244;
+    constexpr WaitingStack call{8, 100, 20};
+    const auto base = GENERATE(0x3bu, 0x5008855u);
+    CreateMarker(remote);
+    const auto input = guest.ScriptInput();
+    Place(call, {.base = base});
+    CHECK(input->WaitForPlacement(call, {second, 0, {.base = base}}) == PlacementPost::Refused);
+    Frames(16);
+    REQUIRE(home.placements.size() == 1);
+    REQUIRE(awayWorld.births.size() == 1);
+    const auto local = awayWorld.births.front();
+    CHECK(remote != local);
+    CHECK(homeWorld.At(remote).base == base);
+    CHECK(awayWorld.At(local).base == base);
+    CHECK(awayWorld.At(local).state.pose == homeWorld.actorPlaces.at(second.actor));
+    REQUIRE(away.placed.size() == 1);
+    CHECK(away.placed.front().first == call);
+    CHECK(away.placed.front().second.object == awayWorld.At(local).address);
+    CHECK_FALSE(input->DisablePlaced({8, 101, 20}, local));
+    CHECK_FALSE(input->DisablePlaced({8, 100, 21}, local));
+    CHECK_FALSE(input->DisablePlaced(call, remote));
+    REQUIRE(input->DisablePlaced(call, local));
+    input->End(call.instance);
+    Frames();
+    CHECK(homeWorld.At(remote).state.flags.disabled);
+    CHECK(awayWorld.At(local).state.flags.disabled);
+    CHECK(away.placed.size() == 1);
+    CHECK_FALSE(input->DisablePlaced(call, local));
+}
+
+TEST_CASE_METHOD(ScriptGames, "An unavailable marker releases the guest script once without a phantom object",
+                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    constexpr WaitingStack call{8, 100, 20};
+    Place(call, {.base = 0x12234});
+    Frames(10);
+    CHECK(away.placed == std::vector{std::pair{call, LocalPlacement{}}});
+    CHECK(homeWorld.births.empty());
+    CHECK(awayWorld.births.empty());
+}
+
+TEST_CASE_METHOD(ScriptGames, "A late placement cannot resume a guest stack after the marker deadline",
+                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    constexpr uint32_t remote = 0xff001244;
+    constexpr WaitingStack call{12, 200, 30};
+    CreateMarker(remote);
+    Place(call, {.base = 0x3b});
+    for (int i = 0; i < 10 && home.placements.empty(); ++i)
+        Frames(1);
+    REQUIRE(home.placements.size() == 1);
+    REQUIRE(away.placed.empty());
+    now += 5001;
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+    CHECK(away.placed == std::vector{std::pair{call, LocalPlacement{}}});
+    Frames(12);
+    CHECK(homeWorld.At(remote).state.flags.disabled);
+    CHECK(away.placed.size() == 1);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A guest cannot use a completed ticket to disable a replacement at the same form",
+                 "[vampirism][system-quests][req:general/once:R4]")
+{
+    constexpr uint32_t remote = 0xff001244;
+    constexpr WaitingStack call{12, 200, 30};
+    CreateMarker(remote);
+    Place(call, {.base = 0x3b});
+    Frames(16);
+    REQUIRE(away.placed.size() == 1);
+    const auto address = away.placed.front().second.object;
+    REQUIRE(address.handle);
+    auto& fresh = homeWorld.At(remote);
+    ++fresh.address.handle;
+    host.Objects().Inputs()->Created(fresh.address);
+    REQUIRE(guest.ScriptInput()->DisablePlaced(call, address.form));
+    Frames(12);
+    CHECK_FALSE(homeWorld.At(remote).state.flags.disabled);
 }

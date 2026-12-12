@@ -1,5 +1,6 @@
 #pragma once
 #include <copy/CopyTypes.h>
+#include <cstddef>
 #include <span>
 #include <string_view>
 
@@ -41,6 +42,16 @@ namespace Coop
 [[nodiscard]] bool AcceptChange(WorldId aWorld, const Representation* apRow, const RegistrationChange& aChange);
 [[nodiscard]] bool RemovalBlocked(const ActorLife& aBody, const std::optional<NativeActor>& aSeen);
 [[nodiscard]] bool MatchesLife(const Representation* apRow, ActorLife aBody);
+struct BuildRetry
+{
+    BuildStep step;
+    uint64_t due;
+    std::size_t attempt{};
+};
+[[nodiscard]] std::optional<BuildRetry> RetryBuild(BuildStep aAttempted, BuildStep aNext, const ActorRecord& aRecord,
+                                                   const std::optional<NativeActor>& aSeen,
+                                                   const BuildRetry* apPrevious, uint64_t aNow);
+
 enum class BuildWork : uint8_t
 {
     Sleep,

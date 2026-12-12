@@ -51,23 +51,24 @@ struct SceneGames
     {
         Deliver(host, ben, MessageFrom<RequestScreenAnswer>(aAnswer));
     }
-    // 55255 has already formatted the text and filtered the rows when it reaches the two sinks.
-    void Show(Game& aGame, FakeScenes& aLocal, const ScriptInvocation& aCall, bool aModal)
+    // Skyrim handles local calls directly. The intercepted sinks see formatted text and filtered rows.
+    void Show(Game& aGame, FakeScenes& aLocal, const ScriptInvocation& aCall, bool aModal,
+              const ScreenEffect& aLine = notice)
     {
         const SceneSource source{aCall.cause, 99};
-        switch (source.Message(*aCall.view, aModal))
+        switch (source.Message(*aCall.view))
         {
         case MessageRoute::Local:
             if (aModal)
                 REQUIRE(aLocal.Open({{}, aCall.view->local, box}));
             else
-                REQUIRE(aLocal.Play(notice, nullptr));
+                REQUIRE(aLocal.Play(aLine, nullptr));
             break;
         case MessageRoute::Relay:
             if (aModal)
                 REQUIRE(aGame.ScreenInput()->Ask(source, waiting, box));
             else
-                REQUIRE(aGame.ScreenInput()->Post(source, notice));
+                REQUIRE(aGame.ScreenInput()->Post(source, aLine));
             break;
         case MessageRoute::Ignore:
             break;
@@ -122,7 +123,7 @@ TEST_CASE_METHOD(SceneGames, "A startup query bypassing SendEvent and its later 
     scripts->Start(11, 12);
     const auto startup = scripts->Native(12, 99);
     const SceneSource local{startup.cause, 99};
-    CHECK(local.Message(*startup.view, true) == MessageRoute::Local);
+    CHECK(local.Message(*startup.view) == MessageRoute::Local);
     vm->Post(local, notice);
     scripts->Registered(99, {UpdateEvent::RealTime, Registration::Once}, startup.cause);
     scripts->End(12);
@@ -165,13 +166,15 @@ TEST_CASE_METHOD(SceneGames, "A body box and a startup box stay here before a sh
     CHECK(home.resumed == std::vector{std::pair{waiting, 0}});
 }
 
-TEST_CASE_METHOD(SceneGames, "A guest keeps its modal and startup text and shares only a fresh unowned HUD line",
-                 "[messages][scripts][req:party/the-partys:R10][req:general/once:R2]")
+TEST_CASE_METHOD(SceneGames, "A guest keeps its own modal and HUD lines local while the host presents the story once",
+                 "[messages][scripts][req:party/each-players-own:R8][req:party/the-partys:R10]")
 {
     const auto calls = guest.ScriptInput();
+    const ScreenEffect startup{.op = ScreenOp::Notice, .text = "Setting up"};
+    const ScreenEffect hint{.op = ScreenOp::Notice, .text = "Hotkey assigned"};
     calls->Query(11, {}, 99, {}, "OnInit");
     calls->Start(11, 12);
-    Show(guest, away, calls->Native(12, 99), false);
+    Show(guest, away, calls->Native(12, 99), false, startup);
     calls->End(12);
     calls->Query(21, {}, 99, {}, "ShowHint");
     calls->Start(21, 22);
@@ -182,15 +185,32 @@ TEST_CASE_METHOD(SceneGames, "A guest keeps its modal and startup text and share
     CHECK(away.shown.front().chooser == ben);
     CHECK(home.shown.empty());
     CHECK(home.played.empty());
-    CHECK(away.played == std::vector{notice});
-    Show(guest, away, call, false);
+    CHECK(away.played == std::vector{startup});
+    Show(guest, away, call, false, hint);
+    CHECK(away.played == std::vector{startup, hint}); // No round trip.
     calls->End(22);
-    // A stack restored from the host's file has no fresh query of its own.
+    Frames();
+    CHECK(home.played.empty());
+    CHECK_FALSE(vm->WaitingFor());
+
+    // A restored guest stack and an explicit story cause must not repeat a host presentation.
+    CHECK_FALSE(calls->Event({99, "OnTriggerEnter"}, {}));
     Show(guest, away, calls->Native(23, 99), false);
+    const auto story = host.ScriptInput();
+    story->Query(23, {}, 99, {});
+    story->Start(23, 24);
+    const auto hostCall = story->Native(24, 99);
+    const auto stage = hostCall.Plan({{"Quest", "SetStage"}});
+    REQUIRE(stage.cause.story);
+    calls->Query(31, stage.cause, 99, {});
+    calls->Start(31, 32);
+    Show(guest, away, calls->Native(32, 99), false);
+    calls->End(32);
+    Show(host, home, {hostCall.view, stage.cause}, false);
+    story->End(24);
     Frames();
     CHECK(home.played == std::vector{notice});
-    CHECK(away.played == std::vector{notice, notice});
-    CHECK_FALSE(vm->WaitingFor());
+    CHECK(away.played == std::vector{startup, hint, notice});
 }
 
 TEST_CASE_METHOD(SceneGames, "A personal notice and an equip stay private before the next story notice",
@@ -203,7 +223,7 @@ TEST_CASE_METHOD(SceneGames, "A personal notice and an equip stay private before
     calls->Start(11, 12);
     const auto action = calls->Native(12, 99);
     REQUIRE(action.cause.personal);
-    REQUIRE(guest.ScreenInput()->Post({action.cause, 99}, {.op = ScreenOp::Notice, .text = "Mine"}));
+    Show(guest, away, action, false, {.op = ScreenOp::Notice, .text = "Mine"});
     calls->End(12);
     const auto equip = host.ScriptInput()->Native(23, 99).Plan({{"Actor", "EquipItem"}, 0x14, 0x12eb7});
     CHECK_FALSE(equip.suppress);
@@ -231,7 +251,7 @@ TEST_CASE_METHOD(SceneGames, "Plugin callbacks stay native and old routed calls 
     // Outside Skyrim's image 104651 goes straight to the original, even for a familiar name.
     if (!NativeKind::InImage(0x7ff100000000, begin, end))
         REQUIRE(away.Play({.op = ScreenOp::Notice, .text = "local plugin"}, nullptr));
-    REQUIRE(guest.ScreenInput()->Post(quest, notice));
+    REQUIRE(vm->Post(quest, notice));
     Frames();
     CHECK(home.played == std::vector{notice});
     REQUIRE(away.played.size() == 2);
@@ -240,20 +260,20 @@ TEST_CASE_METHOD(SceneGames, "Plugin callbacks stay native and old routed calls 
         Deliver(guest, ana, MessageFrom<NotifyRoutedCall>({.To = to, .SessionId = 2, .ReplyId = 7001, .Call = plugin}));
     Deliver(host, ben, MessageFrom<RoutedCallRequest>({.To = CallTo::kHost, .ReplyId = 7002, .Call = plugin}));
     Frames();
-    Deliver(host, ben, MessageFrom<RequestScreenNotice>({std::string("a\0b", 3)}));
-    Deliver(host, ben, MessageFrom<RequestScreenNotice>({}));
-    Frames();
     CHECK_FALSE(vm->WaitingFor());
     CHECK_FALSE(guest.ScreenInput()->WaitingFor());
     CHECK(home.resumed.empty());
     CHECK(away.resumed.empty());
     REQUIRE(vm->Post(quest, {.op = ScreenOp::Notice, .text = "host after"}));
-    REQUIRE(guest.ScreenInput()->Post(quest, {.op = ScreenOp::Notice, .text = "guest after"}));
+    REQUIRE(vm->Ask(lever, waiting, box));
     Frames();
-    REQUIRE(home.played.size() == 3);
-    REQUIRE(away.played.size() == 4);
+    REQUIRE(away.shown.size() == 1);
+    away.answer = ScreenAnswer{away.shown.front().id, 2};
+    Frames();
+    CHECK(home.resumed == std::vector{std::pair{waiting, 2}});
+    REQUIRE(home.played.size() == 2);
+    REQUIRE(away.played.size() == 3);
     CHECK(home.played[1].text == "host after");
-    CHECK(home.played[2].text == "guest after");
     CHECK(std::ranges::equal(home.played, std::span(away.played).subspan(1)));
 }
 
@@ -371,12 +391,12 @@ TEST_CASE_METHOD(SceneGames, "A guest's action's box follows the picker. Only th
     REQUIRE(away.shown.size() == 1);
     CHECK(away.shown.front().chooser == ben);
     CHECK(home.shown.empty());
-    REQUIRE(guest.ScreenInput()->Post(quest, {.op = ScreenOp::Notice, .text = "guest after"}));
+    const auto own = guest.ScriptInput()->Native(31, 0xffff00000014);
+    const ScreenEffect after{.op = ScreenOp::Notice, .text = "guest after"};
+    Show(guest, away, own, false, after);
     Frames();
-    REQUIRE(home.played.size() == 2);
-    CHECK(home.played.front() == notice);
-    CHECK(home.played.back().text == "guest after");
-    CHECK(away.played == home.played);
+    CHECK(home.played == std::vector{notice});
+    CHECK(away.played == std::vector{notice, after});
     const auto id = away.shown.front().id;
     Submit({id, 1});
     Submit({id, 30});

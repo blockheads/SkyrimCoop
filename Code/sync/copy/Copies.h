@@ -115,7 +115,7 @@ class Copies
     // Only new models wait. An ordinary outfit or value change never hides a live actor.
     std::map<SubjectId, uint64_t> m_unseen;
     uint64_t m_now{};
-    std::map<SubjectId, uint64_t> m_drawDue;
+    std::map<SubjectId, BuildRetry> m_retries;
     uint64_t m_oldest{};
     uint64_t m_timeouts{};
     uint64_t m_drawCorrections{};

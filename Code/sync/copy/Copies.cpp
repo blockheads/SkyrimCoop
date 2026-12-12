@@ -120,7 +120,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_view.actors.erase(body->actor);
         m_pending.erase(body->actor);
         m_unseen.erase(body->actor);
-        m_drawDue.erase(body->actor);
+        m_retries.erase(body->actor);
         m_poses.erase(body->actor);
         m_values.erase(body->actor);
         m_reads.erase(body->actor);
@@ -281,7 +281,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
                                       StartingNpc(*row));
         if (next == BuildStep::Stale)
         {
-            m_drawDue.erase(result.body.actor);
+            m_retries.erase(result.body.actor);
             continue;
         }
         // Try the local record first. A refused package readback gets one new ordered reply,
@@ -315,22 +315,18 @@ void Copies::Update(GameLoop, uint64_t aNow)
             m_dirty = true;
         }
         const auto id = result.body.actor;
-        if (next != BuildStep::State || !result.after || !NeedsDraw(*result.after, row->record.actor.state))
-            m_drawDue.erase(id);
-        else if (result.attempted == BuildStep::State)
-        {
-            auto& due = m_drawDue[id];
-            if (due <= aNow)
-                due = aNow + 250;
-        }
+        if (const auto retry = RetryBuild(result.attempted, next, row->record, result.after, Find(m_retries, id), aNow))
+            m_retries[id] = *retry;
+        else
+            m_retries.erase(id);
         const auto work = AfterBuild(result.attempted, next, result.before, binding);
         if (work == BuildWork::Apply)
             m_pending[result.body.actor].reset();
         else if (work == BuildWork::Observe)
             m_pending.try_emplace(result.body.actor, next);
     }
-    for (const auto& [id, due] : m_drawDue)
-        if (aNow >= due)
+    for (const auto& [id, retry] : m_retries)
+        if (aNow >= retry.due)
             m_pending[id].reset();
     for (const auto& change : m_changes.Drain())
     {
@@ -349,7 +345,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
             // An empty replacement from the native registry confirms loss of its handle.
             if (row->binding != change.replacement)
             {
-                m_drawDue.erase(key.body.actor);
+                m_retries.erase(key.body.actor);
                 if (change.replacement && change.replacement->model &&
                     (!row->binding || !change.replacement->SameModel(*row->binding)))
                     m_unseen[key.body.actor] = aNow;
@@ -488,7 +484,8 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             m_pPort->Equip(actor, apTarget->hands);
             break;
         case BuildStep::State: {
-            const auto* due = Find(m_drawDue, aBody.actor);
+            const auto* retry = Find(m_retries, aBody.actor);
+            const auto* due = retry && retry->step == BuildStep::State ? &retry->due : nullptr;
             const auto draw = CorrectDraw(*seen, apTarget->state, due, m_now);
             if (due && draw)
                 ++m_drawCorrections;

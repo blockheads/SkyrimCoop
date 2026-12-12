@@ -18,18 +18,6 @@ struct ObjectId
     auto operator<=>(const ObjectId&) const = default;
 };
 
-struct MarkerAnswer
-{
-    ActorLife player{};
-    uint32_t ticket{};
-    ObjectId id{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(player, ticket, id);
-    }
-    bool operator==(const MarkerAnswer&) const = default;
-};
-
 struct ObjectLock
 {
     bool locked{};

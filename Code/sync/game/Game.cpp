@@ -37,7 +37,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
 
 bool Game::Live::Settled() const
 {
-    return inventory.Settled(loop) && kills.Settled() && !scenes.Input()->WaitingFor() &&
+    return inventory.Settled(loop) && scripts.Settled() && kills.Settled() && !scenes.Input()->WaitingFor() &&
            (!host || (host->pairs.Settled() && host->holders.Settled() &&
                       host->objects.Settled() && host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
                       !scripts.Input()->PaymentPending() && !scripts.Input()->sight.Waiting()));
@@ -262,6 +262,8 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
                 }
                 else if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
                     OrderScript(*live.host, input.sender, *order);
+                else if (const auto* place = MessageAs<RequestScriptPlace>(*input.request))
+                    live.scripts.RequestPlacement(loop, input.sender, *place, m_now);
                 else if (const auto* report = MessageAs<RequestReportSight>(*input.request))
                     live.scripts.Input()->sight.Report(input.sender, live.host->Facts(report->check.viewer.actor),
                                                        *report);
@@ -559,7 +561,7 @@ void Game::BetweenFrames()
             m_live->objects.BetweenFrames(loop, view, m_now);
         }
         m_live->PhysicsBetweenFrames(m_now);
-        m_live->RunScripts(m_now);
+        m_live->RunScripts(m_now, m_ports.objects);
         if (m_ports.rewards && m_live->host)
             m_live->host->rewards.Observe(*m_ports.rewards, m_now);
         else if (m_ports.rewards)

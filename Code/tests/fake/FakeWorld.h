@@ -36,7 +36,7 @@ struct FakeWorld final : WorldPort
         return true;
     }
     std::map<SubjectId, DropSite> sites;
-    std::set<uint32_t> items, npcs, statics, hazards;
+    std::set<uint32_t> items, npcs, hazards;
     std::vector<ActorLife> moves;
     std::function<void(uint32_t, const ObjectPose&)> onMove;
     std::map<SubjectId, ObjectPose> actorPlaces;
@@ -63,19 +63,6 @@ struct FakeWorld final : WorldPort
         if (onMove)
             onMove(aActor.handle, pose);
         return true;
-    }
-    std::vector<std::pair<MarkerStack, ObjectAddress>> answers;
-    std::optional<ObjectPose> MarkerPose(ActorLife aPlayer, uint32_t aBase) override
-    {
-        if (!statics.contains(aBase))
-            return {};
-        if (const auto it = actorPlaces.find(aPlayer.actor); it != actorPlaces.end())
-            return it->second;
-        return {};
-    }
-    void Answer(MarkerStack aStack, ObjectAddress aMarker) override
-    {
-        answers.emplace_back(aStack, aMarker);
     }
     std::vector<uint32_t> spawned;
     std::function<void(uint32_t, const DropSite&)> onSpawn;

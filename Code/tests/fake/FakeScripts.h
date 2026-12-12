@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <map>
 #include <scripts/ScriptPort.h>
 #include <set>
@@ -49,6 +50,18 @@ struct FakeScripts final : ScriptPort
     {
         if (links.contains({aStage.source, aStage.quest}) && stages.contains({aStage.quest, aStage.stage}))
             advanced.push_back(aStage);
+    }
+    std::function<CreatedReference(const ActorKey&, const ScriptPlacement&)> onPlace;
+    std::vector<std::pair<ActorKey, ScriptPlacement>> placements;
+    std::vector<std::pair<WaitingStack, LocalPlacement>> placed;
+    CreatedReference PlaceAtPlayer(const ActorKey& aPlayer, const ScriptPlacement& aWhat) override
+    {
+        placements.emplace_back(aPlayer, aWhat);
+        return onPlace ? onPlace(aPlayer, aWhat) : CreatedReference{};
+    }
+    void ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) override
+    {
+        placed.emplace_back(aStack, aReference);
     }
     std::optional<bool> visible{false};
     std::vector<SightTarget> checks;

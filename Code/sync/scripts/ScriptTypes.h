@@ -1,8 +1,13 @@
 #pragma once
 #include <Values/ScriptActions.h>
+#include <Values/ScriptPlacement.h>
 #include <Values/Weather.h>
 #include <Values/WorldCommand.h>
+#include <core/ActorTypes.h>
+#include <core/ReferenceTypes.h>
+#include <cstddef>
 #include <dialogue/DialogueTypes.h>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -15,6 +20,42 @@
 
 namespace Coop
 {
+struct WaitingStack
+{
+    uint32_t number{};
+    uintptr_t instance{}, vm{};
+    bool operator==(const WaitingStack&) const = default;
+};
+
+inline constexpr std::size_t kMaxPlacements = 32;
+
+enum class PlacementPost : uint8_t
+{
+    Queued,
+    Refused,
+    Replaced
+};
+
+struct CreatedReference
+{
+    ObjectAddress address;
+    bool actor{}, isStatic{};
+};
+
+struct LocalPlacement
+{
+    std::optional<ActorKey> actor;
+    ObjectAddress object;
+    bool operator==(const LocalPlacement&) const = default;
+};
+
+struct ScriptObjects
+{
+    std::function<ObjectId(ObjectAddress)> identify;
+    std::function<std::optional<ObjectAddress>(ObjectId)> here;
+    std::function<void(ObjectId)> disable;
+};
+
 // The line's player and character also identify the doer of an ordinary event.
 // A story can address one person without spending only that person's gold.
 struct ScriptCause
@@ -166,7 +207,7 @@ struct NativeKind
     uint8_t target{};
     Award award{};
     bool method{}, stage{}, relationship{};
-    bool place{}, disable{}, race{};
+    bool disable{}, race{};
 };
 
 struct ScriptGrant
@@ -218,6 +259,7 @@ struct ScriptInvocation
     bool bodyQuest{};
     [[nodiscard]] std::optional<BodyDrop> CheckActor(uint32_t aActor);
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
+    [[nodiscard]] std::optional<ScriptPlace> Place(uint32_t aSelf, ScriptPlacement aWhat) const;
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
                                                  std::array<float, 3> aOffset, bool aRotate,
                                                  std::optional<ActorKey> aTarget = {}) const;

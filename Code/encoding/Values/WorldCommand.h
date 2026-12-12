@@ -8,9 +8,7 @@ enum class WorldOp : uint8_t
 {
     Place,
     Enable,
-    Disable,
-    PlaceMarker,
-    HideMarker
+    Disable
 };
 
 struct WorldCommand
@@ -19,12 +17,9 @@ struct WorldCommand
     WorldOp op{};
     uint32_t form{};
     uint8_t count{1};
-    uint32_t ticket{};
     template <class T> void Fields(T& a) noexcept
     {
         a(player, op, form, count);
-        if (op == WorldOp::PlaceMarker || op == WorldOp::HideMarker)
-            a(ticket);
     }
     bool operator==(const WorldCommand&) const = default;
 };

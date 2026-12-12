@@ -5,8 +5,10 @@
 #include <scripts/DirectTypes.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Body.h>
+#include <core/rules/NpcSubject.h>
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Orders.h>
+#include <scripts/rules/Placement.h>
 
 using namespace Coop;
 
@@ -757,4 +759,76 @@ TEST_CASE("Unsupported calls stay local only for their own recipient",
     CHECK(vm.PersonalStatus().Count(BodyDrop::Travelling) == 1);
     vm.Publish(Party());
     CHECK(vm.DrainBodies().empty());
+}
+
+TEST_CASE("Only a personal guest call at its own body can ask for placement",
+          "[scripts][summon][req:party/each-players-own:R9]")
+{
+    auto view = Party();
+    view.local = guest;
+    const ScriptPlacement actor{.base = 0x1e7d5, .actor = true};
+    ScriptInvocation call{std::make_shared<const ScriptView>(view), Invocation(view, {}, 0xffff00000014, 0)};
+    const auto request = call.Place(0x14, actor);
+    REQUIRE(request);
+    CHECK(request->player == second);
+    CHECK_FALSE(call.Place(copy, actor));
+    CHECK_FALSE(call.Place(0x14, {.base = 0xff002381}));
+    CHECK_FALSE(call.Place(0x14, {.base = 0x3b, .count = UINT32_MAX}));
+    CHECK_FALSE(call.Place(0x14, {.base = 0x3b, .count = 0}));
+    call.cause.setup = true;
+    CHECK_FALSE(call.Place(0x14, actor));
+    call.cause.setup = false;
+    call.cause.line.character = first;
+    CHECK_FALSE(call.Place(0x14, actor));
+    call.cause = {world};
+    CHECK_FALSE(call.Place(0x14, actor));
+}
+
+TEST_CASE("The host checks the current guest and the shape of the placement before calling Skyrim",
+          "[scripts][summon][req:general/same-on-every-game:R4]")
+{
+    const CreatedReference marker{{0xff000112, 2}, false, true};
+    CHECK(TemporaryMarker({.base = 0x3b}, marker));
+    CHECK_FALSE(TemporaryMarker({.base = 0x3b, .count = 2}, marker));
+    CHECK_FALSE(TemporaryMarker({.base = 0x3b, .persistent = true}, marker));
+    CHECK_FALSE(TemporaryMarker({.base = 0x3b, .disabled = true}, marker));
+    CHECK_FALSE(TemporaryMarker({.base = 0x3b}, {marker.address}));
+    auto view = Party();
+    ScriptPlace call{second, 1, {.base = 0x1e7d5, .actor = true}};
+    REQUIRE(PlacementOwner(view, guest, call) == &view.party.back());
+    CHECK_FALSE(PlacementOwner(view, PlayerId{3}, call));
+    CHECK_FALSE(PlacementOwner(view, host, call));
+    call.what.disabled = true;
+    CHECK_FALSE(PlacementOwner(view, guest, call));
+    call.what = {.base = 0x3b};
+    view.party.back().travelling = true;
+    CHECK_FALSE(PlacementOwner(view, guest, call));
+    view.party.back().travelling = false;
+    view.party.back().alive = false;
+    CHECK_FALSE(PlacementOwner(view, guest, call));
+    view.party.back().alive = true;
+    view.party.back().body.life = LifeId{3};
+    CHECK_FALSE(PlacementOwner(view, guest, call));
+    CHECK_FALSE(PlacementExpired(5099, 100));
+    CHECK(PlacementExpired(5100, 100));
+}
+
+TEST_CASE("An actor result waits for its exact life and rejects a replaced registration",
+          "[scripts][summon][req:general/same-on-every-game:E4]")
+{
+    constexpr ActorLife made{NpcSubject(0xff001200), LifeId{3}};
+    const ScriptPlaced reply{second, 4, made};
+    CopyView view{world, guest, host, second};
+    CHECK_FALSE(PlacedCopy(view, reply, {}));
+    auto& row = view.actors[made.actor];
+    row.binding = ActorKey{world, made, copy, 1};
+    row.record.actor.body = made;
+    CHECK_FALSE(PlacedCopy(view, reply, {}));
+    row.ready = true;
+    CHECK(PlacedCopy(view, reply, {}) == LocalPlacement{row.binding});
+    view.retired.emplace(made.actor, made.life);
+    CHECK(PlacedCopy(view, reply, {}) == LocalPlacement{});
+    view.retired.clear();
+    row.record.actor.body.life = LifeId{4};
+    CHECK(PlacedCopy(view, reply, {}) == LocalPlacement{});
 }

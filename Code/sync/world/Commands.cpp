@@ -5,6 +5,18 @@
 
 namespace Coop
 {
+void HostObjects::DisablePlaced(GameLoop, WorldPort& aPort, ObjectId aId)
+{
+    // Read verifies both the original birth and the handle currently bound to this form.
+    const auto object = Read(aPort, aId);
+    if (!object || object->state.flags.deleted || object->state.flags.disabled)
+        return;
+    ObjectReport hide{aId, object->base, {}, ObjectFlags, object->state};
+    hide.state.flags.disabled = true;
+    aPort.Apply(object->address, hide, {ObjectFlags});
+    Capture(aPort, {aId.form, ObjectFlags});
+}
+
 void HostObjects::Command(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, WorldCommand aCommand)
 {
     if (MayEdit(aSender, aPlayer, aCommand))
@@ -19,11 +31,6 @@ std::vector<GroundStack> HostObjects::Commands(GameLoop, WorldPort& aPort)
         const auto* player = Find(m_players, command.player.actor);
         if (!player || player->first != command.player)
             continue;
-        if (command.op == WorldOp::PlaceMarker || command.op == WorldOp::HideMarker)
-        {
-            Marker(aPort, player->second, command);
-            continue;
-        }
         if (command.op == WorldOp::Place)
         {
             const auto point = aPort.SpawnLocation(command.player, player->second == m_here, command.form);

@@ -35,10 +35,41 @@ class Scripts
     void RequestStage(GameLoop, const ScriptAction& aRequest);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     [[nodiscard]] bool Present(GameLoop, const CopyView& aView, uint64_t aNow);
+    void RequestPlacement(GameLoop, PlayerId aSender, const ScriptPlace& aRequest, uint64_t aNow);
+    void Placements(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+                    const ScriptObjects& aObjects, uint64_t aNow);
     void Sight(GameLoop, const CopyView& aView, uint64_t aNow);
+    [[nodiscard]] bool Settled() const
+    {
+        return m_creations.empty() && m_waits.empty() && m_cleanup.empty();
+    }
     void Shutdown(GameLoop, bool aReplaced);
 
   private:
+    struct HostPlacement
+    {
+        PlayerId sender{};
+        ScriptPlace call;
+        uint64_t started{};
+        std::optional<CreatedReference> made;
+    };
+    struct GuestPlacement
+    {
+        ActorLife player;
+        uint64_t started{};
+        std::optional<ScriptPlaced> answer;
+    };
+    [[nodiscard]] std::optional<ScriptPlaced> TryPlacement(HostPlacement& aEntry, const CopyView& aView,
+                                                         std::span<const ActorSource> aSources,
+                                                         const ScriptObjects& aObjects, uint64_t aNow);
+    void Withdraw(PlayerId aSender, const ScriptPlace& aRequest);
+    void FinishRequests(const CopyView& aView, std::span<const ActorSource> aSources, const ScriptObjects& aObjects,
+                        uint64_t aNow);
+    std::map<PlayerId, std::map<uint64_t, ScriptPlaced>> m_markers;
+    std::vector<ObjectId> m_cleanup;
+    std::vector<HostPlacement> m_creations;
+    std::map<PlayerId, uint64_t> m_latest;
+    std::map<uint64_t, GuestPlacement> m_waits;
     Session& m_session;
     ScriptPort* m_port;
     std::shared_ptr<ScriptCallbacks> m_input;

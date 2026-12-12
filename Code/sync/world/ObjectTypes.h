@@ -22,21 +22,6 @@ enum class ObjectKind : uint8_t
     Cell
 };
 
-struct MarkerStack
-{
-    uint32_t number{};
-    uintptr_t instance{}; // Never sent. ReturnToStack checks both under the VM's running-stacks lock.
-    uintptr_t vm{}; // Reject a replacement VM before consulting its stacks.
-    bool operator==(const MarkerStack&) const = default;
-};
-
-struct MarkerRequest
-{
-    MarkerStack stack{};
-    ActorLife player{};
-    uint32_t ticket{}, base{};
-};
-
 struct ObjectCounts
 {
     uint64_t records{};

@@ -7,7 +7,7 @@
 
 namespace Coop
 {
-void Game::Live::RunScripts(uint64_t aNow)
+void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
 {
     if (!scripts.Present(loop, copies.View(loop), aNow))
         tools.Refuse("The character is unavailable. Try talking to them again.");
@@ -38,6 +38,17 @@ void Game::Live::RunScripts(uint64_t aNow)
             gold = items.QuantityFor(session.Local(), kGold, {Operation::WorldScript});
     }
     scripts.Publish(loop, copies.View(loop), copies.Sources(loop), profiles, version, gold);
+    const ScriptObjects links{
+        [this](ObjectAddress address) {
+            const auto id = host->objects.Id(address.form);
+            return host->objects.CreatedAddress(id) == address ? id : ObjectId{};
+        },
+        [this](ObjectId id) { return objects.ReplicaOf(id); },
+        [this, apObjects](ObjectId id) {
+            if (apObjects)
+                host->objects.DisablePlaced(loop, *apObjects, id);
+        }};
+    scripts.Placements(loop, copies.View(loop), copies.Sources(loop), links, aNow);
 }
 
 void Game::CollectGrants(Host& aHost)

@@ -14,15 +14,6 @@ void HostScenes::Send(PlayerId aAudience, const NotifyMessage& aMessage)
         m_output.SendTo(aAudience, aMessage);
 }
 
-void HostScenes::Notice(GameLoop, PlayerId aSender, const ScreenNotice& aNotice, std::span<const PlayerId> aPlayers)
-{
-    if (aSender == m_host || std::ranges::find(aPlayers, aSender) == aPlayers.end())
-        return;
-    ScreenEffect line{.op = ScreenOp::Notice, .text = aNotice.text};
-    if (ValidScreenEffect(line))
-        Show({{}, std::move(line)}, aPlayers);
-}
-
 void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
 {
     const auto& cause = aCall.source.cause;

@@ -50,6 +50,30 @@ TEST_CASE("Unfinished native writes are checked without reissuing the command", 
     CHECK(AfterBuild(BuildStep::Hands, BuildStep::Ready, key, key) == BuildWork::Sleep);
 }
 
+TEST_CASE("Only unregistered spawns get a bounded retry after native creation fails", "[copies][summon]")
+{
+    ActorRecord npc;
+    npc.actor.body = {NpcSubject(0xff000122), LifeId{1}};
+    const auto retry = [&](const BuildRetry* previous, uint64_t now) {
+        return RetryBuild(BuildStep::Create, BuildStep::Create, npc, {}, previous, now);
+    };
+    const auto first = retry(nullptr, 1000);
+    REQUIRE(first);
+    CHECK(first->due == 1250);
+    const auto second = retry(&*first, 1250);
+    REQUIRE(second);
+    CHECK(second->due == 2250);
+    const auto third = retry(&*second, 2250);
+    REQUIRE(third);
+    CHECK(third->due == 4250);
+    CHECK_FALSE(retry(&*third, 4250));
+    CHECK_FALSE(RetryBuild(BuildStep::Create, BuildStep::Ready, npc, {}, &*first, 1251));
+    npc.actor.body.actor = NpcSubject(0x1122);
+    CHECK_FALSE(retry(nullptr, 1000));
+    npc.player = true;
+    CHECK(retry(nullptr, 1000));
+}
+
 TEST_CASE("Only well formed face data reaches a player's copies", "[copies][copy-looks]")
 {
     const PlayerId host{1};

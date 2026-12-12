@@ -150,8 +150,6 @@ void WorldObjects::Visuals(const CopyView& aView, uint64_t aNow)
 
 void WorldObjects::Shutdown(GameLoop, const CopyView& aView, bool aReplaced)
 {
-    if (const auto waiting = m_input->CloseMarkers(); waiting && m_port)
-        m_port->Answer(waiting->stack, {});
     if (m_port && !aReplaced)
         for (const auto& showing : m_visuals)
             if (showing.shown)

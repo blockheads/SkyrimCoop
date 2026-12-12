@@ -161,6 +161,14 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
             m_input->Dropped(BodyDrop::Argument);
         else
             m_calls.push_back(*call);
+        return;
+    }
+    if (const auto* result = MessageAs<NotifyScriptPlaced>(aNotice))
+    {
+        const auto it = m_waits.find(result->ticket);
+        if (it != m_waits.end() && it->second.player == result->player && !it->second.answer)
+            it->second.answer = *result;
+        return;
     }
     if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice);
         menu && IsScriptMenu(menu->operation) && m_session.AcceptingInput())
@@ -235,5 +243,23 @@ bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
     }
     m_open = menu;
     return true;
+}
+
+void Scripts::Shutdown(GameLoop, bool aReplaced)
+{
+    m_watches.clear();
+    m_waits.clear();
+    m_creations.clear();
+    m_latest.clear();
+    m_markers.clear();
+    m_cleanup.clear();
+    const auto waiting = m_input->ClosePlacements(aReplaced);
+    if (!aReplaced && m_port)
+        for (const auto& [_, stack] : waiting)
+            m_port->ReturnPlacement(stack, {});
+    const auto pending = m_input->sight.Close();
+    if (!aReplaced && m_port)
+        for (const auto& result : pending)
+            m_port->Resume(result.stack, result.sees);
 }
 } // namespace Coop

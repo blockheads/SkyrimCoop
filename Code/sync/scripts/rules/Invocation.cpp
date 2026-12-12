@@ -293,7 +293,6 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
     }
     if (Named(aType, "ObjectReference"))
     {
-        place = Named(aName, "PlaceAtMe");
         disable = Named(aName, "Disable") || Named(aName, "DisableNoWait");
     }
     race = Named(aType, "Actor") && Named(aName, "SetRace");

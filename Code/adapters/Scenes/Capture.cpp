@@ -11,30 +11,25 @@ ScreenPath ScreenCapture::Read(uint32_t aCallback, const ScriptView& aView, Scri
 {
     if (IsMessage(aCallback))
     {
-        modal = aCallback == 55376;
+        const auto route = source.Message(aView);
+        if (route == MessageRoute::Local)
+            return ScreenPath::Original;
+        if (route == MessageRoute::Ignore)
+            return ScreenPath::Posted;
         if (aCallback == 55255)
         {
+            // Message.Show formats its text and tests its buttons once on this stack.
             const auto* form = aSelf ? TESForm::GetById(aSelf) : nullptr;
             if (!form || form->formType != FormType::Message)
                 return ScreenPath::Original;
             modal = static_cast<const BGSMessage*>(form)->IsMessageBox();
+            return ScreenPath::Format;
         }
-        switch (source.Message(aView, modal))
-        {
-        case MessageRoute::Local:
-            return ScreenPath::Original;
-        case MessageRoute::Ignore:
-            return ScreenPath::Posted;
-        case MessageRoute::Relay:
-            // Message.Show formats its text and tests its buttons once on this stack.
-            if (aCallback == 55255)
-                return ScreenPath::Format;
-            if (modal)
-                static_cast<void>(inbox.Ask(source, {}, {aArgs.Text(), {{"OK"}}}));
-            else
-                inbox.Post(source, {.op = ScreenOp::Notice, .text = aArgs.Text()});
-            return ScreenPath::Posted;
-        }
+        if (aCallback == 55376)
+            static_cast<void>(inbox.Ask(source, {}, {aArgs.Text(), {{"OK"}}}));
+        else
+            inbox.Post(source, {.op = ScreenOp::Notice, .text = aArgs.Text()});
+        return ScreenPath::Posted;
     }
     ScreenEffect effect;
     switch (aCallback)

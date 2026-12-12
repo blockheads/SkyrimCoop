@@ -31,6 +31,8 @@ class ScriptCallbacks
     void Discard(uintptr_t aQuery);
     void Start(uintptr_t aQuery, uintptr_t aStack);
     void End(uintptr_t aStack);
+    [[nodiscard]] PlacementPost WaitForPlacement(WaitingStack aStack, ScriptPlace aRequest);
+    [[nodiscard]] bool DisablePlaced(WaitingStack aStack, uint32_t aForm);
     [[nodiscard]] std::optional<ScriptCause> Stack(uintptr_t aStack) const;
     [[nodiscard]] bool SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRight) const;
     [[nodiscard]] ScriptInvocation Native(uintptr_t aStack, uint64_t aCaller, uint32_t aQuest = 0) const;
@@ -59,6 +61,10 @@ class ScriptCallbacks
     [[nodiscard]] std::vector<ScriptAction> Drain();
 
   private:
+    friend class Scripts;
+    [[nodiscard]] std::vector<ScriptPlace> DrainPlacements();
+    [[nodiscard]] std::optional<WaitingStack> FinishPlacement(const ScriptPlaced& aReply, ObjectAddress aLocal);
+    [[nodiscard]] std::map<uint64_t, WaitingStack> ClosePlacements(bool aReplaced);
     struct Timer
     {
         ScriptCause cause;
@@ -85,6 +91,17 @@ class ScriptCallbacks
     std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;
+    std::vector<ScriptPlace> m_places;
+    struct ReturnedMarker
+    {
+        WaitingStack stack;
+        ActorLife player;
+        uint32_t form;
+    };
+    std::map<uint64_t, ReturnedMarker> m_returned;
+    std::map<uint64_t, WaitingStack> m_placing;
+    uint64_t m_ticket{};
+    std::optional<PlacementPost> m_closed;
 };
 
 class SceneCallbacks;
@@ -95,8 +112,6 @@ struct ScriptGate
     virtual ~ScriptGate() = default;
     virtual void ScriptMove(const QueuedMove& aMove, bool aParty) = 0;
     virtual void MoveGuest(const GuestMove& aMove) = 0;
-    [[nodiscard]] virtual bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer, uint32_t aBase) = 0;
-    [[nodiscard]] virtual bool HideMarker(MarkerStack aStack, uint32_t aForm) = 0;
     virtual void MoveNpc(const NpcMove& aMove) = 0;
     virtual void CastWeather(const WeatherSpell& aSpell) = 0;
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;

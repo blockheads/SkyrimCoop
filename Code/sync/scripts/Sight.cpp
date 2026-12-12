@@ -48,13 +48,4 @@ void Scripts::Sight(GameLoop, const CopyView& aView, uint64_t aNow)
     for (const auto& result : work.results)
         m_port->Resume(result.stack, result.sees);
 }
-
-void Scripts::Shutdown(GameLoop, bool aReplaced)
-{
-    m_watches.clear();
-    const auto pending = m_input->sight.Close();
-    if (!aReplaced && m_port)
-        for (const auto& result : pending)
-            m_port->Resume(result.stack, result.sees);
-}
 } // namespace Coop

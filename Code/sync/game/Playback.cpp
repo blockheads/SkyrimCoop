@@ -52,8 +52,6 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return quests.Request(loop, aSender, Facts(deed->player.actor), *deed, aNow);
     if (const auto* press = MessageAs<RequestFollowerPress>(aRequest))
         return followers.Press({aSender, *press}, Facts(press->player.actor), Facts(press->target.actor));
-    if (const auto* line = MessageAs<RequestScreenNotice>(aRequest))
-        return scenes.Notice(loop, aSender, *line, inventory.JoinOrder());
     if (const auto* answer = MessageAs<RequestScreenAnswer>(aRequest))
         return scenes.Answer(loop, aSender, *answer);
     if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))

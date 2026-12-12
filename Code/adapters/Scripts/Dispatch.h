@@ -55,6 +55,8 @@ class Dispatch final : public ScriptPort, public RewardPort
     bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;
     [[nodiscard]] std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>& aCopy) override;
     void Resume(uint32_t aStack, bool aSees) override;
+    [[nodiscard]] CreatedReference PlaceAtPlayer(const ActorKey& aPlayer, const ScriptPlacement& aWhat) override;
+    void ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) override;
 
     static bool Box(const MessageText* apText, IMessageBoxCallback* apCallback, const MessageButtons* apButtons);
     static bool Notice(const char* apText);

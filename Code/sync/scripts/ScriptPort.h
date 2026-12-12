@@ -20,5 +20,7 @@ struct ScriptPort
     [[nodiscard]] virtual bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) = 0;
     [[nodiscard]] virtual std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>& aCopy) = 0;
     virtual void Resume(uint32_t aStack, bool aSees) = 0;
+    [[nodiscard]] virtual CreatedReference PlaceAtPlayer(const ActorKey& aPlayer, const ScriptPlacement& aWhat) = 0;
+    virtual void ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) = 0;
 };
 } // namespace Coop
