@@ -28,6 +28,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::optional<GraphPoint> captured;
     std::map<SubjectId, GraphPoint> graphs;
     std::vector<GraphPoint> restores;
+    std::map<SubjectId, std::vector<GraphProp>> props;
     std::vector<GraphOperation> operations;
     std::vector<std::pair<uint16_t, GraphVariables>> events;
     std::vector<float> steps;
@@ -83,7 +84,10 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         return recorder ? recorder->Drain() : std::exchange(recordings, {});
     }
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
-    [[nodiscard]] bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
+    [[nodiscard]] std::vector<GraphProp> Props(const ActorKey& aActor) const override;
+    void Unload(const ActorKey& aActor, uint32_t aForm) override;
+    void Hold(const ActorKey& aActor, GraphProp aProp) override;
+    bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
     [[nodiscard]] bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) override;
     [[nodiscard]] bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override;
     [[nodiscard]] bool Generate(const ActorKey& aActor) override;

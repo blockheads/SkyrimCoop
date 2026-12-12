@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <animation/rules/Replay.h>
 #include <animation/rules/Variables.h>
 #include <array>
@@ -27,6 +28,15 @@ std::optional<uint64_t> RetryPoint(uint64_t aNow, uint64_t aRetryAfter)
     return aNow + kRetryMs;
 }
 
+std::vector<uint32_t> StaleProps(const std::vector<GraphProp>& aHeld, const std::vector<GraphProp>& aTarget)
+{
+    std::vector<uint32_t> stale;
+    for (const auto& prop : aHeld)
+        if (std::ranges::find(aTarget, prop) == aTarget.end())
+            stale.push_back(prop.form);
+    return stale;
+}
+
 bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph)
 {
     return aGraph && aGraph->key == aKey && aKey.registration && aKey.graph && aKey.model;
@@ -42,7 +52,7 @@ bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<Native
 bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
 {
     const auto& next = aPoint.next;
-    if (!next.stream.generation || !aPoint.project || aPoint.state.empty() || aPoint.sit > 15 ||
+    if (!next.stream.generation || !aPoint.project || aPoint.state.empty() || aPoint.variables.sit > 15 ||
         next.update > next.operation)
         return false;
     for (const auto& prop : aPoint.props)
@@ -80,7 +90,7 @@ RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
     StreamPosition after{aRun.first, apPosition ? apPosition->tick : 0, gap};
     for (const auto& input : aRun.inputs)
     {
-        if (!ValidChanges(input) || after.next.operation == UINT64_MAX)
+        if (input.variables.sit > 15 || !ValidChanges(input) || after.next.operation == UINT64_MAX)
             return {};
         ++after.next.operation;
         switch (input.kind)

@@ -92,6 +92,7 @@ uint32_t Project(const BShkbAnimationGraph& acGraph)
 GraphVariables ReadVariables(const BShkbAnimationGraph& aGraph)
 {
     GraphVariables result;
+    result.sit = aGraph.holder->actorState.GetSitSleepState();
     if (const auto* set = aGraph.behaviorGraph->animationVariables; set && set->data)
         result.words.assign(set->data, set->data + set->size);
     if (const auto* random = aGraph.behaviorGraph->random)
@@ -99,6 +100,14 @@ GraphVariables ReadVariables(const BShkbAnimationGraph& aGraph)
         result.seed = random->seed;
         result.random = random->current;
     }
+    return result;
+}
+
+std::vector<GraphProp> ReadProps(const Actor& aActor)
+{
+    std::vector<GraphProp> result;
+    for (const auto& prop : AnimationObjects::Of(aActor))
+        result.push_back({prop.AnimObject, prop.Drawn});
     return result;
 }
 
@@ -121,11 +130,21 @@ class SkyrimGraph final : public GraphTarget
         if (!GraphInternalState::Give(m_graph, context, aPoint.state, aPoint.variables.words))
             return false;
         m_graph.behaviorGraph->stateOrTransitionChanged = aPoint.activeNodesChanged;
-        SetRandom(aPoint.variables);
-        m_graph.holder->actorState.SetSitSleepStateFlags(aPoint.sit);
-        for (const auto& prop : aPoint.props)
-            AnimationObjects::Hold(*m_graph.holder, {prop.form, prop.drawn});
+        SetInputs(aPoint.variables);
         return true;
+    }
+
+    std::vector<GraphProp> Props(const ActorKey&) const override
+    {
+        return ReadProps(*m_graph.holder);
+    }
+    void Unload(const ActorKey&, uint32_t aForm) override
+    {
+        AnimationObjects::Unload(*m_graph.holder, aForm);
+    }
+    void Hold(const ActorKey&, GraphProp aProp) override
+    {
+        AnimationObjects::Hold(*m_graph.holder, {aProp.form, aProp.drawn});
     }
 
     bool SendEvent(const ActorKey&, uint16_t aEvent, const GraphVariables& aVariables) override
@@ -168,8 +187,9 @@ class SkyrimGraph final : public GraphTarget
     }
 
   private:
-    void SetRandom(const GraphVariables& aVariables)
+    void SetInputs(const GraphVariables& aVariables)
     {
+        m_graph.holder->actorState.SetSitSleepStateFlags(aVariables.sit);
         if (auto* random = m_graph.behaviorGraph->random)
             *random = {aVariables.seed, aVariables.random};
     }
@@ -180,7 +200,7 @@ class SkyrimGraph final : public GraphTarget
         if (!words || !words->data || words->size != aVariables.words.size())
             return false;
         std::copy(aVariables.words.begin(), aVariables.words.end(), words->data);
-        SetRandom(aVariables);
+        SetInputs(aVariables);
         return true;
     }
 
@@ -236,9 +256,7 @@ void PlayerAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext,
         point->project = Project(owner->graph);
         point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
         point->clips = owner->source.Held(owner->manager);
-        point->sit = actor.actorState.GetSitSleepState();
-        for (const auto& prop : AnimationObjects::Of(actor))
-            point->props.push_back({prop.AnimObject, prop.Drawn});
+        point->props = ReadProps(actor);
     }
     owner->recorder.BeginUpdate(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
     std::vector<NodePick> picks;

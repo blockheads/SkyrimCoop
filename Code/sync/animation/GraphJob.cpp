@@ -1,4 +1,5 @@
 #include <animation/AnimationPort.h>
+#include <animation/rules/Replay.h>
 #include <utility>
 
 namespace Coop
@@ -21,8 +22,16 @@ GraphResult GraphJob::Execute(const ActorKey& aKey, GraphTarget& aTarget)
 
 bool GraphJob::Apply(GraphTarget& aTarget) const
 {
-    if (m_point && !aTarget.RestoreGraph(actor, *m_point))
-        return false;
+    if (m_point)
+    {
+        if (!aTarget.RestoreGraph(actor, *m_point))
+            return false;
+        for (const auto form : StaleProps(aTarget.Props(actor), m_point->props))
+            aTarget.Unload(actor, form);
+        // One unload event can remove several objects. Hold is idempotent for an existing prop.
+        for (const auto& prop : m_point->props)
+            aTarget.Hold(actor, prop);
+    }
     for (const auto& input : m_inputs)
     {
         switch (input.kind)

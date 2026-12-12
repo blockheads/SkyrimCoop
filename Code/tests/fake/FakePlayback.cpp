@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fake/FakePlayback.h>
 #include <utility>
 
@@ -78,6 +79,24 @@ bool FakePlayback::RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint
     graphs[aActor.body.actor] = aPoint;
     restores.push_back(aPoint);
     return true;
+}
+
+std::vector<GraphProp> FakePlayback::Props(const ActorKey& aActor) const
+{
+    const auto it = props.find(aActor.body.actor);
+    return it == props.end() ? std::vector<GraphProp>{} : it->second;
+}
+
+void FakePlayback::Unload(const ActorKey& aActor, uint32_t aForm)
+{
+    std::erase_if(props.at(aActor.body.actor), [aForm](const GraphProp& aProp) { return aProp.form == aForm; });
+}
+
+void FakePlayback::Hold(const ActorKey& aActor, GraphProp aProp)
+{
+    auto& held = props[aActor.body.actor];
+    if (std::ranges::find(held, aProp) == held.end())
+        held.push_back(aProp);
 }
 
 bool FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables)

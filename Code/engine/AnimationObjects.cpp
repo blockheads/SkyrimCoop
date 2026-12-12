@@ -73,6 +73,19 @@ std::vector<Held> Of(const TESObjectREFR& acRef) noexcept
     return held;
 }
 
+void Unload(const TESObjectREFR& aRef, uint32_t aForm) noexcept
+{
+    ENGINE_FUNCTION(s_unload, 43577);
+    Singleton* pObjects = Get();
+    const TESForm* pObject = TESForm::GetById(aForm);
+    const uint32_t cHandle = aRef.GetHandle().handle.iBits;
+    if (!pObjects || !pObject || static_cast<uint8_t>(pObject->formType) != cAnimObjectType || !cHandle)
+        return;
+    // TESObjectANIO +0x60 is the pooled unload event. 43577 matches its pointer and the holder's handle.
+    const auto* pEvent = reinterpret_cast<const BSFixedString*>(reinterpret_cast<const uint8_t*>(pObject) + 0x60);
+    s_unload.Get()(pObjects, &cHandle, pEvent);
+}
+
 void Hold(const TESObjectREFR& aRef, const Held& acHeld) noexcept
 {
     ENGINE_FUNCTION(s_load, 43571);

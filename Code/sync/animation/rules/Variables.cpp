@@ -30,17 +30,16 @@ bool ValidChanges(const GraphInput& aInput)
     return true;
 }
 
-std::optional<std::vector<uint32_t>> ApplyChanges(std::span<const uint32_t> aLast, std::span<const WordChange> aChanges)
+std::optional<std::vector<uint32_t>> ApplyChanges(std::vector<uint32_t> aLast, std::span<const WordChange> aChanges)
 {
     if (aLast.empty())
         return {};
-    std::vector<uint32_t> result(aLast.begin(), aLast.end());
     for (const auto& [index, value] : aChanges)
     {
-        if (index >= result.size())
+        if (index >= aLast.size())
             return {};
-        result[index] = value;
+        aLast[index] = value;
     }
-    return result;
+    return aLast;
 }
 } // namespace Coop

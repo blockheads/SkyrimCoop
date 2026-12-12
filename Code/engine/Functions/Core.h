@@ -146,6 +146,7 @@ ENGINE_SIGNATURE(42824, bool(void*, Actor*)); // RightHandWeaponDrawHandler::Pro
 ENGINE_SIGNATURE(42838, bool(void*, Actor*)); // KillActorHandler::Handle
 ENGINE_SIGNATURE(43571, void(AnimationObjects::Singleton*, const uint32_t*, TESForm*)); // AnimationObjects::Load
 ENGINE_SIGNATURE(43572, void(AnimationObjects::Singleton*, const uint32_t*, TESForm*)); // AnimationObjects::Draw
+ENGINE_SIGNATURE(43577, void(AnimationObjects::Singleton*, const uint32_t*, const BSFixedString*)); // AnimationObjects::OnUnloadEvent
 ENGINE_SIGNATURE(51141, bool(void*, ExtraContainerChanges::Entry*, uint32_t, bool)); // ContainerMenu__TransferItem
 ENGINE_SIGNATURE(52118, uint64_t(void*, void*, void*, void*)); // NewGame_Enter
 ENGINE_SIGNATURE(52284, void(void* apMenu, MessageBoxData* apData));

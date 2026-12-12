@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Misc/IMovementState.h>
+#include <atomic>
 
 struct ActorState : IMovementState
 {
@@ -30,7 +31,15 @@ struct ActorState : IMovementState
 
     // ActorState1::sitSleepState (CommonLibSSE-NG SIT_SLEEP_STATE): 3 sitting, 7 sleeping, 1-2/4-6/8 on the way.
     [[nodiscard]] uint8_t GetSitSleepState() const noexcept { return flags1 >> 14 & 0xF; }
-    void SetSitSleepStateFlags(uint8_t aState) noexcept { flags1 = (flags1 & ~(0xFu << 14)) | (static_cast<uint32_t>(aState & 0xF) << 14); }
+    void SetSitSleepStateFlags(uint8_t aState) noexcept
+    {
+        const std::atomic_ref<uint32_t> flags(flags1);
+        const uint32_t cSit = static_cast<uint32_t>(aState & 0xF) << 14;
+        uint32_t before = flags.load(std::memory_order_relaxed);
+        while ((before & (0xFu << 14)) != cSit &&
+               !flags.compare_exchange_weak(before, (before & ~(0xFu << 14)) | cSit, std::memory_order_relaxed))
+        {}
+    }
 
     // ActorState1::lifeState (CommonLibSSE-NG ACTOR_LIFE_STATE): 0 alive, 1 dying, 2 dead, ...
     static constexpr uint8_t kLifeAlive = 0;

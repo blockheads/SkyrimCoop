@@ -28,6 +28,9 @@ struct Held
 // What the reference holds now.
 [[nodiscard]] std::vector<Held> Of(const TESObjectREFR& acRef) noexcept;
 
+// Queue detachment using the prop's own unload event. The event can remove several matching props.
+void Unload(const TESObjectREFR& aRef, uint32_t aForm) noexcept;
+
 // Holds one as the save's load does (43580): Load (43571), then Draw (43572) if drawn. No-op if already held.
 void Hold(const TESObjectREFR& aRef, const Held& acHeld) noexcept;
 } // namespace AnimationObjects

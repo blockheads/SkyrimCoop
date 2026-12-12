@@ -229,12 +229,14 @@ void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFra
         {
             if (input.incremental)
             {
-                auto expanded = ApplyChanges(aStream.words, input.changes);
+                auto expanded = ApplyChanges(std::move(aStream.words), input.changes);
                 if (!expanded)
                     return Interrupt(aStream);
-                input.variables.words = std::move(*expanded);
+                aStream.words = std::move(*expanded);
+                input.variables.words = aStream.words;
             }
-            aStream.words = input.variables.words;
+            else
+                aStream.words = input.variables.words;
         }
         inputs.push_back(std::move(input));
         aStream.inputs.pop_front();

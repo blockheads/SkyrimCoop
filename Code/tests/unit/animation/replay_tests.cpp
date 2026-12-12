@@ -4,6 +4,13 @@
 
 using namespace Coop;
 
+TEST_CASE("An idle drops obsolete props and replaces a shown prop that should be hidden", "[animation][props]")
+{
+    const std::vector<GraphProp> held{{7, true}, {8, true}, {9, true}};
+    CHECK(StaleProps(held, {{8, false}, {9, true}}) == std::vector<uint32_t>{7, 8});
+    CHECK(StaleProps(held, held).empty());
+}
+
 TEST_CASE("A busy copy presents at most four updates and their poses per graph job", "[animation][replay-time]")
 {
     std::deque<TimedInput> queue;

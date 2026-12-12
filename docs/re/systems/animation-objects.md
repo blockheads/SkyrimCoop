@@ -54,3 +54,18 @@ and unload events itself.
 
 Readout: snapshot `state.anim_objects` (ANIO, drawn), compared owner against copy. The MCP's `expect(check="props")`
 checks every copy against its owner.
+
+### Replacing a prop on graph restore
+
+Rechecked 43577 at `0x1407d88f0` in IDA on Steam 1.7.104, 2026-12-12. The first argument is
+the singleton, the second points at the holder handle and the third at a pooled event name.
+It compares the name pointer with ANIO +0x60 at `0x1407d89c3`. Every matching entry for the
+handle is removed. Attached models go through QueueNodeDetach before their references are
+released. 43573 alone omits that detach. The control toggle at the end checks for the player
+handle. Playback only invokes this operation on a copy.
+
+A copy may have missed an unload while its graph was unavailable. After a successful restore,
+drop stale entries, then apply all desired props through 43571/43572. An unload can have dropped
+a wanted prop with the same event name. See `GraphJob::Apply` and the cup and hammer case in
+`graph_playback_flows.cpp`. This is checked against the engine code and an in-process game.
+A live interrupted idle remains a separate check.

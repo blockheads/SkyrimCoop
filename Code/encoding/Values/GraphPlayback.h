@@ -35,9 +35,10 @@ struct GraphVariables
     std::vector<uint32_t> words;
     uint32_t seed{};
     uint32_t random{};
+    uint8_t sit{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(Wire::List(words, 65536), seed, random);
+        a(Wire::List(words, 65536), seed, random, sit);
     }
     bool operator==(const GraphVariables&) const = default;
 };
@@ -89,11 +90,10 @@ struct GraphPoint
     std::vector<ClipSet> clips;
     std::vector<GraphProp> props;
     bool activeNodesChanged{};
-    uint8_t sit{};
     template <class T> void Fields(T& a) noexcept
     {
         a(next, tick, project, Wire::Blob(state, 1024ULL * 1024), variables, Wire::List(clips, 8),
-          Wire::List(props, 16), activeNodesChanged, sit);
+          Wire::List(props, 16), activeNodesChanged);
     }
     bool operator==(const GraphPoint&) const = default;
 };
@@ -150,7 +150,7 @@ struct GraphInput
         {
             a(incremental);
             if (incremental)
-                a(variables.seed, variables.random, Wire::List(changes, 65536));
+                a(variables.seed, variables.random, variables.sit, Wire::List(changes, 65536));
             else
                 a(variables);
         }

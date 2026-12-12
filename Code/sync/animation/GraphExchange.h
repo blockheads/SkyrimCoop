@@ -10,6 +10,9 @@ struct GraphTarget
 {
     virtual ~GraphTarget() = default;
     [[nodiscard]] virtual bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) = 0;
+    [[nodiscard]] virtual std::vector<GraphProp> Props(const ActorKey& aActor) const = 0;
+    virtual void Unload(const ActorKey& aActor, uint32_t aForm) = 0;
+    virtual void Hold(const ActorKey& aActor, GraphProp aProp) = 0;
     [[nodiscard]] virtual bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) = 0;
     [[nodiscard]] virtual bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) = 0;
     [[nodiscard]] virtual bool Generate(const ActorKey& aActor) = 0;

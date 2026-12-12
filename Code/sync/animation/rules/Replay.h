@@ -8,6 +8,8 @@ namespace Coop
 {
 // An interrupted stream asks again if the response never arrives.
 [[nodiscard]] std::optional<uint64_t> RetryPoint(uint64_t aNow, uint64_t aRetryAfter);
+[[nodiscard]] std::vector<uint32_t> StaleProps(const std::vector<GraphProp>& aHeld,
+                                               const std::vector<GraphProp>& aTarget);
 [[nodiscard]] bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph);
 [[nodiscard]] bool OwnsGraph(const ActorRole* apActor, PlayerId aSender, ActorLife aBody);
 [[nodiscard]] bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph,

@@ -336,14 +336,15 @@ TEST_CASE_METHOD(PlaybackGames, "Sparse graph inputs survive a transport boundar
     auto& capture = *home.recorder;
     GraphVariables words{std::vector<uint32_t>(1024, 0x3f800000), 37, 19};
     auto anchor = Loop();
-    anchor.sit = 3;
+    words.sit = 3;
     anchor.props = {{82, true}, {83, false}};
     RecordStep(capture, 900, 0.01f, words, anchor);
     capture.Generate();
     Frames(3);
     REQUIRE(away.restores.size() == 1);
     CHECK(away.restores.back().props == anchor.props);
-    CHECK(away.restores.back().sit == 3);
+    CHECK(away.restores.back().variables.sit == 3);
+    words.sit = 0;
     away.graphs.at(guard.actor).variables.words[77] = 0;
     words.words[19] = 0x80000000;
     words.random = 81;
@@ -358,6 +359,7 @@ TEST_CASE_METHOD(PlaybackGames, "Sparse graph inputs survive a transport boundar
     CHECK(away.events.front().second == event);
     CHECK(away.graphs.at(guard.actor).variables == words);
     CHECK(away.picks == picks);
+    CHECK(away.graphs.at(guard.actor).variables.sit == 0);
 }
 
 TEST_CASE("A fresh point restarts variable deltas even across an exact 1024 input boundary",
@@ -402,4 +404,20 @@ TEST_CASE_METHOD(PlaybackGames, "Events from a graph step follow its inputs and 
     REQUIRE(inputs.size() == 2);
     CHECK(inputs.front().picks == std::vector<NodePick>{{7, 1}});
     CHECK(inputs.back().event == 55);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A graph restored after a missed unload puts the cup away and keeps the hammer",
+                 "[animation][props][req:features/animation:E9]")
+{
+    auto drinking = Loop();
+    drinking.props = {{42, true}, {43, true}};
+    Point(drinking);
+    REQUIRE(away.props.at(guard.actor) == drinking.props);
+    auto working = Loop(2);
+    working.props = {{43, true}};
+    home.local.at(guard.actor).graph = 2;
+    home.Emit(home.local.at(guard.actor), working);
+    Frames(4);
+    REQUIRE(away.restores.size() == 2);
+    CHECK(away.props.at(guard.actor) == working.props);
 }
