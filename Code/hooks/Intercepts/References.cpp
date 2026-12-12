@@ -54,7 +54,7 @@ struct Moved : Detour<56626>
     {
         Real(apRef, aTarget, apCell, apWorld, aPoint, aAngle);
         if (s_refs.moved)
-            s_refs.moved(apRef);
+            s_refs.moved(apRef, {});
     }
 };
 
@@ -64,7 +64,7 @@ template <uint32_t Id> struct Axis : Detour<Id>
     {
         Detour<Id>::Real(apRef, aAxis, aValue);
         if (s_refs.moved)
-            s_refs.moved(apRef);
+            s_refs.moved(apRef, aAxis);
     }
 };
 
@@ -75,7 +75,7 @@ struct SetAngle : Detour<19786>
     {
         Real(apRef, aAngle);
         if (s_refs.moved)
-            s_refs.moved(apRef);
+            s_refs.moved(apRef, {});
     }
 };
 

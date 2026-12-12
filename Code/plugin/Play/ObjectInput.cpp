@@ -368,7 +368,12 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
                 MapChanged(apForm, aFlags);
             },
         .removed = &Removed,
-        .moved = &Moved,
+        .moved =
+            [](TESObjectREFR* apRef, char aAxis) {
+                // The loaded-state bit suppresses AddChange after the first move.
+                bodies.Change(apRef, TESObjectREFR::CHANGE_REFR_MOVE, aAxis);
+                Moved(apRef);
+            },
         .created = &Created,
     });
 }

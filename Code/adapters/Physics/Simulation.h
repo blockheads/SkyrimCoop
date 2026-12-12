@@ -28,7 +28,7 @@ class Simulation final : public BodyPort
     bool SetMotion(const BodySetting& aSetting) override;
     void Clear(bool aReplaced) override;
     void Detach();
-    void Change(const TESForm* apForm, uint32_t aFlags) const;
+    void Change(const TESForm* apForm, uint32_t aFlags, char aAxis = {}) const;
     void Motion(const SetMotionTypeFunctor* apFunctor) const;
     void Interaction(const void* apListener, const InteractionEvent* apEvent, InteractionResult* apResult) const;
     bool Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, const float* apImpulse) const;
@@ -37,9 +37,14 @@ class Simulation final : public BodyPort
     void Driven(const hkbRagdollDriver* apDriver) const;
 
   private:
+    struct ChangeEvent
+    {
+        bool placed{};
+        char axis{};
+    };
     struct Batch
     {
-        std::map<uint32_t, bool> changed;
+        std::map<uint32_t, ChangeEvent> changed;
         std::vector<ModelSetting> settings;
         std::map<const hkpRigidBody*, uint32_t> pushes;
     };

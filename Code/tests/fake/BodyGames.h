@@ -80,6 +80,7 @@ struct FakeBodies final : BodyPort
                 result.reads.emplace(id, read);
             }
             read.touched = read.changed = read.placed = false;
+            read.axis = {};
         }
         return result;
     }

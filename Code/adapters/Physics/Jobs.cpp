@@ -36,7 +36,7 @@ Simulation::Batch Simulation::Events::Take()
     return std::exchange(batch, {});
 }
 
-void Simulation::Change(const TESForm* apForm, uint32_t aFlags) const
+void Simulation::Change(const TESForm* apForm, uint32_t aFlags, char aAxis) const
 {
     const bool placed = (aFlags & TESObjectREFR::CHANGE_REFR_MOVE) != 0;
     if ((!placed && !(aFlags & TESObjectREFR::CHANGE_REFR_HAVOK_MOVE)) || !apForm ||
@@ -45,7 +45,9 @@ void Simulation::Change(const TESForm* apForm, uint32_t aFlags) const
     if (const auto jobs = Active())
     {
         std::lock_guard guard(jobs->events->lock);
-        jobs->events->batch.changed[apForm->formID] |= placed;
+        auto& event = jobs->events->batch.changed[apForm->formID];
+        if (placed)
+            event = {true, aAxis};
     }
 }
 

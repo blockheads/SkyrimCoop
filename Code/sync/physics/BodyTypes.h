@@ -16,6 +16,7 @@ struct BodyRead
     bool nodeBehind{};
     bool placed{};
     std::vector<BodyId> contacts;
+    char axis{}; // A single coordinate setter. A whole transform has no axis.
 };
 
 struct ModelSetting
