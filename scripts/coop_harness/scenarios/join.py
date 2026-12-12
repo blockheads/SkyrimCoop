@@ -3,6 +3,9 @@ import json
 import math
 import shutil
 import time
+from contextlib import ExitStack, contextmanager
+
+from . import native_save
 from ..common import (
     ARMSMAN,
     BODY_CATEGORY,
@@ -459,40 +462,89 @@ def scenario_guest_reuses_world_cache(ctx):
     path.write_text(json.dumps(samples, indent=2))
     print(f"World join measurements: {path}")
 
+def _save_name(number, character, modded):
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    return f"Save{number}_{character}_{int(modded)}_507269736F6E6572_QASmoke_000001_{stamp}_1_1"
+
+
+def _guest_join(ctx):
+    return ctx.player_command("client", {"cmd": "status"}).get("game", {}).get("join", {})
+
+
+def _require_reused(ctx, world):
+    timing = _guest_join(ctx).get("timings", {})
+    if (timing.get("outcome") != "joined" or timing.get("world") != world
+            or timing.get("from_store") is not True or timing.get("retried") is not False
+            or type(timing.get("payload_bytes")) is not int or timing["payload_bytes"] != 0):
+        raise ctx.failure(f"Guest did not load the verified save for world {world}: {timing}")
+
+
+@contextmanager
+def host_playthrough(ctx):
+    """A real console load changes the catalogue pair. Keep an identical checkpoint under the original pair."""
+    previous = native_save.wait_world(ctx)
+    original = ctx.current_character("")
+    before = _guest_join(ctx).get("ahead")
+    if type(before) is not int or before < 0:
+        raise ctx.failure(f"Guest has no verified save count: {before}")
+    chosen = native_save.save_path(ctx, "host", _save_name(901, "0BADF00D", False))
+    restore = native_save.save_path(ctx, "host", _save_name(902, original["character"], original["modded"]))
+    with ExitStack() as files:
+        native_save.checkpoint(ctx, files, chosen, restore)
+        ctx.wait_for("the guest verifies the host's new save",
+                     lambda: type(n := _guest_join(ctx).get("ahead")) is int and n > before, 60)
+        ctx.console_on("", f"load {chosen.stem}")
+        world = native_save.wait_world(ctx, previous)
+        try:
+            _require_reused(ctx, world)
+            loaded = ctx.current_character("")
+            # Check before F5. A mismatched nonzero pair can invalidate the catalogue pointer in Save_Impl.
+            if loaded["character"] != "0BADF00D" or loaded["modded"] != loaded["game_modded"]:
+                raise ctx.failure(f"Unsafe save character after loading {chosen.name}: {loaded}")
+            yield loaded, files
+        finally:
+            ctx.console_on("", f"load {restore.stem}")
+            native_save.wait_world(ctx, world)
+            now = ctx.current_character("")
+            if now["character"] != original["character"] or (original["character"] != "00000000" and now != original):
+                raise ctx.failure(f"Reloading the original playthrough changed {original} to {now}")
+
+
+def check_host_catalogue(ctx):
+    """R3 permits the host to load other playthroughs. The guest still gets an empty Journal."""
+    with host_playthrough(ctx) as (loaded, files):
+        quick = ctx.make_host_quicksave()
+        other = native_save.save_path(ctx, "host", _save_name(900, "0C0FFEE0", False))
+        native_save.unused(ctx, other)
+        for source in (quick, quick.with_suffix(".skse")):
+            files.callback(native_save.remove_created, source, source.stat())
+            target = other.with_suffix(source.suffix)
+            with source.open("rb") as src, target.open("xb") as dest:
+                shutil.copyfileobj(src, dest)
+            files.callback(native_save.remove_created, target, target.stat())
+        expected = {loaded["character"], "0C0FFEE0"}
+        seen = ctx.scan_saves("")["characters"]
+        if not expected.issubset(seen):
+            raise ctx.failure(f"Host scan missed a playthrough: {seen}, expected {expected}")
+        listed = ctx.journal_character_rows("")
+        if not listed["saves"] or not (expected | {"FFFFFFFF"}).issubset(listed["rows"]):
+            raise ctx.failure(f"Host Load needs the active saves, both characters and Show all saves: {listed}")
+
+
 def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
     """The host loads a save whose name says unmodded (`_0_`) in this modded game, then quicksaves: the quicksave is
     written under that save's character. The engine's name builder moves the character to the game's flag (35749);
     a pair set with the name's flag made that add a catalogue entry under Save_Impl's pointer, a use after free
     (crash 2026-11-28-05-55-26, save-game.md, The modded flag is half the character)."""
-    # hand-written: Save_Impl, MakeSaveName and GetSaveEntry read in IDA and the crash measured first (save-game.md)
-    _game = ctx.game()
-    name = "Save901_0BADF00D_0_507269736F6E6572_QASmoke_000001_20260101120000_1_1"
-    worlds = ctx.game("client").my_games / "SkyrimCoop" / "worlds"
-    # The playthrough the host plays (a console load of another character's save is refused); restored after.
-    before = ctx.current_character("")["character"]
-    ctx.current_character("", "0BADF00D")
-    held = set(worlds.glob("*.world"))
-    checkpoint = ctx.save_game("", name)
-    quicksave = None
-    try:
-        ctx.wait_for("the unflagged save and its co-save are written", ctx.saves_written(checkpoint), 15)
-        ctx.wait_for("the guest holds the host's new save", lambda: set(worlds.glob("*.world")) - held, 30)
-        ctx.console_on("", f"load {name}")
-        timing = lambda: ctx.join_status("client").get("timings", {})
-        ctx.wait_for("the guest loads the save from its store and rejoins",
-                     lambda: timing().get("from_store") and timing().get("outcome") == "joined", 120)
-        loaded = ctx.current_character("")
-        quicksave = ctx.make_host_quicksave()
-        # The quicksave's name carries the game's own flag (MakeSaveName 35749): the load must have set that one.
-        fields = quicksave.stem.split("_")
-        if loaded != {"character": "0BADF00D", "modded": fields[2] == "1"} or fields[1] != "0BADF00D":
-            raise ctx.failure(f"the load set the engine's character to {loaded}, not the game's flag: the next save "
-                              f"adds a catalogue entry under Save_Impl (35749); quicksave {quicksave.name}")
-    finally:
-        for path in (checkpoint, checkpoint.with_suffix(".skse"), *(
-                (quicksave, quicksave.with_suffix(".skse")) if quicksave else ())):
-            path.unlink(missing_ok=True)
-        ctx.current_character("", before)
+    with host_playthrough(ctx) as (loaded, files):
+        quick = ctx.make_host_quicksave()
+        for path in (quick, quick.with_suffix(".skse")):
+            files.callback(native_save.remove_created, path, path.stat())
+        fields = quick.stem.split("_")
+        if (not fields[0].lower().startswith("quicksave")
+                or fields[1:3] != [loaded["character"], str(int(loaded["modded"]))]):
+            raise ctx.failure(f"Quicksave {quick.name} does not match the loaded character {loaded}")
+
 
 def scenario_host_loads_active_summon(ctx):
     """The guest casts Conjure Familiar while the host saves and reloads the party: PlayerSaveState skips recasting

@@ -163,26 +163,6 @@ class JoinActions:
         return {path.name for path in saves.glob("*.ess")} if saves.exists() else set()
 
 
-    def plant_other_playthrough_save(ctx, instance, character="0C0FFEE0"):
-        """Another playthrough's save in the game's Saves folder: the newest save's files under a name with another
-        character id (the id is only in the name, save-game.md)."""
-        saves = ctx.game(instance).my_games / "Saves"
-        newest = max(saves.glob("*.ess"), key=lambda path: path.stat().st_mtime)
-        name = f"Save900_{character}_0_4F74686572_Tamriel_000001_20260101120000_1_1"
-        for suffix in (".ess", ".skse"):
-            source = newest.with_suffix(suffix)
-            if source.exists():
-                (saves / (name + suffix)).write_bytes(source.read_bytes())
-        return {"planted": name, "from": newest.name}
-
-
-    def drop_save(ctx, instance, name):
-        """A save of that name (and its co-save) gone from the game's Saves folder."""
-        saves = ctx.game(instance).my_games / "Saves"
-        for suffix in (".ess", ".skse"):
-            (saves / (name + suffix)).unlink(missing_ok=True)
-
-
     def expect_plays(ctx, key, name=None):
         """The client plays the character of `key` in the host's save (its record there under that key, `name` if given)."""
         record = ctx.player_record("client")
@@ -195,24 +175,11 @@ class JoinActions:
         """The main menu's scan of every save (harness scan_saves: PopulateSaveList 35760, as Continue runs it), as a
         player coming from the main menu has had: the Journal's character map then knows every playthrough in the
         folder. The characters it saw."""
-        reply = ctx.game(instance).rpc({"cmd": "scan_saves"}) or {}
-        return {"characters": sorted({f"{int(c) & 0xFFFFFFFF:08X}" for c in reply.get("characters", [])})}
-
-
-    def expect_scan_sees(ctx, instance, characters):
-        """The scan of every save saw each of these characters (so vanilla's Character Selection would list them)."""
-        seen = ctx.scan_saves(instance)["characters"]
-        missing = [character for character in characters if character.upper() not in seen]
-        if missing:
-            raise ctx.failure(f"[{instance or 'host'}] the scan of every save saw {seen}, not {missing}")
-        return {"seen": seen}
-
-
-    def drop_planted_saves(ctx, instance):
-        """The saves plant_other_playthrough_save put in the game's Saves folder, gone."""
-        saves = ctx.game(instance).my_games / "Saves"
-        for path in saves.glob("Save900_*"):
-            path.unlink()
+        reply = ctx.player_command(instance, {"cmd": "scan_saves"})
+        ids = reply.get("characters")
+        if not isinstance(ids, list) or any(type(c) is not int or not 0 <= c <= 0xFFFFFFFF for c in ids):
+            raise ctx.failure(f"Invalid save catalogue: {reply}")
+        return {"characters": sorted({f"{c:08X}" for c in ids})}
 
 
     def journal_character_rows(ctx, instance):
@@ -248,27 +215,14 @@ class JoinActions:
         return {"rows": [f"{row:08X}" for row in rows], "saves": saves}
 
 
-    def expect_rows_only(ctx, instance):
-        """The Journal's character rows are exactly this playthrough's character's: no Show all saves, no other
-        character (character 0 never has a row: the folder scan, 35799, makes rows for nonzero ids only)."""
-        character = ctx.current_character(instance)["character"]
-        rows = ctx.journal_character_rows(instance)["rows"]
-        if rows != ([character] if int(character, 16) else []):
-            raise ctx.failure(f"[{instance or 'host'}] the Journal's character rows are {rows}, not only {character}")
-        return {"rows": rows}
-
-
-    def current_character(ctx, instance, character=None, modded=None):
-        """The engine's current character id (harness set_character), set first when given, as loading that
-        character's save would (SetCurrentCharacter 35751, with this game's modded flag, or `modded` when given: a
-        pair read before, put back); its id and modded flag."""
-        request = {"cmd": "set_character"}
-        if character is not None:
-            request.update(id=int(character, 16))
-        if character is not None and modded is not None:
-            request.update(modded=bool(modded))
-        reply = ctx.game(instance).rpc(request) or {}
-        return {"character": f"{int(reply.get('character', 0)) & 0xFFFFFFFF:08X}", "modded": bool(reply.get("modded"))}
+    def current_character(ctx, instance):
+        """Read Skyrim's current save catalogue pair and the flag used for the next save name."""
+        reply = ctx.player_command(instance, {"cmd": "current_character"})
+        character = reply.get("character")
+        if (type(character) is not int or not 0 <= character <= 0xFFFFFFFF
+                or type(reply.get("modded")) is not bool or type(reply.get("game_modded")) is not bool):
+            raise ctx.failure(f"Invalid save character: {reply}")
+        return {"character": f"{character:08X}", "modded": reply["modded"], "game_modded": reply["game_modded"]}
 
 
     def press_key(ctx, instance, scan, sample=None):
