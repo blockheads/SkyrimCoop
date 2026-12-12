@@ -34,3 +34,51 @@ The following addresses are virtual addresses at image base 0x140000000.
 
 These are code reads. Native detours, arrival, evidence inventories, quest scripts, guard dialogue and the
 interaction with UI jobs still require live verification.
+
+## Permission, lock checks and change notifications
+
+Steam 1.7.104, read 2026-12-12.
+
+- At 0x14074C711–71D, 40533 calls 20210 with the taking character, faction checks enabled and
+  requires-owner false. The guest tests this after finding an owner and sends one bit with the pickup.
+  Only an accepted matching stack produces a grant. That grant is the deed, so a later failure to present the
+  pickup on the guest cannot cancel the alarm. Host pickups keep their own 37422. The host values actual
+  holder withdrawals marked Steal without testing the host player's faction membership again.
+- 51981 (0x140950420) reads the target through 406271, checks for an owner twice and calls 41408 with
+  the player at 0x140950476. It never checks 20210. It uses the player for perk entry 86 and jail status.
+  On a catch it calls SetEscaping or TrespassAlarm. The only menu field it touches is reported at +0x121,
+  written at 0x140950517 and returned at 0x14095052A or 0x140950530. An initially clear scratch menu is
+  sufficient for one host roll. TryLock scopes 406271 to the resolved reference and restores it on return.
+  41408 calls 37758 at 0x140786449. The latter goes through 39515 at 0x1406A232C, so the host keeps the
+  player-specific witness exclusions while looking up knowledge of the picker. The roll still runs with
+  the host's perks. A catch reaches the guest asynchronously and cannot undo an unlock already completed.
+- The gold setter (0x140758E70), modifier (0x140759040) and clear (40653, 0x140759AA0) call the map
+  insert-or-assign at 0x1407664B0. They each fetch the event dispatcher from 0x14076E8E0 and send through
+  0x14076B6D0 at 0x140758F83, 0x140759172 and 0x140759B69. Its sink call is at 0x14076B803.
+  The callback just signals a read between frames. 24505 and the expiry in 24504 (0x1403B4AF0) cover
+  faction-only changes. 37422 covers the warning counter. Publishing retains changes during arrival.
+- Copy upkeep still asks 41408 on the host to keep detection states fresh **before** an alarm. A request
+  feeds a later pass. The result of the warming call cannot judge a deed. See the [Bannered Mare
+  measurements](crime.md#measured-on-the-duo-2026-11-04). That same pass maintains attack-on-sight and
+  trespass on the copies because 37578 clears the NPC flag at 0x140691B63. Idle passes skip bounty and faction reads.
+- For an untouched evidence destination, prepare the change list with 16040 before counting. A reader
+  defers the move. A refused deposit leaves the guest bag intact and logs the cumulative failure count.
+  The private debit uses HostInventory::Reward, which only calls Change to adjust the roster and send
+  NotifyAmount to that character. No grant or reward history is involved.
+
+## Acceptance references
+
+Numbers below follow declaration order in dc4d621a2 Code/tests/games/crime_flows.cpp. These are source
+cross-references, with the old scenarios retained for comparison. The replacements await the gate.
+
+| Old cases | Current checks and scope |
+| --- | --- |
+| 1–3, 11, 13 | justice_flows and justice_tests cover reports, overwrite, empty join, enemy-only changes and lock decisions. Copy flags still need Skyrim. |
+| 4–8 | Keeper, hidden guest and deferred assignment checks. R1 now freezes sight at the deed even after departure. |
+| 9–10, 12 | Successful withdrawal, owner warning, reader delay, untouched chest and refusal. R2 takes all players' stolen lists. The host deposits directly without waiting for a guest copy. |
+| 14 | Guard dialogue, resisting, party fine, jail, service and escape. |
+| 15–16 | alarm_tests covers the loaded owner in another cell. Production 41382 lookup still needs a live created-item check. |
+| 17–19 | Caught victim, successful withdrawal from a different local form and original leveled owner. |
+
+Start native verification with a guest taking an item seen and unseen by the same owner, a fine with
+only the guest holding stolen goods, then a guest breaking a pick.
