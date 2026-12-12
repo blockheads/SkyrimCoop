@@ -3,6 +3,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <deque>
+#include <world/PlacementWatch.h>
 #include <world/WorldInput.h>
 #include <world/WorldPort.h>
 
@@ -63,7 +64,7 @@ class WorldObjects
     std::map<ObjectId, Replica> m_records;
     std::set<ObjectId> m_predicted;
     std::map<uint32_t, ObjectId> m_created;
-    std::set<uint32_t> m_madeHere;
+    PlacementWatch m_madeHere;
     std::set<ObjectId> m_work;
     std::set<uint32_t> m_appeared;
     std::set<uint32_t> m_lids;

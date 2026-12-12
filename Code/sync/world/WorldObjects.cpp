@@ -102,7 +102,8 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
         }
         else if (const auto* made = std::get_if<ObjectBirth>(&event))
         {
-            m_madeHere.insert(made->address.form);
+            m_madeHere.Placed();
+            m_madeHere.Remember(made->address);
             m_created.erase(made->address.form);
         }
     }
@@ -194,6 +195,7 @@ void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
 {
     if (!m_port || m_input->Hosting() || !m_session.AcceptingInput())
         return;
+    m_madeHere.Check(*m_port, [](ObjectAddress) {});
     Variables();
     VerifyRest(aNow);
     if (m_initial)

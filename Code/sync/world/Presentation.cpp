@@ -97,9 +97,13 @@ void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
     const auto id = wanted.id;
     if ((wanted.fields & ObjectCreate) && !aRecord.address && !wanted.state.flags.deleted)
     {
-        if (aSnap && !m_madeHere.contains(id.form) && !m_created.contains(id.form))
-            if (const auto saved = m_port->Inspect(id.form); saved && SameSavedObject(*saved, wanted))
+        if (aSnap && !m_created.contains(id.form))
+        {
+            // A local placement can match the host's number, base and pose. Compare the allocation too.
+            const auto saved = m_port->Inspect(id.form);
+            if (saved && !m_madeHere.Matches(saved->address) && SameSavedObject(*saved, wanted))
                 aRecord.address = saved->address;
+        }
         if (!aRecord.address)
             aRecord.address = m_port->Create(wanted);
         if (aRecord.address)
