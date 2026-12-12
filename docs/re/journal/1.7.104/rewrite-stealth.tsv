@@ -1,0 +1,65 @@
+time	op	id	rva	item
+2026-12-12T17:07:44Z	read	38012	0x6b4ec0	{"name":"Character::PickAmbientHeadtrackTarget"}
+2026-12-12T17:07:44Z	read	38009	0x6b3f20	{"name":"Actor::ProcessTracking"}
+2026-12-12T17:07:50Z	read	37919	0x6acdc0	{"name":"Character::CanHeadtrackTarget"}
+2026-12-12T17:07:50Z	read	38627	0x6cd2f0	{"name":"DealDamage"}
+2026-12-12T17:07:55Z	read	26365	0x41cd90	{"name":"Actor__ComputeDetectionLevel"}
+2026-12-12T17:08:01Z	read	44001	0x7efca0	{"name":"HitData::Populate"}
+2026-12-12T17:08:01Z	read	44002	0x7f0030	{"name":"HitData::InitializeArrowData"}
+2026-12-12T17:08:07Z	read	44016	0x7f17c0	{"name":"sub_1407F17C0"}
+2026-12-12T17:08:07Z	read	44014	0x7f09d0	{"name":"HitData::sub_44014"}
+2026-12-12T17:08:07Z	read	44015	0x7f1040	{"name":"sub_1407F1040"}
+2026-12-12T17:08:07Z	read	44017	0x7f1cc0	{"name":"sub_1407F1CC0"}
+2026-12-12T17:08:07Z	read	37774	0x6a33b0	{"name":"Actor::CalculateDetection"}
+2026-12-12T17:08:11Z	read	34370	0x5c9180	{"name":"InvisibilityEffect::Func21_34370"}
+2026-12-12T17:08:11Z	read	37764	0x6a2520	{"name":"Actor::RequestDetectionLevel"}
+2026-12-12T17:10:49Z	read	37711	0x69fe50	{"name":"Actor__SetActionValue"}
+2026-12-12T17:10:49Z	read	37758	0x6a2300	{"name":"Character::sub_37758"}
+2026-12-12T17:10:49Z	read	42704	0x7c3fc0	{"name":"ActorKnowledge__SetDetectionState"}
+2026-12-12T17:10:49Z	read	42705	0x7c4030	{"name":"ActorKnowledge__SetDetectionStateKeepQueued"}
+2026-12-12T17:10:49Z	read	39509	0x6ff470	{"name":"ActorProcess::GetLightLevel"}
+2026-12-12T17:10:49Z	read	37722	0x6a0380	{"name":"Actor__SetNotShowOnStealthMeter"}
+2026-12-12T17:10:49Z	read	46877	0x852450	{"name":"NiTPrimitiveArray_CombatGroup__::sub_46877"}
+2026-12-12T17:10:49Z	read	41408	0x786350	{"name":"ProcessLists::RequestHighestDetectionLevelAgainstActor"}
+2026-12-12T17:10:49Z	read	37768	0x6a2830	{"name":"Actor::CalculateLOS"}
+2026-12-12T17:10:49Z	read	38008	0x6b3d80	{"name":"Character::sub_38008"}
+2026-12-12T17:10:49Z	read	39479	0x6fefa0	{"name":"ActorProcess::CanPickAmbientHeadtrack"}
+2026-12-12T17:11:39Z	read	27284	0x447180	{"name":"ActorValueOwner::GetClampedActorValue"}
+2026-12-12T17:11:39Z	read	12331	0x17ebe0	{"name":"LookupREFRByHandle"}
+2026-12-12T17:11:39Z	read	11412	0x1535c0	{"name":"sub_1401535C0"}
+2026-12-12T17:11:39Z	read	11413	0x1535d0	{"name":"sub_1401535D0"}
+2026-12-12T17:11:39Z	read	38571	0x6c9f60	{"name":"Actor::IsCombatTarget"}
+2026-12-12T17:12:10Z	read	34369	0x5c90a0	{"name":"InvisibilityEffect::Func20_34369"}
+2026-12-12T17:12:23Z	read	37765	0x6a2580	{"name":"Actor__ForceDetected"}
+2026-12-12T17:16:15Z	read	37774	0x6a33b0	{"at":"0x1406a351f","size":9,"what":"player range comparison"}
+2026-12-12T17:16:15Z	read	37768	0x6a2830	{"at":"0x1406a2abd","size":9,"what":"player LOS comparison"}
+2026-12-12T17:16:15Z	read	38009	0x6b3f20	{"at":"0x1406b42b9","size":5,"what":"tracking handle lookup"}
+2026-12-12T17:16:15Z	read	38009	0x6b3f20	{"at":"0x1406b43a9","size":5,"what":"ambient pick"}
+2026-12-12T17:16:15Z	read	38009	0x6b3f20	{"at":"0x1406b41bf","size":5,"what":"default detection"}
+2026-12-12T17:20:16Z	read	40245	0x739180	{"name":"Character_ctor"}
+2026-12-12T17:20:22Z	read	40245	0x739180	{"at":"0x1407391a1","size":4,"what":"primary vtable displacement"}
+2026-12-12T17:20:29Z	read	38714	0x6d3c80	{"name":"Actor::SetRefraction"}
+2026-12-12T17:20:29Z	read	38721	0x6d43e0	{"name":"Actor::UpdateAlpha"}
+2026-12-12T17:20:29Z	read	38722	0x6d4510	{"name":"Actor::SetAlpha"}
+2026-12-12T17:20:29Z	read		0x1923870	{"at":"0x141923870","size":8,"what":"Character slot 0xc3"}
+2026-12-12T17:20:29Z	read		0x1923958	{"at":"0x141923958","size":8,"what":"Character slot 0xe0"}
+2026-12-12T17:20:29Z	read		0x1923960	{"at":"0x141923960","size":8,"what":"Character slot 0xe1"}
+2026-12-12T17:22:34Z	read	37851	0x6a7360	{"name":"Actor::GetPathLookPosition"}
+2026-12-12T17:22:34Z	read	39783	0x71fa50	{"name":"HighProcessData::SetHeadtrackTarget"}
+2026-12-12T17:22:34Z	read	39484	0x6ff050	{"name":"AIProcess::GetHeadtrackTarget"}
+2026-12-12T17:22:47Z	read	37919	0x6acdc0	{"at":"0x1406ad1ae","size":9,"what":"close target player comparison"}
+2026-12-12T17:23:23Z	read	42840	0x7cd5a0	{"name":"HeadTrackingOnHandler::Handle"}
+2026-12-12T17:35:13Z	read	39856	0x722110	{"name":"ActorProcess::GetCharacterController"}
+2026-12-12T17:35:14Z	read	39353	0x6f5250	{"name":"ActorProcess::IsGreetingPlayer"}
+2026-12-12T17:35:14Z	read	39155	0x6e9a80	{"name":"ActorProcess::GetPackageThatIsRunning"}
+2026-12-12T17:35:50Z	read	38009	0x6b3f20	{"at":"0x1406b4617","size":5,"what":"path look"}
+2026-12-12T17:35:50Z	read	37919	0x6acdc0	{"at":"0x1406ace10","size":5,"what":"observer controller"}
+2026-12-12T17:35:58Z	read	37919	0x6acdc0	{"at":"0x1406ace0b","size":5,"what":"controller call"}
+2026-12-12T17:47:40Z	read	40593	0x756950	{"name":"PlayerCharacter__UpdateStealthMeter"}
+2026-12-12T17:47:49Z	read	26491	0x421800	{"name":"sub_140421800"}
+2026-12-12T17:47:58Z	read	40488	0x7499e0	{"name":"PlayerCharacter::AddSkillExperience"}
+2026-12-12T17:48:07Z	read	208040	0x19296c0	{"at":"0x141929e78","size":8,"what":"player skill use slot 0xf7"}
+2026-12-12T17:48:07Z	read	375756	0x20aa9e8	{"at":"0x1420aa9e8","size":4,"what":"sneak use cutoff (file image)"}
+2026-12-12T17:48:07Z	read	375759	0x20aaa00	{"at":"0x1420aaa00","size":4,"what":"sneak use rate (file image)"}
+2026-12-12T17:49:22Z	read	38009	0x6b3f20	{"at":"0x1406b41a7","size":15,"what":"player handle comparison before 37758"}
+2026-12-12T17:49:54Z	read	38009	0x6b3f20	{"at":"0x1406b41a7","size":32,"what":"player-handle gate, priority 3, global player and detection call"}
