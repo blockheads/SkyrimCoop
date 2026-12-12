@@ -1,0 +1,29 @@
+time	op	id	rva	item
+2026-12-12T18:16:47Z	read	55923	0xa39ec0	{"name":"papyrus::GlobalVariable::SetValue"}
+2026-12-12T18:17:15Z	read	23329	0x386320	{"name":"Script interpreter operation"}
+2026-12-12T18:25:27Z	read	19872	0x2f7420	{"name":"TESObjectREFR::ApplyEffectShader"}
+2026-12-12T18:25:46Z	read	22769	0x36d190	{"name":"TESObjectREFR::ApplyArtObject"}
+2026-12-12T18:25:46Z	read	41395	0x785310	{"name":"ProcessLists::StopEffectShader"}
+2026-12-12T18:25:46Z	read	41396	0x785420	{"name":"ProcessLists::StopArtObject"}
+2026-12-12T18:16:52Z	read		0xa1c91b	{"name":"VisualEffect.Play"}
+2026-12-12T18:16:52Z	read		0xa1c9fc	{"name":"VisualEffect.Stop"}
+2026-12-12T18:16:52Z	read		0xa34052	{"name":"EffectShader.Play"}
+2026-12-12T18:16:52Z	read		0xa340df	{"name":"EffectShader.Stop"}
+2026-12-12T18:28:43Z	read	55308	0xa1c850	{"name":"papyrus::VisualEffect::Play"}
+2026-12-12T18:17:15Z	read	55309	0xa1c9d0	{"name":"papyrus::VisualEffect::Stop"}
+2026-12-12T18:17:15Z	read	55778	0xa33fa0	{"name":"papyrus::EffectShader::Play"}
+2026-12-12T18:17:15Z	read	55779	0xa340d0	{"name":"papyrus::EffectShader::Stop"}
+2026-12-12T18:25:17Z	read	34762	0x5db480	{"name":"ReferenceEffect dispatch (34762)"}
+2026-12-12T18:24:46Z	read	34769	0x5db6e0	{"name":"ReferenceEffect::IsFinished"}
+2026-12-12T18:24:46Z	read	34825	0x5dc360	{"name":"OwnedController initialization"}
+2026-12-12T18:24:46Z	read	34910	0x5de270	{"name":"ShaderReferenceEffect constructor"}
+2026-12-12T18:24:46Z	read	34653	0x5d6890	{"name":"ModelReferenceEffect constructor"}
+2026-12-12T18:25:46Z	read	41386	0x784ad0	{"name":"ProcessLists insert reference effect"}
+2026-12-12T18:25:17Z	read		0x35dcfa	{"name":"Console play visual"}
+2026-12-12T18:25:17Z	read		0x3694bb	{"name":"Console visual effect"}
+2026-12-12T18:25:17Z	read		0x35db8b	{"name":"Console shader"}
+2026-12-12T18:25:46Z	read	34759	0x5db020	{"name":"ReferenceEffect constructor"}
+2026-12-12T18:28:43Z	read	41439	0x788830	{"name":"ProcessLists insert implementation"}
+2026-12-12T18:28:43Z	read	36975	0x669340	{"name":"TaskQueueInterface enqueue reference effect"}
+2026-12-12T18:28:54Z	read	34826	0x5dc3b0	{"name":"OwnedCameraEffectController constructor"}
+2026-12-12T18:29:29Z	read	190289	0x1828c28	{"name":"OwnedCameraEffectController vtable"}
