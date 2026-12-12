@@ -1,4 +1,6 @@
 #include <DirectCall.h>
+#include <Events.h>
+#include <Events/EventDispatcher.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <HookSwitch.h>
@@ -16,6 +18,18 @@ namespace Hooks
 namespace
 {
 ObjectCallbacks s_objects{};
+bool s_watching{};
+
+struct Loaded final : BSTEventSink<TESCellFullyLoadedEvent>
+{
+    BSTEventResult OnEvent(const TESCellFullyLoadedEvent* apEvent,
+                           const EventDispatcher<TESCellFullyLoadedEvent>*) override
+    {
+        if (apEvent && apEvent->cell && s_objects.loaded)
+            s_objects.loaded(apEvent->cell);
+        return BSTEventResult::kOk;
+    }
+} s_loaded;
 
 Engine::SignatureOf<41003>* s_choice{};
 Engine::SignatureOf<19796>* s_pick{};
@@ -195,6 +209,20 @@ bool PressReference(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag
     if (s_objects.activate)
         return s_objects.activate(apRef, apSource, aFlag, apObject, aCount, aDefault, s_pick);
     return s_pick(apRef, apSource, aFlag, apObject, aCount, aDefault);
+}
+
+void WatchCells(bool aOn)
+{
+    if (s_watching == aOn)
+        return;
+    if (auto* events = EventDispatcherManager::Get())
+    {
+        if (aOn)
+            events->cellFullyLoadedEvent.RegisterSink(&s_loaded);
+        else
+            events->cellFullyLoadedEvent.UnRegisterSink(&s_loaded);
+        s_watching = aOn;
+    }
 }
 
 void SetObjectCallbacks(ObjectCallbacks aCallbacks)

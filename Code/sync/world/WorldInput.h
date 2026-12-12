@@ -21,6 +21,7 @@ class WorldInput
     void Lid(uint32_t aForm, bool aOpen);
     void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
+    void Loaded(uint32_t aCell);
     void Changed(uint32_t aForm, uint32_t aFields);
     void Visual(VisualCue aCue);
     void Wrote(GlobalWrite aWrite);

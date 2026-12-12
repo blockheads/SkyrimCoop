@@ -33,19 +33,36 @@ an existing door or lid on every 3D load. Omit its change notification while kee
 and the [end-key correction](form-state.md#a-snapped-door-2026-12-06-ida-17104) in 14297. Other
 callers including script and reset paths still report their changes.
 
+## What comes from the transferred save
+
+The host keeps the last placed edit per form. A saved mask covering **every** edited field allows
+the row to expire at the oldest save still in transfer, including a new batch. Each guest skips
+covered rows through its own file's action number. The check runs at save capture, outside steady
+frame work. A failed capture admits nobody and a later file includes those changes. Activation
+tokens, created identities, clips with a current pose, door poses and game-only damage still need
+session state. This bounds the file-backed part by work since the oldest transfer, with no fixed
+limit on distinct runtime-only objects or on time between captures.
+
+An interior's ownership and saved access flags are checked at initial attachment and on
+`TESCellFullyLoadedEvent`. An attached load door requests its lock even if the near door has
+no edits. 20223 can read it from the far door and the owner's unlock can also open a shop
+([crime](crime.md), 12981 and 19015). Requests use the already authenticated refresh operation.
+They cause neither a press nor a host history entry. Recheck an owned shop after reloading its
+cell and a two-sided lock with only the outside visible.
+
 ## Live checks still needed
 
 * Pull a lever as a guest while the host player is dead. Have a script name the player and activate two
   links, including two uses of one reference in a frame. Verify the final state and one physical press.
-* A guest's host-side activator is its actor copy. Scripts that require
-  `akActionRef == Game.GetPlayer()` are **not expected to work yet**. Story needs to carry the initiating
-  player through the queued Papyrus event and its continuations, as for dialogue. A stack-local guard
-  ends before the script runs. Check duplicate guest OnActivate delivery for predicted uses and harvest.
+* A guest's host-side activator is its actor copy. Verify [stack attribution](rewrite-scripts.md)
+  for `akActionRef == Game.GetPlayer()` after a wait. Check duplicate guest OnActivate delivery
+  for predicted uses and harvest.
 * Check a key and a lockpick on an ordinary door, a chest and a linked load door. The player alone travels.
   Confirm a pending harvest clears on reply or retirement, including a long load.
 * On a late save in Whiterun, compare harness status \`game.objects.records\`, \`pending_grants\` and
   \`states_sent\` before and after entry and rejoin. The first two count the host's current world.
   The last counts successful NotifyObjectState sends per recipient since the harness opened the session.
   The \`WorldRefs::Attached\` log gives the selected count and scan time in microseconds on the first
-  frame of each world. It excludes later queued work. A shared save-key filter across objects, holders
-  and physics remains separate work.
+  frame of each world. It excludes later queued work. Run the world comparison after a join
+  that actually pruned placed edits. A fake save cannot verify Skyrim's serializer. Holder and
+  physics histories are independent of this filter.

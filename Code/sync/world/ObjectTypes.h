@@ -74,8 +74,13 @@ struct PredictedPull
     uint32_t form{};
 };
 
+struct LoadedCell
+{
+    uint32_t form{};
+};
+
 using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow,
-                                 GlobalWrite, VisualCue>;
+                                 GlobalWrite, VisualCue, LoadedCell>;
 
 struct PullResult
 {

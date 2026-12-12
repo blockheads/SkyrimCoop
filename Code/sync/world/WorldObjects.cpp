@@ -75,6 +75,8 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
             else if (m_globals.contains(write->form))
                 m_written.insert(write->form);
         }
+        else if (const auto* cell = std::get_if<LoadedCell>(&event))
+            Appeared(cell->form);
         else if (const auto* lid = std::get_if<ObjectDirty>(&event))
             m_lids.insert(lid->form);
         else if (const auto* pull = std::get_if<PredictedPull>(&event))
@@ -159,7 +161,7 @@ void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
         return;
     Variables();
     if (m_initial)
-        for (const auto form : m_port->Attached())
+        for (const auto form : m_port->Attached(true))
             m_appeared.insert(form);
     // OpenOrClose can remove the open-state flag when the player's menu closes.
     for (const auto form : m_lids)

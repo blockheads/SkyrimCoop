@@ -2,6 +2,7 @@
 #include <Functions/Interface.h>
 #include <Functions/References.h>
 
+struct TESObjectCELL;
 struct TESTrapHitEvent;
 struct TrapData;
 
@@ -22,9 +23,11 @@ struct ObjectCallbacks
     void (*repair)(TESObjectREFR*);
     bool (*contact)(const TESTrapHitEvent*);
     bool (*hit)(Actor*, const TrapData&);
+    void (*loaded)(const TESObjectCELL*);
 };
 
 void SetObjectCallbacks(ObjectCallbacks aCallbacks);
+void WatchCells(bool aOn);
 // The harness simulates a physical press at the same boundary.
 Engine::SignatureOf<19796> PressReference;
 

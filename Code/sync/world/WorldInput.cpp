@@ -54,6 +54,12 @@ void WorldInput::Damage(uint32_t aForm, float aHealth)
         m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Damage, {}, 0, false, 0, aHealth});
 }
 
+void WorldInput::Loaded(uint32_t aCell)
+{
+    if (!m_host)
+        m_events.Post(LoadedCell{aCell});
+}
+
 void WorldInput::Changed(uint32_t aForm, uint32_t aFields)
 {
     if (m_host && aFields)

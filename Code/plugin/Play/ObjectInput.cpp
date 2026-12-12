@@ -1,6 +1,7 @@
 #include <Events/EventDispatcher.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESGlobal.h>
+#include <Forms/TESObjectCELL.h>
 #include <Intercepts/Objects.h>
 #include <Intercepts/Variables.h>
 #include <Intercepts/WorldVisuals.h>
@@ -327,6 +328,10 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
             },
         .contact = &Contact,
         .hit = &Hit,
+        .loaded = [](const TESObjectCELL* apCell) {
+            if (const auto input = Input(); input && apCell->IsInterior())
+                input->Loaded(apCell->formID);
+        },
     });
     static const auto& bodies = aBodies;
     Hooks::SetReferenceCallbacks({

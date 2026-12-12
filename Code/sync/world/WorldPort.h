@@ -4,6 +4,13 @@
 
 namespace Coop
 {
+enum class ObjectScan
+{
+    Poses,
+    PosesAndAccess,
+    ChangesAndAccess
+};
+
 // Between frames only. Addresses are local and are checked again at the call.
 struct WorldPort
 {
@@ -14,9 +21,9 @@ struct WorldPort
     [[nodiscard]] virtual std::vector<GlobalReading> Variables() const = 0;
     [[nodiscard]] virtual std::optional<GlobalReading> Variable(uint32_t aForm) const = 0;
     virtual void SetVariable(uint32_t aForm, float aValue) = 0;
-    // The file already carries ordinary saved changes. Initially only poses and created references need work.
-    [[nodiscard]] virtual std::vector<uint32_t> Attached() const = 0;
-    [[nodiscard]] virtual bool HasChanges(uint32_t aForm, bool aPoseOnly) const = 0;
+    // The file already carries ordinary saved changes. Guests also check interior access and linked locks.
+    [[nodiscard]] virtual std::vector<uint32_t> Attached(bool aAccess) const = 0;
+    [[nodiscard]] virtual bool NeedsInspection(uint32_t aForm, ObjectScan aScan) const = 0;
     [[nodiscard]] virtual std::optional<ObjectFacts> Inspect(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::string Pose(ObjectAddress aObject) const = 0;
     [[nodiscard]] virtual std::optional<ObjectAddress> Create(const ObjectReport& aObject) = 0;

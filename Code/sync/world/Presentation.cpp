@@ -12,21 +12,25 @@ void WorldObjects::Wake(uint32_t aForm, ActorLife aPlayer)
     if (!ValidObject(id))
         return;
     auto* record = Find(m_records, id);
-    if (!record && !m_port->HasChanges(aForm, m_initial))
+    const auto scan = m_initial ? ObjectScan::PosesAndAccess : ObjectScan::ChangesAndAccess;
+    if (!record && !m_port->NeedsInspection(aForm, scan))
         return;
+    const auto object = Here(id);
+    const auto access = object ? AccessFields(object->kind) : 0u;
     if (record)
     {
         // The incoming file and a rebuilt 3D need a pose, never an old activation.
-        record->waiting |= record->latest.fields & ~ObjectGraph;
+        record->waiting |= record->latest.fields & ~(ObjectGraph | access);
         if (record->waiting)
             m_work.insert(id);
     }
-    const auto object = Here(id);
-    if (object && ((record && record->animated) ||
-                   (object->recorded && (!record || (object->recorded & ~record->latest.fields)))))
+    if (!object)
+        return;
+    if (access || (record && record->animated) ||
+        (object->recorded && (!record || (object->recorded & ~record->latest.fields))))
     {
         ObjectUse refresh{aPlayer, id, ObjectVerb::Refresh};
-        refresh.observed = object->recorded;
+        refresh.observed = object->recorded | access;
         m_session.Send(MessageFrom<RequestObjectUse>(refresh));
     }
 }
@@ -57,6 +61,10 @@ void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
     if (plan.apply.fields)
         m_port->Apply(here->address, wanted, plan.apply);
     aRecord.waiting = (aRecord.waiting & ~aFields) | plan.wait;
+    // A fresh answer comes at each attachment. Do not keep a row per shop and passage ever visited.
+    if (aSnap && id.birth == ActionId{} && AccessFields(here->kind) &&
+        !(wanted.fields & ~(AccessFields(here->kind) | ObjectFlags)) && !aRecord.waiting && !aRecord.animated)
+        aRecord.latest = {};
 }
 
 void WorldObjects::Present(ObjectId aId, uint64_t aNow)
@@ -103,5 +111,7 @@ void WorldObjects::Present(ObjectId aId, uint64_t aNow)
         }
         record.ordered.pop_front();
     }
+    if (record.latest.id == ObjectId{} && !record.animated)
+        m_records.erase(aId);
 }
 } // namespace Coop

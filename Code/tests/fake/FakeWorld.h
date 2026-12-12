@@ -91,6 +91,8 @@ struct FakeWorld final : WorldPort
     {
         auto& row = objects[aForm];
         row = {{aForm, aForm + 12}, 0x1402, aKind};
+        if (aKind == ObjectKind::Cell)
+            row.base = 0;
         row.model = true;
         row.state.pose.cell = 0x12;
         return row;
@@ -113,17 +115,19 @@ struct FakeWorld final : WorldPort
             static_cast<void>(Pull(here));
         return step;
     }
-    std::vector<uint32_t> Attached() const override
+    std::vector<uint32_t> Attached(bool) const override
     {
         return attached;
     }
-    bool HasChanges(uint32_t aForm, bool aPoseOnly) const override
+    bool NeedsInspection(uint32_t aForm, ObjectScan aScan) const override
     {
         const auto found = objects.find(aForm);
         if (found == objects.end())
             return false;
+        if (aScan != ObjectScan::Poses && AccessFields(found->second.kind))
+            return true;
         const auto fields = found->second.recorded;
-        return aPoseOnly ? (fields & (ObjectGraph | ObjectOpen)) != 0 : fields != 0;
+        return aScan == ObjectScan::ChangesAndAccess ? fields != 0 : (fields & (ObjectGraph | ObjectOpen)) != 0;
     }
     std::optional<ObjectFacts> Inspect(uint32_t aForm) const override
     {
@@ -158,7 +162,10 @@ struct FakeWorld final : WorldPort
                 here.model = false;
         }
         if (aEdit.fields & ObjectLocked)
+        {
             state.lock = from.lock;
+            here.recorded |= ObjectLocked; // 19512
+        }
         if (aEdit.fields & ObjectOpen)
         {
             state.open = from.open;

@@ -35,6 +35,14 @@ uint32_t RecordedFields(bool aCell, uint32_t aFlags)
     return ChangedFields(aFlags) | ((aFlags & 0x10000000) ? ObjectGraph : 0u);
 }
 
+uint32_t AccessFields(ObjectKind aKind)
+{
+    // The owner can open a shop without a change on this game. 20223 can borrow a lock from the far door.
+    if (aKind == ObjectKind::Cell)
+        return CellAccess | ObjectOwner;
+    return aKind == ObjectKind::Passage ? ObjectLocked : 0u;
+}
+
 uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
 {
     if (aObject.kind == ObjectKind::Cell)

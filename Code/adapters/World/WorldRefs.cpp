@@ -53,6 +53,11 @@ const ExtraTeleport* Destination(const TESObjectREFR& aObject)
     return static_cast<ExtraTeleport*>(aObject.extraData.GetByType(ExtraDataType::Teleport));
 }
 
+bool Passage(const TESObjectREFR& aRef)
+{
+    return aRef.baseForm && aRef.baseForm->formType == FormType::Door && Destination(aRef);
+}
+
 ObjectKind Kind(const TESObjectREFR& aRef)
 {
     switch (aRef.baseForm->formType)
@@ -113,7 +118,7 @@ ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
     return {Number(held.Get()), aHandle};
 }
 
-std::vector<uint32_t> WorldRefs::Attached() const
+std::vector<uint32_t> WorldRefs::Attached(bool aAccess) const
 {
     std::vector<uint32_t> result;
     auto* world = TES::Get();
@@ -124,8 +129,10 @@ std::vector<uint32_t> WorldRefs::Attached() const
     {
         if (!cell || !cell->IsFullyLoaded())
             continue;
+        if (aAccess && cell->IsInterior())
+            result.push_back(cell->formID);
         for (auto* ref : cell->GetReferences())
-            if (Physical(ref) && (ref->IsTemporary() || RecordedChange(*ref, true)))
+            if (Physical(ref) && (ref->IsTemporary() || (aAccess && Passage(*ref)) || RecordedChange(*ref, true)))
                 result.push_back(ref->formID);
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;
@@ -134,11 +141,18 @@ std::vector<uint32_t> WorldRefs::Attached() const
     return result;
 }
 
-bool WorldRefs::HasChanges(uint32_t aForm, bool aPoseOnly) const
+bool WorldRefs::NeedsInspection(uint32_t aForm, ObjectScan aScan) const
 {
+    const bool access = aScan != ObjectScan::Poses;
+    const bool poseOnly = aScan != ObjectScan::ChangesAndAccess;
     const auto* form = TESForm::GetById(aForm);
-    return form && (form->formType == FormType::Cell || form->formType == FormType::Reference) &&
-           RecordedChange(*form, aPoseOnly);
+    if (!form)
+        return false;
+    if (form->formType == FormType::Cell)
+        return access || RecordedChange(*form, poseOnly);
+    if (form->formType != FormType::Reference)
+        return false;
+    return (access && Passage(*static_cast<const TESObjectREFR*>(form))) || RecordedChange(*form, poseOnly);
 }
 
 ObjectAddress WorldRefs::PickTarget()

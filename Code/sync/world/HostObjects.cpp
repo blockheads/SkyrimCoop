@@ -205,7 +205,7 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
     Variables(aPort);
     if (m_initial)
     {
-        for (const auto form : aPort.Attached())
+        for (const auto form : aPort.Attached(false))
             m_appeared.insert(form);
     }
     for (const auto& [player, save] : m_joining)

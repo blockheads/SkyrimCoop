@@ -9,7 +9,8 @@ namespace Coop
 {
 void HostObjects::Saved(GameLoop, ActionId aOldest)
 {
-    // No pending file predates this boundary. Attached guests can still ask Read for a fresh value.
+    // No pending file predates this boundary. Even if the write fails, the next save carries these edits.
+    // Attached guests can still request a fresh value.
     std::erase_if(m_records, [aOldest](const auto& row) {
         return row.second.recorded != ActionId{} && row.second.recorded <= aOldest;
     });
@@ -125,7 +126,8 @@ void HostObjects::Flush(WorldPort& aPort)
     for (const auto form : m_appeared)
     {
         // An attachment can pose a model or unblock pending work. Ordinary saved edits are already in the file.
-        if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) && !aPort.HasChanges(form, true))
+        if (form < 0xff000000 && !m_records.contains(form) && !m_cuts.contains(form) &&
+            !aPort.NeedsInspection(form, ObjectScan::Poses))
             continue;
         // The host can start from a save which already contains this reference.
         if (form >= 0xff000000 && !m_records.contains(form))

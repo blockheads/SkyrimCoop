@@ -123,3 +123,12 @@ TEST_CASE("Only recorded static state can be dropped at a visitor's save boundar
     row.id = {0xff010001, ActionId{11}};
     CHECK_FALSE(SavedObject(row, row.fields));
 }
+
+TEST_CASE("A load door or shop can need another form's changes even with a clean local record",
+          "[world][objects][req:features/world:E3]")
+{
+    CHECK(AccessFields(ObjectKind::Passage) == ObjectLocked);
+    CHECK(AccessFields(ObjectKind::Cell) == (CellAccess | ObjectOwner));
+    CHECK(AccessFields(ObjectKind::Door) == 0);
+    CHECK(AccessFields(ObjectKind::Chest) == 0);
+}

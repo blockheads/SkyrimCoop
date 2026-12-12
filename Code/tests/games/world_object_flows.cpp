@@ -3,6 +3,7 @@
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
+#include <world/rules/State.h>
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/ostream_sink.h>
 #include <sstream>
@@ -1085,4 +1086,88 @@ TEST_CASE("Each beast perk refund updates only its shared pool and a guest's spe
         CHECK(game->globals.at(other).value == 12);
         CHECK(game->globals.at(story).value == 1);
     }
+}
+
+TEST_CASE_METHOD(ObjectGames, "A host pick and a guest pick retain the level but a guest cell job cannot unlock a door",
+                 "[world][objects][req:features/world:E3][req:general/same-on-every-game:R2]")
+{
+    home.At(door).state.lock = {true, 50};
+    host.Objects().Inputs()->Changed(door, ObjectLocked);
+    Frame();
+    REQUIRE(away.At(door).state.lock == ObjectLock{true, 50});
+    // A guest world event on the other door precedes the real pick in the same frame.
+    away.At(inside).state.lock.locked = false;
+    guest.Objects().Inputs()->Changed(inside, ObjectLocked);
+    const auto before = away.ReadPress(door);
+    away.At(door).state.lock.locked = false;
+    guest.Objects().Inputs()->FinishLocal(before, away.ReadPress(door));
+    Frame();
+    CHECK(home.At(door).state.lock == ObjectLock{false, 50});
+    CHECK((home.At(door).recorded & ObjectLocked) != 0);
+    CHECK(home.At(inside).state.lock == ObjectLock{true, 25});
+
+    away.At(inside).state.lock.locked = true;
+    home.At(inside).state.lock.locked = false;
+    host.Objects().Inputs()->Changed(inside, ObjectLocked);
+    home.At(door).state.open = true;
+    host.Objects().Inputs()->Changed(door, ObjectOpen);
+    Frame();
+    CHECK(away.At(inside).state.lock == ObjectLock{false, 25});
+    Join();
+    CHECK(late.At(door).state.lock == ObjectLock{false, 50});
+    CHECK(late.At(door).state.open);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A linked door reads its far lock on arrival even with no local change on the near door",
+                 "[world][arrival][req:features/world:E3][req:general/arriving-later:R1]")
+{
+    const bool ownerOpened = GENERATE(false, true);
+    // 20223 gives the far lock through the near reference. Only that unseen side has a change flag.
+    home.At(inside).state.lock = {!ownerOpened, 50};
+    late.At(inside).state.lock = {ownerOpened, 50};
+    late.attached = {inside};
+    Join();
+    REQUIRE(late.At(inside).state.lock == home.At(inside).state.lock);
+    CHECK(home.edits == 0);
+    CHECK(host.CountObjects().records == 0);
+    home.At(inside).state.lock.locked = ownerOpened;
+    host.Objects().Inputs()->Changed(inside, ObjectLocked);
+    Frame();
+    CHECK(late.At(inside).state.lock == ObjectLock{ownerOpened, 50});
+    CHECK(late.activations.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A house purchase changes the cell owner for present and arriving guests",
+                 "[world][ownership][req:party/the-partys:R8]")
+{
+    constexpr uint32_t house = 0x165a8;
+    for (auto* port : {&home, &away, &late})
+        port->Put(house, ObjectKind::Cell);
+    home.At(house).state.owner = 0xdb1;
+    host.Objects().Inputs()->Changed(house, RecordedFields(true, 8));
+    Frame();
+    CHECK(away.At(house).state.owner == 0xdb1);
+    Join();
+    CHECK(late.At(house).state.owner == 0xdb1);
+}
+
+TEST_CASE_METHOD(ObjectGames, "An owned shop opens live and a new visit corrects either stale access flag",
+                 "[world][crime][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t shop = 0x165b3;
+    for (auto* port : {&home, &away})
+        port->Put(shop, ObjectKind::Cell).state.owner = 0x93b17;
+    const bool opened = GENERATE(false, true);
+    home.At(shop).state.access = opened ? 0x40 : 0;
+    away.At(shop).state.access = opened ? 0 : 0x40;
+    guest.Objects().Inputs()->Loaded(shop);
+    Frame();
+    REQUIRE(away.At(shop).state.access == home.At(shop).state.access);
+    CHECK(away.At(shop).state.owner == 0x93b17);
+    CHECK(host.CountObjects().records == 0);
+    home.At(shop).state.access = opened ? 0 : 0x40;
+    host.Objects().Inputs()->Changed(shop, RecordedFields(true, 2));
+    Frame();
+    CHECK(away.At(shop).state.access == home.At(shop).state.access);
+    CHECK(away.At(shop).state.owner == 0x93b17);
 }
