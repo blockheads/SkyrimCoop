@@ -26,13 +26,6 @@ int32_t* GetDifficulty() noexcept
     POINTER_SKYRIMSE(int32_t, s_difficulty, 381472);
     return s_difficulty.Get();
 }
-
-float* GetGreetDistance() noexcept
-{
-    POINTER_SKYRIMSE(float, s_greetDistance, 370892);
-    return s_greetDistance.Get();
-}
-
 } // namespace Settings
 
 namespace GameplayFormulas
@@ -62,4 +55,3 @@ void Actor::PutOwnerPackage(TESPackage* apPackage) noexcept
     if (currentProcess && apPackage)
         s_initFromPackage(&currentProcess->currentPackage, apPackage, nullptr, this);
 }
-

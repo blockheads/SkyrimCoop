@@ -56,7 +56,6 @@ struct BGSSaveLoadManager
     };
     static_assert(offsetof(SaveEntry, lastQuicksave) == 0x40);
     static_assert(sizeof(SaveEntry) == 0x48);
-    [[nodiscard]] std::string QuickSaveName() noexcept;
     // The game's modded flag (TESDataHandler 441528), the one every save's name carries.
     [[nodiscard]] static bool IsGameModded() noexcept;
     // SetCurrentCharacter (35751): current and display character {id, this game's modded flag (441528)}, the pair

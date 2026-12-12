@@ -82,12 +82,6 @@ bool FormOf(const uint32_t* apLocator) noexcept
 }
 } // namespace
 
-bool ClassName(const void* apObject, char* apOut, size_t aSize) noexcept
-{
-    bool isForm = false;
-    return ClassName(apObject, apOut, aSize, isForm);
-}
-
 bool ClassName(const void* apObject, char* apOut, size_t aSize, bool& aIsForm) noexcept
 {
     apOut[0] = '\0';

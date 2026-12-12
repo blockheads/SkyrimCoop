@@ -12,5 +12,4 @@ float CalculateRealDamage(const Actor* apHittee, float aDamage, bool aDontAdjust
 namespace Settings
 {
 int32_t* GetDifficulty() noexcept;
-float* GetGreetDistance() noexcept;
 } // namespace Settings

@@ -42,9 +42,4 @@ namespace MessageBoxes
 // Between frames, with the caller holding a reference to the callback. Never remove a different menu's box.
 [[nodiscard]] bool Queued(const IMessageBoxCallback* apCallback) noexcept;
 void Dismiss(const IMessageBoxCallback* apCallback) noexcept;
-
-// The queued box Message.Show opened for the script waiting in aStackId, answered with aResult as its button's press
-// would (CommonLibSSE-NG SelectOption): out of the queue, the menu hidden when none is left, then its callback. False:
-// no such box.
-bool AnswerStack(uint32_t aStackId, uint8_t aResult) noexcept;
 } // namespace MessageBoxes

@@ -46,14 +46,6 @@ void BGSSaveLoadManager::SetCurrentCharacter(uint32_t aCharacterId, bool aModded
     s_setCurrent(this, cPair);
 }
 
-std::string BGSSaveLoadManager::QuickSaveName() noexcept
-{
-    ENGINE_FUNCTION(s_entry, 35789);
-    const SaveEntry* cpEntry = s_entry(this, &currentCharacterId);
-    const char* cpName = cpEntry ? cpEntry->lastQuicksave.AsAscii() : nullptr;
-    return cpName ? cpName : "";
-}
-
 void BGSSaveLoadManager::ClearSaveList() noexcept
 {
     // 35746: frees saveGameList's entries and marks the list unbuilt (+0x118).

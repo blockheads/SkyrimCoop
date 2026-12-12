@@ -33,30 +33,6 @@ static_assert(offsetof(BoxMenu, showing) == 0x30);
 
 // RemoveMessageFromQueue (52284): out of the queue (it takes the lock), and destroyed.
 ENGINE_FUNCTION(s_remove, 52284);
-
-// The queued box whose callback is Message.Show's for aStackId; its callback held.
-MessageBoxData* FindForStack(uint32_t aStackId, bool& aLast) noexcept
-{
-    const Queue* pQueue = s_queue.Get();
-    BSSpinLock* pLock = s_queueLock.Get();
-    if (!pQueue || !pLock)
-        return nullptr;
-    pLock->Lock();
-    MessageBoxData* pFound = nullptr;
-    for (uint32_t i = 0; i < pQueue->size && !pFound; ++i)
-    {
-        MessageBoxData* pData = pQueue->pData[i];
-        auto* pCallback = pData ? pData->pCallback : nullptr;
-        if (FromStack(pCallback, aStackId))
-        {
-            pFound = pData;
-            aLast = pQueue->size == 1;
-            _InterlockedIncrement(reinterpret_cast<volatile long*>(&pCallback->refCount));
-        }
-    }
-    pLock->Unlock();
-    return pFound;
-}
 } // namespace
 
 bool FromStack(const IMessageBoxCallback* apCallback, uint32_t aStackId) noexcept
@@ -108,24 +84,5 @@ void Dismiss(const IMessageBoxCallback* apCallback) noexcept
             menu->showing = false; // SelectOption clears this after removing the front entry.
     if (auto* messages = UIMessageQueue::Get())
         messages->AddMessage(name, more ? UIMessage::kShow : UIMessage::kHide, nullptr);
-}
-
-bool AnswerStack(uint32_t aStackId, uint8_t aResult) noexcept
-{
-    bool last = false;
-    MessageBoxData* pData = FindForStack(aStackId, last);
-    if (!pData)
-        return false;
-    IMessageBoxCallback* pCallback = pData->pCallback;
-    s_remove.Get()(nullptr, pData);
-    // No movie closes it: hidden here once nothing else is queued.
-    if (last)
-        if (auto* pQueue = UIMessageQueue::Get())
-            pQueue->AddMessage(BSFixedString("MessageBoxMenu"), UIMessage::kHide, nullptr);
-    pCallback->Run(aResult);
-    if (_InterlockedDecrement(reinterpret_cast<volatile long*>(&pCallback->refCount)) == 0)
-        (*reinterpret_cast<void (***)(IMessageBoxCallback*, uint32_t)>(pCallback))[0](pCallback,
-                                                                                      1); // the engine's delete
-    return true;
 }
 } // namespace MessageBoxes
