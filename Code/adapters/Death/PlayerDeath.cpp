@@ -14,8 +14,8 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Death/PlayerDeath.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/Creation.h>
+#include <adapters/World/Loaded.h>
 #include <bit>
 #include <utility>
 
