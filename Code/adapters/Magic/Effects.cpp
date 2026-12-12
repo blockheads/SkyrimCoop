@@ -3,6 +3,7 @@
 #include <Effects/DrawnEffects.h>
 #include <Forms/ActorValueInfo.h>
 #include <Forms/MagicItem.h>
+#include <Forms/SpellItem.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
@@ -91,7 +92,7 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
             const auto id = ActorValueInfo::kOneHanded + i;
             training.skills[i] = {values.GetBaseValue(id), values.GetPermanentValue(id), values.GetValue(id)};
         }
-        ReadPerkRanks(*player, training.perks);
+        ReadPerksAndSpells(*player, training.perks, training.spells);
     }
     state.invisibility = std::max(0.f, actor->GetActorValue(ActorValueInfo::kInvisibility));
     if (actor->currentProcess && actor->currentProcess->middleProcess &&
@@ -179,6 +180,16 @@ std::optional<uint32_t> Spells::Train(ActorLife aBody, const PlayerTraining& aTr
     std::optional<uint32_t> skipped{0};
     if (aChanges.perks)
         skipped = m_copies.SetPerks(aBody, copy, aTraining.perks);
+    if (skipped && aChanges.spells)
+    {
+        // HasSpell reads the added list. 38716 would also run the ability again.
+        std::vector<SpellItem*> spells;
+        spells.reserve(aTraining.spells.size());
+        for (const auto id : aTraining.spells)
+            if (auto* spell = ::Cast<SpellItem>(TESForm::GetById(id)))
+                spells.push_back(spell);
+        copy.addedSpells.Assign(spells);
+    }
     if (!skipped || !aChanges.skills)
         return skipped;
     // Write the actor's values, never the shared race or class. ForceActorValue
@@ -206,7 +217,10 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
     if (!actor || !lists)
         return false;
     if (!aState.training && Side(*view, actor) == SpellSide::OtherPlayer)
+    {
         m_copies.ClearPerks(aState.body, *actor);
+        actor->addedSpells.Assign({});
+    }
     const auto previousInvisibility = actor->GetActorValue(ActorValueInfo::kInvisibility);
     if (previousInvisibility > 0.f || aState.invisibility > 0.f)
     {

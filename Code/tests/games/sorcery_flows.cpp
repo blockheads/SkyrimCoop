@@ -657,3 +657,52 @@ TEST_CASE_METHOD(FightGames, "A missing, late, or unrelated heal cannot award pr
     Frames(7);
     CHECK(guest.magic.practice.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "Copies know the player's Speech, perks and learned spells without casting abilities",
+                 "[perks][values][magic][req:party/who-the-player-is:R4][req:general/arriving-later:R1]")
+{
+    constexpr uint32_t kBolt = 0x12fd0, kLight = 0x43323;
+    AuraState owner{second};
+    auto& training = owner.training.emplace();
+    training.skills[11] = {60, 60, 62}; // fortified Speech
+    training.perks = {{0x581e7, 1}};
+    training.spells = {kBolt};
+    guest.magic.local[second.actor] = owner;
+    Frames(10);
+    JoinThird();
+
+    const auto check = [&] {
+        for (const auto* side : {&home, &other})
+        {
+            CHECK(side->magic.trained.at(second.actor) == training.perks);
+            CHECK(side->magic.learned.at(second.actor) == training.spells);
+            CHECK(side->magic.skills.at(second.actor)[11] == SkillLevel{60, 60, 62});
+            CHECK(side->magic.casts.empty());
+            CHECK(side->magic.applied.empty());
+            CHECK_FALSE(side->magic.learned.contains(side->body.actor));
+        }
+        CHECK(guest.magic.trained.empty());
+        CHECK(guest.magic.learned.empty());
+    };
+    check();
+    training.spells.push_back(kLight);
+    guest.magic.Set(owner);
+    Frames();
+    check();
+    CHECK(home.magic.perkWrites == 1);
+    CHECK(home.magic.skillWrites == 1);
+    training.perks.begin()->second = 2;
+    training.spells.erase(training.spells.begin());
+    guest.magic.Set(owner);
+    Frames();
+    check();
+    // RemovePerk completes after its event. No further callback marks the changed list.
+    guest.magic.input->Changed(second);
+    Frames(1);
+    training.perks.clear();
+    guest.magic.local[second.actor] = owner;
+    Frames(12);
+    check();
+    CHECK(home.magic.spellWrites == 3);
+    CHECK(other.magic.spellWrites == 3);
+}

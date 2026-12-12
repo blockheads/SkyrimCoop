@@ -15,6 +15,9 @@ struct FakeMagic final : MagicPort
     std::vector<SpellLanding> attempts, applied;
     std::vector<PerkRanks> ranks;
     std::map<SubjectId, PerkRanks> trained;
+    std::map<SubjectId, decltype(PlayerTraining::skills)> skills;
+    std::map<SubjectId, std::vector<uint32_t>> learned;
+    uint32_t spellWrites{};
     std::map<uint32_t, uint32_t> hitSpells; // selected spell to granting perk
     uint32_t missingPerk{}, perkWrites{}, skillWrites{};
     ActorLife player;
@@ -35,6 +38,8 @@ struct FakeMagic final : MagicPort
         {
             input.reset();
             trained.clear();
+            learned.clear();
+            skills.clear();
         }
     }
     void Set(AuraState aState)
@@ -56,7 +61,15 @@ struct FakeMagic final : MagicPort
         if (waiting)
             return {};
         if (aChanges.skills)
+        {
+            skills[aBody.actor] = aTraining.skills;
             ++skillWrites;
+        }
+        if (aChanges.spells)
+        {
+            learned[aBody.actor] = aTraining.spells;
+            ++spellWrites;
+        }
         if (!aChanges.perks)
             return 0;
         ++perkWrites;

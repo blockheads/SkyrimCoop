@@ -81,7 +81,7 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
         }
         shown.check = aNow + 500;
         if (state.training && !m_port->Trained(state.body))
-            shown.needed = {true, true};
+            shown.needed = {true, true, true};
         if (state.training && shown.needed.Any())
         {
             const auto skipped = m_port->Train(state.body, *state.training, shown.needed);

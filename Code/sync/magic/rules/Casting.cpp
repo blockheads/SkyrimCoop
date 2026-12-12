@@ -33,7 +33,8 @@ bool ValidSpell(const SpellLanding& e)
 }
 bool ValidTraining(const PlayerTraining& aTraining)
 {
-    return aTraining.perks.size() <= UINT16_MAX &&
+    return aTraining.perks.size() <= UINT16_MAX && aTraining.spells.size() <= UINT16_MAX &&
+           std::ranges::all_of(aTraining.spells, Form) &&
            std::ranges::all_of(aTraining.skills, [](const SkillLevel& s) {
                return std::isfinite(s.base) && std::isfinite(s.permanent) && std::isfinite(s.current);
            });
