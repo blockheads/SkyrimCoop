@@ -20,7 +20,8 @@ void Game::Live::RunScripts()
         {
             const auto it = playing.find(id);
             const auto* sheet = it != playing.end() && it->second.sheet ? &*it->second.sheet : nullptr;
-            profiles.push_back({id, items.Player(id).body, items.Contents(id), sheet});
+            const auto& player = items.Player(id);
+            profiles.push_back({id, player.body, items.Contents(id), sheet, player.alive});
         }
         version = items.RosterVersion();
         const auto previous = scripts.Input()->View()->balances;
@@ -34,8 +35,9 @@ void Game::Live::RunScripts()
 void Game::OrderScript(PlayerId aSender, const ScriptAction& aRequest)
 {
     auto& host = *m_live->host;
-    const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, host.Facts(aRequest.character.actor),
-                                         host.Facts(aRequest.target.actor));
+    const auto* current = host.inventory.FindPlayer(aRequest.player);
+    const auto player = current ? host.Facts(current->body.actor) : ActorFacts{};
+    const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, player, host.Facts(aRequest.target.actor));
     if (order.charge)
     {
         const ScriptPayment payment(aRequest.item, aRequest.watch);
