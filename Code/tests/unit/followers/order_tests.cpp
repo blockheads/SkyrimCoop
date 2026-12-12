@@ -137,3 +137,25 @@ TEST_CASE("Arrival slots rotate with the leader and can cross an exterior cell b
     road.place.yaw = 1.5707963f;
     CHECK(CompanionSpot(road, 0).place.x == Approx(7840));
 }
+
+TEST_CASE("A stale procedure gets two retries and a settled follower can idle forever", "[followers]")
+{
+    auto actor = Dog();
+    actor.follow = true;
+    auto step = NextFollow(actor, 0, 123, true, {}, 0);
+    REQUIRE(step.restart);
+    CHECK_FALSE(NextFollow(actor, 0, 123, false, step.retry, 999).restart);
+    for (const auto now : {1000u, 2000u})
+    {
+        step = NextFollow(actor, 0, 123, false, step.retry, now);
+        REQUIRE(step.restart);
+    }
+    CHECK_FALSE(NextFollow(actor, 0, 123, false, step.retry, 30000).restart);
+    step = NextFollow(actor, 0, 124, true, step.retry, 31000);
+    REQUIRE(step.restart);
+    actor.target = 124;
+    step = NextFollow(actor, 0, 124, false, step.retry, 31500);
+    CHECK_FALSE(step.restart);
+    actor.target = 0;
+    CHECK_FALSE(NextFollow(actor, 0, 124, false, step.retry, 63000).restart);
+}

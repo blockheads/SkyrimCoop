@@ -14,6 +14,8 @@ namespace Coop
 [[nodiscard]] bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts aPlayer,
                                ActorFacts aTarget, PlayerId aHost);
 [[nodiscard]] bool RestartFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired);
+[[nodiscard]] FollowStep NextFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired,
+                                    bool aChanged, FollowRetry aRetry, uint64_t aNow);
 [[nodiscard]] Destination CompanionSpot(Destination aArrival, uint32_t aSlot);
 [[nodiscard]] bool BringAlong(const Companion& aActor, bool aHorse, const Destination& aArrival);
 } // namespace Coop

@@ -62,6 +62,18 @@ struct CompanionScene
     uint32_t lastHorse{};
 };
 
+struct FollowRetry
+{
+    uint64_t due{};
+    unsigned remaining{};
+};
+
+struct FollowStep
+{
+    bool restart{};
+    FollowRetry retry;
+};
+
 struct FollowTarget
 {
     CompanionRef follower;

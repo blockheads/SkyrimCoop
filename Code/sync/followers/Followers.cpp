@@ -178,15 +178,17 @@ void HostFollowers::Follow(const CompanionScene& aScene, std::span<const Leader>
         if (actor->body != ActorLife{})
             visible[actor->body.actor] = {actor->body, leader ? leader->body : ActorLife{}, true, actor->waiting};
         if (!leader)
+        {
+            member.retry = {};
             continue;
+        }
         targets[form] = {actor->ref, leader->handle, leader->sneaking};
         const auto* previous = Find(m_targets, form);
         const bool changed = !previous || previous->leader != leader->handle || previous->follower != actor->ref;
-        if ((changed || aNow >= member.retry) && RestartFollow(*actor, member.package, leader->handle))
-        {
-            member.retry = aNow + 1000;
+        const auto step = NextFollow(*actor, member.package, leader->handle, changed, member.retry, aNow);
+        member.retry = step.retry;
+        if (step.restart)
             restart.push_back(actor->ref);
-        }
     }
     // EvaluatePackage can synchronously resolve the new target.
     if (targets != m_targets)

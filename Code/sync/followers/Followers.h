@@ -55,7 +55,7 @@ class HostFollowers
         CompanionRef ref;
         CharacterId prefers{};
         uint32_t package{};
-        uint64_t retry{};
+        FollowRetry retry;
     };
     struct Arrival
     {

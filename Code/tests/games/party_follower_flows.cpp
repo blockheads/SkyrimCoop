@@ -176,7 +176,7 @@ TEST_CASE_METHOD(TravelGames, "A load door cannot drag a newly waiting follower 
     CHECK(ai.missed.at(kCreated));
 }
 
-TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and repairs an empty target",
+TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and leaves an idle follower alone",
                  "[followers][death][req:features/followers:R2][req:features/followers:R3]")
 {
     auto& ai = home.followers;
@@ -188,7 +188,7 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
     CHECK(ai.targets.at(kCreated).sneaking);
     CHECK(ai.restarts.empty());
     npc.combat = false;
-    Frames(20);
+    Frames(70);
     CHECK(npc.target == static_cast<uint32_t>(ben));
     REQUIRE(ai.restarts.size() == 1);
     host.SetPlayer(ben, {second, false});
@@ -201,10 +201,15 @@ TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe r
     host.SetPlayer(ben, {{second.actor, LifeId{8}}, true});
     Frames(18);
     CHECK(npc.target == static_cast<uint32_t>(ben));
-    npc.target = 0;
-    Frames(75);
-    CHECK(npc.target == static_cast<uint32_t>(ben));
-    CHECK(ai.restarts.size() == 4);
+    Frames(70);
+    REQUIRE(ai.restarts.size() == 3);
+    npc.target = 0; // Skyrim idles after catching up.
+    for (int i = 0; i < 30; ++i)
+    {
+        now += 1000;
+        Frames();
+    }
+    CHECK(ai.restarts.size() == 3);
 }
 
 TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one keep their character across a reload",

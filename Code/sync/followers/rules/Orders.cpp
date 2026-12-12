@@ -71,6 +71,19 @@ bool RestartFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aD
            (aActor.follow || aActor.package == aProvenPackage);
 }
 
+FollowStep NextFollow(const Companion& aActor, uint32_t aProvenPackage, uint32_t aDesired, bool aChanged,
+                      FollowRetry aRetry, uint64_t aNow)
+{
+    if (!aDesired || aActor.target == aDesired)
+        return {};
+    // A target can legitimately be empty at rest. Only a change opens a short retry window.
+    if (aChanged)
+        aRetry = {aNow, 3};
+    if (!aRetry.remaining || aNow < aRetry.due)
+        return {false, aRetry};
+    return {RestartFollow(aActor, aProvenPackage, aDesired), {aNow + 1000, aRetry.remaining - 1}};
+}
+
 Destination CompanionSpot(Destination aArrival, uint32_t aSlot)
 {
     // Skyrim brings them behind the player (37434). Leave the centre clear for the party and its riders.

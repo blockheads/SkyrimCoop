@@ -21,7 +21,6 @@ namespace
 {
 constexpr uint32_t kWaiting = 95;
 constexpr uint32_t kDialogueFollower = 0x750ba;
-constexpr uint32_t kPlayerFollowerPackage = 0x5c84b;
 
 Destination Here(const Actor& aActor)
 {
@@ -36,11 +35,11 @@ bool Matches(Actor* apActor, const CompanionRef& aRef)
     return apActor && Companions::Base(*apActor) == aRef.base && !apActor->IsDead() && !apActor->IsDisabled();
 }
 
-bool PlayerFollow(const TESPackage& aPackage, uint32_t aPlayer)
+bool PlayerFollow(const TESPackage& aPackage, uint32_t aPlayer, uint32_t aCurrent)
 {
     const auto* target = aPackage.packTarget;
-    return aPackage.formID == kPlayerFollowerPackage ||
-           (aPackage.packType == 1 && target && target->targetType == 0 && target->handle == aPlayer);
+    return aPackage.packType == 1 && target &&
+           ((target->targetType == 0 && target->handle == aPlayer) || (target->targetType == 4 && aCurrent == aPlayer));
 }
 } // namespace
 
@@ -100,7 +99,7 @@ CompanionScene Companions::Read(std::span<const ActorSource> aSources, std::span
             if (const auto* package = apActor->GetCurrentPackage())
             {
                 actor.package = package->formID;
-                actor.follow = PlayerFollow(*package, local);
+                actor.follow = PlayerFollow(*package, local, actor.target);
             }
         }
     };
@@ -151,7 +150,10 @@ void Companions::Restart(const CompanionRef& aFollower)
 {
     const Reference ref(aFollower.handle, nullptr, aFollower.form);
     if (Matches(ref.Get(), aFollower) && ref.Get()->currentProcess)
+    {
+        spdlog::debug("Restarting Follow for {:08X}", aFollower.form);
         ref.Get()->EvaluatePackageNow(true);
+    }
 }
 
 void Companions::Missed(ActionId aTrip, const CompanionRef& aActor, bool aReplaced)
@@ -216,8 +218,9 @@ FollowerEvent Companions::Write(Actor& aActor, FollowerWrite aWrite)
 std::optional<FollowerEvent> Companions::Resolve(const PackageTarget* apTarget, uint32_t* apHandle,
                                                 const PackageContext* apContext) const
 {
-    if (!apHandle || !apTarget || apTarget->targetType != 0 || !apContext || !apContext->actor ||
-        apContext->actor->formType != Actor::Type)
+    // 29846 resolves both a specific reference (0) and a quest alias (4) before this callback.
+    if (!apHandle || !apTarget || (apTarget->targetType != 0 && apTarget->targetType != 4) || !apContext ||
+        !apContext->actor || apContext->actor->formType != Actor::Type)
         return {};
     auto* actor = static_cast<Actor*>(apContext->actor);
     auto* player = PlayerCharacter::Get();
