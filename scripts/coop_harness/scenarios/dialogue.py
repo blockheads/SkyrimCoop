@@ -12,6 +12,7 @@ from ..common import (
     CLAW_FOUND_LINES,
     CLAW_TOPIC,
     DO_NOTHING_PACKAGE,
+    ESCAPE_KEY,
     GIFT_OF_CHARITY,
     GIVE_COIN_INFO,
     GIVE_COIN_TOPIC,
@@ -918,11 +919,9 @@ def scenario_dialogue_refused_start(ctx):
         ctx.remove_host_npc(npc)
 
 def scenario_dialogue_npc_starts(ctx):
-    """An NPC starts the conversation (a force greet; NPCs run their AI on the host's game, so it greets the host's
-    player): it greets the party, every game's menu opens on it (the clients' on their copies), with the host's
-    topics, without anyone talking to it. While the client's conversation with another NPC runs in the
-    background, a force greet waits: the host's game stays in the client's conversation."""
-    npc, server_id, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
+    """Lydia greets both players. A second forced greeting interrupts the host's journal and the guest's
+    conversation with Hulda. Both players see Lydia's current choices."""
+    npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
     other, _, other_copy = ctx.spawn_host_npc(HULDA, restrained=True)
     try:
         ctx.place_before("", npc, 110)
@@ -940,16 +939,32 @@ def scenario_dialogue_npc_starts(ctx):
         ctx.activate_on("client", other_copy)
         ctx.wait_for(f"[client] the menu opens on copy {other_copy:08X}", lambda: ctx.talking_to("client", other_copy), 10)
         ctx.wait_for(f"[host] the player talks to {other:08X} in the background", lambda: ctx.in_conversation("", other), 10)
-        if ctx.force_greet("", npc):
-            raise ctx.failure(f"[host] {npc:08X}'s force greet started during the client's conversation")
-        frame = ctx.game_frame("")
-        def stays():
-            if not ctx.in_conversation("", other) or not ctx.talking_to("client", other_copy):
-                raise ctx.failure("the client's conversation did not survive the force greet")
-            return ctx.game_frame("") > frame + 60
-        ctx.wait_for("[host] its game stays in the client's conversation", stays, 10)
+        previous = ctx.dialogue("")["shared"]["id"]
+        if not previous:
+            raise ctx.failure("Hulda has no shared conversation")
+        ctx.tap_key("", ESCAPE_KEY)
+        ctx.wait_for("the host opens the journal", lambda: "Journal Menu" in ctx.menus(""), 5)
+        if not ctx.force_greet("", npc):
+            raise ctx.failure(f"[host] {npc:08X}'s second force greet was refused")
+
+        def switched():
+            if "Journal Menu" in ctx.menus(""):
+                return False
+            host, guest = ctx.dialogue(""), ctx.dialogue("client")
+            for state, speaker in ((host, npc), (guest, copy)):
+                if not state["menu"] or state["speaker"] != speaker or state["swf"]["state"] != 1:
+                    return False
+            current = host["shared"]
+            return (current["forced"] and current["id"] not in (0, previous) and len(current["participants"]) == 2
+                    and current == guest["shared"])
+
+        ctx.wait_for("the journal closes and Lydia replaces Hulda on both games", switched, 15)
+        ctx.client_shows_hosts_list("after the forced interruption")
         ctx.hold()
     finally:
+        if "Journal Menu" in ctx.menus(""):
+            ctx.tap_key("", TAB_KEY)
+            ctx.wait_for("the journal closes", lambda: "Journal Menu" not in ctx.menus(""), 5)
         ctx.close_dialogues()
         ctx.remove_host_npc(npc)
         ctx.remove_host_npc(other)
