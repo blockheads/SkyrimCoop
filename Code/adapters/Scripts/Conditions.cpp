@@ -52,7 +52,7 @@ uint32_t Argument(const TESConditionItem& aItem)
     return 0;
 }
 
-float Read(const Setting& aSetting)
+float SettingValue(const Setting& aSetting)
 {
     return std::bit_cast<float>(static_cast<uint32_t>(aSetting.data));
 }
@@ -76,9 +76,9 @@ std::optional<float> Intimidate(Actor& aNpc, Actor& aActor)
     POINTER_SKYRIMSE(Setting, average, 370642);
     POINTER_SKYRIMSE(Setting, brave, 370645);
     POINTER_SKYRIMSE(Setting, foolhardy, 370648);
-    const std::array factors{Read(*cowardly), Read(*cautious), Read(*average), Read(*brave), Read(*foolhardy)};
+    const std::array factors{SettingValue(*cowardly), SettingValue(*cautious), SettingValue(*average), SettingValue(*brave), SettingValue(*foolhardy)};
     const auto check = Speech(aNpc, aActor);
-    float strength = check.Strength(Read(*curve));
+    float strength = check.Strength(SettingValue(*curve));
     ENGINE_FUNCTION(apply, 23526);
     apply(43, &aActor, &aNpc, &strength);
     const auto confidence = std::min<size_t>(base->aiForm.GetConfidence(), factors.size() - 1);
@@ -95,7 +95,7 @@ int32_t Dispatch::Bribe(Actor& aNpc, Actor& aActor)
     POINTER_SKYRIMSE(Setting, scale, 370621);
     float price =
         Speech(aNpc, aActor)
-            .Bribe(aNpc.GetActorValue(3), Read(*morality), Read(*npcLevel), Read(*speech), Read(*curve), Read(*scale));
+            .Bribe(aNpc.GetActorValue(3), SettingValue(*morality), SettingValue(*npcLevel), SettingValue(*speech), SettingValue(*curve), SettingValue(*scale));
     ENGINE_FUNCTION(apply, 23526);
     apply(46, &aActor, &aNpc, &price);
     return SpeechCheck::Cost(price);
