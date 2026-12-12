@@ -533,6 +533,28 @@ TEST_CASE_METHOD(ObjectGames, "Trap clips stay ordered and hold later changes fo
     CHECK(late.clips.empty());
 }
 
+TEST_CASE_METHOD(ObjectGames, "A refused trap clip expires without losing a newer clip or the edit behind it",
+                 "[objects][world][traps][req:general/once:R1]")
+{
+    away.busy = true;
+    host.Objects().Inputs()->Animate(lever, "180Back");
+    Frame();
+    REQUIRE(away.clipAttempts > 0);
+    now += 10000;
+    host.Objects().Inputs()->Animate(lever, "Rearm");
+    home.At(lever).state.scale = 120;
+    host.Objects().Inputs()->Changed(lever, ObjectScale);
+    Frame();
+    CHECK(away.At(lever).state.scale == 100);
+    CHECK(away.clips.empty());
+
+    now += 6000;
+    away.busy = false;
+    Frame();
+    CHECK(away.clips == std::vector<std::string>{"Rearm"});
+    CHECK(away.At(lever).state.scale == 120);
+}
+
 TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receives its scripted blow",
                  "[world][traps][req:general/own-game-first:R3]")
 {

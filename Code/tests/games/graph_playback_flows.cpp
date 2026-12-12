@@ -1,6 +1,8 @@
+#include <AnimationObjects.h>
 #include <Values/GraphState.h>
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <fake/PlaybackGames.h>
 using namespace Coop;
@@ -297,10 +299,13 @@ TEST_CASE_METHOD(PlaybackGames, "A refreshed graph and its first update cannot a
 {
     home.recorder = std::make_unique<GraphRecorder>(source);
     auto& graph = *home.recorder;
-    RecordStep(graph, 900, 0.012f, {}, Loop());
+    const std::vector<NodePick> match{{61, 1}};
+    RecordStep(graph, 900, 0.012f, {}, Loop(), match);
     graph.Generate();
     Frames(3);
     REQUIRE(away.restores.size() == 1);
+    REQUIRE(away.picks == match);
+    away.picks.clear();
     const auto old = awayActors.actors.at(guard.actor).key;
     awayActors.Rebuild(guard.actor);
     guest.Actors().Changed(old);
@@ -308,10 +313,11 @@ TEST_CASE_METHOD(PlaybackGames, "A refreshed graph and its first update cannot a
     REQUIRE(graph.WantsPoint());
     RecordStep(graph, 921, 0.016f, {}, {});
     graph.Generate();
-    RecordStep(graph, 930, 0.009f, {}, Loop());
+    RecordStep(graph, 930, 0.009f, {}, Loop(), match);
     graph.Generate();
     Frames(4);
     REQUIRE(away.restores.size() == 2);
+    CHECK(away.picks == match);
     CHECK(away.restores.back().next == GraphCursor{{guard, source.graph}, 4, 2});
     CHECK(away.steps == std::vector{0.012f, 0.009f});
 }
@@ -366,6 +372,33 @@ TEST_CASE_METHOD(PlaybackGames, "Sparse graph inputs survive a transport boundar
     CHECK(away.graphs.at(guard.actor).variables.sit == 0);
 }
 
+TEST_CASE_METHOD(PlaybackGames, "A chunked graph keeps the frame delta and repeats a match after idle updates",
+                 "[animation][graph-delta][req:features/animation:R3][req:features/animation:E7]")
+{
+    home.recorder = std::make_unique<GraphRecorder>(source);
+    auto& capture = *home.recorder;
+    // TimeDelta is a graph input even when the behaviour step spans several frames or skips one.
+    const GraphVariables vars{{101, 202, 303, std::bit_cast<uint32_t>(0.016f)}, 4, 9};
+    std::vector<GraphVariables> inputs;
+    std::vector<int32_t> choices;
+    away.onInput = [&](ActorLife, const GraphInput& aInput) {
+        if (aInput.kind == GraphOperation::Update)
+        {
+            inputs.push_back(aInput.variables);
+            choices.push_back(NodeChoice(aInput.picks, 61, -1));
+        }
+    };
+    RecordStep(capture, 900, 0.25f, vars, Loop(), {{61, 1}});
+    RecordStep(capture, 910, 0.f, vars, {});
+    RecordStep(capture, 920, 0.f, vars, {});
+    RecordStep(capture, 930, 0.25f, vars, {}, {{61, 1}});
+    capture.Generate();
+    Frames(4);
+    CHECK(away.steps == std::vector{0.25f, 0.f, 0.f, 0.25f});
+    CHECK(inputs == std::vector<GraphVariables>(4, vars));
+    CHECK(choices == std::vector{1, -1, -1, 1});
+}
+
 TEST_CASE("A fresh point restarts variable deltas even across an exact 1024 input boundary",
           "[animation][graph-delta][req:features/animation:R3]")
 {
@@ -408,6 +441,16 @@ TEST_CASE_METHOD(PlaybackGames, "Events from a graph step follow its inputs and 
     REQUIRE(inputs.size() == 2);
     CHECK(inputs.front().picks == std::vector<NodePick>{{7, 1}});
     CHECK(inputs.back().event == 55);
+}
+
+TEST_CASE("A prop drawn before attachment stays visible when the model takes over",
+          "[animation][props][req:features/animation:E9]")
+{
+    using AnimationObjects::IsDrawn;
+    CHECK_FALSE(IsDrawn(false, false, 0));
+    CHECK(IsDrawn(true, false, 0));
+    CHECK(IsDrawn(false, true, 0));
+    CHECK_FALSE(IsDrawn(false, true, 1));
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A graph restored after a missed unload puts the cup away and keeps the hammer",
