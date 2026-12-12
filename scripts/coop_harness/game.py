@@ -20,7 +20,7 @@ READ_COMMANDS = frozenset("""act_state actor_pools anim_trace body_trace camera 
     clock container_items controller counters dialogue dialogue_trace engine_events faction_rank form form_known form_save
     gait global graph_bool graph_state hud_messages info_conditions info_responses
     info_said input_state is_current_package item_count item_stacks judged_line log_trail menu_var npc_templates objects
-    papyrus_result path_probe perf player_record quest quest_fragments ray recipe records ref_enabled
+    papyrus_result path_probe perf pickup_status player_record quest quest_fragments ray recipe records ref_enabled
     reference_effects relationship_rank scheduled screen script_stacks script_state script_var skill stack_extras status
     story_trace surroundings terrain terrain_result trainings ui_element world_clock world_state""".split())
 # Reads that write when given this field.
@@ -170,7 +170,8 @@ class Game:
     def read_status(self):
         response = self.rpc({"cmd": "status"})
         if response and response.get("ok"):
-            return response["status"]
+            # The local harness returns the heartbeat directly. The full harness wraps it in "status".
+            return response.get("status", response)
         try:
             status = json.loads((self.control / "status.json").read_text())
         except (OSError, ValueError):

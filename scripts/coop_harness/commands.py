@@ -168,8 +168,9 @@ class Commands:
                          explain=lambda seen=last: f"states={seen}")
 
     def command_duo(ctx, args):
-        """Two real Skyrim instances: host + client on one machine, each must show the other."""
+        """Load both games. A full duo also connects and checks each game's view of the other player."""
         _game = ctx.game()
+        load_only = getattr(args, "load_only", False)
         ctx.check_prerequisites()
         run_dir = getattr(args, "run_dir", None) or ctx.new_run_dir("duo")
         passed = False
@@ -181,12 +182,17 @@ class Commands:
                 log(f"--- {name or 'host'} ---")
                 # From a save, the guest waits at the main menu and joins with the host's world, as a friend does:
                 # a save it loaded itself would be its own world, which it hosts (SteamService::HostWorld).
-                launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if args.save and name else args
+                join_at_menu = args.save and name and not load_only
+                launch_args = argparse.Namespace(**{**vars(args), "main_menu": True}) if join_at_menu else args
                 started[name] = (launch_args, ctx.start_launch(launch_args, run_dir, _game=_game))
                 if WINDOWS:  # both games share one SkyrimPrefs.ini there (window place): the host reads it first
                     ctx.await_launch(launch_args, started.pop(name)[1], _game=_game)
             for name, (launch_args, launcher) in started.items():
                 ctx.await_launch(launch_args, launcher, _game=ctx.game(name))
+            if load_only:
+                passed = True
+                log("Both games are in the world. The scenario will start the session.")
+                return run_dir
             if not args.save and args.cell == HOME_CELL and not PACK:
                 ctx.wait_cell_startup_animations()
             _game = ctx.game('')
@@ -708,7 +714,8 @@ class Commands:
         hours = args.hours if args.hours is not None else (6 if args.rounds is None else None)
         if hours is not None and (not math.isfinite(hours) or hours <= 0):
             raise ctx.failure("--hours must be finite and positive")
-        names = ctx.scenario_names([], args.tag) if args.tag else ctx.with_accounts(list(ctx.registry))
+        names = ctx.scenario_names([], args.tag) if args.tag else ctx.with_accounts(
+            [name for name in ctx.registry if ctx.registry[name].fixture != "loaded"])
         if not names:
             raise ctx.failure("no scenarios selected")
         seed = args.seed if args.seed is not None else random.randrange(1 << 30)
@@ -964,6 +971,9 @@ class Commands:
                                       "(Code/vanilla_harness) runs the commands; the next normal launch redeploys ours")
             if name == "duo":
                 sub.add_argument("--seconds", type=float, default=30, help="how long to wait for the games to show each other")
+                sub.add_argument("--load-only", action="store_true",
+                                 help="load both games into --cell or --save, skipping session and actor setup "
+                                      "(use with --keep-running for placed-pickup)")
                 sub.add_argument("--keep-running", action="store_true", help="leave Skyrim open afterwards")
                 sub.add_argument("--plugins", default="", help="bundled mods (MOD_PLUGINS, comma separated) both games load, "
                                  "e.g. 'unofficial skyrim special edition patch.esp,alternate start - live another life.esp'")
@@ -998,6 +1008,11 @@ class Commands:
         scenario.add_argument("--hold", type=float, default=0,
                               help="pause N seconds after each synced step and face the camera at it (for watching)")
         scenario.add_argument("names", nargs="*", help=f"default: all of {', '.join(ctx.registry)}")
+        pickup = scenario.add_argument_group("placed-pickup on two loaded games", argument_default=argparse.SUPPRESS)
+        pickup.add_argument("--object", dest="ref", type=lambda value: int(value, 16), metavar="HEX",
+                            help="placed reference form ID")
+        pickup.add_argument("--taker", choices=("host", "guest"), help="player who activates the item (default guest)")
+        pickup.add_argument("--quantity", type=int, help="expected number of items in the placed stack (default 1)")
         scenario.add_argument("--shuffle", action="store_true", help="random order (scenarios must not depend on each other)")
         scenario.add_argument("--seed", type=int, help="with --shuffle: repeat a shuffled order")
         scenario.add_argument("--repeat", type=int, default=1, help="run the list N times")

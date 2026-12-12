@@ -115,7 +115,7 @@ class Runner:
         for gated in ("late-save", "heavy"):
             if gated not in wanted:
                 names = [name for name in names if gated not in ctx.registry[name].tags or name in (requested or [])]
-        names = [name for name in names if ctx.registry[name].fixture != "scene" or name in (requested or [])]
+        names = [name for name in names if ctx.registry[name].fixture not in ("scene", "loaded") or name in (requested or [])]
         if wanted:
             # Restarting a game takes minutes: only when named, or asked for by its tag (or via gate/heavy/journey tiers).
             if not (wanted & {"restart", "gate", "heavy", "journey"}):
@@ -411,10 +411,21 @@ class Runner:
     def command_scenario(ctx, args):
         ctx.HOLD = args.hold
         names = ctx.scenario_names(args.names, args.tag)
+        loaded = any(ctx.registry[name].fixture == "loaded" for name in names)
+        if loaded and (len(names) != 1 or args.repeat != 1 or getattr(args, "until_fail", 0)):
+            raise ctx.failure("A placed item can only be taken once. Run placed-pickup alone on a fresh reference.")
+        pickup = {key: value for key, value in vars(args).items() if key in ("ref", "quantity", "taker")}
+        if not loaded and pickup:
+            raise ctx.failure("--object, --quantity and --taker require scenario placed-pickup")
         if getattr(args, "dry_run", False):
             print("Would run scenario" + (f" --tag {args.tag}" if args.tag else ":"))
             for name in names:
                 print(f"  {name}")
+            return
+        if loaded:
+            # These games have no actor fixture, graph monitor or restorable save.
+            ctx.registry[names[0]].run(ctx, **pickup)
+            log(f"{names[0]}: PASS")
             return
         for game in ctx.games:
             if not game.read_status():

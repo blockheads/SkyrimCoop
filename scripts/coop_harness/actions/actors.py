@@ -400,6 +400,15 @@ class ActorsActions:
             _game = ctx.game(name)
             games[name or "host"] = _game.read_status() or {}
         host, client = games["host"], games["client"]
+        if any(type(game.get("player")) is int for game in games.values()):
+            lines = []
+            for who, game in (("host", host), ("guest", client)):
+                session, line = game.get("session", {}), game.get("line", {})
+                lines.append(f"{who}: {session.get('state', 'unavailable')} port={session.get('port')} "
+                             f"world_ready={session.get('world_ready')} player={game.get('player')} "
+                             f"online={line.get('online')} sent={line.get('sent')} received={line.get('received')} "
+                             f"{session.get('error', '')}".rstrip())
+            return "\n".join(lines)
         rows = []
 
         def describe(entry):

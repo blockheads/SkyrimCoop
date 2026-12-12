@@ -4,11 +4,105 @@ Use small game flows: create a world, perform meaningful actions, advance it, an
 and agreement between owners and copies. The model comes from [Factorio's testing description](https://factorio.com/blog/post/fff-60).
 Fake-engine and Skyrim coverage exercise different boundaries; neither replaces the other automatically.
 
+## Handler rewrite
+
+`GameTests` is the gate for each [milestone](rewrite.md#11-build-order-for-the-full-rewrite).
+During the cutover Xmake includes the ported cases explicitly. Preserve unported cases and compare the
+built list with the original situations at `dc4d621a2`. Report coverage per target. Run the complete gate
+once the plugin and harness are wired. Reserve the duo for final integration.
+
+Run `scripts/check.sh --rewrite` from the checkout. It builds and runs the four native suites with ASan
+and UBSan on Linux, cross-compiles the active Windows plugin and hot reload loader, checks the layer and
+copy boundaries, and runs clang-tidy and the AST checks on both builds. It never starts Skyrim.
+Use `scripts/check.sh --rewrite --no-dll` for a machine without the Windows toolchain. The full integration
+gate still includes unported UI, harness and peer checks.
+
+For one short iteration use the same sanitized configuration.
+
+```bash
+export COOP_SANITIZE=1
+scripts/xmake-linux.sh f
+scripts/xmake-linux.sh build -j8 GameTests
+build/sanitize/linux/x86_64/debug/GameTests
+```
+
+The [party fixture](../../Code/tests/fake/Party.h) passes encoded bytes between production game instances.
+It supplies the connection identity, controls delivery and advances both games. The live Steam connection,
+the plugin callbacks, and the actual quest stage after a transfer still require integration checks.
+The cases moved from `Code/sync/` to `Code/tests/unit/` remain acceptance material until their features
+return. Check the source lists in [UnitTests](../../Code/tests/client/xmake.lua),
+[HostAuthorityTests](../../Code/tests/host_authority/xmake.lua) and [GameTests](../../Code/tests/games/xmake.lua)
+when comparing coverage.
+
+Keep new tests in `Code/tests/`, grouped by feature. Model engine facts in fakes, including stale callbacks,
+partial native changes and operations that complete between frames. A failed grant, a competing input or
+a late result must go through the production handlers.
+
+### Local pickup path
+
+The [transport flows](../../Code/tests/games/transport_flows.cpp) open the production IPv6 loopback listener on
+an OS-assigned port. Each game gets its own fake engine. They use real ENet packets and exercise admission,
+two competing guests, release and regrab, late arrival, load replacement and disconnect. The
+[stack cases](../../Code/tests/games/stack_pickup_flows.cpp) cover numbered stacks, different placed rolls,
+an inventory reader and scripts that change or consume a pickup.
+
+For final integration, use the harness builds on two loaded games on one machine. Match the runtime and
+ordered plugins, close item menus, and use a fresh placed stack that both games resolve to the same base.
+After claiming the duo, run the [placed pickup scenario](../../scripts/coop_harness/scenarios/pickup.py).
+Substitute the cell and the reference's hex form ID. Skip the first line for an already loaded pair.
+
+```bash
+python3 scripts/coop_test.py duo --load-only --keep-running --cell CELL
+python3 scripts/coop_test.py scenario placed-pickup --object HEX --taker guest --quantity 20
+```
+
+The scenario checks both native quantities, activates once and waits for the reference to disappear on both
+games. The taker's count must rise by the stack size and the other count must stay unchanged. The default
+quantity is one. The scenario requires a specified reference and runs separately from scenario batches.
+
+The harness starts a local session via `session.txt`. A fresh 32-character lowercase hex ID hosts. Append
+` join <port>` to the guest's fresh ID. The listener checks protocol and load order. Both games keep
+their current save. Loading another world ends the session. Player builds omit this path.
+The command server accepts `activate` and `pickup_status` with the placed reference's
+unsigned numeric form ID in `object`. Activation goes through Skyrim. The reply acknowledges the call.
+Verify the result separately.
+
+- Check `pickup_status` on both games. Wait for `known` and check both `present` and `native_present`.
+  A null native result means unresolved. It cannot establish removal. Check `held` independently.
+- Compare the winner's count before and after. `carried` counts the original stack. `carried_base` includes
+  new ownership and equipped variants. Compare them to `expected` and `expected_base` respectively. Null means an active reader prevented observation. Use an ordinary
+  cup for the first check, then a stack, a different leveled roll, a refused hold and a rapid regrab.
+- Reserve these in-game checks for final integration. Steam, the previous UI and scenario command set,
+  dynamic drops, created potions, actor copies, movement playback and save installation still need native work.
+
+### Evidence from the implemented milestones
+
+| Requirement | Offline checks | Still to verify in the game |
+|---|---|---|
+| [Own game first R4–5](../requirements/general/own-game-first.md) | [Host ordering](../../Code/tests/host_authority/pickup_tests.cpp) covers a guest arriving first, a frozen update, an old life and a departed sender. | Delivery from the live transport and the VM update. |
+| [Physics R1](../requirements/features/physics.md) | [Transport flows](../../Code/tests/games/transport_flows.cpp) check movement, rotation, a stationary hold and disconnect. | Single-body Havok placement, release and cleanup between frames. |
+| [Physics R2](../requirements/features/physics.md) | [Pickup flows](../../Code/tests/games/pickup_flows.cpp) exercise both players holding the cup, release before approval, lost motion and a later arrival. | Skyrim's activation and release callbacks, especially a blocked hold. |
+| [Items E4 and E17](../requirements/features/items.md) | [Alias flows](../../Code/tests/games/alias_flows.cpp) cover reentry, uncertain results, a reader and competing requests. Pickup flows check cleanup after a grip changes. | The Golden Claw advances its quest, and a menu reader releases its native references safely. |
+| [Party payment R1–5](../requirements/party/party-payment.md) | [Arithmetic](../../Code/tests/unit/inventory/payment_tests.cpp), [host decisions](../../Code/tests/host_authority/commerce_tests.cpp) and [two-game flows](../../Code/tests/games/commerce_flows.cpp) cover shortfalls, odd items, personal sales and two charges in flight. | Actual script filters and counts, dialogue checks and menu operations. |
+| [Actors](../requirements/features/actors.md) and [head tracking](../requirements/features/head-tracking.md) | [Representation](../../Code/tests/games/representation_flows.cpp) covers a missing process, reentry, rebuilding a face, new lives and continuously changing health. [Host authority](../../Code/tests/host_authority/actor_authority_tests.cpp) rejects a report from the wrong player. | Actor registration, native appearance and equip order, gaze and suppression of simulation on other games. |
+| [Movement R1–2](../requirements/features/movement.md) | [Worker samples](../../Code/tests/games/sample_flows.cpp) and [motion playback](../../Code/tests/games/motion_playback_flows.cpp) cover late packets, teleport, handoff, driver loss, collision and rest. | Controller movement across doors and furniture, interpolation and the timing of native physics writes. |
+| [Animation R3–4 and E16](../requirements/features/animation.md) | [Graph playback](../../Code/tests/games/graph_playback_flows.cpp) checks a shared clock, missing inputs and graph replacement. [Clip lifetime](../../Code/tests/games/clip_lifetime_flows.cpp) checks synchronous completion, replacement, a concurrent reader and shutdown. | Verify the native requester lock and callback lifetime through file completion and unload. Check random state, loop phase and graph updates in the game. |
+| [Session R1–3](../requirements/features/session.md) | [Arrival](../../Code/tests/games/arrival_flows.cpp) changes the world before capture, before file pickup and during transfer. [Restore](../../Code/tests/games/restore_flows.cpp) covers rewinds, missing and returning characters, refusal and failure after reversion. [Connection](../../Code/tests/games/connection_flows.cpp) keeps the same listener and delivers an old packet after a rewind. | Record the actual save boundary and co-save section. Verify the real file job, load callbacks, inventory, UI, Steam session and listener across loads. |
+| [Arriving later R1–3](../requirements/general/arriving-later.md) | [Host decisions](../../Code/tests/host_authority/arrival_authority_tests.cpp) cover early requests and grant overflow. [Character selection](../../Code/tests/unit/join/arrival_tests.cpp) and [inventory checks](../../Code/tests/unit/join/saved_inventory_tests.cpp) cover reward progress and contradictory records. | Confirm native removal of host-only items and absence of repeated quest effects. |
+| [Mounts R1–3](../requirements/features/mounts.md) | [Ride starts](../../Code/tests/games/riding_flows.cpp) and [authority](../../Code/tests/host_authority/ride_authority_tests.cpp) cover a lost race, stale inputs and motion handoff. [Passengers](../../Code/tests/games/passenger_flows.cpp) and [seat recovery](../../Code/tests/games/seat_recovery_flows.cpp) cover two passengers, late arrival, interruption, detach and a missing driver slot. | Check the actual 41532 attach, 41539 detach, graph and controller lifetime, steering, and the final position on a border. |
+| [Kill moves R1–3](../requirements/features/kill-moves.md) | [Selection](../../Code/tests/games/kill_move_flows.cpp), [authority](../../Code/tests/host_authority/pair_authority_tests.cpp), [callback order](../../Code/tests/games/blow_flows.cpp) and [recovery](../../Code/tests/games/pair_recovery_flows.cpp) cover conflicting actors, blocked replay, controls, credit, release and motion after death. [Restore](../../Code/tests/games/restore_flows.cpp) checks a body loaded from a save and dragged afterward. | Verify the real action selection and timing, both native instances and flags, layout sweep, victim controls and camera. Trace the precise native job through enqueue, cancellation or delivery and check actual credit and fall. |
+
+The old blocked-grab assertions in `physics_flows.cpp` still stand. They call `TryGrab`, so the descriptions
+now refer only to grabbing. A fresh tap taking the item has its own case. Keep the situation when an old
+expectation conflicts with a requirement and document the difference. Tag new behavior with its requirement.
+
+The rest of this page describes the existing harness and the ordinary full-project workflow.
+
 ## Choose a layer
 
 | Layer | Location | Purpose | When |
 |---|---|---|---|
-| Unit | `*_tests.cpp` beside the code (and `Code/tests/client` for those spanning layers), `host_authority`, encoding tests | Pure rules, state transitions, wire encoding | Every change |
+| Unit | `Code/tests/unit`, `host_authority`, encoding tests and older cases awaiting migration | Pure rules, state transitions, wire encoding | Every change |
 | In-process games | `Code/tests/games` | Real services and transport on a fake engine | Every change |
 | Skyrim | `scripts/coop_harness/scenarios` | Real engine behavior, input, integration | Target affected flows |
 | Soak | The same Skyrim flows with fresh launches and shuffle | Crashes and order dependence | Release acceptance |
@@ -28,7 +122,7 @@ Fake-engine and Skyrim coverage exercise different boundaries; neither replaces 
 The fake engine is `FakeEngine` (`Code/tests/games/FakeEngine.h`), its code in files by topic: `FakeMovement.cpp`,
 `FakeCombat.cpp`, `FakeMagic.cpp`, `FakeAnimation.cpp`, `FakeInventory.cpp`, `FakeObjects.cpp`, `FakePhysics.cpp`,
 `FakeScripts.cpp`, `FakeJoin.cpp`, `FakePlayer.cpp`, `FakeActorState.cpp`; identity and the rest in `FakeEngine.cpp`.
-Where a hook decides something, the fake calls the same rule (`HitRules`, `EffectRules`, `ActionRules`).
+For the rewrite, the fake supplies the facts that the native adapter would observe. The feature calls its own rules.
 
 
 The duo is one shared pair of games and costs minutes a run; a fix iterated in tiers 1-2 costs seconds and leaves a
@@ -41,7 +135,7 @@ scripts/check.sh --no-dll         # same checks without the Windows build
 
 A run takes about 1.5-3 minutes in a worktree. It first configures whichever xmake build has no `xmake.conf` yet, and
 prints each step's name as it starts. Logs are in `build/check/`. GameTests runs in eight shards, with separate `GAMETESTS_PORT` values, and the gate
-checks that every discovered case ran. Unit-test organization is unchanged by the flow refactor.
+checks that every discovered case ran.
 
 ## Discover and select
 

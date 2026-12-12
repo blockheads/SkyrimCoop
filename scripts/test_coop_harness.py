@@ -23,7 +23,7 @@ from coop_harness.common import WINDOWS
 from coop_harness.errors import TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
-from coop_harness.scenarios import dialogue
+from coop_harness.scenarios import dialogue, pickup
 from coop_harness.source_tags import tags_for
 
 
@@ -824,6 +824,124 @@ class Harness(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.strip())
+
+
+class PlacedPickup(unittest.TestCase):
+    fresh = dict(ok=True, known=False, native_present=True, native_item=35, native_quantity=20, held=False,
+                 expected=3, carried=3, expected_base=5, carried_base=5)
+    gone = dict(ok=True, known=True, present=False, native_present=False, native_item=None, held=False,
+                item=35, quantity=20, expected=3, carried=3, expected_base=5, carried_base=5)
+
+    def setUp(self):
+        self.ctx = Session()
+        self.addCleanup(self.ctx.close)
+        controls = tempfile.TemporaryDirectory()
+        self.addCleanup(controls.cleanup)
+        for game in self.ctx.games:
+            game.control = Path(controls.name) / (game.name or "host")
+            game.control.mkdir()
+            game.rpc = Mock(side_effect=AssertionError("unexpected command"))
+        self.ctx.hold_duo_for = Mock()
+        self.ctx.duo_finish = Mock()
+        self.ctx.check_for_crash = Mock()
+
+    @staticmethod
+    def status(player=0, request=""):
+        return dict(ok=True, pid=40 + player, player=player,
+                    session=dict(state="ready" if player else "idle", request=request, world_ready=True,
+                                 port=4141 if player else 0),
+                    line=dict(online=bool(player), sent=260, received=190))
+
+    def scenario(self, *args):
+        argv = ["coop_test.py", "scenario", "placed-pickup", "--object", "0000ABCD", "--quantity", "20", *args]
+        with patch.object(sys, "argv", argv), patch("coop_harness.game.FRONTS", set()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.ctx.cli()
+
+    def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
+        host, guest = self.ctx.games
+        host_id, guest_id = "a" * 32, "b" * 32
+        hosting = self.status(1, host_id)
+        joining = self.status(2, guest_id + " join 4141")
+        host.rpc.side_effect = [self.status(), self.status(1, "stale"), hosting, hosting,
+                                self.fresh, self.gone, self.gone]
+        guest.rpc.side_effect = [self.status(), joining, joining, dict(self.fresh, expected=0, carried=0, expected_base=2, carried_base=2),
+                                 {"ok": True}, dict(self.gone, carried=None, carried_base=None),
+                                 dict(self.gone, expected=20, carried=20, expected_base=22, carried_base=22)]
+        with patch("coop_harness.runtime.uuid.uuid4", side_effect=[Mock(hex=host_id), Mock(hex=guest_id)]):
+            self.scenario()
+        self.assertEqual((host.control / "session.txt").read_text(), host_id + "\n")
+        self.assertEqual((guest.control / "session.txt").read_text(), guest_id + " join 4141\n")
+        for game in self.ctx.games:
+            requests = [call.args[0] for call in game.rpc.call_args_list if call.args[0]["cmd"] != "status"]
+            read = {"cmd": "pickup_status", "object": 0xABCD}
+            activate = [{"cmd": "activate", "object": 0xABCD}] if game is guest else []
+            self.assertEqual(requests, [read, *activate, read, read])
+
+    def test_host_can_take_another_reference_in_a_ready_session(self):
+        host, guest = self.ctx.games
+        host.rpc.side_effect = [self.status(1), self.status(1), self.fresh, {"ok": True},
+                                dict(self.gone, expected_base=25, carried_base=25)]  # ownership changed the key
+        guest.rpc.side_effect = [self.status(2), self.status(2), self.fresh, self.gone]
+        self.scenario("--taker", "host")
+        self.assertEqual(host.rpc.call_args_list[3].args[0], {"cmd": "activate", "object": 0xABCD})
+        self.assertFalse(any((game.control / "session.txt").exists() for game in self.ctx.games))
+
+    def test_invalid_reference_or_mismatched_sessions_never_activate(self):
+        for value in ("0", "FF000001", "100000000"):
+            with self.subTest(ref=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.scenario("--object", value)
+        for game in self.ctx.games:
+            game.rpc.assert_not_called()
+        other = self.status(2)
+        other["session"]["port"] += 1
+        self.ctx.host.rpc.side_effect = [self.status(1), self.status(1)]
+        self.ctx.guest.rpc.side_effect = [other, other]
+        with contextlib.redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            self.scenario()
+        self.assertIn("port 4141", output.getvalue())
+
+    def test_a_refused_activation_stops_at_the_native_error(self):
+        self.ctx.host.rpc.side_effect = [self.status(1), self.status(1), self.fresh]
+        self.ctx.guest.rpc.side_effect = [self.status(2), self.status(2), self.fresh,
+                                          {"ok": False, "error": "no live reference"}]
+        with contextlib.redirect_stderr(io.StringIO()) as output, self.assertRaises(SystemExit):
+            self.scenario()
+        self.assertIn("no live reference", output.getvalue())
+
+    def test_requires_a_live_baseline_and_proof_on_both_games(self):
+        before = dict(host=self.fresh, guest=self.fresh)
+        after = dict(host=self.gone, guest=dict(self.gone, expected=23, carried=23, expected_base=25, carried_base=25))
+        self.assertTrue(pickup.available(before, 20))
+        self.assertTrue(pickup.taken(before, after, "guest", 20))
+        for who in before:
+            for change in (dict(held=True), dict(native_present=None), dict(native_present=False),
+                           dict(native_item=9), dict(native_quantity=19), dict(expected_base=6),
+                           dict(carried=None), dict(carried_base=None), dict(known=True, present=False)):
+                with self.subTest(who=who, before=change):
+                    self.assertFalse(pickup.available({**before, who: {**before[who], **change}}, 20))
+            for change in (dict(known=False), dict(present=True), dict(native_present=None), dict(native_present=True),
+                           dict(held=True), dict(item=9), dict(quantity=1), dict(expected=None), dict(carried=None),
+                           dict(carried_base=None), dict(carried_base=after[who]["carried_base"] + 1)):
+                with self.subTest(who=who, after=change):
+                    self.assertFalse(pickup.taken(before, {**after, who: {**after[who], **change}}, "guest", 20))
+        self.assertFalse(pickup.taken(before, dict(host=self.gone, guest=self.gone), "guest", 20))
+
+    def test_load_only_uses_both_world_heartbeats_without_actor_setup(self):
+        ctx = self.ctx
+        args = argparse.Namespace(load_only=True, keep_running=True, save="Inn", cell=None, run_dir=ctx.host.control,
+                                  boot_timeout=1, world_timeout=1)
+        for player, game in enumerate(ctx.games, 1):
+            game.rpc.side_effect = None
+            game.rpc.return_value = self.status(player)
+        with patch.multiple(ctx, check_prerequisites=Mock(), start_launch=Mock(), collect_logs=Mock(),
+                            run_console=Mock(), start_session=Mock()), contextlib.redirect_stdout(io.StringIO()):
+            ctx.command_duo(args)
+            self.assertEqual([call.args[0] for call in ctx.start_launch.call_args_list], [args, args])
+            ctx.start_session.assert_not_called()
+        self.assertIn("guest: ready port=4141", ctx.status_table())
+        self.assertNotIn("placed-pickup", ctx.scenario_names([], None))
+        self.assertNotIn("placed-pickup", ctx.scenario_names([], "inventory"))
 
 
 class DuoPlugins(unittest.TestCase):

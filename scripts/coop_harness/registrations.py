@@ -15,6 +15,7 @@ from .scenarios import (
     objects,
     ownership,
     party_items,
+    pickup,
     physics,
     session,
     story,
@@ -79,6 +80,7 @@ JOURNEY_FLOWS = frozenset({
 
 
 def register_flows(registry):
+    registry.add("placed-pickup", ["inventory", "objects"], pickup.run, fixture="loaded")  # hand-written: the local harness exposes activation and native item counts
     from .scenarios import party_aggro
     registry.add("party-aggro-host-first", ["aggro", "combat"], party_aggro.late_damage, doc="After the host attacks first, the enemy can switch to the guest dealing more damage.")
     registry.add("party-aggro-guest-visible-control", ["aggro", "combat", "heavy"], lambda ctx: party_aggro.late_damage(ctx, "client", hide_host=True), doc="With the host initially invisible, check whether the enemy can select the guest at all.")
