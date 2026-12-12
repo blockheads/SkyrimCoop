@@ -37,9 +37,10 @@ BodyBatch SelectBodies(BodyBudget aBudget, std::span<BodyCandidate> aDue, uint64
     BodyBatch result{aBudget};
     for (const auto& item : aDue)
     {
-        if (item.bytes > result.left.available)
+        const auto bytes = static_cast<float>(item.bytes);
+        if (bytes > result.left.available)
             break;
-        result.left.available -= static_cast<float>(item.bytes);
+        result.left.available -= bytes;
         result.send.push_back(item.id);
     }
     return result;
