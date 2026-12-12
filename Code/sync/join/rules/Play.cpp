@@ -42,6 +42,20 @@ bool LeftForMenu(const PlayFrame& aFrame, bool aInParty) noexcept
     return aInParty && aFrame.mainMenu && !aFrame.transferring && !aFrame.changingWorld;
 }
 
+HostExit DecideHostExit(const Departure& aExit, const PlayFrame& aFrame, bool aPublished) noexcept
+{
+    if (aPublished)
+        return {true, {}};
+    if (!aExit.hostWaitingSince)
+        return {false, aFrame.readingItems ? "Close the inventory menu to finish saving the party." : ""};
+
+    constexpr uint64_t kHostExitTimeoutMs = 10000;
+    const auto since = *aExit.hostWaitingSince;
+    if (aFrame.now >= since && aFrame.now - since >= kHostExitTimeoutMs)
+        return {true, "The session ended before the party record could be updated. Recent changes may be missing."};
+    return {};
+}
+
 DepartureStep DecideDeparture(const Departure& aExit, const PlayFrame& aFrame, bool aGuest, bool aCreating) noexcept
 {
     using enum DepartureStep;

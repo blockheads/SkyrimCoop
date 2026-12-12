@@ -2,6 +2,8 @@
 #include <join/PlayTypes.h>
 #include <join/rules/JoinFailure.h>
 #include <join/rules/SaveRequests.h>
+#include <optional>
+#include <string_view>
 
 namespace Coop
 {
@@ -27,7 +29,16 @@ struct Departure
     uint32_t fades{};
     uint64_t lastFade{};
     bool stalled{};
+    std::optional<uint64_t> hostWaitingSince;
 };
+
+struct HostExit
+{
+    bool disconnect{};
+    std::string_view notice;
+};
+
+[[nodiscard]] HostExit DecideHostExit(const Departure& aExit, const PlayFrame& aFrame, bool aPublished) noexcept;
 
 enum class DepartureStep : uint8_t
 {

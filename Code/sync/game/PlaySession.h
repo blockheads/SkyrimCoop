@@ -65,8 +65,9 @@ class PlaySession final
     void Hold();
     void Resume();
     void Service(uint64_t aNow);
-    void Publish();
+    bool Publish();
     void Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary);
+    void LeaveParty(const PlayFrame& aFrame);
     void Disconnect();
     void Depart(const PlayFrame& aFrame, bool aCreating);
     void Finish();

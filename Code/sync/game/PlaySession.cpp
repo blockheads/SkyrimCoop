@@ -119,10 +119,13 @@ void PlaySession::Service(uint64_t aNow)
         m_network.Update(aNow);
 }
 
-void PlaySession::Publish()
+bool PlaySession::Publish()
 {
-    if (m_network.Hosting() && !m_network.Held())
-        m_port.PublishSaves(m_port.Archive().Publish(*m_network.Playing()));
+    if (!m_network.Hosting() || m_network.Held())
+        return false;
+    const auto records = m_port.Archive().Publish(*m_network.Playing());
+    m_port.PublishSaves(records);
+    return records != nullptr;
 }
 
 void PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary)
@@ -148,6 +151,32 @@ void PlaySession::Leave(GuestDeparture aCause)
         m_exit.cause = aCause;
 }
 
+void PlaySession::LeaveParty(const PlayFrame& aFrame)
+{
+    if (!m_network.InParty() || m_network.Held() || aFrame.changingWorld)
+        return Disconnect();
+
+    // Send the final report on this frame's only network pass. A pending inventory edit still needs native frames.
+    Capture(aFrame, ProgressBoundary::Exit);
+    Service(aFrame.now);
+    if (!m_network.Hosting())
+        return Disconnect();
+
+    const bool published = Publish();
+    const auto exit = DecideHostExit(m_exit, aFrame, published);
+    if (!exit.notice.empty())
+        m_port.Notify(exit.notice);
+    if (!exit.disconnect)
+    {
+        if (!m_exit.hostWaitingSince)
+            m_exit.hostWaitingSince = aFrame.now;
+        return;
+    }
+    if (!published)
+        m_problem = exit.notice;
+    Disconnect();
+}
+
 void PlaySession::Disconnect()
 {
     m_port.BindInput(nullptr);
@@ -165,16 +194,7 @@ void PlaySession::BetweenFrames(bool aCreating)
     if (LeftForMenu(frame, m_network.InParty()))
         Disconnect();
     else if (Leaving() && (m_network.Connecting() || m_network.Playing()))
-    {
-        // Flush a final progress report on this frame's only network pass.
-        if (m_network.InParty() && !m_network.Held() && !frame.changingWorld)
-        {
-            Capture(frame, ProgressBoundary::Exit);
-            Service(frame.now);
-            Publish();
-        }
-        Disconnect();
-    }
+        LeaveParty(frame);
     else
         Service(frame.now);
 
@@ -199,8 +219,11 @@ void PlaySession::BetweenFrames(bool aCreating)
         m_visit->BetweenFrames();
     else
         m_network.BetweenFrames();
-    Capture(frame, ProgressBoundary::Playing);
-    Publish();
+    if (!Leaving())
+    {
+        Capture(frame, ProgressBoundary::Playing);
+        Publish();
+    }
     m_port.DrainSaves();
     if (m_stage != Stage::Idle && !m_network.Playing() && !m_network.Connecting())
     {
