@@ -868,16 +868,14 @@ class KeyboardCarry(unittest.TestCase):
 
 
 class NativeArrival(unittest.TestCase):
-    def test_startup_perk_changes_restart_the_baseline_window(self):
-        early = {"perks": [[1, 1]]}
-        ready = {"perks": [[1, 1], [2, 1]]}
-        watch = arrival.Baseline()
-        self.assertFalse(watch.observe(0.0, (early, early)))
-        self.assertFalse(watch.observe(1.0, (ready, early)))
-        self.assertFalse(watch.observe(2.0, (ready, ready)))
-        self.assertFalse(watch.observe(3.0, (ready, ready)))
-        self.assertTrue(watch.observe(4.0, (ready, ready)))
-
+    def test_waits_for_the_dawnguard_grants_in_the_fresh_inn_fixture(self):
+        before = {"perks": [[33590847, 1]], "spells": [94493, 94495]}
+        perk = {"perks": before["perks"] + [[0x0200D83A, 1]]}
+        spell = {"spells": before["spells"] + [0x02012CCC]}
+        self.assertFalse(arrival.initialized(before))
+        self.assertFalse(arrival.initialized(before | perk))
+        self.assertFalse(arrival.initialized(before | spell))
+        self.assertTrue(arrival.initialized(before | perk | spell))
 
     def test_character_readback_needs_identity_equipment_and_statistics(self):
         record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3,
