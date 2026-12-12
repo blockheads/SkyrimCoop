@@ -176,7 +176,7 @@ struct InventoryMessages : Detour<51848>
     }
 };
 
-// A change between 82082 and 82083 must hide the selection before the very next hover.
+// Job_UI (39042) calls both passes. The loading thread can call 82082 on its own (item-menus.md).
 // Flush notes even after disconnect. The menu can outlive the session that freed a list.
 struct Reading
 {
@@ -195,6 +195,7 @@ struct Reading
 
 struct UiMessages : Detour<82082>
 {
+    static constexpr bool kRecorded = false;
     static uint64_t Hook(UI* apUI)
     {
         const Reading reading;
@@ -205,6 +206,7 @@ struct UiMessages : Detour<82082>
 
 struct UiMovies : Detour<82083>
 {
+    static constexpr bool kRecorded = false;
     static uint64_t Hook(UI* apUI)
     {
         const Reading reading;
