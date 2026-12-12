@@ -114,24 +114,20 @@ void KillMoves::RevokePermission(const Run& aRun)
 
 void KillMoves::ApplyDeaths()
 {
-    for (const auto& attack : std::exchange(m_deaths, {}))
+    for (auto& death : std::exchange(m_deaths, {}))
     {
-        const auto seen = m_pPort->Observe(attack);
+        const auto seen = m_pPort->Observe({death.attacker, death.victim});
         if (!m_input->Read())
             return;
-        switch (DecideDeathPlayback(m_session.World(), attack.victim, seen.victim))
+        const auto step = DecideDeathPlayback(m_session.World(), death.victim, death.submitted, seen.victim);
+        if (step == DeathStep::Done)
+            continue;
+        if (step == DeathStep::Die && seen.victim)
         {
-        case DeathStep::Wait:
-            m_deaths.push_back(attack);
-            break;
-        case DeathStep::Die:
-            if (seen.victim)
-                m_pPort->Die(seen.victim->key,
-                             NativeCredit(attack.attacker, attack.victim, m_local, seen.victim->player));
-            break;
-        case DeathStep::Done:
-            break;
+            const auto credit = NativeCredit(death.attacker, death.victim, m_local, seen.victim->player);
+            death.submitted = m_pPort->Die(seen.victim->key, credit);
         }
+        m_deaths.push_back(death);
     }
     // Credit belongs to the confirmed blow even if the victim's copy has unloaded.
     for (const auto& event : std::exchange(m_awards, {}))

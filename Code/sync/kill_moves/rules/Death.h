@@ -15,7 +15,8 @@ enum class DeathStep : uint8_t
     Die,
     Done
 };
-[[nodiscard]] DeathStep DecideDeathPlayback(WorldId aWorld, ActorLife aVictim, const std::optional<PairActor>& aSeen);
+[[nodiscard]] DeathStep DecideDeathPlayback(WorldId aWorld, ActorLife aVictim, bool aSubmitted,
+                                            const std::optional<PairActor>& aSeen);
 [[nodiscard]] std::optional<Fatality> AcceptBlow(PlayerId aSender, const Pair& aPair, const ActorFacts& aAttacker,
                                                  const ActorFacts& aVictim, const Blow& aBlow);
 [[nodiscard]] std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal,

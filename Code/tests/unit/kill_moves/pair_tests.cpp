@@ -286,3 +286,15 @@ TEST_CASE("Only the host's current processable NPC can take a native role", "[ki
     }
     CHECK_FALSE(EligibleNpc(world, partner, npc));
 }
+
+TEST_CASE("A submitted native death waits for readback even under a scripted hold", "[kill-move]")
+{
+    auto seen = ReadyPair().victim;
+    REQUIRE(seen);
+    CHECK(DecideDeathPlayback(world, partner, false, {}) == DeathStep::Wait);
+    CHECK(DecideDeathPlayback(world, partner, false, seen) == DeathStep::Die);
+    CHECK(DecideDeathPlayback(world, partner, true, seen) == DeathStep::Wait);
+    seen->dead = true;
+    CHECK(DecideDeathPlayback(world, lead, true, seen) == DeathStep::Wait);
+    CHECK(DecideDeathPlayback(world, partner, true, seen) == DeathStep::Done);
+}

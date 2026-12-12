@@ -204,3 +204,27 @@ TEST_CASE("Same-world shutdown blocks reentrant damage and closes clip permissio
     CHECK_FALSE(allowedDuringRestore);
     CHECK_FALSE(input->Read());
 }
+
+TEST_CASE_METHOD(PairGames, "Confirmed playback retries a refusal but only observes a submitted death",
+                 "[kill-move][lifetime][req:features/kill-moves:E7]")
+{
+    const auto active = Begin(guest, Swing());
+    home.native.refuseDeath = true;
+    guest.Execute(guest.Queue(active));
+    guest.Input()->Ended(active);
+    Frame(8);
+    REQUIRE(Dead(guard));
+    REQUIRE(home.native.deaths.empty());
+    CHECK_FALSE(home.game.Kills().Settled());
+    home.native.refuseDeath = false;
+    home.native.holdDeath = true;
+    Frame(5);
+    REQUIRE(home.native.deaths.size() == 1);
+    CHECK_FALSE(home.game.Kills().Settled());
+    CHECK_FALSE(home.native.At(guard).dead);
+    home.native.At(guard).dead = true;
+    Frame(2);
+    CHECK(home.game.Kills().Settled());
+    CHECK(home.native.deaths.size() == 1);
+    CHECK(guest.native.awards.size() == 1);
+}

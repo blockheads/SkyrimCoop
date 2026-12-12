@@ -91,7 +91,13 @@ class KillMoves
     std::map<ActionId, Run> m_runs;
     std::vector<ActorLife> m_paired;
     std::map<TaskId, QueuedKill> m_jobs;
-    std::vector<Attack> m_deaths;
+    struct PendingDeath
+    {
+        ActorLife attacker;
+        ActorLife victim;
+        bool submitted{};
+    };
+    std::vector<PendingDeath> m_deaths;
     std::vector<Fatality> m_awards;
     std::set<std::pair<SubjectId, LifeId>> m_applied;
 };

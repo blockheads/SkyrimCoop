@@ -46,11 +46,14 @@ std::optional<Blow> ResolveBlow(const Pair& aPair, const NativeInstance& aStarte
     return Blow{aPair.id, aTask.killer, aTask.victim, {aTask.victim, {}, aDelivery.tick, aDelivery.place}};
 }
 
-DeathStep DecideDeathPlayback(WorldId aWorld, ActorLife aVictim, const std::optional<PairActor>& aSeen)
+DeathStep DecideDeathPlayback(WorldId aWorld, ActorLife aVictim, bool aSubmitted,
+                              const std::optional<PairActor>& aSeen)
 {
     if (!aSeen || aSeen->key.world != aWorld || aSeen->key.body != aVictim || !aSeen->key.registration)
         return DeathStep::Wait;
-    return aSeen->dead ? DeathStep::Done : DeathStep::Die;
+    if (aSeen->dead)
+        return DeathStep::Done;
+    return aSubmitted ? DeathStep::Wait : DeathStep::Die;
 }
 
 std::optional<Fatality> AcceptBlow(PlayerId aSender, const Pair& aPair, const ActorFacts& aAttacker,

@@ -49,7 +49,7 @@ class Pairs final : public KillMovePort
     void RestrictPlayer(const NativeInstance& aInstance) override;
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;
     void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) override;
-    void Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;
+    [[nodiscard]] bool Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;
     void Award(const Fatality& aDeath) override;
 
     // Native entry points for Hooks::BindPairs.

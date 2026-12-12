@@ -23,7 +23,8 @@ struct KillMovePort
     virtual void RestrictPlayer(const NativeInstance& aInstance) = 0;
     virtual void StopHalf(const ActorKey& aActor, InstanceId aInstance) = 0;
     virtual void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) = 0;
-    virtual void Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) = 0;
+    // True means KillImpl was invoked. Its effect can be deferred, so observe instead of repeating it.
+    [[nodiscard]] virtual bool Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) = 0;
     virtual void Award(const Fatality& aDeath) = 0;
 };
 } // namespace Coop

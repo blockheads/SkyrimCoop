@@ -158,14 +158,15 @@ void FakeKillMoves::Restore(const PairActor& aBefore, InstanceId, bool aRestoreP
     }
 }
 
-void FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit)
+bool FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit)
 {
-    if (auto* actor = Resolve(aVictim))
-    {
-        deaths.push_back(aVictim);
-        credits.push_back(aCredit);
-        actor->dead = true;
-    }
+    auto* actor = Resolve(aVictim);
+    if (!actor || refuseDeath)
+        return false;
+    deaths.push_back(aVictim);
+    credits.push_back(aCredit);
+    actor->dead = !holdDeath;
+    return true;
 }
 
 void FakeKillMoves::Award(const Fatality& aDeath)

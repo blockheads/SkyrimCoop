@@ -214,24 +214,25 @@ void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bo
     }
 }
 
-void Pairs::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit)
+bool Pairs::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit)
 {
     const auto row = Read(aVictim);
     if (!row)
-        return;
+        return false;
     const Reference ref(row->binding.handle, row->identity, aVictim.form);
     auto* actor = ref.Get();
     if (!Current(*row, actor) || actor->IsDead())
-        return;
+        return false;
     const auto killer = aCredit ? Read(*aCredit) : std::nullopt;
     const auto source = killer && killer->binding.key.world == aVictim.world
                             ? Reference(killer->binding.handle, killer->identity, killer->binding.key.form)
                             : Reference{};
     ReleaseHold(*row, *actor);
     if (!Current(*row, actor) || !row->input->Read() || actor->IsDead())
-        return;
+        return false;
     const ScopedSet playback(s_playback, actor);
     actor->KillImpl(source.Get(), 100.f, true, false);
+    return true;
 }
 
 void Pairs::Award(const Fatality& aDeath)
