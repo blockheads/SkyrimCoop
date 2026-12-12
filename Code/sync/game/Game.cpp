@@ -279,7 +279,7 @@ void Game::TransferItems()
                 static_cast<void>(host.inventory.TakeBound(player, bound->actor, bound->source, bound->item));
             else if (const auto& amount = result.amount)
             {
-                host.inventory.Transferred(loop, player, *amount);
+                host.inventory.Transferred(loop, player, *amount, live.inventory);
                 const auto base = amount->item.base;
                 if (FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited))
                     static_cast<void>(Grant({base, 1, true}));

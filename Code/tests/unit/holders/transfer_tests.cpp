@@ -5,6 +5,8 @@
 namespace
 {
 using namespace Coop;
+constexpr PlayerId host{1};
+constexpr PlayerId guest{2};
 const StackKey ring{ItemId{0x1CF2B}};
 } // namespace
 
@@ -25,10 +27,14 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
     const HolderRead chest{31, {}, {{ring, 6}, {named, 2}}};
     const HolderMove take{HolderAction::Take, {named, 4}};
     const HolderMove put{HolderAction::Store, {named, 4}};
-    REQUIRE_FALSE(PlanHolderMove(put, chest, {{ring, 8}}));
-    REQUIRE_FALSE(PlanHolderMove(take, chest, {{named, INT32_MAX}}));
-    const auto transfer = PlanHolderMove(take, chest, {});
+    REQUIRE_FALSE(PlanHolderMove(guest, host, put, chest, {{ring, 8}}));
+    REQUIRE_FALSE(PlanHolderMove(guest, host, take, chest, {{named, INT32_MAX}}));
+    const auto transfer = PlanHolderMove(guest, host, take, chest, {});
     REQUIRE(transfer);
+    CHECK_FALSE(transfer->edit.player);
+    const auto local = PlanHolderMove(host, host, take, chest, {});
+    REQUIRE(local);
+    CHECK(local->edit.player == HolderAction::Take);
     CHECK(transfer->edit.before == 2);
     CHECK(transfer->edit.delta == -2);
     CHECK(transfer->carried == named);
@@ -42,25 +48,25 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
 TEST_CASE("An invalid move, a protected item or an unsafe unequip cannot change either holder", "[container-transfer]")
 {
     HolderRead chest{31, {}, {{ring, 2}}};
-    CHECK_FALSE(PlanHolderMove({HolderAction::Take, {ring, -1}}, chest, {}));
-    CHECK_FALSE(PlanHolderMove({std::bit_cast<HolderAction>(uint8_t{9}), {ring, 1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction::Take, {ring, -1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {std::bit_cast<HolderAction>(uint8_t{9}), {ring, 1}}, chest, {}));
     auto bound = ring;
     bound.quest = true;
     chest.items[bound] = 1;
-    CHECK_FALSE(PlanHolderMove({HolderAction::Take, {bound, 1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction::Take, {bound, 1}}, chest, {}));
     auto worn = ring;
     worn.wornLeft = true;
     chest.items[worn] = 1;
     const HolderMove take{HolderAction::Take, {worn, 1}};
-    CHECK_FALSE(PlanHolderMove(take, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, take, chest, {}));
     chest.process = true;
-    const auto plan = PlanHolderMove(take, chest, {});
+    const auto plan = PlanHolderMove(guest, host, take, chest, {});
     REQUIRE(plan);
     CHECK(plan->carried == ring);
-    const auto fromCopy = PlanHolderMove({HolderAction::Take, {ring, 1}}, {31, {}, {{worn, 1}}, true}, {});
+    const auto fromCopy = PlanHolderMove(guest, host, {HolderAction::Take, {ring, 1}}, {31, {}, {{worn, 1}}, true}, {});
     REQUIRE(fromCopy);
     CHECK(fromCopy->edit.item == worn);
-    CHECK_FALSE(PlanHolderMove({HolderAction::Store, {worn, 1}}, chest, {{worn, 1}}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction::Store, {worn, 1}}, chest, {{worn, 1}}));
     // Unequipped but still there. Losing the worn key alone is not a removal.
     CHECK(ObservedMove(plan->edit, chest, {31, {}, {{ring, 3}}, true, 1}) == 0);
 }
@@ -97,7 +103,7 @@ TEST_CASE("A move belongs to its live opener and current target handle", "[conta
     REQUIRE(target);
     CHECK(target->handle == 51);
     const auto store = HolderMove{HolderAction::Store, {ring, 3}};
-    const auto plan = PlanHolderMove(store, {51, {}, {{ring, INT32_MAX - 1}}}, {{ring, 2}});
+    const auto plan = PlanHolderMove(guest, host, store, {51, {}, {{ring, INT32_MAX - 1}}}, {{ring, 2}});
     REQUIRE(plan);
     CHECK(plan->edit.delta == 1);
 }
@@ -134,7 +140,7 @@ TEST_CASE("Only a complete matching host binding may take the native alias path"
     const HolderMove store{HolderAction::Store, {key, 2}};
     request.move = store;
     CHECK_FALSE(MatchBoundTake(request, holder));
-    CHECK_FALSE(PlanHolderMove(store, holder, {{key, 2}}));
+    CHECK_FALSE(PlanHolderMove(guest, host, store, holder, {{key, 2}}));
 }
 
 TEST_CASE("A repeated container press gets a reason even after Take All has closed the menu", "[container-transfer]")

@@ -53,6 +53,22 @@ void Inventory::Applied(const Amount& aAmount)
     }
 }
 
+void Inventory::Transferred(const Amount& aAmount)
+{
+    const auto& [item, delta] = aAmount;
+    AccountLocal(item, delta);
+    m_view.amounts[item] += delta;
+    m_dirty = true;
+    // A reader may have interrupted an earlier pickup's readback of this same base.
+    if (const auto pending = m_readbacks.find(item.base); pending != m_readbacks.end())
+    {
+        auto& expected = pending->second[item];
+        expected = static_cast<int32_t>(std::clamp<int64_t>(int64_t{expected} + delta, 0, INT32_MAX));
+    }
+    // A script may have consumed or equipped it in the call. Report the actual result.
+    StackChanged(item.base);
+}
+
 void Inventory::AccountLocal(const StackKey& aItem, int32_t aDelta)
 {
     const auto row = m_adjustments.find(aItem);

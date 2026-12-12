@@ -3,6 +3,7 @@
 #include <Forms/TESBoundObject.h>
 #include <Interface/ItemMenuWatch.h>
 #include <RTTI.h>
+#include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Holders/Containers.h>
@@ -15,6 +16,14 @@ namespace Coop::Native
 {
 namespace
 {
+struct PlayerMove
+{
+    uint32_t from{};
+    uint32_t to{};
+    uint32_t item{};
+};
+thread_local PlayerMove s_moving;
+
 // Borrowed only between the last read and the immediate 16059 call.
 struct Removal
 {
@@ -101,8 +110,25 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
     return result;
 }
 
-int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdit, const Removal& aRemoval)
+int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdit, const Removal& aRemoval,
+              PlayerCharacter* apPlayer)
 {
+    if (apPlayer)
+    {
+        // 16059 supplies both references to 16149 and moves the source's real list.
+        const bool store = aEdit.player == HolderAction::Store;
+        TESObjectREFR& player = *apPlayer;
+        auto& from = store ? player : aRef;
+        auto& to = store ? aRef : player;
+        const auto count = std::min(store ? aEdit.delta : -aEdit.delta, aRemoval.count);
+        if (count <= 0)
+            return 0;
+        const auto reason =
+            aEdit.player == HolderAction::Steal ? ITEM_REMOVE_REASON::kSteal : ITEM_REMOVE_REASON::kStoreInContainer;
+        const ScopedSet moving(s_moving, PlayerMove{from.formID, to.formID, aBase.formID});
+        from.RemoveItem(&aBase, count, reason, aRemoval.list, &to);
+        return count;
+    }
     if (aEdit.delta < 0)
     {
         const auto count = std::min(-aEdit.delta, aRemoval.count);
@@ -155,7 +181,13 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     if (!HeldBase(base))
         return HolderRead{};
 
+    auto* player = apEdit->player ? PlayerCharacter::Get() : nullptr;
+    if (apEdit->player && (!player || aTarget.copy))
+        return HolderRead{};
+    if (player && !CanEditPlayerBag())
+        return {};
     const ItemMenuWatch::Change listed(apRef);
+    const ItemMenuWatch::Change carried(player);
     if (ReadingMenu())
         return {};
     // 19689 on an untouched container returns early without changes (16039). Create them first (16040).
@@ -169,7 +201,17 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
         return before;
 
-    const auto attempted = Write(*apRef, *base, *apEdit, removal);
+    if (player && apEdit->player == HolderAction::Store)
+    {
+        // A put selects from the player's lists, even if the chest already has the same stack.
+        removal = {};
+        if (!player->GetContainerChanges())
+            return before;
+        Inspect(*player, player->GetHandle().handle.iBits, &item, removal);
+        if (ReadingMenu())
+            return {};
+    }
+    const auto attempted = Write(*apRef, *base, *apEdit, removal, player);
     // No row or list read above survives the write. The handle pins the reference through readback.
     Removal unused;
     auto after = Inspect(*apRef, handle, nullptr, unused);
@@ -177,6 +219,11 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     return after;
 }
 } // namespace
+
+bool MovingPlayerStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem)
+{
+    return aFrom && aFrom == s_moving.from && aTo == s_moving.to && aItem == s_moving.item;
+}
 
 std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const HolderEdit* apEdit)
 {

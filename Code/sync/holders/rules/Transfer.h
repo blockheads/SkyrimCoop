@@ -33,8 +33,8 @@ struct HolderTransfer
     HolderEdit edit;
     StackKey carried;
 };
-[[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const HolderRead& aHolder,
-                                                           const Bag& aBag);
+[[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
+                                                           const HolderRead& aHolder, const Bag& aBag);
 // Signed change to the player. Never award an unequip, a refusal or someone else's simultaneous edit.
 [[nodiscard]] int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter);
 [[nodiscard]] bool ValidContents(const HolderContents& aContents);

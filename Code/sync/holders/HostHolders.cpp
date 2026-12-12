@@ -123,7 +123,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         m_pending.pop_front();
         return {.bound = std::move(bound)};
     }
-    const auto plan = PlanHolderMove(*request.move, *seen, aBag);
+    const auto plan = PlanHolderMove(sender, m_host, *request.move, *seen, aBag);
     if (!plan)
     {
         Remember(*target, std::move(*seen), sender);

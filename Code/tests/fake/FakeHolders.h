@@ -9,7 +9,7 @@ namespace Coop::Tests
 // A hovered entry borrows its owner's list until the next UI pass. A rebuild hides the old selection first.
 struct FakeHolders final : HolderPort
 {
-    explicit FakeHolders(const FakeInventory& aInventory) : m_inventory(aInventory)
+    explicit FakeHolders(FakeInventory& aInventory) : m_inventory(aInventory)
     {
     }
     std::map<uint32_t, HolderRead> objects;
@@ -20,6 +20,7 @@ struct FakeHolders final : HolderPort
     int32_t chunk{INT32_MAX};
     std::function<void()> beforeWrite, duringWrite;
 
+    std::vector<HolderAction> transfers;
     std::vector<std::string> notices;
     void Notify(std::string_view aMessage) override
     {
@@ -48,6 +49,8 @@ struct FakeHolders final : HolderPort
     {
         if (beforeWrite)
             beforeWrite();
+        if (aEdit.player && m_inventory.reader)
+            return {};
         auto before = Read(aTarget);
         if (!before || !before->handle || refuse)
             return before;
@@ -59,11 +62,27 @@ struct FakeHolders final : HolderPort
         auto delta = std::clamp(aEdit.delta, -chunk, chunk);
         auto& lists = rolls[aTarget.form];
         const auto roll = lists.find(aEdit.item);
-        if (delta < 0 && roll != lists.end() && roll->second > 0)
-        {
+        const bool rolled = delta < 0 && roll != lists.end() && roll->second > 0;
+        if (rolled)
             delta = std::max(delta, -roll->second);
-            roll->second += delta;
+        if (aEdit.player)
+        {
+            // 16059 with a target sends 16149 with both references and moves the native list.
+            auto item = aEdit.item;
+            item.worn = item.wornLeft = false;
+            if (aEdit.player == HolderAction::Steal && item.owner == ItemId{} && item.base != kGold)
+                item.owner = row.owner;
+            auto& held = m_inventory.bag[item];
+            delta = std::min(delta, held);
+            if (!delta)
+                return before;
+            held -= delta;
+            if (!held)
+                m_inventory.bag.erase(item);
+            transfers.push_back(*aEdit.player);
         }
+        if (rolled)
+            roll->second += delta;
         else
         {
             auto& held = row.items[aEdit.item];
@@ -82,7 +101,7 @@ struct FakeHolders final : HolderPort
     }
 
   private:
-    const FakeInventory& m_inventory;
+    FakeInventory& m_inventory;
 
     [[nodiscard]] HolderRead Inspect(uint32_t aForm) const
     {

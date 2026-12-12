@@ -70,6 +70,7 @@ class Inventory
     void WakeObjects(bool aReadersFinished);
     bool Collecting(ItemId aBase) const;
     void RefreshStacks();
+    void Transferred(const Amount& aAmount);
     void AccountLocal(const StackKey& aItem, int32_t aDelta);
     void AdjustStacks();
     Session& m_session;

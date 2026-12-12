@@ -92,6 +92,16 @@ int32_t HostInventory::CountStack(PlayerId aPlayer, const StackKey& aItem) const
     return count ? *count : 0;
 }
 
+void HostInventory::Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal)
+{
+    if (aPlayer != m_host)
+        return Change(aPlayer, aAmount);
+
+    // 16059 already changed the player's bag. An amount notice would try to apply it again.
+    m_roster.Edit().at(aPlayer).bag[aAmount.item] += aAmount.delta;
+    aLocal.Transferred(aAmount);
+}
+
 void HostInventory::Change(PlayerId aPlayer, const Amount& aAmount)
 {
     m_roster.Edit().at(aPlayer).bag[aAmount.item] += aAmount.delta;

@@ -24,6 +24,9 @@ class Containers final : public HolderPort
     ActorCopies& m_actors;
 };
 
+// Match the approved native call before it can propose the same transfer back to the host.
+[[nodiscard]] bool MovingPlayerStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem);
+
 // On the menu thread. Only values leave the call. A matching but unsupported selection is consumed.
 [[nodiscard]] HolderInput OpenHolderMenu(uint32_t aHandle);
 struct HolderSelection

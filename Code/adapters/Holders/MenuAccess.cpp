@@ -78,10 +78,10 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     const auto* player = PlayerCharacter::Get();
     const auto* ui = UI::Get();
     if (!player || !apFrom || !apTo || !apBase || (apFrom == player) == (apTo == player) ||
-        aReason == ITEM_REMOVE_REASON::kDropping || aReason == ITEM_REMOVE_REASON::kSelling || !ui ||
-        !ui->GetMenuOpen("ContainerMenu"))
+        aReason == ITEM_REMOVE_REASON::kDropping || aReason == ITEM_REMOVE_REASON::kSelling)
         return {};
-    if (MovingAlias(apFrom->formID, apTo->formID, apBase->formID))
+    if (MovingPlayerStack(apFrom->formID, apTo->formID, apBase->formID) ||
+        MovingAlias(apFrom->formID, apTo->formID, apBase->formID) || !ui || !ui->GetMenuOpen("ContainerMenu"))
         return {};
     const bool store = apFrom == player;
     const auto* holder = store ? apTo : apFrom;

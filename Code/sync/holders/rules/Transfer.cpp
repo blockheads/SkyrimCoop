@@ -67,7 +67,8 @@ bool FoundHolderKey(const Amount& aAmount, bool aKey, bool aCredited)
     return ClassifyGrant(facts) == Grant::MissingKey;
 }
 
-std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag)
+std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
+                                             const HolderRead& aHolder, const Bag& aBag)
 {
     const auto& [item, count] = aMove.stack;
     const bool store = aMove.action == HolderAction::Store;
@@ -98,7 +99,8 @@ std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const Hold
     if (available <= 0 || destination < 0 || destination == INT32_MAX)
         return {};
     const auto n = std::min({count, available, INT32_MAX - destination});
-    return HolderTransfer{{std::move(source), held, store ? n : -n}, std::move(carried)};
+    const auto player = aSender == aHost ? std::optional{aMove.action} : std::nullopt;
+    return HolderTransfer{{std::move(source), held, store ? n : -n, player}, std::move(carried)};
 }
 
 int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter)

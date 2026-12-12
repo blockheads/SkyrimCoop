@@ -113,6 +113,9 @@ TEST_CASE("A guest takes part of an exact stack and stores it again", "[containe
     CHECK(p.one.items.bag.at(named) == 1);
     CHECK(p.host.Contents() == Bag{{sword, 1}, {named, 4}});
     CHECK(p.two.Contents() == p.host.Contents());
+    CHECK(p.host.menus.transfers.empty());
+    CHECK(p.one.menus.transfers.empty());
+    CHECK(p.two.menus.transfers.empty());
 }
 
 TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned non-gold stack",
@@ -385,13 +388,16 @@ TEST_CASE("Posted menu events keep the host in the same order and a closed menu 
     p.host.game.BetweenFrames();
     CHECK(p.host.menus.writes == 0);
     p.Settle();
-    REQUIRE(p.host.game.HostItems()->CountStack(ana, sword) == 1);
+    CHECK(p.host.game.HostItems()->CountStack(ana, sword) == 0);
+    CHECK(p.host.Contents().at(sword) == 3);
     CHECK(p.host.items.bag.empty());
     p.host.items.reader = false;
     inbox.readersFinished = true;
     inbox.Deliver(p.host.game, true);
     p.Settle();
     CHECK(p.host.items.bag.at(sword) == 1);
+    CHECK(p.host.game.HostItems()->CountStack(ana, sword) == 1);
+    CHECK(p.host.items.adjustments == 0);
     CHECK(p.two.receipts == 0);
     CHECK(p.host.Contents() == Bag{{sword, 2}});
     CHECK(p.host.menus.notices == std::vector<std::string>{"The container changed or closed. Open it again."});
@@ -626,4 +632,90 @@ TEST_CASE("A guest sees why the menu selection failed without another player get
     CHECK(p.host.menus.notices.empty());
     CHECK(p.two.menus.notices.empty());
     CHECK(p.host.menus.writes == 0);
+}
+
+TEST_CASE("The host moves the actual list between the chest and player in a single native transfer",
+          "[container-transfer][req:features/items:E5]")
+{
+    Players p;
+    auto named = sword;
+    named.name = "Ash";
+    p.host.Contents() = {{sword, 1}, {named, 3}};
+    p.host.Open();
+    p.host.Move(HolderAction::Take, 2, named);
+    p.Settle();
+    REQUIRE(p.host.items.bag == Bag{{named, 2}});
+    REQUIRE(p.host.menus.transfers == std::vector{HolderAction::Take});
+    CHECK(p.host.Contents() == Bag{{sword, 1}, {named, 1}});
+    CHECK(p.host.game.HostItems()->CountStack(ana, named) == 2);
+    p.host.Move(HolderAction::Store, 1, named);
+    p.Settle();
+    CHECK(p.host.menus.transfers == std::vector{HolderAction::Take, HolderAction::Store});
+    CHECK(p.host.items.bag == Bag{{named, 1}});
+    CHECK(p.host.Contents() == Bag{{sword, 1}, {named, 2}});
+    CHECK(p.host.game.HostItems()->CountStack(ana, named) == 1);
+    CHECK(p.host.items.adjustments == 0);
+}
+
+TEST_CASE("A script can consume or equip the host's stolen item before the transfer returns",
+          "[container-transfer][req:general/once:R1]")
+{
+    Players p;
+    const bool consume = GENERATE(true, false);
+    const ItemId owner{0x1347B};
+    auto stolen = sword;
+    stolen.owner = owner;
+    auto worn = stolen;
+    worn.worn = true;
+    p.host.Contents()[sword] = 1;
+    p.host.menus.objects.at(chest.form).owner = owner;
+    p.host.menus.duringWrite = [&] {
+        REQUIRE(p.host.items.bag == Bag{{stolen, 1}});
+        p.host.items.bag.clear();
+        if (!consume)
+            p.host.items.bag[worn] = 1;
+        p.host.items.reader = true;
+        p.host.game.Items().StackChanged(sword.base);
+        p.host.game.BetweenFrames();
+    };
+    p.host.Open();
+    p.host.Move(HolderAction::Steal, 1);
+    p.Settle();
+    REQUIRE(p.host.menus.transfers == std::vector{HolderAction::Steal});
+    CHECK_FALSE(p.host.game.SavePoint());
+    p.host.items.reader = false;
+    p.host.game.Items().ReadersFinished();
+    p.Settle();
+    CHECK(p.host.Contents().empty());
+    CHECK(p.host.items.adjustments == 0);
+    CHECK_FALSE(p.host.items.bag.contains(stolen));
+    CHECK(p.host.game.HostItems()->CountStack(ana, stolen) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ana, worn) == (consume ? 0 : 1));
+    CHECK(p.host.game.SavePoint());
+}
+
+TEST_CASE("A chest transfer during a delayed pickup readback does not report the same item a second time",
+          "[container-transfer][stack][req:general/once:R1]")
+{
+    Players p;
+    p.host.Contents()[sword] = 1;
+    p.host.Open();
+    p.Settle();
+    p.host.items.objects[plate] = true;
+    p.host.items.stacks[plate] = {sword, 1};
+    p.host.items.reenter = [&] { p.host.items.reader = true; };
+    p.host.menus.beforeWrite = [&] {
+        REQUIRE(p.host.items.reader);
+        p.host.items.reader = false;
+    };
+    REQUIRE(p.host.game.Items().PickUp(plate));
+    p.host.Move(HolderAction::Take, 1);
+    p.Step(); // The host orders the pickup and submits the menu press.
+    p.Step(); // The pickup reader leaves just before the transfer.
+    REQUIRE(p.host.items.bag.at(sword) == 2);
+    const auto version = p.host.game.HostItems()->RosterVersion();
+    p.Settle();
+    CHECK(p.host.game.HostItems()->RosterVersion() == version);
+    CHECK(p.host.game.HostItems()->CountStack(ana, sword) == 2);
+    CHECK(p.host.items.adjustments == 0);
 }

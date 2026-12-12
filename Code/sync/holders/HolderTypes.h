@@ -72,5 +72,7 @@ struct HolderEdit
     StackKey item;
     int32_t before{};
     int32_t delta{};
+    // Only the host's own press moves directly between this holder and the native player.
+    std::optional<HolderAction> player;
 };
 } // namespace Coop
