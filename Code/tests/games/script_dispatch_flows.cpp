@@ -766,6 +766,15 @@ TEST_CASE_METHOD(ScriptGames, "A placed storage chest can start untouched, retur
         CHECK(holders.objects.at(chest).items.at(goldStack) == 2);
         CHECK(awayBag.bag.at(goldStack) == 3);
     }
+    SECTION("a gift list closes and releases the transfer on the next frame")
+    {
+        holders.objects[chest].handle = 22;
+        holders.gift = true;
+        Frames();
+        CHECK_FALSE(holders.gift);
+        CHECK(holders.writes == 1);
+        CHECK(awayBag.bag.at(goldStack) == 3);
+    }
     SECTION("the list stays borrowed or the placed form never resolves")
     {
         holders.reading = GENERATE(true, false);

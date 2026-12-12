@@ -185,3 +185,19 @@ TEST_CASE("A script spends plain items first and keeps each eligible variant int
     carried.erase(ring);
     CHECK(PlanScriptStacks(move, {}, carried).empty());
 }
+
+TEST_CASE("Only an unrelated ordinary chest press can pass a missing placed reference", "[container-transfer]")
+{
+    ScriptAction move{.operation = ScriptOp::Store, .player = guest, .target = {SubjectId{0x1a001}}};
+    HolderRequest other{.holder = {SubjectId{0x1a003}}};
+    CHECK(IndependentChest(move, host, other));
+    CHECK_FALSE(IndependentChest(move, guest, other));
+    CHECK_FALSE(IndependentChest(move, host, {}));
+    other.barter.emplace();
+    CHECK_FALSE(IndependentChest(move, host, other));
+    other.barter.reset();
+    other.holder.life = LifeId{1};
+    CHECK_FALSE(IndependentChest(move, host, other));
+    other.holder = {move.target.actor};
+    CHECK_FALSE(IndependentChest(move, host, other));
+}
