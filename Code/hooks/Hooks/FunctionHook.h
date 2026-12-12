@@ -66,9 +66,6 @@ namespace Hooks
         void RemoveAllHooks() noexcept;
 
         void Add(FunctionHook aFunctionHook, bool aDelayed = false) noexcept;
-        // Adds an opt-in layer after ordinary hooks are installed. An existing
-        // hook keeps its entry point; this layer wraps its original trampoline.
-        bool AddChained(FunctionHook aHook) noexcept;
         // A probe: the engine function runs as before, but every call is reported to the hook
         // observer first (name, first argument). False when it cannot be hooked (already hooked
         // by MinHook, say) or there is no observer.
@@ -147,50 +144,8 @@ namespace Hooks
         Resolve<Id>(aTrampoline);
         FunctionHookManager::GetInstance().Add(aTrampoline.Slot(), apHook, aDelayed, acpName);
     }
-
-    // Hooks while the game runs (MinHook, at once), for a hook the harness adds on demand; false when it cannot.
-    [[nodiscard]] bool InstallNow(void* apTarget, void* apHook, void** appOriginal) noexcept;
-
-    template<uint32_t Id, uint32_t TrampolineId, class THook>
-    [[nodiscard]] bool HookNow(TrampolineOf<TrampolineId>& aTrampoline, THook* apHook) noexcept
-    {
-        static_assert(Id == TrampolineId, "a hook installed under another ID than its trampoline's");
-        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
-        return InstallNow(reinterpret_cast<void*>(Engine::Function<Id>{}.Get()), reinterpret_cast<void*>(apHook),
-                          reinterpret_cast<void**>(aTrampoline.Slot()));
-    }
-
-    // Chains aHook beneath the hook already on ID Id (AddChained); false when it cannot.
-    template<uint32_t Id, uint32_t TrampolineId, class THook>
-    [[nodiscard]] bool Chain(TrampolineOf<TrampolineId>& aTrampoline, THook* apHook, const char* acpName) noexcept
-    {
-        static_assert(Id == TrampolineId, "a hook chained under another ID than its trampoline's");
-        static_assert(std::same_as<THook, Engine::SignatureOf<Id>>, "a hook whose type is not its ID's signature (Code/engine/Functions/)");
-        Resolve<Id>(aTrampoline);
-        return FunctionHookManager::GetInstance().AddChained(
-            FunctionHook(reinterpret_cast<void**>(aTrampoline.Slot()), reinterpret_cast<void*>(apHook), acpName));
-    }
 }
 
-#define HOOK(systemFunction, hookFunction) Hooks::FunctionHookManager::GetInstance().Add(systemFunction, hookFunction, true, #hookFunction)
 #define HOOK_IMMEDIATE(systemFunction, hookFunction) Hooks::FunctionHookManager::GetInstance().Add(systemFunction, hookFunction, false, #hookFunction)
 
 #define HOOK_COMMIT Hooks::FunctionHookManager::GetInstance().InstallDelayedHooks();
-
-#define EMPTY_HOOK_PLACEHOLDER \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop(); \
-__nop();

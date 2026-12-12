@@ -13,21 +13,19 @@ namespace
 struct Entry
 {
     const char* What;
-    const void* Object; // a hook's first argument (0 for bridge calls)
+    const void* Object; // First argument at hook entry.
     char Subject[48];   // what Object was when first recorded: "Actor FF00081E", "NiNode", ""
     bool Described;     // Subject was read when recorded (else at the dump: cDescribeEveryMs)
-    uint32_t FormId;
-    uint32_t Detail;
     uint32_t ThreadId;
     uint32_t Count;
     uint64_t FirstMs;
     uint64_t LastMs;
 };
 
-// Each hook (and each kind of bridge call) keeps its own recent history, so a hook that runs on
+// Each hook keeps its own recent history, so a hook that runs on
 // thousands of objects in a cell load can only push out its own entries, never another's.
 constexpr size_t cPerChannel = 24;
-constexpr size_t cChannels = 512; // hooks and bridge calls together are well under this
+constexpr size_t cChannels = 512;
 constexpr uint64_t cDumpedMs = 10000; // what ran in the last 10s
 // A hook describes a new object at most this often: describing costs a VirtualQuery, and hooks run tens of thousands
 // of times a second on the job threads (docs/re/systems/breadcrumbs-cost.md).
@@ -75,7 +73,7 @@ void Describe(const void* apObject, char* apOut, size_t aSize) noexcept
     snprintf(apOut + cLength, aSize - cLength, " %08X", *reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(apObject) + 0x14));
 }
 
-void Add(const char* acpWhat, const void* apObject, uint32_t aFormId, uint32_t aDetail) noexcept
+void Add(const char* acpWhat, const void* apObject) noexcept
 {
     const uint64_t cNow = GetTickCount64();
     const uint32_t cThread = GetCurrentThreadId();
@@ -89,10 +87,10 @@ void Add(const char* acpWhat, const void* apObject, uint32_t aFormId, uint32_t a
     }
     ++pChannel->Total;
     pChannel->LastMs = cNow;
-    // A repeat (the same object, form and detail: per-frame calls) counts up its entry.
+    // A repeat (the same first argument on successive frames) counts up its entry.
     for (Entry& recent : pChannel->Recent)
     {
-        if (recent.Count && recent.Object == apObject && recent.FormId == aFormId && recent.Detail == aDetail)
+        if (recent.Count && recent.Object == apObject)
         {
             ++recent.Count;
             recent.LastMs = cNow;
@@ -106,7 +104,7 @@ void Add(const char* acpWhat, const void* apObject, uint32_t aFormId, uint32_t a
     if (cDescribe)
         pChannel->DescribedMs = cNow;
     s_lock.clear(std::memory_order_release);
-    Entry entry{acpWhat, apObject, "", cDescribe, aFormId, aDetail, cThread, 1, cNow, cNow};
+    Entry entry{acpWhat, apObject, "", cDescribe, cThread, 1, cNow, cNow};
     if (cDescribe)
         Describe(apObject, entry.Subject, sizeof(entry.Subject));
     while (s_lock.test_and_set(std::memory_order_acquire))
@@ -118,14 +116,9 @@ void Add(const char* acpWhat, const void* apObject, uint32_t aFormId, uint32_t a
 
 namespace Breadcrumbs
 {
-void Record(const char* acpWhat, uint32_t aFormId, uint32_t aDetail) noexcept
-{
-    Add(acpWhat, nullptr, aFormId, aDetail);
-}
-
 void RecordHook(const char* acpHookName, const void* apFirstArgument) noexcept
 {
-    Add(acpHookName, apFirstArgument, 0, 0);
+    Add(acpHookName, apFirstArgument);
 }
 
 size_t Totals(const char** apWhat, uint64_t* apTotal, size_t aCapacity) noexcept
@@ -151,7 +144,7 @@ void Dump() noexcept
         YieldProcessor();
 
     const uint64_t cNow = GetTickCount64();
-    spdlog::error("Hooks of ours and engine changes by our code: calls in total, ms since the last (what ran in the last {}s):",
+    spdlog::error("Our hooks: calls in total, ms since the last (what ran in the last {}s):",
                   cDumpedMs / 1000);
     for (const Channel& channel : s_channels)
         if (channel.What && cNow - channel.LastMs <= cDumpedMs)
@@ -166,13 +159,13 @@ void Dump() noexcept
                 s_sorted[count++] = &entry;
     std::sort(s_sorted.begin(), s_sorted.begin() + static_cast<ptrdiff_t>(count), [](const Entry* a, const Entry* b) { return a->FirstMs < b->FirstMs; });
 
-    spdlog::error("Last engine changes by our code and hooks that ran (in order of first call; ms before the crash: "
-                  "first .. last, [last thread], what, form or object, detail, calls; each hook's last {}):", cPerChannel);
+    spdlog::error("Recent hooks in order of first call (ms before the crash: "
+                  "first .. last, [last thread], what, first argument, calls; each hook's last {}):", cPerChannel);
     for (size_t i = 0; i < count; ++i)
     {
         const Entry& entry = *s_sorted[i];
         char subject[96];
-        char described[48];
+        char described[48]{};
         if (entry.Object && !entry.Described) // what it is at the crash, not when the hook ran
         {
             Describe(entry.Object, described, sizeof(described) - 6);
@@ -183,7 +176,7 @@ void Dump() noexcept
         if (entry.Object)
             snprintf(subject, sizeof(subject), "%s%s%p", pSubject, pSubject[0] ? " at " : "", entry.Object);
         else
-            snprintf(subject, sizeof(subject), "%08X %X", entry.FormId, entry.Detail);
+            snprintf(subject, sizeof(subject), "(null)");
         if (entry.Count > 1)
             spdlog::error("  {:>7} .. {:>7}  [{}] {} {} x{}", cNow - entry.FirstMs, cNow - entry.LastMs, entry.ThreadId, entry.What, subject,
                           entry.Count);

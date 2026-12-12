@@ -74,8 +74,8 @@ TABLE = "Code/engine/Functions/"
 UNTYPED = (
     (re.compile(r"\bHooks::Trampoline<(?!\s*Engine::SignatureOf<)"), "a trampoline typed apart from its ID: "
      "a hook struct (Hooks/Detour.h) or Hooks::TrampolineOf<id>"),
-    (re.compile(r"\bMH_CreateHook\(\s*\w+\.GetPtr\(\)"), "an engine function hooked through MinHook: Hooks::HookNow<id>"),
-    (re.compile(r"\bFunctionHook\("), "a FunctionHook built by hand: Hooks::Install, Hooks::Chain or Hooks::HookNow"),
+    (re.compile(r"\bMH_CreateHook\(\s*\w+\.GetPtr\(\)"), "an engine function hooked through MinHook: use Hooks::Detour<id>"),
+    (re.compile(r"\bFunctionHook\("), "a FunctionHook built by hand: use Hooks::Detour<id>"),
 )
 
 

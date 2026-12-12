@@ -230,19 +230,13 @@ def anonymous_reopened(text):
     return found
 
 
-# A hook is a struct (Hooks/Detour.h); a trampoline variable is left only where the struct form has none: a hook chained
-# under another (Hooks::Chain) or one the harness puts in while the game runs (Hooks::HookNow).
+# Trampolines live only inside the typed detour implementation.
 LOOSE_TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<|\bHOOK_ID(?:_IMMEDIATE)?\(")
-TRAMPOLINE_LEFTOVERS = {
-    "Code/hooks/Hooks/FunctionHook.h", "Code/hooks/Hooks/Detour.h",
-    "Code/harness/TestHarness/ActivateWatch.cpp", "Code/harness/TestHarness/AnimationTrace.cpp",
-    "Code/harness/TestHarness/ClipLoads.cpp", "Code/harness/TestHarness/GraphStreamCheck.cpp",
-    "Code/harness/TestHarness/SwingWatch.cpp",  # HookNow or Chain, on a harness command
-}
+TRAMPOLINE_HEADERS = {"Code/hooks/Hooks/FunctionHook.h", "Code/hooks/Hooks/Detour.h"}
 
 
 def loose_trampolines(path, text):
-    if path in TRAMPOLINE_LEFTOVERS:
+    if path in TRAMPOLINE_HEADERS:
         return []
     return [line_of(text, match.start()) for match in LOOSE_TRAMPOLINE.finditer(text)]
 

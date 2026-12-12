@@ -288,33 +288,4 @@ namespace Hooks
             aFunctionHook.m_ppDetourFunction = nullptr; // a failed hook does not own the target (see InstallDelayedHooks)
         }
     }
-
-    bool FunctionHookManager::AddChained(FunctionHook aHook) noexcept
-    {
-        if (!PatchesSuppressed())
-        {
-            for (const auto& installed : m_installedHooks)
-                if (aHook.m_pSystemFunction == installed.m_pSystemFunction && installed.m_ppDetourFunction)
-                    aHook.m_pSystemFunction = *installed.m_ppDetourFunction;
-            if (MH_CreateHook(aHook.m_pSystemFunction, aHook.m_pHookFunction, aHook.m_ppDetourFunction) == MH_OK)
-            {
-                if (MH_EnableHook(aHook.m_pSystemFunction) == MH_OK)
-                {
-                    m_installedHooks.emplace_back(std::move(aHook));
-                    return true;
-                }
-                MH_RemoveHook(aHook.m_pSystemFunction);
-            }
-        }
-        // A failed layer does not own the target; its destructor must not remove
-        // an existing hook (including one installed by another plugin).
-        aHook.m_ppDetourFunction = nullptr;
-        return false;
-    }
-}
-
-bool Hooks::InstallNow(void* apTarget, void* apHook, void** appOriginal) noexcept
-{
-    return apTarget && MH_CreateHook(apTarget, apHook, appOriginal) == MH_OK && MH_QueueEnableHook(apTarget) == MH_OK &&
-           MH_ApplyQueued() == MH_OK;
 }
