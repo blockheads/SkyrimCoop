@@ -13,6 +13,7 @@
 #include <Magic/EffectItem.h>
 #include <Misc/MiddleProcess.h>
 #include <Intercepts/Objects.h>
+#include <Intercepts/Screen.h>
 #include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
@@ -25,6 +26,7 @@
 #include <TestHarness/ConsoleOutput.h>
 #include <TestHarness/ControlFiles.h>
 #include <TestHarness/GaitWatch.h>
+#include <TestHarness/HudMessages.h>
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/DialogueStatus.h>
@@ -36,6 +38,7 @@
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/SpatialStatus.h>
 #include <TestHarness/Play/Profiling.h>
+#include <TestHarness/Play/ScreenStatus.h>
 #include <TestHarness/Play/Senses.h>
 #include <TestHarness/Play/Session.h>
 #include <TestHarness/Play/Time.h>
@@ -452,6 +455,14 @@ Json Command(const Json& aRequest)
         return std::move(*menu);
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (command == "hud_messages")
+    {
+        uint64_t shown{};
+        auto messages = HudMessages::Recent(shown);
+        return {{"ok", true}, {"messages", std::move(messages)}, {"shown", shown}};
+    }
+    if (command == "screen")
+        return ScreenStatus();
     if (command == "sky")
         return ReadSky(aRequest.value("region", 0u));
     if (command == "senses")
@@ -597,6 +608,7 @@ void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITas
 {
     s_files.Configure(acPluginDirectory);
     ConsoleOutput::Connect();
+    Hooks::SetHudObserver(&HudMessages::Shown);
     EngineCalls::SetUITaskQueue(apAddUITask);
     Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
 }
@@ -648,6 +660,7 @@ bool Shutdown()
     if (!Play::Finish())
         return false;
     s_commands.Stop();
+    Hooks::SetHudObserver(nullptr);
 #if COOP_PROFILER
     Profiling::StopSampler();
 #endif
