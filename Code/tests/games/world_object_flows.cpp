@@ -674,6 +674,113 @@ TEST_CASE_METHOD(ObjectGames, "A late arrival gets a script hazard only while it
     }
 }
 
+TEST_CASE_METHOD(ObjectGames, "Repeated impacts retire vanished script hazards and local children without a join",
+                 "[world][objects][traps][req:general/once:R1][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t child = 0xff015000, patch = 0xff016000, fire = 0x903;
+    away.hazards.insert(fire);
+    const auto place = [&](uint32_t form, ObjectKind kind, ObjectOrigin origin) {
+        auto& made = home.Put(form, kind);
+        if (kind == ObjectKind::Hazard)
+            made.base = fire;
+        host.Objects().Inputs()->Created(made.address, origin);
+    };
+    // Keep the first pair alive, even while disabled and without models.
+    place(child, ObjectKind::Activator, ObjectOrigin::Explosion);
+    place(patch, ObjectKind::Hazard, ObjectOrigin::Placed);
+    Frame();
+    REQUIRE(away.births.size() == 1);
+    for (const auto form : {child, patch})
+    {
+        home.At(form).model = false;
+        home.At(form).state.flags.disabled = true;
+    }
+
+    for (uint32_t i = 1; i <= 32; ++i)
+    {
+        place(child + i, ObjectKind::Activator, ObjectOrigin::Explosion);
+        place(patch + i, ObjectKind::Hazard, ObjectOrigin::Placed);
+        home.checked.clear();
+        Frame();
+        CHECK(home.checked.size() <= 4);
+        REQUIRE(away.births.size() == i + 1);
+        home.objects.erase(child + i);
+        if (i % 2)
+            home.At(patch + i).state.flags.deleted = true;
+        else
+            home.objects.erase(patch + i);
+    }
+    // Only blast-generated PHZDs from now on. No dirty signal, cell change or new arrival.
+    for (uint32_t i = 0; i < 8; ++i)
+    {
+        place(0xff017000 + i, ObjectKind::Hazard, ObjectOrigin::Explosion);
+        home.checked.clear();
+        Frame();
+        CHECK(home.checked.size() <= 2);
+    }
+    REQUIRE(host.CountObjects().records == 1);
+    REQUIRE(away.births.size() == 33);
+    CHECK_FALSE(away.At(away.births.front()).state.flags.deleted);
+    for (size_t i = 1; i < away.births.size(); ++i)
+        CHECK(away.At(away.births[i]).state.flags.deleted);
+    REQUIRE(home.checked.size() == 2);
+    for (const auto address : home.checked)
+        CHECK((address.form == child || address.form == patch));
+
+    home.checked.clear();
+    const auto reads = home.inspections;
+    Frame(40);
+    CHECK(home.checked.empty());
+    CHECK(home.inspections == reads);
+    home.At(child).model = true;
+    home.At(child).state.flags.disabled = false;
+    host.Objects().Appeared(child);
+    Frame();
+    CHECK(away.births.size() == 33);
+}
+
+TEST_CASE_METHOD(ObjectGames, "Only the guest's live local placement blocks adoption of a matching saved object",
+                 "[world][objects][create][req:general/same-on-every-game:R3][req:general/arriving-later:R1]")
+{
+    constexpr uint32_t form = 0xff018001;
+    auto& local = away.Put(form, ObjectKind::Activator);
+    guest.Objects().Inputs()->Created(local.address, ObjectOrigin::Explosion);
+    Frame();
+    local.model = false;
+    local.state.flags.disabled = true;
+    for (uint32_t i = 1; i <= 12; ++i)
+    {
+        auto& hit = away.Put(form + i, ObjectKind::Hazard);
+        guest.Objects().Inputs()->Created(hit.address, ObjectOrigin::Explosion);
+        Frame();
+        away.objects.erase(form + i);
+    }
+    local.model = true;
+    local.state.flags.disabled = false;
+    const bool replaced = GENERATE(false, true);
+    if (replaced)
+        ++local.address.handle;
+    auto& saved = home.Put(form, ObjectKind::Activator);
+    saved.state.scale = 75;
+    host.Objects().Appeared(form);
+    Frame();
+    if (replaced)
+    {
+        CHECK(away.births.empty());
+        CHECK(local.state.scale == 75);
+    }
+    else
+    {
+        REQUIRE(away.births.size() == 1);
+        CHECK(away.At(away.births.front()).state.scale == 75);
+        CHECK(local.state.scale == 100);
+    }
+    REQUIRE_FALSE(away.checked.empty());
+    away.checked.clear();
+    Frame(40);
+    CHECK(away.checked.empty());
+}
+
 TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin",
                  "[world][objects][create][req:general/same-on-every-game:R2]")
 {
