@@ -14,10 +14,10 @@ constexpr Discovery discovered{0x14abc, true, true};
 
 void Pick(TravelingGame& aGame, std::optional<MapPoint> aPin)
 {
-    aGame.map.pin = aPin; // The native menu finishes its pick immediately.
     GameInput input;
     input.playing = true;
-    input.pins.Post(aPin);
+    REQUIRE(input.PickPin(aPin));
+    aGame.map.pin = aPin; // The native menu finishes an admitted pick immediately.
     input.Deliver(aGame.game, true);
 }
 
@@ -58,6 +58,31 @@ TEST_CASE_METHOD(TravelGames, "One custom marker follows the last ordered edit, 
     CHECK_FALSE(home.map.pin);
     CHECK_FALSE(away.map.pin);
     CHECK_FALSE(other.map.pin);
+}
+
+TEST_CASE_METHOD(TravelGames, "A refused set or removal restores the last ordered party pin",
+                 "[shared][party-markers][req:party/the-partys:R9]")
+{
+    Pick(home, west);
+    Frames(6);
+    REQUIRE(away.map.pin == west);
+    Pick(away, MapPoint{0x99, 50, 10, 20}); // A world the host cannot resolve.
+    Frames(6);
+    CHECK(away.map.pin == west);
+
+    host.SetPlayer(ben, {second, false}); // The host has seen the death first.
+    Pick(away, east);
+    Frames(6);
+    CHECK(away.map.pin == west);
+    Pick(away, {});
+    Frames(6);
+    CHECK(away.map.pin == west);
+    Pick(away, {});
+    Pick(other, east);
+    Frames(6);
+    CHECK(home.map.pin == east);
+    CHECK(away.map.pin == east);
+    CHECK(other.map.pin == east);
 }
 
 TEST_CASE_METHOD(TravelGames, "A guest discovers a site and another guest can lead the normal map trip there",
@@ -123,14 +148,20 @@ TEST_CASE_METHOD(TravelGames, "A travel or exit boundary drops even previously p
     away.map.places[discovered.reference] = discovered;
     GameInput input;
     input.playing = true;
-    input.pins.Post(west);
+    input.fallen = true;
+    CHECK_FALSE(input.PickPin(west));
+    input.fallen = false;
+    REQUIRE(input.PickPin(west));
+    away.map.pin = west;
     input.markers.Post(discovered.reference);
     input.replaced = true;
+    CHECK_FALSE(input.PickPin({}));
     input.Deliver(guest, true);
     input.replaced = false;
     input.Deliver(guest, true);
     Frames(6);
     CHECK_FALSE(home.map.pin);
+    CHECK_FALSE(away.map.pin);
     CHECK_FALSE(home.map.places.at(discovered.reference).visible);
 }
 

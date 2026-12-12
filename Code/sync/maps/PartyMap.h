@@ -9,6 +9,7 @@
 
 namespace Coop
 {
+class HostMap;
 class PartyMap
 {
   public:
@@ -16,10 +17,10 @@ class PartyMap
         : m_session(aSession), m_host(aHost), m_port(apPort), m_movement(apMovement)
     {
     }
-    void Pick(std::optional<MapPoint> aPin);
+    void Pick(std::optional<MapPoint> aPin, bool aAllowed = true);
     void Changed(uint32_t aReference);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aMembers);
+    void BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aMembers, HostMap* apHost);
     void Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, const MotionState* apMotion);
     void Present(GameLoop);
     void Shutdown(GameLoop);
@@ -31,6 +32,8 @@ class PartyMap
     MapPort* m_port;
     MovementPort* m_movement;
     std::optional<MapChange> m_pick;
+    std::optional<MapPoint> m_confirmed;
+    bool m_restorePin{};
     std::set<uint32_t> m_read;
     std::vector<MapChange> m_received;
     std::optional<Destination> m_here;

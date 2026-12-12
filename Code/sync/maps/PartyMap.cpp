@@ -1,15 +1,20 @@
 #include <Messages/MapMessages.h>
 #include <core/Lookup.h>
 #include <core/rules/Location.h>
+#include <maps/HostMap.h>
 #include <maps/PartyMap.h>
 #include <maps/rules/Map.h>
 #include <maps/rules/Markers.h>
 
 namespace Coop
 {
-void PartyMap::Pick(std::optional<MapPoint> aPin)
+void PartyMap::Pick(std::optional<MapPoint> aPin, bool aAllowed)
 {
-    if (m_session.AcceptingInput() && ValidMapChange({{}, aPin}))
+    // A native edit can cross a control boundary between the menu callback and delivery.
+    m_restorePin = !aAllowed || !m_session.AcceptingInput() || !ValidMapChange({{}, aPin});
+    if (m_restorePin)
+        m_pick.reset();
+    else
         m_pick = MapChange{{}, aPin};
 }
 
@@ -25,7 +30,7 @@ void PartyMap::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_received.push_back(*edit);
 }
 
-void PartyMap::BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aMembers)
+void PartyMap::BetweenFrames(GameLoop aLoop, ActorLife aLocal, const PartyProfiles& aMembers, HostMap* apHost)
 {
     // Read the completed native edit before applying any incoming change to that same marker.
     for (const auto id : m_read)
@@ -37,8 +42,14 @@ void PartyMap::BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aM
         m_session.Send(MessageFrom<RequestMapChange>({aLocal, *m_pick}));
         m_pick.reset();
     }
+    if (apHost)
+        apHost->BetweenFrames(aLoop, *m_port, m_restorePin);
+    else if (m_restorePin)
+        static_cast<void>(m_port->SetPin(m_confirmed));
+    m_restorePin = false;
     for (const auto& edit : m_received)
-        static_cast<void>(m_port->Apply(edit));
+        if (m_port->Apply(edit) && !edit.place)
+            m_confirmed = edit.pin;
     m_received.clear();
 
     m_dirty = std::erase_if(m_markers, [&](const auto& aRow) {
@@ -112,5 +123,7 @@ void PartyMap::Shutdown(GameLoop)
     m_received.clear();
     m_read.clear();
     m_pick.reset();
+    m_confirmed.reset();
+    m_restorePin = false;
 }
 } // namespace Coop

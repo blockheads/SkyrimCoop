@@ -6,11 +6,12 @@ namespace Coop
 {
 void HostMap::Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const MapRequest& aEdit)
 {
-    if (AdmitMapEdit(m_host, aSender, aPlayer, aEdit))
-        m_pending.push_back(aEdit.change);
+    const bool admitted = AdmitMapEdit(m_host, aSender, aPlayer, aEdit);
+    if (admitted || !aEdit.change.place)
+        m_pending.push_back({aSender, aEdit.change, admitted});
 }
 
-void HostMap::BetweenFrames(GameLoop, MapPort& aPort)
+void HostMap::BetweenFrames(GameLoop, MapPort& aPort, bool aRestorePin)
 {
     if (!m_pin)
     {
@@ -18,11 +19,22 @@ void HostMap::BetweenFrames(GameLoop, MapPort& aPort)
         m_pin = MapChange{{}, aPort.Pin()};
         m_out.Broadcast(MessageFrom<NotifyMapChange>(*m_pin), m_host);
     }
-    for (const auto& edit : m_pending)
+    if (aRestorePin)
+        static_cast<void>(aPort.SetPin(m_pin->pin));
+    for (const auto& [sender, edit, admitted] : m_pending)
     {
-        // Resolve against the host's actual world before sharing. A fabricated number cannot become a marker.
-        if (!aPort.Apply(edit))
+        // The picker already ran Skyrim's call. Answer refusals in the same order as accepted edits.
+        if (!admitted || !aPort.Apply(edit))
+        {
+            if (!edit.place)
+            {
+                if (sender == m_host)
+                    static_cast<void>(aPort.SetPin(m_pin->pin));
+                else
+                    m_out.SendTo(sender, MessageFrom<NotifyMapChange>(*m_pin));
+            }
             continue;
+        }
         if (edit.place)
             m_places[edit.place->reference] = *edit.place;
         else
