@@ -96,6 +96,8 @@ Initializer s_menus([] {
     if constexpr (!SkyrimRuntime::LiveMenusVerified)
         return;
     const HookGate gate(__FILE__);
+    if (PatchesSuppressed())
+        return;
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const VersionDbPtr<uint8_t> process(82082);
     if (auto* site = process.Get();
@@ -125,6 +127,11 @@ Initializer s_menus([] {
     LockOrder::IgnoreFrames(EntryOf<UpdatePlayer>());
 });
 } // namespace
+
+bool LiveMenusInstalled()
+{
+    return s_find != nullptr;
+}
 
 void SetLiveMenuCallbacks(LiveMenuCallbacks aCallbacks)
 {

@@ -50,6 +50,9 @@ void Time::Opening(UI& aUi, IMenu& aMenu)
     if (flags == aMenu.uiMenuFlags)
         return;
     const auto instance = reinterpret_cast<uintptr_t>(&aMenu);
+    const std::lock_guard lock(m_menuLock);
+    if (!m_enabled)
+        return;
     auto& changed = m_changed[name];
     if (changed.instance != instance)
         changed = {instance, 0};
@@ -60,12 +63,17 @@ void Time::Opening(UI& aUi, IMenu& aMenu)
 void Time::Menus(bool aPlaying)
 {
     auto* ui = UI::Get();
-    if (!ui)
-        return;
     if (!aPlaying)
     {
-        // Resolve by name again. A removed instance's address is never dereferenced.
-        for (const auto& [name, changed] : m_changed)
+        // 82082 also runs on the UI job and loading thread. Take the saved bits before any UI lookup.
+        decltype(m_changed) saved;
+        {
+            const std::lock_guard lock(m_menuLock);
+            saved.swap(m_changed);
+        }
+        if (!ui)
+            return;
+        for (const auto& [name, changed] : saved)
         {
             auto* menu = ui->FindMenuByName(name.c_str());
             if (!menu || changed.instance != reinterpret_cast<uintptr_t>(menu))
@@ -74,13 +82,14 @@ void Time::Menus(bool aPlaying)
                 ++ui->numPausesGame;
             menu->uiMenuFlags |= changed.flags;
         }
-        m_changed.clear();
         return;
     }
+    if (!ui)
+        return;
     if (m_wait == Wait::Closing && !ui->GetMenuOpen(kRest))
         m_wait = Wait::Idle;
     // Covers already open menus on session entry, and menus which set a freeze bit again after kShow.
-    if (ui->closingAllMenus || !ui->menuStack.data)
+    if (!m_calls.menus() || ui->closingAllMenus || !ui->menuStack.data)
         return;
     for (auto* menu : ui->menuStack)
     {
@@ -130,7 +139,7 @@ void Time::PlayerModel(bool aHide)
 std::optional<MenuTarget> Time::Target(ItemWindow aWindow)
 {
     auto* ui = UI::Get();
-    if (!ui || !ui->GetMenuOpen(Name(aWindow)))
+    if (!m_calls.menus() || !ui || !ui->GetMenuOpen(Name(aWindow)))
         return {};
     const auto handle = aWindow == ItemWindow::Container ? ContainerMenu::GetTargetRefHandle()
                                                          : BarterMenu::GetTargetRefHandle();

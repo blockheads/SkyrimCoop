@@ -16,5 +16,6 @@ struct LiveMenuCallbacks
     void (*localMap)(MapMenu&);
     bool (*consume)(MapMenu&, const UIMessage&);
 };
+[[nodiscard]] bool LiveMenusInstalled();
 void SetLiveMenuCallbacks(LiveMenuCallbacks aCallbacks);
 } // namespace Hooks

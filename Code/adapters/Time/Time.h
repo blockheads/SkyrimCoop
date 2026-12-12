@@ -1,6 +1,7 @@
 #pragma once
 #include <NetImmerse/NiPointer.h>
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <time/TimePort.h>
@@ -26,6 +27,7 @@ struct TimeCalls
     void (*start)(const FxDelegateArgs&);
     float (*limit)(float, float);
     uint32_t (*flags)(std::string_view, uint32_t, bool, bool);
+    bool (*menus)();
 };
 
 class Time final : public TimePort
@@ -101,6 +103,7 @@ class Time final : public TimePort
         uintptr_t instance{};
         uint32_t flags{};
     };
+    std::mutex m_menuLock;
     std::map<std::string, ChangedMenu, std::less<>> m_changed;
 };
 } // namespace Coop::Native
