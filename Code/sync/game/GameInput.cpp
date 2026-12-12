@@ -5,6 +5,32 @@
 
 namespace Coop
 {
+void GameInput::PrepareLoad()
+{
+    // Cell initialization runs during the native load, before another frame can install the new inbox.
+    if (loot == LootWorld::Joining)
+        loot = LootWorld::Guest;
+    replaced = true;
+}
+
+void GameInput::OpenHolder(HolderInput aOpen)
+{
+    if (aOpen.menu.handle && !aOpen.barter && loot == LootWorld::Guest)
+        aOpen.list = std::make_shared<HolderList>(aOpen.menu.handle);
+    m_list.store(aOpen.list);
+    holders.Post(std::move(aOpen));
+}
+
+bool GameInput::CanTransfer(uint32_t aHandle) const
+{
+    if (!aHandle || !CanControl())
+        return false;
+    if (loot != LootWorld::Guest)
+        return true;
+    const auto list = m_list.load();
+    return list && list->handle == aHandle && list->ready;
+}
+
 bool GameInput::PlaceMarker(MarkerStack aStack, ActorLife aPlayer, uint32_t aBase)
 {
     const auto world = objects.load();

@@ -9,6 +9,8 @@
 
 namespace Coop
 {
+[[nodiscard]] bool RollsLoot(LootWorld aWorld, LootOwner aOwner);
+[[nodiscard]] bool SameLoot(const Bag& aLocal, const Bag& aWanted);
 [[nodiscard]] std::optional<HolderTarget> CreatedTarget(ObjectId aId, std::optional<ObjectAddress> aHere);
 [[nodiscard]] std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole,
                                                      std::span<const ActorSource> aSources);

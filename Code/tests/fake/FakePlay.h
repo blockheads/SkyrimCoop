@@ -206,7 +206,7 @@ struct FakePlay final : PlayPort, ProgressPort
         if (!files.prepared)
         {
             if (input)
-                input->replaced = true;
+                input->PrepareLoad();
             const auto started = files.BeginLoad(FakeSave::kFile, apGame != nullptr);
             if (apGame && started.transfer)
                 apGame->Loaded(*started.transfer);

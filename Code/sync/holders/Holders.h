@@ -46,7 +46,10 @@ class Holders
     Session& m_session;
     HolderPort* m_pPort{};
     std::deque<HolderInput> m_inputs;
+    void CloseMenu();
     std::optional<HolderTarget> m_open;
+    std::shared_ptr<HolderList> m_list;
+    bool m_answered{};
     uint64_t m_press{};
     std::optional<Reason> m_refusal;
     std::set<uint32_t> m_changed;

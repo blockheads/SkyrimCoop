@@ -30,6 +30,16 @@ void Holders::Changed(uint32_t aForm)
         m_changed.insert(aForm);
 }
 
+void Holders::CloseMenu()
+{
+    if (m_list)
+        m_list->ready = false;
+    m_answered = false;
+    m_list.reset();
+    m_open.reset();
+    CloseShop();
+}
+
 void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView)
 {
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && aView.local != *body)
@@ -37,8 +47,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
         if (std::ranges::any_of(m_inputs, [](const HolderInput& aInput) { return aInput.move || aInput.unreadable; }))
             m_refusal = Reason::Ineligible;
         m_inputs.clear();
-        m_open.reset();
-        CloseShop();
+        CloseMenu();
     }
     if (const auto* refusal = MessageAs<NotifyUnavailable>(aNotice); refusal && FromHolderMenu(*refusal, m_open))
         m_refusal = refusal->reason;
@@ -48,10 +57,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
         m_replicas.erase(id);
         std::erase_if(m_bindings, [id](const auto& aRow) { return aRow.holder == id; });
         if (m_open && m_open->id == id)
-        {
-            m_open.reset();
-            CloseShop();
-        }
+            CloseMenu();
     }
     if (const auto* object = MessageAs<NotifyObjectState>(aNotice); m_pPort && object && object->id.birth != ActionId{})
     {
@@ -67,7 +73,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
             if (m_open && m_open->id == id)
             {
                 m_refusal = Reason::Gone;
-                m_open.reset();
+                CloseMenu();
             }
         }
     }
@@ -86,6 +92,11 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
         {
             row.contents = *contents;
             row.dirty = true;
+            if (m_list && m_open && m_open->id == contents->holder)
+            {
+                m_answered = true;
+                m_list->ready = false;
+            }
         }
     }
 }
@@ -135,8 +146,11 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
                 if (current->handle != target->handle)
                     target.reset();
             }
-            CloseShop();
-            if (m_open || target)
+            const bool closing = m_open.has_value();
+            if (m_open && m_open->id.life == LifeId{})
+                m_replicas.erase(m_open->id);
+            CloseMenu();
+            if (closing || target)
             {
                 HolderRequest open{aView.local, target ? target->id : HolderId{}, ++m_press};
                 if (target && input.barter)
@@ -146,9 +160,8 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources,
                 }
                 m_session.Send(MessageFrom<RequestHolder>(open));
             }
-            if (m_open && m_open->id.life == LifeId{})
-                m_replicas.erase(m_open->id);
             m_open = target;
+            m_list = input.list;
         }
         m_inputs.pop_front();
     }
@@ -163,7 +176,11 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
         auto target = id.life == LifeId{} ? (m_chest ? m_chest : m_open) : LocalTarget(id, aView);
         if (id.birth != ActionId{})
             target = aCreated.Resolve(id);
-        if (!target || (!row.dirty && row.binding == target->copy && !m_changed.contains(target->form)))
+        if (target && !row.dirty && row.binding == target->copy && !m_changed.contains(target->form))
+            continue;
+        if (m_list && m_open && m_open->id == id)
+            m_list->ready = false;
+        if (!target)
             continue;
         row.binding = target->copy;
         auto seen = id.birth == ActionId{} ? m_pPort->Read(*target) : m_pPort->PrepareHolder(*target);
@@ -178,6 +195,8 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             const auto edit = NextHolderEdit(*seen, row.contents.items);
             if (!edit)
             {
+                if (m_list && m_answered && SameMenu(current, m_open))
+                    m_list->ready = SameLoot(seen->items, row.contents.items);
                 row.dirty = false;
                 break;
             }

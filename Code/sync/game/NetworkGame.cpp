@@ -80,6 +80,8 @@ void NetworkGame::RenewInput()
     if (m_input)
         m_input->replaced = true;
     m_input = std::make_shared<GameInput>();
+    if (!Hosting())
+        m_input->loot = m_game ? LootWorld::Guest : LootWorld::Joining;
 }
 
 bool NetworkGame::Replacing()

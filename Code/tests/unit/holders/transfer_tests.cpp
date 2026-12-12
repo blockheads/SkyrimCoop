@@ -24,6 +24,20 @@ TEST_CASE("The native owner rolls world loot and death items, even before an act
     CHECK(RollsLoot(LootWorld::Guest, LootOwner::Player));
 }
 
+TEST_CASE("An extra worn piece without an actor process still blocks a pickpocket selection",
+          "[container-transfer][loot][req:features/items:E1]")
+{
+    auto worn = ring;
+    worn.worn = true;
+    const HolderRead waiting{22, {}, {{worn, 1}}, false};
+    CHECK_FALSE(NextHolderEdit(waiting, {}));
+    CHECK_FALSE(SameLoot(waiting.items, {}));
+    CHECK(SameLoot(waiting.items, {{ring, 1}}));
+    auto named = ring;
+    named.name = "Band";
+    CHECK_FALSE(SameLoot(waiting.items, {{named, 1}}));
+}
+
 TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")
 {
     // 16059 retains the leveled list at zero. 16108 would report one.

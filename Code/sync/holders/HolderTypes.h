@@ -2,14 +2,41 @@
 #include <Values/Holder.h>
 #include <Values/WorldObject.h>
 #include <algorithm>
+#include <atomic>
 #include <core/ActorTypes.h>
 #include <functional>
+#include <memory>
 #include <span>
 #include <vector>
 #include <world/ObjectTypes.h>
 
 namespace Coop
 {
+enum class LootWorld : uint8_t
+{
+    Home,
+    Joining, // still in the solo world until destructive preparation
+    Guest
+};
+
+enum class LootOwner : uint8_t
+{
+    Container,
+    Npc,
+    Player,
+    Copy
+};
+
+// One ContainerMenu show. The UI may close it or reopen the same handle while a read is pending.
+struct HolderList
+{
+    explicit HolderList(uint32_t aHandle) : handle(aHandle)
+    {
+    }
+    const uint32_t handle;
+    std::atomic<bool> ready{};
+};
+
 struct HolderMenu
 {
     uint32_t form{};
@@ -31,6 +58,7 @@ struct HolderInput
     bool unreadable{};
     std::optional<BarterPrice> barter;
     float speech{}; // local only, earned on acceptance
+    std::shared_ptr<HolderList> list;
 };
 
 struct HolderTarget

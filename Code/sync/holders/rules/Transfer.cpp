@@ -4,6 +4,13 @@
 
 namespace Coop
 {
+bool RollsLoot(LootWorld aWorld, LootOwner aOwner)
+{
+    if (aOwner == LootOwner::Copy)
+        return false;
+    return aOwner == LootOwner::Player || aWorld != LootWorld::Guest;
+}
+
 bool RetryHolder(HolderBlock aReason, uint64_t aElapsed)
 {
     // A missing initial reference can only be transient. Reader stalls may span loading screens.
@@ -40,6 +47,18 @@ int64_t Carried(const Bag& aBag, const StackKey& aItem)
         if (key.base == aItem.base && Unworn(key) == aItem)
             count += n;
     return count;
+}
+
+// A copy's outfit owns wearing. Match quantities without manufacturing worn lists.
+std::map<StackKey, int64_t> MissingLoot(const Bag& aLocal, const Bag& aWanted)
+{
+    std::map<StackKey, int64_t> needed;
+    for (const auto& [key, count] : aWanted)
+        if (!key.HasBinding()) // The original list moves only on a holder receipt.
+            needed[Unworn(key)] += count;
+    for (const auto& [key, count] : aLocal)
+        needed[Unworn(key)] -= count;
+    return needed;
 }
 
 bool ValidMenuAction(HolderAction aAction)
@@ -231,15 +250,15 @@ bool ValidContents(const HolderContents& aContents)
                                [](const auto& aRow) { return Movable(aRow.first, true) && aRow.second > 0; });
 }
 
+bool SameLoot(const Bag& aLocal, const Bag& aWanted)
+{
+    // No possible edit can also mean a worn stack is still waiting for a process.
+    return std::ranges::all_of(MissingLoot(aLocal, aWanted), [](const auto& aRow) { return aRow.second == 0; });
+}
+
 std::optional<HolderEdit> NextHolderEdit(const HolderRead& aLocal, const Bag& aWanted)
 {
-    // The copy's outfit owns wearing. Match quantities without manufacturing worn lists.
-    std::map<StackKey, int64_t> needed;
-    for (const auto& [key, count] : aWanted)
-        if (!key.HasBinding()) // The original list moves only on a holder receipt.
-            needed[Unworn(key)] += count;
-    for (const auto& [key, count] : aLocal.items)
-        needed[Unworn(key)] -= count;
+    const auto needed = MissingLoot(aLocal.items, aWanted);
     for (const auto& [key, count] : aLocal.items)
     {
         const auto remove = -needed.at(Unworn(key));

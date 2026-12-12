@@ -42,6 +42,10 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     std::atomic<std::shared_ptr<QuestInput>> quests;
     Posted<FollowerEvent> followerEvents;
     Posted<std::pair<ActorLife, ActorLife>> followerPresses;
+    std::atomic<LootWorld> loot{};
+    void PrepareLoad();
+    void OpenHolder(HolderInput aOpen);
+    [[nodiscard]] bool CanTransfer(uint32_t aHandle) const;
     Posted<HolderInput> holders;
     Posted<Lesson> tuition;
     Posted<uint32_t> holderChanges;
@@ -98,6 +102,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     void Deliver(Game& aGame, bool aReady);
 
   private:
+    std::atomic<std::shared_ptr<HolderList>> m_list;
     Posted<std::optional<MapPoint>> pins;
     Posted<WeatherSpell> weather;
     Posted<GuestMove> moves;
