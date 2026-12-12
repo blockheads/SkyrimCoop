@@ -7,6 +7,7 @@
 #include <game/GameInput.h>
 #include <party/rules/Ownership.h>
 #include <scripts/DirectTypes.h>
+#include <utility>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -41,7 +42,8 @@ struct ScriptGames
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
     uint64_t now{1000};
 
-    ScriptGames()
+    ScriptGames(FakeScripts::Installed aHome = {}, FakeScripts::Installed aAway = {})
+        : home(std::move(aHome)), away(std::move(aAway))
     {
         REQUIRE(host.Join(ana, {first}, {{goldStack, 1}}));
         REQUIRE(host.Join(ben, {second}, {{goldStack, 5}}));
@@ -1086,18 +1088,20 @@ TEST_CASE_METHOD(ScriptGames, "A guest deed's forced restraint targets the stand
 TEST_CASE("A guest's transformation starts a local quest and keeps its stages and alias off the journal",
           "[scripts][system-quests][req:party/each-players-own:R9]")
 {
-    ScriptGames games;
+    constexpr uint32_t transformation = 0x020071d0;
+    ScriptGames games({}, {{transformation, {"DLC1PlayerVampireQuest", false, true}}});
     const auto guest = games.guest.ScriptInput();
     const auto journal = games.guest.JournalInput();
-    constexpr uint32_t transformation = 0x020071d0;
     constexpr uint64_t playerEffect = 0x2001200000014;
     const auto cause = guest->Event({playerEffect, "OnEffectStart"}, {});
     REQUIRE(cause);
     guest->Query(12, cause, playerEffect, {});
     guest->Start(12, 13);
-    const auto call = guest->Native(13, playerEffect).Plan({{"Quest", "Start"}, transformation});
+    NativeCall start{{"Quest", "Start"}, transformation};
+    start.bodyQuest = guest->BodyQuest(transformation);
+    const auto call = guest->Native(13, playerEffect).Plan(start);
     CHECK_FALSE(call.suppress);
-    guest->StartedQuest(transformation, call.cause.personal);
+    CHECK(call.cause.personal);
     guest->End(13);
     games.Frames();
     CHECK_FALSE(journal->Shared(transformation));
@@ -1117,17 +1121,40 @@ TEST_CASE("A guest's transformation starts a local quest and keeps its stages an
     CHECK_FALSE(guest->Event({0x00030005c625, "OnRaceSwitchComplete"}, {}));
 }
 
+TEST_CASE("A call from a player effect cannot turn an objective-free world controller into a private quest",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    constexpr uint32_t controller = 0x04000111, privateQuest = 0x04000112;
+    constexpr uint64_t effect = 0x2001200000014;
+    ScriptGames games({}, {{controller, {"WeatherController"}}, {privateQuest, {"NewNeed", true}}});
+    const auto vm = games.guest.ScriptInput();
+    const auto cause = vm->Event({effect, "OnEffectStart"}, {});
+    REQUIRE(cause);
+    vm->Query(12, cause, effect, {});
+    vm->Start(12, 13);
+    const auto invocation = vm->Native(13, effect, controller);
+    REQUIRE(invocation.cause.personal);
+    CHECK_FALSE(invocation.bodyQuest);
+    CHECK(invocation.Plan({{"Quest", "Start"}, controller}).suppress);
+    vm->End(13);
+    games.Frames();
+    CHECK(games.guest.JournalInput()->Shared(controller));
+    CHECK_FALSE(vm->Event({0xffff04000111, "OnUpdate"}, {}));
+    CHECK_FALSE(games.guest.JournalInput()->Shared(privateQuest));
+    CHECK(vm->Event({0xffff04000112, "OnUpdate"}, {}));
+    CHECK(vm->PersonalStatus().learned == std::vector{privateQuest});
+    CHECK(games.vm->PersonalStatus().learned.empty());
+}
+
 TEST_CASE_METHOD(ScriptGames, "Only a live guest's body quest can request a stage it references in the shared story",
                  "[scripts][system-quests][req:party/each-players-own:R9]")
 {
     const auto calls = guest.ScriptInput();
     const auto cause = calls->Event({0x2001200000014, "OnEffectStart"}, {});
     REQUIRE(cause);
-    const auto source = GENERATE(0xeafd5u, 0x05009876u);
+    const auto source = GENERATE(kVampireQuest, kWerewolfQuest);
     const auto target = GENERATE(0x5c625u, 0x05003322u);
     const StageRequest request{source, target, 25};
-    calls->StartedQuest(source, true);
-    vm->StartedQuest(source, true);
     home.stages.insert({target, 25});
     calls->RequestStage(*cause, source, target, 25);
     Frames();
@@ -1149,28 +1176,25 @@ TEST_CASE_METHOD(ScriptGames, "Only a live guest's body quest can request a stag
     CHECK(guest.JournalInput()->Shared(target));
 }
 
-TEST_CASE_METHOD(ScriptGames, "A deed reaches a mod's personal helper only on a guest that owns that quest",
-                 "[scripts][system-quests][req:party/each-players-own:R9]")
+TEST_CASE("A deed reaches a mod's personal helper only on a guest that owns that quest",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
 {
     const BodyMethod method{0x04000072, "FormShift", "BeginShift",
                             {{ArgumentKind::Player}, {ArgumentKind::Integer, 3}, {ArgumentKind::Boolean, 1}}};
-    const auto guestVm = guest.ScriptInput();
-    vm->StartedQuest(method.quest, true);
-    auto invocation = vm->Native(1, lever, method.quest);
+    const FakeScripts::Installed records{{method.quest, {"FormShiftQuest", true}}};
+    const bool installed = GENERATE(false, true);
+    ScriptGames games(records, installed ? records : FakeScripts::Installed{});
+    auto invocation = games.vm->Native(1, lever, method.quest);
     REQUIRE(invocation.bodyQuest);
-    REQUIRE(invocation.PlayerArgument(homeActors.actors.at(second.actor).key.form));
-    CHECK_FALSE(vm->InvokeBody(invocation.cause, method));
-    Frames();
-    CHECK(away.actions.empty()); // The message alone cannot grant ownership.
-    guestVm->StartedQuest(method.quest, true);
-    Frames();
-    CHECK(away.actions.empty());
-    CHECK_FALSE(vm->InvokeBody(invocation.cause, method));
-    Frames();
-    CHECK(home.actions.empty());
-    CHECK(away.actions == std::vector{method});
-    guestVm->StartedQuest(method.quest, false);
-    CHECK_FALSE(vm->InvokeBody(invocation.cause, method));
-    Frames();
-    CHECK(away.actions.size() == 1);
+    REQUIRE(invocation.PlayerArgument(games.homeActors.actors.at(second.actor).key.form));
+    CHECK_FALSE(games.vm->InvokeBody(invocation.cause, method));
+    games.Frames();
+    CHECK(games.home.actions.empty());
+    if (installed)
+        CHECK(games.away.actions == std::vector{method});
+    else
+    {
+        CHECK(games.away.actions.empty());
+        CHECK_FALSE(games.guest.ScriptInput()->BodyQuest(method.quest));
+    }
 }

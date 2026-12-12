@@ -121,6 +121,18 @@ enum class NativeTask : uint8_t
 // Skyrim.esm. Add-on quests are identified by their installed records.
 inline constexpr uint32_t kVampireQuest = 0xeafd5, kWerewolfQuest = 0x2ba16;
 
+// Only the installed alias definition counts. Never infer ownership from a runtime fill.
+struct ScriptQuest
+{
+    std::string_view editorId;
+    bool playerOnly{}, staged{}, journal{};
+};
+
+struct PersonalScriptStatus
+{
+    std::vector<uint32_t> learned;
+};
+
 // Names are borrowed only for the synchronous script call.
 struct ScriptMethod
 {
@@ -150,7 +162,7 @@ struct NativeKind
     bool utility{}, gold{};
     uint8_t target{};
     Award award{};
-    bool method{}, startsQuest{}, stage{}, relationship{};
+    bool method{}, stage{}, relationship{};
     bool place{}, disable{}, race{};
 };
 
@@ -179,7 +191,7 @@ struct NativeCall
     bool overrideWeather{}, accelerate{};
     std::optional<RewardSource> origin;
     bool preventRemoval{};
-    bool bodyQuest{}, sharedQuest{};
+    bool bodyQuest{};
 };
 
 struct NativePlan

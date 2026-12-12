@@ -91,8 +91,8 @@
   event. This includes third-party plugins and can include a trampoline. Our own filtered
   alias relay keeps its explicit world cause. An alias identifies its quest, even if it holds
   the player. A guest receives plugin events, OnPlayerLoadGame and personal timers on aliases.
-  Ordinary engine item, equip and location events on such aliases remain suppressed to avoid
-  running shared quest logic twice. Personal quest identification is still missing.
+  Ordinary engine item, equip and location events also run for aliases of an identified
+  personal quest. Events on a shared alias still belong to the host.
 * Menu orders wait up to two seconds for the matching local actor and process. Once an open
   is issued we cannot infer whether the movie actually appeared. A guest GiftMenu cancels
   with count zero pending a result path. Message boxes, notices, screen and control effects,
@@ -133,3 +133,32 @@ entry shape, array +0x730, count +0x740 (0x1409d931b–0x1409d936e and 0x1409d94
 the handle in rdx to 53938 and 53940 (0x140a37f5e and 0x140a37fae). They lock +0x724 and
 select +0x730 and +0x748 at 0x1409d961b and 0x1409d99fb. These are direct registration
 paths. No timing or load ordering was measured in a running game.
+
+## How a quest belongs to one character
+
+On 1.7.104 the ALFR arm of BGSRefAlias::Load (24013, 0x1403a0490) compares 0x52464c41
+at 0x1403a0ebf, writes the fill type at +0x20 at 0x1403a0ecb, looks up the compiled form at
+0x1403a0f09 and obtains its handle at 0x1403a0f48. The type-1 store at 0x1403a0f4d–5b
+writes that handle at +0x28. A script can fill an empty type-1 slot later. Check the authored
+reference on the reference alias (25042), independently of its current fill.
+
+Each game inspects its installed quests when the world opens, including stopped quests.
+A single alias forced to PlayerRef in a quest without stages, objectives, scenes, dialogue,
+quest category or story event is evidence of a player helper. In the five masters plus
+Survival Mode shipped with Steam 1.7.104 the records matching that shape were
+SurvivalModeMainQuest (local 898), Survival_PlayerInfoQuest (897) and the three needs
+(894, 896, 899). Check QUST DNAM, INDX, QOBJ, ENAM, ALST/ALLS and ALFR in the winning
+records, with ALFR 0x14. The code uses no Survival editor IDs. Survival_MainQuestPlayerAlias.psc
+30–32 restarts updates on load. Survival_NeedBase.psc 101–103 and 137–142 register the next
+game-time update. A mod with the identical authored shape but world-wide effects is still
+ambiguous. A world controller without that evidence stays shared, even if a player effect
+calls it or tries to start it.
+
+Three transformation records can already be active before a callback and have stages.
+PlayerVampireQuest (Skyrim.esm EAFD5) has no player alias, PlayerWerewolfQuest (2BA16)
+changes its fill, and DLC1PlayerVampireQuest (Dawnguard local 71D0) has three aliases.
+The last is resolved by editor ID because its master index varies. See PlayerVampireQuestScript,
+WerewolfChangeEffectScript 24–36 and DLC1VampireChangeEffectScript 19–25. These exceptions
+also let the first synchronous stage run privately. Other ambiguous staged helpers remain shared.
+The learned list lasts one world. An incoming call, a runtime fill, a stage request and a
+character record cannot extend it. A save carries variables only for locally recognized quests.

@@ -326,14 +326,45 @@ void RestoreBodies(const PersonalChecks& aChecks, const QuestStates& aStates)
     }
 }
 
-std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(std::string_view)) const
+namespace
+{
+bool OnlyPlayer(TESQuest& aQuest)
+{
+    if constexpr (SkyrimRuntime::Version != std::array{1, 7, 104, 0})
+        return false;
+    if (aQuest.aliases.length != 1 || !aQuest.aliases.data)
+        return false;
+    const auto* alias = aQuest.aliases[0];
+    if (!alias || alias->fillType != 1 || aQuest.GetRefAlias(alias->aliasId) != alias)
+        return false;
+    // 24013, ALFR. An empty ForceRefTo slot can have the same fill type. Read the definition, not the fill.
+    struct ForcedAlias
+    {
+        BGSBaseAlias base;
+        uint32_t handle;
+    };
+    static_assert(offsetof(ForcedAlias, handle) == 0x28);
+    const auto handle = reinterpret_cast<const ForcedAlias*>(alias)->handle;
+    return handle && TESObjectREFR::FormIdByHandle(handle) == 0x14;
+}
+} // namespace
+
+std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(ScriptQuest)) const
 {
     std::vector<uint32_t> result;
     if (const auto* data = ModManager::Get())
-        for (const auto* quest : data->quests)
-            if (quest && !quest->IsDeleted() && !quest->IsTemporary())
-                if (const auto* id = quest->idName.AsAscii(); id && aMatch(id))
-                    result.push_back(quest->formID);
+        for (auto* quest : data->quests)
+        {
+            if (!quest || quest->IsDeleted() || quest->IsTemporary())
+                continue;
+            const auto* id = quest->idName.AsAscii();
+            const bool journal = !quest->objectives.Empty() || quest->type != TESQuest::Type::None ||
+                                 (quest->flags & TESQuest::HasDialogueData) || quest->scenes.length != 0 ||
+                                 quest->startEvent != UINT32_MAX;
+            const bool staged = !quest->stages.Empty();
+            if (aMatch({id ? id : "", !journal && !staged && OnlyPlayer(*quest), staged, journal}))
+                result.push_back(quest->formID);
+        }
     return result;
 }
 

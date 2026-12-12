@@ -14,3 +14,4 @@ time	op	id	rva	item
 2026-12-12T21:07:08Z	read	55887	0xa37f20	{"name":"papyrus::Form::UnregisterForUpdate"}
 2026-12-12T21:07:08Z	read	55888	0xa37f70	{"name":"papyrus::Form::UnregisterForUpdateGameTime"}
 2026-12-12T21:07:08Z	read	187058	0x1b5bffc	{"name":"dword_141B5BFFC"}
+2026-12-12T21:19:44Z	read	24013	0x3a0490	{"name":"BGSRefAlias::Load","sites":["0x1403a04f3","0x1403a0ebf","0x1403a0ecb","0x1403a0f48","0x1403a0f5b"]}

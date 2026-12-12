@@ -297,7 +297,6 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
         disable = Named(aName, "Disable") || Named(aName, "DisableNoWait");
     }
     race = Named(aType, "Actor") && Named(aName, "SetRace");
-    startsQuest = Named(aType, "Quest") && Named(aName, "Start");
     stage = Named(aType, "Quest") && Named(aName, "SetCurrentStageID");
     relationship =
         Named(aType, "Actor") && (Named(aName, "GetRelationshipRank") || Named(aName, "SetRelationshipRank"));
@@ -369,8 +368,7 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
 {
     aCause = CurrentDeed(aView, aCause);
     NativePlan plan{aCall.kind.task, aCause};
-    if (plan.task == NativeTask::Story && aCause.personal &&
-        (aCall.bodyQuest || (aCall.kind.startsQuest && !aCall.sharedQuest)))
+    if (plan.task == NativeTask::Story && aCause.personal && aCall.bodyQuest)
         plan.task = NativeTask::Other;
     if (plan.task == NativeTask::Story)
     {

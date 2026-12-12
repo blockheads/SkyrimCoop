@@ -292,14 +292,20 @@ TEST_CASE("A guest joins with an already running Dawnguard quest and receives it
 {
     constexpr uint32_t lord = 0x050071d0; // This guest installed the master in a different slot from the fragment ID.
     constexpr uint64_t alias = (uint64_t{3} << 32) | lord;
+    constexpr uint32_t need = 0xfe001894, story = 0x1000020;
     FakeScripts device;
-    device.installed = {{lord, "DLC1PlayerVampireQuest"}, {cure, "VC01"}};
+    device.installed = {{lord, {"DLC1PlayerVampireQuest", false, true}}, {cure, {"VC01", false, true, true}},
+                        {need, {"RenamedNeedQuest", true}}, {story, {"SomeStory", true, true}}};
     RewardGames games{nullptr, nullptr, &device};
     games.Start();
     games.Join(games.away);
     const auto vm = games.away.game.ScriptInput();
     CHECK_FALSE(games.away.game.JournalInput()->Shared(lord));
     CHECK(games.away.game.JournalInput()->Shared(cure));
+    CHECK_FALSE(games.away.game.JournalInput()->Shared(need));
+    CHECK(games.away.game.JournalInput()->Shared(story));
+    REQUIRE(vm->Event({(uint64_t{1} << 32) | need, "OnItemAdded"}, {}));
+    CHECK_FALSE(vm->Event({(uint64_t{1} << 32) | story, "OnItemAdded"}, {}));
     CHECK_FALSE(vm->Event({(uint64_t{3} << 32) | cure, "OnLocationChange"}, {}));
     const auto event = vm->Event({alias, "OnLocationChange"}, {});
     REQUIRE(event);

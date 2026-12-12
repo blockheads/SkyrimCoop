@@ -525,18 +525,19 @@ TEST_CASE("An effect starts a private quest whose alias and returning timers sti
 {
     auto view = Party();
     view.local = guest;
-    ScriptCallbacks vm(view);
     constexpr uint32_t quest = 0x2000abc;
+    ScriptCallbacks vm(view, {quest});
     constexpr uint64_t effect = 0x2001200000014, alias = 0x0000000502000abc;
     const auto start = vm.Event({effect, "OnEffectStart"}, {});
     REQUIRE(start);
     vm.Query(1, start, effect, {});
     vm.Start(1, 2);
-    const auto call = vm.Native(2, effect).Plan({{"Quest", "Start"}, quest});
+    NativeCall begin{{"Quest", "Start"}, quest};
+    begin.bodyQuest = vm.BodyQuest(quest);
+    const auto call = vm.Native(2, effect).Plan(begin);
     REQUIRE_FALSE(call.suppress);
     CHECK(call.cause.personal);
     CHECK_FALSE(call.cause.story);
-    vm.StartedQuest(quest, call.cause.personal);
     vm.End(2);
     for (const auto name : {"OnObjectEquipped", "OnLocationChange", "OnItemAdded", "OnUpdateGameTime"})
     {
@@ -657,15 +658,17 @@ TEST_CASE("A body helper may start without claiming an existing journal quest or
     CHECK_FALSE(ScriptMethod{"Quest", "SetStage"}.Helper());
     CHECK_FALSE(ScriptMethod{"ReferenceAlias", "GetReference"}.Helper());
     CHECK(ScriptMethod{"CharacterEffects", "Apply"}.Helper());
-    CHECK(BodyRecord("DLC1PlayerVampireQuest"));
-    CHECK_FALSE(BodyRecord("VC01"));
-    CHECK_FALSE(BodyRecord("C00"));
+    CHECK(BodyRecord({"DLC1PlayerVampireQuest", false, true}));
+    CHECK_FALSE(BodyRecord({"DLC1PlayerVampireQuest", false, true, true}));
+    CHECK(BodyRecord({"", true}));
+    CHECK_FALSE(BodyRecord({"SurvivalModeMainQuest", false}));
+    CHECK_FALSE(BodyRecord({"NewQuest", true, true}));
+    CHECK_FALSE(BodyRecord({"NewQuest", true, false, true}));
+    CHECK_FALSE(BodyRecord({"VC01"}));
     auto view = Party();
     view.local = guest;
     const auto personal = LocalScript(view, {});
     NativeCall start{{"Quest", "Start"}, 200};
-    CHECK(PlanNative(view, personal, start).cause.personal);
-    start.sharedQuest = true;
     CHECK(PlanNative(view, personal, start).cause.story);
     CHECK(PlanNative(view, personal, start).suppress);
     start.bodyQuest = true;

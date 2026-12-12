@@ -3,6 +3,7 @@
 #include <scripts/ScriptPort.h>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Coop::Tests
@@ -16,13 +17,16 @@ struct FakeScripts final : ScriptPort
         int32_t count;
         bool operator==(const Change&) const = default;
     };
-    std::map<uint32_t, std::string> installed;
+    using Installed = std::map<uint32_t, ScriptQuest>;
+    Installed installed;
+    FakeScripts() = default;
+    explicit FakeScripts(Installed aRecords) : installed(std::move(aRecords)) {}
     std::vector<BodyMethod> actions;
-    std::vector<uint32_t> PersonalQuests(bool (*aMatch)(std::string_view)) const override
+    std::vector<uint32_t> PersonalQuests(bool (*aMatch)(ScriptQuest)) const override
     {
         std::vector<uint32_t> quests;
-        for (const auto& [form, name] : installed)
-            if (aMatch(name))
+        for (const auto& [form, quest] : installed)
+            if (aMatch(quest))
                 quests.push_back(form);
         return quests;
     }

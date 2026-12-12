@@ -538,17 +538,7 @@ bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::
         return true;
     auto invocation = aCalls.Native(Key(&aStack), caller, quest);
     if (invocation.cause.personal)
-    {
-        if (!invocation.bodyQuest && !invocation.cause.setup)
-            if (const auto* form = TESForm::GetById(quest); form && form->formType == FormType::Quest)
-            {
-                const auto* helper = static_cast<const TESQuest*>(form);
-                if (helper->objectives.Empty() && helper->type == TESQuest::Type::None &&
-                    !(helper->flags & TESQuest::HasDialogueData))
-                    aCalls.StartedQuest(quest, true);
-            }
         return true;
-    }
     if (!invocation.bodyQuest || !kind.relay)
         return true;
     const auto count = aFunction.GetParamCount();
@@ -631,15 +621,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto& view = invocation.view;
     NativeCall call{kind, self};
     if (kind.task == NativeTask::Story && self)
-    {
         call.bodyQuest = calls->BodyQuest(self);
-        if (kind.startsQuest && !call.bodyQuest)
-        {
-            const auto* form = TESForm::GetById(self);
-            const auto* quest = form && form->formType == FormType::Quest ? static_cast<const TESQuest*>(form) : nullptr;
-            call.sharedQuest = !quest || !quest->IsStopped() || !quest->objectives.Empty();
-        }
-    }
     if (kind.weather && *kind.weather != WeatherAction::Release)
     {
         call.overrideWeather = frame.Flag(0);
@@ -974,15 +956,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
-    // Start can synchronously deliver stage zero. Withdraw a provisional owner on a rejected start.
-    const bool starting = kind.startsQuest && self && !call.bodyQuest && plan.cause.personal;
-    if (starting)
-        calls->StartedQuest(self, true);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
-    if (starting && result != BSScript::CallResult::kInProgress &&
-        (result != BSScript::CallResult::kCompleted || stack->returnValue.type != BSScript::Variable::kBoolean ||
-         !stack->returnValue.data.b))
-        calls->StartedQuest(self, false);
     if (result == BSScript::CallResult::kCompleted || result == BSScript::CallResult::kInProgress)
     {
         if (plan.nextSeller)

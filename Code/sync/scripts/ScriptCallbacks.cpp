@@ -7,7 +7,8 @@
 
 namespace Coop
 {
-ScriptCallbacks::ScriptCallbacks(ScriptView aView)
+ScriptCallbacks::ScriptCallbacks(ScriptView aView, std::vector<uint32_t> aLearned)
+    : m_bodyQuests(aLearned.begin(), aLearned.end())
 {
     Publish(std::move(aView));
 }
@@ -131,11 +132,11 @@ ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller, uin
     bool owned{};
     {
         const std::lock_guard lock(m_lock);
-        owned = aQuest && OwnsQuest(aQuest);
+        owned = aQuest && BodyQuest(aQuest);
         const auto it = m_stacks.find(aStack);
         if (it != m_stacks.end() && it->second.cause.personal)
             return {view, it->second.cause, it->second.seller, owned};
-        if (OwnsQuest(aCaller))
+        if (BodyQuest(aCaller))
             return {view, LocalScript(*view, {}), {}, owned};
         if (it != m_stacks.end())
             return {view, it->second.cause, it->second.seller, owned};
@@ -245,34 +246,21 @@ uint32_t ScriptCallbacks::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurr
     return m_shift.Race(aOwner, aBeast, aCurrent, aRequested);
 }
 
-void ScriptCallbacks::StartedQuest(uint32_t aQuest, bool aPersonal)
+PersonalScriptStatus ScriptCallbacks::PersonalStatus() const
 {
-    if (!aQuest || aQuest >= 0xff000000)
-        return;
-    std::lock_guard lock(m_lock);
-    if (aPersonal)
-        m_bodyQuests.insert(aQuest);
-    else
-        m_bodyQuests.erase(aQuest);
+    PersonalScriptStatus status;
+    status.learned.assign(m_bodyQuests.begin(), m_bodyQuests.end());
+    return status;
 }
 
 std::vector<uint32_t> ScriptCallbacks::BodyQuests() const
 {
     std::vector<uint32_t> ids{kVampireQuest, kWerewolfQuest};
-    const std::lock_guard lock(m_lock);
-    for (const auto quest : m_bodyQuests)
-        if (quest != kVampireQuest && quest != kWerewolfQuest)
-            ids.push_back(quest);
+    ids.insert(ids.end(), m_bodyQuests.begin(), m_bodyQuests.end());
     return ids;
 }
 
 bool ScriptCallbacks::BodyQuest(uint64_t aHandle) const
-{
-    const std::lock_guard lock(m_lock);
-    return OwnsQuest(aHandle);
-}
-
-bool ScriptCallbacks::OwnsQuest(uint64_t aHandle) const
 {
     // A form or alias contains the owning quest in the low word. An effect contains its actor.
     if (!aHandle || (aHandle >> 48))
@@ -319,7 +307,7 @@ void ScriptCallbacks::RequestStage(const ScriptCause& aCause, uint32_t aOrigin, 
     ScriptAction order{ScriptOp::Stage, view->local, aCause.line.character};
     order.stage = {aOrigin, aQuest, static_cast<uint16_t>(aStage)};
     const std::lock_guard lock(m_lock);
-    if (OwnsQuest(aOrigin) && !OwnsQuest(aQuest))
+    if (BodyQuest(aOrigin) && !BodyQuest(aQuest))
         m_pending.push_back(order);
 }
 

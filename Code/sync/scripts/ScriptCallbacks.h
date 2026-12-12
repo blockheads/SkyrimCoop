@@ -14,7 +14,7 @@ class ScriptCallbacks
 {
   public:
     SightCallbacks sight;
-    explicit ScriptCallbacks(ScriptView aView);
+    explicit ScriptCallbacks(ScriptView aView, std::vector<uint32_t> aLearned = {});
     [[nodiscard]] std::shared_ptr<const ScriptView> View() const;
     void Publish(ScriptView aView);
     void Changed()
@@ -42,7 +42,7 @@ class ScriptCallbacks
     void Dress(const NativePlan& aPlan);
     void RememberSeller(uintptr_t aStack, PlayerId aSeller);
     [[nodiscard]] uint32_t Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested);
-    void StartedQuest(uint32_t aQuest, bool aPersonal);
+    [[nodiscard]] PersonalScriptStatus PersonalStatus() const;
     [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
     [[nodiscard]] std::vector<uint32_t> BodyQuests() const;
     [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod);
@@ -71,13 +71,12 @@ class ScriptCallbacks
         PlayerId seller{};
     };
     [[nodiscard]] std::optional<ScriptCause> TakeTimer(uint64_t aHandle, UpdateEvent aEvent);
-    [[nodiscard]] bool OwnsQuest(uint64_t aHandle) const; // m_lock held
     std::map<uintptr_t, ScriptCause> m_queries;
     std::map<uintptr_t, StackState> m_stacks;
     std::map<uintptr_t, DelayedScript> m_jobs;
     std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
     ShapeChange m_shift;
-    std::set<uint32_t> m_bodyQuests;
+    const std::set<uint32_t> m_bodyQuests; // From local records only, fixed for the life of the world.
     std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;

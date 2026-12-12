@@ -70,7 +70,7 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     constexpr ActorLife local{SubjectId{2}, LifeId{6}}, remote{SubjectId{3}, LifeId{7}};
     constexpr uint32_t copy = 0xff123456;
     ScriptView view{world, host, host, {{host, local}, {guest, remote, ActorKey{world, remote, copy}}}};
-    ScriptCallbacks vm(view);
+    ScriptCallbacks vm(view, {55});
     const ScriptCause picked{world, {{}, {}, guest, remote}};
     ScriptInvocation script{vm.View(), picked};
     const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
@@ -117,10 +117,8 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     CHECK(dragon->only == PlayerId{});
     souls.amount = -1;
     CHECK_FALSE(script.Grant({copy}, souls));
-    vm.StartedQuest(55, true);
     CHECK_FALSE(script.Grant({.self = 0x14, .body = vm.BodyQuest(55)}, {Award::AddToFaction, 0xabc}));
-    vm.StartedQuest(55, false);
-    CHECK(script.Grant({.self = 0x14, .body = vm.BodyQuest(55)}, {Award::AddToFaction, 0xabc}));
+    CHECK(script.Grant({.self = 0x14, .body = vm.BodyQuest(56)}, {Award::AddToFaction, 0xabc}));
     script.cause.personal = true;
     CHECK_FALSE(script.Grant({0x14}, {Award::AddSpell, 77}));
     script.cause.personal = false;

@@ -97,10 +97,11 @@ bool ScriptMethod::Helper() const
            !Named(type, "ReferenceAlias") && !Named(type, "LocationAlias");
 }
 
-bool BodyRecord(std::string_view aEditorId)
+bool BodyRecord(ScriptQuest aQuest)
 {
-    return Named(aEditorId, "DLC1PlayerVampireQuest") || Named(aEditorId, "Survival_Main") ||
-           Named(aEditorId, "Survival_MainQuest") || Named(aEditorId, "Survival_Hunger") ||
-           Named(aEditorId, "Survival_Cold") || Named(aEditorId, "Survival_Exhaustion");
+    if (aQuest.journal)
+        return false;
+    // The lord transformation has stages and extra temporary aliases. It can already be running on load.
+    return (aQuest.playerOnly && !aQuest.staged) || Named(aQuest.editorId, "DLC1PlayerVampireQuest");
 }
 } // namespace Coop

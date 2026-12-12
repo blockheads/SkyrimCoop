@@ -37,11 +37,9 @@ bool SameTargets(const ScriptView& aPrevious, std::span<const ActorSource> aSour
 Scripts::Scripts(Session& aSession, PlayerId aHost, ActorLife aLocal, ScriptPort* apPort)
     : m_session(aSession), m_port(apPort),
       m_input(std::make_shared<ScriptCallbacks>(
-          ScriptView{aSession.World(), aSession.Local(), aHost, {{aSession.Local(), aLocal}}}))
+          ScriptView{aSession.World(), aSession.Local(), aHost, {{aSession.Local(), aLocal}}},
+          apPort ? apPort->PersonalQuests(BodyRecord) : std::vector<uint32_t>{}))
 {
-    if (m_port)
-        for (auto quest : m_port->PersonalQuests(BodyRecord))
-            m_input->StartedQuest(quest, true);
 }
 
 void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
