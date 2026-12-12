@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <inventory/rules/Objects.h>
 #include <inventory/rules/Take.h>
 using namespace Coop;
 
@@ -79,9 +80,11 @@ TEST_CASE("A hand remembers the last press even when it is empty", "[physics][re
     CHECK_FALSE(FreshPress(&player, {9}, press));
     CHECK_FALSE(FreshPress(nullptr, {}, press));
     CHECK(FreshPress(&player, {8}, press));
-    CHECK(RefuseGrab({}, &cup, nullptr) == Reason::Gone);
-    CHECK(RefuseGrab({8, SubjectId{3}}, &cup, &cup) == Reason::Held);
-    CHECK_FALSE(RefuseGrab({}, nullptr, &cup));
+    const Taker locked{player.body, true, true};
+    CHECK(FreshPress(&locked, {8}, press));
+    CHECK(RefuseGrab(locked, {}, &cup) == Reason::Ineligible);
+    CHECK(RefuseGrab(player, {8, SubjectId{3}}, &cup) == Reason::Held);
+    CHECK_FALSE(RefuseGrab(player, {}, nullptr));
     auto gone = cup;
     gone.present = false;
     CHECK_FALSE(ResolvePlaced(cup.object, &gone, cup));
@@ -101,4 +104,59 @@ TEST_CASE("Only the original life may finish correcting a leveled reference", "[
     CHECK(DecideRoll(id, roll, seen, roll.actor) == RollStep::Reject);
     seen.stack = roll.expected;
     CHECK(DecideRoll(id, roll, seen, roll.actor) == RollStep::Take);
+}
+
+TEST_CASE("A grant for an open hand returns its rest under the new action", "[physics]")
+{
+    const PlayerId here{8};
+    const SubjectId cup{12};
+    const LooseItem held{cup, ItemId{3}, true, Grip{here, ActionId{7}}};
+    ObjectWork pending;
+    pending.claim = Attempt{9, Pose{cup, {}, 1, 12}};
+    const auto grant = DecideObject(here, nullptr, held, &pending);
+    REQUIRE(grant);
+    CHECK(grant->action == ObjectAction::Confirm);
+    REQUIRE(grant->release);
+    CHECK(grant->release->action == held.grip->action);
+    CHECK(grant->release->x == 12);
+    auto gone = held;
+    gone.present = false;
+    CHECK_FALSE(DecideObject(here, &gone, held, &pending));
+}
+
+TEST_CASE("An unapproved tap never blocks saving, but an outstanding grip or credit does", "[items]")
+{
+    ObjectWork work{RollCorrection{}};
+    CHECK_FALSE(BlocksSave(work));
+    work.claim = Attempt{1};
+    CHECK(BlocksSave(work));
+    work = {CollectStack{}};
+    CHECK(BlocksSave(work));
+    work = {RemoveReference{}};
+    CHECK(BlocksSave(work));
+    work.waiting = true;
+    CHECK_FALSE(BlocksSave(work));
+}
+
+TEST_CASE("Only a grab grant can introduce a grip", "[physics]")
+{
+    LooseItem cup{SubjectId{12}, ItemId{3}, true};
+    CHECK(CanPlace(cup));
+    cup.grip = Grip{PlayerId{8}, ActionId{7}};
+    CHECK_FALSE(CanPlace(cup));
+}
+
+TEST_CASE("A correction cannot displace the cleanup for a refused hand", "[physics]")
+{
+    const SubjectId cup{12};
+    const NativeGrip hand{cup, 4};
+    const Unavailable correction{cup, Reason::DifferentStack, 0, RollCorrection{}};
+    const ObjectWork pending{RollCorrection{}, Attempt{3}, true};
+    CHECK_FALSE(AfterRefusal(nullptr, &pending, hand, {cup, Reason::Held, 1}));
+    const auto cleanup = AfterRefusal(nullptr, &pending, hand, {cup, Reason::Held, 3});
+    REQUIRE(cleanup);
+    REQUIRE(std::holds_alternative<ReleaseHand>(cleanup->step));
+    CHECK_FALSE(cleanup->waiting);
+    CHECK_FALSE(cleanup->claim);
+    CHECK_FALSE(AfterRefusal(nullptr, &*cleanup, hand, correction));
 }

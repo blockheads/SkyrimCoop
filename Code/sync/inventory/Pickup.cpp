@@ -62,7 +62,7 @@ void Inventory::OnTaken(const Taken& aTaken)
     const auto pose = current ? current->pose : Pose{aTaken.object};
     m_view.objects[aTaken.object] = {aTaken.object, aTaken.stack.item, false, {}, pose, aTaken.stack.count};
     m_objects[aTaken.object] = {receipt == Receipt::Collect ? ObjectStep{CollectStack{aTaken.stack}}
-                                                            : ObjectStep{Remove{}}};
+                                                            : ObjectStep{RemoveReference{}}};
 }
 
 FollowUp Inventory::Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen)

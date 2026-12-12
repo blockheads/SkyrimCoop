@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <core/Lookup.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Objects.h>
 #include <inventory/rules/Take.h>
 
 namespace Coop
@@ -9,17 +10,8 @@ void Inventory::Refused(const Unavailable& aRefusal)
 {
     m_view.refusal = aRefusal;
     const auto id = aRefusal.object;
-    if (const auto* known = Find(m_view.objects, id); known && !known->present)
-        return;
-    if (aRefusal.reason == Reason::DifferentStack && aRefusal.roll)
-        m_objects[id].step = *aRefusal.roll;
-    auto* work = Find(m_objects, id);
-    if (work && work->claim && RefusedPress(&*work->claim, aRefusal))
-    {
-        work->claim.reset();
-        if (m_hand && m_hand->object == id)
-            work->step = ReleaseHand{*m_hand};
-    }
+    if (auto next = AfterRefusal(Find(m_view.objects, id), Find(m_objects, id), m_hand, aRefusal))
+        m_objects[id] = std::move(*next);
 }
 
 bool Inventory::Collecting(ItemId aBase) const
@@ -64,7 +56,7 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
         return MatchRoll(aObject, *roll);
 
     auto* grips = m_port.Grips();
-    if ((std::holds_alternative<CollectStack>(aStep) || std::holds_alternative<Remove>(aStep)) && grips &&
+    if ((std::holds_alternative<CollectStack>(aStep) || std::holds_alternative<RemoveReference>(aStep)) && grips &&
         !grips->Free(aObject))
         return FollowUp::Next;
     const auto seen = m_port.Observe(aObject);
@@ -75,7 +67,7 @@ FollowUp Inventory::Present(SubjectId aObject, ObjectStep& aStep)
         if (result != FollowUp::Done)
             return result;
         // The grant retired the reference even if the original refused it. Only cleanup may run again.
-        aStep = Remove{};
+        aStep = RemoveReference{};
         return FollowUp::Next;
     }
 

@@ -464,17 +464,24 @@ TEST_CASE("A pickup and a host debit of the same item share one native baseline 
 TEST_CASE_METHOD(Party, "A changed or refused stack leaves the world once without manufacturing a new item",
                  "[items][stack][req:general/once:R1][req:general/same-on-every-game:R1]")
 {
-    const bool refused = GENERATE(true, false);
     Tap(guest);
     Receive();
     host.Update();
     REQUIRE(authority.Count(ben, mug) == 1);
-    if (refused)
+    SECTION("The original runs but refuses the pickup")
+    {
         away.refusePickup = true;
-    else
+    }
+    SECTION("The count changes after approval")
+    {
         ++away.stacks.at(cup).count;
+    }
+    SECTION("Skyrim still has a reference but no representable stack")
+    {
+        away.stacks.erase(cup);
+    }
     Settle();
-    CHECK(away.pickupAttempts == (refused ? 1 : 0));
+    CHECK(away.pickupAttempts == (away.refusePickup ? 1 : 0));
     CHECK_FALSE(away.objects.at(cup));
     CHECK_FALSE(home.objects.at(cup));
     CHECK(away.removals == 1);
@@ -507,4 +514,22 @@ TEST_CASE_METHOD(Party, "A pending leveled book follows its reference through un
     CHECK(authority.Count(ben, book.item) == (newLife ? 0 : 1));
     CHECK(home.objects.at(plate) == newLife);
     CHECK(away.objects.at(plate) == newLife);
+}
+
+TEST_CASE_METHOD(SaveGames, "An unloaded roll awaiting a new tap does not hold a host save open",
+                 "[items][stack][req:features/session:R3]")
+{
+    homeBag.leveled.insert(cup);
+    homeBag.stacks[cup] = {ItemId{71}, 1};
+    Tap(host);
+    homeBag.stacks[cup] = {mug, 1};
+    host.Update();
+    homeBag.objects.erase(cup);
+    Frame(3);
+    REQUIRE(host.Items().Status()->refusal);
+    REQUIRE(host.Items().Status()->refusal->roll);
+    REQUIRE(host.Save());
+    Frame(5);
+    CHECK(writer.saves == 1);
+    CHECK(homeBag.pickups.empty());
 }

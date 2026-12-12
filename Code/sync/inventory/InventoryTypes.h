@@ -60,13 +60,6 @@ struct Attempt
     uint64_t number{};
     std::optional<Pose> released;
 };
-enum class GripStep : uint8_t
-{
-    Keep,
-    Clear,
-    Confirm,
-    Release
-};
 enum class FollowUp : uint8_t
 {
     Done,

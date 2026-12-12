@@ -4,8 +4,6 @@
 
 namespace Coop
 {
-[[nodiscard]] GripStep ResolveGrip(PlayerId aHere, const LooseItem* apOld, const LooseItem& aItem,
-                                   const Attempt* apAttempt);
 enum class HandStep : uint8_t
 {
     Claim,
@@ -14,7 +12,6 @@ enum class HandStep : uint8_t
 };
 [[nodiscard]] HandStep DecideHand(PlayerId aHere, const LooseItem* apItem, bool aPending);
 [[nodiscard]] bool ConsumeFailedHold(bool aAttemptedBefore, bool aAttemptedNow, bool aPending, bool aPlaced);
-[[nodiscard]] bool RefusedPress(const Attempt* apAttempt, const Unavailable& aReason);
 [[nodiscard]] FollowUp AfterClear(ClearStep aAttempted, ClearStep aNext);
 [[nodiscard]] bool CanSeed(const Taker& aTaker, const Bag& aBag);
 [[nodiscard]] bool Eligible(const Taker* apPlayer, ActorLife aActor);
@@ -33,8 +30,7 @@ enum class RollStep : uint8_t
 [[nodiscard]] std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKnown,
                                                      std::optional<LooseItem> aSeen);
 [[nodiscard]] bool FreshPress(const Taker* apPlayer, const HostHand& aHand, const Grab& aGrab);
-[[nodiscard]] std::optional<Reason> RefuseGrab(const HostHand& aHand, const LooseItem* apKnown,
-                                               const LooseItem* apSeen);
+[[nodiscard]] std::optional<Reason> RefuseGrab(const Taker& aPlayer, const HostHand& aHand, const LooseItem* apKnown);
 [[nodiscard]] std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPosition,
                                              const std::optional<Pose>& aLast, uint64_t aElapsedMs = 0);
 [[nodiscard]] bool AcceptPose(const LooseItem* apItem, PlayerId aWriter, const Pose& aPose);

@@ -2,6 +2,7 @@
 #include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Objects.h>
 #include <inventory/rules/Take.h>
 
 namespace Coop
@@ -64,7 +65,7 @@ void HostInventory::SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker)
 
 void HostInventory::Place(LooseItem aItem)
 {
-    if (aItem.object == SubjectId{} || !aItem.item.WellFormed() || aItem.count <= 0)
+    if (!CanPlace(aItem))
         return;
     aItem.pose.object = aItem.object;
     if (m_objects.emplace(aItem.object, aItem).second)
@@ -116,14 +117,20 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
 
 void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal)
 {
+    const auto refuse = [&](Reason aReason) {
+        m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, aReason, aGrab.press}));
+    };
     auto* hand = Find(m_hands, aSender);
-    if (!hand || !FreshPress(Find(m_players, aSender), *hand, aGrab))
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, Reason::Ineligible, aGrab.press}));
+    const auto* player = Find(m_players, aSender);
+    if (!hand || !FreshPress(player, *hand, aGrab))
+        return refuse(Reason::Ineligible);
     hand->lastPress = aGrab.press;
     const auto* known = Find(m_objects, aGrab.object);
+    if (const auto reason = RefuseGrab(*player, *hand, known))
+        return refuse(*reason);
     auto item = ResolvePlaced(aGrab.object, known, aLocal.InspectLoose(aGrab.object));
-    if (const auto reason = RefuseGrab(*hand, known, item ? &*item : nullptr))
-        return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, *reason, aGrab.press}));
+    if (!item)
+        return refuse(Reason::Gone);
     item->grip = Grip{aSender, m_out.NewAction()};
     item->pose.action = item->grip->action;
     item->pose.tick = 0;

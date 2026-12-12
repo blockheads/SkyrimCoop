@@ -34,6 +34,7 @@ TEST_CASE("A pickup needs the same live list and room for the whole count", "[st
     CHECK(DecidePickup(approved, seen, INT32_MAX - 20) == PickupStep::Collect);
     CHECK(DecidePickup(approved, seen, INT32_MAX - 19) == PickupStep::Reject);
     CHECK(DecidePickup(approved, {}, 0) == PickupStep::Wait);
+    CHECK(DecidePickup(approved, {{}, true}, 0) == PickupStep::Reject);
     CHECK(DecidePickup(approved, {{}, false}, 0) == PickupStep::Reject);
     seen.stack->count = 19;
     CHECK(DecidePickup(approved, seen, 0) == PickupStep::Reject);

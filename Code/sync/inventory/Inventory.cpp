@@ -5,6 +5,7 @@
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Amounts.h>
+#include <inventory/rules/Objects.h>
 #include <inventory/rules/Take.h>
 #include <utility>
 
@@ -38,6 +39,14 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
     if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice))
     {
         m_actor = *body;
+        for (auto& [id, work] : m_objects)
+        {
+            if (const auto actor = PendingTap(work.step); actor && *actor != m_actor)
+            {
+                work.step = {};
+                work.waiting = false;
+            }
+        }
         return;
     }
     if (const auto* offer = MessageAs<NotifyStock>(aNotice))

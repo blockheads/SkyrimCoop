@@ -3,9 +3,9 @@
 #include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <inventory/InventoryPort.h>
+#include <inventory/ObjectTypes.h>
 #include <memory>
 #include <set>
-#include <variant>
 
 struct NotifyMessage;
 namespace Coop
@@ -61,30 +61,6 @@ class Inventory
     void OnTaken(const Taken& aTaken);
     FollowUp Collect(SubjectId aObject, const Quantity& aStack, const LocalObject& aSeen);
     void ReadBack(ItemId aBase);
-    // A grab may be in flight when a tap arrives. Its answer belongs to that press alone.
-    struct AwaitReference
-    {
-        ActorLife actor;
-    };
-    struct ReleaseHand
-    {
-        NativeGrip press;
-    };
-    struct Remove
-    {
-    };
-    struct CollectStack
-    {
-        Quantity stack;
-    };
-    using ObjectStep = std::variant<std::monostate, AwaitReference, RollCorrection, ReleaseHand, Remove, CollectStack>;
-    struct ObjectWork
-    {
-        ObjectStep step;
-        std::optional<Attempt> claim;
-        bool waiting{};
-        Placement placement{};
-    };
     void PresentObjects();
     FollowUp Present(SubjectId aObject, ObjectStep& aStep);
     void Refused(const Unavailable& aRefusal);

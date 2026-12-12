@@ -5,6 +5,7 @@
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Amounts.h>
+#include <inventory/rules/Objects.h>
 
 namespace Coop
 {
@@ -58,14 +59,7 @@ void Inventory::InstallBag(GameLoop aLoop, const Bag& aSelected, const Bag& aLoa
 
 bool Inventory::Settled(GameLoop) const
 {
-    // Motion and unresolved input don't change the character's bag or hold up a joining player.
-    const bool pending = std::ranges::any_of(m_objects, [](const auto& aRow) {
-        const auto& work = aRow.second;
-        if (work.waiting && std::holds_alternative<Remove>(work.step))
-            return false; // An absent reference in another cell can be retired when its cell loads.
-        return work.claim || (!std::holds_alternative<std::monostate>(work.step) &&
-                              !std::holds_alternative<AwaitReference>(work.step));
-    });
+    const bool pending = std::ranges::any_of(m_objects, [](const auto& aRow) { return BlocksSave(aRow.second); });
     return !pending && m_readbacks.empty() && m_changed.empty() && m_adjustments.empty();
 }
 

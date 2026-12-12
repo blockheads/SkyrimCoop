@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <core/Session.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Objects.h>
 #include <inventory/rules/Take.h>
 #include <utility>
 
@@ -68,40 +69,28 @@ void Inventory::LetGo(const Pose& aRest)
 void Inventory::OnObject(const LooseItem& aItem)
 {
     const auto id = aItem.object;
-    const auto* previous = Find(m_view.objects, id);
-    if ((previous && !previous->present) || !aItem.pose.WellFormed() || (aItem.pose.tick && aItem.pose.object != id))
-        return;
-
     auto* work = Find(m_objects, id);
-    const auto* claim = work && work->claim ? &*work->claim : nullptr;
-    const auto step = ResolveGrip(m_view.player, previous, aItem, claim);
-    const bool local = aItem.grip ? aItem.grip->writer == m_view.player
-                                  : previous && previous->grip && previous->grip->writer == m_view.player;
+    const auto update = DecideObject(m_view.player, Find(m_view.objects, id), aItem, work);
+    if (!update)
+        return;
     m_view.objects[id] = aItem;
-    if (!aItem.present)
+    switch (update->action)
     {
-        m_objects[id] = {Remove{}};
+    case ObjectAction::Keep:
         return;
-    }
-    if (aItem.pose.tick && !local)
+    case ObjectAction::Remove:
+        m_objects[id] = {RemoveReference{}};
+        return;
+    case ObjectAction::Place:
         m_objects[id].placement = Placement::Pending;
-    switch (step)
-    {
-    case GripStep::Keep:
         return;
-    case GripStep::Clear:
+    case ObjectAction::ClearHand:
         if (m_hand && m_hand->object == id)
             m_objects[id].step = ReleaseHand{*m_hand};
         break;
-    case GripStep::Release: {
-        if (!claim || !claim->released || !aItem.grip)
-            break;
-        auto rest = *claim->released;
-        rest.action = aItem.grip->action;
-        LetGo(rest);
-        break;
-    }
-    case GripStep::Confirm:
+    case ObjectAction::Confirm:
+        if (update->release)
+            LetGo(*update->release);
         break;
     }
     if (work)

@@ -3,17 +3,6 @@
 
 namespace Coop
 {
-GripStep ResolveGrip(PlayerId aHere, const LooseItem* apOld, const LooseItem& aItem, const Attempt* apAttempt)
-{
-    if (!aItem.present)
-        return GripStep::Clear;
-    if (aItem.grip && aItem.grip->writer == aHere)
-        return apAttempt && apAttempt->released ? GripStep::Release : GripStep::Confirm;
-    if (apOld && apOld->grip && apOld->grip->writer == aHere && !apAttempt)
-        return GripStep::Clear;
-    return GripStep::Keep;
-}
-
 HandStep DecideHand(PlayerId aHere, const LooseItem* apItem, bool aPending)
 {
     if (apItem && (!apItem->present || (apItem->grip && apItem->grip->writer != aHere)))
@@ -27,11 +16,6 @@ bool ConsumeFailedHold(bool aAttemptedBefore, bool aAttemptedNow, bool aPending,
 {
     // Skyrim tries a hold once. Its pending activation would otherwise run on release if the grab failed.
     return !aAttemptedBefore && aAttemptedNow && aPending && aPlaced;
-}
-
-bool RefusedPress(const Attempt* apAttempt, const Unavailable& aReason)
-{
-    return apAttempt && apAttempt->number == aReason.press;
 }
 
 FollowUp AfterClear(ClearStep aAttempted, ClearStep aNext)
@@ -110,12 +94,15 @@ std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKno
 
 bool FreshPress(const Taker* apPlayer, const HostHand& aHand, const Grab& aGrab)
 {
-    return Eligible(apPlayer, aGrab.actor) && aGrab.object != SubjectId{} && aGrab.press > aHand.lastPress;
+    // A refused press is still consumed. Another life cannot advance this hand's counter.
+    return apPlayer && apPlayer->body == aGrab.actor && aGrab.object != SubjectId{} && aGrab.press > aHand.lastPress;
 }
 
-std::optional<Reason> RefuseGrab(const HostHand& aHand, const LooseItem* apKnown, const LooseItem* apSeen)
+std::optional<Reason> RefuseGrab(const Taker& aPlayer, const HostHand& aHand, const LooseItem* apKnown)
 {
-    if (!apSeen)
+    if (!aPlayer.alive || aPlayer.controlsLocked)
+        return Reason::Ineligible;
+    if (apKnown && !apKnown->present)
         return Reason::Gone;
     if ((apKnown && apKnown->grip) || aHand.holding != SubjectId{})
         return Reason::Held;
@@ -179,10 +166,10 @@ Receipt DecideReceipt(PlayerId aHere, const LooseItem* apKnown, const Taken& aTa
 PickupStep DecidePickup(const Quantity& aStack, const LocalObject& aSeen, int32_t aHeld)
 {
     // 40533 itself accepts a deleted reference. A different live list cannot satisfy this grant either.
-    if (aSeen.inWorld == false || (aSeen.stack && *aSeen.stack != aStack) || aStack.count <= 0)
-        return PickupStep::Reject;
-    if (!aSeen.inWorld || !aSeen.stack)
+    if (!aSeen.inWorld)
         return PickupStep::Wait;
+    if (!*aSeen.inWorld || aSeen.stack != aStack || aStack.count <= 0)
+        return PickupStep::Reject;
     if (aHeld < 0 || aHeld > INT32_MAX - aStack.count)
         return PickupStep::Reject;
     return PickupStep::Collect;

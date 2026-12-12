@@ -380,3 +380,60 @@ TEST_CASE_METHOD(Party, "Releasing a blocked hand cannot turn the same hold into
     CHECK(away.pickups.empty());
     CHECK(authority.Count(ben, mug) == 0);
 }
+
+TEST_CASE_METHOD(Party, "Unlocking controls cannot revive a refused grab", "[physics][req:general/once:R1]")
+{
+    host.SetPlayer(ben, {second, true, true});
+    REQUIRE(Hold(guest, away));
+    auto sent = guest.Outgoing();
+    REQUIRE(sent.size() == 1);
+    host.Bind(ben).Receive(sent.front().bytes);
+    Settle();
+    REQUIRE_FALSE(away.held);
+    host.SetPlayer(ben, {second});
+    host.Bind(ben).Receive(sent.front().bytes);
+    Settle();
+    CHECK_FALSE(host.Items().Status()->objects.at(cup).grip);
+    REQUIRE(Hold(guest, away));
+    Settle();
+    CHECK(away.held == cup);
+}
+
+TEST_CASE_METHOD(Party, "A placed record cannot grant a hand without a press", "[physics][req:features/physics:R2]")
+{
+    authority.Place({plate, mug, true, Grip{cy, ActionId{3}}});
+    Settle();
+    CHECK_FALSE(guest.Items().Status()->objects.contains(plate));
+}
+
+TEST_CASE_METHOD(Party, "A refused hand takes priority over a leveled correction in either order",
+                 "[physics][req:features/physics:R2][req:features/items:E1]")
+{
+    away.stacks[cup] = {ItemId{71}, 1};
+    away.leveled.insert(cup);
+    SECTION("A correction already waiting for its cell cannot delay hand cleanup")
+    {
+        Tap(guest);
+        away.objects.erase(cup);
+        Settle();
+        REQUIRE(guest.Items().Status()->refusal);
+        REQUIRE(guest.Items().Status()->refusal->roll);
+        away.objects[cup] = true;
+        host.SetPlayer(ben, {second, true, true});
+        REQUIRE(Hold(guest, away));
+    }
+    SECTION("A correction arrives in the same batch after a hand refusal")
+    {
+        host.SetPlayer(ben, {second, true, true});
+        REQUIRE(Hold(guest, away));
+        Receive();
+        host.Update();
+        host.SetPlayer(ben, {second});
+        Tap(guest);
+    }
+    Settle();
+    CHECK_FALSE(away.held);
+    CHECK(away.releases == 1);
+    CHECK(away.pickups.empty());
+    CHECK(authority.Count(ben, mug) == 0);
+}
