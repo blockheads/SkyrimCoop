@@ -317,7 +317,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         return;
     if (!m_session.AcceptingInput())
         return m_pPort->Present({});
-    std::vector<BodyId> ids;
+    std::vector<BodyId> ids, sleeping;
     const bool poll = aNow >= m_poll;
     if (!apHost && (poll || m_newSetting))
     {
@@ -335,13 +335,15 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     for (const auto& [id, play] : m_playing)
         if (!play.settled || poll)
             ids.push_back(id);
+        else if (play.track.latest.phase == BodyPhase::Dead)
+            sleeping.push_back(id);
     for (const auto& [id, watch] : m_watch)
         if (!m_playing.contains(id))
             ids.push_back(id);
     for (const auto& [id, grip] : m_items)
         if (grip.writer != PlayerId{})
             ids.push_back({id});
-    const auto scene = m_pPort->Read(aActors, aSources, ids);
+    const auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
     if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings);
     std::vector<BodyCommand> commands;

@@ -33,6 +33,7 @@ struct hkbRagdollDriver
     bool allBonesKeyframed;            // CB
 };
 
+[[nodiscard]] hkpRigidBody* FirstRagdollBody(const TESObjectREFR& acActor) noexcept;
 [[nodiscard]] std::vector<bhkWorldObject*> RagdollBodiesOf(const TESObjectREFR& acActor) noexcept;
 // Its 3D's other bodies, those not its ragdoll's: what its hands hold (a dead player keeps its weapon, death-drops.md).
 // They share its ragdoll's collision group, so the engine never lets them meet its bones.

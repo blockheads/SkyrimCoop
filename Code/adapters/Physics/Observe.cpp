@@ -31,6 +31,16 @@ TESObjectREFR* Loose(SubjectId aObject)
     return form && form->formType == FormType::Reference ? static_cast<TESObjectREFR*>(form) : nullptr;
 }
 
+bool RagdollAwake(const Actor& aActor)
+{
+    const auto* first = FirstRagdollBody(aActor);
+    auto* world = first ? WorldOf(*first) : nullptr;
+    if (!world)
+        return false;
+    const BSReadLockGuard lock(world->worldLock);
+    return first->IsActive();
+}
+
 bool ReadPart(const bhkWorldObject* apPart, BodyRead& aRead)
 {
     const auto* body = apPart ? apPart->referencedObject : nullptr;
@@ -147,7 +157,7 @@ bool Simulation::SetMotion(const BodySetting& aSetting)
 }
 
 BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> aSources,
-                            std::span<const BodyId> aWatch)
+                            std::span<const BodyId> aWatch, std::span<const BodyId> aSleeping)
 {
     BodyScene scene;
     m_scene.clear();
@@ -190,6 +200,8 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         const auto state = apActor->actorState.GetKnockState();
         const bool dead = apActor->IsDead();
         if ((!dead && !state && !watch.contains(id)) || apActor->IsInKillMove() || !apActor->currentProcess)
+            return;
+        if (dead && apActor->formID != held && std::ranges::binary_search(aSleeping, id) && !RagdollAwake(*apActor))
             return;
         const auto phase = dead ? BodyPhase::Dead : !state ? BodyPhase::Standing :
                            state <= 4 ? BodyPhase::Down : BodyPhase::Rising;

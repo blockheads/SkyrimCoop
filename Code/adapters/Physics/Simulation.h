@@ -22,7 +22,7 @@ class Simulation final : public BodyPort
     }
     [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override;
     [[nodiscard]] BodyScene Read(const CopyView& aView, std::span<const ActorSource> aSources,
-                                 std::span<const BodyId> aWatch) override;
+                                 std::span<const BodyId> aWatch, std::span<const BodyId> aSleeping) override;
     void Present(std::span<const BodyCommand> aCommands) override;
     uint64_t ModelOf(SubjectId aId) const override;
     bool SetMotion(const BodySetting& aSetting) override;

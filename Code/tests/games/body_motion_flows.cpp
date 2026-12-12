@@ -192,6 +192,28 @@ TEST_CASE_METHOD(BodyGames, "A carrier can throw a sleeping item and a new picku
     CHECK_FALSE(host.Physics().Current(bucket));
 }
 
+TEST_CASE_METHOD(BodyGames, "A sleeping corpse gets a periodic pose check and wakes on the first active frame",
+                 "[physics][corpse-rest][req:features/physics:R1]")
+{
+    Fall(true);
+    Frame(55);
+    REQUIRE(home.Track(fallen).resting);
+    REQUIRE_FALSE(home.native.At(fallen).awake);
+    REQUIRE_FALSE(away.native.At(fallen).awake);
+    const auto local = home.native.reads[fallen];
+    const auto remote = away.native.reads[fallen];
+    Frame(62);
+    CHECK(home.native.reads[fallen] - local == 2);
+    CHECK(away.native.reads[fallen] - remote == 2);
+    const auto before = home.native.reads[fallen];
+    home.native.Move(fallen, 180);
+    Frame();
+    CHECK(home.native.reads[fallen] == before + 1);
+    Frame(4);
+    CHECK_FALSE(away.Track(fallen).resting);
+    CHECK(away.Track(fallen).latest.parts.front().position.x == 180);
+}
+
 TEST_CASE_METHOD(BodyGames, "A corpse settles as one group and a guest drags it through a second fall",
                  "[physics][corpse-rest][corpse-drag][req:features/physics:E11]")
 {

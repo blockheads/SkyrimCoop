@@ -11,6 +11,7 @@ struct FakeBodies final : BodyPort
 {
     BodyScene scene;
     std::vector<BodyCommand> writes;
+    std::map<BodyId, int> reads;
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded;
     bool neighborMoving{};
@@ -48,15 +49,21 @@ struct FakeBodies final : BodyPort
             return scene.reads.at(id);
         return {};
     }
-    BodyScene Read(const CopyView&, std::span<const ActorSource>, std::span<const BodyId> aWatch) override
+    BodyScene Read(const CopyView&, std::span<const ActorSource>, std::span<const BodyId> aWatch,
+                   std::span<const BodyId> aSleeping) override
     {
         BodyScene result;
         result.settings.swap(scene.settings);
         for (auto& [id, read] : scene.reads)
         {
-            if (!unloaded.contains(id) && (id.life != LifeId{} || read.touched || read.changed || read.held ||
-                                           std::ranges::find(aWatch, id) != aWatch.end()))
+            const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
+                                std::ranges::binary_search(aSleeping, id);
+            if (!asleep && !unloaded.contains(id) && (id.life != LifeId{} || read.touched || read.changed ||
+                                                      read.held || std::ranges::find(aWatch, id) != aWatch.end()))
+            {
+                ++reads[id];
                 result.reads.emplace(id, read);
+            }
             read.touched = read.changed = read.placed = false;
         }
         return result;
