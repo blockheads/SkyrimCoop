@@ -132,6 +132,9 @@ Json ChangeLock(TESObjectREFR& aRef, const Json& aRequest)
     lock->SetLock(locked);
     ENGINE_FUNCTION(changed, 19512);
     changed(&aRef);
+    const auto* actual = aRef.GetLock();
+    if ((actual && actual->IsLocked()) != locked || (actual ? actual->lockLevel : 0u) != *level)
+        return Error("lock change did not take effect");
     return {{"ok", true}};
 }
 
@@ -142,7 +145,8 @@ Json Open(TESObjectREFR& aRef, const Json& aRequest)
     if (!aRef.SetOpenState(open, snap))
     {
         const auto state = aRef.GetOpenState();
-        if (state != (open ? TESObjectREFR::kOpen : TESObjectREFR::kClosed))
+        const bool moving = state == (open ? TESObjectREFR::kOpening : TESObjectREFR::kClosing);
+        if (state != (open ? TESObjectREFR::kOpen : TESObjectREFR::kClosed) && (snap || !moving))
             return Error("could not set open state");
     }
     return {{"ok", true}};

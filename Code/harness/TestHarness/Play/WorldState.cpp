@@ -251,10 +251,18 @@ Json WorldState(const Json& aRequest)
     }
     snapshot.details = aRequest.value("details", false);
     if (snapshot.details)
-        snapshot.visuals = Playing();
+    {
+        auto* lists = ProcessLists::Get();
+        if (!lists)
+            return Error("reference effects unavailable");
+        snapshot.visuals = Playing(*lists);
+    }
+    const auto cells = world->AttachedCells();
+    if (cells.empty())
+        return Error("no attached cells");
     Json reply{{"ok", true}, {"references", Json::array()}};
     auto& rows = reply["references"];
-    for (auto* cell : world->AttachedCells())
+    for (auto* cell : cells)
         for (auto* ref : cell->GetReferences())
             if (ref->baseForm && (ids.empty() || ids.contains(ref->formID)))
                 rows.push_back(snapshot.Read(*ref, cell->formID));

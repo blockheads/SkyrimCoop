@@ -63,14 +63,13 @@ uint32_t Form(uint32_t aHandle)
 }
 } // namespace
 
-Visuals Playing()
+Visuals Playing(ProcessLists& aLists)
 {
     // One walk for the whole grid, without allocating a reference handle for every static.
     Visuals result;
-    if (auto* lists = ProcessLists::Get())
-        for (const auto& row : Read(*lists, 0))
-            if (const auto target = Form(row.target); target && row.form)
-                result[target].insert(row.form);
+    for (const auto& row : Read(aLists, 0))
+        if (const auto target = Form(row.target); target && row.form)
+            result[target].insert(row.form);
     return result;
 }
 
