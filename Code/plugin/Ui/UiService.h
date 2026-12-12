@@ -11,6 +11,11 @@
 #include <vector>
 #include <windows.h>
 
+namespace Rml
+{
+class Context;
+}
+
 struct IDXGISwapChain; // NOLINT(cppcoreguidelines-virtual-class-destructor): a COM interface, as Windows declares it
 
 // One UI per plugin. Stop input and drawing before destroying it.
@@ -19,6 +24,12 @@ struct UiService
     UiService() noexcept;
     ~UiService() noexcept;
     NO_COPY_MOVE(UiService);
+
+#if COOP_TEST_HARNESS
+    // Only the render thread may inspect the live document after layout.
+    using LayoutObserver = void (*)(Rml::Context&);
+    static inline std::atomic<LayoutObserver> observer{};
+#endif
 
     // Serial plugin update. Publish replaces the entire view. Drain takes each intent once.
     void Publish(Ui::Snapshot aView);

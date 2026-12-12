@@ -38,6 +38,9 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/MountStatus.h>
+#include <TestHarness/Play/BodyFixture.h>
+#include <TestHarness/Play/ControlFixture.h>
+#include <Ui/UiService.h>
 #include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/QuestFixtures.h>
 #include <TestHarness/Play/QuestStatus.h>
@@ -468,6 +471,8 @@ Json Command(const Json& aRequest)
         request();
         return {{"ok", true}, {"reload", ReloadStatus()}};
     }
+    if (auto reply = ControlFixture(command, aRequest))
+        return std::move(*reply);
     if (auto menu = MenuCommand(command, aRequest))
         return std::move(*menu);
     if (!Coop::Runtime::Ready())
@@ -579,6 +584,8 @@ Json Command(const Json& aRequest)
         return DeathStatus();
     if (auto reply = QuestFixture(command, aRequest))
         return std::move(*reply);
+    if (auto reply = BodyFixture(command, aRequest))
+        return std::move(*reply);
     if (command == "quest_status")
         return QuestStatus(aRequest);
     if (command == "pair_status")
@@ -636,6 +643,7 @@ void Configure(const std::filesystem::path& acPluginDirectory, void (*apAddUITas
 {
     s_files.Configure(acPluginDirectory);
     ConsoleOutput::Connect();
+    UiService::observer.store(&ObserveControlUi);
     Hooks::SetHudObserver(&HudMessages::Shown);
     EngineCalls::SetUITaskQueue(apAddUITask);
     Hooks::SetHandoff(&CoopReload::HandOff, &CoopReload::TakeHandoff);
@@ -660,6 +668,8 @@ void Poll()
         s_session.state = "disconnected";
     }
     PollPairStatus();
+    PollControls();
+    PollBodyFixture(Play::CurrentMotion());
     s_gait.Poll();
     ObserveDialogue();
     EngineCalls::EndConsolePauses();
@@ -685,6 +695,9 @@ bool Shutdown()
 {
     StopQuestStatus();
     StopPairStatus();
+    UiService::observer.store(nullptr);
+    StopControls();
+    StopBodyFixture();
     if (!Play::Finish())
         return false;
     s_commands.Stop();

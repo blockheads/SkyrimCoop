@@ -17,6 +17,7 @@ struct SessionRequest;
 }
 namespace Coop
 {
+class Motion;
 struct Conversation;
 struct InventoryView;
 struct CopyView;
@@ -26,6 +27,7 @@ struct LandingCounts;
 namespace LocalPlay
 {
 [[nodiscard]] bool Active();
+[[nodiscard]] const Motion* CurrentMotion();
 void BetweenFrames();
 
 // Only creation can start from the main menu. Ordinary joins import the current character.

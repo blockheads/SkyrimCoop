@@ -330,6 +330,10 @@ void UiService::Documents::Render(const Ui::Snapshot& acShown, Rml::Vector2i aSi
     UpdateJoin(acShown, cInput.actions);
     UpdateDeath(acShown.content.death);
     m_pContext->Update();
+#if COOP_TEST_HARNESS
+    if (const auto observe = UiService::observer.load())
+        observe(*m_pContext);
+#endif
 
     m_pRenderer->BeginFrame(aSize.x, aSize.y);
     m_pContext->Render();

@@ -200,6 +200,12 @@ void Disconnect()
         s_play->Leave();
 }
 
+const Motion* CurrentMotion()
+{
+    auto* game = s_session ? s_session->Playing() : nullptr;
+    return game ? &game->Movement() : nullptr;
+}
+
 void BetweenFrames()
 {
     if (!s_play)
