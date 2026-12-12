@@ -47,6 +47,8 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   The current [script dispatch path](../../re/systems/rewrite-scripts.md) lets a guest receive a plugin's
   event, a load event and a personal timer on an alias. An engine event on a quest alias alone cannot identify a
   personal quest. Guest scripts relying on such an alias for item, equip or location changes can miss those events.
+  A character carries at most 16 bound personal quests and 64 scalar fields per quest. If an update changes the
+  field set or a field's type, that quest keeps the destination game's values and timers. Other quests still load.
 - **R10. Whether it is hidden.** Each player is detected, or not, on its own; [stealth](../features/stealth.md) R1
   says by what.
 

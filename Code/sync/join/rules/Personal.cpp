@@ -120,6 +120,30 @@ std::optional<uint32_t> LoadField(const ScriptField& aSaved, const ScriptField& 
     return std::bit_cast<uint32_t>(local);
 }
 
+bool StoreQuest(QuestStates& aStates, uint32_t aId, PersonalQuest aQuest)
+{
+    if (aStates.size() >= kMaxPersonalQuests)
+        return false;
+    const auto [it, added] = aStates.try_emplace(aId, std::move(aQuest));
+    if (!added)
+        return false;
+    if (ValidQuest(*it))
+        return true;
+    aStates.erase(it);
+    return false;
+}
+
+uint32_t UnmatchedRows(const PersonalQuest& aSaved, const PersonalQuest& aHere)
+{
+    uint32_t missing{};
+    for (const auto& saved : aSaved.fields)
+        if (std::ranges::none_of(aHere.fields, [&](const auto& here) {
+                return SameSlot(saved, here) && saved.kind == here.kind;
+            }))
+            ++missing;
+    return missing;
+}
+
 std::optional<std::vector<uint32_t>> LoadFields(const PersonalQuest& aSaved, const PersonalQuest& aHere, float aDay)
 {
     if (aSaved.fields.size() != aHere.fields.size() || aHere.fields.size() > kMaxScriptFields)

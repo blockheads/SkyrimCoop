@@ -298,3 +298,35 @@ TEST_CASE("A practice report includes only changed skill experience",
     CHECK_FALSE(ValidPractice({{2, -1}}));
     CHECK_FALSE(ValidPractice({{4, std::numeric_limits<float>::infinity()}}));
 }
+
+TEST_CASE("Personal script changes wait for a full checkpoint and travel with an unrelated full report",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    const auto previous = Player();
+    auto seen = previous;
+    auto& quest = seen.sheet->personal.scripts[100];
+    quest.fields.push_back({"needs", "stage", FieldKind::Integer, 2});
+    quest.clocksKnown = true;
+    quest.game = {74, true};
+    const auto plan = [&](ProgressBoundary boundary, bool host = false) {
+        return DecideProgress(previous, *previous.sheet, seen, host, ProgressFile::Saved, boundary);
+    };
+    const auto playing = plan(ProgressBoundary::Playing);
+    REQUIRE(playing);
+    CHECK_FALSE(playing->report);
+    CHECK_FALSE(playing->store);
+    const auto exiting = plan(ProgressBoundary::Exit);
+    REQUIRE(exiting);
+    CHECK(exiting->report);
+    CHECK(exiting->store);
+    const auto save = plan(ProgressBoundary::Save, true);
+    REQUIRE(save);
+    CHECK(save->report);
+    CHECK_FALSE(save->store);
+
+    ++seen.sheet->level;
+    const auto changed = plan(ProgressBoundary::Playing);
+    REQUIRE(changed);
+    CHECK(changed->report);
+    CHECK(changed->store);
+}

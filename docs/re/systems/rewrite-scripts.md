@@ -228,3 +228,39 @@ properties used by PlayerWerewolfChangeScript 127/402 and DLC1PlayerVampireChang
 A mod's own beast form and resuming a transformation in progress across worlds remain
 unproven. The `personal-scripts` scenario checks the guest's disease, return, hunger and
 cure using AbVampire01 (2E1C3) and AbVampire02 (ED099). It has not been run in this lane.
+
+### How much state travels
+
+`PersonalScriptStatus().capture` describes the last native read. `candidates` counts distinct
+quest IDs. `quests` and `rows` count carried quests and fields. `omittedQuests` counts bound
+quests skipped, including `overflowQuests` probed after the sixteenth accepted quest. The
+probe stops at the first binding and says nothing about that quest's fields. A stopped quest
+with no bound script uses no slot. The two base-game transformation quests are tried first,
+then the discovered IDs in the order supplied by the game. Invalid records consume no slot.
+An unreadable timer alone does not discard the fields.
+
+`restore` describes the last installation attempt, including an empty one. `unrestoredQuests`
+and `unrestoredRows` count whole rejected quests and all their saved fields. `unmatchedRows`
+counts saved fields whose script, name or kind was absent in a fully read destination layout.
+A busy binding proves no mismatch. One additional destination field can prevent the whole
+quest from loading even with zero unmatched saved fields. These two observations can come from
+different characters across a load. Only `skippedState` accumulates across reads and restores.
+
+A carried `Choice.selection` includes the sheet. A catalogue and a selection from the host's
+own records carry no sheet. The selected guest's co-save travels in the `NotifySaveChunk`
+image. Every full `RequestCharacterSheet` includes script rows, including a report due to
+another change or a reward checkpoint. During play, a row or timer change alone triggers no
+report. `RequestSkillPractice` carries only changed skill experience. A voluntary exit compares
+the full sheet and can flush a report and a local portable record. The host saves its last
+accepted guest sheet. A host save does not request a fresh read on the guest.
+
+The Steam 1.7.104 Survival ESL's QUST VMAD scripts and their PEX variable tables (including
+Survival_NeedBase, excluding arrays, aliases and object properties) give 17 Hunger fields,
+53 Cold, 2 PlayerInfo, 7 Conditions, 0 Main and 16 Exhaustion. The five quest IDs and 95 rows
+add **4,357 bytes** to the minimal sheet in the UnitTests Survival fixture (424 to 4,781
+bytes). This is an offline wire calculation using the actual name lengths, one-byte ticks,
+five-byte values for 27 nonzero floats and four negative integers, and one-byte values for
+the rest. Live fields and timers vary. The fixture has a three-byte placeholder base and no
+other scripts. It does not measure a player save. For a live comparison use
+`Wire::ToBytes(sheet).size()` on the completed character command's sheet, then clear
+`personal.scripts` on a private copy and repeat. No extra encoding runs on a frame or a VM call.

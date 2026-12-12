@@ -12,8 +12,10 @@ namespace Coop::Runtime
 {
 namespace
 {
-constexpr Native::PersonalChecks kChecks{PersonalQuestIds,    Personal::Timer,    Personal::StoreField, Personal::LoadFields,
-                                         Personal::Running, Personal::CanCarry, Personal::FinishCast, Personal::Resume};
+constexpr Native::PersonalChecks kChecks{PersonalQuestIds,       Personal::Timer,         Personal::StoreField,
+                                         Personal::StoreQuest,   Personal::UnmatchedRows, Personal::LoadFields,
+                                         Personal::Running,      Personal::CanCarry,      Personal::FinishCast,
+                                         Personal::Resume};
 } // namespace
 
 std::optional<PersonalState> PlayerState::ReadPersonal()

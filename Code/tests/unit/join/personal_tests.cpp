@@ -5,6 +5,7 @@
 #include <join/rules/Sheet.h>
 #include <limits>
 #include <string>
+#include <utility>
 
 using namespace Coop;
 using namespace std::string_literals;
@@ -344,4 +345,95 @@ TEST_CASE("An unportable personal script leaves the rest of a character availabl
     CHECK(carried->training == 3);
     REQUIRE(carried->scripts.size() == 1);
     CHECK(carried->scripts.at(100) == seen.scripts.at(100));
+}
+
+TEST_CASE("A bad quest cannot consume the last slot or evict an earlier personal quest",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    PersonalState player;
+    for (uint32_t i = 1; i < kMaxPersonalQuests; ++i)
+        REQUIRE(Personal::StoreQuest(player.scripts, 0xfe000000 + i, {}));
+    PersonalQuest broken;
+    broken.real = {0, true};
+    CHECK_FALSE(Personal::StoreQuest(player.scripts, 100, broken));
+    CHECK_FALSE(Personal::StoreQuest(player.scripts, 0xfe000001, {}));
+
+    PersonalQuest full;
+    for (uint32_t i = 0; i < kMaxScriptFields; ++i)
+        full.fields.push_back({"needs", std::to_string(i), FieldKind::Integer, i});
+    REQUIRE(Personal::StoreQuest(player.scripts, 101, full));
+    CHECK_FALSE(Personal::StoreQuest(player.scripts, 1, {}));
+    REQUIRE(player.scripts.size() == kMaxPersonalQuests);
+    const auto carried = Personal::Capture(player);
+    REQUIRE(carried);
+    CHECK(carried->scripts == player.scripts);
+    PersonalState received;
+    REQUIRE(Wire::FromBytes(Wire::ToBytes(*carried), received));
+    CHECK(received.scripts == player.scripts);
+
+    // The independent capture guard trims synthetic input too. The wire refuses an oversized sender.
+    player.scripts[0xfe00ffff] = {};
+    CHECK_FALSE(Wire::FromBytes(Wire::ToBytes(player), received));
+    CHECK(Personal::Capture(player) == carried);
+}
+
+TEST_CASE("A changed script layout distinguishes unmatched fields from the other rows lost with the quest",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    PersonalQuest saved;
+    saved.fields = {{"effect", "stage", FieldKind::Integer, 1}, {"timer", "stage", FieldKind::Boolean, 1}};
+    auto here = saved;
+    here.fields[1].bits = 0;
+    std::swap(here.fields[0], here.fields[1]);
+    CHECK(Personal::UnmatchedRows(saved, here) == 0);
+    REQUIRE(Personal::LoadFields(saved, here, 1.f));
+    here.fields.push_back({"new", "added", FieldKind::Boolean, 0});
+    CHECK(Personal::UnmatchedRows(saved, here) == 0);
+    CHECK_FALSE(Personal::LoadFields(saved, here, 1.f));
+    here.fields[0].kind = FieldKind::Integer;
+    CHECK(Personal::UnmatchedRows(saved, here) == 1);
+    here.fields[1].script = "other";
+    CHECK(Personal::UnmatchedRows(saved, here) == 2);
+    CHECK_FALSE(Personal::LoadFields(saved, here, 1.f));
+}
+
+TEST_CASE("Five Survival quests with the shipped scalar field counts fit a portable sheet",
+          "[join][scripts][req:party/each-players-own:R9]")
+{
+    CharacterSheet sheet;
+    sheet.name = "Ana";
+    sheet.base = "abc";
+    for (uint8_t key = 6; key <= 26; ++key)
+        sheet.values[key] = 20.f;
+    sheet.values[32] = sheet.values[133] = 0.f;
+    sheet.permanent = {{24, 100.f}, {25, 100.f}, {26, 100.f}, {32, 0.f}};
+    const auto baseline = Wire::ToBytes(sheet).size();
+    CHECK(baseline == 424);
+
+    // PEX declaration lengths, including inherited slots. Use unique names of the same total length.
+    // Each nonzero float and negative integer uses five varint bytes, all other sample values use one.
+    const auto add = [&](uint32_t id, const std::string& script, size_t count, size_t letters, size_t wide) {
+        PersonalQuest quest;
+        quest.clocksKnown = true;
+        if (wide)
+            quest.game = {1, true};
+        for (size_t i = 0; i < count; ++i)
+        {
+            auto name = std::to_string(i);
+            name.resize(letters / count + (i < letters % count ? 1u : 0u), 'a');
+            quest.fields.push_back({script, std::move(name), FieldKind::Integer, i < wide ? UINT32_MAX : 1u});
+        }
+        REQUIRE(Personal::StoreQuest(sheet.personal.scripts, id, std::move(quest)));
+    };
+    add(0xfe000894, "survival_needhunger", 17, 316, 8);
+    add(0xfe000896, "survival_needcold", 53, 1185, 15);
+    add(0xfe000897, "survival_playerinfo", 2, 36, 0);
+    add(0xfe000898, "survival_conditionsscript", 7, 160, 0);
+    add(0xfe000899, "survival_needexhaustion", 16, 306, 8);
+    REQUIRE(ValidSheet(sheet));
+    const auto bytes = Wire::ToBytes(sheet);
+    CHECK(bytes.size() == baseline + 4357);
+    CharacterSheet received;
+    REQUIRE(Wire::FromBytes(bytes, received));
+    CHECK(received == sheet);
 }

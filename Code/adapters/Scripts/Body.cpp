@@ -13,6 +13,7 @@
 #include <bit>
 #include <cmath>
 #include <mutex>
+#include <set>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -20,6 +21,10 @@ namespace Coop::Native
 namespace
 {
 std::atomic<uint64_t> s_skipped{};
+// Leaf lock. Publish a finished observation, never visit a script or log under this lock.
+std::mutex s_rowsLock;
+ScriptCapture s_capture;
+ScriptRestore s_restore;
 
 void SkipState(const char* apOperation)
 {
@@ -31,7 +36,7 @@ void SkipState(const char* apOperation)
 // Keep only names from the VM's visitor. Acquire and release individual script objects outside its lock.
 struct QuestScripts final : BSScript::IForEachScriptObjectFunctor
 {
-    explicit QuestScripts(uint32_t aQuest)
+    explicit QuestScripts(uint32_t aQuest, bool aProbe = false) : probe(aProbe)
     {
         const auto* game = GameVM::Get();
         vm = game ? game->virtualMachine : nullptr;
@@ -48,6 +53,9 @@ struct QuestScripts final : BSScript::IForEachScriptObjectFunctor
 
     uint32_t Visit(BSScript::Object* apObject, bool) override
     {
+        bound = true;
+        if (probe)
+            return 0;
         const auto* type = apObject ? apObject->pType : nullptr;
         const auto* name = type && type->linkedValid >= 2 ? type->name.AsAscii() : nullptr;
         if (!name || !*name || names.size() == 32)
@@ -59,7 +67,7 @@ struct QuestScripts final : BSScript::IForEachScriptObjectFunctor
 
     BSScript::IVirtualMachine* vm{};
     uint64_t handle{};
-    bool complete{true};
+    bool complete{true}, bound{}, probe{};
     std::vector<std::string> names;
 };
 
@@ -297,48 +305,70 @@ uint64_t SkippedBodyState()
 QuestStates ReadBodies(const PersonalChecks& aChecks)
 {
     QuestStates result;
+    ScriptCapture capture;
+    std::set<uint32_t> seen;
     for (const auto id : aChecks.quests())
     {
-        if (result.size() == kMaxPersonalQuests)
-        {
-            SkipState("capture");
-            break;
-        }
-        const QuestScripts quest(id);
-        if (quest.complete && quest.names.empty())
+        if (!seen.insert(id).second)
             continue;
+        ++capture.candidates;
+        const bool full = result.size() == kMaxPersonalQuests;
+        const QuestScripts quest(id, full);
+        if (!quest.bound)
+            continue;
+        if (full)
+        {
+            ++capture.overflowQuests;
+            ++capture.omittedQuests;
+            SkipState("carry another quest in");
+            continue;
+        }
         Fields fields;
-        if (!fields.Read(quest, aChecks))
+        if (fields.Read(quest, aChecks))
         {
-            SkipState("capture");
-            continue;
+            fields.state.clocksKnown = ReadTimers(quest.handle, fields.state, aChecks);
+            if (!fields.state.clocksKnown)
+                SkipState("read timers for");
+            if (aChecks.storeQuest(result, id, std::move(fields.state)))
+            {
+                ++capture.quests;
+                capture.rows += static_cast<uint32_t>(fields.slots.size());
+                continue;
+            }
         }
-        fields.state.clocksKnown = ReadTimers(quest.handle, fields.state, aChecks);
-        if (!fields.state.clocksKnown)
-            SkipState("read timers for");
-        result.emplace(id, std::move(fields.state));
+        ++capture.omittedQuests;
+        SkipState("capture");
     }
+    const std::lock_guard lock(s_rowsLock);
+    s_capture = capture;
     return result;
 }
 
 void RestoreBodies(const PersonalChecks& aChecks, const QuestStates& aStates)
 {
-    if (aStates.empty())
-        return;
-    const auto owned = aChecks.quests();
+    ScriptRestore restore;
+    const auto owned = aStates.empty() ? std::vector<uint32_t>{} : aChecks.quests();
     for (const auto& [id, state] : aStates)
     {
         // A row in a save cannot make a story quest personal on this game.
-        if (std::ranges::find(owned, id) == owned.end())
+        if (std::ranges::find(owned, id) != owned.end())
         {
-            SkipState("restore");
-            continue;
+            const QuestScripts quest(id);
+            Fields fields;
+            if (quest.bound && fields.Read(quest, aChecks))
+            {
+                if (fields.Apply(quest, state, aChecks))
+                    continue;
+                // Only two observed layouts can prove a missing or changed field.
+                restore.unmatchedRows += aChecks.unmatched(state, fields.state);
+            }
         }
-        const QuestScripts quest(id);
-        Fields fields;
-        if (quest.names.empty() || !fields.Read(quest, aChecks) || !fields.Apply(quest, state, aChecks))
-            SkipState("restore");
+        ++restore.unrestoredQuests;
+        restore.unrestoredRows += static_cast<uint32_t>(state.fields.size());
+        SkipState("restore");
     }
+    const std::lock_guard lock(s_rowsLock);
+    s_restore = restore;
 }
 
 namespace
@@ -478,6 +508,9 @@ ScriptStatus Dispatch::PersonalStatus() const
     const auto calls = input ? input->scripts.load() : nullptr;
     auto status = calls ? calls->PersonalStatus() : ScriptStatus{};
     status.skippedState = SkippedBodyState();
+    const std::lock_guard lock(s_rowsLock);
+    status.capture = s_capture;
+    status.restore = s_restore;
     return status;
 }
 
