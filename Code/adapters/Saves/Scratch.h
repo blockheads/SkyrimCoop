@@ -18,6 +18,8 @@ class Scratch final
     ~Scratch();
     NO_COPY_MOVE(Scratch);
 
+    // Once at the main menu, before Continue. Ignore unmarked files and other running games.
+    static void RecoverLoads();
     [[nodiscard]] static bool PrepareHostIdentity();
     [[nodiscard]] static std::optional<SaveIdentity> CurrentIdentity();
     [[nodiscard]] static bool RestoreIdentity(SaveIdentity aIdentity);

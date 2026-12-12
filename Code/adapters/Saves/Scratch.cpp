@@ -92,13 +92,13 @@ struct File
         return CloseHandle(file) && ok;
     }
 
-    bool Remove()
+    bool Remove(bool aRecovering = false)
     {
         if (!owned)
             return true;
-        const HANDLE file =
-            CreateFileW(path.c_str(), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
-                        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        const HANDLE file = CreateFileW(path.c_str(), DELETE | FILE_READ_ATTRIBUTES,
+                                        aRecovering ? 0 : FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
         if (file == INVALID_HANDLE_VALUE)
         {
             const auto error = GetLastError();
@@ -106,7 +106,17 @@ struct File
             return !owned;
         }
         BY_HANDLE_FILE_INFORMATION info{};
-        if (Identify(file, info))
+        const auto expected = identity;
+        const bool identified = Identify(file, info);
+        if (aRecovering && (!identified || !expected || info.nNumberOfLinks != 1 || expected->nFileSizeHigh ||
+                            info.nFileSizeHigh || expected->nFileSizeLow != info.nFileSizeLow ||
+                            CompareFileTime(&expected->ftCreationTime, &info.ftCreationTime) != 0 ||
+                            CompareFileTime(&expected->ftLastWriteTime, &info.ftLastWriteTime) != 0))
+        {
+            CloseHandle(file);
+            return false;
+        }
+        if (identified)
         {
             FILE_DISPOSITION_INFO remove{TRUE};
             owned = !SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove));
@@ -115,6 +125,55 @@ struct File
         return !owned;
     }
 };
+
+// The two files can outlive the process if Skyrim crashes during a private load. Record their
+// exact identities after closing both writers. Never recover from a save's name or contents alone.
+struct LoadReceipt
+{
+    static constexpr DWORD kVersion = 0x53434C01;
+    DWORD version{kVersion};
+    BY_HANDLE_FILE_INFORMATION game{}, coSave{};
+};
+
+bool Stamp(File& aFile, BY_HANDLE_FILE_INFORMATION& aInfo)
+{
+    const HANDLE file = CreateFileW(aFile.path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                    FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    const bool verified = aFile.Identify(file, aInfo);
+    return CloseHandle(file) && verified;
+}
+
+bool RecoverPair(std::filesystem::path aMarker)
+{
+    const HANDLE marker = CreateFileW(aMarker.c_str(), GENERIC_READ | DELETE, 0, nullptr, OPEN_EXISTING,
+                                      FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (marker == INVALID_HANDLE_VALUE)
+        return false; // A live load holds this handle exclusively.
+    BY_HANDLE_FILE_INFORMATION info{};
+    LoadReceipt receipt;
+    DWORD read{};
+    bool changed = false;
+    if (GetFileInformationByHandle(marker, &info) && info.nNumberOfLinks == 1 &&
+        !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && !info.nFileSizeHigh &&
+        info.nFileSizeLow == sizeof(receipt) && ReadFile(marker, &receipt, sizeof(receipt), &read, nullptr) &&
+        read == sizeof(receipt) && receipt.version == LoadReceipt::kVersion &&
+        (receipt.game.nFileIndexHigh || receipt.game.nFileIndexLow) &&
+        (receipt.coSave.nFileIndexHigh || receipt.coSave.nFileIndexLow))
+    {
+        File game{aMarker.replace_extension(".ess"), true, receipt.game};
+        File coSave{aMarker.replace_extension(".skse"), true, receipt.coSave};
+        changed = game.Remove(true);
+        if (changed && coSave.Remove(true))
+        {
+            FILE_DISPOSITION_INFO remove{TRUE};
+            SetFileInformationByHandle(marker, FileDispositionInfo, &remove, sizeof(remove));
+        }
+    }
+    CloseHandle(marker);
+    return changed;
+}
 } // namespace
 
 struct Scratch::Slot
@@ -124,6 +183,31 @@ struct Scratch::Slot
     File coSave;
     File temporary;
     bool submitting{true}; // Synchronous callbacks can see the name while the engine still borrows it.
+
+    HANDLE receipt{INVALID_HANDLE_VALUE};
+
+    Slot() = default;
+    NO_COPY_MOVE(Slot);
+
+    ~Slot()
+    {
+        if (receipt != INVALID_HANDLE_VALUE)
+            CloseHandle(receipt);
+    }
+
+    bool Remember()
+    {
+        LoadReceipt ids;
+        if (!Stamp(game, ids.game) || !Stamp(coSave, ids.coSave))
+            return false;
+        auto path = game.path;
+        path.replace_extension(".slot");
+        receipt =
+            CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        DWORD written{};
+        return receipt != INVALID_HANDLE_VALUE && WriteFile(receipt, &ids, sizeof(ids), &written, nullptr) &&
+               written == sizeof(ids) && FlushFileBuffers(receipt);
+    }
 
     static std::unique_ptr<Slot> Create()
     {
@@ -181,6 +265,32 @@ BGSSaveLoadManager* Scratch::ReadyToSave() const
         !InWorld() || !UI::Get() || !PlayerCamera::Get() || !VATS::Get() || !saveUtility())
         return nullptr;
     return canSave(manager) ? manager : nullptr;
+}
+
+void Scratch::RecoverLoads()
+{
+    auto* manager = BGSSaveLoadManager::Get();
+    const auto probe = BGSSaveLoadManager::SaveFilePath("SkyrimCoop");
+    if (!manager || !probe.is_absolute() || probe.filename() != "SkyrimCoop.ess")
+        return;
+    const auto directory = probe.parent_path();
+    const auto pattern = directory / "SkyrimCoop????????????????.slot";
+    WIN32_FIND_DATAW entry{};
+    const HANDLE search = FindFirstFileW(pattern.c_str(), &entry);
+    if (search == INVALID_HANDLE_VALUE)
+        return;
+    bool changed = false;
+    do
+    {
+        const std::wstring_view leaf(entry.cFileName);
+        if (leaf.size() == 31 && leaf.starts_with(L"SkyrimCoop") && leaf.ends_with(L".slot") &&
+            leaf.substr(10, 16).find_first_not_of(L"0123456789abcdef") == std::wstring_view::npos &&
+            RecoverPair(directory / leaf))
+            changed = true;
+    } while (FindNextFileW(search, &entry));
+    FindClose(search);
+    if (changed)
+        manager->ClearSaveList();
 }
 
 bool Scratch::PrepareHostIdentity()
@@ -263,8 +373,8 @@ bool Scratch::Load(std::string_view aGame, std::string_view aCoSave)
     if (!m_slot)
         return false;
     ENGINE_FUNCTION(load, 35728);
-    const bool submitted =
-        m_slot->coSave.Write(aCoSave) && m_slot->game.Write(aGame) && load(manager, m_slot->name.c_str(), -1, 0, true);
+    const bool submitted = m_slot->coSave.Write(aCoSave) && m_slot->game.Write(aGame) && m_slot->Remember() &&
+                           load(manager, m_slot->name.c_str(), -1, 0, true);
     m_slot->submitting = false;
     if (!submitted)
         static_cast<void>(Clear());
@@ -283,7 +393,14 @@ bool Scratch::Clear()
     if (auto* manager = BGSSaveLoadManager::Get())
         manager->ClearSaveList();
     if (game && coSave && temporary)
+    {
+        if (m_slot->receipt != INVALID_HANDLE_VALUE)
+        {
+            FILE_DISPOSITION_INFO remove{TRUE};
+            SetFileInformationByHandle(m_slot->receipt, FileDispositionInfo, &remove, sizeof(remove));
+        }
         m_slot.reset();
+    }
     return !m_slot;
 }
 
