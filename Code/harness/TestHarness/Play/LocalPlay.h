@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <network/ConnectionQuality.h>
+#include <nlohmann/json_fwd.hpp>
 #include <string>
 #include <vector>
 #include <world/ObjectTypes.h>
@@ -30,10 +31,18 @@ namespace LocalPlay
 [[nodiscard]] const Motion* CurrentMotion();
 void BetweenFrames();
 
-// Only creation can start from the main menu. Ordinary joins import the current character.
-[[nodiscard]] bool CanStart(bool aCreate);
+enum class PickMode
+{
+    Requested,   // session.txt names the source and optionally the character.
+    Automatic,   // Bring the current character, or take the first menu choice.
+    Interactive  // Wait for the player in the join panel.
+};
+
+[[nodiscard]] bool CanStart(bool aAllowMenu);
 [[nodiscard]] uint16_t Host();
-[[nodiscard]] bool Connect(const TestHarness::SessionRequest& aRequest);
+[[nodiscard]] bool Connect(const TestHarness::SessionRequest& aRequest, PickMode aMode = PickMode::Requested);
+void ReadJoin(nlohmann::json& aGame);
+[[nodiscard]] bool InSession();
 [[nodiscard]] bool Creating();
 [[nodiscard]] std::string Problem();
 [[nodiscard]] bool Installed();

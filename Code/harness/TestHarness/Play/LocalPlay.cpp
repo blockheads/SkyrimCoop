@@ -16,11 +16,14 @@
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Install.h>
 #include <core/Profile.h>
+#include <format>
 #include <game/NetworkGame.h>
 #include <join/rules/JoinPanel.h>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <spdlog/spdlog.h>
 #include <string_view>
+#include <utility>
 
 namespace Coop::LocalPlay
 {
@@ -53,6 +56,8 @@ constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
 std::optional<Runtime::CharacterMenu> s_menu;
 Runtime::PartyHud s_hud;
 TestHarness::SessionPicker s_picker;
+PickMode s_mode{};
+JoinPanel s_panel;
 std::string s_problem;
 
 void CountPacket(bool aRequest, std::string_view aBytes)
@@ -94,10 +99,20 @@ void CountPacket(bool aRequest, std::string_view aBytes)
     }
 }
 
-std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
+void Retire()
 {
-    if (s_session || Runtime::OnlineBusy() || !CanStart(aCreate))
+    s_menu.reset();
+    s_play.reset();
+    s_session.reset();
+}
+
+std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
+{
+    if (InSession() || Runtime::OnlineBusy() || !CanStart(aAllowMenu))
         return {};
+    // A dismissed or superseded refusal no longer owns the panel.
+    Retire();
+    s_panel = {};
     s_problem.clear();
     s_bytes.clear();
     s_motion = {};
@@ -117,41 +132,147 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
     return session;
 }
 
-JoinPanel ObserveMenu()
+JoinPanel CurrentPanel()
+{
+    const bool idle = s_play->Idle();
+    if (!s_menu)
+        return DescribeJoin({.room = idle ? RoomState::Idle : RoomState::Hosting, .leaving = s_play->Leaving()});
+    return DescribeJoin(s_menu->Facts(idle ? RoomState::Idle : RoomState::Connected));
+}
+
+void SelectCharacter()
+{
+    if (s_mode == PickMode::Automatic)
+    {
+        // Pin the first menu row across refreshed offers. The final New row has no record.
+        const auto& first = s_panel.choices.front().character;
+        TestHarness::SessionRequest pick{0, std::nullopt};
+        if (first)
+        {
+            pick.source = first->source;
+            pick.character = first->shown.id;
+        }
+        s_picker = TestHarness::SessionPicker(pick);
+        s_mode = PickMode::Requested;
+    }
+    const auto input = s_picker.Next(s_panel);
+    if (input.action == JoinAction::Ignore)
+        s_menu->Notice(JoinReason::Refused, s_panel.message.empty() ? "The requested character was unavailable."
+                                                                   : s_panel.message);
+    else
+        s_menu->Respond(input);
+}
+
+void ObserveMenu()
+{
+    if (s_menu)
+    {
+        s_menu->Observe();
+        if (s_play->Idle() && s_menu->Reason() == JoinReason::None && !s_play->Problem().empty())
+        {
+            const auto reason = s_session->Reason();
+            s_menu->Notice(reason == JoinReason::None ? JoinReason::Ended : reason, s_play->Problem());
+        }
+    }
+    s_panel = CurrentPanel();
+    if (!s_menu || s_mode == PickMode::Interactive || s_play->Idle() || s_play->Leaving())
+        return;
+    if (s_panel.state == JoinState::ChoosingCharacter)
+    {
+        SelectCharacter();
+        s_panel = CurrentPanel();
+    }
+    if (s_menu->Reason() != JoinReason::None)
+    {
+        s_problem = s_panel.message;
+        Disconnect();
+    }
+}
+
+void Respond(const Ui::Intent& aInput)
 {
     if (!s_menu)
-        return {};
-    s_menu->Observe();
-    auto facts = s_menu->Facts(RoomState::Connected);
-    auto panel = DescribeJoin(facts);
-    if (panel.state == JoinState::ChoosingCharacter)
+        return;
+    if (const auto* pick = std::get_if<Ui::PickCharacter>(&aInput))
+        s_menu->Respond(DecideJoinAction(s_panel, pick->revision, pick->row));
+    else if (const auto* back = std::get_if<Ui::Back>(&aInput))
+        s_menu->Respond(DecideJoinAction(s_panel, back->revision, {}));
+    // A previous click may have consumed the offer or changed the panel revision.
+    s_panel = CurrentPanel();
+}
+
+std::string_view RowKind(CharacterSourceRow aSource)
+{
+    switch (aSource)
     {
-        const auto input = s_picker.Next(panel);
-        if (input.action == JoinAction::Ignore)
-        {
-            s_problem = panel.message.empty() ? "The requested character was unavailable." : panel.message;
-            Disconnect();
-            return {};
-        }
-        s_menu->Respond(input);
-        facts = s_menu->Facts(RoomState::Connected);
-        panel = DescribeJoin(facts);
+    case CharacterSourceRow::Host:
+        return "kept";
+    case CharacterSourceRow::Local:
+        return "mine";
+    case CharacterSourceRow::Current:
+        return "bring";
+    case CharacterSourceRow::Created:
+        return "created";
     }
-    if (facts.reason != JoinReason::None && s_problem.empty())
-    {
-        s_problem = facts.message.empty() ? JoinReasonName(facts.reason) : facts.message;
-        if (!facts.leaving)
-            Disconnect();
-    }
-    return panel;
+    return {};
 }
 } // namespace
 
-bool CanStart(bool aCreate)
+void ReadJoin(nlohmann::json& aGame)
+{
+    using Json = nlohmann::json;
+    auto rows = Json::array();
+    for (const auto& row : s_panel.choices)
+    {
+        const auto& pick = row.character;
+        const CharacterLabel empty;
+        const auto& label = pick ? pick->shown : empty;
+        rows.push_back({{"kind", pick ? RowKind(pick->source) : "new"},
+                        {"key", std::format("{:016x}", static_cast<uint64_t>(label.id))},
+                        {"name", label.name},
+                        {"level", label.level}});
+    }
+    auto& join = aGame["join"];
+    join = {{"state", JoinStateName(s_panel.state)},
+            {"reason", JoinReasonName(s_panel.reason)},
+            {"message", s_panel.message},
+            {"details", s_panel.details},
+            {"progress", s_panel.progress},
+            {"joining", s_menu && Connecting() && !s_play->Leaving() && s_panel.reason == JoinReason::None},
+            {"visible", s_panel.visible},
+            {"revision", s_panel.revision},
+            {"characters", std::move(rows)}};
+    const auto* game = s_session ? s_session->Playing() : nullptr;
+    if (s_menu)
+        join["key"] = std::format("steam:{}", kGuestAccount);
+    if (s_menu && game)
+    {
+        const auto& stats = game->Transfer();
+        join["ahead"] = stats.ahead;
+        join["timings"] = {{"outcome", JoinStateName(s_panel.state)},
+                           {"world", static_cast<uint64_t>(game->World())},
+                           {"payload_bytes", stats.payloadBytes},
+                           {"against_held", stats.againstHeld},
+                           {"from_store", stats.fromStore},
+                           {"retried", stats.retried}};
+    }
+    auto players = Json::array();
+    if (game)
+        for (const auto& row : game->Tools().Roster())
+            players.push_back({{"name", row.name}, {"host", row.host}, {"level", row.level}, {"health", row.health}});
+    aGame["players"] = std::move(players);
+}
+
+bool CanStart(bool aAllowMenu)
 {
     if (Runtime::Saves().ChangingWorld() || Native::Creation::Loading() || Native::ReadingItems())
         return false;
-    return Native::Creation::MainMenu() ? aCreate : Runtime::Ready();
+    return Native::Creation::MainMenu() ? aAllowMenu : Runtime::Ready();
+}
+
+bool InSession()
+{
+    return s_play && (!s_play->Idle() || Creating());
 }
 
 bool Creating()
@@ -172,7 +293,10 @@ uint16_t Host()
     auto& play = s_play.emplace(*session);
     const auto port = play.Host(kHostAccount);
     if (port)
+    {
         s_session = std::move(session);
+        s_panel = CurrentPanel();
+    }
     else
     {
         s_problem = play.Problem();
@@ -181,22 +305,29 @@ uint16_t Host()
     return port;
 }
 
-bool Connect(const TestHarness::SessionRequest& aRequest)
+bool Connect(const TestHarness::SessionRequest& aRequest, PickMode aMode)
 {
-    auto session = Open(false, aRequest.Creating());
+    auto session = Open(false, aMode != PickMode::Requested || aRequest.Creating());
     if (!session || !session->Connect(aRequest.port))
         return false;
     auto& play = s_play.emplace(*session);
     s_session = std::move(session);
+    s_mode = aMode == PickMode::Automatic && !Native::Creation::MainMenu() ? PickMode::Requested : aMode;
     s_picker = TestHarness::SessionPicker(aRequest);
     s_menu.emplace(*s_session, play, Runtime::Creator()).Start(kGuestAccount);
     play.Joining(kGuestAccount);
+    s_panel = CurrentPanel();
     return true;
 }
 
 void Disconnect()
 {
     TestHarness::StopPairStatus();
+    if (!InSession())
+    {
+        s_panel.visible = false;
+        return Retire();
+    }
     if (s_menu)
         s_menu->Stop();
     else if (s_play)
@@ -224,22 +355,24 @@ void BetweenFrames()
 #endif
     s_play->BetweenFrames(Creating());
     ObserveWaits();
-    auto panel = ObserveMenu();
+    ObserveMenu();
     const bool waiting = s_session->Playing() && s_session->Playing()->Life().Waiting() && !s_play->Leaving();
-    if (waiting)
-        panel = {.revision = panel.revision};
+    const JoinPanel hidden{.revision = s_panel.revision};
+    auto* game = s_session->InParty() || waiting ? s_session->Playing() : nullptr;
     std::vector<Ui::Intent> inputs;
-    for (const auto& command : s_hud.Draw(s_session->InParty() || waiting ? s_session->Playing() : nullptr, panel, inputs))
-        if (command.action == ChatAction::Leave)
+    for (const auto& command : s_hud.Draw(game, waiting ? hidden : s_panel, inputs))
+        if (command.action == ChatAction::Leave && InSession())
             Disconnect();
-    if (!s_play->Idle() || Creating())
+    if (!waiting)
+        for (const auto& input : inputs)
+            Respond(input);
+    // Keep a real refusal available to Copy and Back after the connection closes.
+    if (InSession() || s_panel.visible)
         return;
     if (s_problem.empty())
         s_problem = s_play->Problem();
     spdlog::info("Local session closed: {}", s_problem);
-    s_menu.reset();
-    s_play.reset();
-    s_session.reset();
+    Retire();
 }
 
 bool Finish()

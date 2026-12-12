@@ -36,6 +36,7 @@
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/DialogueStatus.h>
 #include <TestHarness/Play/LocalPlay.h>
+#include <TestHarness/Play/LocalSession.h>
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/MountStatus.h>
 #include <Diagnostics/Snapshot.h>
@@ -58,7 +59,6 @@
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/ScreenStatus.h>
 #include <TestHarness/Play/Senses.h>
-#include <TestHarness/Play/Session.h>
 #include <TestHarness/Play/Time.h>
 #include <TestHarness/TestHarness.h>
 #include <Wire/Archive.h>
@@ -72,7 +72,6 @@
 #include <chrono>
 #include <core/Profile.h>
 #include <format>
-#include <fstream>
 #include <game/Game.h>
 #include <hotreload/Exports.h>
 #include <inventory/InventoryTypes.h>
@@ -101,84 +100,9 @@ GaitWatch s_gait;
 uint64_t s_frames{};
 Clock::time_point s_firstFrame;
 
-struct Session
-{
-    std::string request;
-    std::string state{"idle"};
-    std::string error;
-    uint16_t port{};
-    SessionRequest command;
-    Clock::time_point deadline;
-
-    void Poll(const std::filesystem::path& aDirectory, Clock::time_point aNow)
-    {
-        constexpr auto kTimeout = std::chrono::seconds(190);
-        std::ifstream file(aDirectory / "session.txt");
-        std::string line;
-        if (std::getline(file, line) && !line.empty() && line != request)
-        {
-            if (const auto parsed = ParseSession(line))
-            {
-                request = line;
-                state = "waiting_for_world";
-                port = parsed->port;
-                command = *parsed;
-                error.clear();
-                deadline = aNow + kTimeout;
-            }
-        }
-        if (state == "waiting_for_world" && Play::CanStart(command.Creating()))
-        {
-            if (port)
-                state = Play::Connect(command) ? "joining" : "failed";
-            else
-            {
-                port = Play::Host();
-                state = port ? "ready" : "failed";
-            }
-            if (state == "failed")
-                error = "could not open the local session";
-        }
-        // Skyrim owns the race menu. Start a fresh transfer deadline when the picker sends the choice.
-        if ((state == "joining" || state == "creating") && Play::Creating() && Play::Connecting())
-        {
-            state = "creating";
-            return;
-        }
-        if (state == "creating")
-        {
-            state = "joining";
-            deadline = aNow + kTimeout;
-        }
-        if (state == "joining" && Play::ReadDeath().stage == Coop::RecoveryStage::Waiting)
-        {
-            // No save is in flight. Start the transfer deadline when the host chooses one.
-            deadline = aNow + kTimeout;
-            return;
-        }
-        if (state == "joining" && !Play::Connecting())
-        {
-            state = Play::InventoryStatus() ? "ready" : "failed";
-            if (state == "failed")
-                error = "join failed, check the host port, build and load order";
-        }
-        if ((state == "joining" || state == "waiting_for_world") && aNow >= deadline)
-        {
-            if (state == "joining")
-                Play::Disconnect();
-            state = "failed";
-            error = "timed out waiting for both games";
-        }
-        if (state == "failed" && !Play::Problem().empty())
-            error = Play::Problem();
-        if (state == "ready" && !Play::InventoryStatus())
-            state = "disconnected";
-    }
-};
-
 ControlFiles s_files;
 CommandServer s_commands;
-Session s_session;
+LocalSession s_session;
 bool s_started{};
 Clock::time_point s_nextPoll;
 
@@ -290,6 +214,7 @@ Json Status()
     const auto waits = Play::ReadCopyWaits();
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
+    Play::ReadJoin(game);
     game["personal_scripts"] = Diagnostics::ScriptSnapshot(Coop::Runtime::PersonalScriptStatus());
     game["unclassified_player_calls"] = Coop::Native::UnclassifiedPlayerCalls();
     const auto moves = Coop::Native::ReadMoveIssues();
@@ -319,6 +244,7 @@ Json Status()
              {{"request", s_session.request},
               {"state", s_session.state},
               {"port", s_session.port},
+              {"active", Play::InSession()},
               {"error", s_session.error},
               {"transfer", Play::Installed()},
               {"save_refusals", SaveRefusals()},
@@ -488,10 +414,13 @@ Json Command(const Json& aRequest)
         const auto output = ConsoleOutput::Take(aRequest.value("ticket", uint64_t{}));
         return {{"ok", true}, {"ran", output.has_value()}, {"output", output ? Json(*output) : Json::array()}};
     }
-    if (command == "disconnect")
+    if (command == "join_world")
+        return s_session.JoinWorld(aRequest);
+    if (command == "disconnect" || command == "leave_session")
     {
-        Play::Disconnect();
-        s_session.state = "disconnected";
+        if (command == "leave_session" && !Play::InSession())
+            return Error("no active local session");
+        s_session.Disconnect();
         return {{"ok", true}};
     }
     if (command == "reload")
@@ -714,10 +643,7 @@ void Poll()
     if (s_files.Directory().empty())
         return;
     if (SawFirstCopy(s_frames))
-    {
-        Play::Disconnect();
-        s_session.state = "disconnected";
-    }
+        s_session.Disconnect();
     PollPairStatus();
     PollControls();
     PollBodyFixture(Play::CurrentMotion());
