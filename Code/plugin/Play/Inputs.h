@@ -28,7 +28,7 @@ namespace Runtime
 // instead reach the original world through Runtime's load callbacks.
 [[nodiscard]] std::shared_ptr<GameInput> ActionInput();
 void ConnectDeveloper();
-void ConnectMounts(Native::Riding& aRiding);
+void ConnectMounts(Native::Riding& aRiding, std::shared_ptr<GameInput> (*apInput)());
 void ConnectTravel();
 void ConnectMaps(std::shared_ptr<GameInput> (*apInput)());
 void MapChanged(const TESForm* apForm, uint32_t aFlags);

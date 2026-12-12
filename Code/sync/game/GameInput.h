@@ -58,6 +58,11 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     {
         return CanAct() && !fallen;
     }
+    // A travel can finish the native ride while new player actions are closed.
+    [[nodiscard]] std::shared_ptr<RideInputs> RideCallbacks(bool aPress) const
+    {
+        return (aPress ? CanControl() : !replaced) ? rides.load() : nullptr;
+    }
     void PublishLife(const Game& aGame);
     void Mirrored(const QueuedMove& aMove) override;
     [[nodiscard]] uint64_t JudgementRevision() const override

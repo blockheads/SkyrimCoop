@@ -340,3 +340,25 @@ TEST_CASE("A mounted guest follows a host door and hands back the same horse at 
     CHECK(games.home.playback.positions.at(bay.actor) == cave.place);
     CHECK(games.cyGame.playback.positions.at(bay.actor) == cave.place);
 }
+
+TEST_CASE_METHOD(RideGames, "Travel closes new ride presses but the current world's native detach still arrives",
+                 "[mounts][travel][ride-end][req:features/mounts:R4]")
+{
+    GameInput callbacks;
+    callbacks.playing = true;
+    callbacks.Deliver(benGame.game, true);
+    const auto input = callbacks.RideCallbacks(true);
+    REQUIRE(input);
+    Drive(benGame);
+    callbacks.playing = false;
+    CHECK_FALSE(callbacks.RideCallbacks(true));
+    const auto events = callbacks.RideCallbacks(false);
+    REQUIRE(events == input);
+    events->Detached({benGame.native.Remove(second.actor)});
+    Frame(8);
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    CHECK_FALSE(input->Driving());
+    callbacks.replaced = true;
+    CHECK_FALSE(callbacks.RideCallbacks(false));
+    CHECK_FALSE(callbacks.RideCallbacks(true));
+}

@@ -8,15 +8,18 @@ namespace Coop::Runtime
 {
 namespace
 {
+std::shared_ptr<GameInput> (*s_input)(){};
+
 std::shared_ptr<RideInputs> Rides(bool aPress = false)
 {
-    const auto input = ActionInput();
-    return input && (!aPress || input->CanControl()) ? input->rides.load() : nullptr;
+    const auto input = s_input();
+    return input ? input->RideCallbacks(aPress) : nullptr;
 }
 } // namespace
 
-void ConnectMounts(Native::Riding& aRiding)
+void ConnectMounts(Native::Riding& aRiding, std::shared_ptr<GameInput> (*apInput)())
 {
+    s_input = apInput;
     aRiding.Install({.begin =
                          [](WorldId aWorld, ActorLife aRider, ActorLife aHorse) {
                              const auto rides = Rides(true);

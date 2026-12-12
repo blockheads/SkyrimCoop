@@ -83,7 +83,7 @@ Native::Developer s_developer(s_actors);
 Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose,
                                               &Riding::Driving, &Paired});
 Riding s_riding(s_actors, s_animation);
-Native::Pairs s_pairs{s_actors, s_animation};
+Native::Pairs s_pairs{s_actors, s_animation, &CanAct};
 Native::PlayerDeath s_death{s_actors, &Hooks::ToggleDeathControls,
                             [](const ActorKey& aVictim) { return CanAct() && s_pairs.Die(aVictim, std::nullopt); },
                             [](uint32_t aHorse) { s_riding.DismountSummon(aHorse); }};
@@ -461,7 +461,7 @@ void ConnectHooks()
 {
     WatchStorage();
     ConnectDeveloper();
-    ConnectMounts(s_riding);
+    ConnectMounts(s_riding, [] { return s_input.load(); });
     ConnectTime();
     ConnectTravel();
     ConnectMaps([] { return s_input.load(); });
