@@ -8,6 +8,25 @@
 // Mouse steering and measurements shared by the checked actions and their offline tests.
 namespace TestHarness::ActionSteer
 {
+// Skyrim measures heading clockwise from north and pitch down from the horizon.
+struct Aim
+{
+    float yaw, pitch;
+};
+
+[[nodiscard]] inline Aim AimRadians(float aEast, float aNorth, float aDown) noexcept
+{
+    return {std::atan2(aEast, aNorth), std::atan2(aDown, std::hypot(aEast, aNorth))};
+}
+
+// Try the requested bearing, then the nearest alternatives on either side.
+[[nodiscard]] inline float Bearing(float aFirst, int aStep) noexcept
+{
+    const int offset = ((aStep + 1) / 2) * (aStep % 2 ? 20 : -20);
+    const float angle = std::fmod(aFirst + static_cast<float>(offset), 360.f);
+    return angle < 0.f ? angle + 360.f : angle;
+}
+
 // goal - at in degrees, the short way round (-180..180].
 [[nodiscard]] inline float AngleError(float aGoal, float aAt) noexcept
 {

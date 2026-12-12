@@ -14,6 +14,24 @@ TEST_CASE("An angle's error is the short way round", "[action-steer]")
     CHECK(AngleError(90.f, 90.f) == Approx(0.f));
 }
 
+TEST_CASE("Facing and steering share north, east and downward pitch", "[action-steer]")
+{
+    CHECK(AimRadians(0.f, 1.f, 0.f).yaw == Approx(0.f));
+    const auto aim = AimRadians(1.f, 0.f, 1.f);
+    CHECK(aim.yaw == Approx(1.5707963f));
+    CHECK(aim.pitch == Approx(0.7853982f));
+    CHECK(AimRadians(-3.f, 4.f, -5.f).pitch == Approx(-0.7853982f));
+}
+
+TEST_CASE("Placement checks both sides of the requested bearing before farther spots", "[action-steer]")
+{
+    CHECK(Bearing(-10.f, 0) == 350.f);
+    CHECK(Bearing(350.f, 1) == 10.f);
+    CHECK(Bearing(350.f, 2) == 330.f);
+    CHECK(Bearing(350.f, 3) == 30.f);
+    CHECK(Bearing(350.f, 17) == 170.f);
+}
+
 namespace
 {
 // A player's view turned by counts at an unknown sensitivity (and maybe inverted), with a frame now and then

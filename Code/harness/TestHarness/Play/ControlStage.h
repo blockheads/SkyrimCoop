@@ -25,5 +25,6 @@ inline std::optional<Position> PointIn(const Json& aPoint)
     return aPoint.get<Position>();
 }
 
+[[nodiscard]] std::optional<Json> StageView(std::string_view aCommand, const Json& aRequest);
 [[nodiscard]] std::optional<Json> StageActor(std::string_view aCommand, const Json& aRequest);
 } // namespace TestHarness::Controls

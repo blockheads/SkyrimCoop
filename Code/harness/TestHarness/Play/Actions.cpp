@@ -213,9 +213,10 @@ std::optional<std::array<float, 2>> Actions::AimGoal() const
         const bool cActor = ActorTarget(m_face.Ref);
         const float cDx = (*cTarget)[0] - (*cMe)[0], cDy = (*cTarget)[1] - (*cMe)[1];
         const float cDz = ((*cMe)[2] + 115.f) - ((*cTarget)[2] + (cActor ? 85.f : 0.f));
-        yaw = glm::degrees(std::atan2(cDx, cDy));
+        const auto aim = ActionSteer::AimRadians(cDx, cDy, cDz);
+        yaw = glm::degrees(aim.yaw);
         if (!pitch)
-            pitch = glm::degrees(std::atan2(cDz, std::hypot(cDx, cDy)));
+            pitch = glm::degrees(aim.pitch);
     }
     const auto cAt = PlayerAngles();
     if (!cAt)

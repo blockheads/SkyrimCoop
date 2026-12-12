@@ -167,7 +167,11 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
         return s_action.State();
 
     if (aCommand != "input" && aCommand != "act" && aCommand != "interrupt")
+    {
+        if (auto result = Controls::StageView(aCommand, aRequest))
+            return result;
         return Controls::StageActor(aCommand, aRequest);
+    }
     if (!Coop::Runtime::Ready())
         return Failure("not in the world yet");
     if (aCommand == "input")
