@@ -17,5 +17,7 @@ namespace Coop
                                       const ActorFacts& aCaster);
 [[nodiscard]] bool WeatherCommand(uint32_t aForm);
 [[nodiscard]] bool StaticWeatherForm(uint32_t aForm);
+[[nodiscard]] uint32_t RegionalSky(uint32_t aRegional, uint32_t aShown);
+[[nodiscard]] bool FadeWeather(const SkyView& aSky, uint32_t aWanted);
 [[nodiscard]] bool UseRegionWeather(const SkyView& aSky, uint32_t aRegion);
 } // namespace Coop

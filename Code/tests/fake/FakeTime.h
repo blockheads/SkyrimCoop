@@ -10,6 +10,7 @@ struct FakeTime final : TimePort
     LocalTime local{TimeModel{20, 22.5f, 201, 11, 31, 83}, {11, 101}};
     std::map<uint32_t, uint32_t> regions;
     std::vector<float> followedHours;
+    std::vector<uint32_t> fades;
     float limit{1};
     uint32_t held{}, remaining{}, elapsed{};
     bool open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{}, manual{};
@@ -24,6 +25,8 @@ struct FakeTime final : TimePort
     {
         ++releases;
         EndRest();
+        if (local.sky.overrideWeather == held)
+            local.sky.overrideWeather = 0;
         held = 0;
         limit = 1;
     }
@@ -68,7 +71,8 @@ struct FakeTime final : TimePort
     void HoldWeather(uint32_t aWeather) override
     {
         REQUIRE(guest);
-        held = local.sky.shown = aWeather;
+        fades.push_back(aWeather);
+        held = local.sky.shown = local.sky.overrideWeather = aWeather;
     }
     std::vector<WeatherSpell> weather;
     void ChangeWeather(const WeatherSpell& aSpell) override

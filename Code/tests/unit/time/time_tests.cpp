@@ -82,6 +82,8 @@ TEST_CASE("Clock anchors bound prediction, midnight, travel and rate inputs", "[
     CHECK_FALSE(AdvanceTrip(host, guest, 2, 2, 3.f));
     CHECK_FALSE(AdvanceTrip(host, host, 1, 2, 3.f));
     CHECK_FALSE(AdvanceTrip(host, guest, 1, 2, std::numeric_limits<float>::infinity()));
+    for (const float bad : {0.f, -1.f, 745.f, std::numeric_limits<float>::quiet_NaN()})
+        CHECK_FALSE(AdvanceTrip(host, guest, 1, 2, bad));
     CHECK_FALSE(ValidRate(0));
     CHECK_FALSE(ValidRate(std::numeric_limits<float>::quiet_NaN()));
     CHECK_FALSE(StaticWeatherForm(0xff010001));
@@ -111,6 +113,21 @@ TEST_CASE("Personal menus run only in party play and looting a corpse stays poss
     const MenuWatch far{{1, false, false, 600}, 450};
     CHECK_FALSE(CloseWindow(far, {1, false, false, 550}));
     CHECK(CloseWindow(far, {1, false, false, 551}));
+}
+
+TEST_CASE("A region falls back to the shown sky and a held fade needs no restart",
+          "[time][weather][req:general/same-on-every-game:E1]")
+{
+    CHECK_FALSE(UseRegionWeather({11, 101}, 0));
+    CHECK_FALSE(UseRegionWeather({11, 101}, 11));
+    CHECK_FALSE(UseRegionWeather({0, 101, 0, 101}, 22));
+    CHECK_FALSE(UseRegionWeather({11, 101, 101}, 22));
+    CHECK(UseRegionWeather({11, 101}, 22));
+    CHECK(RegionalSky(0, 101) == 101);
+    CHECK(RegionalSky(303, 101) == 303);
+    CHECK(FadeWeather({11, 101}, 101));
+    CHECK_FALSE(FadeWeather({11, 101, 303}, 303));
+    CHECK_FALSE(FadeWeather({11, 0xa6858}, 303));
 }
 
 TEST_CASE("Only known weather presets can reach the host's weather call", "[weather][req:features/tools:R6]")

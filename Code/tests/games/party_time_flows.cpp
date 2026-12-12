@@ -20,7 +20,7 @@ struct ClockGames
     Game guest{world, ben, ana, second, {.inventory = b, .saves = &reader, .time = &away}};
     Game third{world, cy, ana, thirdPlayer, {.inventory = c, .time = &last}};
     uint64_t now{1000};
-    bool three{};
+    std::map<PlayerId, Game*> guests{{ben, &guest}};
 
     ClockGames()
     {
@@ -31,7 +31,7 @@ struct ClockGames
     }
     void JoinThird()
     {
-        three = true;
+        guests.emplace(cy, &third);
         REQUIRE(host.Join(cy, {thirdPlayer}));
         Settle();
     }
@@ -39,7 +39,7 @@ struct ClockGames
     {
         for (auto& packet : aGame.Outgoing())
         {
-            const auto& receiver = packet.destination == ana ? host : packet.destination == ben ? guest : third;
+            const auto& receiver = packet.destination == ana ? host : *guests.at(packet.destination);
             receiver.Bind(aSender).Receive(std::move(packet.bytes));
         }
     }
@@ -47,18 +47,16 @@ struct ClockGames
     {
         for (int i = 0; i < aFrames; ++i)
         {
-            Send(guest, ben);
-            if (three)
-                Send(third, cy);
+            for (auto [id, game] : guests)
+                Send(*game, id);
             host.UpdateAt(now);
             Send(host, ana);
-            guest.UpdateAt(now);
-            if (three)
-                third.UpdateAt(now);
             host.BetweenFrames();
-            guest.BetweenFrames();
-            if (three)
-                third.BetweenFrames();
+            for (auto [_, game] : guests)
+            {
+                game->UpdateAt(now);
+                game->BetweenFrames();
+            }
         }
     }
 };
@@ -131,7 +129,7 @@ TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from 
     CHECK(last.held == 303);
     CHECK(away.held == 101);
     home.regions[22] = 404;
-    away.local.sky.shown = 555;
+    away.local.sky = {11, 555};
     Settle();
     CHECK(last.held == 404);
     CHECK(away.local.sky.shown == 101);
@@ -160,6 +158,87 @@ TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from 
     CHECK(away.advances == 0);
     CHECK(guest.ReleaseWorld());
     CHECK(away.held == 0);
+}
+
+TEST_CASE_METHOD(ClockGames, "Walking between regions fades once per change and leaving releases the sky",
+                 "[world][time][weather][req:general/same-on-every-game:R5][req:general/same-on-every-game:E1]")
+{
+    REQUIRE(away.fades == std::vector<uint32_t>{101});
+    home.local.sky.shown = 202;
+    home.regions[22] = 303;
+    Settle();
+    away.local.sky.region = 22;
+    Settle(120);
+    CHECK(away.fades == std::vector<uint32_t>{101, 202, 303});
+    home.local.sky = {}; // An interior without a sky does not release the override.
+    Settle();
+    CHECK(away.held == 303);
+    home.local.sky = {11, 404, 404};
+    Settle();
+    home.local.sky = {11, 202};
+    Settle();
+    CHECK(away.fades == std::vector<uint32_t>{101, 202, 303, 404, 303});
+    home.regions[22] = 0; // 16448 found no eligible weather.
+    Settle();
+    CHECK(away.held == 202);
+    away.local.sky.region = 11;
+    Settle();
+    CHECK(away.fades.size() == 6);
+    away.local.sky.overrideWeather = 0;
+    away.local.sky.shown = 505;
+    Settle();
+    CHECK(away.fades.size() == 7);
+    CHECK(away.local.sky.shown == 202);
+    CHECK(home.fades.empty());
+    REQUIRE(guest.ReleaseWorld());
+    CHECK(away.held == 0);
+    CHECK(away.local.sky.overrideWeather == 0);
+}
+
+TEST_CASE_METHOD(ClockGames, "A returning guest takes the newer date and the remaining slowdown",
+                 "[world][time][join][req:general/arriving-later:R1][req:features/time:R3]")
+{
+    home.local.calendar = TimeModel{20, 11, 201, 8, 17, 230};
+    Settle();
+    CHECK(away.local.calendar == home.local.calendar);
+    home.Advance(20);
+    Settle();
+    REQUIRE(away.local.calendar == TimeModel{20, 7, 201, 8, 18, 231});
+    host.Leave(ben);
+    guests.erase(ben);
+    REQUIRE(guest.ReleaseWorld());
+    home.Advance(24);
+    home.local.rate = .25f;
+    Settle();
+    CHECK(away.local.calendar == TimeModel{20, 7, 201, 8, 18, 231});
+    // The connection has a fresh seat, the player brings the same character.
+    Game back{world, cy, ana, thirdPlayer, {.inventory = b, .time = &away}};
+    REQUIRE(host.Join(cy, {thirdPlayer}, {}, static_cast<CharacterId>(second.actor)));
+    guests.emplace(cy, &back);
+    Settle();
+    CHECK(away.local.calendar == TimeModel{20, 7, 201, 8, 19, 232});
+    CHECK(away.limit == .25f);
+    home.local.rate = 1;
+    Settle();
+    CHECK(away.limit == 1);
+}
+
+TEST_CASE_METHOD(ClockGames, "Starting slow motion leaves the elapsed hour intact",
+                 "[time][world][shared][req:features/time:R3]")
+{
+    home.local.calendar = TimeModel{60, 1, 201, 8, 17, 230};
+    Settle();
+    now += 60000;
+    home.local.calendar->Time = 2;
+    Settle();
+    REQUIRE(away.local.calendar->Time == 2);
+    away.local.rate = .25f;
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+    CHECK(away.local.calendar->Time == 2);
+    guest.UpdateAt(now + 60000);
+    guest.BetweenFrames();
+    CHECK(away.local.calendar->Time == 2.25f);
 }
 
 TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets",
@@ -203,7 +282,7 @@ TEST_CASE_METHOD(ClockGames, "The slowest other clock follows arrivals, releases
     CHECK(home.limit == .1f);
     CHECK(away.limit == .1f);
     host.Leave(cy);
-    three = false;
+    guests.erase(cy);
     Settle();
     CHECK(home.limit == .25f);
     CHECK(away.limit == .5f);
@@ -395,7 +474,10 @@ TEST_CASE_METHOD(ClockGames, "Membership changes and stalled native menus releas
     SECTION("Leave")
     {
         host.Leave(ben);
+        guests.erase(ben);
+        REQUIRE(guest.ReleaseWorld());
         Settle();
+        CHECK_FALSE(away.open);
     }
     SECTION("The native driver stops ticking")
     {

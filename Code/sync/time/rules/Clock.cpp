@@ -94,6 +94,16 @@ bool StaticWeatherForm(uint32_t aForm)
     return aForm && aForm < 0xff000000 && aForm != 0xa6858; // the world map's private weather
 }
 
+uint32_t RegionalSky(uint32_t aRegional, uint32_t aShown)
+{
+    return StaticWeatherForm(aRegional) ? aRegional : aShown;
+}
+
+bool FadeWeather(const SkyView& aSky, uint32_t aWanted)
+{
+    return StaticWeatherForm(aWanted) && aSky.shown != 0xa6858 && aSky.overrideWeather != aWanted;
+}
+
 bool UseRegionWeather(const SkyView& aSky, uint32_t aRegion)
 {
     const bool forced = aSky.overrideWeather == aSky.shown || (!aSky.region && aSky.set == aSky.shown);

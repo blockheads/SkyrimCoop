@@ -57,6 +57,7 @@ void PartyTime::Observe(const LocalTime& aLocal)
     }
     if (m_guest && m_region != aLocal.sky.region)
     {
+        m_weather = 0;
         m_region = aLocal.sky.region;
         m_session.Send(MessageFrom<WeatherRegionRequest>({*m_region}));
     }
@@ -118,7 +119,8 @@ void PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
     if (!m_port || !m_session.AcceptingInput())
         return;
     m_port->Enable(m_guest);
-    Observe(m_port->ReadTime());
+    const auto local = m_port->ReadTime();
+    Observe(local);
     m_port->LimitRate(m_limit);
     Watch(ItemWindow::Container, m_container);
     Watch(ItemWindow::Barter, m_barter);
@@ -143,8 +145,14 @@ void PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
         m_session.Send(MessageFrom<WaitRequest>({RestAction::Ready, static_cast<uint64_t>(m_rest->id)}));
     }
     if (m_guest && m_anchor && !m_rest)
-        m_port->SetClock(ProjectClock(*m_anchor, aNow, ClockRate(m_reported, m_limit)));
-    if (m_guest && m_weather)
+    {
+        const auto projected = ProjectClock(*m_anchor, aNow, m_anchor->rate);
+        const auto rate = ClockRate(m_reported, m_limit);
+        if (rate != m_anchor->rate)
+            m_anchor = ClockAnchor{projected, aNow, rate};
+        m_port->SetClock(projected);
+    }
+    if (m_guest && FadeWeather(local.sky, m_weather))
         m_port->HoldWeather(m_weather);
 }
 } // namespace Coop

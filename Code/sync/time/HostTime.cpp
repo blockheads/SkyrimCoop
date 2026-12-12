@@ -62,7 +62,7 @@ bool HostTime::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequ
     }
     else if (const auto* region = MessageAs<WeatherRegionRequest>(aRequest))
     {
-        if (!region->region || StaticWeatherForm(region->region))
+        if (member->region != region->region && (!region->region || StaticWeatherForm(region->region)))
         {
             member->region = region->region;
             member->sentWeather = 0;
@@ -169,8 +169,10 @@ void HostTime::Weather(TimePort& aPort, const SkyView& aSky)
         if (!clock.region || player == m_host)
             continue;
         const auto region = *clock.region;
-        const auto weather = UseRegionWeather(aSky, region) ? aPort.RegionWeather(region, aSky.shown) : aSky.shown;
-        if (!StaticWeatherForm(weather) || clock.sentWeather == weather)
+        const auto weather = UseRegionWeather(aSky, region)
+                                 ? RegionalSky(aPort.RegionWeather(region, aSky.shown), aSky.shown)
+                                 : aSky.shown;
+        if (clock.sentWeather == weather)
             continue;
         m_out.SendTo(player, MessageFrom<NotifyWeatherChange>({region, weather}));
         clock.sentWeather = weather;
