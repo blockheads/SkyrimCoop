@@ -180,6 +180,13 @@ void PlaySession::BetweenFrames(bool aCreating)
 
     if (m_network.Held())
         return;
+    // A refreshed catalogue can arrive after the pick. Only a visitor still in
+    // the original game may save while choosing again.
+    if (m_stage == Stage::Guest && m_network.Offer() && !aCreating && !m_exit.changedRoom && !frame.displaced)
+    {
+        m_stage = Stage::Choosing;
+        m_port.BeginSaves(SaveMode::Solo, {});
+    }
     auto* game = m_network.Playing();
     m_port.BindInput(game ? m_network.Callbacks() : nullptr);
     if (game && frame.ready)
