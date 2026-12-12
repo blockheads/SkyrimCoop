@@ -50,6 +50,7 @@ TESNPC* MatchTemplate(Actor& aActor, TESNPC& aBase, uint32_t aPick)
         aActor.Reload3D();
     return built;
 }
+} // namespace
 
 Appearance NpcLooks(const TESNPC& aBase)
 {
@@ -58,7 +59,6 @@ Appearance NpcLooks(const TESNPC& aBase)
     looks.base = pick ? pick->formID : 0;
     return looks;
 }
-} // namespace
 
 void ActorCopies::Resurrect(Actor* apActor, bool aReset, void (*apReal)(Actor*, bool))
 {

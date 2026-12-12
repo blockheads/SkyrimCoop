@@ -355,6 +355,11 @@ TEST_CASE_METHOD(ActorGames, "A missed stat write leaves the graph playable and 
     away.refuse.reset();
     away.changes.push_back({shown.key, shown.key});
     Settle();
+    CHECK(shown.state.health == report.state.health);
+    // A rejected draw shares the state call. It still gets the grace period of an in-flight draw.
+    CHECK_FALSE(shown.state.drawn);
+    guest.UpdateAt(250);
+    Settle();
     CHECK(shown.state == report.state);
 }
 

@@ -260,7 +260,7 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
         auto tints = actor->looks.tints;
         actor->looks = aLooks;
         actor->looks.tints = std::move(tints);
-        if (changed)
+        if (changed && actor->key.model)
         {
             // SwitchRace (37925) resets state and replaces the graph.
             Rebuild(aActor.Key().body.actor);
@@ -422,7 +422,5 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
         }
     }
     actor->state = next;
-    if (!next.dead)
-        actor->weaponChanging = false;
 }
 } // namespace Coop::Tests
