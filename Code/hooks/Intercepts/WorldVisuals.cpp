@@ -11,6 +11,7 @@ WorldVisualCallbacks s_callbacks{};
 
 struct StartVisual : Detour<41386>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(ProcessLists* apLists, BSTempEffect* apEffect)
     {
         if (s_callbacks.play)

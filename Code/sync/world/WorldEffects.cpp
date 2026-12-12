@@ -13,8 +13,9 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
         if (!handle)
             return {};
         const auto anchor = aPort.Anchor(handle);
-        const auto id = Id(anchor.form);
-        if (id.birth != ActionId{} && m_records.at(id.form).address.handle != handle)
+        const auto* row = Find(m_records, anchor.form);
+        const auto id = row ? row->latest.id : ObjectId{anchor.form};
+        if (row && id.birth != ActionId{} && row->address.handle != handle)
             return {};
         return NameVisual(anchor, handle, aLocal, aSources, id);
     };
