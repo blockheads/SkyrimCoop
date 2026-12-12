@@ -4,6 +4,8 @@
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Profile.h>
 #include <adapters/Saves/Progress.h>
+#include <adapters/World/GlobalForms.h>
+#include <algorithm>
 #include <array>
 #include <bcrypt.h>
 #include <bit>
@@ -98,6 +100,14 @@ std::optional<Character> Travelers::FromSave(uint64_t aAccount, const WorldSave*
         identity->id = NewCharacterId();
         if (identity->id == CharacterId{})
             return {};
+    }
+    else if (apRecords)
+    {
+        // DecideTraveler verified this saved player. Relearn only the keys. Solo play may have changed the values.
+        const auto& rows = apRecords->characters;
+        const auto player = std::ranges::find(rows, identity->id, &Character::id);
+        if (player != rows.end() && player->sheet)
+            Native::RememberCounters(player->sheet->personal.counters);
     }
     if (identity->newStory)
     {

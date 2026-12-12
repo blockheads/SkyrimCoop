@@ -8,7 +8,7 @@ namespace Hooks
 {
 struct VariableCallbacks
 {
-    void (*wrote)(const TESGlobal*);
+    void (*wrote)(const TESGlobal*, float);
     bool (*operation)(void*, Script*, uint32_t, TESObjectREFR*, uint32_t*, uint32_t, uint32_t*, uint32_t, bool, bool,
                       Engine::SignatureOf<23329>*);
 };

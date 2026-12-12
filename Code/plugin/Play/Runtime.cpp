@@ -51,6 +51,7 @@
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Stealth/Senses.h>
 #include <adapters/Travel/PlayerTravel.h>
+#include <adapters/World/GlobalForms.h>
 #include <adapters/World/Loaded.h>
 #include <atomic>
 #include <chrono>
@@ -411,6 +412,8 @@ std::shared_ptr<GameInput> ActionInput()
 
 void PreparingLoad(bool aBeforeRevert)
 {
+    if (aBeforeRevert)
+        Native::ForgetCounters();
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
     AttachMap(false);

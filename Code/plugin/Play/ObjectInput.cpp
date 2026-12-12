@@ -17,6 +17,7 @@
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Physics/Simulation.h>
+#include <adapters/Saves/Progress.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/World/GlobalForms.h>
 #include <adapters/World/WorldRefs.h>
@@ -46,13 +47,19 @@ std::shared_ptr<WorldInput> Input()
 
 thread_local bool s_interpreting{};
 
-void Wrote(const TESGlobal* apGlobal)
+void Wrote(const TESGlobal* apGlobal, float aBefore)
 {
-    if (const auto input = Input(); input && apGlobal && !apGlobal->IsConstant())
-    {
-        const auto* script = Native::ActiveScript();
-        input->Wrote({apGlobal->formID, script && script->personal});
-    }
+    if (!apGlobal || apGlobal->IsConstant())
+        return;
+    const auto input = Input();
+    const auto* script = Native::ActiveScript();
+    const bool personal = input ? script && script->personal : Native::SoloCounterWriter();
+    if (!input && !personal)
+        return;
+    if (Native::ObserveCounter(*apGlobal, personal, aBefore))
+        Native::SignalProgress();
+    if (input)
+        input->Wrote({apGlobal->formID, personal});
 }
 
 bool Interpret(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget, uint32_t* apLength,
@@ -60,12 +67,12 @@ bool Interpret(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREF
                Engine::SignatureOf<23329>* apReal)
 {
     const ScopedSet active(s_interpreting, !aSkip && !aScan);
-    const auto input = aOpcode == 0x15 ? Input() : nullptr;
-    const auto* assigned = input ? Native::Assigned(apScript, aOpcode, aOffset, aSkip, aScan, &GlobalTarget) : nullptr;
-    const uint32_t form = assigned ? assigned->formID : 0;
+    const auto* assigned = aOpcode == 0x15 ? Native::Assigned(apScript, aOpcode, aOffset, aSkip, aScan, &GlobalTarget)
+                                           : nullptr;
+    const float before = assigned ? assigned->f : 0.f;
     const bool ran = apReal(apContext, apScript, aOpcode, apTarget, apLength, aOffset, apDepth, aLine, aSkip, aScan);
-    if (form)
-        input->Wrote({form});
+    if (assigned)
+        Wrote(assigned, before);
     return ran;
 }
 

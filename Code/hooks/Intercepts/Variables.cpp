@@ -1,3 +1,4 @@
+#include <Forms/TESGlobal.h>
 #include <Functions/Core.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
@@ -13,9 +14,10 @@ struct SetValue : Detour<55923>
 {
     static void Hook(void* apVm, uint32_t aStack, TESGlobal* apGlobal, float aValue)
     {
+        const float before = apGlobal ? apGlobal->f : 0.f;
         Real(apVm, aStack, apGlobal, aValue);
         if (s_variables.wrote)
-            s_variables.wrote(apGlobal);
+            s_variables.wrote(apGlobal, before);
     }
 };
 
