@@ -18,13 +18,25 @@ enum class DifficultyStep : uint8_t
 [[nodiscard]] DifficultyStep DecideDifficulty(PlayerId aHost, PlayerId aSender, uint32_t aChoice,
                                               std::optional<uint32_t> aShared) noexcept;
 
-// Keep the previous value for the visit. Call on entry, host edits and local settings changes.
-// Pass no shared value once on leaving to restore the guest's own choice.
+// A missing native value means the player may have been replaced. Only pass an empty shared
+// value on departure, when the guest's pre-transfer preference must be restored.
 struct DifficultyChange
 {
     std::optional<uint32_t> previous;
     std::optional<uint32_t> apply;
 };
-[[nodiscard]] DifficultyChange FollowDifficulty(uint32_t aNative, std::optional<uint32_t> aShared,
+[[nodiscard]] DifficultyChange FollowDifficulty(std::optional<uint32_t> aNative, std::optional<uint32_t> aShared,
                                                 std::optional<uint32_t> aPrevious) noexcept;
+
+// The effective choice survives loads. Only apply and publish are actions for this frame.
+struct DifficultyUpdate
+{
+    WorldId world{};
+    std::optional<uint32_t> value;
+    std::optional<uint32_t> apply;
+    std::optional<uint32_t> publish;
+};
+// Supply the native level on first hosting and after a native settings change.
+[[nodiscard]] DifficultyUpdate SyncDifficulty(const DifficultyUpdate& aLast, WorldId aWorld, bool aHost,
+                                              std::optional<uint32_t> aShared, std::optional<uint32_t> aNative) noexcept;
 } // namespace Coop

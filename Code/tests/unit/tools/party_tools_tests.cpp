@@ -151,3 +151,78 @@ TEST_CASE("Host difficulty names and a guest's original setting survive edits", 
     CHECK_FALSE(change.previous);
     CHECK_FALSE(FollowDifficulty(1, {}, {}).apply);
 }
+
+TEST_CASE("Native host settings seed the party and chat changes do not echo", "[settings][req:features/tools:R4]")
+{
+    constexpr WorldId world{1}, reload{2};
+    auto step = SyncDifficulty({}, world, true, {}, 0);
+    CHECK(step.publish == 0);
+    CHECK_FALSE(step.apply);
+    step = SyncDifficulty(step, world, true, {}, {});
+    CHECK_FALSE(step.publish);
+    step = SyncDifficulty(step, world, true, 0, {});
+    CHECK_FALSE(step.apply);
+
+    step = SyncDifficulty(step, world, true, 4, {});
+    CHECK(step.apply == 4);
+    CHECK_FALSE(step.publish);
+    step = SyncDifficulty(step, world, true, 4, 4);
+    CHECK_FALSE(step.publish);
+
+    // The menu went back to 4 before the host's notice for 3 made the round trip.
+    step = SyncDifficulty(step, world, true, 4, 3);
+    CHECK(step.publish == 3);
+    step = SyncDifficulty(step, world, true, 4, 4);
+    CHECK(step.publish == 4);
+    step = SyncDifficulty(step, world, true, 3, {});
+    CHECK_FALSE(step.apply);
+    step = SyncDifficulty(step, world, true, 4, {});
+    CHECK_FALSE(step.apply);
+    CHECK_FALSE(step.publish);
+
+    // A load can write a different number and replace the player before the party notice arrives.
+    step = SyncDifficulty(step, reload, true, {}, 1);
+    CHECK(step.apply == 4);
+    CHECK_FALSE(step.publish);
+    // The host may have accepted a chat edit just before the old local inbox was replaced.
+    step = SyncDifficulty(step, reload, true, 5, {});
+    CHECK(step.apply == 5);
+    CHECK_FALSE(step.publish);
+    CHECK_FALSE(SyncDifficulty({}, world, true, {}, 6).publish);
+
+    // If the first seed was still in the old world's inbox, it must reach the new host.
+    const auto seed = SyncDifficulty({}, world, true, {}, 2);
+    CHECK(SyncDifficulty(seed, reload, true, {}, 1).publish == 2);
+    CHECK(SyncDifficulty(seed, reload, true, 0, 1).apply == 0);
+}
+
+TEST_CASE("A visiting player keeps the original choice through arrival and host reloads",
+          "[settings][req:features/tools:R4]")
+{
+    constexpr WorldId world{1}, reload{2};
+    constexpr uint32_t personal = 0;
+    // Even a cancelled arrival can have replaced the player. The INI value alone cannot prove a match.
+    CHECK(FollowDifficulty({}, {}, personal).apply == personal);
+
+    auto step = SyncDifficulty({}, world, false, {}, 2);
+    CHECK_FALSE(step.apply);
+    CHECK_FALSE(step.publish);
+    step = SyncDifficulty(step, world, false, 4, {});
+    CHECK(step.apply == 4);
+    CHECK_FALSE(step.publish);
+
+    auto edit = FollowDifficulty(1, step.value, personal);
+    CHECK(edit.apply == 4);
+    CHECK(edit.previous == personal);
+    CHECK_FALSE(FollowDifficulty(4, step.value, personal).apply);
+    step = SyncDifficulty(step, world, false, 5, {});
+    CHECK(step.apply == 5);
+    CHECK(SyncDifficulty(step, reload, false, 5, {}).apply == 5);
+    step = SyncDifficulty(step, reload, false, {}, 3);
+    CHECK(step.apply == 5);
+    CHECK_FALSE(step.publish);
+    step = SyncDifficulty(step, reload, false, 5, {});
+    CHECK_FALSE(step.apply);
+    CHECK_FALSE(step.publish);
+    CHECK(FollowDifficulty({}, {}, edit.previous).apply == personal);
+}
