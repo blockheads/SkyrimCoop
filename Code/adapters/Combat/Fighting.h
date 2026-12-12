@@ -2,7 +2,9 @@
 #include <Functions/Actor.h>
 #include <Functions/References.h>
 #include <WorkerView.h>
+#include <atomic>
 #include <combat/CombatPort.h>
+#include <set>
 
 struct ActorKillCredit;
 struct CombatGroup;
@@ -63,11 +65,12 @@ class Fighting final : public CombatPort
         uint32_t mount{};
         uint32_t handle{};
         [[nodiscard]] bool Player() const;
+        bool operator==(const Body&) const = default;
     };
     struct View
     {
         std::shared_ptr<CombatCallbacks> input;
-        uint64_t now{};
+        std::set<uint32_t> copies;
         Opponents opponents;
         std::map<SubjectId, Body> actors;
         std::map<const Actor*, SubjectId> identities;
@@ -87,7 +90,18 @@ class Fighting final : public CombatPort
     bool (*m_canAct)();
     Die m_die;
     Protected m_protected;
+    [[nodiscard]] bool Active() const
+    {
+        return m_active.load(std::memory_order_acquire);
+    }
+    [[nodiscard]] WorkerView<View>::Snapshot Read() const
+    {
+        return Active() ? m_jobs.Read() : nullptr;
+    }
+    std::atomic<bool> m_active{};
+    std::atomic<uint64_t> m_now{};
     WorkerView<View> m_jobs;
+    std::vector<Body> m_rows;
     std::shared_ptr<CombatCallbacks> m_input;
     std::map<SubjectId, Holder> m_held;
 };

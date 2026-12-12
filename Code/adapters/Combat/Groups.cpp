@@ -60,12 +60,12 @@ void Stop(Actor* apActor)
 
 bool Fighting::Copy(Actor* apActor) const
 {
-    return !s_holding && m_copies.Mode(apActor) != ActorMode::Local;
+    return Active() && !s_holding && m_copies.Mode(apActor) != ActorMode::Local;
 }
 
 bool Fighting::Held(CombatGroup* apGroup) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !view->input || !apGroup)
         return false;
     const BSReadLockGuard guard(apGroup->lock);
@@ -74,10 +74,7 @@ bool Fighting::Held(CombatGroup* apGroup) const
     for (const auto& member : apGroup->members)
     {
         const auto handle = member.hMember.handle.iBits;
-        const auto it =
-            std::ranges::find_if(view->actors, [&](const auto& aRow) { return aRow.second.handle == handle; });
-        if (it == view->actors.end() ||
-            (it->second.side != CombatSide::NpcCopy && it->second.side != CombatSide::OtherPlayer))
+        if (!view->copies.contains(handle))
             return false;
     }
     return true;
@@ -85,7 +82,7 @@ bool Fighting::Held(CombatGroup* apGroup) const
 
 bool Fighting::Update(Actor* apActor) const
 {
-    if (m_copies.Mode(apActor) == ActorMode::Local)
+    if (!Active() || m_copies.Mode(apActor) == ActorMode::Local)
         return false;
     if (!(apActor->formFlags & 0x200000))
     {
@@ -102,7 +99,7 @@ bool Fighting::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8
         return true;
     // 0xFF treats a non-player's own list of foes as evidence against it.
     // A player's mirrored list must not start a reciprocal fight.
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     const auto* other = view ? view->Find(apOther) : nullptr;
     if (other && other->side == CombatSide::OtherPlayer && aFlags == 0xFF)
         aFlags = 0;
@@ -111,7 +108,7 @@ bool Fighting::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8
 
 std::optional<Fight> Fighting::Observe(ActorLife aActor) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !m_canAct())
         return {};
     const auto ref = view->Resolve(aActor);
@@ -146,7 +143,7 @@ std::optional<Fight> Fighting::Observe(ActorLife aActor) const
 
 void Fighting::Present(PlayerId aOwner, const Fight& aFight)
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !m_canAct())
         return;
     const auto copy = view->Resolve(aFight.body);

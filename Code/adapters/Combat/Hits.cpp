@@ -46,7 +46,7 @@ HitRoute Fighting::View::Route(Actor* apHitter, Actor* apVictim, bool aReflectio
 void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
                     Engine::SignatureOf<38627>* apReal) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !view->input)
         return apReal(apActor, apTarget, apArrow, aLeft);
     const auto* source = view->Find(apActor);
@@ -60,7 +60,7 @@ void Fighting::Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft,
 
 uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::SignatureOf<38586>* apReal) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !view->input || !apHit || !apTarget || apTarget->formType != Actor::Type)
         return apReal(apTarget, apHit);
     auto* victim = static_cast<Actor*>(apTarget);
@@ -90,11 +90,13 @@ uint64_t Fighting::Process(TESObjectREFR* apTarget, HitData* apHit, Engine::Sign
 bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw,
                       Engine::SignatureOf<37335>* apReal) const
 {
-    const auto view = m_jobs.Read();
-    if (view && view->input && m_protected(apVictim))
+    const auto view = Read();
+    if (!view)
+        return apReal(apVictim, aDamage, apHitter, aRaw);
+    if (m_protected(apVictim))
         return false;
     const bool reflected = !s_impact && s_swing && s_swing == apVictim;
-    const auto route = view ? view->Route(apHitter, apVictim, reflected) : HitRoute::Native;
+    const auto route = view->Route(apHitter, apVictim, reflected);
     if (route == HitRoute::Native)
     {
         if (m_copies.Mode(apVictim) != ActorMode::Local)
@@ -127,9 +129,9 @@ bool Fighting::Stagger(Actor* apVictim, float aMagnitude, Actor* apHitter) const
 
 void Fighting::Health(Actor* apVictim, Actor* apHitter, float aDelta) const
 {
-    if (!apHitter || aDelta >= 0 || !m_canAct())
+    if (!Active() || !apHitter || aDelta >= 0 || !m_canAct())
         return;
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     const auto* victim = view ? view->Find(apVictim) : nullptr;
     const auto* player = view ? view->Find(apHitter) : nullptr;
     if (victim && victim->side == CombatSide::Npc && player && player->Player())
@@ -145,7 +147,7 @@ bool Fighting::IgnoreAttack(Actor* apVictim, Actor* apHitter) const
 {
     if (s_reacting == apVictim)
         return false;
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     const auto* from = view ? view->Find(apHitter) : nullptr;
     const auto* to = view ? view->Find(apVictim) : nullptr;
     return (from && from->side == CombatSide::OtherPlayer) ||
@@ -154,7 +156,7 @@ bool Fighting::IgnoreAttack(Actor* apVictim, Actor* apHitter) const
 
 int32_t Fighting::Tolerance(const Strike& aHit) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view)
         return 0;
     const auto victim = view->Resolve(aHit.victim);
@@ -174,7 +176,7 @@ int32_t Fighting::Tolerance(const Strike& aHit) const
 
 bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !m_canAct())
         return false;
     const auto target = view->Resolve(aHit.victim);
@@ -188,7 +190,7 @@ bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
         return true;
     if (aHit.damage > 0)
         victim->DamageHealth(aHit.damage, attacker);
-    if (victim->IsDead() || victim->IsDeleted() || m_jobs.Read() != view)
+    if (victim->IsDead() || victim->IsDeleted() || Read() != view)
         return true;
     if (aRetaliate)
     {
@@ -197,7 +199,7 @@ bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
         ENGINE_FUNCTION(attacked, 38626);
         attacked(victim, attacker, 0, aggression(victim));
     }
-    if (aHit.stagger > 0 && !victim->IsDead() && m_jobs.Read() == view)
+    if (aHit.stagger > 0 && !victim->IsDead() && Read() == view)
     {
         ENGINE_FUNCTION(stagger, 37710);
         stagger(victim, aHit.stagger, attacker);
@@ -207,9 +209,9 @@ bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
 
 void Fighting::Killed(const ActorKillCredit* apEvent) const
 {
-    if (!apEvent || !m_canAct())
+    if (!Active() || !apEvent || !m_canAct())
         return;
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     const auto* source = view ? view->Find(apEvent->killer) : nullptr;
     const auto* victim = view ? view->Find(apEvent->victim) : nullptr;
     if (source && source->Player() && victim && victim->side == CombatSide::Npc)
@@ -218,7 +220,7 @@ void Fighting::Killed(const ActorKillCredit* apEvent) const
 
 bool Fighting::Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller)
 {
-    if (!m_canAct() || !m_jobs.Read())
+    if (!m_canAct() || !Read())
         return false;
     const auto ref = m_copies.Resolve(aCopy);
     if (!ref.Get() || m_protected(ref.Get()))
@@ -228,7 +230,7 @@ bool Fighting::Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller)
 
 bool Fighting::Award(ActorLife aVictim)
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !m_canAct())
         return false;
     const auto ref = view->Resolve(aVictim);
@@ -246,7 +248,7 @@ bool Fighting::Award(ActorLife aVictim)
 
 void Fighting::ShowHealth(ActorLife aActor)
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || !m_canAct())
         return;
     const auto ref = view->Resolve(aActor);
@@ -260,7 +262,7 @@ void Fighting::ShowHealth(ActorLife aActor)
 
 bool Fighting::Hostile(Actor* apActor, Actor* apOther) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || (view->opponents.empty() && !s_reacting))
         return false;
     const auto* actor = view->Find(apActor);

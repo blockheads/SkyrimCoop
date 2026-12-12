@@ -13,7 +13,7 @@ namespace Coop::Native
 {
 void Fighting::Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResult) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view || view->opponents.empty() || !apResult || !*apResult || !m_canAct())
         return;
     const auto* controller = apSelector->pCombatController;
@@ -71,8 +71,8 @@ void Fighting::Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResu
         }
         candidates.push_back(read);
     }
-    const auto result = CombatCallbacks::Select(it->second, held, candidates, view->now);
-    if (result == original->life || m_jobs.Read() != view)
+    const auto result = CombatCallbacks::Select(it->second, held, candidates, m_now.load(std::memory_order_relaxed));
+    if (result == original->life || Read() != view)
         return;
     const auto selected = view->Resolve(result);
     if (result != ActorLife{} && !selected.Get())

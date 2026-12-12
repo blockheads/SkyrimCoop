@@ -24,12 +24,14 @@ struct Harm
     ActorLife player;
     float amount{};
     uint64_t tick{};
+    bool operator==(const Harm&) const = default;
 };
 struct Enemy
 {
     ActorLife npc;
     std::vector<Harm> injuries;
     bool hostile{};
+    bool operator==(const Enemy&) const = default;
 };
 using Opponents = std::map<SubjectId, Enemy>;
 

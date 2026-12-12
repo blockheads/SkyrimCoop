@@ -86,6 +86,7 @@ struct Swing : Detour<38628>
 
 struct InCone : Detour<47297>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(Actor* apActor, TESObjectREFR* apTarget, const float* apFrom, const float* apTo, void* apData,
                      float aMultiplier, float* apAngle, bool aIgnore)
     {
@@ -97,6 +98,7 @@ struct InCone : Detour<47297>
 
 struct Sweep : Detour<25931>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(void* apCollector, void* apWorld, const float* apFrom, const float* apDirection, float aLength)
     {
         return Real(apCollector, apWorld, apFrom, apDirection, aLength) &&
@@ -136,6 +138,7 @@ struct JoinGroup : Detour<46874>
 
 struct UpdateGroup : Detour<44703>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(CombatGroup* apGroup)
     {
         if (!s_combat.held || !s_combat.held(apGroup))
@@ -145,6 +148,7 @@ struct UpdateGroup : Detour<44703>
 
 struct UpdateCombat : Detour<38565>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(Actor* apActor)
     {
         if (!s_combat.update || !s_combat.update(apActor))
@@ -154,6 +158,7 @@ struct UpdateCombat : Detour<38565>
 
 struct SelectTarget : Detour<47191>
 {
+    static constexpr bool kRecorded = false;
     static uint32_t* Hook(CombatTargetSelectorStandard* apSelector, uint32_t* apResult)
     {
         auto* result = Real(apSelector, apResult);
@@ -165,6 +170,7 @@ struct SelectTarget : Detour<47191>
 
 struct Hostile : Detour<37537>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(Actor* apActor, Actor* apOther)
     {
         return (s_combat.hostile && s_combat.hostile(apActor, apOther)) || Real(apActor, apOther);
@@ -173,6 +179,7 @@ struct Hostile : Detour<37537>
 
 struct Reaction : Detour<37666>
 {
+    static constexpr bool kRecorded = false;
     static int32_t Hook(Actor* apActor, Actor* apOther)
     {
         return s_combat.hostile && s_combat.hostile(apActor, apOther) ? 1 : Real(apActor, apOther);
@@ -181,6 +188,7 @@ struct Reaction : Detour<37666>
 
 struct ComputeReaction : Detour<37667>
 {
+    static constexpr bool kRecorded = false;
     static int32_t Hook(Actor* apActor, Actor* apOther, bool aFlag)
     {
         return s_combat.hostile && s_combat.hostile(apActor, apOther) ? 1 : Real(apActor, apOther, aFlag);
@@ -189,6 +197,7 @@ struct ComputeReaction : Detour<37667>
 
 struct ShouldAttack : Detour<37534>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_t aFlags)
     {
         return s_combat.attack ? s_combat.attack(apActor, apOther, aAggression, aFlags, &Real)

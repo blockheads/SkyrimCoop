@@ -20,9 +20,9 @@ void* Fighting::Swing(void* apActor, Engine::SignatureOf<38628>* apReal)
 
 bool Fighting::Together(Actor* apActor, const TESObjectREFR* apTarget) const
 {
-    if (!apTarget || apTarget->formType != Actor::Type || apActor == apTarget || !m_canAct())
+    if (!Active() || !apTarget || apTarget->formType != Actor::Type || apActor == apTarget || !m_canAct())
         return false;
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     if (!view)
         return false;
     const auto* target = static_cast<const Actor*>(apTarget);
@@ -35,7 +35,7 @@ bool Fighting::Together(Actor* apActor, const TESObjectREFR* apTarget) const
 
 bool Fighting::Filter(Actor* apActor, void* apCollector) const
 {
-    const auto view = m_jobs.Read();
+    const auto view = Read();
     const auto* rider = view ? view->Find(apActor) : nullptr;
     if (!rider || !rider->Player() || !m_canAct() || !rider->mount)
         return true;
@@ -50,7 +50,7 @@ bool Fighting::Sweep(void* apCollector) const
 
 void Fighting::Impact(Projectile* apShot, void* apCollector) const
 {
-    if (!apShot || !m_canAct())
+    if (!Active() || !apShot || !m_canAct())
         return;
     const Reference shooter(apShot->hShooter);
     if (shooter.Get())

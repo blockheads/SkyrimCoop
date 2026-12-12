@@ -35,12 +35,11 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
     if (m_input && m_input != aInput)
         return;
     m_input = aInput;
-    if (!m_jobs.Read() || !m_canAct())
+    const auto current = m_jobs.Read();
+    if (!current || !m_canAct())
         return;
-    auto next = std::make_shared<View>();
-    next->input = std::move(aInput);
-    next->now = aNow;
-    next->opponents = aEnemies;
+    m_now.store(aNow, std::memory_order_relaxed);
+    m_rows.clear();
     const auto bind = [&](Actor* apActor, ActorLife aBody, CombatSide aSide) {
         if (!apActor || apActor->IsDeleted())
             return;
@@ -51,9 +50,7 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
             aSide == CombatSide::Here || aSide == CombatSide::OtherPlayer ? apActor->GetRiddenMount() : nullptr;
         const auto record = aActors.actors.find(aBody.actor);
         const bool dead = record != aActors.actors.end() && record->second.record.actor.state.dead;
-        next->actors.emplace(aBody.actor,
-                             Body{aBody, aSide, apActor, apActor->formID, dead, mount ? mount->formID : 0, handle});
-        next->identities.emplace(apActor, aBody.actor);
+        m_rows.push_back({aBody, aSide, apActor, apActor->formID, dead, mount ? mount->formID : 0, handle});
     };
     for (const auto& source : aSources)
     {
@@ -69,18 +66,38 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
         const auto ref = m_copies.Resolve(*row.binding);
         bind(ref.Get(), row.binding->body, row.record.player ? CombatSide::OtherPlayer : CombatSide::NpcCopy);
     }
+    if (current->input == aInput && current->actors.size() == m_rows.size() && current->opponents == aEnemies &&
+        std::ranges::all_of(m_rows, [&](const Body& aRow) {
+            const auto it = current->actors.find(aRow.life.actor);
+            return it != current->actors.end() && it->second == aRow;
+        }))
+        return;
+    auto next = std::make_shared<View>();
+    next->input = std::move(aInput);
+    next->opponents = aEnemies;
+    for (const auto& row : m_rows)
+    {
+        next->actors.emplace(row.life.actor, row);
+        next->identities.emplace(row.identity, row.life.actor);
+        if (row.side == CombatSide::NpcCopy || row.side == CombatSide::OtherPlayer)
+            next->copies.insert(row.handle);
+    }
     std::erase_if(m_held, [&](const auto& aRow) {
         const auto it = next->actors.find(aRow.first);
         return it == next->actors.end() || it->second.life != aRow.second.life ||
                it->second.handle != aRow.second.handle;
     });
     m_jobs.Publish(std::move(next));
+    m_active.store(true, std::memory_order_release);
 }
 
 void Fighting::DetachJobs()
 {
     if (const auto view = m_jobs.Read(); view && view->input)
+    {
         m_jobs.Detach();
+        m_active.store(false, std::memory_order_release);
+    }
 }
 
 void Fighting::Clear(const CombatCallbacks& aInput)
@@ -89,6 +106,7 @@ void Fighting::Clear(const CombatCallbacks& aInput)
         return;
     const auto view = m_jobs.Read();
     m_jobs.Detach();
+    m_active.store(false, std::memory_order_release);
     if (view)
         Release(*view);
     m_held.clear();
