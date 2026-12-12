@@ -1,0 +1,199 @@
+time	op	id	rva	item
+2026-12-12T17:01:47Z	read	34053	0x5baed0	{"name":"ActiveEffect::CalculateDurationAndMagnitude","view":"decompile"}
+2026-12-12T17:01:47Z	read	23526	0x38cff0	{"name":"ApplyPerkEntries","view":"decompile"}
+2026-12-12T17:01:47Z	read	37698	0x69f920	{"name":"Actor::HasPerk","view":"decompile"}
+2026-12-12T17:02:14Z	read	34526	0x5d1da0	{"name":"coop_RealAddTarget","view":"decompile"}
+2026-12-12T17:02:24Z	read		0x191bd20	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x191bd28	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x191bd30	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x191bd38	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x191bd40	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x191bd48	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x191bd50	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1923a30	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1923a38	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1923a40	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1923a48	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1923a50	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1923a58	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1923a60	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1929e98	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1929ea0	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1929ea8	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1929eb0	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1929eb8	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1929ec0	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:24Z	read		0x1929ec8	{"name":"Actor family perk vtable slot"}
+2026-12-12T17:02:31Z	read	37694	0x69f8e0	{"name":"Actor::AddPerk","view":"decompile"}
+2026-12-12T17:02:31Z	read	37695	0x69f8f0	{"name":"Actor::RemovePerk","view":"decompile"}
+2026-12-12T17:02:31Z	read	37696	0x69f900	{"name":"nullsub_1709","view":"decompile"}
+2026-12-12T17:02:31Z	read	37697	0x69f910	{"name":"nullsub_1710","view":"decompile"}
+2026-12-12T17:02:31Z	read	37701	0x69f990	{"name":"Actor::HasPerkEntries","view":"decompile"}
+2026-12-12T17:02:31Z	read	37702	0x69f9c0	{"name":"Actor::ForEachPerkEntry","view":"decompile"}
+2026-12-12T17:02:31Z	read	37703	0x69f9e0	{"name":"Actor::ApplyPerksFromBase","view":"decompile"}
+2026-12-12T17:02:36Z	read	40021	0x7280c0	{"name":"ActorProcess::HasPerk","view":"decompile"}
+2026-12-12T17:02:36Z	read	34547	0x5d30d0	{"name":"magichit","view":"decompile"}
+2026-12-12T17:02:36Z	read	40024	0x7283d0	{"name":"sub_1407283D0","view":"decompile"}
+2026-12-12T17:02:36Z	read	40025	0x728410	{"name":"sub_140728410","view":"decompile"}
+2026-12-12T17:02:36Z	read	40026	0x728490	{"name":"sub_140728490","view":"decompile"}
+2026-12-12T17:02:45Z	read		0x1923a28	{"name":"Character perk rank visitor slot FA"}
+2026-12-12T17:02:45Z	read	40683	0x75bc40	{"name":"sub_14075BC40","view":"decompile"}
+2026-12-12T17:02:45Z	read	40684	0x75bd50	{"name":"PlayerCharacter::Func254_40684","view":"decompile"}
+2026-12-12T17:02:45Z	read	40681	0x75bb70	{"name":"PlayerCharacter::AddPerk","view":"decompile"}
+2026-12-12T17:02:52Z	read		0x7284a7	{"name":"lea ApplyPerksVisitor::vftable"}
+2026-12-12T17:02:52Z	read	207863	0x1922858	{"name":"ApplyPerksVisitor::Accept"}
+2026-12-12T17:02:52Z	read	37693	0x69f8c0	{"name":"Actor::ForEachPerk","view":"decompile"}
+2026-12-12T17:02:52Z	read	23829	0x397ab0	{"name":"BGSPerk::ApplyPerksVisitor::call","view":"decompile"}
+2026-12-12T17:03:00Z	read	36982	0x6694c0	{"name":"sub_1406694C0","view":"decompile"}
+2026-12-12T17:03:18Z	read	40022	0x728120	{"name":"sub_140728120","view":"decompile"}
+2026-12-12T17:03:18Z	read	40023	0x7282d0	{"name":"sub_1407282D0","view":"decompile"}
+2026-12-12T17:03:18Z	read	36170	0x63f540	{"name":"BGSCreatedObjectManager::IncrementRef","view":"decompile"}
+2026-12-12T17:03:18Z	read	36171	0x63f650	{"name":"BGSCreatedObjectManager::DecrementRef","view":"decompile"}
+2026-12-12T17:03:18Z	read	36165	0x63f130	{"name":"BGSCreatedObjectManager::AddWeaponEnchantment","view":"decompile"}
+2026-12-12T17:03:18Z	read	36168	0x63f320	{"name":"BGSCreatedObjectManager::AddPoison","view":"decompile"}
+2026-12-12T17:03:28Z	read	36169	0x63f3d0	{"name":"BGSCreatedObjectManager::DestroyEnchantment","view":"decompile"}
+2026-12-12T17:03:28Z	read		0x69f940	{"name":"Outside function","view":"decompile"}
+2026-12-12T17:03:28Z	read		0x69f960	{"name":"PlayerCharacter::sub_37699","view":"decompile"}
+2026-12-12T17:03:28Z	read	36184	0x640850	{"name":"sub_140640850","view":"decompile"}
+2026-12-12T17:03:28Z	read		0x5babd0	{"name":"ActiveEffect::Constructor","view":"decompile"}
+2026-12-12T17:03:28Z	read		0x5beb10	{"name":"ActiveEffect::dtor","view":"decompile"}
+2026-12-12T17:03:40Z	read	23807	0x396750	{"name":"BGSEntryPointPerkEntry::RemovePerkEntry","view":"decompile"}
+2026-12-12T17:03:40Z	read	23806	0x396700	{"name":"BGSEntryPointPerkEntry::ApplyPerkEntry","view":"decompile"}
+2026-12-12T17:03:40Z	read	37700	0x69f970	{"name":"BGSEntryPointPerkEntry::RemovePerkEntry","view":"decompile"}
+2026-12-12T17:04:02Z	read	23821	0x397600	{"name":"sub_140397600","view":"decompile"}
+2026-12-12T17:04:02Z	read		0x5d3281	{"name":"magichit","view":"disasm"}
+2026-12-12T17:04:53Z	read	36991	0x669920	{"name":"BSTaskPool_HandleTask","view":"disasm"}
+2026-12-12T17:04:53Z	read	40770	0x761800	{"name":"coop_PlayerCharacter_AddPerkRank","view":"decompile"}
+2026-12-12T17:04:57Z	read		0x66998c	{"name":"BSTaskPool_HandleTask","view":"disasm"}
+2026-12-12T17:05:04Z	read		0x66999a	{"name":"BSTaskPool_HandleTask","view":"disasm"}
+2026-12-12T17:05:08Z	read		0x669996	{"name":"BSTaskPool_HandleTask jpt RVA"}
+2026-12-12T17:05:08Z	read		0x66bf70	{"name":"BSTaskPool_HandleTask task 95 RVA"}
+2026-12-12T17:05:08Z	read		0x66ba53	{"name":"BSTaskPool_HandleTask","view":"disasm"}
+2026-12-12T17:05:13Z	read	23822	0x397640	{"name":"sub_140397640","view":"decompile"}
+2026-12-12T17:05:13Z	read	14320	0x1db3d0	{"name":"lookup BGSPerkRankArray::sub_14320"}
+2026-12-12T17:05:13Z	read	38786	0x6d7b90	{"name":"lookup Actor__MagicTarget_AddTarget"}
+2026-12-12T17:11:23Z	read	37699	0x69f950	{"name":"PlayerCharacter::sub_37699","view":"disasm"}
+2026-12-12T17:13:41Z	read	36166	0x63f1d0	{"name":"BGSCreatedObjectManager::AddArmorEnchantment","view":"decompile"}
+2026-12-12T17:13:41Z	read		0x63f440	{"name":"BGSCreatedObjectManager::DestroyEnchantment","view":"decompile"}
+2026-12-12T17:13:57Z	read	34697	0x5d8e80	{"name":"NonActorMagicCaster::CastSpellImmediate","view":"decompile"}
+2026-12-12T17:13:57Z	read	34698	0x5d8fa0	{"name":"NonActorMagicCaster::GetCasterAsActor","view":"decompile"}
+2026-12-12T17:13:57Z	read	55744	0xa329d0	{"name":"SkyrimScript::CastFunctor::operator","view":"decompile"}
+2026-12-12T17:14:25Z	read	36178	0x640050	{"name":"EnchantmentItem::Allocate","view":"decompile"}
+2026-12-12T17:14:25Z	read	11004	0x148680	{"name":"Effect::NotEqual","view":"decompile"}
+2026-12-12T17:14:25Z	read	34699	0x5d9010	{"name":"NonActorMagicCaster::GetCasterObjectReference","view":"decompile"}
+2026-12-12T17:14:45Z	read	36176	0x63ff90	{"name":"sub_14063FF90","view":"decompile"}
+2026-12-12T17:14:45Z	read	51348	0x91f720	{"name":"sub_14091F720","view":"disasm"}
+2026-12-12T17:15:38Z	read	37334	0x6797a0	{"name":"Actor::GetLevel","view":"decompile"}
+2026-12-12T17:15:38Z	read	38465	0x6c5030	{"name":"ActorValueOwner::SetBaseActorValue_0","view":"decompile"}
+2026-12-12T17:15:38Z	read	38464	0x6c4ef0	{"name":"ActorValueOwner::GetBaseActorValue_0","view":"decompile"}
+2026-12-12T17:15:38Z	read	38463	0x6c4e20	{"name":"ActorValueOwner::GetActorValueMax","view":"decompile"}
+2026-12-12T17:15:38Z	read	38462	0x6c4cb0	{"name":"sub_1406C4CB0","view":"decompile"}
+2026-12-12T17:15:50Z	read	14384	0x1dd3b0	{"name":"TESActorBaseData::GetLevel","view":"decompile"}
+2026-12-12T17:15:50Z	read	37498	0x6882e0	{"name":"Actor::sub_37498","view":"decompile"}
+2026-12-12T17:15:50Z	read	37499	0x688470	{"name":"Actor::GetBribeAmount","view":"decompile"}
+2026-12-12T17:15:50Z	read	37500	0x6885e0	{"name":"Actor::WillIntimidateSucceed","view":"decompile"}
+2026-12-12T17:18:33Z	read	36173	0x63f930	{"name":"sub_14063F930","view":"decompile"}
+2026-12-12T17:21:05Z	read	34412	0x5cbd90	{"name":"MagicCaster::ApplyAtImpact","view":"decompile"}
+2026-12-12T17:21:12Z	read	26241	0x415440	{"name":"Sky weather xrefs"}
+2026-12-12T17:21:12Z	read	26243	0x415540	{"name":"Sky weather xrefs"}
+2026-12-12T17:21:13Z	read	26244	0x4155f0	{"name":"Sky weather xrefs"}
+2026-12-12T17:21:13Z	read		0x5cbea8	{"name":"MagicCaster::ApplyAtImpact","view":"disasm"}
+2026-12-12T17:21:13Z	read		0x5cbfd7	{"name":"MagicCaster::ApplyAtImpact","view":"disasm"}
+2026-12-12T17:21:13Z	read		0x5cc107	{"name":"MagicCaster::ApplyAtImpact","view":"disasm"}
+2026-12-12T17:21:13Z	read		0x5cc252	{"name":"MagicCaster::ApplyAtImpact","view":"disasm"}
+2026-12-12T17:21:13Z	read		0x5cc37c	{"name":"MagicCaster::ApplyAtImpact","view":"disasm"}
+2026-12-12T17:21:18Z	read	56774	0xa63d90	{"name":"papyrus::Weather::SetActive","view":"decompile"}
+2026-12-12T17:21:18Z	read		0xa63dc0	{"name":"papyrus::Weather::SetActive","view":"decompile"}
+2026-12-12T17:21:18Z	read	56807	0xa651b0	{"name":"papyrus::Weather::ReleaseOverride","view":"decompile"}
+2026-12-12T17:21:18Z	read		0xa651c0	{"name":"papyrus::Weather::ReleaseOverride","view":"decompile"}
+2026-12-12T17:21:25Z	read	56773	0xa63d70	{"name":"papyrus::Weather::ForceActive","view":"decompile"}
+2026-12-12T17:21:25Z	read	19710	0x2e8cc0	{"name":"TESObjectREFR::GetMagicCaster","view":"decompile"}
+2026-12-12T17:21:53Z	read	34404	0x5ca500	{"name":"MagicCaster__CastSpellImmediateBase","view":"decompile"}
+2026-12-12T17:21:53Z	read	34461	0x5cf950	{"name":"MagicCaster__AreaTargetVisitor","view":"decompile"}
+2026-12-12T17:22:43Z	read	34710	0x5d9780	{"name":"NonActorMagicCaster::GetCasterStatsObject","view":"decompile"}
+2026-12-12T17:32:13Z	read	23828	0x397a30	{"name":"BGSPerk::AddPerkVisitor::call","view":"decompile"}
+2026-12-12T17:32:22Z	read	38468	0x6c5220	{"name":"Actor::SetActorValueModifiers","view":"decompile"}
+2026-12-12T17:32:28Z	read	38606	0x6cc3d0	{"name":"Actor__HandleHealthDamage","view":"decompile"}
+2026-12-12T17:32:28Z	read		0x18572d0	{"name":"BGSEntryPointPerkEntry slots 10 and 11"}
+2026-12-12T17:32:28Z	read		0x18572d8	{"name":"BGSEntryPointPerkEntry slots 10 and 11"}
+2026-12-12T17:32:28Z	read	38586	0x6ca640	{"name":"TESObjectREFR__ProcessHit","view":"decompile"}
+2026-12-12T17:32:28Z	read	38627	0x6cd2f0	{"name":"DealDamage","view":"decompile"}
+2026-12-12T17:36:18Z	read	34049	0x5baa30	{"name":"ActiveEffect::Constructor","view":"decompile"}
+2026-12-12T17:36:18Z	read	34119	0x5beac0	{"name":"ActiveEffect::dtor","view":"decompile"}
+2026-12-12T17:36:18Z	read	38748	0x6d5ab0	{"name":"Actor::ApplyAttackSpells","view":"decompile"}
+2026-12-12T17:36:18Z	read	38766	0x6d6c50	{"name":"Actor::ApplySpell","view":"decompile"}
+2026-12-12T17:36:24Z	read	34409	0x5cab50	{"name":"lookup MagicCaster::DirectlyApplySpell"}
+2026-12-12T17:36:33Z	read		0x6d5af0	{"name":"Actor::ApplyAttackSpells","view":"requested address"}
+2026-12-12T17:36:33Z	read		0x6d5af8	{"name":"Actor::ApplyAttackSpells","view":"disasm"}
+2026-12-12T17:36:33Z	read		0x6cd7c7	{"name":"DealDamage","view":"requested address"}
+2026-12-12T17:36:33Z	read		0x6cd7c9	{"name":"DealDamage","view":"disasm"}
+2026-12-12T17:37:11Z	read		0x7de615	{"name":"ArrowProjectile::Func189_43710","view":"requested address"}
+2026-12-12T17:37:11Z	read		0x7de617	{"name":"ArrowProjectile::Func189_43710","view":"disasm"}
+2026-12-12T17:37:11Z	read	38581	0x6ca380	{"name":"Actor::WeaponSwingCallback","view":"disasm"}
+2026-12-12T17:37:11Z	read		0x6ca407	{"name":"Actor::WeaponSwingCallback","view":"disasm"}
+2026-12-12T17:37:11Z	read	38820	0x6d98f0	{"name":"Character::sub_38820","view":"disasm"}
+2026-12-12T17:37:11Z	read		0x6d9980	{"name":"Character::sub_38820","view":"requested address"}
+2026-12-12T17:37:11Z	read		0x6d9983	{"name":"Character::sub_38820","view":"disasm"}
+2026-12-12T17:37:49Z	read	43710	0x7de340	{"name":"ArrowProjectile::Func189_43710","view":"decompile"}
+2026-12-12T17:38:55Z	read		0x6d5b23	{"name":"E8 to 38766"}
+2026-12-12T17:38:55Z	read		0x6cd807	{"name":"E8 to 38766"}
+2026-12-12T17:38:55Z	read		0x7de652	{"name":"E8 to 38766"}
+2026-12-12T17:45:06Z	read		0x38d102	{"name":"HandleEntryPointVisitor vtable store"}
+2026-12-12T17:45:12Z	read		0x38d0f5	{"name":"ApplyPerkEntries","view":"disasm"}
+2026-12-12T17:45:17Z	read		0x38d0fa	{"name":"HandleEntryPointVisitor lea displacement"}
+2026-12-12T17:45:17Z	read	195172	0x1854780	{"name":"HandleEntryPointVisitor vtable"}
+2026-12-12T17:45:17Z	read	195173	0x1854788	{"name":"HandleEntryPointVisitor vtable"}
+2026-12-12T17:45:19Z	read	23527	0x38d170	{"name":"HandleEntryPointVisitor::sub_23527","view":"decompile"}
+2026-12-12T17:45:24Z	read		0x1857288	{"name":"BGSEntryPointPerkEntry function and data"}
+2026-12-12T17:45:24Z	read		0x1857290	{"name":"BGSEntryPointPerkEntry function and data"}
+2026-12-12T17:45:24Z	read	23854	0x398480	{"name":"BGSEntryPointPerkEntry::GetFunction","view":"decompile"}
+2026-12-12T17:45:24Z	read	23856	0x3984a0	{"name":"BGSEntryPointPerkEntry::GetFunctionData","view":"decompile"}
+2026-12-12T17:45:24Z	read	23528	0x38d1f0	{"name":"sub_14038D1F0","view":"decompile"}
+2026-12-12T17:45:24Z	read		0x2099b68	{"name":"Hit spell function type"}
+2026-12-12T17:45:24Z	read		0x2099b88	{"name":"Hit spell function type"}
+2026-12-12T17:45:28Z	read	369179	0x209a080	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369181	0x209a098	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369183	0x209a0b0	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369185	0x209a0c8	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369187	0x209a0e0	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369189	0x209a0f8	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369191	0x209a110	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369193	0x209a128	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369195	0x209a140	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369197	0x209a158	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369199	0x209a170	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369201	0x209a188	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369203	0x209a1a0	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369205	0x209a1b8	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	369207	0x209a1d0	{"name":"Entry point function dispatch"}
+2026-12-12T17:45:28Z	read	23530	0x38d2c0	{"name":"lookup BGSEntryPointPerkEntry::SetValue"}
+2026-12-12T17:45:28Z	read	23531	0x38d330	{"name":"lookup BGSEntryPointPerkEntry::AddValue"}
+2026-12-12T17:45:28Z	read	23532	0x38d3a0	{"name":"lookup BGSEntryPointPerkEntry::MultiplyValue"}
+2026-12-12T17:45:28Z	read	23533	0x38d410	{"name":"lookup BGSEntryPointPerkEntry::AddRangeToValue"}
+2026-12-12T17:45:28Z	read	23534	0x38d550	{"name":"lookup BGSEntryPointPerkEntry::AddActorValueMult"}
+2026-12-12T17:45:28Z	read	23538	0x38d8e0	{"name":"lookup BGSEntryPointPerkEntry::AbsoluteValue"}
+2026-12-12T17:45:28Z	read	23539	0x38d950	{"name":"lookup BGSEntryPointPerkEntry::NegativeAbsoluteValue"}
+2026-12-12T17:45:28Z	read	23540	0x38d9c0	{"name":"lookup BGSEntryPointPerkEntry::AddLeveledList"}
+2026-12-12T17:45:28Z	read	23541	0x38db70	{"name":"lookup sub_14038DB70"}
+2026-12-12T17:45:28Z	read	23543	0x38dec0	{"name":"lookup sub_14038DEC0"}
+2026-12-12T17:45:28Z	read	23535	0x38d630	{"name":"lookup BGSEntryPointPerkEntry::SetToActorValueMult"}
+2026-12-12T17:45:28Z	read	23536	0x38d710	{"name":"lookup BGSEntryPointPerkEntry::MultiplyActorValueMult"}
+2026-12-12T17:45:28Z	read	23537	0x38d7f0	{"name":"lookup BGSEntryPointPerkEntry::MultiplyOnePlusActorValueMult"}
+2026-12-12T17:45:32Z	read	23542	0x38de50	{"name":"BGSEntryPointPerkEntry::SelectSpell","view":"disasm"}
+2026-12-12T17:48:29Z	read	38595	0x6cba10	{"name":"PlayerCharacter::sub_38595","view":"decompile"}
+2026-12-12T17:49:32Z	read		0x670000	{"name":"Read call displacements through 0x140734fff (Actor vslot 101h)"}
+2026-12-12T17:49:36Z	read		0x67153e	{"name":"Actor::Load3D","view":"disasm"}
+2026-12-12T17:49:36Z	read		0x67186e	{"name":"Actor::Set3D","view":"disasm"}
+2026-12-12T17:49:36Z	read		0x69b2ca	{"name":"Actor::FinishLoadGame","view":"disasm"}
+2026-12-12T17:49:36Z	read	37177	0x6713e0	{"name":"Actor::Load3D","view":"disasm"}
+2026-12-12T17:49:36Z	read	37178	0x6715d0	{"name":"Actor::Set3D","view":"disasm"}
+2026-12-12T17:49:36Z	read	37652	0x69a5a0	{"name":"Actor::FinishLoadGame","view":"disasm"}
+2026-12-12T17:49:40Z	read		0x6714ee	{"name":"Actor::Load3D","view":"requested address"}
+2026-12-12T17:49:40Z	read		0x6714f0	{"name":"Actor::Load3D","view":"disasm"}
+2026-12-12T17:49:40Z	read		0x67182a	{"name":"Actor::Set3D","view":"requested address"}
+2026-12-12T17:49:40Z	read		0x67182c	{"name":"Actor::Set3D","view":"disasm"}
+2026-12-12T17:49:40Z	read		0x69b28a	{"name":"Actor::FinishLoadGame","view":"requested address"}
+2026-12-12T17:49:40Z	read		0x69b28b	{"name":"Actor::FinishLoadGame","view":"disasm"}
+2026-12-12T17:49:47Z	read	40027	0x7284e0	{"name":"sub_1407284E0","view":"decompile"}
+2026-12-12T17:49:51Z	read	40104	0x733f00	{"name":"sub_140733F00","view":"decompile"}
+2026-12-12T17:49:51Z	read	37704	0x69fa00	{"name":"sub_14069FA00","view":"decompile"}
