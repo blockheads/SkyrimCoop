@@ -26,7 +26,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel),
       dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics),
       objects(session, aHost, aPorts.objects), scripts(session, aHost, aActor, aPorts.scripts),
-      crime(session, aPorts.crime)
+      crime(session, aPorts.crime), followers(session)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
@@ -42,6 +42,8 @@ bool Game::Live::Settled() const
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
 {
     session.SetPlaying(false);
+    if (host)
+        host->followers.Shutdown(loop, aReplaced);
     travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
     crime.Shutdown(loop);
@@ -91,6 +93,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     motion.WriteSnapshot(aPlayer);
     physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
+    followers.WriteSnapshot(aPlayer);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
@@ -278,6 +281,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     if (const auto* update = MessageAs<NotifyConversation>(aNotice); update && update->interrupt)
         m_live->inventory.CloseOffers(loop);
     m_live->dialogue.OnNotice(loop, aNotice);
+    m_live->followers.OnNotice(loop, aNotice);
     m_live->deaths.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->tools.OnNotice(loop, aNotice);
     if (m_live->session.ChatOnly())
@@ -439,6 +443,8 @@ void Game::BetweenFrames()
         }
         m_live->PhysicsBetweenFrames(m_now);
         m_live->RunScripts();
+        if (m_ports.followers)
+            m_live->FollowersBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);
         if (m_live->host)
             CaptureSave(*m_live->host);

@@ -2,6 +2,8 @@
 #include <Values/Identity.h>
 #include <atomic>
 #include <core/Posted.h>
+#include <followers/FollowerTypes.h>
+#include <holders/HolderTypes.h>
 #include <dialogue/DialogueCallbacks.h>
 #include <holders/HolderTypes.h>
 #include <inventory/InventoryTypes.h>
@@ -27,6 +29,10 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     Posted<ItemId> changed;
     std::atomic<std::shared_ptr<TravelGate>> travel;
     std::atomic<std::shared_ptr<WorldInput>> objects;
+    Posted<FollowerEvent> followerEvents;
+    Posted<std::pair<ActorLife, ActorLife>> followerPresses;
+    using Members = std::map<SubjectId, PartyFollower>;
+    std::atomic<std::shared_ptr<const Members>> followers;
     Posted<HolderInput> holders;
     Posted<Lesson> tuition;
     Posted<uint32_t> holderChanges;

@@ -30,6 +30,7 @@ WorldSave Game::Host::Party(SaveKey aKey) const
     records.story = roster.story;
     records.player = roster.playing.at(session.Local()).character;
     records.rewards = roster.rewards;
+    followers.Save(records);
     for (const auto& [id, character] : roster.offline)
         records.characters.push_back(character);
     for (const auto& [player, progress] : roster.playing)

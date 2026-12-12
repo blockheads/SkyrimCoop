@@ -12,6 +12,7 @@
 #include <death/HostDeaths.h>
 #include <dialogue/Dialogue.h>
 #include <dialogue/HostDialogue.h>
+#include <followers/Followers.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
 #include <inventory/HostInventory.h>
@@ -62,6 +63,7 @@ struct GamePorts
     MagicPort* magic{};
     ScriptPort* scripts{};
     CrimePort* crime{};
+    FollowerPort* followers{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -92,6 +94,11 @@ class Game
     {
         return m_live->scripts.Input();
     }
+    [[nodiscard]] Followers& Companions()
+    {
+        return m_live->followers;
+    }
+    void FollowerChanged(FollowerEvent aEvent);
     [[nodiscard]] Deaths& Life()
     {
         return m_live->deaths;
@@ -255,7 +262,7 @@ class Game
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession), travel(aSession),
               dialogue(aSession), physics(aSession, aPorts.physics, PhysicsWorld()), objects(aSession),
-              crime(aSession, aPorts.crime)
+              crime(aSession, aPorts.crime), followers(aSession, aPorts.followers)
         {
         }
         Session& session;
@@ -278,6 +285,7 @@ class Game
         HostBodies physics;
         HostObjects objects;
         HostCrime crime;
+        HostFollowers followers;
         [[nodiscard]] BodyWorld PhysicsWorld();
         [[nodiscard]] bool Wiped() const
         {
@@ -336,6 +344,8 @@ class Game
         Scripts scripts;
         Crime crime;
         void UpdateCrime();
+        Followers followers;
+        void FollowersBetweenFrames(uint64_t aNow);
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;
     };

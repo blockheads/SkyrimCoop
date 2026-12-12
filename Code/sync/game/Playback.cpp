@@ -4,6 +4,7 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/DeathMessages.h>
 #include <Messages/FightMessages.h>
+#include <Messages/FollowerMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/JusticeMessages.h>
 #include <Messages/ObjectMessages.h>
@@ -41,6 +42,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return Reply(aSender, *reply);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet);
+    if (const auto* press = MessageAs<RequestFollowerPress>(aRequest))
+        return followers.Press({aSender, *press}, Facts(press->player.actor), Facts(press->target.actor));
     if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))
     {
         if (dialogue.Request(loop, aSender, *vote, Facts(vote->speaker.actor)))

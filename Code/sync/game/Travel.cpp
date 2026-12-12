@@ -18,6 +18,8 @@ void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint6
     if (effect.landed)
     {
         // Invalidate all pre-trip samples, including the previous writer of a fallen body.
+        if (aSender == session.Local())
+            followers.Landed(aRequest.trip, aRequest.target);
         physics.Landed(*actor);
         motion.Restore(*actor, {ActorSample{actor->body, {}, 0, aRequest.target.place}});
     }
@@ -48,8 +50,13 @@ void Game::TravelBetweenFrames()
         }
         host->travel.BetweenFrames(loop, *m_ports.travel, m_now);
     }
-    if (const auto departure = m_live->travel.TakeDeparture(loop); departure && m_ports.companions)
-        m_ports.companions->Departing(*departure);
+    if (const auto departure = m_live->travel.TakeDeparture(loop))
+    {
+        if (m_live->host)
+            m_live->host->followers.Departing(*departure);
+        if (m_ports.companions)
+            m_ports.companions->Departing(*departure);
+    }
     m_live->travel.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
 }
 } // namespace Coop

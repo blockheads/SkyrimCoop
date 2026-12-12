@@ -188,6 +188,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     }
 
     host.physics.Restore(saved.bodies);
+    host.followers.Restore(saved);
     if (roster.size() == 1)
         return;
     const auto restored = host.Snapshot(saved.key);

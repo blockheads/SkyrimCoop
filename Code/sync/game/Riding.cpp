@@ -18,6 +18,7 @@ void Game::Host::Drive(const std::optional<DriveChange>& aChange)
 {
     if (!aChange)
         return;
+    followers.Ride(aChange->driver, aChange->horse, aChange->begin);
     // Stream generations are local to a writer. A new driver must begin with its own graph point.
     const auto* driver = actors.Role(aChange->driver.actor);
     const auto* horse = actors.Role(aChange->horse.actor);

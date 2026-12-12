@@ -47,6 +47,7 @@ bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecord
     if (apRecords)
     {
         localHost.inventory.RestoreDrops(loop, apRecords->inventory);
+        localHost.followers.Restore(*apRecords);
         roster.story = apRecords->story;
         roster.rewards = apRecords->rewards;
         roster.offline = std::move(offline);

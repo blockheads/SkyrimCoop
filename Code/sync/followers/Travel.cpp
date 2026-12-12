@@ -60,6 +60,8 @@ void HostFollowers::Horses(const CompanionScene& aScene, std::span<const Leader>
     if (!m_departure)
         return;
     m_trip = {m_departure->trip};
+    if (m_departure->alreadyThere)
+        m_trip.landed = m_departure->target;
     if (m_departure->fast)
         for (const auto& player : aParty)
             if (const auto* horse = Find(m_horses, player.character); horse && horse->handle)
