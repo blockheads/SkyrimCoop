@@ -33,6 +33,7 @@
 #include <TestHarness/Play/MountStatus.h>
 #include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/Population.h>
+#include <TestHarness/Play/SpatialStatus.h>
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/Senses.h>
 #include <TestHarness/Play/Session.h>
@@ -452,6 +453,8 @@ Json Command(const Json& aRequest)
         return Senses(aRequest.value("actor", 0u), aRequest.value("target", 0u), aRequest.value("eye", false));
     if (command == "dialogue")
         return DialogueStatus(s_frames);
+    if (command == "package_condition")
+        return PackageCondition(aRequest.at("actor").get<uint32_t>());
     if (command == "follower_status")
         return FollowerStatus(aRequest.at("actor").get<uint32_t>());
     if (command == "dialogue_trace")
