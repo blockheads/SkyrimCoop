@@ -23,8 +23,7 @@ from ..utilities import log
 
 def takes_pick(state):
     movie = state["swf"]
-    return (state["menu"] and movie["state"] == 1 and movie["allow_progress"] == 1
-            and not state["speaker_talking"])
+    return movie["state"] == 1 and movie["allow_progress"] == 1 and not state["speaker_talking"]
 
 
 class DialogueActions:

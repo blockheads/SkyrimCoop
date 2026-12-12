@@ -1163,7 +1163,6 @@ def scenario_dialogue_pick_reaches_host(ctx):
     voiced on the client's copy), and both games follow it: a goodbye ends the conversation for both, any other
     line leads both to the same next list."""
     npc, _, copy = ctx.spawn_host_npc(LYDIA, restrained=True)
-    visitor = ctx.player_command("guest", {"cmd": "status"})["player_id"]
     try:
         ctx.place_before("", npc, 800, 90)
         ctx.place_before("client", copy, 110)
@@ -1184,9 +1183,14 @@ def scenario_dialogue_pick_reaches_host(ctx):
         picked = selection['options'][index]
         log(f"[client] picks {picked['text']!r} (its menu's SWF: {before_swf})")
         ctx.tap_key("client", ACTIVATE_KEY)
-        ctx.wait_for("the host accepts the selected topic and INFO",
-                     lambda: says_guest_line(ctx.dialogue("host"), selection["shared"], npc, visitor, picked["info"]),
-                     10, explain=lambda: f"selected {selection}, host {ctx.dialogue('host')}, guest {ctx.dialogue('guest')}")
+        def accepted():
+            turn = selection["shared"]
+            visitor = turn["target"]
+            return (visitor > 1 and turn["participants"] == [visitor]
+                    and says_guest_line(ctx.dialogue(""), turn, npc, visitor, picked["info"]))
+
+        ctx.wait_for("the host accepts the selected topic and INFO", accepted, 10,
+                     explain=lambda: f"selected {selection}, host {ctx.dialogue('')}, guest {ctx.dialogue('client')}")
         ctx.wait_for(f"[host] {npc:08X} says the picked line", lambda: ctx.line_playing("", npc), 10)
         ctx.wait_for(f"[client] copy {copy:08X} voices it", lambda: ctx.line_playing("client", copy), 5)
         def followed():

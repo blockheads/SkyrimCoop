@@ -19,7 +19,7 @@ def recruit_choice(host, guest, npc, copy, visitor):
     """The index belongs to the guest's movie. The background manager may have a different list."""
     turn = guest["shared"]
     if (host["speaker"] != npc or not host["open"] or host["menu"] or guest["speaker"] != copy
-            or not takes_pick(guest) or not turn["id"] or turn != host["shared"]
+            or not guest["menu"] or not takes_pick(guest) or not turn["id"] or turn != host["shared"]
             or turn["participants"] != [visitor]):
         return None
     choices = [(index, row["info"]) for index, row in enumerate(guest["options"])
