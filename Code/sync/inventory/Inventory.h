@@ -69,7 +69,6 @@ class Inventory
     void Mirror(const AliasStack& aList, std::optional<Quantity> aPlaced = {});
     void MirrorAliases();
     void EditAliases();
-    std::deque<AliasEdit> m_edits;
     void SendMotion();
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);
@@ -92,6 +91,7 @@ class Inventory
     void Transferred(const Amount& aAmount);
     void AccountLocal(const StackKey& aItem, int32_t aDelta);
     void AdjustStacks();
+    void DressPlayer();
     Session& m_session;
     InventoryPort& m_port;
     ActorLife m_actor;
@@ -112,6 +112,8 @@ class Inventory
         GroundStack ground;
         std::optional<Reason> failure;
     };
+    std::deque<AliasEdit> m_edits;
+    std::deque<ItemId> m_clothes;
     std::deque<Tuition> m_lessons;
     std::map<NativeDrop, GroundStack> m_dropped;
     std::map<uint64_t, Original> m_originals;

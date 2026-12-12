@@ -488,3 +488,33 @@ TEST_CASE("CTDA 74 reads the judged guest's own counters and leaves shared story
     view.party.back().body.life = LifeId{4};
     CHECK_FALSE(DirectTest::Counter(view, line, playerIsVampire));
 }
+
+TEST_CASE("Only the host's story can dress the party through a player's body",
+          "[script-items][req:party/the-partys:R4]")
+{
+    auto view = Party();
+    NativeCall call{{"Actor", "EquipItem"}, copy, 0xcee80};
+    call.kind.task = NativeTask::Dress;
+    CHECK_FALSE(PlanNative(view, {world}, call).items);
+    call.origin = RewardSource{.self = copy};
+    CHECK_FALSE(PlanNative(view, {world}, call).items);
+    call.origin->questFragment = true;
+    call.preventRemoval = true;
+    CHECK_FALSE(PlanNative(view, {world}, call).items);
+    call.preventRemoval = false;
+    const auto plan = PlanNative(view, {world}, call);
+    REQUIRE(plan.items);
+    CHECK(*plan.items == ScriptAction{ScriptOp::Dress, guest, second, {}, ItemId{0xcee80}, 1});
+    CHECK_FALSE(PlanNative(view, {.world = world, .setup = true}, call).items);
+    call.origin->equipment = true;
+    CHECK_FALSE(PlanNative(view, {world}, call).items);
+    call.origin->equipment = false;
+    call.origin->body = true;
+    CHECK_FALSE(PlanNative(view, {world}, call).items);
+    call.origin->body = false;
+    call.self = 0x12345;
+    CHECK_FALSE(PlanNative(view, {world}, call).items);
+    call.self = copy;
+    view.local = guest;
+    CHECK_FALSE(PlanNative(view, {world}, call).items);
+}

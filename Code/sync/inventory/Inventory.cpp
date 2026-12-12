@@ -58,6 +58,11 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
             Mirror(*list);
         m_view.aliases[list->stack] = *list;
     }
+    else if (const auto* dress = MessageAs<NotifyDress>(aNotice))
+    {
+        if (dress->item != ItemId{} && dress->item < ItemId{0xff000000})
+            m_clothes.push_back(dress->item);
+    }
     else if (const auto* edit = MessageAs<NotifyAliasEdit>(aNotice))
     {
         if (edit->before.alias != SubjectId{} && edit->before.WellFormed())
@@ -144,6 +149,8 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
         EditAliases();
     RefreshStacks();
     AdjustStacks();
+    if (m_session.AcceptingInput())
+        DressPlayer();
     if (auto* aliases = m_port.Aliases())
         std::erase_if(m_marks, [aliases](const StackKey& aItem) { return aliases->Mark(aItem); });
     m_presenting = false;

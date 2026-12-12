@@ -110,7 +110,8 @@ enum class NativeTask : uint8_t
     Location,
     CurrentLocation,
     ParentCell,
-    WorldSpace
+    WorldSpace,
+    Dress
 };
 
 struct NativeKind
@@ -138,6 +139,7 @@ struct RewardSource
     uint32_t self{};
     bool equipment{}, body{};
     std::string_view script, function; // Borrowed from the calling frame for this decision only.
+    bool questFragment{}; // Quest, alias, dialogue info or scene.
 };
 
 struct NativeCall
@@ -149,6 +151,7 @@ struct NativeCall
     uint32_t target{};
     bool overrideWeather{}, accelerate{};
     std::optional<RewardSource> origin;
+    bool preventRemoval{};
 };
 
 struct NativePlan

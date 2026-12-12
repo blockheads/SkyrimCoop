@@ -36,6 +36,7 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     AliasAccess EditAlias(const AliasEdit& aEdit) override;
     bool WouldSteal(SubjectId aObject) const override;
     bool IsKey(ItemId aBase) override;
+    bool Dress(const Quantity& aCarried) override;
     GripPort* Grips() override
     {
         return this;

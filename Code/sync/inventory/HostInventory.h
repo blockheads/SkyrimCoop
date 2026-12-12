@@ -85,10 +85,7 @@ class HostInventory
                 m_gold[aPlayer].paid -= amount.delta;
         }
     }
-    void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit)
-    {
-        Change(aPlayer, aCredit);
-    }
+    void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit, bool aDress = false);
 
   private:
     struct PlayerRow

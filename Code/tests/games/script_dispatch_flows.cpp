@@ -418,7 +418,7 @@ TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collecti
     CHECK(home.heard == std::vector<FakeScripts::Change>{{ben, plant, 6}, {ben, plant, -5}});
 
     NativeCall reward{{"ObjectReference", "AddItem"}, 0x14, 15};
-    reward.origin = RewardSource{.self = 0x14};
+    reward.origin = RewardSource{.self = 0x14, .questFragment = true};
     const auto paid = vm->Native(11, lever).Plan(reward);
     REQUIRE(paid.items);
     vm->Queue(6, DelayedScript{11, paid.cause, false, {}, false, paid.items});
@@ -683,7 +683,7 @@ TEST_CASE_METHOD(ScriptGames, "A story gift reaches both the living and the dead
     vm->Start(1, 72);
     const auto recipient = guestPicks ? homeActors.actors.at(second.actor).key.form : 0x14;
     NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
-    give.origin = RewardSource{.self = 0x14};
+    give.origin = RewardSource{.self = 0x14, .questFragment = true};
     QueueItem(31, give);
     RunItem(31, {kGold, 400, {}, recipient});
     REQUIRE_FALSE(host.SavePoint());
@@ -713,7 +713,7 @@ TEST_CASE_METHOD(ScriptGames, "Selling goods reserves one payment on that stack 
     REQUIRE(removal.nextSeller == ben);
     vm->RememberSeller(72, *removal.nextSeller);
     NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
-    give.origin = RewardSource{.self = 0x14};
+    give.origin = RewardSource{.self = 0x14, .questFragment = true};
     QueueItem(31, give);
     RunItem(31, {kGold, 6, {}, recipient});
     Frames();
@@ -813,7 +813,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest's sword reward runs once and equipping it
     vm->Start(1, 72);
     const auto copy = homeActors.actors.at(second.actor).key.form;
     NativeCall give{{"ObjectReference", "AddItem"}, copy, 0x12eb7};
-    give.origin = RewardSource{.self = copy};
+    give.origin = RewardSource{.self = copy, .questFragment = true};
     QueueItem(31, give);
     const bool equip = GENERATE(true, false);
     awayBag.reenter = [&] {
@@ -937,4 +937,54 @@ TEST_CASE_METHOD(ScriptGames, "A script consuming the party's last bound sword r
     CHECK(homeBag.bag[sword] == 0);
     CHECK(awayBag.bag[StackKey{sword.base}] == 0);
     CHECK(homeBag.bag[StackKey{sword.base}] == 0);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A story dresses both players and their copies in removable Fine Clothes",
+                 "[party-items][script-items][req:party/the-partys:R4][req:features/items:E12]")
+{
+    const StackKey clothes{ItemId{0xcee80}};
+    auto worn = clothes;
+    worn.worn = true;
+    const bool onGuest = GENERATE(false, true);
+    const auto self = onGuest ? homeActors.actors.at(second.actor).key.form : 0x14u;
+    homeActors.player = Dressed(first);
+    // Connect the fake bag's actual equip to the equipment sampled by each game's copy port.
+    homeBag.dressed = [&](ItemId item) { homeActors.player->inventory = {{item, 1, true}}; };
+    awayBag.dressed = [&](ItemId item) { awayActors.player->inventory = {{item, 1, true}}; };
+    vm->Query(1, ScriptCause{world}, lever, {});
+    vm->Start(1, 72);
+    NativeCall call{{"Actor", "EquipItem"}, self, 0xcee80};
+    call.kind.task = NativeTask::Dress;
+    call.origin = RewardSource{.self = self, .questFragment = true};
+    const auto plan = vm->Native(72, lever).Plan(call);
+    REQUIRE(plan.items);
+    REQUIRE(plan.items->operation == ScriptOp::Dress);
+    CHECK(plan.items->player == (onGuest ? ben : ana));
+    awayBag.reader = true;
+    vm->Dress(plan);
+    Frames(12);
+    REQUIRE(homeBag.bag.at(worn) == 1);
+    CHECK_FALSE(awayBag.bag.contains(worn));
+    awayBag.reader = false;
+    guest.Items().ReadersFinished();
+    Frames(30);
+    const std::vector<Garment> outfit{{clothes.base, 1, true}};
+    CHECK(homeActors.actors.at(second.actor).inventory == outfit);
+    CHECK(awayActors.actors.at(first.actor).inventory == outfit);
+    for (const auto player : {ana, ben})
+    {
+        CHECK(host.HostItems()->CountItem(player, clothes.base) == 1);
+        CHECK(host.HostItems()->CountStack(player, worn) == 1);
+    }
+    CHECK(awayBag.bag.at(worn) == 1);
+    CHECK(awayBag.bag[clothes] == 0);
+    // A second EquipItem finds the clothes already worn. It must not add another copy.
+    const auto homeWrites = homeBag.adjustments;
+    const auto awayWrites = awayBag.adjustments;
+    vm->Dress(plan);
+    Frames(15);
+    CHECK(homeBag.adjustments == homeWrites);
+    CHECK(awayBag.adjustments == awayWrites);
+    CHECK(awayBag.bag.at(worn) == 1);
+    CHECK(host.HostItems()->CountItem(ben, clothes.base) == 1);
 }

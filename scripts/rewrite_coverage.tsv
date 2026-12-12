@@ -260,3 +260,6 @@ engine-only	features/session:E3	A scratch save left by an earlier run is gone be
 # One quest list in the current character and the host's ledger
 replaced	party/the-partys:R4	Tempering or enchanting a party item improves every player's copy	Guest temper and host enchant improve the same marked sword in place	Both bags and host records retain one exact improved alias across a delayed reader. Marks survive, a separate plain sword stays plain and losing a guest mirror cannot destroy the host's original.
 replaced	party/the-partys:R4	A script takes the party's item from a player: nobody carries it	A script consuming the party's last bound sword removes it from both players	A host loss or guest-directed RemoveItem leaves both native bags and both ledgers empty, without a plain replacement. Only a host-confirmed consumption clears mirrors.
+
+# Removable clothing from a story fragment
+replaced	party/the-partys:R4	A quest's script dresses a player: every player gets the clothes and wears them	A story dresses both players and their copies in removable Fine Clothes	Either PlayerRef or the guest's copy triggers one garment per player. A delayed reader resumes, both copies show it worn, the lists are removable and a second equip adds nothing.

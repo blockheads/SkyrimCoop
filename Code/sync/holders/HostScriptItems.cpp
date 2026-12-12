@@ -15,7 +15,7 @@ void HostHolders::Script(GameLoop, const ScriptAction& aMove, std::optional<Oper
                                 aMove.operation == ScriptOp::Price};
         m_pending.push_back({owner, debit});
     }
-    else if (aMove.operation == ScriptOp::Gift)
+    else if (aMove.operation == ScriptOp::Gift || aMove.operation == ScriptOp::Dress)
         m_pending.push_back({m_host, ScriptMove{aMove}});
     else
         m_pending.push_back({aMove.player, ScriptMove{aMove}});
@@ -64,9 +64,10 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         m_pending.pop_front();
         return HolderResult{};
     };
-    if (action.operation == ScriptOp::Gift)
+    if (action.operation == ScriptOp::Gift || action.operation == ScriptOp::Dress)
     {
-        const Gift gift{action.item, static_cast<int32_t>(action.count)};
+        Gift gift{action.item, static_cast<int32_t>(action.count)};
+        gift.dress = action.operation == ScriptOp::Dress;
         m_pending.pop_front();
         return {.gift = gift};
     }

@@ -55,6 +55,8 @@ struct InventoryPort
     }
     [[nodiscard]] virtual bool WouldSteal(SubjectId aObject) const = 0;
     virtual bool IsKey(ItemId aBase) = 0;
+    // Equip the observed garment without a wear lock. False only while the call must wait.
+    virtual bool Dress(const Quantity& aCarried) = 0;
     // The host reads the placed reference on the serial thread before awarding it.
     virtual std::optional<LooseItem> InspectLoose(SubjectId aObject) = 0;
     virtual LocalObject Observe(SubjectId aObject) = 0;

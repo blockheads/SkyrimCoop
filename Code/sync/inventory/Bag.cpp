@@ -157,6 +157,26 @@ void Inventory::AccountLocal(const StackKey& aItem, int32_t aDelta)
         before = ApplyAmount(*before, aDelta);
 }
 
+void Inventory::DressPlayer()
+{
+    if (m_clothes.empty())
+        return;
+    const auto item = m_clothes.front();
+    if (m_adjustments.contains(StackKey{item}) || Collecting(item) || m_readbacks.contains(item))
+        return;
+    const auto current = m_port.ReadStacks(item);
+    if (!current)
+        return;
+    if (const auto held = StoryClothes(*current, item))
+    {
+        if (!m_port.Dress(*held))
+            return;
+        // The equip can also take another garment off.
+        ReviewBag();
+    }
+    m_clothes.pop_front();
+}
+
 void Inventory::AdjustStacks()
 {
     bool submitted = false;

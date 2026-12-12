@@ -386,7 +386,8 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         if (owner)
             plan.nextSeller = PartyCost(ItemId{aCall.form}, aCall.watch) ? PlayerId{} : owner->player;
     }
-    if (plan.task == NativeTask::Add || (plan.task == NativeTask::Remove && aCall.destination))
+    if (plan.task == NativeTask::Add || plan.task == NativeTask::Dress ||
+        (plan.task == NativeTask::Remove && aCall.destination))
     {
         if (aCause.departed)
             plan.suppress = true;

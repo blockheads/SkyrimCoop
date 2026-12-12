@@ -34,9 +34,10 @@ struct Gift
     int32_t count{};
     bool key{};
     std::optional<StoryReward> change;
+    bool dress{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(item, count, key, change);
+        a(item, count, key, change, dress);
     }
     bool operator==(const Gift&) const = default;
 };

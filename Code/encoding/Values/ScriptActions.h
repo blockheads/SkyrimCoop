@@ -13,7 +13,8 @@ enum class ScriptOp : uint8_t
     Add,
     Store,
     Take,
-    Gift
+    Gift,
+    Dress
 };
 
 // Populated only after the calling quest's live player alias matched this item.

@@ -81,7 +81,7 @@ bool RevocationPending(const StoryReward& aReward, const CharacterSheet& aSheet)
 bool ValidGift(const Gift& aGift)
 {
     if (aGift.change)
-        return aGift.item == ItemId{} && !aGift.count && !aGift.key && ValidAward(*aGift.change);
+        return aGift.item == ItemId{} && !aGift.count && !aGift.key && !aGift.dress && ValidAward(*aGift.change);
     return RewardCount(0, aGift).has_value();
 }
 
@@ -103,7 +103,14 @@ bool AcceptReward(uint64_t aThrough, uint64_t aReceived, uint64_t aOffered)
 
 int32_t RewardBalance(const Bag& aBag, const Gift& aGift)
 {
-    // Any version satisfies a key grant. Other rewards add to the plain stack only.
+    // A story outfit reuses a personal garment, including one just equipped by the player.
+    if (aGift.dress)
+    {
+        for (const auto& [item, count] : aBag)
+            if (item.base == aGift.item && !item.HasBinding() && count > 0)
+                return 1;
+        return 0;
+    }
     if (aGift.key)
         return CountItem(aBag, aGift.item) > 0 ? 1 : 0;
     const auto it = aBag.find(StackKey{aGift.item});
@@ -114,7 +121,9 @@ std::optional<int32_t> RewardCount(int64_t aBefore, const Gift& aGift)
 {
     if (aGift.change || aBefore < 0 || aBefore > INT32_MAX || aGift.item == ItemId{} || aGift.count <= 0)
         return {};
-    if (aGift.key)
+    if (aGift.dress && (aGift.key || aGift.count != 1 || aGift.item == kGold || aGift.item >= ItemId{0xff000000}))
+        return {};
+    if (aGift.key || aGift.dress)
         return std::max(static_cast<int32_t>(aBefore), 1);
     if (aBefore > std::numeric_limits<int32_t>::max() - aGift.count)
         return {};
@@ -126,12 +135,12 @@ std::optional<int32_t> RewardCount(int64_t aBefore, const Gift& aGift)
 int32_t PendingBalance(const Bag& aBag, const Gift& aGift, std::span<const Gift> aHistory, uint64_t aReceived)
 {
     auto count = RewardBalance(aBag, aGift);
-    if (aGift.key)
+    if (aGift.key || aGift.dress)
         return count;
     for (auto i = aReceived; i < aHistory.size(); ++i)
     {
         const auto& earlier = aHistory[i];
-        if (earlier.item != aGift.item || (earlier.key && RewardBalance(aBag, earlier)))
+        if (earlier.item != aGift.item || ((earlier.key || earlier.dress) && RewardBalance(aBag, earlier)))
             continue;
         count = RewardCount(count, earlier).value_or(INT32_MAX);
     }

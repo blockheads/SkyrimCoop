@@ -158,3 +158,20 @@ TEST_CASE("A reward retries twice and waits a bounded time for an accepted call"
     CHECK(AwaitReward(1000, 5999));
     CHECK_FALSE(AwaitReward(1000, 6000));
 }
+
+TEST_CASE("A story outfit supplies one missing garment and leaves a worn one alone",
+          "[rewards][req:party/the-partys:R4]")
+{
+    Gift dress{.item = ItemId{0xcee80}, .count = 1, .dress = true};
+    REQUIRE(ValidGift(dress));
+    StackKey held{dress.item};
+    held.worn = true;
+    CHECK(RewardCount(RewardBalance({{held, 1}}, dress), dress) == 1);
+    CHECK(RewardCount(0, dress) == 1);
+    CHECK(RewardCount(2, dress) == 2);
+    dress.key = true;
+    CHECK_FALSE(ValidGift(dress));
+    dress.key = false;
+    dress.count = 2;
+    CHECK_FALSE(ValidGift(dress));
+}

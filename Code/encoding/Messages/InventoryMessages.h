@@ -5,13 +5,14 @@
 namespace Payloads
 {
 using Coop::AliasEdit;
-using Coop::ObservedAlias;
 using Coop::AliasMoved;
 using Coop::AliasStack;
 using Coop::AliasTake;
 using Coop::Amount;
+using Coop::DressItem;
 using Coop::Grab;
 using Coop::LooseItem;
+using Coop::ObservedAlias;
 using Coop::Pose;
 using Coop::Quantity;
 using Coop::Release;
@@ -24,6 +25,7 @@ using Coop::Unavailable;
 // clang-format off
 } // namespace Payloads
 struct RequestAliasEdit final : MessageOf<Payloads::ObservedAlias, kRequestAliasEdit> {};
+struct NotifyDress final : MessageOf<Payloads::DressItem, kNotifyDress> {};
 struct NotifyAliasEdit final : MessageOf<Payloads::AliasEdit, kNotifyAliasEdit> {};
 struct RequestTake final : MessageOf<Payloads::Take, kRequestTake> {};
 struct RequestGrab final : MessageOf<Payloads::Grab, kRequestGrab> {};

@@ -13,6 +13,7 @@
 #include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Saves/Equipment.h>
 #include <adapters/World/Loaded.h>
 
 namespace Coop::Native
@@ -261,6 +262,19 @@ LocalObject InspectPlaced(SubjectId aObject)
         }
     }
     return seen;
+}
+
+bool PlacedItems::Dress(const Quantity& aCarried)
+{
+    const auto item = aCarried.item.base;
+    const auto* form = item != ItemId{} && item < ItemId{0xff000000} ? TESForm::GetById(static_cast<uint32_t>(item))
+                                                                     : nullptr;
+    if (!form || form->formType != FormType::Armor || form->IsDeleted() || aCarried.item.RequiresActorState())
+        return true;
+    Quantity worn{aCarried.item, 1};
+    worn.item.worn = true;
+    // The save adapter already resolves the exact current list and calls 38894 without forcing it.
+    return EquipStack(aCarried, worn) != EquipmentAccess::Busy;
 }
 
 bool PlacedItems::IsKey(ItemId aBase)

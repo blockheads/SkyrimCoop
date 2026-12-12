@@ -67,6 +67,21 @@ std::vector<Amount> LocalChanges(const InventoryView& aView, const std::map<Stac
     return StackChanges(expected, aCurrent);
 }
 
+std::optional<Quantity> StoryClothes(const Bag& aBag, ItemId aBase)
+{
+    std::optional<Quantity> held;
+    for (const auto& [stack, count] : aBag)
+    {
+        if (stack.base != aBase || count <= 0 || stack.HasBinding())
+            continue;
+        if (stack.worn || stack.wornLeft)
+            return {};
+        if (!stack.cannotWear && (!held || stack == StackKey{aBase}))
+            held = Quantity{stack, count};
+    }
+    return held;
+}
+
 FollowUp AfterAdjust(int64_t aDesired, std::optional<int32_t> aBefore, int32_t aSent)
 {
     if (!aBefore)

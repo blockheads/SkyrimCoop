@@ -39,6 +39,7 @@ class ScriptCallbacks
     void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
     [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
     void CompleteItem(const DelayedScript& aJob, ScriptItemRun aRun);
+    void Dress(const NativePlan& aPlan);
     void RememberSeller(uintptr_t aStack, PlayerId aSeller);
     void StartedQuest(uint32_t aQuest, bool aPersonal);
     [[nodiscard]] bool BodyQuest(uint32_t aQuest) const;

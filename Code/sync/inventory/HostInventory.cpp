@@ -117,6 +117,14 @@ void HostInventory::Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmoun
     aLocal.Transferred(aAmount);
 }
 
+void HostInventory::Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit, bool aDress)
+{
+    if (aCredit.delta)
+        Change(aPlayer, aCredit);
+    if (aDress)
+        m_out.SendTo(aPlayer, MessageFrom<NotifyDress>({aCredit.item.base}));
+}
+
 void HostInventory::Change(PlayerId aPlayer, const Amount& aAmount)
 {
     m_roster.Edit().at(aPlayer).bag[aAmount.item] += aAmount.delta;

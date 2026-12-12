@@ -104,3 +104,20 @@ TEST_CASE("Invalid stack metadata cannot be awarded", "[stack][ItemChanges]")
     }
     CHECK(std::get<Reason>(DecideTake(&player, &item, tap, 0)) == Reason::Gone);
 }
+
+TEST_CASE("A wardrobe change prefers the plain garment and never equips a bound or locked twin",
+          "[party-items][req:party/the-partys:R4]")
+{
+    const StackKey plain{ItemId{0xcee80}};
+    auto tailored = plain;
+    tailored.name = "Wedding clothes";
+    auto held = plain;
+    held.alias = SubjectId{0x3964500000006};
+    auto locked = plain;
+    locked.cannotWear = true;
+    CHECK_FALSE(StoryClothes({{held, 1}, {locked, 1}}, plain.base));
+    CHECK(StoryClothes({{tailored, 1}, {plain, 2}}, plain.base) == Quantity{plain, 2});
+    CHECK(StoryClothes({{tailored, 1}}, plain.base) == Quantity{tailored, 1});
+    tailored.worn = true;
+    CHECK_FALSE(StoryClothes({{tailored, 1}, {plain, 2}}, plain.base));
+}

@@ -170,6 +170,16 @@ void ScriptCallbacks::CompleteItem(const DelayedScript& aJob, ScriptItemRun aRun
     m_pending.push_back(*action);
 }
 
+void ScriptCallbacks::Dress(const NativePlan& aPlan)
+{
+    const auto view = View();
+    if (!aPlan.items || aPlan.items->operation != ScriptOp::Dress || view->local != view->host ||
+        aPlan.cause.world != view->world)
+        return;
+    std::lock_guard lock(m_lock);
+    m_pending.push_back(*aPlan.items);
+}
+
 void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch)
 {
     const auto view = View();

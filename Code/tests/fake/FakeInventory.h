@@ -50,6 +50,19 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     {
         return keys.contains(aBase);
     }
+    std::function<void(ItemId)> dressed;
+    bool Dress(const Quantity& aCarried) override
+    {
+        if (reader || CountStack(aCarried.item) != aCarried.count)
+            return false;
+        auto worn = aCarried.item;
+        worn.worn = true;
+        --bag[aCarried.item];
+        ++bag[worn];
+        if (dressed)
+            dressed(worn.base);
+        return true;
+    }
     std::set<StackKey> marked;
     bool Mark(const StackKey& aItem) override
     {

@@ -31,23 +31,29 @@ NativePlan PlanScriptItems(const ScriptView& aView, const NativeCall& aCall, con
     // A copy names its player's bag, even when the script passed it explicitly.
     const auto player = [&](uint32_t aForm) { return aForm == kPlayerRef ? apDoer : ScriptPlayer(aView, aForm); };
     const auto* self = player(aCall.self);
-    if (self && aPlan.task == NativeTask::Add && aCall.form && aCall.form < 0xff000000)
+    const bool dress = aPlan.task == NativeTask::Dress;
+    if (self && (dress || aPlan.task == NativeTask::Add) && aCall.form && aCall.form < 0xff000000)
     {
         const ItemId item{aCall.form};
-        const bool sale = item == kGold && self->player == aSeller;
+        const bool sale = !dress && item == kGold && self->player == aSeller;
         if (sale)
             aPlan.nextSeller = PlayerId{};
         const auto& from = aCall.origin;
-        const bool story = from && !from->body && !from->equipment && !aPlan.cause.personal && !sale;
-        const auto grant = ClassifyGrant({.item = StackKey{item}, .operation = GrantOperation::Add,
+        const bool story = from && from->questFragment && !from->body && !from->equipment &&
+                           !aPlan.cause.personal && !sale;
+        const auto operation = dress ? GrantOperation::Equip : GrantOperation::Add;
+        const auto grant = ClassifyGrant({.item = StackKey{item}, .operation = operation,
                                            .source = GrantSource::World, .target = GrantTarget::Player,
                                            .cause = story ? GrantCause::Story : GrantCause::Personal});
-        if (grant == Grant::StoryGift)
+        if (grant == Grant::StoryGift && !(dress && (aPlan.cause.setup || aCall.preventRemoval)))
         {
-            aPlan.items = ScriptAction{ScriptOp::Gift, self->player, self->body, {}, item};
+            const auto op = dress ? ScriptOp::Dress : ScriptOp::Gift;
+            aPlan.items = ScriptAction{op, self->player, self->body, {}, item, dress ? 1u : 0u};
             return aPlan;
         }
     }
+    if (dress)
+        return aPlan; // An effect or equipment script can still equip its own actor normally.
     const auto* destination = player(aCall.destination);
     const bool selfIsGuest = self && self->player != aView.host;
     const auto* guest = selfIsGuest ? self : destination;

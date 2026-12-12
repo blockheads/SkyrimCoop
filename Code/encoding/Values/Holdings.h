@@ -212,6 +212,16 @@ struct Amount
     bool operator==(const Amount&) const = default;
 };
 
+struct DressItem
+{
+    ItemId item{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(item);
+    }
+    bool operator==(const DressItem&) const = default;
+};
+
 struct Report
 {
     ActorLife actor{};

@@ -230,6 +230,12 @@ RewardSource SourceOf(const ScriptCallbacks& aCalls, uint64_t aCaller, uint32_t 
     }
     const auto id = BSScript::FormIdOfHandle(aCaller);
     const auto* form = id ? TESForm::GetById(id) : nullptr;
+    // The low word of an alias handle names its quest. INFO and SCEN are the other two
+    // callers that own story fragments (GuestScripts::IsStoryScript).
+    constexpr auto info = static_cast<FormType>(0x4c);
+    constexpr auto scene = static_cast<FormType>(0x7a);
+    source.questFragment = !(aCaller >> 48) && form &&
+                           (form->formType == FormType::Quest || form->formType == info || form->formType == scene);
     if (form && form->formType == FormType::Reference)
         form = static_cast<const TESObjectREFR*>(form)->baseForm;
     if (form)
@@ -501,13 +507,31 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             call.watch = PlayerFilter(quest, item);
         }
     }
-    if (kind.task == NativeTask::Add && top.pPrevious)
+    // 54661 adds missing clothes directly through 16053. There is no delayed AddItem job to observe.
+    if (callback == 54661 && top.pPrevious)
+    {
+        const auto form = frame.FirstForm();
+        const auto* armor = form && form < 0xff000000 ? TESForm::GetById(form) : nullptr;
+        if (armor && armor->formType == FormType::Armor)
+        {
+            call.kind.task = NativeTask::Dress;
+            call.form = form;
+            call.preventRemoval = frame.Flag(1);
+        }
+    }
+    if ((call.kind.task == NativeTask::Add || call.kind.task == NativeTask::Dress) && top.pPrevious)
         call.origin = SourceOf(*calls, caller, self);
     const auto plan = invocation.Plan(call);
     if (plan.weather)
         input->CastWeather(*plan.weather);
     if (plan.suppress)
         return Empty(*stack);
+    if (plan.task == NativeTask::Dress && plan.items)
+    {
+        if (input->ActiveScripts() == calls)
+            calls->Dress(plan);
+        return Empty(*stack);
+    }
     if (ScriptQuestion::Recognizes(plan.task))
     {
         const auto answer = Question(*calls, *view, plan, self, Form(frame.Argument(0)), *stack, apVm);
