@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fake/FightGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -914,4 +915,102 @@ TEST_CASE_METHOD(FightGames, "A vanished instant effect and a lasting blessing e
         }
     }
     CHECK(guest.magic.bursts.size() == 1);
+}
+
+TEST_CASE_METHOD(FightGames, "A guest judges fire and poison locally and its copy answers the host's effect checks",
+                 "[traps][effects][req:features/magic:R1][req:general/own-game-first:R3]")
+{
+    constexpr HeldEffect burn{0x5a1a5, 0x5a1a6}, poison{0xa0370, 0x9f28f};
+    const auto has = [](const Fighter& game, ActorLife body, HeldEffect effect) {
+        const auto it = game.magic.known.find(body.actor);
+        return it != game.magic.known.end() && it->second.body == body &&
+               std::ranges::find(it->second.held, effect) != it->second.held.end();
+    };
+    CHECK_FALSE(has(home, second, poison));
+    REQUIRE(MagicCallbacks::Landing({SpellSide::World, SpellSide::OtherPlayer}) == SpellLandingStep::Ignore);
+    REQUIRE(MagicCallbacks::Landing({SpellSide::World, SpellSide::Player, false, true}) == SpellLandingStep::Native);
+    // 43987 asks whether the target already holds this spell before a hazard casts again.
+    AuraState effects{second};
+    for (const auto effect : {burn, burn, poison, burn})
+    {
+        if (std::ranges::find(effects.held, effect) == effects.held.end())
+            effects.held.push_back(effect);
+        guest.magic.Set(effects);
+        Frames(5);
+    }
+    REQUIRE(home.magic.known.at(second.actor).held == std::vector{burn, poison});
+    CHECK(has(home, second, poison));
+    CHECK(home.magic.applied.empty());
+    CHECK(guest.magic.applied.empty());
+    home.magic.Set({first, {}, false, {poison}});
+    Frames(8);
+    REQUIRE(has(guest, first, poison));
+    JoinThird();
+    CHECK(has(other, first, poison));
+    CHECK(has(other, second, poison));
+    CHECK(other.magic.applied.empty());
+    guest.magic.Set({second});
+    Frames(8);
+    CHECK_FALSE(has(other, second, poison));
+    CHECK_FALSE(has(home, second, poison));
+    CHECK(has(other, first, poison));
+}
+
+TEST_CASE_METHOD(FightGames, "An object dart and every puff fly once while the struck guest judges impact",
+                 "[traps][magic][req:general/once:R2][req:general/own-game-first:R3]")
+{
+    JoinThird();
+    const SpellFlight dart{.object = 0x444, .projectile = 0x106f0, .cell = 0x124, .ammo = 0x1397d,
+                           .origin = {10, 20, 30}, .power = 1, .scale = 1};
+    auto jet = dart;
+    jet.projectile = 0x12fcf;
+    jet.ammo = 0;
+    jet.spell = 0x12fcd;
+    home.magic.input->Post(dart);
+    for (int i = 0; i < 3; ++i)
+        home.magic.input->Post(jet);
+    Frames(9);
+    CHECK(home.magic.launches.empty());
+    for (const auto* observer : {&guest, &other})
+        CHECK(observer->magic.launches == std::vector{dart, jet, jet, jet});
+
+    REQUIRE(CombatCallbacks::Route(CombatSide::World, CombatSide::OtherPlayer, false) == HitRoute::Ignore);
+    REQUIRE(CombatCallbacks::Route(CombatSide::World, CombatSide::Here, false) == HitRoute::Native);
+    auto struck = Dressed(second);
+    struck.state.health.current -= 9.f;
+    guest.game.Actors().Report(struck);
+    const HeldEffect poison{0xa0370, 0x9f28f};
+    guest.magic.Set({second, {}, false, {poison}});
+    Frames(12);
+    CHECK(home.actors.actors.at(second.actor).state.health.current == 171.f);
+    CHECK(other.actors.actors.at(second.actor).state.health.current == 171.f);
+    CHECK(home.magic.known.at(second.actor).held == std::vector{poison});
+    CHECK(guest.native.hits.empty());
+    // Storm Call has the guest's own actor as blame. An unowned guest world launch cannot substitute for it.
+    auto storm = jet;
+    storm.object = 0;
+    storm.shooter = second;
+    storm.remote = true;
+    guest.magic.input->Post(jet);
+    guest.magic.input->Post(storm);
+    Frames(8);
+    CHECK(home.magic.launches == std::vector{storm});
+    CHECK(guest.magic.launches.size() == 4);
+    CHECK(other.magic.launches == std::vector{dart, jet, jet, jet, storm});
+}
+
+TEST_CASE_METHOD(FightGames, "Seven falling-body impacts on a copy do nothing before the player's own impact",
+                 "[traps][impact][req:general/own-game-first:R3]")
+{
+    auto struck = Dressed(second);
+    for (int i = 0; i < 7; ++i)
+        REQUIRE(CombatCallbacks::Route(CombatSide::World, CombatSide::OtherPlayer, false) == HitRoute::Ignore);
+    Frames(8);
+    REQUIRE(home.actors.actors.at(second.actor).state.health.current == 180.f);
+    REQUIRE(CombatCallbacks::Route(CombatSide::World, CombatSide::Here, false) == HitRoute::Native);
+    struck.state.health.current -= 4.3f;
+    guest.game.Actors().Report(struck);
+    Frames(9);
+    CHECK(home.actors.actors.at(second.actor).state.health.current == Approx(175.7f));
+    CHECK(guest.native.hits.empty());
 }

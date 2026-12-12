@@ -64,6 +64,7 @@ struct FakeWorld final : WorldPort
     std::vector<std::string> clips;
     std::vector<TrapTouch> contacts;
     std::vector<TrapBlow> hits;
+    std::map<SubjectId, float> health;
     std::vector<uint32_t> births;
     std::vector<uint32_t> attached;
     uint32_t next{0xff00f000};
@@ -247,6 +248,8 @@ struct FakeWorld final : WorldPort
     void Hit(ObjectAddress, const TrapBlow& aHit) override
     {
         hits.push_back(aHit);
+        if (health.contains(aHit.target.actor))
+            health.at(aHit.target.actor) -= aHit.damage;
     }
 };
 } // namespace Coop::Tests

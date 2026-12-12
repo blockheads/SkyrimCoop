@@ -75,6 +75,13 @@ TEST_CASE_METHOD(BodyGames, "A missed blast, a quiet apex and a lost final sampl
 TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait for a loaded model and a late arrival",
                  "[physics][placed][traps][motion][load][req:features/physics:E9]")
 {
+    // A command without the host's model cannot change either game.
+    home.native.unloaded.insert(bucket);
+    home.native.scene.settings.push_back({{bucket.subject, 4, false}, 0});
+    Frame(6);
+    CHECK(away.native.applied.empty());
+    CHECK(home.native.applied.empty());
+    home.native.unloaded.clear();
     away.native.unloaded.insert(bucket);
     home.native.At().changed = true;
     home.native.At().sample.parts[0].position.x = 300;
@@ -480,4 +487,61 @@ TEST_CASE_METHOD(BodyGames, "A silent or departed writer loses the drag at the l
     CHECK(home.Track(fallen).resting);
     CHECK(home.Track(fallen).latest.parts[1].position.x == 344);
     CHECK(home.Track(fallen).writer == ana);
+}
+
+TEST_CASE_METHOD(BodyGames, "A tripwire changes from keyframed to dynamic and the current motion joins",
+                 "[physics][traps][motion][req:features/physics:E9][req:general/arriving-later:R1]")
+{
+    const BodySetting hanging{bucket.subject, 4, false};
+    const BodySetting falling{bucket.subject, 1, false};
+    const bool joinEarly = GENERATE(false, true);
+    home.native.scene.settings.push_back({hanging, home.native.At().model});
+    Frame(6);
+    REQUIRE(away.native.applied.at(bucket.subject) == hanging);
+    if (joinEarly)
+    {
+        JoinObserver();
+        Frame(6);
+        REQUIRE(observer.native.applied.at(bucket.subject) == hanging);
+    }
+    home.native.scene.settings.push_back({falling, home.native.At().model});
+    Frame(6);
+    if (!joinEarly)
+        JoinObserver();
+    Frame(6);
+    CHECK(away.native.applied.at(bucket.subject) == falling);
+    CHECK(observer.native.applied.at(bucket.subject) == falling);
+}
+
+TEST_CASE_METHOD(BodyGames, "Loading the hanging rocks restores native motion without replaying the fall",
+                 "[physics][traps][load][req:features/physics:E9][req:general/once:R4]")
+{
+    const BodySetting hanging{bucket.subject, 4, false};
+    const BodySetting falling{bucket.subject, 1, false};
+    const auto script = [&](BodySetting setting) {
+        home.native.applied[bucket.subject] = setting;
+        home.native.scene.settings.push_back({setting, home.native.At().model});
+        Frame(6);
+        REQUIRE(away.native.applied.at(bucket.subject) == setting);
+    };
+    script(hanging);
+    REQUIRE(host.Save());
+    Frame(5);
+    REQUIRE(host.Saving() == SaveResult::Writing);
+    host.Files({home.files.key, home.files.saved});
+    Frame(2);
+    script(falling);
+    constexpr WorldId before{199};
+    REQUIRE(host.Load(before, home.files.saved));
+    Frame(48);
+    REQUIRE(host.World() == before);
+    REQUIRE(away.game.World() == before);
+    REQUIRE(away.game.Entry().phase == EntryPhase::Ready);
+    CHECK(home.native.applied.at(bucket.subject) == hanging);
+    CHECK(away.native.applied.at(bucket.subject) == hanging);
+    // Replacement models do not inherit a command from the discarded world.
+    ++away.native.At().model;
+    away.native.applied.clear();
+    Frame(36);
+    CHECK(away.native.applied.empty());
 }

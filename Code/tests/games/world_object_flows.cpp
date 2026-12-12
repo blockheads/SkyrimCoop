@@ -3,6 +3,7 @@
 #include <fake/RideGames.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
+#include <world/rules/Traps.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 #include <spdlog/spdlog.h>
 
@@ -503,19 +504,26 @@ TEST_CASE_METHOD(ObjectGames, "One pose per frame, the final scale and owner and
 TEST_CASE_METHOD(ObjectGames, "Trap clips stay ordered and hold later changes for that trap only",
                  "[objects][world][traps][req:general/once:R1]")
 {
-    away.busy = true;
     host.Objects().Inputs()->Animate(lever, "180For");
+    Frame();
+    REQUIRE(away.clips == std::vector<std::string>{"180For"});
+    away.busy = true;
     host.Objects().Inputs()->Animate(lever, "180Back");
+    host.Objects().Inputs()->Animate(lever, "Rearm");
     home.At(lever).state.scale = 120;
-    host.Objects().Inputs()->Changed(lever, ObjectScale);
+    home.At(lever).state.flags.destroyed = true;
+    host.Objects().Inputs()->Changed(lever, ObjectScale | ObjectFlags);
     home.At(door).state.scale = 150;
     host.Objects().Inputs()->Changed(door, ObjectScale);
     Frame();
     CHECK(away.At(door).state.scale == 150);
     CHECK(away.At(lever).state.scale == 100);
+    CHECK_FALSE(away.At(lever).state.flags.destroyed);
+    CHECK(away.clips.size() == 1);
     away.busy = false;
     Frame();
-    CHECK(away.clips == std::vector<std::string>{"180For", "180Back"});
+    CHECK(away.clips == std::vector<std::string>{"180For", "180Back", "Rearm"});
+    CHECK(away.At(lever).state.flags.destroyed);
     CHECK(away.At(lever).state.scale == 120);
     Join();
     CHECK(late.At(lever).state.scale == 120);
@@ -527,14 +535,28 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receive
 {
     Join();
     const TrapTouch touch{{lever}, second, TrapTouch::Hit, {1.f, 2.f, 5.f}, {3.f, 4.f, 6.f}, 8, 4, true};
+    away.health[second.actor] = 180;
+    REQUIRE(ContactStep(false, true, false) == TrapStep::Send);
+    REQUIRE(ContactStep(true, false, false) == TrapStep::Drop);
+    REQUIRE(ContactStep(false, false, false) == TrapStep::Drop);
     guest.Objects().Inputs()->Touch(touch);
     third.Objects().Inputs()->Touch(touch);
     Frame();
     CHECK(home.contacts == std::vector<TrapTouch>{touch});
-    const TrapBlow hit{{lever}, second, 19.f, 2.f, .5f, touch.velocity, touch.position, 8};
+    CHECK(away.health.at(second.actor) == 180);
+    if (GENERATE(true, false)) // The host script's CannotHit state emits no blow.
+    {
+        Frame(30);
+        CHECK(away.hits.empty());
+        CHECK(away.health.at(second.actor) == 180);
+        return;
+    }
+    REQUIRE(HitStep(true, false) == TrapStep::Send);
+    const TrapBlow hit{{lever}, second, 30.f, 2.f, .5f, touch.velocity, touch.position, 8};
     host.Objects().Inputs()->Blow(hit);
     Frame();
     CHECK(away.hits == std::vector<TrapBlow>{hit});
+    CHECK(away.health.at(second.actor) == 150);
     CHECK(home.hits.empty());
     CHECK(late.hits.empty());
     host.Leave(ben);
@@ -552,7 +574,20 @@ TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse unt
     benGame.game.Objects().Inputs()->Touch(contact);
     cyGame.game.Objects().Inputs()->Touch(contact);
     Frame(5);
-    CHECK(home.objects.contacts == std::vector<TrapTouch>{contact});
+    REQUIRE(home.objects.contacts == std::vector<TrapTouch>{contact});
+    // Driving hands the controller to Ben. The host still owns the NPC and runs 37509 once.
+    REQUIRE(HitStep(true, true) == TrapStep::Native);
+    const TrapBlow hit{{lever}, bay, 30.f};
+    home.objects.health[bay.actor] = 180;
+    home.objects.Hit(home.objects.At(lever).address, hit);
+    auto hurt = Dressed(bay);
+    hurt.state.health.current = home.objects.health.at(bay.actor);
+    host.Actors().Report(hurt);
+    Frame(12);
+    CHECK(benGame.actors.actors.at(bay.actor).state.health.current == 150);
+    CHECK(cyGame.actors.actors.at(bay.actor).state.health.current == 150);
+    CHECK(benGame.objects.hits.empty());
+    CHECK(home.actors.actors.at(second.actor).state.health.current == 180);
     benGame.Dismount();
     Frame(8);
     benGame.game.Objects().Inputs()->Touch(contact);
@@ -973,4 +1008,31 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
     CHECK(away.poses.at(lever) == "Raised");
     CHECK(away.clips.empty());
     CHECK(away.inspections == 4);
+}
+
+TEST_CASE_METHOD(RideGames, "A wall hits the host and a free NPC once while guests only observe their health",
+                 "[traps][world][req:general/once:R1][req:features/world:E9]")
+{
+    const auto wall = home.objects.Put(lever, ObjectKind::Activator).address;
+    for (const auto body : {first, grey})
+    {
+        REQUIRE(ContactStep(true, true, false) == TrapStep::Native);
+        REQUIRE(ContactStep(false, false, false) == TrapStep::Drop);
+        REQUIRE(HitStep(false, false) == TrapStep::Drop);
+        REQUIRE(HitStep(true, true) == TrapStep::Native);
+        home.objects.health[body.actor] = 180;
+        home.objects.Hit(wall, {{lever}, body, 30.f});
+        auto report = Dressed(body);
+        report.state.health.current = home.objects.health.at(body.actor);
+        host.Actors().Report(report);
+    }
+    Frame(12);
+    CHECK(home.objects.hits.size() == 2);
+    for (const auto* guest : {&benGame, &cyGame})
+    {
+        CHECK(guest->objects.hits.empty());
+        CHECK(guest->actors.actors.at(first.actor).state.health.current == 150);
+        CHECK(guest->actors.actors.at(grey.actor).state.health.current == 150);
+        CHECK(home.actors.actors.at(guest->body.actor).state.health.current == 180);
+    }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/BodyMotion.h>
 #include <fake/FakeCopies.h>
 #include <fake/FakeInventory.h>
 #include <join/CharacterPort.h>
@@ -35,6 +36,8 @@ struct FakeSave final : SavePort, CharacterPort
     static constexpr std::string_view kStem = "SkyrimCoopa13f";
     static constexpr std::string_view kFile = "SkyrimCoopa13f.ess";
     NativeSave saved, loaded;
+    // Detailed Havok state is in Skyrim's file. A script command only describes its current model.
+    std::map<SubjectId, BodySetting>* motions{};
     Bag inherited;
     std::function<void()> onSave;
     [[nodiscard]] bool CanSave() const override

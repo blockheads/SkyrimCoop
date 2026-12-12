@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <fake/FakeSave.h>
 #include <fake/PlaybackGames.h>
 #include <physics/BodyPort.h>
 
@@ -147,11 +148,13 @@ struct BodyGame
     FakeInventory items;
     FakeCopies actors;
     FakeBodies native;
+    FakeSave files{items, actors};
     Game game;
     BodyGame(PlayerId aPlayer, ActorLife aBody)
         : player(aPlayer), body(aBody),
-          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .physics = &native})
+          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .saves = &files, .physics = &native})
     {
+        files.motions = &native.applied;
         items.objects[bucket.subject] = true;
         items.stacks[bucket.subject] = {plainMug, 1};
         native.Add(bucket);

@@ -17,6 +17,8 @@ bool FakeSave::Save(SaveKey aKey, const std::string& aRecords)
     Wire::WriteArchive{writer}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
                                Wire::List(inventory.stacks, 65536), Wire::List(inventory.holders, 65536),
                                Wire::List(inventory.bound, 65536));
+    if (motions)
+        Wire::WriteArchive{writer}(Wire::List(*motions, 65536));
     // SKSE 2.3.1 header and a second plugin's record. A bare WRLD cannot be loaded as a co-save.
     static constexpr char base[] = "SKSE\x01\0\0\0\x10\0\x03\x02\x80\x06\x07\x01\x01\0\0\0"
                                    "TEST\x01\0\0\0\x18\0\0\0"
@@ -311,6 +313,11 @@ LoadUpdate FakeSave::FinishLoad(std::string_view aFile, bool aAttached)
     Wire::ReadArchive{reader}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
                               Wire::List(inventory.stacks, 65536), Wire::List(inventory.holders, 65536),
                               Wire::List(inventory.bound, 65536));
+    if (motions)
+    {
+        motions->clear();
+        Wire::ReadArchive{reader}(Wire::List(*motions, 65536));
+    }
     inherited = inventory.bag;
 
     // 442580 reports the extension even for a load submitted by stem.
