@@ -17,14 +17,12 @@ uint16_t Visit::Host(WorldId aWorld, Character aLocal, const WorldSave* apSaved)
 {
     if (!m_network.Closed())
         return 0;
-    m_problem.clear();
     const auto port = m_network.Host(aWorld, std::move(aLocal), apSaved);
     if (!port)
-        m_problem = "Could not host this game. Load a character and try again.";
-    else if (m_room.Host(port))
+        return 0;
+    if (m_room.Host(port))
         return port;
-    else
-        Fail(m_room.GetStatus().reason);
+    Close();
     return 0;
 }
 
@@ -32,45 +30,28 @@ bool Visit::Join(uint64_t aLobby)
 {
     if (!m_network.Closed())
         return false;
-    m_problem.clear();
-    if (m_room.Join(aLobby, m_network.OpenGuest()))
+    const auto port = m_network.OpenGuest();
+    if (!port)
+        return false;
+    if (m_room.Join(aLobby, port))
         return true;
-    Fail(m_room.GetStatus().reason);
+    Close();
     return false;
 }
 
 void Visit::Close()
 {
     // Stop forwarding to the local port before ENet releases it.
+    const auto reason = m_room.GetStatus().reason;
     if (m_room.GetStatus().state != SteamRoom::State::Idle)
         m_room.Stop();
-    if (Linked())
-        m_network.Close();
-}
-
-void Visit::Fail(std::string aReason)
-{
-    m_problem = std::move(aReason);
-    Close();
+    m_network.Close(reason);
 }
 
 bool Visit::Linked() const
 {
     // A disconnected game's native copies can still be waiting for the main loop.
     return m_network.Connecting() || m_network.Playing();
-}
-
-std::string_view Visit::Notification() const
-{
-    if (m_room.GetStatus().state == SteamRoom::State::Hosting)
-        return m_network.Problem();
-    return {};
-}
-
-SteamRoom::Events Visit::Frame(uint64_t aNow)
-{
-    BetweenFrames();
-    return Update(aNow);
 }
 
 void Visit::BetweenFrames()
@@ -94,13 +75,13 @@ SteamRoom::Events Visit::Update(uint64_t aNow)
         m_network.Lost(closed.port, closed.reason);
     if (m_room.Failed())
     {
-        Fail(m_room.GetStatus().reason);
+        Close();
         return events;
     }
     if (events.opened && (!m_network.Connecting() || !m_network.Connect(events.opened->port)))
     {
         events.opened.reset();
-        Fail("Could not connect to the host through Steam. Ask for another invite.");
+        Close();
         return events;
     }
 
@@ -108,11 +89,7 @@ SteamRoom::Events Visit::Update(uint64_t aNow)
     m_network.Update(aNow);
     m_room.Flush();
     if (!Linked())
-    {
-        if (m_room.GetStatus().state != SteamRoom::State::Hosting)
-            m_problem = m_network.Problem();
         m_room.Stop();
-    }
     return events;
 }
 } // namespace Coop

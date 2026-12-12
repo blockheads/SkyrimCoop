@@ -62,7 +62,8 @@ struct SteamVisit
         ++now;
         for (auto* player : {&host, &guest, &other})
         {
-            player->events = player->visit.Frame(now);
+            player->visit.BetweenFrames();
+            player->events = player->visit.Update(now);
             if (player->events.opened)
                 CHECK(player->events.opened->account == kHost);
         }
@@ -211,6 +212,7 @@ TEST_CASE_METHOD(SteamVisit, "A different account cannot see or import the host'
     CHECK(guest.visit.Room().GetStatus().state == SteamRoom::State::Idle);
     CHECK(host.visit.Notification() == guest.visit.Problem());
     CHECK(host.visit.Problem().empty());
+    CHECK(host.net.Problem().empty());
     CHECK(host.visit.Room().Ready());
     CHECK_FALSE(host.net.HasGuests());
     CHECK(host.files.saves == 0);

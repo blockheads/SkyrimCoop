@@ -21,8 +21,6 @@ class Visit
     [[nodiscard]] bool Join(uint64_t aLobby);
     void Close();
 
-    // Use Frame when both phases run on the main loop, or split them across the main loop and VM update.
-    [[nodiscard]] SteamRoom::Events Frame(uint64_t aNow);
     // Continue between-frame cleanup after Close until Network().Closed().
     void BetweenFrames();
     // Poll even when solo. Route changes are already applied.
@@ -39,16 +37,16 @@ class Visit
     // The last failure lasts until the next start. A refusal on a live host is only a notice.
     [[nodiscard]] const std::string& Problem() const
     {
-        return m_problem;
+        return m_network.Problem();
     }
-    [[nodiscard]] std::string_view Notification() const;
+    [[nodiscard]] std::string_view Notification() const
+    {
+        return m_network.Notification();
+    }
 
   private:
     [[nodiscard]] bool Linked() const;
-    void Fail(std::string aReason);
-
     SteamRoom m_room;
     NetworkGame m_network;
-    std::string m_problem;
 };
 } // namespace Coop

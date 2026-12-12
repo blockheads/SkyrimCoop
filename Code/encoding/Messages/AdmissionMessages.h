@@ -30,16 +30,31 @@ struct Choice
     bool operator==(const Choice&) const = default;
 };
 
+enum class Refusal : uint8_t
+{
+    None,
+    Protocol,
+    Incompatible,
+    Unavailable,
+    Occupied,
+    Busy,
+    TimedOut
+};
+
 // The host can refresh a stale list, assign a seat or decline. Only labels travel in the list.
 struct Answer
 {
     uint32_t version{Coop::kProtocol};
     Coop::Catalogue catalogue;
     Coop::PlayerId seat{};
-    std::string reason;
+    Refusal reason{};
+    std::string mismatch;
     template <class T> void Fields(T& a) noexcept
     {
-        a(version, catalogue, seat, Wire::Blob(reason, 4096));
+        a(version, catalogue, seat, reason);
+        // Only the installation comparison has game-specific details. Two disjoint orders can list 8192 names.
+        if (reason == Refusal::Incompatible)
+            a(Wire::Blob(mismatch, 4 * 1024 * 1024));
     }
     bool operator==(const Answer&) const = default;
 };

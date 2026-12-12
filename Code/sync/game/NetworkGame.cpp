@@ -21,6 +21,29 @@ constexpr uint64_t kHandshakeMs = 15000;
 using Payloads::Answer;
 using Payloads::Choice;
 using Payloads::Hello;
+using Payloads::Refusal;
+
+std::string DescribeRefusal(const Answer& aAnswer)
+{
+    switch (aAnswer.reason)
+    {
+    case Refusal::Protocol:
+        return "Install the same SkyrimCoop version as the host.";
+    case Refusal::Incompatible:
+        return aAnswer.mismatch;
+    case Refusal::Unavailable:
+        return "This character is unavailable. Choose another character.";
+    case Refusal::Occupied:
+        return "This character is already playing or cannot enter the host's world.";
+    case Refusal::Busy:
+        return "The host is loading or the party is full. Try joining again.";
+    case Refusal::TimedOut:
+        return "The host did not finish the join in time.";
+    case Refusal::None:
+        break;
+    }
+    return {};
+}
 
 bool Read(std::span<const uint8_t> aData, auto& aMessage)
 {
@@ -54,7 +77,10 @@ NetworkGame::~NetworkGame()
 
 uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* apSaved)
 {
-    if (!Closed() || aWorld == WorldId{})
+    if (!Closed())
+        return 0;
+    m_problem = "Could not host this game. Load a character and try again.";
+    if (aWorld == WorldId{})
         return 0;
     auto link = Net::MakeLink();
     const auto port = link->ListenLocal(kMaxPartyPlayers - 1);
@@ -80,7 +106,10 @@ uint16_t NetworkGame::OpenGuest()
     auto link = Net::MakeLink();
     const auto port = link->ListenLocal(1);
     if (!port)
+    {
+        m_problem = "Could not bind the local ENet port.";
         return 0;
+    }
     m_problem.clear();
     m_link = std::move(link);
     m_input = std::make_shared<GameInput>();
@@ -94,7 +123,7 @@ bool NetworkGame::Connect(uint16_t aPort)
     m_server = m_link->Connect(Net::LoopbackAddress(aPort));
     if (!m_server)
     {
-        Close();
+        Close("Could not connect to the host through Steam. Ask for another invite.");
         return false;
     }
     return true;
@@ -131,10 +160,11 @@ bool NetworkGame::Choose(const Selection& aChoice)
     return true;
 }
 
-bool NetworkGame::Refuse(Peer aPeer, std::string aReason)
+bool NetworkGame::Refuse(Peer aPeer, Refusal aReason, std::string aMismatch)
 {
-    m_problem = std::move(aReason);
-    const bool sent = Send(aPeer, Wire::ToBytes(Answer{.reason = m_problem}), true);
+    const Answer answer{.reason = aReason, .mismatch = std::move(aMismatch)};
+    m_notification = DescribeRefusal(answer);
+    const bool sent = Send(aPeer, Wire::ToBytes(answer), true);
     m_link->Disconnect(aPeer, 1, sent);
     m_waiting.erase(aPeer);
     return true;
@@ -165,14 +195,14 @@ bool NetworkGame::Admit(Peer aPeer, Pending& aJoin)
     const PlayerId player{m_nextPlayer};
     auto record = Identify(choice, aJoin.account, Body(player), m_game->SavedCharacters(aJoin.account));
     if (!record)
-        return Refuse(aPeer, "This character is unavailable. Choose another character.");
+        return Refuse(aPeer, Refusal::Unavailable);
     const auto preview = m_game->Preview(*record);
     if (!preview)
-        return Refuse(aPeer, "This character is already playing or cannot enter the host's world.");
+        return Refuse(aPeer, Refusal::Occupied);
     if (DescribeCharacter(*preview) != choice.shown)
         return OfferCharacters(aPeer, aJoin);
     if (!m_game->Enter(player, *record))
-        return Refuse(aPeer, "The host is loading or the party is full. Try joining again.");
+        return Refuse(aPeer, Refusal::Busy);
     ++m_nextPlayer;
     return Assign(aPeer, player);
 }
@@ -189,9 +219,9 @@ bool NetworkGame::Welcome(Peer aPeer, std::span<const uint8_t> aData)
     Answer answer;
     if (aPeer != m_server || !Read(aData, answer))
         return false;
-    if (!answer.reason.empty())
+    if (answer.reason != Refusal::None)
     {
-        m_problem = std::move(answer.reason);
+        m_problem = DescribeRefusal(answer);
         return false;
     }
     if (answer.catalogue.world == WorldId{} || answer.catalogue.story == StoryId{})
@@ -228,12 +258,12 @@ bool NetworkGame::Handshake(Peer aPeer, std::span<const uint8_t> aBytes, uint64_
     {
         Hello hello;
         if (!Read(aBytes, hello))
-            return Refuse(aPeer, "Install the same SkyrimCoop version as the host.");
+            return Refuse(aPeer, Refusal::Protocol);
         join.account = Account(aPeer);
         if (!join.account)
             return false;
         if (const auto mismatch = CompareGames(m_install.View(), hello.install.View()))
-            return Refuse(aPeer, DescribeMismatch(*mismatch));
+            return Refuse(aPeer, Refusal::Incompatible, DescribeMismatch(*mismatch));
         join.deadline = UINT64_MAX; // An authenticated player can stay in character creation.
         return OfferCharacters(aPeer, join);
     }
@@ -445,8 +475,11 @@ void NetworkGame::BetweenFrames()
     m_game->BetweenFrames();
 }
 
-void NetworkGame::Close()
+void NetworkGame::Close(std::string aProblem)
 {
+    if (!aProblem.empty() && m_problem.empty())
+        m_problem = std::move(aProblem);
+    m_notification.clear();
     if (!m_link)
         return;
     m_worldReplaced = m_input->replaced.load();

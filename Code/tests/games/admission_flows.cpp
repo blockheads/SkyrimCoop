@@ -143,7 +143,8 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
         CHECK_FALSE(other.Offer());
     }
     CHECK(other.Problem().find("Extra.esp") != std::string::npos);
-    CHECK(host.Problem() == other.Problem());
+    CHECK(host.Problem().empty());
+    CHECK(host.Notification() == other.Problem());
     CHECK(writer.saves == 0);
     CHECK_FALSE(host.HasGuests());
 }

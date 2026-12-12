@@ -1,4 +1,5 @@
 #pragma once
+#include <Messages/AdmissionMessages.h>
 #include <functional>
 #include <game/Game.h>
 #include <game/GameInput.h>
@@ -38,11 +39,15 @@ class NetworkGame final
 
     void Update(uint64_t aNow);
     void BetweenFrames();
-    void Close();
+    void Close(std::string aProblem = {});
     void Lost(uint16_t aPort, std::string aReason);
     [[nodiscard]] const std::string& Problem() const
     {
         return m_problem;
+    }
+    [[nodiscard]] std::string_view Notification() const
+    {
+        return m_notification;
     }
     [[nodiscard]] bool Closed() const
     {
@@ -93,7 +98,7 @@ class NetworkGame final
     bool Admit(Peer aPeer, Pending& aJoin);
     bool Assign(Peer aPeer, PlayerId aPlayer);
     bool Welcome(Peer aPeer, std::span<const uint8_t> aData);
-    bool Refuse(Peer aPeer, std::string aReason);
+    bool Refuse(Peer aPeer, Payloads::Refusal aReason, std::string aMismatch = {});
     void Drop(Peer aPeer);
     void Poll(uint64_t aNow);
     void Flush();
@@ -106,6 +111,7 @@ class NetworkGame final
     PacketObserver m_observer;
     std::optional<Catalogue> m_offer;
     std::string m_problem;
+    std::string m_notification;
     Bag m_bag;
     bool m_resuming{};
     bool m_worldReplaced{};
