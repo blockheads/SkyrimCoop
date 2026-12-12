@@ -868,13 +868,24 @@ class KeyboardCarry(unittest.TestCase):
 
 
 class NativeArrival(unittest.TestCase):
+    def test_startup_perk_changes_restart_the_baseline_window(self):
+        early = {"perks": [[1, 1]]}
+        ready = {"perks": [[1, 1], [2, 1]]}
+        watch = arrival.Baseline()
+        self.assertFalse(watch.observe(0.0, (early, early)))
+        self.assertFalse(watch.observe(1.0, (ready, early)))
+        self.assertFalse(watch.observe(2.0, (ready, ready)))
+        self.assertFalse(watch.observe(3.0, (ready, ready)))
+        self.assertTrue(watch.observe(4.0, (ready, ready)))
+
+
     def test_character_readback_needs_identity_equipment_and_statistics(self):
         record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3,
-                      base="a", perks="b", skills="c", spells="d")
+                      base="a", race=54, perks="b", skills="c", spells="d")
         self.assertTrue(arrival.same_player(record, record | {"base_bytes": 192}))
         for field, value in (("name", "Halla"), ("level", 10), ("gold", 0), ("worn", 1),
                              ("favorites", 0), ("base_bytes", 0), ("globals", 0), ("base", "e"),
-                             ("perks", "f"), ("skills", "g"), ("spells", "h")):
+                             ("perks", "f"), ("skills", "g"), ("spells", "h"), ("race", 33)):
             self.assertFalse(arrival.same_player(record, record | {field: value}))
         self.assertFalse(arrival.same_player({}, {}))
 

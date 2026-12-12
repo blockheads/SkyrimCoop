@@ -434,3 +434,7 @@ The outer result can be true after a refusal. PrepareForLoad (35779, call at 618
 the destructive boundary. For a transferred world, require that boundary, a completed call,
 the expected SKSE record, a load event and a usable player. A refusal before preparation can
 resume the previous game. A failure after preparation requires leaving the partially loaded world.
+
+Observed on Steam 1.7.104 in the inn on 2026-12-12, duo runs `062019` and `062410`.
+Load_Impl (35728) takes the save stem. On entry to 442580 the corresponding fileName
+is the leaf with a single `.ess` extension. It preserved the case of our generated stem.

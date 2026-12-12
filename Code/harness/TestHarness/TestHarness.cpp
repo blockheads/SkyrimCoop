@@ -1,3 +1,4 @@
+#include <Forms/TESRace.h>
 #include <Functions/References.h>
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
@@ -247,6 +248,11 @@ Json Command(const Json& aRequest)
         if (!read.sheet)
             return Error(read.problem);
         const auto& sheet = *read.sheet;
+        const auto* player = PlayerCharacter::Get();
+        if (!player || !player->race)
+            return Error("missing player race");
+        auto spells = sheet.spells;
+        std::ranges::sort(spells);
         const auto bag = Coop::Native::ReadBag();
         int64_t gold{};
         size_t worn{};
@@ -266,8 +272,9 @@ Json Command(const Json& aRequest)
                 {"base_bytes", sheet.base.size()},
                 {"base", Fingerprint(sheet.base)},
                 {"skills", Fingerprint(Wire::ToBytes(sheet.skills))},
-                {"perks", Fingerprint(Json(sheet.perks).dump())},
-                {"spells", Fingerprint(Json(sheet.spells).dump())},
+                {"race", player->race->formID},
+                {"perks", sheet.perks},
+                {"spells", spells},
                 {"globals", sheet.personal.globals.size()},
                 {"favorites", sheet.personal.favorites.size()},
                 {"effects", sheet.personal.effects.size()},

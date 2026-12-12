@@ -218,6 +218,21 @@ Both logs had five order inversions before ENet and two afterwards. The later en
 `17fa69 → 1047ff2` vs `104ad57 → 17e87d` or `104ad57 → 170bad`. Only the lock tracker appeared
 from the plugin. No simultaneous overlap was reported. A short capture cannot rule out a rare stall.
 
+#### Native character transfer
+
+Steam 1.7.104 on two isolated games in RiverwoodSleepingGiantInn with loopback accounts.
+`native-arrival` runs admission, real save, SKSE projection, ENet transfer, Skyrim load and
+character installation. It skips Steam invites and the interactive picker.
+
+- Run `20261212-062019-duo` on `b56719b12` took 90 ms to save the host. The guest prepared,
+  loaded and returned with matching records after 972 ms. We stopped the scenario because it
+  remained in joining. Skyrim supplied the file extension. The guard compared the whole leaf
+  with the stem. The fake and admission flow now cover that leaf and an unrelated one.
+- Run `20261212-062410-duo` on `393c9976d` took 104 ms to save. The guest reported entry
+  after 3 seconds. The comparison exited early on a different host perk digest. The next
+  check waits for both starting characters to settle, records perk IDs and reads both players
+  before comparing them.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
