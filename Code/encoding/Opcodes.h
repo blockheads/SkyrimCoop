@@ -267,6 +267,7 @@
     X(NotifyTrapBlow) \
     X(NotifyShop) \
     X(NotifyBarter) \
+    X(NotifyStoryReward) \
     X(NotifyScriptMenu) \
     X(NotifyHandCast) \
     X(NotifySpellFlight) \

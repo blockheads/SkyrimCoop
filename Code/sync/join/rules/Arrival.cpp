@@ -44,7 +44,14 @@ std::optional<Character> ResolveCharacter(const Character& aCurrent, const Chara
         return {};
     while (selected.receivedThrough < aRewards.size())
     {
-        const auto gift = aRewards[selected.receivedThrough];
+        const auto& gift = aRewards[selected.receivedThrough];
+        // Only the installed character can compute progression. Resume here after Ready.
+        if (gift.change)
+        {
+            if (!ValidGift(gift))
+                return {};
+            break;
+        }
         const auto count = RewardBalance(selected.bag, gift);
         const auto next = RewardCount(count, gift);
         if (!next)
@@ -166,7 +173,7 @@ bool ValidSave(const WorldSave& aSave)
             return false;
     if (aSave.player != CharacterId{} && !ids.contains(aSave.player))
         return false;
-    return std::ranges::all_of(aSave.rewards, [](const Gift& aGift) { return RewardCount(0, aGift).has_value(); });
+    return std::ranges::all_of(aSave.rewards, ValidGift);
 }
 
 WorldSave ForGuest(const WorldSave& aWorld, const Character& aCharacter, SaveKey aKey)

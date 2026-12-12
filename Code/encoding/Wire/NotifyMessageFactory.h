@@ -15,6 +15,7 @@
 #include <Messages/BodyMessages.h>
 #include <Messages/FollowerMessages.h>
 #include <Messages/CharacterMessages.h>
+#include <Messages/CharacterSheetMessages.h>
 #include <Messages/CombatMessages.h>
 #include <Messages/FightMessages.h>
 #include <Messages/ObjectMessages.h>

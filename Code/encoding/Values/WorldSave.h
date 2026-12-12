@@ -5,6 +5,7 @@
 #include <Values/CharacterSheet.h>
 #include <Values/GraphPlayback.h>
 #include <Values/Holdings.h>
+#include <Values/StoryReward.h>
 #include <map>
 #include <optional>
 #include <vector>
@@ -32,9 +33,10 @@ struct Gift
     ItemId item{};
     int32_t count{};
     bool key{};
+    std::optional<StoryReward> change;
     template <class T> void Fields(T& a) noexcept
     {
-        a(item, count, key);
+        a(item, count, key, change);
     }
     bool operator==(const Gift&) const = default;
 };

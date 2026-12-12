@@ -9,14 +9,29 @@ struct CharacterUpdate
     Coop::CharacterId id{};
     Coop::ActorLife body{};
     Coop::CharacterSheet sheet;
+    uint64_t through{};
 
     template <class T> void Fields(T& a) noexcept
     {
-        a(id, body, sheet);
+        a(id, body, sheet, through);
     }
     bool operator==(const CharacterUpdate&) const = default;
+};
+struct RewardDelivery
+{
+    Coop::CharacterId id{};
+    uint64_t through{};
+    Coop::StoryReward reward;
+    bool quiet{};
+
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, through, reward, quiet);
+    }
+    bool operator==(const RewardDelivery&) const = default;
 };
 // clang-format off
 } // namespace Payloads
 struct RequestCharacterSheet final : MessageOf<Payloads::CharacterUpdate, kRequestCharacterSheet> {};
+struct NotifyStoryReward final : MessageOf<Payloads::RewardDelivery, kNotifyStoryReward> {};
 // clang-format on
