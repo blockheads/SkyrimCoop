@@ -7,7 +7,10 @@
 #include <Interface/FxDelegateArgs.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/Menus/ItemMenus.h>
+#include <Interface/UI.h>
 #include <PlayerCharacter.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Stacks.h>
@@ -100,6 +103,26 @@ HolderInput SelectBarter(const FxDelegateArgs& aArgs)
     press.barter = BarterPrice{{}, *price, menu->merchantGold};
     press.speech = speech;
     return press;
+}
+
+void Containers::OpenTrade(const HolderTarget& aMerchant)
+{
+    if (!InWorld())
+        return;
+    const auto ref = aMerchant.copy ? m_actors.Resolve(*aMerchant.copy) : Reference(aMerchant.handle);
+    auto* actor = ref.Get();
+    if (!actor || actor->formID != aMerchant.form || actor->IsDead() || actor->IsDisabled() || !actor->currentProcess)
+        return;
+    ENGINE_FUNCTION(vendor, 37383);
+    ENGINE_FUNCTION(open, 50955);
+    vendor(actor);
+    open(actor);
+}
+
+void Containers::CloseTrade()
+{
+    if (auto* queue = UIMessageQueue::Get())
+        queue->AddMessage("BarterMenu", UIMessage::kForceHide, nullptr);
 }
 
 void Containers::EarnSpeech(float aExperience)

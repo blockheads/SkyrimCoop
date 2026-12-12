@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <commerce/TradePort.h>
 #include <fake/FakeInventory.h>
 #include <functional>
 #include <holders/HolderPort.h>
@@ -7,7 +8,7 @@
 namespace Coop::Tests
 {
 // A hovered entry borrows its owner's list until the next UI pass. A rebuild hides the old selection first.
-struct FakeHolders final : HolderPort
+struct FakeHolders final : HolderPort, TradePort
 {
     explicit FakeHolders(FakeInventory& aInventory) : m_inventory(aInventory)
     {
@@ -20,6 +21,16 @@ struct FakeHolders final : HolderPort
     int32_t chunk{INT32_MAX};
     std::function<void()> beforeWrite, duringWrite;
 
+    std::vector<HolderTarget> opened;
+    int closed{};
+    void OpenTrade(const HolderTarget& aMerchant) override
+    {
+        opened.push_back(aMerchant);
+    }
+    void CloseTrade() override
+    {
+        ++closed;
+    }
     std::vector<float> speech;
     std::function<void()> restock;
     void EarnSpeech(float aExperience) override

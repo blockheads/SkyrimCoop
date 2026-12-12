@@ -1,4 +1,5 @@
 #pragma once
+#include <commerce/TradePort.h>
 #include <holders/HolderPort.h>
 
 struct ExtraDataList;
@@ -10,12 +11,14 @@ enum class ITEM_REMOVE_REASON;
 namespace Coop::Native
 {
 class ActorCopies;
-class Containers final : public HolderPort
+class Containers final : public HolderPort, public TradePort
 {
   public:
     explicit Containers(ActorCopies& aActors) : m_actors(aActors)
     {
     }
+    void OpenTrade(const HolderTarget& aMerchant) override;
+    void CloseTrade() override;
     void EarnSpeech(float aExperience) override;
     std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override;
     void Notify(std::string_view aMessage) override;
