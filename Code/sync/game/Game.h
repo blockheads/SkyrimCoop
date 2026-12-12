@@ -243,10 +243,9 @@ class Game
     {
         return !Paused() && m_live->session.AcceptingInput();
     }
-    void WaitForEntry()
+    void WaitForEntry(const std::optional<GuestChoice>& aChoice = {})
     {
-        m_live->session.SetPlaying(false);
-        m_load.Offer(m_live->session);
+        m_load.Begin(m_live->session, aChoice);
     }
     [[nodiscard]] bool CanReceivePlayer(CharacterId aCharacter = {}) const
     {

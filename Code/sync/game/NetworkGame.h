@@ -26,7 +26,7 @@ class NetworkGame final
   public:
     using AccountLookup = std::function<uint64_t(uint16_t)>;
     using PacketObserver = std::function<void(const PacketView&)>;
-    NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount);
+    NetworkGame(GamePorts aPorts, LocalInstall aInstall, uint64_t aLocalAccount, AccountLookup aAccount);
     NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom);
     ~NetworkGame();
     NetworkGame(const NetworkGame&) = delete;
@@ -109,6 +109,7 @@ class NetworkGame final
 
     GamePorts m_ports;
     LocalInstall m_install;
+    uint64_t m_localAccount{};
     AccountLookup m_account;
     SteamRoom* m_room{};
     PacketObserver m_observer;

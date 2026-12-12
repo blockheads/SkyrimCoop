@@ -11,6 +11,16 @@ enum class CharacterSourceRow : uint8_t
     Current,
     Created
 };
+
+// Keep the local choice across host loads. The account comes from this game's session.
+struct GuestChoice
+{
+    WorldId world{};
+    StoryId story{};
+    CharacterLabel shown;
+    uint64_t account{};
+};
+
 struct PickRow
 {
     CharacterLabel shown;

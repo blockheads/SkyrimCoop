@@ -64,6 +64,72 @@ TEST_CASE("The destination owns reward progress and the guest receives only the 
     CHECK_FALSE(RewardCount(0, {{}, 1}));
 }
 
+TEST_CASE("The guest checks the chosen character and current life before accepting a private save",
+          "[join][save][req:features/session:R2][req:features/session:R3]")
+{
+    const SaveKey key{WorldId{7}, ActionId{8}};
+    const ActorLife body{SubjectId{6}, LifeId{3}};
+    const GuestChoice choice{key.world, StoryId{5}, {CharacterId{9}, "Bryn", 14}, 707};
+    Character selected{choice.shown.id, body, {}, choice.story, 0, true, choice.account};
+    auto& sheet = selected.sheet.emplace();
+    sheet.name = choice.shown.name;
+    sheet.level = choice.shown.level;
+    sheet.base = "base";
+    for (uint8_t id = 6; id <= 26; ++id)
+        sheet.values[id] = 10;
+    sheet.values[32] = 300;
+    sheet.values[133] = 0;
+    for (const uint8_t id : {24, 25, 26, 32})
+        sheet.permanent[id] = sheet.values[id];
+
+    WorldSave save;
+    save.story = choice.story;
+    save = ForGuest(save, selected, key);
+    REQUIRE(MatchesGuest(save, key, body, choice));
+    auto& row = save.characters.front();
+    SECTION("Missing player")
+    {
+        save.player = {};
+    }
+    SECTION("Another character on the same account")
+    {
+        save.player = row.id = CharacterId{10};
+    }
+    SECTION("Another account")
+    {
+        ++row.account;
+    }
+    SECTION("A previous seat")
+    {
+        row.body.actor = SubjectId{4};
+    }
+    SECTION("An earlier life")
+    {
+        row.body.life = LifeId{2};
+    }
+    SECTION("Missing native skills")
+    {
+        row.sheet->values.clear();
+    }
+    SECTION("The wrong story")
+    {
+        row.lastWorld = save.story = StoryId{12};
+    }
+    SECTION("Reload can change the displayed level and story, but still belongs to this guest")
+    {
+        --row.sheet->level;
+        CHECK_FALSE(MatchesGuest(save, key, body, choice));
+        save.key.world = WorldId{10};
+        row.lastWorld = save.story = StoryId{11};
+        REQUIRE(MatchesGuest(save, save.key, body, choice));
+        CHECK_FALSE(MatchesGuest(save, save.key, ActorLife{body.actor, LifeId{4}}, choice));
+        ++row.account;
+        CHECK_FALSE(MatchesGuest(save, save.key, body, choice));
+    }
+    REQUIRE(ValidSave(save));
+    CHECK_FALSE(MatchesGuest(save, key, body, choice));
+}
+
 TEST_CASE("Native and serial evidence must agree before the save deadline", "[join][save]")
 {
     CHECK(DecideSave({false, false, true}, 42, 42) == SaveStep::Capture);

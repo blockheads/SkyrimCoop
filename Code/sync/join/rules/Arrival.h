@@ -1,4 +1,5 @@
 #pragma once
+#include <join/AdmissionTypes.h>
 #include <join/SaveTypes.h>
 #include <optional>
 #include <set>
@@ -16,6 +17,8 @@ void RetainKeys(Bag& aBag, const Bag* apSaved, std::span<const Gift> aReceived, 
 [[nodiscard]] LoadStep ResolveLoad(LoadResult aPhase, LoadResult aReport);
 [[nodiscard]] bool ValidSave(const WorldSave& aSave);
 [[nodiscard]] WorldSave ForGuest(const WorldSave& aWorld, const Character& aCharacter, SaveKey aKey);
+[[nodiscard]] bool MatchesGuest(const WorldSave& aSave, SaveKey aKey, ActorLife aBody,
+                                const std::optional<GuestChoice>& aChoice);
 [[nodiscard]] bool MatchesPickup(SaveKey aKey, const FilePickup& aFiles, const std::string& aSection);
 enum class EntryStep : uint8_t
 {

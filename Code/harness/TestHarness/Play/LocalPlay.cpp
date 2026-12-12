@@ -127,11 +127,13 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
     s_objectStates = 0;
     s_journal = {};
     s_hud.Clear();
+    const auto local = aHost ? kHostAccount : kGuestAccount;
     const auto other = aHost ? kGuestAccount : kHostAccount;
     auto ports = Runtime::Ports();
     if (!aHost)
         ports.saves = &TestHarness::BaselineGuestSaves();
-    auto session = std::make_unique<NetworkGame>(ports, Native::ReadInstall(), [other](uint16_t) { return other; });
+    auto session =
+        std::make_unique<NetworkGame>(ports, Native::ReadInstall(), local, [other](uint16_t) { return other; });
     session->ObservePackets([](const PacketView& aPacket) {
         Runtime::ObserveTraffic(aPacket);
         if (!aPacket.incoming)

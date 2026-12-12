@@ -2,6 +2,7 @@
 #include <chrono>
 #include <join/WorldLoad.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/Ordinary.h>
 #include <join/rules/Restore.h>
 #include <utility>
 
@@ -24,7 +25,7 @@ bool WorldLoad::CanEnter(WorldId aWorld) const
 bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, const CharacterRoster& aPlaying,
                         ReloadContext aContext)
 {
-    if (!m_host || !m_port || !CanEnter(aNext) || aFiles.game.empty())
+    if (!m_host || !m_port || !CanEnter(aNext) || !CompleteGame(aFiles.game))
         return false;
     auto records = ReadRecords(aFiles);
     if (!records || records->key.world == aNext)
@@ -140,8 +141,17 @@ void WorldLoad::Offer(Session& aSession)
     aSession.Send(MessageFrom<SaveHeldRequest>({m_library.Held()}));
 }
 
-void WorldLoad::AwaitImage(Session& aSession)
+void WorldLoad::Begin(Session& aSession, const std::optional<GuestChoice>& aChoice)
 {
+    if (aChoice)
+        m_choice = aChoice;
+    aSession.SetPlaying(false);
+    Offer(aSession);
+}
+
+void WorldLoad::AwaitImage(Session& aSession, ActorLife aBody)
+{
+    m_body = aBody;
     Offer(aSession);
     m_loading = LoadResult::Playing;
     m_entry = {{aSession.World(), {}}};
@@ -300,7 +310,7 @@ void WorldLoad::ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStr
         return;
     }
     auto records = ReadRecords(image->files);
-    if (!records || records->key != m_entry.key || records->characters.size() != 1 || !records->rewards.empty())
+    if (!records || !MatchesGuest(*records, m_entry.key, m_body, m_choice) || !CompleteGame(image->files.game))
         return Respond(aSession, EntryPhase::Failed);
     m_stats.fromStore = image->reused;
     m_stats.againstHeld = !image->reused && base != nullptr;

@@ -1,4 +1,5 @@
 #include <game/Connections.h>
+#include <join/SteamRoom.h>
 #include <join/rules/Arrival.h>
 #include <network/LoopbackPort.h>
 
@@ -46,7 +47,8 @@ const std::optional<Catalogue>& NetworkGame::Offer() const
 bool NetworkGame::Choose(const Selection& aChoice)
 {
     const auto& offer = Offer();
-    if (!offer || aChoice.offered != offer->world)
+    const auto account = m_room ? m_room->LocalAccount() : m_localAccount;
+    if (!account || !offer || aChoice.offered != offer->world)
         return false;
     auto& guest = std::get<GuestConnection>(m_line->side);
     if (!Send(guest.host, Wire::ToBytes(Payloads::Choice{.selection = aChoice}), true))
@@ -55,7 +57,7 @@ bool NetworkGame::Choose(const Selection& aChoice)
         Close();
         return false;
     }
-    guest.selected = aChoice.offered;
+    guest.selected = GuestChoice{offer->world, offer->story, aChoice.shown, account};
     guest.offer.reset();
     return true;
 }
@@ -96,11 +98,12 @@ bool NetworkGame::GuestConnection::Receive(Peer aPeer, std::span<const uint8_t> 
         since.reset();
         return true;
     }
-    if (answer.seat <= Admission::kHost || world != selected || !answer.catalogue.records.empty())
+    if (answer.seat <= Admission::kHost || !selected || world != selected->world ||
+        answer.catalogue.story != selected->story || !answer.catalogue.records.empty())
         return false;
     net.m_game =
         std::make_unique<Game>(world, answer.seat, Admission::kHost, Admission::Body(answer.seat), net.m_ports);
-    net.m_game->WaitForEntry();
+    net.m_game->WaitForEntry(selected);
     incoming = net.m_game->Bind(Admission::kHost);
     since = aNow;
     return true;
@@ -124,8 +127,7 @@ void NetworkGame::GuestConnection::Advance(uint64_t aNow)
             return net.Fail(std::move(failure));
     }
     // The initial greeting has a short deadline. Choice processing and installation each have a save budget.
-    const bool expired =
-        selected == WorldId{} ? aNow >= *since && aNow - *since >= Admission::kHandshakeMs : Expired(*since, aNow);
+    const bool expired = selected ? Expired(*since, aNow) : aNow >= *since && aNow - *since >= Admission::kHandshakeMs;
     if (expired)
         net.Fail(DescribeFailure(JoinReason::TimedOut));
 }

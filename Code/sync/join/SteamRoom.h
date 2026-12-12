@@ -54,6 +54,10 @@ class SteamRoom
     // update so the link can consume its last datagrams. Flush after flushing ENet.
     [[nodiscard]] Events Update(uint64_t aNowMs);
     void Flush();
+    [[nodiscard]] uint64_t LocalAccount() const
+    {
+        return m_user;
+    }
     [[nodiscard]] uint64_t Account(uint16_t aPeerPort) const;
     [[nodiscard]] bool CanSendBackground(uint16_t aPeerPort) const;
     void Disconnect(uint16_t aPeerPort);

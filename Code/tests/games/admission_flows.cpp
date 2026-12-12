@@ -52,8 +52,9 @@ struct AdmissionGames
     LocalInstall install{"same", {1, 2}, {{{"Skyrim.esm", 0, false}}}};
     uint64_t account{707};
     NetworkGame host{
-        {.inventory = here, .copies = &home, .saves = &writer}, install, [this](uint16_t) { return account; }};
-    NetworkGame guest{{.inventory = there, .copies = &away, .saves = &reader}, install, [](uint16_t) { return 909u; }};
+        {.inventory = here, .copies = &home, .saves = &writer}, install, 909, [this](uint16_t) { return account; }};
+    NetworkGame guest{
+        {.inventory = there, .copies = &away, .saves = &reader}, install, 707, [](uint16_t) { return 909u; }};
     Character local = Record(hostId, 909, "Halla", 9);
     Character carried = Record(guestId, 707, "Bryn", 13);
     uint64_t now{};
@@ -209,7 +210,7 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
     else
         for (uint16_t i = 1; i <= 160; ++i)
             changed.plugins.ModList.push_back({"Extra" + std::to_string(i) + ".esp", i, false});
-    NetworkGame other{{there}, changed, [](uint16_t) { return 909u; }};
+    NetworkGame other{{there}, changed, 707, [](uint16_t) { return 909u; }};
     const auto port = host.Host(world, local);
     REQUIRE(port);
     REQUIRE(other.Connect(port));
@@ -318,6 +319,75 @@ TEST_CASE_METHOD(AdmissionGames, "An account change between offer and choice can
     CHECK(reader.loads == 0);
 }
 
+TEST_CASE_METHOD(AdmissionGames, "The guest refuses a well-formed save assigned to a different Steam account",
+                 "[transport][join][save-sync][req:features/session:R2]")
+{
+    // This route is stable for the whole exchange, but the local choice belongs to 707.
+    account = 708;
+    Connect();
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    CHECK(guest.Reason() == JoinReason::TransferFailed);
+    CHECK(writer.saves == 1);
+    CHECK(reader.loads == 0);
+    CHECK_FALSE(reader.sheet);
+    CHECK(there.bag == carried.bag);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A wipe waiter keeps the chosen identity when an older save changes its sheet",
+                 "[transport][join][load][req:features/session:R2][req:features/respawn:R4]")
+{
+    const bool wrongAccount = GENERATE(false, true);
+    if (wrongAccount)
+        ++account;
+    Open();
+    const auto owner = host.Playing()->PlayingCharacter(PlayerId{1});
+    REQUIRE(owner);
+    host.Playing()->SetPlayer(PlayerId{1}, {owner->body, false});
+    Select();
+    Until([&] { return guest.Playing() && guest.Playing()->Life().Waiting(); });
+    REQUIRE(reader.loads == 0);
+    const auto view = guest.Playing()->Actors().Status();
+    REQUIRE(view);
+    const auto seat = view->local;
+
+    auto earlier = Record(guestId, account, "Bryn", 7);
+    earlier.body = {SubjectId{88}, LifeId{34}};
+    WorldSave records;
+    records.key = {rewindWorld, ActionId{8}};
+    records.story = StoryId{56};
+    records.player = owner->id;
+    records.characters = {*owner, earlier};
+    REQUIRE(host.ResumeHost(nextWorld, *owner, &records));
+    if (wrongAccount)
+    {
+        Until([&] { return guest.Closed() && !host.HasGuests(); });
+        CHECK(guest.Reason() == JoinReason::TransferFailed);
+        CHECK(reader.loads == 0);
+        return;
+    }
+    Until([&] { return guest.InParty(); });
+    REQUIRE(reader.loads == 1);
+    CHECK(reader.sheet == earlier.sheet);
+    const auto loaded = ReadRecords(reader.loaded);
+    REQUIRE(loaded);
+    CHECK(loaded->player == guestId);
+    REQUIRE(loaded->characters.size() == 1);
+    CHECK(loaded->characters.front().body == seat);
+    CHECK(loaded->characters.front().account == carried.account);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A short ESS with a matching digest never starts the guest's native load",
+                 "[transport][join][save-sync][req:features/session:R6]")
+{
+    writer.onSave = [&] { writer.saved.game.resize(20); };
+    Connect();
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    CHECK(guest.Reason() == JoinReason::TransferFailed);
+    CHECK(writer.saves == 1);
+    CHECK(reader.loads == 0);
+    CHECK_FALSE(reader.observations.Displaced());
+}
+
 TEST_CASE_METHOD(AdmissionGames, "A reservation refreshes a stale pick while the first save is still blocked",
                  "[transport][join][pick][req:features/session:R2]")
 {
@@ -329,7 +399,7 @@ TEST_CASE_METHOD(AdmissionGames, "A reservation refreshes a stale pick while the
     FakeInventory bag;
     FakeCopies copies;
     FakeSave files{bag, copies};
-    NetworkGame other{{.inventory = bag, .saves = &files}, install, [](uint16_t) { return 909u; }};
+    NetworkGame other{{.inventory = bag, .saves = &files}, install, 707, [](uint16_t) { return 909u; }};
     const auto port = host.Host(world, local, &records);
     REQUIRE(port);
     REQUIRE(guest.Connect(port));

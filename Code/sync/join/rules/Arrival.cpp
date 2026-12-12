@@ -5,6 +5,7 @@
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Sheet.h>
+#include <join/rules/Talents.h>
 #include <party/rules/Rewards.h>
 #include <set>
 
@@ -213,6 +214,25 @@ WorldSave ForGuest(const WorldSave& aWorld, const Character& aCharacter, SaveKey
     result.actors = aWorld.actors;
     // Motion and graph points come from their current writers when the image has loaded.
     return result;
+}
+
+bool MatchesGuest(const WorldSave& aSave, SaveKey aKey, ActorLife aBody, const std::optional<GuestChoice>& aChoice)
+{
+    if (aSave.key != aKey || aSave.characters.size() != 1 || !aSave.rewards.empty())
+        return false;
+    const auto& player = aSave.characters.front();
+    if (aSave.player != player.id || player.body != aBody || player.lastWorld != aSave.story)
+        return false;
+    // Direct games can already have a seat. Every network admission pins a local choice.
+    if (!aChoice)
+        return true;
+    const auto& pick = *aChoice;
+    if (!pick.account || player.account != pick.account || player.id != pick.shown.id || !player.sheet ||
+        !CanApplyTalents(*player.sheet))
+        return false;
+    // A rewind (including the first load after a wipe) replaces the story and the displayed sheet.
+    return aKey.world != pick.world || (aSave.story == pick.story && player.sheet->name == pick.shown.name &&
+                                        player.sheet->level == pick.shown.level);
 }
 
 bool MatchesPickup(SaveKey aKey, const FilePickup& aFiles, const std::string& aSection)

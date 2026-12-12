@@ -53,7 +53,7 @@ struct NetworkGame::GuestConnection
     NetworkGame& net;
     Peer host{};
     std::optional<Catalogue> offer;
-    WorldId selected{};
+    std::optional<GuestChoice> selected;
     std::optional<Connection> incoming;
     std::optional<uint64_t> since;
 

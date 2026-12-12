@@ -34,7 +34,7 @@ struct TransportPlayer
         : account(aAccount),
           net({.inventory = items, .copies = &copies, .movement = &playback, .animation = &playback,
                .saves = &files, .quests = &journal, .scenes = &screen},
-              std::move(aInstall), [&aAccounts](uint16_t aPort) -> uint64_t {
+              std::move(aInstall), aAccount, [&aAccounts](uint16_t aPort) -> uint64_t {
                   const auto it = aAccounts.find(aPort);
                   return it == aAccounts.end() ? 0 : it->second;
               })

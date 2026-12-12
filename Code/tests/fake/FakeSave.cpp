@@ -4,9 +4,17 @@
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Personal.h>
 #include <random>
+#include <string_view>
 
 namespace Coop::Tests
 {
+namespace
+{
+// Version 12, no screenshot, uncompressed. The fake inventory stands in for the native body.
+using namespace std::string_view_literals;
+constexpr auto kHeader = "TESV_SAVEGAME\x0e\0\0\0\x0c\0\0\0\0\0\0\0\0\0\0\0\0\0"sv;
+} // namespace
+
 PendingImage FakeSave::UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase)
 {
     if (decoding)
@@ -41,7 +49,7 @@ bool FakeSave::Save(SaveKey aKey, const std::string& aRecords)
     auto container = ProjectCoSave(std::string_view(base, sizeof(base) - 1), aRecords);
     if (!container)
         return false;
-    saved = {bytes.ToString(writer.Size()), std::move(*container)};
+    saved = {std::string(kHeader) + bytes.ToString(writer.Size()), std::move(*container)};
     // Opaque game data large enough to need several real compressed pieces.
     std::mt19937 random(static_cast<std::mt19937::result_type>(aKey.action));
     for (int i = 0; i < 110000; ++i)
@@ -315,7 +323,7 @@ LoadUpdate FakeSave::FinishLoad(std::string_view aFile, bool aAttached)
     prepared = false;
     // 442580 derives the character from the filename. A private stem always has id zero.
     identity = display = SaveIdentity{0, identity.modded};
-    Wire::Buffer::Reader reader(loaded.game);
+    Wire::Buffer::Reader reader(std::string_view(loaded.game).substr(kHeader.size()));
     inventory.bag.clear();
     inventory.objects.clear();
     inventory.stacks.clear();

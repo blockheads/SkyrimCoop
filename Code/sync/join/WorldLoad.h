@@ -1,6 +1,7 @@
 #pragma once
 #include <core/Posted.h>
 #include <core/Session.h>
+#include <join/AdmissionTypes.h>
 #include <join/Images.h>
 #include <join/Installation.h>
 
@@ -32,8 +33,9 @@ struct LoadJob
 class WorldLoad
 {
   public:
-    WorldLoad(WorldId aInitial, bool aHost, SavePort* apPort, PlacementPort* apPlacement, SaveLibrary& aLibrary)
-        : m_used{aInitial}, m_host(aHost), m_port(apPort), m_placement(apPlacement), m_library(aLibrary)
+    WorldLoad(WorldId aInitial, bool aHost, ActorLife aBody, SavePort* apPort, PlacementPort* apPlacement,
+              SaveLibrary& aLibrary)
+        : m_used{aInitial}, m_host(aHost), m_body(aBody), m_port(apPort), m_placement(apPlacement), m_library(aLibrary)
     {
     }
     [[nodiscard]] bool Paused() const;
@@ -59,8 +61,8 @@ class WorldLoad
     void Depart(Session& aSession);
     [[nodiscard]] std::vector<Packet> Outgoing(Session& aSession, uint64_t aNow);
     void Replaced(WorldId aWorld);
-    void AwaitImage(Session& aSession);
-    void Offer(Session& aSession);
+    void Begin(Session& aSession, const std::optional<GuestChoice>& aChoice);
+    void AwaitImage(Session& aSession, ActorLife aBody);
     [[nodiscard]] const TransferStats& Transfer() const
     {
         return m_stats;
@@ -77,9 +79,12 @@ class WorldLoad
     }
 
   private:
+    void Offer(Session& aSession);
     void Respond(Session& aSession, EntryPhase aPhase);
     std::set<WorldId> m_used;
     bool m_host;
+    ActorLife m_body;
+    std::optional<GuestChoice> m_choice;
     SavePort* m_port;
     PlacementPort* m_placement;
     std::vector<Packet> m_departing;
