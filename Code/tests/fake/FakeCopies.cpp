@@ -270,6 +270,7 @@ bool FakeCopies::Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBip
 {
     const auto& key = aActor.Key();
     const auto id = key.body.actor;
+    ++seatCalls;
     if (!actors.contains(id) || actors.at(id).key != key || busyBody)
         return false;
     linked.erase(id);

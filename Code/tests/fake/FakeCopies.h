@@ -17,7 +17,8 @@ struct FakeCopies final : CopyPort
         const SceneQuery query{guest, created.at(aId) == CopyKind::Player};
         return query.FromReport() ? actors.at(aId).state.scene : localScene[aId];
     }
-    bool busyBody{};
+    bool busyBody{}, knocked{};
+    unsigned seatCalls{};
     bool CanSavePackage(SubjectId aActor) const
     {
         const auto [package, data] = storedPackage.at(aActor);

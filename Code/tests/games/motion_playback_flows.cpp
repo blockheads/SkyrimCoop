@@ -300,6 +300,9 @@ TEST_CASE_METHOD(PlaybackGames, "A seated graph point and a late mill model rela
     Frames(3);
     REQUIRE(awayActors.linked.at(guard.actor).form == mill);
     CHECK(awayActors.managers.at(guard.actor) == 11);
+    const auto seated = awayActors.seatCalls;
+    Frames(90);
+    CHECK(awayActors.seatCalls == seated);
     auto event = Event(66);
     event.variables.sit = 3;
     home.Emit(source, {point.next, {event, StepAt(975)}});
@@ -347,4 +350,107 @@ TEST_CASE("A script-placed mill links to its local twin and a reused form cannot
     games.awayActors.furnitureModels[replica.births.back()] = 24;
     games.Frames(6);
     CHECK_FALSE(games.awayActors.linked.contains(id));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Seat work follows changes to the copy, the furniture and the target biped",
+                 "[copies][ai][req:features/animation:E10][req:features/movement:E4]")
+{
+    constexpr uint32_t mill = 0x71dfc;
+    auto actor = Dressed(guard);
+    actor.state.seated = true;
+    actor.state.furniture = {mill};
+    actor.state.biped = {33, false};
+    awayActors.furnitureModels[mill] = 1;
+    host.Actors().Report(actor);
+    Frames(10);
+    REQUIRE(awayActors.managers.at(guard.actor) == 1);
+    auto& copy = awayActors.actors.at(guard.actor);
+    const auto before = awayActors.seatCalls;
+    actor.state.health.current -= 1.f;
+    host.Actors().Report(actor);
+    Frames(60);
+    CHECK(awayActors.seatCalls == before);
+
+    SECTION("The worker's replacement graph needs its own link")
+    {
+        const auto old = copy.key;
+        awayActors.Rebuild(guard.actor);
+        awayActors.changes.push_back({old, copy.key});
+    }
+    SECTION("The mill lost its model")
+    {
+        awayActors.furnitureModels.erase(mill);
+        Frames(60);
+        CHECK_FALSE(awayActors.linked.contains(guard.actor));
+        CHECK(awayActors.seatCalls == before + 1);
+        awayActors.furnitureModels[mill] = 2;
+    }
+    SECTION("The biped changes with neither model replaced")
+    {
+        actor.state.biped.layer = 8;
+        host.Actors().Report(actor);
+    }
+    const auto dirty = awayActors.seatCalls;
+    Frames(60);
+    CHECK(awayActors.seatCalls == dirty + 1);
+    CHECK(awayActors.managers.at(guard.actor) == awayActors.furnitureModels.at(mill));
+    CHECK(awayActors.physics.at(guard.actor).layer == actor.state.biped.layer);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An interrupted seat yields to the ragdoll and waits for the living worker to rise",
+                 "[copies][ai][req:features/movement:E4][req:features/movement:R2]")
+{
+    constexpr uint32_t mill = 0x71dfc;
+    auto actor = Dressed(guard);
+    actor.state.seated = true;
+    actor.state.furniture = {mill};
+    actor.state.biped = {33, false};
+    awayActors.furnitureModels[mill] = 1;
+    host.Actors().Report(actor);
+    Frames(8);
+    REQUIRE(awayActors.linked.contains(guard.actor));
+    auto& pose = awayActors.physics.at(guard.actor);
+    REQUIRE_FALSE(pose.graphsStep);
+
+    // The ragdoll took the worker before the next report. The old dependent must let go.
+    awayActors.knocked = true;
+    pose.dynamic = true;
+    Frames(5);
+    CHECK_FALSE(awayActors.linked.contains(guard.actor));
+    CHECK(pose.dynamic);
+    CHECK(pose.inWorld);
+    CHECK(pose.graphsStep);
+    const auto yielded = awayActors.seatCalls;
+    Frames(30);
+    CHECK(awayActors.seatCalls == yielded);
+
+    SECTION("The worker gets up with the owner's standing collision setting")
+    {
+        auto standing = Dressed(guard);
+        standing.state.biped = {8, true};
+        host.Actors().Report(standing);
+        Frames(6);
+        CHECK(pose.dynamic);
+        CHECK(pose.layer == 33);
+        awayActors.knocked = false;
+        Frames(6);
+        CHECK_FALSE(pose.dynamic);
+        CHECK(pose.layer == 8);
+        CHECK(pose.inWorld);
+        CHECK(pose.graphsStep);
+    }
+    SECTION("The worker dies in the seat")
+    {
+        actor.state.dead = true;
+        actor.state.health.current = 0;
+        host.Actors().Report(actor);
+        Frames(6);
+        REQUIRE(awayActors.actors.at(guard.actor).state.dead);
+        awayActors.knocked = false;
+        Frames(30);
+        CHECK(pose.dynamic);
+        CHECK(pose.inWorld);
+        CHECK(pose.graphsStep);
+        CHECK_FALSE(awayActors.linked.contains(guard.actor));
+    }
 }
