@@ -106,6 +106,6 @@ ExtraTextDisplayData::GetDisplayName (12768): cache empty -> GenerateName (12775
 - `CrosshairPickData::CanPickRef` (26130, read for dialogue.md) refuses a reference with no display name: the
   guest's crosshair ignored the horse (measured: the camera's ray hit it 158 units away) and it could not get on
   (`party-buys-horse-host`'s "the crosshair is on nothing").
-- Built: `HookClearCachedName` (12769, `AliasNames.cpp`) keeps a custom name (`DisplayNames::CacheClears`). Vanilla
-  only loses a custom name there too (an SKSE `SetDisplayName` on a reference a text-storing quest names); a message
-  name is cleared as before. GameTests "A bought horse keeps its name on the guest when the stable's alias takes it".
+- The rewrite [limits the 12769 guard to the copy's own write](form-state.md#display-names-on-guest-copies-17104).
+  GameTests "The Stables role and a native alias fill keep the bought horse pickable" checks both named-slot
+  paths, an unrelated horse with identical text and a subsequent local rename.

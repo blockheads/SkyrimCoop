@@ -180,6 +180,13 @@ class ActorCopies final : public CopyPort, public MovementPort
     }
 
   private:
+    // Identity only. A worker compares these with 12769's live argument and never reads through them.
+    struct CustomName
+    {
+        const ExtraTextDisplayData* text{};
+        const char* pooled{};
+        bool operator==(const CustomName&) const = default;
+    };
     struct Body
     {
         const Actor* identity{};
@@ -190,6 +197,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool player{}, reportedScene{};
         BGSScene* scene{};
         TESPackage* package{};
+        CustomName customName;
         // A per-registration signal. A late worker only wakes its original body.
         std::shared_ptr<std::atomic<bool>> changed = std::make_shared<std::atomic<bool>>();
         // Identity only. Only a matching live running slot can be ended.
@@ -246,6 +254,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::vector<Tints::Entry> painted;
         std::string name;
         std::optional<std::string> previousName;
+        [[nodiscard]] CustomName WriteName(Actor& aActor, const std::string& aName);
         void ReleaseName() const;
         uint64_t linkedGraph{};
         std::shared_ptr<BSAnimationGraphManager> dependent;

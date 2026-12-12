@@ -170,8 +170,12 @@ bool ActorCopies::KeepName(const ExtraTextDisplayData* apText) const
 {
     // 25111 walks every named alias, including a different alias of the same quest.
     static_assert(ExtraTextDisplayData::kCustomName == -2);
-    return apText && m_jobs.Published() &&
-           NameCache{apText->pDisplayNameText != nullptr, apText->pOwnerQuest != nullptr, apText->iOwnerInstance}.Keep();
+    const auto* jobs = m_jobs.Published();
+    if (!jobs || !apText)
+        return false;
+    const NameCache cache{apText->pDisplayNameText != nullptr, apText->pOwnerQuest != nullptr, apText->iOwnerInstance};
+    const CustomName current{apText, apText->DisplayName.data};
+    return cache.Keep(std::ranges::find(jobs->actors, current, &Body::customName) != jobs->actors.end());
 }
 
 void ActorCopies::Entry::ReleaseName() const
@@ -183,12 +187,19 @@ void ActorCopies::Entry::ReleaseName() const
     if (!actor)
         return;
     auto& extras = actor->extraData;
-    if (ReplaceAliasText(extras, "", name))
+    if (!body.customName.text)
+    {
+        ReplaceAliasText(extras, "", name);
         return;
-    const auto* text = static_cast<const ExtraTextDisplayData*>(extras.GetByType(ExtraDataType::TextDisplayData));
-    if (!text || text->pOwnerQuest || text->pDisplayNameText ||
-        text->iOwnerInstance != ExtraTextDisplayData::kCustomName || name != actor->GetDisplayFullName())
-        return; // A later native rename owns the reference now.
+    }
+    {
+        const BSReadLockGuard guard(extras.lock);
+        const auto* text = static_cast<const ExtraTextDisplayData*>(
+            extras.GetByTypeUnlocked(ExtraDataType::TextDisplayData));
+        if (text != body.customName.text || text->DisplayName.data != body.customName.pooled || text->pOwnerQuest ||
+            text->pDisplayNameText || text->iOwnerInstance != ExtraTextDisplayData::kCustomName)
+            return; // A later native rename owns the reference now.
+    }
     if (previousName)
         extras.SetCustomName(previousName->c_str());
     else
@@ -214,27 +225,45 @@ void ActorCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
         Refresh(*entry, *actor);
         Publish();
     }
-    if (aChoice.name.empty() || aChoice.name == actor->GetDisplayFullName())
+    const auto written = entry->WriteName(*actor, aChoice.name);
+    if (std::exchange(entry->body.customName, written) != written)
+        Publish();
+}
+
+ActorCopies::CustomName ActorCopies::Entry::WriteName(Actor& aActor, const std::string& aName)
+{
+    const std::string shown = aActor.GetDisplayFullName();
+    if (aName.empty() || aName == shown)
     {
-        if (entry->name != actor->GetDisplayFullName())
-        {
-            entry->name.clear();
-            entry->previousName.reset();
-        }
-        return;
+        if (name == shown)
+            return body.customName;
+        name.clear();
+        previousName.reset();
+        return {};
     }
-    auto& extras = actor->extraData;
-    if (entry->name.empty())
+    auto& extras = aActor.extraData;
+    if (name.empty())
     {
-        entry->previousName.reset();
-        const auto* text = static_cast<const ExtraTextDisplayData*>(extras.GetByType(ExtraDataType::TextDisplayData));
+        previousName.reset();
+        const BSReadLockGuard guard(extras.lock);
+        const auto* text = static_cast<const ExtraTextDisplayData*>(
+            extras.GetByTypeUnlocked(ExtraDataType::TextDisplayData));
         if (text && !text->pDisplayNameText && !text->pOwnerQuest)
-            entry->previousName = actor->GetDisplayFullName();
+            previousName = shown;
     }
-    if (extras.SetCustomName(aChoice.name.c_str()) || ReplaceAliasText(extras, aChoice.name.c_str()))
-        entry->name = actor->GetDisplayFullName();
-    else
-        entry->name.clear();
+    name.clear();
+    if (!extras.SetCustomName(aName.c_str()))
+    {
+        if (ReplaceAliasText(extras, aName.c_str()))
+            name = aActor.GetDisplayFullName();
+        return {};
+    }
+    const BSReadLockGuard guard(extras.lock);
+    const auto* text = static_cast<const ExtraTextDisplayData*>(extras.GetByTypeUnlocked(ExtraDataType::TextDisplayData));
+    if (!text || !text->DisplayName.Is(aName))
+        return {};
+    name = text->DisplayName.data;
+    return {text, text->DisplayName.data};
 }
 
 void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody)

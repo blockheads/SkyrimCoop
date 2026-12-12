@@ -297,6 +297,24 @@ case `Loading a new quest target clears the last stale alias after the reader re
 unattached guest reference. The separate `stale-alias-reference-loads` scenario uses real CR03
 and the harness's `quest_force_alias` and `demote_reference` commands.
 
+### Display names on guest copies (1.7.104)
+
+The [Stables investigation](../journal/1.7.104/agent-horse-mount-guest.tsv) records the reads of 12768
+(RVA `0x189740`) and 12775 on lines 6–7 and the cache rules on lines 22–23 and 40–41. With unchanged temper,
+12768 reads nonempty cached text at `+0x10` first. A stores-text alias fill can run 25111 and clear that cache
+through 12769, even for a different named slot. A custom name has no message from which to regenerate it.
+
+`ActorCopies::KeepName` skips 12769 only for a custom name (instance -2, no message or quest) whose extra-data
+address and pooled text match a copy write in the published view. Both addresses are identity tokens. A worker
+compares them with the live hook argument without dereferencing either saved address or retaining a pool reference.
+A different reference, a later rename, an alias message and a withdrawn view all leave Skyrim's clear intact.
+
+For a quest message inherited with the save, `ReplaceAliasText` preserves the quest, message and instance.
+The incoming `BSFixedString` acquires one pool reference (69161). Swapping pointers under the extra-list write
+lock transfers that reference to the cache. The temporary releases the displaced reference (69192) after unlocking,
+or its own reference if no swap occurred. Its C++ destructor does not release it. On retirement the adapter empties
+a still-matching overlay so 12775 can generate the local message again.
+
 ## Updating a copy's appearance (2026-10-27)
 
 A look change uses `FormState::Load` on the copy's existing temporary TESNPC base. Weight is separate, as at spawn;

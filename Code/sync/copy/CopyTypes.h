@@ -44,7 +44,7 @@ struct NameCache
 {
     bool message{}, quest{};
     int32_t instance{};
-    [[nodiscard]] bool Keep() const;
+    [[nodiscard]] bool Keep(bool aWrittenByCopy) const;
 };
 
 struct SceneQuery

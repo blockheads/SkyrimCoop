@@ -3,9 +3,9 @@
 
 namespace Coop
 {
-bool NameCache::Keep() const
+bool NameCache::Keep(bool aWrittenByCopy) const
 {
-    return !message && !quest && instance == -2;
+    return aWrittenByCopy && !message && !quest && instance == -2;
 }
 
 bool SceneQuery::FromReport() const

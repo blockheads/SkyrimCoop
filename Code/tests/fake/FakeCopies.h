@@ -38,7 +38,7 @@ struct FakeCopies final : CopyPort
     std::map<uint32_t, uint32_t> placedBase;
     std::map<std::string, std::string> names;
     std::map<uint32_t, std::string> aliasMessages; // A transferred save can still own the old quest name.
-    std::set<uint64_t> customNames;
+    std::map<uint64_t, std::string> customNames;
     void ClearCachedName(NativeActor& aCopy);
     std::optional<ActorReport> player;
     std::optional<std::vector<NpcObservation>> population;

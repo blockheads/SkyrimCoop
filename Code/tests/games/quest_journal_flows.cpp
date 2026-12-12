@@ -823,7 +823,7 @@ TEST_CASE_METHOD(TransportGames, "Journal roles change between frames and discon
 TEST_CASE_METHOD(JournalGames, "The Stables role and a native alias fill keep the bought horse pickable",
                  "[names][mounts][actor-alias][req:features/actors:E3]")
 {
-    constexpr uint32_t stables = 0x68d73, horse = 0xff001234, base = 0x109e3d;
+    constexpr uint32_t stables = 0x68d73, horse = 0xff001234, otherHorse = 0xff001235, base = 0x109e3d;
     const bool otherMessage = GENERATE(false, true);
     const uint32_t flags = otherMessage ? 0x100 : 0x4102;
     const uint32_t named = otherMessage ? 7 : 40;
@@ -833,8 +833,9 @@ TEST_CASE_METHOD(JournalGames, "The Stables role and a native alias fill keep th
     animal.looks.base = base;
     animal.looks.name = "Horse";
     guests.bases[base] = {animal.looks};
+    hosts.population = std::vector<NpcObservation>{{otherHorse, 56, animal}};
     animal.looks.name = "Prisoner's Horse";
-    hosts.population = std::vector<NpcObservation>{{horse, 55, animal}};
+    hosts.population->push_back({horse, 55, animal});
     Frame(14);
     auto& copy = guests.actors.at(NpcSubject(horse));
     REQUIRE(copy.looks.name == animal.looks.name);
@@ -859,4 +860,14 @@ TEST_CASE_METHOD(JournalGames, "The Stables role and a native alias fill keep th
                 guests.ClearCachedName(copy);
     CHECK(copy.looks.name == "Prisoner's Horse");
     CHECK(guests.bases.at(base).looks.name == "Horse");
+
+    // Neither an unrelated reference with identical text nor a later native rename belongs to us.
+    auto& other = guests.actors.at(NpcSubject(otherHorse));
+    REQUIRE_FALSE(guests.customNames.contains(other.key.registration));
+    other.looks.name = copy.looks.name;
+    guests.ClearCachedName(other);
+    CHECK(other.looks.name.empty());
+    copy.looks.name = "Local rename";
+    guests.ClearCachedName(copy);
+    CHECK(copy.looks.name.empty());
 }

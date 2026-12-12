@@ -249,22 +249,22 @@ void FakeCopies::Choose(const PlaybackActor& aActor, const NpcChoice& aChoice)
     }
     if (!aChoice.name.empty())
     {
-        if (!aliasMessages.contains(actor->key.form))
-            customNames.insert(actor->key.registration);
         actor->looks.name = names.try_emplace(NameKey(aChoice.name), aChoice.name).first->second;
+        if (!aliasMessages.contains(actor->key.form))
+            customNames[actor->key.registration] = actor->looks.name;
     }
 }
 
 void FakeCopies::ClearCachedName(NativeActor& aCopy)
 {
     // An alias message regenerates on read. A custom name has no second copy.
-    if (aliasMessages.contains(aCopy.key.form) && !NameCache{true, true, 1}.Keep())
-    {
-        aCopy.looks.name = aliasMessages.at(aCopy.key.form);
-        changes.push_back({aCopy.key, aCopy.key});
-    }
-    else if (customNames.contains(aCopy.key.registration) && !NameCache{false, false, -2}.Keep())
-        aCopy.looks.name.clear();
+    const auto it = customNames.find(aCopy.key.registration);
+    const bool written = it != customNames.end() && it->second == aCopy.looks.name;
+    const bool alias = aliasMessages.contains(aCopy.key.form);
+    if (NameCache{alias, alias, alias ? 1 : -2}.Keep(written))
+        return;
+    aCopy.looks.name = alias ? aliasMessages.at(aCopy.key.form) : "";
+    changes.push_back({aCopy.key, aCopy.key});
 }
 
 void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks)

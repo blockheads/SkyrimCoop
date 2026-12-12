@@ -378,13 +378,15 @@ TEST_CASE("A seated body's native interaction owns it until the interruption cle
     CHECK(DecideFurniture(true, {.paired = true}) == FurnitureWork::Unlink);
 }
 
-TEST_CASE("Only a custom display name has no source after 12769", "[names][copies]")
+TEST_CASE("12769 keeps only a custom name still owned by the copy writer", "[names][copies]")
 {
-    CHECK((NameCache{false, false, -2}.Keep()));
-    CHECK_FALSE((NameCache{true, false, -2}.Keep()));
-    CHECK_FALSE((NameCache{false, true, -2}.Keep()));
-    CHECK_FALSE((NameCache{true, true, 1}.Keep()));
-    CHECK_FALSE((NameCache{false, false, -1}.Keep()));
+    const NameCache custom{false, false, -2};
+    CHECK(custom.Keep(true));
+    CHECK_FALSE(custom.Keep(false));
+    CHECK_FALSE((NameCache{true, false, -2}.Keep(true)));
+    CHECK_FALSE((NameCache{false, true, -2}.Keep(true)));
+    CHECK_FALSE((NameCache{true, true, 1}.Keep(true)));
+    CHECK_FALSE((NameCache{false, false, -1}.Keep(true)));
 }
 
 TEST_CASE("Only a live NPC with a mismatched package needs a fresh record", "[ai][records]")
