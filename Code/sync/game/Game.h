@@ -79,6 +79,7 @@ struct GamePorts
     QuestPort* quests{};
     MapPort* maps{};
     ScenePort* scenes{};
+    DeveloperPort* developer{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.

@@ -3,10 +3,14 @@
 #include <core/Session.h>
 #include <string_view>
 #include <tools/PartyTypes.h>
+#include <tools/rules/Developer.h>
 #include <vector>
 
 namespace Coop
 {
+class DeveloperPort;
+struct CopyView;
+
 // Serial game inputs. Submit returns commands for the local owner to dispatch.
 class PartyTools
 {
@@ -30,8 +34,15 @@ class PartyTools
     [[nodiscard]] std::vector<ChatLine> DrainChat();
 
     void OnNotice(GameLoop, const NotifyMessage& aMessage);
+    void RunCommands(GameLoop, DeveloperPort* apPort, const CopyView& aView);
 
   private:
+    struct PendingCommand
+    {
+        Dev::Command command;
+        ActorLife at;
+    };
+    std::vector<PendingCommand> m_commands;
     void Change(const MemberChange& aChange, const PartyProfile* apKiller = nullptr);
     void Add(ChatLine aLine);
     Session& m_session;

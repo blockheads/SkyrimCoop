@@ -12,6 +12,7 @@ target("UnitTests")
     add_packages("enet6")
     add_files("../unit/time/time_tests.cpp")
     add_files("../unit/join/progress_tests.cpp", "../unit/tools/party_tools_tests.cpp")
+    add_files("../unit/tools/dev_commands_tests.cpp", "../../sync/tools/KillMoveRolls.cpp")
     add_files("../unit/join/join_panel_tests.cpp", "../unit/join/friends_tests.cpp")
     add_files("../unit/join/loopback_tests.cpp", "../unit/join/steam_pacing_tests.cpp")
     -- SKSE serialization uses a portable callback table with no engine headers. Test the actual ABI.

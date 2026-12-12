@@ -1,4 +1,6 @@
 #include <Messages/PartyToolsMessages.h>
+#include <Messages/ToolMessages.h>
+#include <tools/rules/Developer.h>
 #include <core/Lookup.h>
 #include <tools/HostTools.h>
 #include <tools/rules/Chat.h>
@@ -108,8 +110,24 @@ void HostTools::RestoreDifficulty(GameLoop, std::optional<uint32_t> aDifficulty)
     m_difficulty = aDifficulty;
 }
 
-bool HostTools::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage)
+bool HostTools::OnRequest(GameLoop aLoop, PlayerId aSender, const RequestMessage& aMessage)
 {
+    if (const auto* request = MessageAs<DevCommandRequest>(aMessage))
+    {
+        const auto* member = Find(m_members, aSender);
+        if (!member || !member->alive || member->body != request->body || m_entering.contains(aSender))
+            return true;
+        const auto parsed = Dev::Parse(request->line);
+        if (!parsed.run || ChatText(request->line) != request->line)
+            return true;
+        Command(aLoop, aSender, request->line);
+        const auto notice = MessageFrom<NotifyDevCommand>(*request);
+        if (Dev::IsWorld(parsed.run->kind))
+            m_out.SendTo(m_host, notice);
+        else
+            m_out.Broadcast(notice);
+        return true;
+    }
     if (const auto* line = MessageAs<RequestChatLine>(aMessage))
     {
         if (const auto speech = DecideSpeech(aSender, m_members.contains(aSender), line->text))

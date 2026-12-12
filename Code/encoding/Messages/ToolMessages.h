@@ -1,8 +1,8 @@
 #pragma once
 
 #include <Wire/Message.h>
-#include <Values/BodyFrame.h>
-#include <Values/GameId.h>
+#include <ChatMessageTypes.h>
+#include <Values/Identity.h>
 
 namespace Payloads
 {
@@ -19,14 +19,16 @@ struct BugReport
     uint64_t SessionTick{};  // the host's clock when it got it
 };
 
-// A dev chat command (docs/design/dev-commands.md): the line as typed; the host's names who typed it.
+// Commands keep the sender's life for placement. Only the session supplies the sender's identity.
 struct DevCommand
 {
-    bool operator==(const DevCommand&) const noexcept = default;
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Line, By); }
-
-    std::string Line;
-    std::string By;
+    std::string line;
+    Coop::ActorLife body;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(Wire::Blob(line, kChatMaxLength), body);
+    }
+    bool operator==(const DevCommand&) const = default;
 };
 } // namespace Payloads
 

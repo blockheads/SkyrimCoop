@@ -39,6 +39,7 @@ enum class ChatAction : uint8_t
     SetTime,
     SetWeather,
     Gather,
+    Developer,
     Leash
 };
 

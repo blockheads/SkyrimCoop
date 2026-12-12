@@ -456,6 +456,7 @@ void Game::BetweenFrames()
             if (m_live->host)
                 m_live->session.SetPlaying(true);
         }
+        m_live->tools.RunCommands(loop, m_ports.developer, m_live->copies.View(loop));
         m_live->time.BetweenFrames(loop, m_now);
         if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);

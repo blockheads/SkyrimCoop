@@ -2,6 +2,7 @@
 #include <memory>
 #include <time/TimeTypes.h>
 #include <tools/rules/Chat.h>
+#include <tools/rules/Developer.h>
 #include <tools/rules/Difficulty.h>
 #include <tools/rules/Text.h>
 #include <utility>
@@ -159,9 +160,16 @@ ChatCommand ParseCommand(std::string_view aText)
             return {ChatAction::SetDifficulty, {}, *choice};
         return {ChatAction::Notify, "Use /difficulty with Novice, Apprentice, Adept, Expert, Master or Legendary."};
     }
+    if (Dev::IsDevCommand(clean))
+    {
+        auto parsed = Dev::Parse(clean);
+        if (!parsed.run)
+            return {ChatAction::Notify, std::move(parsed.error)};
+        return {ChatAction::Developer, clean};
+    }
     return {
         ChatAction::Notify,
-        "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime, /weather, /tpa or /leash [on|off]."};
+        "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime, /weather, /tpa, /leash [on|off] or /dev."};
 }
 
 ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std::optional<uint32_t> aDifficulty,
@@ -172,6 +180,7 @@ ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std
     {
         switch (command.action)
         {
+        case ChatAction::Developer:
         case ChatAction::Gather:
         case ChatAction::Leash:
         case ChatAction::SetTime:
@@ -182,6 +191,8 @@ ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std
             return command;
         }
     }
+    if (!aPlaying && command.action == ChatAction::Developer)
+        return {ChatAction::Notify, "Join a party before using a developer command."};
     if (!aPlaying && (command.action == ChatAction::Gather || command.action == ChatAction::Leash))
         return {ChatAction::Notify, "Join a party before using a travel command."};
     if (command.action == ChatAction::ShowDifficulty)

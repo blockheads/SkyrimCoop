@@ -1,112 +1,147 @@
-// The dev chat commands (docs/design/dev-commands.md): a world command runs in the host's game at the typer's
-// character, a player command on every game's own player.
-#include "FakeDevTools.h"
-#include "Fixtures.h"
+#include <copy/rules/Population.h>
+#include <fake/FakeDeveloper.h>
+#include <format>
 
-#include <tools/DevToolsService.h>
+using namespace Coop;
+using namespace Coop::Tests;
 
 namespace
 {
-constexpr uint32_t kWolves = 0xB83C2; // LCharWolf
-
-FakeDevTools& Tools(World& aGame)
+struct Commands
 {
-    return aGame.ctx().at<FakeDevTools&>();
-}
+    FakeDeveloper home, away;
+    Game host{world, ana, ana, first, {.inventory = home.inventory, .copies = &home.copies, .developer = &home}};
+    Game guest{world, ben, ana, second, {.inventory = away.inventory, .copies = &away.copies, .developer = &away}};
+    uint64_t now{1000};
+
+    Commands()
+    {
+        REQUIRE(host.Join(ana, {first}));
+        REQUIRE(host.Join(ben, {second}));
+        host.Actors().Report(Dressed(first));
+        guest.Actors().Report(Dressed(second));
+        Settle();
+        static_cast<void>(host.Tools().DrainChat());
+        static_cast<void>(guest.Tools().DrainChat());
+    }
+
+    void Settle()
+    {
+        for (int i = 0; i < 16; ++i)
+        {
+            now += 25;
+            for (auto& packet : guest.Outgoing())
+                host.Bind(ben).Receive(std::move(packet.bytes));
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            guest.UpdateAt(now);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+        }
+    }
+
+    void Run(Game& aSender, std::string_view aLine)
+    {
+        REQUIRE(aSender.Tools().Submit(aLine).action == ChatAction::Ignore);
+        Settle();
+    }
+};
 } // namespace
 
-SCENARIO_METHOD(PartyOfTwo<>, "A guest's /heal heals every player, each on its own game", "[dev-commands]")
+TEST_CASE_METHOD(Commands, "A guest's /heal heals every player, each on its own game",
+                 "[dev-commands][req:features/tools:R6][req:features/tools:R2]")
 {
-    party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
-    for (FakeEngine* pEngine : {&host, &guest})
-        pEngine->Actors.at(FakeEngine::kPlayer).Values.ActorValuesList[FakeEngine::kHealth] = 20.f;
-
-    party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/heal"); });
-    party.Until(
-        [&] {
-            return host.GetActorValue(FakeEngine::kPlayer, FakeEngine::kHealth) == 100.f &&
-                   guest.GetActorValue(FakeEngine::kPlayer, FakeEngine::kHealth) == 100.f;
-        },
-        "both players are back to full health");
-    CHECK(std::ranges::count(Tools(party.Host()).Lines, "player.restoreav health 100000") == 1);
-    CHECK(std::ranges::count(Tools(party.Guest()).Lines, "player.restoreav health 100000") == 1);
+    Run(guest, "/heal");
+    CHECK(home.lines == away.lines);
+    CHECK(home.lines.size() == 3);
+    CHECK(std::ranges::count(away.lines, "player.restoreav health 100000") == 1);
+    const auto lines = host.Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines[0].system);
+    CHECK(lines[0].text == "Ria used /heal.");
+    CHECK(guest.Tools().DrainChat() == lines);
 }
 
-SCENARIO_METHOD(PartyOfTwo<>, "A guest's /spawn places the wolves at its character in the host's game; the guest sees copies",
-         "[dev-commands]")
+TEST_CASE_METHOD(Commands, "A guest's /spawn places the wolves at its character in the host's game; the guest sees copies",
+                 "[dev-commands][req:features/tools:R6][req:general/same-on-every-game:R1]")
 {
-    party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
-
-    party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/spawn wolf 2"); });
-    party.Until([&] { return guest.CopiesOf(kWolves).size() == 2; }, "the guest sees the host's two wolves");
-    CHECK(Tools(party.Guest()).Lines.empty());
-    CHECK(Tools(party.Host()).Lines ==
-          std::vector<std::string>{std::format("{:08X}.placeatme B83C2 2", PlayerCopy(host))});
-    party.Agree("the games agree on the wolves");
-
-    WHEN("the host types /killall")
+    const auto copy = home.copies.actors.at(second.actor).key;
+    const auto firstWolf = home.nextForm;
+    Run(guest, "/spawn wolf 2");
+    CHECK(away.lines.empty());
+    CHECK(home.lines == std::vector<std::string>{std::format("{:08X}.placeatme B83C2 2", copy.form)});
+    for (uint32_t i = 0; i < 2; ++i)
     {
-        party.As(party.Host(), [&] { party.Host().ctx().at<DevToolsService>().Run("/killall"); });
-        party.Until(
-            [&] {
-                return std::ranges::all_of(guest.CopiesOf(kWolves),
-                                           [&](uint32_t aCopy) { return guest.IsActorDead(aCopy); });
-            },
-            "the wolves die in the host's game, and their copies with them");
-        CHECK_FALSE(host.IsActorDead(PlayerCopy(host)));
-        CHECK_FALSE(host.IsActorDead(FakeEngine::kPlayer));
+        const auto& wolf = away.copies.actors.at(NpcSubject(firstWolf + i));
+        CHECK(wolf.looks.base == 0xb83c2);
+        CHECK_FALSE(wolf.state.dead);
     }
+    Run(host, "/killall");
+    CHECK(home.kills == 1);
+    CHECK(away.kills == 0);
+    for (uint32_t i = 0; i < 2; ++i)
+        CHECK(away.copies.actors.at(NpcSubject(firstWolf + i)).state.dead);
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+    CHECK_FALSE(away.copies.actors.at(first.actor).state.dead);
 }
 
-SCENARIO_METHOD(PartyOfTwo<>, "A guest's /spawn horse places a horse at its character, the party's on both games", "[dev-commands]")
+TEST_CASE_METHOD(Commands, "A guest's /spawn horse places a horse at its character, the party's on both games",
+                 "[dev-commands][req:features/tools:R6]")
 {
-    party.Until([&] { return PlayerCopy(host) != 0; }, "the host's game has the guest's player");
-
-    party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/spawn horse"); });
-    party.Until([&] { return guest.CopiesOf(DevCommands::cHorse).size() == 1; }, "the guest sees the host's horse");
-    REQUIRE(Tools(party.Host()).Horses.size() == 1);
-    const uint32_t cHorse = Tools(party.Host()).Horses[0];
-    CHECK(Tools(party.Guest()).Horses.empty());
-    CHECK(Tools(party.Host()).Lines.empty());
-    const float* cpAt = host.Actors.at(PlayerCopy(host)).Position;
-    const float* cpHorse = host.Actors.at(cHorse).Position;
-    CHECK(std::hypot(cpHorse[0] - cpAt[0], cpHorse[1] - cpAt[1]) < 300.f); // beside the guest's character
-    CHECK(host.Actors.at(cHorse).Owner == DevCommands::cPlayerFaction);
-    CHECK(host.Factions[cHorse][DevCommands::cPlayerHorseFaction] == 1);
-    const uint32_t cCopy = guest.CopiesOf(DevCommands::cHorse)[0];
-    party.Until([&] { return guest.Actors.at(cCopy).Owner == DevCommands::cPlayerFaction; },
-                "the guest's copy is the party's too");
+    const auto form = home.nextForm;
+    Run(guest, "/spawn horse");
+    REQUIRE(home.horses);
+    CHECK(home.at == home.copies.actors.at(second.actor).key);
+    CHECK_FALSE(away.horses);
+    CHECK(home.lines.empty());
+    CHECK(home.horses->base == 0x109e3d);
+    CHECK(home.horses->firstOffset < 300.f);
+    CHECK(home.horses->owner == 0xdb1);
+    CHECK(home.horses->faction == 0x68d78);
+    CHECK(home.horses->rank == 1);
+    const auto& horse = away.copies.actors.at(NpcSubject(form));
+    CHECK(horse.looks.base == home.horses->base);
+    CHECK(horse.state.mountOwner == home.horses->owner);
 }
 
-SCENARIO("/killmove and /reset reach every game's kill move odds", "[dev-commands][kill-move]")
+TEST_CASE_METHOD(Commands, "/killmove and /reset reach every game's kill move odds",
+                 "[dev-commands][kill-move][req:features/tools:R6]")
 {
-    Party party(1, SmokeWorld);
-    party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/killmove 100"); });
-    party.Until(
-        [&] {
-            return Tools(party.Host()).KillMoveOdds == std::optional<uint8_t>(100) &&
-                   Tools(party.Guest()).KillMoveOdds == std::optional<uint8_t>(100);
-        },
-        "both games' attackers kill-move every fatal blow");
-    party.As(party.Host(), [&] { party.Host().ctx().at<DevToolsService>().Run("/reset"); });
-    party.Until([&] { return !Tools(party.Host()).KillMoveOdds && !Tools(party.Guest()).KillMoveOdds; },
-                "both games are back to the game's own odds");
+    Run(guest, "/killmove 100");
+    CHECK(home.odds == 100);
+    CHECK(away.odds == 100);
+    Run(host, "/reset");
+    CHECK_FALSE(home.odds);
+    CHECK_FALSE(away.odds);
+    CHECK(home.lines == away.lines);
 }
 
-SCENARIO("/god follows each game's own god mode: on stays on, a toggle turns it off, reset clears it", "[dev-commands]")
+TEST_CASE_METHOD(Commands, "/god follows each game's own god mode: on stays on, a toggle turns it off, reset clears it",
+                 "[dev-commands][req:features/tools:R6]")
 {
-    Party party(1, SmokeWorld);
-    // The host's player is in god mode already (the console's tgm, as profile --load sets it).
-    party.As(party.Host(), [&] { Tools(party.Host()).God = true; });
+    home.god = true;
+    Run(guest, "/god on");
+    CHECK(home.god);
+    CHECK(home.toggles == 0);
+    CHECK(away.god);
+    Run(guest, "/god");
+    CHECK_FALSE(home.god);
+    CHECK_FALSE(away.god);
+    home.god = true;
+    Run(host, "/reset");
+    CHECK_FALSE(home.god);
+}
 
-    party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/god on"); });
-    party.Until([&] { return Tools(party.Guest()).God; }, "the guest's player is in god mode");
-    CHECK(Tools(party.Host()).God);
-
-    party.As(party.Guest(), [&] { party.Guest().ctx().at<DevToolsService>().Run("/god"); });
-    party.Until([&] { return !Tools(party.Host()).God && !Tools(party.Guest()).God; }, "the toggle turns both off");
-
-    party.As(party.Host(), [&] { Tools(party.Host()).God = true; });
-    party.As(party.Host(), [&] { party.Host().ctx().at<DevToolsService>().Run("/reset"); });
-    party.Until([&] { return !Tools(party.Host()).God; }, "reset turns the host's god mode off");
+TEST_CASE_METHOD(Commands, "Invalid developer arguments stay local and never reach a console",
+                 "[dev-commands][req:features/tools:R6]")
+{
+    Run(guest, "/spawn wolf 2;reset");
+    Run(guest, "/killmove 101");
+    Run(guest, "/spawn wolf 2\nreset");
+    CHECK(guest.Tools().DrainChat().size() == 3);
+    CHECK(host.Tools().DrainChat().empty());
+    CHECK(home.lines.empty());
+    CHECK(away.lines.empty());
+    CHECK_FALSE(home.odds);
 }

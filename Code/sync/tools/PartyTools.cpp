@@ -3,6 +3,7 @@
 #include <Messages/PairMessages.h>
 #include <Messages/PartyToolsMessages.h>
 #include <Messages/TimeMessages.h>
+#include <Messages/ToolMessages.h>
 #include <core/Lookup.h>
 #include <tools/PartyTools.h>
 #include <tools/rules/Chat.h>
@@ -19,6 +20,13 @@ ChatCommand PartyTools::Submit(std::string_view aText)
                                  m_session.ChatOnly() || (local && !local->alive));
     if (command.action == ChatAction::Say)
         m_session.Send(MessageFrom<RequestChatLine>({command.text}));
+    else if (command.action == ChatAction::Developer)
+    {
+        if (local)
+            m_session.Send(MessageFrom<DevCommandRequest>({command.text, local->body}));
+        else
+            Refuse("Wait for your character to enter the world.");
+    }
     else if (command.action == ChatAction::Notify)
         Refuse(command.text);
     else if (command.action == ChatAction::SetDifficulty)
@@ -78,6 +86,13 @@ void PartyTools::Change(const MemberChange& aChange, const PartyProfile* apKille
 
 void PartyTools::OnNotice(GameLoop, const NotifyMessage& aMessage)
 {
+    if (const auto* debug = MessageAs<NotifyDevCommand>(aMessage))
+    {
+        if (const auto command = Dev::Parse(debug->line).run;
+            command && (!Dev::IsWorld(command->kind) || m_session.Local() == m_host))
+            m_commands.push_back({*command, debug->body});
+        return;
+    }
     if (const auto* member = MessageAs<NotifyPartyMember>(aMessage))
         return Change(*member);
     if (const auto* speech = MessageAs<NotifyChatLine>(aMessage))
