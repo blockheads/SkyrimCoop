@@ -13,17 +13,19 @@ struct FakeTime final : TimePort
     std::vector<uint32_t> fades;
     float limit{1};
     uint32_t held{}, remaining{}, elapsed{};
-    bool open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{}, manual{};
+    bool enabled{}, open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{}, manual{};
     int starts{}, stops{}, interrupted{}, advances{}, releases{};
     std::map<ItemWindow, MenuTarget> targets;
 
     void Enable(bool aGuest) override
     {
+        enabled = true;
         guest = aGuest;
     }
     void Release(bool) override
     {
         ++releases;
+        enabled = guest = false;
         EndRest();
         if (local.sky.overrideWeather == held)
             local.sky.overrideWeather = 0;

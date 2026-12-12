@@ -297,6 +297,8 @@ TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and 
                  "[time][world][wait][party-rest][req:features/time:R1]")
 {
     JoinThird();
+    const auto steps = GENERATE(std::vector<uint32_t>(12, 900), std::vector<uint32_t>(6, 1800),
+                                std::vector<uint32_t>({900, 600, 3900, 5400}));
     bool sleeping{};
     SECTION("Guest's bed")
     {
@@ -324,10 +326,16 @@ TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and 
         CHECK(game->starts == 1);
         CHECK(game->remaining == 10800);
     }
-    for (const uint32_t seconds : {900u, 600u, 3900u, 5400u})
+    uint32_t left = 10800;
+    for (const auto seconds : steps)
     {
+        REQUIRE(home.open);
+        REQUIRE(away.open);
+        REQUIRE(last.open);
         home.Step(seconds);
         Settle();
+        left -= seconds;
+        CHECK(home.remaining == left);
         CHECK(away.remaining == home.remaining);
         CHECK(last.remaining == home.remaining);
         CHECK(away.local.calendar == home.local.calendar);
@@ -342,6 +350,118 @@ TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and 
         CHECK(game->stops == 1);
         CHECK(game->interrupted == 0);
     }
+}
+
+TEST_CASE_METHOD(ClockGames, "The fourth movie releases all four players and leaving restores solo wait",
+                 "[time][wait][party-rest][req:features/time:R1][req:party/who-the-player-is:R1]")
+{
+    JoinThird();
+    constexpr PlayerId id{77};
+    constexpr ActorLife body{SubjectId{0x400000002}, LifeId{80}};
+    FakeInventory bag;
+    FakeTime fourth;
+    fourth.ready = false;
+    Game game{world, id, ana, body, {.inventory = bag, .time = &fourth}};
+    guests.emplace(id, &game);
+    REQUIRE(host.Join(id, {body}));
+    Settle();
+    guest.Time().Choose({1, true});
+    Settle();
+    now += 1900;
+    Settle();
+    for (const auto* menu : {&home, &away, &last, &fourth})
+    {
+        CHECK(menu->open);
+        CHECK(menu->starts == 0);
+        CHECK(menu->elapsed == 0);
+    }
+    fourth.ready = true;
+    Settle();
+    REQUIRE(home.driver);
+    for (int i = 0; i < 4; ++i)
+    {
+        home.Step(900);
+        Settle();
+    }
+    for (const auto* menu : {&home, &away, &last, &fourth})
+    {
+        CHECK(menu->sleeping);
+        CHECK(menu->starts == 1);
+        CHECK(menu->elapsed == 3600);
+        CHECK(menu->stops == 1);
+        CHECK_FALSE(menu->open);
+        CHECK(menu->local.calendar == home.local.calendar);
+    }
+    CHECK(fourth.followedHours == std::vector<float>{22.75f, 23, 23.25f, 23.5f});
+    host.Leave(id);
+    guests.erase(id);
+    REQUIRE(game.ReleaseWorld());
+    CHECK(fourth.releases == 1);
+    CHECK_FALSE(fourth.enabled);
+}
+
+TEST_CASE_METHOD(ClockGames, "Only a host step can move the clock of an open wait",
+                 "[time][world][wait][req:features/time:R1]")
+{
+    home.local.calendar->TimeScale = 1000000.f;
+    host.Time().Choose({3});
+    Settle();
+    REQUIRE(home.driver);
+    REQUIRE(away.open);
+    for (unsigned i = 0; i < 200; ++i)
+    {
+        away.local.calendar->Time += .5f;
+        guest.UpdateAt(now += 16);
+        guest.BetweenFrames();
+        REQUIRE(away.local.calendar == home.local.calendar);
+    }
+    CHECK(away.followedHours.empty());
+    CHECK(away.remaining == 10800);
+    away.local.calendar->Time = 1;
+    home.Step(1800);
+    Settle();
+    CHECK(away.followedHours == std::vector<float>{23});
+    CHECK(away.remaining == 9000);
+}
+
+TEST_CASE_METHOD(ClockGames, "A slow guest plays every countdown step before the next calendar change",
+                 "[time][wait][world][req:features/time:E1][req:general/once:R1]")
+{
+    host.Time().Choose({3});
+    Settle();
+    REQUIRE(home.driver);
+    const auto tick = [&] {
+        home.Step(900);
+        host.UpdateAt(now += 16);
+        host.BetweenFrames();
+    };
+    for (int i = 0; i < 4; ++i)
+        tick();
+    Send(host, ana);
+    guest.UpdateAt(now);
+    CHECK(away.elapsed == 0);
+    guest.BetweenFrames();
+    CHECK(away.followedHours == std::vector<float>{22.75f, 23, 23.25f, 23.5f});
+    CHECK(away.remaining == 7200);
+    CHECK(home.remaining == away.remaining);
+    CHECK(away.open);
+    CHECK(home.open);
+    CHECK(away.local.calendar == home.local.calendar);
+
+    for (int i = 0; i < 8; ++i)
+        tick();
+    home.Advance(24);
+    host.UpdateAt(now += 16);
+    host.BetweenFrames();
+    Send(host, ana);
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+    CHECK(away.followedHours == std::vector<float>{22.75f, 23, 23.25f, 23.5f, 23.75f, 24, .25f, .5f, .75f, 1, 1.25f, 1.5f});
+    CHECK(away.elapsed == 10800);
+    CHECK(away.stops == 1);
+    CHECK_FALSE(away.open);
+    CHECK(away.local.calendar == TimeModel{20, 1.5f, 202, 0, 2, 85});
+    CHECK(away.local.calendar == home.local.calendar);
 }
 
 TEST_CASE_METHOD(ClockGames, "A blocked follower cannot veto sleep, and cancelling retains the final partial step",

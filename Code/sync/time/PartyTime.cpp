@@ -34,13 +34,13 @@ void PartyTime::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     if (!m_port)
         return;
     if (const auto* rest = MessageAs<NotifyWaitState>(aNotice))
-        m_reports.push_back(*rest);
+        m_reports.emplace_back(static_cast<const RestState&>(*rest));
     if (const auto* rate = MessageAs<NotifyTimeScale>(aNotice); rate && ValidRate(rate->Multiplier))
         m_limit = rate->Multiplier;
     if (!m_guest)
         return;
     if (const auto* clock = MessageAs<NotifyTimeSettings>(aNotice); clock && ValidClock(clock->timeModel))
-        m_anchor = ClockAnchor{clock->timeModel, aNow};
+        m_reports.emplace_back(ClockAnchor{clock->timeModel, aNow});
     if (const auto* sky = MessageAs<NotifyWeatherChange>(aNotice);
         sky && m_region == sky->region && StaticWeatherForm(sky->weather))
         m_weather = sky->weather;
@@ -125,13 +125,22 @@ void PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
     Watch(ItemWindow::Container, m_container);
     Watch(ItemWindow::Barter, m_barter);
     bool refused{};
-    for (const auto& report : m_reports)
+    // A later date can arrive in the same frame as the last few steps of a wait.
+    for (const auto& entry : m_reports)
     {
+        if (const auto* clock = std::get_if<ClockAnchor>(&entry))
+        {
+            m_anchor = *clock;
+            continue;
+        }
+        const auto& report = std::get<RestState>(entry);
         if (report.phase != RestPhase::Refused)
             Apply(report, aNow);
         else if (report.choice == m_pending && report.starter == m_session.Local())
             refused = true;
     }
+    if (m_guest && m_rest && m_reports.empty() && local.calendar != m_rest->calendar)
+        m_port->SetClock(m_rest->calendar);
     m_reports.clear();
     // A competing choice may have won in this same batch. Do not hide its newly shared menu.
     if (refused && m_pending)

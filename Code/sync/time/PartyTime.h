@@ -2,6 +2,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <time/TimePort.h>
+#include <variant>
 #include <vector>
 
 namespace Coop
@@ -36,7 +37,7 @@ class PartyTime
     std::optional<MenuWatch> m_barter;
     uint64_t m_next{};
     uint64_t m_pending{};
-    std::vector<RestState> m_reports;
+    std::vector<std::variant<RestState, ClockAnchor>> m_reports;
     std::optional<RestState> m_rest;
     bool m_ready{};
     bool m_started{};
