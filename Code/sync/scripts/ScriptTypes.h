@@ -74,9 +74,18 @@ enum class NativeTask : uint8_t
     Other, Player, Alias, Story, Count, Remove, Barter, Inventory, Training, Gift, Bribe, Perk, Level, Cast, FineCheck, Speech
 };
 
+struct NativeKind
+{
+    NativeKind() = default;
+    NativeKind(std::string_view aType, std::string_view aName);
+    NativeTask task{};
+    TimerChange timer;
+    bool utility{}, gold{};
+};
+
 struct NativeCall
 {
-    std::string_view type, name;
+    NativeKind kind;
     uint32_t self{}, form{};
     bool transfer{};
     WatchedItem watch;
@@ -90,6 +99,13 @@ struct NativePlan
     std::optional<int32_t> answer;
     std::optional<float> skill;
     bool debit{}, remote{}, suppress{}, open{};
+};
+
+struct ScriptInvocation
+{
+    std::shared_ptr<const ScriptView> view;
+    ScriptCause cause;
+    [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
 };
 
 struct DelayedScript

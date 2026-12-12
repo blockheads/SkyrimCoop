@@ -36,52 +36,51 @@ ScriptCause For(const ScriptView& aView, const ScriptMember* apPlayer, bool aPer
     return cause;
 }
 
-NativeTask Task(NativeCall aCall)
+NativeTask Task(std::string_view aType, std::string_view aName)
 {
-    if (Named(aCall.type, "Game"))
+    if (Named(aType, "Game"))
     {
-        if (Named(aCall.name, "GetPlayer"))
+        if (Named(aName, "GetPlayer"))
             return NativeTask::Player;
-        if (Named(aCall.name, "ShowTrainingMenu"))
+        if (Named(aName, "ShowTrainingMenu"))
             return NativeTask::Training;
     }
-    if (Named(aCall.type, "Faction") && Named(aCall.name, "CanPayCrimeGold"))
+    if (Named(aType, "Faction") && Named(aName, "CanPayCrimeGold"))
         return NativeTask::FineCheck;
-    if (Named(aCall.type, "Actor"))
+    if (Named(aType, "Actor"))
     {
-        if (Named(aCall.name, "ShowBarterMenu"))
+        if (Named(aName, "ShowBarterMenu"))
             return NativeTask::Barter;
-        if (Named(aCall.name, "ShowGiftMenu"))
+        if (Named(aName, "ShowGiftMenu"))
             return NativeTask::Gift;
-        if (Named(aCall.name, "OpenInventory"))
+        if (Named(aName, "OpenInventory"))
             return NativeTask::Inventory;
-        if (Named(aCall.name, "GetBribeAmount"))
+        if (Named(aName, "GetBribeAmount"))
             return NativeTask::Bribe;
-        if ((Named(aCall.name, "GetActorValue") || Named(aCall.name, "GetBaseActorValue")) &&
-            Named(aCall.value, "Speechcraft"))
+        if (Named(aName, "GetActorValue") || Named(aName, "GetBaseActorValue"))
             return NativeTask::Speech;
-        if (Named(aCall.name, "HasPerk"))
+        if (Named(aName, "HasPerk"))
             return NativeTask::Perk;
-        if (Named(aCall.name, "GetLevel"))
+        if (Named(aName, "GetLevel"))
             return NativeTask::Level;
-        if (Named(aCall.name, "GetGoldAmount"))
+        if (Named(aName, "GetGoldAmount"))
             return NativeTask::Count;
     }
-    if (Named(aCall.type, "ObjectReference"))
+    if (Named(aType, "ObjectReference"))
     {
-        if (Named(aCall.name, "RemoveItem"))
+        if (Named(aName, "RemoveItem"))
             return NativeTask::Remove;
-        if (Named(aCall.name, "GetItemCount") || Named(aCall.name, "GetGoldAmount") || Named(aCall.name, "GetGold"))
+        if (Named(aName, "GetItemCount") || Named(aName, "GetGoldAmount") || Named(aName, "GetGold"))
             return NativeTask::Count;
     }
-    if (Named(aCall.type, "ReferenceAlias") && (Named(aCall.name, "GetReference") || Named(aCall.name, "GetActorReference")))
+    if (Named(aType, "ReferenceAlias") && (Named(aName, "GetReference") || Named(aName, "GetActorReference")))
         return NativeTask::Alias;
-    if (Named(aCall.type, "Quest") && (Named(aCall.name, "SetStage") || Named(aCall.name, "SetCurrentStageID") ||
-                                       Named(aCall.name, "Start")))
+    if (Named(aType, "Quest") && (Named(aName, "SetStage") || Named(aName, "SetCurrentStageID") ||
+                                       Named(aName, "Start")))
         return NativeTask::Story;
-    if (Named(aCall.type, "Scene") && (Named(aCall.name, "Start") || Named(aCall.name, "ForceStart")))
+    if (Named(aType, "Scene") && (Named(aName, "Start") || Named(aName, "ForceStart")))
         return NativeTask::Story;
-    if (Named(aCall.type, "Spell") && (Named(aCall.name, "Cast") || Named(aCall.name, "RemoteCast")))
+    if (Named(aType, "Spell") && (Named(aName, "Cast") || Named(aName, "RemoteCast")))
         return NativeTask::Cast;
     return NativeTask::Other;
 }
@@ -199,16 +198,27 @@ std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause
     return item == person->second.end() ? 0 : static_cast<int32_t>(std::min<int64_t>(INT32_MAX, item->second));
 }
 
+NativeKind::NativeKind(std::string_view aType, std::string_view aName)
+    : task(Task(aType, aName)), timer(RegistrationFor(aName)), utility(Named(aType, "Utility")),
+      gold(task == NativeTask::Count && !Named(aName, "GetItemCount"))
+{
+}
+
+NativePlan ScriptInvocation::Plan(NativeCall aCall) const
+{
+    return PlanNative(*view, cause, aCall);
+}
+
 NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall)
 {
     aCause = CurrentDeed(aView, aCause);
-    NativePlan plan{Task(aCall), aCause};
+    NativePlan plan{aCall.kind.task, aCause};
     if (plan.task == NativeTask::Story)
         plan.cause.personal = false;
     const auto* actor = Addressed(aView, aCause);
     plan.remote = !actor || actor->player != aView.local;
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
-    plan.suppress = (aView.local != aView.host && !aCause.personal && !Named(aCall.type, "Utility")) ||
+    plan.suppress = (aView.local != aView.host && !aCause.personal && !aCall.kind.utility) ||
                     (aCause.personal && !actor);
     plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
                                 plan.task == NativeTask::Training);
@@ -220,13 +230,13 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     if (!actor)
         return plan;
     const bool remote = actor->player != aView.local;
-    if (plan.task == NativeTask::Speech && remote && actor->level)
+    if (plan.task == NativeTask::Speech && remote && actor->level && Named(aCall.value, "Speechcraft"))
         plan.skill = actor->speech;
     if (plan.task == NativeTask::Level && remote && actor->level)
         plan.answer = actor->level;
     if (plan.task == NativeTask::Perk && remote && actor->level && aCall.form)
         plan.answer = actor->perks.contains(aCall.form) ? 1 : 0;
-    if (plan.task == NativeTask::Count && !Named(aCall.name, "GetItemCount"))
+    if (aCall.kind.gold)
         aCall.form = static_cast<uint32_t>(kGold);
     // A transfer to a named container is an item move. Do not turn it into a price.
     const ItemId item{aCall.form};

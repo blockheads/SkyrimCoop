@@ -99,12 +99,12 @@ bool ScriptCallbacks::SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRig
     return actor && actor->copy && actor->copy->form == (aLeft == playerRef ? aRight : aLeft);
 }
 
-NativePlan ScriptCallbacks::Native(uintptr_t aStack, NativeCall aCall, uint64_t aCaller) const
+ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller) const
 {
     const auto view = View();
     const auto cause = Stack(aStack);
     // A loaded stack has no saved ancestry. Its actual effect or player can still identify the owner.
-    return PlanNative(*view, cause ? *cause : Invocation(*view, {}, aCaller, 0), aCall);
+    return {view, cause ? *cause : Invocation(*view, {}, aCaller, 0)};
 }
 
 const ScriptMember* ScriptCallbacks::Character(const ScriptView& aView, const ScriptCause& aCause)
@@ -112,9 +112,8 @@ const ScriptMember* ScriptCallbacks::Character(const ScriptView& aView, const Sc
     return Addressed(aView, aCause);
 }
 
-void ScriptCallbacks::Registered(uint64_t aHandle, std::string_view aName, const ScriptCause& aCause)
+void ScriptCallbacks::Registered(uint64_t aHandle, TimerChange change, const ScriptCause& aCause)
 {
-    const auto change = RegistrationFor(aName);
     if (!aHandle || change.action == Registration::None)
         return;
     const auto key = std::pair{aHandle, change.event};

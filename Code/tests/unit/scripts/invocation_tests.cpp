@@ -40,12 +40,12 @@ TEST_CASE("The guest copy pulling the lever is PlayerRef only inside its invocat
     CHECK(vm.SamePlayer(11, 0x14, copy));
     CHECK_FALSE(vm.SamePlayer(11, 0x14, copy + 1));
     CHECK_FALSE(vm.SamePlayer(21, 0x14, copy));
-    const auto read = vm.Native(11, {"Game", "getplayer"}, lever);
+    const auto read = vm.Native(11, lever).Plan({{"Game", "getplayer"}});
     CHECK(read.task == NativeTask::Player);
     CHECK(read.cause.line.character == second);
     CHECK_FALSE(read.cause.personal);
-    CHECK(vm.Native(21, {"Game", "GetPlayer"}, lever).cause.line.character == first);
-    const auto stage = vm.Native(11, {"Quest", "SetCurrentStageID"}, lever);
+    CHECK(vm.Native(21, lever).Plan({{"Game", "GetPlayer"}}).cause.line.character == first);
+    const auto stage = vm.Native(11, lever).Plan({{"Quest", "SetCurrentStageID"}});
     vm.Query(3, stage.cause, 77, {});
     vm.End(11);
     vm.Start(3, 31);
@@ -59,7 +59,7 @@ TEST_CASE("The guest copy pulling the lever is PlayerRef only inside its invocat
     vm.Publish(next);
     CHECK_FALSE(vm.SamePlayer(31, copy, 0x14));
     CHECK(vm.SamePlayer(31, copy + 1, 0x14));
-    CHECK(vm.Native(31, {"Game", "GetPlayer"}, lever).cause.line.character == next.party.back().body);
+    CHECK(vm.Native(31, lever).Plan({{"Game", "GetPlayer"}}).cause.line.character == next.party.back().body);
 }
 
 TEST_CASE("A missing doer releases the world task without handing over a personal cost",
@@ -73,14 +73,14 @@ TEST_CASE("A missing doer releases the world task without handing over a persona
     vm.Start(1, 10);
     view.party.pop_back();
     vm.Publish(view);
-    const auto read = vm.Native(10, {"Game", "GetPlayer"}, lever);
+    const auto read = vm.Native(10, lever).Plan({{"Game", "GetPlayer"}});
     CHECK_FALSE(read.remote);
     CHECK_FALSE(read.suppress);
     CHECK(read.cause.line.player == PlayerId{});
     CHECK(Addressed(view, read.cause)->player == host);
     CHECK_FALSE(Addressed(view, personal));
-    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 26}, lever).suppress);
-    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 15}, lever).debit);
+    CHECK(vm.Native(10, lever).Plan({{"ObjectReference", "RemoveItem"}, 0x14, 26}).suppress);
+    CHECK(vm.Native(10, lever).Plan({{"ObjectReference", "RemoveItem"}, 0x14, 15}).debit);
     vm.Removed(personal, kGold, 4);
     vm.Removed(picked, ItemId{26}, 4);
     CHECK(vm.Drain().empty());
@@ -97,9 +97,9 @@ TEST_CASE("Timers replace the registration of that clock and delayed casts outli
     ScriptCallbacks vm(Party());
     const ScriptCause picked{world, {ActionId{7}, npc, guest, second, 2, 3, 4, 5}, 1};
     const ScriptCause other{world, {ActionId{8}, npc, host, first}};
-    vm.Registered(lever, "RegisterForUpdate", picked);
-    vm.Registered(lever, "RegisterForSingleUpdateGameTime", picked);
-    vm.Registered(lever, "registerforsingleupdate", other);
+    vm.Registered(lever, NativeKind{"Form", "RegisterForUpdate"}.timer, picked);
+    vm.Registered(lever, NativeKind{"Form", "RegisterForSingleUpdateGameTime"}.timer, picked);
+    vm.Registered(lever, NativeKind{"Form", "registerforsingleupdate"}.timer, other);
     const auto tick = vm.Event({lever, "OnUpdate"}, {});
     REQUIRE(tick);
     CHECK(tick->line.player == host);
@@ -109,10 +109,10 @@ TEST_CASE("Timers replace the registration of that clock and delayed casts outli
     REQUIRE(game);
     CHECK(game->line.info == 3);
     CHECK(game->stage == 1);
-    vm.Registered(lever, "RegisterForUpdate", picked);
+    vm.Registered(lever, NativeKind{"Form", "RegisterForUpdate"}.timer, picked);
     CHECK(vm.Event({lever, "OnUpdate"}, {})->timer);
     CHECK(vm.Event({lever, "OnUpdate"}, {})->timer);
-    vm.Registered(lever, "UnregisterForUpdate", other);
+    vm.Registered(lever, NativeKind{"Form", "UnregisterForUpdate"}.timer, other);
     CHECK_FALSE(vm.Event({lever, "OnUpdate"}, {})->timer);
     vm.Queue(99, DelayedScript{7, picked});
     vm.Queue(100, DelayedScript{8, other});
@@ -132,15 +132,15 @@ TEST_CASE("A guest delivers personal effects and startup without running the wor
     view.party.back().copy.reset();
     ScriptCallbacks vm(view);
     CHECK_FALSE(vm.Event({lever, "OnActivate"}, {}));
-    CHECK_FALSE(vm.Native(100, {"Utility", "Wait"}, lever).suppress);
-    CHECK(vm.Native(100, {"Quest", "SetCurrentStageID"}, lever).suppress);
+    CHECK_FALSE(vm.Native(100, lever).Plan({{"Utility", "Wait"}}).suppress);
+    CHECK(vm.Native(100, lever).Plan({{"Quest", "SetCurrentStageID"}}).suppress);
     const auto effect = vm.Event({0x2001200000014, "OnEffectStart"}, {});
     REQUIRE(effect);
     CHECK(effect->line.player == guest);
     CHECK(effect->personal);
     CHECK(vm.Event({lever, "OnPlayerLoadGame"}, {})->personal);
     CHECK(vm.Event({lever, "OnKeyDown", true}, {})->personal);
-    vm.Registered(lever, "RegisterForUpdate", *effect);
+    vm.Registered(lever, NativeKind{"Form", "RegisterForUpdate"}.timer, *effect);
     CHECK(vm.Event({lever, "OnUpdate"}, {})->personal);
     CHECK_FALSE(vm.Event({lever, "OnUpdateGameTime"}, {}));
 }
@@ -151,26 +151,26 @@ TEST_CASE("Only the story asks the whole party for gold, the addressee keeps per
     const auto view = Party();
     ScriptCause cause{world, {ActionId{7}, npc, guest, second}};
     const auto query = [&](NativeCall call) { return PlanNative(view, cause, call); };
-    CHECK(query({"Actor", "GetGoldAmount", copy}).answer == 11);
-    CHECK(query({"ObjectReference", "GetItemCount", 0x14, 15}).answer == 11);
-    CHECK(query({"ObjectReference", "GetItemCount", copy, 26}).answer == 4);
-    CHECK_FALSE(query({"ObjectReference", "GetItemCount", 99, 15}).answer);
-    CHECK(query({"Actor", "HasPerk", copy, 78}).answer == 1);
-    CHECK(query({"Actor", "GetLevel", 0x14}).answer == 15);
-    CHECK(query({"Actor", "ShowGiftMenu", 99}).answer == 0);
-    CHECK(query({"Actor", "GetActorValue", 0x14, 0, false, {}, "speechCraft"}).skill == 42.f);
-    CHECK_FALSE(query({"Actor", "GetActorValue", 0x14, 0, false, {}, "Health"}).skill);
-    CHECK(query({"Faction", "CanPayCrimeGold", 999}).task == NativeTask::FineCheck);
+    CHECK(query({{"Actor", "GetGoldAmount"}, copy}).answer == 11);
+    CHECK(query({{"ObjectReference", "GetItemCount"}, 0x14, 15}).answer == 11);
+    CHECK(query({{"ObjectReference", "GetItemCount"}, copy, 26}).answer == 4);
+    CHECK_FALSE(query({{"ObjectReference", "GetItemCount"}, 99, 15}).answer);
+    CHECK(query({{"Actor", "HasPerk"}, copy, 78}).answer == 1);
+    CHECK(query({{"Actor", "GetLevel"}, 0x14}).answer == 15);
+    CHECK(query({{"Actor", "ShowGiftMenu"}, 99}).answer == 0);
+    CHECK(query({{"Actor", "GetActorValue"}, 0x14, 0, false, {}, "speechCraft"}).skill == 42.f);
+    CHECK_FALSE(query({{"Actor", "GetActorValue"}, 0x14, 0, false, {}, "Health"}).skill);
+    CHECK(query({{"Faction", "CanPayCrimeGold"}, 999}).task == NativeTask::FineCheck);
     CHECK(DirectTest::CanPay(view, 11));
     CHECK_FALSE(DirectTest::CanPay(view, 12));
-    CHECK(query({"ObjectReference", "RemoveItem", 0x14, 15}).debit);
-    CHECK_FALSE(query({"ObjectReference", "RemoveItem", 0x14, 15, true}).debit);
+    CHECK(query({{"ObjectReference", "RemoveItem"}, 0x14, 15}).debit);
+    CHECK_FALSE(query({{"ObjectReference", "RemoveItem"}, 0x14, 15, true}).debit);
     cause.personal = true;
-    CHECK(query({"ObjectReference", "GetItemCount", copy, 15}).answer == 5);
-    CHECK_FALSE(query({"Quest", "SetCurrentStageID"}).cause.personal);
+    CHECK(query({{"ObjectReference", "GetItemCount"}, copy, 15}).answer == 5);
+    CHECK_FALSE(query({{"Quest", "SetCurrentStageID"}}).cause.personal);
     cause = ScriptCause{world};
-    CHECK_FALSE(query({"Actor", "ShowGiftMenu", 99}).answer);
-    CHECK(query({"Actor", "GetGoldAmount", 0x14}).answer == 11);
+    CHECK_FALSE(query({{"Actor", "ShowGiftMenu"}, 99}).answer);
+    CHECK(query({{"Actor", "GetGoldAmount"}, 0x14}).answer == 11);
 }
 
 TEST_CASE("Direct conditions keep the NPC and read the named player before applying Skyrim's comparison",
@@ -230,7 +230,7 @@ TEST_CASE("Only a matched filter on the calling quest groups a player's goods", 
     amounts->spendable[ItemId{26}] = 9;
     view.balances = amounts;
     const ScriptCause cause{world, {ActionId{7}, npc, guest, second}};
-    NativeCall count{"ObjectReference", "GetItemCount", copy, 26};
+    NativeCall count{{"ObjectReference", "GetItemCount"}, copy, 26};
     CHECK(PlanNative(view, cause, count).answer == 4);
     count.watch = {500, 0};
     CHECK(PlanNative(view, cause, count).answer == 9);

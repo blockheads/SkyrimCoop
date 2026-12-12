@@ -29,9 +29,9 @@ class ScriptCallbacks
     void End(uintptr_t aStack);
     [[nodiscard]] std::optional<ScriptCause> Stack(uintptr_t aStack) const;
     [[nodiscard]] bool SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRight) const;
-    [[nodiscard]] NativePlan Native(uintptr_t aStack, NativeCall aCall, uint64_t aCaller) const;
+    [[nodiscard]] ScriptInvocation Native(uintptr_t aStack, uint64_t aCaller) const;
     [[nodiscard]] static const ScriptMember* Character(const ScriptView& aView, const ScriptCause& aCause);
-    void Registered(uint64_t aHandle, std::string_view aName, const ScriptCause& aCause);
+    void Registered(uint64_t aHandle, TimerChange aChange, const ScriptCause& aCause);
     void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
     [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
     void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch = {});
@@ -47,6 +47,7 @@ class ScriptCallbacks
     };
     std::atomic<std::shared_ptr<const ScriptView>> m_view;
     std::atomic<uint64_t> m_revision{};
+    // Leaf lock. SendEvent can already hold Skyrim's world lock. No VM, engine or other lock under this one.
     mutable std::mutex m_lock;
     std::map<uintptr_t, ScriptCause> m_queries, m_stacks;
     std::map<uintptr_t, DelayedScript> m_jobs;

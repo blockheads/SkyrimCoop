@@ -114,7 +114,7 @@ TEST_CASE_METHOD(ScriptGames,
     vm->Query(11, vm->Event({lever, "OnActivate"}, {}), lever, std::array{0x14U});
     vm->Start(11, 101);
     Frames();
-    const auto guestRead = vm->Native(100, {"Game", "GetPlayer"}, lever);
+    const auto guestRead = vm->Native(100, lever).Plan({{"Game", "GetPlayer"}});
     REQUIRE(guestRead.remote);
     CHECK(guestRead.cause.line.character == second);
     CHECK(vm->SamePlayer(100, copy, 0x14));
@@ -126,7 +126,7 @@ TEST_CASE_METHOD(ScriptGames,
     vm->Start(12, 102);
     CHECK(vm->SamePlayer(102, copy, 0x14));
     CHECK_FALSE(vm->SamePlayer(100, copy, 0x14));
-    CHECK(vm->Native(101, {"Game", "GetPlayer"}, lever).cause.line.character == first);
+    CHECK(vm->Native(101, lever).Plan({{"Game", "GetPlayer"}}).cause.line.character == first);
 }
 
 TEST_CASE_METHOD(ScriptGames, "The dialogue payer survives a timer and a queued removal, including a dead purse",
@@ -136,14 +136,14 @@ TEST_CASE_METHOD(ScriptGames, "The dialogue payer survives a timer and a queued 
     CHECK(DirectTest{48, true}.Judge(*vm->View(), cause).value == 11.f);
     vm->Query(21, cause, 12, {});
     vm->Start(21, 201);
-    const auto check = vm->Native(201, {"ObjectReference", "GetItemCount", 0x14, 15}, 12);
+    const auto check = vm->Native(201, 12).Plan({{"ObjectReference", "GetItemCount"}, 0x14, 15});
     CHECK(check.answer == 11);
-    vm->Registered(12, "RegisterForSingleUpdate", check.cause);
+    vm->Registered(12, NativeKind{"Form", "RegisterForSingleUpdate"}.timer, check.cause);
     vm->End(201);
     Frames();
     vm->Query(22, vm->Event({12, "OnUpdate"}, {}), 12, {});
     vm->Start(22, 202);
-    const auto remove = vm->Native(202, {"ObjectReference", "RemoveItem", 0x14, 15}, 12);
+    const auto remove = vm->Native(202, 12).Plan({{"ObjectReference", "RemoveItem"}, 0x14, 15});
     REQUIRE(remove.debit);
     REQUIRE(remove.cause.line.player == ben);
     REQUIRE(remove.cause.line.info == 13);
@@ -205,15 +205,15 @@ TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its 
 {
     const auto cause = Pick();
     const auto operation = GENERATE(ScriptOp::Barter, ScriptOp::Training, ScriptOp::Inventory);
-    NativeCall open{"Actor", "ShowBarterMenu", innkeeper};
+    NativeCall open{{"Actor", "ShowBarterMenu"}, innkeeper};
     if (operation == ScriptOp::Training)
-        open = {"Game", "ShowTrainingMenu", 0, innkeeper};
+        open = {{"Game", "ShowTrainingMenu"}, 0, innkeeper};
     if (operation == ScriptOp::Inventory)
-        open.name = "OpenInventory";
+        open.kind = {"Actor", "OpenInventory"};
     vm->Query(10, cause, 42, {});
     Frames();
     vm->Start(10, 30);
-    const auto plan = vm->Native(30, open, 42);
+    const auto plan = vm->Native(30, 42).Plan(open);
     REQUIRE(plan.open);
     vm->Open(plan.cause, plan.task, innkeeper);
     Frames();
@@ -247,7 +247,7 @@ TEST_CASE_METHOD(ScriptGames, "A timer and a party cost follow the returning doe
                  "[scripts][req:party/who-the-player-is:R2][req:party/party-payment:R4]")
 {
     const ScriptCause picked{world, {{}, speaker, ben, second}};
-    vm->Registered(lever, "RegisterForSingleUpdate", picked);
+    vm->Registered(lever, NativeKind{"Form", "RegisterForSingleUpdate"}.timer, picked);
     vm->Queue(6, DelayedScript{11, picked, true});
     host.SetPlayer(ben, {second, false});
     Frames();
@@ -258,7 +258,7 @@ TEST_CASE_METHOD(ScriptGames, "A timer and a party cost follow the returning doe
     REQUIRE(event);
     vm->Query(10, event, lever, {});
     vm->Start(10, 20);
-    CHECK(vm->Native(20, {"Game", "GetPlayer"}, lever).cause.line.character == returned);
+    CHECK(vm->Native(20, lever).Plan({{"Game", "GetPlayer"}}).cause.line.character == returned);
     const auto job = vm->Run(6, 11);
     REQUIRE(job);
     vm->Removed(job->cause, kGold, 3);
@@ -285,12 +285,12 @@ TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collecti
     const auto event = vm->Event({lever, "OnActivate"}, {});
     vm->Query(1, event, lever, std::array{copy});
     vm->Start(1, 11);
-    NativeCall read{"ObjectReference", "GetItemCount", 0x14, 0x59b86};
-    REQUIRE(vm->Native(11, read, lever).answer == 6);
+    NativeCall read{{"ObjectReference", "GetItemCount"}, 0x14, 0x59b86};
+    REQUIRE(vm->Native(11, lever).Plan(read).answer == 6);
     read.watch = {0x53308, 4};
-    REQUIRE(vm->Native(11, read, lever).answer == 12);
-    read.name = "RemoveItem";
-    const auto take = vm->Native(11, read, lever);
+    REQUIRE(vm->Native(11, lever).Plan(read).answer == 12);
+    read.kind = {"ObjectReference", "RemoveItem"};
+    const auto take = vm->Native(11, lever).Plan(read);
     REQUIRE(take.debit);
     vm->Queue(5, DelayedScript{11, take.cause, take.debit, read.watch});
     Frames();

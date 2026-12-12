@@ -16,6 +16,7 @@
 #include <array>
 #include <format>
 #include <new>
+#include <vector>
 #include <scripts/DirectTypes.h>
 
 namespace Coop::Native
@@ -55,6 +56,25 @@ std::string_view Text(const BSFixedString& aName)
     return aName.AsAscii() ? aName.AsAscii() : "";
 }
 
+NativeKind Classify(BSScript::IFunction& aFunction)
+{
+    // Bounded per-thread cache. Verify pooled names too in case the VM reuses an address after a load.
+    struct Entry
+    {
+        const BSScript::IFunction* function{};
+        const char* type{};
+        const char* name{};
+        NativeKind kind;
+    };
+    static thread_local std::array<Entry, 256> entries{};
+    auto& entry = entries[(Key(&aFunction) >> 4) % entries.size()];
+    const auto* type = aFunction.GetObjectTypeName().AsAscii();
+    const auto* name = aFunction.GetName().AsAscii();
+    if (entry.function != &aFunction || entry.type != type || entry.name != name)
+        entry = {&aFunction, type, name, NativeKind{type ? type : "", name ? name : ""}};
+    return entry.kind;
+}
+
 constexpr uint32_t kArguments = 16;
 constexpr uint32_t kPlayer = 0x14;
 
@@ -63,7 +83,7 @@ class Frame
 {
   public:
     Frame(BSScript::StackFrame& aFrame, uint32_t aCount)
-        : m_frame(aFrame), m_count(aCount), m_page(aCount ? aFrame.GetPageForFrame() : 0)
+        : m_frame(aFrame), m_count(aCount)
     {
     }
     NO_COPY_MOVE(Frame);
@@ -71,8 +91,6 @@ class Frame
     {
         for (auto& saved : m_saved)
         {
-            if (!saved.slot)
-                break;
             BSScript::Variable replacement;
             replacement.type = saved.slot->type;
             replacement.data = saved.slot->data;
@@ -81,23 +99,24 @@ class Frame
         }
     }
 
-    [[nodiscard]] BSScript::Variable* Argument(uint32_t aIndex) const
+    [[nodiscard]] BSScript::Variable* Argument(uint32_t aIndex)
     {
-        return aIndex < m_count ? m_frame.GetStackFrameVariable(aIndex, m_page) : nullptr;
+        if (aIndex >= m_count)
+            return nullptr;
+        if (!m_page)
+            m_page = m_frame.GetPageForFrame();
+        return m_frame.GetStackFrameVariable(aIndex, *m_page);
     }
 
     // A missing copy aborts an operation addressing the player. A world-only operation can still run.
     bool Substitute(Actor* apActor, BSScript::IVirtualMachine* apVm)
     {
-        if (m_count > kArguments)
-            return false;
-        size_t index{};
         const auto replace = [&](BSScript::Variable* apValue) {
             if (Form(apValue) != kPlayer)
                 return true;
             if (!apActor)
                 return false;
-            m_saved[index++] = {apValue, apValue->type, apValue->data};
+            m_saved.push_back({apValue, apValue->type, apValue->data});
             apValue->type = BSScript::Variable::kEmpty;
             apValue->data.pObj = nullptr;
             apValue->SetActor(apActor, apVm);
@@ -119,8 +138,9 @@ class Frame
         BSScript::Variable::Data data{};
     };
     BSScript::StackFrame& m_frame;
-    uint32_t m_count, m_page;
-    std::array<Saved, kArguments + 1> m_saved{};
+    uint32_t m_count;
+    std::optional<uint32_t> m_page;
+    std::vector<Saved> m_saved;
 };
 
 BSScript::CallResult Empty(BSScript::Stack& aStack)
@@ -228,11 +248,15 @@ void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSSc
     const auto calls = Active();
     if (!calls)
         return;
-    std::array<uint32_t, kArguments> forms{};
-    const auto count = apArgs && apArgs->pData ? std::min(apArgs->size, kArguments) : 0U;
+    const auto count = apArgs && apArgs->pData ? apArgs->size : 0U;
+    std::array<uint32_t, kArguments> local;
+    std::vector<uint32_t> extra;
+    if (count > local.size())
+        extra.resize(count);
+    auto forms = extra.empty() ? std::span<uint32_t>{local}.first(count) : std::span<uint32_t>{extra};
     for (uint32_t i = 0; i < count; ++i)
         forms[i] = Form(&apArgs->pData[i]);
-    calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), std::span(forms).first(count));
+    calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), forms);
 }
 
 void Dispatch::Start(const void* apQuery, BSScript::Stack* apStack)
@@ -253,8 +277,12 @@ bool Dispatch::Equal(BSScript::CodeTasklet* apTask, BSScript::Variable* apLeft, 
 {
     if (!apTask || !apLeft || !apRight || !apLeft->GetObject() || !apRight->GetObject())
         return false;
+    const auto left = Form(apLeft);
+    const auto right = Form(apRight);
+    if (left == right || (left != kPlayer && right != kPlayer))
+        return false;
     const auto calls = Active();
-    return calls && calls->SamePlayer(Key(apTask->pStack), Form(apLeft), Form(apRight));
+    return calls && calls->SamePlayer(Key(apTask->pStack), left, right);
 }
 
 BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
@@ -268,14 +296,21 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     auto& top = *stack->pTop;
     Frame frame(top, apFunction->GetParamCount());
     const auto handle = HandleOf(&top.self);
-    const auto name = Text(apFunction->GetName());
+    const auto kind = Classify(*apFunction);
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
-    NativeCall call{Text(apFunction->GetObjectTypeName()), name, self, Form(frame.Argument(0)),
-                    HandleOf(frame.Argument(3)) != 0};
-    if (const auto* first = frame.Argument(0); first && first->type == BSScript::Variable::kString && first->data.s)
-        call.value = first->data.s;
     const auto caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
-    if (call.form && (apFunction->GetName().Is("GetItemCount") || apFunction->GetName().Is("RemoveItem")))
+    const auto invocation = calls->Native(Key(stack), caller);
+    const auto& view = invocation.view;
+    NativeCall call{kind, self};
+    const bool items = kind.task == NativeTask::Remove || (kind.task == NativeTask::Count && !kind.gold);
+    if (items || kind.task == NativeTask::Training || kind.task == NativeTask::Perk)
+        call.form = Form(frame.Argument(0));
+    if (kind.task == NativeTask::Remove)
+        call.transfer = HandleOf(frame.Argument(3)) != 0;
+    if (kind.task == NativeTask::Speech)
+        if (const auto* first = frame.Argument(0); first && first->type == BSScript::Variable::kString && first->data.s)
+            call.value = first->data.s;
+    if (items && call.form)
     {
         auto* item = TESForm::GetById(call.form);
         if (!ItemBase(item))
@@ -283,12 +318,12 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         else if (caller && !(caller >> 48) && !call.transfer && item->formID != static_cast<uint32_t>(kGold))
         {
             auto quest = BSScript::FormIdOfHandle(caller);
-            if (const auto parent = calls->Stack(Key(stack)); parent && parent->line.info == quest)
-                quest = parent->line.quest;
+            if (invocation.cause.line.info == quest)
+                quest = invocation.cause.line.quest;
             call.watch = PlayerFilter(quest, item);
         }
     }
-    const auto plan = calls->Native(Key(stack), call, caller);
+    const auto plan = invocation.Plan(call);
     if (plan.suppress)
         return Empty(*stack);
     if (plan.open)
@@ -298,7 +333,6 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     if (plan.task == NativeTask::FineCheck)
     {
-        const auto view = calls->View();
         auto* faction = self ? Cast<TESFaction>(TESForm::GetById(self)) : nullptr;
         auto* player = PlayerCharacter::Get();
         if (view->host == view->local && view->balances && player && faction)
@@ -322,7 +356,6 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         return BSScript::CallResult::kCompleted;
     }
 
-    const auto view = calls->View();
     const auto* member = plan.remote ? calls->Character(*view, plan.cause) : nullptr;
     const auto* key = member && member->copy ? &*member->copy : nullptr;
     // Only an immutable registration and its strong handle are usable here. Resolve() walks the frame's registry.
@@ -357,7 +390,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         calls->Changed();
     if (result == BSScript::CallResult::kCompleted)
     {
-        calls->Registered(handle, name, plan.cause);
+        if (kind.timer.action != Registration::None)
+            calls->Registered(handle, kind.timer, plan.cause);
         if (plan.remote && plan.task == NativeTask::Alias && Form(&stack->returnValue) == kPlayer)
         {
             if (!actor)
