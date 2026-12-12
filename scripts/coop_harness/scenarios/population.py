@@ -221,7 +221,10 @@ def verify_retirement(ctx, copies=None):
 
     def sample():
         for who, forms in (copies or {"guest": []}).items():
-            last[who] = ctx.player_command(who, {"cmd": "retirement", "forms": sorted(forms)})
+            request = {"cmd": "retirement", "forms": sorted(forms)}
+            if isinstance(forms, dict):
+                request["handles"] = {str(form): handle for form, handle in forms.items()}
+            last[who] = ctx.player_command(who, request)
         return all(released(row, quick) for row in last.values())
 
     ctx.wait_for("spawned actors leave the form table", sample, 8, explain=lambda: str(last))

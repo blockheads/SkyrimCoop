@@ -68,10 +68,12 @@ bool HandleExists(uint32_t aHandle)
     return true;
 }
 
-bool StillRegistered(uint32_t aForm)
+bool StillRegistered(uint32_t aForm, uint32_t aOriginal = 0)
 {
     const auto saved = s_handles.find(aForm);
-    if (saved == s_handles.end() || HandleExists(saved->second))
+    if (!aOriginal && saved != s_handles.end())
+        aOriginal = saved->second;
+    if (!aOriginal || HandleExists(aOriginal))
         return true;
     auto* form = TESForm::GetById(aForm);
     // A deleted actor can outlive its handle. A later user of the same number
@@ -80,7 +82,7 @@ bool StillRegistered(uint32_t aForm)
         return false;
     if (!form || form->formType != Actor::Type)
         return false;
-    return form->IsDeleted() || static_cast<Actor*>(form)->GetHandle().handle.iBits == saved->second;
+    return form->IsDeleted() || static_cast<Actor*>(form)->GetHandle().handle.iBits == aOriginal;
 }
 
 Json Position(const NiPoint3& aPoint)
@@ -166,16 +168,17 @@ bool SawFirstCopy(uint64_t aFrame)
     return false;
 }
 
-Json Departure(const Json& aForms, uint64_t aFrame)
+Json Departure(const Json& aRequest, uint64_t aFrame)
 {
-    auto forms = aForms.get<std::vector<uint32_t>>();
+    auto forms = aRequest.value("forms", std::vector<uint32_t>{});
+    const auto handles = aRequest.value("handles", Json::object());
     if (s_probe.form)
         forms.push_back(s_probe.form);
     Json remaining = Json::array();
     Json reused = Json::array();
     for (const auto id : forms)
     {
-        const bool registered = StillRegistered(id);
+        const bool registered = StillRegistered(id, handles.value(std::to_string(id), 0u));
         auto* form = TESForm::GetById(id);
         if (registered)
             remaining.push_back(

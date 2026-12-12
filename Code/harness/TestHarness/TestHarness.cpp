@@ -351,7 +351,7 @@ Json Command(const Json& aRequest)
         return {{"ok", true}};
     }
     if (command == "retirement")
-        return Departure(aRequest.value("forms", Json::array()), s_frames);
+        return Departure(aRequest, s_frames);
     if (command == "population")
         return Population(s_frames,
                           std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - s_firstFrame).count());

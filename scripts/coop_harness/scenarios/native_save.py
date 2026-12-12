@@ -147,6 +147,21 @@ def same_spawn(first, actors):
                  and a["handle"] == first["handle"] and a["base_form"] == first["base_form"]), None)
 
 
+def saved_copies(ctx):
+    ctx.console_on("host", f"player.placeatme {population.CHICKEN:08X} 1")
+
+    def ready(host, guest):
+        chicken = population.one(host, "base", population.CHICKEN)
+        bird = population.representative(host, guest, chicken)
+        return (bird and bird["form"] >= population.CREATED_ID
+                and population.player_ready(host, 2) and population.player_ready(guest, 1))
+
+    sample = population.observe(ctx, "both players and a temporary NPC before the load", ready)
+    return {who: [actor for actor in sample[who]["actors"]
+                  if actor["mode"] == "copy" and actor["form"] >= population.CREATED_ID]
+            for who in PLAYERS}
+
+
 def run(ctx):
     """Save both characters through the console, refuse guest requests and follow an ordinary host load."""
     entered = arrival.run(ctx)
@@ -164,13 +179,11 @@ def run(ctx):
     records = expect_counts(ctx, saved, archive=True)
 
     with ExitStack() as files:
-        actors = ctx.player_command("host", {"cmd": "population"})["actors"]
-        before = population.one(actors, "subject", (1 << 32) | 2)
-        if not before or not before["ready"]:
-            raise ctx.failure(f"Missing player copy before saving: {actors}")
-        log(f"Host guest copy before saving {before}")
+        before = saved_copies(ctx)
+        for who, actors in before.items():
+            log(f"[{who}] temporary copies before saving {actors}")
         checkpoint(ctx, files, host, guest)
-        changes = spawned_changes(host, before)
+        changes = spawned_changes(host, population.one(before["host"], "subject", (1 << 32) | 2))
         log(f"Host ESS contains these guest copy change forms: {changes}")
         unused(ctx, blocked)
         refused(ctx, f"save {blocked.stem}", "Only the host saves")
@@ -208,9 +221,12 @@ def run(ctx):
         end = population.observe(ctx, "the same innkeeper keeps playing after the load",
                                  lambda h, g: population.playing(first, population.innkeeper(h, g), .25))
         log(population.describe(end))
-        actors = end["host"]["actors"]
-        log(f"Host actors after reload: {actors}")
-        if same_spawn(before, actors):
-            population.verify_retirement(ctx, {"host": {before["form"]}})
+        for who, previous in before.items():
+            actors = end[who]["actors"]
+            for old in previous:
+                if same_spawn(old, actors):
+                    log(f"[{who}] former copy still local {old}")
+        population.verify_retirement(ctx, {who: {actor["form"]: actor["handle"] for actor in previous}
+                                           for who, previous in before.items()})
         if changes:
             raise ctx.failure(f"The host serialized the temporary guest copy: {changes}")
