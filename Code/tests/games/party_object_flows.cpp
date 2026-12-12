@@ -67,7 +67,7 @@ TEST_CASE_METHOD(SaveGames, "Arvel's Journal in the transferred save survives a 
 }
 
 TEST_CASE_METHOD(Party, "A guest wins a bound pickup and the host gets the real reference once",
-                 "[party-items][loose][req:features/items:E4]")
+                 "[party-items][loose][req:features/items:E4][req:party/the-partys:R4]")
 {
     const auto item = GENERATE(Bound(claw, 11, true), Bound(journal, 16));
     PlaceItem(home, item);
@@ -406,4 +406,41 @@ TEST_CASE_METHOD(ActorGames, "A plain sword cannot displace the marked sword whe
         CHECK(awayBag.marked.contains(equip ? worn : sword));
         CHECK_FALSE(awayBag.marked.contains(plain));
     }
+}
+
+TEST_CASE_METHOD(Party, "Ordinary guest loot reaches the ledger without sharing or tagging it",
+                 "[party-items][req:party/each-players-own:R3]")
+{
+    const StackKey sword{ItemId{0x12eb7}};
+    PlaceItem(home, sword);
+    PlaceItem(away, sword);
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    CHECK(away.bag.at(sword) == 1);
+    CHECK(authority.CountStack(ben, sword) == 1);
+    CHECK(authority.CountItem(ana, sword.base) == 0);
+    CHECK(home.marked.empty());
+    CHECK(away.marked.empty());
+}
+
+TEST_CASE_METHOD(SaveGames, "A new guest replaces a stale alias with the current claw and gets the earlier sword gift",
+                 "[party-items][join][req:party/the-partys:R2][req:party/the-partys:R4]")
+{
+    const auto current = Bound(claw, 11, true);
+    const auto stale = Bound(ItemId{0x93b08}, 7, true);
+    const StackKey sword{ItemId{0x12eb7}};
+    homeBag.bag[current] = 1;
+    host.Items().StackChanged(claw);
+    REQUIRE(host.Grant({sword.base, 1}));
+    Frame(8);
+    brought.bag[stale] = 1;
+    Arrive();
+    CHECK_FALSE(awayBag.bag.contains(stale));
+    CHECK(awayBag.bag.at(current) == 1);
+    CHECK(awayBag.marked.contains(current));
+    CHECK(awayBag.bag.at(sword) == 1);
+    CHECK_FALSE(awayBag.marked.contains(sword));
+    CHECK(host.HostItems()->CountStack(ben, current) == 1);
+    CHECK(host.HostItems()->CountStack(ben, sword) == 1);
+    CHECK(homeBag.bag.at(sword) == 1);
 }

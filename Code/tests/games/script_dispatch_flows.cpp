@@ -5,6 +5,7 @@
 #include <fake/FakeHolders.h>
 #include <fake/FakeScripts.h>
 #include <game/GameInput.h>
+#include <party/rules/Ownership.h>
 #include <scripts/DirectTypes.h>
 
 using namespace Coop;
@@ -684,15 +685,18 @@ TEST_CASE_METHOD(ScriptGames, "A story gift reaches both the living and the dead
     NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
     give.origin = RewardSource{.self = 0x14};
     QueueItem(31, give);
-    RunItem(31, {kGold, 10, {}, recipient});
+    RunItem(31, {kGold, 400, {}, recipient});
     REQUIRE_FALSE(host.SavePoint());
     Frames();
-    CHECK(homeBag.bag.at(goldStack) == 11);
-    CHECK(awayBag.bag.at(goldStack) == 15);
-    CHECK(thirdBag.bag.at(goldStack) == 15);
+    CHECK(homeBag.bag.at(goldStack) == 401);
+    CHECK(awayBag.bag.at(goldStack) == 405);
+    CHECK(thirdBag.bag.at(goldStack) == 405);
+    CHECK(homeBag.marked.empty());
+    CHECK(awayBag.marked.empty());
+    CHECK(thirdBag.marked.empty());
     const auto record = host.SavePoint();
     REQUIRE(record);
-    CHECK(record->rewards == std::vector{Gift{kGold, 10}});
+    CHECK(record->rewards == std::vector{Gift{kGold, 400}});
     REQUIRE(record->characters.size() == 3);
     for (const auto& progress : record->characters)
         CHECK(progress.receivedThrough == 1);
@@ -797,4 +801,104 @@ TEST_CASE_METHOD(ScriptGames, "A placed storage chest can start untouched, retur
         CHECK(awayBag.bag.at(goldStack) == 5);
     }
     CHECK(host.SavePoint());
+}
+
+TEST_CASE_METHOD(ScriptGames, "A guest's sword reward runs once and equipping it on receipt earns no second sword",
+                 "[party-items][script-items][req:party/the-partys:R4][req:party/which-player:R5]")
+{
+    const StackKey sword{ItemId{0x12eb7}};
+    auto worn = sword;
+    worn.worn = true;
+    vm->Query(1, Pick(), lever, {});
+    vm->Start(1, 72);
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    NativeCall give{{"ObjectReference", "AddItem"}, copy, 0x12eb7};
+    give.origin = RewardSource{.self = copy};
+    QueueItem(31, give);
+    const bool equip = GENERATE(true, false);
+    awayBag.reenter = [&] {
+        if (equip && awayBag.bag[sword] == 1)
+        {
+            awayBag.bag[sword] = 0;
+            awayBag.bag[worn] = 1;
+            guest.Items().StackChanged(sword.base);
+        }
+    };
+    RunItem(31, {sword.base, 1, {}, copy});
+    Frames(24);
+    CHECK(homeBag.bag.at(sword) == 1);
+    CHECK(awayBag.bag.at(equip ? worn : sword) == 1);
+    CHECK(thirdBag.bag.at(sword) == 1);
+    CHECK(host.HostItems()->CountItem(ben, sword.base) == 1);
+    CHECK(host.HostItems()->CountStack(ben, equip ? worn : sword) == 1);
+    CHECK(homeBag.marked.empty());
+    CHECK(awayBag.marked.empty());
+    const auto record = host.SavePoint();
+    REQUIRE(record);
+    CHECK(record->rewards == std::vector{Gift{sword.base, 1}});
+}
+
+TEST_CASE_METHOD(ScriptGames, "A bystander's return of a dropped sword is a transfer to the finder alone",
+                 "[party-items][script-items][req:party/the-partys:R4][req:features/items:E6]")
+{
+    const std::array aliases{AliasFact{0x1234, 2, 3, 8, false}};
+    const StackKey sword{ItemId{0x12eb7}};
+    REQUIRE(ClassifyGrant({.item = sword, .aliases = aliases, .operation = GrantOperation::Transfer,
+                           .source = GrantSource::Holder, .cause = GrantCause::Story}) == Grant::ReturnedDrop);
+    vm->Query(1, Pick(), lever, {});
+    vm->Start(1, 72);
+    auto& npc = holders.objects[innkeeper];
+    npc.handle = 22;
+    npc.items[sword] = 1;
+    QueueItem(31, {{"ObjectReference", "RemoveItem"}, innkeeper, 0x12eb7, 0x14});
+    RunItem(31, {sword.base, 1, innkeeper, homeActors.actors.at(second.actor).key.form});
+    Frames();
+    CHECK(npc.items.empty());
+    CHECK(awayBag.bag.at(sword) == 1);
+    CHECK(homeBag.bag[sword] == 0);
+    CHECK(thirdBag.bag[sword] == 0);
+    CHECK(awayBag.marked.empty());
+    const auto save = host.SavePoint();
+    REQUIRE(save);
+    CHECK(save->rewards.empty());
+}
+
+TEST_CASE_METHOD(ScriptGames, "A filtered alias hears a guest's Nirnroot changes after its balance is visible",
+                 "[party-items][item-events][req:party/who-the-player-is:R1][req:features/items:E5]")
+{
+    const StackKey root{ItemId{0x59b86}}, sword{ItemId{0x12eb7}};
+    home.watched = root.base;
+    awayBag.bag[root] = 3;
+    awayBag.bag[sword] = 1;
+    guest.Items().StackChanged(root.base);
+    guest.Items().StackChanged(sword.base);
+    Frames();
+    const auto count = [&] { return vm->View()->balances->bags.at(ben).at(root.base); };
+    REQUIRE(home.heard == std::vector<FakeScripts::Change>{{ben, root.base, 3}});
+    CHECK(count() == 3);
+    homeBag.bag[root] = 1;
+    host.Items().StackChanged(root.base);
+    Frames();
+    CHECK(home.heard.size() == 1); // Skyrim already heard its local player.
+    const bool fromChest = GENERATE(true, false);
+    if (fromChest)
+    {
+        constexpr uint32_t chest = 0x1a001;
+        holders.objects[chest].handle = 101;
+        holders.objects[chest].items[root] = 2;
+        replicas.objects[chest].handle = 201;
+        guest.Holders().Use({{chest, 201}});
+        Frames();
+        guest.Holders().Use({{chest, 201}, HolderMove{HolderActions::Take, {root, 2}}});
+    }
+    else
+    {
+        awayBag.bag[root] -= 2;
+        guest.Items().StackChanged(root.base);
+    }
+    Frames(12);
+    REQUIRE(home.heard.size() == 2);
+    CHECK(home.heard.back() == FakeScripts::Change{ben, root.base, fromChest ? 2 : -2});
+    CHECK(count() == (fromChest ? 5 : 1));
+    CHECK(away.heard.empty());
 }

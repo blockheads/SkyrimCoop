@@ -25,6 +25,7 @@ struct FakeScripts final : ScriptPort
     {
         returns.emplace_back(aStack, aSees);
     }
+    std::optional<ItemId> watched; // The reference alias registered this inventory event filter.
     std::vector<Change> heard;
     std::vector<ScriptMenu> menus;
     std::vector<ActorKey> targets;
@@ -34,7 +35,8 @@ struct FakeScripts final : ScriptPort
     }
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override
     {
-        heard.push_back({aCause.line.player, aItem, aChange});
+        if (!watched || *watched == aItem)
+            heard.push_back({aCause.line.player, aItem, aChange});
     }
     bool ready{true};
     bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override

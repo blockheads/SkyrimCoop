@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <array>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
 #include <join/Images.h>
+#include <party/rules/Ownership.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -160,4 +162,75 @@ TEST_CASE_METHOD(SaveGames, "The guest adopts a dropped reference already in the
     Frame(6);
     CHECK(awayBag.pickups == std::vector{stack});
     CHECK_FALSE(homeBag.objects.at(id));
+}
+
+TEST_CASE_METHOD(Party, "A story sword belongs to each recipient and the guest can drop just its own",
+                 "[party-items][drops][req:party/the-partys:R4]")
+{
+    const StackKey sword{ItemId{0x12eb7}};
+    REQUIRE(host.Grant({sword.base, 1}));
+    Settle();
+    REQUIRE(away.bag.at(sword) == 1);
+    CHECK(home.bag.at(sword) == 1);
+    CHECK(home.marked.empty());
+    CHECK(away.marked.empty());
+    Drop(guest, away, {sword, 1});
+    Settle();
+    CHECK(authority.CountStack(ana, sword) == 1);
+    CHECK(authority.CountStack(ben, sword) == 0);
+    REQUIRE(home.twins.size() == 1);
+    CHECK(home.stacks.at(home.twins.begin()->first) == Quantity{sword, 1});
+}
+
+TEST_CASE_METHOD(Party, "The finder never loses the original key during sharing or duplicates it on recovery",
+                 "[party-items][drops][req:party/the-partys:R4]")
+{
+    const StackKey key{ItemId{0x93b08}};
+    home.keys.insert(key.base);
+    home.objects[plate] = away.objects[plate] = true;
+    home.stacks[plate] = away.stacks[plate] = {key, 1};
+    REQUIRE(guest.Items().PickUp(plate));
+    for (int frame = 0; frame < 16; ++frame)
+    {
+        Step();
+        if (!away.pickups.empty())
+            CHECK(away.bag.at(key) == 1);
+    }
+    REQUIRE(away.pickups == std::vector{Quantity{key, 1}});
+    REQUIRE(home.bag.at(key) == 1);
+    CHECK(away.adjustments == 0);
+    Drop(guest, away, {key, 1});
+    Settle();
+    CHECK(home.bag.at(key) == 1);
+    CHECK(away.bag.at(key) == 0);
+    REQUIRE(away.twins.size() == 1);
+    REQUIRE(guest.Items().PickUp(away.twins.begin()->first));
+    for (int frame = 0; frame < 20; ++frame)
+        Step();
+    CHECK(home.bag.at(key) == 1);
+    CHECK(away.bag.at(key) == 1);
+    CHECK(authority.CountStack(ben, key) == 1);
+    CHECK(authority.CountStack(ana, key) == 1);
+}
+
+TEST_CASE_METHOD(Party, "A temporary removal-event alias leaves a dropped sword personal to whoever recovers it",
+                 "[party-items][drops][req:party/the-partys:R4][req:features/items:E6]")
+{
+    const std::array aliases{AliasFact{0x1234, 2, 3, 8, false}};
+    StackKey sword{ItemId{0x12eb7}};
+    sword.alias = SelectAlias(aliases);
+    REQUIRE_FALSE(sword.HasBinding());
+    away.bag[sword] = 1;
+    guest.Items().StackChanged(sword.base);
+    Settle();
+    Drop(guest, away, {sword, 1});
+    Settle();
+    REQUIRE(away.twins.size() == 1);
+    const bool local = GENERATE(true, false);
+    REQUIRE((local ? host : guest).Items().PickUp(away.twins.begin()->first));
+    Settle();
+    CHECK(authority.CountStack(ana, sword) == (local ? 1 : 0));
+    CHECK(authority.CountStack(ben, sword) == (local ? 0 : 1));
+    CHECK(home.marked.empty());
+    CHECK(away.marked.empty());
 }
