@@ -3,6 +3,15 @@
 
 namespace Coop
 {
+std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady) noexcept
+{
+    if (!aDeleteQueueReady)
+        return "Co-op cannot track actor deletion. Check the plugin log and restart Skyrim before hosting or joining.";
+    if (!aPairHooksReady)
+        return "Co-op cannot track hits and deaths. Check the plugin log and restart Skyrim before hosting or joining.";
+    return {};
+}
+
 std::string_view JoinStateName(JoinState aState) noexcept
 {
     using enum JoinState;

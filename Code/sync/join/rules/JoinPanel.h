@@ -50,6 +50,9 @@ enum class JoinReason : uint8_t
     HostResumeFailed
 };
 
+// Local prerequisites shared by hosting and joining. An empty result allows admission.
+[[nodiscard]] std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady) noexcept;
+
 // Stable names for the UI and copied diagnostics.
 [[nodiscard]] std::string_view JoinStateName(JoinState aState) noexcept;
 [[nodiscard]] std::string_view JoinReasonName(JoinReason aReason) noexcept;

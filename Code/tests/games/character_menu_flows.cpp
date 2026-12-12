@@ -108,6 +108,39 @@ struct MenuFlow
 };
 } // namespace
 
+TEST_CASE("A local combat refusal can be dismissed and a later invite shows it again without touching solo play",
+          "[join][panel][req:features/session:R6]")
+{
+    FakeCharacterMenu port;
+    CharacterMenu menu(port);
+    const auto panel = [&] { return DescribeJoin(menu.Facts(RoomState::Idle)); };
+    const auto problem = SessionRefusal(true, false);
+    REQUIRE_FALSE(problem.empty());
+
+    menu.Notice(JoinReason::HostFailed, problem);
+    menu.Observe();
+    const auto host = panel();
+    REQUIRE(host.visible);
+    CHECK(host.state == JoinState::Refused);
+    CHECK(host.message == problem);
+    CHECK(host.choices.empty());
+    const auto dismiss = DecideJoinAction(host, host.revision, {});
+    menu.Respond(dismiss);
+    CHECK_FALSE(panel().visible);
+
+    menu.Notice(JoinReason::Refused, problem);
+    menu.Respond(dismiss);
+    const auto guest = panel();
+    CHECK(guest.visible);
+    CHECK(guest.reason == JoinReason::Refused);
+    CHECK(guest.message == problem);
+    CHECK(port.reads == 0);
+    CHECK(port.backups == 0);
+    CHECK(port.starts == 0);
+    CHECK(port.sent.empty());
+    CHECK(port.departures.empty());
+}
+
 TEST_CASE_METHOD(MenuFlow, "The guest selects an exact host, local or current preview before entering",
                  "[join][pick][req:features/session:R2][req:features/session:R3]")
 {

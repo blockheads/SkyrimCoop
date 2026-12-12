@@ -8,6 +8,20 @@
 
 using namespace Coop;
 
+TEST_CASE("Session admission requires both actor deletion and hit and death tracking",
+          "[join][panel][req:features/session:R6]")
+{
+    CHECK(SessionRefusal(true, true).empty());
+    const auto deletion = SessionRefusal(false, true);
+    CHECK(deletion.contains("actor deletion"));
+    CHECK(SessionRefusal(false, false) == deletion);
+
+    const auto combat = SessionRefusal(true, false);
+    CHECK(combat.contains("hits and deaths"));
+    CHECK(combat.contains("plugin log"));
+    CHECK(combat.contains("restart Skyrim"));
+}
+
 TEST_CASE("The picker preserves the offered records and gives creation its own last row",
           "[join][panel][req:features/session:R2]")
 {

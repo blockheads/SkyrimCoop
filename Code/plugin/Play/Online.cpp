@@ -1,4 +1,5 @@
 #include <Intercepts/Actors.h>
+#include <Intercepts/Pairs.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
 #include <Play/PartyHud.h>
@@ -11,6 +12,7 @@
 #include <adapters/Steam/Steam.h>
 #include <game/Game.h>
 #include <join/rules/Friends.h>
+#include <join/rules/JoinPanel.h>
 
 namespace Coop::Runtime
 {
@@ -208,9 +210,7 @@ bool Online::Stop()
 
 std::string_view SessionProblem() noexcept
 {
-    if (!Hooks::DeleteQueueReady())
-        return "Co-op cannot track actor deletion. Check the plugin log and restart Skyrim before hosting or joining.";
-    return {};
+    return SessionRefusal(Hooks::DeleteQueueReady(), Hooks::PairHooksReady());
 }
 
 NewCharacter& Creator()

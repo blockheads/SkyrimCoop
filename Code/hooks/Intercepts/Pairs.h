@@ -28,7 +28,9 @@ struct PairCallbacks
     void (*kill)(Actor*, Actor*, float, bool, bool, KillCaller, Engine::SignatureOf<37896>*);
 };
 
+// Bind once at plugin startup. The port outlives the hooks, including jobs on the task pool.
 void SetPairCallbacks(PairCallbacks aCallbacks);
 
-// Bind once at plugin startup. The port outlives the hooks, including jobs on the task pool.
+// Check after the delayed detours have been enabled.
+[[nodiscard]] bool PairHooksReady() noexcept;
 } // namespace Hooks

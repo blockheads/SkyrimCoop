@@ -227,6 +227,21 @@ template <uint32_t Id> struct KillImpl : Detour<Id>
     }
 };
 
+bool VerifiedCallers() noexcept
+{
+    return s_member && s_remove && s_sweep && s_clip && s_end && s_push && s_pop && s_tryPop && s_taskKill &&
+           s_playerKill;
+}
+
+// Queue hooks omit their breadcrumb names. Identify a failed detour by its address library ID.
+template <class T> bool Installed() noexcept
+{
+    if (T::Installed())
+        return true;
+    spdlog::error("Missing pair hook at {}. Hosting and joining are disabled.", T::kId);
+    return false;
+}
+
 Initializer s_pairs([] {
     if constexpr (!SkyrimRuntime::PairSites)
         return;
@@ -241,10 +256,9 @@ Initializer s_pairs([] {
     s_tryPop = Engine::VirtualReturn(36799, TryPopReturn, TryPopCall);
     s_taskKill = Engine::VirtualReturn(36991, TaskKillReturn, TaskKillCall);
     s_playerKill = Engine::CallReturn(40733, PlayerKillReturn, 37896);
-    if (!s_member || !s_remove || !s_sweep || !s_clip || !s_end || !s_push || !s_pop || !s_tryPop || !s_taskKill ||
-        !s_playerKill)
+    if (!VerifiedCallers())
     {
-        spdlog::error("Unverified pair callers. Skipping the pair hooks, including hit and death callbacks.");
+        spdlog::error("Cannot verify the pair callers for hits and deaths. Hosting and joining are disabled.");
         return;
     }
 
@@ -268,6 +282,16 @@ Initializer s_pairs([] {
     Install<KillImpl<37896>>();
 });
 } // namespace
+
+bool PairHooksReady() noexcept
+{
+    // Hit protection and kill attribution depend on the whole path from selection to task dispatch.
+    return VerifiedCallers() && Installed<PerformAction>() && Installed<StartPair>() && Installed<HitFrame>() &&
+           Installed<AddParticipant>() && Installed<HasParticipant>() && Installed<LayoutParticipants>() &&
+           Installed<TryMoveTo>() && Installed<Activate>() && Installed<Deactivate>() && Installed<ContactPoint>() &&
+           Installed<Hit>() && Installed<QueueKill>() && Installed<Push>() && Installed<Link>() && Installed<Unlink>() &&
+           Installed<Dispatch>() && Installed<KillImpl<40733>>() && Installed<KillImpl<37896>>();
+}
 
 void SetPairCallbacks(PairCallbacks aCallbacks)
 {

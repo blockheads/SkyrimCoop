@@ -89,16 +89,17 @@ report `snapshot.json`. A scenario requires an integer zero from each game. Deto
 errors are logged separately. These checks cannot detect a later patch, a wrapper that changes
 the return address seen by a hook, or the actual destination of a virtual call.
 
-The first three rows form a single installation group in `Intercepts/Pairs.cpp`. A mismatch at
-**any** of those ten sites skips the whole group. Skyrim runs its native pair actions without
-co-op intervention. This also skips the shared hit callback at 38586 and death observations
-through 40733 and 37896. Other rows have independent fallbacks.
+The first three rows form one installation group in `Intercepts/Pairs.cpp`. A mismatch at
+**any** of those ten sites skips the group and blocks hosting and joining. The hit callback at
+38586 checks protection for the claimed victim. Death attribution through 40733 and 37896 depends
+on recognizing task dispatch and the nested player call. Keeping those callbacks alone would lose
+that context. Solo play needs no pair registration.
 
 | Path | Caller → destination or instruction bytes | Effect of a mismatch |
 |---|---|---|
-| Pair membership and sweep | 32808 → 32784, 32809 → 32784, 32792 → 78260 | No participant protection during membership checks, removal or layout. |
-| Kill, queue and player | 42838 → 37316, 38614 → 37316, 36911 → 36993, 40733 → 37896 | No co-op kill-move interception, kill source recognition or queue tracking. |
-| Pop, try pop and task | 36775 `41 FF 50 30`, 36799 `FF 50 30`, 36991 `FF 90 70 08 00 00` | No attribution through task removal and dispatch. |
+| Pair membership and sweep | 32808 → 32784, 32809 → 32784, 32792 → 78260 | Refuse the session. Participant protection during membership checks, removal or layout cannot be verified. |
+| Kill, queue and player | 42838 → 37316, 38614 → 37316, 36911 → 36993, 40733 → 37896 | Refuse the session. Kill source recognition and queue tracking depend on these calls. |
+| Pop, try pop and task | 36775 `41 FF 50 30`, 36799 `FF 50 30`, 36991 `FF 90 70 08 00 00` | Refuse the session. Task removal and dispatch would lose attribution. |
 | Explosion | 43830 → 13723 | Skip direct placement notifications from 13723. Attachment can still share non-hazards. A PHZD child stays local and a separately placed hazard can be missed. |
 | Open | 19757 → 14287 | Skip 14287 notifications, including live changes and guest container closes. A model load cannot masquerade as a live change there. The separate 14297 sequence hook remains. |
 | Console save | 22940 → 35727 | All device 2 saves follow the synchronous manual path, including the console. Journal overwrite still gets its actual result. |
@@ -106,9 +107,15 @@ through 40733 and 37896. Other rows have independent fallbacks.
 | Fine | 40659 → 37511 | Skyrim charges the native payer. No amount is captured for party splitting. |
 | Training | 52667 → 37511 | Skyrim charges the native payer. No tuition is reported to the host. |
 
-`Runtime::SessionProblem()` also requires successful installation of both 53955 and 56116.
+`Runtime::SessionProblem()` requires the verified delete queue with 53955 and 56116, then the
+verified pair callers and all 18 detours in `Hooks::PairHooksReady()`. Admission checks the actual
+trampoline slots after MinHook creates and enables the delayed hooks. A missing detour can therefore
+refuse a session even with zero unverified callers. The log identifies the first missing pair detour
+by its address library ID. A separate probe at the same address cannot satisfy the check.
+
 `Online::Invite`, `Online::Join` and `LocalPlay::Open` refuse before creating a party or copies.
-Resolve the conflict and restart Skyrim. Solo saving has no new prerequisite.
+The deletion diagnostic takes precedence when both groups fail. Resolve the conflict and restart
+Skyrim. Solo saving has no new prerequisite.
 
 The existing save guard alone cannot guarantee recovery. For an accepted ordinary delete,
 `DeleteSignal::Returned` cannot treat an unseen job as finished. Without its completion,
