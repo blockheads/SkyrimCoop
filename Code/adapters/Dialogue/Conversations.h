@@ -19,7 +19,8 @@ struct DialogueContext
 {
     LineCause line;
     Actor* speaker{};
-    Actor* character{};
+    Actor* character{}; // Can already be gone when the end fragment runs.
+    int32_t stage{-1}; // 25616 start (0) or end (1), -1 during judgement.
 };
 [[nodiscard]] const DialogueContext* ActiveLine() noexcept;
 
@@ -97,7 +98,7 @@ class Conversations final : public DialoguePort
     Input m_input;
     DialogueDecisions m_decide;
     WorkerView<DialogueRoster> m_roster;
-    std::atomic<std::shared_ptr<const Target>> m_target;
+    std::atomic<std::shared_ptr<const Target>> m_target, m_begun;
     std::atomic<std::shared_ptr<const DialogueDisplay>> m_display;
     std::atomic<std::shared_ptr<const BuildResult>> m_build;
     std::atomic<uint32_t> m_response{};

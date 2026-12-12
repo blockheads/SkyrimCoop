@@ -58,6 +58,7 @@ struct LineCause
     PlayerId player{};
     ActorLife character{};
     uint32_t topic{}, info{}, quest{};
+    uint32_t step{};
     bool judging{};
 };
 

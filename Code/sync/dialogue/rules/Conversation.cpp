@@ -90,6 +90,7 @@ LineCause CauseOf(const Conversation& aCurrent, std::span<const Talker> aParty, 
 {
     const auto member = std::ranges::find(aParty, aCurrent.target, &Talker::player);
     return {aCurrent.turn.conversation, aCurrent.speaker, aCurrent.target,
-            member == aParty.end() ? ActorLife{} : member->body, aLine.topic, aLine.info, aLine.quest};
+            member == aParty.end() ? ActorLife{} : member->body, aLine.topic, aLine.info, aLine.quest,
+            aCurrent.turn.step};
 }
 } // namespace Coop

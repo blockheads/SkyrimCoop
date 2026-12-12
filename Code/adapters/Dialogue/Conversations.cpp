@@ -109,6 +109,7 @@ void Conversations::Detach()
     m_shown = false;
     m_display.store(nullptr);
     m_target.store(nullptr);
+    m_begun.store(nullptr);
     m_build.store(nullptr);
 }
 
@@ -269,15 +270,27 @@ uint64_t Conversations::Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* ap
     const Reference speaker(*apHandle);
     if (speaker.Get() && m_actors.Mode(speaker.Get()) != ActorMode::Local)
         return 0;
-    const auto target = m_target.load();
+    auto target = m_target.load();
+    // A picker's departure can change head tracking while 35284 still owes this line its end fragment.
+    if (aStage == 1)
+    {
+        auto begun = m_begun.load();
+        if (begun && begun->speaker.handle == *apHandle && begun->cause.info == Id(apInfo))
+        {
+            target = begun;
+            m_begun.compare_exchange_strong(begun, nullptr);
+        }
+    }
     if (!speaker.Get() || !target || *apHandle != target->speaker.handle || speaker.Get()->formID != target->speaker.form)
         return apReal(apInfo, aStage, apHandle, aAny);
     const Reference player(target->player);
-    DialogueContext context{target->cause, speaker.Get(), player.Get()};
+    DialogueContext context{target->cause, speaker.Get(), player.Get(), aStage};
     context.line.info = Id(apInfo);
     const auto* topic = apInfo ? apInfo->parentTopic : nullptr;
     context.line.topic = Id(topic);
     context.line.quest = topic ? Id(topic->ownerQuest) : 0;
+    if (aStage == 0)
+        m_begun.store(std::make_shared<const Target>(Target{context.line, target->speaker, target->player}));
     const ScopedSet<const DialogueContext*> scope(s_context, &context);
     ++m_response;
     return apReal(apInfo, aStage, apHandle, aAny);
@@ -364,7 +377,7 @@ void Conversations::Judge(MenuTopicManager& aManager, Actor* apSpeaker, const Di
             if (!actor.Get())
                 continue;
             const DialogueContext context{{target->cause.conversation, target->cause.speaker, player, body, id, 0,
-                                           Id(topic->ownerQuest), true},
+                                           Id(topic->ownerQuest), target->cause.step, true},
                                           apSpeaker, actor.Get()};
             const ScopedSet<const DialogueContext*> scope(s_context, &context);
             auto* info = topic->LineFor(apSpeaker, actor.Get());

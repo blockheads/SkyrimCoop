@@ -149,7 +149,8 @@ void HostDialogue::Reply(DialoguePort& aPort, std::span<Talker> aParty, PlayerId
 {
     const auto previous = m_current.target;
     m_current.target = aPlayer;
-    const auto cause = CauseOf(m_current, aParty, aLine);
+    auto cause = CauseOf(m_current, aParty, aLine);
+    ++cause.step;
     if (!aPort.Say(cause))
     {
         m_current.target = previous;
@@ -157,7 +158,7 @@ void HostDialogue::Reply(DialoguePort& aPort, std::span<Talker> aParty, PlayerId
         return;
     }
     aPort.Face(cause);
-    ++m_current.turn.step;
+    m_current.turn.step = cause.step;
     ++m_current.turn.list;
     m_rows.clear();
     m_current.rows.clear();

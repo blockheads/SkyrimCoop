@@ -56,6 +56,9 @@ TEST_CASE_METHOD(ConversationGames, "Every row is visible and only the eligible 
     REQUIRE(home.menu.picks.size() == 1);
     const auto& line = home.menu.picks.front();
     CHECK(line.player == ben);
+    CHECK(line.conversation == guest.Current().turn.conversation);
+    CHECK(line.step == guest.Current().turn.step);
+    CHECK(line.step != home.menu.starts.front().step);
     CHECK(line.character == second);
     CHECK(line.speaker == guard);
     CHECK(line.info == 13);
