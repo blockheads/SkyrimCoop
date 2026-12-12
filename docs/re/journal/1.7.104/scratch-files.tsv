@@ -1,0 +1,11 @@
+time	op	id	rva	item
+2026-12-12T11:12:21Z	read	35734	0x6231f0	{"name": "sub_1406231F0"}
+2026-12-12T11:12:21Z	read	82077	0x1169700	{"name": "UI__IsSavingAllowed"}
+2026-12-12T11:12:38Z	read	35727	0x6227f0	{"name": "BGSSaveLoadManager::Save_Impl"}
+2026-12-12T11:12:38Z	read	35728	0x622f30	{"name": "BGSSaveLoadManager::Load_Impl"}
+2026-12-12T11:12:38Z	read	35773	0x626380	{"name": "BGSSaveLoadManager::ProcessEvent"}
+2026-12-12T11:12:39Z	read	35724	0x622390	{"name": "BGSSaveLoadManager::sub_35724"}
+2026-12-12T11:12:39Z	read	109357	0x159cac0	{"name": "BSWin32SaveDataSystemUtility::PrepareFileSavePath"}
+2026-12-12T11:13:15Z	read	109284	0x159aa60	{"name": "BSWin32SaveDataSystemUtility::sub_109284"}
+2026-12-12T11:13:16Z	read	35751	0x624570	{"name": "BGSSaveLoadManager__SetCurrentCharacter"}
+2026-12-12T11:13:16Z	read	35746	0x623930	{"name": "BGSSaveLoadManager::sub_35746"}

@@ -1,0 +1,259 @@
+#include <Camera/PlayerCamera.h>
+#include <Camera/VATS.h>
+#include <Functions/SaveLoad.h>
+#include <Interface/UI.h>
+#include <Misc/GameVM.h>
+#include <SaveLoad.h>
+#include <SaveLoadManager.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Saves/Scratch.h>
+#include <array>
+#include <bcrypt.h>
+#include <bit>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <format>
+#include <windows.h>
+
+namespace Coop::Native
+{
+namespace
+{
+constexpr size_t kMaxFile = 256 * 1024 * 1024;
+
+// Check the two file headers before submitting a name to Skyrim. The transfer owns the pair's digest.
+bool HasHeaders(std::string_view aGame, std::string_view aCoSave)
+{
+    constexpr std::string_view magic = "TESV_SAVEGAME";
+    constexpr size_t prefix = magic.size() + sizeof(uint32_t);
+    if (aGame.size() > kMaxFile || aGame.size() < prefix || !aGame.starts_with(magic) || aCoSave.size() > kMaxFile ||
+        aCoSave.size() < 5 * sizeof(uint32_t) || !aCoSave.starts_with("SKSE"))
+        return false;
+    uint32_t header{};
+    std::memcpy(&header, aGame.data() + magic.size(), sizeof(header));
+    return header > 0 && header < aGame.size() - prefix;
+}
+
+struct File
+{
+    std::filesystem::path path;
+    bool owned{};
+    std::optional<BY_HANDLE_FILE_INFORMATION> identity;
+
+    // A load can span frames. Read and remove only the file we saw at creation.
+    bool Identify(HANDLE aFile, BY_HANDLE_FILE_INFORMATION& aInfo)
+    {
+        if (!GetFileInformationByHandle(aFile, &aInfo))
+            return false;
+        if ((aInfo.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+            (identity &&
+             (identity->dwVolumeSerialNumber != aInfo.dwVolumeSerialNumber ||
+              identity->nFileIndexHigh != aInfo.nFileIndexHigh || identity->nFileIndexLow != aInfo.nFileIndexLow)))
+        {
+            owned = false;
+            return false;
+        }
+        identity = aInfo;
+        return true;
+    }
+
+    bool Read(std::string& aBytes)
+    {
+        const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            return false;
+        BY_HANDLE_FILE_INFORMATION info{};
+        bool ok = Identify(file, info) && !info.nFileSizeHigh && info.nFileSizeLow && info.nFileSizeLow <= kMaxFile;
+        if (ok)
+        {
+            aBytes.resize(info.nFileSizeLow);
+            DWORD count{};
+            ok = ReadFile(file, aBytes.data(), info.nFileSizeLow, &count, nullptr) && count == info.nFileSizeLow;
+        }
+        return CloseHandle(file) && ok;
+    }
+
+    bool Write(std::string_view aBytes)
+    {
+        const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE | FILE_READ_ATTRIBUTES, 0, nullptr, CREATE_NEW,
+                                        FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            return false;
+        owned = true;
+        BY_HANDLE_FILE_INFORMATION info{};
+        DWORD count{};
+        const bool ok = Identify(file, info) &&
+                        WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
+                        count == aBytes.size() && FlushFileBuffers(file);
+        std::string check;
+        return CloseHandle(file) && ok && Read(check) && check == aBytes;
+    }
+
+    bool Remove()
+    {
+        if (!owned)
+            return true;
+        const HANDLE file =
+            CreateFileW(path.c_str(), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
+                        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+        {
+            const auto error = GetLastError();
+            owned = error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND;
+            return !owned;
+        }
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (Identify(file, info))
+        {
+            FILE_DISPOSITION_INFO remove{TRUE};
+            owned = !SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove));
+        }
+        CloseHandle(file);
+        return !owned;
+    }
+};
+} // namespace
+
+struct Scratch::Slot
+{
+    std::string name;
+    File game;
+    File coSave;
+    File temporary;
+    bool submitting{true}; // Synchronous callbacks can see the name while the engine still borrows it.
+
+    static std::unique_ptr<Slot> Create()
+    {
+        // 35773 rotates .ess.bak files and SKSE replaces .skse. Require the entire stem to be unused.
+        std::array<unsigned char, 8> random{};
+        if (BCryptGenRandom(nullptr, random.data(), static_cast<ULONG>(random.size()),
+                            BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0)
+            return {};
+        auto slot = std::make_unique<Slot>();
+        slot->name = std::format("SkyrimCoop{:016x}", std::bit_cast<uint64_t>(random));
+        const auto gamePath = BGSSaveLoadManager::SaveFilePath(slot->name.c_str());
+        if (!gamePath.is_absolute() || gamePath.filename() != slot->name + ".ess" ||
+            gamePath.string().size() + 4 >= MAX_PATH)
+            return {};
+        std::error_code error;
+        std::filesystem::create_directories(gamePath.parent_path(), error);
+        if (error)
+            return {};
+        WIN32_FIND_DATAW entry{};
+        const auto pattern = gamePath.parent_path() / (slot->name + ".*");
+        const HANDLE match = FindFirstFileW(pattern.c_str(), &entry);
+        if (match != INVALID_HANDLE_VALUE)
+        {
+            FindClose(match);
+            return {};
+        }
+        if (GetLastError() != ERROR_FILE_NOT_FOUND)
+            return {};
+        slot->game.path = gamePath;
+        slot->coSave.path = gamePath;
+        slot->coSave.path.replace_extension(".skse");
+        slot->temporary.path = gamePath;
+        slot->temporary.path += ".tmp";
+        return slot;
+    }
+};
+
+Scratch::Scratch(SaveCheck aCanSaveGame) : m_canSaveGame(aCanSaveGame)
+{
+}
+
+Scratch::~Scratch() = default;
+
+std::string_view Scratch::BaseName() const
+{
+    return m_slot ? std::string_view(m_slot->name) : std::string_view{};
+}
+
+BGSSaveLoadManager* Scratch::ReadyToSave() const
+{
+    ENGINE_FUNCTION(saveUtility, 109278);
+    const auto* vm = GameVM::Get();
+    const auto* game = BGSSaveLoadGame::Get();
+    auto* manager = BGSSaveLoadManager::Get();
+    if (m_slot || !manager || !vm || !vm->virtualMachine || vm->isFrozen || !game || game->IsSavingOrLoading() ||
+        !InWorld() || !UI::Get() || !PlayerCamera::Get() || !VATS::Get() || !saveUtility() || !m_canSaveGame)
+        return nullptr;
+    return m_canSaveGame(manager) ? manager : nullptr;
+}
+
+bool Scratch::CanSave() const
+{
+    return ReadyToSave() != nullptr;
+}
+
+std::optional<Scratch::Files> Scratch::Take()
+{
+    auto* manager = ReadyToSave();
+    if (!manager)
+        return {};
+    m_slot = Slot::Create();
+    if (!m_slot)
+        return {};
+    m_slot->game.owned = true;
+    m_slot->coSave.owned = true;
+    m_slot->temporary.owned = true;
+    const auto character = manager->currentCharacterId;
+    const auto modded = manager->currentCharacterModded;
+    const bool saved = manager->Save(m_slot->name.c_str());
+    if (manager->currentCharacterId != character || manager->currentCharacterModded != modded)
+        manager->SetCurrentCharacter(character, modded != 0);
+
+    Files files;
+    const bool ready = saved && m_slot->game.Read(files.game) && m_slot->coSave.Read(files.coSave) &&
+                       HasHeaders(files.game, files.coSave);
+    m_slot->submitting = false;
+    if (!Clear() || !ready)
+        return {};
+    return files;
+}
+
+bool Scratch::Load(std::string_view aGame, std::string_view aCoSave)
+{
+    auto* manager = BGSSaveLoadManager::Get();
+    const auto* game = BGSSaveLoadGame::Get();
+    if (m_slot || !manager || (game && game->IsSavingOrLoading()) || !HasHeaders(aGame, aCoSave))
+        return false;
+    m_slot = Slot::Create();
+    if (!m_slot)
+        return false;
+    ENGINE_FUNCTION(load, 35728);
+    const bool submitted =
+        m_slot->coSave.Write(aCoSave) && m_slot->game.Write(aGame) && load(manager, m_slot->name.c_str(), -1, 0, true);
+    m_slot->submitting = false;
+    if (!submitted)
+        static_cast<void>(Clear());
+    return submitted;
+}
+
+bool Scratch::Clear()
+{
+    if (!m_slot)
+        return true;
+    if (m_slot->submitting)
+        return false;
+    const bool game = m_slot->game.Remove();
+    const bool coSave = m_slot->coSave.Remove();
+    const bool temporary = m_slot->temporary.Remove();
+    if (auto* manager = BGSSaveLoadManager::Get())
+        manager->ClearSaveList();
+    if (game && coSave && temporary)
+        m_slot.reset();
+    return !m_slot;
+}
+
+void Scratch::ClearFade()
+{
+    if (auto* queue = UIMessageQueue::Get())
+    {
+        queue->AddMessage("Fader Menu", UIMessage::kForceHide, nullptr);
+        queue->AddMessage("Journal Menu", UIMessage::kForceHide, nullptr);
+    }
+}
+} // namespace Coop::Native
