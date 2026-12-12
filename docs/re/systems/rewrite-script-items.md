@@ -91,8 +91,8 @@ A guest losing a mirror cannot delete the original. Before propagating a removal
 the actual alias lists again because an unsupported list can be missing from the portable bag read.
 A new plain stack in the same read could mean a binding was released. An unchanged plain twin is safe.
 An ambiguous, worn or locked removal is left alone. The [removal evidence](inventory-changes.md)
-covers the danger of freeing a worn list during an unequip. Merchant sales and buyback need a separate
-real transfer to and from the merchant or vendor chest. Recreating the base loses the quest binding.
+covers the danger of freeing a worn list during an unequip. Sales and buyback now transfer the
+actual list through the [merchant or vendor chest](rewrite-commerce.md#chests-and-bindings).
 
 Live checks still needed include `quest-dresses-every-player` on both targets, a guest temper followed
 by a named host enchant, a guest-directed `RemoveItem` with a plain twin on the host, and a bag menu

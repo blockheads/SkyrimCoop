@@ -96,3 +96,32 @@ from the recipe. This writes an extra on a visual copy. The attacking game still
 hit and the resulting effects. Unworn items remain in their player's bag and the host ledger.
 Check two identical swords, a two-handed weapon, menu closure, a rebuilt model and the last dose
 during play. The fake exercises reports, readback and arrival but has no native list allocator.
+
+## Chests and bindings
+
+The [inventory reads](inventory-changes.md) distinguish 16038 from 16040. The first rolls a fresh
+container and the second makes an empty changes list. Prepare the chest before taking the first
+baseline. Placed chests answer their readers. A runtime chest also sends one initial roll to the
+games creating it. Each press checks the birth against the world registry and the current handle.
+Closing the last menu releases the watch. Arrival uses the transferred save and polls no old chests.
+A newly constructed replacement for a missing saved twin gets the current roll on open. Actor loot
+still updates the visible body. A vendor chest follows its shoppers. For gifts use UI message 3 so
+the interrupted latent call can finish.
+
+16059 with a target moves a whole selected list through 16053 and 16149. A menu press with a binding
+requires its exact item, one matching alias and the entire count. The host rechecks both holders
+while the menu lists are disconnected, then reads both destinations and accepts a new theft owner.
+For a sale, settle ordinary gold first so a refusal can return the money. Transfer the binding last
+to the vendor chest or merchant. A purchase takes it from the holder that actually has it. Each guest
+moves its existing list on receipt and accounts for the bag change once. A missing alias in a guest
+image cannot be synthesized by the presentation journal. Verify guest alias availability after the
+host starts a quest during play.
+
+For a movable bound drop, 16062 uses the dropper's cell. The reference path is
+\`dc4d621a2:Code/hooks/Bridges/HostEngineContainers.cpp\`, DropPartyItem. The receiver uses the
+existing player list, the reported transform and the handle returned by kDropping. A protected
+quest object cannot be dropped. A different interior or worldspace refuses the guest request.
+40533 retrieves the same original there. The host publishes only a verified floor reference and
+saves its local form with the image. During live checks watch 16149, the quest stage, the actual
+alias, crime and Speech on each game through store, theft, sale, buyback, drop and pickup. Include
+a second reader and a guest in another cell.

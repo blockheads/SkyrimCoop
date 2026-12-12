@@ -240,8 +240,10 @@ TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned 
     p.host.Contents()[owned] = 1;
     p.one.Contents() = {{StackKey{ItemId{77}}, 2}};
     p.one.Open();
+    p.two.Open();
     p.Settle();
     REQUIRE(p.one.Contents() == Bag{{sword, 1}, {owned, 1}, {goldStack, 20}});
+    REQUIRE(p.two.Contents() == p.one.Contents());
     for (const auto& [item, count] : p.one.Contents())
         p.one.Move(HolderActions::Steal, count, item);
     p.Settle();
@@ -757,7 +759,8 @@ TEST_CASE("A real list from Arvel reaches every player and advances the host jou
     constexpr uint32_t quest = 0x39645, arvel = 0x39646;
     const bool atHost = GENERATE(false, true);
     const auto base = GENERATE(0x39647u, 0x39654u, 0xabb00u);
-    const bool steal = base == 0x39654 && !atHost && GENERATE(false, true);
+    const bool tryTheft = GENERATE(false, true);
+    const bool steal = base == 0x39654 && !atHost && tryTheft;
     const uint16_t stage = base == 0x39647 ? 40 : 37;
     StackKey item{ItemId{base}};
     item.alias = SubjectId{(uint64_t{quest} << 32) | 16};
@@ -804,6 +807,21 @@ TEST_CASE("A real list from Arvel reaches every player and advances the host jou
     }
     for (const auto player : {ana, ben, cy})
         CHECK(p.host.game.HostItems()->CountStack(player, item) == 1);
+    if (item.quest && !atHost)
+    {
+        p.one.Open();
+        p.Settle();
+        p.one.Move(HolderActions::Store, 1, item);
+        p.Settle();
+        for (auto* side : {&p.host, &p.one, &p.two})
+        {
+            CHECK(side->items.holders.at(item.alias) == SubjectId{chest.form});
+            CHECK(side->items.bag.empty());
+            CHECK(side->items.aliasEvents == 2);
+            CHECK(side->journal.records.at(quest).stage == 40);
+        }
+        CHECK(events == 1);
+    }
 }
 
 TEST_CASE("The guest keeps both Breezehome keys and the party receives only missing keys",
