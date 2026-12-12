@@ -1,0 +1,102 @@
+time	op	id	rva	item
+2026-12-12T16:23:38Z	read	52249	0x961580	{"name": "MenuOpenHandler::ProcessButton"}
+2026-12-12T16:23:43Z	read	37321	0x678560	{"name": "Actor::Resurrect"}
+2026-12-12T16:23:43Z	read	37896	0x6a9e50	{"name": "Actor::KillImpl"}
+2026-12-12T16:23:43Z	read	40438	0x743090	{"name": "PlayerCharacter::ProcessQueuedTravel"}
+2026-12-12T16:23:43Z	read	40748	0x7600f0	{"name": "PlayerCharacter::UpdateDeathReload"}
+2026-12-12T16:23:43Z	read	56626	0xa5d370	{"name": "TESObjectREFR::MoveTo_Impl"}
+2026-12-12T16:24:08Z	read	34512	0x5d1400	{"name": "MagicTarget::DispelAllSpells"}
+2026-12-12T16:24:08Z	read	36564	0x658870	{"name": "ProcessEvents_Enter", "at": "0x1406588de"}
+2026-12-12T16:24:08Z	read	53327	0x9acff0	{"name": "UIOpenJournalMenu"}
+2026-12-12T16:24:24Z	read	40442	0x743e50	{"name": "PlayerCharacter::QueueTravel"}
+2026-12-12T16:24:25Z	read	82180	0x116eb60	{"name": "sub_14116EB60"}
+2026-12-12T16:24:25Z	read	34061	0x5bb3b0	{"name": "ActiveEffect::Dispel"}
+2026-12-12T16:24:37Z	read	40744	0x75ed50	{"name": "PlayerCharacter::sub_40744"}
+2026-12-12T16:24:48Z	read	34256	0x5c4970	{"name": "CommandEffect::Func4_34256", "at": "0x1405c4a10"}
+2026-12-12T16:24:48Z	read	34527	0x5d2080	{"name": "MagicTarget::UpdateActiveEffects", "at": "0x1405d23f6"}
+2026-12-12T16:24:48Z	read	34992	0x5e3740	{"name": "SummonCreatureEffect::Update", "at": "0x1405e378f"}
+2026-12-12T16:24:48Z	read	38847	0x6da750	{"name": "CheckSummonedActorEffect::Visit", "at": "0x1406da7d0"}
+2026-12-12T16:24:48Z	read	40745	0x75f510	{"name": "PlayerCharacter::PlaceInExterior"}
+2026-12-12T16:24:56Z	read	40058	0x72a660	{"name": "sub_14072A660"}
+2026-12-12T16:24:56Z	read	52924	0x9914d0	{"name": "sub_1409914D0"}
+2026-12-12T16:25:29Z	read		0x18f8e60	{"name": "DispelEffectFunctor slot 1"}
+2026-12-12T16:25:29Z	read	34064	0x5bb750	{"name": "ActiveEffect::ShouldUpdate"}
+2026-12-12T16:25:29Z	read	34092	0x5bcde0	{"name": "ActiveEffect::Update"}
+2026-12-12T16:25:29Z	read		0x5d1412	{"name": "DispelEffectFunctor vtable displacement"}
+2026-12-12T16:25:29Z	read	35736	0x623310	{"name": "sub_140623310"}
+2026-12-12T16:25:29Z	read	38799	0x6d8890	{"name": "Character::sub_38799"}
+2026-12-12T16:25:29Z	read	52251	0x961dd0	{"name": "QuickSaveLoadHandler::ProcessButton"}
+2026-12-12T16:25:36Z	read	34573	0x5d4290	{"name": "sub_1405D4290"}
+2026-12-12T16:25:47Z	read	82076	0x11696e0	{"name": "UI::IsPauseMenuDisabled"}
+2026-12-12T16:25:47Z	read		0x18f6950	{"name": "CommandEffect slot 16"}
+2026-12-12T16:25:47Z	read		0x18fc118	{"name": "SummonCreatureEffect slot 16"}
+2026-12-12T16:25:47Z	read	34084	0x5bcb70	{"name": "ActiveEffect::Func16_34084"}
+2026-12-12T16:25:47Z	read	34746	0x5da5b0	{"name": "ReanimateEffect::Func4_34746"}
+2026-12-12T16:25:55Z	read		0x18fa228	{"name": "ReanimateEffect slot 16"}
+2026-12-12T16:25:55Z	read	34749	0x5da700	{"name": "ReanimateEffect::Func16_34749"}
+2026-12-12T16:29:09Z	read	34529	0x5d26e0	{"name": "MagicTarget::GetOwnerActor"}
+2026-12-12T16:29:09Z	read	37309	0x6770a0	{"name": "Actor::SetPosition"}
+2026-12-12T16:29:09Z	read	37483	0x6879a0	{"name": "Actor::IsDead"}
+2026-12-12T16:29:09Z	read	40733	0x75e300	{"name": "PlayerCharacter::KillImpl"}
+2026-12-12T16:30:32Z	read	40491	0x749a70	{"name": "PlayerCharacter::Resurrect", "at": "0x140749ba4"}
+2026-12-12T16:30:43Z	read	39250	0x6f00a0	{"name": "sub_1406F00A0"}
+2026-12-12T16:31:00Z	read	39339	0x6f4b40	{"name": "sub_1406F4B40"}
+2026-12-12T16:31:00Z	read	39687	0x71a600	{"name": "sub_14071A600"}
+2026-12-12T16:31:00Z	read	39727	0x71c490	{"name": "sub_14071C490"}
+2026-12-12T16:31:00Z	read	39823	0x7211e0	{"name": "sub_1407211E0"}
+2026-12-12T16:31:00Z	read	40099	0x733340	{"name": "sub_140733340"}
+2026-12-12T16:31:09Z	read	37643	0x698880	{"name": "sub_140698880"}
+2026-12-12T16:31:09Z	read	38795	0x6d85b0	{"name": "MagicTarget::GetActiveEffectList_0"}
+2026-12-12T16:31:10Z	read	37613	0x6936b0	{"name": "Actor::ClearDeathState"}
+2026-12-12T16:31:10Z	read	39336	0x6f4800	{"name": "sub_1406F4800"}
+2026-12-12T16:31:10Z	read	40255	0x739a40	{"name": "Actor::DoReset3D"}
+2026-12-12T16:31:29Z	read	20103	0x2fcff0	{"name": "TESObjectREFR::sub_20103"}
+2026-12-12T16:31:29Z	read	36961	0x668f70	{"name": "sub_140668F70"}
+2026-12-12T16:31:29Z	read	50830	0x8fa4a0	{"name": "PlayerCamera::sub_50830"}
+2026-12-12T16:31:29Z	read	50831	0x8fa570	{"name": "sub_1408FA570"}
+2026-12-12T16:37:45Z	read	34255	0x5c4900	{"name": "CommandEffect::GetVisualsTarget"}
+2026-12-12T16:37:45Z	read	34750	0x5da730	{"name": "sub_1405DA730"}
+2026-12-12T16:37:59Z	read	34260	0x5c4c90	{"name": "CommandEffect::Func20_34260"}
+2026-12-12T16:39:31Z	read	35728	0x622f30	{"name": "BGSSaveLoadManager::Load_Impl"}
+2026-12-12T16:39:31Z	read	35769	0x625850	{"name": "BGSSaveLoadManager::QueueSaveLoadRequest"}
+2026-12-12T16:39:31Z	read	37612	0x693200	{"name": "Actor::SetLifeState"}
+2026-12-12T16:39:31Z	read	38798	0x6d87a0	{"name": "sub_1406D87A0"}
+2026-12-12T16:39:31Z	read	39950	0x726ce0	{"name": "AIProcess::SetCommandingActor"}
+2026-12-12T16:39:43Z	read	39133	0x6e96a0	{"name": "sub_1406E96A0"}
+2026-12-12T16:39:43Z	read	40010	0x727f00	{"name": "sub_140727F00"}
+2026-12-12T16:40:42Z	read		0x1929b88	{"name": "PlayerCharacter slot 0x99"}
+2026-12-12T16:40:42Z	read		0x1929c08	{"name": "PlayerCharacter slot 0xA9"}
+2026-12-12T16:40:42Z	read		0x1929c18	{"name": "PlayerCharacter slot 0xAB"}
+2026-12-12T16:43:45Z	read	52259	0x962180	{"name": "MenuOpenHandler::CanProcess"}
+2026-12-12T16:43:46Z	read	35734	0x6231f0	{"name": "sub_1406231F0"}
+2026-12-12T16:43:46Z	read	52200	0x95f020	{"name": "sub_14095F020"}
+2026-12-12T16:48:15Z	read		0x19299f0	{"name": "PlayerCharacter slot 0x66"}
+2026-12-12T16:48:15Z	read	39251	0x6f0370	{"name": "sub_1406F0370"}
+2026-12-12T16:48:26Z	read	37308	0x677000	{"name": "Actor::InitHavok"}
+2026-12-12T16:48:32Z	read	37171	0x66ff80	{"name": "Character::sub_37171"}
+2026-12-12T16:48:32Z	read	37258	0x675310	{"name": "Actor::GetCharacterController"}
+2026-12-12T16:48:32Z	read	37269	0x675520	{"name": "Character::GetProcessLevel"}
+2026-12-12T16:48:32Z	read	37592	0x692580	{"name": "Actor::sub_37592"}
+2026-12-12T16:48:32Z	read	38989	0x6e1ab0	{"name": "ActorState::sub_38989"}
+2026-12-12T16:48:32Z	read	39107	0x6e66a0	{"name": "ActorProcess::ctor"}
+2026-12-12T16:48:32Z	read	39703	0x71b5f0	{"name": "sub_14071B5F0"}
+2026-12-12T16:48:32Z	read	40098	0x732de0	{"name": "sub_140732DE0"}
+2026-12-12T16:48:32Z	read	40216	0x738640	{"name": "sub_140738640"}
+2026-12-12T16:48:32Z	read	41291	0x77a940	{"name": "ProcessLists::RemoveFromLevelList"}
+2026-12-12T16:48:32Z	read	41356	0x782350	{"name": "sub_140782350"}
+2026-12-12T16:49:09Z	read	78261	0x1064570	{"name": "bhkCharacterController::sub_78261"}
+2026-12-12T16:49:09Z	read	37976	0x6afef0	{"name": "Character::sub_37976"}
+2026-12-12T16:49:09Z	read	50824	0x8f9eb0	{"name": "PlayerCamera::LeaveBleedout"}
+2026-12-12T16:50:15Z	read	78270	0x1064ae0	{"name": "bhkCharacterController::sub_78270"}
+2026-12-12T16:50:15Z	read	78271	0x1064b30	{"name": "bhkCharacterController::sub_78271"}
+2026-12-12T16:50:15Z	read	78275	0x1064d20	{"name": "bhkCharacterController::CharacterStep"}
+2026-12-12T16:50:15Z	read	37507	0x689370	{"name": "Actor::Move"}
+2026-12-12T16:50:15Z	read	38480	0x6c5860	{"name": "Actor::RecomputeActorValueDamagedFlags"}
+2026-12-12T16:51:30Z	read	79128	0x1097260	{"name": "sub_141097260"}
+2026-12-12T16:51:44Z	read	78257	0x1063880	{"name": "sub_141063880"}
+2026-12-12T16:51:44Z	read	79136	0x10983e0	{"name": "bhkCharProxyController::sub_79136"}
+2026-12-12T16:51:44Z	read	33005	0x5573c0	{"name": "sub_1405573C0"}
+2026-12-12T16:51:44Z	read	33006	0x557400	{"name": "sub_140557400"}
+2026-12-12T16:52:11Z	read	33009	0x557e40	{"name": "sub_140557E40"}
+2026-12-12T16:52:11Z	read	34402	0x5ca480	{"name": "coop_castPermanent"}
+2026-12-12T16:52:35Z	read	34464	0x5cfde0	{"name": "PermanentMagicFunctor__Cast"}

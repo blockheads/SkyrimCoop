@@ -30,12 +30,12 @@ Only what this feature adds beyond the [general rules](../general/) and [the par
 Out of scope for now: a player brought back by someone (a resurrection by a script or the console, a Reanimate spell
 on a player's body). Healing does not bring a player back.
 
-Checked by: R1 and R2 `GameTests "[death]"`, `"[death][travel]"`, `HostAuthorityTests "[death]"`, on the duo
-`guest-respawns-beside-host-at-wall`, `revived-guest-gets-up`; R3 `GameTests "[death][join]"`, on the duo
-`death-wipe-host-loads`. Nothing checks which living player a dead one returns to when they stand apart, a return onto
-that player's own spot (today it is put beside the player where there is room, `guest-respawns-beside-host-at-wall`),
-which effects are lost and which kept (R2), or R4: `GameTests "[death][join]"` (a guest joining a wiped party)
-holds today's opposite, the joiner entering the world and dying there to wait.
+Rewrite coverage includes `UnitTests "[death]"` for timing and choosing a survivor, `GameTests "[death][travel]"`
+for a settled return, `"[death][summon]"` for command lifetime, `"[death][load]"` for the two reload cases and
+`"[death][join]"` for a guest waiting with chat before loading. The `native-death` scenario exercises the host's
+Journal and a dead guest following a door. Live validation is pending, including the
+[servant cases](../../re/systems/rewrite-death.md#live-checks-still-needed). Earlier duo references include
+`guest-respawns-beside-host-at-wall`, `revived-guest-gets-up` and `death-wipe-host-loads`.
 
 ## Engine facts
 
@@ -43,10 +43,12 @@ Each says how it is known: **read** (the function's code in IDA, with the date),
 stated in a note that does not say how.
 
 - **E1. `Actor::Resurrect` 37321 restores health alone of the three pools and zeroes the actor's state** (its knock
-  state too). *Read (IDA, 1.7.104, 2026-11-18 and 2026-11-23, `physics.md`, `actor-values.md`).* It dispels every
-  effect, abilities too, and leaves the player's skeleton in its death ragdoll and its camera in the bleedout
-  state. *Stated in `physics.md`, not said how.* It plays the graph's reset action (`kActionResetAnimationGraph`,
-  106) while the actor is still dead, before its life state changes, and `Actor::DoReset3D` 40255 builds the worn
+  state too). *Read (IDA, 1.7.104, 2026-11-18 and 2026-11-23, `physics.md`, `actor-values.md`).* The player wrapper
+  `PlayerCharacter::Resurrect` 40491 destroys the process holding the active effects and commanded actors
+  before 37321 runs. The dispel visitor in 37321 itself skips permanent magic. Neither function explicitly
+  leaves the death camera. *Read (IDA, 1.7.104, 2026-12-12,
+  [player death](../../re/systems/rewrite-death.md)).* 37321 plays the graph's reset action
+  (`kActionResetAnimationGraph`, 106) while the actor is still dead. `Actor::DoReset3D` 40255 builds the worn
   models again, not the graph. *Read (IDA, 2026-11-18, `physics.md`, "Resurrect and the knock state").* 37321
   does not look at whether the graph took that action. *Read (IDA, 1.7.104, 2026-12-11, `actor-state.md`, "Death's
   graph and speech flags").* An actor
@@ -65,9 +67,10 @@ stated in a note that does not say how.
   1.7.104, 2026-12-03, `reanimate.md`).* An NPC's speech flag is set by its own AI update while it is alive, not
   knocked down and not unconscious (`Actor` vfunc 0x99). *Stated in `actor-ai-and-copies.md` (the table of what
   `UpdateAI` runs), not said how.*
-- **E3. After `Actor::Resurrect` what the hands held is still marked worn and no longer in the hands**
-  ([actors](actors.md)'s E5: the two are kept apart). Equipped again without being taken off first, the item leaves
-  a stale worn mark in the inventory. *Stated in comments in `Code/hooks/PlayerCharacterHooks.cpp`, not said how.*
+- **E3. A fresh player process has empty hands.** 40491 constructs one through 39107, which clears the two
+  equipped object pointers. *Read (IDA, 1.7.104, 2026-12-12, [player death](../../re/systems/rewrite-death.md)).*
+  Worn marks are separate ([actors](actors.md) E5). Equipping without taking the item off first can leave
+  a stale worn mark. *Stated in the former `PlayerCharacterHooks.cpp`.*
 - **E4. `Actor::CastPermanentMagic` 38753 casts the base's abilities, not the ones added in play.** It casts the
   base NPC's spell list, the race's, the spells of the quest aliases holding the actor and one default spell (through
   `MagicCaster` 34402, the caster's permanent cast), and never walks `Actor::addedSpells`, where `Actor::AddSpell`
