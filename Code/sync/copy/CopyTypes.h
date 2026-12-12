@@ -58,7 +58,11 @@ struct ActorLook
 using Looks = std::map<SubjectId, ActorLook>;
 
 using AttributeMask = std::bitset<kAttributeCount>;
-using ValueChanges = std::map<uint32_t, AttributeMask>;
+struct ValueChanges
+{
+    std::map<uint32_t, AttributeMask> local; // Read these forms on their owner.
+    std::map<SubjectId, AttributeMask> copies; // Reconcile only. Never send a copy's values.
+};
 
 enum class Vital : uint8_t
 {

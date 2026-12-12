@@ -25,6 +25,7 @@ namespace Coop
 // The native registry owns a copy from creation, before the serial view has its first binding.
 [[nodiscard]] bool AllowEngineActivity(bool aCopy, Activity aActivity, bool aReadyToRender = false);
 [[nodiscard]] bool AllowActivity(const CopyView* apView, const ActorKey& aKey, bool aNpc, Activity aActivity);
+[[nodiscard]] bool EquipmentInstalled(BuildStep aAttempted, BuildStep aNext);
 [[nodiscard]] bool PresentHere(PlayerId aHere, const ActorRecord& aRecord);
 [[nodiscard]] bool CanKeepShowing(const Representation& aCurrent, const ActorRecord& aNext);
 [[nodiscard]] bool CurrentCallback(const Representation* apRow, const ActorKey& aKey);

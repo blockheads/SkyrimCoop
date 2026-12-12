@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cmath>
 #include <copy/rules/Attributes.h>
 
 namespace Coop
@@ -38,7 +37,7 @@ bool AcceptValues(PlayerId aSender, const ActorRole* apRole, const AttributeChan
     const auto& mask = SharedValues(apRole->player);
     return std::ranges::all_of(aChange.values, [&](const auto& entry) {
         const auto& [id, value] = entry;
-        return id < mask.size() && mask.test(id) && std::isfinite(value.permanent) && std::isfinite(value.current);
+        return id < mask.size() && mask.test(id) && value.Finite();
     });
 }
 

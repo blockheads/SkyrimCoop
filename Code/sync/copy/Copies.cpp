@@ -80,7 +80,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         const auto id = record->actor.body.actor;
         auto& row = m_view.actors[id];
         if (record->owner == m_view.here && !MatchesLife(&row, record->actor.body))
-            m_initial.insert(id);
+            m_reads[id] = Read::First;
         row.ready = CanKeepShowing(row, *record);
         row.record = *record;
         if (PresentHere(m_view.here, *record))
@@ -94,8 +94,9 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         {
             auto& copy = m_values[change->body.actor];
             MergeValues(copy.all, change->values);
-            if (copy.installed)
-                MergeValues(copy.pending, change->values);
+            for (const auto& [id, value] : change->values)
+                if (id < kAttributeCount)
+                    copy.pending.set(id);
         }
     }
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
@@ -111,7 +112,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_unseen.erase(body->actor);
         m_poses.erase(body->actor);
         m_values.erase(body->actor);
-        m_initial.erase(body->actor);
+        m_reads.erase(body->actor);
         m_dirty = true;
     }
 }
@@ -194,6 +195,10 @@ void Copies::Update(GameLoop, uint64_t aNow)
                                       StartingNpc(*row));
         if (next == BuildStep::Stale)
             continue;
+        // Real clothing or hands can apply enchantments after the owner's value arrived.
+        if (EquipmentInstalled(result.attempted, next))
+            if (auto* copy = Find(m_values, result.body.actor))
+                copy->installed.reset();
         const auto binding = result.after ? std::optional{result.after->key} : std::nullopt;
         const bool ready = CanRender(next);
         if (ready && binding)

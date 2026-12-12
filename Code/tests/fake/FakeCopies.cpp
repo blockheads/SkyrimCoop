@@ -67,7 +67,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     m_corpses.clear();
     m_outfits.clear();
     values.clear();
-    changed.clear();
+    changed = {};
     for (const auto& [id, actor] : actors)
     {
         if (aCleanup == CopyCleanup::AfterLoad)
@@ -152,25 +152,30 @@ void FakeCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Ent
         actor->looks.tints = aTints;
 }
 
-std::optional<Attributes> FakeCopies::ReadValues(const ActorSource& aSource, const AttributeMask& aMask)
+std::optional<Attributes> FakeCopies::ReadValues(const ActorSource& aSource, const AttributeMask& aMask,
+                                                bool aSkipDefaults)
 {
     Attributes result;
-    for (const auto& [id, value] : base[aSource.handle ? aSource.form : 0x14])
+    const auto form = aSource.handle ? aSource.form : 0x14;
+    for (const auto& [id, value] : base[form])
         if (aMask.test(id))
         {
             reads.push_back(id);
-            result[id] = value;
+            if (!aSkipDefaults || !defaults[form].contains(id) || value != Attribute{defaults[form].at(id)})
+                result[id] = value;
         }
     return result;
 }
 
-bool FakeCopies::WriteValues(const PlaybackActor& aActor, const Attributes& aValues)
+bool FakeCopies::WriteValues(const PlaybackActor& aActor, const Attributes& aValues, const AttributeMask& aMask)
 {
     const auto it = actors.find(aActor.Key().body.actor);
     if (it == actors.end() || it->second.key != aActor.Key())
         return false;
     for (const auto& [id, value] : aValues)
     {
+        if (id >= aMask.size() || !aMask.test(id))
+            continue;
         writes.push_back(id);
         values[it->first][id] = value;
     }
@@ -203,13 +208,21 @@ void FakeCopies::Revive(const PlaybackActor& aActor, bool aRaised)
 void FakeCopies::Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems)
 {
     if (auto* actor = Resolve(aActor, BuildStep::Inventory))
+    {
         actor->inventory = aItems;
+        if (onWear)
+            onWear(actor->key.body.actor);
+    }
 }
 
 void FakeCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
 {
     if (auto* actor = Resolve(aActor, BuildStep::Hands); actor && actor->process)
+    {
         actor->hands = aHands;
+        if (onWear)
+            onWear(actor->key.body.actor);
+    }
 }
 
 namespace

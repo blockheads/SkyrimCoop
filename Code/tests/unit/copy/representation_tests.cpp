@@ -228,7 +228,7 @@ TEST_CASE("A discrete value patch belongs to the exact actor and cannot write pr
           "[values][req:general/same-on-every-game:R4]")
 {
     const ActorRole player{{SubjectId{9}, LifeId{1}}, PlayerId{2}, true};
-    AttributeChanges update{player.body, {{32, {300, 400}}}};
+    AttributeChanges update{player.body, {{32, {300, 10, 95, -5}}}};
     CHECK(AcceptValues(player.owner, &player, update));
     CHECK_FALSE(AcceptValues(PlayerId{3}, &player, update));
     for (const auto id : {17, 24, 25, 26, 31, 54, 133, 164, 255})
@@ -240,6 +240,28 @@ TEST_CASE("A discrete value patch belongs to the exact actor and cannot write pr
     update.body.life = LifeId{4};
     CHECK_FALSE(AcceptValues(player.owner, &player, update));
     update.body = player.body;
-    update.values[32].current = std::numeric_limits<float>::infinity();
+    update.values[32].damage = std::numeric_limits<float>::infinity();
     CHECK_FALSE(AcceptValues(player.owner, &player, update));
+    const float max = std::numeric_limits<float>::max();
+    update.values[32] = {max, max};
+    CHECK_FALSE(AcceptValues(player.owner, &player, update));
+    update.values[32] = {300, 0, std::numeric_limits<float>::quiet_NaN()};
+    CHECK_FALSE(AcceptValues(player.owner, &player, update));
+    CHECK(SharedValues(false).test(17));
+    for (const auto pool : {Vital::Health, Vital::Magicka, Vital::Stamina})
+    {
+        CHECK_FALSE(SharedValues(true).test(static_cast<unsigned>(pool)));
+        CHECK_FALSE(SharedValues(false).test(static_cast<unsigned>(pool)));
+    }
+    update.values[32] = {std::numeric_limits<float>::quiet_NaN()};
+    CHECK_FALSE(AcceptValues(player.owner, &player, update));
+}
+
+TEST_CASE("Only completed equipment steps invalidate installed values", "[values][req:general/same-on-every-game:R4]")
+{
+    CHECK(EquipmentInstalled(BuildStep::Inventory, BuildStep::Hands));
+    CHECK(EquipmentInstalled(BuildStep::Hands, BuildStep::Ready));
+    CHECK_FALSE(EquipmentInstalled(BuildStep::Inventory, BuildStep::Inventory));
+    CHECK_FALSE(EquipmentInstalled(BuildStep::Hands, BuildStep::Stale));
+    CHECK_FALSE(EquipmentInstalled(BuildStep::State, BuildStep::Ready));
 }

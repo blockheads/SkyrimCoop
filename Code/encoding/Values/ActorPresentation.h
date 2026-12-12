@@ -3,6 +3,7 @@
 #include <Values/Tints.h>
 #include <Wire/Archive.h>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -97,10 +98,16 @@ struct ActorPool
 
 struct Attribute
 {
-    float permanent{}, current{};
+    // The three modifiers are deltas, including damage. None is a running total.
+    float base{}, permanent{}, temporary{}, damage{};
+    [[nodiscard]] float Current() const { return base + (permanent + temporary + damage); }
+    [[nodiscard]] bool Finite() const
+    {
+        return std::isfinite(base + permanent) && std::isfinite(Current());
+    }
     template <class T> void Fields(T& a) noexcept
     {
-        a(permanent, current);
+        a(base, permanent, temporary, damage);
     }
     bool operator==(const Attribute&) const = default;
 };

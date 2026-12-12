@@ -200,36 +200,95 @@ TEST_CASE_METHOD(Village, "A resurrected NPC draws and attacks on the living gra
 TEST_CASE_METHOD(Village, "Two writes wake only that NPC value once and the next guest inherits it",
                  "[values][req:general/same-on-every-game:R2][req:general/arriving-later:R1]")
 {
-    home.actors.SetValue(kForm, 74, {7, 8});
+    home.actors.SetValue(kForm, 74, {7, 1});
     Frames();
     home.actors.reads.clear();
     guest.actors.valueWrites.clear();
     guest.actors.writes.clear();
-    home.actors.SetValue(kForm, 73, {50, 50});
-    home.actors.SetValue(kForm, 73, {60, 60});
+    home.actors.SetValue(kForm, 73, {50});
+    home.actors.SetValue(kForm, 73, {60});
     Frames(3);
     CHECK(home.actors.reads == std::vector<uint8_t>{73});
     CHECK(guest.actors.writes == std::vector<uint8_t>{73});
-    CHECK(guest.actors.values.at(kActor).at(73) == Attribute{60, 60});
+    CHECK(guest.actors.values.at(kActor).at(73) == Attribute{60});
     Frames(20);
     CHECK(home.actors.reads.size() == 1);
     CHECK(guest.actors.writes.size() == 1);
     CHECK(guest.actors.valueWrites.empty());
     JoinThird();
-    CHECK(other.actors.values.at(kActor).at(73) == Attribute{60, 60});
-    CHECK(other.actors.values.at(kActor).at(74) == Attribute{7, 8});
+    CHECK(other.actors.values.at(kActor).at(73) == Attribute{60});
+    CHECK(other.actors.values.at(kActor).at(74) == Attribute{7, 1});
     CHECK(home.actors.reads.size() == 1);
+}
+
+TEST_CASE_METHOD(FightGames, "An NPC starts with only its changes from the base and can return to that base",
+                 "[values][req:general/same-on-every-game:R2][req:general/arriving-later:R1]")
+{
+    home.actors.defaults[kForm] = {{32, 300}, {73, 50}, {74, 7}};
+    home.actors.base[kForm] = {{32, {300, 0, 20, -20}}, {73, {60}}, {74, {7}}};
+    home.actors.population = std::vector<NpcObservation>{{kForm, 31, Dressed({})}};
+    Frames(16);
+    const Attributes expected{{32, {300, 0, 20, -20}}, {73, {60}}};
+    REQUIRE(guest.actors.values.at(kActor) == expected);
+    home.actors.SetValue(kForm, 73, {50});
+    Frames();
+    CHECK(guest.actors.values.at(kActor).at(73) == Attribute{50});
+    JoinThird();
+    CHECK(other.actors.values.at(kActor) == Attributes{{32, {300, 0, 20, -20}}, {73, {50}}});
+}
+
+TEST_CASE_METHOD(FightGames, "Dressing a copy after the owner's fortify bonuses does not stack them twice",
+                 "[values][req:general/same-on-every-game:R4]")
+{
+    const Attribute boosted{300, 15, 45, -5};
+    guest.actors.SetValue(0x14, 32, boosted);
+    Frames();
+    auto& copy = home.actors.values.at(second.actor).at(32);
+    REQUIRE(copy == boosted);
+
+    // The value arrived first. The real items on the copy can add their own effects later.
+    auto outfit = Dressed(second);
+    auto& native = home.actors;
+    int dressed = 0;
+    native.onWear = [&](SubjectId aId) {
+        REQUIRE(aId == second.actor);
+        ++dressed;
+        copy.temporary += 20;
+    };
+    SECTION("a ring")
+    {
+        outfit.inventory.push_back({ItemId{875}, 1, true});
+    }
+    SECTION("a changed hand")
+    {
+        outfit.hands.right = {};
+    }
+    guest.game.Actors().Report(outfit);
+    Frames(3);
+    REQUIRE(dressed == 1);
+    REQUIRE(copy == boosted);
+
+    // A second enchantment's native update lands after equipment readback.
+    copy.temporary += 25;
+    native.changed.copies[second.actor].set(32);
+    Frames(2);
+    CHECK(copy == boosted);
+    CHECK(copy.Current() == 355);
+    native.writes.clear();
+    Frames();
+    CHECK(native.writes.empty());
+    CHECK(guest.actors.base.at(0x14).at(32) == boosted);
 }
 
 TEST_CASE_METHOD(FightGames, "An ability's carry weight follows the guest across departure and a fresh life",
                  "[values][perks][req:party/each-players-own:R1][req:general/arriving-later:R1]")
 {
-    guest.actors.SetValue(0x14, 32, {300, 300});
+    guest.actors.SetValue(0x14, 32, {300});
     Frames();
-    REQUIRE(home.actors.values.at(second.actor).at(32) == Attribute{300, 300});
-    guest.actors.SetValue(0x14, 32, {300, 400});
+    REQUIRE(home.actors.values.at(second.actor).at(32) == Attribute{300});
+    guest.actors.SetValue(0x14, 32, {300, 100});
     Frames();
-    REQUIRE(home.actors.values.at(second.actor).at(32) == Attribute{300, 400});
+    REQUIRE(home.actors.values.at(second.actor).at(32) == Attribute{300, 100});
     guests.clear();
     host.Leave(ben);
     Frames();
@@ -238,13 +297,13 @@ TEST_CASE_METHOD(FightGames, "An ability's carry weight follows the guest across
     const ActorLife next{second.actor, LifeId{71}};
     // Leaving retires the connection. Keep the character (same actor) on a fresh one.
     Fighter returning(cy, next);
-    returning.actors.base[0x14][32] = {300, 400};
+    returning.actors.base[0x14][32] = {300, 100};
     returning.actors.player = Dressed(next);
     REQUIRE(host.Join(returning.id, {next}));
     guests.push_back(&returning);
     Frames(16);
     CHECK(home.actors.actors.at(second.actor).key.body == next);
-    CHECK(home.actors.values.at(second.actor).at(32) == Attribute{300, 400});
+    CHECK(home.actors.values.at(second.actor).at(32) == Attribute{300, 100});
     CHECK_FALSE(returning.actors.values.contains(second.actor));
 }
 

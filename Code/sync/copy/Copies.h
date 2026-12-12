@@ -106,10 +106,13 @@ class Copies
     struct CopyValues
     {
         std::optional<ActorKey> installed;
-        Attributes all, pending;
+        Attributes all;
+        AttributeMask pending;
     };
     std::map<SubjectId, CopyValues> m_values;
-    std::set<SubjectId> m_initial;
+    // A failed delta must retry even values that changed back to the base form's defaults.
+    enum class Read { First, Retry };
+    std::map<SubjectId, Read> m_reads;
     std::optional<ActorReport> m_report;
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;

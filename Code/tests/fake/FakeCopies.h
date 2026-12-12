@@ -24,17 +24,20 @@ struct FakeCopies final : CopyPort
     }
     std::vector<PoolWrite> valueWrites;
     std::map<uint32_t, Attributes> base;
+    std::map<uint32_t, std::map<uint8_t, float>> defaults;
+    std::function<void(SubjectId)> onWear;
     std::map<SubjectId, Attributes> values;
     std::vector<uint8_t> reads, writes;
     ValueChanges changed;
     void SetValue(uint32_t aForm, uint8_t aId, Attribute aValue)
     {
         base[aForm][aId] = aValue;
-        changed[aForm].set(aId);
+        changed.local[aForm].set(aId);
     }
     ValueChanges ChangedValues() override { return std::exchange(changed, {}); }
-    std::optional<Attributes> ReadValues(const ActorSource& aSource, const AttributeMask& aMask) override;
-    bool WriteValues(const PlaybackActor& aActor, const Attributes& aValues) override;
+    std::optional<Attributes> ReadValues(const ActorSource& aSource, const AttributeMask& aMask,
+                                         bool aSkipDefaults) override;
+    bool WriteValues(const PlaybackActor& aActor, const Attributes& aValues, const AttributeMask& aMask) override;
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;
     std::map<SubjectId, CopyKind> created;

@@ -200,6 +200,12 @@ BuildWork AfterBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<
     return BuildWork::Sleep;
 }
 
+bool EquipmentInstalled(BuildStep aAttempted, BuildStep aNext)
+{
+    return (aAttempted == BuildStep::Inventory || aAttempted == BuildStep::Hands) && aAttempted != aNext &&
+           aNext != BuildStep::Stale && aNext != BuildStep::Gone;
+}
+
 bool PresentHere(PlayerId aHere, const ActorRecord& aRecord)
 {
     return aHere != aRecord.owner;

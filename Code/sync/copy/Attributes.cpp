@@ -10,8 +10,11 @@ namespace Coop
 {
 void Copies::ReadValues()
 {
-    auto changed = m_pPort->ChangedValues();
-    if (changed.empty() && m_initial.empty())
+    const auto changed = m_pPort->ChangedValues();
+    for (const auto& [id, mask] : changed.copies)
+        if (auto* copy = Find(m_values, id))
+            copy->pending |= mask;
+    if (changed.local.empty() && m_reads.empty())
         return;
 
     for (const auto& source : m_sources)
@@ -23,23 +26,24 @@ void Copies::ReadValues()
         if (!MatchesLife(row, source.body) || row->record.owner != m_view.here)
             continue;
         const auto form = source.handle ? source.form : 0x14u;
-        const auto* writes = Find(changed, form);
-        const bool initial = m_initial.contains(id);
-        if (!initial && !writes)
+        const auto* writes = Find(changed.local, form);
+        const auto* read = Find(m_reads, id);
+        if (!read && !writes)
             continue;
         auto mask = SharedValues(row->record.player);
-        if (!initial)
+        if (!read)
             mask &= *writes;
         if (mask.none())
             continue;
-        if (auto values = m_pPort->ReadValues(source, mask))
+        const bool skipDefaults = read && *read == Read::First && !row->record.player;
+        if (auto values = m_pPort->ReadValues(source, mask, skipDefaults))
         {
-            m_initial.erase(id);
+            m_reads.erase(id);
             if (!values->empty())
                 m_session.Send(MessageFrom<RequestAttributes>({source.body, std::move(*values)}));
         }
         else
-            m_initial.insert(id);
+            m_reads.try_emplace(id, Read::Retry);
     }
 }
 
@@ -50,13 +54,14 @@ void Copies::ShowValues(std::span<const ActorLife> aPaired)
         const auto* row = Find(m_view.actors, id);
         if (!row || !row->binding || !row->ready)
             continue;
-        const auto& values = copy.installed == row->binding ? copy.pending : copy.all;
-        if (values.empty() || std::ranges::find(aPaired, row->binding->body) != aPaired.end())
+        if (copy.installed != row->binding)
+            copy.pending.set();
+        if (copy.pending.none() || std::ranges::find(aPaired, row->binding->body) != aPaired.end())
             continue;
-        if (m_pPort->WriteValues(PlaybackActor(*row->binding), values))
+        if (m_pPort->WriteValues(PlaybackActor(*row->binding), copy.all, copy.pending))
         {
             copy.installed = row->binding;
-            copy.pending.clear();
+            copy.pending.reset();
         }
     }
 }

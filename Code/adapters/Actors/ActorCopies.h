@@ -66,10 +66,12 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
     void FinishedLoading(uint32_t aHandle);
     [[nodiscard]] std::shared_ptr<std::atomic<bool>> ChangeSignal(const Actor* apActor) const;
-    void ValueChanged(const Actor* apActor, uint32_t aValue);
+    using SharedMask = const AttributeMask& (*)(bool);
+    void ValueChanged(const Actor* apActor, uint32_t aValue, SharedMask aShared);
     [[nodiscard]] ValueChanges ChangedValues() override;
-    [[nodiscard]] std::optional<Attributes> ReadValues(const ActorSource&, const AttributeMask&) override;
-    [[nodiscard]] bool WriteValues(const PlaybackActor&, const Attributes&) override;
+    [[nodiscard]] std::optional<Attributes> ReadValues(const ActorSource&, const AttributeMask&,
+                                                       bool aSkipDefaults) override;
+    [[nodiscard]] bool WriteValues(const PlaybackActor&, const Attributes&, const AttributeMask&) override;
 
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override;
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;

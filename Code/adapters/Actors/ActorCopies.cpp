@@ -94,24 +94,6 @@ uint16_t ActorCopies::Level(const Actor* apActor) const
     return body ? body->level : 0;
 }
 
-void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue)
-{
-    if (!apActor || aValue >= kAttributeCount)
-        return;
-    if (aValue < static_cast<uint32_t>(Vital::Health) || aValue > static_cast<uint32_t>(Vital::Stamina))
-    {
-        if (Mode(apActor) == ActorMode::Local)
-        {
-            const std::lock_guard lock(m_valueLock);
-            m_changedValues[apActor->formID].set(aValue);
-        }
-        return;
-    }
-    const auto jobs = m_jobs.Read();
-    if (const auto* body = jobs ? jobs->Find(apActor) : nullptr)
-        body->changed->store(true, std::memory_order_release);
-}
-
 std::shared_ptr<std::atomic<bool>> ActorCopies::ChangeSignal(const Actor* apActor) const
 {
     const auto jobs = m_jobs.Read();

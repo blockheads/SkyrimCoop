@@ -1,4 +1,8 @@
 #include <Forms/ActorValueInfo.h>
+#include <Forms/TESNPC.h>
+#include <RTTI.h>
+#include <ScopedSet.h>
+#include <Utils.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <cmath>
@@ -7,6 +11,36 @@
 namespace Coop::Native
 {
 static_assert(ActorValueInfo::kActorValueCount == kAttributeCount);
+static_assert(offsetof(TESActorBase, actorValueOwner) == 0xe8);
+
+namespace
+{
+using Modifier = ActorValueOwner::ForceMode;
+thread_local Actor* s_writing{};
+} // namespace
+
+void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue, SharedMask aShared)
+{
+    if (!apActor || aValue >= kAttributeCount)
+        return;
+    const auto jobs = m_jobs.Read();
+    const auto* body = jobs ? jobs->Find(apActor) : nullptr;
+    if (aValue >= static_cast<uint32_t>(Vital::Health) && aValue <= static_cast<uint32_t>(Vital::Stamina))
+    {
+        if (body)
+            body->changed->store(true, std::memory_order_release);
+        return;
+    }
+    const bool player = apActor->formID == 0x14;
+    if (apActor == s_writing || !aShared(body ? body->player : player).test(aValue) ||
+        m_chooseMode(jobs && jobs->guest, player, body != nullptr) == ActorMode::Hidden)
+        return;
+    const std::lock_guard lock(m_valueLock);
+    if (body)
+        m_changedValues.copies[body->key.body.actor].set(aValue);
+    else
+        m_changedValues.local[apActor->formID].set(aValue);
+}
 
 ValueChanges ActorCopies::ChangedValues()
 {
@@ -14,34 +48,54 @@ ValueChanges ActorCopies::ChangedValues()
     return std::exchange(m_changedValues, {});
 }
 
-std::optional<Attributes> ActorCopies::ReadValues(const ActorSource& aSource, const AttributeMask& aMask)
+std::optional<Attributes> ActorCopies::ReadValues(const ActorSource& aSource, const AttributeMask& aMask,
+                                                   bool aSkipDefaults)
 {
     const Reference ref(aSource);
     auto* actor = ref.Get();
     if (!actor)
         return {};
+    const auto* form = aSkipDefaults ? Cast<TESNPC>(actor->baseForm) : nullptr;
+    const auto& owner = EngineVirtual(actor->actorValueOwner);
     Attributes values;
-    for (uint32_t i = 0; i < kAttributeCount; ++i)
-        if (aMask.test(i))
-        {
-            const Attribute value{actor->GetActorPermanentValue(i), actor->GetActorValue(i)};
-            if (std::isfinite(value.permanent) && std::isfinite(value.current))
-                values.emplace(static_cast<uint8_t>(i), value);
-        }
+    for (uint32_t id = 0; id < kAttributeCount; ++id)
+    {
+        if (!aMask.test(id))
+            continue;
+        const Attribute value{owner.GetBaseValue(id), actor->GetActorValueModifier(Modifier::PERMANENT, id),
+                              actor->GetActorValueModifier(Modifier::TEMPORARY, id),
+                              actor->GetActorValueModifier(Modifier::DAMAGE, id)};
+        if (form && value == Attribute{EngineVirtual(form->actorValueOwner).GetValue(id)})
+            continue;
+        if (value.Finite())
+            values.emplace(static_cast<uint8_t>(id), value);
+    }
     return values;
 }
 
-bool ActorCopies::WriteValues(const PlaybackActor& aActor, const Attributes& aValues)
+bool ActorCopies::WriteValues(const PlaybackActor& aActor, const Attributes& aValues, const AttributeMask& aMask)
 {
     const auto ref = Resolve(aActor.Key());
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return false;
+    const ScopedSet scope(s_writing, actor);
+    auto& owner = EngineVirtual(actor->actorValueOwner);
     for (const auto& [id, value] : aValues)
     {
-        // ForceActorValue subtracts the copy's current total, including any local equipment.
-        actor->ForceActorValue(ActorValueOwner::ForceMode::PERMANENT, id, value.permanent);
-        actor->ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, id, value.current);
+        if (id >= aMask.size() || !aMask.test(id))
+            continue;
+        if (owner.GetBaseValue(id) != value.base)
+            owner.SetBaseValue(id, value.base);
+        // 38468 adds a delta to one modifier. A total would include the other two.
+        const auto set = [&](Modifier aMode, float aWanted) {
+            const float delta = aWanted - actor->GetActorValueModifier(aMode, id);
+            if (delta != 0 && std::isfinite(delta))
+                owner.ForceCurrent(aMode, id, delta);
+        };
+        set(Modifier::PERMANENT, value.permanent);
+        set(Modifier::TEMPORARY, value.temporary);
+        set(Modifier::DAMAGE, value.damage);
     }
     return true;
 }
