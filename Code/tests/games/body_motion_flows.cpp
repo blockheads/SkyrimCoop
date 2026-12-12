@@ -1,0 +1,201 @@
+#include <fake/BodyGames.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(BodyGames, "A guest push stays dynamic and a later push takes a moving pile",
+                 "[physics][mover][req:features/physics:R1]")
+{
+    auto& pushed = away.native.At();
+    pushed.touched = pushed.awake = true;
+    Frame(5);
+    REQUIRE(home.Track().writer == ben);
+    const auto firstPush = home.Track().latest.action;
+    away.native.Move(bucket, 16);
+    auto& other = away.native.At(saucer);
+    away.native.Move(saucer, 8);
+    other.contacts = {bucket};
+    other.sample.parts[0].linear.x = 4;
+    Frame(8);
+    REQUIRE(home.Track(saucer).writer == ben);
+    CHECK(home.native.Count(BodyWrite::Steer) > 0);
+    CHECK(home.native.At().sample.parts[0].position.x > 0);
+    CHECK(home.native.At().sample.parts[0].position.x <= 16);
+    home.native.At().touched = true;
+    home.native.Move(bucket, 19);
+    Frame(5);
+    CHECK(away.Track().writer == ana);
+    CHECK(away.Track().latest.action != firstPush);
+    CHECK(away.Track(saucer).writer == ben);
+    home.native.At(saucer).touched = true;
+    Frame(5);
+    CHECK(away.Track(saucer).writer == ana);
+}
+
+TEST_CASE_METHOD(BodyGames, "A missed blast, a quiet apex and a lost final sample still converge",
+                 "[physics][still][req:features/physics:E4][req:features/physics:R1]")
+{
+    away.native.Move(bucket, 72);
+    Frame(8);
+    CHECK(away.Track().resting);
+    CHECK(away.native.At().sample.parts[0].position.x == 0);
+    home.native.Move(bucket, 45);
+    Frame(8);
+    REQUIRE_FALSE(away.Track().resting);
+    Frame(16);
+    REQUIRE_FALSE(away.Track().resting);
+    dropMotion = true;
+    home.native.Move(bucket, 125);
+    Frame(22);
+    CHECK_FALSE(away.Track().resting);
+    Frame(20);
+    CHECK(lost > 0);
+    REQUIRE(away.Track().resting);
+    CHECK(away.Track().latest.parts.front().position.x == 125);
+    CHECK(away.native.At().sample.parts[0].position.x == 125);
+    const auto placements = away.native.Count(BodyWrite::Place);
+    Frame(50);
+    CHECK(away.native.Count(BodyWrite::Place) == placements);
+}
+
+TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait for a loaded model and a late arrival",
+                 "[physics][placed][traps][motion][load][req:features/physics:E9]")
+{
+    away.native.unloaded.insert(bucket);
+    home.native.At().changed = true;
+    home.native.At().sample.parts[0].position.x = 300;
+    const BodySetting setting{bucket.subject, 2, true};
+    home.native.scene.settings.push_back(setting);
+    Frame(6);
+    CHECK(away.native.applied.empty());
+    CHECK(away.native.Count(BodyWrite::Place) == 0);
+    away.native.unloaded.clear();
+    away.native.neighborMoving = true;
+    Frame(6);
+    CHECK(away.native.applied.at(bucket.subject) == setting);
+    CHECK(away.native.Count(BodyWrite::Place) == 1);
+    CHECK(away.native.At().awake);
+    away.native.neighborMoving = false;
+    Frame(3);
+    CHECK_FALSE(away.native.At().awake);
+    const auto save = host.SavePoint();
+    REQUIRE(save);
+    REQUIRE(save->settings.size() == 1);
+    CHECK(save->settings[0] == setting);
+    JoinObserver();
+    Frame(6);
+    CHECK(observer.native.applied.at(bucket.subject) == setting);
+    CHECK(observer.native.At().sample.parts[0].position.x == 300);
+    away.native.At().sample.parts[0].position.x = -26;
+    ++away.native.At().model;
+    Frame(37);
+    CHECK(away.native.Count(BodyWrite::Place) == 2);
+}
+
+TEST_CASE_METHOD(BodyGames, "A carrier can throw a sleeping item and a new pickup retires the stream",
+                 "[physics][held-knock-rest][req:features/physics:R1][req:features/physics:R2]")
+{
+    auto& hands = away.items;
+    REQUIRE(hands.TryGrab(bucket.subject));
+    away.native.At().held = true;
+    Frame(7);
+    REQUIRE(host.Items().Status()->objects.at(bucket.subject).grip);
+    home.native.At().touched = true;
+    Frame(6);
+    CHECK_FALSE(host.Physics().Current(bucket));
+    hands.positions[bucket.subject] = {bucket.subject, {}, 0, 16};
+    hands.held.reset();
+    away.native.At().held = false;
+    away.native.Move(bucket, 19);
+    Frame(6);
+    REQUIRE(home.Track().writer == ben);
+    away.native.Move(bucket, 91);
+    Frame(8);
+    CHECK(home.Track().latest.parts[0].position.x == 91);
+    REQUIRE(host.Items().PickUp(bucket.subject));
+    Frame(8);
+    CHECK(home.items.bag[plainMug] == 1);
+    CHECK_FALSE(host.Physics().Current(bucket));
+    CHECK_FALSE(away.game.Physics().Current(bucket));
+    away.native.At().touched = true;
+    Frame(8);
+    CHECK_FALSE(host.Physics().Current(bucket));
+}
+
+TEST_CASE_METHOD(BodyGames, "A corpse settles as one group and a guest drags it through a second fall",
+                 "[physics][corpse-rest][corpse-drag][req:features/physics:E11]")
+{
+    Fall(true);
+    REQUIRE(away.Track(fallen).writer == ana);
+    home.native.At(fallen).sample.parts.back().position.z = 47;
+    Frame(21);
+    REQUIRE_FALSE(away.Track(fallen).resting);
+    Frame(18);
+    REQUIRE(away.Track(fallen).resting);
+    CHECK(away.native.At(fallen).sample.parts[1].position.z == 47);
+    CHECK(away.native.Count(BodyWrite::PlaceAsleep) == 1);
+    away.native.At(fallen).held = true;
+    Frame(6);
+    REQUIRE(home.Track(fallen).dragger == second);
+    away.native.Move(fallen, 287);
+    Frame(38);
+    REQUIRE_FALSE(home.Track(fallen).resting);
+    REQUIRE(home.Track(fallen).writer == ben);
+    home.native.At(fallen).held = true;
+    Frame(4);
+    CHECK(home.native.releases == 1);
+    away.native.At(fallen).held = false;
+    Frame(6);
+    CHECK(home.Track(fallen).dragger == ActorLife{});
+    away.native.Move(fallen, 328);
+    Frame(39);
+    CHECK(home.Track(fallen).resting);
+    CHECK(home.Track(fallen).writer == ana);
+    CHECK(home.native.At(fallen).sample.parts.front().position.x == 328);
+    const auto* root = host.Movement().Current(guard.actor);
+    REQUIRE(root);
+    CHECK(root->resting);
+    CHECK(root->latest.place.x == 328);
+    observer.native.Add(fallen, 19, BodyPhase::Dead).awake = true;
+    JoinObserver();
+    Frame(7);
+    CHECK(observer.native.At(fallen).sample.parts == home.Track(fallen).latest.parts);
+}
+
+TEST_CASE_METHOD(BodyGames, "A knocked actor waits for its owner and keeps the ragdoll through the get-up",
+                 "[physics][rising][req:features/physics:E8]")
+{
+    Fall(false);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Down);
+    Frame(41);
+    REQUIRE(away.Track(fallen).latest.phase == BodyPhase::Down);
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Knock, &BodyCommand::knock) == 1);
+    CHECK(std::ranges::count(away.native.writes, KnockStep::Hold, &BodyCommand::knock) > 0);
+    home.native.At(fallen).sample.phase = BodyPhase::Rising;
+    Frame(5);
+    CHECK(away.native.At(fallen).sample.phase == BodyPhase::Rising);
+    home.native.Add(fallen, 150, BodyPhase::Standing);
+    away.native.Add(fallen, 150, BodyPhase::Standing);
+    Frame(6);
+    CHECK_FALSE(away.game.Physics().Current(fallen));
+    CHECK_FALSE(host.Physics().Current(fallen));
+}
+
+TEST_CASE_METHOD(BodyGames, "A silent or departed writer loses the drag at the last confirmed bones",
+                 "[physics][corpse-drag][req:features/physics:R1]")
+{
+    Fall(true);
+    away.native.At(fallen).held = true;
+    Frame(6);
+    away.native.Move(fallen, 344);
+    Frame(8);
+    REQUIRE(home.Track(fallen).writer == ben);
+    left = true;
+    if (GENERATE(false, true))
+        host.Leave(ben);
+    Frame(73);
+    CHECK(home.Track(fallen).dragger == ActorLife{});
+    CHECK(home.Track(fallen).resting);
+    CHECK(home.Track(fallen).latest.parts[1].position.x == 344);
+    CHECK(home.Track(fallen).writer == ana);
+}
