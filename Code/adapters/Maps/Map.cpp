@@ -3,7 +3,6 @@
 #include <Functions/Actor.h>
 #include <Functions/References.h>
 #include <PlayerCharacter.h>
-#include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <adapters/Maps/Map.h>
 
@@ -29,14 +28,12 @@ Discovery Flags(uint32_t aId, const MapMarkerData* apData)
 }
 } // namespace
 
-std::optional<MarkerEvent> Map::Change(const TESForm* apForm, uint32_t aFlags, const void* apCaller)
+std::optional<uint32_t> Map::Change(const TESForm* apForm, uint32_t aFlags)
 {
-    if (aFlags != TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY || !apForm ||
+    if (!(aFlags & TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY) || !apForm ||
         apForm->formType != FormType::Reference || apForm->formID == s_writing)
         return {};
-    static const auto* const update = VersionDbPtr<uint8_t>(40750).Get();
-    return MarkerEvent{apForm->formID, update && SkyrimRuntime::DiscoveryReturn &&
-                                           apCaller == update + SkyrimRuntime::DiscoveryReturn};
+    return apForm->formID;
 }
 
 std::optional<Discovery> Map::ReadMarker(uint32_t aReference) const

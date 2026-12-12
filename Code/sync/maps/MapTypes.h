@@ -6,12 +6,6 @@
 
 namespace Coop
 {
-struct MarkerEvent
-{
-    uint32_t reference{};
-    bool nearby{}; // The player actually walked into discovery range.
-};
-
 struct PartyMarker
 {
     ActorLife body;

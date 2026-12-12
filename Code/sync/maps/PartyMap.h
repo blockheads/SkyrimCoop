@@ -17,7 +17,7 @@ class PartyMap
     {
     }
     void Pick(std::optional<MapPoint> aPin);
-    void Changed(MarkerEvent aEvent);
+    void Changed(uint32_t aReference);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aMembers);
     void Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, const MotionState* apMotion);

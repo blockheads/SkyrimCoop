@@ -14,8 +14,7 @@ namespace Coop::Native
 class Map final : public MapPort
 {
   public:
-    [[nodiscard]] static std::optional<MarkerEvent> Change(const TESForm* apForm, uint32_t aFlags,
-                                                          const void* apCaller);
+    [[nodiscard]] static std::optional<uint32_t> Change(const TESForm* apForm, uint32_t aFlags);
     [[nodiscard]] std::optional<MapPoint> Pin() const override;
     [[nodiscard]] std::optional<Discovery> ReadMarker(uint32_t aReference) const override;
     [[nodiscard]] bool SetPin(const std::optional<MapPoint>& aPin) override;

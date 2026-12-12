@@ -13,10 +13,10 @@ void PartyMap::Pick(std::optional<MapPoint> aPin)
         m_pick = MapChange{{}, aPin};
 }
 
-void PartyMap::Changed(MarkerEvent aEvent)
+void PartyMap::Changed(uint32_t aReference)
 {
-    if (m_session.AcceptingInput() && ReadMapChange(m_host == m_session.Local(), aEvent))
-        m_read.insert(aEvent.reference);
+    if (m_session.AcceptingInput())
+        m_read.insert(aReference);
 }
 
 void PartyMap::OnNotice(GameLoop, const NotifyMessage& aNotice)
@@ -29,7 +29,7 @@ void PartyMap::BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aM
 {
     // Read the completed native edit before applying any incoming change to that same marker.
     for (const auto id : m_read)
-        if (const auto place = m_port->ReadMarker(id))
+        if (const auto place = m_port->ReadMarker(id); place && ReportDiscovery(m_host == m_session.Local(), *place))
             m_session.Send(MessageFrom<RequestMapChange>({aLocal, {*place, {}}}));
     m_read.clear();
     if (m_pick)

@@ -21,12 +21,12 @@ void Pick(TravelingGame& aGame, std::optional<MapPoint> aPin)
     input.Deliver(aGame.game, true);
 }
 
-void FindPlace(TravelingGame& aGame, Discovery aPlace, bool aNearby)
+void FindPlace(TravelingGame& aGame, Discovery aPlace)
 {
     aGame.map.places[aPlace.reference] = aPlace;
     GameInput input;
     input.playing = true;
-    input.markers.Post({aPlace.reference, aNearby});
+    input.markers.Post(aPlace.reference);
     input.Deliver(aGame.game, true);
 }
 } // namespace
@@ -66,7 +66,7 @@ TEST_CASE_METHOD(TravelGames, "A guest discovers a site and another guest can le
     for (auto* game : {&home, &away, &other})
         game->map.places[discovered.reference] = {discovered.reference, true, false};
     Pick(home, west);
-    FindPlace(away, discovered, true);
+    FindPlace(away, discovered);
     Frames(8);
     for (auto* game : {&home, &away, &other})
     {
@@ -92,26 +92,26 @@ TEST_CASE_METHOD(TravelGames, "Only the host can reveal a location without disco
     const Discovery grey{discovered.reference, true, false};
     for (auto* game : {&home, &away, &other})
         game->map.places[grey.reference] = {grey.reference, false, false};
-    FindPlace(away, discovered, false);
+    FindPlace(away, grey);
     Frames(6);
     CHECK_FALSE(home.map.places.at(grey.reference).visible);
-    FindPlace(home, grey, false);
+    FindPlace(home, grey);
     Frames(6);
     CHECK(away.map.places.at(grey.reference) == grey);
     CHECK(other.map.places.at(grey.reference) == grey);
-    FindPlace(home, discovered, true);
+    FindPlace(home, discovered);
     Frames(6);
     CHECK(other.map.places.at(grey.reference) == discovered);
-    FindPlace(home, grey, false);
+    FindPlace(home, grey);
     Frames(6);
     CHECK(other.map.places.at(grey.reference) == grey);
     // Irrelevant shared change bit, then a reference present only on the guest.
     const auto reads = home.map.reads;
-    host.Maps().Changed({1235, false});
+    host.Maps().Changed(1235);
     Frames(3);
     CHECK(home.map.reads == reads + 1);
     CHECK_FALSE(other.map.places.contains(1235));
-    FindPlace(away, {1234, true, true}, true);
+    FindPlace(away, {1234, true, true});
     Frames(6);
     CHECK_FALSE(home.map.places.contains(1234));
 }
@@ -124,7 +124,7 @@ TEST_CASE_METHOD(TravelGames, "A travel or exit boundary drops even previously p
     GameInput input;
     input.playing = true;
     input.pins.Post(west);
-    input.markers.Post({discovered.reference, true});
+    input.markers.Post(discovered.reference);
     input.replaced = true;
     input.Deliver(guest, true);
     input.replaced = false;
@@ -190,7 +190,7 @@ TEST_CASE("A late guest gets today's pin and discoveries, leaves and returns wit
     auto& host = home.game;
     REQUIRE(host.Join(ana, {first}));
     host.Actors().Report(Dressed(first));
-    FindPlace(home, discovered, true);
+    FindPlace(home, discovered);
     uint64_t tick{};
     for (int i = 0; i < 8; ++i)
         home.Frame(tick += 16);
@@ -266,7 +266,7 @@ TEST_CASE("A load withdraws both displays and starts from the loaded game's map"
     games.guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 51}}});
     games.guest.Actors().Report(Dressed(second));
     away.places[discovered.reference] = discovered;
-    games.guest.Maps().Changed({discovered.reference, true});
+    games.guest.Maps().Changed(discovered.reference);
     games.guest.Maps().Pick(east);
     games.Frame(12);
     REQUIRE(home.shown.contains(ben));

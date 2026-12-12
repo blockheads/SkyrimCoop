@@ -72,9 +72,13 @@ TEST_CASE("The host orders edits only from the current player, and alone can cha
     edit.change = {};
     CHECK(AdmitMapEdit(host, guest, facts, edit));
     edit.change.place = Discovery{0x14000, true, false};
+    CHECK_FALSE(ReportDiscovery(false, *edit.change.place));
+    CHECK(ReportDiscovery(true, *edit.change.place));
     CHECK_FALSE(AdmitMapEdit(host, guest, facts, edit));
     CHECK(AdmitMapEdit(guest, guest, facts, edit));
     edit.change.place->fastTravel = true;
+    CHECK(ReportDiscovery(false, *edit.change.place));
+    CHECK_FALSE(ReportDiscovery(false, {0x14000, false, true}));
     CHECK(AdmitMapEdit(host, guest, facts, edit));
     edit.change.pin = MapPoint{0x3c};
     CHECK_FALSE(AdmitMapEdit(host, guest, facts, edit));

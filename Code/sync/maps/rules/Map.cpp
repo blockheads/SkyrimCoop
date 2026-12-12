@@ -30,13 +30,15 @@ bool AdmitMapEdit(PlayerId aHost, PlayerId aSender, const ActorFacts& aActor, co
         return false;
     const auto& place = aEdit.change.place;
     // A host script can reveal a grey site or disable travel even while its player is down.
-    if (place && aHost == aSender)
-        return true;
-    return aActor.alive && (!place || (place->visible && place->fastTravel));
+    if (!place)
+        return aActor.alive;
+    const bool hosting = aHost == aSender;
+    return (hosting || aActor.alive) && ReportDiscovery(hosting, *place);
 }
 
-bool ReadMapChange(bool aHosting, MarkerEvent aEvent)
+bool ReportDiscovery(bool aHosting, Discovery aPlace)
 {
-    return Placed(aEvent.reference) && (aHosting || aEvent.nearby);
+    // Read the completed native flags. Full reveals from plugins or tmm 1 count like walking there.
+    return Placed(aPlace.reference) && (aHosting || (aPlace.visible && aPlace.fastTravel));
 }
 } // namespace Coop
