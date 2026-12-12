@@ -1,0 +1,229 @@
+#pragma once
+#include <Values/Identity.h>
+#include <array>
+#include <compare>
+#include <string>
+
+namespace Coop
+{
+// Matching installs share placed form numbers. A created number names only one host allocation.
+struct ObjectId
+{
+    uint32_t form{};
+    ActionId birth{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(form, birth);
+    }
+    auto operator<=>(const ObjectId&) const = default;
+};
+
+struct ObjectLock
+{
+    bool locked{};
+    uint8_t level{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(locked, level);
+    }
+    bool operator==(const ObjectLock&) const = default;
+};
+
+struct ObjectStatus
+{
+    bool disabled{};
+    bool deleted{};
+    bool destroyed{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(disabled, deleted, destroyed);
+    }
+    bool operator==(const ObjectStatus&) const = default;
+};
+
+struct ObjectPose
+{
+    uint32_t cell{};
+    std::array<float, 3> position{};
+    std::array<float, 3> rotation{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(cell, position, rotation);
+    }
+    bool operator==(const ObjectPose&) const = default;
+};
+
+struct ObjectMotion
+{
+    uint32_t type{};
+    bool activate{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(type, activate);
+    }
+    bool operator==(const ObjectMotion&) const = default;
+};
+
+enum ObjectField : uint32_t
+{
+    ObjectFlags = 1,
+    ObjectLocked = 2,
+    ObjectOpen = 4,
+    ObjectHarvest = 8,
+    ObjectHealth = 16,
+    ObjectMove = 32,
+    ObjectScale = 64,
+    ObjectOwner = 128,
+    ObjectPhysics = 256,
+    ObjectGraph = 512,
+    ObjectCreate = 1024,
+    CellAccess = 2048
+};
+
+struct PhysicalState
+{
+    ObjectStatus flags;
+    ObjectLock lock;
+    bool open{};
+    bool harvested{};
+    float health{-1.f};
+    ObjectPose pose;
+    uint16_t scale{100};
+    uint32_t owner{};
+    ObjectMotion motion;
+    uint16_t access{};
+    bool operator==(const PhysicalState&) const = default;
+};
+
+struct ObjectReport
+{
+    ObjectId id;
+    uint32_t base{};
+    ActionId used{};
+    uint32_t fields{};
+    PhysicalState state;
+    bool snap{};
+    std::string graph;
+
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, base, used, fields, snap);
+        if (fields & ObjectFlags)
+            a(state.flags);
+        if (fields & ObjectLocked)
+            a(state.lock);
+        if (fields & ObjectOpen)
+            a(state.open);
+        if (fields & ObjectHarvest)
+            a(state.harvested);
+        if (fields & ObjectHealth)
+            a(state.health);
+        if (fields & ObjectMove)
+            a(state.pose);
+        if (fields & ObjectScale)
+            a(state.scale);
+        if (fields & ObjectOwner)
+            a(state.owner);
+        if (fields & ObjectPhysics)
+            a(state.motion);
+        if (fields & CellAccess)
+            a(state.access);
+        if (fields & ObjectGraph)
+            a(graph);
+    }
+    bool operator==(const ObjectReport&) const = default;
+};
+
+enum class ObjectVerb : uint8_t
+{
+    Activate,
+    Unlock,
+    Lid,
+    Damage,
+    Harvested,
+    Refused,
+    Refresh
+};
+
+struct ObjectUse
+{
+    ActorLife player;
+    ObjectId id;
+    ObjectVerb verb{};
+    ActionId seen{};
+    uint32_t base{};
+    bool open{};
+    uint8_t level{};
+    float health{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(player, id, verb, seen, base, open, level, health);
+    }
+    bool operator==(const ObjectUse&) const = default;
+};
+
+struct HarvestGrant
+{
+    ObjectId id;
+    uint32_t base{};
+    ActorLife player;
+    ActionId action{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, base, player, action);
+    }
+    bool operator==(const HarvestGrant&) const = default;
+};
+
+struct ObjectClip
+{
+    ObjectId id;
+    std::string event;
+    PlayerId playedBy{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, event, playedBy);
+    }
+    bool operator==(const ObjectClip&) const = default;
+};
+
+struct TrapTouch
+{
+    ObjectId trap;
+    ActorLife target;
+    enum Kind : uint8_t
+    {
+        Start,
+        Stop,
+        Hit
+    };
+    Kind kind{};
+    std::array<float, 3> velocity{};
+    std::array<float, 3> position{};
+    uint32_t material{};
+    uint32_t motion{};
+    bool initial{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(trap, target, kind, velocity, position, material, motion, initial);
+    }
+    bool operator==(const TrapTouch&) const = default;
+};
+
+struct TrapBlow
+{
+    ObjectId trap;
+    ActorLife target;
+    float damage{};
+    float push{};
+    float stagger{};
+    std::array<float, 3> velocity{};
+    std::array<float, 3> position{};
+    uint32_t material{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(trap, target, damage, push, stagger, velocity, position, material);
+    }
+    bool operator==(const TrapBlow&) const = default;
+};
+} // namespace Coop

@@ -1,0 +1,20 @@
+#pragma once
+#include <Values/WorldObject.h>
+#include <Wire/Message.h>
+
+namespace Payloads
+{
+using Coop::HarvestGrant;
+using Coop::ObjectClip;
+using Coop::ObjectReport;
+using Coop::ObjectUse;
+using Coop::TrapBlow;
+using Coop::TrapTouch;
+} // namespace Payloads
+
+struct RequestObjectUse final : MessageOf<Payloads::ObjectUse, kRequestObjectUse> {};
+struct RequestTrapTouch final : MessageOf<Payloads::TrapTouch, kRequestTrapTouch> {};
+struct NotifyObjectState final : MessageOf<Payloads::ObjectReport, kNotifyObjectState> {};
+struct NotifyObjectClip final : MessageOf<Payloads::ObjectClip, kNotifyObjectClip> {};
+struct NotifyHarvest final : MessageOf<Payloads::HarvestGrant, kNotifyHarvest> {};
+struct NotifyTrapBlow final : MessageOf<Payloads::TrapBlow, kNotifyTrapBlow> {};

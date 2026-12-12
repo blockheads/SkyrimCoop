@@ -118,7 +118,9 @@
     X(RequestPlayerFall) \
     X(RequestBodyEdit) \
     X(RequestBodySample) \
-    X(RequestBodyRest)
+    X(RequestBodyRest) \
+    X(RequestObjectUse) \
+    X(RequestTrapTouch)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -248,7 +250,11 @@
     X(NotifyBodyTrack) \
     X(NotifyBodySample) \
     X(NotifyBodySetting) \
-    X(NotifyBodyRefused)
+    X(NotifyBodyRefused) \
+    X(NotifyObjectState) \
+    X(NotifyObjectClip) \
+    X(NotifyHarvest) \
+    X(NotifyTrapBlow)
 
 #define COOP_OPCODE(aName) k##aName,
 
