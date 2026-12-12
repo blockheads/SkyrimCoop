@@ -261,6 +261,13 @@ TEST_CASE("Frame times: percentiles over the last window, our update's share bes
     const auto cRecent = times.Last(300);
     CHECK(cRecent.Frames == 4);
     CHECK(cRecent.FrameP50 == 16.f);
+    CHECK(cRecent.TotalFrames == 11);
+    CHECK(cRecent.TotalStalls == 1);
+    times.Add(700, 100.f, 1.f);
+    const auto tail = times.Last(10);
+    CHECK(tail.FrameMax == 100.f);
+    CHECK(tail.TotalStalls == 1);
+    CHECK(tail.TotalFrames == 12);
 }
 
 TEST_CASE("Traffic: messages by name and way since a time, the most bytes first", "[diagnostics][perf]")

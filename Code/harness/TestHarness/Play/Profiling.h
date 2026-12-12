@@ -7,8 +7,7 @@
 namespace TestHarness::Profiling
 {
 #if COOP_PROFILER
-// Main loop, once per Poll. Perf reads the completed frame intervals without starting a capture.
-void Frame() noexcept;
+// The same completed intervals and application-message history as player reports.
 [[nodiscard]] nlohmann::json Perf(int64_t aWindowMs);
 
 // Sampler.cpp. Commands and shutdown run on the main thread, before the plugin unloads.

@@ -29,18 +29,21 @@ void FrameTimes::Add(int64_t aTimeMs, float aFrameMs, float aUpdateMs) noexcept
 {
     m_samples[m_next] = {aTimeMs, aFrameMs, aUpdateMs};
     m_next = (m_next + 1) % m_samples.size();
-    m_count = std::min(m_count + 1, m_samples.size());
+    ++m_total;
+    if (aFrameMs > 100.f) // Same threshold as the vanilla harness.
+        ++m_stalls;
 }
 
 FrameTimes::Summary FrameTimes::Last(int64_t aWindowMs) const
 {
     Summary summary;
-    if (!m_count)
+    if (!m_total)
         return summary;
     const int64_t cNewest = m_samples[(m_next + m_samples.size() - 1) % m_samples.size()].TimeMs;
     std::vector<float> frames, updates;
     int64_t oldest = cNewest;
-    for (size_t i = 0; i < m_count; ++i)
+    const auto count = std::min(m_total, m_samples.size());
+    for (size_t i = 0; i < count; ++i)
     {
         const Sample& cSample = m_samples[(m_next + m_samples.size() - 1 - i) % m_samples.size()];
         if (cNewest - cSample.TimeMs > aWindowMs)
@@ -51,6 +54,8 @@ FrameTimes::Summary FrameTimes::Last(int64_t aWindowMs) const
     }
     std::sort(frames.begin(), frames.end());
     std::sort(updates.begin(), updates.end());
+    summary.TotalFrames = m_total;
+    summary.TotalStalls = m_stalls;
     summary.Frames = frames.size();
     summary.Seconds = static_cast<double>(cNewest - oldest) / 1000.0;
     summary.FrameP50 = Percentile(frames, 0.50);

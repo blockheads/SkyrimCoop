@@ -655,9 +655,6 @@ void Configure(const std::filesystem::path& acPluginDirectory, void* (*apQueryIn
 
 void Poll()
 {
-#if COOP_PROFILER
-    Profiling::Frame();
-#endif
     if (!s_frames++)
         s_firstFrame = Clock::now();
     if (Coop::Runtime::Ready())
