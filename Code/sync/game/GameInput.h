@@ -3,6 +3,7 @@
 #include <atomic>
 #include <core/Posted.h>
 #include <holders/HolderTypes.h>
+#include <dialogue/DialogueCallbacks.h>
 #include <memory>
 #include <time/TimeTypes.h>
 
@@ -12,7 +13,7 @@ class Game;
 class RideInputs;
 class TravelGate;
 // A callback holds an inbox for one world, never a Game or an engine reference.
-struct GameInput
+struct GameInput final : DialogueCallbacks
 {
     Posted<SubjectId> pickups;
     Posted<SubjectId> appeared;
@@ -26,11 +27,25 @@ struct GameInput
     // Load notifications reach this inbox during transfer. Local actions require an installed seat.
     std::atomic<bool> replaced;
     std::atomic<bool> playing;
-    [[nodiscard]] bool CanAct() const noexcept
+    [[nodiscard]] bool CanAct() const noexcept override
     {
         return playing && !replaced;
     }
 
+    void Vote(DialogueVote aVote) override
+    {
+        if (CanAct())
+            votes.Post(aVote);
+    }
+    void Speech(NpcSpeech aSpeech) override
+    {
+        if (CanAct())
+            speech.Post(std::move(aSpeech));
+    }
     void Deliver(Game& aGame, bool aReady);
+
+  private:
+    Posted<DialogueVote> votes;
+    Posted<NpcSpeech> speech;
 };
 } // namespace Coop

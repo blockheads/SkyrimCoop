@@ -8,6 +8,15 @@
 
 namespace Coop
 {
+void HostInventory::InterruptOffers(GameLoop)
+{
+    for (auto& [key, listing] : m_stock)
+    {
+        listing.quotes.clear();
+        ++listing.revision;
+    }
+}
+
 void HostInventory::Restock(OfferKey aKey, int32_t aCount, int32_t aTill)
 {
     auto& listing = m_stock[aKey];

@@ -26,6 +26,11 @@ class Inventory
     void ReadersFinished();
 
     void LetGo(const Pose& aRest);
+    void CloseOffers(GameLoop)
+    {
+        m_view.offers.clear();
+        m_dirty = true;
+    }
     void TradeAt(const Stock& aOffer, Side aSide);
     void Applied(const Amount& aAmount);
     void TakeAlias(SubjectId aSource, SubjectId aStack);

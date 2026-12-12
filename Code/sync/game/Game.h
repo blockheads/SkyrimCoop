@@ -10,6 +10,8 @@
 #include <death/HostDeaths.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
+#include <dialogue/Dialogue.h>
+#include <dialogue/HostDialogue.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <join/Visits.h>
@@ -44,6 +46,7 @@ struct GamePorts
     CombatPort* combat{};
     TravelPort* travel{};
     TravelCompanions* companions{};
+    DialoguePort* dialogue{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -65,6 +68,11 @@ class Game
     {
         return m_live->combat.InCombat(m_live->copies.View(loop), aPlayer);
     }
+    [[nodiscard]] Dialogue& Conversations()
+    {
+        return m_live->dialogue;
+    }
+    void Spoken(NpcSpeech aSpeech);
     [[nodiscard]] Motion& Movement()
     {
         return m_live->motion;
@@ -204,7 +212,7 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession)
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession)
         {
         }
         Session& session;
@@ -222,6 +230,7 @@ class Game
         HostTime time;
         HostCombat combat;
         HostTravel travel;
+        HostDialogue dialogue;
         void EndLife(ActorLife aBody, const Fatality* apCredit);
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
@@ -245,6 +254,7 @@ class Game
              std::optional<uint32_t> aDifficulty = {});
         [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
         [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
+        void Talk(DialoguePort* apPort);
         void CaptureMotion(uint64_t aNow);
         void RideNotice(const NotifyMessage& aNotice);
         [[nodiscard]] bool Settled() const;
@@ -263,6 +273,7 @@ class Game
         Coop::Holders holders;
         Combat combat;
         Travel travel;
+        Dialogue dialogue;
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);

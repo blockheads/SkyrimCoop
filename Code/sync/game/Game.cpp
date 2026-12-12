@@ -1,4 +1,5 @@
 #include <Messages/ArrivalMessages.h>
+#include <Messages/ConversationMessages.h>
 #include <Wire/Message.h>
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
@@ -19,7 +20,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), travel(session, aPorts.travel)
+      combat(session, aPorts.combat), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders).tools.RestoreDifficulty(loop, aDifficulty);
@@ -34,6 +35,7 @@ void Game::Live::EndActivities(bool aReplaced)
 {
     session.SetPlaying(false);
     combat.Shutdown(loop);
+    dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
     mounts.Shutdown(loop, aReplaced);
 }
@@ -73,6 +75,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
+    dialogue.Present(loop, aPlayer);
 }
 
 bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
@@ -229,6 +232,9 @@ void Game::Notice(const NotifyMessage& aNotice)
         return m_load.Receive(m_live->session, *status);
     if (const auto* piece = MessageAs<NotifySaveChunk>(aNotice))
         return m_load.Receive(m_live->session, *piece);
+    if (const auto* update = MessageAs<NotifyConversation>(aNotice); update && update->interrupt)
+        m_live->inventory.CloseOffers(loop);
+    m_live->dialogue.OnNotice(loop, aNotice);
     m_live->tools.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
@@ -334,6 +340,7 @@ void Game::BetweenFrames()
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->animation.BetweenFrames(loop, paired);
+        m_live->Talk(m_ports.dialogue);
         if (m_live->host)
             CaptureSave(*m_live->host);
     }

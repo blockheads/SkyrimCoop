@@ -23,6 +23,7 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/CrimeMessages.h>
 #include <Messages/DeathMessages.h>
+#include <Messages/ConversationMessages.h>
 #include <Messages/DialogueMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>

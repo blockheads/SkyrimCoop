@@ -16,6 +16,10 @@ class HostTools
     {
     }
     void Command(GameLoop, PlayerId aPlayer, std::string_view aCommand);
+    [[nodiscard]] const PartyProfiles& Members() const
+    {
+        return m_members;
+    }
     void Enter(GameLoop, PlayerId aPlayer);
     void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, const std::optional<CharacterSheet>& aSheet,
               const ActorRecord* apActor, bool aDirect);

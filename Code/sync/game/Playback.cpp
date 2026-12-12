@@ -1,5 +1,6 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/CharacterSheetMessages.h>
+#include <Messages/ConversationMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/FightMessages.h>
 #include <Messages/HolderMessages.h>
@@ -33,6 +34,12 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return Reply(aSender, *reply);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet);
+    if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))
+    {
+        if (dialogue.Request(loop, aSender, *vote, Facts(vote->speaker.actor)))
+            inventory.InterruptOffers(loop);
+        return;
+    }
     if (const auto* trip = MessageAs<PartyTravelRequest>(aRequest))
         return OnTravel(aSender, *trip, aNow);
     if (const auto* holder = MessageAs<RequestHolder>(aRequest))

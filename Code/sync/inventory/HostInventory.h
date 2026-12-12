@@ -19,6 +19,7 @@ class HostInventory
     explicit HostInventory(Session& aSession) : m_out(aSession), m_host(aSession.Local())
     {
     }
+    void InterruptOffers(GameLoop);
     void Restock(OfferKey aKey, int32_t aCount, int32_t aTill);
     void Quote(PlayerId aPlayer, OfferKey aKey, Prices aPrices);
     [[nodiscard]] int64_t QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;

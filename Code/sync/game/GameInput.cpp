@@ -14,6 +14,12 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         if (travel.load() != gate)
             travel.store(gate);
     }
+    for (const auto& vote : votes.Drain())
+        if (aReady && CanAct())
+            aGame.Conversations().Vote(vote);
+    for (auto& part : speech.Drain())
+        if (aReady && CanAct())
+            aGame.Spoken(std::move(part));
     for (const auto object : appeared.Drain())
     {
         aGame.Items().Appeared(aGame.World(), object);
