@@ -124,6 +124,16 @@ ChatCommand ParseCommand(std::string_view aText)
             return {ChatAction::Notify, "Use /leave without a name."};
         return {ChatAction::Leave};
     }
+    if (SameChatWord(verb, "bug"))
+    {
+        if (args.empty())
+            return {ChatAction::Notify, "Use /bug followed by a description."};
+        return {ChatAction::Report, std::string(args)};
+    }
+    if (SameChatWord(verb, "export"))
+        return args.empty() ? ChatCommand{ChatAction::Export} : ChatCommand{ChatAction::Notify, "Use /export."};
+    if (SameChatWord(verb, "perf"))
+        return args.empty() ? ChatCommand{ChatAction::Performance} : ChatCommand{ChatAction::Notify, "Use /perf."};
     if (SameChatWord(verb, "settime"))
     {
         uint32_t hours{}, minutes{};
@@ -176,6 +186,8 @@ ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std
                           bool aChatOnly)
 {
     auto command = ParseCommand(aText);
+    if (command.action == ChatAction::Report && !aPlaying)
+        return {ChatAction::Notify, "Join the world before reporting a party problem."};
     if (aChatOnly)
     {
         switch (command.action)
@@ -204,6 +216,11 @@ ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std
                       command.action == ChatAction::SetTime || command.action == ChatAction::SetWeather))
         return {ChatAction::Notify, "Wait until you have joined before sending chat."};
     return command;
+}
+
+bool ValidReport(std::string_view aText)
+{
+    return !Trim(aText).empty() && aText == ChatText(aText);
 }
 
 std::optional<PartySpeech> DecideSpeech(PlayerId aSender, bool aMember, std::string_view aText)

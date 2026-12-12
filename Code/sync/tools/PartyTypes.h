@@ -40,7 +40,18 @@ enum class ChatAction : uint8_t
     SetWeather,
     Gather,
     Developer,
+    Report,
+    Export,
+    Performance,
     Leash
+};
+
+struct ReportJob
+{
+    WorldId world{};
+    std::string player;
+    bool host{};
+    std::optional<ReportNotice> part; // An export only needs this game's player name.
 };
 
 struct ChatCommand

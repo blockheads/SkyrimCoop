@@ -32,6 +32,7 @@ class PartyTools
         return m_members;
     }
     [[nodiscard]] std::vector<ChatLine> DrainChat();
+    [[nodiscard]] std::vector<ReportJob> DrainReports();
 
     void OnNotice(GameLoop, const NotifyMessage& aMessage);
     void RunCommands(GameLoop, DeveloperPort* apPort, const CopyView& aView);
@@ -43,6 +44,7 @@ class PartyTools
         ActorLife at;
     };
     std::vector<PendingCommand> m_commands;
+    std::vector<ReportJob> m_reports;
     void Change(const MemberChange& aChange, const PartyProfile* apKiller = nullptr);
     void Add(ChatLine aLine);
     Session& m_session;

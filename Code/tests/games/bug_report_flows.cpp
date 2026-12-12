@@ -1,39 +1,44 @@
-// A player's /bug (docs/design/bug-reports.md): every game writes its part under the host's one id.
-#include "FakeBugReports.h"
-#include "Fixtures.h"
+#include <fake/ActorGames.h>
 
-#include <tools/BugReportService.h>
+using namespace Coop;
+using namespace Coop::Tests;
 
-SCENARIO("A guest's /bug: every game writes its part under one id", "[bug_report]")
+TEST_CASE_METHOD(Party, "A guest's /bug: every game writes its part under one id", "[bug_report][infrastructure]")
 {
-    Party party;
-    World& host = party.Host();
-    World& guest = party.Guest();
-    auto& hostParts = host.ctx().at<FakeBugReports&>().Parts;
-    auto& guestParts = guest.ctx().at<FakeBugReports&>().Parts;
+    guest.Actors().Report(Dressed(second));
+    REQUIRE(guest.Tools().Submit("/bug the bandit froze").action == ChatAction::Ignore);
+    Settle();
+    const auto here = host.Tools().DrainReports();
+    const auto there = guest.Tools().DrainReports();
+    REQUIRE(here.size() == 1);
+    REQUIRE(there.size() == 1);
+    REQUIRE(here.front().part);
+    CHECK(here.front().part == there.front().part);
+    CHECK(here.front().part->number != ActionId{});
+    CHECK(here.front().part->text == "the bandit froze");
+    CHECK(here.front().part->by == "Ria");
+    CHECK(here.front().host);
+    CHECK_FALSE(there.front().host);
+    CHECK(host.Tools().DrainReports().empty());
 
-    party.As(guest, [&] { guest.ctx().at<BugReportService>().Report("the bandit froze"); });
-    party.Until([&] { return !hostParts.empty() && !guestParts.empty(); }, "both games write their part");
-
-    REQUIRE(hostParts.size() == 1);
-    REQUIRE(guestParts.size() == 1);
-    CHECK(hostParts[0].Id == guestParts[0].Id);
-    CHECK(hostParts[0].Text == "the bandit froze");
-    CHECK(guestParts[0].Text == "the bandit froze");
-    CHECK(hostParts[0].By == guestParts[0].By);
-    THEN("the host's part is the one with the save")
-    {
-        CHECK(hostParts[0].Host);
-        CHECK_FALSE(guestParts[0].Host);
-    }
+    CHECK(host.Tools().Submit("/bug another report").action == ChatAction::Ignore);
+    Settle();
+    CHECK(host.Tools().DrainReports().empty());
+    CHECK(guest.Tools().DrainReports().empty());
+    CHECK(guest.Tools().DrainChat().empty());
 }
 
-SCENARIO("/export: this game's files, named after its player, and a line saying where", "[bug_report]")
+TEST_CASE_METHOD(Party, "/export: this game's files, named after its player, and a line saying where",
+                 "[bug_report][infrastructure]")
 {
-    Party party;
-    World& guest = party.Guest();
-
-    party.As(guest, [&] { guest.ctx().at<BugReportService>().Export(); });
-    party.Until([&] { return !guest.ctx().at<FakeBugReports&>().Exports.empty(); }, "the guest exports");
-    CHECK(guest.ctx().at<FakeBugReports&>().Exports.size() == 1);
+    guest.Actors().Report(Dressed(second));
+    Settle();
+    CHECK(guest.Tools().Submit("/export").action == ChatAction::Ignore);
+    Settle();
+    const auto work = guest.Tools().DrainReports();
+    REQUIRE(work.size() == 1);
+    CHECK_FALSE(work.front().part);
+    CHECK(work.front().player == "Ria");
+    CHECK(host.Tools().DrainReports().empty());
+    CHECK(guest.Tools().DrainReports().empty());
 }

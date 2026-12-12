@@ -91,7 +91,7 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
             holders.Request(loop, aSender, *holder);
         return;
     }
-    if (tools.OnRequest(loop, aSender, aRequest) || time.OnRequest(loop, aSender, aRequest) ||
+    if (tools.OnRequest(loop, aSender, aRequest, aNow) || time.OnRequest(loop, aSender, aRequest) ||
         physics.OnRequest(aSender, aRequest, aNow) || OnPair(aSender, aRequest))
         return;
     if (const auto* weather = MessageAs<RequestSpellWeather>(aRequest))

@@ -20,6 +20,10 @@ ChatCommand PartyTools::Submit(std::string_view aText)
                                  m_session.ChatOnly() || (local && !local->alive));
     if (command.action == ChatAction::Say)
         m_session.Send(MessageFrom<RequestChatLine>({command.text}));
+    else if (command.action == ChatAction::Report)
+        m_session.Send(MessageFrom<BugReportRequest>({command.text}));
+    else if (command.action == ChatAction::Export)
+        m_reports.push_back({m_session.World(), Name(m_session.Local()), m_session.Local() == m_host});
     else if (command.action == ChatAction::Developer)
     {
         if (local)
@@ -84,8 +88,19 @@ void PartyTools::Change(const MemberChange& aChange, const PartyProfile* apKille
         m_members.erase(aChange.player);
 }
 
+std::vector<ReportJob> PartyTools::DrainReports()
+{
+    return std::exchange(m_reports, {});
+}
+
 void PartyTools::OnNotice(GameLoop, const NotifyMessage& aMessage)
 {
+    if (const auto* report = MessageAs<NotifyBugReport>(aMessage))
+    {
+        if (report->number != ActionId{} && ValidReport(report->text) && ValidReport(report->by))
+            m_reports.push_back({m_session.World(), Name(m_session.Local()), m_session.Local() == m_host, *report});
+        return;
+    }
     if (const auto* debug = MessageAs<NotifyDevCommand>(aMessage))
     {
         if (const auto command = Dev::Parse(debug->line).run;

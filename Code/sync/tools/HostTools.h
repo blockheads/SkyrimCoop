@@ -31,7 +31,7 @@ class HostTools
     void Life(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive);
     void Sheet(GameLoop, PlayerId aPlayer, const CharacterSheet& aSheet, bool aAlive);
     void Observe(GameLoop, const ActorRecord& aActor);
-    [[nodiscard]] bool OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage);
+    [[nodiscard]] bool OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, uint64_t aNow);
     void RestoreDifficulty(GameLoop, std::optional<uint32_t> aDifficulty);
     [[nodiscard]] std::optional<uint32_t> Difficulty() const
     {
@@ -44,6 +44,7 @@ class HostTools
     PlayerId m_host;
     PartyProfiles m_members;
     std::set<PlayerId> m_entering;
+    uint64_t m_nextReport{};
     std::optional<uint32_t> m_difficulty;
 };
 } // namespace Coop

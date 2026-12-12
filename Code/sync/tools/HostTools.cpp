@@ -1,9 +1,9 @@
 #include <Messages/PartyToolsMessages.h>
 #include <Messages/ToolMessages.h>
-#include <tools/rules/Developer.h>
 #include <core/Lookup.h>
 #include <tools/HostTools.h>
 #include <tools/rules/Chat.h>
+#include <tools/rules/Developer.h>
 #include <tools/rules/Difficulty.h>
 #include <tools/rules/Roster.h>
 #include <utility>
@@ -110,8 +110,23 @@ void HostTools::RestoreDifficulty(GameLoop, std::optional<uint32_t> aDifficulty)
     m_difficulty = aDifficulty;
 }
 
-bool HostTools::OnRequest(GameLoop aLoop, PlayerId aSender, const RequestMessage& aMessage)
+bool HostTools::OnRequest(GameLoop aLoop, PlayerId aSender, const RequestMessage& aMessage, uint64_t aNow)
 {
+    if (const auto* report = MessageAs<BugReportRequest>(aMessage))
+    {
+        const auto* member = Find(m_members, aSender);
+        if (!member || m_entering.contains(aSender) || !ValidReport(report->text))
+            return true;
+        // A shared request can copy a whole save. Coalesce bursts before they reach disk.
+        if (aNow < m_nextReport)
+            Refuse(aLoop, aSender, "A party report just started. Try again in a moment.");
+        else
+        {
+            m_nextReport = aNow + 5000;
+            m_out.Broadcast(MessageFrom<NotifyBugReport>({m_out.NewAction(), member->name, report->text, aNow}));
+        }
+        return true;
+    }
     if (const auto* request = MessageAs<DevCommandRequest>(aMessage))
     {
         const auto* member = Find(m_members, aSender);

@@ -18,6 +18,19 @@ struct ChatSubmission
     bool operator==(const ChatSubmission&) const = default;
 };
 
+// Only the host assigns a report number and speaker. The receiving game chooses its own files.
+struct ReportNotice
+{
+    ActionId number{};
+    std::string by, text;
+    uint64_t tick{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(number, Wire::Blob(by, kChatMaxLength), Wire::Blob(text, kChatMaxLength), tick);
+    }
+    bool operator==(const ReportNotice&) const = default;
+};
+
 struct PartySpeech
 {
     PlayerId speaker{}; // Zero is reserved for a private notice from the host.
