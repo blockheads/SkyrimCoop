@@ -1,0 +1,38 @@
+#pragma once
+#include <Functions/Interface.h>
+#include <Functions/References.h>
+
+struct SetMotionTypeFunctor;
+struct TESTrapHitEvent;
+struct TrapData;
+
+namespace Hooks
+{
+struct ObjectCallbacks
+{
+    bool (*activate)(TESObjectREFR*, TESObjectREFR*, uint8_t, TESBoundObject*, int32_t, char, Engine::SignatureOf<19796>*);
+    void (*pick)(void*, Engine::SignatureOf<51968>*);
+    void (*lock)(TESObjectREFR*);
+    void (*open)(TESObjectREFR*, bool);
+    void (*snap)(TESObjectREFR*, NiControllerSequence*);
+    void (*animation)(TESObjectREFR*, BSFixedString*);
+    bool (*held)(const void*);
+    void (*damage)(TESObjectREFR*, float, bool, Engine::SignatureOf<19526>*);
+    void (*repair)(TESObjectREFR*);
+    bool (*contact)(const TESTrapHitEvent*);
+    bool (*hit)(Actor*, const TrapData&);
+};
+
+void SetObjectCallbacks(ObjectCallbacks aCallbacks);
+
+struct ReferenceCallbacks
+{
+    void (*changed)(const TESForm*, uint32_t);
+    void (*removed)(uint32_t, uint32_t);
+    void (*moved)(TESObjectREFR*);
+    void (*created)(uint32_t);
+    void (*motion)(const SetMotionTypeFunctor*);
+};
+
+void SetReferenceCallbacks(ReferenceCallbacks aCallbacks);
+} // namespace Hooks
