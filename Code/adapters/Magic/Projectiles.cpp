@@ -8,7 +8,9 @@
 #include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Actors/Reference.h>
+#if COOP_TEST_HARNESS
 #include <adapters/Diagnostics/Outcomes.h>
+#endif
 #include <adapters/Magic/ScriptCast.h>
 #include <adapters/Magic/Spells.h>
 #include <cmath>
@@ -129,8 +131,10 @@ BSPointerHandle<Projectile>* Spells::Fire(BSPointerHandle<Projectile>* apResult,
     auto* result = apReal(apResult, d);
     if (Power(result, shot.power, false))
     {
-        if (const auto* observer = g_outcomes.load(std::memory_order_relaxed))
-            observer->projectile(shot.projectile, false);
+#if COOP_TEST_HARNESS
+        if (const auto* observe = g_outcomeObserver.load())
+            observe->projectile(shot.projectile, false);
+#endif
         if (m_canAct())
             view->input->Post(shot);
     }
@@ -190,8 +194,10 @@ SpellResult Spells::Launch(const SpellFlight& s)
     ENGINE_FUNCTION(launch, 44108);
     if (!Power(launch(&result, d), d.fPower, true))
         return SpellResult::Refused;
-    if (const auto* observer = g_outcomes.load(std::memory_order_relaxed))
-        observer->projectile(s.projectile, true);
+#if COOP_TEST_HARNESS
+    if (const auto* observe = g_outcomeObserver.load())
+        observe->projectile(s.projectile, true);
+#endif
     return SpellResult::Applied;
 }
 } // namespace Coop::Native

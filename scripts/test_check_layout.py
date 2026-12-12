@@ -72,6 +72,14 @@ class HarnessGates(unittest.TestCase):
         self.assertEqual(code, 0, report)
         self.assertIn("3  production harness gates", report)
 
+    def test_observation_slots_do_not_leak_into_the_player_build(self):
+        slot = "extern std::atomic<const OutcomeObserver*> g_outcomeObserver;\n"
+        self.assertEqual(strict({"adapters/Diagnostics/Outcomes.h": slot})[0], 0)
+        for line in ("auto* trace = g_outcomeObserver.load();", "Native::g_outcomeObserver.store(nullptr);",
+                     "auto& renamed = g_unlistedObserver;"):
+            with self.subTest(line=line):
+                self.assertEqual(strict({"adapters/Combat/Hits.cpp": line})[0], 1)
+
     def test_no_second_path_or_state_in_production(self):
         for statement in ("return apReal();", "apReal(); observe->leave(s_replaying);", "thread_local int seen;",
                           "if (observe->leave(s_replaying)) return;", "observe->leave(++tick);",

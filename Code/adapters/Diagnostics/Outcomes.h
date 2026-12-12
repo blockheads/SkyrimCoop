@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <copy/CopyTypes.h>
 #include <cstdint>
 
 namespace Coop::Native
@@ -10,9 +11,9 @@ struct OutcomeObserver
 {
     void (*strike)(float aDamage) noexcept;
     void (*projectile)(uint32_t aForm, bool aReplay) noexcept;
-    void (*refusedCombat)() noexcept;
+    void (*combat)(ActorMode aMode) noexcept;
     void (*voice)(uint32_t aSpeaker, const char* apFile, bool aReplay) noexcept;
 };
 
-inline std::atomic<const OutcomeObserver*> g_outcomes{};
+extern std::atomic<const OutcomeObserver*> g_outcomeObserver;
 } // namespace Coop::Native

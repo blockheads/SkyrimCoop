@@ -228,8 +228,12 @@ def hook_sites(text, constants):
 
 
 # Count every conditional in production, including observer imports. Lower the ceiling when a gate goes away.
-HARNESS_LIMIT = 39
+HARNESS_LIMIT = 48
 HARNESS_OBSERVERS = {
+    "adapters/Combat/Hits.cpp": ("adapters/Diagnostics/Outcomes.h", "g_outcomeObserver"),
+    "adapters/Dialogue/Speech.cpp": ("adapters/Diagnostics/Outcomes.h", "g_outcomeObserver"),
+    "adapters/Magic/Projectiles.cpp": ("adapters/Diagnostics/Outcomes.h", "g_outcomeObserver"),
+    "plugin/Play/Runtime.cpp": ("adapters/Diagnostics/Outcomes.h", "Native::g_outcomeObserver"),
     "adapters/Animation/ActorAnimation.cpp": ("adapters/Animation/GraphObserver.h", "g_graphObserver"),
     "adapters/Animation/GraphPlayback.cpp": ("adapters/Animation/GraphObserver.h", "g_graphObserver"),
     "adapters/Interface/Presentation.cpp": ("adapters/Interface/WindowObserver.h", "g_windowObserver"),
@@ -274,10 +278,13 @@ def allowed_gate(source, body):
     return call is not None and call[1] == slot
 
 
+OBSERVER_ACCESS = re.compile(r"\bg_\w+Observer\b")
+
+
 def harness_gates(source, text):
     """Yield the source line and verdict for every production use, including unsupported preprocessor forms."""
     watched = ("COOP_TEST_HARNESS", "TraceDetours.h", "Install<Trace::")
-    if not any(token in text for token in watched):
+    if not any(token in text for token in watched) and not OBSERVER_ACCESS.search(text):
         return
     clean = re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: "\n" * m[0].count("\n"), text, flags=re.S)
     start, body = None, []
@@ -292,6 +299,10 @@ def harness_gates(source, text):
         elif line == "#if COOP_TEST_HARNESS":
             start, body = number, []
         elif any(token in line for token in watched):
+            yield number, False
+        # TraceDetours.h contains only harness detours. Its imports and installations are checked above.
+        elif (source != "hooks/Intercepts/TraceDetours.h" and OBSERVER_ACCESS.search(line)
+              and not line.startswith("extern std::atomic<")):
             yield number, False
     if start is not None:
         yield start, False

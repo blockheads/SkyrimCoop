@@ -37,7 +37,9 @@
 #include <adapters/Crime/Justice.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
+#if COOP_TEST_HARNESS
 #include <adapters/Diagnostics/Outcomes.h>
+#endif
 #include <adapters/Followers/Companions.h>
 #include <adapters/HeadTracking/Heads.h>
 #include <adapters/Holders/Containers.h>
@@ -366,11 +368,10 @@ void ConnectCombat()
 bool SuppressCombat(const Actor* apActor)
 {
     const auto mode = s_actors.Mode(apActor);
-    if (mode == ActorMode::Copy)
-    {
-        if (const auto* observer = Native::g_outcomes.load(std::memory_order_relaxed))
-            observer->refusedCombat();
-    }
+#if COOP_TEST_HARNESS
+    if (const auto* observe = Native::g_outcomeObserver.load())
+        observe->combat(mode);
+#endif
     return mode != ActorMode::Local;
 }
 

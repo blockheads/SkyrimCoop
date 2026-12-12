@@ -11,7 +11,9 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Combat/Fighting.h>
+#if COOP_TEST_HARNESS
 #include <adapters/Diagnostics/Outcomes.h>
+#endif
 #include <cmath>
 
 namespace Coop::Native
@@ -23,8 +25,10 @@ thread_local Actor* s_valueTarget{};
 void Relay(CombatCallbacks& aInput, const Strike& aHit)
 {
     aInput.Landed(aHit);
-    if (const auto* observer = g_outcomes.load(std::memory_order_relaxed); observer && aHit.damage > 0)
-        observer->strike(aHit.damage);
+#if COOP_TEST_HARNESS
+    if (const auto* observe = g_outcomeObserver.load())
+        observe->strike(aHit.damage);
+#endif
 }
 
 // ProcessHit can queue itself. Only the invocation producing contact, damage

@@ -79,8 +79,10 @@ void ProjectileFired(uint32_t aForm, bool aReplay) noexcept
     (aReplay ? s_outcomes.replay : s_outcomes.storm).Add(1);
 }
 
-void RefusedCombat() noexcept
+void Combat(Coop::ActorMode aMode) noexcept
 {
+    if (aMode != Coop::ActorMode::Copy)
+        return;
     const std::lock_guard guard(s_lock);
     s_outcomes.refused.Add(1);
 }
@@ -97,6 +99,8 @@ uint64_t s_nextVoice{};
 
 void Heard(uint32_t aSpeaker, const char* apFile, bool aReplay) noexcept
 {
+    if (!*apFile)
+        return;
     const std::lock_guard guard(s_lock);
     auto& row = s_voices[s_nextVoice++ % s_voices.size()];
     row.speaker = aSpeaker;
@@ -143,7 +147,7 @@ Json Flush(const Json& aRequest)
     return {{"ok", true}, {"next_voice", next}, {"voices", std::move(voices)}};
 }
 
-constexpr Coop::Native::OutcomeObserver kObserver{&Strike, &ProjectileFired, &RefusedCombat, &Heard};
+constexpr Coop::Native::OutcomeObserver kObserver{&Strike, &ProjectileFired, &Combat, &Heard};
 
 // The session sends from the frame thread. No allocation or string lookup per packet.
 std::array<Counter, kRequestOpcodeMax> s_requests{};
@@ -298,7 +302,7 @@ Json Report(const Json& aRequest)
 void ObserveSession(SessionLookup aLookup)
 {
     s_lookup = aLookup;
-    Coop::Native::g_outcomes.store(aLookup ? &kObserver : nullptr);
+    Coop::Native::g_outcomeObserver.store(aLookup ? &kObserver : nullptr);
 }
 
 void CountSent(bool aRequest, unsigned aOpcode, size_t aBytes)

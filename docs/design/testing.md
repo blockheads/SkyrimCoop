@@ -55,6 +55,7 @@ Observation order matters on Steam 1.7.104.
 
 | Observation | Boundary |
 | --- | --- |
+| Combat and speech | Report the observed actor mode, landed damage, projectile launch and permitted line. Only the harness filters these facts or updates counters. A permitted line does not prove that audio finished. |
 | Graph owner | Capture the outer 58329 return before `EndUpdate` lets the frame thread drain it. Match samples to actual published inputs. |
 | Graph copy | Bracket 63587 and nested 58329 calls. Sample the first matching outer return before 63587 continues. Report a missing step if 63587 skipped it. Clear history on stream changes and rewinds. Key each track by its channel so late workers cannot update its replacement. |
 | Quests | Record the substituted marker handle, stage decision, story visit request and actual visit separately. A suppressed visit has only the request. |
@@ -62,7 +63,7 @@ Observation order matters on Steam 1.7.104.
 | Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
 
 The [layout check](../../scripts/check_layout.py) counts production conditionals, including guarded
-includes. The ceiling is 39 in 14 files. Lower `HARNESS_LIMIT` as gates disappear. The check accepts
+includes. The ceiling is 48 in 18 files. Lower `HARNESS_LIMIT` as gates disappear. The check accepts
 a single observer call on existing values or a reviewed header at its specific site. It also pins
 four setup blocks to their files.
 

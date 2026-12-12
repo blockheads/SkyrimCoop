@@ -1,5 +1,6 @@
 #include <Intercepts/Observers.h>
 #include <Ui/LayoutObserver.h>
+#include <adapters/Diagnostics/Outcomes.h>
 #include <adapters/Interface/WindowObserver.h>
 #include <adapters/Pairs/ActionObserver.h>
 
@@ -16,6 +17,7 @@ std::atomic<const ConsoleTrace*> g_consoleObserver{};
 namespace Coop::Native
 {
 std::atomic<ActionObserver> g_actionObserver{};
+std::atomic<const OutcomeObserver*> g_outcomeObserver{};
 } // namespace Coop::Native
 
 namespace Ui

@@ -95,7 +95,7 @@ void Plugin::Update()
 
 namespace
 {
-// Poll drives exactly one local or online frame before serving commands.
+// Poll runs the same OnlineFrame before serving commands, unless the harness owns a loopback session.
 #if COOP_TEST_HARNESS
 constexpr auto kPoll = &TestHarness::Poll;
 #else

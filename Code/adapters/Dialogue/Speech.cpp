@@ -4,7 +4,9 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#if COOP_TEST_HARNESS
 #include <adapters/Diagnostics/Outcomes.h>
+#endif
 #include <adapters/Dialogue/Conversations.h>
 #include <array>
 #include <dialogue/DialogueTypes.h>
@@ -111,8 +113,10 @@ bool Conversations::Voice(Actor* apActor, const char* apFile)
     bool force{};
     if (Capture(apActor, SpeechPart::Voice, apFile, force) || (apActor && !apActor->currentProcess && m_input()))
         return true;
-    if (const auto* observer = g_outcomes.load(std::memory_order_relaxed); observer && apActor && apFile && *apFile)
-        observer->voice(apActor->formID, apFile, s_playing);
+#if COOP_TEST_HARNESS
+    if (const auto* observe = g_outcomeObserver.load(); observe && apActor && apFile)
+        observe->voice(apActor->formID, apFile, s_playing);
+#endif
     return false;
 }
 
