@@ -1,0 +1,280 @@
+#include <fake/ActorGames.h>
+#include <fake/FakeQuests.h>
+#include <fake/FakeScripts.h>
+#include <game/GameInput.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint32_t lute = 0xd93fa, radiant = 0x25230;
+constexpr JournalNotice firstItem{lute, 15, 2}, nextItem{lute, 20, 7}, shown{lute, 20, 1, true};
+constexpr uint32_t arrival = 10;
+const ObservedStory enters{{arrival, StorySource::Arrival,
+                            {StoryField::Handle, StoryField::Location, StoryField::Location}},
+                           {8, 0x18a55, 0x18a56}};
+
+struct JournalGames
+{
+    FakeInventory a, b, c;
+    FakeCopies hosts, guests;
+    FakeScripts scripts;
+    FakeQuests home, away, late;
+    Game host{world, ana, ana, first, {.inventory = a, .copies = &hosts, .scripts = &scripts, .quests = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .quests = &away}};
+    Game observer{world, cy, ana, third, {.inventory = c, .quests = &late}};
+    uint64_t now{1000};
+    bool joined{};
+
+    JournalGames()
+    {
+        REQUIRE(host.Join(ana, {first}));
+        REQUIRE(host.Join(ben, {second}));
+        guests.player = Dressed(second);
+        for (auto* port : {&home, &away, &late})
+        {
+            port->records[lute] = {lute};
+            port->records[radiant] = {radiant};
+        }
+        home.schemas[arrival] = enters.schema;
+        away.handles[8] = {0x14, true};
+    }
+    void Frame(int aCount = 8)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            now += 50;
+            for (auto& packet : guest.Outgoing())
+                host.Bind(ben).Receive(std::move(packet.bytes));
+            if (joined)
+                for (auto& packet : observer.Outgoing())
+                    host.Bind(cy).Receive(std::move(packet.bytes));
+            host.UpdateAt(now);
+            for (auto& packet : host.Outgoing())
+                (packet.destination == ben ? guest : observer).Bind(ana).Receive(std::move(packet.bytes));
+            guest.UpdateAt(now);
+            if (joined)
+                observer.UpdateAt(now);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+            if (joined)
+                observer.BetweenFrames();
+        }
+    }
+    void Join()
+    {
+        REQUIRE(host.Join(cy, {third}));
+        joined = true;
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(JournalGames, "A late reader catches up silently while a live guest sees the selected items in order",
+                 "[world][quests]")
+{
+    home.records[lute] = {lute, 1, 15, {15}, {{15, 1}}};
+    home.log = {firstItem};
+    away.log = home.log; // Already in the transferred save.
+    away.privateFlags[lute] = 0x800;
+    Frame();
+    CHECK(away.records == home.records);
+    CHECK(away.log == home.log);
+    CHECK(away.notices.empty());
+    CHECK(away.dialogue == std::vector{lute});
+    const auto initial = away.restores;
+    Frame(30);
+    CHECK(home.reads[lute] == 1);
+    CHECK(away.restores == initial);
+
+    Join();
+    home.records[lute] = {lute, 1, 20, {15, 20}, {{15, 3}, {20, 1}}};
+    home.log.push_back(nextItem);
+    host.JournalInput()->Notice(nextItem);
+    host.JournalInput()->Notice(shown);
+    host.JournalInput()->Changed(lute);
+    Frame();
+    CHECK(home.reads[lute] == 2);
+    CHECK((away.notices == std::vector{nextItem, shown}));
+    CHECK(away.log == home.log);
+    CHECK(late.log == home.log);
+    CHECK(late.notices.empty());
+    CHECK(away.records == home.records);
+    CHECK(late.records == home.records);
+    CHECK(away.Flags(lute) == 0x801);
+    CHECK(away.dialogue.size() == 1);
+
+    // Repeated stage with identical final fields is still a real new entry.
+    host.JournalInput()->Notice(nextItem);
+    Frame();
+    CHECK(away.notices.size() == 3);
+    CHECK(late.notices == std::vector{nextItem});
+    host.JournalInput()->Changed(lute);
+    Frame();
+    CHECK(away.notices.size() == 3);
+    CHECK(away.restores == initial + 2);
+}
+
+TEST_CASE_METHOD(JournalGames, "Completion, failure, stop and reset preserve the guest's screen choices",
+                 "[world][quests]")
+{
+    Frame();
+    auto& row = home.records[lute];
+    row = {lute, 1, 15, {15}, {{15, 1}}, {{5, RoleKind::Location, {0x18a56}}}};
+    host.JournalInput()->Changed(lute);
+    Frame();
+    REQUIRE(away.records[lute] == row);
+    row.flags = 2;
+    row.roles.clear();
+    host.JournalInput()->Changed(lute);
+    Frame();
+    REQUIRE(away.status.size() == 1);
+    CHECK(away.status.front().second == FinishNotice::Complete);
+    CHECK(away.records[lute] == row);
+    row = {lute};
+    host.JournalInput()->Changed(lute);
+    Frame();
+    CHECK(away.records[lute] == row);
+    row.flags = 0x42;
+    host.JournalInput()->Changed(lute);
+    Frame();
+    REQUIRE(away.status.size() == 2);
+    CHECK(away.status.back().second == FinishNotice::Fail);
+    Join();
+    Frame();
+    CHECK(late.records[lute] == row);
+    CHECK(late.status.empty());
+}
+
+TEST_CASE_METHOD(JournalGames, "One selected failed log entry issues no second completion and a personal quest stays local",
+                 "[world][quests]")
+{
+    guest.JournalInput()->Personal(radiant);
+    home.records[radiant].flags = 1;
+    Frame();
+    away.itemFails = true;
+    home.records[lute] = {lute, 0x42, 20, {20}};
+    host.JournalInput()->Notice(nextItem);
+    host.JournalInput()->Notice({radiant, 10, 1});
+    Frame();
+    CHECK(away.notices == std::vector{nextItem});
+    CHECK(away.records[lute] == home.records[lute]);
+    CHECK(away.status.empty());
+    CHECK(away.records[radiant].flags == 0);
+}
+
+TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and clear independently of stage playback",
+                 "[world][quests][actor-alias]")
+{
+    Frame();
+    auto& row = home.records[radiant];
+    row = {radiant, 1, 10, {10}, {}, {{3, RoleKind::Reference, {0x1a677}, {}, 0x3c, 2, -3},
+                                     {5, RoleKind::Location, {0x18a56}}}};
+    away.unavailable.insert(0x1a677);
+    host.JournalInput()->Notice({radiant, 10, 1});
+    Frame();
+    REQUIRE(away.roles.size() == 1);
+    CHECK(away.roles.front().form == 0x18a56);
+    away.unavailable.clear();
+    Frame();
+    REQUIRE(away.roles.size() == 2);
+    CHECK(away.roles.back().role == row.roles.front());
+    CHECK(away.notices.size() == 1);
+    row.roles.front().x = 4;
+    host.JournalInput()->Moved(0x1a677);
+    Frame();
+    CHECK(away.roles.back().role.x == 4);
+    row.roles = {{3}, {5, RoleKind::Location}};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    REQUIRE(away.records[radiant].roles.size() == 2);
+    for (const auto& role : away.records[radiant].roles)
+        CHECK(role.target == ObjectId{});
+    CHECK(away.notices.size() == 1);
+}
+
+TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live copy and forgets a superseded retry",
+                 "[world][quests][actor-alias]")
+{
+    Frame();
+    constexpr uint32_t actor = 0xff002134;
+    auto& row = home.records[radiant];
+    row = {radiant, 1, 10, {10}, {}, {{3, RoleKind::Reference, {actor}}}};
+    host.JournalInput()->Notice({radiant, 10, 2});
+    Frame();
+    CHECK(away.roles.empty());
+    guests.refuse = BuildStep::Create;
+    hosts.population = std::vector<NpcObservation>{{actor, 17, Dressed({})}};
+    Frame(25);
+    CHECK(away.roles.empty());
+    guests.refuse.reset();
+    Frame(20);
+    REQUIRE(away.roles.size() == 1);
+    const auto& target = away.roles.front();
+    REQUIRE(target.copy);
+    CHECK(target.copy->form != actor);
+    CHECK(target.copy->body == target.role.actor);
+    CHECK(away.notices.size() == 1);
+    row.roles = {{3}};
+    host.JournalInput()->Changed(radiant);
+    Frame(20);
+    CHECK(away.records[radiant].roles == row.roles);
+    CHECK(away.notices.size() == 1);
+}
+
+TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tree with the correct character",
+                 "[world][story][arrivals]")
+{
+    Frame();
+    const auto owner = guest.JournalInput();
+    const auto judge = host.JournalInput();
+    owner->deeds.Post({second, enters});
+    CHECK(away.inspected == 0);
+    Frame();
+    REQUIRE(home.raised.size() == 1);
+    const auto& [event, copy] = home.raised.front();
+    CHECK(event.player == second);
+    CHECK(copy.body == second);
+    CHECK(event.members.front().kind == StoryKind::Player);
+    CHECK(away.raised.empty());
+    const auto view = host.ScriptInput()->View();
+    const StoryVisit arrivalVisit{1, StorySource::Arrival, copy.form, 0x18a56};
+    CHECK_FALSE(owner->Begin(arrivalVisit, *guest.ScriptInput()->View()).process);
+    const auto choice = judge->Begin(arrivalVisit, *view);
+    REQUIRE(choice.process);
+    REQUIRE(choice.cause);
+    CHECK(choice.cause->line.player == ben);
+    CHECK(choice.cause->line.character == second);
+    CHECK(judge->Begin(arrivalVisit, *view).process); // Skyrim timed out on its first pass.
+    judge->Done(1);
+    CHECK_FALSE(judge->Begin({2, StorySource::Arrival, 114, 0x18a56}, *view).process);
+    CHECK_FALSE(judge->Begin({3, StorySource::Arrival, copy.form, 0x18a55}, *view).process);
+    const auto kill = judge->Begin({4, StorySource::Kill, copy.form}, *view);
+    REQUIRE(kill.cause);
+    CHECK(kill.cause->line.player == ben);
+    home.records[radiant] = {radiant, 1, 5, {5}};
+    judge->Changed(radiant);
+    Frame();
+    CHECK(away.records[radiant] == home.records[radiant]);
+}
+
+TEST_CASE_METHOD(JournalGames, "A late deed cannot use a replacement or fall back to the host's player",
+                 "[world][story]")
+{
+    Frame();
+    const auto input = guest.JournalInput();
+    input->deeds.Post({first, enters});
+    input->deeds.Post({second, {{10, StorySource::Ordinary, {StoryField::Integer}}, {12}}});
+    away.handles[8] = {0xfee1, true};
+    input->deeds.Post({second, enters});
+    Frame();
+    CHECK(home.raised.empty());
+    away.handles[8] = {0x14, true};
+    input->deeds.Post({second, enters});
+    Frame();
+    REQUIRE(home.raised.size() == 1);
+    auto view = *host.ScriptInput()->View();
+    std::erase_if(view.party, [](const auto& member) { return member.player == ben; });
+    CHECK_FALSE(host.JournalInput()->Begin({1, StorySource::Arrival}, view).process);
+    host.JournalInput()->Done(1);
+}
