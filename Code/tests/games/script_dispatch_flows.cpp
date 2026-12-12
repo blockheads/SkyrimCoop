@@ -1186,7 +1186,7 @@ TEST_CASE("A deed reaches a mod's personal helper only on a guest that owns that
     ScriptGames games(records, installed ? records : FakeScripts::Installed{});
     auto invocation = games.vm->Native(1, lever, method.quest);
     REQUIRE(invocation.bodyQuest);
-    REQUIRE(invocation.PlayerArgument(games.homeActors.actors.at(second.actor).key.form));
+    REQUIRE_FALSE(invocation.CheckActor(games.homeActors.actors.at(second.actor).key.form));
     CHECK_FALSE(games.vm->InvokeBody(invocation.cause, method));
     games.Frames();
     CHECK(games.home.actions.empty());
@@ -1196,5 +1196,62 @@ TEST_CASE("A deed reaches a mod's personal helper only on a guest that owns that
     {
         CHECK(games.away.actions.empty());
         CHECK_FALSE(games.guest.ScriptInput()->BodyQuest(method.quest));
+        CHECK(games.guest.ScriptInput()->PersonalStatus().Count(BodyDrop::Owner) == 1);
     }
+}
+
+TEST_CASE_METHOD(ScriptGames, "An unsupported guest call affects neither body and a refused delivery is counted once",
+                 "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    const BodyMethod method{kVampireQuest, "BodyQuestScript", "Enter", {}};
+    const auto cause = vm->Event({lever, "OnActivate"}, {});
+    REQUIRE(cause);
+    vm->Query(1, cause, lever, std::array{homeActors.actors.at(second.actor).key.form});
+    vm->Start(1, 2);
+    const auto deed = vm->Native(2, lever, kVampireQuest);
+    REQUIRE(deed.cause.line.character == second);
+    for (int i = 0; i < 3; ++i)
+        CHECK_FALSE(vm->InvokeBody(deed.cause, method, BodyDrop::Result));
+    Frames();
+    CHECK(home.actions.empty());
+    CHECK(away.actions.empty());
+    CHECK(vm->PersonalStatus().Count(BodyDrop::Result) == 3);
+    CHECK(home.warnings == std::vector{BodyDrop::Result});
+    away.acceptMethod = false;
+    CHECK_FALSE(vm->InvokeBody(deed.cause, method));
+    vm->End(2);
+    Frames();
+    const auto receiver = guest.ScriptInput();
+    CHECK(receiver->PersonalStatus().Count(BodyDrop::Rejected) == 1);
+    CHECK(away.warnings == std::vector{BodyDrop::Rejected});
+    away.acceptMethod = true;
+    Frames();
+    CHECK(away.actions.empty());
+    CHECK_FALSE(vm->InvokeBody(deed.cause, method));
+    Frames();
+    CHECK(away.actions == std::vector{method});
+}
+
+TEST_CASE_METHOD(ScriptGames, "The stage request limit counts excess unique writes and resets after presentation",
+                 "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    const auto calls = guest.ScriptInput();
+    const auto cause = calls->Event({0x2001200000014, "OnEffectStart"}, {});
+    REQUIRE(cause);
+    constexpr uint32_t target = 0x5010023;
+    home.links.insert({kVampireQuest, target});
+    for (uint32_t stage = 1; stage <= 17; ++stage)
+    {
+        home.stages.insert({target, stage});
+        calls->RequestStage(*cause, kVampireQuest, target, stage);
+    }
+    calls->RequestStage(*cause, kVampireQuest, target, 1);
+    Frames();
+    CHECK(home.advanced.size() == 16);
+    CHECK(vm->PersonalStatus().Count(BodyDrop::StageLimit) == 1);
+    CHECK(home.warnings == std::vector{BodyDrop::StageLimit});
+    calls->RequestStage(*cause, kVampireQuest, target, 17);
+    Frames();
+    CHECK(home.advanced.size() == 17);
+    CHECK(vm->PersonalStatus().Count(BodyDrop::StageLimit) == 1);
 }

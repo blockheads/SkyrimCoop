@@ -454,6 +454,21 @@ bool Matches(BSScript::IFunction& aFunction, const BodyMethod& aMethod)
 }
 } // namespace
 
+ScriptStatus Dispatch::PersonalStatus() const
+{
+    const auto input = m_input();
+    const auto calls = input ? input->scripts.load() : nullptr;
+    auto status = calls ? calls->PersonalStatus() : ScriptStatus{};
+    status.skippedState = SkippedBodyState();
+    return status;
+}
+
+void Dispatch::WarnScript(BodyDrop aReason)
+{
+    spdlog::warn("Dropped a personal script operation ({}). Further drops are counted.",
+                 kBodyDropNames[static_cast<size_t>(aReason)]);
+}
+
 bool Dispatch::Invoke(const BodyMethod& aMethod)
 {
     const auto calls = Active();

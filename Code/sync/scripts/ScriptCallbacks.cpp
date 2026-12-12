@@ -246,10 +246,12 @@ uint32_t ScriptCallbacks::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurr
     return m_shift.Race(aOwner, aBeast, aCurrent, aRequested);
 }
 
-PersonalScriptStatus ScriptCallbacks::PersonalStatus() const
+ScriptStatus ScriptCallbacks::PersonalStatus() const
 {
-    PersonalScriptStatus status;
+    ScriptStatus status;
     status.learned.assign(m_bodyQuests.begin(), m_bodyQuests.end());
+    for (size_t i = 0; i < m_dropped.size(); ++i)
+        status.dropped[i] = m_dropped[i].load(std::memory_order_relaxed);
     return status;
 }
 
@@ -271,23 +273,46 @@ bool ScriptCallbacks::BodyQuest(uint64_t aHandle) const
     return m_bodyQuests.contains(quest);
 }
 
-bool ScriptCallbacks::InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod)
+void ScriptCallbacks::Dropped(BodyDrop aReason)
 {
-    if (!ValidMethod(aMethod) || !BodyQuest(aMethod.quest))
-        return true; // No remote work. Leave an unsupported call to its local VM.
+    static_assert(kBodyDropNames.size() <= 32);
+    const auto index = static_cast<size_t>(aReason);
+    if (!m_dropped[index].fetch_add(1, std::memory_order_relaxed))
+        m_warnings.fetch_or(1u << index, std::memory_order_relaxed);
+}
+
+uint32_t ScriptCallbacks::TakeWarnings()
+{
+    return m_warnings.load(std::memory_order_relaxed) ? m_warnings.exchange(0) : 0;
+}
+
+bool ScriptCallbacks::InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod, std::optional<BodyDrop> aProblem)
+{
     const auto view = View();
-    bool here{};
+    bool here{}, addressed{};
     for (const auto& member : view->party)
-        if (ReceivesBody(*view, member, aCause, aMethod))
+    {
+        if (!ReceivesBody(*view, member, aCause, aMethod))
+            continue;
+        addressed = true;
+        if (member.travelling)
+            Dropped(BodyDrop::Travelling);
+        else if (member.player == view->local)
+            here = true; // A local method does not have to fit the wire.
+        else if (!BodyQuest(aMethod.quest))
+            Dropped(BodyDrop::Owner);
+        else if (aProblem)
+            Dropped(*aProblem);
+        else if (!ValidMethod(aMethod))
+            Dropped(BodyDrop::Argument);
+        else
         {
-            if (member.player == view->local)
-                here = true;
-            else
-            {
-                std::lock_guard lock(m_lock);
-                m_bodies.push_back({member.body, aMethod});
-            }
+            const std::lock_guard lock(m_lock);
+            m_bodies.push_back({member.body, aMethod});
         }
+    }
+    if (!addressed)
+        Dropped(BodyDrop::Owner);
     return here;
 }
 

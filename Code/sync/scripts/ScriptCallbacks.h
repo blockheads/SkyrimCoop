@@ -42,10 +42,13 @@ class ScriptCallbacks
     void Dress(const NativePlan& aPlan);
     void RememberSeller(uintptr_t aStack, PlayerId aSeller);
     [[nodiscard]] uint32_t Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested);
-    [[nodiscard]] PersonalScriptStatus PersonalStatus() const;
+    [[nodiscard]] ScriptStatus PersonalStatus() const;
     [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
     [[nodiscard]] std::vector<uint32_t> BodyQuests() const;
-    [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod);
+    [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod,
+                                  std::optional<BodyDrop> aProblem = {});
+    void Dropped(BodyDrop aReason);
+    [[nodiscard]] uint32_t TakeWarnings();
     [[nodiscard]] std::vector<BodyCall> DrainBodies();
     void RequestStage(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aQuest, uint32_t aStage);
     void Granted(ScriptGrant aGrant);
@@ -77,6 +80,8 @@ class ScriptCallbacks
     std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
     ShapeChange m_shift;
     const std::set<uint32_t> m_bodyQuests; // From local records only, fixed for the life of the world.
+    std::array<std::atomic<uint64_t>, kBodyDropNames.size()> m_dropped{};
+    std::atomic<uint32_t> m_warnings{};
     std::vector<BodyCall> m_bodies;
     std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;

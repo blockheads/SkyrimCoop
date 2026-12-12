@@ -46,6 +46,8 @@ class Dispatch final : public ScriptPort, public RewardPort
         return Active() ? m_read() : std::nullopt;
     }
     [[nodiscard]] std::vector<uint32_t> PersonalQuests(bool (*aMatch)(ScriptQuest)) const override;
+    [[nodiscard]] ScriptStatus PersonalStatus() const;
+    void WarnScript(BodyDrop aReason) override;
     [[nodiscard]] bool Invoke(const BodyMethod& aMethod) override;
     void Stage(const ScriptCause& aCause, const StageRequest& aStage) override;
     [[nodiscard]] uint32_t Handle(const ActorKey& aCopy) override;

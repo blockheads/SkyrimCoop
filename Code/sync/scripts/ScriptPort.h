@@ -10,6 +10,7 @@ struct ScriptPort
 {
     virtual ~ScriptPort() = default;
     [[nodiscard]] virtual std::vector<uint32_t> PersonalQuests(bool (*aMatch)(ScriptQuest)) const = 0;
+    virtual void WarnScript(BodyDrop aReason) = 0;
     [[nodiscard]] virtual bool Invoke(const BodyMethod& aMethod) = 0;
     virtual void Stage(const ScriptCause& aCause, const StageRequest& aStage) = 0;
     // The frame thread supplies a stable reference for a published registration.

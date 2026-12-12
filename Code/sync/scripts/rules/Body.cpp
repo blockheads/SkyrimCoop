@@ -14,6 +14,19 @@ ScriptCause LocalScript(const ScriptView& aView, std::string_view aEvent)
     return result;
 }
 
+std::optional<BodyDrop> BodySignature::Problem() const
+{
+    if (states)
+        return BodyDrop::State;
+    if (result)
+        return BodyDrop::Result;
+    if (parameters > kBodyArguments)
+        return BodyDrop::Arity;
+    if (indirect)
+        return BodyDrop::Member;
+    return {};
+}
+
 bool ValidMethod(const BodyMethod& aMethod)
 {
     const auto identifier = [](std::string_view text) {
@@ -37,7 +50,7 @@ bool ValidMethod(const BodyMethod& aMethod)
 bool ReceivesBody(const ScriptView& aView, const ScriptMember& aPlayer, const ScriptCause& aCause,
                   const BodyMethod& aMethod)
 {
-    if (aCause.world != aView.world || aCause.departed || aPlayer.travelling)
+    if (aCause.world != aView.world || aCause.departed)
         return false;
     if (aCause.personal)
         return aPlayer.player == aView.local && aCause.line.character == aPlayer.body;
@@ -53,17 +66,19 @@ bool ReceivesBody(const ScriptView& aView, const ScriptMember& aPlayer, const Sc
     return aCause.line.player == aPlayer.player && aCause.line.character == aPlayer.body;
 }
 
-bool ScriptInvocation::PlayerArgument(uint32_t aActor)
+std::optional<BodyDrop> ScriptInvocation::CheckActor(uint32_t aActor)
 {
     const auto* player = ScriptPlayer(*view, aActor);
     if (!player)
-        return false;
+        return BodyDrop::Argument;
     if (aActor != 0x14 && cause.line.player == PlayerId{} && !cause.departed && !cause.personal)
     {
         cause.line.player = player->player;
         cause.line.character = player->body;
     }
-    return aActor == 0x14 || (cause.line.player == player->player && cause.line.character == player->body);
+    if (aActor != 0x14 && (cause.line.player != player->player || cause.line.character != player->body))
+        return BodyDrop::Owner;
+    return {};
 }
 
 uint32_t ShapeChange::Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested)

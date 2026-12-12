@@ -22,6 +22,12 @@ struct FakeScripts final : ScriptPort
     FakeScripts() = default;
     explicit FakeScripts(Installed aRecords) : installed(std::move(aRecords)) {}
     std::vector<BodyMethod> actions;
+    bool acceptMethod{true};
+    std::vector<BodyDrop> warnings;
+    void WarnScript(BodyDrop aReason) override
+    {
+        warnings.push_back(aReason);
+    }
     std::vector<uint32_t> PersonalQuests(bool (*aMatch)(ScriptQuest)) const override
     {
         std::vector<uint32_t> quests;
@@ -32,6 +38,8 @@ struct FakeScripts final : ScriptPort
     }
     bool Invoke(const BodyMethod& aMethod) override
     {
+        if (!acceptMethod)
+            return false;
         actions.push_back(aMethod);
         return true;
     }

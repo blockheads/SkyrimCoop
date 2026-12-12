@@ -481,7 +481,8 @@ namespace
 {
 struct MethodKind
 {
-    bool equipment{}, helper{}, relay{};
+    bool equipment{}, helper{};
+    std::optional<BodyDrop> problem;
 };
 
 MethodKind ClassifyMethod(BSScript::IFunction& aFunction, const BSScript::ObjectTypeInfo* apType)
@@ -492,26 +493,30 @@ MethodKind ClassifyMethod(BSScript::IFunction& aFunction, const BSScript::Object
         BSScript::IFunction* function{};
         const BSScript::ObjectTypeInfo* type{};
         const char* name{};
+        uint32_t count{};
         MethodKind kind;
     };
     static thread_local std::array<Entry, 256> entries{};
     auto& entry = entries[(Key(&aFunction) >> 4) % entries.size()];
     const auto* name = aFunction.GetName().AsAscii();
-    if (entry.function == &aFunction && entry.type == apType && entry.name == name)
+    const auto count = aFunction.GetParamCount();
+    if (entry.function == &aFunction && entry.type == apType && entry.name == name && entry.count == count)
         return entry.kind;
     const ScriptMethod method{Text(aFunction.GetObjectTypeName()), name ? name : ""};
     MethodKind kind{method.Equipment()};
-    if (apType && method.Helper() && aFunction.GetFunctionType() == BSScript::FunctionType::kNormal)
+    if (apType && method.Helper())
         for (const auto* type = apType->pParent; type; type = type->pParent)
             if (type->name.Is("Quest"))
             {
                 kind.helper = true;
-                kind.relay = !apType->namedStateCount && !aFunction.GetIsStatic() && !aFunction.GetIsNative() &&
-                             aFunction.GetReturnType().type == BSScript::Variable::kEmpty &&
-                             aFunction.GetParamCount() <= kBodyArguments && apType->name.Is(method.type);
+                const BodySignature signature{
+                    count, apType->namedStateCount != 0, aFunction.GetReturnType().type != BSScript::Variable::kEmpty,
+                    aFunction.GetIsStatic() || aFunction.GetIsNative() || !apType->name.Is(method.type) ||
+                        aFunction.GetFunctionType() != BSScript::FunctionType::kNormal};
+                kind.problem = signature.Problem();
                 break;
             }
-    entry = {&aFunction, apType, name, kind};
+    entry = {&aFunction, apType, name, count, kind};
     return kind;
 }
 
@@ -531,25 +536,36 @@ bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::
     if (!kind.helper)
         return true;
     const auto quest = Form(&aTop.self);
-    if (!quest || quest >= 0xff000000)
+    if (!aCalls.BodyQuest(quest))
         return true;
     const auto caller = HandleOf(&aTop.pPrevious->self);
     if (!(caller >> 48) && BSScript::FormIdOfHandle(caller) == quest)
         return true;
-    auto invocation = aCalls.Native(Key(&aStack), caller, quest);
+    auto invocation = aCalls.Native(Key(&aStack), caller);
     if (invocation.cause.personal)
-        return true;
-    if (!invocation.bodyQuest || !kind.relay)
-        return true;
+    {
+        const auto* owner = aCalls.Character(*invocation.view, invocation.cause);
+        if (owner && owner->player == invocation.view->local && !owner->travelling)
+            return true;
+        aCalls.Dropped(BodyDrop::Owner);
+        return false;
+    }
+    auto problem = kind.problem;
     const auto count = aFunction.GetParamCount();
     ScriptArguments args(aTop, count);
     BodyMethod method{quest, std::string(Text(aFunction.GetObjectTypeName())),
                       std::string(Text(aFunction.GetName())), {}};
+    // Even an unsupported parameter can precede the copy that identifies the recipient.
     for (uint32_t i = 0; i < count; ++i)
     {
         const auto* value = args.Argument(i);
         if (!value)
-            return true;
+        {
+            aCalls.Dropped(BodyDrop::Argument);
+            return false;
+        }
+        if (problem && !value->GetObject())
+            continue;
         switch (value->type)
         {
         case BSScript::Variable::kInteger:
@@ -562,14 +578,27 @@ bool RunHere(ScriptCallbacks& aCalls, BSScript::IFunction& aFunction, BSScript::
             method.arguments.push_back({ArgumentKind::Float, std::bit_cast<uint32_t>(value->data.f)});
             break;
         default:
-            if (!invocation.PlayerArgument(Form(value)))
-                return true; // An explicit NPC, None or other object keeps its original meaning.
-            method.arguments.push_back({ArgumentKind::Player});
+            if (const auto bad = invocation.CheckActor(Form(value)))
+            {
+                if (*bad == BodyDrop::Owner)
+                {
+                    aCalls.Dropped(BodyDrop::Owner);
+                    return false;
+                }
+                if (!problem)
+                    problem = bad;
+            }
+            else if (!problem)
+                method.arguments.push_back({ArgumentKind::Player});
             break;
         }
     }
-    if (!aCalls.InvokeBody(invocation.cause, method))
+    if (problem)
+        method.arguments.clear();
+    if (!aCalls.InvokeBody(invocation.cause, method, problem))
         return false;
+    if (problem)
+        return true;
     for (uint32_t i = 0; i < count; ++i)
         if (method.arguments[i].kind == ArgumentKind::Player && Form(args.Argument(i)) != kPlayer)
         {

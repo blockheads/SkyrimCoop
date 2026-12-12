@@ -697,14 +697,14 @@ TEST_CASE("The body relay rejects events, wrappers, invalid scalars and unrelate
 {
     ScriptCallbacks vm(Party());
     auto invocation = vm.Native(9, lever);
-    CHECK_FALSE(invocation.PlayerArgument(0x13486));
-    CHECK_FALSE(invocation.PlayerArgument(0));
-    CHECK(invocation.PlayerArgument(copy));
+    CHECK(invocation.CheckActor(0x13486) == BodyDrop::Argument);
+    CHECK(invocation.CheckActor(0) == BodyDrop::Argument);
+    CHECK_FALSE(invocation.CheckActor(copy));
     CHECK(invocation.cause.line.character == second);
-    CHECK(invocation.PlayerArgument(0x14));
+    CHECK_FALSE(invocation.CheckActor(0x14));
     CHECK(invocation.cause.line.character == second);
     invocation.cause.line.character = first;
-    CHECK_FALSE(invocation.PlayerArgument(copy));
+    CHECK(invocation.CheckActor(copy) == BodyDrop::Owner);
 
     BodyMethod method{0x4000032, "ShiftQuest", "BeginShift", {{ArgumentKind::Player}}};
     REQUIRE(ValidMethod(method));
@@ -726,4 +726,35 @@ TEST_CASE("The body relay rejects events, wrappers, invalid scalars and unrelate
     method.script = "ShiftQuest";
     method.quest = 0xff123456;
     CHECK_FALSE(ValidMethod(method));
+}
+
+TEST_CASE("Unsupported calls stay local only for their own recipient",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    const ScriptCause picked{world, {{}, npc, guest, second}};
+    const ScriptCause here{world, {{}, npc, host, first}};
+    const BodyMethod method{kWerewolfQuest, "ShiftScript", "Begin", {}};
+    ScriptCallbacks vm(Party());
+    CHECK_FALSE(BodySignature{}.Problem());
+    CHECK(BodySignature{.states = true}.Problem() == BodyDrop::State);
+    CHECK(BodySignature{.result = true}.Problem() == BodyDrop::Result);
+    CHECK(BodySignature{.parameters = kBodyArguments + 1}.Problem() == BodyDrop::Arity);
+    CHECK(BodySignature{.indirect = true}.Problem() == BodyDrop::Member);
+    for (const auto reason : {BodyDrop::State, BodyDrop::Result, BodyDrop::Arity, BodyDrop::Member, BodyDrop::Argument})
+    {
+        CHECK(vm.InvokeBody(here, method, reason));
+        CHECK_FALSE(vm.InvokeBody(picked, method, reason));
+        CHECK(vm.PersonalStatus().Count(reason) == 1);
+    }
+    auto malformed = method;
+    malformed.arguments.push_back({ArgumentKind::Float, 0x7fc00000});
+    CHECK_FALSE(vm.InvokeBody(picked, malformed));
+    CHECK(vm.PersonalStatus().Count(BodyDrop::Argument) == 2);
+    auto travelling = Party();
+    travelling.party[1].travelling = true;
+    vm.Publish(travelling);
+    CHECK_FALSE(vm.InvokeBody(picked, method));
+    CHECK(vm.PersonalStatus().Count(BodyDrop::Travelling) == 1);
+    vm.Publish(Party());
+    CHECK(vm.DrainBodies().empty());
 }

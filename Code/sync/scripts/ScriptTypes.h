@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <party/RewardTypes.h>
+#include <scripts/BodyTypes.h>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -128,9 +129,11 @@ struct ScriptQuest
     bool playerOnly{}, staged{}, journal{};
 };
 
-struct PersonalScriptStatus
+struct BodySignature
 {
-    std::vector<uint32_t> learned;
+    uint32_t parameters{};
+    bool states{}, result{}, indirect{};
+    [[nodiscard]] std::optional<BodyDrop> Problem() const;
 };
 
 // Names are borrowed only for the synchronous script call.
@@ -213,7 +216,7 @@ struct ScriptInvocation
     ScriptCause cause;
     PlayerId seller{};
     bool bodyQuest{};
-    [[nodiscard]] bool PlayerArgument(uint32_t aActor);
+    [[nodiscard]] std::optional<BodyDrop> CheckActor(uint32_t aActor);
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
                                                  std::array<float, 3> aOffset, bool aRotate,

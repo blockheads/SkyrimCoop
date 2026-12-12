@@ -141,6 +141,8 @@ void Scripts::Submit(GameLoop)
         if (m_session.AcceptingInput() && view->host == view->local && player != view->party.end() &&
             player->player != view->local && !player->travelling)
             HostOutput(m_session).SendTo(player->player, MessageFrom<NotifyBodyCall>(call));
+        else
+            m_input->Dropped(player != view->party.end() && player->travelling ? BodyDrop::Travelling : BodyDrop::Owner);
     }
     for (const auto& order : m_input->Drain())
         if (m_session.AcceptingInput())
@@ -149,11 +151,15 @@ void Scripts::Submit(GameLoop)
 
 void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
-    if (const auto* call = MessageAs<NotifyBodyCall>(aNotice); call && m_session.AcceptingInput())
+    if (const auto* call = MessageAs<NotifyBodyCall>(aNotice))
     {
         const auto view = m_input->View();
-        if (view->local != view->host && !view->party.empty() && view->party.front().body == call->body &&
-            ValidMethod(call->method) && m_input->BodyQuest(call->method.quest))
+        if (!m_session.AcceptingInput() || view->local == view->host || view->party.empty() ||
+            view->party.front().body != call->body || !m_input->BodyQuest(call->method.quest))
+            m_input->Dropped(BodyDrop::Owner);
+        else if (!ValidMethod(call->method))
+            m_input->Dropped(BodyDrop::Argument);
+        else
             m_calls.push_back(*call);
     }
     if (const auto* menu = MessageAs<NotifyScriptMenu>(aNotice);
@@ -176,8 +182,11 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 
 void Scripts::RequestStage(GameLoop, const ScriptAction& aRequest)
 {
-    if (m_stages.size() < 16 && m_input->BodyQuest(aRequest.stage.source) &&
-        std::ranges::find(m_stages, aRequest) == m_stages.end())
+    if (!m_input->BodyQuest(aRequest.stage.source) || std::ranges::find(m_stages, aRequest) != m_stages.end())
+        return;
+    if (m_stages.size() >= 16)
+        m_input->Dropped(BodyDrop::StageLimit);
+    else
         m_stages.push_back(aRequest);
 }
 
@@ -197,8 +206,16 @@ bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
         m_port->Stage(story, order.stage);
     }
     for (const auto& call : std::exchange(m_calls, {}))
-        if (m_port && m_session.AcceptingInput() && call.body == aView.local && m_input->BodyQuest(call.method.quest))
-            static_cast<void>(m_port->Invoke(call.method));
+    {
+        if (!m_session.AcceptingInput() || call.body != aView.local || !m_input->BodyQuest(call.method.quest))
+            m_input->Dropped(BodyDrop::Owner);
+        else if (!m_port || !m_port->Invoke(call.method))
+            m_input->Dropped(BodyDrop::Rejected);
+    }
+    if (const auto warnings = m_input->TakeWarnings(); m_port && warnings)
+        for (size_t i = 0; i < kBodyDropNames.size(); ++i)
+            if (warnings & (1u << i))
+                m_port->WarnScript(static_cast<BodyDrop>(i));
     const auto menu = std::exchange(m_open, {});
     if (!menu || !m_port || !m_session.AcceptingInput() || menu->character != aView.local)
         return true;
