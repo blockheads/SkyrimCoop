@@ -37,20 +37,20 @@ time	op	id	rva	item
 2026-12-12T10:55:22Z	read	38618	0x6cc950	{"name":"Actor::EndDeferredKill"}
 2026-12-12T10:59:32Z	read	56154	0xa45360	{"name":"papyrus::ObjectReference::Delete"}
 2026-12-12T10:59:32Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Func1_56116"}
-2026-12-12T11:18:03Z	comment	13739	0x1bda21	{"addr":"0x1401bda21","comment":"Rewind nextID to an eligible released created form. 13740 can allocate it on the next call."}
-2026-12-12T11:18:03Z	comment	14627	0x1e5eb2	{"addr":"0x1401e5eb2","comment":"Pass removed ID in EDX to 13739 after cleaning the form table and change record."}
+2026-12-12T11:18:03Z	comment		0x1bda21	{"addr":"0x1401bda21","comment":"Rewind nextID to an eligible released created form. 13740 can allocate it on the next call."}
+2026-12-12T11:18:03Z	comment		0x1e5eb2	{"addr":"0x1401e5eb2","comment":"Pass removed ID in EDX to 13739 after cleaning the form table and change record."}
 2026-12-12T11:47:15Z	read	41302	0x77be80	{"name":"ProcessLists::UpdateLowActorsAI"}
-2026-12-12T11:47:15Z	comment	41302	0x77bf3c	{"addr":"0x14077bf3c","comment":"Advance the low actor index. Workers share the counter and stop at the list length or time budget."}
+2026-12-12T11:47:15Z	comment		0x77bf3c	{"addr":"0x14077bf3c","comment":"Advance the low actor index. Workers share the counter and stop at the list length or time budget."}
 2026-12-12T11:55:25Z	read	16098	0x2374c0	{"name":"InventoryChanges::SetFavorite"}
 2026-12-12T11:58:45Z	read	35600	0x618970	{"name":"Thread::LoadGame_HookTarget"}
 2026-12-12T11:58:45Z	read	442580	0x627de0	{"name":"LoadGame_HookTarget_Enter"}
-2026-12-12T11:58:45Z	comment	442580	0x62810c	{"addr":"0x14062810c","comment":"Sixth argument to 35600 in [rsp+28h]. Loaded from outer byte argument 5."}
-2026-12-12T11:58:45Z	comment	35600	0x618a9d	{"addr":"0x140618a9d","comment":"Reads sixth argument byte and forwards it to the plugin-list reader."}
+2026-12-12T11:58:45Z	comment		0x62810c	{"addr":"0x14062810c","comment":"Sixth argument to 35600 in [rsp+28h]. Loaded from outer byte argument 5."}
+2026-12-12T11:58:45Z	comment		0x618a9d	{"addr":"0x140618a9d","comment":"Reads sixth argument byte and forwards it to the plugin-list reader."}
 2026-12-12T14:22:12Z	read	35566	0x615690	{"name":"BGSSaveLoadGame__RevertFormsNotInSave"}
 2026-12-12T14:22:12Z	read	35588	0x617df0	{"name":"sub_140617DF0"}
 2026-12-12T14:22:12Z	read	35590	0x617f50	{"name":"sub_140617F50"}
-2026-12-12T14:22:12Z	comment	35566	0x615840	{"addr":"0x140615840","comment":"Temporary form found by the change-map walk goes to ClearForm (35588). Absence from the ESS alone does not imply collection. A fileless co-op actor survived a host load in 20261212-081828-duo."}
-2026-12-12T14:22:12Z	comment	35588	0x617e3e	{"addr":"0x140617e3e","comment":"ClearForm dispatches reference types including ACHR to 35590. The reference path removes it from its cell if present and queues GarbageCollector::Add."}
+2026-12-12T14:22:12Z	comment		0x615840	{"addr":"0x140615840","comment":"Temporary form found by the change-map walk goes to ClearForm (35588). Absence from the ESS alone does not imply collection. A fileless co-op actor survived a host load in 20261212-081828-duo."}
+2026-12-12T14:22:12Z	comment		0x617e3e	{"addr":"0x140617e3e","comment":"ClearForm dispatches reference types including ACHR to 35590. The reference path removes it from its cell if present and queues GarbageCollector::Add."}
 2026-12-12T14:36:02Z	read	19527	0x2e0a40	{"name":"TESObjectREFR::CheckSaveGame"}
 2026-12-12T14:36:02Z	read	35599	0x618260	{"name":"Write changed forms"}
 2026-12-12T14:36:02Z	read	35570	0x616430	{"name":"StoreChangesOnUnload"}
@@ -59,11 +59,11 @@ time	op	id	rva	item
 2026-12-12T14:36:02Z	read	19502	0x2dd930	{"name":"TESObjectREFR::Predestroy"}
 2026-12-12T14:36:02Z	read	19504	0x2ddd00	{"name":"TESObjectREFR::ClearData"}
 2026-12-12T14:36:02Z	read	20229	0x301630	{"name":"Actor::IsLeveled"}
-2026-12-12T14:36:02Z	comment	19527	0x2e0adc	{"addr":"0x1402e0adc","comment":"CheckSaveGame masks out the result when byte +18 bit 7 is set. The other in-game flags have independent roles."}
-2026-12-12T14:36:02Z	comment	35599	0x6187a7	{"addr":"0x1406187a7","comment":"Live form refused vfunc 0D CheckSaveGame. Remove its change entry (35510). A later revert need not see this form."}
-2026-12-12T14:36:02Z	comment	35570	0x6165ec	{"addr":"0x1406165ec","comment":"StoreChangesOnUnload also removes a change if vfunc 0D refused the live reference."}
-2026-12-12T14:36:02Z	comment	35576	0x616d31	{"addr":"0x140616d31","comment":"Change-map admission tests form flags +10 bit 14, distinct from reference save rejection at +18 bit 7."}
-2026-12-12T14:36:02Z	comment	19504	0x2ddd9b	{"addr":"0x1402ddd9b","comment":"Temporary actor base destruction is gated by IsLeveled. Ordinary factory NPCs do not get this cleanup."}
+2026-12-12T14:36:02Z	comment		0x2e0adc	{"addr":"0x1402e0adc","comment":"CheckSaveGame masks out the result when byte +18 bit 7 is set. The other in-game flags have independent roles."}
+2026-12-12T14:36:02Z	comment		0x6187a7	{"addr":"0x1406187a7","comment":"Live form refused vfunc 0D CheckSaveGame. Remove its change entry (35510). A later revert need not see this form."}
+2026-12-12T14:36:02Z	comment		0x6165ec	{"addr":"0x1406165ec","comment":"StoreChangesOnUnload also removes a change if vfunc 0D refused the live reference."}
+2026-12-12T14:36:02Z	comment		0x616d31	{"addr":"0x140616d31","comment":"Change-map admission tests form flags +10 bit 14, distinct from reference save rejection at +18 bit 7."}
+2026-12-12T14:36:02Z	comment		0x2ddd9b	{"addr":"0x1402ddd9b","comment":"Temporary actor base destruction is gated by IsLeveled. Ordinary factory NPCs do not get this cleanup."}
 2026-12-12T15:11:17Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Run"}
 2026-12-12T15:11:17Z	read	56117	0xa42e80	{"name":"SkyrimScript::DeleteFunctor::SaveImpl"}
 2026-12-12T15:11:17Z	read	56118	0xa42ed0	{"name":"SkyrimScript::DeleteFunctor::LoadImpl"}
@@ -83,16 +83,16 @@ time	op	id	rva	item
 2026-12-12T15:11:17Z	read	37730	0x6a0e40	{"name":"Character::CanRespawn"}
 2026-12-12T15:11:17Z	read	53955	0x9dae10	{"name":"SkyrimVM::QueuePostRenderCall"}
 2026-12-12T15:11:17Z	read	54051	0x9e6290	{"name":"SkyrimVM::LoadStrings"}
-2026-12-12T15:11:17Z	comment	37730	0x6a0e6d	{"addr":"0x1406a0e6d","comment":"CanRespawn rejects the kRefPermanentlyDeleted flag used on omitted co-op copies."}
+2026-12-12T15:11:17Z	comment		0x6a0e6d	{"addr":"0x1406a0e6d","comment":"CanRespawn rejects the kRefPermanentlyDeleted flag used on omitted co-op copies."}
 2026-12-12T15:11:17Z	comment	56278	0xa506d0	{"addr":"0x140a506d0","comment":"Serialized delay functor type 5 identifies DeleteFunctor."}
-2026-12-12T15:11:17Z	comment	56117	0xa42ea0	{"addr":"0x140a42ea0","comment":"Write the DeleteFunctor handle as a RefID, independently of the target change form."}
-2026-12-12T15:11:17Z	comment	56118	0xa42ef0	{"addr":"0x140a42ef0","comment":"Load the queued DeleteFunctor target. A missing nonzero form is fatal."}
-2026-12-12T15:11:17Z	comment	53832	0x9d1bc3	{"addr":"0x1409d1bc3","comment":"Decoded null target is legal for a delay functor."}
-2026-12-12T15:11:17Z	comment	53832	0x9d1bcf	{"addr":"0x1409d1bcf","comment":"Nonzero target did not resolve. Return false, including a temporary actor omitted from change forms."}
-2026-12-12T15:11:17Z	comment	54049	0x9e5b2a	{"addr":"0x1409e5b2a","comment":"A VM failure skips the SKSE hook at +0x9e5b3b."}
-2026-12-12T15:11:17Z	comment	54049	0x9e59c0	{"addr":"0x1409e59c0","comment":"Propagate the corrupt-save flag to the load caller."}
-2026-12-12T15:11:17Z	comment	53929	0x9d85a6	{"addr":"0x1409d85a6","comment":"May skip this render. Waiting one frame cannot guarantee DeleteFunctor completion."}
-2026-12-12T15:11:17Z	comment	54069	0x9e7ff8	{"addr":"0x1409e7ff8","comment":"Work budget for the current VM queue pass. Entries can carry over."}
+2026-12-12T15:11:17Z	comment		0xa42ea0	{"addr":"0x140a42ea0","comment":"Write the DeleteFunctor handle as a RefID, independently of the target change form."}
+2026-12-12T15:11:17Z	comment		0xa42ef0	{"addr":"0x140a42ef0","comment":"Load the queued DeleteFunctor target. A missing nonzero form is fatal."}
+2026-12-12T15:11:17Z	comment		0x9d1bc3	{"addr":"0x1409d1bc3","comment":"Decoded null target is legal for a delay functor."}
+2026-12-12T15:11:17Z	comment		0x9d1bcf	{"addr":"0x1409d1bcf","comment":"Nonzero target did not resolve. Return false, including a temporary actor omitted from change forms."}
+2026-12-12T15:11:17Z	comment		0x9e5b2a	{"addr":"0x1409e5b2a","comment":"A VM failure skips the SKSE hook at +0x9e5b3b."}
+2026-12-12T15:11:17Z	comment		0x9e59c0	{"addr":"0x1409e59c0","comment":"Propagate the corrupt-save flag to the load caller."}
+2026-12-12T15:11:17Z	comment		0x9d85a6	{"addr":"0x1409d85a6","comment":"May skip this render. Waiting one frame cannot guarantee DeleteFunctor completion."}
+2026-12-12T15:11:17Z	comment		0x9e7ff8	{"addr":"0x1409e7ff8","comment":"Work budget for the current VM queue pass. Entries can carry over."}
 2026-12-12T16:12:30Z	read	82082	0x1169d20	{"name":"UI::ProcessMessages takes the UI+0x158 recursive lock before stack and pause edits"}
 2026-12-12T16:12:30Z	read	82083	0x116aa10	{"name":"UI::AdvanceMovies takes the UI+0x158 recursive lock"}
 2026-12-12T18:40:55Z	read	68007	0xcda2e0	{"name":"BSXAudio2GameSound::SetEmitterPositionImpl"}
@@ -107,9 +107,9 @@ time	op	id	rva	item
 2026-12-12T18:40:55Z	read	76116	0xfd9500	{"name":"BSPortalGraphEntry::SetRoot"}
 2026-12-12T18:40:55Z	read	76117	0xfd9540	{"name":"BSPortalGraphEntry::ClearRooms"}
 2026-12-12T18:40:55Z	read	76118	0xfd95c0	{"name":"BSPortalGraphEntry::AccumulateRoom"}
-2026-12-12T18:40:55Z	comment	76117	0xfd9598	{"addr":"0x140fd9598","comment":"BSPortalGraphEntry::ClearRooms has released the retained room refs. Reset count, retain array storage."}
-2026-12-12T18:40:55Z	comment	67707	0xcccd26	{"addr":"0x140cccd26","comment":"Audio emitter vfunc 0x0F consumes the node world translation at +0xA0. Copy before testing finite coordinates."}
-2026-12-12T18:40:55Z	comment	106385	0x1511eaf	{"addr":"0x141511eaf","comment":"Replacement portal graph on ShadowSceneNode. The camera room list is refreshed separately by TES 13408."}
+2026-12-12T18:40:55Z	comment		0xfd9598	{"addr":"0x140fd9598","comment":"BSPortalGraphEntry::ClearRooms has released the retained room refs. Reset count, retain array storage."}
+2026-12-12T18:40:55Z	comment		0xcccd26	{"addr":"0x140cccd26","comment":"Audio emitter vfunc 0x0F consumes the node world translation at +0xA0. Copy before testing finite coordinates."}
+2026-12-12T18:40:55Z	comment		0x1511eaf	{"addr":"0x141511eaf","comment":"Replacement portal graph on ShadowSceneNode. The camera room list is refreshed separately by TES 13408."}
 2026-12-12T18:52:58Z	read	13316	0x1a28a0	{"name":"TES::SetCurrentCell calls 106385"}
 2026-12-12T18:52:58Z	read	13317	0x1a30a0	{"name":"TES cell transition calls 106385"}
 2026-12-12T18:52:58Z	read	18976	0x2bcef0	{"name":"TESObjectCELL installs portal graph"}
@@ -131,9 +131,9 @@ time	op	id	rva	item
 2026-12-12T18:52:58Z	read	77830	0x1048b60	{"name":"Havok setting clamp"}
 2026-12-12T18:52:58Z	read	389102	0x20d1778	{"name":"fMaxTime and value readers"}
 2026-12-12T18:52:58Z	read	389144	0x20d1910	{"name":"fMaxTimeComplex and value readers"}
-2026-12-12T18:52:58Z	comment	77851	0x104ae37	{"addr":"0x14104ae37","comment":"bhkWorld::Step reads fMaxTime again after 77850 to derive the substep ratio."}
-2026-12-12T18:52:58Z	comment	36577	0x659da8	{"addr":"0x140659da8","comment":"Third argument to 77850 in r8b. Current callee ignores the flag. Forward all three."}
-2026-12-12T18:52:58Z	comment	76120	0xfd9763	{"addr":"0x140fd9763","comment":"BSPortalGraphEntry graph assignment. Clears and releases the old root at +0x30."}
+2026-12-12T18:52:58Z	comment		0x104ae37	{"addr":"0x14104ae37","comment":"bhkWorld::Step reads fMaxTime again after 77850 to derive the substep ratio."}
+2026-12-12T18:52:58Z	comment		0x659da8	{"addr":"0x140659da8","comment":"Third argument to 77850 in r8b. Current callee ignores the flag. Forward all three."}
+2026-12-12T18:52:58Z	comment		0xfd9763	{"addr":"0x140fd9763","comment":"BSPortalGraphEntry graph assignment. Clears and releases the old root at +0x30."}
 2026-12-12T19:07:33Z	read	36555	0x6565b0	{"name":"Main render step passes mode 14 or 0 to 36558"}
 2026-12-12T19:07:33Z	read	36557	0x656c50	{"name":"Draw setup also passes mode 14 into 36558"}
 2026-12-12T19:07:33Z	read	36558	0x656d10	{"name":"Main Menu query before 36559"}
@@ -146,16 +146,16 @@ time	op	id	rva	item
 2026-12-12T22:12:32Z	read	35724	0x622390	{"name":"BGSSaveLoadManager::CreateSaveFile, generated stem and output file"}
 2026-12-12T22:12:32Z	read	35727	0x6227f0	{"name":"BGSSaveLoadManager::Save_Impl, output file on inline and deferred paths"}
 2026-12-12T22:12:32Z	read	109353	0x159c580	{"name":"BSWin32SaveDataSystemUtility::WriteSaveFile, dispatch before return"}
-2026-12-12T22:12:32Z	comment	35724	0x622521	{"addr":"0x140622521","comment":"35724 copies the generated stem to the new output file. Use the returned object to correlate completion."}
-2026-12-12T22:12:32Z	comment	35727	0x622d71	{"addr":"0x140622d71","comment":"35727 moves the same save file into the queued request at +0x148. The writer can finish after Save_Impl returns."}
-2026-12-12T22:12:32Z	comment	35727	0x622e09	{"addr":"0x140622e09","comment":"35727 inline path enters the save writer through vtable slot 0x68. Completion may precede the return of Save_Impl."}
-2026-12-12T22:12:32Z	comment	109353	0x159c664	{"addr":"0x14159c664","comment":"109353 sends the write completion event synchronously. Inspect both final file identities after this call returns."}
+2026-12-12T22:12:32Z	comment		0x622521	{"addr":"0x140622521","comment":"35724 copies the generated stem to the new output file. Use the returned object to correlate completion."}
+2026-12-12T22:12:32Z	comment		0x622d71	{"addr":"0x140622d71","comment":"35727 moves the same save file into the queued request at +0x148. The writer can finish after Save_Impl returns."}
+2026-12-12T22:12:32Z	comment		0x622e09	{"addr":"0x140622e09","comment":"35727 inline path enters the save writer through vtable slot 0x68. Completion may precede the return of Save_Impl."}
+2026-12-12T22:12:32Z	comment		0x159c664	{"addr":"0x14159c664","comment":"109353 sends the write completion event synchronously. Inspect both final file identities after this call returns."}
 2026-12-12T22:46:35Z	read	34061	0x5bb3b0	{"name":"ActiveEffect::Dispel"}
 2026-12-12T22:46:35Z	read	34092	0x5bcde0	{"name":"ActiveEffect::Update"}
 2026-12-12T22:46:35Z	read	34527	0x5d2080	{"name":"MagicTarget::UpdateActiveEffects"}
 2026-12-12T22:46:35Z	read	34548	0x5d3980	{"name":"MagicTarget::UnlinkActiveEffect"}
-2026-12-12T22:46:35Z	comment	34527	0x5d216f	{"addr":"0x1405d216f","comment":"A dispelled row still present after ActiveEffect::Update gets bit 31 here. The same target pass invokes 34548(true) to unlink it. Do not expire HasMagicEffect by a timer."}
-2026-12-12T22:46:35Z	comment	34548	0x5d3a5a	{"addr":"0x1405d3a5a","comment":"The matching item has left the active list before the target and effect callbacks. The deferred branch sets bit 31 for a later target pass instead."}
+2026-12-12T22:46:35Z	comment		0x5d216f	{"addr":"0x1405d216f","comment":"A dispelled row still present after ActiveEffect::Update gets bit 31 here. The same target pass invokes 34548(true) to unlink it. Do not expire HasMagicEffect by a timer."}
+2026-12-12T22:46:35Z	comment		0x5d3a5a	{"addr":"0x1405d3a5a","comment":"The matching item has left the active list before the target and effect callbacks. The deferred branch sets bit 31 for a later target pass instead."}
 2026-12-12T23:24:19Z	read	14607	0x1e5650	{"name":"TESForm::AddChange"}
 2026-12-12T23:24:19Z	read	14608	0x1e5680	{"name":"TESForm::AddChangeForced"}
 2026-12-12T23:24:19Z	read	32374	0x5346c0	{"name":"BGSStoryManager::Log"}

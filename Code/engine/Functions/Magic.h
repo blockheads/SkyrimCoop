@@ -11,7 +11,6 @@ struct ActiveEffect;
 struct Actor;
 struct BGSKeyword;
 struct EffectSetting;
-struct InvisibilityEffect;
 struct MagicCaster;
 struct MagicFavorites;
 struct MagicItem;
@@ -29,13 +28,11 @@ ENGINE_SIGNATURE(11495, bool(SpellItem*, SpellSkillUsage&)); // SpellItem::GetSk
 ENGINE_SIGNATURE(14932, bool(TESSpellList*, TESShout*)); // TESSpellList::AddShout
 ENGINE_SIGNATURE(14936, void(TESSpellList*, TESShout*, bool aKeepOrder)); // TESSpellList::RemoveShout
 ENGINE_SIGNATURE(34050, void(ActiveEffect*)); // ActiveEffect::StopHitEffects
-ENGINE_SIGNATURE(34053, void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget)); // ActiveEffect::CalculateDurationAndMagnitude
 ENGINE_SIGNATURE(34061, void(ActiveEffect*, bool));
 ENGINE_SIGNATURE(34062, void(ActiveEffect*, float aDelta, bool aForce)); // ActiveEffect::EvaluateEntryConditions
 ENGINE_SIGNATURE(34065, void(ActiveEffect*)); // ActiveEffect::ApplyVisuals
 ENGINE_SIGNATURE(34084, bool(ActiveEffect*)); // ActiveEffect::ShouldDispelOnDeath
 ENGINE_SIGNATURE(34094, void(ActiveEffect*)); // ActiveEffect::StartHitEffects
-ENGINE_SIGNATURE(34370, void(InvisibilityEffect*)); // InvisibilityEffect::Func21_34370
 ENGINE_SIGNATURE(34402, void(MagicCaster*, SpellItem*, bool));
 ENGINE_SIGNATURE(34408, void(MagicCaster*)); // MagicCaster::InterruptCast
 ENGINE_SIGNATURE(34435, void(MagicCaster*)); // MagicCaster::FinishCast

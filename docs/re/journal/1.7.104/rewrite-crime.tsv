@@ -11,9 +11,9 @@ time	op	id	rva	item
 2026-12-12T16:51:36Z	read	40533	0x74c560	{"name":"PlayerCharacter::PickUpObject"}
 2026-12-12T16:51:49Z	read	41382	0x7844b0	{"name":"ProcessLists__FindHighOwnerOf"}
 2026-12-12T17:01:50Z	read	21435	0x331740	{"name":"GameFunc::native::GetItemCount"}
-2026-12-12T17:32:44Z	read	40533	0x74c705	{"name":"PlayerCharacter::PickUpObject ownership branch"}
+2026-12-12T17:32:44Z	read		0x74c705	{"name":"PlayerCharacter::PickUpObject ownership branch"}
 2026-12-12T17:32:44Z	read	51981	0x950420	{"name":"LockpickingMenu::sub_51981"}
-2026-12-12T17:32:44Z	read	51981	0x950476	{"name":"51981 call to 41408"}
+2026-12-12T17:32:44Z	read		0x950476	{"name":"51981 call to 41408"}
 2026-12-12T17:32:44Z	read	41408	0x786350	{"name":"ProcessLists::RequestHighestDetectionLevelAgainstActor"}
 2026-12-12T17:32:44Z	read	37758	0x6a2300	{"name":"Character::sub_37758"}
 2026-12-12T17:32:44Z	read	37578	0x691b20	{"name":"Actor::UpdateTrespassing"}

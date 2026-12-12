@@ -24,6 +24,7 @@ class ReferenceScan(unittest.TestCase):
                 "struct Confirm : Detour<SkyrimRuntime::SleepWaitOk> {};\n"
                 "Install<EquipmentTask<38928, MagicEquipData>>();\n"
                 "Hooks::Install<Axis<22053>>();\n"
+                "InstallCall<82256>(51668, SkyrimRuntime::CompassCall, s_compass, &Compass);\n"
                 "Engine::CallReturn(43830, offset, 13723); // Engine::CallReturn(33, offset, 6)\n"
                 "Engine::VirtualReturn(36775, offset, instruction);\n")
             with mock.patch.multiple(build_re_data, ROOT=root, SOURCES=[code], EXE_VERSION="1.7.104.0"):
@@ -33,7 +34,7 @@ class ReferenceScan(unittest.TestCase):
                 self.assertEqual((site["kind"], site["type"]), ("data", "return site"))
             self.assertEqual({address: rows[0]["hook"] for address, rows in sites.items()},
                              {12728: "FinishAliases", 12047: "RemoveAlias", 524025: "Confirm",
-                              38928: "EquipmentTask", 22053: "Axis"})
+                              38928: "EquipmentTask", 22053: "Axis", 82256: "Compass"})
 
 
 LIBRARY = {"1.7.104": {37507: 0x689370}}

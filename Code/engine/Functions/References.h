@@ -89,13 +89,10 @@ ENGINE_SIGNATURE(19512, void(TESObjectREFR*)); // TESObjectREFR::AddLockChange
 ENGINE_SIGNATURE(19514, bool(TESObjectREFR*, NiPoint3*, NiPoint3*, TESForm**, TESObjectCELL*)); // TESObjectREFR::GetEditorLocation
 ENGINE_SIGNATURE(19516, bool(TESObjectREFR*, TESObjectCELL*, bool)); // Character::sub_19516
 ENGINE_SIGNATURE(19526, void(TESObjectREFR*, float, bool)); // TESObjectREFR::DamageObject
-ENGINE_SIGNATURE(19597, uintptr_t(TESObjectREFR*, bool)); // TESObjectREFR::sub_19597
 ENGINE_SIGNATURE(19665, void(TESObjectREFR*, float)); // TESObjectREFR::SetScale
-ENGINE_SIGNATURE(19688, void(TESObjectREFR*, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apFrom)); // TESObjectREFR::AddToInventoryChanges
 ENGINE_SIGNATURE(19689, BSPointerHandle<TESObjectREFR>*(TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, const NiPoint3* apRotate)); // TESObjectREFR::RemoveItem
 ENGINE_SIGNATURE(19694, bool(TESObjectREFR*, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)); // TESObjectREFR__UnequipForRemoveNoProcess
 ENGINE_SIGNATURE(19702, TESContainer*(const TESObjectREFR*)); // TESObjectREFR::GetContainer
-ENGINE_SIGNATURE(19708, void(TESObjectREFR*, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)); // TESObjectREFR::AddObjectToContainer
 ENGINE_SIGNATURE(19727, NiAVObject*(TESObjectREFR*, bool aBackground)); // TESObjectREFR::Load3D
 ENGINE_SIGNATURE(19781, const char*(TESObjectREFR*)); // TESObjectREFR::GetDisplayFullName
 ENGINE_SIGNATURE(19786, void(TESObjectREFR*, const NiPoint3&)); // TESObjectREFR::SetAngle
@@ -109,7 +106,6 @@ ENGINE_SIGNATURE(19846, BSPointerHandle<TESObjectREFR>(const TESObjectREFR*, BSP
 ENGINE_SIGNATURE(63372, bool(BSAnimationGraphManager*, const BSFixedString*)); // NotifyAttachedManagers
 ENGINE_SIGNATURE(19872, bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool)); // TESObjectREFR::ApplyEffectShader
 ENGINE_SIGNATURE(20103, void(TESObjectREFR*)); // FinishLoad3DGraph, tail of PlayerCharacter::Resurrect
-ENGINE_SIGNATURE(20123, bool(TESObjectREFR*, float aDelta)); // TESObjectREFR::sub_20123
 ENGINE_SIGNATURE(20194, TESForm*(const TESObjectREFR*)); // TESObjectREFR::GetOwner
 ENGINE_SIGNATURE(20198, void(TESObjectREFR*, TESForm*)); // TESObjectREFR::SetOwner
 ENGINE_SIGNATURE(20203, BGSEncounterZone*(const TESObjectREFR*)); // TESObjectREFR::GetLocationEncounterZone
@@ -117,7 +113,6 @@ ENGINE_SIGNATURE(20210, bool(const TESObjectREFR*, const Actor*, bool, bool)); /
 ENGINE_SIGNATURE(20219, MapMarkerData*(TESObjectREFR*)); // TESObjectREFR::GetMapMarkerData
 ENGINE_SIGNATURE(20221, Lock*(TESObjectREFR*)); // TESObjectREFR::AddLock
 ENGINE_SIGNATURE(20223, Lock*(const TESObjectREFR*)); // TESObjectREFR::GetLock
-ENGINE_SIGNATURE(20232, void*(TESObjectREFR*)); // TESObjectREFR::PickLeveledBase
 ENGINE_SIGNATURE(20460, TESObjectCELL*(TESWorldSpace*, int32_t aXCoordinate, int32_t aYCoordinate)); // TESWorldSpace::sub_20460
 ENGINE_SIGNATURE(20496, void(TESWorldSpace*, NiPoint3*, bool)); // TESWorldSpace::AdjustWorldMapPosition
 ENGINE_SIGNATURE(20528, TESObjectCELL*(TESWorldSpace*)); // TESWorldSpace::GetPersistentCell
@@ -125,7 +120,6 @@ ENGINE_SIGNATURE(21493, bool(TESObjectREFR*, TESForm*, void*, double*)); // Game
 ENGINE_SIGNATURE(21529, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetIsCurrentPackage
 ENGINE_SIGNATURE(21576, bool(TESObjectREFR*, void*, void*, double*)); // GameFunc::native::IsInCombat
 ENGINE_SIGNATURE(21679, bool(TESObjectREFR*, TESForm*, void*, double*)); // GameFunc::native::GetRelationshipRank
-ENGINE_SIGNATURE(21740, bool(TESObjectREFR*, void*, void*, double*)); // GameFunc::native::GetCombatState
 ENGINE_SIGNATURE(22053, void(TESObjectREFR*, char aAxis, float aValue)); // TESObjectREFR::SetPositionOnAxis
 ENGINE_SIGNATURE(22054, void(TESObjectREFR*, char aAxis, float aValue)); // TESObjectREFR::SetRotation
 ENGINE_SIGNATURE(22769, bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool)); // TESObjectREFR::ApplyArtObject
@@ -134,7 +128,6 @@ ENGINE_SIGNATURE(38586, uint64_t(TESObjectREFR*, HitData*)); // TESObjectREFR::s
 ENGINE_SIGNATURE(40345, RefrInteraction*(void* apMemory, Actor* apRider, Actor* apMount)); // MountInteraction::MountInteraction
 ENGINE_SIGNATURE(41532, void(RefrInteraction** appInteraction)); // RefrInteraction::Attach
 ENGINE_SIGNATURE(41539, uint64_t(RefrInteraction*, bool)); // RefrInteraction::Detach
-ENGINE_SIGNATURE(43830, void(void* apExplosion)); // Explosion::Func162_43830
 ENGINE_SIGNATURE(44108, BSPointerHandle<Projectile>*(BSPointerHandle<Projectile>*, Projectile::LaunchData& arData)); // Projectile::Launch
 ENGINE_SIGNATURE(44204, bool(Projectile*, void*)); // Projectile::Func190_44204
 ENGINE_SIGNATURE(47273, float(TESObjectREFR*, TESObjectREFR*, bool, TESObjectREFR*)); // TESObjectREFR::sub_47273

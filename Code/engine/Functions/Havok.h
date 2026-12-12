@@ -44,7 +44,6 @@ ENGINE_SIGNATURE(38275, void(AnimationClipSet*, bool));
 ENGINE_SIGNATURE(57010, void(void*)); // hkReferencedObject::AddReference
 ENGINE_SIGNATURE(57011, void(void*)); // hkReferencedObject::RemoveReference
 ENGINE_SIGNATURE(58329, void(hkbBehaviorGraph*, hkEventContext*, float)); // hkbBehaviorGraph::sub_58329
-ENGINE_SIGNATURE(58377, void(void*, void*, const uint8_t*)); // hkbBehaviorGraph::HandleEventOnActiveNodes
 ENGINE_SIGNATURE(59318, void*(hkbNode*, void*, uint32_t, void*, void*, void*, void*, void*, void*, uint8_t, void*)); // coop_hkbBehaviorGraph_ActivateNodes
 ENGINE_SIGNATURE(59319, void*(hkbNode*, void*, uint32_t, void*, void*, void*, void*, void*, void*, uint8_t, void*)); // coop_hkbBehaviorGraph_CollectActiveNodesLeafFirst
 ENGINE_SIGNATURE(59583, void(hkbPoseMatchingGenerator*, void*, float)); // hkbPoseMatchingGenerator::MatchRagdollPose_59583
@@ -57,7 +56,6 @@ ENGINE_SIGNATURE(63092, void(BSRagdollContactListener*, const hkpContactPointEve
 ENGINE_SIGNATURE(63355, void*(void*)); // BSAnimationGraphManager::Destruct
 ENGINE_SIGNATURE(63364, bool(BSAnimationGraphManager*, BSAnimationGraphManager** appDependent, bool aShare)); // BSAnimationGraphManager__AddDependent
 ENGINE_SIGNATURE(63366, bool(BSAnimationGraphManager*, BSAnimationGraphManager** appDependent)); // BSAnimationGraphManager__RemoveDependent
-ENGINE_SIGNATURE(63562, char(BShkbAnimationGraph* apGraph, float aA, float aB, void* apScratch)); // BShkbAnimationGraph::UpdateRagdollPrePhysics
 ENGINE_SIGNATURE(63564, bool(const BShkbAnimationGraph*)); // coop_BShkbAnimationGraph_HasRagdoll
 ENGINE_SIGNATURE(63568, uint64_t(BShkbAnimationGraph*, char)); // coop_BShkbAnimationGraph_Generate
 ENGINE_SIGNATURE(63587, char(BShkbAnimationGraph*, BSAnimationUpdateData*, void*)); // coop_BShkbAnimationGraph_UpdateInterpolated

@@ -46,7 +46,6 @@ ENGINE_SIGNATURE(51509, void(const FxDelegateArgs* apArgs));
 ENGINE_SIGNATURE(51968, void(void*)); // LockpickingMenu::Unlock
 ENGINE_SIGNATURE(51981, bool(void*)); // LockpickingMenu::CheckLockpickCrime
 ENGINE_SIGNATURE(52486, UI_MESSAGE_RESULTS(SleepWaitMenu*, UIMessage&)); // SleepWaitMenu::ProcessMessage
-ENGINE_SIGNATURE(52488, void(const FxDelegateArgs&));
 ENGINE_SIGNATURE(52489, void(const FxDelegateArgs&)); // SleepWaitMenu::Cancel
 ENGINE_SIGNATURE(52538, void(StatsMenu*, int32_t)); // StatsMenu::ModifyPerkPoints
 ENGINE_SIGNATURE(52942, void(Actor*)); // training menu, called by 55582
@@ -62,8 +61,11 @@ ENGINE_SIGNATURE(82245, bool(void*, void*, const char*, GFxValue*, bool)); // GF
 ENGINE_SIGNATURE(82256, bool(void*, void*, GFxValue*, const char*, const GFxValue*, uint32_t, bool)); // GFxValue::ObjectInterface::Invoke
 ENGINE_SIGNATURE(82270, void(void*, GFxValue*, void*)); // GFxValue::ObjectInterface::ObjectRelease
 ENGINE_SIGNATURE(82280, bool(void*, void*, uint32_t, int32_t)); // GFxValue::ObjectInterface::RemoveElements
+#if COOP_SKYRIM_1_6_1170
+ENGINE_SIGNATURE(52488, void(const FxDelegateArgs&));
+#else
 ENGINE_SIGNATURE(524025, void(const FxDelegateArgs&)); // SleepWaitMenu::OK
+#endif
 ENGINE_SIGNATURE(50945, UI_MESSAGE_RESULTS(IMenu*, UIMessage&));
 ENGINE_SIGNATURE(51126, UI_MESSAGE_RESULTS(IMenu*, UIMessage&));
 ENGINE_SIGNATURE(51848, UI_MESSAGE_RESULTS(IMenu*, UIMessage&)); // InventoryMenu::sub_51848
-ENGINE_SIGNATURE(51950, UI_MESSAGE_RESULTS(IMenu*, UIMessage&)); // LockpickingMenu::ProcessMessage

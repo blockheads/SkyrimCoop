@@ -272,7 +272,12 @@ def scan_our_code():
                 flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
                 uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": var,
                                     "type": type_name, "kind": kind, "hook": hook, "flags": flags})
-            for name, site in hook_sites(line.partition("//")[0], constants):
+            # A redirected call uses the callee's signature without detouring the entire function.
+            code = line.partition("//")[0]
+            for site, name in re.findall(r"\bInstallCall<(\d+)>\([^;]*,\s*&(\w+)\s*\)", code):
+                uses[int(site)].append({"file": rel, "line": number, "var": "InstallCall", "type": None,
+                                        "kind": "hook", "hook": name, "flags": []})
+            for name, site in hook_sites(code, constants):
                 if not site.isdigit():
                     raise ValueError(f"{rel}:{number}: unknown runtime hook {site}")
                 uses[int(site)].append({"file": rel, "line": number, "var": "Real (Detour)", "type": None,

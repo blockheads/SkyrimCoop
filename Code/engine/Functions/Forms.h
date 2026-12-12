@@ -41,15 +41,12 @@ ENGINE_SIGNATURE(14607, bool(TESForm*, uint32_t)); // TESForm::AddChange
 ENGINE_SIGNATURE(14608, uint64_t(TESForm*, uint32_t)); // Character::sub_14608
 ENGINE_SIGNATURE(14639, void(TESForm*, bool)); // TESForm::SetPlayerKnows
 ENGINE_SIGNATURE(14640, bool(TESForm*, bool));
-ENGINE_SIGNATURE(14646, bool(TESForm*, bool aDisabled)); // TESForm::SetDisabled
 ENGINE_SIGNATURE(14649, bool(TESForm*, bool)); // TESForm__SetDestroyed
 ENGINE_SIGNATURE(14953, TESTexture*(TESTexture*));
 ENGINE_SIGNATURE(19812, TESForm*(TESForm*)); // TESObjectREFR::GetCurrentLocation
-ENGINE_SIGNATURE(21886, bool(Script*, TESObjectREFR*, void*, void*, bool)); // Script::Invoke
 ENGINE_SIGNATURE(21963, ScriptFunction*(uint32_t)); // Script::LookupFunction
 ENGINE_SIGNATURE(23605, bool(const TESForm*, const TESForm*)); // BGSEquipSlot::Covers
 ENGINE_SIGNATURE(24075, void*(TESForm*, TESForm*, int32_t));
-ENGINE_SIGNATURE(24084, void*(TESForm*, TESForm*)); // BGSRelationship::GetRelationship
 ENGINE_SIGNATURE(24385, bool(TESActorBase*, uint32_t)); // TESActorBase::AddChange
 ENGINE_SIGNATURE(24495, void(TESFaction*)); // Restock the vendor chest when due
 ENGINE_SIGNATURE(24504, bool(TESFaction*)); // TESFaction::IsPlayerEnemy can expire the flag

@@ -52,7 +52,6 @@ struct TESWorldSpace;
 struct TrapData;
 
 ENGINE_SIGNATURE(19790, char(Actor*, NiPoint3& acPosition)); // TESObjectREFR::SetPosition
-ENGINE_SIGNATURE(21622, bool(Actor*, TESForm* apPerk, void* apUnk1, double* afReturnValue)); // GameFunc::native::HasPerk
 ENGINE_SIGNATURE(27284, float(ActorValueOwner*, uint32_t)); // ActorValueOwner::GetClampedActorValue
 ENGINE_SIGNATURE(32803, int(void*, TESActionData*)); // BGSSynchronizedAnimationManager::StartPair
 ENGINE_SIGNATURE(34140, void(ActorMagicCaster*, bool)); // ActorMagicCaster::InterruptCastImpl
@@ -66,11 +65,9 @@ ENGINE_SIGNATURE(37227, void(Actor*)); // Character::CalculateEssentialProtected
 ENGINE_SIGNATURE(37229, bool(Actor*, Actor*)); // Actor::CanBeKilledBy
 ENGINE_SIGNATURE(37243, bool(Actor*)); // Actor::IsInMidair
 ENGINE_SIGNATURE(37247, BGSScene*(Actor*)); // Actor::GetCurrentScene
-ENGINE_SIGNATURE(37258, uint8_t*(Actor*)); // Actor::GetCharacterController
 ENGINE_SIGNATURE(37266, bool(Actor*)); // Actro::IsTalking
 ENGINE_SIGNATURE(37273, void(Actor*)); // Actor::UpdateCombatSearchState
 ENGINE_SIGNATURE(37308, void(Actor*)); // Actor::InitHavok
-ENGINE_SIGNATURE(37313, void(Actor*, const NiPoint3&, float, float, TESObjectCELL*, TESWorldSpace*, bool)); // Actor::WarpTo_37313
 ENGINE_SIGNATURE(37320, void(Actor*)); // Actor::DropHeldItemsOnDeath
 ENGINE_SIGNATURE(37321, void(Actor*, bool)); // Actor::Resurrect
 ENGINE_SIGNATURE(37322, void(Actor*, bool aLeveledOnly)); // Actor::ResetInventory
@@ -84,7 +81,6 @@ ENGINE_SIGNATURE(37380, TESFaction*(const Actor*)); // Actor::GetCrimeFaction
 ENGINE_SIGNATURE(37381, uint64_t(Actor*, TESFaction*)); // Character::SetCrimeFaction
 ENGINE_SIGNATURE(37399, TESPackage*(const Actor*)); // Actor::GetCurrentPackage
 ENGINE_SIGNATURE(37401, void(Actor*, bool aImmediate, bool aResetAI)); // Actor::EvaluatePackage
-ENGINE_SIGNATURE(37402, void(Actor*)); // Actor::InitiateDoNothingPackage
 ENGINE_SIGNATURE(37422, void(Actor*, TESObjectREFR*, TESForm*, int32_t, int32_t, TESForm*, bool)); // Actor::StealAlarm
 ENGINE_SIGNATURE(37423, void(PlayerCharacter*, TESObjectREFR*, TESForm*, int32_t)); // Actor__PickpocketAlarm
 ENGINE_SIGNATURE(37425, void(Actor*, Actor*, bool, uint32_t)); // Character::sub_37425
@@ -100,8 +96,6 @@ ENGINE_SIGNATURE(37488, void(Actor*, bool)); // Actor::SetRestrained
 ENGINE_SIGNATURE(37490, void(Actor*, bool)); // Actor::SetReanimated
 ENGINE_SIGNATURE(37491, bool(const Actor*)); // Actor::IsInRagdollState
 ENGINE_SIGNATURE(37509, void(Actor*, TrapData&)); // Actor::DoTrap1
-ENGINE_SIGNATURE(37521, void*(Actor*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, float aUnk2)); // Actor::PickUpObject
-ENGINE_SIGNATURE(37525, void(Actor*, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)); // Actor::AddObjectToContainer
 ENGINE_SIGNATURE(37383, void(Actor*)); // Actor::CalculateCurrentVendorFaction
 ENGINE_SIGNATURE(37527, int32_t(const Actor*)); // Actor::GetGoldAmount
 ENGINE_SIGNATURE(37534, bool(Actor*, Actor* apOther, int32_t aAggression, uint8_t aFlags)); // Actor__ShouldAttack
@@ -109,7 +103,6 @@ ENGINE_SIGNATURE(37537, bool(Actor*, Actor* apOther)); // Actor::IsHostileToActo
 ENGINE_SIGNATURE(37541, bool(Actor*, void* apResponse, bool aUnused)); // Actor::UpdateInDialogue
 ENGINE_SIGNATURE(37542, float(Actor*, const char* apName, uint32_t* a3, uint32_t a4, uint32_t a5, uint32_t a6, uint64_t a7, uint64_t a8, uint64_t a9, bool a10, uint64_t a11, bool a12, bool a13, bool a14)); // Actor::SpeakSound
 ENGINE_SIGNATURE(37560, uint32_t*(Actor*, uint32_t*)); // Actor::GetCollisionFilterInfo
-ENGINE_SIGNATURE(37570, void(Actor*, TESPackage* apPackage, bool aRunOnce, bool aCreated, bool aAllowFromFurniture)); // Actor::PutCreatedPackage
 ENGINE_SIGNATURE(37577, bool(Actor*)); // Actor::IsFleeing
 ENGINE_SIGNATURE(37612, void(Actor*, uint32_t));
 ENGINE_SIGNATURE(37615, void(Actor*, uint32_t)); // Actor::SetCriticalStage
@@ -142,7 +135,6 @@ ENGINE_SIGNATURE(37818, void(Actor*)); // Actor::StopMovement
 ENGINE_SIGNATURE(37820, void(Actor*, PathingRequest**, const NiPoint3*, TESObjectCELL*, TESWorldSpace*, float, void*)); // Actor::FillPathToLocation
 ENGINE_SIGNATURE(37851, bool(Actor*, float, float, float, NiPoint3*)); // Actor::GetPathLookPosition
 ENGINE_SIGNATURE(37864, void(Actor*, TESObjectREFR* apTarget, int32_t, int32_t, uint8_t)); // Character::ActivateMount
-ENGINE_SIGNATURE(37893, uint32_t(Actor*, TESObjectREFR*, float)); // Actor::RequestPathToReference
 ENGINE_SIGNATURE(37896, void(Actor*, Actor*, float, bool, bool)); // Actor::KillImpl
 ENGINE_SIGNATURE(37905, bool(Actor*, Actor* apMount)); // Actor::InitiateMountPackage
 ENGINE_SIGNATURE(37919, bool(Actor*, TESObjectREFR*, bool)); // Character::CanHeadtrackTarget
@@ -150,7 +142,6 @@ ENGINE_SIGNATURE(37925, void(Actor*, TESRace*, bool)); // Actor::SwitchRace
 ENGINE_SIGNATURE(38009, void(Actor*, float, NiAVObject*)); // Actor::ProcessTracking
 ENGINE_SIGNATURE(38011, bool(Actor*)); // Character::ShouldRotateToTrack
 ENGINE_SIGNATURE(38012, void(Actor*, TESObjectREFR*&)); // Character::PickAmbientHeadtrackTarget
-ENGINE_SIGNATURE(38185, uint64_t(Actor**, uint64_t, void*)); // Actor::TakeImpactFromBody
 ENGINE_SIGNATURE(38459, void(Actor*, int32_t aActorValue, float aDelta)); // Actor::RegenerateActorValue
 ENGINE_SIGNATURE(38460, float(Actor*, uint32_t)); // Actor::GetActorValueRegenRate
 ENGINE_SIGNATURE(38465, void(ActorValueOwner*, uint32_t, float)); // ActorValueOwner::SetBaseActorValue
@@ -194,7 +185,6 @@ ENGINE_SIGNATURE(38953, uint8_t(ActorMediator*, TESActionData*));
 ENGINE_SIGNATURE(38959, void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*));
 ENGINE_SIGNATURE(38979, bool(ActorState*, bool aDraw)); // ActorState::SetWeaponDrawn
 ENGINE_SIGNATURE(39186, void(AIProcess*, Actor*)); // AIProcess::StorePackageInExtra
-ENGINE_SIGNATURE(39258, void(AIProcess*));
 ENGINE_SIGNATURE(39347, bool(const AIProcess*)); // AIProcess::IsTalkingToPC
 ENGINE_SIGNATURE(39373, void*(AIProcess*)); // AIProcess::GetLipData
 ENGINE_SIGNATURE(39377, void(AIProcess*, void* apLipData, Actor* apActor)); // AIProcess::UpdateLipSyncGraph
@@ -211,16 +201,13 @@ ENGINE_SIGNATURE(39783, bool(HighProcessData*, uint32_t, TESObjectREFR*)); // Hi
 ENGINE_SIGNATURE(39895, void(AIProcess*, Actor*, const NiPoint3*, float)); // AIProcess::KnockExplosion
 ENGINE_SIGNATURE(39896, void(AIProcess*, Actor*)); // ActorProcess::UpdateKnockState
 ENGINE_SIGNATURE(39912, void(AIProcess*, Actor*, uint32_t aState, uint32_t* apFurniture, int32_t aMarker)); // AIProcess::SetSitSleepState
-ENGINE_SIGNATURE(39950, int(AIProcess*, uint32_t*, Actor*, void*)); // AIProcess::SetCommandingActor
 ENGINE_SIGNATURE(39961, void(AIProcess*, float)); // ActorProcess::SetAlpha
 ENGINE_SIGNATURE(39996, bool(AIProcess*)); // ActorProcess::coop_MiddleHighByte324
 ENGINE_SIGNATURE(40011, bool(const AIProcess*)); // ActorProcess::IsKillQueued
 ENGINE_SIGNATURE(40055, void(AIProcess*, uint32_t, AnimationClipSet*));
 ENGINE_SIGNATURE(40150, void(Actor*, bool));
 ENGINE_SIGNATURE(40245, Actor*(Actor*));
-ENGINE_SIGNATURE(40246, Actor*(Actor*, uint8_t aUnk)); // BSTask::sub_40246
 ENGINE_SIGNATURE(40255, void(Actor*, bool)); // Actor::DoReset3D
-ENGINE_SIGNATURE(40412, uintptr_t(void*)); // PlayerCharacter::dtor_impl
 ENGINE_SIGNATURE(40414, void(PlayerCharacter*, int32_t)); // PlayerCharacter::StartSleep
 ENGINE_SIGNATURE(40415, bool(PlayerCharacter*, int32_t)); // PlayerCharacter::StartWait
 ENGINE_SIGNATURE(40416, uint64_t(PlayerCharacter*)); // PlayerCharacter::InterruptSleepWait
@@ -228,7 +215,6 @@ ENGINE_SIGNATURE(40417, uint64_t(PlayerCharacter*, bool)); // PlayerCharacter::S
 ENGINE_SIGNATURE(40437, bool(PlayerCharacter*, const char*, TESObjectCELL*)); // PlayerCharacter::CenterOnCell_Impl
 ENGINE_SIGNATURE(40438, uintptr_t(PlayerCharacter*)); // PlayerCharacter::ProcessQueuedTravel
 ENGINE_SIGNATURE(40444, bool(PlayerCharacter*, bool aQuery)); // PlayerCharacter::CanFastTravel
-ENGINE_SIGNATURE(40445, uintptr_t(PlayerCharacter*, TESObjectREFR*, bool)); // Actor::FastTravel
 ENGINE_SIGNATURE(40454, uint32_t*(Actor*, uint32_t* apHandle, TESBoundObject* apObject, ExtraDataList* apExtra, int32_t aCount, const NiPoint3* apPosition, const NiPoint3* apRotation)); // PlayerCharacter::DropObject
 ENGINE_SIGNATURE(40476, void(PlayerCharacter*, bool)); // PlayerCharacter::ShowFirstPersonRoot
 ENGINE_SIGNATURE(40485, uint64_t(PlayerCharacter*)); // PlayerCharacter::WaitStep
@@ -241,7 +227,6 @@ ENGINE_SIGNATURE(40500, void(bool)); // PlayerCharacter::SetGodMode
 ENGINE_SIGNATURE(40533, char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)); // PlayerCharacter::PickUpObject
 ENGINE_SIGNATURE(40535, void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell)); // PlayerCharacter::SetPlayerMapMarker
 ENGINE_SIGNATURE(40536, void(PlayerCharacter*)); // PlayerCharacter::ClearPlayerMapMarker
-ENGINE_SIGNATURE(40552, void(PlayerCharacter*)); // PlayerCharacter::StartGrabObject
 ENGINE_SIGNATURE(40553, void(PlayerCharacter*)); // PlayerCharacter::ReleaseGrab
 ENGINE_SIGNATURE(40563, void(PlayerCharacter*, int32_t aDifficulty));
 ENGINE_SIGNATURE(40586, void(PlayerCharacter*, bool)); // PlayerCharacter::SetAIDriven
@@ -250,7 +235,6 @@ ENGINE_SIGNATURE(40659, void(PlayerCharacter*, TESFaction*, bool, bool)); // Pla
 ENGINE_SIGNATURE(40669, uint32_t(PlayerCharacter*, TESForm*)); // PlayerCharacter::GetOwnerFriendship
 ENGINE_SIGNATURE(40696, void(PlayerCharacter*));
 ENGINE_SIGNATURE(41003, bool(uint32_t* apHandle)); // activation choices from perk entry 14
-ENGINE_SIGNATURE(41238, void(PlayerCharacter*, float)); // PlayerCharacter::UpdateInCombat
 ENGINE_SIGNATURE(41533, void(Actor*)); // Actor::OnInteractionSeated
 ENGINE_SIGNATURE(42420, void(ActivateHandler*, ButtonEvent*, PlayerControlsData*)); // ActivateHandler::ProcessButton
 ENGINE_SIGNATURE(42704, void(ActorKnowledge*, CrimeEngine::DetectionState*)); // ActorKnowledge__SetDetectionState
