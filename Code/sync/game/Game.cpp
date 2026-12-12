@@ -473,7 +473,9 @@ void Game::BetweenFrames()
         {
             const auto& looks =
                 m_live->tracking.Capture(loop, m_live->copies.Sources(loop), m_now, m_live->session.AcceptingInput());
-            m_live->copies.Capture(loop, m_now, looks);
+            m_live->copies.Capture(loop, m_now, looks, [this](uint32_t form) {
+                return m_live->host ? m_live->host->objects.Id(form) : m_live->objects.Shared(form);
+            });
         }
         if (m_ports.holders || (m_live->host && m_live->host->holders.Next(loop)))
             TransferItems();
@@ -486,6 +488,12 @@ void Game::BetweenFrames()
             m_live->mounts.BetweenFrames(loop, played);
         m_live->magic.BeforeRetirement(loop);
         m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired, m_live->deaths.Retained(loop));
+        m_live->copies.Furniture(loop, [this](ObjectId id) {
+            if (id.birth == ActionId{})
+                return ObjectAddress{id.form};
+            return m_live->host ? m_live->host->objects.CreatedAddress(id)
+                                : m_live->objects.ReplicaOf(id).value_or(ObjectAddress{});
+        });
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         if (showing)
