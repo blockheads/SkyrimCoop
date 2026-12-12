@@ -25,6 +25,8 @@ template <typename T> const T* Extra(const ExtraDataList& aList)
     return static_cast<const T*>(aList.GetByType(T::eExtraData));
 }
 
+} // namespace
+
 bool ReadEffects(const MagicItem& aMagic, std::vector<StackEffect>& aEffects)
 {
     if (aMagic.listOfEffects.length > 256)
@@ -42,6 +44,8 @@ bool ReadEffects(const MagicItem& aMagic, std::vector<StackEffect>& aEffects)
     return !aEffects.empty();
 }
 
+namespace
+{
 bool ReadMixture(const TESForm& aBase, StackKey& aStack)
 {
     if (aBase.formType != FormType::Alchemy || aStack.mixture)

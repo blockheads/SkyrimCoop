@@ -2,6 +2,7 @@
 #include <Functions/Forms.h>
 #include <adapters/Combat/Fighting.h>
 #include <magic/MagicPort.h>
+#include <set>
 
 namespace Coop::Native
 {
@@ -59,5 +60,6 @@ class Spells final : public MagicPort
     WorkerView<View> m_jobs;
     std::atomic<bool> m_active;
     std::shared_ptr<MagicCallbacks> m_input;
+    std::set<uint32_t> m_enchantments;
 };
 } // namespace Coop::Native

@@ -2,6 +2,8 @@
 #include <NoCopyMove.h>
 #include <Values/Holdings.h>
 
+struct EnchantmentItem;
+struct MagicItem;
 struct ExtraDataList;
 struct TESForm;
 struct TESBoundObject;
@@ -9,6 +11,10 @@ struct TESObjectREFR;
 
 namespace Coop::Native
 {
+// Shared with spell landings. A created enchantment returns one manager reference.
+[[nodiscard]] bool ReadEffects(const MagicItem& aMagic, std::vector<StackEffect>& aEffects);
+[[nodiscard]] EnchantmentItem* Enchantment(const StackKey& aItem);
+
 // Read values while Skyrim owns the list. Neither the list nor a reference escapes the call.
 [[nodiscard]] std::optional<Quantity> Stack(const TESForm& aBase, ExtraDataList* apList);
 [[nodiscard]] bool PlainStack(const StackKey& aItem);

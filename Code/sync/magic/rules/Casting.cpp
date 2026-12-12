@@ -18,6 +18,19 @@ bool Finite(const std::array<float, 3>& aPoint)
 {
     return std::ranges::all_of(aPoint, [](float aValue) { return std::isfinite(aValue); });
 }
+bool ValidSpell(const SpellLanding& e)
+{
+    if (!e.crafted)
+        return Form(e.spell) && !e.sourceIsSpell;
+    const auto& recipe = *e.crafted;
+    return !e.spell && !(e.sourceIsSpell && e.source) && recipe.kind <= RecipeKind::Poison &&
+           recipe.effects.size() <= 256 && e.entry < recipe.effects.size() &&
+           recipe.effects[e.entry].effect == ItemId{e.effect} &&
+           std::ranges::all_of(recipe.effects, [](const StackEffect& slot) {
+               return slot.effect != ItemId{} && slot.effect < ItemId{0xff000000} &&
+                      std::isfinite(slot.magnitude) && std::isfinite(slot.cost);
+           });
+}
 bool ValidTraining(const PlayerTraining& aTraining)
 {
     return aTraining.perks.size() <= UINT16_MAX &&
@@ -109,9 +122,8 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, 
                    const ActorFacts& aTarget, ActionId aRide, ActionId aOther)
 {
     if (!aSource.player || !aSource.alive || !Owns(aFrom, aEffect.caster, aSource) || aTarget.body != aEffect.target ||
-        aEffect.target.actor == SubjectId{} || !Form(aEffect.spell) || !Form(aEffect.effect) ||
-        !std::isfinite(aEffect.magnitude) || !std::isfinite(aEffect.strength) || !Finite(aEffect.point) ||
-        aEffect.hand > 4 || aEffect.source >= 0xff000000)
+        aEffect.target.actor == SubjectId{} || !ValidSpell(aEffect) || !Form(aEffect.effect) || !std::isfinite(aEffect.magnitude) ||
+        !std::isfinite(aEffect.strength) || !Finite(aEffect.point) || aEffect.hand > 4 || aEffect.source >= 0xff000000)
         return false;
     if (aEffect.kind == LandingKind::Summon || aEffect.kind == LandingKind::ClearSkies)
         return aFrom != aHost && aEffect.caster == aEffect.target;

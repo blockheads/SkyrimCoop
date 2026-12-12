@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Identity.h>
+#include <Values/StackKey.h>
 #include <Wire/Archive.h>
 #include <array>
 #include <map>
@@ -30,6 +31,25 @@ enum class LandingKind : uint8_t
     Raise,
     ClearSkies
 };
+enum class RecipeKind : uint8_t
+{
+    Weapon,
+    Armor,
+    Potion,
+    Poison
+};
+
+struct SpellRecipe
+{
+    RecipeKind kind{};
+    std::vector<StackEffect> effects;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(kind, Wire::List(effects, 256));
+    }
+    bool operator==(const SpellRecipe&) const = default;
+};
+
 struct SpellLanding
 {
     ActorLife caster;
@@ -45,9 +65,12 @@ struct SpellLanding
     bool area{};
     LandingKind kind{};
     uint32_t source{}; // static staff, scroll or other source used by resistance checks
+    std::optional<SpellRecipe> crafted;
+    bool sourceIsSpell{}; // the created form was itself the source
     template <class T> void Fields(T& a) noexcept
     {
-        a(caster, target, spell, effect, entry, magnitude, strength, point, hand, dual, area, kind, source);
+        a(caster, target, spell, effect, entry, magnitude, strength, point, hand, dual, area, kind, source,
+          crafted, sourceIsSpell);
     }
     bool operator==(const SpellLanding&) const = default;
 };

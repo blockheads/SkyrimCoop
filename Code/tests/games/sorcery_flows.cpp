@@ -166,6 +166,35 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     CHECK(home.magic.shown.at(second.actor).training == caster.training);
     CHECK(guest.magic.ranks.empty());
 }
+TEST_CASE_METHOD(FightGames, "Two enchantments on the same weapon and its brewed poison land by ordered recipe",
+                 "[magic][enchant][poison][req:features/magic:R1]")
+{
+    auto blade = fire;
+    blade.spell = 0;
+    blade.entry = 1;
+    blade.crafted = SpellRecipe{RecipeKind::Weapon, {{ItemId{0xabcdef}, 6, 0, 2, 1},
+                                                   {ItemId{blade.effect}, 15, 0, 4, 5}}};
+    auto stronger = blade;
+    stronger.crafted->effects[1].magnitude = 24;
+    auto poison = blade;
+    poison.crafted->kind = RecipeKind::Poison;
+    poison.crafted->effects[1].duration = 32;
+    poison.source = 0;
+    poison.sourceIsSpell = true;
+    guest.magic.input->Post(blade);
+    guest.magic.input->Post(stronger);
+    guest.magic.input->Post(poison);
+    Frames(9);
+    CHECK(home.magic.applied == std::vector{blade, stronger, poison});
+    CHECK(guest.magic.attempts.empty());
+    JoinThird();
+    CHECK(other.magic.attempts.empty());
+    poison.target = third;
+    guest.magic.input->Post(poison);
+    Frames(8);
+    CHECK(other.magic.applied == std::vector{poison});
+    CHECK(home.magic.attempts.size() == 3);
+}
 TEST_CASE_METHOD(FightGames, "A landing awaiting a reference expires and cannot transfer to the next life",
                  "[magic][req:general/once:R3][req:general/once:R4]")
 {

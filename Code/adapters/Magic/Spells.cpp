@@ -48,6 +48,7 @@ void Spells::Clear(const MagicCallbacks& aInput, bool)
         return;
     DetachJobs();
     m_input.reset();
+    m_enchantments.clear();
     m_jobs.Reset();
 }
 bool Spells::Guest() const

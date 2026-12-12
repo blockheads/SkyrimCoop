@@ -48,6 +48,8 @@ class Effects
     GameArray<EffectItem> values;
 };
 
+} // namespace
+
 EnchantmentItem* Enchantment(const StackKey& aItem)
 {
     if (aItem.effects.empty())
@@ -61,6 +63,8 @@ EnchantmentItem* Enchantment(const StackKey& aItem)
     return (aItem.weapon ? forHand.Get() : forArmor.Get())(manager, &effects.values);
 }
 
+namespace
+{
 AlchemyItem* Brew(const Mixture& aMixture)
 {
     auto* manager = BGSCreatedObjectManager::Get();

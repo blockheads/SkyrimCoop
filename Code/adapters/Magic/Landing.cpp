@@ -7,7 +7,9 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Magic/Recipes.h>
 #include <adapters/Magic/Spells.h>
+#include <utility>
 
 namespace Coop::Native
 {
@@ -66,38 +68,29 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     while (index < spell->listOfEffects.length && spell->listOfEffects[index] != aData.pEffectItem)
         ++index;
     if (index == spell->listOfEffects.length || index > UINT16_MAX)
+    {
+        view->input->Unsupported();
         return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
+    }
     const auto& point = aData.ExplosionLocation;
-    const SpellLanding event{from->life,
-                             to->life,
-                             spell->formID,
-                             setting->formID,
-                             static_cast<uint16_t>(index),
-                             aData.fMagnitude,
-                             aData.fUnkFloat1,
-                             {point.x, point.y, point.z},
-                             static_cast<uint8_t>(aData.eCastingSource),
-                             aData.bDualCast,
-                             aData.bAreaTarget,
-                             kind,
-                             aData.pSource && aData.pSource->formID < 0xff000000 ? aData.pSource->formID : 0};
+    SpellLanding event{from->life, to->life, 0, setting->formID, static_cast<uint16_t>(index),
+                       aData.fMagnitude, aData.fUnkFloat1, {point.x, point.y, point.z},
+                       static_cast<uint8_t>(aData.eCastingSource), aData.bDualCast, aData.bAreaTarget, kind};
+    if (!ReadSpell(event, *spell, aData.pSource))
+    {
+        view->input->Unsupported();
+        return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
+    }
     if (step == SpellLandingStep::ShareSuccess && !apReal(apTarget, aData))
         return false;
     if (m_canAct())
-        view->input->Post(event);
+        view->input->Post(std::move(event));
     return step == SpellLandingStep::ShareSuccess;
 }
 SpellResult Spells::Apply(const SpellLanding& e)
 {
     const auto view = Read();
     if (!view || !m_canAct())
-        return SpellResult::Refused;
-    auto* spell = ::Cast<MagicItem>(TESForm::GetById(e.spell));
-    if (!spell || e.entry >= spell->listOfEffects.length)
-        return SpellResult::Refused;
-    auto* item = spell->listOfEffects[e.entry];
-    if (!item || !item->pEffectSetting || item->pEffectSetting->formID != e.effect || Personal(item->pEffectSetting) ||
-        Kind(*spell, *item->pEffectSetting) != e.kind)
         return SpellResult::Refused;
     const auto from = view->actors->Resolve(e.caster);
     const auto to = view->actors->Resolve(e.target);
@@ -114,6 +107,14 @@ SpellResult Spells::Apply(const SpellLanding& e)
     if (state == view->copies->end() || state->second.body != e.caster || !state->second.training ||
         !Train(*caster, state->second))
         return SpellResult::Missing;
+    LandingSpell resolved(e);
+    auto* spell = resolved.Get();
+    if (!spell || e.entry >= spell->listOfEffects.length)
+        return SpellResult::Refused;
+    auto* item = spell->listOfEffects[e.entry];
+    if (!item || !item->pEffectSetting || item->pEffectSetting->formID != e.effect || Personal(item->pEffectSetting) ||
+        Kind(*spell, *item->pEffectSetting) != e.kind)
+        return SpellResult::Refused;
     // The shout's player-only script must run on the weather authority.
     if (e.kind == LandingKind::ClearSkies)
     {
@@ -125,7 +126,9 @@ SpellResult Spells::Apply(const SpellLanding& e)
     data.pCaster = caster;
     data.pSpell = spell;
     data.pEffectItem = item;
-    if (e.source)
+    if (e.sourceIsSpell)
+        data.pSource = spell;
+    else if (e.source)
     {
         data.pSource = ::Cast<TESBoundObject>(TESForm::GetById(e.source));
         if (!data.pSource)
@@ -150,6 +153,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
         if (!add(&target->magicTarget, data))
             return SpellResult::Refused;
     }
+    resolved.Applied(m_enchantments);
     // Actor's 38786 normally raises this after the base add. Let listeners cast independently.
     if (Read() != view || !m_canAct())
         return SpellResult::Applied;
