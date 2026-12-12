@@ -13,6 +13,7 @@
 #include <Intercepts/Pairs.h>
 #include <Intercepts/SaveList.h>
 #include <Intercepts/Scripts.h>
+#include <Intercepts/Stealth.h>
 #include <LoadGameEvents.h>
 #include <Play/Death.h>
 #include <Play/Followers.h>
@@ -39,6 +40,7 @@
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <adapters/Stealth/Senses.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <adapters/World/Loaded.h>
 #include <atomic>
@@ -89,6 +91,7 @@ Native::Fighting s_combat{
 
 Native::Spells s_magic{s_combat, s_actors, &CanAct};
 Native::Justice s_crime{s_combat, &CanAct, &Hooks::ServeTime};
+Native::Senses s_senses{s_combat, &CanAct};
 
 bool Paired(const ActorKey& aKey)
 {
@@ -186,6 +189,27 @@ void ConnectDialogue()
         .rotate = [](auto... args) { return s_dialogue.Rotate(args...); },
     };
     Hooks::SetDialogueCallbacks(&callbacks);
+}
+
+void ConnectStealth()
+{
+    Hooks::SetStealthCallbacks({
+        .pass = [](auto... args) { s_senses.Pass(args...); },
+        .noise = [](Actor* apActor) { return s_senses.Noise(apActor); },
+        .highest = [](Actor* apActor, int32_t& aLevel, uint32_t& aSeeing) {
+            return s_senses.Highest(apActor, aLevel, aSeeing);
+        },
+        .lowest = [](Actor* apActor, float& aPoints) { return s_senses.Lowest(apActor, aPoints); },
+        .player = [](Actor* apActor) { return s_senses.Player(apActor); },
+        .light = [](void* apProcess, float& aLight) { return s_senses.Light(apProcess, aLight); },
+        .skill = [](ActorValueOwner* apOwner, float& aSkill) { return s_senses.Skill(apOwner, aSkill); },
+        .combat = [](Actor* apVictim, Actor* apStriker, bool& aResult) {
+            return s_senses.Combat(apVictim, apStriker, aResult);
+        },
+        .detection = [](Actor* apVictim, Actor* apStriker, int32_t& aLevel) {
+            return s_senses.DetectionLevel(apVictim, apStriker, aLevel);
+        },
+    });
 }
 
 void ConnectMagic()
@@ -322,6 +346,7 @@ void PreparingLoad(bool aBeforeRevert)
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
+    s_senses.DetachJobs();
     s_magic.DetachJobs();
     s_crime.Detach();
     s_combat.DetachJobs();
@@ -360,6 +385,7 @@ void ConnectHooks()
     ConnectDeath(s_death, [] { return s_input.load(); });
     ConnectPhysics(s_physics);
     ConnectMagic();
+    ConnectStealth();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -426,7 +452,8 @@ GamePorts Ports()
             .magic = &s_magic,
             .scripts = &s_scripts,
             .crime = &s_crime,
-            .followers = &s_followers};
+            .followers = &s_followers,
+            .stealth = &s_senses};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

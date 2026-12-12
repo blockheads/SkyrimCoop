@@ -23,6 +23,8 @@
 #include <kill_moves/KillMoves.h>
 #include <magic/HostMagic.h>
 #include <magic/Magic.h>
+#include <stealth/HostStealth.h>
+#include <stealth/Stealth.h>
 #include <mounts/HostMounts.h>
 #include <mounts/Mounts.h>
 #include <movement/HostMotion.h>
@@ -64,6 +66,7 @@ struct GamePorts
     ScriptPort* scripts{};
     CrimePort* crime{};
     FollowerPort* followers{};
+    StealthPort* stealth{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -287,6 +290,7 @@ class Game
         HostTime time;
         HostCombat combat;
         HostMagic magic;
+        HostStealth stealth;
         HostTravel travel;
         HostDialogue dialogue;
         HostBodies physics;
@@ -343,6 +347,7 @@ class Game
         Coop::Holders holders;
         Combat combat;
         Magic magic;
+        Stealth stealth;
         Travel travel;
         Dialogue dialogue;
         Deaths deaths;

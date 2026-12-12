@@ -23,7 +23,8 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor), copies(session, aHost, aActor, aPorts.copies),
       motion(session, clock, aPorts.movement), animation(session, clock, aPorts.animation),
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
-      combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel),
+      combat(session, aPorts.combat), magic(session, aPorts.magic), stealth(session, aPorts.stealth),
+      travel(session, aPorts.travel),
       dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics),
       objects(session, aHost, aPorts.objects), scripts(session, aHost, aActor, aPorts.scripts),
       crime(session, aPorts.crime), followers(session, aLocal == aHost ? nullptr : aPorts.followers)
@@ -47,6 +48,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
     travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
     crime.Shutdown(loop);
+    stealth.Shutdown(loop);
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
@@ -298,6 +300,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->copies.OnNotice(loop, aNotice);
+    m_live->stealth.OnNotice(loop, aNotice, m_live->copies.View(loop).local);
     m_live->magic.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->motion.OnNotice(loop, aNotice, m_now);
     m_live->physics.OnNotice(loop, aNotice, m_now);
@@ -433,6 +436,8 @@ void Game::BetweenFrames()
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->crime.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->crime : nullptr,
                                     m_now);
+        m_live->stealth.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->stealth : nullptr,
+                                      m_now);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
         for (const auto& attack : m_live->magic.BetweenFrames(loop, m_live->copies.View(loop), m_now))
             m_live->combat.Spell(loop, attack.caster, attack.target, m_now);
