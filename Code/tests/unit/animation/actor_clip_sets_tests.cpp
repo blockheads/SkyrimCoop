@@ -1,20 +1,21 @@
+#include <animation/ClipExchange.h>
 #include <catch2/catch.hpp>
 
-#include <animation/ActorClipSets.h>
+using namespace Coop;
 
-TEST_CASE("A graph manager's clip sets: the latest event per set, its loads sent once, gone with it", "[animation][clip-sets]")
+TEST_CASE("A graph manager keeps the last load per slot until its destructor", "[animation][clip-sets]")
 {
     ActorClipSets sets;
-    int manager = 0;
-    sets.Record(&manager, 3, "IdleCounter");
-    sets.Record(&manager, 3, "IdleLook");
-    sets.Record(&manager, 47, "TurnToWalk");
-    CHECK(sets.TakeUnsent(&manager).size() == 3);
-    CHECK(sets.TakeUnsent(&manager).empty());
-    sets.Record(&manager, 4, "IdleChair");
-    const auto cHeld = sets.TakeHeld(&manager);
-    CHECK(cHeld == std::map<uint8_t, std::string>{{3, "IdleLook"}, {4, "IdleChair"}, {47, "TurnToWalk"}});
-    CHECK(sets.TakeUnsent(&manager).empty()); // its sync point named them
+    const int manager{}, other{};
+    sets.Record(&manager, {3, "IdleCounter"});
+    sets.Record(&manager, {3, "IdleLook"});
+    sets.Record(&manager, {47, "TurnToWalk"});
+    sets.Record(&other, {3, "Other"});
+    sets.Record(&manager, {4, "IdleChair"});
+    const std::vector<ClipSet> held{{3, "IdleLook"}, {4, "IdleChair"}, {47, "TurnToWalk"}};
+    CHECK(sets.Held(&manager) == held);
+    CHECK(sets.Held(&manager) == held);
     sets.Forget(&manager);
-    CHECK(sets.TakeHeld(&manager).empty());
+    CHECK(sets.Held(&manager).empty());
+    CHECK(sets.Held(&other) == std::vector<ClipSet>{{3, "Other"}});
 }

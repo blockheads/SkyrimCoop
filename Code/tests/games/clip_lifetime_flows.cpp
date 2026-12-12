@@ -1,3 +1,4 @@
+#include <animation/ClipExchange.h>
 #include <fake/PlaybackGames.h>
 #include <latch>
 #include <thread>
@@ -273,4 +274,75 @@ TEST_CASE("A clip released before the next frame leaves no job on the actor",
     CHECK(native.readers.empty());
     if (ticket)
         CHECK(ticket->result == ClipResult::Failed);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A turn with no file request keeps the counter idle and its drawn hammer",
+                 "[animation][clip-lifetime][req:features/animation:E6][req:features/animation:E9]")
+{
+    const bool midIdle = GENERATE(true, false);
+    const int manager{};
+    ActorClipSets sets;
+    const ClipSet idle{3, "IdleCounter"};
+    auto point = Loop();
+    point.state = "CounterLoop";
+    point.props = {{0x727a7, true}};
+    if (midIdle)
+    {
+        sets.Record(&manager, idle);
+        point.clips = sets.Held(&manager);
+    }
+    Point(point);
+    if (!midIdle)
+    {
+        GraphInput load{GraphOperation::Load};
+        load.clip = idle;
+        home.Emit(source, {point.next, {load, Event(9), StepAt(910)}});
+        Frames(2);
+        point.next.operation += 3;
+        ++point.next.update;
+    }
+    REQUIRE(away.jobs.size() == 1);
+    CHECK(away.events.empty());
+    away.TakeJob().Complete(12);
+    Frames(4);
+    REQUIRE(away.bound == std::vector<std::string>{"IdleCounter"});
+    CHECK(away.props.at(guard.actor) == point.props);
+    home.Emit(source, {point.next, {Event(11), StepAt(920), {GraphOperation::Generate}, StepAt(935)}});
+    Frames(4);
+    CHECK(away.queued == away.bound);
+    REQUIRE_FALSE(away.events.empty());
+    CHECK(away.events.back().first == 11);
+    CHECK(away.events.size() == (midIdle ? 1 : 2));
+    CHECK(away.graphs.at(guard.actor).tick == 935);
+    CHECK(away.props.at(guard.actor) == point.props);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A second resident at the retired manager address starts without the old idle",
+                 "[animation][clip-lifetime][req:features/animation:E6]")
+{
+    const int manager{};
+    ActorClipSets sets;
+    sets.Record(&manager, {3, "IdleCounter"});
+    auto point = Loop();
+    point.clips = sets.Held(&manager);
+    away.synchronous = true;
+    Point(point);
+    Frames(4);
+    REQUIRE(away.bound.size() == 1);
+    host.Actors().RetireNpc(guard);
+    sets.Forget(&manager);
+    Frames(4);
+    REQUIRE_FALSE(awayActors.actors.contains(guard.actor));
+    constexpr ActorLife next{SubjectId{0x1012345679}, LifeId{43}};
+    auto key = source;
+    key.body = next;
+    home.local[next.actor] = key;
+    host.Actors().Report(Dressed(next));
+    Frames(8);
+    point.next.stream.body = next;
+    point.clips = sets.Held(&manager);
+    home.Emit(key, point);
+    Frames(5);
+    REQUIRE(away.graphs.at(next.actor).clips.empty());
+    CHECK(away.queued == std::vector<std::string>{"IdleCounter"});
 }

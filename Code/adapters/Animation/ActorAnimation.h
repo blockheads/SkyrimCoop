@@ -7,8 +7,7 @@
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
 #include <animation/PoseExchange.h>
-#include <map>
-#include <mutex>
+#include <animation/ClipExchange.h>
 
 struct BShkbAnimationGraph;
 struct BSAnimationUpdateData;
@@ -91,7 +90,6 @@ class ActorAnimation final : public AnimationPort
                                                   const RegisteredActor* apCopy);
     [[nodiscard]] std::shared_ptr<Channel> Find(const BShkbAnimationGraph* apGraph) const;
     [[nodiscard]] std::shared_ptr<Channel> Find(WorldId aWorld, ActorLife aBody) const;
-    [[nodiscard]] std::vector<ClipSet> Held(const void* apManager) const;
     struct Files;
 
     ActorCopies& m_copies;
@@ -99,7 +97,6 @@ class ActorAnimation final : public AnimationPort
     uint64_t m_generation{};
     WorkerView<View> m_channels;
     std::unique_ptr<Files> m_files;
-    mutable std::mutex m_lock;
-    std::map<const void*, std::map<uint8_t, std::string>> m_held;
+    ActorClipSets m_clips;
 };
 } // namespace Coop::Native

@@ -275,7 +275,7 @@ void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, 
         point->state = GraphInternalState::Take(owner->graph);
         point->project = Project(owner->graph);
         point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
-        point->clips = owner->source.Held(owner->manager);
+        point->clips = owner->source.m_clips.Held(owner->manager);
         point->props = ReadProps(actor);
     }
     owner->recorder.BeginUpdate(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));

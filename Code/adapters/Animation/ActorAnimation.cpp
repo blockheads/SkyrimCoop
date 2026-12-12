@@ -199,10 +199,7 @@ void ActorAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot,
     if (!apManager)
         return;
     const ClipSet clip{static_cast<uint8_t>(aSlot), apEvent->data};
-    {
-        const std::lock_guard guard(m_lock);
-        m_held[apManager][clip.slot] = clip.event;
-    }
+    m_clips.Record(apManager, clip);
     if (const auto view = m_channels.Read())
         for (const auto& channel : view->byGraph)
             if (channel->recorder && channel->binding.graph->manager == apManager &&
@@ -216,17 +213,6 @@ void ActorAnimation::Forget(const void* apManager)
         for (const auto& channel : view->byGraph)
             if (channel->binding.graph->manager == apManager)
                 channel->binding.graph->retired.store(true);
-    const std::lock_guard guard(m_lock);
-    m_held.erase(apManager);
-}
-
-std::vector<ClipSet> ActorAnimation::Held(const void* apManager) const
-{
-    const std::lock_guard guard(m_lock);
-    std::vector<ClipSet> result;
-    if (const auto it = m_held.find(apManager); it != m_held.end())
-        for (const auto& [slot, event] : it->second)
-            result.push_back({slot, event});
-    return result;
+    m_clips.Forget(apManager);
 }
 } // namespace Coop::Native
