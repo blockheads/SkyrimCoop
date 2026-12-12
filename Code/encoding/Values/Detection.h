@@ -11,11 +11,10 @@ struct Exposure
     ActorLife body;
     int32_t noise{};
     int32_t light{};
-    float sneak{};
     float movementNoise{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, Wire::As<uint32_t>(noise), Wire::As<uint32_t>(light), sneak, movementNoise);
+        a(body, Wire::As<uint32_t>(noise), Wire::As<uint32_t>(light), movementNoise);
     }
     bool operator==(const Exposure&) const = default;
 };

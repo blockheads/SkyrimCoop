@@ -1,4 +1,5 @@
 #include <Crime.h>
+#include <Forms/ActorValueInfo.h>
 #include <PlayerCharacter.h>
 #include <Misc/ActorKnowledge.h>
 #include <adapters/Actors/Reference.h>
@@ -81,12 +82,13 @@ bool Senses::Light(void* apProcess, float& aLight) const
 bool Senses::Skill(ActorValueOwner* apOwner, float& aSkill) const
 {
     const auto view = Active();
-    if (!view)
+    if (!view || !view->trained.contains(apOwner))
         return false;
-    const auto found = view->skill.find(apOwner);
-    if (found == view->skill.end())
-        return false;
-    aSkill = found->second;
+    // 26365 rescales only the local player. Read 27284 on this copy after training and before entry point 57.
+    ENGINE_FUNCTION(clamped, 27284);
+    POINTER_SKYRIMSE(float, offset, 371398);
+    POINTER_SKYRIMSE(float, multiplier, 371401);
+    aSkill = *offset.Get() + *multiplier.Get() * clamped(apOwner, ActorValueInfo::kSneak);
     return true;
 }
 

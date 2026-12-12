@@ -2,10 +2,10 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
-TEST_CASE_METHOD(FightGames, "A guest's bump, light, sneak and muffle reach the host's copy",
+TEST_CASE_METHOD(FightGames, "A guest's bump, light and muffle reach the host's copy",
                  "[stealth][actor-state][req:features/stealth:R1]")
 {
-    guest.stealth.local = Exposure{second, 100, 37, 72.f, .25f};
+    guest.stealth.local = Exposure{second, 100, 37, .25f};
     Frames();
     CHECK(home.stealth.received.at(second.actor) == *guest.stealth.local);
     CHECK_FALSE(StealthCallbacks::AcceptNoise(true));

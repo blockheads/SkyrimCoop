@@ -7,7 +7,7 @@ namespace Coop
 bool AcceptExposure(PlayerId aFrom, const Exposure& aReport, const ActorFacts& aActor)
 {
     return aActor.player && aActor.alive && aActor.owner == aFrom && aActor.body == aReport.body &&
-           aReport.noise >= 0 && aReport.sneak >= 0 && aReport.sneak <= 100 && std::isfinite(aReport.movementNoise);
+           aReport.noise >= 0 && std::isfinite(aReport.movementNoise);
 }
 
 EyeReading ReadEye(ActorLife aBody, const Detection& aDetection)

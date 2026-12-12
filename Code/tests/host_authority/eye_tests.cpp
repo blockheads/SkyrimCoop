@@ -39,7 +39,7 @@ TEST_CASE("Eye readings are private, change driven, and cleared once when the gu
 TEST_CASE("Only the current owner can supply the senses of a living player", "[HostAuthority][Eye]")
 {
     const ActorFacts player{second, ben, true, true};
-    const Exposure own{second, 100, 20, 19.f, 1.f};
+    const Exposure own{second, 100, 20, 1.f};
     CHECK(AcceptExposure(ben, own, player));
     CHECK_FALSE(AcceptExposure(cy, own, player));
     CHECK_FALSE(AcceptExposure(ben, own, {{second.actor, LifeId{2}}, ben, true, true}));

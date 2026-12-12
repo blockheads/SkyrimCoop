@@ -26,12 +26,10 @@ std::optional<Exposure> Senses::Read(ActorLife aPlayer) const
     if (!player || !player->currentProcess || !player->currentProcess->highProcess || !m_canAct())
         return {};
     ENGINE_FUNCTION(light, 39509);
-    ENGINE_FUNCTION(clamped, 27284);
     const float value = light(player->currentProcess);
     if (!std::isfinite(value) || value < INT32_MIN || value >= 2147483648.f)
         return {};
     return Exposure{aPlayer, player->iActionValue, static_cast<int32_t>(value),
-                    clamped(&player->actorValueOwner, ActorValueInfo::kSneak),
                     player->GetActorValue(ActorValueInfo::kMovementNoiseMult)};
 }
 
@@ -124,10 +122,7 @@ void Senses::Publish(const StealthCallbacks& aInput, ActorLife aLocal, bool aGue
                                owner.movementNoise);
         if (actor->currentProcess)
             view->light.emplace(actor->currentProcess, row.life);
-        // 26365 applies these settings itself only for the real player.
-        POINTER_SKYRIMSE(float, offset, 371398);
-        POINTER_SKYRIMSE(float, multiplier, 371401);
-        view->skill.emplace(&actor->actorValueOwner, *offset.Get() + *multiplier.Get() * owner.sneak);
+        view->trained.insert(&actor->actorValueOwner);
     }
     m_jobs.Publish(std::move(view));
 }

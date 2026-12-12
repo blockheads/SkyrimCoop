@@ -42,7 +42,7 @@ class Senses final : public StealthPort
         std::set<uint32_t> players;
         uint32_t here{};
         std::map<const void*, ActorLife> light;
-        std::map<const ActorValueOwner*, float> skill;
+        std::set<const ActorValueOwner*> trained;
     };
     using Snapshot = WorkerView<View>::Snapshot;
     [[nodiscard]] Snapshot Active() const;
