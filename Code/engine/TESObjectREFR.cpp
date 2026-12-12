@@ -7,7 +7,6 @@
 #include <SaveLoad.h>
 
 #include <References.h>
-#include <ExtraData/ExtraOwnership.h>
 
 #include <Misc/GameVM.h>
 #include <Functions/Papyrus.h>
@@ -236,11 +235,8 @@ void TESObjectREFR::SetGraphRandom(uint32_t aSeed) const noexcept
 
 TESWorldSpace* TESObjectREFR::GetWorldSpace() const noexcept
 {
-    const auto* pParentCell = parentCell ? parentCell : GetParentCell();
-    if (pParentCell && !(pParentCell->cellFlags[0] & 1))
-        return pParentCell->worldspace;
-
-    return nullptr;
+    const auto* cell = GetParentCellEx();
+    return cell && !cell->IsInterior() ? cell->worldspace : nullptr;
 }
 
 ExtraDataList* TESObjectREFR::GetExtraDataList() noexcept
@@ -299,8 +295,7 @@ void TESObjectREFR::SetOwner(TESForm* apOwner) noexcept
 
 TESForm* TESObjectREFR::GetOwner() const noexcept
 {
-    const auto* pOwnership = static_cast<ExtraOwnership*>(extraData.GetByType(ExtraDataType::Ownership));
-    return pOwnership ? pOwnership->owner : nullptr;
+    return extraData.GetOwner();
 }
 
 TESForm* TESObjectREFR::GetItemsOwner() const noexcept
@@ -313,12 +308,6 @@ TESForm* TESObjectREFR::GetItemsOwner() const noexcept
     }
     ENGINE_FUNCTION(s_getOwner, 20194);
     return s_getOwner(this);
-}
-
-void TESObjectREFR::RecordMove(bool aMoved) noexcept
-{
-    if (aMoved && formType != FormType::Character)
-        MarkChanged(CHANGE_REFR_MOVE);
 }
 
 Lock* TESObjectREFR::GetLock() const noexcept
@@ -362,23 +351,6 @@ TESContainer* TESObjectREFR::GetContainer() const noexcept
     ENGINE_FUNCTION(s_getContainer, 19702);
 
     return s_getContainer(this);
-}
-
-int64_t TESObjectREFR::GetItemCountInInventory(TESForm* apItem) const noexcept
-{
-    int64_t count = GetContainer()->GetItemCount(apItem);
-
-    auto* pContainerChanges = GetContainerChanges()->entries;
-    for (auto pChange : *pContainerChanges)
-    {
-        if (pChange && pChange->form && pChange->form->formID == apItem->formID)
-        {
-            count += pChange->count;
-            break;
-        }
-    }
-
-    return count;
 }
 
 ExtraContainerChanges::Data* TESObjectREFR::FindContainerChanges() const noexcept
@@ -449,15 +421,6 @@ void TESObjectREFR::EnableImpl() noexcept
     ENGINE_FUNCTION(s_enable, 19800);
 
     s_enable(this, false);
-}
-
-uint32_t TESObjectREFR::GetAnimationVariableInt(BSFixedString* apVariableName) noexcept
-{
-    ENGINE_FUNCTION(getAnimationVariableInt, 56166);
-    auto* vm = GameVM::Get();
-    if (!vm || !vm->virtualMachine || !apVariableName)
-        return 0;
-    return static_cast<uint32_t>(getAnimationVariableInt(vm->virtualMachine, 0, this, *apVariableName));
 }
 
 bool TESObjectREFR::SendAnimationEvent(BSFixedString* apEventName) noexcept

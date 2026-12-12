@@ -38,12 +38,6 @@ void TESQuest::ForceRefIntoAlias(uint32_t aAliasId, TESObjectREFR* apRef) noexce
     forceRefIntoAlias(this, aAliasId, apRef);
 }
 
-void TESQuest::ClearRefAlias(BGSBaseAlias* apAlias) noexcept
-{
-    ENGINE_FUNCTION(clearRefAlias, 25051);
-    clearRefAlias(this, apAlias);
-}
-
 BGSBaseAlias* TESQuest::GetAlias(uint32_t aAliasId) noexcept
 {
     for (BGSBaseAlias* pAlias : aliases)
@@ -56,18 +50,6 @@ BGSLocation* TESQuest::GetAliasedLocation(uint32_t aAliasId) noexcept
 {
     ENGINE_FUNCTION(getAliasedLocation, 25067);
     return getAliasedLocation(this, aAliasId);
-}
-
-void TESQuest::ForceLocationIntoAlias(uint32_t aAliasId, BGSLocation* apLocation) noexcept
-{
-    ENGINE_FUNCTION(forceLocationIntoAlias, 25054);
-    forceLocationIntoAlias(this, aAliasId, apLocation);
-}
-
-void TESQuest::ClearLocationAlias(BGSBaseAlias* apAlias) noexcept
-{
-    ENGINE_FUNCTION(clearLocationAlias, 25053);
-    clearLocationAlias(this, apAlias);
 }
 
 TESQuest::Stage* TESQuest::GetStage(uint16_t aIndex) noexcept

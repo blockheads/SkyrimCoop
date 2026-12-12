@@ -12,7 +12,6 @@ struct NavMeshArray;
 
 struct TESObjectCELL : TESForm
 {
-    std::vector<TESObjectREFR*> GetRefsByFormTypes(const std::vector<FormType>& aFormTypes) const noexcept;
     // Every reference in the cell, taken under its lock (as the engine's own walks do, e.g. OnCellLoad's 53964).
     [[nodiscard]] std::vector<TESObjectREFR*> GetReferences() noexcept;
 

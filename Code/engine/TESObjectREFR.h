@@ -183,7 +183,6 @@ struct TESObjectREFR : TESForm
     ExtraDataList* GetExtraDataList() noexcept;
     Lock* GetLock() const noexcept;
     TESContainer* GetContainer() const noexcept;
-    int64_t GetItemCountInInventory(TESForm* apItem) const noexcept;
     // Its base container's leveled entries (rolled when first needed).
     [[nodiscard]] uint32_t CountLeveledEntries() const noexcept;
     // Rolls its leveled entries as opening it does (InitInventoryIfRequired 16038); false for none to roll.
@@ -202,7 +201,6 @@ struct TESObjectREFR : TESForm
     bool LoadGraphs(const std::string& acGraphs) const noexcept;
     // An actor's, with its state flags.
     bool SaveAnimationGraphState(std::string& aState) const noexcept;
-    uint32_t GetAnimationVariableInt(BSFixedString* apVariableName) noexcept;
 
     void RemoveAllItems() noexcept;
     // 56154 reports whether the VM accepted deletion. A persistent reference skips the queue.
@@ -212,9 +210,6 @@ struct TESObjectREFR : TESForm
     // SetPosition do (22053); SetAngleOnAxis the same for its angle, in degrees as the console's SetAngle (22054).
     void SetPositionOnAxis(char aAxis, float aValue) noexcept;
     void SetAngleOnAxis(char aAxis, float aDegrees) noexcept;
-    // A non-actor moved (aMoved): marks it moved again, as the engine records a loaded reference's move only
-    // once (its 3D's moved bit), so the change funnel sees every one.
-    void RecordMove(bool aMoved) noexcept;
     // As Papyrus' SetScale (19665): clamped to 0.01..10, the 3D and collision follow.
     void SetScale(float aScale) noexcept;
     // As Papyrus' SetActorOwner/SetFactionOwner (20198): an NPC, a faction or none, a load door's other side too.

@@ -1,5 +1,6 @@
 #include "ExtraData/ExtraDataList.h"
 #include "ExtraData/ExtraTextDisplayData.h"
+#include "ExtraData/ExtraOwnership.h"
 #include "ExtraData/ExtraAliasInstanceArray.h"
 #include <Forms/BGSBaseAlias.h>
 #include <Forms/TESQuest.h>
@@ -79,20 +80,6 @@ void ExtraDataList::RemoveByType(ExtraDataType aType) noexcept
     s_removeByType(this, aType);
 }
 
-uint32_t ExtraDataList::GetCount() const
-{
-    uint32_t count = 0;
-
-    const BSExtraData* pNext = data;
-    while (pNext)
-    {
-        count++;
-        pNext = pNext->next;
-    }
-
-    return count;
-}
-
 void ExtraDataList::SetType(ExtraDataType aType, bool aClear)
 {
     const uint32_t index = static_cast<uint8_t>(aType) >> 3;
@@ -116,13 +103,6 @@ void ExtraDataList::SetChargeData(float aCharge) noexcept
     setChargeData(this, aCharge);
 }
 
-void ExtraDataList::SetWorn(bool aWornLeft) noexcept
-{
-    // TODO: what's this bool? seems to be true always except for one instance
-    ENGINE_FUNCTION(setWornData, 11612);
-    setWornData(this, true, aWornLeft);
-}
-
 void ExtraDataList::SetPoison(AlchemyItem* apItem, uint32_t aCount) noexcept
 {
     ENGINE_FUNCTION(setPoison, 11822);
@@ -139,6 +119,13 @@ void ExtraDataList::SetEnchantmentData(EnchantmentItem* apItem, uint16_t aCharge
 {
     ENGINE_FUNCTION(setEnchantmentData, 12060);
     setEnchantmentData(this, apItem, aCharge, aRemoveOnUnequip);
+}
+
+TESForm* ExtraDataList::GetOwner() const noexcept
+{
+    const BSReadLockGuard guard(lock);
+    const auto* ownership = static_cast<const ExtraOwnership*>(GetByTypeUnlocked(ExtraDataType::Ownership));
+    return ownership ? ownership->owner : nullptr;
 }
 
 void ExtraDataList::SetOwner(TESForm* apOwner) noexcept
@@ -198,4 +185,3 @@ bool ExtraDataList::HasQuestObjectAlias() noexcept
     ENGINE_FUNCTION(s_hasQuestObjectAlias, 12052);
     return s_hasQuestObjectAlias(this);
 }
-

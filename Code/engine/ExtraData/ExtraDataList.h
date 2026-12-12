@@ -17,8 +17,6 @@ struct ExtraDataList
     // Removes and frees the entry of that type, as the engine does (12354).
     void RemoveByType(ExtraDataType aType) noexcept;
 
-    uint32_t GetCount() const;
-
     void SetType(ExtraDataType aType, bool aClear);
     BSExtraData* GetByType(ExtraDataType type) const;
     // As GetByType, for a caller that holds the list's lock or reads past it (CommonLibSSE-NG GetByTypeImpl).
@@ -26,7 +24,6 @@ struct ExtraDataList
 
     void SetSoulData(SOUL_LEVEL aSoulLevel) noexcept;
     void SetChargeData(float aCharge) noexcept;
-    void SetWorn(bool aWornLeft) noexcept;
     void SetPoison(AlchemyItem* apItem, uint32_t aCount) noexcept;
     void SetHealth(float aHealth) noexcept;
     void SetEnchantmentData(EnchantmentItem* apItem, uint16_t aCharge, bool aRemoveOnUnequip) noexcept;
@@ -37,6 +34,7 @@ struct ExtraDataList
     // False when a quest's or message's name keeps it.
     bool SetCustomName(const char* acpName, bool aOverQuest = false) noexcept;
     // Who owns the item or reference (ExtraOwnership: an NPC or a faction), as ExtraDataList::SetOwnerForm (11609).
+    [[nodiscard]] TESForm* GetOwner() const noexcept;
     void SetOwner(TESForm* apOwner) noexcept;
     // A favorite's number key (ExtraHotkey: -1 favorited, unbound; 0-7), added if absent (ExtraDataList::SetHotkey 11664).
     void SetHotkey(int8_t aHotkey) noexcept;
