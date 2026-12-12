@@ -72,6 +72,16 @@ TEST_CASE_METHOD(ConversationGames, "Only the first valid pick in the ordered in
     Frame();
     REQUIRE(home.menu.starts.size() == 1);
     const auto stale = MakeVote(guest.Current(), second, DialogueAction::Pick);
+    SECTION("A rebuild returns to the same rows before polling")
+    {
+        const auto fills = guest.menu.refills;
+        ++home.menu.reading.build;
+        guest.game.Conversations().Vote(stale);
+        Frame();
+        CHECK(home.menu.picks.empty());
+        CHECK(guest.Current().turn.list != stale.turn.list);
+        CHECK(guest.menu.refills == fills + 1);
+    }
     SECTION("A silent INFO roll keeps the lock but invalidates a click on the old list")
     {
         const auto fills = guest.menu.refills;
@@ -332,4 +342,42 @@ TEST_CASE_METHOD(ConversationGames, "A greeting without a manager speaker has a 
     home.Ask();
     Frame();
     CHECK(home.menu.screen.open);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A forced conversation replaces a private one and rejects its old choice",
+                 "[dialogue][force-greet][dialogue-race][req:features/dialogue:R8]")
+{
+    constexpr ActorLife courier{SubjectId{701}, LifeId{8}};
+    host.Actors().Report(Dressed(courier));
+    guest.Ask();
+    Frame();
+    const auto old = MakeVote(guest.Current(), second, DialogueAction::Pick);
+    guest.Ask(courier, true);
+    Frame();
+    CHECK(home.Current().speaker == guard);
+    home.Ask(courier, true);
+    guest.game.Conversations().Vote(old);
+    Frame();
+    CHECK(home.menu.picks.empty());
+    CHECK(home.menu.ends == 1);
+    CHECK(home.Current().speaker == courier);
+    CHECK(guest.menu.display.speaker == courier);
+    CHECK(guest.menu.screen.open);
+    CHECK(home.menu.screen.open);
+    CHECK(home.Current().forced);
+}
+
+TEST_CASE_METHOD(ConversationGames, "Dead players cannot draw a forced greeting or keep the speaker",
+                 "[dialogue][force-greet][ai][headtrack][req:features/dialogue:R7][req:features/dialogue:R8]")
+{
+    host.SetPlayer(ana, {first, false});
+    home.Ask(guard, true);
+    Frame();
+    CHECK(home.menu.looking == ben);
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK(guest.menu.screen.open);
+    host.SetPlayer(ben, {second, false});
+    Frame();
+    CHECK(guest.Current() == Conversation{});
+    CHECK_FALSE(guest.menu.screen.open);
 }

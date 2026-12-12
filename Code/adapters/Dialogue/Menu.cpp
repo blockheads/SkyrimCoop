@@ -20,6 +20,7 @@ constexpr auto kState = "_root.DialogueMenu_mc.eMenuState";
 constexpr auto kAnimating = "_root.DialogueMenu_mc.TopicList.bListAnimating";
 constexpr double kGreeting = 0, kList = 1, kPicked = 2;
 thread_local bool s_presenting;
+thread_local const Conversation* s_opening;
 
 GFxMovie* Movie()
 {
@@ -149,6 +150,12 @@ DialogueScreen Conversations::Screen()
     return screen;
 }
 
+void Conversations::SeedMirror(MenuTopicManager& aManager)
+{
+    if (s_opening && !s_opening->rows.empty() && aManager.dialogueList && aManager.Options().empty())
+        Replace(aManager, *s_opening);
+}
+
 bool Conversations::Open(const Conversation& aCurrent)
 {
     const auto roster = m_roster.Read();
@@ -158,6 +165,7 @@ bool Conversations::Open(const Conversation& aCurrent)
     if (roster->host != roster->local)
     {
         m_mirror = true;
+        const ScopedSet opening(s_opening, &aCurrent);
         if (!Attach(speaker.Get(), aCurrent.greeting, aCurrent.greeting != 0))
         {
             m_mirror = false;

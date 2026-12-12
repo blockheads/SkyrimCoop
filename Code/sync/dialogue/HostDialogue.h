@@ -43,6 +43,7 @@ class HostDialogue
     Conversation m_current, m_sent;
     std::vector<JudgedRow> m_rows;
     std::vector<DialogueRequest> m_pending;
+    uint64_t m_build{};
     bool m_canSkip{};
     std::optional<uint32_t> m_skipped;
 };

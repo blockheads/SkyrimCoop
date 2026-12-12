@@ -9,7 +9,7 @@ class DialoguePort
 {
   public:
     virtual ~DialoguePort() = default;
-    virtual void Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking) = 0;
+    [[nodiscard]] virtual bool Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking) = 0;
     virtual void Reset(bool aReplaced) = 0;
 
     // The host alone runs the conversation.

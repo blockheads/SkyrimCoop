@@ -22,7 +22,10 @@ struct FakeConversation final : DialoguePort
     int closes{}, refills{}, skips{}, ends{};
     bool nothing{}, stuck{}, fighting{}, lost{}, opening{true};
 
-    void Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override {}
+    bool Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override
+    {
+        return true;
+    }
     void Reset(bool aReplaced) override
     {
         if (!aReplaced)

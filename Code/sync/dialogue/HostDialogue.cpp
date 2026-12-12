@@ -53,6 +53,7 @@ void HostDialogue::Finish(DialoguePort& aPort)
     m_rows.clear();
     m_skipped.reset();
     m_canSkip = false;
+    m_build = 0;
 }
 
 void HostDialogue::Begin(DialoguePort& aPort, std::span<Talker> aParty, const DialogueRequest& aRequest)
@@ -113,8 +114,9 @@ void HostDialogue::Refresh(DialoguePort& aPort, std::span<Talker> aParty)
     m_current.turn.response = reading.response;
     m_canSkip = reading.canSkip && m_skipped != reading.response;
     auto rows = OfferLines(reading) ? MergeLines(aParty, reading.lines) : std::vector<JudgedRow>{};
-    if (m_rows == rows && m_current.choices == reading.choices)
+    if (m_build == reading.build && m_rows == rows && m_current.choices == reading.choices)
         return;
+    m_build = reading.build;
     ++m_current.turn.list;
     m_current.choices = reading.choices;
     m_current.highlight = KeepHighlight(m_current, rows);

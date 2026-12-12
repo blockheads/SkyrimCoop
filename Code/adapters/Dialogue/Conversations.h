@@ -31,7 +31,7 @@ class Conversations final : public DialoguePort
     {
     }
     void Detach();
-    void Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking) override;
+    [[nodiscard]] bool Bind(const CopyView& aActors, std::span<const ActorSource> aSources, ActorLife aSpeaking) override;
     void Reset(bool aReplaced) override;
     [[nodiscard]] std::optional<float> Distance(ActorLife aSpeaker, ActorLife aPlayer) override;
     void Face(const LineCause& aCause) override;
@@ -79,6 +79,7 @@ class Conversations final : public DialoguePort
     struct BuildResult
     {
         std::vector<uint32_t> topics;
+        uint64_t number{};
         bool continued{};
     };
     [[nodiscard]] Reference Resolve(ActorLife aBody) const;
@@ -88,6 +89,7 @@ class Conversations final : public DialoguePort
     void Judge(MenuTopicManager& aManager, Actor* apSpeaker, const DialogueRoster& aRoster);
     bool Submit(DialogueAction aAction, uint32_t aRow = 0);
     bool Capture(Actor* apActor, SpeechPart aPart, const char* apText, bool& aForce);
+    static void SeedMirror(MenuTopicManager& aManager);
     bool Windows(bool aClose) const;
     ActorCopies& m_actors;
     Input m_input;
@@ -97,6 +99,7 @@ class Conversations final : public DialoguePort
     std::atomic<std::shared_ptr<const DialogueDisplay>> m_display;
     std::atomic<std::shared_ptr<const BuildResult>> m_build;
     std::atomic<uint32_t> m_response{};
+    std::atomic<uint64_t> m_nextBuild{};
     std::atomic<bool> m_shown{}, m_mirror{}, m_closing{};
     std::shared_ptr<const BuildResult> m_judged;
     std::map<PlayerId, ActorLife> m_candidates;

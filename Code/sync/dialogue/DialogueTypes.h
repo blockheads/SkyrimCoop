@@ -48,6 +48,7 @@ struct DialogueReading
     bool active{}, choices{}, goodbye{}, continued{}, shown{}, canSkip{};
     uint32_t greeting{}, response{};
     std::vector<LineForPlayer> lines;
+    uint64_t build{};
 };
 
 struct LineCause
