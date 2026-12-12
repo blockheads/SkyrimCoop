@@ -1,0 +1,176 @@
+"""An ordinary host save takes both players back. Guest save and load requests are refused."""
+import os
+import shutil
+import uuid
+from contextlib import ExitStack
+from pathlib import PureWindowsPath
+
+from . import arrival
+from ..utilities import log
+
+
+PLAYERS = ("host", "guest")
+
+
+def shared_world(status, previous=0):
+    """Ignore the ready heartbeat from before the load and either game still installing."""
+    world = None
+    for number, who in enumerate(PLAYERS, 1):
+        game = status.get(who) or {}
+        session = game.get("session", {})
+        if (game.get("player") != number or not game.get("line", {}).get("online")
+                or session.get("state") != "ready" or not session.get("world_ready")
+                or not session.get("world") or session["world"] == previous
+                or (who == "guest" and session.get("transfer") is not True)):
+            return None
+        if world is not None and world != session["world"]:
+            return None
+        world = session["world"]
+    return world
+
+
+def wait_world(ctx, previous=0):
+    last = {}
+
+    def both():
+        for who in PLAYERS:
+            last[who] = ctx.game(who).rpc({"cmd": "status"})
+            session = (last[who] or {}).get("session", {})
+            if session.get("state") in ("failed", "disconnected"):
+                raise ctx.failure(f"[{who}] lost the session during native-save: {session}")
+        return shared_world(last, previous)
+
+    return ctx.wait_for("both players in the same new world with the guest installed", both, 195,
+                        explain=lambda: f"previous world {previous}, last status {last}")
+
+
+def party(records):
+    rows = records["characters"]
+    player = records["player"]
+    by_id = {row["id"]: row for row in rows}
+    if len(rows) != 2 or len(by_id) != 2 or not all(by_id) or player not in by_id:
+        return {}
+    host = by_id.pop(player)
+    return {"host": host, "guest": next(iter(by_id.values()))}
+
+
+def expect_counts(ctx, expected, *, archive=False):
+    last = {}
+
+    def matches():
+        nonlocal last
+        if archive:
+            last = ctx.player_command("host", {"cmd": "save_records"})
+            players = party(last)
+        else:
+            last = {who: ctx.player_command(who, {"cmd": "character"}) for who in PLAYERS}
+            players = last
+        if all(players.get(who, {}).get(key) == value for who, row in expected.items() for key, value in row.items()):
+            return players
+
+    source = "host party records" if archive else "native players"
+    return ctx.wait_for(f"{source} match {expected}", matches, 15, explain=lambda: f"last read {last}")
+
+
+def save_path(ctx, who, token):
+    game = ctx.game(who)
+    path = ctx.save_file(who, token)
+    drive = game.prefix / "pfx/drive_c"
+    if not path.is_relative_to(drive) or not path.parent.resolve().is_relative_to(game.prefix.resolve()):
+        raise ctx.failure(f"[{who}] native-save requires an isolated test prefix")
+    expected = PureWindowsPath("C:/", *path.parent.relative_to(drive).parts)
+    actual = ctx.player_command(who, {"cmd": "save_folder"})["path"]
+    if PureWindowsPath(actual) != expected or not path.parent.is_dir():
+        raise ctx.failure(f"[{who}] expected Skyrim to use {expected}, got {actual!r}")
+    return path
+
+
+def unused(ctx, path):
+    # Wine matches case-insensitively. An orphan co-save or a dangling link also occupies the name.
+    if any(entry.name.split(".", 1)[0].casefold() == path.stem.casefold() for entry in path.parent.iterdir()):
+        raise ctx.failure(f"Expected an unused save name at {path}")
+
+
+def remove_created(path, created):
+    try:
+        now = path.lstat()
+    except FileNotFoundError:
+        return
+    if os.path.samestat(now, created) and now.st_mtime_ns == created.st_mtime_ns and now.st_size == created.st_size:
+        path.unlink()
+
+
+def checkpoint(ctx, files, host, guest):
+    unused(ctx, host)
+    unused(ctx, guest)
+    ctx.console_on("host", f"save {host.stem}")
+    ctx.wait_for("host writes the named save and co-save", ctx.saves_written(host), 30)
+    sources = (host, host.with_suffix(".skse"))
+    for source, magic in zip(sources, (b"TESV_SAVEGAME", b"SKSE")):
+        if source.is_symlink() or not source.is_file():
+            raise ctx.failure(f"Expected a regular save file at {source}")
+        with source.open("rb") as stream:
+            if stream.read(len(magic)) != magic:
+                raise ctx.failure(f"Bad save header at {source}")
+            files.callback(remove_created, source, os.fstat(stream.fileno()))
+
+    # Give the guest a real load target without replacing either file.
+    for source in sources:
+        target = guest.with_suffix(source.suffix)
+        with source.open("rb") as stream, target.open("xb") as output:
+            try:
+                shutil.copyfileobj(stream, output)
+                output.flush()
+            finally:
+                files.callback(remove_created, target, os.fstat(output.fileno()))
+
+
+def refused(ctx, command, reason):
+    since = ctx.log_mark("guest")
+    ctx.console_on("guest", command)
+    log(ctx.expect_logged("guest", f"Save or load declined: {reason}", since))
+
+
+def run(ctx):
+    """Save both characters through the console, refuse guest requests and follow an ordinary host load."""
+    entered = arrival.run(ctx)
+    world = wait_world(ctx)
+    token = "sc" + uuid.uuid4().hex[:20]
+    host, guest = (save_path(ctx, who, token) for who in PLAYERS)
+    blocked = guest.with_stem("sg" + token[2:])
+    if host.parent.samefile(guest.parent):
+        raise ctx.failure("native-save needs separate host and guest save folders")
+
+    saved = {who: {key: entered[who][key] for key in ("gold", "level")} for who in PLAYERS}
+    ctx.console_on("guest", "player.additem f 23")
+    saved["guest"]["gold"] += 23
+    expect_counts(ctx, saved)
+    records = expect_counts(ctx, saved, archive=True)
+
+    with ExitStack() as files:
+        checkpoint(ctx, files, host, guest)
+        unused(ctx, blocked)
+        refused(ctx, f"save {blocked.stem}", "Only the host saves")
+        unused(ctx, blocked)
+
+        later = {}
+        for who, gold, levels in (("host", 11, 2), ("guest", 53, 3)):
+            later[who] = {"gold": saved[who]["gold"] + gold, "level": saved[who]["level"] + levels}
+            ctx.console_on(who, f"player.additem f {gold}")
+            ctx.console_on(who, f"player.setlevel {later[who]['level']}")
+        expect_counts(ctx, later)
+        # A console level edit need not fire a level-up event. Wait for both inventory reports.
+        expect_counts(ctx, {who: {"id": records[who]["id"], "gold": later[who]["gold"]} for who in PLAYERS},
+                      archive=True)
+        refused(ctx, f"load {guest.stem}", "Only the host loads")
+        if wait_world(ctx) != world:
+            raise ctx.failure("The guest's load replaced the party's world")
+        expect_counts(ctx, later)
+
+        ctx.run_console(f"load {host.stem}", timeout=195, _game=ctx.host)
+        restored = wait_world(ctx, world)
+        arrival.healthy(ctx)
+        expect_counts(ctx, saved)
+        expect_counts(ctx, records, archive=True)
+        unused(ctx, blocked)
+        log(f"Host load {world} -> {restored} restored {saved}")

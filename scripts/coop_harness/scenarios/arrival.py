@@ -46,8 +46,8 @@ def run(ctx):
 
     selected = ctx.wait_for("the guest changes appearance, talents, level and gold", distinct, 8)
     log(f"Before transfer: host {host}, guest {selected}")
-    port = ctx.start_session("transfer", _game=ctx.host)["port"]
-    joined = ctx.start_session(f"transfer join {port}", _game=ctx.guest, timeout=195)
+    port = ctx.start_session("", _game=ctx.host)["port"]
+    joined = ctx.start_session(f"join {port}", _game=ctx.guest)
     if joined.get("transfer") is not True:
         raise ctx.failure(f"The guest became ready without loading a world: {joined}")
 
@@ -58,6 +58,11 @@ def run(ctx):
         after = results[who]
         if after["installed"] is not (who == "guest") or not same_player(before, after):
             raise ctx.failure(f"[{who}] character changed on entry: {before} -> {after}")
+    healthy(ctx)
+    return results
+
+
+def healthy(ctx):
     population.observe(ctx, "both player models appear and start animating",
                        lambda host, guest: population.player_ready(host, 2) and population.player_ready(guest, 1),
                        timeout=15)

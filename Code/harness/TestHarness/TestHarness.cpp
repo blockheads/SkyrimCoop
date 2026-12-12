@@ -1,3 +1,4 @@
+#include <Diagnostics/LogRing.h>
 #include <Forms/TESRace.h>
 #include <Functions/References.h>
 #include <Hooks/Handoff.h>
@@ -7,6 +8,7 @@
 #include <PlayerCharacter.h>
 #include <ProcAddress.h>
 #include <RTTI.h>
+#include <SaveLoadManager.h>
 #include <TestHarness/CommandServer.h>
 #include <TestHarness/ConsoleOutput.h>
 #include <TestHarness/ControlFiles.h>
@@ -30,6 +32,8 @@
 #include <join/Installation.h>
 #include <join/SaveTransfer.h>
 #include <nlohmann/json.hpp>
+#include <party/rules/Payment.h>
+#include <utility>
 
 namespace TestHarness
 {
@@ -56,7 +60,6 @@ struct Session
     std::string state{"idle"};
     std::string error;
     uint16_t port{};
-    bool transfer{};
     Clock::time_point deadline;
 
     void Poll(const std::filesystem::path& aDirectory, Clock::time_point aNow)
@@ -68,20 +71,19 @@ struct Session
             if (const auto join = JoinPort(line))
             {
                 request = line;
-                transfer = TransfersWorld(line);
                 state = "waiting_for_world";
                 port = *join;
                 error.clear();
-                deadline = aNow + std::chrono::seconds(transfer ? 190 : 60);
+                deadline = aNow + std::chrono::seconds(190);
             }
         }
         if (state == "waiting_for_world" && Coop::Runtime::Ready() && !Coop::Native::ReadingItems())
         {
             if (port)
-                state = Play::Connect(port, transfer) ? "joining" : "failed";
+                state = Play::Connect(port) ? "joining" : "failed";
             else
             {
-                port = Play::Host(transfer);
+                port = Play::Host();
                 state = port ? "ready" : "failed";
             }
             if (state == "failed")
@@ -141,6 +143,7 @@ Json Status()
               {"port", s_session.port},
               {"error", s_session.error},
               {"transfer", Play::Installed()},
+              {"world", view ? static_cast<uint64_t>(view->world) : 0},
               {"world_ready", Coop::Runtime::Ready()}}},
             {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes}}},
             {"player", view ? static_cast<uint32_t>(view->player) : 0},
@@ -150,6 +153,31 @@ Json Status()
 Json Error(std::string_view aReason)
 {
     return {{"ok", false}, {"error", aReason}};
+}
+
+// Decode a party only on demand. The regular heartbeat must stay cheap.
+Json SaveRecords()
+{
+    const auto records = Coop::Runtime::Saves().Archive().Open();
+    Json characters = Json::array();
+    if (records)
+        for (const auto& character : records->characters)
+            characters.push_back({{"id", static_cast<uint64_t>(character.id)},
+                                  {"level", character.sheet ? character.sheet->level : 0},
+                                  {"gold", Coop::CountItem(character.bag, Coop::kGold)}});
+    return {{"ok", true},
+            {"player", records ? static_cast<uint64_t>(records->player) : 0},
+            {"characters", std::move(characters)}};
+}
+
+Json LogTrail(const Json& aRequest)
+{
+    const auto& ring = Diagnostics::PluginLog();
+    const auto next = ring.Next();
+    Json lines = Json::array();
+    for (const auto& line : ring.Since(aRequest.value("since", uint64_t{})))
+        lines.push_back({{"seq", line.Seq}, {"time_ms", line.TimeMs}, {"level", line.Level}, {"text", line.Text}});
+    return {{"ok", true}, {"next", next}, {"lines", std::move(lines)}};
 }
 
 Json PickupStatus(Coop::SubjectId aObject)
@@ -212,6 +240,8 @@ Json Command(const Json& aRequest)
 #endif
     if (command == "status")
         return Status();
+    if (command == "log_trail")
+        return LogTrail(aRequest);
     if (command == "console")
     {
         const auto line = aRequest.value("line", "");
@@ -242,6 +272,10 @@ Json Command(const Json& aRequest)
     }
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (command == "save_folder")
+        return {{"ok", true}, {"path", BGSSaveLoadManager::SaveFilePath("SkyrimCoop").parent_path().string()}};
+    if (command == "save_records")
+        return SaveRecords();
     if (command == "character")
     {
         const auto read = Coop::ReadCharacter(Coop::Runtime::Saves().Player());

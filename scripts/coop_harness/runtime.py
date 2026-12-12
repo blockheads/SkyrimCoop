@@ -1018,8 +1018,8 @@ class Runtime:
         # Level, not looking down after walking: aimed spells fly where the player looks.
         ctx.run_console("player.setangle x 0", _game=_game)
 
-    def start_session(ctx, command, timeout=60, *, _game=None, until="ready"):
-        """Writes a session request (`<id>` hosts, `<id> join <port>` joins) and waits for the requested state."""
+    def start_session(ctx, command, timeout=195, *, _game=None, until="ready"):
+        """Both session spellings transfer a world. Allow the harness its full 190s deadline."""
         _game = ctx.game(_game)
         request = uuid.uuid4().hex
         atomic_write(_game.control / "session.txt", f"{request} {command}".strip() + "\n")
@@ -1031,7 +1031,7 @@ class Runtime:
             if session.get("state") == "failed":
                 raise ctx.failure(f"Session failed: {session.get('error')}")
             return session if session.get("state") == until else None
-        return ctx.wait_for(f"{_game.name or 'host'}: {'joining' if command else 'hosting'}", ready, timeout, _game=_game)
+        return ctx.wait_for(f"{_game.name or 'host'}: {'joining' if 'join ' in command else 'hosting'}", ready, timeout, _game=_game)
 
     def other_players(ctx, *, _game=None):
         """Remote actors this instance shows in the engine with 3D: {form id: position}."""

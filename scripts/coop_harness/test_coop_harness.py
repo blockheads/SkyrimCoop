@@ -1,0 +1,127 @@
+"""Native save observations and file ownership, without running Skyrim."""
+import tempfile
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import Mock
+
+from .reporting import Reporting
+from .scenarios import native_save
+
+
+class NativeSave(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Reporting()
+        self.ctx.wait_for = self.observe
+        self.ctx.failure = AssertionError
+        self.ctx.player_command = Mock()
+        self.ctx.console_on = Mock()
+        self.ctx.saves_written = Mock()
+
+    @staticmethod
+    def observe(label, predicate, timeout, **kwargs):
+        result = predicate()
+        if not result:
+            raise AssertionError(label)
+        return result
+
+    def test_old_world_split_party_and_unfinished_guest_do_not_count_as_a_reload(self):
+        session = dict(world=82, world_ready=True, state="ready", transfer=True)
+        host = dict(player=1, session=dict(session, transfer=False), line=dict(online=True))
+        guest = dict(host, player=2, session=session)
+        seen = dict(host=host, guest=guest)
+        self.assertEqual(native_save.shared_world(seen, 81), 82)
+        self.assertIsNone(native_save.shared_world(seen, 82))
+        for change in (dict(world=81), dict(transfer=False), dict(world_ready=False), dict(state="disconnected")):
+            seen["guest"] = dict(guest, session=session | change)
+            self.assertIsNone(native_save.shared_world(seen, 81))
+
+    def test_host_records_must_identify_both_characters_and_match_exact_counts(self):
+        host = dict(id=8, gold=140, level=1)
+        guest = dict(id=9, gold=200, level=9)
+        expected = dict(host=host, guest=guest)
+        reply = dict(player=8, characters=[guest, host])
+        self.ctx.player_command.return_value = reply
+        self.assertEqual(native_save.expect_counts(self.ctx, expected, archive=True), expected)
+        for rows in ([host], [host, host], [host, guest, guest], [host, dict(guest, gold=177)],
+                     [host, dict(guest, level=1)], [host, dict(guest, id=10)]):
+            self.ctx.player_command.return_value = dict(reply, characters=rows)
+            with self.assertRaisesRegex(AssertionError, "host party records"):
+                native_save.expect_counts(self.ctx, expected, archive=True)
+
+    def test_load_needs_its_own_refusal_after_the_command(self):
+        self.ctx.player_command.side_effect = [
+            {"next": 73, "lines": []},
+            {"next": 74, "lines": [{"text": "Save or load declined: Only the host saves"}]},
+        ]
+        with self.assertRaisesRegex(AssertionError, "Only the host loads"):
+            native_save.refused(self.ctx, "load sample", "Only the host loads")
+        self.ctx.player_command.assert_called_with("guest", {"cmd": "log_trail", "since": 73})
+        self.ctx.console_on.assert_called_once_with("guest", "load sample")
+
+    def test_redirected_native_save_folder_is_refused(self):
+        with tempfile.TemporaryDirectory() as root:
+            prefix = Path(root)
+            path = prefix / "pfx/drive_c/users/steamuser/Saves/sample.ess"
+            path.parent.mkdir(parents=True)
+            self.ctx.game = Mock(return_value=Mock(prefix=prefix))
+            self.ctx.save_file = Mock(return_value=path)
+            self.ctx.player_command.return_value = {"path": "C:/Users/steamuser/Saves"}
+            self.assertEqual(native_save.save_path(self.ctx, "host", "sample"), path)
+            self.ctx.player_command.return_value = {"path": "D:/Saves"}
+            with self.assertRaisesRegex(AssertionError, "expected Skyrim"):
+                native_save.save_path(self.ctx, "host", "sample")
+
+    def test_either_existing_half_in_either_folder_blocks_the_save(self):
+        with tempfile.TemporaryDirectory() as root, ExitStack() as files:
+            host, guest = self.paths(root)
+            for path in (host, guest):
+                for suffix in (".ess", ".SKSE"):
+                    existing = path.with_suffix(suffix)
+                    existing.write_bytes(b"keep")
+                    with self.assertRaisesRegex(AssertionError, "unused save name"):
+                        native_save.checkpoint(self.ctx, files, host, guest)
+                    self.assertEqual(existing.read_bytes(), b"keep")
+                    existing.unlink()
+            self.ctx.console_on.assert_not_called()
+
+    def test_copy_is_exclusive_and_cleanup_preserves_replacements(self):
+        with tempfile.TemporaryDirectory() as root:
+            host, guest = self.paths(root)
+
+            def save(who, command):
+                self.assertEqual((who, command), ("host", "save sample"))
+                host.write_bytes(b"TESV_SAVEGAME")
+                host.with_suffix(".skse").write_bytes(b"SKSE")
+
+            self.ctx.console_on.side_effect = save
+            self.ctx.saves_written.return_value = host.exists
+            with ExitStack() as files:
+                native_save.checkpoint(self.ctx, files, host, guest)
+                self.assertEqual(guest.read_bytes(), host.read_bytes())
+                self.assertEqual(guest.with_suffix(".skse").read_bytes(), b"SKSE")
+                other = guest.with_name("another.ess")
+                other.write_bytes(b"replacement")
+                other.replace(guest)
+            self.assertEqual(guest.read_bytes(), b"replacement")
+            self.assertFalse(host.exists())
+            self.assertFalse(host.with_suffix(".skse").exists())
+            self.assertFalse(guest.with_suffix(".skse").exists())
+
+            guest.unlink()
+
+            def collision(*args):
+                save(*args)
+                guest.write_bytes(b"keep")
+
+            self.ctx.console_on.side_effect = collision
+            with ExitStack() as files, self.assertRaises(FileExistsError):
+                native_save.checkpoint(self.ctx, files, host, guest)
+            self.assertEqual(guest.read_bytes(), b"keep")
+
+    @staticmethod
+    def paths(root):
+        paths = [Path(root, who, "sample.ess") for who in ("host", "guest")]
+        for path in paths:
+            path.parent.mkdir()
+        return paths
