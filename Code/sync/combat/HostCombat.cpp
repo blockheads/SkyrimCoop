@@ -7,10 +7,11 @@
 
 namespace Coop
 {
-void HostCombat::Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim)
+void HostCombat::Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim,
+                     ActionId aRide, ActionId aOtherRide)
 {
     auto& last = m_last[aSender];
-    if (!AcceptStrike(aSender, aHit, last, aAttacker, aVictim))
+    if (!AcceptStrike(aSender, aHit, last, aAttacker, aVictim, aRide, aOtherRide))
         return;
     last = aHit.sequence;
     m_out.SendTo(aVictim.owner, MessageFrom<NotifyStrike>(aHit));

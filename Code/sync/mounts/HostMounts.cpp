@@ -11,6 +11,23 @@ const Horse* HostMounts::FindHorse(SubjectId aId) const
     return Find(m_horses, aId);
 }
 
+ActionId HostMounts::RideFor(ActorLife aRider) const
+{
+    const auto claim = m_uses.Use(aRider);
+    if (!claim)
+        return {};
+    if (claim->role == Role::Driving)
+        return claim->action;
+    // The passenger holds a boarding action distinct from the shared ride.
+    if (claim->role == Role::Passenger)
+        for (const auto& [id, horse] : m_horses)
+            if (const auto* ride = std::get_if<Driven>(&horse.state))
+                for (const auto& [player, seat] : ride->passengers)
+                    if (seat.body == aRider && seat.boarding == claim->action)
+                        return horse.ride;
+    return {};
+}
+
 void HostMounts::WriteSnapshot(PlayerId aPlayer)
 {
     for (const auto& [id, horse] : m_horses)

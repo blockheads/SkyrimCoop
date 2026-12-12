@@ -26,14 +26,13 @@ HitRoute JudgeHit(CombatSide aAttacker, CombatSide aVictim, bool aTogether, bool
 }
 
 bool AcceptStrike(PlayerId aSender, const Strike& aHit, uint64_t aLast, const ActorFacts& aAttacker,
-                  const ActorFacts& aVictim)
+                  const ActorFacts& aVictim, ActionId aRide, ActionId aOtherRide)
 {
     return aAttacker.player && aAttacker.alive && aAttacker.owner == aSender && aAttacker.body == aHit.attacker &&
            aVictim.alive && aVictim.body == aHit.victim && aVictim.owner != aSender &&
-           (!aVictim.use || aVictim.use->role != Role::Victim) &&
-           (!aAttacker.use || !aVictim.use || aAttacker.use->action != aVictim.use->action) && aHit.sequence > aLast &&
-           std::isfinite(aHit.damage) && aHit.damage >= 0 && std::isfinite(aHit.stagger) && aHit.stagger >= 0 &&
-           (aHit.damage > 0 || aHit.stagger > 0);
+           (!aVictim.use || aVictim.use->role != Role::Victim) && (aRide == ActionId{} || aRide != aOtherRide) &&
+           aHit.sequence > aLast && std::isfinite(aHit.damage) && aHit.damage >= 0 && std::isfinite(aHit.stagger) &&
+           aHit.stagger >= 0 && (aHit.damage > 0 || aHit.stagger > 0);
 }
 
 bool Retaliate(FriendlyHits& aHits, uint64_t aNow, int32_t aAllowed)

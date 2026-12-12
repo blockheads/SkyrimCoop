@@ -19,6 +19,7 @@ class HostMounts
     [[nodiscard]] std::optional<DriveChange> End(PlayerId aSender, const RideEnd& aEnd);
     [[nodiscard]] std::optional<DriveChange> Gone(ActorLife aBody);
     [[nodiscard]] const Horse* FindHorse(SubjectId aId) const;
+    [[nodiscard]] ActionId RideFor(ActorLife aRider) const;
     void WriteSnapshot(PlayerId aPlayer);
 
   private:

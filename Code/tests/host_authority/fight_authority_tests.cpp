@@ -1,5 +1,6 @@
 #include <Messages/FightMessages.h>
 #include <fake/FightGames.h>
+#include <fake/RideGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -37,4 +38,28 @@ TEST_CASE_METHOD(FightGames, "A guest cannot author an NPC group or turn a playe
     CHECK(home.native.copies.at(second.actor).enemies.empty());
     CHECK(home.native.enemies.empty());
     CHECK_FALSE(guest.native.Dot(guard, first));
+}
+
+TEST_CASE_METHOD(RideGames, "A passenger's strike cannot target the driver even with separate boarding actions",
+                 "[Combat][mounts][passengers]")
+{
+    Drive(cyGame);
+    JoinSeat(benGame);
+    REQUIRE(home.Ride().passengers.at(ben).boarding != home.HorseAt().ride);
+    const auto reachesDriver = [&](uint64_t aSequence) {
+        Submit(host, MessageFrom<RequestStrike>({second, third, 7, 0, aSequence}));
+        host.UpdateAt(now++);
+        Session inbox(world, cy, ana);
+        for (auto& packet : host.Outgoing())
+            if (packet.destination == cy)
+                inbox.Bind(ana).Receive(std::move(packet.bytes));
+        for (const auto& delivery : inbox.Drain())
+            if (delivery.notice && MessageAs<NotifyStrike>(*delivery.notice))
+                return true;
+        return false;
+    };
+    CHECK_FALSE(reachesDriver(1));
+    benGame.Dismount();
+    Frame(5);
+    CHECK(reachesDriver(2));
 }

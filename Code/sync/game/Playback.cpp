@@ -42,7 +42,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         OnPair(aSender, aRequest))
         return;
     if (const auto* hit = MessageAs<RequestStrike>(aRequest))
-        return combat.Hit(aSender, *hit, Facts(hit->attacker.actor), Facts(hit->victim.actor));
+        return combat.Hit(aSender, *hit, Facts(hit->attacker.actor), Facts(hit->victim.actor),
+                          mounts.RideFor(hit->attacker), mounts.RideFor(hit->victim));
     if (const auto* fight = MessageAs<RequestFight>(aRequest))
     {
         std::vector<ActorFacts> enemies;
