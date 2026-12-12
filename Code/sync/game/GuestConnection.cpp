@@ -8,15 +8,14 @@ uint16_t NetworkGame::OpenGuest()
 {
     if (!Closed())
         return 0;
-    m_refusal = {};
+    m_failure = {};
     auto link = Net::MakeLink();
     const auto port = link->ListenLocal(1);
     if (!port)
     {
-        m_problem = "Could not bind the local ENet port.";
+        Fail(DescribeFailure(JoinReason::Unreachable));
         return 0;
     }
-    m_problem.clear();
     m_line = std::make_unique<Line>(std::move(link), GuestConnection{*this});
     RenewInput();
     return port;
@@ -24,15 +23,17 @@ uint16_t NetworkGame::OpenGuest()
 
 bool NetworkGame::Connect(uint16_t aPort)
 {
-    if (!aPort || m_game || (!m_line && !OpenGuest()))
+    if (m_game || (!m_line && !OpenGuest()))
         return false;
     auto& guest = std::get<GuestConnection>(m_line->side);
     if (guest.host)
         return false;
-    guest.host = m_line->link->Connect(Net::LoopbackAddress(aPort));
+    if (aPort)
+        guest.host = m_line->link->Connect(Net::LoopbackAddress(aPort));
     if (guest.host)
         return true;
-    Close("Could not connect to the host through Steam. Ask for another invite.");
+    Fail(DescribeFailure(JoinReason::Unreachable));
+    Close();
     return false;
 }
 
@@ -49,7 +50,11 @@ bool NetworkGame::Choose(const Selection& aChoice)
         return false;
     auto& guest = std::get<GuestConnection>(m_line->side);
     if (!Send(guest.host, Wire::ToBytes(Payloads::Choice{.selection = aChoice}), true))
+    {
+        Fail(DescribeFailure(JoinReason::Unreachable));
+        Close();
         return false;
+    }
     guest.selected = aChoice.offered;
     guest.offer.reset();
     return true;
@@ -78,9 +83,8 @@ bool NetworkGame::GuestConnection::Receive(Peer aPeer, std::span<const uint8_t> 
         return false;
     if (answer.reason != Payloads::Refusal::None)
     {
-        net.m_refusal = answer.reason;
-        net.m_problem = Admission::DescribeRefusal(answer);
-        return false;
+        net.Fail(Admission::DescribeRefusal(answer));
+        return true;
     }
     const auto world = answer.catalogue.world;
     if (world == WorldId{} || answer.catalogue.story == StoryId{})
@@ -113,34 +117,15 @@ void NetworkGame::GuestConnection::Advance(uint64_t aNow)
         since = aNow;
     if (net.m_game)
     {
-        if (!net.m_game->LoadProblem().empty())
-        {
-            net.m_problem = net.m_game->LoadProblem();
-            return;
-        }
-        switch (net.m_game->Entry().phase)
-        {
-        case EntryPhase::Refused:
-            net.m_problem = "Skyrim refused to save or load the party's world.";
-            return;
-        case EntryPhase::Failed:
-            net.m_problem = "Skyrim could not load the party's world.";
-            return;
-        case EntryPhase::TimedOut:
-            net.m_problem = "The host could not finish saving the world in time.";
-            return;
-        default:
-            break;
-        }
+        auto failure = EntryFailure(net.m_game->Entry().phase, net.m_game->LoadProblem());
+        if (failure.reason != JoinReason::None)
+            return net.Fail(std::move(failure));
     }
     // The initial greeting has a short deadline. Choice processing and installation each have a save budget.
     const bool expired =
         selected == WorldId{} ? aNow >= *since && aNow - *since >= Admission::kHandshakeMs : Expired(*since, aNow);
     if (expired)
-    {
-        net.m_refusal = Payloads::Refusal::TimedOut;
-        net.m_problem = Admission::DescribeRefusal({.reason = Payloads::Refusal::TimedOut});
-    }
+        net.Fail(DescribeFailure(JoinReason::TimedOut));
 }
 
 NetworkGame::Peer NetworkGame::GuestConnection::Destination(PlayerId aPlayer) const
@@ -153,8 +138,7 @@ void NetworkGame::GuestConnection::Drop(Peer aPeer)
     if (aPeer == host)
     {
         host = 0;
-        if (net.m_problem.empty())
-            net.m_problem = "The connection to the host ended.";
+        net.Fail(DescribeFailure(net.m_game ? JoinReason::LostConnection : JoinReason::Unreachable));
     }
 }
 

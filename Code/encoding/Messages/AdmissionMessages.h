@@ -34,11 +34,13 @@ enum class Refusal : uint8_t
 {
     None,
     Protocol,
-    Incompatible,
+    ModsDiffer,
     Unavailable,
     Occupied,
     Busy,
-    TimedOut
+    TimedOut,
+    WrongBuild,
+    WrongGame
 };
 
 // The host can refresh a stale list, assign a seat or decline. Only labels travel in the list.
@@ -53,7 +55,7 @@ struct Answer
     {
         a(version, catalogue, seat, reason);
         // Only the installation comparison has game-specific details. Two disjoint orders can list 8192 names.
-        if (reason == Refusal::Incompatible)
+        if (reason == Refusal::WrongBuild || reason == Refusal::WrongGame || reason == Refusal::ModsDiffer)
             a(Wire::Blob(mismatch, 4 * 1024 * 1024));
     }
     bool operator==(const Answer&) const = default;

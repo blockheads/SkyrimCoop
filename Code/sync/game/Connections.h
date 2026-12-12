@@ -11,7 +11,7 @@ namespace Admission
 inline constexpr PlayerId kHost{1};
 inline constexpr uint64_t kHandshakeMs = 15000;
 [[nodiscard]] ActorLife Body(PlayerId aPlayer);
-[[nodiscard]] std::string DescribeRefusal(const Payloads::Answer& aAnswer);
+[[nodiscard]] JoinFailure DescribeRefusal(const Payloads::Answer& aAnswer);
 
 [[nodiscard]] inline bool Read(std::span<const uint8_t> aData, auto& aMessage)
 {

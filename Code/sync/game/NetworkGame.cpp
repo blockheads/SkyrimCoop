@@ -11,27 +11,30 @@ ActorLife Admission::Body(PlayerId aPlayer)
     return {PlayerSubject(aPlayer), LifeId{1}};
 }
 
-std::string Admission::DescribeRefusal(const Payloads::Answer& aAnswer)
+JoinFailure Admission::DescribeRefusal(const Payloads::Answer& aAnswer)
 {
     using Payloads::Refusal;
     switch (aAnswer.reason)
     {
     case Refusal::Protocol:
-        return "Install the same SkyrimCoop version as the host.";
-    case Refusal::Incompatible:
-        return aAnswer.mismatch;
+    case Refusal::WrongBuild:
+        return DescribeFailure(JoinReason::WrongBuild, aAnswer.mismatch);
+    case Refusal::WrongGame:
+        return DescribeFailure(JoinReason::WrongGame, aAnswer.mismatch);
+    case Refusal::ModsDiffer:
+        return DescribeFailure(JoinReason::ModsDiffer, aAnswer.mismatch);
     case Refusal::Unavailable:
-        return "This character is unavailable. Choose another character.";
+        return CharacterUnavailable();
     case Refusal::Occupied:
-        return "This character is already playing or cannot enter the host's world.";
+        return CharacterOccupied();
     case Refusal::Busy:
-        return "The host is loading or the party is full. Try joining again.";
+        return HostBusy();
     case Refusal::TimedOut:
-        return "The host did not finish the join in time.";
+        return DescribeFailure(JoinReason::TimedOut);
     case Refusal::None:
-        break;
+        return {};
     }
-    return {};
+    return DescribeFailure(JoinReason::Refused);
 }
 
 NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom)
@@ -47,6 +50,13 @@ NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup 
 NetworkGame::~NetworkGame()
 {
     Close();
+}
+
+void NetworkGame::Fail(JoinFailure aFailure)
+{
+    // Disconnect and Steam teardown can follow a more specific refusal in the same poll.
+    if (Reason() == JoinReason::None)
+        m_failure = std::move(aFailure);
 }
 
 bool NetworkGame::InParty() const
@@ -87,7 +97,7 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
     auto& link = *m_line->link;
     Net::LinkEvent event;
     using Kind = Net::LinkEvent::Kind;
-    while (m_problem.empty() && link.Poll(event))
+    while (Reason() == JoinReason::None && link.Poll(event))
     {
         const auto peer = event.Connection;
         if (event.Type == Kind::kDisconnect || event.Type == Kind::kTimeout)
@@ -103,7 +113,7 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
             aSide.Drop(peer);
         }
     }
-    if (!m_problem.empty())
+    if (Reason() != JoinReason::None)
         return;
     if (Held())
         return link.Flush();
@@ -145,7 +155,7 @@ void NetworkGame::Update(uint64_t aNow)
     if (!m_line)
         return;
     std::visit([&](auto& aSide) { Pump(aSide, aNow, replacing); }, m_line->side);
-    if (!m_problem.empty())
+    if (Reason() != JoinReason::None)
         Close();
 }
 
@@ -195,10 +205,13 @@ void NetworkGame::Lost(uint16_t aPort, std::string aReason)
 
 void NetworkGame::Close(std::string aProblem)
 {
-    if (!aProblem.empty() && m_problem.empty())
-        m_problem = std::move(aProblem);
     if (!m_line)
         return;
+    if (!aProblem.empty())
+    {
+        const auto guestReason = m_game ? JoinReason::LostConnection : JoinReason::Unreachable;
+        Fail(DescribeFailure(Hosting() ? JoinReason::HostFailed : guestReason, aProblem));
+    }
     m_worldReplaced = m_input->replaced.exchange(true);
     std::visit([](auto& aSide) { aSide.Close(); }, m_line->side);
     m_line->link->Flush();

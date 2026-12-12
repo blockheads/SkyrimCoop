@@ -1,5 +1,6 @@
 #include <fake/SaveGames.h>
 #include <game/NetworkGame.h>
+#include <join/rules/Compatibility.h>
 #include <join/rules/Picker.h>
 
 using namespace Coop;
@@ -110,7 +111,8 @@ TEST_CASE_METHOD(AdmissionGames, "A real ENet selection installs the transferred
             Step();
         CHECK(guest.Closed());
         CHECK_FALSE(guest.InParty());
-        CHECK(guest.Problem() == "Skyrim could not load the party's world.");
+        CHECK(guest.Reason() == JoinReason::TransferFailed);
+        CHECK(guest.Problem() == DescribeJoin({.reason = JoinReason::TransferFailed}).message);
         return;
     }
     for (int frame = 0; frame < 500 && !guest.InParty(); ++frame)
@@ -141,16 +143,42 @@ TEST_CASE_METHOD(AdmissionGames, "A refused effect restoration reports the probl
         Step();
     CHECK_FALSE(guest.InParty());
     CHECK(guest.Closed());
+    CHECK(guest.Reason() == JoinReason::TransferFailed);
     CHECK(guest.Problem() == "Skyrim could not restore active effects.");
     CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A refusal after a seat is assigned survives cleanup until the next join",
+                 "[transport][join][save-sync][req:features/session:R6]")
+{
+    const auto hostRefuses = GENERATE(true, false);
+    writer.refuse = hostRefuses;
+    reader.result = LoadResult::Refused;
+    Connect();
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    CHECK(reader.loads == (hostRefuses ? 0 : 1));
+    CHECK(host.Reason() == JoinReason::None);
+    CHECK(host.Problem().empty());
+    guest.Close();
+    CHECK(guest.Reason() == JoinReason::TransferFailed);
+    CHECK_FALSE(guest.Problem().empty());
+    REQUIRE(guest.OpenGuest());
+    CHECK(guest.Reason() == JoinReason::None);
+    CHECK(guest.Problem().empty());
 }
 
 TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason before choosing a character",
                  "[transport][join][req:features/session:R6]")
 {
+    const auto reason = GENERATE(JoinReason::WrongBuild, JoinReason::WrongGame, JoinReason::ModsDiffer);
     auto changed = install;
-    for (uint16_t i = 1; i <= 160; ++i)
-        changed.plugins.ModList.push_back({"Extra" + std::to_string(i) + ".esp", i, false});
+    if (reason == JoinReason::WrongBuild)
+        changed.build = "different";
+    else if (reason == JoinReason::WrongGame)
+        ++changed.versions.Skse;
+    else
+        for (uint16_t i = 1; i <= 160; ++i)
+            changed.plugins.ModList.push_back({"Extra" + std::to_string(i) + ".esp", i, false});
     NetworkGame other{{there}, changed, [](uint16_t) { return 909u; }};
     const auto port = host.Host(world, local);
     REQUIRE(port);
@@ -161,11 +189,21 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
         other.Update(now);
         CHECK_FALSE(other.Offer());
     }
-    CHECK(other.Problem().starts_with("Match the host's plugins and load order (160 differences)."));
-    CHECK(other.Problem().ends_with("Only the guest loads Extra160.esp."));
-    CHECK(other.Problem().size() > 4096);
-    CHECK(other.RefusalCode() == Payloads::Refusal::Incompatible);
-    CHECK(host.RefusalCode() == Payloads::Refusal::None);
+    const auto mismatch = CompareGames(install.View(), changed.View());
+    REQUIRE(mismatch);
+    CHECK(other.Problem() == DescribeMismatch(*mismatch));
+    const auto panel = DescribeJoin({.reason = other.Reason(), .message = other.Problem()});
+    CHECK(panel.reason == reason);
+    CHECK(panel.message == mismatch->message);
+    CHECK(panel.details == mismatch->details);
+    if (reason == JoinReason::ModsDiffer)
+    {
+        CHECK(other.Problem().starts_with("Match the host's plugins and load order (160 differences)."));
+        CHECK(other.Problem().ends_with("Only the guest loads Extra160.esp."));
+        CHECK(other.Problem().size() > 4096);
+    }
+    CHECK(other.Reason() == reason);
+    CHECK(host.Reason() == JoinReason::None);
     CHECK(host.Problem().empty());
     CHECK(host.Notification() == other.Problem());
     CHECK(writer.saves == 0);
@@ -189,7 +227,7 @@ TEST_CASE_METHOD(AdmissionGames, "Time spent choosing never consumes the install
     guest.Update(now + 180001);
     CHECK_FALSE(guest.Playing());
     CHECK(guest.Problem().contains("in time"));
-    CHECK(guest.RefusalCode() == Payloads::Refusal::TimedOut);
+    CHECK(guest.Reason() == JoinReason::TimedOut);
     guest.BetweenFrames();
     CHECK(guest.Closed());
     CHECK_FALSE(reader.sheet);
@@ -366,6 +404,20 @@ TEST_CASE_METHOD(AdmissionGames, "The host still hears a disconnect while Skyrim
     CHECK(writer.saves == 1);
 }
 
+TEST_CASE_METHOD(AdmissionGames, "A host load ending without a world closes the held game with its reason",
+                 "[transport][join][load][req:features/session:R3]")
+{
+    Connect();
+    Until([&] { return guest.InParty(); });
+    REQUIRE(host.HoldHost());
+    host.Close("Skyrim returned to the main menu.");
+    Until([&] { return host.Closed() && guest.Closed(); });
+    CHECK(host.Reason() == JoinReason::HostFailed);
+    CHECK(host.Problem() == "Skyrim returned to the main menu.");
+    CHECK(guest.Reason() == JoinReason::LostConnection);
+    CHECK(here.freeAttempts == 0);
+}
+
 TEST_CASE_METHOD(AdmissionGames, "A failed resume closes the listener without cleaning up old handles in the new world",
                  "[transport][join][load][req:features/session:R3]")
 {
@@ -380,7 +432,8 @@ TEST_CASE_METHOD(AdmissionGames, "A failed resume closes the listener without cl
     CHECK_FALSE(host.Callbacks());
     CHECK_FALSE(host.Hosting());
     CHECK_FALSE(host.Playing());
-    CHECK_FALSE(host.Problem().empty());
+    CHECK(host.Reason() == JoinReason::HostFailed);
+    CHECK(host.Problem().contains("Host again"));
     here.busy = true;
     Until([&] { return host.Closed() && guest.Closed(); });
     CHECK(here.freeAttempts == 0);

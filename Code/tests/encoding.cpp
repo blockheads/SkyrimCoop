@@ -446,8 +446,11 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
         check(Payloads::Answer{.catalogue = {world, story, {label}}}, "\x2a\x4d\x01\xac\x02\x03Ria\x07\0\0"s);
         check(Payloads::Answer{.catalogue = {world, story, {}}, .seat = Coop::PlayerId{3}}, "\x2a\x4d\0\x03\0"s);
         check(Payloads::Answer{.reason = Payloads::Refusal::Protocol}, "\0\0\0\0\x01"s);
-        check(Payloads::Answer{.reason = Payloads::Refusal::Incompatible, .mismatch = "Fix\nMod.esp"},
-              "\0\0\0\0\x02\x0b" "Fix\nMod.esp"s);
+        check(Payloads::Answer{.reason = Payloads::Refusal::ModsDiffer, .mismatch = "Fix\nMod.esp"}, "\0\0\0\0\x02\x0b"
+                                                                                                     "Fix\nMod.esp"s);
+        check(Payloads::Answer{.reason = Payloads::Refusal::WrongBuild, .mismatch = "Build"}, "\0\0\0\0\x07\x05"
+                                                                                              "Build"s);
+        check(Payloads::Answer{.reason = Payloads::Refusal::WrongGame, .mismatch = "SKSE"}, "\0\0\0\0\x08\x04SKSE"s);
     }
 }
 

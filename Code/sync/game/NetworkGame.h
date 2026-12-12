@@ -1,9 +1,9 @@
 #pragma once
-#include <Messages/AdmissionMessages.h>
 #include <functional>
 #include <game/Game.h>
 #include <game/GameInput.h>
 #include <join/AdmissionTypes.h>
+#include <join/rules/JoinFailure.h>
 #include <network/Link.h>
 #include <string_view>
 
@@ -44,17 +44,18 @@ class NetworkGame final
     {
         return m_input;
     }
+    // Retain both fields through teardown. Pass them to JoinFacts on the next panel refresh.
     [[nodiscard]] const std::string& Problem() const
     {
-        return m_problem;
+        return m_failure.message;
+    }
+    [[nodiscard]] JoinReason Reason() const
+    {
+        return m_failure.reason;
     }
     [[nodiscard]] std::string_view Notification() const
     {
         return m_notification;
-    }
-    [[nodiscard]] Payloads::Refusal RefusalCode() const
-    {
-        return m_refusal;
     }
     [[nodiscard]] bool Closed() const
     {
@@ -87,14 +88,14 @@ class NetworkGame final
     [[nodiscard]] bool Held() const;
     bool Replacing();
     void RenewInput();
+    void Fail(JoinFailure aFailure);
 
     GamePorts m_ports;
     LocalInstall m_install;
     AccountLookup m_account;
     PacketObserver m_observer;
-    std::string m_problem;
+    JoinFailure m_failure;
     std::string m_notification;
-    Payloads::Refusal m_refusal{};
     std::optional<Bag> m_resumeBag;
     bool m_worldReplaced{};
     std::unique_ptr<Line> m_line;

@@ -10,12 +10,29 @@ namespace Coop
 using Payloads::Answer;
 using Payloads::Refusal;
 
+namespace
+{
+Refusal RefuseMismatch(GameMismatch::Kind aKind)
+{
+    using enum GameMismatch::Kind;
+    switch (aKind)
+    {
+    case WrongBuild:
+        return Refusal::WrongBuild;
+    case WrongGame:
+        return Refusal::WrongGame;
+    case ModsDiffer:
+        return Refusal::ModsDiffer;
+    }
+    return Refusal::Protocol;
+}
+} // namespace
+
 uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* apSaved)
 {
     if (!Closed())
         return 0;
-    m_refusal = {};
-    m_problem = "Could not host this game. Load a character and try again.";
+    m_failure = DescribeFailure(JoinReason::HostFailed);
     if (aWorld == WorldId{})
         return 0;
     auto link = Net::MakeLink();
@@ -26,7 +43,7 @@ uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* ap
     auto game = std::make_unique<Game>(aWorld, Admission::kHost, Admission::kHost, aLocal.body, m_ports);
     if (!game->OpenHost(aLocal, apSaved))
         return 0;
-    m_problem.clear();
+    m_failure = {};
     m_resumeBag = std::move(aLocal.bag);
     m_game = std::move(game);
     m_line = std::make_unique<Line>(std::move(link), HostConnections{*this});
@@ -59,8 +76,8 @@ bool NetworkGame::ResumeHost(WorldId aNext, const Character& aLocal, const World
         return false;
     if (!m_game->ResumeHost(aNext, aLocal, apLoaded))
     {
-        Close("Skyrim loaded the save, but SkyrimCoop could not prepare it for the party. "
-              "The session ended. Host again to invite your friends.");
+        Fail(HostLoadFailed());
+        Close();
         return false;
     }
     m_resumeBag = aLocal.bag;
@@ -110,7 +127,7 @@ bool NetworkGame::HostConnections::Receive(Peer aPeer, std::span<const uint8_t> 
         if (!Admission::Read(aData, hello))
             return Refuse(aPeer, Refusal::Protocol);
         if (const auto mismatch = CompareGames(net.m_install.View(), hello.install.View()))
-            return Refuse(aPeer, Refusal::Incompatible, DescribeMismatch(*mismatch));
+            return Refuse(aPeer, RefuseMismatch(mismatch->kind), DescribeMismatch(*mismatch));
         return true;
     }
 
@@ -180,7 +197,7 @@ bool NetworkGame::HostConnections::Admit(Peer aPeer, Pending& aJoin)
 bool NetworkGame::HostConnections::Refuse(Peer aPeer, Refusal aReason, std::string aMismatch)
 {
     const Answer answer{.reason = aReason, .mismatch = std::move(aMismatch)};
-    net.m_notification = Admission::DescribeRefusal(answer);
+    net.m_notification = Admission::DescribeRefusal(answer).message;
     const bool sent = net.Send(aPeer, Wire::ToBytes(answer), true);
     net.m_line->link->Disconnect(aPeer, 1, sent);
     connections.erase(aPeer);

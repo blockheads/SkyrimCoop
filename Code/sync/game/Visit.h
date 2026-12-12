@@ -43,9 +43,9 @@ class Visit
     {
         return m_network.Notification();
     }
-    [[nodiscard]] Payloads::Refusal RefusalCode() const
+    [[nodiscard]] JoinReason Reason() const
     {
-        return m_network.RefusalCode();
+        return m_network.Reason();
     }
 
   private:

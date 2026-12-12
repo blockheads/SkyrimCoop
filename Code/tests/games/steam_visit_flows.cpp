@@ -128,11 +128,14 @@ TEST_CASE_METHOD(SteamVisit, "A failed lobby request releases the link and solo 
     Host();
     REQUIRE_FALSE(guest.visit.Join(0));
     CHECK(guest.net.Closed());
+    CHECK(guest.net.Reason() == JoinReason::Unreachable);
     CHECK_FALSE(guest.visit.Problem().empty());
     REQUIRE(guest.visit.Join(123)); // A lobby that no longer exists.
+    CHECK(guest.net.Reason() == JoinReason::None);
     CHECK(guest.visit.Problem().empty());
     Until([&] { return guest.net.Closed(); });
     CHECK(guest.visit.Problem().contains("lobby"));
+    CHECK(guest.net.Reason() == JoinReason::Unreachable);
     CHECK_FALSE(guest.net.Callbacks());
     Invite(guest);
     CHECK(guest.visit.Problem().empty());
@@ -209,7 +212,8 @@ TEST_CASE_METHOD(SteamVisit, "A different account cannot see or import the host'
     Choose(guest, collision, CharacterSourceRow::Current);
     Until([&] { return guest.net.Closed(); });
     CHECK(guest.visit.Problem().contains("character"));
-    CHECK(guest.visit.RefusalCode() == Payloads::Refusal::Occupied);
+    CHECK(guest.net.Reason() == JoinReason::Refused);
+    CHECK(host.net.Reason() == JoinReason::None);
     CHECK(guest.visit.Room().GetStatus().state == SteamRoom::State::Idle);
     CHECK(host.visit.Notification() == guest.visit.Problem());
     CHECK(host.visit.Problem().empty());
@@ -269,6 +273,7 @@ TEST_CASE_METHOD(SteamVisit, "The host quitting during the guest's native load e
     guest.inventory.busy = false;
     Until([&] { return guest.net.Closed(); });
     CHECK(guest.visit.Problem() == lost.reason);
+    CHECK(guest.net.Reason() == JoinReason::LostConnection);
     CHECK(guest.visit.Problem().contains("host"));
     CHECK(callbacks->replaced.load());
     CHECK_FALSE(guest.net.InParty());
