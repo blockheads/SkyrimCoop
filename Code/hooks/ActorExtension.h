@@ -27,9 +27,7 @@ struct ActorExtension
 
     AnimationActionState LatestAnimation;
     AnimationActionState LatestWeapEquipAnimation;
-    bool PairedWithCopy = false; // its last pair's partner is another game's (ReplayState::ContactKills)
     std::atomic<uint64_t> PoseHeldUntil{0}; // a copy at its clip's KillActor (ReplayState::PoseHeld); set in its graph job
-    std::atomic<bool> DiesByClip{false}; // a copy in a kill move this game holds the hold of (ReplayState::ClipKills)
     std::atomic<bool> TakenForHold{false}; // this game's for a hold (TakeOwnership): its fight stays its owners'
     // A copy: its owner's AI state (SkyrimBridge::SetCopyAiFields). The package (0: none or engine-made) is put back
     // in its running slot when the engine asks for a new one; its scene is answered (CopyAiState.cpp). Its fight is a

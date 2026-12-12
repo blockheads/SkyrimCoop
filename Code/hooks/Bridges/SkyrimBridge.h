@@ -94,14 +94,8 @@ public:
     void SetCopyActorStateFlags(const CopyActor& acCopy, uint32_t aFlags1, uint32_t aFlags2) noexcept override;
     void SetCopyNoise(const CopyActor& acCopy, int32_t aNoise) noexcept override;
     bool SetCopyAlpha(const CopyActor& acCopy, float aAlpha) noexcept override;
-    void CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
-    void CopyLeaveKillMove(const CopyActor& acCopy) noexcept override;
-    void AllowKillMoveDeath(const CopyActor& acCopy, bool aSet) noexcept override;
-    void ActorDieBy(const OwnedActor& acOwn, uint32_t aKillerFormId) noexcept override;
     void CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept override;
     void ActorEndCopyKillHold(const OwnedActor& acOwn, bool aForHold) noexcept override;
-    [[nodiscard]] bool ActorStartPair(const OwnedActor& acOwn, uint32_t aPartnerFormId, const ActionEvent& acAction) noexcept override;
-    [[nodiscard]] bool ActorCanPair(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsActorTemporary(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsActorMount(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsActorVampireLord(uint32_t aFormId) const noexcept override;

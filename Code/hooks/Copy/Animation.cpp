@@ -14,15 +14,13 @@
 
 namespace
 {
-// KillActorHandler::Handle 42838, on a graph's KillActor event: a copy holds its pose until its owner's death action,
-// but one that dies by this clip (UpdateCopyAI runs the kill it queues).
+// KillActorHandler::Handle 42838: hold the copy's pose until its owner's death action.
 struct KillActorEvent : Hooks::OnCopy<42838>
 {
     static bool Hook(void* apThis, CopyRef aCopy)
     {
         ActorExtension* pExtension = ExtensionOf(*aCopy.Get());
-        if (!pExtension->DiesByClip.load(std::memory_order_acquire))
-            pExtension->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs, std::memory_order_relaxed);
+        pExtension->PoseHeldUntil.store(World::FrameTick() + ReplayState::cPoseHoldMs, std::memory_order_relaxed);
         return Real(apThis, aCopy.Get());
     }
 };

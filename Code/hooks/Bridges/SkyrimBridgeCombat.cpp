@@ -104,37 +104,12 @@ void SkyrimBridge::ReactToAttack(const OwnedActor& acVictim, uint32_t aAttackerF
     spdlog::debug("ReactToAttack: {:X} attacked by {:X} (aggression {})", cVictimFormId, aAttackerFormId, cAggression);
 }
 
-void SkyrimBridge::CopyLeaveKillMove(const CopyActor& acCopy) noexcept
-{
-    Actor* pActor = GetActor(acCopy.FormId());
-    if (!pActor)
-        return;
-    BridgeTrail::Record("CopyLeaveKillMove", acCopy.FormId());
-    pActor->killerHandle = *TESObjectREFR::GetNullHandle();
-    pActor->EndKillMove();
-}
-
 void SkyrimBridge::CopyFollowKiller(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept
 {
     Actor* pActor = GetActor(acCopy.FormId());
     const Actor* pKiller = GetActor(aKillerFormId);
     if (pActor && pKiller)
         pActor->killerHandle = pKiller->GetHandle().handle.iBits;
-}
-
-bool SkyrimBridge::ActorCanPair(uint32_t aFormId) const noexcept
-{
-    const Actor* pActor = GetActor(aFormId);
-    return pActor && !pActor->IsDead() && (pActor->flags1 & Actor::kProcessMe) != 0 && !pActor->IsPlayerSummon();
-}
-
-void SkyrimBridge::CopyEnterKillMove(const CopyActor& acCopy, uint32_t aKillerFormId) noexcept
-{
-    Actor* pActor = GetActor(acCopy.FormId());
-    if (!pActor)
-        return;
-    BridgeTrail::Record("CopyEnterKillMove", acCopy.FormId(), aKillerFormId);
-    pActor->EnterKillMove(aKillerFormId ? GetActor(aKillerFormId) : nullptr);
 }
 
 void SkyrimBridge::TakeTrapHit(const OwnedActor& acOwn, uint32_t aTrapFormId, const Payloads::TrapHit& acHit) noexcept

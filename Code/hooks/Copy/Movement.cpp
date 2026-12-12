@@ -2,7 +2,6 @@
 #include <AI/AIProcess.h>
 #include <Actor.h>
 #include <ActorExtension.h>
-#include <DeathCalls.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESRace.h>
 #include <Functions/Actor.h>
@@ -60,13 +59,7 @@ __declspec(noinline) void UpdateCopyAI(Actor* apThis)
 
     // Copies die with their owner, never from their own health (as skymp keeps its remote actors).
     if (!apThis->IsDead())
-    {
-        const auto* pMiddle = apThis->currentProcess ? apThis->currentProcess->middleProcess : nullptr;
-        if (ReplayState::ClipKills(ExtensionOf(*apThis)->DiesByClip.load(std::memory_order_acquire), pMiddle ? pMiddle->deferredKill : 0))
-            DeathCalls::KillByClip(*apThis);
-        else
-            apThis->StartDeferredKill();
-    }
+        apThis->StartDeferredKill();
     else if (ActorState::LifeStateOf(apThis->actorState.flags1) == ActorState::kLifeDying && apThis->LiesInRagdoll() &&
              !apThis->IsInKillMove())
     {

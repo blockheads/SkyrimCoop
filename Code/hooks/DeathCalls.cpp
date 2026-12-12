@@ -1,16 +1,10 @@
 #include <DeathCalls.h>
 #include <Forms/TESNPC.h>
 #include <characters/ActorDeathChangeEvent.h>
-#include <copy/KillMoves.h>
 #include <Combat/HitOwnership.h>
 #include <core/World.h>
-#include <ScopedSet.h>
 #include <ActorExtension.h>
 #include <PlayerCharacter.h>
-#include <AI/AIProcess.h>
-#include <Misc/MiddleProcess.h>
-
-extern thread_local bool g_forceAnimation;
 
 namespace
 {
@@ -37,18 +31,6 @@ void DeathCalls::Kill(Actor& aActor) noexcept
 
     // TODO: these args are kind of bogus of course
     aActor.KillImpl(pKiller, 100.f, true, true);
-}
-
-void DeathCalls::KillByClip(Actor& aActor) noexcept
-{
-    Actor* pKiller = CopyKiller(aActor);
-    // The counted kill is run here, not queued for the player as the hold ends (40036).
-    if (auto* pMiddle = aActor.currentProcess ? aActor.currentProcess->middleProcess : nullptr)
-        pMiddle->deferredKill = 1;
-    aActor.EndDeferredKill();
-    const ScopedSet cScope(g_forceAnimation, true);
-    aActor.KillImpl(pKiller, 100.f, true, false);
-    World::Post(CopyKilledByClipEvent{aActor.formID, pKiller ? pKiller->formID : 0});
 }
 
 void DeathCalls::KillBesideGraph(Actor& aActor, const ActionEvent& acAction) noexcept

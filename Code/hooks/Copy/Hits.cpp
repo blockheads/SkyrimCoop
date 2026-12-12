@@ -12,7 +12,6 @@
 #include <actorstate/HealthChangeEvent.h>
 #include <combat/HitEvent.h>
 #include <combat/MeleeStaggerEvent.h>
-#include <copy/Hits.h>
 #include <Forms/ActorValueInfo.h>
 #include <HookSwitch.h>
 #include <VersionDb.h>
@@ -38,12 +37,6 @@ bool AsksOwner(CopyRef aCopy, Actor* apHitter, bool aGuest = GuestNpcs::Session(
     return HitRules::AsksOwner(PartyOf(aCopy), HitRules::PartyOf(apHitter), WorldHits::Current(), aGuest);
 }
 
-bool KillMoveBlow(CopyRef aCopy, const Actor* apHitter) noexcept
-{
-    const TESObjectREFR* pKiller = TESObjectREFR::GetByHandle(aCopy->killerHandle);
-    return CopyHits::IsKillMoveBlow(aCopy->IsInKillMove(), pKiller ? pKiller->formID : 0, apHitter ? apHitter->formID : 0);
-}
-
 // Character 37710 called from ProcessHit's selected melee reaction (1.6.1170); spells and other callers keep theirs.
 bool FromMeleeHit(const void* apCaller) noexcept
 {
@@ -61,7 +54,7 @@ struct DoDamage : Hooks::OnCopy<37335>
             World::Post(HitEvent(apHitter->formID, aCopy->formID));
         const float cRealDamage = GameplayFormulas::CalculateRealDamage(aCopy.Get(), aDamage, aDontAdjustDifficulty);
         const bool cWouldKill = (aCopy->GetActorValue(ActorValueInfo::kHealth) - cRealDamage) <= 0.f;
-        if (!KillMoveBlow(aCopy, apHitter) && AsksOwner(aCopy, apHitter))
+        if (AsksOwner(aCopy, apHitter))
             World::Post(HealthChangeEvent(aCopy->formID, -cRealDamage, apHitter ? apHitter->formID : 0));
         return cWouldKill;
     }
