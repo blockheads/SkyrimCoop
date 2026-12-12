@@ -293,6 +293,16 @@ std::vector<BodyCall> ScriptCallbacks::DrainBodies()
     return std::exchange(m_bodies, {});
 }
 
+void ScriptCallbacks::ReopenCure(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aStage)
+{
+    const auto view = View();
+    if (aOrigin != kVampireQuest || aStage != 25 || !aCause.personal || view->host == view->local ||
+        aCause.line.player != view->local || !Addressed(*view, aCause))
+        return;
+    const std::lock_guard lock(m_lock);
+    m_pending.push_back({ScriptOp::ReopenCure, view->local, aCause.line.character});
+}
+
 void ScriptCallbacks::Granted(ScriptGrant aGrant)
 {
     std::lock_guard lock(m_lock);

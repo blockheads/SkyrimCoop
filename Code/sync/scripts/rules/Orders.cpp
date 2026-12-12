@@ -29,6 +29,9 @@ bool IsScriptMenu(ScriptOp aOperation)
 ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptAction& aRequest, const ActorFacts& aPlayer,
                               const ActorFacts& aTarget)
 {
+    if (aRequest.operation == ScriptOp::ReopenCure)
+        return {.reopenCure = aSender != aHost && aPlayer.player && aPlayer.alive && aSender == aPlayer.owner &&
+                              aRequest == ScriptAction{ScriptOp::ReopenCure, aSender, aPlayer.body}};
     if (aSender != aHost)
         return {};
     // A party price is owed even if the doer returned or left after the native ran.

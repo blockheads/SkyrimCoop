@@ -1077,3 +1077,28 @@ TEST_CASE("A guest's transformation starts a local quest and keeps its stages an
     CHECK(change->personal);
     CHECK_FALSE(guest->Event({0x00030005c625, "OnRaceSwitchComplete"}, {}));
 }
+
+TEST_CASE_METHOD(ScriptGames, "After a prior cure the guest's disease can reopen only Falion's shared quest",
+                 "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    const auto calls = guest.ScriptInput();
+    const auto cause = calls->Event({0x2001200000014, "OnEffectStart"}, {});
+    REQUIRE(cause);
+    calls->ReopenCure(*cause, 0x5c625, 25);
+    calls->ReopenCure(*cause, 0xeafd5, 200);
+    calls->ReopenCure(*cause, 0xeafd5, 25);
+    Frames();
+    CHECK(home.reopened == 0);
+    home.cured = true;
+    auto stale = *cause;
+    stale.line.character = first;
+    calls->ReopenCure(stale, 0xeafd5, 25);
+    calls->ReopenCure(*cause, 0x5c625, 25);
+    Frames();
+    CHECK(home.reopened == 0);
+    calls->ReopenCure(*cause, 0xeafd5, 25);
+    Frames();
+    CHECK(home.reopened == 1);
+    CHECK(away.reopened == 0);
+    CHECK(guest.JournalInput()->Shared(0x5c625));
+}

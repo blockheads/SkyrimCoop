@@ -46,6 +46,7 @@ class ScriptCallbacks
     [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
     [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, BodyAction aAction);
     [[nodiscard]] std::vector<BodyCall> DrainBodies();
+    void ReopenCure(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aStage);
     void Granted(ScriptGrant aGrant);
     [[nodiscard]] std::vector<ScriptGrant> DrainGrants();
     void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch = {});

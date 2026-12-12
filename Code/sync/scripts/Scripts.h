@@ -32,6 +32,10 @@ class Scripts
     void Publish(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                  std::span<const ScriptProfile> aProfiles, uint64_t aVersion, int64_t aGold);
     void Submit(GameLoop);
+    void ReopenCure(GameLoop)
+    {
+        m_cure = true;
+    }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     [[nodiscard]] bool Present(GameLoop, const CopyView& aView, uint64_t aNow);
     void Sight(GameLoop, const CopyView& aView, uint64_t aNow);
@@ -41,6 +45,7 @@ class Scripts
     Session& m_session;
     ScriptPort* m_port;
     std::shared_ptr<ScriptCallbacks> m_input;
+    bool m_cure{};
     std::vector<BodyCall> m_calls;
     std::optional<ScriptMenu> m_open;
     std::optional<uint64_t> m_waiting;

@@ -177,6 +177,8 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 
 bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
 {
+    if (std::exchange(m_cure, false) && m_port && m_session.AcceptingInput())
+        m_port->ReopenCure();
     for (const auto& call : std::exchange(m_calls, {}))
         if (m_port && m_session.AcceptingInput() && call.body == aView.local)
             static_cast<void>(m_port->Invoke(call.action));

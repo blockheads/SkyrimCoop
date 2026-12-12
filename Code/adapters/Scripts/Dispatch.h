@@ -47,6 +47,7 @@ class Dispatch final : public ScriptPort, public RewardPort
     }
     [[nodiscard]] std::vector<uint32_t> PersonalQuests() const override;
     [[nodiscard]] bool Invoke(BodyAction aAction) override;
+    void ReopenCure() override;
     [[nodiscard]] uint32_t Handle(const ActorKey& aCopy) override;
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override;
     bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;

@@ -20,10 +20,11 @@ struct BodyArguments final : BSScript::IFunctionArguments
     BSScript::IVirtualMachine& vm;
     bool player{};
     float hours{};
+    int32_t stage{};
 
     bool Prepare(Statement* apArguments) const noexcept override
     {
-        if (!apArguments->SetSize(player || hours > 0 ? 1U : 0U))
+        if (!apArguments->SetSize(player || hours > 0 || stage ? 1U : 0U))
             return false;
         if (player)
         {
@@ -32,6 +33,8 @@ struct BodyArguments final : BSScript::IFunctionArguments
         }
         if (hours > 0)
             apArguments->vars->Set(hours);
+        else if (stage)
+            apArguments->vars->Set(stage);
         return true;
     }
 };
@@ -145,6 +148,32 @@ std::vector<uint32_t> Dispatch::PersonalQuests() const
                 if (const auto* id = quest->idName.AsAscii(); id && BodyRecord(id))
                     result.push_back(quest->formID);
     return result;
+}
+
+void Dispatch::ReopenCure()
+{
+    const auto calls = Active();
+    if (!calls || calls->View()->local != calls->View()->host)
+        return;
+    const auto* game = GameVM::Get();
+    auto* vm = game ? game->virtualMachine : nullptr;
+    auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+    auto* form = TESForm::GetById(kCureQuest);
+    if (!policy || !form || form->IsDeleted() || form->formType != FormType::Quest)
+        return;
+    auto* quest = static_cast<TESQuest*>(form);
+    const auto* previous = quest->GetStage(200);
+    if (!previous || !previous->IsDone() || quest->currentStage == 25)
+        return;
+    const auto handle = policy->GetHandleForObject(static_cast<uint32_t>(form->formType), form);
+    if (!handle || handle == policy->EmptyHandle())
+        return;
+    void* callback{};
+    BodyArguments args(*vm);
+    args.stage = 25;
+    const BSFixedString script("Quest"), method("SetCurrentStageID");
+    if (!vm->DispatchMethodCall(handle, script, method, &args, &callback))
+        spdlog::warn("Could not reopen the shared vampire cure quest");
 }
 
 bool Dispatch::Invoke(BodyAction aAction)

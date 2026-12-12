@@ -33,7 +33,8 @@ enum class ScriptOp : uint8_t
     Store,
     Take,
     Gift,
-    Dress
+    Dress,
+    ReopenCure
 };
 
 // Populated only after the calling quest's live player alias matched this item.
@@ -47,7 +48,8 @@ struct WatchedItem
     bool operator==(const WatchedItem&) const = default;
 };
 
-// Submitted only by the host VM. Store and Take name the guest's bag and the other end
+// Only ReopenCure may originate on a guest, with no user-supplied quest or stage.
+// Store and Take name the guest's bag and the other end
 // of the move. A placed chest uses its form and no life. Add has no other end.
 struct ScriptAction
 {

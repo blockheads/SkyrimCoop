@@ -24,6 +24,13 @@ struct FakeScripts final : ScriptPort
         actions.push_back(aAction);
         return true;
     }
+    bool cured{};
+    unsigned reopened{};
+    void ReopenCure() override
+    {
+        if (cured)
+            ++reopened;
+    }
     std::optional<bool> visible{false};
     std::vector<SightTarget> checks;
     std::vector<std::pair<uint32_t, bool>> returns;

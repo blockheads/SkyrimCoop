@@ -11,6 +11,7 @@ struct ScriptPort
     virtual ~ScriptPort() = default;
     [[nodiscard]] virtual std::vector<uint32_t> PersonalQuests() const = 0;
     [[nodiscard]] virtual bool Invoke(BodyAction aAction) = 0;
+    virtual void ReopenCure() = 0;
     // The frame thread supplies a stable reference for a published registration.
     [[nodiscard]] virtual uint32_t Handle(const ActorKey& aCopy) = 0;
     virtual void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) = 0;

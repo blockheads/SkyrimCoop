@@ -607,7 +607,18 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (plan.weather)
         input->CastWeather(*plan.weather);
     if (plan.suppress)
+    {
+        // Quest.SetStage is a script wrapper around SetCurrentStageID.
+        if (plan.task == NativeTask::Story && self == kCureQuest && !kind.startsQuest && input->CanAct())
+        {
+            auto* source = top.pPrevious;
+            if (source && Form(&source->self) == kCureQuest)
+                source = source->pPrevious;
+            if (source)
+                calls->ReopenCure(invocation.cause, Form(&source->self), frame.Number(0));
+        }
         return Empty(*stack);
+    }
     if (kind.race && self == kPlayer && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
     {
         auto* owner = top.pPrevious->self.GetObject();

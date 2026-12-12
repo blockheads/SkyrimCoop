@@ -28,7 +28,7 @@ struct ScriptOrder
 {
     std::optional<Operation> charge;
     std::optional<ScriptMenu> menu;
-    bool items{};
+    bool items{}, reopenCure{};
 };
 
 [[nodiscard]] ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptAction& aRequest,
