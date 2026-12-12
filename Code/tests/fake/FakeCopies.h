@@ -118,7 +118,7 @@ struct FakeCopies final : CopyPort
         std::vector<Garment> worn;
         bool drawn{}, changing{};
     };
-    std::map<SubjectId, Outfit> m_outfits;
+    mutable std::map<SubjectId, Outfit> m_outfits;
     DeferredRelease<ActorKey> m_pending;
     unsigned m_pendingRenders{};
     void Remove(const ActorKey& aKey);
