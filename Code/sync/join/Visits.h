@@ -108,6 +108,11 @@ struct Visits
     void Transfer(uint64_t aNow);
     void Offer(PlayerId aPlayer, const SaveHeldRequest& aOffer);
     void Stage(SharedImage aImage);
+    [[nodiscard]] std::optional<SharedImage> Distribution() const;
+    [[nodiscard]] size_t Superseded() const
+    {
+        return m_superseded;
+    }
     void Distribute(PreparedWorld aSave);
 
     // Keep the original choice. Rewards and bindings must be resolved in the world the host loads.
@@ -127,10 +132,17 @@ struct Visits
     Session& m_session;
     HostOutput m_out;
     SaveLibrary& m_library;
-    SaveTransfer::Stream m_background;
-    size_t m_offset{};
-    std::vector<PlayerId> m_recipients;
-    void AdvanceBackground();
+    struct Upload
+    {
+        SaveTransfer::Stream stream;
+        std::vector<PlayerId> recipients;
+        size_t next{}, offset{};
+    };
+    std::map<PlayerId, std::vector<std::string>> m_held;
+    Upload m_upload;
+    size_t m_superseded{};
+    uint64_t m_nextPiece{};
+    void AdvanceBackground(uint64_t aNow);
     [[nodiscard]] bool Start(PlayerId aPlayer, Visitor& aVisitor);
 };
 } // namespace Coop

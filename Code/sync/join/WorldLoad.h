@@ -9,6 +9,9 @@ namespace Coop
 struct TransferStats
 {
     size_t ahead{};
+    size_t aheadBytes{};
+    size_t aheadDropped{};
+    size_t superseded{};
     size_t payloadBytes{};
     bool fromStore{};
     bool againstHeld{};
@@ -84,7 +87,7 @@ class WorldLoad
     LoadResult m_loading{LoadResult::Playing};
     EntryStatus m_entry;
     std::optional<uint64_t> m_lastReport;
-    void ReceiveAhead(const NotifySaveChunk& aChunk);
+    void ReceiveAhead(Session& aSession, const NotifySaveChunk& aChunk);
     void ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStream);
     SaveLibrary& m_library;
     TransferStats m_stats;

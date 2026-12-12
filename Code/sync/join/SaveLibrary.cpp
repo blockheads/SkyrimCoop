@@ -12,15 +12,18 @@ SharedImage ShareWorld(const NativeSave& aFiles)
     return container ? SaveTransfer::MakeImage({aFiles.game, std::move(*container)}) : nullptr;
 }
 
-PreparedWorld PrepareWorld(const NativeSave& aFiles)
+PreparedWorld PrepareWorld(const NativeSave& aFiles, const SharedImage& aBase)
 {
     auto image = ShareWorld(aFiles);
     if (!image)
         return {};
-    auto bytes = SaveTransfer::Encode(image->Data);
+    if (aBase && image->Id == aBase->Id)
+        return {aBase, {}};
+    auto bytes = aBase ? SaveTransfer::Encode(image->Data, aBase->Data) : SaveTransfer::Encode(image->Data);
     if (bytes.empty() || bytes.size() > SaveTransfer::kMaxSave)
         return {};
-    return {image, {image->Id, {}, static_cast<uint32_t>(image->Data.size()), std::move(bytes)}};
+    return {image, {image->Id, aBase ? aBase->Id : std::string{}, static_cast<uint32_t>(image->Data.size()),
+                    std::move(bytes)}};
 }
 
 void SaveLibrary::Keep(SharedImage aImage)

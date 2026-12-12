@@ -133,6 +133,7 @@ bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)
 void Visits::Cancel(PlayerId aPlayer)
 {
     waiting.erase(aPlayer);
+    m_held.erase(aPlayer);
     if (capture && capture->guests.erase(aPlayer) && capture->guests.empty())
     {
         capture.reset();
@@ -168,11 +169,13 @@ void Visits::Reject(PlayerId aPlayer, EntryPhase aReason)
 
 void Visits::Offer(PlayerId aPlayer, const SaveHeldRequest& aOffer)
 {
-    auto* visitor = Find(visitors, aPlayer);
-    if (!visitor || visitor->status.phase != EntryPhase::Waiting ||
-        std::ranges::any_of(aOffer.Saves, [](const auto& id) { return id.size() != 32; }))
+    // Digests are binary SHA-256, not hex. Only an exact match on this host can select a base.
+    if (std::ranges::any_of(aOffer.Saves, [](const auto& id) { return id.size() != 32; }))
         return;
-    visitor->held = aOffer.Saves;
+    if (Playing(aPlayer))
+        m_held[aPlayer] = aOffer.Saves;
+    else if (auto* visitor = Find(visitors, aPlayer); visitor && visitor->status.phase == EntryPhase::Waiting)
+        visitor->held = aOffer.Saves;
 }
 
 bool Visits::Start(PlayerId aPlayer, Visitor& aVisitor)
@@ -220,7 +223,7 @@ void Visits::Transfer(uint64_t aNow)
         Reject(player, EntryPhase::TimedOut);
     for (const auto player : failed)
         Reject(player, EntryPhase::Failed);
-    AdvanceBackground();
+    AdvanceBackground(aNow);
 }
 
 void Visits::Stage(SharedImage aImage)
@@ -243,30 +246,67 @@ void Visits::Stage(SharedImage aImage)
     }
 }
 
-void Visits::Distribute(PreparedWorld aSave)
+std::optional<SharedImage> Visits::Distribution() const
 {
-    m_recipients.clear();
-    m_offset = 0;
-    m_background = std::move(aSave.stream);
-    if (!aSave.image || m_background.Save != aSave.image->Id || m_background.Data.empty())
-        return;
-    m_library.Keep(std::move(aSave.image));
-    for (const auto& [player, _] : records.Read().playing)
-        if (player != m_session.Local())
-            m_recipients.push_back(player);
+    const auto& playing = records.Read().playing;
+    if (playing.size() <= 1)
+        return std::nullopt;
+    // The newest image that every current guest says it holds. A newcomer can force one full distribution.
+    auto common = m_library.Held();
+    for (const auto& [player, _] : playing)
+    {
+        if (player == m_session.Local())
+            continue;
+        const auto* held = Find(m_held, player);
+        if (!held)
+            return SharedImage{};
+        std::erase_if(common, [&](const auto& id) { return std::ranges::find(*held, id) == held->end(); });
+    }
+    return m_library.Base({}, common);
 }
 
-void Visits::AdvanceBackground()
+void Visits::Distribute(PreparedWorld aSave)
 {
-    if (m_background.Data.empty())
+    if (!aSave.image)
         return;
-    const auto chunk = m_background.Piece(m_offset, true);
-    for (const auto player : m_recipients)
-        if (Playing(player))
-            m_out.SendTo(player, chunk);
-    m_offset += chunk.Data.size();
-    if (m_offset == m_background.Data.size())
-        m_background = {};
+    if (!m_upload.stream.Data.empty())
+        ++m_superseded;
+    m_upload = {};
+    m_library.Keep(aSave.image);
+    if (aSave.stream.Data.empty() || aSave.stream.Save != aSave.image->Id)
+        return;
+    for (const auto& [player, _] : records.Read().playing)
+    {
+        if (player == m_session.Local())
+            continue;
+        const auto* held = Find(m_held, player);
+        // A guest who joined during compression may lack the chosen base. The next reload can repair it.
+        if (!aSave.stream.Base.empty() && (!held || std::ranges::find(*held, aSave.stream.Base) == held->end()))
+            continue;
+        m_upload.recipients.push_back(player);
+    }
+    if (!m_upload.recipients.empty())
+        m_upload.stream = std::move(aSave.stream);
+}
+
+void Visits::AdvanceBackground(uint64_t aNow)
+{
+    auto& send = m_upload;
+    if (send.stream.Data.empty() || aNow < m_nextPiece)
+        return;
+    // Share one 256 KiB/s budget across the party on the reliable lane. Never burst after a long frame.
+    const auto player = send.recipients[send.next++];
+    if (Playing(player))
+    {
+        m_out.SendTo(player, send.stream.Piece(send.offset, true));
+        m_nextPiece = aNow + 125;
+    }
+    if (send.next < send.recipients.size())
+        return;
+    send.next = 0;
+    send.offset += NotifySaveChunk::kMaxData;
+    if (send.offset >= send.stream.Data.size())
+        send = {};
 }
 
 void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
@@ -284,7 +324,7 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
             continue;
         if (batch->guests.empty())
         {
-            Distribute(PrepareWorld(*result.files));
+            // This is a private capture. Only an ordinary completed save goes through Distribute.
             saving = SaveResult::Saved;
             batch.reset();
         }

@@ -54,6 +54,21 @@ WorldSave Game::Host::Snapshot(SaveKey aKey) const
     return records;
 }
 
+std::optional<SharedImage> Game::Distribution() const
+{
+    if (!m_live->host || Paused())
+        return {};
+    return m_live->host->visits.Distribution();
+}
+
+TransferStats Game::Transfer() const
+{
+    auto result = m_load.Transfer();
+    if (m_live->host)
+        result.superseded = m_live->host->visits.Superseded();
+    return result;
+}
+
 void Game::Distribute(PreparedWorld aSave)
 {
     if (m_live->host && !Paused())

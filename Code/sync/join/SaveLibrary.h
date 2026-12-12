@@ -14,10 +14,10 @@ struct PreparedWorld
     SharedImage image;
     SaveTransfer::Stream stream;
 };
-[[nodiscard]] PreparedWorld PrepareWorld(const NativeSave& aFiles);
+[[nodiscard]] PreparedWorld PrepareWorld(const NativeSave& aFiles, const SharedImage& aBase = {});
 
-// Scoped to this game process. The host keeps candidate bases and the guest keeps verified received worlds.
-// A transfer holds a strong reference until completion, even if its base falls out of the recent list.
+// Retain at most 16 recent images and 256 MiB of their plain bytes in this process. Active transfers can
+// still own an evicted image. The native save directory never contains files from this library.
 class SaveLibrary
 {
   public:

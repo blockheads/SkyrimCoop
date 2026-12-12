@@ -530,6 +530,26 @@ TEST_CASE_METHOD(SaveGames, "A queued player move is submitted once and a missin
     CHECK(away.placements == 1);
 }
 
+namespace
+{
+void Share(SaveGames& aGames, const NativeSave& aSave)
+{
+    const auto distribution = aGames.host.Distribution();
+    REQUIRE(distribution);
+    aGames.host.Distribute(PrepareWorld(aSave, *distribution));
+    aGames.Frame();
+}
+
+void FinishSharing(SaveGames& aGames)
+{
+    for (int i = 0; i < 6; ++i)
+    {
+        aGames.now += 125;
+        aGames.Frame();
+    }
+}
+} // namespace
+
 TEST_CASE_METHOD(SaveGames, "A background save sends no world bytes on two reloads and applies each new private key",
                  "[join][save-cache][req:features/session:R3]")
 {
@@ -537,7 +557,8 @@ TEST_CASE_METHOD(SaveGames, "A background save sends no world bytes on two reloa
     REQUIRE(host.Grant({token, 4}));
     Frame(4);
     const auto files = SaveNow();
-    Frame(6);
+    Share(*this, files);
+    FinishSharing(*this);
     REQUIRE(guest.Transfer().ahead == 1);
     REQUIRE(reader.loads == 1);
     const auto image = ShareWorld(files);
@@ -592,6 +613,7 @@ TEST_CASE_METHOD(SaveGames, "A newer background save supersedes a partial one wh
 {
     Arrive();
     const auto firstSave = SaveNow();
+    Share(*this, firstSave);
     const auto firstImage = ShareWorld(firstSave);
     REQUIRE(firstImage);
     REQUIRE_FALSE(held->Verified(firstImage->Id));
@@ -599,9 +621,13 @@ TEST_CASE_METHOD(SaveGames, "A newer background save supersedes a partial one wh
     later.game.back() ^= 1;
     const auto latest = ShareWorld(later);
     REQUIRE(latest);
-    host.Distribute(PrepareWorld(later));
+    Share(*this, later);
     REQUIRE(host.Grant({token, 1}));
     Frame(10);
+    CHECK(host.Transfer().superseded == 1);
+    CHECK(guest.Transfer().ahead == 0);
+    FinishSharing(*this);
+    CHECK(guest.Transfer().aheadDropped == 1);
     CHECK(guest.Transfer().ahead == 1);
     CHECK(awayBag.bag.at(StackKey{token}) == 1);
     REQUIRE(held->Verified(latest->Id));
@@ -618,7 +644,8 @@ TEST_CASE_METHOD(SaveGames, "A lost or damaged advertised save gets a single ful
 {
     Arrive();
     const auto files = SaveNow();
-    Frame(6);
+    Share(*this, files);
+    FinishSharing(*this);
     const auto image = ShareWorld(files);
     REQUIRE(image);
     REQUIRE(held->Verified(image->Id));
@@ -674,4 +701,40 @@ TEST_CASE_METHOD(SaveGames, "A guest losing its difference base before or during
     CHECK(guest.Transfer().payloadBytes > 0);
     CHECK(reader.loaded.game == older.game);
     CHECK(reader.loads == 2);
+}
+
+TEST_CASE_METHOD(SaveGames, "A quiet host shares nothing and a changed save uses the acknowledged world as its base",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    CHECK_FALSE(host.Distribution());
+    Arrive();
+    const auto files = SaveNow();
+    const auto firstImage = ShareWorld(files);
+    REQUIRE(firstImage);
+    Share(*this, files);
+    Frame(50);
+    CHECK(guest.Transfer().ahead == 0);
+    FinishSharing(*this);
+    REQUIRE(guest.Transfer().ahead == 1);
+    const auto sent = guest.Transfer().aheadBytes;
+    REQUIRE(sent > NotifySaveChunk::kMaxData);
+    const auto agreed = host.Distribution();
+    REQUIRE(agreed);
+    REQUIRE(*agreed);
+    CHECK((*agreed)->Id == firstImage->Id);
+    CHECK(PrepareWorld(files, *agreed).stream.Data.empty());
+
+    auto updated = files;
+    updated.game.back() ^= 1;
+    const auto replacement = ShareWorld(updated);
+    REQUIRE(replacement);
+    Share(*this, updated);
+    FinishSharing(*this);
+    CHECK(guest.Transfer().ahead == 2);
+    CHECK(guest.Transfer().aheadBytes - sent < 512);
+    REQUIRE(held->Verified(replacement->Id));
+    REQUIRE(host.Load(rewindWorld, updated));
+    Frame(25);
+    CHECK(guest.Transfer().fromStore);
+    CHECK(reader.loaded.game == updated.game);
 }

@@ -189,11 +189,14 @@ void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
     case EntryStep::Advance:
         if (aStatus.phase == EntryPhase::Transfer)
         {
-            m_stats = {.ahead = m_stats.ahead};
+            m_stats.payloadBytes = 0;
+            m_stats.fromStore = m_stats.againstHeld = m_stats.retried = false;
             m_assembly = {};
         }
         aSession.SetPlaying(aStatus.phase == EntryPhase::Ready);
         m_entry = aStatus;
+        if (aStatus.phase == EntryPhase::Ready)
+            Offer(aSession);
         return;
     case EntryStep::Discard:
         aSession.SetPlaying(false);
@@ -210,30 +213,45 @@ void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
     }
 }
 
-void WorldLoad::ReceiveAhead(const NotifySaveChunk& aChunk)
+void WorldLoad::ReceiveAhead(Session& aSession, const NotifySaveChunk& aChunk)
 {
+    if (!aChunk.Offset && !m_assembly.Get().Data.empty())
+        ++m_stats.aheadDropped;
     if (!m_assembly.Add(aChunk))
     {
+        if (!aChunk.Offset || !m_assembly.Get().Data.empty())
+            ++m_stats.aheadDropped;
         m_assembly = {};
         return;
     }
     if (!m_assembly.Complete())
         return;
-    if (auto world = OpenWorld(m_assembly.Get()))
+    const auto& stream = m_assembly.Get();
+    if (auto world = OpenWorld(stream, m_library.Verified(stream.Base)))
     {
         m_library.Keep(std::move(world));
+        m_stats.aheadBytes += stream.Data.size();
         ++m_stats.ahead;
     }
+    else
+        ++m_stats.aheadDropped;
+    Offer(aSession);
     m_assembly = {};
 }
 
 void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
 {
-    if (m_host || m_load || m_install)
+    if (m_host)
         return;
-    if (aChunk.Ahead && aSession.AcceptingInput())
-        return ReceiveAhead(aChunk);
-    if (m_entry.phase != EntryPhase::Transfer || aChunk.Ahead || aChunk.Save != m_entry.digest)
+    if (aChunk.Ahead)
+    {
+        if (aSession.AcceptingInput() && !m_load && !m_install)
+            return ReceiveAhead(aSession, aChunk);
+        if (!aChunk.Offset)
+            ++m_stats.aheadDropped;
+        return;
+    }
+    if (m_load || m_install || m_entry.phase != EntryPhase::Transfer || aChunk.Save != m_entry.digest)
         return;
     if (!m_port || !m_assembly.Add(aChunk))
         return Respond(aSession, EntryPhase::Failed);

@@ -214,10 +214,8 @@ class Game
     [[nodiscard]] bool Save();
     [[nodiscard]] bool Load(WorldId aNext, NativeSave aFiles);
     void Distribute(PreparedWorld aSave);
-    [[nodiscard]] const TransferStats& Transfer() const
-    {
-        return m_load.Transfer();
-    }
+    [[nodiscard]] std::optional<SharedImage> Distribution() const;
+    [[nodiscard]] TransferStats Transfer() const;
     void Files(FilePickup aPickup)
     {
         m_files.Post(std::move(aPickup));

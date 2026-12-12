@@ -119,11 +119,11 @@ std::optional<OpenedImage> OpenImage(const SaveTransfer::Stream& aStream, const 
     return OpenedImage{std::move(files), std::move(shared), reused};
 }
 
-SharedImage OpenWorld(const SaveTransfer::Stream& aStream)
+SharedImage OpenWorld(const SaveTransfer::Stream& aStream, const SharedImage& aBase)
 {
-    if (!aStream.Base.empty())
+    if (aStream.Base != (aBase ? aBase->Id : std::string{}))
         return {};
-    auto bytes = SaveTransfer::Decode(aStream.Data, {}, aStream.Size);
+    auto bytes = SaveTransfer::Decode(aStream.Data, Prefix(aBase), aStream.Size);
     if (!bytes || SaveTransfer::Digest(*bytes) != aStream.Save)
         return {};
     const auto pair = SaveTransfer::Unpack(*bytes);
