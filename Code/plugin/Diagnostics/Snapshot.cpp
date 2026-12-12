@@ -354,6 +354,7 @@ nlohmann::json ScriptSnapshot(const Coop::ScriptStatus& aStatus)
     return {{"learned_quests", aStatus.learned},
             {"dropped", std::move(dropped)},
             {"skipped", aStatus.skippedState},
+            {"refused_fields", aStatus.refusedFields},
             {"capture", rows(aStatus.capture)},
             {"samples", {{"last", rows(samples.last)}, {"count", samples.count}, {"last_us", samples.lastMicros},
                          {"total_us", samples.totalMicros}, {"peak_us", samples.peakMicros}}},

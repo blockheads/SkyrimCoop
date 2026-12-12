@@ -92,7 +92,7 @@ Json Write(const Event& aEvent)
         result["thread"] = aEvent.thread;
         auto stack = Json::array();
         for (int i = 0; i < aEvent.depth; ++i)
-            stack.push_back(Frame(aEvent.frames[i]));
+            stack.push_back(Frame(aEvent.frames[static_cast<size_t>(i)]));
         result["stack"] = std::move(stack);
     }
     if (aEvent.motion >= 0)
