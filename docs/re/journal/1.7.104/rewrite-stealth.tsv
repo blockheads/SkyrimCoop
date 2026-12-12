@@ -63,3 +63,6 @@ time	op	id	rva	item
 2026-12-12T17:48:07Z	read	375759	0x20aaa00	{"at":"0x1420aaa00","size":4,"what":"sneak use rate (file image)"}
 2026-12-12T17:49:22Z	read	38009	0x6b3f20	{"at":"0x1406b41a7","size":15,"what":"player handle comparison before 37758"}
 2026-12-12T17:49:54Z	read	38009	0x6b3f20	{"at":"0x1406b41a7","size":32,"what":"player-handle gate, priority 3, global player and detection call"}
+2026-12-12T18:07:47Z	read	38009	0x6b3f20	{"at":"0x1406b41a7","size":34,"what":"selected handle JNE and null state JZ displacements"}
+2026-12-12T18:07:47Z	read	38009	0x6b3f20	{"at":"0x1406b4215","size":8,"what":"common branch destination, observer Get3D"}
+2026-12-12T18:08:02Z	read	38009	0x6b3f20	{"at":"0x1406b41a7","instructions":34,"what":"38009 control flow through both branches to 0x1406b4215"}

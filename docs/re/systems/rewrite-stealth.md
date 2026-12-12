@@ -65,17 +65,21 @@ why swapping just the call to 37758 cannot fix a look held on a guest.
 
 | Site in 38009 | Read in 1.7.104 |
 | --- | --- |
-| `0x1406B41A7` | Compare EBX with player handle 403520. A different handle jumps straight to `0x1406B4215`. |
+| `0x1406B41A7` | Compare EBX with player handle 403520. A different handle takes `75 66` (JNE) at `0x1406B41AD` to `0x1406B4215`. |
 | `0x1406B41AF`–`0x1406B41BF` | Priority 3, target player 403521, observer RSI. Call 37758. |
-| `0x1406B41C4`–`0x1406B41CD` | A null state or signed level above zero keeps the look. |
+| `0x1406B41C4`–`0x1406B41CD` | After `test rax, rax`, a null state takes `74 4C` (JZ) at `0x1406B41C7` to `0x1406B4215`. A signed level above zero also keeps the look. |
 | `0x1406B41D6`–`0x1406B41F0` | Talking to the player (39347), running package type 2 (39155 earlier at `0x1406B4194`) or greeting (39353) also keeps it. |
 | `0x1406B41FB`–`0x1406B420B` | 39467 clears the default slot. 39484 reads the winner again. |
 | `0x1406B42B9` | 12331 resolves the selected handle when the actor reaches this part of the animation update. |
 | `0x1406B4381`, `0x1406B43A9` | 39479 tests the ambient timer and slots 1, 3, 4, 5. 38012 picks a target using 37919 and scoring through 38008. |
 | `0x1406B4617` | 37851 can supply a path look position. Animation also controls head tracking through 42840. |
 
-**Implementation.** Match both player globals, the branch, arguments, call destination and
-return test. On a simulated NPC's turn, let 37758 ask about the selected player, then rejoin
+**Implementation.** Match both player globals, both short branches including their displacements,
+the arguments, call destination and return test. For an NPC looking at another NPC, including
+in solo, returning null reaches the same `mov rcx, rsi` at `0x1406B4215` as the original
+handle mismatch. The call to Get3D follows at `0x1406B4218`. If either branch changes,
+leave the block intact.
+On a simulated NPC's turn, let 37758 ask about the selected player, then rejoin
 at `0x1406B41C4`. A copy answers no state, leaving the decision with its owner. The actor job
 itself owns any clear. On a copy that job installs the owner's winning slot through 39783 before
 38009 and skips a local ambient pick. The existing dialogue path supplies the partner and body turn.

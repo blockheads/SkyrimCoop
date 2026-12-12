@@ -76,6 +76,12 @@ void RedirectDetection(uint8_t* apProcess)
         spdlog::warn("Player detection in 38009 changed. Keeping Skyrim's check.");
         return;
     }
+    // A null state must skip to the same instruction as the original non-player branch.
+    if (std::memcmp(call + 8, "\x74\x4c", 2) != 0)
+    {
+        spdlog::warn("Null detection branch in 38009 changed. Keeping Skyrim's check.");
+        return;
+    }
     const SelectedPlayer code(call + 5, handle.Get(), player.Get());
     Jump(gate, code.getCode());
 }
