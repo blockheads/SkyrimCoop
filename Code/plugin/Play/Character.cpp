@@ -66,7 +66,7 @@ bool PlayerState::Knowledge(CharacterSheet& aSheet)
 
 bool PlayerState::SetKnowledge(const KnowledgeChanges& aChanges)
 {
-    return Native::ApplyKnowledge(aChanges.ingredients, aChanges.forgetEnchantments, aChanges.learnEnchantments);
+    return Native::ApplyKnowledge(aChanges);
 }
 
 std::array<uint32_t, 3> PlayerState::HeldMagic()
