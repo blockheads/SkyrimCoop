@@ -31,15 +31,16 @@ struct ReloadContext
     const CharacterRoster* waiting{};
 };
 
-struct GuestPosition
+struct GuestSample
 {
     CharacterId id{};
     uint64_t account{};
     ActorLife body;
-    Location place;
+    std::optional<Location> place;
+    float playedSeconds{}; // Since this guest's last full sheet. Never part of the wire or co-save.
 };
 
-using GuestPositions = std::vector<GuestPosition>;
+using GuestSamples = std::vector<GuestSample>;
 
 struct RestoredBody
 {

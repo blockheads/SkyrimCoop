@@ -3,12 +3,14 @@
 #include <join/PartyArchive.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
+#include <join/rules/Restore.h>
+#include <join/rules/SaveRequests.h>
 #include <party/rules/Rewards.h>
 #include <utility>
 
 namespace Coop
 {
-Character Game::Host::Current(PlayerId aPlayer) const
+Character Game::Host::Reported(PlayerId aPlayer) const
 {
     const auto& roster = visits.records.Read();
     const auto& progress = roster.playing.at(aPlayer);
@@ -23,6 +25,13 @@ Character Game::Host::Current(PlayerId aPlayer) const
             progress.sheet};
 }
 
+Character Game::Host::Current(PlayerId aPlayer) const
+{
+    auto result = Reported(aPlayer);
+    (void)AdvanceActorTimers(result, time.PlayedSinceSheet(aPlayer));
+    return result;
+}
+
 WorldSave Game::Host::Party(SaveKey aKey) const
 {
     const auto& roster = visits.records.Read();
@@ -33,12 +42,8 @@ WorldSave Game::Host::Party(SaveKey aKey) const
     records.rewards = roster.rewards;
     for (const auto& [id, character] : roster.offline)
         records.characters.push_back(character);
-    for (const auto& [player, progress] : roster.playing)
-    {
-        auto& record = records.characters.emplace_back(Current(player));
-        if (player != session.Local())
-            record.position = motion.Position(record.body);
-    }
+    for (const auto& [player, _] : roster.playing)
+        records.characters.push_back(Reported(player));
     followers.Save(records);
     return records;
 }
@@ -46,6 +51,7 @@ WorldSave Game::Host::Party(SaveKey aKey) const
 WorldSave Game::Host::Snapshot(SaveKey aKey) const
 {
     auto records = Party(aKey);
+    (void)ApplyGuestSamples(records, Samples(false));
     records.inventory = inventory.Snapshot(loop);
     records.actors = actors.Snapshot();
     records.motion = motion.Snapshot();
@@ -167,7 +173,7 @@ bool Game::NativeChangesPending() const
     return !m_live->Settled() || (m_ports.copies && m_ports.copies->Deleting());
 }
 
-std::optional<WorldSave> Game::SavePoint()
+std::optional<WorldSave> Game::SaveBase()
 {
     if (Paused() || !m_live->host || m_leaveAfterTransfer)
         return {};
@@ -180,30 +186,46 @@ std::optional<WorldSave> Game::SavePoint()
     return records;
 }
 
-GuestPositions Game::Positions() const
+std::optional<WorldSave> Game::SavePoint()
 {
-    GuestPositions positions;
-    if (!m_live->host || Paused())
-        return positions;
-    const auto& host = *m_live->host;
-    for (const auto& [player, progress] : host.visits.records.Read().playing)
-    {
-        if (player == m_hostId)
-            continue;
-        const auto& actor = host.inventory.Player(player);
-        if (!actor.alive)
-            continue;
-        const auto body = actor.body;
-        if (const auto place = host.motion.Position(body))
-            positions.push_back({progress.character, progress.account, body, *place});
-    }
-    return positions;
+    auto point = SaveBase();
+    if (point)
+        (void)ApplyGuestSamples(*point, m_live->host->Samples(false));
+    return point;
 }
 
-PartyArchive::Record PartyArchive::Publish(Game& aHost)
+GuestSamples Game::Host::Samples(bool aLivingPositionsOnly) const
+{
+    GuestSamples samples;
+    for (const auto& [player, progress] : visits.records.Read().playing)
+    {
+        if (player == session.Local())
+            continue;
+        const auto& actor = inventory.Player(player);
+        const auto place = actor.alive || !aLivingPositionsOnly ? motion.Position(actor.body) : std::nullopt;
+        const float played = HasActorTimers(progress.sheet) ? time.PlayedSinceSheet(player) : 0.f;
+        if (place || played > 0)
+            samples.push_back({progress.character, progress.account, actor.body, place, played});
+    }
+    return samples;
+}
+
+GuestSamples Game::SaveSamples() const
+{
+    return m_live->host && !Paused() ? m_live->host->Samples(true) : GuestSamples{};
+}
+
+PartyArchive::Record PartyArchive::Publish(Game& aHost, bool aLeaving)
 {
     auto bytes = aHost.SavingRecords();
-    m_positions = bytes ? aHost.Positions() : GuestPositions{};
+    m_samples = bytes ? aHost.SaveSamples() : GuestSamples{};
+    if (bytes && aLeaving)
+    {
+        // A later solo save copies this version verbatim. Keep timers as of departure, without a live position.
+        for (auto& sample : m_samples)
+            sample.place.reset();
+        bytes = WriteParty({SaveMode::Host, static_cast<uint64_t>(aHost.World()), bytes, TakeSamples()});
+    }
     if (bytes && bytes != Current())
         Replace(bytes);
     return bytes;
@@ -222,8 +244,8 @@ std::shared_ptr<const std::string> Game::SavingRecords()
             return cached;
         return {};
     }
-    // Movement does not invalidate the cached inventory or sheets. Pin it separately at publication.
-    auto point = SavePoint();
+    // Movement and elapsed time are pinned separately. The cache always holds the reported timers.
+    auto point = SaveBase();
     if (!point)
         return {};
     for (auto& character : point->characters)

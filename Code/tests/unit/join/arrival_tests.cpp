@@ -366,8 +366,8 @@ TEST_CASE("A position belongs to one saved character even when an offline charac
     WorldSave saved;
     const ActorLife seat{SubjectId{2}, LifeId{1}};
     saved.characters = {{CharacterId{8}, seat}, {CharacterId{9}, seat}};
-    GuestPosition row{CharacterId{9}, 0, seat, {SubjectId{3}, 41}};
-    REQUIRE(ApplyPositions(saved, {row}));
+    GuestSample row{CharacterId{9}, 0, seat, Location{SubjectId{3}, 41}};
+    REQUIRE(ApplyGuestSamples(saved, {row}));
     CHECK_FALSE(saved.characters.front().position);
     CHECK(saved.characters.back().position == row.place);
     SECTION("Another life")
@@ -388,9 +388,33 @@ TEST_CASE("A position belongs to one saved character even when an offline charac
     }
     SECTION("Missing cell")
     {
-        row.place.cell = {};
+        row.place->cell = {};
     }
-    CHECK_FALSE(ApplyPositions(saved, {row}));
+    CHECK_FALSE(ApplyGuestSamples(saved, {row}));
+}
+
+TEST_CASE("A pinned clock does not need a position and only advances its matching guest once",
+          "[join][records][own-state][req:party/each-players-own:R6]")
+{
+    WorldSave saved;
+    const ActorLife seat{SubjectId{2}, LifeId{1}};
+    saved.player = CharacterId{7};
+    for (const auto id : {saved.player, CharacterId{8}, CharacterId{9}})
+    {
+        auto& player = saved.characters.emplace_back(Character{id, seat});
+        player.account = 11;
+        player.sheet.emplace().personal.cooldowns[45] = 7;
+    }
+    const GuestSample sample{CharacterId{9}, 11, seat, {}, 1.25f};
+    auto stale = sample;
+    stale.id = CharacterId{8};
+    stale.body.life = LifeId{3};
+    const GuestSample local{saved.player, 11, seat, {}, 5};
+    REQUIRE(ApplyGuestSamples(saved, {stale, local, sample, sample}));
+    CHECK(saved.characters[0].sheet->personal.cooldowns.at(45) == 7);
+    CHECK(saved.characters[1].sheet->personal.cooldowns.at(45) == 7);
+    CHECK(saved.characters[2].sheet->personal.cooldowns.at(45) == 5.75f);
+    CHECK_FALSE(saved.characters[2].position);
 }
 
 TEST_CASE("An arrival needs the right cell and allows the player's native floor adjustment",

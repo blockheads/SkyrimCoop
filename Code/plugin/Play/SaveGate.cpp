@@ -280,7 +280,7 @@ void PublishSaves(std::shared_ptr<const std::string> aRecords)
 {
     // The serial owner calls BeginSaves before each host capture. Only the first publication can win.
     const auto frame = Access();
-    if (aRecords && !s_access.Publish(frame, std::move(aRecords), Saves().Archive().TakePositions()))
+    if (aRecords && !s_access.Publish(frame, std::move(aRecords), Saves().Archive().TakeSamples()))
         spdlog::warn("Rejected a party record outside an open host save boundary");
 }
 

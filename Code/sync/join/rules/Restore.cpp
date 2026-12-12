@@ -3,6 +3,7 @@
 #include <core/rules/Location.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
+#include <join/rules/Personal.h>
 #include <join/rules/Restore.h>
 #include <set>
 #include <utility>
@@ -47,17 +48,39 @@ bool AtSavedPosition(const Location& aSeen, const Location& aTarget)
            std::abs(aSeen.z - aTarget.z) <= 32.f;
 }
 
-bool ApplyPositions(WorldSave& aSave, const GuestPositions& aPositions)
+bool HasActorTimers(const std::optional<CharacterSheet>& aSheet)
+{
+    return aSheet && (!aSheet->personal.effects.empty() || !aSheet->personal.cooldowns.empty());
+}
+
+bool AdvanceActorTimers(Character& aCharacter, float aPlayedSeconds)
+{
+    if (!HasActorTimers(aCharacter.sheet) || !std::isfinite(aPlayedSeconds) || aPlayedSeconds <= 0)
+        return false;
+    auto& state = aCharacter.sheet->personal;
+    state = Personal::Advance(std::move(state), aPlayedSeconds);
+    return true;
+}
+
+bool ApplyGuestSamples(WorldSave& aSave, const GuestSamples& aSamples)
 {
     bool applied = false;
-    for (const auto& row : aPositions)
+    for (auto& saved : aSave.characters)
     {
-        auto* saved = SavedCharacter(aSave, row.id);
-        if (!saved || row.id == aSave.player || saved->account != row.account || saved->body != row.body ||
-            !ValidLocation(row.place))
+        if (saved.id == aSave.player)
             continue;
-        saved->position = row.place;
-        applied = true;
+        const auto row = std::ranges::find_if(aSamples, [&](const GuestSample& sample) {
+            return sample.id == saved.id && sample.account == saved.account && sample.body == saved.body;
+        });
+        if (row == aSamples.end())
+            continue;
+        if (AdvanceActorTimers(saved, row->playedSeconds))
+            applied = true;
+        if (row->place && ValidLocation(*row->place))
+        {
+            saved.position = row->place;
+            applied = true;
+        }
     }
     return applied;
 }

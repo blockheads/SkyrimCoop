@@ -105,7 +105,7 @@ struct FakePlay final : PlayPort, ProgressPort
     {
         if (aRecords)
         {
-            REQUIRE(access.Publish(access.Read(), std::move(aRecords), archive.TakePositions()));
+            REQUIRE(access.Publish(access.Read(), std::move(aRecords), archive.TakeSamples()));
             ++publications;
         }
     }

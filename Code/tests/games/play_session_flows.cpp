@@ -683,12 +683,12 @@ TEST_CASE_METHOD(TransportGames, "An ordinary save pins a moving guest's own pla
     SECTION("A stale location cannot cost the party its save")
     {
         auto stale = *pinned;
-        REQUIRE(stale.positions.size() == 1);
-        stale.positions.front().body.life = LifeId{55};
+        REQUIRE(stale.samples.size() == 1);
+        stale.samples.front().body.life = LifeId{55};
         const auto fallback = WriteParty(stale);
         REQUIRE(fallback);
         CHECK(*fallback == *pinned->records);
-        stale.positions.insert(stale.positions.begin(), pinned->positions.front());
+        stale.samples.insert(stale.samples.begin(), pinned->samples.front());
         const auto mixed = WriteParty(stale);
         REQUIRE(mixed);
         const auto valid = ReadRecords(*mixed);
@@ -901,7 +901,7 @@ TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three gue
             return false;
         const auto access = local.native.access.Read();
         return std::ranges::all_of(guests, [&](const auto* player) {
-            return std::ranges::any_of(access->positions, [&](const auto& position) {
+            return std::ranges::any_of(access->samples, [&](const auto& position) {
                 return position.account == player->account && position.place == player->playback.player;
             });
         });

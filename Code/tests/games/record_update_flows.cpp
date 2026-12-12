@@ -2,11 +2,13 @@
 #include <algorithm>
 #include <bit>
 #include <fake/CharacterDirectory.h>
+#include <fake/FakeTime.h>
 #include <fake/SaveGames.h>
 #include <fake/TransportGames.h>
 #include <fstream>
 #include <join/Images.h>
 #include <join/PartyArchive.h>
+#include <join/SavePublication.h>
 #include <join/rules/Progress.h>
 #include <string_view>
 #include <utility>
@@ -151,6 +153,138 @@ TEST_CASE_METHOD(SaveGames, "A guest's current sheet reaches the next save and t
     const auto later = ReadRecords(*offline);
     REQUIRE(later);
     CHECK(std::ranges::count(later->characters, *expected) == 1);
+}
+
+TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and stop when it leaves",
+          "[records][own-state][save][req:features/session:R2][req:party/each-players-own:R6]")
+{
+    FakeTime clock;
+    SaveGames games(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &clock);
+    games.brought.account = 202;
+    auto& sheet = games.brought.sheet.emplace(PlayerSheet("Ben"));
+    auto& personal = sheet.personal;
+    personal.effects = {{0xfb99a, 0, 100, 1440}, {0xfb99a, 1, 100, 130}};
+    personal.cooldowns = {{0xe40c8, 50}, {0xe40c9, 500}};
+    auto& quest = personal.scripts[41];
+    quest.clocksKnown = true;
+    quest.real = {500, true};
+    quest.game = {600, false};
+    quest.fields = {{"needs", "age", FieldKind::ElapsedDays, std::bit_cast<uint32_t>(0.5f)}};
+    clock.local.processSeconds = 1000;
+    games.Arrive();
+
+    PartyArchive archive;
+    SavePublication access;
+    const auto publish = [&] {
+        const auto boundary = access.Begin(SaveMode::Host, static_cast<uint64_t>(world));
+        const auto records = archive.Publish(games.host);
+        REQUIRE(access.Publish(boundary, records, archive.TakeSamples()));
+        return access.Read();
+    };
+    const auto timers = [&](const std::optional<WorldSave>& save) {
+        REQUIRE(save);
+        const auto row = std::ranges::find(save->characters, guestId, &Character::id);
+        REQUIRE(row != save->characters.end());
+        REQUIRE(row->sheet);
+        CHECK(row->sheet->personal.scripts == personal.scripts);
+        return row->sheet->personal;
+    };
+    const auto read = [&](const SavePublication::View& view) {
+        const auto bytes = WriteParty(*view);
+        REQUIRE(bytes);
+        return timers(ReadRecords(*bytes));
+    };
+    const auto initial = publish();
+    games.now += 30000; // The process clock is still paused, even if the calendar changes.
+    clock.local.calendar->Time = 12;
+    games.Frame();
+    CHECK(read(publish()) == personal);
+
+    clock.local.processSeconds = 1060;
+    games.Frame();
+    const auto pinned = publish();
+    CHECK(pinned->records == initial->records);
+    const auto saved = read(pinned);
+    CHECK(saved.effects == std::vector<TimedEffect>{{0xfb99a, 0, 160, 1440}});
+    CHECK(saved.cooldowns == std::map<uint32_t, float>{{0xe40c9, 440}});
+    const auto files = games.SaveNow();
+    CHECK(timers(ReadRecords(files)) == saved);
+
+    SECTION("A shared wait advances the guest once by the native wait step")
+    {
+        games.host.Time().Choose({1});
+        games.Frame(4);
+        games.now += 2001; // The guest has no movie, so the host starts after the opening grace period.
+        games.Frame(4);
+        REQUIRE(clock.driver);
+        clock.Step(900);
+        clock.local.processSeconds = 1105; // 900 game seconds at TimeScale 20.
+        games.Frame(3);
+        const auto rested = read(publish());
+        CHECK(rested.effects == std::vector<TimedEffect>{{0xfb99a, 0, 205, 1440}});
+        CHECK(rested.cooldowns.at(0xe40c9) == 395);
+    }
+
+    SECTION("The last host publication carries the remaining timers to solo without a second advance")
+    {
+        REQUIRE(archive.Publish(games.host, true));
+        CHECK(archive.TakeSamples().empty());
+        CHECK(timers(archive.Open()) == saved);
+    }
+
+    SECTION("A new full sheet starts at receipt and loading the earlier save starts from its own remaining time")
+    {
+        auto replacement = sheet;
+        replacement.personal.effects = {{31, 2, 1, 10}};
+        replacement.personal.cooldowns = {{71, 3}};
+        games.guest.ReportCharacter(guestId, second, replacement);
+        clock.local.processSeconds = 1090;
+        games.Frame();
+        CHECK(read(publish()) == replacement.personal);
+        clock.local.processSeconds = 1091.25f;
+        games.Frame();
+        const auto current = read(publish());
+        CHECK(current.effects == std::vector<TimedEffect>{{31, 2, 2.25f, 10}});
+        CHECK(current.cooldowns.at(71) == 1.75f);
+
+        REQUIRE(games.host.Load(rewindWorld, files));
+        clock.local.processSeconds = 9999;
+        games.Frame(32);
+        REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
+        REQUIRE(games.reader.sheet);
+        CHECK(games.reader.sheet->personal == saved);
+        clock.local.processSeconds = 10000;
+        games.Frame();
+        const auto resumed = games.host.PlayingCharacter(ben);
+        REQUIRE(resumed);
+        REQUIRE(resumed->sheet);
+        CHECK(resumed->sheet->personal.cooldowns.at(0xe40c9) == 439);
+    }
+
+    SECTION("A repeated report and a practice update cannot restart a timer")
+    {
+        games.guest.ReportCharacter(guestId, second, sheet);
+        games.Frame();
+        games.guest.ReportPractice(guestId, second, {{4, 12.f}});
+        clock.local.processSeconds = 1100;
+        games.Frame();
+        const auto beforeLeave = read(publish());
+        games.host.Leave(ben);
+        clock.local.processSeconds = 6000;
+        games.now += 4900000;
+        games.Frame(4); // Let the retired copy finish deletion before saving.
+        const auto away = read(publish());
+        CHECK(away.effects == std::vector<TimedEffect>{{0xfb99a, 0, 200, 1440}});
+        CHECK(away.cooldowns == std::map<uint32_t, float>{{0xe40c9, 400}});
+        CHECK(away == beforeLeave);
+        CHECK(read(pinned) == saved);
+        CHECK(read(initial) == personal);
+        const auto returning = games.host.SavedCharacters(202);
+        REQUIRE(returning.size() == 1);
+        REQUIRE(returning.front().sheet);
+        CHECK(returning.front().sheet->skills[4].experience == 12.f);
+        CHECK(returning.front().sheet->personal == away);
+    }
 }
 
 TEST_CASE_METHOD(SaveGames, "Sheet reports require the authenticated player, character, current life and all talents",

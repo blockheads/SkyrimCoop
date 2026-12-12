@@ -14,19 +14,26 @@ std::string WriteRecords(const WorldSave& aWorld)
     return bytes.ToString(writer.Size());
 }
 
-// Run only for an actual host save. Never reach into the game from the native save callback.
+// Only at a host save or departure. Never reach into the game from the native save callback.
 std::shared_ptr<const std::string> WriteParty(const SaveAccess& aAccess)
 {
-    if (!aAccess.records || aAccess.positions.empty())
+    if (!aAccess.records || aAccess.samples.empty())
         return aAccess.records;
     auto party = ReadRecords(*aAccess.records);
     if (!party || party->key.world != WorldId{aAccess.world})
         return {};
-    if (!ApplyPositions(*party, aAccess.positions))
+    if (!ApplyGuestSamples(*party, aAccess.samples))
         return aAccess.records;
     auto bytes = WriteRecords(*party);
     if (bytes.size() > kMaxCoSaveRecordSize)
-        return aAccess.records;
+    {
+        // Positions can push a full record over the limit. Dropping them must not restore expired effects.
+        for (auto& character : party->characters)
+            character.position.reset();
+        bytes = WriteRecords(*party);
+        if (bytes.size() > kMaxCoSaveRecordSize)
+            return aAccess.records;
+    }
     return std::make_shared<const std::string>(std::move(bytes));
 }
 

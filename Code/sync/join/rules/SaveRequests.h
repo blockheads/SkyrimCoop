@@ -22,7 +22,7 @@ struct SaveAccess
     SaveMode mode{};
     uint64_t world{};
     std::shared_ptr<const std::string> records;
-    GuestPositions positions;
+    GuestSamples samples;
 };
 
 enum class SaveRequest : uint8_t

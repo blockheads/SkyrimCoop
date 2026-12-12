@@ -162,7 +162,7 @@ Json Records(const Coop::SaveAccess& aAccess)
     if (!party || (host && party->key.world != Coop::WorldId{aAccess.world}))
         return Failure("invalid party records");
     if (aAccess.records)
-        (void)Coop::ApplyPositions(*party, aAccess.positions);
+        (void)Coop::ApplyGuestSamples(*party, aAccess.samples);
 
     auto rows = Json::array();
     for (const auto& character : party->characters)

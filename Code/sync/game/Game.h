@@ -209,7 +209,7 @@ class Game
     [[nodiscard]] bool Grant(Gift aGift);
     // Ordinary saves use Skyrim's own file request. Keep the record at the same serial boundary.
     [[nodiscard]] std::shared_ptr<const std::string> SavingRecords();
-    [[nodiscard]] GuestPositions Positions() const;
+    [[nodiscard]] GuestSamples SaveSamples() const;
     [[nodiscard]] std::optional<WorldSave> SavePoint();
     [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
     [[nodiscard]] bool Save();
@@ -370,7 +370,9 @@ class Game
         [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
         [[nodiscard]] ActorRole GraphRole(ActorLife aBody) const;
         void Drive(const std::optional<DriveChange>& aChange);
+        [[nodiscard]] Character Reported(PlayerId aPlayer) const;
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
+        [[nodiscard]] GuestSamples Samples(bool aLivingPositionsOnly) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
         [[nodiscard]] const PartyRecords::Progress* ProgressFor(PlayerId aSender, CharacterId aId,
                                                                ActorLife aBody) const;
@@ -445,6 +447,7 @@ class Game
         return m_load.Paused();
     }
     [[nodiscard]] bool NativeChangesPending() const;
+    [[nodiscard]] std::optional<WorldSave> SaveBase();
     void CaptureSave(Host& aHost);
     void LeaveWorld(WorldId aNext, const CharacterRoster& aRoster);
     void Adopt(std::unique_ptr<Live> aFresh);

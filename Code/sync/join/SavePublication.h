@@ -39,12 +39,12 @@ class SavePublication
     }
 
     [[nodiscard]] bool Publish(View aBoundary, std::shared_ptr<const std::string> aRecords,
-                               GuestPositions aPositions = {})
+                               GuestSamples aSamples = {})
     {
         if (!aBoundary || aBoundary->mode != SaveMode::Host || aBoundary->records || !aRecords || aRecords->empty())
             return false;
         auto ready = std::make_shared<const SaveAccess>(
-            SaveAccess{aBoundary->mode, aBoundary->world, std::move(aRecords), std::move(aPositions)});
+            SaveAccess{aBoundary->mode, aBoundary->world, std::move(aRecords), std::move(aSamples)});
         return m_current.compare_exchange_strong(aBoundary, std::move(ready));
     }
 

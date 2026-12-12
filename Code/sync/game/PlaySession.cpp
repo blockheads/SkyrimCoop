@@ -126,7 +126,7 @@ bool PlaySession::Publish()
 {
     if (!m_network.Hosting() || m_network.Held())
         return false;
-    const auto records = m_port.Archive().Publish(*m_network.Playing());
+    const auto records = m_port.Archive().Publish(*m_network.Playing(), Leaving());
     m_port.PublishSaves(records);
     return records != nullptr;
 }

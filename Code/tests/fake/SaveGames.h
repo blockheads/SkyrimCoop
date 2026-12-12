@@ -26,10 +26,11 @@ struct SaveGames
     explicit SaveGames(MapPort* apHomeMap = nullptr, MapPort* apAwayMap = nullptr,
               DialoguePort* apHostTalk = nullptr, DialoguePort* apGuestTalk = nullptr,
               WorldPort* apHomeWorld = nullptr, WorldPort* apAwayWorld = nullptr,
-              CrimePort* apHomeCrime = nullptr, CrimePort* apAwayCrime = nullptr)
+              CrimePort* apHomeCrime = nullptr, CrimePort* apAwayCrime = nullptr,
+              TimePort* apHomeTime = nullptr)
         : host{world, ana, ana, first,
                {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer,
-                .holders = &homeHolders, .dialogue = apHostTalk, .objects = apHomeWorld,
+                .holders = &homeHolders, .time = apHomeTime, .dialogue = apHostTalk, .objects = apHomeWorld,
                  .crime = apHomeCrime, .followers = &followers, .maps = apHomeMap}},
           guest{world, ben, ana, second,
                 {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader,
