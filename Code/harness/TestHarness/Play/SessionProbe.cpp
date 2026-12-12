@@ -343,6 +343,8 @@ std::optional<nlohmann::json> SessionProbe(std::string_view aCommand, const nloh
 {
     if (aCommand == "session_face")
         return Face(aRequest);
+    if (aCommand == "steam_status" && Coop::LocalPlay::Active())
+        return Failure("leave local play before observing the Steam visit");
     if (aCommand == "steam_status" || aCommand == "session_ui")
         return Observation(aCommand == "session_ui", aRequest);
     if (aCommand != "scan_saves" && aCommand != "current_character")

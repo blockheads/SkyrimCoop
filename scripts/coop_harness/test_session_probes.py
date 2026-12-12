@@ -156,6 +156,17 @@ class SteamAdmission(unittest.TestCase):
         self.ctx.actor_snapshot.return_value = dict(placement=dict(position=[3, 0, 5], has_3d=True, disabled=False))
         self.host, self.guest = steam_games()
 
+    def test_one_account_duo_is_rejected_before_saving_or_ending_local_play(self):
+        ctx = self.ctx
+        for user in (None, "shared"):
+            ctx.instance_user.return_value = user
+            with self.subTest(user=user), self.assertRaisesRegex(AssertionError, "COOP_CLIENT_USER"):
+                join.scenario_guest_joins_by_invite(ctx)
+        ctx.player_record.assert_not_called()
+        ctx.console_on.assert_not_called()
+        ctx.guest_leaves_to_main_menu.assert_not_called()
+        ctx.player_command.assert_not_called()
+
     def test_observation_waits_for_a_matching_frame_and_rejects_an_old_reply(self):
         ctx = self.ctx
         game = ctx.game.return_value

@@ -58,7 +58,8 @@ def _checkpoint(ctx, files, instance, name=None):
 @contextmanager
 def _steam_games(ctx, *, menu=False, cold=False):
     """Local admission owns different accounts. Save that party before handing both games to Steam."""
-    if not ctx.instance_user(_game=ctx.guest):
+    guest_user = ctx.instance_user(_game=ctx.guest)
+    if not guest_user or guest_user == ctx.instance_user(_game=ctx.host):
         raise ctx.failure("Steam scenarios require two signed-in accounts (COOP_CLIENT_USER)")
     original = ctx.player_record("client")["key"]
     host = ctx.player_record("")["key"]
