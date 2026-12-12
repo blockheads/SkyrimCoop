@@ -1,5 +1,5 @@
-#include <Ui/UiService.h>
 #include <Ui/UiRenderer.h>
+#include <Ui/UiService.h>
 
 #include <RmlUi/Core.h>
 #include <ui_models/PartyActivity.h>
@@ -114,7 +114,7 @@ struct UiService::Documents final : Rml::EventListener
     Rml::ElementDocument* m_pJoin{};
     bool m_initialized{}, m_chatLoaded{};
     Rml::String m_directory;
-    std::filesystem::file_time_type m_lastChange{};
+    std::filesystem::file_time_type m_lastChange;
     std::chrono::steady_clock::time_point m_nextCheck;
 
     Ui::PlayerColors m_playerColors;
@@ -345,7 +345,8 @@ void UiService::Documents::UpdateParty(const Ui::Snapshot& acShown) noexcept
         for (const auto& cPlayer : acShown.content.party)
         {
             const float cHealth = cPlayer.health >= 0.f ? std::min(cPlayer.health, 1.f) : -1.f;
-            members.push_back({cPlayer.name, cPlayer.host, cPlayer.level, cHealth, m_playerColors.ForName(cPlayer.name)});
+            members.push_back(
+                {cPlayer.name, cPlayer.host, cPlayer.level, cHealth, m_playerColors.ForName(cPlayer.name)});
         }
         std::sort(members.begin(), members.end(), [](const Ui::Member& acLeft, const Ui::Member& acRight) {
             return acLeft.IsHost != acRight.IsHost ? acLeft.IsHost : acLeft.Name < acRight.Name;
@@ -427,10 +428,10 @@ void UiService::Documents::ResetPointer() noexcept
 void UiService::Documents::UpdateJoin(const Ui::Snapshot& acShown, std::span<const UiInput::Action> aActions) noexcept
 {
     const auto& cPanel = acShown.join;
-    const bool cSameRows = std::ranges::equal(
-        cPanel.choices, m_join.Characters, [](const Ui::Choice& acChoice, const Ui::CharacterRow& acRow) {
-            return acChoice.name == acRow.Name && acChoice.source == acRow.Source;
-        });
+    const bool cSameRows = std::ranges::equal(cPanel.choices, m_join.Characters,
+                                              [](const Ui::Choice& acChoice, const Ui::CharacterRow& acRow) {
+                                                  return acChoice.name == acRow.Name && acChoice.source == acRow.Source;
+                                              });
     const bool cReplace = m_revision != acShown.revision || m_join.Visible != cPanel.visible ||
                           m_join.State != cPanel.state || !cSameRows;
     if (cReplace)

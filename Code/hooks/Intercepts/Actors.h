@@ -11,16 +11,16 @@ using UpdateCopy = bool (*)(Actor*);
 using MoveCopy = bool (*)(Actor*, float);
 struct ActorCallbacks
 {
-    uint16_t (*level)(const Actor*);
-    SuppressDecision combat;
-    SuppressDecision damage;
-    SuppressDecision regenerate;
-    void (*value)(const Actor*, uint32_t);
-    UpdateCopy update;
-    UpdateCopy package;
-    MoveCopy move;
-    bool (*refuseModel)(TESObjectREFR*);
-    void (*loaded)(uint32_t);
+    uint16_t (*level)(const Actor*){};
+    SuppressDecision combat{};
+    SuppressDecision damage{};
+    SuppressDecision regenerate{};
+    void (*value)(const Actor*, uint32_t){};
+    UpdateCopy update{};
+    UpdateCopy package{};
+    MoveCopy move{};
+    bool (*refuseModel)(TESObjectREFR*){};
+    void (*loaded)(uint32_t){};
     bool (*passThrough)(uint32_t, uint32_t){};
 };
 void SetActorCallbacks(ActorCallbacks aCallbacks);

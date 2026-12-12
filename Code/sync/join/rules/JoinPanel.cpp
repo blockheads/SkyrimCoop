@@ -69,8 +69,6 @@ std::string_view JoinReasonName(JoinReason aReason) noexcept
         return "ended";
     case HostLeft:
         return "host_left";
-    case Kicked:
-        return "kicked";
     case LostConnection:
         return "lost_connection";
     }
@@ -82,7 +80,7 @@ namespace
 struct JoinStage
 {
     JoinState state{};
-    std::string_view message{};
+    std::string_view message;
     JoinReason reason{};
 };
 
@@ -120,8 +118,6 @@ JoinStage Notice(JoinReason aReason) noexcept
         return {JoinState::Ended, "The session ended. Join again through Steam.", aReason};
     case HostLeft:
         return {JoinState::Ended, "The host ended the session.", aReason};
-    case Kicked:
-        return {JoinState::Ended, "The host removed you from the session.", aReason};
     case LostConnection:
         return {JoinState::Ended, "Lost connection to the host.", aReason};
     }
@@ -166,7 +162,7 @@ JoinStage ResolveJoinStage(const JoinFacts& aFacts) noexcept
         return Notice(aFacts.reason);
     if (aFacts.room == RoomState::Failed)
         return Notice(aFacts.hasGame && aFacts.entry == EntryPhase::Ready ? JoinReason::LostConnection
-                                                                         : JoinReason::Unreachable);
+                                                                          : JoinReason::Unreachable);
     if (aFacts.creating)
         return {CreatingCharacter};
     if (aFacts.room == RoomState::Idle)

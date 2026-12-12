@@ -45,7 +45,6 @@ enum class JoinReason : uint8_t
     TimedOut,
     Ended,
     HostLeft,
-    Kicked,
     LostConnection
 };
 

@@ -104,7 +104,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
         visitor.status = {key, EntryPhase::Waiting};
         visitor.since = m_now;
         visitor.awaitingWorld = true;
-        auto returning = following->extract(player);
+        const auto returning = following->extract(player);
         if (returning.empty())
         {
             visits.Reject(player, EntryPhase::Failed);

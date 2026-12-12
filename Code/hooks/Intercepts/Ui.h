@@ -16,7 +16,7 @@ struct UiCallbacks
 {
     bool (*requestClose)(HWND){};
     void (*prepare)(BSGraphics::RendererInitOSData&){};
-    void (*created)(BSGraphics::Renderer&){};
+    void (*created)(const BSGraphics::Renderer&){};
     void (*cursorDisplay)(){};
     void (*render)(){};
     bool (*pollDevices)(){};

@@ -22,7 +22,7 @@ class UiInput
             Enter,
             Back
         };
-        Kind kind;
+        Kind kind{};
         int value{};
     };
 

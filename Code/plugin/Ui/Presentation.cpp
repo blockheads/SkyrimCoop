@@ -6,10 +6,9 @@
 #include <algorithm>
 #include <atomic>
 #include <join/rules/JoinPanel.h>
-#include <optional>
+#include <memory>
 #include <ui_models/HudVisibility.h>
 #include <utility>
-#include <variant>
 #include <windows.h>
 
 namespace Coop::Presentation
@@ -27,11 +26,11 @@ struct Pipeline
     }
 
     UiService ui;
-    std::atomic<HWND> window{};
-    std::atomic_flag drawing{};
+    std::atomic<HWND> window;
+    std::atomic_flag drawing;
 };
 
-std::optional<Pipeline> s_pipeline;
+std::unique_ptr<Pipeline> s_pipeline;
 std::atomic<bool> s_enabled{};
 std::atomic_uint s_inFlight{};
 
@@ -62,7 +61,7 @@ void Prepare(BSGraphics::RendererInitOSData& aOS)
         Adapter::Prepare(aOS);
 }
 
-void Created(BSGraphics::Renderer& aRenderer)
+void Created(const BSGraphics::Renderer& aRenderer)
 {
     if (const Callback callback; s_enabled)
         s_pipeline->Attach(Adapter::Created(aRenderer));
@@ -111,9 +110,9 @@ void Initialize() noexcept
 {
     if (s_pipeline)
         return;
-    auto& pipeline = s_pipeline.emplace();
+    s_pipeline = std::make_unique<Pipeline>();
     // Hot reload misses renderer creation. Keep RmlUi initialization on the first draw.
-    pipeline.Attach(Adapter::ExistingWindow());
+    s_pipeline->Attach(Adapter::ExistingWindow());
     Hooks::SetUiCallbacks({.requestClose = &RequestClose,
                            .prepare = &Prepare,
                            .created = &Created,
@@ -159,9 +158,8 @@ std::vector<Ui::Intent> Update(const JoinPanel& acPanel, Ui::Content aContent)
     auto& ui = s_pipeline->ui;
     ui.Publish(std::move(view));
     auto intents = ui.Drain();
-    std::erase_if(intents, [cRevision](const Ui::Intent& acIntent) {
-        return std::visit([](const auto& acValue) { return acValue.revision; }, acIntent) != cRevision;
-    });
+    std::erase_if(intents,
+                  [cRevision](const Ui::Intent& acIntent) { return Ui::StalePanelInput(acIntent, cRevision); });
     return intents;
 }
 

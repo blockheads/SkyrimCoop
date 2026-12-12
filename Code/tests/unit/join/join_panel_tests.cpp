@@ -1,3 +1,4 @@
+#include "../../../plugin/Ui/UiSnapshot.h"
 #include <array>
 #include <catch2/catch.hpp>
 #include <join/rules/Compatibility.h>
@@ -425,6 +426,16 @@ TEST_CASE("Join states and reasons keep the panel and clipboard spelling at the 
     CHECK(JoinReasonName(JoinReason::TimedOut) == "timed_out");
     CHECK(JoinReasonName(JoinReason::Ended) == "ended");
     CHECK(JoinReasonName(JoinReason::HostLeft) == "host_left");
-    CHECK(JoinReasonName(JoinReason::Kicked) == "kicked");
     CHECK(JoinReasonName(JoinReason::LostConnection) == "lost_connection");
+}
+
+TEST_CASE("A changing join panel drops stale choices and keeps chat and spectator controls",
+          "[join][panel][req:features/session:R2]")
+{
+    CHECK(Ui::StalePanelInput(Ui::PickCharacter{4, 0}, 5));
+    CHECK(Ui::StalePanelInput(Ui::Back{4}, 5));
+    CHECK_FALSE(Ui::StalePanelInput(Ui::PickCharacter{5, 0}, 5));
+    CHECK_FALSE(Ui::StalePanelInput(Ui::Back{5}, 5));
+    CHECK_FALSE(Ui::StalePanelInput(Ui::SubmitChat{"hello"}, 5));
+    CHECK_FALSE(Ui::StalePanelInput(Ui::CycleSpectator{1}, 5));
 }

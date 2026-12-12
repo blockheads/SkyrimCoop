@@ -92,13 +92,12 @@ struct Button
         Mouse
     };
     Device device{};
-    uint32_t code{}; // DirectInput scan code or mouse button number.
+    uint32_t code{};         // DirectInput scan code or mouse button number.
     bool press{}, release{}; // Both false for a held button.
 };
 
 struct SubmitChat
 {
-    uint64_t revision{};
     std::string text; // As typed, including any leading slash.
 };
 
@@ -115,9 +114,17 @@ struct Back
 
 struct CycleSpectator
 {
-    uint64_t revision{};
     int direction{}; // -1 previous, +1 next.
 };
 
 using Intent = std::variant<SubmitChat, PickCharacter, Back, CycleSpectator>;
+
+[[nodiscard]] inline bool StalePanelInput(const Intent& aIntent, uint64_t aRevision)
+{
+    if (const auto* pick = std::get_if<PickCharacter>(&aIntent))
+        return pick->revision != aRevision;
+    if (const auto* back = std::get_if<Back>(&aIntent))
+        return back->revision != aRevision;
+    return false;
+}
 } // namespace Ui

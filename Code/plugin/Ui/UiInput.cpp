@@ -135,7 +135,7 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
             if (const int cDirection = CycleDirection(cButton))
             {
                 if (cButton.press)
-                    aIntents.emplace_back(Ui::CycleSpectator{m_revision, cDirection});
+                    aIntents.emplace_back(Ui::CycleSpectator{cDirection});
                 taken = true;
                 continue;
             }
@@ -155,7 +155,7 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
         if (IsEnter(cCode) || cCode == cEscape)
         {
             if (IsEnter(cCode) && !m_pending.draft.empty())
-                aIntents.emplace_back(Ui::SubmitChat{m_revision, std::move(m_pending.draft)});
+                aIntents.emplace_back(Ui::SubmitChat{std::move(m_pending.draft)});
             CloseChat();
             closed = true;
         }
