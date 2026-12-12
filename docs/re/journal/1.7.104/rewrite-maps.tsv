@@ -1,0 +1,39 @@
+time	op	id	rva	item
+2026-12-12T18:00:46Z	read	56146	0xa44d40	{"name": "papyrus::ObjectReference::AddToMap"}
+2026-12-12T18:00:46Z	read	56197	0xa46300	{"name": "papyrus::ObjectReference::IsMapMarkerVisible"}
+2026-12-12T18:00:52Z	read	40535	0x74cc30	{"name": "PlayerCharacter::SetPlayerMapMarker", "view": "decompile"}
+2026-12-12T18:00:52Z	read	40536	0x74cd90	{"name": "PlayerCharacter::ClearPlayerMapMarker", "view": "decompile"}
+2026-12-12T18:01:00Z	read	20219	0x301120	{"name": "TESObjectREFR::GetMapMarkerData"}
+2026-12-12T18:01:00Z	read	12955	0x190b50	{"name": "sub_140190B50", "view": "decompile"}
+2026-12-12T18:01:01Z	read	12953	0x190b10	{"name": "TESFullName::sub_12953", "view": "decompile"}
+2026-12-12T18:01:05Z	read	40750	0x7607f0	{"name": "sub_1407607F0", "view": "decompile"}
+2026-12-12T18:01:05Z	read		0xa4575c	{"name": "papyrus::ObjectReference::EnableFastTravel +0x3c", "view": "decompile"}
+2026-12-12T18:04:06Z	read	14607	0x1e5650	{"name": "TESForm::AddChange", "view": "decompile"}
+2026-12-12T18:04:06Z	read	14608	0x1e5680	{"name": "Character::sub_14608", "view": "decompile"}
+2026-12-12T18:04:06Z	read	51668	0x9385b0	{"name": "Compass::Update", "view": "decompile"}
+2026-12-12T18:04:06Z	read	53114	0x99ea50	{"name": "MapMenu::sub_53114", "view": "decompile"}
+2026-12-12T18:04:06Z	read	53128	0x99f790	{"name": "PlacePlayerMarkerCallbackFunctor::Run", "view": "decompile"}
+2026-12-12T18:04:08Z	read	82256	0xcf6160	{"name": "GFxValue::ObjectInterface::Invoke", "view": "decompile"}
+2026-12-12T18:04:08Z	read	12952	0x190b00	{"name": "TESFullName::sub_12952", "view": "decompile"}
+2026-12-12T18:04:08Z	read	12954	0x190b40	{"name": "TESFullName::sub_12954", "view": "decompile"}
+2026-12-12T18:04:27Z	read	20528	0x310820	{"name": "TESWorldSpace::sub_20528", "view": "decompile"}
+2026-12-12T18:04:46Z	read		0x1827810	{"name": "TESObjectREFR vtable +0x50 (AddChange)"}
+2026-12-12T18:04:46Z	read		0x18279d0	{"name": "TESObjectREFR vtable +0x210 (DamageObject)"}
+2026-12-12T18:04:46Z	read	18905	0x2bb180	{"name": "TESObjectCELL::GetLocation", "view": "decompile"}
+2026-12-12T18:04:46Z	read		0x7609ff	{"name": "sub_1407607F0", "view": "disasm"}
+2026-12-12T18:04:46Z	read		0x99eb6c	{"name": "MapMenu::sub_53114", "view": "disasm"}
+2026-12-12T18:04:46Z	read		0x99f7e1	{"name": "PlacePlayerMarkerCallbackFunctor::Run", "view": "disasm"}
+2026-12-12T18:04:46Z	read		0x9386d8	{"name": "Compass::Update", "view": "disasm"}
+2026-12-12T18:11:09Z	read	53111	0x99dac0	{"name": "MapMenu::RefreshMarkers", "view": "decompile"}
+2026-12-12T18:11:42Z	read	53118	0x99ee30	{"name": "MapMenu::sub_53118", "view": "decompile"}
+2026-12-12T18:11:42Z	read	53110	0x99d820	{"name": "MapMenu::sub_53110", "view": "decompile"}
+2026-12-12T18:11:42Z	read	53101	0x99bd30	{"name": "MapMenu::sub_53101", "view": "decompile"}
+2026-12-12T18:11:42Z	read	53100	0x99bbf0	{"name": "MapMenu::sub_53100", "view": "decompile"}
+2026-12-12T18:22:41Z	read	406118	0x32566a8	{"name": "HUD icon frame table xrefs"}
+2026-12-12T18:22:41Z	read	406120	0x32566b0	{"name": "player compass frame xrefs"}
+2026-12-12T18:22:41Z	read	20496	0x30e1b0	{"name": "TESWorldSpace::AdjustWorldMapPosition", "view": "decompile"}
+2026-12-12T18:23:24Z	read		0x938647	{"name": "Compass::Update", "view": "disasm"}
+2026-12-12T18:23:24Z	read		0x93896d	{"name": "Compass::RegisterHUDComponent", "view": "disasm"}
+2026-12-12T18:23:24Z	read		0x99c0d5	{"name": "MapMenu::sub_53101", "view": "disasm"}
+2026-12-12T18:26:21Z	read	56159	0xa45720	{"name": "papyrus::ObjectReference::EnableFastTravel", "view": "decompile"}
+2026-12-12T18:26:21Z	read	51669	0x9388c0	{"name": "Compass::RegisterHUDComponent", "view": "decompile"}
