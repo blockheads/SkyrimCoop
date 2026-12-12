@@ -41,11 +41,12 @@ void Game::Live::EndActivities(bool aReplaced)
     travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
     deaths.Shutdown(loop, aReplaced);
-    magic.Shutdown(loop, copies.View(loop), aReplaced);
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
     mounts.Shutdown(loop, aReplaced);
+    // Stop riders before dispelling the guests' summoned mounts.
+    magic.Shutdown(loop, copies.View(loop), aReplaced);
 }
 
 void Game::Live::Shutdown(bool aReplaced)

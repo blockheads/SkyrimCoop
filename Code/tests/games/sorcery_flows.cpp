@@ -308,3 +308,26 @@ TEST_CASE_METHOD(FightGames, "Each actor launch keeps its native aim and source 
     CHECK(other.magic.launches.empty());
     CHECK(other.magic.casts.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "World teardown stops live hands and summons once and never resolves a replaced world",
+                 "[magic][summon][req:features/magic:R2][req:general/once:R3]")
+{
+    guest.magic.input->Post(flames);
+    Frames(8);
+    REQUIRE(home.magic.Casting(flames));
+    SECTION("The host ends the session")
+    {
+        static_cast<void>(host.ReleaseWorld());
+        static_cast<void>(host.ReleaseWorld());
+        CHECK(home.magic.stops == std::vector{flames});
+        CHECK(home.magic.dismissed == std::vector{second});
+    }
+    SECTION("References already belong to the next world")
+    {
+        host.AbandonWorld();
+        static_cast<void>(host.ReleaseWorld());
+        CHECK(home.magic.stops.empty());
+        CHECK(home.magic.dismissed.empty());
+    }
+    CHECK_FALSE(home.magic.input);
+}
