@@ -9,7 +9,8 @@ constexpr PlayerCapsule kLocal{kInn, 18, 11};
 constexpr PlayerCapsule kCopy{kInn, 18, 22};
 } // namespace
 
-TEST_CASE("Players can stand on their arrival spot until either steps away", "[arrival-overlap]")
+TEST_CASE("Players can stand on their arrival spot until either steps away",
+          "[arrival-overlap][req:party/between-players:R5]")
 {
     PlayerCapsules players{{0, kLocal}, {1, kCopy}};
     CHECK(DecideOverlaps({}, players, 0).spots.empty());

@@ -56,7 +56,6 @@
 #include <Misc/BSFixedString.h>
 #include <Forms/TESPackage.h>
 #include <Forms/TESTopicInfo.h>
-#include <PlayerCollision.h>
 #include <RefrInteraction.h>
 #include <Forms/TESRace.h>
 #include <Forms/BGSEncounterZone.h>
