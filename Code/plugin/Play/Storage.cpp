@@ -85,40 +85,46 @@ void Storage::StartingLoad(std::string_view aFile)
     auto files = Native::Ordinary::Locate(OrdinaryStem(aFile, true));
     if (!files || !CompletePair(files->stamp))
         return;
-    m_loading = std::move(files);
+    m_loading = Loading{std::move(*files)};
     Collect(nullptr, 0);
-    if (!m_worker.valid() && (!m_recent || m_recent->job.files != *m_loading))
-        Start({*m_loading});
+    ReadLoading();
 }
 
-Storage::Result Storage::Read(ImageJob aJob)
+void Storage::ReadLoading()
+{
+    if (!m_loading || m_worker.valid() || m_loading->attempted || m_images.Known(m_loading->files.stamp))
+        return;
+    m_loading->attempted = true;
+    Start({m_loading->files}, {}, {});
+}
+
+Storage::Result Storage::Read(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase)
 {
     const auto pair = aJob.files.Read();
     if (!pair || !CompleteGame(pair->game))
         return {};
     const auto section = OrdinaryRecords(pair->coSave);
-    if (!section)
+    if (!section || (aJob.serial && (!aRecords || !MatchesOrdinary(section, aRecords.get()))))
         return {};
-    if (aJob.serial)
-    {
-        if (!aJob.records || !MatchesOrdinary(section, aJob.records.get()))
-            return {};
-        auto prepared = PrepareWorld(*pair);
-        if (!aJob.files.Unchanged())
-            return {};
-        return {std::move(aJob), std::move(prepared)};
-    }
-    // The ordinary load can finish reading before SKSE. Compare to its archive only at resume.
-    if (!section->empty())
-        aJob.records = std::make_shared<const std::string>(*section);
-    return {std::move(aJob), {ShareWorld(*pair), {}}};
+    // A load can finish reading before SKSE. Compare its record hash only when the archive is ready.
+    auto hash = section->empty() ? std::string{} : SaveTransfer::Digest(*section);
+    if (!aJob.serial)
+        return {std::move(aJob), std::move(hash), {ShareWorld(*pair), {}}};
+
+    auto prepared = PrepareWorld(*pair, aBase);
+    if (!prepared.image || !aJob.files.Unchanged())
+        return {};
+    if (aBase && prepared.image->Id == aBase->Id)
+        prepared = {std::move(aBase), {}};
+    return {std::move(aJob), std::move(hash), std::move(prepared)};
 }
 
-void Storage::Start(ImageJob aJob)
+void Storage::Start(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase)
 {
     try
     {
-        m_worker = std::async(std::launch::async, &Storage::Read, std::move(aJob));
+        m_worker = std::async(std::launch::async, &Storage::Read, std::move(aJob), std::move(aRecords),
+                              std::move(aBase));
     }
     catch (const std::exception& error)
     {
@@ -147,11 +153,17 @@ void Storage::Collect(Game* apGame, uint64_t aHost)
         return;
     }
     const bool publish = apGame && MayDistribute(job.serial, job.world, LatestSave(), aHost);
-    if (!publish && (!m_loading || job.files != *m_loading))
+    if (!publish)
+    {
+        if (!m_loading || job.files != m_loading->files)
+            return;
+        m_loading->read = std::move(result.prepared.image);
+        m_loading->recordHash = std::move(result.recordHash);
+        m_loading->attempted = true;
         return;
-    // Keep just the immutable image. The game owns the compressed stream after delivery.
-    m_recent = Result{std::move(result.job), {result.prepared.image, {}}};
-    if (publish)
+    }
+    m_images.Remember(job.files.stamp, std::move(result.recordHash), result.prepared.image);
+    if (!result.prepared.stream.Data.empty())
         apGame->Distribute(std::move(result.prepared));
 }
 
@@ -160,13 +172,16 @@ SharedImage Storage::LoadedWorld()
     if (!std::exchange(m_resumed, false) || !m_loading || InvalidRecords() || ChangingWorld() || Transferring())
         return {};
     Collect(nullptr, 0);
-    if (!m_recent || m_recent->job.files != *m_loading || !m_loading->Unchanged())
+    auto loaded = std::exchange(m_loading, {});
+    if (!loaded->files.Unchanged())
         return {};
-    const auto& records = m_recent->job.records;
-    const std::string_view section = records ? std::string_view(*records) : std::string_view{};
-    if (!MatchesOrdinary(section, Archive().Current().get()))
+    const auto records = Archive().Current();
+    if (!loaded->read)
+        return m_images.Match(loaded->files.stamp, records.get());
+    if (!OrdinaryImages::SameRecords(loaded->recordHash, records.get()))
         return {};
-    return m_recent->prepared.image;
+    m_images.Remember(loaded->files.stamp, std::move(loaded->recordHash), loaded->read);
+    return std::move(loaded->read);
 }
 
 bool Storage::Idle() const
@@ -296,17 +311,21 @@ LoadResult Storage::Pump(Game* apGame)
     m_resumed = update.ordinary == LoadResult::Loaded && view->mode == SaveMode::Host;
     if (!m_resumed && !ChangingWorld())
         m_loading.reset();
-    if (view->mode != SaveMode::Host)
-        m_recent.reset();
     uint64_t host{};
     if (apGame && view->mode == SaveMode::Host && update.ordinary == LoadResult::Playing && !ChangingWorld() &&
         !Transferring() && apGame->World() == WorldId{view->world})
         host = view->world;
     Collect(apGame, host);
+    // An older write may have occupied the worker at 442580. Never start a read after resume.
+    if (ChangingWorld())
+        ReadLoading();
     if (host && !m_worker.valid())
     {
         if (auto save = TakeWritten(host))
-            Start({std::move(save->files), std::move(save->records), save->receipt.serial, host});
+        {
+            if (auto base = apGame->Distribution())
+                Start({std::move(save->files), save->receipt.serial, host}, std::move(save->records), std::move(*base));
+        }
     }
     return update.ordinary;
 }

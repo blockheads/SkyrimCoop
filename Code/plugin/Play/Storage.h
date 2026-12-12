@@ -1,11 +1,13 @@
 #pragma once
 #include <Play/Character.h>
 #include <Play/CoSave.h>
+#include <Play/OrdinaryImages.h>
 #include <adapters/Saves/Ordinary.h>
 #include <adapters/Saves/Scratch.h>
 #include <future>
 #include <join/SaveLibrary.h>
 #include <join/SaveObservations.h>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -72,23 +74,32 @@ class Storage final : public SavePort
     struct ImageJob
     {
         Native::Ordinary files;
-        std::shared_ptr<const std::string> records;
         uint64_t serial{};
         uint64_t world{};
     };
     struct Result
     {
         ImageJob job;
+        std::string recordHash;
         PreparedWorld prepared;
+    };
+    struct Loading
+    {
+        Native::Ordinary files;
+        // Only a new read needs an owner until the resumed game takes its image.
+        SharedImage read;
+        std::string recordHash;
+        bool attempted{};
     };
 
     [[nodiscard]] bool FreeSlot() const;
-    [[nodiscard]] static Result Read(ImageJob aJob);
-    void Start(ImageJob aJob);
+    [[nodiscard]] static Result Read(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase);
+    void Start(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase);
+    void ReadLoading();
     void Collect(Game* apGame, uint64_t aHost);
     std::future<Result> m_worker;
-    std::optional<Result> m_recent;
-    std::optional<Native::Ordinary> m_loading;
+    OrdinaryImages m_images;
+    std::optional<Loading> m_loading;
     bool m_resumed{};
 
     SaveObservations m_loads;

@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
+#include <plugin/Play/OrdinaryImages.h>
 #include <string>
 
 using namespace Coop;
@@ -115,4 +116,64 @@ TEST_CASE("Inline and save-thread writes require the same file and both completi
     CHECK_FALSE(MayDistribute(15, 91, 15, 92));
     CHECK_FALSE(MayDistribute(15, 91, 15, 0));
     CHECK_FALSE(MayDistribute(0, 0, 0, 0));
+}
+
+TEST_CASE("An older host save stays reusable only while its exact image is held", "[join][save]")
+{
+    Runtime::OrdinaryImages known;
+    const PairStamp first{{1, 50, 2, 3, 1290}, {1, 51, 2, 3, 412}};
+    const PairStamp second{{1, 60, 4, 5, 1300}, {1, 61, 4, 5, 420}};
+    const auto party = "a\0b"s;
+    const auto changed = "a\0c"s;
+    auto older = SaveTransfer::MakeImage({"older", "other plugins"});
+    const auto latest = SaveTransfer::MakeImage({"latest", "other plugins"});
+    REQUIRE(older);
+    REQUIRE(latest);
+    known.Remember(first, SaveTransfer::Digest(party), older);
+    known.Remember(second, SaveTransfer::Digest(changed), latest);
+
+    CHECK(known.Known(first));
+    CHECK(known.Match(first, &party) == older);
+    CHECK(known.Match(second, &changed) == latest);
+    CHECK_FALSE(known.Match(first, &changed));
+    CHECK_FALSE(known.Match(first, nullptr));
+    auto replaced = first;
+    ++replaced.game.index;
+    CHECK_FALSE(known.Known(replaced));
+    replaced = first;
+    ++replaced.side.modified;
+    CHECK_FALSE(known.Match(replaced, &party));
+
+    older.reset();
+    CHECK_FALSE(known.Known(first));
+    CHECK_FALSE(known.Match(first, &party));
+    CHECK(known.Match(second, &changed) == latest);
+}
+
+TEST_CASE("Two ordinary files sharing one base still require their own party records", "[join][save]")
+{
+    Runtime::OrdinaryImages known;
+    const PairStamp solo{{1, 100, 1, 2, 350}, {1, 101, 1, 2, 40}};
+    const PairStamp party{{1, 200, 3, 4, 350}, {1, 201, 3, 4, 97}};
+    auto base = SaveTransfer::MakeImage({"shared", "other plugins"});
+    REQUIRE(base);
+    const std::string records = "party";
+    const std::string empty;
+    known.Remember(solo, {}, base);
+    known.Remember(party, SaveTransfer::Digest(records), base);
+    CHECK(known.Match(solo, nullptr) == base);
+    CHECK_FALSE(known.Match(solo, &empty));
+    CHECK_FALSE(known.Match(solo, &records));
+    CHECK(known.Match(party, &records) == base);
+    CHECK_FALSE(known.Match(party, nullptr));
+
+    // A full distribution to another group can install a new allocation for the same image ID.
+    const auto replacement = SaveTransfer::MakeImage({"shared", "other plugins"});
+    REQUIRE(replacement);
+    known.Remember(party, SaveTransfer::Digest(records), replacement);
+    base.reset();
+    CHECK(known.Match(solo, nullptr) == replacement);
+    CHECK(known.Match(party, &records) == replacement);
+    known.Remember({}, {}, replacement);
+    CHECK_FALSE(known.Known({}));
 }
