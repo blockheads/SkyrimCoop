@@ -108,7 +108,7 @@ def aim(ctx, who):
 def run(ctx):
     """Walk and turn with a tankard. Another player's hold fails and their next tap takes it."""
     pickup.connect(ctx)
-    guest = ctx.game("guest").read_status()["player"]
+    guest = ctx.game("guest").read_status()["player_id"]
 
     def observe(label, predicate):
         rows = {}

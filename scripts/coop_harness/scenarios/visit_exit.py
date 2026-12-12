@@ -4,6 +4,7 @@ from pathlib import PureWindowsPath
 
 from . import arrival, native_save, population
 from ..common import CREATED_ID, ENTER_KEY, INN, PREFIX_STEM, SKYRIM_VERSION, TEST_HOME, WINDOWS
+from ..game import main_menu_ready, player_loaded, playing_as
 from ..utilities import log
 
 
@@ -28,19 +29,19 @@ def profiles(ctx, who):
 def playing(status, admission, *, guest):
     session, line = status["session"], status["line"]
     return (session["request"] == admission["request"] and session["port"] == admission["port"] > 0
-            and session["state"] == "ready" and session["world_ready"] and session["world"] == admission["world"] != 0
-            and session["transfer"] is guest and (status["player"] > 1 if guest else status["player"] == 1)
-            and line["online"] and line["sent"] > 0 and line["received"] > 0)
+            and playing_as(status, guest=guest) and session["world"] == admission["world"] != 0
+            and session["transfer"] is guest and line["sent"] > 0 and line["received"] > 0)
 
 
 def departed(status, admission, *, menu):
     session, menus = status["session"], set(status["menus"])
     if (session["request"] != admission["request"] or session["state"] != "disconnected"
-            or status["line"]["online"] or status["player"] or session["world"] or session["transfer"]):
+            or status["line"]["online"] is not False or session["world"] or session["transfer"]):
         return False
     if menu:
-        return "Main Menu" in menus and "Loading Menu" not in menus and not session["world_ready"]
-    return session["world_ready"] and "HUD Menu" in menus and menus <= {"HUD Menu", "LoadWaitSpinner"}
+        return main_menu_ready(status)
+    return (player_loaded(status) and status["player_id"] == 0
+            and "HUD Menu" in menus and menus <= {"HUD Menu", "LoadWaitSpinner"})
 
 
 def wait_status(ctx, who, label, check, timeout=20, *, closed_since=None):
@@ -63,7 +64,7 @@ def wait_status(ctx, who, label, check, timeout=20, *, closed_since=None):
         return last
 
     result = ctx.wait_for(f"[{who}] {label}", observed, timeout, explain=lambda: f"last status {last}")
-    log(f"[{who}] {label} player={result['player']} session={result['session']} "
+    log(f"[{who}] {label} player_id={result['player_id']} session={result['session']} "
         f"ENet={result['line']} menus={result['menus']}")
     return result
 
@@ -191,7 +192,7 @@ def visit(ctx, host, original, directory, *, level, host_menu, returning=None):
 
     wait_status(ctx, "host", "hosting", lambda s: playing(s, host, guest=False))
     guest = wait_status(ctx, "guest", "visiting", lambda s: playing(s, joined, guest=True))
-    seat = guest["player"]
+    seat = guest["player_id"]
     same_character(ctx, "guest", chosen, installed=True)
     same_character(ctx, "host", original, installed=False)
 
@@ -217,7 +218,7 @@ def visit(ctx, host, original, directory, *, level, host_menu, returning=None):
                               and not any(a["base"] == population.CHICKEN and a["model"] for a in h + g), timeout=15)
     log(population.describe(rows))
     action = "host main menu" if host_menu else "guest /leave"
-    wait_status(ctx, "guest", f"ready for {action}", lambda s: playing(s, joined, guest=True) and s["player"] == seat
+    wait_status(ctx, "guest", f"ready for {action}", lambda s: playing(s, joined, guest=True) and s["player_id"] == seat
                 and (host_menu or set(s["menus"]) == {"HUD Menu"}))
     guest_mark = ctx.log_mark("guest")
     if host_menu:

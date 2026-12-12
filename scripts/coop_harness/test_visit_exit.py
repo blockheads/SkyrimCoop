@@ -13,17 +13,18 @@ class VisitExit(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(failure=AssertionError)
         self.ready = dict(request="first join 2468", state="ready", port=2468, world=17, world_ready=True, transfer=True)
-        self.live = dict(player=2, session=self.ready, line=dict(online=True, sent=398, received=412),
+        actor = dict(has_3d=True, position=[18, 20, 24])
+        self.live = dict(player_id=2, player=actor, session=self.ready, line=dict(online=True, sent=398, received=412),
                          menus=["HUD Menu"])
-        self.solo = dict(player=0, session=dict(self.ready, state="disconnected", transfer=False, world=0),
+        self.solo = dict(player_id=0, player=actor, session=dict(self.ready, state="disconnected", transfer=False, world=0),
                          line=dict(online=False), menus=["HUD Menu"])
+        self.fresh = dict(self.solo, boot=dict(command=f"coc {INN}"), session=dict(state="idle", world_ready=True))
 
     def test_reject_a_loaded_save_an_existing_session_or_the_wrong_cell_before_setup(self):
-        status = dict(boot=dict(command=f"coc {INN}"), session=dict(state="idle", world_ready=True))
         for bad in (dict(boot=dict(command="load Save1")), dict(boot=dict(command="coc Riverwood")),
                     dict(session=dict(state="ready", world_ready=True)), dict(session=dict(state="idle", world_ready=False))):
             with self.subTest(bad=bad), self.assertRaises(AssertionError):
-                self.ctx.player_command.side_effect = [status, status | bad]
+                self.ctx.player_command.side_effect = [self.fresh, self.fresh | bad]
                 visit_exit.run(self.ctx)
         self.ctx.start_session.assert_not_called()
         self.ctx.console_on.assert_not_called()
@@ -56,8 +57,7 @@ class VisitExit(unittest.TestCase):
                 visit_exit.profiles(self.ctx, "guest")
 
     def test_one_process_cannot_supply_both_games(self):
-        self.ctx.player_command.return_value = dict(boot=dict(command=f"coc {INN}"),
-                                                    session=dict(state="idle", world_ready=True))
+        self.ctx.player_command.return_value = self.fresh
         self.ctx.game_process.return_value = 177
         with patch.object(visit_exit, "profiles"), self.assertRaisesRegex(AssertionError, "two separate"):
             visit_exit.run(self.ctx)
@@ -66,11 +66,11 @@ class VisitExit(unittest.TestCase):
 
     def test_a_new_connection_needs_its_own_world_transfer_and_two_way_enet_traffic(self):
         self.assertTrue(visit_exit.playing(self.live, self.ready, guest=True))
-        self.assertTrue(visit_exit.playing(dict(self.live, player=3), self.ready, guest=True))
+        self.assertTrue(visit_exit.playing(dict(self.live, player_id=3), self.ready, guest=True))
         for change in (dict(world=18), dict(port=1), dict(request="older join 2468"), dict(transfer=False),
                        dict(state="joining"), dict(world_ready=False)):
             self.assertFalse(visit_exit.playing(dict(self.live, session=self.ready | change), self.ready, guest=True))
-        for change in (dict(player=1), dict(line=dict(self.live["line"], sent=0)),
+        for change in (dict(player_id=1), dict(player=2), dict(player=None), dict(line=dict(self.live["line"], sent=0)),
                        dict(line=dict(self.live["line"], received=0)), dict(line=dict(self.live["line"], online=False))):
             self.assertFalse(visit_exit.playing(self.live | change, self.ready, guest=True))
 
@@ -86,13 +86,18 @@ class VisitExit(unittest.TestCase):
         self.assertTrue(visit_exit.departed(self.solo, self.ready, menu=False))
         self.assertFalse(visit_exit.departed(self.solo, self.ready, menu=True))
         menu = dict(self.solo, menus=["Main Menu"], session=dict(self.solo["session"], world_ready=False))
+        self.assertFalse(visit_exit.departed(menu, self.ready, menu=True))
+        del menu["player"]
         self.assertTrue(visit_exit.departed(menu, self.ready, menu=True))
+        self.assertFalse(visit_exit.departed(dict(menu, player_id=1), self.ready, menu=True))
+        self.assertFalse(visit_exit.departed(dict(menu, menus=["Main Menu", "Loading Menu"]), self.ready, menu=True))
         self.assertFalse(visit_exit.departed(menu, self.ready, menu=False))
         for change in (dict(world=17), dict(request="old"), dict(transfer=True), dict(world_ready=False),
                        dict(state="ready")):
             self.assertFalse(visit_exit.departed(dict(self.solo, session=self.solo["session"] | change),
                                                 self.ready, menu=False))
-        for change in (dict(player=2), dict(menus=["Loading Menu"]), dict(line=dict(online=True))):
+        for change in (dict(player_id=2), dict(player_id=False), dict(player=None), dict(player=0),
+                       dict(menus=["Loading Menu"]), dict(line=dict(online=True))):
             self.assertFalse(visit_exit.departed(self.solo | change, self.ready, menu=False))
 
     def test_a_missing_view_before_the_private_load_cannot_finish_the_return(self):

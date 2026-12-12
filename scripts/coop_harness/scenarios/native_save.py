@@ -8,6 +8,7 @@ from pathlib import PureWindowsPath
 
 from . import arrival, population
 from ..common import ROOT
+from ..game import playing_as
 from ..utilities import log
 
 
@@ -20,8 +21,7 @@ def shared_world(status, previous=0):
     for number, who in enumerate(PLAYERS, 1):
         game = status.get(who) or {}
         session = game.get("session", {})
-        if (game.get("player") != number or not game.get("line", {}).get("online")
-                or session.get("state") != "ready" or not session.get("world_ready")
+        if (not playing_as(game, guest=who == "guest") or game["player_id"] != number
                 or not session.get("world") or session["world"] == previous
                 or (who == "guest" and session.get("transfer") is not True)):
             return None

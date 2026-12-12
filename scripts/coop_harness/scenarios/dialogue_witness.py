@@ -18,7 +18,7 @@ def run(ctx):
     """Use the host's manager and the guest's movie as independent evidence of the same live conversation."""
     population.fresh(ctx, "Riverwood")
     pickup.connect(ctx)
-    visitor = ctx.player_command("guest", {"cmd": "status"})["player"]
+    visitor = ctx.player_command("guest", {"cmd": "status"})["player_id"]
     base = int(LYDIA, 16)
     ctx.console_on("host", f"player.placeatme {base:X} 1")
 

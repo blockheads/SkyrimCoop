@@ -400,14 +400,17 @@ class ActorsActions:
             _game = ctx.game(name)
             games[name or "host"] = _game.read_status() or {}
         host, client = games["host"], games["client"]
-        if any(type(game.get("player")) is int for game in games.values()):
-            lines = []
+        lines = []
+        if any("player_id" in game for game in games.values()):
             for who, game in (("host", host), ("guest", client)):
                 session, line = game.get("session", {}), game.get("line", {})
                 lines.append(f"{who}: {session.get('state', 'unavailable')} port={session.get('port')} "
-                             f"world_ready={session.get('world_ready')} player={game.get('player')} "
+                             f"world_ready={session.get('world_ready')} player_id={game.get('player_id')} "
                              f"online={line.get('online')} sent={line.get('sent')} received={line.get('received')} "
                              f"{session.get('error', '')}".rstrip())
+        host_player = host["player"] if isinstance(host.get("player"), dict) else {}
+        client_player = client["player"] if isinstance(client.get("player"), dict) else {}
+        if not host_player and not client_player:
             return "\n".join(lines)
         rows = []
 
@@ -424,8 +427,6 @@ class ActorsActions:
                 parts.append("casting")
             return " ".join(parts)
 
-        host_player = host.get("player") or {}
-        client_player = client.get("player") or {}
         host_on_client = (client.get("actors") or {}).get(str(ctx.other_player(client.get("actors") or {})))
         client_on_host = (host.get("actors") or {}).get(str(ctx.other_player(host.get("actors") or {})))
         rows.append(("host's character", describe(host_player), describe(host_on_client)))
@@ -444,7 +445,7 @@ class ActorsActions:
             rows.append((label, describe(owned), (describe(copy) + wrong if copy else "MISSING") + gap))
         for session_id, copy in copies.items():
             rows.append((f"NPC server {session_id}", "GONE on host", describe(copy)))
-        lines = [f"{'':20s} {'HOST game':24s} {'CLIENT game':24s}"]
+        lines.append(f"{'':20s} {'HOST game':24s} {'CLIENT game':24s}")
         lines += [f"{who:20s} {h:24s} {c:24s}" for who, h, c in rows]
         return "\n".join(lines)
 

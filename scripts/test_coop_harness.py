@@ -1014,7 +1014,7 @@ class NpcCopies(unittest.TestCase):
             state = "disconnected" if (who, "disconnect") in calls else "ready" if ("join",) in calls else "idle"
             number = 1 if who == "host" else 2
             return dict(session=dict(state=state, world_ready=True), boot=dict(command=f"coc {cell}"),
-                        player=number if state == "ready" else 0, heartbeat_ms=now,
+                        player_id=number if state == "ready" else 0, player=dict(has_3d=True), heartbeat_ms=now,
                         line=dict(online=state == "ready", sent=400 + 2 * now))
 
         def wait_for(label, check, timeout, **kw):
@@ -1079,11 +1079,12 @@ class PlacedPickup(unittest.TestCase):
         self.ctx.check_for_crash = Mock()
 
     @staticmethod
-    def status(player=0, request=""):
-        return dict(ok=True, pid=40 + player, player=player, copy_waits={"timeouts": 0},
-                    session=dict(state="ready" if player else "idle", request=request, world_ready=True,
-                                 port=4141 if player else 0),
-                    line=dict(online=bool(player), sent=260, received=190))
+    def status(player_id=0, request=""):
+        return dict(ok=True, pid=40 + player_id, player_id=player_id, copy_waits={"timeouts": 0},
+                    player=dict(has_3d=True, position=[0, 10, 20], health=90),
+                    session=dict(state="ready" if player_id else "idle", request=request, world_ready=True,
+                                 port=4141 if player_id else 0),
+                    line=dict(online=bool(player_id), sent=260, received=190))
 
     def scenario(self, *args):
         argv = ["coop_test.py", "scenario", "placed-pickup", "--object", "0000ABCD", "--quantity", "20", *args]
@@ -1134,6 +1135,19 @@ class PlacedPickup(unittest.TestCase):
         self.scenario("--taker", "host")
         self.assertEqual(host.rpc.call_args_list[3].args[0], {"cmd": "activate", "object": 0xABCD})
         self.assertFalse(any((game.control / "session.txt").exists() for game in self.ctx.games))
+
+    def test_both_loaded_games_need_an_actor_and_their_own_session_id_before_connecting(self):
+        legacy = self.status()
+        del legacy["player_id"]
+        for bad in (legacy, dict(legacy, player=0), dict(self.status(), player_id=False),
+                    dict(self.status(), player_id=2), dict(self.status(), player=None),
+                    dict(self.status(), player=dict(has_3d=False)), dict(self.status(2), player_id=1)):
+            with self.subTest(status=bad), self.assertRaises(TestFailure):
+                self.ctx.host.rpc.side_effect = [self.status(1)]
+                self.ctx.guest.rpc.side_effect = [bad]
+                pickup.connect(self.ctx)
+        for game in self.ctx.games:
+            self.assertFalse((game.control / "session.txt").exists())
 
     def test_invalid_reference_or_mismatched_sessions_never_activate(self):
         for value in ("0", "FF000001", "100000000"):
@@ -1187,7 +1201,11 @@ class PlacedPickup(unittest.TestCase):
             ctx.command_duo(args)
             self.assertEqual([call.args[0] for call in ctx.start_launch.call_args_list], [args, args])
             ctx.start_session.assert_not_called()
-        self.assertIn("guest: ready port=4141", ctx.status_table())
+        table = ctx.status_table()
+        self.assertIn("guest: ready port=4141", table)
+        self.assertIn("player_id=2", table)
+        self.assertIn("host's character", table)
+        self.assertRegex(table, r"host's character\s+hp\s+90")
         self.assertNotIn("placed-pickup", ctx.scenario_names([], None))
         self.assertNotIn("placed-pickup", ctx.scenario_names([], "inventory"))
 

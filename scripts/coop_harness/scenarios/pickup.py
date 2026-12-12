@@ -1,4 +1,5 @@
 """One placed reference in two independently loaded games."""
+from ..game import player_loaded, playing_as
 from ..utilities import log
 
 
@@ -9,12 +10,16 @@ def connect(ctx):
     games = {who: ctx.game(who).read_status() or {} for who in PLAYERS}
     for who, status in games.items():
         session = status.get("session", {})
-        if session.get("world_ready") is not True or type(status.get("player")) is not int:
+        if not player_loaded(status):
             raise ctx.failure(f"[{who}] load both local games first (duo --load-only --keep-running)")
         if session.get("state") not in ("idle", "disconnected", "failed", "ready"):
             raise ctx.failure(f"[{who}] session already in progress: {session}")
         ready = session["state"] == "ready"
-        if status.get("line", {}).get("online") is not ready:
+        if ready:
+            consistent = playing_as(status, guest=who == "guest")
+        else:
+            consistent = status["player_id"] == 0 and status.get("line", {}).get("online") is False
+        if not consistent:
             raise ctx.failure(f"[{who}] inconsistent session and connection: {status}")
 
     # A running pair can take another fresh reference. Never replace an existing session.
@@ -32,12 +37,10 @@ def connect(ctx):
     for who in PLAYERS:
         status = ctx.game(who).read_status() or {}
         session, line = status.get("session", {}), status.get("line", {})
-        player = status.get("player")
-        assigned = type(player) is int and (player == 1 if who == "host" else player > 1)
-        if (session.get("state") != "ready" or session.get("port") != port or session.get("world_ready") is not True
-                or line.get("online") is not True or not assigned):
+        if session.get("port") != port or not playing_as(status, guest=who == "guest"):
             raise ctx.failure(f"[{who}] expected a live local session on port {port}, got {status}")
-        log(f"[{who}] player {player} on port {port}, sent {line.get('sent')}, received {line.get('received')}")
+        log(f"[{who}] player {status['player_id']} on port {port}, "
+            f"sent {line.get('sent')}, received {line.get('received')}")
 
 
 def readable(row):

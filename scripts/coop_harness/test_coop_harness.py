@@ -36,11 +36,15 @@ class NativeSave(unittest.TestCase):
 
     def test_old_world_split_party_and_unfinished_guest_do_not_count_as_a_reload(self):
         session = dict(world=82, world_ready=True, state="ready", transfer=True)
-        host = dict(player=1, session=dict(session, transfer=False), line=dict(online=True))
-        guest = dict(host, player=2, session=session)
+        host = dict(player_id=1, player=dict(has_3d=True), session=dict(session, transfer=False), line=dict(online=True))
+        guest = dict(host, player_id=2, session=session)
         seen = dict(host=host, guest=guest)
         self.assertEqual(native_save.shared_world(seen, 81), 82)
         self.assertIsNone(native_save.shared_world(seen, 82))
+        for bad in (dict(guest, player_id=3), dict(guest, player=2), dict(guest, player=None),
+                    dict(guest, line=dict(online=False))):
+            self.assertIsNone(native_save.shared_world(dict(host=host, guest=bad), 81))
+        self.assertIsNone(native_save.shared_world(dict(host=dict(host, player_id=True), guest=guest), 81))
         for change in (dict(world=81), dict(transfer=False), dict(world_ready=False), dict(state="disconnected")):
             seen["guest"] = dict(guest, session=session | change)
             self.assertIsNone(native_save.shared_world(seen, 81))

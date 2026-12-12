@@ -32,6 +32,27 @@ SCHEDULABLE = frozenset({"input", "key", "mouse", "char"})
 _RPC_LOCKS, _RPC_LOCKS_GUARD = {}, threading.Lock()
 
 
+def player_loaded(status):
+    """A loaded solo game has the actor too. Its session ID is zero."""
+    player = status.get("player")
+    seat = status.get("player_id")
+    return (status.get("session", {}).get("world_ready") is True and type(seat) is int and seat >= 0
+            and isinstance(player, dict) and player.get("has_3d") is True)
+
+
+def playing_as(status, *, guest):
+    return (player_loaded(status) and status["session"].get("state") == "ready"
+            and status.get("line", {}).get("online") is True
+            and (status["player_id"] > 1 if guest else status["player_id"] == 1))
+
+
+def main_menu_ready(status):
+    menus = status.get("menus")
+    return (isinstance(menus, list) and "Main Menu" in menus and "Loading Menu" not in menus
+            and status.get("session", {}).get("world_ready") is False and status.get("player") is None
+            and type(status.get("player_id")) is int and status["player_id"] == 0)
+
+
 def _rpc_lock(connections):
     """One request at a time on a connection: together's lanes may share a game."""
     with _RPC_LOCKS_GUARD:

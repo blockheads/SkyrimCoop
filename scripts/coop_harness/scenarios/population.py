@@ -4,6 +4,7 @@ from time import monotonic
 
 from . import pickup
 from ..common import CREATED_ID, INN
+from ..game import player_loaded
 from ..utilities import log
 
 ORGNAR = 0x13486
@@ -139,7 +140,7 @@ def observe(ctx, label, check, *, after=0, timeout=10):
 def fresh(ctx, cell):
     for who in pickup.PLAYERS:
         status = ctx.player_command(who, {"cmd": "status"})
-        if (status["session"]["state"] != "idle" or not status["session"]["world_ready"]
+        if (not player_loaded(status) or status["player_id"] != 0 or status["session"]["state"] != "idle"
                 or status["boot"]["command"].lower() != f"coc {cell}".lower()):
             raise ctx.failure(f"[{who}] start fresh games with duo --load-only --keep-running --cell {cell}")
 
@@ -187,7 +188,7 @@ def intervals(ctx, originals, start, check):
     traffic = {who: ctx.player_command(who, {"cmd": "status"}) for who in pickup.PLAYERS}
     for seconds in (5, 10, 15):
         def ready(host, guest, seconds=seconds):
-            return (player_ready(host, traffic["guest"]["player"]) and player_ready(guest, traffic["host"]["player"])
+            return (player_ready(host, traffic["guest"]["player_id"]) and player_ready(guest, traffic["host"]["player_id"])
                     and check(host, guest, seconds))
 
         end = observe(ctx, f"{seconds}s with both player copies and the NPCs ready", ready, after=monotonic() + 5)
@@ -282,8 +283,8 @@ def run(ctx):
             lambda h, g: restored(g, original, guest_only, copies["guest"]))
     verify_retirement(ctx, copies)
     status = ctx.player_command("guest", {"cmd": "status"})
-    if (status["session"]["state"] != "disconnected" or status["line"]["online"]
-            or status["player"] or not status["session"]["world_ready"]):
+    if (not player_loaded(status) or status["player_id"] != 0 or status["line"]["online"] is not False
+            or status["session"]["state"] != "disconnected"):
         raise ctx.failure(f"[guest] expected a disconnected game still in the inn, got {status}")
 
 

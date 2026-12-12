@@ -89,7 +89,7 @@ def arrivals(ctx):
     population.fresh(ctx, HOME_CELL)
     pickup.connect(ctx)
     read(ctx, arm=True)
-    guest_id = ctx.player_command("guest", {"cmd": "status"})["player"]
+    guest_id = ctx.player_command("guest", {"cmd": "status"})["player_id"]
 
     def single(host, guest):
         # Match the party's real destination, not any earlier event emitted in transit.

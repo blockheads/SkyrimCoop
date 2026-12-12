@@ -35,7 +35,7 @@ def resting(rows, flight, high):
 def run(ctx):
     """Use fresh RiverwoodSleepingGiantInn games. Hold E through the lift, then release it once."""
     pickup.connect(ctx)
-    player = ctx.game("guest").read_status()["player"]
+    player = ctx.game("guest").read_status()["player_id"]
     rows = {}
 
     def read():

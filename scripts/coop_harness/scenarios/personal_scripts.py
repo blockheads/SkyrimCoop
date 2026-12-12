@@ -31,7 +31,7 @@ def run(ctx):
         visit_exit.wait_status(ctx, "host", "hosting", lambda s: visit_exit.playing(s, host, guest=False))
         status = visit_exit.wait_status(ctx, "guest", "visiting",
                                         lambda s: visit_exit.playing(s, admission, guest=True))
-        return admission, status["player"]
+        return admission, status["player_id"]
 
     def copy_has_race(seat, race):
         actors = ctx.player_command("host", {"cmd": "population"})["actors"]
