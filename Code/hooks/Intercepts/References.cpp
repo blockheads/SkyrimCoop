@@ -5,7 +5,9 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Objects.h>
-#include <ScopedSet.h>
+#include <RuntimeVersion.h>
+#include <VersionDb.h>
+#include <intrin.h>
 
 namespace Hooks
 {
@@ -100,16 +102,7 @@ struct SetAngle : Detour<19786>
     }
 };
 
-thread_local bool s_explosion{};
-
-struct Explosion : Detour<43830>
-{
-    static void Hook(void* apExplosion)
-    {
-        const ScopedSet scope(s_explosion, true);
-        Real(apExplosion);
-    }
-};
+const void* s_explosionReturn{};
 
 struct Created : Detour<13723>
 {
@@ -117,13 +110,10 @@ struct Created : Detour<13723>
                           TESObjectCELL* apCell, TESWorldSpace* apWorld, Actor* apActor, uintptr_t a9, uintptr_t a10,
                           char aPersist, char a12)
     {
-        // A second placement inside 13723 has its own caller.
-        const bool explosion = s_explosion;
-        const ScopedSet scope(s_explosion, false);
         auto& result =
             Real(apData, aHandle, apBase, apPoint, apAngle, apCell, apWorld, apActor, a9, a10, aPersist, a12);
         if (s_refs.created)
-            s_refs.created(result, explosion);
+            s_refs.created(result, _ReturnAddress() == s_explosionReturn);
         return result;
     }
 };
@@ -141,7 +131,12 @@ Initializer s_referenceHooks([] {
     Install<Axis<22053>>();
     Install<Axis<22054>>();
     Install<SetAngle>();
-    Install<Explosion>();
+    if constexpr (SkyrimRuntime::ExplosionPlacementReturn != 0)
+    {
+        const VersionDbPtr<uint8_t> explosion(43830);
+        if (const auto* start = explosion.Get())
+            s_explosionReturn = start + SkyrimRuntime::ExplosionPlacementReturn;
+    }
     Install<Created>();
 });
 } // namespace

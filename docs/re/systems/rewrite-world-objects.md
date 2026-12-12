@@ -42,8 +42,8 @@ and HostEngine.cpp omitted its creation. A script could independently place a ha
 through [PlaceAtMe](../journal/1.7.104/agent-piece-7.tsv) (56203, 0x140A46DE0).
 
 The active projectile path replays a launch on the other games. Each game runs its own
-explosion. References.cpp reports whether 13723 ran inside 43830 on this thread. A
-nested 13723 starts with its own cause. The callback checks the active world and the
+explosion. References.cpp reports the exact 13723 caller. A nested call has a different
+return address. The callback checks the active world and the
 save/load guard, pins the returned handle through 17201 and posts only a form, handle
 and cause. HostObjects rechecks the allocation between frames. It remembers the handle
 of an ordinary blast child so a later model load cannot introduce it as a saved object.
@@ -58,12 +58,14 @@ GameTests "[traps][magic][objects]" covers a fire rune from either player and an
 independent placement of the same base. The object cases cover ordinary blast children,
 form reuse and expiry before join.
 
-**Native checks outstanding.** The generated 1.7.104 table locates 43830 at
-0x1407E45B0. The traps journal describes 0x1407E4600. Confirm the path between them
-and the call to 13723 before relying on the scope. It cannot identify a placement
-dispatched to a later task after 43830 returns. Check the output handle on that path
-and count PHZD references on both games for one rune and the WarehouseTraps fire plate.
-The fake exercises the reported cause and the resulting placements.
+The [1.7.104 disassembly](../journal/1.7.104/rewrite-handlers.tsv) confirms the earlier
+0x1407E4600 observation lies inside 43830 (0x1407E45B0). After the load guard and the null
+base check, 0x1407E46B4 calls 13723 directly. The return at 0x1407E46B9 is 43830+0x109.
+Skyrim reads the returned handle through RAX, stores it at +0x100 and resolves it at
+0x1407E46D4. This call needs no second interception or thread-local scope.
+
+**Live check outstanding.** Count PHZD references on both games for one rune and the
+WarehouseTraps fire plate. The fake exercises the reported cause and the resulting placements.
 
 ## What comes from the transferred save
 

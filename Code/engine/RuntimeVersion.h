@@ -69,6 +69,9 @@ inline constexpr ptrdiff_t PickActivateCall = Version == std::array{1, 7, 104, 0
 
 // InitNonNPCAnimation (19757) poses the saved door or lid by calling SetOpenState (14287).
 inline constexpr ptrdiff_t LoadOpenReturn = Version == std::array{1, 7, 104, 0} ? 0xDF : 0;
+// Explosion (43830) places its child through CreateReferenceAtLocation (13723).
+inline constexpr ptrdiff_t ExplosionPlacementReturn = Version == std::array{1, 7, 104, 0} ? 0x109 : 0;
+
 // Return from PayFine (40659) calling PayGoldToContainer (37511).
 inline constexpr ptrdiff_t FinePaymentReturn = Version == std::array{1, 7, 104, 0} ? 0x130 : 0;
 

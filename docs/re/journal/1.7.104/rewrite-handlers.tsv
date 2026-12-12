@@ -141,3 +141,5 @@ time	op	id	rva	item
 2026-12-12T19:07:33Z	read	36643	0x65e610	{"name":"DrawWorld_BuildSceneLists reads camera rooms and scene graph"}
 2026-12-12T19:07:33Z	read	76144	0xfdadb0	{"name":"Compare graph pointer and visibility generation"}
 2026-12-12T19:07:33Z	read	76120	0xfd9760	{"name":"Assign graph and release retained root"}
+2026-12-12T21:21:55Z	read	43830	0x7e45b0	{"name":"Explosion::Func162_43830"}
+2026-12-12T21:21:55Z	comment		0x7e46b9	{"addr":"0x1407e46b9","comment":"Only 43830+0x109 returns here from 13723. Store *rax at Explosion+0x100 and resolve it at 0x1407E46D4. Other 13723 callers create independent references."}
