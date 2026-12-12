@@ -5,8 +5,20 @@
 
 namespace Coop
 {
-struct FakeInventory final : InventoryPort, GripPort, AliasPort
+struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
 {
+    DropPort* Drops() override
+    {
+        return this;
+    }
+    std::map<NativeDrop, GroundStack> loose;
+    std::map<SubjectId, NativeDrop> twins;
+    bool attached{true}, cannotMake{};
+    int created{}, releasedDrops{};
+    std::optional<GroundStack> InspectDrop(NativeDrop aRef) override;
+    DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) override;
+    bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) override;
+
     bool grips{true}, aliases{true}, telekinesis{};
     GripPort* Grips() override
     {

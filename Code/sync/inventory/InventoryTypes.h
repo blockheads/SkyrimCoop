@@ -11,6 +11,32 @@ enum class BagSource : uint8_t
     HostImage
 };
 
+// Both values are local to a native world. Neither crosses the wire.
+struct NativeDrop
+{
+    uint32_t form{}, handle{};
+    auto operator<=>(const NativeDrop&) const = default;
+};
+
+struct GroundStack
+{
+    Quantity stack;
+    DropSite site;
+};
+
+enum class DropState : uint8_t
+{
+    Bound,
+    Unloaded,
+    Failed
+};
+
+struct DropRead
+{
+    DropState state{DropState::Failed};
+    uint32_t form{};
+};
+
 struct Tuition
 {
     ActorLife trainer;

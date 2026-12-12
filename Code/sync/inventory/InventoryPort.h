@@ -26,9 +26,23 @@ struct GripPort
     virtual void ReleaseGrip(NativeGrip aGrip) = 0;
 };
 
+struct DropPort
+{
+    virtual ~DropPort() = default;
+    virtual std::optional<GroundStack> InspectDrop(NativeDrop aRef) = 0;
+    // Reuse the original or the loaded image. Only a third game needs to make a new reference.
+    virtual DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) = 0;
+    // An unshared original stays local unless its debit lost a race. Then withdraw that exact stack.
+    virtual bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) = 0;
+};
+
 struct InventoryPort
 {
     virtual ~InventoryPort() = default;
+    virtual DropPort* Drops()
+    {
+        return nullptr;
+    }
     virtual AliasPort* Aliases()
     {
         return nullptr;
@@ -46,7 +60,7 @@ struct InventoryPort
     virtual void RemoveFromWorld(SubjectId aObject) = 0;
     virtual std::optional<int32_t> CountStack(const StackKey& aItem) = 0;
     // Every stack of this base, including changed ownership and worn flags. An unavailable read is not an empty bag.
-    // An empty base requests the whole bag once at admission.
+    // An empty base requests a whole bag at admission or menu close.
     virtual std::optional<Bag> ReadStacks(ItemId aBase = {}) = 0;
     // Recheck the live reference, its stack and the bag. True means 40533 was called, even on native refusal.
     virtual bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved) = 0;

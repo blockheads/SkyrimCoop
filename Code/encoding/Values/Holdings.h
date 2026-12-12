@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/StackKey.h>
+#include <array>
 #include <cmath>
 #include <optional>
 
@@ -65,6 +66,38 @@ struct Pose
     }
 };
 
+struct DropSite
+{
+    uint32_t cell{}, world{}; // interior cell or exterior worldspace
+    std::array<float, 3> position{}, rotation{};
+    [[nodiscard]] bool WellFormed() const
+    {
+        const auto finite = [](float aValue) { return std::isfinite(aValue) && std::abs(aValue) <= 1.0e7f; };
+        return (cell != 0) != (world != 0) && cell < 0xff000000 && world < 0xff000000 &&
+               std::ranges::all_of(position, finite) && std::ranges::all_of(rotation, finite);
+    }
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(cell, world, position, rotation);
+    }
+    bool operator==(const DropSite&) const = default;
+};
+
+struct DropOrigin
+{
+    DropSite site;
+    // Only the first receipt matches the player's local drop. A save identifies the reference
+    // already in that exact image, never a handle or a form to look up in another game.
+    PlayerId player{};
+    uint64_t change{};
+    uint32_t image{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(site, player, change, image);
+    }
+    bool operator==(const DropOrigin&) const = default;
+};
+
 struct LooseItem
 {
     SubjectId object{};
@@ -73,9 +106,10 @@ struct LooseItem
     std::optional<Grip> grip;
     Pose pose{};
     int32_t count{1};
+    std::optional<DropOrigin> drop;
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, item, present, grip, pose, count);
+        a(object, item, present, grip, pose, count, drop);
     }
     bool operator==(const LooseItem&) const = default;
 };
@@ -157,9 +191,10 @@ struct Unavailable
     Reason reason{};
     uint64_t press{};
     std::optional<RollCorrection> roll;
+    uint64_t refusedDrop{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, reason, press, roll);
+        a(object, reason, press, roll, refusedDrop);
     }
     bool operator==(const Unavailable&) const = default;
 };
@@ -181,9 +216,10 @@ struct Report
     uint64_t change{};
     Amount amount{};
     std::optional<ActorLife> trainer;
+    std::optional<DropSite> drop;
     template <class T> void Fields(T& a) noexcept
     {
-        a(actor, change, amount, trainer);
+        a(actor, change, amount, trainer, drop);
     }
     bool operator==(const Report&) const = default;
 };

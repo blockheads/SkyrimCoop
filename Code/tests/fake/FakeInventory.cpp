@@ -1,7 +1,52 @@
+#include <algorithm>
 #include <fake/FakeInventory.h>
 #include <utility>
 namespace Coop
 {
+std::optional<GroundStack> FakeInventory::InspectDrop(NativeDrop aRef)
+{
+    if (loose.contains(aRef))
+        return loose.at(aRef);
+    return {};
+}
+
+DropRead FakeInventory::PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal)
+{
+    const Quantity stack{aItem.item, aItem.count};
+    const auto& origin = *aItem.drop;
+    if (origin.image)
+    {
+        const auto found = std::ranges::find_if(loose, [&](const auto& aRow) { return aRow.first.form == origin.image; });
+        if (found == loose.end())
+            return {};
+        aOriginal = found->first;
+    }
+    if (!aOriginal)
+    {
+        if (cannotMake)
+            return {};
+        if (!attached)
+            return {DropState::Unloaded};
+        const auto n = static_cast<uint32_t>(++created);
+        aOriginal = NativeDrop{0xff003000 + n, 12 + n};
+        loose[*aOriginal] = {stack, origin.site};
+    }
+    if (!loose.contains(*aOriginal) || loose.at(*aOriginal).stack != stack)
+        return {};
+    twins[aItem.object] = *aOriginal;
+    objects[aItem.object] = true;
+    stacks[aItem.object] = stack;
+    return {DropState::Bound, aOriginal->form};
+}
+
+bool FakeInventory::ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw)
+{
+    if (apWithdraw && loose.contains(aRef) && loose.at(aRef).stack == *apWithdraw)
+        loose.erase(aRef);
+    ++releasedDrops;
+    return true;
+}
+
 std::optional<LooseItem> FakeInventory::InspectLoose(SubjectId aObject)
 {
     ++inspections;
@@ -72,6 +117,8 @@ void FakeInventory::RemoveFromWorld(SubjectId aObject)
 {
     ++deletes;
     ++removals;
+    if (twins.contains(aObject))
+        loose.erase(twins.at(aObject));
     objects.at(aObject) = false;
     if (reenter)
         reenter();
@@ -109,6 +156,8 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
     pickups.push_back(aStack);
     bag[aStack.item] += aStack.count;
     ++writes;
+    if (twins.contains(aObject))
+        loose.erase(twins.at(aObject));
     objects.at(aObject) = false;
     ++removals;
     if (reenter)
