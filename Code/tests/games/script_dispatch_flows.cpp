@@ -404,6 +404,8 @@ TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collecti
     read.kind = {"ObjectReference", "RemoveItem"};
     const auto take = vm->Native(11, lever).Plan(read);
     REQUIRE(take.debit);
+    REQUIRE(take.nextSeller == PlayerId{});
+    vm->RememberSeller(11, *take.nextSeller);
     vm->Queue(5, DelayedScript{11, take.cause, take.debit, read.watch});
     Frames();
     const auto job = vm->Run(5, 11);
@@ -413,6 +415,19 @@ TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collecti
     CHECK(homeBag.bag[stack] == 2);
     CHECK(awayBag.bag[stack] == 1);
     CHECK(home.heard == std::vector<FakeScripts::Change>{{ben, plant, 6}, {ben, plant, -5}});
+
+    NativeCall reward{{"ObjectReference", "AddItem"}, 0x14, 15};
+    reward.origin = RewardSource{.self = 0x14};
+    const auto paid = vm->Native(11, lever).Plan(reward);
+    REQUIRE(paid.items);
+    vm->Queue(6, DelayedScript{11, paid.cause, false, {}, false, paid.items});
+    const auto gift = vm->Run(6, 11);
+    REQUIRE(gift);
+    vm->CompleteItem(*gift, {kGold, 7, {}, copy});
+    Frames();
+    CHECK(homeBag.bag.at(goldStack) == 8);
+    CHECK(awayBag.bag.at(goldStack) == 12);
+    CHECK(thirdBag.bag.at(goldStack) == 12);
 }
 
 // The sword box in RebelsCairn01. Only a copy's outfit exists on the host.
@@ -706,4 +721,42 @@ TEST_CASE_METHOD(ScriptGames, "Selling goods reserves one payment on that stack 
     const auto record = host.SavePoint();
     REQUIRE(record);
     CHECK(record->rewards == std::vector{Gift{kGold, 8}});
+}
+
+TEST_CASE_METHOD(ScriptGames, "A placed storage chest can start untouched, return late or never become readable",
+                 "[script-items][req:party/who-the-player-is:R2][req:features/items:E5]")
+{
+    constexpr uint32_t chest = 0x1a001;
+    const auto cause = Pick();
+    vm->Query(1, cause, 12, {});
+    vm->Start(1, 72);
+    QueueItem(42, {{"ObjectReference", "RemoveItem"}, 0x14, 15, chest});
+    RunItem(42, {kGold, 2, homeActors.actors.at(second.actor).key.form, chest});
+    SECTION("the placed chest is first resolved after the script resumes")
+    {
+        Frames();
+        CHECK_FALSE(host.SavePoint());
+        holders.objects[chest].handle = 22;
+        holders.untouched = chest;
+        Frames();
+        CHECK(holders.writes == 1);
+        CHECK(holders.objects.at(chest).items.at(goldStack) == 2);
+        CHECK(awayBag.bag.at(goldStack) == 3);
+        CHECK(holders.exhausted.empty());
+    }
+    SECTION("the list stays borrowed or the placed form never resolves")
+    {
+        holders.reading = GENERATE(true, false);
+        Frames();
+        CHECK_FALSE(host.SavePoint());
+        now += 31000;
+        Frames();
+        CHECK(holders.exhausted.size() == 1);
+        holders.reading = false;
+        holders.objects[chest].handle = 22;
+        Frames();
+        CHECK(holders.writes == 0);
+        CHECK(awayBag.bag.at(goldStack) == 5);
+    }
+    CHECK(host.SavePoint());
 }
