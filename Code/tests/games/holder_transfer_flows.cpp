@@ -374,6 +374,35 @@ TEST_CASE("Looting a created corpse uses its life and each game's own form",
     CHECK(p.one.menus.Hover());
 }
 
+TEST_CASE("Either player empties a dead bandit's two swords for every open reader",
+          "[items-part][container-transfer][req:features/items:R1][req:general/same-on-every-game:R5]")
+{
+    Players p;
+    constexpr uint32_t form = 0xff123456;
+    auto bandit = Dressed(guard);
+    p.host.actors.population = std::vector<NpcObservation>{{form, 91, bandit}};
+    p.Settle();
+    p.host.actors.population->front().actor->state.dead = true;
+    p.host.menus.objects[form] = {91, {}, {{sword, 2}}, true};
+    p.Settle();
+    const auto& corpse = p.one.actors.actors.at(NpcSubject(form));
+    REQUIRE(corpse.state.dead);
+    const HolderMenu replica{corpse.key.form, 92, true};
+    const HolderMenu original{form, 91, true};
+    p.one.menus.objects[replica.form] = {92, {}, {{sword, 3}}, true};
+    p.one.Open(replica);
+    p.host.Open(original);
+    p.Settle();
+    REQUIRE(p.one.menus.objects.at(replica.form).items == Bag{{sword, 2}});
+    const bool local = GENERATE(true, false);
+    auto& looter = local ? p.host : p.one;
+    looter.Move(HolderActions::Take, 2, sword, local ? original : replica);
+    p.Settle();
+    CHECK(looter.items.bag.at(sword) == 2);
+    CHECK(p.host.menus.objects.at(form).items.empty());
+    CHECK(p.one.menus.objects.at(replica.form).items.empty());
+}
+
 TEST_CASE("A departure inside the native removal keeps exactly the observed quantity",
           "[container-transfer][req:general/once:R4]")
 {

@@ -157,7 +157,7 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
         !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
         (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
-        !ValidLook(aReport.body, state.gaze))
+        aReport.hands.voice >= 0xff000000 || !ValidLook(aReport.body, state.gaze))
         return {};
     if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
         std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||

@@ -62,9 +62,10 @@ struct Hands
     bool both{};
     uint32_t leftSpell{};
     uint32_t rightSpell{};
+    uint32_t voice{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(left, right, both, leftSpell, rightSpell);
+        a(left, right, both, leftSpell, rightSpell, voice);
     }
     bool operator==(const Hands&) const = default;
 };

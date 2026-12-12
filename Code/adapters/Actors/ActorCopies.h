@@ -197,6 +197,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         Hands hands;
         uint8_t weaponState{};
         mutable std::vector<Garment> worn; // Last actual readback, including one immediately after an equip.
+        bool waitingForMenu{};
         std::optional<PerkBinding> perks;
         std::vector<Tints::Entry> painted;
     };

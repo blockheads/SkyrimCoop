@@ -13,6 +13,7 @@
 #include <adapters/Actors/FacePaint.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <chrono>
@@ -324,11 +325,14 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         if (lostPaint)
             entry.painted.clear();
         const bool changed = entry.body.pools->exchange(false, std::memory_order_relaxed);
+        const bool resume = entry.waitingForMenu && !ReadingItems();
+        if (resume)
+            entry.waitingForMenu = false;
         const bool finalDeath = entry.awaitingDeath &&
                                 ActorState::LifeStateOf(actor->actorState.flags1) != ActorState::kLifeDying;
         if (finalDeath)
             entry.awaitingDeath = false;
-        if (changed || finalDeath || before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
+        if (resume || changed || finalDeath || before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
             hands != entry.hands || weaponChanged || outfitChanged || lostPaint)
             result.push_back({before, entry.key});
         ++it;

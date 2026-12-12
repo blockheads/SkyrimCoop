@@ -526,3 +526,71 @@ TEST_CASE_METHOD(ActorGames, "A copy repairs health after a value write or model
     }
     CHECK(copy.state.health == owner.state.health);
 }
+
+TEST_CASE_METHOD(ActorGames, "A guard equips after the spawn snapshot and before its copy has a model",
+                 "[items-part][hands][req:general/same-on-every-game:R4]")
+{
+    auto npc = Dressed(guard);
+    npc.hands = {};
+    host.Actors().Report(npc);
+    Settle();
+    auto& shown = away.actors.at(guard.actor);
+    const auto old = shown.key;
+    shown.key.model = 0;
+    guest.Actors().Changed(old, shown.key);
+    npc.hands.right = ItemId{0x12eb7};
+    host.Actors().Report(npc);
+    for (int i = 0; i < 120; ++i)
+        Step();
+    CHECK(shown.hands == Hands{});
+    const auto pending = shown.key;
+    shown.key.model = old.model + 1;
+    guest.Actors().Changed(pending, shown.key);
+    Settle();
+    CHECK(shown.hands == npc.hands);
+    CHECK(guest.Actors().Status()->actors.at(guard.actor).ready);
+}
+
+TEST_CASE_METHOD(ActorGames, "A model rebuild repairs missing process hands and leaves a matching torch and bow alone",
+                 "[items-part][hand-weapon][bow][req:general/arriving-later:R1][req:general/same-on-every-game:R4]")
+{
+    const ItemId sword{0x12eb7}, bow{0x13985}, torch{0x1d4ec};
+    auto owner = Dressed(second);
+    const Hands cases[] = {Hands{{}, sword}, Hands{bow, bow, true}, Hands{torch, bow}};
+    const auto wanted = cases[GENERATE(0, 1, 2)];
+    owner.hands = wanted;
+    guest.Actors().Report(owner);
+    Settle();
+    auto& copy = home.actors.at(second.actor);
+    REQUIRE(copy.hands == wanted);
+    const auto old = copy.key;
+    home.Rebuild(second.actor);
+    if (wanted.both)
+        copy.hands.right = bow;
+    if (wanted.left == torch)
+        copy.hands = wanted;
+    home.calls.clear();
+    host.Actors().Changed(old, copy.key);
+    for (int i = 0; i < 300; ++i)
+        Step();
+    CHECK(copy.inventory == owner.inventory);
+    CHECK(copy.hands == wanted);
+    CHECK(std::ranges::count(home.calls, BuildStep::Hands) == (wanted.left == torch ? 0 : 1));
+}
+
+TEST_CASE_METHOD(ActorGames, "A guest selects, switches and clears a shout without touching either hand",
+                 "[items-part][shout][req:general/same-on-every-game:R4]")
+{
+    auto owner = Dressed(second);
+    for (const auto voice : {0x13e07u, 0x2f7bau, 0u})
+    {
+        owner.hands.voice = voice;
+        guest.Actors().Report(owner);
+        Settle();
+        CHECK(home.actors.at(second.actor).hands == owner.hands);
+    }
+    owner.hands.voice = 0xff000012;
+    guest.Actors().Report(owner);
+    Settle();
+    CHECK(home.actors.at(second.actor).hands.voice == 0);
+}

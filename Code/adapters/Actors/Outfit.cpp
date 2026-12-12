@@ -12,6 +12,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Inventory/Stacks.h>
 #include <algorithm>
 
 namespace Coop::Native
@@ -82,6 +83,41 @@ void TakeOff(Actor& aActor, TESForm& aItem, TESForm* apSlot)
         unequip(manager, &aActor, &aItem, nullptr, 1, apSlot, false, true, false, true, nullptr);
 }
 
+bool MarkedWorn(Actor& aActor, TESForm& aItem, bool aLeft)
+{
+    const auto* changes = aActor.FindContainerChanges();
+    if (changes && changes->entries)
+        for (const auto* row : *changes->entries)
+            if (row && row->form == &aItem && row->dataList)
+                for (auto* list : *row->dataList)
+                    if (list && list->Contains(aLeft ? ExtraDataType::WornLeft : ExtraDataType::Worn))
+                        return true;
+    return false;
+}
+
+bool Voice(const TESForm* apForm)
+{
+    return apForm && !apForm->IsTemporary() && !apForm->IsDeleted() && !apForm->IsStillLoading() &&
+           (apForm->formType == FormType::Shout || apForm->formType == FormType::Spell);
+}
+
+void SelectVoice(Actor& aActor, uint32_t aVoice)
+{
+    auto* manager = EquipManager::Get();
+    auto* before = aActor.equippedShout;
+    if (!manager || (before ? before->formID : 0) == aVoice)
+        return;
+    ENGINE_FUNCTION(equipVoice, 38897);
+    ENGINE_FUNCTION(clearVoice, 38904);
+    if (!aVoice)
+    {
+        if (Voice(before))
+            clearVoice(manager, &aActor, before);
+    }
+    else if (auto* after = TESForm::GetById(aVoice); Voice(after))
+        equipVoice(manager, &aActor, after);
+}
+
 void Spell(Actor& aActor, uint32_t aHand, uint32_t aId, bool aSelected)
 {
     ENGINE_FUNCTION(select, 38896);
@@ -121,6 +157,8 @@ std::vector<Garment> Clothing(const Actor& aActor)
 Hands HeldItems(const Actor& aActor)
 {
     Hands hands;
+    if (Voice(aActor.equippedShout))
+        hands.voice = aActor.equippedShout->formID;
     if (aActor.currentProcess)
         for (uint32_t i = 0; i < 2; ++i)
         {
@@ -214,16 +252,33 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
     auto* actor = ref.Get();
     if (!actor || !actor->currentProcess)
         return;
+    if (ReadingItems())
+    {
+        if (auto* entry = Find(aActor.Key()))
+            entry->waitingForMenu = true;
+        return;
+    }
+    SelectVoice(*actor, aHands.voice);
+    auto* right = Item(aHands.right, true);
+    const bool twoHander = BothSlots(right);
     if (aHands.both)
     {
-        auto* item = Item(aHands.right, true);
-        if (BothSlots(item))
-            PutOn(*actor, *item, static_cast<TESObjectWEAP*>(item)->equipSlot);
+        const auto seen = HeldItems(*actor);
+        if (twoHander && (!seen.both || seen.right != aHands.right) && aHands.left == aHands.right)
+        {
+            // 38894 can ignore an already worn bow even though 24736 restored only the right hand.
+            auto* slot = static_cast<TESObjectWEAP*>(right)->equipSlot;
+            if (MarkedWorn(*actor, *right, false))
+                TakeOff(*actor, *right, slot);
+            PutOn(*actor, *right, slot);
+        }
         return;
     }
     const auto& slots = DefaultObjectManager::Get();
-    for (uint32_t hand = 0; hand < 2; ++hand)
+    for (uint32_t i = 0; i < 2; ++i)
     {
+        // A torch in the left hand must be the last write if the bow briefly fills both.
+        const auto hand = twoHander ? 1 - i : i;
         const auto seen = HeldItems(*actor);
         const auto before = hand ? seen.right : seen.left;
         const auto after = hand ? aHands.right : aHands.left;
@@ -239,8 +294,12 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
         if (newSpell)
             Spell(*actor, hand, newSpell, true);
         else if (auto* item = Item(after, true))
+        {
+            if (item->formType != FormType::Light && MarkedWorn(*actor, *item, !hand))
+                TakeOff(*actor, *item, slot);
             PutOn(*actor, *item, item->formType == FormType::Light ? nullptr : slot,
                   aHands.left == aHands.right ? 2 : 1);
+        }
     }
 }
 
