@@ -114,3 +114,18 @@ TEST_CASE_METHOD(FightGames, "A late target wakes a retained look and a later li
     Frames(12);
     CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
 }
+
+TEST_CASE_METHOD(FightGames, "A speaker looks at the newly registered copy of a created listener",
+                 "[ai][headtrack][req:features/head-tracking:R3]")
+{
+    constexpr uint32_t form = 0xff008100;
+    const ActorLife listener{NpcSubject(form), LifeId{1}};
+    Speaker(*this);
+    home.tracking.sources[kNpc.actor].slots[4] = Gaze{listener};
+    home.actors.population->push_back({form, 88, Dressed({})});
+    Frames(24);
+    const auto& binding = guest.actors.actors.at(listener.actor).key;
+    CHECK(binding.form != form);
+    REQUIRE(guest.tracking.shown.at(kNpc.actor).gaze.target == binding.body);
+    CHECK(binding.body == listener);
+}

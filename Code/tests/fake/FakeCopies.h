@@ -9,6 +9,14 @@ namespace Coop::Tests
 {
 struct FakeCopies final : CopyPort
 {
+    // The engine can report a stored package when its running package is do-nothing.
+    std::map<SubjectId, std::pair<uint32_t, uint32_t>> storedPackage;
+    std::map<SubjectId, uint32_t> localScene;
+    bool CanSavePackage(SubjectId aActor) const
+    {
+        const auto [package, data] = storedPackage.at(aActor);
+        return (package == 0) == (data == 0);
+    }
     struct Base
     {
         Appearance looks;

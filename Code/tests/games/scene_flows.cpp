@@ -29,6 +29,7 @@ struct SceneGames
     Game guest{
         world, ben, ana, second, {.inventory = awayBag, .copies = &replicas, .dialogue = &listener, .scenes = &away}};
     std::shared_ptr<SceneCallbacks> vm = host.ScreenInput();
+    Game* otherGuest{};
 
     SceneGames()
     {
@@ -52,7 +53,9 @@ struct SceneGames
                 host.Bind(ben).Receive(std::move(packet.bytes));
             host.Update();
             for (auto& packet : host.Outgoing())
-                guest.Bind(ana).Receive(std::move(packet.bytes));
+                (otherGuest && packet.destination == cy ? *otherGuest : guest).Bind(ana).Receive(std::move(packet.bytes));
+            if (otherGuest)
+                otherGuest->Update();
             guest.Update();
             host.BetweenFrames();
             guest.BetweenFrames();
@@ -679,4 +682,45 @@ TEST_CASE_METHOD(SceneGames, "A lever stages its guest's bleedout and recovery i
     CHECK(away.played[1].text == stop.text);
     view.party.pop_back();
     CHECK(lever.Part(view, 0x14) == PlayerPart::Ignore);
+}
+
+TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a scene package",
+                 "[cutscene][scene][req:party/who-the-player-is:R6][req:party/the-partys:R10]")
+{
+    // The third player's report goes through that player's own authenticated request route.
+    TalkGame thirdGame{cy, third};
+    otherGuest = &thirdGame.game;
+    REQUIRE(host.Join(cy, {third}));
+    Frames();
+    const auto report = [&](ActorReport actor) {
+        thirdGame.game.Actors().Report(actor);
+        for (auto& packet : thirdGame.game.Outgoing())
+            host.Bind(cy).Receive(std::move(packet.bytes));
+        Frames();
+    };
+    auto held = Dressed(third);
+    held.state.scene = 0x1234;
+    held.state.package = 0x5678;
+    report(held);
+    REQUIRE(guest.Actors().Status()->actors.at(third.actor).record.actor.state.scene == held.state.scene);
+    CHECK_FALSE(away.view.driven);
+    held.body = first;
+    host.Actors().Report(held);
+    Frames();
+    REQUIRE(away.view.driven);
+    REQUIRE_FALSE(away.played.empty());
+    CHECK(away.played.back().form == 0x5678);
+    CHECK_FALSE(home.view.driven);
+    report(Dressed(third));
+    CHECK(away.view.driven);
+    SECTION("The host's scene ends")
+    {
+        host.Actors().Report(Dressed(first));
+        Frames();
+    }
+    SECTION("Disconnect releases the player's scene")
+    {
+        REQUIRE(guest.ReleaseWorld());
+    }
+    CHECK_FALSE(away.view.driven);
 }

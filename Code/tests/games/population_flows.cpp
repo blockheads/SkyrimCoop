@@ -819,3 +819,32 @@ TEST_CASE_METHOD(Inn, "A host disable or deletion hides the placed actor without
     }
     CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
 }
+
+TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without starting a local scene or breaking a save",
+                 "[ai][scene][copies][req:general/same-on-every-game:R1]")
+{
+    constexpr uint32_t scene = 0xc791a, package = 0x10ff42;
+    Scan();
+    auto& sourceState = homeActors.population->front().actor->state;
+    auto& copy = awayActors.actors.at(kInnkeeper);
+    auto& stored = awayActors.storedPackage[kInnkeeper];
+    stored = {package, 0x1234}; // ExtraPackage can outlive the running package.
+    sourceState.scene = scene;
+    sourceState.package = package;
+    Scan();
+    CHECK(copy.state.scene == scene);
+    CHECK(copy.state.package == package);
+    CHECK(awayActors.localScene[kInnkeeper] == 0);
+    sourceState.scene = 0;
+    Scan();
+    CHECK(copy.state.scene == 0);
+    CHECK(copy.state.package == package);
+    CHECK(awayActors.localScene[kInnkeeper] == 0);
+    sourceState.package = 0;
+    Scan();
+    CHECK(copy.state.package == 0);
+    CHECK(stored.first == package);
+    CHECK(stored.second == 0x1234);
+    CHECK(awayActors.CanSavePackage(kInnkeeper));
+    CHECK(guest.Actors().Status()->actors.at(kInnkeeper).ready);
+}

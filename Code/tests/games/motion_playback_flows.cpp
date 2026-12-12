@@ -1,4 +1,5 @@
 #include <fake/PlaybackGames.h>
+#include <fake/FakeWorld.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -235,4 +236,110 @@ TEST_CASE_METHOD(PlaybackGames, "A new driver uses its own clock and rejects lat
     guest.Movement().Sample(world, outOfOrder);
     Frames(4);
     CHECK(host.Movement().Current(guard.actor)->latest == sample);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A seated copy is pickable through its keyframed bodies and stands again",
+                 "[copies][dialogue][ai][req:features/movement:E4][req:features/movement:R2]")
+{
+    auto sample = Start();
+    REQUIRE(away.positions.at(guard.actor).collides);
+    auto working = Dressed(guard);
+    working.state.seated = true;
+    working.state.furniture = {0x71dfc};
+    host.Actors().Report(working);
+    sample.place.collides = false;
+    sample.tick = 950;
+    host.Movement().Change({MotionChange::Rest, sample});
+    Frames(6);
+    REQUIRE_FALSE(away.positions.at(guard.actor).collides);
+    const auto& pose = awayActors.physics.at(guard.actor);
+    CHECK(pose.layer == 33);
+    CHECK_FALSE(pose.graphsStep);
+    CHECK_FALSE(pose.dynamic);
+    CHECK(pose.inWorld);
+    const auto picked = [&] { return away.positions.at(guard.actor).collides || (pose.inWorld && pose.layer == 33); };
+    CHECK(picked());
+    host.Actors().Report(Dressed(guard));
+    sample = guest.Movement().Current(guard.actor)->latest;
+    sample.place.collides = true;
+    sample.tick = 1100;
+    host.Movement().Change({MotionChange::Teleport, sample});
+    Frames(6);
+    CHECK(pose.layer == 0);
+    CHECK_FALSE(pose.inWorld);
+    CHECK(pose.graphsStep);
+    CHECK(away.positions.at(guard.actor).collides);
+    CHECK(picked());
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A seated graph point and a late mill model relay work until the worker stands",
+                 "[ai][copies][animation][req:features/animation:E10][req:features/movement:E4]")
+{
+    constexpr uint32_t mill = 0x71dfc;
+    const bool late = GENERATE(false, true);
+    if (!late)
+        awayActors.furnitureModels[mill] = 10;
+    auto actor = Dressed(guard);
+    actor.state.seated = true;
+    actor.state.furniture = {mill};
+    host.Actors().Report(actor);
+    Frames(5);
+    REQUIRE(guest.Actors().Status()->actors.at(guard.actor).record.actor.state.furniture.form == mill);
+    CHECK(awayActors.linked.contains(guard.actor) == !late);
+    Start();
+    auto point = Loop();
+    point.variables.sit = 3;
+    Point(point);
+    REQUIRE(away.graphs.at(guard.actor).variables.sit == 3);
+    awayActors.furnitureModels[mill] = 11;
+    Frames(3);
+    REQUIRE(awayActors.linked.at(guard.actor).form == mill);
+    CHECK(awayActors.managers.at(guard.actor) == 11);
+    auto event = Event(66);
+    event.variables.sit = 3;
+    home.Emit(source, {point.next, {event, StepAt(975)}});
+    now += 250;
+    Frames(6);
+    CHECK(awayActors.delivered[mill] == std::vector<uint16_t>{66});
+    host.Actors().Report(Dressed(guard));
+    Frames(5);
+    REQUIRE_FALSE(awayActors.linked.contains(guard.actor));
+    point.next.operation += 2;
+    ++point.next.update;
+    home.Emit(source, {point.next, {Event(67), StepAt(1100)}});
+    now += 250;
+    Frames(6);
+    REQUIRE(away.events.size() == 2);
+    CHECK(away.events.back().first == 67);
+    CHECK(awayActors.delivered[mill] == std::vector<uint16_t>{66});
+}
+
+TEST_CASE("A script-placed mill links to its local twin and a reused form cannot inherit that seat",
+          "[ai][animation][objects][req:features/animation:E10][req:general/same-on-every-game:R1]")
+{
+    FakeWorld worldPort, replica;
+    PlaybackGames games(nullptr, nullptr, &worldPort, &replica);
+    constexpr uint32_t mill = 0xff000a51;
+    auto& made = worldPort.Put(mill, ObjectKind::Activator);
+    games.host.Objects().Inputs()->Created(made.address);
+    games.Frames(10);
+    REQUIRE(replica.births.size() == 1);
+    const auto twin = replica.births.front();
+    REQUIRE(twin != mill);
+    games.awayActors.furnitureModels[twin] = 23;
+    auto worker = Dressed({});
+    worker.state.seated = true;
+    worker.state.furniture = {mill};
+    games.homeActors.population = std::vector<NpcObservation>{{0x13486, 71, worker}};
+    games.now += 250;
+    games.Frames(12);
+    constexpr SubjectId id{0x13486};
+    CHECK(games.awayActors.linked.at(id) == replica.At(twin).address);
+    made.address.handle += 1;
+    games.host.Objects().Inputs()->Created(made.address);
+    games.Frames(8);
+    REQUIRE(replica.births.size() == 2);
+    games.awayActors.furnitureModels[replica.births.back()] = 24;
+    games.Frames(6);
+    CHECK_FALSE(games.awayActors.linked.contains(id));
 }

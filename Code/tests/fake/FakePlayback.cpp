@@ -125,6 +125,8 @@ bool FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const Grap
         return false;
     operations.push_back(GraphOperation::Event);
     events.emplace_back(aEvent, aVariables);
+    if (const auto link = copies.linked.find(aActor.body.actor); link != copies.linked.end())
+        copies.delivered[link->second.form].push_back(aEvent);
     graphs.at(aActor.body.actor).variables = aVariables;
     return true;
 }

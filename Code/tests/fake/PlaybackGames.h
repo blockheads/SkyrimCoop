@@ -27,13 +27,14 @@ struct PlaybackGames
     FakePlayback home{homeActors}, away{awayActors};
     Game host, guest;
     uint64_t now{1000};
-    explicit PlaybackGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr)
+    explicit PlaybackGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr,
+                  WorldPort* apWorld = nullptr, WorldPort* apReplica = nullptr)
         : host(
               world, ana, ana, first,
-              {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .dialogue = apHome}),
+              {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .dialogue = apHome, .objects = apWorld}),
           guest(
               world, ben, ana, second,
-              {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .dialogue = apAway})
+              {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .dialogue = apAway, .objects = apReplica})
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));
