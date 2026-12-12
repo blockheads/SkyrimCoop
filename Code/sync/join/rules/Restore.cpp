@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <join/rules/Arrival.h>
+#include <join/rules/Equipment.h>
 #include <join/rules/Restore.h>
 #include <set>
+#include <utility>
 
 namespace Coop
 {
@@ -49,10 +51,18 @@ std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Char
     {
         if (current.id == aLocal.id || !used.insert(current.body.actor).second)
             continue;
-        auto selected = ResolveCharacter(current, apRecords ? SavedCharacter(*apRecords, current.id) : nullptr, story,
-                                         rewards, CharacterSource::Carried);
+        const auto* saved = apRecords ? SavedCharacter(*apRecords, current.id) : nullptr;
+        auto selected = ResolveCharacter(current, saved, story, rewards, CharacterSource::Carried);
         if (!selected)
             continue;
+        if (!saved)
+        {
+            // Once retained, this guest's outfit belongs to the loaded world, even before the first capture.
+            auto bag = ArrivalBag(std::move(selected->bag), aLocal.bag, false);
+            if (!bag)
+                continue;
+            selected->bag = std::move(*bag);
+        }
         selected->body = current.body;
         roster.emplace(player, std::move(*selected));
     }

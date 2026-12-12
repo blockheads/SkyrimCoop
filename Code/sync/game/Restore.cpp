@@ -97,6 +97,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
 
     // Capture the running world once after the load. A failed selection cannot block other guests.
     auto& visits = m_live->host->visits;
+    auto& retained = visits.records.Edit().offline;
     HostOutput out(m_live->session);
     const SaveKey key{World(), out.NewAction()};
     // The last update ran before Skyrim loaded. Start both waits on the first resumed update.
@@ -113,6 +114,8 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
             continue;
         }
         visitor.selected = std::move(returning.mapped());
+        // A carried character and its reward count must survive a save or disconnect before Ready.
+        retained.try_emplace(visitor.selected.id, visitor.selected);
         batch.guests.try_emplace(player);
     }
     if (!batch.guests.empty())
