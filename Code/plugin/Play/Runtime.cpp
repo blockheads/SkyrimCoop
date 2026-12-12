@@ -247,6 +247,8 @@ void ConnectHooks()
                     float aDelta) { return !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta, &Paired); },
          .refuseModel = [](TESObjectREFR* apReference) { return s_actors.RefuseModel(apReference); },
          .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); },
+         .queueDelete = [](const void* apJob, uint32_t aHandle) { s_actors.QueueDelete(apJob, aHandle); },
+         .finishDelete = [](const void* apJob, uint32_t aHandle) { s_actors.FinishDelete(apJob, aHandle); },
          .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_actors.PassThrough(aFirst, aSecond); }});
     Hooks::SetGraphCallbacks(
         {.update = [](BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData,
@@ -304,9 +306,14 @@ Native::ClipStatus PendingClips()
     return s_animation.Clips();
 }
 
+std::size_t PendingDeletions()
+{
+    return s_actors.PendingDeletions();
+}
+
 bool NativeDeletionPending()
 {
-    return s_actors.Deleting();
+    return PendingDeletions() != 0;
 }
 
 namespace

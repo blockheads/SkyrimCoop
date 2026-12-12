@@ -3,6 +3,7 @@
 #include <join/rules/SaveRequests.h>
 #include <memory>
 #include <string>
+#include <string_view>
 
 using namespace Coop;
 
@@ -105,6 +106,8 @@ TEST_CASE("Both roles quiet repeated autosave refusals and still explain manual 
 
 TEST_CASE("Refusals during a write explain the failure even after a quiet autosave", "[save][req:features/session:R3]")
 {
+    const auto cleanup = ExplainRefusal(SaveRequest::Save, SaveFailure::CleaningUp, false);
+    CHECK(cleanup.notice.find("Close menus") != std::string_view::npos);
     for (const auto reason : {SaveFailure::Busy, SaveFailure::NativeFailed, SaveFailure::RecordFailed,
                               SaveFailure::MissingRecord, SaveFailure::CleaningUp})
     {

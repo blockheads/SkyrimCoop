@@ -12,6 +12,7 @@ struct DelayFunctor;
 }
 struct Actor;
 struct BSFixedString;
+struct DeleteFunctor;
 struct ItemFilter;
 struct SetMotionTypeFunctor;
 struct TESObjectREFR;
@@ -22,6 +23,7 @@ ENGINE_SIGNATURE(54945, bool(BSScript::IVirtualMachine*, uint32_t aStack, const 
 ENGINE_SIGNATURE(55744, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::CastFunctor::operator()
 ENGINE_SIGNATURE(56095, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::AddItemFunctor::Func1_56095
 ENGINE_SIGNATURE(56101, BSScript::Variable*(GuestScripts::DelayFunctor*, BSScript::Variable*)); // SkyrimScript::MoveToFunctor::Func1_56101
+ENGINE_SIGNATURE(56116, BSScript::Variable*(DeleteFunctor*, BSScript::Variable*)); // SkyrimScript::DeleteFunctor::operator()
 ENGINE_SIGNATURE(56154, bool(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*)); // ObjectReference.Delete
 ENGINE_SIGNATURE(56166, int32_t(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*, const BSFixedString&)); // ObjectReference.GetAnimationVariableInt
 ENGINE_SIGNATURE(56177, uint32_t(BSScript::IVirtualMachine*, uint32_t aStack, TESObjectREFR*)); // ObjectReference.GetOpenState

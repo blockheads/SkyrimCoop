@@ -63,7 +63,7 @@ SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aTold
     case SaveFailure::NotReady:
         return {false, "The party isn't ready to save. Try again in a moment."};
     case SaveFailure::CleaningUp:
-        return {false, "Skyrim is still removing a co-op character. Try saving again in a moment."};
+        return {false, "Skyrim is still removing a co-op character. Close menus and resume play before saving again."};
     case SaveFailure::Busy:
         return {false, "Another save is in progress. Try again in a moment."};
     case SaveFailure::NativeFailed:

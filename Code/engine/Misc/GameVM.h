@@ -17,6 +17,19 @@ struct LosRegistration
 };
 static_assert(offsetof(LosRegistration, viewer) == 0x10 && offsetof(LosRegistration, lastState) == 0x1C && sizeof(LosRegistration) == 0x20);
 
+// 56154 fills the handle before calling 53955. 56116 passes it by address to lookup.
+struct DeleteFunctor
+{
+    void* vtable;
+    uint32_t refCount;
+    uint32_t stackId;
+    uint32_t handle;
+    uint32_t pad;
+    BSScript::IVirtualMachine* vm;
+};
+static_assert(offsetof(DeleteFunctor, stackId) == 0xC && offsetof(DeleteFunctor, handle) == 0x10);
+static_assert(offsetof(DeleteFunctor, vm) == 0x18 && sizeof(DeleteFunctor) == 0x20);
+
 struct SkyrimVM
 {
     virtual ~SkyrimVM();

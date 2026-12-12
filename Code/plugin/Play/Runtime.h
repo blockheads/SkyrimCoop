@@ -1,5 +1,6 @@
 #pragma once
 #include <adapters/Animation/ClipStatus.h>
+#include <cstddef>
 #include <memory>
 
 namespace Coop
@@ -12,6 +13,7 @@ namespace Runtime
 void ConnectHooks();
 void PreparingLoad();
 void Stop();
+[[nodiscard]] std::size_t PendingDeletions();
 [[nodiscard]] bool NativeDeletionPending();
 [[nodiscard]] bool FinishNativeJobs();
 [[nodiscard]] bool Ready();

@@ -2,11 +2,17 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
+#include <Functions/Misc.h>
+#include <Functions/Papyrus.h>
 #include <Functions/References.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Actors.h>
+#include <Misc/GameVM.h>
 #include <QueuedReference.h>
+#include <RuntimeVersion.h>
+#include <VersionDb.h>
+#include <intrin.h>
 
 namespace Hooks
 {
@@ -124,7 +130,47 @@ template <uint32_t Id> struct CompleteModel : Detour<Id>
     }
 };
 
+const void* s_deleteReturn{};
+
+struct QueuePostRender : Detour<53955>
+{
+    static constexpr bool kRecorded = false;
+    static bool Hook(void* apVM, GuestScripts::DelayFunctor** appJob)
+    {
+        // Only this caller passes a DeleteFunctor. It can run as soon as Real publishes it.
+        if (s_callbacks.queueDelete && _ReturnAddress() == s_deleteReturn && appJob && *appJob)
+        {
+            const auto* job = reinterpret_cast<const DeleteFunctor*>(*appJob);
+            s_callbacks.queueDelete(job, job->handle);
+        }
+        return Real(apVM, appJob);
+    }
+};
+
+struct RunDelete : Detour<56116>
+{
+    static BSScript::Variable* Hook(DeleteFunctor* apJob, BSScript::Variable* apResult)
+    {
+        const auto handle = apJob->handle;
+        auto* result = Real(apJob, apResult);
+        if (s_callbacks.finishDelete)
+            s_callbacks.finishDelete(apJob, handle);
+        return result;
+    }
+};
+
 Initializer s_actors([] {
+    if constexpr (SkyrimRuntime::DeleteQueueReturn != 0)
+    {
+        const VersionDbPtr<uint8_t> remove(56154);
+        if (const auto* start = remove.Get())
+        {
+            s_deleteReturn = start + SkyrimRuntime::DeleteQueueReturn;
+            Install<QueuePostRender>();
+            Install<RunDelete>();
+            LockOrder::IgnoreFrames(EntryOf<RunDelete>());
+        }
+    }
     Install<LoadModel>();
     Install<CompleteModel<13022>>();
     Install<CompleteModel<13023>>();

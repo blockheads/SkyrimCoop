@@ -32,6 +32,9 @@ inline constexpr size_t LockpickShift = 0x14;
 // Return from ConsoleFunc::SaveGame's call to 35727. Zero leaves all device 2 saves synchronous.
 inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 0} ? 0xC9 : 0;
 
+// Return from ObjectReference.Delete (56154) calling QueuePostRenderCall (53955).
+inline constexpr ptrdiff_t DeleteQueueReturn = Version == std::array{1, 7, 104, 0} ? 0x129 : 0;
+
 // Presentation patch sites, Steam 1.7.104. Recheck these when targeting another runtime.
 inline constexpr size_t RendererWindowStyle = 0x175; // Renderer::Init (77226)
 inline constexpr size_t KeyboardCooperativeFlags = 0x57; // keyboard initialization (68781)

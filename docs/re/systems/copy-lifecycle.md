@@ -40,7 +40,7 @@ still resolved at frame 484. Direct SetDelete alone passed the next quick leave
 bridge called. The port calls its typed address with the live VM and stack 0. This works without
 intercepting VM native registration. It marks deletion through the same 37564 at `+0xa453a2`,
 then drops the model via 12358 or task 24 (36943). It sets temporary-reference flags through
-14664. Unless persistent it queues a DeleteFunctor at `+0xa45489` for after rendering. Its
+14664. Unless persistent it queues a DeleteFunctor at `+0xa45484` for after rendering. Its
 56116 resolves the handle again and calls 36459 if the reference still exists and is not persistent.
 This handles an already disabled actor without changing the disabled flag. Never enqueue task 80
 for deletion. Adopted placed actors stay registered. A quest alias can make a temporary actor
@@ -58,6 +58,35 @@ object in `PlacedItems` has no actor task 80. A model rebuild also uses 19801 sy
 then enables the same reference without deleting it. These reads cover the disable we issue.
 The fast-leave check also exercises a departure while a new model may still be loading.
 It cannot establish the lifetime of every engine job.
+
+## When a deletion stops blocking saves
+
+Steam 1.7.104, static read. A pending [DeleteFunctor](deletion-queue.md) can name a
+copy absent from the save. Publish the guard before calling 56154. At `+0xA45484`
+it calls QueuePostRenderCall (53955), returning to `+0xA45489`. Only that caller and
+the scoped deletion's handle identify the job. Record its address before forwarding
+because a worker can receive it as soon as the VM publishes it.
+
+54069 calls TryPop at `+0x9E7EFD`, releases the queue lock, then calls the functor
+at `+0x9E7F4C`. Its requeue check at `+0x9E7F71` uses slot 3. For DeleteFunctor that
+slot is 53417, which returns false. Both DeleteFunctor (type 5) and
+NonLatentDeleteFunctor (type 9, 56284) use 56116. Capture the handle before 56116
+passes it by address to 12331 at `+0xA42DD4`. A failed lookup can zero it at
+`+0x17EC9A`. After 56116 returns, acknowledge only the same job address and
+handle. The VM keeps its reference through that call. This proves
+the queued work finished even if the actor became persistent and escaped collection.
+Only the frame thread retires the guard. No callback walks or locks the VM queues.
+
+If the original weak handle stops naming that actor, it also ceases to serialize
+the excluded target. Keep this fallback across loads. A missed hook, rejected queue
+request or already persistent actor (56154 branches at `+0xA45416`) can leave no
+observed completion. With the handle still live, saving can remain blocked indefinitely,
+including in solo play. Close menus, resume play and retry. A pause preventing progress
+has yet to be checked live. If the block persists, preserve the last good save and
+the plugin log. Restarting Skyrim loses unsaved progress. There is no timeout bypass.
+
+The oldest outstanding deletion warns once after five seconds on a settled frame.
+Harness status reports `session.pending_deletions` and `session.save_refusals.cleaning_up`.
 
 ## A skipped player copy can survive a host load
 

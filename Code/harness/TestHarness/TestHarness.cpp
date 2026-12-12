@@ -155,7 +155,7 @@ Json SaveRefusals()
     return {{"guest_save", counts(GuestSave)},        {"guest_load", counts(GuestLoad)},
             {"unsettled", counts(NotReady)},          {"busy", counts(Busy)},
             {"native_failure", counts(NativeFailed)}, {"record_failure", counts(RecordFailed)},
-            {"missing_record", counts(MissingRecord)}};
+            {"missing_record", counts(MissingRecord)}, {"cleaning_up", counts(CleaningUp)}};
 }
 
 Json Status()
@@ -178,6 +178,7 @@ Json Status()
               {"error", s_session.error},
               {"transfer", Play::Installed()},
               {"save_refusals", SaveRefusals()},
+              {"pending_deletions", Coop::Runtime::PendingDeletions()},
               {"world", view ? static_cast<uint64_t>(view->world) : 0},
               {"world_ready", Coop::Runtime::Ready()}}},
             {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes}}},

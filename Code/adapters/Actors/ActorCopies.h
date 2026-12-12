@@ -2,11 +2,14 @@
 #include <DeferredRelease.h>
 #include <WorkerView.h>
 #include <atomic>
+#include <chrono>
 #include <copy/CopyPort.h>
+#include <cstddef>
 #include <memory>
 #include <movement/MovementPort.h>
 #include <movement/OverlapTypes.h>
 #include <mutex>
+#include <vector>
 
 struct Actor;
 struct TESNPC;
@@ -68,8 +71,15 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Clear(CopyCleanup aCleanup) override;
     [[nodiscard]] bool Deleting() const override
     {
-        return m_deleting;
+        return PendingDeletions() != 0;
     }
+    [[nodiscard]] std::size_t PendingDeletions() const
+    {
+        const auto pending = m_deleteJobs.load();
+        return pending ? pending->size() : 0;
+    }
+    void QueueDelete(const void* apJob, uint32_t aHandle);
+    void FinishDelete(const void* apJob, uint32_t aHandle);
     void CheckDeletions();
     [[nodiscard]] bool PendingRetirements() const
     {
@@ -192,9 +202,22 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::map<SubjectId, HorseController> m_horses;
     std::map<SubjectId, Entry> m_entries;
     DeferredRelease<Spawn> m_pending;
-    // Only the frame thread resolves weak handles. Save callbacks can read the flag on any thread.
-    std::vector<Spawn> m_deletions;
-    std::atomic_bool m_deleting;
+    struct DeleteSignal
+    {
+        std::atomic<const void*> job{};
+        std::atomic_bool finished{};
+    };
+    struct Deletion
+    {
+        Spawn spawn;
+        std::shared_ptr<DeleteSignal> signal = std::make_shared<DeleteSignal>();
+        std::chrono::steady_clock::time_point warnAt = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    };
+    // A late worker only acknowledges the original deletion. These survive a change of world.
+    inline static thread_local const Deletion* s_issuing{};
+    using Deletions = std::vector<Deletion>;
+    Deletions m_deletions;
+    std::atomic<std::shared_ptr<const Deletions>> m_deleteJobs;
     uint64_t m_generation{};
 };
 void Upkeep(Actor& aActor, bool aClipDeath);

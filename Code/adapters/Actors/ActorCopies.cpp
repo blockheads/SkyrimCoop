@@ -6,6 +6,7 @@
 #include <Memory.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
+#include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Appearance.h>
@@ -14,6 +15,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <algorithm>
+#include <chrono>
 
 namespace Coop::Native
 {
@@ -24,20 +26,49 @@ bool ActorCopies::DeleteSpawned(Actor& aActor)
     // ObjectReference.Delete drops the model and queues collection. Never queue a
     // separate actor Disable, which can outlive the form (copy-lifecycle.md).
     // A pending DeleteFunctor names a form that is absent from the save (deletion-queue.md).
-    m_deleting = true;
-    m_deletions.push_back({aActor.GetHandle().handle.iBits, &aActor, aActor.formID, nullptr});
+    const Deletion deletion{{aActor.GetHandle().handle.iBits, &aActor, aActor.formID, nullptr}};
+    m_deletions.push_back(deletion);
+    m_deleteJobs.store(std::make_shared<const Deletions>(m_deletions));
+    const ScopedSet scope(s_issuing, &deletion);
     aActor.Delete();
     return aActor.IsDeleted();
 }
 
+void ActorCopies::QueueDelete(const void* apJob, uint32_t aHandle)
+{
+    if (s_issuing && s_issuing->spawn.handle == aHandle)
+        s_issuing->signal->job = apJob;
+}
+
+void ActorCopies::FinishDelete(const void* apJob, uint32_t aHandle)
+{
+    const auto pending = m_deleteJobs.load();
+    if (!pending)
+        return;
+    for (const auto& deletion : *pending)
+        if (deletion.spawn.handle == aHandle && deletion.signal->job.load() == apJob)
+            deletion.signal->finished = true;
+}
+
 void ActorCopies::CheckDeletions()
 {
-    if (m_deletions.empty())
+    if (s_issuing)
         return;
-    std::erase_if(m_deletions, [](const Spawn& aSpawn) {
-        return !Reference(aSpawn.handle).StillNames(aSpawn.identity, aSpawn.form);
+    const auto removed = std::erase_if(m_deletions, [](const Deletion& aDeletion) {
+        // A lost handle also covers a queue discarded on load.
+        const auto& spawn = aDeletion.spawn;
+        return aDeletion.signal->finished.load() || !Reference(spawn.handle).StillNames(spawn.identity, spawn.form);
     });
-    m_deleting = !m_deletions.empty();
+    if (removed)
+        m_deleteJobs.store(m_deletions.empty() ? nullptr : std::make_shared<const Deletions>(m_deletions));
+    if (!m_deletions.empty() && std::chrono::steady_clock::now() >= m_deletions.front().warnAt)
+    {
+        auto& oldest = m_deletions.front();
+        oldest.warnAt = std::chrono::steady_clock::time_point::max();
+        spdlog::warn("Saving blocked for 5 s by co-op deletion of {:08X} (handle {:08X}, functor seen={}, {} pending). "
+                     "Close menus and resume play.",
+                     oldest.spawn.form, oldest.spawn.handle, oldest.signal->job.load() != nullptr, m_deletions.size());
+    }
 }
 
 bool ActorCopies::Body::Matches(const Actor* apActor) const
