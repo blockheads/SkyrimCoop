@@ -12,6 +12,7 @@ namespace Coop
 {
 using BodyRoot = std::function<const MotionState*(SubjectId)>;
 class HostBodies;
+struct BodyPoint;
 
 class Bodies
 {
@@ -51,7 +52,7 @@ class Bodies
     [[nodiscard]] BodyContact Source(const BodyScene& aScene, const BodyRead& aRead, BodyWatch aWatch) const;
     void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
               uint64_t aNow, const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand);
-    void Record(LocalBody& aBody, const BodySample& aSample, ActorLife aPlayer);
+    void Record(LocalBody& aBody, const BodyPoint& aSample, ActorLife aPlayer);
     void RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_t aNow);
     void Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);
     Session& m_session;

@@ -167,7 +167,7 @@ std::optional<Grip> Bodies::Moving(BodyId aId) const
     return {};
 }
 
-void Bodies::Record(LocalBody& aBody, const BodySample& aSample, ActorLife aPlayer)
+void Bodies::Record(LocalBody& aBody, const BodyPoint& aSample, ActorLife aPlayer)
 {
     if (!aBody.play)
         return;
@@ -247,7 +247,7 @@ BodyContact Bodies::Source(const BodyScene& aScene, const BodyRead& aRead, BodyW
 void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
                   uint64_t aNow, const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand)
 {
-    auto sample = aRead.sample;
+    BodyPoint sample{aRead.sample};
     const auto id = sample.id;
     const bool loose = id.life == LifeId{};
     if (!ValidBody(sample) || (apItem && !apItem->present))

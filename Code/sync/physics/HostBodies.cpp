@@ -169,7 +169,7 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
     return true;
 }
 
-void HostBodies::Relay(const BodyTrack& aTrack, const BodySample& aNext, uint64_t aNow)
+void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t aNow)
 {
     if (aNext.phase != BodyPhase::Loose)
         return m_out.RelayPose(MessageFrom<NotifyBodySample>(aNext), aTrack.writer);

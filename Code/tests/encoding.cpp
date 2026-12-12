@@ -658,6 +658,92 @@ TEST_CASE("Body states cross both ways, each as its receiver gets it", "[encodin
     CHECK(roundTrip(request, RequestMessageFactory{}).States[0] == Wire::Quantized(cRest));
 }
 
+TEST_CASE("Only in-flight loose parts lose precision across the request and notification", "[encoding.physics]")
+{
+    using namespace Coop;
+    BodySample sample{{SubjectId{0x123456}}, ActionId{981}, 987654321123ULL, BodyPhase::Loose,
+                      {GeneratedCell(0x3c, -43, 24), -175222.5f, 98345.75f, 15.75f, -1.23f, 0.23f}};
+    const auto rotation = glm::normalize(glm::quat(0.3f, -0.6f, 0.2f, 0.7f));
+    sample.parts = {{{-175222.45f, 98345.74f, 15.74f},
+                     {rotation.x, rotation.y, rotation.z, rotation.w},
+                     {120.41f, -310.94f, -686.33f},
+                     {3.1003f, -0.256f, 12.145f}}};
+    const auto cross = [](const auto& aMessage, auto aFactory) {
+        Buffer buffer;
+        Buffer::Writer writer(&buffer);
+        aMessage.Serialize(writer);
+        Buffer::Reader reader(buffer.First(writer.Size()));
+        const auto decoded = aFactory.Extract(reader);
+        REQUIRE(decoded);
+        REQUIRE_FALSE(reader.Failed());
+        REQUIRE(reader.BitsLeft() < 8);
+        const auto* result = MessageAs<std::remove_cvref_t<decltype(aMessage)>>(*decoded);
+        REQUIRE(result);
+        return *result;
+    };
+
+    SECTION("A packed part fits in 26 bytes and both hops preserve the action, cell and clock")
+    {
+        const auto first = sample.parts.front();
+        sample.parts.resize(255, first);
+        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto notice = cross(MessageFrom<NotifyBodySample>(request), NotifyMessageFactory{});
+        for (const BodySample* copy : {static_cast<const BodySample*>(&request), static_cast<const BodySample*>(&notice)})
+        {
+            CHECK(copy->id == sample.id);
+            CHECK(copy->action == sample.action);
+            CHECK(copy->tick == sample.tick);
+            CHECK(copy->root == sample.root);
+            REQUIRE(copy->parts.size() == sample.parts.size());
+            const auto& part = copy->parts.back();
+            const auto& q = part.rotation;
+            const auto& original = sample.parts.back();
+            CHECK(std::abs(part.position.x - original.position.x) <= 1.f / 64);
+            CHECK(std::abs(part.position.y - original.position.y) <= 1.f / 64);
+            CHECK(std::abs(part.position.z - original.position.z) <= 1.f / 64);
+            CHECK(std::abs(glm::dot(rotation, glm::quat(q.w, q.x, q.y, q.z))) > std::cos(0.003f));
+            CHECK(std::abs(part.linear.x - original.linear.x) <= 1.f / 8);
+            CHECK(std::abs(part.angular.y - original.angular.y) <= 1.f / 1024);
+        }
+        CHECK(ToBytes(request).size() <= 64 + 26 * sample.parts.size());
+        CHECK(ToBytes(notice).size() <= 64 + 26 * sample.parts.size());
+    }
+
+    SECTION("Large coordinates, fast bodies and invalid readings are never clamped into plausible motion")
+    {
+        auto& part = sample.parts.front();
+        part.position = {-300000.5f, 262144.f, 9000000.f};
+        part.linear = {8192.f, -12456.f, 0};
+        part.angular = {-78.f, 64.f, 0};
+        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto notice = cross(MessageFrom<NotifyBodySample>(request), NotifyMessageFactory{});
+        REQUIRE(notice.parts.size() == 1);
+        CHECK(notice.parts.front().position == part.position);
+        CHECK(notice.parts.front().linear == part.linear);
+        CHECK(notice.parts.front().angular == part.angular);
+        part.position.x = std::numeric_limits<float>::quiet_NaN();
+        part.linear.y = std::numeric_limits<float>::infinity();
+        part.rotation = {0, 0, 0, 0};
+        const auto invalid = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        REQUIRE(invalid.parts.size() == 1);
+        CHECK(std::isnan(invalid.parts.front().position.x));
+        CHECK(std::isinf(invalid.parts.front().linear.y));
+        CHECK(invalid.parts.front().rotation == part.rotation);
+    }
+
+    SECTION("Reliable claims, rests and stored samples keep every float")
+    {
+        for (const auto change : {BodyChange::Touch, BodyChange::Rest})
+        {
+            const BodyEdit edit{change, {SubjectId{2}, LifeId{4}}, sample};
+            CHECK(cross(MessageFrom<RequestBodyEdit>(edit), RequestMessageFactory{}).sample == sample);
+            const BodyTrack track{sample, PlayerId{2}, change == BodyChange::Rest};
+            CHECK(cross(MessageFrom<NotifyBodyTrack>(track), NotifyMessageFactory{}).latest == sample);
+        }
+        CHECK(Quantized(sample) == sample);
+    }
+}
+
 TEST_CASE("A drag carries the whole ordered ragdoll and exact writer clock through both factories",
           "[encoding.physics]")
 {

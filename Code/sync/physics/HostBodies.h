@@ -7,6 +7,7 @@
 
 namespace Coop
 {
+struct BodyPoint;
 struct BodyHand
 {
     ActorLife life;
@@ -55,7 +56,7 @@ class HostBodies
     void Answer(PlayerId aSender, BodyId aId, uint64_t aNow);
     void Install(BodyTrack aTrack, uint64_t aNow);
     void Close(BodySample aSample);
-    void Relay(const BodyTrack& aTrack, const BodySample& aNext, uint64_t aNow);
+    void Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t aNow);
     void Flush(uint64_t aNow);
     HostOutput m_out;
     PlayerId m_host;
