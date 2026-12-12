@@ -18,7 +18,7 @@ namespace Coop::Native
 {
 bool ItemBase(const TESForm* apBase)
 {
-    if (!apBase || apBase->IsTemporary())
+    if (!apBase || (apBase->IsTemporary() && apBase->formType != FormType::Alchemy))
         return false;
     switch (apBase->formType)
     {

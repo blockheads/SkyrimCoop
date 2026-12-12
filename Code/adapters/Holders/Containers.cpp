@@ -91,26 +91,29 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
     if (const auto* owner = aRef.GetItemsOwner(); owner && !owner->IsTemporary())
         result.owner = ItemId{owner->formID};
 
-    std::map<ItemId, HolderCounts> counts;
+    std::map<const TESForm*, HolderCounts> counts;
     if (const auto* base = aRef.GetContainer())
         for (uint32_t i = 0; i < base->count; ++i)
             if (const auto* entry = base->entries[i]; entry && HeldBase(entry->form))
-                counts[ItemId{entry->form->formID}].base += entry->count;
+                counts[entry->form].base += entry->count;
     if (const auto* changes = aRef.FindContainerChanges(); changes && changes->entries)
         for (const auto* entry : *changes->entries)
         {
             if (!entry || !HeldBase(entry->form))
                 continue;
-            auto& row = counts[ItemId{entry->form->formID}];
+            auto& row = counts[entry->form];
             row.delta = entry->count;
             ReadLists(*entry, row, result, apSelected, aRemoval);
         }
-    for (const auto& [item, row] : counts)
+    for (const auto& [form, row] : counts)
     {
         const auto loose = row.Loose();
         if (!loose)
             continue;
-        const StackKey plain{item};
+        const auto base = Stack(*form, nullptr);
+        if (!base)
+            continue;
+        const auto& plain = base->item;
         result.items[plain] += loose;
         if (apSelected && plain == *apSelected && !aRemoval.count)
             aRemoval = {nullptr, loose};
@@ -143,7 +146,7 @@ int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdi
             aRef.RemoveItem(&aBase, count, ITEM_REMOVE_REASON::kRemove, aRemoval.list, nullptr);
         return count;
     }
-    if (aEdit.item == StackKey{aEdit.item.base})
+    if (PlainStack(aEdit.item))
     {
         aRef.AddObjectToContainer(&aBase, nullptr, aEdit.delta, nullptr);
         return aEdit.delta;
@@ -181,11 +184,8 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         return Inspect(*apRef, handle, nullptr, removal);
 
     const auto& item = apEdit->item;
-    if (!apEdit->delta || apEdit->delta == INT32_MIN || item.base >= ItemId{0xff000000} || !item.WellFormed() ||
+    if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() ||
         item.HasBinding() || item.cannotWear)
-        return HolderRead{};
-    auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(item.base)));
-    if (!HeldBase(base))
         return HolderRead{};
 
     auto* player = apEdit->player ? PlayerCharacter::Get() : nullptr;
@@ -193,6 +193,11 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         return HolderRead{};
     if (player && !CanEditPlayerBag())
         return {};
+    const auto* source = apEdit->player == HolderAction::Store ? player : (apEdit->delta < 0 ? apRef : nullptr);
+    const StackBase resolved(item, source);
+    auto* base = resolved.Get();
+    if (!HeldBase(base))
+        return HolderRead{};
     const ItemMenuWatch::Change listed(apRef);
     const ItemMenuWatch::Change carried(player);
     if (ReadingMenu())

@@ -55,6 +55,7 @@ ENGINE_SIGNATURE(36165, EnchantmentItem*(BGSCreatedObjectManager*, GameArray<Eff
 ENGINE_SIGNATURE(36166, EnchantmentItem*(BGSCreatedObjectManager*, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddArmorEnchantment
 ENGINE_SIGNATURE(36167, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPotion
 ENGINE_SIGNATURE(36168, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPoison
+ENGINE_SIGNATURE(36171, void(BGSCreatedObjectManager*, TESForm*)); // BGSCreatedObjectManager::DecrementRef
 ENGINE_SIGNATURE(442580, bool(BGSSaveLoadManager*, BGSSaveLoadFile**, int32_t, uint8_t, uint8_t, uint32_t)); // LoadGame_HookTarget_Enter, outside SKSE's call
 ENGINE_SIGNATURE(52893, void(UISaveLoadManager*, GFxMovie**)); // Prepare the Journal's row objects
 ENGINE_SIGNATURE(52928, void(GFxMovie**, bool aFirst, uint32_t aFilled, uint32_t aTotal)); // onSaveLoadBatchComplete

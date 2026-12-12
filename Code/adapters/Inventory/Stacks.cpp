@@ -25,6 +25,35 @@ template <typename T> const T* Extra(const ExtraDataList& aList)
     return static_cast<const T*>(aList.GetByType(T::eExtraData));
 }
 
+bool ReadEffects(const MagicItem& aMagic, std::vector<StackEffect>& aEffects)
+{
+    if (aMagic.listOfEffects.length > 256)
+        return false;
+    for (const auto* effect : aMagic.listOfEffects)
+    {
+        if (!effect || !effect->pEffectSetting || !effect->pEffectSetting->formID ||
+            effect->pEffectSetting->IsTemporary() ||
+            (aMagic.formType == FormType::Alchemy && effect->Condition.pHead) ||
+            !std::isfinite(effect->data.fMagnitude) || !std::isfinite(effect->fRawCost))
+            return false;
+        aEffects.push_back({ItemId{effect->pEffectSetting->formID}, effect->data.fMagnitude, effect->data.iArea,
+                            effect->data.iDuration, effect->fRawCost});
+    }
+    return !aEffects.empty();
+}
+
+bool ReadMixture(const TESForm& aBase, StackKey& aStack)
+{
+    if (aBase.formType != FormType::Alchemy || aStack.mixture)
+        return false;
+    const auto& potion = static_cast<const AlchemyItem&>(aBase);
+    if (potion.IsFood())
+        return false;
+    auto& mixture = aStack.mixture.emplace();
+    mixture.poison = potion.IsPoison();
+    return ReadEffects(potion, mixture.effects);
+}
+
 bool ReadEnchant(StackKey& aStack, const ExtraEnchantment& aExtra, const TESForm& aBase)
 {
     const auto* enchantment = aExtra.pEnchantment;
@@ -38,26 +67,24 @@ bool ReadEnchant(StackKey& aStack, const ExtraEnchantment& aExtra, const TESForm
         return true;
     }
     aStack.weapon = aBase.formType == FormType::Weapon;
-    for (const auto* effect : enchantment->listOfEffects)
-    {
-        if (!effect || !effect->pEffectSetting || effect->pEffectSetting->IsTemporary() ||
-            !std::isfinite(effect->data.fMagnitude) || !std::isfinite(effect->fRawCost))
-            return false;
-        aStack.effects.push_back({ItemId{effect->pEffectSetting->formID}, effect->data.fMagnitude, effect->data.iArea,
-                                  effect->data.iDuration, effect->fRawCost});
-    }
-    return !aStack.effects.empty();
+    return ReadEffects(*enchantment, aStack.effects);
 }
 } // namespace
 
 std::optional<Quantity> Stack(const TESForm& aBase, ExtraDataList* apList)
 {
-    if (aBase.IsTemporary() || !aBase.formID)
+    if (!aBase.formID)
         return {};
     Quantity result{StackKey{ItemId{aBase.formID}}, 1};
+    auto& item = result.item;
+    if (aBase.IsTemporary())
+    {
+        if (!ReadMixture(aBase, item))
+            return {};
+        item.base = kBrewed;
+    }
     if (!apList)
         return result;
-    auto& item = result.item;
     if (const auto* count = Extra<ExtraCount>(*apList))
         result.count = count->count;
     if (const auto* data = Extra<ExtraHealth>(*apList))
@@ -76,9 +103,16 @@ std::optional<Quantity> Stack(const TESForm& aBase, ExtraDataList* apList)
         return {};
     if (const auto* data = Extra<ExtraPoison>(*apList))
     {
-        if (!data->pPoison || data->pPoison->IsTemporary())
+        if (!data->pPoison)
             return {};
-        item.poison = ItemId{data->pPoison->formID};
+        if (data->pPoison->IsTemporary())
+        {
+            if (!ReadMixture(*data->pPoison, item))
+                return {};
+            item.poison = kBrewed;
+        }
+        else
+            item.poison = ItemId{data->pPoison->formID};
         item.poisonCount = data->uiCount;
     }
     if (const auto* data = Extra<ExtraSoul>(*apList))
@@ -110,6 +144,14 @@ std::optional<Quantity> Stack(const TESForm& aBase, ExtraDataList* apList)
     return result;
 }
 
+bool PlainStack(const StackKey& aItem)
+{
+    StackKey plain{aItem.base};
+    if (aItem.base == kBrewed)
+        plain.mixture = aItem.mixture;
+    return aItem == plain;
+}
+
 bool ReadingItems()
 {
     const auto* ui = UI::Get();
@@ -121,7 +163,7 @@ bool ReadingItems()
 Bag ReadBag(ItemId aBase)
 {
     const auto include = [aBase](const TESForm* apForm) {
-        return apForm && !apForm->IsTemporary() && (aBase == ItemId{} || aBase == ItemId{apForm->formID});
+        return apForm && (aBase == ItemId{} || aBase == (apForm->IsTemporary() ? kBrewed : ItemId{apForm->formID}));
     };
     std::map<StackKey, int64_t> totals;
     const auto* player = PlayerCharacter::Get();
@@ -131,14 +173,17 @@ Bag ReadBag(ItemId aBase)
     if (base)
         for (uint32_t i = 0; i < base->count; ++i)
             if (const auto* row = base->entries[i]; row && include(row->form))
-                totals[StackKey{ItemId{row->form->formID}}] += row->count;
+                if (const auto plain = Stack(*row->form, nullptr))
+                    totals[plain->item] += row->count;
 
     if (const auto* changes = player->FindContainerChanges(); changes && changes->entries)
         for (const auto* row : *changes->entries)
         {
             if (!row || !include(row->form))
                 continue;
-            const StackKey plain{ItemId{row->form->formID}};
+            const auto plain = Stack(*row->form, nullptr);
+            if (!plain)
+                continue;
             bool rolled = false;
             int64_t remaining = row->count;
             if (row->dataList)
@@ -159,7 +204,7 @@ Bag ReadBag(ItemId aBase)
                         remaining -= count ? std::max<int32_t>(0, count->count) : 1;
                     }
                 }
-            totals[plain] += remaining - (rolled && base ? base->GetItemCount(row->form) : 0);
+            totals[plain->item] += remaining - (rolled && base ? base->GetItemCount(row->form) : 0);
         }
     Bag bag;
     for (const auto& [key, count] : totals)

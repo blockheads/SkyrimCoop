@@ -73,7 +73,7 @@ std::vector<Favorite> ReadFavorites(const PlayerCharacter& aPlayer)
         return result;
     for (const auto* row : *changes->entries)
     {
-        if (!row || !PluginId(row->form) || !row->dataList)
+        if (!row || !row->form || row->form->IsDeleted() || !row->dataList)
             continue;
         for (auto* list : *row->dataList)
             if (const auto* key = list ? Hotkey(*list) : nullptr)
@@ -91,7 +91,7 @@ ExtraDataList* FindList(const PlayerCharacter& aPlayer, const StackKey& aStack, 
         return nullptr;
     for (const auto* row : *changes->entries)
     {
-        if (!row || !row->form || ItemId{row->form->formID} != aStack.base || !row->dataList)
+        if (!row || !row->form || !row->dataList)
             continue;
         for (auto* list : *row->dataList)
         {
@@ -110,18 +110,19 @@ ExtraDataList* FindList(const PlayerCharacter& aPlayer, const StackKey& aStack, 
 bool MarkFavorite(const PlayerCharacter& aPlayer, const Favorite& aFavorite)
 {
     const auto& stack = aFavorite.stack;
-    if (!stack.WellFormed() || stack.base >= ItemId{0xff000000} || aFavorite.key < -1 || aFavorite.key > 7)
+    if (!stack.WellFormed() || aFavorite.key < -1 || aFavorite.key > 7)
         return false;
-    auto* form = Resolve(static_cast<uint32_t>(stack.base));
+    const StackBase base(stack, &aPlayer);
+    auto* form = base.Get();
     auto* changes = aPlayer.GetContainerChanges();
-    if (!form || !Cast<TESBoundObject>(form) || !changes)
+    if (!form || !changes)
         return false;
     const auto bag = ReadBag(stack.base);
     const auto carried = bag.find(stack);
     if (carried == bag.end())
         return false;
     auto* list = FindList(aPlayer, stack, std::nullopt);
-    if (!list && stack != StackKey{stack.base})
+    if (!list && !PlainStack(stack))
         return false;
 
     // InventoryChanges::SetFavorite takes the first list in the menu entry. Give it just this one.
