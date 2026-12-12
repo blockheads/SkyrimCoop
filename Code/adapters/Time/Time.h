@@ -46,7 +46,8 @@ class Time final : public TimePort
     void OpenRest(bool aSleep) override;
     [[nodiscard]] bool RestReady() override;
     [[nodiscard]] bool BeginRest(RestChoice aChoice, bool aDrive) override;
-    [[nodiscard]] std::optional<uint32_t> Remaining() override;
+    [[nodiscard]] std::optional<RestCounter> Remaining() override;
+    [[nodiscard]] uint32_t StepRest() override;
     void Follow(uint32_t aRemaining) override;
     void EndRest() override;
     [[nodiscard]] std::optional<MenuTarget> Target(ItemWindow aWindow) override;
@@ -71,12 +72,14 @@ class Time final : public TimePort
 
   private:
     void Menus(bool aPlaying);
+    void ReleasePause();
     enum class Wait
     {
         Idle,
         Requested,
         Opening,
         Driving,
+        Manual,
         Following,
         Closing
     };
@@ -90,6 +93,7 @@ class Time final : public TimePort
     std::atomic<uint32_t> m_held{};
     std::atomic<Wait> m_wait{};
     bool m_withoutMenu{};
+    bool m_addedPause{};
     NiPointer<NiNode> m_hidden{};
     bool m_wasHidden{};
     struct ChangedMenu

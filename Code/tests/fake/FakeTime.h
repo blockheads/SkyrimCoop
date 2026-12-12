@@ -10,7 +10,7 @@ struct FakeTime final : TimePort
     std::map<uint32_t, uint32_t> regions;
     float limit{1};
     uint32_t held{}, remaining{}, elapsed{};
-    bool open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{};
+    bool open{}, ready{true}, driver{}, sleeping{}, guest{}, hideQueued{}, manual{};
     int starts{}, stops{}, interrupted{}, advances{}, releases{};
     std::map<ItemWindow, MenuTarget> targets;
 
@@ -87,16 +87,23 @@ struct FakeTime final : TimePort
         REQUIRE(open);
         REQUIRE(sleeping == aChoice.sleep);
         REQUIRE(guest != aDrive);
-        if (aDrive && hideQueued)
-            return false;
+        manual = aDrive && (!ready || hideQueued);
         ++starts;
         driver = aDrive;
         remaining = aChoice.hours * 3600;
         return true;
     }
-    std::optional<uint32_t> Remaining() override
+    std::optional<RestCounter> Remaining() override
     {
-        return driver ? std::optional{remaining} : std::nullopt;
+        if (driver)
+            return RestCounter{remaining, manual};
+        return {};
+    }
+    uint32_t StepRest() override
+    {
+        REQUIRE(manual);
+        Step(900);
+        return remaining;
     }
     void Step(uint32_t aSeconds)
     {

@@ -20,7 +20,8 @@ struct TimePort
     virtual void OpenRest(bool aSleep) = 0;
     [[nodiscard]] virtual bool RestReady() = 0;
     [[nodiscard]] virtual bool BeginRest(RestChoice aChoice, bool aDrive) = 0;
-    [[nodiscard]] virtual std::optional<uint32_t> Remaining() = 0;
+    [[nodiscard]] virtual std::optional<RestCounter> Remaining() = 0;
+    [[nodiscard]] virtual uint32_t StepRest() = 0;
     virtual void Follow(uint32_t aRemaining) = 0;
     virtual void EndRest() = 0;
 

@@ -6,6 +6,7 @@
 #include <TES.h>
 #include <TimeManager.h>
 #include <adapters/Time/Time.h>
+#include <utility>
 
 namespace Coop::Native
 {
@@ -108,13 +109,17 @@ bool Time::BeginRest(RestChoice aChoice, bool aDrive)
             return true;
         }
     }
-    if (aDrive)
-        return false;
-    // A late follower still gets its native start and stop. It cannot drive the world.
+    // No movie, or OK saw a queued hide. Start the same native rest without a movie.
+    // Own one pause independently of any menu that may appear or close while we count down.
+    if (auto* ui = UI::Get(); ui && !m_addedPause)
+    {
+        ++ui->numPausesGame;
+        m_addedPause = true;
+    }
     ENGINE_FUNCTION(startSleep, 40414);
     ENGINE_FUNCTION(startWait, 40415);
     m_withoutMenu = true;
-    m_wait = Wait::Following;
+    m_wait = aDrive ? Wait::Manual : Wait::Following;
     if (aChoice.sleep)
         startSleep(player, static_cast<int32_t>(aChoice.hours));
     else
@@ -122,12 +127,40 @@ bool Time::BeginRest(RestChoice aChoice, bool aDrive)
     return true;
 }
 
-std::optional<uint32_t> Time::Remaining()
+std::optional<RestCounter> Time::Remaining()
 {
-    if (m_wait == Wait::Driving)
+    const auto wait = m_wait.load();
+    if (wait == Wait::Driving || wait == Wait::Manual)
         if (const auto* player = PlayerCharacter::Get())
-            return player->sleepSeconds;
+            return RestCounter{player->sleepSeconds, wait == Wait::Manual};
     return {};
+}
+
+uint32_t Time::StepRest()
+{
+    auto* player = PlayerCharacter::Get();
+    if (!player || m_wait != Wait::Manual)
+        return UINT32_MAX;
+    ENGINE_FUNCTION(step, 40485);
+    step(player);
+    return player->sleepSeconds;
+}
+
+void Time::ReleasePause()
+{
+    if (!std::exchange(m_addedPause, false))
+        return;
+    auto* ui = UI::Get();
+    if (!ui || !ui->numPausesGame)
+        return;
+    // A load may already have reset the count. Never take another menu's native pause.
+    uint32_t menus{};
+    if (ui->menuStack.data)
+        for (const auto* menu : ui->menuStack)
+            if (menu && menu->PausesGame())
+                ++menus;
+    if (ui->numPausesGame > menus)
+        --ui->numPausesGame;
 }
 
 void Time::Follow(uint32_t aRemaining)
@@ -165,7 +198,7 @@ void Time::EndRest()
         return;
     const auto previous = m_wait.exchange(Wait::Closing);
     auto* menu = Menu();
-    if (previous == Wait::Driving || previous == Wait::Following)
+    if (previous == Wait::Driving || previous == Wait::Manual || previous == Wait::Following)
     {
         auto* player = PlayerCharacter::Get();
         if (player && player->sleepSeconds)
@@ -181,5 +214,6 @@ void Time::EndRest()
         if (menu || previous == Wait::Opening || m_withoutMenu)
             queue->AddMessage(kRest, UIMessage::kHide, nullptr);
     m_withoutMenu = false;
+    ReleasePause();
 }
 } // namespace Coop::Native

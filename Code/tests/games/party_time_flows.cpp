@@ -246,16 +246,6 @@ TEST_CASE_METHOD(ClockGames, "A blocked follower cannot veto sleep, and cancelli
 TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated request order",
                  "[time][wait][req:features/time:R1]")
 {
-    SECTION("The driver loses its menu after readiness")
-    {
-        home.hideQueued = true;
-        guest.Time().Choose({1});
-        Settle();
-        CHECK_FALSE(away.open);
-        CHECK(away.elapsed == 0);
-        CHECK(home.advances == 0);
-        return;
-    }
     SECTION("The host cannot start while the guest fights")
     {
         away.local.combat = true;
@@ -293,6 +283,46 @@ TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated re
     Settle();
     CHECK(home.driver);
     CHECK(away.remaining == 7200);
+}
+
+TEST_CASE_METHOD(ClockGames, "A guest sleeps even when the host cannot show the menu",
+                 "[time][wait][party-rest][req:features/time:R1]")
+{
+    home.hideQueued = GENERATE(false, true);
+    home.ready = home.hideQueued; // Either no movie in dialogue, or a hide after readiness.
+    guest.Time().Choose({2, true});
+    Settle();
+    if (!home.ready)
+        now += 2000;
+    Settle();
+    REQUIRE(home.manual);
+    REQUIRE(home.sleeping);
+    REQUIRE(away.sleeping);
+    CHECK(home.advances == 0);
+    now += 1000;
+    Settle();
+    CHECK(home.advances == 4);
+    CHECK(away.elapsed == 3600);
+    CHECK(away.local.calendar == home.local.calendar);
+    now += 1000;
+    SECTION("Completion")
+    {
+        Settle();
+        CHECK(home.advances == 8);
+        CHECK(away.elapsed == 7200);
+        CHECK(away.interrupted == 0);
+    }
+    SECTION("Guest cancels on the next tick")
+    {
+        guest.Time().Cancel();
+        Settle();
+        CHECK(home.advances == 4);
+        CHECK(away.elapsed == 3600);
+        CHECK(home.interrupted == 1);
+        CHECK(away.interrupted == 1);
+    }
+    CHECK_FALSE(home.open);
+    CHECK_FALSE(away.open);
 }
 
 TEST_CASE_METHOD(ClockGames, "Membership changes and stalled native menus release shared rest",

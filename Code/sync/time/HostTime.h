@@ -33,6 +33,7 @@ class HostTime
     bool m_opened{};
     bool m_interrupted{};
     uint64_t m_since{};
+    uint64_t m_nextStep{};
     std::optional<uint32_t> m_minutes;
     uint32_t m_weather{};
     std::vector<float> m_trips;

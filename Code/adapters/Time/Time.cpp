@@ -74,6 +74,7 @@ void Time::Release(bool aReplaced)
         if (auto* sky = Sky::Get(); sky && m_held && Id(sky->pOverrideWeather) == m_held)
             sky->ReleaseWeatherOverride();
     }
+    ReleasePause();
     LimitRate(1.f);
     Menus(false);
     PlayerModel(false);

@@ -50,6 +50,12 @@ struct ClockAnchor
     float rate{1.f};
 };
 
+struct RestCounter
+{
+    uint32_t remaining{};
+    bool manual{}; // No host movie to call the native wait step.
+};
+
 struct RestChoice
 {
     uint32_t hours{};

@@ -45,7 +45,7 @@ RestDecision DecideRest(const ClockParty& aParty, const RestState* apRest, Playe
     return RestDecision::Ignore;
 }
 
-RestPhase NextRest(const ClockParty& aParty, PlayerId aHost, const RestState& aRest, uint64_t aIdleMs,
+RestPhase NextRest(const ClockParty& aParty, const RestState& aRest, uint64_t aIdleMs,
                    bool aInterrupted)
 {
     if (aInterrupted || !aRest.remaining || aIdleMs >= 15000)
@@ -54,12 +54,20 @@ RestPhase NextRest(const ClockParty& aParty, PlayerId aHost, const RestState& aR
         return RestPhase::Running;
     if (Fighting(aParty))
         return RestPhase::Finished;
-    // Only the host's menu is required to drive the clock. Give the others time to open together.
-    const auto host = aParty.find(aHost);
-    if (host == aParty.end() || !host->second.ready)
-        return RestPhase::Opening;
+    // A movie gets a short chance to open on every game. No menu has a veto, including the host's.
     const bool together = std::ranges::all_of(aParty, [](const auto& aMember) { return aMember.second.ready; });
     return together || aIdleMs >= 2000 ? RestPhase::Running : RestPhase::Opening;
+}
+
+bool DriveRest(const RestCounter& aCounter, uint64_t aNow, uint64_t aDue, bool aInterrupted)
+{
+    return aCounter.manual && aCounter.remaining && !aInterrupted && aNow >= aDue;
+}
+
+uint64_t NextStepAt(uint64_t aNow, uint32_t aBefore, uint32_t aAfter)
+{
+    // 52486 ticks once per frame after the first second, resetting only when the slider loses an hour.
+    return (aBefore + 3599) / 3600 > (aAfter + 3599) / 3600 ? aNow + 1000 : aNow;
 }
 
 bool AcceptRest(const RestState* apOpen, const RestState& aReport)

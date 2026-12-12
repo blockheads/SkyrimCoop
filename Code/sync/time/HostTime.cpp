@@ -126,13 +126,21 @@ void HostTime::Countdown(TimePort& aPort, const TimeModel& aCalendar, uint64_t a
     if (rest.phase == RestPhase::Running)
     {
         // Sample even on an interrupt. The driver may have run another native step this frame.
-        if (const auto left = aPort.Remaining(); left && *left < rest.remaining)
+        if (const auto counter = aPort.Remaining())
         {
-            rest.remaining = *left;
-            m_since = aNow;
+            const auto left = DriveRest(*counter, aNow, m_nextStep, m_interrupted) ? aPort.StepRest()
+                                                                                  : counter->remaining;
+            if (left < before)
+            {
+                rest.remaining = left;
+                m_nextStep = NextStepAt(aNow, before, left);
+                m_since = aNow;
+            }
         }
     }
-    const auto phase = NextRest(m_players, m_host, rest, aNow - std::min(m_since, aNow), m_interrupted);
+    const auto phase = NextRest(m_players, rest, aNow - std::min(m_since, aNow), m_interrupted);
+    if (phase == RestPhase::Running && rest.phase == RestPhase::Opening)
+        m_nextStep = aNow + 1000;
     if (m_opened && phase == rest.phase && before == rest.remaining)
         return;
     rest.calendar = aCalendar;

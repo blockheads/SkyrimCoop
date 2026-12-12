@@ -38,6 +38,16 @@ Read in the unpacked 1.7.104 executable on 2026-12-12. See the
   Otherwise it rescales the frame delta at +0x18. The player's separate rate
   is outside this call.
 
+### A movie is unavailable
+
+After a short opening window, a missing movie or an OK declined for a queued hide
+uses 40414/40415 directly. The host calls 40485 between frames, at most once per
+frame, waiting a second at the start and each time ceiling(seconds / 3600)
+falls. The follower never calls 40485. The fallback owns one UI pause count until
+the same native stop or a world change. It does not set Main::freezeTime. This
+timing follows the read of 52486 above. Driving 40485 between frames while the
+host is in dialogue still needs a live check.
+
 ## Live menus
 
 82082 calls its stack search at 0x14116A3A2 (+0x682), before kShow and the stack
