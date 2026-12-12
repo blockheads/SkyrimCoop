@@ -136,7 +136,17 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin a
     if (aOrigin != ObjectOrigin::Attached)
         m_transient.Placed();
     const auto here = aPort.Inspect(aObject.form);
-    if (!here || here->address != aObject || here->state.flags.deleted || !here->base)
+    if (!here || !here->base)
+    {
+        // Even an incomplete first read must not let an attachment adopt a known local child.
+        if (aOrigin == ObjectOrigin::Explosion && aPort.Alive(aObject))
+        {
+            Gone(aObject.form);
+            m_transient.Remember(aObject);
+        }
+        return;
+    }
+    if (here->address != aObject || here->state.flags.deleted)
         return;
     if (const auto* old = Find(m_records, aObject.form))
     {

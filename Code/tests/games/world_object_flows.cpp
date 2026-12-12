@@ -629,7 +629,11 @@ TEST_CASE_METHOD(ObjectGames, "Explosion placements stay local even when the chi
     auto& made = home.Put(form, ObjectKind::Activator);
     host.Objects().Appeared(form);
     host.Objects().Inputs()->Created(made.address, ObjectOrigin::Explosion);
+    const auto base = made.base;
+    if (GENERATE(false, true))
+        made.base = 0; // The handle still resolves, but the first inspection lacks placement details.
     Frame();
+    made.base = base;
     host.Objects().Appeared(form);
     host.Objects().Inputs()->Changed(form, ObjectMove);
     Frame();
