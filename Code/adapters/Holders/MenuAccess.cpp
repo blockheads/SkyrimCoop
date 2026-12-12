@@ -94,9 +94,11 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     if (!stack)
         return {true, HolderInput{.menu = menu, .unreadable = true}};
     stack->count = aCount;
-    const auto action = store                                   ? HolderAction::Store
-                        : aReason == ITEM_REMOVE_REASON::kSteal ? HolderAction::Steal
-                                                                : HolderAction::Take;
+    static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kRemove) == HolderReason::Remove);
+    static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kSteal) == HolderReason::Steal);
+    static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kStoreInContainer) == HolderReason::Container);
+    static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kStoreInTeammate) == HolderReason::Teammate);
+    const HolderAction action{store, static_cast<HolderReason>(aReason)};
     return {true, HolderInput{menu, HolderMove{action, std::move(*stack)}}};
 }
 } // namespace Coop::Native

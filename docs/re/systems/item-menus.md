@@ -164,3 +164,10 @@ same offset (CommonLibSSE-NG gives 0xDB8 for both).
 | 38934 | our UnEquipHook's target | an unequip; 16067 can merge and free a worn list |
 | 51848, 51866 | InventoryMenu::ProcessMessage, RefreshItemList | lists the player |
 | 403520 | this game's player's ref handle | every item menu rebuilds for it |
+
+### Shared holders on 1.7.104
+
+The host player's menu passes both references, the selected live list and the original 16059 removal reason.
+Direction comes from the references. A teammate hand-off and a chest deposit can have the same direction.
+For a guest the holder in the host's world still changes without a player destination and the guest receives a
+separate credit. Host scripts that examine both ends of the transfer can therefore see a removal with no recipient.

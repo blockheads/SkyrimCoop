@@ -116,15 +116,14 @@ int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdi
     if (apPlayer)
     {
         // 16059 supplies both references to 16149 and moves the source's real list.
-        const bool store = aEdit.player == HolderAction::Store;
+        const bool store = aEdit.player->store;
         TESObjectREFR& player = *apPlayer;
         auto& from = store ? player : aRef;
         auto& to = store ? aRef : player;
         const auto count = std::min(store ? aEdit.delta : -aEdit.delta, aRemoval.count);
         if (count <= 0)
             return 0;
-        const auto reason =
-            aEdit.player == HolderAction::Steal ? ITEM_REMOVE_REASON::kSteal : ITEM_REMOVE_REASON::kStoreInContainer;
+        const auto reason = static_cast<ITEM_REMOVE_REASON>(aEdit.player->reason);
         const ScopedSet moving(s_moving, PlayerMove{from.formID, to.formID, aBase.formID});
         from.RemoveItem(&aBase, count, reason, aRemoval.list, &to);
         return count;

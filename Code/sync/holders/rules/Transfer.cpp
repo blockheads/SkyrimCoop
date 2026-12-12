@@ -26,6 +26,12 @@ int64_t Carried(const Bag& aBag, const StackKey& aItem)
     return count;
 }
 
+bool ValidReason(HolderReason aReason)
+{
+    return aReason == HolderReason::Remove || aReason == HolderReason::Steal || aReason == HolderReason::Container ||
+           aReason == HolderReason::Teammate;
+}
+
 bool Movable(const StackKey& aItem, bool aProcess)
 {
     return aItem.WellFormed() && !aItem.HasBinding() && !aItem.cannotWear &&
@@ -44,7 +50,8 @@ std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const Hol
     // It cannot stamp a theft or recreate a binding in another container.
     const auto source = aRequest.holder.object;
     if (!aHolder.handle || source == SubjectId{} || source >= SubjectId{0xff000000} || !aRequest.move ||
-        aRequest.move->action != HolderAction::Take)
+        aRequest.move->action.store || aRequest.move->action.reason == HolderReason::Steal ||
+        !ValidReason(aRequest.move->action.reason))
         return {};
     const auto& stack = aRequest.move->stack;
     const auto& item = stack.item;
@@ -71,9 +78,8 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
                                              const HolderRead& aHolder, const Bag& aBag)
 {
     const auto& [item, count] = aMove.stack;
-    const bool store = aMove.action == HolderAction::Store;
-    if (!aHolder.handle || count <= 0 || !Movable(item, !store && aHolder.process) ||
-        (!store && aMove.action != HolderAction::Take && aMove.action != HolderAction::Steal))
+    const bool store = aMove.action.store;
+    if (!aHolder.handle || count <= 0 || !Movable(item, !store && aHolder.process) || !ValidReason(aMove.action.reason))
         return {};
 
     auto carried = Unworn(item);
@@ -89,7 +95,7 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
             }
 
     // With no native target 16059 doesn't stamp the theft. Only a verified owner can supply the stamp.
-    if (aMove.action == HolderAction::Steal && item.owner == ItemId{} && item.base != kGold)
+    if (aMove.action == HolderActions::Steal && item.owner == ItemId{} && item.base != kGold)
         carried.owner = aHolder.owner;
 
     const int32_t held = Count(aHolder.items, source);

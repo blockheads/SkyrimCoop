@@ -104,11 +104,11 @@ TEST_CASE("A guest takes part of an exact stack and stores it again", "[containe
     p.Settle();
     CHECK(p.one.Contents() == p.host.Contents());
     p.host.menus.chunk = 2;
-    p.one.Move(HolderAction::Take, 3, named);
+    p.one.Move(HolderActions::Take, 3, named);
     p.Settle();
     CHECK(p.one.items.bag.at(named) == 3);
     CHECK(p.host.Contents().at(named) == 2);
-    p.one.Move(HolderAction::Store, 2, named);
+    p.one.Move(HolderActions::Store, 2, named);
     p.Settle();
     CHECK(p.one.items.bag.at(named) == 1);
     CHECK(p.host.Contents() == Bag{{sword, 1}, {named, 4}});
@@ -132,7 +132,7 @@ TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned 
     p.Settle();
     REQUIRE(p.one.Contents() == Bag{{sword, 1}, {owned, 1}, {goldStack, 20}});
     for (const auto& [item, count] : p.one.Contents())
-        p.one.Move(HolderAction::Steal, count, item);
+        p.one.Move(HolderActions::Steal, count, item);
     p.Settle();
     auto stolen = sword;
     stolen.owner = ItemId{0x1347B};
@@ -151,8 +151,8 @@ TEST_CASE("Two stores of the last sword spend it once even before the bag notice
 {
     Players p({{sword, 1}});
     p.one.Open();
-    p.one.Move(HolderAction::Store, 1);
-    p.one.Move(HolderAction::Store, 1);
+    p.one.Move(HolderActions::Store, 1);
+    p.one.Move(HolderActions::Store, 1);
     p.Settle();
     CHECK(p.host.Contents() == Bag{{sword, 1}});
     CHECK(p.host.game.HostItems()->CountStack(ben, sword) == 0);
@@ -168,15 +168,15 @@ TEST_CASE("Host and guests share one order while reading the last item", "[conta
     p.two.Open();
     p.Settle();
     p.host.menus.reading = true;
-    p.one.Move(HolderAction::Take, 1);
+    p.one.Move(HolderActions::Take, 1);
     p.Settle();
     SECTION("The host also presses")
     {
-        p.host.Move(HolderAction::Take, 1);
+        p.host.Move(HolderActions::Take, 1);
     }
     SECTION("Another guest also presses")
     {
-        p.two.Move(HolderAction::Take, 1);
+        p.two.Move(HolderActions::Take, 1);
     }
     p.Settle();
     CHECK(p.host.menus.writes == 0);
@@ -216,7 +216,7 @@ TEST_CASE("A stale selection and a refused native change cannot grant an item",
     {
         p.host.menus.refuse = true;
     }
-    p.one.Move(HolderAction::Take, 1);
+    p.one.Move(HolderActions::Take, 1);
     p.Settle();
     CHECK(p.one.items.bag.empty());
     CHECK(p.one.Contents() == p.host.Contents());
@@ -230,7 +230,7 @@ TEST_CASE("A pending transfer cannot outlive the opener or the holder", "[contai
     p.one.Open();
     p.Settle();
     p.host.menus.reading = true;
-    p.one.Move(HolderAction::Take, 1);
+    p.one.Move(HolderActions::Take, 1);
     p.Settle();
     SECTION("A replacement reuses the same form")
     {
@@ -258,7 +258,7 @@ TEST_CASE("The same request, retransmitted during a reader wait, takes only once
     p.host.Contents()[sword] = 3;
     p.one.Open();
     p.Settle();
-    p.one.Move(HolderAction::Take, 1);
+    p.one.Move(HolderActions::Take, 1);
     p.one.game.Update();
     p.one.game.BetweenFrames();
     const auto packets = p.one.game.Outgoing();
@@ -301,7 +301,7 @@ TEST_CASE("Looting a created corpse uses its life and each game's own form",
     p.one.Open(corpse);
     p.Settle();
     REQUIRE(p.one.menus.objects.at(key.form).items.at(worn) == 1);
-    p.one.Move(HolderAction::Take, 1, worn, corpse);
+    p.one.Move(HolderActions::Take, 1, worn, corpse);
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 1);
     CHECK_FALSE(p.one.items.bag.contains(worn));
@@ -322,8 +322,8 @@ TEST_CASE("A departure inside the native removal keeps exactly the observed quan
         p.host.game.Leave(ben);
         p.together = false;
     };
-    p.one.Move(HolderAction::Take, 2);
-    p.one.Move(HolderAction::Take, 2);
+    p.one.Move(HolderActions::Take, 2);
+    p.one.Move(HolderActions::Take, 2);
     p.Settle();
     CHECK_FALSE(p.host.game.PlayingCharacter(ben));
     const auto saved = p.host.game.SavePoint();
@@ -378,7 +378,7 @@ TEST_CASE("Posted menu events keep the host in the same order and a closed menu 
     Players p;
     p.host.Contents()[sword] = 3;
     GameInput inbox;
-    const HolderInput take{chest, HolderMove{HolderAction::Take, {sword, 1}}};
+    const HolderInput take{chest, HolderMove{HolderActions::Take, {sword, 1}}};
     inbox.holders.Post({chest});
     inbox.holders.Post(take);
     inbox.holders.Post({});
@@ -446,8 +446,8 @@ TEST_CASE("A reader between native lists postpones only the unpaid part of the s
     p.Settle();
     p.host.menus.chunk = 1;
     p.host.menus.duringWrite = [&] { p.host.menus.reading = true; };
-    p.one.Move(HolderAction::Take, 3);
-    p.two.Move(HolderAction::Take, 1);
+    p.one.Move(HolderActions::Take, 3);
+    p.two.Move(HolderActions::Take, 1);
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 1);
     CHECK(p.host.Contents().at(sword) == 2);
@@ -482,14 +482,14 @@ TEST_CASE("The guest's selected quest list moves once while a matching personal 
 
     auto stale = book;
     stale.name = "Another journal";
-    p.one.Move(HolderAction::Take, 1, stale);
+    p.one.Move(HolderActions::Take, 1, stale);
     p.Settle();
     CHECK(p.host.items.operations.empty());
     CHECK(p.host.menus.writes == 0);
 
     p.host.items.reader = true;
-    p.one.Move(HolderAction::Take, 1, book);
-    p.two.Move(HolderAction::Take, 1, book);
+    p.one.Move(HolderActions::Take, 1, book);
+    p.two.Move(HolderActions::Take, 1, book);
     p.Settle();
     CHECK(p.host.items.aliasEvents == 0);
     CHECK(p.host.Contents().at(journal) == 1);
@@ -498,7 +498,7 @@ TEST_CASE("The guest's selected quest list moves once while a matching personal 
     p.Settle();
     REQUIRE(p.one.game.Items().Status()->lastMove);
     CHECK(p.one.game.Items().Status()->lastMove.value_or(AliasMoved{}).finder == ben);
-    p.one.Move(HolderAction::Store, 1, book);
+    p.one.Move(HolderActions::Store, 1, book);
     p.Settle();
     for (auto* player : {&p.host, &p.one, &p.two})
     {
@@ -521,7 +521,7 @@ TEST_CASE("The guest keeps both Breezehome keys and the party receives only miss
     REQUIRE(p.one.items.bag.at(key) == 1);
     p.host.menus.chunk = 1;
     p.host.menus.duringWrite = [&] { p.host.menus.reading = true; };
-    p.one.Move(HolderAction::Take, 2, key);
+    p.one.Move(HolderActions::Take, 2, key);
     p.Settle();
     CHECK(p.one.items.bag.at(key) == 2);
     CHECK(p.host.items.bag.at(key) == 1);
@@ -530,7 +530,7 @@ TEST_CASE("The guest keeps both Breezehome keys and the party receives only miss
     p.host.menus.reading = false;
     p.Settle();
     CHECK(p.one.items.bag.at(key) == 3);
-    p.one.Move(HolderAction::Store, 1, key);
+    p.one.Move(HolderActions::Store, 1, key);
     p.Settle();
     CHECK(p.one.items.bag.at(key) == 2);
     CHECK(p.host.Contents().at(key) == 1);
@@ -611,7 +611,7 @@ TEST_CASE("A guest sees why the menu selection failed without another player get
     p.Settle();
     SECTION("A stack is no longer available")
     {
-        p.one.Move(HolderAction::Take, 1);
+        p.one.Move(HolderActions::Take, 1);
         p.Settle();
         CHECK(p.one.menus.notices == std::vector<std::string>{"That stack is no longer available."});
     }
@@ -619,7 +619,7 @@ TEST_CASE("A guest sees why the menu selection failed without another player get
     {
         auto other = chest;
         ++other.handle;
-        p.one.Move(HolderAction::Take, 1, sword, other);
+        p.one.Move(HolderActions::Take, 1, sword, other);
         p.Settle();
         CHECK(p.one.menus.notices == std::vector<std::string>{"The container changed or closed. Open it again."});
     }
@@ -642,15 +642,16 @@ TEST_CASE("The host moves the actual list between the chest and player in a sing
     named.name = "Ash";
     p.host.Contents() = {{sword, 1}, {named, 3}};
     p.host.Open();
-    p.host.Move(HolderAction::Take, 2, named);
+    p.host.Move(HolderActions::Take, 2, named);
     p.Settle();
     REQUIRE(p.host.items.bag == Bag{{named, 2}});
-    REQUIRE(p.host.menus.transfers == std::vector{HolderAction::Take});
+    REQUIRE(p.host.menus.transfers == std::vector{HolderActions::Take});
     CHECK(p.host.Contents() == Bag{{sword, 1}, {named, 1}});
     CHECK(p.host.game.HostItems()->CountStack(ana, named) == 2);
-    p.host.Move(HolderAction::Store, 1, named);
+    const HolderAction store{true, GENERATE(HolderReason::Container, HolderReason::Teammate)};
+    p.host.Move(store, 1, named);
     p.Settle();
-    CHECK(p.host.menus.transfers == std::vector{HolderAction::Take, HolderAction::Store});
+    CHECK(p.host.menus.transfers == std::vector{HolderActions::Take, store});
     CHECK(p.host.items.bag == Bag{{named, 1}});
     CHECK(p.host.Contents() == Bag{{sword, 1}, {named, 2}});
     CHECK(p.host.game.HostItems()->CountStack(ana, named) == 1);
@@ -679,9 +680,9 @@ TEST_CASE("A script can consume or equip the host's stolen item before the trans
         p.host.game.BetweenFrames();
     };
     p.host.Open();
-    p.host.Move(HolderAction::Steal, 1);
+    p.host.Move(HolderActions::Steal, 1);
     p.Settle();
-    REQUIRE(p.host.menus.transfers == std::vector{HolderAction::Steal});
+    REQUIRE(p.host.menus.transfers == std::vector{HolderActions::Steal});
     CHECK_FALSE(p.host.game.SavePoint());
     p.host.items.reader = false;
     p.host.game.Items().ReadersFinished();
@@ -709,7 +710,7 @@ TEST_CASE("A chest transfer during a delayed pickup readback does not report the
         p.host.items.reader = false;
     };
     REQUIRE(p.host.game.Items().PickUp(plate));
-    p.host.Move(HolderAction::Take, 1);
+    p.host.Move(HolderActions::Take, 1);
     p.Step(); // The host orders the pickup and submits the menu press.
     p.Step(); // The pickup reader leaves just before the transfer.
     REQUIRE(p.host.items.bag.at(sword) == 2);

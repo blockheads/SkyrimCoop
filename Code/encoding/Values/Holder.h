@@ -15,12 +15,32 @@ struct HolderId
     auto operator<=>(const HolderId&) const = default;
 };
 
-enum class HolderAction : uint8_t
+// Direction and Skyrim's removal reason are independent. Never infer one from the other.
+enum class HolderReason : uint8_t
 {
-    Take,
-    Store,
-    Steal
+    Remove = 0,
+    Steal = 1,
+    Container = 4,
+    Teammate = 5
 };
+
+struct HolderAction
+{
+    bool store{};
+    HolderReason reason{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(store, reason);
+    }
+    bool operator==(const HolderAction&) const = default;
+};
+
+namespace HolderActions
+{
+inline constexpr HolderAction Take{false, HolderReason::Remove};
+inline constexpr HolderAction Steal{false, HolderReason::Steal};
+inline constexpr HolderAction Store{true, HolderReason::Container};
+} // namespace HolderActions
 
 struct HolderMove
 {

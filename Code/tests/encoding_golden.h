@@ -161,7 +161,7 @@
     {"NotifyRoutedCall", "2645828c02cd8209007334027335050302010401fcffffff0f020000c03f030902007801"},
     {"NotifySaveChunk", "2b027331027332b360c58001d5a00104007337"},
     {"NotifySetWaypoint", "180500600200d80080c58001d5a001"}, {"NotifySettingsChange", "169120"},
-    {"NotifyStrike", "75010101010000a03f00001040b360"}, {"NotifySubtitle", "129120027332b36000"},
+    {"NotifyStrike", "75010101010000a03f00001040b3608b0103aa00"}, {"NotifySubtitle", "129120027332b36000"},
     {"NotifySystemQuests", "39029120a340b360c58001"}, {"NotifyTimeScale", "1b0000a03f"},
     {"NotifyTimeSettings", "020000a03f00001040b360c58001d5a001e7c001"}, {"NotifyUnboard", "4a9120a340"},
     {"NotifyWaitState", "2d01019120a340038a0103000000a8400000c840f7e00189810299a102abc102"},
@@ -218,10 +218,10 @@
     {"RemoveSpellRequest", "0c9120a340b360"}, {"RemoveWaypointRequest", "14"}, {"RequestChatLine", "68027331"},
     {"RequestDifficulty", "699120"}, {"RequestFight", "6c01011147810202040202040400"},
     {"RequestGraphEnd", "6601019120"},
-    {"RequestHolder",
-     "6a0101010191200302fe0704040000001040b360c58001abdffeffffffffffff0102733601010000e840aa400000006441819efcfffffffff"
-     "fff01effdfbffffffffffff0100008a410200009241bd9dfbffffffffffff01abfdfaffffffffffff010000aa4189bdfaffffffffffff01"},
-    {"RequestStrike", "6b010101010000a03f00001040b360"},
+    {"RequestHolder", "6a0101010191200504fc0f08080000005040c58001d5a00199bffeffffffffffff010273370101000004419540000000"
+                      "7441effdfbffffffffffff01dfddfbffffffffffff01000092410200009a41abfdfaffffffffffff019bddfaffffffff"
+                      "ffff010000b241f99cfaffffffffffff01"},
+    {"RequestStrike", "6b010101010000a03f00001040b3608b0103aa00"},
     {"RespawnRequest", "0e9120027332b36002f7e001676000000273340000a840bbe102aba000000273380000144100004441ffef0e1d780f1"
                        "ef80f1f08152598090900188a0900b8172e180073323303733234a9a30691820455410100655101000373323602cbe3"
                        "060000e241eda3070000f241028fe40700000142b1a4080000094202d3e40800001142f5a4090000194201"},

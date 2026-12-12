@@ -25,8 +25,12 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
     auto named = ring;
     named.name = "Sun";
     const HolderRead chest{31, {}, {{ring, 6}, {named, 2}}};
-    const HolderMove take{HolderAction::Take, {named, 4}};
-    const HolderMove put{HolderAction::Store, {named, 4}};
+    const HolderMove take{HolderActions::Take, {named, 4}};
+    const HolderMove put{HolderActions::Store, {named, 4}};
+    const HolderAction receive{false, HolderReason::Container};
+    const auto actual = PlanHolderMove(host, host, {receive, {ring, 1}}, chest, {});
+    REQUIRE(actual);
+    CHECK(actual->edit.player == receive);
     REQUIRE_FALSE(PlanHolderMove(guest, host, put, chest, {{ring, 8}}));
     REQUIRE_FALSE(PlanHolderMove(guest, host, take, chest, {{named, INT32_MAX}}));
     const auto transfer = PlanHolderMove(guest, host, take, chest, {});
@@ -34,7 +38,7 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
     CHECK_FALSE(transfer->edit.player);
     const auto local = PlanHolderMove(host, host, take, chest, {});
     REQUIRE(local);
-    CHECK(local->edit.player == HolderAction::Take);
+    CHECK(local->edit.player == HolderActions::Take);
     CHECK(transfer->edit.before == 2);
     CHECK(transfer->edit.delta == -2);
     CHECK(transfer->carried == named);
@@ -48,25 +52,27 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
 TEST_CASE("An invalid move, a protected item or an unsafe unequip cannot change either holder", "[container-transfer]")
 {
     HolderRead chest{31, {}, {{ring, 2}}};
-    CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction::Take, {ring, -1}}, chest, {}));
-    CHECK_FALSE(PlanHolderMove(guest, host, {std::bit_cast<HolderAction>(uint8_t{9}), {ring, 1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Take, {ring, -1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction{false, std::bit_cast<HolderReason>(uint8_t{9})}, {ring, 1}},
+                               chest, {}));
     auto bound = ring;
     bound.quest = true;
     chest.items[bound] = 1;
-    CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction::Take, {bound, 1}}, chest, {}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Take, {bound, 1}}, chest, {}));
     auto worn = ring;
     worn.wornLeft = true;
     chest.items[worn] = 1;
-    const HolderMove take{HolderAction::Take, {worn, 1}};
+    const HolderMove take{HolderActions::Take, {worn, 1}};
     CHECK_FALSE(PlanHolderMove(guest, host, take, chest, {}));
     chest.process = true;
     const auto plan = PlanHolderMove(guest, host, take, chest, {});
     REQUIRE(plan);
     CHECK(plan->carried == ring);
-    const auto fromCopy = PlanHolderMove(guest, host, {HolderAction::Take, {ring, 1}}, {31, {}, {{worn, 1}}, true}, {});
+    const auto fromCopy =
+        PlanHolderMove(guest, host, {HolderActions::Take, {ring, 1}}, {31, {}, {{worn, 1}}, true}, {});
     REQUIRE(fromCopy);
     CHECK(fromCopy->edit.item == worn);
-    CHECK_FALSE(PlanHolderMove(guest, host, {HolderAction::Store, {worn, 1}}, chest, {{worn, 1}}));
+    CHECK_FALSE(PlanHolderMove(guest, host, {HolderActions::Store, {worn, 1}}, chest, {{worn, 1}}));
     // Unequipped but still there. Losing the worn key alone is not a removal.
     CHECK(ObservedMove(plan->edit, chest, {31, {}, {{ring, 3}}, true, 1}) == 0);
 }
@@ -92,7 +98,7 @@ TEST_CASE("A move belongs to its live opener and current target handle", "[conta
 {
     constexpr ActorLife body{SubjectId{123}, LifeId{1}};
     constexpr HolderId chest{SubjectId{0x1800}};
-    const HolderRequest take{body, chest, 1, HolderMove{HolderAction::Take, {ring, 1}}};
+    const HolderRequest take{body, chest, 1, HolderMove{HolderActions::Take, {ring, 1}}};
     const OpenHolder open{body, chest, 51};
     CHECK(CanUseHolder({body}, take));
     CHECK_FALSE(CanUseHolder({body, false}, take));
@@ -102,7 +108,7 @@ TEST_CASE("A move belongs to its live opener and current target handle", "[conta
     const auto target = RequestedTarget(take, &open, nullptr, {});
     REQUIRE(target);
     CHECK(target->handle == 51);
-    const auto store = HolderMove{HolderAction::Store, {ring, 3}};
+    const auto store = HolderMove{HolderActions::Store, {ring, 3}};
     const auto plan = PlanHolderMove(guest, host, store, {51, {}, {{ring, INT32_MAX - 1}}}, {{ring, 2}});
     REQUIRE(plan);
     CHECK(plan->edit.delta == 1);
@@ -126,18 +132,18 @@ TEST_CASE("Only a complete matching host binding may take the native alias path"
     HolderRead holder{24};
     holder.bindings.push_back({key, 2});
     const ActorLife player{SubjectId{45}, LifeId{1}};
-    HolderRequest request{player, {SubjectId{0x39655}, LifeId{2}}, 1, HolderMove{HolderAction::Take, {key, 2}}};
+    HolderRequest request{player, {SubjectId{0x39655}, LifeId{2}}, 1, HolderMove{HolderActions::Take, {key, 2}}};
     const auto bound = MatchBoundTake(request, holder);
     REQUIRE(bound);
     CHECK(bound->source == request.holder.object);
     CHECK(bound->actor == player);
     CHECK(bound->item == key);
     CHECK_FALSE(ValidContents({request.holder, ActionId{1}, {{key, 2}}}));
-    request.move = HolderMove{HolderAction::Take, {key, 1}};
+    request.move = HolderMove{HolderActions::Take, {key, 1}};
     CHECK_FALSE(MatchBoundTake(request, holder));
-    request.move = HolderMove{HolderAction::Steal, {key, 2}};
+    request.move = HolderMove{HolderActions::Steal, {key, 2}};
     CHECK_FALSE(MatchBoundTake(request, holder));
-    const HolderMove store{HolderAction::Store, {key, 2}};
+    const HolderMove store{HolderActions::Store, {key, 2}};
     request.move = store;
     CHECK_FALSE(MatchBoundTake(request, holder));
     CHECK_FALSE(PlanHolderMove(guest, host, store, holder, {{key, 2}}));

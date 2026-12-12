@@ -70,7 +70,7 @@ struct FakeHolders final : HolderPort
             // 16059 with a target sends 16149 with both references and moves the native list.
             auto item = aEdit.item;
             item.worn = item.wornLeft = false;
-            if (aEdit.player == HolderAction::Steal && item.owner == ItemId{} && item.base != kGold)
+            if (aEdit.player == HolderActions::Steal && item.owner == ItemId{} && item.base != kGold)
                 item.owner = row.owner;
             auto& held = m_inventory.bag[item];
             delta = std::min(delta, held);
