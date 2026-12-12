@@ -609,3 +609,105 @@ TEST_CASE("A guest stealing a host drop names the loaded keeper with the item's 
     CHECK(home.law.thefts.front().player == second);
     CHECK(home.law.targets == std::vector<TheftTarget>{{keeper, dagger.item.owner}});
 }
+
+TEST_CASE("A warning gives only the thief's unbound lists to the owner even while its copy loads",
+          "[crime][theft-warning][req:features/crime:E5][req:party/the-partys:R4][req:general/once:R4]")
+{
+    const auto bottle = Stolen();
+    const auto elsewhere = Stolen(ItemId{0x13477});
+    auto protectedList = bottle;
+    protectedList.quest = true;
+    protectedList.alias = SubjectId{0x123400000001};
+    CrimeGames games({{bottle, 1}, {elsewhere, 1}, {protectedList, 1}}, {{bottle, 1}});
+    auto& home = games.home;
+    auto& guest = games.guest;
+    guest.items.bag[protectedList] = 1; // The native quest already holds this list.
+    games.Join({{bottle, 3}});
+    constexpr uint32_t keeper = 0x13486;
+    guest.actors.unavailable.insert(keeper);
+    home.actors.population = std::vector<NpcObservation>{{keeper, 87, Dressed({})}};
+    home.holders.objects[keeper] = {87, shopOwner};
+    guest.holders.objects[keeper] = {88, shopOwner};
+    games.other.holders.objects[keeper] = {89, shopOwner};
+    home.law.detection[second.actor] = 34;
+    games.Take();
+    REQUIRE(home.law.thefts.size() == 1);
+    const auto thief = home.law.thefts.front().player;
+    REQUIRE(thief == second);
+    REQUIRE(games.bags.CountStack(ben, bottle) == 2);
+    const auto owner = games.other.actors.actors.at(SubjectId{keeper}).key.body;
+    const HolderTarget actor{{owner.actor, owner.life}, keeper, 87};
+    home.law.Write({{}, 1});
+    home.holders.reading = true;
+    home.law.input->Confiscate({thief, shopOwner, actor});
+    games.Frame();
+    CHECK(games.bags.CountStack(ben, bottle) == 2);
+    CHECK(home.holders.objects.at(keeper).items.empty());
+
+    SECTION("A replaced handle cannot take the bottles")
+    {
+        home.holders.objects.at(keeper).handle = 90;
+        home.holders.reading = false;
+        games.Frame();
+        CHECK(home.law.failed == std::vector<Quantity>{{bottle, 2}});
+        CHECK(games.bags.CountStack(ben, bottle) == 2);
+        CHECK(home.holders.objects.at(keeper).items.empty());
+    }
+    SECTION("The host can settle before the thief's copy is ready")
+    {
+        home.holders.reading = false;
+        games.Frame();
+        const Bag returned{{bottle, 2}};
+        CHECK(home.holders.objects.at(keeper).items == returned);
+        CHECK(games.other.holders.objects.at(keeper).items == returned);
+        REQUIRE_FALSE(guest.actors.actors.contains(owner.actor));
+        CHECK(guest.holders.objects.at(keeper).items.empty());
+        CHECK(guest.items.CountStack(bottle) == 0);
+        CHECK(guest.items.CountStack(elsewhere) == 1);
+        CHECK(guest.items.CountStack(protectedList) == 1);
+        CHECK(games.bags.CountStack(ben, protectedList) == 1);
+        CHECK(games.bags.CountStack(ana, bottle) == 1);
+        CHECK(games.bags.CountStack(cy, bottle) == 3);
+        guest.actors.unavailable.clear();
+        games.Frame();
+        REQUIRE(guest.actors.actors.contains(owner.actor));
+        CHECK(guest.holders.objects.at(keeper).items == returned);
+        CHECK(home.holders.writes == 1);
+        CHECK(guest.holders.writes == 1);
+        CHECK(guest.law.state == PartyCrime{{}, 1});
+        CHECK(guest.law.lines.empty());
+    }
+}
+
+TEST_CASE_METHOD(CrimeGames, "A returning thief gets the current holds and only that guest gets the lock decision",
+                 "[crime][world][req:general/arriving-later:R1][req:features/crime:E6][req:party/the-partys:R6]")
+{
+    Join();
+    host.Leave(ben);
+    guests.erase(guests.begin());
+    home.law.Write({{{0x28170, 55, 11, 14, 12, true}, {holdFaction, 0, 0, 0, 0, true}}, 2});
+    Frame();
+
+    CrimeGame back{PlayerId{54}, {SubjectId{0x400000002}, LifeId{2}}};
+    back.law.Write({{{0x28170, 1, 2}}, 1});
+    REQUIRE(host.Join(back.id, {back.body}, {}, static_cast<CharacterId>(second.actor)));
+    guests.push_back(&back);
+    back.game.Actors().Report(Dressed(back.body));
+    Frame();
+    CHECK(back.law.state == home.law.state);
+    CHECK(other.law.state == home.law.state);
+    CHECK(back.law.lines.empty());
+    back.law.input->Alarm({.player = back.body, .lock = 0x1234, .opening = 81});
+    Frame();
+    CHECK(home.law.checks == std::vector{std::pair{back.body, 0x1234u}});
+    CHECK(back.law.caught == std::vector<uint32_t>{81});
+    CHECK(other.law.caught.empty());
+    CHECK(home.law.caught.empty());
+    back.law.Write({});
+    Frame();
+    CHECK(back.law.state == home.law.state);
+    home.law.Write({});
+    Frame();
+    CHECK(back.law.state == PartyCrime{});
+    CHECK(other.law.state == PartyCrime{});
+}
