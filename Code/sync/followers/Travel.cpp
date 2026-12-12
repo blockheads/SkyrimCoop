@@ -15,7 +15,7 @@ void HostFollowers::Ride(ActorLife aDriver, ActorLife aHorse, bool aBegin)
         m_rides.emplace_back(aDriver, aHorse);
         m_ridden[aHorse.actor] = aHorse;
     }
-    else
+    else if (const auto* current = Find(m_ridden, aHorse.actor); current && *current == aHorse)
         m_ridden.erase(aHorse.actor);
 }
 
@@ -105,7 +105,8 @@ void HostFollowers::Travel(const CompanionScene& aScene, uint64_t aNow)
             m_port->Missed(m_trip.id, member.ref, true);
             return true;
         }
-        if (m_ridden.contains(actor->body.actor) || !BringAlong(*actor, actor->mount, *m_trip.landed))
+        const auto* ridden = Find(m_ridden, actor->body.actor);
+        if ((ridden && *ridden == actor->body) || !BringAlong(*actor, actor->mount, *m_trip.landed))
             return true;
         return m_port->Bring(actor->ref, member.spot);
     });

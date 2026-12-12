@@ -390,3 +390,51 @@ TEST_CASE_METHOD(SaveGames, "A removed character loses its claims without strand
     CHECK(next->followers.front().character == guestId);
     CHECK(next->horses.empty());
 }
+
+TEST_CASE_METHOD(TravelGames, "The existing census finds a mod teammate on load and wakes only on relevant changes",
+                 "[followers][actors][req:features/followers:R2]")
+{
+    auto& ai = home.followers;
+    auto& npc = ai.Add(kCreated, {});
+    home.copies.population = std::vector<NpcObservation>{{kCreated, npc.ref.handle, Dressed({}), true}};
+    Frames(20);
+    REQUIRE(ai.targets.at(kCreated).leader == 14);
+    REQUIRE(guest.Companions().Members().contains(NpcSubject(kCreated)));
+    Frames(70);
+    const auto reads = ai.reads;
+    home.copies.population->front().actor->state.health.current -= 5;
+    Frames(30);
+    CHECK(ai.reads == reads);
+    npc.teammate = false;
+    home.copies.population->front().teammate = false;
+    Frames(20);
+    CHECK_FALSE(ai.targets.contains(kCreated));
+    CHECK(guest.Companions().Members().empty());
+}
+
+TEST_CASE_METHOD(RideGames, "A follower keeps its claim while its guest is away and recognizes a new seat",
+                 "[followers][join][req:features/followers:R2][req:features/followers:R3]")
+{
+    auto& ai = home.followers;
+    auto& npc = ai.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
+    host.Actors().Report(Dressed(npc.body));
+    host.FollowerChanged(Order(npc, FollowerWrite::Recruit, ben, second));
+    Frame(8);
+    REQUIRE(npc.target == static_cast<uint32_t>(ben));
+    host.Leave(ben);
+    guests = {&cyGame};
+    Frame(8);
+    REQUIRE(npc.target == 14);
+    const auto saved = host.SavePoint();
+    REQUIRE(saved);
+    REQUIRE(saved->followers.size() == 1);
+    const auto returning = saved->followers.front().character;
+    REQUIRE(returning == static_cast<CharacterId>(second.actor));
+    guests.push_back(&late);
+    REQUIRE(host.Join(dan, {fourth}, {}, returning));
+    late.game.Actors().Report(Dressed(fourth));
+    Frame(10);
+    CHECK(npc.target == static_cast<uint32_t>(dan));
+    REQUIRE(late.game.Companions().FindMember(npc.body));
+    CHECK(late.game.Companions().FindMember(npc.body)->leader == fourth);
+}
