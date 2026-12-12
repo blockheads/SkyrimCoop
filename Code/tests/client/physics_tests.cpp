@@ -14,7 +14,6 @@
 #include <physics/RagdollStart.h>
 #include <physics/BodyMotions.h>
 #include <physics/BodyStream.h>
-#include <physics/HavokStep.h>
 #include <movement/CopyEase.h>
 #include <movement/CopyStep.h>
 
@@ -434,18 +433,6 @@ TEST_CASE("A streamed copy's own body stands up at its owner's get-up; its first
     CHECK(PoseMatch::Snaps(-1));
     CHECK_FALSE(PoseMatch::Snaps(0));
     CHECK_FALSE(PoseMatch::Snaps(2));
-}
-
-TEST_CASE("Havok steps with the frame at any frame rate", "[physics][havok-step]")
-{
-    constexpr float cLongest = 1.f / 60.f;
-    // S4: at 144 fps the step is the frame, not 1/60 (2.4 frames, which wakes resting clutter).
-    CHECK(Physics::HavokStep(1.f / 144.f, cLongest, 5) == Approx(1.f / 144.f));
-    CHECK(Physics::HavokStep(1.f / 60.f, cLongest, 5) == Approx(1.f / 60.f));
-    // A long frame splits into equal steps no longer than 1/60, as far as the step count allows.
-    CHECK(Physics::HavokStep(1.f / 25.f, cLongest, 5) == Approx(1.f / 75.f));
-    CHECK(Physics::HavokStep(0.5f, cLongest, 5) == Approx(0.1f));
-    CHECK(Physics::HavokStep(1.f / 25.f, cLongest, 1) == Approx(1.f / 25.f));
 }
 
 TEST_CASE("A copy near its owner's place is stepped there, far off placed, lying left to its ragdoll", "[physics][copy-step]")

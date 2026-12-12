@@ -6,7 +6,9 @@
 #include <Hooks/Diagnostics.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
+#include <Intercepts/FrameGuards.h>
 #include <Intercepts/Frames.h>
+#include <adapters/World/FrameGuards.h>
 #include <NvidiaUtil.h>
 #include <Play/Online.h>
 #include <Play/Runtime.h>
@@ -106,6 +108,7 @@ void ConnectHooks() noexcept
 {
     Coop::Runtime::ConnectHooks();
     Coop::Runtime::InstallOnline();
+    Hooks::SetFrameGuards({&Coop::Native::PositionEmitter, &Coop::Native::StepPhysics, &Coop::Native::ChangePortalGraph});
     Hooks::SetFrameCallbacks(&BetweenFrames, [] { g_plugin->Update(); });
     HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,
                           .SetHangDiagnostic = &CrashHandler::SetHangDiagnostic,

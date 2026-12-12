@@ -54,6 +54,7 @@ struct ProcessLists;
 struct ObjectiveEvent;
 struct QuestStatusEvent;
 struct Script;
+struct NiRefObject;
 struct ShadowSceneNode;
 struct ShoutEquipData;
 namespace AnimationObjects
@@ -198,8 +199,10 @@ ENGINE_SIGNATURE(68542, void(void*, InputEvent*)); // ControlMap::MapUserEvents
 ENGINE_SIGNATURE(68617, void(BSInputDeviceManager*, float)); // BSInputDeviceManager::PollInputDevices
 ENGINE_SIGNATURE(68655, void(void*, InputEvent* const*)); // BSTEventSource_InputEvent__SendEvent
 ENGINE_SIGNATURE(70640, bool(float*, const NiRect<float>*, const NiPoint3*, float*, float*, float*, float)); // WorldPtToScreenPt3_Internal
+ENGINE_SIGNATURE(76116, void(BSPortalGraphEntry*, NiRefObject*)); // SetRoot
+ENGINE_SIGNATURE(76117, void(BSPortalGraphEntry*)); // ClearRooms
 ENGINE_SIGNATURE(76119, void(BSPortalGraphEntry*)); // BSPortalGraphEntry::ClearVisibility
-ENGINE_SIGNATURE(77850, void(float aSeconds, bool aComplex, bool aVats));
+ENGINE_SIGNATURE(77850, void(float aSeconds, bool aComplex));
 ENGINE_SIGNATURE(90396, bool(void*, PathingRequest**, BSPathingSolution**)); // Pathing::BuildPathNow
 ENGINE_SIGNATURE(104184, void(BSScript::ObjectBindPolicy*, BSScript::Object**, uint64_t aHandle)); // ObjectBindPolicy::BindObject
 ENGINE_SIGNATURE(104247, uint64_t(BSScript::Object*)); // Object::GetHandle

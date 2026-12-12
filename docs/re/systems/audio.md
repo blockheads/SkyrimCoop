@@ -143,7 +143,7 @@ the reverb keeps it                     the mix is NaN until the game restarts
   the LOD again). Measured: 150 direct state loads on on-stream copies under voice stress, no NaN bone (every run
   before gave one within 8 ms). Flow: "A saved graph state loaded on a copy on its stream never poses its skeleton
   from cleared outputs"; unit test in `[graph-stream]`.
-- The guard: `EmitterGuard` (68007) copies the position once (67707 passes the node's live translate), refuses it if
+- The guard: `FrameGuards::PositionEmitter` (68007) copies the position once (67707 passes the node's live translate), refuses it if
   not finite, whatever bone it came from, and passes the copy.
   Measured with forced NaN heads: 31 positions refused, nothing at the voice calls, the mix clean.
 
@@ -173,7 +173,7 @@ on the tag `archive/audio-watch`, out of the tree: bring it back if another mute
 | `67619` | `0xcc96a0` | `BSSoundHandle::Stop` | |
 | `67631` | `0xcc99c0` | `BSSoundHandle::SetPosition` | (this, x, y, z) |
 | `68005` | `0xcd9b60` | `BSXAudio2GameSound::UpdateEmitterPosition` | X3DAudioCalculate, then the voice's volumes; takes a NaN distance |
-| `68007` | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | vfunc 0x0F, void (this, NiPoint3*); hooked: `EmitterGuard` |
+| `68007` | `0xcda2e0` | `BSXAudio2GameSound::SetEmitterPositionImpl` | vfunc 0x0F, void (this, NiPoint3*); hooked: `FrameGuards::PositionEmitter` |
 | `63856` | `0xbdfa20` | (ours: `coop_PoseLocalToBoneNodes`) | Writes poseLocal to the bone nodes; normalises with an unguarded 1/sqrt |
 | `63584` | `0xbcd150` | `BShkbAnimationGraph::ClearPoseOutputs` (our name) | Clears both pose outputs and unsets the countdowns; from `LoadState` (63602) |
 | `68015` | `0xcda740` | `BSXAudio2GameSound::RewindBuffers` | Re-fills and resubmits a stopped sound's buffers |

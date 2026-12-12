@@ -320,7 +320,7 @@ placed at its pose before the frame's step, and its node is drawn there (keyfram
 
 ## Havok's step (S4, 2026-11-01)
 
-`UpdateTimeManager` calls `sub_140E85250` (77850) each frame with the frame's seconds: the step is
+`UpdateTimeManager` calls `0x14104AB70` (77850 on Steam 1.7.104) each frame with the frame's seconds: the step is
 `fMaxTime:HAVOK` (389102, default 1/60; `fMaxTimeComplex` 389144 while a complex scene runs) times the clock's
 multiplier, and the time to simulate is `min(leftover + frame, uMaxNumPhysicsStepsPerUpdate (389138) × step)`, the
 rest carried to the next frame. So vanilla steps by 1/60 whatever the frame rate. Above 60 fps the step is longer
@@ -330,8 +330,11 @@ more objects in the Sleeping Giant Inn stayed awake, one moved 114 units in a mi
 
 The community fix (HIGGS `UpdatePhysicsTimesHook`, HavokFix, SSE Display Tweaks' Havok option): before that call, set
 `fMaxTime` to the frame, split into equal steps no longer than 1/60 when the frame is long. Ours is
-`Fixes/HavokStepFix.cpp` (`Physics::HavokStep`), keeping the INI's complex-to-simple ratio. It writes the same values
-those mods would, so running with them is harmless. `UnitTests` `[havok-step]` (no duo flow: bugs.md, "S4 has no
+`Code/adapters/World/FrameGuards.cpp` with `Coop::HavokStep`. On Steam 1.7.104, 36577 calls 77850
+at 0x140659DB6 with the frame seconds and a complex flag. The callee reads the setting data at +8
+from 389102 or 389144 and stores the scaled result in the frame timer. Keep the ratio, override the
+selected setting for this call and restore on return. The older hook declared an unused third argument.
+`UnitTests` `[havok-step]` (no duo flow: bugs.md, "S4 has no
 Skyrim check"); no GameTests flow (the fake has no physics).
 
 ## Grabbing

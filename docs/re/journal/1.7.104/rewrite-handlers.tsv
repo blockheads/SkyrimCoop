@@ -95,3 +95,18 @@ time	op	id	rva	item
 2026-12-12T15:11:17Z	comment	54069	0x9e7ff8	{"addr":"0x1409e7ff8","comment":"Work budget for the current VM queue pass. Entries can carry over."}
 2026-12-12T16:12:30Z	read	82082	0x1169d20	{"name":"UI::ProcessMessages takes the UI+0x158 recursive lock before stack and pause edits"}
 2026-12-12T16:12:30Z	read	82083	0x116aa10	{"name":"UI::AdvanceMovies takes the UI+0x158 recursive lock"}
+2026-12-12T18:40:55Z	read	68007	0xcda2e0	{"name":"BSXAudio2GameSound::SetEmitterPositionImpl"}
+2026-12-12T18:40:55Z	read	77850	0x104ab70	{"name":"UpdatePhysicsTimes"}
+2026-12-12T18:40:55Z	read	106385	0x1511980	{"name":"ShadowSceneNode::SetPortalGraph"}
+2026-12-12T18:40:55Z	read	76119	0xfd96a0	{"name":"BSPortalGraphEntry::ClearVisibility"}
+2026-12-12T18:40:55Z	read	13408	0x1a97b0	{"name":"TES::UpdateCameraRoom"}
+2026-12-12T18:40:55Z	read	67707	0xcccb80	{"name":"FollowAudioNode"}
+2026-12-12T18:40:55Z	read	36564	0x658870	{"name":"Main::Update enters TES camera refresh"}
+2026-12-12T18:40:55Z	read	36577	0x659d10	{"name":"UpdateTimeManager"}
+2026-12-12T18:40:55Z	read	76115	0xfd9370	{"name":"BSPortalGraphEntry destruction"}
+2026-12-12T18:40:55Z	read	76116	0xfd9500	{"name":"BSPortalGraphEntry::SetRoot"}
+2026-12-12T18:40:55Z	read	76117	0xfd9540	{"name":"BSPortalGraphEntry::ClearRooms"}
+2026-12-12T18:40:55Z	read	76118	0xfd95c0	{"name":"BSPortalGraphEntry::AccumulateRoom"}
+2026-12-12T18:40:55Z	comment	76117	0xfd9598	{"addr":"0x140fd9598","comment":"BSPortalGraphEntry::ClearRooms has released the retained room refs. Reset count, retain array storage."}
+2026-12-12T18:40:55Z	comment	67707	0xcccd26	{"addr":"0x140cccd26","comment":"Audio emitter vfunc 0x0F consumes the node world translation at +0xA0. Copy before testing finite coordinates."}
+2026-12-12T18:40:55Z	comment	106385	0x1511eaf	{"addr":"0x141511eaf","comment":"Replacement portal graph on ShadowSceneNode. The camera room list is refreshed separately by TES 13408."}
