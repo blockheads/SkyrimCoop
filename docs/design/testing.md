@@ -42,6 +42,44 @@ Keep new tests in `Code/tests/`, grouped by feature. Model engine facts in fakes
 partial native changes and operations that complete between frames. A failed grant, a competing input or
 a late result must go through the production handlers.
 
+### Harness observers
+
+One native address has one intercept. Both builds run the same gameplay callback and native call.
+Where an existing hook or adapter must expose a fact, a `#if COOP_TEST_HARNESS` block loads
+a harness-owned callback and calls it once. It can check that a pointer is valid or that an
+action completed. Callbacks return `void`. Keep all recording, filtering, locks, and thread-local
+diagnostics in `Code/harness/TestHarness`. Publish module-lifetime callbacks and borrow native
+arguments only for the call. The loader waits for active callbacks to leave before unloading.
+
+Observation order matters on Steam 1.7.104.
+
+| Observation | Boundary |
+| --- | --- |
+| Graph owner | Capture the outer 58329 return before `EndUpdate` lets the frame thread drain it. Match samples to actual published inputs. |
+| Graph copy | Bracket 63587 and nested 58329 calls. Sample the first matching outer return before 63587 continues. Report a missing step if 63587 skipped it. Clear history on stream changes and rewinds. Key each track by its channel so late workers cannot update its replacement. |
+| Quests | Record the substituted marker handle, stage decision, story visit request and actual visit separately. A suppressed visit has only the request. |
+| Input, combat and UI | Keep the input and graph routing decisions, swing result, completed action and HUD text after filtering. Inspect the live UI on the rendering thread after layout. |
+| Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
+
+The [layout check](../../scripts/check_layout.py) counts production conditionals, including guarded
+includes. The ceiling is 39 in 14 files. Lower `HARNESS_LIMIT` as gates disappear. The check accepts
+a single observer call on existing values or a reviewed header at its specific site. It also pins
+four setup blocks to their files.
+
+- `skse_entry.cpp` configures the harness. `Plugin.cpp` selects one frame driver at compile time.
+  Harness `Poll` drives either local play or the same online frame and then serves commands.
+- `Quests.cpp` and `TestConsole.cpp` install three additional diagnostic detours. Their
+  [declarations](../../Code/hooks/Intercepts/TraceDetours.h) are also harness-only. They observe
+  successful fragment lookup (53429), output after printing (51110), and entry and exit of the
+  queued console runner (442673).
+
+Two test controls require setup beyond observation. After the plugin connects callbacks and before
+hook commit, the harness wraps the existing device poll and console line callbacks. Suppress physical
+polling only while automated controls request it. Injected input still reaches the normal input chain.
+A queued console ticket can select a reference. A missing target fails that ticket. All lines that
+run still pass through the production compiler callback. The shared detours for 68617 and 441582
+contain no harness branch.
+
 ### Windows test gate
 
 On Linux, `scripts/check.sh --rewrite` runs the four suites twice. The first pass uses ASan and
