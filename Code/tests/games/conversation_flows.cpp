@@ -1,4 +1,5 @@
 #include <fake/ConversationGames.h>
+#include <dialogue/rules/Intercept.h>
 #include <game/GameInput.h>
 
 using namespace Coop;
@@ -34,6 +35,39 @@ TEST_CASE_METHOD(ConversationGames, "A guest talks privately and the host joins 
     Frame();
     CHECK(home.menu.ends == 1);
     CHECK_FALSE(home.menu.screen.open);
+}
+
+TEST_CASE_METHOD(ConversationGames, "The host can look away until joining and again after leaving a guest's conversation",
+                 "[dialogue][dialogue-walk][req:features/dialogue:R1]")
+{
+    guest.Ask();
+    Frame();
+    REQUIRE(home.menu.reading.active);
+    const auto turn = guest.Current().turn;
+    REQUIRE(turn.conversation != ActionId{});
+    const auto freeLook = [&] {
+        return FreeLookForWitness(true, home.Current().turn.conversation, home.menu.display.turn.conversation);
+    };
+    CHECK(freeLook());
+    home.menu.screen.otherMenu = true;
+    Frame();
+    CHECK(home.menu.screen.otherMenu);
+    CHECK(home.menu.closes == 0);
+    CHECK(guest.Current().turn == turn);
+    home.menu.screen.otherMenu = false;
+    home.Ask();
+    Frame();
+    CHECK(home.menu.screen.open);
+    CHECK_FALSE(freeLook());
+    home.Press(DialogueAction::Leave);
+    Frame();
+    CHECK(freeLook());
+    CHECK(guest.Current().turn == turn);
+    CHECK(guest.menu.screen.open);
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    CHECK_FALSE(freeLook());
+    CHECK(home.menu.ends == 1);
 }
 
 TEST_CASE_METHOD(ConversationGames, "Every row is visible and only the eligible picker can run its line",

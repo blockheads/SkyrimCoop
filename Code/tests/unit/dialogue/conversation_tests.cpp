@@ -141,3 +141,13 @@ TEST_CASE("Only the host may forward a forced greeting, and a talker must be a k
     CHECK_FALSE(CloseForDialogue("HUD Menu", true));
     CHECK_FALSE(CloseForDialogue("Loading Menu", true));
 }
+
+TEST_CASE("Only a hidden active conversation releases the native look limit", "[dialogue][req:features/dialogue:R1]")
+{
+    constexpr ActionId live{7};
+    CHECK(FreeLookForWitness(true, live, {}));
+    CHECK(FreeLookForWitness(true, live, ActionId{6}));
+    CHECK_FALSE(FreeLookForWitness(true, live, live));
+    CHECK_FALSE(FreeLookForWitness(false, live, {}));
+    CHECK_FALSE(FreeLookForWitness(true, {}, {}));
+}

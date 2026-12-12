@@ -14,6 +14,11 @@ bool TurnForSpeaker(bool aTurns, bool aTalkingToPlayer, bool aMatchingTarget)
     return !aTurns && aTalkingToPlayer && aMatchingTarget;
 }
 
+bool FreeLookForWitness(bool aCanAct, ActionId aConversation, ActionId aDisplayed)
+{
+    return aCanAct && aConversation != ActionId{} && aConversation != aDisplayed;
+}
+
 bool CloseForDialogue(std::string_view aName, bool aInteractive)
 {
     if (aName.empty() || aName == "Dialogue Menu" || aName == "HUD Menu" || aName == "Cursor Menu" ||
