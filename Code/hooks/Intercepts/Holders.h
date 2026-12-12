@@ -18,5 +18,4 @@ struct HolderCallbacks
 };
 
 void SetHolderCallbacks(HolderCallbacks aCallbacks);
-void InstallHolderHooks();
 } // namespace Hooks

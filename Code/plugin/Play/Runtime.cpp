@@ -4,6 +4,7 @@
 #include <Intercepts/Actors.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
+#include <Intercepts/Holders.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Pairs.h>
 #include <Intercepts/Pickup.h>
@@ -15,6 +16,8 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
+#include <adapters/Holders/Containers.h>
+#include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Mounts/Riding.h>
@@ -49,6 +52,7 @@ Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendG
 Riding s_riding(s_actors, s_animation);
 Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
+Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 constexpr uint32_t kPlayer = 0x14;
 
@@ -139,15 +143,37 @@ void Appeared(uint32_t aForm)
         input->appeared.Post(SubjectId{aForm});
 }
 
-void Changed(uint32_t aActor, uint32_t aBase)
+bool Active()
 {
-    if (aActor != kPlayer)
-        return;
-    if (const auto input = s_input.load(); input && input->CanAct())
-    {
-        input->changed.Post(ItemId{aBase});
-        Native::SignalProgress();
-    }
+    const auto input = s_input.load();
+    return input && input->CanAct();
+}
+
+void Reader(bool aBegin)
+{
+    Native::MenuReader(aBegin);
+    if (!aBegin && Native::PlayerBagAvailable())
+        if (const auto input = s_input.load(); input && input->CanAct())
+            input->readersFinished = true;
+}
+
+void Opened(uint32_t aHandle)
+{
+    const auto input = s_input.load();
+    if (input && input->CanAct())
+        input->holders.Post(Native::OpenHolderMenu(aHandle));
+}
+
+bool Move(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase, ExtraDataList* apList,
+          int32_t aCount, ITEM_REMOVE_REASON aReason)
+{
+    const auto input = s_input.load();
+    if (!input || !input->CanAct())
+        return false;
+    auto selection = Native::SelectHolderItem(apFrom, apTo, apBase, apList, aCount, aReason);
+    if (selection.input)
+        input->holders.Post(std::move(*selection.input));
+    return selection.intercepted;
 }
 
 bool SuppressLocalAction(const Actor* apActor)
@@ -208,8 +234,23 @@ bool ChoosePackage(Actor* apActor)
 
 void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 {
+    const auto input = s_input.load();
+    if (!input || !input->CanAct())
+        return;
     if (aFrom == kPlayer || aTo == kPlayer)
-        Changed(kPlayer, aBase);
+    {
+        input->changed.Post(ItemId{aBase});
+        Native::SignalProgress();
+    }
+    if (aFrom && aFrom != kPlayer)
+        input->holderChanges.Post(aFrom);
+    if (aTo && aTo != kPlayer && aTo != aFrom)
+        input->holderChanges.Post(aTo);
+}
+
+void Changed(uint32_t aActor, uint32_t aBase)
+{
+    Moved(0, aActor, aBase);
 }
 } // namespace
 
@@ -223,6 +264,7 @@ void PreparingLoad()
         return;
     input->replaced = true;
     Riding::DetachJobs();
+    Native::ForgetHolderMenu();
     s_actors.DetachJobs();    // includes movement targets and collision exceptions
     s_animation.DetachJobs(); // file readers drain separately on the frame thread
 }
@@ -272,6 +314,7 @@ void ConnectHooks()
              },
          .restoreWalk = &GraphInternalState::RestoreWalk,
          .clone = &Native::ActorAnimation::Clone});
+    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Move});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
 }
@@ -289,7 +332,8 @@ GamePorts Ports()
             .animation = &s_animation,
             .saves = &Saves(),
             .mounts = &s_riding,
-            .kills = &s_pairs};
+            .kills = &s_pairs,
+            .holders = &s_holders};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -301,6 +345,7 @@ void Attach(std::shared_ptr<GameInput> aInput)
         LoadGameEvents::Start();
         ContainerEvents::Start();
     }
+    Native::ForgetHolderMenu();
     s_input.store(std::move(aInput));
 }
 

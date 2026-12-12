@@ -5,6 +5,7 @@
 #include <Functions/Forms.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
+#include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Holders.h>
 #include <Interface/ItemMenuWatch.h>
@@ -31,8 +32,7 @@ bool Active()
 bool Proposed(TESObjectREFR* apFrom, TESObjectREFR* apTo, TESBoundObject* apItem, ExtraDataList* apList, int32_t aCount,
               ITEM_REMOVE_REASON aReason)
 {
-    return !s_removing && apTo && s_callbacks.move && Active() &&
-           s_callbacks.move(apFrom, apTo, apItem, apList, aCount, aReason);
+    return !s_removing && apTo && s_callbacks.move && s_callbacks.move(apFrom, apTo, apItem, apList, aCount, aReason);
 }
 
 struct RemoveItem : Detour<19689>
@@ -137,7 +137,7 @@ void Watch(Kind aKind, IMenu* apMenu, const UIMessage& aMessage)
     if (aMessage.eType == UIMessage::kShow)
     {
         ItemMenuWatch::Shown(aKind, apMenu);
-        if (s_callbacks.opened && aKind != Kind::Inventory && Active())
+        if (s_callbacks.opened && aKind != Kind::Inventory)
             s_callbacks.opened(aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle()
                                                         : BarterMenu::GetTargetRefHandle());
     }
@@ -212,15 +212,8 @@ struct UiMovies : Detour<82083>
         return Real(apUI);
     }
 };
-} // namespace
 
-void SetHolderCallbacks(HolderCallbacks aCallbacks)
-{
-    s_callbacks = aCallbacks;
-}
-
-void InstallHolderHooks()
-{
+Initializer s_holders([] {
     Install<RemoveItem>();
     Install<RemoveFromChanges>();
     Install<UnequipForRemove>();
@@ -232,5 +225,11 @@ void InstallHolderHooks()
     Install<InventoryMessages>();
     Install<UiMessages>();
     Install<UiMovies>();
+});
+} // namespace
+
+void SetHolderCallbacks(HolderCallbacks aCallbacks)
+{
+    s_callbacks = aCallbacks;
 }
 } // namespace Hooks

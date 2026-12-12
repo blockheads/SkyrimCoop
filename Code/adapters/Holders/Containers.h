@@ -24,7 +24,7 @@ class Containers final : public HolderPort
 };
 
 // On the menu thread. Only values leave the call. A matching but unsupported selection is consumed.
-[[nodiscard]] std::optional<HolderInput> OpenHolderMenu(uint32_t aHandle);
+[[nodiscard]] HolderInput OpenHolderMenu(uint32_t aHandle);
 struct HolderSelection
 {
     bool intercepted{};

@@ -43,6 +43,13 @@ void MenuReader(bool aBegin)
         --s_readers;
 }
 
+void ForgetHolderMenu()
+{
+    // An in-flight UI pass still owes its matching end, even across a native load.
+    s_watched = 0;
+    s_waiting = false;
+}
+
 bool ReadingMenu()
 {
     return s_readers.load() != 0;
@@ -68,15 +75,13 @@ bool PlayerBagAvailable()
     return s_waiting && !ReadingMenu() && CanEditPlayerBag() && s_waiting.exchange(false);
 }
 
-std::optional<HolderInput> OpenHolderMenu(uint32_t aHandle)
+HolderInput OpenHolderMenu(uint32_t aHandle)
 {
-    s_watched = aHandle;
-    if (!aHandle)
-        return HolderInput{};
-    const auto form = TESObjectREFR::FormIdByHandle(aHandle);
+    const auto form = aHandle ? TESObjectREFR::FormIdByHandle(aHandle) : 0;
+    s_watched = form ? aHandle : 0;
     if (!form)
-        return {};
-    return HolderInput{{form, aHandle, TESObjectREFR::ActorIdByHandle(aHandle) == form}};
+        return {}; // A failed resolution closes the previous target too.
+    return {{form, aHandle, TESObjectREFR::ActorIdByHandle(aHandle) == form}};
 }
 
 HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase,
