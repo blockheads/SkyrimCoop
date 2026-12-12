@@ -62,12 +62,7 @@ class Bodies
     std::map<BodyId, Watch> m_watch;
     std::map<SubjectId, Grip> m_items;
     std::set<SubjectId> m_taken;
-    struct Setting
-    {
-        BodySetting value;
-        uint64_t model{};
-    };
-    std::map<SubjectId, Setting> m_settings;
+    std::map<SubjectId, ModelSetting> m_settings;
     bool m_newSetting{};
     uint64_t m_previous{};
     uint64_t m_poll{};

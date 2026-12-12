@@ -40,7 +40,7 @@ class Simulation final : public BodyPort
     struct Batch
     {
         std::map<uint32_t, bool> changed;
-        std::vector<BodySetting> settings;
+        std::vector<ModelSetting> settings;
         std::map<const hkpRigidBody*, uint32_t> pushes;
     };
     struct Events

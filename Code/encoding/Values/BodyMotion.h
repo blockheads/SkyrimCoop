@@ -110,7 +110,7 @@ struct BodyTrack
 struct BodySetting
 {
     SubjectId object{};
-    uint32_t motion{};
+    uint32_t motion{}; // Zero expires a prior notification without changing native motion.
     bool activate{};
     template <class T> void Fields(T& a) noexcept
     {

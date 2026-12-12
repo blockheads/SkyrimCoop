@@ -56,11 +56,14 @@ void Simulation::Motion(const SetMotionTypeFunctor* apFunctor) const
         return;
     const auto id = TESObjectREFR::FormIdByHandle(apFunctor->reference);
     auto* object = id ? TESForm::GetById(id) : nullptr;
-    if (object && object->formType == FormType::Reference && static_cast<TESObjectREFR*>(object)->GetNiNode())
+    const auto* node = object && object->formType == FormType::Reference
+                           ? static_cast<TESObjectREFR*>(object)->GetNiNode()
+                           : nullptr;
+    if (node)
     {
         const BodySetting value{SubjectId{id}, apFunctor->motionType, apFunctor->allowActivate};
         std::lock_guard guard(jobs->events->lock);
-        jobs->events->batch.settings.push_back(value);
+        jobs->events->batch.settings.push_back({value, reinterpret_cast<uintptr_t>(node)});
     }
 }
 

@@ -1021,3 +1021,33 @@ moving. Other callers of `AddChange(4)` read: `AIProcess::KnockParalyze` (39894,
 `Actor::PotentiallyFixRagdollState` (37359); by search also `Actor::KillImpl`, `Actor::KillDying`,
 `PlayerCharacter::StartGrabObject` and the script `SetMotionType` functor. Which of these a revived player's next
 ragdoll or a lying actor's get-up passes was not read.
+
+## Script motion and saved bodies (Steam 1.7.104, read 2026-12-12)
+
+The November observations above used the old reference rows. Physics now owns the sole 56332 hook.
+At `0x140a49210`, 56232 accepts 1–4 and 6. With 3D present, 56332 calls recursive, unforced
+`NiAVObject::SetMotionType` at `0x140a51861` and records the Havok change at `0x140a51871`.
+
+* On unload 35570 calls 35715 at `0x140616633`. The location writer calls 19534 at `0x140621010`.
+  19533/19536 count bodies, and the 77883 walk visits 19537 for each collision. In the detailed format
+  (group flag 4), the per-body status byte written at `0x1402e2433` has bit 1 set for a keyframed
+  body (motion 4, wrapper flag 0x200 clear, test at `0x1402e240c`).
+* 523922 queues the saved data through 35587 at `0x140621895`. The matching Havok reader 19535
+  initializes motion on the 3D at `0x1402e1ad3`. Its per-body reader 19538 reads status at
+  `0x1402e26c7`, tests bit 1 at `0x1402e26d8` and sets motion 4 at `0x1402e26e5`.
+  This explains how keyframing can survive without another script call. I did not trace dispatch
+  from the queued blob. These fields do not encode the original type and activation arguments.
+
+Let Skyrim restore the host. Forward the script command to guests for that host model only.
+Expire it on observed unload or replacement, without forcing a different type onto a loaded guest.
+A model pointer reused between observations can mask replacement. Check WarehouseTraps before and
+after a host reload, with a guest still in the cell and with a fresh join.
+
+## Worker velocity writes (Steam 1.7.104, read 2026-12-12)
+
+77851 takes the world write lock when `bUseWorldLock_HAVOK` is enabled (`0x14104ad52`), invokes
+pre-physics listeners at `0x14104b01b` and unlocks at `0x14104b3cd`. 63551 takes a graph-list read
+lock at `0x140bc986d` and calls 63562 at `0x140bc98a5`. The driver calls are at `0x140bca9ee`
+and `0x140bcaa96`. After the driver, `Driven` uses Skyrim's 78089/78090 setters with their own
+conditional world write entry and exit (`0x141058dea`/`0x141058e1d` and `0x141058eba`/`0x141058eed`).
+The graph lock alone gives no world write protection. No additional plugin lock spans the driver.

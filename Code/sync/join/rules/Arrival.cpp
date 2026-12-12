@@ -127,12 +127,8 @@ bool ValidSave(const WorldSave& aSave)
     if (aSave.version != WorldSave::kVersion || aSave.story == StoryId{} || aSave.key.world == WorldId{} ||
         aSave.key.action == ActionId{})
         return false;
-    if (!ValidInventory(aSave.inventory) || aSave.settings.size() > 65536 || aSave.bodies.size() > 65536)
+    if (!ValidInventory(aSave.inventory) || aSave.bodies.size() > 65536)
         return false;
-    std::set<SubjectId> settings;
-    for (const auto& setting : aSave.settings)
-        if (!ValidSetting(setting) || !settings.insert(setting.object).second)
-            return false;
     std::set<BodyId> bodies;
     for (const auto& sample : aSave.bodies)
         if (!ValidBody(sample) || (sample.phase != BodyPhase::Loose && sample.phase != BodyPhase::Dead) ||

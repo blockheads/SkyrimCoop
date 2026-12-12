@@ -37,14 +37,9 @@ class HostBodies
     void Retire(ActorLife aActor);
     void Leave(PlayerId aPlayer);
     void WriteSnapshot(PlayerId aPlayer);
-    void Settings(std::span<const BodySetting> aSettings);
-    [[nodiscard]] std::vector<BodySetting> Settings() const;
+    void Settings(std::span<const ModelSetting> aSettings);
     [[nodiscard]] std::vector<BodySample> Snapshot() const;
-    void Restore(std::span<const BodySample> aSamples, std::span<const BodySetting> aSettings);
-    [[nodiscard]] uint64_t Revision() const
-    {
-        return m_revision;
-    }
+    void Restore(std::span<const BodySample> aSamples);
 
   private:
     [[nodiscard]] bool Available(BodyId aId) const;
@@ -54,13 +49,12 @@ class HostBodies
     void Install(BodyTrack aTrack, uint64_t aNow);
     void Close(BodySample aSample);
     HostOutput m_out;
-    uint64_t m_revision{};
     PlayerId m_host;
     BodyPort* m_pPort;
     BodyWorld m_world;
     std::map<BodyId, BodyTrack> m_tracks;
     std::map<BodyId, uint64_t> m_heard;
     std::map<SubjectId, ActionId> m_placed;
-    std::map<SubjectId, BodySetting> m_settings;
+    std::map<SubjectId, ModelSetting> m_settings;
 };
 } // namespace Coop

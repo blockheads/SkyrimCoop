@@ -114,10 +114,15 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         OnItem(*item);
     else if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
         OnItem({taken->object});
-    else if (const auto* setting = MessageAs<NotifyBodySetting>(aNotice); setting && ValidSetting(*setting))
+    else if (const auto* setting = MessageAs<NotifyBodySetting>(aNotice))
     {
-        m_settings[setting->object] = {*setting};
-        m_newSetting = true;
+        if (!setting->motion)
+            m_settings.erase(setting->object);
+        else if (ValidSetting(*setting))
+        {
+            m_settings[setting->object] = {*setting};
+            m_newSetting = true;
+        }
     }
 }
 
@@ -314,7 +319,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         return m_pPort->Present({});
     std::vector<BodyId> ids;
     const bool poll = aNow >= m_poll;
-    if (poll || m_newSetting)
+    if (!apHost && (poll || m_newSetting))
     {
         // SetMotionType is a script command, not an update to repeat on the same 3D.
         m_newSetting = false;
@@ -337,13 +342,8 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         if (grip.writer != PlayerId{})
             ids.push_back({id});
     const auto scene = m_pPort->Read(aActors, aSources, ids);
-    if (apHost && !scene.settings.empty())
-    {
+    if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings);
-        for (const auto& setting : scene.settings)
-            if (ValidSetting(setting))
-                m_settings[setting.object] = {setting, m_pPort->ModelOf(setting.object)};
-    }
     std::vector<BodyCommand> commands;
     for (const auto& [id, read] : scene.reads)
     {

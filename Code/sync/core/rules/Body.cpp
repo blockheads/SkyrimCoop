@@ -14,7 +14,8 @@ bool PlacedBody(SubjectId aObject)
 
 bool ValidSetting(const BodySetting& aSetting)
 {
-    return PlacedBody(aSetting.object) && aSetting.motion >= 1 && aSetting.motion <= 7;
+    const auto type = aSetting.motion;
+    return PlacedBody(aSetting.object) && ((type >= 1 && type <= 4) || type == 6);
 }
 
 namespace

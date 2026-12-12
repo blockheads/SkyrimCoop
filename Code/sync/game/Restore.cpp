@@ -187,7 +187,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
             host.graphs.Restore(*role, point);
     }
 
-    host.physics.Restore(saved.bodies, saved.settings);
+    host.physics.Restore(saved.bodies);
     if (roster.size() == 1)
         return;
     const auto restored = host.Snapshot(saved.key);

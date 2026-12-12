@@ -78,7 +78,7 @@ TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait f
     home.native.At().changed = true;
     home.native.At().sample.parts[0].position.x = 300;
     const BodySetting setting{bucket.subject, 2, true};
-    home.native.scene.settings.push_back(setting);
+    home.native.scene.settings.push_back({setting, home.native.At().model});
     Frame(6);
     CHECK(away.native.applied.empty());
     CHECK(away.native.Count(BodyWrite::Place) == 0);
@@ -94,8 +94,7 @@ TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait f
     CHECK_FALSE(away.native.At().awake);
     const auto save = host.SavePoint();
     REQUIRE(save);
-    REQUIRE(save->settings.size() == 1);
-    CHECK(save->settings[0] == setting);
+    CHECK(home.native.applied.empty());
     JoinObserver();
     Frame(6);
     CHECK(observer.native.applied.at(bucket.subject) == setting);
@@ -106,6 +105,41 @@ TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait f
     Frame(37);
     CHECK(away.native.Count(BodyWrite::Place) == 2);
     CHECK(away.native.applied.at(bucket.subject) == setting);
+}
+
+TEST_CASE_METHOD(BodyGames, "Host 3D owns the script command through unload, replacement and late arrival",
+                 "[physics][motion][load][req:features/physics:E9]")
+{
+    const BodySetting keyed{bucket.subject, 4, false};
+    auto& model = home.native.At().model;
+    home.native.scene.settings.push_back({keyed, model});
+    Frame(3);
+    REQUIRE(away.native.applied.at(bucket.subject) == keyed);
+    away.native.applied.clear();
+    SECTION("An unload invalidates the command even when the address is later reused")
+    {
+        home.native.unloaded.insert(bucket);
+        Frame(34);
+        home.native.unloaded.clear();
+    }
+    SECTION("A replacement drops the command and any delayed observation of the old model")
+    {
+        home.native.scene.settings.push_back({keyed, model});
+        ++model;
+    }
+    JoinObserver();
+    Frame(35);
+    ++away.native.At().model;
+    Frame(35);
+    CHECK(home.native.applied.empty());
+    CHECK(away.native.applied.empty());
+    CHECK(observer.native.applied.empty());
+
+    home.native.scene.settings.push_back({keyed, model});
+    Frame(4);
+    CHECK(home.native.applied.empty());
+    CHECK(away.native.applied.at(bucket.subject) == keyed);
+    CHECK(observer.native.applied.at(bucket.subject) == keyed);
 }
 
 TEST_CASE_METHOD(BodyGames, "A script can place a sliding object, and a replacement model picks up the new rest",

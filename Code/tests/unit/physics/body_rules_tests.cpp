@@ -15,6 +15,16 @@ const BodySample corpse{{SubjectId{80}, LifeId{3}}, ActionId{6}, 800, BodyPhase:
                         {cell}, {{{11, 12, 13}}, {{23, 24, 25}}}};
 } // namespace
 
+TEST_CASE("A guest applies only the script motion types accepted by 56232", "[physics][motion]")
+{
+    for (uint32_t motion = 0; motion <= 7; ++motion)
+    {
+        const bool allowed = (motion >= 1 && motion <= 4) || motion == 6;
+        CHECK(ValidSetting({plate.id.subject, motion, false}) == allowed);
+    }
+    CHECK_FALSE(ValidSetting({SubjectId{0xFF000001}, 4, true}));
+}
+
 TEST_CASE("Only the moving writer can spread, close or sample a whole group", "[physics][mover]")
 {
     BodyFacts facts{host, guest, true, false, true, {}, false, 1};

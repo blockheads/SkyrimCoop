@@ -17,10 +17,17 @@ struct BodyRead
     std::vector<BodyId> contacts;
 };
 
+struct ModelSetting
+{
+    BodySetting value;
+    uint64_t model{};
+    bool operator==(const ModelSetting&) const = default;
+};
+
 struct BodyScene
 {
     std::map<BodyId, BodyRead> reads;
-    std::vector<BodySetting> settings;
+    std::vector<ModelSetting> settings;
 };
 
 enum class BodyGroup : uint8_t

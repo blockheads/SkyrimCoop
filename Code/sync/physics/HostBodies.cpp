@@ -194,31 +194,32 @@ void HostBodies::Retire(ActorLife aActor)
 void HostBodies::WriteSnapshot(PlayerId aPlayer)
 {
     for (const auto& [id, setting] : m_settings)
-        m_out.SendTo(aPlayer, MessageFrom<NotifyBodySetting>(setting));
+        if (m_pPort->ModelOf(id) == setting.model)
+            m_out.SendTo(aPlayer, MessageFrom<NotifyBodySetting>(setting.value));
     for (const auto& [id, track] : m_tracks)
         if (Available(id))
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodyTrack>(track));
 }
 
-void HostBodies::Settings(std::span<const BodySetting> aSettings)
+void HostBodies::Settings(std::span<const ModelSetting> aSettings)
 {
+    // Only 56332 changes the host's model. A replacement gets whatever the
+    // engine restored or the cell's scripts set on that new 3D.
+    std::erase_if(m_settings, [&](const auto& aRow) {
+        if (m_pPort->ModelOf(aRow.first) == aRow.second.model)
+            return false;
+        m_out.Broadcast(MessageFrom<NotifyBodySetting>({aRow.first}), m_host);
+        return true;
+    });
     for (const auto& setting : aSettings)
     {
-        if (!ValidSetting(setting) || m_settings[setting.object] == setting)
+        const auto id = setting.value.object;
+        if (!ValidSetting(setting.value) || !setting.model || m_pPort->ModelOf(id) != setting.model ||
+            m_settings[id] == setting)
             continue;
-        ++m_revision;
-        m_settings[setting.object] = setting;
-        m_out.Broadcast(MessageFrom<NotifyBodySetting>(setting), m_host);
+        m_settings[id] = setting;
+        m_out.Broadcast(MessageFrom<NotifyBodySetting>(setting.value), m_host);
     }
-}
-
-std::vector<BodySetting> HostBodies::Settings() const
-{
-    std::vector<BodySetting> settings;
-    settings.reserve(m_settings.size());
-    for (const auto& [id, setting] : m_settings)
-        settings.push_back(setting);
-    return settings;
 }
 
 std::vector<BodySample> HostBodies::Snapshot() const
@@ -230,11 +231,8 @@ std::vector<BodySample> HostBodies::Snapshot() const
     return samples;
 }
 
-void HostBodies::Restore(std::span<const BodySample> aSamples, std::span<const BodySetting> aSettings)
+void HostBodies::Restore(std::span<const BodySample> aSamples)
 {
-    Settings(aSettings);
-    for (const auto& [id, setting] : m_settings)
-        m_out.SendTo(m_host, MessageFrom<NotifyBodySetting>(setting));
     for (auto sample : aSamples)
     {
         if (!Available(sample.id) || !ValidBody(sample))
