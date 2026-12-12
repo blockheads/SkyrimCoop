@@ -140,11 +140,11 @@ struct AuraState
     bool raised{};
     std::vector<HeldEffect> held;
     std::vector<uint32_t> drawn;
-    bool invisible{};
+    float invisibility{};
     std::optional<PlayerTraining> training;
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, commander, raised, Wire::List(held, 256), Wire::List(drawn, 128), invisible, training);
+        a(body, commander, raised, Wire::List(held, 256), Wire::List(drawn, 128), invisibility, training);
     }
     bool operator==(const AuraState&) const = default;
 };

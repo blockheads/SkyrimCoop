@@ -13,6 +13,7 @@
 #include <adapters/Magic/Spells.h>
 #include <adapters/Saves/Talents.h>
 #include <algorithm>
+#include <cmath>
 
 namespace Coop::Native
 {
@@ -92,7 +93,7 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
         }
         ReadPerkRanks(*player, training.perks);
     }
-    state.invisible = actor->GetActorValue(ActorValueInfo::kInvisibility) > 0;
+    state.invisibility = std::max(0.f, actor->GetActorValue(ActorValueInfo::kInvisibility));
     if (actor->currentProcess && actor->currentProcess->middleProcess &&
         actor->currentProcess->middleProcess->commandingActor)
     {
@@ -197,10 +198,26 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
         return false;
     if (Side(*view, actor) == SpellSide::OtherPlayer && !Train(*actor, aState))
         return false;
-    // Combat target selection reads the copy's actor value. A flash alone cannot hide it.
-    if ((actor->GetActorValue(ActorValueInfo::kInvisibility) > 0) != aState.invisible)
-        actor->ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, ActorValueInfo::kInvisibility,
-                               aState.invisible ? 1.f : 0.f);
+    const auto previous = actor->GetActorValue(ActorValueInfo::kInvisibility);
+    if (previous > 0.f || aState.invisibility > 0.f)
+    {
+        if (!actor->GetNiNode() || !actor->currentProcess)
+            return false;
+        actor->ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, ActorValueInfo::kInvisibility, aState.invisibility);
+        // 34369 and 34370 use the total remaining strength, including overlapping effects.
+        if (aState.invisibility > 0.f)
+        {
+            ENGINE_FUNCTION(low, 11412);
+            ENGINE_FUNCTION(high, 11413);
+            actor->SetAlpha(1.f);
+            actor->SetRefraction(true, std::lerp(low(), high(), std::min(aState.invisibility * .01f, 1.f)));
+        }
+        else
+        {
+            actor->SetRefraction(true, 0.f);
+            actor->UpdateAlpha();
+        }
+    }
     const auto leader = view->actors->Resolve(aState.commander);
     if (actor->currentProcess && actor->currentProcess->middleProcess)
     {

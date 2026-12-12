@@ -83,7 +83,7 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
         if (m_port->Present(state, shown.drawn))
         {
             shown.drawn = state.drawn;
-            shown.installed = !state.drawn.empty() || state.commander != ActorLife{} || state.invisible ||
+            shown.installed = !state.drawn.empty() || state.commander != ActorLife{} || state.invisibility > 0.f ||
                               state.training.has_value();
             if (!shown.installed && !state.raised)
                 shown.check = UINT64_MAX;

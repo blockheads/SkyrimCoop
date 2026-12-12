@@ -19,6 +19,8 @@ struct MagicTarget;
 struct SpellItem;
 struct TESForm;
 
+ENGINE_SIGNATURE(11412, float()); // Invisibility refraction at zero strength
+ENGINE_SIGNATURE(11413, float()); // Invisibility refraction at full strength
 ENGINE_SIGNATURE(34050, void(ActiveEffect*)); // ActiveEffect::StopHitEffects
 ENGINE_SIGNATURE(34053, void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget)); // ActiveEffect::CalculateDurationAndMagnitude
 ENGINE_SIGNATURE(34061, void(ActiveEffect*, bool));

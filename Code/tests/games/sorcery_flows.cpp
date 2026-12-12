@@ -56,7 +56,7 @@ TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain disti
 {
     const HandCast once{second, 0x27eb6, 0, false, false, second};
     const EffectBurst flash{second, 0x13ca9};
-    const AuraState held{second, {}, false, {{once.spell, flash.effect}}, {}, true};
+    const AuraState held{second, {}, false, {{once.spell, flash.effect}}, {}, 100.f};
     for (int i = 0; i < 2; ++i)
     {
         guest.magic.input->Post(once);
@@ -71,13 +71,19 @@ TEST_CASE_METHOD(FightGames, "Two instant casts and two hit flashes remain disti
     CHECK(guest.magic.bursts.empty());
     JoinThird();
     CHECK(other.magic.known.at(second.actor) == held);
-    CHECK(other.magic.shown.at(second.actor).invisible);
+    CHECK(other.magic.shown.at(second.actor).invisibility == 100.f);
+    auto fading = held;
+    fading.invisibility = 30.f;
+    guest.magic.Set(fading);
+    Frames();
+    CHECK(home.magic.shown.at(second.actor).invisibility == 30.f);
+    CHECK(other.magic.shown.at(second.actor).invisibility == 30.f);
     CHECK(other.magic.casts.empty());
     CHECK(other.magic.bursts.empty());
     guest.magic.Set({second});
     Frames();
     CHECK(other.magic.known.at(second.actor).held.empty());
-    CHECK_FALSE(other.magic.shown.at(second.actor).invisible);
+    CHECK(other.magic.shown.at(second.actor).invisibility == 0.f);
 }
 TEST_CASE_METHOD(FightGames, "Landing carries the exact entry and cast inputs to the NPC owner, only success provokes",
                  "[magic][combat][req:features/magic:R1][req:general/own-game-first:R3]")

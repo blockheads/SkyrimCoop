@@ -96,7 +96,7 @@ struct Actor : TESObjectREFR
     virtual void sub_DE();
     virtual void PutCreatedPackage(struct TESPackage*, bool = false, bool = true, bool = true); // 14069BBF0
     virtual void UpdateAlpha();
-    virtual void sub_E1();
+    virtual void SetAlpha(float aAlpha); // 38722
     virtual void sub_E2();
     virtual void sub_E3();
     virtual void sub_E4();

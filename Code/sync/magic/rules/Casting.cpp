@@ -137,7 +137,8 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, 
 
 bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody, const ActorFacts& aLeader)
 {
-    return Owns(aFrom, aState.body, aBody) && (!aState.raised || (!aBody.player && aBody.alive)) &&
+    return std::isfinite(aState.invisibility) && aState.invisibility >= 0.f &&
+           Owns(aFrom, aState.body, aBody) && (!aState.raised || (!aBody.player && aBody.alive)) &&
            (aState.commander == ActorLife{} || (!aBody.player && aState.commander != aState.body && aState.commander == aLeader.body)) &&
            (!aState.training || (aBody.player && ValidTraining(*aState.training))) &&
            aState.held.size() <= 256 && aState.drawn.size() <= 128 && std::ranges::all_of(aState.drawn, Form) &&
@@ -151,7 +152,7 @@ bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFac
 
 bool EmptyEffects(const AuraState& aState)
 {
-    return !aState.invisible && !aState.raised && aState.commander == ActorLife{} && aState.held.empty() &&
+    return aState.invisibility == 0.f && !aState.raised && aState.commander == ActorLife{} && aState.held.empty() &&
            aState.drawn.empty() && !aState.training;
 }
 } // namespace Coop

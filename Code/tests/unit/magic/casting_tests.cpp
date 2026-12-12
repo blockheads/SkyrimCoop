@@ -122,3 +122,16 @@ TEST_CASE("Protection and fellow riders refuse even a correctly identified playe
     to.use = Claim{Role::Victim, ride};
     CHECK_FALSE(AcceptLanding(guest, host, hit, from, to, {}, {}));
 }
+
+TEST_CASE("Invisibility alone is a lasting effect until its total strength reaches zero",
+          "[stealth][EffectRules][req:party/between-players:R1]")
+{
+    const ActorFacts player{{SubjectId{1}, LifeId{1}}, PlayerId{2}, true, true};
+    AuraState aura{player.body};
+    CHECK(EmptyEffects(aura));
+    aura.invisibility = 30.f;
+    CHECK_FALSE(EmptyEffects(aura));
+    CHECK(AcceptEffects(player.owner, aura, player, {}));
+    aura.invisibility = std::numeric_limits<float>::quiet_NaN();
+    CHECK_FALSE(AcceptEffects(player.owner, aura, player, {}));
+}
