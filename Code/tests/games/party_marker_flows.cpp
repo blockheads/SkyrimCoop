@@ -209,6 +209,24 @@ TEST_CASE_METHOD(TravelGames, "Every other player has one moving named marker an
             CHECK(marker.name == game->game.Tools().Name(id));
             CHECK(marker.localMap);
             CHECK(marker.at.place.cell == inn.place.cell);
+            const auto& actor = game->copies.actors.at(marker.body.actor);
+            CHECK(actor.key.body == marker.body);
+            CHECK(actor.key.form != 0x14);
+            const auto& shown = game->playback.positions.at(marker.body.actor);
+            CHECK(marker.at.place.cell == shown.cell);
+            CHECK(marker.at.place.x == Approx(shown.x));
+
+            for (const std::string root : {"_root.WorldMap", "_root.WorldMap.LocalMapMenu.IconDisplay"})
+            {
+                FakeMapMovie movie;
+                const auto path = root + ".MarkerContainer.SkyrimCoopPartyMarkers.Player" +
+                                  std::to_string(static_cast<uint32_t>(id));
+                movie.AttachMarker(path);
+                CHECK_FALSE(movie.NameVisible(path));
+                SetPartyMarkerLabel(movie, path, marker.name);
+                CHECK(std::get<std::string>(movie.Variables.at(path + ".textField.text")) == marker.name);
+                CHECK(movie.NameVisible(path));
+            }
         }
     }
     CHECK_FALSE(home.map.shown.contains(ana));
@@ -228,18 +246,58 @@ TEST_CASE_METHOD(TravelGames, "Every other player has one moving named marker an
     Frames(30);
     CHECK(home.map.refreshes == draws);
     CHECK(home.map.lookups == lookups);
+}
 
-    for (const std::string root : {"_root.WorldMap", "_root.WorldMap.LocalMapMenu.IconDisplay"})
+TEST_CASE_METHOD(TravelGames, "Leaving clears a party marker on three maps and rejoining creates exactly one",
+                 "[party-markers][session][req:features/tools:R5][req:party/the-partys:R9]")
+{
+    host.Actors().Report(Dressed(first));
+    guest.Actors().Report(Dressed(second));
+    other.game.Actors().Report(Dressed(thirdTraveler));
+    Pick(home, west);
+    Frames(24);
+    REQUIRE(home.map.shown.size() == 2);
+    REQUIRE(other.map.shown.contains(ben));
+    REQUIRE(away.map.shown.size() == 2);
+    host.Leave(ben);
+    Frames(8);
+    static_cast<void>(guest.ReleaseWorld());
+    CHECK(away.map.shown.empty());
+    CHECK_FALSE(home.map.shown.contains(ben));
+    CHECK_FALSE(other.map.shown.contains(ben));
+    CHECK(home.map.shown.size() == 1);
+    CHECK(other.map.shown.size() == 1);
+    CHECK(home.map.pin == west);
+    CHECK(other.map.pin == west);
+
+    // A retired seat cannot rejoin. Bring the same saved character back with a fresh seat and life.
+    constexpr PlayerId seat{0x104};
+    constexpr ActorLife returned{second.actor, LifeId{17}};
+    TravelingGame back(seat, returned, inn);
+    REQUIRE(host.Join(seat, {returned}, {}, static_cast<CharacterId>(second.actor)));
+    back.game.Actors().Report(Dressed(returned));
+    for (int i = 0; i < 30; ++i)
     {
-        FakeMapMovie movie;
-        const auto path = root + ".MarkerContainer.SkyrimCoopPartyMarkers.Player" +
-                          std::to_string(static_cast<uint32_t>(ben));
-        movie.AttachMarker(path);
-        CHECK_FALSE(movie.NameVisible(path));
-        SetPartyMarkerLabel(movie, path, marker.name);
-        CHECK(std::get<std::string>(movie.Variables.at(path + ".textField.text")) == marker.name);
-        CHECK(movie.NameVisible(path));
+        for (auto& packet : back.game.Outgoing())
+            host.Bind(seat).Receive(std::move(packet.bytes));
+        for (auto& packet : other.game.Outgoing())
+            host.Bind(cy).Receive(std::move(packet.bytes));
+        home.Frame(now += 16);
+        for (auto& packet : host.Outgoing())
+            (packet.destination == seat ? back.game : other.game).Bind(ana).Receive(std::move(packet.bytes));
+        back.Frame(now);
+        other.Frame(now);
     }
+    for (const auto* side : {&home, &other, &back})
+    {
+        CHECK(side->map.pin == west);
+        CHECK(side->map.shown.size() == 2);
+        CHECK_FALSE(side->map.shown.contains(ben));
+    }
+    CHECK(home.map.shown.at(seat).body == returned);
+    CHECK(other.map.shown.at(seat).body == returned);
+    CHECK(back.map.shown.at(ana).body == first);
+    CHECK(back.map.shown.at(cy).body == thirdTraveler);
 }
 
 TEST_CASE("A late guest gets today's pin and discoveries, leaves and returns with one new marker",
