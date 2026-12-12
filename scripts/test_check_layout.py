@@ -54,6 +54,72 @@ class HookSites(unittest.TestCase):
         self.assertEqual(strict(files)[0], 1)
 
 
+class HarnessGates(unittest.TestCase):
+    GRAPH = "adapters/Animation/GraphPlayback.cpp"
+    STEP = ("#if COOP_TEST_HARNESS\n"
+            "    if (const auto* observe = g_graphObserver.load())\n"
+            "        observe->leave(s_replaying);\n"
+            "#endif\n")
+
+    def test_observe_one_native_call_with_existing_facts(self):
+        calls = self.STEP.replace("leave(s_replaying)", "enter(s_replaying, apGraph)") + "apReal();\n" + self.STEP
+        files = {self.GRAPH: calls,
+                 "hooks/Intercepts/Ui.cpp": "#if COOP_TEST_HARNESS\n"
+                 "if (const auto observe = Hooks::g_inputObserver.load(); observe && appChain)\n"
+                 "    observe(*appChain, taken);\n#endif\n",
+                 "harness/TestHarness/Log.h": "#if COOP_TEST_HARNESS\nstatic int counter;\n#endif\n"}
+        code, report = strict(files)
+        self.assertEqual(code, 0, report)
+        self.assertIn("3  production harness gates", report)
+
+    def test_no_second_path_or_state_in_production(self):
+        for statement in ("return apReal();", "apReal(); observe->leave(s_replaying);", "thread_local int seen;",
+                          "if (observe->leave(s_replaying)) return;", "observe->leave(++tick);",
+                          "observe->leave(apReal());", "observe->leave(s_replaying); g_graphObserver.store(nullptr);"):
+            with self.subTest(statement=statement):
+                text = self.STEP.replace("observe->leave(s_replaying);", statement)
+                code, report = strict({self.GRAPH: text})
+                self.assertEqual(code, 1)
+                self.assertIn(self.GRAPH + ":1", report)
+
+    def test_only_reviewed_sources_and_preprocessor_forms(self):
+        for directive in ("#ifdef COOP_TEST_HARNESS", "#if !COOP_TEST_HARNESS",
+                          "#if COOP_TEST_HARNESS || EXTRA", "#elif COOP_TEST_HARNESS"):
+            with self.subTest(directive=directive):
+                text = self.STEP.replace("#if COOP_TEST_HARNESS", directive)
+                self.assertEqual(strict({self.GRAPH: text})[0], 1)
+        for text in ("return COOP_TEST_HARNESS ? 0 : apReal();", self.STEP.replace("#endif", ""),
+                     self.STEP.replace("#endif", "#else\napReal();\n#endif"),
+                     self.STEP.replace("g_graphObserver", "g_actionObserver")):
+            self.assertEqual(strict({self.GRAPH: text})[0], 1)
+        self.assertEqual(strict({"plugin/Play/Other.cpp": self.STEP})[0], 1)
+
+    def test_extra_detour_declarations_and_install_are_both_harness_only(self):
+        source = "hooks/Intercepts/Quests.cpp"
+        declaration = "#include <Intercepts/TraceDetours.h>\n"
+        install = "#if COOP_TEST_HARNESS\nInstall<Trace::FindFragment>();\n#endif\n"
+        guarded = "#if COOP_TEST_HARNESS\n" + declaration + "#endif\n"
+        self.assertEqual(strict({source: guarded + install})[0], 0)
+        self.assertEqual(strict({source: declaration + install})[0], 1)
+        self.assertEqual(strict({source: guarded + "Install<Trace::FindFragment>();"})[0], 1)
+        self.assertEqual(strict({source: guarded + install.replace("FindFragment", "Other")})[0], 1)
+
+    def test_the_frame_binding_does_not_allow_a_second_frame_call(self):
+        frame = ("#if COOP_TEST_HARNESS\nconstexpr auto kPoll = &TestHarness::Poll;\n#else\n"
+                 "constexpr auto kPoll = &Coop::Runtime::OnlineFrame;\n#endif\n")
+        self.assertEqual(strict({"plugin/Plugin.cpp": frame})[0], 0)
+        self.assertEqual(strict({"plugin/Plugin.cpp": frame.replace("&TestHarness::Poll;", "TestHarness::Poll();")})[0], 1)
+
+    def test_count_includes_imports_and_ignores_comments(self):
+        header = "#if COOP_TEST_HARNESS\n#include <adapters/Animation/GraphObserver.h>\n#endif\n"
+        text = "// COOP_TEST_HARNESS\n/*\n" + self.STEP + "*/\n" + header + self.STEP
+        with mock.patch.object(check_layout, "HARNESS_LIMIT", 2):
+            self.assertEqual(strict({self.GRAPH: text})[0], 0)
+            code, report = strict({self.GRAPH: text + self.STEP})
+            self.assertEqual(code, 1)
+            self.assertIn("3  production harness gates (limit 2)", report)
+
+
 class NativeUtilities(unittest.TestCase):
     def test_scoped_engine_calls_do_not_open_the_rest_of_common_to_adapters(self):
         files = {"common/ScopedSet.h": "", "common/NoCopyMove.h": "", "common/Unrelated.h": "",

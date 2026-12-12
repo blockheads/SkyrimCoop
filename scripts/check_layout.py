@@ -227,17 +227,90 @@ def hook_sites(text, constants):
             yield name, constants.get(site, site)
 
 
+# Count every conditional in production, including observer imports. Lower the ceiling when a gate goes away.
+HARNESS_LIMIT = 39
+HARNESS_OBSERVERS = {
+    "adapters/Animation/ActorAnimation.cpp": ("adapters/Animation/GraphObserver.h", "g_graphObserver"),
+    "adapters/Animation/GraphPlayback.cpp": ("adapters/Animation/GraphObserver.h", "g_graphObserver"),
+    "adapters/Interface/Presentation.cpp": ("adapters/Interface/WindowObserver.h", "g_windowObserver"),
+    "adapters/Pairs/Actions.cpp": ("adapters/Pairs/ActionObserver.h", "g_actionObserver"),
+    "adapters/Scripts/Dispatch.cpp": ("adapters/Scripts/ScriptObserver.h", "g_scriptObserver"),
+    "hooks/Intercepts/Combat.cpp": ("Intercepts/Observers.h", "g_swingObserver"),
+    "hooks/Intercepts/Graphs.cpp": ("Intercepts/Observers.h", "g_eventObserver"),
+    "hooks/Intercepts/Quests.cpp": ("Intercepts/TraceDetours.h", "g_questObserver"),
+    "hooks/Intercepts/Screen.cpp": ("Intercepts/Observers.h", "g_hudObserver"),
+    "hooks/Intercepts/TestConsole.cpp": ("Intercepts/TraceDetours.h", None),
+    "hooks/Intercepts/Ui.cpp": ("Intercepts/Observers.h", "Hooks::g_inputObserver"),
+    "plugin/Ui/UiService.cpp": ("Ui/LayoutObserver.h", "Ui::g_layoutObserver"),
+}
+# Pin the two lifecycle bindings and installation of three diagnostic-only detours to their own files.
+HARNESS_SETUP = {
+    "plugin/Plugin.cpp": ("#include <TestHarness/TestHarness.h>",
+                          "constexpr auto kPoll = &TestHarness::Poll; #else "
+                          "constexpr auto kPoll = &Coop::Runtime::OnlineFrame;"),
+    "plugin/skse_entry.cpp": ("#include <TestHarness/TestHarness.h>",
+                              "TestHarness::Configure(pluginDirectory, apSkse->QueryInterface);"),
+    "hooks/Intercepts/Quests.cpp": ("Install<Trace::FindFragment>();",),
+    "hooks/Intercepts/TestConsole.cpp": ("Install<Trace::Print>(); Install<Trace::RunQueued>();",),
+}
+# Only pass existing facts. No arbitrary expressions, calls, stores, or decisions based on a callback's result.
+FACT = r"(?:\*?\w+(?:(?:\.|->)\w+)*|channel->recorder\.get\(\))"
+OBSERVATION = re.compile(
+    r"if \(const auto\*? observe = ((?:\w+::)?g_\w+Observer)\.load\(\)"
+    r"(?:; observe(?: && !?(?:\w+(?:\.\w+)*|SkyrimRuntime::QuestReferences\[I\]\.marker))+)?\) "
+    rf"observe(?:->\w+)?\((?:{FACT}(?:, {FACT})*)?\);"
+)
+
+
+def allowed_gate(source, body):
+    if body in HARNESS_SETUP.get(source, ()):
+        return True
+    if source not in HARNESS_OBSERVERS:
+        return False
+    header, slot = HARNESS_OBSERVERS[source]
+    if body == f"#include <{header}>":
+        return True
+    call = OBSERVATION.fullmatch(body)
+    return call is not None and call[1] == slot
+
+
+def harness_gates(source, text):
+    """Yield the source line and verdict for every production use, including unsupported preprocessor forms."""
+    watched = ("COOP_TEST_HARNESS", "TraceDetours.h", "Install<Trace::")
+    if not any(token in text for token in watched):
+        return
+    clean = re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: "\n" * m[0].count("\n"), text, flags=re.S)
+    start, body = None, []
+    for number, line in enumerate(clean.splitlines(), 1):
+        line = line.strip()
+        if start is not None:
+            if line == "#endif":
+                yield start, allowed_gate(source, " ".join(body))
+                start = None
+            else:
+                body.extend(line.split())
+        elif line == "#if COOP_TEST_HARNESS":
+            start, body = number, []
+        elif any(token in line for token in watched):
+            yield number, False
+    if start is not None:
+        yield start, False
+
+
 def main(argv):
     files = collect()
     findings = collections.defaultdict(lambda: collections.defaultdict(list))
     features = collections.defaultdict(list)
     friends = []
     detours = collections.defaultdict(list)
+    gates = []
     constants = runtime_sites(CODE, "1.7.104.0")
     for source, origin in files.items():
         if origin is None or (origin != "tests" and source.endswith("_tests.cpp")):
             continue
         text = (CODE / source).read_text(errors="ignore")
+        if origin not in ("tests", "harness", "vanilla_harness"):
+            gates.extend((source, line, allowed) for line, allowed in harness_gates(source, text))
         if source.startswith("hooks/Intercepts/"):
             definitions = COMMENTS.sub("", text)
             for _, site in hook_sites(definitions, constants):
@@ -262,6 +335,12 @@ def main(argv):
     for site, sources in sorted(duplicates.items()):
         print(f"         {site}: {', '.join(sorted(sources))}")
     failed = bool(findings or friends or duplicates)
+    print(f"{len(gates):5}  production harness gates (limit {HARNESS_LIMIT})")
+    failed |= len(gates) > HARNESS_LIMIT
+    for source, line, allowed in gates:
+        if not allowed:
+            print(f"         {source}:{line}: expected a single observer call or reviewed harness setup")
+            failed = True
     print(f"{len(friends):5}  features granting Game private access (must be 0)")
     for source in sorted(friends):
         print(f"         {source} (use GameLoop for lifecycle methods)")
