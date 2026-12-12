@@ -3,6 +3,8 @@
 #include <Values/Tints.h>
 #include <Wire/Archive.h>
 #include <array>
+#include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -90,6 +92,28 @@ struct ActorPool
         a(permanent, temporary, current);
     }
     bool operator==(const ActorPool&) const = default;
+};
+
+struct Attribute
+{
+    float permanent{}, current{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(permanent, current);
+    }
+    bool operator==(const Attribute&) const = default;
+};
+
+inline constexpr std::size_t kAttributeCount = 164;
+using Attributes = std::map<uint8_t, Attribute>;
+struct AttributeChanges
+{
+    ActorLife body;
+    Attributes values;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(body, Wire::List(values, kAttributeCount));
+    }
 };
 
 struct ActorCondition

@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ActorPresentation.h>
 #include <array>
+#include <bitset>
 #include <core/ActorTypes.h>
 #include <map>
 #include <optional>
@@ -54,6 +55,9 @@ struct ActorLook
     bool operator==(const ActorLook&) const = default;
 };
 using Looks = std::map<SubjectId, ActorLook>;
+
+using AttributeMask = std::bitset<kAttributeCount>;
+using ValueChanges = std::map<uint32_t, AttributeMask>;
 
 enum class Vital : uint8_t
 {

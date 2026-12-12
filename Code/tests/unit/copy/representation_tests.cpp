@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <cmath>
+#include <copy/rules/Attributes.h>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <limits>
@@ -221,4 +222,24 @@ TEST_CASE("Only the initial installation of a living NPC can stand up a placed c
     CHECK(next(true) == BuildStep::Revive);
     seen.state.raised = true;
     CHECK(next(true) == BuildStep::Ready);
+}
+
+TEST_CASE("A discrete value patch belongs to the exact actor and cannot write private or dedicated values",
+          "[values][req:general/same-on-every-game:R4]")
+{
+    const ActorRole player{{SubjectId{9}, LifeId{1}}, PlayerId{2}, true};
+    AttributeChanges update{player.body, {{32, {300, 400}}}};
+    CHECK(AcceptValues(player.owner, &player, update));
+    CHECK_FALSE(AcceptValues(PlayerId{3}, &player, update));
+    for (const auto id : {17, 24, 25, 26, 31, 54, 133, 164, 255})
+    {
+        auto forged = update;
+        forged.values[static_cast<uint8_t>(id)] = {24, 25};
+        CHECK_FALSE(AcceptValues(player.owner, &player, forged));
+    }
+    update.body.life = LifeId{4};
+    CHECK_FALSE(AcceptValues(player.owner, &player, update));
+    update.body = player.body;
+    update.values[32].current = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(AcceptValues(player.owner, &player, update));
 }

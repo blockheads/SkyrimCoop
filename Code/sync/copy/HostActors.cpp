@@ -1,5 +1,6 @@
 #include <Messages/CopyMessages.h>
 #include <copy/HostActors.h>
+#include <copy/rules/Attributes.h>
 #include <copy/rules/Representation.h>
 #include <core/Lookup.h>
 
@@ -26,6 +27,9 @@ void HostActors::Join(PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aHasI
     m_players[aPlayer] = aBody;
     if (!aHasImage)
         WriteSnapshot(aPlayer);
+    // The native arrival image contains actor reports. These live values also go to image arrivals.
+    for (const auto& [id, values] : m_values)
+        m_out.SendTo(aPlayer, MessageFrom<NotifyAttributes>({m_actors.at(id).actor.body, values}));
     // Join creates the player's first role. SetPlayer rejects a player without that role.
     // Both run on the host's serial thread, so no later life can precede this snapshot on the reliable lane.
     if (aPlayer != m_host)
@@ -80,6 +84,7 @@ void HostActors::Retire(ActorLife aBody)
 {
     m_roles.erase(aBody.actor);
     m_actors.erase(aBody.actor);
+    m_values.erase(aBody.actor);
     m_retired.emplace(aBody.actor, aBody.life);
     m_out.Publish(MessageFrom<NotifyRetireActor>(aBody));
 }
@@ -104,6 +109,12 @@ std::optional<ActorLife> HostActors::OnRequest(PlayerId aSender, const RequestMe
             m_actors[body.actor] = *result;
             m_out.Publish(MessageFrom<NotifyActorRecord>(*result));
         }
+    }
+    if (const auto* change = MessageAs<RequestAttributes>(aMessage);
+        change && Record(change->body.actor) && AcceptValues(aSender, Role(change->body.actor), *change))
+    {
+        MergeValues(m_values[change->body.actor], change->values);
+        m_out.Broadcast(MessageFrom<NotifyAttributes>(*change), aSender);
     }
     if (const auto* body = MessageAs<RequestRetireActor>(aMessage);
         body && CanRetire(m_host, aSender, Role(body->actor), *body))

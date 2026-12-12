@@ -12,6 +12,9 @@ struct CopyPort
     // An unavailable process list is distinct from a loaded but empty cell.
     [[nodiscard]] virtual std::optional<std::vector<NpcObservation>> ReadNpcs() = 0;
     virtual void BeginGuest() = 0;
+    [[nodiscard]] virtual ValueChanges ChangedValues() = 0;
+    [[nodiscard]] virtual std::optional<Attributes> ReadValues(const ActorSource&, const AttributeMask&) = 0;
+    [[nodiscard]] virtual bool WriteValues(const PlaybackActor&, const Attributes&) = 0;
     // Include later changes to equipped hands. An earlier equip can finish after a newer report.
     [[nodiscard]] virtual std::vector<RegistrationChange> Changes() = 0;
     virtual void Clear(CopyCleanup aCleanup) = 0;

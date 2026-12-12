@@ -504,3 +504,25 @@ TEST_CASE_METHOD(ActorGames, "Player copies switch hands, armor and ammunition w
     CHECK(home.actors.at(second.actor).key == key);
     CHECK(homeBag.bag.empty());
 }
+
+TEST_CASE_METHOD(ActorGames, "A copy repairs health after a value write or model reload with its owner frozen",
+                 "[values][req:general/same-on-every-game:R3]")
+{
+    auto owner = Dressed(guard);
+    owner.state.health = {300, 0, 250};
+    host.Actors().Report(owner);
+    Settle();
+    auto& copy = away.actors.at(guard.actor);
+    REQUIRE(copy.state.health == owner.state.health);
+    const auto before = copy.key;
+    if (GENERATE(false, true))
+        away.Rebuild(guard.actor);
+    copy.state.health = {100, 0, 50};
+    away.changes.push_back({before, copy.key});
+    for (int i = 0; i < 12; ++i)
+    {
+        guest.Update();
+        guest.BetweenFrames();
+    }
+    CHECK(copy.state.health == owner.state.health);
+}

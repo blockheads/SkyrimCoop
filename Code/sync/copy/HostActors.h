@@ -36,6 +36,7 @@ class HostActors
     std::map<SubjectId, ActorRole> m_roles;
     std::map<PlayerId, ActorLife> m_players;
     std::map<SubjectId, ActorRecord> m_actors;
+    std::map<SubjectId, Attributes> m_values;
     std::set<std::pair<SubjectId, LifeId>> m_retired;
 };
 } // namespace Coop

@@ -93,10 +93,19 @@ uint16_t ActorCopies::Level(const Actor* apActor) const
     return body ? body->level : 0;
 }
 
-void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue) const
+void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue)
 {
-    if (aValue < static_cast<uint32_t>(Vital::Health) || aValue > static_cast<uint32_t>(Vital::Stamina))
+    if (!apActor || aValue >= kAttributeCount)
         return;
+    if (aValue < static_cast<uint32_t>(Vital::Health) || aValue > static_cast<uint32_t>(Vital::Stamina))
+    {
+        if (Mode(apActor) == ActorMode::Local)
+        {
+            const std::lock_guard lock(m_valueLock);
+            m_changedValues[apActor->formID].set(aValue);
+        }
+        return;
+    }
     const auto jobs = m_jobs.Read();
     if (const auto* body = jobs ? jobs->Find(apActor) : nullptr)
         body->pools->store(true, std::memory_order_relaxed);
@@ -483,6 +492,7 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
 {
     m_followers.clear();
     m_originalFollowers.clear();
+    (void)ChangedValues();
     ClearOverlaps();
     const bool replaced = aCleanup != CopyCleanup::Leave;
     // PreparingLoad is the early guard for a native replacement. Also withdraw on

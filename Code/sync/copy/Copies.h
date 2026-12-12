@@ -68,6 +68,8 @@ class Copies
 
   private:
     void Discover(const Looks& aLooks);
+    void ReadValues();
+    void ShowValues(std::span<const ActorLife> aPaired);
     void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding);
 
     struct Result
@@ -96,6 +98,13 @@ class Copies
     std::map<SubjectId, std::optional<BuildStep>> m_pending;
     std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;
     std::vector<Result> m_results;
+    struct CopyValues
+    {
+        std::optional<ActorKey> installed;
+        Attributes all, pending;
+    };
+    std::map<SubjectId, CopyValues> m_values;
+    std::set<SubjectId> m_initial;
     std::optional<ActorReport> m_report;
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;

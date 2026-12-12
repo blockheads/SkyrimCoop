@@ -65,7 +65,10 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<ActorKey> Key(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
     void FinishedLoading(uint32_t aHandle);
-    void ValueChanged(const Actor* apActor, uint32_t aValue) const;
+    void ValueChanged(const Actor* apActor, uint32_t aValue);
+    [[nodiscard]] ValueChanges ChangedValues() override;
+    [[nodiscard]] std::optional<Attributes> ReadValues(const ActorSource&, const AttributeMask&) override;
+    [[nodiscard]] bool WriteValues(const PlaybackActor&, const Attributes&) override;
 
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override;
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;
@@ -233,6 +236,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     bool m_guest{};
     WorkerView<JobView> m_jobs;
     std::map<uint32_t, ActorKey> m_missing;
+    std::mutex m_valueLock;
+    ValueChanges m_changedValues;
     std::mutex m_modelLock;
     std::map<uint32_t, const Actor*> m_revived;
     std::set<uint32_t> m_refused;

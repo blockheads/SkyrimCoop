@@ -196,3 +196,115 @@ TEST_CASE_METHOD(Village, "A resurrected NPC draws and attacks on the living gra
     CHECK(guest.playback.events[1].first == 5);
     CHECK_FALSE(Copy().state.dead);
 }
+
+TEST_CASE_METHOD(Village, "Two writes wake only that NPC value once and the next guest inherits it",
+                 "[values][req:general/same-on-every-game:R2][req:general/arriving-later:R1]")
+{
+    home.actors.SetValue(kForm, 74, {7, 8});
+    Frames();
+    home.actors.reads.clear();
+    guest.actors.valueWrites.clear();
+    guest.actors.writes.clear();
+    home.actors.SetValue(kForm, 73, {50, 50});
+    home.actors.SetValue(kForm, 73, {60, 60});
+    Frames(3);
+    CHECK(home.actors.reads == std::vector<uint8_t>{73});
+    CHECK(guest.actors.writes == std::vector<uint8_t>{73});
+    CHECK(guest.actors.values.at(kActor).at(73) == Attribute{60, 60});
+    Frames(20);
+    CHECK(home.actors.reads.size() == 1);
+    CHECK(guest.actors.writes.size() == 1);
+    CHECK(guest.actors.valueWrites.empty());
+    JoinThird();
+    CHECK(other.actors.values.at(kActor).at(73) == Attribute{60, 60});
+    CHECK(other.actors.values.at(kActor).at(74) == Attribute{7, 8});
+    CHECK(home.actors.reads.size() == 1);
+}
+
+TEST_CASE_METHOD(FightGames, "An ability's carry weight follows the guest across departure and a fresh life",
+                 "[values][perks][req:party/each-players-own:R1][req:general/arriving-later:R1]")
+{
+    guest.actors.SetValue(0x14, 32, {300, 300});
+    Frames();
+    REQUIRE(home.actors.values.at(second.actor).at(32) == Attribute{300, 300});
+    guest.actors.SetValue(0x14, 32, {300, 400});
+    Frames();
+    REQUIRE(home.actors.values.at(second.actor).at(32) == Attribute{300, 400});
+    guests.clear();
+    host.Leave(ben);
+    Frames();
+    REQUIRE_FALSE(home.actors.actors.contains(second.actor));
+
+    const ActorLife next{second.actor, LifeId{71}};
+    Fighter returning(ben, next);
+    returning.actors.base[0x14][32] = {300, 400};
+    returning.actors.player = Dressed(next);
+    REQUIRE(host.Join(ben, {next}));
+    guests.push_back(&returning);
+    Frames(16);
+    CHECK(home.actors.actors.at(second.actor).key.body == next);
+    CHECK(home.actors.values.at(second.actor).at(32) == Attribute{300, 400});
+    CHECK_FALSE(returning.actors.values.contains(second.actor));
+}
+
+TEST_CASE_METHOD(Village, "Health loss, healing and fractional hits converge on the owning game's sample",
+                 "[values][req:general/same-on-every-game:R4][req:general/once:R1]")
+{
+    guest.actors.player = Dressed(second);
+    auto& health = guest.actors.player->state.health.current;
+    health -= 30;
+    Frames();
+    CHECK(home.actors.actors.at(second.actor).state.health.current == 150);
+    health += 30;
+    Frames();
+    CHECK(home.actors.actors.at(second.actor).state.health.current == 180);
+
+    Resident().actor->state.health.current -= 25;
+    Frames();
+    CHECK(Copy().state.health.current == 155);
+    guest.actors.valueWrites.clear();
+    Resident().actor->state.health.current -= .25f;
+    Resident().actor->state.health.current -= .5f;
+    CHECK(guest.actors.valueWrites.empty());
+    Frames(12);
+    CHECK(guest.actors.valueWrites == std::vector{PoolWrite{Vital::Health, PoolPart::Current, 154.25f}});
+}
+
+TEST_CASE_METHOD(Village, "An enchanted NPC spends and regains fortified magicka through a missing model",
+                 "[values][fortified-pools][req:general/same-on-every-game:R2][req:general/arriving-later:R1]")
+{
+    auto& magicka = Resident().actor->state.magicka;
+    magicka = {175, 30, 205};
+    Frames();
+    REQUIRE(Copy().state.magicka == magicka);
+    magicka.current = 140;
+    Frames();
+    CHECK(Copy().state.magicka == magicka);
+    const auto before = Copy().key;
+    Copy().key.model = 0;
+    guest.actors.changes.push_back({before, Copy().key});
+    magicka.current = 205;
+    Frames();
+    CHECK(Copy().state.magicka.current == 140);
+    const auto absent = Copy().key;
+    guest.actors.Rebuild(kActor);
+    guest.actors.changes.push_back({absent, Copy().key});
+    Frames(12);
+    CHECK(Copy().state.magicka == magicka);
+    magicka.temporary = 60;
+    Frames();
+    CHECK(Copy().state.magicka == magicka);
+    Copy().state.magicka = {175, 120, 265};
+    guest.actors.changes.push_back({Copy().key, Copy().key});
+    Frames();
+    CHECK(Copy().state.magicka == magicka);
+    magicka = {175, 0, 175};
+    Frames();
+    CHECK(Copy().state.magicka == magicka);
+
+    guest.actors.player = Dressed(second);
+    guest.actors.player->state.magicka = {175, 30, 205};
+    Frames();
+    JoinThird();
+    CHECK(other.actors.actors.at(second.actor).state.magicka == guest.actors.player->state.magicka);
+}

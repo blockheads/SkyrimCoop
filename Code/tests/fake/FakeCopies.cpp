@@ -63,6 +63,8 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     changes.clear();
     m_corpses.clear();
     m_outfits.clear();
+    values.clear();
+    changed.clear();
     for (const auto& [id, actor] : actors)
     {
         if (aCleanup == CopyCleanup::AfterLoad)
@@ -101,6 +103,7 @@ void FakeCopies::Retire(const PlaybackActor& aActor)
         if (actor->state.dead && created.contains(actor->key.body.actor) &&
             created.at(actor->key.body.actor) == CopyKind::Placed)
             m_corpses.insert(actor->key.body.actor);
+        values.erase(actor->key.body.actor);
         Remove(actor->key);
         visible.erase(aActor.Key().body.actor);
         actors.erase(aActor.Key().body.actor);
@@ -142,6 +145,31 @@ void FakeCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Ent
 {
     if (auto* actor = Resolve(aActor, BuildStep::Paint); actor && actor->key.model)
         actor->looks.tints = aTints;
+}
+
+std::optional<Attributes> FakeCopies::ReadValues(const ActorSource& aSource, const AttributeMask& aMask)
+{
+    Attributes result;
+    for (const auto& [id, value] : base[aSource.handle ? aSource.form : 0x14])
+        if (aMask.test(id))
+        {
+            reads.push_back(id);
+            result[id] = value;
+        }
+    return result;
+}
+
+bool FakeCopies::WriteValues(const PlaybackActor& aActor, const Attributes& aValues)
+{
+    const auto it = actors.find(aActor.Key().body.actor);
+    if (it == actors.end() || it->second.key != aActor.Key())
+        return false;
+    for (const auto& [id, value] : aValues)
+    {
+        writes.push_back(id);
+        values[it->first][id] = value;
+    }
+    return true;
 }
 
 void FakeCopies::FinishDeath(SubjectId aId)

@@ -2,6 +2,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <copy/Copies.h>
+#include <copy/rules/Attributes.h>
 #include <copy/rules/Representation.h>
 #include <core/Lookup.h>
 #include <core/Session.h>
@@ -78,11 +79,24 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
     {
         const auto id = record->actor.body.actor;
         auto& row = m_view.actors[id];
+        if (record->owner == m_view.here && !MatchesLife(&row, record->actor.body))
+            m_initial.insert(id);
         row.ready = CanKeepShowing(row, *record);
         row.record = *record;
         if (PresentHere(m_view.here, *record))
             m_pending[id].reset();
         m_dirty = true;
+    }
+    if (const auto* change = MessageAs<NotifyAttributes>(aNotice))
+    {
+        const auto* row = Find(m_view.actors, change->body.actor);
+        if (MatchesLife(row, change->body) && PresentHere(m_view.here, row->record))
+        {
+            auto& copy = m_values[change->body.actor];
+            MergeValues(copy.all, change->values);
+            if (copy.installed)
+                MergeValues(copy.pending, change->values);
+        }
     }
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
     {
@@ -96,6 +110,8 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_pending.erase(body->actor);
         m_unseen.erase(body->actor);
         m_poses.erase(body->actor);
+        m_values.erase(body->actor);
+        m_initial.erase(body->actor);
         m_dirty = true;
     }
 }
@@ -248,6 +264,11 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
             m_results.push_back({row.record.actor.body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
         else
             Apply(row.record.actor.body, &row.record.actor, row.binding);
+    }
+    if (m_session.AcceptingInput())
+    {
+        ReadValues();
+        ShowValues(aPaired);
     }
     if (m_population == Population::Adopting && m_session.AcceptingInput())
     {
