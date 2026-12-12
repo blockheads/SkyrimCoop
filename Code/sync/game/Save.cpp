@@ -267,6 +267,15 @@ void Game::CaptureSave(Host& aHost)
         visitor.journalRevision = aHost.quests.Revision();
         m_live->session.Retain(player);
     }
+    if (!batch->guests.empty())
+    {
+        // An earlier visitor may still be loading its own file. Keep everything after its key.
+        auto oldest = key.action;
+        for (const auto& [_, visitor] : visits.visitors)
+            if (visitor.status.key.action < oldest)
+                oldest = visitor.status.key.action;
+        aHost.objects.Saved(loop, oldest);
+    }
     batch->records = WriteRecords(records);
     visits.saving = SaveResult::Writing;
     if (!m_ports.saves->Save(key, batch->records) && batch && batch->key == key)

@@ -87,7 +87,7 @@ std::vector<Packet> Game::Outgoing()
     return m_load.Outgoing(m_live->session, m_now);
 }
 
-void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevision)
+void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevision, ActionId aSave)
 {
     const auto& player = inventory.Player(aPlayer);
     deaths.Life(aPlayer, player.body, player.alive);
@@ -99,7 +99,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevisi
     }
     maps.Snapshot(loop, aPlayer);
     time.Join(loop, aPlayer);
-    objects.Join(loop, aPlayer, player.body);
+    objects.Join(loop, aPlayer, player.body, aSave);
     motion.WriteSnapshot(aPlayer);
     physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
