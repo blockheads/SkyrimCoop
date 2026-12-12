@@ -220,7 +220,8 @@ TEST_CASE_METHOD(Rooms, "A different lobby protocol fails before dialing and fre
                  "[steam][lobby][req:features/session:R6]")
 {
     Host();
-    REQUIRE(ana.SetLobbyData(lobby, "skyrimcoop_protocol", "1"));
+    const bool missing = GENERATE(true, false);
+    REQUIRE(ana.SetLobbyData(lobby, "skyrimcoop_protocol", missing ? "" : "1"));
     REQUIRE(guest.Join(lobby, source));
     (void)guest.Update(now++);
     CHECK_FALSE(guest.Update(now++).opened);
@@ -519,4 +520,22 @@ TEST_CASE_METHOD(Rooms, "Stopping during a request or after acceptance cancels t
     host.Stop();
     CHECK(host.GetStatus().state == State::Idle);
     CHECK_FALSE(host.Invite(guestId));
+}
+
+TEST_CASE_METHOD(Rooms, "Steam's +connect_lobby is read from the game's command line",
+                 "[steam][req:features/session:R1]")
+{
+    const auto command = GENERATE(0, 1, 2);
+    if (command == 0)
+        ben.launch.Process = R"("C:\Games\Skyrim Special Edition\SkyrimSE.exe" +connect_lobby 109775241234567890)";
+    else if (command == 1)
+        ben.launch.Process = "skse64_loader.exe +connect_lobby  42 -windowed";
+    else
+        ben.launch.Process = "SkyrimSE.exe -windowed";
+    const auto requests = guest.Update(now++).joinRequests;
+    if (command == 2)
+        CHECK(requests.empty());
+    else
+        CHECK(requests == std::vector<uint64_t>{command == 0 ? 109775241234567890ULL : 42ULL});
+    CHECK(guest.Update(now++).joinRequests.empty());
 }

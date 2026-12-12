@@ -6,6 +6,7 @@
 #include <game/PlaySession.h>
 #include <game/Visit.h>
 #include <join/Images.h>
+#include <join/rules/JoinPanel.h>
 #include <join/rules/Picker.h>
 
 using namespace Coop;
@@ -443,4 +444,104 @@ TEST_CASE_METHOD(SteamVisit, "A guest brings and restores its own learned knowle
     CHECK(ReadCharacter(reader).sheet == learned.sheet);
     CHECK(writer.inheritedSheet.enchantments == std::vector<uint32_t>{0x10fb95});
     CHECK(writer.inheritedSheet.spells == std::vector<uint32_t>{0x9876});
+}
+
+TEST_CASE_METHOD(SteamVisit, "Only a solo host can step down to accept another Steam invite",
+                 "[steam][join][session][req:features/session:R1]")
+{
+    Host();
+    const auto destination = host.visit.Room().GetStatus().lobby;
+    auto& room = guest.visit.Room();
+    CHECK(DecideJoinCommand({}, JoinCommand::Invite).action == JoinAction::Notify);
+    CHECK(DecideJoinCommand({.inGame = true}, JoinCommand::Invite).action == JoinAction::HostThenInvite);
+    REQUIRE(guest.visit.Host(nextWorld, brought));
+    Until([&] { return room.Ready(); });
+    REQUIRE(host.visit.Room().Invite(kGuest));
+    guest.steam.ChooseJoin(destination);
+    Until([&] { return !guest.events.joinRequests.empty(); });
+    const auto lobby = guest.events.joinRequests.front();
+    REQUIRE(lobby == destination);
+    REQUIRE(guest.net.Hosting());
+    const JoinFacts alone{.room = room.GetStatus().state, .hasGame = true, .hasGuests = guest.net.HasGuests()};
+    REQUIRE(DecideJoinCommand(alone, JoinCommand::Join).action == JoinAction::LeaveThenJoin);
+    CHECK_FALSE(guest.visit.Join(lobby));
+    guest.visit.Close();
+    Until([&] { return guest.net.Closed(); });
+    REQUIRE(guest.visit.Join(lobby));
+    Until([&] { return guest.net.Offer().has_value(); });
+    const auto& offer = *guest.net.Offer();
+    const auto rows = Choices(offer, {}, &brought, nullptr);
+    REQUIRE(rows.size() == 1);
+    const auto pick = Pick(rows.front(), offer, {}, &brought, nullptr);
+    REQUIRE(pick);
+    REQUIRE(guest.net.Choose(*pick));
+    Until([&] { return guest.net.InParty(); });
+    CHECK_FALSE(guest.net.Hosting());
+    CHECK(guest.files.sheet == brought.sheet);
+
+    REQUIRE(other.visit.Host(WorldId{544}, retained));
+    Until([&] { return other.visit.Room().Ready(); });
+    const auto another = other.visit.Room().GetStatus().lobby;
+    for (auto* member : {&host, &guest})
+    {
+        REQUIRE(other.visit.Room().Invite(member->steam.GetUserId()));
+        member->steam.ChooseJoin(another);
+        Until([&] { return !member->events.joinRequests.empty(); });
+        const JoinFacts facts{.room = member->visit.Room().GetStatus().state,
+                              .hasGame = true,
+                              .hasGuests = member->net.HasGuests(),
+                              .entry = member->net.Playing()->Entry().phase};
+        const auto answer = DecideJoinCommand(facts, JoinCommand::Join);
+        CHECK(answer.action == JoinAction::Notify);
+        CHECK_FALSE(answer.notice.empty());
+        CHECK_FALSE(member->visit.Join(another));
+        CHECK(member->visit.Room().GetStatus().lobby == destination);
+        CHECK(member->net.InParty());
+    }
+    CHECK(host.net.HasGuests());
+    CHECK_FALSE(other.net.HasGuests());
+}
+
+TEST_CASE_METHOD(SteamVisit, "A main menu Steam pick installs the kept or newly named character in the same lobby",
+                 "[steam][join][pick][creation][req:features/session:R1][req:features/session:R2]")
+{
+    Host();
+    Invite(other);
+    const auto lobby = other.visit.Room().GetStatus().lobby;
+    const auto& offer = *other.net.Offer();
+    const auto rows = Choices(offer, {}, nullptr, nullptr);
+    const auto panel = DescribeJoin({.room = RoomState::Connected, .hasOffer = true, .rows = rows});
+    REQUIRE(panel.choices.size() == 2);
+    REQUIRE(panel.choices.front().character);
+    CHECK(panel.choices.front().character->shown == DescribeCharacter(retained));
+    const bool create = GENERATE(false, true);
+    const auto action = DecideJoinAction(panel, panel.revision, create ? 1 : 0);
+    const auto fresh = Hero(CharacterId{12345}, third, kFriend, "Rinara", 0);
+    const auto& expected = create ? fresh : retained;
+    auto row = action.character;
+    if (create)
+    {
+        REQUIRE(action.action == JoinAction::Create);
+        Frame();
+        REQUIRE(other.files.loads == 0);
+        REQUIRE(host.files.saves == 0);
+        const auto choices = Choices(offer, {}, nullptr, &fresh);
+        REQUIRE(choices.size() == 2);
+        row = choices.back();
+        REQUIRE(row->source == CharacterSourceRow::Created);
+    }
+    else
+        REQUIRE(action.action == JoinAction::Choose);
+    REQUIRE(row);
+    const auto selected = Pick(*row, offer, {}, nullptr, create ? &fresh : nullptr);
+    REQUIRE(selected);
+    REQUIRE(other.net.Choose(*selected));
+    Until([&] { return other.net.InParty(); });
+    CHECK(other.visit.Room().GetStatus().lobby == lobby);
+    CHECK(other.files.loads == 1);
+    CHECK(other.files.sheet == expected.sheet);
+    const auto joined = host.net.Playing()->PlayingCharacter(other.net.Playing()->Actors().Status()->here);
+    REQUIRE(joined);
+    CHECK(joined->id == expected.id);
+    CHECK(joined->account == kFriend);
 }
