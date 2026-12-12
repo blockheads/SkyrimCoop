@@ -74,7 +74,7 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
     const auto* progress = Find(visits.records.Read().playing, aSender);
     if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
         !CanApplyTalents(aSheet) ||
-        !rewards.Accept(aSender, aThrough, progress->receivedThrough, visits.records.Read().rewards))
+        !rewards.Accept(aSender, aThrough, progress->receivedThrough, visits.records.Read().rewards, aSheet))
         return;
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.
@@ -154,6 +154,7 @@ void Game::Install(const WorldSave& aRecords)
 {
     const auto& selected = aRecords.characters.front();
     Replace(World(), selected.body);
+    m_live->rewards.Installed(loop, selected.id);
     if (!selected.alive)
         m_live->deaths.RestoreDeath(loop, selected.body);
     m_load.Install(selected, m_now);

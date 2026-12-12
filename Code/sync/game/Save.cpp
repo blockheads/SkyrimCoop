@@ -78,9 +78,15 @@ bool Game::Grant(Gift aGift)
 
     std::vector<Holding> holdings;
     for (const auto player : host.inventory.JoinOrder())
-        holdings.push_back({player, RewardBalance(host.inventory.Contents(player), aGift)});
+    {
+        const auto cursor = before.playing.at(player).receivedThrough;
+        holdings.push_back({player, PendingBalance(host.inventory.Contents(player), aGift, before.rewards, cursor)});
+    }
     for (const auto& [player, visitor] : visits.visitors)
-        holdings.push_back({player, RewardBalance(visitor.selected.bag, aGift)});
+    {
+        const auto& arriving = visitor.selected;
+        holdings.push_back({player, PendingBalance(arriving.bag, aGift, before.rewards, arriving.receivedThrough)});
+    }
 
     const auto credits = DecideReward(aGift, holdings);
     if (!credits)
