@@ -7,19 +7,6 @@
 
 namespace Coop
 {
-bool Travel::Stage(GameLoop, const Destination& aTarget)
-{
-    if (!m_port || !m_session.AcceptingInput() || !ValidDestination(aTarget))
-        return true;
-    if (m_move || m_number || m_completed)
-        return false;
-    const auto move = m_port->Follow(aTarget, GridCell(aTarget.place).value_or(TravelCell{}));
-    if (!move)
-        return false;
-    m_gate->Mirrored(*move);
-    return true;
-}
-
 void Travel::Gather()
 {
     if (m_session.AcceptingInput())
@@ -44,6 +31,13 @@ void Travel::Send(TravelEvent aEvent, uint64_t aNumber, ActionId aTrip, const De
 
 std::optional<TravelSignal> Travel::TakeDeparture(GameLoop)
 {
+    if (!m_move && !m_departure && !m_number && !m_completed && !m_scripted.empty())
+    {
+        m_move = m_scripted.front();
+        m_scripted.pop_front();
+        if (m_move->story)
+            Signal(m_move->journey, false);
+    }
     return std::exchange(m_departure, {});
 }
 
@@ -73,7 +67,12 @@ void Travel::CancelFollow()
 void Travel::Order(const Journey& aTrip)
 {
     using Step = TravelGate::Step;
-    const auto step = DecideOrder(aTrip, m_session.Local(), m_latest, m_move ? &*m_move : nullptr);
+    auto* current = m_move ? &*m_move : nullptr;
+    if (aTrip.order == TravelOrder::Settle)
+        for (auto& pending : m_scripted)
+            if (pending.journey.trip == aTrip.trip)
+                current = &pending;
+    const auto step = DecideOrder(aTrip, m_session.Local(), m_latest, current);
     const bool ours = aTrip.leader == m_session.Local() && m_number && aTrip.number == m_number;
     switch (step)
     {
@@ -93,23 +92,53 @@ void Travel::Order(const Journey& aTrip)
             m_check.reset();
         return;
     case OrderStep::Settle:
-        if (m_move)
-            m_move->journey = aTrip;
+        if (current)
+        {
+            current->journey = aTrip;
+            current->retry = 0;
+        }
+        return;
+    case OrderStep::Deed:
+        // A deed queued during a map vote cannot supersede that vote's earlier action id.
+        if (aTrip.trip > m_lastDeed)
+        {
+            m_lastDeed = aTrip.trip;
+            m_scripted.push_back({aTrip});
+        }
         return;
     case OrderStep::Lead:
     case OrderStep::Follow:
         break;
     }
     m_latest = aTrip.trip;
+    // A settled vision and its return are two moves. Competing doors still supersede one another.
+    const bool story = aTrip.order == TravelOrder::Story;
+    if (story && step == OrderStep::Follow &&
+        (!m_scripted.empty() || (m_move && !AwaitingLeader(m_move->journey.order))))
+    {
+        m_scripted.push_back({.journey = aTrip, .story = true});
+        return;
+    }
+    if (!story && !m_scripted.empty())
+        std::erase_if(m_scripted, [](const Landing& move) { return move.story; });
     CancelFollow();
     m_warned.reset();
-    m_departure = TravelSignal{aTrip.trip, aTrip.target, aTrip.fast, step == OrderStep::Lead,
-                               GridCell(aTrip.target.place).value_or(TravelCell{}), aTrip.order == TravelOrder::Recall,
-                               step == OrderStep::Lead && aTrip.order == TravelOrder::Settle};
+    Signal(aTrip, step == OrderStep::Lead);
     if (step == OrderStep::Follow)
-        m_move = Landing{aTrip};
+        m_move = Landing{.journey = aTrip, .story = story};
     else if (ours)
         m_gate->Release(std::exchange(m_number, 0), Step::Run, aTrip.trip);
+}
+
+void Travel::Signal(const Journey& aTrip, bool aLeader)
+{
+    m_departure = TravelSignal{aTrip.trip,
+                               aTrip.target,
+                               aTrip.fast,
+                               aLeader,
+                               GridCell(aTrip.target.place).value_or(TravelCell{}),
+                               aTrip.order == TravelOrder::Recall,
+                               aLeader && aTrip.order == TravelOrder::Settle};
 }
 
 void Travel::Depart(const TravelGate::Pending& aQueue)
@@ -130,7 +159,10 @@ void Travel::Depart(const TravelGate::Pending& aQueue)
         return;
     }
     m_number = aQueue.number;
-    const auto event = move.marker ? TravelEvent::Fast : (move.door ? TravelEvent::Door : TravelEvent::Depart);
+    const auto event = aQueue.story  ? TravelEvent::Story
+                       : move.marker ? TravelEvent::Fast
+                       : move.door   ? TravelEvent::Door
+                                     : TravelEvent::Depart;
     Send(event, m_number, {}, *target);
 }
 
@@ -160,7 +192,7 @@ void Travel::Follow(Landing& aMove, uint64_t aNow)
 {
     const auto& trip = aMove.journey;
     // Wait for the completion signal. Never issue MoveTo twice while Skyrim owns this move.
-    const bool waiting = aMove.issued || (aMove.arrived && trip.order == TravelOrder::Start);
+    const bool waiting = aMove.issued || (aMove.arrived && AwaitingLeader(trip.order));
     auto here = waiting ? std::nullopt : m_port->Here();
     switch (DecideLanding(aMove, here, aNow))
     {
@@ -168,10 +200,25 @@ void Travel::Follow(Landing& aMove, uint64_t aNow)
         return;
     case LandingStep::Follow:
         ++aMove.attempts;
-        if (const auto queued = m_port->Follow(trip.target, GridCell(trip.target.place).value_or(TravelCell{})))
+        if (const auto attempt = m_port->Follow(trip.target, GridCell(trip.target.place).value_or(TravelCell{}));
+            attempt.queued)
         {
+            if (trip.order == TravelOrder::Deed)
+            {
+                // This player's own MoveTo enters 40438 like a local script. Its landing can lead a trip.
+                static_cast<void>(m_gate->Before(*attempt.queued));
+                m_move.reset();
+                return;
+            }
             aMove.retry = aMove.attempts > 1 ? aNow + 5000 : 0;
-            aMove.issued = m_gate->Following(*queued, trip.trip);
+            aMove.issued = m_gate->Following(*attempt.queued, trip.trip);
+        }
+        else if (attempt.unavailable &&
+                 (trip.order == TravelOrder::Deed || (aMove.story && trip.order == TravelOrder::Settle)))
+        {
+            m_port->MissingDestination(trip.target);
+            Send(TravelEvent::Unreachable, trip.number, trip.trip, {});
+            m_move.reset();
         }
         else
         {
@@ -190,7 +237,7 @@ void Travel::Follow(Landing& aMove, uint64_t aNow)
         if (!here)
             return;
         m_port->Arriving(*here);
-        if (trip.order == TravelOrder::Start)
+        if (AwaitingLeader(trip.order))
         {
             aMove.arrived = *here;
             return;
@@ -214,6 +261,7 @@ void Travel::Life(ActorLife aPlayer)
         m_gate->Retire();
         m_number = 0;
         m_move.reset();
+        m_scripted.clear();
         m_completed.reset();
         m_check.reset();
         m_departure.reset();
@@ -276,7 +324,7 @@ void Travel::BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow)
         m_leash.reset();
     }
     // A slow loading screen cannot release a held door before the reliable host order.
-    if (m_move && !m_number)
+    if (m_move && !m_number && !m_completed)
         Follow(*m_move, aNow);
 }
 } // namespace Coop

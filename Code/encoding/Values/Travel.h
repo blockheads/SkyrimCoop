@@ -29,7 +29,9 @@ enum class TravelEvent : uint8_t
     Arrived,
     LeashOn,
     LeashOff,
-    ToggleLeash
+    ToggleLeash,
+    Story,      // The host's own queued MoveTo, including one in the current room.
+    Unreachable // A follower could not resolve the destination of a scripted move.
 };
 
 enum class TravelBlock : uint8_t
@@ -67,7 +69,9 @@ enum class TravelOrder : uint8_t
     Start,
     Settle,
     Recall,
-    CancelRecall
+    CancelRecall,
+    Story,
+    Deed // Ask this player to make its own native move. The normal departure decides who follows.
 };
 
 struct Journey

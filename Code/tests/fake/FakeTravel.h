@@ -26,7 +26,7 @@ struct FakeTravel final : TravelPort, TravelCompanions
     std::function<void(const TravelSignal&)> onDepart;
     mutable unsigned checks{}, gridReads{};
     unsigned nativeMoves{}, cancelled{}, alignments{}, fallbacks{};
-    SubjectId missing{};
+    std::optional<Destination> missing;
     bool loading{}, unavailable{}, menu{}, dialogue{};
 
     void Stand(const Destination& aAt)
@@ -57,13 +57,19 @@ struct FakeTravel final : TravelPort, TravelCompanions
         ++checks;
         return conditions;
     }
-    std::optional<QueuedMove> Follow(const Destination& aTarget, TravelCell) override
+    MoveAttempt Follow(const Destination& aTarget, TravelCell) override
     {
         if (queue || unavailable)
             return {};
+        if (missing == aTarget)
+            return {.unavailable = true};
         follows.push_back(aTarget);
         queue = QueuedMove{aTarget};
-        return queue;
+        return {queue};
+    }
+    void MissingDestination(const Destination&) override
+    {
+        ++fallbacks;
     }
     bool Align(const Destination& aTarget) override
     {

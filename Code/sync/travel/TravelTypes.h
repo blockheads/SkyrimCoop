@@ -25,6 +25,20 @@ struct QueuedMove
     bool operator==(const QueuedMove&) const = default;
 };
 
+struct GuestMove
+{
+    WorldId world{};
+    PlayerId player{};
+    ActorLife body;
+    Destination target;
+};
+
+struct MoveAttempt
+{
+    std::optional<QueuedMove> queued;
+    bool unavailable{};
+};
+
 struct TravelConditions
 {
     bool combat{};
@@ -79,5 +93,6 @@ struct Landing
     std::optional<Destination> arrived;
     unsigned attempts{};
     uint64_t retry{};
+    bool story{};
 };
 } // namespace Coop

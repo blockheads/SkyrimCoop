@@ -27,6 +27,15 @@ void TravelGate::MapRefused()
     m_events.refused = true;
 }
 
+void TravelGate::Story(const QueuedMove& aMove)
+{
+    // The same native slot and completion as a door. Only the scope of an in-room move differs.
+    const std::lock_guard lock(m_mutex);
+    m_held = aMove;
+    m_pass = {Step::Wait, ++m_number};
+    m_events.queued = Pending{m_number, aMove, true};
+}
+
 void TravelGate::Mirrored(const QueuedMove& aMove)
 {
     // A story call already issued for each player must still run its own native completion callback.

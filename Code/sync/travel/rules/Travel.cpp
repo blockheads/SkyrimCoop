@@ -98,7 +98,7 @@ std::string TravelRefusal(std::string_view aName, TravelBlock aReason)
 bool HoldsMove(const TravelRequest& aRequest)
 {
     return aRequest.number && (aRequest.event == TravelEvent::Fast || aRequest.event == TravelEvent::Door ||
-                               aRequest.event == TravelEvent::Depart);
+                               aRequest.event == TravelEvent::Depart || aRequest.event == TravelEvent::Story);
 }
 
 bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64_t aPrevious)
@@ -110,6 +110,7 @@ bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64
     {
     case TravelEvent::Fast:
         return aMember.alive;
+    case TravelEvent::Story:
     case TravelEvent::Depart:
     case TravelEvent::Door:
         return true;
@@ -123,6 +124,8 @@ bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64
 
 TravelOrder DecideDeparture(const TravelRequest& aRequest, const Destination& aHost, const Landscape& aMap)
 {
+    if (aRequest.event == TravelEvent::Story)
+        return TravelOrder::Story;
     if (aRequest.event == TravelEvent::Fast)
         return TravelOrder::Check;
     if (aRequest.event == TravelEvent::Depart && SameArea(aMap, aHost, aRequest.target))
@@ -130,9 +133,14 @@ TravelOrder DecideDeparture(const TravelRequest& aRequest, const Destination& aH
     return TravelOrder::Start;
 }
 
+bool AwaitingLeader(TravelOrder aOrder)
+{
+    return aOrder == TravelOrder::Start || aOrder == TravelOrder::Story;
+}
+
 bool LeadsArrival(const Journey& aTrip, PlayerId aPlayer, const TravelRequest& aReport)
 {
-    return aTrip.order == TravelOrder::Start && aTrip.leader == aPlayer && aReport.trip == aTrip.trip &&
+    return AwaitingLeader(aTrip.order) && aTrip.leader == aPlayer && aReport.trip == aTrip.trip &&
            aReport.number == aTrip.number && ValidArrival(aReport.target);
 }
 
@@ -155,11 +163,14 @@ OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, 
         return aOrder.trip > aLatest ? OrderStep::Check : OrderStep::Ignore;
     case TravelOrder::Personal:
         return OrderStep::Release;
+    case TravelOrder::Deed:
+        return aOrder.leader == aLocal && aOrder.trip > aLatest ? OrderStep::Deed : OrderStep::Ignore;
     case TravelOrder::Settle:
-        if (apMove && apMove->journey.trip == aOrder.trip && apMove->journey.order == TravelOrder::Start)
+        if (apMove && apMove->journey.trip == aOrder.trip && AwaitingLeader(apMove->journey.order))
             return OrderStep::Settle;
         break;
     case TravelOrder::Start:
+    case TravelOrder::Story:
     case TravelOrder::Recall:
         break;
     default:
@@ -175,12 +186,14 @@ LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>
     if (!aHere || aMove.issued || (!aMove.attempts && aNow < aMove.retry))
         return LandingStep::Wait;
     const auto& target = aMove.journey.target;
+    if (aMove.journey.order == TravelOrder::Deed)
+        return aNow < aMove.retry ? LandingStep::Wait : LandingStep::Follow;
     if (aMove.arrived)
     {
         // A delayed confirmation cannot pull a follower back after it walked off the arrival spot.
         if (!OnDestination(*aHere, *aMove.arrived))
             return LandingStep::Done;
-        if (aMove.journey.order == TravelOrder::Start)
+        if (AwaitingLeader(aMove.journey.order))
             return LandingStep::Wait;
         // The first load settled on the terrain. Correct in place, without replaying the load.
         if (aHere->space == target.space &&

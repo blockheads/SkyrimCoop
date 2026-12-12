@@ -28,6 +28,7 @@ class TravelGate
     {
         uint64_t number{};
         QueuedMove move;
+        bool story{};
     };
     struct Events
     {
@@ -39,6 +40,7 @@ class TravelGate
     [[nodiscard]] Pass Before(const QueuedMove& aMove);
     void Moved(Pass aPass);
     void Mirrored(const QueuedMove& aMove);
+    void Story(const QueuedMove& aMove);
     void MapRefused();
 
     void Retire();

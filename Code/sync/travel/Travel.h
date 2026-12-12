@@ -1,6 +1,7 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <deque>
 #include <travel/TravelGate.h>
 #include <travel/TravelPort.h>
 
@@ -25,7 +26,6 @@ class Travel
     {
         m_gate->Close(aReplaced ? nullptr : m_port);
     }
-    [[nodiscard]] bool Stage(GameLoop, const Destination& aTarget);
     void Gather();
     void Leash(std::optional<bool> aEnabled);
     [[nodiscard]] int LeashSeconds() const;
@@ -40,6 +40,7 @@ class Travel
     void Complete(const TravelGate::Pass& aPass, const Destination& aHere);
     void Follow(Landing& aMove, uint64_t aNow);
     void CancelFollow();
+    void Signal(const Journey& aTrip, bool aLeader);
     void Send(TravelEvent aEvent, uint64_t aNumber, ActionId aTrip, const Destination& aPlace);
 
     Session& m_session;
@@ -48,10 +49,12 @@ class Travel
     ActorLife m_player;
     uint64_t m_now{};
     uint64_t m_number{};
-    ActionId m_latest{};
+    ActionId m_latest{}, m_lastDeed{};
     std::optional<Journey> m_check;
     std::optional<TravelEvent> m_leash;
     std::optional<Landing> m_move;
+    // A later scripted leg can arrive while the previous native load still owns the slot.
+    std::deque<Landing> m_scripted;
     std::optional<TravelGate::Pass> m_completed;
     std::optional<TravelSignal> m_departure;
     std::optional<uint64_t> m_warned;

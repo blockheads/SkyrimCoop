@@ -17,6 +17,7 @@ namespace Coop
 [[nodiscard]] bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64_t aPrevious);
 [[nodiscard]] TravelOrder DecideDeparture(const TravelRequest& aRequest, const Destination& aHost,
                                           const Landscape& aMap);
+[[nodiscard]] bool AwaitingLeader(TravelOrder aOrder);
 [[nodiscard]] bool LeadsArrival(const Journey& aTrip, PlayerId aPlayer, const TravelRequest& aReport);
 
 enum class OrderStep : uint8_t
@@ -28,6 +29,7 @@ enum class OrderStep : uint8_t
     Lead,
     Follow,
     Cancel,
+    Deed,
     Settle
 };
 [[nodiscard]] OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, const Landing* apMove);

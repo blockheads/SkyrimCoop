@@ -18,7 +18,8 @@ struct TravelPort
     [[nodiscard]] virtual Landscape Loaded() const = 0;
     [[nodiscard]] virtual std::optional<Destination> Marker(uint32_t aHandle) const = 0;
     [[nodiscard]] virtual std::optional<TravelConditions> Conditions() const = 0;
-    [[nodiscard]] virtual std::optional<QueuedMove> Follow(const Destination& aTarget, TravelCell aCell) = 0;
+    [[nodiscard]] virtual MoveAttempt Follow(const Destination& aTarget, TravelCell aCell) = 0;
+    virtual void MissingDestination(const Destination& aTarget) = 0;
     [[nodiscard]] virtual bool Align(const Destination& aTarget) = 0;
     virtual void CancelIfQueued(const QueuedMove& aMove) = 0;
     virtual void Arriving(const Destination& aTarget) = 0;

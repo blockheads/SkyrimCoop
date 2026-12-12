@@ -17,6 +17,16 @@ void HostTravel::Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, 
     }
 }
 
+void HostTravel::MoveGuest(GameLoop, const GuestMove& aMove)
+{
+    auto* member = Find(m_players, aMove.player);
+    if (!member || aMove.player == m_host || member->player.body != aMove.body || !ValidDestination(aMove.target))
+        return;
+    member->deed = m_out.NewAction();
+    m_out.SendTo(aMove.player,
+                 MessageFrom<NotifyPartyTravel>({member->deed, aMove.player, 0, TravelOrder::Deed, aMove.target}));
+}
+
 void HostTravel::Leave(GameLoop, PlayerId aPlayer)
 {
     m_players.erase(aPlayer);
@@ -26,7 +36,7 @@ void HostTravel::Leave(GameLoop, PlayerId aPlayer)
         if (m_check->trip.leader == aPlayer)
             m_check.reset();
     }
-    if (m_trip && m_trip->leader == aPlayer && m_trip->order == TravelOrder::Start)
+    if (m_trip && m_trip->leader == aPlayer && AwaitingLeader(m_trip->order))
     {
         // There can be no more correction. Let followers finish the already ordered trip.
         m_trip->order = TravelOrder::Settle;
@@ -46,6 +56,7 @@ void HostTravel::Observe(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAliv
         if (row->player.body != aBody)
         {
             row->moving = {};
+            row->deed = {};
             row->returning.reset();
             row->recall = {};
             row->player.here.reset();
@@ -96,6 +107,26 @@ TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const Trave
     }
     switch (aRequest.event)
     {
+    case TravelEvent::Story:
+        if (aSender != m_host)
+        {
+            Decline(aLoop, aSender, aRequest);
+            return {};
+        }
+        break;
+    case TravelEvent::Unreachable:
+        if (aSender == m_host || aRequest.trip == ActionId{})
+            return {};
+        if (member->moving == aRequest.trip && aRequest.trip == m_story)
+            member->moving = {};
+        else if (member->deed == aRequest.trip && member->moving == ActionId{})
+            member->deed = {};
+        else
+            return {};
+        // Use the join recall once the host has landed. A stale failure cannot start a journey.
+        ClearWarning(aSender, *member);
+        member->joining = member->player.alive;
+        return {};
     case TravelEvent::Here:
         if (member->moving == ActionId{} && ValidArrival(aRequest.target))
             member->player.here = aRequest.target;
@@ -141,6 +172,8 @@ TravelEffect HostTravel::OnRequest(GameLoop aLoop, PlayerId aSender, const Trave
         return {};
     }
     member->last = aRequest.number;
+    if (aRequest.event == TravelEvent::Depart)
+        member->deed = {};
     Depart(aSender, aRequest, aNow);
     if (aRequest.event == TravelEvent::Gather)
         return {true, "/tpa"};
@@ -190,6 +223,7 @@ void HostTravel::Start(Journey aTrip)
 {
     m_check.reset();
     m_trip = aTrip;
+    m_story = aTrip.order == TravelOrder::Story ? aTrip.trip : ActionId{};
     for (auto& [id, member] : m_players)
     {
         ClearWarning(id, member);

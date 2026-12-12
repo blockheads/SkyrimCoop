@@ -499,15 +499,14 @@ TEST_CASE_METHOD(TravelGames, "A scripted guest move starts on its own player an
 TEST_CASE_METHOD(TravelGames, "A guest waiting for a script destination only needs recall when the cell is missing",
                  "[travel][body][req:features/travel:R2][req:party/who-the-player-is:R6]")
 {
-    auto marker = inn;
-    marker.place.x += 500;
+    const auto marker = cave;
     away.native.Stand(jail);
     away.native.unavailable = true;
     host.MoveGuest({world, ben, second, marker});
     Frames(601);
     CHECK(away.native.fallbacks == 0);
     away.native.unavailable = false;
-    away.native.missing = marker.place.cell;
+    away.native.missing = marker;
     SECTION("The missing private marker brings only that guest back")
     {
         Frames(16);
@@ -524,4 +523,15 @@ TEST_CASE_METHOD(TravelGames, "A guest waiting for a script destination only nee
         CHECK(away.native.fallbacks == 0);
         CHECK(away.native.follows.empty());
     }
+}
+
+TEST_CASE_METHOD(TravelGames, "A guest cannot turn a local MoveTo into a world story",
+                 "[travel][cutscene][req:features/travel:R1][req:general/same-on-every-game:R4]")
+{
+    away.native.queue = QueuedMove{cave};
+    guest.Trips().Gate()->Story(*away.native.queue);
+    Frames(12);
+    CHECK(away.native.cancelled == 1);
+    CHECK(away.native.nativeMoves == 0);
+    Together(inn);
 }

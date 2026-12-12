@@ -21,6 +21,7 @@ class HostTravel
     }
     void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aAtHost);
     void Leave(GameLoop, PlayerId aPlayer);
+    void MoveGuest(GameLoop, const GuestMove& aMove);
     void Observe(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, const std::optional<Location>& aPlace);
     void Decline(GameLoop, PlayerId aSender, const TravelRequest& aRequest);
     [[nodiscard]] TravelEffect OnRequest(GameLoop, PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
@@ -39,7 +40,7 @@ class HostTravel
         uint64_t last{};
         std::optional<Location> sample;
         Leash leash;
-        ActionId moving{}, recall{};
+        ActionId moving{}, recall{}, deed{};
         std::optional<ReturnTrip> returning;
         uint64_t since{};
     };
@@ -60,6 +61,7 @@ class HostTravel
     std::map<PlayerId, Member> m_players;
     std::optional<Check> m_check;
     std::optional<Journey> m_trip;
+    ActionId m_story{};
     Landscape m_map;
     SubjectId m_center{};
     uint32_t m_space{};
