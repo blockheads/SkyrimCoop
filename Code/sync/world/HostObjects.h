@@ -6,6 +6,7 @@
 #include <inventory/InventoryTypes.h>
 #include <party/ActivityTypes.h>
 #include <span>
+#include <world/PlacementWatch.h>
 #include <world/WorldPort.h>
 
 namespace Coop
@@ -86,7 +87,7 @@ class HostObjects
     std::vector<BeastPointChange> m_beastPoints;
     std::set<uint32_t> m_personal, m_written;
     std::map<uint32_t, Record> m_records;
-    std::map<uint32_t, uint32_t> m_explosions; // Ordinary references placed by a blast, by form and handle.
+    PlacementWatch m_transient; // Local blast children and published script hazards.
     std::map<uint32_t, Picking> m_picks;
     std::map<uint32_t, ObjectReport> m_cuts;
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;

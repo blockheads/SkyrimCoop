@@ -114,6 +114,7 @@ void HostObjects::Gone(uint32_t aForm)
     const auto old = m_records.extract(aForm);
     if (old.empty())
         return;
+    m_transient.Forget(aForm);
     m_picks.erase(aForm);
     m_cuts.erase(aForm);
     ObjectReport gone{old.mapped().latest.id, old.mapped().latest.base, {}, ObjectFlags};
@@ -132,6 +133,8 @@ std::optional<ObjectAddress> HostObjects::CreatedChest(ObjectId aId) const
 
 void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin aOrigin)
 {
+    if (aOrigin != ObjectOrigin::Attached)
+        m_transient.Placed();
     const auto here = aPort.Inspect(aObject.form);
     if (!here || here->address != aObject || here->state.flags.deleted || !here->base)
         return;
@@ -141,15 +144,14 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin a
             return;
         Gone(aObject.form);
     }
-    const auto* local = Find(m_explosions, aObject.form);
-    if (local && *local == aObject.handle && aOrigin == ObjectOrigin::Attached)
+    if (aOrigin == ObjectOrigin::Attached && m_transient.Matches(aObject))
         return;
-    m_explosions.erase(aObject.form);
+    m_transient.Forget(aObject.form);
     if (!SharePlacement(here->kind, aOrigin))
     {
         // A PHZD is never inferred from an attachment. Other bases can be inherited from a save.
         if (here->kind != ObjectKind::Hazard)
-            m_explosions.emplace(aObject.form, aObject.handle);
+            m_transient.Remember(aObject);
         return;
     }
     const auto fields = ObjectCreate | Applicable(*here, ObjectFlags | ObjectMove | ObjectScale | ObjectOwner |
@@ -159,6 +161,8 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, ObjectOrigin a
     if (!ValidReport(birth))
         return;
     m_records.emplace(aObject.form, Record{.latest = birth, .address = aObject, .kind = here->kind});
+    if (here->kind == ObjectKind::Hazard)
+        m_transient.Remember(aObject);
     m_out.Publish(MessageFrom<NotifyObjectState>(birth));
 }
 
@@ -212,13 +216,9 @@ void HostObjects::Flush(WorldPort& aPort)
     const auto flush = [&] {
         for (const auto& [form, change] : dirty)
         {
-            if (const auto* handle = Find(m_explosions, form))
-            {
-                const auto here = aPort.Inspect(form);
-                if (!here || here->address.handle != *handle || here->state.flags.deleted)
-                    m_explosions.erase(form);
-            }
-            else if (form >= 0xff000000 && m_records.contains(form) && !Read(aPort, Id(form)))
+            if (form >= 0xff000000 && !m_records.contains(form))
+                m_transient.CheckOne(aPort, form);
+            else if (form >= 0xff000000 && !Read(aPort, Id(form)))
                 Gone(form);
             else
                 Capture(aPort, change);
@@ -252,5 +252,11 @@ void HostObjects::Flush(WorldPort& aPort)
     }
     flush();
     m_events.clear();
+    m_transient.Check(aPort, [&](ObjectAddress ref) {
+        // An ordinary blast child was local. Only a shared hazard has a birth to retire.
+        const auto* record = Find(m_records, ref.form);
+        if (record && record->address == ref && record->kind == ObjectKind::Hazard)
+            Gone(ref.form);
+    });
 }
 } // namespace Coop
