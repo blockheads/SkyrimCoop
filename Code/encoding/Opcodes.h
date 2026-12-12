@@ -142,7 +142,8 @@
     X(RequestBeastPoints) \
     X(RequestWorldCommand) \
     X(RequestNpcMove) \
-    X(RequestScreenNotice)
+    X(RequestScreenNotice) \
+    X(RequestNpcRefresh)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

@@ -13,6 +13,7 @@ using Coop::ActorRetirement;
 // clang-format off
 } // namespace Payloads
 struct RequestActorReport final : MessageOf<Payloads::ActorReport, kRequestActorReport> {};
+struct RequestNpcRefresh final : MessageOf<Payloads::ActorLife, kRequestNpcRefresh> {};
 struct RequestActorFactions final : MessageOf<Payloads::ActorFactions, kRequestActorFactions> {};
 struct RequestRetireActor final : MessageOf<Payloads::ActorRetirement, kRequestRetireActor> {};
 struct NotifyActorRecord final : MessageOf<Payloads::ActorRecord, kNotifyActorRecord> {};
