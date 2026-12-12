@@ -33,6 +33,7 @@ struct WaitingStack
 };
 
 // Local identities only. Never dereference a remembered address or put it on the wire.
+// This assumes Skyrim cannot reuse all four values together between successive frame observations.
 struct PackageSlot
 {
     uint32_t form{};
