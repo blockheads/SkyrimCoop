@@ -1,4 +1,5 @@
 #include <Events.h>
+#include <Forms/TESQuest.h>
 #include <Play/Inputs.h>
 #include <Play/Runtime.h>
 #include <PlayerCharacter.h>
