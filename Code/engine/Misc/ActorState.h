@@ -31,6 +31,8 @@ struct ActorState : IMovementState
 
     // ActorState1::sitSleepState (CommonLibSSE-NG SIT_SLEEP_STATE): 3 sitting, 7 sleeping, 1-2/4-6/8 on the way.
     [[nodiscard]] uint8_t GetSitSleepState() const noexcept { return flags1 >> 14 & 0xF; }
+    // Preserve unrelated bits if an engine write lands first. A later engine store can still
+    // replace ours. Each replayed input supplies the sit state again.
     void SetSitSleepStateFlags(uint8_t aState) noexcept
     {
         const std::atomic_ref<uint32_t> flags(flags1);

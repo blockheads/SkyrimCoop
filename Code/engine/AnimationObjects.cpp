@@ -1,6 +1,6 @@
 #include <AnimationObjects.h>
 
-#include <Forms/TESForm.h>
+#include <Forms/TESObjectANIO.h>
 #include <Primitives.h>
 #include <NetImmerse/NiAVObject.h>
 #include <TESObjectREFR.h>
@@ -81,9 +81,8 @@ void Unload(const TESObjectREFR& aRef, uint32_t aForm) noexcept
     const uint32_t cHandle = aRef.GetHandle().handle.iBits;
     if (!pObjects || !pObject || static_cast<uint8_t>(pObject->formType) != cAnimObjectType || !cHandle)
         return;
-    // TESObjectANIO +0x60 is the pooled unload event. 43577 matches its pointer and the holder's handle.
-    const auto* pEvent = reinterpret_cast<const BSFixedString*>(reinterpret_cast<const uint8_t*>(pObject) + 0x60);
-    s_unload.Get()(pObjects, &cHandle, pEvent);
+    const auto* pProp = static_cast<const TESObjectANIO*>(pObject);
+    s_unload.Get()(pObjects, &cHandle, &pProp->unloadEventName);
 }
 
 void Hold(const TESObjectREFR& aRef, const Held& acHeld) noexcept

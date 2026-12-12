@@ -134,7 +134,7 @@ class SkyrimGraph final : public GraphTarget
         return true;
     }
 
-    std::vector<GraphProp> Props(const ActorKey&) const override
+    [[nodiscard]] std::vector<GraphProp> Props(const ActorKey&) const override
     {
         return ReadProps(*m_graph.holder);
     }

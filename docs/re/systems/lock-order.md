@@ -155,3 +155,11 @@ not, so the combat side's read `[ours]` and failed the flow. Listed now; what th
 (the members' target hash, under the group's read lock) moved out of line (`RaiseTargetChanges`) so it stays ours.
 Not seen in 22 runs of the flow on 2026-12-05, 3 of them with the hook listed.
 
+### Arrival and travel on 1.7.104
+
+Call `CenterOnCell` only with AI jobs quiescent. A main-thread write to `TESQuest` or
+`ExtraDataList` followed by `ExtraAliasInstanceArray` conflicts with AI reading the alias
+array before either outer lock. The two-sided stacks of run `20261212-035537-duo` tie
+all six post-ENet reports to that order during the harness's earlier boot call. Keep other
+calls that take the same order outside the AI jobs too.
+
