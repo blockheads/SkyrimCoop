@@ -1,7 +1,6 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
-#include <functional>
 #include <memory>
 
 struct Actor;
@@ -19,7 +18,8 @@ using PayGold = uintptr_t (*)(TESObjectREFR*, TESObjectREFR*, uint32_t);
 struct LootCall
 {
     bool skip{};
-    std::function<void()> finished;
+    uint32_t form{};
+    std::shared_ptr<const void> scope; // Reader identity only. No engine reference survives the call.
 };
 
 struct HolderCallbacks
@@ -37,6 +37,7 @@ struct HolderCallbacks
     LootCall (*initialize)(const TESObjectREFR*){};
     bool (*leveled)(const TESObjectREFR*){};
     LootCall (*death)(const Actor*){};
+    void (*rolled)(uint32_t aForm, const std::shared_ptr<const void>& aScope){};
     bool (*transfer)(uint32_t aHandle){};
 };
 

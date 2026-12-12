@@ -16,6 +16,7 @@
 #include <holders/rules/Transfer.h>
 #include <inventory/rules/Take.h>
 #include <party/rules/Ownership.h>
+#include <utility>
 
 namespace Coop::Runtime
 {
@@ -30,7 +31,7 @@ std::shared_ptr<GameInput> (*s_itemInput)(){};
 // posts changes. Keep its inbox and form number across Skyrim's call, never the reference.
 Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
 {
-    const auto input = s_itemInput();
+    auto input = s_itemInput();
     if (!input || !apOwner)
         return {};
     const auto source = Native::LootSource(apOwner, *s_lootActors);
@@ -40,10 +41,14 @@ Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
         return {.skip = true};
     if (aStep == LootStep::Leveled || *source == LootOwner::Player || !input->CanAct())
         return {};
-    return {.finished = [input, form = apOwner->formID] {
-        if (input->CanAct())
-            input->holderChanges.Post(form);
-    }};
+    return {.form = apOwner->formID, .scope = std::move(input)};
+}
+
+void Rolled(uint32_t aForm, const std::shared_ptr<const void>& aScope)
+{
+    // A nested load may already have installed a different inbox for the same form.
+    if (const auto input = ActionInput(); input && input == aScope)
+        input->holderChanges.Post(aForm);
 }
 
 bool Transfer(uint32_t aHandle)
@@ -204,6 +209,7 @@ void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput>
         .initialize = [](const TESObjectREFR* owner) { return Loot(owner, LootStep::Initialize); },
         .leveled = [](const TESObjectREFR* owner) { return !Loot(owner, LootStep::Leveled).skip; },
         .death = [](const Actor* actor) { return Loot(actor, LootStep::Death); },
+        .rolled = &Rolled,
         .transfer = &Transfer,
     });
     Hooks::SetDropCallback(&Dropping);

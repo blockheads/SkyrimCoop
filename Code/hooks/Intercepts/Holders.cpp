@@ -144,20 +144,22 @@ struct UnequipAll : Detour<38899>
 
 struct InitLeveledItems : Detour<16129>
 {
+    static constexpr bool kRecorded = false;
     static void* Hook(ExtraContainerChanges::Data* apChanges)
     {
         const auto call = apChanges && s_callbacks.initialize ? s_callbacks.initialize(apChanges->parent) : LootCall{};
         if (call.skip)
             return nullptr;
         auto* result = Real(apChanges);
-        if (call.finished)
-            call.finished();
+        if (call.form && s_callbacks.rolled)
+            s_callbacks.rolled(call.form, call.scope);
         return result;
     }
 };
 
 struct AddLeveledEntries : Detour<16128>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(ExtraContainerChanges::Data* apChanges, void* apResults, uint32_t aIndex, BGSOutfit* apOutfit)
     {
         if (!apChanges || !s_callbacks.leveled || s_callbacks.leveled(apChanges->parent))
@@ -167,14 +169,15 @@ struct AddLeveledEntries : Detour<16128>
 
 struct AddDeathItems : Detour<37198>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(Actor* apActor)
     {
         const auto call = s_callbacks.death ? s_callbacks.death(apActor) : LootCall{};
         if (call.skip)
             return;
         Real(apActor);
-        if (call.finished)
-            call.finished();
+        if (call.form && s_callbacks.rolled)
+            s_callbacks.rolled(call.form, call.scope);
     }
 };
 
