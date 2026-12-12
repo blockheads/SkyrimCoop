@@ -28,7 +28,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       tracking(aPorts.tracking), travel(session, aPorts.travel), dialogue(session, aPorts.dialogue),
       deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects),
       scripts(session, aHost, aActor, aPorts.scripts), crime(session, aPorts.crime),
-      followers(session, aLocal == aHost ? nullptr : aPorts.followers)
+      followers(session, aLocal == aHost ? nullptr : aPorts.followers), quests(session, aHost, aPorts.quests)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
@@ -100,6 +100,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     physics.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
     followers.WriteSnapshot(aPlayer);
+    quests.WriteSnapshot(aPlayer);
     graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
@@ -302,6 +303,7 @@ void Game::Notice(const NotifyMessage& aNotice)
         return;
     m_live->scripts.OnNotice(loop, aNotice);
     m_live->rewards.OnNotice(loop, aNotice);
+    m_live->quests.OnNotice(loop, aNotice);
     if (m_live->host && m_ports.crime)
         if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
             if (const auto* player = m_live->host->inventory.FindPlayer(taken->winner))
@@ -489,6 +491,8 @@ void Game::BetweenFrames()
             m_live->rewards.BetweenFrames(loop, *m_ports.rewards, m_live->session, m_live->copies.View(loop).local,
                                           m_now);
         m_live->scripts.Sight(loop, m_live->copies.View(loop), m_now);
+        if (m_ports.quests)
+            m_live->QuestsBetweenFrames(*m_ports.quests, m_now);
         if (m_ports.followers)
             m_live->FollowersBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);

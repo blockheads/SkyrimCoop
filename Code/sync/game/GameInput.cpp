@@ -5,6 +5,9 @@ namespace Coop
 {
 void GameInput::PublishLife(const Game& aGame)
 {
+    const auto journal = aGame.JournalInput();
+    if (quests.load() != journal)
+        quests.store(journal);
     const auto calls = aGame.ScriptInput();
     if (scripts.load() != calls)
         scripts.store(calls);

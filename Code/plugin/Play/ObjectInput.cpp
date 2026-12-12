@@ -4,6 +4,7 @@
 #include <NetImmerse/NiControllerSequence.h>
 #include <Play/Followers.h>
 #include <Play/Inputs.h>
+#include <Play/Quests.h>
 #include <PlayerCharacter.h>
 #include <SaveLoad.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -180,6 +181,8 @@ void Removed(uint32_t aForm, uint32_t aFlags)
 
 void Moved(TESObjectREFR* apRef)
 {
+    if (apRef)
+        QuestMoved(apRef->formID);
     if (apRef && apRef->formType == FormType::Reference)
         if (const auto input = Input())
             input->Changed(apRef->formID, ObjectMove);
@@ -235,6 +238,7 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
             [](const TESForm* apForm, uint32_t aFlags, bool aRecorded) {
                 if (aRecorded)
                     bodies.Change(apForm, aFlags);
+                QuestChange(apForm, aFlags);
                 Changed(apForm, aFlags);
             },
         .removed = &Removed,

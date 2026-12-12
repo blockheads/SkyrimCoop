@@ -14,6 +14,7 @@ namespace Coop
 {
 class Game;
 class DeathControls;
+class QuestInput;
 class RideInputs;
 class TravelGate;
 class WorldInput;
@@ -28,6 +29,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     Posted<ItemId> changed;
     std::atomic<std::shared_ptr<TravelGate>> travel;
     std::atomic<std::shared_ptr<WorldInput>> objects;
+    std::atomic<std::shared_ptr<QuestInput>> quests;
     Posted<FollowerEvent> followerEvents;
     Posted<std::pair<ActorLife, ActorLife>> followerPresses;
     Posted<HolderInput> holders;

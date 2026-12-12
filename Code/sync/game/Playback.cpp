@@ -10,6 +10,7 @@
 #include <Messages/ObjectMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
+#include <Messages/ScriptMessages.h>
 #include <Messages/SorceryMessages.h>
 #include <Messages/TimeMessages.h>
 #include <Messages/StealthMessages.h>
@@ -45,6 +46,8 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return Reply(aSender, *reply);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet, update->through);
+    if (const auto* deed = MessageAs<StoryEventRequest>(aRequest))
+        return quests.Request(loop, aSender, Facts(deed->player.actor), *deed, aNow);
     if (const auto* press = MessageAs<RequestFollowerPress>(aRequest))
         return followers.Press({aSender, *press}, Facts(press->player.actor), Facts(press->target.actor));
     if (const auto* vote = MessageAs<RequestDialogueVote>(aRequest))

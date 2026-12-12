@@ -31,6 +31,8 @@
 #include <party/Rewards.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
+#include <quests/HostQuests.h>
+#include <quests/Quests.h>
 #include <scripts/Scripts.h>
 #include <stealth/HostStealth.h>
 #include <stealth/Stealth.h>
@@ -71,6 +73,7 @@ struct GamePorts
     StealthPort* stealth{};
     TrackingPort* tracking{};
     RewardPort* rewards{};
+    QuestPort* quests{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -107,6 +110,10 @@ class Game
         return m_live->dialogue;
     }
     void Spoken(NpcSpeech aSpeech);
+    [[nodiscard]] std::shared_ptr<QuestInput> JournalInput() const
+    {
+        return m_live->quests.Input();
+    }
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> ScriptInput() const
     {
         return m_live->scripts.Input();
@@ -281,7 +288,7 @@ class Game
               tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession),
               stealth(aSession), travel(aSession), dialogue(aSession),
               physics(aSession, aPorts.physics, PhysicsWorld()), objects(aSession), crime(aSession, aPorts.crime),
-              followers(aSession, aPorts.followers)
+              followers(aSession, aPorts.followers), quests(aSession)
         {
         }
         Session& session;
@@ -308,6 +315,7 @@ class Game
         HostObjects objects;
         HostCrime crime;
         HostFollowers followers;
+        HostQuests quests;
         [[nodiscard]] BodyWorld PhysicsWorld();
         [[nodiscard]] bool Wiped() const
         {
@@ -371,6 +379,8 @@ class Game
         Crime crime;
         void UpdateCrime(Host& aHost);
         Followers followers;
+        Quests quests;
+        void QuestsBetweenFrames(QuestPort& aPort, uint64_t aNow);
         void FollowersBetweenFrames(uint64_t aNow);
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;

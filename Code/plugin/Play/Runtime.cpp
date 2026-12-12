@@ -13,6 +13,7 @@
 #include <Intercepts/Magic.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Pairs.h>
+#include <Intercepts/Quests.h>
 #include <Intercepts/SaveList.h>
 #include <Intercepts/Scripts.h>
 #include <Intercepts/Spatial.h>
@@ -22,6 +23,7 @@
 #include <Play/Followers.h>
 #include <Play/Inputs.h>
 #include <Play/Physics.h>
+#include <Play/Quests.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <SaveLoad.h>
@@ -425,6 +427,7 @@ void ConnectHooks()
     ConnectTravel();
     ConnectItems();
     ConnectObjects(s_actors, s_physics);
+    ConnectQuests();
     ConnectPairs();
     ConnectCombat();
     ConnectDialogue();
@@ -504,7 +507,8 @@ GamePorts Ports()
             .followers = &s_followers,
             .stealth = &s_senses,
             .tracking = &s_heads,
-            .rewards = &s_scripts};
+            .rewards = &s_scripts,
+            .quests = &QuestJournal(s_actors)};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -522,6 +526,7 @@ void Attach(std::shared_ptr<GameInput> aInput)
     s_followers.Detach();
     if (aInput)
         s_followers.Attach();
+    Hooks::WatchQuests(aInput != nullptr);
     s_input.store(std::move(aInput));
 }
 
