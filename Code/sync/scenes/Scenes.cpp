@@ -21,6 +21,8 @@ void Scenes::Submit(GameLoop, HostScenes* apHost, std::span<const PlayerId> aPla
 
 void Scenes::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
+    if (m_closed)
+        return;
     if (const auto* change = MessageAs<NotifyScreenChange>(aNotice))
     {
         if (change->id > m_lastEffect && ValidScreenEffect(change->effect))
@@ -112,6 +114,8 @@ void Scenes::BetweenFrames(GameLoop, HostScenes* apHost, const CopyView& aView, 
 
 void Scenes::Shutdown(GameLoop, HostScenes* apHost, bool aReplaced)
 {
+    if (std::exchange(m_closed, true))
+        return;
     auto calls = m_input->Drain(true);
     auto boxes = std::exchange(m_boxes, {});
     m_effects.clear();

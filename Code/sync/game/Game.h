@@ -302,6 +302,7 @@ class Game
         m_live->kills.Callbacks()->Detach();
         m_cleanup = CopyCleanup::AfterLoad;
     }
+    void CloseScreens();
     [[nodiscard]] bool ReleaseWorld();
 
   private:

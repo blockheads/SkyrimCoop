@@ -337,6 +337,11 @@ void Game::Notice(const NotifyMessage& aNotice)
     TravelNotice(aNotice);
 }
 
+void Game::CloseScreens()
+{
+    m_live->scenes.Shutdown(loop, m_live->host ? &m_live->host->scenes : nullptr, m_cleanup != CopyCleanup::Leave);
+}
+
 bool Game::ReleaseWorld()
 {
     m_live->EndActivities(m_cleanup != CopyCleanup::Leave, true);

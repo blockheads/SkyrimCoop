@@ -42,5 +42,6 @@ class Scenes
     std::vector<ScreenChange> m_effects;
     std::deque<Box> m_boxes;
     ActionId m_lastEffect{}, m_lastQuestion{};
+    bool m_closed{};
 };
 } // namespace Coop

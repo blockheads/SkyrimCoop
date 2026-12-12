@@ -1,6 +1,7 @@
 #include <Messages/SceneMessages.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeScenes.h>
+#include <fake/TransportGames.h>
 #include <game/GameInput.h>
 #include <join/rules/SaveRequests.h>
 
@@ -265,6 +266,46 @@ TEST_CASE_METHOD(SceneGames, "Two cutscenes and a player's own moment each give 
     guest.ScreenInput()->Post(privateMoment, give);
     Frames();
     CHECK(away.view.enabled == UINT32_MAX);
+}
+
+TEST_CASE_METHOD(TransportGames, "A host leaving an unanswered box still publishes the final party record",
+                 "[messages][play][save][req:general/once:R4][req:features/session:R3]")
+{
+    Host();
+    Step();
+    auto calls = host.Playing()->ScreenInput();
+    REQUIRE(calls->Ask(quest, waiting, box));
+    Until([&] { return !local.screen.shown.empty(); });
+    const auto published = local.native.publications;
+    local.play.Leave();
+    Until([&] { return local.play.Idle(); });
+    CHECK(local.play.Problem().empty());
+    CHECK(local.native.publications > published);
+    CHECK(local.screen.closed.size() == 1);
+    REQUIRE(local.screen.resumed.size() == 1);
+    CHECK(local.screen.resumed.front() == std::pair{waiting, -1});
+    CHECK_FALSE(calls->WaitingFor());
+}
+
+TEST_CASE_METHOD(SceneGames, "The old screen detaches before a load and never writes the replacement",
+                 "[cutscene][messages][load][req:party/the-partys:R10][req:general/once:R4]")
+{
+    GameInput input;
+    input.PublishLife(host);
+    vm->Post(quest, take);
+    REQUIRE(vm->Ask(quest, waiting, box));
+    Frames();
+    REQUIRE_FALSE(home.view.enabled & walk);
+    input.replaced = true;
+    input.screen.exchange(nullptr)->Detach(&home);
+    CHECK(home.view.enabled == UINT32_MAX);
+    // A new game can have its own locks and a stack with the same number.
+    home.view.enabled &= ~walk;
+    host.AbandonWorld();
+    REQUIRE(host.ReleaseWorld());
+    CHECK_FALSE(home.view.enabled & walk);
+    CHECK(home.resumed.empty());
+    CHECK_FALSE(vm->Ask(quest, waiting, box));
 }
 
 TEST_CASE_METHOD(SceneGames, "Disconnect unwinds only this screen and cancels its own box once",

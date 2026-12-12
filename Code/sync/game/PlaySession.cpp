@@ -183,6 +183,9 @@ void PlaySession::LeaveParty(const PlayFrame& aFrame)
             return m_network.FinishGuest(aFrame.now);
         return Disconnect();
     }
+    // Leaving has already disabled the chooser. Settle the VM before the last host publication.
+    if (!m_exit.hostWaitingSince)
+        m_network.Playing()->CloseScreens();
     const bool published = Publish();
     const auto exit = DecideHostExit(m_exit, aFrame, published);
     if (!exit.notice.empty())

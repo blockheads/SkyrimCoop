@@ -4,6 +4,7 @@
 #include <fake/FakePlay.h>
 #include <fake/FakePlayback.h>
 #include <fake/FakeSave.h>
+#include <fake/FakeScenes.h>
 #include <fake/Party.h>
 #include <game/NetworkGame.h>
 #include <game/PlaySession.h>
@@ -21,17 +22,20 @@ struct TransportPlayer
     FakeCopies copies;
     FakePlayback playback{copies};
     FakeSave files{items, copies};
+    FakeScenes screen;
     uint64_t account;
     NetworkGame net;
     FakePlay native{files, account};
     PlaySession play{net, native};
 
     TransportPlayer(const std::map<uint16_t, uint64_t>& aAccounts, uint64_t aAccount, LocalInstall aInstall)
-        : account(aAccount), net({items, &copies, &playback, &playback, &files}, std::move(aInstall),
-                                 [&aAccounts](uint16_t aPort) -> uint64_t {
-                                     const auto it = aAccounts.find(aPort);
-                                     return it == aAccounts.end() ? 0 : it->second;
-                                 })
+        : account(aAccount),
+          net({.inventory = items, .copies = &copies, .movement = &playback, .animation = &playback,
+               .saves = &files, .scenes = &screen},
+              std::move(aInstall), [&aAccounts](uint16_t aPort) -> uint64_t {
+                  const auto it = aAccounts.find(aPort);
+                  return it == aAccounts.end() ? 0 : it->second;
+              })
     {
     }
 
