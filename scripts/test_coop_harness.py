@@ -3326,6 +3326,28 @@ class ClipLoads(unittest.TestCase):
             ("client", {"cmd": "clip_loads", "hold": held}) for held in (True, False, False)
         ])
 
+    def test_clip_scenarios_try_to_release_on_failure_and_keep_an_unconfirmed_release_for_retry(self):
+        for name, observation in (("copy_deleted_while_clips_load", "copy_goes_while_turn_loads"),
+                                  ("instant_clip_load_replaced", "expect_instant_callbacks_held")):
+            with self.subTest(scenario=name):
+                ctx = Session()
+                self.addCleanup(ctx.close)
+                ctx.scene = Mock()
+                ctx.freeze_world = Mock()
+                ctx.player_command = Mock(side_effect=[{"held": True}, TestFailure("lost release"), {"held": False}])
+                setattr(ctx, observation, Mock(side_effect=TestFailure("observation failed")))
+                with self.assertRaisesRegex(TestFailure, "observation failed"):
+                    ctx.registry[name].run(ctx)
+                self.assertEqual([sent.args for sent in ctx.player_command.call_args_list], [
+                    ("client", {"cmd": "clip_loads", "hold": True}),
+                    ("client", {"cmd": "clip_loads", "hold": False}),
+                ])
+                self.assertEqual(ctx.CLIP_LOADS_HELD, {"client"})
+                ctx.unstage()
+                self.assertEqual(ctx.player_command.call_count, 3)
+                ctx.player_command.assert_called_with("client", {"cmd": "clip_loads", "hold": False})
+                self.assertFalse(ctx.CLIP_LOADS_HELD)
+
     def test_deletion_must_keep_the_same_copy_reader(self):
         ctx = self.ctx
         ctx.spawn_host_npc.return_value = (15, 3, 42)
