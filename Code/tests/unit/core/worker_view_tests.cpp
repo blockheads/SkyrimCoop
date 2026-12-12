@@ -21,3 +21,37 @@ TEST_CASE("A load withdraws actor jobs until the frame owner clears the previous
     CHECK(*view.Read() == 21);
     CHECK(*reader == 19);
 }
+
+TEST_CASE("Repeated AI questions reuse one publication per worker and forget it across a load", "[threads][load]")
+{
+    Coop::WorkerView<int> jobs;
+    CHECK_FALSE(jobs.Published());
+    const auto first = std::make_shared<const int>(42);
+    jobs.Publish(first);
+    REQUIRE(jobs.Published() == first.get());
+    for (unsigned i = 0; i < 100; ++i)
+        REQUIRE(jobs.Published() == first.get());
+
+    bool before{}, after{};
+    std::thread worker([&] {
+        before = jobs.Published() == first.get();
+        jobs.Detach();
+        after = jobs.Published() != nullptr;
+    });
+    worker.join();
+    CHECK(before);
+    CHECK_FALSE(after);
+    CHECK_FALSE(jobs.Published());
+    jobs.Publish(first);
+    CHECK_FALSE(jobs.Published());
+    jobs.Reset();
+    CHECK_FALSE(jobs.Published());
+    jobs.Publish(std::make_shared<const int>(51));
+    REQUIRE(jobs.Published());
+    CHECK(*jobs.Published() == 51);
+
+    Coop::WorkerView<int> other;
+    other.Publish(first);
+    CHECK(other.Published() == first.get());
+    CHECK(*jobs.Published() == 51);
+}
