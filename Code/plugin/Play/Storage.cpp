@@ -31,7 +31,7 @@ struct LoadEvent
     } kind;
     std::string text;
     bool success{};
-    bool invalid{};
+    WorldRecord record;
 };
 
 Storage s_storage;
@@ -50,10 +50,9 @@ void Started(const BGSSaveLoadFile* apFile)
     s_events.Post({LoadEvent::Started, apFile && apFile->fileName ? apFile->fileName : ""});
 }
 
-void Records(CoSave::LoadStatus aStatus, std::string aData)
+void Records(WorldRecord aRecord)
 {
-    s_events.Post({LoadEvent::Records, std::move(aData), aStatus == CoSave::LoadStatus::Present,
-                   aStatus == CoSave::LoadStatus::Invalid});
+    s_events.Post({.kind = LoadEvent::Records, .record = std::move(aRecord)});
 }
 
 bool ReadyAfterLoad()
@@ -72,8 +71,8 @@ CoSave::Callbacks Serialization()
 {
     return {[] {
                 if (auto pinned = PinnedRecords())
-                    return pinned;
-                return Access()->mode == SaveMode::Solo ? Saves().Archive().Current() : nullptr;
+                    return WorldRecord{std::move(pinned)};
+                return Access()->mode == SaveMode::Solo ? Saves().Archive().Solo() : WorldRecord{};
             },
             &Records, [] { s_events.Post({LoadEvent::Revert}); }, &RecordWritten};
 }
@@ -206,11 +205,12 @@ LoadResult Storage::Pump(Game* apGame)
             }
             if (event.kind == LoadEvent::Records)
             {
-                m_invalid = event.invalid || (event.success && !ReadRecords(event.text));
-                if (!m_invalid && event.success)
-                    m_archive.Replace(std::make_shared<const std::string>(std::move(event.text)));
                 if (m_ordinary)
+                {
+                    m_archive.Load(std::move(event.record));
+                    m_invalid = m_archive.Solo().Status() == LoadStatus::Invalid;
                     m_ordinary->proof.recordsMatch = !m_invalid;
+                }
                 continue;
             }
             if (!m_ordinary)
@@ -237,7 +237,8 @@ LoadResult Storage::Pump(Game* apGame)
             break;
         case LoadEvent::Records:
             if (m_transfer)
-                proof.recordsMatch = event.success && event.text == m_transfer->expected;
+                proof.recordsMatch = event.record.Status() == LoadStatus::Present &&
+                                     *event.record.bytes == m_transfer->expected;
             break;
         case LoadEvent::World:
             proof.world = true;

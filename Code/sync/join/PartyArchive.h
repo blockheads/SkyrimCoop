@@ -1,13 +1,14 @@
 #pragma once
 #include <atomic>
 #include <join/Images.h>
+#include <join/rules/CoSaveFiles.h>
 #include <memory>
+#include <utility>
 
 namespace Coop
 {
 class Game;
-// Native solo saves keep the last complete party, even after its listener has closed.
-// Revert clears the previous world. Only a host publication or an ordinary load may replace it.
+// Publish a version and its bytes together. Only ordinary saves can copy an opaque record.
 class PartyArchive
 {
   public:
@@ -18,12 +19,26 @@ class PartyArchive
 
     void Replace(Record aRecords)
     {
-        m_records.store(std::move(aRecords));
+        Remember({std::move(aRecords)});
+    }
+
+    void Load(WorldRecord aRecord)
+    {
+        if (aRecord.Status() == LoadStatus::Present && !ReadRecords(*aRecord.bytes))
+            aRecord.damaged = true;
+        Remember(std::move(aRecord));
+    }
+
+    [[nodiscard]] WorldRecord Solo() const
+    {
+        const auto record = m_record.load();
+        return record ? *record : WorldRecord{};
     }
 
     [[nodiscard]] Record Current() const
     {
-        return m_records.load();
+        const auto record = Solo();
+        return record.Status() == LoadStatus::Present ? record.bytes : nullptr;
     }
 
     [[nodiscard]] std::optional<WorldSave> Open() const
@@ -33,6 +48,11 @@ class PartyArchive
     }
 
   private:
-    std::atomic<Record> m_records;
+    void Remember(WorldRecord aRecord)
+    {
+        m_record.store(std::make_shared<const WorldRecord>(std::move(aRecord)));
+    }
+
+    std::atomic<std::shared_ptr<const WorldRecord>> m_record;
 };
 } // namespace Coop

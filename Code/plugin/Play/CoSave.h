@@ -1,22 +1,14 @@
 #pragma once
 #include <cstdint>
-#include <memory>
-#include <string>
+#include <join/rules/CoSaveFiles.h>
 
 namespace Coop::CoSave
 {
-enum class LoadStatus : uint8_t
-{
-    Missing,
-    Invalid,
-    Present
-};
-
 struct Callbacks
 {
-    // A null snapshot omits SKCP. Only Present delivers bytes, owned by the receiver.
-    std::shared_ptr<const std::string> (*saving)(){};
-    void (*loaded)(LoadStatus, std::string){};
+    // A record without bytes omits SKCP. Pin the version and bytes together across callbacks.
+    WorldRecord (*saving)(){};
+    void (*loaded)(WorldRecord){};
     void (*revert)(){};
     // Optional result for a supplied snapshot. SKSE finishes the file after the callback returns.
     void (*written)(bool){};

@@ -107,18 +107,16 @@ struct Serialization
         return aId == 3 ? &s_current->skse : nullptr;
     }
 
-    std::shared_ptr<const std::string> snapshot;
+    WorldRecord snapshot;
     std::optional<bool> written;
-    std::optional<LoadStatus> status;
-    std::string received;
+    std::optional<WorldRecord> received;
     unsigned reverts{};
     Callbacks callbacks{
-        .saving = [] { return std::exchange(s_current->snapshot, nullptr); },
+        .saving = [] { return std::exchange(s_current->snapshot, {}); },
         .loaded =
-            [](LoadStatus result, std::string bytes) {
-                CHECK_FALSE(s_current->status);
-                s_current->status = result;
-                s_current->received = std::move(bytes);
+            [](WorldRecord record) {
+                CHECK_FALSE(s_current->received);
+                s_current->received = std::move(record);
             },
         .revert = [] { ++s_current->reverts; },
         .written =
@@ -130,15 +128,16 @@ struct Serialization
 
     void Read(std::vector<Record> aRecords, LoadStatus aExpected)
     {
-        status.reset();
+        received.reset();
         records = std::move(aRecords);
         next = 0;
         reads = 0;
         load(&skse);
-        CHECK(status == aExpected);
+        REQUIRE(received);
+        CHECK(received->Status() == aExpected);
         CHECK(next == records.size());
-        if (aExpected != LoadStatus::Present)
-            CHECK(received.empty());
+        if (aExpected == LoadStatus::Missing || received->damaged)
+            CHECK_FALSE(received->bytes);
     }
 };
 } // namespace
@@ -160,12 +159,12 @@ TEST_CASE_METHOD(Serialization, "A loader swap keeps SKCP and replaces all three
     CHECK_FALSE(save);
     CHECK_FALSE(load);
     CHECK_FALSE(revert);
-    snapshot = std::make_shared<const std::string>("new");
+    snapshot.bytes = std::make_shared<const std::string>("new");
     oldSave(&skse);
     oldLoad(&skse);
     oldRevert(&skse);
     CHECK_FALSE(written);
-    CHECK_FALSE(status);
+    CHECK_FALSE(received);
     CHECK(reverts == 1);
 
     callbacks.revert = [] { s_current->reverts += 10; };
@@ -177,7 +176,9 @@ TEST_CASE_METHOD(Serialization, "A loader swap keeps SKCP and replaces all three
     load(&skse);
     revert(&skse);
     CHECK(written == true);
-    CHECK(received == "new");
+    REQUIRE(received);
+    REQUIRE(received->bytes);
+    CHECK(*received->bytes == "new");
     CHECK(reverts == 11);
     CHECK(ids.size() == 1);
 }
@@ -206,8 +207,8 @@ TEST_CASE_METHOD(Serialization, "SKSE writes one binary WRLD and hands back owne
     std::string world(2 * 1024 * 1024 + 13, '\0');
     world.front() = 'A';
     world.back() = 'Z';
-    snapshot = std::make_shared<const std::string>(world);
-    const std::weak_ptr<const std::string> borrowed = snapshot;
+    snapshot.bytes = std::make_shared<const std::string>(world);
+    const std::weak_ptr<const std::string> borrowed = snapshot.bytes;
     save(&skse);
     CHECK(borrowed.expired());
     CHECK(written == true);
@@ -217,7 +218,8 @@ TEST_CASE_METHOD(Serialization, "SKSE writes one binary WRLD and hands back owne
     CHECK(records.front().bytes == world);
     Read({{"old", kLegacy}, records.front(), {"other", 99}}, LoadStatus::Present);
     records.clear();
-    CHECK(received == world);
+    REQUIRE(received->bytes);
+    CHECK(*received->bytes == world);
 }
 
 TEST_CASE_METHOD(Serialization, "No snapshot skips writing and a refused write reports failure once",
@@ -226,14 +228,14 @@ TEST_CASE_METHOD(Serialization, "No snapshot skips writing and a refused write r
     REQUIRE(Attach(Query, kHandle, true, callbacks));
     save(&skse);
     CHECK_FALSE(written);
-    snapshot = std::make_shared<const std::string>();
+    snapshot.bytes = std::make_shared<const std::string>();
     save(&skse);
     CHECK(written == false);
     CHECK(records.empty());
 
     written.reset();
     accept = false;
-    snapshot = std::make_shared<const std::string>("world");
+    snapshot.bytes = std::make_shared<const std::string>("world");
     save(&skse);
     CHECK(written == false);
     CHECK(records.size() == 1);
@@ -336,9 +338,27 @@ TEST_CASE_METHOD(Serialization, "Missing, legacy and malformed records never reu
     Read({{"future", kWorldRecordType, 2}}, LoadStatus::Invalid);
     Read({{"first"}, {"second"}}, LoadStatus::Invalid);
     Read({{"bad", kWorldRecordType, 0}, {"valid"}}, LoadStatus::Invalid);
-    CHECK(reads == 0);
+    CHECK(reads == 1);
+    CHECK_FALSE(received->bytes);
     Read({{"short", kWorldRecordType, 1, kMaxCoSaveRecordSize}}, LoadStatus::Invalid);
     CHECK(reads == 1);
     Read({{"oversize", kWorldRecordType, 1, kMaxCoSaveRecordSize + 1}}, LoadStatus::Invalid);
     CHECK(reads == 0);
+}
+
+TEST_CASE_METHOD(Serialization, "A solo save repeats a complete unsupported WRLD with its original version",
+                 "[join][serialization][req:features/session:R3]")
+{
+    REQUIRE(Attach(Query, kHandle, true, callbacks));
+    const std::string bytes("future\0record", 13);
+    constexpr uint32_t version = kWorldRecordVersion + 1;
+    Read({{bytes, kWorldRecordType, version}}, LoadStatus::Invalid);
+    REQUIRE(received->bytes);
+    snapshot = *received;
+    records.clear();
+    save(&skse);
+    REQUIRE(records.size() == 1);
+    CHECK(records.front().type == kWorldRecordType);
+    CHECK(records.front().version == version);
+    CHECK(records.front().bytes == bytes);
 }

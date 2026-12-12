@@ -2,7 +2,9 @@
 #include <atomic>
 #include <cstddef>
 #include <join/rules/CoSaveFiles.h>
+#include <memory>
 #include <plugin/Play/CoSave.h>
+#include <string>
 #include <utility>
 
 namespace Coop::CoSave
@@ -32,11 +34,12 @@ void OnSave(Registry* apRegistry)
     const auto active = Current(apRegistry);
     if (!active)
         return;
-    const auto bytes = active->callbacks.saving();
+    const auto record = active->callbacks.saving();
+    const auto& bytes = record.bytes;
     if (!bytes || active != s_active.load())
         return;
     const bool written = !bytes->empty() && bytes->size() <= kMaxCoSaveRecordSize &&
-                         apRegistry->WriteRecord(kWorldRecordType, kWorldRecordVersion, bytes->data(),
+                         apRegistry->WriteRecord(kWorldRecordType, record.version, bytes->data(),
                                                  static_cast<uint32_t>(bytes->size()));
     if (active->callbacks.written && active == s_active.load())
         active->callbacks.written(written);
@@ -62,23 +65,26 @@ void OnLoad(Registry* apRegistry)
     const auto active = Current(apRegistry);
     if (!active)
         return;
-    LoadStatus status = LoadStatus::Missing;
-    std::string bytes;
+    WorldRecord record;
     uint32_t type{}, version{}, length{};
     // GetNextRecordInfo skips unread data, including the old CHAR, FOLL and SYSQ records.
     while (apRegistry->GetNextRecordInfo(&type, &version, &length))
     {
-        if (length > kMaxCoSaveRecordSize)
-            status = LoadStatus::Invalid;
-        else if (type == kWorldRecordType)
+        if (type != kWorldRecordType)
+            continue;
+        if (record.bytes || record.damaged || !length || length > kMaxCoSaveRecordSize)
         {
-            const bool valid = status == LoadStatus::Missing && version == kWorldRecordVersion && length &&
-                               ReadBytes(*apRegistry, length, bytes);
-            status = valid ? LoadStatus::Present : LoadStatus::Invalid;
+            record = {.damaged = true};
+            continue;
         }
+        std::string bytes;
+        if (ReadBytes(*apRegistry, length, bytes))
+            record = {std::make_shared<const std::string>(std::move(bytes)), version};
+        else
+            record.damaged = true;
     }
     if (active == s_active.load())
-        active->callbacks.loaded(status, status == LoadStatus::Present ? std::move(bytes) : std::string{});
+        active->callbacks.loaded(std::move(record));
 }
 
 void OnRevert(Registry* apRegistry)
