@@ -218,6 +218,9 @@ void FakeCopies::Rebuild(SubjectId aId)
 {
     auto& actor = actors.at(aId);
     visible.erase(aId);
+    linked.erase(aId);
+    managers.erase(aId);
+    physics.erase(aId);
     ++actor.key.model;
     ++actor.key.graph;
     actor.looks.tints.clear();
@@ -266,7 +269,20 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
     }
 }
 
-bool FakeCopies::Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture)
+std::optional<FurnitureReading> FakeCopies::ReadFurniture(const PlaybackActor& aActor, ObjectAddress aFurniture) const
+{
+    const auto& key = aActor.Key();
+    const auto found = actors.find(key.body.actor);
+    if (found == actors.end() || found->second.key != key || !key.graph || !key.model)
+        return {};
+    const auto model = furnitureModels.find(aFurniture.form);
+    return FurnitureReading{.model = model == furnitureModels.end() ? 0U : model->second,
+                            .controller = found->second.process ? 1U : 0U,
+                            .dead = found->second.state.dead,
+                            .knocked = knocked};
+}
+
+bool FakeCopies::Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture)
 {
     const auto& key = aActor.Key();
     const auto id = key.body.actor;
@@ -275,7 +291,14 @@ bool FakeCopies::Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBip
         return false;
     linked.erase(id);
     managers.erase(id);
-    if (aSeated && key.model && key.graph && furnitureModels.contains(aFurniture.form))
+    if (aWork == FurnitureWork::Unlink)
+        return true;
+    if (aWork == FurnitureWork::Fall)
+    {
+        physics[id].graphsStep = true;
+        return true;
+    }
+    if (aWork == FurnitureWork::Sit && key.model && key.graph && furnitureModels.contains(aFurniture.form))
     {
         linked[id] = aFurniture;
         managers[id] = furnitureModels.at(aFurniture.form);

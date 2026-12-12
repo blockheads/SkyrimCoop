@@ -5,6 +5,7 @@
 
 namespace Coop
 {
+[[nodiscard]] FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen);
 [[nodiscard]] bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget);
 [[nodiscard]] std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCondition& aTarget);
 [[nodiscard]] bool AcceptFactions(PlayerId aSender, const ActorRole* apRole, const ActorFactions& aChange);

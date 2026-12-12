@@ -9,7 +9,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <set>
 #include <span>
 
 struct NotifyMessage;
@@ -137,7 +136,16 @@ class Copies
         bool skipDefaults{};
     };
     std::map<SubjectId, ValueRead> m_reads;
-    std::set<SubjectId> m_seated;
+    struct AppliedSeat
+    {
+        ActorKey key;
+        ObjectAddress furniture;
+        uintptr_t model{}, controller{};
+        FurnitureWork work{};
+        BipedState biped;
+        bool operator==(const AppliedSeat&) const = default;
+    };
+    std::map<SubjectId, AppliedSeat> m_seated;
     std::optional<ActorReport> m_report;
     std::map<SubjectId, Resident> m_residents;
     std::vector<ActorSource> m_sources;

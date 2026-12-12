@@ -90,6 +90,20 @@ struct PoolWrite
     bool operator==(const PoolWrite&) const = default;
 };
 
+struct FurnitureReading
+{
+    uintptr_t model{}, controller{};
+    bool dead{}, knocked{}, mounted{}, paired{};
+};
+
+enum class FurnitureWork : uint8_t
+{
+    Sit,
+    Stand,
+    Unlink,
+    Fall
+};
+
 // 40063 detaches graph physics before the actor's keyframed bodies become pickable.
 enum class FurnitureStep : uint8_t
 {

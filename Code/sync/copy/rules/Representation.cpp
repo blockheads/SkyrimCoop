@@ -50,6 +50,17 @@ void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aS
 }
 } // namespace
 
+FurnitureWork DecideFurniture(bool aSeated, const FurnitureReading& aSeen)
+{
+    if (aSeen.mounted || aSeen.paired)
+        return FurnitureWork::Unlink;
+    if (aSeen.dead || aSeen.knocked)
+        return FurnitureWork::Fall;
+    if (!aSeen.controller)
+        return FurnitureWork::Unlink;
+    return aSeated ? FurnitureWork::Sit : FurnitureWork::Stand;
+}
+
 std::vector<FurnitureStep> FurnitureBodies::Steps(BipedState aTarget) const
 {
     std::vector<FurnitureStep> steps;

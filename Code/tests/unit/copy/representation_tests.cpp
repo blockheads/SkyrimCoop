@@ -393,8 +393,9 @@ TEST_CASE("A hand coating needs a held weapon, a dose and a portable poison",
 TEST_CASE("A seated body's native interaction owns it until the interruption clears",
           "[copies][ai][req:features/movement:E4]")
 {
-    CHECK(DecideFurniture(true, {}) == FurnitureWork::Sit);
-    CHECK(DecideFurniture(false, {}) == FurnitureWork::Stand);
+    CHECK(DecideFurniture(true, {.controller = 1}) == FurnitureWork::Sit);
+    CHECK(DecideFurniture(false, {.controller = 1}) == FurnitureWork::Stand);
+    CHECK(DecideFurniture(false, {}) == FurnitureWork::Unlink);
     CHECK(DecideFurniture(true, {.knocked = true}) == FurnitureWork::Fall);
     CHECK(DecideFurniture(false, {.dead = true}) == FurnitureWork::Fall);
     CHECK(DecideFurniture(false, {.mounted = true}) == FurnitureWork::Unlink);

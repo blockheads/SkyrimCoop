@@ -190,12 +190,25 @@ void Copies::Furniture(GameLoop, const std::function<ObjectAddress(ObjectId)>& a
         const bool seated = state.seated && !state.dead;
         if (!row.binding || row.binding->body != row.record.actor.body || (!seated && !m_seated.contains(id)))
             continue;
-        // Either graph can appear after the first report, or be replaced at the same form.
+        const PlaybackActor actor(*row.binding);
         const auto address = seated && ValidObject(state.furniture) ? aResolve(state.furniture) : ObjectAddress{};
-        const bool done = m_pPort->Seat(PlaybackActor(*row.binding), seated, state.biped, address);
-        if (seated)
-            m_seated.insert(id);
-        else if (done)
+        const auto seen = m_pPort->ReadFurniture(actor, address);
+        if (!seen)
+            continue;
+        const auto work = DecideFurniture(seated, *seen);
+        const AppliedSeat target{*row.binding,     address, seen->model,
+                                 seen->controller, work,    state.dead ? BipedState{} : state.biped};
+        auto& applied = m_seated[id];
+        if (applied != target)
+        {
+            // A partial change can still need undoing if the owner stands now.
+            applied = {};
+            if (!m_pPort->Seat(actor, work, target.biped, address))
+                continue;
+            applied = target;
+        }
+        // A living worker can still get up after a knockdown.
+        if (work == FurnitureWork::Stand || (work == FurnitureWork::Fall && state.dead && seen->dead))
             m_seated.erase(id);
     }
 }

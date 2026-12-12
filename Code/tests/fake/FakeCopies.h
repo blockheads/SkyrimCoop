@@ -143,7 +143,9 @@ struct FakeCopies final : CopyPort
     void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
-    bool Seat(const PlaybackActor& aActor, bool aSeated, BipedState aBiped, ObjectAddress aFurniture) override;
+    [[nodiscard]] std::optional<FurnitureReading> ReadFurniture(const PlaybackActor& aActor,
+                                                                ObjectAddress aFurniture) const override;
+    bool Seat(const PlaybackActor& aActor, FurnitureWork aWork, BipedState aBiped, ObjectAddress aFurniture) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     bool hasDeathPort{}, dying{};
     unsigned resurrections{}, reanimations{};

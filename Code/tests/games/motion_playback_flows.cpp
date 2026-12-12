@@ -413,8 +413,24 @@ TEST_CASE_METHOD(PlaybackGames, "An interrupted seat yields to the ragdoll and w
     REQUIRE_FALSE(pose.graphsStep);
 
     // The ragdoll took the worker before the next report. The old dependent must let go.
-    awayActors.knocked = true;
+    pose.layer = 32; // KnockExplosion (39895) or KillImpl (37896).
     pose.dynamic = true;
+    SECTION("A direct death in the chair leaves the native body alone")
+    {
+        awayActors.actors.at(guard.actor).state.dead = true;
+        actor.state.dead = true;
+        actor.state.health.current = 0;
+        host.Actors().Report(actor);
+        Frames(12);
+        REQUIRE(guest.Actors().Status()->actors.at(guard.actor).record.actor.state.dead);
+        CHECK_FALSE(awayActors.linked.contains(guard.actor));
+        CHECK(pose.layer == 32);
+        CHECK(pose.dynamic);
+        CHECK(pose.inWorld);
+        CHECK(pose.graphsStep);
+        return;
+    }
+    awayActors.knocked = true;
     Frames(5);
     CHECK_FALSE(awayActors.linked.contains(guard.actor));
     CHECK(pose.dynamic);
@@ -431,7 +447,7 @@ TEST_CASE_METHOD(PlaybackGames, "An interrupted seat yields to the ragdoll and w
         host.Actors().Report(standing);
         Frames(6);
         CHECK(pose.dynamic);
-        CHECK(pose.layer == 33);
+        CHECK(pose.layer == 32);
         awayActors.knocked = false;
         Frames(6);
         CHECK_FALSE(pose.dynamic);
@@ -439,7 +455,7 @@ TEST_CASE_METHOD(PlaybackGames, "An interrupted seat yields to the ragdoll and w
         CHECK(pose.inWorld);
         CHECK(pose.graphsStep);
     }
-    SECTION("The worker dies in the seat")
+    SECTION("The knocked worker dies before getting up")
     {
         actor.state.dead = true;
         actor.state.health.current = 0;
@@ -448,6 +464,7 @@ TEST_CASE_METHOD(PlaybackGames, "An interrupted seat yields to the ragdoll and w
         REQUIRE(awayActors.actors.at(guard.actor).state.dead);
         awayActors.knocked = false;
         Frames(30);
+        CHECK(pose.layer == 32);
         CHECK(pose.dynamic);
         CHECK(pose.inWorld);
         CHECK(pose.graphsStep);
