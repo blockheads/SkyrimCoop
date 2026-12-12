@@ -1,4 +1,5 @@
 #include <Intercepts/SaveRequests.h>
+#include <Play/Inputs.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
 #include <Play/Storage.h>
@@ -8,6 +9,7 @@
 #include <adapters/Saves/SaveList.h>
 #include <array>
 #include <core/Posted.h>
+#include <game/GameInput.h>
 #include <join/Images.h>
 #include <spdlog/spdlog.h>
 
@@ -113,6 +115,15 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
             return Refuse(request, *view, SaveFailure::NativeFailed);
         s_deferred.Post({view->world, aSave.outputStats, name});
         return true;
+    }
+
+    // The last publication can predate a VM deduction made during this frame.
+    if (view->mode == SaveMode::Host)
+    {
+        const auto input = ActionInput();
+        const auto scripts = input ? input->ActiveScripts() : nullptr;
+        if (scripts && scripts->PaymentPending())
+            return Refuse(request, *view, SaveFailure::Busy);
     }
 
     // A solo save after hosting still carries the whole party. Pin the exact version

@@ -36,7 +36,7 @@ bool Game::Live::Settled() const
 {
     return inventory.Settled(loop) && kills.Settled() &&
            (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled() &&
-                      host->crime.Settled()));
+                      host->crime.Settled() && !scripts.Input()->PaymentPending()));
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
