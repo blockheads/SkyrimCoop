@@ -32,7 +32,7 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
     REQUIRE(grant);
     REQUIRE(home.native.Apply(award, false, std::make_shared<std::atomic_bool>(false)));
     host.ScriptInput()->Granted(*grant);
-    const auto direct = [&](StoryReward aReward) {
+    const auto direct = [&](const StoryReward& aReward) {
         const ScriptInvocation call{host.ScriptInput()->View(), {world}};
         const auto shared = call.Grant({.self = 0x14}, aReward);
         REQUIRE(shared);

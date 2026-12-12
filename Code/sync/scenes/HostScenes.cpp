@@ -45,7 +45,7 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
     }
     if (player == PlayerId{} && aCall.effect.op == ScreenOp::Controls && aCall.effect.release)
     {
-        if (auto it = m_restrictions.find(owner); it != m_restrictions.end())
+        if (const auto it = m_restrictions.find(owner); it != m_restrictions.end())
         {
             auto& held = it->second;
             held.effect.flags &= ~aCall.effect.flags;

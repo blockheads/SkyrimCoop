@@ -504,7 +504,7 @@ TEST_CASE("A joiner inherits held controls and the current fade without replayin
 TEST_CASE_METHOD(SceneGames, "The word wall shakes every screen on its timer but only the doer's on a direct call",
                  "[screen][questions][req:party/the-partys:R10]")
 {
-    auto calls = host.ScriptInput();
+    const auto calls = host.ScriptInput();
     const ScreenEffect shake{.op = ScreenOp::Shake, .strength = 0.5f, .duration = 2.f};
     vm->Post(lever, shake);
     Frames();

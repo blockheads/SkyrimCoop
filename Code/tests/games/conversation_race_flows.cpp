@@ -195,7 +195,7 @@ TEST_CASE_METHOD(ConversationGames, "Late menus get the pick while the answer ru
     Frame();
     witness.Ask();
     Frame();
-    for (auto* side : {&guest, &witness})
+    for (const auto* side : {&guest, &witness})
     {
         CHECK(side->menu.answer == "Work?");
         CHECK(side->menu.drawn.empty());

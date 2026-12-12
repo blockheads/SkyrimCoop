@@ -370,11 +370,11 @@ TEST_CASE_METHOD(FightGames, "Two host enemies share one guest group, including 
     constexpr ActorLife wolf{SubjectId{0x7334}, LifeId{8}};
     host.Actors().Report(Dressed(wolf));
     Frames(12);
-    for (auto body : {guard, wolf})
+    for (const auto body : {guard, wolf})
         home.native.local[body.actor] = {body, 1, 41, first, {first}};
     Frames();
     REQUIRE_FALSE(guest.game.InCombat(ben));
-    for (auto body : {guard, wolf})
+    for (const auto body : {guard, wolf})
     {
         auto& fight = home.native.local.at(body.actor);
         fight.enemies.push_back(second);
@@ -384,7 +384,7 @@ TEST_CASE_METHOD(FightGames, "Two host enemies share one guest group, including 
     CHECK(guest.native.groups.at(guard.actor) == guest.native.groups.at(wolf.actor));
     CHECK(guest.native.groupStarts == 1);
     CHECK(guest.native.groupJoins == 1);
-    for (auto body : {guard, wolf})
+    for (const auto body : {guard, wolf})
     {
         CHECK(guest.native.Dot(body, second));
         CHECK(guest.native.copies.at(body.actor).state == 0);

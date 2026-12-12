@@ -64,7 +64,7 @@ struct Walk
 
     void Voice()
     {
-        auto file = "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\" + std::to_string(++spoken) + ".fuz";
+        const auto file = "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\" + std::to_string(++spoken) + ".fuz";
         for (const auto& [id, side] : guests)
             expected[id].push_back(file);
         host.Spoken({npc, SpeechPart::Voice, file});
@@ -130,7 +130,7 @@ struct Walk
         const auto& state = home.Current();
         const auto& quest = home.quests.records.at(story);
         CHECK(quest.stage == 10 * std::ranges::count(home.menu.picks, more.topic, &LineCause::topic));
-        auto menu = [&](TalkGame& aSide) {
+        const auto menu = [&](TalkGame& aSide) {
             REQUIRE(aSide.Current() == state);
             const bool in = std::ranges::find(state.participants, aSide.id) != state.participants.end();
             REQUIRE(aSide.menu.screen.open == in);

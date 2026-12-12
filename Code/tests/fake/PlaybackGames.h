@@ -27,7 +27,7 @@ struct PlaybackGames
     FakePlayback home{homeActors}, away{awayActors};
     Game host, guest;
     uint64_t now{1000};
-    PlaybackGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr)
+    explicit PlaybackGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr)
         : host(
               world, ana, ana, first,
               {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .dialogue = apHome}),

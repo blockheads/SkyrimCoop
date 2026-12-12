@@ -106,8 +106,12 @@ std::optional<Character> Travelers::FromSave(uint64_t aAccount, const WorldSave*
         // DecideTraveler verified this saved player. Relearn only the keys. Solo play may have changed the values.
         const auto& rows = apRecords->characters;
         const auto player = std::ranges::find(rows, identity->id, &Character::id);
-        if (player != rows.end() && player->sheet)
-            Native::RememberCounters(player->sheet->personal.counters);
+        if (player != rows.end())
+        {
+            const auto& sheet = player->sheet;
+            if (sheet)
+                Native::RememberCounters(sheet->personal.counters);
+        }
     }
     if (identity->newStory)
     {

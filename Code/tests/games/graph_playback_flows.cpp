@@ -503,7 +503,7 @@ TEST_CASE_METHOD(PlaybackGames, "A copy whose owner turns back from a werewolf p
     auto& local = home.local.at(first.actor);
     home.Emit(local, point);
     Frames(5);
-    auto& shown = awayActors.actors.at(first.actor);
+    const auto& shown = awayActors.actors.at(first.actor);
     REQUIRE(shown.state.drawn);
     REQUIRE(away.graphs.contains(first.actor));
     const auto wolf = shown.key;
