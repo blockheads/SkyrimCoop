@@ -291,6 +291,13 @@ TEST_CASE_METHOD(ScriptGames, "A causeless statue picks one living target when i
     const auto* chosen = view->Directed(job->cause, fromStatue);
     REQUIRE(chosen);
     CHECK(chosen->body == second);
+    // A source may outlive the player's current 3D. A shared cast can use the reachable host.
+    const ScriptCause pulled{world, {{}, {}, ben, second}};
+    const std::array onlyHost{ScriptRange{ana, 1000.f}};
+    const auto* fallback = view->Directed(pulled, onlyHost);
+    REQUIRE(fallback);
+    CHECK(fallback->body == first);
+    CHECK_FALSE(view->Directed({world, pulled.line, -1, true}, onlyHost));
     CHECK_FALSE(vm->Run(5, 7));
 }
 
