@@ -7,7 +7,7 @@
 namespace Coop
 {
 [[nodiscard]] uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace,
-                                      std::span<const Location> aPlayers, bool aDriving);
+                                      std::span<const Location> aPlayers, bool aActive);
 [[nodiscard]] std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,
                                                            const std::optional<MovementReport>& aLast,
                                                            const Location& aPlace, uint64_t aNow,

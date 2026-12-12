@@ -63,7 +63,7 @@ TEST_CASE("Coarse movement is safe only for an ordinary walker far from every pl
 {
     ActorRecord npc{};
     const Location walking{SubjectId{1}, 10000, 10};
-    const Location players[]{{SubjectId{3}}, {SubjectId{2}, 10200}};
+    const Location players[]{{walking.cell, 7900}, {SubjectId{2}, 10200}};
     CHECK(SampleInterval(&npc, walking, players, false) == 16);
     CHECK(SampleInterval(&npc, walking, {players, 1}, false) > 16);
     CHECK(SampleInterval(&npc, walking, {}, false) == 16);

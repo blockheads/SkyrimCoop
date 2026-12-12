@@ -138,8 +138,8 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
             auto& history = m_history[id];
             if (history.previous)
                 history.jumped |= ArrivesAt(*history.previous, *place);
-            const auto interval =
-                SampleInterval(row ? &row->record : nullptr, *place, players, source.body == aDriving);
+            const auto interval = SampleInterval(row ? &row->record : nullptr, *place, players,
+                                                 source.fighting || source.body == aDriving);
             const auto jump = history.previous ? std::optional{history.jumped} : std::nullopt;
             history.previous = *place;
             if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, history.sent,

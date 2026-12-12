@@ -99,6 +99,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
         const auto* npc = Cast<TESNPC>(actor->baseForm);
         if (!npc || !actor->parentCell || !actor->currentProcess)
             continue;
+        row.fighting = actor->GetCombatState() == 1;
         // Middle-high actors have a position and a base even with no attached 3D.
         // A new model, base or handle invalidates the face read, including a rerolled leveled NPC.
         const auto* model = actor->GetNiNode();

@@ -46,6 +46,7 @@ struct NpcObservation
     std::optional<ActorReport> actor;
     bool teammate{}; // Host census only. No actor report is sent for a flag change alone.
     bool revived{};  // A successful resurrection can occur entirely between censuses.
+    bool fighting{};
 };
 
 struct ActorLook

@@ -7,14 +7,15 @@
 namespace Coop
 {
 uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,
-                        bool aDriving)
+                        bool aActive)
 {
-    if (!apActor || apActor->player || aDriving || apActor->actor.state.drawn || !aPlace.grounded ||
-        !aPlace.collides || aPlayers.empty())
+    if (!apActor || apActor->player || aActive || apActor->actor.state.drawn || apActor->actor.state.blocking ||
+        !aPlace.grounded || !aPlace.collides || aPlayers.empty())
         return 16;
-    // Count all players and include neighbouring exterior cells. Unknown worlds can only add detail.
+    // Half an exterior cell gives several seconds of approach. A large interior gets the
+    // same radius. Coordinates from an unrelated world can only add detail.
     for (const auto& player : aPlayers)
-        if (player.cell == aPlace.cell || std::hypot(player.x - aPlace.x, player.y - aPlace.y) <= 8192.f)
+        if (std::hypot(player.x - aPlace.x, player.y - aPlace.y) <= 2048.f)
             return 16;
     return 50;
 }

@@ -30,6 +30,7 @@ struct ActorSource
     uint32_t handle{};
     // A world actor can receive its graph and motion from another player without becoming a copy.
     PlayerId playback{};
+    bool fighting{}; // Local census hint. Never changes authority or graph ownership.
     bool operator==(const ActorSource&) const = default;
 };
 

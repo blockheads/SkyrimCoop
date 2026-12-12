@@ -546,3 +546,39 @@ TEST_CASE_METHOD(PlaybackGames, "A town-sized hitch lands once instead of sprint
     CHECK(away.positions.at(guard.actor).x > 1100);
     CHECK_FALSE(away.targets.contains(guard.actor));
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A distant fighting creature and a player keep full cadence beside a coarse walker",
+                 "[copies][copy-clock][npc-copies][req:general/close-enough:R5]")
+{
+    homeActors.player = Dressed(first);
+    home.player = Location{hall};
+    auto npc = Dressed({});
+    npc.state.drawn = false;
+    NpcObservation fighter{0x122, 52, npc};
+    fighter.fighting = true;
+    homeActors.population = std::vector<NpcObservation>{{0x121, 51, npc}, fighter};
+    home.locations[51] = {hall, 3600};
+    home.locations[52] = {hall, 3800};
+    now += 160;
+    Frames(12);
+    int walks{}, fights{}, playerSteps{};
+    for (int i = 0; i < 12; ++i)
+    {
+        home.player->x += 2;
+        home.locations[51].x += 2;
+        home.locations[52].x += 2;
+        now += 17;
+        Frames(3);
+        const auto sent = [&](SubjectId aId) {
+            const auto* state = guest.Movement().Current(aId);
+            REQUIRE(state);
+            return state->latest.tick == now;
+        };
+        walks += sent(SubjectId{0x121});
+        fights += sent(SubjectId{0x122});
+        playerSteps += sent(first.actor);
+    }
+    CHECK(walks == 4);
+    CHECK(fights == 12);
+    CHECK(playerSteps == 12);
+}
