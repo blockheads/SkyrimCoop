@@ -46,14 +46,14 @@ void HostObjects::Variables(WorldPort& aPort)
     // Present runs after activation. A newcomer gets today's values, including this frame's edits, once.
     if (!m_joining.empty())
         Send(m_globals, [&](const auto& batch) {
-            for (const auto player : m_joining)
+            for (const auto& [player, save] : m_joining)
                 m_out.SendTo(player, batch);
         });
     Send(changes, [&](const auto& batch) {
         if (m_joining.empty())
             return m_out.Broadcast(batch, m_here);
         for (const auto& [_, player] : m_players)
-            if (player.second != m_here && std::ranges::find(m_joining, player.second) == m_joining.end())
+            if (player.second != m_here && !m_joining.contains(player.second))
                 m_out.SendTo(player.second, batch);
     });
 }

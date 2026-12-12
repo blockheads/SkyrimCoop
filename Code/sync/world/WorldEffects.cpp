@@ -45,7 +45,7 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
                 continue;
             const auto visual = DescribeVisual(cue, target(cue.target), target(cue.facing), true);
             if (visual)
-                for (const auto player : m_joining)
+                for (const auto& [player, save] : m_joining)
                     m_out.SendTo(player, MessageFrom<NotifyWorldVisual>(*visual));
         }
         m_playing.swap(active);
@@ -69,7 +69,7 @@ void HostObjects::Visuals(WorldPort& aPort, ActorLife aLocal, std::span<const Ac
             m_out.Broadcast(message, m_here);
         else
             for (const auto& [_, player] : m_players)
-                if (player.second != m_here && std::ranges::find(m_joining, player.second) == m_joining.end())
+                if (player.second != m_here && !m_joining.contains(player.second))
                     m_out.SendTo(player.second, message);
     }
     m_visuals.clear();

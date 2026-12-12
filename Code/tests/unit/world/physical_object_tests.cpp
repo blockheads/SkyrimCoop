@@ -104,3 +104,22 @@ TEST_CASE("Only the stepping owner supplies trap contacts and only the host runs
     CHECK(HitStep(false, true) == TrapStep::Drop);
     CHECK_FALSE(HasTrapVectors(TrapTouch::Stop));
 }
+
+TEST_CASE("Only recorded static state can be dropped at a visitor's save boundary",
+          "[world][objects][req:general/arriving-later:R1]")
+{
+    ObjectReport row{{77}, 22, {}, ObjectScale | ObjectOwner};
+    CHECK(SavedObject(row, row.fields));
+    CHECK_FALSE(SavedObject(row, ObjectScale));
+    row.used = ActionId{9};
+    CHECK_FALSE(SavedObject(row, row.fields));
+    row.used = {};
+    for (const auto field : {ObjectOpen, ObjectGraph, ObjectHealth, ObjectCreate})
+    {
+        row.fields = field;
+        CHECK_FALSE(SavedObject(row, field));
+    }
+    row.fields = ObjectLocked;
+    row.id = {0xff010001, ActionId{11}};
+    CHECK_FALSE(SavedObject(row, row.fields));
+}

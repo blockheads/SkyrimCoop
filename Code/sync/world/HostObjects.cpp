@@ -8,18 +8,18 @@
 
 namespace Coop
 {
-void HostObjects::Join(GameLoop, PlayerId aPlayer, ActorLife aBody)
+void HostObjects::Join(GameLoop, PlayerId aPlayer, ActorLife aBody, ActionId aSave)
 {
     m_players[aBody.actor] = {aBody, aPlayer};
     if (aPlayer != m_here)
-        m_joining.push_back(aPlayer);
+        m_joining[aPlayer] = aSave;
 }
 
 void HostObjects::Retire(GameLoop, ActorLife aBody)
 {
     if (const auto* player = Find(m_players, aBody.actor); player && player->first == aBody)
     {
-        std::erase(m_joining, player->second);
+        m_joining.erase(player->second);
         m_players.erase(aBody.actor);
     }
     std::erase_if(m_orders, [aBody](const ObjectOrder& aOrder) { return aOrder.use.player == aBody; });
@@ -201,9 +201,10 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
         for (const auto form : aPort.Attached())
             m_appeared.insert(form);
     }
-    for (const auto player : m_joining)
+    for (const auto& [player, save] : m_joining)
         for (const auto& [_, record] : m_records)
-            Snapshot(aPort, record, player);
+            if (record.recorded == ActionId{} || record.recorded > save)
+                Snapshot(aPort, record, player);
     Flush(aPort);
     Visuals(aPort, aLocal, aSources);
     m_initial = false;

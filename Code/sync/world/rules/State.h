@@ -14,5 +14,6 @@ void MergeObject(ObjectReport& aSaved, const ObjectReport& aChange);
 [[nodiscard]] bool NextDamage(float aBefore, float aAfter, float aTarget);
 [[nodiscard]] std::optional<float> EndKey(uint32_t aCycle, float aFrequency, float aEnd);
 [[nodiscard]] bool KeepClip(uint64_t aSince, uint64_t aNow, bool aModel);
+[[nodiscard]] bool SavedObject(const ObjectReport& aRow, uint32_t aRecorded);
 [[nodiscard]] bool SameSavedObject(const ObjectFacts& aHere, const ObjectReport& aHost);
 } // namespace Coop

@@ -1,6 +1,7 @@
 #include <fake/FakeWorld.h>
 #include <fake/Party.h>
 #include <fake/RideGames.h>
+#include <fake/SaveGames.h>
 #include <game/GameInput.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 #include <spdlog/spdlog.h>
@@ -922,4 +923,54 @@ TEST_CASE_METHOD(ObjectGames, "Host and guest cuts cross a web's cap and the las
         CHECK(port->At(web).state.flags.destroyed);
         CHECK(port->broken.contains(web));
     }
+}
+
+TEST_CASE("A transferred save skips old static edits and receives only the final in-flight object changes",
+          "[objects][arrival][req:general/arriving-later:R1][req:general/arriving-later:R3]")
+{
+    FakeWorld home, away;
+    SaveGames games(nullptr, nullptr, nullptr, nullptr, &home, &away);
+    constexpr uint32_t start = 0x60000;
+    for (uint32_t form = start; form < start + 256; ++form)
+    {
+        auto& here = home.Put(form, ObjectKind::Other);
+        here.recorded = ObjectScale;
+        here.state.scale = 150;
+        games.host.Objects().Inputs()->Changed(form, ObjectScale);
+        away.Put(form, ObjectKind::Other) = here; // Native edits already carried in the ESS.
+    }
+    home.Put(door, ObjectKind::Door).state.open = true;
+    home.At(door).recorded = ObjectOpen;
+    away.Put(door, ObjectKind::Door);
+    home.Put(lever, ObjectKind::Lever);
+    away.Put(lever, ObjectKind::Lever);
+    home.poses[lever] = "Raised";
+    games.host.Objects().Inputs()->Changed(door, ObjectOpen);
+    games.host.Objects().Inputs()->Animate(lever, "Raise");
+    games.Frame(4);
+    REQUIRE(games.host.CountObjects().records == 258);
+    REQUIRE(games.host.Enter(ben, games.brought));
+    games.Frame(4);
+    REQUIRE(games.host.Saving() == SaveResult::Writing);
+    CHECK(games.host.CountObjects().records == 2);
+    for (int i = 1; i <= 40; ++i)
+    {
+        home.At(start).state.scale = 150 + i;
+        games.host.Objects().Inputs()->Changed(start, ObjectScale);
+        games.Frame();
+    }
+    home.At(start + 1).state.scale = 100;
+    home.At(start + 1).recorded = 0;
+    games.host.Objects().Inputs()->Changed(start + 1, ObjectScale);
+    games.Frame(2);
+    games.PickUp();
+    games.Frame(24);
+    REQUIRE(games.guest.Entry().phase == EntryPhase::Ready);
+    CHECK(away.At(start).state.scale == 190);
+    CHECK(away.At(start + 1).state.scale == 100);
+    CHECK(away.At(start + 2).state.scale == 150);
+    CHECK(away.At(door).state.open);
+    CHECK(away.poses.at(lever) == "Raised");
+    CHECK(away.clips.empty());
+    CHECK(away.inspections == 4);
 }

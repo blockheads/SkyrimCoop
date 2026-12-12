@@ -20,13 +20,14 @@ struct SaveGames
     Character brought{guestId, second, {{StackKey{boots}, 2}, {goldStack, 41}}, StoryId{77}, 999};
     uint64_t now{1200};
     explicit SaveGames(MapPort* apHomeMap = nullptr, MapPort* apAwayMap = nullptr,
-              DialoguePort* apHostTalk = nullptr, DialoguePort* apGuestTalk = nullptr)
+              DialoguePort* apHostTalk = nullptr, DialoguePort* apGuestTalk = nullptr,
+              WorldPort* apHomeWorld = nullptr, WorldPort* apAwayWorld = nullptr)
         : host{world, ana, ana, first,
                {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer,
-                .dialogue = apHostTalk, .followers = &followers, .maps = apHomeMap}},
+                .dialogue = apHostTalk, .objects = apHomeWorld, .followers = &followers, .maps = apHomeMap}},
           guest{world, ben, ana, second,
                 {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader,
-                 .dialogue = apGuestTalk, .maps = apAwayMap}}
+                 .dialogue = apGuestTalk, .objects = apAwayWorld, .maps = apAwayMap}}
     {
         REQUIRE(host.Join(ana, {first}, {{StackKey{keepsake}, 8}, {goldStack, 12}}, hostId));
         host.HostItems()->Place({cup, plainMug, true});

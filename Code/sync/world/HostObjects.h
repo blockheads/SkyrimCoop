@@ -13,7 +13,8 @@ class HostObjects
     explicit HostObjects(Session& aSession) : m_here(aSession.Local()), m_out(aSession)
     {
     }
-    void Join(GameLoop, PlayerId aPlayer, ActorLife aBody);
+    void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, ActionId aSave = {});
+    void Saved(GameLoop, ActionId aOldest);
     void Retire(GameLoop, ActorLife aBody);
     void Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse);
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
@@ -42,6 +43,7 @@ class HostObjects
         ObjectAddress address;
         bool animated{};
         bool poseLid{};
+        ActionId recorded{}; // Zero for state the file alone cannot restore.
     };
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
@@ -67,7 +69,7 @@ class HostObjects
     std::map<uint32_t, Picking> m_picks;
     std::map<uint32_t, ObjectReport> m_cuts;
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;
-    std::vector<PlayerId> m_joining;
+    std::map<PlayerId, ActionId> m_joining;
     std::vector<ObjectOrder> m_orders;
     std::vector<ObjectEvent> m_events;
     std::vector<TrapTouch> m_contacts;

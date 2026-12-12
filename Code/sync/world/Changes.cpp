@@ -7,6 +7,14 @@
 
 namespace Coop
 {
+void HostObjects::Saved(GameLoop, ActionId aOldest)
+{
+    // No pending file predates this boundary. Attached guests can still ask Read for a fresh value.
+    std::erase_if(m_records, [aOldest](const auto& row) {
+        return row.second.recorded != ActionId{} && row.second.recorded <= aOldest;
+    });
+}
+
 void HostObjects::Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer)
 {
     auto state = aRecord.latest;
@@ -37,6 +45,7 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
         record.latest.id = id;
         record.latest.base = object->base;
         record.animated = true;
+        record.recorded = {};
         fields &= ~ObjectGraph;
     }
     const auto* previous = Find(m_records, id.form);
@@ -55,7 +64,13 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
     if (fields & ObjectOpen)
         record.poseLid = !object->model;
     MergeObject(record.latest, change);
-    m_out.Publish(MessageFrom<NotifyObjectState>(change));
+    record.recorded = !record.animated && SavedObject(record.latest, object->recorded) ? m_out.NewAction() : ActionId{};
+    // A visitor gets the latest placed state at admission, never the trail of intermediate positions.
+    // Birth and retirement still have to arrive in order, including reuse of a temporary form number.
+    if (id.birth == ActionId{})
+        m_out.Broadcast(MessageFrom<NotifyObjectState>(change));
+    else
+        m_out.Publish(MessageFrom<NotifyObjectState>(change));
 }
 
 void HostObjects::Clip(WorldPort& aPort, const ObjectClip& aClip)
@@ -68,6 +83,7 @@ void HostObjects::Clip(WorldPort& aPort, const ObjectClip& aClip)
     record.latest.id = aClip.id;
     record.latest.base = here->base;
     record.animated = true;
+    record.recorded = {};
     m_out.Broadcast(MessageFrom<NotifyObjectClip>(aClip), m_here);
 }
 
