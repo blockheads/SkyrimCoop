@@ -83,7 +83,10 @@ class Game
     {
         auto counts = m_live->magic.Counts();
         if (m_live->host)
+        {
             counts.rejected = m_live->host->magic.Rejected();
+            counts.skippedPerks += m_live->host->magic.SkippedPerks();
+        }
         return counts;
     }
     [[nodiscard]] CombatLosses LostCombatWork() const
