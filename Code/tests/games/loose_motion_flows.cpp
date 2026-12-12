@@ -20,7 +20,7 @@ TEST_CASE_METHOD(BodyGames, "A knock, a capsule bump and a swing carry the write
     part.linear.x = 160;
     for (int i = 1; i <= 25; ++i)
     {
-        source.native.Move(bucket, 5.f * i);
+        source.native.Move(bucket, 5.f * static_cast<float>(i));
         if (i == 6)
             part.rotation = {0, 0, 1, 0};
         Frame();
@@ -97,7 +97,7 @@ TEST_CASE_METHOD(BodyGames, "A flying bucket crosses equal solver steps despite 
     for (int i = 0; i < 90; ++i)
     {
         now = start + (1000 * i + 30) / 60 + (i % 2 ? 11 : 0);
-        home.native.Move(bucket, 5.f * i);
+        home.native.Move(bucket, 5.f * static_cast<float>(i));
         const auto before = away.native.At().sample.parts.front().position.x;
         Frame();
         if (i >= 16)

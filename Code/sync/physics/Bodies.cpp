@@ -204,7 +204,7 @@ void Bodies::RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_
             play.touched = aNow;
         members.emplace(id, PileMember{body->anchor.tick, play.touched, read.contacts});
     }
-    for (auto id : ReadyPiles(members, aNow))
+    for (const auto id : ReadyPiles(members, aNow))
     {
         auto sample = aScene.reads.at(id).sample;
         auto& body = m_bodies.at(id);
@@ -221,7 +221,7 @@ BodyContact Bodies::Source(const BodyScene& aScene, const BodyRead& aRead, BodyW
     // Remember the source even if it has already bounced away by then.
     const auto here = m_session.Local();
     BodyContact result{aWatch.source};
-    for (auto other : aRead.contacts)
+    for (const auto other : aRead.contacts)
     {
         const auto* seen = Find(aScene.reads, other);
         const auto* body = Find(m_bodies, other);

@@ -143,14 +143,14 @@ TEST_CASE_METHOD(BodyGames, "A guest blast displaces two untouched objects, then
     Frame(2);
     away.native.Move(saucer, 140);
     Frame(6);
-    for (auto id : {bucket, saucer})
+    for (const auto id : {bucket, saucer})
     {
         CHECK(away.native.At(id).sample.parts.front().position.x == 0);
         CHECK_FALSE(away.native.At(id).awake);
     }
     CHECK(away.native.Count(BodyWrite::Place) == 2);
     away.native.writes.clear();
-    auto& part = away.native.At().sample.parts.front();
+    const auto& part = away.native.At().sample.parts.front();
     for (int i = 0; i < 48; ++i)
     {
         const auto from = part.position.x;
@@ -175,7 +175,7 @@ TEST_CASE_METHOD(BodyGames, "A rack placement stays up through a neighbor's acti
     Frame(6);
     for (int i = 0; i < 36; ++i)
     {
-        home.native.Move(saucer, 3.f * i);
+        home.native.Move(saucer, 3.f * static_cast<float>(i));
         Frame();
         CHECK(away.native.At().sample.parts.front().position.z == 400);
         CHECK(away.native.At().awake);

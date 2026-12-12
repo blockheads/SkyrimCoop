@@ -46,6 +46,12 @@ void ScreenPlayback::ReturnCamera(ScenePort& aPort)
     aPort.Play({.op = ScreenOp::Camera, .release = true}, &target);
 }
 
+void ScreenPlayback::EndWalk(ScenePort& aPort)
+{
+    if (const auto package = std::exchange(m_package, {}))
+        aPort.EndPackage(*package);
+}
+
 void ScreenPlayback::Scene(ScenePort& aPort, const CopyView& aView, const MotionState* apHost)
 {
     if (m_detached)
@@ -71,7 +77,7 @@ void ScreenPlayback::Scene(ScenePort& aPort, const CopyView& aView, const Motion
     if (m_detached)
         return;
     if (m_package && (!walk || m_package->form != package))
-        aPort.EndPackage(*std::exchange(m_package, {}));
+        EndWalk(aPort);
     if (walk && m_taken.driven && !m_package)
     {
         m_package = aPort.StartPackage(package);
@@ -118,7 +124,6 @@ void ScreenPlayback::Detach(ScenePort* apOld)
         Play(*apOld, release);
     if (m_taken.driven)
         Play(*apOld, {.op = ScreenOp::Driven, .release = true});
-    if (m_package)
-        apOld->EndPackage(*std::exchange(m_package, {}));
+    EndWalk(*apOld);
 }
 } // namespace Coop

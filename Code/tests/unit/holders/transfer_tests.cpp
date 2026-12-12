@@ -183,7 +183,7 @@ TEST_CASE("A binding receipt identifies one kind of holder and a legal removal r
     CHECK_FALSE(ValidBinding({actor, move}));
     move.action = {true, HolderReason::Steal};
     CHECK_FALSE(ValidBinding({placed, move}));
-    move.action = {false, static_cast<HolderReason>(3)};
+    move.action = {false, std::bit_cast<HolderReason>(uint8_t{3})};
     CHECK_FALSE(ValidBinding({placed, move}));
 }
 

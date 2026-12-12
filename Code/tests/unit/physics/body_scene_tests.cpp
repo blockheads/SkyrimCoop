@@ -20,7 +20,7 @@ TEST_CASE("A moving hand does not lose its dynamic body when the observer's isla
     const BodyId id{SubjectId{555}};
     const Pose hand{id.subject, ActionId{3}, 17, 50, 0, 60};
     BodyRead read{{id, {}, 0, BodyPhase::Loose, {SubjectId{112}}, {{{50, 0, 60}}}}, 1};
-    auto support = [&] {
+    const auto support = [&] {
         BodyCommand command{id};
         SupportHold(command, read, hand);
         return command.write;

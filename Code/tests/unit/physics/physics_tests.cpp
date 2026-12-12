@@ -134,7 +134,7 @@ TEST_CASE("A script motion carries allowActivate separately through the wire",
           "[physics][motion][req:features/physics:E9]")
 {
     for (const auto motion : {1u, 2u, 3u, 4u, 6u})
-        for (bool activate : {false, true})
+        for (const bool activate : {false, true})
         {
             const BodySetting setting{SubjectId{0x7998b}, motion, activate};
             BodySetting read;
@@ -166,7 +166,7 @@ TEST_CASE("Played bodies and lying bones pass idle clutter while moving groups k
     CHECK(Decide(moving, info(4, kMovingFirst + 1)) == Meet::kCollide);
     for (const auto played : {info(4, kPlayed), info(32, kPlayed)})
     {
-        for (auto layer : {4u, 5u, 10u, 19u, 20u, 29u})
+        for (const auto layer : {4u, 5u, 10u, 19u, 20u, 29u})
         {
             CHECK(Decide(played, info(layer, 12)) == Meet::kPass);
             CHECK(Decide(layer, played) == Meet::kPass);
@@ -176,7 +176,7 @@ TEST_CASE("Played bodies and lying bones pass idle clutter while moving groups k
         CHECK(Decide(played, moving) == Meet::kCollide);
         CHECK(Decide(played, info(4, kPlayed)) == Meet::kPass);
         CHECK(Decide(played, info(32, kPlayed)) == Meet::kPass);
-        for (auto other : {info(1, 0), info(13, 0), info(30, 7), info(32, 9)})
+        for (const auto other : {info(1, 0), info(13, 0), info(30, 7), info(32, 9)})
         {
             CHECK(Decide(played, other) == Meet::kEngine);
             CHECK(Decide(moving, other) == Meet::kEngine);

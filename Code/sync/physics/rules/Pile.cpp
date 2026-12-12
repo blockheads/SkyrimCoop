@@ -7,7 +7,7 @@ std::set<BodyId> ReadyPiles(const std::map<BodyId, PileMember>& aMembers, uint64
 {
     std::map<BodyId, std::vector<BodyId>> links;
     for (const auto& [id, body] : aMembers)
-        for (auto other : body.contacts)
+        for (const auto other : body.contacts)
             if (other != id && aMembers.contains(other))
             {
                 links[id].push_back(other);
@@ -28,7 +28,7 @@ std::set<BodyId> ReadyPiles(const std::map<BodyId, PileMember>& aMembers, uint64
             since = std::max(since, member.stillSince);
             touched = std::max(touched, member.touched);
             if (const auto it = links.find(group[i]); it != links.end())
-                for (auto other : it->second)
+                for (const auto other : it->second)
                     if (seen.insert(other).second)
                         group.push_back(other);
         }

@@ -118,7 +118,7 @@ TEST_CASE_METHOD(BodyGames, "A controller on a copy stops a plate in the local h
     for (int i = 0; i < 20; ++i)
     {
         // The fake manifold supplies the displacement 62648 asks 79133 to keep.
-        const float inward = 165.f - i * 4;
+        const float inward = 165.f - static_cast<float>(i) * 4;
         const float stop = side ? 120.f : 128.f;
         const auto step = CapsulePush(true, false, plate.held, false);
         const float x = step == PushStep::Native ? std::max(inward, stop) : inward;

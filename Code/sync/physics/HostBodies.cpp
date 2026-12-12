@@ -205,7 +205,7 @@ void HostBodies::Flush(uint64_t aNow)
             continue;
         const auto batch = SelectBodies(viewer.budget, due, aNow);
         viewer.budget = batch.left;
-        for (auto id : batch.send)
+        for (const auto id : batch.send)
         {
             const auto& next = m_tracks.at(id).latest;
             m_out.SendBodyTo(player, MessageFrom<NotifyBodySample>(next));

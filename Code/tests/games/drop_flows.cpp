@@ -398,7 +398,7 @@ TEST_CASE("The party can pass Old Friend through a real drop in either direction
         CHECK(bag->CountStack(heirloom.item) == 0);
     }
 
-    auto& winner = atHost ? p.away : p.home;
+    const auto& winner = atHost ? p.away : p.home;
     REQUIRE((atHost ? p.guest : p.host).Items().PickUp(id));
     CHECK(winner.loose.size() == 1);
     CHECK(winner.pickups.empty());
@@ -412,7 +412,7 @@ TEST_CASE("The party can pass Old Friend through a real drop in either direction
     CHECK(p.authority.CountStack(atHost ? ben : ana, heirloom.item) == 1);
     CHECK(p.authority.CountStack(atHost ? ana : ben, heirloom.item) == 0);
     CHECK(p.authority.CountStack(cy, heirloom.item) == 0);
-    for (auto* bag : {&p.home, &p.away, &other})
+    for (const auto* bag : {&p.home, &p.away, &other})
         CHECK(bag->loose.empty());
 }
 

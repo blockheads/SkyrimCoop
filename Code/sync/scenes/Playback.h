@@ -18,6 +18,7 @@ class ScreenPlayback
   private:
     void Play(ScenePort& aPort, const ScreenEffect& aEffect);
     void ReturnCamera(ScenePort& aPort);
+    void EndWalk(ScenePort& aPort);
 
     ScreenLayers m_layers;
     TakenScreen m_taken;

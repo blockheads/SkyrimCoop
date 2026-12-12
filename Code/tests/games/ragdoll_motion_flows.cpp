@@ -140,7 +140,7 @@ TEST_CASE_METHOD(BodyGames, "A quiet guest ragdoll cannot age the playback clock
     }
     for (int i = 1; i <= 35; ++i)
     {
-        away.native.Move(body, 30 + 3.f * i);
+        away.native.Move(body, 30 + 3.f * static_cast<float>(i));
         Frame();
     }
     CHECK(home.Track(body).writer == ben);
@@ -300,7 +300,7 @@ TEST_CASE("A hard knock hands the whole NPC to its bones without lifting or turn
     viewer.playback.moves.clear();
     for (int i = 1; i <= 20; ++i)
     {
-        games.home.native.Move(fallen, 17.f + 4 * i);
+        games.home.native.Move(fallen, 17.f + 4.f * static_cast<float>(i));
         games.Frame();
         CHECK(viewer.playback.positions.at(guard.actor) == feet);
         CHECK_FALSE(viewer.playback.targets.contains(guard.actor));
@@ -331,8 +331,8 @@ TEST_CASE_METHOD(BodyGames, "A dead guest supplies its own head and pelvis to bo
     REQUIRE(home.Track(corpse).writer == ben);
     for (int i = 0; i < 20; ++i)
     {
-        away.native.Move(corpse, 66.f + 4 * i);
-        source.sample.parts.back().position.z = 45.f - i;
+        away.native.Move(corpse, 66.f + 4.f * static_cast<float>(i));
+        source.sample.parts.back().position.z = 45.f - static_cast<float>(i);
         Frame();
     }
     Frame(49);

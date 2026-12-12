@@ -647,7 +647,7 @@ TEST_CASE_METHOD(JournalGames, "Only a placed quest target kept by the guest fol
     home.records[radiant] = {radiant, 1, 10, {10}, {{20, 1}}, {{3, RoleKind::Reference, {ref}, {}, 0x3c}}};
     hosts.population = std::vector<NpcObservation>{{ref, 22, Dressed({})}};
     hosts.aliases.insert(ref);
-    enum class Owner { None, Plugin, Quest };
+    enum class Owner : uint8_t { None, Plugin, Quest };
     const auto owner = GENERATE(Owner::None, Owner::Plugin, Owner::Quest);
     const bool held = owner != Owner::None;
     if (held)

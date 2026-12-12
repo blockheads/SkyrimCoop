@@ -98,7 +98,7 @@ TEST_CASE_METHOD(BodyGames, "A simulated prop ignores reference move rows during
     constexpr auto form = static_cast<uint32_t>(saucer.subject);
     auto& ref = home.objects.Put(form, ObjectKind::Other);
     auto& copy = away.objects.Put(form, ObjectKind::Other);
-    auto row = [&](float x) {
+    const auto row = [&](float x) {
         ref.state.pose.position[0] = x;
         host.Objects().Inputs()->Changed(form, ObjectMove);
     };

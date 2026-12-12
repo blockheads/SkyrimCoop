@@ -10,7 +10,7 @@ TEST_CASE_METHOD(BodyGames, "A touching pile waits for the last moving piece whi
     const BodyId mug{SubjectId{0x1265}};
     home.native.Add(mug);
     away.native.Add(mug);
-    for (auto id : {bucket, saucer, mug})
+    for (const auto id : {bucket, saucer, mug})
     {
         away.native.At(id).touched = true;
         away.native.Move(id, 22);
@@ -19,7 +19,7 @@ TEST_CASE_METHOD(BodyGames, "A touching pile waits for the last moving piece whi
     Frame(6);
     for (int i = 0; i < 45; ++i)
     {
-        away.native.Move(bucket, 25.f + 3 * i);
+        away.native.Move(bucket, 25.f + 3.f * static_cast<float>(i));
         Frame();
     }
     REQUIRE(away.Track(mug).resting);
@@ -33,7 +33,7 @@ TEST_CASE_METHOD(BodyGames, "A touching pile waits for the last moving piece whi
     }
     CHECK(away.Track(bucket).resting);
     Frame(12);
-    for (auto id : {bucket, saucer})
+    for (const auto id : {bucket, saucer})
     {
         CHECK(home.native.At(id).sample.parts.front().position.x ==
               Approx(away.native.At(id).sample.parts.front().position.x).margin(0.5));
