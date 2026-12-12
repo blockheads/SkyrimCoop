@@ -193,5 +193,6 @@ struct DelayedScript
     WatchedItem watch;
     bool targetPlayer{};
     std::optional<ScriptAction> items;
+    bool playerMove{};
 };
 } // namespace Coop

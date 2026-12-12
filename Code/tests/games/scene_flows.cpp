@@ -674,7 +674,10 @@ TEST_CASE_METHOD(SceneGames, "A lever stages its guest's bleedout and recovery i
     vm->Post(lever, stop);
     Frames();
     CHECK(home.played.empty());
-    CHECK(away.played == std::vector{start, stop});
+    REQUIRE(away.played.size() == 2);
+    CHECK(away.played[0].target == second);
+    CHECK(away.played[0].text == start.text);
+    CHECK(away.played[1].text == stop.text);
     view.party.pop_back();
     CHECK(DecidePart(view, lever.cause, 0x14) == PlayerPart::Ignore);
 }

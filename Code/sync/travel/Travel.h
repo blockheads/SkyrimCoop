@@ -25,6 +25,7 @@ class Travel
     {
         m_gate->Close(aReplaced ? nullptr : m_port);
     }
+    [[nodiscard]] bool Stage(GameLoop, const Destination& aTarget);
     void Gather();
     void Leash(std::optional<bool> aEnabled);
     [[nodiscard]] int LeashSeconds() const;

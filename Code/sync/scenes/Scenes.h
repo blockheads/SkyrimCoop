@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Conversation.h>
 #include <deque>
+#include <functional>
 #include <scenes/HostScenes.h>
 #include <scenes/Playback.h>
 #include <scenes/SceneCallbacks.h>
@@ -25,7 +26,8 @@ class Scenes
     }
     void Submit(GameLoop, HostScenes* apHost, std::span<const PlayerId> aPlayers);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources);
+    void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+                       const std::function<bool(const Destination&)>& aMove);
     void Questions(GameLoop, HostScenes* apHost, const Conversation& aTalk);
     void Shutdown(GameLoop, HostScenes* apHost, bool aReplaced);
 
@@ -42,6 +44,8 @@ class Scenes
     std::shared_ptr<SceneCallbacks> m_input;
     std::shared_ptr<ScreenPlayback> m_screen{std::make_shared<ScreenPlayback>()};
     std::vector<ScreenChange> m_effects;
+    std::deque<ScreenEffect> m_moves;
+    unsigned m_attempts{};
     std::deque<Box> m_boxes;
     ActionId m_lastEffect{}, m_lastQuestion{};
     bool m_closed{};

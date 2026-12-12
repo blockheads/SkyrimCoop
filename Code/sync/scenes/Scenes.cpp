@@ -100,14 +100,36 @@ void Scenes::ShowBox(const Conversation& aTalk)
     m_session.Send(MessageFrom<RequestScreenAnswer>(*choice));
 }
 
-void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources)
+void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
+                           const std::function<bool(const Destination&)>& aMove)
 {
     if (!m_session.AcceptingInput())
         return;
     if (m_port)
     {
         for (const auto& change : std::exchange(m_effects, {}))
-            m_screen->Change(*m_port, change);
+        {
+            const auto& effect = change.effect;
+            if (StagesPlayer(effect.op) && effect.target != ActorLife{} && effect.target != aView.local)
+                continue;
+            if (effect.op == ScreenOp::Move)
+            {
+                if (m_moves.size() < 32)
+                    m_moves.push_back(effect);
+            }
+            else
+                m_screen->Change(*m_port, change);
+        }
+        // A vision can send both legs before the first native slot clears. Never block a control release.
+        if (!m_moves.empty())
+        {
+            const auto& next = m_moves.front();
+            if ((next.target != ActorLife{} && next.target != aView.local) || aMove(next.move) || ++m_attempts >= 180)
+            {
+                m_moves.pop_front();
+                m_attempts = 0;
+            }
+        }
         m_screen->Camera(*m_port, aView, aSources);
     }
     else
@@ -134,6 +156,7 @@ void Scenes::Shutdown(GameLoop, HostScenes* apHost, bool aReplaced)
     const auto calls = m_input->Drain(true);
     auto boxes = std::exchange(m_boxes, {});
     m_effects.clear();
+    m_moves.clear();
     m_screen->Detach(aReplaced ? nullptr : m_port);
     if (m_port && !boxes.empty() && boxes.front().opened)
         m_port->Close(boxes.front().question.id);

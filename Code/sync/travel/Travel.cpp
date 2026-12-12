@@ -7,6 +7,19 @@
 
 namespace Coop
 {
+bool Travel::Stage(GameLoop, const Destination& aTarget)
+{
+    if (!m_port || !m_session.AcceptingInput() || !ValidDestination(aTarget))
+        return true;
+    if (m_move || m_number || m_completed)
+        return false;
+    const auto move = m_port->Follow(aTarget, GridCell(aTarget.place).value_or(TravelCell{}));
+    if (!move)
+        return false;
+    m_gate->Mirrored(*move);
+    return true;
+}
+
 void Travel::Gather()
 {
     if (m_session.AcceptingInput())

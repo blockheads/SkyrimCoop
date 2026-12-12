@@ -56,6 +56,18 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
     }
     const auto id = m_output.NewAction();
     ScreenChange change{id, {}, std::move(aCall.effect)};
+    // The world VM has already performed the host's part, including its synchronous return value.
+    if (StagesPlayer(change.effect.op))
+    {
+        if (player == PlayerId{})
+            m_output.Broadcast(MessageFrom<NotifyScreenChange>(change), m_host);
+        else if (player != m_host)
+        {
+            change.effect.target = cause.line.character;
+            m_output.SendTo(player, MessageFrom<NotifyScreenChange>(change));
+        }
+        return;
+    }
     if (Lasting(change.effect.op))
     {
         const auto key = std::pair{player, aCall.source.owner};
