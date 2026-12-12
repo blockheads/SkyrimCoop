@@ -277,7 +277,7 @@ TEST_CASE_METHOD(JournalGames, "Clearing a waiting role wins over a late copy be
 }
 
 TEST_CASE_METHOD(JournalGames, "A guest arriving before the host copy has a process is judged once after readiness",
-                 "[world][quests][story]")
+                 "[world][quests][story][req:party/who-the-player-is:R1]")
 {
     hosts.hasProcess = false;
     guest.JournalInput()->deeds.Post({second, enters});
