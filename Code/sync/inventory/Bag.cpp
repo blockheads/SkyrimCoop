@@ -154,6 +154,7 @@ void Inventory::AccountLocal(const StackKey& aItem, int32_t aDelta)
 
 void Inventory::AdjustStacks()
 {
+    bool submitted = false;
     for (auto it = m_adjustments.begin(); it != m_adjustments.end();)
     {
         const auto current = it++;
@@ -172,7 +173,10 @@ void Inventory::AdjustStacks()
                 m_echo.reset();
                 // The add may have equipped or consumed the stack already. Reconcile all its keys on a fresh read.
                 if (sent)
+                {
+                    submitted = true;
                     StackChanged(item.base);
+                }
             }
         const auto next = AfterAdjust(m_view.CountStack(item), before, sent);
         if (next == FollowUp::Done)
@@ -184,5 +188,8 @@ void Inventory::AdjustStacks()
             work.waiting = next == FollowUp::Wait;
         }
     }
+    // Complete admission on this frame when no native reader outlives the write.
+    if (submitted)
+        RefreshStacks();
 }
 } // namespace Coop
