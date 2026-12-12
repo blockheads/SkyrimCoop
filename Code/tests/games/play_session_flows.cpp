@@ -883,7 +883,7 @@ TEST_CASE_METHOD(TransportGames, "Two loads of the chosen save restore three gue
     const bool together = GENERATE(true, false);
     const std::array guests{&visitor, &Add(install), &Add(install)};
     Host();
-    std::array<Location, 3> places;
+    std::array<Location, 3> places{};
     for (size_t i = 0; i < guests.size(); ++i)
     {
         auto& player = *guests[i];
