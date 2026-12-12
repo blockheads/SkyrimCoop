@@ -260,6 +260,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     void FollowDeparture(const Entry& aEntry, const NpcDeparture& aDeparture);
     void Refresh(Entry& aEntry, Actor& aActor);
     [[nodiscard]] Entry* Find(const ActorKey& aKey);
+    // A worker may keep its last view through a world load until its next session query.
+    // Bodies own only value snapshots and signals. Never put a counted engine reference here.
     struct JobView
     {
         bool guest{};

@@ -55,3 +55,20 @@ TEST_CASE("Repeated AI questions reuse one publication per worker and forget it 
     CHECK(other.Published() == first.get());
     CHECK(*jobs.Published() == 51);
 }
+
+TEST_CASE("A nested actor callback can refresh the thread cache while the outer operation still reads its job",
+          "[threads][load]")
+{
+    Coop::WorkerView<int> jobs;
+    CHECK_FALSE(jobs.Pin());
+    jobs.Publish(std::make_shared<const int>(1));
+    const auto outer = jobs.Pin();
+    REQUIRE(outer);
+    jobs.Publish(std::make_shared<const int>(2));
+    REQUIRE(jobs.Published());
+    CHECK(*jobs.Published() == 2);
+    CHECK(*outer == 1);
+    jobs.Detach();
+    CHECK_FALSE(jobs.Pin());
+    CHECK(*outer == 1);
+}

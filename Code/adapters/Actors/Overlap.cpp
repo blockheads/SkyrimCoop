@@ -46,7 +46,7 @@ PlayerCapsule Capsule(const Actor& aActor)
 
 bool ActorCopies::PassThrough(uint32_t aFirst, uint32_t aSecond) const
 {
-    if (!m_sharing.load(std::memory_order_acquire) || !m_jobs.Read())
+    if (!m_sharing.load(std::memory_order_acquire) || !m_jobs.Published())
         return false;
     const auto first = CapsuleGroup(aFirst);
     const auto second = CapsuleGroup(aSecond);

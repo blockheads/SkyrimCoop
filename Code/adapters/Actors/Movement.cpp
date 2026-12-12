@@ -185,7 +185,7 @@ const ActorCopies::Body* ActorCopies::JobView::Driven(const Actor* apActor) cons
 
 bool ActorCopies::Following(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     return jobs && jobs->Driven(apActor);
 }
 
@@ -307,7 +307,7 @@ void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
 // Called in Skyrim's movement job. Actor::Move takes a displacement in local coordinates.
 bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto jobs = m_jobs.Pin();
     if (!jobs)
         return false;
     const auto* entry = jobs->Find(apActor);
@@ -350,7 +350,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
 // the inert package as 37402 does. An unfilled procedure type is an invalid index.
 void ActorCopies::KeepIdlePackage(Actor& aActor) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->Find(&aActor) : nullptr;
     if (!body || !aActor.currentProcess)
         return;

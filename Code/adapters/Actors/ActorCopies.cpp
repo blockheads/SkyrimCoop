@@ -120,20 +120,20 @@ bool ActorCopies::CurrentPackage(const Actor* apActor, TESPackage*& aPackage) co
 
 std::shared_ptr<std::atomic<bool>> ActorCopies::ChangeSignal(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     const auto* body = jobs && apActor ? jobs->Find(apActor) : nullptr;
     return body ? body->changed : nullptr;
 }
 
 bool ActorCopies::Owns(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     return jobs && jobs->Find(apActor);
 }
 
 bool ActorCopies::PlayerCopy(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     const auto* body = jobs && apActor ? jobs->Find(apActor) : nullptr;
     return body && body->player;
 }
@@ -142,14 +142,14 @@ ActorMode ActorCopies::Mode(const Actor* apActor) const
 {
     if (!apActor)
         return ActorMode::Local;
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     return m_chooseMode(jobs && jobs->guest, apActor->formID == 0x14, jobs && jobs->Find(apActor));
 }
 
 std::optional<ActorKey> ActorCopies::NpcCopy(uint32_t aForm) const
 {
     // The VM worker holds only its published view. A guest form number has no meaning on the host.
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     if (jobs && jobs->guest && aForm)
         for (const auto& body : jobs->actors)
             if (!body.player && body.key.form == aForm)
@@ -159,7 +159,7 @@ std::optional<ActorKey> ActorCopies::NpcCopy(uint32_t aForm) const
 
 std::optional<ActorKey> ActorCopies::Key(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     if (const auto* body = jobs ? jobs->Find(apActor) : nullptr)
         return body->key;
     return {};

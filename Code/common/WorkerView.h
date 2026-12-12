@@ -18,22 +18,16 @@ template <class View> class WorkerView
         return m_view.load();
     }
 
-    // For a repeated query with no nested calls. Borrow only until the next Published() on this thread.
-    // Zero means the frame owner hasn't published anything since reset. The solo path needs no TLS.
+    // A plain lookup may borrow up to the next query of this view type on this thread.
     [[nodiscard]] const View* Published() const
     {
-        const auto stamp = m_publication.load(std::memory_order_acquire);
-        if (!stamp)
-            return nullptr;
-        struct Cache
-        {
-            uint64_t stamp{};
-            Snapshot view;
-        };
-        thread_local Cache last;
-        if (stamp != last.stamp)
-            last = {stamp, Read()};
-        return last.view.get();
+        return Cached().get();
+    }
+
+    // Take a reference when the operation can enter the engine and trigger another lookup.
+    [[nodiscard]] Snapshot Pin() const
+    {
+        return Cached();
     }
 
     void Publish(Snapshot aView)
@@ -57,9 +51,28 @@ template <class View> class WorkerView
     }
 
   private:
+    [[nodiscard]] const Snapshot& Cached() const
+    {
+        const auto stamp = m_publication.load(std::memory_order_acquire);
+        if (!stamp)
+        {
+            static const Snapshot empty;
+            return empty;
+        }
+        struct Cache
+        {
+            uint64_t stamp{};
+            Snapshot view;
+        };
+        thread_local Cache last;
+        if (stamp != last.stamp)
+            last = {stamp, Read()};
+        return last.view;
+    }
+
     // A stamp must identify one publication even when two sources share a type or reuse an address.
     inline static std::atomic<uint64_t> s_next{1};
-    std::atomic<uint64_t> m_publication{};
+    std::atomic<uint64_t> m_publication;
     std::atomic<Snapshot> m_view{std::make_shared<const View>()};
 };
 } // namespace Coop

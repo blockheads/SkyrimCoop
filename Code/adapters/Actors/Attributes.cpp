@@ -23,7 +23,7 @@ void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue, SharedMask
 {
     if (!apActor || aValue >= kAttributeCount)
         return;
-    const auto jobs = m_jobs.Read();
+    const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     if (aValue >= static_cast<uint32_t>(Vital::Health) && aValue <= static_cast<uint32_t>(Vital::Stamina))
     {

@@ -139,7 +139,7 @@ bool ActorCopies::Entry::Furniture(FurnitureWork aWork, BipedState aBiped, Objec
     const RegisteredActor heldActor{key, handle, body.identity, model, graph};
     if (!actor || !heldActor.Matches(actor))
         return false;
-    auto own = Graphs(actor);
+    const auto own = Graphs(actor);
     if (!own || graph->manager != own.get())
         return false;
 

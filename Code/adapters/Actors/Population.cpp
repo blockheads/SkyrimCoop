@@ -261,7 +261,7 @@ bool ActorCopies::RefuseModel(TESObjectREFR* apReference)
 
 void ActorCopies::FinishedLoading(uint32_t aHandle)
 {
-    const auto jobs = m_jobs.Read();
+    const auto jobs = m_jobs.Pin();
     if (!jobs)
         return;
     if (jobs->guest)
