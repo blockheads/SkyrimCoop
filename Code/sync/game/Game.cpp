@@ -361,7 +361,8 @@ void Game::BetweenFrames()
         const auto paired = m_live->kills.Paired(loop);
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
-        m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired);
+        m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired,
+                                     m_live->deaths.Retained(loop));
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);

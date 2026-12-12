@@ -50,7 +50,7 @@ bool Game::Host::Wait(PlayerId aPlayer, const Character& aChoice)
 void Game::RecoverPlayers()
 {
     auto& live = *m_live;
-    const bool paused = live.deaths.Observe(loop, live.copies.View(loop).local);
+    const bool paused = live.deaths.Observe(loop, live.copies.View(loop));
     if (!live.host || !live.host->deaths.Active())
         return;
     auto& host = *live.host;
@@ -74,7 +74,10 @@ void Game::RecoverPlayers()
         case RecoveryStep::Stand:
             SetPlayer(order.player, {order.body});
             if (const auto* role = host.actors.Role(order.body.actor); role && role->body == order.body)
+            {
+                live.deaths.AwaitCaster(loop, live.copies.View(loop), order.player, order.body);
                 host.motion.Restore(*role, {ActorSample{order.body, {}, 0, order.move.target.place}});
+            }
             break;
         case RecoveryStep::Wait:
             break;
