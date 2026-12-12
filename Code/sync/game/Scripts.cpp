@@ -68,6 +68,8 @@ void Game::OrderScript(Host& aHost, PlayerId aSender, const ScriptAction& aReque
     const auto* current = aHost.inventory.FindPlayer(aRequest.player);
     const auto player = current ? aHost.Facts(current->body.actor) : ActorFacts{};
     const auto order = DecideScriptOrder(m_hostId, aSender, aRequest, player, aHost.Facts(aRequest.target.actor));
+    if (order.reopenCure)
+        m_live->scripts.ReopenCure(loop);
     if (order.charge || order.items)
         aHost.holders.Script(loop, aRequest, order.charge);
     if (order.menu)
