@@ -110,8 +110,11 @@ uint32_t* TESObjectREFR::GetNullHandle() noexcept
     return s_nullHandle.Get();
 }
 
-TESObjectREFR* TESObjectREFR::LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, int16_t aGridX, int16_t aGridY, TESForm* apOwner) noexcept
+TESObjectREFR* TESObjectREFR::LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, int16_t aGridX, int16_t aGridY,
+                                             TESForm* apOwner, bool* apPromoted) noexcept
 {
+    if (apPromoted)
+        *apPromoted = false;
     // An entry of the promote list (BGSLocation 18359's unique references): the grid packs x high, y low.
     struct Entry
     {
@@ -133,6 +136,8 @@ TESObjectREFR* TESObjectREFR::LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, 
     entries.capacity = entries.length = 1;
     GameArray<uint32_t> handles; // grown by the engine
     promoteList(pManager, &entries, apOwner, &handles);
+    if (apPromoted)
+        *apPromoted = handles.length == 1;
     if (handles.data)
         Memory::Free(handles.data);
     return Cast<TESObjectREFR>(TESForm::GetById(aRefId));

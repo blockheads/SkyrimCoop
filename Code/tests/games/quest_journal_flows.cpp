@@ -1,5 +1,6 @@
 #include <copy/rules/Population.h>
 #include <fake/ActorGames.h>
+#include <fake/FakeHolders.h>
 #include <fake/FakeQuests.h>
 #include <fake/FakeScripts.h>
 #include <game/GameInput.h>
@@ -20,10 +21,12 @@ struct JournalGames
 {
     FakeInventory a, b, c;
     FakeCopies hosts, guests;
+    FakeHolders local{a}, remote{b};
     FakeScripts scripts;
     FakeQuests home, away, late;
-    Game host{world, ana, ana, first, {.inventory = a, .copies = &hosts, .scripts = &scripts, .quests = &home}};
-    Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .quests = &away}};
+    Game host{world, ana, ana, first,
+              {.inventory = a, .copies = &hosts, .holders = &local, .scripts = &scripts, .quests = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .holders = &remote, .quests = &away}};
     Game observer{world, cy, ana, third, {.inventory = c, .quests = &late}};
     uint64_t now{1000};
     bool joined{};
@@ -164,6 +167,59 @@ TEST_CASE_METHOD(JournalGames, "One selected failed log entry issues no second c
     CHECK(away.records[radiant].flags == 0);
 }
 
+TEST_CASE_METHOD(JournalGames, "An NPC alias shows its target without adding its inventory a second time",
+                 "[world][quests][actor-alias]")
+{
+    constexpr HolderMenu merchant{0x1a67c, 93, true};
+    const StackKey item{ItemId{0x39647}};
+    hosts.population = std::vector<NpcObservation>{{merchant.form, 55, Dressed(guard)}};
+    local.objects[merchant.form].handle = 55;
+    remote.objects[merchant.form].handle = merchant.handle;
+    Frame(12);
+    // Skyrim filled the alias and added its item on the host. The holder stream arrives first.
+    local.objects[merchant.form].items[item] = 1;
+    guest.Holders().Use({merchant});
+    Frame(12);
+    REQUIRE(remote.objects.at(merchant.form).items.at(item) == 1);
+    const auto writes = remote.writes;
+    auto& row = home.records[radiant];
+    row = {radiant, 1, 10, {10}, {{20, 1}}, {{3, RoleKind::Reference, {merchant.form}}}};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{merchant.form});
+    CHECK(away.records.at(radiant).roles.empty()); // The guest's actual alias was never filled.
+    CHECK(remote.objects.at(merchant.form).items == local.objects.at(merchant.form).items);
+    CHECK(remote.writes == writes);
+    row.roles = {{3}};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{});
+    CHECK(remote.objects.at(merchant.form).items.at(item) == 1);
+}
+
+TEST_CASE_METHOD(JournalGames, "Two markers release one remote promotion only after the last role clears",
+                 "[world][quests][actor-alias]")
+{
+    Frame();
+    constexpr uint32_t ref = 0x1a677;
+    away.unloaded.insert(ref);
+    auto& row = home.records[radiant];
+    row = {radiant, 1, 10, {10}, {{20, 1}}, {{3, RoleKind::Reference, {ref}, {}, 0x3c},
+                                          {4, RoleKind::Reference, {ref}, {}, 0x3c}}};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(guest.JournalInput()->Role(radiant, 4) == RoleAddress{ref});
+    row.roles[0] = {3};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.released.empty());
+    row = {radiant};
+    host.JournalInput()->Changed(radiant);
+    Frame();
+    CHECK(away.released == std::vector{ref});
+    CHECK_FALSE(guest.JournalInput()->Role(radiant, 4));
+}
+
 TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and clear independently of stage playback",
                  "[world][quests][actor-alias][req:party/the-partys:R1]")
 {
@@ -176,8 +232,11 @@ TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and 
     Frame();
     REQUIRE(away.roles.size() == 1);
     CHECK(away.roles.front().form == 0x18a56);
+    CHECK((guest.JournalInput()->Role(radiant, 5) == RoleAddress{0, 0x18a56}));
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{});
     away.unavailable.clear();
     Frame();
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{0x1a677});
     REQUIRE(away.roles.size() == 2);
     CHECK(away.roles.back().role == row.roles.front());
     CHECK(away.notices.size() == 1);
@@ -188,9 +247,9 @@ TEST_CASE_METHOD(JournalGames, "Reference and location roles replace, retry and 
     row.roles = {{3}, {5, RoleKind::Location}};
     host.JournalInput()->Changed(radiant);
     Frame();
-    REQUIRE(away.records[radiant].roles.size() == 2);
-    for (const auto& role : away.records[radiant].roles)
-        CHECK(role.target == ObjectId{});
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{});
+    CHECK(guest.JournalInput()->Role(radiant, 5) == RoleAddress{});
+    CHECK(away.records[radiant].roles.empty());
     CHECK(away.notices.size() == 1);
 }
 
@@ -237,12 +296,13 @@ TEST_CASE_METHOD(JournalGames, "A generated actor's role waits for the same live
     REQUIRE(target.copy);
     CHECK(target.copy->form != actor);
     CHECK(target.copy->body == life);
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{target.copy->form});
     CHECK(target.copy->body == target.role.actor);
     CHECK(away.notices.size() == 1);
     row.roles = {{3}};
     host.JournalInput()->Changed(radiant);
     Frame(20);
-    CHECK(away.records[radiant].roles == row.roles);
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{});
     CHECK(away.notices.size() == 1);
 }
 
@@ -272,7 +332,7 @@ TEST_CASE_METHOD(JournalGames, "Clearing a waiting role wins over a late copy be
     REQUIRE(guest.Actors().Status()->actors.at(id).ready);
     REQUIRE(away.roles.size() == 1);
     CHECK_FALSE(away.roles.front().copy);
-    CHECK(away.records[radiant].roles == row.roles);
+    CHECK(guest.JournalInput()->Role(radiant, 3) == RoleAddress{});
     CHECK(away.notices.size() == 1);
 }
 

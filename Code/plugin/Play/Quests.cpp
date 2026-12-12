@@ -56,6 +56,27 @@ bool Stage(const TESQuestStageEvent& aEvent)
     return true;
 }
 
+std::optional<RoleAddress> DisplayedRole(uint32_t aQuest, uint32_t aSlot)
+{
+    const auto game = ActionInput();
+    const auto input = game ? game->quests.load() : nullptr;
+    return input && !input->host ? input->Role(aQuest, aSlot) : std::nullopt;
+}
+
+std::optional<uint32_t> Reference(uint32_t aQuest, uint32_t aSlot)
+{
+    if (const auto role = DisplayedRole(aQuest, aSlot))
+        return role->handle;
+    return {};
+}
+
+std::optional<BGSLocation*> Location(uint32_t aQuest, uint32_t aSlot)
+{
+    if (const auto role = DisplayedRole(aQuest, aSlot))
+        return Native::Journal::Location(role->location);
+    return {};
+}
+
 void Queued(const BGSStoryEvent& aEvent)
 {
     const auto game = ActionInput();
@@ -122,6 +143,7 @@ QuestPort& QuestJournal(Native::ActorCopies& aActors)
 
 void ConnectQuests()
 {
-    Hooks::SetQuestCallbacks({&Changed, &QuestMoved, &Objective, &Stage, &RefuseWrite, &Queued, &Visit});
+    Hooks::SetQuestCallbacks({&Changed, &QuestMoved, &Objective, &Stage, &RefuseWrite, &Reference, &Location,
+                              &Queued, &Visit});
 }
 } // namespace Coop::Runtime

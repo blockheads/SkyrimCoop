@@ -70,7 +70,8 @@ struct TESObjectREFR : TESForm
     static uint32_t ActorIdByHandle(uint32_t aHandle) noexcept;
     // A reference not in memory, read from its plugin as a quest's alias fill reads one (the promote task's list,
     // 15328: its cell indoors, or its worldspace and grid cell outdoors), kept persistent for apOwner. Null if none.
-    static TESObjectREFR* LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, int16_t aGridX, int16_t aGridY, TESForm* apOwner) noexcept;
+    static TESObjectREFR* LoadFromPlugin(uint32_t aRefId, uint32_t aCellId, int16_t aGridX, int16_t aGridY,
+                                         TESForm* apOwner, bool* apPromoted = nullptr) noexcept;
     static uint32_t* GetNullHandle() noexcept;
 
 

@@ -3,6 +3,7 @@
 #include <Values/StoryEvent.h>
 #include <array>
 #include <core/ActorTypes.h>
+#include <map>
 #include <optional>
 
 namespace Coop
@@ -69,6 +70,21 @@ struct StoryVisit
     uint32_t id{};
     StorySource source{};
     uint32_t character{}, location{}; // local handle and destination form
+};
+
+// Local presentation only. A handle is never sent to another process.
+struct RoleAddress
+{
+    uint32_t handle{}, location{};
+    bool operator==(const RoleAddress&) const = default;
+};
+
+using ShownRoles = std::map<uint32_t, RoleAddress>;
+
+struct LocatedRole
+{
+    RoleAddress address;
+    bool promoted{};
 };
 
 struct RoleTarget

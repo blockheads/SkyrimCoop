@@ -3,6 +3,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <functional>
+#include <set>
 #include <quests/QuestInput.h>
 #include <quests/QuestPort.h>
 #include <world/ObjectTypes.h>
@@ -28,13 +29,17 @@ class Quests
   private:
     void Submit(ActorLife aLocal);
     void Apply(const JournalPage& aPage, const CopyView& aView, const QuestObjectHere& aObjects);
-    bool Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView, const QuestObjectHere& aObjects);
+    std::optional<LocatedRole> Locate(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView,
+                                      const QuestObjectHere& aObjects);
+    void Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const CopyView& aView,
+              const QuestObjectHere& aObjects, bool aRetry);
     Session& m_session;
     QuestPort* m_port;
     std::shared_ptr<QuestInput> m_input;
     bool m_installed{};
     std::vector<JournalPage> m_pages;
     std::map<uint32_t, std::vector<QuestRole>> m_waiting;
+    std::map<uint32_t, std::set<uint32_t>> m_promoted;
     uint64_t m_nextRetry{};
 };
 } // namespace Coop

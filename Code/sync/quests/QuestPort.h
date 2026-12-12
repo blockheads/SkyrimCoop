@@ -10,8 +10,8 @@ struct QuestPort
     [[nodiscard]] virtual std::optional<QuestRecord> Read(uint32_t aQuest) = 0;
     [[nodiscard]] virtual std::optional<uint16_t> Flags(uint32_t aQuest) = 0;
     virtual void Open(uint32_t aQuest, JournalStart aStart) = 0;
-    [[nodiscard]] virtual bool Fill(uint32_t aQuest, const RoleTarget& aRole) = 0;
-    virtual void ClearRoles(uint32_t aQuest) = 0;
+    [[nodiscard]] virtual std::optional<LocatedRole> Locate(uint32_t aQuest, const RoleTarget& aRole) = 0;
+    virtual void Release(uint32_t aQuest, uint32_t aHandle) = 0;
     [[nodiscard]] virtual std::vector<JournalNotice> History() = 0;
     virtual void Append(const JournalNotice& aEntry) = 0;
     virtual void Notice(const JournalNotice& aEntry) = 0;

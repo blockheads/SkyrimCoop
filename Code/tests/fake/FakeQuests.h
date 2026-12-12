@@ -10,7 +10,8 @@ struct FakeQuests final : QuestPort
 {
     std::map<uint32_t, QuestRecord> records;
     std::map<uint32_t, uint16_t> privateFlags;
-    std::set<uint32_t> unavailable;
+    std::set<uint32_t> unavailable, unloaded;
+    std::vector<uint32_t> released;
     std::vector<JournalNotice> log, notices;
     std::vector<std::pair<uint32_t, FinishNotice>> status;
     std::vector<uint32_t> dialogue;
@@ -50,29 +51,20 @@ struct FakeQuests final : QuestPort
         auto& flags = records.at(aForm).flags;
         flags = static_cast<uint16_t>((flags & ~kQuestStarted) | aStart.flags);
     }
-    bool Fill(uint32_t aForm, const RoleTarget& aRole) override
+    std::optional<LocatedRole> Locate(uint32_t, const RoleTarget& aRole) override
     {
         if (unavailable.contains(aRole.form))
-            return false;
-        auto& current = records.at(aForm).roles;
-        auto row = aRole.role;
-        if (aRole.copy)
-            row.target = {aRole.copy->form};
-        else
-            row.target = {aRole.form};
-        auto previous = std::ranges::find(current, row.slot, &QuestRole::slot);
-        if (previous != current.end() && *previous == row)
-            return true;
-        roles.push_back(aRole);
-        if (previous == current.end())
-            current.push_back(row);
-        else
-            *previous = row;
-        return true;
+            return {};
+        const auto form = aRole.copy ? aRole.copy->form : aRole.form;
+        if (roles.empty() || roles.back().role != aRole.role || roles.back().copy != aRole.copy)
+            roles.push_back(aRole);
+        if (aRole.role.kind == RoleKind::Location)
+            return LocatedRole{{0, form}};
+        return LocatedRole{{form}, unloaded.erase(form) != 0};
     }
-    void ClearRoles(uint32_t aForm) override
+    void Release(uint32_t, uint32_t aHandle) override
     {
-        records.at(aForm).roles.clear();
+        released.push_back(aHandle);
     }
     std::vector<JournalNotice> History() override
     {

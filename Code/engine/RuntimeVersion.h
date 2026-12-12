@@ -37,6 +37,22 @@ inline constexpr ptrdiff_t WeaponHitSpell = Version == std::array{1, 7, 104, 0} 
 inline constexpr ptrdiff_t BashHitSpell = Version == std::array{1, 7, 104, 0} ? 0x517 : 0;
 inline constexpr ptrdiff_t ArrowHitSpell = Version == std::array{1, 7, 104, 0} ? 0x312 : 0;
 
+// Calls of the alias getters made by quest targets, text expansion and read-only condition functions.
+// Leave native alias ownership, scene actors, packages, scripts and stale-alias cleanup on the saved maps.
+struct AliasRead
+{
+    uint32_t id;
+    ptrdiff_t offset;
+};
+inline constexpr bool QuestReaders = Version == std::array{1, 7, 104, 0};
+inline constexpr AliasRead QuestTargets[]{{25284, 0x31}, {25285, 0x6C}};
+inline constexpr AliasRead QuestReferences[]{
+    {23884, 0x4C}, {21655, 0x46}, {21658, 0x82}, {21660, 0x82},
+    {29924, 0x13F}, {29924, 0x352}, {29924, 0x3B4}};
+inline constexpr AliasRead QuestLocations[]{
+    {23884, 0x12C}, {21654, 0x3E}, {21656, 0x3E}, {21661, 0x3C}, {21665, 0x3D},
+    {21666, 0x3D}, {21687, 0x35}, {21689, 0x35}, {21690, 0x3D}, {21691, 0x3D}};
+
 // Return from ConsoleFunc::SaveGame's call to 35727. Zero leaves all device 2 saves synchronous.
 inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 0} ? 0xC9 : 0;
 

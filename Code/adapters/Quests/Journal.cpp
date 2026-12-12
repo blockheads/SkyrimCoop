@@ -1,8 +1,11 @@
+#include <DynamicPersistence.h>
 #include <Forms/BGSLocation.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESWorldSpace.h>
 #include <Functions/Core.h>
+#include <Functions/References.h>
+#include <Functions/SaveLoad.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -73,19 +76,14 @@ QuestRole Role(TESQuest& aQuest, uint32_t aSlot)
     return role;
 }
 
-bool ReferenceRole(TESQuest& aQuest, BGSBaseAlias& aAlias, TESObjectREFR* apRef, bool aClear)
+std::optional<LocatedRole> ReferenceRole(const TESObjectREFR* apRef, bool aPromoted = false)
 {
-    if (!aClear && (!apRef || apRef->IsDeleted()))
-        return false;
-    const auto id = aAlias.aliasId;
-    if (aQuest.GetAliasedRef(id) != apRef)
-    {
-        if (aClear)
-            aQuest.ClearRefAlias(&aAlias);
-        else
-            aQuest.ForceRefIntoAlias(id, apRef);
-    }
-    return aQuest.GetAliasedRef(id) == apRef;
+    if (!apRef || apRef->IsDeleted())
+        return {};
+    const auto handle = apRef->GetHandle().handle.iBits;
+    if (!handle)
+        return {};
+    return LocatedRole{{handle}, aPromoted};
 }
 } // namespace
 
@@ -137,64 +135,65 @@ void Journal::Open(uint32_t aQuest, JournalStart aStart)
     }
 }
 
-bool Journal::Fill(uint32_t aQuest, const RoleTarget& aRole)
+BGSLocation* Journal::Location(uint32_t aForm)
+{
+    return aForm ? Cast<BGSLocation>(TESForm::GetById(aForm)) : nullptr;
+}
+
+std::optional<LocatedRole> Journal::Locate(uint32_t aQuest, const RoleTarget& aRole)
 {
     const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aQuest);
     const auto& role = aRole.role;
-    if (!quest || quest->IsStopped())
-        return false;
-    auto* alias = quest->GetAlias(role.slot);
+    if (!quest || quest->IsStopped() || !quest->GetAlias(role.slot))
+        return {};
     const bool reference = quest->GetRefAlias(role.slot) != nullptr;
-    if (!alias || reference != (role.kind != RoleKind::Location))
-        return false;
-    if (role.kind == RoleKind::Location)
+    if (reference != (role.kind != RoleKind::Location))
+        return {};
+    if (!reference)
     {
-        auto* location = aRole.form ? Cast<BGSLocation>(TESForm::GetById(aRole.form)) : nullptr;
-        if (aRole.form && !location)
-            return false;
-        if (quest->GetAliasedLocation(role.slot) != location)
-        {
-            if (location)
-                quest->ForceLocationIntoAlias(role.slot, location);
-            else
-                quest->ClearLocationAlias(alias);
-        }
-        return quest->GetAliasedLocation(role.slot) == location;
+        if (aRole.form && !Location(aRole.form))
+            return {};
+        return LocatedRole{{0, aRole.form}};
     }
     if (aRole.copy)
     {
         const auto held = m_copies.Resolve(*aRole.copy);
-        return ReferenceRole(*quest, *alias, held.Get(), false);
+        return ReferenceRole(held.Get());
     }
     if (role.target.birth != ActionId{})
     {
         const HeldObject held({aRole.form, aRole.handle});
-        return ReferenceRole(*quest, *alias, held.Get(), false);
+        return ReferenceRole(held.Get());
     }
-    auto* ref = aRole.form ? Cast<TESObjectREFR>(TESForm::GetById(aRole.form)) : nullptr;
-    if (!ref && aRole.form && role.cell)
-        ref = TESObjectREFR::LoadFromPlugin(aRole.form, role.cell, role.x, role.y, quest);
-    return ReferenceRole(*quest, *alias, ref, !aRole.form);
+    if (!aRole.form)
+        return LocatedRole{};
+    bool promoted{};
+    auto* ref = Cast<TESObjectREFR>(TESForm::GetById(aRole.form));
+    if (!ref && role.cell)
+        ref = TESObjectREFR::LoadFromPlugin(aRole.form, role.cell, role.x, role.y, quest, &promoted);
+    else if (ref && role.cell && !ref->IsDeleted() && !ref->IsPersistent())
+        if (auto* manager = BGSDynamicPersistenceManager::Get())
+            promoted = manager->Promote(ref, quest);
+    return ReferenceRole(ref, promoted);
 }
 
-void Journal::ClearRoles(uint32_t aQuest)
+void Journal::Release(uint32_t aQuest, uint32_t aHandle)
 {
     const ScopedSet presenting(s_replaying, true);
     auto* quest = Quest(aQuest);
-    if (!quest)
+    auto* manager = BGSDynamicPersistenceManager::Get();
+    if (!quest || !manager)
         return;
-    for (auto* alias : quest->aliases)
+    TESObjectREFR* ref{};
+    ENGINE_FUNCTION(resolve, 17201);
+    resolve(aHandle, ref);
+    if (ref)
     {
-        if (!alias)
-            continue;
-        if (quest->GetRefAlias(alias->aliasId))
-        {
-            if (quest->GetAliasedRef(alias->aliasId))
-                quest->ClearRefAlias(alias);
-        }
-        else if (quest->GetAliasedLocation(alias->aliasId))
-            quest->ClearLocationAlias(alias);
+        // Use the quest release path. Skyrim can queue a demotion for an actor.
+        ENGINE_FUNCTION(demote, 15331);
+        demote(manager, ref, quest, false);
+        ref->handleRefObject.DecRefHandle();
     }
 }
 

@@ -1,9 +1,15 @@
+#include <DirectCall.h>
 #include <Events.h>
 #include <Functions/Forms.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Quests.h>
+#include <RuntimeVersion.h>
 #include <atomic>
+#include <intrin.h>
+#include <span>
+#include <spdlog/spdlog.h>
+#include <unordered_set>
 
 namespace Hooks
 {
@@ -132,6 +138,55 @@ struct FindFragment : Detour<53429>
 };
 #endif
 
+// The getters have other readers, including 12728 while tearing down stale native aliases.
+// Verify the calling instruction without patching any caller (including 29924).
+using Readers = std::unordered_set<const void*>;
+Readers s_targets, s_references, s_locations;
+
+void ReadersOf(Readers& aReaders, std::span<const SkyrimRuntime::AliasRead> aSites, uintptr_t aGetter)
+{
+    for (const auto& [id, offset] : aSites)
+    {
+        const VersionDbPtr<uint8_t> function(id);
+        if (const auto* call = DirectCall::Match(function.Get(), offset, aGetter))
+            aReaders.insert(call + 5);
+        else
+            spdlog::warn("Quest alias read at {}+{:#x} has changed. Keeping Skyrim's lookup.", id, offset);
+    }
+}
+
+struct ReadReference : Detour<25066>
+{
+    using Handle = BSPointerHandle<TESObjectREFR>;
+    static Handle* Hook(TESQuest* apQuest, Handle* apOut, uint32_t aSlot)
+    {
+        const auto* caller = _ReturnAddress();
+        const bool target = s_targets.contains(caller);
+        if (apQuest && apOut && s_calls.reference && (target || s_references.contains(caller)))
+            if (const auto shown = s_calls.reference(apQuest->formID, aSlot))
+            {
+                apOut->handle.iBits = *shown;
+#if COOP_TEST_HARNESS
+                if (const auto* trace = s_trace.load(); target && trace)
+                    trace->target(apQuest->formID, aSlot, *shown);
+#endif
+                return apOut;
+            }
+        return Real(apQuest, apOut, aSlot);
+    }
+};
+
+struct ReadLocation : Detour<25067>
+{
+    static BGSLocation* Hook(TESQuest* apQuest, uint32_t aSlot)
+    {
+        if (apQuest && s_calls.location && s_locations.contains(_ReturnAddress()))
+            if (const auto shown = s_calls.location(apQuest->formID, aSlot))
+                return *shown;
+        return Real(apQuest, aSlot);
+    }
+};
+
 struct Stage : Detour<53987>
 {
     static uint32_t Hook(void* apVm, const TESQuestStageEvent* apEvent, void* apSource)
@@ -182,6 +237,16 @@ struct Visit : Detour<32372>
 };
 
 Initializer s_quests([] {
+    if constexpr (SkyrimRuntime::QuestReaders)
+    {
+        ENGINE_FUNCTION(reference, 25066);
+        ENGINE_FUNCTION(location, 25067);
+        ReadersOf(s_targets, SkyrimRuntime::QuestTargets, reinterpret_cast<uintptr_t>(reference.Get()));
+        ReadersOf(s_references, SkyrimRuntime::QuestReferences, reinterpret_cast<uintptr_t>(reference.Get()));
+        ReadersOf(s_locations, SkyrimRuntime::QuestLocations, reinterpret_cast<uintptr_t>(location.Get()));
+        Install<ReadReference>();
+        Install<ReadLocation>();
+    }
     Install<Reset>();
     Install<Clear<25051>>();
     Install<Force<25052, TESObjectREFR>>();

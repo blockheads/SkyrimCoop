@@ -7,6 +7,7 @@
 #include <adapters/Quests/Story.h>
 #include <game/Game.h>
 #include <game/GameInput.h>
+#include <quests/QuestInput.h>
 #include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
@@ -19,6 +20,7 @@ using Json = nlohmann::json;
 struct Counts
 {
     uint32_t stages{}, skipped{}, fragments{};
+    std::map<uint32_t, uint32_t> targets;
 };
 struct Arrival
 {
@@ -47,6 +49,12 @@ struct Processed final : BSTEventSink<BGSEventProcessedEvent>
         return BSTEventResult::kOk;
     }
 } s_processed;
+
+void Target(uint32_t aQuest, uint32_t aSlot, uint32_t aHandle)
+{
+    std::lock_guard lock(s_lock);
+    s_counts[aQuest].targets[aSlot] = aHandle;
+}
 
 void Fragment(uint32_t aQuest)
 {
@@ -79,7 +87,7 @@ void Visit(const BGSStoryEvent& aEvent, bool aProcessing)
     }
 }
 
-constexpr Hooks::QuestTrace s_trace{&Fragment, &Stage, &Visit};
+constexpr Hooks::QuestTrace s_trace{&Target, &Fragment, &Stage, &Visit};
 } // namespace
 
 void StopQuestStatus()
@@ -121,9 +129,21 @@ Json QuestStatus(const Json& aRequest)
     Json objectives = Json::array(), roles = Json::array(), history = Json::array(), arrivals = Json::array();
     for (const auto& objective : record->objectives)
         objectives.push_back({objective.index, objective.state});
+    Json native = Json::array(), targets = Json::array();
+    const auto game = Coop::Runtime::ActionInput();
+    const auto input = game ? game->quests.load() : nullptr;
     for (const auto& role : record->roles)
-        if (role.target.form && role.target.form < 0xff000000)
-            roles.push_back({role.slot, role.kind == Coop::RoleKind::Location, role.target.form});
+    {
+        const bool location = role.kind == Coop::RoleKind::Location;
+        auto ref = role.target.form;
+        if (ref)
+            native.push_back({role.slot, location, ref});
+        if (input)
+            if (const auto visible = input->Role(form, role.slot))
+                ref = location ? visible->location : TESObjectREFR::FormIdByHandle(visible->handle);
+        if (ref && ref < 0xff000000)
+            roles.push_back({role.slot, location, ref});
+    }
     for (const auto& entry : journal->History())
         if (entry.quest == form)
             history.push_back({entry.index, entry.value});
@@ -132,8 +152,8 @@ Json QuestStatus(const Json& aRequest)
         if (row.instance && row.instance->quest && row.instance->quest->formID == form)
             ++listed;
     Json handles = Json::array();
-    if (const auto input = Coop::Runtime::ActionInput())
-        if (const auto scripts = input->ActiveScripts())
+    if (game)
+        if (const auto scripts = game->ActiveScripts())
         {
             const auto view = scripts->View();
             for (const auto& person : view->party)
@@ -147,11 +167,14 @@ Json QuestStatus(const Json& aRequest)
         counts = s_counts[form];
         captured = s_arrivals;
     }
+    for (const auto& [slot, handle] : counts.targets)
+        targets.push_back({slot, TESObjectREFR::FormIdByHandle(handle)});
     for (const auto& [id, row] : captured)
         arrivals.push_back({{"id", id}, {"location", row.location}, {"handle", row.handle}, {"guest", row.guest},
                             {"visited", row.visited}, {"done", row.done}, {"started", row.started}});
     return {{"ok", true}, {"flags", record->flags}, {"stage", record->stage}, {"done", record->done},
             {"objectives", objectives}, {"listed", listed}, {"roles", roles}, {"history", history},
+            {"native_roles", native}, {"marker_reads", targets},
             {"stages", counts.stages}, {"skipped", counts.skipped}, {"fragments", counts.fragments},
             {"copies", handles}, {"player_handle", journal->PlayerHandle()}, {"arrivals", arrivals}};
 }

@@ -30,6 +30,33 @@ JournalChanges QuestInput::Drain()
     return std::exchange(m_changes, {});
 }
 
+std::optional<RoleAddress> QuestInput::Role(uint32_t aQuest, uint32_t aSlot) const
+{
+    const std::lock_guard lock(m_lock);
+    if (!m_personal.contains(aQuest))
+        if (const auto* roles = Find(m_shown, aQuest))
+            if (const auto* role = Find(*roles, aSlot))
+                return *role;
+    return {};
+}
+
+ShownRoles QuestInput::Roles(uint32_t aQuest) const
+{
+    const std::lock_guard lock(m_lock);
+    if (const auto* roles = Find(m_shown, aQuest))
+        return *roles;
+    return {};
+}
+
+void QuestInput::Show(uint32_t aQuest, ShownRoles aRoles)
+{
+    const std::lock_guard lock(m_lock);
+    if (aRoles.empty())
+        m_shown.erase(aQuest);
+    else
+        m_shown[aQuest].swap(aRoles);
+}
+
 void QuestInput::Personal(uint32_t aQuest)
 {
     const std::lock_guard lock(m_lock);

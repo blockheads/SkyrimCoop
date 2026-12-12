@@ -33,11 +33,10 @@ void Quests::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
 }
 
-bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView, const QuestObjectHere& aObjects)
+std::optional<LocatedRole> Quests::Locate(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView,
+                                           const QuestObjectHere& aObjects)
 {
     RoleTarget local{aRole};
-    if (aRole.kind == RoleKind::Unshared)
-        return true;
     if (aRole.kind == RoleKind::Actor)
     {
         if (aRole.actor == aView.local)
@@ -47,7 +46,7 @@ bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView
             const auto* actor = Find(aView.actors, aRole.actor.actor);
             if (!actor || !actor->ready || !actor->binding || actor->binding->body != aRole.actor ||
                 actor->record.actor.body != aRole.actor)
-                return false;
+                return {};
             local.copy = actor->binding;
         }
     }
@@ -55,13 +54,51 @@ bool Quests::Fill(uint32_t aQuest, const QuestRole& aRole, const CopyView& aView
     {
         const auto address = aObjects(aRole.target);
         if (!address)
-            return false;
+            return {};
         local.form = address->form;
         local.handle = address->handle;
     }
     else
         local.form = aRole.target.form;
-    return m_port->Fill(aQuest, local);
+    return m_port->Locate(aQuest, local);
+}
+
+void Quests::Show(uint32_t aQuest, const std::vector<QuestRole>& aRoles, const CopyView& aView,
+                  const QuestObjectHere& aObjects, bool aRetry)
+{
+    const auto previous = m_input->Roles(aQuest);
+    auto shown = aRetry && !aRoles.empty() ? previous : ShownRoles{};
+    std::vector<QuestRole> waiting;
+    for (const auto& role : aRoles)
+    {
+        if (role.kind == RoleKind::Unshared)
+            continue;
+        const auto target = Locate(aQuest, role, aView, aObjects);
+        // Hide the previous life even while its replacement is missing.
+        shown[role.slot] = target ? target->address : RoleAddress{};
+        if (target && target->promoted)
+            m_promoted[aQuest].insert(target->address.handle);
+        if (!target || role.kind == RoleKind::Actor || role.target.birth != ActionId{})
+            waiting.push_back(role);
+    }
+    if (aRetry || !waiting.empty())
+        m_waiting[aQuest] = std::move(waiting);
+    // HUDMenu's normal target refresh reads the new slots, even for an already listed objective.
+    if (shown != previous)
+        m_input->Show(aQuest, shown);
+
+    // Two slots may name one remote reference. Release only promotions acquired by this journal.
+    if (auto* loaded = Find(m_promoted, aQuest))
+    {
+        std::erase_if(*loaded, [&](uint32_t handle) {
+            if (std::ranges::any_of(shown, [=](const auto& slot) { return slot.second.handle == handle; }))
+                return false;
+            m_port->Release(aQuest, handle);
+            return true;
+        });
+        if (loaded->empty())
+            m_promoted.erase(aQuest);
+    }
 }
 
 void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestObjectHere& aObjects)
@@ -80,13 +117,7 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestO
             continue;
         opened.insert(quest);
         m_port->Open(quest, BeginJournal(*before, record.flags, live.contains(quest)));
-        for (const auto& role : record.roles)
-        {
-            const bool applied = Fill(quest, role, aView, aObjects);
-            // A live copy can be rebuilt under the same life. Recheck only these roles and missing targets.
-            if (!applied || role.kind == RoleKind::Actor || role.target.birth != ActionId{})
-                m_waiting[quest].push_back(role);
-        }
+        Show(quest, record.roles, aView, aObjects, false);
     }
     if (!aPage.history.empty())
         for (const auto& entry : MissingEntries(m_port->History(), aPage.history))
@@ -102,8 +133,6 @@ void Quests::Apply(const JournalPage& aPage, const CopyView& aView, const QuestO
         const auto flags = m_port->Flags(record.form);
         if (!flags)
             continue;
-        if (!(record.flags & kQuestStarted) && (*flags & kQuestStarted))
-            m_port->ClearRoles(record.form);
         m_port->Restore(record, FinishJournal(*flags, record.flags, aPage.snapshot), aPage.snapshot);
     }
 }
@@ -122,12 +151,10 @@ void Quests::BetweenFrames(GameLoop, const CopyView& aView, const QuestObjectHer
         m_nextRetry = aNow + 250;
         for (auto& [quest, roles] : m_waiting)
         {
-            if (!m_input->Shared(quest))
-                roles.clear();
-            std::erase_if(roles, [&](const auto& role) {
-                return Fill(quest, role, aView, aObjects) && role.kind != RoleKind::Actor &&
-                       role.target.birth == ActionId{};
-            });
+            if (m_input->Shared(quest))
+                Show(quest, roles, aView, aObjects, true);
+            else
+                Show(quest, {}, aView, aObjects, true);
         }
         std::erase_if(m_waiting, [](const auto& entry) { return entry.second.empty(); });
     }

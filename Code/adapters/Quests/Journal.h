@@ -2,6 +2,7 @@
 #include <quests/QuestPort.h>
 #include <span>
 
+struct BGSLocation;
 struct TESQuestStageEvent;
 
 namespace Coop::Native
@@ -21,8 +22,8 @@ class Journal final : public QuestPort
     std::optional<QuestRecord> Read(uint32_t aQuest) override;
     std::optional<uint16_t> Flags(uint32_t aQuest) override;
     void Open(uint32_t aQuest, JournalStart aStart) override;
-    bool Fill(uint32_t aQuest, const RoleTarget& aRole) override;
-    void ClearRoles(uint32_t aQuest) override;
+    std::optional<LocatedRole> Locate(uint32_t aQuest, const RoleTarget& aRole) override;
+    void Release(uint32_t aQuest, uint32_t aHandle) override;
     std::vector<JournalNotice> History() override;
     void Append(const JournalNotice& aEntry) override;
     void Notice(const JournalNotice& aEntry) override;
@@ -33,6 +34,7 @@ class Journal final : public QuestPort
     std::optional<StorySchema> Schema(uint32_t aType) override;
     std::optional<uint32_t> Raise(const StoryDeed& aDeed, const ActorKey& aPlayer) override;
 
+    [[nodiscard]] static BGSLocation* Location(uint32_t aForm);
     [[nodiscard]] static bool Replaying();
     [[nodiscard]] static bool IsReplay(const TESQuestStageEvent& aEvent);
     static void FinishItem(const TESQuestStageEvent& aEvent);
