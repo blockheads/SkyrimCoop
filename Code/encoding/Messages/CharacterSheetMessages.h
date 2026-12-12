@@ -30,14 +30,24 @@ struct PracticeUpdate
     bool operator==(const PracticeUpdate&) const = default;
 };
 using Coop::ScriptFieldUpdate;
+struct SheetRequest
+{
+    Coop::CharacterId id{};
+    Coop::ActorLife body{};
+
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, body);
+    }
+    bool operator==(const SheetRequest&) const = default;
+};
 struct RewardDelivery
 {
     Coop::CharacterId id{};
     uint64_t through{};
     Coop::StoryReward reward;
     bool quiet{};
-    // With no cursor, a quiet empty reward requests the picker's sheet. Actual personal awards run on that life.
-    Coop::ActorLife picker{};
+    Coop::ActorLife picker{}; // Only personal calls (through == 0) are tied to a particular life.
 
     template <class T> void Fields(T& a) noexcept
     {
@@ -50,5 +60,6 @@ struct RewardDelivery
 struct RequestCharacterSheet final : MessageOf<Payloads::CharacterUpdate, kRequestCharacterSheet> {};
 struct RequestSkillPractice final : MessageOf<Payloads::PracticeUpdate, kRequestSkillPractice> {};
 struct RequestScriptFields final : MessageOf<Payloads::ScriptFieldUpdate, kRequestScriptFields> {};
+struct NotifySheetRequest final : MessageOf<Payloads::SheetRequest, kNotifySheetRequest> {};
 struct NotifyStoryReward final : MessageOf<Payloads::RewardDelivery, kNotifyStoryReward> {};
 // clang-format on

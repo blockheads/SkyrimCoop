@@ -45,9 +45,7 @@ void HostRewards::RefusedFields(Session& aSession, PlayerId aPlayer, const Scrip
     if (!delivery || !CanRequestSheet(aNow, delivery->lastRequest))
         return;
     delivery->lastRequest = aNow;
-    // An empty, quiet delivery with no cursor asks for a checkpoint of this life only.
-    const Payloads::RewardDelivery request{apRepair->id, 0, {}, true, apRepair->body};
-    HostOutput(aSession).SendTo(aPlayer, MessageFrom<NotifyStoryReward>(request));
+    HostOutput(aSession).SendTo(aPlayer, MessageFrom<NotifySheetRequest>({apRepair->id, apRepair->body}));
 }
 
 void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, CharacterId aCharacter, uint64_t aIndex,
@@ -84,20 +82,17 @@ bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived
 
 void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
-    const auto* next = MessageAs<NotifyStoryReward>(aNotice);
-    if (!next || next->id != m_character || next->id == CharacterId{})
-        return;
-    if (!next->through && next->quiet && next->reward == StoryReward{})
+    if (const auto* request = MessageAs<NotifySheetRequest>(aNotice))
     {
-        if (m_scripts && m_pending.empty() && next->picker.actor != SubjectId{} && next->picker.life != LifeId{} &&
-            m_scripts->requested != next->picker)
+        if (m_scripts && request->id == m_character && m_pending.empty() && m_scripts->requested != request->body)
         {
-            m_scripts->requested = next->picker;
+            m_scripts->requested = request->body;
             m_scripts->attempts = 0;
         }
         return;
     }
-    if (!ValidAward(next->reward))
+    const auto* next = MessageAs<NotifyStoryReward>(aNotice);
+    if (!next || next->id != m_character || next->id == CharacterId{} || !ValidAward(next->reward))
         return;
     if (!next->through)
     {

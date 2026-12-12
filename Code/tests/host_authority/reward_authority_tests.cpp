@@ -205,10 +205,15 @@ TEST_CASE_METHOD(RewardGames, "Only a current well-formed field mismatch can ask
             WorldId stamp{};
             Wire::Read(reader, stamp);
             uint64_t opcode{};
-            if (reader.ReadBits(opcode, sizeof(NotifyOpcode) * 8) && opcode == kNotifyStoryReward)
+            if (reader.ReadBits(opcode, sizeof(NotifyOpcode) * 8) && opcode == kNotifySheetRequest)
             {
                 CHECK(packet.reliable);
                 CHECK(packet.destination == ben);
+                Payloads::SheetRequest request;
+                Wire::Read(reader, request);
+                CHECK_FALSE(reader.Failed());
+                CHECK(request.id == guestId);
+                CHECK(request.body == second);
                 ++count;
             }
         }
