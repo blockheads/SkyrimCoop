@@ -16,10 +16,6 @@ struct MagicItem : TESBoundObject
     [[nodiscard]] bool IsWardSpell() const noexcept;
     [[nodiscard]] bool IsInvisibilitySpell() const noexcept;
     [[nodiscard]] bool IsHealingSpell() const noexcept;
-    [[nodiscard]] bool IsBuffSpell() const noexcept;
-    bool IsBoundWeaponSpell() noexcept;
-
-    EffectItem* GetEffect(const uint32_t aEffectId) noexcept;
 
     TESFullName fullName;
     BGSKeywordForm keyword;
