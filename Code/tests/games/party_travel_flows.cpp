@@ -418,6 +418,17 @@ TEST_CASE_METHOD(TravelGames, "A player's copy holds its owner's spell after par
 TEST_CASE_METHOD(TravelGames, "The story moves each player to the vision and back without starting another journey",
                  "[travel][cutscene][body][req:party/who-the-player-is:R6]")
 {
+    // TravelGames already aligned the joining guests with the host at the inn.
+    for (auto* side : {&away, &other})
+    {
+        for (const auto& signal : side->native.signals)
+        {
+            REQUIRE(signal.personal);
+            REQUIRE(signal.target == inn);
+        }
+        side->native.signals.clear();
+    }
+
     const SceneSource quest{{.world = world, .story = true}, 90};
     const auto stage = [&](const Destination& place) {
         home.native.queue = QueuedMove{place};
@@ -447,4 +458,6 @@ TEST_CASE_METHOD(TravelGames, "The story moves each player to the vision and bac
     CHECK(away.native.Here() == cave);
     CHECK(home.native.Here() == inn);
     CHECK(other.native.Here() == inn);
+    for (auto* side : {&home, &away, &other})
+        CHECK(side->native.signals.empty());
 }
