@@ -191,8 +191,12 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     Removal removal;
     if (aPrepare && !apRef->FindContainerChanges())
     {
-        // No host list need have crossed 16120. Let 16040 initialize the chest before counting.
+        // 16038 rolls untouched leveled entries. 16040 alone creates an empty changes list.
         const ItemMenuWatch::Change listed(apRef);
+        if (ReadingMenu())
+            return {};
+        if (apRef->formType == FormType::Reference)
+            apRef->InitInventoryIfRequired();
         if (ReadingMenu())
             return {};
         if (!apRef->GetContainerChanges())
@@ -341,7 +345,7 @@ std::optional<HolderRead> Containers::Read(const HolderTarget& aTarget)
     return Access(aTarget, nullptr);
 }
 
-std::optional<HolderRead> Containers::PrepareDeposit(const HolderTarget& aTarget)
+std::optional<HolderRead> Containers::PrepareHolder(const HolderTarget& aTarget)
 {
     return Access(aTarget, nullptr, true);
 }

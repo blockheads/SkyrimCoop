@@ -64,7 +64,7 @@ struct FakeHolders final : HolderPort
         }
         return listed == generation;
     }
-    std::optional<HolderRead> PrepareDeposit(const HolderTarget& aTarget) override
+    std::optional<HolderRead> PrepareHolder(const HolderTarget& aTarget) override
     {
         if (gift)
             return {};

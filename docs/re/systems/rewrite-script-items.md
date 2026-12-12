@@ -28,7 +28,7 @@ registered NPCs. Unsupported specific references, lists and game-local forms at 
 cannot be converted to plain stacks. Ordinary payments and transfers skip bound and equipped lists.
 
 An untouched placed chest is initialized with 16040 before counting. The VM has already
-resolved the placed reference when its job ran. PrepareDeposit looks up the form and resolves
+resolved the placed reference when its job ran. PrepareHolder looks up the form and resolves
 the current handle. It neither loads a cell nor requires 3D. The two-second allowance for
 re-resolution is a scheduling bound. A changed handle ends that operation. Its completed
 parts stay committed. During a missing reference, the next ordinary chest press can run if

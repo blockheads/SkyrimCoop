@@ -10,14 +10,13 @@
 
 namespace Coop
 {
-namespace
+std::optional<HolderTarget> CreatedContainers::Resolve(HolderId aHolder) const
 {
-std::optional<HolderTarget> CreatedHere(HolderId aHolder, const CreatedContainers& aCreated)
-{
+    if (aHolder.birth == ActionId{})
+        return {};
     const ObjectId id{static_cast<uint32_t>(aHolder.object), aHolder.birth};
-    return CreatedTarget(id, aCreated.here(id));
+    return CreatedTarget(id, here(id));
 }
-} // namespace
 
 void Holders::Use(HolderInput aInput)
 {
@@ -57,7 +56,8 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     if (const auto* object = MessageAs<NotifyObjectState>(aNotice); m_pPort && object && object->id.birth != ActionId{})
     {
         const bool gone = (object->fields & ObjectFlags) && object->state.flags.deleted;
-        if (aView.here == aView.host && (object->fields & (ObjectCreate | ObjectFlags)))
+        // A saved chest comes with its contents. Seed only a new roll and retire its watch on deletion.
+        if (aView.here == aView.host && (gone || (!object->snap && (object->fields & ObjectCreate))))
             m_births.insert(object->id);
         if (gone)
         {
@@ -162,11 +162,11 @@ void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
             continue;
         auto target = id.life == LifeId{} ? (m_chest ? m_chest : m_open) : LocalTarget(id, aView);
         if (id.birth != ActionId{})
-            target = CreatedHere(id, aCreated);
+            target = aCreated.Resolve(id);
         if (!target || (!row.dirty && row.binding == target->copy && !m_changed.contains(target->form)))
             continue;
         row.binding = target->copy;
-        auto seen = id.birth == ActionId{} ? m_pPort->Read(*target) : m_pPort->PrepareDeposit(*target);
+        auto seen = id.birth == ActionId{} ? m_pPort->Read(*target) : m_pPort->PrepareHolder(*target);
         row.dirty = !seen;
         if (!seen || !seen->handle)
             continue;
@@ -208,7 +208,7 @@ ItemId Holders::PresentBinding(const CopyView& aView, const CreatedContainers& a
         if (!waiting.insert(it->move.stack.item.alias).second)
             continue;
         const auto target = it->holder.birth == ActionId{} ? LocalTarget(it->holder, aView)
-                                                           : CreatedHere(it->holder, aCreated);
+                                                           : aCreated.Resolve(it->holder);
         if (!target)
             continue;
         const auto edit = BindingEdit(it->move);

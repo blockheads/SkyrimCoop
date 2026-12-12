@@ -124,6 +124,8 @@ TEST_CASE("A script-created tribute chest carries the host roll and accepts a ta
     p.Settle();
     SECTION("The guest takes one sword and the other game sees the same roll")
     {
+        p.two.Open({other, other + 12});
+        p.Settle();
         p.one.Move(HolderActions::Take, 1, sword, menu);
         p.Settle();
         const Bag remaining{{garnet, 1}, {goldStack, 50}, {sword, 1}};
@@ -132,6 +134,25 @@ TEST_CASE("A script-created tribute chest carries the host roll and accepts a ta
         CHECK(p.host.menus.objects.at(form).items == remaining);
         CHECK(p.one.menus.objects.at(local).items == remaining);
         CHECK(p.two.menus.objects.at(other).items == remaining);
+    }
+    SECTION("Only the open reader gets a change and closing retires the last watch")
+    {
+        const auto count = p.two.receipts;
+        p.one.Move(HolderActions::Take, 1, sword, menu);
+        p.Settle();
+        CHECK(p.two.receipts == count);
+        CHECK(p.one.menus.objects.at(local).items.at(sword) == 1);
+        p.one.game.Holders().Use({});
+        p.Settle();
+        const auto reads = p.host.menus.reads;
+        p.host.menus.objects.at(form).items.erase(garnet);
+        p.host.game.Holders().Changed(form);
+        p.Settle();
+        CHECK(p.host.menus.reads == reads);
+        CHECK(p.two.receipts == count);
+        p.two.Open({other, other + 12});
+        p.Settle();
+        CHECK(p.two.menus.objects.at(other).items == Bag{{sword, 1}, {goldStack, 50}});
     }
     SECTION("A waiting take cannot cross into a second allocation of the host form")
     {
@@ -149,6 +170,33 @@ TEST_CASE("A script-created tribute chest carries the host roll and accepts a ta
         CHECK(p.one.items.bag.empty());
         CHECK_FALSE(p.one.menus.notices.empty());
     }
+}
+
+TEST_CASE("A late arrival uses the saved tribute chest until opening it",
+          "[container-transfer][created][req:features/items:R1][req:general/arriving-later:R1]")
+{
+    Player host(ana, first);
+    REQUIRE(host.game.Join(ana, {first}));
+    constexpr uint32_t form = 0xff010123;
+    auto& made = host.objects.Put(form, ObjectKind::Chest);
+    made.base = 0xf68ae;
+    host.menus.objects[form] = {made.address.handle, {}, {{sword, 2}}};
+    host.game.Objects().Inputs()->Created(made.address);
+    for (int i = 0; i < 8; ++i)
+    {
+        host.game.Update();
+        host.game.BetweenFrames();
+    }
+    const auto reads = host.menus.reads;
+    REQUIRE(host.game.Join(ben, {second}));
+    for (int i = 0; i < 6; ++i)
+    {
+        host.game.Update();
+        host.game.BetweenFrames();
+        for (const auto& packet : host.game.Outgoing())
+            CHECK_FALSE(IsContents(packet));
+    }
+    CHECK(host.menus.reads == reads);
 }
 
 TEST_CASE("A guest takes part of an exact stack and stores it again", "[container-transfer][req:features/items:R2]")
@@ -186,6 +234,7 @@ TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned 
     auto owned = sword;
     owned.owner = ItemId{17};
     p.host.menus.objects.at(chest.form).owner = ItemId{0x1347B};
+    p.host.menus.untouched = chest.form;
     p.host.menus.rolls[chest.form] = {{sword, 1}, {goldStack, 20}};
     p.host.Contents()[owned] = 1;
     p.one.Contents() = {{StackKey{ItemId{77}}, 2}};
@@ -707,7 +756,7 @@ TEST_CASE("A real list from Arvel reaches every player and advances the host jou
     constexpr uint32_t quest = 0x39645, arvel = 0x39646;
     const bool atHost = GENERATE(false, true);
     const auto base = GENERATE(0x39647u, 0x39654u, 0xabb00u);
-    const bool steal = base == 0x39654 && !atHost;
+    const bool steal = base == 0x39654 && !atHost && GENERATE(false, true);
     const uint16_t stage = base == 0x39647 ? 40 : 37;
     StackKey item{ItemId{base}};
     item.alias = SubjectId{(uint64_t{quest} << 32) | 16};

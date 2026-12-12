@@ -29,7 +29,7 @@ class Containers final : public HolderPort
     [[nodiscard]] std::string ItemName(ItemId aItem) override;
     void Notify(std::string_view aMessage) override;
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;
-    std::optional<HolderRead> PrepareDeposit(const HolderTarget& aTarget) override;
+    std::optional<HolderRead> PrepareHolder(const HolderTarget& aTarget) override;
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override;
 
   private:

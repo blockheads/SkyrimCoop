@@ -45,6 +45,7 @@ struct CreatedContainers
 {
     std::function<ObjectId(uint32_t)> shared;
     std::function<std::optional<ObjectAddress>(ObjectId)> here;
+    [[nodiscard]] std::optional<HolderTarget> Resolve(HolderId aHolder) const;
 };
 
 struct OpenHolder

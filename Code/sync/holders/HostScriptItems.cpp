@@ -89,7 +89,7 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         if (!target || !m_pPort)
             return finish();
         const bool placed = other.life == LifeId{} && !aMove.handle;
-        auto read = placed ? m_pPort->PrepareDeposit(*target) : m_pPort->Read(*target);
+        auto read = placed ? m_pPort->PrepareHolder(*target) : m_pPort->Read(*target);
         if (!read)
             return BlockedScript(aMove, HolderBlock::Reader, aNow);
         if (placed && !read->handle)
