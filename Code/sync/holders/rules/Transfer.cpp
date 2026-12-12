@@ -255,10 +255,10 @@ bool ValidContents(const HolderContents& aContents)
                                [](const auto& aRow) { return Movable(aRow.first, true) && aRow.second > 0; });
 }
 
-bool CanSubmitUnmatched(HolderId aHolder)
+bool CanSubmitUnmatched(HolderId aHolder, bool aDead)
 {
-    // 51141 can roll a pickpocket attempt before the host sees a move. Chest theft uses only the host receipt.
-    return aHolder.life == LifeId{} && ValidHolder(aHolder);
+    // Only a living actor can roll a pickpocket attempt at 51141 before the host sees the move.
+    return ValidHolder(aHolder) && (aHolder.life == LifeId{} || aDead);
 }
 
 std::optional<LootMismatch> FirstLootMismatch(const Bag& aLocal, const Bag& aWanted)

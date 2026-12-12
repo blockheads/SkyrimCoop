@@ -34,6 +34,7 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle)
     {
         const auto& actor = static_cast<const Actor&>(aRef);
         result.process = actor.currentProcess != nullptr;
+        result.dead = actor.IsDead();
         const auto* faction = actor.currentVendorFaction;
         if (faction && faction->merchantContainer)
             result.vendorChest = faction->merchantContainer->formID;

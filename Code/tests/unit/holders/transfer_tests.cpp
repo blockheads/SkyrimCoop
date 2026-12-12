@@ -30,14 +30,16 @@ TEST_CASE("The native owner rolls world loot and death items, even before an act
     }
 }
 
-TEST_CASE("Only a chest can submit a selection after exhausting loot checks",
+TEST_CASE("A living actor still blocks selection after exhausting loot checks",
           "[container-transfer][loot][req:features/items:R1]")
 {
-    CHECK(CanSubmitUnmatched({SubjectId{0x1800}}));
-    CHECK(CanSubmitUnmatched({SubjectId{0xff000011}, {}, ActionId{5}}));
-    CHECK_FALSE(CanSubmitUnmatched({SubjectId{0x1800}, LifeId{1}}));
-    CHECK_FALSE(CanSubmitUnmatched({SubjectId{0xff000011}}));
-    CHECK_FALSE(CanSubmitUnmatched({}));
+    CHECK(CanSubmitUnmatched({SubjectId{0x1800}}, false));
+    CHECK(CanSubmitUnmatched({SubjectId{0xff000011}, {}, ActionId{5}}, false));
+    CHECK_FALSE(CanSubmitUnmatched({SubjectId{0x1800}, LifeId{1}}, false));
+    CHECK_FALSE(CanSubmitUnmatched({SubjectId{0xff000011}}, false));
+    CHECK_FALSE(CanSubmitUnmatched({}, false));
+    CHECK(CanSubmitUnmatched({SubjectId{0x1800}, LifeId{1}}, true));
+    CHECK_FALSE(CanSubmitUnmatched({}, true));
 }
 
 TEST_CASE("An extra worn piece without an actor process still blocks a pickpocket selection",

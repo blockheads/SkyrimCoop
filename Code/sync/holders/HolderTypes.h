@@ -102,6 +102,7 @@ struct HolderRead
     std::vector<Quantity> bindings;
     uint32_t vendorChest{}; // placed reference, zero when the merchant holds the till
     std::vector<Quantity> playerBindings; // only on readback of an attempted bound move
+    bool dead{}; // observed on the local actor whose menu Skyrim is using
 };
 
 // Difference between ordinary lists after folding the copy's worn slots.

@@ -252,13 +252,13 @@ void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
         }
     }
     if (aListed && m_answered)
-        CheckList(aRow, aTarget, seen->items);
+        CheckList(aRow, aTarget, *seen);
 }
 
-void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const Bag& aItems)
+void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const HolderRead& aSeen)
 {
     aRow.dirty = false;
-    auto mismatch = FirstLootMismatch(aItems, aRow.contents.items);
+    auto mismatch = FirstLootMismatch(aSeen.items, aRow.contents.items);
     if (!mismatch)
     {
         m_unmatched = 0;
@@ -275,7 +275,7 @@ void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const Bag& a
     }
 
     // A refresh closes the gate again, even if the same discrepancy was already reported.
-    mismatch->canSubmit = CanSubmitUnmatched(aTarget.id);
+    mismatch->canSubmit = CanSubmitUnmatched(aTarget.id, aSeen.dead);
     if (!reported)
     {
         m_pPort->UnmatchedLoot(aTarget, *mismatch);

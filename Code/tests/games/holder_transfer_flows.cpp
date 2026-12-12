@@ -2353,3 +2353,37 @@ TEST_CASE("Either player can store Old Friend without flattening its enchantment
     }
     CHECK(p.host.game.HostItems()->CountStack(atHost ? ana : ben, heirloom) == 0);
 }
+
+TEST_CASE("A dead actor with extra local death items can still be looted against host stock",
+          "[loot][container-transfer][req:features/items:R1][req:general/same-on-every-game:R5]")
+{
+    Players p;
+    constexpr uint32_t form = 0xff123456;
+    p.host.actors.population = std::vector<NpcObservation>{{form, 91, Dressed(guard)}};
+    p.Settle();
+    p.host.actors.population->front().actor->state.dead = true;
+    p.host.menus.objects[form] = {91, {}, {{sword, 1}}, true};
+    p.Settle();
+    const auto& copy = p.one.actors.actors.at(NpcSubject(form));
+    REQUIRE(copy.state.dead);
+    const HolderMenu body{copy.key.form, 92, true};
+    auto& local = p.one.menus.objects[body.form];
+    local = {body.handle, {}, {{sword, 2}}, true};
+    local.dead = true;
+    p.one.menus.refuse = true;
+    GameInput input;
+    input.loot = LootWorld::Guest;
+    input.playing = true;
+    input.OpenHolder({body});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    REQUIRE(p.one.menus.mismatches.size() == 1);
+    CHECK(p.one.menus.mismatches.front().first.id.life != LifeId{});
+    CHECK(p.one.menus.mismatches.front().second.canSubmit);
+    REQUIRE(input.CanTransfer(body.handle));
+
+    p.one.Move(HolderActions::Take, 1, sword, body);
+    p.Settle();
+    CHECK(p.one.items.bag.at(sword) == 1);
+    CHECK(p.host.menus.objects.at(form).items.empty());
+}
