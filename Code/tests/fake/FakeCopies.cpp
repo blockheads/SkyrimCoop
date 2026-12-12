@@ -59,9 +59,6 @@ std::optional<NativeActor> FakeCopies::Observe(WorldId aWorld, SubjectId aId) co
     const auto it = actors.find(aId);
     if (it == actors.end() || it->second.key.world != aWorld)
         return {};
-    // The native observer records clothing while it reads it. An outfit already seen during
-    // first dressing must not wake an unrelated hand operation on the next frame.
-    m_outfits[aId].worn = it->second.inventory;
     return it->second;
 }
 
