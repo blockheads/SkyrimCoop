@@ -83,6 +83,9 @@ TEST_CASE_METHOD(RideGames, "A ride the engine refuses reserves no horse",
                  "[mounts][one-rider][req:features/mounts:R3]")
 {
     const auto free = home.HorseAt().ride;
+    home.native.startReturn = home.native.attachStart = false;
+    CHECK_FALSE(host.Rides().Press(bay));
+    CHECK(home.native.links.empty());
     auto& local = benGame.native;
     local.startReturn = false;
     local.attachStart = false;
@@ -98,6 +101,7 @@ TEST_CASE_METHOD(RideGames, "A ride the engine refuses reserves no horse",
     CHECK(std::holds_alternative<Starting>(benGame.HorseAt().state));
     Frame(6);
     CHECK(home.Ride().driver.player == ben);
+    CHECK(home.native.links.at(second.actor).horse == bay);
     CHECK(benGame.native.starts == 2);
 }
 
@@ -186,6 +190,7 @@ TEST_CASE_METHOD(RideGames, "A board failure after attachment retires only the m
 {
     Drive(home);
     auto& native = benGame.native;
+    const bool retry = GENERATE(true, false);
     SECTION("Quick seat refuses after linking")
     {
         native.quickReturn = false;
@@ -215,7 +220,13 @@ TEST_CASE_METHOD(RideGames, "A board failure after attachment retires only the m
     CHECK(native.slots.at(bay.actor).rider == first);
     CHECK(home.Ride().passengers.empty());
     native.quickReturn = native.controller = native.graph = true;
-    JoinSeat(benGame);
+    if (retry)
+        JoinSeat(benGame);
+    home.Dismount();
+    Frame(8);
+    CHECK(native.slots.empty());
+    CHECK(native.links.empty());
+    CHECK(std::holds_alternative<Free>(home.HorseAt().state));
 }
 
 TEST_CASE_METHOD(RideGames, "Only the driver's writer moves the horse across a border and returns its final rest",
@@ -457,6 +468,41 @@ TEST_CASE_METHOD(RideGames, "A refusal during approach lets the rider reach the 
         CHECK_FALSE(game->native.links.contains(second.actor));
         CHECK_FALSE(game->native.controllers.contains(second.actor));
         CHECK_FALSE(game->native.graphs.contains(second.actor));
+    }
+    CHECK(home.native.steering.contains(first.actor));
+}
+
+TEST_CASE_METHOD(RideGames, "A delayed get-on graph cannot leave the refused guest seated on the host",
+                 "[mounts][holds][replay][req:general/own-game-first:R4][req:features/mounts:E8]")
+{
+    home.playback.deferGraph = true;
+    REQUIRE(host.Rides().Press(bay));
+    REQUIRE(benGame.game.Rides().Press(bay));
+    home.Pose();
+    benGame.Pose();
+    benGame.native.gettingOnOff = true;
+    Frame(8);
+    REQUIRE(home.Ride().driver.player == ana);
+    REQUIRE_FALSE(home.playback.scheduled.expired());
+    CHECK(benGame.native.stops.empty());
+    CHECK_FALSE(benGame.native.steering.contains(second.actor));
+    benGame.native.gettingOnOff = false;
+    Frame(6);
+    REQUIRE_FALSE(benGame.native.links.contains(second.actor));
+    CHECK(benGame.native.stops.size() == 1);
+
+    home.playback.deferGraph = false;
+    auto idle = Loop(2, 1000);
+    idle.next.stream.body = second;
+    idle.state = "Standing";
+    idle.variables.sit = 0;
+    benGame.playback.Emit(benGame.playback.local.at(second.actor), idle);
+    Frame(8);
+    for (auto* watcher : {&home, &cyGame})
+    {
+        CHECK(watcher->playback.graphs.at(second.actor) == idle);
+        CHECK_FALSE(watcher->native.links.contains(second.actor));
+        CHECK(watcher->native.slots.at(bay.actor).rider == first);
     }
     CHECK(home.native.steering.contains(first.actor));
 }

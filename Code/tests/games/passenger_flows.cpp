@@ -25,6 +25,8 @@ TEST_CASE_METHOD(RideGames, "A passenger links behind the driver and waits for b
     CHECK(cyGame.native.suppressed.contains(second.actor));
     CHECK_FALSE(cyGame.native.controllers.contains(second.actor));
     CHECK_FALSE(home.native.controllers.contains(second.actor));
+    // The stream can set sit 3 before the reference has a native seat controller.
+    CHECK(home.native.Observe(world, second, bay).sitState == 3);
     const auto cursor = benGame.playback.captured->next;
     benGame.playback.Emit(benGame.playback.local.at(second.actor), {cursor, {StepAt(1040)}});
     Frame(5);
@@ -215,6 +217,9 @@ TEST_CASE_METHOD(RideGames, "A guest joining while a passenger rides along sees 
                  "[mounts][passengers][late-ride][join][save-sync][req:general/arriving-later:R2]")
 {
     Drive(home);
+    const bool seatedAtSave = GENERATE(true, false);
+    if (seatedAtSave)
+        JoinSeat(benGame);
     guests.push_back(&late);
     REQUIRE(host.Enter(dan, {CharacterId{883}, fourth}));
     Frame(3);
@@ -222,7 +227,8 @@ TEST_CASE_METHOD(RideGames, "A guest joining while a passenger rides along sees 
     host.Files({home.files.key, home.files.saved});
     Frame();
     REQUIRE(late.game.Entry().phase == EntryPhase::Transfer);
-    JoinSeat(benGame);
+    if (!seatedAtSave)
+        JoinSeat(benGame);
     Frame(25);
     REQUIRE(late.game.Entry().phase == EntryPhase::Ready);
     REQUIRE(late.Ride().driver.player == ana);
