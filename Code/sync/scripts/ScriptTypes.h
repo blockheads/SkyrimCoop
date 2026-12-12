@@ -4,6 +4,7 @@
 #include <dialogue/DialogueTypes.h>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -38,10 +39,11 @@ struct ScriptBalances
     std::map<PlayerId, std::map<ItemId, int64_t>> bags;
 };
 
+// Only resolvable bodies appear. An empty distance means there is no common frame of reference.
 struct ScriptRange
 {
     PlayerId player{};
-    float squared{};
+    std::optional<float> squared;
 };
 
 struct ScriptView

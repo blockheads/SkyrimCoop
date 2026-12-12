@@ -147,9 +147,14 @@ TEST_CASE("A directed spell keeps its doer or chooses the nearest comparable liv
     const ScriptCause pulled{world, {{}, npc, host, first}};
     CHECK(view.Directed(pulled, ranges)->player == host);
     CHECK(view.Directed(worldAct, ranges)->player == guest);
-    CHECK(view.Directed(worldAct, {})->player == host);
+    const std::array withoutOrigin{ScriptRange{host}, ScriptRange{guest}};
+    CHECK_FALSE(view.Directed(worldAct, {}));
+    CHECK(view.Directed(worldAct, withoutOrigin)->player == host);
+    const std::array onlyGuest{ScriptRange{guest}};
+    CHECK(view.Directed(pulled, onlyGuest)->player == guest);
+    CHECK_FALSE(view.Directed({world, pulled.line, -1, true}, onlyGuest));
     view.party.front().alive = false;
-    CHECK(view.Directed(worldAct, {})->player == guest);
+    CHECK(view.Directed(worldAct, withoutOrigin)->player == guest);
     CHECK(view.Directed(pulled, ranges)->player == guest);
     CHECK_FALSE(view.Directed({world, pulled.line, -1, true}, ranges));
     view.party.back().alive = false;

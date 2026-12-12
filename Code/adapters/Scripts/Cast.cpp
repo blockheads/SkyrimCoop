@@ -30,8 +30,8 @@ Origin Source(uint32_t aHandle)
     if (source)
     {
         if (!source->IsDeleted() && source->parentCell)
-            result = {source->parentCell->formID, Space(*source->parentCell), source->position.x,
-                      source->position.y, source->position.z};
+            result = {source->parentCell->formID, Space(*source->parentCell), source->position.x, source->position.y,
+                      source->position.z};
         source->handleRefObject.DecRefHandle();
     }
     return result;
@@ -45,35 +45,29 @@ bool Comparable(const Origin& aSource, const TESObjectCELL& aOther)
 
 uint32_t Dispatch::CastTarget(const ScriptView& aView, ScriptCause& aCause, uint32_t aSource) const
 {
-    const auto* chosen = aView.Directed(aCause, {});
-    if (!chosen)
-        return 0;
-    if (chosen->player != aCause.line.player)
+    const auto origin = Source(aSource);
+    std::vector<ScriptRange> ranges;
+    ranges.reserve(aView.party.size());
+    for (const auto& member : aView.party)
     {
-        const auto origin = Source(aSource);
-        if (origin.cell)
-        {
-            std::vector<ScriptRange> distances;
-            for (const auto& member : aView.party)
-            {
-                if (!member.alive)
-                    continue;
-                const bool local = member.player == aView.local;
-                if (!local && (!member.copy || !member.handle))
-                    continue;
-                const auto ref = local ? Reference{} : Reference(member.handle, nullptr, member.copy->form);
-                auto* actor = local ? static_cast<Actor*>(PlayerCharacter::Get()) : ref.Get();
-                if (!actor || (!local && m_actors.Key(actor) != member.copy) || !actor->parentCell ||
-                    !Comparable(origin, *actor->parentCell))
-                    continue;
-                const float x = origin.x - actor->position.x;
-                const float y = origin.y - actor->position.y;
-                const float z = origin.z - actor->position.z;
-                distances.push_back({member.player, x * x + y * y + z * z});
-            }
-            chosen = aView.Directed(aCause, distances);
-        }
+        if (!member.alive)
+            continue;
+        const bool local = member.player == aView.local;
+        if (!local && (!member.copy || !member.handle))
+            continue;
+        const auto ref = local ? Reference{} : Reference(member.handle, nullptr, member.copy->form);
+        auto* actor = local ? static_cast<Actor*>(PlayerCharacter::Get()) : ref.Get();
+        if (!actor || (!local && m_actors.Key(actor) != member.copy))
+            continue;
+        auto& target = ranges.emplace_back(member.player);
+        if (!origin.cell || !actor->parentCell || !Comparable(origin, *actor->parentCell))
+            continue;
+        const float x = origin.x - actor->position.x;
+        const float y = origin.y - actor->position.y;
+        const float z = origin.z - actor->position.z;
+        target.squared = x * x + y * y + z * z;
     }
+    const auto* chosen = aView.Directed(aCause, ranges);
     if (!chosen)
         return 0;
     aCause.line.player = chosen->player;

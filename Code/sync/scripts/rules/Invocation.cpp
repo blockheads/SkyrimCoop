@@ -127,7 +127,8 @@ const ScriptMember* ScriptView::Directed(const ScriptCause& aCause, std::span<co
     std::optional<float> nearest;
     for (const auto& member : party)
     {
-        if (!member.alive)
+        const auto it = std::ranges::find(aRanges, member.player, &ScriptRange::player);
+        if (!member.alive || it == aRanges.end())
             continue;
         if (member.player == aCause.line.player && (!aCause.personal || member.body == aCause.line.character))
             return &member;
@@ -135,9 +136,7 @@ const ScriptMember* ScriptView::Directed(const ScriptCause& aCause, std::span<co
             continue;
         if (!best || (!nearest && member.player == host))
             best = &member;
-        const auto it = std::ranges::find(aRanges, member.player, &ScriptRange::player);
-        if (it != aRanges.end() && std::isfinite(it->squared) && it->squared >= 0 &&
-            (!nearest || it->squared < *nearest))
+        if (it->squared && std::isfinite(*it->squared) && *it->squared >= 0 && (!nearest || *it->squared < *nearest))
         {
             best = &member;
             nearest = it->squared;
