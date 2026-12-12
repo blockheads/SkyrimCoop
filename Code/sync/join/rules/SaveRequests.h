@@ -46,6 +46,23 @@ enum class SaveAction : uint8_t
 [[nodiscard]] SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
                                            std::optional<uint64_t> aDeferredWorld = {}) noexcept;
 
+enum class SaveFailure : uint8_t
+{
+    None,
+    GuestSave,
+    GuestLoad,
+    NotReady,
+    Busy,
+    NativeFailed,
+    RecordFailed,
+    MissingRecord,
+    Count
+};
+
+[[nodiscard]] SaveFailure DeniedSave(SaveRequest aRequest, SaveMode aMode) noexcept;
+[[nodiscard]] SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bool> aWritten) noexcept;
+[[nodiscard]] bool IsAutosave(SaveRequest aRequest) noexcept;
+
 struct SaveRefusal
 {
     bool clearFade{};
@@ -53,7 +70,7 @@ struct SaveRefusal
 };
 
 // Only for a posted refusal that still belongs to this world. The serial consumer remembers the first autosave.
-[[nodiscard]] SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveMode aMode, bool aToldAutosave) noexcept;
+[[nodiscard]] SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave) noexcept;
 
 enum class GuestDeparture : uint8_t
 {

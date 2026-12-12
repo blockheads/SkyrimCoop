@@ -2,20 +2,18 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/SaveRequests.h>
-#include <NoCopyMove.h>
 #include <RuntimeVersion.h>
 #include <SaveLoadManager.h>
-#include <ScopedSet.h>
 #include <VersionDb.h>
-#include <atomic>
 #include <intrin.h>
+#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
 namespace
 {
 SaveRequestCallbacks s_callbacks{};
-thread_local const SaveRecords* s_records{};
+const void* s_consoleReturn{};
 constexpr int32_t kSynchronous = 2;
 
 SaveCall Source(int32_t aDevice, const void* apCaller)
@@ -25,101 +23,29 @@ SaveCall Source(int32_t aDevice, const void* apCaller)
     if (aDevice == 4)
         return SaveCall::Quicksave;
 
-    // Steam 1.7.104. 22940 ignores the result at +0xC9. The Journal's overwrite (35533) deletes on success.
-    if (aDevice != kSynchronous || SkyrimRuntime::Name != "1.7.104.0")
-        return SaveCall::Manual;
-    const VersionDbPtr<uint8_t> console(22940);
-    const auto* start = console.Get();
-    return start && apCaller == start + 0xC9 ? SaveCall::Console : SaveCall::Manual;
-}
-
-void Refused(SaveCall aCall, uint64_t aWorld)
-{
-    if (s_callbacks.refused)
-        s_callbacks.refused(aCall, aWorld);
+    // Journal overwrite (35533) tests the result. Only the known 22940 return site ignores it.
+    if (aDevice == kSynchronous && s_consoleReturn && apCaller == s_consoleReturn)
+        return SaveCall::Console;
+    return SaveCall::Manual;
 }
 
 bool Forward(SaveCall aCall, const char* apName = nullptr)
 {
-    if (!s_callbacks.permission)
-        return true;
-    const auto answer = s_callbacks.permission(aCall, apName, {});
-    if (answer.step == SavePermission::Refuse)
-        Refused(aCall, answer.world);
-    return answer.step == SavePermission::Forward;
+    return !s_callbacks.forward || s_callbacks.forward(aCall, apName);
 }
-
-// SKSE has one output stream. Never wait on another saving thread or recurse into that stream.
-struct SaveClaim
-{
-    SaveClaim() = default;
-    NO_COPY_MOVE(SaveClaim);
-
-    static inline std::atomic_flag s_writing{};
-    const bool acquired{!s_writing.test_and_set()};
-
-    ~SaveClaim()
-    {
-        if (acquired)
-            s_writing.clear();
-    }
-};
 
 struct SaveImpl : Hooks::Detour<35727>
 {
-    static bool Write(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutputStats, const char* apName,
-                      const SaveRecords& aRecords)
+    static bool Write(const SaveInvocation& aSave)
     {
-        const SaveClaim claim{};
-        if (!claim.acquired || !aRecords || aRecords->empty())
-            return false;
-        // SKSE calls the serialization handler inside 35727, including for devices with asynchronous disk writes.
-        const ScopedSet scope(s_records, &aRecords);
-        return Real(apManager, aDevice, aOutputStats, apName);
+        return Real(aSave.manager, aSave.device, aSave.outputStats, aSave.name);
     }
 
     static bool Hook(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutputStats, const char* apName)
     {
-        if (!s_callbacks.permission)
+        if (!s_callbacks.save)
             return Real(apManager, aDevice, aOutputStats, apName);
-        if (s_records)
-            return false;
-
-        const auto call = Source(aDevice, _ReturnAddress());
-        const auto answer = s_callbacks.permission(call, aDevice == kSynchronous ? apName : nullptr, {});
-        switch (answer.step)
-        {
-        case SavePermission::Forward:
-            return Real(apManager, aDevice, aOutputStats, apName);
-        case SavePermission::Write:
-            return Write(apManager, aDevice, aOutputStats, apName, answer.records);
-        case SavePermission::Defer:
-            if (call == SaveCall::Console && apName && s_callbacks.defer &&
-                s_callbacks.defer({answer.world, aOutputStats, apName}))
-                return true;
-            [[fallthrough]];
-        case SavePermission::Refuse:
-            Refused(call, answer.world);
-            return false;
-        case SavePermission::Cancel:
-            return false;
-        }
-        return false;
-    }
-
-    static DeferredSaveResult Run(const DeferredSave& aSave)
-    {
-        if (!s_callbacks.permission || s_records)
-            return DeferredSaveResult::Cancelled;
-        const auto answer = s_callbacks.permission(SaveCall::Console, nullptr, aSave.world);
-        if (answer.world != aSave.world || answer.step == SavePermission::Cancel)
-            return DeferredSaveResult::Cancelled;
-        if (answer.step != SavePermission::Write)
-            return DeferredSaveResult::Refused;
-        auto* manager = BGSSaveLoadManager::Get();
-        if (!manager || !Write(manager, kSynchronous, aSave.outputStats, aSave.name.c_str(), answer.records))
-            return DeferredSaveResult::Failed;
-        return DeferredSaveResult::Saved;
+        return s_callbacks.save(Source(aDevice, _ReturnAddress()), {apManager, aDevice, aOutputStats, apName}, {});
     }
 };
 
@@ -162,6 +88,16 @@ struct QueueSaveLoad : Hooks::Detour<35769>
 };
 
 Initializer s_requests([] {
+    if constexpr (SkyrimRuntime::ConsoleSaveReturn != 0)
+    {
+        const VersionDbPtr<uint8_t> console(22940);
+        if (const auto* start = console.Get())
+            s_consoleReturn = start + SkyrimRuntime::ConsoleSaveReturn;
+    }
+    if (!s_consoleReturn)
+        spdlog::warn("No verified console save site for Skyrim {}. Device 2 saves will run synchronously.",
+                     SkyrimRuntime::Name);
+
     Install<SaveImpl>();
     Install<LoadImpl>();
     Install<QueueSaveLoad>();
@@ -173,13 +109,20 @@ void SetSaveRequestCallbacks(SaveRequestCallbacks aCallbacks)
     s_callbacks = aCallbacks;
 }
 
-DeferredSaveResult RunDeferredSave(const DeferredSave& aSave)
+const char* SaveInvocation::FileName() const
 {
-    return SaveImpl::Run(aSave);
+    return device == kSynchronous ? name : nullptr;
 }
 
-SaveRecords SavingRecords()
+bool SaveInvocation::Run() const
 {
-    return s_records ? *s_records : nullptr;
+    return manager && SaveImpl::Write(*this);
+}
+
+void RunDeferredSave(const DeferredSave& aSave)
+{
+    if (s_callbacks.save)
+        s_callbacks.save(SaveCall::Console,
+                         {BGSSaveLoadManager::Get(), kSynchronous, aSave.outputStats, aSave.name.c_str()}, aSave.world);
 }
 } // namespace Hooks

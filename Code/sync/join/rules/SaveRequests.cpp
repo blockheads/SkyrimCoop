@@ -24,18 +24,57 @@ SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
     return SaveAction::Write;
 }
 
-SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveMode aMode, bool aToldAutosave) noexcept
+SaveFailure DeniedSave(SaveRequest aRequest, SaveMode aMode) noexcept
 {
-    if (aMode == SaveMode::Solo)
+    if (aMode != SaveMode::Guest)
+        return aMode == SaveMode::Host ? SaveFailure::NotReady : SaveFailure::None;
+    const bool loading = aRequest == SaveRequest::Load || aRequest == SaveRequest::QueuedLoad;
+    return loading ? SaveFailure::GuestLoad : SaveFailure::GuestSave;
+}
+
+SaveFailure DecideSaveResult(bool aSaved, bool aRecordRequired, std::optional<bool> aWritten) noexcept
+{
+    if (aWritten == false)
+        return SaveFailure::RecordFailed;
+    if (!aSaved)
+        return SaveFailure::NativeFailed;
+    // Solo saves can legitimately have no party record. Hosts and private transfers pin one.
+    if (aRecordRequired && !aWritten.has_value())
+        return SaveFailure::MissingRecord;
+    return SaveFailure::None;
+}
+
+bool IsAutosave(SaveRequest aRequest) noexcept
+{
+    return aRequest == SaveRequest::Autosave || aRequest == SaveRequest::QueueAutosave;
+}
+
+SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave) noexcept
+{
+    if (aToldAutosave && IsAutosave(aRequest))
         return {};
-    if (aMode == SaveMode::Host)
-        return {false, "The party isn't ready to save. Try again in a moment."};
-    if (aRequest == SaveRequest::Load || aRequest == SaveRequest::QueuedLoad)
+    switch (aReason)
+    {
+    case SaveFailure::GuestSave:
+        return {false, "Only the host saves: your game can't save while you're in a co-op session."};
+    case SaveFailure::GuestLoad:
         return {aRequest == SaveRequest::Load,
                 "Only the host loads saves: your game can't load while you're in a co-op session."};
-    if (aToldAutosave && (aRequest == SaveRequest::Autosave || aRequest == SaveRequest::QueueAutosave))
+    case SaveFailure::NotReady:
+        return {false, "The party isn't ready to save. Try again in a moment."};
+    case SaveFailure::Busy:
+        return {false, "Another save is in progress. Try again in a moment."};
+    case SaveFailure::NativeFailed:
+        return {false, "Skyrim couldn't write the save. Try again."};
+    case SaveFailure::RecordFailed:
+        return {false, "SkyrimCoop couldn't write the party record. Try saving again."};
+    case SaveFailure::MissingRecord:
+        return {false, "SkyrimCoop couldn't confirm the party record. Try saving again."};
+    case SaveFailure::None:
+    case SaveFailure::Count:
         return {};
-    return {false, "Only the host saves: your game can't save while you're in a co-op session."};
+    }
+    return {};
 }
 
 GuestExit DecideGuestExit(GuestDeparture aCause, ExitFacts aFacts) noexcept

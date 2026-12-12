@@ -46,6 +46,8 @@ TEST_CASE("A new boundary closes the previous save and a late capture cannot rep
     REQUIRE(saves.Publish(first, std::make_shared<const std::string>("first")));
     const auto pinned = saves.Read();
     REQUIRE(pinned->records);
+    CHECK_FALSE(saves.Publish(pinned, std::make_shared<const std::string>("duplicate")));
+    CHECK(saves.Read() == pinned);
     CHECK(DecideSaveRequest(SaveRequest::Autosave, *pinned) == SaveAction::Write);
 
     const auto next = saves.Begin(SaveMode::Host, 7);
@@ -72,34 +74,73 @@ TEST_CASE("Only the host console can defer and replay needs a fresh publication 
     CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Refuse);
     host.records = std::make_shared<const std::string>("second");
     CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Write);
+    for (const auto request : {SaveRequest::Save, SaveRequest::Autosave, SaveRequest::Quicksave})
+        CHECK(DecideSaveRequest(request, host, queued) == SaveAction::Cancel);
     ++host.world;
     CHECK(DecideSaveRequest(SaveRequest::Console, host, queued) == SaveAction::Cancel);
     CHECK(DecideSaveRequest(SaveRequest::Console, {}, queued) == SaveAction::Cancel);
     CHECK(DecideSaveRequest(SaveRequest::Console, {SaveMode::Guest, queued}, queued) == SaveAction::Cancel);
 }
 
-TEST_CASE("Guest notices run separately and only repeated autosaves are quiet", "[save][req:features/session:R3]")
+TEST_CASE("Both roles quiet repeated autosave refusals and still explain manual and quick saves",
+          "[save][req:features/session:R3]")
 {
-    const auto first = ExplainRefusal(SaveRequest::QueueAutosave, SaveMode::Guest, false);
-    CHECK_FALSE(first.clearFade);
-    CHECK(first.notice.starts_with("Only the host saves"));
-    CHECK(ExplainRefusal(SaveRequest::Autosave, SaveMode::Guest, true).notice.empty());
-    CHECK(ExplainRefusal(SaveRequest::QueueAutosave, SaveMode::Guest, true).notice.empty());
-    CHECK(ExplainRefusal(SaveRequest::Save, SaveMode::Guest, true).notice == first.notice);
-    CHECK(ExplainRefusal(SaveRequest::QueueQuicksave, SaveMode::Guest, true).notice == first.notice);
-    const auto host = ExplainRefusal(SaveRequest::Save, SaveMode::Host, false);
-    CHECK_FALSE(host.notice.empty());
-    CHECK(host.notice != first.notice);
+    for (const auto mode : {SaveMode::Guest, SaveMode::Host})
+    {
+        const auto reason = DeniedSave(SaveRequest::Autosave, mode);
+        CHECK(reason == (mode == SaveMode::Guest ? SaveFailure::GuestSave : SaveFailure::NotReady));
+        const auto first = ExplainRefusal(SaveRequest::Autosave, reason, false);
+        CHECK_FALSE(first.clearFade);
+        CHECK_FALSE(first.notice.empty());
+        CHECK(ExplainRefusal(SaveRequest::Autosave, reason, true).notice.empty());
+        CHECK(ExplainRefusal(SaveRequest::QueueAutosave, reason, true).notice.empty());
+        CHECK(ExplainRefusal(SaveRequest::Save, reason, true).notice == first.notice);
+        CHECK(ExplainRefusal(SaveRequest::Quicksave, reason, true).notice == first.notice);
+    }
+    const auto queued = ExplainRefusal(SaveRequest::QueueAutosave, SaveFailure::GuestSave, false);
+    CHECK(queued.notice.starts_with("Only the host saves"));
+    CHECK(DeniedSave(SaveRequest::QueueQuicksave, SaveMode::Guest) == SaveFailure::GuestSave);
+    CHECK_FALSE(ExplainRefusal(SaveRequest::Console, SaveFailure::NotReady, true).notice.empty());
+}
+
+TEST_CASE("Refusals during a write explain the failure even after a quiet autosave", "[save][req:features/session:R3]")
+{
+    for (const auto reason :
+         {SaveFailure::Busy, SaveFailure::NativeFailed, SaveFailure::RecordFailed, SaveFailure::MissingRecord})
+    {
+        CHECK(ExplainRefusal(SaveRequest::Autosave, reason, true).notice.empty());
+        const auto journal = ExplainRefusal(SaveRequest::Save, reason, true);
+        CHECK_FALSE(journal.notice.empty());
+        CHECK_FALSE(journal.clearFade);
+    }
 }
 
 TEST_CASE("Only a refused direct load can leave the Journal's fade", "[load][req:features/session:R3]")
 {
-    const auto direct = ExplainRefusal(SaveRequest::Load, SaveMode::Guest, true);
+    const auto reason = DeniedSave(SaveRequest::Load, SaveMode::Guest);
+    CHECK(reason == SaveFailure::GuestLoad);
+    CHECK(DeniedSave(SaveRequest::QueuedLoad, SaveMode::Guest) == reason);
+    const auto direct = ExplainRefusal(SaveRequest::Load, reason, true);
     CHECK(direct.clearFade);
     CHECK(direct.notice.starts_with("Only the host loads"));
-    const auto queued = ExplainRefusal(SaveRequest::QueuedLoad, SaveMode::Guest, true);
+    const auto queued = ExplainRefusal(SaveRequest::QueuedLoad, reason, true);
     CHECK_FALSE(queued.clearFade);
     CHECK(queued.notice == direct.notice);
+}
+
+TEST_CASE("A required record needs a positive synchronous SKSE result as well as native success",
+          "[save][req:features/session:R3]")
+{
+    for (const bool required : {false, true})
+    {
+        CHECK(DecideSaveResult(false, required, {}) == SaveFailure::NativeFailed);
+        CHECK(DecideSaveResult(false, required, true) == SaveFailure::NativeFailed);
+        CHECK(DecideSaveResult(false, required, false) == SaveFailure::RecordFailed);
+        CHECK(DecideSaveResult(true, required, false) == SaveFailure::RecordFailed);
+        CHECK(DecideSaveResult(true, required, true) == SaveFailure::None);
+    }
+    CHECK(DecideSaveResult(true, true, {}) == SaveFailure::MissingRecord);
+    CHECK(DecideSaveResult(true, false, {}) == SaveFailure::None);
 }
 
 TEST_CASE("A guest stays protected through departure and answers as solo at Finished",

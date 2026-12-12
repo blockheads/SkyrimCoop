@@ -4,8 +4,10 @@
 #include <memory>
 #include <optional>
 #include <plugin/Play/CoSave.h>
+#include <plugin/Play/SaveGate.h>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -235,6 +237,91 @@ TEST_CASE_METHOD(Serialization, "No snapshot skips writing and a refused write r
     save(&skse);
     CHECK(written == false);
     CHECK(records.size() == 1);
+}
+
+TEST_CASE_METHOD(Serialization, "Journal sees SKSE failure or silence even when Skyrim returns success",
+                 "[join][serialization][save][req:features/session:R3]")
+{
+    callbacks.saving = &Runtime::PinnedRecords;
+    callbacks.written = &Runtime::RecordWritten;
+    REQUIRE(Attach(Query, kHandle, true, callbacks));
+    const auto party = std::make_shared<const std::string>("party");
+    const auto write = [&] {
+        save(&skse);
+        return true;
+    };
+    CHECK(Runtime::SaveWrite::Run(party, write) == SaveFailure::None);
+    REQUIRE(records.size() == 1);
+    CHECK(records.front().bytes == *party);
+    CHECK_FALSE(Runtime::PinnedRecords());
+
+    accept = false;
+    CHECK(Runtime::SaveWrite::Run(party, write) == SaveFailure::RecordFailed);
+    accept = true;
+    CHECK(Runtime::SaveWrite::Run(party, [&] {
+        save(&skse);
+        return false;
+    }) == SaveFailure::NativeFailed);
+
+    Runtime::RecordWritten(true); // No active call. A later save must get its own answer.
+    CHECK(Runtime::SaveWrite::Run(party, [] { return true; }) == SaveFailure::MissingRecord);
+    Detach();
+    callbacks.written = nullptr;
+    REQUIRE(Attach(Query, kHandle, false, callbacks));
+    CHECK(Runtime::SaveWrite::Run(party, write) == SaveFailure::MissingRecord);
+}
+
+TEST_CASE_METHOD(Serialization, "Solo saves may omit SKCP but a reported error still fails the save",
+                 "[join][serialization][save]")
+{
+    callbacks.written = &Runtime::RecordWritten;
+    REQUIRE(Attach(Query, kHandle, true, callbacks));
+    const auto write = [&] {
+        save(&skse);
+        return true;
+    };
+    CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::None);
+    CHECK(records.empty());
+    snapshot = std::make_shared<const std::string>("solo");
+    accept = false;
+    CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::RecordFailed);
+    CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::None);
+}
+
+TEST_CASE("Another writer cannot enter SKSE or replace the first save's records", "[join][serialization][save]")
+{
+    const auto party = std::make_shared<const std::string>("party");
+    const auto other = std::make_shared<const std::string>("other");
+    bool entered{};
+    const auto attempt = [&] {
+        return Runtime::SaveWrite::Run(other, [&] {
+            entered = true;
+            return true;
+        });
+    };
+    const auto result = Runtime::SaveWrite::Run(party, [&] {
+        CHECK(Runtime::SaveWrite::Active());
+        CHECK(attempt() == SaveFailure::Busy);
+        SaveFailure competing{};
+        std::thread worker([&] {
+            competing = attempt();
+            Runtime::RecordWritten(false); // A result on a different stack cannot affect this save.
+        });
+        worker.join();
+        CHECK(competing == SaveFailure::Busy);
+        CHECK_FALSE(entered);
+        CHECK(Runtime::PinnedRecords() == party);
+        Runtime::RecordWritten(true);
+        return true;
+    });
+    CHECK(result == SaveFailure::None);
+    CHECK_FALSE(Runtime::SaveWrite::Active());
+    CHECK_FALSE(Runtime::PinnedRecords());
+    CHECK(Runtime::SaveWrite::Run(other, [] {
+        Runtime::RecordWritten(false);
+        Runtime::RecordWritten(true);
+        return true;
+    }) == SaveFailure::RecordFailed);
 }
 
 TEST_CASE_METHOD(Serialization, "Missing, legacy and malformed records never reuse an earlier world",

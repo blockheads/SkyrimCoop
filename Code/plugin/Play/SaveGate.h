@@ -1,19 +1,83 @@
 #pragma once
+#include <NoCopyMove.h>
 #include <adapters/Saves/Scratch.h>
+#include <atomic>
 #include <join/SavePublication.h>
+#include <utility>
 
 namespace Coop::Runtime
 {
-// Call Begin before changing a world. A missing or unsettled host record blocks the write.
+// Call Begin before changing a world and before each host capture. Publish at most once, then drain.
 void WatchSaveRequests();
 void BeginSaves(SaveMode aMode, uint64_t aWorld);
 void PublishSaves(std::shared_ptr<const std::string> aRecords);
 [[nodiscard]] SavePublication::View Access();
 void DrainSaves();
-[[nodiscard]] std::shared_ptr<const std::string> PinnedRecords();
-void RecordWritten(bool aWritten);
+
+struct SaveRefusals
+{
+    uint64_t total{};
+    uint64_t autosaves{};
+};
+
+// Cumulative since plugin load, including quiet repeats. Safe to read from status.
+[[nodiscard]] SaveRefusals SaveRefusalCounts(SaveFailure aReason) noexcept;
 
 [[nodiscard]] std::optional<NativeSave> TakePrivate(Native::Scratch& aSlot,
                                                     std::shared_ptr<const std::string> aRecords);
 [[nodiscard]] bool LoadPrivate(Native::Scratch& aSlot, const NativeSave& aFiles);
+
+[[nodiscard]] std::shared_ptr<const std::string> PinnedRecords();
+void RecordWritten(bool aWritten);
+
+// SKSE has one output stream. Its writer runs on the saving stack inside 35727.
+class SaveWrite
+{
+  public:
+    template <class Save> [[nodiscard]] static SaveFailure Run(std::shared_ptr<const std::string> aRecords, Save aSave)
+    {
+        if (s_writing.test_and_set())
+            return SaveFailure::Busy;
+        SaveWrite call(std::move(aRecords));
+        const bool saved = aSave();
+        return DecideSaveResult(saved, call.m_records != nullptr, call.m_written);
+    }
+
+    [[nodiscard]] static bool Active() noexcept
+    {
+        return s_current != nullptr;
+    }
+
+  private:
+    explicit SaveWrite(std::shared_ptr<const std::string> aRecords) noexcept
+        : m_records(std::move(aRecords))
+    {
+        s_current = this;
+    }
+    NO_COPY_MOVE(SaveWrite);
+    ~SaveWrite()
+    {
+        s_current = nullptr;
+        s_writing.clear();
+    }
+
+    friend std::shared_ptr<const std::string> PinnedRecords();
+    friend void RecordWritten(bool);
+
+    inline static std::atomic_flag s_writing{};
+    inline static thread_local SaveWrite* s_current{};
+    std::shared_ptr<const std::string> m_records;
+    std::optional<bool> m_written;
+};
+
+inline std::shared_ptr<const std::string> PinnedRecords()
+{
+    return SaveWrite::Active() ? SaveWrite::s_current->m_records : nullptr;
+}
+
+inline void RecordWritten(bool aWritten)
+{
+    if (auto* call = SaveWrite::s_current)
+        call->m_written = call->m_written.value_or(true) && aWritten;
+}
 } // namespace Coop::Runtime

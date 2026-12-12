@@ -4,6 +4,7 @@
 #include <Utils.h>
 #include <adapters/Saves/Exit.h>
 #include <adapters/Saves/SaveList.h>
+#include <array>
 #include <core/Posted.h>
 #include <spdlog/spdlog.h>
 
@@ -15,11 +16,20 @@ struct Refusal
 {
     SaveRequest request;
     uint64_t world;
+    SaveMode mode;
+    SaveFailure reason;
 };
+
+struct Counts
+{
+    std::atomic<uint64_t> autosaves{};
+    std::atomic<uint64_t> other{};
+};
+
 struct PrivateCall
 {
     Native::Scratch& slot;
-    Hooks::SaveRecords records;
+    std::shared_ptr<const std::string> records;
     bool written{};
 };
 
@@ -27,6 +37,7 @@ thread_local PrivateCall* s_private{};
 SavePublication s_access;
 Posted<Hooks::DeferredSave> s_deferred;
 Posted<Refusal> s_denied;
+std::array<Counts, static_cast<size_t>(SaveFailure::Count)> s_counts{};
 bool s_toldAutosave{};
 
 SaveRequest Request(Hooks::SaveCall aCall)
@@ -54,43 +65,74 @@ SaveRequest Request(Hooks::SaveCall aCall)
     return SaveRequest::Save;
 }
 
-Hooks::SavePermission Permission(Hooks::SaveCall aCall, const char* apName, std::optional<uint64_t> aWorld)
+bool Refuse(SaveRequest aRequest, const SaveAccess& aAccess, SaveFailure aReason)
 {
-    using Result = Hooks::SavePermission;
-    if (s_private && apName && s_private->slot.BaseName() == apName)
-    {
-        if (aCall == Hooks::SaveCall::Load && !s_private->records)
-            return {Result::Forward};
-        if (aCall == Hooks::SaveCall::Manual && s_private->records)
-            return {Result::Write, 0, s_private->records};
-    }
+    auto& counts = s_counts[static_cast<size_t>(aReason)];
+    auto& count = IsAutosave(aRequest) ? counts.autosaves : counts.other;
+    count.fetch_add(1, std::memory_order_relaxed);
+    s_denied.Post({aRequest, aAccess.world, aAccess.mode, aReason});
+    return false;
+}
+
+bool Forward(Hooks::SaveCall aCall, const char* apName)
+{
+    if (aCall == Hooks::SaveCall::Load && s_private && !s_private->records && apName &&
+        s_private->slot.BaseName() == apName)
+        return true;
+
     const auto view = s_access.Read();
-    switch (DecideSaveRequest(Request(aCall), *view, aWorld))
+    const auto request = Request(aCall);
+    if (DecideSaveRequest(request, *view) == SaveAction::Forward)
+        return true;
+    return Refuse(request, *view, DeniedSave(request, view->mode));
+}
+
+bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::optional<uint64_t> aDeferredWorld)
+{
+    const auto view = s_access.Read();
+    const auto request = Request(aCall);
+    const auto* name = aSave.FileName();
+    const bool transfer = aCall == Hooks::SaveCall::Manual && s_private && s_private->records && name &&
+                          s_private->slot.BaseName() == name;
+    const auto action = transfer ? SaveAction::Write : DecideSaveRequest(request, *view, aDeferredWorld);
+    if (action == SaveAction::Cancel)
+        return false;
+    if (SaveWrite::Active())
+        return Refuse(request, *view, SaveFailure::Busy);
+    if (action == SaveAction::Refuse)
+        return Refuse(request, *view, DeniedSave(request, view->mode));
+    if (action == SaveAction::Defer)
     {
-    case SaveAction::Write:
-        return {Result::Write, view->world, view->records};
-    case SaveAction::Refuse:
-        return {Result::Refuse, view->world};
-    case SaveAction::Forward:
-        return {Result::Forward};
-    case SaveAction::Defer:
-        return {Result::Defer, view->world};
-    case SaveAction::Cancel:
-        return {Result::Cancel};
+        if (!name)
+            return Refuse(request, *view, SaveFailure::NativeFailed);
+        s_deferred.Post({view->world, aSave.outputStats, name});
+        return true;
     }
-    return {Result::Cancel};
+
+    const auto& records = transfer ? s_private->records : view->records;
+    const auto reason = SaveWrite::Run(records, [&] { return aSave.Run(); });
+    if (reason != SaveFailure::None)
+        return Refuse(request, *view, reason);
+    if (transfer)
+        s_private->written = true;
+    return true;
 }
 } // namespace
+
+SaveRefusals SaveRefusalCounts(SaveFailure aReason) noexcept
+{
+    const auto index = static_cast<size_t>(aReason);
+    if (index >= s_counts.size())
+        return {};
+    const auto& counts = s_counts[index];
+    const auto autosaves = counts.autosaves.load(std::memory_order_relaxed);
+    return {autosaves + counts.other.load(std::memory_order_relaxed), autosaves};
+}
 
 void WatchSaveRequests()
 {
     Native::SetSaveRowSource([]() noexcept { return s_access.Read()->mode == SaveMode::Guest; });
-    Hooks::SetSaveRequestCallbacks(
-        {Permission, [](Hooks::SaveCall aCall, uint64_t aWorld) { s_denied.Post({Request(aCall), aWorld}); },
-         [](Hooks::DeferredSave aSave) {
-             s_deferred.Post(std::move(aSave));
-             return true;
-         }});
+    Hooks::SetSaveRequestCallbacks({&Save, &Forward});
 }
 
 SavePublication::View Access()
@@ -101,70 +143,46 @@ SavePublication::View Access()
 void BeginSaves(SaveMode aMode, uint64_t aWorld)
 {
     const auto previous = Access();
-    if (previous->mode != aMode)
+    const bool changed = previous->mode != aMode || previous->world != aWorld;
+    if (changed)
         s_toldAutosave = false;
-    if (previous->world != aWorld || previous->mode != aMode || previous->records)
+    if (changed || previous->records)
         s_access.Begin(aMode, aWorld);
 }
 
 void PublishSaves(std::shared_ptr<const std::string> aRecords)
 {
+    // The serial owner calls BeginSaves before each host capture. Only the first publication can win.
     const auto frame = Access();
-    if (frame->records != aRecords && aRecords)
-        static_cast<void>(s_access.Publish(frame, std::move(aRecords)));
+    if (aRecords && !s_access.Publish(frame, std::move(aRecords)))
+        spdlog::warn("Rejected a party record outside an open host save boundary");
 }
 
 void DrainSaves()
 {
-    const auto view = Access();
     for (const auto& save : s_deferred.Drain())
-    {
-        using enum Hooks::DeferredSaveResult;
-        switch (Hooks::RunDeferredSave(save))
-        {
-        case Refused:
-            s_denied.Post({SaveRequest::Console, save.world});
-            break;
-        case Failed:
-            Utils::ShowHudMessage("Skyrim couldn't write the save. Try again.");
-            break;
-        case Saved:
-        case Cancelled:
-            break;
-        }
-    }
+        Hooks::RunDeferredSave(save);
+
+    const auto view = Access();
     for (const auto& refusal : s_denied.Drain())
     {
-        if (refusal.world != view->world)
+        if (refusal.world != view->world || refusal.mode != view->mode)
             continue;
-        const auto answer = ExplainRefusal(refusal.request, view->mode, s_toldAutosave);
+        const auto answer = ExplainRefusal(refusal.request, refusal.reason, s_toldAutosave);
         if (answer.clearFade)
             Native::ClearRefusedLoad();
         if (answer.notice.empty())
             continue;
-        if (refusal.request == SaveRequest::Autosave || refusal.request == SaveRequest::QueueAutosave)
+        if (IsAutosave(refusal.request))
             s_toldAutosave = true;
         Utils::ShowHudMessage(std::string(answer.notice));
         spdlog::info("Save or load declined: {}", answer.notice);
     }
 }
 
-std::shared_ptr<const std::string> PinnedRecords()
-{
-    return Hooks::SavingRecords();
-}
-
-void RecordWritten(bool aWritten)
-{
-    if (s_private && s_private->records && Hooks::SavingRecords() == s_private->records)
-        s_private->written = aWritten;
-    else if (!aWritten)
-        spdlog::error("SKSE could not write the ordinary party record");
-}
-
 std::optional<NativeSave> TakePrivate(Native::Scratch& aSlot, std::shared_ptr<const std::string> aRecords)
 {
-    if (s_private || !aRecords)
+    if (s_private || !aRecords || aRecords->empty())
         return {};
     PrivateCall call{aSlot, std::move(aRecords)};
     const ScopedSet active(s_private, &call);

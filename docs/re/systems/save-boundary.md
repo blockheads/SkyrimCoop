@@ -16,7 +16,10 @@ Addresses are RVAs. No new live measurements.
 - Console 22940 passes a stack name, device 2 and computed output flags at 0x3751e4. The return site
   0x3751e9 (22940 + 0xc9) overwrites AL with 1. Main 36564 calls 442673 at 0x659311, after job signals
   at 0x6590b1 and before the 35409 wait at 0x65932f. Defer only this caller on the host. The hook
-  observer jumps to the detour, preserving the return address. An unrecognized caller stays synchronous.
+  observer jumps to the detour, preserving the return address. The hook resolves
+  [ConsoleSaveReturn](../../../Code/engine/RuntimeVersion.h) once at installation and warns once if
+  unavailable. An unrecognized caller stays synchronous even while jobs run. A Journal or mod call
+  in that interval can still use the result to decide whether to delete an old save.
 - Waiting and sleeping can call 35732, which updates the sky and tail-calls 35727 with device 3.
   The native queue is another route. Main 36564 processes it at 0x65890a before the job signals.
   Travel 13363 also calls 35772 at 0x1a693a. An entry to 35727 alone does not identify a serial update.
@@ -53,7 +56,12 @@ and calls 35599. Global data 1001 goes through 35638 (0x61b8fa), 54017 and 54041
 `Hooks_Papyrus.cpp` patches 0x9e4af0 in 54041. Its handler calls `Serialization::HandleSaveGlobalData`,
 which directly invokes the registered writers. A successful path therefore reads the co-save records
 on the saving stack. SKSE uses a single current file. The per-call record pin covers that stack.
-A second co-op write cannot enter the stream while the first is running.
+[SaveWrite](../../../Code/plugin/Play/SaveGate.h) refuses a nested or competing save without waiting.
+
+**Return policy.** A native failure or a negative SKSE `WriteRecord` result returns false to the caller.
+For a pinned host or transfer record, silence also returns false. An unpinned solo save can legitimately
+omit SKCP. A failed or missing callback cannot reuse a previous call's result. Returning false stops
+35533's conditional deletion. It cannot undo bytes already written or guarantee atomic replacement.
 
 Device-specific write selection starts later at 0x622b11. Devices 3, 4 and 5 submit to 35791 at
 0x622d97. The later 35794 compresses at 0x62a416 and calls the file writer at 0x62a442.
@@ -62,30 +70,22 @@ A successful return from 35727 alone cannot prove either a successful SKSE recor
 
 ## Integration contract
 
-- Keep one [SavePublication](../../../Code/sync/join/SavePublication.h) with the plugin's storage.
-  The serial owner calls `Begin(mode, lifetime)` on role and world changes and before each host capture.
-  Use a fresh lifetime on every replacement, including a new session with the same world number.
-  Begin closes the previous snapshot. A late `Publish(boundary, bytes)` cannot overwrite a newer one.
-- Invalidate before mutations that could make the view stale. At the end of the between-frame work
-  publish the host's current records before draining console saves and returning to 36564.
-  The serial connection belongs beside [Game::CaptureSave](../../../Code/sync/game/Save.cpp), where
-  the private `Host::Snapshot` is accessible. Check the host is playing, the world is active, inventory
-  is accounted for and native changes are settled. Skip publication if the native game is busy or the
-  VM frozen. Use `host.Snapshot({World(), HostOutput(m_live->session).NewAction()})` and publish
-  `WriteRecords(records)` only for a `ValidSave`. Calling `Game::Save()` would start another transfer.
-  Never fall back to records from the last load on the host.
-- Install `SetSaveRequestCallbacks` once. `permission` pins one `Read()` and calls
-  [DecideSaveRequest](../../../Code/sync/join/rules/SaveRequests.cpp) with the optional replay lifetime.
-  Map Manual to Save and the remaining call and action values by name using explicit switches.
-  Return the pinned lifetime and records. The other callbacks post owned values with that lifetime.
-  Drain once between frames. Use `RunDeferredSave` for the console. Drop Cancelled silently, and
-  report Refused or Failed only to the same host. For current refusals run `ExplainRefusal` serially,
-  remember the first guest autosave notice per session and call `Native::ClearRefusedLoad` for clearFade.
-- Match Scratch only inside the thread-local transfer scope, by operation and exact borrowed slot name.
-  Return Write with that transfer's own bytes for Take and Forward for Load. The SKSE saving callback
-  reads `Hooks::SavingRecords()`. Keep the solo path for an unpinned call. In the written callback
-  count only the transfer's own pin toward `s_written`. The transfer no longer needs to swap the
-  ordinary snapshot. No lobby access from a worker, detour or SKSE callback.
+- Install `WatchSaveRequests()` once before enabling the intercepts. On role or world changes and
+  before each host capture, call `BeginSaves(mode, lifetime)`. Use a fresh lifetime for each replacement,
+  including a new session in the same world. Close the previous view before mutations. Once the game
+  is safe between frames, use `PublishSaves(game.SavingRecords())` for the host. A missing snapshot
+  keeps writes closed. Each [boundary](../../../Code/sync/join/SavePublication.h) admits one publication,
+  even when [Game::SavingRecords](../../../Code/sync/game/Save.cpp) reuses its cached bytes.
+- `DrainSaves()` follows publication. A deferred console call owns the stack name and output flags. Replay
+  uses the same [save gate](../../../Code/plugin/Play/SaveGate.cpp) and checks the host lifetime again.
+  A stale replay is dropped silently. A current refusal posts its reason for the serial update. Only
+  a refused direct guest load clears the fade. Each role sees the first autosave refusal per lifetime.
+  `SaveRefusalCounts(reason)` reports cumulative totals and the autosave subset since plugin load,
+  including quiet repeats. A cancelled replay counts as neither.
+- Match Scratch inside its thread-local scope by operation and exact slot name. Pin the transfer's own
+  bytes for Take and forward its Load. The SKSE saving callback reads `PinnedRecords()` and the written
+  callback calls `RecordWritten(result)` on that stack. Leave the solo fallback for an unpinned save.
+  No lobby access from a worker, detour or SKSE callback.
 - 55490 queues a fade and 55646 sets Main +0x11. The [previous measurement](save-game.md#back-to-the-main-menu-2026-11-18)
   was about two seconds. Five seconds and one retry are policy choices. Count successful submissions,
   time each from a monotonic clock and skip retries during loading. Report Stalled once and continue
@@ -93,6 +93,7 @@ A successful return from 35727 alone cannot prove either a successful SKSE recor
   The save row source should read `publication.Read()->mode == SaveMode::Guest` from the same instance.
 
 **Still to check live.** Confirm fresh records in manual, overwrite, quick and automatic saves, measure
-the cost of per-frame publication, check console attribution with other detours and check that a guest sees
+the cost of per-frame publication, check console attribution with other detours, and verify that 35533
+keeps the previous file on a failed or missing party record. Check that a guest sees
 a refusal with the Journal open. A HUD line may be covered. A second fade after a delayed first one also
 needs a live check.
