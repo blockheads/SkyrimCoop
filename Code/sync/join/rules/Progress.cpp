@@ -46,13 +46,14 @@ bool ValidPractice(const SkillUpdates& aSkills)
 }
 
 ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting, ProgressFile aFile,
-                          ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aLastSkillRead)
+                          ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aLastSkillRead,
+                          bool aRenamed)
 {
     // Sneak can award XP every frame. Keep the last use pending even if practice stops before the next read.
     constexpr uint64_t practiceMs = 5000;
     const bool practice = aRevision.skillUses != aHandled.skillUses &&
                           (!aLastSkillRead || aNow < *aLastSkillRead || aNow - *aLastSkillRead >= practiceMs);
-    if (aRevision.events != aHandled.events || aBoundary != ProgressBoundary::Playing)
+    if (aRenamed || aRevision.events != aHandled.events || aBoundary != ProgressBoundary::Playing)
         return aHosting ? ProgressWork::ReadHost : ProgressWork::ReadGuest;
     if (!aHosting && aFile == ProgressFile::New)
         return ProgressWork::ReadGuest;

@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <span>
+#include <string_view>
 
 struct NotifyMessage;
 namespace Coop
@@ -19,6 +20,11 @@ class Copies
 {
   public:
     Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort);
+    // Between frames, before the host has echoed this game's own report.
+    [[nodiscard]] std::string_view SampledName() const
+    {
+        return m_report && m_report->body == m_view.local ? std::string_view(m_report->looks.name) : std::string_view{};
+    }
     void Report(const ActorReport& aReport);
     void RetireNpc(ActorLife aBody, const NpcDeparture& aDeparture = {});
 

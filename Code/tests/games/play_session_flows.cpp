@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <fake/ActorGames.h>
 #include <fake/TransportGames.h>
 #include <tools/rules/Difficulty.h>
 
@@ -1005,4 +1006,197 @@ TEST_CASE_METHOD(TransportGames, "Two visitors follow host difficulty and the re
     guest.Close();
     Until([&] { return guest.Closed(); });
     CHECK(FollowDifficulty({}, {}, again.previous).apply == 1);
+}
+
+namespace
+{
+struct NamedParty : TransportGames
+{
+    static void Name(TransportPlayer& aOwner, const std::string& aName)
+    {
+        if (!aOwner.copies.player)
+            aOwner.copies.player = Dressed({});
+        aOwner.copies.player->looks.name = aName;
+        // FakeSave and FakeCopies read the same player base in Skyrim.
+        if (aOwner.files.sheet)
+            aOwner.files.sheet->name = aName;
+    }
+
+    bool Named()
+    {
+        for (auto& viewer : players)
+        {
+            if (!viewer.net.InParty())
+                return false;
+            const auto list = viewer.net.Playing()->Tools().Roster();
+            if (list.size() + 1 != players.size())
+                return false;
+            for (auto& owner : players)
+            {
+                if (&viewer == &owner)
+                    continue;
+                if (!owner.net.InParty())
+                    return false;
+                const auto view = owner.net.Playing()->Actors().Status();
+                if (!view)
+                    return false;
+                const auto member = std::ranges::find(list, view->here, &PartyRow::player);
+                const auto found = viewer.copies.actors.find(view->local.actor);
+                const auto& name = owner.copies.player->looks.name;
+                if (member == list.end() || member->name != name || found == viewer.copies.actors.end() ||
+                    found->second.key.body != view->local || found->second.looks.name != name)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    void StartPair()
+    {
+        Name(local, "Ana");
+        Name(visitor, "Ben");
+        Connect();
+        Until([&] { return Named(); });
+        REQUIRE(visitor.files.sheet);
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(NamedParty, "Three player lists and copies distinguish equal names and preserve UTF-8 at join",
+                 "[names][shared][transport][req:features/tools:R3][req:features/actors:E3]")
+{
+    auto& other = Add(install);
+    Name(local, "Prisoner");
+    Name(visitor, "Prisoner");
+    Name(other, "Björn");
+    Host();
+    Dial(visitor);
+    Dial(other);
+    Choose(visitor);
+    Choose(other);
+    Until([&] { return Named(); });
+    CHECK(host.Playing()->Tools().Roster().size() == 2);
+    CHECK(guest.Playing()->Tools().Name(PlayerId{1}) == "Prisoner");
+    CHECK(other.net.Playing()->Tools().Roster().size() == 2);
+    for (auto* owner : {&visitor, &local})
+    {
+        owner->copies.raceMenu = true;
+        Name(*owner, owner == &visitor ? "Rinara" : "Ana");
+        now += 110;
+        Step();
+        CHECK_FALSE(Named());
+        owner->copies.raceMenu = false;
+        ++owner->native.revision;
+        Until([&] { return Named(); });
+    }
+}
+
+TEST_CASE_METHOD(NamedParty, "Two successive guest renames reach the next save and the player's own file",
+                 "[names][shared][records][transport][req:features/tools:R3][req:features/session:R2]")
+{
+    StartPair();
+    const bool menu = GENERATE(false, true);
+    const auto id = visitor.native.Current().id;
+    for (const auto* name : {"Rinara", "Rinara Again"})
+    {
+        const auto before = visitor.native.progressReads;
+        visitor.copies.raceMenu = menu;
+        Name(visitor, name);
+        if (menu)
+        {
+            now += 110;
+            Step();
+            CHECK_FALSE(Named());
+            visitor.copies.raceMenu = false;
+            ++visitor.native.revision;
+        }
+        // Form.SetName in the other path raises no event. Allow the 100 ms actor read.
+        now += 110;
+        const auto start = now;
+        const auto player = guest.Playing()->Items().Status()->player;
+        Until([&] {
+            const auto current = host.Playing()->PlayingCharacter(player);
+            return Named() && current && current->sheet && current->sheet->name == name &&
+                   ManualSave(local) == SaveAction::Write;
+        });
+        const auto saved = local.native.archive.Open();
+        REQUIRE(saved);
+        const auto row = std::ranges::find(saved->characters, id, &Character::id);
+        REQUIRE(row != saved->characters.end());
+        REQUIRE(row->sheet);
+        CHECK(row->sheet->name == name);
+        REQUIRE(visitor.native.stored);
+        REQUIRE(visitor.native.stored->sheet);
+        CHECK(visitor.native.stored->sheet->name == name);
+        CHECK(now - start < 60);
+        now += 110;
+        Step();
+        CHECK(visitor.native.progressReads == before + 1);
+    }
+}
+
+TEST_CASE_METHOD(NamedParty, "The host's race menu rename survives a guest leaving and rejoining",
+                 "[names][shared][transport][req:features/tools:R3][req:general/arriving-later:R1]")
+{
+    StartPair();
+    local.copies.raceMenu = true;
+    Name(local, "Rinara");
+    now += 110;
+    Step();
+    CHECK(guest.Playing()->Tools().Name(PlayerId{1}) == "Ana");
+    local.copies.raceMenu = false;
+    ++local.native.revision;
+    Until([&] { return Named(); });
+    visitor.play.Leave();
+    visitor.native.frame.mainMenu = true;
+    Until([&] { return visitor.play.Idle() && !host.HasGuests(); });
+    visitor.native.frame.mainMenu = false;
+    std::erase_if(accounts, [&](const auto& row) { return row.second == visitor.account; });
+    Dial(visitor);
+    Until([&] { return guest.Offer().has_value(); });
+    const auto& offer = *guest.Offer();
+    REQUIRE(offer.records.size() == 1);
+    REQUIRE(guest.Choose({offer.world, offer.records.front()}));
+    visitor.play.Selected();
+    Until([&] { return Named(); });
+    CHECK(guest.Playing()->Tools().Name(PlayerId{1}) == "Rinara");
+    CHECK(visitor.files.loads == 2);
+}
+
+TEST_CASE_METHOD(NamedParty, "Loading a different host character replaces both the party label and the copy",
+                 "[names][transport][req:features/session:R3][req:general/arriving-later:R1]")
+{
+    StartPair();
+    Prepare(local);
+    Step();
+    REQUIRE(host.Held());
+    Name(local, "Loaded");
+    local.native.nextWorld = WorldId{42};
+    local.native.archive.Replace({});
+    Loaded(local);
+    Until([&] { return guest.InParty() && guest.Playing()->World() == WorldId{42} && Named(); });
+    CHECK(guest.Playing()->Tools().Name(PlayerId{1}) == "Loaded");
+    CHECK(visitor.files.loads == 2);
+}
+
+TEST_CASE_METHOD(NamedParty, "A silent rename waits out an inventory reader without losing the checkpoint",
+                 "[names][records][transport][req:features/session:R2]")
+{
+    StartPair();
+    visitor.items.reader = true;
+    Name(visitor, "Rinara");
+    now += 110;
+    Step();
+    const auto reads = visitor.native.progressReads;
+    REQUIRE(visitor.native.stored);
+    REQUIRE(visitor.native.stored->sheet);
+    CHECK(visitor.native.stored->sheet->name == "Ben");
+    visitor.items.reader = false;
+    Step();
+    CHECK(visitor.native.progressReads == reads);
+    now += 250;
+    Step();
+    CHECK(visitor.native.progressReads == reads + 1);
+    REQUIRE(visitor.native.stored);
+    CHECK(visitor.native.stored->sheet->name == "Rinara");
 }

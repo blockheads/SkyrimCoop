@@ -56,7 +56,8 @@ struct ProgressPlan
 // A new guest needs a first local copy even if installation reproduced the selected character exactly.
 [[nodiscard]] ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting,
                                         ProgressFile aFile, ProgressBoundary aBoundary = ProgressBoundary::Playing,
-                                        uint64_t aNow = 0, std::optional<uint64_t> aLastSkillRead = {});
+                                        uint64_t aNow = 0, std::optional<uint64_t> aLastSkillRead = {},
+                                        bool aRenamed = false);
 // A guest's last file can include newer personal state than its last reported sheet.
 // No plan means a failed read. Do not consume the revision.
 [[nodiscard]] std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,

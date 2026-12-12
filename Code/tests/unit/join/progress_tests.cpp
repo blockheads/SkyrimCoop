@@ -30,6 +30,10 @@ TEST_CASE("A guest checkpoints the installed character once, even without a shee
     CHECK(plan->store);
     CHECK_FALSE(plan->report);
     CHECK(NextProgress({7}, {7}, false, ProgressFile::Saved) == ProgressWork::Idle);
+    CHECK(NextProgress({7}, {7}, false, ProgressFile::Saved, ProgressBoundary::Playing, 50, {}, true) ==
+          ProgressWork::ReadGuest);
+    CHECK(NextProgress({7}, {7, 1}, true, ProgressFile::New, ProgressBoundary::Playing, 50, {}, true) ==
+          ProgressWork::ReadHost);
 }
 
 TEST_CASE("A burst needs one read and events during that read stay pending",

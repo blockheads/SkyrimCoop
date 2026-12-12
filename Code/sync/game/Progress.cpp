@@ -10,7 +10,10 @@ void Progress::Start(WorldId aWorld, Character aSelected, ProgressStamp aRevisio
     m_world = aWorld;
     m_handled = aRevision;
     if (aSelected.sheet)
+    {
+        m_sampledName = aSelected.sheet->name;
         m_practice = ExperienceOf(*aSelected.sheet);
+    }
     m_last = std::move(aSelected);
 }
 
@@ -21,7 +24,10 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     if (!m_last || !m_last->sheet || aGame.World() != m_world)
         return Unavailable;
     const auto revision = aPort.ProgressRevision();
-    const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead);
+    // Form.SetName need not mark the player base or close a menu. Reuse the copy sampler.
+    const auto name = aGame.Actors().SampledName();
+    const bool renamed = !name.empty() && name != m_sampledName;
+    const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, renamed);
     switch (work)
     {
     case ProgressWork::Idle:
@@ -67,6 +73,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
         m_lastSkillRead = aNow;
         return Ready;
     }
+    // Keep the observation across a potentially reentrant native read. Consume it only on success.
+    const std::string capturedName(name);
     auto seen = aPort.ReadProgress(*m_last, actors->local, aHosting);
     const auto& reported = m_reported ? *m_reported : *m_last->sheet;
     const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary) : std::nullopt;
@@ -79,6 +87,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     }
 
     m_unavailable.reset();
+    if (!capturedName.empty())
+        m_sampledName = capturedName;
     if (revision.skillUses != m_handled.skillUses)
         m_lastSkillRead = aNow;
     m_handled = revision;
