@@ -107,9 +107,10 @@ void Justice::Steal(const Theft& aDeed)
         if (target->GetHandle().handle.iBits != aDeed.container->handle || !same)
             return;
         const auto total = StealValue(target, aDeed.stack);
-        auto* owner = target->GetOwner();
-        if (!owner && aDeed.stack.item.owner < ItemId{0xff000000})
-            owner = TESForm::GetById(static_cast<uint32_t>(aDeed.stack.item.owner));
+        // ContainerAlarm already fell back to the container for an unowned list.
+        // Its explicit owner takes precedence over the holder's.
+        const auto id = aDeed.stack.item.owner;
+        auto* owner = id < ItemId{0xff000000} ? TESForm::GetById(static_cast<uint32_t>(id)) : nullptr;
         if (total && owner)
             steal(player, target, nullptr, 0, total, owner, true);
         return;

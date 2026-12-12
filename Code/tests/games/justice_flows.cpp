@@ -711,3 +711,55 @@ TEST_CASE_METHOD(CrimeGames, "A returning thief gets the current holds and only 
     CHECK(back.law.state == PartyCrime{});
     CHECK(other.law.state == PartyCrime{});
 }
+
+TEST_CASE_METHOD(CrimeGames, "Only the host keeps sight of both guest copies between independent thefts and a fine",
+                 "[crime][world][witness][req:features/crime:R1][req:features/crime:E1][req:party/the-partys:R6]")
+{
+    Join();
+    home.holders.objects[strongbox.form].items[goldStack] = 74;
+    guest.game.Holders().Use({strongbox});
+    Frame(20);
+    REQUIRE(home.law.sightings.size() == 2);
+    CHECK(home.law.sightings.at(second.actor) >= 3);
+    CHECK(home.law.sightings.at(third.actor) >= 3);
+    CHECK(guest.law.sightings.empty());
+    CHECK(other.law.sightings.empty());
+
+    const auto steal = [&](int32_t level, size_t attempt) {
+        home.law.detection[second.actor] = level;
+        guest.game.Holders().Use({strongbox, HolderMove{HolderActions::Steal, {goldStack, 37}}});
+        Frame();
+        REQUIRE(home.law.thefts.size() == attempt);
+        const auto& deed = home.law.thefts.back();
+        CHECK(deed.player == second);
+        CHECK(deed.object == SubjectId{strongbox.form});
+        CHECK(deed.stack.item.owner == shopOwner);
+        CHECK(deed.stack.count == 37);
+        home.law.Respond();
+        Frame();
+    };
+    steal(-18, 1);
+    CHECK(home.law.state == PartyCrime{});
+    CHECK(guest.law.state == PartyCrime{});
+    home.law.reset.clear();
+    steal(34, 2);
+    CHECK(home.law.reset == std::set{second.actor, third.actor});
+    CHECK(bags.CountStack(ben, goldStack) == 74);
+    REQUIRE(home.law.state == PartyCrime{{{holdFaction, 0, 19}}});
+    CHECK(guest.law.state == home.law.state);
+    CHECK(other.law.state == home.law.state);
+
+    home.menu.onSay = [&](const LineCause&) {
+        REQUIRE(home.law.lines == std::vector<BountyLine>{{holdFaction, 19}});
+        home.law.input->Paid({19, {guard}});
+        home.law.Write({});
+    };
+    Arrest();
+    guest.Pick();
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(guest.items.CountStack(goldStack) == 55);
+    CHECK(other.law.state == PartyCrime{});
+    CHECK(guest.law.lines == home.law.lines);
+    CHECK(home.law.thefts.size() == 2);
+}

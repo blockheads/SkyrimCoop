@@ -10,7 +10,7 @@ struct CrimePort
     virtual ~CrimePort() = default;
     virtual void Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView& aView) = 0;
     virtual void Clear(const CrimeCallbacks& aInput) = 0;
-    virtual void Maintain(bool aChanged) = 0;
+    virtual void Maintain(ActorLife aCopy, bool aChanged, bool aDetect) = 0;
     [[nodiscard]] virtual PartyCrime Read() const = 0;
     virtual void Apply(const PartyCrime& aPrevious, const PartyCrime& aCurrent) = 0;
     virtual void Show(BountyLine aLine) = 0;

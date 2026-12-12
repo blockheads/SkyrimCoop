@@ -96,7 +96,9 @@ void Crime::BetweenFrames(GameLoop, const CopyView& aView, HostCrime* apHost, ui
     if (changed || aNow >= m_nextSight)
     {
         m_nextSight = aNow + 200;
-        m_port->Maintain(changed);
+        for (const auto& [id, actor] : aView.actors)
+            if (actor.record.player && actor.record.owner != aView.here && actor.binding)
+                m_port->Maintain(actor.record.actor.body, changed, apHost != nullptr);
     }
 }
 

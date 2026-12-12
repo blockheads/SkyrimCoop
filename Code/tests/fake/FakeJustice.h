@@ -58,8 +58,14 @@ struct FakeJustice final : CrimePort
         if (input.get() == &aInput)
             input.reset();
     }
-    void Maintain(bool) override
+    std::map<SubjectId, unsigned> sightings;
+    std::set<SubjectId> reset;
+    void Maintain(ActorLife aCopy, bool aChanged, bool aDetect) override
     {
+        if (aDetect)
+            ++sightings[aCopy.actor];
+        if (aChanged)
+            reset.insert(aCopy.actor);
     }
     mutable int reads{};
     void Write(PartyCrime aState)

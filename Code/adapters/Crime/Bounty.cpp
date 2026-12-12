@@ -188,36 +188,31 @@ void Justice::Show(BountyLine aLine)
         Utils::ShowHudMessage(std::format("{} {} {}", aLine.gold, reinterpret_cast<const char*>(setting->data), name));
 }
 
-void Justice::Maintain(bool aChanged)
+void Justice::Maintain(ActorLife aCopy, bool aChanged, bool aDetect)
 {
     const auto world = m_world.load();
     const auto actors = m_combat.Actors();
     auto* player = PlayerCharacter::Get();
     if (!player || !world || !actors || !m_canAct())
         return;
+    const auto ref = actors->Resolve(aCopy);
+    auto* actor = ref.Get();
+    if (!actor || !Copy(actor))
+        return;
     ENGINE_FUNCTION(reset, 37668);
-    for (const auto& [id, row] : actors->actors)
+    const bool attack = ((actor->flags2 ^ player->flags2) & SkyrimRuntime::AttackOnSight) != 0;
+    if (attack)
+        actor->flags2 =
+            (actor->flags2 & ~SkyrimRuntime::AttackOnSight) | (player->flags2 & SkyrimRuntime::AttackOnSight);
+    if (attack || aChanged)
+        reset(actor, true);
+    if (aDetect && actor->currentProcess)
     {
-        if (row.side != CombatSide::OtherPlayer)
-            continue;
-        const auto ref = actors->Resolve(row.life);
-        auto* actor = ref.Get();
-        if (!actor)
-            continue;
-        const bool attack = ((actor->flags2 ^ player->flags2) & SkyrimRuntime::AttackOnSight) != 0;
-        if (attack)
-            actor->flags2 =
-                (actor->flags2 & ~SkyrimRuntime::AttackOnSight) | (player->flags2 & SkyrimRuntime::AttackOnSight);
-        if (attack || aChanged)
-            reset(actor, true);
-        if (world->host && actor->currentProcess)
+        UpdateGuestTrespass(actor);
+        if (auto* lists = ProcessLists::Get())
         {
-            UpdateGuestTrespass(actor);
-            if (auto* lists = ProcessLists::Get())
-            {
-                uint32_t seen{};
-                lists->RequestHighestDetectionLevelAgainstActor(actor, seen);
-            }
+            uint32_t seen{};
+            lists->RequestHighestDetectionLevelAgainstActor(actor, seen);
         }
     }
 }

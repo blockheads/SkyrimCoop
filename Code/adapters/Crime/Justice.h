@@ -23,7 +23,7 @@ class Justice final : public CrimePort, private BSTEventSink<CrimeGoldEvent>
     void Detach();
     void Changed() const;
     bool Enemy(TESFaction* apFaction, Engine::SignatureOf<24504>* apReal) const;
-    void Maintain(bool aChanged) override;
+    void Maintain(ActorLife aCopy, bool aChanged, bool aDetect) override;
     PartyCrime Read() const override;
     void Apply(const PartyCrime& aPrevious, const PartyCrime& aCurrent) override;
     void Show(BountyLine aLine) override;
