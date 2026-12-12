@@ -38,6 +38,7 @@
 #include <TestHarness/Play/Time.h>
 #include <TestHarness/TestHarness.h>
 #include <Wire/Archive.h>
+#include <adapters/Holders/Containers.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <chrono>
@@ -259,6 +260,9 @@ Json Status()
     const auto totals = Play::Totals();
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
+    const auto failures = Coop::Native::ReadProviderFailures();
+    game["holders"] = {{"abandoned_training_deposits", failures.trainingDeposits},
+                       {"abandoned_stock_returns", failures.stockReturns}};
     const auto objects = Play::ReadObjects();
     game["objects"] = {{"records", objects.host.records},
                        {"pending_grants", objects.host.pendingGrants},

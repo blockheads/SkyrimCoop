@@ -965,6 +965,7 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
     menus.reading = false;
     p.Settle();
     REQUIRE_FALSE(p.host.game.SavePoint());
+    REQUIRE(menus.exhausted.empty());
 
     SECTION("the same handle becomes available")
     {
@@ -972,6 +973,7 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
         p.Settle();
         CHECK(menus.objects.at(shopkeeper.form).items == Bag{{coins, 3}});
         CHECK(menus.writes == 2);
+        CHECK(menus.exhausted.empty());
     }
     SECTION("a replacement must not receive the debt or stall saving forever")
     {
@@ -981,6 +983,7 @@ TEST_CASE("A refused sale owes the till its gold even when the seller leaves and
             p.Step();
         CHECK(menus.objects.at(shopkeeper.form).items.empty());
         CHECK(menus.writes == 1);
+        CHECK(menus.exhausted == std::vector{ProviderWork::StockReturn});
     }
     SECTION("a script already changed this same list")
     {
@@ -1010,6 +1013,19 @@ TEST_CASE("Training waits for the same provider, never pays a replacement and ne
     CHECK_FALSE(p.host.game.SavePoint());
     p.together = false;
     p.host.game.Leave(ben);
+    SECTION("an absent trainer is reported exactly once when the deposit expires")
+    {
+        menus.reading = true;
+        for (int i = 0; i < 150; ++i)
+            p.Step();
+        CHECK(menus.exhausted.empty());
+        CHECK_FALSE(p.host.game.SavePoint());
+        menus.reading = false;
+        for (int i = 0; i < 150; ++i)
+            p.Step();
+        CHECK(menus.exhausted == std::vector{ProviderWork::TrainingDeposit});
+        CHECK(menus.writes == 0);
+    }
     SECTION("the trainer returns, accepts four coins at a time and immediately spends the first two")
     {
         menus.chunk = 4;
@@ -1027,6 +1043,7 @@ TEST_CASE("Training waits for the same provider, never pays a replacement and ne
         menus.reading = false;
         p.Settle();
         CHECK(menus.writes == 3);
+        CHECK(menus.exhausted.empty());
         CHECK(menus.objects.at(shopkeeper.form).items.at(coins) == 12);
     }
     SECTION("a new actor takes the old form")

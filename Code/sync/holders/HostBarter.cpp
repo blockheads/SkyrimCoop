@@ -158,8 +158,12 @@ void HostHolders::ReturnStock()
             return;
         // A customer can leave while the handle is unavailable. Keep the original handle and
         // expected count. A permanent loss cannot hold the party's save indefinitely.
-        if (!after->handle && !after->attempted && ++m_missingStock < kProviderAttempts)
-            return;
+        if (!after->handle && !after->attempted)
+        {
+            if (++m_missingStock < kProviderAttempts)
+                return;
+            m_pPort->Exhausted(ProviderWork::StockReturn, target.id.object);
+        }
         std::optional<HolderEdit> rest;
         if (after->handle == target.handle)
         {

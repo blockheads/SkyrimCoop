@@ -21,6 +21,11 @@ struct FakeHolders final : HolderPort
     int32_t chunk{INT32_MAX};
     std::function<void()> beforeWrite, duringWrite;
 
+    std::vector<ProviderWork> exhausted;
+    void Exhausted(ProviderWork aWork, SubjectId) override
+    {
+        exhausted.push_back(aWork);
+    }
     std::vector<float> speech;
     std::function<void()> restock;
     void EarnSpeech(float aExperience) override

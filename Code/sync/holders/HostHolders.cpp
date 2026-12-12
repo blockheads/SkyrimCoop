@@ -193,6 +193,7 @@ bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole*
     const auto missing = [&] {
         if (++m_fee.missing < kProviderAttempts)
             return false;
+        m_pPort->Exhausted(ProviderWork::TrainingDeposit, aPayment.trainer.actor);
         return finish();
     };
     if (!m_pPort || !apRole || apRole->player || apRole->body != aPayment.trainer)

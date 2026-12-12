@@ -9,6 +9,12 @@ enum class ITEM_REMOVE_REASON;
 
 namespace Coop::Native
 {
+struct ProviderFailures
+{
+    uint64_t trainingDeposits{}, stockReturns{};
+};
+[[nodiscard]] ProviderFailures ReadProviderFailures();
+
 class ActorCopies;
 class Containers final : public HolderPort
 {
@@ -17,6 +23,7 @@ class Containers final : public HolderPort
     {
     }
     void EarnSpeech(float aExperience) override;
+    void Exhausted(ProviderWork aWork, SubjectId aProvider) override;
     std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override;
     void Notify(std::string_view aMessage) override;
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;

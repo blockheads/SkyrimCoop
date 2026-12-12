@@ -18,6 +18,9 @@ namespace Coop::Native
 {
 namespace
 {
+// Both the host queue and the harness status sample run between frames.
+ProviderFailures s_failures;
+
 struct PlayerMove
 {
     uint32_t from{};
@@ -242,6 +245,22 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     return after;
 }
 } // namespace
+
+ProviderFailures ReadProviderFailures()
+{
+    return s_failures;
+}
+
+void Containers::Exhausted(ProviderWork aWork, SubjectId aProvider)
+{
+    const bool training = aWork == ProviderWork::TrainingDeposit;
+    if (training)
+        ++s_failures.trainingDeposits;
+    else
+        ++s_failures.stockReturns;
+    spdlog::warn("Abandoned {} for missing holder {:X} after exhausting retries",
+                 training ? "training deposit" : "stock return", static_cast<uint64_t>(aProvider));
+}
 
 bool MovingPlayerStack(uint32_t aFrom, uint32_t aTo, uint32_t aItem)
 {
