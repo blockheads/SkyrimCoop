@@ -13,6 +13,17 @@ namespace
 constexpr NativeDrop original{0xff002f15, 0x110421};
 constexpr DropSite inn{0x13487, 0, {45, 63, 89}, {0, 0, 2}};
 
+StackKey OldFriend()
+{
+    StackKey item{ItemId{0x12eb7}};
+    item.enchantment = ItemId{0x4605a};
+    item.enchantCharge = 1000;
+    item.charge = 800.f;
+    item.health = 1.4f;
+    item.name = "Old Friend";
+    return item;
+}
+
 StackKey Flask()
 {
     StackKey flask{kBrewed};
@@ -59,6 +70,10 @@ TEST_CASE("A partial drop has one twin per game and only the first pickup return
     CHECK(other.loose.at(other.twins.at(id)).site == inn);
     CHECK(p.authority.CountStack(atHost ? ana : ben, stack.item) == 1);
     CHECK(owner.bag.at(plainMug) == 1);
+    p.Settle();
+    CHECK(owner.bag.at(stack.item) == 1);
+    CHECK(p.authority.CountStack(ana, stack.item) + p.authority.CountStack(ben, stack.item) == 1);
+    CHECK(other.created == 1);
 
     p.guest.Items().PickUp(id);
     p.Receive();
@@ -74,9 +89,10 @@ TEST_CASE("A partial drop has one twin per game and only the first pickup return
 TEST_CASE("A guest's drop waits for a loaded cell and cannot reappear after pickup",
           "[drops][loose][req:general/once:R1]")
 {
-    Party p({}, {{plainMug, 1}});
+    const auto heirloom = OldFriend();
+    Party p({}, {{heirloom, 1}});
     p.home.attached = false;
-    Drop(p.guest, p.away, {plainMug, 1});
+    Drop(p.guest, p.away, {heirloom, 1});
     p.Settle();
     CHECK(p.home.created == 0);
     REQUIRE(p.away.twins.size() == 1);
@@ -88,7 +104,7 @@ TEST_CASE("A guest's drop waits for a loaded cell and cannot reappear after pick
         p.home.attached = true;
         p.Settle();
         CHECK(p.home.created == 0);
-        CHECK(p.away.bag.at(plainMug) == 1);
+        CHECK(p.away.bag.at(heirloom) == 1);
     }
     SECTION("The host arrives first")
     {
@@ -97,7 +113,7 @@ TEST_CASE("A guest's drop waits for a loaded cell and cannot reappear after pick
         REQUIRE(p.home.created == 1);
         p.host.Items().PickUp(id);
         p.Settle();
-        CHECK(p.home.bag.at(plainMug) == 1);
+        CHECK(p.home.bag.at(heirloom) == 1);
         CHECK_FALSE(p.away.objects.at(id));
     }
 }
@@ -105,20 +121,22 @@ TEST_CASE("A guest's drop waits for a loaded cell and cannot reappear after pick
 TEST_CASE("A host unable to make a guest's drop leaves the original available locally",
           "[drops][loose][req:general/once:R1]")
 {
-    Party p({}, {{plainMug, 1}});
+    const auto heirloom = OldFriend();
+    Party p({}, {{heirloom, 1}});
     p.home.cannotMake = true;
-    Drop(p.guest, p.away, {plainMug, 1});
+    Drop(p.guest, p.away, {heirloom, 1});
     p.Settle();
     CHECK(p.home.created == 0);
     CHECK(p.away.twins.empty());
-    CHECK(p.away.loose.contains(original));
+    REQUIRE(p.away.loose.contains(original));
+    CHECK(p.away.loose.at(original).stack == Quantity{heirloom, 1});
     CHECK(p.away.releasedDrops == 1);
     // Local 40533 is free to pick this private reference up. The bag event reports the gain.
     p.away.loose.erase(original);
-    p.away.bag.at(plainMug)++;
-    p.guest.Items().StackChanged(mug);
+    p.away.bag.at(heirloom)++;
+    p.guest.Items().StackChanged(heirloom.base);
     p.Settle();
-    CHECK(p.authority.CountStack(ben, plainMug) == 1);
+    CHECK(p.authority.CountStack(ben, heirloom) == 1);
 }
 
 TEST_CASE("A drop crossing a party charge cannot mint an item on the floor", "[drops][loose][req:general/once:R1]")
@@ -307,4 +325,84 @@ TEST_CASE_METHOD(Party, "Arvel's journal goes to the floor and back with the ori
     CHECK(away.bag.at(journal) == 1);
     CHECK(authority.CountStack(ana, journal) == 1);
     CHECK(authority.CountStack(ben, journal) == 1);
+}
+
+TEST_CASE("The party can pass Old Friend through a real drop in either direction",
+          "[items][drops][loose][req:features/items:R2][req:general/own-game-first:R4]")
+{
+    const Quantity heirloom{OldFriend(), 1};
+    const bool atHost = GENERATE(true, false);
+    const Bag held{{heirloom.item, 1}};
+    Party p(atHost ? held : Bag{}, atHost ? Bag{} : held);
+    FakeInventory other;
+    Game visitor(world, cy, ana, third, {.inventory = other});
+    REQUIRE(p.host.Join(cy, {third}));
+    const auto settle = [&] {
+        for (int n = 0; n < 10; ++n)
+        {
+            p.Receive();
+            for (auto& packet : visitor.Outgoing())
+                p.host.Bind(cy).Receive(std::move(packet.bytes));
+            p.host.Update();
+            for (auto& packet : p.host.Outgoing())
+                (packet.destination == cy ? visitor : p.guest).Bind(ana).Receive(std::move(packet.bytes));
+            p.guest.Update();
+            visitor.Update();
+            for (auto* game : {&p.host, &p.guest, &visitor})
+                game->BetweenFrames();
+        }
+    };
+    settle();
+    auto& owner = atHost ? p.home : p.away;
+    Drop(atHost ? p.host : p.guest, owner, heirloom);
+    settle();
+    REQUIRE(owner.twins.size() == 1);
+    const auto id = owner.twins.begin()->first;
+    CHECK(owner.twins.at(id) == original);
+    CHECK(owner.created == 0);
+    for (auto* bag : {&p.home, &p.away, &other})
+    {
+        REQUIRE(bag->loose.size() == 1);
+        CHECK(bag->loose.at(bag->twins.at(id)).stack == heirloom);
+        CHECK(bag->CountStack(heirloom.item) == 0);
+    }
+
+    auto& winner = atHost ? p.away : p.home;
+    REQUIRE((atHost ? p.guest : p.host).Items().PickUp(id));
+    CHECK(winner.loose.size() == 1);
+    CHECK(winner.pickups.empty());
+    if (atHost)
+        REQUIRE(visitor.Items().PickUp(id));
+    settle();
+    CHECK(winner.pickups == std::vector{heirloom});
+    CHECK(winner.bag == held);
+    CHECK(other.pickups.empty());
+    CHECK(owner.pickups.empty());
+    CHECK(p.authority.CountStack(atHost ? ben : ana, heirloom.item) == 1);
+    CHECK(p.authority.CountStack(atHost ? ana : ben, heirloom.item) == 0);
+    CHECK(p.authority.CountStack(cy, heirloom.item) == 0);
+    for (auto* bag : {&p.home, &p.away, &other})
+        CHECK(bag->loose.empty());
+}
+
+TEST_CASE("A guest drops one brewed dose and the host picks up its exact recipe",
+          "[items][potions][drops][loose][req:features/items:R2]")
+{
+    StackKey fortify{kBrewed};
+    fortify.mixture = Mixture{false, {{ItemId{0x3eaf3}, 25, 0, 60, 30}}};
+    const Quantity dose{fortify, 1};
+    Party p({}, {{fortify, 1}});
+    Drop(p.guest, p.away, dose);
+    p.Settle();
+    REQUIRE(p.home.twins.size() == 1);
+    const auto id = p.home.twins.begin()->first;
+    REQUIRE(p.home.stacks.at(id) == dose);
+    REQUIRE(p.host.Items().PickUp(id));
+    p.Settle();
+    CHECK(p.home.pickups == std::vector{dose});
+    CHECK(p.home.bag == Bag{{fortify, 1}});
+    CHECK(p.authority.CountStack(ana, fortify) == 1);
+    CHECK(p.authority.CountStack(ben, fortify) == 0);
+    CHECK(p.home.loose.empty());
+    CHECK(p.away.loose.empty());
 }

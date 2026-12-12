@@ -1051,6 +1051,43 @@ void OpenShops(Players& aGames, const Bag& aStock)
 }
 } // namespace
 
+TEST_CASE("A barter hover survives removal from the merchant and its chest",
+          "[barter][container-transfer][item-menu][req:features/items:R1]")
+{
+    Players p;
+    auto named = sword;
+    named.name = "Merchant's Blade";
+    const bool carried = GENERATE(true, false);
+    OpenShops(p, {});
+    const auto form = carried ? shopkeeper.form : chest.form;
+    auto& stock = p.host.menus.objects.at(form).items;
+    stock[named] = 1;
+    p.host.game.Holders().Changed(form);
+    p.Settle();
+    auto& waiting = p.one.menus.objects.at(form).items;
+    auto& live = p.two.menus.objects.at(form).items;
+    REQUIRE(waiting.at(named) == 1);
+    REQUIRE(live.at(named) == 1);
+    REQUIRE(p.one.menus.Hover());
+    p.one.menus.reading = true;
+    stock.erase(named);
+    GameInput input;
+    input.playing = true;
+    input.holderChanges.Post(form);
+    input.Deliver(p.host.game, true);
+    p.Settle();
+    CHECK(waiting.at(named) == 1);
+    CHECK_FALSE(live.contains(named));
+    CHECK(p.two.menus.Hover());
+    p.one.menus.reading = false;
+    p.Settle();
+    CHECK_FALSE(waiting.contains(named));
+    CHECK(p.one.menus.Hover());
+    CHECK(waiting == stock);
+    CHECK(live == stock);
+    CHECK(p.one.menus.speech.empty());
+}
+
 TEST_CASE("The merchant buys the exact named stack and pays only the seller from both holders",
           "[barter][item-menu][req:party/each-players-own:R4][req:features/items:R2]")
 {
@@ -1300,14 +1337,31 @@ TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survi
     p.one.Move(HolderActions::Store, 1, blade);
     p.Settle();
     REQUIRE(p.two.Contents() == Bag{{potion, 2}, {blade, 1}});
-    p.two.Move(HolderActions::Take, 1, potion);
-    p.two.Move(HolderActions::Take, 1, blade);
-    p.Settle();
+    REQUIRE(p.host.Contents() == p.two.Contents());
+    REQUIRE(p.one.items.CountStack(potion) == 0);
+    SECTION("The other guest takes one potion and the coated blade")
+    {
+        p.two.Move(HolderActions::Take, 1, potion);
+        p.two.Move(HolderActions::Take, 1, blade);
+        p.Settle();
+        CHECK(p.two.items.bag.at(potion) == 1);
+        CHECK(p.two.items.bag.at(blade) == 1);
+        CHECK(p.host.Contents() == Bag{{potion, 1}});
+    }
+    SECTION("The host takes both doses with their original effects")
+    {
+        p.host.Open();
+        p.Settle();
+        p.host.Move(HolderActions::Take, 2, potion);
+        p.Settle();
+        CHECK(p.host.items.bag == Bag{{potion, 2}});
+        CHECK(p.host.game.HostItems()->CountStack(ana, potion) == 2);
+        CHECK(p.host.Contents() == Bag{{blade, 1}});
+        CHECK(p.one.Contents() == p.host.Contents());
+        CHECK(p.two.Contents() == p.host.Contents());
+    }
     CHECK(p.host.game.HostItems()->CountStack(ben, other) == 1);
     CHECK(p.host.game.HostItems()->CountStack(ben, potion) == 0);
-    CHECK(p.two.items.bag.at(potion) == 1);
-    CHECK(p.two.items.bag.at(blade) == 1);
-    CHECK(p.host.Contents() == Bag{{potion, 1}});
 }
 
 TEST_CASE("A lesson paid from two lists keeps both legs and does not debit the plain purse twice",
@@ -1673,4 +1727,72 @@ TEST_CASE("The first guest's gold and coated sword survive the first report and 
     CHECK(p.two.actors.actors.at(second.actor).hands == hero.hands);
     CHECK(p.host.game.HostItems()->CountStack(ben, blade) == 0);
     CHECK(p.host.game.HostItems()->CountStack(ben, clean) == 1);
+}
+
+TEST_CASE("A late shopper can receive the first guest's precise recipes without opening a player's bag",
+          "[items][potions][barter][req:features/items:R2][req:general/arriving-later:R1]")
+{
+    Players p({}, false);
+    StackKey fortify{kBrewed};
+    fortify.mixture = Mixture{false, {{ItemId{0x3eaf3}, 25, 0, 60, 30}}};
+    StackKey restore{kBrewed};
+    restore.mixture = Mixture{false, {{ItemId{0x3eb15}, 50, 0, 0, 20}}};
+    p.one.items.bag = {{fortify, 3}};
+    p.host.items.bag = {{restore, 1}};
+    p.one.game.Items().StackChanged(kBrewed);
+    p.host.game.Items().StackChanged(kBrewed);
+    p.Settle();
+    REQUIRE(p.host.game.HostItems()->CountStack(ben, fortify) == 3);
+    REQUIRE(p.host.game.HostItems()->CountStack(ana, restore) == 1);
+    REQUIRE(p.host.game.Join(cy, {thirdBody}, {{coins, 10}}));
+    p.Settle();
+    OpenShops(p, {});
+    Shop(p.one, HolderMove{HolderActions::Store, {fortify, 2}}, 2);
+    p.Settle();
+    REQUIRE(p.one.items.bag.at(fortify) == 1);
+    REQUIRE(p.two.Contents().at(fortify) == 2);
+    Shop(p.host, HolderMove{HolderActions::Store, {restore, 1}}, 1, 6);
+    p.Settle();
+    REQUIRE(p.one.Contents().at(restore) == 1);
+    REQUIRE(p.two.Contents().at(fortify) == 2);
+    REQUIRE(p.two.Contents().at(restore) == 1);
+    Shop(p.two, HolderMove{HolderActions::Take, {fortify, 2}}, 3, 5);
+    p.Settle();
+    CHECK(p.two.items.bag.at(fortify) == 2);
+    CHECK(p.two.items.bag.at(coins) == 4);
+    CHECK(p.host.game.HostItems()->CountStack(cy, fortify) == 2);
+    CHECK(p.host.game.HostItems()->CountStack(ben, fortify) == 1);
+    CHECK_FALSE(p.host.Contents().contains(fortify));
+    CHECK(p.host.Contents().at(restore) == 1);
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.two.Contents() == p.host.Contents());
+}
+
+TEST_CASE("Either player can store Old Friend without flattening its enchantment or temper",
+          "[items][container-transfer][req:features/items:R2]")
+{
+    Players p;
+    auto heirloom = sword;
+    heirloom.name = "Old Friend";
+    heirloom.health = 1.4f;
+    heirloom.enchantment = ItemId{0x4605A};
+    heirloom.enchantCharge = 1000;
+    heirloom.charge = 800.f;
+    const bool atHost = GENERATE(true, false);
+    auto& owner = atHost ? p.host : p.one;
+    owner.items.bag[heirloom] = 1;
+    owner.game.Items().StackChanged(sword.base);
+    p.host.Contents()[sword] = 1;
+    for (auto* side : {&p.host, &p.one, &p.two})
+        side->Open();
+    p.Settle();
+    owner.Move(HolderActions::Store, 1, heirloom);
+    p.Settle();
+    for (auto* side : {&p.host, &p.one, &p.two})
+    {
+        CHECK(side->Contents() == Bag{{heirloom, 1}, {sword, 1}});
+        CHECK(side->items.CountStack(heirloom) == 0);
+        CHECK(side->menus.Hover());
+    }
+    CHECK(p.host.game.HostItems()->CountStack(atHost ? ana : ben, heirloom) == 0);
 }
