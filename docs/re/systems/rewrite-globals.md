@@ -90,7 +90,7 @@ their respective handlers.
   references or sending. Live starts require the host's nonpersonal script or interpreter. Spell
   controllers stay with magic. The target and aim use actor lives and object births. A story's player
   argument resolves to each viewer's own player, as in the old dragon absorb flow. Check both ends in
-  dragon-soul-reaches-party. Actor subgraph animation is outside this relay.
+  dragon-soul-reaches-party. Actor subgraph animation uses the one-shot path below.
 * A save's preexisting standalone effects lack script ancestry and camera options in the list snapshot.
   Later snapshots match live submissions by target handle and art or shader. Identical overlapping
   plays share stop semantics. A submission proves queueing, not successful eventual 3D attachment.
@@ -103,3 +103,16 @@ console commands, so keep it as porting evidence until that work is covered. Its
 installed alongside these. The dormant Papyrus/WorldEvents event filter is superseded by Dispatch and
 DeliverScript, but its old bridge still names it. Retire those together. Preserve the unported world
 write, system quest, trap, animation and reward scenarios.
+
+## Scripted actor subgraphs
+
+[Steam 1.7.104 read](../journal/1.7.104/rewrite-storycases.tsv), 2026-12-12. Actor.PlaySubGraphAnimation
+54734 obtains the actor's graph manager at 0x140A019D0, copies the event at 0x140A019E2 and calls
+63372 at 0x140A019F5. It logs failure and releases the string and manager. 63372 visits attached
+managers recursively and returns whether any graph accepted the name at 0x140BC1750.
+
+Dispatch copies the actor handle and bounded name for that specific native. A completed void call
+reports an attempt even if Skyrim logged failure. The receiver waits up to the normal flash deadline
+for a ready copy, holds its manager for one invocation and never retries a submitted event. It cannot
+replay the script or send the event to the actor's main graph. Check a guest dragon kill live for the
+dissolve on the actual loaded model, the two ends of the soul effect and the timing of graph attachment.

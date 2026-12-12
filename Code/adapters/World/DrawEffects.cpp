@@ -1,4 +1,7 @@
+#include <Animation/GraphReference.h>
+#include <BSAnimationGraphManager.h>
 #include <Effects/ReferenceEffect.h>
+#include <Functions/References.h>
 #include <RTTI.h>
 #include <TES.h>
 #include <VersionDb.h>
@@ -144,14 +147,28 @@ VisualAnchor WorldRefs::Anchor(uint32_t aHandle) const
 
 bool WorldRefs::Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing)
 {
+    const DrawTarget target(m_actors, aTarget);
+    auto* ref = target.Get();
+    if (!ref)
+        return false;
+    if (!aVisual.subgraph.empty())
+    {
+        if (ref->formType != Actor::Type || ref->IsDisabled() || !ref->GetNiNode())
+            return false;
+        ENGINE_FUNCTION(notify, 63372);
+        const BSFixedString name(aVisual.subgraph.c_str());
+        return WithGraphReference<BSAnimationGraphManager>(
+            [&](auto** out) { return EngineVirtual(ref->animationGraphHolder).GetBSAnimationGraph(out); },
+            [&](auto* manager) {
+                // One submission like 54734. A false result means no graph took the event.
+                notify(manager, &name);
+                return true;
+            });
+    }
     auto* effect = TESForm::GetById(aVisual.form);
     auto* lists = ProcessLists::Get();
     if (!effect || effect->IsDeleted() || !lists ||
         (effect->formType != FormType::EffectShader && effect->formType != FormType::ArtObject))
-        return false;
-    const DrawTarget target(m_actors, aTarget);
-    auto* ref = target.Get();
-    if (!ref)
         return false;
     if (aVisual.stop)
     {

@@ -255,7 +255,7 @@ TEST_CASE_METHOD(Watchers, "A guest alone in the Bleak Falls trigger starts one 
 }
 
 TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player and its copy of the other actor",
-                 "[world][visual][dragonborn][req:general/same-on-every-game:R2]")
+                 "[world][visual][dragonborn][cutscene][req:general/same-on-every-game:R2][req:party/the-partys:R10]")
 {
     constexpr uint32_t form = 0x1ca03;
     constexpr ActorLife dragon{SubjectId{form}, LifeId{1}};
@@ -263,16 +263,22 @@ TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player 
     Frames(12);
     REQUIRE(awayActors.actors.contains(dragon.actor));
     homeWorld.anchors[11] = {form, true};
-    homeWorld.anchors[12] = {0x14, true};
-    // Host killer. Replaying the unmodified actor identity would point at the host's copy.
-    host.Objects().Inputs()->Visual({.target = 11, .facing = 12, .form = 0x111, .lifetime = 8.f, .viewer = first});
-    host.Objects().Inputs()->Visual({.target = 12, .facing = 11, .form = 0x112, .lifetime = 8.f, .viewer = first});
-    Frames(5);
-    REQUIRE(awayWorld.draws.size() == 2);
+    const auto killer = GENERATE(first, second);
+    homeWorld.anchors[12] = killer == first ? VisualAnchor{0x14, true}
+                                            : VisualAnchor{homeActors.actors.at(second.actor).key.form, true, second};
+    const auto input = host.Objects().Inputs();
+    input->Visual({.target = 11, .viewer = killer, .subgraph = "SkinFadeOut"});
+    input->Visual({.target = 11, .facing = 12, .form = 0x111, .lifetime = 8.f, .viewer = killer});
+    input->Visual({.target = 12, .facing = 11, .form = 0x112, .lifetime = 8.f, .viewer = killer});
+    Frames(12);
+    REQUIRE(awayWorld.draws.size() == 3);
+    CHECK(awayWorld.draws[0].subgraph == "SkinFadeOut");
     CHECK(awayWorld.targets[0].copy == dragon);
-    CHECK(awayWorld.facing[0].player);
-    CHECK(awayWorld.targets[1].player);
-    CHECK(awayWorld.facing[1].copy == dragon);
+    CHECK(awayWorld.targets[1].copy == dragon);
+    CHECK(awayWorld.facing[1].player);
+    CHECK(awayWorld.targets[2].player);
+    CHECK(awayWorld.targets[2].copy == ActorLife{});
+    CHECK(awayWorld.facing[2].copy == dragon);
     CHECK(homeWorld.draws.empty());
 }
 

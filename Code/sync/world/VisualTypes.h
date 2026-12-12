@@ -12,6 +12,7 @@ struct VisualCue
     float lifetime{}, age{};
     bool stop{}, finished{}, camera{}, rotate{};
     std::optional<ActorLife> viewer;
+    std::string subgraph;
 };
 
 struct VisualAnchor

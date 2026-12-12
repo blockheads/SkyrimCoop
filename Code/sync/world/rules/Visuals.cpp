@@ -23,6 +23,11 @@ bool RelayVisual(bool aHost, bool aInterpreting, bool aScript, bool aPersonal)
 
 bool ValidVisual(const WorldVisual& aVisual)
 {
+    if (!aVisual.subgraph.empty())
+        return aVisual.subgraph.size() <= kSubgraphLength && aVisual.subgraph.find('\0') == std::string::npos &&
+               ValidTarget(aVisual.target) && aVisual.target.object == ObjectId{} && aVisual.facing == VisualTarget{} &&
+               !aVisual.form && aVisual.seconds == 0.f && aVisual.flash && !aVisual.stop && !aVisual.snapshot &&
+               !aVisual.camera && !aVisual.rotate;
     return aVisual.form && aVisual.form < 0xff000000 && std::isfinite(aVisual.seconds) &&
            ValidTarget(aVisual.target) && (aVisual.facing == VisualTarget{} || ValidTarget(aVisual.facing)) &&
            !(aVisual.stop && aVisual.flash) && !(aVisual.snapshot && (aVisual.flash || aVisual.stop)) &&
@@ -65,7 +70,8 @@ std::optional<WorldVisual> DescribeVisual(const VisualCue& aCue, VisualTarget aT
         if (aFacing.body == *aCue.viewer)
             aFacing = {.viewer = true};
     }
-    WorldVisual visual{aTarget, aFacing, aCue.form, seconds, aCue.stop, flash, aSnapshot, aCue.camera, aCue.rotate};
+    WorldVisual visual{aTarget, aFacing, aCue.form, seconds, aCue.stop, flash, aSnapshot, aCue.camera, aCue.rotate,
+                       aCue.subgraph};
     if (!ValidVisual(visual))
         return {};
     return visual;

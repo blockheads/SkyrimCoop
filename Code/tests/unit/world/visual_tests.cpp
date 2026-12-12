@@ -64,3 +64,22 @@ TEST_CASE("Visual snapshots only carry what is still running", "[world][visual]"
     REQUIRE(stop);
     CHECK(DecideVisual({*stop, 0}, 100, false, false, 0).step == VisualStep::Stop);
 }
+
+TEST_CASE("A scripted subgraph event is a single bounded actor cue", "[world][visual][req:party/the-partys:R10]")
+{
+    const VisualTarget dragon{{SubjectId{10}, LifeId{2}}};
+    VisualCue cue{.subgraph = "SkinFadeOut"};
+    const auto event = DescribeVisual(cue, dragon, {}, false);
+    REQUIRE(event);
+    CHECK(event->flash);
+    CHECK_FALSE(DescribeVisual(cue, dragon, {}, true));
+    CHECK_FALSE(DescribeVisual(cue, {{}, {0x234}}, {}, false));
+    CHECK_FALSE(DescribeVisual(cue, dragon, dragon, false));
+    cue.form = 10;
+    CHECK_FALSE(DescribeVisual(cue, dragon, {}, false));
+    cue.form = 0;
+    cue.subgraph = std::string("A\0B", 3);
+    CHECK_FALSE(DescribeVisual(cue, dragon, {}, false));
+    cue.subgraph.assign(kSubgraphLength + 1, 'S');
+    CHECK_FALSE(DescribeVisual(cue, dragon, {}, false));
+}

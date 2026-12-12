@@ -12,6 +12,7 @@
 #include <TESObjectREFR.h>
 
 struct Actor;
+struct BSAnimationGraphManager;
 struct AlchemyItem;
 struct BGSEncounterZone;
 struct EnchantmentItem;
@@ -105,6 +106,7 @@ ENGINE_SIGNATURE(19796, bool(TESObjectREFR*, TESObjectREFR* apActivator, uint8_t
 ENGINE_SIGNATURE(19800, void(TESObjectREFR*, bool aResetInventory)); // TESObjectREFR::Enable
 ENGINE_SIGNATURE(19801, void(TESObjectREFR*)); // TESObjectREFR::Disable
 ENGINE_SIGNATURE(19846, BSPointerHandle<TESObjectREFR>(const TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult)); // BSPointerHandleManagerInterface::GetHandleSafe
+ENGINE_SIGNATURE(63372, bool(BSAnimationGraphManager*, const BSFixedString*)); // NotifyAttachedManagers
 ENGINE_SIGNATURE(19872, bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool)); // TESObjectREFR::ApplyEffectShader
 ENGINE_SIGNATURE(20103, void(TESObjectREFR*)); // FinishLoad3DGraph, tail of PlayerCharacter::Resurrect
 ENGINE_SIGNATURE(20123, bool(TESObjectREFR*, float aDelta)); // TESObjectREFR::sub_20123
