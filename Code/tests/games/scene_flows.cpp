@@ -57,7 +57,7 @@ struct SceneGames
 } // namespace
 
 TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A deed stays with its player",
-                 "[messages][screen]")
+                 "[messages][screen][req:party/the-partys:R10][req:party/each-players-own:R8]")
 {
     vm->Post(quest, notice);
     vm->Post(lever, {.op = ScreenOp::Notice, .text = "You lack a sword"});
@@ -78,7 +78,7 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
     CHECK(away.played.size() == 3);
 }
 
-TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then closes everywhere", "[messages]")
+TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then closes everywhere", "[messages][req:party/who-the-player-is:R7]")
 {
     host.SetPlayer(ana, {first, false});
     REQUIRE(vm->Ask(quest, waiting, box));
@@ -101,7 +101,7 @@ TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then
 }
 
 TEST_CASE_METHOD(SceneGames, "A guest's action's box follows the picker. Only the offered buttons can resume the VM",
-                 "[messages][scripts]")
+                 "[messages][scripts][req:party/who-the-player-is:R7]")
 {
     REQUIRE(vm->Ask(lever, waiting, box));
     Frames();
@@ -130,7 +130,7 @@ TEST_CASE_METHOD(SceneGames, "A guest's action's box follows the picker. Only th
     }
 }
 
-TEST_CASE_METHOD(SceneGames, "A box refused by Skyrim never leaves a stack waiting", "[messages]")
+TEST_CASE_METHOD(SceneGames, "A box refused by Skyrim never leaves a stack waiting", "[messages][req:party/who-the-player-is:R7]")
 {
     away.refuse = true;
     REQUIRE(vm->Ask(lever, waiting, box));
@@ -141,7 +141,7 @@ TEST_CASE_METHOD(SceneGames, "A box refused by Skyrim never leaves a stack waiti
 }
 
 TEST_CASE_METHOD(SceneGames, "Two cutscenes and a player's own moment each give back only what they took",
-                 "[cutscene][screen]")
+                 "[cutscene][screen][req:party/the-partys:R10]")
 {
     const auto privateMoment = SceneSource{{world, lever.cause.line, -1, true}, 99};
     home.view.enabled &= ~fight;
@@ -164,7 +164,7 @@ TEST_CASE_METHOD(SceneGames, "Two cutscenes and a player's own moment each give 
     CHECK(away.view.enabled == UINT32_MAX);
 }
 
-TEST_CASE_METHOD(SceneGames, "Disconnect unwinds only this screen and cancels its own box once", "[cutscene][messages]")
+TEST_CASE_METHOD(SceneGames, "Disconnect unwinds only this screen and cancels its own box once", "[cutscene][messages][req:party/the-partys:R10][req:features/session:R4]")
 {
     home.view.first = true;
     vm->Post(quest, take);
@@ -185,7 +185,7 @@ TEST_CASE_METHOD(SceneGames, "Disconnect unwinds only this screen and cancels it
     CHECK_FALSE(vm->Ask(quest, waiting, box));
 }
 
-TEST_CASE("A joiner inherits held controls and the current fade without replaying the shake", "[cutscene][join]")
+TEST_CASE("A joiner inherits held controls and the current fade without replaying the shake", "[cutscene][join][req:party/the-partys:R10][req:general/arriving-later:R3]")
 {
     FakeInventory a, b;
     FakeScenes home, late;
