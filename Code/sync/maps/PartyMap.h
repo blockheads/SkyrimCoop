@@ -2,7 +2,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <maps/MapPort.h>
-#include <movement/MovementPort.h>
+#include <core/PlacementPort.h>
 #include <set>
 #include <tools/PartyTypes.h>
 #include <vector>
@@ -13,15 +13,16 @@ class HostMap;
 class PartyMap
 {
   public:
-    PartyMap(Session& aSession, PlayerId aHost, MapPort* apPort, MovementPort* apMovement)
-        : m_session(aSession), m_host(aHost), m_port(apPort), m_movement(apMovement)
+    PartyMap(Session& aSession, PlayerId aHost, MapPort* apPort, PlacementPort* apPlacement)
+        : m_session(aSession), m_host(aHost), m_port(apPort), m_placement(apPlacement)
     {
     }
     void Pick(std::optional<MapPoint> aPin, bool aAllowed = true);
     void Changed(uint32_t aReference);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aMembers, HostMap* apHost);
-    void Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, const MotionState* apMotion);
+    void Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, const MotionState* apMotion,
+               std::optional<Location> aShown);
     void Present(GameLoop);
     void Shutdown(GameLoop);
 
@@ -30,7 +31,7 @@ class PartyMap
     Session& m_session;
     PlayerId m_host;
     MapPort* m_port;
-    MovementPort* m_movement;
+    PlacementPort* m_placement;
     std::optional<MapChange> m_pick;
     std::optional<MapPoint> m_confirmed;
     bool m_restorePin{};

@@ -493,7 +493,9 @@ void Game::BetweenFrames()
             maps.BetweenFrames(loop, m_live->copies.View(loop).local, members,
                                m_live->host ? &m_live->host->maps : nullptr);
             for (const auto& [player, member] : members)
-                maps.Track(loop, player, member, m_live->motion.Current(member.body.actor));
+                if (player != m_live->session.Local())
+                    maps.Track(loop, player, member, m_live->motion.Current(member.body.actor),
+                               m_live->motion.Displayed(loop, member.body));
             maps.Present(loop);
         }
         for (const auto& attack : m_live->magic.BetweenFrames(loop, m_live->copies.View(loop), m_now))

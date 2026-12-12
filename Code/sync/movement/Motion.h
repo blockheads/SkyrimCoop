@@ -25,6 +25,7 @@ class Motion
     void Handover(const Handoff& aChange);
     void Drag(const BodyDrag& aRequest);
     void Sample(WorldId aWorld, const ActorSample& aSample);
+    [[nodiscard]] std::optional<Location> Displayed(GameLoop, ActorLife aBody) const;
     [[nodiscard]] const MotionState* Current(SubjectId aId) const;
     [[nodiscard]] uint64_t Playback() const
     {

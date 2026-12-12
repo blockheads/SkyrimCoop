@@ -30,6 +30,17 @@ std::optional<FallenActor> Fallen(const MovementPort& aPort, const CopyView& aAc
 }
 } // namespace
 
+std::optional<Location> Motion::Displayed(GameLoop, ActorLife aBody) const
+{
+    if (m_pPort)
+    {
+        const auto seen = m_pPort->ObserveController(m_session.World(), aBody);
+        if (seen && seen->key.model && seen->key.world == m_session.World() && seen->key.body == aBody)
+            return seen->place;
+    }
+    return {};
+}
+
 const MotionState* Motion::Current(SubjectId aId) const
 {
     const auto* track = Find(m_tracks, aId);

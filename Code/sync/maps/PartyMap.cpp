@@ -56,7 +56,7 @@ void PartyMap::BetweenFrames(GameLoop aLoop, ActorLife aLocal, const PartyProfil
         const auto* member = Find(aMembers, aRow.first);
         return !member || member->body != aRow.second.body;
     }) != 0;
-    const auto here = aMembers.size() > 1 && m_movement ? m_movement->ReadPlayerPlace() : std::nullopt;
+    const auto here = aMembers.size() > 1 && m_placement ? m_placement->ReadPlayerPlace() : std::nullopt;
     const auto at = here ? Locate(*here, m_here ? &*m_here : nullptr) : std::nullopt;
     m_moved = m_here != at;
     m_here = at;
@@ -73,19 +73,13 @@ std::optional<Destination> PartyMap::Locate(const Location& aPlace, const Destin
     return Destination{*space, {aPlace.cell, aPlace.x, aPlace.y, aPlace.z}};
 }
 
-void PartyMap::Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, const MotionState* apMotion)
+void PartyMap::Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, const MotionState* apMotion,
+                     std::optional<Location> aShown)
 {
     if (!ShowsPlayer(m_session.Local(), aPlayer))
         return;
     const auto* previous = Find(m_markers, aPlayer);
-    std::optional<Location> shown;
-    if (m_movement)
-    {
-        const auto seen = m_movement->ObserveController(m_session.World(), aMember.body);
-        if (seen && seen->key.model && seen->key.world == m_session.World() && seen->key.body == aMember.body)
-            shown = seen->place;
-    }
-    const auto place = MarkerLocation(aMember.body, aMember.alive, shown, apMotion, previous);
+    const auto place = MarkerLocation(aMember.body, aMember.alive, aShown, apMotion, previous);
     if (!place)
         return;
     const auto at = Locate(*place, previous ? &previous->at : nullptr);
