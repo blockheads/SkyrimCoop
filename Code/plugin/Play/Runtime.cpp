@@ -56,6 +56,7 @@
 #include <atomic>
 #include <chrono>
 #include <copy/rules/Population.h>
+#include <copy/rules/Attributes.h>
 #include <copy/rules/Representation.h>
 #include <core/Profile.h>
 #include <dialogue/rules/Intercept.h>
@@ -372,7 +373,7 @@ void ValueChanged(const Actor* apActor, uint32_t aValue)
 {
     const Profile::ActorCalls::Measure timer(Profile::ActorCalls::value);
     if (CanAct())
-        s_actors.ValueChanged(apActor, aValue);
+        s_actors.ValueChanged(apActor, aValue, &SharedValues);
 }
 
 bool UpdateCopy(Actor* apActor)
