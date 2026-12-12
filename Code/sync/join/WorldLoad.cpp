@@ -1,4 +1,5 @@
 #include <Messages/ArrivalMessages.h>
+#include <chrono>
 #include <join/WorldLoad.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Restore.h>
@@ -66,6 +67,7 @@ std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession, uint64_t a
 
 std::optional<LoadJob> WorldLoad::Complete(Session& aSession)
 {
+    FinishAhead(aSession);
     for (const auto& report : m_observations.Drain())
     {
         if (!m_load || m_load->key != report.key || m_loading == LoadResult::Requested)
@@ -127,6 +129,7 @@ std::vector<Packet> WorldLoad::Outgoing(Session& aSession, uint64_t aNow)
 void WorldLoad::Replaced(WorldId aWorld)
 {
     m_used.insert(aWorld);
+    m_prefetch = {};
     m_lastReport.reset();
     m_install.reset();
     m_assembly = {};
@@ -134,9 +137,7 @@ void WorldLoad::Replaced(WorldId aWorld)
 
 void WorldLoad::Offer(Session& aSession)
 {
-    const auto ids = m_library.Held();
-    if (!ids.empty())
-        aSession.Send(MessageFrom<SaveHeldRequest>({ids}));
+    aSession.Send(MessageFrom<SaveHeldRequest>({m_library.Held()}));
 }
 
 void WorldLoad::AwaitImage(Session& aSession)
@@ -213,7 +214,7 @@ void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
     }
 }
 
-void WorldLoad::ReceiveAhead(Session& aSession, const NotifySaveChunk& aChunk)
+void WorldLoad::ReceiveAhead(const NotifySaveChunk& aChunk)
 {
     if (!aChunk.Offset && !m_assembly.Get().Data.empty())
         ++m_stats.aheadDropped;
@@ -226,17 +227,42 @@ void WorldLoad::ReceiveAhead(Session& aSession, const NotifySaveChunk& aChunk)
     }
     if (!m_assembly.Complete())
         return;
-    const auto& stream = m_assembly.Get();
-    if (auto world = OpenWorld(stream, m_library.Verified(stream.Base)))
+    auto stream = m_assembly.Take();
+    if (!m_port || m_prefetch.result.valid())
     {
-        m_library.Keep(std::move(world));
-        m_stats.aheadBytes += stream.Data.size();
+        ++m_stats.aheadDropped;
+        return;
+    }
+    auto base = m_library.Lookup(stream.Base);
+    const auto bytes = stream.Data.size();
+    auto result = m_port->UnpackWorld(std::move(stream), base);
+    if (result.valid())
+        m_prefetch = {std::move(result), std::move(base), bytes};
+    else
+        ++m_stats.aheadDropped;
+}
+
+void WorldLoad::FinishAhead(Session& aSession)
+{
+    if (!m_prefetch.result.valid() || m_prefetch.result.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+    const auto finished = std::exchange(m_prefetch, {});
+    const auto& result = finished.result.get();
+    if (result.image)
+    {
+        m_library.Keep(result.image);
+        m_stats.aheadBytes += finished.bytes;
         ++m_stats.ahead;
     }
     else
+    {
+        const auto& base = finished.base;
+        if (result.invalidBase && base && m_library.Lookup(base->Id) == base)
+            m_library.Forget(base->Id);
         ++m_stats.aheadDropped;
-    Offer(aSession);
-    m_assembly = {};
+    }
+    if (aSession.AcceptingInput() && !m_load && !m_install)
+        Offer(aSession);
 }
 
 void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
@@ -246,7 +272,7 @@ void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
     if (aChunk.Ahead)
     {
         if (aSession.AcceptingInput() && !m_load && !m_install)
-            return ReceiveAhead(aSession, aChunk);
+            return ReceiveAhead(aChunk);
         if (!aChunk.Offset)
             ++m_stats.aheadDropped;
         return;

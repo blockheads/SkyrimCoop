@@ -40,6 +40,9 @@ struct FakeSave final : SavePort, CharacterPort
     std::map<SubjectId, BodySetting>* motions{};
     Bag inherited;
     std::function<void()> onSave;
+    bool delayDecode{};
+    std::optional<std::promise<DecodedWorld>> decoding;
+    [[nodiscard]] PendingImage UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase) override;
     [[nodiscard]] bool CanSave() const override
     {
         return available;

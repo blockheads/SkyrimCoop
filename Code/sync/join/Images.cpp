@@ -119,16 +119,18 @@ std::optional<OpenedImage> OpenImage(const SaveTransfer::Stream& aStream, const 
     return OpenedImage{std::move(files), std::move(shared), reused};
 }
 
-SharedImage OpenWorld(const SaveTransfer::Stream& aStream, const SharedImage& aBase)
+DecodedWorld OpenWorld(const SaveTransfer::Stream& aStream, const SharedImage& aBase)
 {
     if (aStream.Base != (aBase ? aBase->Id : std::string{}))
         return {};
+    if (aBase && SaveTransfer::Digest(aBase->Data) != aBase->Id)
+        return {.invalidBase = true};
     auto bytes = SaveTransfer::Decode(aStream.Data, Prefix(aBase), aStream.Size);
     if (!bytes || SaveTransfer::Digest(*bytes) != aStream.Save)
         return {};
     const auto pair = SaveTransfer::Unpack(*bytes);
     if (!pair || pair->Game.empty() || WithoutParty(pair->CoSave) != pair->CoSave)
         return {};
-    return std::make_shared<const SaveTransfer::Image>(aStream.Save, std::move(*bytes));
+    return {std::make_shared<const SaveTransfer::Image>(aStream.Save, std::move(*bytes))};
 }
 } // namespace Coop

@@ -1,11 +1,25 @@
 #include <algorithm>
 #include <fake/FakeSave.h>
+#include <join/Images.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Personal.h>
 #include <random>
 
 namespace Coop::Tests
 {
+PendingImage FakeSave::UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase)
+{
+    if (decoding)
+        return {};
+    std::promise<DecodedWorld> ready;
+    auto result = ready.get_future().share();
+    if (delayDecode)
+        decoding.emplace(std::move(ready));
+    else
+        ready.set_value(OpenWorld(aStream, aBase));
+    return result;
+}
+
 bool FakeSave::Save(SaveKey aKey, const std::string& aRecords)
 {
     ++saves;

@@ -72,13 +72,17 @@ SharedImage SaveLibrary::Base(std::string_view aWanted, std::span<const std::str
     return other;
 }
 
-SharedImage SaveLibrary::Verified(std::string_view aId)
+SharedImage SaveLibrary::Lookup(std::string_view aId) const
 {
     const auto found = std::ranges::find(m_recent, aId, &SaveTransfer::Image::Id);
-    if (found == m_recent.end())
-        return {};
-    if (SaveTransfer::Digest((*found)->Data) == aId)
-        return *found;
+    return found == m_recent.end() ? nullptr : *found;
+}
+
+SharedImage SaveLibrary::Verified(std::string_view aId)
+{
+    auto image = Lookup(aId);
+    if (!image || SaveTransfer::Digest(image->Data) == aId)
+        return image;
     Forget(aId);
     return {};
 }

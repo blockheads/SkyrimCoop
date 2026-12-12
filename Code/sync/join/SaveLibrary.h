@@ -24,6 +24,8 @@ class SaveLibrary
     void Keep(SharedImage aImage);
     [[nodiscard]] std::vector<std::string> Held() const;
     [[nodiscard]] SharedImage Base(std::string_view aWanted, std::span<const std::string> aHeld) const;
+    // Acquiring a candidate is cheap. Its bytes must still pass verification before use.
+    [[nodiscard]] SharedImage Lookup(std::string_view aId) const;
     [[nodiscard]] SharedImage Verified(std::string_view aId);
     void Forget(std::string_view aId);
 

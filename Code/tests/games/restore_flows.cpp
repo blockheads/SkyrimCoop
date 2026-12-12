@@ -738,3 +738,66 @@ TEST_CASE_METHOD(SaveGames, "A quiet host shares nothing and a changed save uses
     CHECK(guest.Transfer().fromStore);
     CHECK(reader.loaded.game == updated.game);
 }
+
+TEST_CASE_METHOD(SaveGames, "A busy guest verifies one save at a time without blocking play or the next load",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    Arrive();
+    reader.delayDecode = true;
+    const auto files = SaveNow();
+    const auto shared = ShareWorld(files);
+    REQUIRE(shared);
+    Share(*this, files);
+    FinishSharing(*this);
+    REQUIRE(reader.decoding);
+    REQUIRE(guest.Transfer().ahead == 0);
+    CHECK_FALSE(held->Lookup(shared->Id));
+
+    REQUIRE(host.Grant({token, 8}));
+    Frame(4);
+    CHECK(awayBag.bag.at(StackKey{token}) == 8);
+    auto later = files;
+    later.game.back() ^= 1;
+    Share(*this, later);
+    FinishSharing(*this);
+    CHECK(guest.Transfer().aheadDropped == 1);
+    REQUIRE(host.Load(rewindWorld, files));
+    Frame(25);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    REQUIRE(reader.loaded.game == files.game);
+    CHECK_FALSE(guest.Transfer().fromStore);
+
+    // The new world has its own cache offer. The old completion cannot replace it.
+    const auto loaded = held->Lookup(shared->Id);
+    REQUIRE(loaded);
+    reader.decoding->set_value({shared});
+    Frame(3);
+    CHECK(held->Lookup(shared->Id) == loaded);
+    CHECK(guest.Transfer().ahead == 0);
+}
+
+TEST_CASE_METHOD(SaveGames, "A guest withdraws a corrupt prefix and verifies the next background save in full",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    Arrive();
+    const auto files = SaveNow();
+    Share(*this, files);
+    FinishSharing(*this);
+    REQUIRE(guest.Transfer().ahead == 1);
+    const auto image = ShareWorld(files);
+    REQUIRE(image);
+    held->Keep(std::make_shared<const SaveTransfer::Image>(image->Id, "damaged"));
+    auto later = files;
+    later.game.back() ^= 1;
+    Share(*this, later);
+    FinishSharing(*this);
+    CHECK_FALSE(held->Lookup(image->Id));
+    CHECK(guest.Transfer().aheadDropped == 1);
+    CHECK(guest.Transfer().ahead == 1);
+    Share(*this, later);
+    FinishSharing(*this);
+    CHECK(guest.Transfer().ahead == 2);
+    const auto replacement = ShareWorld(later);
+    REQUIRE(replacement);
+    REQUIRE(held->Verified(replacement->Id));
+}

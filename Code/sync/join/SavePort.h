@@ -14,6 +14,8 @@ struct SavePort
     {
         return {};
     }
+    // An invalid handle means the worker is busy. Prefetch never delays an actual load.
+    [[nodiscard]] virtual PendingImage UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase) = 0;
     [[nodiscard]] virtual bool CanSave() const = 0;
     [[nodiscard]] virtual bool Save(SaveKey aKey, const std::string& aRecords) = 0;
     [[nodiscard]] virtual LoadResult Load(SaveKey aKey, const NativeSave& aFiles) = 0;

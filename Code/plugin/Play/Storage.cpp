@@ -11,6 +11,7 @@
 #include <chrono>
 #include <core/Posted.h>
 #include <game/Game.h>
+#include <join/Images.h>
 #include <join/rules/Ordinary.h>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -132,6 +133,32 @@ void Storage::Start(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aB
     }
 }
 
+PendingImage Storage::UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase)
+{
+    if (m_unpack.valid())
+        return {};
+    // The worker owns only bytes. Closing a visit drops its interest without waiting for the decode.
+    try
+    {
+        m_unpack = std::async(std::launch::async, [stream = std::move(aStream), base = std::move(aBase)] {
+            try
+            {
+                return OpenWorld(stream, base);
+            }
+            catch (const std::exception& error)
+            {
+                spdlog::warn("Background save verification failed: {}", error.what());
+                return DecodedWorld{};
+            }
+        });
+    }
+    catch (const std::exception& error)
+    {
+        spdlog::warn("Could not start background save verification: {}", error.what());
+    }
+    return m_unpack;
+}
+
 void Storage::Collect(Game* apGame, uint64_t aHost)
 {
     if (!m_worker.valid() || m_worker.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
@@ -186,7 +213,7 @@ SharedImage Storage::LoadedWorld()
 bool Storage::Idle() const
 {
     // Hot reload must not unload a worker's code. Private saves and loads use a separate slot.
-    return FreeSlot() && !m_worker.valid();
+    return FreeSlot() && !m_worker.valid() && !m_unpack.valid();
 }
 
 bool Storage::FreeSlot() const
@@ -261,6 +288,8 @@ void Storage::ForgetBackup()
 LoadResult Storage::Pump(Game* apGame)
 {
     LoadGameEvents::Start();
+    if (m_unpack.valid() && m_unpack.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        m_unpack = {};
     static bool checkedLoads{};
     if (!checkedLoads && !ChangingWorld() && !Transferring() && Native::Creation::MainMenu() &&
         !Native::Creation::Loading() && BGSSaveLoadManager::Get())

@@ -24,5 +24,5 @@ struct OpenedImage
 
 [[nodiscard]] std::optional<SaveTransfer::Stream> PrepareImage(const PrivateImage& aTarget, const SharedImage& aBase);
 [[nodiscard]] std::optional<OpenedImage> OpenImage(const SaveTransfer::Stream& aStream, const SharedImage& aBase);
-[[nodiscard]] SharedImage OpenWorld(const SaveTransfer::Stream& aStream, const SharedImage& aBase);
+[[nodiscard]] DecodedWorld OpenWorld(const SaveTransfer::Stream& aStream, const SharedImage& aBase);
 } // namespace Coop

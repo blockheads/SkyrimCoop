@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // The host's save on its way to a guest (docs/design/join-flow.md, "Save sync"): its two files as a plain image, sent
@@ -75,6 +76,11 @@ struct Assembly
     bool Add(const NotifySaveChunk& acChunk) noexcept;
     [[nodiscard]] bool Complete() const noexcept { return m_total != 0 && m_stream.Data.size() == m_total; }
     [[nodiscard]] float Progress() const noexcept { return m_total ? static_cast<float>(m_stream.Data.size()) / static_cast<float>(m_total) : 0.f; }
+    [[nodiscard]] Stream Take() noexcept
+    {
+        m_total = 0;
+        return std::exchange(m_stream, {});
+    }
     [[nodiscard]] const Stream& Get() const noexcept { return m_stream; }
 
 private:

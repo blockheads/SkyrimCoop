@@ -63,6 +63,10 @@ struct GuestSaves final : Coop::SavePort
         return result;
     }
 
+    Coop::PendingImage UnpackWorld(SaveTransfer::Stream aStream, Coop::SharedImage aBase) override
+    {
+        return Coop::Runtime::Saves().UnpackWorld(std::move(aStream), std::move(aBase));
+    }
     bool CanSave() const override { return Coop::Runtime::Saves().CanSave(); }
     bool Save(Coop::SaveKey aKey, const std::string& aRecords) override
     {

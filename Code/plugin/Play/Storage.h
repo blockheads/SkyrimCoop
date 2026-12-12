@@ -20,6 +20,7 @@ namespace Runtime
 class Storage final : public SavePort
 {
   public:
+    [[nodiscard]] PendingImage UnpackWorld(SaveTransfer::Stream aStream, SharedImage aBase) override;
     [[nodiscard]] bool CanSave() const override;
     [[nodiscard]] SharedImage LoadedWorld() override;
     void StartingLoad(std::string_view aFile);
@@ -98,6 +99,7 @@ class Storage final : public SavePort
     void ReadLoading();
     void Collect(Game* apGame, uint64_t aHost);
     std::future<Result> m_worker;
+    PendingImage m_unpack;
     OrdinaryImages m_images;
     std::optional<Loading> m_loading;
     bool m_resumed{};

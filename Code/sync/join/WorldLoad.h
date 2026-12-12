@@ -87,7 +87,15 @@ class WorldLoad
     LoadResult m_loading{LoadResult::Playing};
     EntryStatus m_entry;
     std::optional<uint64_t> m_lastReport;
-    void ReceiveAhead(Session& aSession, const NotifySaveChunk& aChunk);
+    struct Prefetch
+    {
+        PendingImage result;
+        SharedImage base;
+        size_t bytes{};
+    };
+    Prefetch m_prefetch;
+    void ReceiveAhead(const NotifySaveChunk& aChunk);
+    void FinishAhead(Session& aSession);
     void ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStream);
     SaveLibrary& m_library;
     TransferStats m_stats;
