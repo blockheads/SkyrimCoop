@@ -28,7 +28,7 @@ uint16_t CapsuleGroup(uint32_t aFilter)
 PlayerCapsule Capsule(const Actor& aActor)
 {
     const auto& at = aActor.position;
-    PlayerCapsule result{{SubjectId{aActor.parentCell->formID}, at.x, at.y, at.z}};
+    PlayerCapsule result{{CellKey(*aActor.parentCell), at.x, at.y, at.z}};
     // SeatRider (40358) gives the rider's bodies the horse's group. Never exempt the horse.
     if (aActor.GetRiddenMount())
         return result;

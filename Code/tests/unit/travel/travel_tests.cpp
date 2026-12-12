@@ -11,6 +11,12 @@ TEST_CASE("Outdoor moves use the cells actually attached around the host, includ
     const Destination here{7, {SubjectId{6}, 0}};
     TravelRequest request{.target = {7, {{}, -0.25f}}};
     REQUIRE(ValidDestination(request.target));
+    CHECK_FALSE(ValidArrival(request.target));
+    CHECK(ValidArrival({7, {GeneratedCell(7, -1, 0), -0.25f}}));
+    CHECK_FALSE(ValidArrival({7, {GeneratedCell(8, -1, 0), -0.25f}}));
+    CHECK_FALSE(ValidArrival({7, {GeneratedCell(7, 0, 0), -0.25f}}));
+    CHECK_FALSE(ValidArrival({0, {GeneratedCell(7, -1, 0), -0.25f}}));
+    CHECK_FALSE(ValidArrival({7, {SubjectId{0xff112233}, -0.25f}}));
     CHECK(GridCell(request.target.place) == TravelCell{-1, 0});
     CHECK(DecideDeparture(request, here, map) == TravelOrder::Start);
     request.event = TravelEvent::Depart;

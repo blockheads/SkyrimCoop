@@ -118,6 +118,10 @@ std::optional<Destination> PlayerTravel::Here() const
     auto result = Target(cell->IsInterior() ? nullptr : cell->worldspace, cell, player->position, player->rotation);
     if (auto at = m_actors.ReadPlayerPlace())
         result.place = *at;
+    else
+        result.place.cell = CellKey(*cell);
+    if (result.place.cell == SubjectId{})
+        return {};
     return result;
 }
 

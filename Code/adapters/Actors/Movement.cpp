@@ -218,7 +218,7 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
     const auto* source = std::get_if<ActorSource>(&aActor);
     const auto ref = source ? Reference(*source) : Resolve(std::get<ActorKey>(aActor));
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell || !actor->GetNiNode() || SubjectId{actor->parentCell->formID} != aPlace.cell ||
+    if (!actor || !actor->parentCell || !actor->GetNiNode() || CellKey(*actor->parentCell) != aPlace.cell ||
         !actor->IsDead() || !actor->LiesInRagdoll() || actor->IsInKillMove())
         return false;
     const auto& at = actor->position;

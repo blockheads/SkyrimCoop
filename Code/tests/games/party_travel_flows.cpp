@@ -608,3 +608,27 @@ TEST_CASE_METHOD(TravelGames, "A copy never steps towards the old room after the
     CHECK(seen >= 60);
     Together(target);
 }
+
+TEST_CASE_METHOD(TravelGames, "A door onto generated land settles by worldspace and grid before the next gather",
+                 "[travel][req:features/travel:R1][req:features/travel:R3]")
+{
+    DressPlayers();
+    auto spot = road;
+    spot.place.x = -50;
+    spot.place.cell = GeneratedCell(road.space, -1, 0);
+    away.native.queue = QueuedMove{spot, 0, true};
+    Frames(20);
+    Together(spot);
+    CopiesAt(spot);
+    for (const auto& member : host.ScriptInput()->View()->party)
+        CHECK_FALSE(member.travelling);
+
+    spot.place.y += 180;
+    away.native.Stand(spot);
+    guest.Trips().Gather();
+    Frames(20);
+    Together(spot);
+    CopiesAt(spot);
+    for (const auto* game : {&home, &away, &other})
+        CHECK(game->overlaps.groups.size() == 3);
+}

@@ -481,7 +481,7 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     entry.handle = handle;
     if (SharesSpot(entry))
     {
-        const Location spot{SubjectId{cell->formID}, position.x, position.y, position.z};
+        const Location spot{CellKey(*cell), position.x, position.y, position.z};
         RefreshOverlaps(entry.key.registration, &spot);
     }
     actor->SetPosition(position, true);

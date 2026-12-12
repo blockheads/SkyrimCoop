@@ -29,7 +29,12 @@ bool ValidDestination(const Destination& aTarget)
 
 bool ValidArrival(const Destination& aTarget)
 {
-    return aTarget.place.cell != SubjectId{} && aTarget.place.cell < SubjectId{0xff000000} && ValidDestination(aTarget);
+    if (!ValidDestination(aTarget) || aTarget.place.cell == SubjectId{})
+        return false;
+    if (aTarget.place.cell < SubjectId{0xff000000})
+        return true;
+    const auto grid = GridCell(aTarget.place);
+    return grid && aTarget.place.cell == GeneratedCell(aTarget.space, grid->x, grid->y);
 }
 
 bool InLandscape(const Landscape& aMap, const Destination& aTarget)
