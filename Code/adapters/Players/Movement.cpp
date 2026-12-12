@@ -77,20 +77,20 @@ void PlayerCopies::Place(const ActorKey& aKey, const Location& aPlace)
     }
     const Reference ref(entry->handle, entry->body.identity, entry->key.form);
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell || !actor->IsTemporary())
+    if (!actor || !actor->parentCell || !actor->IsTemporary() || static_cast<uint64_t>(aPlace.cell) > UINT32_MAX)
         return;
     auto* cell = TESForm::GetById(static_cast<uint32_t>(aPlace.cell));
     if (!cell || cell->formType != FormType::Cell)
         return;
-    Turn(*actor, aPlace);
-    if (actor->CapsuleCollides() != aPlace.collides)
-        actor->SetCapsuleCollision(aPlace.collides);
     if (actor->parentCell != cell)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
         actor->MoveTo(static_cast<TESObjectCELL*>(cell), Point(aPlace));
         return;
     }
+    Turn(*actor, aPlace);
+    if (actor->CapsuleCollides() != aPlace.collides)
+        actor->SetCapsuleCollision(aPlace.collides);
     actor->SetPosition(Point(aPlace), true);
 }
 

@@ -137,7 +137,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
             m_pPort->Drive(seen->key, target);
             break;
         }
-        if (track.jump)
+        if (track.jump && step == TravelStep::Place)
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
             if (after && after->key == seen->key && Reached(after->place, target))

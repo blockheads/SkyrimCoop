@@ -137,3 +137,38 @@ TEST_CASE_METHOD(PlaybackGames, "The controller is resolved again after the rend
     CHECK_FALSE(guest.Movement().Current(guard.actor));
     CHECK_FALSE(awayActors.actors.contains(guard.actor));
 }
+
+TEST_CASE_METHOD(PlaybackGames, "An actor returns through a door after the old cell has let go of the copy's 3D",
+                 "[copies][copy-step][req:features/movement:R1]")
+{
+    auto sample = Start();
+    const SubjectId farRoom{987};
+    sample.place = {farRoom, 80, 130, 45};
+    sample.tick = 1100;
+    host.Movement().Change({MotionChange::Teleport, sample});
+    Frames(3);
+    REQUIRE(away.positions.at(guard.actor).cell == farRoom);
+    auto& copy = awayActors.actors.at(guard.actor);
+    const auto visible = copy.key;
+    copy.key.model = 0;
+    copy.key.graph = 0;
+    copy.process = false;
+    awayActors.changes.push_back({visible, copy.key});
+    Frames(3);
+    away.moves.clear();
+    sample = guest.Movement().Current(guard.actor)->latest;
+    sample.place = {hall, 10, 20, 30};
+    sample.tick = 1200;
+    host.Movement().Change({MotionChange::Teleport, sample});
+    Frames(3);
+    CHECK(away.positions.at(guard.actor) == sample.place);
+    CHECK(away.moves == std::vector{TravelStep::Place});
+    const auto unloaded = copy.key;
+    awayActors.Rebuild(guard.actor);
+    copy.process = true;
+    awayActors.changes.push_back({unloaded, copy.key});
+    Frames(10);
+    CHECK(copy.key.registration == visible.registration);
+    CHECK(guest.Actors().Status()->actors.at(guard.actor).ready);
+    CHECK(away.positions.at(guard.actor) == sample.place);
+}

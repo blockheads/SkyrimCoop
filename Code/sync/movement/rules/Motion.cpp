@@ -203,14 +203,19 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
                       const std::optional<Controller>& aSeen, const Location& aTarget, bool aJump)
 {
     if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
-        apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.model ||
+        apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration ||
         (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
         (aTarget.lying && !apRow->record.actor.state.dead))
         return TravelStep::Hold;
     if (aTrack.writer == aHere && !aJump)
         return TravelStep::Hold;
     const auto& at = aSeen->place;
-    if (aJump || at.cell != aTarget.cell || at.collides != aTarget.collides ||
+    // Moving back to an attached cell is what lets Skyrim build the next model.
+    if (at.cell != aTarget.cell)
+        return TravelStep::Place;
+    if (!aSeen->key.model)
+        return TravelStep::Hold;
+    if (aJump || at.collides != aTarget.collides ||
         std::hypot(at.x - aTarget.x, at.y - aTarget.y, at.z - aTarget.z) > 64.f)
         return TravelStep::Place;
     if (aTarget.lying || !aTarget.collides || !aTarget.grounded)

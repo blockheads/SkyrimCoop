@@ -100,3 +100,19 @@ TEST_CASE("Landing tolerates controller rounding and rest still steps the capsul
     ++seen.key.registration;
     CHECK(DecideStep(key.world, here, rest, &row, seen, target, false) == TravelStep::Hold);
 }
+
+TEST_CASE("A registered copy without 3D can change cells but cannot step", "[copy-step]")
+{
+    const ActorLife body{SubjectId{8}, LifeId{1}};
+    const ActorKey key{WorldId{1}, body, 10, 5};
+    const PlayerId here{2};
+    const Location goal{SubjectId{3}, 5, 30, 80};
+    const MotionState motion{{body, {}, 80, goal}, PlayerId{1}};
+    const Representation row{{PlayerId{1}, true, ActorReport{body}}, key};
+    Controller seen{key, goal};
+    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, false) == TravelStep::Hold);
+    seen.place.cell = SubjectId{4};
+    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Place);
+    ++seen.key.registration;
+    CHECK(DecideStep(key.world, here, motion, &row, seen, goal, true) == TravelStep::Hold);
+}
