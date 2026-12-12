@@ -5,7 +5,7 @@ from . import arrival, native_save, population, visit_exit
 from ..common import AB_VAMPIRE_01, INN, SANGUINARE_VAMPIRIS, SKYRIM_VERSION
 from ..utilities import log
 
-AB_VAMPIRE_02 = 0x2E1C4
+AB_VAMPIRE_02 = 0xED099
 
 
 def run(ctx):

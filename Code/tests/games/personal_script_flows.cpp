@@ -16,7 +16,7 @@ constexpr uint32_t cure = 0x5c625;
 const BodyMethod change{kVampireQuest, "PlayerVampireQuestScript", "VampireChange", {{ArgumentKind::Player}}};
 const BodyMethod feed{kVampireQuest, "PlayerVampireQuestScript", "VampireFeed", {}};
 const BodyMethod falion{kVampireQuest, "PlayerVampireQuestScript", "VampireCure", {{ArgumentKind::Player}}};
-constexpr uint32_t vampire = 0xed06d, firstPower = 0x2e1c3, secondPower = 0x2e1c4;
+constexpr uint32_t vampire = 0xed06d, firstPower = 0x2e1c3, secondPower = 0xed099;
 constexpr uint32_t nord = 0x13746, khajiit = 0x13745, nordVampire = 0x88794, khajiitVampire = 0x88845;
 constexpr uint64_t quest = 0xffff000eafd5, disease = 0x2001200000014;
 
