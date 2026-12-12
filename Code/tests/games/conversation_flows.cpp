@@ -1,0 +1,260 @@
+#include <fake/ConversationGames.h>
+#include <game/GameInput.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(ConversationGames, "A guest talks privately and the host joins on the current step",
+                 "[dialogue][dialogue-walk][req:features/dialogue:R1][req:features/dialogue:R2]")
+{
+    guest.Ask();
+    guest.Ask();
+    Frame();
+    REQUIRE(home.menu.starts.size() == 1);
+    CHECK(guest.menu.starts.empty());
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK(guest.menu.screen.open);
+    CHECK(home.menu.looking == ben);
+    home.Ask({SubjectId{55}, LifeId{2}});
+    Frame();
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK_FALSE(host.Tools().DrainChat().empty());
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    home.Ask();
+    Frame();
+    CHECK(home.menu.answer == "Work?");
+    CHECK(guest.menu.answer == home.menu.answer);
+    CHECK(home.menu.starts.size() == 1);
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    CHECK(home.menu.looking == ana);
+    CHECK_FALSE(guest.menu.screen.open);
+    home.Press(DialogueAction::Leave);
+    Frame();
+    CHECK(home.menu.ends == 1);
+    CHECK_FALSE(home.menu.screen.open);
+}
+
+TEST_CASE_METHOD(ConversationGames, "Every row is visible and only the eligible picker can run its line",
+                 "[dialogue][quests][req:features/dialogue:R3][req:features/dialogue:R4]")
+{
+    home.Ask();
+    Frame();
+    REQUIRE(home.menu.drawn.size() == 2);
+    CHECK(home.menu.drawn[1].line.text == "Trade [Ria]");
+    const auto fills = home.menu.refills;
+    home.Press(DialogueAction::Pick, 1);
+    Frame();
+    CHECK(home.menu.picks.empty());
+    CHECK(home.menu.refills == fills + 1);
+    guest.Ask();
+    Frame();
+    CHECK(home.menu.drawn == guest.menu.drawn);
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    const auto& line = home.menu.picks.front();
+    CHECK(line.player == ben);
+    CHECK(line.character == second);
+    CHECK(line.speaker == guard);
+    CHECK(line.info == 13);
+    CHECK(line.quest == 12);
+    CHECK(home.menu.looking == ben);
+    CHECK(guest.menu.picks.empty());
+}
+
+TEST_CASE_METHOD(ConversationGames, "Only the first valid pick in the ordered inbox runs",
+                 "[dialogue][dialogue-race][req:features/dialogue:R5]")
+{
+    home.Ask();
+    guest.Ask();
+    Frame();
+    REQUIRE(home.menu.starts.size() == 1);
+    const auto stale = MakeVote(guest.Current(), second, DialogueAction::Pick);
+    SECTION("A silent INFO roll keeps the lock but invalidates a click on the old list")
+    {
+        const auto fills = guest.menu.refills;
+        ++home.menu.reading.lines[1].line.info;
+        Frame();
+        CHECK(guest.menu.refills == fills);
+        guest.game.Conversations().Vote(stale);
+        Frame();
+        CHECK(home.menu.picks.empty());
+    }
+    SECTION("Both players click, then a double click crosses the next list")
+    {
+        home.Press(DialogueAction::Pick);
+        guest.Press(DialogueAction::Pick, 1);
+        guest.Press(DialogueAction::Pick);
+        Frame();
+        REQUIRE(home.menu.picks.size() == 1);
+        CHECK(home.menu.picks.front().player == ana);
+        CHECK(guest.menu.answer == "Work?");
+        home.menu.reading.lines = {{ben, {10, 22, 12, "Something else"}}};
+        Frame();
+        guest.game.Conversations().Vote(stale);
+        Frame();
+        CHECK(home.menu.picks.size() == 1);
+        REQUIRE(guest.menu.drawn.size() == 1);
+        guest.Press(DialogueAction::Pick);
+        Frame();
+        CHECK(home.menu.picks.size() == 2);
+    }
+    SECTION("The same row changes before the request is consumed")
+    {
+        home.menu.reading.lines.front().line.text = "Pay";
+        guest.game.Conversations().Vote(stale);
+        Frame();
+        CHECK(home.menu.picks.empty());
+    }
+}
+
+TEST_CASE_METHOD(ConversationGames, "A skip is for exactly the current spoken response",
+                 "[dialogue][dialogue-race][voice][req:features/dialogue:R5]")
+{
+    home.Ask();
+    guest.Ask();
+    Frame();
+    guest.Press(DialogueAction::Skip);
+    home.Press(DialogueAction::Skip);
+    Frame();
+    CHECK(home.menu.skips == 1);
+    CHECK(guest.menu.skips == 0);
+    REQUIRE(guest.menu.heard.size() == 1);
+    CHECK(guest.menu.heard.front().part == SpeechPart::Stop);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A witness hears each live line and a late arrival gets only the current step",
+                 "[dialogue][join][voice][req:features/dialogue:R6]")
+{
+    guest.Ask();
+    Frame();
+    const NpcSpeech file{guard, SpeechPart::Voice, "Data\\Sound\\Voice\\Skyrim.esm\\Guard\\hello.wav"};
+    host.Spoken(file);
+    host.Spoken({guard, SpeechPart::Subtitle, "Good day."});
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    CHECK(home.menu.heard.empty());
+    REQUIRE(guest.menu.heard.size() == 2);
+    CHECK(guest.menu.heard.front() == file);
+    CHECK(guest.menu.heard.back().force);
+    CHECK(host.Tools().DrainChat() == std::vector<ChatLine>{{ben, "Ria", "Work?"}});
+    REQUIRE(host.Join(cy, {third}));
+    Frame();
+    CHECK(witness.menu.heard.empty());
+    CHECK(witness.Current() == home.Current());
+    CHECK_FALSE(witness.menu.screen.open);
+    witness.Ask();
+    Frame();
+    CHECK(witness.menu.answer == "Work?");
+    host.Spoken(file);
+    Frame();
+    CHECK(witness.menu.heard == std::vector<NpcSpeech>{file});
+    CHECK(guest.menu.heard.size() == 3);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A lost, dead or fighting speaker releases all menus",
+                 "[dialogue][ai][headtrack][req:features/dialogue:R7]")
+{
+    guest.Ask();
+    home.Ask();
+    Frame();
+    SECTION("Deleted") { host.Actors().RetireNpc(guard); }
+    SECTION("Fighting") { home.menu.fighting = true; }
+    SECTION("Process gone") { home.menu.lost = true; }
+    SECTION("Dead")
+    {
+        auto dead = Dressed(guard);
+        dead.state.dead = true;
+        host.Actors().Report(dead);
+    }
+    Frame();
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK(home.Current() == Conversation{});
+}
+
+TEST_CASE_METHOD(ConversationGames, "Forced dialogue retires old offers and lets a slow screen miss a choice",
+                 "[dialogue][force-greet][req:features/dialogue:R8]")
+{
+    auto& inventory = *host.HostItems();
+    const OfferKey key{plate, mug};
+    inventory.Restock(key, 2, 100);
+    inventory.Quote(ben, key, {4, 1});
+    Frame();
+    guest.game.Items().TradeAt(guest.game.Items().Status()->offers.at(key), Side::Buy);
+    Frame();
+    const auto offer = guest.game.Items().Status()->offers.at(key);
+    guest.menu.stuck = guest.menu.screen.otherMenu = home.menu.screen.otherMenu = true;
+    home.Ask(guard, true);
+    guest.game.Items().TradeAt(offer, Side::Buy);
+    Frame();
+    CHECK(inventory.CountItem(ben, mug) == 1);
+    CHECK(inventory.CountItem(ben, kGold) == 6);
+    CHECK(guest.game.Items().Status()->offers.empty());
+    CHECK(home.menu.looking == ben);
+    CHECK(home.menu.closes == 1);
+    CHECK(guest.menu.closes == 1);
+    CHECK(guest.menu.drawn.empty());
+    REQUIRE_FALSE(home.menu.drawn.empty());
+    home.Press(DialogueAction::Pick);
+    Frame();
+    CHECK(home.menu.looking == ana);
+    guest.menu.screen.otherMenu = false;
+    Frame();
+    CHECK(guest.menu.answer == "Work?");
+    CHECK(guest.menu.drawn.empty());
+
+    home.menu.screen.otherMenu = true;
+    home.menu.reading.lines = {{ana, {22, 23, 24, "Next"}}};
+    Frame();
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK(home.menu.closes == 1);
+    CHECK_FALSE(guest.menu.drawn.empty());
+    home.menu.screen.otherMenu = false;
+    Frame();
+    CHECK(home.menu.drawn == guest.menu.drawn);
+}
+
+TEST_CASE_METHOD(ConversationGames, "Invisible Continue shows no choices and a goodbye cannot reopen the menu",
+                 "[dialogue][force-greet][req:features/dialogue:R5]")
+{
+    home.menu.reading.continued = true;
+    home.Ask(guard, true);
+    Frame();
+    CHECK(guest.menu.screen.open);
+    CHECK(guest.menu.drawn.empty());
+    home.menu.reading.shown = true;
+    Frame();
+    CHECK_FALSE(guest.menu.drawn.empty());
+    home.menu.reading.goodbye = true;
+    guest.Press(DialogueAction::Leave);
+    Frame();
+    guest.Ask();
+    Frame();
+    CHECK_FALSE(guest.menu.screen.open);
+    CHECK(home.menu.ends == 0);
+}
+
+TEST_CASE_METHOD(ConversationGames, "Travel, departure and stale callbacks cannot submit actions",
+                 "[dialogue][dialogue-race][req:features/dialogue:R1]")
+{
+    GameInput input;
+    const DialogueVote talk{DialogueAction::Talk, second, guard};
+    input.Vote(talk);
+    input.playing = true;
+    input.Deliver(guest.game, true);
+    Frame();
+    CHECK(home.menu.starts.empty());
+    input.Vote(talk);
+    input.replaced = true;
+    input.Deliver(guest.game, true);
+    Frame();
+    CHECK(home.menu.starts.empty());
+    guest.Ask();
+    Frame();
+    host.Leave(ben);
+    Frame();
+    CHECK(home.menu.ends == 1);
+}
