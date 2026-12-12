@@ -60,7 +60,7 @@ struct SkyrimVM
     uint8_t pad208[0x680 - 0x208]{};
     bool isFrozen{}; // ProcessRegisteredUpdates (53926), CommonLibSSE SkyrimVM::isFrozen.
     uint8_t pad681[3]{};
-    BSSpinLock clockLock;
+    BSSpinLock clockLock{};
     uint32_t pad68c{};
     uint32_t milliseconds{}; // 54034
     uint32_t pad694{};
@@ -73,9 +73,9 @@ struct SkyrimVM
     uint32_t losCount{};
     uint32_t padCount{};
     uint32_t losIndex{};
-    BSSpinLock updatesLock;
+    BSSpinLock updatesLock{};
     uint32_t pad71c{};
-    VmUpdateHeap realUpdates, gameUpdates;
+    VmUpdateHeap realUpdates{}, gameUpdates{};
 };
 
 static_assert(offsetof(SkyrimVM, virtualMachine) == 0x200 + SkyrimRuntime::VmShift);

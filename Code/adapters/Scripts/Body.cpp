@@ -35,7 +35,9 @@ struct QuestScripts final : BSScript::IForEachScriptObjectFunctor
     {
         const auto* game = GameVM::Get();
         vm = game ? game->virtualMachine : nullptr;
-        auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+        if (!vm)
+            return;
+        auto* policy = vm->GetObjectHandlePolicy();
         const auto* form = TESForm::GetById(aQuest);
         if (!policy || !form || form->formType != FormType::Quest || form->IsDeleted() || form->IsTemporary())
             return;
@@ -65,7 +67,8 @@ struct BoundScript
 {
     BoundScript(const QuestScripts& aQuest, const std::string& aName)
     {
-        aQuest.vm->FindBoundObject(aQuest.handle, aName.c_str(), &object);
+        if (aQuest.vm && aQuest.handle)
+            aQuest.vm->FindBoundObject(aQuest.handle, aName.c_str(), &object);
     }
     NO_COPY_MOVE(BoundScript);
     ~BoundScript()
@@ -222,7 +225,8 @@ struct Fields
     bool Read(const QuestScripts& aQuest, const PersonalChecks& aChecks)
     {
         const auto* clock = TimeData::Get();
-        if (!aQuest.complete || !clock || !clock->GameDaysPassed || !std::isfinite(clock->GameDaysPassed->f))
+        if (!aQuest.vm || !aQuest.complete || !clock || !clock->GameDaysPassed ||
+            !std::isfinite(clock->GameDaysPassed->f))
             return false;
         day = clock->GameDaysPassed->f;
         BSScript::ObjectTypeInfo* race{};
@@ -382,6 +386,8 @@ std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(ScriptQuest)) cons
 bool ReferencesQuest(uint32_t aSource, uint32_t aTarget)
 {
     const QuestScripts quest(aSource);
+    if (!quest.vm || !quest.complete)
+        return false;
     for (const auto& name : quest.names)
     {
         const BoundScript script(quest, name);
@@ -410,7 +416,8 @@ struct CallArguments final : BSScript::IFunctionArguments
 
     bool Prepare(Statement* apArguments) const noexcept override
     {
-        if (!apArguments->SetSize(static_cast<uint32_t>(method.arguments.size())))
+        if (!apArguments || !apArguments->SetSize(static_cast<uint32_t>(method.arguments.size())) ||
+            (!method.arguments.empty() && !apArguments->vars))
             return false;
         for (size_t i = 0; i < method.arguments.size(); ++i)
         {
@@ -486,6 +493,8 @@ bool Dispatch::Invoke(const BodyMethod& aMethod)
     if (!calls || !calls->BodyQuest(aMethod.quest) || calls->View()->local == calls->View()->host)
         return false;
     const QuestScripts quest(aMethod.quest);
+    if (!quest.vm || !quest.complete)
+        return false;
     for (const auto& name : quest.names)
     {
         if (!SameName(name, aMethod.script))
