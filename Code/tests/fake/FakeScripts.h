@@ -13,6 +13,18 @@ struct FakeScripts final : ScriptPort
         int32_t count;
         bool operator==(const Change&) const = default;
     };
+    std::optional<bool> visible{false};
+    std::vector<SightTarget> checks;
+    std::vector<std::pair<uint32_t, bool>> returns;
+    std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>&) override
+    {
+        checks.push_back(aTarget);
+        return visible;
+    }
+    void Resume(uint32_t aStack, bool aSees) override
+    {
+        returns.emplace_back(aStack, aSees);
+    }
     std::vector<Change> heard;
     std::vector<ScriptMenu> menus;
     std::vector<ActorKey> targets;

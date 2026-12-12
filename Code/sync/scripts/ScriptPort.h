@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/ScriptActions.h>
+#include <Values/Sight.h>
 #include <core/ActorTypes.h>
 #include <scripts/ScriptTypes.h>
 
@@ -13,5 +14,7 @@ struct ScriptPort
     virtual void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) = 0;
     // False only before any native open was issued, while the actor lacks a usable process.
     [[nodiscard]] virtual bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) = 0;
+    [[nodiscard]] virtual std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>& aCopy) = 0;
+    virtual void Resume(uint32_t aStack, bool aSees) = 0;
 };
 } // namespace Coop

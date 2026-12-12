@@ -30,6 +30,8 @@ class Scripts
     void Submit(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     [[nodiscard]] bool Present(GameLoop, const CopyView& aView, uint64_t aNow);
+    void Sight(GameLoop, const CopyView& aView, uint64_t aNow);
+    void Shutdown(GameLoop, bool aReplaced);
 
   private:
     Session& m_session;
@@ -37,5 +39,6 @@ class Scripts
     std::shared_ptr<ScriptCallbacks> m_input;
     std::optional<ScriptMenu> m_open;
     std::optional<uint64_t> m_waiting;
+    std::vector<SightCheck> m_checks;
 };
 } // namespace Coop

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <scripts/Scripts.h>
 #include <scripts/rules/Orders.h>
+#include <scripts/rules/Sight.h>
 #include <utility>
 
 namespace Coop
@@ -140,6 +141,8 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_open = *menu;
         m_waiting.reset();
     }
+    if (const auto* check = MessageAs<NotifyCheckSight>(aNotice); check && m_session.AcceptingInput())
+        m_checks.push_back(*check);
 }
 
 bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
