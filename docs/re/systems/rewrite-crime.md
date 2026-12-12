@@ -83,3 +83,20 @@ cross-references, with the old scenarios retained for comparison. The replacemen
 
 Start native verification with a guest taking an item seen and unseen by the same owner, a fine with
 only the guest holding stolen goods, then a guest breaking a pick.
+
+## Serving with a guest still on the way out
+
+[Steam 1.7.104, read 2026-12-12](../journal/1.7.104/rewrite-justice.tsv). The skill call
+at 0x14078E5A0 takes a pointer to the skill block pointer and an integer bounty. It scales the bounty
+by the float at 0x1420A8DE0, rounds down, and for each loss calls 0x14078F360. The selector reads
+only the 18 current XP values, starting at +0xC and spaced 12 bytes apart. It keeps the smallest
+strictly positive value below FLT_MAX, keeping the earlier index on a tie. Index 18 ends the loop.
+The only write at 0x14078E622 clears the selected float. No random roll, actor lookup, skill gain
+event or message occurs inside these two functions.
+
+The host can therefore ask the original function for the loss count using a local Skills block with
+all 18 XP values positive. This respects the running game's scale even if the host has no progress
+left. Apply those losses to each connected guest's last recorded XP for a save or departure before
+its next report. The actual guest runs Skyrim's call on its own current skills once available and
+signals a character read, so unreported practice can change the result. The host's own player takes
+the existing native call once. Neither the scratch block nor any pointer to it survives the call.
