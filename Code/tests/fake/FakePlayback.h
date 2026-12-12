@@ -51,6 +51,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<ActorKey> falls;
     bool waitingForRagdoll{};
     std::map<SubjectId, Location> landings;
+    std::function<void(const ActorKey&)> onLanding;
     uint32_t project{73};
     std::optional<GraphPoint> captured;
     std::map<SubjectId, GraphPoint> graphs;

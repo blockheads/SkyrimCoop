@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/ActorGames.h>
 #include <fake/FakeFollowers.h>
 #include <fake/FakeMap.h>
 #include <fake/FakeSave.h>
@@ -6,7 +7,7 @@
 #include <fake/FakeScripts.h>
 #include <fake/FakeTime.h>
 #include <fake/FakeTravel.h>
-#include <fake/Party.h>
+#include <movement/rules/Overlap.h>
 
 namespace Coop::Tests
 {
@@ -30,6 +31,24 @@ struct TravelingGame
     FakeScenes scenes;
     Game game;
     bool followedDuringUpdate{};
+    PlayerOverlaps overlaps;
+    void Refresh(uint64_t aArrival = 0)
+    {
+        PlayerCapsules capsules;
+        if (playback.player)
+            capsules.emplace(0, PlayerCapsule{*playback.player, 20, 1});
+        for (const auto& [id, copy] : copies.actors)
+        {
+            const auto at = playback.positions.find(id);
+            const auto follower = followers.tracked.find(id);
+            const bool follows = follower != followers.tracked.end() && follower->second == copy.key.body;
+            if (at == playback.positions.end() || (!follows && copies.created.at(id) != CopyKind::Player))
+                continue;
+            const auto group = static_cast<uint16_t>(copy.key.registration + 1);
+            capsules.emplace(copy.key.registration, PlayerCapsule{at->second, 20, group, follows});
+        }
+        overlaps = DecideOverlaps(overlaps, capsules, aArrival);
+    }
     TravelingGame(PlayerId aPlayer, ActorLife aBody, Destination aStart, bool aTransfer = false)
         : game(world, aPlayer, ana, aBody,
                {.inventory = items,
@@ -43,15 +62,19 @@ struct TravelingGame
                 .maps = &map, .scenes = &scenes})
     {
         native.Stand(aStart);
+        playback.onLanding = [this](const ActorKey& aKey) { Refresh(aKey.registration); };
         native.grid = {road.space, {{-2, 0}, {-1, 0}, {0, 0}, {1, 0}, {2, 0}}};
     }
     void Frame(uint64_t aNow)
     {
         native.Process(*game.Trips().Gate());
         const auto followed = native.follows.size();
+        const auto arrivals = native.arrivals.size();
         game.UpdateAt(aNow);
         followedDuringUpdate |= native.follows.size() != followed;
         game.BetweenFrames();
+        Refresh(arrivals != native.arrivals.size() ? kLocalArrival : 0);
+        copies.Render();
     }
 };
 
@@ -83,6 +106,27 @@ struct TravelGames
                 (packet.destination == ben ? guest : other.game).Bind(ana).Receive(std::move(packet.bytes));
             away.Frame(now);
             other.Frame(now);
+        }
+    }
+    void DressPlayers()
+    {
+        host.Actors().Report(Dressed(first));
+        guest.Actors().Report(Dressed(second));
+        other.game.Actors().Report(Dressed(thirdTraveler));
+        Frames(20);
+    }
+    void CopiesAt(Destination aPlace)
+    {
+        for (const auto* game : {&home, &away, &other})
+        {
+            size_t count{};
+            for (const auto& [id, copy] : game->copies.actors)
+                if (game->copies.created.at(id) == CopyKind::Player)
+                {
+                    CHECK(game->playback.positions.at(id) == aPlace.place);
+                    ++count;
+                }
+            CHECK(count == 2);
         }
     }
     void Together(Destination aPlace)

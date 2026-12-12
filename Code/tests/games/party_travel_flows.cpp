@@ -1,4 +1,4 @@
-#include <fake/ActorGames.h>
+#include <copy/rules/Population.h>
 #include <fake/TravelGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -28,7 +28,7 @@ TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advance
     Frames(15);
     Together(road);
     CHECK(home.clock.advances == 1);
-    CHECK(home.clock.local.calendar->Time == 1.25f);
+    CHECK(home.clock.local.calendar == TimeModel{20, 1.25f, 202, 0, 1, 84});
     followsHost();
 
     // The host's native calendar already advanced during its own travel.
@@ -39,13 +39,14 @@ TEST_CASE_METHOD(TravelGames, "Only the guest leader's accepted map trip advance
     Frames(15);
     Together(inn);
     CHECK(home.clock.advances == 2);
-    CHECK(home.clock.local.calendar->Time == 2.75f);
+    CHECK(home.clock.local.calendar == TimeModel{20, 2.75f, 202, 0, 1, 84});
     followsHost();
 }
 
 TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, then its actual landing wins",
                  "[travel][req:features/travel:R1][req:features/travel:R3]")
 {
+    DressPlayers();
     home.native.menu = true;
     other.native.dialogue = true;
     away.native.loading = true;
@@ -66,6 +67,7 @@ TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, th
     away.native.loading = false;
     Frames(15);
     Together(settled);
+    CopiesAt(settled);
     REQUIRE(host.Movement().Current(second.actor));
     CHECK(host.Movement().Current(second.actor)->latest.place == settled.place);
     CHECK(away.native.nativeMoves == 1);
@@ -95,17 +97,23 @@ TEST_CASE_METHOD(TravelGames, "A host still loading can follow a guest whose mar
 TEST_CASE_METHOD(TravelGames, "A follower that stepped off the spot stays there after the leader's late arrival",
                  "[travel][req:features/travel:R3]")
 {
-    home.native.queue = QueuedMove{cave};
+    DressPlayers();
+    home.native.queue = QueuedMove{cave, 0, true};
     home.native.loading = true;
     Frames(10);
     REQUIRE(away.native.Here() == cave);
     auto walked = cave;
-    walked.place.x += 80;
+    walked.place.x += 400;
     away.native.Stand(walked);
     Frames(3);
     home.native.loading = false;
-    Frames(12);
-    CHECK(away.native.Here() == walked);
+    for (int i = 0; i < 30; ++i)
+    {
+        Frames();
+        CHECK(away.native.Here() == walked);
+    }
+    CHECK(home.playback.positions.at(second.actor) == walked.place);
+    CHECK(other.playback.positions.at(second.actor) == walked.place);
     CHECK(away.native.nativeMoves == 1);
     CHECK(other.native.Here() == cave);
 }
@@ -113,15 +121,23 @@ TEST_CASE_METHOD(TravelGames, "A follower that stepped off the spot stays there 
 TEST_CASE_METHOD(TravelGames, "Local scripted displacement stays personal and a jail release still leads",
                  "[travel][crime][req:features/travel:R1]")
 {
+    DressPlayers();
+    const bool hostMoves = GENERATE(false, true);
+    auto& mover = hostMoves ? home : away;
+    auto& bystander = hostMoves ? away : home;
+    const auto body = hostMoves ? first : second;
     auto local = inn;
     local.place.x += 500;
-    away.native.queue = QueuedMove{local};
-    Frames(10);
-    CHECK(home.native.Here() == inn);
+    mover.native.queue = QueuedMove{local};
+    Frames(30);
+    CHECK(bystander.native.Here() == inn);
     CHECK(other.native.Here() == inn);
-    CHECK(away.native.Here() == local);
-    REQUIRE(host.Movement().Current(second.actor));
-    CHECK(host.Movement().Current(second.actor)->latest.place == local.place);
+    CHECK(mover.native.Here() == local);
+    CHECK(mover.native.nativeMoves == 1);
+    CHECK(bystander.native.nativeMoves == 0);
+    CHECK(other.native.nativeMoves == 0);
+    CHECK(bystander.playback.positions.at(body.actor) == local.place);
+    CHECK(other.playback.positions.at(body.actor) == local.place);
 
     Outdoors();
     auto release = road;
@@ -131,6 +147,7 @@ TEST_CASE_METHOD(TravelGames, "Local scripted displacement stays personal and a 
     host.Trips().Gate()->Moved({TravelGate::Step::Run});
     Frames(10);
     Together(release);
+    CopiesAt(release);
     CHECK(home.native.follows.empty());
 }
 
@@ -212,19 +229,35 @@ TEST_CASE_METHOD(TravelGames, "A dead guest neither blocks fast travel nor stays
     CHECK(away.native.nativeMoves == 1);
 }
 
-TEST_CASE_METHOD(TravelGames, "A gather is a party travel even in the current interior",
-                 "[travel][req:features/travel:R3]")
+TEST_CASE_METHOD(TravelGames, "A gather brings both players onto the caller and renews all three overlap pairs",
+                 "[travel][req:features/tools:R6][req:features/travel:R3][req:party/between-players:R5]")
 {
-    auto spot = inn;
+    DressPlayers();
+    const bool acrossCells = GENERATE(false, true);
+    auto spot = acrossCells ? cave : inn;
     spot.place.x += 230;
     spot.place.yaw = -1.1f;
     away.native.Stand(spot);
+    home.playback.player->x = 3000;
+    other.playback.player->x = -2000;
+    Frames(24);
+    for (const auto* game : {&home, &away, &other})
+        CHECK(game->overlaps.groups.empty());
+
     guest.Trips().Gather();
-    Frames(15);
+    Frames(20);
     Together(spot);
+    CopiesAt(spot);
     CHECK(away.native.nativeMoves == 0);
     CHECK(home.native.nativeMoves == 1);
     CHECK(other.native.nativeMoves == 1);
+    for (const auto* game : {&home, &away, &other})
+        CHECK(game->overlaps.groups.size() == 3);
+
+    other.playback.player->x += 150;
+    Frames(24);
+    for (const auto* game : {&home, &away, &other})
+        CHECK(game->overlaps.groups.size() == 1);
 }
 
 TEST_CASE_METHOD(TravelGames, "A joining guest follows the host's current position without moving anyone else",
@@ -334,9 +367,7 @@ TEST_CASE_METHOD(TravelGames, "A story move already applied to every player lead
 TEST_CASE_METHOD(TravelGames, "A second load places the same player copies at once and renews overlap",
                  "[travel][copy-step][req:features/travel:R3][req:party/between-players:R5]")
 {
-    host.Actors().Report(Dressed(first));
-    guest.Actors().Report(Dressed(second));
-    Frames(20);
+    DressPlayers();
     REQUIRE(home.copies.actors.contains(second.actor));
     REQUIRE(away.copies.actors.contains(first.actor));
     const auto hostCopy = away.copies.actors.at(first.actor).key.registration;
@@ -346,6 +377,7 @@ TEST_CASE_METHOD(TravelGames, "A second load places the same player copies at on
         home.native.queue = QueuedMove{target, 0, true};
         Frames(20);
         Together(target);
+        CopiesAt(target);
         CHECK(away.copies.actors.at(first.actor).key.registration == hostCopy);
         CHECK(home.copies.actors.at(second.actor).key.registration == guestCopy);
         CHECK(away.playback.positions.at(first.actor) == target.place);
@@ -546,4 +578,33 @@ TEST_CASE_METHOD(TravelGames, "The guest queues an exterior cell only between fr
     CHECK(away.native.nativeMoves == 1);
     CHECK_FALSE(away.followedDuringUpdate);
     CHECK_FALSE(other.followedDuringUpdate);
+}
+
+TEST_CASE_METHOD(TravelGames, "A copy never steps towards the old room after the first frame in the new room",
+                 "[travel][copy-step][req:features/movement:R1]")
+{
+    DressPlayers();
+    const bool far = GENERATE(false, true);
+    home.playback.player->x = far ? 3000.f : -930.f;
+    home.playback.player->y = far ? 0.f : 500.f;
+    Frames(24);
+    REQUIRE(away.playback.positions.at(first.actor) == *home.playback.player);
+
+    auto target = cave;
+    target.place.x = -1000;
+    target.place.y = 500;
+    home.native.queue = QueuedMove{target, 0, true};
+    unsigned seen{};
+    for (int i = 0; i < 80; ++i)
+    {
+        Frames();
+        const auto& copy = away.playback.positions.at(first.actor);
+        if (seen || copy.cell == target.place.cell)
+        {
+            CHECK(copy == target.place);
+            ++seen;
+        }
+    }
+    CHECK(seen >= 60);
+    Together(target);
 }

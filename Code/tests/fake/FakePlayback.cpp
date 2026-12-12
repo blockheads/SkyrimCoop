@@ -53,6 +53,8 @@ void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArr
             landings[aKey.body.actor] = aPlace;
         moves.push_back(TravelStep::Place);
         positions[aKey.body.actor] = aPlace;
+        if (aArrival && onLanding)
+            onLanding(aKey);
     }
 }
 
