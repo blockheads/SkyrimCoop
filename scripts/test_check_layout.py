@@ -35,6 +35,15 @@ class HookSites(unittest.TestCase):
         self.assertIn("Death.cpp", printed)
         self.assertIn("Dialogue.cpp", printed)
 
+    def test_typed_task_and_named_runtime_detours_cannot_hide_duplicates(self):
+        files = {"hooks/Intercepts/Tasks.cpp": "Install<EquipmentTask<38928, MagicEquipData>>();",
+                 "hooks/Intercepts/Wait.cpp": "struct Confirm : public Detour<SkyrimRuntime::SleepWaitOk> {};",
+                 "engine/RuntimeVersion.h": "inline constexpr uint32_t SleepWaitOk = Version == std::array{1, 7, 104, 0} ? 524025 : 0;"}
+        self.assertEqual(strict(files)[0], 0)
+        for site in (38928, 524025):
+            files["hooks/Intercepts/Extra.cpp"] = f"struct Redundant : Detour<{site}> {{}};"
+            self.assertEqual(strict(files)[0], 1)
+
     def test_match_instantiated_detours_but_ignore_comments_and_retired_hooks(self):
         files = {"hooks/Intercepts/Physics.cpp": "template <unsigned I> struct Change : Detour<I> {};\n"
                  "Install<Change<14607>>();\nInstall<Change<14608>>();",

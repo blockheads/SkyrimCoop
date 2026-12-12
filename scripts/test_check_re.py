@@ -2,11 +2,34 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent / "re")]
 import check_re  # noqa: E402
 import journal  # noqa: E402
+
+class ReferenceScan(unittest.TestCase):
+    def test_hooks_include_scoped_detours_named_sites_and_typed_instantiations(self):
+        import build_re_data
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            code = root / "Code"
+            (code / "engine").mkdir(parents=True)
+            (code / "engine/RuntimeVersion.h").write_text(
+                "inline constexpr uint32_t SleepWaitOk = Version == std::array{1, 7, 104, 0} ? 524025 : 0;")
+            (code / "hooks.cpp").write_text(
+                "struct FinishAliases : Detour<12728> {};\n"
+                "struct RemoveAlias : Hooks::Detour<12047> {}; // Install<Old<12>>();\n"
+                "struct Confirm : Detour<SkyrimRuntime::SleepWaitOk> {};\n"
+                "Install<EquipmentTask<38928, MagicEquipData>>();\n"
+                "Hooks::Install<Axis<22053>>();\n")
+            with mock.patch.multiple(build_re_data, ROOT=root, SOURCES=[code], EXE_VERSION="1.7.104.0"):
+                sites = build_re_data.scan_our_code()
+            self.assertEqual({address: rows[0]["hook"] for address, rows in sites.items()},
+                             {12728: "FinishAliases", 12047: "RemoveAlias", 524025: "Confirm",
+                              38928: "EquipmentTask", 22053: "Axis"})
+
 
 LIBRARY = {"1.7.104": {37507: 0x689370}}
 NOTES = "docs/re/ida_notes_1.7.104.tsv"

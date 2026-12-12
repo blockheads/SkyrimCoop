@@ -202,8 +202,24 @@ def import_error(source, origin, included, target):
 
 
 # A detour replaces the function entry. The plugin must connect all consumers through one hook.
-DETOUR = re.compile(r":\s*(?:public\s+)?(?:Hooks::)?Detour\s*<\s*(\d+)\s*>")
-INSTANTIATION = re.compile(r"\bInstall\s*<\s*\w+\s*<\s*(\d+)\s*>\s*>")
+DETOUR = re.compile(r"\bstruct\s+(\w+)\s*:\s*(?:public\s+)?(?:Hooks::)?Detour\s*<\s*(\d+|SkyrimRuntime::\w+)\s*>")
+INSTANTIATION = re.compile(r"\bInstall\s*<\s*(\w+)\s*<\s*(\d+)\s*(?:,\s*[\w:]+)?\s*>\s*>")
+RUNTIME_ID = re.compile(r"constexpr uint32_t (\w+) = Version == std::array\{([0-9, ]+)\} \? (\d+) : (\d+);")
+
+
+def runtime_sites(code, version):
+    header = code / "engine/RuntimeVersion.h"
+    if not header.exists():
+        return {}
+    return {"SkyrimRuntime::" + name: yes if ".".join(parts.split(", ")) == version else no
+            for name, parts, yes, no in RUNTIME_ID.findall(header.read_text())}
+
+
+def hook_sites(text, constants):
+    """Both the layout gate and the engine reference must account for every kind of detour."""
+    for pattern in (DETOUR, INSTANTIATION):
+        for name, site in pattern.findall(text):
+            yield name, constants.get(site, site)
 
 
 def main(argv):
@@ -212,15 +228,15 @@ def main(argv):
     features = collections.defaultdict(list)
     friends = []
     detours = collections.defaultdict(list)
+    constants = runtime_sites(CODE, "1.7.104.0")
     for source, origin in files.items():
         if origin is None or (origin != "tests" and source.endswith("_tests.cpp")):
             continue
         text = (CODE / source).read_text(errors="ignore")
         if source.startswith("hooks/Intercepts/"):
             definitions = COMMENTS.sub("", text)
-            for pattern in (DETOUR, INSTANTIATION):
-                for site in pattern.findall(definitions):
-                    detours[site].append(source)
+            for _, site in hook_sites(definitions, constants):
+                detours[site].append(source)
         if is_feature(origin) and re.search(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:Coop::)?Game\s*;", COMMENTS.sub("", text)):
             friends.append(source)
         for include in INCLUDE.findall(text):

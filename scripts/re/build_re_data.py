@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 from skyrim_runtime import runtime_version, library_name, pe_version
 from address_library import load as load_address_library
+from check_layout import hook_sites, runtime_sites
 import journal
 import local_paths
 
@@ -210,18 +211,11 @@ def load_ida_notes():
 
 
 def scan_our_code():
-    """Every engine address the client uses, classified: an ENGINE_SIGNATURE (the one typed declaration of an engine
-    function, Code/engine/Functions/), its calls (ENGINE_FUNCTION, Engine::Function, a Resolve only called) and hooks
-    (hook structs, Hooks::Hook/Chain/HookNow), and data (POINTER_SKYRIMSE, VersionDbPtr). A call's or hook's type is its
-    signature's."""
+    """Collect typed calls, detours, direct patches and data references for the selected runtime."""
     pointer = re.compile(r"POINTER_SKYRIMSE\(\s*([^,]+?)\s*,\s*(\w+)\s*,\s*(\d+)\s*\)")
     signature = re.compile(r"^ENGINE_SIGNATURE\((\d+),\s*(.+)\);(?:\s*//\s*(.*))?$")
     function = re.compile(r"\bENGINE_FUNCTION\(\s*(\w+)\s*,\s*(\d+)\s*\)|\bEngine::Function<\s*(\d+)\s*>\s*(\w+)")
-    hook_call = re.compile(r'\bHooks::(?:Hook|Chain|HookNow)<\s*(\d+)\s*>\(\s*&?\s*([\w.]+)\s*,\s*&?(\w+)')
-    hook_macro = re.compile(r"\bHOOK_ID(?:_IMMEDIATE)?\(\s*(\d+)\s*,\s*&?\s*([\w.]+)\s*,\s*&?(\w+)\s*\)")
-    # A hook struct (Hooks/Detour.h): its base names the ID, its trampoline is the base's Real.
-    hook_side = re.compile(r"\bstruct\s+(\w+)\s*:\s*Hooks::(OnCopy|OnOwned|OnNotCopy|CopyCause|Before|Detour)<\s*(\d+)\s*>")
-    resolve = re.compile(r"\bHooks::Resolve<\s*(\d+)\s*>\(\s*([\w.]+)\s*\)")
+    constants = runtime_sites(ROOT / "Code", EXE_VERSION)
     uses = defaultdict(list)
     for path in sorted(path for folder in SOURCES for path in folder.rglob("*")):
         if path.suffix not in (".h", ".cpp"):
@@ -277,24 +271,11 @@ def scan_our_code():
                 flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
                 uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": var,
                                     "type": type_name, "kind": kind, "hook": hook, "flags": flags})
-            for match in (*hook_call.finditer(line), *hook_macro.finditer(line)):
-                ident, real, hook = int(match.group(1)), match.group(2), match.group(3)
-                type_name = None
-                window = " ".join(lines[max(0, number - 3):number + 1])
-                flags = ["todo-in-code"] if re.search(r"TODO|not sure|FIXME|\?\?\?", window) else []
-                uses[ident].append({"file": str(path.relative_to(ROOT)), "line": number, "var": real,
-                                    "type": type_name, "kind": "hook", "hook": hook, "flags": flags})
-            for match in hook_side.finditer(line):
-                uses[int(match[3])].append({"file": rel, "line": number, "var": f"Real ({match[2]})", "type": None,
-                                            "kind": "hook", "hook": match[1], "flags": []})
-            # Resolved now and only called through its trampoline (a hooked one is listed by its hook).
-            for match in resolve.finditer(line):
-                ident, real = int(match.group(1)), match.group(2)
-                if re.search(rf"\b(?:HOOK_ID(?:_IMMEDIATE)?\(\s*{ident}|Hooks::(?:Hook|Chain|HookNow)<\s*{ident}\s*>\()"
-                             rf"\s*,?\s*{re.escape(real)}\b", text):
-                    continue
-                uses[ident].append({"file": rel, "line": number, "var": real, "type": None, "kind": "call",
-                                    "hook": None, "flags": []})
+            for name, site in hook_sites(line.partition("//")[0], constants):
+                if not site.isdigit():
+                    raise ValueError(f"{rel}:{number}: unknown runtime hook {site}")
+                uses[int(site)].append({"file": rel, "line": number, "var": "Real (Detour)", "type": None,
+                                        "kind": "hook", "hook": name, "flags": []})
     for each in uses.values():
         declared = next((use["type"] for use in each if use["kind"] == "signature"), None)
         for use in each:
