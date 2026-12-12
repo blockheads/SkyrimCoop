@@ -17,6 +17,7 @@ struct PairCallbacks
     [[nodiscard]] bool Select(const SelectedSwing& aPick, PairSource aSource);
     void Hit(ActorLife aAttacker, uint64_t aSwing);
     [[nodiscard]] bool Protected(ActorLife aVictim) const;
+    [[nodiscard]] bool OwnsGraph(const ActorKey& aActor) const;
     [[nodiscard]] bool Suppress(const Contact& aContact) const;
     [[nodiscard]] bool Eligible(const PairEligibility& aActor) const;
     [[nodiscard]] KillPermission Queued(const QueuedKill& aTask);

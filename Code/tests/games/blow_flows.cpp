@@ -53,6 +53,11 @@ TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the h
         const auto active = guest.Active();
         const auto input = guest.Input();
         const auto& instance = active.instance;
+        CHECK(input->OwnsGraph(instance.actors.attacker));
+        CHECK(input->OwnsGraph(instance.actors.victim));
+        auto changed = instance.actors.victim;
+        ++changed.graph;
+        CHECK_FALSE(input->OwnsGraph(changed));
         CHECK(input->Suppress({instance, instance.actors.victim, false, true}));
         auto other = active;
         other.instance.id = InstanceId{77};

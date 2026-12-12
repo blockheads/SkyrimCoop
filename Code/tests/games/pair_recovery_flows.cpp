@@ -10,6 +10,8 @@ TEST_CASE_METHOD(PairGames, "The clip can still queue its kill after both visibl
     kills->Ended(active);
     Frame();
     REQUIRE_FALSE(guest.native.At(guard).instance);
+    CHECK_FALSE(kills->OwnsGraph(active.instance.actors.attacker));
+    CHECK_FALSE(kills->OwnsGraph(active.instance.actors.victim));
     CHECK(guest.native.At(guard).clipDeath);
     const auto queued = guest.Queue(active, Origin::EndKill);
     REQUIRE(queued.allowed);
@@ -173,4 +175,32 @@ TEST_CASE_METHOD(PairGames, "A replay cannot authorize the starter's queued oper
     CHECK(guest.game.Kills().Settled());
     CHECK_FALSE(guest.Input()->Protected(guard));
     CHECK_FALSE(Dead(guard));
+}
+
+TEST_CASE("Same-world shutdown blocks reentrant damage and closes clip permission before restoration",
+          "[kill-move][lifetime][req:features/kill-moves:R1]")
+{
+    std::shared_ptr<PairCallbacks> input;
+    bool restored{};
+    bool protectedDuringRestore{};
+    bool allowedDuringRestore{};
+    {
+        PairGames games;
+        auto& guest = games.guest;
+        const auto active = games.Begin(guest, Swing());
+        input = guest.Input();
+        const QueuedKill job{TaskId{7}, active.pair, active.instance, second, guard, Origin::EndKill};
+        guest.native.restored = [&, job](ActorLife aActor) {
+            if (aActor == second)
+            {
+                restored = true;
+                protectedDuringRestore = input->Protected(guard);
+                allowedDuringRestore = input->Queued(job).allowed;
+            }
+        };
+    }
+    CHECK(restored);
+    CHECK(protectedDuringRestore);
+    CHECK_FALSE(allowedDuringRestore);
+    CHECK_FALSE(input->Read());
 }

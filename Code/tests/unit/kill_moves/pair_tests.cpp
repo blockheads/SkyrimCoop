@@ -232,7 +232,7 @@ TEST_CASE("A finishing job needs the original task source, scene, lives and loca
     REQUIRE(PermitTask(view, task));
     SECTION("Replayed here")
     {
-        view.claims.front().starter = false;
+        view.claims.front().mayKill = false;
     }
     SECTION("Scene replaced")
     {

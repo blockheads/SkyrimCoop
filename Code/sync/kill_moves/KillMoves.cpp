@@ -121,18 +121,18 @@ void KillMoves::Publish(const PairAction* apStarting)
     view->accepting = m_pPort && m_session.AcceptingInput();
     for (const auto& [id, run] : m_runs)
     {
-        if (run.pair.phase == PairPhase::Retired)
+        const bool retired = run.pair.phase == PairPhase::Retired;
+        const bool ownsGraphs = run.playback == PairPlayback::Playing || run.playback == PairPlayback::Finishing;
+        if (retired && !ownsGraphs)
             continue;
         const auto& attack = run.pair.attack;
-        PairClaim claim{id, attack.attacker, attack.victim, run.pair.starter == m_session.Local(), run.instance,
-                        run.playback == PairPlayback::Playing};
-        if (run.releasing)
-            claim.instance.reset();
+        const bool mayKill = !retired && !run.releasing && run.pair.starter == m_session.Local();
+        PairClaim claim{id, attack.attacker, attack.victim, mayKill, run.instance, ownsGraphs};
         // Only the matching native registrations can present this token during the call.
         if (apStarting && apStarting->pair == id)
         {
             claim.instance = NativeInstance{apStarting->instance, apStarting->actors, apStarting->action, apStarting->idle};
-            claim.playing = true;
+            claim.ownsGraphs = true;
         }
         view->claims.push_back(claim);
     }

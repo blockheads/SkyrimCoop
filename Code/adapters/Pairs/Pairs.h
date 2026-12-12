@@ -37,6 +37,7 @@ class Pairs final : public KillMovePort
     void Clear();
     [[nodiscard]] bool HasPending() const;
     [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
+    [[nodiscard]] bool OwnsGraph(const ActorKey& aKey) const;
     [[nodiscard]] bool ClipDeathAllowed(const ActorKey& aKey) const;
 
     [[nodiscard]] InstanceId ReserveInstance() override;

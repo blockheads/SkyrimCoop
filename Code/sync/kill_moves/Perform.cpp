@@ -43,11 +43,11 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
         aRun.before = before;
         const auto action = PrepareAction(pair, {before.attacker->key, before.victim->key}, replay,
                                           m_pPort->ReserveInstance());
+        Publish(&action);
         if (!replay)
             m_pPort->AllowClipDeath(action.actors.victim, true);
         if (attack.selection.random)
             m_pPort->SetGraphRandom(action.actors.attacker, attack.selection.random);
-        Publish(&action);
         const bool returned = m_input->Read() && m_pPort->PerformGrantedPair(action, LayoutSweep(action));
         if (!m_input->Read())
             return;
@@ -186,14 +186,21 @@ void KillMoves::BetweenFrames(GameLoop, const PlaybackClock& aClock)
 void KillMoves::Shutdown(GameLoop)
 {
     // After PrepareForLoad no old actor can be touched, even if its handle still resolves.
-    const bool current = bool(m_input->Read());
-    m_input->Detach();
-    if (m_pPort && current)
+    if (m_pPort && m_input->Read())
+    {
+        // Keep ordinary damage blocked during reentrant native cleanup, but close kill admission first.
+        for (auto& [id, run] : m_runs)
+            run.releasing = true;
+        Publish();
         for (auto& [id, run] : m_runs)
         {
+            if (!m_input->Read())
+                break;
             if (run.instance && run.playback != PairPlayback::Restored)
                 Restore(run, false);
             RevokePermission(run);
         }
+    }
+    m_input->Detach();
 }
 } // namespace Coop

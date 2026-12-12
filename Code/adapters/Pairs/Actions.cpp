@@ -30,6 +30,7 @@ struct Grant
     TESActionData& data;
     const PairAction& action;
     const PairSweep& sweep;
+    std::shared_ptr<PairCallbacks> input;
     const void* scene{};
     InstanceId id{};
 };
@@ -174,7 +175,8 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
             }
         std::lock_guard guard(m_lock);
         const auto it = m_actors.find(row.binding.key.body.actor);
-        if (it == m_actors.end() || it->second.binding.key != row.binding.key)
+        if (m_detached || it == m_actors.end() || it->second.binding.key != row.binding.key ||
+            it->second.input != row.input)
             return false;
         it->second.scene.reset();
         it->second.recovery = saved;
@@ -204,11 +206,13 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
     data.someFlag = aAction.flag ? 1U : 0U;
     // HitFrame can run during the reads and placements above.
     const auto current = Read(aAction.actors.attacker);
-    if (!current || (!aAction.layout && (!current->swing.admitted || current->swing.hit ||
-                                         current->swing.id != aAction.swing ||
-                                         current->swing.target != aAction.actors.victim)))
+    if (!current || current->input != lead->input || !lead->input->Read())
         return false;
-    Grant grant{data, aAction, aSweep};
+    const auto& swing = current->swing;
+    if (!aAction.layout && (!swing.admitted || swing.hit || swing.id != aAction.swing ||
+                            swing.target != aAction.actors.victim))
+        return false;
+    Grant grant{data, aAction, aSweep, lead->input};
     const ScopedSet scope(s_grant, &grant);
     ENGINE_FUNCTION(perform, 38953);
     return perform(mediator, &data) != 0;
@@ -217,6 +221,8 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
 void Pairs::Participant(BGSSynchronizedAnimationInstance* apScene, uint32_t aHandle, const BSFixedString* apName)
 {
     std::lock_guard guard(m_lock);
+    if (m_detached || (s_start && s_start->input != m_input))
+        return;
     for (auto& [id, row] : m_actors)
     {
         if (row.binding.handle != aHandle)

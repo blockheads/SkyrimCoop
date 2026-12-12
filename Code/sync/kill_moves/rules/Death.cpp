@@ -26,7 +26,7 @@ bool FromClip(const QueuedKill& aTask, ActorLife aAttacker, ActorLife aVictim)
 bool PermitTask(const PairView& aView, const QueuedKill& aTask)
 {
     const auto claim = std::ranges::find(aView.claims, aTask.pair, &PairClaim::pair);
-    return claim != aView.claims.end() && claim->starter && claim->instance == aTask.instance &&
+    return claim != aView.claims.end() && claim->mayKill && claim->instance == aTask.instance &&
            aTask.instance.actors.victim.world == aView.world && FromClip(aTask, claim->attacker, claim->victim);
 }
 

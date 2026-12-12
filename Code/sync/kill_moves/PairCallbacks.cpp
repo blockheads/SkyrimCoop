@@ -27,11 +27,22 @@ bool PairCallbacks::Protected(ActorLife aVictim) const
     return view && std::ranges::find(view->claims, aVictim, &PairClaim::victim) != view->claims.end();
 }
 
+bool PairCallbacks::OwnsGraph(const ActorKey& aActor) const
+{
+    const auto view = Read();
+    return view && std::ranges::any_of(view->claims, [&](const PairClaim& aClaim) {
+        if (!aClaim.ownsGraphs || !aClaim.instance)
+            return false;
+        const auto& actors = aClaim.instance->actors;
+        return actors.attacker == aActor || actors.victim == aActor;
+    });
+}
+
 bool PairCallbacks::Suppress(const Contact& aContact) const
 {
     const auto view = Read();
     return view && std::ranges::any_of(view->claims, [&](const PairClaim& aClaim) {
-        return aClaim.playing && aClaim.instance && SuppressContact(*aClaim.instance, aContact);
+        return aClaim.ownsGraphs && aClaim.instance && SuppressContact(*aClaim.instance, aContact);
     });
 }
 

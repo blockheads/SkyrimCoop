@@ -106,9 +106,9 @@ struct PairClaim
     ActionId pair{};
     ActorLife attacker;
     ActorLife victim;
-    bool starter{};
+    bool mayKill{};
     std::optional<NativeInstance> instance;
-    bool playing{};
+    bool ownsGraphs{};
 };
 
 struct PairView

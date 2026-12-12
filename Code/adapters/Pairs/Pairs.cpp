@@ -279,6 +279,12 @@ void Pairs::AllowClipDeath(const ActorKey& aVictim, bool aAllow)
         it->second.clipDeath = aAllow;
 }
 
+bool Pairs::OwnsGraph(const ActorKey& aKey) const
+{
+    const auto row = Read(aKey);
+    return row && row->input->OwnsGraph(aKey);
+}
+
 bool Pairs::ClipDeathAllowed(const ActorKey& aKey) const
 {
     const auto row = Read(aKey);
