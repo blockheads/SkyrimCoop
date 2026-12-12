@@ -192,6 +192,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         void Show(Actor& aActor);
         void Release();
         Hands hands;
+        uint8_t weaponState{};
+        mutable std::vector<Garment> worn; // Last actual readback, including one immediately after an equip.
         std::optional<PerkBinding> perks;
         std::vector<Tints::Entry> painted;
     };
@@ -242,6 +244,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     };
     std::map<SubjectId, HorseController> m_horses;
     std::map<SubjectId, Entry> m_entries;
+    SubjectId m_outfitCursor{};
+    std::chrono::steady_clock::time_point m_nextOutfit{};
     DeferredRelease<Spawn> m_pending;
     struct Deletion
     {

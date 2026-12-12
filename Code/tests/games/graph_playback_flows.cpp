@@ -460,3 +460,72 @@ TEST_CASE_METHOD(PlaybackGames, "A distant NPC keeps moving when its owner stops
     CHECK(away.restores.back() == point);
     CHECK(guest.Graphs().Played().size() == 1);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "Copy hands settle against the owner even if a graph replacement lost the draw event",
+                 "[equipment][animation][req:features/actors:E5][req:general/same-on-every-game:R4]")
+{
+    auto owner = Dressed(guard);
+    auto& shown = awayActors.actors.at(guard.actor);
+    const bool before = GENERATE(true, false);
+    if (before)
+        Point(Loop());
+    for (const bool drawn : {false, true})
+    {
+        owner.state.drawn = drawn;
+        host.Actors().Report(owner);
+        Frames(5);
+        REQUIRE(shown.state.drawn == drawn);
+        // A state of 2 still reads sheathed, and 5 still reads drawn. Neither has reached its end.
+        shown.weaponChanging = true;
+        if (!before && !drawn)
+            Point(Loop());
+        Frames(5);
+        CHECK_FALSE(shown.weaponChanging);
+        CHECK(shown.state.drawn == drawn);
+        CHECK(shown.hands == owner.hands);
+    }
+    REQUIRE_FALSE(away.restores.empty());
+    CHECK(away.events.empty());
+    CHECK(away.operations.empty());
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A copy whose owner turns back from a werewolf plays no sheathe of its own",
+                 "[copies][equipment][animation][req:features/actors:E5][req:general/same-on-every-game:R4]")
+{
+    auto owner = Dressed(first);
+    owner.looks.race = 0xCDD84;
+    owner.hands = {};
+    owner.state.drawn = true;
+    host.Actors().Report(owner);
+    Frames(12);
+    auto point = Loop();
+    point.next.stream.body = first;
+    auto& local = home.local.at(first.actor);
+    home.Emit(local, point);
+    Frames(5);
+    auto& shown = awayActors.actors.at(first.actor);
+    REQUIRE(shown.state.drawn);
+    REQUIRE(away.graphs.contains(first.actor));
+    const auto wolf = shown.key;
+    awayActors.refuse = BuildStep::Appearance;
+    owner.looks.race = 0x13746;
+    owner.state.drawn = false;
+    host.Actors().Report(owner);
+    Frames(5);
+    CHECK(shown.state.drawn);
+    CHECK(shown.looks.race == 0xCDD84);
+    awayActors.refuse.reset();
+    guest.Actors().Changed(wolf);
+    Frames(12);
+    ++local.graph;
+    ++point.next.stream.generation;
+    point.state = "Standing";
+    home.Emit(local, point);
+    Frames(6);
+    CHECK(shown.key.registration == wolf.registration);
+    CHECK(shown.key.graph != wolf.graph);
+    CHECK(shown.looks.race == owner.looks.race);
+    CHECK_FALSE(shown.state.drawn);
+    CHECK(away.graphs.at(first.actor).state == "Standing");
+    CHECK(away.events.empty());
+}

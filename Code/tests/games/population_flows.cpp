@@ -184,3 +184,31 @@ TEST_CASE("A late guest adopts the host's initial actors before hiding other mod
     guest.BetweenFrames();
     CHECK(guest.Actors().Status()->local == respawn);
 }
+
+TEST_CASE_METHOD(Inn, "A loaded NPC keeps the latest weapon and restores its original outfit without an item event",
+                 "[equipment][copies][req:features/actors:E5][req:general/same-on-every-game:R2]")
+{
+    auto& owner = *homeActors.population->front().actor;
+    owner.inventory = {{ItemId{0x13952}, 1, true}};
+    owner.hands = {.right = ItemId{0x13989}};
+    owner.state.drawn = false;
+    awayActors.unavailable.insert(kOrgnar);
+    Scan();
+    owner.state.drawn = true;
+    Scan();
+    REQUIRE_FALSE(awayActors.actors.contains(kInnkeeper));
+    awayActors.unavailable.clear();
+    Scan();
+    const auto& shown = awayActors.actors.at(kInnkeeper);
+    CHECK(shown.state.drawn);
+    CHECK(shown.hands == owner.hands);
+    REQUIRE(shown.inventory == owner.inventory);
+    const auto outfit = owner.inventory;
+    owner.inventory.clear();
+    Scan();
+    REQUIRE(shown.inventory.empty());
+    owner.inventory = outfit;
+    Scan();
+    CHECK(shown.inventory == outfit);
+    CHECK(shown.state.drawn);
+}

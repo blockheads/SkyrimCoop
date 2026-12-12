@@ -218,7 +218,7 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
     {
         auto* item = Item(aHands.right, true);
         if (BothSlots(item))
-            PutOn(*actor, *item, nullptr);
+            PutOn(*actor, *item, static_cast<TESObjectWEAP*>(item)->equipSlot);
         return;
     }
     const auto& slots = DefaultObjectManager::Get();
@@ -239,7 +239,8 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
         if (newSpell)
             Spell(*actor, hand, newSpell, true);
         else if (auto* item = Item(after, true))
-            PutOn(*actor, *item, slot, aHands.left == aHands.right ? 2 : 1);
+            PutOn(*actor, *item, item->formType == FormType::Light ? nullptr : slot,
+                  aHands.left == aHands.right ? 2 : 1);
     }
 }
 
@@ -307,7 +308,7 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
         for (const auto& write : aWrites)
             WritePool(*actor, write);
         actor->actorState.SetSneakingFlag(aState.sneaking);
-        if (actor->actorState.IsWeaponDrawn() != aState.drawn)
+        if (!aState.dead && (actor->actorState.IsWeaponChanging() || actor->actorState.IsWeaponDrawn() != aState.drawn))
             actor->ShowWeaponDrawn(aState.drawn);
     }
 }

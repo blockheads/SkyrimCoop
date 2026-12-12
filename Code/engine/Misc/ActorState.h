@@ -18,6 +18,10 @@ struct ActorState : IMovementState
 
     // 0 sheathed, 1 wants to draw, 2 drawing, 3 drawn, 4 wants to sheathe, 5 sheathing.
     [[nodiscard]] uint8_t GetWeaponState() const noexcept { return flags2 >> 5 & 7; }
+    [[nodiscard]] bool IsWeaponChanging() const noexcept
+    {
+        return GetWeaponState() != 0 && GetWeaponState() != 3;
+    }
     void SetWeaponStateFlags(uint8_t aState) noexcept { flags2 = (flags2 & ~(7u << 5)) | (static_cast<uint32_t>(aState & 7) << 5); }
 
     // Set by GetUpStartHandler (42879) for a reanimation's get-up, cleared by Character::FinishReanimate (38820).

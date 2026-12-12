@@ -61,8 +61,8 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
     visible.clear();
     missing.clear();
     changes.clear();
-    m_hands.clear();
     m_corpses.clear();
+    m_outfits.clear();
     for (const auto& [id, actor] : actors)
     {
         if (aCleanup == CopyCleanup::AfterLoad)
@@ -232,5 +232,7 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
         }
     }
     actor->state = next;
+    if (!next.dead)
+        actor->weaponChanging = false;
 }
 } // namespace Coop::Tests

@@ -84,6 +84,7 @@ struct NativeActor
     Hands hands;
     ActorCondition state;
     bool awaitingDeath{};
+    bool weaponChanging{};
 };
 
 struct Representation

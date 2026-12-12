@@ -276,7 +276,7 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
         return BuildStep::Wait;
     if (aSeen->hands != apTarget->hands)
         return BuildStep::Hands;
-    if (!SameCondition(aSeen->state, apTarget->state))
+    if ((!apTarget->state.dead && aSeen->weaponChanging) || !SameCondition(aSeen->state, apTarget->state))
         return BuildStep::State;
     return BuildStep::Ready;
 }

@@ -392,3 +392,25 @@ TEST_CASE_METHOD(TravelGames, "A fast travel press reaching the host after death
     CHECK(home.native.follows.empty());
     CHECK(other.native.follows.empty());
 }
+
+TEST_CASE_METHOD(TravelGames, "A player's copy holds its owner's spell after party travel",
+                 "[equipment][hand-spell][travel][req:features/travel:R1][req:features/actors:E5]")
+{
+    auto owner = Dressed(first);
+    owner.hands = {.leftSpell = 0x12FCD};
+    host.Actors().Report(owner);
+    Frames(12);
+    auto& shown = away.copies.actors.at(first.actor);
+    REQUIRE(shown.hands == owner.hands);
+    const auto key = shown.key;
+    home.native.queue = QueuedMove{jail, 0, true};
+    Frames(12);
+    Together(jail);
+    away.copies.Rebuild(first.actor);
+    REQUIRE(shown.hands.leftSpell == 0);
+    guest.Actors().Changed(key, shown.key);
+    Frames(12);
+    CHECK(shown.key.registration == key.registration);
+    CHECK(shown.key.model != key.model);
+    CHECK(shown.hands == owner.hands);
+}

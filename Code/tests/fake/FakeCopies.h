@@ -62,11 +62,12 @@ struct FakeCopies final : CopyPort
         });
         for (const auto& [id, actor] : actors)
         {
-            auto& previous = m_hands[id];
-            if (previous != actor.hands)
+            auto& previous = m_outfits[id];
+            if (previous.hands != actor.hands || previous.worn != actor.inventory ||
+                previous.drawn != actor.state.drawn || previous.changing != actor.weaponChanging)
             {
                 changes.push_back({actor.key, actor.key});
-                previous = actor.hands;
+                previous = {actor.hands, actor.inventory, actor.state.drawn, actor.weaponChanging};
             }
         }
         return std::exchange(changes, {});
@@ -99,7 +100,13 @@ struct FakeCopies final : CopyPort
 
   private:
     std::set<SubjectId> m_corpses;
-    std::map<SubjectId, Hands> m_hands;
+    struct Outfit
+    {
+        Hands hands;
+        std::vector<Garment> worn;
+        bool drawn{}, changing{};
+    };
+    std::map<SubjectId, Outfit> m_outfits;
     DeferredRelease<ActorKey> m_pending;
     unsigned m_pendingRenders{};
     void Remove(const ActorKey& aKey);

@@ -17,6 +17,8 @@ TEST_CASE("The registration, model and graph have separate lifetimes", "[copies]
     ++seen.key.graph;
     CHECK_FALSE(CurrentCallback(&row, seen.key));
     CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Ready);
+    seen.weaponChanging = true;
+    CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::State);
     seen.key.model = 0;
     CHECK(DecideBuild(key.world, life, &target, key, seen) == BuildStep::Wait);
     ++seen.key.registration;

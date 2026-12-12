@@ -319,6 +319,33 @@ TEST_CASE("A player offers no normal use or inventory even when a menu targets t
     CHECK(p.two.receipts == 0);
 }
 
+TEST_CASE("An NPC's visible equipment follows its owner and the loot menu reads its real gold",
+          "[equipment][container-transfer][req:general/same-on-every-game:R4]")
+{
+    Players p;
+    constexpr uint32_t form = 0xFF123456;
+    auto guardReport = Dressed(guard);
+    guardReport.hands = {.right = sword.base};
+    p.host.actors.population = std::vector<NpcObservation>{{form, 91, guardReport}};
+    auto worn = sword;
+    worn.worn = true;
+    p.host.menus.objects[form] = {91, {}, {{worn, 1}, {goldStack, 25}}, true};
+    p.Settle();
+    auto& copy = p.one.actors.actors.at(NpcSubject(form));
+    REQUIRE(copy.hands == guardReport.hands);
+    copy.hands.left = ItemId{0x1397E};
+    p.Settle();
+    CHECK(copy.hands == guardReport.hands);
+    p.host.actors.population->front().actor->state.dead = true;
+    p.Settle();
+    const HolderMenu corpse{p.one.actors.actors.at(NpcSubject(form)).key.form, 92, true};
+    p.one.menus.objects[corpse.form] = {corpse.handle, {}, {{worn, 1}}, true};
+    p.one.Open(corpse);
+    p.Settle();
+    CHECK(p.one.menus.objects.at(corpse.form).items == Bag{{worn, 1}, {goldStack, 25}});
+    CHECK_FALSE(p.one.items.bag.contains(goldStack));
+}
+
 TEST_CASE("Looting a created corpse uses its life and each game's own form",
           "[container-transfer][req:general/same-on-every-game:E4]")
 {

@@ -389,3 +389,118 @@ TEST_CASE_METHOD(ActorGames, "The last rounding bit of a restored pool cannot ke
     Settle();
     CHECK(away.valueWrites.empty());
 }
+
+TEST_CASE_METHOD(ActorGames, "A guest joining gets the host's player as it is dressed",
+                 "[equipment][copies][req:general/arriving-later:R1][req:features/actors:E5]")
+{
+    auto owner = Dressed(first);
+    owner.inventory = {{ItemId{0x12E49}, 1, true}};
+    owner.hands = {.right = ItemId{0x13989}};
+    owner.state.drawn = true;
+    host.Actors().Report(owner);
+    Settle();
+
+    FakeCopies arriving;
+    FakeInventory items;
+    Game newcomer(world, cy, ana, third, {.inventory = items, .copies = &arriving});
+    REQUIRE(host.Join(cy, {third}));
+    DeliverArrival(host, newcomer);
+    for (int i = 0; i < 12; ++i)
+    {
+        newcomer.Update();
+        newcomer.BetweenFrames();
+    }
+    const auto& shown = arriving.actors.at(first.actor);
+    CHECK(shown.inventory == owner.inventory);
+    CHECK(shown.hands == owner.hands);
+    CHECK(shown.state.drawn);
+}
+
+TEST_CASE_METHOD(ActorGames, "An outfit reset repairs only the missing clothing or hand without another owner report",
+                 "[equipment][outfit-rebuild][torch-repair][req:general/same-on-every-game:R4][req:features/actors:E5]")
+{
+    auto owner = Dressed(second);
+    owner.inventory = {{ItemId{0x12E49}, 1, true}, {ItemId{0x12E4D}, 1, true}};
+    owner.hands.right = ItemId{0x13989};
+    guest.Actors().Report(owner);
+    Settle();
+    auto& copy = home.actors.at(second.actor);
+    REQUIRE(copy.inventory == owner.inventory);
+    REQUIRE(copy.hands == owner.hands);
+    const auto key = copy.key;
+    home.calls.clear();
+    SECTION("Only the helmet is stripped, with no hand event")
+    {
+        copy.inventory.pop_back();
+        Settle();
+        CHECK(home.calls == std::vector{BuildStep::Inventory});
+    }
+    SECTION("The sword and helmet go but the spell stays")
+    {
+        copy.inventory.pop_back();
+        copy.hands.right = {};
+        Settle();
+        CHECK(home.calls == std::vector{BuildStep::Inventory, BuildStep::Hands});
+    }
+    SECTION("A torch drops out of the left slot while the sword remains")
+    {
+        owner.hands.leftSpell = 0;
+        owner.hands.left = ItemId{0x1D4EC};
+        guest.Actors().Report(owner);
+        Settle();
+        REQUIRE(copy.hands == owner.hands);
+        home.calls.clear();
+        copy.hands.left = {};
+        Settle();
+        CHECK(home.calls == std::vector{BuildStep::Hands});
+    }
+    CHECK(copy.key == key);
+    CHECK(copy.inventory == owner.inventory);
+    CHECK(copy.hands == owner.hands);
+    home.calls.clear();
+    Settle();
+    CHECK(home.calls.empty());
+}
+
+TEST_CASE_METHOD(ActorGames, "Player copies switch hands, armor and ammunition without replacing their actors",
+                 "[equipment][copies][req:features/actors:E5][req:general/same-on-every-game:R4]")
+{
+    auto owner = Dressed(second);
+    owner.inventory.clear();
+    const ItemId sword{0x12EB7}, steel{0x13989}, dagger{0x1397E};
+    const auto show = [&](Hands aHands, bool aDrawn) {
+        owner.hands = aHands;
+        owner.state.drawn = aDrawn;
+        guest.Actors().Report(owner);
+        Settle();
+        const auto& shown = home.actors.at(second.actor);
+        CHECK(shown.hands == owner.hands);
+        CHECK(shown.state.drawn == aDrawn);
+        CHECK(shown.inventory == owner.inventory);
+    };
+    const StackKey picks{ItemId{0xA}}, arrows{ItemId{0x10E2DE}};
+    show({.right = sword}, false);
+    awayBag.bag[picks] = 10;
+    guest.Items().StackChanged(picks.base);
+    Settle();
+    CHECK(host.HostItems()->CountStack(ben, picks) == 10);
+    awayBag.bag[picks] = 6;
+    guest.Items().StackChanged(picks.base);
+    const auto key = home.actors.at(second.actor).key;
+    show({.right = sword}, true);
+    show({.right = sword}, false);
+    show({.right = steel}, false);
+    show({}, false);
+    show({dagger, sword}, true);
+    show({dagger}, true);
+    CHECK(host.HostItems()->CountStack(ben, picks) == 6);
+    awayBag.bag[arrows] = 12;
+    guest.Items().StackChanged(arrows.base);
+    owner.inventory = {{ItemId{0x12E49}, 1, true}, {arrows.base, 1, true}};
+    show({.right = sword}, false);
+    CHECK(host.HostItems()->CountStack(ben, arrows) == 12);
+    owner.inventory.erase(owner.inventory.begin());
+    show({.right = sword}, false);
+    CHECK(home.actors.at(second.actor).key == key);
+    CHECK(homeBag.bag.empty());
+}
