@@ -207,7 +207,7 @@ struct ActorReport
 struct NpcDeparture
 {
     bool disabled{};
-    std::optional<Location> place;
+    std::optional<Location> place; // A placed quest alias can still be an objective after retirement.
     template <class T> void Fields(T& a) noexcept
     {
         a(disabled, place);

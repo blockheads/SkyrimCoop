@@ -1,4 +1,3 @@
-#include <DynamicPersistence.h>
 #include <ExtraData/ExtraDataList.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
@@ -38,14 +37,11 @@ TESObjectCELL* LastCell(const Location& aPlace)
     auto* world = Cast<TESWorldSpace>(TESForm::GetById(space));
     if (!world || world->IsTemporary() || world->IsDeleted())
         return nullptr;
-    // As for native travel, look up the cell record by coordinates. This does not attach the grid.
-    auto* cell = world->LoadCell(static_cast<int32_t>(std::floor(aPlace.x / 4096.f)),
-                                 static_cast<int32_t>(std::floor(aPlace.y / 4096.f)));
-    int32_t x{}, y{};
-    return cell && !cell->IsDeleted() && cell->worldspace == world && cell->GetGrid(x, y) &&
-                   GeneratedCell(space, x, y) == aPlace.cell
-               ? cell
-               : nullptr;
+    // 37313 chooses the exterior grid from worldspace and position. Give 56626
+    // the existing persistent cell for that world, without loading a grid cell here.
+    ENGINE_FUNCTION(persistent, 20528);
+    auto* cell = persistent(world);
+    return cell && !cell->IsDeleted() && cell->worldspace == world ? cell : nullptr;
 }
 } // namespace
 
@@ -60,6 +56,9 @@ NpcDeparture ActorCopies::Departure(const ActorSource& aSource) const
     }
     if (actor->IsDisabled())
         return {.disabled = true};
+    // A placed quest role continues to name the local reference after its copy retires.
+    if (!actor->extraData.Contains(ExtraDataType::AliasInstanceArray))
+        return {};
     const auto& at = actor->position;
     const auto* cell = actor->parentCell;
     SubjectId key{};
@@ -86,10 +85,8 @@ void ActorCopies::FollowDeparture(const Entry& aEntry, const NpcDeparture& aDepa
             disable(actor);
         return;
     }
-    if (!aDeparture.place)
-        return;
-    auto* manager = BGSDynamicPersistenceManager::Get();
-    if (!manager)
+    // Ownership remains entirely with the plugin, Skyrim or the guest journal.
+    if (!aDeparture.place || !actor->IsPersistent() || actor->IsStillLoading())
         return;
     const auto& at = *aDeparture.place;
     auto* cell = LastCell(at);
@@ -99,27 +96,6 @@ void ActorCopies::FollowDeparture(const Entry& aEntry, const NpcDeparture& aDepa
                                                 actor->position.z - at.z) < 64.f)
         return;
 
-    // As in copy-lifecycle.md, add an owner beside any quest alias before leaving the grid.
-    // 12059 can report "last owner" even without an ExtraPromotedRef. Never demote a refusal.
-    if (!m_promoted.contains(aEntry.handle))
-    {
-        if (!manager->Promote(actor, actor) || !actor->extraData.Contains(ExtraDataType::PromotedRef))
-            return;
-        m_promoted.emplace(aEntry.handle, aEntry.Original());
-    }
     actor->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
-}
-
-void ActorCopies::ReleasePromotions(bool aReplaced)
-{
-    if (!aReplaced)
-        if (auto* manager = BGSDynamicPersistenceManager::Get())
-            for (const auto& [handle, held] : m_promoted)
-            {
-                const Reference ref(handle, held.identity, held.form);
-                if (auto* actor = ref.Get(); actor && actor->extraData.Contains(ExtraDataType::PromotedRef))
-                    manager->Demote(actor, actor);
-            }
-    m_promoted.clear();
 }
 } // namespace Coop::Native

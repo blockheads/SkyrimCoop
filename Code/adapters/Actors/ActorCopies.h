@@ -247,7 +247,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     void UpdateModel(Actor& aActor);
     void ReleaseGuest(bool aReplaced);
     void FollowDeparture(const Entry& aEntry, const NpcDeparture& aDeparture);
-    void ReleasePromotions(bool aReplaced);
     void Refresh(Entry& aEntry, Actor& aActor);
     [[nodiscard]] Entry* Find(const ActorKey& aKey);
     struct JobView
@@ -276,7 +275,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::map<uint32_t, ActorKey> m_missing;
     std::mutex m_valueLock;
     ValueChanges m_changedValues;
-    std::map<uint32_t, Spawn> m_promoted;
     std::mutex m_factionLock;
     std::set<uint32_t> m_changedFactions;
     std::mutex m_modelLock;

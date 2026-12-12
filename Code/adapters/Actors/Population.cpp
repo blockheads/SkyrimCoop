@@ -202,7 +202,7 @@ void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody)
     auto* base = actor && !actor->IsDeleted() && !actor->IsStillLoading() ? Cast<TESNPC>(actor->baseForm) : nullptr;
     const auto handle = base ? actor->GetHandle().handle.iBits : 0;
     const Reference ref(handle, actor, form);
-    if (!base || !ref.Get() || (!actor->parentCell && !m_promoted.contains(handle)))
+    if (!base || !ref.Get() || (!actor->parentCell && !actor->IsPersistent()))
     {
         m_missing[form] = {aWorld, aBody};
         return;
@@ -323,7 +323,7 @@ void ActorCopies::ServiceModels(std::vector<RegistrationChange>& aChanges)
     }
     std::erase_if(m_missing, [&aChanges](const auto& aRow) {
         const auto* actor = Cast<Actor>(TESForm::GetById(aRow.first));
-        if (!actor || actor->IsDeleted() || actor->IsStillLoading() || !actor->parentCell)
+        if (!actor || actor->IsDeleted() || actor->IsStillLoading() || (!actor->parentCell && !actor->IsPersistent()))
             return false;
         aChanges.push_back({aRow.second, {}});
         return true;

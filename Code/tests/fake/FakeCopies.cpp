@@ -89,7 +89,7 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     if (aKind == CopyKind::Placed)
     {
         disabled.erase(form);
-        held.erase(form);
+        questTargets.erase(form);
     }
     NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
@@ -129,15 +129,7 @@ void FakeCopies::Remove(const ActorKey& key)
 void FakeCopies::Clear(CopyCleanup aCleanup)
 {
     guest = false;
-    if (aCleanup == CopyCleanup::Leave)
-        for (const auto form : promoted)
-        {
-            demotions.insert(form);
-            if (held.contains(form) && !permanent.contains(form) && !aliases.contains(form))
-                collected.insert(form);
-        }
-    promoted.clear();
-    held.clear();
+    questTargets.clear();
     hidden.clear();
     m_refused.clear();
     if (aCleanup != CopyCleanup::Leave)
@@ -189,14 +181,9 @@ bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
 NpcDeparture FakeCopies::Departure(const ActorSource& aSource) const
 {
     const auto it = departures.find(aSource.handle);
-    return it == departures.end() ? NpcDeparture{} : it->second;
-}
-
-void FakeCopies::LetAliasGo(uint32_t aForm)
-{
-    aliases.erase(aForm);
-    if (held.contains(aForm) && !permanent.contains(aForm) && !promoted.contains(aForm))
-        collected.insert(aForm);
+    if (it == departures.end() || (!it->second.disabled && !aliases.contains(aSource.form)))
+        return {};
+    return it->second;
 }
 
 void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture)
@@ -219,11 +206,8 @@ void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepart
             UpdateModel(form);
             if (aDeparture.disabled)
                 disabled.insert(form);
-            else if (aDeparture.place && !refusePromotion.contains(form))
-            {
-                promoted.insert(form);
-                held[form] = *aDeparture.place;
-            }
+            else if (aDeparture.place && persistent.contains(form))
+                questTargets[form] = *aDeparture.place;
         }
     }
 }

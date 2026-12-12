@@ -618,3 +618,35 @@ TEST_CASE_METHOD(JournalGames, "A skill increase reaches the host with its owner
     host.JournalInput()->Done(1);
     CHECK(away.raised.empty());
 }
+
+TEST_CASE_METHOD(JournalGames, "Only a placed quest target kept by the guest follows a departure off screen",
+                 "[copies][quests][placed-identity][req:party/the-partys:R1][req:features/actors:E6]")
+{
+    constexpr uint32_t ref = 0x1a699;
+    const SubjectId id{ref};
+    const Location far{GeneratedCell(0x3c, 11, -1), 48000, -110, 70};
+    home.records[radiant] = {radiant, 1, 10, {10}, {{20, 1}}, {{3, RoleKind::Reference, {ref}, {}, 0x3c}}};
+    hosts.population = std::vector<NpcObservation>{{ref, 22, Dressed({})}};
+    hosts.aliases.insert(ref);
+    const bool held = GENERATE(true, false);
+    if (held)
+        guests.persistent.insert(ref);
+    Frame(16);
+    REQUIRE(guests.actors.contains(id));
+    REQUIRE_FALSE(away.roles.empty());
+    const auto target = away.roles.back().form;
+    REQUIRE(target == guests.actors.at(id).key.form);
+    hosts.departures[22] = {false, far};
+    hosts.population->clear();
+    Frame();
+    CHECK_FALSE(guests.actors.contains(id));
+    CHECK(guests.hidden.contains(target));
+    CHECK_FALSE(guests.deleted.contains(id));
+    CHECK(guests.questTargets.contains(target) == held);
+    if (held)
+        CHECK(guests.questTargets.at(target) == far);
+    CHECK(away.roles.back().form == target);
+    REQUIRE(guest.ReleaseWorld());
+    CHECK(guests.persistent.contains(target) == held);
+    CHECK_FALSE(guests.deleted.contains(id));
+}

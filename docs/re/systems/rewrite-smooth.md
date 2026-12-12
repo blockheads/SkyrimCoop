@@ -61,22 +61,47 @@ with the prior build. No live timing or traffic figures were collected in this l
 
 ## Placed actors leaving the host census
 
-The host checks the old handle once on departure. A disabled or deleted reference is disabled
-on the guest, never deleted. A missing handle has no inferred position. A known move can take a
-plugin actor beyond the guest grid. The guest takes an owner beside the alias before that move,
-keeps its original handle and identity and relinquishes the owner on ordinary world release.
-A new world discards those identities. A return to this grid adopts the same reference.
-During the visit the existing 19727 refusal and both job completions (13022, 13023) keep
-unannounced guest actors off screen even if an enable or attachment races the transition.
+The host checks the old placed handle once. Only a disable or deletion disables the guest
+reference. A missing handle or an ordinary departure carries no position. A retired reference
+has no copy registration. While still a guest, UpdateCopy and ChoosePackage classify that NPC
+as Hidden, suppressing 37347 and 39114. SuppressLocalAction also blocks 38561. Ending our
+own matching idle package via 37474 can synchronously ask for another one, but it does not
+give this NPC its own schedule while the guest gate is active. Already queued work, explicit
+script moves and cell/loader jobs can still move or attach it locally. The 19727 refusal and
+13022/13023 completions keep it off screen. Only the host scans NPCs and owns their reports.
+On ordinary leave the guest gate is withdrawn and Skyrim can travel, sandbox and fight again.
 
-Read 2026-12-12 in the 1.7.104 database, 15330 at 0x1402049c0 through 0x140204b95.
-DIL starts clear at 0x140204a0b. A refusal from virtual +0x238 jumps at 0x140204a1c to
-0x140204b78, bypassing the owner write. An already persistent reference takes 0x140204a40
-to 0x140204a4c and still reaches the extra list owner call at 0x140204a53. DIL is set
-at 0x140204b3c, returned in EAX at 0x140204b7f. We require both success and ExtraPromotedRef.
-The existing [demotion evidence](copy-lifecycle.md) explains why 15331 must never run on
-a refused promotion. Using the reference as our owner assumes another caller has not already
-used the reference itself as owner. This follows the previous measured alias case.
+A returning placed reference is resolved by plugin form, with a new life and registration.
+A collected form waits for Skyrim to load it. A persistent one between exterior cells (19468)
+can be adopted without a parent and placed at the current host destination before display.
+The population flows cover local drift, loss of a reference until the grid loads it again,
+a changed host handle and arrival at the new position. There is no copy-owned promotion or
+demotion. A reference never reloaded by Skyrim or the journal remains unavailable.
+
+**One consumer survives retirement.** A placed quest role in NameRole keeps its plugin form,
+even if an actor life is available. Quests and the native journal resolve that reference for
+the objective. The integrated journal retains its handle. Unlike a generated actor role, it
+can still be a HUD target after its copy has gone. The host only sends a final position for
+a reference with alias data. The guest only moves a reference already persistent when that
+notice is applied. The journal decides what to keep. The journal flow exercises the role's
+actual form across retirement, with and without persistence. This does not prove native
+HUD refresh, cover subsequent off-grid moves or load a missing reference for an old notice.
+An alias array can outlive a tracked objective, so this filter is conservative.
+
+**Read on Steam 1.7.104** (rewrite-smooth.tsv). 20460 is not a map lookup alone. At
+0x14030d1d2 it duplicates a TESFile and at 0x14030d1ef seeks the grid entry (20456).
+It can allocate and construct a cell (0x14030d233, 0x14030d245), register it (0x14030d277)
+and read from the plugin on the caller's thread (0x14030d290, 0x14030d29b). Physical disk
+traffic depends on caching. Departure no longer calls it. For a generated exterior, 20528
+at 0x140310820 just reads worldspace +0x88. We validate that existing cell and use it
+for worldspace context. 56626 passes cell and world to 37313 at 0x140a5d536. 37313 uses
+a supplied interior directly, otherwise selects by worldspace and position (0x140677426
+through 0x140677463). No claim of zero I/O inside Skyrim's own move.
+
+The discarded self-promotion path used 15330. At 0x140204a1c refusal skips the owner write.
+An already persistent reference still reaches the owner call at 0x140204a53. Success is
+returned through DIL at 0x140204b7f. See [demotion and alias ownership](copy-lifecycle.md).
+Avoiding this extra owner also avoids having to infer whether someone else used it.
 
 A released placed actor ends only our matching type 27 delete-when-done package after the
 registry has withdrawn it. [The package reads](actor-ai-and-copies.md) cover 29582 before

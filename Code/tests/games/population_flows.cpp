@@ -601,6 +601,9 @@ TEST_CASE_METHOD(Inn, "A retired resident stays hidden until a new host announce
 
     SECTION("The host returns")
     {
+        // Even a local engine move while hidden must lose to the new host observation.
+        away.positions[kInnkeeper] = {hall, -3200, 114, 5};
+        CHECK_FALSE(host.Actors().Status()->actors.contains(kInnkeeper));
         homeActors.population->push_back({kOrgnar, 31, Dressed({})});
         home.locations[31] = {hall, 150, 80, 10};
         Scan();
@@ -783,66 +786,41 @@ TEST_CASE_METHOD(Inn, "A player catching up from a detached cell lands before th
     CHECK(home.positions.at(second.actor) == *away.player);
 }
 
-TEST_CASE_METHOD(Inn, "A quest moves a placed actor out of sight and the guest keeps its own hold beside the alias",
-                 "[copies][placed-identity][req:features/actors:E6][req:general/same-on-every-game:R2]")
+TEST_CASE_METHOD(Inn, "A retired placed actor can unload without a guest hold and reappear at its new host position",
+                 "[copies][placed-identity][req:features/actors:E6][req:features/actors:E7]")
 {
     Scan();
     const auto old = awayActors.actors.at(kInnkeeper).key;
-    awayActors.aliases.insert(kOrgnar);
-    const Location far{SubjectId{0x9a26}, 48000, -110, 70};
-    homeActors.departures[22] = {false, far};
+    homeActors.departures[22] = {false, Location{SubjectId{0x9a26}, 48000, -110, 70}};
     homeActors.population->clear();
     Scan();
-    CHECK(awayActors.held.at(kOrgnar) == far);
-    REQUIRE(awayActors.promoted.contains(kOrgnar));
+    CHECK_FALSE(guest.Actors().Status()->actors.contains(kInnkeeper));
+    CHECK_FALSE(awayActors.questTargets.contains(kOrgnar));
     CHECK(awayActors.hidden.contains(kOrgnar));
     CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Script));
-    awayActors.LetAliasGo(kOrgnar);
-    CHECK_FALSE(awayActors.collected.contains(kOrgnar));
+    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Ai));
     CHECK_FALSE(awayActors.StartModel(kOrgnar));
     awayActors.FinishModel(kOrgnar);
     Scan();
-    CHECK_FALSE(awayActors.visible.contains(kInnkeeper));
-    CHECK(awayActors.held.at(kOrgnar) == far);
-    SECTION("The quest brings the same reference back")
-    {
-        homeActors.population->push_back({kOrgnar, 22, Dressed({})});
-        home.locations[22] = {hall, 200, 100, 0};
-        Scan();
-        awayActors.FinishModel(kOrgnar);
-        Scan();
-        CHECK(awayActors.visible.at(kInnkeeper).form == old.form);
-        CHECK(away.positions.at(kInnkeeper) == home.locations.at(22));
-        CHECK_FALSE(awayActors.held.contains(kOrgnar));
-        REQUIRE(guest.ReleaseWorld());
-        CHECK_FALSE(awayActors.collected.contains(kOrgnar));
-    }
-    SECTION("The guest leaves while the cell is detached")
-    {
-        REQUIRE(guest.ReleaseWorld());
-        CHECK(awayActors.collected.contains(kOrgnar));
-        CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
-    }
-    CHECK_FALSE(awayActors.promoted.contains(kOrgnar));
-    CHECK(awayActors.demotions.count(kOrgnar) == 1);
-}
 
-TEST_CASE_METHOD(Inn, "Leaving releases only the guest's own promotion, never a plugin or another owner",
-                 "[copies][placed-identity][req:features/actors:E6]")
-{
+    // A cell unload can collect the unowned reference. The host doesn't wait for this grid.
+    awayActors.unavailable.insert(kOrgnar);
+    homeActors.population->push_back({kOrgnar, 31, Dressed({})});
+    home.locations[31] = {hall, 200, 100, 0};
     Scan();
-    const bool refused = GENERATE(true, false);
-    if (refused)
-        awayActors.refusePromotion.insert(kOrgnar);
-    else
-        awayActors.permanent.insert(kOrgnar);
-    homeActors.departures[22] = {false, Location{SubjectId{0x9a26}, 48000, 45, 0}};
-    homeActors.population->clear();
+    CHECK_FALSE(awayActors.visible.contains(kInnkeeper));
+    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+    awayActors.unavailable.clear();
     Scan();
-    CHECK(awayActors.hidden.contains(kOrgnar));
+    awayActors.FinishModel(kOrgnar);
+    Scan();
+    const auto fresh = awayActors.visible.at(kInnkeeper);
+    CHECK(fresh.form == old.form);
+    CHECK(fresh.body != old.body);
+    CHECK(fresh.registration != old.registration);
+    CHECK(away.positions.at(kInnkeeper) == home.locations.at(31));
+    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Render));
     REQUIRE(guest.ReleaseWorld());
-    CHECK(awayActors.demotions.count(kOrgnar) == (refused ? 0 : 1));
-    CHECK_FALSE(awayActors.collected.contains(kOrgnar));
     CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
 }
 

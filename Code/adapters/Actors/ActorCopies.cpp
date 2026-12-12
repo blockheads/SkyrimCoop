@@ -557,7 +557,6 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
             m_pending.Defer(spawn);
     }
     m_entries.clear();
-    ReleasePromotions(replaced);
     m_jobs.Reset();
 }
 
