@@ -211,7 +211,7 @@ std::optional<Json> ClipProbe(std::string_view aCommand, const Json& aRequest)
                                                     : "animation file manager unavailable"}};
     }
     if (hold && !ClipJobHeld())
-        s_release = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+        s_release = std::chrono::steady_clock::now() + std::chrono::minutes(3);
     s_held.store(hold);
     const auto loads = Snapshot(*manager);
     Remember(loads);

@@ -25,9 +25,10 @@ the former working harness and the address library. Only a harness build registe
   only the manager lock. Private lock and callback addresses are compared outside that lock.
   The harness intentionally delays completions in two guest scenarios. `copy_deleted_while_clips_load`
   holds across the turn and removal (30 s and 10 s waits, with a release for initial idles).
-  `instant_clip_load_replaced` watches the queue for up to 45 s. Both release in `unstage`, even
+  `instant_clip_load_replaced` watches for at least 45 s and gives both readers another 120 s to arrive.
+  Both release in `unstage`, even
   after a missed reply. World loss and harness shutdown clear the hold. The frame poll releases
-  a stranded job after two minutes, and status reads never extend the deadline. Player builds
+  a stranded job after three minutes, and status reads never extend the deadline. Player builds
   have no 63980 intercept.
 - **37511.** A fresh check of the payment forwarding hook confirmed the three incoming arguments.
   The call at 0x14068a95d supplies the inventory changes, source, amount and destination in that
