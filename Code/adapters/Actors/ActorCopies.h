@@ -94,7 +94,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool FinishRetirements(uint64_t aNowMs);
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
-    [[nodiscard]] bool Reveal(const PlaybackActor& aActor) override;
+    [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout) override;
     void Retire(const PlaybackActor& aActor) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;

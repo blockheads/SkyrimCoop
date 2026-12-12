@@ -178,7 +178,7 @@ void Copies::Discover(const Looks& aLooks)
     }
 }
 
-void Copies::Update(GameLoop)
+void Copies::Update(GameLoop, uint64_t aNow)
 {
     for (const auto& result : std::exchange(m_results, {}))
     {
@@ -201,7 +201,7 @@ void Copies::Update(GameLoop)
         if (row->binding != binding || row->ready != ready)
         {
             if (binding && binding->model && (!row->binding || !binding->SameModel(*row->binding)))
-                m_unseen.insert(result.body.actor);
+                m_unseen[result.body.actor] = aNow;
             row->binding = binding;
             row->ready = ready;
             m_dirty = true;
@@ -231,7 +231,7 @@ void Copies::Update(GameLoop)
             {
                 if (change.replacement && change.replacement->model &&
                     (!row->binding || !change.replacement->SameModel(*row->binding)))
-                    m_unseen.insert(key.body.actor);
+                    m_unseen[key.body.actor] = aNow;
                 row->binding = change.replacement;
                 row->ready = false;
                 m_dirty = true;
@@ -278,17 +278,18 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
     }
 }
 
-void Copies::Reveal(GameLoop, std::span<const GraphTime> aPlayed,
+void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
                     const std::function<bool(const ActorKey&)>& aPositioned)
 {
     // A model ready for its graph may still need its first state write. Re-read once
     // the other prerequisites hold, including changes made during this frame's writes.
-    std::erase_if(m_unseen, [&](SubjectId id) {
+    m_oldest = 0;
+    std::erase_if(m_unseen, [&](const auto& aWait) {
+        const auto& [id, since] = aWait;
         const auto* row = Find(m_view.actors, id);
         if (!row || !row->binding || !row->binding->model)
             return true;
-        if (!row->ready || m_pending.contains(id))
-            return false;
+        const auto elapsed = aNow - std::min(aNow, since);
         const auto& key = *row->binding;
         std::optional<uint64_t> point;
         std::optional<uint64_t> through;
@@ -303,13 +304,26 @@ void Copies::Reveal(GameLoop, std::span<const GraphTime> aPlayed,
         }
         // A corpse already present in the loaded save can have no walking stream at all.
         const bool placedBody = row->record.actor.state.dead && KindOf(row->record) == CopyKind::Placed;
-        if (!ReadyToShow(key, placedBody || aPositioned(key), point, through))
+        const bool built = row->ready && !m_pending.contains(id);
+        const bool landed = placedBody || aPositioned(key);
+        const bool posed = ReadyToShow(key, landed, point, through);
+        bool dressed{};
+        if (built && posed)
+        {
+            const auto seen = m_pPort->Observe(m_view.world, id);
+            const auto& target = row->record.actor;
+            const auto next = DecideBuild(m_view.world, key.body, &target, row->binding, seen);
+            dressed = seen && seen->key == key && DressedForDisplay(next, seen->state, target.state);
+        }
+        const auto reason = WaitingFor(built, landed, posed, dressed);
+        if (HoldFirstFrame(reason, elapsed) || !m_pPort->Reveal(PlaybackActor(key), reason))
+        {
+            m_oldest = std::max(m_oldest, elapsed);
             return false;
-        const auto seen = m_pPort->Observe(m_view.world, id);
-        const auto& target = row->record.actor;
-        const auto next = DecideBuild(m_view.world, key.body, &target, row->binding, seen);
-        return seen && seen->key == key && DressedForDisplay(next, seen->state, target.state) &&
-               m_pPort->Reveal(PlaybackActor(key));
+        }
+        if (!reason.empty())
+            ++m_timeouts;
+        return true;
     });
 }
 

@@ -9,7 +9,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <set>
 #include <span>
 
 struct NotifyMessage;
@@ -55,7 +54,7 @@ class Copies
     {
         return m_teammates;
     }
-    void Update(GameLoop);
+    void Update(GameLoop, uint64_t aNow);
     void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired,
                        std::span<const ActorLife> aCasters = {});
     void Publish(GameLoop);
@@ -63,7 +62,11 @@ class Copies
     {
         return !m_unseen.empty();
     }
-    void Reveal(GameLoop, std::span<const GraphTime> aPlayed,
+    [[nodiscard]] CopyWaits Waiting() const
+    {
+        return {m_unseen.size(), m_unseen.empty() ? 0 : m_oldest, m_timeouts};
+    }
+    void Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
                 const std::function<bool(const ActorKey&)>& aPositioned);
 
   private:
@@ -86,7 +89,9 @@ class Copies
     Posted<RegistrationChange> m_changes;
     std::map<SubjectId, ActorKey> m_blockedRemoval;
     // Only new models wait. An ordinary outfit or value change never hides a live actor.
-    std::set<SubjectId> m_unseen;
+    std::map<SubjectId, uint64_t> m_unseen;
+    uint64_t m_oldest{};
+    uint64_t m_timeouts{};
     struct Pose
     {
         GraphStreamId stream;

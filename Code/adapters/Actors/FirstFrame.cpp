@@ -9,6 +9,12 @@ void ActorCopies::Entry::Hold(Actor& aActor)
     // Remember only a bit we set. A pre-hidden root belongs to Skyrim.
     auto* root = aActor.GetNiNode();
     waiting = root != nullptr;
+    // Force the hidden first pose only. GraphPlayback steps installed inputs with interpolation disabled.
+    if (waiting && !(aActor.flags2 & Actor::kForceAnimGraphUpdate))
+    {
+        aActor.flags2 |= Actor::kForceAnimGraphUpdate;
+        forcedPose = true;
+    }
     if (root != hiddenRoot)
         hiddenRoot = nullptr;
     if (root && !(root->flags & NiAVObject::kHidden))
@@ -20,24 +26,27 @@ void ActorCopies::Entry::Hold(Actor& aActor)
 
 void ActorCopies::Entry::Show(Actor& aActor)
 {
+    // Identity only, never dereference a saved node. A free and same-address reuse
+    // without an intervening detach observation could clear a replacement node's hide bit.
     if (auto* root = aActor.GetNiNode(); root && root == hiddenRoot)
         root->flags &= ~NiAVObject::kHidden;
     hiddenRoot = nullptr;
     waiting = false;
+    if (forcedPose)
+    {
+        aActor.flags2 &= ~Actor::kForceAnimGraphUpdate;
+        forcedPose = false;
+    }
 }
 
 void ActorCopies::Entry::Release()
 {
     const auto ref = Resolve();
     if (auto* actor = ref.Get())
-    {
         Show(*actor);
-        if (forcedPose)
-            actor->flags2 &= ~Actor::kForceAnimGraphUpdate;
-    }
 }
 
-bool ActorCopies::Reveal(const PlaybackActor& aActor)
+bool ActorCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
 {
     auto* entry = Find(aActor.Key());
     if (!entry || !entry->model)
@@ -47,6 +56,8 @@ bool ActorCopies::Reveal(const PlaybackActor& aActor)
     if (!actor || actor->GetNiNode() != entry->model)
         return false;
     entry->Show(*actor);
+    if (!aTimeout.empty())
+        spdlog::warn("Showing copy {:08X} after 1 s waiting for {}", entry->key.form, aTimeout);
     return true;
 }
 } // namespace Coop::Native

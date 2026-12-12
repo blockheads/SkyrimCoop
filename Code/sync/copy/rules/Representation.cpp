@@ -93,6 +93,25 @@ std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const Grap
     return pose->tick;
 }
 
+std::string_view WaitingFor(bool aBuilt, bool aLanded, bool aPosed, bool aDressed)
+{
+    if (!aBuilt)
+        return "build";
+    if (!aLanded)
+        return "position";
+    if (!aPosed)
+        return "pose";
+    if (!aDressed)
+        return "state";
+    return {};
+}
+
+bool HoldFirstFrame(std::string_view aReason, uint64_t aElapsed)
+{
+    // A visible, imperfectly dressed enemy is safer than an invisible attacker.
+    return !aReason.empty() && aElapsed < 1000;
+}
+
 bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
                  std::optional<uint64_t> aThrough)
 {

@@ -105,6 +105,13 @@ struct RegistrationChange
     std::optional<ActorKey> replacement;
 };
 
+struct CopyWaits
+{
+    uint64_t count{};
+    uint64_t oldestMs{};
+    uint64_t timeouts{};
+};
+
 struct CopyView
 {
     WorldId world{};

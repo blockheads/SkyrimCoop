@@ -1,6 +1,7 @@
 #pragma once
 #include <copy/CopyTypes.h>
 #include <span>
+#include <string_view>
 
 namespace Coop
 {
@@ -9,6 +10,8 @@ namespace Coop
 [[nodiscard]] bool CanRender(BuildStep aStep);
 [[nodiscard]] bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const ActorCondition& aTarget);
 [[nodiscard]] std::optional<uint64_t> PlayedThrough(const ActorKey& aKey, std::span<const GraphTime> aPlayed);
+[[nodiscard]] std::string_view WaitingFor(bool aBuilt, bool aLanded, bool aPosed, bool aDressed);
+[[nodiscard]] bool HoldFirstFrame(std::string_view aReason, uint64_t aElapsed);
 [[nodiscard]] bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,
                                std::optional<uint64_t> aThrough);
 [[nodiscard]] bool StartingNpc(const Representation& aRow);

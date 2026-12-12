@@ -254,12 +254,6 @@ void ActorCopies::Refresh(Entry& aEntry, Actor& aActor)
     const auto* model = aActor.GetNiNode();
     const void* manager{};
     const auto* graph = model ? aActor.GraphKey(0, &manager) : nullptr;
-    // 38054 skips off-screen poses unless forced. A turn of the camera can expose one immediately.
-    if (model && !(aActor.flags2 & Actor::kForceAnimGraphUpdate))
-    {
-        aActor.flags2 |= Actor::kForceAnimGraphUpdate;
-        aEntry.forcedPose = true;
-    }
     if (aEntry.waiting || model != aEntry.model)
         aEntry.Hold(aActor);
     if (model != aEntry.model)

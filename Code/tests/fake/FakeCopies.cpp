@@ -89,12 +89,14 @@ bool FakeCopies::FinishRetirements()
         [](const ActorKey&) {});
 }
 
-bool FakeCopies::Reveal(const PlaybackActor& aActor)
+bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
 {
     const auto& key = aActor.Key();
     const auto it = actors.find(key.body.actor);
     if (it == actors.end() || it->second.key != key || !key.model)
         return false;
+    if (!aTimeout.empty())
+        warnings.emplace_back(aTimeout);
     visible[key.body.actor] = key;
     return true;
 }
