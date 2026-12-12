@@ -6,6 +6,27 @@
 
 namespace TestHarness::Graphs
 {
+// 63587 can skip 58329 or enter it recursively. Take the first matching outer return exactly once.
+struct ReplaySample
+{
+    void Enter(bool aMatches)
+    {
+        if (depth || (aMatches && !taken))
+            ++depth;
+    }
+
+    [[nodiscard]] bool Leave()
+    {
+        if (!depth || --depth)
+            return false;
+        taken = true;
+        return true;
+    }
+
+    unsigned depth{};
+    bool taken{};
+};
+
 struct Sample
 {
     uint64_t tick{};

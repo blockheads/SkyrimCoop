@@ -4,9 +4,6 @@
 #include <WorkerView.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ClipStatus.h>
-#if COOP_TEST_HARNESS
-#include <adapters/Animation/GraphObserver.h>
-#endif
 #include <animation/AnimationPort.h>
 #include <animation/ClipExchange.h>
 #include <animation/GraphExchange.h>
@@ -72,16 +69,7 @@ class ActorAnimation final : public AnimationPort
   private:
     struct Channel
     {
-        explicit Channel(const CopyGraph& aGraph) : binding(aGraph)
-        {
-#if COOP_TEST_HARNESS
-            if (const auto observe = g_observeChannel.load())
-                observer = observe(binding.key);
-#endif
-        }
-#if COOP_TEST_HARNESS
-        std::shared_ptr<GraphObserver> observer;
-#endif
+        explicit Channel(const CopyGraph& aGraph) : binding(aGraph) {}
         CopyGraph binding;
         const void* model{};
         std::unique_ptr<GraphRecorder> recorder;
@@ -97,6 +85,8 @@ class ActorAnimation final : public AnimationPort
         std::vector<std::shared_ptr<Channel>> byGraph;
         std::vector<std::shared_ptr<Channel>> byActor;
     };
+    [[nodiscard]] static std::shared_ptr<Channel> MakeChannel(const CopyGraph& aBinding, const void* apModel,
+                                                              bool aRecord);
     [[nodiscard]] std::shared_ptr<Channel> Record(WorldId aWorld, const ActorSource& aSource, uint64_t aNow,
                                                   const RegisteredActor* apCopy);
     [[nodiscard]] std::shared_ptr<Channel> Find(const BShkbAnimationGraph* apGraph) const;

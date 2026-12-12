@@ -33,3 +33,22 @@ TEST_CASE("A partial graph window cannot attribute a neighbor's state to the mis
     CHECK_FALSE(MatchSamples(records, std::span(samples).first(1)).exact);
     CHECK_FALSE(MatchSamples(records, {}).exact);
 }
+
+TEST_CASE("A copy samples the outer behaviour once before native update continues", "[harness][graph]")
+{
+    ReplaySample step;
+    step.Enter(false);
+    CHECK_FALSE(step.Leave());
+    CHECK_FALSE(step.taken);
+
+    step.Enter(true);
+    step.Enter(false);
+    step.Enter(true);
+    CHECK_FALSE(step.Leave());
+    CHECK_FALSE(step.Leave());
+    CHECK(step.Leave());
+    CHECK(step.taken);
+    step.Enter(true);
+    CHECK_FALSE(step.Leave());
+    CHECK_FALSE(ReplaySample{}.taken);
+}

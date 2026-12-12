@@ -1,23 +1,29 @@
 #pragma once
-#if COOP_TEST_HARNESS
 #include <animation/ReplayTypes.h>
 #include <atomic>
 #include <memory>
 #include <span>
 
 struct BShkbAnimationGraph;
-namespace Coop::Native
+struct hkbBehaviorGraph;
+namespace Coop
 {
-// Same lifetime as one native graph channel. Neither graph nor batch is retained.
+class GraphRecorder;
+class PoseTimeline;
+namespace Native
+{
+// The channel lifetime is weak. The recorder or pose history identifies that exact writer, even on a handoff.
 struct GraphObserver
 {
-    virtual ~GraphObserver() = default;
-    virtual void Recorded(const BShkbAnimationGraph& aGraph, uint64_t aTick) = 0;
-    virtual void Published(std::span<const GraphRecording> aRecords) = 0;
-    virtual void Restored(const GraphCursor& aCursor) = 0;
-    virtual void Replayed(const BShkbAnimationGraph* apGraph) = 0;
+    void (*created)(std::weak_ptr<const void>, const ActorKey&, const GraphRecorder*, const PoseTimeline&);
+    void (*recorded)(const GraphRecorder&, const BShkbAnimationGraph&, uint64_t);
+    void (*published)(const GraphRecorder&, std::span<const GraphRecording>);
+    void (*restored)(const PoseTimeline&, const GraphCursor&);
+    void (*begin)(const PoseTimeline&);
+    void (*enter)(const BShkbAnimationGraph*, const hkbBehaviorGraph*);
+    void (*leave)(const BShkbAnimationGraph*);
+    void (*end)();
 };
-using ObserveChannel = std::shared_ptr<GraphObserver> (*)(const ActorKey&);
-inline std::atomic<ObserveChannel> g_observeChannel{};
-} // namespace Coop::Native
-#endif
+extern std::atomic<const GraphObserver*> g_graphObserver;
+} // namespace Native
+} // namespace Coop

@@ -5,6 +5,9 @@
 #include <PlayerCharacter.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Animation/ActorAnimation.h>
+#if COOP_TEST_HARNESS
+#include <adapters/Animation/GraphObserver.h>
+#endif
 #include <adapters/World/Loaded.h>
 #include <algorithm>
 #include <iterator>
@@ -50,6 +53,20 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(WorldId aWorld, Ac
     return *it;
 }
 
+std::shared_ptr<ActorAnimation::Channel> ActorAnimation::MakeChannel(const CopyGraph& aBinding, const void* apModel,
+                                                                    bool aRecord)
+{
+    auto channel = std::make_shared<Channel>(aBinding);
+    channel->model = apModel;
+    if (aRecord)
+        channel->recorder = std::make_unique<GraphRecorder>(aBinding.key);
+#if COOP_TEST_HARNESS
+    if (const auto* observe = g_graphObserver.load())
+        observe->created(channel, aBinding.key, channel->recorder.get(), channel->poses);
+#endif
+    return channel;
+}
+
 std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, const ActorSource& aSource,
                                                                 uint64_t aNow, const RegisteredActor* apCopy)
 {
@@ -79,17 +96,13 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
         const auto key =
             apCopy ? apCopy->key : ActorKey{aWorld, body, actor->formID, generation, generation, generation};
         auto lifetime = apCopy ? apCopy->graph : std::make_shared<GraphLifetime>(manager, graph);
-        owner = std::make_shared<Channel>(CopyGraph{key, actor, std::move(lifetime)});
-        owner->model = model;
+        owner = MakeChannel({key, actor, std::move(lifetime)}, model, record);
     }
     else if (owner->reset || static_cast<bool>(owner->recorder) != record)
     {
         // Keep the native saddle registration across writer changes. Workers retain their own channel.
-        owner = std::make_shared<Channel>(owner->binding);
-        owner->model = model;
+        owner = MakeChannel(owner->binding, model, record);
     }
-    if (record && !owner->recorder)
-        owner->recorder = std::make_unique<GraphRecorder>(owner->binding.key);
     if (record)
         owner->tick.store(aNow);
     return owner;
@@ -117,8 +130,8 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
                 {
                     auto batch = owner->recorder->Drain();
 #if COOP_TEST_HARNESS
-                    if (owner->observer && !batch.empty())
-                        owner->observer->Published(batch);
+                    if (const auto* observe = g_graphObserver.load())
+                        observe->published(*owner->recorder, batch);
 #endif
                     result.insert(result.end(), std::make_move_iterator(batch.begin()),
                                   std::make_move_iterator(batch.end()));
@@ -133,10 +146,7 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
         const auto& key = binding.key;
         auto channel = Find(key.world, key.body);
         if (!channel || channel->recorder || channel->reset || channel->binding.key != key)
-        {
-            channel = std::make_shared<Channel>(CopyGraph{key, binding.identity, binding.graph});
-            channel->model = binding.model;
-        }
+            channel = MakeChannel({key, binding.identity, binding.graph}, binding.model, false);
         view->byGraph.push_back(std::move(channel));
     }
     view->byActor = view->byGraph;

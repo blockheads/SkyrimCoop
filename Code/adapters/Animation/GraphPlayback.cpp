@@ -13,7 +13,11 @@
 #include <ScopedSet.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
+#if COOP_TEST_HARNESS
+#include <adapters/Animation/GraphObserver.h>
+#endif
 #include <adapters/Animation/GraphPicks.h>
+#include <optional>
 #include <utility>
 
 namespace Coop::Native
@@ -28,15 +32,9 @@ struct OwnerStep
     const void* manager{};
     uint64_t tick{};
     bool recorded{};
-#if COOP_TEST_HARNESS
-    GraphObserver* observer{};
-#endif
 };
 thread_local OwnerStep* s_owner{};
 thread_local BShkbAnimationGraph* s_replaying{};
-#if COOP_TEST_HARNESS
-thread_local GraphObserver* s_copyStep{};
-#endif
 
 // A name's value in one of the project's tables (hkxDB +0x7C variables, +0xAC events), as 63591 looks an event up:
 // the hash of the pooled string (68221), then the bucket's chain.
@@ -127,10 +125,6 @@ class SkyrimGraph final : public GraphTarget
     {
     }
 
-#if COOP_TEST_HARNESS
-    GraphObserver* observer{};
-#endif
-
     bool RestoreGraph(const ActorKey&, const GraphPoint& aPoint) override
     {
         const auto* words = m_graph.behaviorGraph->animationVariables;
@@ -144,8 +138,8 @@ class SkyrimGraph final : public GraphTarget
         m_graph.behaviorGraph->stateOrTransitionChanged = aPoint.activeNodesChanged;
         SetInputs(aPoint.variables);
 #if COOP_TEST_HARNESS
-        if (observer)
-            observer->Restored(aPoint.next);
+        if (const auto* observe = g_graphObserver.load())
+            observe->restored(m_poses, aPoint.next);
 #endif
         return true;
     }
@@ -186,12 +180,13 @@ class SkyrimGraph final : public GraphTarget
         data.force = false;
         data.interpAllowed = false;
 #if COOP_TEST_HARNESS
-        const ScopedSet observe(s_copyStep, observer);
+        if (const auto* observe = g_graphObserver.load())
+            observe->begin(m_poses);
 #endif
         m_result = m_calls.update(&m_graph, &data, m_pScratch);
 #if COOP_TEST_HARNESS
-        if (s_copyStep)
-            s_copyStep->Replayed(nullptr); // Native update skipped the outer behaviour step.
+        if (const auto* observe = g_graphObserver.load())
+            observe->end();
 #endif
         return true;
     }
@@ -259,9 +254,6 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
     if (channel->recorder)
     {
         OwnerStep owner{*this, *channel->recorder, *apGraph, channel->binding.graph->manager, channel->tick.load()};
-#if COOP_TEST_HARNESS
-        owner.observer = channel->observer.get();
-#endif
         const ScopedSet current(s_owner, &owner);
         apData->interpAllowed = false;
         return m_engine.update(apGraph, apData, apScratch);
@@ -274,9 +266,6 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
     if (!job && !channel->active.load())
         return m_engine.update(apGraph, apData, apScratch);
     SkyrimGraph target(m_engine, *apGraph, *apData, apScratch, channel->poses);
-#if COOP_TEST_HARNESS
-    target.observer = channel->observer.get();
-#endif
     if (job && job->Result() == GraphResult::Waiting)
     {
         const ScopedSet replay(s_replaying, apGraph);
@@ -292,43 +281,46 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
 void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, float aStep,
                           Engine::SignatureOf<58329>* apReal)
 {
-#if COOP_TEST_HARNESS
-    // Compare at the same boundary on both sides, before 63587 continues.
-    if (s_copyStep && s_replaying && s_replaying->behaviorGraph == apGraph)
-    {
-        auto* observer = std::exchange(s_copyStep, nullptr);
-        apReal(apGraph, apContext, aStep);
-        observer->Replayed(s_replaying);
-        return;
-    }
-#endif
-    // 58329 is also called by sub-behaviours. Only the outer graph takes the owner's real step.
-    if (!s_owner || s_owner->recorded || s_owner->graph.behaviorGraph != apGraph)
-        return apReal(apGraph, apContext, aStep);
-    s_owner->recorded = true;
-    const auto* owner = s_owner;
-    std::optional<GraphPoint> point;
-    auto& actor = *owner->graph.holder;
-    // Query bIsSynced only after the native pair and kill flags have both cleared.
-    if (owner->recorder.WantsPoint() && CanTakePoint(actor.InPair(), actor.IsInKillMove()) && !actor.InPairClip())
-    {
-        point.emplace();
-        point->state = GraphInternalState::Take(owner->graph);
-        point->project = Project(owner->graph);
-        point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
-        point->clips = owner->source.m_clips.Held(owner->manager);
-        point->props = ReadProps(actor);
-    }
-    owner->recorder.BeginUpdate(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
+    // 58329 also steps sub-behaviours. Only the outer graph records inputs and node choices.
+    auto* owner = s_owner && !s_owner->recorded && s_owner->graph.behaviorGraph == apGraph ? s_owner : nullptr;
     std::vector<NodePick> picks;
-    const ScopedSet choices(g_picks, GraphPicks{&owner->graph.character, &picks});
+    std::optional<ScopedSet<GraphPicks>> choices;
+    if (owner)
+    {
+        owner->recorded = true;
+        std::optional<GraphPoint> point;
+        auto& actor = *owner->graph.holder;
+        // Query bIsSynced only after the native pair and kill flags have both cleared.
+        if (owner->recorder.WantsPoint() && CanTakePoint(actor.InPair(), actor.IsInKillMove()) && !actor.InPairClip())
+        {
+            point.emplace();
+            point->state = GraphInternalState::Take(owner->graph);
+            point->project = Project(owner->graph);
+            point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
+            point->clips = owner->source.m_clips.Held(owner->manager);
+            point->props = ReadProps(actor);
+        }
+        owner->recorder.BeginUpdate(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
+        choices.emplace(g_picks, GraphPicks{&owner->graph.character, &picks});
+    }
+#if COOP_TEST_HARNESS
+    if (const auto* observe = g_graphObserver.load())
+        observe->enter(s_replaying, apGraph);
+#endif
     apReal(apGraph, apContext, aStep);
 #if COOP_TEST_HARNESS
-    // EndUpdate lets the serial thread drain this update.
-    if (owner->observer)
-        owner->observer->Recorded(owner->graph, owner->tick);
+    if (const auto* observe = g_graphObserver.load())
+        observe->leave(s_replaying);
 #endif
-    owner->recorder.EndUpdate(std::move(picks));
+    if (owner)
+    {
+        // EndUpdate makes these inputs available to the serial drain.
+#if COOP_TEST_HARNESS
+        if (const auto* observe = g_graphObserver.load())
+            observe->recorded(owner->recorder, owner->graph, owner->tick);
+#endif
+        owner->recorder.EndUpdate(std::move(picks));
+    }
 }
 
 bool ActorAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent) const
