@@ -753,6 +753,41 @@ TEST_CASE_METHOD(ScriptGames, "A quest counting a placed chest never asks the ho
     CHECK(holders.writes == 0);
 }
 
+TEST_CASE_METHOD(ScriptGames, "A guest's script takes part of the host's first roll before anyone opens the chest",
+                 "[script-items][loot][req:features/items:E1][req:general/once:R1]")
+{
+    constexpr uint32_t chest = 0x1a001;
+    constexpr uint32_t sword = 0x12eb7;
+    auto blade = StackKey{ItemId{sword}};
+    blade.health = 1.25f;
+    holders.objects[chest].handle = 22;
+    holders.untouched = chest;
+    holders.rolls[chest] = {{blade, 2}};
+    replicas.objects[chest].handle = 33;
+    const auto cause = Pick();
+    vm->Query(1, cause, 12, {});
+    vm->Start(1, 72);
+    QueueItem(42, {{"ObjectReference", "RemoveItem"}, chest, sword, 0x14});
+    holders.reading = true;
+    RunItem(42, {blade.base, 1, chest, homeActors.actors.at(second.actor).key.form});
+    Frames();
+    CHECK(holders.untouched == chest);
+    CHECK(awayBag.CountStack(blade) == 0);
+    holders.reading = false;
+    Frames();
+    CHECK(holders.untouched == 0);
+    CHECK(holders.rolls.at(chest).at(blade) == 1);
+    CHECK(holders.writes == 1);
+    CHECK(host.HostItems()->CountStack(ben, blade) == 1);
+    CHECK(awayBag.CountStack(blade) == 1);
+    CHECK(replicas.objects.at(chest).items.empty());
+    guest.Holders().Use({{chest, 33}});
+    Frames();
+    CHECK(replicas.objects.at(chest).items == Bag{{blade, 1}});
+    CHECK(awayBag.CountStack(blade) == 1);
+    CHECK(holders.writes == 1);
+}
+
 TEST_CASE_METHOD(ScriptGames, "A placed storage chest can start untouched, return late or never become readable",
                  "[script-items][req:party/who-the-player-is:R2][req:features/items:E5][req:features/tools:R2]")
 {

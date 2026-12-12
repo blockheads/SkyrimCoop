@@ -13,6 +13,7 @@
 #include <adapters/Inventory/Unequip.h>
 #include <adapters/Saves/Progress.h>
 #include <game/GameInput.h>
+#include <holders/rules/Transfer.h>
 #include <inventory/rules/Take.h>
 #include <party/rules/Ownership.h>
 
@@ -22,6 +23,34 @@ namespace
 {
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 constexpr uint32_t kPlayer = 0x14;
+const Native::ActorCopies* s_lootActors{};
+std::shared_ptr<GameInput> (*s_itemInput)(){};
+
+// A cell can initialize during the destructive load, before actions reopen. Only an installed owner
+// posts changes. Keep its inbox and form number across Skyrim's call, never the reference.
+Hooks::LootCall Loot(const TESObjectREFR* apOwner, LootStep aStep)
+{
+    const auto input = s_itemInput();
+    if (!input || !apOwner)
+        return {};
+    const auto source = Native::LootSource(apOwner, *s_lootActors);
+    if (!source)
+        return {};
+    if (!AllowLoot(input->loot.load(), *source, aStep))
+        return {.skip = true};
+    if (aStep == LootStep::Leveled || *source == LootOwner::Player || !input->CanAct())
+        return {};
+    return {.finished = [input, form = apOwner->formID] {
+        if (input->CanAct())
+            input->holderChanges.Post(form);
+    }};
+}
+
+bool Transfer(uint32_t aHandle)
+{
+    const auto input = s_itemInput();
+    return !input || input->CanTransfer(aHandle);
+}
 
 bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
 {
@@ -81,7 +110,7 @@ void Opened(uint32_t aHandle, bool aShop)
         auto menu = Native::OpenHolderMenu(aHandle);
         if (aShop)
             menu.barter.emplace();
-        input->holders.Post(std::move(menu));
+        input->OpenHolder(std::move(menu));
     }
 }
 
@@ -152,15 +181,30 @@ InventoryPort& ItemPort()
     return s_inventory;
 }
 
-void ConnectItems()
+void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput> (*apInput)())
 {
+    s_lootActors = &aActors;
+    s_itemInput = apInput;
     Native::SetBagClosed([] {
         if (const auto input = ActionInput())
             input->reviewBag = true;
     });
     Native::SetAliasSelector(&SelectAlias);
     ContainerEvents::Configure(&Moved, &Changed);
-    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move, &CopySignal, &Native::UnequipAll});
+    Hooks::SetHolderCallbacks({
+        .active = &Active,
+        .reader = &Reader,
+        .opened = &Opened,
+        .barter = &Barter,
+        .payment = &Payment,
+        .move = &Move,
+        .outfit = &CopySignal,
+        .unequipAll = &Native::UnequipAll,
+        .initialize = [](const TESObjectREFR* owner) { return Loot(owner, LootStep::Initialize); },
+        .leveled = [](const TESObjectREFR* owner) { return !Loot(owner, LootStep::Leveled).skip; },
+        .death = [](const Actor* actor) { return Loot(actor, LootStep::Death); },
+        .transfer = &Transfer,
+    });
     Hooks::SetDropCallback(&Dropping);
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
 }

@@ -1,7 +1,14 @@
 #pragma once
+#include <holders/HolderTypes.h>
+#include <optional>
+
+struct TESObjectREFR;
 
 namespace Coop::Native
 {
+class ActorCopies;
+[[nodiscard]] std::optional<LootOwner> LootSource(const TESObjectREFR* apOwner, const ActorCopies& aActors);
+
 // Both UI passes borrow item lists. Their callbacks can also run on the main thread.
 void MenuReader(bool aBegin);
 void ForgetHolderMenu();

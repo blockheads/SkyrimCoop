@@ -19,6 +19,13 @@ enum class LootWorld : uint8_t
     Guest
 };
 
+enum class LootStep : uint8_t
+{
+    Initialize,
+    Leveled,
+    Death
+};
+
 enum class LootOwner : uint8_t
 {
     Container,

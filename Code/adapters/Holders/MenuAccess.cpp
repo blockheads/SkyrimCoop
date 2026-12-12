@@ -5,6 +5,7 @@
 #include <RuntimeVersion.h>
 #include <Utils.h>
 #include <VersionDb.h>
+#include <adapters/Actors/ActorCopies.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
@@ -19,6 +20,20 @@ std::atomic<unsigned> s_readers;
 std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
 } // namespace
+
+std::optional<LootOwner> LootSource(const TESObjectREFR* apOwner, const ActorCopies& aActors)
+{
+    if (!apOwner)
+        return {};
+    if (apOwner->formType == FormType::Reference)
+        return LootOwner::Container;
+    if (apOwner->formType != FormType::Character)
+        return {};
+    // The spawn job can run before a new copy has a handle. The published registry already has its identity.
+    if (aActors.Owns(static_cast<const Actor*>(apOwner)))
+        return LootOwner::Copy;
+    return apOwner->formID == 0x14 ? LootOwner::Player : LootOwner::Npc;
+}
 
 void Containers::CloseGift()
 {

@@ -445,7 +445,10 @@ void PreparingLoad(bool aBeforeRevert)
     const auto input = s_input.load();
     if (!input)
         return;
-    input->replaced = true;
+    if (aBeforeRevert)
+        input->PrepareLoad();
+    else
+        input->replaced = true;
     // 35779 still owns the old player's slot. A later world-change event must not touch the new one.
     if (const auto screen = input->screen.exchange(nullptr))
         screen->Detach(aBeforeRevert ? &s_screen : nullptr);
@@ -467,7 +470,7 @@ void ConnectHooks()
     ConnectTime();
     ConnectTravel();
     ConnectMaps([] { return s_input.load(); });
-    ConnectItems();
+    ConnectItems(s_actors, [] { return s_input.load(); });
     ConnectObjects(s_actors, s_physics);
     ConnectQuests();
     ConnectPairs();

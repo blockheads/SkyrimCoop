@@ -247,9 +247,9 @@ TEST_CASE("Cell initialization cannot give a visitor a private chest roll before
     input.playing = true;
     // 16129 produces no container event. The base coins can already be in both native lists.
     p.host.Contents()[goldStack] = p.one.Contents()[goldStack] = 3;
-    if (RollsLoot(LootWorld::Home, LootOwner::Container))
+    if (AllowLoot(LootWorld::Home, LootOwner::Container, LootStep::Initialize))
         p.host.menus.rolls[chest.form] = {{sword, 1}};
-    if (RollsLoot(input.loot.load(), LootOwner::Container))
+    if (AllowLoot(input.loot.load(), LootOwner::Container, LootStep::Initialize))
         p.one.menus.rolls[chest.form] = {{goldStack, 99}};
     p.Settle();
     CHECK(p.one.menus.rolls.empty());
@@ -303,13 +303,13 @@ TEST_CASE("A guest picks a pocket from the host's roll and only the owner adds d
     local.playing = true;
     remote.playing = true;
     remote.loot = LootWorld::Guest;
-    if (RollsLoot(local.loot.load(), LootOwner::Npc))
+    if (AllowLoot(local.loot.load(), LootOwner::Npc, LootStep::Leveled))
         p.host.menus.rolls[form] = {{sword, 1}};
     p.Settle();
     const HolderMenu pockets{p.one.actors.actors.at(NpcSubject(form)).key.form, 92, true};
     auto& copy = p.one.menus.objects[pockets.form];
     copy = {pockets.handle, owner, {{goldStack, 35}}, true}; // stale, already in the image
-    if (RollsLoot(remote.loot.load(), LootOwner::Npc))
+    if (AllowLoot(remote.loot.load(), LootOwner::Npc, LootStep::Leveled))
         p.one.menus.rolls[pockets.form] = {{goldStack, 99}};
     CHECK(p.one.menus.rolls.empty());
     remote.OpenHolder({pockets});
@@ -327,12 +327,12 @@ TEST_CASE("A guest picks a pocket from the host's roll and only the owner adds d
     REQUIRE(copy.items.empty());
 
     p.host.actors.population->front().actor->state.dead = true;
-    if (RollsLoot(local.loot.load(), LootOwner::Npc))
+    if (AllowLoot(local.loot.load(), LootOwner::Npc, LootStep::Death))
     {
         original.items[goldStack] = 7;
         local.holderChanges.Post(form);
     }
-    if (RollsLoot(remote.loot.load(), LootOwner::Copy))
+    if (AllowLoot(remote.loot.load(), LootOwner::Copy, LootStep::Death))
         copy.items[goldStack] = 33;
     CHECK(copy.items.empty());
     local.Deliver(p.host.game, true);

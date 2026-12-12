@@ -16,6 +16,7 @@
 struct Actor;
 struct PlayerCharacter;
 struct BGSActionData;
+struct BGSOutfit;
 struct BGSSaveLoadFile;
 struct BSFixedString;
 struct BSInputDeviceManager;
@@ -89,6 +90,7 @@ ENGINE_SIGNATURE(16059, BSPointerHandle<TESObjectREFR>*(ExtraContainerChanges::D
 ENGINE_SIGNATURE(16098, void(ExtraContainerChanges::Data*, ExtraContainerChanges::Entry*, ExtraDataList*));
 ENGINE_SIGNATURE(16113, TESObjectARMO*(ExtraContainerChanges::Data*, uint32_t)); // InventoryChanges::GetArmorInSlot
 ENGINE_SIGNATURE(16120, uintptr_t(ExtraContainerChanges::Data*, TESObjectREFR*, TESObjectREFR*, TESForm*, bool, bool));
+ENGINE_SIGNATURE(16128, void(ExtraContainerChanges::Data*, void*, uint32_t, BGSOutfit*)); // InventoryChanges::AddLeveledEntries
 ENGINE_SIGNATURE(16129, void*(ExtraContainerChanges::Data*)); // InventoryChanges::InitLeveledItems
 ENGINE_SIGNATURE(16145, void*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, float));
 ENGINE_SIGNATURE(16146, ExtraDataList*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, EnchantmentItem*, uint16_t)); // InventoryChanges::EnchantObject

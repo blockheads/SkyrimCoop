@@ -80,8 +80,8 @@ void NetworkGame::RenewInput()
     if (m_input)
         m_input->replaced = true;
     m_input = std::make_shared<GameInput>();
-    if (!Hosting())
-        m_input->loot = m_game ? LootWorld::Guest : LootWorld::Joining;
+    if (m_game && !Hosting())
+        m_input->loot = LootWorld::Guest;
 }
 
 bool NetworkGame::Replacing()
@@ -215,6 +215,9 @@ void NetworkGame::BetweenFrames()
         m_game->Items().ResumeLocal(*m_resumeBag, *current);
         m_resumeBag.reset();
     }
+    // Only an incoming party image arms the change. A regular solo load during choice is unrelated.
+    if (m_input && !Hosting() && m_game->Loading() == LoadResult::Requested && m_input->loot == LootWorld::Home)
+        m_input->loot = LootWorld::Joining;
     m_game->BetweenFrames();
     if (m_input)
         m_input->PublishLife(*m_game);

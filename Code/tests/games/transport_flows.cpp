@@ -19,6 +19,8 @@ TEST_CASE_METHOD(TransportGames, "Loot switches to the host when the visitor sta
     Host();
     Dial(visitor);
     Choose(visitor);
+    REQUIRE(guest.Callbacks());
+    CHECK(guest.Callbacks()->loot.load() == LootWorld::Home);
     Until([&] { return visitor.files.loads == 1; });
     const auto arriving = visitor.native.input;
     REQUIRE(arriving);

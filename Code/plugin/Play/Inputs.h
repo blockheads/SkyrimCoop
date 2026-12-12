@@ -36,7 +36,7 @@ void AttachMap(bool aAttached);
 void MapOpening(UI& aUi, IMenu& aMenu);
 [[nodiscard]] MapPort& Maps();
 [[nodiscard]] std::shared_ptr<std::atomic<bool>> CopySignal(const Actor* apActor);
-void ConnectItems();
+void ConnectItems(const Native::ActorCopies& aActors, std::shared_ptr<GameInput> (*apInput)());
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies);
 void DetachObjects();
 [[nodiscard]] WorldPort& ObjectPort(Native::ActorCopies& aActors);

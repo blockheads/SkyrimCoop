@@ -138,6 +138,42 @@ struct UnequipAll : Detour<38899>
     }
 };
 
+struct InitLeveledItems : Detour<16129>
+{
+    static void* Hook(ExtraContainerChanges::Data* apChanges)
+    {
+        const auto call = apChanges && s_callbacks.initialize ? s_callbacks.initialize(apChanges->parent) : LootCall{};
+        if (call.skip)
+            return nullptr;
+        auto* result = Real(apChanges);
+        if (call.finished)
+            call.finished();
+        return result;
+    }
+};
+
+struct AddLeveledEntries : Detour<16128>
+{
+    static void Hook(ExtraContainerChanges::Data* apChanges, void* apResults, uint32_t aIndex, BGSOutfit* apOutfit)
+    {
+        if (!apChanges || !s_callbacks.leveled || s_callbacks.leveled(apChanges->parent))
+            Real(apChanges, apResults, aIndex, apOutfit);
+    }
+};
+
+struct AddDeathItems : Detour<37198>
+{
+    static void Hook(Actor* apActor)
+    {
+        const auto call = s_callbacks.death ? s_callbacks.death(apActor) : LootCall{};
+        if (call.skip)
+            return;
+        Real(apActor);
+        if (call.finished)
+            call.finished();
+    }
+};
+
 struct ResetInventory : Detour<37322>
 {
     static void Hook(Actor* apActor, bool aLeveledOnly)
@@ -184,6 +220,16 @@ struct ContainerMessages : Detour<51126>
     {
         Watch(Kind::Container, apMenu, aMessage);
         return Real(apMenu, aMessage);
+    }
+};
+
+struct TransferItem : Detour<51141>
+{
+    static bool Hook(void* apMenu, ExtraContainerChanges::Entry* apEntry, uint32_t aCount, bool aTaking)
+    {
+        if (s_callbacks.transfer && !s_callbacks.transfer(ContainerMenu::GetTargetRefHandle()))
+            return false;
+        return Real(apMenu, apEntry, aCount, aTaking);
     }
 };
 
@@ -273,9 +319,13 @@ Initializer s_holders([] {
     Install<EquipmentTask<38934, EquipData>>();
     Install<EquipmentTask<38935, ShoutEquipData>>();
     Install<UnequipAll>();
+    Install<InitLeveledItems>();
+    Install<AddLeveledEntries>();
+    Install<AddDeathItems>();
     Install<ResetInventory>();
     Install<ResetOutfit>();
     Install<ContainerMessages>();
+    Install<TransferItem>();
     Install<BarterMessages>();
     Install<BarterSelect>();
     Install<PayToContainer>();

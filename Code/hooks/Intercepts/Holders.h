@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 struct Actor;
@@ -15,6 +16,12 @@ namespace Hooks
 {
 using ClearEquipment = void (*)(EquipManager*, Actor*);
 using PayGold = uintptr_t (*)(TESObjectREFR*, TESObjectREFR*, uint32_t);
+struct LootCall
+{
+    bool skip{};
+    std::function<void()> finished;
+};
+
 struct HolderCallbacks
 {
     bool (*active)(){};
@@ -26,6 +33,10 @@ struct HolderCallbacks
                  ITEM_REMOVE_REASON){};
     std::shared_ptr<std::atomic<bool>> (*outfit)(const Actor*){};
     void (*unequipAll)(EquipManager&, Actor&, ClearEquipment){};
+    LootCall (*initialize)(const TESObjectREFR*){};
+    bool (*leveled)(const TESObjectREFR*){};
+    LootCall (*death)(const Actor*){};
+    bool (*transfer)(uint32_t aHandle){};
 };
 
 void SetHolderCallbacks(HolderCallbacks aCallbacks);

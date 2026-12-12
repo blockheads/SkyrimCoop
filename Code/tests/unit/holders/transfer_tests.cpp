@@ -13,15 +13,20 @@ const StackKey ring{ItemId{0x1CF2B}};
 TEST_CASE("The native owner rolls world loot and death items, even before an actor has a model",
           "[container-transfer][loot][req:general/same-on-every-game:R5]")
 {
-    CHECK(RollsLoot(LootWorld::Home, LootOwner::Container));
-    CHECK(RollsLoot(LootWorld::Home, LootOwner::Npc));
-    CHECK_FALSE(RollsLoot(LootWorld::Home, LootOwner::Copy));
-    CHECK(RollsLoot(LootWorld::Joining, LootOwner::Container));
-    CHECK(RollsLoot(LootWorld::Joining, LootOwner::Npc));
-    CHECK_FALSE(RollsLoot(LootWorld::Guest, LootOwner::Container));
-    CHECK_FALSE(RollsLoot(LootWorld::Guest, LootOwner::Npc));
-    CHECK_FALSE(RollsLoot(LootWorld::Guest, LootOwner::Copy));
-    CHECK(RollsLoot(LootWorld::Guest, LootOwner::Player));
+    CHECK(AllowLoot(LootWorld::Home, LootOwner::Container, LootStep::Initialize));
+    CHECK(AllowLoot(LootWorld::Joining, LootOwner::Container, LootStep::Initialize));
+    CHECK_FALSE(AllowLoot(LootWorld::Guest, LootOwner::Container, LootStep::Initialize));
+    // Actor initialization has a second job, installing the nonrandom outfit.
+    CHECK(AllowLoot(LootWorld::Guest, LootOwner::Copy, LootStep::Initialize));
+    for (const auto step : {LootStep::Leveled, LootStep::Death})
+    {
+        CHECK(AllowLoot(LootWorld::Home, LootOwner::Npc, step));
+        CHECK_FALSE(AllowLoot(LootWorld::Home, LootOwner::Copy, step));
+        CHECK(AllowLoot(LootWorld::Joining, LootOwner::Npc, step));
+        CHECK_FALSE(AllowLoot(LootWorld::Guest, LootOwner::Npc, step));
+        CHECK_FALSE(AllowLoot(LootWorld::Guest, LootOwner::Copy, step));
+        CHECK(AllowLoot(LootWorld::Guest, LootOwner::Player, step));
+    }
 }
 
 TEST_CASE("An extra worn piece without an actor process still blocks a pickpocket selection",

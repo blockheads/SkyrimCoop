@@ -4,8 +4,11 @@
 
 namespace Coop
 {
-bool RollsLoot(LootWorld aWorld, LootOwner aOwner)
+bool AllowLoot(LootWorld aWorld, LootOwner aOwner, LootStep aStep)
 {
+    // 16129 also supplies an actor's fixed outfit. Only its random entries go through 16128.
+    if (aStep == LootStep::Initialize && aOwner != LootOwner::Container)
+        return true;
     if (aOwner == LootOwner::Copy)
         return false;
     return aOwner == LootOwner::Player || aWorld != LootWorld::Guest;
