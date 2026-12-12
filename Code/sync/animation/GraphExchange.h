@@ -15,7 +15,7 @@ struct GraphTarget
     virtual void Hold(const ActorKey& aActor, GraphProp aProp) = 0;
     [[nodiscard]] virtual bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) = 0;
     [[nodiscard]] virtual bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) = 0;
-    [[nodiscard]] virtual bool Generate(const ActorKey& aActor) = 0;
+    [[nodiscard]] virtual bool Generate(const ActorKey& aActor, uint64_t aTick) = 0;
 };
 
 enum class GraphResult : uint8_t

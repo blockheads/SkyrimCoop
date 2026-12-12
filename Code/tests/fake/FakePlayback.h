@@ -1,6 +1,7 @@
 #pragma once
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
+#include <animation/PoseExchange.h>
 #include <core/PlacementPort.h>
 #include <deque>
 #include <fake/FakeCopies.h>
@@ -58,6 +59,18 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<GraphOperation> operations;
     std::vector<std::pair<uint16_t, GraphVariables>> events;
     std::vector<float> steps;
+    struct Skeleton
+    {
+        PoseTimeline poses;
+        PoseBone bone;
+        float elapsed{};
+        uint64_t playback{};
+        void Present()
+        {
+            poses.Show(playback, std::as_writable_bytes(std::span(&bone, 1)));
+        }
+    };
+    std::map<SubjectId, Skeleton> skeletons;
     std::vector<NodePick> picks;
     std::function<void()> beforeWrite;
     std::function<void()> onQueue;
@@ -117,6 +130,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
         if (const auto key = Resolve(aBody.actor); key && key->world == aWorld && key->body == aBody)
             resumed.push_back(aBody);
     }
+    void PresentAt(const PlaybackActor& aActor, uint64_t aTick) override;
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
     [[nodiscard]] std::vector<GraphProp> Props(const ActorKey& aActor) const override;
     void Unload(const ActorKey& aActor, uint32_t aForm) override;
@@ -124,7 +138,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
     [[nodiscard]] bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) override;
     [[nodiscard]] bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override;
-    [[nodiscard]] bool Generate(const ActorKey& aActor) override;
+    [[nodiscard]] bool Generate(const ActorKey& aActor, uint64_t aTick) override;
     [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
     [[nodiscard]] std::optional<uint64_t> PollClips(uint64_t aRequest) override;
     [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;

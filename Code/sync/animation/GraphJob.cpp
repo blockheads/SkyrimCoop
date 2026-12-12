@@ -45,7 +45,7 @@ bool GraphJob::Apply(GraphTarget& aTarget) const
                 return false;
             break;
         case GraphOperation::Generate:
-            if (!aTarget.Generate(actor))
+            if (!aTarget.Generate(actor, input.tick))
                 return false;
             break;
         case GraphOperation::Load:

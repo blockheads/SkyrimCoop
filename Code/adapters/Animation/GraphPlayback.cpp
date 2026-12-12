@@ -115,8 +115,9 @@ std::vector<GraphProp> ReadProps(const Actor& aActor)
 class SkyrimGraph final : public GraphTarget
 {
   public:
-    SkyrimGraph(EngineGraphCalls aCalls, BShkbAnimationGraph& aGraph, BSAnimationUpdateData& aData, void* apScratch)
-        : m_calls(aCalls), m_graph(aGraph), m_data(aData), m_pScratch(apScratch)
+    SkyrimGraph(EngineGraphCalls aCalls, BShkbAnimationGraph& aGraph, BSAnimationUpdateData& aData, void* apScratch,
+                PoseTimeline& aPoses)
+        : m_calls(aCalls), m_graph(aGraph), m_data(aData), m_pScratch(apScratch), m_poses(aPoses)
     {
     }
 
@@ -129,6 +130,7 @@ class SkyrimGraph final : public GraphTarget
         hkEventContext context(&m_graph.character, m_graph.hkWorldM ? m_graph.hkWorldM->GetWorld() : nullptr);
         if (!GraphInternalState::Give(m_graph, context, aPoint.state, aPoint.variables.words))
             return false;
+        m_poses.Clear();
         m_graph.behaviorGraph->stateOrTransitionChanged = aPoint.activeNodesChanged;
         SetInputs(aPoint.variables);
         return true;
@@ -170,23 +172,36 @@ class SkyrimGraph final : public GraphTarget
         return true;
     }
 
-    bool Generate(const ActorKey&) override
+    bool Generate(const ActorKey&, uint64_t aTick) override
     {
         m_calls.generate(&m_graph, 0); // Inline. The replay already occupies the graph job.
+        m_poses.Add(aTick, Bones());
         return true;
     }
 
-    char Present()
+    char Present(uint64_t aTick)
     {
         // 63589 must not generate again. With an empty pose, 63581's foot IK reads invalid scratch.
         m_graph.behaviourUpdated = false;
         const auto* tracks = m_graph.generatorOutputs[0] ? m_graph.generatorOutputs[0]->tracks : nullptr;
-        if (tracks && tracks->numTracks > 2 && tracks->headers[2].onFraction <= 0.f)
+        if (tracks && tracks->numTracks > 2 && !(tracks->headers[2].onFraction > 0.f))
             m_graph.lod = 0;
+        else
+            m_poses.Show(aTick, Bones());
         return m_result;
     }
 
   private:
+    [[nodiscard]] std::span<std::byte> Bones() const
+    {
+        static_assert(sizeof(hkQsTransform) == sizeof(PoseBone));
+        const auto* output = m_graph.generatorOutputs[0];
+        if (!output || !output->tracks || output->tracks->numTracks <= 2 ||
+            !(output->tracks->headers[2].onFraction > 0.f))
+            return {};
+        return std::as_writable_bytes(output->Pose());
+    }
+
     void SetInputs(const GraphVariables& aVariables)
     {
         m_graph.holder->actorState.SetSitSleepStateFlags(aVariables.sit);
@@ -208,6 +223,7 @@ class SkyrimGraph final : public GraphTarget
     BShkbAnimationGraph& m_graph;
     BSAnimationUpdateData& m_data;
     void* m_pScratch;
+    PoseTimeline& m_poses;
     char m_result{};
 };
 } // namespace
@@ -233,14 +249,14 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
     const auto job = channel->replay.load().lock();
     if (!job && !channel->active.load())
         return m_engine.update(apGraph, apData, apScratch);
-    SkyrimGraph target(m_engine, *apGraph, *apData, apScratch);
+    SkyrimGraph target(m_engine, *apGraph, *apData, apScratch, channel->poses);
     if (job && job->Result() == GraphResult::Waiting)
     {
         const ScopedSet replay(s_replaying, apGraph);
         const auto result = job->Execute(channel->binding.key, target);
         channel->active.store(result == GraphResult::Applied);
     }
-    return target.Present();
+    return target.Present(channel->tick.load(std::memory_order_relaxed));
 }
 
 void ActorAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, float aStep,

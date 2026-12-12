@@ -14,6 +14,8 @@ struct AnimationPort
                                                 uint64_t aNow) = 0;
     // Drop replay for this recording. Preserve the copy's model, graph and movement.
     virtual void ResumeNative(WorldId aWorld, ActorLife aBody) = 0;
+    // Writer time advances even on frames without a graph job.
+    virtual void PresentAt(const PlaybackActor& aActor, uint64_t aTick) = 0;
     virtual void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) = 0;
 
     // The adapter owns the file reader, its lock and its callback. Zero means refused.

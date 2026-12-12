@@ -89,7 +89,8 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
     }
     if (record && !owner->recorder)
         owner->recorder = std::make_unique<GraphRecorder>(owner->binding.key);
-    owner->tick.store(aNow);
+    if (record)
+        owner->tick.store(aNow);
     return owner;
 }
 
@@ -166,6 +167,14 @@ void ActorAnimation::ResumeNative(WorldId aWorld, ActorLife aBody)
     // A worker may still own the previous channel. Never let that worker reactivate the new one.
     if (const auto channel = Find(aWorld, aBody); channel && !channel->recorder)
         channel->reset = true;
+}
+
+void ActorAnimation::PresentAt(const PlaybackActor& aActor, uint64_t aTick)
+{
+    const auto& key = aActor.Key();
+    if (const auto channel = Find(key.world, key.body);
+        channel && channel->binding.key == key && !channel->recorder)
+        channel->tick.store(aTick, std::memory_order_relaxed);
 }
 
 void ActorAnimation::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)

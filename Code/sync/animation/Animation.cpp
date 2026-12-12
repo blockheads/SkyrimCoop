@@ -212,6 +212,9 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
     }
     const auto* writer = Find(m_writers, key.body.actor);
     const auto frame = m_clock.Frame(key.body.actor, writer ? *writer : aOwner);
+    // The pose timeline is stamped in the writer's clock. Reverse the same origin used by Due.
+    const ClockOrigin inverse{{frame.origin.writer.value}, {frame.origin.local.value}};
+    m_pPort->PresentAt(aActor, inverse.Local({frame.through.value}).value);
     for (;;)
     {
         if (const auto& job = stream->job)
@@ -279,6 +282,8 @@ void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFra
         auto& input = aStream.inputs.front().input;
         if (input.kind == GraphOperation::Update)
             tick = input.tick;
+        if (input.kind == GraphOperation::Generate)
+            input.tick = tick;
         if (input.kind == GraphOperation::Update || input.kind == GraphOperation::Event)
         {
             if (input.incremental)

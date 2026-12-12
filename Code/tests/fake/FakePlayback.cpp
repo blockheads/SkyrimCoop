@@ -84,12 +84,20 @@ void FakePlayback::RequestPoint(const ActorKey& aActor)
         Emit(aActor, *captured);
 }
 
+void FakePlayback::PresentAt(const PlaybackActor& aActor, uint64_t aTick)
+{
+    auto& skeleton = skeletons[aActor.Key().body.actor];
+    skeleton.playback = aTick;
+    skeleton.Present();
+}
+
 void FakePlayback::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)
 {
     scheduled = aJob;
-    if (!deferGraph)
-        if (const auto job = aJob.lock())
-            (void)job->Execute(aActor.Key(), *this);
+    if (deferGraph)
+        return;
+    if (const auto job = aJob.lock(); job && job->Execute(aActor.Key(), *this) == GraphResult::Applied)
+        skeletons[aActor.Key().body.actor].Present();
 }
 
 bool FakePlayback::RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint)
@@ -98,6 +106,9 @@ bool FakePlayback::RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint
         return false;
     graphs[aActor.body.actor] = aPoint;
     restores.push_back(aPoint);
+    auto& skeleton = skeletons[aActor.body.actor];
+    skeleton.poses.Clear();
+    skeleton.elapsed = 0;
     return true;
 }
 
@@ -137,6 +148,7 @@ bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)
         return false;
     operations.push_back(GraphOperation::Update);
     steps.push_back(aStep.step);
+    skeletons[aActor.body.actor].elapsed += aStep.step * 1000.f;
     picks = aStep.picks;
     auto& graph = graphs.at(aActor.body.actor);
     graph.variables = aStep.variables;
@@ -144,11 +156,14 @@ bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)
     return true;
 }
 
-bool FakePlayback::Generate(const ActorKey& aActor)
+bool FakePlayback::Generate(const ActorKey& aActor, uint64_t aTick)
 {
     if (!Live(aActor))
         return false;
     operations.push_back(GraphOperation::Generate);
+    auto& skeleton = skeletons[aActor.body.actor];
+    skeleton.bone.translation[0] = skeleton.elapsed;
+    skeleton.poses.Add(aTick, std::as_bytes(std::span(&skeleton.bone, 1)));
     return true;
 }
 
