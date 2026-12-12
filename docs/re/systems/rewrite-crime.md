@@ -100,3 +100,14 @@ left. Apply those losses to each connected guest's last recorded XP for a save o
 its next report. The actual guest runs Skyrim's call on its own current skills once available and
 signals a character read, so unreported practice can change the result. The host's own player takes
 the existing native call once. Neither the scratch block nor any pointer to it survives the call.
+
+## The first detection state
+
+[Steam 1.7.104, read 2026-12-12](../journal/1.7.104/rewrite-justice.tsv). The unseen branch in 39631
+(0x140703CA0) asks 37757 for the criminal at 0x1407041C7, then for a victim actor if present at
+0x1407041DC. A missing state jumps past both 42507 and the clear of process +0x440. The caller at
+0x140705053 does not consume a return value. For a player deed with no sight at 39557, keep the
+witness pending until the actual doer's state exists or its life disappears. The check uses the
+presence of that state only. Later visibility cannot prove sight at the deed (crime R1).
+The coop check covers the doer. The victim-side wait of Skyrim's ordinary unseen path is outside
+this substitution.
