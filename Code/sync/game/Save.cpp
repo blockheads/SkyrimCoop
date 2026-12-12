@@ -264,6 +264,7 @@ void Game::CaptureSave(Host& aHost)
             return visits.Abort(SaveResult::Failed, EntryPhase::Failed);
         visitor.selected.bag = std::move(*bag);
         projection = ForGuest(records, visitor.selected, visitor.status.key);
+        projection.bodies = aHost.physics.PendingRests();
         visitor.journalRevision = aHost.quests.Revision();
         m_live->session.Retain(player);
     }

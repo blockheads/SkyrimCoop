@@ -102,7 +102,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost, uint64_t aJournalRevisi
     time.Join(loop, aPlayer);
     objects.Join(loop, aPlayer, player.body, aSave);
     motion.WriteSnapshot(aPlayer);
-    physics.WriteSnapshot(aPlayer);
+    physics.WriteSnapshot(aPlayer, aSave);
     mounts.WriteSnapshot(aPlayer);
     followers.WriteSnapshot(aPlayer);
     quests.WriteSnapshot(aPlayer, aJournalRevision);

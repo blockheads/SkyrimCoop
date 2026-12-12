@@ -21,6 +21,8 @@ BodyWorld Game::Host::PhysicsWorld()
 void Game::Live::PhysicsBetweenFrames(uint64_t aNow)
 {
     const auto root = [this](SubjectId aId) { return motion.Current(aId); };
-    physics.BetweenFrames(loop, copies.View(loop), copies.Sources(loop), root, host ? &host->physics : nullptr, aNow);
+    const auto items = inventory.Status();
+    physics.BetweenFrames(loop, copies.View(loop), copies.Sources(loop), root, items->objects,
+                          host ? &host->physics : nullptr, aNow);
 }
 } // namespace Coop

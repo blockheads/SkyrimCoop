@@ -1,4 +1,5 @@
 #include <Messages/ArrivalMessages.h>
+#include <Messages/BodyMessages.h>
 #include <Messages/CharacterSheetMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/InventoryMessages.h>
@@ -182,6 +183,9 @@ void Game::Install(const WorldSave& aRecords)
         Notice(MessageFrom<NotifyActorRecord>(actor));
     for (const auto& item : aRecords.inventory.objects)
         Notice(MessageFrom<NotifyLooseItem>(item));
+    for (const auto& sample : aRecords.bodies)
+        if (sample.phase == BodyPhase::Loose)
+            Notice(MessageFrom<NotifyBodyTrack>({sample, m_hostId, true}));
     for (const auto& list : aRecords.inventory.aliases)
         Notice(MessageFrom<NotifyAlias>(list));
 }

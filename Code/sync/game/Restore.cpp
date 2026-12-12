@@ -201,7 +201,8 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
         visitor.since = m_now;
         visitor.awaitingWorld = true;
         auto& staged = host.visits.visitors[player] = std::move(visitor);
-        const auto projection = ForGuest(restored, staged.selected, key);
+        auto projection = ForGuest(restored, staged.selected, key);
+        projection.bodies = host.physics.PendingRests();
         if (auto stream = PrepareImage(aJob.files, projection))
         {
             staged.stream = std::move(*stream);
