@@ -13,6 +13,7 @@
 #include <LoadGameEvents.h>
 #include <Play/Death.h>
 #include <Play/Inputs.h>
+#include <Play/Physics.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <SaveLoad.h>
@@ -70,6 +71,7 @@ bool CanAct()
 {
     return ActionInput() != nullptr;
 }
+Native::Simulation s_physics{s_actors, &CanAct};
 Native::Fighting s_combat{
     s_actors, &CanAct,
     [](const ActorKey& aVictim, std::optional<ActorLife> aKiller) { return s_pairs.Die(aVictim, aKiller); },
@@ -233,6 +235,7 @@ void PreparingLoad()
     s_combat.DetachJobs();
     s_pairs.DetachJobs();
     s_dialogue.Detach();
+    s_physics.Detach();
     const auto input = s_input.load();
     if (!input)
         return;
@@ -255,6 +258,7 @@ void ConnectHooks()
     ConnectCombat();
     ConnectDialogue();
     ConnectDeath(s_death, [] { return s_input.load(); });
+    ConnectPhysics(s_physics);
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -315,7 +319,8 @@ GamePorts Ports()
             .travel = &s_travel,
             .companions = &s_travel,
             .dialogue = &s_dialogue,
-            .death = &s_death};
+            .death = &s_death,
+            .physics = &s_physics};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -328,6 +333,7 @@ void Attach(std::shared_ptr<GameInput> aInput)
         ContainerEvents::Start();
     }
     Native::ForgetHolderMenu();
+    s_physics.Detach();
     s_input.store(std::move(aInput));
 }
 
