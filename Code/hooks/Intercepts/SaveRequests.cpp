@@ -1,3 +1,4 @@
+#include <CallSites.h>
 #include <Functions/SaveLoad.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -87,12 +88,7 @@ struct QueueSaveLoad : Hooks::Detour<35769>
 };
 
 Initializer s_requests([] {
-    if constexpr (SkyrimRuntime::ConsoleSaveReturn != 0)
-    {
-        const VersionDbPtr<uint8_t> console(22940);
-        if (const auto* start = console.Get())
-            s_consoleReturn = start + SkyrimRuntime::ConsoleSaveReturn;
-    }
+    s_consoleReturn = Engine::CallReturn(22940, SkyrimRuntime::ConsoleSaveReturn, 35727);
     if (!s_consoleReturn)
         spdlog::warn("No verified console save site for Skyrim {}. Device 2 saves will run synchronously.",
                      SkyrimRuntime::Name);

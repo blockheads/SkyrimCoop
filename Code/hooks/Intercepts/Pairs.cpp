@@ -1,3 +1,4 @@
+#include <CallSites.h>
 #include <Havok/bhkCollision.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
@@ -225,27 +226,20 @@ template <uint32_t Id> struct KillImpl : Detour<Id>
     }
 };
 
-const void* Site(uint32_t aFunction, ptrdiff_t aOffset)
-{
-    const VersionDbPtr<uint8_t> address(aFunction);
-    const auto* start = address.Get();
-    return start ? start + aOffset : nullptr;
-}
-
 Initializer s_pairs([] {
     if constexpr (!SkyrimRuntime::PairSites)
         return;
     using namespace SkyrimRuntime;
-    s_member = Site(32808, MemberReturn);
-    s_remove = Site(32809, RemoveReturn);
-    s_sweep = Site(32792, SweepReturn);
-    s_clip = Site(42838, KillActorReturn);
-    s_end = Site(38614, EndKillMoveReturn);
-    s_push = Site(36911, PushKillReturn);
-    s_pop = Site(36775, PopReturn);
-    s_tryPop = Site(36799, TryPopReturn);
-    s_taskKill = Site(36991, TaskKillReturn);
-    s_playerKill = Site(40733, PlayerKillReturn);
+    s_member = Engine::CallReturn(32808, MemberReturn, 32784);
+    s_remove = Engine::CallReturn(32809, RemoveReturn, 32784);
+    s_sweep = Engine::CallReturn(32792, SweepReturn, 78260);
+    s_clip = Engine::CallReturn(42838, KillActorReturn, 37316);
+    s_end = Engine::CallReturn(38614, EndKillMoveReturn, 37316);
+    s_push = Engine::CallReturn(36911, PushKillReturn, 36993);
+    s_pop = Engine::VirtualReturn(36775, PopReturn, PopCall);
+    s_tryPop = Engine::VirtualReturn(36799, TryPopReturn, TryPopCall);
+    s_taskKill = Engine::VirtualReturn(36991, TaskKillReturn, TaskKillCall);
+    s_playerKill = Engine::CallReturn(40733, PlayerKillReturn, 37896);
     if (!s_member || !s_remove || !s_sweep || !s_clip || !s_end || !s_push || !s_pop || !s_tryPop || !s_taskKill ||
         !s_playerKill)
         return;

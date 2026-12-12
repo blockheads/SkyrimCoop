@@ -23,9 +23,14 @@ class ReferenceScan(unittest.TestCase):
                 "struct RemoveAlias : Hooks::Detour<12047> {}; // Install<Old<12>>();\n"
                 "struct Confirm : Detour<SkyrimRuntime::SleepWaitOk> {};\n"
                 "Install<EquipmentTask<38928, MagicEquipData>>();\n"
-                "Hooks::Install<Axis<22053>>();\n")
+                "Hooks::Install<Axis<22053>>();\n"
+                "Engine::CallReturn(43830, offset, 13723); // Engine::CallReturn(33, offset, 6)\n"
+                "Engine::VirtualReturn(36775, offset, instruction);\n")
             with mock.patch.multiple(build_re_data, ROOT=root, SOURCES=[code], EXE_VERSION="1.7.104.0"):
                 sites = build_re_data.scan_our_code()
+            for caller in (43830, 36775):
+                site, = sites.pop(caller)
+                self.assertEqual((site["kind"], site["type"]), ("data", "return site"))
             self.assertEqual({address: rows[0]["hook"] for address, rows in sites.items()},
                              {12728: "FinishAliases", 12047: "RemoveAlias", 524025: "Confirm",
                               38928: "EquipmentTask", 22053: "Axis"})

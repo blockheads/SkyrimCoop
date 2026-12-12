@@ -76,6 +76,24 @@ and the [queue identity requirement](../../design/rewrite.md#5-the-same-pattern-
 | 36991 task 10 to virtual KillImpl | 0x669FDA | 0x6BA |
 | 40733 player to 37896 | 0x75E3F1 | 0xF1 |
 
+## Verifying callers on Steam 1.7.104
+
+At installation `Engine::CallReturn` decodes the E8 immediately before a saved return address and
+checks its destination. Fine and training payments run this check on first use. A mismatch logs the
+site and disables that caller classification. A check describes the bytes observed then. It cannot
+predict later patches or prove which implementation a virtual dispatch reaches.
+
+The unpacked 1.7.104 executable matched the following 13 direct destinations and three complete
+indirect instructions. Each entry gives the calling function ID and the destination ID or bytes.
+
+| Path | Calls |
+|---|---|
+| Pair membership and sweep | 32808 → 32784, 32809 → 32784, 32792 → 78260 |
+| Kill, queue and player | 42838 → 37316, 38614 → 37316, 36911 → 36993, 40733 → 37896 |
+| Pop, try pop and task | 36775 `41 FF 50 30`, 36799 `FF 50 30`, 36991 `FF 90 70 08 00 00` |
+| Explosion, open and save | 43830 → 13723, 19757 → 14287, 22940 → 35727 |
+| Delete, fine and training | 56154 → 53955, 40659 → 37511, 52667 → 37511 |
+
 ## Where the victim falls
 
 [The physics read](physics.md) distinguishes a reference from its ragdoll. On 1.7.104, 37309 calls

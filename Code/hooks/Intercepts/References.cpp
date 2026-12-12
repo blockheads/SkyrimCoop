@@ -1,3 +1,4 @@
+#include <CallSites.h>
 #include <BSCore/LockOrder.h>
 #include <Functions/Forms.h>
 #include <Functions/Papyrus.h>
@@ -131,12 +132,7 @@ Initializer s_referenceHooks([] {
     Install<Axis<22053>>();
     Install<Axis<22054>>();
     Install<SetAngle>();
-    if constexpr (SkyrimRuntime::ExplosionPlacementReturn != 0)
-    {
-        const VersionDbPtr<uint8_t> explosion(43830);
-        if (const auto* start = explosion.Get())
-            s_explosionReturn = start + SkyrimRuntime::ExplosionPlacementReturn;
-    }
+    s_explosionReturn = Engine::CallReturn(43830, SkyrimRuntime::ExplosionPlacementReturn, 13723);
     Install<Created>();
 });
 } // namespace

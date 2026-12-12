@@ -1,7 +1,27 @@
-// Reading a call site before hooking it (DirectCall.h; TESNPC::UpdateHeadState's callers, HeadEvents.cpp).
 #include <catch2/catch.hpp>
 
 #include <DirectCall.h>
+
+TEST_CASE("The recorded return still follows the expected call site", "[CallSite]")
+{
+    uint8_t code[32]{};
+    code[3] = 0xE8;
+    const auto target = reinterpret_cast<uintptr_t>(code + 8);
+    CHECK(DirectCall::Return(code, 8, target) == code + 8);
+    CHECK_FALSE(DirectCall::Return(code, 7, target));
+    CHECK_FALSE(DirectCall::Return(code, 8, target + 1));
+    CHECK_FALSE(DirectCall::Return(nullptr, 8, target));
+    CHECK_FALSE(DirectCall::Return(code, 0, target));
+    code[3] = 0xE9;
+    CHECK_FALSE(DirectCall::Return(code, 8, target));
+
+    constexpr uint8_t indirect[]{0x41, 0xff, 0x50, 0x30};
+    CHECK(DirectCall::VirtualReturn(indirect, 4, indirect) == indirect + 4);
+    CHECK_FALSE(DirectCall::VirtualReturn(indirect, 3, indirect));
+    CHECK_FALSE(DirectCall::VirtualReturn(indirect, 4, {}));
+    CHECK_FALSE(DirectCall::VirtualReturn(nullptr, 4, indirect));
+    CHECK_FALSE(DirectCall::VirtualReturn(code, 8, indirect));
+}
 
 TEST_CASE("A call site's target is read from its rel32, whoever patched it", "[CallSite]")
 {

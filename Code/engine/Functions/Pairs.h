@@ -90,6 +90,9 @@ enum class KillCaller
 
 namespace SkyrimRuntime
 {
+inline constexpr uint8_t PopCall[]{0x41, 0xff, 0x50, 0x30};  // call [r8+30h]
+inline constexpr uint8_t TryPopCall[]{0xff, 0x50, 0x30};  // call [rax+30h]
+inline constexpr uint8_t TaskKillCall[]{0xff, 0x90, 0x70, 0x08, 0x00, 0x00}; // call [rax+870h]
 inline constexpr bool PairSites = Version == std::array{1, 7, 104, 0};
 inline constexpr ptrdiff_t KillActorReturn = 0x105;   // 42838 -> 37316
 inline constexpr ptrdiff_t EndKillMoveReturn = 0x5A; // 38614 -> 37316

@@ -242,7 +242,8 @@ def scan_our_code():
                 uses[int(ident)].append({"file": rel, "line": number, "var": var, "type": None, "kind": "call",
                                          "hook": None, "flags": []})
             direct = re.search(r"\bVersionDbPtr<(.+?)>\s+(.+)", line)
-            extras = []
+            extras = [(int(m[2]), m[1], "return site", "data") for m in
+                      re.finditer(r"\bEngine::(CallReturn|VirtualReturn)\(\s*(\d+)\s*,", line.partition("//")[0])]
             if direct:
                 extras += [(int(m[2]), m[1], direct[1], "data") for m in
                            re.finditer(r"([\w:]+)\s*[({]\s*(\d+)\s*[)}]", direct[2])]

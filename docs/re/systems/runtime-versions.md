@@ -1,6 +1,6 @@
 # Steam runtime builds
 
-SkyrimCoop supports **1.7.104** (SKSE **2.3.1**, Address Library **v13**) and **1.6.1170** (SKSE **2.2.6**). The default
+SkyrimCoop supports **1.7.104** (SKSE **2.3.1**, Address Library **v13**) and **1.6.1170** (SKSE **2.2.6**). The optional legacy configuration has no verified explosion child return for 43830. Children may appear twice there. The default
 xmake `skyrim_version=latest` builds for 1.7.104; `--skyrim_version=1.6.1170` builds a separate DLL. Removed on
 2026-11-26 (PR #146), restored 2026-11-29. Every difference is one constant in `Code/engine/RuntimeVersion.h`, except
 the Sleep/Wait OK callback's ID, an `#if` in `hooks/Intercepts/Time.cpp` where `build_re_data.py` reads it.

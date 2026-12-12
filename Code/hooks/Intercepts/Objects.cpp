@@ -1,3 +1,4 @@
+#include <CallSites.h>
 #include <DirectCall.h>
 #include <Events.h>
 #include <Events/EventDispatcher.h>
@@ -187,12 +188,7 @@ Initializer s_objectHooks([] {
     InstallPress();
     Install<Unlock>();
     Install<LockChange>();
-    if constexpr (SkyrimRuntime::LoadOpenReturn != 0)
-    {
-        const VersionDbPtr<uint8_t> load(19757);
-        if (const auto* start = load.Get())
-            s_loadOpenReturn = start + SkyrimRuntime::LoadOpenReturn;
-    }
+    s_loadOpenReturn = Engine::CallReturn(19757, SkyrimRuntime::LoadOpenReturn, 14287);
     Install<OpenState>();
     Install<OpenSequence>();
     Install<PlayAnimation>();

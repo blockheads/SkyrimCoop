@@ -1,3 +1,4 @@
+#include <CallSites.h>
 #include <BSCore/LockOrder.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
@@ -260,16 +261,12 @@ struct RunDelete : Detour<56116>
 };
 
 Initializer s_actors([] {
-    if constexpr (SkyrimRuntime::DeleteQueueReturn != 0)
+    s_deleteReturn = Engine::CallReturn(56154, SkyrimRuntime::DeleteQueueReturn, 53955);
+    if (s_deleteReturn)
     {
-        const VersionDbPtr<uint8_t> remove(56154);
-        if (const auto* start = remove.Get())
-        {
-            s_deleteReturn = start + SkyrimRuntime::DeleteQueueReturn;
-            Install<QueuePostRender>();
-            Install<RunDelete>();
-            LockOrder::IgnoreFrames(EntryOf<RunDelete>());
-        }
+        Install<QueuePostRender>();
+        Install<RunDelete>();
+        LockOrder::IgnoreFrames(EntryOf<RunDelete>());
     }
     Install<LoadModel>();
     Install<CompleteModel<13022>>();
