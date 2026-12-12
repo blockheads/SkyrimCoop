@@ -1,3 +1,4 @@
+#include <Camera/PlayerCamera.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESTopicInfo.h>
 #include <Functions/Actor.h>
@@ -6,12 +7,14 @@
 #include <Interface/UI.h>
 #include <Misc/MenuTopicManager.h>
 #include <Play/Runtime.h>
+#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <TestHarness/Play/DialogueStatus.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <Values/Conversation.h>
 #include <adapters/Actors/Reference.h>
 #include <chrono>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <utility>
 
@@ -45,6 +48,25 @@ Json Selection(const MenuTopicManager::Dialogue* apLine)
     return {{"info", apLine ? Id(apLine->parentTopicInfo) : 0},
             {"choices", apLine && apLine->hasChoices && !apLine->notChoices}};
 }
+
+// Sample the same bearing query as PlayerControls on demand, never as part of the frame trace.
+Json Viewer(Actor* apSpeaker)
+{
+    auto* player = PlayerCharacter::Get();
+    auto* camera = PlayerCamera::Get();
+    if (!player || !camera)
+        return nullptr;
+    const auto& p = player->position;
+    Json viewer{{"position", {p.x, p.y, p.z}}, {"yaw", player->rotation.z}, {"first_person", camera->IsFirstPerson()}};
+    if (apSpeaker && apSpeaker->currentProcess && apSpeaker->GetNiNode())
+    {
+        ENGINE_FUNCTION(angle, 40498);
+        viewer["look_limited"] = angle(player) != (std::numeric_limits<float>::max)();
+        const auto& s = apSpeaker->position;
+        viewer["speaker"] = {s.x, s.y, s.z};
+    }
+    return viewer;
+}
 } // namespace
 
 Json DialogueStatus(uint64_t aFrame)
@@ -72,6 +94,7 @@ Json DialogueStatus(uint64_t aFrame)
     const auto current = Coop::LocalPlay::ConversationStatus();
     return {{"ok", true},
             {"frame", aFrame},
+            {"viewer", aFrame ? Viewer(speaker.Get()) : Json{}},
             {"menu", open},
             {"open", manager->menuOpen},
             {"speaker", Id(speaker.Get())},
