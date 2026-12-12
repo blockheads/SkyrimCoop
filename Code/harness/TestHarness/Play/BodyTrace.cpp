@@ -1,4 +1,5 @@
 #include <Havok/Ragdoll.h>
+#include <Havok/bhkCharacterController.h>
 #include <Misc/BSFixedString.h>
 #include <NetImmerse/NiNode.h>
 #include <Play/Runtime.h>
@@ -14,6 +15,7 @@
 #include <inventory/InventoryTypes.h>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace TestHarness::Bodies
 {
@@ -42,17 +44,20 @@ struct Frame
     uint8_t knock{}, life{};
     float angle{};
     std::optional<Point> pelvis, head;
+    std::optional<int32_t> controller;
+    Point stepVelocity{};
 
     Coop::BodyId id;
     Coop::WorldId world{};
     Coop::PlayerId here{}, owner{};
     uint64_t registration{};
-    std::optional<Track> movement, physics;
+    std::optional<Coop::MotionState> movement;
+    std::optional<Track> physics;
+    std::optional<Point> firstPart;
     Coop::BodyPhase phase{};
     Coop::ActorLife dragger;
     std::optional<Coop::Grip> grip;
     std::optional<uint64_t> playback;
-    std::optional<Coop::Location> latest;
 
     Json Write() const;
 };
@@ -65,7 +70,8 @@ Json Frame::Write() const
 {
     auto parts = Json::array();
     for (const auto& part : bodies)
-        parts.push_back(part.Write(true));
+        // RagdollTrace treats each non-null entry as simulated when measuring bone drift.
+        parts.push_back(actor && !part.inWorld ? Json(nullptr) : part.Write(true));
     Json row{{"t", time}, {"id", form}, {"position_3d", root}, {"flags_3d", flags}, {"position", position}, {"bodies", std::move(parts)}};
     if (actor)
     {
@@ -76,6 +82,8 @@ Json Frame::Write() const
         row["ragdolled"] = ragdolled;
         row["knock"] = knock;
         row["life"] = life;
+        if (controller)
+            row["controller"] = {{"state", *controller}, {"step_velocity", stepVelocity}};
     }
     if (world != Coop::WorldId{})
     {
@@ -96,17 +104,25 @@ Json Frame::Write() const
         row["playback"] = *playback;
     if (movement)
     {
-        auto& motion = row["movement"] = movement->Write();
-        motion["position"] = {latest->x, latest->y, latest->z};
-        motion["grounded"] = latest->grounded;
-        motion["lying"] = latest->lying;
+        const auto& sample = movement->latest;
+        const auto& place = sample.place;
+        auto motion = Track{movement->writer, sample.action, sample.tick, movement->resting}.Write();
+        motion["position"] = {place.x, place.y, place.z};
+        motion["grounded"] = place.grounded;
+        motion["lying"] = place.lying;
+        if (movement->driver != Coop::ActorLife{})
+            motion["driver"] = static_cast<uint64_t>(movement->driver.actor);
+        row["movement"] = std::move(motion);
     }
     if (physics)
     {
-        auto& body = row["physics"] = physics->Write();
+        auto body = physics->Write();
         body["phase"] = static_cast<unsigned>(phase);
+        if (firstPart)
+            body["first_part"] = *firstPart;
         if (dragger != Coop::ActorLife{})
             body["dragger"] = static_cast<uint64_t>(dragger.actor);
+        row["physics"] = std::move(body);
     }
     if (grip)
         row["grip"] = {{"writer", static_cast<uint32_t>(grip->writer)}, {"action", static_cast<uint64_t>(grip->action)}};
@@ -131,6 +147,12 @@ void ReadActor(Frame& aFrame, Actor& aActor, NiNode& aRoot, const Coop::CopyView
     aFrame.ragdolled = aActor.IsInRagdollState();
     aFrame.knock = aActor.actorState.GetKnockState();
     aFrame.life = ActorState::LifeStateOf(aActor.actorState.flags1);
+    if (const auto* capsule = Controller(aActor))
+    {
+        aFrame.controller = capsule->state;
+        for (size_t i = 0; i < 3; ++i)
+            aFrame.stepVelocity[i] = capsule->outVelocity[i] * cHavokToGame;
+    }
     if (!apView)
         return;
 
@@ -138,23 +160,26 @@ void ReadActor(Frame& aFrame, Actor& aActor, NiNode& aRoot, const Coop::CopyView
     const auto* copies = static_cast<const Coop::Native::ActorCopies*>(Coop::Runtime::Ports().copies);
     const auto key = copies->Key(&aActor);
     const bool local = &aActor == PlayerCharacter::Get();
-    const auto subject = local ? apView->local.actor : key ? key->body.actor : Coop::NpcSubject(aActor.formID);
+    auto subject = Coop::NpcSubject(aActor.formID);
+    if (local)
+        subject = apView->local.actor;
+    else if (key)
+        subject = key->body.actor;
     const auto it = apView->actors.find(subject);
     if (it == apView->actors.end())
         return;
     const auto& row = it->second;
     const auto life = row.record.actor.body;
-    if (local ? life != apView->local : key ? row.binding != key : row.record.owner != apView->here)
+    if (local && life != apView->local)
+        return;
+    if (key ? row.binding != key : row.record.owner != apView->here)
         return;
     aFrame.id = {subject, life.life};
     aFrame.owner = row.record.owner;
     if (key)
         aFrame.registration = key->registration;
     if (const auto* state = apMotion ? apMotion->Current(subject) : nullptr; state && state->latest.body == life)
-    {
-        aFrame.movement = Track{state->writer, state->latest.action, state->latest.tick, state->resting};
-        aFrame.latest = state->latest.place;
-    }
+        aFrame.movement = *state;
 }
 
 void ReadObject(Frame& aFrame, const TESObjectREFR& aObject, const Coop::InventoryView* apItems)
@@ -218,6 +243,11 @@ void PollTrace(const Coop::Motion* apMotion)
             frame.physics = Track{track->writer, track->latest.action, track->latest.tick, track->resting};
             frame.phase = track->latest.phase;
             frame.dragger = track->dragger;
+            if (!track->latest.parts.empty())
+            {
+                const auto& p = track->latest.parts.front().position;
+                frame.firstPart = Point{p.x, p.y, p.z};
+            }
         }
     }
 }

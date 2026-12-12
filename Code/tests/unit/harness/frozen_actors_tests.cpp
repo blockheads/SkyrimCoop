@@ -4,7 +4,7 @@
 
 namespace
 {
-using Frozen = TestHarness::FrozenActors<int>;
+using Frozen = TestHarness::Bodies::FrozenActors<int>;
 using Life = Frozen::Life;
 } // namespace
 
@@ -47,6 +47,8 @@ TEST_CASE("Refreezing preserves the original settings and a manual thaw consumes
     Frozen frozen;
     frozen.Remember(10, 100);
     CHECK(frozen.Remember(10, 200) == 100);
-    CHECK(frozen.Thaw(10, [](uint32_t, int aBefore) { CHECK(aBefore == 100); }));
+    int restored = 0;
+    CHECK(frozen.Thaw(10, [&](uint32_t, int aBefore) { restored = aBefore; }));
+    CHECK(restored == 100);
     frozen.Poll([](uint32_t, int) { return Life::Dead; }, [](uint32_t, int) { FAIL("thawed twice"); });
 }

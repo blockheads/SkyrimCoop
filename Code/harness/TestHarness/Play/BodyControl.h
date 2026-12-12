@@ -3,11 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <map>
 
-namespace TestHarness
+namespace TestHarness::Bodies
 {
 // Main::Update (36564) still calls us when the world is frozen. A pausing menu also skips the world.
 class FrameStepper
@@ -120,7 +121,7 @@ struct JitterPath
         }
         Point delta{};
         float dot = 0;
-        for (size_t i = 0; i < 3; ++i)
+        for (std::size_t i = 0; i < 3; ++i)
         {
             delta[i] = aPoint[i] - last[i];
             dot += delta[i] * step[i];
@@ -170,4 +171,4 @@ struct StandingTravel
         ++cellFrames;
     }
 };
-} // namespace TestHarness
+} // namespace TestHarness::Bodies

@@ -2,7 +2,7 @@
 
 #include <harness/TestHarness/Play/BodyControl.h>
 
-using TestHarness::FrameStepper;
+using TestHarness::Bodies::FrameStepper;
 
 TEST_CASE("A frozen world runs exactly the frames it is stepped", "[frame-stepper]")
 {

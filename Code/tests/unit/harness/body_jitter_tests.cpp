@@ -3,7 +3,7 @@
 
 TEST_CASE("A reversal counts both steps, a teleport breaks the comparison", "[harness][jitter]")
 {
-    TestHarness::JitterPath path;
+    TestHarness::Bodies::JitterPath path;
     path.Add({10, 0, 0});
     path.Add({12, 0, 0});
     path.Add({11, 0, 0});
@@ -20,7 +20,7 @@ TEST_CASE("A reversal counts both steps, a teleport breaks the comparison", "[ha
 
 TEST_CASE("A standing copy races across a cell but falls and missing frames split a sweep", "[harness][jitter]")
 {
-    TestHarness::StandingTravel watch;
+    TestHarness::Bodies::StandingTravel watch;
     watch.Observe(1, 10, 0, true);
     watch.Observe(2, 0, 100, false);
     watch.Observe(3, 11, 300, true);

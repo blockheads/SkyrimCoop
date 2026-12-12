@@ -1,4 +1,5 @@
 #include <Forms/TESObjectCELL.h>
+#include <Forms/TESWeather.h>
 #include <Misc/BSFixedString.h>
 #include <NetImmerse/NiCamera.h>
 #include <NetImmerse/NiNode.h>
@@ -12,9 +13,11 @@
 #include <TimeManager.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <compare>
 #include <deque>
 #include <game/Game.h>
 #include <map>
+#include <vector>
 
 namespace TestHarness::Bodies
 {
@@ -37,7 +40,7 @@ struct Watched
 {
     JitterPath place, root, pelvis, heading;
     StandingTravel travel;
-    uint32_t frames{}, furniture{}, reversals{}, handle{};
+    uint32_t frames{}, furniture{}, reversals{}, form{};
     float furniturePath{};
     bool copy{}, player{};
     std::deque<Step> race;
@@ -101,13 +104,24 @@ struct Watched
     }
 };
 
+// A player copy can change native registrations during travel. A recycled form can also
+// represent a different actor. Follow a published life or, for a local actor, its handle.
+struct Identity
+{
+    Coop::WorldId world{};
+    Coop::SubjectId subject{};
+    Coop::LifeId life{};
+    uint32_t handle{};
+    auto operator<=>(const Identity&) const = default;
+};
+
 struct Watch
 {
-    std::map<uint32_t, Watched> actors;
+    std::map<Identity, Watched> actors;
     JitterPath player, camera;
     uint32_t frames{}, hourBack{}, speedChanges{}, weatherChanges{};
     float hour{-1.f}, biggestHourBack{}, speed{-1.f};
-    const TESWeather* weather{};
+    uint32_t weather{};
     bool running{}, full{};
 };
 Watch s_watch;
@@ -135,7 +149,8 @@ void PollJitter(const Coop::Motion* apMotion)
     s_watch.speed = speed;
     if (const auto* sky = Sky::Get())
     {
-        const auto* weather = sky->GetWeather();
+        const auto* current = sky->GetWeather();
+        const auto weather = current ? current->formID : 0u;
         if (s_watch.weather && weather != s_watch.weather)
             ++s_watch.weatherChanges;
         s_watch.weather = weather;
@@ -157,18 +172,17 @@ void PollJitter(const Coop::Motion* apMotion)
         auto* root = actor ? actor->GetNiNode() : nullptr;
         if (!root)
             continue;
-        if (s_watch.actors.size() >= 1024 && !s_watch.actors.contains(actor->formID))
+        const auto key = copies->Key(actor);
+        const Identity id = key ? Identity{key->world, key->body.actor, key->body.life} : Identity{.handle = handle};
+        if (s_watch.actors.size() >= 1024 && !s_watch.actors.contains(id))
         {
             s_watch.full = true;
             continue;
         }
-        auto& row = s_watch.actors[actor->formID];
-        if (row.handle && row.handle != handle)
-            row = {};
+        auto& row = s_watch.actors[id];
         if (row.travel.lastFrame == s_watch.frames)
             continue;
-        row.handle = handle;
-        const auto key = copies->Key(actor);
+        row.form = actor->formID;
         row.copy = key.has_value();
         row.player = copies->PlayerCopy(actor);
         row.Observe(*actor, *root, s_watch.frames, apMotion, key ? &*key : nullptr);
@@ -187,9 +201,16 @@ Json Jitter(const Json& aRequest)
         return Error("start jitter first");
     if (stop)
         s_watch.running = false;
-    auto actors = Json::object();
+    std::map<uint32_t, const Watched*> latest;
     for (const auto& [id, actor] : s_watch.actors)
-        actors[std::to_string(id)] = actor.Write();
+    {
+        auto& row = latest[actor.form];
+        if (!row || row->travel.lastFrame < actor.travel.lastFrame)
+            row = &actor;
+    }
+    auto actors = Json::object();
+    for (const auto& [form, row] : latest)
+        actors[std::to_string(form)] = row->Write();
     auto result = s_watch.full ? Error("jitter actor limit reached") : Json{{"ok", true}};
     result.update({{"frames", s_watch.frames}, {"hour_back", s_watch.hourBack}, {"biggest_hour_back", s_watch.biggestHourBack},
                    {"speed_changes", s_watch.speedChanges}, {"weather_changes", s_watch.weatherChanges},

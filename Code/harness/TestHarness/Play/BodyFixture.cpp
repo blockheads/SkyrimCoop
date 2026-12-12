@@ -1,4 +1,5 @@
 #include <AI/AIProcess.h>
+#include <Actor.h>
 #include <Functions/Actor.h>
 #include <Havok/bhkCharacterController.h>
 #include <Havok/bhkCollision.h>
@@ -7,6 +8,7 @@
 #include <Misc/MiddleProcess.h>
 #include <NetImmerse/NiNode.h>
 #include <Play/Runtime.h>
+#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <TestHarness/Play/BodyControl.h>
 #include <TestHarness/Play/BodyReads.h>
@@ -37,6 +39,7 @@ using Capsule = bhkCharacterController;
 constexpr uint32_t kStill = Capsule::kNotPushable | Capsule::kNoCharacterCollisions;
 constexpr uint32_t kHits = Capsule::kRecordHits | Capsule::kHitDamage;
 
+// The two addresses are comparison tokens only. Resolve the handle again before every access.
 struct Settings
 {
     const Actor* actor;
@@ -46,8 +49,8 @@ struct Settings
     const Capsule* controller{};
     uint32_t flags{};
 };
-FrozenActors<Settings> s_frozen;
-FrameStepper s_clock;
+Bodies::FrozenActors<Settings> s_frozen;
+Bodies::FrameStepper s_clock;
 bool s_loaded{};
 
 bool Restrained(const Actor& aActor)
@@ -168,6 +171,16 @@ Json Push(const Json& aRequest, bool aWake)
         return Error("no dynamic body in the world");
     return {{"ok", true}, {"moved", moved}};
 }
+
+void ReleaseControls()
+{
+    if (auto* main = Main::Get(); s_clock.Frozen() && main)
+        main->freezeTime = false;
+    s_clock.Freeze(false);
+    s_frozen.Stop(Restore);
+    Bodies::StopTerrain();
+    s_loaded = false;
+}
 } // namespace
 
 std::optional<Bodies::Json> BodyFixture(std::string_view aCommand, const Json& aRequest)
@@ -205,15 +218,7 @@ void PollBodyFixture(const Coop::Motion* apMotion)
     if (!Coop::Runtime::Ready())
     {
         if (s_loaded)
-        {
-            // Travel can leave us without a player model. Keep the before/after motion samples.
-            if (auto* main = Main::Get(); s_clock.Frozen() && main)
-                main->freezeTime = false;
-            s_clock.Freeze(false);
-            s_frozen.Stop(Restore);
-            Bodies::StopTerrain();
-            s_loaded = false;
-        }
+            ReleaseControls(); // Keep the before/after motion samples through travel.
         return;
     }
     s_loaded = true;
@@ -225,7 +230,7 @@ void PollBodyFixture(const Coop::Motion* apMotion)
             main->freezeTime = freeze;
     }
     s_frozen.Poll([](uint32_t aHandle, const Settings& aBefore) {
-        using Life = FrozenActors<Settings>::Life;
+        using Life = Bodies::FrozenActors<Settings>::Life;
         const Coop::Native::Reference ref(aHandle, aBefore.actor, aBefore.form);
         if (!ref.Get())
             return Life::Gone;
@@ -238,13 +243,8 @@ void PollBodyFixture(const Coop::Motion* apMotion)
 
 void StopBodyFixture()
 {
-    if (auto* main = Main::Get(); s_clock.Frozen() && main)
-        main->freezeTime = false;
-    s_clock.Freeze(false);
-    s_frozen.Stop(Restore);
+    ReleaseControls();
     Bodies::StopTrace();
     Bodies::StopJitter();
-    Bodies::StopTerrain();
-    s_loaded = false;
 }
 } // namespace TestHarness

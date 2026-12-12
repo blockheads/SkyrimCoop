@@ -117,7 +117,9 @@ Json Driver(const BShkbAnimationGraph& aGraph)
     const auto* output = aGraph.generatorOutputs[0];
     if (const auto* tracks = output ? output->tracks : nullptr)
     {
-        for (const auto& [index, name] : {std::pair{4, "rigid_body"}, {6, "powered"}, {8, "keyframed_bones"}, {9, "keyframe_targets"}})
+        constexpr std::pair<int, const char*> names[] = {
+            {4, "rigid_body"}, {6, "powered"}, {8, "keyframed_bones"}, {9, "keyframe_targets"}};
+        for (const auto& [index, name] : names)
             if (index < tracks->numTracks)
                 result["tracks"][name] = tracks->headers[index].onFraction;
     }
