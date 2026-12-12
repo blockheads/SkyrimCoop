@@ -195,6 +195,8 @@ void FollowBody(bhkNiCollisionObject& aCollision) noexcept;
 // keyframe toward a pose over the frame's time (applyHardKeyFrame) overshoots when Havok's step is longer.
 bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::quat& acRotation, const glm::vec3& acLinearVelocity = {},
                const glm::vec3& acAngularVelocity = {}, bool aSimulated = false) noexcept;
+// Translate a connected ragdoll as a unit, preserving rotations, velocities and motion types.
+[[nodiscard]] bool TranslateRagdoll(const std::vector<bhkWorldObject*>& aBodies, const glm::vec3& aShift) noexcept;
 // Moving so, simulated as it is: woken, its velocities set (78089, 78090 take the world's write lock). A copy's ragdoll
 // body is steered so each update, which its ragdoll driver keeps (Find in BodyBridge).
 bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept;

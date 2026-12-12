@@ -25,6 +25,7 @@ namespace Coop
 [[nodiscard]] bool AcceptSample(const MotionState* apTrack, PlayerId aSender, const ActorSample& aPoint);
 [[nodiscard]] bool CanMove(const ActorRole* apActor, ActorLife aBody);
 [[nodiscard]] std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost);
+[[nodiscard]] bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
 [[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);
 [[nodiscard]] Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick);

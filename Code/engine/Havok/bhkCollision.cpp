@@ -191,6 +191,40 @@ bool PlaceBody(bhkWorldObject& aBody, const glm::vec3& acPosition, const glm::qu
     return true;
 }
 
+bool TranslateRagdoll(const std::vector<bhkWorldObject*>& aBodies, const glm::vec3& aShift) noexcept
+{
+    const auto* first = aBodies.empty() || !aBodies.front() ? nullptr : aBodies.front()->referencedObject;
+    auto* world = first ? WorldOf(*first) : nullptr;
+    if (!world)
+        return false;
+
+    // Read the whole pose before changing any bone. 78082 takes its own world write lock.
+    struct Pose
+    {
+        HavokVector position;
+        HavokVector rotation;
+    };
+    std::vector<Pose> poses(aBodies.size());
+    const auto offset = ToHavok(aShift);
+    {
+        const BSReadLockGuard guard(world->worldLock);
+        for (size_t i = 0; i < aBodies.size(); ++i)
+        {
+            const auto* body = aBodies[i] ? aBodies[i]->referencedObject : nullptr;
+            if (!body || WorldOf(*body) != world || !body->IsDynamic())
+                return false;
+            auto& pose = poses[i];
+            for (size_t axis = 0; axis < 3; ++axis)
+                pose.position.Values[axis] = body->translation[axis] + offset.Values[axis];
+            std::memcpy(pose.rotation.Values, body->rotations[1], sizeof(pose.rotation.Values));
+        }
+    }
+    ENGINE_FUNCTION(place, 78082);
+    for (size_t i = 0; i < aBodies.size(); ++i)
+        place(aBodies[i], &poses[i].position, &poses[i].rotation);
+    return true;
+}
+
 bool SteerBody(bhkWorldObject& aBody, const glm::vec3& acLinearVelocity, const glm::vec3& acAngularVelocity) noexcept
 {
     if (!aBody.referencedObject || !WorldOf(*aBody.referencedObject))

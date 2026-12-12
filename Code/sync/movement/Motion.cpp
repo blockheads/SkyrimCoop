@@ -8,6 +8,27 @@
 
 namespace Coop
 {
+namespace
+{
+std::optional<FallenActor> Fallen(const MovementPort& aPort, const CopyView& aActors, const Representation& aRow,
+                                  std::span<const ActorSource> aSources)
+{
+    const auto body = aRow.record.actor.body;
+    if (aRow.record.owner == aActors.here)
+    {
+        const auto source = std::ranges::find(aSources, body, &ActorSource::body);
+        if (source != aSources.end())
+            return *source;
+    }
+    const auto seen = aPort.ObserveController(aActors.world, body);
+    if (seen && seen->key.world == aActors.world && seen->key.body == body && seen->key.form &&
+        seen->key.registration && seen->key.model &&
+        (aRow.record.owner == aActors.here || aRow.binding == seen->key))
+        return seen->key;
+    return {};
+}
+} // namespace
+
 const MotionState* Motion::Current(SubjectId aId) const
 {
     const auto* track = Find(m_tracks, aId);
@@ -127,7 +148,11 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     if (const auto* state = MessageAs<NotifyMotionState>(aNotice))
     {
         const auto id = state->latest.body.actor;
-        const bool jump = PlaceOnReceipt(Current(id), *state, m_session.Local());
+        const auto* previousState = Current(id);
+        if (previousState && previousState->latest.body == state->latest.body &&
+            previousState->latest.action == state->latest.action)
+            return;
+        const bool jump = PlaceOnReceipt(previousState, *state, m_session.Local());
         auto point = state->latest;
         // Inherit the position on our timeline. An old writer can be ahead of us.
         if (point.tick)
@@ -186,27 +211,17 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         if (std::ranges::find(aAttached, latest.body) != aAttached.end() ||
             (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end()))
             continue;
+        const auto* row = Find(aActors.actors, id);
+        if (row && row->record.actor.body == latest.body && row->record.actor.state.dead)
+        {
+            if (PlaceFall(track.state, aActors.here, track.jump))
+                if (const auto actor = Fallen(*m_pPort, aActors, *row, aSources))
+                    track.jump = !m_pPort->PlaceFallen(*actor, latest.place);
+            continue;
+        }
         const auto& points = track.points;
         const auto target =
             points.size() == 1 ? points.front().place : Interpolate(points[0], points[1], m_clock.Tick());
-        const auto* row = Find(aActors.actors, id);
-        if (target.lying && row && row->record.owner == aActors.here && row->record.actor.body == latest.body &&
-            row->record.actor.state.dead)
-        {
-            // Owned actors have no copy registration. Resolve this life's source and check native death again.
-            const auto source = std::ranges::find(aSources, latest.body, &ActorSource::body);
-            if (source != aSources.end())
-            {
-                if (track.state.writer == aActors.here && !(track.state.resting && track.jump))
-                    continue;
-                // The first authoritative placement only needs the resolved dead actor.
-                // Subsequent samples can skip writes once the root has reached the target.
-                const auto at = m_pPort->ReadLocation(*source);
-                if (track.jump || (at && !Reached(*at, target)))
-                    track.jump = !m_pPort->PlaceFallen(*source, target);
-                continue;
-            }
-        }
         const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
         const auto step = DecideStep(aActors.world, aActors.here, track.state, row, seen, target, track.jump);
         if (!seen)

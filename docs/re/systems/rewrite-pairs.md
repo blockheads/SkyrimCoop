@@ -76,6 +76,26 @@ and the [queue identity requirement](../../design/rewrite.md#5-the-same-pattern-
 | 36991 task 10 to virtual KillImpl | 0x669FDA | 0x6BA |
 | 40733 player to 37896 | 0x75E3F1 | 0xF1 |
 
+## Where the victim falls
+
+[The physics read](physics.md) distinguishes a reference from its ragdoll. On 1.7.104, 37309 calls
+19790 to write the reference position, optionally places the character controller and updates the
+loaded node. It has no direct loop over the ragdoll. In contrast, 78082 takes the world write lock
+around 60898, which sets the motion transform and updates moved-body information.
+
+The starter samples its observed ragdoll after death. A quiet second within half a game unit of the
+last reported position ends the fall. This measures the root and can miss a longer pause or motion of
+individual bones. A drag or writer departure can still take over at the last accepted sample.
+
+Each receiving game lets Havok simulate the fall. Only entry and the reliable resting position arm
+a correction. A delayed death or missing model leaves it pending. Samples can update the destination
+without rearming it. Once the same life is dead, lying in the same cell and out of the kill move,
+a reference already at the target consumes the correction. Otherwise read the whole active ragdoll
+under a world read lock. Require dynamic bodies in the same world, release the lock, then use 78082
+to translate each bone by the same offset with its existing rotation. Update the reference with 37309
+without resetting the controller. No velocity or motion type is set. Live checks still need to compare
+the visible body and the reference after Havok steps, especially on slopes and across a delayed death.
+
 ## Wiring
 
 1. In `plugin/Play/Runtime.cpp` construct one plugin-lifetime `Native::Pairs s_pairs{s_actors, &Award}`.

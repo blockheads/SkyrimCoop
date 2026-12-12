@@ -217,6 +217,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     const auto* initial = guest.game.Movement().Current(guard.actor);
     REQUIRE(initial);
     REQUIRE(initial->writer == ben);
+    const auto firstPlace = initial->latest.place;
     auto sample = initial->latest;
     sample.tick += 10;
     sample.place.x = 312;
@@ -224,8 +225,9 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     Frame(5);
     REQUIRE(host.Movement().Current(guard.actor));
     CHECK(host.Movement().Current(guard.actor)->latest == sample);
-    CHECK(home.playback.positions.at(guard.actor).x == 312);
-    CHECK(observer.playback.positions.at(guard.actor).x == 312);
+    // The host keeps the latest sample for a handoff, while each local solver continues its fall.
+    CHECK(home.playback.positions.at(guard.actor) == firstPlace);
+    CHECK(observer.playback.positions.at(guard.actor) == firstPlace);
     float expected = 312;
     SECTION("The final rest is reliable even if the last sample is lost")
     {
@@ -355,8 +357,12 @@ TEST_CASE_METHOD(PairGames, "Movement reads the starter's falling copy and gives
     Frame(3);
     CHECK(host.Movement().Current(guard.actor)->latest.place == body);
     CHECK_FALSE(host.Movement().Current(guard.actor)->resting);
+    Frame(20); // shorter than one second at the top of a bounce
+    REQUIRE_FALSE(host.Movement().Current(guard.actor)->resting);
     body.x = 399;
-    Frame(10);
+    Frame(20);
+    REQUIRE_FALSE(host.Movement().Current(guard.actor)->resting);
+    Frame(20);
     const auto* rest = host.Movement().Current(guard.actor);
     REQUIRE(rest);
     CHECK(rest->resting);
@@ -364,4 +370,54 @@ TEST_CASE_METHOD(PairGames, "Movement reads the starter's falling copy and gives
     CHECK(rest->latest.place == body);
     CHECK(home.playback.positions.at(guard.actor) == body);
     CHECK(observer.playback.positions.at(guard.actor) == body);
+}
+
+TEST_CASE_METHOD(PairGames, "One placement on entry and one at rest leave a falling player and copy to Havok",
+                 "[kill-move][physics][req:features/kill-moves:R3]")
+{
+    const auto active = Begin(guest, Swing(second, third));
+    observer.playback.waitingForRagdoll = true;
+    const auto blow = guest.Execute(guest.Queue(active));
+    guest.Input()->Ended(active);
+    Frame(8);
+    REQUIRE(observer.playback.falls.empty());
+    REQUIRE(home.playback.falls.size() == 1);
+    observer.playback.waitingForRagdoll = false;
+    Frame(3);
+    REQUIRE(observer.playback.falls.size() == 1);
+    CHECK(observer.playback.player == blow.place);
+    CHECK(guest.playback.falls.empty());
+
+    auto& original = observer.playback.positions.at(third.actor);
+    auto& copy = home.playback.positions.at(third.actor);
+    original.x = 255;
+    observer.playback.player = original;
+    copy.x = 267;
+    const auto* current = guest.game.Movement().Current(third.actor);
+    REQUIRE(current);
+    auto sample = current->latest;
+    sample.tick += 50;
+    sample.place.x = 313;
+    guest.game.Movement().Sample(world, sample);
+    Frame(7);
+    REQUIRE(host.Movement().Current(third.actor)->latest == sample);
+    CHECK(original.x == 255);
+    CHECK(copy.x == 267);
+    CHECK(observer.playback.falls.size() == 1);
+    CHECK(home.playback.falls.size() == 1);
+
+    sample.tick += 1200;
+    sample.place.x = 329;
+    guest.game.Movement().Change({MotionChange::Rest, sample});
+    Frame(5);
+    CHECK(original == sample.place);
+    CHECK(copy == sample.place);
+    original.x += 5;
+    observer.playback.player = original;
+    copy.x -= 5;
+    Frame(12);
+    CHECK(original.x == 334);
+    CHECK(copy.x == 324);
+    CHECK(observer.playback.falls.size() == 2);
+    CHECK(home.playback.falls.size() == 2);
 }

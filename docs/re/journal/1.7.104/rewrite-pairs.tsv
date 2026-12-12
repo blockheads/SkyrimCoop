@@ -73,3 +73,7 @@ time	op	id	rva	item
 2026-12-12T15:05:49Z	read	381142	0x20b6560	{"name":"ActorKill statistics sink","note":"Object, not pointer slot. Vtable 207225 slot 1 points to 37011."}
 2026-12-12T15:05:56Z	read	37011	0x66cfa0	{"name":"ActorKill statistics sink callback","note":"Ignores missing victim, missing killer or a killer other than the local player. Increments the matching misc stats from victim keywords."}
 2026-12-12T15:10:13Z	read	38313	0x6bf030	{"name":"ActorKill event dispatch","note":"At 0x1406BF163 invokes sink slot 1 on the sink object with event in RDX and source in R8."}
+2026-12-12T15:32:41Z	read	37309	0x6770a0	{"name":"Actor::SetPosition","note":"Calls 19790, optionally sets controller position and resets controller state, then writes the loaded node translation. No direct iteration over ragdoll bodies."}
+2026-12-12T15:32:44Z	read	19790	0x2f0ef0	{"name":"TESObjectREFR::SetPosition","note":"Writes x/y/z at +0x54/+0x58/+0x5C and marks the position change."}
+2026-12-12T15:36:08Z	read	78082	0x1058a40	{"name":"bhkRigidBody::SetPositionAndRotation","note":"Loads the hkpRigidBody at +0x10. Takes the available world write lock around 60898 at 0x141058AA2, then releases it."}
+2026-12-12T15:36:08Z	read	60898	0xb4cef0	{"name":"hkpRigidBody::setPositionAndRotation","note":"Calls the motion transform virtual at +0x70 on the embedded motion at +0x150, then updates moved-body information."}

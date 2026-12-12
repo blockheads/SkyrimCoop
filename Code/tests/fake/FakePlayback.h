@@ -47,6 +47,8 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::map<SubjectId, Location> positions;
     std::map<SubjectId, Location> targets;
     std::vector<TravelStep> moves;
+    std::vector<ActorKey> falls;
+    bool waitingForRagdoll{};
     uint32_t project{73};
     std::optional<GraphPoint> captured;
     std::map<SubjectId, GraphPoint> graphs;
@@ -85,7 +87,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<uint64_t> released;
 
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
-    [[nodiscard]] bool PlaceFallen(const ActorSource& aSource, const Location& aPlace) override;
+    [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;

@@ -27,18 +27,21 @@ std::optional<Controller> FakePlayback::ObserveController(WorldId, ActorLife aBo
     return {};
 }
 
-bool FakePlayback::PlaceFallen(const ActorSource& aSource, const Location& aPlace)
+bool FakePlayback::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
 {
-    const auto key = Resolve(aSource.body.actor);
-    if (!key || key->body != aSource.body)
+    const auto* source = std::get_if<ActorSource>(&aActor);
+    const auto key = source ? Resolve(source->body.actor) : std::optional{std::get<ActorKey>(aActor)};
+    if (!key || (source && source->body != key->body) || waitingForRagdoll || !Live(*key))
         return false;
-    Place(*key, aPlace);
-    if (Resolve(aSource.body.actor) != key)
-        return false;
-    if (aSource.handle)
-        locations[aSource.handle] = aPlace;
-    else
-        player = aPlace;
+    falls.push_back(*key);
+    positions[key->body.actor] = aPlace;
+    if (source)
+    {
+        if (source->handle)
+            locations[source->handle] = aPlace;
+        else
+            player = aPlace;
+    }
     return true;
 }
 

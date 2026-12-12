@@ -174,12 +174,43 @@ TEST_CASE("A fall follows the starter's ragdoll until a quiet interval or a drag
     const auto moved = RecordFall(owner, track, first, place, 730);
     REQUIRE(moved);
     CHECK_FALSE(moved->edit);
-    CHECK_FALSE(RecordFall(owner, track, moved, place, 829));
-    CHECK_FALSE(RecordFall(PlayerId{2}, track, moved, place, 830));
-    const auto rest = RecordFall(owner, track, moved, place, 830);
+    CHECK_FALSE(RecordFall(owner, track, moved, place, 830));
+    CHECK_FALSE(RecordFall(owner, track, moved, place, 1729));
+    place.x += 2;
+    const auto bounced = RecordFall(owner, track, moved, place, 1730);
+    REQUIRE(bounced);
+    CHECK_FALSE(bounced->edit);
+    CHECK_FALSE(RecordFall(owner, track, bounced, place, 2729));
+    CHECK_FALSE(RecordFall(PlayerId{2}, track, bounced, place, 2730));
+    const auto rest = RecordFall(owner, track, bounced, place, 2730);
     REQUIRE(rest);
     CHECK(rest->edit == MotionChange::Rest);
-    CHECK_FALSE(RecordFall(owner, track, rest, place, 960));
+    CHECK_FALSE(RecordFall(owner, track, rest, place, 3900));
     track.driver = {SubjectId{2}, LifeId{4}};
-    CHECK_FALSE(RecordFall(owner, track, moved, place, 960));
+    CHECK_FALSE(RecordFall(owner, track, bounced, place, 3900));
+}
+
+TEST_CASE("Only an unconsumed fall or rest can place a dead actor", "[kill-move][movement]")
+{
+    const ActorLife body{SubjectId{23}, LifeId{9}};
+    const PlayerId writer{2}, host{1};
+    MotionState fall{{body, ActionId{7}, 100, {SubjectId{43}}}, writer};
+    CHECK_FALSE(PlaceFall(fall, host, true));
+    fall.latest.place.lying = true;
+    CHECK(PlaceFall(fall, host, true));
+    CHECK_FALSE(PlaceFall(fall, writer, true));
+    CHECK_FALSE(PlaceFall(fall, host, false));
+    fall.driver = {SubjectId{2}, LifeId{4}};
+    CHECK_FALSE(PlaceFall(fall, host, true));
+    fall.driver = {};
+    fall.resting = true;
+    fall.writer = host;
+    CHECK(PlaceFall(fall, host, true));
+    CHECK_FALSE(PlaceFall(fall, host, false));
+
+    const ActorKey key{WorldId{1}, body, 20, 5, 1};
+    Representation row{{host, true, ActorReport{body}}, key};
+    row.record.actor.state.dead = true;
+    const Controller seen{key, {SubjectId{43}}};
+    CHECK(DecideStep(key.world, writer, fall, &row, seen, fall.latest.place, true) == TravelStep::Hold);
 }

@@ -56,7 +56,9 @@ std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTra
         return {};
     if (!Reached(previous.place, aPlace))
         return MovementReport{sample, {}};
-    if (aNow - previous.tick < 100)
+    // The top of a bounce or a slow slide can look still for several frames.
+    constexpr uint64_t kQuietMs = 1000;
+    if (aNow - previous.tick < kQuietMs)
         return {};
     return MovementReport{sample, MotionChange::Rest};
 }
@@ -170,6 +172,14 @@ std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeavin
     return MotionState{InheritPose(aTrack, aHost), aHost, true};
 }
 
+bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending)
+{
+    // Only a reliable change can arm one placement. A sample updates the last known
+    // position for a disconnect or drag, without pulling a moving ragdoll off its solver.
+    return aPending && aState.latest.place.lying && aState.driver == ActorLife{} &&
+           (aState.writer != aHere || aState.resting);
+}
+
 bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere)
 {
     return aNew.writer != aHere || (apPrevious && apPrevious->writer != aNew.writer);
@@ -213,9 +223,9 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
     if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
         apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.form ||
         (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
-        (aTarget.lying && !apRow->record.actor.state.dead))
+        aTarget.lying || apRow->record.actor.state.dead)
         return TravelStep::Hold;
-    if (aTrack.writer == aHere && (!aJump || (apRow->record.actor.state.dead && !aTrack.resting)))
+    if (aTrack.writer == aHere && !aJump)
         return TravelStep::Hold;
     const auto& at = aSeen->place;
     // Moving back to an attached cell is what lets Skyrim build the next model.
@@ -226,7 +236,7 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
     if (aJump || at.collides != aTarget.collides ||
         std::hypot(at.x - aTarget.x, at.y - aTarget.y, at.z - aTarget.z) > 64.f)
         return TravelStep::Place;
-    if (aTarget.lying || !aTarget.collides || !aTarget.grounded)
+    if (!aTarget.collides || !aTarget.grounded)
         return at == aTarget ? TravelStep::Hold : TravelStep::Place;
     // Even at rest the capsule has to step to push a held object.
     return TravelStep::Drive;

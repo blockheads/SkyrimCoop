@@ -5,6 +5,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Forms.h>
 #include <Functions/References.h>
+#include <Havok/Ragdoll.h>
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
@@ -171,16 +172,24 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
     return {};
 }
 
-bool ActorCopies::PlaceFallen(const ActorSource& aSource, const Location& aPlace)
+bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
 {
     if (!InWorld())
         return false;
-    const Reference ref(aSource);
+    const auto* source = std::get_if<ActorSource>(&aActor);
+    const auto ref = source ? Reference(*source) : Resolve(std::get<ActorKey>(aActor));
     auto* actor = ref.Get();
     if (!actor || !actor->parentCell || !actor->GetNiNode() || SubjectId{actor->parentCell->formID} != aPlace.cell ||
         !actor->IsDead() || !actor->LiesInRagdoll() || actor->IsInKillMove())
         return false;
-    actor->SetPosition(Point(aPlace), true);
+    const auto& at = actor->position;
+    const glm::vec3 shift{aPlace.x - at.x, aPlace.y - at.y, aPlace.z - at.z};
+    if (glm::dot(shift, shift) < 0.25f)
+        return true;
+    if (!TranslateRagdoll(RagdollBodiesOf(*actor), shift))
+        return false;
+    // 37309 alone only places the reference, its node and optionally the controller.
+    actor->SetPosition(Point(aPlace), false);
     return true;
 }
 
@@ -213,12 +222,6 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
         actor->MoveTo(static_cast<TESObjectCELL*>(cell), Point(aPlace));
-        return;
-    }
-    if (aPlace.lying)
-    {
-        if (actor->IsDead() && actor->LiesInRagdoll() && !actor->IsInKillMove())
-            actor->SetPosition(Point(aPlace), true);
         return;
     }
     Turn(*actor, aPlace);

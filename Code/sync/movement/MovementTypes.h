@@ -2,6 +2,7 @@
 #include <Values/ActorMotion.h>
 #include <core/ActorTypes.h>
 #include <optional>
+#include <variant>
 
 namespace Coop
 {
@@ -10,6 +11,8 @@ struct MovementReport
     ActorSample sample;
     std::optional<MotionChange> edit;
 };
+
+using FallenActor = std::variant<ActorSource, ActorKey>;
 
 struct Controller
 {
