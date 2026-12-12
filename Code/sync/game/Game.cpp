@@ -368,7 +368,7 @@ void Game::BetweenFrames()
         if (m_ports.objects && m_live->session.AcceptingInput())
         {
             if (m_live->host)
-                m_live->host->objects.BetweenFrames(loop, *m_ports.objects, m_now);
+                m_live->host->objects.BetweenFrames(loop, *m_ports.objects);
             m_live->objects.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
         }
         m_live->PhysicsBetweenFrames(m_now);
