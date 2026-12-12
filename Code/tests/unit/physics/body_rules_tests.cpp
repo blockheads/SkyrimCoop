@@ -192,3 +192,25 @@ TEST_CASE("Shared collision groups stay together and preserve the native filter"
     groups.Give(bone);
     CHECK(groups.InUse() == 0);
 }
+
+TEST_CASE("An older action cannot take a newer flight or cross an unseen rest",
+          "[physics][authority][req:general/own-game-first:R4]")
+{
+    BodyFacts facts{host, guest, true, false, false, {}, false, 1};
+    facts.latestRest = ActionId{21};
+    facts.barrier = ActionId{13};
+    BodyEdit edit{BodyChange::Touch, hand, plate};
+    CHECK_FALSE(DecideBody(facts, nullptr, edit));
+    edit.sample.action = ActionId{22};
+    CHECK_FALSE(DecideBody(facts, nullptr, edit));
+    edit.sample.action = facts.latestRest;
+    CHECK(DecideBody(facts, nullptr, edit));
+    auto rest = SetDown(plate, host);
+    rest.latest.action = facts.barrier;
+    CHECK(DecideBody(facts, &rest, edit));
+    rest.resting = false;
+    rest.latest.action = ActionId{25};
+    CHECK_FALSE(DecideBody(facts, &rest, edit));
+    edit.sample.action = rest.latest.action;
+    CHECK(DecideBody(facts, &rest, edit));
+}

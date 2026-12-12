@@ -21,6 +21,7 @@ struct BodyFacts
     ActionId barrier{};
     ActionId joinedAt{};
     bool returning{};
+    ActionId latestRest{};
 };
 
 [[nodiscard]] bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySample& aSample);

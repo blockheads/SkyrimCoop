@@ -40,7 +40,8 @@ class HostBodies
     void Landed(const ActorRole& aActor);
     void Retire(ActorLife aActor);
     void Leave(PlayerId aPlayer);
-    void WriteSnapshot(PlayerId aPlayer);
+    void WriteSnapshot(PlayerId aPlayer, ActionId aSave = {});
+    [[nodiscard]] std::vector<BodySample> PendingRests() const;
     void Settings(std::span<const ModelSetting> aSettings);
     [[nodiscard]] std::vector<BodySample> Snapshot() const;
     void Restore(std::span<const BodySample> aSamples);
@@ -61,6 +62,7 @@ class HostBodies
     std::map<BodyId, uint64_t> m_heard;
     uint64_t m_sweep{};
     ActionId m_lastRest{};
+    ActionId m_trimmed{};
     std::map<PlayerId, ActionId> m_joined;
     std::map<BodyId, ActionId> m_placed;
     std::map<SubjectId, ModelSetting> m_settings;

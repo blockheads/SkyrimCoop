@@ -22,7 +22,8 @@ class Bodies
     [[nodiscard]] const BodyTrack* Current(BodyId aId) const;
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
-                       const BodyRoot& aMotion, HostBodies* apHost, uint64_t aNow);
+                       const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
+                       HostBodies* apHost, uint64_t aNow);
     void Clear(bool aReplaced);
 
   private:
@@ -37,6 +38,7 @@ class Bodies
         bool placed{};
         bool knocked{};
         bool settled{};
+        bool unloaded{};
     };
     struct Watch
     {
@@ -52,7 +54,7 @@ class Bodies
     [[nodiscard]] bool Owner(const CopyView& aActors, const BodyRoot& aMotion, const BodySample& aSample) const;
     [[nodiscard]] std::optional<Grip> Moving(BodyId aId) const;
     void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
-              ActionId aRest, BodyCommand& aCommand);
+              const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand);
     void Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlayer);
     void Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);
     Session& m_session;
@@ -61,7 +63,7 @@ class Bodies
     std::map<BodyId, Playback> m_playing;
     std::map<BodyId, Watch> m_watch;
     std::map<SubjectId, Grip> m_items;
-    std::set<SubjectId> m_taken;
+    ActionId m_lastRest{};
     std::set<BodyId> m_landed;
     std::map<SubjectId, ModelSetting> m_settings;
     bool m_newSetting{};

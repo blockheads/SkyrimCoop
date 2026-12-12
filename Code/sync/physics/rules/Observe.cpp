@@ -37,7 +37,7 @@ std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* ap
             return BodyChange::Spread;
         if (aFacts.host && aFacts.moved)
             return BodyChange::Wake;
-        if (aFacts.host && aFacts.newObject && !aRead.awake)
+        if (aFacts.host && aFacts.newObject && aRead.changed && !aRead.awake)
             return BodyChange::Place;
         return {};
     }

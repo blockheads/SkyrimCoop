@@ -20,7 +20,8 @@ const BodyTrack* Bodies::Current(BodyId aId) const
 
 void Bodies::Forget(BodyId aId)
 {
-    m_playing.erase(aId);
+    if (m_playing.erase(aId) && aId.life == LifeId{})
+        m_clock.Retire(aId.subject);
     m_watch.erase(aId);
 }
 
@@ -31,7 +32,6 @@ void Bodies::OnItem(const LooseItem& aItem)
     {
         Forget(id);
         m_items.erase(id.subject);
-        m_taken.insert(id.subject);
         return;
     }
     const auto* prior = Find(m_items, id.subject);
@@ -45,7 +45,10 @@ void Bodies::OnItem(const LooseItem& aItem)
         watch.released = prior->writer == m_session.Local();
         watch.remoteRelease = !watch.released;
     }
-    m_items[id.subject] = aItem.grip.value_or(Grip{{}, aItem.pose.action});
+    if (aItem.grip)
+        m_items[id.subject] = *aItem.grip;
+    else
+        m_items.erase(id.subject);
 }
 
 void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
@@ -57,9 +60,10 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
         return;
     if (id.life == LifeId{})
     {
-        const auto* item = Find(m_items, id.subject);
-        if (m_taken.contains(id.subject) || (item && (item->writer != PlayerId{} || item->action >= aTrack.latest.action)))
+        if (m_items.contains(id.subject))
             return;
+        if (aTrack.resting)
+            m_lastRest = std::max(m_lastRest, aTrack.latest.action);
     }
     const auto* previous = Find(m_playing, id);
     const bool alreadyDown = previous && previous->knocked && aTrack.latest.phase == BodyPhase::Rising;
@@ -181,23 +185,24 @@ void Bodies::Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlaye
 }
 
 void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
-                  ActionId aRest, BodyCommand& aCommand)
+                  const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand)
 {
     auto sample = aRead.sample;
     const auto id = sample.id;
     const bool loose = id.life == LifeId{};
-    if (!ValidBody(sample) || (loose && m_taken.contains(id.subject)))
+    if (!ValidBody(sample) || (apItem && !apItem->present))
         return;
-    const auto* item = loose ? Find(m_items, id.subject) : nullptr;
-    if (item && item->writer != PlayerId{})
+    if (apItem && apItem->grip)
     {
-        aCommand.group = item->writer == aActors.here ? BodyGroup::Moving : BodyGroup::Played;
+        aCommand.group = apItem->grip->writer == aActors.here ? BodyGroup::Moving : BodyGroup::Played;
         return;
     }
     aCommand.followNode = aRead.nodeBehind && !aRead.held;
     auto* play = Find(m_playing, id);
     const auto* track = Current(id);
-    sample.action = track ? track->latest.action : std::max(aRest, item ? item->action : ActionId{});
+    sample.action = track ? track->latest.action : aLast;
+    if (loose && (!track || track->resting))
+        sample.action = std::max(m_lastRest, apItem ? apItem->pose.action : ActionId{});
     sample.tick = aNow;
     auto& watch = m_watch[id];
     if (watch.waiting)
@@ -251,7 +256,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
             watch.waiting = true;
             m_session.Send(MessageFrom<RequestBodyRest>(id));
         }
-        else if (!loose || (aNow >= watch.first.tick && aNow - watch.first.tick >= 1000))
+        else if (!loose || (!aRead.awake && aNow >= watch.first.tick && aNow - watch.first.tick >= 1000))
             m_watch.erase(id);
         return;
     }
@@ -339,7 +344,8 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
 }
 
 void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
-                           const BodyRoot& aMotion, HostBodies* apHost, uint64_t aNow)
+                           const BodyRoot& aMotion, const std::map<SubjectId, LooseItem>& aItems,
+                           HostBodies* apHost, uint64_t aNow)
 {
     if (!m_pPort)
         return;
@@ -359,7 +365,7 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         }
     }
     for (const auto& [id, play] : m_playing)
-        if (!play.settled || poll)
+        if ((!play.settled && !play.unloaded) || poll)
             ids.push_back(id);
         else if (play.track.latest.phase == BodyPhase::Dead)
             sleeping.push_back(id);
@@ -391,11 +397,21 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
         if (stopped(id))
             continue;
         BodyCommand command{id};
-        const auto rest = apHost ? apHost->LastRest(id) : ActionId{};
-        Read(aActors, aMotion, read, aNow, rest, command);
+        if (auto* play = Find(m_playing, id))
+            play->unloaded = false;
+        const auto* item = id.life == LifeId{} ? Find(aItems, id.subject) : nullptr;
+        const auto last = apHost && id.life != LifeId{} ? apHost->LastRest(id) : ActionId{};
+        Read(aActors, aMotion, read, aNow, item, last, command);
         if (command.group != BodyGroup::Original || command.knock != KnockStep::None || command.release ||
             command.followNode || command.write != BodyWrite::None)
             commands.push_back(std::move(command));
+    }
+    if (poll)
+    {
+        std::erase_if(m_watch, [&](const auto& aRow) { return !scene.reads.contains(aRow.first); });
+        for (auto& [id, play] : m_playing)
+            if (!scene.reads.contains(id) && !play.settled && play.track.resting)
+                play.unloaded = true;
     }
     std::erase_if(m_playing, [&](const auto& aRow) {
         const auto& [id, play] = aRow;
@@ -406,7 +422,17 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             m_watch.erase(id);
             return true;
         }
-        return apHost && poll && !m_watch.contains(id) && apHost->DropRest(play.track, Find(scene.reads, id));
+        if (!poll || m_watch.contains(id))
+            return false;
+        const auto* seen = Find(scene.reads, id);
+        if (!apHost)
+            return !seen && id.life == LifeId{};
+        if (!apHost->DropRest(play.track, seen))
+            return false;
+        // No new activation is guaranteed while an island is awake.
+        if (seen && seen->awake && id.life == LifeId{})
+            m_watch[id].first = play.track.latest;
+        return true;
     });
     m_pPort->Present(commands);
     m_previous = aNow;

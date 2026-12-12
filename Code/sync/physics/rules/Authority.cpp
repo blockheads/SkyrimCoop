@@ -42,10 +42,12 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     const auto seen = apTrack ? apTrack->latest.action : std::max(initial, aFacts.barrier);
     // A joiner's native save can contain the pose with no corresponding body action.
     const bool fromSave = aFacts.joinedAt >= aFacts.barrier && sample.action == initial;
-    // Direct pushes can race for a moving item, but cannot cross a rest, grab or pickup.
-    const bool competing = aEdit.change == BodyChange::Touch && apTrack && !apTrack->resting &&
-                           sample.action < seen && (sample.action >= aFacts.barrier || fromSave);
-    if (sample.action != seen && !(fromSave && !apTrack) && !competing)
+    // Reliable rests arrive in order. A loose object at rest can cite the latest
+    // such receipt, even after the host has discarded its per-object action.
+    // In flight, only a touch made after seeing this exact grant can replace it.
+    const bool receipt = loose && (!apTrack || apTrack->resting) && sample.action <= aFacts.latestRest &&
+                         (sample.action >= seen || (!apTrack && aFacts.joinedAt >= seen));
+    if (sample.action != seen && !(fromSave && !apTrack) && !receipt)
         return {};
     if (apTrack && sample.phase != BodyPhase::Standing && aEdit.change != BodyChange::Place &&
         (sample.root.cell != apTrack->latest.root.cell || sample.parts.size() != apTrack->latest.parts.size()))

@@ -84,6 +84,9 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
     BodyFacts facts{m_host, aSender, hand.eligible, hand.occupied || Dragging(aSender),
                     aEdit.change == BodyChange::Spread && Moving(aSender, aEdit)};
     facts.barrier = LastRest(id);
+    facts.latestRest = m_lastRest;
+    if (id.life == LifeId{} && facts.barrier == ActionId{})
+        facts.barrier = m_trimmed;
     if (const auto* joined = Find(m_joined, aSender))
         facts.joinedAt = *joined;
     const auto* track = Find(m_tracks, id);
@@ -192,8 +195,10 @@ bool HostBodies::DropRest(const BodyTrack& aTrack, const BodyRead* apSeen)
     // while loaded, then let its next appearance start from the real ragdoll.
     if (sample.phase == BodyPhase::Loose)
     {
-        if (!apSeen || apSeen->awake || apSeen->held || !SamePose(apSeen->sample, sample, 1.f, 0.05f))
+        if (apSeen && (apSeen->held || !SamePose(apSeen->sample, sample)))
             return false;
+        m_trimmed = std::max(m_trimmed, sample.action);
+        m_placed.erase(sample.id);
     }
     else if (sample.phase != BodyPhase::Dead || apSeen)
         return false;
@@ -256,14 +261,27 @@ void HostBodies::Retire(ActorLife aActor)
     m_placed.erase(id);
 }
 
-void HostBodies::WriteSnapshot(PlayerId aPlayer)
+std::vector<BodySample> HostBodies::PendingRests() const
+{
+    // The native image can precede application of a guest's rest. Carry that
+    // correction with this file, even if it settles before admission.
+    std::vector<BodySample> pending;
+    for (const auto& [id, track] : m_tracks)
+        if (track.resting && track.latest.phase == BodyPhase::Loose && Available(id))
+            pending.push_back(track.latest);
+    return pending;
+}
+
+void HostBodies::WriteSnapshot(PlayerId aPlayer, ActionId aSave)
 {
     m_joined[aPlayer] = m_lastRest;
     for (const auto& [id, setting] : m_settings)
         if (m_pPort->ModelOf(id) == setting.model)
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodySetting>(setting.value));
     for (const auto& [id, track] : m_tracks)
-        if (Available(id))
+        // A file carries pending loose rests. Publish queued every rest after
+        // capture. Live writers and actor copies still need their current pose.
+        if ((aSave == ActionId{} || !track.resting || id.life != LifeId{}) && Available(id))
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodyTrack>(track));
 }
 
