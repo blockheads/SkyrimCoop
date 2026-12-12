@@ -96,3 +96,21 @@ TEST_CASE("Travelling onto an existing copy renews only the pairs at the new spo
     players.at(1).place.x += 150;
     CHECK(DecideOverlaps(next, players, 0).spots.empty());
 }
+
+TEST_CASE("A follower shares a landing spot only with a player, until either walks off", "[arrival-overlap][followers]")
+{
+    const uint64_t original = (1ULL << 63) | 19;
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}, {original, {kInn, 18, 33, true}}, {2, {kInn, 18, 44, true}}};
+    const auto pairs = DecideOverlaps({}, players, original);
+    CHECK(pairs.Contains(11, 33));
+    CHECK(pairs.Contains(22, 33));
+    CHECK_FALSE(pairs.Contains(33, 44));
+    CHECK_FALSE(pairs.Contains(11, 22));
+    const auto landing = DecideOverlaps(pairs, players, 1);
+    CHECK(landing.Contains(22, 44));
+    players.at(original).place.y += 80;
+    const auto clear = DecideOverlaps(landing, players, 0);
+    CHECK_FALSE(clear.Contains(22, 33));
+    players.at(original).place = kInn;
+    CHECK_FALSE(DecideOverlaps(clear, players, 0).Contains(11, 33));
+}

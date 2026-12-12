@@ -15,6 +15,7 @@ struct PlayerCapsule
     Location place;
     float radius{};
     uint16_t group{};
+    bool follower{};
 };
 using PlayerCapsules = std::map<uint64_t, PlayerCapsule>;
 

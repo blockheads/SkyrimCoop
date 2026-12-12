@@ -213,7 +213,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     if (!cell || cell->formType != FormType::Cell)
         return;
     // A persistent copy can land on another player again on every trip.
-    if (entry->kind == CopyKind::Player && (!entry->placed || aArrival))
+    if (SharesSpot(*entry) && (!entry->placed || aArrival))
     {
         entry->placed = true;
         RefreshOverlaps(aKey.registration, &aPlace);

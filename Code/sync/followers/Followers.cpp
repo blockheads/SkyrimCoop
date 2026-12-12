@@ -25,12 +25,25 @@ void Followers::OnNotice(GameLoop, const NotifyMessage& aNotice)
     if (const auto* update = MessageAs<NotifyFollower>(aNotice))
     {
         if (update->member)
+        {
             m_members[update->body.actor] = *update;
-        else if (FindMember(update->body))
-            m_members.erase(update->body.actor);
+            if (m_port)
+                m_port->Track(update->body, true);
+        }
+        else
+            Remove(update->body);
     }
-    if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice); gone && FindMember(*gone))
-        m_members.erase(gone->actor);
+    if (const auto* gone = MessageAs<NotifyRetireActor>(aNotice))
+        Remove(*gone);
+}
+
+void Followers::Remove(ActorLife aBody)
+{
+    if (!FindMember(aBody))
+        return;
+    m_members.erase(aBody.actor);
+    if (m_port)
+        m_port->Track(aBody, false);
 }
 
 void HostFollowers::WriteSnapshot(PlayerId aPlayer)
@@ -211,8 +224,8 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
     Observe(scene, aParty, aNow);
     Orders(scene, aParty);
     Horses(scene, aParty);
-    Travel(scene, aNow);
     Follow(scene, aParty, aNow);
+    Travel(scene, aNow);
     return std::exchange(m_changed, false);
 }
 

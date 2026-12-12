@@ -12,6 +12,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Followers/Companions.h>
 #include <algorithm>
+#include <utility>
 
 namespace Coop::Native
 {
@@ -162,6 +163,8 @@ bool Companions::Bring(const CompanionRef& aActor, const Destination& aArrival)
     if (Matches(ref.Get(), aActor) && !ref.Get()->GetOwnInteraction())
     {
         const auto& at = aArrival.place;
+        if (!ref.Get()->IsMount())
+            m_actors.FollowerArriving(aActor.handle, at);
         ref.Get()->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
     }
     return true;
@@ -169,7 +172,16 @@ bool Companions::Bring(const CompanionRef& aActor, const Destination& aArrival)
 
 void Companions::Publish(const FollowTargets& aTargets)
 {
+    std::map<uint32_t, uint32_t> originals;
+    for (const auto& [form, target] : aTargets)
+        originals[form] = target.follower.handle;
+    m_actors.OriginalFollowers(std::move(originals));
     m_targets.Publish(std::make_shared<const FollowTargets>(aTargets));
+}
+
+void Companions::Track(ActorLife aBody, bool aMember)
+{
+    m_actors.TrackFollower(aBody, aMember);
 }
 
 void Companions::Attach()

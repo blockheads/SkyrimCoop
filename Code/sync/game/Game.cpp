@@ -26,7 +26,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel),
       dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics),
       objects(session, aHost, aPorts.objects), scripts(session, aHost, aActor, aPorts.scripts),
-      crime(session, aPorts.crime), followers(session)
+      crime(session, aPorts.crime), followers(session, aLocal == aHost ? nullptr : aPorts.followers)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);

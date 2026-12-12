@@ -49,6 +49,7 @@ TEST_CASE_METHOD(ConversationGames, "The picked line alone cannot override Skyri
     REQUIRE(guest.game.Companions().FindMember(guard));
     CHECK(guest.game.Companions().FindMember(guard)->leader == second);
     CHECK(guest.followers.reads == 0);
+    CHECK(guest.followers.tracked.at(guard.actor) == guard);
     REQUIRE(host.Join(cy, {third}));
     Frame();
     REQUIRE(witness.game.Companions().FindMember(guard));
@@ -70,6 +71,7 @@ TEST_CASE_METHOD(ConversationGames, "The picked line alone cannot override Skyri
     Frame();
     CHECK_FALSE(guest.game.Companions().FindMember(guard));
     CHECK_FALSE(witness.game.Companions().FindMember(guard));
+    CHECK_FALSE(witness.followers.tracked.contains(guard.actor));
     CHECK(home.followers.targets.size() == 1);
 }
 

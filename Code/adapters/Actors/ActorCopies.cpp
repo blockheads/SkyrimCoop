@@ -366,7 +366,7 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     entry.body.form = actor->formID;
     entry.key = {aWorld, aBody, actor->formID, ++m_generation};
     entry.handle = handle;
-    if (aKind == CopyKind::Player)
+    if (SharesSpot(entry))
     {
         const Location spot{SubjectId{cell->formID}, position.x, position.y, position.z};
         RefreshOverlaps(entry.key.registration, &spot);
@@ -428,6 +428,8 @@ bool ActorCopies::FinishRetirements(uint64_t aNowMs)
 
 void ActorCopies::Clear(CopyCleanup aCleanup)
 {
+    m_followers.clear();
+    m_originalFollowers.clear();
     ClearOverlaps();
     const bool replaced = aCleanup != CopyCleanup::Leave;
     // PreparingLoad is the early guard for a native replacement. Also withdraw on

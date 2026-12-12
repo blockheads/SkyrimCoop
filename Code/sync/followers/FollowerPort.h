@@ -14,6 +14,8 @@ class FollowerPort
                                                std::span<const uint32_t> aWatch) const = 0;
     virtual void Activate(const CompanionRef& aTarget, uint32_t aPlayer) = 0;
     virtual void Publish(const FollowTargets& aTargets) = 0;
+    // Register the exact life for player/follower arrival overlaps before the copy is placed.
+    virtual void Track(ActorLife aBody, bool aMember) = 0;
     virtual void Restart(const CompanionRef& aFollower) = 0;
     [[nodiscard]] virtual bool Bring(const CompanionRef& aActor, const Destination& aArrival) = 0;
 };

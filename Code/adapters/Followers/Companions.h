@@ -21,6 +21,7 @@ class Companions final : public FollowerPort
                                       std::span<const uint32_t> aWatch) const override;
     void Activate(const CompanionRef& aTarget, uint32_t aPlayer) override;
     void Publish(const FollowTargets& aTargets) override;
+    void Track(ActorLife aBody, bool aMember) override;
     void Restart(const CompanionRef& aFollower) override;
     [[nodiscard]] bool Bring(const CompanionRef& aActor, const Destination& aArrival) override;
 

@@ -121,6 +121,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void PlayerArrived(const Location& aPlace);
+    void FollowerArriving(uint32_t aHandle, const Location& aPlace);
+    void TrackFollower(ActorLife aBody, bool aMember);
+    void OriginalFollowers(std::map<uint32_t, uint32_t> aHandles);
     void ClearOverlaps();
     void DetachJobs()
     {
@@ -173,6 +176,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool DeleteSpawned(Actor& aActor);
     [[nodiscard]] bool Remove(const Spawn& aSpawn);
     void Publish();
+    [[nodiscard]] bool SharesSpot(const Entry& aEntry) const;
     void RefreshOverlaps(uint64_t aArriving = 0, const Location* apTarget = nullptr);
     void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);
     void ServiceModels(std::vector<RegistrationChange>& aChanges);
@@ -192,6 +196,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     ChooseOverlaps m_chooseOverlaps;
     std::atomic<bool> m_sharing;
     std::atomic<std::shared_ptr<const PlayerOverlaps>> m_overlaps;
+    std::map<SubjectId, ActorLife> m_followers;
+    std::map<uint32_t, uint32_t> m_originalFollowers;
     struct NpcFace
     {
         const TESNPC* base{};

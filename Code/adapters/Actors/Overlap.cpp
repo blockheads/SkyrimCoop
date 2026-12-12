@@ -5,11 +5,18 @@
 #include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <utility>
 
 namespace Coop::Native
 {
 namespace
 {
+// Local player is zero, registrations count up, originals use the full handle including its generation.
+uint64_t Original(uint32_t aHandle)
+{
+    return (1ULL << 63) | aHandle;
+}
+
 // 78553 compares every Havok query. Other bodies can share the actor's group.
 uint16_t CapsuleGroup(uint32_t aFilter)
 {
@@ -54,6 +61,32 @@ void ActorCopies::PlayerArrived(const Location& aPlace)
     RefreshOverlaps(kLocalArrival, &aPlace);
 }
 
+void ActorCopies::FollowerArriving(uint32_t aHandle, const Location& aPlace)
+{
+    RefreshOverlaps(Original(aHandle), &aPlace);
+}
+
+void ActorCopies::OriginalFollowers(std::map<uint32_t, uint32_t> aHandles)
+{
+    m_originalFollowers = std::move(aHandles);
+}
+
+void ActorCopies::TrackFollower(ActorLife aBody, bool aMember)
+{
+    if (aMember)
+        m_followers[aBody.actor] = aBody;
+    else
+        m_followers.erase(aBody.actor);
+}
+
+bool ActorCopies::SharesSpot(const Entry& aEntry) const
+{
+    if (aEntry.kind == CopyKind::Player)
+        return true;
+    const auto it = m_followers.find(aEntry.key.body.actor);
+    return it != m_followers.end() && it->second == aEntry.key.body;
+}
+
 void ActorCopies::ClearOverlaps()
 {
     m_sharing.store(false, std::memory_order_release);
@@ -74,15 +107,28 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget)
     }
     for (const auto& [id, entry] : m_entries)
     {
-        if (entry.kind != CopyKind::Player || !entry.key.registration)
+        if (!SharesSpot(entry) || !entry.key.registration)
             continue;
         const auto ref = entry.Resolve();
         if (const auto* actor = ref.Get(); actor && actor->parentCell)
         {
             auto capsule = Capsule(*actor);
+            capsule.follower = entry.kind != CopyKind::Player;
             if (entry.key.registration == aArriving && apTarget)
                 capsule.place = *apTarget;
             players.emplace(entry.key.registration, capsule);
+        }
+    }
+    for (const auto& [form, handle] : m_originalFollowers)
+    {
+        const Reference ref(handle, nullptr, form);
+        if (const auto* actor = ref.Get(); actor && actor->parentCell)
+        {
+            auto capsule = Capsule(*actor);
+            capsule.follower = true;
+            if (Original(handle) == aArriving && apTarget)
+                capsule.place = *apTarget;
+            players.emplace(Original(handle), capsule);
         }
     }
     const PlayerOverlaps empty;

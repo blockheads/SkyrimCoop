@@ -29,7 +29,7 @@ PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsu
         const auto& arriving = it->second;
         for (const auto& [id, other] : aPlayers)
         {
-            if (id == key || !OnSpot(other.place, arriving.place))
+            if (id == key || (arriving.follower && other.follower) || !OnSpot(other.place, arriving.place))
                 continue;
             // A copy can spawn at exactly the player's feet before either controller exists.
             if (Touching(arriving, other))

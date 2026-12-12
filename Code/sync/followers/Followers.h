@@ -10,7 +10,7 @@ namespace Coop
 class Followers
 {
   public:
-    explicit Followers(Session& aSession) : m_session(aSession)
+    Followers(Session& aSession, FollowerPort* apPort) : m_session(aSession), m_port(apPort)
     {
     }
     void Press(ActorLife aPlayer, ActorLife aTarget);
@@ -22,7 +22,9 @@ class Followers
     }
 
   private:
+    void Remove(ActorLife aBody);
     Session& m_session;
+    FollowerPort* m_port;
     uint64_t m_number{};
     std::map<SubjectId, PartyFollower> m_members;
 };

@@ -8,6 +8,7 @@ struct FakeFollowers final : FollowerPort
 {
     CompanionScene scene;
     FollowTargets targets;
+    std::map<SubjectId, ActorLife> tracked;
     std::vector<std::pair<CompanionRef, uint32_t>> activated;
     std::vector<uint32_t> restarts;
     std::vector<std::pair<uint32_t, Destination>> moved;
@@ -51,6 +52,13 @@ struct FakeFollowers final : FollowerPort
     {
         // Skyrim may refuse or run the script later. A press alone never fills an alias.
         activated.emplace_back(aTarget, aPlayer);
+    }
+    void Track(ActorLife aBody, bool aMember) override
+    {
+        if (aMember)
+            tracked[aBody.actor] = aBody;
+        else
+            tracked.erase(aBody.actor);
     }
     void Publish(const FollowTargets& aTargets) override
     {
