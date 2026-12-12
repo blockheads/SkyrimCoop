@@ -402,13 +402,15 @@ class JoinActions:
             ctx.tap_key(instance, ACTIVATE_KEY)
             if verify_overwrite:
                 ctx.wait_for("the overwrite confirmation opens", lambda: value("iCurrentState") not in (1, None), 5)
-                ctx.move_cursor(instance, (700, 560))
+                ctx.held_a_frame(instance)
                 verify_overwrite(value("SaveLoadListHolder.List_mc.entryList.length"))
-                ctx.click(instance)
+                ctx.tap_key(instance, ACTIVATE_KEY)
             if instance:
                 return None
             saved = ctx.wait_for("the host's journal writes its save", lambda: next((p for p in folder.glob("*.ess")
-                                 if before.get(p.name) != p.stat().st_mtime_ns), None), 15)
+                                 if before.get(p.name) != p.stat().st_mtime_ns), None), 15,
+                                 explain=lambda: (ctx.menus(instance), value("iCurrentState"),
+                                                  ctx.player_command(instance, {"cmd": "status"})["session"].get("save_refusals")))
             ctx.wait_for("the journal's save and co-save finish", ctx.saves_written(saved), 15)
             return saved
         finally:
