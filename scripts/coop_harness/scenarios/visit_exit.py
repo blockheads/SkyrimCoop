@@ -104,7 +104,7 @@ def portable_gold(record, identity, seat):
         raise ValueError("bad portable integer")
 
     version, character, subject, life = number(), number(), number(), number()
-    if version != 11 or character != identity or subject != ((1 << 32) | seat) or not life:
+    if version != 12 or character != identity or subject != ((1 << 32) | seat) or not life:
         raise ValueError("wrong portable version, character or player body")
     stacks = number()
     if stacks > 65536:

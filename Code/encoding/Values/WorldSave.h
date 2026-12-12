@@ -103,7 +103,7 @@ struct SavedInventory
 // The co-op section of the co-save. Only the selected character travels with a guest's image.
 struct WorldSave
 {
-    static constexpr uint32_t kVersion = 22;
+    static constexpr uint32_t kVersion = 23;
     uint32_t version{kVersion};
     SaveKey key;
     StoryId story{};
