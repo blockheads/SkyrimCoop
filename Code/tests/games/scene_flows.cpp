@@ -256,7 +256,7 @@ TEST_CASE_METHOD(SceneGames, "Plugin callbacks stay native and old routed calls 
     CHECK(home.played == std::vector{notice});
     REQUIRE(away.played.size() == 2);
     CHECK(away.played.front().text == "local plugin");
-    for (auto to : {CallTo::kOthers, CallTo::kOwner})
+    for (const auto to : {CallTo::kOthers, CallTo::kOwner})
         Deliver(guest, ana, MessageFrom<NotifyRoutedCall>({.To = to, .SessionId = 2, .ReplyId = 7001, .Call = plugin}));
     Deliver(host, ben, MessageFrom<RoutedCallRequest>({.To = CallTo::kHost, .ReplyId = 7002, .Call = plugin}));
     Frames();

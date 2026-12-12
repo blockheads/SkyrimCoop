@@ -229,14 +229,14 @@ TEST_CASE_METHOD(BodyGames, "A script moving a prop each frame supplies every po
         if (i <= 12)
         {
             auto& p = prop.sample.parts.front().position;
-            (axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x) = 96.f * i;
+            (axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x) = 96.f * static_cast<float>(i);
             prop.placed = prop.changed = true;
             prop.axis = axis;
         }
         Frame();
         const auto& p = copy.sample.parts.front().position;
         const float at = axis == 'Z' ? p.z : axis == 'Y' ? p.y : p.x;
-        if (at && (seen.empty() || at != seen.back()))
+        if (at != 0.f && (seen.empty() || at != seen.back()))
             seen.push_back(at);
     }
     REQUIRE(seen.size() == 12);

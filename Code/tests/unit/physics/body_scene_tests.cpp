@@ -78,7 +78,7 @@ struct BodyView
     BodyTrack track{read.sample, PlayerId{1}, true};
     BodyFrameFacts frame{PlayerId{2}, false, false, 1100, 1};
 
-    BodyPlan Plan(BodyWatch aWatch, bool aKnown = true) const
+    [[nodiscard]] BodyPlan Plan(BodyWatch aWatch, bool aKnown = true) const
     {
         return PlanBody(aWatch, read, track.latest, aKnown ? &track : nullptr, frame);
     }

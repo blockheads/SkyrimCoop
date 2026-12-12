@@ -76,12 +76,12 @@ SkillUpdates SentenceLoss(const CharacterSheet& aSheet, uint32_t aLosses)
     {
         float least = std::numeric_limits<float>::max();
         std::optional<uint8_t> selected;
-        for (uint8_t i = 0; i < aSheet.skills.size(); ++i)
+        for (size_t i = 0; i < aSheet.skills.size(); ++i)
         {
             const auto xp = aSheet.skills[i].experience;
-            if (xp > 0 && xp < least && !changes.contains(i))
+            if (xp > 0 && xp < least && !changes.contains(static_cast<uint8_t>(i)))
             {
-                selected = i;
+                selected = static_cast<uint8_t>(i);
                 least = xp;
             }
         }

@@ -169,6 +169,8 @@ std::optional<Grip> Bodies::Moving(BodyId aId) const
 
 void Bodies::Record(LocalBody& aBody, const BodySample& aSample, ActorLife aPlayer)
 {
+    if (!aBody.play)
+        return;
     auto& track = aBody.play->track;
     if (aSample.phase != track.latest.phase || aSample.parts.size() != track.latest.parts.size())
         return;
@@ -208,6 +210,8 @@ void Bodies::RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_
     {
         auto sample = aScene.reads.at(id).sample;
         auto& body = m_bodies.at(id);
+        if (!body.play)
+            continue;
         sample.action = body.play->track.latest.action;
         sample.tick = aNow;
         m_session.Send(MessageFrom<RequestBodyEdit>({BodyChange::Rest, aActors.local, sample}));
@@ -271,7 +275,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                                aNow, body.play ? body.play->model : 0,
                                loose && (!track || track->resting) ? Source(aScene, aRead, body.watch) : BodyContact{}};
     const auto plan = PlanBody(body.watch, aRead, body.anchor, track, frame);
-    if (body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
+    if (body.play && body.watch.stage == BodyStage::Settled && plan.next.stage == BodyStage::Placed)
         body.play->started = aNow;
     body.watch = plan.next;
     switch (plan.task)
@@ -310,13 +314,16 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     case BodyTask::Present:
         return Present(body, aRead, aCommand, aNow);
     case BodyTask::Hold:
-        aCommand.knock = ReplayKnock(sample.phase, BodyPhase::Down, body.play->knocked);
+        if (body.play)
+            aCommand.knock = ReplayKnock(sample.phase, BodyPhase::Down, body.play->knocked);
         return;
     }
 }
 
 void Bodies::Present(LocalBody& aBody, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow)
 {
+    if (!aBody.play)
+        return;
     auto& play = *aBody.play;
     const auto& track = play.track;
     const bool first = !play.model || aRead.model != play.model;

@@ -568,7 +568,7 @@ TEST_CASE_METHOD(ClockGames, "A rest reads the current contents of the same crea
 {
     constexpr uint32_t chest = 0xff010123;
     const auto local = replicas.next;
-    auto& made = originals.Put(chest, ObjectKind::Chest);
+    const auto& made = originals.Put(chest, ObjectKind::Chest);
     chests.objects[chest] = {made.address.handle, {}, {{goldStack, 50}}};
     localChests.objects[local] = {local + 12};
     originals.attached = {chest};
@@ -599,7 +599,7 @@ TEST_CASE_METHOD(ClockGames, "Rest replies name the requested reference and comp
     constexpr uint32_t stone = 0x1a002;
     originals.Put(stone, ObjectKind::Other);
     auto& copy = replicas.Put(stone, ObjectKind::Other);
-    auto& neighbor = replicas.Put(stone + 1, ObjectKind::Other);
+    const auto& neighbor = replicas.Put(stone + 1, ObjectKind::Other);
     host.Time().Choose({1});
     Settle();
     REQUIRE(home.driver);

@@ -165,7 +165,7 @@ bool HostInventory::PendingPickup(SubjectId aObject) const
 
 std::optional<Taken> HostInventory::OnTake(GameLoop, PlayerId aSender, const Take& aTap, Inventory& aLocal)
 {
-    const auto refuse = [&](Unavailable aReply) -> std::optional<Taken> {
+    const auto refuse = [&](const Unavailable& aReply) -> std::optional<Taken> {
         m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>(aReply));
         return {};
     };

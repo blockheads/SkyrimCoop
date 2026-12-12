@@ -50,7 +50,7 @@ Hunger Progress(const CharacterSheet& aSheet)
 struct Body
 {
     RewardPlayer& player;
-    CharacterSheet& Sheet() const
+    [[nodiscard]] CharacterSheet& Sheet() const
     {
         return player.save.sheet.value();
     }
@@ -65,7 +65,7 @@ struct Body
         player.copies.player = report;
         player.game.Actors().Report(report);
     }
-    bool Has(uint32_t aSpell) const
+    [[nodiscard]] bool Has(uint32_t aSpell) const
     {
         const auto& spells = Sheet().spells;
         return std::ranges::find(spells, aSpell) != spells.end();

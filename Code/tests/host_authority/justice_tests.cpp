@@ -147,7 +147,7 @@ TEST_CASE_METHOD(CrimeGames, "Only an exact host withdrawal can price a theft re
     home.holders.objects.at(strongbox.form).items[item] = 7;
     guest.game.Holders().Use({strongbox});
     Frame();
-    const auto request = [&](uint64_t press, Quantity amount, HolderAction action = HolderActions::Steal) {
+    const auto request = [&](uint64_t press, const Quantity& amount, HolderAction action = HolderActions::Steal) {
         Session sender(world, ben, ana);
         const HolderRequest order{second, {SubjectId{strongbox.form}}, press, HolderMove{action, amount}};
         sender.Send(MessageFrom<RequestHolder>(order));

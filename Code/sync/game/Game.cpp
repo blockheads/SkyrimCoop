@@ -127,10 +127,11 @@ bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId,
     if (!host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) || !host->actors.CanJoin(aTaker.body) ||
         host->crime.Returning(aId))
         return false;
-    UpdateCrime(*host);
+    auto& authority = *host;
+    UpdateCrime(authority);
     if (!session.Admit(aPlayer))
         return false;
-    auto& roster = host->visits.records.Edit();
+    auto& roster = authority.visits.records.Edit();
     auto& progress = roster.playing[aPlayer];
     progress = {aId, roster.rewards.size()};
     if (const auto saved = roster.offline.extract(aId))
@@ -138,10 +139,10 @@ bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId,
         progress.account = saved.mapped().account;
         progress.SetSheet(std::move(saved.mapped().sheet));
     }
-    host->inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
-    host->actors.Join(aPlayer, aTaker.body, aTaker.alive);
-    host->tools.Join(loop, aPlayer, aTaker.body, aTaker.alive, progress.sheet, nullptr, true);
-    host->Present(aPlayer);
+    authority.inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
+    authority.actors.Join(aPlayer, aTaker.body, aTaker.alive);
+    authority.tools.Join(loop, aPlayer, aTaker.body, aTaker.alive, progress.sheet, nullptr, true);
+    authority.Present(aPlayer);
     return true;
 }
 
@@ -184,32 +185,33 @@ void Game::Leave(PlayerId aPlayer)
         m_leaveAfterTransfer->insert(aPlayer);
         return;
     }
-    auto& visits = m_live->host->visits;
+    auto& host = *m_live->host;
+    auto& visits = host.visits;
     if (visits.Playing(aPlayer))
     {
         // A native fine or sentence applies to the party which received it.
-        m_live->UpdateCrime(*m_live->host);
-        auto current = m_live->host->Current(aPlayer);
+        m_live->UpdateCrime(host);
+        auto current = host.Current(aPlayer);
         auto& roster = visits.records.Edit();
         roster.offline[current.id] = std::move(current);
         roster.playing.erase(aPlayer);
     }
-    m_live->host->rewards.Leave(aPlayer);
+    host.rewards.Leave(aPlayer);
     visits.Cancel(aPlayer);
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
-    m_live->host->scenes.Leave(loop, aPlayer);
-    m_live->host->deaths.Leave(aPlayer);
-    m_live->host->tools.Leave(loop, aPlayer);
-    m_live->host->time.Leave(loop, aPlayer);
-    m_live->host->travel.Leave(loop, aPlayer);
-    m_live->host->physics.Leave(aPlayer);
-    m_live->host->motion.WriterLeft(aPlayer);
-    m_live->host->crime.Leave(loop, aPlayer);
-    m_live->host->holders.Leave(loop, aPlayer);
-    m_live->host->inventory.Leave(loop, aPlayer);
-    if (const auto body = m_live->host->actors.Leave(aPlayer))
-        m_live->host->Retire(*body);
+    host.scenes.Leave(loop, aPlayer);
+    host.deaths.Leave(aPlayer);
+    host.tools.Leave(loop, aPlayer);
+    host.time.Leave(loop, aPlayer);
+    host.travel.Leave(loop, aPlayer);
+    host.physics.Leave(aPlayer);
+    host.motion.WriterLeft(aPlayer);
+    host.crime.Leave(loop, aPlayer);
+    host.holders.Leave(loop, aPlayer);
+    host.inventory.Leave(loop, aPlayer);
+    if (const auto body = host.actors.Leave(aPlayer))
+        host.Retire(*body);
 }
 
 void Game::Update(bool aFrozen)
@@ -257,8 +259,9 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
                 if (const auto* reply = MessageAs<RequestEntry>(*input.request))
                 {
                     // An arriving player owes nothing for an earlier payment.
-                    live.UpdateCrime(*live.host);
-                    live.host->Reply(input.sender, *reply);
+                    auto& host = *live.host;
+                    live.UpdateCrime(host);
+                    host.Reply(input.sender, *reply);
                 }
                 else if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
                     OrderScript(*live.host, input.sender, *order);

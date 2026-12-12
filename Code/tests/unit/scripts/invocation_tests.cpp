@@ -697,7 +697,7 @@ TEST_CASE("A stage request must be the living sender's own and cannot carry an i
 TEST_CASE("The body relay rejects events, wrappers, invalid scalars and unrelated actors",
           "[scripts][system-quests][req:party/each-players-own:R9]")
 {
-    ScriptCallbacks vm(Party());
+    const ScriptCallbacks vm(Party());
     auto invocation = vm.Native(9, lever);
     CHECK(invocation.CheckActor(0x13486) == BodyDrop::Argument);
     CHECK(invocation.CheckActor(0) == BodyDrop::Argument);
