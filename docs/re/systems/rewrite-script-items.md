@@ -27,8 +27,10 @@ outfit is never the source of that player's personal bag. The holder path covers
 registered NPCs. Unsupported specific references, lists and game-local forms at a guest endpoint
 cannot be converted to plain stacks. Ordinary payments and transfers skip bound and equipped lists.
 
-An untouched placed chest is initialized with 16040 before counting. The VM has already
-resolved the placed reference when its job ran. PrepareHolder looks up the form and resolves
+Only a scripted transfer calls PrepareHolder on a placed chest. A script's GetItemCount
+leaves it alone. See [the first roll](rewrite-commerce.md#when-a-chest-can-roll) for why
+16038 precedes 16040. The VM has already resolved the placed reference when its job ran.
+PrepareHolder looks up the form and resolves
 the current handle. It neither loads a cell nor requires 3D. The two-second allowance for
 re-resolution is a scheduling bound. A changed handle ends that operation. Its completed
 parts stay committed. During a missing reference, the next ordinary chest press can run if

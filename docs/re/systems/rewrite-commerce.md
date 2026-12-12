@@ -104,14 +104,33 @@ Check native 38748 and the next inventory read after the final dose in play.
 
 ## Chests and bindings
 
-The [inventory reads](inventory-changes.md) distinguish 16038 from 16040. The first rolls a fresh
-container and the second makes an empty changes list. Prepare the chest before taking the first
-baseline. Placed chests answer their readers. A runtime chest also sends one initial roll to the
-games creating it. Each press checks the birth against the world registry and the current handle.
+### When a chest can roll
+
+The [inventory reads](inventory-changes.md) distinguish 16038 from 16040. For an untouched
+leveled chest, 16038 can commit a roll at the local player's level. On the host this must be
+the host's level ([items E1](../../requirements/features/items.md)). 16040 alone creates an
+empty changes list and can prevent the roll. PrepareHolder checks the reference and handle,
+waits for menu readers and calls 16038 only when changes are absent. A chest with no leveled
+entries can still need 16040 afterwards. Never try to undo an existing roll.
+
+A guest looking at a placed chest cannot roll it through this path. The request originates at
+ContainerMenu kShow (51126) in Watch, passes Opened and Holders::Send's local handle check,
+then HostHolders::Apply verifies the player and target before preparing the host chest.
+Crosshair changes, appearance and inventory notifications do not open a menu. A script's
+GetItemCount on the chest stays native. It issues no holder request. This describes the coop
+calls only. Skyrim can initialize the reference itself while loading a cell.
+
+Barter similarly prepares the vendor chest at menu open, after 24495 checks its reset day.
+Ordinary refreshes use Read. The other reasons to prepare a chest are an actual scripted
+transfer, an evidence deposit and the initial contents of a newly created chest. A new runtime
+twin may need its own changes before reconciling to the host roll. Its own roll never sets
+the shared stock. Each press checks the birth against the world registry and the current handle.
 Closing the last menu releases the watch. Arrival uses the transferred save and polls no old chests.
 A newly constructed replacement for a missing saved twin gets the current roll on open. Actor loot
 still updates the visible body. A vendor chest follows its shoppers. For gifts use UI message 3 so
 the interrupted latent call can finish.
+
+### Bound transfers
 
 16059 with a target moves a whole selected list through 16053 and 16149. A menu press with a binding
 requires its exact item, one matching alias and the entire count. The host rechecks both holders

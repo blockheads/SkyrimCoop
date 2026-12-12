@@ -237,6 +237,39 @@ TEST_CASE("A guest takes part of an exact stack and stores it again", "[containe
     CHECK(p.two.menus.transfers.empty());
 }
 
+TEST_CASE("A placed chest waits for a current menu request before rolling the host's loot",
+          "[container-transfer][item-menu][req:features/items:E1]")
+{
+    Players p;
+    p.host.menus.untouched = chest.form;
+    p.host.menus.rolls[chest.form] = {{sword, 1}};
+    GameInput input;
+    input.playing = true;
+    input.appeared.Post(SubjectId{chest.form});
+    input.holderChanges.Post(chest.form);
+    input.Deliver(p.host.game, true);
+    p.one.game.Holders().Changed(chest.form);
+    p.Settle();
+    CHECK(p.host.menus.untouched == chest.form);
+    CHECK(p.one.receipts == 0);
+
+    auto stale = chest;
+    ++stale.handle;
+    p.one.Open(stale);
+    p.Settle();
+    CHECK(p.host.menus.untouched == chest.form);
+    p.host.menus.reading = true;
+    p.one.Open();
+    p.Settle();
+    REQUIRE(p.host.menus.untouched == chest.form);
+    REQUIRE(p.one.Contents().empty());
+    p.host.menus.reading = false;
+    p.Settle();
+    CHECK(p.host.menus.untouched == 0);
+    CHECK(p.one.Contents() == Bag{{sword, 1}});
+    CHECK(p.two.receipts == 0);
+}
+
 TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned non-gold stack",
           "[container-transfer][req:features/items:E1][req:features/items:E2][req:party/the-partys:R5]")
 {
@@ -1565,6 +1598,18 @@ TEST_CASE("Training waits for the same provider, never pays a replacement and ne
         CHECK(menus.objects.at(shopkeeper.form).items.at(coins) == 3);
     }
     CHECK(p.host.game.SavePoint());
+}
+
+TEST_CASE("A vendor chest still untouched after restock rolls on the first barter open",
+          "[barter][container-transfer][req:features/items:E1]")
+{
+    Players p;
+    p.host.menus.untouched = chest.form;
+    // 24495 need not reset a faction already stamped today. Its chest can still lack changes.
+    OpenShops(p, {{sword, 2}});
+    REQUIRE(p.host.menus.untouched == 0);
+    CHECK(p.one.Contents().at(sword) == 2);
+    CHECK(p.two.Contents().at(sword) == 2);
 }
 
 TEST_CASE("A guest opening after the vendor's reset updates the other shopper without another stock roll",

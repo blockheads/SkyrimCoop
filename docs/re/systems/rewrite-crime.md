@@ -61,7 +61,8 @@ Steam 1.7.104, read 2026-12-12.
   feeds a later pass. The result of the warming call cannot judge a deed. See the [Bannered Mare
   measurements](crime.md#measured-on-the-duo-2026-11-04). That same pass maintains attack-on-sight and
   trespass on the copies because 37578 clears the NPC flag at 0x140691B63. Idle passes skip bounty and faction reads.
-- For an untouched evidence destination, prepare the change list with 16040 before counting. A reader
+- An evidence deposit [prepares an untouched chest](rewrite-commerce.md#when-a-chest-can-roll)
+  with 16038 before using 16040 if the chest still lacks a change list. A reader
   defers the move. A refused deposit leaves the guest bag intact and logs the cumulative failure count.
   The private debit uses HostInventory::Reward, which only calls Change to adjust the roster and send
   NotifyAmount to that character. No grant or reward history is involved.

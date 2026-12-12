@@ -21,7 +21,8 @@ std::optional<ShopStock> HostHolders::ReadShop(Storefront& aShop, bool aOpening)
         aShop.chest = {{SubjectId{stock.chest}}, stock.chest};
     if (aShop.chest.form != stock.chest)
         return ShopStock{};
-    auto chest = m_pPort->Read(aShop.chest);
+    // A faction already stamped today may still point to an untouched chest.
+    auto chest = aOpening ? m_pPort->PrepareHolder(aShop.chest) : m_pPort->Read(aShop.chest);
     if (!chest)
         return {};
     if (!chest->handle || (aShop.chest.handle && aShop.chest.handle != chest->handle))

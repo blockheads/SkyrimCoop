@@ -24,7 +24,8 @@ struct HolderPort
     virtual std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) = 0;
     // No result while a reader is active. A missing or replaced target has handle zero.
     virtual std::optional<HolderRead> Read(const HolderTarget& aTarget) = 0;
-    // Roll an untouched chest before its first read and initialize changes for deposits.
+    // May roll an untouched chest. Only for a menu open, chest creation or a real transfer.
+    // Passive observations and counts must use Read.
     virtual std::optional<HolderRead> PrepareHolder(const HolderTarget& aTarget) = 0;
     // Re-resolve, check the exact count, change at most one native stack, then read afresh.
     // A reader wait is possible only BEFORE the native call. No list survives this boundary.
