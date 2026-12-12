@@ -17,6 +17,7 @@ from .scenarios import (
     mounts,
     npc_choices,
     movement,
+    native_death,
     native_mounts,
     native_pairs,
     native_physics,
@@ -98,6 +99,7 @@ def register_flows(registry):
     registry.add("create-guest", ["session", "save"], create_guest.run, fixture="loaded")
     registry.add("visit-exit", ["session", "save"], visit_exit.run, fixture="loaded")
     registry.add("party-save", ["session", "save"], party_save.run, fixture="loaded")
+    registry.add("native-death", ["death", "save", "travel"], native_death.run, fixture="loaded")
     registry.add("native-pairs", ["animation", "combat", "death", "physics"], native_pairs.run, fixture="loaded")  # hand-written: guest swing through native kill and recovery
     registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
     registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest
