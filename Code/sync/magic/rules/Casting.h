@@ -1,0 +1,21 @@
+#pragma once
+#include <magic/MagicTypes.h>
+#include <party/ActivityTypes.h>
+
+namespace Coop
+{
+[[nodiscard]] LandingStep JudgeLanding(const LandingFacts& aFacts);
+[[nodiscard]] CastingStep ShowCast(const CastFacts& aCast);
+[[nodiscard]] ShotStep JudgeShot(SpellSide aSide, bool aConcentration, bool aGuest, uint32_t aSpell);
+[[nodiscard]] bool FlashVisual(bool aHasArt, bool aNoHit, bool aPersist, float aDuration, bool aFireAndForget);
+[[nodiscard]] bool AcceptCast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aCaster,
+                              const ActorFacts& aTarget);
+[[nodiscard]] bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot,
+                                     const ActorFacts& aSource);
+[[nodiscard]] bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource,
+                                 const ActorFacts& aTarget, ActionId aRide, ActionId aOther);
+[[nodiscard]] bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody,
+                                 const ActorFacts& aLeader);
+[[nodiscard]] bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody);
+[[nodiscard]] bool EmptyEffects(const AuraState& aState);
+} // namespace Coop

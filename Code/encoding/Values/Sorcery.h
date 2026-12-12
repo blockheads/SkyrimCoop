@@ -1,0 +1,113 @@
+#pragma once
+#include <Values/Identity.h>
+#include <Wire/Archive.h>
+#include <array>
+#include <vector>
+
+namespace Coop
+{
+struct HandCast
+{
+    ActorLife caster;
+    uint32_t spell{}; // zero ends this hand
+    uint8_t hand{};
+    bool dual{};
+    bool channel{};
+    ActorLife target;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(caster, spell, hand, dual, channel, target);
+    }
+    bool operator==(const HandCast&) const = default;
+};
+
+enum class LandingKind : uint8_t
+{
+    Ordinary,
+    Summon,
+    Raise,
+    ClearSkies
+};
+struct SpellLanding
+{
+    ActorLife caster;
+    ActorLife target;
+    uint32_t spell{};
+    uint32_t effect{};
+    uint16_t entry{};
+    float magnitude{};
+    float strength{1.f};
+    std::array<float, 3> point{};
+    uint8_t hand{};
+    bool dual{};
+    bool area{};
+    bool regeneration{};
+    bool respite{};
+    LandingKind kind{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(caster, target, spell, effect, entry, magnitude, strength, point, hand, dual, area, regeneration, respite,
+          kind);
+    }
+    bool operator==(const SpellLanding&) const = default;
+};
+
+struct SpellFlight
+{
+    ActorLife shooter;
+    uint32_t object{};
+    uint32_t projectile{};
+    uint32_t cell{};
+    uint32_t world{};
+    uint32_t weapon{};
+    uint32_t ammo{};
+    uint32_t spell{};
+    std::array<float, 3> origin{};
+    std::array<float, 3> angles{};
+    uint8_t hand{};
+    int32_t area{};
+    float power{};
+    float scale{};
+    bool alwaysHit{}, noDamageOutsideCombat{}, autoAim{}, cone{}, flag1{}, flag2{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(shooter, object, projectile, cell, world, weapon, ammo, spell, origin, angles, hand, area, power, scale,
+          alwaysHit, noDamageOutsideCombat, autoAim, cone, flag1, flag2);
+    }
+    bool operator==(const SpellFlight&) const = default;
+};
+
+struct HeldEffect
+{
+    uint32_t spell{};
+    uint32_t effect{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(spell, effect);
+    }
+    bool operator==(const HeldEffect&) const = default;
+};
+struct AuraState
+{
+    ActorLife body;
+    ActorLife commander;
+    bool raised{};
+    std::vector<HeldEffect> held;
+    std::vector<uint32_t> drawn;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(body, commander, raised, Wire::List(held, 256), Wire::List(drawn, 128));
+    }
+    bool operator==(const AuraState&) const = default;
+};
+struct EffectBurst
+{
+    ActorLife body;
+    uint32_t effect{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(body, effect);
+    }
+    bool operator==(const EffectBurst&) const = default;
+};
+} // namespace Coop

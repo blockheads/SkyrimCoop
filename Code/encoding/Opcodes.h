@@ -120,7 +120,12 @@
     X(RequestBodySample) \
     X(RequestBodyRest) \
     X(RequestObjectUse) \
-    X(RequestTrapTouch)
+    X(RequestTrapTouch) \
+    X(RequestHandCast) \
+    X(RequestSpellFlight) \
+    X(RequestSpellLanding) \
+    X(RequestAuraState) \
+    X(RequestEffectBurst)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -257,7 +262,12 @@
     X(NotifyTrapBlow) \
     X(NotifyShop) \
     X(NotifyBarter) \
-    X(NotifyTradeWindow)
+    X(NotifyTradeWindow) \
+    X(NotifyHandCast) \
+    X(NotifySpellFlight) \
+    X(NotifySpellLanding) \
+    X(NotifyAuraState) \
+    X(NotifyEffectBurst)
 
 #define COOP_OPCODE(aName) k##aName,
 

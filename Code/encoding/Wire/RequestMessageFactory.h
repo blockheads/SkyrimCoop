@@ -29,6 +29,7 @@
 #include <Messages/PhysicsMessages.h>
 #include <Messages/ScriptMessages.h>
 #include <Messages/SessionMessages.h>
+#include <Messages/SorceryMessages.h>
 #include <Messages/TimeMessages.h>
 #include <Messages/ToolMessages.h>
 #include <Messages/TravelMessages.h>

@@ -1,0 +1,60 @@
+#pragma once
+#include <Values/Sorcery.h>
+#include <map>
+#include <variant>
+
+namespace Coop
+{
+enum class SpellSide : uint8_t
+{
+    World,
+    Player,
+    OtherPlayer,
+    Npc,
+    NpcCopy,
+    Hidden
+};
+struct LandingFacts
+{
+    SpellSide from{};
+    SpellSide to{};
+    bool same{};
+    bool guest{};
+    bool privateEffect{};
+    bool together{};
+    LandingKind kind{};
+};
+enum class LandingStep : uint8_t
+{
+    Native,
+    Ignore,
+    AskOwner,
+    ShareSuccess
+};
+enum class ShotStep : uint8_t
+{
+    Native,
+    Suppress,
+    Send
+};
+enum class CastingStep : uint8_t
+{
+    None,
+    Once,
+    Hold
+};
+struct CastFacts
+{
+    bool concentration{}, ward{}, invisible{}, healing{}, personal{};
+};
+enum class SpellResult : uint8_t
+{
+    Missing,
+    Refused,
+    Applied,
+    Attacked
+};
+using MagicEvent = std::variant<HandCast, SpellFlight, SpellLanding, EffectBurst>;
+using SpellBook = std::map<SubjectId, AuraState>;
+using SpellHand = std::pair<SubjectId, uint8_t>;
+} // namespace Coop

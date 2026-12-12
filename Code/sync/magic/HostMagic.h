@@ -1,0 +1,30 @@
+#pragma once
+#include <core/Session.h>
+#include <magic/MagicTypes.h>
+#include <party/ActivityTypes.h>
+
+namespace Coop
+{
+class HostMagic
+{
+  public:
+    explicit HostMagic(Session& aSession) : m_out(aSession), m_host(aSession.Local())
+    {
+    }
+    void Cast(PlayerId aFrom, const HandCast& aCast, const ActorFacts& aCaster, const ActorFacts& aTarget);
+    void Launch(PlayerId aFrom, const SpellFlight& aShot, const ActorFacts& aSource);
+    void Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFacts& aSource, const ActorFacts& aTarget,
+              ActionId aRide, ActionId aOther);
+    void Effects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aBody, const ActorFacts& aLeader);
+    void Flash(PlayerId aFrom, const EffectBurst& aFlash, const ActorFacts& aBody);
+    void Gone(ActorLife aBody);
+    void Stop(ActorLife aCaster);
+    void WriteSnapshot(PlayerId aTo);
+
+  private:
+    HostOutput m_out;
+    PlayerId m_host;
+    std::map<SpellHand, HandCast> m_channels;
+    SpellBook m_effects;
+};
+} // namespace Coop
