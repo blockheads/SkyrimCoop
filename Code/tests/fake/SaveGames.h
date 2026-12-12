@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/FakeFollowers.h>
 #include <fake/FakeSave.h>
 #include <fake/PlaybackGames.h>
 
@@ -13,12 +14,14 @@ struct SaveGames
     FakeInventory homeBag, awayBag;
     FakeCopies homeActors, awayActors;
     FakePlayback home{homeActors}, away{awayActors};
+    FakeFollowers followers;
     FakeSave writer{homeBag, homeActors}, reader{awayBag, awayActors};
     Game host{world,
               ana,
               ana,
               first,
-              {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer}};
+              {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer,
+               .followers = &followers}};
     Game guest{world,
                ben,
                ana,

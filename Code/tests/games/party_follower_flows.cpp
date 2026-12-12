@@ -1,0 +1,251 @@
+#include <copy/rules/Population.h>
+#include <fake/ConversationGames.h>
+#include <fake/RideGames.h>
+#include <fake/SaveGames.h>
+#include <fake/TravelGames.h>
+#include <game/GameInput.h>
+#include <join/rules/CoSaveFiles.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr uint32_t kPlaced = 0xa2c94;
+constexpr uint32_t kCreated = 0xff001234;
+constexpr uint32_t kDog = 0x109487;
+
+FollowerEvent Order(const Companion& aMember, FollowerWrite aWhat, PlayerId aPlayer, ActorLife aBody)
+{
+    return {aMember.ref.form, aMember.ref.handle, aWhat, {ActionId{1}, aMember.body, aPlayer, aBody}};
+}
+} // namespace
+
+TEST_CASE_METHOD(ConversationGames, "The picked line alone cannot override Skyrim's refusal of a second follower",
+                 "[dialogue][followers][req:features/followers:R1]")
+{
+    auto& npc = home.followers.Add(kPlaced, guard);
+    npc.teammate = false;
+    home.followers.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
+    home.menu.reading.lines = {{ana, {10, 11, 12, "Follow me."}}, {ben, {10, 13, 12, "Follow me."}}};
+    guest.Ask();
+    Frame();
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    const auto picked = home.menu.picks.front();
+    REQUIRE(picked.player == ben);
+    REQUIRE(picked.character == second);
+    CHECK_FALSE(guest.game.Companions().FindMember(guard));
+    // A mod that allows both makes the actual teammate write on the host.
+    npc.teammate = true;
+    GameInput input;
+    input.playing = true;
+    input.followerEvents.Post({kPlaced, npc.ref.handle, FollowerWrite::Recruit, picked});
+    input.Deliver(host, true);
+    Frame();
+    REQUIRE(home.followers.targets.size() == 2);
+    CHECK(home.followers.targets.at(kCreated).leader == 14);
+    REQUIRE(guest.game.Companions().FindMember(guard));
+    CHECK(guest.game.Companions().FindMember(guard)->leader == second);
+    CHECK(guest.followers.reads == 0);
+    REQUIRE(host.Join(cy, {third}));
+    Frame();
+    REQUIRE(witness.game.Companions().FindMember(guard));
+    CHECK(witness.game.Companions().FindMember(guard)->leader == second);
+    // An unrelated player orders Wait and Follow, then the former leader dismisses it.
+    npc.waiting = true;
+    host.FollowerChanged(Order(npc, FollowerWrite::Wait, cy, third));
+    Frame();
+    CHECK_FALSE(home.followers.targets.contains(kPlaced));
+    REQUIRE(guest.game.Companions().FindMember(guard));
+    CHECK(guest.game.Companions().FindMember(guard)->waiting);
+    npc.waiting = false;
+    host.FollowerChanged(Order(npc, FollowerWrite::Follow, cy, third));
+    Frame();
+    REQUIRE(host.Companions().FindMember(guard));
+    CHECK(host.Companions().FindMember(guard)->leader == third);
+    npc.teammate = false;
+    host.FollowerChanged(Order(npc, FollowerWrite::Dismiss, ben, second));
+    Frame();
+    CHECK_FALSE(guest.game.Companions().FindMember(guard));
+    CHECK_FALSE(witness.game.Companions().FindMember(guard));
+    CHECK(home.followers.targets.size() == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A guest presses one spawned dog once and takes no saved dog into the party",
+                 "[followers][actors][req:general/once:R1][req:features/followers:R1]")
+{
+    auto& dog = home.followers.Add(kCreated, {}, kDog);
+    dog.teammate = false;
+    auto report = Dressed({});
+    report.looks.base = kDog;
+    home.copies.population = std::vector<NpcObservation>{{kCreated, dog.ref.handle, report}};
+    away.followers.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
+    away.copies.localModels.insert(kCreated);
+    Frames(24);
+    const auto id = NpcSubject(kCreated);
+    REQUIRE(away.copies.actors.contains(id));
+    CHECK(away.copies.created.at(id) == CopyKind::Created);
+    const auto body = away.copies.actors.at(id).key.body;
+    CHECK(away.copies.actors.at(id).key.form != kCreated);
+    CHECK(host.Companions().Members().empty());
+    GameInput input;
+    input.playing = true;
+    input.followerPresses.Post({second, body});
+    input.replaced = true;
+    input.Deliver(guest, true);
+    Frames(4);
+    CHECK(home.followers.activated.empty());
+    input.replaced = false;
+    input.followerPresses.Post({second, body});
+    input.Deliver(guest, true);
+    other.game.Companions().Press(thirdTraveler, body);
+    Frames(6);
+    REQUIRE(home.followers.activated.size() == 1);
+    CHECK(home.followers.activated.front().second == static_cast<uint32_t>(ben));
+    CHECK(host.Companions().Members().empty());
+    dog.teammate = true;
+    host.FollowerChanged({kCreated, dog.ref.handle, FollowerWrite::Recruit});
+    Frames(4);
+    REQUIRE(other.game.Companions().FindMember(body));
+    CHECK(other.game.Companions().FindMember(body)->leader == second);
+    CHECK(away.followers.activated.empty());
+    CHECK(other.followers.activated.empty());
+}
+
+TEST_CASE_METHOD(TravelGames, "The guest's final destination carries only those coming, once and without retargeting",
+                 "[travel][followers][req:features/followers:R4]")
+{
+    auto& ai = home.followers;
+    auto& active = ai.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
+    active.place = inn;
+    auto& waiting = ai.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
+    waiting.place = inn;
+    waiting.waiting = true;
+    ai.Add(101, {}).place = cave; // already placed by vanilla
+    ai.Horse(102, {}).place = inn;
+    ai.scene.lastHorse = 102;
+    host.FollowerChanged(Order(active, FollowerWrite::Recruit, cy, thirdTraveler));
+    away.native.queue = QueuedMove{jail, 0, true};
+    away.native.landing = cave;
+    ai.loaded = false;
+    Frames(20);
+    Together(cave);
+    CHECK(ai.moved.empty());
+    ai.loaded = true;
+    Frames(16);
+    REQUIRE(ai.moved.size() == 1);
+    CHECK(active.place == cave);
+    CHECK(waiting.place == inn);
+    CHECK(ai.scene.actors.at(102).place == inn);
+    CHECK(ai.targets.at(kPlaced).leader == static_cast<uint32_t>(cy));
+    CHECK_FALSE(ai.targets.contains(kCreated));
+    CHECK(away.followers.moved.empty());
+    CHECK(other.followers.moved.empty());
+    away.native.markers.emplace(88, road);
+    away.native.queue = QueuedMove{{}, 88};
+    Frames(20);
+    Together(road);
+    CHECK(ai.scene.actors.at(102).place == road);
+    CHECK(active.place == road);
+    CHECK(waiting.place == inn);
+    CHECK(ai.moved.size() == 4);
+}
+
+TEST_CASE_METHOD(TravelGames, "A load door cannot drag a newly waiting follower or a replacement at the same form",
+                 "[travel][followers][req:features/followers:R4]")
+{
+    auto& ai = home.followers;
+    auto& firstNpc = ai.Add(kPlaced, {});
+    auto& secondNpc = ai.Add(kCreated, {});
+    away.native.loading = true;
+    away.native.queue = QueuedMove{jail, 0, true};
+    Frames(12);
+    REQUIRE(home.native.Here() == jail);
+    firstNpc.waiting = true;
+    ++secondNpc.ref.handle;
+    away.native.loading = false;
+    Frames(20);
+    CHECK(ai.moved.empty());
+}
+
+TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and repairs an empty target",
+                 "[followers][death][req:features/followers:R2][req:features/followers:R3]")
+{
+    auto& ai = home.followers;
+    auto& npc = ai.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
+    npc.combat = true;
+    ai.sneaking.insert(ben);
+    host.FollowerChanged(Order(npc, FollowerWrite::Follow, ben, second));
+    Frames(4);
+    CHECK(ai.targets.at(kCreated).sneaking);
+    CHECK(ai.restarts.empty());
+    npc.combat = false;
+    Frames(20);
+    CHECK(npc.target == static_cast<uint32_t>(ben));
+    REQUIRE(ai.restarts.size() == 1);
+    host.SetPlayer(ben, {second, false});
+    Frames(18);
+    CHECK(npc.target == 14);
+    const auto saved = host.SavePoint();
+    REQUIRE(saved);
+    REQUIRE(saved->followers.size() == 1);
+    CHECK(saved->followers.front().character == static_cast<CharacterId>(second.actor));
+    host.SetPlayer(ben, {{second.actor, LifeId{8}}, true});
+    Frames(18);
+    CHECK(npc.target == static_cast<uint32_t>(ben));
+    npc.target = 0;
+    Frames(75);
+    CHECK(npc.target == static_cast<uint32_t>(ben));
+    CHECK(ai.restarts.size() == 4);
+}
+
+TEST_CASE_METHOD(SaveGames, "An unavailable temporary follower and a placed one keep their character across a reload",
+                 "[followers][death][join][req:features/followers:R3]")
+{
+    Arrive();
+    auto& temporary = followers.Add(kCreated, {NpcSubject(kCreated), LifeId{1}});
+    auto& placed = followers.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
+    const auto previous = host.SavingRecords();
+    REQUIRE(previous);
+    for (const auto* actor : {&temporary, &placed})
+        host.FollowerChanged(Order(*actor, FollowerWrite::Follow, ben, second));
+    Frame(5);
+    REQUIRE(host.SavingRecords() != previous);
+    const auto original = temporary;
+    followers.scene.actors.erase(kCreated);
+    const auto save = SaveNow();
+    const auto records = ReadRecords(save);
+    REQUIRE(records);
+    REQUIRE(records->followers.size() == 2);
+    CHECK(records->followers.front().character == guestId);
+    host.FollowerChanged(Order(placed, FollowerWrite::Follow, ana, first));
+    Frame();
+    REQUIRE(host.Load(rewindWorld, save));
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    auto replacement = original;
+    ++replacement.ref.handle;
+    replacement.target = 0;
+    followers.scene.actors[kCreated] = replacement;
+    now += 250;
+    Frame(8);
+    REQUIRE(followers.targets.size() == 2);
+    CHECK(followers.targets.at(kCreated).leader == static_cast<uint32_t>(ben));
+    CHECK(followers.targets.at(kPlaced).leader == static_cast<uint32_t>(ben));
+}
+
+TEST_CASE_METHOD(RideGames, "Only a confirmed driver adds an owned horse to the fast travel list",
+                 "[followers][mounts][req:features/mounts:R4]")
+{
+    auto& ai = home.followers;
+    ai.Horse(711, bay);
+    Drive(benGame);
+    JoinSeat(cyGame);
+    const auto record = host.SavePoint();
+    REQUIRE(record);
+    REQUIRE(record->horses.size() == 1);
+    CHECK(record->horses.front().form == 711);
+    CHECK(record->horses.front().character == static_cast<CharacterId>(second.actor));
+}

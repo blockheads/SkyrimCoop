@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/FakeFollowers.h>
 #include <dialogue/DialoguePort.h>
 #include <fake/ActorGames.h>
 #include <functional>
@@ -133,10 +134,11 @@ struct TalkGame
     PlayerId id;
     ActorLife player;
     FakeInventory bag;
+    FakeFollowers followers;
     FakeConversation menu;
     Game game;
     TalkGame(PlayerId aPlayer, ActorLife aBody)
-        : id(aPlayer), player(aBody), game(world, id, ana, player, {.inventory = bag, .dialogue = &menu})
+        : id(aPlayer), player(aBody), game(world, id, ana, player, {.inventory = bag, .dialogue = &menu, .followers = &followers})
     {
     }
     const Conversation& Current()

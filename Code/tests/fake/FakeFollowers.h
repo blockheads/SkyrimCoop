@@ -1,0 +1,74 @@
+#pragma once
+#include <followers/FollowerPort.h>
+#include <set>
+
+namespace Coop::Tests
+{
+struct FakeFollowers final : FollowerPort
+{
+    CompanionScene scene;
+    FollowTargets targets;
+    std::vector<std::pair<CompanionRef, uint32_t>> activated;
+    std::vector<uint32_t> restarts;
+    std::vector<std::pair<uint32_t, Destination>> moved;
+    std::set<PlayerId> unavailable, sneaking;
+    bool loaded{true};
+    mutable unsigned reads{};
+
+    Companion& Add(uint32_t aForm, ActorLife aBody, uint32_t aBase = 0x41)
+    {
+        auto& member = scene.actors[aForm];
+        member.ref = {aForm, aBase, aForm + 1};
+        member.body = aBody;
+        member.teammate = member.follow = true;
+        member.package = 0x5c84b;
+        return member;
+    }
+    Companion& Horse(uint32_t aForm, ActorLife aBody)
+    {
+        auto& horse = Add(aForm, aBody);
+        horse.teammate = horse.follow = false;
+        horse.mount = horse.owned = true;
+        return horse;
+    }
+    void Locate(Leader& aPlayer, bool aLocal) const override
+    {
+        if (!unavailable.contains(aPlayer.player))
+            aPlayer.handle = aLocal ? 14 : static_cast<uint32_t>(aPlayer.player);
+        aPlayer.sneaking = sneaking.contains(aPlayer.player);
+    }
+    CompanionScene Read(std::span<const ActorSource> aSources, std::span<const uint32_t>) const override
+    {
+        ++reads;
+        auto result = scene;
+        for (const auto& source : aSources)
+            if (auto actor = result.actors.find(source.form);
+                actor != result.actors.end() && actor->second.ref.handle == source.handle)
+                actor->second.body = source.body;
+        return result;
+    }
+    void Activate(const CompanionRef& aTarget, uint32_t aPlayer) override
+    {
+        // Skyrim may refuse or run the script later. A press alone never fills an alias.
+        activated.emplace_back(aTarget, aPlayer);
+    }
+    void Publish(const FollowTargets& aTargets) override
+    {
+        targets = aTargets;
+    }
+    void Restart(const CompanionRef& aFollower) override
+    {
+        auto& actor = scene.actors.at(aFollower.form);
+        restarts.push_back(aFollower.form);
+        actor.target = targets.contains(aFollower.form) ? targets.at(aFollower.form).leader : 14;
+    }
+    bool Bring(const CompanionRef& aActor, const Destination& aArrival) override
+    {
+        if (!loaded)
+            return false;
+        moved.emplace_back(aActor.form, aArrival);
+        scene.actors.at(aActor.form).place = aArrival;
+        return true;
+    }
+};
+} // namespace Coop::Tests

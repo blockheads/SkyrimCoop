@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/FakeFollowers.h>
 #include <fake/FakeMounts.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeWorld.h>
@@ -17,6 +18,7 @@ struct RiderGame
     FakeInventory bag;
     FakeCopies actors;
     FakePlayback playback{actors};
+    FakeFollowers followers;
     FakeMounts native{playback};
     FakeSave files{bag, actors};
     FakeWorld objects;
@@ -29,7 +31,8 @@ struct RiderGame
                                               .animation = &playback,
                                               .saves = &files,
                                               .mounts = &native,
-                                              .objects = &objects})
+                                              .objects = &objects,
+                                              .followers = &followers})
     {
         playback.local[body.actor] = {world, body, 20, 2, 3, 4};
     }
