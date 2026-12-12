@@ -16,6 +16,20 @@ void HostObjects::Join(GameLoop, PlayerId aPlayer, ActorLife aBody, ActionId aSa
         m_joining[aPlayer] = aSave;
 }
 
+std::vector<std::pair<ObjectId, ObjectAddress>> HostObjects::Rest(GameLoop, WorldPort& aPort, ActionId aCompleted)
+{
+    m_completed = aCompleted;
+    std::vector<std::pair<ObjectId, ObjectAddress>> chests;
+    if (aCompleted != ActionId{})
+        for (const auto form : aPort.Attached(ObjectScan::Poses))
+        {
+            const auto id = Id(form);
+            if (const auto chest = CreatedChest(id))
+                chests.emplace_back(id, *chest);
+        }
+    return chests;
+}
+
 void HostObjects::Retire(GameLoop, ActorLife aBody)
 {
     if (const auto* player = Find(m_players, aBody.actor); player && player->first == aBody)
@@ -125,13 +139,20 @@ void HostObjects::Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const Obj
     const auto& use = aOrder.use;
     const auto* old = Find(m_records, use.id.form);
     const auto requested = use.verb == ObjectVerb::Refresh ? use.observed : 0u;
-    const auto fields = Applicable(aHere, aHere.recorded | requested | ObjectFlags | ObjectLocked | ObjectOpen |
+    const auto rest = use.verb == ObjectVerb::Refresh ? use.seen : ActionId{};
+    if (rest != ActionId{} && rest != m_completed)
+        return;
+    const auto known = rest != ActionId{} && old ? old->latest.fields : 0u;
+    const auto fields = Applicable(aHere, aHere.recorded | requested | known | ObjectFlags | ObjectLocked | ObjectOpen |
                                               ObjectHarvest | ObjectHealth) &
                         ~ObjectGraph;
     Record current = old ? *old : Record{};
     const ObjectReport observed{use.id, aHere.base, current.latest.used, fields, aHere.state};
     MergeObject(current.latest, observed);
     current.address = aHere.address;
+    current.latest.rest = rest;
+    if (rest != ActionId{})
+        current.latest.recorded = aHere.recorded;
     if (aHere.recorded & ObjectGraph)
         current.animated = true;
     Snapshot(aPort, current, aOrder.player);
@@ -215,7 +236,7 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
     Variables(aPort);
     if (m_initial)
     {
-        for (const auto form : aPort.Attached(false))
+        for (const auto form : aPort.Attached(ObjectScan::Poses))
             m_appeared.insert(form);
     }
     for (const auto& [player, save] : m_joining)

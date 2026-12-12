@@ -1,4 +1,8 @@
+#include <Messages/ObjectMessages.h>
+#include <Wire/NotifyMessageFactory.h>
+#include <fake/FakeHolders.h>
 #include <fake/FakeTime.h>
+#include <fake/FakeWorld.h>
 #include <fake/SaveGames.h>
 #include <game/GameInput.h>
 #include <time/rules/Clock.h>
@@ -13,11 +17,15 @@ constexpr ActorLife thirdPlayer{SubjectId{0x300000002}, LifeId{79}};
 struct ClockGames
 {
     FakeTime home, away, last;
+    FakeWorld originals, replicas;
     FakeInventory a, b, c;
+    FakeHolders chests{a}, localChests{b};
     FakeCopies hostActors, guestActors;
     FakeSave writer{a, hostActors}, reader{b, guestActors};
-    Game host{world, ana, ana, first, {.inventory = a, .saves = &writer, .time = &home}};
-    Game guest{world, ben, ana, second, {.inventory = b, .saves = &reader, .time = &away}};
+    Game host{world, ana, ana, first, {.inventory = a, .saves = &writer, .holders = &chests,
+                                       .time = &home, .objects = &originals}};
+    Game guest{world, ben, ana, second, {.inventory = b, .saves = &reader, .holders = &localChests,
+                                         .time = &away, .objects = &replicas}};
     Game third{world, cy, ana, thirdPlayer, {.inventory = c, .time = &last}};
     uint64_t now{1000};
     std::map<PlayerId, Game*> guests{{ben, &guest}};
@@ -462,6 +470,221 @@ TEST_CASE_METHOD(ClockGames, "A slow guest plays every countdown step before the
     CHECK_FALSE(away.open);
     CHECK(away.local.calendar == TimeModel{20, 1.5f, 202, 0, 2, 85});
     CHECK(away.local.calendar == home.local.calendar);
+}
+
+TEST_CASE_METHOD(ClockGames, "A rest refreshes the attached door even if fast-forward erased its local change",
+                 "[time][wait][world][req:features/time:E1][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t door = 0x1a002;
+    auto& source = originals.Put(door, ObjectKind::Door);
+    auto& copy = replicas.Put(door, ObjectKind::Door);
+    source.state.lock = copy.state.lock = {true, 25};
+    source.recorded = copy.recorded = ObjectLocked;
+    originals.attached = replicas.attached = {door};
+    host.Time().Choose({1});
+    Settle();
+    REQUIRE(home.driver);
+    copy.state.lock = {};
+    copy.recorded = 0;
+    replicas.attached.clear(); // The post-rest list no longer includes the cleared entry.
+    SECTION("Completion")
+    {
+        home.Step(3600);
+    }
+    SECTION("Cancellation")
+    {
+        guest.Time().Cancel();
+    }
+    Settle();
+    CHECK_FALSE(away.open);
+    CHECK(copy.state.lock == ObjectLock{true, 25});
+    CHECK(copy.recorded == ObjectLocked);
+    CHECK(originals.edits == 0);
+    CHECK(replicas.activations.empty());
+    const auto inspections = replicas.inspections;
+    Settle(30);
+    CHECK(replicas.inspections == inspections);
+}
+
+TEST_CASE_METHOD(ClockGames, "A rest repairs only its settled records and yields to a newer edit",
+                 "[time][wait][world][req:features/time:E1][req:general/once:R3]")
+{
+    constexpr uint32_t stone = 0x1a002;
+    auto& source = originals.Put(stone, ObjectKind::Other);
+    auto& copy = replicas.Put(stone, ObjectKind::Other);
+    host.Time().Choose({1});
+    Settle();
+    REQUIRE(home.driver);
+    replicas.attached = {stone};
+    copy.state.pose.position[0] = 120;
+    copy.recorded = ObjectMove | ObjectHealth;
+    replicas.deferMove = true;
+    guest.Time().Cancel();
+    Settle();
+    REQUIRE_FALSE(away.open);
+    REQUIRE(replicas.queuedPose);
+    CHECK(replicas.recordWrites == 0);
+    CHECK(copy.recorded == (ObjectMove | ObjectHealth));
+
+    SECTION("The next frame after native placement confirms the host's rows")
+    {
+        copy.state.pose = *replicas.queuedPose;
+        Settle();
+        CHECK(copy.recorded == ObjectHealth);
+        CHECK(replicas.recordWrites == 1);
+        Settle();
+        CHECK(replicas.recordWrites == 1);
+    }
+    SECTION("The ordinary edit has priority over the delayed snapshot")
+    {
+        source.state.scale = 114;
+        host.Objects().Inputs()->Changed(stone, ObjectScale);
+        Settle();
+        REQUIRE(copy.state.scale == 114);
+        copy.state.pose = *replicas.queuedPose;
+        Settle();
+        CHECK(replicas.recordWrites == 0);
+    }
+    SECTION("The next wait cancels outstanding record work")
+    {
+        host.Time().Choose({2});
+        Settle();
+        REQUIRE(away.open);
+        copy.state.pose = *replicas.queuedPose;
+        Settle();
+        CHECK(replicas.recordWrites == 0);
+    }
+    SECTION("A retired world cannot finish old placement")
+    {
+        REQUIRE(guest.ReleaseWorld());
+        copy.state.pose = *replicas.queuedPose;
+        guest.BetweenFrames();
+        CHECK(replicas.recordWrites == 0);
+    }
+}
+
+TEST_CASE_METHOD(ClockGames, "A rest reads the current contents of the same created chest after its birth",
+                 "[wait][world][created][req:general/same-on-every-game:R4]")
+{
+    constexpr uint32_t chest = 0xff010123;
+    const auto local = replicas.next;
+    auto& made = originals.Put(chest, ObjectKind::Chest);
+    chests.objects[chest] = {made.address.handle, {}, {{goldStack, 50}}};
+    localChests.objects[local] = {local + 12};
+    originals.attached = {chest};
+    host.Objects().Inputs()->Created(made.address);
+    Settle();
+    REQUIRE(replicas.births == std::vector{local});
+    REQUIRE(localChests.objects.at(local).items.at(goldStack) == 50);
+    replicas.attached = {local};
+    host.Time().Choose({1});
+    Settle();
+    REQUIRE(home.driver);
+    chests.objects.at(chest).items[goldStack] = 42;
+    localChests.objects.at(local).items.clear();
+    chests.reading = true;
+    home.Step(3600);
+    Settle();
+    CHECK(localChests.objects.at(local).items.empty());
+    chests.reading = false;
+    Settle();
+    CHECK(localChests.objects.at(local).items == Bag{{goldStack, 42}});
+    CHECK(replicas.births == std::vector{local});
+    CHECK(chests.writes == 0);
+}
+
+TEST_CASE_METHOD(ClockGames, "Rest replies name the requested reference and completed rest exactly once",
+                 "[wait][world][req:general/once:R3][req:features/time:E1]")
+{
+    constexpr uint32_t stone = 0x1a002;
+    originals.Put(stone, ObjectKind::Other);
+    auto& copy = replicas.Put(stone, ObjectKind::Other);
+    auto& neighbor = replicas.Put(stone + 1, ObjectKind::Other);
+    host.Time().Choose({1});
+    Settle();
+    REQUIRE(home.driver);
+    copy.recorded = ObjectScale;
+    copy.state.scale = 155;
+    replicas.attached = {stone};
+    home.Step(3600);
+    std::optional<ObjectReport> reply;
+    for (int i = 0; i < 8 && !reply; ++i)
+    {
+        Send(guest, ben);
+        host.UpdateAt(now);
+        host.BetweenFrames();
+        for (auto& packet : host.Outgoing())
+        {
+            Wire::Buffer::Reader in(packet.bytes);
+            WorldId stamp{};
+            Wire::Read(in, stamp);
+            const auto notice = NotifyMessageFactory{}.Extract(in);
+            REQUIRE(notice);
+            if (const auto* state = MessageAs<NotifyObjectState>(*notice); state && state->rest != ActionId{})
+                reply = *state;
+            else
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+        }
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+    }
+    REQUIRE(reply);
+    REQUIRE(reply->id == ObjectId{stone});
+    const auto deliver = [&](const ObjectReport& report) {
+        Session wire(world, ana, ana);
+        REQUIRE(wire.Admit(ana));
+        REQUIRE(wire.Admit(ben));
+        HostOutput(wire).SendTo(ben, MessageFrom<NotifyObjectState>(report));
+        for (auto& packet : wire.Outgoing())
+            guest.Bind(ana).Receive(std::move(packet.bytes));
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+    };
+    auto wrong = *reply;
+    wrong.rest = ActionId{static_cast<uint64_t>(wrong.rest) + 1};
+    deliver(wrong);
+    wrong = *reply;
+    wrong.id = ObjectId{stone + 1};
+    wrong.state.scale = 200;
+    deliver(wrong);
+    CHECK(neighbor.state.scale == 100);
+    CHECK(copy.state.scale == 155);
+    deliver(*reply);
+    Settle();
+    REQUIRE(copy.state.scale == 100);
+    REQUIRE(copy.recorded == 0);
+    reply->state.scale = 222;
+    deliver(*reply);
+    CHECK(copy.state.scale == 100);
+    CHECK(replicas.recordWrites == 1);
+}
+
+TEST_CASE_METHOD(ClockGames, "An absent row cannot hold up the rest of a large attached cell",
+                 "[wait][world][req:features/time:E1][req:general/same-on-every-game:R2]")
+{
+    host.Time().Choose({1});
+    Settle();
+    REQUIRE(home.driver);
+    for (uint32_t i = 0; i < 2050; ++i)
+    {
+        const auto form = 0x10000 + i;
+        if (i)
+            originals.Put(form, ObjectKind::Other);
+        auto& copy = replicas.Put(form, ObjectKind::Other);
+        copy.recorded = ObjectScale;
+        copy.state.scale = 200;
+        replicas.attached.push_back(form);
+    }
+    home.Step(3600);
+    Settle();
+    CHECK_FALSE(away.open);
+    CHECK(replicas.recordWrites == 2049);
+    CHECK(replicas.At(0x10000).state.scale == 200);
+    for (uint32_t i = 1; i < 2050; ++i)
+    {
+        REQUIRE(replicas.At(0x10000 + i).state.scale == 100);
+        REQUIRE(replicas.At(0x10000 + i).recorded == 0);
+    }
 }
 
 TEST_CASE_METHOD(ClockGames, "A blocked follower cannot veto sleep, and cancelling retains the final partial step",

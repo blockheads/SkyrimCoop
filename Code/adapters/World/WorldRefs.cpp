@@ -7,6 +7,7 @@
 #include <Functions/Forms.h>
 #include <Functions/References.h>
 #include <SaveLoad.h>
+#include <ScopedSet.h>
 #include <TES.h>
 #include <VersionDb.h>
 #include <adapters/Inventory/PlacedItems.h>
@@ -118,8 +119,46 @@ ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
     return {Number(held.Get()), aHandle};
 }
 
-std::vector<uint32_t> WorldRefs::Attached(bool aAccess) const
+void WorldRefs::Record(ObjectAddress aObject, uint32_t aFields, uint32_t aRecorded)
 {
+    const HeldObject held(aObject);
+    auto* ref = held.Get();
+    auto* game = BGSSaveLoadGame::Get();
+    if (!ref || ref->IsTemporary() || ref->IsDeleted() || !game || !ref->GetParentCellEx() ||
+        !ref->GetParentCellEx()->IsFullyLoaded())
+        return;
+    const ScopedSet scope(applying, true);
+    // Only the independently addressable rows. Havok and a change of cell own their own placement.
+    using R = TESObjectREFR;
+    const auto flags = [&](uint32_t fields) -> uint32_t {
+        uint32_t mask{};
+        if (fields & ObjectLocked)
+            mask |= R::CHANGE_OBJECT_EXTRA_LOCK;
+        if (fields & ObjectOpen)
+            mask |= R::CHANGE_OBJECT_OPEN_STATE;
+        if (fields & ObjectHarvest)
+            mask |= R::CHANGE_OBJECT_EMPTY;
+        if (fields & ObjectOwner)
+            mask |= R::CHANGE_REFR_EXTRA_OWNERSHIP;
+        if (fields & ObjectScale)
+            mask |= R::CHANGE_REFR_SCALE;
+        if ((fields & ObjectMove) && !game->HasChange(*ref, R::CHANGE_REFR_HAVOK_MOVE | R::CHANGE_REFR_CELL_CHANGED))
+            mask |= R::CHANGE_REFR_MOVE;
+        return mask;
+    };
+    const auto mask = flags(aFields);
+    const auto before = game->ChangeFlags(*ref, mask);
+    const auto wanted = flags(aRecorded) & mask;
+    if (const auto extra = before & ~wanted)
+        ref->UnsetChanged(extra);
+    if (const auto missing = wanted & ~before)
+        ref->MarkChanged(missing);
+}
+
+std::vector<uint32_t> WorldRefs::Attached(ObjectScan aScan) const
+{
+    const bool access = aScan != ObjectScan::Poses;
+    const bool poses = aScan != ObjectScan::ChangesAndAccess;
     std::vector<uint32_t> result;
     auto* world = TES::Get();
     if (!world)
@@ -129,10 +168,10 @@ std::vector<uint32_t> WorldRefs::Attached(bool aAccess) const
     {
         if (!cell || !cell->IsFullyLoaded())
             continue;
-        if (aAccess && cell->IsInterior())
+        if (access && cell->IsInterior())
             result.push_back(cell->formID);
         for (auto* ref : cell->GetReferences())
-            if (Physical(ref) && (ref->IsTemporary() || (aAccess && Passage(*ref)) || RecordedChange(*ref, true)))
+            if (Physical(ref) && (ref->IsTemporary() || (access && Passage(*ref)) || RecordedChange(*ref, poses)))
                 result.push_back(ref->formID);
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;

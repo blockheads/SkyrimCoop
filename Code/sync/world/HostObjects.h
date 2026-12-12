@@ -20,6 +20,7 @@ class HostObjects
     }
     void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, ActionId aSave = {});
     void Saved(GameLoop, ActionId aOldest);
+    [[nodiscard]] std::vector<std::pair<ObjectId, ObjectAddress>> Rest(GameLoop, WorldPort& aPort, ActionId aCompleted);
     void Retire(GameLoop, ActorLife aBody);
     void Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse);
     void MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const ActorFacts& aActor, const NpcMove& aMove);
@@ -72,6 +73,7 @@ class HostObjects
     [[nodiscard]] std::optional<ObjectFacts> Read(WorldPort& aPort, ObjectId aId) const;
 
     PlayerId m_here;
+    ActionId m_completed{};
     HostOutput m_out;
     Simulated m_simulated;
     bool m_initial{true};

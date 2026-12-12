@@ -18,11 +18,12 @@ class PartyTime
     void Choose(RestChoice aChoice);
     void Cancel();
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
-    void BetweenFrames(GameLoop, uint64_t aNow);
+    // A new opening clears the previous refresh. A close identifies the last completed rest.
+    [[nodiscard]] std::optional<ActionId> BetweenFrames(GameLoop, uint64_t aNow);
 
   private:
     void Observe(const LocalTime& aLocal);
-    void Apply(const RestState& aNotice, uint64_t aNow);
+    void Apply(const RestState& aNotice, uint64_t aNow, std::optional<ActionId>& aCompleted);
     void Watch(ItemWindow aWindow, std::optional<MenuWatch>& aWatch);
     Session& m_session;
     bool m_guest;

@@ -25,6 +25,7 @@ class WorldObjects
     [[nodiscard]] ObjectId Shared(uint32_t aForm) const;
     [[nodiscard]] std::optional<ObjectAddress> ReplicaOf(ObjectId aId) const;
     void Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal);
+    void Rest(GameLoop, ActorLife aPlayer, ActionId aCompleted, uint64_t aNow);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
     void Shutdown(GameLoop, const CopyView& aView, bool aReplaced);
@@ -44,6 +45,7 @@ class WorldObjects
         std::deque<std::variant<ObjectReport, PlayClip>> ordered;
     };
     [[nodiscard]] std::optional<ObjectFacts> Here(ObjectId aId) const;
+    void VerifyRest(uint64_t aNow);
     void Wake(uint32_t aForm, ActorLife aPlayer);
     void Pick(const HarvestGrant& aGrant, ActorLife aPlayer);
     void Variables();
@@ -68,5 +70,9 @@ class WorldObjects
     std::vector<HarvestGrant> m_grants;
     std::vector<TrapBlow> m_hits;
     bool m_initial{true};
+    ActionId m_completed{};
+    uint64_t m_until{};
+    std::map<ObjectId, uint32_t> m_attached;
+    std::map<ObjectId, RestRecord> m_verify;
 };
 } // namespace Coop

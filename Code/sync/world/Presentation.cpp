@@ -6,6 +6,62 @@
 
 namespace Coop
 {
+void WorldObjects::Rest(GameLoop, ActorLife aPlayer, ActionId aCompleted, uint64_t aNow)
+{
+    m_completed = aCompleted;
+    m_verify.clear();
+    // Some resets remove the very change bit that would find the reference after fast-forward.
+    if (aCompleted == ActionId{})
+        m_attached.clear();
+    for (const auto form : m_port->Attached(ObjectScan::ChangesAndAccess))
+    {
+        const auto id = Shared(form);
+        if (!ValidObject(id))
+            continue;
+        if (const auto here = Here(id))
+            m_attached[id] |= here->recorded | AccessFields(here->kind);
+    }
+    if (aCompleted == ActionId{})
+        return;
+    for (const auto& [id, fields] : m_attached)
+    {
+        ObjectUse refresh{aPlayer, id, ObjectVerb::Refresh, aCompleted};
+        refresh.observed = fields;
+        m_session.Send(MessageFrom<RequestObjectUse>(refresh));
+    }
+    m_until = aNow + 15000;
+}
+
+void WorldObjects::VerifyRest(uint64_t aNow)
+{
+    if (m_completed != ActionId{} && aNow >= m_until)
+    {
+        m_attached.clear();
+        m_verify.clear();
+        m_completed = {};
+    }
+    // Each reliable answer carries the entire placement. Recheck on a later frame.
+    std::erase_if(m_verify, [&](const auto& row) {
+        const auto& [id, check] = row;
+        if (m_work.contains(id))
+            return false;
+        const auto* entry = Find(m_records, id);
+        if (!entry)
+            return true;
+        if (entry->waiting)
+            return false;
+        const auto here = Here(id);
+        if (!here || here->address != check.address)
+            return true;
+        const auto fields = RestFields(*here, entry->latest) & check.fields;
+        if (!fields)
+            return false;
+        if ((here->recorded ^ check.recorded) & fields)
+            m_port->Record(here->address, fields, check.recorded);
+        return true;
+    });
+}
+
 void WorldObjects::Wake(uint32_t aForm, ActorLife aPlayer)
 {
     const auto id = Shared(aForm);
@@ -57,6 +113,8 @@ void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
     }
     if ((aFields & ObjectOpen) && !wanted.state.open)
         m_input->Closed(here->address.form);
+    if (auto* check = Find(m_verify, id); check && !check->address.form)
+        check->address = here->address;
     const auto plan = PlanObject(*here, wanted, aFields, aSnap);
     if (plan.apply.fields)
         m_port->Apply(here->address, wanted, plan.apply);

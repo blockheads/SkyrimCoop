@@ -101,6 +101,13 @@ struct NativeEdit
     bool snap{};
 };
 
+struct RestRecord
+{
+    ObjectAddress address;
+    uint32_t fields{};
+    uint32_t recorded{};
+};
+
 struct ObjectPlan
 {
     NativeEdit apply;

@@ -30,6 +30,24 @@ TEST_CASE("Only the verified crosshair call site forwards a physical press", "[o
     CHECK_FALSE(DirectCall::Match(pick.data(), 0x10d, activate));
 }
 
+TEST_CASE("A guest can reconcile independent record bits only after a matching placement",
+          "[time][wait][objects][req:features/time:E1]")
+{
+    ObjectFacts here{{0x123, 19}, 77, ObjectKind::Door};
+    const auto fields = ObjectScale | ObjectOwner | ObjectLocked | ObjectOpen | ObjectMove;
+    here.state.pose.cell = 0x11;
+    ObjectReport wanted{{0x123}, 77, {}, fields | ObjectHealth | ObjectFlags | ObjectGraph, here.state};
+    CHECK(RestFields(here, wanted) == fields);
+    here.state.pose.position[1] = 2;
+    CHECK(RestFields(here, wanted) == 0);
+    here.state = wanted.state;
+    here.base = 78;
+    CHECK(RestFields(here, wanted) == 0);
+    here.base = 77;
+    wanted.id.birth = ActionId{123};
+    CHECK(RestFields(here, wanted) == 0);
+}
+
 TEST_CASE("Only plain interactions are predicted and the load door never replays", "[objects][world]")
 {
     for (const auto kind : {ObjectKind::Door, ObjectKind::Activator, ObjectKind::Lever})

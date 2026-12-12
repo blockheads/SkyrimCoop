@@ -89,6 +89,8 @@ struct ObjectReport
     PhysicalState state;
     bool snap{};
     std::string graph;
+    ActionId rest{};
+    uint32_t recorded{};
 
     template <class T> void Fields(T& a) noexcept
     {
@@ -113,6 +115,12 @@ struct ObjectReport
             a(state.access);
         if (fields & ObjectGraph)
             a(graph);
+        if (snap)
+        {
+            a(rest);
+            if (rest != ActionId{})
+                a(recorded);
+        }
     }
     bool operator==(const ObjectReport&) const = default;
 };
@@ -133,7 +141,7 @@ struct ObjectUse
     ActorLife player;
     ObjectId id;
     ObjectVerb verb{};
-    ActionId seen{};
+    ActionId seen{}; // Last use for a press, completed rest for a post-wait refresh.
     uint32_t base{};
     bool open{};
     uint8_t level{};

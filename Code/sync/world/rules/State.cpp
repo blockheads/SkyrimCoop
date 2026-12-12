@@ -119,6 +119,15 @@ void MergeObject(ObjectReport& aSaved, const ObjectReport& aChange)
         aSaved.graph = aChange.graph;
 }
 
+uint32_t RestFields(const ObjectFacts& aHere, const ObjectReport& aWanted)
+{
+    // No raw record from the network. Touch only the rows whose values survived placement.
+    if (aWanted.id.birth != ActionId{} || aHere.address.form != aWanted.id.form || !aHere.address.handle ||
+        aHere.state.flags.deleted || aHere.base != aWanted.base || (Different(aHere.state, aWanted.state) & aWanted.fields))
+        return 0;
+    return Applicable(aHere, aWanted.fields & kRestRows);
+}
+
 bool ValidReport(const ObjectReport& aReport)
 {
     const auto fields = aReport.fields;

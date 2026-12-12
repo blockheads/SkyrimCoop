@@ -9,6 +9,8 @@ namespace Coop
 [[nodiscard]] uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields);
 [[nodiscard]] uint32_t Different(const PhysicalState& aHere, const PhysicalState& aWanted);
 void MergeObject(ObjectReport& aSaved, const ObjectReport& aChange);
+inline constexpr auto kRestRows = ObjectMove | ObjectScale | ObjectLocked | ObjectOpen | ObjectHarvest | ObjectOwner;
+[[nodiscard]] uint32_t RestFields(const ObjectFacts& aHere, const ObjectReport& aWanted);
 [[nodiscard]] bool ValidReport(const ObjectReport& aReport);
 [[nodiscard]] ObjectPlan PlanObject(const ObjectFacts& aHere, const ObjectReport& aWanted, uint32_t aFields,
                                     bool aSnap);

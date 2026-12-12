@@ -114,6 +114,15 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
         return;
     if (const auto* state = MessageAs<NotifyObjectState>(aNotice); state && ValidReport(*state))
     {
+        if (state->rest != ActionId{})
+        {
+            if (!state->snap || state->rest != m_completed || !m_attached.erase(state->id))
+                return;
+            if (state->id.birth == ActionId{} && (state->fields & kRestRows))
+                m_verify[state->id] = {{}, state->fields, state->recorded};
+        }
+        else
+            m_verify.erase(state->id);
         if (state->used != ActionId{})
             m_used[state->id] = state->used;
         if (m_input->Hosting())
@@ -186,8 +195,9 @@ void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
     if (!m_port || m_input->Hosting() || !m_session.AcceptingInput())
         return;
     Variables();
+    VerifyRest(aNow);
     if (m_initial)
-        for (const auto form : m_port->Attached(true))
+        for (const auto form : m_port->Attached(ObjectScan::PosesAndAccess))
             m_appeared.insert(form);
     // OpenOrClose can remove the open-state flag when the player's menu closes.
     for (const auto form : m_lids)

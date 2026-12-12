@@ -99,7 +99,9 @@ struct FakeWorld final : WorldPort
     uint32_t next{0xff00f000};
     int opens{}, snaps{}, picks{}, edits{}, damages{}, posesApplied{}, clipAttempts{};
     mutable int inspections{};
-    bool refuse{}, busy{};
+    bool refuse{}, busy{}, deferMove{};
+    int recordWrites{};
+    std::optional<ObjectPose> queuedPose;
     std::map<uint32_t, float> caps;
     std::set<uint32_t> broken;
     // 14158 stops at a capped stage, even with allowDestroyed. The model changes at zero.
@@ -144,7 +146,7 @@ struct FakeWorld final : WorldPort
             static_cast<void>(Pull(here));
         return step;
     }
-    std::vector<uint32_t> Attached(bool) const override
+    std::vector<uint32_t> Attached(ObjectScan) const override
     {
         return attached;
     }
@@ -176,6 +178,13 @@ struct FakeWorld final : WorldPort
         here.state.pose = aObject.state.pose;
         births.push_back(here.address.form);
         return here.address;
+    }
+    void Record(ObjectAddress aObject, uint32_t aFields, uint32_t aRecorded) override
+    {
+        auto& here = At(aObject.form);
+        REQUIRE(here.address == aObject);
+        ++recordWrites;
+        here.recorded = (here.recorded & ~aFields) | (aRecorded & aFields);
     }
     void Apply(ObjectAddress aObject, const ObjectReport& aReport, NativeEdit aEdit) override
     {
@@ -209,7 +218,12 @@ struct FakeWorld final : WorldPort
         if (aEdit.fields & ObjectOwner)
             state.owner = from.owner;
         if (aEdit.fields & ObjectMove)
-            state.pose = from.pose;
+        {
+            if (deferMove)
+                queuedPose = from.pose;
+            else
+                state.pose = from.pose;
+        }
         if (aEdit.fields & ObjectHealth)
         {
             REQUIRE(here.model);

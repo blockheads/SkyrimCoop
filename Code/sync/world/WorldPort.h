@@ -33,7 +33,8 @@ struct WorldPort
     virtual void SpawnNpc(uint32_t aBase, const DropSite& aSite) = 0;
     virtual void SetVariable(uint32_t aForm, float aValue) = 0;
     // The file already carries ordinary saved changes. Guests also check interior access and linked locks.
-    [[nodiscard]] virtual std::vector<uint32_t> Attached(bool aAccess) const = 0;
+    [[nodiscard]] virtual std::vector<uint32_t> Attached(ObjectScan aScan) const = 0;
+    virtual void Record(ObjectAddress aObject, uint32_t aFields, uint32_t aRecorded) = 0;
     [[nodiscard]] virtual bool NeedsInspection(uint32_t aForm, ObjectScan aScan) const = 0;
     [[nodiscard]] virtual std::optional<ObjectFacts> Inspect(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::string Pose(ObjectAddress aObject) const = 0;

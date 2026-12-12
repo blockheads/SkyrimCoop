@@ -63,7 +63,7 @@ void PartyTime::Observe(const LocalTime& aLocal)
     }
 }
 
-void PartyTime::Apply(const RestState& aNotice, uint64_t aNow)
+void PartyTime::Apply(const RestState& aNotice, uint64_t aNow, std::optional<ActionId>& aCompleted)
 {
     if (!AcceptRest(m_rest ? &*m_rest : nullptr, aNotice))
         return;
@@ -73,6 +73,7 @@ void PartyTime::Apply(const RestState& aNotice, uint64_t aNow)
         m_pending = 0;
         m_started = m_ready = false;
         m_remaining = aNotice.remaining;
+        aCompleted = ActionId{};
         m_port->OpenRest(aNotice.sleep);
     }
     if (m_guest)
@@ -94,6 +95,7 @@ void PartyTime::Apply(const RestState& aNotice, uint64_t aNow)
     if (aNotice.phase == RestPhase::Finished)
     {
         m_port->EndRest();
+        aCompleted = aNotice.id;
         m_rest.reset();
     }
 }
@@ -114,10 +116,11 @@ void PartyTime::Watch(ItemWindow aWindow, std::optional<MenuWatch>& aWatch)
     aWatch->closest = std::min(aWatch->closest, target->distance);
 }
 
-void PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
+std::optional<ActionId> PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
 {
     if (!m_port || !m_session.AcceptingInput())
-        return;
+        return {};
+    std::optional<ActionId> completed;
     m_port->Enable(m_guest);
     const auto local = m_port->ReadTime();
     Observe(local);
@@ -135,7 +138,7 @@ void PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
         }
         const auto& report = std::get<RestState>(entry);
         if (report.phase != RestPhase::Refused)
-            Apply(report, aNow);
+            Apply(report, aNow, completed);
         else if (report.choice == m_pending && report.starter == m_session.Local())
             refused = true;
     }
@@ -163,5 +166,6 @@ void PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
     }
     if (m_guest && FadeWeather(local.sky, m_weather))
         m_port->HoldWeather(m_weather);
+    return completed;
 }
 } // namespace Coop

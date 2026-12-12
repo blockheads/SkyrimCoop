@@ -264,7 +264,7 @@ bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole*
     return false;
 }
 
-void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere)
+void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere, bool aAfterRest)
 {
     if (!m_pPort)
         return;
@@ -273,7 +273,10 @@ void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> a
         auto& row = m_watched[target->id];
         row.target = *target;
         row.refresh = true;
-        row.initialRoll = true;
+        if (aAfterRest)
+            row.afterRest = true;
+        else
+            row.initialRoll = true;
     }
     else
         m_watched.erase({SubjectId{aId.form}, {}, aId.birth});
@@ -296,7 +299,8 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
     {
         const auto current = it++;
         auto& row = current->second;
-        if ((row.initialRoll || !row.viewers.empty()) && (row.refresh || aChanged.contains(row.target.form)))
+        const bool publish = row.initialRoll || row.afterRest;
+        if ((publish || !row.viewers.empty()) && (row.refresh || aChanged.contains(row.target.form)))
         {
             auto seen = row.initialRoll ? m_pPort->PrepareHolder(row.target) : m_pPort->Read(row.target);
             row.refresh = !seen;
@@ -311,18 +315,18 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
         }
         // Take All may also close the menu in this batch. A change to a body is still visible.
         const bool showBody = row.changed && row.target.id.life != LifeId{};
-        if (row.initialRoll)
+        if (publish)
             m_out.Publish(MessageFrom<NotifyHolderContents>(row.contents));
         else if (showBody)
             m_out.Broadcast(MessageFrom<NotifyHolderContents>(row.contents), m_host);
         for (auto& [player, menu] : row.viewers)
         {
-            if (!showBody && !row.initialRoll && player != m_host && (row.changed || menu.answer))
+            if (!showBody && !publish && player != m_host && (row.changed || menu.answer))
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
             menu.answer = false;
         }
         row.changed = false;
-        row.initialRoll = false;
+        row.initialRoll = row.afterRest = false;
         if (row.viewers.empty())
             m_watched.erase(current);
     }
