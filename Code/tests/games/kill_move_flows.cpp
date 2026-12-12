@@ -70,6 +70,79 @@ TEST_CASE_METHOD(PairGames, "Two guests compete for one NPC, the other keeps a s
     CHECK(next.instance.actors.attacker.body == third);
 }
 
+TEST_CASE_METHOD(PairGames, "A player cannot be claimed by two kill moves",
+                 "[combat][kill-move][pair-hold][req:party/between-players:R2]")
+{
+    REQUIRE(guest.Pick(Swing(second, first)));
+    REQUIRE(observer.Pick(Swing(third, first)));
+    Frame(7);
+    for (auto* game : {&home, &guest, &observer})
+    {
+        REQUIRE(game->native.calls.size() == 1);
+        CHECK(game->native.calls.front().actors.attacker.body == second);
+        CHECK(game->native.calls.front().actors.victim.body == first);
+        CHECK(game->Input()->Protected(first));
+    }
+    guest.Input()->Ended(guest.Active());
+    Frame(6);
+    CHECK_FALSE(home.Input()->Protected(first));
+}
+
+TEST_CASE_METHOD(PairGames, "A swing passes through fellow riders and they become targets once off the horse",
+                 "[combat][mounts][passengers][friendly-fire][kill-move][req:party/between-players:R2]")
+{
+    REQUIRE(host.Rides().Press(bay));
+    Frame(7);
+    for (auto* passenger : {&guest, &observer})
+    {
+        REQUIRE(passenger->game.Rides().Press(bay));
+        Frame(8);
+    }
+    const auto& links = guest.mounts.links;
+    const auto mount = [&](ActorLife aRider) {
+        const auto it = links.find(aRider.actor);
+        return it == links.end() ? 0u : static_cast<uint32_t>(it->second.horse.actor);
+    };
+    REQUIRE(mount(second) != 0);
+    REQUIRE(mount(first) == mount(second));
+    REQUIRE(mount(third) == mount(second));
+    const auto swing = [&] {
+        // The native sweep keeps the nearest remaining hit. A later actor in the cone still counts.
+        for (const auto target : {first, third, guard})
+        {
+            const auto side = target == guard ? CombatSide::NpcCopy : CombatSide::OtherPlayer;
+            if (!CombatCallbacks::RideTogether(CombatSide::Here, side, mount(second), mount(target)))
+            {
+                guest.combat.input->Landed({second, target, 18});
+                break;
+            }
+        }
+        Frame(7);
+    };
+    swing();
+    REQUIRE(home.combat.hits.size() == 1);
+    CHECK(home.combat.hits.front().victim == guard);
+    CHECK(observer.combat.hits.empty());
+
+    // Even an unfiltered contact which reached the host cannot hurt a fellow rider.
+    guest.combat.input->Landed({second, first, 30});
+    guest.combat.input->Landed({second, third, 30});
+    home.combat.input->Landed({first, second, 30});
+    REQUIRE(guest.Pick(Swing(second, first)));
+    Frame(7);
+    CHECK(home.combat.hits.size() == 1);
+    CHECK(observer.combat.hits.empty());
+    CHECK(guest.combat.hits.empty());
+    CHECK(guest.native.calls.empty());
+    const auto link = guest.mounts.Remove(second.actor);
+    guest.game.Rides().Detached({link});
+    Frame(8);
+    REQUIRE(mount(second) == 0);
+    swing();
+    REQUIRE(home.combat.hits.size() == 2);
+    CHECK(home.combat.hits.back().victim == first);
+}
+
 TEST_CASE_METHOD(PairGames, "The kill move cannot claim a ridden victim or its driver",
                  "[mounts][combat][kill-move][pair-hold][req:features/kill-moves:R2]")
 {

@@ -175,7 +175,7 @@ TEST_CASE_METHOD(PairGames, "A counted or cancelled job is not evidence for a la
 }
 
 TEST_CASE_METHOD(PairGames, "A victim owner's confirmation waits for the starter's blow without a player reward",
-                 "[combat][kill-move][pair-hold][friendly-fire][req:features/kill-moves:R3]")
+                 "[combat][kill-move][pair-hold][friendly-fire][req:features/kill-moves:R3][req:party/between-players:R3]")
 {
     const auto active = Begin(guest, Swing(second, third));
     REQUIRE(observer.native.At(third).controls == 0);
