@@ -1,3 +1,4 @@
+#include <Camera/PlayerCamera.h>
 #include <Diagnostics/LogRing.h>
 #include <Forms/TESRace.h>
 #include <Functions/References.h>
@@ -111,6 +112,12 @@ struct Session
             state = "joining";
             deadline = aNow + kTimeout;
         }
+        if (state == "joining" && Play::ReadDeath().stage == Coop::RecoveryStage::Waiting)
+        {
+            // No save is in flight. Start the transfer deadline when the host chooses one.
+            deadline = aNow + kTimeout;
+            return;
+        }
         if (state == "joining" && !Play::Connecting())
         {
             state = Play::InventoryStatus() ? "ready" : "failed";
@@ -160,6 +167,45 @@ Json SaveRefusals()
             {"unsettled", counts(NotReady)},          {"busy", counts(Busy)},
             {"native_failure", counts(NativeFailed)}, {"record_failure", counts(RecordFailed)},
             {"missing_record", counts(MissingRecord)}, {"cleaning_up", counts(CleaningUp)}};
+}
+
+Json DeathStatus()
+{
+    const auto screen = Play::ReadDeath();
+    const auto* camera = PlayerCamera::Get();
+    const auto* player = PlayerCharacter::Get();
+    Json result{{"ok", true},
+                {"visible", screen.visible},
+                {"watching", static_cast<uint32_t>(screen.watching)},
+                {"seconds", screen.seconds},
+                {"native_dead", player ? Json(player->IsDead()) : nullptr},
+                {"camera_target", camera ? Json(camera->cameraTarget) : nullptr},
+                {"camera_state", camera && camera->state ? Json(static_cast<uint32_t>(camera->state->id)) : nullptr}};
+    if (!screen.visible)
+        result["stage"] = "hidden";
+    else
+    {
+        using enum Coop::RecoveryStage;
+        switch (screen.stage)
+        {
+        case Waiting:
+            result["stage"] = "waiting";
+            break;
+        case Wiped:
+            result["stage"] = "wiped";
+            break;
+        case Fighting:
+            result["stage"] = "fighting";
+            break;
+        case Counting:
+            result["stage"] = "counting";
+            break;
+        case Returning:
+            result["stage"] = "returning";
+            break;
+        }
+    }
+    return result;
 }
 
 Json Status()
@@ -419,6 +465,8 @@ Json Command(const Json& aRequest)
             return Error("expected an unsigned horse subject");
         return MountStatus(subject.get<uint64_t>());
     }
+    if (command == "death_status")
+        return DeathStatus();
     if (command == "pair_status")
         return PairStatus(aRequest);
     if (command == "population")

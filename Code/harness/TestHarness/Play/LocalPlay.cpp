@@ -158,9 +158,12 @@ void BetweenFrames()
     }
 #endif
     s_play->BetweenFrames(Creating());
-    const auto panel = ObserveMenu();
+    auto panel = ObserveMenu();
+    const bool waiting = s_session->Playing() && s_session->Playing()->Life().Waiting() && !s_play->Leaving();
+    if (waiting)
+        panel = {.revision = panel.revision};
     std::vector<Ui::Intent> inputs;
-    for (const auto& command : s_hud.Draw(s_session->InParty() ? s_session->Playing() : nullptr, panel, inputs))
+    for (const auto& command : s_hud.Draw(s_session->InParty() || waiting ? s_session->Playing() : nullptr, panel, inputs))
         if (command.action == ChatAction::Leave)
             Disconnect();
     if (!s_play->Idle() || Creating())
@@ -183,6 +186,12 @@ bool Finish()
 bool Connecting()
 {
     return s_session && (s_session->Connecting() || (s_session->Playing() && !s_session->InParty()));
+}
+
+DeathScreen ReadDeath()
+{
+    auto* game = s_session ? s_session->Playing() : nullptr;
+    return game ? game->Life().Screen() : DeathScreen{};
 }
 
 std::string Problem()

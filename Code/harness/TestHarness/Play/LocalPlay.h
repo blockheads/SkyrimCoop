@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Identity.h>
 #include <core/ActorTypes.h>
+#include <death/DeathTypes.h>
 #include <kill_moves/PairTypes.h>
 #include <map>
 #include <memory>
@@ -30,6 +31,7 @@ void Disconnect();
 [[nodiscard]] bool Finish();
 [[nodiscard]] bool Connecting();
 [[nodiscard]] Conversation ConversationStatus();
+[[nodiscard]] DeathScreen ReadDeath();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
 struct PairProgress
