@@ -95,16 +95,35 @@ const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm)
     return nullptr;
 }
 
+ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
+{
+    if (aCause.personal || aCause.world != aView.world || aCause.line.player == PlayerId{})
+        return aCause;
+    for (const auto& member : aView.party)
+        if (member.player == aCause.line.player)
+        {
+            aCause.line.character = member.body;
+            return aCause;
+        }
+    aCause.line.player = {};
+    aCause.line.character = {};
+    aCause.departed = true;
+    return aCause;
+}
+
 const ScriptMember* Addressed(const ScriptView& aView, const ScriptCause& aCause)
 {
     if (aCause.world != aView.world)
         return nullptr;
-    if (aCause.line.player == PlayerId{})
-        return ScriptPlayer(aView, kLocalPlayer);
-    for (const auto& row : aView.party)
-        if (row.player == aCause.line.player && row.body == aCause.line.character)
-            return &row;
-    return nullptr;
+    const ScriptMember* fallback{};
+    for (const auto& member : aView.party)
+    {
+        if (member.player == aCause.line.player)
+            return !aCause.personal || member.body == aCause.line.character ? &member : nullptr;
+        if (member.alive && (!fallback || member.player == aView.host))
+            fallback = &member;
+    }
+    return aCause.personal ? nullptr : fallback;
 }
 
 UpdateEvent UpdateFor(std::string_view aName)
@@ -182,19 +201,23 @@ std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause
 
 NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall)
 {
+    aCause = CurrentDeed(aView, aCause);
     NativePlan plan{Task(aCall), aCause};
     if (plan.task == NativeTask::Story)
         plan.cause.personal = false;
-    plan.remote = aCause.line.player != PlayerId{} && aCause.line.player != aView.local;
+    const auto* actor = Addressed(aView, aCause);
+    plan.remote = !actor || actor->player != aView.local;
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
-    plan.suppress = aView.local != aView.host && !aCause.personal && !Named(aCall.type, "Utility");
+    plan.suppress = (aView.local != aView.host && !aCause.personal && !Named(aCall.type, "Utility")) ||
+                    (aCause.personal && !actor);
     plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
                                 plan.task == NativeTask::Training);
     // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.
     if (plan.remote && plan.task == NativeTask::Gift)
         plan.answer = 0;
-    const auto* actor = Addressed(aView, aCause);
-    if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))
+    if (aCall.self != kLocalPlayer && (!actor || ScriptPlayer(aView, aCall.self) != actor))
+        return plan;
+    if (!actor)
         return plan;
     const bool remote = actor->player != aView.local;
     if (plan.task == NativeTask::Speech && remote && actor->level)
@@ -207,10 +230,12 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         aCall.form = static_cast<uint32_t>(kGold);
     // A transfer to a named container is an item move. Do not turn it into a price.
     const ItemId item{aCall.form};
-    const bool price = (item == kGold || aCall.watch.quest) && !aCause.personal;
+    const bool price = !aCause.personal && (item == kGold || (aCall.watch.quest && PartyCost(item, aCall.watch)));
     if (plan.task == NativeTask::Count && (price || remote))
         plan.answer = ScriptQuantity(aView, aCause, item, aCall.watch);
-    if (plan.task == NativeTask::Remove && !aCall.transfer && aCall.form && (price || remote))
+    if (plan.task == NativeTask::Remove && aCause.departed && (!price || aCall.transfer))
+        plan.suppress = true;
+    else if (plan.task == NativeTask::Remove && !aCall.transfer && aCall.form && (price || remote))
         plan.debit = true;
     return plan;
 }

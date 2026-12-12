@@ -1,4 +1,5 @@
 #include <party/rules/Ownership.h>
+#include <party/rules/Payment.h>
 #include <scripts/rules/Orders.h>
 
 namespace Coop
@@ -14,6 +15,12 @@ QuantityContext ScriptPayment::For(Operation aOperation) const&
     return {aOperation, {}, match.quest, match.alias, match.alias != SubjectId{}, m_filters};
 }
 
+bool PartyCost(ItemId aItem, WatchedItem aWatch)
+{
+    const ScriptPayment payment(aItem, aWatch);
+    return QuantitySource(payment.For(Operation::WorldScript), aItem) == Source::Party;
+}
+
 bool IsScriptMenu(ScriptOp aOperation)
 {
     return aOperation == ScriptOp::Barter || aOperation == ScriptOp::Inventory || aOperation == ScriptOp::Training;
@@ -22,7 +29,13 @@ bool IsScriptMenu(ScriptOp aOperation)
 ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptAction& aRequest, const ActorFacts& aPlayer,
                               const ActorFacts& aTarget)
 {
-    if (aSender != aHost || !aPlayer.player || aPlayer.body != aRequest.character || aPlayer.owner != aRequest.player)
+    if (aSender != aHost)
+        return {};
+    // A party price is owed even if the doer returned or left after the native ran.
+    if (aRequest.operation == ScriptOp::Price && aRequest.count && aRequest.item != ItemId{} &&
+        aRequest.item < ItemId{0xff000000} && PartyCost(aRequest.item, aRequest.watch))
+        return {Operation::WorldScript};
+    if (!aPlayer.player || aPlayer.owner != aRequest.player)
         return {};
     if (IsScriptMenu(aRequest.operation))
     {
@@ -31,7 +44,8 @@ ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptActi
             return {};
         return {{}, ScriptMenu{aRequest.operation, aPlayer.body, aTarget.body}};
     }
-    if (!aRequest.count || aRequest.item == ItemId{} || aRequest.item >= ItemId{0xff000000})
+    if (aPlayer.body != aRequest.character || !aRequest.count || aRequest.item == ItemId{} ||
+        aRequest.item >= ItemId{0xff000000})
         return {};
     switch (aRequest.operation)
     {

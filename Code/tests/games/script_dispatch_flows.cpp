@@ -224,7 +224,7 @@ TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its 
     CHECK(away.menus.size() == 1);
 }
 
-TEST_CASE_METHOD(ScriptGames, "A foreign action packet or departed picker cannot redirect a price to the host",
+TEST_CASE_METHOD(ScriptGames, "A foreign order is refused and a departing picker leaves only the party's price",
                  "[scripts][req:party/who-the-player-is:R2]")
 {
     Wire::Buffer bytes;
@@ -235,11 +235,38 @@ TEST_CASE_METHOD(ScriptGames, "A foreign action packet or departed picker cannot
     Frames();
     CHECK(awayBag.bag[goldStack] == 5);
     const auto cause = Pick();
-    vm->Removed(cause, kGold, 100);
+    vm->Removed({world, cause.line, -1, true}, kGold, 100);
+    vm->Removed(cause, kGold, 2);
     host.Leave(ben);
     Frames();
-    CHECK(homeBag.bag[goldStack] == 1);
-    CHECK(thirdBag.bag[goldStack] == 5);
+    CHECK(homeBag.bag[goldStack] == 0);
+    CHECK(thirdBag.bag[goldStack] == 4);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A timer and a party cost follow the returning doer, an old personal debit cannot",
+                 "[scripts][req:party/who-the-player-is:R2][req:party/party-payment:R4]")
+{
+    const ScriptCause picked{world, {{}, speaker, ben, second}};
+    vm->Registered(lever, "RegisterForSingleUpdate", picked);
+    vm->Queue(6, DelayedScript{11, picked, true});
+    host.SetPlayer(ben, {second, false});
+    Frames();
+    const ActorLife returned{second.actor, LifeId{412}};
+    host.SetPlayer(ben, {returned});
+    Frames();
+    const auto event = vm->Event({lever, "OnUpdate"}, {});
+    REQUIRE(event);
+    vm->Query(10, event, lever, {});
+    vm->Start(10, 20);
+    CHECK(vm->Native(20, {"Game", "GetPlayer"}, lever).cause.line.character == returned);
+    const auto job = vm->Run(6, 11);
+    REQUIRE(job);
+    vm->Removed(job->cause, kGold, 3);
+    vm->Removed({world, picked.line, -1, true}, kGold, 99);
+    Frames();
+    CHECK(homeBag.bag[goldStack] == 0);
+    CHECK(awayBag.bag[goldStack] == 4);
+    CHECK(thirdBag.bag[goldStack] == 4);
 }
 
 TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collection quest and only one seller",

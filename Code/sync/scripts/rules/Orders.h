@@ -29,5 +29,6 @@ struct ScriptOrder
 
 [[nodiscard]] ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptAction& aRequest,
                                             const ActorFacts& aPlayer, const ActorFacts& aTarget);
+[[nodiscard]] bool PartyCost(ItemId aItem, WatchedItem aWatch);
 [[nodiscard]] bool IsScriptMenu(ScriptOp aOperation);
 } // namespace Coop

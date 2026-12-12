@@ -52,7 +52,8 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
 
     // Avoid rebuilding every player's perks and the NPC map on unchanged frames.
     const auto same = [&](const ScriptProfile& profile, const ScriptMember& member) {
-        if (profile.player != member.player || profile.body != member.body || Binding(aView, profile) != member.copy ||
+        if (profile.player != member.player || profile.body != member.body || profile.alive != member.alive ||
+            Binding(aView, profile) != member.copy ||
             (member.copy && m_port && !member.handle))
             return false;
         const auto* sheet = profile.sheet;
@@ -88,6 +89,7 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
     for (const auto& profile : aProfiles)
     {
         ScriptMember member{profile.player, profile.body, Binding(aView, profile)};
+        member.alive = profile.alive;
         if (member.copy)
         {
             const auto previous = std::ranges::find(old->party, member.player, &ScriptMember::player);

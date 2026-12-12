@@ -15,7 +15,7 @@ struct ScriptCause
     WorldId world{};
     LineCause line;
     int32_t stage{-1};
-    bool personal{}, timer{};
+    bool personal{}, timer{}, departed{};
 };
 
 struct ScriptMember
@@ -27,6 +27,7 @@ struct ScriptMember
     float speech{};
     std::map<uint32_t, uint8_t> perks;
     uint32_t handle{};
+    bool alive{true};
     bool operator==(const ScriptMember&) const = default;
 };
 

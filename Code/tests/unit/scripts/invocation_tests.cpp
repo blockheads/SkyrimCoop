@@ -55,8 +55,40 @@ TEST_CASE("The guest copy pulling the lever is PlayerRef only inside its invocat
     CHECK_FALSE(vm.SamePlayer(11, copy, 0x14));
     auto next = Party();
     next.party.back().body.life = LifeId{3};
+    next.party.back().copy = ActorKey{world, next.party.back().body, copy + 1};
     vm.Publish(next);
     CHECK_FALSE(vm.SamePlayer(31, copy, 0x14));
+    CHECK(vm.SamePlayer(31, copy + 1, 0x14));
+    CHECK(vm.Native(31, {"Game", "GetPlayer"}, lever).cause.line.character == next.party.back().body);
+}
+
+TEST_CASE("A missing doer releases the world task without handing over a personal cost",
+          "[scripts][req:party/who-the-player-is:R2][req:party/which-player:R3]")
+{
+    auto view = Party();
+    const ScriptCause picked{world, {{}, npc, guest, second}};
+    const ScriptCause personal{world, picked.line, -1, true};
+    ScriptCallbacks vm(view);
+    vm.Query(1, picked, lever, {});
+    vm.Start(1, 10);
+    view.party.pop_back();
+    vm.Publish(view);
+    const auto read = vm.Native(10, {"Game", "GetPlayer"}, lever);
+    CHECK_FALSE(read.remote);
+    CHECK_FALSE(read.suppress);
+    CHECK(read.cause.line.player == PlayerId{});
+    CHECK(Addressed(view, read.cause)->player == host);
+    CHECK_FALSE(Addressed(view, personal));
+    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 26}).suppress);
+    CHECK(vm.Native(10, {"ObjectReference", "RemoveItem", 0x14, 15}).debit);
+    vm.Removed(personal, kGold, 4);
+    vm.Removed(picked, ItemId{26}, 4);
+    CHECK(vm.Drain().empty());
+    vm.Removed(picked, kGold, 4);
+    REQUIRE(vm.Drain().size() == 1);
+    view.party.front().alive = false;
+    CHECK_FALSE(Addressed(view, picked));
+    CHECK_FALSE(Addressed(view, ScriptCause{WorldId{8}}));
 }
 
 TEST_CASE("Timers replace the registration of that clock and delayed casts outlive their stack",
@@ -178,6 +210,17 @@ TEST_CASE("Only the host VM orders a script action for a matching life",
     CHECK(DecideScriptOrder(host, host, request, player, target).menu == ScriptMenu{ScriptOp::Training, second, npc});
     request.target.life = LifeId{3};
     CHECK_FALSE(DecideScriptOrder(host, host, request, player, target).menu);
+    const ActorFacts back{{second.actor, LifeId{9}}, guest, true, true};
+    request = {ScriptOp::Price, guest, second, {}, kGold, 5};
+    CHECK(DecideScriptOrder(host, host, request, back, {}).charge == Operation::WorldScript);
+    CHECK(DecideScriptOrder(host, host, request, {}, {}).charge == Operation::WorldScript);
+    request.item = ItemId{26};
+    CHECK_FALSE(DecideScriptOrder(host, host, request, back, {}).charge);
+    request.watch = {501, 0};
+    CHECK(DecideScriptOrder(host, host, request, {}, {}).charge == Operation::WorldScript);
+    request.operation = ScriptOp::Personal;
+    CHECK_FALSE(DecideScriptOrder(host, host, request, back, {}).charge);
+    CHECK_FALSE(DecideScriptOrder(host, host, request, {}, {}).charge);
 }
 
 TEST_CASE("Only a matched filter on the calling quest groups a player's goods", "[scripts][req:party/party-payment:R5]")

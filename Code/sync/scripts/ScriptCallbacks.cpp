@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Invocation.h>
+#include <scripts/rules/Orders.h>
 #include <utility>
 
 namespace Coop
@@ -146,11 +147,18 @@ void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t 
 {
     const auto view = View();
     const auto* actor = Addressed(*view, aCause);
-    if (view->local != view->host || !actor || !aCount || aItem == ItemId{})
+    if (view->local != view->host || view->world != aCause.world || !aCount || aItem == ItemId{})
         return;
     const auto op = aCause.personal ? ScriptOp::Personal : ScriptOp::Price;
+    const bool party = op == ScriptOp::Price && PartyCost(aItem, aWatch);
+    const bool stale = aCause.line.player != PlayerId{} &&
+                       (!actor || actor->player != aCause.line.player || actor->body != aCause.line.character);
+    if (!party && (!actor || aCause.departed || stale))
+        return;
+    const auto player = party ? aCause.line.player : actor->player;
+    const auto body = party ? aCause.line.character : actor->body;
     std::lock_guard lock(m_lock);
-    m_pending.push_back({op, actor->player, actor->body, {}, aItem, aCount, aWatch});
+    m_pending.push_back({op, player, body, {}, aItem, aCount, aWatch});
 }
 
 void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget)
