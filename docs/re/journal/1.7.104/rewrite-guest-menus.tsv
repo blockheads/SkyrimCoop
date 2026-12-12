@@ -1,0 +1,22 @@
+time	op	id	rva	item
+2026-12-12T11:47:32Z	read	35743	0x6236e0	{"name": "BGSSaveLoadManager::sub_35743"}
+2026-12-12T11:47:32Z	read	52917	0x990f50	{"name": "sub_140990F50"}
+2026-12-12T11:47:32Z	read	52894	0x98fcc0	{"name": "UISaveLoadManager::sub_52894"}
+2026-12-12T11:47:41Z	read	35746	0x623930	{"name": "BGSSaveLoadManager::sub_35746"}
+2026-12-12T11:47:41Z	read	35760	0x624b40	{"name": "BGSSaveLoadManager::PopulateSaveList"}
+2026-12-12T11:47:41Z	read	52898	0x990270	{"name": "sub_140990270"}
+2026-12-12T11:47:41Z	read	35772	0x625b90	{"name": "Thread::ProcessEvents_Internal"}
+2026-12-12T11:47:41Z	read	52892	0x98f910	{"name": "UISaveLoadManager::sub_52892"}
+2026-12-12T11:47:56Z	read	52893	0x98fb90	{"name": "UISaveLoadManager::sub_52893"}
+2026-12-12T11:47:56Z	read	52890	0x98f600	{"name": "UISaveLoadManager::sub_52890"}
+2026-12-12T11:47:56Z	read	35747	0x6239f0	{"name": "BGSSaveLoadManager::sub_35747"}
+2026-12-12T11:47:56Z	read	35764	0x624d50	{"name": "BGSSaveLoadManager::sub_35764"}
+2026-12-12T11:47:56Z	read	35794	0x62a300	{"name": "BGSSaveLoadManager__Thread_RunRequest"}
+2026-12-12T11:48:10Z	read		0x62f290	{"name": "sub_14062F290"}
+2026-12-12T11:49:24Z	read	52882	0x98f170	{"name": "sub_14098F170"}
+2026-12-12T11:50:09Z	read	35786	0x6297f0	{"name": "BGSSaveLoadManager::sub_35786"}
+2026-12-12T11:50:09Z	read	52117	0x9590f0	{"name": "sub_1409590F0"}
+2026-12-12T11:51:38Z	read	52880	0x98efd0	{"name": "UISaveLoadManager::Handle"}
+2026-12-12T11:51:45Z	read	52881	0x98f110	{"name": "BSTEventSink_BGSSaveLoadManagerEvent_::Handle_0"}
+2026-12-12T11:52:00Z	read		0x116ec00	{"name": "sub_14116EC00"}
+2026-12-12T11:54:33Z	read	52928	0x991670	{"name": "sub_140991670"}

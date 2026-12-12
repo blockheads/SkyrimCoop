@@ -17,8 +17,10 @@ struct BGSSaveLoadManager;
 struct EffectItem;
 struct EnchantmentItem;
 struct GameplaySaveEntry;
+struct GFxMovie;
 struct TESForm;
 struct TESObjectREFR;
+struct UISaveLoadManager;
 
 ENGINE_SIGNATURE(15328, void(BGSDynamicPersistenceManager*, void* apList, TESForm*, GameArray<uint32_t>*)); // BGSDynamicPersistenceManager::PromoteList
 ENGINE_SIGNATURE(15330, bool(BGSDynamicPersistenceManager*, TESObjectREFR*, TESForm*)); // BGSDynamicPersistenceManager::PromoteReference
@@ -32,7 +34,6 @@ ENGINE_SIGNATURE(35727, bool(BGSSaveLoadManager* apManager, int32_t aDevice, uin
 ENGINE_SIGNATURE(35728, bool(BGSSaveLoadManager*, const char*, int32_t, uint32_t, bool)); // BGSSaveLoadManager::Load_Impl
 ENGINE_SIGNATURE(35734, bool(BGSSaveLoadManager*)); // BGSSaveLoadManager::CanSaveGame, includes UI eligibility
 ENGINE_SIGNATURE(35740, uint8_t(void*)); // BGSSaveLoadManager::GetCurrentChangeFormVersion
-ENGINE_SIGNATURE(35743, uint64_t(BGSSaveLoadManager*, const uint32_t*)); // BGSSaveLoadManager__BuildSaveList
 ENGINE_SIGNATURE(35746, void(BGSSaveLoadManager*, GameArray<GameplaySaveEntry*>*)); // BGSSaveLoadManager::sub_35746
 ENGINE_SIGNATURE(35751, void(BGSSaveLoadManager*, const uint32_t*)); // BGSSaveLoadManager__SetCurrentCharacter
 ENGINE_SIGNATURE(35757, void(BGSSaveLoadManager*)); // BGSSaveLoadManager::GenerateCharacterID
@@ -55,5 +56,7 @@ ENGINE_SIGNATURE(36166, EnchantmentItem*(BGSCreatedObjectManager*, GameArray<Eff
 ENGINE_SIGNATURE(36167, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPotion
 ENGINE_SIGNATURE(36168, void(BGSCreatedObjectManager*, AlchemyItem**, GameArray<EffectItem>*)); // BGSCreatedObjectManager::AddPoison
 ENGINE_SIGNATURE(442580, bool(BGSSaveLoadManager*, BGSSaveLoadFile**, int32_t, uint8_t, uint8_t, uint32_t)); // LoadGame_HookTarget_Enter, outside SKSE's call
+ENGINE_SIGNATURE(52893, void(UISaveLoadManager*, GFxMovie**)); // Prepare the Journal's row objects
+ENGINE_SIGNATURE(52928, void(GFxMovie**, bool aFirst, uint32_t aFilled, uint32_t aTotal)); // onSaveLoadBatchComplete
 ENGINE_SIGNATURE(109278, void*()); // BSWin32SaveDataSystemUtility::GetSingleton
 ENGINE_SIGNATURE(109357, int(void*, const char*, char*, bool, bool)); // BSWin32SaveDataSystemUtility::PrepareFileSavePath
