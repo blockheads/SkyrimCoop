@@ -276,6 +276,23 @@ TEST_CASE_METHOD(JournalGames, "Clearing a waiting role wins over a late copy be
     CHECK(away.notices.size() == 1);
 }
 
+TEST_CASE_METHOD(JournalGames, "A guest arriving before the host copy has a process is judged once after readiness",
+                 "[world][quests][story]")
+{
+    hosts.hasProcess = false;
+    guest.JournalInput()->deeds.Post({second, enters});
+    Frame(12);
+    REQUIRE(hosts.actors.contains(second.actor));
+    REQUIRE_FALSE(host.Actors().Status()->actors.at(second.actor).ready);
+    CHECK(home.raised.empty());
+    auto& player = hosts.actors.at(second.actor);
+    player.process = true;
+    host.Actors().Changed(player.key);
+    Frame(16);
+    REQUIRE(home.raised.size() == 1);
+    CHECK(home.raised.front().second == player.key);
+}
+
 TEST_CASE_METHOD(JournalGames, "A guest's own arrival reaches one host story tree with the correct character",
                  "[world][story][arrivals][req:party/who-the-player-is:R1][req:features/world:E5]")
 {

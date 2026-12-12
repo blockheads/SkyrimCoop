@@ -27,7 +27,8 @@ void HostQuests::Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, 
         m_deeds.push_back({aSender, aDeed, aNow});
 }
 
-void HostQuests::Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, uint64_t aNow)
+void HostQuests::Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, const CopyView& aActors,
+                       uint64_t aNow)
 {
     // A fresh seat can report arrival before its first copy has finished building.
     std::erase_if(m_deeds, [&](const Pending& pending) {
@@ -35,7 +36,8 @@ void HostQuests::Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& a
         const auto who = std::ranges::find(aView.party, pending.sender, &ScriptMember::player);
         if (who == aView.party.end() || who->body != deed.player || !who->alive)
             return true;
-        if (!who->copy || !who->handle)
+        const auto* actor = Find(aActors.actors, deed.player.actor);
+        if (!who->copy || !who->handle || !actor || !actor->ready || actor->binding != who->copy)
             return aNow - pending.since >= 5000;
         if (const auto schema = aPort.Schema(deed.type); schema && FitsStory(*schema, deed))
             if (const auto id = aPort.Raise(deed, *who->copy))
@@ -99,10 +101,10 @@ void HostQuests::SendSnapshots(QuestPort& aPort, const QuestInput& aInput)
 }
 
 void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
-                               const QuestObjectId& aObjects, uint64_t aNow)
+                               const CopyView& aActors, const QuestObjectId& aObjects, uint64_t aNow)
 {
     aInput.LocalHandle(aPort.PlayerHandle());
-    Raise(aPort, aInput, aView, aNow);
+    Raise(aPort, aInput, aView, aActors, aNow);
     auto changes = aInput.Drain();
     if (m_initial)
         for (const auto form : aPort.Quests())

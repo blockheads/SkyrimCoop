@@ -1,4 +1,5 @@
 #pragma once
+#include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <functional>
@@ -16,7 +17,7 @@ class HostQuests
     void WriteSnapshot(PlayerId aPlayer);
     void Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed, uint64_t aNow);
     void BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
-                       const QuestObjectId& aObjects, uint64_t aNow);
+                       const CopyView& aActors, const QuestObjectId& aObjects, uint64_t aNow);
 
   private:
     struct Pending
@@ -25,7 +26,7 @@ class HostQuests
         StoryDeed deed;
         uint64_t since{};
     };
-    void Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, uint64_t aNow);
+    void Raise(QuestPort& aPort, QuestInput& aInput, const ScriptView& aView, const CopyView& aActors, uint64_t aNow);
     void Track(uint32_t aQuest, const std::set<uint32_t>& aReferences);
     void SendSnapshots(QuestPort& aPort, const QuestInput& aInput);
 
