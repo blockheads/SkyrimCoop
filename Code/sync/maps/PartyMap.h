@@ -1,0 +1,41 @@
+#pragma once
+#include <core/GameLoop.h>
+#include <core/Session.h>
+#include <maps/MapPort.h>
+#include <movement/MovementPort.h>
+#include <set>
+#include <tools/PartyTypes.h>
+#include <vector>
+
+namespace Coop
+{
+class PartyMap
+{
+  public:
+    PartyMap(Session& aSession, PlayerId aHost, MapPort* apPort, MovementPort* apMovement)
+        : m_session(aSession), m_host(aHost), m_port(apPort), m_movement(apMovement)
+    {
+    }
+    void Pick(std::optional<MapPoint> aPin);
+    void Changed(MarkerEvent aEvent);
+    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void BetweenFrames(GameLoop, ActorLife aLocal, const PartyProfiles& aMembers);
+    void Track(GameLoop, PlayerId aPlayer, const PartyProfile& aMember, const MotionState* apMotion);
+    void Present(GameLoop);
+    void Shutdown(GameLoop);
+
+  private:
+    [[nodiscard]] std::optional<Destination> Locate(const Location& aPlace, const Destination* apLast) const;
+    Session& m_session;
+    PlayerId m_host;
+    MapPort* m_port;
+    MovementPort* m_movement;
+    std::optional<MapChange> m_pick;
+    std::set<uint32_t> m_read;
+    std::vector<MapChange> m_received;
+    std::optional<Destination> m_here;
+    PartyMarkers m_markers;
+    bool m_dirty{};
+    bool m_moved{};
+};
+} // namespace Coop
