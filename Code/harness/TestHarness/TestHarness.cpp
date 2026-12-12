@@ -632,7 +632,7 @@ Json Command(const Json& aRequest)
 
 CommandServer::Reply Dispatch(const std::string& aLine)
 {
-    return {DumpReply([&] { return Command(Json::parse(aLine, nullptr, false)); }), {}};
+    return {DumpCommandReply(aLine, Command), {}};
 }
 } // namespace
 
