@@ -1,6 +1,6 @@
 #pragma once
 #include <Values/WorldObject.h>
-#include <core/ObjectAddress.h>
+#include <core/ReferenceTypes.h>
 #include <optional>
 #include <variant>
 #include <world/VariableTypes.h>

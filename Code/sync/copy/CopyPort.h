@@ -1,6 +1,6 @@
 #pragma once
 #include <copy/CopyTypes.h>
-#include <core/ObjectAddress.h>
+#include <core/ReferenceTypes.h>
 #include <set>
 #include <span>
 #include <string_view>
