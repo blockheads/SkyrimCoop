@@ -65,7 +65,9 @@ TEST_CASE_METHOD(PairGames, "A guest pair overtakes an earlier swing still loadi
 {
     const auto key = guest.playback.local.at(second.actor);
     home.playback.deferGraph = true;
-    guest.playback.Emit(key, Loop(key.graph, now - 100));
+    auto point = Loop(key.graph, now - 100);
+    point.next.stream.body = second;
+    guest.playback.Emit(key, point);
     Frame(5);
     REQUIRE_FALSE(home.playback.scheduled.expired());
     REQUIRE(guest.Pick(Swing()));

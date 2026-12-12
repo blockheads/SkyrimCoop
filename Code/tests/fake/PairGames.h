@@ -65,7 +65,8 @@ struct PairGame
     {
         REQUIRE(native.swings.size() == 1);
         const auto key = playback.local.at(body.actor);
-        const auto point = Loop(key.graph, aTick - 100);
+        auto point = Loop(key.graph, aTick - 100);
+        point.next.stream.body = body;
         playback.Emit(key, point);
         playback.Emit(key, {point.next, {Event(71), StepAt(aTick)}});
     }
