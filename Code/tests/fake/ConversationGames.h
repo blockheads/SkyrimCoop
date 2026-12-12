@@ -2,6 +2,9 @@
 #include <dialogue/DialoguePort.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeFollowers.h>
+#include <fake/FakePlayback.h>
+#include <fake/FakeQuests.h>
+#include <fake/FakeTracking.h>
 #include <functional>
 
 namespace Coop::Tests
@@ -40,8 +43,9 @@ struct FakeConversation final : DialoguePort
         if (!holding && aRow < drawn.size())
             screen.highlight = aRow;
     }
-    std::function<void(const LineCause&)> onSay;
+    std::function<void(const LineCause&)> onStart, onSay;
     PlayerId looking{};
+    HeadObservation* head{};
     int closes{}, refills{}, skips{}, ends{}, ready{};
     bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true};
 
@@ -61,12 +65,16 @@ struct FakeConversation final : DialoguePort
     void Face(const LineCause& aCause) override
     {
         looking = aCause.player;
+        if (head)
+            head->slots[4] = Gaze{aCause.character};
     }
     bool Start(const LineCause& aCause, bool) override
     {
         if (fighting)
             return false;
         starts.push_back(aCause);
+        if (onStart)
+            onStart(aCause);
         // 37200 can succeed while 35282 has already cleared the manager.
         reading.active = !nothing;
         return true;
@@ -93,6 +101,8 @@ struct FakeConversation final : DialoguePort
     {
         ++ends;
         looking = {};
+        if (head)
+            head->slots[4].reset();
         reading.active = false;
     }
     DialogueScreen Screen() override
@@ -163,12 +173,20 @@ struct TalkGame
     FakeInventory bag;
     FakeFollowers followers;
     FakeCopies copies;
+    FakeQuests quests;
+    FakeTracking tracking;
+    FakePlayback movement{copies};
     FakeConversation menu;
     Game game;
     TalkGame(PlayerId aPlayer, ActorLife aBody)
-        : id(aPlayer), player(aBody),
-          game(world, id, ana, player,
-               {.inventory = bag, .copies = &copies, .dialogue = &menu, .followers = &followers})
+        : id(aPlayer), player(aBody), game(world, id, ana, player,
+                                           {.inventory = bag,
+                                            .copies = &copies,
+                                            .movement = &movement,
+                                            .dialogue = &menu,
+                                            .followers = &followers,
+                                            .tracking = &tracking,
+                                            .quests = &quests})
     {
     }
     const Conversation& Current()
@@ -200,6 +218,7 @@ struct ConversationGames
 {
     TalkGame home{ana, first}, guest{ben, second}, witness{cy, third};
     Game& host = home.game;
+    uint64_t now{1000};
 
     ConversationGames()
     {
@@ -226,14 +245,15 @@ struct ConversationGames
             for (auto* side : {&guest, &witness})
                 for (auto& packet : side->game.Outgoing())
                     host.Bind(side->id).Receive(std::move(packet.bytes));
-            host.Update();
+            now += 50;
+            host.UpdateAt(now);
             for (auto& packet : host.Outgoing())
             {
                 const auto& target = packet.destination == ben ? guest : witness;
                 target.game.Bind(ana).Receive(std::move(packet.bytes));
             }
-            guest.game.Update();
-            witness.game.Update();
+            guest.game.UpdateAt(now);
+            witness.game.UpdateAt(now);
             for (auto* side : {&home, &guest, &witness})
                 side->game.BetweenFrames();
         }

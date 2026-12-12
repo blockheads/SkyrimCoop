@@ -25,12 +25,15 @@ struct PlaybackGames
     FakeInventory homeBag, awayBag;
     FakeCopies homeActors, awayActors;
     FakePlayback home{homeActors}, away{awayActors};
-    Game host{
-        world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home}};
-    Game guest{
-        world, ben, ana, second, {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away}};
+    Game host, guest;
     uint64_t now{1000};
-    PlaybackGames()
+    PlaybackGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr)
+        : host(
+              world, ana, ana, first,
+              {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .dialogue = apHome}),
+          guest(
+              world, ben, ana, second,
+              {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .dialogue = apAway})
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));

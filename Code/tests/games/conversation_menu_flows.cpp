@@ -1,4 +1,8 @@
+#include <death/rules/Equipment.h>
+#include <dialogue/rules/Intercept.h>
 #include <fake/ConversationGames.h>
+#include <fake/FakeScripts.h>
+#include <fake/RewardGames.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -176,4 +180,188 @@ TEST_CASE_METHOD(ConversationGames, "Everyone sees the guest's words once and a 
     Frame();
     CHECK_FALSE(guest.menu.screen.open);
     CHECK_FALSE(witness.menu.screen.open);
+}
+
+TEST_CASE("Only the chosen line drives the guard's gesture and idle stop on its copy",
+          "[dialogue][animation][req:features/dialogue:R5][req:features/animation:R3]")
+{
+    FakeConversation talk, mirror;
+    PlaybackGames games(&talk, &mirror);
+    games.Start();
+    auto point = Loop();
+    point.state = "MotionDrivenDialogue";
+    games.Point(point);
+    auto cursor = point.next;
+    talk.onSay = [&](const LineCause& line) {
+        // The engine's action query made no graph call. Only the performed event enters the recorder.
+        const auto gesture = line.topic == 10 ? Event(66) : Event(67);
+        games.home.Emit(source, {cursor, {gesture, StepAt(925 + 10 * cursor.update)}});
+        cursor.operation += 2;
+        ++cursor.update;
+    };
+    games.guest.Conversations().Vote({DialogueAction::Talk, second, guard});
+    games.Frames(6);
+    REQUIRE(mirror.screen.open);
+    CHECK(games.away.events.empty());
+    const auto pick = [&] {
+        games.guest.Conversations().Vote(MakeVote(games.guest.Conversations().Current(), second, DialogueAction::Pick));
+        games.now += 200;
+        games.Frames(7);
+    };
+    pick();
+    REQUIRE(games.away.events.size() == 1);
+    CHECK(games.away.events.front().first == 66);
+    talk.reading.lines = {{ben, {12, 14, 12, "Goodbye"}}};
+    games.Frames(6);
+    pick();
+    REQUIRE(games.away.events.size() == 2);
+    CHECK(games.away.events.back().first == 67);
+    REQUIRE(talk.picks.size() == 2);
+    CHECK(talk.picks.front().player == ben);
+    CHECK(talk.picks.back().info == 14);
+    CHECK(mirror.picks.empty());
+    talk.reading.active = false;
+    games.Frames(6);
+    CHECK_FALSE(mirror.screen.open);
+}
+
+TEST_CASE("A spoken barter fragment opens on its picker and advances only that character's Speech",
+          "[dialogue][barter][rewards][req:party/each-players-own:R8][req:features/dialogue:R3]")
+{
+    FakeConversation talk, mirror;
+    FakeScripts local;
+    RewardGames games(&talk, &mirror, &local);
+    RewardPlayer observer{cy, third, CharacterId{805}, 303};
+    games.Start();
+    games.Join(games.away);
+    games.Join(observer);
+    constexpr uint32_t merchant = 0x13486;
+    constexpr ActorLife speaker{SubjectId{merchant}, LifeId{1}};
+    games.home.copies.population = std::vector<NpcObservation>{{merchant, 22, Dressed({})}};
+    games.Frame(14);
+    REQUIRE(games.away.copies.actors.contains(speaker.actor));
+    const bool remote = GENERATE(false, true);
+    auto& picker = remote ? games.away : games.home;
+    const auto actor = remote ? second : first;
+    picker.game.Conversations().Vote({DialogueAction::Talk, actor, speaker});
+    games.Frame(8);
+    picker.game.Conversations().Vote(MakeVote(picker.game.Conversations().Current(), actor, DialogueAction::Pick));
+    games.Frame(8);
+    REQUIRE(talk.picks.size() == 1);
+    const auto line = talk.picks.front();
+    CHECK(line.player == picker.seat);
+    CHECK(line.character == actor);
+    const auto vm = games.host.ScriptInput();
+    const ScriptInvocation fragment{vm->View(), {world, line}};
+    const auto plan = fragment.Plan({{"Actor", "ShowBarterMenu"}, merchant});
+    REQUIRE(plan.open == remote);
+    if (plan.open)
+        vm->Open(plan.cause, plan.task, merchant);
+    else
+        CHECK_FALSE(plan.suppress); // The host runs its original native.
+    games.Frame(10);
+    if (remote)
+    {
+        REQUIRE(local.menus == std::vector<ScriptMenu>{{ScriptOp::Barter, second, speaker}});
+        CHECK(local.targets.front() == games.away.copies.actors.at(speaker.actor).key);
+    }
+    else
+        CHECK(local.menus.empty());
+
+    // FavorDialogueScript.Persuade is personal even though the host runs the fragment.
+    const StoryReward practice{.kind = Award::AdvanceSkill, .amount = remote ? 12.f : 10.f, .name = "Speechcraft"};
+    const auto grant =
+        fragment.Grant({.self = 0x14, .script = "FavorDialogueScript", .function = "Persuade"}, practice);
+    REQUIRE(grant.has_value() == remote);
+    if (grant)
+        vm->Granted(*grant);
+    else
+        REQUIRE(games.home.native.Apply(practice, false, std::make_shared<std::atomic_bool>(false)));
+    games.Frame(12);
+    REQUIRE(picker.native.applied == std::vector{practice});
+    CHECK(picker.save.sheet->skills[0].experience == practice.amount);
+    CHECK((remote ? games.home : games.away).native.applied.empty());
+    CHECK(observer.native.applied.empty());
+}
+
+TEST_CASE_METHOD(ConversationGames, "A speaker turns to its guest, follows the next picker and releases its gaze",
+                 "[dialogue][ai][headtrack][req:features/dialogue:R7]")
+{
+    JoinThird();
+    constexpr ActorLife npc{SubjectId{0x13486}, LifeId{1}};
+    host.Actors().Report(Dressed(first));
+    home.copies.population = std::vector{NpcObservation{0x13486, 71, Dressed(npc)}};
+    home.menu.head = &home.tracking.sources[npc.actor];
+    home.movement.locations[71] = Location{hall};
+    Frame(12);
+    guest.Ask(npc);
+    Frame(12);
+    REQUIRE(home.menu.looking == ben);
+    CHECK(guest.tracking.shown.at(npc.actor).gaze.target == second);
+    CHECK(witness.tracking.shown.at(npc.actor).gaze.target == second);
+    REQUIRE(TurnForSpeaker(false, true, home.menu.head->slots[4]->target == second));
+    home.movement.locations[71].yaw = 3.1f;
+    Frame(12);
+    CHECK(guest.movement.positions.at(npc.actor).yaw == Approx(3.1f));
+    CHECK(witness.movement.positions.at(npc.actor).yaw == Approx(3.1f));
+    home.Ask(npc);
+    Frame();
+    home.Press(DialogueAction::Pick);
+    Frame(12);
+    CHECK(guest.tracking.shown.at(npc.actor).gaze.target == first);
+    CHECK(witness.tracking.shown.at(npc.actor).gaze.target == first);
+    home.Press(DialogueAction::Leave);
+    Frame(12);
+    CHECK(home.menu.looking == ben);
+    CHECK(witness.tracking.shown.at(npc.actor).gaze.target == second);
+    guest.Press(DialogueAction::Leave);
+    Frame(12);
+    CHECK_FALSE(guest.tracking.shown.contains(npc.actor));
+    CHECK_FALSE(witness.tracking.shown.contains(npc.actor));
+}
+
+TEST_CASE_METHOD(ConversationGames, "Neither player copy offers Talk or Pickpocket and a dead one offers only drag",
+                 "[dialogue][copies][crosshair][req:party/between-players:R4]")
+{
+    host.Actors().Report(Dressed(first));
+    Frame(12);
+    for (const auto& [side, body] : {std::pair{&home, second}, std::pair{&guest, first}})
+    {
+        REQUIRE(side->copies.created.at(body.actor) == CopyKind::Player);
+        CHECK(DecidePlayerUse(true, false) == PlayerUse::None);
+        CHECK(DecidePlayerUse(true, true) == PlayerUse::Drag);
+        CHECK(DecideTalk(true, side->id == ana, false, true, true) == TalkPress::Consume);
+        side->Ask(body);
+    }
+    Frame();
+    CHECK(home.menu.starts.empty());
+    CHECK(DecidePlayerUse(false, false) == PlayerUse::Native);
+    guest.Ask();
+    Frame();
+    REQUIRE(home.menu.starts.size() == 1);
+    CHECK(home.menu.starts.front().speaker == guard);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A third participant picks the row highlighted by the host after the guest",
+                 "[dialogue][req:features/dialogue:R4]")
+{
+    JoinThird();
+    home.menu.reading.lines.push_back({cy, {30, 33, 44, "More"}});
+    home.Ask();
+    guest.Ask();
+    witness.Ask();
+    Frame(10);
+    guest.menu.screen.highlight = 1;
+    Frame();
+    CHECK(home.menu.screen.highlight == 1);
+    CHECK(witness.menu.screen.highlight == 1);
+    home.menu.screen.highlight = 2;
+    Frame();
+    REQUIRE(witness.menu.screen.highlight == 2);
+    CHECK(guest.menu.screen.highlight == 2);
+    witness.Press(DialogueAction::Pick, *witness.menu.screen.highlight);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.menu.picks.front().topic == 30);
+    CHECK(home.menu.picks.front().player == cy);
 }

@@ -134,13 +134,16 @@ struct RewardPlayer
     Game game;
     std::vector<size_t> sheetBytes;
     Character profile;
-    RewardPlayer(PlayerId aSeat, ActorLife aBody, CharacterId aId, uint64_t aAccount)
+    RewardPlayer(PlayerId aSeat, ActorLife aBody, CharacterId aId, uint64_t aAccount,
+                 DialoguePort* apDialogue = nullptr, ScriptPort* apScripts = nullptr)
         : seat(aSeat), game(world, aSeat, ana, aBody,
                             {.inventory = bag,
                              .copies = &copies,
                              .movement = &playback,
                              .animation = &playback,
                              .saves = &save,
+                             .dialogue = apDialogue,
+                             .scripts = apScripts,
                              .rewards = &native}),
           profile{aId, aBody, {}, {}, 0, true, aAccount, Trained()}
     {
@@ -151,7 +154,11 @@ struct RewardPlayer
 // A fresh connection for each arrival, including returning characters. No direct application to a guest.
 struct RewardGames
 {
-    RewardPlayer home{ana, first, hostId, 101}, away{ben, second, guestId, 202};
+    RewardGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr, ScriptPort* apGuestScripts = nullptr)
+        : home(ana, first, hostId, 101, apHome), away(ben, second, guestId, 202, apAway, apGuestScripts)
+    {
+    }
+    RewardPlayer home, away;
     Game& host = home.game;
     std::map<PlayerId, RewardPlayer*> guests;
     uint64_t now{1200};
