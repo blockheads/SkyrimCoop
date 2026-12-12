@@ -363,6 +363,17 @@ void ConnectCombat()
     });
 }
 
+bool SuppressCombat(const Actor* apActor)
+{
+    const auto mode = s_actors.Mode(apActor);
+    if (mode == ActorMode::Copy)
+    {
+        if (const auto* observer = Native::g_outcomes.load(std::memory_order_relaxed))
+            observer->refusedCombat();
+    }
+    return mode != ActorMode::Local;
+}
+
 bool SuppressLocalAction(const Actor* apActor)
 {
     return s_actors.Mode(apActor) != ActorMode::Local;
@@ -510,15 +521,7 @@ void ConnectHooks()
          .scene = [](const Actor* actor, BGSScene*& scene) { return s_actors.CurrentScene(actor, scene); },
          .currentPackage = [](const Actor* actor, TESPackage*& pkg) { return s_actors.CurrentPackage(actor, pkg); },
          .keepName = [](const ExtraTextDisplayData* text) { return s_actors.KeepName(text); },
-         .combat = [](const Actor* apActor) {
-             const auto mode = s_actors.Mode(apActor);
-             if (mode == ActorMode::Copy)
-             {
-                 if (const auto* observer = Native::g_outcomes.load(std::memory_order_relaxed))
-                     observer->refusedCombat();
-             }
-             return mode != ActorMode::Local;
-         },
+         .combat = &SuppressCombat,
          .regenerate = &SuppressRegeneration,
          .value = &ValueChanged,
          .resurrect = [](Actor* apActor, bool aReset, void (*apReal)(Actor*, bool)) {

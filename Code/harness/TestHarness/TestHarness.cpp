@@ -35,6 +35,7 @@
 #include <TestHarness/JsonReply.h>
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
+#include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/DialogueStatus.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/LocalSession.h>
@@ -398,6 +399,8 @@ Json Command(const Json& aRequest)
 #endif
     if (command == "status")
         return Status();
+    if (auto reply = DiagnosticProbe(command, aRequest))
+        return std::move(*reply);
     if (command == "heap")
         return {{"ok", true}, {"recording", HeapHistory::Recording()}, {"double_frees", HeapHistory::DoubleFrees()}};
     if (command == "log_trail")
@@ -646,10 +649,13 @@ void Poll()
         PollGraphFixture();
     else
         StopGraphFixture();
-    if (Play::Active())
-        Play::BetweenFrames();
-    else
-        Coop::Runtime::OnlineFrame();
+    {
+        const DiagnosticFrame frame;
+        if (Play::Active())
+            Play::BetweenFrames();
+        else
+            Coop::Runtime::OnlineFrame();
+    }
     if (s_files.Directory().empty())
         return;
     if (SawFirstCopy(s_frames))
@@ -690,6 +696,7 @@ bool Shutdown()
     StopBodyFixture();
     if (!Play::Finish())
         return false;
+    ObserveSession(nullptr);
     s_commands.Stop();
     Hooks::g_hudObserver.store(nullptr);
 #if COOP_PROFILER

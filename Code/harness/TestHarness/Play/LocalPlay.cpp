@@ -8,6 +8,7 @@
 #include <Play/Reports.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
+#include <TestHarness/Play/DiagnosticProbe.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/Session.h>
@@ -77,6 +78,7 @@ void CountPacket(bool aRequest, std::string_view aBytes)
     if (!aRequest && opcode == kNotifyObjectState)
         ++s_objectStates;
     const auto index = static_cast<unsigned>(opcode);
+    TestHarness::CountSent(aRequest, index, aBytes.size());
     auto& bytes = s_bytes[aRequest ? RequestName(index) : NotifyName(index)];
     if (!bytes && !aRequest && opcode == kNotifyEntry && s_session && s_session->Playing())
         spdlog::info("Story history at entry: {} grants", s_session->Playing()->StoryRewardCount());
@@ -119,6 +121,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
     s_problem = Runtime::SessionProblem();
     if (!s_problem.empty())
         return {};
+    TestHarness::ObserveSession([] { return s_session.get(); });
     s_bytes.clear();
     s_motion = {};
     s_objectStates = 0;
