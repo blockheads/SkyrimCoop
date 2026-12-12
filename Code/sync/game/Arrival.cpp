@@ -88,7 +88,11 @@ void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aShe
     request.body = aBody;
     request.sheet = std::move(aSheet);
     if (m_live->session.AcceptingInput() && m_live->rewards.Checkpoint(loop, request))
+    {
+        // The final checkpoint can precede the next update that would submit the older rows.
+        m_live->scripts.Input()->pendingFields.reset();
         m_live->session.Send(request);
+    }
 }
 
 void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet,
@@ -176,7 +180,7 @@ void Game::Install(const WorldSave& aRecords)
 {
     const auto& selected = aRecords.characters.front();
     Replace(World(), selected.body);
-    m_live->rewards.Installed(loop, selected.id);
+    m_live->rewards.Installed(loop, selected.id, m_live->scripts.Input()->rewardFields);
     if (!selected.alive)
         m_live->deaths.RestoreDeath(loop, selected.body);
     m_load.Install(selected, m_now);

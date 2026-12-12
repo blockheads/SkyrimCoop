@@ -1,3 +1,4 @@
+#include <Messages/CharacterSheetMessages.h>
 #include <Messages/StoryCallMessages.h>
 #include <algorithm>
 #include <scripts/Scripts.h>
@@ -134,6 +135,11 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
 
 void Scripts::Submit(GameLoop)
 {
+    if (m_input->pendingFields && m_session.AcceptingInput())
+    {
+        m_session.Send(MessageFrom<RequestScriptFields>(*m_input->pendingFields));
+        m_input->pendingFields.reset();
+    }
     for (const auto& call : m_input->DrainBodies())
     {
         const auto view = m_input->View();

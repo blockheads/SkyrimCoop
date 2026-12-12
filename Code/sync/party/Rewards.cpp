@@ -199,6 +199,8 @@ void Rewards::BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, Acto
     report.sheet = std::move(*sheet);
     report.through = m_finished;
     aSession.Send(report);
+    if (m_rewardFields)
+        *m_rewardFields = std::move(report.sheet.personal.scripts);
     m_reported = aLocal;
 }
 } // namespace Coop

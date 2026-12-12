@@ -543,3 +543,38 @@ TEST_CASE_METHOD(RewardGames, "Teaching and unlocking a word in the guest consol
     CHECK(home.save.sheet->words.empty());
     CHECK(home.native.applied.empty());
 }
+
+TEST_CASE_METHOD(RewardGames, "A reward report becomes the baseline for the next guest field change",
+                 "[rewards][progress][scripts][req:party/each-players-own:R9]")
+{
+    Start();
+    away.profile.sheet->personal.scripts[100].fields = {{"needs", "stage", FieldKind::Integer, 1}};
+    Join(away);
+    FakePlay native(away.save, away.profile.account);
+    Progress progress;
+    progress.Start(world, away.profile, native.ProgressRevision());
+    const auto capture = [&] {
+        REQUIRE(progress.Capture(away.game, native, false, now, ProgressBoundary::Playing) == ProgressResult::Ready);
+    };
+    capture();
+    auto& stage = away.save.sheet->personal.scripts.at(100).fields.front().bits;
+    stage = 2;
+    now += 9800;
+    Story(soul);
+    Frame(12);
+    const auto reported = [&] {
+        return host.PlayingCharacter(ben)->sheet->personal.scripts.at(100).fields.front().bits;
+    };
+    REQUIRE(reported() == 2);
+    capture(); // Observe the completed report before deciding whether another check is due.
+    CHECK(native.scriptReads == 0);
+    stage = 1;
+    now += 10000;
+    capture();
+    Frame(4);
+    CHECK(reported() == 1);
+    CHECK(host.PlayingCharacter(ben)->sheet->values.at(133) == 1);
+    CHECK(native.scriptReads == 1);
+    CHECK(native.progressReads == 1);
+    CHECK(native.writes == 1);
+}

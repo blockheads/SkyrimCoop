@@ -2,6 +2,7 @@
 #include <bit>
 #include <catch2/catch.hpp>
 #include <join/rules/Personal.h>
+#include <join/rules/Progress.h>
 #include <join/rules/Sheet.h>
 #include <limits>
 #include <string>
@@ -437,4 +438,19 @@ TEST_CASE("Five Survival quests with the shipped scalar field counts fit a porta
     CharacterSheet received;
     REQUIRE(Wire::FromBytes(bytes, received));
     CHECK(received == sheet);
+
+    auto& local = sheet.personal.scripts;
+    --local.at(0xfe000894).fields.front().bits;
+    --local.at(0xfe000896).fields.front().bits;
+    auto& remote = received.personal.scripts;
+    const auto edits = ChangedScriptFields(remote, local);
+    REQUIRE(edits);
+    REQUIRE(edits->size() == 2);
+    CHECK(edits->front().fields.size() == 1);
+    CHECK(edits->back().fields.size() == 1);
+    const ScriptFieldUpdate update{CharacterId{1}, {SubjectId{2}, LifeId{3}}, *edits};
+    CHECK(Wire::ToBytes(update).size() < 128);
+    REQUIRE(Personal::ApplyScriptFields(remote, *edits));
+    CHECK(received == sheet);
+    CHECK_FALSE(Personal::ApplyScriptFields(remote, *edits));
 }

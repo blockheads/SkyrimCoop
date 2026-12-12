@@ -1016,11 +1016,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         if (graphTarget && input->ActiveScripts() == calls)
             input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
         if (kind.timer.action != Registration::None)
-        {
             calls->Registered(handle, kind.timer, plan.cause);
-            if (plan.cause.personal && calls->BodyQuest(handle))
-                SignalProgress();
-        }
         if (plan.remote && plan.task == NativeTask::Alias && Form(&stack->returnValue) == kPlayer)
         {
             if (!actor)

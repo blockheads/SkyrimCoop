@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/ScriptActions.h>
+#include <Values/WorldSave.h>
 #include <atomic>
 #include <mutex>
 #include <scripts/ScriptTypes.h>
@@ -14,6 +15,9 @@ class ScriptCallbacks
 {
   public:
     SightCallbacks sight;
+    // Frame thread only. Progress posts between frames and Scripts submits on the next update.
+    std::optional<ScriptFieldUpdate> pendingFields;
+    std::optional<QuestStates> rewardFields; // A completed gain can send a full sheet independently.
     explicit ScriptCallbacks(ScriptView aView, std::vector<uint32_t> aLearned = {});
     [[nodiscard]] std::shared_ptr<const ScriptView> View() const;
     void Publish(ScriptView aView);

@@ -29,18 +29,7 @@ struct PracticeUpdate
     }
     bool operator==(const PracticeUpdate&) const = default;
 };
-struct ScriptFieldUpdate
-{
-    Coop::CharacterId id{};
-    Coop::ActorLife body{};
-    Coop::ScriptUpdates quests;
-
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(id, body, Wire::List(quests, Coop::kMaxPersonalQuests));
-    }
-    bool operator==(const ScriptFieldUpdate&) const = default;
-};
+using Coop::ScriptFieldUpdate;
 struct RewardDelivery
 {
     Coop::CharacterId id{};

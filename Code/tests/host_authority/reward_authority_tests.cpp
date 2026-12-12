@@ -89,12 +89,13 @@ TEST_CASE_METHOD(RewardGames, "Practice can update only the sending character's 
 TEST_CASE_METHOD(RewardGames, "Personal field reports can only update existing slots on the sender's settled life",
                  "[progress][scripts][authority][req:party/each-players-own:R9]")
 {
-    Start();
     auto& quest = away.profile.sheet->personal.scripts[100];
     quest.fields = {{"needs", "stage", FieldKind::Integer, 1}, {"needs", "age", FieldKind::ElapsedDays, 0},
                     {"cold", "stage", FieldKind::Boolean, 0}};
     quest.clocksKnown = true;
     quest.game = {300, true};
+    home.profile.sheet->personal.scripts[100] = quest;
+    Start();
     Join(away);
     const auto before = host.PlayingCharacter(ben);
     REQUIRE(before);
@@ -116,6 +117,7 @@ TEST_CASE_METHOD(RewardGames, "Personal field reports can only update existing s
     const ScriptUpdates update{{100, {stage}}};
     const auto old = host.SavingRecords();
     REQUIRE(old);
+    send(hostId, first, update); // Both players have this slot. Ben still cannot update Ana's sheet.
     send(hostId, second, update);
     send(guestId, first, update);
     send(guestId, {second.actor, LifeId{99}}, update);
@@ -130,6 +132,7 @@ TEST_CASE_METHOD(RewardGames, "Personal field reports can only update existing s
     send(guestId, second, {{100, {stage, quest.fields[1]}}});
     CHECK(host.PlayingCharacter(ben) == before);
     CHECK(host.SavingRecords() == old);
+    CHECK(host.PlayingCharacter(ana)->sheet->personal.scripts.at(100) == quest);
 
     send(guestId, second, update);
     auto expected = *before;

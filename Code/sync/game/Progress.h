@@ -19,10 +19,16 @@ class Progress
                                          ProgressBoundary aBoundary);
 
   private:
+    [[nodiscard]] const QuestStates& ReportedFields() const;
+    [[nodiscard]] bool ReportFields(Game& aGame, ActorLife aBody, const QuestStates& aSeen);
+
     WorldId m_world{};
     std::optional<Character> m_last;
-    // A bag-only checkpoint can include a newer personal state than the sheet sent to the host.
+    // A bag checkpoint can lead the host. A newly bound quest can reach the host before the file.
     std::optional<CharacterSheet> m_reported;
+    // Only the quest rows need a separate baseline after the first sparse edit.
+    std::optional<QuestStates> m_sentScripts;
+    bool m_fileNewer{}; // Which snapshot to keep when the VM omits a busy binding.
     ProgressStamp m_handled;
     uint64_t m_lastNameRead{};
     SkillExperience m_practice{};

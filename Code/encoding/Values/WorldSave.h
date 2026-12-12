@@ -42,6 +42,19 @@ struct Gift
     bool operator==(const Gift&) const = default;
 };
 
+struct ScriptFieldUpdate
+{
+    CharacterId id{};
+    ActorLife body{};
+    ScriptUpdates quests;
+
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(id, body, Wire::List(quests, kMaxPersonalQuests));
+    }
+    bool operator==(const ScriptFieldUpdate&) const = default;
+};
+
 struct Character
 {
     CharacterId id{};

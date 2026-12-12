@@ -322,21 +322,27 @@ TEST_CASE("Personal rows report guest progress independent of timers and binding
     auto seen = previous;
     auto& scripts = seen.sheet->personal.scripts;
     auto& quest = scripts.at(100);
-    bool changed = false;
-    SECTION("A newly bound quest")
+    std::optional<ScriptUpdates> expected{std::in_place};
+    SECTION("A newly bound quest needs a full report")
     {
         scripts[200].fields.push_back({"disease", "active", FieldKind::Boolean, 1});
-        changed = true;
+        expected.reset();
     }
     SECTION("A stage changed in place")
     {
         ++quest.fields.front().bits;
-        changed = true;
+        expected->push_back({100, {quest.fields.front()}});
+        std::swap(quest.fields.front(), quest.fields.back());
     }
     SECTION("Another script uses the same variable name")
     {
         quest.fields.front().script = "other";
-        changed = true;
+        expected.reset();
+    }
+    SECTION("A different type with identical bits")
+    {
+        quest.fields.front().kind = FieldKind::Boolean;
+        expected.reset();
     }
     SECTION("The same fields were visited in a different order")
     {
@@ -358,16 +364,11 @@ TEST_CASE("Personal rows report guest progress independent of timers and binding
     }
 
     const auto& sent = *previous.sheet;
-    CHECK(ChangedScriptFields(sent.personal.scripts, scripts) == changed);
+    CHECK(ChangedScriptFields(sent.personal.scripts, scripts) == expected);
     const auto playing = DecideProgress(previous, sent, seen, false, ProgressFile::Saved);
     REQUIRE(playing);
-    CHECK(playing->report == changed);
-    CHECK(playing->store == changed);
-    const auto early =
-        DecideProgress(previous, sent, seen, false, ProgressFile::Saved, ProgressBoundary::Playing, false);
-    REQUIRE(early);
-    CHECK_FALSE(early->report);
-    CHECK_FALSE(early->store);
+    CHECK_FALSE(playing->report);
+    CHECK_FALSE(playing->store);
     const auto exiting = DecideProgress(previous, sent, seen, false, ProgressFile::Saved, ProgressBoundary::Exit);
     REQUIRE(exiting);
     CHECK(exiting->report);
@@ -378,9 +379,24 @@ TEST_CASE("Personal rows report guest progress independent of timers and binding
     CHECK_FALSE(save->store);
 
     ++seen.sheet->level;
-    const auto level =
-        DecideProgress(previous, sent, seen, false, ProgressFile::Saved, ProgressBoundary::Playing, false);
+    const auto level = DecideProgress(previous, sent, seen, false, ProgressFile::Saved);
     REQUIRE(level);
     CHECK(level->report);
     CHECK(level->store);
+}
+
+TEST_CASE("A final field reversal needs a report even when it matches the last file",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    auto player = Player();
+    player.sheet->personal.scripts[100].fields = {{"needs", "stage", FieldKind::Integer, 1}};
+    auto sent = player.sheet->personal.scripts;
+    sent.at(100).fields.front().bits = 2;
+    for (auto boundary : {ProgressBoundary::Save, ProgressBoundary::Exit})
+    {
+        const auto plan = DecideProgress(player, *player.sheet, player, false, ProgressFile::Saved, boundary, &sent);
+        REQUIRE(plan);
+        CHECK(plan->report);
+        CHECK_FALSE(plan->store);
+    }
 }

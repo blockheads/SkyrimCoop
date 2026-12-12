@@ -2,6 +2,7 @@
 #include <cmath>
 #include <join/rules/Progress.h>
 #include <tuple>
+#include <utility>
 
 namespace Coop
 {
@@ -47,28 +48,53 @@ bool ValidPractice(const SkillUpdates& aSkills)
 
 bool ScriptCheckDue(bool aHosting, uint64_t aNow, std::optional<uint64_t> aLastCheck) noexcept
 {
-    // A personal script can re-register on every update, raising frequent progress events.
+    // Papyrus has no event for a variable write. Check silent changes within ten seconds of play
+    // without binding quest scripts every frame or on each update timer registration.
     constexpr uint64_t intervalMs = 10000;
     return !aHosting && (!aLastCheck || aNow < *aLastCheck || aNow - *aLastCheck >= intervalMs);
 }
 
-bool ChangedScriptFields(const QuestStates& aReported, const QuestStates& aSeen)
+std::optional<ScriptUpdates> ChangedScriptFields(const QuestStates& aReported, const QuestStates& aSeen)
 {
-    // Elapsed days advance on every read. The VM can visit bound scripts in another order.
-    const auto same = [](const ScriptField& left, const ScriptField& right) {
-        return left.script == right.script && left.name == right.name && left.kind == right.kind &&
-               (left.kind == FieldKind::ElapsedDays || left.bits == right.bits);
-    };
-    // A missing quest can be busy. Only a positive observation warrants a new checkpoint.
+    ScriptUpdates changes;
     for (const auto& [id, quest] : aSeen)
     {
         if (quest.fields.empty())
             continue;
         const auto old = aReported.find(id);
-        if (old == aReported.end() || !std::ranges::is_permutation(old->second.fields, quest.fields, same))
-            return true;
+        if (old == aReported.end() || old->second.fields.size() != quest.fields.size())
+            return {};
+        QuestUpdate update{id};
+        const auto& fields = old->second.fields;
+        auto next = fields.begin();
+        for (const auto& row : quest.fields)
+        {
+            const auto matches = [&](const ScriptField& field) {
+                return field.name == row.name && field.script == row.script && field.kind == row.kind;
+            };
+            // The usual order takes one comparison. VM binding order can change between reads.
+            const auto slot = matches(*next) ? next : std::ranges::find_if(fields, matches);
+            ++next;
+            if (slot == fields.end())
+                return {};
+            if (row.kind != FieldKind::ElapsedDays && slot->bits != row.bits)
+                update.fields.push_back(row);
+        }
+        if (!update.fields.empty())
+            changes.push_back(std::move(update));
     }
-    return false;
+    return changes;
+}
+
+void RetainMissingQuests(QuestStates& aSeen, const QuestStates& aKnown)
+{
+    // A busy binding is no evidence that the character lost the quest. Current observations take priority.
+    for (const auto& [id, quest] : aKnown)
+    {
+        if (aSeen.size() == kMaxPersonalQuests)
+            break;
+        aSeen.try_emplace(id, quest);
+    }
 }
 
 ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting, ProgressFile aFile,
@@ -105,7 +131,7 @@ auto ProgressFields(const CharacterSheet& aSheet)
 
 std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,
                                            const Character& aSeen, bool aHosting, ProgressFile aFile,
-                                           ProgressBoundary aBoundary, bool aCheckScripts)
+                                           ProgressBoundary aBoundary, const QuestStates* apSentScripts)
 {
     if (!aSeen.sheet || aSeen.body.actor == SubjectId{} || aSeen.body.life == LifeId{})
         return {};
@@ -113,9 +139,9 @@ std::optional<ProgressPlan> DecideProgress(const Character& aLast, const Charact
     const bool playing = aBoundary == ProgressBoundary::Playing;
     const auto& sheet = *aSeen.sheet;
     const bool changed = playing ? ProgressFields(aReported) != ProgressFields(sheet) : aReported != sheet;
-    const bool report = aLast.body != aSeen.body || changed ||
-                        (playing && !aHosting && aCheckScripts &&
-                         ChangedScriptFields(aReported.personal.scripts, sheet.personal.scripts));
+    // A row can return to its last full value before exit, even when the file already matches.
+    const bool reverted = !playing && apSentScripts && *apSentScripts != sheet.personal.scripts;
+    const bool report = aLast.body != aSeen.body || changed || reverted;
     const bool store = !aHosting && (aFile != ProgressFile::Saved || aLast.body != aSeen.body ||
                                      (playing ? report : aLast.sheet != aSeen.sheet) ||
                                      aLast.alive != aSeen.alive || aLast.bag != aSeen.bag);

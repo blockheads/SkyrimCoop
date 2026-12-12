@@ -19,6 +19,8 @@ PartyRecords::Progress::Progress(CharacterId aCharacter, uint64_t aThrough, uint
 
 void PartyRecords::Progress::SetSheet(std::optional<CharacterSheet> aSheet)
 {
+    if (sheet && aSheet)
+        RetainMissingQuests(aSheet->personal.scripts, sheet->personal.scripts);
     if (!aSheet || aSheet->personal.counters.empty())
         counters.reset();
     else if (!counters || *counters != aSheet->personal.counters)

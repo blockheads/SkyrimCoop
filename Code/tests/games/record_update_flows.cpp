@@ -489,20 +489,21 @@ TEST_CASE_METHOD(TransportGames, "A silent guest hunger change reaches the host'
     hunger.fields = {{"needs", "stage", FieldKind::Integer, 1}, {"needs", "age", FieldKind::ElapsedDays, 0}};
     hunger.clocksKnown = true;
     hunger.game = {500, true};
+    auto expected = scripts;
     const auto accepted = [&] {
         const auto current = host.Playing()->PlayingCharacter(player);
-        return current && current->sheet && current->sheet->personal.scripts == scripts;
+        return current && current->sheet && current->sheet->personal.scripts == expected;
     };
 
-    // Timer registrations can raise progress events much faster than the guest should write.
+    // A new binding needs a full report to establish its slots. Use the already scheduled native read.
     ++native.revision;
     Step();
-    CHECK(native.writes == 1);
     CHECK(native.scriptReads == 0);
+    CHECK_FALSE(accepted());
     now += 10000;
-    ++native.revision; // This full read covers the scheduled check.
+    ++native.revision;
     Until(accepted);
-    REQUIRE(native.writes == 2);
+    REQUIRE(native.writes == 1);
     REQUIRE(native.scriptReads == 0);
     const auto reads = native.progressReads;
     hunger.fields.back().bits = std::bit_cast<uint32_t>(0.25f);
@@ -511,9 +512,10 @@ TEST_CASE_METHOD(TransportGames, "A silent guest hunger change reaches the host'
     Step();
     REQUIRE(native.scriptReads == 1);
     CHECK(native.progressReads == reads);
-    CHECK(native.writes == 2);
+    CHECK(accepted());
 
     ++hunger.fields.front().bits; // No menu, skill use or new registration.
+    ++expected.at(0xfe000894).fields.front().bits;
     now += 9998;
     Step();
     CHECK(native.scriptReads == 1);
@@ -521,23 +523,112 @@ TEST_CASE_METHOD(TransportGames, "A silent guest hunger change reaches the host'
     Step();
     Until(accepted);
     CHECK(native.scriptReads == 2);
-    CHECK(native.progressReads == reads + 1);
-    CHECK(native.writes == 3);
+    CHECK(native.progressReads == reads);
+    CHECK(native.writes == 1);
     REQUIRE(native.stored->sheet);
-    CHECK(native.stored->sheet->personal.scripts == scripts);
+    CHECK(native.stored->sheet->personal.scripts.empty());
     const auto saved = local.native.archive.Open();
     REQUIRE(saved);
     const auto row = std::ranges::find(saved->characters, id, &Character::id);
     REQUIRE(row != saved->characters.end());
     REQUIRE(row->sheet);
-    CHECK(row->sheet->personal.scripts == scripts);
+    CHECK(row->sheet->personal.scripts == expected); // The last full report still owns both clocks.
 
+    ++hunger.fields.front().bits;
+    ++expected.at(0xfe000894).fields.front().bits;
+    ++native.revision; // A coincident event should also use the row path.
     now += 10000;
-    Step();
+    Until(accepted);
+    CHECK(native.scriptReads == 2);
+    CHECK(native.progressReads == reads + 1);
+    CHECK(native.writes == 1);
+    CHECK(local.native.scriptReads == 0);
+
+    // Sneak practice and a needs update can both fall due on one quiet frame.
+    ++native.skillUses;
+    visitor.files.sheet->skills[9].experience = 0.25f;
+    ++hunger.fields.front().bits;
+    ++expected.at(0xfe000894).fields.front().bits;
+    now += 10000;
+    Until(accepted);
+    CHECK(host.Playing()->PlayingCharacter(player)->sheet->skills[9].experience == 0.25f);
+    CHECK(native.practiceReads == 1);
     CHECK(native.scriptReads == 3);
     CHECK(native.progressReads == reads + 1);
-    CHECK(native.writes == 3);
-    CHECK(local.native.scriptReads == 0);
+    CHECK(native.writes == 1);
+
+    expected = scripts;
+    visitor.play.Leave();
+    Until([&] { return !host.HasGuests(); });
+    REQUIRE(native.writes == 2);
+    CHECK(native.stored->sheet->personal.scripts == expected);
+    const auto offline = host.Playing()->SavedCharacters(visitor.account);
+    REQUIRE(offline.size() == 1);
+    REQUIRE(offline.front().sheet);
+    CHECK(offline.front().sheet->personal.scripts == expected);
+}
+
+TEST_CASE_METHOD(TransportGames, "A script edit between a bag checkpoint and departure cannot undo the final sheet",
+                 "[records][progress][scripts][transport][req:party/each-players-own:R9][req:features/session:R4]")
+{
+    Connect();
+    auto& native = visitor.native;
+    REQUIRE(visitor.files.sheet);
+    auto& sheet = *visitor.files.sheet;
+    auto& scripts = sheet.personal.scripts;
+    scripts[100].fields = {{"disease", "active", FieldKind::Boolean, 0}};
+    ++sheet.level;
+    ++native.revision;
+    const auto player = guest.Playing()->Items().Status()->player;
+    const auto reported = [&] {
+        const auto current = host.Playing()->PlayingCharacter(player);
+        return current && current->sheet && current->sheet->personal.scripts == scripts;
+    };
+    Until(reported);
+    REQUIRE(native.writes == 2);
+
+    scripts.at(100).fields.front().bits = 1;
+    there.bag[goldStack] = 2;
+    ++native.revision;
+    Step();
+    REQUIRE(native.writes == 3);
+    REQUIRE(native.stored->sheet->personal.scripts == scripts);
+    CHECK_FALSE(reported());
+    auto expected = scripts;
+    SECTION("The binding is busy at departure before the next sample")
+    {
+        scripts.clear();
+    }
+    SECTION("The guest has posted a newer row")
+    {
+        now += 10000;
+        Step();
+        REQUIRE(native.scriptReads == 1);
+        SECTION("Leave before the queued edit is flushed")
+        {
+            scripts.at(100).fields.front().bits = 0;
+            expected = scripts;
+        }
+        SECTION("Revert after the host accepted the row")
+        {
+            Until(reported);
+            scripts.at(100).fields.front().bits = 0;
+            expected = scripts;
+        }
+        SECTION("A busy binding during the exit read")
+        {
+            Until(reported);
+            scripts.clear();
+        }
+    }
+    visitor.play.Leave();
+    Until([&] { return !host.HasGuests(); });
+    const auto offline = host.Playing()->SavedCharacters(visitor.account);
+    REQUIRE(offline.size() == 1);
+    REQUIRE(offline.front().sheet);
+    const auto& final = offline.front().sheet->personal.scripts;
+    CHECK(final == expected);
+    CHECK(native.stored->sheet->personal.scripts == final);
 }
 
 TEST_CASE_METHOD(TransportGames, "An incomplete script checkpoint waits for the next sample without erasing progress",
@@ -571,10 +662,14 @@ TEST_CASE_METHOD(TransportGames, "An incomplete script checkpoint waits for the 
 
     now += 10000;
     Step();
-    REQUIRE(native.stored->sheet);
-    CHECK(native.stored->sheet->personal.scripts == sheet.personal.scripts);
+    const auto player = guest.Playing()->Items().Status()->player;
+    Until([&] {
+        const auto current = host.Playing()->PlayingCharacter(player);
+        return current && current->sheet && current->sheet->personal.scripts == sheet.personal.scripts;
+    });
+    CHECK(native.stored == installed);
     CHECK(native.progressReads == 3);
-    CHECK(native.writes == 2);
+    CHECK(native.writes == 1);
 }
 
 TEST_CASE_METHOD(TransportGames, "A guest skips timer-only writes during play and captures the final values on exit",

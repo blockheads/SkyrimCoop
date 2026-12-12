@@ -1,5 +1,6 @@
 #include <game/Game.h>
 #include <game/Progress.h>
+#include <join/rules/Personal.h>
 #include <utility>
 
 namespace Coop
@@ -12,6 +13,32 @@ void Progress::Start(WorldId aWorld, Character aSelected, ProgressStamp aRevisio
     if (aSelected.sheet)
         m_practice = ExperienceOf(*aSelected.sheet);
     m_last = std::move(aSelected);
+}
+
+const QuestStates& Progress::ReportedFields() const
+{
+    const auto& reported = m_reported ? *m_reported : *m_last->sheet;
+    return m_sentScripts ? *m_sentScripts : reported.personal.scripts;
+}
+
+bool Progress::ReportFields(Game& aGame, ActorLife aBody, const QuestStates& aSeen)
+{
+    const auto& previous = ReportedFields();
+    auto changes = ChangedScriptFields(previous, aSeen);
+    if (!changes)
+        return false;
+    if (changes->empty())
+        return true;
+    const auto input = aGame.ScriptInput();
+    if (input->pendingFields)
+        return false; // Two captures before submission need one complete checkpoint.
+    if (!m_sentScripts)
+        m_sentScripts = previous;
+    if (!Personal::ApplyScriptFields(*m_sentScripts, *changes))
+        return false;
+    input->pendingFields = ScriptFieldUpdate{m_last->id, aBody, std::move(*changes)};
+    m_fileNewer = false;
+    return true;
 }
 
 ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting, uint64_t aNow,
@@ -27,42 +54,51 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const auto sample = aGame.Actors().SampledName();
     const bool renamed = sample.read != m_lastNameRead && !sample.name.empty() && sample.name != m_last->sheet->name;
     const auto& reported = m_reported ? *m_reported : *m_last->sheet;
-    const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, renamed);
-    const bool scriptsDue = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck);
-    switch (work)
+    if (!aHosting)
     {
-    case ProgressWork::Idle:
-        // One fallback read even when a refused award raised no progress event.
-        if (aGame.NeedsRewardSheet() && !m_unavailable)
-            break;
-        [[fallthrough]];
-    case ProgressWork::Failed: {
-        const auto result = work == ProgressWork::Failed ? WriteFailed : Ready;
-        if (!scriptsDue || !aGame.AcceptingInput())
-            return result;
-        m_lastScriptCheck = aNow;
-        if (!ChangedScriptFields(reported.personal.scripts, aPort.ReadScriptFields()))
-            return result;
-        break;
+        auto& rows = aGame.ScriptInput()->rewardFields;
+        if (rows)
+        {
+            RetainMissingQuests(*rows, ReportedFields());
+            m_sentScripts = std::exchange(rows, {});
+            m_fileNewer = false;
+            m_lastScriptCheck = aNow;
+        }
     }
-    case ProgressWork::RetryStore:
+    const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, renamed);
+    const bool scriptsDue = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck) && aGame.AcceptingInput();
+    if (work == ProgressWork::RetryStore)
+    {
         m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Failed;
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
-    case ProgressWork::Practice:
-    case ProgressWork::ReadHost:
-    case ProgressWork::ReadGuest:
-        break;
     }
+    const bool idle = work == ProgressWork::Idle || work == ProgressWork::Failed;
+    // One fallback read even when a refused award raised no progress event.
+    const bool reward = aGame.NeedsRewardSheet();
+    if (idle && !scriptsDue && (!reward || m_unavailable))
+        return work == ProgressWork::Failed ? WriteFailed : Ready;
     if (!CanReadProgress(aBoundary, aNow, m_unavailable))
         return Unavailable;
 
     const auto actors = aGame.Actors().Status();
     if (!actors || actors->world != m_world)
         return Unavailable;
-    if (work == ProgressWork::Practice && !aGame.NeedsRewardSheet())
+    bool full = work == ProgressWork::ReadHost || work == ProgressWork::ReadGuest || reward ||
+                actors->local != m_last->body;
+    if (!full && !aGame.AcceptingInput())
+        return Unavailable;
+    if (!full && scriptsDue)
     {
-        if (!aGame.AcceptingInput())
-            return Unavailable;
+        m_lastScriptCheck = aNow;
+        auto fields = aPort.ReadScriptFields();
+        if (m_fileNewer && !fields.empty())
+            RetainMissingQuests(fields, m_last->sheet->personal.scripts);
+        full = !ReportFields(aGame, actors->local, fields);
+    }
+    if (!full && idle)
+        return work == ProgressWork::Failed ? WriteFailed : Ready;
+    if (!full)
+    {
         const auto practice = aPort.ReadPractice();
         if (!practice)
         {
@@ -80,8 +116,13 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
         m_lastSkillRead = aNow;
         return Ready;
     }
+
     auto seen = aPort.ReadProgress(*m_last, actors->local, aHosting);
-    const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary, scriptsDue)
+    if (seen && seen->sheet && !aHosting)
+        RetainMissingQuests(seen->sheet->personal.scripts,
+                            m_fileNewer ? m_last->sheet->personal.scripts : ReportedFields());
+    const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary,
+                                            m_sentScripts ? &*m_sentScripts : nullptr)
                            : std::nullopt;
     // A concurrent event needs another read. A voluntary exit cannot rely on another frame.
     if (!plan || !seen || !seen->sheet ||
@@ -98,30 +139,37 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     m_handled = revision;
     // A skill can return to its file value (reset or jail) after an intermediate XP report.
     const auto practice = ExperienceOf(*seen->sheet);
-    const bool report = plan->report || practice != m_practice || aGame.NeedsRewardSheet();
+    bool report = plan->report || practice != m_practice || reward;
+    if (!report && aBoundary == ProgressBoundary::Playing && scriptsDue)
+        report = !ReportFields(aGame, seen->body, seen->sheet->personal.scripts);
     m_practice = practice;
     if (scriptsDue || report)
         m_lastScriptCheck = aNow;
     if (report)
     {
         aGame.ReportCharacter(m_last->id, seen->body, *seen->sheet);
+        m_sentScripts.reset();
         m_reported.reset();
+        m_fileNewer = false;
     }
     // A successful earlier write cannot prove the file still exists when the guest leaves.
     if (plan->store || (!aHosting && aBoundary == ProgressBoundary::Exit && !aPort.Stored(*m_last)))
     {
         if (!report && !m_reported)
             m_reported = std::move(m_last->sheet);
+        m_fileNewer = !report;
         seen->receivedThrough = m_last->receivedThrough;
         m_last = std::move(seen);
         m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Retry;
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
     }
-    if (report)
+    if (report && aHosting)
     {
         m_last->body = seen->body;
         m_last->sheet = std::move(seen->sheet);
     }
+    else if (report)
+        m_reported = std::move(seen->sheet);
     return Ready;
 }
 } // namespace Coop

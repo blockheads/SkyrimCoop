@@ -45,9 +45,10 @@ class HostRewards
 class Rewards
 {
   public:
-    void Installed(GameLoop, CharacterId aCharacter)
+    void Installed(GameLoop, CharacterId aCharacter, std::optional<QuestStates>& aRewardFields)
     {
         m_character = aCharacter;
+        m_rewardFields = &aRewardFields;
     }
     [[nodiscard]] bool NeedsSheet() const
     {
@@ -62,6 +63,7 @@ class Rewards
     [[nodiscard]] bool Finished(RewardPort& aPort, const Payloads::RewardDelivery& aNext, uint64_t aNow);
 
     CharacterId m_character{};
+    std::optional<QuestStates>* m_rewardFields{}; // Owned by this world's script input, which outlives Rewards.
     std::deque<Payloads::RewardDelivery> m_personal;
     std::deque<Payloads::RewardDelivery> m_pending;
     uint64_t m_finished{}, m_started{};
