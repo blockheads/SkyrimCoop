@@ -88,6 +88,8 @@ class HostHolders
     // Credit one stack, returning the observed increase, or no result while a reader holds the list.
     [[nodiscard]] std::optional<int32_t> Deposit(GameLoop, const HolderTarget& aTarget, StackKey aItem, int32_t aCount);
     void Refresh(GameLoop, const std::set<uint32_t>& aChanged);
+    void Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere);
+    void Join(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
     void Retire(GameLoop, ActorLife aBody);
 
@@ -133,6 +135,7 @@ class HostHolders
         bool refresh{};
         bool changed{};
         std::map<PlayerId, OpenHolder> viewers;
+        std::set<PlayerId> arrivals;
     };
     void Close(PlayerId aPlayer);
     Watched& Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aReply = {});

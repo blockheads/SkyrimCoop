@@ -9,6 +9,7 @@
 
 namespace Coop
 {
+[[nodiscard]] std::optional<HolderTarget> CreatedTarget(ObjectId aId, std::optional<ObjectAddress> aHere);
 [[nodiscard]] std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole,
                                                      std::span<const ActorSource> aSources);
 [[nodiscard]] std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView);
@@ -19,7 +20,8 @@ namespace Coop
 [[nodiscard]] bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen);
 [[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,
                                                           const ActorRole* apRole,
-                                                          std::span<const ActorSource> aSources);
+                                                          std::span<const ActorSource> aSources,
+                                                          const HolderTarget* apCreated = nullptr);
 [[nodiscard]] bool FromHolderMenu(const Unavailable& aRefusal, const std::optional<HolderTarget>& aOpen);
 [[nodiscard]] std::string_view BarterRefusal(Reason aReason);
 [[nodiscard]] std::string_view HolderRefusal(Reason aReason);

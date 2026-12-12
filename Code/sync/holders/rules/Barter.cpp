@@ -89,7 +89,8 @@ Bag ShopItems(const HolderRead& aRead)
 
 bool ValidShop(const ShopStock& aStock)
 {
-    return aStock.merchant.object != SubjectId{} && aStock.merchant.life != LifeId{} && aStock.revision != ActionId{} &&
+    return aStock.merchant.object != SubjectId{} && aStock.merchant.life != LifeId{} &&
+           aStock.merchant.birth == ActionId{} && aStock.revision != ActionId{} &&
            aStock.chest != 0x14 && aStock.chest < 0xff000000 && (aStock.chest || aStock.stored.empty()) &&
            ValidStock(aStock.carried) && ValidStock(aStock.stored);
 }

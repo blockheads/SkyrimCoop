@@ -1,6 +1,7 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
+#include <Messages/ObjectMessages.h>
 #include <core/Session.h>
 #include <holders/Holders.h>
 #include <holders/HostHolders.h>
@@ -9,6 +10,15 @@
 
 namespace Coop
 {
+namespace
+{
+std::optional<HolderTarget> CreatedHere(HolderId aHolder, const CreatedContainers& aCreated)
+{
+    const ObjectId id{static_cast<uint32_t>(aHolder.object), aHolder.birth};
+    return CreatedTarget(id, aCreated.here(id));
+}
+} // namespace
+
 void Holders::Use(HolderInput aInput)
 {
     if (m_pPort && m_session.AcceptingInput())
@@ -44,6 +54,23 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
             CloseShop();
         }
     }
+    if (const auto* object = MessageAs<NotifyObjectState>(aNotice); m_pPort && object && object->id.birth != ActionId{})
+    {
+        const bool gone = (object->fields & ObjectFlags) && object->state.flags.deleted;
+        if (aView.here == aView.host && (object->fields & (ObjectCreate | ObjectFlags)))
+            m_births.insert(object->id);
+        if (gone)
+        {
+            const HolderId id{SubjectId{object->id.form}, {}, object->id.birth};
+            m_replicas.erase(id);
+            std::erase_if(m_bindings, [id](const auto& aRow) { return aRow.holder == id; });
+            if (m_open && m_open->id == id)
+            {
+                m_refusal = Reason::Gone;
+                m_open.reset();
+            }
+        }
+    }
     ShopNotice(aNotice, aView);
     if (aView.here == aView.host || !m_pPort)
         return;
@@ -63,12 +90,19 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     }
 }
 
-void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
+void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources, const CreatedContainers& aCreated)
 {
     while (!m_inputs.empty())
     {
         const auto& input = m_inputs.front();
         auto target = ResolveMenuHolder(input.menu, aView, aSources);
+        if (!input.menu.actor && input.menu.form >= 0xff000000)
+        {
+            const auto id = aCreated.shared(input.menu.form);
+            target = CreatedTarget(id, aCreated.here(id));
+            if (target && (target->form != input.menu.form || target->handle != input.menu.handle))
+                target.reset();
+        }
         if (input.unreadable)
             m_refusal = Reason::TransferFailed;
         else if (input.move)
@@ -120,17 +154,19 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
     }
 }
 
-void Holders::Present(const CopyView& aView)
+void Holders::Present(const CopyView& aView, const CreatedContainers& aCreated)
 {
     for (auto& [id, row] : m_replicas)
     {
         if (!Visible(id, aView))
             continue;
-        const auto target = id.life == LifeId{} ? (m_chest ? m_chest : m_open) : LocalTarget(id, aView);
+        auto target = id.life == LifeId{} ? (m_chest ? m_chest : m_open) : LocalTarget(id, aView);
+        if (id.birth != ActionId{})
+            target = CreatedHere(id, aCreated);
         if (!target || (!row.dirty && row.binding == target->copy && !m_changed.contains(target->form)))
             continue;
         row.binding = target->copy;
-        auto seen = m_pPort->Read(*target);
+        auto seen = id.birth == ActionId{} ? m_pPort->Read(*target) : m_pPort->PrepareDeposit(*target);
         row.dirty = !seen;
         if (!seen || !seen->handle)
             continue;
@@ -156,11 +192,12 @@ void Holders::Present(const CopyView& aView)
     // Keep an open menu current. A bystander's copy needs only the pending native edit.
     std::erase_if(m_replicas, [&](const auto& aRow) {
         return !Visible(aRow.first, aView) ||
-               (!aRow.second.dirty && aRow.first.life != LifeId{} && (!m_open || m_open->id != aRow.first));
+               (!aRow.second.dirty && (aRow.first.life != LifeId{} || aRow.first.birth != ActionId{}) &&
+                (!m_open || m_open->id != aRow.first));
     });
 }
 
-ItemId Holders::PresentBinding(const CopyView& aView)
+ItemId Holders::PresentBinding(const CopyView& aView, const CreatedContainers& aCreated)
 {
     if (m_bindings.empty() || !m_session.AcceptingInput())
         return {};
@@ -170,7 +207,8 @@ ItemId Holders::PresentBinding(const CopyView& aView)
     {
         if (!waiting.insert(it->move.stack.item.alias).second)
             continue;
-        const auto target = LocalTarget(it->holder, aView);
+        const auto target = it->holder.birth == ActionId{} ? LocalTarget(it->holder, aView)
+                                                           : CreatedHere(it->holder, aCreated);
         if (!target)
             continue;
         const auto edit = BindingEdit(it->move);
@@ -185,15 +223,20 @@ ItemId Holders::PresentBinding(const CopyView& aView)
 }
 
 ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
-                              HostHolders* apHost)
+                              HostHolders* apHost, const CreatedContainers& aCreated)
 {
     if (!m_pPort)
         return {};
-    Send(aView, aSources);
+    Send(aView, aSources, aCreated);
     if (apHost)
+    {
+        for (const auto id : m_births)
+            apHost->Created(aLoop, id, aCreated.here(id));
+        m_births.clear();
         apHost->Refresh(aLoop, m_changed);
+    }
     else
-        Present(aView);
+        Present(aView, aCreated);
     m_changed.clear();
     for (const auto earned : m_earned)
         m_pPort->EarnSpeech(earned);
@@ -203,6 +246,6 @@ ItemId Holders::BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<c
     // One message for a whole batch of refused Take All rows.
     if (const auto reason = std::exchange(m_refusal, {}))
         m_pPort->Notify(HolderRefusal(*reason));
-    return PresentBinding(aView);
+    return PresentBinding(aView, aCreated);
 }
 } // namespace Coop

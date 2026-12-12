@@ -126,7 +126,7 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return reject(Reason::Ineligible);
     const auto* watch = Find(m_watched, request.holder);
     const auto* menu = watch ? Find(watch->viewers, sender) : nullptr;
-    auto target = RequestedTarget(request, menu, apRole, aSources);
+    auto target = RequestedTarget(request, menu, apRole, aSources, watch ? &watch->target : nullptr);
     if (!target)
         return reject(Reason::Gone);
     auto seen = m_pPort->Read(*target);
@@ -261,6 +261,28 @@ bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole*
     return false;
 }
 
+void HostHolders::Created(GameLoop, ObjectId aId, std::optional<ObjectAddress> aHere)
+{
+    if (!m_pPort)
+        return;
+    if (const auto target = CreatedTarget(aId, aHere))
+    {
+        auto& row = m_watched[target->id];
+        row.target = *target;
+        row.refresh = true;
+    }
+    else
+        m_watched.erase({SubjectId{aId.form}, {}, aId.birth});
+}
+
+void HostHolders::Join(GameLoop, PlayerId aPlayer)
+{
+    if (aPlayer != m_host)
+        for (auto& [id, row] : m_watched)
+            if (id.birth != ActionId{})
+                row.arrivals.insert(aPlayer);
+}
+
 void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 {
     ReturnStock();
@@ -278,31 +300,42 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
     {
         const auto current = it++;
         auto& row = current->second;
-        if (!row.viewers.empty() && (row.refresh || aChanged.contains(row.target.form)))
+        const bool created = row.target.id.birth != ActionId{};
+        if ((created || !row.viewers.empty()) && (row.refresh || aChanged.contains(row.target.form)))
         {
-            auto seen = m_pPort->Read(row.target);
+            auto seen = created ? m_pPort->PrepareDeposit(row.target) : m_pPort->Read(row.target);
             row.refresh = !seen;
             if (!seen)
                 continue;
             if (!seen->handle)
             {
-                m_watched.erase(current);
+                // Disabled containers can be enabled again with the same birth and handle.
+                if (!created)
+                    m_watched.erase(current);
+                else
+                    row.viewers.clear();
                 continue;
             }
             Remember(row.target, std::move(*seen));
         }
         // Take All may also close the menu in this batch. A change to a body is still visible.
         const bool showBody = row.changed && row.target.id.life != LifeId{};
-        if (showBody)
+        if (created && row.changed)
+            m_out.Publish(MessageFrom<NotifyHolderContents>(row.contents));
+        else if (showBody)
             m_out.Broadcast(MessageFrom<NotifyHolderContents>(row.contents), m_host);
+        if (!row.changed && row.contents.revision != ActionId{})
+            for (const auto arrival : row.arrivals)
+                m_out.SendTo(arrival, MessageFrom<NotifyHolderContents>(row.contents));
+        row.arrivals.clear();
         for (auto& [player, menu] : row.viewers)
         {
-            if (!showBody && player != m_host && (row.changed || menu.answer))
+            if (!showBody && !(created && row.changed) && player != m_host && (row.changed || menu.answer))
                 m_out.SendTo(player, MessageFrom<NotifyHolderContents>(row.contents));
             menu.answer = false;
         }
         row.changed = false;
-        if (row.viewers.empty())
+        if (!created && row.viewers.empty())
             m_watched.erase(current);
     }
 }
@@ -310,6 +343,8 @@ void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 void HostHolders::Leave(GameLoop, PlayerId aPlayer)
 {
     Close(aPlayer);
+    for (auto& [_, row] : m_watched)
+        row.arrivals.erase(aPlayer);
     m_last.erase(aPlayer);
     std::erase_if(m_pending, [aPlayer](const HolderOrder& aOrder) { return aOrder.sender == aPlayer; });
 }

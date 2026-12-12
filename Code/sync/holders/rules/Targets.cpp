@@ -6,18 +6,25 @@ namespace
 {
 std::optional<HolderTarget> Placed(HolderId aId)
 {
-    if (aId.life != LifeId{} || aId.object == SubjectId{} || aId.object == SubjectId{0x14} ||
+    if (aId.birth != ActionId{} || aId.life != LifeId{} || aId.object == SubjectId{} || aId.object == SubjectId{0x14} ||
         aId.object >= SubjectId{0xff000000})
         return {};
     return HolderTarget{aId, static_cast<uint32_t>(aId.object)};
 }
 } // namespace
 
+std::optional<HolderTarget> CreatedTarget(ObjectId aId, std::optional<ObjectAddress> aHere)
+{
+    if (!aHere || aHere->form < 0xff000000 || !aHere->handle || aId.form < 0xff000000 || aId.birth == ActionId{})
+        return {};
+    return HolderTarget{{SubjectId{aId.form}, {}, aId.birth}, aHere->form, aHere->handle};
+}
+
 std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole, std::span<const ActorSource> aSources)
 {
     if (!apRole)
         return Placed(aId);
-    if (apRole->player || aId.life == LifeId{} || apRole->body != ActorLife{aId.object, aId.life})
+    if (aId.birth != ActionId{} || apRole->player || aId.life == LifeId{} || apRole->body != ActorLife{aId.object, aId.life})
         return {};
     for (const auto& source : aSources)
         if (source.body == apRole->body && source.form && source.form != 0x14 && source.handle)
@@ -71,6 +78,8 @@ std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& 
 
 bool ShowContents(HolderId aId, const std::optional<HolderTarget>& aOpen, const CopyView& aView)
 {
+    if (aId.birth != ActionId{})
+        return aId.life == LifeId{} && aId.object >= SubjectId{0xff000000} && aId.object <= SubjectId{UINT32_MAX};
     if (aId.life == LifeId{})
         return aOpen && aOpen->id == aId;
     // A body may still be waiting for its model. Its life must already be known.
@@ -130,9 +139,12 @@ bool IsGift(HolderAction aAction)
 }
 
 std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,
-                                            const ActorRole* apRole, std::span<const ActorSource> aSources)
+                                            const ActorRole* apRole, std::span<const ActorSource> aSources,
+                                            const HolderTarget* apCreated)
 {
     auto target = HostTarget(aRequest.holder, apRole, aSources);
+    if (aRequest.holder.birth != ActionId{} && apCreated && !apRole && apCreated->id == aRequest.holder)
+        target = *apCreated;
     if (!target || !aRequest.move)
         return target;
     // GiftMenu supplies both actor handles to the move. There is no ContainerMenu registration.

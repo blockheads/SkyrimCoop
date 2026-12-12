@@ -20,7 +20,7 @@ class Holders
     void Changed(uint32_t aForm);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] ItemId BetweenFrames(GameLoop aLoop, const CopyView& aView, std::span<const ActorSource> aSources,
-                       HostHolders* apHost);
+                                       HostHolders* apHost, const CreatedContainers& aCreated);
 
   private:
     struct Replica
@@ -29,9 +29,10 @@ class Holders
         std::optional<ActorKey> binding;
         bool dirty{};
     };
-    void Send(const CopyView& aView, std::span<const ActorSource> aSources);
-    void Present(const CopyView& aView);
-    [[nodiscard]] ItemId PresentBinding(const CopyView& aView);
+    void Send(const CopyView& aView, std::span<const ActorSource> aSources, const CreatedContainers& aCreated);
+    void Present(const CopyView& aView, const CreatedContainers& aCreated);
+    [[nodiscard]] ItemId PresentBinding(const CopyView& aView, const CreatedContainers& aCreated);
+    std::set<ObjectId> m_births;
     std::deque<HolderBinding> m_bindings;
     void CloseShop();
     void ShopNotice(const NotifyMessage& aNotice, const CopyView& aView);

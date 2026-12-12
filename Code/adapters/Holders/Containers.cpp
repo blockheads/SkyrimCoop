@@ -178,8 +178,8 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
         return HolderRead{};
     if (aTarget.id.life == LifeId{})
     {
-        if (apRef->formType != FormType::Reference || apRef->IsTemporary() ||
-            apRef->baseForm->formType != FormType::Container)
+        if (apRef->formType != FormType::Reference || apRef->baseForm->formType != FormType::Container ||
+            apRef->IsTemporary() != (aTarget.id.birth != ActionId{}) || (apRef->IsTemporary() && !aTarget.handle))
             return HolderRead{};
     }
     else if (apRef->formType != FormType::Character)

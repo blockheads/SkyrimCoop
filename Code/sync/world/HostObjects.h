@@ -32,6 +32,7 @@ class HostObjects
     }
     [[nodiscard]] ObjectId Id(uint32_t aForm) const;
     [[nodiscard]] ObjectAddress CreatedAddress(ObjectId aId) const;
+    [[nodiscard]] std::optional<ObjectAddress> CreatedChest(ObjectId aId) const;
 
   private:
     struct Picking
@@ -46,6 +47,7 @@ class HostObjects
         bool animated{};
         bool poseLid{};
         ActionId recorded{}; // Zero for state the file alone cannot restore.
+        bool chest{};
     };
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);

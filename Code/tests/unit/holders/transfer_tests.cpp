@@ -155,6 +155,26 @@ TEST_CASE("Only a complete matching host binding may take the native alias path"
     CHECK_FALSE(MovedBinding(edit, 24, holder));
 }
 
+TEST_CASE("An FF container selection needs a birth and the current local handle",
+          "[container-transfer][req:features/items:R1]")
+{
+    const ObjectId hostId{0xff004321, ActionId{123}};
+    const ObjectAddress here{0xff000077, 12};
+    const auto target = CreatedTarget(hostId, here);
+    REQUIRE(target);
+    CHECK(target->id.object == SubjectId{hostId.form});
+    CHECK(target->handle == here.handle);
+    CHECK(target->form == here.form);
+    CHECK_FALSE(CreatedTarget({hostId.form}, here));
+    CHECK_FALSE(CreatedTarget(hostId, ObjectAddress{here.form}));
+    CHECK_FALSE(CreatedTarget(hostId, {}));
+    CHECK_FALSE(HostTarget(target->id, nullptr, {}));
+    HolderRequest open{{}, target->id, 1};
+    CHECK(RequestedTarget(open, nullptr, nullptr, {}, &*target));
+    open.holder.birth = ActionId{124};
+    CHECK_FALSE(RequestedTarget(open, nullptr, nullptr, {}, &*target));
+}
+
 TEST_CASE("A repeated container press gets a reason even after Take All has closed the menu", "[container-transfer]")
 {
     const HolderTarget chest{{SubjectId{0x1800}}, 0x1800, 51};

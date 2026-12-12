@@ -8,9 +8,10 @@ struct HolderId
 {
     SubjectId object{};
     LifeId life{};
+    ActionId birth{}; // Host allocation of a runtime-created container, never a local FF number.
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, life);
+        a(object, life, birth);
     }
     auto operator<=>(const HolderId&) const = default;
 };

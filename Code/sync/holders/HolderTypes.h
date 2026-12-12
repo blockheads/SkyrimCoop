@@ -1,8 +1,11 @@
 #pragma once
 #include <Values/Holder.h>
+#include <Values/WorldObject.h>
 #include <algorithm>
 #include <core/ActorTypes.h>
+#include <functional>
 #include <vector>
+#include <world/ObjectTypes.h>
 
 namespace Coop
 {
@@ -35,6 +38,12 @@ struct HolderTarget
     uint32_t form{};
     uint32_t handle{};
     std::optional<ActorKey> copy;
+};
+
+struct CreatedContainers
+{
+    std::function<ObjectId(uint32_t)> shared;
+    std::function<std::optional<ObjectAddress>(ObjectId)> here;
 };
 
 struct OpenHolder

@@ -100,6 +100,14 @@ void HostObjects::Gone(uint32_t aForm)
     m_out.Publish(MessageFrom<NotifyObjectState>(gone));
 }
 
+std::optional<ObjectAddress> HostObjects::CreatedChest(ObjectId aId) const
+{
+    const auto* record = Find(m_records, aId.form);
+    if (!record || !record->chest || record->latest.id != aId || record->latest.state.flags.deleted)
+        return {};
+    return record->address;
+}
+
 void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, bool aInherited)
 {
     const auto here = aPort.Inspect(aObject.form);
@@ -117,7 +125,7 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject, bool aInherite
     birth.snap = aInherited;
     if (!ValidReport(birth))
         return;
-    m_records.emplace(aObject.form, Record{birth, aObject});
+    m_records.emplace(aObject.form, Record{birth, aObject, false, false, here->kind == ObjectKind::Chest});
     m_out.Publish(MessageFrom<NotifyObjectState>(birth));
 }
 

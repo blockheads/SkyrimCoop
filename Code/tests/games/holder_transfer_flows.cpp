@@ -3,8 +3,8 @@
 #include <death/rules/Equipment.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
-#include <fake/FakeWorld.h>
 #include <fake/FakeQuests.h>
+#include <fake/FakeWorld.h>
 #include <game/GameInput.h>
 
 namespace
@@ -31,11 +31,13 @@ struct Player
     FakeCopies actors;
     FakeHolders menus{items};
     FakeQuests journal;
+    FakeWorld objects;
     Game game;
     int receipts{};
     Player(PlayerId aPlayer, ActorLife aBody, WorldPort* apObjects = nullptr)
         : game(world, aPlayer, ana, aBody,
-               {.inventory = items, .copies = &actors, .holders = &menus, .objects = apObjects, .quests = &journal})
+               {.inventory = items, .copies = &actors, .holders = &menus,
+                .objects = apObjects ? apObjects : &objects, .quests = &journal})
     {
         menus.objects[chest.form].handle = chest.handle;
     }
@@ -94,6 +96,60 @@ struct Players
     }
 };
 } // namespace
+
+TEST_CASE("A script-created tribute chest carries the host roll and accepts a take through its local twin",
+          "[container-transfer][created][req:features/items:E1][req:features/items:R1]")
+{
+    Players p;
+    const StackKey garnet{ItemId{0x63b42}};
+    constexpr uint32_t form = 0xff010123;
+    auto& made = p.host.objects.Put(form, ObjectKind::Chest);
+    made.base = 0xf68ae;
+    const auto local = p.one.objects.next;
+    const auto other = ++p.two.objects.next;
+    const Bag rolled{{garnet, 1}, {goldStack, 50}, {sword, 2}};
+    p.host.menus.objects[form] = {made.address.handle, {}, rolled};
+    p.one.menus.objects[local] = {local + 12, {}, {{goldStack, 8}}};
+    p.two.menus.objects[other] = {other + 12};
+    p.host.game.Objects().Inputs()->Created(made.address);
+    p.Settle();
+    REQUIRE(p.one.objects.births == std::vector{local});
+    REQUIRE(p.two.objects.births == std::vector{other});
+    CHECK(local != form);
+    CHECK(p.one.objects.At(local).base == made.base);
+    CHECK(p.one.menus.objects.at(local).items == rolled);
+    CHECK(p.two.menus.objects.at(other).items == rolled);
+    const HolderMenu menu{local, local + 12};
+    p.one.Open(menu);
+    p.Settle();
+    SECTION("The guest takes one sword and the other game sees the same roll")
+    {
+        p.one.Move(HolderActions::Take, 1, sword, menu);
+        p.Settle();
+        const Bag remaining{{garnet, 1}, {goldStack, 50}, {sword, 1}};
+        CHECK(p.one.items.bag == Bag{{sword, 1}});
+        CHECK(p.host.game.HostItems()->CountStack(ben, sword) == 1);
+        CHECK(p.host.menus.objects.at(form).items == remaining);
+        CHECK(p.one.menus.objects.at(local).items == remaining);
+        CHECK(p.two.menus.objects.at(other).items == remaining);
+    }
+    SECTION("A waiting take cannot cross into a second allocation of the host form")
+    {
+        p.host.menus.reading = true;
+        p.one.Move(HolderActions::Take, 1, sword, menu);
+        p.Step();
+        ++made.address.handle;
+        p.host.menus.objects.at(form).handle = made.address.handle;
+        p.host.game.Objects().Inputs()->Created(made.address);
+        p.Settle();
+        p.host.menus.reading = false;
+        p.Settle();
+        CHECK(p.one.objects.At(local).state.flags.deleted);
+        CHECK(p.host.menus.objects.at(form).items == rolled);
+        CHECK(p.one.items.bag.empty());
+        CHECK_FALSE(p.one.menus.notices.empty());
+    }
+}
 
 TEST_CASE("A guest takes part of an exact stack and stores it again", "[container-transfer][req:features/items:R2]")
 {
