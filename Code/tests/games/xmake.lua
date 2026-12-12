@@ -9,7 +9,7 @@ target("GameTests")
     add_files("stack_pickup_flows.cpp", "population_flows.cpp", "party_tools_flows.cpp", "dev_command_flows.cpp", "bug_report_flows.cpp")
     add_files("../fake/FakeCopies.cpp", "representation_flows.cpp", "sample_flows.cpp")
     add_files("../fake/FakePlayback.cpp", "motion_playback_flows.cpp", "graph_playback_flows.cpp")
-    add_files("smooth_motion_flows.cpp", "copy_timing_flows.cpp")
+    add_files("smooth_motion_flows.cpp", "copy_timing_flows.cpp", "replay_detail_flows.cpp")
     add_files("clip_lifetime_flows.cpp", "connection_flows.cpp", "breadcrumb_flows.cpp")
     add_files("../../plugin/Play/LocalCharacters.cpp", "../../plugin/Diagnostics/ReportFiles.cpp",
               "../../plugin/Diagnostics/MessageTrail.cpp", "../../plugin/Diagnostics/ReportPaths.cpp")
