@@ -291,6 +291,10 @@ void ConnectCombat()
         .health = [](auto... args) { s_combat.Health(args...); },
         .ignoreAttack = [](auto... args) { return s_combat.IgnoreAttack(args...); },
         .ignoreSkill = [] { return s_combat.IgnoreSkill(); },
+        .skillUsed = [](int32_t aSkill, float aExperience) {
+            if (CanAct())
+                Native::SkillUsed(aSkill, aExperience);
+        },
         .swing = [](auto... args) { return s_combat.Swing(args...); },
         .together = [](auto... args) { return s_combat.Together(args...); },
         .sweep = [](auto... args) { return s_combat.Sweep(args...); },

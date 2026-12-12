@@ -22,7 +22,7 @@ class Travelers final : public ProgressPort
                                                          ActorLife aBody);
 
     [[nodiscard]] std::vector<Character> Load(uint64_t aAccount);
-    [[nodiscard]] uint64_t ProgressRevision() override;
+    [[nodiscard]] ProgressStamp ProgressRevision() override;
     [[nodiscard]] std::optional<Character> ReadProgress(const Character& aSelected, ActorLife aBody,
                                                         bool aHosting) override;
     [[nodiscard]] bool Stored(const Character& aCharacter) override;

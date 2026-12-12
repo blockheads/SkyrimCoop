@@ -148,10 +148,10 @@ std::vector<Character> Travelers::Load(uint64_t aAccount)
     });
 }
 
-uint64_t Travelers::ProgressRevision()
+ProgressStamp Travelers::ProgressRevision()
 {
     static_cast<void>(Native::WatchProgress());
-    return Native::ProgressRevision();
+    return {Native::ProgressRevision(), Native::SkillUses()};
 }
 
 std::optional<Character> Travelers::ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting)
