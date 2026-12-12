@@ -7,6 +7,12 @@
 
 namespace Coop
 {
+// 37542 needs a live speaker. The subtitle manager can show a distant speaker's words.
+[[nodiscard]] constexpr bool CanHear(SpeechPart aPart, bool aProcess, bool aModel)
+{
+    return aPart == SpeechPart::Subtitle || (aProcess && aModel);
+}
+
 enum class TalkPress : uint8_t
 {
     Consume,

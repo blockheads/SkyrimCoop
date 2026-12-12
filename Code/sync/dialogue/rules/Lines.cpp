@@ -8,12 +8,6 @@ bool PluginLine(uint32_t aForm)
     return aForm != 0 && aForm < 0xFF000000;
 }
 
-bool CanHear(SpeechPart aPart, bool aProcess, bool aModel)
-{
-    // 37542 needs a live speaker. The subtitle manager can show a distant speaker's words.
-    return aPart == SpeechPart::Subtitle || (aProcess && aModel);
-}
-
 bool ValidSpeech(const NpcSpeech& aSpeech)
 {
     const auto& text = aSpeech.text;

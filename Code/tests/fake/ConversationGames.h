@@ -1,6 +1,6 @@
 #pragma once
 #include <dialogue/DialoguePort.h>
-#include <dialogue/rules/Lines.h>
+#include <dialogue/DialogueTypes.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeFollowers.h>
 #include <fake/FakeHolders.h>

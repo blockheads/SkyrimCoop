@@ -6,7 +6,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <array>
-#include <dialogue/rules/Lines.h>
+#include <dialogue/DialogueTypes.h>
 
 namespace Coop::Native
 {
