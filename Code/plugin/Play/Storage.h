@@ -94,7 +94,7 @@ class Storage final : public SavePort
     };
 
     [[nodiscard]] bool FreeSlot() const;
-    [[nodiscard]] static Result Read(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase);
+    [[nodiscard]] static Result Read(ImageJob aJob, const PartyArchive::Record& aRecords, SharedImage aBase);
     void Start(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase);
     void ReadLoading();
     void Collect(Game* apGame, uint64_t aHost);

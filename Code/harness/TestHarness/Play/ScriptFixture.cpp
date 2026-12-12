@@ -39,10 +39,13 @@ bool CanChange()
     return Coop::Runtime::ActionInput() || (!Coop::LocalPlay::Active() && !Coop::Runtime::OnlineBusy());
 }
 
-static bool Identifier(std::string_view aName)
+namespace
+{
+bool Identifier(std::string_view aName)
 {
     return !aName.empty() && aName.size() <= 128 && !aName.contains('\0');
 }
+} // namespace
 
 Pin<Type> Class(Vm& aVm, const Json& aRequest)
 {
@@ -124,7 +127,7 @@ const Type::VariableInfo* Declaration(const Type& aType, std::string_view aField
     return nullptr;
 }
 
-bool PrepareFixture(Setup aSetup, Vm& aVm, BSScript::Object& aObject, Variable& aSlot, uintptr_t aType,
+bool PrepareFixture(Setup aSetup, Vm& aVm, const BSScript::Object& aObject, Variable& aSlot, uintptr_t aType,
                     const Json& aValue)
 {
     if (aSetup == Setup::ReadOnly || !CanChange() || (aObject.lockedBy & ~uintptr_t{1}))

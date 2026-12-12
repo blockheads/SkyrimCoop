@@ -155,7 +155,10 @@ class Track final : public Native::GraphObserver
         if (m_fresh.size() > 512)
             m_fresh.pop_front();
         const auto previous = m_history.empty() ? nullptr : m_history.rbegin()->second;
-        m_history[aUpdate] = previous && *previous == aStates ? previous : std::make_shared<Lines>(std::move(aStates));
+        if (previous && *previous == aStates)
+            m_history[aUpdate] = previous;
+        else
+            m_history[aUpdate] = std::make_shared<Lines>(std::move(aStates));
         if (m_history.size() > 256)
             m_history.erase(m_history.begin());
     }

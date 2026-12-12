@@ -67,7 +67,7 @@ Json Hold(std::string_view aAction, const Json& aRequest, PlayerCharacter& aPlay
     return CrimeReads::Bounty(aPlayer);
 }
 
-Json Lockpick(bool aUnlock, PlayerCharacter& aPlayer)
+Json Lockpick(bool aUnlock, const PlayerCharacter& aPlayer)
 {
     auto* ui = UI::Get();
     auto* menu = ui && !ui->closingAllMenus && ui->GetMenuOpen("Lockpicking Menu")
@@ -97,7 +97,7 @@ Json KnownCrime(const Json& aRequest, Actor& aActor, TESObjectREFR* apTarget)
     return {{"ok", true}, {"known", lists->HasKnownCrime(apTarget, &aActor, witness, type, 0, -1)}};
 }
 
-Json SetOwner(const Json& aRequest, PlayerCharacter& aPlayer, TESObjectREFR* apTarget)
+Json SetOwner(const Json& aRequest, const PlayerCharacter& aPlayer, TESObjectREFR* apTarget)
 {
     const auto id = aRequest.value("owner", 0u);
     auto* owner = Form(id);

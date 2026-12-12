@@ -61,7 +61,7 @@ bool OffMeter(const Actor& aActor)
 }
 
 // 41408 only applies these exclusions to PlayerRef. For a copy, ask the same witnesses with 37758.
-bool MeterWitness(Actor& aActor, Actor& aTarget)
+bool MeterWitness(const Actor& aActor, Actor& aTarget)
 {
     return aActor.currentProcess && !aActor.IsDead() &&
            (aActor.flags1 & (Actor::kProcessMe | Actor::kSkipDetectionMeter | Actor::kPlayerTeammate)) ==
@@ -155,7 +155,7 @@ Json Reaction(Actor& aActor, Actor& aTarget)
             {"assistance", aActor.GetActorValue(ActorValueInfo::kAssistance)}};
 }
 
-Json Trespass(Actor& aActor, PlayerCharacter& aPlayer)
+Json Trespass(const Actor& aActor, PlayerCharacter& aPlayer)
 {
     auto* cell = aActor.GetParentCellEx();
     if (!cell)
@@ -175,7 +175,7 @@ Json Trespass(Actor& aActor, PlayerCharacter& aPlayer)
             {"friendship", faction ? friendship(&aPlayer, faction) : 0u}};
 }
 
-Json Knowledge(Actor& aWitness, Actor& aTarget)
+Json Knowledge(const Actor& aWitness, Actor& aTarget)
 {
     // 39763 only finds existing knowledge. It must never turn a passive watch into a detection request.
     ENGINE_FUNCTION(find, 39763);

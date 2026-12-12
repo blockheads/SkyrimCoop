@@ -122,7 +122,7 @@ void Action(TESActionData& aAction)
 
 struct Watch
 {
-    const TESObjectREFR* holder{};
+    uint32_t handle{};
     std::set<Graph*> graphs;
     Json state, clips;
 };
@@ -160,11 +160,12 @@ void Listen(Log& aLog, Watch& aWatch, uint32_t aForm, TESObjectREFR* apHolder)
                     clips = Clips(*graph);
                 return true;
             });
-    if (apHolder != aWatch.holder || current != aWatch.graphs)
+    const auto handle = apHolder ? apHolder->GetHandle().handle.iBits : 0U;
+    if (handle != aWatch.handle || current != aWatch.graphs)
     {
         {
             std::lock_guard guard(aLog.mutex);
-            aLog.holders.erase(aWatch.holder);
+            std::erase_if(aLog.holders, [aForm](const auto& aEntry) { return aEntry.second == aForm; });
             if (apHolder)
                 aLog.holders[apHolder] = aForm;
             for (auto* graph : aWatch.graphs)
@@ -192,7 +193,7 @@ void Listen(Log& aLog, Watch& aWatch, uint32_t aForm, TESObjectREFR* apHolder)
         if (!apHolder)
             aLog.Record({{"kind", "gone"}, {"actor", aForm}});
         aWatch.graphs = std::move(current);
-        aWatch.holder = apHolder;
+        aWatch.handle = handle;
         aWatch.state = nullptr;
         aWatch.clips = nullptr;
     }

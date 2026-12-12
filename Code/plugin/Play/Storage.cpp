@@ -99,7 +99,7 @@ void Storage::ReadLoading()
     Start({m_loading->files}, {}, {});
 }
 
-Storage::Result Storage::Read(ImageJob aJob, PartyArchive::Record aRecords, SharedImage aBase)
+Storage::Result Storage::Read(ImageJob aJob, const PartyArchive::Record& aRecords, SharedImage aBase)
 {
     const auto pair = aJob.files.Read();
     if (!pair || !CompleteGame(pair->game))
@@ -199,7 +199,7 @@ SharedImage Storage::LoadedWorld()
         return {};
     Collect(nullptr, 0);
     auto loaded = std::exchange(m_loading, {});
-    if (!loaded->files.Unchanged())
+    if (!loaded || !loaded->files.Unchanged())
         return {};
     const auto records = Archive().Current();
     if (!loaded->read)

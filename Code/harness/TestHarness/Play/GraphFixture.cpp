@@ -40,7 +40,7 @@ Json Flags(TESObjectREFR& aRef, const Json& aRequest)
     return {{"ok", true}, {"values", std::move(values)}, {"missing", std::move(missing)}};
 }
 
-Json State(TESObjectREFR& aRef)
+Json State(const TESObjectREFR& aRef)
 {
     const auto start = std::chrono::steady_clock::now();
     std::string bytes;

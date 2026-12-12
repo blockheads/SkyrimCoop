@@ -1,5 +1,6 @@
 #include <Forms/TESForm.h>
 #include <Functions/Misc.h>
+#include <NoCopyMove.h>
 #include <Play/Inputs.h>
 #include <TestHarness/Play/ScriptVM.h>
 #include <adapters/Quests/Story.h>
@@ -40,6 +41,7 @@ void CheckWorld(const std::shared_ptr<Coop::GameInput>& aGame)
 
 struct Returned final : BSScript::IStackCallbackFunctor
 {
+    NO_COPY_MOVE(Returned);
     explicit Returned(uint64_t aId) : id(aId)
     {
         refCount = 1;

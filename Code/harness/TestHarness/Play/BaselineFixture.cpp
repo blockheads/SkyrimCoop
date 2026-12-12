@@ -67,7 +67,7 @@ struct GuestSaves final : Coop::SavePort
     {
         return Coop::Runtime::Saves().UnpackWorld(std::move(aStream), std::move(aBase));
     }
-    bool CanSave() const override { return Coop::Runtime::Saves().CanSave(); }
+    [[nodiscard]] bool CanSave() const override { return Coop::Runtime::Saves().CanSave(); }
     bool Save(Coop::SaveKey aKey, const std::string& aRecords) override
     {
         return Coop::Runtime::Saves().Save(aKey, aRecords);
@@ -104,7 +104,7 @@ void Identity(Json& aRow, Coop::CharacterId aId, uint64_t aAccount, Coop::StoryI
 
 Json PlayerRecord(const PlayerCharacter& aPlayer, const Coop::SaveAccess& aAccess)
 {
-    auto& saves = Coop::Runtime::Saves();
+    const auto& saves = Coop::Runtime::Saves();
     const auto read = Coop::ReadCharacter(saves.Player());
     if (!read.sheet)
         return Failure(read.problem);

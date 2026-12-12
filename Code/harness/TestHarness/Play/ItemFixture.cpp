@@ -215,7 +215,7 @@ Json Store(PlayerCharacter& aPlayer, TESBoundObject& aBase, const Items::Selecti
     return {{"ok", true}, {"queued", false}};
 }
 
-Json Temper(PlayerCharacter& aPlayer, TESBoundObject& aBase, const Json& aRequest, Coop::GameInput* apInput)
+Json Temper(const PlayerCharacter& aPlayer, TESBoundObject& aBase, const Json& aRequest, Coop::GameInput* apInput)
 {
     const auto health = aRequest.value("health", 0.f);
     if ((aBase.formType != FormType::Weapon && aBase.formType != FormType::Armor) || !std::isfinite(health) ||

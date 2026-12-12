@@ -139,6 +139,8 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aAllowMenu = false)
 
 JoinPanel CurrentPanel()
 {
+    if (!s_play)
+        return {};
     const bool idle = s_play->Idle();
     if (!s_menu)
         return DescribeJoin({.room = idle ? RoomState::Idle : RoomState::Hosting, .leaving = s_play->Leaving()});
@@ -147,6 +149,8 @@ JoinPanel CurrentPanel()
 
 void Respond(const JoinDecision& aDecision)
 {
+    if (!s_menu || !s_play)
+        return;
     s_menu->Respond(aDecision);
     const auto facts = s_menu->Facts(s_play->Idle() ? RoomState::Idle : RoomState::Connected);
     // A click can be stale or the backup can fail. Record only the row the live menu accepted.
@@ -159,6 +163,8 @@ void Respond(const JoinDecision& aDecision)
 
 void SelectCharacter()
 {
+    if (!s_menu)
+        return;
     if (s_mode == PickMode::Automatic)
     {
         // Pin the first menu row across refreshed offers. The final New row has no record.
@@ -182,6 +188,8 @@ void SelectCharacter()
 
 void ObserveMenu()
 {
+    if (!s_play)
+        return;
     if (s_menu)
     {
         s_menu->Observe();
@@ -256,7 +264,7 @@ void ReadJoin(nlohmann::json& aGame)
             {"message", s_panel.message},
             {"details", s_panel.details},
             {"progress", s_panel.progress},
-            {"joining", s_menu && Connecting() && !s_play->Leaving() && s_panel.reason == JoinReason::None},
+            {"joining", s_play && s_menu && Connecting() && !s_play->Leaving() && s_panel.reason == JoinReason::None},
             {"visible", s_panel.visible},
             {"revision", s_panel.revision},
             {"picked", s_picked ? PickerRow(*s_picked) : Json(nullptr)},

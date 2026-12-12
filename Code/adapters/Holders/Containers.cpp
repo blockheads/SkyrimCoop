@@ -156,7 +156,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     if (ReadingMenu())
         return {};
     bool ready = true;
-    if (player && (bound || apEdit->player->store))
+    if (player && apEdit->player && (bound || apEdit->player->store))
         ready = (!bound || player->currentProcess) && player->GetContainerChanges();
     if (ReadingMenu())
         return {};
