@@ -13,31 +13,31 @@ bool ValidPool(const ActorPool& aPool)
            std::isfinite(aPool.permanent + aPool.temporary);
 }
 
-// Skyrim reads the total back after adding several single-precision modifiers.
-// Allow the rounding of those sums, including cancellation near zero.
-bool SameValue(float aSeen, float aTarget, float aModifierScale = 0)
+// Skyrim computes modifier writes through the current total. All three components can
+// lose precision at the scale of the largest, even at 40 remaining health out of 3000.
+ActorPool RoundReadback(ActorPool aSeen, const ActorPool& aTarget)
 {
-    const float scale = std::max({std::abs(aSeen), std::abs(aTarget), aModifierScale});
-    const float tolerance = std::max(.0001f, 4 * std::numeric_limits<float>::epsilon() * scale);
-    return std::isfinite(scale) && std::abs(aSeen - aTarget) <= tolerance;
-}
-
-bool SamePool(const ActorPool& aSeen, const ActorPool& aTarget)
-{
-    // A dragon at 40 of 3000 health loses precision at 3000 when damage is added.
-    const float maximum = std::max(std::abs(aTarget.permanent), std::abs(aTarget.temporary));
-    return SameValue(aSeen.permanent, aTarget.permanent) && SameValue(aSeen.temporary, aTarget.temporary) &&
-           SameValue(aSeen.current, aTarget.current, maximum);
+    const auto magnitude =
+        std::max({std::abs(aTarget.permanent), std::abs(aTarget.temporary), std::abs(aTarget.current)});
+    const float tolerance = std::max(.0001f, 4 * std::numeric_limits<float>::epsilon() * magnitude);
+    if (std::abs(aSeen.permanent - aTarget.permanent) <= tolerance)
+        aSeen.permanent = aTarget.permanent;
+    if (std::abs(aSeen.temporary - aTarget.temporary) <= tolerance)
+        aSeen.temporary = aTarget.temporary;
+    if (std::abs(aSeen.current - aTarget.current) <= tolerance)
+        aSeen.current = aTarget.current;
+    return aSeen;
 }
 
 void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aSeen, const ActorPool& aTarget)
 {
-    if (SamePool(aSeen, aTarget))
+    const auto seen = RoundReadback(aSeen, aTarget);
+    if (seen == aTarget)
         return;
     // Either modifier can change the current value, even if the two original readings agree.
-    if (!SameValue(aSeen.permanent, aTarget.permanent))
+    if (seen.permanent != aTarget.permanent)
         aWrites.push_back({aPool, PoolPart::Permanent, aTarget.permanent});
-    if (!SameValue(aSeen.temporary, aTarget.temporary))
+    if (seen.temporary != aTarget.temporary)
         aWrites.push_back({aPool, PoolPart::Temporary, aTarget.temporary});
     aWrites.push_back({aPool, PoolPart::Current, aTarget.current});
 }
@@ -45,13 +45,9 @@ void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aS
 
 bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget)
 {
-    if (!SamePool(aSeen.health, aTarget.health) || !SamePool(aSeen.magicka, aTarget.magicka) ||
-        !SamePool(aSeen.stamina, aTarget.stamina))
-        return false;
-    // Compare every other field exactly, including new fields added to ActorCondition.
-    aSeen.health = aTarget.health;
-    aSeen.magicka = aTarget.magicka;
-    aSeen.stamina = aTarget.stamina;
+    aSeen.health = RoundReadback(aSeen.health, aTarget.health);
+    aSeen.magicka = RoundReadback(aSeen.magicka, aTarget.magicka);
+    aSeen.stamina = RoundReadback(aSeen.stamina, aTarget.stamina);
     return aSeen == aTarget;
 }
 

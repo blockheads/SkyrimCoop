@@ -1,6 +1,5 @@
 #include <Forms/TESNPC.h>
 #include <NetImmerse/NiNode.h>
-#include <Play/ActorTimings.h>
 #include <Play/Runtime.h>
 #include <RTTI.h>
 #include <TES.h>
@@ -11,6 +10,7 @@
 #include <adapters/Actors/Reference.h>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
+#include <core/Profile.h>
 #include <game/Game.h>
 #include <map>
 #include <nlohmann/json.hpp>
@@ -31,18 +31,16 @@ struct Original
 };
 std::map<uint32_t, Original> s_originals;
 
-Json Timings(bool aEnabled)
+Json Timings()
 {
 #if COOP_PROFILER
-    using namespace Coop::ActorTimings;
-    measuring.store(aEnabled, std::memory_order_relaxed);
+    using namespace Profile::ActorCalls;
     const auto read = [](const Counter& aCounter) {
         return Json{{"calls", aCounter.calls.load(std::memory_order_relaxed)},
                     {"ns", aCounter.nanoseconds.load(std::memory_order_relaxed)}};
     };
     return {{"level", read(level)}, {"regeneration", read(regenerate)}, {"value", read(value)}};
 #else
-    (void)aEnabled;
     return Json::object();
 #endif
 }
@@ -270,7 +268,7 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
             {"frame_ms", aFrameMs},
             {"changed_models", changedModels},
             {"sent", Coop::LocalPlay::SentBytes()},
-            {"actor_calls", Timings(view != nullptr)},
+            {"actor_calls", Timings()},
             {"pending_clips", Coop::Runtime::PendingClips().pending}};
 }
 } // namespace TestHarness

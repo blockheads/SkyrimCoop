@@ -384,11 +384,13 @@ TEST_CASE_METHOD(ActorGames, "The last rounding bit of a restored pool cannot ke
     CHECK(copy.state == mage.state);
 
     auto dragon = mage;
-    dragon.state.health = {3000, 0, 40};
+    dragon.state.health = {3000, 50, 40};
     host.Actors().Report(dragon);
     Settle();
     away.valueWrites.clear();
-    copy.state.health.current += std::nextafter(3000.f, 4000.f) - 3000.f;
+    const auto ulp = std::nextafter(3000.f, 4000.f) - 3000.f;
+    copy.state.health.current += ulp;
+    copy.state.health.temporary -= ulp;
     away.changes.push_back({copy.key, copy.key});
     Settle();
     CHECK(away.valueWrites.empty());

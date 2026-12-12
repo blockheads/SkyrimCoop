@@ -162,6 +162,16 @@ def interval(first, last, elapsed, frames):
 
 
 def measure(ctx, originals, start, check):
+    try:
+        for who in pickup.PLAYERS:
+            ctx.player_command(who, {"cmd": "actor_timings", "enabled": True})
+        return intervals(ctx, originals, start, check)
+    finally:
+        for who in pickup.PLAYERS:
+            ctx.player_command(who, {"cmd": "actor_timings", "enabled": False})
+
+
+def intervals(ctx, originals, start, check):
     changes = [f"{a['form']:08X}({a['before_base']:08X}->{a['base']:08X})"
                for a in start["guest"]["actors"] if a.get("model_changed")]
     if changes:

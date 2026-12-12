@@ -125,7 +125,7 @@ void ActorAnimation::RequestPoint(const ActorKey& aActor)
 void ActorAnimation::ResumeNative(WorldId aWorld, ActorLife aBody)
 {
     // A worker may still own the previous channel. Never let that worker reactivate the new one.
-    if (auto channel = Find(aWorld, aBody); channel && !channel->recorder)
+    if (const auto channel = Find(aWorld, aBody); channel && !channel->recorder)
         channel->reset = true;
 }
 

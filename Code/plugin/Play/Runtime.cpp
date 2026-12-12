@@ -3,7 +3,6 @@
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Pickup.h>
 #include <LoadGameEvents.h>
-#include <Play/ActorTimings.h>
 #include <Play/GameInput.h>
 #include <Play/Runtime.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -13,6 +12,7 @@
 #include <atomic>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
+#include <core/Profile.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
 #include <spdlog/spdlog.h>
@@ -77,19 +77,19 @@ bool SuppressLocalAction(const Actor* apActor)
 
 uint16_t ReadLevel(const Actor* apActor)
 {
-    const ActorTimings::Measure timer(ActorTimings::level);
+    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::level);
     return s_actors.Level(apActor);
 }
 
 bool SuppressRegeneration(const Actor* apActor)
 {
-    const ActorTimings::Measure timer(ActorTimings::regenerate);
+    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::regenerate);
     return SuppressLocalAction(apActor);
 }
 
 void ValueChanged(const Actor* apActor, uint32_t aValue)
 {
-    const ActorTimings::Measure timer(ActorTimings::value);
+    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::value);
     s_actors.ValueChanged(apActor, aValue);
 }
 

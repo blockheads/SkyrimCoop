@@ -968,6 +968,9 @@ class NpcCopies(unittest.TestCase):
             if request == {"cmd": "disconnect"}:
                 calls.append((who, "disconnect"))
                 return {"ok": True}
+            if request.get("cmd") == "actor_timings":
+                self.assertIs(type(request["enabled"]), bool)
+                return {"ok": True}
             if request.get("cmd") == "retirement":
                 self.assertIn(("guest", "disconnect"), calls)
                 self.assertIn(0xFF000812, request["forms"])

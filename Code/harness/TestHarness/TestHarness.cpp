@@ -18,6 +18,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <chrono>
+#include <core/Profile.h>
 #include <fstream>
 #include <hotreload/Exports.h>
 #include <inventory/InventoryTypes.h>
@@ -213,6 +214,13 @@ Json Command(const Json& aRequest)
     }
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (command == "actor_timings")
+    {
+#if COOP_PROFILER
+        Profile::ActorCalls::measuring.store(aRequest.value("enabled", false), std::memory_order_relaxed);
+#endif
+        return {{"ok", true}};
+    }
     if (command == "leave_on_copy")
     {
         if (s_session.state != "idle")
