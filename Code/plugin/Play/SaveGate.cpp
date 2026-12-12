@@ -1,6 +1,7 @@
 #include <Intercepts/SaveRequests.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
+#include <Play/Storage.h>
 #include <ScopedSet.h>
 #include <Utils.h>
 #include <adapters/Saves/Exit.h>
@@ -113,8 +114,12 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         return true;
     }
 
-    const auto& records = transfer ? s_private->records : view->records;
-    const auto reason = SaveWrite::Run(records, [&] { return aSave.Run(); });
+    // A solo save after hosting still carries the whole party. Pin the exact version
+    // and require its SKSE write before the Journal may retire an older pair.
+    WorldRecord record{transfer ? s_private->records : view->records};
+    if (!transfer && view->mode == SaveMode::Solo)
+        record = Saves().Archive().Solo();
+    const auto reason = SaveWrite::Run(std::move(record), [&] { return aSave.Run(); });
     if (reason != SaveFailure::None)
         return Refuse(request, *view, reason);
     if (transfer)

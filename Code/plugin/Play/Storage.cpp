@@ -47,8 +47,8 @@ Storage& Saves()
 CoSave::Callbacks Serialization()
 {
     return {[] {
-                if (auto pinned = PinnedRecords())
-                    return WorldRecord{std::move(pinned)};
+                if (SaveWrite::Active())
+                    return PinnedRecords();
                 return Access()->mode == SaveMode::Solo ? Saves().Archive().Solo() : WorldRecord{};
             },
             &Records, [] { s_events.Post({LoadEvent::Revert}); }, &RecordWritten};

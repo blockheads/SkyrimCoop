@@ -244,7 +244,7 @@ TEST_CASE_METHOD(Serialization, "No snapshot skips writing and a refused write r
 TEST_CASE_METHOD(Serialization, "Journal sees SKSE failure or silence even when Skyrim returns success",
                  "[join][serialization][save][req:features/session:R3]")
 {
-    callbacks.saving = [] { return WorldRecord{Runtime::PinnedRecords()}; };
+    callbacks.saving = &Runtime::PinnedRecords;
     callbacks.written = &Runtime::RecordWritten;
     REQUIRE(Attach(Query, kHandle, true, callbacks));
     const auto party = std::make_shared<const std::string>("party");
@@ -252,25 +252,25 @@ TEST_CASE_METHOD(Serialization, "Journal sees SKSE failure or silence even when 
         save(&skse);
         return true;
     };
-    CHECK(Runtime::SaveWrite::Run(party, write) == SaveFailure::None);
+    CHECK(Runtime::SaveWrite::Run({party}, write) == SaveFailure::None);
     REQUIRE(records.size() == 1);
     CHECK(records.front().bytes == *party);
-    CHECK_FALSE(Runtime::PinnedRecords());
+    CHECK_FALSE(Runtime::PinnedRecords().bytes);
 
     accept = false;
-    CHECK(Runtime::SaveWrite::Run(party, write) == SaveFailure::RecordFailed);
+    CHECK(Runtime::SaveWrite::Run({party}, write) == SaveFailure::RecordFailed);
     accept = true;
-    CHECK(Runtime::SaveWrite::Run(party, [&] {
-        save(&skse);
-        return false;
-    }) == SaveFailure::NativeFailed);
+    CHECK(Runtime::SaveWrite::Run({party}, [&] {
+              save(&skse);
+              return false;
+          }) == SaveFailure::NativeFailed);
 
     Runtime::RecordWritten(true); // No active call. A later save must get its own answer.
-    CHECK(Runtime::SaveWrite::Run(party, [] { return true; }) == SaveFailure::MissingRecord);
+    CHECK(Runtime::SaveWrite::Run({party}, [] { return true; }) == SaveFailure::MissingRecord);
     Detach();
     callbacks.written = nullptr;
     REQUIRE(Attach(Query, kHandle, false, callbacks));
-    CHECK(Runtime::SaveWrite::Run(party, write) == SaveFailure::MissingRecord);
+    CHECK(Runtime::SaveWrite::Run({party}, write) == SaveFailure::MissingRecord);
 }
 
 TEST_CASE_METHOD(Serialization, "Solo saves may omit SKCP but a reported error still fails the save",
@@ -282,12 +282,29 @@ TEST_CASE_METHOD(Serialization, "Solo saves may omit SKCP but a reported error s
         save(&skse);
         return true;
     };
-    CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::None);
+    CHECK(Runtime::SaveWrite::Run({}, write) == SaveFailure::None);
     CHECK(records.empty());
     snapshot.bytes = std::make_shared<const std::string>("solo");
     accept = false;
-    CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::RecordFailed);
-    CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::None);
+    CHECK(Runtime::SaveWrite::Run({}, write) == SaveFailure::RecordFailed);
+    CHECK(Runtime::SaveWrite::Run({}, write) == SaveFailure::None);
+}
+
+TEST_CASE_METHOD(Serialization, "A solo overwrite requires the original party payload and its version",
+                 "[join][serialization][save][req:features/session:R3]")
+{
+    callbacks.saving = &Runtime::PinnedRecords;
+    callbacks.written = &Runtime::RecordWritten;
+    REQUIRE(Attach(Query, kHandle, true, callbacks));
+    const WorldRecord newer{std::make_shared<const std::string>("opaque"), kWorldRecordVersion + 1};
+    CHECK(Runtime::SaveWrite::Run(newer, [] { return true; }) == SaveFailure::MissingRecord);
+    CHECK(Runtime::SaveWrite::Run(newer, [&] {
+              save(&skse);
+              return true;
+          }) == SaveFailure::None);
+    REQUIRE(records.size() == 1);
+    CHECK(records.front().bytes == *newer.bytes);
+    CHECK(records.front().version == newer.version);
 }
 
 TEST_CASE("Another writer cannot enter SKSE or replace the first save's records", "[join][serialization][save]")
@@ -296,12 +313,12 @@ TEST_CASE("Another writer cannot enter SKSE or replace the first save's records"
     const auto other = std::make_shared<const std::string>("other");
     bool entered{};
     const auto attempt = [&] {
-        return Runtime::SaveWrite::Run(other, [&] {
+        return Runtime::SaveWrite::Run({other}, [&] {
             entered = true;
             return true;
         });
     };
-    const auto result = Runtime::SaveWrite::Run(party, [&] {
+    const auto result = Runtime::SaveWrite::Run({party}, [&] {
         CHECK(Runtime::SaveWrite::Active());
         CHECK(attempt() == SaveFailure::Busy);
         SaveFailure competing{};
@@ -312,18 +329,18 @@ TEST_CASE("Another writer cannot enter SKSE or replace the first save's records"
         worker.join();
         CHECK(competing == SaveFailure::Busy);
         CHECK_FALSE(entered);
-        CHECK(Runtime::PinnedRecords() == party);
+        CHECK(Runtime::PinnedRecords().bytes == party);
         Runtime::RecordWritten(true);
         return true;
     });
     CHECK(result == SaveFailure::None);
     CHECK_FALSE(Runtime::SaveWrite::Active());
-    CHECK_FALSE(Runtime::PinnedRecords());
-    CHECK(Runtime::SaveWrite::Run(other, [] {
-        Runtime::RecordWritten(false);
-        Runtime::RecordWritten(true);
-        return true;
-    }) == SaveFailure::RecordFailed);
+    CHECK_FALSE(Runtime::PinnedRecords().bytes);
+    CHECK(Runtime::SaveWrite::Run({other}, [] {
+              Runtime::RecordWritten(false);
+              Runtime::RecordWritten(true);
+              return true;
+          }) == SaveFailure::RecordFailed);
 }
 
 TEST_CASE_METHOD(Serialization, "Missing, legacy and malformed records never reuse an earlier world",

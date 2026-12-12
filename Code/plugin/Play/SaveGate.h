@@ -4,6 +4,7 @@
 #include <adapters/Saves/Scratch.h>
 #include <atomic>
 #include <join/SavePublication.h>
+#include <join/rules/CoSaveFiles.h>
 #include <utility>
 
 namespace Coop::Runtime
@@ -28,21 +29,21 @@ struct SaveRefusals
                                                     std::shared_ptr<const std::string> aRecords);
 [[nodiscard]] bool LoadPrivate(Native::Scratch& aSlot, const NativeSave& aFiles);
 
-[[nodiscard]] std::shared_ptr<const std::string> PinnedRecords();
+[[nodiscard]] WorldRecord PinnedRecords();
 void RecordWritten(bool aWritten);
 
 // SKSE has one output stream. Its writer runs on the saving stack inside 35727.
 class SaveWrite
 {
   public:
-    template <class Save> [[nodiscard]] static SaveFailure Run(std::shared_ptr<const std::string> aRecords, Save aSave)
+    template <class Save> [[nodiscard]] static SaveFailure Run(WorldRecord aRecords, Save aSave)
     {
         if (s_writing.test_and_set())
             return SaveFailure::Busy;
         SaveWrite call(std::move(aRecords));
         const ScopedSet current(s_current, &call);
         const bool saved = aSave();
-        return DecideSaveResult(saved, call.m_records != nullptr, call.m_written);
+        return DecideSaveResult(saved, call.m_records.bytes != nullptr, call.m_written);
     }
 
     [[nodiscard]] static bool Active() noexcept
@@ -51,7 +52,7 @@ class SaveWrite
     }
 
   private:
-    explicit SaveWrite(std::shared_ptr<const std::string> aRecords) noexcept : m_records(std::move(aRecords))
+    explicit SaveWrite(WorldRecord aRecords) noexcept : m_records(std::move(aRecords))
     {
     }
     NO_COPY_MOVE(SaveWrite);
@@ -60,18 +61,18 @@ class SaveWrite
         s_writing.clear();
     }
 
-    friend std::shared_ptr<const std::string> PinnedRecords();
+    friend WorldRecord PinnedRecords();
     friend void RecordWritten(bool);
 
     inline static std::atomic_flag s_writing{};
     inline static thread_local SaveWrite* s_current{};
-    std::shared_ptr<const std::string> m_records;
+    WorldRecord m_records;
     std::optional<bool> m_written;
 };
 
-inline std::shared_ptr<const std::string> PinnedRecords()
+inline WorldRecord PinnedRecords()
 {
-    return SaveWrite::Active() ? SaveWrite::s_current->m_records : nullptr;
+    return SaveWrite::Active() ? SaveWrite::s_current->m_records : WorldRecord{};
 }
 
 inline void RecordWritten(bool aWritten)
