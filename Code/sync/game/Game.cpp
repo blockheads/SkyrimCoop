@@ -3,6 +3,7 @@
 #include <Messages/InventoryMessages.h>
 #include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
+#include <core/Lookup.h>
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
 #include <inventory/rules/Take.h>
@@ -509,7 +510,9 @@ void Game::BetweenFrames()
                                       m_now);
         if (m_live->session.AcceptingInput())
             m_live->tracking.Present(loop, m_live->copies.Status());
-        m_live->scenes.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop));
+        const auto* leader = Find(m_live->tools.Members(), m_hostId);
+        m_live->scenes.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
+                                     leader ? m_live->motion.Current(leader->body.actor) : nullptr);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired, m_live->scenes.Playback()->Directing());
         if (m_ports.maps && m_live->session.AcceptingInput())
         {
