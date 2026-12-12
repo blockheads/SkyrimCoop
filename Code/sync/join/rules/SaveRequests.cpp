@@ -1,3 +1,4 @@
+#include <join/rules/CoSaveFiles.h>
 #include <join/rules/SaveRequests.h>
 
 namespace Coop
@@ -18,8 +19,7 @@ SaveAction DecideSaveRequest(SaveRequest aRequest, const SaveAccess& aAccess,
         return SaveAction::Forward;
     if (aRequest == SaveRequest::Console && !aDeferredWorld)
         return SaveAction::Defer;
-    // WriteParty enforces the byte cap after expiring timers and considering saved positions.
-    if (!aAccess.records || aAccess.records->empty())
+    if (!aAccess.records || aAccess.records->empty() || aAccess.records->size() > kMaxCoSaveRecordSize)
         return SaveAction::Refuse;
     return SaveAction::Write;
 }

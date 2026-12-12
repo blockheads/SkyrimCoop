@@ -190,7 +190,7 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
         return row->sheet->personal;
     };
     const auto read = [&](const SavePublication::View& view) {
-        const auto bytes = WriteParty(*view).bytes;
+        const auto bytes = WriteParty(*view);
         REQUIRE(bytes);
         return timers(ReadRecords(*bytes));
     };
@@ -209,33 +209,6 @@ TEST_CASE("A joined guest's timed effects and cooldowns age until a save, and st
     CHECK(saved.cooldowns == std::map<uint32_t, float>{{0xe40c9, 440}});
     const auto files = games.SaveNow();
     CHECK(timers(ReadRecords(files)) == saved);
-
-    SECTION("A full party record can omit motion without bringing back an expired effect or power")
-    {
-        games.guest.Movement().Change({MotionChange::Start, {second, {}, games.now, {hall, 51}}});
-        games.Frame(3);
-        const auto moving = publish();
-        REQUIRE(moving->samples.size() == 1);
-        REQUIRE(moving->samples.front().place == Location{hall, 51});
-        REQUIRE(moving->records == initial->records);
-        const auto full = WriteParty(*moving);
-        REQUIRE(full.bytes);
-        REQUIRE_FALSE(full.omittedPositions);
-        auto expected = ReadRecords(*full.bytes);
-        REQUIRE(expected);
-        for (auto& character : expected->characters)
-            character.position.reset();
-        const auto compact = WriteRecords(*expected);
-        REQUIRE(moving->records->size() > compact.size()); // Expiration also frees space in the original record.
-        const auto limited = WriteParty(*moving, compact.size());
-        REQUIRE(limited.bytes);
-        CHECK(limited.omittedPositions);
-        CHECK(*limited.bytes == compact);
-        CHECK(timers(ReadRecords(*limited.bytes)) == saved);
-        CHECK_FALSE(WriteParty(*moving, compact.size() - 1).bytes);
-        CHECK(timers(ReadRecords(*moving->records)) == personal);
-        CHECK(read(moving) == saved);
-    }
 
     SECTION("A shared wait advances the guest once by the native wait step")
     {

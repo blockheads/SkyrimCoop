@@ -1,82 +1,36 @@
-#include <algorithm>
 #include <join/Images.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Restore.h>
 #include <join/rules/SaveRequests.h>
-#include <utility>
-#include <vector>
 
 namespace Coop
 {
-namespace
-{
-std::string EncodeRecords(const WorldSave& aWorld, size_t aLimit)
+std::string WriteRecords(const WorldSave& aWorld)
 {
     Wire::Buffer bytes;
     Wire::Buffer::Writer writer(&bytes);
     Wire::Write(writer, aWorld);
-    // Avoid making a second large copy of an encoding we will discard.
-    return writer.Size() <= aLimit ? bytes.ToString(writer.Size()) : std::string{};
-}
-} // namespace
-
-std::string WriteRecords(const WorldSave& aWorld)
-{
-    return EncodeRecords(aWorld, std::string::npos);
+    return bytes.ToString(writer.Size());
 }
 
 // Only at a host save or departure. Never reach into the game from the native save callback.
-PartyWrite WriteParty(const SaveAccess& aAccess, size_t aLimit)
+std::shared_ptr<const std::string> WriteParty(const SaveAccess& aAccess)
 {
-    if (!aAccess.records || aAccess.records->empty())
+    if (!aAccess.records || aAccess.records->empty() || aAccess.records->size() > kMaxCoSaveRecordSize)
         return {};
-    const auto limit = std::min<size_t>(aLimit, kMaxCoSaveRecordSize);
-    const bool fits = aAccess.records->size() <= limit;
-    if (fits && aAccess.samples.empty())
-        return {aAccess.records};
+    if (aAccess.samples.empty())
+        return aAccess.records;
     auto party = ReadRecords(*aAccess.records);
     if (!party || party->key.world != WorldId{aAccess.world})
         return {};
-    const auto encode = [&](bool aOmitted) -> PartyWrite {
-        auto bytes = EncodeRecords(*party, limit);
-        if (bytes.empty())
-            return {};
-        return {std::make_shared<const std::string>(std::move(bytes)), aOmitted};
-    };
-
-    // Age the report exactly once. If the new places do not fit, undo only the movement.
-    std::vector<std::optional<Location>> prior;
-    prior.reserve(party->characters.size());
-    for (const auto& character : party->characters)
-        prior.push_back(character.position);
-    if (ApplyGuestSamples(*party, aAccess.samples))
-    {
-        if (auto current = encode(false); current.bytes)
-            return current;
-
-        bool changed = false;
-        for (size_t i = 0; i < prior.size(); ++i)
-        {
-            auto& position = party->characters[i].position;
-            changed = changed || position != prior[i];
-            position = prior[i];
-        }
-        if (changed)
-        {
-            if (auto previous = encode(true); previous.bytes)
-                return previous;
-        }
-    }
-    else if (fits)
-        return {aAccess.records};
-
-    // Keep or drop the entire prior set. Never fall back to unaged records on failure.
-    if (std::ranges::none_of(prior, [](const auto& place) { return place.has_value(); }))
+    if (!ApplyGuestSamples(*party, aAccess.samples))
+        return aAccess.records;
+    auto bytes = WriteRecords(*party);
+    // A save must contain one complete point in time, including its aged effects.
+    if (bytes.size() > kMaxCoSaveRecordSize)
         return {};
-    for (auto& character : party->characters)
-        character.position.reset();
-    return encode(true);
+    return std::make_shared<const std::string>(std::move(bytes));
 }
 
 std::optional<WorldSave> ReadRecords(std::string_view aBytes)

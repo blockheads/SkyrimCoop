@@ -42,7 +42,6 @@ struct SaveRefusals
 
 // Cumulative since plugin load, including quiet repeats. Safe to read from status.
 [[nodiscard]] SaveRefusals SaveRefusalCounts(SaveFailure aReason) noexcept;
-[[nodiscard]] uint64_t SavePositionFallbacks() noexcept;
 
 [[nodiscard]] std::optional<NativeSave> TakePrivate(Native::Scratch& aSlot,
                                                     std::shared_ptr<const std::string> aRecords);

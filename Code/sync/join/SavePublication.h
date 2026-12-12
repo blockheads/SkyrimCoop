@@ -38,17 +38,6 @@ class SavePublication
         return answer;
     }
 
-    // Called after a successful native write. Only the first fallback needs a warning.
-    [[nodiscard]] bool RecordPositionFallback() noexcept
-    {
-        return m_positionFallbacks.fetch_add(1, std::memory_order_relaxed) == 0;
-    }
-
-    [[nodiscard]] uint64_t PositionFallbacks() const noexcept
-    {
-        return m_positionFallbacks.load(std::memory_order_relaxed);
-    }
-
     [[nodiscard]] bool Publish(View aBoundary, std::shared_ptr<const std::string> aRecords,
                                GuestSamples aSamples = {})
     {
@@ -61,7 +50,6 @@ class SavePublication
 
   private:
     bool m_toldAutosave{};
-    std::atomic<uint64_t> m_positionFallbacks;
     std::atomic<View> m_current{std::make_shared<const SaveAccess>()};
 };
 } // namespace Coop

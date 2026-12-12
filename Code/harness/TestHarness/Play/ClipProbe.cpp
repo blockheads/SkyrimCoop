@@ -63,7 +63,7 @@ struct Witness
 
 using Locks = std::map<const BSRecursiveLock*, Owner>;
 std::atomic_bool s_held{}; // Only this flag crosses threads.
-std::chrono::steady_clock::time_point s_release;
+std::chrono::steady_clock::time_point s_release; // Commands and PollClipProbe both run on the game thread.
 uint64_t s_next{};
 Locks s_readers;
 std::map<const AnimationFileLoad*, Witness> s_seen;
