@@ -1,5 +1,5 @@
 #include <Messages/SceneMessages.h>
-#include <fake/ActorGames.h>
+#include <fake/ConversationGames.h>
 #include <fake/FakeScenes.h>
 #include <fake/TransportGames.h>
 #include <game/GameInput.h>
@@ -24,8 +24,10 @@ struct SceneGames
     FakeInventory homeBag, awayBag;
     FakeScenes home, away;
     FakeCopies replicas;
-    Game host{world, ana, ana, first, {.inventory = homeBag, .scenes = &home}};
-    Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &replicas, .scenes = &away}};
+    FakeConversation courier, listener;
+    Game host{world, ana, ana, first, {.inventory = homeBag, .dialogue = &courier, .scenes = &home}};
+    Game guest{
+        world, ben, ana, second, {.inventory = awayBag, .copies = &replicas, .dialogue = &listener, .scenes = &away}};
     std::shared_ptr<SceneCallbacks> vm = host.ScreenInput();
 
     SceneGames()
@@ -144,6 +146,50 @@ TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then
     CHECK(away.resumed.empty());
     REQUIRE_FALSE(away.played.empty());
     CHECK(away.played.back().text == "No");
+}
+
+TEST_CASE_METHOD(SceneGames, "A forced greeting suspends an old story box and can ask its own question",
+                 "[messages][dialogue][force-greet][req:features/dialogue:R8][req:party/who-the-player-is:R7]")
+{
+    host.Actors().Report(Dressed(guard));
+    guest.Actors().Report(Dressed(second));
+    REQUIRE(vm->Ask(quest, waiting, box));
+    Frames();
+    REQUIRE(home.shown.size() == 1);
+    const auto original = home.shown.front();
+    host.Conversations().Vote({DialogueAction::Force, first, guard, {}, 0, 0, 40});
+    Frames();
+    REQUIRE(courier.screen.open);
+    CHECK(home.closed == std::vector{original.id});
+    CHECK(away.closed == home.closed);
+    CHECK(home.resumed.empty());
+    CHECK_FALSE(host.SavingRecords());
+
+    const WaitingStack greeting{322, 457};
+    REQUIRE(vm->Ask(other, greeting, {"Take the letter?", {{"Yes"}}}));
+    Frames();
+    REQUIRE(home.shown.size() == 2);
+    home.answer = ScreenAnswer{home.shown.back().id, 0};
+    Frames();
+    REQUIRE(home.resumed.size() == 1);
+    CHECK(home.resumed.front() == std::pair{greeting, 0});
+    CHECK(home.shown.size() == 2);
+
+    courier.reading.active = false;
+    Frames();
+    REQUIRE(home.shown.size() == 3);
+    CHECK(home.shown.back() == original);
+    CHECK(away.shown == home.shown);
+    home.answer = ScreenAnswer{original.id, kNoButton}; // Another menu disappeared outside a conversation.
+    Frames();
+    REQUIRE(home.shown.size() == 4);
+    CHECK(home.shown.back() == original);
+    CHECK(home.resumed.size() == 1);
+    home.answer = ScreenAnswer{original.id, 2};
+    Frames();
+    REQUIRE(home.resumed.size() == 2);
+    CHECK(home.resumed.back() == std::pair{waiting, 2});
+    CHECK_FALSE(vm->WaitingFor());
 }
 
 TEST_CASE_METHOD(SceneGames, "A guest's action's box follows the picker. Only the offered buttons can resume the VM",
