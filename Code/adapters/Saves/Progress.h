@@ -1,6 +1,5 @@
 #pragma once
-#include <join/ProgressTypes.h>
-#include <optional>
+#include <cstdint>
 
 namespace Coop::Native
 {
@@ -8,6 +7,10 @@ namespace Coop::Native
 [[nodiscard]] bool WatchProgress();
 void StopWatchingProgress();
 
-// Between frames, after installation. Keep the previous baseline if Skyrim is busy.
-[[nodiscard]] std::optional<ProgressFacts> ReadProgress();
+// Wire ActorBaseChanged to the actor base intercept. Other confirmed personal changes can signal directly.
+void ActorBaseChanged(uint32_t aForm, uint32_t aFlags, bool aRecorded) noexcept;
+void SignalProgress() noexcept;
+
+// Sample after installation and before a capture. Sampling never touches the player.
+[[nodiscard]] uint64_t ProgressRevision() noexcept;
 } // namespace Coop::Native

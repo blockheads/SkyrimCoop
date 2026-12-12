@@ -15,7 +15,6 @@
 #include <AiStateEvents.h>
 #include <EffectEvents.h>
 #include <FactionEvents.h>
-#include <PlayerEvents.h>
 #include <ReferenceEvents.h>
 #include <ActorValueEvents.h>
 #include <ContainerEvents.h>
@@ -219,7 +218,6 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
     PlayerHands::Watch(true);
     AiStateEvents::Start();
     EffectEvents::Start();
-    PlayerEvents::Start();
     FactionEvents::Start();
     ReferenceEvents::Start();
     ActorValueEvents::Start();
@@ -246,7 +244,6 @@ GuestEngine::~GuestEngine() noexcept
     PlayerHands::Watch(false);
     AiStateEvents::Stop();
     EffectEvents::Stop();
-    PlayerEvents::Stop();
     FactionEvents::Stop();
     ReferenceEvents::Stop();
     ActorValueEvents::Stop();

@@ -22,7 +22,7 @@ struct PackageTarget;
 struct Script;
 struct ScriptFunction;
 struct TESAIForm;
-struct TESActorBaseData;
+struct TESActorBase;
 struct TESCondition;
 struct TESConditionItem;
 struct TESContainer;
@@ -38,7 +38,6 @@ struct TESTopicInfo;
 
 ENGINE_SIGNATURE(14152, BGSDestructibleObjectForm*(TESForm*)); // TESBoundObject::GetDestructibleForm
 ENGINE_SIGNATURE(14375, TESNPC*(TESNPC*, TESNPC*));
-ENGINE_SIGNATURE(14385, void(TESActorBaseData*, uint16_t)); // TESActorBaseData::SetLevel
 ENGINE_SIGNATURE(14457, uint8_t(const TESAIForm*)); // TESAIForm::sub_14457
 ENGINE_SIGNATURE(14529, int64_t(const TESContainer*, TESForm* apItem)); // TESContainer::GetItemCount
 ENGINE_SIGNATURE(14607, bool(TESForm*, uint32_t)); // TESForm::AddChange
@@ -54,6 +53,7 @@ ENGINE_SIGNATURE(21963, ScriptFunction*(uint32_t)); // Script::LookupFunction
 ENGINE_SIGNATURE(23605, bool(const TESForm*, const TESForm*)); // BGSEquipSlot::Covers
 ENGINE_SIGNATURE(24075, void*(TESForm*, TESForm*, int32_t));
 ENGINE_SIGNATURE(24084, void*(TESForm*, TESForm*)); // BGSRelationship::GetRelationship
+ENGINE_SIGNATURE(24385, bool(TESActorBase*, uint32_t)); // TESActorBase::AddChange
 ENGINE_SIGNATURE(24505, void(TESFaction*, bool)); // TESFaction::SetPlayerEnemy
 ENGINE_SIGNATURE(24715, bool(TESForm*, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject, int32_t aCount)); // TESNPC::Activate
 ENGINE_SIGNATURE(24716, bool(TESNPC*, TESObjectREFR* apTarget, BSString* apText)); // TESNPC::GetActivateText

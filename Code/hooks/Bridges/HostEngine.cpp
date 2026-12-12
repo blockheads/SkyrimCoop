@@ -20,7 +20,6 @@
 #include <AiStateEvents.h>
 #include <EffectEvents.h>
 #include <FactionEvents.h>
-#include <PlayerEvents.h>
 #include <ReferenceEvents.h>
 #include <ActorValueEvents.h>
 #include <QuestEvents.h>
@@ -288,7 +287,6 @@ HostEngine::HostEngine(IBodyBridge& aBodies) noexcept
     ContainerEvents::Start();
     AiStateEvents::Start();
     EffectEvents::Start();
-    PlayerEvents::Start();
     FactionEvents::Start();
     ReferenceEvents::Start();
     ActorValueEvents::Start();
@@ -310,7 +308,6 @@ HostEngine::~HostEngine() noexcept
     ContainerEvents::Stop();
     AiStateEvents::Stop();
     EffectEvents::Stop();
-    PlayerEvents::Stop();
     FactionEvents::Stop();
     ReferenceEvents::Stop();
     ActorValueEvents::Stop();

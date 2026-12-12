@@ -1,119 +1,117 @@
-#include <Effects/ActiveEffect.h>
 #include <Events.h>
-#include <Forms/ActorValueInfo.h>
-#include <Forms/SpellItem.h>
-#include <Forms/TESNPC.h>
+#include <Functions/Progress.h>
 #include <Interface/MenuOpenCloseEvent.h>
 #include <Interface/UI.h>
-#include <PlayerCharacter.h>
-#include <adapters/Actors/Appearance.h>
-#include <adapters/Inventory/PlacedItems.h>
-#include <adapters/Saves/Personal.h>
+#include <TESObjectREFR.h>
+#include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
-#include <adapters/Saves/Talents.h>
 #include <atomic>
-#include <utility>
 
 namespace Coop::Native
 {
 namespace
 {
-// Menu callbacks may run on the UI thread. A failed read must not consume a close.
+// Events can run on engine threads and inside mutations. Only the revision crosses into the next frame.
+std::atomic<uint64_t> s_revision;
+std::atomic<bool> s_watching;
+
 struct MenuChanges final : BSTEventSink<MenuOpenCloseEvent>
 {
-    std::atomic<uint64_t> menus, raceMenus;
-
     BSTEventResult OnEvent(const MenuOpenCloseEvent* apEvent, const EventDispatcher<MenuOpenCloseEvent>*) override
     {
         if (!apEvent || apEvent->opening)
             return BSTEventResult::kOk;
         const auto& name = apEvent->menuName;
-        if (name.Is("RaceSex Menu"))
-            ++raceMenus;
-        else if (name.Is("InventoryMenu") || name.Is("MagicMenu") || name.Is("FavoritesMenu") ||
-                 name.Is("Crafting Menu") || name.Is("Book Menu") || name.Is("Training Menu") || name.Is("StatsMenu") ||
-                 name.Is("ContainerMenu") || name.Is("BarterMenu"))
-            ++menus;
+        if (name.Is("RaceSex Menu") || name.Is("InventoryMenu") || name.Is("MagicMenu") || name.Is("FavoritesMenu") ||
+            name.Is("Crafting Menu") || name.Is("Book Menu") || name.Is("Training Menu") || name.Is("StatsMenu") ||
+            name.Is("ContainerMenu") || name.Is("BarterMenu"))
+            SignalProgress();
         return BSTEventResult::kOk;
     }
 };
 
-MenuChanges s_changes;
-bool s_watching{};
+struct RaceChanges final : BSTEventSink<TESSwitchRaceCompleteEvent>
+{
+    BSTEventResult OnEvent(const TESSwitchRaceCompleteEvent* apEvent,
+                           const EventDispatcher<TESSwitchRaceCompleteEvent>*) override
+    {
+        if (apEvent && apEvent->subject && apEvent->subject->formID == 0x14)
+            SignalProgress();
+        return BSTEventResult::kOk;
+    }
+};
+
+template <class T> struct StoryChanges final : BSTEventSink<T>
+{
+    BSTEventResult OnEvent(const T* apEvent, const EventDispatcher<T>*) override
+    {
+        if (apEvent)
+            SignalProgress();
+        return BSTEventResult::kOk;
+    }
+};
+
+MenuChanges s_menus;
+RaceChanges s_races;
+StoryChanges<LevelIncreaseEvent> s_levels;
+StoryChanges<SkillIncreaseEvent> s_skills;
+StoryChanges<SpellsLearnedEvent> s_spells;
+StoryChanges<DragonSoulsGainedEvent> s_souls;
+
+// Each getter returns Skyrim's process-wide dispatcher.
+ENGINE_FUNCTION(s_levelSource, 40319);
+ENGINE_FUNCTION(s_skillSource, 40320);
+ENGINE_FUNCTION(s_spellSource, 38874);
+ENGINE_FUNCTION(s_soulSource, 38520);
 } // namespace
 
 bool WatchProgress()
 {
+    if (s_watching)
+        return true;
     auto* ui = UI::Get();
-    if (!ui)
+    auto* events = EventDispatcherManager::Get();
+    if (!ui || !events)
         return false;
-    if (!s_watching)
-        ui->MenuOpenCloseSource()->RegisterSink(&s_changes);
+
+    ui->MenuOpenCloseSource()->RegisterSink(&s_menus);
+    events->switchRaceCompleteEvent.RegisterSink(&s_races);
+    s_levelSource()->RegisterSink(&s_levels);
+    s_skillSource()->RegisterSink(&s_skills);
+    s_spellSource()->RegisterSink(&s_spells);
+    s_soulSource()->RegisterSink(&s_souls);
     s_watching = true;
     return true;
 }
 
 void StopWatchingProgress()
 {
-    if (auto* ui = UI::Get(); ui && s_watching)
-        ui->MenuOpenCloseSource()->UnRegisterSink(&s_changes);
-    s_watching = false;
+    if (!s_watching.exchange(false))
+        return;
+    if (auto* ui = UI::Get())
+        ui->MenuOpenCloseSource()->UnRegisterSink(&s_menus);
+    if (auto* events = EventDispatcherManager::Get())
+        events->switchRaceCompleteEvent.UnRegisterSink(&s_races);
+    s_levelSource()->UnRegisterSink(&s_levels);
+    s_skillSource()->UnRegisterSink(&s_skills);
+    s_spellSource()->UnRegisterSink(&s_spells);
+    s_soulSource()->UnRegisterSink(&s_souls);
 }
 
-std::optional<ProgressFacts> ReadProgress()
+void ActorBaseChanged(uint32_t aForm, uint32_t aFlags, bool aRecorded) noexcept
 {
-    static const BSFixedString raceMenu("RaceSex Menu");
-    static const BSFixedString loading("Loading Menu");
-    static const BSFixedString mainMenu("Main Menu");
-    const auto* ui = UI::Get();
-    auto* player = PlayerCharacter::Get();
-    if (!player || !ui || ui->GetMenuOpen(loading) || ui->GetMenuOpen(mainMenu) || ui->GetMenuOpen(raceMenu))
-        return {};
-    const auto condition = ReadPersonalCondition(*player);
-    if (!condition || !player->currentProcess || !InWorld())
-        return {};
-    const auto* skills = player->pSkills ? *player->pSkills : nullptr;
-    const auto* base = player->baseForm;
-    if (!skills || !base || base->formID != 7 || base->formType != FormType::Npc || base->IsStillLoading())
-        return {};
+    if (aRecorded && aForm == 7 && (aFlags & FormState::kBaseFlags))
+        SignalProgress();
+}
 
-    ProgressFacts facts;
-    facts.menus = s_changes.menus.load();
-    facts.raceMenus = s_changes.raceMenus.load();
-    facts.looks = ReadLooks(*static_cast<const TESNPC*>(base));
-    facts.level = player->GetLevel();
-    facts.perkPoints = player->perkPoints;
-    facts.training = player->skillTrainingsThisLevel;
-    facts.experience = skills->xp;
-    static_assert(Skills::kTotal == facts.skills.size());
-    for (size_t i = 0; i < facts.skills.size(); ++i)
-    {
-        const auto& skill = skills->skills[i];
-        facts.skills[i] = {skill.level, skill.xp, skill.levelThreshold, skills->legendaryLevels[i]};
-    }
-    using Value = ActorValueInfo;
-    facts.souls = player->GetActorValue(Value::kDragonSouls);
-    facts.permanent = {player->GetActorPermanentValue(Value::kHealth), player->GetActorPermanentValue(Value::kMagicka),
-                       player->GetActorPermanentValue(Value::kStamina),
-                       player->GetActorPermanentValue(Value::kCarryWeight)};
+void SignalProgress() noexcept
+{
+    if (s_watching)
+        ++s_revision;
+}
 
-    // Read only the learned lists. ReadCharacter owns the actual save and portable form checks.
-    CharacterSheet learned;
-    if (!ReadLearned(*player, learned))
-        return {};
-    facts.perks = std::move(learned.perks);
-    facts.spells = std::move(learned.spells);
-    facts.words = std::move(learned.words);
-    facts.magic = HeldMagic(*player);
-    facts.damage = condition->damage;
-    facts.firstPerson = condition->firstPerson;
-    if (auto* effects = player->GetActiveEffects())
-        for (const auto* effect : *effects)
-            if (effect && effect->pSpell && effect->fDuration > 0 && effect->fElapsedSeconds < effect->fDuration)
-                facts.effects.emplace(effect->usUniqueID, effect->fElapsedSeconds);
-    for (const auto* power = player->powerCooldowns; power; power = power->pNext)
-        if (power->pItem && !power->pItem->IsTemporary())
-            facts.cooldowns.emplace(power->pItem->formID, power->seconds);
-    return facts;
+uint64_t ProgressRevision() noexcept
+{
+    return s_revision.load();
 }
 } // namespace Coop::Native

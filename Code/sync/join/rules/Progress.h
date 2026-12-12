@@ -1,5 +1,6 @@
 #pragma once
-#include <join/ProgressTypes.h>
+#include <Values/CharacterSheet.h>
+#include <cstdint>
 #include <optional>
 
 namespace Coop
@@ -11,33 +12,17 @@ enum class ProgressBoundary : uint8_t
     Exit
 };
 
-enum class ProgressCapture : uint8_t
+enum class ProgressStep : uint8_t
 {
-    Wait,
-    Local,
-    Report
+    Retry,
+    Unchanged,
+    Report // Write locally and report this same sheet.
 };
 
-struct ProgressPlan
-{
-    ProgressCapture capture{};
-    std::optional<uint64_t> dirtySince;
-};
-
-struct ProgressWrites
-{
-    bool local{};
-    bool report{};
-};
-
-// One baseline per installed character and world. Times are monotonic milliseconds.
-[[nodiscard]] bool ProgressDue(std::optional<uint64_t> aLastProbe, uint64_t aNow,
+// Sample before ReadCharacter. Acknowledge only that revision on Unchanged or after both writes succeed.
+// Only a successful report replaces the last sheet. Keep a failed read or delivery and its boundary pending.
+[[nodiscard]] bool ProgressDue(uint64_t aHandled, uint64_t aRevision,
                                ProgressBoundary aBoundary = ProgressBoundary::Playing);
-// Retain dirtySince until a capture and all required writes succeed. Then adopt aSeen and clear the delay.
-[[nodiscard]] ProgressPlan DecideProgress(const ProgressFacts& aSaved, const ProgressFacts& aSeen,
-                                          std::optional<uint64_t> aDirtySince, uint64_t aNow,
+[[nodiscard]] ProgressStep DecideProgress(const CharacterSheet* apReported, const std::optional<CharacterSheet>& aRead,
                                           ProgressBoundary aBoundary = ProgressBoundary::Playing);
-// After ReadCharacter succeeds. Compare with the last success for each destination independently.
-[[nodiscard]] ProgressWrites DecideProgressWrites(ProgressCapture aCapture, const CharacterSheet& aSheet,
-                                                  const CharacterSheet* apLocal, const CharacterSheet* apReported);
 } // namespace Coop
