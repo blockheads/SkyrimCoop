@@ -509,8 +509,15 @@ TEST_CASE_METHOD(PairGames, "Crossed player finishers grant one clip and only it
     CHECK_FALSE(loser.native.At(winner.body).instance);
     CHECK_FALSE(loser.native.At(winner.body).killFlag);
     CHECK_FALSE(loser.Input()->OwnsGraph(loser.native.At(winner.body).key));
+    const auto key = winner.playback.local.at(winner.body.actor);
+    auto walk = Loop(key.graph, now);
+    walk.next.stream.body = winner.body;
+    walk.state = "WalkForward";
+    winner.playback.Emit(key, walk);
     winner.game.Movement().Change({MotionChange::Start, {winner.body, {}, now, {hall, 777}}});
     Frame(10);
+    REQUIRE(loser.playback.graphs.contains(winner.body.actor));
+    CHECK(loser.playback.graphs.at(winner.body.actor) == walk);
     CHECK(loser.playback.positions.at(winner.body.actor).x == 777);
     for (const auto& key : loser.playback.falls)
         CHECK(key.body != winner.body);
