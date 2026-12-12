@@ -294,7 +294,8 @@
     X(NotifyWorldVisual) \
     X(NotifyHealUse) \
     X(NotifyAttributes) \
-    X(NotifyAliasEdit)
+    X(NotifyAliasEdit) \
+    X(NotifyDress)
 
 #define COOP_OPCODE(aName) k##aName,
 

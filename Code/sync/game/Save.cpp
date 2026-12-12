@@ -94,6 +94,7 @@ bool Game::Grant(Gift aGift)
     auto& roster = visits.records.Edit();
     const auto index = roster.rewards.size();
     const StackKey stack{aGift.item};
+    const bool dress = aGift.dress;
     roster.rewards.push_back(std::move(aGift));
     for (const auto& [player, credit] : *credits)
     {
@@ -104,8 +105,8 @@ bool Game::Grant(Gift aGift)
         const auto amount = static_cast<int32_t>(credit);
         if (visitor && amount)
             visitor->selected.bag[stack] += amount;
-        else if (amount)
-            host.inventory.Reward(loop, player, {stack, amount});
+        else if (!visitor && (amount || dress))
+            host.inventory.Reward(loop, player, {stack, amount}, dress);
         ++cursor;
     }
     return true;
@@ -130,8 +131,8 @@ void Game::Host::DeliverRewards()
             const auto next = RewardCount(count, gift);
             if (!next)
                 break;
-            if (*next != count)
-                inventory.Reward(loop, player, {StackKey{gift.item}, *next - count});
+            if (*next != count || gift.dress)
+                inventory.Reward(loop, player, {StackKey{gift.item}, *next - count}, gift.dress);
             ++visits.records.Edit().playing.at(player).receivedThrough;
         }
     }
