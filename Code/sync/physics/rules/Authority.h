@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/BodyMotion.h>
+#include <core/rules/Body.h>
 #include <cstddef>
 #include <optional>
 
@@ -21,9 +21,6 @@ struct BodyFacts
     ActionId barrier{};
 };
 
-[[nodiscard]] bool PlacedBody(SubjectId aObject);
-[[nodiscard]] bool ValidBody(const BodySample& aSample);
-[[nodiscard]] bool ValidSetting(const BodySetting& aSetting);
 [[nodiscard]] bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySample& aSample);
 [[nodiscard]] std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* apTrack,
                                                    const BodyEdit& aEdit);

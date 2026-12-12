@@ -1,7 +1,7 @@
 #include <catch2/catch.hpp>
 #include <limits>
 #include <physics/rules/Authority.h>
-#include <physics/rules/BodyGroups.h>
+#include <physics/BodyGroupTypes.h>
 #include <physics/rules/Playback.h>
 
 using namespace Coop;

@@ -3,12 +3,13 @@
 #include <core/PlaybackClock.h>
 #include <core/Session.h>
 #include <deque>
-#include <set>
+#include <functional>
 #include <physics/BodyPort.h>
+#include <set>
 
 namespace Coop
 {
-class Motion;
+using BodyRoot = std::function<const MotionState*(SubjectId)>;
 class HostBodies;
 
 class Bodies
@@ -21,7 +22,7 @@ class Bodies
     [[nodiscard]] const BodyTrack* Current(BodyId aId) const;
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
-                       const Motion& aMotion, HostBodies* apHost, uint64_t aNow);
+                       const BodyRoot& aMotion, HostBodies* apHost, uint64_t aNow);
     void Clear(bool aReplaced);
 
   private:
@@ -48,9 +49,9 @@ class Bodies
     void Track(const BodyTrack& aTrack, uint64_t aNow);
     void Forget(BodyId aId);
     void OnItem(const LooseItem& aItem);
-    [[nodiscard]] bool Owner(const CopyView& aActors, const Motion& aMotion, const BodySample& aSample) const;
+    [[nodiscard]] bool Owner(const CopyView& aActors, const BodyRoot& aMotion, const BodySample& aSample) const;
     [[nodiscard]] std::optional<Grip> Moving(BodyId aId) const;
-    void Read(const CopyView& aActors, const Motion& aMotion, const BodyRead& aRead, uint64_t aNow,
+    void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
               BodyCommand& aCommand);
     void Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlayer);
     void Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);

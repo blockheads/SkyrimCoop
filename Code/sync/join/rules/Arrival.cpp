@@ -1,10 +1,10 @@
 #include <algorithm>
+#include <core/rules/Body.h>
 #include <core/rules/Location.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Sheet.h>
 #include <party/rules/Rewards.h>
-#include <physics/rules/Authority.h>
 #include <set>
 
 namespace Coop

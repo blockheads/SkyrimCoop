@@ -20,6 +20,22 @@ void Simulation::Detach()
     m_jobs.Detach();
 }
 
+void Simulation::Events::Push(const hkpRigidBody* apBody)
+{
+    if (const auto* object = ReferenceOf(*apBody))
+    {
+        const auto form = object->formID;
+        std::lock_guard guard(lock);
+        batch.pushes[apBody] = form;
+    }
+}
+
+Simulation::Batch Simulation::Events::Take()
+{
+    std::lock_guard guard(lock);
+    return std::exchange(batch, {});
+}
+
 void Simulation::Change(const TESForm* apForm, uint32_t aFlags) const
 {
     const bool placed = (aFlags & TESObjectREFR::CHANGE_REFR_MOVE) != 0;
@@ -28,9 +44,8 @@ void Simulation::Change(const TESForm* apForm, uint32_t aFlags) const
         return;
     if (const auto jobs = Active())
     {
-        jobs->events->changed.Post(apForm->formID);
-        if (placed)
-            jobs->events->placed.Post(apForm->formID);
+        std::lock_guard guard(jobs->events->lock);
+        jobs->events->batch.changed[apForm->formID] |= placed;
     }
 }
 
@@ -42,7 +57,11 @@ void Simulation::Motion(const SetMotionTypeFunctor* apFunctor) const
     const auto id = TESObjectREFR::FormIdByHandle(apFunctor->reference);
     auto* object = id ? TESForm::GetById(id) : nullptr;
     if (object && object->formType == FormType::Reference && static_cast<TESObjectREFR*>(object)->GetNiNode())
-        jobs->events->settings.Post({SubjectId{id}, apFunctor->motionType, apFunctor->allowActivate});
+    {
+        const BodySetting value{SubjectId{id}, apFunctor->motionType, apFunctor->allowActivate};
+        std::lock_guard guard(jobs->events->lock);
+        jobs->events->batch.settings.push_back(value);
+    }
 }
 
 namespace
@@ -62,8 +81,7 @@ void Simulation::Interaction(const void* apListener, const InteractionEvent* apE
     if (jobs->controllers.contains(controller))
         std::ranges::fill(apResult->objectImpulse, 0.f);
     else if (jobs->local == controller)
-        if (const auto* object = ReferenceOf(*apEvent->body))
-            jobs->events->pushes.Post({object->formID, apEvent->body});
+        jobs->events->Push(apEvent->body);
 }
 
 bool Simulation::Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, const float* apImpulse) const
@@ -72,8 +90,7 @@ bool Simulation::Impulse(const Actor* apSwinger, const hkpRigidBody* apBody, con
     if (!jobs || !apSwinger || !apBody || !Nonzero(apImpulse))
         return false;
     if (apSwinger == PlayerCharacter::Get())
-        if (const auto* object = ReferenceOf(*apBody))
-            jobs->events->pushes.Post({object->formID, apBody});
+        jobs->events->Push(apBody);
     return jobs->copies.contains(apSwinger);
 }
 
@@ -93,8 +110,7 @@ bool Simulation::Hold(const Actor* apActor) const
     const auto jobs = Active();
     if (!jobs || !jobs->lying.contains(apActor) || apActor->IsDead())
         return false;
-    const auto state = apActor->actorState.GetKnockState();
-    return state == 1 || state == 3;
+    return HoldKnock(apActor->actorState.GetKnockState());
 }
 
 void Simulation::Driven(const hkbRagdollDriver* apDriver) const

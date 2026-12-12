@@ -4,7 +4,6 @@
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
-#include <movement/Motion.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
@@ -122,14 +121,14 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     }
 }
 
-bool Bodies::Owner(const CopyView& aActors, const Motion& aMotion, const BodySample& aSample) const
+bool Bodies::Owner(const CopyView& aActors, const BodyRoot& aMotion, const BodySample& aSample) const
 {
     const auto* row = Find(aActors.actors, aSample.id.subject);
     const ActorLife life{aSample.id.subject, aSample.id.life};
     if (!row || row->record.actor.body != life || row->record.actor.state.dead != (aSample.phase == BodyPhase::Dead))
         return false;
     if (aSample.phase == BodyPhase::Dead)
-        if (const auto* root = aMotion.Current(life.actor); root && root->latest.body == life)
+        if (const auto* root = aMotion(life.actor); root && root->latest.body == life)
             return root->writer == aActors.here;
     return row->record.owner == aActors.here;
 }
@@ -162,7 +161,7 @@ void Bodies::Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlaye
     }
 }
 
-void Bodies::Read(const CopyView& aActors, const Motion& aMotion, const BodyRead& aRead, uint64_t aNow,
+void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
                   BodyCommand& aCommand)
 {
     auto sample = aRead.sample;
@@ -307,7 +306,7 @@ void Bodies::Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aComma
 }
 
 void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
-                           const Motion& aMotion, HostBodies* apHost, uint64_t aNow)
+                           const BodyRoot& aMotion, HostBodies* apHost, uint64_t aNow)
 {
     if (!m_pPort)
         return;

@@ -1,20 +1,33 @@
 #pragma once
 #include <core/Session.h>
+#include <functional>
 #include <physics/BodyPort.h>
 
 namespace Coop
 {
-class HostActors;
-class HostInventory;
-class HostMotion;
+struct BodyHand
+{
+    ActorLife life;
+    bool eligible{};
+    bool occupied{};
+};
+
+// These reads occur at the message being ordered. A grab, sale or death earlier
+// in the same inbox must already be visible.
+struct BodyWorld
+{
+    std::function<BodyHand(PlayerId)> hand;
+    std::function<const LooseItem*(SubjectId)> item;
+    std::function<const ActorRole*(SubjectId)> actor;
+    std::function<PlayerId(ActorLife, PlayerId)> fallWriter;
+    std::function<void(const BodyTrack&, bool)> follow;
+};
 
 class HostBodies
 {
   public:
-    HostBodies(Session& aSession, BodyPort* apPort, const HostActors& aActors, const HostInventory& aItems,
-               HostMotion& aMotion)
-        : m_out(aSession), m_host(aSession.Local()), m_pPort(apPort), m_actors(aActors), m_items(aItems),
-          m_motion(aMotion)
+    HostBodies(Session& aSession, BodyPort* apPort, BodyWorld aWorld)
+        : m_out(aSession), m_host(aSession.Local()), m_pPort(apPort), m_world(std::move(aWorld))
     {
     }
     [[nodiscard]] bool OnRequest(PlayerId aSender, const RequestMessage& aRequest, uint64_t aNow);
@@ -44,9 +57,7 @@ class HostBodies
     uint64_t m_revision{};
     PlayerId m_host;
     BodyPort* m_pPort;
-    const HostActors& m_actors;
-    const HostInventory& m_items;
-    HostMotion& m_motion;
+    BodyWorld m_world;
     std::map<BodyId, BodyTrack> m_tracks;
     std::map<BodyId, uint64_t> m_heard;
     std::map<SubjectId, ActionId> m_placed;

@@ -230,7 +230,7 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders, BodyPort* apPhysics)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession), physics(aSession, apPhysics, actors, inventory, motion)
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld())
         {
         }
         Session& session;
@@ -250,6 +250,7 @@ class Game
         HostTravel travel;
         HostDialogue dialogue;
         HostBodies physics;
+        [[nodiscard]] BodyWorld PhysicsWorld();
         [[nodiscard]] bool Wiped() const
         {
             return deaths.Wiped(inventory.JoinOrder().size());

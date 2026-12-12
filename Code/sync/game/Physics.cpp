@@ -1,9 +1,26 @@
 #include <game/Game.h>
+#include <inventory/rules/Take.h>
 
 namespace Coop
 {
+BodyWorld Game::Host::PhysicsWorld()
+{
+    return {
+        .hand = [this](PlayerId aPlayer) {
+            const auto* player = inventory.FindPlayer(aPlayer);
+            const auto body = player ? player->body : ActorLife{};
+            return BodyHand{body, Eligible(player, body), inventory.CarryingObject(aPlayer)};
+        },
+        .item = [this](SubjectId aObject) { return inventory.Object(aObject); },
+        .actor = [this](SubjectId aId) { return actors.Role(aId); },
+        .fallWriter = [this](ActorLife aBody, PlayerId aOwner) { return motion.FallWriter(aBody, aOwner); },
+        .follow = [this](const BodyTrack& aTrack, bool aChange) { motion.FollowBody(aTrack, aChange); },
+    };
+}
+
 void Game::Live::PhysicsBetweenFrames(uint64_t aNow)
 {
-    physics.BetweenFrames(loop, copies.View(loop), copies.Sources(loop), motion, host ? &host->physics : nullptr, aNow);
+    const auto root = [this](SubjectId aId) { return motion.Current(aId); };
+    physics.BetweenFrames(loop, copies.View(loop), copies.Sources(loop), root, host ? &host->physics : nullptr, aNow);
 }
 } // namespace Coop

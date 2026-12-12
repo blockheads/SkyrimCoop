@@ -2,9 +2,9 @@
 #include <Havok/BodyEvents.h>
 #include <WorkerView.h>
 #include <atomic>
-#include <core/Posted.h>
+#include <mutex>
+#include <physics/BodyGroupTypes.h>
 #include <physics/BodyPort.h>
-#include <physics/rules/BodyGroups.h>
 #include <set>
 
 struct Actor;
@@ -37,17 +37,18 @@ class Simulation final : public BodyPort
     void Driven(const hkbRagdollDriver* apDriver) const;
 
   private:
+    struct Batch
+    {
+        std::map<uint32_t, bool> changed;
+        std::vector<BodySetting> settings;
+        std::map<const hkpRigidBody*, uint32_t> pushes;
+    };
     struct Events
     {
-        Posted<uint32_t> changed;
-        Posted<uint32_t> placed;
-        Posted<BodySetting> settings;
-        struct Push
-        {
-            uint32_t form;
-            const hkpRigidBody* identity;
-        };
-        Posted<Push> pushes;
+        std::mutex lock;
+        Batch batch;
+        void Push(const hkpRigidBody* apBody);
+        Batch Take();
     };
     struct Drive
     {

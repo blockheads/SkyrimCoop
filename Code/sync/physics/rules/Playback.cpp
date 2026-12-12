@@ -114,6 +114,11 @@ BodySample BodyAt(const BodySample& aFirst, const BodySample& aNext, uint64_t aT
     return result;
 }
 
+bool HoldKnock(uint8_t aState) noexcept
+{
+    return aState == 1 || aState == 3;
+}
+
 KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
 {
     if (aSeen == BodyPhase::Standing && (aGoal == BodyPhase::Down || aGoal == BodyPhase::Rising) && !aIssued)

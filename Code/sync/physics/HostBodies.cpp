@@ -2,11 +2,7 @@
 #include <Messages/PairMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
-#include <copy/HostActors.h>
 #include <core/Lookup.h>
-#include <inventory/HostInventory.h>
-#include <inventory/rules/Take.h>
-#include <movement/HostMotion.h>
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
 #include <physics/rules/Observe.h>
@@ -30,10 +26,10 @@ bool HostBodies::Available(BodyId aId) const
 {
     if (aId.life != LifeId{})
     {
-        const auto* actor = m_actors.Role(aId.subject);
+        const auto* actor = m_world.actor(aId.subject);
         return actor && actor->body.life == aId.life;
     }
-    const auto* item = m_items.Object(aId.subject);
+    const auto* item = m_world.item(aId.subject);
     const auto* track = Find(m_tracks, aId);
     return PlacedBody(aId.subject) &&
            (!item || (item->present && !item->grip && (!track || track->latest.action > item->pose.action)));
@@ -41,8 +37,8 @@ bool HostBodies::Available(BodyId aId) const
 
 bool HostBodies::Moving(PlayerId aSender, const BodyEdit& aEdit) const
 {
-    if (const auto* item = m_items.Object(aEdit.source.subject);
-        item && aEdit.source.life == LifeId{} && item->present && item->grip == Grip{aSender, aEdit.sourceAction})
+    if (const auto* item = m_world.item(aEdit.source.subject); item && aEdit.source.life == LifeId{} &&
+        item->present && item->grip == Grip{aSender, aEdit.sourceAction})
         return true;
     const auto* source = Find(m_tracks, aEdit.source);
     return source && !source->resting && source->latest.action == aEdit.sourceAction && source->writer == aSender &&
@@ -55,7 +51,7 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
     aTrack.latest.action = m_out.NewAction();
     if (aTrack.resting && id.life == LifeId{})
         m_placed[id.subject] = aTrack.latest.action;
-    m_motion.FollowBody(aTrack, true);
+    m_world.follow(aTrack, true);
     m_out.Broadcast(MessageFrom<NotifyBodyTrack>(aTrack));
     if (aTrack.resting)
         m_heard.erase(id);
@@ -70,14 +66,13 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
 void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
 {
     const auto id = aEdit.sample.id;
-    const auto* player = m_items.FindPlayer(aSender);
-    BodyFacts facts{m_host, aSender, Eligible(player, aEdit.player),
-                    m_items.CarryingObject(aSender) || Dragging(aSender),
+    const auto hand = m_world.hand(aSender);
+    BodyFacts facts{m_host, aSender, hand.eligible, hand.occupied || Dragging(aSender),
                     aEdit.change == BodyChange::Spread && Moving(aSender, aEdit)};
     const auto* track = Find(m_tracks, id);
     if (id.life == LifeId{} && PlacedBody(id.subject))
     {
-        facts.item = m_items.Object(id.subject);
+        facts.item = m_world.item(id.subject);
         if (const auto* last = Find(m_placed, id.subject))
             facts.barrier = *last;
         if (track && facts.item && facts.item->pose.action > track->latest.action)
@@ -88,12 +83,12 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
                  seen && seen->sample.root.cell == aEdit.sample.root.cell)
             facts.parts = seen->sample.parts.size();
     }
-    else if (const auto* actor = m_actors.Role(id.subject); actor && actor->body.life == id.life)
+    else if (const auto* actor = m_world.actor(id.subject); actor && actor->body.life == id.life)
     {
         facts.dead = !actor->alive;
-        facts.owner = facts.dead ? m_motion.FallWriter(actor->body, actor->owner) : actor->owner;
+        facts.owner = facts.dead ? m_world.fallWriter(actor->body, actor->owner) : actor->owner;
     }
-    if (player && player->body == aEdit.player)
+    if (hand.life != ActorLife{} && hand.life == aEdit.player)
         if (const auto next = DecideBody(facts, track, aEdit))
             return Install(*next, aNow);
     m_out.SendTo(aSender, MessageFrom<NotifyBodyRefused>(id));
@@ -141,7 +136,7 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
         {
             track->latest = *sample;
             m_heard[sample->id] = aNow;
-            m_motion.FollowBody(*track, false);
+            m_world.follow(*track, false);
             m_out.RelayPose(MessageFrom<NotifyBodySample>(*sample), aSender);
         }
     }
@@ -172,8 +167,8 @@ void HostBodies::Tick(uint64_t aNow)
             m_heard.erase(id);
             continue;
         }
-        const bool lostHand =
-            track.dragger != ActorLife{} && !Eligible(m_items.FindPlayer(track.writer), track.dragger);
+        const auto hand = m_world.hand(track.writer);
+        const bool lostHand = track.dragger != ActorLife{} && (!hand.eligible || hand.life != track.dragger);
         if (lostHand || (aNow > heard && aNow - heard > 2000))
             Close(track.latest);
     }
@@ -243,7 +238,7 @@ void HostBodies::Restore(std::span<const BodySample> aSamples, std::span<const B
     {
         if (!Available(sample.id) || !ValidBody(sample))
             continue;
-        const auto* actor = m_actors.Role(sample.id.subject);
+        const auto* actor = m_world.actor(sample.id.subject);
         if (sample.phase != BodyPhase::Loose && (sample.phase != BodyPhase::Dead || !actor || actor->alive))
             continue;
         sample.tick = 0;

@@ -11,7 +11,6 @@
 #include <adapters/Physics/Simulation.h>
 #include <algorithm>
 #include <cmath>
-#include <physics/rules/Authority.h>
 
 namespace Coop::Native
 {
@@ -28,7 +27,7 @@ TESObjectREFR* Loose(SubjectId aObject)
 {
     if (static_cast<uint64_t>(aObject) >> 32)
         return ResolvePlacedItem(aObject);
-    auto* form = PlacedBody(aObject) ? TESForm::GetById(static_cast<uint32_t>(aObject)) : nullptr;
+    auto* form = aObject < SubjectId{0xFF000000} ? TESForm::GetById(static_cast<uint32_t>(aObject)) : nullptr;
     return form && form->formType == FormType::Reference ? static_cast<TESObjectREFR*>(form) : nullptr;
 }
 
@@ -121,7 +120,7 @@ bool Simulation::Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject,
         if (Behind(aModel.collisions[i]->sceneObject, sample.parts[i]))
             aModel.behind.push_back(aModel.collisions[i]);
     aRead.nodeBehind = !aModel.behind.empty();
-    return ValidBody(sample);
+    return true;
 }
 
 std::optional<BodyRead> Simulation::Inspect(SubjectId aObject) const
@@ -163,11 +162,8 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     m_next->events = jobs->events ? jobs->events : std::make_shared<Events>();
     m_next->local = Controller(PlayerCharacter::Get());
     const auto held = Holding();
-    auto& events = *m_next->events;
-    scene.settings = events.settings.Drain();
-    const auto changed = events.changed.Drain();
-    const auto pushes = events.pushes.Drain();
-    const auto placed = events.placed.Drain();
+    auto events = m_next->events->Take();
+    scene.settings = std::move(events.settings);
     std::set<BodyId> watch(aWatch.begin(), aWatch.end());
     const auto add = [&](uint32_t aForm) {
         if (aForm < 0xFF000000)
@@ -176,10 +172,10 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
             if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))
                 watch.insert({*alias});
     };
-    for (const auto form : changed)
+    for (const auto& [form, placed] : events.changed)
         add(form);
-    for (const auto& push : pushes)
-        add(push.form);
+    for (const auto& [body, form] : events.pushes)
+        add(form);
 
     const auto actor = [&](Actor* apActor, ActorLife aLife, bool aCopy) {
         if (!apActor)
@@ -227,12 +223,14 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         if (!object || !Observe(model, read, *object, id, BodyPhase::Loose))
             continue;
         read.held = held == model.form;
-        read.changed = std::ranges::find(changed, model.form) != changed.end();
-        read.placed = std::ranges::find(placed, model.form) != placed.end();
-        read.touched = std::ranges::any_of(pushes, [&](const auto& aPush) {
-            return model.form == aPush.form && std::ranges::any_of(model.parts, [&](const auto* apPart) {
-                return apPart->referencedObject == aPush.identity;
-            });
+        if (const auto event = events.changed.find(model.form); event != events.changed.end())
+        {
+            read.changed = true;
+            read.placed = event->second;
+        }
+        read.touched = std::ranges::any_of(model.parts, [&](const auto* apPart) {
+            const auto found = events.pushes.find(apPart->referencedObject);
+            return found != events.pushes.end() && found->second == model.form;
         });
         scene.reads.emplace(id, std::move(read));
         m_scene.emplace(id, std::move(model));
