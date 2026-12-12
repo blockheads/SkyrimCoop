@@ -194,7 +194,8 @@ TEST_CASE("Only the chosen line drives the guard's gesture and idle stop on its 
     auto cursor = point.next;
     talk.onSay = [&](const LineCause& line) {
         // The engine's action query made no graph call. Only the performed event enters the recorder.
-        const auto gesture = line.topic == 10 ? Event(66) : Event(67);
+        auto gesture = line.topic == 10 ? Event(66) : Event(67);
+        gesture.variables.words = {line.topic == 10 ? 0x10DEB8U : 0x7F8E4U};
         games.home.Emit(source, {cursor, {gesture, StepAt(925 + 10 * cursor.update)}});
         cursor.operation += 2;
         ++cursor.update;
@@ -202,6 +203,7 @@ TEST_CASE("Only the chosen line drives the guard's gesture and idle stop on its 
     games.guest.Conversations().Vote({DialogueAction::Talk, second, guard});
     games.Frames(6);
     REQUIRE(mirror.screen.open);
+    CHECK_FALSE(talk.screen.open);
     CHECK(games.away.events.empty());
     const auto pick = [&] {
         games.guest.Conversations().Vote(MakeVote(games.guest.Conversations().Current(), second, DialogueAction::Pick));
@@ -211,11 +213,15 @@ TEST_CASE("Only the chosen line drives the guard's gesture and idle stop on its 
     pick();
     REQUIRE(games.away.events.size() == 1);
     CHECK(games.away.events.front().first == 66);
+    CHECK(games.away.events.front().second.words == std::vector<uint32_t>{0x10DEB8});
+    // The local clip can already have finished when the owner's stop arrives.
+    games.away.graphs.at(guard.actor).state = point.state;
     talk.reading.lines = {{ben, {12, 14, 12, "Goodbye"}}};
     games.Frames(6);
     pick();
     REQUIRE(games.away.events.size() == 2);
     CHECK(games.away.events.back().first == 67);
+    CHECK(games.away.events.back().second.words == std::vector<uint32_t>{0x7F8E4});
     REQUIRE(talk.picks.size() == 2);
     CHECK(talk.picks.front().player == ben);
     CHECK(talk.picks.back().info == 14);

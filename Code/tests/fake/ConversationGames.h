@@ -44,6 +44,7 @@ struct FakeConversation final : DialoguePort
             screen.highlight = aRow;
     }
     std::function<void(const LineCause&)> onStart, onSay;
+    std::function<void()> onSkip;
     PlayerId looking{};
     HeadObservation* head{};
     int closes{}, refills{}, skips{}, ends{}, ready{};
@@ -96,6 +97,8 @@ struct FakeConversation final : DialoguePort
     {
         ++skips;
         ++reading.response;
+        if (onSkip)
+            onSkip();
     }
     void End() override
     {

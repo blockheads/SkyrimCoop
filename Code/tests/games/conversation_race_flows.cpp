@@ -370,3 +370,60 @@ TEST_CASE("A host load restarts conversation ordering on the same authenticated 
     CHECK(talk.picks.front().player == ben);
     CHECK(mirror.answer == "Work?");
 }
+
+TEST_CASE_METHOD(ConversationGames, "Skipping an answer stops it on both games unless the next response already began",
+                 "[dialogue][dialogue-race][voice][req:features/dialogue:R5]")
+{
+    home.menu.onSkip = [&] { home.menu.reading.lines = {{ana, {41, 42, 13, "More?"}}}; };
+    guest.Ask();
+    Frame();
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK(guest.menu.drawn.empty());
+    guest.Press(DialogueAction::Skip);
+    Frame();
+    REQUIRE(home.menu.skips == 1);
+    REQUIRE(guest.menu.heard.size() == 1);
+    CHECK(guest.menu.heard.back().part == SpeechPart::Stop);
+    REQUIRE(guest.menu.drawn.size() == 1);
+    CHECK(guest.menu.drawn.front().line.text.starts_with("More?"));
+
+    home.Ask();
+    Frame();
+    home.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 2);
+    SECTION("The host presses through the second answer")
+    {
+        home.Press(DialogueAction::Skip);
+        Frame();
+        CHECK(home.menu.skips == 2);
+        REQUIRE(guest.menu.heard.size() == 2);
+        CHECK(guest.menu.heard.back().part == SpeechPart::Stop);
+    }
+    SECTION("The native end crosses the guest press")
+    {
+        guest.Press(DialogueAction::Skip);
+        ++home.menu.reading.response;
+        home.menu.reading.lines = {{ben, {51, 52, 13, "Goodbye"}}};
+        Frame();
+        CHECK(home.menu.skips == 1);
+        CHECK(guest.menu.heard.size() == 1);
+        REQUIRE(guest.menu.drawn.size() == 1);
+        CHECK(guest.menu.drawn.front().line.topic == 51);
+    }
+}
+
+TEST_CASE_METHOD(ConversationGames, "The host can join while the guest's native greeting is still opening",
+                 "[dialogue][dialogue-race][req:features/dialogue:R1]")
+{
+    home.menu.onStart = [&](const LineCause&) { home.Ask(); };
+    guest.Ask();
+    Frame();
+    REQUIRE(home.menu.starts.size() == 1);
+    CHECK(home.menu.starts.front().player == ben);
+    CHECK(home.menu.screen.open);
+    CHECK(guest.menu.screen.open);
+    CHECK(home.Current() == guest.Current());
+}

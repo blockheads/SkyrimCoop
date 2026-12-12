@@ -275,6 +275,7 @@ TEST_CASE_METHOD(ConversationGames, "Invisible Continue shows no choices and a g
     home.menu.reading.shown = true;
     Frame();
     CHECK_FALSE(guest.menu.drawn.empty());
+    CHECK(home.menu.drawn == guest.menu.drawn);
     home.menu.reading.goodbye = true;
     guest.Press(DialogueAction::Leave);
     Frame();
