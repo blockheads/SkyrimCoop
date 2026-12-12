@@ -47,6 +47,12 @@ bool DeathControls::Held(uint32_t aFlags) const
     return (m_mask & aFlags & ~m_wanted) != 0;
 }
 
+uint32_t DeathControls::WithoutDeath(uint32_t aEnabled) const
+{
+    const std::lock_guard lock(m_mutex);
+    return (aEnabled & ~m_mask) | (m_wanted & m_mask);
+}
+
 uint32_t DeathControls::Release()
 {
     const std::lock_guard lock(m_mutex);

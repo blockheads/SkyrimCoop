@@ -29,7 +29,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects),
       scripts(session, aHost, aActor, aPorts.scripts), crime(session, aPorts.crime),
       followers(session, aLocal == aHost ? nullptr : aPorts.followers), quests(session, aHost, aPorts.quests),
-      maps(session, aHost, aPorts.maps, aPorts.movement)
+      maps(session, aHost, aPorts.maps, aPorts.movement), scenes(session, aPorts.scenes)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
@@ -37,9 +37,9 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
 
 bool Game::Live::Settled() const
 {
-    return inventory.Settled(loop) && kills.Settled() &&
-           (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled() &&
-                      host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
+    return inventory.Settled(loop) && kills.Settled() && !scenes.Input()->Waiting() &&
+           (!host || (!host->scenes.Waiting() && host->pairs.Settled() && host->holders.Settled() &&
+                      host->objects.Settled() && host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
                       !scripts.Input()->PaymentPending() && !scripts.Input()->sight.Waiting()));
 }
 
@@ -56,6 +56,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
     tracking.Shutdown(loop);
     stealth.Shutdown(loop);
     combat.Shutdown(loop);
+    scenes.Shutdown(loop, host ? &host->scenes : nullptr, aReplaced);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
     mounts.Shutdown(loop, aReplaced);
@@ -110,6 +111,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     magic.WriteSnapshot(aPlayer);
     crime.Snapshot(loop, aPlayer);
     dialogue.Present(loop, aPlayer, inventory.Player(aPlayer).alive);
+    scenes.Join(loop, aPlayer);
 }
 
 bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
@@ -190,6 +192,7 @@ void Game::Leave(PlayerId aPlayer)
     visits.Cancel(aPlayer);
     visits.visitors.erase(aPlayer);
     m_live->session.Leave(aPlayer);
+    m_live->host->scenes.Leave(loop, aPlayer);
     m_live->host->deaths.Leave(aPlayer);
     m_live->host->tools.Leave(loop, aPlayer);
     m_live->host->time.Leave(loop, aPlayer);
@@ -239,6 +242,8 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
         live.scripts.Submit(loop);
+        live.scenes.Submit(loop, live.host ? &live.host->scenes : nullptr,
+                           live.host ? live.host->inventory.JoinOrder() : std::span<const PlayerId>{});
         for (const auto& input : live.session.Drain())
         {
             if (input.request && live.host)
@@ -307,6 +312,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->scripts.OnNotice(loop, aNotice);
     m_live->rewards.OnNotice(loop, aNotice);
     m_live->quests.OnNotice(loop, aNotice);
+    m_live->scenes.OnNotice(loop, aNotice);
     if (m_live->host && m_ports.crime)
         if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
             if (const auto* player = m_live->host->inventory.FindPlayer(taken->winner))
@@ -477,7 +483,9 @@ void Game::BetweenFrames()
                                       m_now);
         if (m_live->session.AcceptingInput())
             m_live->tracking.Present(loop, m_live->copies.Status());
-        m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
+        m_live->scenes.BetweenFrames(loop, m_live->host ? &m_live->host->scenes : nullptr,
+                                     m_live->copies.View(loop), m_live->copies.Sources(loop));
+        m_live->deaths.Present(loop, m_live->copies.View(loop), paired, m_live->scenes.Playback()->Directing());
         if (m_ports.maps && m_live->session.AcceptingInput())
         {
             auto& maps = m_live->maps;

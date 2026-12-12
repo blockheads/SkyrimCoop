@@ -11,6 +11,11 @@ void GameInput::PublishLife(const Game& aGame)
     const auto calls = aGame.ScriptInput();
     if (scripts.load() != calls)
         scripts.store(calls);
+    if (screens.load() != aGame.ScreenInput())
+    {
+        screens.store(aGame.ScreenInput());
+        screen.store(aGame.Screen());
+    }
     const auto controls = aGame.Life().Controls();
     if (death.load() != controls)
         death.store(controls);

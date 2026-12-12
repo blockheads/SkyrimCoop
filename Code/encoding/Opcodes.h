@@ -132,7 +132,8 @@
     X(RequestExposure) \
     X(RequestSpellWeather) \
     X(RequestReportSight) \
-    X(RequestMapChange)
+    X(RequestMapChange) \
+    X(RequestScreenAnswer)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -282,7 +283,10 @@
     X(NotifyFollower) \
     X(NotifyStoryReward) \
     X(NotifyCheckSight) \
-    X(NotifyMapChange)
+    X(NotifyMapChange) \
+    X(NotifyScreenChange) \
+    X(NotifyScreenQuestion) \
+    X(NotifyScreenAnswer)
 
 #define COOP_OPCODE(aName) k##aName,
 

@@ -73,12 +73,14 @@ class ScriptCallbacks
     std::vector<ScriptAction> m_pending;
 };
 
+class SceneCallbacks;
 struct ScriptGate
 {
     virtual ~ScriptGate() = default;
     virtual void CastWeather(const WeatherSpell& aSpell) = 0;
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;
     std::atomic<std::shared_ptr<ScriptCallbacks>> scripts;
+    std::atomic<std::shared_ptr<SceneCallbacks>> screens;
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> ActiveScripts() const
     {
         return CanAct() ? scripts.load() : nullptr;

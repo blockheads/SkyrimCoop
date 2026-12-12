@@ -24,6 +24,7 @@ class DeathControls
     void Take(uint32_t aEnabled, uint32_t aMask);
     [[nodiscard]] uint32_t Filter(uint32_t aFlags, bool aEnable);
     [[nodiscard]] bool Held(uint32_t aFlags) const;
+    [[nodiscard]] uint32_t WithoutDeath(uint32_t aEnabled) const;
     [[nodiscard]] uint32_t Release();
 
   private:

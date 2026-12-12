@@ -37,7 +37,7 @@ class Deaths
     void AwaitCaster(GameLoop, const CopyView& aView, PlayerId aPlayer, ActorLife aNext);
     [[nodiscard]] std::vector<ActorLife> Retained(GameLoop) const;
     [[nodiscard]] bool Observe(GameLoop, const CopyView& aView);
-    void Present(GameLoop, const CopyView& aView, std::span<const ActorLife> aPaired);
+    void Present(GameLoop, const CopyView& aView, std::span<const ActorLife> aPaired, bool aSceneCamera);
     void Leave(GameLoop, const CopyView& aView);
     void Shutdown(GameLoop, bool aReplaced);
 

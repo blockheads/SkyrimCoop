@@ -18,6 +18,7 @@ class DeathControls;
 class QuestInput;
 class RideInputs;
 class TravelGate;
+class ScreenPlayback;
 class WorldInput;
 // A callback holds an inbox for one world, never a Game or an engine reference.
 struct GameInput final : DialogueCallbacks, ScriptGate
@@ -31,6 +32,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     Posted<SubjectId> appeared;
     Posted<ItemId> changed;
     std::atomic<std::shared_ptr<TravelGate>> travel;
+    std::atomic<std::shared_ptr<ScreenPlayback>> screen;
     std::atomic<std::shared_ptr<WorldInput>> objects;
     std::atomic<std::shared_ptr<QuestInput>> quests;
     Posted<FollowerEvent> followerEvents;

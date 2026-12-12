@@ -40,6 +40,7 @@
 #include <Messages/MovementMessages.h>
 #include <Messages/PhysicsMessages.h>
 #include <Messages/ScriptMessages.h>
+#include <Messages/SceneMessages.h>
 #include <Messages/StoryCallMessages.h>
 #include <Messages/SessionMessages.h>
 #include <Messages/SorceryMessages.h>

@@ -229,7 +229,7 @@ void Deaths::Watch(const CopyView& aView, const DeathObservation& aSeen)
         m_shown = key;
 }
 
-void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife> aPaired)
+void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife> aPaired, bool aSceneCamera)
 {
     if (!m_port || !m_seen || m_seen->paused || !m_session.AcceptingInput())
         return;
@@ -247,7 +247,11 @@ void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife>
         }
     }
     if (m_down && !m_returning)
-        Watch(aView, *m_seen);
+    {
+        auto seen = *m_seen;
+        seen.storyCamera |= aSceneCamera;
+        Watch(aView, seen);
+    }
 }
 
 void Deaths::Leave(GameLoop, const CopyView& aView)
