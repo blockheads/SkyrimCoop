@@ -162,7 +162,7 @@ TEST_CASE_METHOD(Watchers, "A departed viewer releases a waiting read and a late
 }
 
 TEST_CASE_METHOD(Watchers, "A guest holding for entry accepts no camera work",
-                 "[questions][sight]")
+                 "[questions][sight][req:general/arriving-later:R4]")
 {
     GameInput input;
     input.PublishLife(guest);
