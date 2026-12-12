@@ -18,6 +18,7 @@ class Scratch final
     ~Scratch();
     NO_COPY_MOVE(Scratch);
 
+    [[nodiscard]] static bool PrepareHostIdentity();
     [[nodiscard]] static std::optional<SaveIdentity> CurrentIdentity();
     [[nodiscard]] static bool RestoreIdentity(SaveIdentity aIdentity);
     [[nodiscard]] bool CanSave() const;

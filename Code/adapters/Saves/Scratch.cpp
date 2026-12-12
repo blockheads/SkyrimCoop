@@ -5,6 +5,7 @@
 #include <Misc/GameVM.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
+#include <TES.h>
 #include <adapters/Saves/Scratch.h>
 #include <adapters/World/Loaded.h>
 #include <array>
@@ -180,6 +181,22 @@ BGSSaveLoadManager* Scratch::ReadyToSave() const
         !InWorld() || !UI::Get() || !PlayerCamera::Get() || !VATS::Get() || !saveUtility())
         return nullptr;
     return canSave(manager) ? manager : nullptr;
+}
+
+bool Scratch::PrepareHostIdentity()
+{
+    auto* manager = BGSSaveLoadManager::Get();
+    if (!manager || !ModManager::Get())
+        return false;
+    // 442580 took both fields from the filename. For a nonzero id 35749 instead uses
+    // today's plugins. Moving to that entry inside 35727 can invalidate lastQuicksave.
+    const auto id = manager->currentCharacterId;
+    if (!id)
+        return true;
+    const bool modded = BGSSaveLoadManager::IsGameModded();
+    if ((manager->currentCharacterModded != 0) != modded)
+        manager->SetCurrentCharacter(id, modded);
+    return manager->currentCharacterId == id && (manager->currentCharacterModded != 0) == modded;
 }
 
 std::optional<SaveIdentity> Scratch::CurrentIdentity()
