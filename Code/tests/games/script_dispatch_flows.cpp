@@ -437,7 +437,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest's delayed offering takes one real sword a
     vm->Start(1, 71);
     const auto cause = vm->Stack(71);
     REQUIRE(cause);
-    vm->Registered(lever, "RegisterForSingleUpdate", *cause);
+    vm->Registered(lever, NativeKind{"Form", "RegisterForSingleUpdate"}.timer, *cause);
     vm->End(71);
     Frames(9);
     vm->Query(2, vm->Event({lever, "OnUpdate"}, {}), lever, {});
