@@ -739,6 +739,40 @@ TEST_CASE_METHOD(ObjectGames, "Repeated impacts retire vanished script hazards a
     CHECK(away.births.size() == 33);
 }
 
+TEST_CASE_METHOD(ObjectGames, "A burst retires the old hazards without treating replacement models as fresh casts",
+                 "[world][objects][traps][req:general/once:R3][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t firstPatch = 0xff019000;
+    for (uint32_t i = 0; i < 12; ++i)
+    {
+        auto& made = home.Put(firstPatch + i, ObjectKind::Hazard);
+        away.hazards.insert(made.base);
+        host.Objects().Inputs()->Created(made.address);
+    }
+    Frame();
+    REQUIRE(away.births.size() == 12);
+
+    // The numbers now resolve to other PHZDs. A single burst should retire the whole old set in small batches.
+    for (uint32_t i = 0; i < 12; ++i)
+        ++home.At(firstPatch + i).address.handle;
+    for (uint32_t i = 0; i < 6; ++i)
+        host.Objects().Inputs()->Created(home.Put(0xff01a000 + i, ObjectKind::Hazard).address, ObjectOrigin::Explosion);
+    for (int i = 0; i < 3; ++i)
+    {
+        home.checked.clear();
+        Frame(1);
+        CHECK(home.checked.size() <= 4);
+    }
+    REQUIRE(host.CountObjects().records == 0);
+    for (uint32_t i = 0; i < 12; ++i)
+        host.Objects().Appeared(firstPatch + i);
+    Frame();
+    CHECK(host.CountObjects().records == 0);
+    CHECK(away.births.size() == 12);
+    for (const auto form : away.births)
+        CHECK(away.At(form).state.flags.deleted);
+}
+
 TEST_CASE_METHOD(ObjectGames, "Only the guest's live local placement blocks adoption of a matching saved object",
                  "[world][objects][create][req:general/same-on-every-game:R3][req:general/arriving-later:R1]")
 {
