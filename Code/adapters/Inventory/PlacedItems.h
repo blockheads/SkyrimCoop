@@ -13,13 +13,20 @@ namespace Coop::Native
 [[nodiscard]] TESObjectREFR* ResolvePlacedItem(SubjectId aId);
 [[nodiscard]] std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject);
 
-class PlacedItems final : public InventoryPort, public GripPort, public AliasPort
+class PlacedItems final : public InventoryPort, public GripPort, public AliasPort, public DropPort
 {
   public:
     using Original = void (*)(PlayerCharacter&, TESObjectREFR&, int32_t);
     explicit PlacedItems(Original aOriginal) : m_original(aOriginal)
     {
     }
+    DropPort* Drops() override
+    {
+        return this;
+    }
+    std::optional<GroundStack> InspectDrop(NativeDrop aRef) override;
+    DropRead PlaceDrop(const LooseItem& aItem, std::optional<NativeDrop> aOriginal) override;
+    bool ReleaseDrop(NativeDrop aRef, const Quantity* apWithdraw) override;
     AliasPort* Aliases() override
     {
         return this;

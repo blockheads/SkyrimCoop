@@ -32,7 +32,8 @@ class StackBase
 
 [[nodiscard]] Bag ReadBag(ItemId aBase = {});
 [[nodiscard]] bool ReadingItems();
-// A decorated add takes ownership of the list. Resolve all forms before allocating it.
-[[nodiscard]] ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount);
+// A decorated add takes ownership of a new list. A spawned reference already has one.
+// Resolve all forms before writing either.
+[[nodiscard]] ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount, ExtraDataList* apExisting = nullptr);
 void ChangeStack(const StackKey& aItem, int32_t aDelta);
 } // namespace Coop::Native

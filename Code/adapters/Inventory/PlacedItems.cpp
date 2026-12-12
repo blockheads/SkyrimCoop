@@ -10,6 +10,7 @@
 #include <TES.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
+#include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
@@ -44,7 +45,9 @@ std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject)
         return {};
     if (!apObject->IsTemporary())
         return SubjectId{apObject->formID};
-    // A quest-created reference can have a different FF number on each load. Other drops are not placed items.
+    if (const auto drop = DropSubject(*apObject))
+        return drop;
+    // A quest-created reference can have a different FF number on each load.
     const auto alias = ReadAlias(apObject->extraData);
     return alias && *alias != SubjectId{} ? alias : std::nullopt;
 }
@@ -61,7 +64,7 @@ TESObjectREFR* ResolvePlacedItem(SubjectId aId)
         return PlacedId(object) == aId ? object : nullptr;
     }
     if (questId >= 0xff000000)
-        return nullptr;
+        return ResolveDrop(aId);
     auto* quest = Cast<TESQuest>(TESForm::GetById(questId));
     if (!quest || quest->IsDeleted() || !quest->GetRefAlias(local))
         return nullptr;
@@ -216,7 +219,10 @@ bool PlacedItems::FreeAll(bool aWorldReplaced)
         ++it;
         Free(id);
     }
-    return m_pinned.empty();
+    if (!m_pinned.empty())
+        return false;
+    ForgetDrops();
+    return true;
 }
 
 void PlacedItems::ReleaseGrip(NativeGrip aGrip)

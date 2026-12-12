@@ -112,8 +112,10 @@ StackBase::~StackBase()
     }
 }
 
-ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount)
+ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount, ExtraDataList* apExisting)
 {
+    if (!aItem.WellFormed() || aCount <= 0 || aCount > INT16_MAX)
+        return nullptr;
     auto* owner = Resolve(aItem.owner);
     if (aItem.owner != ItemId{} && !owner)
         return nullptr;
@@ -129,7 +131,9 @@ ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount)
     if (enchanted && !enchantment)
         return nullptr;
 
-    auto* list = ExtraDataList::New();
+    auto* list = apExisting ? apExisting : ExtraDataList::New();
+    if (!list)
+        return nullptr;
     if (owner)
         list->SetOwner(owner);
     if (enchantment)

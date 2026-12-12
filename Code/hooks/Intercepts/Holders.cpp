@@ -7,6 +7,7 @@
 #include <Functions/References.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
+#include <Intercepts/Drops.h>
 #include <Intercepts/Holders.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/Menus/ItemMenus.h>
@@ -47,7 +48,11 @@ struct RemoveItem : Detour<19689>
             return apResult;
         }
         const ScopedSet removing(s_removing, true);
-        return Real(apFrom, apResult, apItem, aCount, aReason, apList, apTo, apDrop, apRotate);
+        const auto report = aReason == ITEM_REMOVE_REASON::kDropping && !apTo ? BeginDrop(apFrom) : Dropped{};
+        auto* result = Real(apFrom, apResult, apItem, aCount, aReason, apList, apTo, apDrop, apRotate);
+        if (report && result)
+            report(result->handle.iBits);
+        return result;
     }
 };
 
