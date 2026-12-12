@@ -245,6 +245,7 @@ TEST_CASE_METHOD(PlaybackGames, "A seated copy is pickable through its keyframed
     REQUIRE(away.positions.at(guard.actor).collides);
     auto working = Dressed(guard);
     working.state.seated = true;
+    working.state.biped = {33, false};
     working.state.furniture = {0x71dfc};
     host.Actors().Report(working);
     sample.place.collides = false;
@@ -259,7 +260,11 @@ TEST_CASE_METHOD(PlaybackGames, "A seated copy is pickable through its keyframed
     CHECK(pose.inWorld);
     const auto picked = [&] { return away.positions.at(guard.actor).collides || (pose.inWorld && pose.layer == 33); };
     CHECK(picked());
+    awayActors.busyBody = true;
     host.Actors().Report(Dressed(guard));
+    Frames(3);
+    CHECK(pose.inWorld);
+    awayActors.busyBody = false;
     sample = guest.Movement().Current(guard.actor)->latest;
     sample.place.collides = true;
     sample.tick = 1100;

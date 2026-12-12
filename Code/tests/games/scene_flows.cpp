@@ -705,7 +705,11 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
     REQUIRE(guest.Actors().Status()->actors.at(third.actor).record.actor.state.scene == held.state.scene);
     CHECK_FALSE(away.view.driven);
     held.body = first;
+    away.busyPlayer = true;
     host.Actors().Report(held);
+    Frames();
+    CHECK_FALSE(away.view.driven);
+    away.busyPlayer = false;
     Frames();
     REQUIRE(away.view.driven);
     REQUIRE_FALSE(away.played.empty());
@@ -715,7 +719,11 @@ TEST_CASE_METHOD(SceneGames, "Only the host player's scene puts guests under a s
     CHECK(away.view.driven);
     SECTION("The host's scene ends")
     {
+        away.busyPlayer = true;
         host.Actors().Report(Dressed(first));
+        Frames();
+        CHECK(away.view.driven);
+        away.busyPlayer = false;
         Frames();
     }
     SECTION("Disconnect releases the player's scene")

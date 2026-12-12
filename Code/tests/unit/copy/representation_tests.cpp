@@ -345,3 +345,17 @@ TEST_CASE("A departure follows the previous placed handle only, never a replacem
     CHECK_FALSE(LastKnownPlace({NpcSubject(0xff005555), LifeId{1}}, moved).place);
     CHECK_FALSE(LastKnownPlace(source.body, {false, Location{}}).place);
 }
+
+TEST_CASE("Furniture detaches graph physics before inserting bodies and restores it after removal",
+          "[copies][ai][req:features/movement:E4]")
+{
+    using Step = FurnitureStep;
+    FurnitureBodies bodies;
+    CHECK(bodies.Steps({33, false}) == std::vector{Step::Detach, Step::Keyframe, Step::Layer, Step::Add});
+    bodies = {33, false, false, true, true};
+    CHECK(bodies.Steps({33, false}).empty());
+    CHECK(bodies.Steps({}) == std::vector{Step::Remove, Step::Keyframe, Step::Attach});
+    CHECK(bodies.Steps({8, true}) == std::vector{Step::Keyframe, Step::Layer, Step::Attach});
+    bodies.dynamic = true;
+    CHECK(bodies.Steps({33, false}) == std::vector{Step::Keyframe, Step::Layer});
+}

@@ -13,7 +13,7 @@ struct FakeScenes final : ScenePort
     std::vector<ActionId> closed;
     std::vector<std::pair<WaitingStack, int32_t>> resumed;
     std::optional<ScreenAnswer> answer;
-    bool refuse{};
+    bool refuse{}, busyPlayer{};
     unsigned attempts{};
 
     [[nodiscard]] ScreenView Read() const override
@@ -44,6 +44,8 @@ struct FakeScenes final : ScenePort
             view.first = aEffect.flags != 0;
             break;
         case ScreenOp::Driven:
+            if (busyPlayer)
+                return false;
             view.driven = !aEffect.release;
             break;
         default:
