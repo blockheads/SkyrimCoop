@@ -170,6 +170,13 @@ std::optional<float> Conversations::Distance(ActorLife aSpeaker, ActorLife aPlay
     return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
+std::pair<ActorLife, ActorLife> Conversations::Interaction(Actor* apActor) const
+{
+    if (const auto roster = m_roster.Read())
+        return {roster->player, Identify(apActor, *roster)};
+    return {};
+}
+
 bool Conversations::OtherPlayer(Actor* apActor) const
 {
     const auto input = m_input();

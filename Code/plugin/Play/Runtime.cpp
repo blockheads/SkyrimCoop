@@ -15,6 +15,7 @@
 #include <Intercepts/Scripts.h>
 #include <LoadGameEvents.h>
 #include <Play/Death.h>
+#include <Play/Followers.h>
 #include <Play/Inputs.h>
 #include <Play/Physics.h>
 #include <Play/Runtime.h>
@@ -27,6 +28,7 @@
 #include <adapters/Crime/Justice.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
+#include <adapters/Followers/Companions.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Magic/Spells.h>
@@ -69,6 +71,7 @@ Native::PlayerDeath s_death{s_actors, &Hooks::ToggleDeathControls,
                             [](const ActorKey& aVictim) { return CanAct() && s_pairs.Die(aVictim, std::nullopt); },
                             [](uint32_t aHorse) { s_riding.DismountSummon(aHorse); }};
 Native::PlayerTravel s_travel(s_actors);
+Native::Companions s_followers(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 Native::Dispatch s_scripts(s_actors, [] -> std::shared_ptr<ScriptGate> { return s_input.load(); });
@@ -322,6 +325,7 @@ void PreparingLoad(bool aBeforeRevert)
     s_combat.DetachJobs();
     s_pairs.DetachJobs();
     s_dialogue.Detach();
+    s_followers.Detach();
     s_physics.Detach();
     const auto input = s_input.load();
     if (!input)
@@ -350,6 +354,7 @@ void ConnectHooks()
     ConnectCombat();
     ConnectDialogue();
     ConnectScripts();
+    ConnectFollowers(s_followers, s_dialogue, [] { return s_input.load(); });
     ConnectDeath(s_death, [] { return s_input.load(); });
     ConnectPhysics(s_physics);
     ConnectMagic();
@@ -418,7 +423,8 @@ GamePorts Ports()
             .objects = &ObjectPort(s_actors),
             .magic = &s_magic,
             .scripts = &s_scripts,
-            .crime = &s_crime};
+            .crime = &s_crime,
+            .followers = &s_followers};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -433,6 +439,9 @@ void Attach(std::shared_ptr<GameInput> aInput)
     Native::ForgetHolderMenu();
     s_physics.Detach();
     DetachObjects();
+    s_followers.Detach();
+    if (aInput)
+        s_followers.Attach();
     s_input.store(std::move(aInput));
 }
 

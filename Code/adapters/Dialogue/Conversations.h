@@ -57,6 +57,7 @@ class Conversations final : public DialoguePort
 
     bool Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser);
     bool OtherPlayer(Actor* apActor) const;
+    [[nodiscard]] std::pair<ActorLife, ActorLife> Interaction(Actor* apActor) const;
     bool Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued);
     static bool Starting();
     float LookAngle(PlayerCharacter* apPlayer, Engine::SignatureOf<40498>* apReal) const;

@@ -2,6 +2,7 @@
 #include <Forms/TESBoundObject.h>
 #include <Intercepts/Objects.h>
 #include <NetImmerse/NiControllerSequence.h>
+#include <Play/Followers.h>
 #include <Play/Inputs.h>
 #include <PlayerCharacter.h>
 #include <SaveLoad.h>
@@ -38,6 +39,8 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
     const auto original = [&] { return apReal(apRef, apSource, aFlag, apObject, aCount, aDefault); };
     if (aDefault || apObject || !apSource || apSource != PlayerCharacter::Get())
         return original();
+    if (const auto press = PressFollower(apRef))
+        return *press;
     const auto controls = ActionInput();
     const auto input = controls ? controls->objects.load() : nullptr;
     if (!input || !WorldRefs::Physical(apRef))
