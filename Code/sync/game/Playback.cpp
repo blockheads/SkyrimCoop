@@ -5,6 +5,7 @@
 #include <Messages/DeathMessages.h>
 #include <Messages/FightMessages.h>
 #include <Messages/HolderMessages.h>
+#include <Messages/JusticeMessages.h>
 #include <Messages/ObjectMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
@@ -58,6 +59,12 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         auto actor = Facts(touch->target.actor);
         actor.owner = GraphRole(touch->target).owner;
         return objects.Contact(loop, aSender, actor, *touch);
+    }
+    if (const auto* alarm = MessageAs<RequestOffence>(aRequest))
+    {
+        if (visits.Playing(aSender))
+            crime.Request(loop, aSender, *alarm, Facts(alarm->player.actor), Facts(alarm->victim.actor));
+        return;
     }
     if (const auto* holder = MessageAs<RequestHolder>(aRequest))
     {

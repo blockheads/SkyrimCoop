@@ -42,7 +42,7 @@ struct CrimeInput final : CrimeCallbacks
 class HostCrime
 {
   public:
-    explicit HostCrime(Session& aSession) : m_out(aSession), m_host(aSession.Local())
+    HostCrime(Session& aSession, CrimePort* apPort) : m_out(aSession), m_host(aSession.Local()), m_port(apPort)
     {
     }
     void Request(GameLoop, PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
@@ -51,7 +51,7 @@ class HostCrime
     void Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction, ItemId aOwner,
                  const Amount& aMoved);
     void Update(GameLoop, CrimeInput& aInput);
-    void Alarm(GameLoop, CrimePort& aPort);
+    void Alarm(GameLoop);
     void Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, ActorLife aBody, const Bag& aBag);
     struct Return
     {
@@ -81,6 +81,7 @@ class HostCrime
     void Observe(PartyCrime aState, CrimePort& aPort);
     HostOutput m_out;
     PlayerId m_host;
+    CrimePort* m_port;
     std::optional<PartyCrime> m_state;
     std::map<PlayerId, History> m_last;
     std::vector<std::pair<PlayerId, Offence>> m_alarms;

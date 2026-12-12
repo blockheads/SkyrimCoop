@@ -4,6 +4,7 @@
 #include <Intercepts/Pickup.h>
 #include <Play/Inputs.h>
 #include <PlayerCharacter.h>
+#include <adapters/Crime/Justice.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>

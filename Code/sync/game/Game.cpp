@@ -2,6 +2,7 @@
 #include <Messages/ConversationMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/StoryCallMessages.h>
+#include <Messages/InventoryMessages.h>
 #include <Wire/Message.h>
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
@@ -24,16 +25,18 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
       combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel),
       dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics),
-      objects(session, aHost, aPorts.objects), scripts(session, aHost, aActor, aPorts.scripts)
+      objects(session, aHost, aPorts.objects), scripts(session, aHost, aActor, aPorts.scripts),
+      crime(session, aPorts.crime)
 {
     if (aLocal == aHost)
-        host.emplace(session, kills, aPorts.holders, aPorts.physics).tools.RestoreDifficulty(loop, aDifficulty);
+        host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
 }
 
 bool Game::Live::Settled() const
 {
     return inventory.Settled(loop) && kills.Settled() &&
-           (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled()));
+           (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled() &&
+                      host->crime.Settled()));
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
@@ -41,6 +44,7 @@ void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
     session.SetPlaying(false);
     travel.Shutdown(loop, aReplaced);
     physics.Clear(aReplaced);
+    crime.Shutdown(loop);
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
@@ -91,6 +95,7 @@ void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
     pairs.WriteSnapshot(aPlayer);
     combat.WriteSnapshot(aPlayer);
     magic.WriteSnapshot(aPlayer);
+    crime.Snapshot(loop, aPlayer);
     dialogue.Present(loop, aPlayer, inventory.Player(aPlayer).alive);
 }
 
@@ -177,6 +182,7 @@ void Game::Leave(PlayerId aPlayer)
     m_live->host->travel.Leave(loop, aPlayer);
     m_live->host->physics.Leave(aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);
+    m_live->host->crime.Leave(loop, aPlayer);
     m_live->host->holders.Leave(loop, aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
     if (const auto body = m_live->host->actors.Leave(aPlayer))
@@ -215,6 +221,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);
         live.magic.Update(loop);
+        live.UpdateCrime();
         live.combat.Update(loop, live.copies.View(loop), aNow);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
@@ -276,6 +283,11 @@ void Game::Notice(const NotifyMessage& aNotice)
     if (m_live->session.ChatOnly())
         return;
     m_live->scripts.OnNotice(loop, aNotice);
+    if (m_live->host && m_ports.crime)
+        if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
+            if (const auto* player = m_live->host->inventory.FindPlayer(taken->winner))
+                m_live->host->crime.TakenBy(loop, *taken, player->body);
+    m_live->crime.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
@@ -349,6 +361,9 @@ void Game::TransferItems()
             else if (const auto& amount = result.amount)
             {
                 host.inventory.Transferred(loop, player, *amount, live.inventory);
+                if (m_ports.crime && result.source)
+                    host.crime.Removed(loop, host.inventory.Player(player).body, *result.source, result.action,
+                                       result.owner, *amount);
                 const auto base = amount->item.base;
                 if (FoundHolderKey(*amount, m_ports.inventory.IsKey(base), credited))
                     static_cast<void>(Grant({base, 1, true}));
@@ -388,6 +403,12 @@ void Game::BetweenFrames()
         m_live->time.BetweenFrames(loop, m_now);
         if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
+        // A guest pickup's host reference is still available here, before RemoveFromWorld.
+        if (m_ports.crime && m_live->host && m_live->session.AcceptingInput())
+        {
+            m_live->host->crime.Alarm(loop);
+            ReturnEvidence();
+        }
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         TravelBetweenFrames();
         RecoverPlayers();
@@ -405,6 +426,7 @@ void Game::BetweenFrames()
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
+        m_live->crime.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->crime : nullptr, m_now);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
         for (const auto& attack : m_live->magic.BetweenFrames(loop, m_live->copies.View(loop), m_now))
             m_live->combat.Spell(loop, attack.caster, attack.target, m_now);

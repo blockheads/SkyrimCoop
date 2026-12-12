@@ -7,6 +7,8 @@ namespace Coop
 void HostCrime::Request(GameLoop, PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlayer,
                         const ActorFacts& aVictim)
 {
+    if (!m_port)
+        return;
     auto& last = m_last[aSender];
     if (!ValidAlarm(aSender, aAlarm, aPlayer, aVictim, last.sequence))
         return;
@@ -25,7 +27,7 @@ void HostCrime::Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder
                         const Amount& aMoved)
 {
     if (auto theft = ContainerAlarm(aPlayer, aHolder, aAction, aOwner, aMoved))
-        m_thefts.push_back(std::move(*theft));
+        m_port->Steal(*theft);
 }
 
 void HostCrime::Update(GameLoop, CrimeInput& aInput)
@@ -45,14 +47,14 @@ void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, 
             m_evidence.push_back({aPlayer, aOrder.destination, {key, count}});
 }
 
-void HostCrime::Alarm(GameLoop, CrimePort& aPort)
+void HostCrime::Alarm(GameLoop)
 {
     for (const auto& [sender, alarm] : std::exchange(m_alarms, {}))
     {
         if (!alarm.lock)
-            aPort.Pickpocket(alarm.player, alarm.victim);
+            m_port->Pickpocket(alarm.player, alarm.victim);
         else if (m_last.contains(sender) && CheckLock(alarm, m_last.at(sender).caught) &&
-                 aPort.TryLock(alarm.player, alarm.lock))
+                 m_port->TryLock(alarm.player, alarm.lock))
         {
             if (auto it = m_last.find(sender); it != m_last.end())
             {
@@ -62,7 +64,7 @@ void HostCrime::Alarm(GameLoop, CrimePort& aPort)
         }
     }
     for (const auto& theft : std::exchange(m_thefts, {}))
-        aPort.Steal(theft);
+        m_port->Steal(theft);
 }
 
 void HostCrime::Returned(GameLoop, int32_t aCount)

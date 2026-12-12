@@ -3,6 +3,7 @@
 #include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
 #include <Intercepts/Combat.h>
+#include <Intercepts/Crime.h>
 #include <Intercepts/Death.h>
 #include <Intercepts/Dialogue.h>
 #include <Intercepts/FormIds.h>
@@ -23,6 +24,7 @@
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Combat/Fighting.h>
+#include <adapters/Crime/Justice.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Holders/Containers.h>
@@ -55,6 +57,8 @@ namespace
 {
 using Native::Riding;
 bool CanAct();
+Native::Justice s_crime{s_combat, &CanAct, &Hooks::ServeTime};
+
 bool Paired(const ActorKey& aKey);
 
 Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
@@ -82,6 +86,7 @@ Native::Fighting s_combat{
     [](TESObjectREFR* apActor) { return s_pairs.Protected(apActor); }};
 
 Native::Spells s_magic{s_combat, s_actors, &CanAct};
+Native::Justice s_crime{s_combat, &CanAct, &Hooks::ServeTime};
 
 bool Paired(const ActorKey& aKey)
 {
@@ -153,6 +158,7 @@ void ConnectScripts()
 void ConnectDialogue()
 {
     static constexpr Hooks::DialogueCallbacks callbacks{
+        .countGold = [](auto... args) { return s_dialogue.CountGold(args...); },
         .activate =
             [](TESObjectREFR* apTarget, TESObjectREFR* apUser) {
                 return CanAct() && (s_death.Activated(apTarget, apUser) || s_dialogue.Activate(apTarget, apUser));
@@ -221,7 +227,32 @@ void ConnectCombat()
         .update = [](auto... args) { return s_combat.Update(args...); },
         .select = [](auto... args) { s_combat.Select(args...); },
         .hostile = [](auto... args) { return s_combat.Hostile(args...); },
-        .attack = [](auto... args) { return s_combat.Attack(args...); },
+        .reaction = [](auto... args) { return s_crime.Reaction(args...); },
+        .attack = [](auto... args) { return s_crime.Attack(args...); },
+    });
+    Hooks::SetCrimeCallbacks({
+        .stealAlarm = [](auto... args) { return s_crime.StealAlarm(args...); },
+        .caughtPicking = [](auto... args) { return s_crime.CaughtPicking(args...); },
+        .assault = [](auto... args) { return s_crime.Assault(args...); },
+        .murder = [](auto... args) { return s_crime.Murder(args...); },
+        .trespass = [](auto... args) { return s_crime.Trespass(args...); },
+        .werewolf = [](auto... args) { return s_crime.Werewolf(args...); },
+        .crimeGold = [](auto... args) { return s_crime.CrimeGold(args...); },
+        .known = [](auto... args) { return s_crime.Known(args...); },
+        .report = [](auto... args) { return s_crime.Report(args...); },
+        .knowledge = [](auto... args) { return s_crime.Knowledge(args...); },
+        .detection = [](auto... args) { return s_crime.Detection(args...); },
+        .assigned = [](auto... args) { return s_crime.Assigned(args...); },
+        .judge = [](auto... args) { return s_crime.Judge(args...); },
+        .warning = [](auto... args) { return s_crime.Warning(args...); },
+        .fine = [](auto... args) { return s_crime.Fine(args...); },
+        .prison = [](auto... args) { return s_crime.Prison(args...); },
+        .seize = [](auto... args) { return s_crime.Seize(args...); },
+        .openLock = [](auto... args) { return s_crime.OpenLock(args...); },
+        .lockCrime = [](auto... args) { return s_crime.LockCrime(args...); },
+        .warned = &Native::Justice::Warned,
+        .turn = &Native::Justice::Turn,
+        .sentence = [](int32_t aBounty) { return s_crime.Sentence(aBounty); },
     });
 }
 
@@ -294,6 +325,7 @@ void PreparingLoad(bool aBeforeRevert)
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
     s_magic.DetachJobs();
+    s_crime.Detach();
     s_combat.DetachJobs();
     s_pairs.DetachJobs();
     s_dialogue.Detach();
@@ -392,7 +424,8 @@ GamePorts Ports()
             .physics = &s_physics,
             .objects = &ObjectPort(s_actors),
             .magic = &s_magic,
-            .scripts = &s_scripts};
+            .scripts = &s_scripts,
+            .crime = &s_crime};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

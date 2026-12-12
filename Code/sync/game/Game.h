@@ -7,6 +7,7 @@
 #include <copy/HostActors.h>
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
+#include <crime/Crime.h>
 #include <death/Deaths.h>
 #include <death/HostDeaths.h>
 #include <dialogue/Dialogue.h>
@@ -60,6 +61,7 @@ struct GamePorts
     WorldPort* objects{};
     MagicPort* magic{};
     ScriptPort* scripts{};
+    CrimePort* crime{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -248,11 +250,12 @@ class Game
     static constexpr GameLoop loop{};
     struct Host
     {
-        Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders, BodyPort* apPhysics)
+        Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), magic(aSession),
-              travel(aSession), dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld()), objects(aSession)
+              tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession), travel(aSession),
+              dialogue(aSession), physics(aSession, aPorts.physics, PhysicsWorld()), objects(aSession),
+              crime(aSession, aPorts.crime)
         {
         }
         Session& session;
@@ -274,6 +277,7 @@ class Game
         HostDialogue dialogue;
         HostBodies physics;
         HostObjects objects;
+        HostCrime crime;
         [[nodiscard]] BodyWorld PhysicsWorld();
         [[nodiscard]] bool Wiped() const
         {
@@ -330,6 +334,8 @@ class Game
         Bodies physics;
         WorldObjects objects;
         Scripts scripts;
+        Crime crime;
+        void UpdateCrime();
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;
     };
@@ -337,6 +343,7 @@ class Game
     void OrderScript(PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();
     void TransferItems();
+    void ReturnEvidence();
     void TravelNotice(const NotifyMessage& aNotice);
     void TravelBetweenFrames();
     void RecoverPlayers();

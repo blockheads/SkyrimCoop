@@ -20,6 +20,7 @@ void Game::Live::Talk(DialoguePort* apPort)
         return dialogue.MissedFrame(loop);
     if (host && (!requests.empty() || host->dialogue.Current().turn.conversation != ActionId{}))
     {
+        apPort->PartyGold(host->inventory.QuantityFor(session.Local(), kGold, {Operation::WorldScript}));
         std::vector<Talker> party;
         for (const auto& [id, member] : host->tools.Members())
         {
