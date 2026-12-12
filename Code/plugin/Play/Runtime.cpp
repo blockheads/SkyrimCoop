@@ -140,6 +140,7 @@ void ConnectScripts()
                 s_scripts.Event(apVm, aHandle, aName, apArgs, apSender, apReal);
             },
         .query = [](auto... args) { s_scripts.Query(args...); },
+        .discard = [](const void* apQuery) { s_scripts.Discard(apQuery); },
         .start = [](auto... args) { s_scripts.Start(args...); },
         .end = [](auto* apStack) { s_scripts.End(apStack); },
         .native = [](auto... args) { return s_scripts.Call(args...); },
