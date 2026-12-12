@@ -13,6 +13,7 @@
 #include <SaveLoad.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Physics/Simulation.h>
@@ -274,6 +275,12 @@ void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBod
         },
     });
     Hooks::SetObjectCallbacks({
+        .choice = [](uint32_t aHandle) {
+            if (!ActionInput())
+                return false;
+            const Native::Reference target(aHandle);
+            return PressPlayer(target.Get(), PlayerCharacter::Get());
+        },
         .activate = &Activate,
         .pick = &Pick,
         .lock = &LockChanged,

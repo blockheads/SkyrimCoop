@@ -18,7 +18,7 @@ std::shared_ptr<GameInput> (*s_input)(){};
 // Each callback pins its original world's state. Nothing queued here can read a subsequent Game.
 std::shared_ptr<DeathControls> Controls()
 {
-    const auto input = s_input();
+    const auto input = s_input ? s_input() : nullptr;
     return input && input->CanAct() ? input->death.load() : nullptr;
 }
 
