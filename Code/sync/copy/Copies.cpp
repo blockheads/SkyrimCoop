@@ -177,13 +177,14 @@ void Copies::Update(GameLoop)
     }
 }
 
-void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained)
+void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::span<const ActorLife> aPaired)
 {
     if (!m_pPort)
         return;
     for (const auto& [body, binding] : std::exchange(m_retiring, {}))
     {
-        if (std::ranges::find(aRetained, body) != aRetained.end())
+        if (std::ranges::find(aRetained, body) != aRetained.end() ||
+            std::ranges::find(aPaired, body) != aPaired.end())
             m_retiring.emplace_back(body, binding);
         else
             Apply(body, nullptr, binding);
@@ -191,7 +192,9 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained)
     for (const auto& [id, checking] : std::exchange(m_pending, {}))
     {
         const auto& row = m_view.actors.at(id);
-        if (checking)
+        if (std::ranges::find(aPaired, row.record.actor.body) != aPaired.end())
+            m_pending.emplace(id, checking);
+        else if (checking)
             m_results.push_back({row.record.actor.body, *checking, m_pPort->Observe(m_view.world, id), row.binding});
         else
             Apply(row.record.actor.body, &row.record.actor, row.binding);

@@ -22,7 +22,7 @@ class Animation
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors);
     void Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow);
     void Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner);
-    void BetweenFrames(GameLoop);
+    void BetweenFrames(GameLoop, std::span<const ActorLife> aPaired);
     void Shutdown(GameLoop);
 
   private:
@@ -56,6 +56,7 @@ class Animation
     std::map<SubjectId, Recording> m_recordings;
     std::map<SubjectId, StreamPosition> m_refresh;
     std::map<SubjectId, Stream> m_streams;
+    std::vector<ActorLife> m_paired;
     ClipQueue m_clips;
 };
 } // namespace Coop

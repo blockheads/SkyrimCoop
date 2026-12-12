@@ -64,7 +64,7 @@ class Pairs final : public KillMovePort
     void Activate(BGSSynchronizedAnimationInstance*);
     void Deactivate(BGSSynchronizedAnimationInstance*, Engine::SignatureOf<32797>*);
     bool ContactRaised(const BSRagdollContactListener*, const hkpContactPointEvent*, bool, bool);
-    bool Protected(TESObjectREFR*) const;
+    bool Protected(const TESObjectREFR*) const;
     void QueueKill(Actor*, Actor*, float, bool, bool, QueueKillCaller, Engine::SignatureOf<37316>*);
     void Push(TaskQueueInterface*, const BSPackedTask*, Engine::SignatureOf<36993>*);
     void Link(const BSPackedTask*, const void*);

@@ -329,10 +329,10 @@ void Pairs::SetGraphRandom(const ActorKey& aActor, uint32_t aRandom)
     actor->SetGraphRandom(aRandom);
 }
 
-bool Pairs::Protected(TESObjectREFR* apRef) const
+bool Pairs::Protected(const TESObjectREFR* apRef) const
 {
     if (apRef && apRef->formType == Actor::Type)
-        if (const auto row = Identify(static_cast<Actor*>(apRef)))
+        if (const auto row = Identify(static_cast<const Actor*>(apRef)))
             return row->input->Protected(row->binding.key.body);
     return false;
 }

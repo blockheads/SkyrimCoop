@@ -99,7 +99,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     // Host horses keep their original registration. They never enter the copy population or deletion queue.
     void TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors);
     [[nodiscard]] bool Following(const Actor* apActor) const;
-    [[nodiscard]] bool Step(Actor* apActor, float aDelta) const;
+    [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void ClearOverlaps();
     void DetachJobs()

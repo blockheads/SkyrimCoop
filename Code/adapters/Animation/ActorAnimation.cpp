@@ -195,7 +195,7 @@ void ActorAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot,
     if (const auto view = m_channels.Read())
         for (const auto& channel : view->byGraph)
             if (channel->recorder && channel->binding.graph->manager == apManager &&
-                !channel->binding.graph->retired.load())
+                !channel->binding.graph->retired.load() && !m_engine.paired(channel->binding.key))
                 channel->recorder->Load(clip);
 }
 

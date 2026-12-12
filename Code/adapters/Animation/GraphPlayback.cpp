@@ -215,7 +215,8 @@ class SkyrimGraph final : public GraphTarget
 char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const
 {
     const auto channel = Find(apGraph);
-    if (!channel || !apGraph->behaviorGraph || !apData || s_replaying == apGraph)
+    if (!channel || !apGraph->behaviorGraph || !apData || s_replaying == apGraph ||
+        m_engine.paired(channel->binding.key))
         return m_engine.update(apGraph, apData, apScratch);
     channel->project.store(Project(*apGraph));
     if (channel->recorder)
@@ -273,7 +274,7 @@ bool ActorAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* ap
     if (!apGraph || !apEvent || !apGraph->behaviorGraph || apGraph == s_replaying)
         return false;
     const auto channel = Find(apGraph);
-    if (!channel)
+    if (!channel || m_engine.paired(channel->binding.key))
         return false;
     if (!channel->recorder)
         return channel->active.load() && !m_engine.driving(channel->binding.holder);
@@ -284,7 +285,8 @@ bool ActorAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* ap
 
 void ActorAnimation::Generate(BShkbAnimationGraph* apGraph) const
 {
-    if (const auto channel = Find(apGraph); channel && channel->recorder)
+    if (const auto channel = Find(apGraph);
+        channel && channel->recorder && !m_engine.paired(channel->binding.key))
         channel->recorder->Generate();
 }
 

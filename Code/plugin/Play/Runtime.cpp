@@ -1,3 +1,4 @@
+#include <Actor.h>
 #include <ContainerEvents.h>
 #include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
@@ -38,9 +39,11 @@ namespace Coop::Runtime
 namespace
 {
 using Native::Riding;
+bool Paired(const ActorKey& aKey);
+
 Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
 Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose,
-                                             &Riding::Driving});
+                                             &Riding::Driving, &Paired});
 Riding s_riding(s_actors, s_animation);
 Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
@@ -88,6 +91,11 @@ void ConnectMounts()
                                                      .read = &Riding::Read,
                                                      .done = &Riding::Done};
     Hooks::SetMountCallbacks(&callbacks);
+}
+
+bool Paired(const ActorKey& aKey)
+{
+    return s_pairs.OwnsGraph(aKey);
 }
 
 bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
@@ -139,6 +147,11 @@ void Changed(uint32_t aActor, uint32_t aBase)
 bool SuppressLocalAction(const Actor* apActor)
 {
     return s_actors.Mode(apActor) != ActorMode::Local;
+}
+
+bool SuppressDamage(const Actor* apActor)
+{
+    return SuppressLocalAction(apActor) || s_pairs.Protected(apActor);
 }
 
 uint16_t ReadLevel(const Actor* apActor)
@@ -221,12 +234,14 @@ void ConnectHooks()
     Hooks::SetActorCallbacks(
         {.level = &ReadLevel,
          .combat = &SuppressLocalAction,
-         .damage = &SuppressLocalAction,
+         .damage = &SuppressDamage,
          .regenerate = &SuppressRegeneration,
          .value = &ValueChanged,
          .update = &UpdateCopy,
          .package = &ChoosePackage,
-         .move = [](Actor* apActor, float aDelta) { return !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta); },
+         .move = [](Actor* apActor, float aDelta) {
+             return !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta, &Paired);
+         },
          .refuseModel = [](TESObjectREFR* apReference) { return s_actors.RefuseModel(apReference); },
          .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); },
          .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_actors.PassThrough(aFirst, aSecond); }});

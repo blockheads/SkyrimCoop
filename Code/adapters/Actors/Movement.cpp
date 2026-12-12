@@ -242,7 +242,7 @@ void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
 }
 
 // Called in Skyrim's movement job. Actor::Move takes a displacement in local coordinates.
-bool ActorCopies::Step(Actor* apActor, float aDelta) const
+bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const
 {
     const auto jobs = m_jobs.Read();
     if (!jobs)
@@ -253,6 +253,8 @@ bool ActorCopies::Step(Actor* apActor, float aDelta) const
     if (entry)
     {
         const auto& body = *entry;
+        if (aPaired(body.key))
+            return false;
         if (!body.goal || aDelta <= 0)
             return true;
         const auto& goal = *body.goal;

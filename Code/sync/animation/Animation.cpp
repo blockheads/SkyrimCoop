@@ -1,5 +1,6 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/PlaybackMessages.h>
+#include <algorithm>
 #include <animation/Animation.h>
 #include <animation/rules/Replay.h>
 #include <animation/rules/Variables.h>
@@ -198,7 +199,7 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
     auto* stream = Find(m_streams, key.body.actor);
     if (!stream || !m_pPort || stream->position.next.stream.body != key.body)
         return;
-    if (stream->position.state == GraphPhase::Ended)
+    if (stream->position.state == GraphPhase::Ended || std::ranges::find(m_paired, key.body) != m_paired.end())
         return;
     if (stream->position.state == GraphPhase::Interrupted)
     {
@@ -298,10 +299,35 @@ void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFra
     m_pPort->Submit(aActor, aStream.job);
 }
 
-void Animation::BetweenFrames(GameLoop)
+void Animation::BetweenFrames(GameLoop, std::span<const ActorLife> aPaired)
 {
-    if (m_pPort)
-        m_clips.BetweenFrames(*m_pPort);
+    if (!m_pPort)
+        return;
+    // Drop jobs on entry and any inputs received during the scene on exit. The two
+    // peers can leave on different frames, so resume from a fresh owner point.
+    const auto interrupt = [this](ActorLife aBody) {
+        auto* stream = Find(m_streams, aBody.actor);
+        if (stream && stream->position.next.stream.body == aBody && stream->position.state != GraphPhase::Ended)
+        {
+            Interrupt(*stream);
+            stream->retryAfter = 0;
+        }
+    };
+    for (const auto body : aPaired)
+        if (std::ranges::find(m_paired, body) == m_paired.end())
+        {
+            interrupt(body);
+            m_pPort->ResumeNative(m_session.World(), body);
+        }
+    for (const auto body : m_paired)
+        if (std::ranges::find(aPaired, body) == aPaired.end())
+        {
+            interrupt(body);
+            if (const auto* owner = Find(m_recordings, body.actor); owner && owner->key.body == body)
+                m_pPort->RequestPoint(owner->key);
+        }
+    m_paired.assign(aPaired.begin(), aPaired.end());
+    m_clips.BetweenFrames(*m_pPort);
 }
 
 void Animation::Shutdown(GameLoop)
