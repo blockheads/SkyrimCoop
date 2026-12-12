@@ -224,7 +224,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);
         live.magic.Update(loop);
-        live.UpdateCrime();
+        live.crime.Update(loop);
         live.combat.Update(loop, live.copies.View(loop), aNow);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
@@ -250,6 +250,8 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         }
         if (m_live->host)
         {
+            // Include this batch's native bag reports before deciding which stolen lists remain.
+            m_live->UpdateCrime();
             // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
             for (const auto key : m_live->host->inventory.TakeKeys(loop))
                 static_cast<void>(Grant({key, 1, true}));

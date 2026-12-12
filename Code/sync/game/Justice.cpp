@@ -6,15 +6,13 @@ namespace Coop
 {
 void Game::Live::UpdateCrime()
 {
-    crime.Update(loop);
-    if (!host)
-        return;
     auto& input = crime.Input(loop);
     auto& bags = host->inventory;
     host->crime.Update(loop, input);
     for (const auto& fine : input.fines.Drain())
     {
-        bags.Charge(session.Local(), kGold, fine.gold, {Operation::Fine});
+        const auto picker = host->dialogue.Current().target;
+        bags.Charge(bags.FindPlayer(picker) ? picker : session.Local(), kGold, fine.gold, {Operation::Fine});
         combat.Pardoned(loop, fine.fighters);
     }
     for (const auto& order : input.confiscations.Drain())
