@@ -166,6 +166,16 @@ On `045724-duo` (`26aa6cfc2`) the guest left on frame 47 and the copy was absent
 On `050048-duo` (`5a0ad0c64`) lookup first failed two frames after departure (50 to 52), then a live
 form used the same number. That run failed the numeric-only check. The probe now follows the
 original generation of the handle as well.
+
+On `d6fe594bd` (harness SHA-256 `29a1c4c39b3fe6e4f44aea17500ade63b0b427392a16d50587535ca1b1e09f20`),
+`051812-duo` passed rapid departure. The guest left on frame 45, the actor was gone on frame 47 and it
+remained absent through frame 107. In `051846-duo`, Orgnar moved 96.2 units with his graph advancing.
+Both placed models stayed intact for 15 seconds. The hidden chicken returned on departure. The three
+spawned actors disappeared, with the guest's former actor number `FF000819` now naming a type 79 form.
+The inn's host reported 19–20 process checks per frame, taking 6–9 µs per frame including both clock
+reads. These are upper bounds on time inside callbacks. They cannot measure contention on other threads.
+Neither run logged a live lock overlap or critical error. The latter recorded four host lock order
+inversions after ENet startup, including paths through model completion and AI during normal forwarding.
 See [copy retirement](../re/systems/copy-lifecycle.md) for the engine paths.
 
 #### Next native checks
