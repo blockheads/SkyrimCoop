@@ -13,6 +13,8 @@ struct RequestPose;
 struct NotifyPose;
 struct RequestActorSample;
 struct NotifyActorSample;
+struct RequestBodySample;
+struct NotifyBodySample;
 
 namespace Coop
 {
@@ -95,6 +97,7 @@ class Session
     void Send(const RequestMessage& aRequest);
     void SendPose(const RequestPose& aPose);
     void SendPose(const RequestActorSample& aPose);
+    void SendPose(const RequestBodySample& aPose);
 
   private:
     friend class HostOutput;
@@ -138,6 +141,7 @@ class HostOutput
     void Announce(const NotifyMessage& aNotice, PlayerId aExcept = {});
     void RelayPose(const NotifyPose& aPose);
     void RelayPose(const NotifyActorSample& aPose);
+    void RelayPose(const NotifyBodySample& aPose, PlayerId aWriter);
 
   private:
     void Distribute(const std::string& aBytes, bool aReliable, PlayerId aExcept = {});

@@ -20,6 +20,7 @@
 #include <catch2/catch.hpp>
 
 #include <Messages/AdmissionMessages.h>
+#include <Messages/BodyMessages.h>
 #include <Messages/TravelMessages.h>
 #include <Messages/ItemMessages.h>
 #include <Wire/RequestMessageFactory.h>
@@ -638,6 +639,32 @@ TEST_CASE("Body states cross both ways, each as its receiver gets it", "[encodin
     request.Tick = 7;
     request.States = {cRest};
     CHECK(roundTrip(request, RequestMessageFactory{}).States[0] == Wire::Quantized(cRest));
+}
+
+TEST_CASE("A drag carries the whole ordered ragdoll and exact writer clock through both factories", "[encoding.physics]")
+{
+    const Coop::ActorLife dragger{Coop::SubjectId{87}, Coop::LifeId{4}};
+    const Coop::BodySample sample{{Coop::SubjectId{0x100000034}, Coop::LifeId{31}}, Coop::ActionId{91},
+                                  1234567891234ULL, Coop::BodyPhase::Dead, {Coop::SubjectId{12}, 3, 4, 5},
+                                  {{{-101, 2, 3}, {}, {4, 5, 6}, {7, 8, 9}}, {{11, 12, 13}, {0, 1, 0, 0}}}};
+    const auto check = [](const auto& aMessage, auto aFactory) {
+        Wire::Buffer buffer;
+        Wire::Buffer::Writer writer(&buffer);
+        aMessage.Serialize(writer);
+        Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
+        const auto decoded = aFactory.Extract(reader);
+        REQUIRE(decoded);
+        using Message = std::remove_cvref_t<decltype(aMessage)>;
+        const auto* result = MessageAs<Message>(*decoded);
+        REQUIRE(result);
+        using Payload = typename Message::Payload;
+        CHECK(static_cast<const Payload&>(*result) == static_cast<const Payload&>(aMessage));
+    };
+    check(MessageFrom<RequestBodyEdit>({Coop::BodyChange::Drag, dragger, sample}), RequestMessageFactory{});
+    check(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+    check(MessageFrom<NotifyBodyTrack>({sample, Coop::PlayerId{2}, false, dragger}), NotifyMessageFactory{});
+    check(MessageFrom<NotifyBodySample>(sample), NotifyMessageFactory{});
+    check(MessageFrom<NotifyBodySetting>({Coop::SubjectId{501}, 4, true}), NotifyMessageFactory{});
 }
 
 TEST_CASE("A player-made enchantment is the same item in every game", "[encoding.items]")

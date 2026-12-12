@@ -179,6 +179,15 @@ void Session::SendPose(const RequestActorSample& aPose)
     Route(m_host, Encode(m_world, aPose), false);
 }
 
+void Session::SendPose(const RequestBodySample& aPose)
+{
+    if (!m_playing)
+        return;
+    if (m_local == m_host)
+        return Send(aPose);
+    Route(m_host, Encode(m_world, aPose), false);
+}
+
 void HostOutput::SendTo(PlayerId aTo, const NotifyMessage& aNotice)
 {
     if (m_session.m_members.contains(aTo) || m_session.m_arriving.contains(aTo))
@@ -231,5 +240,10 @@ void HostOutput::RelayPose(const NotifyPose& aPose)
 void HostOutput::RelayPose(const NotifyActorSample& aPose)
 {
     Distribute(Encode(m_session.World(), aPose), false);
+}
+
+void HostOutput::RelayPose(const NotifyBodySample& aPose, PlayerId aWriter)
+{
+    Distribute(Encode(m_session.World(), aPose), false, aWriter);
 }
 } // namespace Coop

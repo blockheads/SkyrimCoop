@@ -115,7 +115,10 @@
     X(RequestStrike) \
     X(RequestFight) \
     X(RequestDialogueVote) \
-    X(RequestPlayerFall)
+    X(RequestPlayerFall) \
+    X(RequestBodyEdit) \
+    X(RequestBodySample) \
+    X(RequestBodyRest)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -241,7 +244,11 @@
     X(NotifyConversation) \
     X(NotifyNpcSpeech) \
     X(NotifyPlayerFall) \
-    X(NotifyRecovery)
+    X(NotifyRecovery) \
+    X(NotifyBodyTrack) \
+    X(NotifyBodySample) \
+    X(NotifyBodySetting) \
+    X(NotifyBodyRefused)
 
 #define COOP_OPCODE(aName) k##aName,
 
