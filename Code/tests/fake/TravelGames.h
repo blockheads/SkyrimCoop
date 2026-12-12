@@ -1,6 +1,7 @@
 #pragma once
 #include <fake/FakeFollowers.h>
 #include <fake/FakeMap.h>
+#include <fake/FakeSave.h>
 #include <fake/FakeScenes.h>
 #include <fake/FakeScripts.h>
 #include <fake/FakeTime.h>
@@ -22,16 +23,18 @@ struct TravelingGame
     FakePlayback playback{copies};
     FakeFollowers followers;
     FakeTravel native{playback};
+    FakeSave files{items, copies};
     FakeTime clock;
     FakeMap map;
     FakeScripts scripts;
     FakeScenes scenes;
     Game game;
-    TravelingGame(PlayerId aPlayer, ActorLife aBody, Destination aStart)
+    TravelingGame(PlayerId aPlayer, ActorLife aBody, Destination aStart, bool aTransfer = false)
         : game(world, aPlayer, ana, aBody,
                {.inventory = items,
                 .copies = &copies,
                 .movement = &playback,
+                .saves = aTransfer ? &files : nullptr,
                 .time = &clock,
                 .travel = &native,
                 .companions = &native,

@@ -1,5 +1,6 @@
 #include <Wire/NotifyMessageFactory.h>
 #include <fake/SaveGames.h>
+#include <fake/TravelGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -376,4 +377,86 @@ TEST_CASE_METHOD(SaveGames, "An inventory that never becomes readable fails the 
     CHECK(guest.Entry().phase == EntryPhase::Failed);
     CHECK(guest.LoadProblem() == "Timed out restoring equipment.");
     CHECK(reader.equipmentCalls == 0);
+}
+
+TEST_CASE("New and returning guests land at the host with its player, placed companion and dead guard",
+          "[copies][join][session][req:general/arriving-later:R1][req:features/travel:R3]")
+{
+    auto destination = inn;
+    auto start = cave;
+    SECTION("Another interior")
+    {
+    }
+    SECTION("Four exterior cells outside the host's loaded grid")
+    {
+        destination = road;
+        start = road;
+        start.place.cell = SubjectId{0x108};
+        start.place.x += 4 * 4096.f;
+    }
+
+    TravelingGame home{ana, first, destination, true};
+    auto& host = home.game;
+    REQUIRE(host.Join(ana, {first}, {}, hostId));
+    constexpr ActorLife companion{SubjectId{0x1a696}, LifeId{1}};
+    host.Actors().Report(Dressed(first));
+    host.Actors().Report(Dressed(companion));
+    host.Actors().Report(Dressed(guard));
+    host.Movement().Change({MotionChange::Start, {companion, {}, 900, destination.place}});
+    host.Movement().Change({MotionChange::Start, {guard, {}, 900, destination.place}});
+    uint64_t now{1200};
+    for (int i = 0; i < 4; ++i)
+    {
+        home.Frame(now);
+        now += 16;
+    }
+    auto fallen = Dressed(guard);
+    fallen.state.dead = true;
+    fallen.state.health.current = 0;
+    host.Actors().Report(fallen);
+    home.Frame(now);
+
+    for (const auto& [id, body] : {std::pair{ben, second}, std::pair{cy, third}})
+    {
+        // The same character comes back on a new connection, with another local cell and body.
+        TravelingGame visitor{id, body, start, true};
+        if (start.space)
+            visitor.native.grid = {start.space, {{2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}}};
+        Character choice{guestId, body};
+        choice.lastWorld = static_cast<StoryId>(world);
+        choice.position = start.place;
+        REQUIRE(host.Enter(id, choice));
+        for (int i = 0; i < 40; ++i)
+        {
+            for (auto& packet : visitor.game.Outgoing())
+                host.Bind(id).Receive(std::move(packet.bytes));
+            now += 16;
+            home.Frame(now);
+            if (host.Saving() == SaveResult::Writing)
+                host.Files({home.files.key, home.files.saved});
+            for (auto& packet : host.Outgoing())
+            {
+                REQUIRE(packet.destination == id);
+                visitor.game.Bind(ana).Receive(std::move(packet.bytes));
+            }
+            visitor.Frame(now);
+            home.copies.Render();
+            visitor.copies.Render();
+        }
+        REQUIRE(visitor.game.Entry().phase == EntryPhase::Ready);
+        CHECK(visitor.files.loads == 1);
+        CHECK(visitor.native.Here() == destination);
+        CHECK(visitor.native.nativeMoves == 1);
+        CHECK(home.native.nativeMoves == 0);
+        REQUIRE(visitor.copies.actors.size() == 3);
+        CHECK(visitor.copies.actors.at(first.actor).key.body == first);
+        CHECK(visitor.copies.actors.at(companion.actor).key.form == 0x1a696);
+        CHECK_FALSE(visitor.copies.actors.at(companion.actor).state.dead);
+        CHECK(visitor.playback.positions.at(companion.actor) == destination.place);
+        CHECK(visitor.copies.actors.at(guard.actor).key.body == guard);
+        CHECK(visitor.copies.actors.at(guard.actor).state.dead);
+        host.Leave(id);
+        REQUIRE(visitor.game.ReleaseWorld());
+        CHECK(visitor.copies.actors.empty());
+    }
 }
