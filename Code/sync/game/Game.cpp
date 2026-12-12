@@ -275,6 +275,8 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
             for (const auto key : host.inventory.TakeKeys(loop))
                 static_cast<void>(Grant({key, 1, true}));
+            for (const auto& bill : host.inventory.TakeSpending(loop))
+                host.tools.Spent(loop, bill.player, bill.count);
             host.DeliverRewards();
             host.physics.Tick(m_now);
             host.visits.Transfer(m_now);
