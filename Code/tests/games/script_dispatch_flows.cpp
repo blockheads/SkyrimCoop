@@ -1337,6 +1337,26 @@ TEST_CASE_METHOD(ScriptGames, "A guest placement waits for the exact host actor 
         CHECK(awayActors.created.at(id) == CopyKind::Created);
         CHECK(home.placements.size() == 1);
     }
+    SECTION("The accepted copy retires if its Keep loses the race with host expiry")
+    {
+        home.onDiscard = [&](const CreatedReference& aCreated) {
+            REQUIRE(aCreated.address == made);
+            homeActors.population->pop_back();
+        };
+        for (int frame = 0; frame < 20 && away.placed.empty(); ++frame)
+            Frames(1);
+        REQUIRE(away.placed.size() == 1);
+        REQUIRE(away.placed.front().second.actor);
+        REQUIRE(home.discarded.empty());
+        // ReturnPlacement queued Keep on the guest. Hold it until the host deadline.
+        now += 5100;
+        if (GENERATE(false, true))
+            host.UpdateAt(now); // The other order delivers Keep in the very frame that discovers expiry.
+        Frames(24);
+        CHECK(home.discarded.size() == 1);
+        CHECK(away.placed.size() == 1);
+        CHECK_FALSE(awayActors.actors.contains(NpcSubject(made.form)));
+    }
     SECTION("An answer without a usable guest model retires only its original spawn")
     {
         awayActors.refuse = BuildStep::Create;
