@@ -306,7 +306,9 @@ void Game::TransferItems()
             m_leaveAfterTransfer.emplace();
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
                                                    host.actors.Role(order->request.holder.object), sources);
-            if (const auto& bound = result.bound)
+            if (!result.purchase.empty())
+                host.inventory.BoughtOrSold(loop, player, result.purchase);
+            else if (const auto& bound = result.bound)
                 static_cast<void>(host.inventory.TakeBound(player, bound->actor, bound->source, bound->item));
             else if (const auto& amount = result.amount)
             {

@@ -56,11 +56,25 @@ void Reader(bool aBegin)
             input->readersFinished = true;
 }
 
-void Opened(uint32_t aHandle)
+void Opened(uint32_t aHandle, bool aShop)
+{
+    if (const auto input = ActionInput())
+    {
+        auto menu = Native::OpenHolderMenu(aHandle);
+        if (aShop)
+            menu.barter.emplace();
+        input->holders.Post(std::move(menu));
+    }
+}
+
+bool Barter(const FxDelegateArgs& aArgs)
 {
     const auto input = ActionInput();
-    if (input && input->CanControl())
-        input->holders.Post(Native::OpenHolderMenu(aHandle));
+    if (!input)
+        return false;
+    if (input->CanControl())
+        input->holders.Post(Native::SelectBarter(aArgs));
+    return true;
 }
 
 bool Move(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase, ExtraDataList* apList,
@@ -106,7 +120,7 @@ void ConnectItems()
 {
     Native::SetAliasSelector(&SelectAlias);
     ContainerEvents::Configure(&Moved, &Changed);
-    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Move});
+    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Move});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
 }
 } // namespace Coop::Runtime

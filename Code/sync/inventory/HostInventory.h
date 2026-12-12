@@ -65,6 +65,11 @@ class HostInventory
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
                    bool aDragging = false);
     void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal);
+    void BoughtOrSold(GameLoop, PlayerId aPlayer, std::span<const Amount> aAmounts)
+    {
+        for (const auto& amount : aAmounts)
+            Change(aPlayer, amount);
+    }
     void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit)
     {
         Change(aPlayer, aCredit);
