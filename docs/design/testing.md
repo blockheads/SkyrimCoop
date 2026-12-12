@@ -233,6 +233,21 @@ character installation. It skips Steam invites and the interactive picker.
   check waits for both starting characters to settle, records perk IDs and reads both players
   before comparing them.
 
+- Run `20261212-062637-duo` on `bd6ddb6a5` identified the two additional grants on both
+  games. Dawnguard.esm's DLC1Init quest (02002C09) references perk 0200D83A and ability
+  02012CCC in its VMAD. A quiet interval did not predict completion. The inn fixture now
+  waits for those exact grants before recording either player.
+- **Passed** on `946f7c9c1`, run `20261212-062758-duo`. The host saved in 81 ms and the guest
+  reported matching name, prepare, return, world and records after 957 ms. All sampled host
+  fields stayed unchanged. The guest retained its Breton race, NPC base digest, skill digest
+  after Alchemy progress, perk and spell lists, level 9, 177 gold and five worn stacks. The
+  host had level 1 and 140 gold. Both player copies animated. Both logs recorded 11 lock
+  order inversions before ENet, none afterward, and no live overlap. Use the final logs
+  alongside the launch transcript, binary digest, source revision and linker map.
+
+This does not exercise a late save, interruption after preparation, new character creation,
+a populated favourites list, active effects or cooldowns.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
