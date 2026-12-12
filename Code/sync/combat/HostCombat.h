@@ -1,0 +1,24 @@
+#pragma once
+#include <combat/CombatTypes.h>
+#include <core/Session.h>
+#include <party/ActivityTypes.h>
+
+namespace Coop
+{
+class HostCombat
+{
+  public:
+    explicit HostCombat(Session& aSession) : m_out(aSession)
+    {
+    }
+    void Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim);
+    void Report(PlayerId aSender, const Fight& aFight, const ActorFacts& aActor, std::span<const ActorFacts> aEnemies);
+    void Gone(ActorLife aBody);
+    void WriteSnapshot(PlayerId aRecipient);
+
+  private:
+    HostOutput m_out;
+    std::map<SubjectId, Fight> m_fights;
+    std::map<PlayerId, uint64_t> m_last;
+};
+} // namespace Coop

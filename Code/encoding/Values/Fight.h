@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Identity.h>
+#include <Wire/Archive.h>
 #include <optional>
 #include <vector>
 
@@ -29,7 +30,7 @@ struct Fight
     std::vector<ActorLife> enemies;
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, state, group, target, enemies);
+        a(body, state, group, target, Wire::List(enemies, 128));
     }
     bool operator==(const Fight&) const = default;
 };
