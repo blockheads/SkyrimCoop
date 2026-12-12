@@ -27,7 +27,11 @@ void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::
         std::lock_guard guard(m_lock);
         if (m_detached || (m_input && m_input != aInput))
             return;
-        m_input = aInput;
+        if (!m_input)
+        {
+            m_input = aInput;
+            m_graphReader.Publish(std::make_shared<GraphReader>(aInput));
+        }
     }
     // Resolve every handle, read graphs and build the replacement outside both locks.
     // Only merge concurrent swing/scene edits and exchange the completed map under m_lock.
@@ -88,6 +92,8 @@ void Pairs::DetachJobs()
         std::lock_guard guard(m_lock);
         input = m_input;
         m_detached = bool(input);
+        if (input)
+            m_graphReader.Detach();
     }
     if (input)
         input->Detach();
@@ -110,6 +116,7 @@ void Pairs::Clear(const PairCallbacks& aInput)
             return;
         retired.swap(m_actors);
         m_input.reset();
+        m_graphReader.Reset();
         m_detached = false;
     }
     DrainDiscarded();
@@ -297,8 +304,14 @@ void Pairs::AllowClipDeath(const ActorKey& aVictim, bool aAllow)
 
 bool Pairs::OwnsGraph(const ActorKey& aKey) const
 {
-    const auto row = Read(aKey);
-    return row && row->input->OwnsGraph(aKey);
+    // 63587, 63591 and 63568 run for the whole crowd. Only a matching claim
+    // needs the mutable registration check (a manager may have just retired).
+    const auto* reader = m_graphReader.Published();
+    if (!reader || !reader->input->OwnsGraph(aKey))
+        return false;
+    const std::lock_guard guard(m_lock);
+    const auto it = m_actors.find(aKey.body.actor);
+    return !m_detached && m_input == reader->input && it != m_actors.end() && it->second.binding.key == aKey;
 }
 
 bool Pairs::ClipDeathAllowed(const ActorKey& aKey) const

@@ -64,6 +64,10 @@ class KillMoves
         {
             return view.Read();
         }
+        [[nodiscard]] const PairView* Published() const override
+        {
+            return view.Published();
+        }
         void Detach() override
         {
             view.Detach();

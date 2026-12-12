@@ -3,6 +3,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Havok.h>
 #include <Functions/Pairs.h>
+#include <WorkerView.h>
 #include <atomic>
 #include <kill_moves/KillMovePort.h>
 #include <kill_moves/PairCallbacks.h>
@@ -147,6 +148,12 @@ class Pairs final : public KillMovePort
     // Hold only for value transfers. Never call the engine or a subscriber under this lock.
     mutable std::mutex m_lock;
     std::shared_ptr<PairCallbacks> m_input;
+    // One inbox per world. Its claims can change synchronously inside a native start.
+    struct GraphReader
+    {
+        std::shared_ptr<const PairCallbacks> input;
+    };
+    WorkerView<GraphReader> m_graphReader;
     bool m_detached{};
     std::map<SubjectId, Entry> m_actors;
     uint64_t m_tick{};

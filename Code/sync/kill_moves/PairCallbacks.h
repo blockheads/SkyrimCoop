@@ -27,6 +27,8 @@ struct PairCallbacks
     void Ended(PairEnded aEnd);
 
   private:
+    // Borrow only for the immediate ownership comparison. No nested callbacks.
+    [[nodiscard]] virtual const PairView* Published() const = 0;
     virtual bool Post(PairReport aReport) = 0;
 };
 } // namespace Coop

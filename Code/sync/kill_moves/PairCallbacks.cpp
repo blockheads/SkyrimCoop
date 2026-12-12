@@ -35,7 +35,7 @@ bool PairCallbacks::Protected(ActorLife aVictim) const
 
 bool PairCallbacks::OwnsGraph(const ActorKey& aActor) const
 {
-    const auto view = Read();
+    const auto* view = Published();
     return view && std::ranges::any_of(view->claims, [&](const PairClaim& aClaim) {
         if (!aClaim.ownsGraphs || !aClaim.instance)
             return false;

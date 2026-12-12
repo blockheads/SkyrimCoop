@@ -20,7 +20,7 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(const BShkbAnimati
 {
     if (!apGraph || !apGraph->holder || apGraph->holder->formType != Actor::Type)
         return {};
-    const auto view = m_channels.Read();
+    const auto* view = m_channels.Published();
     if (!view)
         return {};
     const auto& rows = view->byGraph;
@@ -36,7 +36,7 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(const BShkbAnimati
 
 std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(WorldId aWorld, ActorLife aBody) const
 {
-    const auto view = m_channels.Read();
+    const auto* view = m_channels.Published();
     if (!view)
         return {};
     const auto& rows = view->byActor;
@@ -100,6 +100,7 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
     auto view = std::make_shared<View>();
     std::vector<GraphRecording> result;
     auto copies = m_copies.Registrations();
+    view->byGraph.reserve(copies.size() + aSources.size());
     if (InWorld())
         for (const auto& source : aSources)
         {
