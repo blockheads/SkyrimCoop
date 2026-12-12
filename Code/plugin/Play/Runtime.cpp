@@ -65,10 +65,15 @@ Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
-Native::Fighting s_combat{s_actors, [] {
-                              const auto input = s_input.load();
-                              return input && input->CanAct();
-                          }};
+bool CanAct()
+{
+    const auto input = s_input.load();
+    return input && input->CanAct();
+}
+Native::Fighting s_combat{
+    s_actors, &CanAct,
+    [](const ActorKey& aVictim, std::optional<ActorLife> aKiller) { return s_pairs.Die(aVictim, aKiller); },
+    [](TESObjectREFR* apActor) { return s_pairs.Protected(apActor); }};
 constexpr uint32_t kPlayer = 0x14;
 
 std::shared_ptr<RideInputs> Rides()
