@@ -8,6 +8,7 @@ from unittest.mock import Mock
 from .actions.join import JoinActions
 from .reporting import Reporting
 from .scenarios import native_save, solo_save
+from .runtime import Runtime
 
 
 class NativeSave(unittest.TestCase):
@@ -132,6 +133,21 @@ class NativeSave(unittest.TestCase):
         with self.assertRaises(AssertionError):
             JoinActions.confirm_overwrite(actions, "", state.get, actions.check_pair)
         actions.hold_key.assert_not_called()
+
+    def test_a_missing_heartbeat_while_joining_fails_only_after_the_game_process_exits(self):
+        with tempfile.TemporaryDirectory() as root:
+            game = Mock(control=Path(root), name="client")
+            game.read_status.return_value = None
+            self.ctx.game = Mock(return_value=game)
+            self.ctx.prefix_processes = Mock(side_effect=[[4], []])
+
+            def poll(label, ready, timeout, **kwargs):
+                self.assertIsNone(ready())
+                ready()
+
+            self.ctx.wait_for = poll
+            with self.assertRaisesRegex(AssertionError, "client.*exited"):
+                Runtime.start_session(self.ctx, "join 19", _game=game)
 
     def test_solo_waits_for_the_load_fade_even_after_the_hud_returns(self):
         self.ctx.menus = Mock(return_value={"HUD Menu", "Fader Menu"})

@@ -1025,7 +1025,12 @@ class Runtime:
         atomic_write(_game.control / "session.txt", f"{request} {command}".strip() + "\n")
 
         def ready():
-            session = (_game.read_status() or {}).get("session", {})
+            status = _game.read_status()
+            if not status:
+                if not ctx.prefix_processes(_game=_game):
+                    raise ctx.failure(f"[{_game.name or 'host'}] Skyrim exited during session setup")
+                return None
+            session = status.get("session", {})
             if session.get("request") != f"{request} {command}".strip():
                 return None
             if session.get("state") == "failed":
