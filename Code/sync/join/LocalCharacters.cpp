@@ -17,10 +17,10 @@ namespace Coop
 namespace
 {
 namespace fs = std::filesystem;
-constexpr size_t kMaxRecord = 8 * 1024 * 1024;
+constexpr size_t kMaxRecord = size_t{8} * 1024 * 1024;
 constexpr size_t kDigestSize = 32;
 constexpr size_t kMaxCharacters = 256;
-constexpr size_t kMaxLoadedBytes = 64 * 1024 * 1024;
+constexpr size_t kMaxLoadedBytes = size_t{64} * 1024 * 1024;
 
 fs::path Filename(const Character& aCharacter)
 {
@@ -32,7 +32,7 @@ bool Decode(std::string_view aPayload, Character& aCharacter)
     Wire::Buffer::Reader reader(aPayload);
     uint64_t version{};
     Wire::Read(reader, version);
-    if (reader.Failed() || version != WorldSave::kVersion)
+    if (reader.Failed() || version != LocalCharacters::kVersion)
         return false;
     Wire::Read(reader, aCharacter);
     return !reader.Failed() && reader.BitsLeft() < 8 && ValidCharacter(aCharacter);
@@ -59,7 +59,7 @@ bool Read(const fs::path& aPath, uint64_t aAccount, size_t& aRemaining, Characte
 }
 } // namespace
 
-std::vector<Character> LocalCharacters::Load(uint64_t aAccount) const
+std::vector<Character> LocalCharacters::Load(uint64_t aAccount, Skipped aSkipped) const
 {
     std::vector<Character> characters;
     if (!aAccount || m_directory.empty())
@@ -76,6 +76,8 @@ std::vector<Character> LocalCharacters::Load(uint64_t aAccount) const
         Character character;
         if (Read(it->path(), aAccount, remaining, character))
             characters.push_back(std::move(character));
+        else if (aSkipped)
+            aSkipped(it->path());
         if (characters.size() == kMaxCharacters || remaining <= kDigestSize)
             break;
     }
@@ -92,7 +94,7 @@ bool LocalCharacters::Store(const Character& aCharacter) const
     // unless the bounded encoding reproduces every field.
     Wire::Buffer buffer(kMaxRecord - kDigestSize);
     Wire::Buffer::Writer writer(buffer.First(buffer.GetSize()));
-    Wire::Write(writer, WorldSave::kVersion);
+    Wire::Write(writer, LocalCharacters::kVersion);
     Wire::Write(writer, aCharacter);
     auto bytes = buffer.ToString(writer.Size());
     Character decoded;

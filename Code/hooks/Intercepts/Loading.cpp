@@ -15,9 +15,11 @@ struct RunLoad : Detour<442580>
     static bool Hook(BGSSaveLoadManager* apManager, BGSSaveLoadFile** appFile, int32_t aDevice, uint8_t aFlag,
                      uint8_t aCheck, uint32_t aRequest)
     {
-        s_observe.started(appFile ? *appFile : nullptr);
+        if (s_observe.started)
+            s_observe.started(appFile ? *appFile : nullptr);
         const auto loaded = Real(apManager, appFile, aDevice, aFlag, aCheck, aRequest);
-        s_observe.finished(loaded);
+        if (s_observe.finished)
+            s_observe.finished(loaded);
         return loaded;
     }
 };
@@ -26,7 +28,8 @@ struct Prepare : Detour<35779>
 {
     static uint64_t Hook(BGSSaveLoadManager* apManager, uint32_t aRequest)
     {
-        s_observe.preparing();
+        if (s_observe.preparing)
+            s_observe.preparing();
         return Real(apManager, aRequest);
     }
 };

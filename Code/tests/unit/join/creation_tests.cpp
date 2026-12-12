@@ -79,7 +79,7 @@ TEST_CASE("Only a confirmed name and closed creator and naming dialogs can lead 
 TEST_CASE("A refused operation or an expired engine wait never reports a new character",
           "[join][creation][req:features/session:R2]")
 {
-    for (auto step :
+    for (const auto step :
          {Step::ReturnToMenu, Step::EnterRoom, Step::Dress, Step::OpenMenu, Step::Finalize, Step::AddRaceSpells})
     {
         CHECK(DecideCreation(step, {.expired = true}) == Step::Failed);

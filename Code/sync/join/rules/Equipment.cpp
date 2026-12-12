@@ -56,10 +56,11 @@ std::optional<Bag> ArrivalBag(Bag aSelected, const Bag& aWorld, bool aSameStory)
     for (const auto& [item, count] : wanted)
     {
         const auto carried = Carried(item);
-        auto held = aSelected.find(carried);
+        const auto held = aSelected.find(carried);
         if (held == aSelected.end() || count <= 0 || held->second < count)
             continue;
-        if ((held->second -= count) == 0)
+        held->second -= count;
+        if (!held->second)
             aSelected.erase(held);
         aSelected[item] += count;
     }

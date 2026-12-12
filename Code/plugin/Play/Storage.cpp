@@ -142,6 +142,7 @@ void Storage::Pump(Game* apGame)
         switch (event.kind)
         {
         case LoadEvent::Started:
+            spdlog::info("Party load entered file '{}' for '{}'", event.text, m_files.BaseName());
             proof.started = event.text == m_files.BaseName();
             if (!proof.started)
                 spdlog::warn("Unexpected native load during world transfer");

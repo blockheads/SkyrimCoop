@@ -114,7 +114,7 @@ struct Base : Reader
         for (unsigned i = 0; i < 19; ++i)
             if (!FiniteFloat())
                 return false;
-        return Number(4) == 4 && Skip(4 * 4);
+        return Number(4) == 4 && Skip(16);
     }
 };
 } // namespace

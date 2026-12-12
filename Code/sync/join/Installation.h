@@ -51,7 +51,7 @@ class Installation
     void Fail(std::string_view aReason);
     Character m_selected;
     uint64_t m_started;
-    std::string_view m_problem;
+    std::string m_problem;
     Step m_step{Step::Begin};
     std::optional<size_t> m_remaining;
 };

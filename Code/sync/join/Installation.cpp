@@ -151,7 +151,7 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow)
         const auto now = aPort.Equipment();
         if (now.access == EquipmentAccess::Busy)
             return {};
-        if (now.access != EquipmentAccess::Observed)
+        if (!m_selected.sheet || now.access != EquipmentAccess::Observed)
             Fail("Skyrim could not read the restored inventory.");
         else if (const auto reason = RestorePersonal(aPort.Player(), m_selected.sheet->personal, now.bag);
                  !reason.empty())

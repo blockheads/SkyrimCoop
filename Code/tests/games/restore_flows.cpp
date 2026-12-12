@@ -437,10 +437,10 @@ TEST_CASE_METHOD(SaveGames,
     sheet.personal.damage[0] = -8.f;
     sheet.personal.rightSpell = 51;
     writer.inheritedSheet = sheet;
-    auto snapshot = ReadCharacter(writer);
+    const auto snapshot = ReadCharacter(writer);
     REQUIRE(snapshot.sheet == sheet);
     writer.inheritedSheet.base.clear();
-    auto incomplete = ReadCharacter(writer);
+    const auto incomplete = ReadCharacter(writer);
     CHECK_FALSE(incomplete.sheet);
     CHECK_FALSE(incomplete.problem.empty());
     reader.shouts = {{32, 33}, {32}, {41}};

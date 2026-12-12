@@ -69,6 +69,6 @@ class WorldLoad
     SaveTransfer::Assembly m_assembly;
     std::optional<Installation> m_install;
     bool m_clearFade{};
-    std::string_view m_problem;
+    std::string m_problem;
 };
 } // namespace Coop

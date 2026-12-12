@@ -37,7 +37,7 @@ TEST_CASE("Player base IDs retain their full or light slot and their expected ty
               {0x12fcd, 22}, {0xfeabc801, 82}, {0x13e07, 119}, {0x2f202, 10}, {0x13746, 14}, {0, 14}, {0x51507, 12}});
 
     const auto head = "\x01"s + Word(0xa042c) + Word(0xa8b0c6) + Word(0x3b521) + "\x04"s + Word(0xfe017923);
-    const auto face = "\x01"s + Word(19) + std::string(19 * 4, '\0') + Word(4) + std::string(4 * 4, '\xff');
+    const auto face = "\x01"s + Word(19) + std::string(size_t{19} * 4, '\0') + Word(4) + std::string(size_t{4} * 4, '\xff');
     const auto custom = BaseBody() + head + face + "\x01";
     REQUIRE(InspectBase(custom, forms));
     REQUIRE(forms.size() == 9);
@@ -75,7 +75,7 @@ TEST_CASE("A created ID, invalid count or mismatched face cannot reach the playe
     broken.replace(BaseStart().size() + 44, 4, Word(0x7f800000));
     CHECK_FALSE(InspectBase(broken, forms));
     CHECK_FALSE(InspectBase(base + "\0\x04"s + Word(0xff000815) + "\0\0"s, forms));
-    CHECK_FALSE(InspectBase(base + "\0\x01\x04"s + std::string(256 * 4, 'p') + "\0\0"s, forms));
+    CHECK_FALSE(InspectBase(base + "\0\x01\x04"s + std::string(size_t{256} * 4, 'p') + "\0\0"s, forms));
     CHECK_FALSE(InspectBase(
         base + "\0\0\x01"s + Word(20) + std::string(80, '\0') + Word(4) + std::string(16, '\0') + "\0"s, forms));
     CHECK_FALSE(InspectBase(base + "\0\0\0\x02"s, forms));
@@ -87,12 +87,12 @@ TEST_CASE("A created ID, invalid count or mismatched face cannot reach the playe
 TEST_CASE("Large spell lists keep their count and stop at the per-list limit", "[join][portable-form]")
 {
     References forms;
-    const auto list = "\x01\x40"s + std::string(4096 * 4, 'a');
+    const auto list = "\x01\x40"s + std::string(size_t{4096} * 4, 'a');
     const auto base = BaseBody().substr(0, 24) + list + list + list + BaseBody().substr(39) + "\0\0\0\0"s;
     REQUIRE(InspectBase(base, forms));
     CHECK(forms.size() == 3 * 4096 + 3);
     const auto tooMany =
-        BaseBody().substr(0, 24) + "\x05\x40"s + std::string(4097 * 4, 'a') + base.substr(24 + list.size());
+        BaseBody().substr(0, 24) + "\x05\x40"s + std::string(size_t{4097} * 4, 'a') + base.substr(24 + list.size());
     CHECK_FALSE(InspectBase(tooMany, forms));
 }
 
@@ -106,7 +106,7 @@ TEST_CASE("Favorites use four-byte forms, including null hotkeys, with Skyrim's 
     for (size_t length = 0; length < data.size(); ++length)
         CHECK_FALSE(InspectGlobal(109, std::string_view(data).substr(0, length), forms));
     CHECK_FALSE(InspectGlobal(109, data + "x", forms));
-    CHECK(InspectGlobal(109, "\x01\x01"s + std::string(64 * 4, 'a') + Word(2), forms));
+    CHECK(InspectGlobal(109, "\x01\x01"s + std::string(size_t{64} * 4, 'a') + Word(2), forms));
     CHECK(forms.size() == 64);
     CHECK(InspectGlobal(109, "\0\0"s, forms));
     CHECK(forms.empty());

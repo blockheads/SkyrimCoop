@@ -134,8 +134,8 @@ static_assert(offsetof(ProcessLists, magicEffectsLock) == 0x120);
 struct Mod
 {
     uint8_t pad0[0x58];
-    char filename[104];
-    uint8_t pad60[0x438 - 0xC0];
+    char filename[260];
+    uint8_t pad15C[0x438 - 0x15C];
     uint32_t flags;
     uint8_t pad43C[0x478 - 0x43C];
     uint8_t standardId;

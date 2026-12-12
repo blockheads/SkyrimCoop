@@ -209,7 +209,7 @@ TEST_CASE("A character can wear this world's quest item but cannot import a boun
     auto foreign = claw;
     foreign.name = "Foreign";
     Bag world{{claw, 1}};
-    Bag selected{{foreign, 1}, {worn, 1}};
+    const Bag selected{{foreign, 1}, {worn, 1}};
     CHECK(ArrivalBag(selected, world, false) == world);
     CHECK(ArrivalBag(selected, world, true) == Bag{{worn, 1}});
     CHECK(ArrivalBag(world, {{worn, 1}}, false) == world);

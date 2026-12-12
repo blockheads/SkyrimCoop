@@ -1,9 +1,7 @@
-#include <Forms/TESForm.h>
 #include <TES.h>
 #include <adapters/Saves/Install.h>
 #include <algorithm>
 #include <cstddef>
-#include <cstring>
 #include <iterator>
 
 namespace Coop::Native
@@ -15,15 +13,10 @@ GameVersions s_versions;
 
 std::string PluginName(const Mod& acMod)
 {
-    // Mod describes only the first 104 bytes of the name. Copy the TESFile prefix for its full filename field.
-    static_assert(offsetof(Mod, filename) == offsetof(TESFile, fileName));
-    static_assert(sizeof(TESFile) <= sizeof(Mod));
-    TESFile file{};
-    std::memcpy(&file, &acMod, sizeof(file));
-    const auto end = std::ranges::find(file.fileName, '\0');
-    if (end == std::end(file.fileName))
+    const auto end = std::ranges::find(acMod.filename, '\0');
+    if (end == std::end(acMod.filename))
         return {};
-    return {file.fileName, end};
+    return {acMod.filename, end};
 }
 } // namespace
 
