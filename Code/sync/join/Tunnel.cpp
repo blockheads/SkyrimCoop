@@ -1,4 +1,4 @@
-#include <plugin/Play/Tunnel.h>
+#include <join/Tunnel.h>
 
 #include <algorithm>
 #include <array>
@@ -39,8 +39,7 @@ void Tunnel::Close() noexcept
 bool Tunnel::Forward(SteamPort::Connection aConnection, std::span<const uint8_t> aMessage) noexcept
 {
     if (!m_connection || aConnection != m_connection || aMessage.size() < 2 ||
-        aMessage.size() > ENET_PROTOCOL_MAXIMUM_MTU + 1 || aMessage.front() != kDatagram ||
-        m_steam.GetConnectionInfo(m_connection).Peer != m_account)
+        aMessage.size() > ENET_PROTOCOL_MAXIMUM_MTU + 1 || aMessage.front() != kDatagram)
         return false;
     const auto data = aMessage.subspan(1);
     return m_port.SendTo(m_enetPort, data.data(), data.size());

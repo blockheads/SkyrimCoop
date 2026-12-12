@@ -135,7 +135,6 @@ struct Api
     bool (*CloseListenSocket)(void*, HSteamListenSocket){};
     EResult (*SendMessage)(void*, HSteamNetConnection, const void*, uint32, int, int64*){};
     int (*ReceiveMessages)(void*, HSteamNetConnection, SteamNetworkingMessage_t**, int){};
-    bool (*GetConnectionInfo)(void*, HSteamNetConnection, SteamNetConnectionInfo_t*){};
     void (*RunCallbacks)(void*){};
     void (*ReleaseMessage)(SteamNetworkingMessage_t*){};
     void* (*NetworkingUtils)(){};
@@ -184,7 +183,6 @@ struct Api
                  Resolve(CloseListenSocket, "SteamAPI_ISteamNetworkingSockets_CloseListenSocket") &&
                  Resolve(SendMessage, "SteamAPI_ISteamNetworkingSockets_SendMessageToConnection") &&
                  Resolve(ReceiveMessages, "SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection") &&
-                 Resolve(GetConnectionInfo, "SteamAPI_ISteamNetworkingSockets_GetConnectionInfo") &&
                  Resolve(RunCallbacks, "SteamAPI_ISteamNetworkingSockets_RunCallbacks") &&
                  Resolve(ReleaseMessage, "SteamAPI_SteamNetworkingMessage_t_Release") &&
                  Resolve(NetworkingUtils, "SteamAPI_SteamNetworkingUtils_SteamAPI_v004") &&
@@ -353,6 +351,7 @@ struct Steam::Impl
         {
             const auto id = info.m_identityRemote.GetSteamID64();
             if (!socket.accepted || !Account(id) || (socket.expected && id != socket.expected) ||
+                (socket.info.Peer && id != socket.info.Peer) ||
                 (info.m_nFlags & k_nSteamNetworkConnectionInfoFlags_Unauthenticated) != 0)
             {
                 aEvents.Closed.emplace_back(handle, "Steam could not verify the account");
@@ -656,18 +655,11 @@ SteamPort::ConnectionInfo Steam::GetConnectionInfo(Connection aConnection) noexc
 {
     const auto& impl = *m_pImpl;
     const auto it = impl.connections.find(aConnection);
-    if (it == impl.connections.end() || !it->second.info.Peer)
+    // Only StatusChanged authenticates an account. Receive checks the sender of each
+    // message against it, including the last batch from a closed connection.
+    if (it == impl.connections.end() || it->second.invalid)
         return {};
-    const auto& socket = it->second;
-    SteamNetConnectionInfo_t info{};
-    if (socket.closed)
-        return socket.info;
-    if (socket.invalid || !IsReady() || !impl.api.GetConnectionInfo(impl.sockets, aConnection, &info) ||
-        info.m_identityRemote.GetSteamID64() != socket.info.Peer ||
-        (info.m_nFlags & k_nSteamNetworkConnectionInfoFlags_Unauthenticated) != 0)
-        return {};
-    return {socket.info.Peer, (info.m_nFlags & k_nSteamNetworkConnectionInfoFlags_Relayed) != 0,
-            info.m_szConnectionDescription};
+    return it->second.info;
 }
 
 bool Steam::Send(Connection aConnection, const void* apData, size_t aSize, bool aReliable) noexcept

@@ -1,7 +1,7 @@
 #include <catch2/catch.hpp>
 #include <fake/FakeSteam.h>
+#include <join/Tunnel.h>
 #include <network/Link.h>
-#include <plugin/Play/Tunnel.h>
 
 #include <algorithm>
 #include <array>
@@ -288,9 +288,15 @@ TEST_CASE_METHOD(SteamLine, "Real ENet through two Steam tunnels recovers a lost
             REQUIRE(hostEnd.Poll());
             REQUIRE(guestEnd.Poll());
             for (const auto& message : host.Receive(incoming))
+            {
+                REQUIRE(message.size() <= 1151); // ENet's 1150 byte datagram plus its kind.
                 REQUIRE(hostEnd.Forward(incoming, message));
+            }
             for (const auto& message : guest.Receive(outgoing))
+            {
+                REQUIRE(message.size() <= 1151); // ENet's 1150 byte datagram plus its kind.
                 REQUIRE(guestEnd.Forward(outgoing, message));
+            }
         };
 
         using Kind = Net::LinkEvent::Kind;

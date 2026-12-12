@@ -7,7 +7,6 @@
 #include <SaveLoadManager.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/Scratch.h>
-#include <join/SaveTransfer.h>
 #include <array>
 #include <bcrypt.h>
 #include <bit>
@@ -15,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <join/TransferTypes.h>
 #include <windows.h>
 
 namespace Coop::Native

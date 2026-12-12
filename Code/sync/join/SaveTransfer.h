@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Messages/JoinMessages.h>
+#include <join/TransferTypes.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -11,8 +12,6 @@
 // as its difference from an image the guest already holds (zstd, that image as the prefix). No engine.
 namespace SaveTransfer
 {
-constexpr uint32_t kMaxSave = 256 * 1024 * 1024;
-
 // A save's two files: the game's (.ess) and SKSE's co-save (.skse).
 struct SaveFiles
 {

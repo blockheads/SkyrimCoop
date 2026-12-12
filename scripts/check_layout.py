@@ -180,8 +180,8 @@ def import_error(source, origin, included, target):
     # Worker exchanges carry immutable jobs or captured values. They cannot include a feature or a rule.
     if INTERFACE.match(source) and not (value or INTERFACE.match(included)):
         return "port or callback header exposes more than values, callbacks or ports"
-    # The engine and its adapters share the same scoped override for nested calls.
-    if origin == "adapters" and included in {"common/ScopedSet.h", "common/NoCopyMove.h"}:
+    # Narrow native helpers. ProcAddress resolves typed exports from an already loaded module.
+    if origin == "adapters" and included in {"common/ScopedSet.h", "common/NoCopyMove.h", "common/ProcAddress.h"}:
         return None
     if origin == "adapters" and target not in ("adapters", "engine"):
         if target == "sync/game" or not (value or INTERFACE.match(included)):

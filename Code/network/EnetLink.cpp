@@ -55,6 +55,9 @@ struct EnetLink final : Link
         m_pHost = enet_host_create(address.type, &address, aPeers, kChannels, 0, 0);
         if (!m_pHost)
             return 0;
+        // A loopback link may pass through Steam's unreliable transport. Leave room for
+        // the kind byte and framing so typical 1200-byte paths carry a whole datagram.
+        m_pHost->mtu = 1150;
         const auto port = BoundLoopbackPort(m_pHost->socket);
         if (!port)
         {

@@ -223,7 +223,8 @@ SteamPort::ConnectionInfo FakeSteam::GetConnectionInfo(Connection aConnection) n
 bool FakeSteam::Send(Connection aConnection, const void* apData, size_t aSize, bool aReliable) noexcept
 {
     const auto it = m_links.find(aConnection);
-    if (it == m_links.end() || !it->second.connected || it->second.closing || !apData || !aSize || aSize > 512U * 1024U)
+    if (it == m_links.end() || !it->second.connected || it->second.closing || !apData || !aSize ||
+        aSize > size_t{512} * 1024)
         return false;
     if (!aReliable && dropNextUnreliableAtLeast && aSize >= dropNextUnreliableAtLeast)
     {
