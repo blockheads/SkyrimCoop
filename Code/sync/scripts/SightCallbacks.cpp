@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <scripts/SightCallbacks.h>
 #include <scripts/rules/Sight.h>
-#include <utility>
 
 namespace Coop
 {
@@ -25,20 +24,11 @@ std::optional<bool> SightCallbacks::Observe(const ScriptView& aView, SightQuesti
             answer.Include(aLocal);
             continue;
         }
-        const auto it = std::ranges::find_if(m_cameras, [&](const Camera& c) {
-            return c.player == member.player && c.check.viewer == member.body && c.check.target == aQuestion.target;
-        });
-        if (it == m_cameras.end())
-        {
-            m_cameras.push_back({member.player, {{}, member.body, aQuestion.target}, {}, 0, m_now});
-            answer.Include({});
-        }
-        else
-        {
-            it->used = m_now;
-            it->usedSinceCheck = true;
-            answer.Include(it->answer);
-        }
+        auto& camera = m_cameras[{member.body, aQuestion.target}];
+        if (camera.player != member.player || camera.check.viewer != member.body)
+            camera = Camera{member.player, {{}, member.body, aQuestion.target}};
+        camera.used = m_now;
+        answer.Include(camera.answer);
     }
     return answer.Result();
 }
@@ -48,7 +38,7 @@ bool SightCallbacks::Wait(uintptr_t aStack, uint32_t aId, SightQuestion aQuestio
     std::lock_guard lock(m_lock);
     if (m_closed)
         return false;
-    m_stacks.push_back({aStack, aId, aQuestion});
+    m_stacks.push_back({aStack, aId, aQuestion, m_now});
     m_waiting = true;
     return true;
 }
@@ -70,14 +60,15 @@ bool SightCallbacks::Waiting() const
 void SightCallbacks::Report(PlayerId aSender, const ActorFacts& aPlayer, const SightReport& aReply)
 {
     std::lock_guard lock(m_lock);
-    for (auto& camera : m_cameras)
-        if (camera.player == aSender && camera.requested && AcceptSight(aSender, aPlayer, camera.check, aReply))
-        {
-            if (aReply.ready)
-                camera.answer = aReply.sees;
-            camera.requested = false;
-            return;
-        }
+    const auto it = m_cameras.find({aReply.check.viewer, aReply.check.target});
+    if (it == m_cameras.end())
+        return;
+    auto& camera = it->second;
+    if (camera.player != aSender || camera.expired || !AcceptSight(aSender, aPlayer, camera.check, aReply))
+        return;
+    // Reports on one reliable ticket are ordered. A game without the target cannot see it.
+    camera.confirmed = true;
+    camera.answer = aReply.ready && aReply.sees;
 }
 
 SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
@@ -85,32 +76,39 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
     SightWork work;
     std::lock_guard lock(m_lock);
     m_now = aNow;
-    std::erase_if(m_stacks, [&](const Stack& stack) {
-        // A waiting call already sampled its local viewer and got no.
-        const auto answer = Observe(aView, stack.question, false);
-        if (answer)
-            work.results.push_back({stack.id, *answer});
-        return answer.has_value();
-    });
-    m_waiting = !m_stacks.empty();
-    std::erase_if(m_cameras, [&](const Camera& camera) {
+    std::erase_if(m_cameras, [&](const auto& row) {
+        const auto& camera = row.second;
         const auto& check = camera.check;
         const auto member = std::ranges::find(aView.party, camera.player, &ScriptMember::player);
-        if (member == aView.party.end() || member->body != check.viewer || !member->alive ||
-            !SightQuestion{check.target}.Current(aView))
-            return true;
-        return camera.check.ticket != ActionId{} && aNow > camera.used && aNow - camera.used > 10000;
+        const SightQuestion question{check.target, check.viewer};
+        return member == aView.party.end() || !question.Asks(*member) || !question.Current(aView) ||
+               (check.ticket != ActionId{} && SightIdle(aNow, camera.used));
     });
-    for (auto& camera : m_cameras)
+    for (auto& [_, camera] : m_cameras)
     {
-        if (!camera.usedSinceCheck ||
-            (camera.check.ticket != ActionId{} && !AskAgain(aNow, camera.sent, camera.requested)))
+        if (camera.check.ticket != ActionId{} && !camera.confirmed && SightTimedOut(aNow, camera.sent))
+        {
+            camera.expired = true;
+            camera.answer = false;
+        }
+    }
+    std::erase_if(m_stacks, [&](const Stack& stack) {
+        // A waiting call already sampled its local viewer. A new viewer must not extend its deadline.
+        const auto answer = Observe(aView, stack.question, false);
+        if (!answer && !SightTimedOut(aNow, stack.since))
+            return false;
+        work.results.push_back({stack.id, answer.value_or(false)});
+        return true;
+    });
+    m_waiting = !m_stacks.empty();
+    for (auto& [_, camera] : m_cameras)
+    {
+        if (camera.check.ticket != ActionId{} && !RenewSight(aNow, camera.sent, camera.used))
             continue;
-        if (!camera.requested)
-            camera.check.ticket = ActionId{++m_next};
-        camera.requested = true;
-        camera.usedSinceCheck = false;
+        camera.check.ticket = ActionId{++m_next};
         camera.sent = aNow;
+        camera.confirmed = false;
+        camera.expired = false;
         work.requests.push_back({camera.player, camera.check});
     }
     return work;
@@ -124,6 +122,7 @@ std::vector<SightResult> SightCallbacks::Close()
     for (const auto& stack : m_stacks)
         results.push_back({stack.id, false});
     m_stacks.clear();
+    m_cameras.clear();
     m_waiting = false;
     return results;
 }

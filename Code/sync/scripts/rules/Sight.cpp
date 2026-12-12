@@ -18,9 +18,35 @@ bool AcceptSight(PlayerId aSender, const ActorFacts& aPlayer, const SightCheck& 
            aPending == aReply.check && (aReply.ready || !aReply.sees);
 }
 
-bool AskAgain(uint64_t aNow, uint64_t aSent, bool aPending)
+bool SightTimedOut(uint64_t aNow, uint64_t aSince)
 {
-    // Keep one outstanding ticket. A travel hold can discard input even on the reliable lane.
-    return aNow >= aSent && aNow - aSent >= (aPending ? 2000u : 100u);
+    return aNow < aSince || aNow - aSince >= 1000;
+}
+
+bool SightIdle(uint64_t aNow, uint64_t aUsed)
+{
+    return aNow < aUsed || aNow - aUsed >= 10000;
+}
+
+bool RenewSight(uint64_t aNow, uint64_t aSent, uint64_t aUsed)
+{
+    return aNow >= aSent && aNow - aSent >= 3000 && !SightTimedOut(aNow, aUsed);
+}
+
+bool SightWatch::Sample(uint64_t aNow) const
+{
+    return !last || (aNow >= sampled && aNow - sampled >= 100);
+}
+
+std::optional<SightReport> SightWatch::Changed(uint64_t aNow, std::optional<bool> aReading)
+{
+    sampled = aNow;
+    if (!last)
+        renewed = aNow;
+    const bool sees = aReading.value_or(false);
+    if (last == sees)
+        return {};
+    last = sees;
+    return SightReport{check, aReading.has_value(), sees};
 }
 } // namespace Coop

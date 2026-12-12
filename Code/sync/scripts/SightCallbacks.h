@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <map>
 #include <mutex>
 #include <party/ActivityTypes.h>
 #include <scripts/SpatialTypes.h>
@@ -42,18 +43,20 @@ class SightCallbacks
         SightCheck check;
         std::optional<bool> answer;
         uint64_t sent{}, used{};
-        bool requested{}, usedSinceCheck{true};
+        bool confirmed{}, expired{};
     };
     struct Stack
     {
         uintptr_t address{};
         uint32_t id{};
         SightQuestion question;
+        uint64_t since{};
     };
     [[nodiscard]] std::optional<bool> Observe(const ScriptView& aView, SightQuestion aQuestion, bool aLocal);
+    // Leaf inside Skyrim's condition walk. No engine, transport or other locks under it.
     mutable std::mutex m_lock;
     std::atomic<bool> m_waiting;
-    std::vector<Camera> m_cameras;
+    std::map<SightKey, Camera> m_cameras;
     std::vector<Stack> m_stacks;
     uint64_t m_now{}, m_next{};
     bool m_closed{};

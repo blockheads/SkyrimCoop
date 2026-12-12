@@ -1,7 +1,6 @@
 #include <Messages/StoryCallMessages.h>
 #include <scripts/Scripts.h>
 #include <scripts/rules/Sight.h>
-#include <utility>
 
 namespace Coop
 {
@@ -22,15 +21,23 @@ std::optional<bool> Observe(ScriptPort& aPort, const CopyView& aView, SightTarge
 void Scripts::Sight(GameLoop, const CopyView& aView, uint64_t aNow)
 {
     if (!m_session.AcceptingInput() || !m_port)
+    {
+        m_watches.clear();
         return;
+    }
     if (aView.here != aView.host)
     {
-        for (const auto& check : std::exchange(m_checks, {}))
+        std::erase_if(m_watches, [&](const auto& row) {
+            const auto& watch = row.second;
+            return watch.check.viewer != aView.local || (watch.last && SightIdle(aNow, watch.renewed));
+        });
+        for (auto& [_, watch] : m_watches)
         {
-            if (!CanCheckSight(check, aView.local))
+            if (!watch.Sample(aNow))
                 continue;
-            const auto answer = Observe(*m_port, aView, check.target);
-            m_session.Send(MessageFrom<RequestReportSight>(SightReport{check, answer.has_value(), answer.value_or(false)}));
+            const auto answer = Observe(*m_port, aView, watch.check.target);
+            if (const auto report = watch.Changed(aNow, answer))
+                m_session.Send(MessageFrom<RequestReportSight>(*report));
         }
         return;
     }
@@ -44,6 +51,7 @@ void Scripts::Sight(GameLoop, const CopyView& aView, uint64_t aNow)
 
 void Scripts::Shutdown(GameLoop, bool aReplaced)
 {
+    m_watches.clear();
     const auto pending = m_input->sight.Close();
     if (!aReplaced && m_port)
         for (const auto& result : pending)

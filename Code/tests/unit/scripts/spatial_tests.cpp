@@ -106,9 +106,9 @@ TEST_CASE("One camera cannot answer for someone else, a retired target or an ear
     sight.Report(guest, viewer, {check, true, true});
     CHECK(sight.Read(view, wall, false) == true);
     sight.Report(guest, viewer, {check, true, false});
-    CHECK(sight.Read(view, wall, false) == true);
-    REQUIRE(sight.Refresh(view, 100).requests.size() == 1);
-    CHECK(sight.Read(view, wall, false) == true);
+    CHECK(sight.Read(view, wall, false) == false);
+    CHECK(sight.Refresh(view, 100).requests.empty());
+    CHECK(sight.Read(view, wall, false) == false);
     view.party[1].body.life = LifeId{2};
     CHECK_FALSE(sight.Read(view, wall, false).has_value());
     view.party[1].alive = false;
@@ -200,8 +200,7 @@ TEST_CASE("Spells preserve the victim and read explicit and implicit player fact
     CHECK(DirectTest{45, true}.Redirect().runOnCharacter);
 }
 
-TEST_CASE("Idle cameras send nothing, active cameras keep their last sight through a late or unready refresh",
-          "[conditions][questions][sight]")
+TEST_CASE("An unloaded target, a quiet renewal and an idle camera do not keep a positive answer", "[questions][sight]")
 {
     auto view = Party();
     SightCallbacks sight;
@@ -209,23 +208,42 @@ TEST_CASE("Idle cameras send nothing, active cameras keep their last sight throu
     REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
     auto frame = sight.Refresh(view, 20);
     REQUIRE(frame.requests.size() == 1);
-    sight.Report(guest, viewer, {frame.requests[0].check, true, true});
-    CHECK(sight.Refresh(view, 300).requests.empty());
-    REQUIRE(sight.Read(view, wall, false) == true);
-    frame = sight.Refresh(view, 330);
-    REQUIRE(frame.requests.size() == 1);
-    const auto check = frame.requests[0].check;
-    CHECK(sight.Read(view, wall, false) == true);
-    CHECK(sight.Refresh(view, 500).requests.empty());
-    const auto retry = sight.Refresh(view, 2500);
-    REQUIRE(retry.requests.size() == 1);
-    CHECK(retry.requests[0].check == check);
+    const auto check = frame.requests.front().check;
     sight.Report(guest, viewer, {check, false, false});
-    CHECK(sight.Read(view, wall, false) == true);
-    view.party.pop_back();
-    CHECK(SpatialQuestion::Solo(view));
-    CHECK(ScriptQuestion::Ask(view, ScriptCause{world}, NativeTask::Distance, 0x14, 0x1234).test == SpatialTest::None);
     CHECK(sight.Read(view, wall, false) == false);
+    sight.Report(guest, viewer, {check, true, true});
+    for (uint64_t now = 120; now < 3020; now += 100)
+    {
+        CHECK(sight.Refresh(view, now).requests.empty());
+        CHECK(sight.Read(view, wall, false) == true);
+    }
+    frame = sight.Refresh(view, 3020);
+    REQUIRE(frame.requests.size() == 1);
+    const auto renewal = frame.requests.front().check;
+    REQUIRE(renewal.ticket != check.ticket);
+    CHECK(sight.Read(view, wall, false) == true);
+    CHECK(sight.Refresh(view, 4020).requests.empty());
+    CHECK(sight.Read(view, wall, false) == false);
+    sight.Report(guest, viewer, {renewal, true, true});
+    CHECK(sight.Read(view, wall, false) == false);
+    CHECK(sight.Refresh(view, 14021).requests.empty());
+    CHECK_FALSE(sight.Read(view, wall, false).has_value());
+}
+
+TEST_CASE("A viewer changing lives cannot extend a waiting stack's deadline", "[questions][sight]")
+{
+    auto view = Party();
+    SightCallbacks sight;
+    REQUIRE_FALSE(sight.Read(view, wall, false).has_value());
+    REQUIRE(sight.Wait(17, 8, wall));
+    REQUIRE(sight.Refresh(view, 0).requests.size() == 1);
+    view.party.back().body.life = LifeId{2};
+    CHECK(sight.Refresh(view, 900).results.empty());
+    const auto done = sight.Refresh(view, 1000);
+    REQUIRE(done.results.size() == 1);
+    CHECK_FALSE(done.results.front().sees);
+    CHECK_FALSE(sight.Waiting());
+    CHECK(sight.Refresh(view, 1500).results.empty());
 }
 
 TEST_CASE("A dead viewer cannot veto last loss and a new life needs its own first report", "[questions][sight]")
@@ -248,4 +266,49 @@ TEST_CASE("A dead viewer cannot veto last loss and a new life needs its own firs
     REQUIRE(renewed.requests.size() == 1);
     CHECK(renewed.requests.front().check.viewer == view.party.back().body);
     CHECK(renewed.requests.front().check.ticket != before.ticket);
+}
+
+TEST_CASE("One camera samples locally and reports the first answer, changes and renewals only", "[questions][sight]")
+{
+    const SightCheck check{ActionId{47}, second, wall.target};
+    SightWatch watch{check};
+    REQUIRE(watch.Sample(0));
+    REQUIRE(watch.Changed(0, false));
+    CHECK_FALSE(watch.Sample(99));
+    REQUIRE(watch.Sample(100));
+    CHECK_FALSE(watch.Changed(100, false));
+    CHECK_FALSE(watch.Changed(200, {})); // Unloaded and obstructed both mean no.
+    const auto seen = watch.Changed(300, true);
+    REQUIRE(seen);
+    CHECK(seen->sees);
+    CHECK(seen->check == check);
+    const auto lost = watch.Changed(400, {});
+    REQUIRE(lost);
+    CHECK_FALSE(lost->sees);
+    CHECK_FALSE(watch.Changed(500, false));
+    CHECK_FALSE(SightIdle(9999, watch.renewed));
+    CHECK(SightIdle(10000, watch.renewed));
+    watch = SightWatch{{ActionId{48}, second, wall.target}};
+    CHECK(watch.Changed(10000, false));
+    CHECK_FALSE(SightIdle(10000, watch.renewed));
+}
+
+TEST_CASE("Two viewers watching thirty steady targets renew once per three seconds", "[questions][sight]")
+{
+    auto view = Party();
+    const ActorLife third{SubjectId{33}, LifeId{3}};
+    view.party.push_back({PlayerId{3}, third});
+    SightCallbacks sight;
+    size_t requests{};
+    for (uint64_t now = 0; now < 9000; now += 100)
+    {
+        for (uint32_t target = 100; target < 130; ++target)
+            static_cast<void>(sight.Read(view, {{{}, target}}, false));
+        const auto frame = sight.Refresh(view, now);
+        requests += frame.requests.size();
+        for (const auto& [who, check] : frame.requests)
+            sight.Report(who, {check.viewer, who, true, true}, {check, true, false});
+    }
+    CHECK(requests == 180);
+    CHECK(sight.Refresh(view, 12000).requests.empty());
 }

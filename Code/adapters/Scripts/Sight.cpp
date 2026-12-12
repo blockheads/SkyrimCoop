@@ -1,6 +1,7 @@
 #include <Misc/GameVM.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
+#include <TES.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Players.h>
 
@@ -31,15 +32,18 @@ std::optional<bool> Dispatch::See(SightTarget aTarget, const std::optional<Actor
     if (aCopy)
     {
         const auto actor = m_actors.Resolve(*aCopy);
-        if (!actor.Get())
-            return {};
+        if (!actor.Get() || !actor.Get()->GetNiNode())
+            return false;
         return Visible(player, actor.Get());
     }
     if (!aTarget.placed)
         return Visible(player, player);
     auto* ref = Cast<TESObjectREFR>(TESForm::GetById(aTarget.placed));
-    if (!ref)
-        return {};
+    // A placed form can survive outside the loaded grid. An XMarker in a loaded cell needs no mesh.
+    ENGINE_FUNCTION(loaded, 13308);
+    auto* world = TES::Get();
+    if (!ref || !world || !ref->parentCell || !loaded(world, ref->parentCell, false))
+        return false;
     return Visible(player, ref);
 }
 

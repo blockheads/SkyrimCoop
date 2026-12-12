@@ -142,7 +142,15 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_waiting.reset();
     }
     if (const auto* check = MessageAs<NotifyCheckSight>(aNotice); check && m_session.AcceptingInput())
-        m_checks.push_back(*check);
+    {
+        const auto view = m_input->View();
+        if (view->local != view->host && !view->party.empty() && CanCheckSight(*check, view->party.front().body))
+        {
+            auto& watch = m_watches[{check->viewer, check->target}];
+            if (check->ticket > watch.check.ticket)
+                watch = SightWatch{*check};
+        }
+    }
 }
 
 bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)

@@ -130,11 +130,13 @@ TEST_CASE_METHOD(Watchers, "A Papyrus call waits once for a guest camera, then t
     REQUIRE(vm->sight.Wait(15, 71, question));
     away.visible.reset();
     Frames(5);
-    CHECK(home.returns.empty());
+    REQUIRE(home.returns.size() == 1);
+    CHECK(home.returns.front() == std::pair{71u, false});
+    CHECK_FALSE(vm->sight.Waiting());
+    CHECK(vm->sight.Read(*view, question, true) == false);
     away.visible = true;
     Frames(8);
-    REQUIRE(home.returns.size() == 1);
-    CHECK(home.returns.front() == std::pair{71u, true});
+    CHECK(vm->sight.Read(*view, question, true) == true);
 
     vm->Registered(trigger, RegistrationFor("RegisterForSingleUpdate"), deed);
     const auto tick = vm->Event({trigger, "OnUpdate"}, {});
@@ -177,6 +179,8 @@ TEST_CASE_METHOD(Watchers, "A guest holding for entry accepts no camera work",
     Frames(4);
     CHECK(away.checks.empty());
     CHECK_FALSE(Ask().has_value());
+    Frames(44);
+    CHECK(Ask() == false);
 }
 
 TEST_CASE_METHOD(Watchers, "A word wall can take the host's sight and a different player's distance",
@@ -266,4 +270,31 @@ TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player 
     CHECK(awayWorld.targets[1].player);
     CHECK(awayWorld.facing[1].copy == dragon);
     CHECK(homeWorld.draws.empty());
+}
+
+TEST_CASE_METHOD(Watchers, "An unanswered camera releases both the Papyrus stack and the save boundary",
+                 "[questions][sight][save-sync][req:party/who-the-player-is:R3]")
+{
+    REQUIRE(host.SavingRecords());
+    away.visible = true;
+    REQUIRE_FALSE(Ask().has_value());
+    REQUIRE(vm->sight.Wait(1, 29, wall));
+    CHECK_FALSE(host.SavingRecords());
+    Frames(36, true);
+    CHECK(home.returns.empty());
+    Frames(6, true);
+    REQUIRE(home.returns.size() == 1);
+    CHECK(home.returns.front() == std::pair{29u, false});
+    CHECK_FALSE(vm->sight.Waiting());
+    CHECK(host.SavingRecords());
+    Frames(4); // Even the original reliable reply arrived too late.
+    CHECK(Ask() == false);
+    CHECK(home.returns.size() == 1);
+    for (int i = 0; i < 22; ++i)
+    {
+        static_cast<void>(Ask());
+        Frames(4);
+    }
+    CHECK(Ask() == true);
+    CHECK(home.returns.size() == 1);
 }

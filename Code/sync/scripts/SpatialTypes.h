@@ -1,6 +1,6 @@
 #pragma once
 #include <Values/Sight.h>
-#include <cstddef>
+#include <compare>
 #include <scripts/ScriptTypes.h>
 
 namespace Coop
@@ -53,6 +53,31 @@ struct SpatialAnswer
     [[nodiscard]] bool Complete() const;
     SpatialTest test;
     double value{};
+};
+
+// A new life for either actor gets its own subscription.
+struct SightKey
+{
+    SightKey(ActorLife aViewer, SightTarget aTarget)
+        : viewer(aViewer.actor), life(aViewer.life), target(aTarget.body.actor), targetLife(aTarget.body.life),
+          placed(aTarget.placed)
+    {
+    }
+    SubjectId viewer;
+    LifeId life;
+    SubjectId target;
+    LifeId targetLife;
+    uint32_t placed;
+    auto operator<=>(const SightKey&) const = default;
+};
+
+struct SightWatch
+{
+    SightCheck check;
+    std::optional<bool> last;
+    uint64_t renewed{}, sampled{};
+    [[nodiscard]] bool Sample(uint64_t aNow) const;
+    [[nodiscard]] std::optional<SightReport> Changed(uint64_t aNow, std::optional<bool> aReading);
 };
 
 struct SightQuestion

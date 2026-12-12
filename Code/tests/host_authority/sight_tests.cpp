@@ -5,7 +5,7 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
-TEST_CASE("Only the challenged camera can answer once for this world, viewer life and target", "[sight][questions]")
+TEST_CASE("Only the subscribed camera can report changes for this world, viewer life and target", "[sight][questions]")
 {
     FakeInventory inventory;
     FakeScripts scripts;
@@ -47,8 +47,40 @@ TEST_CASE("Only the challenged camera can answer once for this world, viewer lif
     host.BetweenFrames();
     CHECK_FALSE(ask().has_value());
     report(ben, check);
-    report(ben, check, false);
     host.UpdateAt(175);
+    host.BetweenFrames();
+    CHECK(ask() == true);
+
+    // A change uses the same ordered ticket. An idle interval sends no camera traffic.
+    report(ben, check, false);
+    host.UpdateAt(275);
+    host.BetweenFrames();
+    CHECK(ask() == false);
+    host.UpdateAt(3000);
+    host.BetweenFrames();
+    CHECK(ask() == false);
+    host.UpdateAt(3125);
+    host.BetweenFrames();
+    for (auto& packet : host.Outgoing())
+        if (packet.destination == ben)
+            viewer.Bind(ana).Receive(std::move(packet.bytes));
+    SightCheck renewed;
+    int requests{};
+    for (const auto& row : viewer.Drain())
+        if (row.notice)
+            if (const auto* watch = MessageAs<NotifyCheckSight>(*row.notice))
+            {
+                renewed = *watch;
+                ++requests;
+            }
+    REQUIRE(requests == 1);
+    REQUIRE(renewed.ticket != check.ticket);
+    report(ben, check);
+    host.UpdateAt(3150);
+    host.BetweenFrames();
+    CHECK(ask() == false);
+    report(ben, renewed);
+    host.UpdateAt(3175);
     host.BetweenFrames();
     CHECK(ask() == true);
 }

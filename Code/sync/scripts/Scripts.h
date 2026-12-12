@@ -39,6 +39,6 @@ class Scripts
     std::shared_ptr<ScriptCallbacks> m_input;
     std::optional<ScriptMenu> m_open;
     std::optional<uint64_t> m_waiting;
-    std::vector<SightCheck> m_checks;
+    std::map<SightKey, SightWatch> m_watches;
 };
 } // namespace Coop
