@@ -103,6 +103,13 @@ TEST_CASE("Perks belong to a single live player registration, and empty clears t
     CHECK(DiscardInvalidPerks(training) == 2);
     CHECK(training.perks == PerkRanks{{2, 1}});
     training.perks.clear();
+    training.shouts = {0xcf790, 0x13e07};
+    CHECK(AcceptEffects(guest, state, body, {}));
+    training.shouts.back() = 0xff000021;
+    CHECK_FALSE(AcceptEffects(guest, state, body, {}));
+    training.shouts.back() = 0xcf790;
+    CHECK_FALSE(AcceptEffects(guest, state, body, {}));
+    training.shouts.clear();
     training.skills.back().damage = std::numeric_limits<float>::infinity();
     CHECK_FALSE(AcceptEffects(guest, state, body, {}));
     state.training.reset();

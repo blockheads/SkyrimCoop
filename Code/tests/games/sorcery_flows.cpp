@@ -1040,3 +1040,59 @@ TEST_CASE_METHOD(FightGames, "A firebolt burns the other player once and the cas
     CHECK(victim.actors.player->state.health.current == 140);
     CHECK(caster.actors.actors.at(victim.body.actor).state.health.current == 140);
 }
+
+TEST_CASE_METHOD(FightGames, "A werewolf's howl follows its script after each race switch on the same copy",
+                 "[copies][copy-looks][magic][req:features/actors:E16][req:general/same-on-every-game:R4]")
+{
+    constexpr uint32_t howl = 0xcf790;
+    auto owner = Dressed(second);
+    const auto& copy = home.actors.actors.at(second.actor);
+    const auto registration = copy.key.registration;
+    AuraState caster{second};
+    auto& training = caster.training.emplace();
+    training.skills[11].base = 65.f; // Speech
+    training.shouts = {0x13e07};
+    guest.magic.Set(caster);
+    Frames(14);
+    REQUIRE(home.magic.skills.at(second.actor)[11].base == 65.f);
+    REQUIRE(home.magic.shouts.at(second.actor) == training.shouts);
+    for (const auto race : {0xcdd84u, 0x13746u})
+    {
+        // SetAppearance clears the old private base's training before SwitchRace.
+        home.actors.reenter = [&] {
+            REQUIRE(home.actors.calls.back() == BuildStep::Appearance);
+            home.magic.trained.erase(second.actor);
+            home.magic.skills.erase(second.actor);
+            home.magic.shouts.erase(second.actor);
+        };
+        owner.looks.race = race;
+        guest.game.Actors().Report(owner);
+        Frames(15);
+        CHECK(copy.key.registration == registration);
+        CHECK(copy.looks.race == race);
+        CHECK(home.magic.skills.at(second.actor)[11].base == 65.f);
+        CHECK(home.magic.shouts.at(second.actor) == training.shouts);
+        const auto model = copy.key.model;
+        const auto writes = home.magic.skillWrites;
+        if (race == 0xcdd84)
+            training.shouts.push_back(howl);
+        else
+            training.shouts.pop_back();
+        // No simultaneous appearance or effect change to trigger a new report.
+        guest.magic.local[second.actor] = caster;
+        Frames(14);
+        CHECK(copy.key.model == model);
+        CHECK(home.magic.skillWrites == writes);
+        CHECK(home.magic.shouts.at(second.actor) == training.shouts);
+        if (race == 0xcdd84)
+        {
+            JoinThird();
+            CHECK(other.magic.shouts.at(second.actor) == training.shouts);
+        }
+    }
+    CHECK(other.magic.shouts.at(second.actor) == training.shouts);
+    host.Leave(ben);
+    guests = {&other};
+    Frames(3);
+    CHECK_FALSE(home.magic.shouts.contains(second.actor));
+}

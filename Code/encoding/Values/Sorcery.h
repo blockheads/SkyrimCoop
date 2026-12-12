@@ -135,9 +135,10 @@ struct PlayerTraining
     std::array<Attribute, 18> skills{};
     PerkRanks perks;
     std::vector<uint32_t> spells;
+    std::vector<uint32_t> shouts;
     template <class T> void Fields(T& a) noexcept
     {
-        a(skills, Wire::List(perks, 65535), Wire::List(spells, 65535));
+        a(skills, Wire::List(perks, 65535), Wire::List(spells, 65535), Wire::List(shouts, 65535));
     }
     bool operator==(const PlayerTraining&) const = default;
 };

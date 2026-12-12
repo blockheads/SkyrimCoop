@@ -164,3 +164,35 @@ the current visit. A match, a permanent base or an invalid pick adds nothing. Co
 SetBaseForm so a failed install still accounts for the allocation. A reroll can count twice
 for one placed actor. ReleaseGuest resets the count. As for face replacement, the loader can
 still own work against the previous base. This counter measures rebuilds, not reclamation.
+
+## A shout learned after a transformation
+
+The werewolf round trip in [form-state](form-state.md) adds 0xCF790 after the switch and
+removes it after switching back. The existing aura observation reads the local player's base
+shouts in list order with training. Changed training goes through the owner's reliable state
+and its late snapshot. A changed shout list alone does not repeat a skill or perk write.
+Replacing the private base clears the training binding, so the next installation restores
+the new base. The usual scan covers a script that produces no effect callback. A transient
+change entirely between scans can be missed. The race menu also withholds intermediate
+appearance reports. A private base swap deferred by IsSavingOrLoading wakes the same
+registration once saving ends.
+
+Read on 2026-12-12 in a6fr, Steam 1.7.104. IDs checked against versionlib-1-7-104-0.
+
+- Actor::AddShout 38718 reads the base at +0x40 and passes its spell list at +0xA0 to
+  14932 at 0x1406d4218. It marks change 0x10 at 0x1406d4230. Actor::RemoveShout 38719
+  checks membership, calls 14936 with R8D zero at 0x1406d42a8 and marks the base at
+  0x1406d42b9. Matching the selected power at +0x1e8 also sends an equip event at
+  0x1406d432f and clears the power at 0x1406d4383. Both paths can notify the process.
+- The copy calls only the list operations on its own temporary TESNPC. Its hands own
+  the selected voice. 14932 (0x1401f18e0) takes the list and shout pointers, checks for a
+  duplicate, allocates the new array, frees the old one at 0x1401f1a6d and returns success
+  in AL at 0x1401f1a82 or failure at 0x1401f1a86. 14936 (0x1401f1d10) matches pointers
+  at 0x1401f1d44. R8B selects shifting on true or replacing with the last entry at
+  0x1401f1d89 on false. It decrements the count at 0x1401f1d9b with no result contract.
+  Remove from the end back to the common prefix, then append. No array is held across
+  an append. The engine owns the resulting storage with the base.
+- This requires the exact life, player registration, actor identity and private base,
+  and runs between frames. No NPC, shared player base, equipped power or word unlock is
+  edited. The native calls and presentation after a live beast-form change still need a
+  duo run. Wrong-type or missing forms cannot be installed. Only plugin IDs travel.

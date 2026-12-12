@@ -54,7 +54,7 @@ class Magic
     {
         ActorKey binding;
         std::vector<uint32_t> drawn;
-        TrainingChanges needed{true, true, true};
+        TrainingChanges needed = TrainingChanges::All();
         uint64_t skillRevision{};
         bool installed{};
         uint64_t check{};

@@ -57,10 +57,14 @@ struct CastFacts
 };
 struct TrainingChanges
 {
-    bool skills{}, perks{}, spells{};
+    bool skills{}, perks{}, spells{}, shouts{};
+    [[nodiscard]] static TrainingChanges All()
+    {
+        return {true, true, true, true};
+    }
     [[nodiscard]] bool Any() const
     {
-        return skills || perks || spells;
+        return skills || perks || spells || shouts;
     }
 };
 struct LandingCounts

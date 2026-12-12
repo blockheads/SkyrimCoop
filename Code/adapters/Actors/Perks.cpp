@@ -1,10 +1,13 @@
 #include <AI/AIProcess.h>
 #include <Forms/BGSPerk.h>
 #include <Forms/TESNPC.h>
+#include <Forms/TESShout.h>
 #include <Functions/Actor.h>
+#include <Functions/Magic.h>
 #include <Memory.h>
 #include <Misc/MiddleProcess.h>
 #include <RTTI.h>
+#include <SaveLoad.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <algorithm>
 
@@ -107,5 +110,52 @@ std::optional<uint32_t> ActorCopies::SetPerks(ActorLife aBody, Actor& aCopy, con
     copy.perks = PerkBinding{ranks.perkRanks, ranks.count, process->middleProcess,
                              process->middleProcess->perkEntries};
     return static_cast<uint32_t>(aRanks.size() - next.size());
+}
+
+bool ActorCopies::SetShouts(ActorLife aBody, Actor& aCopy, std::span<const uint32_t> aShouts)
+{
+    const auto found = m_entries.find(aBody.actor);
+    if (found == m_entries.end())
+        return false;
+    const auto& copy = found->second;
+    auto* base = Cast<TESNPC>(aCopy.baseForm);
+    if (copy.key.body != aBody || copy.kind != CopyKind::Player || !copy.body.Matches(&aCopy) ||
+        !base || base != copy.base || !base->IsTemporary())
+        return false;
+
+    const auto* game = BGSSaveLoadGame::Get();
+    if (!game || game->IsSavingOrLoading())
+        return false;
+    std::vector<TESShout*> target;
+    target.reserve(aShouts.size());
+    for (const auto id : aShouts)
+    {
+        auto* form = TESForm::GetById(id);
+        if (!form || form->formType != FormType::Shout || form->IsTemporary() || form->IsDeleted())
+            continue;
+        if (form->IsStillLoading())
+            return false;
+        target.push_back(static_cast<TESShout*>(form));
+    }
+
+    // Match the owner's order. 14936 can swap in the last slot, so remove only from the end.
+    // The actor-level 38719 also fires an equip event. Voice selection belongs to Hands.
+    ENGINE_FUNCTION(removeShout, 14936);
+    ENGINE_FUNCTION(addShout, 14932);
+    size_t keep{};
+    auto& list = base->spellList;
+    if (const auto* seen = list.lists)
+    {
+        if (seen->shoultCount && !seen->shouts)
+            return false;
+        while (keep < seen->shoultCount && keep < target.size() && seen->shouts[keep] == target[keep])
+            ++keep;
+        for (auto n = seen->shoultCount; n > keep; --n)
+            removeShout(&list, seen->shouts[n - 1], false);
+    }
+    for (auto i = keep; i < target.size(); ++i)
+        if (!addShout(&list, target[i]))
+            return false;
+    return true;
 }
 } // namespace Coop::Native

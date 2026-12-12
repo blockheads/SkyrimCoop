@@ -4,6 +4,7 @@
 #include <Forms/ActorValueInfo.h>
 #include <Forms/MagicItem.h>
 #include <Forms/SpellItem.h>
+#include <Forms/TESNPC.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
@@ -92,6 +93,10 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
             training.skills[i] = ActorCopies::ReadAttribute(*player, id);
         }
         ReadPerksAndSpells(*player, training.perks, training.spells);
+        const auto* base = ::Cast<TESNPC>(player->baseForm);
+        if (!base)
+            return {};
+        training.shouts = ShoutIds(*base);
     }
     state.invisibility = std::max(0.f, actor->GetActorValue(ActorValueInfo::kInvisibility));
     if (actor->currentProcess && actor->currentProcess->middleProcess &&
@@ -176,6 +181,8 @@ std::optional<uint32_t> Spells::Train(ActorLife aBody, const PlayerTraining& aTr
     if (!ref.Get() || !m_canAct())
         return {};
     auto& copy = *ref.Get();
+    if (aChanges.shouts && !m_copies.SetShouts(aBody, copy, aTraining.shouts))
+        return {};
     std::optional<uint32_t> skipped{0};
     if (aChanges.perks)
         skipped = m_copies.SetPerks(aBody, copy, aTraining.perks);
@@ -209,6 +216,8 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
     {
         m_copies.ClearPerks(aState.body, *actor);
         actor->addedSpells.Assign({});
+        if (!m_copies.SetShouts(aState.body, *actor, {}))
+            return false;
     }
     const auto previousInvisibility = actor->GetActorValue(ActorValueInfo::kInvisibility);
     if (previousInvisibility > 0.f || aState.invisibility > 0.f)

@@ -20,10 +20,14 @@ struct SpellItem;
 struct SpellSkillUsage;
 struct ValueModifierEffect;
 struct TESForm;
+struct TESShout;
+struct TESSpellList;
 
 ENGINE_SIGNATURE(11412, float()); // Invisibility refraction at zero strength
 ENGINE_SIGNATURE(11413, float()); // Invisibility refraction at full strength
 ENGINE_SIGNATURE(11495, bool(SpellItem*, SpellSkillUsage&)); // SpellItem::GetSkillUsageData
+ENGINE_SIGNATURE(14932, bool(TESSpellList*, TESShout*)); // TESSpellList::AddShout
+ENGINE_SIGNATURE(14936, void(TESSpellList*, TESShout*, bool aKeepOrder)); // TESSpellList::RemoveShout
 ENGINE_SIGNATURE(34050, void(ActiveEffect*)); // ActiveEffect::StopHitEffects
 ENGINE_SIGNATURE(34053, void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarget)); // ActiveEffect::CalculateDurationAndMagnitude
 ENGINE_SIGNATURE(34061, void(ActiveEffect*, bool));

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <magic/rules/Casting.h>
+#include <set>
 
 namespace Coop
 {
@@ -33,6 +34,12 @@ bool ValidSpell(const SpellLanding& e)
 }
 bool ValidTraining(const PlayerTraining& aTraining)
 {
+    std::set<uint32_t> seen;
+    if (aTraining.shouts.size() > UINT16_MAX)
+        return false;
+    for (const auto id : aTraining.shouts)
+        if (!Form(id) || !seen.insert(id).second)
+            return false;
     return aTraining.perks.size() <= UINT16_MAX && aTraining.spells.size() <= UINT16_MAX &&
            std::ranges::all_of(aTraining.spells, Form) &&
            std::ranges::all_of(aTraining.skills, &Attribute::Finite);

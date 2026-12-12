@@ -70,15 +70,6 @@ std::span<TESShout* const> Shouts(const TESNPC& aBase)
     return {lists->shouts, lists->shoultCount};
 }
 
-std::vector<uint32_t> ShoutIds(const TESNPC& aBase)
-{
-    std::vector<uint32_t> ids;
-    for (const auto* shout : Shouts(aBase))
-        if (PluginForm(shout))
-            ids.push_back(shout->formID);
-    return ids;
-}
-
 std::vector<uint32_t> WordsWithFlag(const TESNPC& aBase, uint32_t aFlag)
 {
     std::vector<uint32_t> ids;
@@ -124,6 +115,15 @@ void ApplyTints(PlayerCharacter& aPlayer, const CharacterSheet& aSheet)
     }
 }
 } // namespace
+
+std::vector<uint32_t> ShoutIds(const TESNPC& aBase)
+{
+    std::vector<uint32_t> ids;
+    for (const auto* shout : Shouts(aBase))
+        if (PluginForm(shout))
+            ids.push_back(shout->formID);
+    return ids;
+}
 
 void ReadPerkRanks(const PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks)
 {

@@ -84,7 +84,7 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
         shown.needed.skills |= skillsChanged;
         shown.skillRevision = row->skillRevision;
         if (state.training && !m_port->Trained(state.body))
-            shown.needed = {true, true, true};
+            shown.needed = TrainingChanges::All();
         if (state.training && shown.needed.Any())
         {
             const auto skipped = m_port->Train(state.body, *state.training, shown.needed);

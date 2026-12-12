@@ -13,6 +13,7 @@
 #include <movement/OverlapTypes.h>
 #include <mutex>
 #include <set>
+#include <span>
 #include <vector>
 
 struct Actor;
@@ -146,6 +147,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<uint32_t> SetPerks(ActorLife aBody, Actor& aCopy,
                                                    const std::map<uint32_t, uint8_t>& aRanks);
     void ClearPerks(ActorLife aBody, Actor& aCopy);
+    [[nodiscard]] bool SetShouts(ActorLife aBody, Actor& aCopy, std::span<const uint32_t> aShouts);
     [[nodiscard]] bool PlayerCopy(const Actor* apActor) const;
     [[nodiscard]] Reference ResolveBody(ActorLife aBody) const;
     // A caster may change models while its new life is in flight.
