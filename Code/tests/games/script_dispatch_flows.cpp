@@ -902,3 +902,39 @@ TEST_CASE_METHOD(ScriptGames, "A filtered alias hears a guest's Nirnroot changes
     CHECK(count() == (fromChest ? 5 : 1));
     CHECK(away.heard.empty());
 }
+
+TEST_CASE_METHOD(ScriptGames, "A script consuming the party's last bound sword removes it from both players",
+                 "[party-items][script-items][req:party/the-partys:R4]")
+{
+    StackKey sword{ItemId{0x12eb7}};
+    sword.alias = AliasId(0x39645, 4);
+    homeBag.objects[plate] = awayBag.objects[plate] = thirdBag.objects[plate] = true;
+    homeBag.stacks[plate] = awayBag.stacks[plate] = thirdBag.stacks[plate] = {sword, 1};
+    REQUIRE(guest.Items().PickUp(plate));
+    Frames(12);
+    REQUIRE(host.HostItems()->CountStack(ana, sword) == 1);
+    REQUIRE(host.HostItems()->CountStack(ben, sword) == 1);
+    const bool picked = GENERATE(true, false);
+    if (picked)
+    {
+        const auto cause = Pick();
+        vm->Query(1, cause, lever, {});
+        vm->Start(1, 72);
+        const auto plan = vm->Native(72, lever).Plan({{"ObjectReference", "RemoveItem"}, 0x14, 0x12eb7});
+        REQUIRE(plan.debit);
+        vm->Removed(plan.cause, sword.base, 1, {});
+    }
+    else
+    {
+        // Skyrim ran the host's own unredirected RemoveItem.
+        homeBag.bag.erase(sword);
+        host.Items().StackChanged(sword.base);
+    }
+    Frames(16);
+    CHECK(host.HostItems()->CountItem(ben, sword.base) == 0);
+    CHECK(host.HostItems()->CountItem(ana, sword.base) == 0);
+    CHECK(awayBag.bag[sword] == 0);
+    CHECK(homeBag.bag[sword] == 0);
+    CHECK(awayBag.bag[StackKey{sword.base}] == 0);
+    CHECK(homeBag.bag[StackKey{sword.base}] == 0);
+}

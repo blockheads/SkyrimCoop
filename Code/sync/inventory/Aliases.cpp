@@ -5,6 +5,30 @@
 
 namespace Coop
 {
+void Inventory::EditAliases()
+{
+    std::erase_if(m_edits, [&](const AliasEdit& edit) {
+        // An earlier take may still be waiting for the source to load or a reader to leave.
+        if (m_mirrors.contains(edit.before.alias))
+            return false;
+        auto* port = m_port.Aliases();
+        if (!port)
+            return true;
+        const auto bag = m_port.ReadStacks(edit.before.base);
+        if (!bag)
+            return false;
+        if (const auto matched = MatchAliasEdit(*bag, edit))
+        {
+            const auto result = port->EditAlias(*matched);
+            if (result == AliasAccess::ReadersBusy)
+                return false;
+            if (result == AliasAccess::Observed)
+                StackChanged(edit.before.base);
+        }
+        return true;
+    });
+}
+
 AliasObservation Inventory::PickUpAlias(const AliasWork& aWork)
 {
     const auto& move = aWork.move;

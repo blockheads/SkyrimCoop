@@ -11,6 +11,8 @@ struct AliasPort
     virtual AliasObservation Transfer(const AliasWork& aWork) = 0;
     // Tag the existing bound list, preserving a quest's own name. False while a reader is active.
     virtual bool Mark(const StackKey& aItem) = 0;
+    // Recheck the exact list immediately before modifying it. Never replace an alias by a plain stack.
+    virtual AliasAccess EditAlias(const AliasEdit& aEdit) = 0;
 };
 
 struct GripPort

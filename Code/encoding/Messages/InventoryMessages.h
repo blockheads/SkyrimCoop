@@ -4,6 +4,8 @@
 
 namespace Payloads
 {
+using Coop::AliasEdit;
+using Coop::ObservedAlias;
 using Coop::AliasMoved;
 using Coop::AliasStack;
 using Coop::AliasTake;
@@ -21,6 +23,8 @@ using Coop::Trade;
 using Coop::Unavailable;
 // clang-format off
 } // namespace Payloads
+struct RequestAliasEdit final : MessageOf<Payloads::ObservedAlias, kRequestAliasEdit> {};
+struct NotifyAliasEdit final : MessageOf<Payloads::AliasEdit, kNotifyAliasEdit> {};
 struct RequestTake final : MessageOf<Payloads::Take, kRequestTake> {};
 struct RequestGrab final : MessageOf<Payloads::Grab, kRequestGrab> {};
 struct RequestRelease final : MessageOf<Payloads::Release, kRequestRelease> {};

@@ -59,6 +59,19 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
             marked.insert(aItem);
         return true;
     }
+    AliasAccess EditAlias(const AliasEdit& aEdit) override
+    {
+        if (reader)
+            return AliasAccess::ReadersBusy;
+        if (!bag.contains(aEdit.before) || bag.at(aEdit.before) != 1)
+            return AliasAccess::Cancelled;
+        bag.erase(aEdit.before);
+        if (aEdit.after)
+            bag[*aEdit.after] = 1;
+        else
+            holders.erase(aEdit.before.alias);
+        return AliasAccess::Observed;
+    }
     std::map<SubjectId, SubjectId> holders;
     std::map<SubjectId, StackKey> bound;
     std::vector<AliasWork> operations;

@@ -227,6 +227,8 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
 void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
                               bool aDragging)
 {
+    if (const auto* edit = MessageAs<RequestAliasEdit>(aMessage))
+        return OnAliasEdit(aSender, *edit);
     if (const auto* trade = MessageAs<RequestTrade>(aMessage))
         return OnTrade(aSender, *trade);
     if (const auto* report = MessageAs<RequestAmount>(aMessage))

@@ -457,3 +457,55 @@ TEST_CASE_METHOD(SaveGames, "A new guest replaces a stale alias with the current
     CHECK(host.HostItems()->CountStack(ben, sword) == 1);
     CHECK(homeBag.bag.at(sword) == 1);
 }
+
+TEST_CASE_METHOD(Party, "Guest temper and host enchant improve the same marked sword in place",
+                 "[party-items][req:party/the-partys:R4][req:features/items:E3]")
+{
+    const auto sword = Bound(ItemId{0x12eb7}, 4);
+    const StackKey plain{sword.base};
+    PlaceItem(home, sword);
+    PlaceItem(away, sword);
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    REQUIRE(away.bag.at(sword) == 1);
+    home.bag[plain] = 1;
+    host.Items().StackChanged(sword.base);
+    Settle();
+    auto tempered = sword;
+    tempered.health = 1.2f;
+    home.reader = true;
+    away.bag.erase(sword);
+    away.bag[tempered] = 1;
+    guest.Items().ReviewBag();
+    Settle();
+    CHECK(home.bag.at(sword) == 1);
+    home.reader = false;
+    host.Items().ReadersFinished();
+    Settle();
+    Settle();
+    REQUIRE(home.bag.at(tempered) == 1);
+    auto enchanted = tempered;
+    enchanted.enchantment = ItemId{0x4605a};
+    enchanted.enchantCharge = 1000;
+    home.bag.erase(tempered);
+    home.bag[enchanted] = 1;
+    host.Items().ReviewBag();
+    Settle();
+    Settle();
+    CHECK(home.bag.at(plain) == 1);
+    CHECK(home.bag.at(enchanted) == 1);
+    CHECK(away.bag.at(enchanted) == 1);
+    CHECK(home.marked.contains(enchanted));
+    CHECK(away.marked.contains(enchanted));
+    CHECK(authority.CountStack(ana, enchanted) == 1);
+    CHECK(authority.CountStack(ben, enchanted) == 1);
+    CHECK(authority.CountItem(ben, sword.base) == 1);
+    CHECK(home.aliasEvents + away.aliasEvents == 0);
+
+    // A missing guest mirror is insufficient evidence that the story consumed the original.
+    away.bag.erase(enchanted);
+    guest.Items().ReviewBag();
+    Settle();
+    CHECK(home.bag.at(enchanted) == 1);
+    CHECK(authority.CountStack(ana, enchanted) == 1);
+}

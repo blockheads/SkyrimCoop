@@ -68,6 +68,8 @@ class Inventory
     [[nodiscard]] AliasObservation PickUpAlias(const AliasWork& aWork);
     void Mirror(const AliasStack& aList, std::optional<Quantity> aPlaced = {});
     void MirrorAliases();
+    void EditAliases();
+    std::deque<AliasEdit> m_edits;
     void SendMotion();
     void ObserveHand(uint64_t aNow);
     void Sample(SubjectId aObject, GripPort& aPort, uint64_t aNow);

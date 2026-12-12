@@ -30,6 +30,7 @@ struct ScriptDebit
     ItemId item;
     uint32_t count;
     WatchedItem watch;
+    bool world{};
 };
 
 struct HolderOrder

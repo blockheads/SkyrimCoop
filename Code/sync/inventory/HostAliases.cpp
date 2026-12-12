@@ -8,6 +8,36 @@
 
 namespace Coop
 {
+void HostInventory::OnAliasEdit(PlayerId aSender, const ObservedAlias& aReport)
+{
+    const auto* owner = FindPlayer(aSender);
+    const auto& edit = aReport.edit;
+    if (!owner || owner->body != aReport.player || !FindPlayer(m_host) || !edit.before.WellFormed() ||
+        CountStack(aSender, edit.before) != 1 || !MatchAliasEdit(Contents(aSender), edit))
+        return;
+    // Only a confirmed host change reaches the party. A guest cannot order an alias destroyed by
+    // reporting a loss, and an echo of an improvement no longer matches the host's previous list.
+    if (aSender == m_host)
+        m_out.Publish(MessageFrom<NotifyAliasEdit>(edit));
+    else if (edit.after && owner->alive && MatchAliasEdit(Contents(m_host), edit))
+        m_out.SendTo(m_host, MessageFrom<NotifyAliasEdit>(edit));
+}
+
+void HostInventory::ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount,
+                                 const QuantityContext& aContext, bool aWorld)
+{
+    // An unfiltered RemoveItem on a guest normally spends its private stack. If its only item is
+    // the quest list, ask the host to remove the original first and await its real bag observation.
+    if (aWorld && aCount == 1 && aContext.operation == Operation::Personal && aItem != kGold &&
+        FindPlayer(aPicker) && FindPlayer(m_host))
+        if (const auto edit = LastAlias(Contents(aPicker), aItem); edit && MatchAliasEdit(Contents(m_host), *edit))
+        {
+            m_out.SendTo(m_host, MessageFrom<NotifyAliasEdit>(*edit));
+            return;
+        }
+    Charge(aPicker, aItem, aCount, aContext);
+}
+
 bool HostInventory::TakeBound(PlayerId aFinder, ActorLife aActor, SubjectId aSource, const StackKey& aActual)
 {
     const GrantFacts facts{.item = aActual, .operation = GrantOperation::Transfer, .source = GrantSource::Holder};

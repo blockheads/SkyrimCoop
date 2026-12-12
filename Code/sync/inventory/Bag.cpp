@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <core/Session.h>
 #include <inventory/Inventory.h>
+#include <inventory/rules/Alias.h>
 #include <inventory/rules/Amounts.h>
 #include <inventory/rules/Drops.h>
 
@@ -50,6 +51,10 @@ void Inventory::ObserveChanges(ItemId aBase, const Bag& aCurrent)
             StackChanged(change.item.base);
             continue;
         }
+        // Send the observed edit before its two stack deltas, while the host can still check the old list.
+        if (change.delta == -1 && change.item.alias != SubjectId{} && m_session.AcceptingInput())
+            if (const auto edit = ChangedAlias(change.item, aCurrent))
+                m_session.Send(MessageFrom<RequestAliasEdit>({m_actor, *edit}));
         for (auto it = m_dropped.begin(); change.delta < 0 && it != m_dropped.end();)
         {
             auto& [ref, ground] = *it++;

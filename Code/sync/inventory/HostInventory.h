@@ -29,6 +29,7 @@ class HostInventory
     [[nodiscard]] bool TakeBound(PlayerId aFinder, ActorLife aActor, SubjectId aSource, const StackKey& aActual);
     void RegisterAlias(const AliasStack& aList);
     void AliasChanged(SubjectId aStack);
+    void ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount, const QuantityContext& aContext, bool aWorld);
 
     void Place(LooseItem aItem);
     [[nodiscard]] const Taker* FindPlayer(PlayerId aPlayer) const;
@@ -143,6 +144,7 @@ class HostInventory
     void Change(PlayerId aPlayer, const Amount& aAmount);
 
     void OnTrade(PlayerId aSender, const Trade& aTrade);
+    void OnAliasEdit(PlayerId aSender, const ObservedAlias& aReport);
     void OnReport(PlayerId aSender, const Report& aReport);
     std::vector<PlayerId> m_order;
     struct Listing

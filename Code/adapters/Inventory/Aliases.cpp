@@ -157,6 +157,50 @@ AliasObservation PlacedItems::Transfer(const AliasWork& aWork)
             HasList(PlayerCharacter::Get(), move.list)};
 }
 
+AliasAccess PlacedItems::EditAlias(const AliasEdit& aEdit)
+{
+    if (ReadingItems())
+        return AliasAccess::ReadersBusy;
+    const auto& old = aEdit.before;
+    auto* player = PlayerCharacter::Get();
+    if (!InWorld() || !player || !player->currentProcess || old.base >= ItemId{0xff000000} || !old.WellFormed())
+        return AliasAccess::Cancelled;
+    auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(old.base)));
+    if (!base || base->IsDeleted() || base->IsStillLoading())
+        return AliasAccess::Cancelled;
+    const auto match = Locate(player, {old.alias, {}, old.base});
+    if (!match || !match->list || match->stack.item != old || match->stack.count != 1)
+        return AliasAccess::Cancelled;
+    if (const auto& next = aEdit.after)
+    {
+        const bool weapon = base->formType == FormType::Weapon;
+        if ((!weapon && base->formType != FormType::Armor) || (!next->effects.empty() && next->weapon != weapon))
+            return AliasAccess::Cancelled;
+        // Keep the existing list, including its alias, worn flags, ownership and display name.
+        if (next->enchantment != old.enchantment || next->effects != old.effects)
+        {
+            auto* enchantment = Enchantment(*next);
+            if (!enchantment)
+                return AliasAccess::Cancelled;
+            match->list->SetEnchantmentData(enchantment, next->enchantCharge, next->removeOnUnequip);
+            if (next->charge)
+                match->list->SetChargeData(*next->charge);
+        }
+        if (next->health != old.health)
+            match->list->SetHealth(next->health);
+    }
+    else
+    {
+        // Never call 16059 on an equipped list while the unequip worker can free it (items E10/E11).
+        if (old.worn || old.wornLeft || old.cannotWear)
+            return AliasAccess::Cancelled;
+        player->RemoveItem(base, 1, ITEM_REMOVE_REASON::kRemove, match->list, nullptr);
+    }
+    if (auto* current = PlayerCharacter::Get())
+        current->UpdateItemList(nullptr);
+    return AliasAccess::Observed;
+}
+
 bool PlacedItems::Mark(const StackKey& aItem)
 {
     if (ReadingItems())

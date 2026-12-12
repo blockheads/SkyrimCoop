@@ -58,6 +58,11 @@ void Inventory::OnNotice(GameLoop, const NotifyMessage& aNotice)
             Mirror(*list);
         m_view.aliases[list->stack] = *list;
     }
+    else if (const auto* edit = MessageAs<NotifyAliasEdit>(aNotice))
+    {
+        if (edit->before.alias != SubjectId{} && edit->before.WellFormed())
+            m_edits.push_back(*edit);
+    }
     else if (const auto* moved = MessageAs<NotifyAliasMoved>(aNotice))
         m_view.lastMove = *moved;
     else if (const auto* loose = MessageAs<NotifyLooseItem>(aNotice))
@@ -135,6 +140,8 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
         MirrorAliases();
     PresentDrops(apHost);
     PresentObjects();
+    if (m_session.AcceptingInput())
+        EditAliases();
     RefreshStacks();
     AdjustStacks();
     if (auto* aliases = m_port.Aliases())

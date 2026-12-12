@@ -11,7 +11,9 @@ void HostHolders::Script(GameLoop, const ScriptAction& aMove, std::optional<Oper
         // A shared bill belongs to the host queue even when the picker leaves. Keep the
         // original picker for distributing remainders among the remaining players.
         const auto owner = *aCharge == Operation::WorldScript ? m_host : aMove.player;
-        m_pending.push_back({owner, ScriptDebit{aMove.player, *aCharge, aMove.item, aMove.count, aMove.watch}});
+        const ScriptDebit debit{aMove.player, *aCharge, aMove.item, aMove.count, aMove.watch,
+                                aMove.operation == ScriptOp::Price};
+        m_pending.push_back({owner, debit});
     }
     else if (aMove.operation == ScriptOp::Gift)
         m_pending.push_back({m_host, ScriptMove{aMove}});

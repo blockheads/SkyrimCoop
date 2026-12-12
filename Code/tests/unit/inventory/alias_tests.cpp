@@ -26,3 +26,39 @@ TEST_CASE("Both holders, list, life and action identify an alias result", "[req:
     seen.atSource = true;
     CHECK(ResolveAlias(&pending, seen) == AliasStep::Reject);
 }
+
+TEST_CASE("Only one proven binding can be improved and its wear stays local",
+          "[party-items][req:party/the-partys:R4]")
+{
+    StackKey before{ItemId{0x12eb7}};
+    before.alias = SubjectId{0x123400000001};
+    auto worn = before;
+    worn.worn = true;
+    auto after = before;
+    after.health = 1.2f;
+    const Bag held{{worn, 1}};
+    const auto proposed = ChangedAlias(before, {{after, 1}});
+    REQUIRE(proposed);
+    REQUIRE(proposed->after);
+    const auto edit = MatchAliasEdit(held, *proposed);
+    REQUIRE(edit);
+    REQUIRE(edit->after);
+    CHECK(edit->after->worn);
+    CHECK(edit->after->health == 1.2f);
+    CHECK_FALSE(MatchAliasEdit({{before, 2}}, *proposed));
+    CHECK_FALSE(MatchAliasEdit({{after, 1}}, *proposed));
+    CHECK_FALSE(ChangedAlias(before, {{worn, 1}}));
+    after.alias = SubjectId{0x123400000002};
+    CHECK_FALSE(ChangedAlias(before, {{after, 1}}));
+    after.alias = before.alias;
+    after.owner = ItemId{5};
+    CHECK_FALSE(MatchAliasEdit(held, {before, after}));
+    CHECK_FALSE(ChangedAlias(StackKey{before.base}, {}));
+    CHECK_FALSE(MatchAliasEdit(held, {before, {}}));
+    CHECK_FALSE(LastAlias({{before, 1}, {StackKey{before.base}, 1}}, before.base));
+    after = before;
+    after.effects.push_back({ItemId{0xff001234}});
+    CHECK_FALSE(ChangedAlias(before, {{after, 1}}));
+    after.effects.front().effect = ItemId{0x1234};
+    CHECK(ChangedAlias(before, {{after, 1}}));
+}

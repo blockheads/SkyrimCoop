@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
 
@@ -17,6 +18,100 @@ int64_t BoundCount(const Bag& aBag, const StackKey& aItem)
         if (item.base == aItem.base && item.alias == aItem.alias && item.HasBinding())
             count += amount;
     return count;
+}
+
+namespace
+{
+// Only the actual improve operations change the shared list. Wearing, charging or poisoning is local.
+bool Improved(const StackKey& aBefore, const StackKey& aAfter)
+{
+    if (!aAfter.WellFormed() || aAfter.health < aBefore.health || aAfter.enchantment >= ItemId{0xff000000} ||
+        std::ranges::any_of(aAfter.effects, [](const auto& effect) { return effect.effect >= ItemId{0xff000000}; }))
+        return false;
+    auto expected = aBefore;
+    expected.health = aAfter.health;
+    if (aBefore.enchantment == ItemId{} && aBefore.effects.empty() &&
+        (aAfter.enchantment != ItemId{} || !aAfter.effects.empty()))
+    {
+        if (aAfter.enchantment != ItemId{} && !aAfter.effects.empty())
+            return false;
+        expected.enchantment = aAfter.enchantment;
+        expected.effects = aAfter.effects;
+        expected.enchantCharge = aAfter.enchantCharge;
+        expected.charge = aAfter.charge;
+        expected.weapon = aAfter.weapon;
+        expected.removeOnUnequip = aAfter.removeOnUnequip;
+    }
+    return expected != aBefore && expected == aAfter;
+}
+} // namespace
+
+std::optional<AliasEdit> ChangedAlias(const StackKey& aBefore, const Bag& aNow)
+{
+    if (aBefore.alias == SubjectId{} || aBefore.base >= ItemId{0xff000000} || !aBefore.WellFormed())
+        return {};
+    const StackKey* current{};
+    bool other{};
+    for (const auto& [item, count] : aNow)
+    {
+        if (item.base != aBefore.base || !count)
+            continue;
+        if (item.alias != aBefore.alias)
+            other = true;
+        else if (current || count != 1)
+            return {};
+        else
+            current = &item;
+    }
+    if (current && Improved(aBefore, *current))
+        return AliasEdit{aBefore, *current};
+    // A script may have released the alias while leaving the same base in this bag.
+    if (!current && !other)
+        return AliasEdit{aBefore, {}};
+    return {};
+}
+
+std::optional<AliasEdit> MatchAliasEdit(const Bag& aBag, const AliasEdit& aEdit)
+{
+    const auto& from = aEdit.before;
+    if (!from.WellFormed() || from.alias == SubjectId{} || from.base >= ItemId{0xff000000} ||
+        BoundCount(aBag, from) != 1 ||
+        (aEdit.after && !Improved(from, *aEdit.after)))
+        return {};
+    for (const auto& [item, count] : aBag)
+        if (count == 1 && item.base == from.base && item.alias == from.alias)
+        {
+            auto local = from;
+            local.worn = item.worn;
+            local.wornLeft = item.wornLeft;
+            local.cannotWear = item.cannotWear;
+            if (local != item || (!aEdit.after && (item.worn || item.wornLeft || item.cannotWear)))
+                return {};
+            AliasEdit edit{item, aEdit.after};
+            if (edit.after)
+            {
+                edit.after->worn = item.worn;
+                edit.after->wornLeft = item.wornLeft;
+                edit.after->cannotWear = item.cannotWear;
+            }
+            return edit;
+        }
+    return {};
+}
+
+std::optional<AliasEdit> LastAlias(const Bag& aBag, ItemId aItem)
+{
+    const StackKey* last{};
+    for (const auto& [item, count] : aBag)
+        if (item.base == aItem && count)
+        {
+            if (last || count != 1 || item.alias == SubjectId{} || item.worn || item.wornLeft || item.cannotWear)
+                return {};
+            last = &item;
+        }
+    if (!last)
+        return {};
+    return AliasEdit{*last, {}};
 }
 
 bool CanReportBinding(const Bag& aHost, const Bag& aPlayer, const Amount& aChange)

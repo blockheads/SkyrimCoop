@@ -251,6 +251,29 @@ struct AliasTake
     bool operator==(const AliasTake&) const = default;
 };
 
+// One existing quest list, never an instruction to mint a new item. No after value means consumption.
+struct AliasEdit
+{
+    StackKey before;
+    std::optional<StackKey> after;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(before, after);
+    }
+    bool operator==(const AliasEdit&) const = default;
+};
+
+struct ObservedAlias
+{
+    ActorLife player;
+    AliasEdit edit;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(player, edit);
+    }
+    bool operator==(const ObservedAlias&) const = default;
+};
+
 struct AliasMoved
 {
     ActionId action{};
