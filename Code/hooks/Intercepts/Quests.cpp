@@ -11,7 +11,7 @@
 #include <spdlog/spdlog.h>
 #include <utility>
 #if COOP_TEST_HARNESS
-#include <Intercepts/Observers.h>
+#include <Intercepts/TraceDetours.h>
 #endif
 
 namespace Hooks
@@ -154,19 +154,6 @@ struct EnsureStarted : Detour<25003>
     }
 };
 
-struct FindFragment : Detour<53429>
-{
-    static bool Hook(void* apMap, uint32_t aQuest, uint32_t aStage, uint32_t aItem, void* apScript, void* apFunction)
-    {
-        const bool found = Real(apMap, aQuest, aStage, aItem, apScript, apFunction);
-#if COOP_TEST_HARNESS
-        if (const auto* observe = g_questObserver.load(); observe && found)
-            observe->fragment(aQuest);
-#endif
-        return found;
-    }
-};
-
 // A plugin can wrap any one of these calls independently. Keep its target per site and let
 // the original read finish before substituting a displayed slot. All other callers stay native.
 using Handle = BSPointerHandle<TESObjectREFR>;
@@ -292,7 +279,7 @@ Initializer s_quests([] {
     Install<Build>();
     Install<Visit>();
 #if COOP_TEST_HARNESS
-    Install<FindFragment>();
+    Install<Trace::FindFragment>();
 #endif
 });
 } // namespace
