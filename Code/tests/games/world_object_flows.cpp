@@ -97,6 +97,26 @@ TEST_CASE_METHOD(ObjectGames, "The host orders competing pulls and plays each le
     CHECK(late.clips.size() == 2);
 }
 
+TEST_CASE_METHOD(ObjectGames, "Two guests predict the same lever but each sees only one pull",
+                 "[objects][world][req:general/once:R2]")
+{
+    Join();
+    REQUIRE(away.Press(guest, lever) == PressStep::Predict);
+    REQUIRE(late.Press(third, lever) == PressStep::Predict);
+    Frame();
+    CHECK(home.activations == std::vector<ActorLife>{second});
+    CHECK(away.clips.size() == 1);
+    CHECK(late.clips.size() == 1);
+    host.Objects().Inputs()->Animate(lever, "Return");
+    Frame();
+    CHECK(away.clips.back() == "Return");
+    CHECK(late.clips.back() == "Return");
+    CHECK(home.Press(host, lever) == PressStep::Order);
+    Frame();
+    CHECK(away.clips.size() == 3);
+    CHECK(late.clips.size() == 3);
+}
+
 TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays with travel",
                  "[objects][world][travel]")
 {

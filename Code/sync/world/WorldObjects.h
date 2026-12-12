@@ -50,6 +50,7 @@ class WorldObjects
     std::shared_ptr<WorldInput> m_input;
     std::map<ObjectId, ActionId> m_used;
     std::map<ObjectId, Replica> m_records;
+    std::set<ObjectId> m_predicted;
     std::map<uint32_t, ObjectId> m_created;
     std::set<uint32_t> m_madeHere;
     std::set<ObjectId> m_work;

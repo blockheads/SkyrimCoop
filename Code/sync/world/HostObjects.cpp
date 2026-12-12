@@ -168,15 +168,19 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, uint64_t aNow)
             Snapshot(aPort, record, player);
     m_joining.clear();
     Flush(aPort);
-    for (const auto& order : m_orders)
-        Use(aPort, order, aNow);
-    m_orders.clear();
+    // Skyrim may reenter Leave during an activation. Retire must not invalidate this batch.
+    for (const auto& order : std::exchange(m_orders, {}))
+    {
+        const auto* current = Find(m_players, order.use.player.actor);
+        if (current && current->first == order.use.player && current->second == order.player)
+            Use(aPort, order, aNow);
+    }
     std::erase_if(m_picks, [aNow](const auto& aPick) {
         return aNow > aPick.second.since && aNow - aPick.second.since >= 15000;
     });
-    for (const auto& touch : m_contacts)
-        if (const auto object = Read(aPort, touch.trap))
+    for (const auto& touch : std::exchange(m_contacts, {}))
+        if (const auto object = Read(aPort, touch.trap);
+            object && object->base && !object->state.flags.deleted && !object->state.flags.disabled)
             static_cast<void>(aPort.Touch(object->address, touch));
-    m_contacts.clear();
 }
 } // namespace Coop

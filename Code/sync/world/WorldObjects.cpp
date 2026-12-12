@@ -58,6 +58,8 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
         }
         else if (apHost)
             apHost->Observe(aLoop, std::move(event));
+        else if (const auto* pull = std::get_if<PredictedPull>(&event))
+            m_predicted.insert(Shared(pull->form));
         else if (auto* touch = std::get_if<TrapTouch>(&event))
         {
             touch->trap = Shared(touch->trap.form);
@@ -84,6 +86,8 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
             m_used[state->id] = state->used;
         if (m_input->Hosting())
             return;
+        if (state->snap || state->state.flags.deleted)
+            m_predicted.erase(state->id);
         m_records[state->id].ordered.emplace_back(static_cast<const ObjectReport&>(*state));
         m_work.insert(state->id);
     }
@@ -94,7 +98,9 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
     {
         auto& record = m_records[clip->id];
         record.animated = true;
-        if (clip->playedBy != m_session.Local())
+        // A competing pull at the same lever also played here. A script clip has no player.
+        const bool predicted = clip->playedBy != PlayerId{} && m_predicted.erase(clip->id) != 0;
+        if (!predicted && clip->playedBy != m_session.Local())
         {
             record.ordered.emplace_back(PlayClip{*clip, aNow});
             m_work.insert(clip->id);

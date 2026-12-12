@@ -6,6 +6,8 @@ namespace Coop
 PressStep WorldInput::Press(const Activation& aPress)
 {
     const auto step = DecidePress(aPress, m_host);
+    if (step == PressStep::Predict && aPress.kind == ObjectKind::Lever)
+        m_events.Post(PredictedPull{aPress.form});
     if (step == PressStep::Order || step == PressStep::Predict)
         m_events.Post(ObjectUse{{}, {aPress.form}, ObjectVerb::Activate, {}, aPress.base, aPress.open});
     return step;

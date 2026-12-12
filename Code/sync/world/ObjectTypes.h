@@ -66,7 +66,12 @@ struct ObjectBirth
     ObjectAddress address;
 };
 
-using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, TrapTouch, TrapBlow>;
+struct PredictedPull
+{
+    uint32_t form{};
+};
+
+using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow>;
 
 struct PullResult
 {
