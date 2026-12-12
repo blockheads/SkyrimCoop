@@ -37,6 +37,14 @@ BodyBatch SelectBodies(BodyBudget aBudget, std::span<BodyCandidate> aDue, uint64
     const auto dt = aNow - std::min(aNow, aBudget.updated);
     aBudget.updated = aNow;
     aBudget.available = std::min(aBudget.burst, aBudget.available + aBudget.rate * static_cast<float>(dt) / 1000.f);
+    uint64_t total{};
+    for (const auto& item : aDue)
+        total += item.bytes;
+    if (static_cast<float>(total) <= aBudget.available)
+    {
+        aBudget.available -= static_cast<float>(total);
+        return {aBudget, aDue.size()};
+    }
     std::ranges::sort(aDue, std::greater{}, &BodyCandidate::priority);
     BodyBatch result{aBudget};
     for (const auto& item : aDue)
@@ -45,7 +53,7 @@ BodyBatch SelectBodies(BodyBudget aBudget, std::span<BodyCandidate> aDue, uint64
         if (bytes > result.left.available)
             break;
         result.left.available -= bytes;
-        result.send.push_back(item.id);
+        ++result.count;
     }
     return result;
 }

@@ -1,12 +1,12 @@
 #pragma once
 #include <Values/BodyMotion.h>
+#include <cstddef>
 #include <optional>
 #include <span>
 
 namespace Coop
 {
-// A viewer's allowance covers unreliable clutter only. The full precision
-// sample is roughly four times the size of the old packed frame.
+// A viewer's allowance covers only the actual framed bytes of replaceable clutter motion.
 struct BodyBudget
 {
     float rate{32768};
@@ -19,6 +19,7 @@ struct BodyReceipt
     uint64_t tick{};
     uint64_t sentAt{};
     BodyVector position;
+    uint64_t offered{};
 };
 struct BodyCandidate
 {
@@ -29,7 +30,7 @@ struct BodyCandidate
 struct BodyBatch
 {
     BodyBudget left;
-    std::vector<BodyId> send;
+    size_t count{}; // Prefix of the candidates, reordered only under pressure.
 };
 
 [[nodiscard]] bool NearBody(const BodySample& aSample, const std::optional<Location>& aViewer,

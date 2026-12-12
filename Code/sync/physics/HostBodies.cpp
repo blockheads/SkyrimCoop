@@ -10,6 +10,15 @@
 
 namespace Coop
 {
+std::map<PlayerId, BodyTraffic> HostBodies::Traffic() const
+{
+    std::map<PlayerId, BodyTraffic> result;
+    for (const auto& [player, viewer] : m_joined)
+        if (player != m_host)
+            result.emplace(player, viewer.traffic);
+    return result;
+}
+
 bool HostBodies::Dragging(PlayerId aPlayer) const
 {
     return std::ranges::any_of(m_flights, [&](const auto& aRow) {
@@ -180,12 +189,20 @@ void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t
 {
     if (aNext.phase != BodyPhase::Loose)
         return m_out.RelayPose(MessageFrom<NotifyBodySample>(aNext), aTrack.writer);
-    if (aTrack.writer != m_host)
-        m_out.SendBodyTo(m_host, MessageFrom<NotifyBodySample>(aNext));
+    if (aTrack.writer == m_host && (m_joined.empty() || (m_joined.size() == 1 && m_joined.contains(m_host))))
+        return;
     const auto& last = aTrack.latest;
+    auto& packet = m_flights.at(last.id).latest;
+    packet = m_out.PackBody(MessageFrom<NotifyBodySample>(aNext));
+    if (aTrack.writer != m_host)
+        m_out.SendBodyTo(m_host, packet);
     for (auto& [player, viewer] : m_joined)
-        if (player != m_host && player != aTrack.writer)
-            viewer.sent.try_emplace(last.id, BodyReceipt{last.tick, aNow, last.parts.front().position});
+    {
+        if (player == m_host || player == aTrack.writer)
+            continue;
+        viewer.traffic.sampled.Add(packet.Size());
+        viewer.sent.try_emplace(last.id, BodyReceipt{last.tick, aNow, last.parts.front().position});
+    }
 }
 
 void HostBodies::Flush(uint64_t aNow)
@@ -204,24 +221,35 @@ void HostBodies::Flush(uint64_t aNow)
         due.clear();
         std::erase_if(viewer.sent, [&](const auto& entry) {
             const auto& [id, receipt] = entry;
-            const auto* track = Find(m_tracks, id);
-            if (!track || track->resting)
+            const auto* flight = Find(m_flights, id);
+            if (!flight)
                 return true;
-            const auto& next = track->latest;
-            if (next.tick > receipt.tick && NearBody(next, eye, m_flights.at(id).space, viewer.space))
-                due.push_back({id, 80u + 52u * static_cast<uint32_t>(next.parts.size()),
-                               BodyPriority(receipt, next, aNow)});
+            const auto& next = m_tracks.at(id).latest;
+            if (next.tick > receipt.tick && NearBody(next, eye, flight->space, viewer.space))
+                due.push_back({id, static_cast<uint32_t>(flight->latest.Size()), BodyPriority(receipt, next, aNow)});
             return false;
         });
         if (due.empty())
             continue;
         const auto batch = SelectBodies(viewer.budget, due, aNow);
         viewer.budget = batch.left;
-        for (const auto id : batch.send)
+        for (size_t i = 0; i < due.size(); ++i)
         {
-            const auto& next = m_tracks.at(id).latest;
-            m_out.SendBodyTo(player, MessageFrom<NotifyBodySample>(next));
-            viewer.sent.at(id) = {next.tick, aNow, next.parts.front().position};
+            const auto& item = due[i];
+            const auto& next = m_tracks.at(item.id).latest;
+            auto& receipt = viewer.sent.at(item.id);
+            if (receipt.offered != next.tick)
+            {
+                receipt.offered = next.tick;
+                viewer.traffic.budgeted.Add(item.bytes);
+                if (i >= batch.count)
+                    viewer.traffic.withheld.Add(item.bytes);
+            }
+            if (i < batch.count && m_out.SendBodyTo(player, m_flights.at(item.id).latest))
+            {
+                viewer.traffic.sent.Add(item.bytes);
+                receipt = {next.tick, aNow, next.parts.front().position};
+            }
         }
     }
 }

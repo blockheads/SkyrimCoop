@@ -136,3 +136,80 @@ TEST_CASE_METHOD(BodyGames, "The mouse springs cannot own both an item and a cor
         CHECK(away.items.held);
     }
 }
+
+TEST_CASE("Loose motion charges the encoded packets once per viewer, even across a budget retry",
+          "[Physics][physics][stream][req:features/physics:R1][req:general/close-enough:R2]")
+{
+    Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
+    REQUIRE(session.Admit(ben));
+    REQUIRE(session.Admit(cy));
+    FakeBodies native;
+    Location visitor{SubjectId{0x17}};
+    HostBodies bodies(session, &native,
+                      {.hand = [](PlayerId) { return BodyHand{first, true}; },
+                       .item = [](SubjectId) -> const LooseItem* { return nullptr; },
+                       .follow = [](const BodyTrack&, bool) {},
+                       .viewer = [&](PlayerId aPlayer) { return aPlayer == cy ? visitor : Location{hall}; }});
+    bodies.WriteSnapshot(ben);
+    bodies.WriteSnapshot(cy);
+    for (uint64_t i = 1; i <= 3; ++i)
+    {
+        auto& sample = native.Add({SubjectId{1000 + i}}, 5).sample;
+        sample.parts.resize(255);
+        sample.tick = 100;
+        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodyEdit>({BodyChange::Wake, first, sample}), 100));
+    }
+    const auto claims = session.Outgoing();
+    REQUIRE(claims.size() == 6);
+    CHECK(std::ranges::all_of(claims, &Packet::reliable));
+    for (auto sample : bodies.Snapshot())
+    {
+        sample.tick = 150;
+        sample.parts.front().position.x = 18;
+        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodySample>(sample), 150));
+    }
+    bodies.Tick(150);
+    const auto firstBatch = session.Outgoing();
+    REQUIRE(firstBatch.size() == 2);
+    uint64_t bytes{};
+    for (const auto& packet : firstBatch)
+    {
+        CHECK(packet.destination == ben);
+        CHECK_FALSE(packet.reliable);
+        bytes += packet.bytes.size();
+    }
+    CHECK(bytes <= 16384);
+    const auto before = bodies.Traffic();
+    CHECK(before.at(ben).sampled.samples == 3);
+    CHECK(before.at(ben).budgeted.samples == 3);
+    CHECK(before.at(ben).withheld.samples == 1);
+    CHECK(before.at(ben).sent.samples == 2);
+    CHECK(before.at(ben).sent.bytes == bytes);
+    CHECK(before.at(ben).budgeted.bytes == bytes + before.at(ben).withheld.bytes);
+    CHECK(before.at(cy).sampled.bytes == before.at(ben).sampled.bytes);
+    CHECK(before.at(cy).budgeted.samples == 0);
+    CHECK(before.at(cy).withheld.samples == 0);
+    CHECK(before.at(cy).sent.bytes == 0);
+
+    bodies.Tick(151);
+    CHECK(session.Outgoing().empty());
+    CHECK(bodies.Traffic().at(ben).withheld.samples == 1);
+    visitor.cell = hall;
+    bodies.Tick(400);
+    const auto next = session.Outgoing();
+    REQUIRE(next.size() == 3);
+    for (const auto& packet : next)
+        if (packet.destination == ben)
+            bytes += packet.bytes.size();
+    const auto after = bodies.Traffic();
+    CHECK(after.at(ben).budgeted.samples == 3);
+    CHECK(after.at(ben).withheld.samples == 1);
+    CHECK(after.at(ben).sent.samples == 3);
+    CHECK(after.at(ben).sent.bytes == bytes);
+    CHECK(after.at(ben).sampled.bytes == bytes);
+    CHECK(after.at(cy).sent.samples == 2);
+    CHECK(after.at(cy).withheld.samples == 1);
+    bodies.Leave(cy);
+    CHECK_FALSE(bodies.Traffic().contains(cy));
+}

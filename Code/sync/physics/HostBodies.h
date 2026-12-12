@@ -27,6 +27,24 @@ struct BodyWorld
     std::function<std::optional<Location>(PlayerId)> viewer;
 };
 
+// Per joined guest, loose notifications only. Bytes include the world and opcode, before transport framing.
+struct BodyTraffic
+{
+    struct Volume
+    {
+        uint64_t samples{}, bytes{};
+        void Add(size_t aBytes)
+        {
+            ++samples;
+            bytes += aBytes;
+        }
+    };
+    Volume sampled;  // Accepted from another writer, before coalescing and relevance.
+    Volume budgeted; // Distinct points offered to this viewer's budget.
+    Volume withheld; // First deferral. The same point can still be sent later.
+    Volume sent;
+};
+
 class HostBodies
 {
   public:
@@ -35,6 +53,7 @@ class HostBodies
     {
     }
     [[nodiscard]] bool OnRequest(PlayerId aSender, const RequestMessage& aRequest, uint64_t aNow);
+    [[nodiscard]] std::map<PlayerId, BodyTraffic> Traffic() const;
     [[nodiscard]] bool Dragging(PlayerId aPlayer) const;
     [[nodiscard]] bool Tracking(ActorLife aActor) const;
     [[nodiscard]] ActionId LastRest(BodyId aId) const;
@@ -69,6 +88,7 @@ class HostBodies
     {
         uint64_t heard{};
         uint32_t space{};
+        BodyPacket latest;
     };
     std::map<BodyId, Flight> m_flights;
     uint64_t m_sweep{};
@@ -80,6 +100,7 @@ class HostBodies
         SubjectId cell{};
         uint32_t space{};
         BodyBudget budget;
+        BodyTraffic traffic;
         std::map<BodyId, BodyReceipt> sent;
     };
     std::map<PlayerId, Viewer> m_joined;

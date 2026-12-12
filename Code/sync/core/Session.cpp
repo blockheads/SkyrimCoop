@@ -248,10 +248,19 @@ void HostOutput::RelayPose(const NotifyActorSample& aPose)
     Distribute(Encode(m_session.World(), aPose), false);
 }
 
-void HostOutput::SendBodyTo(PlayerId aTo, const NotifyBodySample& aPose)
+BodyPacket HostOutput::PackBody(const NotifyBodySample& aPose) const
 {
-    if (m_session.m_members.contains(aTo))
-        m_session.Route(aTo, Encode(m_session.World(), aPose), false);
+    BodyPacket packet;
+    packet.m_bytes = Encode(m_session.World(), aPose);
+    return packet;
+}
+
+bool HostOutput::SendBodyTo(PlayerId aTo, const BodyPacket& aPacket)
+{
+    if (!m_session.m_members.contains(aTo) || aPacket.m_bytes.empty())
+        return false;
+    m_session.Route(aTo, aPacket.m_bytes, false);
+    return true;
 }
 
 void HostOutput::RelayPose(const NotifyBodySample& aPose, PlayerId aWriter)

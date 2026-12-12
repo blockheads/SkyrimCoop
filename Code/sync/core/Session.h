@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Identity.h>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <set>
@@ -122,6 +123,20 @@ class Session
     uint64_t m_nextAction{};
 };
 
+// One world-stamped motion message, shared by all of this sample's recipients.
+class BodyPacket
+{
+  public:
+    [[nodiscard]] size_t Size() const
+    {
+        return m_bytes.size();
+    }
+
+  private:
+    friend class HostOutput;
+    std::string m_bytes;
+};
+
 class HostOutput
 {
   public:
@@ -142,7 +157,8 @@ class HostOutput
     void RelayPose(const NotifyPose& aPose);
     void RelayPose(const NotifyActorSample& aPose);
     void RelayPose(const NotifyBodySample& aPose, PlayerId aWriter);
-    void SendBodyTo(PlayerId aTo, const NotifyBodySample& aPose);
+    [[nodiscard]] BodyPacket PackBody(const NotifyBodySample& aPose) const;
+    bool SendBodyTo(PlayerId aTo, const BodyPacket& aPacket);
 
   private:
     void Distribute(const std::string& aBytes, bool aReliable, PlayerId aExcept = {});
