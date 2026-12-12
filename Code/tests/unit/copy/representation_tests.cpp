@@ -365,3 +365,27 @@ TEST_CASE("Furniture detaches graph physics before inserting bodies and restores
     bodies.dynamic = true;
     CHECK(bodies.Steps({33, false}) == std::vector{Step::Keyframe, Step::Layer});
 }
+
+TEST_CASE("A hand coating needs a held weapon, a dose and a portable poison",
+          "[copies][potions][req:features/items:R2]")
+{
+    const PlayerId host{1};
+    const ActorRole role{{SubjectId{3}, LifeId{4}}, PlayerId{2}, true};
+    ActorReport report{role.body, {7, 0x13746, "Ria", true, 50}};
+    auto& hands = report.hands;
+    const auto accepts = [&] { return DecideActorReport(host, role.owner, &role, report, false).has_value(); };
+    hands.rightPoison = WeaponPoison{kBrewed, 3, Mixture{true, {{ItemId{0x3eb42}, 10, 0, 5, 20}}}};
+    CHECK_FALSE(accepts());
+    hands.right = ItemId{0x12eb7};
+    CHECK(accepts());
+    hands.rightPoison->mixture->poison = false;
+    CHECK_FALSE(accepts());
+    hands.rightPoison->mixture.reset();
+    CHECK_FALSE(accepts());
+    hands.rightPoison->base = ItemId{0xff000010};
+    CHECK_FALSE(accepts());
+    hands.rightPoison->base = ItemId{0x73f34};
+    CHECK(accepts());
+    hands.rightPoison->count = 0;
+    CHECK_FALSE(accepts());
+}

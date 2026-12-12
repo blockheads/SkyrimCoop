@@ -60,11 +60,12 @@ struct Players
     Player host{ana, first}, one{ben, second}, two{cy, thirdBody};
     bool together{true};
     uint64_t now{};
-    explicit Players(const Bag& aBag = {})
+    explicit Players(const Bag& aBag = {}, bool aThird = true)
     {
         REQUIRE(host.game.Join(ana, {first}));
         REQUIRE(host.game.Join(ben, {second}, aBag));
-        REQUIRE(host.game.Join(cy, {thirdBody}));
+        if (aThird)
+            REQUIRE(host.game.Join(cy, {thirdBody}));
         Settle();
     }
     void Step()
@@ -1619,4 +1620,57 @@ TEST_CASE("A returning character gets the intervening door unlock and the chest'
     visit(back, cy);
     CHECK(back.Contents() == Bag{{goldStack, 7}});
     CHECK(firstVisit.Contents() == Bag{{goldStack, 50}});
+}
+
+TEST_CASE("The first guest's gold and coated sword survive the first report and a later arrival",
+          "[items][equipment][potions][req:general/arriving-later:R1][req:features/items:R2]")
+{
+    Players p({}, false);
+    p.host.actors.player = Dressed(first);
+    const bool early = GENERATE(false, true);
+    const int gold = early ? 30 : 70;
+    auto hero = Dressed(second);
+    hero.hands.right = sword.base;
+    if (!early)
+    {
+        p.one.actors.player = Dressed(second);
+        p.Settle();
+    }
+    auto blade = sword;
+    blade.worn = true;
+    blade.poison = kBrewed;
+    blade.poisonCount = 3;
+    blade.mixture = Mixture{true, {{ItemId{0x3eb42}, 10, 0, 5, 20}}};
+    hero.hands.rightPoison = WeaponPoison{blade.poison, blade.poisonCount, blade.mixture};
+    p.one.actors.player = hero;
+    p.one.items.bag = {{goldStack, gold}, {blade, 1}};
+    p.one.game.Items().StackChanged(kGold);
+    p.one.game.Items().StackChanged(sword.base);
+    p.one.game.BetweenFrames();
+    if (early)
+        REQUIRE_FALSE(p.host.actors.actors.contains(second.actor));
+    p.Settle();
+    REQUIRE(p.host.actors.actors.at(second.actor).hands == hero.hands);
+    REQUIRE(p.host.game.HostItems()->CountStack(ben, goldStack) == gold);
+    REQUIRE(p.host.game.HostItems()->CountStack(ben, blade) == 1);
+    REQUIRE(p.host.game.Join(cy, {thirdBody}));
+    p.Settle();
+    CHECK(p.two.actors.actors.contains(first.actor));
+    CHECK(p.two.actors.actors.at(second.actor).hands == hero.hands);
+    CHECK(p.two.items.bag.empty());
+    CHECK(p.host.items.bag.empty());
+
+    // Exhausting a poison does not change the weapon form. Clear the last dose on both copies.
+    hero.hands.rightPoison.reset();
+    auto clean = sword;
+    clean.worn = true;
+    p.one.items.bag.erase(blade);
+    p.one.items.bag[clean] = 1;
+    p.one.game.Items().StackChanged(sword.base);
+    p.one.actors.player = hero;
+    p.Settle();
+    CHECK(p.host.actors.actors.at(second.actor).hands == hero.hands);
+    CHECK(p.two.actors.actors.at(second.actor).hands == hero.hands);
+    CHECK(p.host.game.HostItems()->CountStack(ben, blade) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ben, clean) == 1);
 }

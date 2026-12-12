@@ -9,6 +9,11 @@ namespace Coop
 {
 namespace
 {
+bool ValidCoating(ItemId aHand, uint32_t aSpell, const std::optional<WeaponPoison>& aPoison)
+{
+    return !aPoison || (aHand != ItemId{} && aHand < ItemId{0xff000000} && !aSpell && aPoison->WellFormed());
+}
+
 bool ValidPool(const ActorPool& aPool)
 {
     return std::isfinite(aPool.permanent) && std::isfinite(aPool.temporary) && std::isfinite(aPool.current) &&
@@ -251,6 +256,9 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
         !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > kInstantAlpha + 1 ||
         (state.alpha > 1 && state.alpha < kInstantAlpha) || state.level > UINT16_MAX ||
+        !ValidCoating(aReport.hands.left, aReport.hands.leftSpell, aReport.hands.leftPoison) ||
+        !ValidCoating(aReport.hands.right, aReport.hands.rightSpell, aReport.hands.rightPoison) ||
+        (aReport.hands.both && aReport.hands.leftPoison) ||
         aReport.hands.voice >= 0xff000000 || !ValidLook(aReport.body, state.gaze))
         return {};
     if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||

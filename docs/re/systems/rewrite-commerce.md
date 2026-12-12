@@ -80,3 +80,19 @@ retry coins already submitted and spent inside the native call. A refused sale n
   6404D0 compares ordered effects. The crafting call releases its temporary with 36171 (63F650) after
   adding the item. 11822 (169C60) uses 184B90 to hold a poison on a list separately. A brewed stack
   uses its recipe. A change to one such form rereads the brewed group.
+
+## Weapon coatings on copies
+
+Read on Steam 1.7.104 in the [shops journal](../journal/1.7.104/rewrite-shops.tsv).
+11822 (169C60) locks the list, normalizes a zero count to one (169CC7) and updates or adds type
+62. Its helper 184B90 drops the previous temporary reference at 184BDA and takes one on the new
+form at 184C17 during play. StackBase owns the factory reference only through this call. To clear
+the coating, 12354 (17F8B0) unlinks the extra at 17F98A or 17F990, calls its deleting destructor
+at 17F9D9 and clears its presence bit at 17F9F8 under the list write lock.
+
+Hands carries the poison and dose count on the equipped weapon for each hand. A two-handed weapon
+uses only the right list. After equip, resolve the worn list again and apply a local poison form
+from the recipe. This writes an extra on a visual copy. The attacking game still supplies the
+hit and the resulting effects. Unworn items remain in their player's bag and the host ledger.
+Check two identical swords, a two-handed weapon, menu closure, a rebuilt model and the last dose
+during play. The fake exercises reports, readback and arrival but has no native list allocator.
