@@ -100,7 +100,7 @@ struct SavedInventory
 // The co-op section of the co-save. Only the selected character travels with a guest's image.
 struct WorldSave
 {
-    static constexpr uint32_t kVersion = 13;
+    static constexpr uint32_t kVersion = 14;
     uint32_t version{kVersion};
     SaveKey key;
     StoryId story{};
@@ -122,8 +122,8 @@ struct WorldSave
                 return;
         const auto saved = [](auto& aFields, Character& aCharacter) { aFields(aCharacter, aCharacter.position); };
         a(key, story, player, Wire::List(rewards, 1000000), Wire::List(characters, 65536, saved), inventory,
-          Wire::List(actors, 65536), Wire::List(motion, 65536), Wire::List(graphs, 65536),
-          Wire::List(bodies, 65536), Wire::List(followers, 65536), Wire::List(horses, 65536));
+          Wire::List(actors, 65536), Wire::List(motion, 65536), Wire::List(graphs, 65536), Wire::List(bodies, 65536),
+          Wire::List(followers, 65536), Wire::List(horses, 65536));
     }
     bool operator==(const WorldSave&) const = default;
 };

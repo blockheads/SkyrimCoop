@@ -4,9 +4,7 @@
 #include <Play/Inputs.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Followers/Companions.h>
-#if __has_include(<adapters/Scripts/Dispatch.h>)
 #include <adapters/Scripts/Dispatch.h>
-#endif
 #include <followers/rules/Orders.h>
 #include <game/GameInput.h>
 
@@ -26,14 +24,12 @@ void Changed(Actor* apActor, FollowerWrite aWrite)
     auto event = Native::Companions::Write(*apActor, aWrite);
     if (const auto* line = Native::ActiveLine())
         event.cause = line->line;
-#if __has_include(<adapters/Scripts/Dispatch.h>)
     // The VM normally runs the end fragment after 25616 has returned.
     else if (const auto* script = Native::ActiveScript())
     {
         event.world = script->world;
         event.cause = script->line;
     }
-#endif
     input->followerEvents.Post(event);
 }
 
@@ -76,20 +72,20 @@ void ConnectFollowers(Native::Companions& aParty, Native::Conversations& aDialog
     s_dialogue = &aDialogue;
     s_input = aInput;
     Hooks::SetFollowerCallbacks({
-        .teammate = [](Actor* apActor, bool aSet) {
-            Changed(apActor, aSet ? FollowerWrite::Recruit : FollowerWrite::Dismiss);
-        },
-        .value = [](ActorValueOwner* apOwner, uint32_t aValue, float aAmount) {
-            if (auto* actor = Native::Companions::WaitingOwner(apOwner, aValue))
-                Changed(actor, aAmount == 0.f ? FollowerWrite::Follow : FollowerWrite::Wait);
-        },
+        .teammate = [](Actor* apActor,
+                       bool aSet) { Changed(apActor, aSet ? FollowerWrite::Recruit : FollowerWrite::Dismiss); },
+        .value =
+            [](ActorValueOwner* apOwner, uint32_t aValue, float aAmount) {
+                if (auto* actor = Native::Companions::WaitingOwner(apOwner, aValue))
+                    Changed(actor, aAmount == 0.f ? FollowerWrite::Follow : FollowerWrite::Wait);
+            },
         .target = &Target,
-        .sneak = [](Actor* apActor, bool aPlayer) {
-            return ActionInput() ? s_party->Sneaking(*apActor, aPlayer) : aPlayer;
-        },
-        .otherPlayer = [](TESObjectREFR* apRef) {
-            return apRef && apRef->formType == Actor::Type && s_dialogue->OtherPlayer(static_cast<Actor*>(apRef));
-        },
+        .sneak = [](Actor* apActor,
+                    bool aPlayer) { return ActionInput() ? s_party->Sneaking(*apActor, aPlayer) : aPlayer; },
+        .otherPlayer =
+            [](TESObjectREFR* apRef) {
+                return apRef && apRef->formType == Actor::Type && s_dialogue->OtherPlayer(static_cast<Actor*>(apRef));
+            },
     });
 }
 } // namespace Coop::Runtime

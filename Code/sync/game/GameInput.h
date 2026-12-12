@@ -2,9 +2,8 @@
 #include <Values/Identity.h>
 #include <atomic>
 #include <core/Posted.h>
-#include <followers/FollowerTypes.h>
-#include <holders/HolderTypes.h>
 #include <dialogue/DialogueCallbacks.h>
+#include <followers/FollowerTypes.h>
 #include <holders/HolderTypes.h>
 #include <inventory/InventoryTypes.h>
 #include <memory>
