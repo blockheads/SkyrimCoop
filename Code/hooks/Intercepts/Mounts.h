@@ -15,8 +15,8 @@ struct MountCallbacks
     void (*attached)(RefrInteraction*);
     uint64_t (*detach)(RefrInteraction*, bool, Engine::SignatureOf<41539>*);
     uint32_t (*seat)(RefrInteraction*, Actor**, Actor**, Engine::SignatureOf<40358>*);
-    void (*result)(RefrInteraction*, uint32_t);
-    void (*controller)(NiAVObject*, NiTimeController*);
+    uint32_t (*result)(RefrInteraction*, bool, Engine::SignatureOf<40353>*);
+    void (*controller)(const uint32_t*, const uint32_t*, NiAVObject*, NiTimeController*);
     void (*graphs)(BSAnimationGraphManager*, BSAnimationGraphManager**, GameArray<BSAnimationGraphChannel*>*, bool);
     void (*read)();
     void (*done)();

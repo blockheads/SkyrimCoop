@@ -33,6 +33,16 @@ struct CopyGraph
     std::shared_ptr<GraphLifetime> graph;
 };
 
+struct RegisteredActor
+{
+    ActorKey key;
+    uint32_t handle{};
+    const Actor* identity{};
+    const void* model{};
+    std::shared_ptr<GraphLifetime> graph;
+    [[nodiscard]] bool Matches(Actor* apActor) const;
+};
+
 // Only the frame thread resolves handles or mutates this registry. Jobs see a pointer
 // for equality only, paired with its form number and a value copy of the movement target.
 class ActorCopies final : public CopyPort, public MovementPort
@@ -81,7 +91,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Place(const ActorKey& aKey, const Location& aPlace) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
 
-    [[nodiscard]] std::vector<CopyGraph> Graphs() const;
+    // In subject order, including registrations waiting for 3D.
+    [[nodiscard]] std::vector<RegisteredActor> Registrations() const;
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta) const;

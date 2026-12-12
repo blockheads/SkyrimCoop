@@ -1,0 +1,251 @@
+#include <Misc/BSFixedString.h>
+#include <MovementControl.h>
+#include <Utils.h>
+#include <adapters/Animation/ActorAnimation.h>
+#include <adapters/Mounts/NativeRide.h>
+#include <utility>
+
+namespace Coop::Native
+{
+std::atomic<std::shared_ptr<RideState>> g_riding;
+
+HeldInteraction HeldBy(const Actor* apActor)
+{
+    if (!apActor)
+        return {};
+    ENGINE_FUNCTION(getInteraction, 19649);
+    RefrInteraction* link{};
+    getInteraction(apActor, &link);
+    if (!link)
+        return {};
+    return HeldInteraction(link, [](RefrInteraction* apLink) {
+        if (InterlockedDecrement(&apLink->refCount) == 0)
+            delete apLink;
+    });
+}
+
+const RegisteredActor* RideFrame::Find(ActorLife aBody) const
+{
+    const auto it = actors.find(aBody.actor);
+    return it != actors.end() && it->second.key.body == aBody ? &it->second : nullptr;
+}
+
+const RegisteredActor* RideFrame::ByHandle(uint32_t aHandle) const
+{
+    for (const auto& [id, row] : actors)
+        if (aHandle && row.handle == aHandle)
+            return &row;
+    return nullptr;
+}
+
+const RegisteredActor* RideFrame::ByActor(const Actor* apActor) const
+{
+    for (const auto& [id, row] : actors)
+        if (row.identity == apActor && row.key.form == apActor->formID)
+            return &row;
+    return nullptr;
+}
+
+RidePair::RidePair(const RegisteredActor& aRider, const RegisteredActor& aHorse)
+    : rider(aRider.handle, aRider.identity, aRider.key.form), horse(aHorse.handle, aHorse.identity, aHorse.key.form)
+{
+}
+
+bool RidePair::Matches(const NativeLink& aLink) const
+{
+    return rider.Get() && horse.Get() && !aLink.detached && aLink.native->actorHandle == aLink.rider.handle &&
+           aLink.native->targetHandle == aLink.horse.handle && HeldBy(rider.Get()) == aLink.native;
+}
+
+std::shared_ptr<NativeLink> RideState::Find(RefrInteraction* apLink)
+{
+    const std::lock_guard guard(lock);
+    const auto it = links.find(apLink);
+    return it != links.end() && !it->second->detached ? it->second : nullptr;
+}
+
+std::shared_ptr<NativeLink> RideState::Find(const Interaction& aLink)
+{
+    const std::lock_guard guard(lock);
+    for (const auto& [native, link] : links)
+        if (link->id == aLink && !link->detached)
+            return link;
+    return {};
+}
+
+Riding::Riding(ActorCopies& aCopies, ActorAnimation& aAnimation) : m_copies(aCopies), m_animation(aAnimation)
+{
+}
+
+Riding::~Riding()
+{
+    Shutdown();
+}
+
+void Riding::Install(RideInput aInput)
+{
+    Shutdown();
+    if (!aInput.begin || !aInput.started || !aInput.board || !aInput.detached)
+        return;
+    m_state = std::make_shared<RideState>();
+    m_state->input = aInput;
+    g_riding.store(m_state);
+}
+
+void Riding::Shutdown()
+{
+    if (!m_state)
+        return;
+    m_state->frame.store(nullptr);
+    DrainReaders();
+    auto expected = m_state;
+    g_riding.compare_exchange_strong(expected, nullptr);
+    m_state.reset();
+}
+
+void Riding::Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow)
+{
+    if (!m_state)
+        return;
+    const auto previous = m_state->frame.load();
+    if (previous && previous->world != aWorld)
+    {
+        DrainReaders();
+        std::map<RefrInteraction*, std::shared_ptr<NativeLink>> old;
+        const std::lock_guard guard(m_state->lock);
+        old.swap(m_state->links);
+        m_state->approach.reset();
+    }
+    m_state->Reap();
+    auto frame = std::make_shared<RideFrame>();
+    frame->world = aWorld;
+    frame->tick = aNow;
+    for (const auto& source : aSources)
+    {
+        const Reference ref(source);
+        auto* actor = ref.Get();
+        if (!actor)
+            continue;
+        if (!source.handle)
+            frame->player = source.body;
+        const auto handle = source.handle ? source.handle : actor->GetHandle().handle.iBits;
+        if (source.handle && actor->IsMount())
+            frame->horses.push_back(source);
+        auto row = m_animation.Registration(aWorld, source.body, handle);
+        if (!row || row->identity != actor)
+            row = RegisteredActor{{aWorld, source.body, actor->formID}, handle, actor, nullptr, {}};
+        frame->actors.emplace(source.body.actor, std::move(*row));
+    }
+    for (auto& copy : m_copies.Registrations())
+        if (copy.key.world == aWorld)
+            frame->actors.try_emplace(copy.key.body.actor, std::move(copy));
+    const auto* player = PlayerCharacter::Get();
+    if (!player || !(player->flags2 & Actor::GETTING_ON_OFF_MOUNT))
+    {
+        const std::lock_guard guard(m_state->lock);
+        m_state->approach.reset();
+    }
+    m_state->frame.store(std::move(frame));
+    m_state->closing = false;
+}
+
+std::optional<ActorLife> Riding::HorseLife(WorldId aWorld, const Actor* apActor)
+{
+    if (!apActor || !apActor->IsMount())
+        return {};
+    const auto state = g_riding.load();
+    const auto frame = state ? state->frame.load() : nullptr;
+    if (!frame || frame->world != aWorld || state->closing)
+        return {};
+    if (const auto* row = frame->ByActor(apActor))
+        return row->key.body;
+    return {};
+}
+
+std::vector<HorseReport> Riding::Horses() const
+{
+    std::vector<HorseReport> reports;
+    const auto frame = m_state ? m_state->frame.load() : nullptr;
+    if (!frame)
+        return reports;
+    for (const auto& source : frame->horses)
+    {
+        const auto& row = frame->actors.at(source.body.actor);
+        const Reference ref(row.handle, row.identity, row.key.form);
+        const auto* horse = ref.Get();
+        if (!horse || !horse->IsMount())
+            continue;
+        std::optional<ActorLife> npc;
+        if (const auto slot = HeldBy(horse))
+        {
+            const auto* driver = frame->ByHandle(slot->actorHandle);
+            if (!driver || slot->targetHandle != row.handle || driver->key.body == frame->player ||
+                m_state->Find(slot.get()))
+                continue;
+            const Reference rider(driver->handle, driver->identity, driver->key.form);
+            if (!rider.Get() || HeldBy(rider.Get()) != slot)
+                continue;
+            npc = driver->key.body;
+        }
+        if (const auto where = m_copies.ReadLocation(source))
+            reports.push_back({row.key.body, npc, *where, frame->tick});
+    }
+    return reports;
+}
+
+SeatView Riding::Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const
+{
+    SeatView view;
+    const auto frame = m_state ? m_state->frame.load() : nullptr;
+    if (!frame || frame->world != aWorld)
+        return view;
+    view.tick = frame->tick;
+    {
+        const std::lock_guard guard(m_state->lock);
+        const auto& press = m_state->approach;
+        view.pending = press && press->rider == aRider && press->horse == aHorse;
+    }
+    m_state->Bindings(view, aWorld, aRider, aHorse);
+    const auto* rider = frame->Find(aRider);
+    const auto* horse = frame->Find(aHorse);
+    if (!rider || !horse)
+        return view;
+    const RidePair pair(*rider, *horse);
+    auto* actor = pair.rider.Get();
+    auto* mount = pair.horse.Get();
+    if (!actor || !mount)
+        return view;
+    if (rider->Matches(actor) && horse->Matches(mount))
+        view.nodes = MountNodes{rider->key, horse->key};
+    const auto native = HeldBy(actor);
+    view.mounted = native != nullptr;
+    if (const auto link = m_state->Find(native.get());
+        link && link->id.world == aWorld && link->id.rider == aRider && link->id.horse == aHorse && pair.Matches(*link))
+    {
+        view.link = link->id;
+        view.pending = link->pending;
+        view.nativeStarted = link->started;
+    }
+    if (const auto slot = HeldBy(mount))
+    {
+        // An unrecognised native slot is occupied. It must never authorize boarding or repair.
+        view.slot = Interaction{aWorld, {}, aHorse};
+        if (const auto driver = m_state->Find(slot.get()); driver && driver->id.horse == aHorse &&
+                                                           driver->id.world == aWorld &&
+                                                           driver->rider.handle == slot->actorHandle)
+        {
+            const RidePair current(driver->rider, *horse);
+            if (current.Matches(*driver))
+                view.slot = driver->id;
+        }
+    }
+    view.steering = mount->movementDrivenControl && mount->movementDrivenControl->playerControl;
+    view.sitState = actor->actorState.GetSitSleepState();
+    const bool paired = actor->InPairClip();
+    view.transition = (actor->flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0 || paired;
+    BSFixedString riding("bIsRiding");
+    EngineVirtual(actor->animationGraphHolder).GetVariableBool(&riding, &view.seatedPose);
+    view.exitPlaying = view.sitState == 4 && paired;
+    return view;
+}
+} // namespace Coop::Native

@@ -122,12 +122,20 @@ std::optional<ActorReport> ActorCopies::ReadPlayer() const
     return ActorReport{{}, std::move(looks), Clothing(*player), HeldItems(*player), Condition(*player)};
 }
 
-std::vector<CopyGraph> ActorCopies::Graphs() const
+bool RegisteredActor::Matches(Actor* apActor) const
 {
-    std::vector<CopyGraph> result;
+    if (!apActor || apActor != identity || !model || !graph || graph->retired.load() || apActor->GetNiNode() != model)
+        return false;
+    const void* current{};
+    return apActor->GraphKey(0, &current) == graph->address && current == graph->manager;
+}
+
+std::vector<RegisteredActor> ActorCopies::Registrations() const
+{
+    std::vector<RegisteredActor> result;
+    result.reserve(m_entries.size());
     for (const auto& [id, entry] : m_entries)
-        if (entry.graph && !entry.graph->retired.load())
-            result.push_back({entry.key, entry.body.identity, entry.graph});
+        result.push_back({entry.key, entry.handle, entry.body.identity, entry.model, entry.graph});
     return result;
 }
 

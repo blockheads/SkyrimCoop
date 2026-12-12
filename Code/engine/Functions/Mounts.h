@@ -13,7 +13,7 @@ struct NiTimeController;
 struct NiTransform;
 struct RefrInteraction;
 
-// Steam 1.7.104. Handle and manager output arguments are intrusive smart pointers.
+// Steam 1.7.104. Interaction and manager pointer arguments use intrusive ownership.
 ENGINE_SIGNATURE(19649, bool(const Actor*, RefrInteraction**)); // Actor::GetMountInteraction
 ENGINE_SIGNATURE(20318, void(NiTimeController*, float)); // REFRSyncController::Update
 ENGINE_SIGNATURE(20319, NiTimeController*(uint32_t*, NiAVObject*, uint32_t*, NiAVObject*, const NiTransform*, bool)); // REFRSyncController::Attach

@@ -50,7 +50,7 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Find(WorldId aWorld, Ac
 }
 
 std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, const ActorSource& aSource,
-                                                                uint64_t aNow)
+                                                                uint64_t aNow, const RegisteredActor* apCopy)
 {
     const auto body = aSource.body;
     if (body.actor == SubjectId{} || body.life == LifeId{})
@@ -65,13 +65,18 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
     const auto* graph = model ? actor->GraphKey(0, &manager) : nullptr;
     if (!graph)
         return {};
+    if (apCopy && (!apCopy->graph || apCopy->graph->retired.load() || apCopy->graph->manager != manager ||
+                   apCopy->graph->address != graph || apCopy->identity != actor || apCopy->model != model))
+        return {};
     auto owner = Find(aWorld, body);
     if (!owner || !owner->recorder || owner->binding.graph->address != graph || owner->model != model ||
-        owner->binding.graph->manager != manager || owner->binding.holder != actor)
+        owner->binding.graph->manager != manager || owner->binding.holder != actor ||
+        (apCopy && owner->binding.key != apCopy->key))
     {
         const auto generation = ++m_generation;
-        const ActorKey key{aWorld, body, actor->formID, generation, generation, generation};
-        owner = std::make_shared<Channel>(CopyGraph{key, actor, std::make_shared<GraphLifetime>(manager, graph)});
+        const auto key = apCopy ? apCopy->key : ActorKey{aWorld, body, actor->formID, generation, generation, generation};
+        auto lifetime = apCopy ? apCopy->graph : std::make_shared<GraphLifetime>(manager, graph);
+        owner = std::make_shared<Channel>(CopyGraph{key, actor, std::move(lifetime)});
         owner->model = model;
         owner->recorder = std::make_unique<GraphRecorder>(key);
     }
@@ -84,21 +89,35 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
 {
     auto view = std::make_shared<View>();
     std::vector<GraphRecording> result;
+    auto copies = m_copies.Registrations();
     if (InWorld())
         for (const auto& source : aSources)
-            if (auto owner = Record(aWorld, source, aNow))
+        {
+            // The driver's game can record a horse that is still registered as a copy.
+            const auto it = std::ranges::lower_bound(copies, source.body.actor, {},
+                                                      [](const RegisteredActor& aRow) { return aRow.key.body.actor; });
+            auto* copy = it != copies.end() && it->key.world == aWorld && it->key.body == source.body ? &*it : nullptr;
+            if (auto owner = Record(aWorld, source, aNow, copy))
             {
+                if (copy)
+                    copy->graph.reset();
                 auto batch = owner->recorder->Drain();
                 result.insert(result.end(), std::make_move_iterator(batch.begin()),
                               std::make_move_iterator(batch.end()));
                 view->byGraph.push_back(std::move(owner));
             }
-    for (const auto& binding : m_copies.Graphs())
+        }
+    for (const auto& binding : copies)
     {
+        if (!binding.graph || binding.graph->retired.load())
+            continue;
         const auto& key = binding.key;
         auto channel = Find(key.world, key.body);
         if (!channel || channel->recorder || channel->reset || channel->binding.key != key)
-            channel = std::make_shared<Channel>(binding);
+        {
+            channel = std::make_shared<Channel>(CopyGraph{key, binding.identity, binding.graph});
+            channel->model = binding.model;
+        }
         view->byGraph.push_back(std::move(channel));
     }
     view->byActor = view->byGraph;
@@ -112,6 +131,14 @@ std::optional<NativeGraph> ActorAnimation::ObserveGraph(WorldId aWorld, ActorLif
 {
     if (const auto channel = Find(aWorld, aBody))
         return NativeGraph{channel->binding.key, channel->project.load()};
+    return {};
+}
+
+std::optional<RegisteredActor> ActorAnimation::Registration(WorldId aWorld, ActorLife aBody, uint32_t aHandle) const
+{
+    if (const auto channel = Find(aWorld, aBody))
+        return RegisteredActor{channel->binding.key, aHandle, channel->binding.holder, channel->model,
+                               channel->binding.graph};
     return {};
 }
 

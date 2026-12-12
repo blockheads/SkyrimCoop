@@ -31,6 +31,7 @@ class ActorAnimation final : public AnimationPort
     ~ActorAnimation() override;
     NO_COPY_MOVE(ActorAnimation);
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
+    [[nodiscard]] std::optional<RegisteredActor> Registration(WorldId aWorld, ActorLife aBody, uint32_t aHandle) const;
     void RequestPoint(const ActorKey& aActor) override;
     std::vector<GraphRecording> Collect(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
     void ResumeNative(WorldId aWorld, ActorLife aBody) override;
@@ -81,7 +82,8 @@ class ActorAnimation final : public AnimationPort
         std::vector<std::shared_ptr<Channel>> byGraph;
         std::vector<std::shared_ptr<Channel>> byActor;
     };
-    [[nodiscard]] std::shared_ptr<Channel> Record(WorldId aWorld, const ActorSource& aSource, uint64_t aNow);
+    [[nodiscard]] std::shared_ptr<Channel> Record(WorldId aWorld, const ActorSource& aSource, uint64_t aNow,
+                                                  const RegisteredActor* apCopy);
     [[nodiscard]] std::shared_ptr<Channel> Find(const BShkbAnimationGraph* apGraph) const;
     [[nodiscard]] std::shared_ptr<Channel> Find(WorldId aWorld, ActorLife aBody) const;
     [[nodiscard]] std::vector<ClipSet> Held(const void* apManager) const;
