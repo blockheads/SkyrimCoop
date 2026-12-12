@@ -24,6 +24,10 @@ void Spells::Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId aWorld, boo
         return;
     if (!m_input)
     {
+        // The manager survives an ordinary disconnect. A load, even in solo,
+        // invalidates its local form numbers. Only the frame thread owns the set.
+        if (m_forgetEnchantments.exchange(false))
+            m_enchantments.clear();
         m_input = aInput;
         m_active.store(true, std::memory_order_release);
     }
@@ -37,18 +41,19 @@ void Spells::Publish(std::shared_ptr<MagicCallbacks> aInput, WorldId aWorld, boo
         return;
     m_jobs.Publish(std::make_shared<View>(View{std::move(aInput), actors, aCopies, aGuest}));
 }
-void Spells::DetachJobs()
+void Spells::DetachJobs(bool aReplaced)
 {
+    if (aReplaced)
+        m_forgetEnchantments.store(true);
     if (m_active.exchange(false))
         m_jobs.Detach();
 }
-void Spells::Clear(const MagicCallbacks& aInput, bool)
+void Spells::Clear(const MagicCallbacks& aInput, bool aReplaced)
 {
     if (m_input && m_input.get() != &aInput)
         return;
-    DetachJobs();
+    DetachJobs(aReplaced);
     m_input.reset();
-    m_enchantments.clear();
     m_jobs.Reset();
 }
 bool Spells::Guest() const

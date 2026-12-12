@@ -15,7 +15,7 @@ class Spells final : public MagicPort
     }
     void Publish(std::shared_ptr<MagicCallbacks>, WorldId, bool, std::shared_ptr<const SpellBook>) override;
     void Clear(const MagicCallbacks&, bool) override;
-    void DetachJobs();
+    void DetachJobs(bool aReplaced = true);
     std::optional<AuraState> Observe(ActorLife) const override;
     bool Trained(ActorLife) const override;
     std::optional<uint32_t> Train(ActorLife, const PlayerTraining&) override;
@@ -62,6 +62,7 @@ class Spells final : public MagicPort
     WorkerView<View> m_jobs;
     std::atomic<bool> m_active;
     std::shared_ptr<MagicCallbacks> m_input;
+    std::atomic<bool> m_forgetEnchantments{};
     std::set<uint32_t> m_enchantments;
 };
 } // namespace Coop::Native

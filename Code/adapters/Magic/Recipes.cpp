@@ -74,9 +74,8 @@ LandingSpell::LandingSpell(const SpellLanding& aEvent)
 
 void LandingSpell::Applied(std::set<uint32_t>& aHeld)
 {
-    // 34049 retains temporary alchemy independently. An active enchantment
-    // borrows its entries even after departure. Keep one reference in the
-    // created object manager for the loaded game, releasing repeat acquisitions.
+    // 34049 retains alchemy. 34119 can read an enchantment after departure,
+    // so keep one reference for the loaded game and release repeat acquisitions.
     if (m_enchantment && aHeld.insert(m_enchantment->formID).second)
         m_enchantment = nullptr;
 }
