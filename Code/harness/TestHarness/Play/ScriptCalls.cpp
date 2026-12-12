@@ -77,7 +77,7 @@ bool Pack(Vm& aVm, Variable& aOut, Variable::Type aType, const Json& aValue)
     else if (aType == Variable::kFloat && aValue.is_number())
     {
         const auto number = aValue.get<double>();
-        if (!std::isfinite(number) || std::abs(number) > std::numeric_limits<float>::max())
+        if (!std::isfinite(number) || std::abs(number) > static_cast<double>(std::numeric_limits<float>::max()))
             return false;
         aOut.Set(static_cast<float>(number));
     }
