@@ -119,6 +119,14 @@ class NativeSave(unittest.TestCase):
                 native_save.checkpoint(self.ctx, files, host, guest)
             self.assertEqual(guest.read_bytes(), b"keep")
 
+    def test_solo_waits_for_the_load_fade_even_after_the_hud_returns(self):
+        self.ctx.menus = Mock(return_value={"HUD Menu", "Fader Menu"})
+        self.ctx.takes_input = Mock(return_value=False)
+        self.assertFalse(solo_save.ready(self.ctx))
+        self.ctx.menus.return_value = {"HUD Menu", "LoadWaitSpinner"}
+        self.ctx.takes_input.return_value = True
+        self.assertTrue(solo_save.ready(self.ctx))
+
     def test_journal_overwrite_requires_exactly_the_unchanged_pair_created_here(self):
         with tempfile.TemporaryDirectory() as root:
             save = Path(root) / "save.ess"

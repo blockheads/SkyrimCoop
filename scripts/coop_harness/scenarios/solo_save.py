@@ -32,6 +32,10 @@ def own(ctx, files, path):
     return pair
 
 
+def ready(ctx):
+    return "HUD Menu" in ctx.menus("") and ctx.takes_input("")
+
+
 def continue_game(ctx):
     ctx.player_command("", {"cmd": "main_menu"})
     menu = "Main Menu"
@@ -39,6 +43,7 @@ def continue_game(ctx):
     root = ctx.wait_for("the main menu's list is ready", lambda: next(
         (path for path in roots if ctx.menu_var("", menu, path + "MainListHolder.List_mc.selectedIndex") is not None),
         None), 35)
+    log(f"Main menu movie root: {root}")
     listing = root + "MainListHolder.List_mc."
 
     def selected():
@@ -80,7 +85,7 @@ def run(ctx):
 
     def expect(label, gold):
         ctx.wait_for(f"{label} restores {gold} gold", lambda: read().get("gold") == gold
-                     and "HUD Menu" in ctx.menus("") and "Loading Menu" not in ctx.menus(""), 45)
+                     and ready(ctx), 45, explain=lambda: sorted(ctx.menus("")))
         log(f"{label} confirmed with {gold} gold")
 
     def increase():
@@ -89,7 +94,7 @@ def run(ctx):
         ctx.wait_for(f"mark progress with {gold} gold", lambda: read().get("gold") == gold, 10)
         return gold
 
-    ctx.wait_for("the new character finishes startup", lambda: arrival.initialized(read()), 30)
+    ctx.wait_for("the new character finishes startup", lambda: ready(ctx) and arrival.initialized(read()), 30)
     with ExitStack() as files:
         initial = read()["gold"]
         first = ctx.journal_new_save("")
