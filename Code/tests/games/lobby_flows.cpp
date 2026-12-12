@@ -1,9 +1,9 @@
 #include <catch2/catch.hpp>
 #include <fake/FakeSteam.h>
+#include <join/SteamRoom.h>
 #include <join/rules/Lobby.h>
 #include <network/Link.h>
 #include <network/LoopbackPort.h>
-#include <plugin/Play/SteamRoom.h>
 
 #include <algorithm>
 #include <array>

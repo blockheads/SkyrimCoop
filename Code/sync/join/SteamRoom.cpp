@@ -1,4 +1,4 @@
-#include <plugin/Play/SteamRoom.h>
+#include <join/SteamRoom.h>
 
 #include <PartySize.h>
 #include <join/rules/Lobby.h>
