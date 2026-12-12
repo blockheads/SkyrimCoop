@@ -1,0 +1,63 @@
+#include <algorithm>
+#include <join/rules/CharacterMenu.h>
+
+namespace Coop
+{
+OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered, bool aSameOffer,
+                      bool aExpired) noexcept
+{
+    using enum OfferStep;
+    if (aPhase == MenuPhase::Idle)
+        return None;
+    if (aPhase == MenuPhase::Cancelling)
+        return Pump;
+    if (aPhase == MenuPhase::Creating)
+    {
+        if (!aOffered || !aSameOffer || aStatus.leaving)
+            return CancelCreation;
+        return aStatus.loading && aExpired ? TimedOut : Pump;
+    }
+    if (aStatus.leaving || !aOffered)
+        return aPhase == MenuPhase::Choosing ? Clear : None;
+
+    // Never treat the gap between two loaded worlds as a start from the main menu.
+    if (aStatus.loading || (!aStatus.inGame && !aStatus.mainMenu))
+        return aExpired ? TimedOut : WaitForLoad;
+    return aSameOffer ? None : Offer;
+}
+
+CreationFinish DecideCreationFinish(const CreationUpdate& aUpdate, bool aCancelled, bool aSameOffer) noexcept
+{
+    if (aUpdate.running)
+        return CreationFinish::Wait;
+    if (aCancelled)
+        return CreationFinish::Cancelled;
+    return aSameOffer && aUpdate.completed ? CreationFinish::Capture : CreationFinish::Fail;
+}
+
+MenuResponse DecideMenuResponse(const JoinDecision& aInput, const JoinFacts& aFacts, bool aHasBackup) noexcept
+{
+    using enum MenuResponse;
+    if (aFacts.leaving || (aInput.revision && *aInput.revision != aFacts.revision))
+        return Ignore;
+    if (aInput.action == JoinAction::Cancel)
+        return Stop;
+    if (aFacts.creating)
+        return Ignore;
+    if (aInput.action == JoinAction::Dismiss)
+        return aFacts.hasOffer ? Resume : Dismiss;
+    if (!aFacts.hasOffer || aFacts.choiceSent || aFacts.reason != JoinReason::None)
+        return Ignore;
+    if (aInput.action == JoinAction::Create)
+        return aFacts.inGame && !aHasBackup ? BackUp : Create;
+    if (aInput.action == JoinAction::Choose && aInput.character &&
+        std::ranges::find(aFacts.rows, *aInput.character) != aFacts.rows.end())
+        return Select;
+    return Ignore;
+}
+
+std::string_view PickerProblem(std::string_view aProblem) noexcept
+{
+    return aProblem.empty() ? "Skyrim could not read your current character. Try joining again." : aProblem;
+}
+} // namespace Coop

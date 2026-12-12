@@ -1,0 +1,56 @@
+#include <array>
+#include <catch2/catch.hpp>
+#include <join/rules/CharacterMenu.h>
+
+using namespace Coop;
+
+TEST_CASE("Menu decisions apply only to the offered revision and visible source",
+          "[join][pick][req:features/session:R2]")
+{
+    const std::array rows{PickRow{{CharacterId{3}, "Mara", 17}, CharacterSourceRow::Current}};
+    JoinFacts facts{.room = RoomState::Connected, .hasOffer = true, .inGame = true, .rows = rows, .revision = 4};
+    const auto panel = DescribeJoin(facts);
+    const auto pick = DecideJoinAction(panel, 4, 0);
+    const auto create = DecideJoinAction(panel, 4, 1);
+    const auto back = DecideJoinAction(panel, 4, {});
+    CHECK(DecideMenuResponse(pick, facts, false) == MenuResponse::Select);
+    CHECK(DecideMenuResponse(create, facts, false) == MenuResponse::BackUp);
+    CHECK(DecideMenuResponse(create, facts, true) == MenuResponse::Create);
+    CHECK(DecideMenuResponse(back, facts, false) == MenuResponse::Stop);
+    facts.inGame = false;
+    CHECK(DecideMenuResponse(create, facts, false) == MenuResponse::Create);
+    auto wrong = pick;
+    wrong.character->source = CharacterSourceRow::Local;
+    CHECK(DecideMenuResponse(wrong, facts, false) == MenuResponse::Ignore);
+    ++facts.revision;
+    for (const auto& old : {pick, create, back})
+        CHECK(DecideMenuResponse(old, facts, false) == MenuResponse::Ignore);
+    facts.reason = JoinReason::CreationUnavailable;
+    const auto dismiss = DecideJoinAction(DescribeJoin(facts), facts.revision, {});
+    CHECK(DecideMenuResponse(dismiss, facts, false) == MenuResponse::Resume);
+    facts.hasOffer = false;
+    CHECK(DecideMenuResponse(dismiss, facts, false) == MenuResponse::Dismiss);
+}
+
+TEST_CASE("Offer waits belong to loading and never limit time spent choosing", "[join][pick][req:features/session:R6]")
+{
+    using enum MenuPhase;
+    MenuStatus status{.inGame = true};
+    CHECK(DecideOffer(Waiting, status, false, false, false) == OfferStep::None);
+    CHECK(DecideOffer(Waiting, status, true, false, false) == OfferStep::Offer);
+    CHECK(DecideOffer(Choosing, status, true, true, true) == OfferStep::None);
+    CHECK(DecideOffer(Choosing, status, true, false, false) == OfferStep::Offer);
+    CHECK(DecideOffer(Choosing, status, false, false, false) == OfferStep::Clear);
+    CHECK(DecideOffer(Sent, status, true, false, false) == OfferStep::Offer);
+    CHECK(DecideOffer(Creating, status, true, false, false) == OfferStep::CancelCreation);
+    CHECK(DecideOffer(Creating, status, false, false, false) == OfferStep::CancelCreation);
+    status.loading = true;
+    CHECK(DecideOffer(Choosing, status, true, true, false) == OfferStep::WaitForLoad);
+    CHECK(DecideOffer(Waiting, status, true, false, true) == OfferStep::TimedOut);
+    CHECK(DecideOffer(Creating, status, true, true, true) == OfferStep::TimedOut);
+    CHECK(DecideOffer(Cancelling, status, false, false, true) == OfferStep::Pump);
+    status = {};
+    CHECK(DecideOffer(Waiting, status, true, false, false) == OfferStep::WaitForLoad);
+    status.mainMenu = true;
+    CHECK(DecideOffer(Waiting, status, true, false, false) == OfferStep::Offer);
+}

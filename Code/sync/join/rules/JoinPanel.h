@@ -101,6 +101,7 @@ struct JoinDecision
     JoinAction action{};
     std::optional<PickRow> character; // Choose passes this exact preview to Pick().
     std::string_view notice;          // Local Notify text with static lifetime.
+    std::optional<uint64_t> revision;  // Panel decisions can outlive the catalogue they describe.
 };
 
 struct JoinRow

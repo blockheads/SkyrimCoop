@@ -275,13 +275,13 @@ JoinDecision DecideJoinAction(const JoinPanel& aCurrent, uint64_t aRevision, std
     if (!aCurrent.visible || aCurrent.revision != aRevision)
         return {};
     if (!aRow)
-        return {aCurrent.back};
+        return {aCurrent.back, {}, {}, aRevision};
     if (*aRow >= aCurrent.choices.size())
         return {};
     const auto& choice = aCurrent.choices[*aRow];
     if (choice.character)
-        return {JoinAction::Choose, choice.character};
-    return {JoinAction::Create};
+        return {JoinAction::Choose, choice.character, {}, aRevision};
+    return {JoinAction::Create, {}, {}, aRevision};
 }
 
 JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) noexcept
