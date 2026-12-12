@@ -121,7 +121,7 @@ bool HoldKnock(uint8_t aState) noexcept
 
 KnockStep ReplayKnock(BodyPhase aSeen, BodyPhase aGoal, bool aIssued)
 {
-    if (aSeen == BodyPhase::Standing && aGoal == BodyPhase::Down && !aIssued)
+    if (aSeen == BodyPhase::Standing && (aGoal == BodyPhase::Down || aGoal == BodyPhase::Rising) && !aIssued)
         return KnockStep::Knock;
     if (aSeen == BodyPhase::Down)
     {
