@@ -26,6 +26,7 @@ from coop_harness.game import Game
 from coop_harness.registry import Registry
 from coop_harness.scenarios import arrival, carry, dialogue, pickup, population
 from coop_harness.source_tags import tags_for
+from coop_harness.test_join_world import KEPT, heartbeat
 
 
 class Harness(unittest.TestCase):
@@ -74,13 +75,15 @@ class Harness(unittest.TestCase):
         option = {'topic': 0x1001, 'info': 0x2001, 'quest': 0, 'text': 'News?'}
         host = {'speaker': 0x123, 'menu': False, 'options': [option], 'swf': {'state': -1, 'allow_progress': -1}}
         guest = {'speaker': 0x456, 'menu': True, 'options': [option], 'swf': {'state': 1, 'allow_progress': 1, 'cursor_index': 0}}
+        turn = dict(id=8, step=2, target=6, participants=[6])
+        host.update(shared=turn, current_info=0)
+        guest.update(shared=turn, speaker_talking=False)
         states = {'': copy.deepcopy(host), 'client': copy.deepcopy(guest)}
         session.spawn_host_npc = Mock(return_value=(0x123, 3, 0x456))
         for method in ('place_before', 'tap_key', 'close_dialogues', 'remove_host_npc', 'hold'):
             setattr(session, method, Mock())
         session.activate_on = Mock()
         session.dialogue = lambda instance: states[instance]
-        session.log_trail = Mock(return_value=([{'text': 'Dialogue: player 2 picked topic 1001 (info 2001)'}], 10))
         session.line_over = session.line_playing = Mock(return_value=True)
         predicates = []
         class Captured(Exception):
@@ -89,9 +92,14 @@ class Harness(unittest.TestCase):
             if description.startswith('[both] the conversation follows the pick'):
                 predicates.append(predicate)
                 raise Captured()
-            if description == '[client] the menu lists options':
-                return [option]
-            return True
+            if description == 'the host accepts the selected topic and INFO':
+                self.assertFalse(predicate())  # still on the greeting
+                states[''].update(shared=dict(turn, step=3), current_info=0x2999)
+                self.assertFalse(predicate())  # right turn, wrong INFO
+                states['']['current_info'] = option['info']
+            result = predicate()
+            self.assertTrue(result, description)
+            return result
         session.wait_for = wait
         with self.assertRaises(Captured):
             dialogue.scenario_dialogue_pick_reaches_host(session)
@@ -382,22 +390,48 @@ class Harness(unittest.TestCase):
         with patch.object(type(session), "instance_user", return_value=None):
             self.assertEqual(session.peer_namespace(), [])
 
+    def test_stand_in_host_uses_the_bound_port_and_reaps_bad_announcements(self):
+        from coop_harness.objects import StandInHost
+        for line, port in (("listening 47312\n", 47312), ("", None), ("listening 0", None),
+                           ("listening 65536", None), ("listening busy", None), ("failed 47312", None)):
+            ctx = Mock(failure=TestFailure)
+            with self.subTest(line=line), patch("coop_harness.objects.subprocess.Popen") as spawn:
+                process = spawn.return_value
+                process.stdout.readline.return_value = line
+                if port:
+                    with StandInHost(ctx, "full") as bound:
+                        self.assertEqual(bound, port)
+                        process.terminate.assert_not_called()
+                else:
+                    with self.assertRaisesRegex(TestFailure, "loopback port"):
+                        with StandInHost(ctx, "full"):
+                            self.fail("accepted a malformed announcement")
+                ctx.run_peer.assert_called_once_with("host", "--refuse", "full")
+                spawn.assert_called_once_with(ctx.run_peer.return_value, stdout=subprocess.PIPE, text=True,
+                                              start_new_session=True)
+                process.terminate.assert_called_once_with()
+                process.wait.assert_called_once_with()
+                process.stdout.close.assert_called_once_with()
+
     def test_a_stand_in_host_that_fails_to_start_is_reaped(self):
         from coop_harness.objects import StandInHost
-        session = self.session
         started, real_popen = [], subprocess.Popen
 
         def popen(*args, **kwargs):  # a peer interrupted (Ctrl+C) before it says it listens
-            process = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], stdout=subprocess.PIPE, text=True)
-            process.stdout = Mock(readline=Mock(side_effect=KeyboardInterrupt))
+            process = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
             started.append(process)
+            cleanup.enter_context(process)
+            cleanup.callback(process.kill)  # clean up even if the assertion below fails
+            cleanup.enter_context(patch.object(process.stdout, "readline", side_effect=KeyboardInterrupt))
             return process
-        with patch.object(type(session), "free_port", return_value=1), patch.object(type(session), "run_peer", return_value=[]), \
+
+        with contextlib.ExitStack() as cleanup, patch.object(self.session, "run_peer", return_value=[]), \
                 patch("coop_harness.objects.subprocess.Popen", side_effect=popen):
             with self.assertRaises(KeyboardInterrupt):
-                with StandInHost(session, "full"):
-                    pass
-        self.assertIsNotNone(started[0].returncode)
+                with StandInHost(self.session, "full"):
+                    self.fail("entered without a port")
+            self.assertIsNotNone(started[0].returncode)
+            self.assertTrue(started[0].stdout.closed)
 
     def test_a_pass_with_a_note_is_a_pass(self):
         # PR 109 review: a scene that could not get home passes, the duo booted again after it.
@@ -4460,8 +4494,10 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 ctx.save_game.return_value = checkpoint
                 ctx.make_host_quicksave.return_value = quick
                 ctx.save_file.side_effect = lambda _inst, name: target if "GuestLoadRefused_" in name else quick_target
-                ctx.system_chat.side_effect = ["", "only the host can load", "only the host can loadonly the host can load"]
-                ctx.wait_for.side_effect = lambda _what, fn, _timeout, **_kw: True if callable(fn) and fn() else True
+                refusal = join_scenarios.LOAD_REFUSAL
+                ctx.system_chat.side_effect = [refusal, refusal * 2, refusal * 3]
+                ctx.saves_written.side_effect = lambda path: lambda: path.exists() and path.with_suffix(".skse").exists()
+                ctx.wait_for.side_effect = lambda what, fn, timeout: self.assertTrue(fn(), what)
                 ctx.journal_character_rows.return_value = {"rows": rows, "saves": saves}
                 ctx.menus.return_value = set()
                 ctx.takes_input.return_value = True
@@ -4469,14 +4505,22 @@ class TestAuditScenarioFixes(unittest.TestCase):
                 ctx.failure.side_effect = TestFailure
                 return ctx
 
-            with patch.object(join_scenarios, "LOAD_REFUSAL", "only the host can load"):
-                join_scenarios.scenario_guest_cannot_load(make_ctx([]))
-                self.assertFalse(target.exists())
-                self.assertFalse(quick_target.exists())
-                with self.assertRaises(TestFailure):
-                    join_scenarios.scenario_guest_cannot_load(make_ctx(["0BADF00D"]))
-                with self.assertRaises(TestFailure):
-                    join_scenarios.scenario_guest_cannot_load(make_ctx([], saves=2))
+            for rows, saves in (([], 0), (["0BADF00D"], 0), ([], 2)):
+                with self.subTest(rows=rows, saves=saves):
+                    ctx = make_ctx(rows, saves)
+                    if rows or saves:
+                        with self.assertRaisesRegex(TestFailure, "Journal Load still lists"):
+                            join_scenarios.scenario_guest_cannot_load(ctx)
+                    else:
+                        join_scenarios.scenario_guest_cannot_load(ctx)
+                        ctx.takes_input.assert_called_once_with("client")
+                    self.assertEqual(ctx.system_chat.call_count, 3)
+                    ctx.journal_character_rows.assert_called_once_with("client")
+                    for path in (checkpoint, target, quick_target):
+                        self.assertFalse(path.exists())
+                        self.assertFalse(path.with_suffix(".skse").exists())
+                    self.assertEqual(quick.read_bytes(), b"qess")
+                    self.assertEqual(quick.with_suffix(".skse").read_bytes(), b"qskse")
 
         # journal_character_rows closes the Journal whether its list or the way to it fails.
         for opening in ({"return_value": lambda _f: 0}, {"side_effect": TestFailure("no system tab")}):
@@ -4493,21 +4537,29 @@ class TestAuditScenarioFixes(unittest.TestCase):
     def test_finishes_join_waits_for_fader_menu_to_clear(self):
         from coop_harness.actions.join import JoinActions
         ctx = Mock()
-        ctx.join_status.return_value = {"state": "joined", "joining": False}
-        ctx.game_state.return_value = {"online": True}
+        ctx.host.read_status.return_value = dict(heartbeat("hosting", transfer=False), player_id=1)
+        ctx.guest.read_status.side_effect = [dict(heartbeat(), menus=["HUD Menu", "Fader Menu"]), heartbeat()]
+        ctx.player_record.return_value = {"key": KEPT["key"]}
         ctx.both_see_each_other.return_value = True
         ctx.world_sync_problems.return_value = []
+        ctx.menus.side_effect = [{"Fader Menu"}, set()]
         waits = []
-        menus = iter([{"Fader Menu"}, set()])
-        ctx.menus.side_effect = lambda _inst: next(menus, set())
 
-        def fake_wait(what, fn, _timeout):
-            waits.append((what, fn()))
+        def fake_wait(what, fn, timeout):
+            observations = [fn()]
+            if not observations[-1]:
+                observations.append(fn())
+            self.assertTrue(observations[-1], what)
+            waits.append((what, observations))
+            return observations[-1]
+
         ctx.wait_for.side_effect = fake_wait
-        JoinActions.finishes_join(ctx, "joins")
+        JoinActions.finishes_join(ctx, "joins", attempt=("current", 2468))
+        self.assertEqual(waits[0][1], [None, "joined"])
+        ctx.player_record.assert_called_once_with("client")
         self.assertIn("fade is over", waits[-1][0])
-        self.assertFalse(waits[-1][1])  # first check sees Fader Menu open
-        self.assertEqual(ctx.menus("client"), set())  # next poll clears it
+        self.assertEqual(waits[-1][1], [False, True])
+        ctx.apply_pack_world_memcap.assert_called_once_with(_game=ctx.guest)
 
 
 class PackDuoTests(unittest.TestCase):
@@ -4747,15 +4799,24 @@ class PackDuoTests(unittest.TestCase):
             self.assertEqual(writes[0], ("memory.high", str(6 * (1 << 30))))
             self.assertEqual(writes[1], ("memory.high", str(2560 * (1 << 20))))
 
-            # finishes_join lowers guest memory.high.
-            guest_writes = []
-            with patch.object(session, "apply_pack_world_memcap", side_effect=lambda _game=None: guest_writes.append(_game)), \
-                 patch.object(session, "wait_for", return_value=True), \
-                 patch.object(session, "join_status", return_value={"joining": False}), \
-                 patch.object(session, "game_state", return_value={"online": True}), \
+            # finishes_join lowers guest memory.high only after the admitted player is ready.
+            def ready(what, predicate, timeout):
+                cap.assert_not_called()
+                result = predicate()
+                self.assertTrue(result, what)
+                return result
+
+            with patch.object(session, "apply_pack_world_memcap") as cap, \
+                 patch.object(session, "wait_for", side_effect=ready), \
+                 patch.object(game, "read_status", return_value=dict(heartbeat("hosting", transfer=False), player_id=1)), \
+                 patch.object(guest, "read_status", return_value=heartbeat()), \
+                 patch.object(session, "player_record", return_value={"key": KEPT["key"]}) as record, \
+                 patch.object(session, "both_see_each_other", return_value=True), \
+                 patch.object(session, "menus", return_value={"HUD Menu"}), \
                  patch.object(session, "world_sync_problems", return_value=[]):
                 session.finishes_join("saved world")
-            self.assertEqual(guest_writes, [guest])
+                record.assert_called_once_with("client")
+                cap.assert_called_once_with(_game=guest)
 
             # start_game wrapper warns on failed cgroup.procs write and still execs Skyrim launcher.
             shim_dir = root / "bin"
