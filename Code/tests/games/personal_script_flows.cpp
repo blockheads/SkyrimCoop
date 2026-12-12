@@ -59,8 +59,9 @@ struct Body
                 const auto race = player.copies.player->looks.race;
                 state.cureRace = race;
                 Race(race == khajiit ? khajiitVampire : nordVampire);
-                sheet.spells.push_back(firstPower);
             }
+            if (!Has(firstPower))
+                sheet.spells.push_back(firstPower);
             state.stage = 1;
             state.days = 0;
             std::erase(sheet.spells, secondPower);
@@ -80,7 +81,7 @@ struct Body
     }
     void Hunger()
     {
-        if (!player.save.hungerHours)
+        if (player.save.hungerHours <= 0.f)
             return;
         const auto vm = player.game.ScriptInput();
         const auto event = vm->Event({quest, "OnUpdateGameTime"}, {});
@@ -94,6 +95,7 @@ struct Body
         REQUIRE(state.stage == 1);
         ++state.stage;
         ++state.days;
+        std::erase(Sheet().spells, firstPower);
         Sheet().spells.push_back(secondPower);
         vm->End(42);
     }
@@ -133,7 +135,7 @@ struct VampireVisit
 } // namespace
 
 TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder eats and Falion cures each player's own race",
-                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+                 "[vampirism][system-quests][req:party/each-players-own:R9][req:party/the-partys:R2]")
 {
     Join();
     guest.Turn();
@@ -153,6 +155,7 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
 
     guest.Hunger();
     host.Hunger();
+    CHECK_FALSE(guest.Has(firstPower));
     CHECK(guest.Has(secondPower));
     CHECK_FALSE(host.Has(secondPower));
     // The host's feed fragment receives the guest copy as its doer, then waits before calling the quest.
@@ -164,17 +167,17 @@ TEST_CASE_METHOD(VampireVisit, "The guest alone turns and hungers, the feeder ea
     CHECK_FALSE(vm->InvokeBody(vm->Native(2, 0xffff000cf02c).cause, ScriptMethod{{}, "VampireFeed"}.Vampire()));
     vm->End(2);
     Deliver(BodyAction::Feed);
+    CHECK(guest.Has(firstPower));
     CHECK_FALSE(guest.Has(secondPower));
     CHECK(guest.Sheet().personal.vampire.stage == 1);
     CHECK(host.Sheet().personal.vampire.stage == 0);
 
-    SECTION("Falion also clears both hungry players and preserves their different cure races")
+    if (GENERATE(false, true))
     {
         host.Turn();
         CHECK(games.home.copies.player->looks.race == nordVampire);
         host.Hunger();
     }
-    SECTION("A human host remains human") {}
     REQUIRE(vm->InvokeBody({world}, ScriptMethod{{}, "VampireCure"}.Vampire()));
     host.Run(BodyAction::Cure);
     Deliver(BodyAction::Cure);
@@ -219,8 +222,10 @@ TEST_CASE_METHOD(VampireVisit, "A returning vampire keeps the guest record's rac
     CHECK(back.save.hungerHours == 12);
     CHECK(back.save.lastFeed == 123.25f);
     CHECK_FALSE(back.game.JournalInput()->Shared(kVampireQuest));
+    REQUIRE(returned.Has(firstPower));
     REQUIRE_FALSE(returned.Has(secondPower));
     returned.Hunger();
+    CHECK_FALSE(returned.Has(firstPower));
     CHECK(returned.Has(secondPower));
     CHECK(host.Sheet().personal.vampire == VampireState{2, nord, 1});
 }
@@ -241,4 +246,39 @@ TEST_CASE_METHOD(VampireVisit, "A first visit clears the host save's vampire que
     CHECK(host.Sheet().personal.vampire.stage == 1);
     CHECK(host.Has(firstPower));
     CHECK(games.home.save.hungerHours == 12);
+}
+
+TEST_CASE("A guest joins with an already running Dawnguard quest and receives its player alias updates",
+          "[scripts][system-quests][req:party/each-players-own:R9]")
+{
+    constexpr uint32_t lord = 0x050071d0; // This guest installed the master in a different slot from the fragment ID.
+    constexpr uint64_t alias = (uint64_t{3} << 32) | lord;
+    FakeScripts device;
+    device.installed = {{lord, "DLC1PlayerVampireQuest"}, {kCureQuest, "VC01"}};
+    RewardGames games{nullptr, nullptr, &device};
+    games.Start();
+    games.Join(games.away);
+    const auto vm = games.away.game.ScriptInput();
+    CHECK_FALSE(games.away.game.JournalInput()->Shared(lord));
+    CHECK(games.away.game.JournalInput()->Shared(kCureQuest));
+    CHECK_FALSE(vm->Event({(uint64_t{3} << 32) | kCureQuest, "OnLocationChange"}, {}));
+    const auto event = vm->Event({alias, "OnLocationChange"}, {});
+    REQUIRE(event);
+    vm->Query(1, event, alias, {}, "OnLocationChange");
+    vm->Start(1, 2);
+    games.Frame(3);
+    const auto owner = vm->Native(2, alias).cause;
+    REQUIRE(owner.personal);
+    CHECK(owner.line.character == second);
+    vm->Registered(alias, RegistrationFor("RegisterForUpdate"), owner);
+    vm->End(2);
+    for (int i = 0; i < 2; ++i)
+    {
+        games.Frame();
+        const auto tick = vm->Event({alias, "OnUpdate"}, {});
+        REQUIRE(tick);
+        CHECK(tick->personal);
+        CHECK(tick->timer);
+        CHECK(tick->line.character == second);
+    }
 }

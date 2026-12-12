@@ -1,5 +1,7 @@
 #pragma once
+#include <map>
 #include <scripts/ScriptPort.h>
+#include <string>
 #include <vector>
 
 namespace Coop::Tests
@@ -13,11 +15,15 @@ struct FakeScripts final : ScriptPort
         int32_t count;
         bool operator==(const Change&) const = default;
     };
-    std::vector<uint32_t> installed;
+    std::map<uint32_t, std::string> installed;
     std::vector<BodyAction> actions;
-    std::vector<uint32_t> PersonalQuests(bool (*)(std::string_view)) const override
+    std::vector<uint32_t> PersonalQuests(bool (*aMatch)(std::string_view)) const override
     {
-        return installed;
+        std::vector<uint32_t> quests;
+        for (const auto& [form, name] : installed)
+            if (aMatch(name))
+                quests.push_back(form);
+        return quests;
     }
     bool Invoke(BodyAction aAction) override
     {
