@@ -12,7 +12,7 @@ namespace Coop
 {
 bool HostBodies::Dragging(PlayerId aPlayer) const
 {
-    return std::ranges::any_of(m_heard, [&](const auto& aRow) {
+    return std::ranges::any_of(m_flights, [&](const auto& aRow) {
         const auto& track = m_tracks.at(aRow.first);
         return track.writer == aPlayer && track.dragger != ActorLife{};
     });
@@ -47,6 +47,13 @@ bool HostBodies::Moving(PlayerId aSender, const BodyEdit& aEdit) const
            Available(aEdit.source);
 }
 
+uint32_t HostBodies::Space(SubjectId aCell) const
+{
+    // GeneratedCell already carries the worldspace. Never look it up as a local form number.
+    const auto world = static_cast<uint32_t>(static_cast<uint64_t>(aCell) >> 32);
+    return world ? world : m_pPort->Exterior(aCell);
+}
+
 void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
 {
     const auto id = aTrack.latest.id;
@@ -68,9 +75,9 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
     else
         m_out.Broadcast(MessageFrom<NotifyBodyTrack>(aTrack));
     if (aTrack.resting)
-        m_heard.erase(id);
+        m_flights.erase(id);
     else
-        m_heard[id] = aNow;
+        m_flights[id] = {aNow, id.life == LifeId{} ? Space(aTrack.latest.root.cell) : 0};
     if (aTrack.latest.phase == BodyPhase::Standing)
     {
         m_tracks.erase(id);
@@ -160,7 +167,7 @@ bool HostBodies::OnRequest(PlayerId aSender, const RequestMessage& aRequest, uin
         {
             Relay(*track, *sample, aNow);
             track->latest = *sample;
-            m_heard[sample->id] = aNow;
+            m_flights.at(sample->id).heard = aNow;
             m_world.follow(*track, false);
         }
     }
@@ -189,6 +196,11 @@ void HostBodies::Flush(uint64_t aNow)
         if (viewer.sent.empty())
             continue;
         const auto eye = m_world.viewer ? m_world.viewer(player) : std::nullopt;
+        if (eye && eye->cell != viewer.cell)
+        {
+            viewer.cell = eye->cell;
+            viewer.space = Space(eye->cell);
+        }
         due.clear();
         std::erase_if(viewer.sent, [&](const auto& entry) {
             const auto& [id, receipt] = entry;
@@ -196,7 +208,7 @@ void HostBodies::Flush(uint64_t aNow)
             if (!track || track->resting)
                 return true;
             const auto& next = track->latest;
-            if (next.tick > receipt.tick && NearBody(next, eye))
+            if (next.tick > receipt.tick && NearBody(next, eye, m_flights.at(id).space, viewer.space))
                 due.push_back({id, 80u + 52u * static_cast<uint32_t>(next.parts.size()),
                                BodyPriority(receipt, next, aNow)});
             return false;
@@ -265,19 +277,19 @@ void HostBodies::Tick(uint64_t aNow)
         std::erase_if(m_placed, [&](const auto& aRow) { return !Available(aRow.first); });
         std::erase_if(m_tracks, [&](const auto& aRow) { return aRow.second.resting && !Available(aRow.first); });
     }
-    for (auto it = m_heard.begin(); it != m_heard.end();)
+    for (auto it = m_flights.begin(); it != m_flights.end();)
     {
-        const auto [id, heard] = *it++;
+        const auto& [id, flight] = *it++;
         const auto& track = m_tracks.at(id);
         if (!Available(id))
         {
             m_tracks.erase(id);
-            m_heard.erase(id);
+            m_flights.erase(id);
             continue;
         }
         const auto hand = m_world.hand(track.writer);
         const bool lostHand = track.dragger != ActorLife{} && (!hand.eligible || hand.life != track.dragger);
-        if (lostHand || (aNow > heard && aNow - heard > 2000))
+        if (lostHand || (aNow > flight.heard && aNow - flight.heard > 2000))
             Close(track.latest);
     }
     Flush(aNow);
@@ -286,7 +298,7 @@ void HostBodies::Tick(uint64_t aNow)
 void HostBodies::Leave(PlayerId aPlayer)
 {
     m_joined.erase(aPlayer);
-    for (auto it = m_heard.begin(); it != m_heard.end();)
+    for (auto it = m_flights.begin(); it != m_flights.end();)
     {
         const auto& track = m_tracks.at((it++)->first);
         if (track.writer == aPlayer && Available(track.latest.id))
@@ -308,7 +320,7 @@ void HostBodies::Retire(ActorLife aActor)
     const BodyId id{aActor.actor, aActor.life};
     m_returning.erase(id);
     m_tracks.erase(id);
-    m_heard.erase(id);
+    m_flights.erase(id);
     m_placed.erase(id);
 }
 
@@ -359,7 +371,7 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
             // move the reference when the script makes it dynamic again.
             const BodyId body{id};
             m_tracks.erase(body);
-            m_heard.erase(body);
+            m_flights.erase(body);
             m_placed.erase(body);
         }
         m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));

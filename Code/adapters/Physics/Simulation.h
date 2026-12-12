@@ -21,6 +21,7 @@ class Simulation final : public BodyPort
     {
     }
     [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override;
+    [[nodiscard]] uint32_t Exterior(SubjectId aCell) const override;
     [[nodiscard]] BodyScene Read(const CopyView& aView, std::span<const ActorSource> aSources,
                                  std::span<const BodyId> aWatch, std::span<const BodyId> aSleeping) override;
     void Present(std::span<const BodyCommand> aCommands) override;

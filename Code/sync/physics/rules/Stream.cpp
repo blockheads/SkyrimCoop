@@ -13,10 +13,14 @@ float Distance(BodyVector a, BodyVector b)
 }
 } // namespace
 
-bool NearBody(const BodySample& aSample, const std::optional<Location>& aViewer)
+bool NearBody(const BodySample& aSample, const std::optional<Location>& aViewer, uint32_t aBodySpace,
+              uint32_t aViewerSpace)
 {
+    // A spectator or a new arrival may have no player motion yet.
     if (!aViewer)
         return true;
+    if (aSample.root.cell != aViewer->cell && (!aBodySpace || aBodySpace != aViewerSpace))
+        return false;
     const BodyVector eye{aViewer->x, aViewer->y, aViewer->z};
     return std::ranges::any_of(aSample.parts, [&](const auto& part) { return Distance(eye, part.position) <= 4096; });
 }

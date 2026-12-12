@@ -32,7 +32,8 @@ struct BodyBatch
     std::vector<BodyId> send;
 };
 
-[[nodiscard]] bool NearBody(const BodySample& aSample, const std::optional<Location>& aViewer);
+[[nodiscard]] bool NearBody(const BodySample& aSample, const std::optional<Location>& aViewer,
+                            uint32_t aBodySpace = 0, uint32_t aViewerSpace = 0);
 [[nodiscard]] float BodyPriority(const BodyReceipt& aLast, const BodySample& aSample, uint64_t aNow);
 [[nodiscard]] BodyBatch SelectBodies(BodyBudget aBudget, std::span<BodyCandidate> aDue, uint64_t aNow);
 } // namespace Coop

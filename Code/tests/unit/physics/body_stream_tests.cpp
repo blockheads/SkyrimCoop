@@ -36,4 +36,14 @@ TEST_CASE("A visible body with the largest error goes first and a waiting one ge
     CHECK(NearBody(item, {}));
     CHECK(NearBody(item, Location{SubjectId{4}, 4097}));
     CHECK_FALSE(NearBody(item, Location{SubjectId{4}, 8200}));
+    const Location other{SubjectId{5}, 1};
+    CHECK_FALSE(NearBody(item, other));
+    CHECK_FALSE(NearBody(item, other, 0x3c, 0));
+    CHECK_FALSE(NearBody(item, other, 0, 0x3c));
+    CHECK_FALSE(NearBody(item, other, 0x3c, 0x42));
+    CHECK(NearBody(item, other, 0x3c, 0x3c));
+    item.parts.front().position.x = -4100;
+    CHECK_FALSE(NearBody(item, other, 0x3c, 0x3c));
+    item.parts.push_back({{2, 0, 0}});
+    CHECK(NearBody(item, other, 0x3c, 0x3c));
 }

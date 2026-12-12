@@ -58,19 +58,27 @@ class HostBodies
     void Close(BodySample aSample);
     void Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t aNow);
     void Flush(uint64_t aNow);
+    [[nodiscard]] uint32_t Space(SubjectId aCell) const;
     HostOutput m_out;
     PlayerId m_host;
     BodyPort* m_pPort;
     BodyWorld m_world;
     std::set<BodyId> m_returning;
     std::map<BodyId, BodyTrack> m_tracks;
-    std::map<BodyId, uint64_t> m_heard;
+    struct Flight
+    {
+        uint64_t heard{};
+        uint32_t space{};
+    };
+    std::map<BodyId, Flight> m_flights;
     uint64_t m_sweep{};
     ActionId m_lastRest{};
     ActionId m_trimmed{};
     struct Viewer
     {
         ActionId joinedAt{};
+        SubjectId cell{};
+        uint32_t space{};
         BodyBudget budget;
         std::map<BodyId, BodyReceipt> sent;
     };

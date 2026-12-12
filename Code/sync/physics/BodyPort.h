@@ -12,6 +12,8 @@ class BodyPort
   public:
     virtual ~BodyPort() = default;
     [[nodiscard]] virtual std::optional<BodyRead> Inspect(SubjectId aObject) const = 0;
+    // An authored exterior cell's worldspace. Zero for interiors and unknown cells.
+    [[nodiscard]] virtual uint32_t Exterior(SubjectId aCell) const = 0;
     // aSleeping lists settled corpses in ID order between full polls.
     [[nodiscard]] virtual BodyScene Read(const CopyView& aView, std::span<const ActorSource> aSources,
                                          std::span<const BodyId> aWatch, std::span<const BodyId> aSleeping) = 0;

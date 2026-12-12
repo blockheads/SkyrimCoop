@@ -12,6 +12,12 @@ constexpr BodyId bucket{SubjectId{0x1263}}, saucer{SubjectId{0x1264}}, fallen{gu
 struct FakeBodies final : BodyPort
 {
     BodyScene scene;
+    std::map<SubjectId, uint32_t> exteriors;
+    uint32_t Exterior(SubjectId aCell) const override
+    {
+        const auto it = exteriors.find(aCell);
+        return it == exteriors.end() ? 0 : it->second;
+    }
     std::vector<BodyCommand> writes;
     std::map<BodyId, BodyGroup> groups;
     std::map<BodyId, int> reads;

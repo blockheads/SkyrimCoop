@@ -230,3 +230,42 @@ TEST_CASE_METHOD(BodyGames, "Each viewer hears nearby clutter in motion and the 
         CHECK(viewer->native.At(saucer).sample.parts.front().position.x == Approx(19980).margin(0.5));
     }
 }
+
+TEST_CASE_METHOD(BodyGames, "Loose motion crosses an exterior border while an indoor viewer gets the exact rest",
+                 "[physics][stream][req:features/physics:R1][req:general/close-enough:R1]")
+{
+    JoinObserver();
+    Frame(6);
+    away.game.Actors().Report(Dressed(second));
+    observer.game.Actors().Report(Dressed(third));
+    Frame(6);
+    constexpr SubjectId shop{0x148a};
+    const auto neighbor = GENERATE(SubjectId{0x6677}, GeneratedCell(0x3c, 1, 0));
+    home.native.exteriors[hall] = 0x3c;
+    home.native.exteriors[SubjectId{0x6677}] = 0x3c;
+    away.game.Movement().Change({MotionChange::Start, {second, {}, now, {shop, 4100}}});
+    observer.game.Movement().Change({MotionChange::Start, {third, {}, now, {neighbor, 4100}}});
+    Frame(4);
+    REQUIRE(host.Movement().Current(second.actor));
+    REQUIRE(host.Movement().Current(third.actor));
+
+    home.native.At().touched = true;
+    home.native.Move(bucket, 4000);
+    Frame(5);
+    REQUIRE(away.Track().latest.parts.front().position.x == 4000);
+    REQUIRE(observer.Track().latest.parts.front().position.x == 4000);
+    constexpr float end = 4095.071f;
+    home.native.Move(bucket, end);
+    Frame(6);
+    CHECK(away.Track().latest.parts.front().position.x == 4000);
+    CHECK(observer.Track().latest.parts.front().position.x == Approx(end).margin(1.f / 64));
+    CHECK_FALSE(observer.Track().resting);
+    Frame(40);
+    for (const auto* game : {&away, &observer})
+    {
+        const auto state = game->Track();
+        CHECK(state.resting);
+        CHECK(state.latest.parts.front().position.x == end);
+        CHECK(state.latest.parts.front().rotation == BodyRotation{});
+    }
+}
