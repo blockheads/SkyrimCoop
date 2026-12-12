@@ -13,6 +13,7 @@ struct ScriptCheckpoint
     std::optional<QuestStates> reward;
     std::optional<ActorLife> requested;
     unsigned attempts{};
+    bool pendingReward{};
 };
 
 enum class RewardProblem : uint8_t

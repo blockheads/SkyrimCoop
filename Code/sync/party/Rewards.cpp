@@ -84,7 +84,7 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* request = MessageAs<NotifySheetRequest>(aNotice))
     {
-        if (m_scripts && request->id == m_character && m_pending.empty() && m_scripts->requested != request->body)
+        if (m_scripts && request->id == m_character && m_scripts->requested != request->body)
         {
             m_scripts->requested = request->body;
             m_scripts->attempts = 0;
@@ -102,9 +102,9 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
     const auto last = m_pending.empty() ? m_finished : m_pending.back().through;
     if (next->through > last)
     {
-        // This batch already owes a complete sheet. Never send a partial gain as a repair.
+        // A marked sheet may cover the repair. Never answer while the batch is incomplete.
         if (m_scripts)
-            m_scripts->requested.reset();
+            m_scripts->pendingReward = true;
         m_pending.push_back(*next);
     }
 }
@@ -219,6 +219,8 @@ void Rewards::BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, Acto
     }
     // No fabricated sheet. The next ordinary checkpoint can carry this cursor.
     m_waiting = !sheet;
+    if (m_scripts)
+        m_scripts->pendingReward = false;
     if (!sheet)
         return;
     RequestCharacterSheet report;

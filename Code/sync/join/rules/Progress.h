@@ -47,6 +47,7 @@ enum class ProgressWork : uint8_t
 struct ProgressTrigger
 {
     bool renamed{}, fields{}, reward{}, repair{}, unavailable{};
+    bool accepting{true};
 };
 
 // A full read can reverse an intervening field or skill report.
@@ -77,6 +78,7 @@ struct ScriptViews
     const QuestStates& file;
     const QuestStates& sheet;
     bool pending{}; // Rows queued for the next update.
+    bool repair{};  // The host refused an earlier report.
 };
 
 struct ScriptHistory
@@ -110,6 +112,7 @@ struct ScriptPlan
                                         ProgressFile aFile, ProgressBoundary aBoundary = ProgressBoundary::Playing,
                                         uint64_t aNow = 0, std::optional<uint64_t> aLastSkillRead = {},
                                         ProgressTrigger aTrigger = {});
+[[nodiscard]] bool FullProgressRead(ProgressWork aWork, ActorLife aPrevious, ActorLife aCurrent) noexcept;
 // The last file, full report and later script updates can all differ.
 // No plan means a failed read. Do not consume the revision.
 [[nodiscard]] std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,

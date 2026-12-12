@@ -494,11 +494,16 @@ TEST_CASE("A bag write, a reward and a busy binding preserve the newest known gu
         previous.sent = file;
         QuestStates reward;
         reward[200].fields = {{"cold", "value", FieldKind::Integer, 8}};
-        auto plan = DecideScripts(previous, views, reward, ScriptRead::Reward);
+        const ScriptViews repairing{file, sheet, false, true};
+        const auto missing = DecideScripts(previous, repairing, reward, ScriptRead::Reward);
+        CHECK(missing.sheet);
+        const auto plan = DecideScripts(previous, views, reward, ScriptRead::Reward);
         CHECK_FALSE(plan.sheet);
         CHECK(plan.rows.empty());
         reward[100] = file.at(100);
         CHECK(plan.keep.sent == reward);
+        CHECK(missing.keep.sent == reward);
+        CHECK_FALSE(DecideScripts(previous, repairing, reward, ScriptRead::Reward).sheet);
         CHECK_FALSE(plan.keep.fileNewer);
         const auto reverted = DecideScripts(plan.keep, views, sheet);
         CHECK(reverted.rows == ScriptUpdates{{100, {sheet.at(100).fields.front()}}});
@@ -583,4 +588,47 @@ TEST_CASE("Script sampling shares a practice frame and yields to a full checkpoi
     CHECK(work({.reward = true, .unavailable = true}) == Idle);
     CHECK(work({.fields = true, .reward = true, .unavailable = true}) == ReadGuest);
     CHECK(work({.reward = true, .unavailable = true}, {0, 1}) == ReadGuest);
+    CHECK(work({.repair = true, .accepting = false}, {1, 1}) == Idle);
+    CHECK(NextProgress({}, {}, false, ProgressFile::Saved, ProgressBoundary::Exit, 0, {}, {.accepting = false}) ==
+          ReadGuest);
+}
+
+TEST_CASE("Repair, reward and a ten-second check share one read for the active guest life",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    using enum ProgressWork;
+    const ActorLife previous{SubjectId{3}, LifeId{1}};
+    const ActorLife next{previous.actor, LifeId{2}};
+    const bool due = ScriptCheckDue(false, 10000, 0);
+    REQUIRE(due);
+    struct Case
+    {
+        ProgressTrigger trigger;
+        ProgressWork work;
+        bool sameLifeFull, newLifeFull;
+    };
+    constexpr auto saved = ProgressFile::Saved;
+    constexpr auto playing = ProgressBoundary::Playing;
+    for (const auto& row : {
+             Case{{}, Idle, false, false},
+             Case{{.fields = due}, Fields, false, true},
+             Case{{.repair = true}, ReadGuest, true, true},
+             Case{{.reward = true}, ReadGuest, true, true},
+             Case{{.fields = due, .repair = true}, ReadGuest, true, true},
+             Case{{.fields = due, .reward = true}, ReadGuest, true, true},
+             Case{{.reward = true, .repair = true}, ReadGuest, true, true},
+             Case{{.fields = due, .reward = true, .repair = true}, ReadGuest, true, true},
+         })
+    {
+        for (const bool accepting : {false, true})
+        {
+            auto trigger = row.trigger;
+            trigger.accepting = accepting;
+            CAPTURE(accepting, trigger.fields, trigger.reward, trigger.repair);
+            const auto work = NextProgress({}, {}, false, saved, playing, 10000, {}, trigger);
+            CHECK(work == (accepting ? row.work : Idle));
+            CHECK(FullProgressRead(work, previous, previous) == (accepting && row.sameLifeFull));
+            CHECK(FullProgressRead(work, previous, next) == (accepting && row.newLifeFull));
+        }
+    }
 }

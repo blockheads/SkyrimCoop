@@ -283,9 +283,10 @@ The host counts refused field reports. For a valid batch on the current characte
 life with missing slots, a changed layout or an outstanding reward, it asks that guest
 for a fresh sheet at most once a second. `NotifySheetRequest` names the installed
 character and actor life. The next full progress report answers the request even if the
-fields never change again. A pending reward already owes a marked report and takes
-precedence. A repair alone causes no disk write, tries at most three reads with the
-usual 250 ms backoff and cannot request another repair in reply.
+fields never change again. An outstanding reward takes precedence. Its marked report
+also satisfies the request unless it omits a known binding. In that case a follow-up
+checkpoint can include the omitted values. A repair alone causes no disk write, tries
+at most three reads with the usual 250 ms backoff and cannot prompt another repair.
 Malformed or stale batches count as refusals but elicit no request. After an invalid
 update the guest's baseline can stay ahead until the next full report.
 

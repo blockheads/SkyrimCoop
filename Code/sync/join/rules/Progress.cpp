@@ -143,10 +143,12 @@ ScriptPlan DecideScripts(ScriptHistory aHistory, ScriptViews aViews, const Quest
         return {{}, {}, true}; // A complete report replaces all queued rows and both baselines.
     if (aRead == ScriptRead::Reward)
     {
-        // The host filled gaps in this independent checkpoint from its own last report.
+        // A marked report answers a repair only when it includes the refused binding.
+        // The host can fill a gap only from its own older record.
         auto reward = aSeen;
-        RetainMissingQuests(reward, aHistory.Reported(aViews));
-        return {{std::move(reward), false}, {}, false};
+        RetainMissingQuests(reward, aViews.repair ? aHistory.Latest(aViews) : aHistory.Reported(aViews));
+        const bool missing = aViews.repair && reward.size() != aSeen.size();
+        return {{std::move(reward), false}, {}, missing};
     }
 
     ScriptPlan plan{std::move(aHistory), {}, false};
@@ -170,6 +172,10 @@ ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool 
                           ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aLastSkillRead,
                           ProgressTrigger aTrigger)
 {
+    const auto idle = !aHosting && aFile == ProgressFile::Failed ? ProgressWork::Failed : ProgressWork::Idle;
+    // A closed game cannot accept a report. Leave all play triggers pending, including the last skill use.
+    if (!aTrigger.accepting && aBoundary == ProgressBoundary::Playing)
+        return idle;
     // Sneak can award XP every frame. Keep the last use pending even if practice stops before the next read.
     constexpr uint64_t practiceMs = 5000;
     const bool practice = aRevision.skillUses != aHandled.skillUses &&
@@ -188,7 +194,14 @@ ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool 
         return ProgressWork::Practice;
     if (!aHosting && aTrigger.fields)
         return ProgressWork::Fields;
-    return !aHosting && aFile == ProgressFile::Failed ? ProgressWork::Failed : ProgressWork::Idle;
+    return idle;
+}
+
+bool FullProgressRead(ProgressWork aWork, ActorLife aPrevious, ActorLife aCurrent) noexcept
+{
+    // Only a full report can establish the baseline for a replacement life.
+    return aWork == ProgressWork::ReadHost || aWork == ProgressWork::ReadGuest ||
+           ((aWork == ProgressWork::Practice || aWork == ProgressWork::Fields) && aPrevious != aCurrent);
 }
 
 namespace

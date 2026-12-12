@@ -32,22 +32,30 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const bool renamed = sample.read != m_lastNameRead && !sample.name.empty() && sample.name != file.name;
     const auto& reported = m_reported ? *m_reported : file;
     const auto input = aHosting ? nullptr : aGame.ScriptInput();
-    const ScriptViews views{file.personal.scripts, reported.personal.scripts, input && input->pendingFields};
-    if (input && input->checkpoint.reward)
+    auto* checkpoint = input ? &input->checkpoint : nullptr;
+    const bool accepting = aGame.AcceptingInput();
+    const bool requested = checkpoint && checkpoint->requested && !checkpoint->pendingReward;
+    auto actors = requested ? aGame.Actors().Status() : nullptr;
+    if (requested && actors && checkpoint->requested != actors->local)
+        checkpoint->requested.reset();
+
+    const ScriptViews views{file.personal.scripts, reported.personal.scripts, input && input->pendingFields,
+                            requested && checkpoint->requested};
+    if (checkpoint && checkpoint->reward)
     {
-        m_scripts = DecideScripts(std::move(m_scripts), views, *input->checkpoint.reward, ScriptRead::Reward).keep;
-        input->checkpoint.reward.reset();
+        auto reward = DecideScripts(std::move(m_scripts), views, *checkpoint->reward, ScriptRead::Reward);
+        if (views.repair && !reward.sheet)
+            checkpoint->requested.reset();
+        m_scripts = std::move(reward.keep);
+        checkpoint->reward.reset();
         m_lastScriptCheck = aNow;
     }
-    const bool requested = input && input->checkpoint.requested && aGame.AcceptingInput();
-    auto actors = requested ? aGame.Actors().Status() : nullptr;
-    if (requested && actors && input->checkpoint.requested != actors->local)
-        input->checkpoint.requested.reset();
     const ProgressTrigger trigger{.renamed = renamed,
-                                  .fields = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck) && aGame.AcceptingInput(),
+                                  .fields = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck),
                                   .reward = aGame.NeedsRewardSheet(),
-                                  .repair = requested && input->checkpoint.requested,
-                                  .unavailable = m_unavailable.has_value()};
+                                  .repair = accepting && requested && checkpoint->requested,
+                                  .unavailable = m_unavailable.has_value(),
+                                  .accepting = accepting};
     const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, trigger);
     if (work == ProgressWork::RetryStore)
     {
@@ -63,9 +71,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
         actors = aGame.Actors().Status();
     if (!actors || actors->world != m_world)
         return Unavailable;
-    bool full = work == ProgressWork::ReadHost || work == ProgressWork::ReadGuest || actors->local != last.body;
-    if (!full && !aGame.AcceptingInput())
-        return Unavailable;
+    bool full = FullProgressRead(work, last.body, actors->local);
     const auto queue = [&](ScriptPlan aPlan) {
         m_scripts = std::move(aPlan.keep);
         if (!aPlan.rows.empty())
@@ -100,8 +106,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     }
 
     // The ordinary read backoff applies. A busy actor must not force full reads forever.
-    if (trigger.repair && ++input->checkpoint.attempts >= 3)
-        input->checkpoint.requested.reset();
+    if (trigger.repair && ++checkpoint->attempts >= 3)
+        checkpoint->requested.reset();
     auto seen = aPort.ReadProgress(last, actors->local, aHosting);
     if (!seen || !seen->sheet)
     {
@@ -130,8 +136,9 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     m_practice = ExperienceOf(sheet);
     // A successful earlier write cannot prove the file still exists when the guest leaves.
     const bool store = plan->store || (!aHosting && aBoundary == ProgressBoundary::Exit && !aPort.Stored(last));
-    const auto read = trigger.fields && aBoundary == ProgressBoundary::Playing ? ScriptRead::Sample
-                                                                             : ScriptRead::Checkpoint;
+    const auto read = trigger.fields && accepting && aBoundary == ProgressBoundary::Playing
+                          ? ScriptRead::Sample
+                          : ScriptRead::Checkpoint;
     const bool report = queue(DecideScripts(std::move(m_scripts), views, sheet.personal.scripts, read,
                                             {plan->report, store}));
     if (trigger.fields || report)

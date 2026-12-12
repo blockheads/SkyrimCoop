@@ -1,3 +1,4 @@
+#include <Messages/CharacterSheetMessages.h>
 #include <fake/FakePlay.h>
 #include <fake/RewardGames.h>
 #include <game/Progress.h>
@@ -663,7 +664,7 @@ TEST_CASE_METHOD(RewardGames, "A refused personal row gets one full repair even 
     CHECK(native.writes == 1);
 }
 
-TEST_CASE_METHOD(RewardGames, "A pending reward repairs a refused row with its own marked sheet",
+TEST_CASE_METHOD(RewardGames, "A pending reward covers a refused row unless its marked sheet omits the quest",
                  "[rewards][progress][scripts][req:party/each-players-own:R9][req:party/the-partys:R2]")
 {
     Start();
@@ -692,14 +693,75 @@ TEST_CASE_METHOD(RewardGames, "A pending reward repairs a refused row with its o
     CHECK(host.PlayingCharacter(ben)->receivedThrough == 0);
     CHECK(host.PlayingCharacter(ben)->sheet->personal.scripts.at(100).fields.front().bits == 1);
 
+    const auto expected = away.save.sheet->personal.scripts;
+    const bool busy = GENERATE(false, true);
+    if (busy)
+        away.save.sheet->personal.scripts.clear();
     away.native.returning->store(true);
     Frame(6);
+    REQUIRE(host.PlayingCharacter(ben)->receivedThrough == 1);
+    REQUIRE(away.sheetBytes.size() == full + 1);
     capture();
     Frame(3);
-    CHECK(away.sheetBytes.size() == full + 1);
+    // Only an omitted binding needs a follow-up. A full read also sees the newly earned soul.
+    CHECK(away.sheetBytes.size() == full + (busy ? 2 : 1));
     CHECK(host.PlayingCharacter(ben)->receivedThrough == 1);
-    CHECK(host.PlayingCharacter(ben)->sheet->personal.scripts == away.save.sheet->personal.scripts);
+    CHECK(host.PlayingCharacter(ben)->sheet->personal.scripts == expected);
     CHECK(away.native.applied == std::vector{soul});
+    CHECK(native.progressReads == (busy ? 2 : 1));
+    CHECK(native.writes == (busy ? 2 : 1));
+    capture();
+    Frame(3);
+    CHECK(away.sheetBytes.size() == full + (busy ? 2 : 1));
+}
+
+TEST_CASE_METHOD(RewardGames, "Only an active guest answers a request for its own character and current life",
+                 "[progress][scripts][req:party/each-players-own:R9]")
+{
+    Start();
+    Join(away);
+    FakePlay native(away.save, away.profile.account);
+    Progress progress;
+    progress.Start(world, away.profile, native.ProgressRevision());
+    const auto capture = [&] {
+        REQUIRE(progress.Capture(away.game, native, false, now, ProgressBoundary::Playing) == ProgressResult::Ready);
+    };
+    capture();
+    const auto full = away.sheetBytes.size();
+    Session sender(world, ana, ana);
+    REQUIRE(sender.Admit(ana));
+    REQUIRE(sender.Admit(ben));
+    const auto request = [&](CharacterId id, ActorLife body) {
+        HostOutput(sender).SendTo(ben, MessageFrom<NotifySheetRequest>({id, body}));
+        for (auto& packet : sender.Outgoing())
+            away.game.Bind(ana).Receive(std::move(packet.bytes));
+        Frame(2);
+    };
+    request(hostId, second);
+    capture();
+    request(guestId, {second.actor, LifeId{99}});
+    capture();
+    Frame(2);
     CHECK(native.progressReads == 1);
+    CHECK(away.sheetBytes.size() == full);
+
+    request(guestId, second);
+    now += 10000;
+    SECTION("A closed game consumes neither a repair read nor a sample")
+    {
+        away.game.WaitForEntry();
+        REQUIRE_FALSE(away.game.AcceptingInput());
+        capture();
+        CHECK(native.progressReads == 1);
+    }
+    SECTION("An open game reuses the repair read for the sample")
+    {
+        capture();
+        Frame(3);
+        CHECK(native.progressReads == 2);
+        CHECK(away.sheetBytes.size() == full + 1);
+    }
+    CHECK(native.scriptReads == 0);
     CHECK(native.writes == 1);
+    CHECK(away.native.applied.empty());
 }
