@@ -2,15 +2,9 @@
 #include <CriticalStage.h>
 #include <BSCore/LockOrder.h>
 
-#include <core/ItemIds.h>
 #include <ActorExtension.h>
 
-
-#include <items/Overrides.h>
-
 #include <Events.h>
-#include <items/InventoryChangeEvent.h>
-#include <items/LooseItemEvents.h>
 #include <core/PlayerProgressEvent.h>
 #include <travel/SetWaypointEvent.h>
 #include <travel/RemoveWaypointEvent.h>
@@ -41,7 +35,6 @@
 #include <utility>
 #include <HookSwitch.h>
 #include <Hooks/Sides.h>
-#include <ScopedSet.h>
 #include <Functions/Actor.h>
 #include <Functions/Magic.h>
 #include <DeathCalls.h>
@@ -113,47 +106,6 @@ void DeathCalls::HoldDeathReload(bool aHold) noexcept
 
 namespace
 {
-std::function<bool(TESObjectREFR&)> s_pickUpGate;
-thread_local bool t_pickUpGranted = false;
-
-struct PickUpObject : Hooks::Detour<40533>
-{
-    static char Hook(PlayerCharacter* apThis, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)
-    {
-        // Taken already (the host granted it to another player this frame): the engine would hand it out again.
-        if (apObject && apObject->IsDeleted())
-            return false;
-        // A guest's reach for the party's loose item: the host's game decides who gets it.
-        if (!t_pickUpGranted && s_pickUpGate && apObject && s_pickUpGate(*apObject))
-        {
-            World::Post(ItemPickUpEvent{apObject->formID});
-            return false;
-        }
-
-        Inventory::Entry item{};
-        item.BaseId = ItemId(apObject->baseForm->formID).value_or(GameId{});
-        item.Count = aCount;
-
-        if (apObject->GetExtraDataList() && !ScopedExtraDataOverride::IsOverriden())
-        {
-            const ScopedExtraDataOverride _;
-            ItemCalls::GetItemFromExtraData(item, apObject->GetExtraDataList());
-        }
-
-        // Always posted. A placed (not temporary) object is picked up in every game through the activation sync, so only a
-        // temporary one's change is passed on (UpdateClients).
-        const bool cUpdateClients = apObject->IsTemporary() && !ScopedActivateOverride::IsOverriden();
-
-        InventoryChangeEvent event(apThis->formID, std::move(item), false, cUpdateClients);
-        event.AliasHeld = apObject->GetExtraDataList() && ItemCalls::HeldForParty(*apObject->GetExtraDataList());
-        World::Post(std::move(event));
-
-        const ScopedInventoryOverride _;
-
-        return Real(apThis, apObject, aCount, aUnk1, aUnk2);
-    }
-};
-
 // PlayerCharacter::AddSkillExperience (40488, CommonLibSSE-NG): the advance object is r9, action the fifth argument.
 struct AddSkillExperience : Hooks::Detour<40488>
 {
@@ -310,24 +262,12 @@ Hooks::Initializer s_playerCharacterHooks(
         // 40438 runs native travel on its original thread; its locks are not introduced by this wrapper.
         LockOrder::IgnoreFrames(Hooks::EntryOf<ProcessQueuedTravel>());
         Hooks::Install<ProcessQueuedTravel>();
-        Hooks::Install<PickUpObject>();
         Hooks::Install<AddSkillExperience>();
         Hooks::Install<PlaceWaypoint>();
         Hooks::Install<ClearWaypoint>();
         Hooks::Install<SetGameDifficulty>();
     });
 } // namespace
-
-void ItemCalls::SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept
-{
-    s_pickUpGate = std::move(aGate);
-}
-
-void ItemCalls::PickUpGranted(PlayerCharacter& aPlayer, TESObjectREFR& aObject, int32_t aCount) noexcept
-{
-    const ScopedSet cScope(t_pickUpGranted, true);
-    ::PickUpObject::Hook(&aPlayer, &aObject, aCount, false, true);
-}
 
 void TravelCalls::SetWaypoint(PlayerCharacter& aPlayer, NiPoint3* apPosition, TESForm* apWorldOrCell) noexcept
 {

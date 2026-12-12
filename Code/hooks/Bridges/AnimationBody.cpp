@@ -7,7 +7,6 @@
 
 #include <References.h>
 #include <animation/KnockReplay.h>
-#include <physics/BodyService.h>
 #include <animation/ActorStateRules.h>
 #include <animation/ReplayState.h>
 #include <Camera/VATS.h>

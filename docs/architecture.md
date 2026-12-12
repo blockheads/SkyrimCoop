@@ -28,10 +28,14 @@ to the host and back.
    that base before and after the call. A script may consume the item or change ownership. Report the
    difference to the host. If the read must wait, repeat only the read.
 
-The [object record](../Code/sync/inventory/Inventory.h) keeps one pending operation per reference. The grip
+The [object record](../Code/sync/inventory/ObjectTypes.h) keeps one pending operation per reference. The grip
 claim is separate within that record because a tap can arrive while the claim is in flight. A reply for
 the old press cannot clear a newer press. A late reference wakes its own work. A cup already taken in a
 different cell can wait for that cell to load while the guest enters the world.
+[Object rules](../Code/sync/inventory/rules/Objects.cpp) decide which updates to ignore, when a grant
+needs an immediate release and which operations block a save. A pending tap or leveled roll has no credit
+to save. Once a grant arrives, the winner must reconcile the bag even if the original refused the pickup.
+The final step can only remove a remaining reference. It cannot trigger another pickup.
 
 The [native adapter](../Code/adapters/Inventory/PlacedItems.cpp) reads position and orientation from a
 single rigid body. A stationary hand refreshes its pose every 250 ms to recover from packet loss.
@@ -184,8 +188,12 @@ can still fail. See [execution and lifetime](design/rewrite.md#3-hooks-native-op
 `rewrite/handlers` replaces the previous sync implementation in place. The target layout above applies to new
 code. The [Windows build](../Code/plugin/xmake.lua) links the active hooks and adapters.
 Only the test harness builds [local admission](../Code/harness/TestHarness/Play/LocalSession.cpp).
-Unported plugin, UI, hook and harness files still refer to old interfaces and stay out of this build. For their previous wiring and the
-original acceptance cases, see `dc4d621a2`. The [implementation plan](design/rewrite.md#11-build-order-for-the-full-rewrite)
+Unported plugin, UI, hook and harness files still refer to old interfaces and stay out of this build.
+Retire each old interception and its callbacks as its replacement lands. Keep unported operations and
+acceptance cases until their slice. [Pickup](../Code/hooks/Intercepts/Pickup.cpp) now owns 40533 alone.
+When porting temporary drops, consult `dc4d621a2:Code/hooks/PlayerCharacterHooks.cpp` for the old
+guest gate, alias tracking and inventory notifications. The current adapter accepts placed references only.
+The previous wiring and original cases are in `dc4d621a2`. The [implementation plan](design/rewrite.md#11-build-order-for-the-full-rewrite)
 lists the milestones and the point at which feature work can split.
 
 Keep the production decisions in the code used by `GameTests`. Fakes supply observations and implement native

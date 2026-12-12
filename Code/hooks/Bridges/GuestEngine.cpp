@@ -53,6 +53,7 @@
 #include <CharacterCalls.h>
 #include <ScriptCalls.h>
 #include <ItemCalls.h>
+#include <Intercepts/Pickup.h>
 
 namespace
 {
@@ -214,7 +215,6 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
         const auto* pObject = Cast<TESObjectREFR>(TESForm::GetById(aFormId));
         return pObject ? HostIdOf(*pObject) : std::nullopt;
     });
-    ItemCalls::SetPickUpGate([this](TESObjectREFR& aObject) { return IsPartyItem(aObject); });
     ContainerEvents::Start();
     PlayerHands::Watch(true);
     AiStateEvents::Start();
@@ -233,7 +233,6 @@ GuestEngine::GuestEngine(IBodyBridge& aBodies) noexcept
 GuestEngine::~GuestEngine() noexcept
 {
     m_bodyBridge.SetReferences({}, {});
-    ItemCalls::SetPickUpGate({});
     // The host's created objects go with the session: a next one makes them again.
     World::Get().ctx().at<CreatedIds>().Clear();
     WorldCalls::WatchCreated(nullptr);
@@ -634,7 +633,7 @@ void GuestEngine::PickUp(const NotifyPickUp& acGrant) noexcept
     TESObjectREFR* pTwin = handle ? TESObjectREFR::GetByHandle(handle) : nullptr;
     if (pTwin && !pTwin->IsDeleted() && !pTwin->IsDisabled())
     {
-        ItemCalls::PickUpGranted(*pPlayer, *pTwin, ReadLooseItem(*pTwin).value_or(acGrant.Item).Count);
+        Hooks::GrantedPickup(*pPlayer, *pTwin, ReadLooseItem(*pTwin).value_or(acGrant.Item).Count);
         return;
     }
     // Its twin is gone here (the host's deletion came first): the item itself, as a pickup raises it.

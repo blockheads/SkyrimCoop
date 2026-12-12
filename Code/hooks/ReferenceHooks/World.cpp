@@ -6,7 +6,6 @@
 #include <HiddenCopies.h>
 
 #include <core/World.h>
-#include <physics/BodyService.h>
 #include <world/ActivateEvent.h>
 #include <animation/ScriptAnimationEvent.h>
 #include <world/LockChangeEvent.h>
@@ -60,10 +59,6 @@ struct Activate : Hooks::Detour<19796>
 {
     static bool Hook(TESObjectREFR* apThis, TESObjectREFR* apActivator, uint8_t aUnk1, TESBoundObject* apObjectToGet, int32_t aCount, char aDefaultProcessing)
     {
-        // Another game's player holds it: its holder's alone, this game's player may not take it (Exclusive holds).
-        if (apActivator && apActivator == PlayerCharacter::Get())
-            if (const auto* pBodies = World::Get().ctx().find<BodyService>(); pBodies && pBodies->HeldElsewhere(apThis->formID))
-                return false;
         Actor* pActivator = Cast<Actor>(apActivator);
         const bool cIsDoor = apThis->baseForm->formType == FormType::Door;
 

@@ -19,7 +19,6 @@ struct MagicItem;
 struct EquipManager;
 struct ExtraDataList;
 struct NiPoint3;
-struct PlayerCharacter;
 struct TESBoundObject;
 struct TESForm;
 struct TESObjectREFR;
@@ -74,11 +73,6 @@ bool SetContainerCount(TESObjectREFR& aReference, TESBoundObject* apItem, int32_
 void SetPicksLeveledBases(bool aPicks) noexcept;
 // Off: a container menu's take or store is proposed to the host (ContainerTransfers) instead of moved here.
 void SetMovesContainerItems(bool aMoves) noexcept;
-// A guest's (docs/design/dropped-items.md): true for a loose item the host grants, whose pickup the engine then
-// leaves (ItemPickUpEvent raised instead); empty for none.
-void SetPickUpGate(std::function<bool(TESObjectREFR&)> aGate) noexcept;
-// Picks it up as the player does (PickUpObject 40533, our hook's events), past the gate: a granted pickup.
-void PickUpGranted(PlayerCharacter& aPlayer, TESObjectREFR& aObject, int32_t aCount) noexcept;
 // Every item it holds and how many: its base container's (leveled lists aside: rolled into the changes) and its
 // changes'. Rolls nothing.
 [[nodiscard]] std::vector<std::pair<TESBoundObject*, int32_t>> GetContainerItems(const TESObjectREFR& acReference) noexcept;

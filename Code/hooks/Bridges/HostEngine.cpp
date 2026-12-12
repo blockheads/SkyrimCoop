@@ -68,6 +68,7 @@
 #include <TimeCalls.h>
 #include <MagicCalls.h>
 #include <ItemCalls.h>
+#include <Intercepts/Pickup.h>
 #include <core/SessionIds.h>
 
 static_assert(QuestState::kFlags == (TESQuest::Enabled | TESQuest::Completed | TESQuest::Failed | TESQuest::StageWait));
@@ -645,7 +646,7 @@ bool HostEngine::TakeQuestObject(const GameId& acObject) noexcept
     ExtraDataList* pExtra = pObject ? pObject->GetExtraDataList() : nullptr;
     if (!pPlayer || !pExtra || pObject->IsDeleted() || pObject->IsDisabled() || !ItemCalls::HeldForParty(*pExtra))
         return false;
-    ItemCalls::PickUpGranted(*pPlayer, *pObject, 1);
+    Hooks::GrantedPickup(*pPlayer, *pObject, 1);
     return true;
 }
 
