@@ -1799,7 +1799,7 @@ class GoalVerbs(unittest.TestCase):
 class McpDuo(unittest.TestCase):
     def test_crash_history_resets_on_a_new_hold_only(self):
         from coop_harness import mcp_tools
-        session = MagicMock()
+        session = MagicMock(REPRO_RECORDING=None)
         session.games = [argparse.Namespace(name=""), argparse.Namespace(name="client")]
         session.crash_logs.side_effect = lambda name: {f"old-{name or 'host'}.log"}
         booting = Mock()
@@ -5016,7 +5016,7 @@ class PackDuoTests(unittest.TestCase):
             pack_dir = Path(temp) / "gts"
             pack_dir.mkdir()
             (pack_dir / "pack.json").write_text(json.dumps({"name": "gts"}))
-            fake_session = MagicMock()
+            fake_session = MagicMock(REPRO_RECORDING=None)
             fake_session.games = [argparse.Namespace(name="", read_status=lambda: None), argparse.Namespace(name="client", read_status=lambda: None)]
             fake_session.duo_lock.return_value = None
             with patch.dict("os.environ", {"COOP_PACK": "0", "COOP_PACK_DIR": ""}), \
