@@ -73,3 +73,20 @@ TEST_CASE("A trainer receives only a guest's actual accepted debit", "[training]
     payment.amount.item = knife;
     CHECK_FALSE(TrainerPayment(payer, owner, payment, -10));
 }
+
+TEST_CASE("A crafted stack must name a portable recipe, including poison on a weapon", "[potions]")
+{
+    StackKey potion{kBrewed};
+    CHECK_FALSE(potion.WellFormed());
+    potion.mixture = Mixture{true, {{ItemId{0x3eb42}, 10, 0, 5, 20}}};
+    REQUIRE(potion.WellFormed());
+    potion.mixture->effects.front().effect = ItemId{0xff000001};
+    CHECK_FALSE(potion.WellFormed());
+    auto coating = knife;
+    coating.poison = kBrewed;
+    coating.poisonCount = 2;
+    coating.mixture = Mixture{false, {{ItemId{0x3eb42}, 10, 0, 5, 20}}};
+    CHECK_FALSE(coating.WellFormed());
+    coating.mixture->poison = true;
+    CHECK(coating.WellFormed());
+}

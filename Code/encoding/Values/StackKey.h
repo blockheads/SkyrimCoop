@@ -25,6 +25,20 @@ struct StackEffect
     auto operator<=>(const StackEffect&) const = default;
 };
 
+// A created potion has no plugin form. The sentinel groups them for a single bag reread.
+// Full ordered effects distinguish two recipes, even if Skyrim reuses their local form number.
+inline constexpr ItemId kBrewed{0x100000000};
+struct Mixture
+{
+    bool poison{};
+    std::vector<StackEffect> effects;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(poison, Wire::List(effects, 256));
+    }
+    auto operator<=>(const Mixture&) const = default;
+};
+
 // A created enchantment travels by effects. Its game-local form number is never a key.
 struct StackKey
 {
@@ -51,6 +65,7 @@ struct StackKey
     bool quest{};
     bool cannotWear{};
     std::vector<StackEffect> effects;
+    std::optional<Mixture> mixture; // the base or its applied poison
 
     [[nodiscard]] bool HasBinding() const
     {
@@ -62,13 +77,23 @@ struct StackKey
     }
     [[nodiscard]] bool Finite() const
     {
+        const auto finite = [](const StackEffect& aEffect) {
+            return std::isfinite(aEffect.magnitude) && std::isfinite(aEffect.cost);
+        };
         return std::isfinite(health) && (!charge || std::isfinite(*charge)) &&
-               std::ranges::all_of(effects, [](const StackEffect& aEffect) {
-                   return std::isfinite(aEffect.magnitude) && std::isfinite(aEffect.cost);
-               });
+               std::ranges::all_of(effects, finite) && (!mixture || std::ranges::all_of(mixture->effects, finite));
     }
     [[nodiscard]] bool WellFormed() const
     {
+        if ((base == kBrewed || poison == kBrewed) != mixture.has_value())
+            return false;
+        if (mixture && ((base == kBrewed && poison != ItemId{}) ||
+                        (poison == kBrewed && (!mixture->poison || !poisonCount)) ||
+                        mixture->effects.empty() || mixture->effects.size() > 256 ||
+                        !std::ranges::all_of(mixture->effects, [](const StackEffect& aEffect) {
+                            return aEffect.effect != ItemId{} && aEffect.effect < ItemId{0xff000000};
+                        })))
+            return false;
         const auto aliasQuest = static_cast<uint64_t>(alias) >> 32;
         if (alias != SubjectId{} && (!aliasQuest || aliasQuest >= 0xff000000))
             return false;
@@ -79,7 +104,7 @@ struct StackKey
     template <class T> void Fields(T& a) noexcept
     {
         a(base, Wire::Present(owner, enchantment, poison, health, enchantCharge, poisonCount, soul, name, alias), charge,
-          removeOnUnequip, weapon, worn, wornLeft, quest, cannotWear, Wire::List(effects, 256));
+          removeOnUnequip, weapon, worn, wornLeft, quest, cannotWear, Wire::List(effects, 256), mixture);
         // A NaN cannot participate in the bag's ordering. Leave an invalid key for validation.
         if constexpr (T::kReading)
             if (!Finite())

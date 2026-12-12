@@ -17,8 +17,8 @@ bool PluginForm(uint32_t aForm)
 bool Portable(const StackKey& aStack)
 {
     constexpr ItemId limit{0xff000000};
-    return aStack.WellFormed() && aStack.base < limit && aStack.owner < limit && aStack.enchantment < limit &&
-           aStack.poison < limit &&
+    return aStack.WellFormed() && (aStack.base < limit || aStack.base == kBrewed) && aStack.owner < limit &&
+           aStack.enchantment < limit && (aStack.poison < limit || aStack.poison == kBrewed) &&
            std::ranges::all_of(aStack.effects, [](const StackEffect& aEffect) { return aEffect.effect < limit; });
 }
 

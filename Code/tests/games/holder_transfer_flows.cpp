@@ -920,3 +920,35 @@ TEST_CASE("Only the line's picker opens barter with the current merchant and for
     CHECK(p.one.menus.closed == 1);
     CHECK(p.two.menus.closed == 0);
 }
+
+TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survive the chest and another owner",
+          "[potions][container-transfer][req:features/items:R2]")
+{
+    StackKey potion{kBrewed};
+    potion.mixture = Mixture{false, {{ItemId{0x3eaf3}, 25, 0, 60, 30}}};
+    auto other = potion;
+    other.mixture->effects.front().magnitude = 30;
+    auto blade = sword;
+    blade.poison = kBrewed;
+    blade.poisonCount = 2;
+    blade.mixture = Mixture{true, {{ItemId{0x3eb42}, 10, 0, 5, 20}}};
+    Players p;
+    p.one.items.bag = {{potion, 2}, {other, 1}, {blade, 1}};
+    p.one.game.Items().StackChanged(kBrewed);
+    p.one.game.Items().StackChanged(blade.base);
+    p.one.Open();
+    p.two.Open();
+    p.Settle();
+    p.one.Move(HolderAction::Store, 2, potion);
+    p.one.Move(HolderAction::Store, 1, blade);
+    p.Settle();
+    REQUIRE(p.two.Contents() == Bag{{potion, 2}, {blade, 1}});
+    p.two.Move(HolderAction::Take, 1, potion);
+    p.two.Move(HolderAction::Take, 1, blade);
+    p.Settle();
+    CHECK(p.host.game.HostItems()->CountStack(ben, other) == 1);
+    CHECK(p.host.game.HostItems()->CountStack(ben, potion) == 0);
+    CHECK(p.two.items.bag.at(potion) == 1);
+    CHECK(p.two.items.bag.at(blade) == 1);
+    CHECK(p.host.Contents() == Bag{{potion, 1}});
+}
