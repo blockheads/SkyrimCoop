@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 
 namespace Coop
 {
@@ -12,7 +13,7 @@ namespace Coop
     return aKept && aDead;
 }
 
-enum class PlayerPrompt
+enum class PlayerPrompt : uint8_t
 {
     Native,
     None,

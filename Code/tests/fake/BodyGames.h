@@ -41,7 +41,7 @@ struct FakeBodies final : BodyPort
         for (auto& part : seen.sample.parts)
             part.position.x = aX;
     }
-    std::optional<BodyRead> Inspect(SubjectId aObject) const override
+    [[nodiscard]] std::optional<BodyRead> Inspect(SubjectId aObject) const override
     {
         const BodyId id{aObject};
         if (!unloaded.contains(id) && scene.reads.contains(id))
@@ -103,7 +103,7 @@ struct FakeBodies final : BodyPort
                 read.awake = neighborMoving;
         }
     }
-    uint64_t ModelOf(SubjectId aId) const override
+    [[nodiscard]] uint64_t ModelOf(SubjectId aId) const override
     {
         const auto seen = Inspect(aId);
         return seen ? seen->model : 0;
@@ -119,7 +119,7 @@ struct FakeBodies final : BodyPort
     {
         ++clears;
     }
-    auto Count(BodyWrite aWrite) const
+    [[nodiscard]] auto Count(BodyWrite aWrite) const
     {
         return std::ranges::count(writes, aWrite, &BodyCommand::write);
     }
@@ -134,15 +134,15 @@ struct BodyGame
     FakeBodies native;
     Game game;
     BodyGame(PlayerId aPlayer, ActorLife aBody)
-        : player(aPlayer), body(aBody), game(world, aPlayer, ana, aBody,
-                                             {.inventory = items, .copies = &actors, .physics = &native})
+        : player(aPlayer), body(aBody),
+          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .physics = &native})
     {
         items.objects[bucket.subject] = true;
         items.stacks[bucket.subject] = {plainMug, 1};
         native.Add(bucket);
         native.Add(saucer);
     }
-    BodyTrack Track(BodyId aId = bucket) const
+    [[nodiscard]] BodyTrack Track(BodyId aId = bucket) const
     {
         const auto* track = game.Physics().Current(aId);
         REQUIRE(track);

@@ -84,7 +84,7 @@ void Move(TESObjectREFR& aRef, const ObjectPose& aPose)
         aRef.MoveTo(cell, Point(aPose.position));
     }
     constexpr char axes[] = {'X', 'Y', 'Z'};
-    for (int i = 0; i < 3; ++i)
+    for (uint8_t i = 0; i < 3; ++i)
     {
         if (aRef.position[i] != aPose.position[i])
             aRef.SetPositionOnAxis(axes[i], aPose.position[i]);

@@ -150,11 +150,11 @@ void Deaths::Cycle(int aDirection)
         m_cycle = aDirection;
 }
 
-void Deaths::Watch(const CopyView& aView)
+void Deaths::Watch(const CopyView& aView, const DeathObservation& aSeen)
 {
     const auto direction = std::exchange(m_cycle, 0);
-    const bool story = m_seen->storyCamera || m_controls->Held(m_port->MovementControl());
-    if (!CanWatch(m_seen->stage, m_status.stage, story))
+    const bool story = aSeen.storyCamera || m_controls->Held(m_port->MovementControl());
+    if (!CanWatch(aSeen.stage, m_status.stage, story))
         return ClearWatch(false);
     // A player may have changed models since the last frame. Only resolve distances on a new choice.
     if (!direction && m_shown)
@@ -208,7 +208,7 @@ void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife>
         }
     }
     if (m_down && !m_returning)
-        Watch(aView);
+        Watch(aView, *m_seen);
 }
 
 void Deaths::Shutdown(GameLoop, bool aReplaced, const CopyView& aView)

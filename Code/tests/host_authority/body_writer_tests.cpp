@@ -5,7 +5,7 @@ using namespace Coop;
 using namespace Coop::Tests;
 namespace
 {
-void SendBodyRequest(Game& aHost, PlayerId aPlayer, const RequestMessage& aRequest)
+void SendBodyRequest(const Game& aHost, PlayerId aPlayer, const RequestMessage& aRequest)
 {
     Session remote(world, aPlayer, ana);
     remote.Send(aRequest);

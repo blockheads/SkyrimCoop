@@ -6,12 +6,11 @@ namespace Coop::Tests
 {
 struct FakeConversation final : DialoguePort
 {
-    DialogueReading reading{.canSkip = true,
-                            .greeting = 40,
-                            .response = 1,
-                            .lines = {{ana, {10, 11, 12, "Work?"}},
-                                      {ben, {10, 13, 12, "Work?"}},
-                                      {ben, {20, 21, 22, "Trade"}}}};
+    DialogueReading reading{
+        .canSkip = true,
+        .greeting = 40,
+        .response = 1,
+        .lines = {{ana, {10, 11, 12, "Work?"}}, {ben, {10, 13, 12, "Work?"}}, {ben, {20, 21, 22, "Trade"}}}};
     DialogueScreen screen;
     DialogueDisplay display;
     std::vector<LineCause> starts, picks;
@@ -175,7 +174,7 @@ struct ConversationGames
             host.Update();
             for (auto& packet : host.Outgoing())
             {
-                auto& target = packet.destination == ben ? guest : witness;
+                const auto& target = packet.destination == ben ? guest : witness;
                 target.game.Bind(ana).Receive(std::move(packet.bytes));
             }
             guest.game.Update();

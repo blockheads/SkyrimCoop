@@ -1,8 +1,8 @@
 #pragma once
 #include <Values/PlayerDeath.h>
-#include <travel/TravelTypes.h>
 #include <core/ActorTypes.h>
 #include <optional>
+#include <travel/TravelTypes.h>
 
 namespace Coop
 {
@@ -22,7 +22,7 @@ struct PartyLife
     std::optional<ReturnTrip> returning;
 };
 
-enum class RecoveryStep
+enum class RecoveryStep : uint8_t
 {
     Wait,
     Travel,

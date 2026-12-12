@@ -1,7 +1,7 @@
 #pragma once
 #include <Values/PairedAction.h>
-#include <party/ActivityTypes.h>
 #include <death/DeathTypes.h>
+#include <party/ActivityTypes.h>
 
 namespace Coop
 {
@@ -15,7 +15,7 @@ namespace Coop
     return aActor.player && aActor.body == aSeen ? aSeen : ActorLife{};
 }
 
-enum class BodyStep
+enum class BodyStep : uint8_t
 {
     None,
     Report,
@@ -39,8 +39,7 @@ enum class BodyStep
 
 [[nodiscard]] inline bool CanWatch(LifeStage aStage, RecoveryStage aStatus, bool aStory)
 {
-    return aStage == LifeStage::Dead && aStatus != RecoveryStage::Wiped && aStatus != RecoveryStage::Waiting &&
-           !aStory;
+    return aStage == LifeStage::Dead && aStatus != RecoveryStage::Wiped && aStatus != RecoveryStage::Waiting && !aStory;
 }
 
 // The actor's current life is the authority, including when a save restores a dead actor.

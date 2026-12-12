@@ -52,19 +52,19 @@ struct FakeDeath final : DeathPort
     {
         reloadHeld = aHold;
     }
-    std::optional<DeathObservation> Observe() const override
+    [[nodiscard]] std::optional<DeathObservation> Observe() const override
     {
         return unavailable ? std::nullopt : std::optional{observation};
     }
-    uint32_t DeathControls() const override
+    [[nodiscard]] uint32_t DeathControls() const override
     {
         return 0x1f;
     }
-    uint32_t MovementControl() const override
+    [[nodiscard]] uint32_t MovementControl() const override
     {
         return 1;
     }
-    uint32_t EnabledControls() const override
+    [[nodiscard]] uint32_t EnabledControls() const override
     {
         return enabled;
     }
@@ -84,7 +84,7 @@ struct FakeDeath final : DeathPort
     }
     bool Watch(const ActorKey& aTarget) override
     {
-        auto it = copies.actors.find(aTarget.body.actor);
+        const auto it = copies.actors.find(aTarget.body.actor);
         if (it == copies.actors.end() || it->second.key != aTarget || it->second.state.dead)
             return false;
         ++watches;

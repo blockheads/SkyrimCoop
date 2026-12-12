@@ -84,8 +84,7 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
         else
             return ++m_menu.waiting == 180;
         break;
-    case MenuStep::List:
-    {
+    case MenuStep::List: {
         const bool refill = m_menu.restore || !SameDrawing(m_menu.rows, m_current.rows);
         if (m_pPort->List(m_current, refill))
         {
@@ -135,7 +134,7 @@ void Dialogue::Follow(const DialogueScreen& aScreen, ActorLife aLocal)
         m_menu.selected = m_current.highlight;
         m_pPort->Highlight(m_current.highlight);
     }
-    else if (move == HighlightStep::Share)
+    else if (move == HighlightStep::Share && aScreen.highlight)
         Vote(MakeVote(m_current, aLocal, DialogueAction::Highlight, *aScreen.highlight));
 }
 

@@ -1,3 +1,5 @@
+#include <Wire/Buffer.h>
+#include <Wire/Serialization.h>
 #include <deque>
 #include <list>
 #include <map>
@@ -8,39 +10,36 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <Wire/Buffer.h>
-#include <Wire/Serialization.h>
 
 #include <optional>
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
-
 #include <catch2/catch.hpp>
 
 #include <Messages/AdmissionMessages.h>
 #include <Messages/BodyMessages.h>
-#include <Messages/TravelMessages.h>
-#include <Messages/ItemMessages.h>
-#include <Wire/RequestMessageFactory.h>
 #include <Messages/CharacterMessages.h>
 #include <Messages/CrimeMessages.h>
+#include <Messages/ItemMessages.h>
 #include <Messages/JoinMessages.h>
 #include <Messages/MagicMessages.h>
 #include <Messages/MovementMessages.h>
 #include <Messages/PhysicsMessages.h>
 #include <Messages/ScriptMessages.h>
 #include <Messages/TimeMessages.h>
+#include <Messages/TravelMessages.h>
 #include <Messages/WorldMessages.h>
-#include <Wire/NotifyMessageFactory.h>
-#include <Values/RecordPart.h>
 #include <Values/GraphOps.h>
+#include <Values/RecordPart.h>
+#include <Wire/NotifyMessageFactory.h>
+#include <Wire/RequestMessageFactory.h>
 
-#include <bit>
-#include <numbers>
-#include <limits>
 #include <array>
+#include <bit>
+#include <limits>
+#include <numbers>
 
 TEST_CASE("Variable integers reject truncated and overflowing input", "[encoding.varint]")
 {
@@ -207,8 +206,13 @@ TEST_CASE("Packets", "[encoding.packets]")
         toOwner.ReplyId = 0x4D2;
         toOwner.Call.Class = "Game";
         toOwner.Call.Function = "QueryStat";
-        toOwner.Call.Arguments = {std::string("Speechcraft"), 2.5f, int32_t(-3), true, ScriptForm{.SessionId = 0x22},
-                                  ScriptForm{.Form = GameId(1, 0x803)}, std::monostate{}};
+        toOwner.Call.Arguments = {std::string("Speechcraft"),
+                                  2.5f,
+                                  int32_t(-3),
+                                  true,
+                                  ScriptForm{.SessionId = 0x22},
+                                  ScriptForm{.Form = GameId(1, 0x803)},
+                                  std::monostate{}};
         toHost.To = CallTo::kHost;
         toHost.Call.Class = "Quest";
         toHost.Call.Function = "SetCurrentStageID";
@@ -308,7 +312,8 @@ TEST_CASE("Packets", "[encoding.packets]")
         ObjectChange graph{ObjectChange::Kind::kGraph, GameId(0, 0x847D3)};
         graph.Data = std::string("\x02\x00graph", 7);
         sendMessage.Changes.push_back(graph);
-        sendMessage.Changes.push_back({ObjectChange::Kind::kActivate, GameId(0, 0xC149D), GameId(0, 0xA05C4), 3, {}, {}});
+        sendMessage.Changes.push_back(
+            {ObjectChange::Kind::kActivate, GameId(0, 0xC149D), GameId(0, 0xA05C4), 3, {}, {}});
         sendMessage.Changes.push_back({ObjectChange::Kind::kAnimation, GameId(0, 0x847D3), {}, 0, {}, "Turn01"});
         sendMessage.Changes.push_back({ObjectChange::Kind::kAnimation, GameId(0, 0x847D6), {}, 0, "Trigger01", "Done"});
         ObjectChange pull{ObjectChange::Kind::kAnimation, GameId(0, 0x1B752), {}, 0, {}, "Pull"};
@@ -494,7 +499,7 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         record.Values = {{24, 250.f}, {25, 110.f}, {26, 180.f}, {133, 3.f}};
         record.PermanentValues = {{24, 275.f}, {25, 110.f}, {26, 180.f}, {32, 325.f}};
         record.Words = {GameId(0, 0x13E22), GameId(0, 0x13E23)}; // WordFus, WordRo
-        record.Extras["racemenu"] = std::string(70000, 'm'); // past a string's 64 KB
+        record.Extras["racemenu"] = std::string(70000, 'm');     // past a string's 64 KB
         Inventory::Entry sword;
         sword.BaseId = GameId(0, 0x12EB7);
         sword.Count = 1;
@@ -502,7 +507,8 @@ TEST_CASE("Joining from the main menu", "[encoding.join]")
         Inventory::Entry gold;
         gold.BaseId = GameId(0, 0xF);
         gold.Count = 1250;
-        const Recipe cFortify{false, {{25.f, 0, 60, 30.f, GameId(0, 0x3EAF3)}, {10.f, 0, 30, 12.f, GameId(0, 0x3EB15)}}};
+        const Recipe cFortify{false,
+                              {{25.f, 0, 60, 30.f, GameId(0, 0x3EAF3)}, {10.f, 0, 30, 12.f, GameId(0, 0x3EB15)}}};
         Inventory::Entry potions;
         potions.BaseId = GameId(Recipe::kModId, 0x5EED1234); // a player-made potion, by its recipe id
         potions.Count = 3;
@@ -620,12 +626,20 @@ TEST_CASE("Body states cross both ways, each as its receiver gets it", "[encodin
         using Message = std::remove_cvref_t<decltype(acMessage)>;
         return *CastUnique<Message>(std::move(decoded));
     };
-    const BodyState cMoving{.Frame = {.Key = {.Object = GameId(0, 0x1A0F3), .Index = 2}, .Position = {-182345.53f, 90211.2f, -1024.03f},
-                                      .Rotation = glm::normalize(glm::quat(0.3f, -0.6f, 0.2f, 0.7f)), .LinearVelocity = {120.4f, -310.9f, -686.f},
+    const BodyState cMoving{.Frame = {.Key = {.Object = GameId(0, 0x1A0F3), .Index = 2},
+                                      .Position = {-182345.53f, 90211.2f, -1024.03f},
+                                      .Rotation = glm::normalize(glm::quat(0.3f, -0.6f, 0.2f, 0.7f)),
+                                      .LinearVelocity = {120.4f, -310.9f, -686.f},
                                       .Gravity = true},
-                            .Author = BodyAuthor::kOther, .AuthSeq = 300, .GrabSeq = 2, .Grabbed = true};
-    const BodyState cRest{.Frame = {.Key = {.Actor = 0x22, .Index = 14}, .Position = {1.000001f, 2.f, 3.f}, .Knocked = true},
-                          .Author = BodyAuthor::kNone, .AuthSeq = 65535, .AtRest = true};
+                            .Author = BodyAuthor::kOther,
+                            .AuthSeq = 300,
+                            .GrabSeq = 2,
+                            .Grabbed = true};
+    const BodyState cRest{
+        .Frame = {.Key = {.Actor = 0x22, .Index = 14}, .Position = {1.000001f, 2.f, 3.f}, .Knocked = true},
+        .Author = BodyAuthor::kNone,
+        .AuthSeq = 65535,
+        .AtRest = true};
     NotifyBodyStates states;
     states.Tick = 123456789;
     states.States = {cMoving, cRest};
@@ -641,11 +655,15 @@ TEST_CASE("Body states cross both ways, each as its receiver gets it", "[encodin
     CHECK(roundTrip(request, RequestMessageFactory{}).States[0] == Wire::Quantized(cRest));
 }
 
-TEST_CASE("A drag carries the whole ordered ragdoll and exact writer clock through both factories", "[encoding.physics]")
+TEST_CASE("A drag carries the whole ordered ragdoll and exact writer clock through both factories",
+          "[encoding.physics]")
 {
     const Coop::ActorLife dragger{Coop::SubjectId{87}, Coop::LifeId{4}};
-    const Coop::BodySample sample{{Coop::SubjectId{0x100000034}, Coop::LifeId{31}}, Coop::ActionId{91},
-                                  1234567891234ULL, Coop::BodyPhase::Dead, {Coop::SubjectId{12}, 3, 4, 5},
+    const Coop::BodySample sample{{Coop::SubjectId{0x100000034}, Coop::LifeId{31}},
+                                  Coop::ActionId{91},
+                                  1234567891234ULL,
+                                  Coop::BodyPhase::Dead,
+                                  {Coop::SubjectId{12}, 3, 4, 5},
                                   {{{-101, 2, 3}, {}, {4, 5, 6}, {7, 8, 9}}, {{11, 12, 13}, {0, 1, 0, 0}}}};
     const auto check = [](const auto& aMessage, auto aFactory) {
         Wire::Buffer buffer;
@@ -657,7 +675,7 @@ TEST_CASE("A drag carries the whole ordered ragdoll and exact writer clock throu
         using Message = std::remove_cvref_t<decltype(aMessage)>;
         const auto* result = MessageAs<Message>(*decoded);
         REQUIRE(result);
-        using Payload = typename Message::Payload;
+        using Payload = Message::Payload;
         CHECK(static_cast<const Payload&>(*result) == static_cast<const Payload&>(aMessage));
     };
     check(MessageFrom<RequestBodyEdit>({Coop::BodyChange::Drag, dragger, sample}), RequestMessageFactory{});
@@ -710,7 +728,8 @@ TEST_CASE("An owner's effect lists are cut at their maximum", "[encoding.traps]"
 
 namespace
 {
-GraphOps GraphOpsBatch(uint64_t aFirstTick, uint32_t aActor, uint32_t aFirstUpdate, std::vector<GraphOp> aOps, size_t aFrames)
+GraphOps GraphOpsBatch(uint64_t aFirstTick, uint32_t aActor, uint32_t aFirstUpdate, std::vector<GraphOp> aOps,
+                       size_t aFrames)
 {
     GraphOps ops;
     for (size_t i = 0; i < aFrames; ++i)
@@ -723,22 +742,23 @@ GraphOps GraphOpsBatch(uint64_t aFirstTick, uint32_t aActor, uint32_t aFirstUpda
 TEST_CASE("Graph ops round trip exactly", "[encoding.graph_ops]")
 {
     const float cOdd = std::bit_cast<float>(0x7FC00001u); // a NaN's payload survives: values go as bits
-    GraphOps ops = GraphOpsBatch(1000, 7, 0,
-                                 {{.Frame = 0, .Seed = GraphSeed{11, 12}, .Changed = {{0, 0x42A343EB}, {40, std::bit_cast<uint32_t>(cOdd)}}},
-                                  {.Event = true, .EventId = 513, .Changed = {{48, 1}}},
-                                  {.Event = true, .EventId = 77, .ClipSet = 4}, // a clip load: an instant interaction's set
-                                  {.Event = true, .EventId = 78, .ClipSet = 47}, // a movement idle's
-                                  {.Frame = 1},
-                                  {.Generate = true}, // its generate pass, with the update
-                                  {.Frame = 2, .Changed = {{0, 0x42A343EC}}, .Picks = {{31, -1}, {40, 3}}}, // its nodes' picks
-                                  {.Generate = true},
-                                  {.Frame = 3, .Picks = {{31, 2}}}, // a pick alone is no empty update
-                                  {.Generate = true},
-                                  {.Frame = 4},
-                                  {.Event = true, .EventId = 6},
-                                  {.Generate = true}, // after something else: an op of its own
-                                  {.Frame = 5}}, // a skipped frame
-                                 6);
+    GraphOps ops = GraphOpsBatch(
+        1000, 7, 0,
+        {{.Frame = 0, .Seed = GraphSeed{11, 12}, .Changed = {{0, 0x42A343EB}, {40, std::bit_cast<uint32_t>(cOdd)}}},
+         {.Event = true, .EventId = 513, .Changed = {{48, 1}}},
+         {.Event = true, .EventId = 77, .ClipSet = 4},  // a clip load: an instant interaction's set
+         {.Event = true, .EventId = 78, .ClipSet = 47}, // a movement idle's
+         {.Frame = 1},
+         {.Generate = true},                                                       // its generate pass, with the update
+         {.Frame = 2, .Changed = {{0, 0x42A343EC}}, .Picks = {{31, -1}, {40, 3}}}, // its nodes' picks
+         {.Generate = true},
+         {.Frame = 3, .Picks = {{31, 2}}}, // a pick alone is no empty update
+         {.Generate = true},
+         {.Frame = 4},
+         {.Event = true, .EventId = 6},
+         {.Generate = true}, // after something else: an op of its own
+         {.Frame = 5}},      // a skipped frame
+        6);
     ops.Runs.push_back({9, 40, {{.Frame = 0, .Changed = {{0, 0x42A343EC}, {700, 9}}}, {.Frame = 1}}});
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
@@ -771,7 +791,8 @@ TEST_CASE("An update that changes nothing costs a bit", "[encoding.graph_ops]")
 
 TEST_CASE("Graph ops reject truncated and impossible input", "[encoding.graph_ops]")
 {
-    const GraphOps cOps = GraphOpsBatch(50, 3, 0, {{.Frame = 0, .Changed = {{2, 5}, {9, 0xFFFFFFFF}}}, {.Event = true, .EventId = 4}, {.Frame = 1}}, 2);
+    const GraphOps cOps = GraphOpsBatch(
+        50, 3, 0, {{.Frame = 0, .Changed = {{2, 5}, {9, 0xFFFFFFFF}}}, {.Event = true, .EventId = 4}, {.Frame = 1}}, 2);
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
     Wire::Write(writer, cOps);
@@ -796,7 +817,8 @@ TEST_CASE("Graph ops reject truncated and impossible input", "[encoding.graph_op
 
 TEST_CASE("The host's eye of a guest round-trips, unseen and seen", "[encoding][stealth]")
 {
-    for (const auto& [cLevel, cSeeing, cStealth] : {std::tuple{NotifyStealthEye::kUnseen, 0u, 100.f}, std::tuple{146, 2u, 0.f}, std::tuple{-7, 1u, 79.5f}})
+    for (const auto& [cLevel, cSeeing, cStealth] :
+         {std::tuple{NotifyStealthEye::kUnseen, 0u, 100.f}, std::tuple{146, 2u, 0.f}, std::tuple{-7, 1u, 79.5f}})
     {
         NotifyStealthEye eye;
         eye.Level = cLevel;
@@ -964,7 +986,8 @@ TEST_CASE("A truncated message decodes to nothing, not zeros", "[encoding.decode
     CheckEveryCutFails(bytes, RequestMessageFactory{});
 }
 
-TEST_CASE("Another build's join request without Choosing still reads, for the version check's refusal", "[encoding.decoder]")
+TEST_CASE("Another build's join request without Choosing still reads, for the version check's refusal",
+          "[encoding.decoder]")
 {
     AuthenticationRequest join;
     join.Version = "other-build";
@@ -993,8 +1016,9 @@ TEST_CASE("A join request's last flag reads from one left bit, its saves' ids on
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);
     Wire::WriteArchive archive(writer);
-    archive(sent.Game, sent.Version, sent.UserMods, sent.Username, sent.WorldSpaceId, sent.CellId, sent.Level, sent.PlayerTime, sent.PlayerKey,
-            sent.WantsWorld, sent.HasCharacter, Wire::List(sent.HeldSaves, Payloads::AuthenticationRequest::kMaxHeldSaves), sent.Choosing);
+    archive(sent.Game, sent.Version, sent.UserMods, sent.Username, sent.WorldSpaceId, sent.CellId, sent.Level,
+            sent.PlayerTime, sent.PlayerKey, sent.WantsWorld, sent.HasCharacter,
+            Wire::List(sent.HeldSaves, Payloads::AuthenticationRequest::kMaxHeldSaves), sent.Choosing);
     Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
     Payloads::AuthenticationRequest read;
     Wire::Read(reader, read);

@@ -42,7 +42,7 @@ class Deaths
     void Hold();
     void Release(bool aReplaced);
     void ClearWatch(bool aReplaced);
-    void Watch(const CopyView& aView);
+    void Watch(const CopyView& aView, const DeathObservation& aSeen);
     struct Corpse
     {
         ActorLife body;

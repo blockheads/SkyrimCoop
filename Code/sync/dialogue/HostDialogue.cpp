@@ -206,7 +206,8 @@ void HostDialogue::Act(GameLoop, DialoguePort& aPort, std::span<Talker> aParty, 
         m_current.highlight = vote.row;
         break;
     case VoteResult::Pick:
-        Reply(aPort, aParty, sender, *decision.line);
+        if (decision.line)
+            Reply(aPort, aParty, sender, *decision.line);
         break;
     case VoteResult::Skip:
         m_skipped = m_current.turn.response;

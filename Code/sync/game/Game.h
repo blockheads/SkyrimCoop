@@ -9,10 +9,10 @@
 #include <core/PlaybackClock.h>
 #include <death/Deaths.h>
 #include <death/HostDeaths.h>
-#include <holders/Holders.h>
-#include <holders/HostHolders.h>
 #include <dialogue/Dialogue.h>
 #include <dialogue/HostDialogue.h>
+#include <holders/Holders.h>
+#include <holders/HostHolders.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <join/Visits.h>
@@ -237,7 +237,8 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders, BodyPort* apPhysics)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession), dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld()), objects(aSession)
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession),
+              dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld()), objects(aSession)
         {
         }
         Session& session;
@@ -307,10 +308,10 @@ class Game
         Coop::Holders holders;
         Combat combat;
         Travel travel;
-        WorldObjects objects;
         Dialogue dialogue;
         Deaths deaths;
         Bodies physics;
+        WorldObjects objects;
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;
     };

@@ -37,8 +37,8 @@ bool HostBodies::Available(BodyId aId) const
 
 bool HostBodies::Moving(PlayerId aSender, const BodyEdit& aEdit) const
 {
-    if (const auto* item = m_world.item(aEdit.source.subject); item && aEdit.source.life == LifeId{} &&
-        item->present && item->grip == Grip{aSender, aEdit.sourceAction})
+    if (const auto* item = m_world.item(aEdit.source.subject);
+        item && aEdit.source.life == LifeId{} && item->present && item->grip == Grip{aSender, aEdit.sourceAction})
         return true;
     const auto* source = Find(m_tracks, aEdit.source);
     return source && !source->resting && source->latest.action == aEdit.sourceAction && source->writer == aSender &&
@@ -215,6 +215,7 @@ void HostBodies::Settings(std::span<const BodySetting> aSettings)
 std::vector<BodySetting> HostBodies::Settings() const
 {
     std::vector<BodySetting> settings;
+    settings.reserve(m_settings.size());
     for (const auto& [id, setting] : m_settings)
         settings.push_back(setting);
     return settings;

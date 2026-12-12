@@ -77,17 +77,22 @@ std::vector<ReturnOrder> HostDeaths::Update(std::span<const PartyLife> aParty, u
         case RecoveryStep::Wait:
             break;
         case RecoveryStep::Cancel:
-            orders.push_back({player.player, step, player.body, player.returning->move});
+            if (player.returning)
+                orders.push_back({player.player, step, player.body, player.returning->move});
             break;
         case RecoveryStep::Travel: {
             const auto anchor = ChooseSurvivor(m_host, player.place, standing);
             const auto target = std::ranges::find(standing, anchor, &Survivor::player);
-            orders.push_back({player.player, step, player.body,
+            if (target == standing.end() || !target->place)
+                break;
+            orders.push_back({player.player,
+                              step,
+                              player.body,
                               {m_out.NewAction(), anchor, 0, TravelOrder::Recall, *target->place}});
             break;
         }
         case RecoveryStep::Stand:
-            if (const auto next = NextLife(fall.body))
+            if (const auto next = NextLife(fall.body); next && player.returning)
                 orders.push_back({player.player, step, *next, player.returning->move});
             break;
         }
