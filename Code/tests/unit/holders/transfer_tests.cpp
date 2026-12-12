@@ -155,6 +155,38 @@ TEST_CASE("Only a complete matching host binding may take the native alias path"
     CHECK_FALSE(MovedBinding(edit, 24, holder));
 }
 
+TEST_CASE("A binding receipt identifies one kind of holder and a legal removal reason",
+          "[container-transfer][party-items][req:features/items:E4]")
+{
+    auto key = ring;
+    key.alias = SubjectId{0x123400000005};
+    const HolderId placed{SubjectId{0x234}};
+    const HolderId actor{SubjectId{0x235}, LifeId{2}};
+    const HolderId created{SubjectId{0xff001234}, {}, ActionId{7}};
+    const HolderMove take{HolderActions::Take, {key, 1}};
+    CHECK(ValidBinding({placed, take}));
+    CHECK(ValidBinding({created, take}));
+    CHECK_FALSE(ValidBinding({{created.object}, take}));
+    CHECK_FALSE(ValidBinding({{actor.object, actor.life, created.birth}, take}));
+    CHECK_FALSE(ValidBinding({{placed.object, {}, created.birth}, take}));
+    CHECK_FALSE(ValidBinding({{SubjectId{0x14}}, take}));
+    CHECK_FALSE(ValidBinding({{SubjectId{0x1ff001234}, {}, created.birth}, take}));
+    auto move = take;
+    move.action = HolderActions::Give;
+    CHECK(ValidBinding({actor, move}));
+    CHECK_FALSE(ValidBinding({placed, move}));
+    move.action = {true, HolderReason::Sale};
+    CHECK(ValidBinding({actor, move}));
+    CHECK(ValidBinding({placed, move}));
+    CHECK_FALSE(ValidBinding({created, move}));
+    move.stack.item.quest = true;
+    CHECK_FALSE(ValidBinding({actor, move}));
+    move.action = {true, HolderReason::Steal};
+    CHECK_FALSE(ValidBinding({placed, move}));
+    move.action = {false, static_cast<HolderReason>(3)};
+    CHECK_FALSE(ValidBinding({placed, move}));
+}
+
 TEST_CASE("An FF container selection needs a birth and the current local handle",
           "[container-transfer][req:features/items:R1]")
 {

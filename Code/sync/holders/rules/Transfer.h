@@ -28,6 +28,7 @@ namespace Coop
 [[nodiscard]] bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest);
 [[nodiscard]] HolderEdit BindingEdit(const HolderMove& aMove);
 [[nodiscard]] bool MovableBinding(const Quantity& aStack);
+[[nodiscard]] bool ValidBinding(const HolderBinding& aReceipt);
 [[nodiscard]] bool CanMoveBinding(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag);
 [[nodiscard]] bool BindingFits(const HolderMove& aMove, std::span<const Quantity> aHolder,
                                std::span<const Quantity> aPlayer);

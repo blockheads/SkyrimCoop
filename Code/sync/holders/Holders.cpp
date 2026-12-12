@@ -74,7 +74,7 @@ void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& a
     ShopNotice(aNotice, aView);
     if (aView.here == aView.host || !m_pPort)
         return;
-    if (const auto* binding = MessageAs<NotifyHolderBinding>(aNotice); binding && MovableBinding(binding->move.stack))
+    if (const auto* binding = MessageAs<NotifyHolderBinding>(aNotice); binding && ValidBinding(*binding))
         m_bindings.push_back(*binding);
     if (const auto* contents = MessageAs<NotifyHolderContents>(aNotice); contents && ValidContents(*contents))
     {

@@ -42,10 +42,23 @@ int64_t Carried(const Bag& aBag, const StackKey& aItem)
     return count;
 }
 
-bool ValidReason(HolderReason aReason)
+bool ValidMenuAction(HolderAction aAction)
 {
-    return aReason == HolderReason::Remove || aReason == HolderReason::Steal || aReason == HolderReason::Container ||
-           aReason == HolderReason::Teammate;
+    if (aAction.gift)
+        return IsGift(aAction);
+    if (aAction.reason == HolderReason::Steal)
+        return !aAction.store;
+    return aAction.reason == HolderReason::Remove || aAction.reason == HolderReason::Container ||
+           aAction.reason == HolderReason::Teammate;
+}
+
+bool ValidHolder(HolderId aId)
+{
+    if (aId.object == SubjectId{} || aId.object == SubjectId{0x14})
+        return false;
+    if (aId.life != LifeId{})
+        return aId.birth == ActionId{};
+    return aId.object <= SubjectId{UINT32_MAX} && (aId.object >= SubjectId{0xff000000}) == (aId.birth != ActionId{});
 }
 
 bool Movable(const StackKey& aItem, bool aProcess)
@@ -74,6 +87,16 @@ bool MovableBinding(const Quantity& aStack)
            !item.worn && !item.wornLeft && !item.cannotWear && aStack.count > 0 && aStack.count <= INT16_MAX;
 }
 
+bool ValidBinding(const HolderBinding& aReceipt)
+{
+    const auto& [id, move] = aReceipt;
+    if (!ValidHolder(id) || !MovableBinding(move.stack))
+        return false;
+    if (move.action.reason == HolderReason::Sale)
+        return !move.action.gift && !move.stack.item.quest && id.birth == ActionId{};
+    return ValidMenuAction(move.action) && (!move.action.gift || id.life != LifeId{});
+}
+
 bool BindingFits(const HolderMove& aMove, std::span<const Quantity> aHolder, std::span<const Quantity> aPlayer)
 {
     const auto from = aMove.action.store ? aPlayer : aHolder;
@@ -85,9 +108,7 @@ bool BindingFits(const HolderMove& aMove, std::span<const Quantity> aHolder, std
 
 bool CanMoveBinding(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag)
 {
-    const auto action = aMove.action;
-    if (!aHolder.handle || !ValidReason(action.reason) || (action.gift && !IsGift(action)) ||
-        (action.store && action.reason == HolderReason::Steal))
+    if (!aHolder.handle || !ValidMenuAction(aMove.action))
         return false;
     std::vector<Quantity> player;
     for (const auto& [item, count] : aBag)
@@ -131,7 +152,7 @@ std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, c
     const auto& [item, count] = aMove.stack;
     const bool store = aMove.action.store;
     if (!aHolder.handle || count <= 0 || !Movable(item, !store && aHolder.process) ||
-        !ValidReason(aMove.action.reason) || (aMove.action.gift && !IsGift(aMove.action)))
+        !ValidMenuAction(aMove.action))
         return {};
 
     auto carried = Unworn(item);
@@ -205,7 +226,7 @@ int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const H
 
 bool ValidContents(const HolderContents& aContents)
 {
-    return aContents.revision != ActionId{} && aContents.holder.object != SubjectId{} &&
+    return aContents.revision != ActionId{} && ValidHolder(aContents.holder) &&
            std::ranges::all_of(aContents.items,
                                [](const auto& aRow) { return Movable(aRow.first, true) && aRow.second > 0; });
 }
