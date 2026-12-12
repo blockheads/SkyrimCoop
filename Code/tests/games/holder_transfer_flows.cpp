@@ -616,6 +616,33 @@ TEST_CASE("Take All uses the host's fresh roll and theft marks only the unowned 
     CHECK(p.two.Contents().empty());
 }
 
+TEST_CASE("A second guest cannot take a spent roll from its retained list",
+          "[loot][container-transfer][req:features/items:E14][req:general/once:R1]")
+{
+    Players p;
+    auto blade = CoatedSword();
+    blade.owner = ItemId{0x13486};
+    p.host.menus.rolls[chest.form] = {{blade, 1}};
+    p.one.Open();
+    p.Settle();
+    REQUIRE(p.one.Contents() == Bag{{blade, 1}});
+    p.one.Move(HolderActions::Take, 1, blade);
+    p.Settle();
+    REQUIRE(p.host.menus.rolls.at(chest.form).at(blade) == 0);
+    REQUIRE(p.one.items.bag == Bag{{blade, 1}});
+
+    p.two.Open();
+    p.Settle();
+    REQUIRE(p.two.receipts > 0);
+    CHECK(p.two.Contents().empty());
+    p.two.Move(HolderActions::Take, 1, blade);
+    p.Settle();
+    CHECK(p.host.game.HostItems()->CountStack(ben, blade) == 1);
+    CHECK(p.host.game.HostItems()->CountStack(cy, blade) == 0);
+    CHECK(p.two.items.bag.empty());
+    CHECK(p.host.menus.rolls.at(chest.form).at(blade) == 0);
+}
+
 TEST_CASE("Two stores of the last sword spend it once even before the bag notice arrives",
           "[container-transfer][req:general/once:R1]")
 {

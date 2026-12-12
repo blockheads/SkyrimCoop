@@ -1,6 +1,6 @@
-#include <Components/TESContainer.h>
 #include <ExtraData/ExtraCharge.h>
 #include <ExtraData/ExtraCount.h>
+#include <ExtraData/ExtraDataList.h>
 #include <ExtraData/ExtraEnchantment.h>
 #include <ExtraData/ExtraHealth.h>
 #include <ExtraData/ExtraOwnership.h>
@@ -9,7 +9,6 @@
 #include <Forms/AlchemyItem.h>
 #include <Forms/EnchantmentItem.h>
 #include <Interface/UI.h>
-#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Stacks.h>
@@ -160,60 +159,5 @@ bool ReadingItems()
 {
     const auto* ui = UI::Get();
     return ui && ui->numItemMenus != 0;
-}
-
-// Changes store a delta from the base. Each numbered list consumes part of the resulting
-// total, including equipped items that came from the base. Rolled entries replace the base.
-Bag ReadBag(ItemId aBase)
-{
-    const auto include = [aBase](const TESForm* apForm) {
-        return apForm && (aBase == ItemId{} || aBase == (apForm->IsTemporary() ? kBrewed : ItemId{apForm->formID}));
-    };
-    std::map<StackKey, int64_t> totals;
-    const auto* player = PlayerCharacter::Get();
-    if (!player)
-        return {};
-    const auto* base = player->GetContainer();
-    if (base)
-        for (uint32_t i = 0; i < base->count; ++i)
-            if (const auto* row = base->entries[i]; row && include(row->form))
-                if (const auto plain = Stack(*row->form, nullptr))
-                    totals[plain->item] += row->count;
-
-    if (const auto* changes = player->FindContainerChanges(); changes && changes->entries)
-        for (const auto* row : *changes->entries)
-        {
-            if (!row || !include(row->form))
-                continue;
-            const auto plain = Stack(*row->form, nullptr);
-            if (!plain)
-                continue;
-            bool rolled = false;
-            int64_t remaining = row->count;
-            if (row->dataList)
-                for (auto* list : *row->dataList)
-                {
-                    if (!list)
-                        continue;
-                    rolled |= list->Contains(ExtraDataType::LeveledItem);
-                    if (const auto stack = Stack(*row->form, list))
-                    {
-                        remaining -= stack->count;
-                        totals[stack->item] += stack->count;
-                    }
-                    else
-                    {
-                        // An unsupported list still consumes its share. Never count it again as a plain item.
-                        const auto* count = Extra<ExtraCount>(*list);
-                        remaining -= count ? std::max<int32_t>(0, count->count) : 1;
-                    }
-                }
-            totals[plain->item] += remaining - (rolled && base ? base->GetItemCount(row->form) : 0);
-        }
-    Bag bag;
-    for (const auto& [key, count] : totals)
-        if (count > 0 && count <= INT32_MAX)
-            bag.emplace(key, static_cast<int32_t>(count));
-    return bag;
 }
 } // namespace Coop::Native

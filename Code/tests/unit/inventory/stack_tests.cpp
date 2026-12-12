@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <inventory/StackTypes.h>
 #include <inventory/rules/Amounts.h>
 #include <inventory/rules/Take.h>
 #include <limits>
@@ -6,6 +7,58 @@
 #include <type_traits>
 using namespace Coop;
 static_assert(!std::is_convertible_v<ItemId, StackKey>);
+
+TEST_CASE("A stale decorated list on a roll cannot restore the authored count",
+          "[loot][ItemChanges][req:features/items:E14]")
+{
+    StackKey stolen{ItemId{0x12eb7}};
+    stolen.owner = ItemId{0x13486};
+    const StackCounts spent{3, 0, true};
+    CHECK(spent.Total() == 0);
+    CHECK(CountList(spent.Total(), 1, &stolen).count == 0);
+    const StackCounts last{3, 1, true};
+    const auto piece = CountList(last.Total(), 4, &stolen);
+    CHECK(piece.count == 1);
+    CHECK(piece.remaining == 0);
+}
+
+TEST_CASE("Unsupported lists and whole quest aliases reserve their share before any loose removal",
+          "[container-transfer][ItemChanges][req:features/items:E4][req:features/items:E14]")
+{
+    const StackCounts carried{6, -1};
+    const auto unsupported = CountList(carried.Total(), 2, nullptr);
+    CHECK(unsupported.count == 0);
+    CHECK(unsupported.remaining == 3);
+
+    StackKey bound{ItemId{0x12eb7}};
+    bound.quest = GENERATE(false, true);
+    if (!bound.quest)
+        bound.alias = SubjectId{0x3964500000006};
+    const auto whole = CountList(unsupported.remaining, 2, &bound);
+    CHECK(whole.count == 2);
+    CHECK(whole.remaining == 1);
+    const auto partial = CountList(whole.remaining, 2, &bound);
+    CHECK(partial.count == 0);
+    CHECK(partial.remaining == 0);
+}
+
+TEST_CASE("Physical forms have independent quantities before equal recipe keys are combined",
+          "[ItemChanges][req:features/items:E14]")
+{
+    StackKey brew{kBrewed};
+    brew.mixture = Mixture{false, {{ItemId{42}, 1.f, 0, 30, 12.f}}};
+    const StackCounts gone{1, -2};
+    const StackCounts fresh{0, 3};
+    CHECK(CountList(gone.Total(), 1, &brew).count == 0);
+    const auto listed = CountList(fresh.Total(), 1, &brew);
+    CHECK(listed.count == 1);
+    CHECK(listed.remaining == 2);
+    CHECK(CountList(listed.remaining, -1, &brew).remaining == 2);
+    CHECK(CountList(listed.remaining, 0, &brew).count == 0);
+    CHECK(StackCounts{uint64_t{INT32_MAX} + 2, -3}.Total() == INT32_MAX - 1);
+    CHECK(StackCounts{UINT32_MAX, INT32_MAX}.Total() == INT32_MAX);
+    CHECK(StackCounts{UINT64_MAX, INT32_MIN}.Total() == INT32_MAX);
+}
 
 TEST_CASE("A form total spans exact stacks and a debit retains every stack's metadata", "[ItemChanges]")
 {

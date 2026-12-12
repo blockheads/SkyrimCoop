@@ -1,6 +1,7 @@
 #include <bit>
 #include <catch2/catch.hpp>
 #include <holders/rules/Transfer.h>
+#include <inventory/StackTypes.h>
 
 namespace
 {
@@ -67,11 +68,12 @@ TEST_CASE("A bound list on either side never becomes ordinary loot or hides a re
 TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")
 {
     // 16059 retains the leveled list at zero. 16108 would report one.
-    CHECK(HolderCounts{3, 1, 1, true}.Total() == 1);
-    CHECK(HolderCounts{3, 0, 1, true}.Total() == 0);
-    CHECK(HolderCounts{3, 0, 1, true}.Loose() == 0);
+    CHECK(StackCounts{3, 1, true}.Total() == 1);
+    const StackCounts spent{3, 0, true};
+    CHECK(spent.Total() == 0);
+    CHECK(CountList(spent.Total(), 1, &ring).remaining == 0);
     // A null list must not run into protected copies.
-    CHECK(HolderCounts{4, -1, 2, false}.Loose() == 1);
+    CHECK(CountList(StackCounts{4, -1}.Total(), 2, nullptr).remaining == 1);
 }
 
 TEST_CASE("Only the requested exact stack can cross, within both balances", "[container-transfer]")

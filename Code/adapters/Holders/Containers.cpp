@@ -1,16 +1,14 @@
-#include <Components/TESContainer.h>
-#include <ExtraData/ExtraCount.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESFaction.h>
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/UI.h>
+#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
-#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/World/Loaded.h>
 
@@ -29,61 +27,7 @@ struct PlayerMove
 };
 thread_local PlayerMove s_moving;
 
-// Borrowed only between the last read and the immediate 16059 call.
-struct Removal
-{
-    ExtraDataList* list{};
-    int32_t count{};
-};
-
-bool HeldBase(const TESForm* apForm)
-{
-    // A carried torch is also a held item, even though a placed light is not a loose pickup.
-    return ItemBase(apForm) || (apForm && !apForm->IsTemporary() && apForm->formType == FormType::Light);
-}
-
-int32_t Listed(const ExtraDataList& aList)
-{
-    const auto* extra = static_cast<const ExtraCount*>(aList.GetByType(ExtraCount::eExtraData));
-    return extra ? std::max<int32_t>(0, extra->count) : 1;
-}
-
-void ReadLists(const ExtraContainerChanges::Entry& aEntry, HolderCounts& aCounts, HolderRead& aRead,
-               const StackKey* apSelected, Removal& aRemoval)
-{
-    if (!aEntry.dataList)
-        return;
-    for (const auto* list : *aEntry.dataList)
-        if (list && list->Contains(ExtraDataType::LeveledItem))
-            aCounts.rolled = true;
-    for (auto* list : *aEntry.dataList)
-    {
-        if (!list)
-            continue;
-        const int32_t count = std::min(Listed(*list), aCounts.Loose());
-        aCounts.listed += count;
-        if (!count)
-            continue;
-        const auto stack = Stack(*aEntry.form, list);
-        if (!stack || stack->item.cannotWear)
-            continue;
-        if (stack->item.HasBinding())
-        {
-            if (stack->count == count)
-            {
-                aRead.bindings.push_back(*stack);
-                if (apSelected && *apSelected == stack->item)
-                    aRemoval = {list, count};
-            }
-            continue;
-        }
-        aRead.items[stack->item] += count;
-        if (apSelected && *apSelected == stack->item && !aRemoval.count)
-            aRemoval = {list, count};
-    }
-}
-
-HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* apSelected, Removal& aRemoval)
+HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle)
 {
     HolderRead result{aHandle};
     if (aRef.formType == FormType::Character)
@@ -98,64 +42,48 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
     if (const auto* owner = aRef.GetItemsOwner(); owner && !owner->IsTemporary())
         result.owner = ItemId{owner->formID};
 
-    std::map<const TESForm*, HolderCounts> counts;
-    if (const auto* base = aRef.GetContainer())
-        for (uint32_t i = 0; i < base->count; ++i)
-            if (const auto* entry = base->entries[i]; entry && HeldBase(entry->form))
-                counts[entry->form].base += entry->count;
-    if (const auto* changes = aRef.FindContainerChanges(); changes && changes->entries)
-        for (const auto* entry : *changes->entries)
-        {
-            if (!entry || !HeldBase(entry->form))
-                continue;
-            auto& row = counts[entry->form];
-            row.delta = entry->count;
-            ReadLists(*entry, row, result, apSelected, aRemoval);
-        }
-    for (const auto& [form, row] : counts)
-    {
-        const auto loose = row.Loose();
-        if (!loose)
-            continue;
-        const auto base = Stack(*form, nullptr);
-        if (!base)
-            continue;
-        const auto& plain = base->item;
-        result.items[plain] += loose;
-        if (apSelected && plain == *apSelected && !aRemoval.count)
-            aRemoval = {nullptr, loose};
-    }
+    ReadHolderStacks(aRef, result.items, result.bindings);
     return result;
 }
 
-int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdit, const Removal& aRemoval,
-              PlayerCharacter* apPlayer)
+int32_t Remove(TESObjectREFR& aFrom, const HolderEdit& aEdit, TESObjectREFR* apTo)
 {
-    if (apPlayer && aEdit.player)
+    const auto requested = aEdit.player && aEdit.player->store ? aEdit.delta : -aEdit.delta;
+    const auto selected = FindRemoval(aFrom, aEdit.item);
+    if (requested <= 0 || !selected.base || !HeldBase(*selected.base) || ReadingMenu())
+        return 0;
+    if (aEdit.item.HasBinding() && (!selected.list || selected.count != requested))
+        return 0;
+
+    const auto count = std::min(requested, selected.count);
+    if (apTo && aEdit.player)
     {
         // 16059 supplies both references to 16149 and moves the source's real list.
-        const bool store = aEdit.player->store;
-        TESObjectREFR& player = *apPlayer;
-        auto& from = store ? player : aRef;
-        auto& to = store ? aRef : player;
-        const auto count = std::min(store ? aEdit.delta : -aEdit.delta, aRemoval.count);
-        if (count <= 0)
-            return 0;
         const auto reason = static_cast<ITEM_REMOVE_REASON>(aEdit.player->reason);
-        const ScopedSet moving(s_moving, PlayerMove{from.formID, to.formID, aBase.formID});
-        from.RemoveItem(&aBase, count, reason, aRemoval.list, &to);
-        return count;
+        const ScopedSet moving(s_moving, PlayerMove{aFrom.formID, apTo->formID, selected.base->formID});
+        aFrom.RemoveItem(selected.base, count, reason, selected.list, apTo);
     }
+    else
+        aFrom.RemoveItem(selected.base, count, ITEM_REMOVE_REASON::kRemove, selected.list, nullptr);
+    return count;
+}
+
+int32_t Write(TESObjectREFR& aRef, const HolderEdit& aEdit, PlayerCharacter* apPlayer)
+{
+    if (apPlayer && aEdit.player && aEdit.player->store)
+        return Remove(*apPlayer, aEdit, &aRef);
     if (aEdit.delta < 0)
-    {
-        const auto count = std::min(-aEdit.delta, aRemoval.count);
-        if (count)
-            aRef.RemoveItem(&aBase, count, ITEM_REMOVE_REASON::kRemove, aRemoval.list, nullptr);
-        return count;
-    }
+        return Remove(aRef, aEdit, apPlayer);
+    if (apPlayer)
+        return 0;
+
+    const StackBase resolved(aEdit.item);
+    auto* base = resolved.Get();
+    if (!base || !HeldBase(*base) || ReadingMenu())
+        return 0;
     if (PlainStack(aEdit.item))
     {
-        aRef.AddObjectToContainer(&aBase, nullptr, aEdit.delta, nullptr);
+        aRef.AddObjectToContainer(base, nullptr, aEdit.delta, nullptr);
         return aEdit.delta;
     }
     // 16053 merges matching decorated stacks. ExtraCount is signed 16-bit.
@@ -165,7 +93,7 @@ int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdi
     auto* list = MakeStackList(aEdit.item, count);
     if (!list)
         return 0;
-    aRef.AddObjectToContainer(&aBase, list, count, nullptr);
+    aRef.AddObjectToContainer(base, list, count, nullptr);
     return count;
 }
 
@@ -188,7 +116,6 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     if (!handle || (aTarget.handle && handle != aTarget.handle))
         return HolderRead{};
     static_assert(static_cast<HolderReason>(ITEM_REMOVE_REASON::kSelling) == HolderReason::Sale);
-    Removal removal;
     if (aPrepare && !apRef->FindContainerChanges())
     {
         // 16038 rolls untouched leveled entries. 16040 alone creates an empty changes list.
@@ -205,23 +132,19 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
             return {};
     }
     if (!apEdit)
-        return Inspect(*apRef, handle, nullptr, removal);
+        return Inspect(*apRef, handle);
 
     const auto& item = apEdit->item;
+    const bool bound = item.HasBinding();
     if (!apEdit->delta || apEdit->delta == INT32_MIN || !item.WellFormed() || item.cannotWear ||
-        (item.HasBinding() && (!apEdit->player || item.worn || item.wornLeft)))
+        (bound && (!apEdit->player || item.worn || item.wornLeft)))
         return HolderRead{};
 
     auto* player = apEdit->player ? PlayerCharacter::Get() : nullptr;
-    if (apEdit->player && (!player || (aTarget.copy && !item.HasBinding())))
+    if (apEdit->player && (!player || (aTarget.copy && !bound)))
         return HolderRead{};
     if (player && !CanEditPlayerBag())
         return {};
-    const auto* source = apEdit->player && apEdit->player->store ? player : (apEdit->delta < 0 ? apRef : nullptr);
-    const StackBase resolved(item, source);
-    auto* base = resolved.Get();
-    if (!HeldBase(base))
-        return HolderRead{};
     const ItemMenuWatch::Change listed(apRef);
     const ItemMenuWatch::Change carried(player);
     if (ReadingMenu())
@@ -229,52 +152,52 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     // 19689 on an untouched container returns early without changes (16039). Create them first (16040).
     if (!apRef->GetContainerChanges())
         return HolderRead{};
-    auto before = Inspect(*apRef, handle, &item, removal);
     if (ReadingMenu())
         return {};
-    if (item.HasBinding())
+    bool ready = true;
+    if (player && (bound || apEdit->player->store))
+        ready = (!bound || player->currentProcess) && player->GetContainerChanges();
+    if (ReadingMenu())
+        return {};
+
+    auto before = Inspect(*apRef, handle);
+    if (ReadingMenu())
+        return {};
+    if (!ready)
+        return before;
+    if (bound)
     {
-        // Recheck both physical lists while the two menus are unlinked. Never pass a loose selection.
-        if (!player || !player->currentProcess || !player->GetContainerChanges())
+        // Check both sets of whole lists before borrowing the exact source for 16059.
+        if (!player || !apEdit->recheck)
             return before;
-        Removal carriedList;
-        const auto playerHandle = player->GetHandle().handle.iBits;
-        const auto bag = Inspect(*player, playerHandle, &item, carriedList);
+        const auto bag = Inspect(*player, player->GetHandle().handle.iBits);
         const auto action = *apEdit->player;
         const auto count = action.store ? apEdit->delta : -apEdit->delta;
-        const auto selected = action.store ? carriedList : removal;
-        if (!selected.list || selected.count != count || !apEdit->recheck ||
-            !apEdit->recheck({action, {item, count}}, before.bindings, bag.bindings))
+        if (!apEdit->recheck({action, {item, count}}, before.bindings, bag.bindings))
             return before;
-        if (ReadingMenu())
-            return {};
-        const auto attempted = Write(*apRef, *base, *apEdit, selected, player);
-        Removal unused;
-        auto after = Inspect(*apRef, handle, nullptr, unused);
-        after.attempted = attempted;
-        after.playerBindings = Inspect(*player, playerHandle, nullptr, unused).bindings;
-        return after;
     }
-    const auto row = before.items.find(item);
-    if ((row == before.items.end() ? 0 : row->second) != apEdit->before ||
-        ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
-        return before;
-
-    if (player && apEdit->player && apEdit->player->store)
+    else
     {
-        // A put selects from the player's lists, even if the chest already has the same stack.
-        removal = {};
-        if (!player->GetContainerChanges())
+        const auto row = before.items.find(item);
+        if ((row == before.items.end() ? 0 : row->second) != apEdit->before ||
+            ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
             return before;
-        Inspect(*player, player->GetHandle().handle.iBits, &item, removal);
+    }
+
+    if (ReadingMenu())
+        return {};
+    const auto attempted = Write(*apRef, *apEdit, player);
+    if (!attempted)
+    {
         if (ReadingMenu())
             return {};
+        return before;
     }
-    const auto attempted = Write(*apRef, *base, *apEdit, removal, player);
-    // No row or list read above survives the write. The handle pins the reference through readback.
-    Removal unused;
-    auto after = Inspect(*apRef, handle, nullptr, unused);
+    // Only the pinned references survive the write. Read back the new lists from scratch.
+    auto after = Inspect(*apRef, handle);
     after.attempted = attempted;
+    if (bound && player && player == PlayerCharacter::Get())
+        after.playerBindings = Inspect(*player, player->GetHandle().handle.iBits).bindings;
     return after;
 }
 } // namespace

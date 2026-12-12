@@ -160,31 +160,6 @@ ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount, ExtraDataLis
     return list;
 }
 
-namespace
-{
-// 16059 removes from the named list only. A short list needs another observation after this call.
-ExtraDataList* CarriedList(const PlayerCharacter& aPlayer, const TESBoundObject& aBase, const StackKey& aItem,
-                           int32_t& aCount)
-{
-    const auto* changes = aPlayer.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return nullptr;
-    for (const auto* row : *changes->entries)
-    {
-        if (!row || row->form != &aBase || !row->dataList)
-            continue;
-        for (auto* list : *row->dataList)
-            if (const auto stack = Stack(*row->form, list); list && stack && stack->item == aItem)
-            {
-                // Party bindings have a different key. An event-only returned drop is the player's own.
-                aCount = std::min(aCount, stack->count);
-                return list;
-            }
-    }
-    return nullptr;
-}
-} // namespace
-
 int32_t ChangeStack(const StackKey& aItem, int32_t aDelta)
 {
     // Synthesizing a worn bit cannot install equipment or move a quest alias.
@@ -194,14 +169,14 @@ int32_t ChangeStack(const StackKey& aItem, int32_t aDelta)
     auto* player = PlayerCharacter::Get();
     if (!player)
         return 0;
-    const StackBase resolved(aItem, aDelta < 0 ? player : nullptr);
-    auto* base = resolved.Get();
-    if (!base)
-        return 0;
-    const bool plain = PlainStack(aItem);
     int32_t sent{};
     if (aDelta > 0)
     {
+        const StackBase resolved(aItem);
+        auto* base = resolved.Get();
+        if (!base)
+            return 0;
+        const bool plain = PlainStack(aItem);
         const int32_t count = plain ? aDelta : std::min<int32_t>(aDelta, INT16_MAX);
         auto* list = plain ? nullptr : MakeStackList(aItem, count);
         if (!plain && !list)
@@ -211,12 +186,12 @@ int32_t ChangeStack(const StackKey& aItem, int32_t aDelta)
     }
     else
     {
-        int32_t count = -aDelta;
-        auto* list = CarriedList(*player, *base, aItem, count);
-        if (!count || (!plain && !list))
+        const auto selected = FindRemoval(*player, aItem);
+        if (!selected.base)
             return 0;
+        const auto count = std::min(-aDelta, selected.count);
         sent = -count;
-        player->RemoveItem(base, count, ITEM_REMOVE_REASON::kRemove, list, nullptr);
+        player->RemoveItem(selected.base, count, ITEM_REMOVE_REASON::kRemove, selected.list, nullptr);
     }
     if (auto* current = PlayerCharacter::Get())
         current->UpdateItemList(nullptr);

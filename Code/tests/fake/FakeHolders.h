@@ -3,6 +3,7 @@
 #include <fake/FakeInventory.h>
 #include <functional>
 #include <holders/HolderPort.h>
+#include <inventory/StackTypes.h>
 
 namespace Coop::Tests
 {
@@ -200,8 +201,12 @@ struct FakeHolders final : HolderPort
                     result.bindings.push_back({key->second, 1});
         if (const auto row = rolls.find(aForm); row != rolls.end())
             for (const auto& [item, count] : row->second)
-                if (const auto n = HolderCounts{0, count, 1, true}.Total())
+            {
+                const auto total = StackCounts{0, count, true}.Total();
+                // Exercise a retained list reporting one even after its entry reaches zero.
+                if (const auto n = CountList(total, std::max(1, count), &item).count)
                     result.items[item] += n;
+            }
         return result;
     }
 };

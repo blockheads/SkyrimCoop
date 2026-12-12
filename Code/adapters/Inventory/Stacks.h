@@ -18,7 +18,7 @@ namespace Coop::Native
 // Read values while Skyrim owns the list. Neither the list nor a reference escapes the call.
 [[nodiscard]] std::optional<Quantity> Stack(const TESForm& aBase, ExtraDataList* apList);
 [[nodiscard]] bool PlainStack(const StackKey& aItem);
-// Use an existing list's actual base for removals. Only an add can create a missing recipe.
+// Resolve an existing recipe for inspection. Only an add can create a missing recipe.
 // 36167/8 return a temporary reference which lives through the native operation.
 class StackBase
 {
@@ -37,6 +37,18 @@ class StackBase
 };
 
 [[nodiscard]] Bag ReadBag(ItemId aBase = {});
+[[nodiscard]] bool HeldBase(const TESForm& aForm);
+void ReadHolderStacks(const TESObjectREFR& aRef, Bag& aItems, std::vector<Quantity>& aBindings);
+
+// Borrow the base and its list together for one immediate 16059 call. Re-read after every edit.
+struct StackRemoval
+{
+    TESBoundObject* base{};
+    ExtraDataList* list{};
+    int32_t count{};
+};
+[[nodiscard]] StackRemoval FindRemoval(const TESObjectREFR& aSource, const StackKey& aItem);
+
 [[nodiscard]] bool ReadingItems();
 // A decorated add takes ownership of a new list. A spawned reference already has one.
 // Resolve all forms before writing either.
