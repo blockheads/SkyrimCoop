@@ -27,6 +27,7 @@ enum class Button : uint8_t
 // Seconds held, or no value if the input system could not dispatch.
 [[nodiscard]] std::optional<float> Set(Button aButton, bool aDown);
 [[nodiscard]] bool MoveMouse(int32_t aX, int32_t aY);
+void WatchDevices(bool aActive);
 void PollButtons();
 void ReleaseButtons();
 

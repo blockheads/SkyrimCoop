@@ -23,4 +23,13 @@ struct UiCallbacks
     bool (*takeInput)(const InputEvent*){};
 };
 void SetUiCallbacks(UiCallbacks aCallbacks) noexcept;
+
+#if COOP_TEST_HARNESS
+struct InputProbe
+{
+    bool pollDevices;
+    void (*sent)(const InputEvent*, bool aTaken);
+};
+void SetInputProbe(const InputProbe* apProbe) noexcept;
+#endif
 } // namespace Hooks

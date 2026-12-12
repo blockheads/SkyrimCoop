@@ -7,6 +7,7 @@
 #include <Functions/Core.h>
 #include <Havok/bhkCharacterController.h>
 #include <Havok/bhkCollision.h>
+#include <Intercepts/Ui.h>
 #include <Misc/MiddleProcess.h>
 #include <NetImmerse/NiCamera.h>
 #include <NetImmerse/NiNode.h>
@@ -20,7 +21,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <glm/glm.hpp>
+#include <spdlog/spdlog.h>
 
 namespace TestHarness
 {
@@ -56,6 +59,29 @@ struct Key
 Key s_keys[std::size(kBindings)];
 uint32_t s_animations{};
 bool s_equipping{}, s_unequipping{};
+
+// Device polling may run on the loading thread. Read just this chain, never a menu or a sink.
+void InputSent(const InputEvent* apEvent, bool aTaken)
+{
+    for (auto* event = apEvent; event; event = event->pNext)
+    {
+        if (event->eventType != InputEvent::kButton ||
+            (event->device != InputEvent::kKeyboard && event->device != InputEvent::kMouse))
+            continue;
+        const auto* button = reinterpret_cast<const ButtonEvent*>(event);
+        if (!button->IsPress() && !button->IsRelease())
+            continue;
+        const auto* name = button->userEvent.AsAscii();
+        spdlog::info("Input: {} 0x{:X} '{}' {} to {}", event->device == InputEvent::kMouse ? "mouse" : "keyboard",
+                     button->idCode, name ? name : "", button->IsPress() ? "press" : "release", aTaken ? "UI" : "game");
+    }
+}
+
+bool DevicePolling()
+{
+    const auto* flag = std::getenv("SKYRIMCOOP_IGNORE_DEVICES");
+    return !flag || !*flag || std::string_view(flag) == "0";
+}
 
 bool GraphFlag(Actor& aActor, const char* apName)
 {
@@ -143,6 +169,13 @@ bool MoveMouse(int32_t aX, int32_t aY)
 {
     const auto result = MenuCommand("mouse", {{"dx", aX}, {"dy", aY}});
     return result && result->value("ok", false);
+}
+
+void WatchDevices(bool aActive)
+{
+    // Manual input on the Windows duo is opt-in. Injected commands go straight to SendEvent.
+    static const Hooks::InputProbe probe{DevicePolling(), &InputSent};
+    Hooks::SetInputProbe(aActive ? &probe : nullptr);
 }
 
 void PollButtons()

@@ -248,7 +248,8 @@ std::optional<Json> ControlFixture(std::string_view aCommand, const Json& aReque
 
 void PollControls()
 {
-    s_listening.store(true);
+    if (!s_listening.exchange(true))
+        Controls::WatchDevices(true);
     const bool ready = Coop::Runtime::Ready();
     Controls::WatchSwings(ready);
     if (ready)
@@ -267,6 +268,7 @@ void PollControls()
 void StopControls()
 {
     s_listening.store(false);
+    Controls::WatchDevices(false);
     s_scheduled = {};
     Controls::WatchSwings(false);
     s_action.Cancel();
