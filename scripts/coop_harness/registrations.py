@@ -31,6 +31,7 @@ from .scenarios import (
     party_save,
     pickup,
     physics,
+    personal_scripts,
     population,
     session,
     story,
@@ -99,6 +100,7 @@ def register_flows(registry):
     registry.add("native-arrival", ["session", "inventory"], arrival.run, fixture="loaded")  # hand-written: real host save and guest load
     registry.add("solo-save", ["solo", "save"], solo_save.run, fixture="loaded")  # hand-written: Journal, quick save and load, auto, Continue
     registry.add("create-guest", ["session", "save"], create_guest.run, fixture="loaded")
+    registry.add("personal-scripts", ["session", "save", "magic", "scripts"], personal_scripts.run, fixture="loaded")
     registry.add("visit-exit", ["session", "save"], visit_exit.run, fixture="loaded")
     registry.add("return-guest", ["session", "save"], visit_exit.return_guest, fixture="loaded")
     registry.add("party-save", ["session", "save"], party_save.run, fixture="loaded")
