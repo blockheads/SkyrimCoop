@@ -30,7 +30,7 @@ struct Player
     Game game;
     int receipts{};
     Player(PlayerId aPlayer, ActorLife aBody)
-        : game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .holders = &menus, .trade = &menus})
+        : game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .holders = &menus})
     {
         menus.objects[chest.form].handle = chest.handle;
     }
@@ -729,8 +729,8 @@ const StackKey coins{kGold};
 void Shop(Player& aPlayer, std::optional<HolderMove> aMove = {}, int32_t aPrice = 0, int32_t aTill = 10)
 {
     const auto handle = aPlayer.menus.objects.at(shopkeeper.form).handle;
-    aPlayer.game.Holders().Use({{shopkeeper.form, handle, true}, std::move(aMove), false,
-                                 BarterPrice{{}, aPrice, aTill}, 16.f});
+    aPlayer.game.Holders().Use(
+        {{shopkeeper.form, handle, true}, std::move(aMove), false, BarterPrice{{}, aPrice, aTill}, 16.f});
 }
 
 void OpenShops(Players& aGames, const Bag& aStock)
@@ -888,37 +888,6 @@ TEST_CASE("A gift menu gives the named list and takes a gift without opening a c
     p.Settle();
     CHECK(p.two.items.bag.at(item) == 1);
     CHECK_FALSE(p.host.menus.objects.at(shopkeeper.form).items.contains(item));
-}
-
-TEST_CASE("Only the line's picker opens barter with the current merchant and forced dialogue can close it",
-          "[barter][dialogue][req:party/each-players-own:R8]")
-{
-    Players p;
-    p.host.actors.population = std::vector<NpcObservation>{{shopkeeper.form, shopkeeper.handle, Dressed(guard)}};
-    p.Settle();
-    GameInput inbox;
-    inbox.playing = true;
-    const auto view = p.one.game.Actors().Status();
-    const auto& actors = view->actors;
-    const auto seller = std::ranges::find_if(actors, [](const auto& aRow) { return !aRow.second.record.player; });
-    REQUIRE(seller != actors.end());
-    const auto body = seller->second.record.actor.body;
-    inbox.trades.Post({ben, second, body});
-    inbox.Deliver(p.host.game, true);
-    p.Settle();
-    REQUIRE(p.one.menus.opened.size() == 1);
-    CHECK(p.one.menus.opened.front().copy.has_value());
-    CHECK(p.one.menus.opened.front().form == shopkeeper.form);
-    CHECK(p.host.menus.opened.empty());
-    CHECK(p.two.menus.opened.empty());
-    CHECK_FALSE(p.host.game.DirectTrade({ben, first, body}));
-    CHECK_FALSE(p.one.game.DirectTrade({ben, second, body}));
-    REQUIRE(p.host.game.DirectTrade({ben, second, body}));
-    REQUIRE(p.host.game.DirectTrade({ben, second, {}}));
-    p.Settle();
-    CHECK(p.one.menus.opened.size() == 1);
-    CHECK(p.one.menus.closed == 1);
-    CHECK(p.two.menus.closed == 0);
 }
 
 TEST_CASE("A guest stores two brewed potions and a poisoned blade. Recipes survive the chest and another owner",

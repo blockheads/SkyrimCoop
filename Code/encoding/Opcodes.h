@@ -263,13 +263,12 @@
     X(NotifyTrapBlow) \
     X(NotifyShop) \
     X(NotifyBarter) \
-    X(NotifyTradeWindow) \
+    X(NotifyScriptMenu) \
     X(NotifyHandCast) \
     X(NotifySpellFlight) \
     X(NotifySpellLanding) \
     X(NotifyAuraState) \
-    X(NotifyEffectBurst) \
-    X(NotifyScriptMenu)
+    X(NotifyEffectBurst)
 
 #define COOP_OPCODE(aName) k##aName,
 

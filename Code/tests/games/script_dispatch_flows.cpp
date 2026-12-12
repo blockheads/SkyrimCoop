@@ -20,10 +20,10 @@ struct ScriptGames
     FakeCopies homeActors, awayActors;
     FakeScripts home, away;
     FakeConversation dialogue, mirror;
-    Game host{world, ana, ana, first,
-              {.inventory = homeBag, .copies = &homeActors, .dialogue = &dialogue, .scripts = &home}};
-    Game guest{world, ben, ana, second,
-               {.inventory = awayBag, .copies = &awayActors, .dialogue = &mirror, .scripts = &away}};
+    Game host{
+        world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .dialogue = &dialogue, .scripts = &home}};
+    Game guest{
+        world, ben, ana, second, {.inventory = awayBag, .copies = &awayActors, .dialogue = &mirror, .scripts = &away}};
     Game witness{world, cy, ana, third, {.inventory = thirdBag}};
     GameInput input;
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
@@ -87,7 +87,8 @@ struct ScriptGames
 };
 } // namespace
 
-TEST_CASE_METHOD(ScriptGames, "A guest lever pull survives a wait and a chained activation while a host event interleaves",
+TEST_CASE_METHOD(ScriptGames,
+                 "A guest lever pull survives a wait and a chained activation while a host event interleaves",
                  "[scripts][req:party/who-the-player-is:R1][req:party/who-the-player-is:R2]")
 {
     const auto copy = homeActors.actors.at(second.actor).key.form;
@@ -171,7 +172,7 @@ TEST_CASE_METHOD(ScriptGames, "A change of purse invalidates the old pick even w
 }
 
 TEST_CASE_METHOD(ScriptGames, "Only the picker sees the scripted menu, with its own live merchant or follower",
-                 "[scripts][req:features/dialogue:R5][req:party/each-players-own:R4]")
+                 "[scripts][req:features/dialogue:R5][req:party/each-players-own:R4][req:party/each-players-own:R8]")
 {
     const auto cause = Pick();
     const auto operation = GENERATE(ScriptOp::Barter, ScriptOp::Training, ScriptOp::Inventory);

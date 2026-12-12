@@ -99,30 +99,11 @@ HolderInput SelectBarter(const FxDelegateArgs& aArgs)
     if (!std::isfinite(speech))
         return invalid;
     auto press = OpenHolderMenu(BarterMenu::GetTargetRefHandle());
-    press.move = HolderMove{aArgs.args[2].value.boolean ? HolderActions::Take : HolderActions::Store, std::move(*stack)};
+    press.move =
+        HolderMove{aArgs.args[2].value.boolean ? HolderActions::Take : HolderActions::Store, std::move(*stack)};
     press.barter = BarterPrice{{}, *price, menu->merchantGold};
     press.speech = speech;
     return press;
-}
-
-void Containers::OpenTrade(const HolderTarget& aMerchant)
-{
-    if (!InWorld())
-        return;
-    const auto ref = aMerchant.copy ? m_actors.Resolve(*aMerchant.copy) : Reference(aMerchant.handle);
-    auto* actor = ref.Get();
-    if (!actor || actor->formID != aMerchant.form || actor->IsDead() || actor->IsDisabled() || !actor->currentProcess)
-        return;
-    ENGINE_FUNCTION(vendor, 37383);
-    ENGINE_FUNCTION(open, 50955);
-    vendor(actor);
-    open(actor);
-}
-
-void Containers::CloseTrade()
-{
-    if (auto* queue = UIMessageQueue::Get())
-        queue->AddMessage("BarterMenu", UIMessage::kForceHide, nullptr);
 }
 
 void Containers::EarnSpeech(float aExperience)

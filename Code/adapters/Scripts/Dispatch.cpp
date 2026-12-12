@@ -134,7 +134,8 @@ const ScriptCause* ActiveScript() noexcept
 void Dispatch::Initialize()
 {
     const auto& version = SkyrimRuntime::Version;
-    const auto module = GetModuleHandleW(std::format(L"skse64_{}_{}_{}.dll", version[0], version[1], version[2]).c_str());
+    const auto module =
+        GetModuleHandleW(std::format(L"skse64_{}_{}_{}.dll", version[0], version[1], version[2]).c_str());
     if (module)
     {
         m_skse = Key(module);
@@ -176,17 +177,26 @@ void Dispatch::Show(const ScriptMenu& aMenu, const ActorKey& aTarget)
     if (!Active())
         return;
     const auto actor = m_actors.Resolve(aTarget);
-    if (!actor.Get() || actor.Get()->IsDead())
+    if (!actor.Get() || actor.Get()->IsDead() || actor.Get()->IsDisabled() || !actor.Get()->currentProcess)
         return;
+    ENGINE_FUNCTION(vendor, 37383);
     ENGINE_FUNCTION(barter, 50955);
     ENGINE_FUNCTION(inventory, 51140);
     ENGINE_FUNCTION(training, 52942);
     switch (aMenu.operation)
     {
-    case ScriptOp::Barter: barter(actor.Get()); break;
-    case ScriptOp::Inventory: inventory(actor.Get(), 3); break;
-    case ScriptOp::Training: training(actor.Get()); break;
-    default: break;
+    case ScriptOp::Barter:
+        vendor(actor.Get());
+        barter(actor.Get());
+        break;
+    case ScriptOp::Inventory:
+        inventory(actor.Get(), 3);
+        break;
+    case ScriptOp::Training:
+        training(actor.Get());
+        break;
+    default:
+        break;
     }
 }
 
@@ -253,7 +263,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto name = Text(apFunction->GetName());
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
     NativeCall call{Text(apFunction->GetObjectTypeName()), name, self, Form(frame.Argument(0)),
-                          HandleOf(frame.Argument(3)) != 0};
+                    HandleOf(frame.Argument(3)) != 0};
     if (call.form && (apFunction->GetName().Is("GetItemCount") || apFunction->GetName().Is("RemoveItem")) &&
         !ItemBase(TESForm::GetById(call.form)))
         call.form = 0; // A specific reference or a form list has its own native semantics.

@@ -3,7 +3,6 @@
 #include <animation/HostGraphs.h>
 #include <combat/Combat.h>
 #include <combat/HostCombat.h>
-#include <commerce/TradeWindow.h>
 #include <copy/Copies.h>
 #include <copy/HostActors.h>
 #include <core/GameLoop.h>
@@ -59,7 +58,6 @@ struct GamePorts
     DeathPort* death{};
     BodyPort* physics{};
     WorldPort* objects{};
-    TradePort* trade{};
     MagicPort* magic{};
     ScriptPort* scripts{};
 };
@@ -218,7 +216,6 @@ class Game
     {
         return m_live->tools;
     }
-    [[nodiscard]] bool DirectTrade(const TradeOrder& aOrder);
     void Trained(const Lesson& aLesson);
     [[nodiscard]] Coop::Holders& Holders()
     {
@@ -250,8 +247,8 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders, BodyPort* apPhysics)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), magic(aSession), travel(aSession),
-              dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld()), objects(aSession)
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), magic(aSession),
+              travel(aSession), dialogue(aSession), physics(aSession, apPhysics, PhysicsWorld()), objects(aSession)
         {
         }
         Session& session;
@@ -321,7 +318,6 @@ class Game
         Mounts mounts;
         KillMoves kills;
         Coop::Holders holders;
-        TradeWindow trade;
         Combat combat;
         Magic magic;
         Travel travel;

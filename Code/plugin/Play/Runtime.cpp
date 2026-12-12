@@ -5,13 +5,13 @@
 #include <Intercepts/Combat.h>
 #include <Intercepts/Death.h>
 #include <Intercepts/Dialogue.h>
-#include <Intercepts/Scripts.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Magic.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Pairs.h>
 #include <Intercepts/SaveList.h>
+#include <Intercepts/Scripts.h>
 #include <LoadGameEvents.h>
 #include <Play/Death.h>
 #include <Play/Inputs.h>
@@ -25,7 +25,6 @@
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
-#include <adapters/Scripts/Dispatch.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Magic/Spells.h>
@@ -35,6 +34,7 @@
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
+#include <adapters/Scripts/Dispatch.h>
 #include <adapters/Travel/PlayerTravel.h>
 #include <adapters/World/Loaded.h>
 #include <atomic>
@@ -127,8 +127,11 @@ void ConnectScripts()
 {
     s_scripts.Initialize();
     static constexpr Hooks::ScriptCalls callbacks{
-        .event = [](void* apVm, uint64_t aHandle, const BSFixedString& aName, void* apArgs, const void* apSender,
-                    Engine::SignatureOf<104800>* apReal) { s_scripts.Event(apVm, aHandle, aName, apArgs, apSender, apReal); },
+        .event =
+            [](void* apVm, uint64_t aHandle, const BSFixedString& aName, void* apArgs, const void* apSender,
+               Engine::SignatureOf<104800>* apReal) {
+                s_scripts.Event(apVm, aHandle, aName, apArgs, apSender, apReal);
+            },
         .query = [](auto... args) { s_scripts.Query(args...); },
         .start = [](auto... args) { s_scripts.Start(args...); },
         .end = [](auto* apStack) { s_scripts.End(apStack); },
@@ -137,11 +140,12 @@ void ConnectScripts()
         .queue = [](auto... args) { return s_scripts.Queue(args...); },
         .cast = [](auto... args) { return s_scripts.CastSpell(args...); },
         .remove = [](auto... args) { return s_scripts.Remove(args...); },
-        .condition = [](const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal) {
-            if (const auto cast = Native::Spells::CasterCondition(apItem, aParams, apReal))
-                return *cast;
-            return s_scripts.Condition(apItem, aParams, apReal);
-        },
+        .condition =
+            [](const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal) {
+                if (const auto cast = Native::Spells::CasterCondition(apItem, aParams, apReal))
+                    return *cast;
+                return s_scripts.Condition(apItem, aParams, apReal);
+            },
     };
     Hooks::SetScriptCalls(&callbacks);
 }
@@ -387,7 +391,6 @@ GamePorts Ports()
             .death = &s_death,
             .physics = &s_physics,
             .objects = &ObjectPort(s_actors),
-            .trade = &s_holders,
             .magic = &s_magic,
             .scripts = &s_scripts};
 }
