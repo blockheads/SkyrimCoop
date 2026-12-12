@@ -1,6 +1,7 @@
 #include <Components/TESContainer.h>
 #include <ExtraData/ExtraCount.h>
 #include <Forms/TESBoundObject.h>
+#include <Forms/TESFaction.h>
 #include <Interface/ItemMenuWatch.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -78,7 +79,13 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
 {
     HolderRead result{aHandle};
     if (aRef.formType == FormType::Character)
-        result.process = static_cast<const Actor&>(aRef).currentProcess != nullptr;
+    {
+        const auto& actor = static_cast<const Actor&>(aRef);
+        result.process = actor.currentProcess != nullptr;
+        const auto* faction = actor.currentVendorFaction;
+        if (faction && faction->merchantContainer)
+            result.vendorChest = faction->merchantContainer->formID;
+    }
     // 11810 for a leveled NPC's placed base, 20194 for a container.
     if (const auto* owner = aRef.GetItemsOwner(); owner && !owner->IsTemporary())
         result.owner = ItemId{owner->formID};

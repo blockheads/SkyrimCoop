@@ -1,6 +1,14 @@
 #pragma once
 
 #include <Interface/IMenu.h>
+#include <ExtraData/ExtraContainerChanges.h>
+
+struct SelectedEntry
+{
+    void* data;
+    ExtraContainerChanges::Entry* item;
+};
+static_assert(offsetof(SelectedEntry, item) == 0x08); // ItemList::GetSelectedItem 51017 -> 50951
 
 // CommonLibSSE-NG ItemList: an item menu's native list. Its items' entries hold the listed stacks' own lists (16106 at
 // 0x14023929d); UpdatePending, set by Update_Impl (51031), hides the selection until the menu rebuilds it.
@@ -30,6 +38,9 @@ struct BarterMenu : IMenu
     ItemList* pItemList; // 50945, 50958
     uint8_t pad38[0x58];
     uint32_t ChangedFormCount; // 50945 case 8, 50958
+    uint32_t pad94;
+    int32_t playerGold;
+    int32_t merchantGold; // 50951, sale cap
 
     // BarterMenu::GetTargetRefHandle (405823): the open menu's merchant.
     [[nodiscard]] static uint32_t GetTargetRefHandle() noexcept;
@@ -47,5 +58,6 @@ static_assert(offsetof(ContainerMenu, pItemList) == 0x48);
 static_assert(offsetof(ContainerMenu, ChangedFormCount) == 0x70);
 static_assert(offsetof(BarterMenu, pItemList) == 0x30);
 static_assert(offsetof(BarterMenu, ChangedFormCount) == 0x90);
+static_assert(offsetof(BarterMenu, merchantGold) == 0x9C);
 static_assert(offsetof(InventoryMenu, pItemList) == 0x48);
 static_assert(offsetof(InventoryMenu, ChangedFormCount) == 0x70);

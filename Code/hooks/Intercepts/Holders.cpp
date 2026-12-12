@@ -139,13 +139,13 @@ void Watch(Kind aKind, IMenu* apMenu, const UIMessage& aMessage)
         ItemMenuWatch::Shown(aKind, apMenu);
         if (s_callbacks.opened && aKind != Kind::Inventory)
             s_callbacks.opened(aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle()
-                                                        : BarterMenu::GetTargetRefHandle());
+                                                        : BarterMenu::GetTargetRefHandle(), aKind == Kind::Barter);
     }
     if (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide)
     {
         ItemMenuWatch::Hidden(aKind);
         if (s_callbacks.opened && aKind != Kind::Inventory)
-            s_callbacks.opened(0);
+            s_callbacks.opened(0, false);
     }
 }
 
@@ -155,6 +155,15 @@ struct ContainerMessages : Detour<51126>
     {
         Watch(Kind::Container, apMenu, aMessage);
         return Real(apMenu, aMessage);
+    }
+};
+
+struct BarterSelect : Detour<50951>
+{
+    static void Hook(const FxDelegateArgs& aArgs)
+    {
+        if (!s_callbacks.barter || !s_callbacks.barter(aArgs))
+            Real(aArgs);
     }
 };
 
@@ -224,6 +233,7 @@ Initializer s_holders([] {
     Install<ResetOutfit>();
     Install<ContainerMessages>();
     Install<BarterMessages>();
+    Install<BarterSelect>();
     Install<InventoryMessages>();
     Install<UiMessages>();
     Install<UiMovies>();

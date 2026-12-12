@@ -98,6 +98,7 @@ ENGINE_SIGNATURE(37491, bool(const Actor*)); // Actor::IsInRagdollState
 ENGINE_SIGNATURE(37509, void(Actor*, TrapData&)); // Actor::DoTrap1
 ENGINE_SIGNATURE(37521, void*(Actor*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, float aUnk2)); // Actor::PickUpObject
 ENGINE_SIGNATURE(37525, void(Actor*, TESBoundObject* apItem, ExtraDataList* apExtraData, int32_t aCount, TESObjectREFR* apOldOwner)); // Actor::AddObjectToContainer
+ENGINE_SIGNATURE(37383, void(Actor*)); // Actor::CalculateCurrentVendorFaction
 ENGINE_SIGNATURE(37527, int32_t(const Actor*)); // Actor::GetGoldAmount
 ENGINE_SIGNATURE(37534, bool(Actor*, Actor* apOther, int32_t aAggression, uint8_t aFlags)); // Actor__ShouldAttack
 ENGINE_SIGNATURE(37537, bool(Actor*, Actor* apOther)); // Actor::IsHostileToActor

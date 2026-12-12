@@ -2,6 +2,7 @@
 #include <holders/HolderPort.h>
 
 struct ExtraDataList;
+struct FxDelegateArgs;
 struct TESBoundObject;
 struct TESObjectREFR;
 enum class ITEM_REMOVE_REASON;
@@ -15,6 +16,8 @@ class Containers final : public HolderPort
     explicit Containers(ActorCopies& aActors) : m_actors(aActors)
     {
     }
+    void EarnSpeech(float aExperience) override;
+    std::optional<HolderRead> OpenShop(const HolderTarget& aMerchant) override;
     void Notify(std::string_view aMessage) override;
     std::optional<HolderRead> Read(const HolderTarget& aTarget) override;
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override;
@@ -29,6 +32,7 @@ class Containers final : public HolderPort
 
 // On the menu thread. Only values leave the call. A matching but unsupported selection is consumed.
 [[nodiscard]] HolderInput OpenHolderMenu(uint32_t aHandle);
+[[nodiscard]] HolderInput SelectBarter(const FxDelegateArgs& aArgs);
 struct HolderSelection
 {
     bool intercepted{};

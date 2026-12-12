@@ -82,6 +82,7 @@ ENGINE_SIGNATURE(14298, EventDispatcherManager*()); // ScriptEventSourceHolder::
 ENGINE_SIGNATURE(14617, TESForm*(uint32_t)); // LookupFormByID
 ENGINE_SIGNATURE(15870, NiAVObject*(const void*)); // FindCollidableObject
 ENGINE_SIGNATURE(15998, ExtraDataList*(ExtraContainerChanges::Entry*)); // InventoryEntryData::GetFavoriteExtraList
+ENGINE_SIGNATURE(15994, float(ExtraContainerChanges::Entry*)); // GetSpeechcraftBarterExperience
 ENGINE_SIGNATURE(16059, BSPointerHandle<TESObjectREFR>*(ExtraContainerChanges::Data*, BSPointerHandle<TESObjectREFR>* apResult, TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, TESObjectREFR* apDropRef)); // InventoryChanges::RemoveItem
 ENGINE_SIGNATURE(16098, void(ExtraContainerChanges::Data*, ExtraContainerChanges::Entry*, ExtraDataList*));
 ENGINE_SIGNATURE(16113, TESObjectARMO*(ExtraContainerChanges::Data*, uint32_t)); // InventoryChanges::GetArmorInSlot

@@ -54,6 +54,7 @@ ENGINE_SIGNATURE(23605, bool(const TESForm*, const TESForm*)); // BGSEquipSlot::
 ENGINE_SIGNATURE(24075, void*(TESForm*, TESForm*, int32_t));
 ENGINE_SIGNATURE(24084, void*(TESForm*, TESForm*)); // BGSRelationship::GetRelationship
 ENGINE_SIGNATURE(24385, bool(TESActorBase*, uint32_t)); // TESActorBase::AddChange
+ENGINE_SIGNATURE(24495, void(TESFaction*)); // Restock the vendor chest when due
 ENGINE_SIGNATURE(24505, void(TESFaction*, bool)); // TESFaction::SetPlayerEnemy
 ENGINE_SIGNATURE(24715, bool(TESForm*, TESObjectREFR* apTarget, TESObjectREFR* apActivator, uint8_t aUnk1, TESForm* apObject, int32_t aCount)); // TESNPC::Activate
 ENGINE_SIGNATURE(24716, bool(TESNPC*, TESObjectREFR* apTarget, BSString* apText)); // TESNPC::GetActivateText

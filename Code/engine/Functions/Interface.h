@@ -13,6 +13,7 @@ struct ConsoleLog;
 struct FxDelegateArgs;
 struct GFxValue;
 struct ItemList;
+struct SelectedEntry;
 struct MapMenu;
 struct PlayerCamera;
 struct SleepWaitMenu;
@@ -33,6 +34,8 @@ ENGINE_SIGNATURE(50790, void(PlayerCamera*)); // PlayerCamera::ForceFirstPerson
 ENGINE_SIGNATURE(50796, void(PlayerCamera*)); // PlayerCamera::ForceThirdPerson
 ENGINE_SIGNATURE(50824, void(PlayerCamera*, bool)); // PlayerCamera::LeaveBleedout
 ENGINE_SIGNATURE(50838, void(PlayerCamera*, Actor*)); // PlayerCamera::SetCameraTarget
+ENGINE_SIGNATURE(50951, void(const FxDelegateArgs&)); // BarterMenu::ItemSelect
+ENGINE_SIGNATURE(51017, SelectedEntry*(ItemList*)); // ItemList::GetSelectedItem
 ENGINE_SIGNATURE(51031, void(ItemList*, TESObjectREFR*)); // ItemList::Update_Impl
 ENGINE_SIGNATURE(51110, void(ConsoleLog*, const char* apFormat, va_list aArguments)); // ConsoleLog::VPrint
 ENGINE_SIGNATURE(51508, void(const FxDelegateArgs* apArgs));

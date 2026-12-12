@@ -54,8 +54,10 @@ bool CanEditPlayerBag()
         return true;
     const auto* ui = UI::Get();
     const auto handle = s_watched.load();
-    return handle && ui && ui->numItemMenus == 1 && ui->GetMenuOpen("ContainerMenu") &&
-           handle == ContainerMenu::GetTargetRefHandle();
+    if (!handle || !ui || ui->numItemMenus != 1)
+        return false;
+    return (ui->GetMenuOpen("ContainerMenu") && handle == ContainerMenu::GetTargetRefHandle()) ||
+           (ui->GetMenuOpen("BarterMenu") && handle == BarterMenu::GetTargetRefHandle());
 }
 
 bool PlayerBagAvailable()
