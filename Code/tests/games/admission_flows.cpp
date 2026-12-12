@@ -29,17 +29,20 @@ struct AdmissionGames
     FakeCopies home, away;
     FakeSave writer{here, home}, reader{there, away};
     LocalInstall install{"same", {1, 2}, {{{"Skyrim.esm", 0, false}}}};
-    NetworkGame host{{.inventory = here, .saves = &writer}, install, [](uint16_t) { return 707u; }};
+    uint64_t account{707};
+    NetworkGame host{{.inventory = here, .saves = &writer}, install, [this](uint16_t) { return account; }};
     NetworkGame guest{{.inventory = there, .saves = &reader}, install, [](uint16_t) { return 909u; }};
     Character local = Record(hostId, 909, "Halla", 9);
     Character carried = Record(guestId, 707, "Bryn", 13);
     uint64_t now{};
     int posted{};
 
-    void Step()
+    void Step(NetworkGame* apOther = nullptr)
     {
         host.BetweenFrames();
         guest.BetweenFrames();
+        if (apOther)
+            apOther->BetweenFrames();
         if (writer.saves > posted)
         {
             host.Playing()->Files({writer.key, writer.saved});
@@ -47,25 +50,40 @@ struct AdmissionGames
         }
         host.Update(++now);
         guest.Update(now);
+        if (apOther)
+            apOther->Update(now);
     }
-    void Connect()
+    void Until(auto aDone, NetworkGame* apOther = nullptr)
+    {
+        for (int frame = 0; frame < 1000 && !aDone(); ++frame)
+            Step(apOther);
+        CAPTURE(host.Problem(), guest.Problem());
+        REQUIRE(aDone());
+    }
+    void Open()
     {
         local.bag = here.bag = {{goldStack, 22}};
         carried.bag = there.bag = {{goldStack, 13}, {StackKey{boots}, 1}};
         const auto port = host.Host(world, local);
         REQUIRE(port);
         REQUIRE(guest.Connect(port));
-        for (int frame = 0; frame < 500 && !guest.Offer(); ++frame)
-            Step();
-        REQUIRE(guest.Offer());
+        Until([&] { return guest.Offer().has_value(); });
         REQUIRE(guest.Offer()->records.empty());
         CHECK(writer.saves == 0);
+    }
+    void Select()
+    {
         const auto& offer = *guest.Offer();
         const auto choices = Choices(offer, {}, &carried, nullptr);
         REQUIRE(choices.size() == 1);
-        auto selection = Pick(choices.front(), offer, {}, &carried, nullptr);
+        const auto selection = Pick(choices.front(), offer, {}, &carried, nullptr);
         REQUIRE(selection);
         REQUIRE(guest.Choose(*selection));
+    }
+    void Connect()
+    {
+        Open();
+        Select();
     }
 };
 } // namespace
@@ -131,7 +149,8 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
                  "[transport][join][req:features/session:R6]")
 {
     auto changed = install;
-    changed.plugins.ModList.push_back({"Extra.esp", 2, false});
+    for (uint16_t i = 1; i <= 160; ++i)
+        changed.plugins.ModList.push_back({"Extra" + std::to_string(i) + ".esp", i, false});
     NetworkGame other{{there}, changed, [](uint16_t) { return 909u; }};
     const auto port = host.Host(world, local);
     REQUIRE(port);
@@ -142,11 +161,84 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
         other.Update(now);
         CHECK_FALSE(other.Offer());
     }
-    CHECK(other.Problem().find("Extra.esp") != std::string::npos);
+    CHECK(other.Problem().starts_with("Match the host's plugins and load order (160 differences)."));
+    CHECK(other.Problem().ends_with("Only the guest loads Extra160.esp."));
+    CHECK(other.Problem().size() > 4096);
     CHECK(host.Problem().empty());
     CHECK(host.Notification() == other.Problem());
     CHECK(writer.saves == 0);
     CHECK_FALSE(host.HasGuests());
+}
+
+TEST_CASE_METHOD(AdmissionGames, "Time spent choosing never consumes the installation deadline",
+                 "[transport][join][req:features/session:R2][req:features/session:R6]")
+{
+    Open();
+    now += 900000;
+    Step();
+    REQUIRE(guest.Offer());
+    CHECK_FALSE(host.HasGuests());
+    reader.result = LoadResult::Pending;
+    Select();
+    Until([&] { return reader.loads == 1; });
+    REQUIRE_FALSE(guest.InParty());
+
+    // An unresponsive native load prevents the guest game from dispatching even a host timeout.
+    guest.Update(now + 180001);
+    CHECK_FALSE(guest.Playing());
+    CHECK(guest.Problem().contains("in time"));
+    guest.BetweenFrames();
+    CHECK(guest.Closed());
+    CHECK_FALSE(reader.sheet);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "An account change between offer and choice cannot bind a player",
+                 "[transport][join][req:features/session:R2]")
+{
+    Open();
+    ++account;
+    Select();
+    Until([&] { return guest.Closed(); });
+    CHECK_FALSE(host.HasGuests());
+    CHECK(writer.saves == 0);
+    CHECK(reader.loads == 0);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A reservation refreshes a stale pick while the first save is still blocked",
+                 "[transport][join][pick][req:features/session:R2]")
+{
+    const auto extra = Record(CharacterId{803}, account, "Ria", 25);
+    WorldSave records;
+    records.key = {rewindWorld, ActionId{1}};
+    records.story = carried.lastWorld;
+    records.characters = {local, carried, extra};
+    FakeInventory bag;
+    FakeCopies copies;
+    FakeSave files{bag, copies};
+    NetworkGame other{{.inventory = bag, .saves = &files}, install, [](uint16_t) { return 909u; }};
+    const auto port = host.Host(world, local, &records);
+    REQUIRE(port);
+    REQUIRE(guest.Connect(port));
+    REQUIRE(other.Connect(port));
+    Until([&] { return guest.Offer() && other.Offer(); }, &other);
+    REQUIRE(guest.Offer()->records.size() == 2);
+    REQUIRE(guest.Offer() == other.Offer());
+    const Selection pick{world, guest.Offer()->records.front()};
+    writer.available = false;
+    REQUIRE(guest.Choose(pick));
+    Until([&] { return guest.Playing() != nullptr; }, &other);
+    REQUIRE(other.Choose(pick));
+    Until([&] { return other.Offer().has_value(); }, &other);
+    REQUIRE(other.Offer()->records.size() == 1);
+    REQUIRE(other.Offer()->records.front() == DescribeCharacter(extra));
+    CHECK(writer.saves == 0);
+    REQUIRE(other.Choose({world, other.Offer()->records.front()}));
+    writer.available = true;
+    Until([&] { return guest.InParty() && other.InParty(); }, &other);
+    REQUIRE(reader.sheet == carried.sheet);
+    REQUIRE(files.sheet == extra.sheet);
+    CHECK(writer.saves == 2);
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 3);
 }
 
 TEST_CASE_METHOD(AdmissionGames, "An ordinary host load takes one new snapshot and retains the connected guest",

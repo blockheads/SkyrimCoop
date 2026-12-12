@@ -12,4 +12,13 @@ namespace Coop
                                             const Character* apCreated);
 [[nodiscard]] std::optional<Character> Identify(const Selection& aPick, uint64_t aAccount, ActorLife aBody,
                                                 std::span<const Character> aSaved);
+enum class PickStep : uint8_t
+{
+    Enter,
+    Refresh,
+    Unavailable,
+    Occupied
+};
+[[nodiscard]] PickStep DecidePick(const Catalogue& aOffered, const Selection& aPick,
+                                  const std::optional<Character>& aRecord, const std::optional<Character>& aPreview);
 } // namespace Coop

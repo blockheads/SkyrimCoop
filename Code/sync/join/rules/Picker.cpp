@@ -99,4 +99,18 @@ std::optional<Character> Identify(const Selection& aPick, uint64_t aAccount, Act
     selected.body = aBody;
     return selected;
 }
+
+PickStep DecidePick(const Catalogue& aOffered, const Selection& aPick, const std::optional<Character>& aRecord,
+                    const std::optional<Character>& aPreview)
+{
+    // A saved row the player really saw can become unavailable while the picker is open.
+    const bool listed = std::ranges::find(aOffered.records, aPick.shown) != aOffered.records.end();
+    if (!aPick.carried && !listed)
+        return PickStep::Unavailable;
+    if (!aRecord)
+        return !aPick.carried ? PickStep::Refresh : PickStep::Unavailable;
+    if (!aPreview)
+        return listed ? PickStep::Refresh : PickStep::Occupied;
+    return DescribeCharacter(*aPreview) == aPick.shown ? PickStep::Enter : PickStep::Refresh;
+}
 } // namespace Coop
