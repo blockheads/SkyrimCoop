@@ -218,6 +218,7 @@ void Game::Leave(PlayerId aPlayer)
     host.motion.WriterLeft(aPlayer);
     host.crime.Leave(loop, aPlayer);
     host.holders.Leave(loop, aPlayer);
+    m_live->scripts.Leave(loop, aPlayer);
     host.inventory.Leave(loop, aPlayer);
     if (const auto body = host.actors.Leave(aPlayer))
         host.Retire(*body);

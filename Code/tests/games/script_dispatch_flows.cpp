@@ -1351,7 +1351,12 @@ TEST_CASE_METHOD(ScriptGames, "A guest placement waits for the exact host actor 
         // ReturnPlacement queued Keep on the guest. Hold it until the host deadline.
         now += 5100;
         if (GENERATE(false, true))
-            host.UpdateAt(now); // The other order delivers Keep in the very frame that discovers expiry.
+        {
+            // The other order delivers Keep in the very frame that discovers expiry.
+            host.UpdateAt(now);
+            host.BetweenFrames();
+            homeActors.Render();
+        }
         Frames(24);
         CHECK(home.discarded.size() == 1);
         CHECK(away.placed.size() == 1);

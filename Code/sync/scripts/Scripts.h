@@ -35,6 +35,7 @@ class Scripts
     void RequestStage(GameLoop, const ScriptAction& aRequest);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     [[nodiscard]] bool Present(GameLoop, const CopyView& aView, uint64_t aNow);
+    void Leave(GameLoop, PlayerId aPlayer);
     void RequestPlacement(GameLoop, PlayerId aSender, const ScriptPlace& aRequest, uint64_t aNow);
     void Placements(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                     const ScriptObjects& aObjects, uint64_t aNow);

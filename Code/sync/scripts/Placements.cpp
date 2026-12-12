@@ -15,21 +15,9 @@ void Scripts::ResolvePlacement(PlayerId aSender, const ScriptPlace& aRequest)
         });
         if (pending == m_creations.end() || pending->call.action != PlacementAction::Create)
             return;
-        if (aRequest.action == PlacementAction::Abandon)
-        {
-            pending->call.action = PlacementAction::Abandon;
-            return;
-        }
-        if (aRequest.action != PlacementAction::Keep || !pending->offered)
-            return;
-        if (pending->offered->marker)
-        {
-            auto& issued = m_markers[aSender];
-            issued.emplace(aRequest.ticket, *pending->offered);
-            if (issued.size() > kMaxPlacements)
-                issued.erase(issued.begin());
-        }
-        m_creations.erase(pending);
+        // Resolve on the next placement pass, after the party and the current time are published.
+        if (aRequest.action == PlacementAction::Abandon || (aRequest.action == PlacementAction::Keep && pending->offered))
+            pending->call.action = aRequest.action;
         return;
     }
 
@@ -43,6 +31,15 @@ void Scripts::ResolvePlacement(PlayerId aSender, const ScriptPlace& aRequest)
         return;
     m_cleanup.push_back(found->second.object);
     issued.erase(found);
+}
+
+void Scripts::Leave(GameLoop, PlayerId aPlayer)
+{
+    m_latest.erase(aPlayer);
+    m_markers.erase(aPlayer);
+    for (auto& row : m_creations)
+        if (row.sender == aPlayer)
+            row.call.action = PlacementAction::Abandon;
 }
 
 void Scripts::RequestPlacement(GameLoop, PlayerId aSender, const ScriptPlace& aRequest, uint64_t aNow)
@@ -122,6 +119,19 @@ void Scripts::FinishRequests(const CopyView& aView, std::span<const ActorSource>
     for (auto it = m_creations.begin(); it != m_creations.end();)
     {
         const auto reply = TryPlacement(*it, aView, aSources, aObjects, aNow);
+        if (!reply && it->call.action == PlacementAction::Keep)
+        {
+            // TryPlacement has checked the owner's current life and the deadline even for a late Keep.
+            if (it->offered->marker)
+            {
+                auto& issued = m_markers[it->sender];
+                issued.emplace(it->call.ticket, *it->offered);
+                if (issued.size() > kMaxPlacements)
+                    issued.erase(issued.begin());
+            }
+            it = m_creations.erase(it);
+            continue;
+        }
         if (!reply)
         {
             ++it;
