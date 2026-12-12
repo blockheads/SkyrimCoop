@@ -1,0 +1,369 @@
+#include <fake/FakeTime.h>
+#include <fake/SaveGames.h>
+#include <game/GameInput.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+constexpr ActorLife thirdPlayer{SubjectId{0x300000002}, LifeId{79}};
+
+struct ClockGames
+{
+    FakeTime home, away, last;
+    FakeInventory a, b, c;
+    FakeCopies hostActors, guestActors;
+    FakeSave writer{a, hostActors}, reader{b, guestActors};
+    Game host{world, ana, ana, first, {.inventory = a, .saves = &writer, .time = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .saves = &reader, .time = &away}};
+    Game third{world, cy, ana, thirdPlayer, {.inventory = c, .time = &last}};
+    uint64_t now{1000};
+    bool three{};
+
+    ClockGames()
+    {
+        REQUIRE(host.Join(ana, {first}));
+        REQUIRE(host.Join(ben, {second}));
+        away.local.calendar = TimeModel{};
+        Settle();
+    }
+    void JoinThird()
+    {
+        three = true;
+        REQUIRE(host.Join(cy, {thirdPlayer}));
+        Settle();
+    }
+    void Send(Game& aGame, PlayerId aSender)
+    {
+        for (auto& packet : aGame.Outgoing())
+        {
+            auto& receiver = packet.destination == ana ? host : packet.destination == ben ? guest : third;
+            receiver.Bind(aSender).Receive(std::move(packet.bytes));
+        }
+    }
+    void Settle(int aFrames = 8)
+    {
+        for (int i = 0; i < aFrames; ++i)
+        {
+            Send(guest, ben);
+            if (three)
+                Send(third, cy);
+            host.UpdateAt(now);
+            Send(host, ana);
+            guest.UpdateAt(now);
+            if (three)
+                third.UpdateAt(now);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+            if (three)
+                third.BetweenFrames();
+        }
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from the host",
+                 "[time][world][weather][join][req:features/tools:R6]")
+{
+    CHECK(away.local.calendar == home.local.calendar);
+    CHECK(away.held == 101);
+    last.local.sky.region = 22;
+    home.regions[22] = 303;
+    JoinThird();
+    CHECK(last.held == 303);
+    CHECK(away.held == 101);
+    home.regions[22] = 404;
+    away.local.sky.shown = 555;
+    Settle();
+    CHECK(last.held == 404);
+    CHECK(away.local.sky.shown == 101);
+    home.local.sky = {11, 202, 202};
+    Settle();
+    CHECK(last.held == 202);
+    CHECK(away.held == 202);
+    home.local.sky = {0, 0xa6858, 0xa6858};
+    Settle();
+    CHECK(last.held == 202);
+    home.local.sky = {11, 101};
+    Settle();
+    CHECK(last.held == 404);
+    CHECK(guest.Tools().Submit("/weather storm").action == ChatAction::Ignore);
+    CHECK(guest.Tools().Submit("/settime 1 30").action == ChatAction::Ignore);
+    Settle();
+    CHECK(last.held == 0xc8220);
+    CHECK(away.held == last.held);
+    CHECK(home.local.calendar == TimeModel{20, 1.5f, 202, 0, 1, 84});
+    CHECK(away.local.calendar == home.local.calendar);
+    CHECK(last.local.calendar == home.local.calendar);
+    CHECK(guest.Tools().Submit("/settime 24 00").action == ChatAction::Ignore);
+    CHECK(guest.Tools().Submit("/weather 14").action == ChatAction::Ignore);
+    Settle();
+    CHECK(home.advances == 1);
+    CHECK(away.advances == 0);
+    CHECK(guest.ReleaseWorld());
+    CHECK(away.held == 0);
+}
+
+TEST_CASE_METHOD(ClockGames, "An accepted guest trip advances once and a host trip already advanced",
+                 "[time][world][travel][req:features/travel:R1]")
+{
+    host.TravelHours(ben, 8, 2.75f);
+    host.TravelHours(ben, 8, 2.75f);
+    host.TravelHours(ana, 9, 2.75f);
+    guest.TravelHours(ben, 9, 2.75f);
+    Settle();
+    CHECK(home.advances == 1);
+    CHECK(home.local.calendar->Time == 1.25f);
+    CHECK(away.local.calendar == home.local.calendar);
+    home.Advance(1.5f);
+    Settle();
+    CHECK(away.local.calendar->Time == 2.75f);
+}
+
+TEST_CASE_METHOD(ClockGames, "The slowest other clock follows arrivals, releases and departures",
+                 "[time][shared][req:features/time:R3]")
+{
+    home.local.rate = .5f;
+    away.local.rate = .25f;
+    Settle();
+    CHECK(home.limit == .25f);
+    CHECK(away.limit == .5f);
+    JoinThird();
+    CHECK(last.limit == .25f);
+    last.local.rate = .1f;
+    Settle();
+    CHECK(home.limit == .1f);
+    CHECK(away.limit == .1f);
+    host.Leave(cy);
+    three = false;
+    Settle();
+    CHECK(home.limit == .25f);
+    CHECK(away.limit == .5f);
+    away.local.rate = 1;
+    Settle();
+    CHECK(home.limit == 1);
+    CHECK(away.limit == .5f);
+    home.local.rate = 1;
+    Settle();
+    CHECK(away.limit == 1);
+}
+
+TEST_CASE_METHOD(ClockGames, "Only the native host countdown runs the world and everyone gets the chosen rest",
+                 "[time][world][wait][party-rest][req:features/time:R1]")
+{
+    JoinThird();
+    bool sleeping{};
+    SECTION("Guest's bed")
+    {
+        sleeping = true;
+        guest.Time().Choose({3, true});
+    }
+    SECTION("Host's bed")
+    {
+        sleeping = true;
+        host.Time().Choose({3, true});
+    }
+    SECTION("Host's wait")
+    {
+        host.Time().Choose({3});
+    }
+    SECTION("Guest's wait")
+    {
+        guest.Time().Choose({3});
+    }
+    Settle();
+    REQUIRE(home.driver);
+    for (auto* game : {&home, &away, &last})
+    {
+        CHECK(game->sleeping == sleeping);
+        CHECK(game->starts == 1);
+        CHECK(game->remaining == 10800);
+    }
+    for (const uint32_t seconds : {900u, 600u, 3900u, 5400u})
+    {
+        home.Step(seconds);
+        Settle();
+        CHECK(away.remaining == home.remaining);
+        CHECK(last.remaining == home.remaining);
+        CHECK(away.local.calendar == home.local.calendar);
+        CHECK(last.local.calendar == home.local.calendar);
+    }
+    CHECK(home.local.calendar == TimeModel{20, 1.5f, 202, 0, 1, 84});
+    CHECK(away.advances == 0);
+    CHECK(last.advances == 0);
+    for (auto* game : {&home, &away, &last})
+    {
+        CHECK(game->elapsed == 10800);
+        CHECK(game->stops == 1);
+        CHECK(game->interrupted == 0);
+    }
+}
+
+TEST_CASE_METHOD(ClockGames, "A blocked follower cannot veto sleep, and cancelling retains the final partial step",
+                 "[time][wait][party-rest][req:features/time:R1]")
+{
+    JoinThird();
+    last.ready = false;
+    host.SetPlayer(cy, {thirdPlayer, false});
+    guest.Time().Choose({1, true});
+    Settle();
+    CHECK(home.starts == 0);
+    now += 2001;
+    Settle();
+    REQUIRE(home.driver);
+    REQUIRE(last.sleeping);
+    home.Step(900);
+    Settle();
+    third.Time().Cancel();
+    home.Step(300);
+    Settle();
+    for (auto* game : {&home, &away, &last})
+    {
+        CHECK(game->elapsed == 1200);
+        CHECK(game->interrupted == 1);
+        CHECK_FALSE(game->open);
+    }
+    CHECK(away.local.calendar == home.local.calendar);
+    CHECK(last.local.calendar == home.local.calendar);
+}
+
+TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated request order",
+                 "[time][wait][req:features/time:R1]")
+{
+    SECTION("The host cannot start while the guest fights")
+    {
+        away.local.combat = true;
+        Settle();
+        host.Time().Choose({3});
+    }
+    SECTION("Combat beginning while the menus open stops a guest's sleep")
+    {
+        guest.Time().Choose({1, true});
+        home.local.combat = true;
+    }
+    SECTION("Cancel before hearing back withdraws this choice")
+    {
+        guest.Time().Choose({1, true});
+        guest.Time().Cancel();
+    }
+    SECTION("A guest already in the inbox beats the host, and the losing choice still follows")
+    {
+        guest.Time().Choose({1, true});
+        Send(guest, ben);
+        host.Time().Choose({3});
+        Settle();
+        REQUIRE(home.driver);
+        CHECK(home.sleeping);
+        CHECK(home.remaining == 3600);
+        CHECK(away.remaining == 3600);
+        return;
+    }
+    Settle();
+    CHECK(home.starts == 0);
+    CHECK(away.starts == 0);
+    home.local.combat = away.local.combat = false;
+    Settle();
+    host.Time().Choose({2});
+    Settle();
+    CHECK(home.driver);
+    CHECK(away.remaining == 7200);
+}
+
+TEST_CASE_METHOD(ClockGames, "Membership changes and stalled native menus release shared rest",
+                 "[time][wait][join][req:features/time:R1]")
+{
+    host.Time().Choose({1, true});
+    Settle();
+    REQUIRE(home.driver);
+    SECTION("Join")
+    {
+        JoinThird();
+        CHECK(last.starts == 0);
+        CHECK_FALSE(away.open);
+    }
+    SECTION("Leave")
+    {
+        host.Leave(ben);
+        Settle();
+    }
+    SECTION("The native driver stops ticking")
+    {
+        now += 15001;
+        Settle();
+        CHECK_FALSE(away.open);
+    }
+    CHECK_FALSE(home.open);
+    CHECK(home.interrupted == 1);
+}
+
+TEST_CASE_METHOD(ClockGames, "A host load retires the old countdown on both games",
+                 "[time][wait][load][req:features/time:R1]")
+{
+    REQUIRE(host.Save());
+    Settle();
+    REQUIRE(host.Saving() == SaveResult::Writing);
+    host.Files({writer.key, writer.saved});
+    Settle();
+    REQUIRE(host.Saving() == SaveResult::Saved);
+    guest.Time().Choose({2, true});
+    Settle();
+    REQUIRE(home.driver);
+    REQUIRE(host.Load(rewindWorld, writer.saved));
+    Settle(32);
+    CHECK(host.World() == rewindWorld);
+    CHECK(guest.World() == rewindWorld);
+    CHECK_FALSE(home.open);
+    CHECK_FALSE(away.open);
+    CHECK(home.starts == 1);
+    CHECK(away.starts == 1);
+}
+
+TEST_CASE_METHOD(ClockGames, "Callbacks from a travelling or departing player cannot open a wait",
+                 "[time][wait][session][req:features/time:R1]")
+{
+    GameInput input;
+    input.rest.Post(RestChoice{1, true});
+    input.Deliver(guest, true);
+    input.playing = true;
+    input.rest.Post(RestChoice{2, true});
+    input.replaced = true;
+    input.Deliver(guest, true);
+    Settle();
+    CHECK(home.starts == 0);
+    CHECK(away.starts == 0);
+    GameInput installed;
+    installed.playing = true;
+    installed.rest.Post(RestChoice{3});
+    installed.Deliver(guest, true);
+    Settle();
+    CHECK(home.remaining == 10800);
+    installed.rest.Post(std::nullopt);
+    installed.Deliver(guest, true);
+    Settle();
+    CHECK_FALSE(home.open);
+}
+
+TEST_CASE_METHOD(ClockGames, "A live menu closes when its target dies, goes away or is left behind",
+                 "[time][menus][req:features/time:R2]")
+{
+    auto& chest = away.targets[ItemWindow::Container];
+    auto& seller = home.targets[ItemWindow::Barter];
+    chest = {7, false, false, 123};
+    seller = {8, false, false, 45};
+    Settle();
+    REQUIRE(away.targets.size() == 1);
+    REQUIRE(home.targets.size() == 1);
+    seller.dead = true;
+    SECTION("Disabled")
+    {
+        chest.gone = true;
+    }
+    SECTION("Moved")
+    {
+        chest.distance = 440;
+    }
+    Settle();
+    CHECK(away.targets.empty());
+    CHECK(home.targets.empty());
+}

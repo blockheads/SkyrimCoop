@@ -1,0 +1,136 @@
+#pragma once
+#include <catch2/catch.hpp>
+#include <time/TimePort.h>
+
+namespace Coop::Tests
+{
+struct FakeTime final : TimePort
+{
+    LocalTime local{TimeModel{20, 22.5f, 201, 11, 31, 83}, {11, 101}};
+    std::map<uint32_t, uint32_t> regions;
+    float limit{1};
+    uint32_t held{}, remaining{}, elapsed{};
+    bool open{}, ready{true}, driver{}, sleeping{}, guest{};
+    int starts{}, stops{}, interrupted{}, advances{}, releases{};
+    std::map<ItemWindow, MenuTarget> targets;
+
+    void Enable(bool aGuest) override
+    {
+        guest = aGuest;
+    }
+    void Release(bool) override
+    {
+        ++releases;
+        EndRest();
+        held = 0;
+        limit = 1;
+    }
+    LocalTime ReadTime() override
+    {
+        return local;
+    }
+    void SetClock(const TimeModel& aTime) override
+    {
+        REQUIRE(guest);
+        local.calendar = aTime;
+    }
+    void Advance(float aHours) override
+    {
+        REQUIRE_FALSE(guest);
+        ++advances;
+        auto& clock = *local.calendar;
+        clock.Time += aHours;
+        if (clock.Time > 24)
+        {
+            clock.Time -= 24;
+            ++clock.DaysPassed;
+            if (++clock.Day > 31)
+            {
+                clock.Day = 1;
+                if (++clock.Month > 11)
+                {
+                    ++clock.Year;
+                    clock.Month = 0;
+                }
+            }
+        }
+    }
+    void LimitRate(float aRate) override
+    {
+        limit = aRate;
+    }
+    uint32_t RegionWeather(uint32_t aRegion, uint32_t aShown) override
+    {
+        return regions.contains(aRegion) ? regions.at(aRegion) : aShown;
+    }
+    void HoldWeather(uint32_t aWeather) override
+    {
+        REQUIRE(guest);
+        held = local.sky.shown = aWeather;
+    }
+    void ForceWeather(uint32_t aWeather) override
+    {
+        REQUIRE_FALSE(guest);
+        local.sky = {0, aWeather, 0, aWeather};
+    }
+    void OpenRest(bool aSleep) override
+    {
+        open = true;
+        sleeping = aSleep;
+    }
+    bool RestReady() override
+    {
+        return open && ready;
+    }
+    bool BeginRest(RestChoice aChoice, bool aDrive) override
+    {
+        REQUIRE(open);
+        REQUIRE(sleeping == aChoice.sleep);
+        REQUIRE(guest != aDrive);
+        ++starts;
+        driver = aDrive;
+        remaining = aChoice.hours * 3600;
+        return true;
+    }
+    std::optional<uint32_t> Remaining() override
+    {
+        return driver ? std::optional{remaining} : std::nullopt;
+    }
+    void Step(uint32_t aSeconds)
+    {
+        REQUIRE(driver);
+        REQUIRE(aSeconds <= remaining);
+        remaining -= aSeconds;
+        elapsed += aSeconds;
+        Advance(static_cast<float>(aSeconds) / 3600);
+    }
+    void Follow(uint32_t aRemaining) override
+    {
+        REQUIRE_FALSE(driver);
+        REQUIRE(aRemaining < remaining);
+        elapsed += remaining - aRemaining;
+        remaining = aRemaining;
+    }
+    void EndRest() override
+    {
+        if (open)
+        {
+            ++stops;
+            if (remaining)
+                ++interrupted;
+        }
+        driver = open = false;
+        remaining = 0;
+    }
+    std::optional<MenuTarget> Target(ItemWindow aWindow) override
+    {
+        if (targets.contains(aWindow))
+            return targets.at(aWindow);
+        return {};
+    }
+    void Close(ItemWindow aWindow) override
+    {
+        targets.erase(aWindow);
+    }
+};
+} // namespace Coop::Tests
