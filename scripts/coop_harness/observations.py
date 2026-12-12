@@ -24,6 +24,31 @@ from .comparisons import (GRAPH_PAIRS_REFRESH, GraphApart, SLIDE_DISTANCE, choos
 from .utilities import log
 
 
+def lock_audit_disabled(sample):
+    return isinstance(sample, dict) and sample.get("enabled") is False and sample.get("disabled_by_request") is True
+
+
+def lock_audit_problem(sample):
+    """An empty list is useful evidence only from a working tracker."""
+    if not isinstance(sample, dict):
+        return "missing lock_order status"
+    if lock_audit_disabled(sample):
+        return "lock audit disabled by SKYRIMCOOP_LOCKORDER=0"
+    if sample.get("enabled") is not True:
+        return "lock tracker unavailable, check hook installation in the plugin log"
+    for field in ("report_count", "unmeasured_hooks"):
+        if type(sample.get(field)) is not int or sample[field] < 0:
+            return f"missing or invalid lock_order.{field}"
+    if type(sample.get("stretches_overlapped")) is not bool:
+        return "missing or invalid lock_order.stretches_overlapped"
+    reports = sample.get("reports")
+    if not isinstance(reports, list) or not all(isinstance(line, str) and LOCK_PATTERN.match(line) for line in reports):
+        return "missing or invalid lock_order.reports"
+    if sample["report_count"] != len(reports):
+        return f"incomplete lock audit, received {len(reports)} of {sample['report_count']} reports"
+    return None
+
+
 class Observations:
     def check_dialogue_trace(ctx):
         """Both games' conversations since the last take must agree (dialogue_differences): every menu in a
@@ -298,35 +323,46 @@ class Observations:
 
     def lock_order_reports(ctx):
         """{sites: (game, report, ours)} over both games, without reviewed patterns."""
-        _game = ctx.game()
         known = ctx.known_lock_patterns()
         found = {}
         for name in ("", "client"):
-            _game = ctx.game(name)
-            status = _game.read_status() or {}
+            game = ctx.game(name)
+            sample = (game.read_status() or {}).get("lock_order")
+            # A worker may have reserved a report just before its text was published.
+            if (isinstance(sample, dict) and isinstance(sample.get("reports"), list)
+                    and type(sample.get("report_count")) is int and sample["report_count"] > len(sample["reports"])):
+                sample = (game.read_status() or {}).get("lock_order")
+            if issue := lock_audit_problem(sample):
+                if lock_audit_disabled(sample):
+                    log(f"[{name or 'host'}] {issue}")
+                    continue
+                raise ctx.failure(f"[{name or 'host'}] {issue}")
             # Kept apart stands only while the two stretches never ran at once in that game (lock-order.md).
-            overlapped = status.get("lock_order", {}).get("stretches_overlapped", False)
-            # A pass-through hook the plugin could not measure reads as ours everywhere: fail every lock audit on it.
-            if unmeasured := status.get("lock_order", {}).get("unmeasured_hooks", 0):
+            overlapped = sample["stretches_overlapped"]
+            if unmeasured := sample["unmeasured_hooks"]:
                 found.setdefault(UNMEASURED_HOOKS, (name or "host", f"{unmeasured} pass-through hooks not measured "
                                                       "(LockOrder::IgnoreFrames: no unwind entry of their own)", True))
-            for report in status.get("lock_order", {}).get("reports", []):
+            for report in sample["reports"]:
                 match = LOCK_PATTERN.match(report)
-                sites = match.group(3) if match else report
+                sites = match.group(3)
                 # A live overlap is never a reviewed pattern: its own key. Kept apart is its own key too, and not ours to fail.
                 kept_apart = not overlapped and KEPT_APART in report[:len("[ours] ") + len(KEPT_APART)]
-                if match and match.group(2).startswith("live"):
+                if match.group(2).startswith("live"):
                     sites = "live: " + sites
                 elif sites in known:
                     continue
                 elif kept_apart:
                     sites = "kept apart: " + sites
-                found.setdefault(sites, (name or "host", report, bool(match and match.group(1)) and not kept_apart))
+                # A matching engine-only report in the other game cannot clear our attribution.
+                ours = bool(match.group(1)) and not kept_apart
+                if sites not in found or (ours and not found[sites][2]):
+                    found[sites] = (name or "host", report, ours)
         return found
 
     def new_lock_orders(ctx, known):
         """lock_order_reports' (game, report, ours) since a baseline of them; an unmeasured hook stays a failure throughout."""
-        return [v for k, v in ctx.lock_order_reports().items() if k not in known or k == UNMEASURED_HOOKS]
+        return [row for key, row in ctx.lock_order_reports().items()
+                if key not in known or key == UNMEASURED_HOOKS or (row[2] and not known[key][2])]
 
     def save_file(ctx, instance, name):
         _game = ctx.game(instance)

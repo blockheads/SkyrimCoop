@@ -38,6 +38,7 @@ from .duo_lock import TAKEOVER_ENV
 from . import game as game_module
 from .errors import TestFailure
 from .follow import Follower
+from .observations import lock_audit_problem
 from .comparisons import (
     active_states,
     describe_world_differences,
@@ -478,19 +479,22 @@ class Commands:
             print(f"  {1 << bit:#010x}  {save_diff.flag_names('REFR', 1 << bit)[0]:24s} first on {ref:X}  ({stamp})")
 
     def command_locks(ctx, args):
-        _game = ctx.game()
         for name in ("", "client"):
             _game = ctx.game(name)
             status = _game.read_status()
             if not status:
                 print(f"{name or 'host'}: not running")
                 continue
-            lock_order = status.get("lock_order", {})
+            lock_order = status.get("lock_order")
+            if issue := lock_audit_problem(lock_order):
+                print(f"[{name or 'host'}] {issue}")
+                if not isinstance(lock_order, dict):
+                    continue
             print(f"{name or 'host'}: " + ", ".join(f"{k} {v}" for k, v in lock_order.items() if k not in ("reports", "overlaps")))
-            for report in lock_order.get("reports", []):
-                print("  " + report)
-            for overlap in lock_order.get("overlaps", []):
-                print("  overlap: " + overlap)
+            for field, prefix in (("reports", ""), ("overlaps", "overlap: ")):
+                if isinstance(lock_order.get(field), list):
+                    for line in lock_order[field]:
+                        print(f"  {prefix}{line}")
 
     def command_repro(ctx, args, *, _game=None):
         """Runs a crash recipe (REPROS, or --cell and console commands) and prints each crash's report."""
@@ -599,7 +603,6 @@ class Commands:
             print("No targeted scenarios to run.")
 
     def soak_snapshot(ctx):
-        _game = ctx.game()
         games = {}
         for name, role in (("", "host"), ("client", "guest")):
             _game = ctx.game(name)
@@ -610,9 +613,14 @@ class Commands:
                     status = json.loads((_game.control / "status.json").read_text())
                 except (OSError, ValueError):
                     status = {}
-            sample = {"frames": status.get("frames"), "locks": status.get("lock_order", {}).get("reports", []),
+            locks = status.get("lock_order")
+            reports = locks.get("reports") if isinstance(locks, dict) else None
+            sample = {"frames": status.get("frames"), "locks": reports if isinstance(reports, list) else [],
                       "heartbeat_ms": status.get("heartbeat_ms"), "memory": None, "stale_status": stale,
-                      "build": status.get("game", {}).get("build"), "generation": status.get("reload", {}).get("generation")}
+                      "build": status.get("game", {}).get("build"),
+                      "generation": (status.get("reload") or {}).get("generation")}
+            if issue := lock_audit_problem(locks):
+                sample["lock_audit_problem"] = issue
             try:
                 pid = ctx.game_process(name)
                 sample["memory"] = {"pid": pid, **ctx.process_memory(pid)}
@@ -641,6 +649,8 @@ class Commands:
                     entry.get(phase, {}) for entry in round_.get("scenarios", []) for phase in ("before", "after")]:
                 for game in sample.values():
                     for report in game.get("locks", []):
+                        if not isinstance(report, str):
+                            continue
                         match = LOCK_PATTERN.match(report)
                         sites = match.group(3) if match else report
                         locks.add(" vs ".join(sorted(sites.split(" vs "))))
