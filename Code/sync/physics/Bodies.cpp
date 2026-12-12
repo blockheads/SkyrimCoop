@@ -148,6 +148,8 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
             m_settings.erase(setting->object);
         else if (ValidSetting(*setting))
         {
+            if (setting->motion == 4)
+                Forget({setting->object});
             m_settings[setting->object] = {*setting};
             m_newSetting = true;
         }

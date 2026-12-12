@@ -98,7 +98,9 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
         facts.item = m_world.item(id.subject);
         if (track && facts.item && facts.item->pose.action > track->latest.action)
             track = nullptr;
-        if (track)
+        // A new claim needs today's dynamic model even if a stream exists.
+        // A writer can still close its flight while the host's cell is unloaded.
+        if (track && aEdit.change == BodyChange::Rest)
             facts.parts = track->latest.parts.size();
         else if (const auto seen = m_pPort->Inspect(id.subject);
                  seen && seen->sample.root.cell == aEdit.sample.root.cell)
@@ -341,7 +343,7 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
     std::erase_if(m_settings, [&](const auto& aRow) {
         if (m_pPort->ModelOf(aRow.first) == aRow.second.model)
             return false;
-        m_out.Broadcast(MessageFrom<NotifyBodySetting>({aRow.first}), m_host);
+        m_out.Publish(MessageFrom<NotifyBodySetting>({aRow.first}));
         return true;
     });
     for (const auto& setting : aSettings)
@@ -351,7 +353,16 @@ void HostBodies::Settings(std::span<const ModelSetting> aSettings)
             m_settings[id] == setting)
             continue;
         m_settings[id] = setting;
-        m_out.Broadcast(MessageFrom<NotifyBodySetting>(setting.value), m_host);
+        if (setting.value.motion == 4)
+        {
+            // A script now owns the transform. No old writer or timeout may
+            // move the reference when the script makes it dynamic again.
+            const BodyId body{id};
+            m_tracks.erase(body);
+            m_heard.erase(body);
+            m_placed.erase(body);
+        }
+        m_out.Publish(MessageFrom<NotifyBodySetting>(setting.value));
     }
 }
 

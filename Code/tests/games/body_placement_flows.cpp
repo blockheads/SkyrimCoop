@@ -213,3 +213,24 @@ TEST_CASE_METHOD(BodyGames, "A script's keyframe prevents a claim until the refe
     Frame(6);
     CHECK(home.Track().writer == ben);
 }
+
+TEST_CASE_METHOD(BodyGames, "A late swing cannot take a prop that became keyframed during flight",
+                 "[physics][traps][req:features/physics:E3][req:features/physics:E9]")
+{
+    home.native.At(saucer).touched = true;
+    home.native.Move(saucer, 80);
+    Frame(6);
+    REQUIRE(away.Track(saucer).writer == ana);
+    away.native.At(saucer).touched = true;
+    away.native.Move(saucer, 145);
+    Frame(); // The new claim is on the wire.
+    home.native.keyframed.insert(saucer);
+    home.native.scene.settings.push_back({{saucer.subject, 4, false}, home.native.At(saucer).model});
+    Frame(7);
+    CHECK(away.native.keyframed.contains(saucer));
+    CHECK_FALSE(host.Physics().Current(saucer));
+    CHECK_FALSE(away.game.Physics().Current(saucer));
+    Frame(70); // Even the original writer's timeout cannot resurrect the flight.
+    CHECK_FALSE(host.Physics().Current(saucer));
+    CHECK(home.native.At(saucer).sample.parts.front().position.x == 80);
+}
