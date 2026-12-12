@@ -52,7 +52,7 @@ class Bodies
     [[nodiscard]] bool Owner(const CopyView& aActors, const BodyRoot& aMotion, const BodySample& aSample) const;
     [[nodiscard]] std::optional<Grip> Moving(BodyId aId) const;
     void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
-              BodyCommand& aCommand);
+              ActionId aRest, BodyCommand& aCommand);
     void Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlayer);
     void Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);
     Session& m_session;

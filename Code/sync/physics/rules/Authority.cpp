@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <physics/rules/Authority.h>
 #include <utility>
 
@@ -37,11 +38,14 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     else if (aFacts.dead != dead || aFacts.owner == PlayerId{})
         return {};
 
-    const auto seen = apTrack ? apTrack->latest.action : (aFacts.item ? aFacts.item->pose.action : ActionId{});
-    // Direct pushes are ordered by the host even when both saw the same moving object.
-    // They still cannot cross a grab, release or pickup.
-    if (sample.action != seen && !(aEdit.change == BodyChange::Touch && apTrack && !apTrack->resting &&
-                                   sample.action < seen && sample.action >= aFacts.barrier))
+    const auto initial = aFacts.item ? aFacts.item->pose.action : ActionId{};
+    const auto seen = apTrack ? apTrack->latest.action : std::max(initial, aFacts.barrier);
+    // A joiner's native save can contain the pose with no corresponding body action.
+    const bool fromSave = aFacts.joinedAt >= aFacts.barrier && sample.action == initial;
+    // Direct pushes can race for a moving item, but cannot cross a rest, grab or pickup.
+    const bool competing = aEdit.change == BodyChange::Touch && apTrack && !apTrack->resting &&
+                           sample.action < seen && (sample.action >= aFacts.barrier || fromSave);
+    if (sample.action != seen && !(fromSave && !apTrack) && !competing)
         return {};
     if (apTrack && sample.phase != BodyPhase::Standing && aEdit.change != BodyChange::Place &&
         (sample.root.cell != apTrack->latest.root.cell || sample.parts.size() != apTrack->latest.parts.size()))

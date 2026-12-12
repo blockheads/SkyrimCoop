@@ -19,6 +19,7 @@ struct BodyFacts
     std::size_t parts{};
     const LooseItem* item{};
     ActionId barrier{};
+    ActionId joinedAt{};
 };
 
 [[nodiscard]] bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySample& aSample);

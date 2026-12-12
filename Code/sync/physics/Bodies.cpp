@@ -167,7 +167,7 @@ void Bodies::Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlaye
 }
 
 void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
-                  BodyCommand& aCommand)
+                  ActionId aRest, BodyCommand& aCommand)
 {
     auto sample = aRead.sample;
     const auto id = sample.id;
@@ -183,7 +183,7 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
     aCommand.followNode = aRead.nodeBehind && !aRead.held;
     auto* play = Find(m_playing, id);
     const auto* track = Current(id);
-    sample.action = track ? track->latest.action : (item ? item->action : ActionId{});
+    sample.action = track ? track->latest.action : std::max(aRest, item ? item->action : ActionId{});
     sample.tick = aNow;
     auto& watch = m_watch[id];
     if (watch.waiting)
@@ -350,16 +350,22 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     for (const auto& [id, read] : scene.reads)
     {
         BodyCommand command{id};
-        Read(aActors, aMotion, read, aNow, command);
+        const auto rest = apHost ? apHost->LastRest(id) : ActionId{};
+        Read(aActors, aMotion, read, aNow, rest, command);
         if (command.group != BodyGroup::Original || command.knock != KnockStep::None || command.release ||
             command.followNode || command.write != BodyWrite::None)
             commands.push_back(std::move(command));
     }
     std::erase_if(m_playing, [&](const auto& aRow) {
-        if (aRow.second.track.latest.phase != BodyPhase::Standing || !aRow.second.settled)
+        const auto& [id, play] = aRow;
+        if (!play.settled)
             return false;
-        m_watch.erase(aRow.first);
-        return true;
+        if (play.track.latest.phase == BodyPhase::Standing)
+        {
+            m_watch.erase(id);
+            return true;
+        }
+        return apHost && poll && !m_watch.contains(id) && apHost->DropRest(play.track, Find(scene.reads, id));
     });
     m_pPort->Present(commands);
     m_previous = aNow;

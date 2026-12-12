@@ -95,6 +95,8 @@ TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait f
     const auto save = host.SavePoint();
     REQUIRE(save);
     CHECK(home.native.applied.empty());
+    // Joining loads the host's native save, including this now quiet object.
+    observer.native.Add(bucket, 300);
     JoinObserver();
     Frame(6);
     CHECK(observer.native.applied.at(bucket.subject) == setting);
@@ -140,6 +142,33 @@ TEST_CASE_METHOD(BodyGames, "Host 3D owns the script command through unload, rep
     CHECK(home.native.applied.empty());
     CHECK(away.native.applied.at(bucket.subject) == keyed);
     CHECK(observer.native.applied.at(bucket.subject) == keyed);
+}
+
+TEST_CASE_METHOD(BodyGames, "A confirmed loose rest leaves the snapshot and can be pushed from either side of a join",
+                 "[physics][placed][req:features/physics:R1]")
+{
+    home.native.Move(bucket, 300);
+    home.native.At().placed = true;
+    Frame(6);
+    REQUIRE(home.Track().resting);
+    home.native.At().awake = false;
+    Frame(35);
+    CHECK_FALSE(host.Physics().Current(bucket));
+    const auto save = host.SavePoint();
+    REQUIRE(save);
+    CHECK(save->bodies.empty());
+
+    observer.native.Add(bucket, 300);
+    JoinObserver();
+    Frame(4);
+    CHECK_FALSE(observer.game.Physics().Current(bucket));
+    REQUIRE(away.Track().resting);
+    auto& pusher = GENERATE(false, true) ? away : observer;
+    pusher.native.At().touched = true;
+    pusher.native.Move(bucket, 320);
+    Frame(6);
+    CHECK(home.Track().writer == pusher.player);
+    CHECK(home.Track().latest.parts.front().position.x == 320);
 }
 
 TEST_CASE_METHOD(BodyGames, "A script can place a sliding object, and a replacement model picks up the new rest",
@@ -212,6 +241,25 @@ TEST_CASE_METHOD(BodyGames, "A sleeping corpse gets a periodic pose check and wa
     Frame(4);
     CHECK_FALSE(away.Track(fallen).resting);
     CHECK(away.Track(fallen).latest.parts.front().position.x == 180);
+}
+
+TEST_CASE_METHOD(BodyGames, "An unloaded settled corpse leaves the snapshot and is observed anew on return",
+                 "[physics][corpse-rest][req:features/physics:R1]")
+{
+    Fall(true);
+    Frame(50);
+    REQUIRE(home.Track(fallen).resting);
+    home.native.unloaded.insert(fallen);
+    Frame(35);
+    CHECK_FALSE(host.Physics().Current(fallen));
+    JoinObserver();
+    Frame(4);
+    CHECK_FALSE(observer.game.Physics().Current(fallen));
+    home.native.unloaded.clear();
+    home.native.Move(fallen, 280);
+    Frame(5);
+    CHECK_FALSE(away.Track(fallen).resting);
+    CHECK(away.Track(fallen).latest.parts.front().position.x == 280);
 }
 
 TEST_CASE_METHOD(BodyGames, "A corpse settles as one group and a guest drags it through a second fall",

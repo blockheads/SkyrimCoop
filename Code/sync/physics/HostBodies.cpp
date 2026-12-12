@@ -6,6 +6,7 @@
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
 #include <physics/rules/Observe.h>
+#include <physics/rules/Playback.h>
 
 namespace Coop
 {
@@ -19,7 +20,8 @@ bool HostBodies::Dragging(PlayerId aPlayer) const
 
 bool HostBodies::Tracking(ActorLife aActor) const
 {
-    return m_tracks.contains({aActor.actor, aActor.life});
+    const BodyId id{aActor.actor, aActor.life};
+    return m_tracks.contains(id) || m_placed.contains(id);
 }
 
 bool HostBodies::Available(BodyId aId) const
@@ -49,10 +51,19 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
 {
     const auto id = aTrack.latest.id;
     aTrack.latest.action = m_out.NewAction();
-    if (aTrack.resting && id.life == LifeId{})
-        m_placed[id.subject] = aTrack.latest.action;
+    const bool placed = aTrack.resting && aTrack.latest.phase != BodyPhase::Standing;
+    if (placed)
+    {
+        m_lastRest = aTrack.latest.action;
+        m_placed[id] = m_lastRest;
+    }
     m_world.follow(aTrack, true);
-    m_out.Broadcast(MessageFrom<NotifyBodyTrack>(aTrack));
+    // A rest after the joining save was captured must reach that arrival even if
+    // its pose has been dropped by the time the player enters.
+    if (placed)
+        m_out.Publish(MessageFrom<NotifyBodyTrack>(aTrack));
+    else
+        m_out.Broadcast(MessageFrom<NotifyBodyTrack>(aTrack));
     if (aTrack.resting)
         m_heard.erase(id);
     else
@@ -69,12 +80,13 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
     const auto hand = m_world.hand(aSender);
     BodyFacts facts{m_host, aSender, hand.eligible, hand.occupied || Dragging(aSender),
                     aEdit.change == BodyChange::Spread && Moving(aSender, aEdit)};
+    facts.barrier = LastRest(id);
+    if (const auto* joined = Find(m_joined, aSender))
+        facts.joinedAt = *joined;
     const auto* track = Find(m_tracks, id);
     if (id.life == LifeId{} && PlacedBody(id.subject))
     {
         facts.item = m_world.item(id.subject);
-        if (const auto* last = Find(m_placed, id.subject))
-            facts.barrier = *last;
         if (track && facts.item && facts.item->pose.action > track->latest.action)
             track = nullptr;
         if (track)
@@ -155,8 +167,38 @@ void HostBodies::Close(BodySample aSample)
     Install(SetDown(std::move(aSample), m_host), 0);
 }
 
+ActionId HostBodies::LastRest(BodyId aId) const
+{
+    const auto* last = Find(m_placed, aId);
+    return last ? *last : ActionId{};
+}
+
+bool HostBodies::DropRest(const BodyTrack& aTrack, const BodyRead* apSeen)
+{
+    const auto& sample = aTrack.latest;
+    const auto* current = Find(m_tracks, sample.id);
+    if (!current || !current->resting || current->latest.action != sample.action)
+        return false;
+    // The native save supplies a confirmed loose placement. Keep a corpse's bones
+    // while loaded, then let its next appearance start from the real ragdoll.
+    if (sample.phase == BodyPhase::Loose)
+    {
+        if (!apSeen || apSeen->awake || apSeen->held || !SamePose(apSeen->sample, sample, 1.f, 0.05f))
+            return false;
+    }
+    else if (sample.phase != BodyPhase::Dead || apSeen)
+        return false;
+    m_tracks.erase(sample.id);
+    return true;
+}
+
 void HostBodies::Tick(uint64_t aNow)
 {
+    if (aNow >= m_sweep)
+    {
+        m_sweep = aNow + 1000;
+        std::erase_if(m_tracks, [&](const auto& aRow) { return aRow.second.resting && !Available(aRow.first); });
+    }
     for (auto it = m_heard.begin(); it != m_heard.end();)
     {
         const auto [id, heard] = *it++;
@@ -176,6 +218,7 @@ void HostBodies::Tick(uint64_t aNow)
 
 void HostBodies::Leave(PlayerId aPlayer)
 {
+    m_joined.erase(aPlayer);
     for (auto it = m_heard.begin(); it != m_heard.end();)
     {
         const auto& track = m_tracks.at((it++)->first);
@@ -189,10 +232,12 @@ void HostBodies::Retire(ActorLife aActor)
     const BodyId id{aActor.actor, aActor.life};
     m_tracks.erase(id);
     m_heard.erase(id);
+    m_placed.erase(id);
 }
 
 void HostBodies::WriteSnapshot(PlayerId aPlayer)
 {
+    m_joined[aPlayer] = m_lastRest;
     for (const auto& [id, setting] : m_settings)
         if (m_pPort->ModelOf(id) == setting.model)
             m_out.SendTo(aPlayer, MessageFrom<NotifyBodySetting>(setting.value));

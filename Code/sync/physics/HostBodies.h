@@ -33,6 +33,8 @@ class HostBodies
     [[nodiscard]] bool OnRequest(PlayerId aSender, const RequestMessage& aRequest, uint64_t aNow);
     [[nodiscard]] bool Dragging(PlayerId aPlayer) const;
     [[nodiscard]] bool Tracking(ActorLife aActor) const;
+    [[nodiscard]] ActionId LastRest(BodyId aId) const;
+    [[nodiscard]] bool DropRest(const BodyTrack& aTrack, const BodyRead* apSeen);
     void Tick(uint64_t aNow);
     void Retire(ActorLife aActor);
     void Leave(PlayerId aPlayer);
@@ -54,7 +56,10 @@ class HostBodies
     BodyWorld m_world;
     std::map<BodyId, BodyTrack> m_tracks;
     std::map<BodyId, uint64_t> m_heard;
-    std::map<SubjectId, ActionId> m_placed;
+    uint64_t m_sweep{};
+    ActionId m_lastRest{};
+    std::map<PlayerId, ActionId> m_joined;
+    std::map<BodyId, ActionId> m_placed;
     std::map<SubjectId, ModelSetting> m_settings;
 };
 } // namespace Coop

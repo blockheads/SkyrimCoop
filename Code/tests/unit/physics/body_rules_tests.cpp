@@ -25,6 +25,27 @@ TEST_CASE("A guest applies only the script motion types accepted by 56232", "[ph
     CHECK_FALSE(ValidSetting({SubjectId{0xFF000001}, 4, true}));
 }
 
+TEST_CASE("Trimming the pose keeps the ordering of a push across a rest and a new join", "[physics][placed]")
+{
+    BodyFacts facts{host, guest, true, false, false, {}, false, 1};
+    facts.barrier = plate.action;
+    BodyEdit edit{BodyChange::Touch, hand, plate};
+    CHECK(DecideBody(facts, nullptr, edit));
+    edit.sample.action = {};
+    CHECK_FALSE(DecideBody(facts, nullptr, edit));
+    facts.joinedAt = plate.action;
+    CHECK(DecideBody(facts, nullptr, edit));
+    edit.sample.action = ActionId{2};
+    CHECK_FALSE(DecideBody(facts, nullptr, edit));
+    LooseItem item{plate.id.subject, {}, true};
+    item.pose.action = ActionId{9};
+    facts.item = &item;
+    edit.sample.action = plate.action;
+    CHECK_FALSE(DecideBody(facts, nullptr, edit));
+    edit.sample.action = item.pose.action;
+    CHECK(DecideBody(facts, nullptr, edit));
+}
+
 TEST_CASE("Only the moving writer can spread, close or sample a whole group", "[physics][mover]")
 {
     BodyFacts facts{host, guest, true, false, true, {}, false, 1};
