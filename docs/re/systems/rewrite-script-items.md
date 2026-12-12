@@ -25,7 +25,7 @@ A collection recognized by the quest filter instead clears that mark. A fetch sc
 such filter looks like a sale. A copy's
 outfit is never the source of that player's personal bag. The holder path covers placed containers and
 registered NPCs. Unsupported specific references, lists and game-local forms at a guest endpoint
-cannot be converted to plain stacks. Bound and equipped lists remain with their existing owners.
+cannot be converted to plain stacks. Ordinary payments and transfers skip bound and equipped lists.
 
 An untouched placed chest is initialized with 16040 before counting. The VM has already
 resolved the placed reference when its job ran. PrepareDeposit looks up the form and resolves
@@ -48,3 +48,43 @@ as well as writes. A name identifies a call worth checking, not proof of a lost 
 For live verification use the Red Eagle sword box in RebelsCairn01 with only the guest carrying
 `0x9fd50`. Check the guest's bag and the host's recorded amount through the handoff and return.
 The historical `sword-box-asks-client` scenario's count on the outfit copy is obsolete.
+
+## Story items and outfits
+
+On Steam 1.7.104 the existing [EquipItem read](inventory-changes.md#a-scripts-equipitem-2026-11-23-ida-17104-read)
+identifies 54661. It adds missing clothing directly through 16053. Dispatch reads the caller and the
+item before player substitution. A quest, its alias, a dialogue info or a scene can give an item.
+The caller check follows `GuestScripts::IsStoryScript` at `dc4d621a2`. A body effect, an equipment
+script or an ordinary reference calling AddItem cannot grant the item to the party.
+
+For an ordinary removable story outfit, the host intercepts the synchronous call and queues a single
+Dress order instead. The host records a missing-item credit per player and tells present owners to put
+it on. The serial adapter waits out readers and resolves the current personal stack through
+`EquipStack` (38894, no wear lock). The next bag and actor observations supply the actual result.
+No VM worker edits an inventory. A following script read can still see the old outfit until the order
+settles. The saved gift carries a dress flag so an outstanding award stays ordered after a sheet change.
+An arrival catching up in its bag gets missing clothing without replaying old outfit changes.
+Forced equips, setup calls and non-armour forms stay with Skyrim.
+
+## One quest list
+
+The host ledger holds the exact inventory of each player. Outfit actors carry their visible equipment.
+A bag review at menu close can see changes to the existing alias with no container event. Report
+losses before gains, including a return to a previously emptied key. This keeps the limit of one
+copy per binding intact on both equip and unequip. A guest can propose an improvement to a matching
+list. The host rechecks its real list and publishes only the observed result, including to arrivals
+that already have an older save image. Each game preserves its own wear state. A created enchantment
+travels by effects, charge and chosen name. An existing quest display name keeps Skyrim's precedence.
+
+A host script taking the guest's sole unworn bound item first consumes the host's real list.
+A guest losing a mirror cannot delete the original. Before propagating a removal, the adapter checks
+the actual alias lists again because an unsupported list can be missing from the portable bag read.
+A new plain stack in the same read could mean a binding was released. An unchanged plain twin is safe.
+An ambiguous, worn or locked removal is left alone. The [removal evidence](inventory-changes.md)
+covers the danger of freeing a worn list during an unequip. Merchant sales and buyback need a separate
+real transfer to and from the merchant or vendor chest. Recreating the base loses the quest binding.
+
+Live checks still needed include `quest-dresses-every-player` on both targets, a guest temper followed
+by a named host enchant, a guest-directed `RemoveItem` with a plain twin on the host, and a bag menu
+kept open during each edit. Check the actual list and quest stage, the displayed hands and the host
+ledger separately. Verify save and rejoin after the menu closes.

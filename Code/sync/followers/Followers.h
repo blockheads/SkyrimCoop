@@ -89,7 +89,7 @@ class HostFollowers
     FollowerPort* m_port;
     std::map<uint32_t, Member> m_members;
     std::map<uint32_t, Pursuit> m_story;
-    uint64_t m_checkStory{};
+    uint64_t m_checkStory{}; // While a story Follow exists, recheck its handle and package every two seconds.
     std::map<CharacterId, CompanionRef> m_horses;
     std::vector<std::pair<ActorLife, ActorLife>> m_rides;
     std::map<SubjectId, ActorLife> m_ridden;

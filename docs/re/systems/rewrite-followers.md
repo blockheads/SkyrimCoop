@@ -108,7 +108,9 @@ the cached handle and process writes at 0x14046ED0B and 0x14046ED2F. Forcing an 
 NPC wait risks advancing a quest.
 
 The host watches only an observed Follow whose specific reference or alias resolved to PlayerRef. A
-non-teammate keeps its exact reference and package for that pursuit only. The first resolution can still
+non-teammate keeps its exact reference and package for that pursuit only. Roster and procedure changes
+wake the check immediately. Every two seconds while a pursuit exists, a check also catches silent
+handle replacements or package exits. The first resolution can still
 see the host until the frame publishes the nearest player and requests reevaluation. With nobody alive
 the host withdraws the substitution and leaves the native procedure alone until a new player is available.
 Test that interval live, including Skyrim retaining its old cached handle. Check a mid-procedure save
