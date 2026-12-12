@@ -52,11 +52,12 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
     }
 
     // The native copy owns its skills and perks. Only rebuild the routing view for a changed
-    // roster, bag, or live target.
+    // roster, bag, personal counter or live target.
     const auto same = [&](const ScriptProfile& profile, const ScriptMember& member) {
         return profile.player == member.player && profile.body == member.body && profile.alive == member.alive &&
-               profile.travelling == member.travelling && Binding(aView, profile) == member.copy &&
-               (!member.copy || !m_port || member.handle);
+               profile.travelling == member.travelling &&
+               (profile.counters ? *profile.counters == member.counters : member.counters.empty()) &&
+               Binding(aView, profile) == member.copy && (!member.copy || !m_port || member.handle);
     };
     if (old->balances && old->balances->version == aVersion && std::ranges::equal(aProfiles, old->party, same) &&
         SameTargets(*old, aSources))
@@ -88,6 +89,8 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
         ScriptMember member{profile.player, profile.body, Binding(aView, profile)};
         member.alive = profile.alive;
         member.travelling = profile.travelling;
+        if (profile.counters)
+            member.counters = *profile.counters;
         if (member.copy)
         {
             const auto previous = std::ranges::find(old->party, member.player, &ScriptMember::player);
@@ -96,7 +99,7 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
             if (!member.handle && m_port)
                 member.handle = m_port->Handle(*member.copy);
         }
-        next.party.push_back(member);
+        next.party.push_back(std::move(member));
     }
     // Source zero is the local character. NPCs are resolved by their live form on this game only.
     for (const auto& source : aSources)

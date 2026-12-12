@@ -16,6 +16,7 @@ struct ScriptProfile
     const Bag& bag;
     bool alive{true};
     bool travelling{};
+    const std::map<uint32_t, float>* counters{};
 };
 
 class Scripts

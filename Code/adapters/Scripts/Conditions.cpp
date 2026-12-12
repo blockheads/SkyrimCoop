@@ -9,6 +9,7 @@
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <TES.h>
+#include <TimeManager.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
@@ -123,10 +124,12 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
 {
     const auto* line = ActiveLine();
     const auto* script = ActiveScript();
-    if (s_checking || !apItem || DirectTest::Shared(apItem->function))
+    if (s_checking || !apItem || (DirectTest::Shared(apItem->function) && !apItem->flags.global))
         return apReal(apItem, aParams);
     const auto question = SpatialQuestion::Condition(apItem->function);
-    if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None)
+    const bool counter = apItem->function == 74 || apItem->flags.global;
+    if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None &&
+        !(counter && aParams.packageDataList))
         return apReal(apItem, aParams);
     const auto calls = Active();
     if (!calls)
@@ -140,6 +143,46 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
     const auto cause = line ? ScriptCause{view->world, line->line, line->stage}
                             : event.value_or(script ? *script : ScriptCause{view->world});
     const ScopedSet checking(s_checking, true);
+    std::optional<TESConditionItem> compared;
+    if (counter)
+    {
+        // A package can already be running on a registered guest without a VM or topic on the stack.
+        ActorLife package{};
+        if (!line && !script && !event && aParams.packageDataList)
+        {
+            auto* ref = Subject(*apItem, aParams);
+            if (ref && ref->formType == Actor::Type)
+                if (const auto key = m_actors.Key(static_cast<Actor*>(ref)); key && key->world == view->world)
+                    package = key->body;
+        }
+        const auto value = [&](const TESGlobal* global) -> std::optional<float> {
+            if (!global || global->formType != FormType::Global || global->IsConstant() || global->IsDeleted() ||
+                global->IsTemporary() || TimeData::IsCalendarGlobal(global->formID))
+                return {};
+            return DirectTest::Counter(*view, cause, global->formID, package);
+        };
+        // A private global may be the comparison operand of any test. Give 29924 a local constant.
+        if (apItem->flags.global)
+            if (const auto rhs = value(apItem->comparison.global))
+            {
+                compared = *apItem;
+                compared->flags.global = false;
+                compared->comparison.value = *rhs;
+                apItem = &*compared;
+            }
+        if (DirectTest::Shared(apItem->function))
+            return apReal(apItem, aParams);
+        if (apItem->function == 74 && !apItem->flags.usesAliases && !apItem->flags.usePackData)
+        {
+            if (const auto lhs = value(static_cast<const TESGlobal*>(apItem->params[0])))
+            {
+                const auto& rhs = apItem->comparison;
+                return DirectTest::Passes(*lhs, apItem->flags.opCode,
+                                          apItem->flags.global ? (rhs.global ? rhs.global->f : 0.f) : rhs.value);
+            }
+            return apReal(apItem, aParams);
+        }
+    }
     if (question.test != SpatialTest::None)
     {
         if (SpatialQuestion::Solo(*view))

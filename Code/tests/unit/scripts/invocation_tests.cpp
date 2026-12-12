@@ -456,3 +456,21 @@ TEST_CASE("The contact argument owns a world trigger even during a nested move",
     REQUIRE(own);
     CHECK(own->personal);
 }
+
+TEST_CASE("CTDA 74 reads the judged guest's own counters and leaves shared story flags to Skyrim",
+          "[scripts][conditions][globals][req:party/who-the-player-is:R2]")
+{
+    auto view = Party();
+    constexpr uint32_t playerIsVampire = 0xed06d, levitating = 0x2015fc8, story = 0x200587a;
+    view.party.back().counters = {{playerIsVampire, 1.f}, {levitating, 0.f}};
+    const ScriptCause line{world, {{}, npc, guest, second}};
+    CHECK(DirectTest::Counter(view, line, playerIsVampire) == 1.f);
+    CHECK(DirectTest::Counter(view, line, levitating) == 0.f);
+    CHECK_FALSE(DirectTest::Counter(view, line, story));
+    CHECK_FALSE(DirectTest::Counter(view, {world}, levitating));
+    CHECK(DirectTest::Counter(view, {world}, levitating, second) == 0.f);
+    CHECK_FALSE(DirectTest::Counter(view, {world, {{}, npc, host, first}}, levitating, second));
+    CHECK_FALSE(DirectTest::Counter(view, {WorldId{92}}, levitating, second));
+    view.party.back().body.life = LifeId{4};
+    CHECK_FALSE(DirectTest::Counter(view, line, playerIsVampire));
+}

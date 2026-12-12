@@ -49,6 +49,25 @@ Judgement DirectTest::Judge(const ScriptView& aView, const ScriptCause& aCause) 
     return result;
 }
 
+std::optional<float> DirectTest::Counter(const ScriptView& aView, const ScriptCause& aCause, uint32_t aForm,
+                                         ActorLife aPackage)
+{
+    if (aView.local != aView.host || aCause.world != aView.world || aCause.departed || !aForm)
+        return {};
+    const bool named = aCause.line.player != PlayerId{};
+    const auto body = named ? aCause.line.character : aPackage;
+    if (body == ActorLife{})
+        return {};
+    for (const auto& member : aView.party)
+    {
+        if (member.player == aView.local || member.body != body || (named && member.player != aCause.line.player))
+            continue;
+        if (const auto it = member.counters.find(aForm); it != member.counters.end())
+            return it->second;
+    }
+    return {};
+}
+
 bool DirectTest::CanPay(const ScriptView& aView, uint32_t aBounty)
 {
     return aView.balances && aView.balances->gold >= aBounty;
