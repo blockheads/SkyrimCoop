@@ -22,9 +22,9 @@ class HostMap
     PlayerId m_host;
     struct Pending
     {
-        PlayerId sender;
+        PlayerId sender{};
         MapChange change;
-        bool admitted;
+        bool admitted{};
     };
     std::vector<Pending> m_pending;
     std::optional<MapChange> m_pin;

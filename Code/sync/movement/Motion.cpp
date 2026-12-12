@@ -148,7 +148,7 @@ void Motion::SendSamples(GameLoop)
             current = sample;
     }
     for (const auto& [id, sample] : latest)
-        m_session.SendPose(MessageFrom<RequestActorSample>(sample));
+        m_session.SendPose(MessageFrom<RequestActorSample>({sample, {}}));
 }
 
 void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)

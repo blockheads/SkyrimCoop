@@ -124,7 +124,7 @@ void Copies::Discover(const Looks& aLooks)
     auto census = ComparePopulation(m_view, m_residents, *seen);
     for (const auto& body : census.retired)
         RetireNpc(body);
-    for (auto& report : census.changed)
+    for (const auto& report : census.changed)
         Report(report);
     m_residents = std::move(census.present);
     m_sources.resize(1);

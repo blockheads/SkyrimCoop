@@ -130,7 +130,9 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
             auto after = m_pPort->Change(holder, edit);
             if (!after && m_returns.empty())
                 return {true};
-            const auto crossed = after ? ObservedMove(edit, before, *after) : 0;
+            if (!after)
+                break;
+            const auto crossed = ObservedMove(edit, before, *after);
             if (!crossed)
                 break;
             edit.before -= crossed;

@@ -115,7 +115,7 @@ TEST_CASE("One camera cannot answer for someone else, a retired target or an ear
     CHECK(sight.Read(view, wall, false) == false);
     CHECK(sight.Read(view, wall, true) == true);
     view.targets[copy + 1] = second;
-    SightQuestion npc{SightQuestion::Target(view, copy + 1)};
+    const SightQuestion npc{SightQuestion::Target(view, copy + 1)};
     REQUIRE(npc.target.body == second);
     view.targets.clear();
     CHECK_FALSE(npc.Current(view));
@@ -169,7 +169,7 @@ TEST_CASE("Live, replaced and loaded timers distinguish an ongoing watcher from 
     CHECK(ScriptQuestion::Ask(view, *replaced, los, 0x14, 0x1234).test == SpatialTest::None);
     CHECK(ScriptQuestion::Registration(view, 0xffff00000014) == first);
     CHECK(ScriptQuestion::Registration(view, trigger) == ActorLife{});
-    ScriptCallbacks loaded(view);
+    const ScriptCallbacks loaded(view);
     const auto resumed = loaded.Native(1, trigger);
     CHECK(near(resumed.cause) == SpatialTest::Distance);
     auto away = view;

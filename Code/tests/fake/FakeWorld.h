@@ -40,6 +40,7 @@ struct FakeWorld final : WorldPort
     {
         ++scans;
         std::vector<GlobalReading> all;
+        all.reserve(globals.size());
         for (const auto& [_, row] : globals)
             all.push_back(row);
         return all;

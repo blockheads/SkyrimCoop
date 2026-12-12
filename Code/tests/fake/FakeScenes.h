@@ -16,7 +16,7 @@ struct FakeScenes final : ScenePort
     bool refuse{};
     unsigned attempts{};
 
-    ScreenView Read() const override
+    [[nodiscard]] ScreenView Read() const override
     {
         return view;
     }

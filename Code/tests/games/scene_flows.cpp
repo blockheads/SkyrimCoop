@@ -72,7 +72,7 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
     CHECK(away.played.front() == notice);
     CHECK(away.played.back().text == "You lack a sword");
 
-    auto calls = host.ScriptInput();
+    const auto calls = host.ScriptInput();
     const auto stage = ScriptInvocation{calls->View(), lever.cause}.Plan({{"Quest", "SetStage"}});
     calls->Registered(55, {UpdateEvent::RealTime, Registration::Once}, stage.cause);
     const auto tick = calls->Event({55, "OnUpdate"}, {});
@@ -275,7 +275,7 @@ TEST_CASE_METHOD(SceneGames, "The carriage line fades both screens while a lever
     const ScreenEffect clear{.op = ScreenOp::Fade, .release = true, .duration = 1.f};
     auto ride = lever.cause;
     ride.line.info = 0x2211;
-    auto calls = host.ScriptInput();
+    const auto calls = host.ScriptInput();
     calls->Query(1, ride, ride.line.info, {});
     calls->Start(1, 42);
     const auto trip = calls->Native(42, ride.line.info);
@@ -409,7 +409,7 @@ TEST_CASE_METHOD(TransportGames, "A host leaving an unanswered box still publish
 {
     Host();
     Step();
-    auto calls = host.Playing()->ScreenInput();
+    const auto calls = host.Playing()->ScreenInput();
     REQUIRE(calls->Ask(quest, waiting, box));
     Until([&] { return !local.screen.shown.empty(); });
     const auto published = local.native.publications;

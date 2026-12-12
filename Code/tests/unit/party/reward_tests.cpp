@@ -1,4 +1,5 @@
 #include <array>
+#include <bit>
 #include <catch2/catch.hpp>
 #include <join/rules/Arrival.h>
 #include <limits>
@@ -54,7 +55,7 @@ TEST_CASE("A saved reward is exactly one well-formed story operation", "[rewards
     CHECK_FALSE(ValidAward({Award::TeachWord}));
     CHECK_FALSE(ValidAward({.kind = Award::ModActorValue, .amount = -1, .name = "dragonSOULS"}));
     CHECK_FALSE(ValidAward({.kind = Award::ForceActorValue, .amount = 12, .name = "DragonSouls"}));
-    CHECK_FALSE(ValidAward({static_cast<Award>(255), 33}));
+    CHECK_FALSE(ValidAward({std::bit_cast<Award>(uint8_t{255}), 33}));
     CHECK_FALSE(ValidAward(
         {.kind = Award::AdvanceSkill, .amount = std::numeric_limits<float>::infinity(), .name = "Restoration"}));
     CHECK_FALSE(ValidAward({.kind = Award::IncrementSkillBy, .count = -1, .name = "Alteration"}));
@@ -70,7 +71,7 @@ TEST_CASE("The native name and actual caller separate quest grants from personal
     constexpr uint32_t copy = 0xff123456;
     ScriptView view{world, host, host, {{host, local}, {guest, remote, ActorKey{world, remote, copy}}}};
     ScriptCallbacks vm(view);
-    ScriptCause picked{world, {{}, {}, guest, remote}};
+    const ScriptCause picked{world, {{}, {}, guest, remote}};
     ScriptInvocation script{vm.View(), picked};
     const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
     const RewardSource persuade{.self = 0x14, .script = "favorDialogueSCRIPT", .function = "Persuade"};

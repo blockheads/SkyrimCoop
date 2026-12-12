@@ -26,6 +26,7 @@ struct FakeQuests final : QuestPort
     std::vector<uint32_t> Quests() override
     {
         std::vector<uint32_t> result;
+        result.reserve(records.size());
         for (const auto& [id, record] : records)
             result.push_back(id);
         return result;

@@ -119,6 +119,7 @@ std::vector<SightResult> SightCallbacks::Close()
     std::vector<SightResult> results;
     std::lock_guard lock(m_lock);
     m_closed = true;
+    results.reserve(m_stacks.size());
     for (const auto& stack : m_stacks)
         results.push_back({stack.id, false});
     m_stacks.clear();

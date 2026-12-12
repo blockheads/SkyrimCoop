@@ -240,7 +240,7 @@ std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const Screen
     if (!Lasting(aCall.op))
         return aCall;
     const auto old = Current(aBefore, aCall);
-    const auto next = Current(aAfter, aCall);
+    auto next = Current(aAfter, aCall);
     if (next == old)
         return {};
     if (aCall.op == ScreenOp::Controls)

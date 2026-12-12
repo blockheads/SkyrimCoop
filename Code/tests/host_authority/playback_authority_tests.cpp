@@ -15,7 +15,7 @@ TEST_CASE_METHOD(ActorGames, "A guessed action, another game's graph and a depar
     ++point.tick;
     point.place.x = 200;
     Session sender(world, ben, ana);
-    sender.SendPose(MessageFrom<RequestActorSample>(point));
+    sender.SendPose(MessageFrom<RequestActorSample>({point, {}}));
     sender.Send(MessageFrom<RequestHandoff>({guard, point.action, second}));
     sender.Send(MessageFrom<RequestGraphPoint>({{{guard, 1}, 1, 1}, 52, 1, "Forged"}));
     for (const auto& packet : sender.Outgoing())
@@ -27,9 +27,9 @@ TEST_CASE_METHOD(ActorGames, "A guessed action, another game's graph and a depar
     REQUIRE(host.Movement().Current(guard.actor));
     const auto active = *host.Movement().Current(guard.actor);
     CHECK(active.writer == ben);
-    sender.SendPose(MessageFrom<RequestActorSample>(point));
+    sender.SendPose(MessageFrom<RequestActorSample>({point, {}}));
     point.action = active.latest.action;
-    sender.SendPose(MessageFrom<RequestActorSample>(point));
+    sender.SendPose(MessageFrom<RequestActorSample>({point, {}}));
     for (const auto& packet : sender.Outgoing())
         host.Bind(ben).Receive(packet.bytes);
     host.SetPlayer(ben, {second, false});

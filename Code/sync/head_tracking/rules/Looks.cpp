@@ -37,11 +37,12 @@ Gaze SelectLook(const HeadObservation& aSeen, const Gaze& aProjected)
         return {};
     for (size_t i = aSeen.slots.size(); i-- > 1;)
     {
-        if (!aSeen.slots[i])
+        const auto& slot = aSeen.slots[i];
+        if (!slot)
             continue;
         if (i == 2 && aSeen.choseDefault && aSeen.slots[0])
             break;
-        auto gaze = *aSeen.slots[i];
+        auto gaze = *slot;
         gaze.slot = static_cast<uint8_t>(i);
         return gaze;
     }

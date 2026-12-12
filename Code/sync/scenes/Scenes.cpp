@@ -24,21 +24,17 @@ void Scenes::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (m_closed)
         return;
-    if (const auto* change = MessageAs<NotifyScreenChange>(aNotice))
+    if (const auto* change = MessageAs<NotifyScreenChange>(aNotice);
+        change && change->id > m_lastEffect && ValidScreenEffect(change->effect))
     {
-        if (change->id > m_lastEffect && ValidScreenEffect(change->effect))
-        {
-            m_lastEffect = change->id;
-            m_effects.push_back(*change);
-        }
+        m_lastEffect = change->id;
+        m_effects.push_back(*change);
     }
-    if (const auto* ask = MessageAs<NotifyScreenQuestion>(aNotice))
+    if (const auto* ask = MessageAs<NotifyScreenQuestion>(aNotice);
+        ask && ask->id > m_lastQuestion && ValidBox(ask->box))
     {
-        if (ask->id > m_lastQuestion && ValidBox(ask->box))
-        {
-            m_lastQuestion = ask->id;
-            m_boxes.push_back({*ask});
-        }
+        m_lastQuestion = ask->id;
+        m_boxes.push_back({*ask});
     }
     if (const auto* answer = MessageAs<NotifyScreenAnswer>(aNotice))
         for (auto& box : m_boxes)
@@ -135,7 +131,7 @@ void Scenes::Shutdown(GameLoop, HostScenes* apHost, bool aReplaced)
 {
     if (std::exchange(m_closed, true))
         return;
-    auto calls = m_input->Drain(true);
+    const auto calls = m_input->Drain(true);
     auto boxes = std::exchange(m_boxes, {});
     m_effects.clear();
     m_screen->Detach(aReplaced ? nullptr : m_port);

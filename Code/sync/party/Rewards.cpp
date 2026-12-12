@@ -47,7 +47,10 @@ void HostRewards::Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, Ch
     HostOutput out(aSession);
     for (auto i = aIndex; i < delivery.offered; ++i)
     {
-        const Payloads::RewardDelivery next{aCharacter, i + 1, *aHistory[i].change, i < delivery.history};
+        const auto& change = aHistory[i].change;
+        if (!change)
+            break;
+        const Payloads::RewardDelivery next{aCharacter, i + 1, *change, i < delivery.history};
         out.SendTo(aPlayer, MessageFrom<NotifyStoryReward>(next));
     }
 }

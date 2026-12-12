@@ -193,7 +193,7 @@ TEST_CASE("Only an unrelated ordinary chest press can pass a missing placed refe
     CHECK(RetryHolder(HolderBlock::Missing, 1999));
     CHECK_FALSE(RetryHolder(HolderBlock::Missing, 2000));
     CHECK_FALSE(RetryHolder(HolderBlock::Replaced, 0));
-    ScriptAction move{.operation = ScriptOp::Store, .player = guest, .target = {SubjectId{0x1a001}}};
+    const ScriptAction move{.operation = ScriptOp::Store, .player = guest, .target = {SubjectId{0x1a001}}};
     HolderRequest other{.holder = {SubjectId{0x1a003}}};
     CHECK(IndependentChest(move, host, other));
     CHECK_FALSE(IndependentChest(move, guest, other));

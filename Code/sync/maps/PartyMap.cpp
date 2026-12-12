@@ -41,7 +41,7 @@ void PartyMap::BetweenFrames(GameLoop aLoop, ActorLife aLocal, const PartyProfil
     // Read the completed native edit before applying any incoming change to that same marker.
     for (const auto id : m_read)
         if (const auto place = m_port->ReadMarker(id); place && ReportDiscovery(m_host == m_session.Local(), *place))
-            m_session.Send(MessageFrom<RequestMapChange>({aLocal, {*place, {}}}));
+            m_session.Send(MessageFrom<RequestMapChange>({aLocal, {place, {}}}));
     m_read.clear();
     if (m_pick)
     {

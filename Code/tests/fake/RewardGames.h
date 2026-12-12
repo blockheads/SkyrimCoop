@@ -31,7 +31,7 @@ struct FakeRewards final : RewardPort
     bool readable{true}, ready{true}, deferred{}, available{true}, keepSpell{};
     int attempts{}, reads{};
     std::vector<RewardProblem> warnings;
-    bool Available() const override
+    [[nodiscard]] bool Available() const override
     {
         return available;
     }

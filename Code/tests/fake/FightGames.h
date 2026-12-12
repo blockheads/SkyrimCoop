@@ -43,7 +43,7 @@ struct FightGames
     Game& host = home.game;
     std::vector<Fighter*> guests{&guest};
     uint64_t now{1000};
-    FightGames(bool aMovement = false) : guest(ben, second, aMovement)
+    explicit FightGames(bool aMovement = false) : guest(ben, second, aMovement)
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));

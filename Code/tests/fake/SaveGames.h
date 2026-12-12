@@ -19,7 +19,7 @@ struct SaveGames
     Game host, guest;
     Character brought{guestId, second, {{StackKey{boots}, 2}, {goldStack, 41}}, StoryId{77}, 999};
     uint64_t now{1200};
-    SaveGames(MapPort* apHomeMap = nullptr, MapPort* apAwayMap = nullptr)
+    explicit SaveGames(MapPort* apHomeMap = nullptr, MapPort* apAwayMap = nullptr)
         : host{world, ana, ana, first,
                {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer,
                 .followers = &followers, .maps = apHomeMap}},

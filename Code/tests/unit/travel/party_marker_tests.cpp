@@ -41,9 +41,9 @@ TEST_CASE("A missing body keeps its last marker only for this life",
           "[party-markers][req:features/tools:R5]")
 {
     const ActorLife dead{SubjectId{44}, LifeId{2}};
-    PartyMarker last{dead, "Ria", {0, {SubjectId{1}, 70}}, false, {}};
+    const PartyMarker last{dead, "Ria", {0, {SubjectId{1}, 70}}, false, {}};
     const Location seen{SubjectId{1}, 80};
-    MotionState motion{{dead, {}, 42, {SubjectId{1}, 60}}};
+    const MotionState motion{{dead, {}, 42, {SubjectId{1}, 60}}};
     CHECK(MarkerLocation(dead, false, seen, &motion, &last) == seen);
     CHECK(MarkerLocation(dead, false, {}, &motion, &last) == last.at.place);
     CHECK(MarkerLocation(dead, false, {}, &motion, nullptr) == motion.latest.place);

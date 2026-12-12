@@ -28,7 +28,7 @@ void HostScenes::Show(ScreenCall aCall, std::span<const PlayerId> aPlayers)
     const auto id = m_output.NewAction();
     if (aCall.box)
     {
-        ScreenQuestion question{id, BoxChooser(cause, m_host), std::move(*aCall.box)};
+        const ScreenQuestion question{id, BoxChooser(cause, m_host), std::move(*aCall.box)};
         m_questions.emplace(id, Pending{question, player, aCall.stack});
         Send(player, MessageFrom<NotifyScreenQuestion>(question));
         return;

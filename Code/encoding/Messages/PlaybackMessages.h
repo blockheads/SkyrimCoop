@@ -9,10 +9,6 @@ using Coop::ActorSample;
 // The host alone needs the player's light. Other games still receive a plain ActorSample.
 struct MovementSample : ActorSample
 {
-    MovementSample() = default;
-    MovementSample(const ActorSample& aSample, std::optional<int32_t> aLight = {}) : ActorSample(aSample), light(aLight)
-    {
-    }
     std::optional<int32_t> light;
     template <class T> void Fields(T& a) noexcept
     {
