@@ -284,12 +284,14 @@ TEST_CASE_METHOD(Village, "An enchanted NPC spends and regains fortified magicka
     Copy().key.model = 0;
     guest.actors.changes.push_back({before, Copy().key});
     magicka.current = 205;
+    Resident().actor->state.health = {300, 0, 250};
     Frames();
     CHECK(Copy().state.magicka.current == 140);
     const auto absent = Copy().key;
     guest.actors.Rebuild(kActor);
     guest.actors.changes.push_back({absent, Copy().key});
     Frames(12);
+    CHECK(Copy().state.health == ActorPool{300, 0, 250});
     CHECK(Copy().state.magicka == magicka);
     magicka.temporary = 60;
     Frames();
@@ -305,6 +307,74 @@ TEST_CASE_METHOD(Village, "An enchanted NPC spends and regains fortified magicka
     guest.actors.player = Dressed(second);
     guest.actors.player->state.magicka = {175, 30, 205};
     Frames();
+    REQUIRE(home.actors.actors.at(second.actor).state.magicka == guest.actors.player->state.magicka);
     JoinThird();
     CHECK(other.actors.actors.at(second.actor).state.magicka == guest.actors.player->state.magicka);
+}
+
+TEST_CASE_METHOD(Village, "Only the confirmed life dies whether its graph arrives first, last or never",
+                 "[death][req:general/once:R2][req:general/once:R3]")
+{
+    const int order = GENERATE(-1, 0, 1);
+    const ActorKey key{world, Copy().key.body, kForm, 1, 1, 1};
+    home.playback.local[kActor] = key;
+    auto graph = Loop();
+    graph.next.stream.body = key.body;
+    graph.state = "Dying";
+    if (order < 0)
+    {
+        home.playback.Emit(key, graph);
+        Frames();
+        REQUIRE(guest.playback.graphs.at(kActor).state == graph.state);
+        CHECK_FALSE(Copy().state.dead);
+    }
+    Die();
+    REQUIRE(Copy().state.dead);
+    if (order > 0)
+        home.playback.Emit(key, graph);
+    Frames();
+    CHECK(Copy().state.dead);
+    CHECK(guest.life.deaths == 1);
+    CHECK(guest.life.quiet == 0);
+}
+
+TEST_CASE_METHOD(FightGames, "The following guest retries a refused death on the host player's current copy",
+                 "[death][req:features/death:R1]")
+{
+    home.actors.player = Dressed(first);
+    guest.life.refuseKill = true;
+    home.life.Die();
+    Frames();
+    CHECK_FALSE(guest.actors.actors.at(first.actor).state.dead);
+    guest.life.refuseKill = false;
+    Frames();
+    CHECK(guest.actors.actors.at(first.actor).state.dead);
+    CHECK(guest.life.deaths == 1);
+    CHECK(guest.life.quiet == 0);
+}
+
+TEST_CASE_METHOD(Village, "A temporary NPC returning to the party dies on the replacement copy alone",
+                 "[death][death-after-travel][req:general/once:R3]")
+{
+    constexpr uint32_t kTemporary = 0xff001139;
+    constexpr auto kCreated = NpcSubject(kTemporary);
+    Resident().form = kTemporary;
+    Frames(16);
+    const auto old = guest.actors.actors.at(kCreated).key;
+    home.actors.population->clear();
+    Frames();
+    REQUIRE_FALSE(guest.actors.actors.contains(kCreated));
+    REQUIRE_FALSE(guest.actors.spawned.contains(old.form));
+    guest.actors.spawned[old.form] = 987; // a different temporary reference took this form
+    home.actors.population->push_back({kTemporary, 75, Dressed({})});
+    Frames(16);
+    const auto after = guest.actors.actors.at(kCreated).key;
+    REQUIRE(after.form != old.form);
+    REQUIRE(after.body != old.body);
+    guest.actors.changes.push_back({old, {}});
+    Die();
+    CHECK(guest.actors.actors.at(kCreated).key == after);
+    CHECK(guest.actors.actors.at(kCreated).state.dead);
+    CHECK(guest.actors.spawned.at(old.form) == 987);
+    CHECK(guest.life.deaths == 1);
 }
