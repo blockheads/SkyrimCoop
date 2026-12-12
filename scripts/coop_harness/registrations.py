@@ -2,6 +2,7 @@
 from .scenarios import arrest_repro, combat, crime, dialogue_regression, dialogue_repro, dialogue_stress, followers, menus, rewards, v1
 from .scenarios import (
     ai,
+    carry,
     dialogue,
     input,
     interface,
@@ -80,6 +81,7 @@ JOURNEY_FLOWS = frozenset({
 
 
 def register_flows(registry):
+    registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
     registry.add("placed-pickup", ["inventory", "objects"], pickup.run, fixture="loaded")  # hand-written: the local harness exposes activation and native item counts
     from .scenarios import party_aggro
     registry.add("party-aggro-host-first", ["aggro", "combat"], party_aggro.late_damage, doc="After the host attacks first, the enemy can switch to the guest dealing more damage.")

@@ -413,9 +413,9 @@ class Runner:
         names = ctx.scenario_names(args.names, args.tag)
         loaded = any(ctx.registry[name].fixture == "loaded" for name in names)
         if loaded and (len(names) != 1 or args.repeat != 1 or getattr(args, "until_fail", 0)):
-            raise ctx.failure("A placed item can only be taken once. Run placed-pickup alone on a fresh reference.")
+            raise ctx.failure("Run one loaded-world scenario on a fresh reference.")
         pickup = {key: value for key, value in vars(args).items() if key in ("ref", "quantity", "taker")}
-        if not loaded and pickup:
+        if pickup and names != ["placed-pickup"]:
             raise ctx.failure("--object, --quantity and --taker require scenario placed-pickup")
         if getattr(args, "dry_run", False):
             print("Would run scenario" + (f" --tag {args.tag}" if args.tag else ":"))

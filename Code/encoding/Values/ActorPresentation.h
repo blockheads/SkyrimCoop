@@ -1,12 +1,30 @@
 #pragma once
 #include <Values/Identity.h>
+#include <Values/Tints.h>
 #include <Wire/Archive.h>
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace Coop
 {
+// A player's editable face, without engine pointers or serialized save records.
+struct Face
+{
+    std::vector<uint32_t> parts;
+    std::array<float, 19> sliders{};
+    std::array<uint32_t, 4> presets{};
+    std::array<uint8_t, 3> skin{};
+    uint32_t hairColor{};
+    uint32_t texture{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(Wire::List(parts, 64), sliders, presets, skin, hairColor, texture);
+    }
+    bool operator==(const Face&) const = default;
+};
+
 struct Appearance
 {
     uint32_t base{};
@@ -14,8 +32,8 @@ struct Appearance
     std::string name;
     bool female{};
     float weight{};
-    std::string face;
-    std::vector<uint32_t> tints;
+    Face face;
+    std::vector<Tints::Entry> tints;
     template <class T> void Fields(T& a) noexcept
     {
         a(base, race, name, female, weight, face, Wire::List(tints, 256));

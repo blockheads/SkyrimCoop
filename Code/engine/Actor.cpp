@@ -529,9 +529,9 @@ void Actor::GenerateMagicCasters() noexcept
 
 bool Actor::IsDead() const noexcept
 {
-    PAPYRUS_FUNCTION(bool, Actor, IsDead);
-
-    return s_pIsDead(this);
+    // The Papyrus native passes true, so essential bleedout is not death (dev-commands.md).
+    ENGINE_FUNCTION(isDead, 37483);
+    return isDead(const_cast<Actor*>(this), true);
 }
 
 bool Actor::LiesInRagdoll() const noexcept

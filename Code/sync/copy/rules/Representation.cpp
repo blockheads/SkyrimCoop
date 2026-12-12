@@ -38,6 +38,14 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > 1 || !std::isfinite(state.gaze.pitch) ||
         !std::isfinite(state.gaze.yaw))
         return {};
+    if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
+        std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||
+        std::ranges::any_of(looks.tints, [](const Tints::Entry& aTint) {
+            return !std::isfinite(aTint.Alpha) || aTint.Alpha < 0 || aTint.Alpha > 1 || aTint.Name.size() > 512 ||
+                   aTint.Name.find("..") != std::string::npos || aTint.Name.find(':') != std::string::npos ||
+                   aTint.Name.find('\0') != std::string::npos;
+        }))
+        return {};
     if (std::ranges::any_of(aReport.inventory,
                             [](const Garment& aItem) { return !aItem.count || aItem.item == ItemId{}; }))
         return {};

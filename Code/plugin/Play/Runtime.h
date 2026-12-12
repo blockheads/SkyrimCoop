@@ -4,13 +4,13 @@
 namespace Coop
 {
 struct GameInput;
-struct InventoryPort;
+struct GamePorts;
 namespace Runtime
 {
 void ConnectHooks();
 void Stop();
 [[nodiscard]] bool Ready();
-[[nodiscard]] InventoryPort& Inventory();
+[[nodiscard]] GamePorts Ports();
 void Attach(std::shared_ptr<GameInput> aInput);
 } // namespace Runtime
 } // namespace Coop

@@ -35,6 +35,23 @@ void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
         m_samples.Post(aSample);
 }
 
+void Motion::Capture(GameLoop, ActorLife aLocal, uint64_t aNow)
+{
+    if (!m_pPort || !m_session.AcceptingInput())
+        return;
+    const auto place = m_pPort->ReadLocation();
+    if (!place)
+        return;
+    const auto report = RecordMovement(aLocal, m_session.Local(), Current(aLocal.actor), m_sent, *place, aNow);
+    if (!report)
+        return;
+    m_sent = report;
+    if (report->edit)
+        Change({*report->edit, report->sample});
+    else
+        Sample(m_session.World(), report->sample);
+}
+
 void Motion::SendSamples(GameLoop)
 {
     std::map<SubjectId, ActorSample> latest;
@@ -59,7 +76,10 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     {
         const auto id = state->latest.body.actor;
         const bool jump = PlaceOnReceipt(Current(id), *state, m_session.Local());
-        m_tracks[id] = {*state, {state->latest}, jump};
+        const Arrival origin{aNow, state->latest.tick};
+        auto point = state->latest;
+        point.tick = PlaybackStamp(origin, point.tick);
+        m_tracks[id] = {*state, {point}, jump, origin};
     }
     if (const auto* sample = MessageAs<NotifyActorSample>(aNotice))
     {
@@ -67,8 +87,10 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         if (!track || !AcceptSample(&track->state, track->state.writer, *sample))
             return;
         track->state.latest = *sample;
-        track->points.push_back(*sample);
-        m_arrivals.push_back({aNow, sample->tick});
+        auto point = *sample;
+        point.tick = PlaybackStamp(track->origin, point.tick);
+        track->points.push_back(point);
+        m_arrivals.push_back({aNow, point.tick});
     }
 }
 
@@ -118,7 +140,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
         if (track.jump)
         {
             const auto after = m_pPort->ObserveController(aActors.world, track.state.latest.body);
-            if (after && after->key == seen->key && after->place == target)
+            if (after && after->key == seen->key && Reached(after->place, target))
                 track.jump = false;
         }
     }

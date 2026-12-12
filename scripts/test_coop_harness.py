@@ -23,7 +23,7 @@ from coop_harness.common import WINDOWS
 from coop_harness.errors import TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
-from coop_harness.scenarios import dialogue, pickup
+from coop_harness.scenarios import carry, dialogue, pickup
 from coop_harness.source_tags import tags_for
 
 
@@ -824,6 +824,37 @@ class Harness(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.strip())
+
+
+class KeyboardCarry(unittest.TestCase):
+    @staticmethod
+    def rows(distance, heading):
+        pos = [distance, 0, 0]
+        copy = dict(ready=True, player=2, process=True, registration=42, form=0xFF000808, position=pos, root=pos,
+                    yaw=heading, looks=True, hands=True, outfit=True, state=True)
+        common = dict(present=True, holder=2, body=[distance, 60, 80], carried_base=3, expected_base=3)
+        return dict(host=dict(common, held=False, copies=[copy]),
+                    guest=dict(common, held=True, position=pos, yaw=heading))
+
+    def test_two_real_positions_and_the_same_actor_are_required(self):
+        before, after = self.rows(0, 0), self.rows(42, 0.3)
+        self.assertTrue(carry.carrying(after, before, 2))
+        self.assertTrue(carry.moved(before["host"], after["host"]))
+        after["host"]["body"] = before["host"]["body"]
+        self.assertFalse(carry.carrying(after, before, 2))
+        self.assertFalse(carry.moved(before["host"], after["host"]))
+        for field, value in (("registration", 9), ("yaw", 0), ("root", [0, 0, 0])):
+            after = self.rows(42, 0.3)
+            after["host"]["copies"][0][field] = value
+            self.assertFalse(carry.moved(before["host"], after["host"]))
+
+    def test_a_release_or_second_grab_cannot_pass_as_a_refusal(self):
+        before = self.rows(0, 0)
+        for player, field, value in (("host", "held", True), ("guest", "held", False),
+                                     ("guest", "holder", 1), ("host", "carried_base", 4)):
+            after = self.rows(42, 0.3)
+            after[player][field] = value
+            self.assertFalse(carry.carrying(after, before, 2))
 
 
 class PlacedPickup(unittest.TestCase):

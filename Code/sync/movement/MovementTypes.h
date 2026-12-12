@@ -5,6 +5,12 @@
 
 namespace Coop
 {
+struct MovementReport
+{
+    ActorSample sample;
+    std::optional<MotionChange> edit;
+};
+
 struct Controller
 {
     ActorKey key;

@@ -18,7 +18,7 @@ std::unique_ptr<LocalSession> Open()
 {
     if (s_session || !Runtime::Ready() || Native::ReadingItems())
         return {};
-    return std::make_unique<LocalSession>(GamePorts{Runtime::Inventory()}, Native::LoadOrder(), Native::ReadBag());
+    return std::make_unique<LocalSession>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
 }
 } // namespace
 
@@ -113,6 +113,11 @@ bool Connecting()
 std::shared_ptr<const InventoryView> InventoryStatus()
 {
     return s_session && s_session->Playing() ? s_session->Playing()->Items().Status() : nullptr;
+}
+
+std::shared_ptr<const CopyView> ActorStatus()
+{
+    return s_session && s_session->Playing() ? s_session->Playing()->Actors().Status() : nullptr;
 }
 
 Net::WireTotals Totals()

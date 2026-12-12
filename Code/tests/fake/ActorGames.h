@@ -10,7 +10,8 @@ constexpr ActorLife third{SubjectId{0x300000002}, LifeId{1}};
 inline ActorReport Dressed(ActorLife aBody)
 {
     ActorReport actor{aBody};
-    actor.looks = {0x41, 0x13746, "Ria", true, 77, "scar", {12, 49}};
+    actor.looks = {
+        0x41, 0x13746, "Ria", true, 77, Face{{0x101, 0x102}}, {{"scar.dds", .5f, 12, 1}, {"skin.dds", 1.f, 49, 2}}};
     actor.inventory = {{ItemId{788}, 1, true}, {ItemId{1234}, 2, false}};
     actor.hands.right = ItemId{1234};
     actor.hands.leftSpell = 0x12744;

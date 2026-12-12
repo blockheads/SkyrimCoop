@@ -5,6 +5,10 @@
 
 enum class FormType : uint8_t
 {
+    TextureSet = 7,
+    HeadPart = 12,
+    Color = 13,
+    Race = 14,
     Spell = 22, // SpellItem (SPEL)
     Scroll = 23,
     Activator = 24, // TESObjectACTI
@@ -14,6 +18,7 @@ enum class FormType : uint8_t
     Door = 29,
     Furniture = 40,
     Ingredient = 30,
+    Light = 31,
     Misc = 32,
     Weapon = 41,
     Ammo = 42,

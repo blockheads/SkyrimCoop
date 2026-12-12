@@ -28,6 +28,7 @@ class Motion
         return m_time.tick;
     }
 
+    void Capture(GameLoop, ActorLife aLocal, uint64_t aNow);
     void SendSamples(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Advance(GameLoop, uint64_t aNow);
@@ -40,11 +41,13 @@ class Motion
         MotionState state;
         std::deque<ActorSample> points;
         bool jump{};
+        Arrival origin;
     };
     Session& m_session;
     Posted<ActorSample> m_samples;
     MovementPort* m_pPort;
     std::map<SubjectId, Track> m_tracks;
+    std::optional<MovementReport> m_sent;
     PlaybackTime m_time;
     std::vector<Arrival> m_arrivals;
 };

@@ -9,7 +9,7 @@ namespace Coop
 namespace
 {
 constexpr PlayerId kHost{1};
-constexpr uint32_t kProtocol = 3;
+constexpr uint32_t kProtocol = 4;
 constexpr uint64_t kHandshakeMs = 15000;
 
 struct Introduction
@@ -224,8 +224,11 @@ void LocalSession::BetweenFrames()
     {
         // Peer loss can be detected inside the VM update. Only the main loop may release Havok bodies.
         auto* grips = m_ports.inventory.Grips();
-        if (!grips || grips->FreeAll(m_worldReplaced))
-            m_game.reset();
+        if (grips && !grips->FreeAll(m_worldReplaced))
+            return;
+        if (m_ports.copies && !m_ports.copies->Clear(m_worldReplaced))
+            return;
+        m_game.reset();
         return;
     }
     if (m_resuming)

@@ -42,3 +42,61 @@ TEST_CASE("The final sample is exact even over the full tick range", "[copy-step
     const ActorSample end{{}, {}, UINT64_MAX, {SubjectId{2}, 24}};
     CHECK(Interpolate(start, end, end.tick) == end.place);
 }
+
+TEST_CASE("A player's movement waits for the current grant and closes with one reliable rest", "[movement]")
+{
+    const PlayerId owner{2};
+    const ActorLife body{SubjectId{10}, LifeId{2}};
+    const Location start{SubjectId{23}, 12};
+    const auto first = RecordMovement(body, owner, nullptr, {}, start, 10);
+    REQUIRE(first);
+    CHECK(first->edit == MotionChange::Start);
+    CHECK_FALSE(RecordMovement(body, owner, nullptr, first, start, 25));
+    MotionState active{{body, ActionId{8}, 10, start}, owner};
+    auto next = start;
+    next.x += 6;
+    const auto walk = RecordMovement(body, owner, &active, first, next, 40);
+    REQUIRE(walk);
+    CHECK_FALSE(walk->edit);
+    CHECK_FALSE(RecordMovement(body, owner, &active, walk, next, 45));
+    const auto rest = RecordMovement(body, owner, &active, walk, next, 210);
+    REQUIRE(rest);
+    CHECK(rest->edit == MotionChange::Rest);
+    CHECK_FALSE(RecordMovement(body, owner, &active, rest, start, 220));
+    active.resting = true;
+    active.latest = rest->sample;
+    active.latest.action = ActionId{9};
+    CHECK_FALSE(RecordMovement(body, owner, &active, rest, next, 230));
+    next.cell = SubjectId{7};
+    const auto jump = RecordMovement(body, owner, &active, rest, next, 250);
+    REQUIRE(jump);
+    CHECK(jump->edit == MotionChange::Teleport);
+    CHECK_FALSE(RecordMovement(body, PlayerId{5}, &active, rest, next, 300));
+}
+
+TEST_CASE("Movement samples retain spacing across clock origins", "[copy-clock]")
+{
+    CHECK(PlaybackStamp({2000, 1960}, 1980) == 1980);
+    CHECK(PlaybackStamp({2000, 202000}, 202020) == 2020);
+    CHECK(PlaybackStamp({202000, 2000}, 2020) == 202020);
+}
+
+TEST_CASE("Landing tolerates controller rounding and rest still steps the capsule", "[copy-step]")
+{
+    const ActorLife body{SubjectId{1}, LifeId{1}};
+    const ActorKey key{WorldId{1}, body, 10, 5, 6};
+    const PlayerId here{2};
+    const Location target{SubjectId{4}, 120, 15, 70};
+    const MotionState rest{{body, {}, 80, target}, PlayerId{1}, true};
+    const Representation row{{PlayerId{1}, true, ActorReport{body}}, key, false};
+    Controller seen{key, target};
+    seen.place.grounded = false;
+    seen.place.x += 0.04f;
+    CHECK(Reached(seen.place, target));
+    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false) == TravelStep::Drive);
+    seen.place.x += 65;
+    CHECK_FALSE(Reached(seen.place, target));
+    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false) == TravelStep::Place);
+    ++seen.key.registration;
+    CHECK(DecideStep(key.world, here, rest, &row, seen, target, false) == TravelStep::Hold);
+}

@@ -38,6 +38,7 @@ class Copies
                 aPresent(PlaybackActor(*row.binding));
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    void Capture(GameLoop, uint64_t aNow);
     void Update(GameLoop);
     void BetweenFrames(GameLoop, std::span<const ActorLife> aRetained);
     void Publish(GameLoop);
@@ -61,6 +62,8 @@ class Copies
     std::set<SubjectId> m_pending;
     std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;
     std::vector<Result> m_results;
+    std::optional<ActorReport> m_report;
+    uint64_t m_nextRead{};
     bool m_dirty{};
 };
 } // namespace Coop

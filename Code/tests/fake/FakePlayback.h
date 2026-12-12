@@ -14,6 +14,11 @@ struct FakePlayback final : MovementPort, AnimationPort
     {
     }
     FakeCopies& copies;
+    std::optional<Location> player;
+    [[nodiscard]] std::optional<Location> ReadLocation() const override
+    {
+        return player;
+    }
     std::map<SubjectId, ActorKey> local;
     std::map<SubjectId, Location> positions;
     std::vector<TravelStep> moves;

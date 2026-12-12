@@ -22,13 +22,13 @@ NativeActor* FakeCopies::Resolve(const PlaybackActor& aActor, BuildStep aCall)
     return &it->second;
 }
 
-void FakeCopies::Create(WorldId aWorld, ActorLife aBody, uint32_t aBase)
+void FakeCopies::Create(WorldId aWorld, ActorLife aBody, const Appearance& aLooks)
 {
     calls.push_back(BuildStep::Create);
     if (refuse == BuildStep::Create)
         return;
     NativeActor actor{{aWorld, aBody, nextForm++, ++registration, 1, 1}, hasProcess};
-    actor.looks.base = aBase;
+    actor.looks.base = aLooks.base;
     actors.emplace(aBody.actor, actor);
 }
 
@@ -65,7 +65,7 @@ void FakeCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& aL
     }
 }
 
-void FakeCopies::Paint(const PlaybackActor& aActor, const std::vector<uint32_t>& aTints)
+void FakeCopies::Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints)
 {
     if (auto* actor = Resolve(aActor, BuildStep::Paint); actor && actor->key.model)
         actor->looks.tints = aTints;

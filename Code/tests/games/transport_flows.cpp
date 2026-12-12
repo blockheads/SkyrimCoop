@@ -1,4 +1,5 @@
-#include <fake/Party.h>
+#include <fake/ActorGames.h>
+#include <fake/FakePlayback.h>
 #include <harness/TestHarness/Play/LocalSession.h>
 #include <harness/TestHarness/Play/Session.h>
 
@@ -484,4 +485,84 @@ TEST_CASE_METHOD(LocalGames, "A remote carry waits for unloaded references and r
         guest.BetweenFrames();
         CHECK_FALSE(there.supported.contains(cup));
     }
+}
+
+TEST_CASE("The native frame path shows the other player, carries movement to rest and retires the copy",
+          "[transport][copies][req:general/arriving-later:R1][req:general/close-enough:R1][req:features/movement:R1]")
+{
+    FakeInventory hostItems, guestItems;
+    FakeCopies home, away;
+    FakePlayback here(home), there(away);
+    LocalSession host{{hostItems, &home, &here}, "Skyrim.esm", {}};
+    LocalSession guest{{guestItems, &away, &there}, "Skyrim.esm", {}};
+    home.player = Dressed({});
+    away.player = Dressed({});
+    away.player->looks.name = "Guest";
+    here.player = Location{SubjectId{10}, 1};
+    there.player = Location{SubjectId{10}, 100};
+    const auto port = host.Host(world);
+    REQUIRE(port);
+    REQUIRE(guest.Connect(port));
+    uint64_t now{1000};
+    const auto advance = [&](int aFrames) {
+        for (int i = 0; i < aFrames; ++i)
+        {
+            host.Update(now);
+            guest.Update(now + 120000);
+            host.BetweenFrames();
+            guest.BetweenFrames();
+            now += 20;
+        }
+    };
+    advance(150);
+    REQUIRE(host.Playing());
+    REQUIRE(guest.Playing());
+    const auto other = guest.Playing()->Actors().Status()->local;
+    const auto self = host.Playing()->Actors().Status()->local;
+    REQUIRE(home.actors.size() == 1);
+    REQUIRE(away.actors.size() == 1);
+    CHECK(home.actors.at(other.actor).looks == away.player->looks);
+    CHECK(away.actors.at(self.actor).looks == home.player->looks);
+    CHECK(home.actors.at(other.actor).hands == away.player->hands);
+    REQUIRE(here.positions.at(other.actor) == *there.player);
+    REQUIRE(host.Playing()->Movement().Current(other.actor));
+    CHECK(host.Playing()->Movement().Current(other.actor)->resting);
+    const auto calls = home.calls.size();
+    advance(30);
+    CHECK(home.calls.size() == calls);
+    for (int i = 0; i < 45; ++i)
+    {
+        there.player->x += 3;
+        there.player->yaw += 0.01f;
+        advance(1);
+    }
+    CHECK(here.positions.at(other.actor).x > 150);
+    there.player->grounded = false;
+    there.player->z += 35;
+    advance(10);
+    CHECK(here.positions.at(other.actor).z == 35);
+    there.player = Location{SubjectId{12}, -180, 80, 125, 2.1f};
+    away.player->hands = {};
+    away.player->inventory.clear();
+    advance(50);
+    CHECK(here.positions.at(other.actor) == *there.player);
+    CHECK(host.Playing()->Movement().Current(other.actor)->resting);
+    CHECK(home.actors.at(other.actor).hands == Hands{});
+    CHECK(home.actors.at(other.actor).inventory.empty());
+    const auto gone = home.actors.at(other.actor).key;
+    home.actors.erase(other.actor);
+    home.changes.push_back({gone, {}});
+    advance(30);
+    REQUIRE(home.actors.contains(other.actor));
+    CHECK(home.actors.at(other.actor).key.registration != gone.registration);
+    CHECK(host.Playing()->Actors().Status()->actors.at(other.actor).ready);
+    const auto previous = home.actors.at(other.actor).key;
+    home.Rebuild(other.actor);
+    home.changes.push_back({previous, home.actors.at(other.actor).key});
+    advance(30);
+    CHECK(home.actors.at(other.actor).looks == away.player->looks);
+    guest.Close();
+    advance(100);
+    CHECK(home.actors.empty());
+    CHECK(away.actors.empty());
 }

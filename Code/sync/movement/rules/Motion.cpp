@@ -6,6 +6,39 @@
 
 namespace Coop
 {
+std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,
+                                             const std::optional<MovementReport>& aLast, const Location& aPlace,
+                                             uint64_t aNow)
+{
+    if (!ValidLocation(aPlace) || (apTrack && (apTrack->writer != aHere || apTrack->latest.body != aBody)))
+        return {};
+    const auto action = apTrack ? apTrack->latest.action : ActionId{};
+    const ActorSample sample{aBody, action, aNow, aPlace};
+    const bool same = aLast && aLast->sample.body == aBody && aLast->sample.action == action;
+    // A reliable start, teleport or rest changes the action. Wait for its echo before sending again.
+    if (same && aLast->edit)
+        return {};
+    if (!apTrack)
+        return MovementReport{sample, MotionChange::Start};
+    const auto& previous = same ? aLast->sample : apTrack->latest;
+    if (aNow <= previous.tick)
+        return {};
+    const auto& from = previous.place;
+    if (from.cell != aPlace.cell || std::hypot(from.x - aPlace.x, from.y - aPlace.y, from.z - aPlace.z) > 64.f)
+        return MovementReport{sample, MotionChange::Teleport};
+    if (from == aPlace)
+    {
+        if (apTrack->resting || aNow - previous.tick < 100)
+            return {};
+        return MovementReport{sample, MotionChange::Rest};
+    }
+    if (apTrack->resting)
+        return MovementReport{sample, MotionChange::Start};
+    if (aNow - previous.tick < 16)
+        return {};
+    return MovementReport{sample, {}};
+}
+
 bool CanMove(const ActorRole* apActor, ActorLife aBody)
 {
     return apActor && apActor->body == aBody && apActor->alive;
@@ -105,6 +138,23 @@ bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, Play
     return aNew.writer != aHere || (apPrevious && apPrevious->writer != aNew.writer);
 }
 
+uint64_t PlaybackStamp(Arrival aOrigin, uint64_t aStamp)
+{
+    // Preserve a shared clock when the skew fits the playback buffer. For different
+    // uptime epochs, keep the writer's spacing relative to its reliable start.
+    const auto gap = std::max(aOrigin.now, aOrigin.stamp) - std::min(aOrigin.now, aOrigin.stamp);
+    if (gap <= 400)
+        return aStamp;
+    const auto elapsed = aStamp - std::min(aStamp, aOrigin.stamp);
+    return aOrigin.now + std::min(elapsed, UINT64_MAX - aOrigin.now);
+}
+
+bool Reached(const Location& aSeen, const Location& aGoal)
+{
+    // A warp cannot set the controller's ground contact. Havok also rounds its final position.
+    return aSeen.cell == aGoal.cell && std::hypot(aSeen.x - aGoal.x, aSeen.y - aGoal.y, aSeen.z - aGoal.z) < 0.5f;
+}
+
 PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals)
 {
     // Keep the last three seconds of jitter. Steer at 85–110% without rewinding a displayed frame.
@@ -154,14 +204,18 @@ TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,
 {
     if (!apRow || !aSeen || aSeen->key.world != aWorld || aSeen->key.body != aTrack.latest.body ||
         apRow->record.actor.body != aSeen->key.body || !aSeen->key.registration || !aSeen->key.model ||
-        (apRow->record.owner != aHere && (!apRow->ready || apRow->binding != aSeen->key)) || aSeen->place == aTarget ||
+        (apRow->record.owner != aHere && apRow->binding != aSeen->key) ||
         (aTarget.lying && !apRow->record.actor.state.dead))
         return TravelStep::Hold;
     if (aTrack.writer == aHere && !aJump)
         return TravelStep::Hold;
-    if (aJump || aTrack.resting || aTarget.lying || aSeen->place.cell != aTarget.cell || !aTarget.collides ||
-        !aTarget.grounded)
+    const auto& at = aSeen->place;
+    if (aJump || at.cell != aTarget.cell || at.collides != aTarget.collides ||
+        std::hypot(at.x - aTarget.x, at.y - aTarget.y, at.z - aTarget.z) > 64.f)
         return TravelStep::Place;
+    if (aTarget.lying || !aTarget.collides || !aTarget.grounded)
+        return at == aTarget ? TravelStep::Hold : TravelStep::Place;
+    // Even at rest the capsule has to step to push a held object.
     return TravelStep::Drive;
 }
 } // namespace Coop

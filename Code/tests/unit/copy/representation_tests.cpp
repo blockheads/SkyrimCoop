@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <copy/rules/Representation.h>
+#include <limits>
 using namespace Coop;
 
 TEST_CASE("The registration, model and graph have separate lifetimes", "[copies][lifetime]")
@@ -32,4 +33,22 @@ TEST_CASE("A higher head tracking slot wins over aim and a dead actor looks nowh
     CHECK(ThirdPersonGaze(aim, state).target == aim.slots.back());
     state.dead = true;
     CHECK(ThirdPersonGaze(aim, state) == Gaze{});
+}
+
+TEST_CASE("Only well formed face data reaches a player's copies", "[copies][copy-looks]")
+{
+    const PlayerId host{1};
+    const ActorRole role{{SubjectId{3}, LifeId{4}}, PlayerId{2}, true};
+    ActorReport report{role.body, {7, 0x13746, "Ria", true, 50}};
+    report.looks.tints.push_back({"textures/face.dds", 0.75f, 0, 1});
+    const auto accepts = [&] { return DecideActorReport(host, role.owner, &role, report, false).has_value(); };
+    CHECK(accepts());
+    report.looks.tints.front().Alpha = 1.5f;
+    CHECK_FALSE(accepts());
+    report.looks.tints.front().Alpha = 1.f;
+    report.looks.tints.front().Name = "../other.dds";
+    CHECK_FALSE(accepts());
+    report.looks.tints.clear();
+    report.looks.face.sliders[0] = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(accepts());
 }

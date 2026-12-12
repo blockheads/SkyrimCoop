@@ -1,16 +1,20 @@
 #include <ContainerEvents.h>
+#include <Intercepts/Actors.h>
 #include <Intercepts/Pickup.h>
 #include <LoadGameEvents.h>
 #include <Play/GameInput.h>
 #include <Play/Runtime.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Players/PlayerCopies.h>
 #include <atomic>
+#include <game/Game.h>
 #include <inventory/rules/Take.h>
 
 namespace Coop::Runtime
 {
 namespace
 {
+Native::PlayerCopies s_players;
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 constexpr uint32_t kPlayer = 0x14;
@@ -68,6 +72,20 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 void ConnectHooks()
 {
     ContainerEvents::Configure(&Moved, &Changed);
+    Hooks::SetActorCallbacks([](const Actor* apActor) { return s_players.Owns(apActor); },
+                             [](Actor* apActor) {
+                                 if (!s_players.Owns(apActor))
+                                     return false;
+                                 Native::Upkeep(*apActor);
+                                 return true;
+                             },
+                             [](Actor* apActor) {
+                                 if (!s_players.Owns(apActor))
+                                     return false;
+                                 Native::KeepIdlePackage(*apActor);
+                                 return true;
+                             },
+                             [](Actor* apActor, float aDelta) { return s_players.Step(apActor, aDelta); });
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
 }
@@ -77,9 +95,9 @@ bool Ready()
     return Native::InWorld();
 }
 
-InventoryPort& Inventory()
+GamePorts Ports()
 {
-    return s_inventory;
+    return {s_inventory, &s_players, &s_players};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

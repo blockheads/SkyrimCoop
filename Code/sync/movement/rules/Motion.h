@@ -6,6 +6,9 @@
 
 namespace Coop
 {
+[[nodiscard]] std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,
+                                                           const std::optional<MovementReport>& aLast,
+                                                           const Location& aPlace, uint64_t aNow);
 [[nodiscard]] std::optional<MotionState> RestoreMotion(const ActorRole& aActor, const MotionState& aSaved,
                                                        PlayerId aHost);
 [[nodiscard]] std::optional<MotionState> DecideDrag(const MotionState* apTrack, const ActorRole* apDragger,
@@ -21,6 +24,8 @@ namespace Coop
 [[nodiscard]] bool CanMove(const ActorRole* apActor, ActorLife aBody);
 [[nodiscard]] std::optional<MotionState> EndDrive(const MotionState& aTrack, ActorLife aLeaving, PlayerId aHost);
 [[nodiscard]] bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere);
+[[nodiscard]] uint64_t PlaybackStamp(Arrival aOrigin, uint64_t aStamp);
+[[nodiscard]] bool Reached(const Location& aSeen, const Location& aGoal);
 [[nodiscard]] PlaybackTime AdvanceClock(PlaybackTime aLast, uint64_t aNow, std::span<const Arrival> aArrivals);
 [[nodiscard]] Location Interpolate(const ActorSample& aFirst, const ActorSample& aSecond, uint64_t aTick);
 [[nodiscard]] TravelStep DecideStep(WorldId aWorld, PlayerId aHere, const MotionState& aTrack,

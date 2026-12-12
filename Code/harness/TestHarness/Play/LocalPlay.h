@@ -6,6 +6,7 @@
 namespace Coop
 {
 struct InventoryView;
+struct CopyView;
 namespace LocalPlay
 {
 void Update();
@@ -17,6 +18,7 @@ void Disconnect();
 [[nodiscard]] bool Finish();
 [[nodiscard]] bool Connecting();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
+[[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
 [[nodiscard]] Net::WireTotals Totals();
 } // namespace LocalPlay
 } // namespace Coop

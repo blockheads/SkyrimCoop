@@ -31,7 +31,8 @@ bool Copies::Allow(const ActorKey& aActor, bool aNpc, Activity aActivity) const
 
 void Copies::Changed(const ActorKey& aPrevious, std::optional<ActorKey> aReplacement)
 {
-    m_changes.Post({aPrevious, aReplacement});
+    // A graph or equipment callback refreshes the same registration by default.
+    m_changes.Post({aPrevious, aReplacement.value_or(aPrevious)});
 }
 
 void Copies::Publish(GameLoop)
@@ -68,6 +69,26 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_view.actors.erase(body->actor);
         m_pending.erase(body->actor);
         m_dirty = true;
+    }
+}
+
+void Copies::Capture(GameLoop, uint64_t aNow)
+{
+    if (!m_pPort)
+        return;
+    for (const auto& change : m_pPort->Changes())
+        m_changes.Post(change);
+    if (!m_session.AcceptingInput() || aNow < m_nextRead)
+        return;
+    m_nextRead = aNow + 100;
+    auto player = m_pPort->ReadPlayer();
+    if (!player)
+        return;
+    player->body = m_view.local;
+    if (player != m_report)
+    {
+        m_report = std::move(player);
+        Report(*m_report);
     }
 }
 
@@ -109,8 +130,8 @@ void Copies::Update(GameLoop)
         auto* row = Find(m_view.actors, key.body.actor);
         if (AcceptChange(m_view.world, row, change) && PresentHere(m_view.here, row->record))
         {
-            if (change.replacement)
-                row->binding = change.replacement;
+            // An empty replacement from the native registry confirms loss of its handle.
+            row->binding = change.replacement;
             row->ready = false;
             m_pending.insert(key.body.actor);
             m_dirty = true;
@@ -141,7 +162,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
     auto seen = m_pPort->Observe(m_view.world, aBody.actor);
     const auto step = DecideBuild(m_view.world, aBody, apTarget, aBinding, seen);
     if (step == BuildStep::Create && apTarget)
-        m_pPort->Create(m_view.world, aBody, apTarget->looks.base);
+        m_pPort->Create(m_view.world, aBody, apTarget->looks);
     else if (step == BuildStep::Retire && seen)
         m_pPort->Retire(PlaybackActor(seen->key));
     else if (seen && apTarget)

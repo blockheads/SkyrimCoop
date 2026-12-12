@@ -7,6 +7,7 @@
 #include <RTTI.h>
 #include <TestHarness/CommandServer.h>
 #include <TestHarness/ControlFiles.h>
+#include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Session.h>
@@ -142,6 +143,7 @@ Json PickupStatus(Coop::SubjectId aObject)
     if (it != view->objects.end())
     {
         result["present"] = it->second.present;
+        result["holder"] = it->second.grip ? static_cast<uint32_t>(it->second.grip->writer) : 0;
         result["item"] = static_cast<uint64_t>(it->second.item.base);
         result["quantity"] = it->second.count;
         item = &it->second.item;
@@ -191,7 +193,7 @@ Json Command(const Json& aRequest)
     }
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
-    if (command != "activate" && command != "pickup_status")
+    if (command != "activate" && command != "pickup_status" && command != "carry_status")
         return Error("unsupported command in the handler rewrite");
     const auto& value = aRequest.at("object");
     if (!value.is_number_unsigned())
@@ -199,6 +201,13 @@ Json Command(const Json& aRequest)
     const auto id = value.get<uint64_t>();
     if (!id || id > UINT32_MAX)
         return Error("invalid object");
+    if (command == "carry_status")
+    {
+        auto row = PickupStatus(Coop::SubjectId{id});
+        if (row.value("ok", false))
+            InspectCarry(row, Coop::SubjectId{id});
+        return row;
+    }
     if (command == "pickup_status")
         return PickupStatus(Coop::SubjectId{id});
     auto* object = Cast<TESObjectREFR>(TESForm::GetById(static_cast<uint32_t>(id)));
