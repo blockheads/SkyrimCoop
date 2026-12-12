@@ -33,7 +33,7 @@ struct BodyPoint : BodySample
 
   private:
     static constexpr float kPositionScale = 32.f;
-    // BodyFrame precision. An outlying component (including a nonfinite one) takes the exact vector path.
+    // An outlying component (including a nonfinite one) takes the exact vector path.
     template <size_t N> static bool Fits(const BodyVector& v, float aScale) noexcept
     {
         constexpr auto half = 1 << (N - 1);

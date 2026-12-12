@@ -1,4 +1,4 @@
-#include "Wire/GraphState.h"
+#include "Values/GraphState.h"
 
 #include <Wire/Buffer.h>
 #include <Wire/Serialization.h>
@@ -11,7 +11,6 @@ namespace GraphState
 namespace
 {
 constexpr uint64_t cMaxNodes = 16384;
-constexpr uint64_t cMaxBytes = 1u << 20;
 
 void WriteBytes(Wire::Buffer::Writer& aWriter, std::string_view aBytes)
 {
@@ -22,7 +21,7 @@ void WriteBytes(Wire::Buffer::Writer& aWriter, std::string_view aBytes)
 bool ReadBytes(Wire::Buffer::Reader& aReader, std::string& aBytes)
 {
     uint64_t size = 0;
-    if (!Wire::Serialization::TryReadVarInt(aReader, size) || size > cMaxBytes)
+    if (!Wire::Serialization::TryReadVarInt(aReader, size) || size > kMaxSnapshotBytes)
         return false;
     aBytes.resize(size);
     return aReader.ReadBytes(std::span(aBytes));
@@ -97,7 +96,7 @@ uint32_t Check(std::string_view aClass, std::string_view aName) noexcept
     return hash;
 }
 
-std::string Encode(const std::vector<Node>& acNodes)
+Snapshot Encode(const std::vector<Node>& acNodes)
 {
     Wire::Buffer buffer;
     Wire::Buffer::Writer writer(&buffer);

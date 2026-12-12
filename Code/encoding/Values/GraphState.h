@@ -12,6 +12,10 @@
 // children its owner's nodes chose (docs/design/graph-input-stream.md, Sync points).
 namespace GraphState
 {
+// One restore point carries the complete encoded node list.
+using Snapshot = std::string;
+inline constexpr uint64_t kMaxSnapshotBytes = 1u << 20;
+
 // hkbGeneratorSyncInfo: a node info's first 0x50 bytes (hkbNodeInternalStateInfo +0x10).
 struct SyncInfo
 {
@@ -49,6 +53,6 @@ struct Node
 }
 
 [[nodiscard]] uint32_t Check(std::string_view aClass, std::string_view aName) noexcept;
-[[nodiscard]] std::string Encode(const std::vector<Node>& acNodes);
+[[nodiscard]] Snapshot Encode(const std::vector<Node>& acNodes);
 [[nodiscard]] bool Decode(std::string_view aBytes, std::vector<Node>& aNodes);
 } // namespace GraphState

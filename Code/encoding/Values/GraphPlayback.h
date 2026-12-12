@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/GraphState.h>
 #include <Values/Identity.h>
 #include <Wire/Archive.h>
 #include <optional>
@@ -92,14 +93,14 @@ struct GraphPoint
     GraphCursor next;
     uint64_t tick{};
     uint32_t project{};
-    std::string state;
+    GraphState::Snapshot state;
     GraphVariables variables;
     std::vector<ClipSet> clips;
     std::vector<GraphProp> props;
     bool activeNodesChanged{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(next, tick, project, Wire::Blob(state, 1024ULL * 1024), variables, Wire::List(clips, 8),
+        a(next, tick, project, Wire::Blob(state, GraphState::kMaxSnapshotBytes), variables, Wire::List(clips, 8),
           Wire::List(props, 16), activeNodesChanged);
     }
     bool operator==(const GraphPoint&) const = default;

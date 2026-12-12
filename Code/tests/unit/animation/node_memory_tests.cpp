@@ -1,4 +1,4 @@
-#include <Wire/NodeMemory.h>
+#include <Values/NodeMemory.h>
 #include <Wire/Serialization.h>
 
 #include <catch2/catch.hpp>

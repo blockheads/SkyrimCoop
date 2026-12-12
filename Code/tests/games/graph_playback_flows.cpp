@@ -1,5 +1,5 @@
 #include <AnimationObjects.h>
-#include <Wire/GraphState.h>
+#include <Values/GraphState.h>
 #include <algorithm>
 #include <array>
 #include <bit>
