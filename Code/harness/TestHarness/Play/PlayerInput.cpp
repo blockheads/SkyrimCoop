@@ -21,6 +21,7 @@
 #include <Utils.h>
 #include <VersionDb.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -88,10 +89,10 @@ bool DevicePolling()
 // ConnectHooks has registered the UI, and no hook can run until commit. Keep
 // every callback including the UI's own input policy when using real devices.
 bool (*s_pollDevices)(){};
+std::atomic_bool s_ignoreDevices{};
 bool PollDevices()
 {
-    static const bool enabled = DevicePolling();
-    if (!enabled && Hooks::g_inputObserver.load())
+    if (s_ignoreDevices.load())
         return false;
     return !s_pollDevices || s_pollDevices();
 }
@@ -194,6 +195,8 @@ bool MoveMouse(int32_t aX, int32_t aY)
 void WatchDevices(bool aActive)
 {
     // Manual input on the Windows duo is opt-in. Injected commands go straight to SendEvent.
+    static const bool enabled = DevicePolling();
+    s_ignoreDevices.store(aActive && !enabled);
     Hooks::g_inputObserver.store(aActive ? &InputSent : nullptr);
 }
 

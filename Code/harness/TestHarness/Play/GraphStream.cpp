@@ -231,7 +231,7 @@ thread_local std::vector<Replay> s_steps;
 
 void Begin(const PoseTimeline& aPoses)
 {
-    s_steps.push_back({Find(&aPoses)});
+    s_steps.push_back({Find(&aPoses), {}});
 }
 
 void Enter(const BShkbAnimationGraph* apCopy, const hkbBehaviorGraph* apGraph)
@@ -251,7 +251,7 @@ void End()
 {
     if (s_steps.empty())
         return;
-    auto step = std::move(s_steps.back());
+    const auto step = std::move(s_steps.back());
     s_steps.pop_back();
     if (step.track && !step.sample.taken)
         step.track->Replayed(nullptr);

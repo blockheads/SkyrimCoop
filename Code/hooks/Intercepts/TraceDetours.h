@@ -34,10 +34,11 @@ struct RunQueued : Detour<442673>
 {
     static void Hook()
     {
-        if (const auto* observe = g_consoleObserver.load())
+        const auto* observe = g_consoleObserver.load();
+        if (observe)
             observe->queue(true);
         Real();
-        if (const auto* observe = g_consoleObserver.load())
+        if (observe)
             observe->queue(false);
     }
 };
