@@ -491,3 +491,58 @@ TEST_CASE_METHOD(PlaybackGames, "After missing the opening strides a held copy r
     }
     CHECK(previous == Approx(104));
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A late position, outfit or pose cannot leave an attackable copy invisible",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    const auto stuck = GENERATE("position", "pose", "state", "build");
+    const std::string_view reason = stuck;
+    if (reason == "pose")
+    {
+        away.deferGraph = true;
+        Point(Loop());
+    }
+    if (reason != "position")
+        Start();
+    if (reason == "state" || reason == "build")
+    {
+        awayActors.refuse = reason == "state" ? BuildStep::State : BuildStep::Hands;
+        auto& actor = awayActors.actors.at(guard.actor);
+        const auto old = actor.key;
+        awayActors.Rebuild(guard.actor);
+        awayActors.changes.push_back({old, actor.key});
+        Frames(10);
+    }
+    const auto& copies = guest.Actors();
+    REQUIRE(copies.Waiting().count == 1);
+    now += 999;
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    CHECK(copies.Waiting().oldestMs == 999);
+    CHECK(copies.Waiting().timeouts == 0);
+    ++now;
+    Frame();
+    CHECK(awayActors.visible.contains(guard.actor));
+    CHECK(copies.Waiting().count == 0);
+    CHECK(copies.Waiting().oldestMs == 0);
+    CHECK(copies.Waiting().timeouts == 1);
+    REQUIRE(awayActors.warnings.size() == 1);
+    CHECK(awayActors.warnings.front() == reason);
+    now += 1200;
+    Frames(3);
+    CHECK(awayActors.warnings.size() == 1);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A town-sized hitch lands once instead of sprinting across the missing street",
+                 "[copies][copy-clock][req:general/close-enough:R4][req:features/movement:R1]")
+{
+    auto sample = Start();
+    now += 2000;
+    sample.place.x = 1200;
+    sample.tick = now;
+    host.Movement().Sample(world, sample);
+    Frame();
+    CHECK(away.moves.back() == TravelStep::Place);
+    CHECK(away.positions.at(guard.actor).x > 1100);
+    CHECK_FALSE(away.targets.contains(guard.actor));
+}

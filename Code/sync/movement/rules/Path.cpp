@@ -14,7 +14,11 @@ Correction CorrectPath(const Location& aShown, const Location& aPath, uint64_t a
     const float dz = aShown.z - aPath.z;
     const float angle = std::remainder(aShown.yaw - aPath.yaw, 2.f * std::numbers::pi_v<float>);
     // A missed turn usually costs a few units. A stalled display can have missed several strides.
-    const auto duration = std::hypot(dx, dy, dz) > 64.f ? 300u : 100u;
+    const auto distance = std::hypot(dx, dy, dz);
+    // Missing a street is a discontinuity. Let the ordinary placement rule land the copy.
+    if (distance > 256.f)
+        return {};
+    const auto duration = distance > 64.f ? 300u : 100u;
     return {aTick, duration, dx, dy, dz, angle, aShown.pitch - aPath.pitch};
 }
 

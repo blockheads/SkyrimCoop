@@ -48,6 +48,9 @@ TEST_CASE("Corrections expire on playback time and never sweep a doorway or a fa
     CHECK(FollowPath(path, offset, 700) == shown);
     CHECK(FollowPath(path, offset, 750).x == Approx(17.5f));
     CHECK(FollowPath(path, offset, 800) == path);
+    auto street = path;
+    street.x = 400;
+    CHECK(CorrectPath(shown, street, 700).duration == 0);
     path.lying = true;
     CHECK(CorrectPath(shown, path, 700).duration == 0);
     path.lying = false;
