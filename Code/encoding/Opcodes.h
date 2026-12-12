@@ -162,7 +162,8 @@
     X(NotifyActorFactions)             \
     X(NotifyHolderBinding)             \
     X(NotifyBodyCall)                  \
-    X(NotifyScriptPlaced)
+    X(NotifyScriptPlaced)              \
+    X(NotifySheetRequest)
 
 #define COOP_OPCODE(aName) k##aName,
 
