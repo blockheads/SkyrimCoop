@@ -2,6 +2,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <array>
 #include <span>
 #include <vector>
@@ -18,6 +19,20 @@ using SocketLength = socklen_t;
 
 namespace Net
 {
+namespace
+{
+constexpr auto kFamily = ENET_ADDRESS_TYPE_IPV6;
+constexpr size_t kMaxDatagram = ENET_PROTOCOL_MAXIMUM_MTU;
+
+ENetAddress Loopback(uint16_t aPort) noexcept
+{
+    ENetAddress address{};
+    enet_address_build_loopback(&address, kFamily);
+    address.port = aPort;
+    return address;
+}
+} // namespace
+
 uint16_t BoundPort(ENetSocket aSocket, ENetAddressType aType) noexcept
 {
     // enet6's address helper can pass an uninitialized length. Ask the system with the exact size.
@@ -48,21 +63,19 @@ LoopbackPort::~LoopbackPort()
 bool LoopbackPort::Open() noexcept
 {
     Close();
-    m_socket = enet_socket_create(ENET_ADDRESS_TYPE_IPV4, ENET_SOCKET_TYPE_DATAGRAM);
+    m_socket = enet_socket_create(kFamily, ENET_SOCKET_TYPE_DATAGRAM);
     if (m_socket == ENET_SOCKET_NULL)
     {
         spdlog::error("LoopbackPort: no socket");
         return false;
     }
-    ENetAddress address{};
-    enet_address_build_loopback(&address, ENET_ADDRESS_TYPE_IPV4);
-    address.port = 0;
+    const auto address = Loopback(0);
     const char* pFailed = nullptr;
     if (enet_socket_bind(m_socket, &address) < 0)
         pFailed = "bind";
     else
     {
-        m_port = BoundPort(m_socket, ENET_ADDRESS_TYPE_IPV4);
+        m_port = BoundPort(m_socket, kFamily);
         if (!m_port)
             pFailed = "getsockname";
         else if (enet_socket_set_option(m_socket, ENET_SOCKOPT_NONBLOCK, 1) < 0)
@@ -90,7 +103,9 @@ std::vector<LoopbackPort::Datagram> LoopbackPort::Receive() noexcept
     std::vector<Datagram> datagrams;
     if (m_socket == ENET_SOCKET_NULL)
         return datagrams;
-    std::array<uint8_t, ENET_PROTOCOL_MAXIMUM_MTU> data{};
+    // Leave one extra byte so a truncated datagram cannot look like a full MTU.
+    std::array<uint8_t, kMaxDatagram + 1> data{};
+    const auto local = Loopback(0);
     while (true)
     {
         ENetAddress from{};
@@ -100,6 +115,9 @@ std::vector<LoopbackPort::Datagram> LoopbackPort::Receive() noexcept
         const int cReceived = enet_socket_receive(m_socket, &from, &buffer, 1);
         if (cReceived <= 0)
             break;
+        if (static_cast<size_t>(cReceived) > kMaxDatagram || !from.port || from.type != kFamily ||
+            !std::ranges::equal(from.host.v6, local.host.v6))
+            continue;
         const auto cBytes = std::span(data).first(static_cast<size_t>(cReceived));
         datagrams.push_back({from.port, std::vector<uint8_t>(cBytes.begin(), cBytes.end())});
     }
@@ -108,14 +126,12 @@ std::vector<LoopbackPort::Datagram> LoopbackPort::Receive() noexcept
 
 bool LoopbackPort::SendTo(uint16_t aPort, const void* apData, size_t aSize) noexcept
 {
-    if (m_socket == ENET_SOCKET_NULL)
+    if (m_socket == ENET_SOCKET_NULL || !aPort || !apData || !aSize || aSize > kMaxDatagram)
         return false;
-    ENetAddress to{};
-    enet_address_build_loopback(&to, ENET_ADDRESS_TYPE_IPV4);
-    to.port = aPort;
+    const auto to = Loopback(aPort);
     ENetBuffer buffer{};
     buffer.data = const_cast<void*>(apData); // NOLINT(cppcoreguidelines-pro-type-const-cast): enet only reads it
     buffer.dataLength = aSize;
-    return enet_socket_send(m_socket, &to, &buffer, 1) >= 0;
+    return enet_socket_send(m_socket, &to, &buffer, 1) == static_cast<int>(aSize);
 }
 } // namespace Net
