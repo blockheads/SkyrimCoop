@@ -130,7 +130,8 @@
     X(RequestOffence) \
     X(RequestFollowerPress) \
     X(RequestExposure) \
-    X(RequestSpellWeather)
+    X(RequestSpellWeather) \
+    X(RequestReportSight)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -278,7 +279,8 @@
     X(NotifyLockCaught) \
     X(NotifyServedTime) \
     X(NotifyFollower) \
-    X(NotifyStoryReward)
+    X(NotifyStoryReward) \
+    X(NotifyCheckSight)
 
 #define COOP_OPCODE(aName) k##aName,
 

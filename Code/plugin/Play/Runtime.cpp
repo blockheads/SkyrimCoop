@@ -15,6 +15,7 @@
 #include <Intercepts/Pairs.h>
 #include <Intercepts/SaveList.h>
 #include <Intercepts/Scripts.h>
+#include <Intercepts/Spatial.h>
 #include <Intercepts/Stealth.h>
 #include <LoadGameEvents.h>
 #include <Play/Death.h>
@@ -176,6 +177,20 @@ void ConnectScripts()
             },
     };
     Hooks::SetScriptCalls(&callbacks);
+    static constexpr Hooks::SpatialCalls spatial{
+        .phase = [](auto... args) { return s_scripts.Phase(args...); },
+        .list = [](const TESCondition* list, ConditionCheckParams& params, Engine::SignatureOf<29895>* real) {
+            return s_scripts.List(list, params, real);
+        },
+        .command = [](auto... args) { return s_scripts.Command(args...); },
+        .location = [](auto... args) { return s_scripts.Location(args...); },
+        .poll = [](auto... args) { return s_scripts.Poll(args...); },
+        .check = [](Actor* viewer, TESObjectREFR* target, bool& used, Engine::SignatureOf<53829>* real) {
+            return s_scripts.Check(viewer, target, used, real);
+        },
+        .registration = [](auto... args) { return s_scripts.Registration(args...); },
+    };
+    Hooks::SetSpatialCalls(&spatial);
 }
 
 void ConnectDialogue()
@@ -572,6 +587,7 @@ void Stop()
     s_riding.Shutdown();
     Hooks::SetMountCallbacks(nullptr);
     Hooks::SetDialogueCallbacks(nullptr);
+    Hooks::SetSpatialCalls(nullptr);
     Hooks::SetScriptCalls(nullptr);
     DragonSouls::SetQuiet(nullptr);
     Native::StopWatchingProgress();

@@ -39,12 +39,13 @@ bool Game::Live::Settled() const
     return inventory.Settled(loop) && kills.Settled() &&
            (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled() &&
                       host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
-                      !scripts.Input()->PaymentPending()));
+                      !scripts.Input()->PaymentPending() && !scripts.Input()->sight.Waiting()));
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
 {
     session.SetPlaying(false);
+    scripts.Shutdown(loop, aReplaced);
     if (host)
         host->followers.Shutdown(loop, aReplaced);
     travel.Shutdown(loop, aReplaced);
@@ -240,6 +241,9 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             {
                 if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
                     OrderScript(*live.host, input.sender, *order);
+                else if (const auto* report = MessageAs<RequestReportSight>(*input.request))
+                    live.scripts.Input()->sight.Report(input.sender, live.host->Facts(report->check.viewer.actor),
+                                                       *report);
                 else
                     live.host->OnRequest(input.sender, *input.request, live.inventory, m_now);
             }
@@ -484,6 +488,7 @@ void Game::BetweenFrames()
         else if (m_ports.rewards)
             m_live->rewards.BetweenFrames(loop, *m_ports.rewards, m_live->session, m_live->copies.View(loop).local,
                                           m_now);
+        m_live->scripts.Sight(loop, m_live->copies.View(loop), m_now);
         if (m_ports.followers)
             m_live->FollowersBetweenFrames(m_now);
         m_live->Talk(m_ports.dialogue);
