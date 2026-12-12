@@ -1,6 +1,6 @@
 #include <catch2/catch.hpp>
 
-#include <TestHarness/GaitMeasure.h>
+#include <harness/TestHarness/GaitMeasure.h>
 
 using namespace TestHarness;
 

@@ -21,14 +21,6 @@ harness or lifetime checks that make no gameplay assertion. A link identifies th
 Use `scripts/check.sh --rewrite --no-dll` for a machine without the Windows toolchain. The full integration
 gate still includes unported UI, harness and peer checks.
 
-For changes involving files, paths or runtime-specific C++ behaviour, also run
-`scripts/check_windows_tests.sh` on Linux. It builds the four Windows test binaries with
-the plugin's clang-cl toolchain and runs them in a dedicated `build/wine-msvc-tests` prefix
-using the configured Proton. This needs no games or duo. The Windows C runtime rejected
-`ios::noreplace` while writing the first portable guest record in `20261212-074118-duo`.
-The new game case and the existing record unit case reproduced exit `0xc0000409` on
-Windows binaries under Proton. Both passed under Linux even before the fix.
-
 For one short iteration use the same sanitized configuration.
 
 ```bash
@@ -48,6 +40,45 @@ when comparing coverage.
 Keep new tests in `Code/tests/`, grouped by feature. Model engine facts in fakes, including stale callbacks,
 partial native changes and operations that complete between frames. A failed grant, a competing input or
 a late result must go through the production handlers.
+
+### Windows test gate
+
+On Linux, `scripts/check.sh --rewrite` runs the four suites twice. The first pass uses ASan and
+UBSan. The second builds Windows binaries with the Steam 1.7.104 plugin's clang-cl, MSVC STL
+and static CRT, then runs them under Proton. For just the second pass use
+`scripts/check_windows_tests.sh`. Neither pass needs Steam running, Skyrim or a duo slot.
+Git Bash runs the Windows suites natively once. The full integration gate keeps its existing
+platform selection. Use `--rewrite --no-dll` for a Linux-only iteration.
+
+The Windows pass needs Proton with `files/bin/wine64`, GNU `timeout` and `flock`. Set
+`SKYRIM_PROTON_DIR` in the environment or `~/.config/skyrimcoop/paths.env` if Proton is
+outside `$SKYRIM_STEAM_LIBRARY/Proton 10.0`. Missing Proton fails the gate. The usual
+`scripts/toolchain/setup_msvc_toolchain.sh` supplies the SDK and CRT. The runner refreshes
+`build/windows-tests-config` with `COOP_MSVC_TESTS=1`, disables the harness and Tracy, and
+keeps incremental objects in `build/windows-tests`. It uses only `build/wine-msvc-tests`
+as its Wine prefix. Run one gate at a time per checkout.
+
+The table counts case declarations in the active Xmake sources at `35c109a73`. Both platforms
+compile the same list. Use the reported counts for the actual run.
+
+| Target | Linux cases in source | Windows cases in source |
+| --- | ---: | ---: |
+| UnitTests | 204 | 204 |
+| HostAuthorityTests | 26 | 26 |
+| TPTests | 23 | 23 |
+| GameTests | 268 | 268 |
+| Total | 521 | 521 |
+
+The gate prints completed cases, assertions and failures per platform and target. A failed
+command, a missing completion line or zero cases fails the check. See
+`build/check/run-<target>.log` for the native run and `build/check/windows/<target>.log`
+for the Proton run. A Windows CRT invalid parameter prints the available function, file,
+line and module-relative stack addresses to stderr before termination. Keep the matching
+executable and PDB from `build/windows-tests/windows/x64/debug` to resolve those addresses.
+
+The first portable guest record in `20261212-074118-duo` exposed the difference. The Windows
+CRT rejected `ios::noreplace` with `0xc0000409` in the game flow and the record unit case
+under Proton. Both cases had passed on Linux.
 
 ### Native slice checks
 

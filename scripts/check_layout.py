@@ -24,6 +24,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
 LAYERS = ("sync", "hooks", "adapters", "engine", "plugin", "harness", "encoding", "network", "common", "base")
+# Network exports Code/. Check layer-qualified imports, including relative paths. Retired
+# game fixtures used flat engine and plugin search paths that these suites cannot see.
+TEST_ROOTS = ("tests", "sync", "encoding", "network", "common", "")
+FILE_HEADERS = {"fstream", "cstdio", "stdio.h", "filesystem", "experimental/filesystem"}
+TEST_HELPERS = {
+    "harness/TestHarness/GaitMeasure.h",
+    "harness/TestHarness/Play/Session.h",
+    "hooks/Hooks/HookName.h",
+    "plugin/Play/CoSave.h",
+    "plugin/Play/LocalCharacters.h",
+    "plugin/Play/SaveGate.h",
+    "plugin/Ui/UiSnapshot.h",
+}
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 
 
@@ -49,7 +62,8 @@ def collect():
 def resolve(include, source, files):
     # Resolve .. relative to each search root, including Code/ itself.
     include = include.replace("\\", "/")
-    for root in (posixpath.dirname(source), *LAYERS, "", "tests"):
+    roots = TEST_ROOTS if source.startswith("tests/") else (*LAYERS, "", "tests")
+    for root in (posixpath.dirname(source), *roots):
         candidate = posixpath.normpath(posixpath.join("Code", root, include)).removeprefix("Code/")
         if candidate in files:
             return candidate
@@ -144,6 +158,10 @@ HOOK_SCHEDULING = {"sync/core/MainLoopTasks.h", "sync/core/TaskQueue.h", "sync/c
 
 
 def import_error(source, origin, included, target):
+    if origin == "tests":
+        if target in TEST_ROOTS or target.startswith("sync/") or included in TEST_HELPERS:
+            return None
+        return "offline test reaches a native layer"
     if target == "tests" or included.endswith("_tests.cpp"):
         return "production includes tests"
     if origin == "engine" and target not in ("engine", "common", "base"):
@@ -163,6 +181,8 @@ def import_error(source, origin, included, target):
     if origin == "encoding" and target not in ("encoding", "common", "base"):
         return "encoding uses a layer above it"
 
+    if origin.startswith("sync/") and included == "sync/tools/ReportPaths.h" and source != "sync/tools/ReportPaths.cpp":
+        return "sync imports the plugin's diagnostics paths"
     if origin == "sync/core" and (is_feature(target) or target == "sync/game"):
         return "core uses a feature or game"
     if is_feature(origin) and target == "sync/game":
@@ -201,13 +221,15 @@ def main(argv):
     features = collections.defaultdict(list)
     friends = []
     for source, origin in files.items():
-        if origin in (None, "tests") or source.endswith("_tests.cpp"):
+        if origin is None or (origin != "tests" and source.endswith("_tests.cpp")):
             continue
         text = (CODE / source).read_text(errors="ignore")
         if is_feature(origin) and re.search(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:Coop::)?Game\s*;", COMMENTS.sub("", text)):
             friends.append(source)
         for include in INCLUDE.findall(text):
-            if origin.startswith("sync/") and include in {"fstream", "cstdio", "stdio.h"}:
+            # ReportPaths only names paths for plugin diagnostics. Keep its exception to this one include.
+            if (origin.startswith("sync/") and include in FILE_HEADERS
+                    and (source, include) != ("sync/tools/ReportPaths.h", "filesystem")):
                 findings["sync opens files (must be 0)"][origin, "file I/O"].append((source, include))
             included = resolve(include, source, files)
             target = files.get(included) if included else None

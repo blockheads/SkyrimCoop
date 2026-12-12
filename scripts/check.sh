@@ -3,7 +3,7 @@
 # the plugin, dead code and lint (docs/design/lint.md). About 2-4 minutes in a worktree (skipped when only .md files
 # changed); the pre-push hook (scripts/hooks/pre-push) runs it. Configures xmake first if this checkout never has.
 #   scripts/check.sh            # everything
-#   scripts/check.sh --rewrite  # current handler milestones only (partial gameplay suites)
+#   scripts/check.sh --rewrite  # partial gameplay suites, also under Proton on Linux
 #   scripts/check.sh --no-dll   # the native tests only (no Windows toolchain)
 # Skyrim's scenarios are not part of it: run the affected ones before a feature push (coop_test.py scenario).
 set -uo pipefail
@@ -12,13 +12,16 @@ cd "$ROOT"
 
 # Linux builds the native tests with clang 18 under ASan and UBSan (scripts/xmake-linux.sh, COOP_SANITIZE=1: any
 # report fails its suite); Windows (Git Bash) with the plugin's clang-cl in its own config (COOP_MSVC_TESTS=1).
-case "$(uname -s)" in
+# A shell used for an individual test build must not put the plugin in the test configuration.
+unset COOP_MSVC_TESTS
+HOST_OS=$(uname -s)
+case "$HOST_OS" in
     MINGW*|MSYS*)
         native() { COOP_MSVC_TESTS=1 scripts/xmake-msvc.sh "$@"; }
-        NATIVE_CONFIG="build/windows-tests-config" BIN="build/windows/x64/debug" EXE=".exe" ;;
+        PLATFORM=Windows NATIVE_CONFIG="build/windows-tests-config" BIN="build/windows/x64/debug" EXE=".exe" ;;
     *)
         native() { COOP_SANITIZE=1 scripts/xmake-linux.sh "$@"; }
-        NATIVE_CONFIG="build/linux-sanitize-config" BIN="build/sanitize/linux/x86_64/debug" EXE="" ;;
+        PLATFORM=Linux NATIVE_CONFIG="build/linux-sanitize-config" BIN="build/sanitize/linux/x86_64/debug" EXE="" ;;
 esac
 PY=scripts/py  # python3, or python in Git Bash
 
@@ -31,6 +34,13 @@ for argument in "$@"; do
         *) echo "unknown argument: $argument" >&2; exit 2 ;;
     esac
 done
+
+if (( REWRITE && DLL )); then
+    case "${COOP_SKYRIM_VERSION:-latest}" in
+        latest|1.7.104) export COOP_SKYRIM_VERSION=1.7.104 ;;
+        *) echo "The rewrite gate supports Steam 1.7.104 only. Use the separate full gate for legacy builds." >&2; exit 2 ;;
+    esac
+fi
 
 # Only Markdown or RE journals differ from origin/dev (committed, staged, unstaged or new): nothing to build or test.
 docs_only() {
@@ -46,9 +56,25 @@ if (( ! REWRITE )) && [[ "${CHECK_FORCE:-}" != 1 ]] && docs_only; then
 fi
 
 LOGS="$ROOT/build/check"
-mkdir -p "$LOGS"
+mkdir -p "$LOGS" || exit 1
+if [[ "$HOST_OS" == Linux ]]; then
+    exec 9>"$LOGS/gate.lock" || exit 1
+    flock -n 9 || { echo "A check is already running in this checkout." >&2; exit 1; }
+fi
 FAILED=()
 START=$SECONDS
+
+# A zero exit without a completed run (including a binary with no linked cases) cannot pass.
+completed() {
+    local name="$1" log="$2"
+    [[ "$name" == "run "* ]] || return 0
+    if (( ! REWRITE )) && [[ "$name" == "run GameTests" ]]; then
+        return 0  # game_tests checks every shard against the list.
+    fi
+    grep -Eq "^Gate $PLATFORM ${name#run } cases=[1-9][0-9]* assertions=[0-9]+ failed=0[[:space:]]*$" "$log" && return 0
+    echo "$PLATFORM ${name#run } did not report a completed, nonempty run" >> "$log"
+    return 1
+}
 
 # One step: its name when it starts, then its result; its output goes to build/check/<name>.log, shown only if it fails.
 step() {
@@ -56,17 +82,24 @@ step() {
     local log="$LOGS/${name// /-}.log"
     local begin=$SECONDS
     printf '  %-24s ...\n' "$name"
-    if "$@" > "$log" 2>&1 < /dev/null; then
-        printf '  %-24s ok    %3ds  %s\n' "$name" $((SECONDS - begin)) "$(grep -E "^All tests passed" "$log" | tail -n 1)"
+    if "$@" > "$log" 2>&1 < /dev/null && completed "$name" "$log"; then
+        local summary=""
+        if ! (( REWRITE )); then summary=$(grep -E "^All tests passed" "$log" | tail -n 1); fi
+        printf '  %-24s ok    %3ds  %s\n' "$name" $((SECONDS - begin)) "$summary"
     else
         printf '  %-24s FAIL  %3ds  (%s)\n' "$name" $((SECONDS - begin)) "${log#"$ROOT"/}"
         # The failed checks or the compiler's errors, else the end of the log.
-        if grep -qE "FAILED:|error:|never happened" "$log"; then
+        if grep -q "CRT invalid parameter" "$log"; then
+            grep -A33 "CRT invalid parameter" "$log"
+        elif grep -qE "FAILED:|error:|never happened" "$log"; then
             grep -E -A6 "FAILED:|error:|never happened" "$log" | head -n 40
         else
             tail -n 40 "$log"
         fi | sed 's/^/      /'
         FAILED+=("$name")
+    fi
+    if (( REWRITE )); then
+        sed -n -E '/^Gate (Linux|Windows) /{ s/^Gate /      /; s/\r$//; p; }' "$log"
     fi
 }
 
@@ -79,6 +112,10 @@ game_tests() {
     # Catch2 reads a comma in a name as "or": escaped, as are brackets and backslashes.
     "$binary" --list-test-names-only | grep . | sed 's/[],[\\]/\\&/g' \
         | awk -v dir="$dir" -v n="$SHARDS" '{ print > (dir "/" (NR % n) ".cases") }'
+    if ! compgen -G "$dir/*.cases" > /dev/null; then
+        echo "GameTests listed no cases"
+        return 1
+    fi
     for shard in "$dir"/*.cases; do
         GAMETESTS_PORT=$((21578 + 16 * $(basename "$shard" .cases))) \
             "$binary" --input-file "$shard" > "${shard%.cases}.log" 2>&1 &
@@ -87,7 +124,7 @@ game_tests() {
     for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
     local listed ran
     listed=$(cat "$dir"/*.cases | wc -l)
-    ran=$(cat "$dir"/*.log | grep -oE "in [0-9]+ test cases|test cases: +[0-9]+" | grep -oE "[0-9]+" | awk '{ s += $1 } END { print s + 0 }')
+    ran=$(cat "$dir"/*.log | grep -oE "in [0-9]+ test cases?|test cases: +[0-9]+" | grep -oE "[0-9]+" | awk '{ s += $1 } END { print s + 0 }')
     if (( failed )); then
         cat "$dir"/*.log
         return 1
@@ -121,7 +158,11 @@ else
 fi
 MSVC_CONFIG="build/msvc-config"
 [[ ${COOP_SKYRIM_VERSION:-latest} == 1.6.1170 ]] && MSVC_CONFIG+="-1.6.1170"
-configured "$NATIVE_CONFIG" || step "configure tests" native f
+if ! configured "$NATIVE_CONFIG"; then
+    step "configure tests" native f
+elif (( REWRITE )) && [[ $PLATFORM == Windows ]]; then
+    step "configure tests" native f -c
+fi
 if (( DLL )) && ! configured "$MSVC_CONFIG"; then
     step "configure Windows" scripts/xmake-msvc.sh f -m dev -y
 fi
@@ -134,7 +175,7 @@ for target in UnitTests HostAuthorityTests TPTests GameTests; do
     if [[ $target == GameTests ]] && (( ! REWRITE )); then
         step "run $target" game_tests
     else
-        step "run $target" "$BIN/$target$EXE"
+        step "run $target" "$BIN/$target$EXE" -r coop -n "$PLATFORM $target" --use-colour no
         if [[ $target == GameTests ]]; then
             step "game requirements" "$PY" scripts/check_game_requirements.py "$BIN/$target$EXE"
         fi
@@ -149,12 +190,19 @@ check_layers() {
 }
 if (( REWRITE )); then
     if (( DLL )); then
+        if [[ "$HOST_OS" == Linux ]]; then
+            step "Windows tests" scripts/check_windows_tests.sh
+        fi
         step "build plugin" scripts/xmake-msvc.sh build -j8 SkyrimCoopPlugin
         step "build loader" scripts/xmake-msvc.sh build -j8 SkyrimCoopLoader
         step "plugin lint" "$PY" scripts/lint.py --rewrite-plugin
     fi
     check_layers
-    step "handler lint" env COOP_SANITIZE=1 "$PY" scripts/lint.py --rewrite
+    if [[ $PLATFORM == Windows ]]; then
+        step "handler lint" env COOP_MSVC_TESTS=1 "$PY" scripts/lint.py --rewrite
+    else
+        step "handler lint" env COOP_SANITIZE=1 "$PY" scripts/lint.py --rewrite
+    fi
     finish
 fi
 

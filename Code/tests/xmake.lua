@@ -3,7 +3,7 @@ target("TPTests")
     set_kind("binary")
     set_group("Tests")
 
-    add_includedirs(".", "../encoding", "../common", "../base", "../external")
+    add_includedirs(".")
     add_files("encoding.cpp", "encoding_fields.cpp", "main.cpp")
     add_deps("SkyrimEncoding")
     add_packages("catch2", "glm", "spdlog")
