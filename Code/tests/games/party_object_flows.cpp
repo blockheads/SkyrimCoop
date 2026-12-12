@@ -270,11 +270,20 @@ TEST_CASE_METHOD(SaveGames, "A bound key is one world item across a holder move,
     homeBag.keys.insert(key.base);
     homeBag.holders[key.alias] = arvel;
     homeBag.bound[key.alias] = key;
+    constexpr HolderMenu menu{static_cast<uint32_t>(arvel), 81};
+    homeHolders.objects[menu.form].handle = menu.handle;
+    awayHolders.objects[menu.form].handle = 82;
     REQUIRE(host.Enter(ben, brought));
     Frame(4);
-    REQUIRE_FALSE(host.HostItems()->TakeBound(ana, first, arvel, StackKey{key.base}));
-    REQUIRE(host.HostItems()->TakeBound(ana, first, arvel, key));
+    // The image still holds the key in the container. Only the receipt crosses the join.
+    host.Holders().Use({menu});
+    host.Holders().Use({menu, HolderMove{HolderActions::Take, {StackKey{key.base}, 1}}});
     Frame(5);
+    CHECK(homeBag.aliasEvents == 0);
+    CHECK(homeBag.holders.at(key.alias) == arvel);
+    host.Holders().Use({menu, HolderMove{HolderActions::Take, {key, 1}}});
+    Frame(5);
+    REQUIRE(homeBag.aliasEvents == 1);
     PickUp();
     Frame(22);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);

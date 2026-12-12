@@ -5,7 +5,6 @@
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
 #include <inventory/rules/Take.h>
-#include <party/rules/Ownership.h>
 
 namespace Coop
 {
@@ -37,23 +36,6 @@ void HostInventory::ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount
             return;
         }
     Charge(aPicker, aItem, aCount, aContext);
-}
-
-bool HostInventory::TakeBound(PlayerId aFinder, ActorLife aActor, SubjectId aSource, const StackKey& aActual)
-{
-    const GrantFacts facts{.item = aActual, .operation = GrantOperation::Transfer, .source = GrantSource::Holder};
-    if (ClassifyGrant(facts) != Grant::Shared)
-        return false;
-    const auto* registered = Find(m_aliases, aActual.alias);
-    if ((registered && registered->item != aActual.base) || !aActual.WellFormed() ||
-        aActual.alias == SubjectId{} || aSource == SubjectId{})
-        m_out.SendTo(aFinder, MessageFrom<NotifyUnavailable>({aSource, Reason::TransferFailed}));
-    else
-    {
-        RegisterAlias({aActual.alias, aSource, aActual.base});
-        OnAlias(aFinder, {aActor, aSource, aActual.alias});
-    }
-    return true;
 }
 
 void HostInventory::RegisterAlias(const AliasStack& aList)

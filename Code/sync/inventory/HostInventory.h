@@ -24,9 +24,6 @@ class HostInventory
     void Quote(PlayerId aPlayer, OfferKey aKey, Prices aPrices);
     [[nodiscard]] int64_t QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext);
-    // After validating the holder request against the host's current list. True consumes the request,
-    // including a refusal. Never follow a bound take with an ordinary withdrawal.
-    [[nodiscard]] bool TakeBound(PlayerId aFinder, ActorLife aActor, SubjectId aSource, const StackKey& aActual);
     void RegisterAlias(const AliasStack& aList);
     void AliasChanged(SubjectId aStack);
     void ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount, const QuantityContext& aContext, bool aWorld);

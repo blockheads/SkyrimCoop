@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/FakeFollowers.h>
+#include <fake/FakeHolders.h>
 #include <fake/FakeSave.h>
 #include <fake/PlaybackGames.h>
 
@@ -12,6 +13,7 @@ constexpr WorldId rewindWorld{240}, nextWorld{241};
 struct SaveGames
 {
     FakeInventory homeBag, awayBag;
+    FakeHolders homeHolders{homeBag}, awayHolders{awayBag};
     FakeCopies homeActors, awayActors;
     FakePlayback home{homeActors}, away{awayActors};
     FakeFollowers followers;
@@ -24,10 +26,10 @@ struct SaveGames
               WorldPort* apHomeWorld = nullptr, WorldPort* apAwayWorld = nullptr)
         : host{world, ana, ana, first,
                {.inventory = homeBag, .copies = &homeActors, .movement = &home, .animation = &home, .saves = &writer,
-                .dialogue = apHostTalk, .objects = apHomeWorld, .followers = &followers, .maps = apHomeMap}},
+                .holders = &homeHolders, .dialogue = apHostTalk, .objects = apHomeWorld, .followers = &followers, .maps = apHomeMap}},
           guest{world, ben, ana, second,
                 {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader,
-                 .dialogue = apGuestTalk, .objects = apAwayWorld, .maps = apAwayMap}}
+                 .holders = &awayHolders, .dialogue = apGuestTalk, .objects = apAwayWorld, .maps = apAwayMap}}
     {
         REQUIRE(host.Join(ana, {first}, {{StackKey{keepsake}, 8}, {goldStack, 12}}, hostId));
         host.HostItems()->Place({cup, plainMug, true});
