@@ -224,9 +224,11 @@ TEST_CASE("An unloaded target, a quiet renewal and an idle camera do not keep a 
     CHECK(sight.Read(view, wall, false) == true);
     CHECK(sight.Refresh(view, 4020).requests.empty());
     CHECK(sight.Read(view, wall, false) == false);
-    sight.Report(guest, viewer, {renewal, true, true});
+    sight.Report(guest, viewer, {check, true, true});
     CHECK(sight.Read(view, wall, false) == false);
-    CHECK(sight.Refresh(view, 14021).requests.empty());
+    sight.Report(guest, viewer, {renewal, true, true});
+    CHECK(sight.Read(view, wall, false) == true);
+    CHECK(sight.Refresh(view, 7020).requests.empty());
     CHECK_FALSE(sight.Read(view, wall, false).has_value());
 }
 
@@ -310,8 +312,8 @@ TEST_CASE("One camera samples locally and reports the first answer, changes and 
     REQUIRE(lost);
     CHECK_FALSE(lost->sees);
     CHECK_FALSE(watch.Changed(500, false));
-    CHECK_FALSE(SightIdle(9999, watch.renewed));
-    CHECK(SightIdle(10000, watch.renewed));
+    CHECK_FALSE(SightIdle(3999, watch.renewed));
+    CHECK(SightIdle(4000, watch.renewed));
     watch = SightWatch{{ActionId{48}, second, wall.target}};
     CHECK(watch.Changed(10000, false));
     CHECK_FALSE(SightIdle(10000, watch.renewed));

@@ -288,8 +288,8 @@ TEST_CASE_METHOD(Watchers, "An unanswered camera releases both the Papyrus stack
     CHECK(home.returns.front() == std::pair{29u, false});
     CHECK_FALSE(vm->sight.Waiting());
     CHECK(host.SavingRecords());
-    Frames(4); // Even the original reliable reply arrived too late.
-    CHECK(Ask() == false);
+    Frames(4); // A delayed reply can answer the next read without resuming the old call twice.
+    CHECK(Ask() == true);
     CHECK(home.returns.size() == 1);
     for (int i = 0; i < 22; ++i)
     {
