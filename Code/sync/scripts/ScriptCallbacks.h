@@ -19,7 +19,7 @@ class ScriptCallbacks
     // Frame thread only. Progress posts between frames and Scripts submits on the next update.
     std::optional<ScriptFieldUpdate> pendingFields;
     ScriptCheckpoint checkpoint;
-    std::atomic<uint64_t> refusedFields{};
+    std::atomic<uint64_t> refusedFields;
     explicit ScriptCallbacks(ScriptView aView, std::vector<uint32_t> aLearned = {});
     [[nodiscard]] std::shared_ptr<const ScriptView> View() const;
     void Publish(ScriptView aView);

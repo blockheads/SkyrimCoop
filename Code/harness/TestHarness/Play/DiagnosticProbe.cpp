@@ -193,7 +193,7 @@ Json Counters(bool aReset)
 
 struct Updates
 {
-    std::atomic<uint64_t> total{}, frozen{}, missingVm{}, saving{}, loading{}, overlaps{}, active{};
+    std::atomic<uint64_t> total, frozen, missingVm, saving, loading, overlaps, active;
 };
 Updates s_updates;
 

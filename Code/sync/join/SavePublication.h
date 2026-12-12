@@ -61,7 +61,7 @@ class SavePublication
 
   private:
     bool m_toldAutosave{};
-    std::atomic<uint64_t> m_positionFallbacks{};
+    std::atomic<uint64_t> m_positionFallbacks;
     std::atomic<View> m_current{std::make_shared<const SaveAccess>()};
 };
 } // namespace Coop

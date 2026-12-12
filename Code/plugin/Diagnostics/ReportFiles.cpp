@@ -56,12 +56,14 @@ std::string_view Attach(const fs::path& aRoot, const fs::path& aPart, const std:
         const auto& path = it->path();
         if (++scanned > 64)
             return kUnsafe;
-        if (Directory(path))
-            used.insert(path);
-        else if (!File(path))
-            return kUnsafe;
-        else if (path.extension() == ".ess")
-            used.insert(path);
+        if (!Directory(path))
+        {
+            if (!File(path))
+                return kUnsafe;
+            if (path.extension() != ".ess")
+                continue;
+        }
+        used.insert(path);
     }
     if (error)
         return kUnsafe;

@@ -256,6 +256,7 @@ Json Status()
               {"error", s_session.error},
               {"transfer", Play::Installed()},
               {"save_refusals", SaveRefusals()},
+              {"save_position_fallbacks", Coop::Runtime::SavePositionFallbacks()},
               {"pending_deletions", Coop::Runtime::PendingDeletions()},
               {"world", view ? static_cast<uint64_t>(view->world) : 0},
               {"world_ready", Coop::Runtime::Ready()}}},
