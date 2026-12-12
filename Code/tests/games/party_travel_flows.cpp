@@ -354,3 +354,41 @@ TEST_CASE_METHOD(TravelGames, "A second load places the same player copies at on
         CHECK(home.playback.landings.at(second.actor) == target.place);
     }
 }
+
+TEST_CASE_METHOD(TravelGames, "A held door belongs to the world that asked for it",
+                 "[travel][req:features/travel:R1][req:general/once:R1]")
+{
+    away.native.queue = QueuedMove{cave, 0, true};
+    away.Frame(now += 16);
+    REQUIRE(away.native.queue);
+    SECTION("Leaving before the host replies clears the exact native move")
+    {
+        REQUIRE(guest.ReleaseWorld());
+        CHECK_FALSE(away.native.queue);
+        CHECK(away.native.cancelled == 1);
+        CHECK(away.native.nativeMoves == 0);
+    }
+    SECTION("A new native slot has already replaced the held one")
+    {
+        away.native.queue = QueuedMove{road};
+        REQUIRE(guest.ReleaseWorld());
+        CHECK(away.native.queue == QueuedMove{road});
+        CHECK(away.native.cancelled == 0);
+    }
+}
+
+TEST_CASE_METHOD(TravelGames, "A fast travel press reaching the host after death is answered once",
+                 "[travel][fast-travel][req:features/travel:R1]")
+{
+    away.native.markers.emplace(92, road);
+    away.native.queue = QueuedMove{{}, 92};
+    away.Frame(now += 16);
+    REQUIRE(away.native.queue);
+    host.SetPlayer(ben, {second, false});
+    Frames(10);
+    CHECK_FALSE(away.native.queue);
+    CHECK(away.native.cancelled == 1);
+    CHECK(away.native.nativeMoves == 0);
+    CHECK(home.native.follows.empty());
+    CHECK(other.native.follows.empty());
+}
