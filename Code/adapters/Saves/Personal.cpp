@@ -288,7 +288,7 @@ bool SelectMagic(PlayerCharacter& aPlayer, uint32_t aSlot, uint32_t aForm)
     return true;
 }
 
-bool RestoreFavorites(PlayerCharacter& aPlayer, std::span<const Favorite> aFavorites)
+bool RestoreFavorites(const PlayerCharacter& aPlayer, std::span<const Favorite> aFavorites)
 {
     if (!Available(aPlayer) || ReadingItems())
         return false;

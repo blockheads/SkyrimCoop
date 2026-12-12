@@ -1,7 +1,7 @@
 #include <fake/ActorGames.h>
 #include <fake/PlaybackGames.h>
-#include <harness/TestHarness/Play/LocalSession.h>
 #include <harness/TestHarness/Play/Session.h>
+#include <plugin/Play/NetworkGame.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -11,8 +11,8 @@ namespace
 struct LocalGames
 {
     FakeInventory here, there;
-    LocalSession host{{here}, "Skyrim.esm", {}};
-    LocalSession guest{{there}, "Skyrim.esm", {{plainMug, 4}}};
+    NetworkGame host{{here}, "Skyrim.esm", {}};
+    NetworkGame guest{{there}, "Skyrim.esm", {{plainMug, 4}}};
     uint64_t now{};
 
     void Step()
@@ -66,7 +66,7 @@ TEST_CASE_METHOD(LocalGames, "Two games send a pickup through the real ENet list
 TEST_CASE_METHOD(LocalGames, "A different load order cannot bind a sender or receive the host inventory",
                  "[transport][req:features/session:R6]")
 {
-    LocalSession incompatible{{there}, "Skyrim.esm,Other.esp", {}};
+    NetworkGame incompatible{{there}, "Skyrim.esm,Other.esp", {}};
     const auto port = host.Host(world);
     REQUIRE(port != 0);
     REQUIRE(incompatible.Connect(port));
@@ -97,10 +97,10 @@ TEST_CASE("Two guests reach for one numbered stack. The first gets it and a late
         native->objects[cup] = true;
         native->stacks[cup] = {heirloom, 2};
     }
-    LocalSession host{{home}, "loaded", {}};
-    LocalSession first{{left}, "loaded", {}};
-    LocalSession second{{right}, "loaded", {}};
-    LocalSession arrival{{late}, "loaded", {}};
+    NetworkGame host{{home}, "loaded", {}};
+    NetworkGame first{{left}, "loaded", {}};
+    NetworkGame second{{right}, "loaded", {}};
+    NetworkGame arrival{{late}, "loaded", {}};
     const auto port = host.Host(world);
     REQUIRE(port);
     REQUIRE(first.Connect(port));
@@ -493,8 +493,8 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
     FakeInventory hostItems, guestItems;
     FakeCopies home, away;
     FakePlayback here(home), there(away);
-    LocalSession host{{hostItems, &home, &here, &here}, "Skyrim.esm", {}};
-    LocalSession guest{{guestItems, &away, &there, &there}, "Skyrim.esm", {}};
+    NetworkGame host{{hostItems, &home, &here, &here}, "Skyrim.esm", {}};
+    NetworkGame guest{{guestItems, &away, &there, &there}, "Skyrim.esm", {}};
     home.player = Dressed({});
     away.player = Dressed({});
     away.player->looks.name = "Guest";

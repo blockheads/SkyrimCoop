@@ -1,7 +1,7 @@
+#include <Play/NetworkGame.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <TestHarness/Play/LocalPlay.h>
-#include <TestHarness/Play/LocalSession.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <chrono>
@@ -11,15 +11,15 @@ namespace Coop::LocalPlay
 {
 namespace
 {
-std::unique_ptr<LocalSession> s_session;
+std::unique_ptr<NetworkGame> s_session;
 bool s_reading{};
 uint64_t s_world{};
 
-std::unique_ptr<LocalSession> Open()
+std::unique_ptr<NetworkGame> Open()
 {
     if (s_session || !Runtime::Ready() || Native::ReadingItems())
         return {};
-    return std::make_unique<LocalSession>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
+    return std::make_unique<NetworkGame>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
 }
 } // namespace
 

@@ -23,7 +23,7 @@ struct PersonalChecks
 [[nodiscard]] std::optional<PersonalState> ReadPersonal(PlayerCharacter& aPlayer, const PersonalChecks& aChecks);
 [[nodiscard]] std::array<uint32_t, 3> HeldMagic(const PlayerCharacter& aPlayer);
 [[nodiscard]] bool SelectMagic(PlayerCharacter& aPlayer, uint32_t aSlot, uint32_t aForm);
-[[nodiscard]] bool RestoreFavorites(PlayerCharacter& aPlayer, std::span<const Favorite> aFavorites);
+[[nodiscard]] bool RestoreFavorites(const PlayerCharacter& aPlayer, std::span<const Favorite> aFavorites);
 [[nodiscard]] bool RestoreGlobals(const PlayerCharacter& aPlayer, const PersonalState& aState);
 [[nodiscard]] bool RestoreEffects(PlayerCharacter& aPlayer, std::span<const uint32_t> aCasts,
                                   const std::map<uint32_t, std::map<uint8_t, float>>& aElapsed,

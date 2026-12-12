@@ -92,6 +92,18 @@ class Game
     {
         return m_load.Entry();
     }
+    void WaitForEntry()
+    {
+        m_live->session.SetPlaying(false);
+    }
+    [[nodiscard]] bool CanReceivePlayer() const
+    {
+        return m_live->host && !Paused() && !m_live->host->visits.capture;
+    }
+    [[nodiscard]] StoryId Story() const
+    {
+        return m_live->host ? m_live->host->visits.story : StoryId{};
+    }
     [[nodiscard]] WorldId World() const
     {
         return m_live->session.World();

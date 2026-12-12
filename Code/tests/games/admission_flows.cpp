@@ -1,0 +1,138 @@
+#include <fake/SaveGames.h>
+#include <join/rules/Picker.h>
+#include <plugin/Play/NetworkGame.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+Character Record(CharacterId aId, uint64_t aAccount, std::string aName, uint16_t aLevel)
+{
+    Character record{aId, first, {}, StoryId{77}, 0, true, aAccount};
+    auto& sheet = record.sheet.emplace();
+    sheet.name = std::move(aName);
+    sheet.base = "base";
+    sheet.level = aLevel;
+    for (uint8_t id = 6; id <= 26; ++id)
+        sheet.values[id] = 10;
+    sheet.values[32] = 300;
+    sheet.values[133] = 0;
+    for (const uint8_t id : {24, 25, 26, 32})
+        sheet.permanent[id] = sheet.values[id];
+    return record;
+}
+
+struct AdmissionGames
+{
+    FakeInventory here, there;
+    FakeCopies home, away;
+    FakeSave writer{here, home}, reader{there, away};
+    LocalInstall install{"same", {1, 2}, {{{"Skyrim.esm", 0, false}}}};
+    NetworkGame host{{.inventory = here, .saves = &writer}, install, 707};
+    NetworkGame guest{{.inventory = there, .saves = &reader}, install, 909};
+    Character local = Record(hostId, 909, "Halla", 9);
+    Character carried = Record(guestId, 707, "Bryn", 13);
+    uint64_t now{};
+    int posted{};
+
+    void Step()
+    {
+        host.BetweenFrames();
+        guest.BetweenFrames();
+        if (writer.saves > posted)
+        {
+            host.Playing()->Files({writer.key, writer.saved});
+            ++posted;
+        }
+        host.Update(++now);
+        guest.Update(now);
+    }
+    void Connect()
+    {
+        local.bag = here.bag = {{goldStack, 22}};
+        carried.bag = there.bag = {{goldStack, 13}, {StackKey{boots}, 1}};
+        const auto port = host.Host(world, local);
+        REQUIRE(port);
+        REQUIRE(guest.Connect(port));
+        for (int frame = 0; frame < 500 && !guest.Offer(); ++frame)
+            Step();
+        REQUIRE(guest.Offer());
+        REQUIRE(guest.Offer()->records.empty());
+        CHECK(writer.saves == 0);
+        const auto& offer = *guest.Offer();
+        const auto choices = Choices(offer, {}, &carried, nullptr);
+        REQUIRE(choices.size() == 1);
+        auto selection = Pick(choices.front(), offer, {}, &carried, nullptr);
+        REQUIRE(selection);
+        REQUIRE(guest.Choose(*selection));
+    }
+};
+} // namespace
+
+TEST_CASE_METHOD(AdmissionGames, "A real ENet selection installs the transferred world and authenticates its player",
+                 "[transport][join][save-sync][req:features/session:R2]")
+{
+    reader.result = LoadResult::Pending;
+    Connect();
+    for (int frame = 0; frame < 1000 && !reader.loads; ++frame)
+        Step();
+    REQUIRE(reader.loads == 1);
+    REQUIRE_FALSE(guest.InParty());
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
+    const auto old = guest.Callbacks();
+    old->replaced = true;
+    reader.FinishLoad();
+    guest.Playing()->Loaded({reader.key, LoadResult::Loaded});
+    for (int frame = 0; frame < 500 && !guest.InParty(); ++frame)
+        Step();
+    INFO(guest.Problem());
+    REQUIRE(guest.InParty());
+    CHECK(old != guest.Callbacks());
+    REQUIRE(reader.sheet);
+    CHECK(reader.sheet->name == "Bryn");
+    CHECK(reader.sheet->level == 13);
+    CHECK(there.bag[goldStack] == 13);
+    CHECK(here.bag[goldStack] == 22);
+    CHECK(reader.inherited[goldStack] == 22);
+    guest.Close();
+    for (int frame = 0; frame < 100 && host.HasGuests(); ++frame)
+        Step();
+    CHECK(host.Playing()->SavedCharacters(909).empty());
+    REQUIRE(host.Playing()->SavedCharacters(707).size() == 1);
+    CHECK(host.Playing()->SavedCharacters(707).front().id == guestId);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A refused effect restoration reports the problem and never plays that world",
+                 "[transport][join][save-sync][req:features/session:R6]")
+{
+    reader.refusePersonal = true;
+    Connect();
+    for (int frame = 0; frame < 1000 && !guest.Closed(); ++frame)
+        Step();
+    CHECK_FALSE(guest.InParty());
+    CHECK(guest.Closed());
+    CHECK(guest.Problem() == "Skyrim could not restore active effects.");
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason before choosing a character",
+                 "[transport][join][req:features/session:R6]")
+{
+    auto changed = install;
+    changed.plugins.ModList.push_back({"Extra.esp", 2, false});
+    NetworkGame other{{there}, changed, 909};
+    const auto port = host.Host(world, local);
+    REQUIRE(port);
+    REQUIRE(other.Connect(port));
+    for (int frame = 0; frame < 500 && !other.Closed(); ++frame)
+    {
+        Step();
+        other.Update(now);
+        CHECK_FALSE(other.Offer());
+    }
+    CHECK(other.Problem().find("Extra.esp") != std::string::npos);
+    CHECK(host.Problem() == other.Problem());
+    CHECK(writer.saves == 0);
+    CHECK_FALSE(host.HasGuests());
+}
