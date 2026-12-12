@@ -319,6 +319,7 @@ TEST_CASE("A mounted guest follows a host door and hands back the same horse at 
     games.Frame(6);
     REQUIRE(games.host.Movement().Current(bay.actor));
     REQUIRE(games.host.Movement().Current(bay.actor)->latest.place == inn.place);
+    const auto arrivalSignals = driver.travel.signals.size();
     driver.travel.onDepart = [&](const TravelSignal& aSignal) {
         REQUIRE_FALSE(aSignal.leading);
         REQUIRE(aSignal.target == cave);
@@ -328,7 +329,8 @@ TEST_CASE("A mounted guest follows a host door and hands back the same horse at 
     };
     games.home.travel.queue = QueuedMove{cave, 0, true};
     games.Frame(18);
-    REQUIRE(driver.travel.signals.size() == 1);
+    REQUIRE(driver.travel.signals.size() == arrivalSignals + 1);
+    REQUIRE(driver.travel.nativeMoves == arrivalSignals + 1);
     REQUIRE(driver.travel.Here() == cave);
     REQUIRE(driver.playback.locations.at(handle) == cave.place);
     driver.Dismount();
