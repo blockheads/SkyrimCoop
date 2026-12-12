@@ -66,7 +66,7 @@ Native::PlayerTravel s_travel(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 Native::Conversations s_dialogue(s_actors, []() -> std::shared_ptr<DialogueCallbacks> { return s_input.load(); },
-                                 {&DecideTalk, &TurnForSpeaker, &CloseForDialogue});
+                                 {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness});
 bool CanAct()
 {
     return ActionInput() != nullptr;
@@ -125,6 +125,7 @@ void ConnectDialogue()
         .start = [](Actor* apActor, bool aForced, TESTopicInfo* apInfo,
                     bool& aQueued) { return s_dialogue.Asked(apActor, aForced, apInfo, aQueued); },
         .starting = [] { return s_dialogue.Starting(); },
+        .lookAngle = [](auto... args) { return s_dialogue.LookAngle(args...); },
         .begin = [](auto... args) { return s_dialogue.Begin(args...); },
         .build = [](auto... args) { return s_dialogue.Build(args...); },
         .topic = [](TESTopic* apTopic) { s_dialogue.Topic(apTopic); },

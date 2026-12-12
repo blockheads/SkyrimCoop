@@ -11,6 +11,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <algorithm>
+#include <limits>
 
 namespace Coop::Native
 {
@@ -198,6 +199,23 @@ bool Conversations::Open(const Conversation& aCurrent)
     show(speaker.Get()->GetDisplayFullName());
     turn(PlayerCharacter::Get());
     return true;
+}
+
+float Conversations::LookAngle(PlayerCharacter* apPlayer, Engine::SignatureOf<40498>* apReal) const
+{
+    // 35282 sets menuOpen even when the host skipped the movie. 42338 still limits horizontal input.
+    const auto* manager = MenuTopicManager::Get();
+    if (!manager || !manager->menuOpen)
+        return apReal(apPlayer);
+    const auto target = m_target.load();
+    if (!target || manager->speaker != target->speaker.handle)
+        return apReal(apPlayer);
+    const auto input = m_input();
+    const auto display = m_display.load();
+    if (m_decide.freeLook(input && input->CanAct(), target->cause.conversation,
+                          display ? display->turn.conversation : ActionId{}))
+        return (std::numeric_limits<float>::max)();
+    return apReal(apPlayer);
 }
 
 void Conversations::Display(const DialogueDisplay& aDisplay)

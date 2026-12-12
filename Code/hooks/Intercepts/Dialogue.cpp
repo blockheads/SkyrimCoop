@@ -70,6 +70,17 @@ struct TurnToSpeaker : Detour<40496>
     }
 };
 
+struct DialogueLook : Detour<40498>
+{
+    static constexpr bool kRecorded = false;
+    static float Hook(PlayerCharacter* apPlayer)
+    {
+        if (const auto* calls = s_calls.load())
+            return calls->lookAngle(apPlayer, &Real);
+        return Real(apPlayer);
+    }
+};
+
 struct BeginInfo : Detour<25616>
 {
     static uint64_t Hook(TESTopicInfo* apInfo, int32_t aStage, uint32_t* apHandle, bool aAny)
@@ -207,6 +218,7 @@ Initializer s_install([] {
     Install<StartDialogue>();
     Install<ShowMenu>();
     Install<TurnToSpeaker>();
+    Install<DialogueLook>();
     Install<BeginInfo>();
     Install<BuildTopics>();
     Install<AddTopic>();

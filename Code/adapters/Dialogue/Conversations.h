@@ -58,6 +58,7 @@ class Conversations final : public DialoguePort
     bool OtherPlayer(Actor* apActor) const;
     bool Asked(Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued);
     static bool Starting();
+    float LookAngle(PlayerCharacter* apPlayer, Engine::SignatureOf<40498>* apReal) const;
     uint64_t Begin(TESTopicInfo* apInfo, int32_t aStage, uint32_t* apHandle, bool aAny, Engine::SignatureOf<25616>* apReal);
     uint64_t Build(MenuTopicManager* apManager, Engine::SignatureOf<35287>* apReal);
     static void Topic(TESTopic* apTopic);

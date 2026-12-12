@@ -19,6 +19,7 @@ struct DialogueDecisions
     TalkPress (*talk)(bool, bool, bool, bool, bool);
     bool (*turn)(bool, bool, bool);
     bool (*close)(std::string_view, bool);
+    bool (*freeLook)(bool, ActionId, ActionId);
 };
 
 struct Talker

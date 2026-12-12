@@ -13,6 +13,7 @@ struct DialogueCallbacks
     bool (*otherPlayer)(Actor*);
     bool (*start)(Actor*, bool, TESTopicInfo*, bool&);
     bool (*starting)();
+    float (*lookAngle)(PlayerCharacter*, Engine::SignatureOf<40498>*);
     uint64_t (*begin)(TESTopicInfo*, int32_t, uint32_t*, bool, Engine::SignatureOf<25616>*);
     uint64_t (*build)(MenuTopicManager*, Engine::SignatureOf<35287>*);
     void (*topic)(TESTopic*);

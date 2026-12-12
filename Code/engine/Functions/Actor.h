@@ -218,6 +218,7 @@ ENGINE_SIGNATURE(40476, void(PlayerCharacter*, bool)); // PlayerCharacter::ShowF
 ENGINE_SIGNATURE(40485, uint64_t(PlayerCharacter*)); // PlayerCharacter::WaitStep
 ENGINE_SIGNATURE(40488, void(PlayerCharacter*, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)); // PlayerCharacter::AddSkillExperience
 ENGINE_SIGNATURE(40496, void(PlayerCharacter*));
+ENGINE_SIGNATURE(40498, float(PlayerCharacter*)); // Speaker bearing relative to the camera, FLT_MAX for unrestricted look.
 ENGINE_SIGNATURE(40500, void(bool)); // PlayerCharacter::SetGodMode
 ENGINE_SIGNATURE(40533, char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)); // PlayerCharacter::PickUpObject
 ENGINE_SIGNATURE(40535, void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell)); // PlayerCharacter::SetPlayerMapMarker
