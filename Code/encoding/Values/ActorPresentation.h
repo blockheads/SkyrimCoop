@@ -79,12 +79,24 @@ struct Gaze
     bool operator==(const Gaze&) const = default;
 };
 
+struct ActorPool
+{
+    float permanent{};
+    float temporary{};
+    float current{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(permanent, temporary, current);
+    }
+    bool operator==(const ActorPool&) const = default;
+};
+
 struct ActorCondition
 {
     uint32_t level{};
-    float health{};
-    float magicka{};
-    float stamina{};
+    ActorPool health;
+    ActorPool magicka;
+    ActorPool stamina;
     float alpha{1};
     bool drawn{};
     bool sneaking{};

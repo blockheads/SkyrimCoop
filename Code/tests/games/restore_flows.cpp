@@ -293,7 +293,7 @@ TEST_CASE_METHOD(SaveGames, "A saved body keeps its last position without revivi
     Frame(5);
     auto fallen = Dressed(guard);
     fallen.state.dead = true;
-    fallen.state.health = 0;
+    fallen.state.health.current = 0;
     host.Actors().Report(fallen);
     Frame(4);
     const auto before = SaveNow();

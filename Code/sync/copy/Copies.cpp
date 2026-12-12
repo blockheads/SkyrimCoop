@@ -138,7 +138,7 @@ void Copies::Update(GameLoop)
         if (next == BuildStep::Stale)
             continue;
         const auto binding = result.after ? std::optional{result.after->key} : std::nullopt;
-        const bool ready = next == BuildStep::Ready;
+        const bool ready = CanRender(next);
         if (row->binding != binding || row->ready != ready)
         {
             row->binding = binding;
@@ -166,10 +166,13 @@ void Copies::Update(GameLoop)
         if (AcceptChange(m_view.world, row, change) && PresentHere(m_view.here, row->record))
         {
             // An empty replacement from the native registry confirms loss of its handle.
-            row->binding = change.replacement;
-            row->ready = false;
+            if (row->binding != change.replacement)
+            {
+                row->binding = change.replacement;
+                row->ready = false;
+                m_dirty = true;
+            }
             m_pending[key.body.actor].reset();
-            m_dirty = true;
         }
     }
 }
@@ -227,7 +230,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             m_pPort->Equip(actor, apTarget->hands);
             break;
         case BuildStep::State:
-            m_pPort->Restore(actor, apTarget->state);
+            m_pPort->Restore(actor, apTarget->state, ReconcilePools(seen->state, apTarget->state));
             break;
         case BuildStep::Create:
         case BuildStep::Retire:

@@ -1,5 +1,6 @@
 #pragma once
 #include <copy/CopyTypes.h>
+#include <span>
 
 namespace Coop
 {
@@ -21,6 +22,7 @@ struct CopyPort
     virtual void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) = 0;
     virtual void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) = 0;
     virtual void Equip(const PlaybackActor& aActor, const Hands& aHands) = 0;
-    virtual void Restore(const PlaybackActor& aActor, const ActorCondition& aState) = 0;
+    virtual void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
+                         std::span<const PoolWrite> aWrites) = 0;
 };
 } // namespace Coop

@@ -152,11 +152,28 @@ TEST_CASE("A late guest adopts the host's initial actors before hiding other mod
     guest.UpdateAt(300);
     guest.BetweenFrames();
     CHECK_FALSE(away.guest);
-    for (auto& packet : host.Outgoing())
+    auto packets = host.Outgoing();
+    REQUIRE(packets.size() >= 2);
+    auto life = std::move(packets.back());
+    packets.pop_back();
+    // Even when a respawn is ordered immediately after admission it follows the initial life.
+    const ActorLife respawn{second.actor, LifeId{20}};
+    host.SetPlayer(ben, {respawn});
+    for (auto& packet : packets)
         guest.Bind(ana).Receive(std::move(packet.bytes));
+    guest.UpdateAt(325);
+    guest.BetweenFrames();
+    CHECK(away.actors.contains(kInnkeeper));
+    CHECK_FALSE(away.guest);
+    guest.Bind(ana).Receive(std::move(life.bytes));
     guest.UpdateAt(350);
     guest.BetweenFrames();
     REQUIRE(away.actors.contains(kInnkeeper));
     CHECK(away.guest);
     CHECK(away.hidden == std::set<uint32_t>{0x711});
+    for (auto& packet : host.Outgoing())
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+    guest.UpdateAt(375);
+    guest.BetweenFrames();
+    CHECK(guest.Actors().Status()->local == respawn);
 }

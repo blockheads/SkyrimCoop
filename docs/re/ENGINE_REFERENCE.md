@@ -344,10 +344,10 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 13057 | `0x195c90` | `TESQueuedHandles::QueueReference` | IDA | call | `queue` | [Population.cpp:183](../../Code/adapters/Actors/Population.cpp#L183) |  |
-| 13308 | `0x1a2200` | `TES::IsCellLoaded` | IDA meh | call | `loaded` | [Population.cpp:181](../../Code/adapters/Actors/Population.cpp#L181) |  |
-| 13321 | `0x1a3b50` | `TES::GetCellLoadPriority` | IDA meh | call | `priority` | [Population.cpp:182](../../Code/adapters/Actors/Population.cpp#L182) |  |
-| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `spawn` | [ActorCopies.cpp:189](../../Code/adapters/Actors/ActorCopies.cpp#L189) |  |
+| 13057 | `0x195c90` | `TESQueuedHandles::QueueReference` | IDA | call | `queue` | [Population.cpp:198](../../Code/adapters/Actors/Population.cpp#L198) |  |
+| 13308 | `0x1a2200` | `TES::IsCellLoaded` | IDA meh | call | `loaded` | [Population.cpp:196](../../Code/adapters/Actors/Population.cpp#L196) |  |
+| 13321 | `0x1a3b50` | `TES::GetCellLoadPriority` | IDA meh | call | `priority` | [Population.cpp:197](../../Code/adapters/Actors/Population.cpp#L197) |  |
+| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `spawn` | [ActorCopies.cpp:199](../../Code/adapters/Actors/ActorCopies.cpp#L199) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Reference.h:34](../../Code/adapters/Actors/Reference.h#L34) |  |
 | 19787 | `0x2f0d20` | `TESObjectREFR::SetRotationX` | meh | call | `pitch` | [Movement.cpp:39](../../Code/adapters/Actors/Movement.cpp#L39) |  |
 | 19789 | `0x2f0e20` | `TESObjectREFR::SetRotationZ` | meh | call | `yaw` | [Movement.cpp:40](../../Code/adapters/Actors/Movement.cpp#L40) |  |
@@ -365,12 +365,12 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 38903 | `0x6dcda0` | `ActorEquipManager::UnequipSpellBySlot` | IDA | call | `clear` | [Outfit.cpp:83](../../Code/adapters/Actors/Outfit.cpp#L83) |  |
 | 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:206](../../Code/adapters/Actors/Movement.cpp#L206) |  |
 | 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:207](../../Code/adapters/Actors/Movement.cpp#L207) |  |
-| 40245 | `0x739180` | `?` | PL | call | `construct` | [ActorCopies.cpp:188](../../Code/adapters/Actors/ActorCopies.cpp#L188) | **undocumented** |
+| 40245 | `0x739180` | `?` | PL | call | `construct` | [ActorCopies.cpp:198](../../Code/adapters/Actors/ActorCopies.cpp#L198) | **undocumented** |
 | 70717 | `0xef3b40` | `CreateSourceTexture` | SKSE | call | `CreateTexture` | [FacePaint.cpp:93](../../Code/adapters/Actors/FacePaint.cpp#L93) |  |
 | 76207 | `0xfddac0` | `NiAVObject::GetBoneFromName` | PL meh | call | `GetObjectByName` | [FacePaint.cpp:23](../../Code/adapters/Actors/FacePaint.cpp#L23) |  |
 | 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | call | `CreateResourceView` | [FacePaint.cpp:94](../../Code/adapters/Actors/FacePaint.cpp#L94) |  |
 | 254749 | `0x1b400b8` | `?` | CL | data | `faceTable` | [FacePaint.cpp:73](../../Code/adapters/Actors/FacePaint.cpp#L73) |  |
-| 400332 | `0x219e5e8` | `?` | - | data | `queuedHandles` | [Population.cpp:184](../../Code/adapters/Actors/Population.cpp#L184) | **undocumented** |
+| 400332 | `0x219e5e8` | `?` | - | data | `queuedHandles` | [Population.cpp:199](../../Code/adapters/Actors/Population.cpp#L199) | **undocumented** |
 | 414675 | `0x33d49d8` | `gNiRTTI_BSLightingShaderProperty` | meh | data | `NiMaskedShaderRTTI` | [FacePaint.cpp:57](../../Code/adapters/Actors/FacePaint.cpp#L57) |  |
 
 ## adapters/Animation
@@ -1578,7 +1578,7 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 19516 | `0x2dfbd0` | `Character::sub_19516` | meh | call | `s_moveToMyEditorLocation` | [EngineCalls.cpp:850](../../Code/harness/TestHarness/EngineCalls.cpp#L850) |  |
 | 19750 | `0x2eece0` | `TESObjectREFR::FindReferenceFor3D` | CL meh | call | `s_findRef` | [CombatReads.cpp:146](../../Code/harness/TestHarness/CombatReads.cpp#L146) |  |
 | 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `s_activate` | [EngineCalls.cpp:313](../../Code/harness/TestHarness/EngineCalls.cpp#L313) |  |
-| 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [TestHarness.cpp:245](../../Code/harness/TestHarness/TestHarness.cpp#L245) |  |
+| 19796 | `0x2f11b0` | `TESObjectREFR::ActivateRef` | IDA CL meh | call | `activate` | [TestHarness.cpp:248](../../Code/harness/TestHarness/TestHarness.cpp#L248) |  |
 | 21493 | `0x334210` | `GameFunc::native::GetFactionRank` | meh | call | `s_getFactionRank` | [EngineCalls.cpp:1752](../../Code/harness/TestHarness/EngineCalls.cpp#L1752) |  |
 | 21529 | `0x3361e0` | `GameFunc::native::GetIsCurrentPackage` | meh | call | `s_getIsCurrentPackage` | [EngineCalls.cpp:1711](../../Code/harness/TestHarness/EngineCalls.cpp#L1711) |  |
 | 21679 | `0x33b740` | `GameFunc::native::GetRelationshipRank` | meh | call | `s_getRelationshipRank` | [EngineCalls.cpp:1765](../../Code/harness/TestHarness/EngineCalls.cpp#L1765) |  |

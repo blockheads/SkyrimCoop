@@ -238,7 +238,7 @@ TEST_CASE("New aim and health samples keep an installed actor visible", "[copies
     REQUIRE(p.guest.Actors().Allow(key, false, Activity::Render));
     for (int i = 0; i < 12; ++i)
     {
-        actor.state.health += 1.0f;
+        actor.state.health.current += 1.0f;
         actor.state.gaze.yaw += 0.01f;
         p.host.Actors().Report(actor);
         p.Step();
@@ -300,4 +300,65 @@ TEST_CASE_METHOD(ActorGames, "An older delayed equip cannot win after a newer re
     CHECK(shown.hands == target.hands);
     CHECK(guest.Actors().Status()->actors.at(first.actor).ready);
     CHECK(std::ranges::count(away.calls, BuildStep::Hands) == 2);
+}
+
+TEST_CASE_METHOD(ActorGames, "Fortified magicka above the copy's maximum cannot stall the player's animation",
+                 "[values][fortified-pools][npc-copies][req:general/same-on-every-game:R4]")
+{
+    auto mage = Dressed(second);
+    mage.state.magicka = {175, 30, 205};
+    guest.Actors().Report(mage);
+    Settle();
+    const auto& shown = home.actors.at(second.actor);
+    CHECK(shown.state.magicka == mage.state.magicka);
+    CHECK(host.Actors().Allow(shown.key, false, Activity::Render));
+}
+
+TEST_CASE_METHOD(ActorGames, "A copy reconciles a local pool write once, even without another owner report",
+                 "[values][fortified-pools][req:general/same-on-every-game:R3]")
+{
+    auto mage = Dressed(guard);
+    mage.state.magicka = {175, 30, 205};
+    host.Actors().Report(mage);
+    Settle();
+    auto& shown = away.actors.at(guard.actor);
+    away.valueWrites.clear();
+    shown.state.magicka = {175, 0, 140};
+    away.changes.push_back({shown.key, shown.key});
+    Settle();
+    REQUIRE(shown.state.magicka == mage.state.magicka);
+    REQUIRE(away.valueWrites.size() == 2);
+    Settle();
+    CHECK(away.valueWrites.size() == 2);
+
+    // Increase the maximum and spend the same amount. The final current value is unchanged.
+    mage.state.magicka.temporary = 60;
+    host.Actors().Report(mage);
+    Settle();
+    CHECK(shown.state.magicka == mage.state.magicka);
+    mage.state.magicka = {175, -20, 130};
+    host.Actors().Report(mage);
+    Settle();
+    CHECK(shown.state.magicka == mage.state.magicka);
+    mage.state.magicka = {175, 0, 175};
+    mage.state.alpha = 2.25f;
+    host.Actors().Report(mage);
+    Settle();
+    CHECK(shown.state == mage.state);
+}
+
+TEST_CASE_METHOD(ActorGames, "A missed stat write leaves the graph playable and retries on a real change",
+                 "[values][copies][req:features/animation:R1]")
+{
+    away.refuse = BuildStep::State;
+    const auto report = Dressed(first);
+    host.Actors().Report(report);
+    Settle();
+    const auto& shown = away.actors.at(first.actor);
+    REQUIRE(shown.state != report.state);
+    CHECK(guest.Actors().Allow(shown.key, false, Activity::Render));
+    away.refuse.reset();
+    away.changes.push_back({shown.key, shown.key});
+    Settle();
+    CHECK(shown.state == report.state);
 }

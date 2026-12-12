@@ -26,7 +26,8 @@ void HostActors::Join(PlayerId aPlayer, ActorLife aBody, bool aAlive, bool aHasI
     m_players[aPlayer] = aBody;
     if (!aHasImage)
         WriteSnapshot(aPlayer);
-    // Reliable order makes the seat's life the end of the initial actor list, even across frames.
+    // Join creates the player's first role. SetPlayer rejects a player without that role.
+    // Both run on the host's serial thread, so no later life can precede this snapshot on the reliable lane.
     if (aPlayer != m_host)
         m_out.SendTo(aPlayer, MessageFrom<NotifyPlayerLife>(aBody));
 }
@@ -69,7 +70,7 @@ void HostActors::Died(ActorLife aBody)
     if (auto* row = Find(m_actors, aBody.actor))
     {
         row->actor.state.dead = true;
-        row->actor.state.health = 0;
+        row->actor.state.health.current = 0;
         m_out.Publish(MessageFrom<NotifyActorRecord>(*row));
     }
 }

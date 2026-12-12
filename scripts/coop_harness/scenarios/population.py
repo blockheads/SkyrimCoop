@@ -1,5 +1,6 @@
-"""Placed and created actors in two fresh games at the Sleeping Giant Inn."""
+"""Native NPCs before, during and after a local session."""
 import math
+from time import monotonic
 
 from . import pickup
 from ..common import CREATED_ID, INN
@@ -7,6 +8,7 @@ from ..utilities import log
 
 ORGNAR = 0x13486
 CHICKEN = 0xFA6D9  # Also used by scenario_guest_joins_elsewhere in join.py.
+MARKET = "WhiterunOrigin"
 
 
 def one(actors, field, value):
@@ -25,10 +27,13 @@ def representative(host, guest, owner):
         return None
     copy = one(guest, "subject", owner["subject"])
     if (rendered(copy, "copy") and copy["ready"] and copy["registration"] and copy["base"] == owner["base"]
-            and one(guest, "form", copy["form"]) == copy
-            and math.dist(copy["position"], owner["position"]) < 8
-            and math.dist(copy["root"], owner["root"]) < 12):
+            and one(guest, "form", copy["form"]) == copy):
         return copy
+
+
+def follows(owner, copy):
+    return (copy and math.dist(copy["position"], owner["position"]) < 8
+            and math.dist(copy["root"], owner["root"]) < 12)
 
 
 def inn(host, guest, guest_only):
@@ -40,11 +45,11 @@ def inn(host, guest, guest_only):
     chicken = one(host, "base", CHICKEN)
     bird = representative(host, guest, chicken)
     visible = [a for a in guest if a["base"] == CHICKEN and (a["model"] or a["mode"] == "copy")]
-    if not bird or visible != [bird] or min(chicken["form"], bird["form"]) < CREATED_ID:
+    if not follows(chicken, bird) or visible != [bird] or min(chicken["form"], bird["form"]) < CREATED_ID:
         return None
     owner = one(host, "form", ORGNAR)
     copy = representative(host, guest, owner)
-    if (copy and copy["form"] == ORGNAR and copy["graph_tick"] > 0 and copy["sit"] == owner["sit"]
+    if (follows(owner, copy) and copy["form"] == ORGNAR and not copy.get("model_changed") and copy["graph_tick"] > 0 and copy["sit"] == owner["sit"]
             and abs(math.remainder(copy["yaw"] - owner["yaw"], math.tau)) < 0.1
             and all(one(actors, "base", owner["base"]) for actors in (host, guest))):
         return copy
@@ -60,27 +65,114 @@ def moved(first, copy, target):
             and copy["root"][0] - first["root"][0] > 64)
 
 
-def run(ctx):
-    """Orgnar moves on the guest's original reference. Only the host's chicken appears on both games."""
+def player_ready(actors, number):
+    # PlayerSubject keeps players above placed references and below created subjects.
+    copy = one(actors, "subject", (1 << 32) | number)
+    return (rendered(copy, "copy") and copy["ready"] and copy["registration"] and copy["graph_tick"] > 0
+            and all(copy.get(field) for field in ("looks", "outfit", "hands", "state", "process")))
+
+
+def residents(actors):
+    return {a["form"] for a in actors if a["form"] < CREATED_ID and rendered(a, "local")}
+
+
+def adopted(host, guest):
+    """A placed reference keeps its form. Distant actors can have a model without a running graph."""
+    return {a["form"] for a in host if a["form"] < CREATED_ID
+            and (copy := representative(host, guest, a)) and copy["form"] == a["form"]}
+
+
+def restored(guest, original, guest_only, temporary):
+    if any(a["mode"] != "local" or a["subject"] or a["registration"] or a["form"] in temporary for a in guest):
+        return False
+    for base, form in ((original["base"], ORGNAR), (CHICKEN, guest_only)):
+        actor = one(guest, "base", base)
+        if not rendered(actor, "local") or actor["form"] != form:
+            return False
+    return True
+
+
+def describe(rows):
+    parts = []
+    for who, row in rows.items():
+        actors = row["actors"]
+        hidden = sum(a["mode"] == "hidden" for a in actors)
+        ready = sum(a["mode"] == "copy" and a["ready"] for a in actors)
+        parts.append(f"{who} actors={len(actors)} ready_copies={ready} hidden={hidden} "
+                     f"changed_models={row['changed_models']} clips={row['pending_clips']}")
+        focus = [a for a in actors if a["form"] == ORGNAR or a["subject"] >> 32 == 1]
+        focus += [a for a in actors if a["base"] == CHICKEN][:3]
+        for a in focus:
+            root = a["root"]
+            parts.append(f"{a['form']:08X} {a['mode']} reg={a['registration']} ready={a['ready']} "
+                         f"state={a.get('state')} x={a['position'][0]:.1f} root_x={round(root[0], 1) if root else None} "
+                         f"sit={a['sit']} tick={a['graph_tick']}")
+            for field, value in a.get("observed", {}).items():
+                if value != a["expected"][field]:
+                    parts.append(f"{field}={value} expected {a['expected'][field]}")
+    return " | ".join(parts)
+
+
+def observe(ctx, label, check, *, after=0, timeout=10):
+    last = {}
+
+    def sample():
+        # Leave both games free of measurement RPCs between samples.
+        if monotonic() < after:
+            return False
+        for who in pickup.PLAYERS:
+            last[who] = ctx.player_command(who, {"cmd": "population"})
+        return check(last["host"]["actors"], last["guest"]["actors"])
+
+    ctx.wait_for(label, sample, timeout, explain=lambda: describe(last))
+    return last
+
+
+def fresh(ctx, cell):
     for who in pickup.PLAYERS:
         status = ctx.player_command(who, {"cmd": "status"})
         if (status["session"]["state"] != "idle" or not status["session"]["world_ready"]
-                or status["boot"]["command"].lower() != f"coc {INN}".lower()):
-            raise ctx.failure(f"[{who}] start fresh games with duo --load-only --keep-running --cell {INN}")
+                or status["boot"]["command"].lower() != f"coc {cell}".lower()):
+            raise ctx.failure(f"[{who}] start fresh games with duo --load-only --keep-running --cell {cell}")
 
-    last = {}
 
-    def observe(label, check):
-        def sample():
-            for who in pickup.PLAYERS:
-                last[who] = ctx.player_command(who, {"cmd": "population"})
-            return check(last["host"]["actors"], last["guest"]["actors"])
+def report(rows, originals):
+    host, guest = (rows[who]["actors"] for who in pickup.PLAYERS)
+    shared = residents(host) & originals
+    copies = adopted(host, guest)
+    hidden = sum(a["mode"] == "hidden" for a in guest)
+    log(f"[guest] adopted={len(copies & shared)}/{len(shared)} placed={len(copies)} hidden={hidden} "
+        f"changed_models={rows['guest']['changed_models']} clips(host/guest)="
+        f"{rows['host']['pending_clips']}/{rows['guest']['pending_clips']}")
 
-        result = ctx.wait_for(label, sample, 9, explain=lambda: f"last populations {last}")
-        for who, row in last.items():
-            actors = [a for a in row["actors"] if a["form"] == ORGNAR or a["base"] == CHICKEN]
-            log(f"[{who}] {len(row['actors'])} actors, {row['pending_clips']} pending clips, {actors}")
-        return result
+
+def measure(ctx, originals, start, check):
+    traffic = {who: ctx.player_command(who, {"cmd": "status"}) for who in pickup.PLAYERS}
+    for seconds in (5, 10, 15):
+        def ready(host, guest, seconds=seconds):
+            return (player_ready(host, traffic["guest"]["player"]) and player_ready(guest, traffic["host"]["player"])
+                    and check(host, guest, seconds))
+
+        end = observe(ctx, f"{seconds}s with both player copies and the NPCs ready", ready, after=monotonic() + 5)
+        report(end, originals)
+        for who, previous in traffic.items():
+            current = ctx.player_command(who, {"cmd": "status"})
+            elapsed = (current["heartbeat_ms"] - previous["heartbeat_ms"]) / 1000
+            sent = current["line"]["sent"] - previous["line"]["sent"]
+            frames = end[who]["frames"] - start[who]["frames"]
+            ms = end[who]["frame_ms"] - start[who]["frame_ms"]
+            if elapsed <= 0 or frames <= 0 or ms <= 0 or sent < 0:
+                raise ctx.failure(f"[{who}] invalid interval {elapsed}s {sent} bytes {frames} frames {ms} ms")
+            log(f"[{who}] {frames} frames, mean {ms / frames:.2f} ms, {sent} bytes over {elapsed:.3f}s "
+                f"({sent / elapsed:.0f} B/s)")
+            traffic[who] = current
+        start = end
+    return start
+
+
+def run(ctx):
+    """Orgnar follows the host. Leaving restores the guest's own innkeeper and hidden chicken."""
+    fresh(ctx, INN)
 
     def before_join(host, guest):
         bird = one(guest, "base", CHICKEN)
@@ -89,25 +181,50 @@ def run(ctx):
             return bird["form"]
 
     ctx.console_on("guest", f"player.placeatme {CHICKEN:08X} 1")
-    guest_only = observe("both games have Orgnar and only the guest has a chicken", before_join)
+    before = observe(ctx, "both games have Orgnar and only the guest has a chicken", before_join)
+    originals = residents(before["guest"]["actors"])
+    original = one(before["guest"]["actors"], "form", ORGNAR)
+    guest_only = one(before["guest"]["actors"], "base", CHICKEN)["form"]
+    log(f"[guest] local Orgnar {ORGNAR:08X} and chicken {guest_only:08X}")
     pickup.connect(ctx)
     ctx.console_on("host", f"player.placeatme {CHICKEN:08X} 1")
-    first = observe("one placed innkeeper, one hidden chicken and one created copy",
-                    lambda h, g: inn(h, g, guest_only))
-    traffic = {who: ctx.player_command(who, {"cmd": "status"}) for who in pickup.PLAYERS}
-    target = round(one(last["host"]["actors"], "form", ORGNAR)["position"][0]) + 96
+    joined = observe(ctx, "one placed innkeeper, one hidden chicken and one created copy",
+                     lambda h, g: inn(h, g, guest_only))
+    report(joined, originals)
+    first = one(joined["guest"]["actors"], "form", ORGNAR)
+    target = round(one(joined["host"]["actors"], "form", ORGNAR)["position"][0]) + 96
     ctx.console_on("host", f"{ORGNAR:X}.setpos x {target}")
-    observe(f"the same guest model follows Orgnar to x={target} and plays his graph",
-            lambda h, g: moved(first, inn(h, g, guest_only), target))
+    moved_rows = observe(ctx, f"the same guest model follows Orgnar to x={target} and plays his graph",
+                         lambda h, g: moved(first, inn(h, g, guest_only), target))
+    actor = one(moved_rows["guest"]["actors"], "form", ORGNAR)
+    log(f"[guest] Orgnar reg={actor['registration']} root x={first['root'][0]:.1f} to {actor['root'][0]:.1f} "
+        f"sit={actor['sit']} tick={first['graph_tick']} to {actor['graph_tick']}")
+    last = measure(ctx, originals, moved_rows, lambda h, g, seconds: playing(first, inn(h, g, guest_only), seconds))
 
-    # Playback ticks are milliseconds on the host's clock.
-    for seconds in (5, 10, 15):
-        observe(f"Orgnar's graph advances {seconds}s with both chickens accounted for",
-                lambda h, g, seconds=seconds: playing(first, inn(h, g, guest_only), seconds))
-        for who, start in traffic.items():
-            end = ctx.player_command(who, {"cmd": "status"})
-            elapsed = (end["heartbeat_ms"] - start["heartbeat_ms"]) / 1000
-            sent = end["line"]["sent"] - start["line"]["sent"]
-            if elapsed > 0:
-                log(f"[{who}] session sent {sent} bytes over {elapsed:.3f}s ({sent / elapsed:.0f} B/s)")
-            traffic[who] = end
+    temporary = {a["form"] for a in last["guest"]["actors"] if a["mode"] == "copy" and a["form"] >= CREATED_ID}
+    ctx.player_command("guest", {"cmd": "disconnect"})
+    observe(ctx, "the guest's original Orgnar and chicken are local and rendered again",
+            lambda h, g: restored(g, original, guest_only, temporary))
+    status = ctx.player_command("guest", {"cmd": "status"})
+    if (status["session"]["state"] != "disconnected" or status["line"]["online"]
+            or status["player"] or not status["session"]["world_ready"]):
+        raise ctx.failure(f"[guest] expected a disconnected game still in the inn, got {status}")
+
+
+def exterior(ctx):
+    """Measure a midday Whiterun session with at least twenty adopted NPCs."""
+    fresh(ctx, MARKET)
+    for who in pickup.PLAYERS:
+        ctx.console_on(who, "set gamehour to 12")
+    before = observe(ctx, "twenty shared placed NPCs in Whiterun before joining",
+                     lambda h, g: len(residents(h) & residents(g)) >= 20, timeout=20)
+    pickup.connect(ctx)
+    originals = residents(before["guest"]["actors"])
+
+    def crowded(host, guest, seconds=0):
+        return (all(a["mode"] == "copy" or not a["model"] for a in guest)
+                and len(originals & adopted(host, guest)) >= 20)
+
+    joined = observe(ctx, "the guest adopts twenty placed NPCs without duplicates", crowded, timeout=20)
+    report(joined, originals)
+    measure(ctx, originals, joined, crowded)

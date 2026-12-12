@@ -103,3 +103,41 @@ TEST_CASE("The host never emits the player or a duplicate from the process list"
     REQUIRE(respawn.changed.size() == 1);
     CHECK(respawn.changed.front().body.life == LifeId{3});
 }
+
+TEST_CASE("A pool's modifiers are restored before its current value, including a lost fortification",
+          "[fortified-pools]")
+{
+    ActorCondition seen, want;
+    seen.magicka = {155, 50, 170};
+    want.magicka = {175, 0, 170};
+    const std::vector<PoolWrite> expected{{Vital::Magicka, PoolPart::Permanent, 175},
+                                          {Vital::Magicka, PoolPart::Temporary, 0},
+                                          {Vital::Magicka, PoolPart::Current, 170}};
+    CHECK(ReconcilePools(seen, want) == expected);
+    CHECK(ReconcilePools(want, want).empty());
+    CHECK(CanRender(BuildStep::State));
+    CHECK_FALSE(CanRender(BuildStep::Wait));
+}
+
+TEST_CASE("Actor reports accept Skyrim instant alpha and reject bad pool values", "[actor-state]")
+{
+    const PlayerId host{1};
+    ActorReport report{{SubjectId{3}, LifeId{4}}, {7, 0x13746, "Ria", true, 50}};
+    const auto valid = [&] { return DecideActorReport(host, host, nullptr, report, false).has_value(); };
+    report.state.alpha = 2.25f;
+    CHECK(valid());
+    report.state.alpha = 1.75f;
+    CHECK_FALSE(valid());
+    report.state.alpha = 3;
+    report.state.health.temporary = -26;
+    CHECK(valid());
+    report.state.health.temporary = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(valid());
+}
+
+TEST_CASE("Player subjects avoid both NPC ranges", "[copies][discovery]")
+{
+    CHECK(PlayerSubject(PlayerId{}) == SubjectId{});
+    CHECK(PlayerSubject(PlayerId{1}) > NpcSubject(0xfeffffff));
+    CHECK(PlayerSubject(PlayerId{UINT32_MAX}) < NpcSubject(0xff000000));
+}

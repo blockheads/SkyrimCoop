@@ -10,6 +10,7 @@
 #include <adapters/Actors/Reference.h>
 #include <copy/rules/Population.h>
 #include <game/Game.h>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <set>
 
@@ -18,6 +19,10 @@ namespace TestHarness
 namespace
 {
 using Json = nlohmann::json;
+
+// Remember the last pre-join sample. Compare roots only for the same placed reference.
+// This reports observed model changes. A reload which reuses the same address can escape a sample.
+std::map<uint32_t, const void*> s_originals;
 
 Json Position(const NiPoint3& aPoint)
 {
@@ -56,10 +61,14 @@ void DescribeRegistration(Json& aRow, const Coop::CopyView& aWorld, const Coop::
         aRow["state"] = seen->state == expected.state;
         if (seen->state != expected.state)
         {
-            const auto values = [](const Coop::ActorCondition& aState) {
-                return Json{{"level", aState.level},     {"health", aState.health}, {"magicka", aState.magicka},
-                            {"stamina", aState.stamina}, {"alpha", aState.alpha},   {"drawn", aState.drawn},
-                            {"sneak", aState.sneaking},  {"dead", aState.dead}};
+            const auto pool = [](const Coop::ActorPool& aPool) {
+                return Json{aPool.permanent, aPool.temporary, aPool.current};
+            };
+            const auto values = [&pool](const Coop::ActorCondition& aState) {
+                return Json{{"level", aState.level},           {"health", pool(aState.health)},
+                            {"magicka", pool(aState.magicka)}, {"stamina", pool(aState.stamina)},
+                            {"alpha", aState.alpha},           {"drawn", aState.drawn},
+                            {"sneak", aState.sneaking},        {"dead", aState.dead}};
             };
             aRow["observed"] = values(seen->state);
             aRow["expected"] = values(expected.state);
@@ -81,6 +90,9 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
     for (const auto* list : {&lists->highActorHandleArray, &lists->middleHighActorHandleArray})
         if (list && list->data && list->length)
             handles.insert(list->data, list->data + list->length);
+    if (!view)
+        s_originals.clear();
+    uint32_t changedModels{};
     Json actors = Json::array();
     for (const auto handle : handles)
     {
@@ -93,7 +105,15 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
         const auto* model = actor->GetNiNode();
         if (!model && mode == Coop::ActorMode::Local)
             continue;
+        if (!view && model && !actor->IsTemporary())
+            s_originals.emplace(actor->formID, model);
+        const auto original = s_originals.find(actor->formID);
+        const bool changed =
+            mode == Coop::ActorMode::Copy && model && original != s_originals.end() && original->second != model;
+        if (changed)
+            ++changedModels;
         Json row{{"form", actor->formID},
+                 {"model_changed", changed},
                  {"base", Coop::Native::NpcLooks(*npc).base},
                  {"mode", ModeName(mode)},
                  {"position", Position(actor->position)},
@@ -128,7 +148,7 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
             {"actors", std::move(actors)},
             {"frames", aFrames},
             {"frame_ms", aFrameMs},
-            {"hidden_reloads", registry->HiddenReloads()},
+            {"changed_models", changedModels},
             {"pending_clips", Coop::Runtime::PendingClips().pending}};
 }
 } // namespace TestHarness

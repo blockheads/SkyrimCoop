@@ -43,10 +43,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] ActorMode Mode(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
     void FinishedLoading(uint32_t aHandle);
-    [[nodiscard]] uint32_t HiddenReloads() const
-    {
-        return m_hiddenReloads;
-    }
+    void ValueChanged(const Actor* apActor, uint32_t aValue) const;
 
     [[nodiscard]] std::optional<ActorReport> ReadPlayer() const override;
     [[nodiscard]] std::optional<std::vector<NpcObservation>> ReadNpcs() override;
@@ -60,7 +57,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
-    void Restore(const PlaybackActor& aActor, const ActorCondition& aState) override;
+    void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
+                 std::span<const PoolWrite> aWrites) override;
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     void Place(const ActorKey& aKey, const Location& aPlace) override;
@@ -78,6 +76,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         uint32_t form{};
         std::optional<Location> goal;
         uint16_t level{};
+        // A per-registration signal. A late worker only wakes its original body.
+        std::shared_ptr<std::atomic<bool>> pools = std::make_shared<std::atomic<bool>>();
         [[nodiscard]] bool Matches(const Actor* apActor) const;
     };
     struct Entry
@@ -118,7 +118,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         Appearance looks;
     };
     std::map<uint32_t, NpcFace> m_faces;
-    uint32_t m_hiddenReloads{};
     bool m_guest{};
     std::atomic<std::shared_ptr<const JobView>> m_jobs;
     std::map<uint32_t, ActorKey> m_missing;

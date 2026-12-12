@@ -35,6 +35,15 @@ uint16_t ActorCopies::Level(const Actor* apActor) const
     return body ? body->level : 0;
 }
 
+void ActorCopies::ValueChanged(const Actor* apActor, uint32_t aValue) const
+{
+    if (aValue < static_cast<uint32_t>(Vital::Health) || aValue > static_cast<uint32_t>(Vital::Stamina))
+        return;
+    const auto jobs = m_jobs.load();
+    if (const auto* body = jobs ? jobs->Find(apActor) : nullptr)
+        body->pools->store(true, std::memory_order_relaxed);
+}
+
 bool ActorCopies::Owns(const Actor* apActor) const
 {
     const auto jobs = m_jobs.load();
@@ -148,7 +157,8 @@ std::vector<RegistrationChange> ActorCopies::Changes()
         const bool lostPaint = !entry.painted.empty() && !IsPainted(actor);
         if (lostPaint)
             entry.painted.clear();
-        if (before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
+        const bool changed = entry.body.pools->exchange(false, std::memory_order_relaxed);
+        if (changed || before != entry.key || hadProcess != entry.process || hadMaterial != entry.material ||
             hands != entry.hands || lostPaint)
             result.push_back({before, entry.key});
         ++it;

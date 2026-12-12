@@ -870,6 +870,12 @@ class KeyboardCarry(unittest.TestCase):
 class NpcCopies(unittest.TestCase):
     guest_only = 0xFF000800
 
+    @staticmethod
+    def player(number):
+        return dict(subject=(1 << 32) | number, form=0xFF000812, base=0, mode="copy", registration=7, ready=True,
+                    dead=False, model=True, root=[0, 0, 0], position=[0, 0, 0], graph_tick=400, sit=0,
+                    state=True, looks=True, outfit=True, hands=True, process=True)
+
     def rows(self, x=0, tick=100):
         owner = dict(form=population.ORGNAR, base=0x13479, subject=population.ORGNAR, mode="local", model=True,
                      ready=False, dead=False, position=[x, 0, 0], root=[x, 0, 0], yaw=0, graph_tick=0,
@@ -877,8 +883,9 @@ class NpcCopies(unittest.TestCase):
         # The two games independently chose the same temporary form.
         bird = dict(owner, form=self.guest_only, base=population.CHICKEN, subject=2**63 + self.guest_only, sit=0)
         hidden = dict(bird, subject=0, mode="hidden", model=False, root=None)
-        return [owner, bird], [dict(owner, mode="copy", registration=1, graph_tick=tick, ready=True), hidden,
-                               dict(bird, form=self.guest_only + 1, mode="copy", registration=2, ready=True)]
+        return [owner, bird, self.player(2)], [
+            dict(owner, mode="copy", registration=1, graph_tick=tick, ready=True), hidden,
+            dict(bird, form=self.guest_only + 1, mode="copy", registration=2, ready=True), self.player(1)]
 
     def test_guest_native_model_is_gone_and_each_host_actor_has_one_representative(self):
         host, guest = self.rows()
@@ -905,36 +912,96 @@ class NpcCopies(unittest.TestCase):
                        dict(root=first["root"]), dict(position=[60, 0, 0])):
             self.assertFalse(population.moved(first, dict(after, **change), 96))
 
-    def test_only_the_host_moves_orgnar_after_the_guest_joins(self):
+    def test_a_rendered_player_can_still_be_unready(self):
+        row = self.player(2)
+        self.assertTrue(population.player_ready([row], 2))
+        self.assertFalse(population.player_ready([row], 1))
+        for change in (dict(state=False, ready=False, graph_tick=0), dict(ready=False), dict(state=False),
+                       dict(root=None), dict(graph_tick=0), dict(registration=0)):
+            self.assertFalse(population.player_ready([dict(row, **change)], 2))
+
+    def test_restoration_needs_the_original_two_references_with_models_and_no_surviving_copy(self):
+        host, guest = self.rows()
+        original, bird = [dict(a, subject=0) for a in host[:2]]
+        temporary = {guest[2]["form"], guest[3]["form"]}
+        self.assertTrue(population.restored([original, bird], original, self.guest_only, temporary))
+        for bad in ([original], [original, dict(bird, model=False)], [original, dict(bird, form=99)],
+                    [dict(original, registration=2), bird], [guest[0], bird], [original, bird, guest[2]],
+                    [original, bird, dict(guest[3], mode="local", subject=0, registration=0)]):
+            self.assertFalse(population.restored(bad, original, self.guest_only, temporary))
+
+    def test_timeout_names_the_stuck_copy_and_state_difference_without_dumping_the_whole_town(self):
+        _, guest = self.rows(-1213)
+        guest[-1].update(state=False, ready=False, graph_tick=0, observed={"level": 1}, expected={"level": 2})
+        detail = population.describe({"guest": dict(actors=guest + [guest[1]] * 2000, changed_models=1, pending_clips=0)})
+        self.assertIn("00013486", detail)
+        self.assertIn("root_x=-1213", detail)
+        self.assertIn("level=1 expected 2", detail)
+        self.assertLess(len(detail), 1024)
+
+    def scenario(self, name, cell, samples):
         ctx = Session()
         self.addCleanup(ctx.close)
-        self.assertEqual(ctx.registry["npc-copies"].fixture, "loaded")
-        self.assertNotIn("npc-copies", ctx.scenario_names([], "npc"))
-        host, guest = self.rows()
-        before = [host[:1], [host[0], dict(host[1], subject=0)]]
-        samples = [before, (host, guest), *(self.rows(96, tick) for tick in (200, 5200, 10200, 15200))]
-        boot = dict(ok=True, session=dict(state="idle", world_ready=True), boot=dict(command="coc RiverwoodSleepingGiantInn"))
-        status = [boot] + [dict(ok=True, heartbeat_ms=ms, line=dict(sent=ms * 2)) for ms in range(0, 20000, 5000)]
-        replies = {
-            "population": iter(dict(ok=True, actors=actors, pending_clips=0) for pair in samples for actors in pair),
-            "status": iter(row for row in status for _ in range(2)),
-        }
+        self.assertEqual(ctx.registry[name].fixture, "loaded")
+        self.assertNotIn(name, ctx.scenario_names([], "npc"))
+        samples = iter(samples)
+        actors, now = {}, 0
         calls = []
         ctx.console_on = lambda who, line: calls.append((who, line))
-        ctx.player_command = lambda who, request: next(replies[request["cmd"]])
+
+        def command(who, request):
+            if request == {"cmd": "disconnect"}:
+                calls.append((who, "disconnect"))
+                return {"ok": True}
+            if request == {"cmd": "population"}:
+                return dict(actors=actors[who], frames=400 + now // 20, frame_ms=3000 + now,
+                            pending_clips=0, changed_models=int(who == "guest"))
+            self.assertEqual(request, {"cmd": "status"})
+            state = "disconnected" if (who, "disconnect") in calls else "ready" if ("join",) in calls else "idle"
+            number = 1 if who == "host" else 2
+            return dict(session=dict(state=state, world_ready=True), boot=dict(command=f"coc {cell}"),
+                        player=number if state == "ready" else 0, heartbeat_ms=now,
+                        line=dict(online=state == "ready", sent=400 + 2 * now))
 
         def wait_for(label, check, timeout, **kw):
+            nonlocal now
+            now += 5000
+            actors["host"], actors["guest"] = next(samples)
             result = check()
             self.assertTrue(result, label)
             return result
 
+        ctx.player_command = command
         ctx.wait_for = wait_for
         output = io.StringIO()
-        with patch.object(pickup, "connect", lambda ctx: calls.append(("join",))), contextlib.redirect_stdout(output):
-            ctx.registry["npc-copies"].run(ctx)
-        self.assertIn("2000 B/s", output.getvalue())
+        with patch.object(pickup, "connect", lambda ctx: calls.append(("join",))), \
+                patch.object(population, "monotonic", lambda: now / 1000), contextlib.redirect_stdout(output):
+            ctx.registry[name].run(ctx)
+        self.assertEqual(output.getvalue().count("2000 B/s"), 6)
+        self.assertEqual(output.getvalue().count("mean 20.00 ms"), 6)
+        self.assertIn("changed_models=1", output.getvalue())
+        return calls
+
+    def test_only_the_host_moves_orgnar_after_the_guest_joins(self):
+        host, guest = self.rows()
+        locals_ = [dict(a, subject=0) for a in host[:2]]
+        samples = [(locals_[:1], locals_), (host, guest), *(self.rows(96, tick) for tick in (200, 5200, 10200, 15200)),
+                   (host, locals_)]
+        calls = self.scenario("npc-copies", "RiverwoodSleepingGiantInn", samples)
         self.assertEqual(calls, [("guest", "player.placeatme 000FA6D9 1"), ("join",),
-                                 ("host", "player.placeatme 000FA6D9 1"), ("host", "13486.setpos x 96")])
+                                 ("host", "player.placeatme 000FA6D9 1"), ("host", "13486.setpos x 96"),
+                                 ("guest", "disconnect")])
+
+    def test_market_counts_distinct_placed_npcs_even_when_distant_graphs_are_idle(self):
+        host, guest = self.rows()
+        owners = [dict(host[0], form=i, subject=i) for i in range(100, 120)]
+        market = [dict(guest[0], form=i, subject=i, registration=i, graph_tick=0) for i in range(100, 120)]
+        pair = (owners + host[1:], market + guest[1:])
+        self.assertEqual(len(population.adopted(*pair)), 20)
+        for change in (dict(ready=False), dict(base=0), dict(form=101), dict(subject=101), dict(root=None)):
+            self.assertLess(len(population.adopted(owners, [dict(market[0], **change), *market[1:]])), 20)
+        calls = self.scenario("npc-copies-exterior", "WhiterunOrigin", [(owners, owners)] + [pair] * 4)
+        self.assertEqual(calls, [("host", "set gamehour to 12"), ("guest", "set gamehour to 12"), ("join",)])
 
 
 class PlacedPickup(unittest.TestCase):

@@ -130,7 +130,6 @@ void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLook
 
 void ActorCopies::BeginGuest()
 {
-    m_hiddenReloads = 0;
     m_guest = true;
     Publish();
     const auto* lists = ProcessLists::Get();
@@ -179,10 +178,7 @@ void ActorCopies::UpdateModel(Actor& aActor)
     if (Mode(&aActor) == ActorMode::Hidden)
     {
         if (aActor.GetNiNode() && !aActor.IsDisabled())
-        {
-            ++m_hiddenReloads;
             aActor.Reload3D();
-        }
         return;
     }
     const auto handle = aActor.GetHandle().handle.iBits;

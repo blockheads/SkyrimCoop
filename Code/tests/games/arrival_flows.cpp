@@ -39,7 +39,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     host.HostItems()->Place({plate, plainMug, true});
     homeBag.objects[plate] = true;
     auto changed = Dressed(guard);
-    changed.state.health = 85;
+    changed.state.health.current = 85;
     host.Actors().Report(changed);
     Frame(2);
     PickUp();
@@ -107,7 +107,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     CHECK_FALSE(guest.Items().Status()->objects.at(cup).present);
     CHECK_FALSE(awayBag.objects.at(cup));
     CHECK(awayBag.removals == 1);
-    CHECK(awayActors.actors.at(guard.actor).state.health == 85);
+    CHECK(awayActors.actors.at(guard.actor).state.health.current == 85);
     REQUIRE(guest.Movement().Current(guard.actor));
     CHECK(guest.Movement().Current(guard.actor)->latest == sample);
     CHECK(away.positions.at(guard.actor).x == 125);
@@ -140,7 +140,7 @@ TEST_CASE_METHOD(SaveGames, "A busy native inventory postpones capture while act
     for (int i = 0; i < 8; ++i)
     {
         auto actor = Dressed(guard);
-        actor.state.health += static_cast<float>(i);
+        actor.state.health.current += static_cast<float>(i);
         host.Actors().Report(actor);
         ++sample.tick;
         ++sample.place.x;

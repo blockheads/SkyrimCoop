@@ -11,6 +11,7 @@ struct FakeCopies final : CopyPort
     std::optional<ActorReport> player;
     std::optional<std::vector<NpcObservation>> population;
     bool guest{};
+    std::vector<PoolWrite> valueWrites;
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;
     std::map<SubjectId, CopyKind> created;
@@ -23,7 +24,7 @@ struct FakeCopies final : CopyPort
     void BeginGuest() override
     {
         guest = true;
-        for (uint32_t form : localModels)
+        for (const uint32_t form : localModels)
             if (!actors.contains(SubjectId{form}))
                 hidden.insert(form);
     }
@@ -73,7 +74,8 @@ struct FakeCopies final : CopyPort
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
-    void Restore(const PlaybackActor& aActor, const ActorCondition& aState) override;
+    void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
+                 std::span<const PoolWrite> aWrites) override;
     void Rebuild(SubjectId aId);
 
   private:

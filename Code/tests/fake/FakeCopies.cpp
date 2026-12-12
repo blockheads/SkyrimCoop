@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fake/FakeCopies.h>
 #include <utility>
 
@@ -90,9 +91,53 @@ void FakeCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
         actor->hands = aHands;
 }
 
-void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState)
+namespace
 {
-    if (auto* actor = Resolve(aActor, BuildStep::State); actor && actor->process)
-        actor->state = aState;
+void Write(ActorPool& aPool, const PoolWrite& aWrite)
+{
+    // As in FakeActorState, damage cannot heal above the modified maximum.
+    switch (aWrite.part)
+    {
+    case PoolPart::Permanent:
+        aPool.current += aWrite.value - aPool.permanent;
+        aPool.permanent = aWrite.value;
+        break;
+    case PoolPart::Temporary:
+        aPool.current += aWrite.value - aPool.temporary;
+        aPool.temporary = aWrite.value;
+        break;
+    case PoolPart::Current:
+        aPool.current = std::min(aWrite.value, aPool.permanent + aPool.temporary);
+        break;
+    }
+}
+} // namespace
+
+void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState, std::span<const PoolWrite> aWrites)
+{
+    auto* actor = Resolve(aActor, BuildStep::State);
+    if (!actor || !actor->process)
+        return;
+    auto next = aState;
+    next.health = actor->state.health;
+    next.magicka = actor->state.magicka;
+    next.stamina = actor->state.stamina;
+    for (const auto& write : aWrites)
+    {
+        valueWrites.push_back(write);
+        switch (write.pool)
+        {
+        case Vital::Health:
+            Write(next.health, write);
+            break;
+        case Vital::Magicka:
+            Write(next.magicka, write);
+            break;
+        case Vital::Stamina:
+            Write(next.stamina, write);
+            break;
+        }
+    }
+    actor->state = next;
 }
 } // namespace Coop::Tests

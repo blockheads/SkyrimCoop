@@ -109,6 +109,8 @@ void ConnectHooks()
         {.level = [](const Actor* apActor) { return s_actors.Level(apActor); },
          .combat = &SuppressAi,
          .damage = &SuppressDamage,
+         .regenerate = &SuppressDamage,
+         .value = [](const Actor* apActor, uint32_t aValue) { s_actors.ValueChanged(apActor, aValue); },
          .update = &UpdateCopy,
          .package = &ChoosePackage,
          .move = [](Actor* apActor, float aDelta) { return s_actors.Step(apActor, aDelta); },

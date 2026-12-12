@@ -14,6 +14,8 @@ struct ActorCallbacks
     uint16_t (*level)(const Actor*);
     SuppressDecision combat;
     SuppressDecision damage;
+    SuppressDecision regenerate;
+    void (*value)(const Actor*, uint32_t);
     UpdateCopy update;
     UpdateCopy package;
     MoveCopy move;

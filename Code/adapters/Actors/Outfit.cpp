@@ -131,13 +131,44 @@ Hands HeldItems(const Actor& aActor)
     return hands;
 }
 
+namespace
+{
+ActorPool ReadPool(const Actor& aActor, Vital aPool)
+{
+    const auto id = static_cast<uint32_t>(aPool);
+    return {aActor.GetActorPermanentValue(id), aActor.GetActorTemporaryValue(id), aActor.GetActorValue(id)};
+}
+
+void WritePool(Actor& aActor, const PoolWrite& aWrite)
+{
+    using Mode = ActorValueOwner::ForceMode;
+    const auto id = static_cast<uint32_t>(aWrite.pool);
+    switch (aWrite.part)
+    {
+    case PoolPart::Permanent:
+        aActor.ForceActorValue(Mode::PERMANENT, id, aWrite.value);
+        break;
+    case PoolPart::Temporary: {
+        // ForceActorValue takes a target current value for this mode. Re-read after the permanent write.
+        const float delta = aWrite.value - aActor.GetActorTemporaryValue(id);
+        if (delta != 0)
+            aActor.ForceActorValue(Mode::TEMPORARY, id, aActor.GetActorValue(id) + delta);
+        break;
+    }
+    case PoolPart::Current:
+        aActor.ForceActorValue(Mode::DAMAGE, id, aWrite.value);
+        break;
+    }
+}
+} // namespace
+
 ActorCondition Condition(const Actor& aActor)
 {
     ActorCondition state;
     state.level = aActor.GetLevel();
-    state.health = aActor.GetActorValue(24);
-    state.magicka = aActor.GetActorValue(25);
-    state.stamina = aActor.GetActorValue(26);
+    state.health = ReadPool(aActor, Vital::Health);
+    state.magicka = ReadPool(aActor, Vital::Magicka);
+    state.stamina = ReadPool(aActor, Vital::Stamina);
     state.alpha =
         aActor.currentProcess && aActor.currentProcess->middleProcess ? aActor.currentProcess->GetAlpha() : 1.f;
     state.dead = aActor.IsDead();
@@ -198,7 +229,7 @@ void ActorCopies::Equip(const PlaybackActor& aActor, const Hands& aHands)
     }
 }
 
-void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState)
+void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState, std::span<const PoolWrite> aWrites)
 {
     auto* entry = Find(aActor.Key());
     if (!entry)
@@ -217,9 +248,8 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
             process->SetAlpha(aState.alpha);
             actor->UpdateAlpha();
         }
-        actor->ForceActorValue(ActorValueOwner::ForceMode::DAMAGE, 24, aState.health);
-        actor->ForceActorValue(ActorValueOwner::ForceMode::DAMAGE, 25, aState.magicka);
-        actor->ForceActorValue(ActorValueOwner::ForceMode::DAMAGE, 26, aState.stamina);
+        for (const auto& write : aWrites)
+            WritePool(*actor, write);
         actor->actorState.SetSneakingFlag(aState.sneaking);
         if (actor->actorState.IsWeaponDrawn() != aState.drawn)
             actor->ShowWeaponDrawn(aState.drawn);

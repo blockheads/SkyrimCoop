@@ -1465,6 +1465,10 @@ for each slice
     close each native slice with a short live check and record remaining gaps
 ```
 
+**Loaded actors.** The host announces the NPCs in both its high and middle-high process lists. A move between those lists preserves the actor's identity. Without a first graph sample a copy continues Skyrim's own graph update. When the host has no actor in either list, an NPC in cells loaded only by a guest stays hidden, even on the far side of the party. The travel boundary keeps players near one another. A summon, bought horse or placed follower must acquire one host identity before its local representation can appear. Its feature must account for the creator's local reference when applying that announcement.
+
+On admission the host writes the actor snapshot before the guest's first life on the ordered channel. A later life change requires a role created by that admission. The guest registers existing placed references before hiding anything unannounced. A load creates a fresh set of records and registrations in `Game::Replace`, including a new `Copies` that waits for the initial life.
+
 **One author establishes the pattern.** Rewrite in place. A partly broken plugin is acceptable. Bring up the smoke target early without keeping a second implementation. Each row below must run through GameTests before depending on it in the next one.
 
 | Order | Work and exit condition |

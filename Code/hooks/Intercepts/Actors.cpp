@@ -70,6 +70,25 @@ struct DoDamage : Detour<37335>
     }
 };
 
+struct Regenerate : Detour<38459>
+{
+    static void Hook(Actor* apActor, int32_t aValue, float aDelta)
+    {
+        if (!s_callbacks.regenerate || !s_callbacks.regenerate(apActor))
+            Real(apActor, aValue, aDelta);
+    }
+};
+
+struct ValueChanged : Detour<38470>
+{
+    static void Hook(Actor* apActor, uint32_t aValue, float aPrevious, float aDelta, Actor* apSource)
+    {
+        if (s_callbacks.value)
+            s_callbacks.value(apActor, aValue);
+        Real(apActor, aValue, aPrevious, aDelta, apSource);
+    }
+};
+
 struct LoadModel : Detour<19727>
 {
     static NiAVObject* Hook(TESObjectREFR* apReference, bool aBackground)
@@ -104,6 +123,10 @@ Initializer s_actors([] {
     Install<StartCombat>();
     Install<CheckForNewPackage>();
     Install<DoDamage>();
+    Install<Regenerate>();
+    Install<ValueChanged>();
+    LockOrder::IgnoreFrames(EntryOf<Regenerate>());
+    LockOrder::IgnoreFrames(EntryOf<ValueChanged>());
     // Skyrim runs these jobs for every actor. Their Real calls are engine work.
     // Work we initiate still has a separate callback and native adapter frame.
     LockOrder::IgnoreFrames(EntryOf<UpdateAI>());

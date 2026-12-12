@@ -15,7 +15,7 @@ inline ActorReport Dressed(ActorLife aBody)
     actor.inventory = {{ItemId{788}, 1, true}, {ItemId{1234}, 2, false}};
     actor.hands.right = ItemId{1234};
     actor.hands.leftSpell = 0x12744;
-    actor.state = {27, 180, 105, 210, 0.6f, true, true};
+    actor.state = {27, {200, 0, 180}, {175, 0, 105}, {210, 0, 210}, 0.6f, true, true};
     return actor;
 }
 

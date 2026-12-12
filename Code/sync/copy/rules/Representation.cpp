@@ -4,6 +4,42 @@
 
 namespace Coop
 {
+namespace
+{
+bool ValidPool(const ActorPool& aPool)
+{
+    return std::isfinite(aPool.permanent) && std::isfinite(aPool.temporary) && std::isfinite(aPool.current) &&
+           std::isfinite(aPool.permanent + aPool.temporary);
+}
+
+void Reconcile(std::vector<PoolWrite>& aWrites, Vital aPool, const ActorPool& aSeen, const ActorPool& aTarget)
+{
+    if (aSeen == aTarget)
+        return;
+    // Either modifier can change the current value, even if the two original readings agree.
+    if (aSeen.permanent != aTarget.permanent)
+        aWrites.push_back({aPool, PoolPart::Permanent, aTarget.permanent});
+    if (aSeen.temporary != aTarget.temporary)
+        aWrites.push_back({aPool, PoolPart::Temporary, aTarget.temporary});
+    aWrites.push_back({aPool, PoolPart::Current, aTarget.current});
+}
+} // namespace
+
+std::vector<PoolWrite> ReconcilePools(const ActorCondition& aSeen, const ActorCondition& aTarget)
+{
+    std::vector<PoolWrite> writes;
+    Reconcile(writes, Vital::Health, aSeen.health, aTarget.health);
+    Reconcile(writes, Vital::Magicka, aSeen.magicka, aTarget.magicka);
+    Reconcile(writes, Vital::Stamina, aSeen.stamina, aTarget.stamina);
+    return writes;
+}
+
+bool CanRender(BuildStep aStep)
+{
+    // The body, its equipment and the graph are usable while a value write settles.
+    return aStep == BuildStep::Ready || aStep == BuildStep::State;
+}
+
 bool CanRegister(const ActorRole* apCurrent, ActorLife aBody, bool aRetired)
 {
     return !apCurrent && !aRetired && aBody.actor != SubjectId{} && aBody.life != LifeId{};
@@ -34,9 +70,9 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
     const auto& looks = aReport.looks;
     const auto& state = aReport.state;
     if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||
-        !std::isfinite(state.health) || !std::isfinite(state.magicka) || !std::isfinite(state.stamina) ||
-        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > 1 || !std::isfinite(state.gaze.pitch) ||
-        !std::isfinite(state.gaze.yaw))
+        !ValidPool(state.health) || !ValidPool(state.magicka) || !ValidPool(state.stamina) ||
+        !std::isfinite(state.alpha) || state.alpha < 0 || state.alpha > 3 || (state.alpha > 1 && state.alpha < 2) ||
+        state.level > UINT16_MAX || !std::isfinite(state.gaze.pitch) || !std::isfinite(state.gaze.yaw))
         return {};
     if (looks.name.size() > 256 || looks.name.find('\0') != std::string::npos ||
         std::ranges::any_of(looks.face.sliders, [](float aSlider) { return !std::isfinite(aSlider); }) ||

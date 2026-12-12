@@ -45,6 +45,26 @@ struct Tracking
     float aimPitch{};
 };
 
+enum class Vital : uint8_t
+{
+    Health = 24,
+    Magicka,
+    Stamina
+};
+enum class PoolPart : uint8_t
+{
+    Permanent,
+    Temporary,
+    Current
+};
+struct PoolWrite
+{
+    Vital pool;
+    PoolPart part;
+    float value;
+    bool operator==(const PoolWrite&) const = default;
+};
+
 struct NativeActor
 {
     ActorKey key;
