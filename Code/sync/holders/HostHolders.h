@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/WorldSave.h>
 #include <algorithm>
 #include <core/GameLoop.h>
 #include <core/Session.h>
@@ -55,6 +56,7 @@ struct HolderResult
     HolderAction action{};
     PlayerId other{};
     std::optional<ScriptDebit> debit;
+    std::optional<Gift> gift;
 };
 
 class HostHolders

@@ -49,6 +49,9 @@ ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptActi
         return {};
     switch (aRequest.operation)
     {
+    case ScriptOp::Gift:
+        return {.items = aRequest.target == ActorLife{} && aRequest.watch == WatchedItem{} &&
+                         aRequest.count <= INT32_MAX};
     case ScriptOp::Price: // An unwatched item belongs to this player alone.
     case ScriptOp::Personal:
         return {Operation::Personal};

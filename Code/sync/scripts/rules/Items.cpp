@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <party/rules/Ownership.h>
 #include <scripts/rules/Invocation.h>
 
 namespace Coop
@@ -21,7 +22,7 @@ ActorLife OtherEnd(const ScriptView& aView, const ScriptMember* apPlayer, uint32
 } // namespace
 
 NativePlan PlanScriptItems(const ScriptView& aView, const NativeCall& aCall, const ScriptMember* apDoer,
-                           NativePlan aPlan)
+                           NativePlan aPlan, PlayerId aSeller)
 {
     if (aView.local != aView.host)
         return aPlan;
@@ -30,6 +31,23 @@ NativePlan PlanScriptItems(const ScriptView& aView, const NativeCall& aCall, con
     // A copy names its player's bag, even when the script passed it explicitly.
     const auto player = [&](uint32_t aForm) { return aForm == kPlayerRef ? apDoer : ScriptPlayer(aView, aForm); };
     const auto* self = player(aCall.self);
+    if (self && aPlan.task == NativeTask::Add && aCall.form && aCall.form < 0xff000000)
+    {
+        const ItemId item{aCall.form};
+        const bool sale = item == kGold && self->player == aSeller;
+        if (sale)
+            aPlan.nextSeller = PlayerId{};
+        const auto& from = aCall.origin;
+        const bool story = from && !from->body && !from->equipment && !aPlan.cause.personal && !sale;
+        const auto grant = ClassifyGrant({.item = StackKey{item}, .operation = GrantOperation::Add,
+                                           .source = GrantSource::World, .target = GrantTarget::Player,
+                                           .cause = story ? GrantCause::Story : GrantCause::Personal});
+        if (grant == Grant::StoryGift)
+        {
+            aPlan.items = ScriptAction{ScriptOp::Gift, self->player, self->body, {}, item};
+            return aPlan;
+        }
+    }
     const auto* destination = player(aCall.destination);
     const bool selfIsGuest = self && self->player != aView.host;
     const auto* guest = selfIsGuest ? self : destination;

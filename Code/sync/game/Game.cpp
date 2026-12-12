@@ -380,6 +380,11 @@ void Game::TransferItems()
                 const ScriptPayment payment(debit->item, debit->watch);
                 host.inventory.Charge(debit->picker, debit->item, debit->count, payment.For(debit->source));
             }
+            else if (auto gift = result.gift)
+            {
+                gift->key = m_ports.inventory.IsKey(gift->item);
+                static_cast<void>(Grant(*gift));
+            }
             else if (!result.purchase.empty())
                 host.inventory.BoughtOrSold(loop, player, result.purchase);
             else if (const auto& bound = result.bound)

@@ -299,10 +299,10 @@ std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryRe
 
 NativePlan ScriptInvocation::Plan(NativeCall aCall) const
 {
-    return PlanNative(*view, cause, aCall);
+    return PlanNative(*view, cause, aCall, seller);
 }
 
-NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall)
+NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall, PlayerId aSeller)
 {
     aCause = CurrentDeed(aView, aCause);
     NativePlan plan{aCall.kind.task, aCause};
@@ -342,12 +342,19 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.
     if (plan.remote && plan.task == NativeTask::Gift)
         plan.answer = 0;
+    if (plan.task == NativeTask::Remove && aView.local == aView.host && !plan.suppress && !aCause.personal &&
+        !aCause.departed && aCall.form && ItemId{aCall.form} != kGold)
+    {
+        const auto* owner = aCall.self == kLocalPlayer ? actor : ScriptPlayer(aView, aCall.self);
+        if (owner)
+            plan.nextSeller = PartyCost(ItemId{aCall.form}, aCall.watch) ? PlayerId{} : owner->player;
+    }
     if (plan.task == NativeTask::Add || (plan.task == NativeTask::Remove && aCall.destination))
     {
         if (aCause.departed)
             plan.suppress = true;
         if (!plan.suppress)
-            return PlanScriptItems(aView, aCall, actor, plan);
+            return PlanScriptItems(aView, aCall, actor, plan, aSeller);
         return plan;
     }
     if (!actor || (aCall.self != kLocalPlayer && ScriptPlayer(aView, aCall.self) != actor))

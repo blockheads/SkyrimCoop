@@ -14,10 +14,11 @@ namespace Coop
 [[nodiscard]] ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aParent,
                                      uint64_t aSelf, uint32_t aArgument);
 [[nodiscard]] NativePlan PlanScriptItems(const ScriptView& aView, const NativeCall& aCall, const ScriptMember* apDoer,
-                                         NativePlan aPlan);
+                                         NativePlan aPlan, PlayerId aSeller);
 [[nodiscard]] std::optional<ScriptAction> CompletedItem(const ScriptView& aView, const DelayedScript& aJob,
                                                         ScriptItemRun aRun);
-[[nodiscard]] NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall);
+[[nodiscard]] NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aCall,
+                                     PlayerId aSeller = {});
 [[nodiscard]] std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause& aCause, ItemId aItem,
                                                     WatchedItem aWatch = {});
 } // namespace Coop

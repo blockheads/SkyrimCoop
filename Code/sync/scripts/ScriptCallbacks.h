@@ -37,6 +37,7 @@ class ScriptCallbacks
     void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
     [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
     void CompleteItem(const DelayedScript& aJob, ScriptItemRun aRun);
+    void RememberSeller(uintptr_t aStack, PlayerId aSeller);
     void StartedQuest(uint32_t aQuest, bool aPersonal);
     [[nodiscard]] bool BodyQuest(uint32_t aQuest) const;
     void Granted(ScriptGrant aGrant);
@@ -56,7 +57,13 @@ class ScriptCallbacks
     std::atomic<uint64_t> m_revision;
     // Leaf lock. SendEvent can already hold Skyrim's world lock. No VM, engine or other lock under this one.
     mutable std::mutex m_lock;
-    std::map<uintptr_t, ScriptCause> m_queries, m_stacks;
+    struct StackState
+    {
+        ScriptCause cause;
+        PlayerId seller{};
+    };
+    std::map<uintptr_t, ScriptCause> m_queries;
+    std::map<uintptr_t, StackState> m_stacks;
     std::map<uintptr_t, DelayedScript> m_jobs;
     std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
     std::set<uint32_t> m_bodyQuests;

@@ -13,6 +13,8 @@ void HostHolders::Script(GameLoop, const ScriptAction& aMove, std::optional<Oper
         const auto owner = *aCharge == Operation::WorldScript ? m_host : aMove.player;
         m_pending.push_back({owner, ScriptDebit{aMove.player, *aCharge, aMove.item, aMove.count, aMove.watch}});
     }
+    else if (aMove.operation == ScriptOp::Gift)
+        m_pending.push_back({m_host, ScriptMove{aMove}});
     else
         m_pending.push_back({aMove.player, ScriptMove{aMove}});
 }
@@ -25,6 +27,12 @@ HolderResult HostHolders::ApplyScript(ScriptMove& aMove, const Taker& aPlayer, c
         m_pending.pop_front();
         return HolderResult{};
     };
+    if (action.operation == ScriptOp::Gift)
+    {
+        const Gift gift{action.item, static_cast<int32_t>(action.count)};
+        m_pending.pop_front();
+        return {.gift = gift};
+    }
     // The host already authenticated the character. A reader can outlast a return to life.
     // Leaving drops this player's orders, and a different character cannot inherit them.
     if (aPlayer.body.actor != action.character.actor)

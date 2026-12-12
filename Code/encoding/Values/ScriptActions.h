@@ -12,7 +12,8 @@ enum class ScriptOp : uint8_t
     Training,
     Add,
     Store,
-    Take
+    Take,
+    Gift
 };
 
 // Populated only after the calling quest's live player alias matched this item.

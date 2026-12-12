@@ -32,7 +32,6 @@ struct Invocation
     uint32_t stack{};
     const NativePlan* plan{}; // Borrowed only while the native is constructing its job.
     WatchedItem watch;
-    bool targetPlayer{};
 };
 thread_local const Invocation* s_active;
 
@@ -424,6 +423,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             call.watch = PlayerFilter(quest, item);
         }
     }
+    if (kind.task == NativeTask::Add && top.pPrevious)
+        call.origin = SourceOf(*calls, caller, self);
     const auto plan = invocation.Plan(call);
     if (plan.weather)
         input->CastWeather(*plan.weather);
@@ -513,6 +514,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
     if (result == BSScript::CallResult::kCompleted || result == BSScript::CallResult::kInProgress)
     {
+        if (plan.nextSeller)
+            calls->RememberSeller(Key(stack), *plan.nextSeller);
         if (grant)
             calls->Granted(std::move(*grant));
         if (plan.task == NativeTask::Story)

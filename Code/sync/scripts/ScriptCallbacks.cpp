@@ -72,7 +72,7 @@ void ScriptCallbacks::Start(uintptr_t aQuery, uintptr_t aStack)
     std::lock_guard lock(m_lock);
     if (const auto it = m_queries.find(aQuery); it != m_queries.end())
     {
-        m_stacks.insert_or_assign(aStack, it->second);
+        m_stacks.insert_or_assign(aStack, StackState{it->second});
         m_queries.erase(it);
     }
     else
@@ -90,7 +90,7 @@ std::optional<ScriptCause> ScriptCallbacks::Stack(uintptr_t aStack) const
     std::lock_guard lock(m_lock);
     const auto it = m_stacks.find(aStack);
     if (it != m_stacks.end())
-        return it->second;
+        return it->second.cause;
     return {};
 }
 
@@ -108,9 +108,20 @@ bool ScriptCallbacks::SamePlayer(uintptr_t aStack, uint32_t aLeft, uint32_t aRig
 ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller) const
 {
     const auto view = View();
-    const auto cause = Stack(aStack);
+    {
+        std::lock_guard lock(m_lock);
+        if (const auto it = m_stacks.find(aStack); it != m_stacks.end())
+            return {view, it->second.cause, it->second.seller};
+    }
     // A loaded stack has no saved ancestry. Its actual effect or player can still identify the owner.
-    return {view, cause ? *cause : Invocation(*view, {}, aCaller, 0)};
+    return {view, Invocation(*view, {}, aCaller, 0)};
+}
+
+void ScriptCallbacks::RememberSeller(uintptr_t aStack, PlayerId aSeller)
+{
+    std::lock_guard lock(m_lock);
+    if (const auto it = m_stacks.find(aStack); it != m_stacks.end())
+        it->second.seller = aSeller;
 }
 
 const ScriptMember* ScriptCallbacks::Character(const ScriptView& aView, const ScriptCause& aCause)

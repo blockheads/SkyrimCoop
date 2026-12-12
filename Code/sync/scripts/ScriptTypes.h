@@ -136,6 +136,7 @@ struct NativeCall
     WatchedItem watch;
     uint32_t target{};
     bool overrideWeather{}, accelerate{};
+    std::optional<RewardSource> origin;
 };
 
 struct NativePlan
@@ -147,12 +148,15 @@ struct NativePlan
     bool debit{}, remote{}, suppress{}, open{}, targetPlayer{};
     std::optional<ScriptAction> items;
     uint32_t rankPlayer{}, rankOther{};
+    // A personal hand-in earmarks the next gold payment on this VM stack for its seller.
+    std::optional<PlayerId> nextSeller;
 };
 
 struct ScriptInvocation
 {
     std::shared_ptr<const ScriptView> view;
     ScriptCause cause;
+    PlayerId seller{};
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
     [[nodiscard]] std::optional<ScriptGrant> Grant(RewardSource aSource, StoryReward aReward) const;
 };

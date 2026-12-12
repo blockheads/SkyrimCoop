@@ -86,6 +86,8 @@ struct ScriptGames
         REQUIRE_FALSE(call.debit);
         REQUIRE_FALSE(call.suppress);
         vm->Queue(aJob, DelayedScript{72, call.cause, false, {}, false, call.items});
+        if (call.nextSeller)
+            vm->RememberSeller(72, *call.nextSeller);
     }
 
     void RunItem(uintptr_t aJob, ScriptItemRun aRun)
@@ -650,4 +652,57 @@ TEST_CASE_METHOD(ScriptGames, "An oversized script withdrawal cannot take a late
     CHECK(awayBag.bag.at(goldStack) == 8);
     CHECK(holders.writes == 2);
     CHECK(host.SavePoint());
+}
+
+TEST_CASE_METHOD(ScriptGames, "A story gift reaches both the living and the dead with one entry in the saved history",
+                 "[script-items][req:party/the-partys:R2][req:party/the-partys:R4][req:party/the-partys:R5]")
+{
+    const bool guestPicks = GENERATE(true, false);
+    const auto cause = guestPicks ? Pick() : ScriptCause{world};
+    vm->Query(1, cause, lever, {});
+    vm->Start(1, 72);
+    const auto recipient = guestPicks ? homeActors.actors.at(second.actor).key.form : 0x14;
+    NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
+    give.origin = RewardSource{0x14, true};
+    QueueItem(31, give);
+    RunItem(31, {kGold, 10, {}, recipient});
+    REQUIRE_FALSE(host.SavePoint());
+    Frames();
+    CHECK(homeBag.bag.at(goldStack) == 11);
+    CHECK(awayBag.bag.at(goldStack) == 15);
+    CHECK(thirdBag.bag.at(goldStack) == 15);
+    const auto record = host.SavePoint();
+    REQUIRE(record);
+    CHECK(record->rewards == std::vector{Gift{kGold, 10}});
+    for (const auto& [player, progress] : record->playing)
+        CHECK(progress.receivedThrough == 1);
+}
+
+TEST_CASE_METHOD(ScriptGames, "Selling goods reserves one payment on that stack and never the next quest reward",
+                 "[script-items][req:party/each-players-own:R4][req:party/the-partys:R5]")
+{
+    const auto cause = Pick();
+    vm->Query(1, cause, lever, {});
+    vm->Start(1, 72);
+    const auto recipient = homeActors.actors.at(second.actor).key.form;
+    const auto removal = vm->Native(72, lever).Plan({{"ObjectReference", "RemoveItem"}, 0x14, 26});
+    REQUIRE(removal.nextSeller == ben);
+    vm->RememberSeller(72, *removal.nextSeller);
+    NativeCall give{{"ObjectReference", "AddItem"}, 0x14, 15};
+    give.origin = RewardSource{0x14, true};
+    QueueItem(31, give);
+    RunItem(31, {kGold, 6, {}, recipient});
+    Frames();
+    CHECK(homeBag.bag.at(goldStack) == 1);
+    CHECK(awayBag.bag.at(goldStack) == 11);
+    CHECK(thirdBag.bag.at(goldStack) == 5);
+    QueueItem(32, give);
+    RunItem(32, {kGold, 8, {}, recipient});
+    Frames();
+    CHECK(homeBag.bag.at(goldStack) == 9);
+    CHECK(awayBag.bag.at(goldStack) == 19);
+    CHECK(thirdBag.bag.at(goldStack) == 13);
+    const auto record = host.SavePoint();
+    REQUIRE(record);
+    CHECK(record->rewards == std::vector{Gift{kGold, 8}});
 }
