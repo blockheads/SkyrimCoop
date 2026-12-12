@@ -44,6 +44,9 @@ void GameInput::Deliver(Game& aGame, bool aReady)
         aGame.Holders().Changed(form);
     if (readersFinished.exchange(false))
         aGame.Items().ReadersFinished();
+    for (const auto& order : trades.Drain())
+        if (aReady && CanAct())
+            static_cast<void>(aGame.DirectTrade(order));
     for (const auto& lesson : tuition.Drain())
         if (aReady && CanAct())
             aGame.Trained(lesson);

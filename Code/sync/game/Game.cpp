@@ -1,5 +1,7 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/ConversationMessages.h>
+#include <Messages/HolderMessages.h>
+#include <commerce/rules/Customer.h>
 #include <Wire/Message.h>
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
@@ -257,6 +259,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->tools.OnNotice(loop, aNotice);
     if (m_live->session.ChatOnly())
         return;
+    m_live->trade.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
@@ -289,6 +292,18 @@ bool Game::ClearCopies()
     if (m_ports.copies)
         m_ports.copies->Clear(m_cleanup);
     m_cleanup = CopyCleanup::Leave;
+    return true;
+}
+
+bool Game::DirectTrade(const TradeOrder& aOrder)
+{
+    auto& live = *m_live;
+    if (!live.host || !live.session.AcceptingInput() || !live.host->visits.Playing(aOrder.player))
+        return false;
+    const auto* seller = aOrder.merchant ? live.host->actors.Role(aOrder.merchant->actor) : nullptr;
+    if (!CanDirectTrade(aOrder, live.host->inventory.Player(aOrder.player), seller))
+        return false;
+    HostOutput(live.session).SendTo(aOrder.player, MessageFrom<NotifyTradeWindow>({aOrder.character, aOrder.merchant}));
     return true;
 }
 
@@ -341,7 +356,18 @@ void Game::TransferItems()
                 break;
         }
     }
-    live.holders.BetweenFrames(loop, live.copies.View(loop), sources, live.host ? &live.host->holders : nullptr);
+    const auto& view = live.copies.View(loop);
+    live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr);
+    if (m_ports.trade && live.session.AcceptingInput())
+    {
+        std::optional<HolderTarget> merchant;
+        if (const auto body = live.trade.Merchant())
+        {
+            const HolderId id{body->actor, body->life};
+            merchant = live.host ? HostTarget(id, live.host->actors.Role(body->actor), sources) : LocalTarget(id, view);
+        }
+        live.trade.Present(loop, *m_ports.trade, view.local, merchant);
+    }
 }
 
 void Game::BetweenFrames()

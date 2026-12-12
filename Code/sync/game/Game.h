@@ -3,6 +3,7 @@
 #include <animation/HostGraphs.h>
 #include <combat/Combat.h>
 #include <combat/HostCombat.h>
+#include <commerce/TradeWindow.h>
 #include <copy/Copies.h>
 #include <copy/HostActors.h>
 #include <core/GameLoop.h>
@@ -55,6 +56,7 @@ struct GamePorts
     DeathPort* death{};
     BodyPort* physics{};
     WorldPort* objects{};
+    TradePort* trade{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -207,6 +209,7 @@ class Game
     {
         return m_live->tools;
     }
+    [[nodiscard]] bool DirectTrade(const TradeOrder& aOrder);
     void Trained(const Lesson& aLesson);
     [[nodiscard]] Coop::Holders& Holders()
     {
@@ -307,6 +310,7 @@ class Game
         Mounts mounts;
         KillMoves kills;
         Coop::Holders holders;
+        TradeWindow trade;
         Combat combat;
         Travel travel;
         Dialogue dialogue;

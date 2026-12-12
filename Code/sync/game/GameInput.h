@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/Identity.h>
 #include <atomic>
+#include <commerce/TradeTypes.h>
 #include <core/Posted.h>
 #include <holders/HolderTypes.h>
 #include <dialogue/DialogueCallbacks.h>
@@ -26,6 +27,7 @@ struct GameInput final : DialogueCallbacks
     std::atomic<std::shared_ptr<WorldInput>> objects;
     Posted<HolderInput> holders;
     Posted<Lesson> tuition;
+    Posted<TradeOrder> trades;
     Posted<uint32_t> holderChanges;
     std::atomic<bool> readersFinished;
     std::atomic<std::shared_ptr<RideInputs>> rides;

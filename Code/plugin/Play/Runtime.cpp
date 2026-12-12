@@ -326,7 +326,8 @@ GamePorts Ports()
             .dialogue = &s_dialogue,
             .death = &s_death,
             .physics = &s_physics,
-            .objects = &ObjectPort(s_actors)};
+            .objects = &ObjectPort(s_actors),
+            .trade = &s_holders};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
