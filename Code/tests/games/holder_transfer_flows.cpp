@@ -1099,3 +1099,33 @@ TEST_CASE("A retired merchant cannot edit its old chest when a menu reader relea
     CHECK(p.one.menus.writes == writes);
     CHECK(p.one.Contents().at(sword) == 1);
 }
+
+TEST_CASE("A script handing a guest's mixed stacks to another guest credits the two bags exactly once",
+          "[script-items][req:party/each-players-own:R3]")
+{
+    auto etched = sword;
+    etched.name = "Etched";
+    etched.health = 1.25f;
+    Players p({{sword, 1}, {etched, 2}});
+    p.one.actors.player = Dressed(second);
+    p.two.actors.player = Dressed(thirdBody);
+    p.Settle();
+    const auto from = p.host.actors.actors.at(second.actor).key.form;
+    const auto to = p.host.actors.actors.at(thirdBody.actor).key.form;
+    const auto vm = p.host.game.ScriptInput();
+    const auto call = vm->Native(11, {"ObjectReference", "RemoveItem", from, static_cast<uint32_t>(sword.base), to}, 0);
+    REQUIRE(call.items);
+    vm->Queue(7, DelayedScript{11, call.cause, false, {}, call.items});
+    p.Settle();
+    const auto job = vm->Run(7, 11);
+    REQUIRE(job);
+    vm->CompleteItem(*job, {sword.base, 3, from, to});
+    p.Settle();
+    CHECK(p.one.items.CountStack(sword) == 0);
+    CHECK(p.one.items.CountStack(etched) == 0);
+    CHECK(p.two.items.bag == Bag{{sword, 1}, {etched, 2}});
+    CHECK(p.host.items.bag.empty());
+    CHECK(p.host.menus.writes == 0);
+    CHECK(p.host.game.HostItems()->CountStack(ben, etched) == 0);
+    CHECK(p.host.game.HostItems()->CountStack(cy, etched) == 2);
+}

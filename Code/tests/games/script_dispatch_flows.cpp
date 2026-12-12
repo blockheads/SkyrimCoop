@@ -1,6 +1,8 @@
 #include <Messages/StoryCallMessages.h>
 #include <array>
+#include <death/rules/Recovery.h>
 #include <fake/ConversationGames.h>
+#include <fake/FakeHolders.h>
 #include <fake/FakeScripts.h>
 #include <game/GameInput.h>
 #include <scripts/DirectTypes.h>
@@ -19,11 +21,20 @@ struct ScriptGames
     FakeInventory homeBag, awayBag, thirdBag;
     FakeCopies homeActors, awayActors;
     FakeScripts home, away;
+    FakeHolders holders{homeBag}, replicas{awayBag};
     FakeConversation dialogue, mirror;
     Game host{
-        world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .dialogue = &dialogue, .scripts = &home}};
+        world,
+        ana,
+        ana,
+        first,
+        {.inventory = homeBag, .copies = &homeActors, .holders = &holders, .dialogue = &dialogue, .scripts = &home}};
     Game guest{
-        world, ben, ana, second, {.inventory = awayBag, .copies = &awayActors, .dialogue = &mirror, .scripts = &away}};
+        world,
+        ben,
+        ana,
+        second,
+        {.inventory = awayBag, .copies = &awayActors, .holders = &replicas, .dialogue = &mirror, .scripts = &away}};
     Game witness{world, cy, ana, third, {.inventory = thirdBag}};
     GameInput input;
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
@@ -63,7 +74,26 @@ struct ScriptGames
             host.BetweenFrames();
             guest.BetweenFrames();
             witness.BetweenFrames();
+            homeActors.Render();
+            awayActors.Render();
         }
+    }
+
+    void QueueItem(uintptr_t aJob, NativeCall aCall)
+    {
+        const auto call = vm->Native(72, aCall, lever);
+        REQUIRE(call.items);
+        REQUIRE_FALSE(call.debit);
+        REQUIRE_FALSE(call.suppress);
+        vm->Queue(aJob, DelayedScript{72, call.cause, false, {}, call.items});
+    }
+
+    void RunItem(uintptr_t aJob, ScriptItemRun aRun)
+    {
+        const auto job = vm->Run(aJob, 72);
+        REQUIRE(job);
+        vm->CompleteItem(*job, aRun);
+        CHECK_FALSE(vm->Run(aJob, 72));
     }
 
     DialogueVote Ask()
@@ -359,4 +389,219 @@ TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collecti
     CHECK(homeBag.bag[stack] == 2);
     CHECK(awayBag.bag[stack] == 1);
     CHECK(home.heard == std::vector<FakeScripts::Change>{{ben, plant, 6}, {ben, plant, -5}});
+}
+
+// The sword box in RebelsCairn01. Only a copy's outfit exists on the host.
+TEST_CASE_METHOD(ScriptGames, "A guest's delayed offering takes one real sword and returns it to that player once",
+                 "[script-items][req:party/who-the-player-is:R2][req:general/once:R1]")
+{
+    constexpr uint32_t sword = 0x9fd50, chest = 0x1a001;
+    const StackKey plain{ItemId{sword}};
+    auto offered = plain;
+    offered.name = "Offered";
+    offered.health = 1.25f;
+    offered.owner = ItemId{0x123};
+    homeBag.bag[plain] = 2;
+    awayBag.bag[offered] = 1;
+    host.Items().StackChanged(plain.base);
+    guest.Items().StackChanged(plain.base);
+    holders.objects[chest].handle = 101;
+    replicas.objects[chest].handle = 201;
+    Frames();
+    REQUIRE(host.HostItems()->CountStack(ben, offered) == 1);
+
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    vm->Query(1, vm->Event({lever, "OnActivate"}, {}), lever, std::array{copy});
+    vm->Start(1, 71);
+    const auto cause = vm->Stack(71);
+    REQUIRE(cause);
+    vm->Registered(lever, "RegisterForSingleUpdate", *cause);
+    vm->End(71);
+    Frames(9);
+    vm->Query(2, vm->Event({lever, "OnUpdate"}, {}), lever, {});
+    vm->Start(2, 72);
+    QueueItem(41, {"ObjectReference", "RemoveItem", 0x14, sword, chest});
+    QueueItem(42, {"ObjectReference", "RemoveItem", copy, sword, chest});
+    guest.Holders().Use({{chest, 201}});
+    Frames(3);
+    REQUIRE(holders.objects.at(chest).items.empty());
+    holders.reading = true;
+    RunItem(41, {plain.base, 1, copy, chest});
+    RunItem(42, {plain.base, 1, copy, chest});
+    CHECK_FALSE(host.SavePoint());
+    Frames(7);
+    CHECK_FALSE(host.SavePoint());
+    CHECK(holders.writes == 0);
+    CHECK(awayBag.bag[offered] == 1);
+    holders.reading = false;
+    Frames();
+    CHECK(holders.objects.at(chest).items == Bag{{offered, 1}});
+    CHECK(replicas.objects.at(chest).items == Bag{{offered, 1}});
+    CHECK(holders.writes == 1);
+    CHECK(awayBag.bag[offered] == 0);
+    CHECK(homeBag.bag[plain] == 2);
+    CHECK(host.HostItems()->CountStack(ben, offered) == 0);
+    CHECK(host.SavePoint());
+
+    QueueItem(43, {"ObjectReference", "RemoveItem", chest, sword, 0x14});
+    Frames(2);
+    vm->End(72);
+    RunItem(43, {plain.base, 1, chest, copy});
+    Frames();
+    CHECK(holders.objects.at(chest).items.empty());
+    CHECK(replicas.objects.at(chest).items.empty());
+    CHECK(holders.writes == 2);
+    CHECK(awayBag.bag[offered] == 1);
+    CHECK(awayBag.bag[plain] == 0);
+    CHECK(homeBag.bag[plain] == 2);
+    CHECK(host.HostItems()->CountStack(ben, offered) == 1);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A script adds to the guest's bag and passes coins to the NPC without charging the party",
+                 "[script-items][req:party/who-the-player-is:R2][req:party/each-players-own:R3]")
+{
+    const auto cause = Pick();
+    vm->Query(1, cause, 12, {});
+    vm->Start(1, 72);
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    auto& npc = holders.objects[innkeeper];
+    npc.handle = 22;
+    replicas.objects[innkeeper].handle = 33;
+    QueueItem(31, {"ObjectReference", "AddItem", copy, 15});
+    QueueItem(32, {"ObjectReference", "RemoveItem", 0x14, 15, innkeeper});
+    Frames();
+    CHECK(awayBag.bag[goldStack] == 5);
+    RunItem(31, {kGold, 4, {}, copy});
+    RunItem(32, {kGold, 8, copy, innkeeper});
+    holders.chunk = 3;
+    holders.duringWrite = [&] { holders.reading = true; };
+    Frames();
+    CHECK(npc.items.at(goldStack) == 3);
+    CHECK(awayBag.bag[goldStack] == 6);
+    CHECK_FALSE(host.SavePoint());
+    holders.duringWrite = {};
+    holders.reading = false;
+    Frames();
+    CHECK(npc.items.at(goldStack) == 8);
+    CHECK(awayBag.bag[goldStack] == 1);
+    CHECK(holders.writes == 3);
+    QueueItem(33, {"ObjectReference", "RemoveItem", innkeeper, 15, copy});
+    RunItem(33, {kGold, 20, innkeeper, copy});
+    Frames(12);
+    CHECK(npc.items.empty());
+    CHECK(awayBag.bag[goldStack] == 9);
+    CHECK(homeBag.bag[goldStack] == 1);
+    CHECK(thirdBag.bag[goldStack] == 5);
+    CHECK(holders.writes == 6);
+    CHECK(host.SavePoint());
+}
+
+TEST_CASE_METHOD(ScriptGames, "A delayed deposit cannot charge the guest for a refused or replacement NPC",
+                 "[script-items][req:general/once:R4]")
+{
+    vm->Query(1, Pick(), 12, {});
+    vm->Start(1, 72);
+    holders.objects[innkeeper].handle = 22;
+    QueueItem(31, {"ObjectReference", "RemoveItem", 0x14, 15, innkeeper});
+    RunItem(31, {kGold, 5, homeActors.actors.at(second.actor).key.form, innkeeper});
+    SECTION("native refusal")
+    {
+        holders.refuse = true;
+    }
+    SECTION("the actor is replaced during a reader wait")
+    {
+        holders.reading = true;
+        Frames();
+        homeActors.population = std::vector<NpcObservation>{{innkeeper, 123, Dressed({})}};
+        holders.objects[innkeeper].handle = 123;
+        Frames();
+        holders.reading = false;
+    }
+    SECTION("the player leaves before a queued job can settle")
+    {
+        holders.reading = true;
+        Frames();
+        host.Leave(ben);
+        holders.reading = false;
+    }
+    Frames();
+    CHECK(holders.writes == 0);
+    CHECK(homeBag.bag[goldStack] == 1);
+    CHECK(awayBag.bag[goldStack] == 5);
+    CHECK(host.SavePoint());
+}
+
+TEST_CASE_METHOD(ScriptGames, "An item added and consumed in one script stays ordered behind a reader",
+                 "[script-items][req:party/who-the-player-is:R2]")
+{
+    constexpr uint32_t sword = 0x9fd50, chest = 0x1a001;
+    const StackKey item{ItemId{sword}};
+    const auto cause = Pick();
+    vm->Query(1, cause, 12, {});
+    vm->Start(1, 72);
+    holders.objects[chest].handle = 23;
+    holders.reading = true;
+    QueueItem(1, {"ObjectReference", "RemoveItem", 0x14, 15, chest});
+    QueueItem(2, {"ObjectReference", "AddItem", 0x14, sword});
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    RunItem(1, {kGold, 1, copy, chest});
+    RunItem(2, {item.base, 3, {}, copy});
+    vm->Removed(cause, item.base, 2);
+    Frames();
+    CHECK(awayBag.bag[item] == 0);
+    const bool revive = GENERATE(false, true);
+    if (revive)
+    {
+        host.SetPlayer(ben, {second, false});
+        Frames();
+        const auto returned = NextLife(second);
+        REQUIRE(returned);
+        host.SetPlayer(ben, {*returned});
+        awayActors.player = Dressed(*returned);
+        Frames();
+        REQUIRE(host.HostItems()->Player(ben).body == *returned);
+    }
+    holders.reading = false;
+    Frames();
+    CHECK(awayBag.bag[item] == 1);
+    CHECK(host.HostItems()->CountStack(ben, item) == 1);
+    CHECK(holders.objects.at(chest).items.at(goldStack) == 1);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A script can hand one stack between two players without touching a copy's outfit",
+                 "[script-items][req:party/each-players-own:R3]")
+{
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    // This time PlayerRef really is the host. The copy is an explicit script variable.
+    vm->Query(1, ScriptCause{world, {{}, {}, ana, first}}, lever, {});
+    vm->Start(1, 72);
+    QueueItem(61, {"ObjectReference", "RemoveItem", copy, 15, 0x14});
+    RunItem(61, {kGold, 4, copy, 0x14});
+    Frames();
+    CHECK(awayBag.bag[goldStack] == 1);
+    CHECK(homeBag.bag[goldStack] == 5);
+    QueueItem(62, {"ObjectReference", "RemoveItem", 0x14, 15, copy});
+    RunItem(62, {kGold, 3, 0x14, copy});
+    Frames();
+    CHECK(awayBag.bag[goldStack] == 4);
+    CHECK(homeBag.bag[goldStack] == 2);
+    CHECK(thirdBag.bag[goldStack] == 5);
+    CHECK(holders.writes == 0);
+    CHECK(host.HostItems()->CountStack(ana, goldStack) == 2);
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 4);
+    const auto records = host.SavePoint();
+    REQUIRE(records);
+    CHECK(records->rewards.empty());
+}
+
+TEST_CASE_METHOD(ScriptGames, "A peer cannot forge the host's delayed AddItem", "[script-items][req:general/once:R1]")
+{
+    Wire::Buffer bytes;
+    Wire::Buffer::Writer writer(&bytes);
+    Wire::Write(writer, world);
+    MessageFrom<RequestScriptAction>({ScriptOp::Add, ben, second, {}, kGold, 100}).Serialize(writer);
+    host.Bind(ben).Receive(bytes.ToString(writer.Size()));
+    Frames();
+    CHECK(awayBag.bag[goldStack] == 5);
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 5);
 }
