@@ -107,7 +107,8 @@
     X(RequestPairStep) \
     X(RequestBlow) \
     X(RequestBodyDrag) \
-    X(RequestGraphEnd)
+    X(RequestGraphEnd) \
+    X(RequestCharacterSheet)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \

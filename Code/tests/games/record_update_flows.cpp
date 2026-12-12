@@ -1,0 +1,170 @@
+#include <Messages/CharacterSheetMessages.h>
+#include <algorithm>
+#include <fake/SaveGames.h>
+#include <utility>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+namespace
+{
+CharacterSheet PlayerSheet(const char* apName)
+{
+    CharacterSheet sheet;
+    sheet.name = apName;
+    sheet.base = "player base";
+    for (uint8_t id = 6; id <= 23; ++id)
+        sheet.values[id] = 50;
+    sheet.permanent = {{24, 100}, {25, 110}, {26, 120}, {32, 300}};
+    sheet.values.insert(sheet.permanent.begin(), sheet.permanent.end());
+    sheet.values[133] = 2;
+    return sheet;
+}
+} // namespace
+
+TEST_CASE("An already loaded host opens the saved story without replaying rewards or replacing equipment",
+          "[records][rewards][join][req:features/session:R2]")
+{
+    FakeInventory bag;
+    Game host(world, ana, ana, first, {.inventory = bag});
+    StackKey worn{boots};
+    worn.worn = true;
+    Character local{hostId, first, {{worn, 1}, {goldStack, 18}}, {}, 999, true, 101, PlayerSheet("Ana")};
+    bag.bag = local.bag;
+    WorldSave saved;
+    saved.key = {rewindWorld, ActionId{1}};
+    saved.story = StoryId{27};
+    saved.rewards = {{token, 3}};
+    const Character other{CharacterId{803}, third, {}, saved.story, 1, true, 101, PlayerSheet("Ria")};
+    const Character friendRecord{guestId, second, {}, saved.story, 0, true, 202, PlayerSheet("Ben")};
+    saved.characters = {{hostId, first, {}, saved.story, 1, true, 101, PlayerSheet("Old")}, other, friendRecord};
+
+    REQUIRE(host.OpenHost(local, &saved));
+    CHECK(host.World() == world);
+    local.lastWorld = saved.story;
+    local.receivedThrough = 1;
+    CHECK(host.PlayingCharacter(ana) == local);
+    CHECK(host.SavedCharacters(101) == std::vector<Character>{other});
+    CHECK(host.SavedCharacters(202) == std::vector<Character>{friendRecord});
+    CHECK_FALSE(host.PlayingCharacter(ben));
+    const auto selected = host.Preview(friendRecord);
+    REQUIRE(selected);
+    CHECK(selected->bag.at(StackKey{token}) == 3);
+    CHECK(selected->receivedThrough == 1);
+
+    // A script spends gold before the first frame. No install should put it back.
+    --bag.bag.at(goldStack);
+    host.Update();
+    host.BetweenFrames();
+    CHECK(bag.adjustments == 0);
+    CHECK(bag.bag.at(goldStack) == 17);
+    CHECK(bag.bag.at(worn) == 1);
+}
+
+TEST_CASE("Host sheet reports go through the same inbox and cannot open or claim a different character",
+          "[records][join][req:features/session:R2]")
+{
+    FakeInventory bag;
+    Game host(world, ana, ana, first, {.inventory = bag});
+    Character local{hostId, first, {}, {}, 0, true, 101, PlayerSheet("Ana")};
+    WorldSave collision;
+    collision.key = {rewindWorld, ActionId{1}};
+    collision.story = StoryId{42};
+    collision.characters = {local};
+    collision.characters.front().account = 202;
+    CHECK_FALSE(host.OpenHost(local, &collision));
+    CHECK_FALSE(host.PlayingCharacter(ana));
+    REQUIRE(host.OpenHost(local, nullptr));
+    local.lastWorld = static_cast<StoryId>(world);
+    auto oversized = PlayerSheet("Too long");
+    oversized.name.resize(65537, 'x'); // A 16-bit wire length would turn this into a valid one-letter name.
+    host.ReportCharacter(hostId, first, std::move(oversized));
+    host.Update();
+    CHECK(host.PlayingCharacter(ana) == local);
+
+    auto changed = *local.sheet;
+    changed.level = 12;
+    host.ReportCharacter(hostId, first, changed);
+    CHECK(host.PlayingCharacter(ana) == local);
+    host.Update();
+    local.sheet = changed;
+    CHECK(host.PlayingCharacter(ana) == local);
+    CHECK_FALSE(host.OpenHost(local, nullptr));
+}
+
+TEST_CASE_METHOD(SaveGames, "A guest's current sheet reaches the next save and the private roster on leave",
+                 "[records][join][save][req:features/session:R2]")
+{
+    brought.account = 202;
+    brought.sheet = PlayerSheet("Ben");
+    Arrive();
+    CHECK_FALSE(guest.PlayingCharacter(ana));
+    CHECK_FALSE(guest.PlayingCharacter(ben));
+    auto changed = *brought.sheet;
+    changed.skills[4] = {57, 12.5f, 50, 1};
+    changed.perks[23] = 1;
+    changed.personal.effects.push_back({55, 0, 9, 20});
+    guest.ReportCharacter(guestId, second, changed);
+    REQUIRE(host.Grant({token, 2}));
+    auto expected = host.PlayingCharacter(ben);
+    REQUIRE(expected);
+    REQUIRE(expected->sheet == brought.sheet);
+    expected->sheet = changed;
+    Frame();
+    CHECK(host.PlayingCharacter(ben) == expected);
+    const auto records = ReadRecords(SaveNow());
+    REQUIRE(records);
+    CHECK(std::ranges::count(records->characters, *expected) == 1);
+
+    guest.ReportCharacter(guestId, second, PlayerSheet("Late"));
+    for (auto& packet : guest.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    host.Leave(ben);
+    host.Update();
+    CHECK_FALSE(host.PlayingCharacter(ben));
+    CHECK(host.SavedCharacters(202) == std::vector<Character>{*expected});
+}
+
+TEST_CASE_METHOD(SaveGames, "Sheet reports require the authenticated player, character, current life and all talents",
+                 "[records][join][req:features/session:R2]")
+{
+    brought.account = 202;
+    brought.sheet = PlayerSheet("Ben");
+    Arrive();
+    const auto local = host.PlayingCharacter(ana);
+    host.ReportCharacter(hostId, first, PlayerSheet("Anonymous"));
+    host.ReportCharacter(guestId, second, PlayerSheet("Wrong sender"));
+    guest.ReportCharacter(hostId, second, PlayerSheet("Wrong character"));
+    guest.ReportCharacter(guestId, first, PlayerSheet("Wrong actor"));
+    Frame();
+    CHECK(host.PlayingCharacter(ana) == local);
+    const auto before = host.PlayingCharacter(ben);
+    REQUIRE(before);
+    CHECK(before->sheet == brought.sheet);
+
+    RequestCharacterSheet malformed;
+    malformed.id = guestId;
+    malformed.body = second;
+    malformed.sheet = PlayerSheet("Incomplete");
+    malformed.sheet.permanent.erase(32);
+    Wire::Buffer bytes;
+    Wire::Buffer::Writer out(&bytes);
+    Wire::Write(out, world);
+    malformed.Serialize(out);
+    host.Bind(ben).Receive(bytes.ToString(out.Size()));
+    host.Update();
+    CHECK(host.PlayingCharacter(ben) == before);
+
+    guest.ReportCharacter(guestId, second, PlayerSheet("Old life"));
+    const ActorLife next{second.actor, LifeId{7}};
+    host.SetPlayer(ben, {next});
+    Frame();
+    auto current = host.PlayingCharacter(ben);
+    REQUIRE(current);
+    CHECK(current->body == next);
+    CHECK(current->sheet == brought.sheet);
+    current->sheet = PlayerSheet("New life");
+    guest.ReportCharacter(guestId, next, *current->sheet);
+    Frame();
+    CHECK(host.PlayingCharacter(ben) == current);
+}

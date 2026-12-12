@@ -1,10 +1,78 @@
 #include <Messages/ArrivalMessages.h>
+#include <Messages/CharacterSheetMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/InventoryMessages.h>
+#include <core/Lookup.h>
 #include <game/Game.h>
+#include <join/rules/Arrival.h>
+#include <join/rules/Talents.h>
+#include <map>
+#include <utility>
 
 namespace Coop
 {
+bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
+{
+    if (!m_live->host || World() == WorldId{} || aCharacter.body != m_live->copies.View(loop).local ||
+        !aCharacter.account || aCharacter.id == CharacterId{} || !aCharacter.sheet ||
+        !CanApplyTalents(*aCharacter.sheet))
+        return false;
+
+    std::map<CharacterId, Character> offline;
+    if (apRecords)
+    {
+        if (!ValidSave(*apRecords))
+            return false;
+        for (const auto& saved : apRecords->characters)
+        {
+            if (saved.id != aCharacter.id)
+                offline.emplace(saved.id, saved);
+            else if (saved.account != aCharacter.account)
+                return false;
+        }
+    }
+
+    // Skyrim already applied the host's inventory, equipment and all rewards in this save.
+    if (!Join(m_hostId, {aCharacter.body, aCharacter.alive}, aCharacter.bag, aCharacter.id, BagSource::AlreadyLoaded))
+        return false;
+    auto& visits = m_live->host->visits;
+    if (apRecords)
+    {
+        visits.story = apRecords->story;
+        visits.rewards = apRecords->rewards;
+        visits.offline = std::move(offline);
+    }
+    visits.playing.at(m_hostId) = {aCharacter.id, visits.rewards.size(), aCharacter.account, aCharacter.sheet};
+    return true;
+}
+
+void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aSheet)
+{
+    if (!CanApplyTalents(aSheet))
+        return;
+    RequestCharacterSheet request;
+    request.id = aId;
+    request.body = aBody;
+    request.sheet = std::move(aSheet);
+    m_live->session.Send(request);
+}
+
+void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet)
+{
+    auto* progress = Find(visits.playing, aSender);
+    if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
+        !CanApplyTalents(aSheet))
+        return;
+    progress->sheet = aSheet;
+}
+
+std::optional<Character> Game::PlayingCharacter(PlayerId aPlayer) const
+{
+    if (!m_live->host || Paused() || !m_live->host->visits.playing.contains(aPlayer))
+        return {};
+    return m_live->host->Current(aPlayer);
+}
+
 std::vector<Character> Game::SavedCharacters(uint64_t aAccount) const
 {
     std::vector<Character> records;

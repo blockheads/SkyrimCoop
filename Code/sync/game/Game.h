@@ -65,6 +65,9 @@ class Game
     }
     [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag = {}, CharacterId aId = {},
                             BagSource aSource = BagSource::Selected);
+    [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
+    void ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aSheet);
+    [[nodiscard]] std::optional<Character> PlayingCharacter(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<Character> SavedCharacters(uint64_t aAccount) const;
     [[nodiscard]] std::optional<Character> Preview(const Character& aCharacter) const;
     [[nodiscard]] bool Enter(PlayerId aPlayer, const Character& aCharacter);
@@ -155,6 +158,7 @@ class Game
         [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
         void Drive(const std::optional<DriveChange>& aChange);
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
+        void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet);
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RestoreBody(const Visitor& aVisitor);
         void Present(PlayerId aPlayer);

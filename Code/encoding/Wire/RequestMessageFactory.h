@@ -4,6 +4,7 @@
 #include <Messages/ActorStateMessages.h>
 #include <Messages/AnimationMessages.h>
 #include <Messages/CharacterMessages.h>
+#include <Messages/CharacterSheetMessages.h>
 #include <Messages/CombatMessages.h>
 #include <Messages/PairMessages.h>
 #include <Messages/RideMessages.h>
