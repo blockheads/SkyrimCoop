@@ -244,7 +244,7 @@ TEST_CASE_METHOD(Serialization, "No snapshot skips writing and a refused write r
 TEST_CASE_METHOD(Serialization, "Journal sees SKSE failure or silence even when Skyrim returns success",
                  "[join][serialization][save][req:features/session:R3]")
 {
-    callbacks.saving = &Runtime::PinnedRecords;
+    callbacks.saving = [] { return WorldRecord{Runtime::PinnedRecords()}; };
     callbacks.written = &Runtime::RecordWritten;
     REQUIRE(Attach(Query, kHandle, true, callbacks));
     const auto party = std::make_shared<const std::string>("party");
@@ -284,7 +284,7 @@ TEST_CASE_METHOD(Serialization, "Solo saves may omit SKCP but a reported error s
     };
     CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::None);
     CHECK(records.empty());
-    snapshot = std::make_shared<const std::string>("solo");
+    snapshot.bytes = std::make_shared<const std::string>("solo");
     accept = false;
     CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::RecordFailed);
     CHECK(Runtime::SaveWrite::Run(nullptr, write) == SaveFailure::None);

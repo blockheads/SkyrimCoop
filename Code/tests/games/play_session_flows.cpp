@@ -256,7 +256,8 @@ TEST_CASE_METHOD(TransportGames, "A prepared guest load outlives the join clock 
     guestOffset = 180001;
     Step();
     REQUIRE(guest.Playing());
-    CHECK_FALSE(guest.Callbacks()->replaced.load());
+    // The listener remains while PrepareForLoad has already closed the old inbox.
+    CHECK(guest.Callbacks()->replaced.load());
     host.Close();
     Until([&] { return guest.Closed(); });
     CHECK(there.freeAttempts == 0);

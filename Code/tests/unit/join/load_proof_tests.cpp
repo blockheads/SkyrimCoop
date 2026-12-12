@@ -26,7 +26,7 @@ TEST_CASE("A native load needs the expected record, actual transition and usable
     CHECK(CheckTransfer(proof, true, true) == LoadResult::Reverting);
 }
 
-TEST_CASE("Only a load that never prepares can time out, and a settled main menu ends a revert",
+TEST_CASE("The clock pauses during native loading and resumes after Skyrim returns",
           "[load][req:features/session:R3]")
 {
     for (const auto check : {CheckHostLoad, CheckTransfer})
@@ -41,11 +41,11 @@ TEST_CASE("Only a load that never prepares can time out, and a settled main menu
         CHECK(check(proof, false, true, false) == LoadResult::Reverting);
         CHECK(check(proof, false, false, true) == LoadResult::Failed);
         proof.finished = true;
-        CHECK(check(proof, false, true, false) == LoadResult::Reverting);
+        CHECK(check(proof, false, true, false) == LoadResult::Failed);
         CHECK(check(proof, false, true, true) == LoadResult::Failed);
         proof.world = true;
         proof.recordsMatch = true;
-        CHECK(check(proof, false, true, false) == LoadResult::Reverting);
+        CHECK(check(proof, false, true, false) == LoadResult::Failed);
         CHECK(check(proof, true, true, false) == LoadResult::Loaded);
     }
 }
@@ -109,7 +109,7 @@ TEST_CASE("An ordinary load can predate the party but cannot reuse a previous re
     CHECK(CheckHostLoad(proof, true, false) == LoadResult::Reverting);
     proof.world = true;
     CHECK(CheckHostLoad(proof, false, false) == LoadResult::Reverting);
-    CHECK(CheckHostLoad(proof, false, true) == LoadResult::Reverting);
+    CHECK(CheckHostLoad(proof, false, true) == LoadResult::Failed);
     CHECK(CheckHostLoad(proof, true, false) == LoadResult::Loaded);
     CHECK(CheckTransfer(proof, true, false) == LoadResult::Failed);
     proof.recordsMatch = false;

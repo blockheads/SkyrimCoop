@@ -516,6 +516,13 @@ TEST_CASE_METHOD(SaveGames, "A held host can finish a long load or return to the
     {
         CHECK(loads.Pump({}, {.now = now, .mainMenu = true}).ordinary == LoadResult::Failed);
     }
+    SECTION("The native call returned but the player never became usable")
+    {
+        CHECK(loads.Pump({{LoadEvent::Finished, {}, true}, {LoadEvent::World}}, {now}).ordinary ==
+              LoadResult::Reverting);
+        CHECK(loads.Pump({}, {now + 1000}).ordinary == LoadResult::Reverting);
+        CHECK(loads.Pump({}, {now + 180000}).ordinary == LoadResult::Failed);
+    }
     SECTION("A save predating the mod has no co-save callback")
     {
         CHECK(loads.Pump({{LoadEvent::Finished, {}, true}, {LoadEvent::World}}, {now, true}).ordinary ==
