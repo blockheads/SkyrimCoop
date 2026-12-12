@@ -527,13 +527,20 @@ TEST_CASE_METHOD(RideGames, "A follower keeps its claim while its guest is away 
     REQUIRE(saved->followers.size() == 1);
     const auto returning = saved->followers.front().character;
     REQUIRE(returning == static_cast<CharacterId>(second.actor));
+    const bool newOrder = GENERATE(false, true);
+    if (newOrder)
+    {
+        host.FollowerChanged(Order(npc, FollowerWrite::Follow, cy, third));
+        Frame(8);
+        REQUIRE(npc.target == static_cast<uint32_t>(cy));
+    }
     guests.push_back(&late);
     REQUIRE(host.Join(dan, {fourth}, {}, returning));
     late.game.Actors().Report(Dressed(fourth));
     Frame(10);
-    CHECK(npc.target == static_cast<uint32_t>(dan));
+    CHECK(npc.target == static_cast<uint32_t>(newOrder ? cy : dan));
     REQUIRE(late.game.Companions().FindMember(npc.body));
-    CHECK(late.game.Companions().FindMember(npc.body)->leader == fourth);
+    CHECK(late.game.Companions().FindMember(npc.body)->leader == (newOrder ? third : fourth));
 }
 
 TEST_CASE("The trade picker takes a follower's item once without changing who it follows",

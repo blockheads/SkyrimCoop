@@ -265,6 +265,8 @@ TEST_CASE("Direct conditions keep the NPC and read the named player before apply
     CHECK(race.runOnCharacter);
     CHECK(race.function == 69);
     CHECK(DirectTest{72, false, true, true}.Judge(view, cause).value == 1.f);
+    CHECK_FALSE(DirectTest{72, false, false, true}.Judge(view, cause).value);
+    CHECK_FALSE(DirectTest{72, false, true, false}.Judge(view, cause).value);
     CHECK(DirectTest{47, true, false, false, 15}.Judge(view, cause).value == 11.f);
     CHECK(DirectTest{48, false, true}.Judge(view, cause).value == 11.f);
     CHECK_FALSE(DirectTest{48}.Judge(view, cause).value);
@@ -282,6 +284,11 @@ TEST_CASE("Direct conditions keep the NPC and read the named player before apply
     CHECK(speech.Strength(1.f) == Approx(12.5f));
     CHECK(speech.Bribe(1.f, 1.f, 2.f, 1.f, 1.f, 1.f) == Approx(190.f));
     CHECK(SpeechCheck::Cost(11.9f) == 11);
+
+    const SpeechCheck picker{50.f, 10.f, 30.f, 5.f};
+    CHECK(picker.Strength(2.f) == Approx(14.4f));
+    CHECK(picker.Bribe(1.f, 0.5f, 2.f, 0.1f, 1.f, 2.f) == Approx(84.f));
+    CHECK(SpeechCheck{0.f, 10.f, 150.f, 5.f}.Strength(2.f) == 0.f);
 }
 
 TEST_CASE("Only the host VM orders a script action for a matching life",

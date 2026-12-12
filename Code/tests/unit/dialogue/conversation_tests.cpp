@@ -41,6 +41,20 @@ TEST_CASE("The same displayed topic can say a different INFO for each character"
     CHECK(judge(guest, second, 5).result == VoteResult::Restore);
 }
 
+TEST_CASE("A restricted topic names both eligible players once and keeps their separate lines",
+          "[dialogue][req:features/dialogue:R4]")
+{
+    auto three = party;
+    three.push_back({PlayerId{3}, {SubjectId{40}, LifeId{1}}, "Cy", 15.f});
+    auto repeated = offers;
+    repeated.push_back(offers.front());
+    const auto rows = MergeLines(three, repeated);
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].display.line.text == "Yes [Ana, Ben]");
+    CHECK(rows[0].display.eligible == std::vector{host, guest});
+    CHECK(rows[0].lines == std::vector{offers[0].line, offers[1].line});
+}
+
 TEST_CASE("A click names its life, conversation, step, list and topic", "[dialogue][req:features/dialogue:R5]")
 {
     const auto rows = MergeLines(party, offers);
@@ -93,6 +107,8 @@ TEST_CASE("An INFO roll changes authority without restarting the visible pick lo
     DialogueMenuState menu{.drawn = current.turn, .selected = 0, .shared = 1};
     DialogueScreen screen{true, false, true, 1};
     CHECK(DecideHighlight(menu, current, screen) == HighlightStep::Ignore);
+    menu.quiet = 1; // A rollover can arrive one frame after the cursor moved.
+    CHECK(DecideHighlight(menu, current, screen) == HighlightStep::Ignore);
     menu.quiet = 2;
     CHECK(DecideHighlight(menu, current, screen) == HighlightStep::Share);
     screen.cursor = std::pair{42.f, 77.f};
@@ -136,6 +152,7 @@ TEST_CASE("Only the host may forward a forced greeting, and a talker must be a k
     CHECK(TurnForSpeaker(false, true, true));
     CHECK_FALSE(TurnForSpeaker(false, true, false));
     CHECK_FALSE(TurnForSpeaker(true, true, true));
+    CHECK_FALSE(TurnForSpeaker(false, false, true));
     CHECK(CloseForDialogue("BarterMenu", false));
     CHECK(CloseForDialogue("Custom shop", true));
     CHECK_FALSE(CloseForDialogue("HUD Menu", true));

@@ -42,6 +42,22 @@ TEST_CASE("A follower's first choice is a character, never its former seat", "[f
     CHECK(pick() == &party[2]);
 }
 
+TEST_CASE("A fallback follower compares exterior neighbours across cells but not across worlds",
+          "[followers][req:features/followers:R2]")
+{
+    const Destination origin{1, {SubjectId{10}}};
+    std::array party{Leader{PlayerId{1}, CharacterId{80}, host, false, 1},
+                     Leader{PlayerId{2}, CharacterId{20}, guest, true, 2, false, {2, {SubjectId{10}}}},
+                     Leader{PlayerId{3}, CharacterId{30}, {SubjectId{83}, LifeId{1}}, true, 3, false,
+                            {1, {SubjectId{11}, 20.f}}}};
+    const auto pick = [&] { return FollowWhom(party, guestId, PlayerId{1}, origin); };
+    CHECK(pick() == &party[2]);
+    party[1].place = {1, {SubjectId{12}, -20.f}};
+    CHECK(pick() == &party[1]); // Equal distances keep roster order.
+    party[1].place.place.z = 5.f;
+    CHECK(pick() == &party[2]);
+}
+
 TEST_CASE("A story Follow has no host claim and holds a tie until the selected life is unavailable",
           "[followers][req:party/which-player:R1][req:party/which-player:R4]")
 {
