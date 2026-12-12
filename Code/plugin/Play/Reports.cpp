@@ -2,6 +2,8 @@
 #include <Diagnostics/Folders.h>
 #include <Diagnostics/Perf.h>
 #include <Diagnostics/ReportFiles.h>
+#include <Diagnostics/Snapshot.h>
+#include <Play/Runtime.h>
 #include <Opcodes.h>
 #include <Play/Reports.h>
 #include <Wire/Archive.h>
@@ -21,7 +23,7 @@ int64_t Now()
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
 
-// This is the sync view at report time. A delayed model can still differ from the reported owner.
+// Keep the last ordered reports alongside the actual native observations. Only owned bytes cross to the writer.
 std::string Snapshot(Game& aGame)
 {
     using Json = nlohmann::json;
@@ -44,10 +46,14 @@ std::string Snapshot(Game& aGame)
         }
     const auto waits = aGame.Actors().Waiting();
     const auto timing = Diagnostics::Frames().Last(60000);
-    const Json data{{"build", BuildCommit()},           {"session", static_cast<uint64_t>(aGame.World())},
-                    {"actors", std::move(actors)},      {"copy_timeouts", waits.timeouts},
-                    {"frame_p50_ms", timing.FrameP50},  {"frame_p95_ms", timing.FrameP95},
-                    {"update_p95_ms", timing.UpdateP95}};
+    Json data{{"build", BuildCommit()},           {"session", static_cast<uint64_t>(aGame.World())},
+              {"actors", std::move(actors)},      {"copy_timeouts", waits.timeouts},
+              {"frame_p50_ms", timing.FrameP50},  {"frame_p95_ms", timing.FrameP95},
+              {"update_p95_ms", timing.UpdateP95}};
+    auto world = Ready() ? Diagnostics::WorldSnapshot(view.get()) : Json::object();
+    const auto player = world.find("20");
+    data["player"] = player == world.end() ? Json(nullptr) : player->at("placement");
+    data["world"] = std::move(world);
     return data.dump(1, ' ', false, Json::error_handler_t::replace);
 }
 
