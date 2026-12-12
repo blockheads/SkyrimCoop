@@ -61,6 +61,20 @@ bool Deposit(Sale& aSale, const ShopStock& aStock, const StackKey& aItem, int32_
 }
 } // namespace
 
+std::optional<HolderEdit> RemainingReturn(const HolderEdit& aEdit, const HolderRead& aAfter)
+{
+    // Skyrim can accept one native list and a script can spend it in the very same call.
+    // Continue only a known short submission whose exact result still exists.
+    if (!aAfter.handle || aAfter.attempted <= 0)
+        return {};
+    const auto submitted = aEdit.delta > 0 ? aAfter.attempted : -aAfter.attempted;
+    const auto held = Count(aAfter.items, aEdit.item);
+    if ((aEdit.delta > 0 ? submitted >= aEdit.delta : submitted <= aEdit.delta) ||
+        int64_t{held} - aEdit.before != submitted)
+        return {};
+    return HolderEdit{aEdit.item, held, aEdit.delta - submitted};
+}
+
 bool ValidShop(const ShopStock& aStock)
 {
     return aStock.merchant.object != SubjectId{} && aStock.merchant.life != LifeId{} && aStock.revision != ActionId{} &&

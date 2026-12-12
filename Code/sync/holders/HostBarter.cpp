@@ -105,6 +105,7 @@ HolderResult HostHolders::Barter(const Taker& aPlayer, const Bag& aBag, const Ac
     }
 
     auto& sale = std::get<Sale>(plan);
+    m_missingStock = 0;
     for (auto& [player, other] : m_shops)
         if (other.merchant.id == shop->merchant.id || (shop->chest.form && shop->chest.form == other.chest.form))
             other.refresh = true;
@@ -146,21 +147,18 @@ void HostHolders::ReturnStock()
         auto after = m_pPort->Change(target, edit);
         if (!after)
             return;
-        if (after->handle)
-            Remember(target, *after);
-        // Never write an inverse against a replacement list or undo someone else's later change.
-        if (!after->attempted || after->handle != target.handle)
+        // A customer can leave while the handle is unavailable. Keep the original handle and
+        // expected count. A permanent loss cannot hold the party's save indefinitely.
+        if (!after->handle && !after->attempted && ++m_missingStock < kProviderAttempts)
+            return;
+        std::optional<HolderEdit> rest;
+        if (after->handle == target.handle)
         {
-            m_returns.pop_back();
-            continue;
+            rest = RemainingReturn(edit, *after);
+            Remember(target, std::move(*after));
         }
-        const auto* held = Find(after->items, edit.item);
-        const auto delta = (held ? *held : 0) - edit.before;
-        if (delta && ((delta > 0) == (edit.delta > 0)) && std::abs(delta) < std::abs(edit.delta))
-        {
-            edit.before += delta;
-            edit.delta -= delta;
-        }
+        if (rest)
+            edit = std::move(*rest);
         else
             m_returns.pop_back();
     }

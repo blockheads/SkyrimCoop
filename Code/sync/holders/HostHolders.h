@@ -62,6 +62,13 @@ class HostHolders
     };
     std::map<PlayerId, Storefront> m_shops;
     std::vector<Return> m_returns;
+    uint32_t m_missingStock{};
+    struct Payment
+    {
+        uint32_t missing{};
+        int32_t submitted{};
+    };
+    Payment m_fee;
     [[nodiscard]] HolderResult Barter(const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                       std::span<const ActorSource> aSources);
     [[nodiscard]] std::optional<ShopStock> ReadShop(Storefront& aShop, bool aOpening);

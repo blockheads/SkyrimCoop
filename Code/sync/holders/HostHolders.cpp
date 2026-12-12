@@ -2,6 +2,7 @@
 #include <Messages/InventoryMessages.h>
 #include <core/Lookup.h>
 #include <holders/HostHolders.h>
+#include <holders/rules/Barter.h>
 #include <utility>
 
 namespace Coop
@@ -154,38 +155,63 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
 bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole* apRole,
                              std::span<const ActorSource> aSources)
 {
-    auto trainer = HostTarget({aPayment.trainer.actor, aPayment.trainer.life}, apRole, aSources);
-    if (!trainer)
+    // Do not change the very purse a refused sale is still restoring.
+    if (!m_returns.empty())
+        return false;
+    const auto finish = [&] {
+        m_fee = {};
         return true;
-    auto seen = m_pPort->Read(*trainer);
+    };
+    const auto missing = [&] {
+        if (++m_fee.missing < kProviderAttempts)
+            return false;
+        return finish();
+    };
+    if (!m_pPort || !apRole || apRole->player || apRole->body != aPayment.trainer)
+        return finish();
+    const auto trainer = HostTarget({aPayment.trainer.actor, aPayment.trainer.life}, apRole, aSources);
+    if (!trainer)
+        return missing();
+    const auto seen = m_pPort->Read(*trainer);
     if (!seen)
         return false;
-    const auto& gold = aPayment.gold;
-    const auto* held = Find(seen->items, gold);
+    if (seen->handle != trainer->handle)
+        return missing();
+    const auto* held = Find(seen->items, aPayment.gold);
     const auto count = held ? *held : 0;
-    if (!seen->handle || count > INT32_MAX - aPayment.paid)
-        return true;
-    auto after = m_pPort->Change(*trainer, {gold, count, aPayment.paid});
+    const auto left = aPayment.paid - m_fee.submitted;
+    if (count > INT32_MAX - left)
+        return finish();
+    auto after = m_pPort->Change(*trainer, {aPayment.gold, count, left});
     if (!after)
         return false;
-    if (after->handle)
-    {
-        Remember(*trainer, std::move(*after));
-        for (auto& [player, shop] : m_shops)
-            if (shop.merchant.id == trainer->id)
-                shop.refresh = true;
-    }
-    return true;
+    if (after->handle != trainer->handle)
+        return after->attempted ? finish() : missing();
+    // An immediate script spend is not permission to credit the same gold again.
+    const auto submitted = after->attempted;
+    Remember(*trainer, std::move(*after));
+    for (auto& [player, shop] : m_shops)
+        if (shop.merchant.id == trainer->id)
+            shop.refresh = true;
+    if (submitted <= 0 || submitted >= left)
+        return finish();
+    m_fee.submitted += submitted;
+    return false;
 }
 
 void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)
 {
     ReturnStock();
-    if (m_returns.empty())
-        RefreshShops(aChanged);
-    else
+    if (!m_returns.empty())
+    {
+        // No observer should see a temporary short till. Preserve changes during the reader wait.
         for (auto& [player, shop] : m_shops)
             shop.refresh = true;
+        for (auto& [id, row] : m_watched)
+            row.refresh = row.refresh || aChanged.contains(row.target.form);
+        return;
+    }
+    RefreshShops(aChanged);
     for (auto it = m_watched.begin(); it != m_watched.end();)
     {
         const auto current = it++;
@@ -228,10 +254,12 @@ void HostHolders::Leave(GameLoop, PlayerId aPlayer)
 
 void HostHolders::Retire(GameLoop, ActorLife aBody)
 {
-    m_watched.erase({aBody.actor, aBody.life});
-    std::erase_if(m_shops, [=](const auto& aRow) {
-        return aRow.second.customer == aBody || aRow.second.merchant.id == HolderId{aBody.actor, aBody.life};
-    });
+    const HolderId gone{aBody.actor, aBody.life};
+    m_watched.erase(gone);
+    // Reusing a form or handle for a new life cannot revive the old one's inventory.
+    std::erase_if(m_returns, [&](const Return& aReturn) { return aReturn.target.id == gone; });
+    std::erase_if(m_shops,
+                  [=](const auto& aRow) { return aRow.second.customer == aBody || aRow.second.merchant.id == gone; });
     for (auto& [id, row] : m_watched)
         std::erase_if(row.viewers, [=](const auto& aRow) { return aRow.second.actor == aBody; });
 }
