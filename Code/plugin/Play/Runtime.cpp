@@ -15,6 +15,7 @@
 #include <Interface/Menus/MapMenu.h>
 #include <Interface/Menus/SleepWaitMenu.h>
 #include <Interface/UI.h>
+#include <Intercepts/Travel.h>
 #include <LoadGameEvents.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
@@ -34,6 +35,7 @@
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
 #include <adapters/Time/Time.h>
+#include <adapters/Travel/PlayerTravel.h>
 #include <atomic>
 #include <chrono>
 #include <copy/rules/Population.h>
@@ -62,6 +64,7 @@ Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendG
                                               &Riding::Driving, &Paired});
 Riding s_riding(s_actors, s_animation);
 Native::Pairs s_pairs{s_actors, s_animation};
+Native::PlayerTravel s_travel(s_actors);
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
@@ -175,6 +178,38 @@ bool RestMessage(SleepWaitMenu& aMenu, const UIMessage& aMessage)
     if (aMenu.active && (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide))
         return CancelRest();
     return false;
+}
+
+void TravelPermission(bool aQuery, bool aAllowed)
+{
+    if (aQuery || aAllowed)
+        return;
+    if (const auto input = s_input.load(); input && input->CanAct())
+        if (const auto gate = input->travel.load())
+            gate->MapRefused();
+}
+
+uintptr_t ProcessTravel(PlayerCharacter* apPlayer, Engine::SignatureOf<40438>* apReal)
+{
+    const auto input = s_input.load();
+    const auto gate = input && input->CanAct() ? input->travel.load() : nullptr;
+    if (!gate)
+        return apReal(apPlayer);
+
+    TravelGate::Pass pass{TravelGate::Step::Run};
+    if (const auto queued = Native::QueuedTravel(*apPlayer))
+    {
+        pass = gate->Before(*queued);
+        if (pass.step == TravelGate::Step::Cancel)
+            Native::CancelTravel(*apPlayer);
+        if (pass.step != TravelGate::Step::Run)
+            return 0;
+    }
+    // 40438 also builds moves internally (jail). Its return is set only after a native move.
+    const auto moved = apReal(apPlayer);
+    if (moved && input->CanAct())
+        gate->Moved(pass);
+    return moved;
 }
 
 bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
@@ -417,6 +452,7 @@ void ConnectHooks()
         },
     });
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
+    Hooks::SetTravelCallbacks(&ProcessTravel, &TravelPermission);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
 }
 
@@ -436,7 +472,9 @@ GamePorts Ports()
             .kills = &s_pairs,
             .holders = &s_holders,
             .time = &s_time,
-            .combat = &s_combat};
+            .combat = &s_combat,
+            .travel = &s_travel,
+            .companions = &s_travel};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)

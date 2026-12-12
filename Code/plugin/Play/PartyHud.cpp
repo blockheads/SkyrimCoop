@@ -24,6 +24,7 @@ std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, s
     content.connected = apGame || Ready();
     if (apGame)
     {
+        content.death.leashSeconds = apGame->Trips().LeashSeconds();
         for (auto& row : apGame->Tools().Roster())
             content.party.push_back({std::move(row.name), row.host, row.level, row.health});
         for (auto& line : apGame->Tools().DrainChat())
@@ -45,6 +46,10 @@ std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, s
         auto command = apGame ? apGame->Tools().Submit(text->text) : DecideCommand(text->text, false, false, {});
         if (command.action == ChatAction::Notify)
             Say(command.text);
+        else if (apGame && command.action == ChatAction::Gather)
+            apGame->Trips().Gather();
+        else if (apGame && command.action == ChatAction::Leash)
+            apGame->Trips().Leash(command.leash);
         else if (command.action != ChatAction::Ignore)
             commands.push_back(std::move(command));
     }

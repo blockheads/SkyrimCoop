@@ -10,12 +10,14 @@ namespace Coop
 {
 class Game;
 class RideInputs;
+class TravelGate;
 // A callback holds an inbox for one world, never a Game or an engine reference.
 struct GameInput
 {
     Posted<SubjectId> pickups;
     Posted<SubjectId> appeared;
     Posted<ItemId> changed;
+    std::atomic<std::shared_ptr<TravelGate>> travel;
     Posted<HolderInput> holders;
     Posted<uint32_t> holderChanges;
     std::atomic<bool> readersFinished;

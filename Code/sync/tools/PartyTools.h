@@ -7,7 +7,7 @@
 
 namespace Coop
 {
-// Serial game inputs. Submit returns only commands that need the local Steam or visit owner.
+// Serial game inputs. Submit returns commands for the local owner to dispatch.
 class PartyTools
 {
   public:
@@ -21,6 +21,7 @@ class PartyTools
     {
         return m_difficulty;
     }
+    [[nodiscard]] std::string Name(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<PartyRow> Roster() const;
     [[nodiscard]] std::vector<ChatLine> DrainChat();
 

@@ -8,6 +8,15 @@
 
 namespace Coop
 {
+void HostTools::Command(GameLoop, PlayerId aPlayer, std::string_view aCommand)
+{
+    if (const auto* member = Find(m_members, aPlayer))
+    {
+        const auto text = ChatText(member->name + " used " + std::string(aCommand) + ".");
+        m_out.Broadcast(MessageFrom<NotifyChatLine>({{}, text}));
+    }
+}
+
 void HostTools::Enter(GameLoop, PlayerId aPlayer)
 {
     // A host load uses the same installation handshake without a fresh Enter.

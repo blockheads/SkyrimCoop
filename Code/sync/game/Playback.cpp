@@ -5,6 +5,7 @@
 #include <Messages/HolderMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
+#include <Messages/TravelMessages.h>
 #include <game/Game.h>
 
 namespace Coop
@@ -26,12 +27,14 @@ void Game::Host::Retire(ActorLife aBody)
     holders.Retire(loop, aBody);
 }
 
-void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal)
+void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow)
 {
     if (const auto* reply = MessageAs<RequestEntry>(aRequest))
         return Reply(aSender, *reply);
     if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
         return RecordCharacter(aSender, update->id, update->body, update->sheet);
+    if (const auto* trip = MessageAs<PartyTravelRequest>(aRequest))
+        return OnTravel(aSender, *trip, aNow);
     if (const auto* holder = MessageAs<RequestHolder>(aRequest))
     {
         if (visits.Playing(aSender))

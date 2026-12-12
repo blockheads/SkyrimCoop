@@ -137,6 +137,20 @@ ChatCommand ParseCommand(std::string_view aText)
                 return {.action = ChatAction::SetWeather, .weather = preset.form};
         return {ChatAction::Notify, "Use /weather with clear, rain, snow, storm, blizzard or fog."};
     }
+    if (SameChatWord(verb, "tpa") || SameChatWord(verb, "teleportall"))
+    {
+        if (!args.empty())
+            return {ChatAction::Notify, "Use /tpa to bring everyone to you."};
+        return {ChatAction::Gather};
+    }
+    if (SameChatWord(verb, "leash"))
+    {
+        if (args.empty())
+            return {ChatAction::Leash};
+        if (SameChatWord(args, "on") || SameChatWord(args, "off"))
+            return {ChatAction::Leash, {}, 0, SameChatWord(args, "on")};
+        return {ChatAction::Notify, "Use /leash, /leash on or /leash off."};
+    }
     if (SameChatWord(verb, "difficulty"))
     {
         if (args.empty())
@@ -145,12 +159,14 @@ ChatCommand ParseCommand(std::string_view aText)
             return {ChatAction::SetDifficulty, {}, *choice};
         return {ChatAction::Notify, "Use /difficulty with Novice, Apprentice, Adept, Expert, Master or Legendary."};
     }
-    return {ChatAction::Notify, "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime or /weather."};
+    return {ChatAction::Notify, "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime, /weather, /tpa or /leash [on|off]."};
 }
 
 ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std::optional<uint32_t> aDifficulty)
 {
     auto command = ParseCommand(aText);
+    if (!aPlaying && (command.action == ChatAction::Gather || command.action == ChatAction::Leash))
+        return {ChatAction::Notify, "Join a party before using a travel command."};
     if (command.action == ChatAction::ShowDifficulty)
         return {ChatAction::Notify, aDifficulty ? "Difficulty is " + std::string(DifficultyName(*aDifficulty)) + "."
                                                 : "Waiting for the host's difficulty."};

@@ -131,7 +131,8 @@ void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
     inventory.Join(loop, aPlayer, {selected.body, selected.alive}, selected.bag, BagSource::HostImage);
     RestoreBody(*visitor);
     tools.Join(loop, aPlayer, selected.body, selected.alive, selected.sheet, actors.Record(selected.body.actor), false);
-    Present(aPlayer);
+    // A rewind already placed this character. A voluntary join follows the host even if it moved during transfer.
+    Present(aPlayer, !selected.position);
     visits.Ready(aPlayer, *visitor);
 }
 

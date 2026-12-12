@@ -8,6 +8,12 @@ void GameInput::Deliver(Game& aGame, bool aReady)
     const auto current = aReady ? aGame.Rides().Inputs() : nullptr;
     if (rides.load() != current)
         rides.store(current);
+    if (aReady)
+    {
+        const auto gate = aGame.Trips().Gate();
+        if (travel.load() != gate)
+            travel.store(gate);
+    }
     for (const auto object : appeared.Drain())
     {
         aGame.Items().Appeared(aGame.World(), object);

@@ -1,0 +1,51 @@
+#include <Messages/TravelMessages.h>
+#include <game/Game.h>
+#include <travel/rules/Travel.h>
+
+namespace Coop
+{
+void Game::Host::OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow)
+{
+    const auto* actor = actors.Role(aRequest.body.actor);
+    if (!actor || !actor->player || actor->owner != aSender || actor->body != aRequest.body)
+        return;
+    travel.Observe(loop, aSender, actor->body, actor->alive, motion.Position(actor->body));
+    const auto effect = travel.OnRequest(loop, aSender, aRequest, aNow);
+    if (!effect.command.empty())
+        tools.Command(loop, aSender, effect.command);
+    if (effect.landed)
+    {
+        // Invalidate all pre-trip samples, including the previous writer of a fallen body.
+        motion.Restore(*actor, {ActorSample{actor->body, {}, 0, aRequest.target.place}});
+    }
+}
+
+void Game::TravelNotice(const NotifyMessage& aNotice)
+{
+    m_live->travel.OnNotice(loop, aNotice, m_now);
+    if (const auto* trip = MessageAs<NotifyPartyTravel>(aNotice);
+        trip && trip->order == TravelOrder::Refuse && trip->block != TravelBlock::None)
+        m_live->tools.Refuse(TravelRefusal(m_live->tools.Name(trip->blocker), trip->block));
+    if (const auto* leash = MessageAs<NotifyLeash>(aNotice); leash && leash->State == NotifyLeash::Kind::kBack)
+        m_live->tools.Refuse("You're back with the party.");
+}
+
+void Game::TravelBetweenFrames()
+{
+    if (!m_ports.travel || !m_live->session.AcceptingInput())
+        return;
+    if (auto& host = m_live->host)
+    {
+        for (const auto player : host->inventory.JoinOrder())
+        {
+            const auto body = host->inventory.Player(player).body;
+            if (const auto* role = host->actors.Role(body.actor); role && role->body == body)
+                host->travel.Observe(loop, player, body, role->alive, host->motion.Position(body));
+        }
+        host->travel.BetweenFrames(loop, *m_ports.travel, m_now);
+    }
+    if (const auto departure = m_live->travel.TakeDeparture(loop); departure && m_ports.companions)
+        m_ports.companions->Departing(*departure);
+    m_live->travel.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
+}
+} // namespace Coop

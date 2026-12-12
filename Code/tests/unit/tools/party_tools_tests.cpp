@@ -226,3 +226,16 @@ TEST_CASE("A visiting player keeps the original choice through arrival and host 
     CHECK_FALSE(step.publish);
     CHECK(FollowDifficulty({}, {}, edit.previous).apply == personal);
 }
+
+TEST_CASE("Travel commands are party inputs for either player", "[tools][travel][req:features/tools:R6]")
+{
+    CHECK(DecideCommand("/tpa", false, false, {}).action == ChatAction::Notify);
+    CHECK(DecideCommand("/tpa", true, false, {}).action == ChatAction::Gather);
+    CHECK(DecideCommand("/teleportall", true, true, {}).action == ChatAction::Gather);
+    CHECK(ParseCommand("/tpa Ben").action == ChatAction::Notify);
+    CHECK(ParseCommand("/leash").action == ChatAction::Leash);
+    CHECK_FALSE(ParseCommand("/leash").leash.has_value());
+    CHECK(DecideCommand("/leash off", true, false, {}).leash == false);
+    CHECK(DecideCommand("/leash ON", true, true, {}).leash == true);
+    CHECK(ParseCommand("/leash off now").action == ChatAction::Notify);
+}

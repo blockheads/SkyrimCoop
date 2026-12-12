@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/PartyTools.h>
 #include <map>
+#include <optional>
 #include <string>
 
 namespace Coop
@@ -36,7 +37,9 @@ enum class ChatAction : uint8_t
     ShowDifficulty,
     SetDifficulty,
     SetTime,
-    SetWeather
+    SetWeather,
+    Gather,
+    Leash
 };
 
 struct ChatCommand
@@ -46,5 +49,6 @@ struct ChatCommand
     uint32_t difficulty{};
     uint32_t minutes{};
     uint32_t weather{};
+    std::optional<bool> leash;
 };
 } // namespace Coop

@@ -44,6 +44,12 @@ void PartyTools::Refuse(std::string_view aReason)
     Add(SystemLine(aReason));
 }
 
+std::string PartyTools::Name(PlayerId aPlayer) const
+{
+    const auto* profile = Find(m_members, aPlayer);
+    return profile ? profile->name : PartyName({}, aPlayer);
+}
+
 std::vector<PartyRow> PartyTools::Roster() const
 {
     return DescribeRoster(m_members, m_session.Local(), m_host);

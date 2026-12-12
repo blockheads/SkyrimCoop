@@ -24,6 +24,8 @@
 #include <time/PartyTime.h>
 #include <tools/HostTools.h>
 #include <tools/PartyTools.h>
+#include <travel/HostTravel.h>
+#include <travel/Travel.h>
 
 namespace Coop
 {
@@ -40,6 +42,8 @@ struct GamePorts
     HolderPort* holders{};
     TimePort* time{};
     CombatPort* combat{};
+    TravelPort* travel{};
+    TravelCompanions* companions{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -60,6 +64,10 @@ class Game
     [[nodiscard]] Motion& Movement()
     {
         return m_live->motion;
+    }
+    [[nodiscard]] Travel& Trips()
+    {
+        return m_live->travel;
     }
     [[nodiscard]] Mounts& Rides()
     {
@@ -195,7 +203,7 @@ class Game
         Host(Session& aSession, KillMoves& aKills, HolderPort* apHolders)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
               visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
-              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession)
+              tools(aSession), holders(aSession, apHolders), time(aSession), combat(aSession), travel(aSession)
         {
         }
         Session& session;
@@ -212,6 +220,7 @@ class Game
         HostHolders holders;
         HostTime time;
         HostCombat combat;
+        HostTravel travel;
         void EndLife(ActorLife aBody, const Fatality* apCredit);
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
@@ -224,8 +233,9 @@ class Game
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RestoreBody(const Visitor& aVisitor);
-        void Present(PlayerId aPlayer);
-        void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal);
+        void Present(PlayerId aPlayer, bool aAtHost = true);
+        void OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal, uint64_t aNow);
+        void OnTravel(PlayerId aSender, const TravelRequest& aRequest, uint64_t aNow);
         void Retire(ActorLife aBody);
     };
     struct Live
@@ -251,11 +261,14 @@ class Game
         KillMoves kills;
         Coop::Holders holders;
         Combat combat;
+        Travel travel;
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);
     [[nodiscard]] bool ClearCopies();
     void TransferItems();
+    void TravelNotice(const NotifyMessage& aNotice);
+    void TravelBetweenFrames();
     [[nodiscard]] bool Paused() const
     {
         return m_load.Paused();

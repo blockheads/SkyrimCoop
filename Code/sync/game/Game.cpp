@@ -19,7 +19,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       inventory(session, aPorts.inventory, aActor),
       copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
       animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
-      kills(session, aActor, aPorts.kills), holders(session, aPorts.holders), combat(session, aPorts.combat)
+      kills(session, aActor, aPorts.kills), holders(session, aPorts.holders), combat(session, aPorts.combat), travel(session, aPorts.travel)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders).tools.RestoreDifficulty(loop, aDifficulty);
@@ -59,8 +59,10 @@ std::vector<Packet> Game::Outgoing()
     return m_load.Outgoing(m_live->session, m_now);
 }
 
-void Game::Host::Present(PlayerId aPlayer)
+void Game::Host::Present(PlayerId aPlayer, bool aAtHost)
 {
+    const auto& player = inventory.Player(aPlayer);
+    travel.Join(loop, aPlayer, player.body, player.alive, aAtHost);
     for (const auto member : inventory.JoinOrder())
     {
         const auto& current = inventory.Player(member);
@@ -149,6 +151,7 @@ void Game::Leave(PlayerId aPlayer)
     m_live->session.Leave(aPlayer);
     m_live->host->tools.Leave(loop, aPlayer);
     m_live->host->time.Leave(loop, aPlayer);
+    m_live->host->travel.Leave(loop, aPlayer);
     m_live->host->motion.WriterLeft(aPlayer);
     m_live->host->holders.Leave(loop, aPlayer);
     m_live->host->inventory.Leave(loop, aPlayer);
@@ -194,7 +197,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         for (const auto& input : live.session.Drain())
         {
             if (input.request && live.host)
-                live.host->OnRequest(input.sender, *input.request, live.inventory);
+                live.host->OnRequest(input.sender, *input.request, live.inventory, m_now);
             if (input.notice)
             {
                 if (const auto* reload = MessageAs<NotifyReload>(*input.notice))
@@ -244,6 +247,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->RideNotice(aNotice);
     m_live->kills.OnNotice(loop, aNotice);
     m_live->combat.OnNotice(loop, aNotice);
+    TravelNotice(aNotice);
 }
 
 bool Game::ReleaseWorld()
@@ -323,6 +327,7 @@ void Game::BetweenFrames()
         if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
+        TravelBetweenFrames();
         m_live->copies.Capture(loop, m_now);
         if (m_ports.holders)
             TransferItems();

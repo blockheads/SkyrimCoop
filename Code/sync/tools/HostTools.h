@@ -4,6 +4,7 @@
 #include <core/GameLoop.h>
 #include <core/Session.h>
 #include <set>
+#include <string_view>
 #include <tools/PartyTypes.h>
 
 namespace Coop
@@ -14,6 +15,7 @@ class HostTools
     explicit HostTools(Session& aSession) : m_out(aSession), m_host(aSession.Local())
     {
     }
+    void Command(GameLoop, PlayerId aPlayer, std::string_view aCommand);
     void Enter(GameLoop, PlayerId aPlayer);
     void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, const std::optional<CharacterSheet>& aSheet,
               const ActorRecord* apActor, bool aDirect);
