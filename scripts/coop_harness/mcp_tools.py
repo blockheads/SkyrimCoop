@@ -17,6 +17,7 @@ from typing import Any
 
 import anyio
 
+from . import controls
 from .common import LOG_LINE, PACK, ROOT, TEST_HOME, log_time, resolve_pack
 from .errors import TestFailure
 from .objects import AnimTrace, trace_lines
@@ -79,6 +80,8 @@ def tool(function):
         _depth.value = depth + 1
         with contextlib.redirect_stdout(sys.stderr):
             try:
+                if top and getattr(session, "REPRO_RECORDING", None):
+                    session.REPRO_CONTROLS = controls.mark(session)
                 result = function(*args, **kwargs)
                 if top:
                     _maybe_apply_world_memcap()

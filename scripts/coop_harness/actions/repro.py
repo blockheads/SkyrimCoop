@@ -13,6 +13,7 @@ import sys
 import time
 from pathlib import Path
 
+from .. import controls
 from ..common import BOOT_FILE, GAME, PACK, ROOT, TEST_HOME, WINDOWS
 from ..comparisons import body_problems, describe_world_differences, flatten
 from ..duo_lock import IDLE_MINUTES
@@ -428,12 +429,13 @@ class ReproActions:
         RECORDINGS.mkdir(parents=True, exist_ok=True)
         ctx.REPRO_RECORDING = RECORDINGS / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}.jsonl"
         ctx.REPRO_RECORDING.write_text("")
+        ctx.REPRO_CONTROLS = controls.mark(ctx)
         if save := ctx.booted_save():  # a late save's flow: the test needs the duo booted from it
-            ctx.record_call("needs_save", {"save": save}, True)
+            ctx.record_call("needs_save", {"save": save}, True, setup=True)
         if scene := getattr(ctx, "REPRO_PLACE", None):  # the scene it was set in
-            ctx.record_call("scene", scene, True)
+            ctx.record_call("scene", scene, True, setup=True)
         for spec in getattr(ctx, "REPRO_SCENE", []):  # the scene as staged so far: the test starts from it too
-            ctx.record_call("stage", {"spec": spec}, True)
+            ctx.record_call("stage", {"spec": spec}, True, setup=True)
         return str(ctx.REPRO_RECORDING)
 
     def booted_save(ctx):
@@ -447,12 +449,17 @@ class ReproActions:
         if ctx.booted_save() != save:
             raise ctx.failure(f"this flow needs the duo booted from {save}: `coop_test.py duo --save {save} --keep-running`")
 
-    def record_call(ctx, tool, arguments, ok, result=None):
+    def record_call(ctx, tool, arguments, ok, result=None, *, setup=False):
         """One tool call, as the recorder keeps it (the JSON lines a scenario is exported from)."""
         path = getattr(ctx, "REPRO_RECORDING", None)
         if not path:
             return
         entry = {"time": time.time(), "tool": tool, "args": arguments, "ok": ok}
+        if setup:  # The pre-existing scene was not played during this recording.
+            entry["setup"] = True
+        else:
+            entry["controls"] = controls.evidence(ctx, ctx.REPRO_CONTROLS)
+            ctx.REPRO_CONTROLS = controls.mark(ctx)
         if result is not None:
             entry["result"] = result
         with path.open("a") as file:
@@ -1760,8 +1767,19 @@ def _replayed(entry):
 def export_scenario(entries, name, doc, tags, recorded=None):
     """A recorded session as a scenario module: its calls in order (failed ones left out, except expects: a failing
     expect is the bug), in a try that unstages and thaws the world. `recorded` (the session's file) stamps it."""
-    lines = [line for entry in entries if entry["ok"] or _is_expect(entry)
-             if (line := _line(entry["tool"], _replayed(entry)))]
+    lines = []
+    for entry in entries:
+        if not entry["ok"] and not _is_expect(entry):
+            continue
+        line = _line(entry["tool"], _replayed(entry))
+        if not line:
+            continue
+        used = entry.get("controls")
+        if entry.get("setup"):
+            line = "# Setup carried over from before recording\n" + line
+        elif used and (used["staging"] or used["unclassified"]):
+            line = f"# Recorded controls — {controls.describe(used)}\n{line}"
+        lines.append(line)
     if not lines:
         raise ValueError("nothing recorded to replay")
     if any(re.search(r"'(host|guest)_player'", line) for line in lines):  # named by scene_reset, which isn't recorded

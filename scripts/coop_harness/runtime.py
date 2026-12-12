@@ -896,6 +896,7 @@ class Runtime:
             (_game.control / stale).unlink(missing_ok=True)
         if command:
             atomic_write(_game.control / "boot.txt", command + "\n")  # run by the plugin at the main menu
+            _game.controls.file("boot.txt")
         log(f"Launching Skyrim ({'to the main menu' if main_menu else f'start command: {command!r}'})")
         return ctx.start_game(run_dir, _game=_game)
 
@@ -999,6 +1000,7 @@ class Runtime:
             return []
         request_id = uuid.uuid4().hex[:12]
         atomic_write(_game.control / "console.txt", f"{request_id} {command}\n")
+        _game.controls.file("console.txt")
         ctx.wait_for(f"Console: {command}", lambda: (_game.read_status() or {}).get("console_id") == request_id, timeout, _game=_game)
         # The vanilla stand-in's capture (VanillaHarness.cpp); results can print a few frames after the line ran.
         printed, lines, deadline = _game.control / "console_out.txt", [], time.monotonic() + 0.3
@@ -1034,6 +1036,7 @@ class Runtime:
         request = uuid.uuid4().hex
         joining = command.startswith(("join ", "create "))
         atomic_write(_game.control / "session.txt", f"{request} {command}".strip() + "\n")
+        _game.controls.file("session.txt")
 
         def ready():
             status = _game.read_status()

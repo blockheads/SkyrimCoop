@@ -12,6 +12,7 @@ from .common import (
     TEST_HOME,
     WINDOWS,
 )
+from .controls import Controls
 from .errors import TestFailure
 
 FREE_ENV = "COOP_HARNESS_FREE"  # set: drive the games without holding the duo (a deliberate bypass)
@@ -106,6 +107,7 @@ LOCAL_APP_DATA = "F1B32785-6FBA-4FCF-9D55-7B8E7F157091"
 class Game:
     def __init__(self, name, *, install=GAME, prefix=None, display=None):
         self.name = name
+        self.controls = Controls(name)
         self.install = install
         self.prefix = prefix or TEST_HOME / f"{PREFIX_STEM}-{name or 'host'}"
         self.control = install / "Data/SKSE/Plugins" / ("SkyrimCoopHotReload" + (f"-{name}" if name else ""))
@@ -139,7 +141,9 @@ class Game:
         if request.get("cmd") in SCHEDULABLE and getattr(SCHEDULE, "at", None) is not None:
             return self.scheduled_rpc(request, timeout)
         with _rpc_lock(self.rpc_connections):
-            return self._rpc(request, timeout)
+            reply = self._rpc(request, timeout)
+        self.controls.reply(request, reply)
+        return reply
 
     def clock_offset(self):
         """The game's steady clock (ms) minus time.monotonic() (ms), from one round trip's midpoint."""
@@ -162,7 +166,11 @@ class Game:
             done = self.rpc({"cmd": "scheduled", "id": queued["queued"]}) or {}
             if done.get("done"):
                 SCHEDULE.landed = {"game": self.name or "host", "frame": done["frame"], "late_ms": round(done["late_ms"], 2)}
-                return done["result"]
+                # The poll is a read. Its result belongs to the original input, already counted on submission.
+                result = done["result"]
+                if "harness" in queued and isinstance(result, dict):
+                    return {**result, "harness": queued["harness"]}
+                return result
         return None
 
     def _rpc(self, request, timeout):

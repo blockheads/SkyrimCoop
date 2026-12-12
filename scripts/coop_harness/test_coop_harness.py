@@ -1,14 +1,21 @@
-"""Native save observations and file ownership, without running Skyrim."""
+"""Harness controls, native save observations and file ownership, without running Skyrim."""
+import io
+import json
+import re
 import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from . import controls, runner, runtime
+from .actions import repro
 from .actions.join import JoinActions
+from .game import SCHEDULE
 from .reporting import Reporting
 from .scenarios import native_save, solo_save
 from .runtime import Runtime
+from .session import Session
 
 
 class NativeSave(unittest.TestCase):
@@ -211,3 +218,128 @@ class NativeSave(unittest.TestCase):
         for path in paths:
             path.parent.mkdir()
         return paths
+
+
+class HarnessControls(unittest.TestCase):
+    def setUp(self):
+        self.ctx = Session()
+        self.addCleanup(self.ctx.close)
+        for game in self.ctx.games:
+            game._rpc = Mock()
+        self.start = controls.mark(self.ctx)
+        self.log = io.StringIO()
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(redirect_stderr(self.log))
+
+    def test_dispatch_literals_have_a_native_policy(self):
+        # No second command table in Python. A new literal in a dispatch group needs a native classification.
+        root = Path(__file__).resolve().parents[2] / "Code/harness/TestHarness"
+        commands = set()
+        for source in [root / "TestHarness.cpp", *(root / "Play").glob("*.cpp")]:
+            commands.update(re.findall(r'\b(?:aCommand|command|aName)\s*[!=]=\s*"(\w+)"', source.read_text()))
+        self.assertIn("store", commands)
+        labels = set(re.findall(r'"(\w+)"', (root / "CommandUse.h").read_text()))
+        self.assertEqual(commands - labels, set())
+
+    def test_direct_and_wrapped_calls_preserve_the_reply_and_record_the_actual_route(self):
+        host, guest = self.ctx.games
+        read = dict(ok=True, harness=dict(route="observation", staging=False))
+        staged = dict(ok=True, queued=True, harness=dict(route="fixture", staging=True))
+        discarded = dict(staged, queued=False)
+        host._rpc.side_effect = [read, staged, discarded]
+        guest._rpc.return_value = dict(ok=False, error="not ready", harness=dict(route="engine", staging=True))
+        self.assertIs(host.rpc({"cmd": "trainings"}), read)
+        self.assertIs(host.rpc({"cmd": "store", "container": 77, "harness": read["harness"]}), staged)
+        self.assertIs(self.ctx.player_command("", {"cmd": "store", "container": 0}), discarded)
+        self.assertFalse(guest.rpc({"cmd": "papyrus_call", "player_action": True})["ok"])
+        used = controls.evidence(self.ctx, self.start)
+        self.assertEqual(used["observation"], 1)
+        self.assertEqual(used["input"], 0)
+        self.assertCountEqual(used["staging"], [
+            dict(game="host", route="fixture", cmd="store", count=2, result="ok"),
+            dict(game="client", route="engine", cmd="papyrus_call", count=1, result="refused")])
+        self.assertIn("[staging] host store via fixture", self.log.getvalue())
+        self.assertIn("client papyrus_call via engine (refused)", self.log.getvalue())
+        self.assertNotIn("trainings", self.log.getvalue())
+
+    def test_scheduled_delivery_keeps_input_identity_and_only_counts_submission_once(self):
+        press = dict(route="input", staging=False)
+        read = dict(route="observation", staging=False)
+        self.ctx.host._rpc.side_effect = [dict(ok=True, queued=5, harness=press),
+                                          dict(ok=True, done=False, harness=read),
+                                          dict(ok=True, done=True, frame=12, late_ms=1, harness=read,
+                                               result={"ok": False, "error": "world changed"})]
+        with patch.multiple(SCHEDULE, create=True, at=0.0, offsets={"": 0}, landed=None):
+            reply = self.ctx.host.rpc({"cmd": "key", "scan": 1})
+        self.assertEqual(reply, {"ok": False, "error": "world changed", "harness": press})
+        self.assertEqual(controls.evidence(self.ctx, self.start),
+                         dict(input=1, observation=2, staging=[], unclassified=[]))
+
+    def test_missing_or_old_replies_do_not_claim_a_read_and_a_file_write_only_claims_submission(self):
+        game = self.ctx.guest
+        game._rpc.side_effect = [None, {"ok": True}, {"ok": False, "harness": {"route": "unclassified"}}]
+        self.ctx.wait_for = Mock(side_effect=TimeoutError)
+        with patch.object(runtime, "atomic_write") as write, self.assertRaises(TimeoutError):
+            self.ctx.run_console("private", _game=game)
+        self.assertEqual(write.call_args.args[0], game.control / "console.txt")
+        game.rpc({"cmd": "old"})
+        game.rpc({"cmd": "future"})
+        used = controls.evidence(self.ctx, self.start)
+        self.assertEqual(used["observation"], 0)
+        self.assertEqual(used["staging"], [dict(game="client", cmd="console.txt", route="file", count=1, result="written")])
+        self.assertCountEqual([row["cmd"] for row in used["unclassified"]], ["console", "old", "future"])
+        self.assertNotIn("private", self.log.getvalue() + json.dumps(used))
+
+    def test_failure_evidence_precedes_cleanup_and_flow_history_includes_it(self):
+        ctx = self.ctx
+        ctx.host._rpc.side_effect = [dict(ok=True, harness=dict(route="fixture", staging=True)),
+                                     dict(ok=True, harness=dict(route="console", staging=True))]
+
+        def fail(session):
+            session.host.rpc({"cmd": "place"})
+            raise session.failure("lost copy")
+
+        ctx.registry = {"visit": Mock(fixture="actors", run=fail)}
+        for game in ctx.games:
+            game.read_status = Mock(return_value={"player_id": 1})
+        for name in ("lock_order_reports", "check_dialogue_trace", "replay_refusals_mark", "replay_refusals_line",
+                     "check_world", "fold_local_history", "git_head"):
+            setattr(ctx, name, Mock(return_value=""))
+
+        def cleanup():
+            ctx.host.rpc({"cmd": "console"})
+            return []
+
+        ctx.settle_baseline = cleanup
+        with tempfile.TemporaryDirectory() as temp, patch.object(runner, "TEST_HOME", Path(temp)):
+            ctx.history_path = Mock(return_value=Path(temp) / "history.jsonl")
+            result = ctx.run_flow("visit", set(), watch_graphs=False)
+            ctx.record_flow_history(result)
+            failure = json.loads(next(Path(temp).rglob("at-failure.json")).read_text())
+            history = json.loads(ctx.history_path().read_text())
+        self.assertFalse(history["passed"])
+        self.assertEqual([row["cmd"] for row in failure["controls"]["staging"]], ["place"])
+        self.assertCountEqual([row["cmd"] for row in history["controls"]["staging"]], ["place", "console"])
+
+    def test_export_marks_setup_inside_a_composite_without_carrying_it_into_the_next_call(self):
+        ctx = self.ctx
+        ctx.booted_save = Mock(return_value=None)
+        ctx.REPRO_SCENE = [{"npcs": []}]
+        with tempfile.TemporaryDirectory() as temp, patch.object(repro, "RECORDINGS", Path(temp)):
+            path = Path(ctx.record_start("press"))
+            ctx.host._rpc.return_value = dict(ok=True, harness=dict(route="fixture", staging=True))
+            ctx.host.rpc({"cmd": "aim_swing"})
+            ctx.guest._rpc.return_value = dict(ok=True, harness=dict(route="input", staging=False))
+            ctx.guest.rpc({"cmd": "mouse"})
+            ctx.record_call("act", {"game": "guest", "spec": {}}, True)
+            ctx.guest.rpc({"cmd": "key"})
+            ctx.record_call("press", {"game": "guest", "key": "e"}, True)
+            entries = [json.loads(line) for line in path.read_text().splitlines()]
+        self.assertTrue(entries[0]["setup"])
+        self.assertEqual(entries[1]["controls"]["input"], 1)
+        self.assertEqual(entries[2]["controls"], dict(input=1, observation=0, staging=[], unclassified=[]))
+        text = repro.export_scenario(entries, "press", "setup and input", [])
+        self.assertIn("staging=1 (aim_swing)\n        ctx.act(", text)
+        self.assertEqual(text.count("Recorded controls"), 1)
+        self.assertIn("ctx.hold_key(", text)

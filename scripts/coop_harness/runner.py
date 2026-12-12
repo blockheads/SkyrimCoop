@@ -1,4 +1,5 @@
 """Runner for the co-op harness."""
+from . import controls
 from .source_tags import all_tags
 import argparse
 import contextlib
@@ -28,7 +29,7 @@ from .comparisons import (
 from .utilities import log
 
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 def report_text(name, result):
@@ -92,6 +93,7 @@ class FlowResult:
     failures: list
     restored: bool
     checkpoint: dict
+    controls: dict = field(default_factory=dict)
 
     @property
     def text(self):
@@ -173,6 +175,7 @@ class Runner:
             "passed": not result.failures,
             "result": result.text,
             "restored": result.restored,
+            "controls": result.controls,
             "shuffled": bool(shuffled),
             "seed": seed,
             "commit": commit,
@@ -272,6 +275,7 @@ class Runner:
         path = directory / "at-failure.json"
         path.write_text(json.dumps({"name": name, "phase": getattr(error, "phase", None) or ctx.phase,
                                     "checkpoint": getattr(error, "checkpoint", None), "error": str(error),
+                                    "controls": controls.evidence(ctx, ctx.control_start),
                                     "status": error.status}, indent=2) + "\n")
         log(f"Failure evidence: {path}")
         return path
@@ -279,6 +283,7 @@ class Runner:
     def run_flow(ctx, name, known_world, *, until_fail=False, watch_graphs=True, shared_graph_watch=None):
         """Own one flow's setup, actions, postchecks and restoration; retain every failure by phase."""
         flow = ctx.registry[name]
+        ctx.control_start = controls.mark(ctx)
         known_world = set(map(tuple, known_world)) if isinstance(known_world, list) else known_world or set()  # from the MCP: JSON lists
         started = time.monotonic()
         failures = []
@@ -385,7 +390,9 @@ class Runner:
             ctx.STATUS_AT_FAILURE = previous_capture
         if failures and not isinstance(failures[0][1], Exception):
             raise failures[0][1]
-        return FlowResult(name, time.monotonic() - started, failures, restored, original_step or dict(ctx.CURRENT_STEP))
+        used = controls.evidence(ctx, ctx.control_start)
+        log(f"=== {name} controls — {controls.describe(used)}")
+        return FlowResult(name, time.monotonic() - started, failures, restored, original_step or dict(ctx.CURRENT_STEP), used)
 
     def booted_from_save(ctx):
         """The duo was booted from a save (boot.json), not the blank cell."""
@@ -449,10 +456,14 @@ class Runner:
             for name in names:
                 print(f"  {name}")
             return
+        ctx.control_start = controls.mark(ctx)
         if loaded:
             # These games have no actor fixture, graph monitor or restorable save.
-            ctx.registry[names[0]].run(ctx, **pickup)
-            ctx.check_copy_waits()
+            try:
+                ctx.registry[names[0]].run(ctx, **pickup)
+                ctx.check_copy_waits()
+            finally:
+                log(f"=== {names[0]} controls — {controls.describe(controls.evidence(ctx, ctx.control_start))}")
             log(f"{names[0]}: PASS")
             return
         for game in ctx.games:
@@ -526,7 +537,7 @@ class Runner:
                             log(f"=== --until-fail: bug report {report}; batch restoration skipped")
                         except Exception as capture_error:
                             log(f"Bug report capture failed: {capture_error}; original failure: {result.text}")
-                ctx.observe("result", name=name, seconds=result.seconds, result=result.text)
+                ctx.observe("result", name=name, seconds=result.seconds, result=result.text, controls=result.controls)
                 log(f"=== {name}: {result.text}")
                 if result.failures and (until_fail or args.fail_fast):
                     reason = "--until-fail" if until_fail else "--fail-fast"
@@ -537,6 +548,7 @@ class Runner:
                     if getattr(args, "no_restart", False) or index + 1 == len(order):
                         runs.extend((skipped, 0.0, f"NOT RUN ({reason})") for skipped in order[index + 1:])
                         break
+                    ctx.control_start = controls.mark(ctx)
                     ctx.observe("restart", name=name)
                     if shared_watch is not None:
                         ctx.graph_watch_stop(shared_watch)

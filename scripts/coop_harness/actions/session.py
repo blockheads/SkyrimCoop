@@ -91,6 +91,7 @@ class SessionActions:
         """The client asks the game on port to join (its answer decides what follows)."""
         _game = ctx.game('client')
         atomic_write(_game.control / "session.txt", f"{uuid.uuid4().hex} join {port}\n")
+        _game.controls.file("session.txt")
 
 
     def ui_element(ctx, instance, element_id):
