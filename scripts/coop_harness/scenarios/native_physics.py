@@ -17,9 +17,11 @@ def released(rows, writer):
 
 def resting(rows, flight, high):
     host, guest = (rows[who] for who in pickup.PLAYERS)
-    track = host.get("physics", {})
+    # Once its own body sleeps at the accepted pose, the host can discard the
+    # track. The guest still has the reliable rest issued by that host.
+    track = guest.get("physics", {})
     if (not pickup.available(rows, 1) or not track.get("rest") or track.get("writer") != 1
-            or track.get("action", 0) <= flight or guest.get("physics") != track):
+            or track.get("action", 0) <= flight or host.get("physics", track) != track):
         return False
     for row in (host, guest):
         if (row.get("holder") != 0 or not row.get("body") or not row.get("rotation")
@@ -68,7 +70,7 @@ def run(ctx):
     wait("Guest writes the released flight", lambda r: released(r, player), 4)
     flight = rows["guest"]["physics"]["action"]
     wait("Host confirms one quiet orientation and position", lambda r: resting(r, flight, high))
-    final = rows["host"]["physics"]["action"]
+    final = rows["guest"]["physics"]["action"]
     time.sleep(1)
-    if not resting(read(), flight, high) or rows["host"]["physics"]["action"] != final:
+    if not resting(read(), flight, high) or rows["guest"]["physics"]["action"] != final:
         raise ctx.failure(f"Tankard moved again after the reliable rest {rows}")

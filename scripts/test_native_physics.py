@@ -22,6 +22,19 @@ class NativePhysicsTests(unittest.TestCase):
         rows["host"]["physics"]["action"] -= 1
         self.assertFalse(native_physics.released(rows, 2))
 
+    def test_host_can_trim_the_pose_after_the_reliable_rest(self):
+        rows = dict(host=row(), guest=row())
+        del rows["host"]["physics"]
+        self.assertTrue(native_physics.resting(rows, 31, 35))
+        rows["host"]["speed"] = 8
+        self.assertFalse(native_physics.resting(rows, 31, 35))
+        rows["host"] = row()
+        rows["host"]["physics"].update(action=33)
+        self.assertFalse(native_physics.resting(rows, 31, 35))
+        del rows["host"]["physics"]
+        del rows["guest"]["physics"]
+        self.assertFalse(native_physics.resting(rows, 31, 35))
+
     def test_same_pose_in_either_quaternion_representation_and_a_new_rest(self):
         rows = dict(host=row(), guest=row())
         rows["guest"]["rotation"][-1] = -1
