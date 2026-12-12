@@ -64,6 +64,17 @@ struct FakeWorld final : WorldPort
             onMove(aActor.handle, pose);
         return true;
     }
+    std::vector<std::pair<MarkerStack, ObjectAddress>> answers;
+    std::optional<ObjectPose> MarkerPose(ActorLife aPlayer) override
+    {
+        if (const auto it = actorPlaces.find(aPlayer.actor); it != actorPlaces.end())
+            return it->second;
+        return {};
+    }
+    void Answer(MarkerStack aStack, ObjectAddress aMarker) override
+    {
+        answers.emplace_back(aStack, aMarker);
+    }
     std::vector<uint32_t> spawned;
     std::function<void(uint32_t, const DropSite&)> onSpawn;
     std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool, uint32_t aBase) override

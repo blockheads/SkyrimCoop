@@ -1357,3 +1357,63 @@ TEST_CASE_METHOD(RideGames, "A guest's personal MoveTo on a stable horse moves t
         CHECK(seen.z == actual.z);
     }
 }
+
+TEST_CASE_METHOD(ObjectGames, "The vampire's script gets one host-created marker and disables that exact replica",
+                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    home.next = 0xff001244;
+    home.actorPlaces[second.actor] = {0x30a4f, {12, 31, 4}};
+    const auto input = guest.Objects().Inputs();
+    const MarkerStack call{8, 100};
+    REQUIRE(input->PlaceMarker(call, second));
+    CHECK_FALSE(input->PlaceMarker({9, 101}, second));
+    Frame();
+    REQUIRE(home.births.size() == 1);
+    REQUIRE(away.births.size() == 1);
+    const auto remote = home.births.front();
+    const auto local = away.births.front();
+    CHECK(remote != local);
+    CHECK(home.At(remote).base == 0x3b);
+    CHECK(away.At(local).base == 0x3b);
+    CHECK(away.At(local).state.pose == home.actorPlaces.at(second.actor));
+    REQUIRE(away.answers.size() == 1);
+    CHECK(away.answers.front().first == call);
+    CHECK(away.answers.front().second == away.At(local).address);
+    CHECK_FALSE(input->HideMarker({8, 101}, local));
+    CHECK_FALSE(input->HideMarker(call, remote));
+    REQUIRE(input->HideMarker(call, local));
+    Frame();
+    CHECK(home.At(remote).state.flags.disabled);
+    CHECK(away.At(local).state.flags.disabled);
+    CHECK(away.answers.size() == 1);
+    CHECK_FALSE(input->HideMarker(call, local));
+}
+
+TEST_CASE_METHOD(ObjectGames, "An unavailable marker releases the guest script once without a phantom object",
+                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    REQUIRE(guest.Objects().Inputs()->PlaceMarker({8, 100}, second));
+    Frame();
+    REQUIRE(away.answers.size() == 1);
+    CHECK(away.answers.front().second == ObjectAddress{});
+    CHECK(home.births.empty());
+    CHECK(away.births.empty());
+}
+
+TEST_CASE_METHOD(ObjectGames, "A late placement cannot resume a guest stack after the marker deadline",
+                 "[vampirism][system-quests][req:party/each-players-own:R9]")
+{
+    home.actorPlaces[second.actor] = {0x30a4f, {3, 8, 4}};
+    REQUIRE(guest.Objects().Inputs()->PlaceMarker({12, 200}, second));
+    guest.UpdateAt(++now);
+    guest.BetweenFrames();
+    now += 3001;
+    guest.UpdateAt(now);
+    guest.BetweenFrames();
+    REQUIRE(away.answers.size() == 1);
+    CHECK(away.answers.front().second == ObjectAddress{});
+    Frame();
+    REQUIRE(home.births.size() == 1);
+    CHECK(home.At(home.births.front()).state.flags.disabled);
+    CHECK(away.answers.size() == 1);
+}

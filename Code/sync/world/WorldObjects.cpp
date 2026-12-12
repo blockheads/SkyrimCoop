@@ -67,6 +67,8 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
         }
         else if (auto* command = std::get_if<WorldCommand>(&event))
         {
+            if (command->op == WorldOp::HideMarker && command->player != aLocal)
+                continue;
             command->player = aLocal;
             m_session.Send(MessageFrom<RequestWorldCommand>(*command));
         }
@@ -112,6 +114,13 @@ void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNo
 {
     if (!m_port)
         return;
+    if (const auto* answer = MessageAs<NotifyMarkerAnswer>(aNotice); answer && m_sent)
+    {
+        const auto wait = m_input->WaitingMarker();
+        if (wait && answer->player == wait->player && answer->ticket == wait->ticket)
+            m_answer = *answer;
+        return;
+    }
     if (const auto* state = MessageAs<NotifyObjectState>(aNotice); state && ValidReport(*state))
     {
         if (state->rest != ActionId{})
@@ -210,6 +219,7 @@ void WorldObjects::BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow)
     const auto batch = std::exchange(m_work, {});
     for (const auto id : batch)
         Present(id, aNow);
+    Markers(aView.local, aNow);
     Visuals(aView, aNow);
     m_appeared.clear();
     for (const auto& grant : m_grants)

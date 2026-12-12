@@ -34,6 +34,7 @@ void HostObjects::Retire(GameLoop, ActorLife aBody)
 {
     if (const auto* player = Find(m_players, aBody.actor); player && player->first == aBody)
     {
+        m_markers.erase(aBody.actor);
         m_joining.erase(player->second);
         m_players.erase(aBody.actor);
     }

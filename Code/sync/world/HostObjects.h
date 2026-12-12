@@ -60,6 +60,8 @@ class HostObjects
     };
     [[nodiscard]] bool Move(WorldPort& aPort, const NpcMove& aMove, ActorLife aLocal,
                             std::span<const ActorSource> aSources);
+    void Marker(WorldPort& aPort, PlayerId aPlayer, const WorldCommand& aCommand);
+    std::map<SubjectId, MarkerAnswer> m_markers;
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);

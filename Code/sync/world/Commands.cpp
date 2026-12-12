@@ -19,6 +19,11 @@ std::vector<GroundStack> HostObjects::Commands(GameLoop, WorldPort& aPort)
         const auto* player = Find(m_players, command.player.actor);
         if (!player || player->first != command.player)
             continue;
+        if (command.op == WorldOp::PlaceMarker || command.op == WorldOp::HideMarker)
+        {
+            Marker(aPort, player->second, command);
+            continue;
+        }
         if (command.op == WorldOp::Place)
         {
             const auto point = aPort.SpawnLocation(command.player, player->second == m_here, command.form);

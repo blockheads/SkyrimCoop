@@ -12,6 +12,8 @@ bool ValidEdit(const WorldCommand& aEdit)
 {
     if (!aEdit.form || aEdit.form >= 0xff000000 || aEdit.form == kPlayer)
         return false;
+    if (aEdit.op == WorldOp::PlaceMarker || aEdit.op == WorldOp::HideMarker)
+        return aEdit.form == kScriptMarker && aEdit.count == 1 && aEdit.ticket;
     if (aEdit.op == WorldOp::Place)
         return aEdit.count > 0 && aEdit.count <= 8;
     return (aEdit.op == WorldOp::Enable || aEdit.op == WorldOp::Disable) && aEdit.count == 1;
@@ -64,6 +66,11 @@ std::optional<WorldCommand> ConsoleEdit(std::string_view aFunction, std::string_
     if (!ValidEdit(edit))
         return {};
     return edit;
+}
+
+bool WaitForMarker(uint64_t aStart, uint64_t aNow)
+{
+    return aNow >= aStart && aNow - aStart < 3000;
 }
 
 bool MayEdit(PlayerId aSender, const ActorFacts& aPlayer, const WorldCommand& aCommand)

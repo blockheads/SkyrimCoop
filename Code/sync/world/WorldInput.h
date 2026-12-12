@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <core/Posted.h>
+#include <mutex>
 #include <string_view>
 #include <world/ObjectTypes.h>
 
@@ -28,6 +29,11 @@ class WorldInput
         if (!m_host)
             m_events.Post(aMove);
     }
+    [[nodiscard]] bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer);
+    [[nodiscard]] bool HideMarker(MarkerStack aStack, uint32_t aForm);
+    [[nodiscard]] std::optional<MarkerRequest> WaitingMarker();
+    void ReturnedMarker(uint32_t aForm);
+    [[nodiscard]] std::optional<MarkerRequest> CloseMarkers();
     void Loaded(uint32_t aCell);
     void Changed(uint32_t aForm, uint32_t aFields);
     void Visual(VisualCue aCue);
@@ -42,6 +48,12 @@ class WorldInput
     }
 
   private:
+    // The vampire change owns one temporary marker. No VM calls or posts under this leaf lock.
+    std::mutex m_lock;
+    MarkerRequest m_marker;
+    uint32_t m_ticket{}, m_form{};
+    std::atomic_bool m_waiting{};
+    bool m_closed{};
     bool m_host;
     std::atomic<uint32_t> m_lid;
     Posted<ObjectEvent> m_events;
