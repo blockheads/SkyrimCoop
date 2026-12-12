@@ -3,6 +3,7 @@
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Pickup.h>
+#include <Intercepts/SaveList.h>
 #include <LoadGameEvents.h>
 #include <Play/GameInput.h>
 #include <Play/Runtime.h>
@@ -12,6 +13,7 @@
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/FormState.h>
+#include <adapters/Saves/SaveList.h>
 #include <atomic>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
@@ -124,6 +126,7 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
 void ConnectHooks()
 {
     WatchStorage();
+    Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
     Hooks::SetFormIdCallbacks({&Native::FormState::WriteId, &Native::FormState::ReadId});
     ContainerEvents::Configure(&Moved, &Changed);
