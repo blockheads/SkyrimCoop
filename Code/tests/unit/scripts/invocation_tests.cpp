@@ -100,6 +100,8 @@ TEST_CASE("A guest delivers personal effects and startup without running the wor
     view.party.back().copy.reset();
     ScriptCallbacks vm(view);
     CHECK_FALSE(vm.Event({lever, "OnActivate"}, {}));
+    CHECK_FALSE(vm.Native(100, {"Utility", "Wait"}, lever).suppress);
+    CHECK(vm.Native(100, {"Quest", "SetCurrentStageID"}, lever).suppress);
     const auto effect = vm.Event({0x2001200000014, "OnEffectStart"}, {});
     REQUIRE(effect);
     CHECK(effect->line.player == guest);

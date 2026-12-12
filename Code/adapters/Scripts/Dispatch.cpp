@@ -8,6 +8,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <algorithm>
 #include <array>
@@ -251,8 +252,11 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto handle = HandleOf(&top.self);
     const auto name = Text(apFunction->GetName());
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
-    const NativeCall call{Text(apFunction->GetObjectTypeName()), name, self, Form(frame.Argument(0)),
+    NativeCall call{Text(apFunction->GetObjectTypeName()), name, self, Form(frame.Argument(0)),
                           HandleOf(frame.Argument(3)) != 0};
+    if (call.form && (apFunction->GetName().Is("GetItemCount") || apFunction->GetName().Is("RemoveItem")) &&
+        !ItemBase(TESForm::GetById(call.form)))
+        call.form = 0; // A specific reference or a form list has its own native semantics.
     const auto plan = calls->Native(Key(stack), call, top.pPrevious ? HandleOf(&top.pPrevious->self) : handle);
     if (plan.suppress)
         return Empty(*stack);
@@ -275,7 +279,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto* key = member && member->copy ? &*member->copy : nullptr;
     // Only an immutable registration and its strong handle are usable here. Resolve() walks the frame's registry.
     const auto ref = key && member->handle ? Reference(member->handle, nullptr, key->form) : Reference{};
-    auto* actor = ref.Get() && m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;
+    auto* actor = key && ref.Get() && m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;
     if (plan.remote)
     {
         if (plan.task == NativeTask::Player)
@@ -335,12 +339,15 @@ bool Dispatch::Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::Si
 BSScript::Variable* Dispatch::CastSpell(GuestScripts::DelayFunctor* apJob, BSScript::Variable* apResult,
                                         Engine::SignatureOf<55744>* apReal)
 {
-    const auto calls = Active();
+    const auto input = m_input();
+    const auto calls = input ? input->scripts.load() : nullptr;
     if (!calls || !apJob)
         return apReal(apJob, apResult);
     const auto delayed = calls->Run(Key(apJob), apJob->stackId);
     if (!delayed)
         return apReal(apJob, apResult);
+    if (!input->CanAct() || !calls->Character(*calls->View(), delayed->cause))
+        return new (apResult) BSScript::Variable();
     const Invocation casting{calls.get(), delayed->cause};
     const ScopedSet<const Invocation*> scope(s_active, &casting);
     return apReal(apJob, apResult);
@@ -349,12 +356,15 @@ BSScript::Variable* Dispatch::CastSpell(GuestScripts::DelayFunctor* apJob, BSScr
 BSScript::Variable* Dispatch::Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
                                      Engine::SignatureOf<56098>* apReal)
 {
-    const auto calls = Active();
+    const auto input = m_input();
+    const auto calls = input ? input->scripts.load() : nullptr;
     if (!calls || !apJob)
         return apReal(apJob, apResult);
     const auto delayed = calls->Run(Key(apJob), apJob->job.stackId);
     if (!delayed)
         return apReal(apJob, apResult);
+    if (!input->CanAct())
+        return new (apResult) BSScript::Variable();
     const Invocation removing{calls.get(), delayed->cause};
     const ScopedSet<const Invocation*> scope(s_active, &removing);
     if (!delayed->debit)

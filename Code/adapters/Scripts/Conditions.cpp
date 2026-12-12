@@ -10,6 +10,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <scripts/DirectTypes.h>

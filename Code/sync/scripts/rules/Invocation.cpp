@@ -172,7 +172,8 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     if (plan.task == NativeTask::Story)
         plan.cause.personal = false;
     plan.remote = aCause.line.player != PlayerId{} && aCause.line.player != aView.local;
-    plan.suppress = aView.local != aView.host && !aCause.personal;
+    // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
+    plan.suppress = aView.local != aView.host && !aCause.personal && !Named(aCall.type, "Utility");
     plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
                                 plan.task == NativeTask::Training);
     const auto* actor = Addressed(aView, aCause);
