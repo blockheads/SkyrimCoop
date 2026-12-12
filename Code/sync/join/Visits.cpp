@@ -114,9 +114,9 @@ void Visits::Reject(PlayerId aPlayer, EntryPhase aReason)
     Cancel(aPlayer);
     // A new-world refusal sent alongside the old-world Reload would be discarded by the
     // recipient's current drain. Wait for its first reply on the replacement connection.
-    if (auto* waiting = Find(visitors, aPlayer); waiting && waiting->awaitingWorld && aReason != EntryPhase::TimedOut)
+    if (auto* pending = Find(visitors, aPlayer); pending && pending->awaitingWorld && aReason != EntryPhase::TimedOut)
     {
-        waiting->status.phase = aReason;
+        pending->status.phase = aReason;
         return;
     }
     const auto visitor = visitors.extract(aPlayer);

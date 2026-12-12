@@ -136,8 +136,8 @@
     {"NotifyPickUp", "369120a340b360c58001d5a00199bffeffffffffffff010000e84089810299a102abc1020200004441a3defcfffffffff"
                      "fff0191befcffffffffffff0100007441918204a1a20400009241bd9dfbffffffffffff01abfdfaffffffffffff010000"
                      "aa41f7c20587e3050000c241a9a306bbc306cbe306a3fcf8ffffffffffff017500733239ffc3078fe407"},
-    {"NotifyPlayerJoined", "149120027332b36002"}, {"NotifyPlayerLeft", "139120027332"},
-    {"NotifyPlayerLevel", "159120a340"}, {"NotifyPlayerName", "409120027332"},
+    {"NotifyPlayerFall", "7a01010101"}, {"NotifyPlayerJoined", "149120027332b36002"},
+    {"NotifyPlayerLeft", "139120027332"}, {"NotifyPlayerLevel", "159120a340"}, {"NotifyPlayerName", "409120027332"},
     {"NotifyPlayerNativeResult", "2891200406726573756c74a340"}, {"NotifyPlayerPerished", "2c9120027332027333"},
     {"NotifyPlayerRespawn", "309120a340b360c58001d5a001e7c0011d0060080058028000002441bb01"},
     {"NotifyProjectileLaunch",
@@ -151,7 +151,7 @@
     {"NotifyRecipes", "3a02050000001040cd9fffffffffffffff01bbfffeffffffffffff010000a840e7c001f7e00100000441e7defdffffff"
                       "ffffff01d5befdffffffffffff0100003441cd8103dda103040000007441effdfbffffffffffff01dfddfbffffffffff"
                       "ff0100009241c3e204d582050000aa4189bdfaffffffffffff01f99cfaffffffffffff010000c241a9a306bbc306"},
-    {"NotifyRecord", "4b912001a340027333"}, {"NotifyRecordAsk", "4c912001"},
+    {"NotifyRecord", "4b912001a340027333"}, {"NotifyRecordAsk", "4c912001"}, {"NotifyRecovery", "7b0101019120"},
     {"NotifyReferencesMove",
      "01912002a340b360c58001d5a001e7c0011d006008005802809fa15eca00882a54e0ff5961826171826ac1827be182c3b80080ccc00080e57"
      "1830173323803733239ffc307e5a205a9910100bba10100ff3f921f841222c492224c932394090900d4490900a4162a0c0073343103733432"
@@ -224,7 +224,7 @@
     {"RequestHolder", "6a0101010191200504fc0f08080000005040c58001d5a00199bffeffffffffffff010273370101000004419540000000"
                       "7441effdfbffffffffffff01dfddfbffffffffffff01000092410200009a41abfdfaffffffffffff019bddfaffffffff"
                       "ffff010000b241f99cfaffffffffffff01"},
-    {"RequestStrike", "6b010101010000a03f00001040b3608b0103aa00"},
+    {"RequestPlayerFall", "6e01010101"}, {"RequestStrike", "6b010101010000a03f00001040b3608b0103aa00"},
     {"RespawnRequest", "0e9120027332b36002f7e001676000000273340000a840bbe102aba000000273380000144100004441ffef0e1d780f1"
                        "ef80f1f08152598090900188a0900b8172e180073323303733234a9a30691820455410100655101000373323602cbe3"
                        "060000e241eda3070000f241028fe40700000142b1a4080000094202d3e40800001142f5a4090000194201"},

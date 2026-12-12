@@ -35,7 +35,10 @@ PlayerId ChooseSurvivor(PlayerId aHost, const std::optional<Destination>& aFrom,
         {
             const auto& here = aFrom->place;
             const auto& there = choice.place->place;
-            distance = std::hypot(double(here.x) - there.x, double(here.y) - there.y, double(here.z) - there.z);
+            const auto delta = [](float aFirst, float aSecond) {
+                return static_cast<double>(aFirst) - static_cast<double>(aSecond);
+            };
+            distance = std::hypot(delta(here.x, there.x), delta(here.y, there.y), delta(here.z, there.z));
         }
         if (selected == PlayerId{} || distance < nearest || (distance == nearest && choice.player == aHost))
         {
@@ -58,8 +61,8 @@ Recovery DescribeRecovery(ActorLife aBody, const RecoveryClock& aClock, bool aCo
     return {aBody, Counting, (aClock.remaining + 999) / 1000};
 }
 
-RecoveryStep DecideRecovery(const Recovery& aStatus, const PartyLife& aPlayer,
-                             std::span<const Survivor> aStanding, bool aPaused)
+RecoveryStep DecideRecovery(const Recovery& aStatus, const PartyLife& aPlayer, std::span<const Survivor> aStanding,
+                            bool aPaused)
 {
     using enum RecoveryStep;
     if (aPlayer.alive || aPlayer.body != aStatus.body)
