@@ -424,9 +424,9 @@ TEST_CASE("A delayed move verifies the two actual handles and the original NPC l
 {
     auto view = Party();
     view.targets[42] = npc;
-    const auto plan = PlanNative(view, {world}, {"ObjectReference", "RemoveItem", copy, 26, 42});
+    const auto plan = PlanNative(view, {world}, {{"ObjectReference", "RemoveItem"}, copy, 26, 42});
     REQUIRE(plan.items);
-    const DelayedScript job{1, plan.cause, false, {}, plan.items};
+    const DelayedScript job{1, plan.cause, false, {}, false, plan.items};
     CHECK(CompletedItem(view, job, {ItemId{26}, 2, copy, 42}));
     CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, {}, 42}));
     CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, copy, 0}));
