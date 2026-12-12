@@ -153,6 +153,7 @@ void ConnectScripts()
         .equal = [](auto... args) { return s_scripts.Equal(args...); },
         .queue = [](auto... args) { return s_scripts.Queue(args...); },
         .cast = [](auto... args) { return s_scripts.CastSpell(args...); },
+        .add = [](auto... args) { return s_scripts.Add(args...); },
         .remove = [](auto... args) { return s_scripts.Remove(args...); },
         .condition =
             [](const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal) {

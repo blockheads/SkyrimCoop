@@ -7,6 +7,7 @@
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
 #include <inventory/rules/Take.h>
+#include <scripts/rules/Orders.h>
 #include <utility>
 
 namespace Coop
@@ -363,15 +364,24 @@ void Game::TransferItems()
             const auto player = order->sender;
             const bool credited = order->credited;
             m_leaveAfterTransfer.emplace();
+            const auto* role = host.actors.Role(order->Target());
+            const auto* other = role && role->player && host.inventory.FindPlayer(role->owner)
+                                    ? &host.inventory.Contents(role->owner)
+                                    : nullptr;
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
-                                                   host.actors.Role(order->request.holder.object), sources);
-            if (!result.purchase.empty())
+                                                   role, sources, other);
+            if (const auto& debit = result.debit)
+            {
+                const ScriptPayment payment(debit->item, debit->watch);
+                host.inventory.Charge(player, debit->item, debit->count, payment.For(debit->source));
+            }
+            else if (!result.purchase.empty())
                 host.inventory.BoughtOrSold(loop, player, result.purchase);
             else if (const auto& bound = result.bound)
                 static_cast<void>(host.inventory.TakeBound(player, bound->actor, bound->source, bound->item));
             else if (const auto& amount = result.amount)
             {
-                host.inventory.Transferred(loop, player, *amount, live.inventory);
+                host.inventory.Transferred(loop, player, *amount, live.inventory, result.other);
                 if (m_ports.crime && result.source)
                     host.crime.Removed(loop, host.inventory.Player(player).body, *result.source, result.action,
                                        result.owner, *amount);
@@ -429,7 +439,7 @@ void Game::BetweenFrames()
                 m_live->tracking.Capture(loop, m_live->copies.Sources(loop), m_now, m_live->session.AcceptingInput());
             m_live->copies.Capture(loop, m_now, looks);
         }
-        if (m_ports.holders)
+        if (m_ports.holders || (m_live->host && m_live->host->holders.Next(loop)))
             TransferItems();
         m_live->CaptureMotion(m_now);
         m_live->kills.BetweenFrames(loop, m_live->clock);
