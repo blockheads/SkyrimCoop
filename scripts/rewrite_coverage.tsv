@@ -527,3 +527,6 @@ replaced	features/tools:R6	A guest's console spawns and reference edits route th
 replaced	features/tools:E2	A guest's console stat change is its own player's	A console bribe count travels only in the guest's own misc stats	ModPCMiscStat passes through locally. The guest's three Bribes persist in its reported stats and the host character has no such stat.
 replaced	features/tools:E2	A guest's console teachword and unlockword teach its own player, not the host's	Teaching and unlocking a word in the guest console never grant it to the host	TeachWord and UnlockWord pass to the guest native. Its known word and reported unlock survive while the host learns and unlocks nothing.
 replaced	features/tools:R6	A guest's console setstage on its own quest changes its own instance	A console stage on the guest's own werewolf quest leaves the host quest stopped	The guest's personal PlayerWerewolfQuest uses native SetStage, reaches stage 100 and never starts or notifies the host.
+
+# world_flows.cpp
+replaced	general/same-on-every-game:R2	A guest's Papyrus MoveTo on an NPC routes to the host and moves everyone's copy	A guest's personal MoveTo on a stable horse moves the host life and both guest copies	A guest's personal MoveTo addresses its copy by life. The host alone moves the horse to (900, 200, 10), and both guests follow. A stale life and a player target cannot move.

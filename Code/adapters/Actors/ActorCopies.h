@@ -70,6 +70,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     bool CurrentScene(const Actor* apActor, BGSScene*& aScene) const;
     bool CurrentPackage(const Actor* apActor, TESPackage*& aPackage) const;
     [[nodiscard]] ActorMode Mode(const Actor* apActor) const;
+    [[nodiscard]] std::optional<ActorKey> NpcCopy(uint32_t aForm) const;
     [[nodiscard]] std::optional<ActorKey> Key(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
     void FinishedLoading(uint32_t aHandle);

@@ -1227,3 +1227,60 @@ TEST_CASE_METHOD(RideGames, "A guest's console places a single item and NPC at i
             CHECK(player->objects.At(box).state.flags.disabled == disable);
     }
 }
+
+TEST_CASE_METHOD(RideGames, "A guest's personal MoveTo on a stable horse moves the host life and both guest copies",
+                 "[world][scripts][req:general/same-on-every-game:R2][req:party/each-players-own:R9]")
+{
+    constexpr uint32_t marker = 0x1c001;
+    home.actors.population = std::vector<NpcObservation>{{711, 44, Dressed(bay)}, {712, 45, Dressed(grey)}};
+    home.playback.locations[44] = {hall, 5, 0, 0};
+    home.objects.Put(marker, ObjectKind::Other).state.pose.position = {900, 200, 10};
+    home.objects.onMove = [&](uint32_t handle, const ObjectPose& pose) {
+        REQUIRE(handle == 44);
+        home.playback.locations[handle] = {hall, pose.position[0], pose.position[1], pose.position[2]};
+    };
+    now += 200;
+    Frame(16);
+    const auto horse = benGame.actors.actors.at(bay.actor).key;
+    GameInput input;
+    input.objects.store(benGame.game.Objects().Inputs());
+    const auto view = benGame.game.ScriptInput()->View();
+    ScriptInvocation call{view, {world, {{}, {}, ben, second}}};
+    CHECK_FALSE(call.MoveCopy(horse, marker, {}, true));
+    call.cause.personal = true;
+    CHECK_FALSE(call.MoveCopy(horse, 0xff000111, {}, true));
+    const auto proposed = call.MoveCopy(horse, marker, {}, true);
+    REQUIRE(proposed);
+    const auto move = *proposed;
+    input.MoveNpc(move); // Not yet ready.
+    input.playing = true;
+    input.replaced = true;
+    input.MoveNpc(move);
+    input.replaced = false;
+    auto stale = move;
+    stale.actor.life = LifeId{77};
+    input.MoveNpc(stale);
+    stale.actor = first;
+    input.MoveNpc(stale);
+    Frame(12);
+    CHECK(home.objects.moves.empty());
+    CHECK(home.playback.locations.at(44).x == 5);
+
+    input.MoveNpc(move);
+    Frame(10);
+    now += 200;
+    Frame(16);
+    REQUIRE(home.objects.moves == std::vector{horse.body});
+    const auto& actual = home.playback.locations.at(44);
+    CHECK(actual.x == 900);
+    CHECK(actual.y == 200);
+    CHECK(actual.z == 10);
+    for (const auto* visitor : guests)
+    {
+        CHECK(visitor->objects.moves.empty());
+        const auto& seen = visitor->playback.positions.at(bay.actor);
+        CHECK(seen.x == actual.x);
+        CHECK(seen.y == actual.y);
+        CHECK(seen.z == actual.z);
+    }
+}

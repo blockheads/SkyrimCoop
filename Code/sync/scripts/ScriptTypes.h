@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/ScriptActions.h>
 #include <Values/Weather.h>
+#include <Values/WorldCommand.h>
 #include <dialogue/DialogueTypes.h>
 #include <map>
 #include <memory>
@@ -173,6 +174,8 @@ struct ScriptInvocation
     ScriptCause cause;
     PlayerId seller{};
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
+    [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
+                                                 std::array<float, 3> aOffset, bool aRotate) const;
     [[nodiscard]] std::optional<ScriptGrant> Grant(RewardSource aSource, StoryReward aReward) const;
 };
 

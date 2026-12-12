@@ -3,6 +3,7 @@
 #include <core/Lookup.h>
 #include <world/HostObjects.h>
 #include <world/rules/Activation.h>
+#include <world/rules/NpcMove.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
 
@@ -24,6 +25,7 @@ void HostObjects::Retire(GameLoop, ActorLife aBody)
     }
     std::erase_if(m_orders, [aBody](const ObjectOrder& aOrder) { return aOrder.use.player == aBody; });
     std::erase_if(m_picks, [aBody](const auto& aPick) { return aPick.second.grant.player == aBody; });
+    std::erase_if(m_moves, [aBody](const auto& aMove) { return aMove.player == aBody || aMove.actor == aBody; });
     std::erase_if(m_commands, [aBody](const auto& aEdit) { return aEdit.player == aBody; });
     std::erase_if(m_beastPoints, [aBody](const auto& aChange) { return aChange.player == aBody; });
     std::erase_if(m_contacts, [aBody](const TrapTouch& aTouch) { return aTouch.target == aBody; });
@@ -33,6 +35,13 @@ void HostObjects::Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
 {
     if (MayUse(aPlayer, aActor, aUse))
         m_orders.push_back({aPlayer, aUse});
+}
+
+void HostObjects::MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const ActorFacts& aActor,
+                          const NpcMove& aMove)
+{
+    if (aSender != m_here && MayMoveNpc(aSender, aPlayer, aActor, aMove))
+        m_moves.push_back(aMove);
 }
 
 void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch)
@@ -223,6 +232,16 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
         const auto* current = Find(m_players, order.use.player.actor);
         if (current && current->first == order.use.player && current->second == order.player)
             Use(aPort, order);
+    }
+    for (const auto& move : std::exchange(m_moves, {}))
+    {
+        const auto actor = std::ranges::find(aSources, move.actor, &ActorSource::body);
+        if (actor == aSources.end() || !actor->handle || actor->playback != PlayerId{} ||
+            !m_players.contains(move.player.actor))
+            continue;
+        const auto marker = Read(aPort, {move.marker});
+        if (marker && marker->base && !marker->state.flags.deleted)
+            aPort.MoveNpc(*actor, marker->address, move);
     }
     for (const auto& touch : std::exchange(m_contacts, {}))
         if (const auto object = Read(aPort, touch.trap);

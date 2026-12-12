@@ -23,6 +23,11 @@ class WorldInput
     void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
     [[nodiscard]] bool Console(std::string_view aFunction, std::string_view aLine, uint32_t aTarget);
+    void MoveNpc(const NpcMove& aMove)
+    {
+        if (!m_host)
+            m_events.Post(aMove);
+    }
     void Loaded(uint32_t aCell);
     void Changed(uint32_t aForm, uint32_t aFields);
     void Visual(VisualCue aCue);

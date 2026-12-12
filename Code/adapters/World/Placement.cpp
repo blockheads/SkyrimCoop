@@ -31,6 +31,27 @@ std::optional<SpawnPoint> WorldRefs::SpawnLocation(ActorLife aBody, bool aHere, 
     return SpawnPoint{site, base->formType == FormType::Npc};
 }
 
+void WorldRefs::MoveNpc(const ActorSource& aActor, ObjectAddress aMarker, const NpcMove& aMove)
+{
+    if (!aActor.handle)
+        return;
+    const Reference source(aActor);
+    const HeldObject marker(aMarker);
+    auto* actor = source.Get();
+    auto* ref = marker.Get();
+    auto* cell = ref ? ref->GetParentCellEx() : nullptr;
+    if (!actor || actor == PlayerCharacter::Get() || actor->IsDead() || !cell || !cell->IsFullyLoaded() ||
+        ref->IsDeleted())
+        return;
+    auto at = ref->position;
+    at.x += aMove.offset[0];
+    at.y += aMove.offset[1];
+    at.z += aMove.offset[2];
+    const auto angles = aMove.rotate ? ref->rotation : actor->rotation;
+    ENGINE_FUNCTION(move, 56626);
+    move(actor, *TESObjectREFR::GetNullHandle(), cell, cell->worldspace, at, angles);
+}
+
 void WorldRefs::SpawnNpc(uint32_t aBase, const DropSite& aSite)
 {
     auto* manager = ModManager::Get();

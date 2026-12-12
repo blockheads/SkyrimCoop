@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Holdings.h>
+#include <core/ActorTypes.h>
 #include <vector>
 #include <world/ObjectTypes.h>
 
@@ -28,6 +29,7 @@ struct WorldPort
     [[nodiscard]] virtual std::vector<GlobalReading> Variables() const = 0;
     [[nodiscard]] virtual std::optional<GlobalReading> Variable(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) = 0;
+    virtual void MoveNpc(const ActorSource& aActor, ObjectAddress aMarker, const NpcMove& aMove) = 0;
     virtual void SpawnNpc(uint32_t aBase, const DropSite& aSite) = 0;
     virtual void SetVariable(uint32_t aForm, float aValue) = 0;
     // The file already carries ordinary saved changes. Guests also check interior access and linked locks.

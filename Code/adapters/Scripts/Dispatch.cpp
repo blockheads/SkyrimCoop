@@ -528,6 +528,17 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         input->CastWeather(*plan.weather);
     if (plan.suppress)
         return Empty(*stack);
+    // 56199 normally queues a post-render MoveToFunctor. Only intercept a registered guest NPC copy.
+    // Player movement (including a story trip) retains its separate travel path.
+    if (callback == 56199 && self != kPlayer)
+        if (const auto copy = m_actors.NpcCopy(self))
+        {
+            if (const auto move = invocation.MoveCopy(*copy, frame.FirstForm(),
+                                                       {frame.Scalar(1), frame.Scalar(2), frame.Scalar(3)},
+                                                       frame.Flag(4)))
+                input->MoveNpc(*move);
+            return Empty(*stack);
+        }
     if (plan.task == NativeTask::Dress && plan.items)
     {
         if (input->ActiveScripts() == calls)

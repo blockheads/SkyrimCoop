@@ -330,6 +330,18 @@ std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryRe
     return ScriptGrant{std::move(aReward)};
 }
 
+std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
+                                                  std::array<float, 3> aOffset, bool aRotate) const
+{
+    if (!view || view->host == view->local || aCopy.world != view->world || !cause.personal || cause.setup ||
+        cause.world != view->world || cause.line.player != view->local || !aMarker || aMarker >= 0xff000000)
+        return {};
+    const auto* owner = ScriptPlayer(*view, kLocalPlayer);
+    if (!owner || owner->body != cause.line.character || aCopy.body == owner->body)
+        return {};
+    return NpcMove{owner->body, aCopy.body, aMarker, aOffset, aRotate};
+}
+
 NativePlan ScriptInvocation::Plan(NativeCall aCall) const
 {
     return PlanNative(*view, cause, aCall, seller);

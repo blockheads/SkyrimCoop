@@ -5,6 +5,7 @@
 #include <limits>
 #include <world/rules/Activation.h>
 #include <world/rules/Console.h>
+#include <world/rules/NpcMove.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
 
@@ -162,4 +163,22 @@ TEST_CASE("Only compiled world console operations produce bounded numeric guest 
     edit.player = player.body;
     edit.count = 0;
     CHECK_FALSE(MayEdit(PlayerId{2}, player, edit));
+}
+
+TEST_CASE("A placed marker and a free host NPC are required for a guest script move",
+          "[world][scripts][req:general/same-on-every-game:R4]")
+{
+    const ActorFacts player{{SubjectId{21}, LifeId{3}}, PlayerId{7}, true, true};
+    ActorFacts horse{{SubjectId{43}, LifeId{1}}, PlayerId{5}, false, true};
+    NpcMove move{player.body, horse.body, 0x1c001, {1, -2, 3}, true};
+    REQUIRE(MayMoveNpc(player.owner, player, horse, move));
+    CHECK_FALSE(MayMoveNpc(horse.owner, player, horse, move));
+    horse.use = Claim{Role::Ridden, ActionId{27}};
+    CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
+    horse.use.reset();
+    move.marker = 0xff000001;
+    CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
+    move.marker = 0x1c001;
+    move.offset[1] = std::numeric_limits<float>::quiet_NaN();
+    CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
 }

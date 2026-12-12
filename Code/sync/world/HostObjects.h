@@ -18,6 +18,7 @@ class HostObjects
     void Saved(GameLoop, ActionId aOldest);
     void Retire(GameLoop, ActorLife aBody);
     void Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse);
+    void MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const ActorFacts& aActor, const NpcMove& aMove);
     void Command(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, WorldCommand aCommand);
     [[nodiscard]] std::vector<GroundStack> Commands(GameLoop, WorldPort& aPort);
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
@@ -27,7 +28,7 @@ class HostObjects
     void BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
     [[nodiscard]] bool Settled() const
     {
-        return m_picks.empty() && m_orders.empty() && m_beastPoints.empty() && m_commands.empty();
+        return m_picks.empty() && m_orders.empty() && m_beastPoints.empty() && m_commands.empty() && m_moves.empty();
     }
     [[nodiscard]] ObjectCounts Counts() const
     {
@@ -78,6 +79,7 @@ class HostObjects
     std::map<uint32_t, ObjectReport> m_cuts;
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;
     std::map<PlayerId, ActionId> m_joining;
+    std::vector<NpcMove> m_moves;
     std::vector<WorldCommand> m_commands;
     std::vector<ObjectOrder> m_orders;
     std::vector<ObjectEvent> m_events;

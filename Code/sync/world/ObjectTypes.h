@@ -81,7 +81,7 @@ struct LoadedCell
 };
 
 using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow,
-                                 GlobalWrite, VisualCue, LoadedCell, WorldCommand>;
+                                 GlobalWrite, VisualCue, LoadedCell, WorldCommand, NpcMove>;
 
 struct PullResult
 {
