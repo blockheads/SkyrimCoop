@@ -128,9 +128,9 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
     if (s_checking || !apItem || (DirectTest::Shared(apItem->function) && !apItem->flags.global))
         return apReal(apItem, aParams);
     const auto question = SpatialQuestion::Condition(apItem->function);
-    const bool counter = apItem->function == 74 || apItem->flags.global;
+    const bool checksCounter = apItem->function == 74 || apItem->flags.global;
     if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None &&
-        !(counter && aParams.packageDataList))
+        !(checksCounter && aParams.packageDataList))
         return apReal(apItem, aParams);
     const auto calls = Active();
     if (!calls)
@@ -145,7 +145,7 @@ bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aP
                             : event.value_or(script ? *script : ScriptCause{view->world});
     const ScopedSet checking(s_checking, true);
     std::optional<TESConditionItem> compared;
-    if (counter)
+    if (checksCounter)
     {
         // A package can already be running on a registered guest without a VM or topic on the stack.
         ActorLife package{};
