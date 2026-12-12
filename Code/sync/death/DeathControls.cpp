@@ -3,6 +3,18 @@
 
 namespace Coop
 {
+void DeathControls::Killed(ActorLife aKiller)
+{
+    const std::lock_guard lock(m_mutex);
+    m_killer = aKiller;
+}
+
+ActorLife DeathControls::Killer() const
+{
+    const std::lock_guard lock(m_mutex);
+    return m_killer;
+}
+
 void DeathControls::Take(uint32_t aEnabled, uint32_t aMask)
 {
     const std::lock_guard lock(m_mutex);
@@ -27,6 +39,7 @@ uint32_t DeathControls::Release()
 {
     const std::lock_guard lock(m_mutex);
     m_mask = 0;
+    m_killer = {};
     return m_wanted;
 }
 } // namespace Coop

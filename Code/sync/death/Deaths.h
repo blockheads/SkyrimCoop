@@ -35,7 +35,7 @@ class Deaths
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     [[nodiscard]] bool Observe(GameLoop, ActorLife aLocal);
     void Present(GameLoop, const CopyView& aView, std::span<const ActorLife> aPaired);
-    void Shutdown(GameLoop, bool aReplaced);
+    void Shutdown(GameLoop, bool aReplaced, const CopyView& aView);
 
   private:
     void Hold();
@@ -52,6 +52,8 @@ class Deaths
     DeathPort* m_port;
     std::shared_ptr<DeathControls> m_controls{std::make_shared<DeathControls>()};
     std::map<SubjectId, Corpse> m_corpses;
+    std::vector<ActorKey> m_dismiss;
+    bool m_hidden{};
     bool m_started{};
     bool m_down{};
     bool m_held{};

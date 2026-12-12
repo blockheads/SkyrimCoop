@@ -35,10 +35,20 @@ void Deaths::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aV
     }
     if (const auto* row = MessageAs<NotifyActorRecord>(aNotice);
         row && row->player && row->owner != aView.here && row->actor.state.dead)
+    {
+        const auto* before = Find(aView.actors, row->actor.body.actor);
+        if (before && before->binding && before->binding->body == row->actor.body && !before->record.actor.state.dead)
+            m_dismiss.push_back(*before->binding);
         m_corpses.try_emplace(row->actor.body.actor, Corpse{row->actor.body});
+    }
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
+    {
+        const auto* row = Find(aView.actors, body->actor);
+        if (row && row->record.player && row->binding && row->binding->body == *body)
+            m_dismiss.push_back(*row->binding);
         if (const auto* corpse = Find(m_corpses, body->actor); corpse && corpse->body == *body)
             m_corpses.erase(body->actor);
+    }
 }
 
 void Deaths::Hold()
@@ -63,6 +73,9 @@ void Deaths::Release(bool aReplaced)
     ClearWatch(aReplaced);
     m_watching = {};
     m_cycle = 0;
+    m_controls->ash = false;
+    if (std::exchange(m_hidden, false) && !aReplaced)
+        m_port->HideBody(false);
     if (std::exchange(m_held, false))
     {
         const auto flags = m_controls->Release();
@@ -77,17 +90,22 @@ bool Deaths::Observe(GameLoop, ActorLife aLocal)
         return !m_session.AcceptingInput();
     if (!std::exchange(m_started, true))
         m_port->HoldReload(true);
+    for (const auto& key : std::exchange(m_dismiss, {}))
+        m_port->Dismiss(&key);
     m_seen = m_port->Observe();
     if (!m_seen || m_seen->paused)
         return true;
     const auto stage = m_seen->stage;
     switch (DecideBody(stage, m_down, m_returning, m_ragdoll))
     {
-    case BodyStep::Report:
+    case BodyStep::Report: {
         m_down = true;
         m_status = {aLocal, RecoveryStage::Counting};
-        m_session.Send(MessageFrom<RequestPlayerFall>({aLocal, m_seen->killer}));
+        const auto killer = m_seen->killer != ActorLife{} ? m_seen->killer : m_controls->Killer();
+        m_session.Send(MessageFrom<RequestPlayerFall>({aLocal, killer}));
+        m_port->Dismiss(nullptr);
         break;
+    }
     case BodyStep::Revive:
         ClearWatch(false);
         if (m_port->Revive())
@@ -104,7 +122,11 @@ bool Deaths::Observe(GameLoop, ActorLife aLocal)
         break;
     }
     if (m_down)
+    {
         Hold();
+        if (stage == LifeStage::Dead && !m_returning && m_controls->ash && !std::exchange(m_hidden, true))
+            m_port->HideBody(true);
+    }
     else if (m_held)
         Release(false);
     return false;
@@ -122,31 +144,33 @@ void Deaths::Watch(const CopyView& aView)
     const bool story = m_seen->storyCamera || m_controls->Held(m_port->MovementControl());
     if (!CanWatch(m_seen->stage, m_status.stage, story))
         return ClearWatch(false);
+    // A player may have changed models since the last frame. Only resolve distances on a new choice.
+    if (!direction && m_shown)
+    {
+        const auto* row = Find(aView.actors, m_shown->body.actor);
+        if (row && !row->record.actor.state.dead && row->binding == m_shown)
+            return m_port->KeepOutside();
+    }
     std::vector<Survivor> standing;
+    std::map<PlayerId, ActorKey> targets;
     for (const auto& [id, row] : aView.actors)
         if (row.record.player && row.record.owner != aView.here && !row.record.actor.state.dead && row.binding &&
             row.binding->model && row.binding->body == row.record.actor.body)
-            standing.push_back({row.record.owner});
-    PlayerId first{};
-    if (!standing.empty() && std::ranges::find(standing, m_watching, &Survivor::player) == standing.end())
-    {
-        const auto origin = m_port->Position(nullptr);
-        for (auto& choice : standing)
         {
-            const auto found = std::ranges::find_if(aView.actors, [&](const auto& aRow) {
-                return aRow.second.record.player && aRow.second.record.owner == choice.player;
-            });
-            choice.place = m_port->Position(&*found->second.binding);
+            targets.emplace(row.record.owner, *row.binding);
+            standing.push_back({row.record.owner});
         }
-        first = ChooseSurvivor(aView.host, origin, standing);
+    PlayerId first{};
+    if (!standing.empty() && !targets.contains(m_watching))
+    {
+        for (auto& choice : standing)
+            choice.place = m_port->Position(&targets.at(choice.player));
+        first = ChooseSurvivor(aView.host, m_port->Position(nullptr), standing);
     }
     m_watching = WatchSurvivor(standing, m_watching, first, direction);
-    const auto target = std::ranges::find_if(aView.actors, [&](const auto& aRow) {
-        return aRow.second.record.player && aRow.second.record.owner == m_watching;
-    });
-    if (target == aView.actors.end() || !target->second.binding)
+    if (!targets.contains(m_watching))
         return ClearWatch(false);
-    const auto& key = *target->second.binding;
+    const auto& key = targets.at(m_watching);
     if (m_shown == key)
         return m_port->KeepOutside();
     ClearWatch(false);
@@ -175,10 +199,19 @@ void Deaths::Present(GameLoop, const CopyView& aView, std::span<const ActorLife>
         Watch(aView);
 }
 
-void Deaths::Shutdown(GameLoop, bool aReplaced)
+void Deaths::Shutdown(GameLoop, bool aReplaced, const CopyView& aView)
 {
     if (std::exchange(m_started, false))
     {
+        if (!aReplaced)
+        {
+            m_port->Dismiss(nullptr);
+            for (const auto& key : m_dismiss)
+                m_port->Dismiss(&key);
+            for (const auto& [id, row] : aView.actors)
+                if (row.record.player && row.binding && row.binding->body == row.record.actor.body)
+                    m_port->Dismiss(&*row.binding);
+        }
         Release(aReplaced);
         m_port->HoldReload(false);
     }

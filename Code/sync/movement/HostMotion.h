@@ -20,6 +20,7 @@ class HostMotion
     void Retire(ActorLife aBody);
     void DriverGone(ActorLife aBody);
     void Fall(const Fatality& aDeath);
+    void Fall(ActorLife aBody, PlayerId aOwner);
     void Drag(PlayerId aSender, const ActorRole* apDragger, const BodyDrag& aRequest);
     void WriterLeft(PlayerId aPlayer);
     void StartDriving(const ActorRole* apHorse, const ActorRole* apDriver);

@@ -27,9 +27,9 @@ enum class BodyStep
 {
     if (aReturning)
     {
-        if (aStage == LifeStage::Dead)
+        if (aStage == LifeStage::Dead && !aRagdoll)
             return BodyStep::Revive;
-        if (aStage == LifeStage::Alive && aRagdoll)
+        if (aStage == LifeStage::Alive)
             return BodyStep::RemoveRagdoll;
     }
     else if (!aReported && aStage != LifeStage::Alive)

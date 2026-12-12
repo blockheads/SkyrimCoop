@@ -73,6 +73,16 @@ void HostMotion::Fall(const Fatality& aDeath)
     Install({aDeath.blow.fall, aDeath.writer});
 }
 
+void HostMotion::Fall(ActorLife aBody, PlayerId aOwner)
+{
+    // Outside a pair the dying player observes the fall. End the living actor's sample stream.
+    if (const auto place = Position(aBody))
+    {
+        m_bodies[aBody.actor] = aBody;
+        Install({ActorSample{aBody, {}, 0, *place}, aOwner});
+    }
+}
+
 void HostMotion::Drag(PlayerId aSender, const ActorRole* apDragger, const BodyDrag& aRequest)
 {
     if (m_bodies.contains(aRequest.body.actor))

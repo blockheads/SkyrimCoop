@@ -11,10 +11,17 @@ TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and on
     REQUIRE(away.death.reloadHeld);
     away.copies.player->looks.name = "Ben";
     Frames(9);
-    away.death.Die(first, LifeStage::Dying);
+    away.death.summons[second.actor] = {12, 18};
+    home.death.summons[second.actor] = {73, 74};
+    home.death.summons[first.actor] = {9};
+    guest.Life().Controls()->Killed(first);
+    away.death.Die({}, LifeStage::Dying);
     Frames(10);
     REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
     CHECK(away.death.enabled == 0xe0);
+    CHECK_FALSE(away.death.summons.contains(second.actor));
+    CHECK_FALSE(home.death.summons.contains(second.actor));
+    CHECK(home.death.summons.contains(first.actor));
     CHECK_FALSE(away.death.watching);
     CHECK(guest.Life().Screen().visible);
     for (const auto* native : {&home, &witness})
@@ -74,10 +81,12 @@ TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to 
     home.death.Die();
     Frames(7);
     CHECK(guest.Life().Screen().watching == cy);
+    home.death.summons[third.actor] = {1, 2, 3};
     host.Leave(cy);
     Frames(4);
     CHECK_FALSE(away.death.watching);
     CHECK(guest.Life().Screen().stage == RecoveryStage::Wiped);
+    CHECK_FALSE(home.death.summons.contains(third.actor));
 }
 
 TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight counts and revival keeps permanent traits",
@@ -85,8 +94,10 @@ TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight count
 {
     away.death.abilities = {7, 11};
     away.death.timed = {4};
+    guest.Life().Controls()->ash = true;
     away.death.Die();
     Frames(4);
+    REQUIRE(away.death.hidden);
     now += 8100;
     Send(cy, MessageFrom<RequestFight>({third, 1}));
     Frames(4);
@@ -123,6 +134,7 @@ TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight count
     CHECK(away.death.revives == 1);
     CHECK(away.death.removals == 1);
     CHECK_FALSE(away.death.ragdoll);
+    CHECK_FALSE(away.death.hidden);
     CHECK_FALSE(guest.Life().Screen().visible);
     CHECK(away.death.enabled == 0xfe);
     CHECK(away.death.abilities == std::vector<uint32_t>{7, 11});
