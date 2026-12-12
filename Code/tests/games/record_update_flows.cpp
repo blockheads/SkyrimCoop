@@ -827,3 +827,48 @@ TEST_CASE_METHOD(TransportGames, "Practice below a skill rank reaches the guest 
     Step();
     CHECK(native.progressReads == reads + 1);
 }
+
+TEST_CASE_METHOD(SaveGames, "A queued removal cannot put the host's perk on the joining player's first sheet",
+                 "[join][records][perks][req:party/each-players-own:R1][req:features/session:R2]")
+{
+    brought.account = 202;
+    auto& own = brought.sheet.emplace(PlayerSheet("Bryn"));
+    own.level = 24;
+    own.experience = 37.25f;
+    own.threshold = 302;
+    own.skills[2] = {77, 22.25f, 125, 1};
+    own.values[8] = 77;
+    own.perks = {{72, 1}, {73, 2}};
+    own.perkPoints = 3;
+    own.spells = {55, 56};
+    own.permanent[24] = 170;
+    own.personal.training = 3;
+    reader.inheritedSheet = PlayerSheet("Ana");
+    reader.inheritedSheet.perks = {{71, 2}, {72, 2}};
+    reader.inheritedSheet.spells = {54, 55};
+    reader.deferPerkRemoval = true;
+    REQUIRE(host.Enter(ben, brought));
+    Frame(4);
+    PickUp();
+    Frame(14);
+    REQUIRE(reader.sheet);
+    REQUIRE(reader.sheet->perks.contains(71));
+    CHECK_FALSE(guest.AcceptingInput());
+    CHECK(std::ranges::count(reader.calls, "finish") == 0);
+    SECTION("Skyrim finishes the removal")
+    {
+        reader.sheet->perks.erase(71);
+        Frame(12);
+        REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+        CHECK(ReadCharacter(reader).sheet == own);
+        CHECK(std::ranges::count(reader.calls, "finish") == 1);
+    }
+    SECTION("A stuck removal ends the join with a reason")
+    {
+        now += 2001;
+        Frame(4);
+        CHECK(guest.Entry().phase == EntryPhase::Failed);
+        CHECK(guest.LoadProblem().contains("perks"));
+    }
+    CHECK(std::ranges::count(reader.calls, "talents") == 1);
+}

@@ -39,19 +39,19 @@ bool PluginForm(const TESForm* apForm)
 TESForm* Form(uint32_t aId, FormType aType)
 {
     auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
-    return form && form->formType == aType ? form : nullptr;
+    return form && form->formType == aType && !form->IsDeleted() && !form->IsStillLoading() ? form : nullptr;
 }
 
 BGSPerk* Perk(uint32_t aId)
 {
     auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
-    return form ? Cast<BGSPerk>(form) : nullptr;
+    return form && !form->IsDeleted() && !form->IsStillLoading() ? Cast<BGSPerk>(form) : nullptr;
 }
 
 bool HasTalentForms(const CharacterSheet& aSheet)
 {
     for (const auto& [id, rank] : aSheet.perks)
-        if (!Perk(id))
+        if (const auto* perk = Perk(id); !perk || !rank || rank > perk->ranks)
             return false;
     for (const auto id : aSheet.spells)
         if (!Form(id, FormType::Spell))
@@ -210,6 +210,9 @@ std::optional<ShoutLists> ApplyBase(PlayerCharacter& aPlayer, const CharacterShe
         return {};
     if (race != aPlayer.race)
         aPlayer.SwitchRace(race, true);
+    // 37925 can refuse a switch. Never equip the selected character on the previous race.
+    if (PlayerBase(aPlayer) != base || aPlayer.race != race || base->raceForm.race != race)
+        return {};
     ApplyTints(aPlayer, aSheet);
     shouts.character = ShoutIds(*base);
     return shouts;
@@ -295,7 +298,7 @@ bool ApplyPerks(PlayerCharacter& aPlayer, std::span<const uint32_t> aRemove, con
     for (const auto& [id, rank] : aSet)
     {
         auto* perk = Perk(id);
-        if (!perk || !rank)
+        if (!perk || !rank || rank > perk->ranks)
             return false;
         aPlayer.AddPerk(perk, rank);
     }

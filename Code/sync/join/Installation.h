@@ -26,6 +26,7 @@ class Installation
     enum class Step : uint8_t
     {
         Begin,
+        Learning,
         Dress,
         Inventory, // Process readbacks while the session still refuses player input.
         Personal,
@@ -56,6 +57,7 @@ class Installation
     uint64_t m_started;
     std::string m_problem;
     Step m_step{Step::Begin};
+    TalentChanges m_issued;
     std::optional<size_t> m_remaining;
     std::optional<uint64_t> m_placingSince;
     bool m_moving{};

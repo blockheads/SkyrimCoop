@@ -216,3 +216,38 @@ TEST_CASE("Being read and still offering a skill increase are independent book f
     CHECK(restore.books.at(10) == BookKnowledge{true, true});
     CHECK(DecideKnowledge(selected, selected).books.empty());
 }
+
+TEST_CASE("Installation waits for its own talent changes, never replaying them",
+          "[join][talents][req:party/each-players-own:R1]")
+{
+    using enum TalentStatus;
+    CharacterSheet host, own;
+    host.perks = {{5, 1}, {6, 3}};
+    host.spells = {7, 9};
+    own.perks = {{6, 2}};
+    own.spells = {7, 8};
+    const auto issued = DecideTalents(host, own, {});
+    CHECK(ObserveTalents(issued, host, 100, 200) == Waiting);
+    CHECK(ObserveTalents(issued, host, 100, 2100) == Failed);
+    CHECK(ObserveTalents(issued, own, 100, 2100) == Ready);
+    own.spells.push_back(19); // A different ability arrived in the meantime.
+    CHECK(ObserveTalents(issued, own, 100, 200) == Ready);
+    SECTION("Perk still present")
+    {
+        own.perks[5] = 1;
+    }
+    SECTION("Wrong rank")
+    {
+        own.perks[6] = 3;
+    }
+    SECTION("Still has the host's spell")
+    {
+        own.spells.push_back(9);
+    }
+    SECTION("Missing a spell")
+    {
+        own.spells.pop_back();
+        own.spells.pop_back();
+    }
+    CHECK(ObserveTalents(issued, own, 100, 200) == Waiting);
+}

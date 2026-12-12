@@ -456,8 +456,8 @@ TEST_CASE_METHOD(SaveGames,
     brought.bag[worn] = 1;
     Arrive();
     CHECK(reader.calls == std::vector<std::string>{"base", "skills", "shouts", "learned", "talents", "knowledge",
-                                                   "discoveries", "equipment", "equipment", "hands", "select", "select",
-                                                   "favorites", "globals", "effects", "condition", "finish"});
+                                                   "discoveries", "learned", "equipment", "equipment", "hands", "select",
+                                                   "select", "favorites", "globals", "effects", "condition", "finish"});
     CHECK(reader.added == std::vector<uint32_t>{33});
     CHECK(reader.talents.unlockWords == std::vector<uint32_t>{41});
     CHECK(reader.talents.lockWords == std::vector<uint32_t>{43});

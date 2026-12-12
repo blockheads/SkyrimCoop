@@ -98,8 +98,9 @@ bool FakeSave::SetLearned(const TalentChanges& aChanges)
 {
     calls.emplace_back("talents");
     talents = aChanges;
-    for (const auto id : talents.removePerks)
-        sheet->perks.erase(id);
+    if (!deferPerkRemoval)
+        for (const auto id : talents.removePerks)
+            sheet->perks.erase(id);
     for (const auto& [id, rank] : talents.setPerks)
         sheet->perks[id] = rank;
     for (const auto id : talents.removeSpells)

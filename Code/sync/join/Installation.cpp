@@ -30,7 +30,7 @@ CharacterRead ReadCharacter(CharacterPort& aPort)
 
 namespace
 {
-std::string_view InstallTalents(CharacterPort& aPlayer, const CharacterSheet& aSheet)
+std::string_view InstallTalents(CharacterPort& aPlayer, const CharacterSheet& aSheet, TalentChanges& aIssued)
 {
     if (!CanApplyTalents(aSheet))
         return "The selected character is incomplete.";
@@ -45,7 +45,8 @@ std::string_view InstallTalents(CharacterPort& aPlayer, const CharacterSheet& aS
     CharacterSheet current;
     if (!aPlayer.Learned(current))
         return "Skyrim could not read the new spell and perk lists.";
-    if (!aPlayer.SetLearned(DecideTalents(current, aSheet, shouts->learnedWords)))
+    aIssued = DecideTalents(current, aSheet, shouts->learnedWords);
+    if (!aPlayer.SetLearned(aIssued))
         return "Skyrim could not restore words, perks or spells.";
     if (!aPlayer.Knowledge(current) || !aPlayer.SetKnowledge(DecideKnowledge(current, aSheet)))
         return "Skyrim could not restore books or crafting discoveries.";
@@ -170,14 +171,34 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow, Pl
     {
         if (m_selected.sheet)
         {
-            const auto problem = InstallTalents(aPort.Player(), *m_selected.sheet);
+            const auto problem = InstallTalents(aPort.Player(), *m_selected.sheet, m_issued);
             if (!problem.empty())
             {
                 Fail(problem);
                 return {};
             }
         }
-        m_step = Step::Dress;
+        m_step = m_selected.sheet ? Step::Learning : Step::Dress;
+    }
+    if (m_step == Step::Learning)
+    {
+        CharacterSheet current;
+        if (!aPort.Player().Learned(current))
+        {
+            Fail("Skyrim could not verify the selected perks and spells.");
+            return {};
+        }
+        switch (ObserveTalents(m_issued, current, m_started, aNow))
+        {
+        case TalentStatus::Waiting:
+            return {};
+        case TalentStatus::Failed:
+            Fail("Timed out restoring the selected perks and spells.");
+            return {};
+        case TalentStatus::Ready:
+            m_step = Step::Dress;
+            break;
+        }
     }
     if (m_step == Step::Dress)
         return Dress(aPort);

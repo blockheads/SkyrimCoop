@@ -16,5 +16,13 @@ namespace Coop
 
 [[nodiscard]] TalentChanges DecideTalents(const CharacterSheet& aCurrent, const CharacterSheet& aSelected,
                                           std::span<const uint32_t> aLearnedWords);
+enum class TalentStatus : uint8_t
+{
+    Ready,
+    Waiting,
+    Failed
+};
+[[nodiscard]] TalentStatus ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& aCurrent,
+                                          uint64_t aStarted, uint64_t aNow);
 [[nodiscard]] KnowledgeChanges DecideKnowledge(const CharacterSheet& aCurrent, const CharacterSheet& aSelected);
 } // namespace Coop

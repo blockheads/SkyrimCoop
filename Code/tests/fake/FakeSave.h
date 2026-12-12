@@ -42,7 +42,7 @@ struct FakeSave final : SavePort, CharacterPort
     }
     [[nodiscard]] bool Save(SaveKey aKey, const std::string& aRecords) override;
     [[nodiscard]] LoadResult Load(SaveKey aKey, const NativeSave& aFiles) override;
-    bool refuseEquipment{}, refusePersonal{};
+    bool refuseEquipment{}, refusePersonal{}, deferPerkRemoval{};
     int equipmentCalls{};
     std::vector<std::string> calls;
     CharacterSheet inheritedSheet;

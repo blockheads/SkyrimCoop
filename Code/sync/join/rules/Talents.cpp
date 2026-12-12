@@ -88,6 +88,31 @@ TalentChanges DecideTalents(const CharacterSheet& aCurrent, const CharacterSheet
     return changes;
 }
 
+TalentStatus ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& aCurrent, uint64_t aStarted,
+                            uint64_t aNow)
+{
+    // 40682 and 38717 can leave the old entries visible after returning.
+    constexpr uint64_t timeoutMs = 2000;
+    const auto pending = aNow >= aStarted && aNow - aStarted >= timeoutMs ? TalentStatus::Failed : TalentStatus::Waiting;
+    for (const auto id : aIssued.removePerks)
+        if (aCurrent.perks.contains(id))
+            return pending;
+    for (const auto& [id, rank] : aIssued.setPerks)
+    {
+        const auto entry = aCurrent.perks.find(id);
+        if (entry == aCurrent.perks.end() || entry->second != rank)
+            return pending;
+    }
+    const std::set<uint32_t> spells(aCurrent.spells.begin(), aCurrent.spells.end());
+    for (const auto id : aIssued.removeSpells)
+        if (spells.contains(id))
+            return pending;
+    for (const auto id : aIssued.addSpells)
+        if (!spells.contains(id))
+            return pending;
+    return TalentStatus::Ready;
+}
+
 KnowledgeChanges DecideKnowledge(const CharacterSheet& aCurrent, const CharacterSheet& aSelected)
 {
     KnowledgeChanges changes;
