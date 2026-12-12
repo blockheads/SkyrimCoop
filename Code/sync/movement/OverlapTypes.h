@@ -6,6 +6,9 @@
 
 namespace Coop
 {
+// A refresh has no arrival. This signal selects the local capsule (key zero).
+inline constexpr uint64_t kLocalArrival = UINT64_MAX;
+
 // Zero denotes this game's player. Copies use their registry generation, never their reusable form number.
 struct PlayerCapsule
 {

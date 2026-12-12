@@ -1,0 +1,259 @@
+#include <Messages/TravelMessages.h>
+#include <travel/Travel.h>
+#include <travel/rules/Leash.h>
+#include <travel/rules/Travel.h>
+#include <utility>
+
+namespace Coop
+{
+void Travel::Gather()
+{
+    if (m_session.AcceptingInput())
+        m_gather = true;
+}
+
+void Travel::Leash(std::optional<bool> aEnabled)
+{
+    if (m_session.AcceptingInput())
+        m_leash = !aEnabled ? TravelEvent::ToggleLeash : (*aEnabled ? TravelEvent::LeashOn : TravelEvent::LeashOff);
+}
+
+int Travel::LeashSeconds() const
+{
+    return m_warned ? Countdown(*m_warned, m_now) : 0;
+}
+
+void Travel::Send(TravelEvent aEvent, uint64_t aNumber, ActionId aTrip, const Destination& aPlace)
+{
+    m_session.Send(MessageFrom<PartyTravelRequest>({m_player, aEvent, aNumber, aTrip, aPlace}));
+}
+
+std::optional<TravelSignal> Travel::TakeDeparture(GameLoop)
+{
+    return std::exchange(m_departure, {});
+}
+
+void Travel::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
+{
+    if (const auto* trip = MessageAs<NotifyPartyTravel>(aNotice))
+        Order(*trip, aNow);
+    if (const auto* warning = MessageAs<NotifyLeash>(aNotice))
+    {
+        if (warning->State == NotifyLeash::Kind::kOut)
+            m_warned = aNow;
+        else
+            m_warned.reset();
+    }
+}
+
+void Travel::CancelFollow()
+{
+    if (m_move && m_move->issued)
+        m_gate->Release(m_move->issued, TravelGate::Step::Cancel);
+    m_move.reset();
+}
+
+void Travel::Order(const Journey& aTrip, uint64_t aNow)
+{
+    using Step = TravelGate::Step;
+    const auto step = DecideOrder(aTrip, m_session.Local(), m_latest, m_move ? &*m_move : nullptr);
+    const bool ours = aTrip.leader == m_session.Local() && m_number && aTrip.number == m_number;
+    switch (step)
+    {
+    case OrderStep::Ignore:
+        return;
+    case OrderStep::Cancel:
+        m_departure.reset();
+        return CancelFollow();
+    case OrderStep::Check:
+        m_check = aTrip;
+        return;
+    case OrderStep::Refuse:
+    case OrderStep::Release:
+        if (ours)
+            m_gate->Release(std::exchange(m_number, 0), step == OrderStep::Release ? Step::Run : Step::Cancel);
+        if (m_check && m_check->trip == aTrip.trip)
+            m_check.reset();
+        return;
+    case OrderStep::Settle:
+        m_move->journey = aTrip;
+        return;
+    case OrderStep::Lead:
+    case OrderStep::Follow:
+        break;
+    }
+    m_latest = aTrip.trip;
+    CancelFollow();
+    m_warned.reset();
+    m_departure = TravelSignal{aTrip.trip, aTrip.target, aTrip.fast, step == OrderStep::Lead,
+                               GridCell(aTrip.target.place).value_or(TravelCell{})};
+    if (step == OrderStep::Follow)
+        m_move = Landing{aTrip, aNow};
+    else if (ours)
+        m_gate->Release(std::exchange(m_number, 0), Step::Run, aTrip.trip);
+}
+
+void Travel::Depart(const TravelGate::Pending& aQueue, uint64_t aNow)
+{
+    // Resolve a map marker only on the serial frame. 53102 can leave both destination pointers null.
+    m_number = 0;
+    if (m_move)
+        m_move->issued = 0; // The engine slot has been replaced.
+    const auto& move = aQueue.move;
+    const auto target = move.marker ? m_port->Marker(move.marker) : std::optional{move.target};
+    if (!target || !ValidDestination(*target))
+    {
+        // Do not swallow a script's native completion callback for an unsupported destination.
+        m_gate->Release(aQueue.number, move.marker ? TravelGate::Step::Cancel : TravelGate::Step::Run);
+        if (move.marker)
+            m_session.Send(MessageFrom<PartyTravelRequest>(
+                {m_player, TravelEvent::Denied, aQueue.number, {}, {}, TravelBlock::Busy}));
+        return;
+    }
+    m_number = aQueue.number;
+    m_fast = move.marker != 0;
+    m_since = aNow;
+    const auto event = move.marker ? TravelEvent::Fast : (move.door ? TravelEvent::Door : TravelEvent::Depart);
+    Send(event, m_number, {}, *target);
+}
+
+void Travel::Complete(const TravelGate::Pass& aPass, const Destination& aHere)
+{
+    if (aPass.following)
+    {
+        if (!m_move || m_move->issued != aPass.number || m_move->journey.trip != aPass.trip)
+            return;
+        m_move->issued = 0;
+        m_move->arrived = aHere;
+        return;
+    }
+    if (aPass.forced)
+    {
+        CancelFollow();
+        Send(TravelEvent::Forced, aPass.number, {}, aHere);
+        return;
+    }
+    Send(aPass.trip == ActionId{} ? TravelEvent::Here : TravelEvent::Arrived, aPass.number, aPass.trip, aHere);
+}
+
+void Travel::Follow(uint64_t aNow)
+{
+    auto& move = *m_move;
+    const auto& trip = move.journey;
+    // Wait for the completion signal. Never issue MoveTo twice while Skyrim owns this move.
+    const bool waiting = move.issued || (move.arrived && trip.order == TravelOrder::Start) || aNow < move.retry;
+    auto here = waiting ? std::nullopt : m_port->Here();
+    switch (DecideLanding(move, here, aNow))
+    {
+    case LandingStep::Wait:
+        return;
+    case LandingStep::Expire:
+        CancelFollow();
+        return;
+    case LandingStep::Follow:
+        if (const auto queued = m_port->Follow(trip.target, GridCell(trip.target.place).value_or(TravelCell{})))
+        {
+            ++move.attempts;
+            move.issued = m_gate->Following(*queued, trip.trip);
+        }
+        else
+            move.retry = aNow + 100; // A missing destination must not cause a cell load on every frame.
+        return;
+    case LandingStep::Align:
+        if (!m_port->Align(trip.target))
+        {
+            move.retry = aNow + 100;
+            return;
+        }
+        here = m_port->Here();
+        if (!here)
+            return;
+        m_port->Arriving(*here);
+        if (trip.order == TravelOrder::Start)
+        {
+            move.arrived = *here;
+            return;
+        }
+        break;
+    case LandingStep::Done:
+        break;
+    }
+    Send(TravelEvent::Arrived, trip.number, trip.trip, *here);
+    m_move.reset();
+}
+
+void Travel::BetweenFrames(GameLoop, ActorLife aPlayer, uint64_t aNow)
+{
+    if (!m_port || !m_session.AcceptingInput())
+        return;
+    m_now = aNow;
+    if (m_player != aPlayer)
+    {
+        if (m_player != ActorLife{})
+        {
+            m_gate->Retire();
+            m_number = 0;
+            m_move.reset();
+            m_completed.reset();
+            m_gather = false;
+        }
+        m_player = aPlayer;
+        m_here = false;
+    }
+    const auto events = m_gate->Drain();
+    if (events.arrived)
+    {
+        m_completed = events.arrived;
+        m_completedAt = aNow;
+    }
+    if (m_completed && aNow >= m_completedAt && aNow - m_completedAt >= 30000)
+        m_completed.reset();
+    if (m_completed || !m_here || m_gather)
+    {
+        if (const auto here = m_port->Here())
+        {
+            if (m_completed)
+            {
+                m_port->Arriving(*here);
+                Complete(*m_completed, *here);
+                m_completed.reset();
+            }
+            else if (!m_here)
+                Send(TravelEvent::Here, 0, {}, *here);
+            m_here = true;
+            if (m_gather && !m_number && !events.queued)
+            {
+                m_gather = false;
+                Send(TravelEvent::Gather, m_gate->Next(), {}, *here);
+            }
+        }
+    }
+    if (m_check)
+    {
+        TravelRequest reply{m_player, TravelEvent::Checked, 0, m_check->trip};
+        reply.block = CheckTravel(m_port->Conditions());
+        m_session.Send(MessageFrom<PartyTravelRequest>(reply));
+        m_check.reset();
+    }
+    if (events.queued)
+        Depart(*events.queued, aNow);
+    if (events.refused)
+    {
+        TravelRequest denied{m_player, TravelEvent::Denied, m_gate->Next()};
+        denied.block = CheckTravel(m_port->Conditions());
+        if (denied.block == TravelBlock::None)
+            denied.block = TravelBlock::Busy;
+        m_session.Send(MessageFrom<PartyTravelRequest>(denied));
+    }
+    if (m_leash)
+    {
+        Send(*m_leash, m_gate->Next(), {}, {});
+        m_leash.reset();
+    }
+    // Fail closed for a fast travel. Doors and scripts still own a native completion callback.
+    if (m_number && aNow >= m_since && aNow - m_since >= 15000)
+        m_gate->Release(std::exchange(m_number, 0), m_fast ? TravelGate::Step::Cancel : TravelGate::Step::Run);
+    if (m_move && !m_number)
+        Follow(aNow);
+}
+} // namespace Coop

@@ -1,0 +1,189 @@
+#include <algorithm>
+#include <cmath>
+#include <core/rules/Location.h>
+#include <travel/rules/Travel.h>
+
+namespace Coop
+{
+std::optional<TravelCell> GridCell(const Location& aPlace)
+{
+    const auto x = std::floor(static_cast<double>(aPlace.x) / 4096.0);
+    const auto y = std::floor(static_cast<double>(aPlace.y) / 4096.0);
+    // Exterior cells pack two signed coordinates. Check before converting a wire float.
+    if (!(x >= INT16_MIN && x <= INT16_MAX && y >= INT16_MIN && y <= INT16_MAX))
+        return {};
+    return TravelCell{static_cast<int32_t>(x), static_cast<int32_t>(y)};
+}
+
+bool ValidDestination(const Destination& aTarget)
+{
+    auto point = aTarget.place;
+    if (aTarget.space)
+    {
+        if (aTarget.space >= 0xff000000 || !GridCell(point))
+            return false;
+        point.cell = SubjectId{aTarget.space};
+    }
+    return ValidLocation(point) && point.cell < SubjectId{0xff000000};
+}
+
+bool ValidArrival(const Destination& aTarget)
+{
+    return aTarget.place.cell != SubjectId{} && aTarget.place.cell < SubjectId{0xff000000} &&
+           ValidDestination(aTarget);
+}
+
+bool InLandscape(const Landscape& aMap, const Destination& aTarget)
+{
+    const auto cell = GridCell(aTarget.place);
+    return aMap.space && aMap.space == aTarget.space && cell &&
+           std::ranges::find(aMap.cells, *cell) != aMap.cells.end();
+}
+
+bool SameArea(const Landscape& aMap, const Destination& aHere, const Destination& aTarget)
+{
+    if (aHere.space != aTarget.space)
+        return false;
+    return aHere.space ? InLandscape(aMap, aTarget) : aHere.place.cell == aTarget.place.cell;
+}
+
+bool OnDestination(const Destination& aHere, const Destination& aTarget)
+{
+    if (aHere.space != aTarget.space || (!aHere.space && aHere.place.cell != aTarget.place.cell))
+        return false;
+    return std::hypot(aHere.place.x - aTarget.place.x, aHere.place.y - aTarget.place.y) < 1.f &&
+           std::abs(aHere.place.z - aTarget.place.z) <= 32.f;
+}
+
+TravelBlock CheckTravel(const std::optional<TravelConditions>& aConditions)
+{
+    if (!aConditions)
+        return TravelBlock::Busy;
+    const auto& facts = *aConditions;
+    if (facts.combat)
+        return TravelBlock::Combat;
+    if (facts.enemies)
+        return TravelBlock::Enemies;
+    if (facts.encumbered)
+        return TravelBlock::Weight;
+    if (facts.damage)
+        return TravelBlock::Damage;
+    if (facts.airborne)
+        return TravelBlock::Air;
+    return facts.allowed ? TravelBlock::None : TravelBlock::Busy;
+}
+
+std::string TravelRefusal(std::string_view aName, TravelBlock aReason)
+{
+    std::string text(aName);
+    switch (aReason)
+    {
+    case TravelBlock::Combat:
+        return text + " is in combat. The party cannot fast travel.";
+    case TravelBlock::Enemies:
+        return text + " has enemies nearby. The party cannot fast travel.";
+    case TravelBlock::Damage:
+        return text + " is taking damage and cannot fast travel.";
+    case TravelBlock::Weight:
+        return text + " is carrying too much to fast travel.";
+    case TravelBlock::Air:
+        return text + " is in the air. Wait until they land to fast travel.";
+    case TravelBlock::Busy:
+        return text + " is not ready to fast travel.";
+    case TravelBlock::None:
+        return {};
+    }
+    return {};
+}
+
+bool NewDeparture(const TravelRequest& aRequest, const Traveler& aMember, uint64_t aPrevious)
+{
+    if (aRequest.body != aMember.body || aRequest.number <= aPrevious || aRequest.trip != ActionId{} ||
+        !ValidDestination(aRequest.target))
+        return false;
+    switch (aRequest.event)
+    {
+    case TravelEvent::Fast:
+        return aMember.alive;
+    case TravelEvent::Depart:
+    case TravelEvent::Door:
+        return true;
+    case TravelEvent::Gather:
+    case TravelEvent::Forced:
+        return ValidArrival(aRequest.target);
+    default:
+        return false;
+    }
+}
+
+TravelOrder DecideDeparture(const TravelRequest& aRequest, const Destination& aHost, const Landscape& aMap)
+{
+    if (aRequest.event == TravelEvent::Fast)
+        return TravelOrder::Check;
+    if (aRequest.event == TravelEvent::Depart && SameArea(aMap, aHost, aRequest.target))
+        return TravelOrder::Personal;
+    return TravelOrder::Start;
+}
+
+bool LeadsArrival(const Journey& aTrip, PlayerId aPlayer, const TravelRequest& aReport)
+{
+    return aTrip.order == TravelOrder::Start && aTrip.leader == aPlayer && aReport.trip == aTrip.trip &&
+           aReport.number == aTrip.number && ValidArrival(aReport.target);
+}
+
+OrderStep DecideOrder(const Journey& aOrder, PlayerId aLocal, ActionId aLatest, const Landing* apMove)
+{
+    if (aOrder.order == TravelOrder::CancelRecall)
+        return apMove && apMove->journey.order == TravelOrder::Recall && apMove->journey.trip == aOrder.trip
+                   ? OrderStep::Cancel
+                   : OrderStep::Ignore;
+    if (aOrder.trip == ActionId{} || !ValidDestination(aOrder.target))
+        return OrderStep::Ignore;
+    switch (aOrder.order)
+    {
+    case TravelOrder::Check:
+        return aOrder.trip > aLatest ? OrderStep::Check : OrderStep::Ignore;
+    case TravelOrder::Refuse:
+        return OrderStep::Refuse;
+    case TravelOrder::Personal:
+        return OrderStep::Release;
+    case TravelOrder::Settle:
+        if (apMove && apMove->journey.trip == aOrder.trip && apMove->journey.order == TravelOrder::Start)
+            return OrderStep::Settle;
+        break;
+    case TravelOrder::Start:
+    case TravelOrder::Recall:
+        break;
+    default:
+        return OrderStep::Ignore;
+    }
+    if (aOrder.trip <= aLatest)
+        return OrderStep::Ignore;
+    return aOrder.leader == aLocal ? OrderStep::Lead : OrderStep::Follow;
+}
+
+LandingStep DecideLanding(const Landing& aMove, const std::optional<Destination>& aHere, uint64_t aNow)
+{
+    if (aNow >= aMove.since && aNow - aMove.since >= 30000)
+        return LandingStep::Expire;
+    if (!aHere || aMove.issued)
+        return LandingStep::Wait;
+    const auto& target = aMove.journey.target;
+    if (aMove.arrived)
+    {
+        // A delayed confirmation cannot pull a follower back after it walked off the arrival spot.
+        if (!OnDestination(*aHere, *aMove.arrived))
+            return LandingStep::Done;
+        if (aMove.journey.order == TravelOrder::Start)
+            return LandingStep::Wait;
+        // The first load settled on the terrain. Correct in place, without replaying the load.
+        if (aHere->space == target.space &&
+            (target.space ? GridCell(aHere->place) == GridCell(target.place) : aHere->place.cell == target.place.cell))
+            return LandingStep::Align;
+    }
+    if (OnDestination(*aHere, target) && (!target.space || GridCell(aHere->place) == GridCell(target.place)))
+        return LandingStep::Align;
+    // A marker can resolve to a different cell. Only one such redirect is allowed.
+    return aMove.attempts < 2 ? LandingStep::Follow : LandingStep::Expire;
+}
+} // namespace Coop

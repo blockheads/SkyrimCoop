@@ -32,6 +32,7 @@ ENGINE_SIGNATURE(34435, void(MagicCaster*)); // MagicCaster::FinishCast
 ENGINE_SIGNATURE(34513, bool(MagicTarget*, MagicItem*)); // MagicItem::IsSpellTarget
 ENGINE_SIGNATURE(34517, bool(MagicTarget*, EffectSetting*)); // MagicTarget::HasMagicEffect
 ENGINE_SIGNATURE(34518, bool(MagicTarget*, BGSKeyword*, MagicItem**)); // MagicTarget::HasMagicEffectWithKeyword
+ENGINE_SIGNATURE(34520, bool(MagicTarget*)); // MagicTarget::HasMagicEffectThatCausesDamage
 ENGINE_SIGNATURE(34526, bool(MagicTarget*, MagicTarget::AddTargetData& arData));
 ENGINE_SIGNATURE(34529, Actor*(MagicTarget*)); // MagicTarget::GetOwnerActor
 ENGINE_SIGNATURE(34993, void(ActiveEffect*)); // SummonCreatureEffect::CreateSummon

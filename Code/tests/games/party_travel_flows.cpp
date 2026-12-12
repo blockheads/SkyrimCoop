@@ -1,0 +1,296 @@
+#include <fake/ActorGames.h>
+#include <fake/TravelGames.h>
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(TravelGames, "A guest's door takes everyone before it loads, then its actual landing wins",
+                 "[travel][req:features/travel:R1][req:features/travel:R3]")
+{
+    home.native.menu = true;
+    other.native.dialogue = true;
+    away.native.loading = true;
+    away.native.queue = QueuedMove{jail, 0, true};
+    Frames(10);
+    CHECK(away.native.Here() == inn);
+    CHECK(home.native.Here() == jail);
+    CHECK(other.native.Here() == jail);
+    CHECK_FALSE(home.native.menu);
+    CHECK_FALSE(other.native.dialogue);
+    CHECK(away.native.follows.empty());
+    auto settled = jail;
+    settled.place.y += 3;
+    settled.place.yaw = 2.6f;
+    away.native.landing = settled;
+    away.native.loading = false;
+    Frames(15);
+    Together(settled);
+    REQUIRE(host.Movement().Current(second.actor));
+    CHECK(host.Movement().Current(second.actor)->latest.place == settled.place);
+    CHECK(away.native.nativeMoves == 1);
+    CHECK(home.native.nativeMoves == 1);
+    CHECK(other.native.nativeMoves == 1);
+    Frames(20);
+    CHECK(home.native.nativeMoves == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A follower that stepped off the spot stays there after the leader's late arrival",
+                 "[travel][req:features/travel:R3]")
+{
+    home.native.queue = QueuedMove{cave};
+    home.native.loading = true;
+    Frames(10);
+    REQUIRE(away.native.Here() == cave);
+    auto walked = cave;
+    walked.place.x += 80;
+    away.native.Stand(walked);
+    Frames(3);
+    home.native.loading = false;
+    Frames(12);
+    CHECK(away.native.Here() == walked);
+    CHECK(away.native.nativeMoves == 1);
+    CHECK(other.native.Here() == cave);
+}
+
+TEST_CASE_METHOD(TravelGames, "Local scripted displacement stays personal and a jail release still leads",
+                 "[travel][crime][req:features/travel:R1]")
+{
+    auto local = inn;
+    local.place.x += 500;
+    away.native.queue = QueuedMove{local};
+    Frames(10);
+    CHECK(home.native.Here() == inn);
+    CHECK(other.native.Here() == inn);
+    CHECK(away.native.Here() == local);
+    REQUIRE(host.Movement().Current(second.actor));
+    CHECK(host.Movement().Current(second.actor)->latest.place == local.place);
+
+    Outdoors();
+    auto release = road;
+    release.place.x = 4100;
+    release.place.cell = SubjectId{0x105};
+    home.native.Stand(release);
+    host.Trips().Gate()->Moved({TravelGate::Step::Run});
+    Frames(10);
+    Together(release);
+    CHECK(home.native.follows.empty());
+}
+
+TEST_CASE_METHOD(TravelGames, "The later of two simultaneous trips wins even with an earlier move in flight",
+                 "[travel][req:features/travel:R1]")
+{
+    home.native.loading = true;
+    away.native.queue = QueuedMove{cave};
+    other.native.queue = QueuedMove{jail};
+    Frames(8);
+    home.native.loading = false;
+    Frames(15);
+    Together(jail);
+    CHECK(other.native.follows.empty());
+    CHECK(home.native.nativeMoves == 1);
+    CHECK(away.native.nativeMoves <= 2);
+}
+
+TEST_CASE_METHOD(TravelGames, "Fast travel asks every living owner exactly once and names a blocker",
+                 "[travel][fast-travel][req:features/travel:R1]")
+{
+    away.native.markers.emplace(88, road);
+    away.native.queue = QueuedMove{{}, 88};
+    PlayerId blocker{};
+    SECTION("A combatant stops the party")
+    {
+        blocker = cy;
+        other.native.conditions->combat = true;
+    }
+    SECTION("The host cannot carry its load")
+    {
+        blocker = ana;
+        home.native.conditions->encumbered = true;
+    }
+    SECTION("A falling traveller")
+    {
+        blocker = ben;
+        away.native.conditions->airborne = true;
+    }
+    SECTION("Clear to go")
+    {
+        blocker = {};
+    }
+    Frames(24);
+    CHECK(home.native.checks == 1);
+    CHECK(away.native.checks == 1);
+    CHECK(other.native.checks == 1);
+    if (blocker == PlayerId{})
+    {
+        Together(road);
+        CHECK(away.native.nativeMoves == 1);
+        CHECK(home.native.nativeMoves == 1);
+    }
+    else
+    {
+        Together(inn);
+        CHECK(away.native.cancelled == 1);
+        CHECK(away.native.nativeMoves == 0);
+        CHECK(home.native.follows.empty());
+        const auto lines = host.Tools().DrainChat();
+        REQUIRE_FALSE(lines.empty());
+        CHECK(lines.back().system);
+        CHECK(lines.back().text.find("fast travel") != std::string::npos);
+        CHECK(lines.back().text.find(host.Tools().Name(blocker)) != std::string::npos);
+    }
+}
+
+TEST_CASE_METHOD(TravelGames, "A dead guest neither blocks fast travel nor stays behind",
+                 "[travel][death][req:features/travel:R1]")
+{
+    host.SetPlayer(ben, {second, false});
+    away.native.conditions->combat = true;
+    home.native.markers.emplace(72, road);
+    home.native.queue = QueuedMove{{}, 72};
+    Frames(20);
+    Together(road);
+    CHECK(away.native.checks == 0);
+    CHECK_FALSE(host.HostItems()->Player(ben).alive);
+    CHECK(away.native.nativeMoves == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A gather is a party travel even in the current interior",
+                 "[travel][req:features/travel:R3]")
+{
+    auto spot = inn;
+    spot.place.x += 230;
+    spot.place.yaw = -1.1f;
+    away.native.Stand(spot);
+    guest.Trips().Gather();
+    Frames(15);
+    Together(spot);
+    CHECK(away.native.nativeMoves == 0);
+    CHECK(home.native.nativeMoves == 1);
+    CHECK(other.native.nativeMoves == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A joining guest follows the host's current position without moving anyone else",
+                 "[travel][leash][req:features/travel:R2][req:features/travel:R3]")
+{
+    auto hostSpot = inn;
+    hostSpot.place.x += 350;
+    home.native.Stand(hostSpot);
+    Frames(10);
+    TravelingGame joining{PlayerId{17}, {SubjectId{90}, LifeId{1}}, cave};
+    REQUIRE(host.Join(PlayerId{17}, {{SubjectId{90}, LifeId{1}}}));
+    for (unsigned i = 0; i < 15; ++i)
+    {
+        for (auto& packet : joining.game.Outgoing())
+            host.Bind(PlayerId{17}).Receive(std::move(packet.bytes));
+        home.Frame(++now);
+        for (auto& packet : host.Outgoing())
+            if (packet.destination == PlayerId{17})
+                joining.game.Bind(ana).Receive(std::move(packet.bytes));
+        joining.Frame(now);
+    }
+    CHECK(joining.native.Here() == hostSpot);
+    CHECK(joining.native.nativeMoves == 1);
+    CHECK(joining.game.Trips().LeashSeconds() == 0);
+    CHECK(home.native.nativeMoves == 0);
+}
+
+TEST_CASE_METHOD(TravelGames, "A second door supersedes a follower's pending native move",
+                 "[travel][req:features/travel:R1]")
+{
+    away.native.loading = true;
+    home.native.queue = QueuedMove{cave, 0, true};
+    Frames(9);
+    REQUIRE(away.native.queue);
+    CHECK(away.native.follows.size() == 1);
+    CHECK(away.native.nativeMoves == 0);
+    home.native.queue = QueuedMove{jail, 0, true};
+    Frames(10);
+    CHECK(away.native.cancelled == 1);
+    away.native.loading = false;
+    Frames(12);
+    Together(jail);
+    CHECK(away.native.nativeMoves == 1);
+    CHECK(home.native.nativeMoves == 2);
+    CHECK(away.native.follows.size() == 2);
+}
+
+TEST_CASE_METHOD(TravelGames, "A map refusal before a move is queued names the player once",
+                 "[travel][fast-travel][req:features/travel:R1]")
+{
+    away.native.conditions->encumbered = true;
+    static_cast<void>(host.Tools().DrainChat());
+    guest.Trips().Gate()->MapRefused();
+    Frames(8);
+    const auto lines = host.Tools().DrainChat();
+    REQUIRE(lines.size() == 1);
+    CHECK(lines.front().text.find(host.Tools().Name(ben)) != std::string::npos);
+    CHECK(lines.front().text.find("carrying too much") != std::string::npos);
+    Together(inn);
+    CHECK(away.native.checks == 1);
+    CHECK(other.native.checks == 0);
+    CHECK(home.native.follows.empty());
+}
+
+TEST_CASE_METHOD(TravelGames, "A scripted fast travel signals each game once and leaves the fare to the actual script debit",
+                 "[travel][fast-travel][req:features/travel:R1][req:party/party-payment:R4]")
+{
+    // A carriage's actual debit comes from its world script and can be delayed past the travel.
+    auto& inventory = *host.HostItems();
+    REQUIRE(inventory.QuantityFor(ben, kGold, {Operation::WorldScript}) == 90);
+    const auto old = other.native.signals.size();
+    away.native.markers[900] = road;
+    away.native.queue = QueuedMove{{}, 900};
+    Frames(20);
+    Together(road);
+    REQUIRE(other.native.signals.size() == old + 1);
+    CHECK(other.native.signals.back().fast);
+    CHECK_FALSE(other.native.signals.back().leading);
+    REQUIRE_FALSE(away.native.signals.empty());
+    CHECK(away.native.signals.back().leading);
+    CHECK(away.native.signals.back().trip == other.native.signals.back().trip);
+    CHECK(inventory.QuantityFor(ben, kGold, {Operation::WorldScript}) == 90);
+    inventory.Charge(ben, kGold, 21, {Operation::WorldScript});
+    Frames(12);
+    CHECK(home.items.bag[goldStack] == 23);
+    CHECK(away.items.bag[goldStack] == 23);
+    CHECK(other.items.bag[goldStack] == 23);
+}
+
+TEST_CASE_METHOD(TravelGames, "A story move already applied to every player leads nobody a second time",
+                 "[travel][req:party/who-the-player-is:R6]")
+{
+    for (auto* game : {&home, &away, &other})
+    {
+        game->native.queue = QueuedMove{cave};
+        game->game.Trips().Gate()->Mirrored(*game->native.queue);
+    }
+    Frames(15);
+    Together(cave);
+    CHECK(home.native.follows.empty());
+    CHECK(away.native.follows.empty());
+    CHECK(other.native.follows.empty());
+    CHECK(away.native.nativeMoves == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A second load places the same player copies at once and renews overlap",
+                 "[travel][copy-step][req:features/travel:R3][req:party/between-players:R5]")
+{
+    host.Actors().Report(Dressed(first));
+    guest.Actors().Report(Dressed(second));
+    Frames(20);
+    REQUIRE(home.copies.actors.contains(second.actor));
+    REQUIRE(away.copies.actors.contains(first.actor));
+    const auto hostCopy = away.copies.actors.at(first.actor).key.registration;
+    const auto guestCopy = home.copies.actors.at(second.actor).key.registration;
+    for (const auto& target : {jail, cave})
+    {
+        home.native.queue = QueuedMove{target, 0, true};
+        Frames(20);
+        Together(target);
+        CHECK(away.copies.actors.at(first.actor).key.registration == hostCopy);
+        CHECK(home.copies.actors.at(second.actor).key.registration == guestCopy);
+        CHECK(away.playback.positions.at(first.actor) == target.place);
+        CHECK(home.playback.positions.at(second.actor) == target.place);
+        CHECK(away.playback.landings.at(first.actor) == target.place);
+        CHECK(home.playback.landings.at(second.actor) == target.place);
+    }
+}

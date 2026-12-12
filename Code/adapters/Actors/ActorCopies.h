@@ -101,7 +101,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<Location> ReadLocation(const ActorSource& aSource) const override;
     [[nodiscard]] std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const override;
     [[nodiscard]] bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) override;
-    void Place(const ActorKey& aKey, const Location& aPlace) override;
+    void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
 
     // In subject order, including registrations waiting for 3D.
@@ -113,6 +113,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool Following(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
+    void PlayerArrived(const Location& aPlace);
     void ClearOverlaps();
     void DetachJobs()
     {

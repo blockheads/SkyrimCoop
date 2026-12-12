@@ -4,13 +4,16 @@
 #include <Values/ActionEvent.h>
 #include <Values/ActorData.h>
 #include <Values/GameId.h>
+#include <Values/Travel.h>
 #include <Values/Vector3_NetQuantize.h>
 #include <string>
 
 namespace Payloads
 {
-// The party tether: a player travelled by itself (EnterCellRequest::Travel::kOwn) and everyone else goes where it
-// arrived. A game already there stays.
+using Coop::Journey;
+using Coop::TravelRequest;
+
+// Legacy /tpa and map packets retain their original layout.
 struct PartyTravel
 {
     template <class TArchive> void Fields(TArchive& aArchive) noexcept
@@ -116,12 +119,12 @@ struct RemoveWaypoint
 };
 } // namespace Payloads
 
-struct NotifyPartyTravel final : MessageOf<Payloads::PartyTravel, kNotifyPartyTravel> {};
+struct NotifyPartyTravel final : MessageOf<Payloads::Journey, kNotifyPartyTravel> {};
 struct NotifyPartySummon final : MessageOf<Payloads::PartySummon, kNotifyPartySummon> {};
 struct NotifyLeash final : MessageOf<Payloads::Leash, kNotifyLeash> {};
 struct TravelTimeRequest final : MessageOf<Payloads::TravelTime, kTravelTimeRequest> {};
 // The leader's queued destination, before loading it. Arrival still reports the actual destination.
-struct PartyTravelRequest final : MessageOf<Payloads::PartyTravel, kPartyTravelRequest> {};
+struct PartyTravelRequest final : MessageOf<Payloads::TravelRequest, kPartyTravelRequest> {};
 // /tpa: everyone else comes onto the sender's spot.
 struct PartySummonRequest final : MessageOf<Payloads::PartyTravel, kPartySummonRequest> {};
 struct EnterCellRequest final : MessageOf<Payloads::EnterCell, kEnterCellRequest> {};

@@ -193,7 +193,7 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
     return true;
 }
 
-void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
+void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArrival)
 {
     auto* entry = Find(aKey);
     if (auto horse = m_horses.find(aKey.body.actor); horse != m_horses.end() && horse->second.entry.key == aKey)
@@ -212,8 +212,8 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
     auto* cell = TESForm::GetById(static_cast<uint32_t>(aPlace.cell));
     if (!cell || cell->formType != FormType::Cell)
         return;
-    // The copy spawned on our player. Its first owner position can land on another copy instead.
-    if (entry->kind == CopyKind::Player && !entry->placed)
+    // A persistent copy can land on another player again on every trip.
+    if (entry->kind == CopyKind::Player && (!entry->placed || aArrival))
     {
         entry->placed = true;
         RefreshOverlaps(aKey.registration, &aPlace);

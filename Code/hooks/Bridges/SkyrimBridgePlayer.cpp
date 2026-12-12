@@ -242,11 +242,6 @@ bool SkyrimBridge::IsPlayerLoaded() const noexcept
     return pPlayer && pPlayer->GetNiNode() != nullptr;
 }
 
-bool SkyrimBridge::ConsumeTeleported() noexcept
-{
-    return TravelCalls::ConsumeTeleported();
-}
-
 float SkyrimBridge::GetPlayerHeading() const noexcept
 {
     const PlayerCharacter* pPlayer = PlayerCharacter::Get();
@@ -262,11 +257,6 @@ void SkyrimBridge::SetPlayerHeading(float aHeading) noexcept
 void SkyrimBridge::SetPassThrough(const std::vector<uint32_t>& acActorFormIds) noexcept
 {
     PlayerCollision::SetPassThrough(std::vector<uint32_t>(acActorFormIds.begin(), acActorFormIds.end()));
-}
-
-void SkyrimBridge::StopTeleportEvents() noexcept
-{
-    TravelCalls::StopTeleportEvents();
 }
 
 void SkyrimBridge::ShowHudMessage(const std::string& aMessage) noexcept

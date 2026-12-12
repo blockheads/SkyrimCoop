@@ -24,7 +24,7 @@ std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, co
     if (aNow <= previous.tick)
         return {};
     const auto& from = previous.place;
-    if (from.cell != aPlace.cell || std::hypot(from.x - aPlace.x, from.y - aPlace.y, from.z - aPlace.z) > 64.f)
+    if (ArrivesAt(from, aPlace))
         return MovementReport{sample, MotionChange::Teleport};
     if (from == aPlace)
     {
@@ -183,6 +183,11 @@ bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending)
 bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere)
 {
     return aNew.writer != aHere || (apPrevious && apPrevious->writer != aNew.writer);
+}
+
+bool ArrivesAt(const Location& aFrom, const Location& aTo)
+{
+    return aFrom.cell != aTo.cell || std::hypot(aFrom.x - aTo.x, aFrom.y - aTo.y, aFrom.z - aTo.z) > 64.f;
 }
 
 bool Reached(const Location& aSeen, const Location& aGoal)

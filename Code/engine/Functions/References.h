@@ -69,6 +69,7 @@ ENGINE_SIGNATURE(16038, bool(TESObjectREFR*, bool)); // TESObjectREFR::InitInven
 ENGINE_SIGNATURE(16039, ExtraContainerChanges::Data*(const TESObjectREFR*)); // TESObjectREFR::GetInventoryChanges
 ENGINE_SIGNATURE(16040, ExtraContainerChanges::Data*(const TESObjectREFR*)); // TESObjectREFR::MakeInventoryChanges
 ENGINE_SIGNATURE(17201, void(uint32_t& aHandle, TESObjectREFR*& apResult)); // BSPointerHandleManagerInterface::GetSmartPointer
+ENGINE_SIGNATURE(17927, void(int64_t)); // TESObjectDOOR::OnPlayerTeleportDone (PLAYER_TARGET_LOC callback)
 ENGINE_SIGNATURE(18908, bool(TESObjectCELL*, Actor*)); // TESObjectCELL::IsAllowedByOwner
 ENGINE_SIGNATURE(18909, bool(TESObjectCELL*, Actor*)); // TESObjectCELL::IsTrespassing
 ENGINE_SIGNATURE(18982, TESForm*(TESObjectCELL*)); // TESObjectCELL::GetOwner

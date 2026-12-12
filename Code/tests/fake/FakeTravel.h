@@ -1,0 +1,107 @@
+#pragma once
+#include <fake/FakePlayback.h>
+#include <travel/TravelGate.h>
+#include <travel/TravelPort.h>
+#include <utility>
+
+namespace Coop::Tests
+{
+struct FakeTravel final : TravelPort, TravelCompanions
+{
+    explicit FakeTravel(FakePlayback& aPlayback) : playback(aPlayback)
+    {
+    }
+    FakePlayback& playback;
+    uint32_t space{};
+    Landscape grid;
+    std::optional<TravelConditions> conditions{TravelConditions{}};
+    std::map<uint32_t, Destination> markers;
+    std::optional<QueuedMove> queue;
+    std::optional<Destination> landing;
+    std::vector<Destination> follows;
+    std::vector<Destination> arrivals;
+    std::vector<TravelSignal> signals;
+    mutable unsigned checks{}, gridReads{};
+    unsigned nativeMoves{}, cancelled{}, alignments{};
+    bool loading{}, unavailable{}, menu{}, dialogue{};
+
+    void Stand(const Destination& aAt)
+    {
+        space = aAt.space;
+        playback.player = aAt.place;
+    }
+
+    std::optional<Destination> Here() const override
+    {
+        if (!playback.player || unavailable)
+            return {};
+        return Destination{space, *playback.player};
+    }
+    Landscape Loaded() const override
+    {
+        ++gridReads;
+        return grid;
+    }
+    std::optional<Destination> Marker(uint32_t aHandle) const override
+    {
+        if (const auto it = markers.find(aHandle); it != markers.end())
+            return it->second;
+        return {};
+    }
+    std::optional<TravelConditions> Conditions() const override
+    {
+        ++checks;
+        return conditions;
+    }
+    std::optional<QueuedMove> Follow(const Destination& aTarget, TravelCell) override
+    {
+        if (queue || unavailable)
+            return {};
+        follows.push_back(aTarget);
+        queue = QueuedMove{aTarget};
+        return queue;
+    }
+    bool Align(const Destination& aTarget) override
+    {
+        if (queue || unavailable)
+            return false;
+        ++alignments;
+        Stand(aTarget);
+        return true;
+    }
+    void Departing(const TravelSignal& aSignal) override
+    {
+        signals.push_back(aSignal);
+    }
+    void Arriving(const Destination& aTarget) override
+    {
+        arrivals.push_back(aTarget);
+    }
+
+    // Like 40438, the game consumes only its latest queued target. A native move can finish on a later frame.
+    void Process(TravelGate& aGate)
+    {
+        if (!queue)
+            return;
+        const auto pass = aGate.Before(*queue);
+        if (pass.step == TravelGate::Step::Wait)
+            return;
+        if (pass.step == TravelGate::Step::Cancel)
+        {
+            ++cancelled;
+            queue.reset();
+            return;
+        }
+        if (loading)
+            return;
+        auto target = queue->marker ? markers.at(queue->marker) : queue->target;
+        queue.reset();
+        if (landing)
+            target = *std::exchange(landing, {});
+        Stand(target);
+        menu = dialogue = false;
+        ++nativeMoves;
+        aGate.Moved(pass);
+    }
+};
+} // namespace Coop::Tests

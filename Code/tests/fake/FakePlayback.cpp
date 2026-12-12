@@ -45,10 +45,12 @@ bool FakePlayback::PlaceFallen(const FallenActor& aActor, const Location& aPlace
     return true;
 }
 
-void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace)
+void FakePlayback::Place(const ActorKey& aKey, const Location& aPlace, bool aArrival)
 {
     if (Live(aKey))
     {
+        if (aArrival)
+            landings[aKey.body.actor] = aPlace;
         moves.push_back(TravelStep::Place);
         positions[aKey.body.actor] = aPlace;
     }

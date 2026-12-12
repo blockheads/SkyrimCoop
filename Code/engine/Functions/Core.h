@@ -141,6 +141,7 @@ ENGINE_SIGNATURE(41340, void(ProcessLists*, Actor*, bool)); // ProcessLists::Sto
 ENGINE_SIGNATURE(41354, bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Actor*, uint32_t, int32_t, int32_t)); // ProcessLists::HasKnownCrime
 ENGINE_SIGNATURE(41395, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41396, void(ProcessLists*, TESObjectREFR*, TESForm*));
+ENGINE_SIGNATURE(41402, bool(ProcessLists*, void*)); // ProcessLists::AreHostileActorsNear
 ENGINE_SIGNATURE(41408, int32_t(ProcessLists*, Actor*, uint32_t&)); // ProcessLists::RequestHighestDetectionLevelAgainstActor
 ENGINE_SIGNATURE(42824, bool(void*, Actor*)); // RightHandWeaponDrawHandler::Process_Origin
 ENGINE_SIGNATURE(42838, bool(void*, Actor*)); // KillActorHandler::Handle

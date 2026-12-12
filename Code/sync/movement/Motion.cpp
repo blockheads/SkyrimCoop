@@ -231,7 +231,8 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
         case TravelStep::Hold:
             break;
         case TravelStep::Place:
-            m_pPort->Place(seen->key, target);
+            // A restored landing starts a fresh stream at tick zero, even for a short same-cell recall.
+            m_pPort->Place(seen->key, target, (track.jump && !latest.tick) || ArrivesAt(seen->place, target));
             break;
         case TravelStep::Drive:
             targets.push_back({seen->key, target});

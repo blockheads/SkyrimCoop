@@ -49,6 +49,11 @@ bool ActorCopies::PassThrough(uint32_t aFirst, uint32_t aSecond) const
     return pairs && pairs->Contains(first, second);
 }
 
+void ActorCopies::PlayerArrived(const Location& aPlace)
+{
+    RefreshOverlaps(kLocalArrival, &aPlace);
+}
+
 void ActorCopies::ClearOverlaps()
 {
     m_sharing.store(false, std::memory_order_release);
@@ -62,7 +67,11 @@ void ActorCopies::RefreshOverlaps(uint64_t aArriving, const Location* apTarget)
         return;
     PlayerCapsules players;
     if (const auto* player = PlayerCharacter::Get(); player && player->parentCell)
-        players.emplace(0, Capsule(*player));
+    {
+        auto& local = players.emplace(0, Capsule(*player)).first->second;
+        if (aArriving == kLocalArrival && apTarget)
+            local.place = *apTarget;
+    }
     for (const auto& [id, entry] : m_entries)
     {
         if (entry.kind != CopyKind::Player || !entry.key.registration)

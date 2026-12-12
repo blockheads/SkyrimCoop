@@ -1,6 +1,5 @@
 #include <PlayerCharacter.h>
 #include <CriticalStage.h>
-#include <BSCore/LockOrder.h>
 
 #include <ActorExtension.h>
 
@@ -9,8 +8,6 @@
 #include <travel/SetWaypointEvent.h>
 #include <travel/RemoveWaypointEvent.h>
 #include <core/DifficultyChangeEvent.h>
-#include <core/PlayerTravelQueuedEvent.h>
-#include <Papyrus/GuestScripts.h>
 
 #include <core/World.h>
 
@@ -30,7 +27,6 @@
 #include <Interface/UI.h>
 
 
-#include <atomic>
 #include <bit>
 #include <utility>
 #include <HookSwitch.h>
@@ -169,99 +165,10 @@ struct SetGameDifficulty : Hooks::Detour<40563>
     }
 };
 
-// The player's PositionPlayerEvent (CommonLibSSE; skymp's "positionPlayer"), sent by 40438 for every
-// travel: doors, fast travel, MoveTo, coc (docs/re/systems/player-travel.md).
-struct PositionPlayerEvent
-{
-    enum Type : uint32_t
-    {
-        kPre = 0,
-        kPreUpdatePackages = 1,
-        kPostUpdatePackages = 2,
-        kPost = 3,
-        kFinish = 4
-    };
-    Type Phase;
-};
-
-struct PositionPlayerSink final : BSTEventSink<PositionPlayerEvent>
-{
-    BSTEventResult OnEvent(const PositionPlayerEvent* apEvent, const EventDispatcher<PositionPlayerEvent>*) override
-    {
-        spdlog::info("PositionPlayerEvent phase {}", static_cast<uint32_t>(apEvent->Phase));
-        if (apEvent->Phase == PositionPlayerEvent::kFinish)
-            Teleported = true;
-        return BSTEventResult::kOk;
-    }
-
-    bool Teleported = false;
-};
-
-PositionPlayerSink s_positionPlayerSink;
-bool s_positionPlayerRegistered = false;
-
-// PlayerCharacter's BSTEventSource<PositionPlayerEvent> base: +0x388 on 1.6.1170, from the game's
-// RTTI (its base class descriptor's mdisp); CommonLibSSE's 0x380 is the SE layout.
-EventDispatcher<PositionPlayerEvent>* PositionPlayerSource() noexcept
-{
-    constexpr size_t cPositionPlayerSource = 0x388 + SkyrimRuntime::PlayerShift;
-    auto* pPlayer = PlayerCharacter::Get();
-    return pPlayer ? reinterpret_cast<EventDispatcher<PositionPlayerEvent>*>(reinterpret_cast<uint8_t*>(pPlayer) + cPositionPlayerSource)
-                   : nullptr;
-}
-
-uint64_t s_queuedTravel = 0;
-std::atomic<uint64_t> s_announcedTravel = 0;
-std::optional<PlayerTargetLocation> s_pendingTravel;
-
-struct ProcessQueuedTravel : Hooks::Detour<40438>
-{
-    static uintptr_t Hook(PlayerCharacter* apPlayer)
-    {
-        const auto& cTarget = apPlayer->queuedTarget;
-        if (!cTarget.Valid || !World::Get().GetTransport().IsOnline())
-        {
-            s_pendingTravel.reset();
-            return Real(apPlayer);
-        }
-        // Another game's party call moved this player (a story's MoveTo on each player): its own move, it leads no one.
-        if (GuestScripts::TakeMirroredMove())
-        {
-            s_pendingTravel.reset();
-            return Real(apPlayer);
-        }
-        // coc writes queuedTarget inline, bypassing 40442. Observe it where every move is consumed (40438).
-        if (!s_pendingTravel || s_pendingTravel->World != cTarget.World || s_pendingTravel->Interior != cTarget.Interior ||
-            s_pendingTravel->Position.x != cTarget.Position.x || s_pendingTravel->Position.y != cTarget.Position.y ||
-            s_pendingTravel->Position.z != cTarget.Position.z || s_pendingTravel->Angle.z != cTarget.Angle.z)
-        {
-            s_pendingTravel = cTarget;
-            const uint64_t cQueued = ++s_queuedTravel;
-            const auto& cAt = cTarget.Position;
-            const PlayerTravelQueuedEvent cEvent{
-                cTarget.World ? cTarget.World->formID : 0,
-                cTarget.Interior ? cTarget.Interior->formID : 0,
-                {cAt.x, cAt.y, cAt.z}, cTarget.Angle.z};
-            World::Queue([cEvent, cQueued] {
-                World::Get().GetDispatcher().trigger(cEvent);
-                s_announcedTravel = cQueued;
-            });
-        }
-        // Send the destination before the native load blocks this game's updates.
-        if (s_announcedTravel.load() != s_queuedTravel)
-            return 0;
-        s_pendingTravel.reset();
-        return Real(apPlayer);
-    }
-};
-
 Hooks::Initializer s_playerCharacterHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        // 40438 runs native travel on its original thread; its locks are not introduced by this wrapper.
-        LockOrder::IgnoreFrames(Hooks::EntryOf<ProcessQueuedTravel>());
-        Hooks::Install<ProcessQueuedTravel>();
         Hooks::Install<AddSkillExperience>();
         Hooks::Install<PlaceWaypoint>();
         Hooks::Install<ClearWaypoint>();
@@ -277,27 +184,4 @@ void TravelCalls::SetWaypoint(PlayerCharacter& aPlayer, NiPoint3* apPosition, TE
 void TravelCalls::RemoveWaypoint(PlayerCharacter& aPlayer) noexcept
 {
     return ::ClearWaypoint::Plain(&aPlayer);
-}
-
-bool TravelCalls::ConsumeTeleported() noexcept
-{
-    if (!s_positionPlayerRegistered)
-    {
-        auto* pSource = PositionPlayerSource();
-        if (!pSource)
-            return false;
-        pSource->RegisterSink(&s_positionPlayerSink);
-        s_positionPlayerRegistered = true;
-    }
-    return std::exchange(s_positionPlayerSink.Teleported, false);
-}
-
-void TravelCalls::StopTeleportEvents() noexcept
-{
-    // A hot reload leaves this DLL's code loaded but its state torn down: a sink left registered
-    // would be called into it on the next teleport.
-    if (!std::exchange(s_positionPlayerRegistered, false))
-        return;
-    if (auto* pSource = PositionPlayerSource())
-        pSource->UnRegisterSink(&s_positionPlayerSink);
 }

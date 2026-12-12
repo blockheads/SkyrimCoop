@@ -61,6 +61,7 @@ ENGINE_SIGNATURE(37198, void(Actor*)); // Actor::AddDeathItems
 ENGINE_SIGNATURE(37200, bool(Actor*, bool aStart, bool aForceGreet, TESTopicInfo* apTopic)); // Actor::SetDialogueWithPlayer
 ENGINE_SIGNATURE(37227, void(Actor*)); // Character::CalculateEssentialProtected
 ENGINE_SIGNATURE(37229, bool(Actor*, Actor*)); // Actor::CanBeKilledBy
+ENGINE_SIGNATURE(37243, bool(Actor*)); // Actor::IsInMidair
 ENGINE_SIGNATURE(37247, BGSScene*(Actor*)); // Actor::GetCurrentScene
 ENGINE_SIGNATURE(37258, uint8_t*(Actor*)); // Actor::GetCharacterController
 ENGINE_SIGNATURE(37266, bool(Actor*)); // Actro::IsTalking
@@ -87,6 +88,7 @@ ENGINE_SIGNATURE(37426, void(Actor*, Actor*)); // Character::sub_37426
 ENGINE_SIGNATURE(37427, void(Actor*, TESObjectREFR*, TESForm*, uint32_t)); // Actor::TrespassAlarm
 ENGINE_SIGNATURE(37428, void(Actor*, Actor*)); // Character::sub_37428
 ENGINE_SIGNATURE(37448, float(const Actor*, float, TESObjectCELL*)); // Actor::GetSubmergedLevel
+ENGINE_SIGNATURE(37453, bool(Actor*)); // Actor::IsOverEncumbered
 ENGINE_SIGNATURE(37469, bool(Actor*)); // Actor::CanTalkToPlayer
 ENGINE_SIGNATURE(37474, void(Actor*, bool)); // Actor::EndInterruptPackage
 ENGINE_SIGNATURE(37483, bool(Actor*, bool)); // Actor::IsDead
@@ -209,6 +211,7 @@ ENGINE_SIGNATURE(40416, uint64_t(PlayerCharacter*)); // PlayerCharacter::Interru
 ENGINE_SIGNATURE(40417, uint64_t(PlayerCharacter*, bool)); // PlayerCharacter::StopSleepWait
 ENGINE_SIGNATURE(40437, bool(PlayerCharacter*, const char*, TESObjectCELL*)); // PlayerCharacter::CenterOnCell_Impl
 ENGINE_SIGNATURE(40438, uintptr_t(PlayerCharacter*)); // PlayerCharacter::ProcessQueuedTravel
+ENGINE_SIGNATURE(40444, bool(PlayerCharacter*, bool aQuery)); // PlayerCharacter::CanFastTravel
 ENGINE_SIGNATURE(40445, uintptr_t(PlayerCharacter*, TESObjectREFR*, bool)); // Actor::FastTravel
 ENGINE_SIGNATURE(40454, uint32_t*(Actor*, uint32_t* apHandle, TESBoundObject* apObject, ExtraDataList* apExtra, int32_t aCount, const NiPoint3* apPosition, const NiPoint3* apRotation)); // PlayerCharacter::DropObject
 ENGINE_SIGNATURE(40476, void(PlayerCharacter*, bool)); // PlayerCharacter::ShowFirstPersonRoot

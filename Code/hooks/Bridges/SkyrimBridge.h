@@ -244,11 +244,9 @@ public:
     void EquipShout(uint32_t aShoutFormId) noexcept override;
     [[nodiscard]] uint32_t GetPlayerRaceFormId() const noexcept override;
     [[nodiscard]] bool IsPlayerLoaded() const noexcept override;
-    bool ConsumeTeleported() noexcept override;
     [[nodiscard]] float GetPlayerHeading() const noexcept override;
     void SetPlayerHeading(float aHeading) noexcept override;
     void SetPassThrough(const std::vector<uint32_t>& acActorFormIds) noexcept override;
-    void StopTeleportEvents() noexcept override;
     void ShowHudMessage(const std::string& aMessage) noexcept override;
     void ShowItemChangeMessage(uint32_t aItemFormId, int32_t aCount) noexcept override;
     void ShowEnemyHealth(const CopyActor& acActor) noexcept override;

@@ -23,16 +23,17 @@ PlayerOverlaps DecideOverlaps(const PlayerOverlaps& aPrevious, const PlayerCapsu
 {
     PlayerOverlaps result;
     result.spots = aPrevious.spots;
-    if (const auto it = aPlayers.find(aArriving); aArriving && it != aPlayers.end())
+    const uint64_t key = aArriving == kLocalArrival ? 0 : aArriving;
+    if (const auto it = aPlayers.find(key); aArriving && it != aPlayers.end())
     {
         const auto& arriving = it->second;
         for (const auto& [id, other] : aPlayers)
         {
-            if (id == aArriving || !OnSpot(other.place, arriving.place))
+            if (id == key || !OnSpot(other.place, arriving.place))
                 continue;
             // A copy can spawn at exactly the player's feet before either controller exists.
             if (Touching(arriving, other))
-                result.spots.try_emplace(std::minmax(id, aArriving), arriving.place);
+                result.spots.insert_or_assign(std::minmax(id, key), arriving.place);
         }
     }
 

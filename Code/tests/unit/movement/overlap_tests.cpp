@@ -82,3 +82,17 @@ TEST_CASE("Controller changes refresh groups only for the original registrations
     players.erase(1);
     CHECK(DecideOverlaps(pairs, players, 0).spots.empty());
 }
+
+TEST_CASE("Travelling onto an existing copy renews only the pairs at the new spot", "[arrival-overlap][travel]")
+{
+    PlayerCapsules players{{0, kLocal}, {1, kCopy}, {2, {kInn, 18, 33}}};
+    const auto first = DecideOverlaps({}, players, 1);
+    players.at(0).place.cell = SubjectId{8};
+    players.at(1).place = players.at(0).place;
+    auto next = DecideOverlaps(first, players, kLocalArrival);
+    CHECK(next.Contains(11, 22));
+    CHECK_FALSE(next.Contains(11, 33));
+    CHECK_FALSE(next.Contains(22, 33));
+    players.at(1).place.x += 150;
+    CHECK(DecideOverlaps(next, players, 0).spots.empty());
+}
