@@ -142,6 +142,13 @@ void Storage::ForgetBackup()
 LoadResult Storage::Pump(Game* apGame)
 {
     LoadGameEvents::Start();
+    static bool checkedLoads{};
+    if (!checkedLoads && !ChangingWorld() && !Transferring() && Native::Creation::MainMenu() &&
+        !Native::Creation::Loading() && BGSSaveLoadManager::Get())
+    {
+        Native::Scratch::RecoverLoads();
+        checkedLoads = true;
+    }
     s_started = false;
     if (m_pickup)
     {
