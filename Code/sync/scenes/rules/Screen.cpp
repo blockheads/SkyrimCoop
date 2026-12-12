@@ -58,6 +58,19 @@ bool Movie(std::string_view aText)
     return dot == std::string_view::npos || aText.substr(dot) == ".bik" || aText.substr(dot) == ".bk2";
 }
 
+bool SameHolder(const ScreenChange& aOld, const ScreenChange& aChange)
+{
+    // Local guest calls have no network id. They cannot release a host hold with the same numeric owner.
+    return (aOld.id == ActionId{}) == (aChange.id == ActionId{}) && aOld.holder == aChange.holder;
+}
+
+bool DirectsCamera(const ScreenEffect& aEffect)
+{
+    return aEffect.op == ScreenOp::Camera || aEffect.op == ScreenOp::Driven ||
+           (aEffect.op == ScreenOp::Controls &&
+            (aEffect.flags & (Control::move | Control::scriptPov | Control::beastPov)));
+}
+
 bool SameResource(const ScreenEffect& aLeft, const ScreenEffect& aRight)
 {
     return aLeft.op == aRight.op &&
@@ -153,29 +166,56 @@ ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange)
     if (!Lasting(aChange.effect.op))
         return aLayers;
     auto next = aChange;
-    const auto held = std::ranges::find_if(aLayers, [&](const auto& old) {
-        // A local script on the guest has no network id. Its owner can never release a host's hold.
-        return (old.id == ActionId{}) == (aChange.id == ActionId{}) && old.holder == aChange.holder &&
-               SameResource(old.effect, aChange.effect);
-    });
+    const auto held = std::ranges::find_if(
+        aLayers, [&](const auto& old) { return SameHolder(old, aChange) && SameResource(old.effect, aChange.effect); });
+    if (next.effect.release)
+    {
+        if (held == aLayers.end())
+            return aLayers;
+        const bool directing = DirectsCamera(held->effect);
+        if (next.effect.op == ScreenOp::Controls)
+            held->effect.flags &= ~next.effect.flags;
+        if (next.effect.op != ScreenOp::Controls || !held->effect.flags)
+            aLayers.erase(held);
+        // ForceFirst/ThirdPerson has no matching off switch. The last camera hold ends its perspective.
+        if (directing && std::ranges::none_of(aLayers, [&](const auto& layer) {
+                return SameHolder(layer, aChange) && DirectsCamera(layer.effect);
+            }))
+            std::erase_if(aLayers, [&](const auto& layer) {
+                return SameHolder(layer, aChange) && layer.effect.op == ScreenOp::Perspective;
+            });
+        return aLayers;
+    }
     if (held != aLayers.end())
     {
         if (next.effect.op == ScreenOp::Controls)
-        {
-            if (next.effect.release)
-            {
-                held->effect.flags &= ~next.effect.flags;
-                if (held->effect.flags)
-                    return aLayers;
-            }
-            else
-                next.effect.flags |= held->effect.flags;
-        }
+            next.effect.flags |= held->effect.flags;
         aLayers.erase(held);
     }
-    if (!next.effect.release)
-        aLayers.push_back(std::move(next));
+    aLayers.push_back(std::move(next));
     return aLayers;
+}
+
+std::vector<ScreenEffect> ReleaseScreen(const ScreenLayers& aLayers)
+{
+    std::vector<ScreenEffect> stops;
+    for (const auto& layer : aLayers)
+    {
+        if (layer.effect.op == ScreenOp::Camera)
+            continue; // The current registration must also match.
+        const auto held =
+            std::ranges::find_if(stops, [&](const auto& stop) { return SameResource(stop, layer.effect); });
+        if (held != stops.end())
+        {
+            if (held->op == ScreenOp::Controls)
+                held->flags |= layer.effect.flags;
+            continue;
+        }
+        auto& stop = stops.emplace_back(layer.effect);
+        stop.release = true;
+        stop.duration = stop.strength = 0;
+    }
+    return stops;
 }
 
 ScreenChange JoinScene(ScreenChange aActive)

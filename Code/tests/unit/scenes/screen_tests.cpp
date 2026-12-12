@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 #include <join/rules/SaveRequests.h>
 #include <limits>
+#include <scenes/rules/Playback.h>
 #include <scenes/rules/Screen.h>
 #include <scripts/rules/Invocation.h>
 
@@ -48,6 +49,29 @@ TEST_CASE("A save refusal identifies the chooser once per autosave series", "[sa
     CHECK(first.notice.find("Brina") != std::string::npos);
     CHECK(ExplainRefusal(SaveRequest::Autosave, SaveFailure::Question, true, "Brina").notice.empty());
     CHECK(ExplainRefusal(SaveRequest::Quicksave, SaveFailure::Question, true, "Brina").notice == first.notice);
+}
+
+TEST_CASE("A scripted camera follows an exact life on each game", "[screen][copies][req:party/the-partys:R10]")
+{
+    ScriptView actors = view;
+    actors.targets.emplace(321, actor);
+    const SceneSource quest{{world}, 11};
+    REQUIRE(quest.Follow(actors, 321));
+    CHECK(quest.Follow(actors, 321)->target == actor);
+    CHECK(quest.Follow(actors, 0x14)->release);
+    CHECK_FALSE(quest.Follow(actors, 999));
+    CopyView copies{world};
+    auto& row = copies.actors[actor.actor];
+    row.binding = ActorKey{world, actor, 123, 1, 1};
+    CHECK_FALSE(CameraTarget(actor, copies, {}));
+    row.ready = true;
+    REQUIRE(CameraTarget(actor, copies, {}));
+    CHECK(CameraTarget(actor, copies, {})->copy == row.binding);
+    row.binding->body.life = LifeId{2};
+    CHECK_FALSE(CameraTarget(actor, copies, {}));
+    row.binding->body = actor;
+    row.binding->world = WorldId{999};
+    CHECK_FALSE(CameraTarget(actor, copies, {}));
 }
 
 TEST_CASE("Untrusted screen effects cannot index a third POV slot or play an arbitrary file",

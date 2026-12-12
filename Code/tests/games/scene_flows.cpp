@@ -23,8 +23,9 @@ struct SceneGames
 {
     FakeInventory homeBag, awayBag;
     FakeScenes home, away;
+    FakeCopies replicas;
     Game host{world, ana, ana, first, {.inventory = homeBag, .scenes = &home}};
-    Game guest{world, ben, ana, second, {.inventory = awayBag, .scenes = &away}};
+    Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &replicas, .scenes = &away}};
     std::shared_ptr<SceneCallbacks> vm = host.ScreenInput();
 
     SceneGames()
@@ -266,6 +267,75 @@ TEST_CASE_METHOD(SceneGames, "Two cutscenes and a player's own moment each give 
     guest.ScreenInput()->Post(privateMoment, give);
     Frames();
     CHECK(away.view.enabled == UINT32_MAX);
+}
+
+TEST_CASE_METHOD(SceneGames, "A cutscene gives back the perspective after its last camera hold",
+                 "[cutscene][screen][req:party/the-partys:R10]")
+{
+    home.view.first = true;
+    vm->Post(quest, take);
+    vm->Post(quest, {.op = ScreenOp::Perspective});
+    vm->Post(quest, {.op = ScreenOp::Driven});
+    Frames();
+    CHECK_FALSE(home.view.first);
+    CHECK(home.view.driven);
+    vm->Post(quest, give);
+    Frames();
+    CHECK_FALSE(home.view.first);
+    vm->Post(quest, {.op = ScreenOp::Driven, .release = true});
+    Frames();
+    CHECK(home.view.first);
+    CHECK_FALSE(away.view.first);
+    CHECK_FALSE(home.view.driven);
+    CHECK_FALSE(host.Screen()->Directing());
+    CHECK_FALSE(guest.Screen()->Directing());
+}
+
+TEST_CASE_METHOD(SceneGames, "A camera waits for its actor and follows the replacement registration",
+                 "[cutscene][screen][copies][req:party/the-partys:R10]")
+{
+    away.view.target = 41;
+    vm->Post(quest, {.op = ScreenOp::Camera, .target = guard});
+    Frames();
+    CHECK(away.targets.empty());
+    host.Actors().Report(Dressed(guard));
+    Frames(12);
+    const auto before = replicas.actors.at(guard.actor).key;
+    REQUIRE_FALSE(away.targets.empty());
+    CHECK(away.targets.back().copy == before);
+    replicas.Rebuild(guard.actor);
+    guest.Actors().Changed(before);
+    Frames(12);
+    const auto after = replicas.actors.at(guard.actor).key;
+    REQUIRE(after.model != before.model);
+    CHECK(away.targets.back().copy == after);
+    SECTION("The scene returns the previous camera")
+    {
+        vm->Post(quest, {.op = ScreenOp::Camera, .release = true});
+        Frames();
+        CHECK(away.view.target == 41);
+    }
+    SECTION("Another view has already taken the camera")
+    {
+        away.view.target = 17;
+        vm->Post(quest, {.op = ScreenOp::Camera, .release = true});
+        Frames();
+        CHECK(away.view.target == 17);
+    }
+    CHECK_FALSE(guest.Screen()->Directing());
+}
+
+TEST_CASE_METHOD(SceneGames, "Disconnect removes a shared music layer once even when two scenes held it",
+                 "[screen][cutscene][req:party/the-partys:R10][req:general/once:R1]")
+{
+    const ScreenEffect music{.op = ScreenOp::Music, .form = 500};
+    vm->Post(quest, music);
+    vm->Post(other, music);
+    Frames();
+    CHECK(home.played == std::vector{music});
+    REQUIRE(host.ReleaseWorld());
+    REQUIRE(home.played.size() == 2);
+    CHECK(home.played.back().release);
 }
 
 TEST_CASE_METHOD(TransportGames, "A host leaving an unanswered box still publishes the final party record",

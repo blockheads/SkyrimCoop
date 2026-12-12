@@ -52,7 +52,8 @@ std::optional<SceneTarget> CameraTarget(ActorLife aBody, const CopyView& aView, 
     if (const auto it = std::ranges::find(aSources, aBody, &ActorSource::body); it != aSources.end())
         return SceneTarget{.source = *it};
     const auto it = aView.actors.find(aBody.actor);
-    if (it == aView.actors.end() || !it->second.ready || !it->second.binding || it->second.binding->body != aBody)
+    if (it == aView.actors.end() || !it->second.ready || !it->second.binding ||
+        it->second.binding->world != aView.world || it->second.binding->body != aBody)
         return {};
     return SceneTarget{.copy = it->second.binding};
 }

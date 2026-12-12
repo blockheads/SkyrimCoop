@@ -12,9 +12,14 @@ void ScreenPlayback::Change(ScenePort& aPort, const ScreenChange& aChange)
         return;
     auto next = ChangeScreen(m_layers, aChange);
     const auto step = ScreenStep(m_layers, next, aChange.effect);
+    std::optional<ScreenEffect> perspective;
+    if (aChange.effect.release && aChange.effect.op != ScreenOp::Perspective)
+        perspective = ScreenStep(m_layers, next, {.op = ScreenOp::Perspective, .release = true});
     m_layers.swap(next);
     if (step && step->op != ScreenOp::Camera)
         Play(aPort, *step);
+    if (perspective && !m_detached)
+        Play(aPort, *perspective);
 }
 
 void ScreenPlayback::Play(ScenePort& aPort, const ScreenEffect& aEffect)
@@ -39,6 +44,8 @@ void ScreenPlayback::ReturnCamera(ScenePort& aPort)
 
 void ScreenPlayback::Camera(ScenePort& aPort, const CopyView& aView, std::span<const ActorSource> aSources)
 {
+    if (m_detached)
+        return;
     const auto held = std::ranges::find_if(m_layers.rbegin(), m_layers.rend(),
                                            [](const auto& layer) { return layer.effect.op == ScreenOp::Camera; });
     if (held == m_layers.rend())
@@ -66,14 +73,7 @@ void ScreenPlayback::Detach(ScenePort* apOld)
     if (!apOld)
         return; // The replacement owns its own camera, controls and forms.
     ReturnCamera(*apOld);
-    for (const auto& held : std::exchange(m_layers, {}))
-    {
-        auto release = held.effect;
-        if (release.op == ScreenOp::Camera)
-            continue;
-        release.release = true;
-        release.duration = release.strength = 0;
+    for (const auto& release : ReleaseScreen(std::exchange(m_layers, {})))
         Play(*apOld, release);
-    }
 }
 } // namespace Coop

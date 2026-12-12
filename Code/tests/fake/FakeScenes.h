@@ -8,6 +8,7 @@ struct FakeScenes final : ScenePort
 {
     ScreenView view{.enabled = UINT32_MAX};
     std::vector<ScreenEffect> played;
+    std::vector<SceneTarget> targets;
     std::vector<ScreenQuestion> shown;
     std::vector<ActionId> closed;
     std::vector<std::pair<WaitingStack, int32_t>> resumed;
@@ -20,7 +21,7 @@ struct FakeScenes final : ScenePort
         return view;
     }
 
-    bool Play(const ScreenEffect& aEffect, const SceneTarget*) override
+    bool Play(const ScreenEffect& aEffect, const SceneTarget* apTarget) override
     {
         played.push_back(aEffect);
         switch (aEffect.op)
@@ -30,6 +31,14 @@ struct FakeScenes final : ScenePort
                 view.enabled |= aEffect.flags;
             else
                 view.enabled &= ~aEffect.flags;
+            break;
+        case ScreenOp::Camera:
+            if (!apTarget)
+                return false;
+            targets.push_back(*apTarget);
+            view.target = apTarget->copy     ? apTarget->copy->form
+                          : apTarget->source ? apTarget->source->handle
+                                             : apTarget->restore;
             break;
         case ScreenOp::Perspective:
             view.first = aEffect.flags != 0;

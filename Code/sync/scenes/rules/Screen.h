@@ -12,6 +12,7 @@ namespace Coop
 [[nodiscard]] bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAnswer);
 [[nodiscard]] bool Lasting(ScreenOp aOp);
 [[nodiscard]] ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange);
+[[nodiscard]] std::vector<ScreenEffect> ReleaseScreen(const ScreenLayers& aLayers);
 [[nodiscard]] ScreenChange JoinScene(ScreenChange aActive);
 [[nodiscard]] std::optional<ScreenEffect> ScreenStep(const ScreenLayers& aBefore, const ScreenLayers& aAfter,
                                                      const ScreenEffect& aCall);
