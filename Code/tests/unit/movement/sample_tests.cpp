@@ -205,6 +205,22 @@ TEST_CASE("A fall follows the starter's ragdoll until a quiet interval or a drag
     CHECK_FALSE(RecordFall(owner, track, bounced, place, 3900));
 }
 
+TEST_CASE("A dead player landing places the resting body even when the host already owns its motion",
+          "[travel][movement][req:features/spectating:R3]")
+{
+    const PlayerId host{1};
+    const ActorRole guest{{SubjectId{3}, LifeId{5}}, PlayerId{2}, true, false};
+    const MotionState old{{guest.body, ActionId{4}, 900, {SubjectId{5}}}, host, true};
+    auto landing = old;
+    landing.latest.place.cell = SubjectId{6};
+    const auto result = RestoreMotion(guest, landing, host);
+    REQUIRE(result);
+    CHECK(result->latest.place.lying);
+    CHECK(PlaceOnReceipt(&old, *result, host));
+    CHECK(PlaceFall(*result, host, true));
+    CHECK_FALSE(PlaceFall(*result, host, false));
+}
+
 TEST_CASE("Only an unconsumed fall or rest can place a dead actor", "[kill-move][movement]")
 {
     const ActorLife body{SubjectId{23}, LifeId{9}};

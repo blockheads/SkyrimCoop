@@ -790,3 +790,42 @@ TEST_CASE_METHOD(DeathGames, "Losing the last fighting NPC starts a fresh ten se
     REQUIRE(away.death.revives == 1);
     CHECK(away.death.stood == home.travel.Here());
 }
+
+TEST_CASE_METHOD(DeathGames, "A fallen guest and both dead copies follow a door during combat without reviving",
+                 "[travel][death][req:features/travel:R1][req:features/spectating:R3]")
+{
+    host.Actors().Report(Dressed(guard));
+    Frames(12);
+    home.combat.local[guard.actor] = {guard, 1, 5, first, {first}};
+    away.death.Die();
+    Frames(12);
+    REQUIRE(guest.Life().Screen().stage == RecoveryStage::Fighting);
+    REQUIRE(home.copies.actors.at(second.actor).state.dead);
+    REQUIRE(witness.copies.actors.at(second.actor).state.dead);
+    witness.movement.waitingForRagdoll = true;
+    home.travel.queue = QueuedMove{cave, 0, true};
+    Frames(20);
+    CHECK(home.travel.Here() == cave);
+    CHECK(witness.travel.Here() == cave);
+    REQUIRE(away.travel.Here());
+    CHECK(away.travel.Here()->place.cell == cave.place.cell);
+    CHECK(away.travel.nativeMoves == 1);
+    CHECK(home.movement.positions.at(second.actor).cell == cave.place.cell);
+    CHECK(witness.movement.positions.at(second.actor).cell == inn.place.cell);
+
+    witness.movement.waitingForRagdoll = false;
+    Frames(12);
+    for (const auto* peer : {&home, &witness})
+    {
+        CHECK(peer->copies.actors.at(second.actor).state.dead);
+        const auto& at = peer->movement.positions.at(second.actor);
+        CHECK(at.cell == cave.place.cell);
+        CHECK(at.x == cave.place.x);
+        CHECK(at.y == cave.place.y);
+        CHECK(peer->death.deaths == 1);
+    }
+    CHECK(away.death.observation.stage == LifeStage::Dead);
+    CHECK(away.death.reloadHeld);
+    CHECK(away.death.revives == 0);
+    CHECK_FALSE(host.PlayingCharacter(ben)->alive);
+}

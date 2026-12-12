@@ -24,7 +24,7 @@ std::optional<FallenActor> Fallen(const MovementPort& aPort, const CopyView& aAc
     }
     const auto seen = aPort.ObserveController(aActors.world, body);
     if (seen && seen->key.world == aActors.world && seen->key.body == body && seen->key.form &&
-        seen->key.registration && seen->key.model &&
+        seen->key.registration && (seen->key.model || aRow.record.player) &&
         (aRow.record.owner == aActors.here || aRow.binding == seen->key))
         return seen->key;
     return {};

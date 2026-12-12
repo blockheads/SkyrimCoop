@@ -114,6 +114,9 @@ std::optional<MotionState> RestoreMotion(const ActorRole& aActor, const MotionSt
     // Loading ends a fall, drag or ride. A body stays where the save placed it.
     sample.action = {};
     sample.tick = 0;
+    // The leader's marker has no ragdoll flag. A dead passenger still needs body placement.
+    if (aActor.player && !aActor.alive)
+        sample.place.lying = true;
     return MotionState{sample, aActor.alive ? aActor.owner : aHost, !aActor.alive || aSaved.resting};
 }
 
@@ -226,7 +229,8 @@ bool PlaceFall(const MotionState& aState, PlayerId aHere, bool aPending)
 
 bool PlaceOnReceipt(const MotionState* apPrevious, const MotionState& aNew, PlayerId aHere)
 {
-    return aNew.writer != aHere || (apPrevious && apPrevious->writer != aNew.writer);
+    return aNew.writer != aHere || (apPrevious && apPrevious->writer != aNew.writer) ||
+           (aNew.resting && !aNew.latest.tick && aNew.latest.place.lying);
 }
 
 bool ArrivesAt(const Location& aFrom, const Location& aTo)

@@ -218,8 +218,19 @@ bool ActorCopies::PlaceFallen(const FallenActor& aActor, const Location& aPlace)
     const auto* source = std::get_if<ActorSource>(&aActor);
     const auto ref = source ? Reference(*source) : Resolve(std::get<ActorKey>(aActor));
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell || !actor->GetNiNode() || CellKey(*actor->parentCell) != aPlace.cell ||
-        !actor->IsDead() || !actor->LiesInRagdoll() || actor->IsInKillMove())
+    if (!actor || !actor->parentCell || !actor->IsDead() || actor->IsInKillMove())
+        return false;
+    if (CellKey(*actor->parentCell) != aPlace.cell)
+    {
+        // Only remote player copies follow the trip here. The local player travels through 40438.
+        // As for a living copy, moving the reference can be required to load its model.
+        const auto* entry = source ? nullptr : Find(std::get<ActorKey>(aActor));
+        if (entry && entry->kind == CopyKind::Player)
+            if (auto* cell = CopyDestination(aPlace.cell); cell && cell->IsFullyLoaded())
+                actor->MoveTo(cell, Point(aPlace));
+        return false; // Resolve the new cell, model and ragdoll on a later frame.
+    }
+    if (!actor->GetNiNode() || !actor->LiesInRagdoll())
         return false;
     const auto& at = actor->position;
     const glm::vec3 shift{aPlace.x - at.x, aPlace.y - at.y, aPlace.z - at.z};
