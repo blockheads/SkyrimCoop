@@ -83,7 +83,18 @@ TEST_CASE_METHOD(AdmissionGames, "A real ENet selection installs the transferred
     const auto old = guest.Callbacks();
     old->replaced = true;
     reader.FinishLoad();
-    guest.Playing()->Loaded({reader.key, LoadResult::Loaded});
+    const auto file = GENERATE("SkyrimCoopa13f.ess", "AnotherSave.ess");
+    const auto proof = reader.NativeLoad("SkyrimCoopa13f", file);
+    guest.Playing()->Loaded({reader.key, CheckTransfer(proof, true, false)});
+    if (std::string_view(file) == "AnotherSave.ess")
+    {
+        for (int frame = 0; frame < 20 && !guest.Closed(); ++frame)
+            Step();
+        CHECK(guest.Closed());
+        CHECK_FALSE(guest.InParty());
+        CHECK(guest.Problem() == "Skyrim could not load the party's world.");
+        return;
+    }
     for (int frame = 0; frame < 500 && !guest.InParty(); ++frame)
         Step();
     INFO(guest.Problem());

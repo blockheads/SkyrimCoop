@@ -7,7 +7,7 @@ TEST_CASE("A native load needs the expected record, actual transition and usable
 {
     LoadProof proof;
     CHECK(CheckTransfer(proof, true, false) == LoadResult::Pending);
-    proof.started = true;
+    proof.nameMatches = true;
     proof.finished = true;
     CHECK(CheckTransfer(proof, true, false) == LoadResult::Refused);
     proof.prepared = true;
@@ -25,4 +25,25 @@ TEST_CASE("A native load needs the expected record, actual transition and usable
     proof.finished.reset();
     CHECK(CheckTransfer(proof, true, false) == LoadResult::Reverting);
     CHECK(CheckTransfer(proof, true, true) == LoadResult::Failed);
+}
+
+TEST_CASE("Only the requested save stem and Skyrim's ESS filename complete a prepared load", "[load]")
+{
+    LoadProof proof;
+    proof.world = proof.prepared = true;
+    proof.recordsMatch = true;
+    const std::string_view name = "SkyrimCoop1234";
+    for (const auto* other : {"", "Other.ess", "SkyrimCoop1234.ess.bak", "SkyrimCoop1234.ess.ess",
+                              "SkyrimCoop1234.skse", "../SkyrimCoop1234.ess"})
+    {
+        proof.finished.reset();
+        proof.nameMatches = MatchesTransfer(other, name);
+        CHECK(CheckTransfer(proof, true, false) == LoadResult::Reverting);
+        proof.finished = true;
+        CHECK(CheckTransfer(proof, true, false) == LoadResult::Failed);
+    }
+    proof.nameMatches = MatchesTransfer("SkyrimCoop1234.ess", name);
+    CHECK(CheckTransfer(proof, true, false) == LoadResult::Loaded);
+    proof.nameMatches = MatchesTransfer(name, name);
+    CHECK(CheckTransfer(proof, true, false) == LoadResult::Loaded);
 }

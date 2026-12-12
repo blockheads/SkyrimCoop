@@ -143,8 +143,8 @@ void Storage::Pump(Game* apGame)
         {
         case LoadEvent::Started:
             spdlog::info("Party load entered file '{}' for '{}'", event.text, m_files.BaseName());
-            proof.started = event.text == m_files.BaseName();
-            if (!proof.started)
+            proof.nameMatches = MatchesTransfer(event.text, m_files.BaseName());
+            if (!proof.nameMatches)
                 spdlog::warn("Unexpected native load during world transfer");
             break;
         case LoadEvent::Preparing:
@@ -174,7 +174,7 @@ void Storage::Pump(Game* apGame)
             return;
         transfer.last = result;
         spdlog::info("Party load {} after {} ms, name {} prepare {} return {} world {} records {}",
-                     static_cast<unsigned>(result), Now() - transfer.started, proof.started, proof.prepared,
+                     static_cast<unsigned>(result), Now() - transfer.started, proof.nameMatches, proof.prepared,
                      proof.finished.value_or(false), proof.world, proof.recordsMatch.value_or(false));
         if (!transfer.detached)
             apGame->Loaded({transfer.key, result});
