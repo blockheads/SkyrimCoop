@@ -228,7 +228,7 @@ TEST_CASE_METHOD(Rooms, "A different lobby protocol fails before dialing and fre
     CHECK(guest.GetStatus().reason.find("protocol") != std::string::npos);
     CHECK_FALSE(ana.IsLobbyMember(lobby, guestId));
     CHECK(ana.Poll().Incoming.empty());
-    REQUIRE(ana.SetLobbyData(lobby, "skyrimcoop_protocol", std::string(kLobbyProtocol)));
+    REQUIRE(ana.SetLobbyData(lobby, "skyrimcoop_protocol", LobbyProtocol()));
     Open();
 }
 

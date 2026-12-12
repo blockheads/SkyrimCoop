@@ -7,7 +7,10 @@
 namespace Coop
 {
 // Compare the actual wire version before opening a route.
-inline const std::string kLobbyProtocol = std::to_string(kProtocol);
+inline std::string LobbyProtocol()
+{
+    return std::to_string(kProtocol);
+}
 
 [[nodiscard]] bool LobbyTimedOut(uint64_t aStartedMs, uint64_t aNowMs) noexcept;
 [[nodiscard]] bool ValidLobbyOwner(uint64_t aLocal, uint64_t aOwner, bool aHosting) noexcept;

@@ -63,6 +63,8 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
     if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
         !CanApplyTalents(aSheet))
         return;
+    // The native base is opaque to the host and can only return to this Steam account.
+    // The owning game validates its contents before it touches Skyrim.
     progress->sheet = aSheet;
 }
 

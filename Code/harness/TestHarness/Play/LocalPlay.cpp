@@ -35,11 +35,13 @@ std::unique_ptr<NetworkGame> Open(bool aTransfer, bool aHost)
         s_problem = record.problem;
         return {};
     }
-    const uint64_t account = aHost ? 909 : 707;
+    constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
+    const auto account = aHost ? kHostAccount : kGuestAccount;
+    const auto remote = aHost ? kGuestAccount : kHostAccount;
     s_traveler = Character{
         CharacterId{account},   {SubjectId{account}, LifeId{1}}, Native::ReadBag(), StoryId{account}, 0, true, account,
         std::move(record.sheet)};
-    return std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), aHost ? 707u : 909u);
+    return std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), remote);
 }
 
 bool Select(NetworkGame& aSession)

@@ -17,14 +17,17 @@
 #include <TestHarness/Play/Profiling.h>
 #include <TestHarness/Play/Session.h>
 #include <TestHarness/TestHarness.h>
+#include <Wire/Archive.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <chrono>
 #include <core/Profile.h>
+#include <format>
 #include <fstream>
 #include <hotreload/Exports.h>
 #include <inventory/InventoryTypes.h>
 #include <join/Installation.h>
+#include <join/SaveTransfer.h>
 #include <nlohmann/json.hpp>
 
 namespace TestHarness
@@ -34,6 +37,14 @@ namespace
 using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 namespace Play = Coop::LocalPlay;
+std::string Fingerprint(std::string_view aBytes)
+{
+    std::string hex;
+    for (const unsigned char byte : SaveTransfer::Digest(aBytes))
+        hex += std::format("{:02x}", byte);
+    return hex;
+}
+
 GaitWatch s_gait;
 uint64_t s_frames{};
 Clock::time_point s_firstFrame;
@@ -253,6 +264,10 @@ Json Command(const Json& aRequest)
                 {"worn", worn},
                 {"stacks", bag.size()},
                 {"base_bytes", sheet.base.size()},
+                {"base", Fingerprint(sheet.base)},
+                {"skills", Fingerprint(Wire::ToBytes(sheet.skills))},
+                {"perks", Fingerprint(Json(sheet.perks).dump())},
+                {"spells", Fingerprint(Json(sheet.spells).dump())},
                 {"globals", sheet.personal.globals.size()},
                 {"favorites", sheet.personal.favorites.size()},
                 {"effects", sheet.personal.effects.size()},

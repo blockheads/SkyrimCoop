@@ -869,10 +869,12 @@ class KeyboardCarry(unittest.TestCase):
 
 class NativeArrival(unittest.TestCase):
     def test_character_readback_needs_identity_equipment_and_statistics(self):
-        record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3)
+        record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3,
+                      base="a", perks="b", skills="c", spells="d")
         self.assertTrue(arrival.same_player(record, record | {"base_bytes": 192}))
         for field, value in (("name", "Halla"), ("level", 10), ("gold", 0), ("worn", 1),
-                             ("favorites", 0), ("base_bytes", 0), ("globals", 0)):
+                             ("favorites", 0), ("base_bytes", 0), ("globals", 0), ("base", "e"),
+                             ("perks", "f"), ("skills", "g"), ("spells", "h")):
             self.assertFalse(arrival.same_player(record, record | {field: value}))
         self.assertFalse(arrival.same_player({}, {}))
 

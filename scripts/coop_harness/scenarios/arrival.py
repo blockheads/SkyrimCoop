@@ -4,7 +4,7 @@ from ..utilities import log
 
 
 def same_player(before, after):
-    keys = ("name", "level", "gold", "worn", "favorites", "globals")
+    keys = ("name", "level", "gold", "worn", "favorites", "globals", "base", "skills", "perks", "spells")
     return (all(key in before and before[key] == after.get(key) for key in keys)
             and before.get("base_bytes", 0) > 0 and after.get("base_bytes", 0) > 0
             and before.get("globals") == 3)
@@ -22,14 +22,18 @@ def run(ctx):
     host, guest = read("host"), read("guest")
     level = 9 if host["level"] != 9 else 10
     count = 37 if guest["gold"] + 37 != host["gold"] else 38
+    ctx.console_on("guest", "player.setrace BretonRace")
+    ctx.console_on("guest", "player.addperk BABE4")
+    ctx.console_on("guest", "player.addspell 12FD0")
     ctx.console_on("guest", f"player.setlevel {level}")
     ctx.console_on("guest", f"player.additem f {count}")
 
     def distinct():
         now = read("guest")
-        return now if now["level"] == level and now["gold"] == guest["gold"] + count else None
+        changed = all(now[field] != host[field] for field in ("base", "perks", "spells"))
+        return now if changed and now["level"] == level and now["gold"] == guest["gold"] + count else None
 
-    selected = ctx.wait_for("the guest changes level and gold", distinct, 8)
+    selected = ctx.wait_for("the guest changes appearance, talents, level and gold", distinct, 8)
     log(f"Before transfer: host {host}, guest {selected}")
     port = ctx.start_session("transfer", _game=ctx.host)["port"]
     joined = ctx.start_session(f"transfer join {port}", _game=ctx.guest, timeout=195)

@@ -165,14 +165,14 @@ void SteamRoom::LobbyResult(uint64_t aNowMs)
         return Fail("Steam could not verify the lobby owner and membership.");
     if (host)
     {
-        if (!m_steam.SetLobbyData(result.Lobby, kProtocolKey, std::string(kLobbyProtocol)) || !m_steam.Listen())
+        if (!m_steam.SetLobbyData(result.Lobby, kProtocolKey, LobbyProtocol()) || !m_steam.Listen())
             return Fail("Steam could not publish the lobby protocol or listen for friends.");
         m_status.state = State::Hosting;
         return;
     }
 
-    if (m_steam.GetLobbyData(result.Lobby, kProtocolKey) != kLobbyProtocol)
-        return Fail("The lobby does not use SkyrimCoop protocol " + std::string(kLobbyProtocol) +
+    if (m_steam.GetLobbyData(result.Lobby, kProtocolKey) != LobbyProtocol())
+        return Fail("The lobby does not use SkyrimCoop protocol " + LobbyProtocol() +
                     ". Check that both games have the same mod version.");
     const auto handle = m_steam.Connect(m_status.owner);
     if (!handle)
