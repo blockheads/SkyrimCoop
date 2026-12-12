@@ -25,7 +25,7 @@ class ScreenPlayback;
 struct GameInput final : DialogueCallbacks, ScriptGate
 {
     std::atomic<std::shared_ptr<WorldInput>> objects;
-    bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer) override;
+    bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer, uint32_t aBase) override;
     bool HideMarker(MarkerStack aStack, uint32_t aForm) override;
     void MoveNpc(const NpcMove& aMove) override;
     void PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause) override;
