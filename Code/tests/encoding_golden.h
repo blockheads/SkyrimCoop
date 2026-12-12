@@ -104,8 +104,9 @@
     {"NotifyDialogueSkip", "3f9120a340"}, {"NotifyDialogueStart", "1d9120a340"}, {"NotifyDifficulty", "739120"},
     {"NotifyDismount", "2a9120a34001b360c58001d5a001e7c0011d0060080058028000002441"},
     {"NotifyEffectBurst", "8b01019120"}, {"NotifyEffectFlash", "299120a340b360"},
-    {"NotifyFight", "7601011147810202040202040400"}, {"NotifyGlobals", "22029120a34000005040c58001d5a0010000c840"},
-    {"NotifyGraphEnd", "7001019120"}, {"NotifyGraphOps", "430191200000803e00"}, {"NotifyGraphSync", "449120"},
+    {"NotifyFight", "7601011147810202040202040400"}, {"NotifyFollower", "900101010101"},
+    {"NotifyGlobals", "22029120a34000005040c58001d5a0010000c840"}, {"NotifyGraphEnd", "7001019120"},
+    {"NotifyGraphOps", "430191200000803e00"}, {"NotifyGraphSync", "449120"},
     {"NotifyGraphSyncPoint",
      "459120a340b36002733402555000006760000077700000898000005741010004769b81bbdfc105fee101008444040018"},
     {"NotifyHandCast", "870101912023050400"}, {"NotifyHarvest", "82912001a340010101"},
@@ -264,8 +265,8 @@
                           "ca410000d2410000da410000e2410000ea410000f2410000fa4100000142000005420000094200000d42"},
     {"RequestChatLine", "68027331"}, {"RequestDialogueVote", "6d0101010101019120a340b360c58001d5a001e7c001"},
     {"RequestDifficulty", "699120"}, {"RequestEffectBurst", "7801019120"},
-    {"RequestFight", "6c01011147810202040202040400"}, {"RequestGraphEnd", "6601019120"},
-    {"RequestHandCast", "740101912023050400"},
+    {"RequestFight", "6c01011147810202040202040400"}, {"RequestFollowerPress", "7b010101019120"},
+    {"RequestGraphEnd", "6601019120"}, {"RequestHandCast", "740101912023050400"},
     {"RequestHolder",
      "6a010101019120050cf81f10100000008840d5a001e7c001899ffeffffffffffff01027338010100001441aa400000008241dfddfbfffffff"
      "fffff01cdbdfbffffffffffff0100009a41020000a2419bddfaffffffffffff0189bdfaffffffffffff010000ba410904000000ca41c5bcf9"
