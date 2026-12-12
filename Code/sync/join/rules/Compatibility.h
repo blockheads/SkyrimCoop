@@ -1,21 +1,9 @@
 #pragma once
-#include <Values/GameVersions.h>
-#include <Values/Mods.h>
-#include <cstdint>
+#include <join/InstallTypes.h>
 #include <optional>
-#include <string>
-#include <string_view>
-#include <vector>
 
 namespace Coop
 {
-struct GameInstall
-{
-    std::string_view build;
-    GameVersions versions;
-    const Mods& plugins;
-};
-
 struct GameMismatch
 {
     enum class Kind : uint8_t

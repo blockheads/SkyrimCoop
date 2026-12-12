@@ -1,5 +1,7 @@
 // skse_entry.cpp — the DLL entry points SKSE loads the plugin through
 // Bridges SKSE's plugin interface to the client's InitPlugin/StartPlugin
+#include <BuildVersion.h>
+#include <adapters/Saves/Install.h>
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
@@ -174,6 +176,7 @@ extern "C" bool SKSEPlugin_Load(const SKSEInterface* apSkse)
     TestHarness::Configure(pluginDirectory, pTasks ? pTasks->AddUITask : nullptr);
 #endif
 
+    Coop::Native::SetInstallInfo(BuildCommit(), {apSkse->runtimeVersion, apSkse->skseVersion});
     const std::string exeVersion(SkyrimRuntime::Name);
 
     InitPlugin(gamePath, exeVersion);

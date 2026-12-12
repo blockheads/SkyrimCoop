@@ -88,8 +88,7 @@ struct File
         const bool ok = Identify(file, info) &&
                         WriteFile(file, aBytes.data(), static_cast<DWORD>(aBytes.size()), &count, nullptr) &&
                         count == aBytes.size() && FlushFileBuffers(file);
-        std::string check;
-        return CloseHandle(file) && ok && Read(check) && check == aBytes;
+        return CloseHandle(file) && ok;
     }
 
     bool Remove()
