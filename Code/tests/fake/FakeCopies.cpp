@@ -49,7 +49,7 @@ void FakeCopies::Remove(const ActorKey& key)
     if (live != spawned.end() && live->second == key.registration)
     {
         spawned.erase(live);
-        deleting = true;
+        m_pendingRenders = 2;
         deleted.insert(key.body.actor);
     }
 }

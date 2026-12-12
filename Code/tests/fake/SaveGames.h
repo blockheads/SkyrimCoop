@@ -51,6 +51,8 @@ struct SaveGames
             Deliver();
             host.BetweenFrames();
             guest.BetweenFrames();
+            homeActors.Render();
+            awayActors.Render();
             ++now;
         }
     }

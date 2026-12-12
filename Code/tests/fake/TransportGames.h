@@ -39,6 +39,7 @@ struct TransportPlayer
     {
         native.frame.now = aNow;
         play.BetweenFrames(aCreating);
+        copies.Render();
     }
 };
 

@@ -65,6 +65,7 @@ struct SteamVisit
         for (auto* player : {&host, &guest, &other})
         {
             player->visit.BetweenFrames();
+            player->copies.Render();
             player->events = player->visit.Update(now);
             if (player->events.opened)
                 CHECK(player->events.opened->account == kHost);
@@ -132,6 +133,7 @@ TEST_CASE_METHOD(SteamVisit, "Steam invites survive solo frames and a bad loaded
     const auto step = [&] {
         native.frame.now = ++now;
         play.BetweenFrames();
+        host.copies.Render();
     };
     host.steam.ChooseJoin(123);
     step();

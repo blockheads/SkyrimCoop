@@ -12,10 +12,15 @@ struct FakeCopies final : CopyPort
     std::optional<ActorReport> player;
     std::optional<std::vector<NpcObservation>> population;
     bool guest{};
-    bool deleting{}; // 56154 enqueues a post-render actor deletion on the VM.
+    // Model a VM job outliving the render in which it was submitted.
+    void Render()
+    {
+        if (m_pendingRenders)
+            --m_pendingRenders;
+    }
     [[nodiscard]] bool Deleting() const override
     {
-        return deleting;
+        return m_pendingRenders != 0;
     }
     std::vector<PoolWrite> valueWrites;
     std::set<uint32_t> localModels;
@@ -85,6 +90,7 @@ struct FakeCopies final : CopyPort
   private:
     std::map<SubjectId, Hands> m_hands;
     DeferredRelease<ActorKey> m_pending;
+    unsigned m_pendingRenders{};
     void Remove(const ActorKey& aKey);
     NativeActor* Resolve(const PlaybackActor& aActor, BuildStep aCall);
 };
