@@ -5,6 +5,7 @@
 #include <fake/FakeHolders.h>
 #include <fake/FakeWorld.h>
 #include <fake/TravelGames.h>
+#include <functional>
 
 namespace Coop::Tests
 {
@@ -71,14 +72,21 @@ struct FakeJustice final : CrimePort
     {
         caught.push_back(aOpening);
     }
-    void LoseProgress(int32_t aBounty) override
+    bool skillsReady{true};
+    std::function<void()> onLoss;
+    bool LoseProgress(int32_t aBounty) override
     {
+        if (!skillsReady)
+            return false;
         costs.push_back(aBounty);
+        if (onLoss)
+            onLoss();
+        return true;
     }
-    void Serve(int32_t aBounty)
+    void Serve(int32_t aBounty, uint32_t aLosses = 1)
     {
-        LoseProgress(aBounty);
-        input->Served({aBounty});
+        REQUIRE(LoseProgress(aBounty));
+        input->Served({aBounty, aLosses});
     }
     void Report(uint32_t aPrice)
     {

@@ -1,4 +1,5 @@
 #include <crime/rules/Alarms.h>
+#include <limits>
 
 namespace Coop
 {
@@ -36,6 +37,31 @@ bool IllegalTake(bool aCreated, bool aSameCell, bool aOwnerLoaded)
 {
     // Permission was decided on the taking character. A created item can name its owner in another loaded cell.
     return aCreated ? aOwnerLoaded : aSameCell;
+}
+
+SkillUpdates SentenceLoss(const CharacterSheet& aSheet, uint32_t aLosses)
+{
+    // 1.7.104, 0x14078F360. A tie keeps the earlier skill. The guest's next sheet
+    // replaces this projection if it practiced after the last checkpoint.
+    SkillUpdates changes;
+    while (changes.size() < aLosses)
+    {
+        float least = std::numeric_limits<float>::max();
+        std::optional<uint8_t> selected;
+        for (uint8_t i = 0; i < aSheet.skills.size(); ++i)
+        {
+            const auto xp = aSheet.skills[i].experience;
+            if (xp > 0 && xp < least && !changes.contains(i))
+            {
+                selected = i;
+                least = xp;
+            }
+        }
+        if (!selected)
+            break;
+        changes.emplace(*selected, 0.f);
+    }
+    return changes;
 }
 
 bool Evidence(const StackKey& aItem, ItemId aOwner)

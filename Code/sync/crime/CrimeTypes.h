@@ -13,6 +13,14 @@ struct Confiscation
     HolderTarget destination;
 };
 
+// The engine applies the bounty locally. The host also knows how many positive skills
+// it would clear, even when its own character has fewer remaining.
+struct JailSentence
+{
+    int32_t bounty{};
+    uint32_t losses{};
+};
+
 struct FinePaid
 {
     uint32_t gold{};

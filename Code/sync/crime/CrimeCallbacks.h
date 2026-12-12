@@ -13,7 +13,7 @@ struct CrimeCallbacks
     virtual void Report(BountyLine aLine) = 0;
     virtual void Confiscate(Confiscation aOrder) = 0;
     virtual void Paid(FinePaid aFine) = 0;
-    virtual void Served(ServedTime aSentence) = 0;
+    virtual void Served(JailSentence aSentence) = 0;
     // The two opaque tokens are compared only, and only inside one world's callbacks.
     // Each worker assignment supersedes that process's pending record.
     void Assign(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness, bool aNpc, int32_t aLevel);

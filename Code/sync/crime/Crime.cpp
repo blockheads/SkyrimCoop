@@ -62,7 +62,7 @@ void Crime::OnNotice(GameLoop, const NotifyMessage& aNotice)
         m_lines.push_back(*line);
     else if (const auto* caught = MessageAs<NotifyLockCaught>(aNotice))
         m_caught = caught->opening;
-    else if (const auto* served = MessageAs<NotifyServedTime>(aNotice))
+    else if (const auto* served = MessageAs<NotifyServedTime>(aNotice); served && served->bounty > 0)
         m_sentences.push_back(*served);
 }
 
@@ -75,8 +75,8 @@ void Crime::BetweenFrames(GameLoop, const CopyView& aView, HostCrime* apHost, ui
         m_port->Caught(std::exchange(m_caught, 0));
     for (const auto line : std::exchange(m_lines, {}))
         m_port->Show(line);
-    for (const auto sentence : std::exchange(m_sentences, {}))
-        m_port->LoseProgress(sentence.bounty);
+    while (!m_sentences.empty() && m_port->LoseProgress(m_sentences.front().bounty))
+        m_sentences.pop_front();
     bool changed = false;
     if (m_input->dirty.exchange(false))
     {

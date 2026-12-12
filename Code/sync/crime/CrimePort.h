@@ -15,7 +15,8 @@ struct CrimePort
     virtual void Apply(const PartyCrime& aPrevious, const PartyCrime& aCurrent) = 0;
     virtual void Show(BountyLine aLine) = 0;
     virtual void Caught(uint32_t aOpening) = 0;
-    virtual void LoseProgress(int32_t aBounty) = 0;
+    // False while the skills block is unavailable. Retry only before the native call.
+    [[nodiscard]] virtual bool LoseProgress(int32_t aBounty) = 0;
     virtual void FailedDeposit(const HolderTarget& aTarget, const Quantity& aDue) = 0;
     virtual void Steal(const Theft& aDeed) = 0;
     virtual void Pickpocket(ActorLife aPlayer, ActorLife aVictim) = 0;

@@ -31,12 +31,14 @@ void HostCrime::Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder
         m_port->Steal(*theft);
 }
 
-void HostCrime::Update(GameLoop, CrimeInput& aInput)
+std::vector<JailSentence> HostCrime::Update(GameLoop, CrimeInput& aInput)
 {
     for (const auto line : aInput.lines.Drain())
         m_out.Broadcast(MessageFrom<NotifyBountyLine>(line), m_host);
-    for (const auto sentence : aInput.sentences.Drain())
-        m_out.Broadcast(MessageFrom<NotifyServedTime>(sentence), m_host);
+    auto sentences = aInput.sentences.Drain();
+    for (const auto sentence : sentences)
+        m_out.Broadcast(MessageFrom<NotifyServedTime>({sentence.bounty}), m_host);
+    return sentences;
 }
 
 void HostCrime::Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, CharacterId aCharacter, ActorLife aBody,

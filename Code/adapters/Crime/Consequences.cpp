@@ -1,11 +1,14 @@
 #include <Crime.h>
 #include <Forms/TESFaction.h>
+#include <PlayerCharacter.h>
 #include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <TES.h>
 #include <VersionDb.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Crime/Justice.h>
+#include <adapters/Saves/Progress.h>
+#include <cstddef>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -181,14 +184,33 @@ bool Justice::Sentence(int32_t aBounty) const
     if (!world->host || !m_canAct())
         return false;
     if (aBounty > 0)
-        world->input->Served({aBounty});
+    {
+        // 0x14078E5A0 reads only the bounty setting and the supplied XP floats.
+        // Count losses even if the host has no XP left (docs/re/systems/rewrite-crime.md).
+        Skills probe{};
+        static_assert(offsetof(Skills, skills) + offsetof(Skills::SkillData, xp) == 0xc);
+        for (auto& skill : probe.skills)
+            skill.xp = 1;
+        auto* skills = &probe;
+        m_serve(&skills, aBounty);
+        uint32_t lost{};
+        for (const auto& skill : probe.skills)
+            if (skill.xp == 0)
+                ++lost;
+        world->input->Served({aBounty, lost});
+        SignalProgress();
+    }
     return true;
 }
 
-void Justice::LoseProgress(int32_t aBounty)
+bool Justice::LoseProgress(int32_t aBounty)
 {
     auto* player = PlayerCharacter::Get();
-    if (player && player->pSkills && *player->pSkills && m_canAct() && aBounty > 0)
-        m_serve(player->pSkills, aBounty);
+    if (!m_canAct() || !player || player->IsStillLoading() || player->IsDeleted() || !player->pSkills ||
+        !*player->pSkills)
+        return false;
+    m_serve(player->pSkills, aBounty);
+    SignalProgress();
+    return true;
 }
 } // namespace Coop::Native

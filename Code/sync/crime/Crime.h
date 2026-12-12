@@ -37,7 +37,7 @@ struct CrimeInput final : CrimeCallbacks
     {
         fines.Post(std::move(aFine));
     }
-    void Served(ServedTime aSentence) override
+    void Served(JailSentence aSentence) override
     {
         sentences.Post(aSentence);
     }
@@ -52,7 +52,7 @@ struct CrimeInput final : CrimeCallbacks
     Posted<BountyLine> lines;
     Posted<Confiscation> confiscations;
     Posted<FinePaid> fines;
-    Posted<ServedTime> sentences;
+    Posted<JailSentence> sentences;
 };
 
 class HostCrime
@@ -66,7 +66,7 @@ class HostCrime
     void TakenBy(GameLoop, const Taken& aTaken, ActorLife aPlayer);
     void Removed(GameLoop, ActorLife aPlayer, const HolderTarget& aHolder, HolderAction aAction, ItemId aOwner,
                  const Amount& aMoved);
-    void Update(GameLoop, CrimeInput& aInput);
+    [[nodiscard]] std::vector<JailSentence> Update(GameLoop, CrimeInput& aInput);
     void Alarm(GameLoop);
     void Collect(GameLoop, const Confiscation& aOrder, PlayerId aPlayer, CharacterId aCharacter, ActorLife aBody,
                  const Bag& aBag);
@@ -124,7 +124,7 @@ class Crime
     void Shutdown(GameLoop);
     [[nodiscard]] bool Settled() const
     {
-        return !m_input->BagChangesPending();
+        return !m_input->BagChangesPending() && m_input->sentences.Empty();
     }
     [[nodiscard]] CrimeInput& Input(GameLoop)
     {
@@ -138,7 +138,7 @@ class Crime
     std::shared_ptr<CrimeInput> m_input{std::make_shared<CrimeInput>()};
     std::optional<PartyCrime> m_state;
     std::vector<BountyLine> m_lines;
-    std::vector<ServedTime> m_sentences;
+    std::deque<ServedTime> m_sentences;
     uint32_t m_caught{};
 };
 } // namespace Coop

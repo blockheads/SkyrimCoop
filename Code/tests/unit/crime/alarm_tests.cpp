@@ -62,3 +62,16 @@ TEST_CASE("A warning selects one owner and evidence protects a quest's exact lis
     item.alias = SubjectId{0x100000001};
     CHECK_FALSE(Evidence(item, ItemId{51}));
 }
+
+TEST_CASE("Serving clears the lowest positive skill XP first in skill order", "[CrimeRules][req:features/crime:R2]")
+{
+    CharacterSheet sheet;
+    sheet.skills[15].experience = 8;
+    sheet.skills[7].experience = 8;
+    sheet.skills[2].experience = 60;
+    sheet.skills[5].experience = 1;
+    CHECK(SentenceLoss(sheet, 0).empty());
+    CHECK(SentenceLoss(sheet, 2) == SkillUpdates{{5, 0}, {7, 0}});
+    CHECK(SentenceLoss(sheet, 3) == SkillUpdates{{5, 0}, {7, 0}, {15, 0}});
+    CHECK(SentenceLoss(sheet, UINT32_MAX) == SkillUpdates{{2, 0}, {5, 0}, {7, 0}, {15, 0}});
+}
