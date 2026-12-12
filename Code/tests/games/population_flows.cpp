@@ -569,3 +569,47 @@ TEST_CASE_METHOD(Inn, "A rerolled placed predator takes the host's wolf on a dis
     CHECK(actor.key.registration == before.registration);
     CHECK(actor.looks.name == "Wolf");
 }
+
+TEST_CASE_METHOD(Inn, "A reference in a generated exterior cell waits for the guest grid and lands at the host spot",
+                 "[copies][guest-own-npc][req:features/actors:E6][req:general/arriving-later:R1]")
+{
+    constexpr auto cell = GeneratedCell(0x3c, 1, -2);
+    constexpr Location summit{cell, 4196, -8190, 100};
+    awayActors.unavailable.insert(kOrgnar);
+    home.locations[22] = summit;
+    Scan();
+    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+    REQUIRE(guest.Movement().Current(kInnkeeper));
+    CHECK(guest.Movement().Current(kInnkeeper)->latest.place == summit);
+    awayActors.unavailable.clear();
+    Scan();
+    CHECK(away.positions.at(kInnkeeper) == summit);
+    CHECK(awayActors.visible.at(kInnkeeper).form == kOrgnar);
+    CHECK_FALSE(guest.Actors().Allow(awayActors.visible.at(kInnkeeper), true, Activity::Ai));
+}
+
+TEST_CASE_METHOD(Inn, "A player catching up from a detached cell lands before the new model is visible",
+                 "[copies][copy-step][req:features/actors:E6][req:general/arriving-later:R6]")
+{
+    awayActors.player = Dressed(second);
+    away.player = Location{hall, 90, 100, 0};
+    Scan();
+    auto& copy = homeActors.actors.at(second.actor);
+    const auto original = copy.key;
+    REQUIRE(home.positions.at(second.actor).cell == hall);
+    copy.key.model = 0;
+    homeActors.visible.erase(second.actor);
+    host.Actors().Changed(original, copy.key);
+    away.player = Location{GeneratedCell(0x3c, 3, 0), 16084, 100, 0};
+    Scan();
+    CHECK(home.positions.at(second.actor) == *away.player);
+    CHECK_FALSE(homeActors.visible.contains(second.actor));
+    const auto unloaded = copy.key;
+    homeActors.Rebuild(second.actor);
+    copy.key.model = original.model + 1;
+    host.Actors().Changed(unloaded, copy.key);
+    Scan();
+    CHECK(homeActors.visible.at(second.actor) == copy.key);
+    CHECK(copy.key.registration == original.registration);
+    CHECK(home.positions.at(second.actor) == *away.player);
+}

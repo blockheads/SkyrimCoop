@@ -98,3 +98,14 @@ TEST_CASE("A pose from the previous registration cannot release a newly placed m
     seen.sneaking = false;
     CHECK_FALSE(DressedForDisplay(BuildStep::State, seen, target));
 }
+
+TEST_CASE("An engine-created exterior cell is addressed by worldspace and signed grid", "[copies][movement]")
+{
+    const auto key = GeneratedCell(60, -5, 20);
+    CHECK(key > SubjectId{UINT32_MAX});
+    CHECK(key != GeneratedCell(61, -5, 20));
+    CHECK(key != GeneratedCell(60, -5, -20));
+    CHECK(key != GeneratedCell(60, 5, 20));
+    CHECK(GeneratedCell(0xff001234, 5, 20) == SubjectId{});
+    CHECK(GeneratedCell(60, 65535, 0) == SubjectId{});
+}

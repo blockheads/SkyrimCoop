@@ -21,12 +21,36 @@ namespace Coop::Native
 {
 namespace
 {
+SubjectId CellKey(const TESObjectCELL& aCell)
+{
+    if (!aCell.IsTemporary())
+        return SubjectId{aCell.formID};
+    int32_t x{}, y{};
+    return aCell.worldspace && aCell.GetGrid(x, y) ? GeneratedCell(aCell.worldspace->formID, x, y) : SubjectId{};
+}
+
+TESObjectCELL* CopyDestination(SubjectId aTarget)
+{
+    if (aTarget < SubjectId{0xff000000})
+    {
+        auto* cell = TESForm::GetById(static_cast<uint32_t>(aTarget));
+        return cell && !cell->IsDeleted() && cell->formType == FormType::Cell ? static_cast<TESObjectCELL*>(cell)
+                                                                              : nullptr;
+    }
+    // Never load a cell from a peer's number. Let the local grid reach the destination.
+    if (const auto* tes = TES::Get(); tes && aTarget > SubjectId{UINT32_MAX})
+        for (auto* cell : tes->AttachedCells())
+            if (cell->IsFullyLoaded() && !cell->IsDeleted() && CellKey(*cell) == aTarget)
+                return cell;
+    return nullptr;
+}
+
 Location Position(const Actor& aActor)
 {
     const auto* process = aActor.currentProcess;
     const auto* controller = process && process->middleProcess ? process->middleProcess->charController : nullptr;
     const auto& p = aActor.position;
-    return {SubjectId{aActor.parentCell->formID},
+    return {CellKey(*aActor.parentCell),
             p.x,
             p.y,
             p.z,
@@ -66,8 +90,7 @@ TESObjectCELL* AttachedDestination(const TESObjectCELL& aHere, const Location& a
         return nullptr;
     for (auto* cell : world->AttachedCells())
     {
-        if ((!aSpace && SubjectId{cell->formID} != aTarget.cell) || cell->IsTemporary() || cell->IsDeleted() ||
-            !cell->IsFullyLoaded())
+        if ((!aSpace && CellKey(*cell) != aTarget.cell) || cell->IsDeleted() || !cell->IsFullyLoaded())
             continue;
         if (aSpace && (!cell->worldspace || cell->worldspace->formID != aSpace || cell->IsInterior()))
             continue;
@@ -216,10 +239,10 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     }
     const auto ref = entry->Resolve();
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell || static_cast<uint64_t>(aPlace.cell) > UINT32_MAX)
+    if (!actor || !actor->parentCell)
         return;
-    auto* cell = TESForm::GetById(static_cast<uint32_t>(aPlace.cell));
-    if (!cell || cell->formType != FormType::Cell)
+    auto* cell = CellKey(*actor->parentCell) == aPlace.cell ? actor->parentCell : CopyDestination(aPlace.cell);
+    if (!cell)
         return;
     // A persistent copy can land on another player again on every trip.
     if (SharesSpot(*entry) && (!entry->placed || aArrival))
@@ -230,7 +253,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     if (actor->parentCell != cell)
     {
         // MoveTo can delete the actor. The next frame resolves its handle again.
-        actor->MoveTo(static_cast<TESObjectCELL*>(cell), Point(aPlace));
+        actor->MoveTo(cell, Point(aPlace));
         return;
     }
     Turn(*actor, aPlace);
@@ -292,7 +315,7 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
             return true;
         const auto& goal = *body.goal;
         // A native door or reattachment can move an actor between publication and the job.
-        if (!apActor->parentCell || SubjectId{apActor->parentCell->formID} != goal.cell)
+        if (!apActor->parentCell || CellKey(*apActor->parentCell) != goal.cell)
             return true;
         const auto* process = apActor->currentProcess;
         if (!process || !process->middleProcess || !process->middleProcess->charController ||
