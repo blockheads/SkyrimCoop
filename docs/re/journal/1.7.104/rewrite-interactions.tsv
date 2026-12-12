@@ -57,3 +57,26 @@ time	op	id	rva	item
 2026-12-12T18:37:45Z	read	37616	0x693a00	{"name":"Actor::ApplyCriticalStage"}
 2026-12-12T18:39:21Z	read	41003	0x76a7a0	{"name":"sub_14076A7A0"}
 2026-12-12T18:40:16Z	read	40548	0x751580	{"at":"0x140751663","size":11,"what":"perk choice direct call and branch"}
+2026-12-12T18:47:20Z	read	34547	0x5d30d0	{"name":"magichit"}
+2026-12-12T18:47:20Z	read	34750	0x5da730	{"name":"sub_1405DA730"}
+2026-12-12T18:47:20Z	read	34259	0x5c4bb0	{"name":"CommandEffect::Func10_34259"}
+2026-12-12T18:47:20Z	read	34260	0x5c4c90	{"name":"CommandEffect::Func20_34260"}
+2026-12-12T18:47:20Z	read	34255	0x5c4900	{"name":"CommandEffect::GetVisualsTarget"}
+2026-12-12T18:47:30Z	read	34525	0x5d1c10	{"name":"coop_RealCheckAddEffectTargetData"}
+2026-12-12T18:47:34Z	read	34525	0x5d1c10	{"at":"0x1405d1d4a","size":7,"what":"RIP relative ShouldApply table lookup"}
+2026-12-12T18:47:34Z	read		0x2076118	{"at":"0x142076118","size":4,"what":"archetype 10 holder flags"}
+2026-12-12T18:47:34Z	read		0x2076238	{"at":"0x142076238","size":4,"what":"archetype 22 holder flags"}
+2026-12-12T18:47:34Z	read		0x2076268	{"at":"0x142076268","size":4,"what":"archetype 24 holder flags"}
+2026-12-12T18:47:39Z	read		0x32117c0	{"at":"0x1432117c0","size":8,"what":"ShouldApply entry 10"}
+2026-12-12T18:47:39Z	read		0x3211820	{"at":"0x143211820","size":8,"what":"ShouldApply entry 22"}
+2026-12-12T18:47:39Z	read		0x3211830	{"at":"0x143211830","size":8,"what":"ShouldApply entry 24"}
+2026-12-12T18:47:44Z	read		0x3211770	{"at":"0x143211770","size":8,"what":"ShouldApply xrefs"}
+2026-12-12T18:47:44Z	read		0x32117c0	{"at":"0x1432117c0","size":8,"what":"ShouldApply xrefs"}
+2026-12-12T18:47:44Z	read		0x3211820	{"at":"0x143211820","size":8,"what":"ShouldApply xrefs"}
+2026-12-12T18:47:44Z	read		0x3211830	{"at":"0x143211830","size":8,"what":"ShouldApply xrefs"}
+2026-12-12T18:47:56Z	read	34554	0x5d3e30	{"name":"sub_1405D3E30"}
+2026-12-12T18:47:56Z	read	38798	0x6d87a0	{"name":"sub_1406D87A0"}
+2026-12-12T18:47:56Z	read	34554	0x5d3e30	{"at":"0x1405d3e30","size":1,"what":"function xrefs"}
+2026-12-12T18:48:00Z	read		0x5d3e80	{"at":"0x1405d3e80","size":90,"what":"archetype function table setter after 34554"}
+2026-12-12T18:48:05Z	read		0x5d3e90	{"at":"0x1405d3e90","size":1,"what":"effect registration xrefs "}
+2026-12-12T18:48:21Z	read	38766	0x6d6c50	{"name":"Actor::ApplySpell"}

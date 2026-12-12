@@ -97,3 +97,33 @@ effect. The caster computes the amount locally for a non-hostile static Restorat
 One landing permits one report within five seconds, with at most 256 pending. Additional ticks per
 landing or a late report could undercount. Check Healing Hands and Heal Other at full and partial
 health against NPCs and players, including whether the native remote channel reaches 34100.
+
+## Command, Turn Undead and Reanimate (R1)
+
+**Read.** 34526 calls 34547 at `0x1405D1FB0`. 34547 keeps the original MagicTarget in R14
+(`0x1405D310D`) and passes it plus the caster to 34525 (`0x1405D3178` through `0x1405D31C1`).
+Only later does bit 9 in the archetype flags select the caster's MagicTarget as the effect holder
+(`0x1405D358D` through `0x1405D35B8`). The flags read at `0x142076118`, `0x142076238` and
+`0x142076268` are respectively 0 for Command Summoned (10), 0x280 for Reanimate (22)
+and 2 for Turn Undead (24). This explains why guarding the holder would miss a raised body.
+
+* 34750 resolves the caster from +34 and the corpse from +90, checks life state 2 at
+  `0x1405DA7BA`, sets the reanimator at `0x1405DA802` and calls CommandEffect 34260 at
+  `0x1405DA97E`. See [the NPC measurement](reanimate.md) for the resulting state 4.
+  34260 calls 38798 at `0x1405C4CFB` for distinct resolved actors. 38798 can call
+  SetCommandingActor at `0x1406D8811`. These operations would conflict with player recovery.
+* Hit perk replay through 38766 can ask the victim for caster 3 at `0x1406D6CA4`, then cast
+  on that victim at `0x1406D6CDE`. The adapter remembers the selected incoming spell only for
+  this synchronous call, so its control entries are still judged as coming from the other player.
+* **Unknown in vanilla.** 34525 checks conditions and consults the archetype's ShouldApply
+  function at `0x1405D1D4A` through `0x1405D1D5D`. The three slots at runtime table
+  `0x143211770` were uninitialized in the image. These reads do not establish that a particular
+  vanilla spell will accept a given player, including a vampire. Conditions in mods can differ.
+
+**Rewrite behavior.** In play, a player cannot be the target of Command Summoned or Reanimate
+regardless of source. This matches AcceptEffects, which rejects any player with a commander or
+raised state, and AcceptLanding, which accepts a raise only on a dead host-owned NPC. A player's
+Turn Undead, fear, calm or frenzy cannot act on a fellow player. Ordinary NPC casts of those mind
+effects still use Skyrim's checks. Each effect is checked separately at add and on owner replay.
+Paralysis and damage in the same spell remain eligible. Solo play is unchanged. The guards cover
+the spell paths above. Direct script resurrection is outside [respawn](../../requirements/features/respawn.md).
