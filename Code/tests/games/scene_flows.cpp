@@ -500,3 +500,132 @@ TEST_CASE("A joiner inherits held controls and the current fade without replayin
     send();
     CHECK(late.view.enabled == UINT32_MAX);
 }
+
+TEST_CASE_METHOD(SceneGames, "The word wall shakes every screen on its timer but only the doer's on a direct call",
+                 "[screen][questions][req:party/the-partys:R10]")
+{
+    auto calls = host.ScriptInput();
+    const ScreenEffect shake{.op = ScreenOp::Shake, .strength = 0.5f, .duration = 2.f};
+    vm->Post(lever, shake);
+    Frames();
+    CHECK(home.played.empty());
+    REQUIRE(away.played == std::vector{shake});
+    calls->Registered(55, {UpdateEvent::RealTime, Registration::Once}, lever.cause);
+    const auto tick = calls->Event({55, "OnUpdate"}, {});
+    REQUIRE(tick);
+    REQUIRE(tick->line.player == ben);
+    REQUIRE(tick->timer);
+    vm->Post({*tick, 55}, shake);
+    Frames();
+    CHECK(home.played == std::vector{shake});
+    CHECK(away.played == std::vector{shake, shake});
+    auto own = *tick;
+    own.personal = true;
+    vm->Post({own, 55}, shake);
+    Frames();
+    CHECK(home.played.size() == 1);
+    CHECK(away.played.size() == 3);
+}
+
+TEST_CASE_METHOD(SceneGames, "The host's story holds both screens until it ends even if the guest leaves",
+                 "[screen][cutscene][req:party/the-partys:R10][req:general/once:R1]")
+{
+    guest.ScreenInput()->Post(quest, take);
+    Frames();
+    REQUIRE(home.played.empty());
+    REQUIRE(away.played.empty());
+    const auto stage = ScriptInvocation{host.ScriptInput()->View(), lever.cause}.Plan({{"Quest", "SetStage"}});
+    vm->Post({stage.cause, 55}, take);
+    Frames();
+    CHECK(home.view.enabled == (UINT32_MAX & ~(walk | fight)));
+    CHECK(away.view.enabled == home.view.enabled);
+    REQUIRE(guest.ReleaseWorld());
+    CHECK(away.view.enabled == UINT32_MAX);
+    host.Leave(ben);
+    host.Update();
+    host.BetweenFrames();
+    CHECK_FALSE(home.view.enabled & walk);
+    vm->Post({stage.cause, 55}, give);
+    for (int i = 0; i < 4; ++i)
+    {
+        host.Update();
+        host.BetweenFrames();
+    }
+    CHECK(home.view.enabled == UINT32_MAX);
+    CHECK(home.played == std::vector{take, give});
+}
+
+TEST_CASE_METHOD(SceneGames, "A lone combat restriction stays local when a cutscene takes movement",
+                 "[cutscene][screen][req:party/the-partys:R10]")
+{
+    vm->Post(quest, {.op = ScreenOp::Controls, .flags = fight});
+    vm->Post(quest, {.op = ScreenOp::Controls, .flags = walk});
+    Frames();
+    CHECK(home.view.enabled == (UINT32_MAX & ~(walk | fight)));
+    CHECK(away.view.enabled == (UINT32_MAX & ~walk));
+    vm->Post(quest, give);
+    Frames();
+    CHECK(home.view.enabled == UINT32_MAX);
+    CHECK(away.view.enabled == UINT32_MAX);
+    auto forced = quest;
+    forced.cause.story = true;
+    vm->Post(forced, {.op = ScreenOp::Controls, .flags = fight});
+    Frames();
+    CHECK_FALSE(away.view.enabled & fight);
+}
+
+TEST_CASE_METHOD(SceneGames, "A shake and FadeToBlack image arrive and clear with or without a control hold",
+                 "[cutscene][screen][req:party/the-partys:R10]")
+{
+    const bool held = GENERATE(false, true);
+    const ScreenEffect dark{.op = ScreenOp::Image, .form = 0xf756d, .strength = 1.f};
+    const ScreenEffect shake{.op = ScreenOp::Shake, .strength = 0.5f, .duration = 2.f};
+    if (held)
+        vm->Post(quest, take);
+    vm->Post(quest, dark);
+    vm->Post(quest, shake);
+    Frames();
+    REQUIRE(away.played == home.played);
+    REQUIRE(away.played.size() == (held ? 3 : 2));
+    CHECK(away.played[held ? 1 : 0] == dark);
+    CHECK(away.played.back() == shake);
+    CHECK(away.view.enabled == (held ? UINT32_MAX & ~(walk | fight) : UINT32_MAX));
+    auto stop = dark;
+    stop.release = true;
+    vm->Post(quest, stop);
+    Frames();
+    CHECK(away.played.back() == stop);
+    CHECK(home.played.back() == stop);
+    if (held)
+        vm->Post(quest, give);
+    Frames();
+    CHECK(home.view.enabled == UINT32_MAX);
+    CHECK(away.view.enabled == UINT32_MAX);
+}
+
+TEST_CASE_METHOD(SceneGames, "A shared scene and private scene release movement, fighting and menus in either order",
+                 "[cutscene][screen][req:party/the-partys:R10]")
+{
+    const bool localFirst = GENERATE(false, true);
+    const SceneSource own{{world, lever.cause.line, -1, true}, quest.owner};
+    ScreenEffect controls{.op = ScreenOp::Controls, .flags = walk | fight | Control::menus};
+    vm->Post(quest, controls);
+    guest.ScreenInput()->Post(own, controls);
+    Frames();
+    REQUIRE(home.view.enabled == 0xfffffabe);
+    REQUIRE(away.view.enabled == home.view.enabled);
+    controls.release = true;
+    const auto release = [&](bool local) {
+        if (local)
+            guest.ScreenInput()->Post(own, controls);
+        else
+            vm->Post(quest, controls);
+        Frames();
+    };
+    release(localFirst);
+    CHECK(away.view.enabled == 0xfffffabe);
+    CHECK(home.view.enabled == (localFirst ? 0xfffffabe : UINT32_MAX));
+    release(!localFirst);
+    CHECK(away.view.enabled == UINT32_MAX);
+    CHECK(home.view.enabled == UINT32_MAX);
+}

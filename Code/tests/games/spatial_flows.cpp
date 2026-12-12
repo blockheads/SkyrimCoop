@@ -21,8 +21,13 @@ struct Watchers
     FakeCopies homeActors, awayActors;
     FakeScripts home, away;
     FakeWorld homeWorld, awayWorld;
-    Game host{world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .objects = &homeWorld, .scripts = &home}};
-    Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &awayActors, .objects = &awayWorld, .scripts = &away}};
+    Game host{
+        world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .objects = &homeWorld, .scripts = &home}};
+    Game guest{world,
+               ben,
+               ana,
+               second,
+               {.inventory = awayBag, .copies = &awayActors, .objects = &awayWorld, .scripts = &away}};
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
     uint64_t now{1000};
 
@@ -333,4 +338,71 @@ TEST_CASE_METHOD(TravelGames, "A loading guest cannot hold sight open across a d
     REQUIRE_FALSE(ask().has_value());
     Frames(5);
     CHECK(ask() == true);
+}
+
+TEST_CASE_METHOD(Watchers, "A guard's timer measures the nearest player and sees either, a personal deed does neither",
+                 "[questions][req:party/who-the-player-is:R3]")
+{
+    constexpr uint32_t guardForm = 0x253;
+    const ScriptCause deed{world, {{}, {}, ana, first}};
+    vm->Registered(trigger, RegistrationFor("RegisterForSingleUpdate"), deed);
+    const auto tick = vm->Event({trigger, "OnUpdate"}, {});
+    REQUIRE(tick);
+    const auto view = vm->View();
+    for (const auto task : {NativeTask::Distance, NativeTask::Sight})
+    {
+        const auto own = ScriptQuestion::Ask(*view, deed, task, guardForm, 0x14);
+        CHECK(own.test == SpatialTest::None); // Original on the host's own body.
+        const auto all = ScriptQuestion::Ask(*view, *tick, task, guardForm, 0x14);
+        REQUIRE_FALSE(all.subject);
+        REQUIRE(all.test == (task == NativeTask::Distance ? SpatialTest::Distance : SpatialTest::Sight));
+        SpatialAnswer answer(all.test), local(all.test);
+        for (const auto& member : view->party)
+        {
+            const bool nearby = member.copy && member.copy == homeActors.actors.at(second.actor).key;
+            const auto value = task == NativeTask::Distance ? (nearby ? 10. : 1900.) : (nearby ? 1. : 0.);
+            if (SpatialQuestion::Includes(member, all.only))
+                answer.Include(value);
+            if (member.body == first)
+                local.Include(value);
+        }
+        CHECK(answer.value == (task == NativeTask::Distance ? 10. : 1.));
+        CHECK(local.value == (task == NativeTask::Distance ? 1900. : 0.));
+    }
+}
+
+TEST_CASE_METHOD(Watchers, "One direct camera wait resumes yes while a guest's wall timer also counts the host",
+                 "[questions][sight][req:party/who-the-player-is:R3]")
+{
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    const ScriptCause deed{world, {{}, {}, ben, second}};
+    const auto view = vm->View();
+    const auto direct = ScriptQuestion::Ask(*view, deed, NativeTask::Sight, copy, wall.target.placed);
+    const SightQuestion guestOnly{wall.target, direct.only};
+    REQUIRE(direct.only == second);
+    away.visible = true;
+    REQUIRE_FALSE(vm->sight.Read(*view, guestOnly, false).has_value());
+    REQUIRE(vm->sight.Wait(17, 52, guestOnly));
+    Frames(4, true);
+    CHECK(home.returns.empty());
+    Frames(5);
+    REQUIRE(home.returns == std::vector<std::pair<uint32_t, bool>>{{52, true}});
+    vm->Registered(trigger, RegistrationFor("RegisterForSingleUpdate"), deed);
+    const auto tick = vm->Event({trigger, "OnUpdate"}, {});
+    REQUIRE(tick);
+    away.visible = false;
+    Frames(10);
+    REQUIRE(vm->sight.Read(*view, guestOnly, true) == false);
+    const auto shared = ScriptQuestion::Ask(*view, *tick, NativeTask::Sight, copy, wall.target.placed);
+    REQUIRE(shared.only == ActorLife{});
+    CHECK(vm->sight.Read(*view, {wall.target, shared.only}, true) == true);
+    CHECK(ScriptQuestion::Ask(*view, deed, NativeTask::Distance, copy, wall.target.placed).test == SpatialTest::None);
+    const auto distance = ScriptQuestion::Ask(*view, *tick, NativeTask::Distance, copy, wall.target.placed);
+    REQUIRE(distance.test == SpatialTest::Distance);
+    SpatialAnswer nearest(distance.test);
+    for (const auto& member : view->party)
+        if (SpatialQuestion::Includes(member, distance.only))
+            nearest.Include(member.body == second ? 5000. : 300.);
+    CHECK(nearest.value == 300.);
+    CHECK(home.returns.size() == 1);
 }
