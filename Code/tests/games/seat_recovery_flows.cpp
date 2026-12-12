@@ -96,6 +96,7 @@ TEST_CASE_METHOD(RideGames, "A pending load cannot start another native ride in 
     REQUIRE(host.Load(WorldId{78}, home.files.saved));
     Frame(2);
     REQUIRE(host.Loading() == LoadResult::Pending);
+    CHECK_FALSE(host.Rides().Inputs()->Begin(world, first, bay));
     CHECK_FALSE(host.Rides().Press(bay));
     CHECK(home.native.starts == 0);
     host.Loaded({home.files.key, LoadResult::Refused});

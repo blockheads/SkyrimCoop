@@ -89,6 +89,9 @@ void ActorCopies::Publish()
     for (const auto& [id, entry] : m_entries)
         jobs->actors.push_back(entry.body);
     std::ranges::sort(jobs->actors, std::less<const Actor*>{}, &Body::identity);
+    for (const auto& [id, horse] : m_horses)
+        if (horse.driven)
+            jobs->driven.push_back(horse.entry.body);
     m_jobs.Publish(std::move(jobs));
 }
 
@@ -105,6 +108,9 @@ Reference ActorCopies::Entry::Resolve() const
 
 Reference ActorCopies::Resolve(const ActorKey& aKey)
 {
+    if (const auto horse = m_horses.find(aKey.body.actor);
+        horse != m_horses.end() && horse->second.entry.key == aKey)
+        return horse->second.entry.Resolve();
     const auto* entry = Find(aKey);
     return entry ? entry->Resolve() : Reference{};
 }

@@ -3,6 +3,7 @@
 #include <Intercepts/Actors.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
+#include <Intercepts/Mounts.h>
 #include <Intercepts/Pickup.h>
 #include <Intercepts/SaveList.h>
 #include <LoadGameEvents.h>
@@ -13,6 +14,7 @@
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Mounts/Riding.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
@@ -33,11 +35,57 @@ namespace Coop::Runtime
 {
 namespace
 {
+using Native::Riding;
 Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
-Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose});
+Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose,
+                                             &Riding::Driving});
+Riding s_riding(s_actors, s_animation);
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 constexpr uint32_t kPlayer = 0x14;
+
+std::shared_ptr<RideInputs> Rides()
+{
+    const auto input = s_input.load();
+    return input && input->CanAct() ? input->rides.load() : nullptr;
+}
+
+void ConnectMounts()
+{
+    s_riding.Install({
+        .begin = [](WorldId aWorld, ActorLife aRider, ActorLife aHorse) {
+            const auto rides = Rides();
+            return rides ? rides->Begin(aWorld, aRider, aHorse) : std::nullopt;
+        },
+        .started = [](WorldId aWorld, const RidePress& aPress, bool aStarted, std::optional<Interaction> aLink) {
+            if (const auto rides = Rides())
+                rides->Started(aWorld, aPress, aStarted, aLink);
+        },
+        .board = [](WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool aActivate) {
+            const auto rides = Rides();
+            return rides && rides->Board(aWorld, aHorse, aDriver, aActivate);
+        },
+        .detached = [](const Interaction& aLink) {
+            if (const auto rides = Rides())
+                rides->Detached({aLink});
+        },
+        .driving = [](WorldId aWorld, ActorLife aHorse) {
+            const auto rides = Rides();
+            return rides && rides->Driving(aWorld, aHorse);
+        }});
+    static constexpr Hooks::MountCallbacks callbacks{.start = &Riding::Initiate,
+                                                     .offer = &Riding::Offer,
+                                                     .activate = &Riding::Activate,
+                                                     .attached = &Riding::Attached,
+                                                     .detach = &Riding::Detach,
+                                                     .seat = &Riding::SeatRider,
+                                                     .result = &Riding::SeatResult,
+                                                     .controller = &Riding::Controller,
+                                                     .graphs = &Riding::Graphs,
+                                                     .read = &Riding::Read,
+                                                     .done = &Riding::Done};
+    Hooks::SetMountCallbacks(&callbacks);
+}
 
 bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
 {
@@ -110,6 +158,10 @@ void ValueChanged(const Actor* apActor, uint32_t aValue)
 
 bool UpdateCopy(Actor* apActor)
 {
+    if (Riding::Driving(apActor))
+        return false;
+    if (s_actors.Following(apActor))
+        return true;
     const auto mode = s_actors.Mode(apActor);
     if (mode == ActorMode::Copy)
         Native::Upkeep(*apActor);
@@ -118,6 +170,10 @@ bool UpdateCopy(Actor* apActor)
 
 bool ChoosePackage(Actor* apActor)
 {
+    if (Riding::Driving(apActor))
+        return false;
+    if (s_actors.Following(apActor))
+        return true;
     const auto mode = s_actors.Mode(apActor);
     if (mode == ActorMode::Copy)
         Native::KeepIdlePackage(*apActor);
@@ -139,6 +195,7 @@ void PreparingLoad()
     if (!input)
         return;
     input->replaced = true;
+    Riding::DetachJobs();
     s_actors.DetachJobs();    // includes movement targets and collision exceptions
     s_animation.DetachJobs(); // file readers drain separately on the frame thread
 }
@@ -146,6 +203,7 @@ void PreparingLoad()
 void ConnectHooks()
 {
     WatchStorage();
+    ConnectMounts();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -159,7 +217,7 @@ void ConnectHooks()
          .value = &ValueChanged,
          .update = &UpdateCopy,
          .package = &ChoosePackage,
-         .move = [](Actor* apActor, float aDelta) { return s_actors.Step(apActor, aDelta); },
+         .move = [](Actor* apActor, float aDelta) { return !Riding::Driving(apActor) && s_actors.Step(apActor, aDelta); },
          .refuseModel = [](TESObjectREFR* apReference) { return s_actors.RefuseModel(apReference); },
          .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); },
          .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_actors.PassThrough(aFirst, aSecond); }});
@@ -193,7 +251,8 @@ GamePorts Ports()
             .copies = &s_actors,
             .movement = &s_actors,
             .animation = &s_animation,
-            .saves = &Saves()};
+            .saves = &Saves(),
+            .mounts = &s_riding};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -255,6 +314,8 @@ bool FinishNativeJobs()
 void Stop()
 {
     Attach(nullptr);
+    s_riding.Shutdown();
+    Hooks::SetMountCallbacks(nullptr);
     Native::StopWatchingProgress();
     ContainerEvents::Stop();
     LoadGameEvents::Stop();

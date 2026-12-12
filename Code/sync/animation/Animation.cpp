@@ -19,12 +19,33 @@ bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>
     return true;
 }
 
-void Animation::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow)
+void Animation::Writer(GameLoop, ActorLife aBody, PlayerId aWriter, PlayerId aHost)
+{
+    const auto id = aBody.actor;
+    const auto* old = Find(m_writers, id);
+    if ((old ? *old : aHost) == aWriter)
+        return;
+    if (aWriter == aHost)
+        m_writers.erase(id);
+    else
+        m_writers[id] = aWriter;
+    m_recordings.erase(id);
+    m_streams.erase(id);
+    m_refresh.erase(id);
+    if (m_pPort)
+        m_pPort->ResumeNative(m_session.World(), aBody);
+}
+
+void Animation::Capture(GameLoop aLoop, std::span<const ActorSource> aSources, uint64_t aNow)
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return;
     const auto world = m_session.World();
     const auto batch = m_pPort->Collect(world, aSources, aNow);
+    for (const auto& source : aSources)
+        if (source.playback != PlayerId{})
+            if (const auto graph = m_pPort->ObserveGraph(world, source.body))
+                Play(aLoop, PlaybackActor(graph->key), source.playback);
     // A copy can stay loaded and keep moving after its owner loses the high process.
     // Only an observed registration change ends a recording. A quiet frame is valid.
     std::erase_if(m_recordings, [&](const auto& aRow) {
@@ -61,6 +82,7 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
+        m_writers.erase(retired->actor);
         m_recordings.erase(retired->actor);
         m_streams.erase(retired->actor);
         m_refresh.erase(retired->actor);
@@ -102,7 +124,10 @@ void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView&
     const auto* stream = Find(m_streams, body.actor);
     const auto* actor = Find(aActors.actors, body.actor);
     if (actor && actor->record.actor.body == body && stream && stream->position.state == GraphPhase::Playing)
-        m_clock.Graph(body.actor, actor->record.owner, {stream->position.tick});
+    {
+        const auto* writer = Find(m_writers, body.actor);
+        m_clock.Graph(body.actor, writer ? *writer : actor->record.owner, {stream->position.tick});
+    }
 }
 
 void Animation::OnPoint(const GraphPoint& aPoint)
@@ -184,7 +209,8 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
         }
         return;
     }
-    const auto frame = m_clock.Frame(key.body.actor, aOwner);
+    const auto* writer = Find(m_writers, key.body.actor);
+    const auto frame = m_clock.Frame(key.body.actor, writer ? *writer : aOwner);
     for (;;)
     {
         if (const auto& job = stream->job)

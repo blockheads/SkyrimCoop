@@ -95,6 +95,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::vector<RegisteredActor> Registrations() const;
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
     [[nodiscard]] bool Owns(const Actor* apActor) const;
+    // Host horses keep their original registration. They never enter the copy population or deletion queue.
+    void TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors);
+    [[nodiscard]] bool Following(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void ClearOverlaps();
@@ -157,7 +160,9 @@ class ActorCopies final : public CopyPort, public MovementPort
     {
         bool guest{};
         std::vector<Body> actors;
+        std::vector<Body> driven;
         [[nodiscard]] const Body* Find(const Actor* apActor) const;
+        [[nodiscard]] const Body* Driven(const Actor* apActor) const;
     };
     ChooseMode m_chooseMode;
     ChooseOverlaps m_chooseOverlaps;
@@ -176,6 +181,12 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::mutex m_modelLock;
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;
+    struct HorseController
+    {
+        Entry entry;
+        bool driven{};
+    };
+    std::map<SubjectId, HorseController> m_horses;
     std::map<SubjectId, Entry> m_entries;
     DeferredRelease<Spawn> m_pending;
     // Only the frame thread resolves weak handles. Save callbacks can read the flag on any thread.

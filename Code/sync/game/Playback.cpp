@@ -14,16 +14,6 @@ ActorFacts Game::Host::Facts(SubjectId aId) const
     return {};
 }
 
-void Game::Host::Drive(const std::optional<DriveChange>& aChange)
-{
-    if (!aChange)
-        return;
-    if (aChange->begin)
-        motion.StartDriving(actors.Role(aChange->horse.actor), actors.Role(aChange->driver.actor));
-    else
-        motion.StopDriving(aChange->driver, aChange->last);
-}
-
 void Game::Host::Retire(ActorLife aBody)
 {
     StopPair(aBody);
@@ -66,11 +56,20 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
         return;
     }
     if (const auto* point = MessageAs<RequestGraphPoint>(aRequest))
-        return graphs.OnPoint(aSender, actors.Role(point->next.stream.body.actor), *point);
+    {
+        const auto role = GraphRole(point->next.stream.body);
+        return graphs.OnPoint(aSender, &role, *point);
+    }
     if (const auto* run = MessageAs<RequestGraphRun>(aRequest))
-        return graphs.OnRun(aSender, actors.Role(run->first.stream.body.actor), *run);
+    {
+        const auto role = GraphRole(run->first.stream.body);
+        return graphs.OnRun(aSender, &role, *run);
+    }
     if (const auto* end = MessageAs<RequestGraphEnd>(aRequest))
-        return graphs.OnEnd(aSender, actors.Role(end->body.actor), *end);
+    {
+        const auto role = GraphRole(end->body);
+        return graphs.OnEnd(aSender, &role, *end);
+    }
     if (const auto* ask = MessageAs<RequestGraphRefresh>(aRequest))
         return graphs.OnRefresh(aSender, *ask);
     if (const auto* report = MessageAs<RequestActorReport>(aRequest))

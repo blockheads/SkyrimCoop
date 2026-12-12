@@ -1,5 +1,6 @@
 #include <Messages/CopyMessages.h>
 #include <Messages/RideMessages.h>
+#include <algorithm>
 #include <core/Lookup.h>
 #include <mounts/Mounts.h>
 #include <mounts/rules/Boarding.h>
@@ -8,6 +9,39 @@
 
 namespace Coop
 {
+std::span<const ActorSource> Mounts::Sources(GameLoop, std::span<const ActorSource> aLocal)
+{
+    if (!m_pPort || m_horses.empty())
+        return aLocal;
+    m_sources.clear();
+    const auto here = m_session.Local();
+    if (m_hosting)
+    {
+        for (const auto& [id, horse] : m_horses)
+        {
+            const auto writer = HorseWriter(&horse, horse.body, here);
+            if (writer == here)
+                continue;
+            if (m_sources.empty())
+                m_sources.assign(aLocal.begin(), aLocal.end());
+            const auto it = std::ranges::find(m_sources, horse.body, &ActorSource::body);
+            if (it != m_sources.end())
+                it->playback = writer;
+        }
+    }
+    else if (const auto driving = Driving(); driving && HorseWriter(Current(driving->actor), *driving, {}) == here)
+    {
+        if (const auto source = m_pPort->Source(m_session.World(), *driving))
+        {
+            m_sources.assign(aLocal.begin(), aLocal.end());
+            m_sources.push_back(*source);
+        }
+    }
+    if (m_sources.empty())
+        return aLocal;
+    return m_sources;
+}
+
 void Mounts::Publish(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow, bool aHosting)
 {
     if (!m_pPort)
@@ -100,7 +134,9 @@ void Mounts::OnStarted(const RideStart& aStart)
 
 std::optional<ActorLife> Mounts::Driving() const
 {
-    if (m_start && (m_start->phase == DriverPhase::Starting || m_start->phase == DriverPhase::Reported))
+    // Even a refused rider needs the native pair until FinishStart can release it safely.
+    // Only HorseWriter grants the right to send the horse's movement and graph.
+    if (m_start && m_start->phase != DriverPhase::Detached)
         return m_start->press.horse;
     const auto* row = Find(m_links, m_local.actor);
     if (!row || row->ending || row->link.rider != m_local || !row->link.press || row->link.action != ActionId{})
@@ -114,6 +150,13 @@ void Mounts::FinalSample(GameLoop, const ActorSample& aSample)
 {
     if (Driving() == aSample.body)
         m_last = aSample;
+}
+
+void Mounts::Suspend(GameLoop)
+{
+    // A refused load resumes the same links. Block only new presses until the next publication.
+    const std::lock_guard guard(m_inputs->m_lock);
+    m_inputs->m_blocked = true;
 }
 
 void Mounts::PublishInputs()

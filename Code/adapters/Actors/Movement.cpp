@@ -114,12 +114,56 @@ std::optional<Location> ActorCopies::ReadLocation(const ActorSource& aSource) co
     return Position(*actor);
 }
 
+void ActorCopies::TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors)
+{
+    bool changed = std::erase_if(m_horses, [&](const auto& aRow) {
+        return std::ranges::find(aHorses, aRow.second.entry.key.body, &ActorSource::body) == aHorses.end();
+    }) != 0;
+    for (const auto& source : aHorses)
+    {
+        const auto& actor = aActors.at(source.body.actor);
+        auto& horse = m_horses[source.body.actor];
+        const bool driven = source.playback != PlayerId{};
+        auto& entry = horse.entry;
+        if (entry.key == actor.key && entry.handle == actor.handle && entry.body.identity == actor.identity &&
+            horse.driven == driven)
+            continue;
+        entry.key = actor.key;
+        entry.handle = actor.handle;
+        entry.body.identity = actor.identity;
+        entry.body.form = actor.key.form;
+        entry.body.goal.reset();
+        entry.kind = CopyKind::Placed;
+        horse.driven = driven;
+        changed = true;
+    }
+    if (changed)
+        Publish();
+}
+
+const ActorCopies::Body* ActorCopies::JobView::Driven(const Actor* apActor) const
+{
+    for (const auto& horse : driven)
+        if (horse.Matches(apActor))
+            return &horse;
+    return nullptr;
+}
+
+bool ActorCopies::Following(const Actor* apActor) const
+{
+    const auto jobs = m_jobs.Read();
+    return jobs && jobs->Driven(apActor);
+}
+
 std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLife aBody) const
 {
     const auto it = m_entries.find(aBody.actor);
-    if (it == m_entries.end() || it->second.key.world != aWorld || it->second.key.body != aBody)
+    const auto horse = m_horses.find(aBody.actor);
+    if (it == m_entries.end() && horse == m_horses.end())
         return {};
-    const auto& entry = it->second;
+    const auto& entry = it != m_entries.end() ? it->second : horse->second.entry;
+    if (entry.key.world != aWorld || entry.key.body != aBody)
+        return {};
     const auto ref = entry.Resolve();
     if (const auto* actor = ref.Get(); actor && actor->parentCell)
         return Controller{entry.key, Position(*actor)};
@@ -129,6 +173,8 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
 void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
 {
     auto* entry = Find(aKey);
+    if (auto horse = m_horses.find(aKey.body.actor); horse != m_horses.end() && horse->second.entry.key == aKey)
+        entry = &horse->second.entry;
     if (!entry)
         return;
     if (entry->body.goal)
@@ -164,8 +210,7 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace)
 void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
 {
     bool changed{};
-    for (auto& [id, entry] : m_entries)
-    {
+    const auto follow = [&](Entry& entry) {
         std::optional<Location> goal;
         const auto target = std::ranges::find(aTargets, entry.key, &Controller::key);
         if (target != aTargets.end())
@@ -184,7 +229,12 @@ void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
             entry.body.goal = goal;
             changed = true;
         }
-    }
+    };
+    for (auto& [id, entry] : m_entries)
+        follow(entry);
+    for (auto& [id, horse] : m_horses)
+        if (horse.driven)
+            follow(horse.entry);
     if (changed)
         Publish();
     // A stationary player's controller can be rebuilt between frames.
@@ -197,7 +247,10 @@ bool ActorCopies::Step(Actor* apActor, float aDelta) const
     const auto jobs = m_jobs.Read();
     if (!jobs)
         return false;
-    if (const auto* entry = jobs->Find(apActor))
+    const auto* entry = jobs->Find(apActor);
+    if (!entry)
+        entry = jobs->Driven(apActor);
+    if (entry)
     {
         const auto& body = *entry;
         if (!body.goal || aDelta <= 0)

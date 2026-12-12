@@ -69,7 +69,8 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
                    apCopy->graph->address != graph || apCopy->identity != actor || apCopy->model != model))
         return {};
     auto owner = Find(aWorld, body);
-    if (!owner || !owner->recorder || owner->binding.graph->address != graph || owner->model != model ||
+    const bool record = aSource.playback == PlayerId{};
+    if (!owner || owner->binding.graph->address != graph || owner->model != model ||
         owner->binding.graph->manager != manager || owner->binding.holder != actor ||
         (apCopy && owner->binding.key != apCopy->key))
     {
@@ -78,8 +79,15 @@ std::shared_ptr<ActorAnimation::Channel> ActorAnimation::Record(WorldId aWorld, 
         auto lifetime = apCopy ? apCopy->graph : std::make_shared<GraphLifetime>(manager, graph);
         owner = std::make_shared<Channel>(CopyGraph{key, actor, std::move(lifetime)});
         owner->model = model;
-        owner->recorder = std::make_unique<GraphRecorder>(key);
     }
+    else if (owner->reset || static_cast<bool>(owner->recorder) != record)
+    {
+        // Keep the native saddle registration across writer changes. Workers retain their own channel.
+        owner = std::make_shared<Channel>(owner->binding);
+        owner->model = model;
+    }
+    if (record && !owner->recorder)
+        owner->recorder = std::make_unique<GraphRecorder>(owner->binding.key);
     owner->tick.store(aNow);
     return owner;
 }
@@ -101,9 +109,12 @@ std::vector<GraphRecording> ActorAnimation::Collect(WorldId aWorld, std::span<co
             {
                 if (copy)
                     copy->graph.reset();
-                auto batch = owner->recorder->Drain();
-                result.insert(result.end(), std::make_move_iterator(batch.begin()),
-                              std::make_move_iterator(batch.end()));
+                if (owner->recorder)
+                {
+                    auto batch = owner->recorder->Drain();
+                    result.insert(result.end(), std::make_move_iterator(batch.begin()),
+                                  std::make_move_iterator(batch.end()));
+                }
                 view->byGraph.push_back(std::move(owner));
             }
         }

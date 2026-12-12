@@ -119,6 +119,7 @@ TEST_CASE_METHOD(RideGames, "A refused get-on whose horse half is gone is ended 
     loser.native.slots.clear();
     Frame(8);
     REQUIRE(winner.Ride().driver.player == winner.player);
+    CHECK(loser.game.Rides().Inputs()->Driving(world, bay));
     CHECK(loser.native.pairs.empty());
     CHECK(loser.native.stops.empty());
     CHECK_FALSE(loser.native.steering.contains(loser.body.actor));
@@ -131,6 +132,7 @@ TEST_CASE_METHOD(RideGames, "A refused get-on whose horse half is gone is ended 
     loser.native.riderPairClip = false;
     Frame(5);
     CHECK(loser.native.stops == std::vector{original});
+    CHECK_FALSE(loser.game.Rides().Inputs()->Driving(world, bay));
     CHECK(loser.native.slots.at(bay.actor).rider == winner.body);
     CHECK(loser.native.controllers.contains(winner.body.actor));
     CHECK(loser.native.graphs.contains(winner.body.actor));

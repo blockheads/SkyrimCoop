@@ -5,6 +5,9 @@ namespace Coop
 {
 void GameInput::Deliver(Game& aGame, bool aReady)
 {
+    const auto current = aReady ? aGame.Rides().Inputs() : nullptr;
+    if (rides.load() != current)
+        rides.store(current);
     for (const auto object : appeared.Drain())
         aGame.Items().Appeared(aGame.World(), object);
     for (const auto item : changed.Drain())

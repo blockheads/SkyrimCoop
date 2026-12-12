@@ -2,16 +2,19 @@
 #include <Values/Identity.h>
 #include <atomic>
 #include <core/Posted.h>
+#include <memory>
 
 namespace Coop
 {
 class Game;
+class RideInputs;
 // A callback holds an inbox for one world, never a Game or an engine reference.
 struct GameInput
 {
     Posted<SubjectId> pickups;
     Posted<SubjectId> appeared;
     Posted<ItemId> changed;
+    std::atomic<std::shared_ptr<RideInputs>> rides;
     // Load notifications reach this inbox during transfer. Local actions require an installed seat.
     std::atomic<bool> replaced;
     std::atomic<bool> playing;

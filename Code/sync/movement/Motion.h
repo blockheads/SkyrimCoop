@@ -30,12 +30,13 @@ class Motion
         return m_clock.Tick();
     }
 
-    void Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow);
+    [[nodiscard]] std::optional<ActorSample> Capture(GameLoop, std::span<const ActorSource> aSources,
+                                                     uint64_t aNow, std::optional<ActorLife> aDriving);
     void SendSamples(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Advance(GameLoop, uint64_t aNow);
     void Present(GameLoop, const CopyView& aActors, std::span<const ActorLife> aAttached,
-                 std::span<const ActorLife> aPaired);
+                 std::span<const ActorLife> aPaired, std::optional<ActorLife> aDriving);
 
   private:
     struct Track

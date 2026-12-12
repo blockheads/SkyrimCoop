@@ -35,18 +35,29 @@ void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
         m_samples.Post(aSample);
 }
 
-void Motion::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow)
+std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow,
+                                           std::optional<ActorLife> aDriving)
 {
     if (!m_pPort || !m_session.AcceptingInput())
-        return;
+        return {};
+    std::optional<ActorSample> lastDrive;
     for (const auto& source : aSources)
     {
+        if (source.playback != PlayerId{})
+            continue;
+        // The host must place the inherited last sample before recording its own position again.
+        const auto id = source.body.actor;
+        const auto* track = Find(m_tracks, id);
+        if (track && track->jump && track->state.resting && track->state.writer == m_session.Local())
+            continue;
         const auto place = m_pPort->ReadLocation(source);
         if (!place)
             continue;
-        const auto id = source.body.actor;
+        if (source.body == aDriving && track && track->state.writer == m_session.Local())
+            lastDrive = ActorSample{source.body, track->state.latest.action, aNow, *place};
         auto& last = m_sent[id];
-        const auto report = RecordMovement(source.body, m_session.Local(), Current(id), last, *place, aNow);
+        const auto report =
+            RecordMovement(source.body, m_session.Local(), track ? &track->state : nullptr, last, *place, aNow);
         if (!report)
             continue;
         last = report;
@@ -55,6 +66,7 @@ void Motion::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t a
         else
             Sample(m_session.World(), report->sample);
     }
+    return lastDrive;
 }
 
 void Motion::SendSamples(GameLoop)
@@ -123,7 +135,7 @@ void Motion::Advance(GameLoop, uint64_t aNow)
 }
 
 void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLife> aAttached,
-                     std::span<const ActorLife> aPaired)
+                     std::span<const ActorLife> aPaired, std::optional<ActorLife> aDriving)
 {
     if (!m_pPort)
         return;
@@ -132,6 +144,13 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorLif
     for (auto& [id, track] : m_tracks)
     {
         const auto& latest = track.state.latest;
+        // Keep the native approach. A grant inherits the host's pre-mount position.
+        if (aDriving == latest.body)
+        {
+            if (track.state.writer == aActors.here)
+                track.jump = false;
+            continue;
+        }
         // A playing pair owns both marks until the blow hands placement to the fall.
         if (std::ranges::find(aAttached, latest.body) != aAttached.end() ||
             (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end()))

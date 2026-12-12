@@ -22,6 +22,7 @@ struct EngineGraphCalls
     char (*update)(BShkbAnimationGraph*, BSAnimationUpdateData*, void*);
     bool (*event)(BShkbAnimationGraph*, const BSFixedString*);
     uint64_t (*generate)(BShkbAnimationGraph*, char);
+    bool (*driving)(const Actor*);
 };
 
 class ActorAnimation final : public AnimationPort

@@ -16,6 +16,7 @@ struct FakeMounts final : MountPort
     std::set<SubjectId> hidden, steering, standing, exiting, suppressed;
     std::vector<Interaction> pairs, horsePairs, stops, repairs;
     std::vector<HorseReport> horses;
+    std::vector<ActorSource> population;
     std::vector<Saddle> unbound, released, seated;
     uint64_t serial{}, tick{900};
     int starts{}, quick{}, attaches{}, drains{};
@@ -25,8 +26,15 @@ struct FakeMounts final : MountPort
     std::function<void()> nested;
     std::function<void()> onSeat;
 
-    void Publish(WorldId, std::span<const ActorSource>, uint64_t) override
+    void Publish(WorldId, std::span<const ActorSource> aSources, uint64_t) override
     {
+        population.assign(aSources.begin(), aSources.end());
+    }
+    [[nodiscard]] std::optional<ActorSource> Source(WorldId aWorld, ActorLife aHorse) const override
+    {
+        if (const auto key = Key(aHorse); key && key->world == aWorld)
+            return ActorSource{aHorse, key->form, key->form};
+        return {};
     }
     [[nodiscard]] std::vector<HorseReport> Horses() const override
     {

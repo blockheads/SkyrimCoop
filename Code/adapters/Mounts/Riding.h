@@ -21,6 +21,7 @@ struct RideInput
     void (*started)(WorldId, const RidePress&, bool, std::optional<Interaction>);
     bool (*board)(WorldId, ActorLife, ActorLife, bool);
     void (*detached)(const Interaction&);
+    bool (*driving)(WorldId, ActorLife);
 };
 
 class Riding final : public MountPort
@@ -33,8 +34,9 @@ class Riding final : public MountPort
     void Shutdown();
     static void DetachJobs();
     void Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) override;
+    [[nodiscard]] std::optional<ActorSource> Source(WorldId aWorld, ActorLife aHorse) const override;
     [[nodiscard]] std::vector<HorseReport> Horses() const override;
-    [[nodiscard]] static std::optional<ActorLife> HorseLife(WorldId aWorld, const Actor* apActor);
+    [[nodiscard]] static bool Driving(const Actor* apActor);
 
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
     [[nodiscard]] bool Start(const RidePress& aPress) override;
@@ -64,6 +66,7 @@ class Riding final : public MountPort
     static uint32_t SeatResult(RefrInteraction* apLink, bool aQueued, Engine::SignatureOf<40353>* apOriginal);
     static void Controller(const uint32_t* apRider, const uint32_t* apHorse, NiAVObject* apRoot,
                            NiTimeController* apController);
+    [[nodiscard]] static bool IsSyncController(NiTimeController& aController);
     static void Graphs(BSAnimationGraphManager* apHorse, BSAnimationGraphManager** apRider,
                        GameArray<BSAnimationGraphChannel*>* apChannels, bool aAttached);
     static void Read();

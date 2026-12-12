@@ -69,6 +69,12 @@ std::optional<ActorLife> RideInputs::Driving() const
     return m_call ? m_call->horse : m_driving;
 }
 
+bool RideInputs::Driving(WorldId aWorld, ActorLife aHorse) const
+{
+    const std::lock_guard guard(m_lock);
+    return m_world == aWorld && (m_call ? m_call->horse == aHorse : m_driving == aHorse);
+}
+
 bool RideInputs::ReserveSeat()
 {
     const std::lock_guard guard(m_lock);

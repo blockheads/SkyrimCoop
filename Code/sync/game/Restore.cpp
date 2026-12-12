@@ -14,7 +14,10 @@ bool Game::Load(WorldId aNext, NativeSave aFiles)
     CharacterRoster playing;
     for (const auto player : m_live->host->inventory.JoinOrder())
         playing.emplace(player, m_live->host->Current(player));
-    return m_load.Request(m_live->session, aNext, std::move(aFiles), playing);
+    if (!m_load.Request(m_live->session, aNext, std::move(aFiles), playing))
+        return false;
+    m_live->mounts.Suspend(loop);
+    return true;
 }
 
 void Game::Replace(WorldId aWorld, ActorLife aLocal)
@@ -27,7 +30,7 @@ void Game::Replace(WorldId aWorld, ActorLife aLocal)
 
 void Game::Adopt(std::unique_ptr<Live> aFresh)
 {
-    m_live->Shutdown();
+    m_live->Shutdown(m_cleanup != CopyCleanup::Leave);
     aFresh->session.ContinueConnections(m_live->session);
     m_live.swap(aFresh);
     m_load.Replaced(World());
@@ -90,8 +93,8 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
             return false;
 
     LeaveWorld(aNext, guests);
-    Adopt(std::move(next));
     m_cleanup = CopyCleanup::RetireSurvivors;
+    Adopt(std::move(next));
     if (guests.empty() || !m_live->host)
         return true;
 

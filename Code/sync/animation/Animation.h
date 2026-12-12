@@ -18,6 +18,7 @@ class Animation
     }
     [[nodiscard]] std::vector<GraphTime> Played() const;
 
+    void Writer(GameLoop, ActorLife aBody, PlayerId aWriter, PlayerId aHost);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors);
     void Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow);
     void Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner);
@@ -51,6 +52,7 @@ class Animation
         ActorKey key;
         GraphStreamId stream;
     };
+    std::map<SubjectId, PlayerId> m_writers;
     std::map<SubjectId, Recording> m_recordings;
     std::map<SubjectId, StreamPosition> m_refresh;
     std::map<SubjectId, Stream> m_streams;

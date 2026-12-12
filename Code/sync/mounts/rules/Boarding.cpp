@@ -3,6 +3,14 @@
 
 namespace Coop
 {
+PlayerId HorseWriter(const Horse* apHorse, ActorLife aBody, PlayerId aOwner)
+{
+    if (apHorse && apHorse->body == aBody)
+        if (const auto* ride = std::get_if<Driven>(&apHorse->state))
+            return ride->driver.player;
+    return aOwner;
+}
+
 bool HorseChanged(const Horse* apCurrent, const HorseReport& aReport)
 {
     if (!apCurrent || apCurrent->body != aReport.horse)

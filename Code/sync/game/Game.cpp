@@ -22,21 +22,21 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
         host.emplace(session).tools.RestoreDifficulty(loop, aDifficulty);
 }
 
-void Game::Live::Shutdown()
+void Game::Live::Shutdown(bool aReplaced)
 {
     // Native drains may reenter. Keep this world addressable until all readers have returned.
     session.SetPlaying(false);
     inventory.Unpublish(loop);
     copies.Unpublish(loop);
     kills.Shutdown(loop);
-    mounts.Shutdown(loop);
+    mounts.Shutdown(loop, aReplaced);
     animation.Shutdown(loop);
 }
 
 Game::~Game()
 {
     m_running = true;
-    m_live->Shutdown();
+    m_live->Shutdown(m_cleanup != CopyCleanup::Leave);
 }
 
 std::vector<Packet> Game::Outgoing()
@@ -52,8 +52,8 @@ void Game::Host::Present(PlayerId aPlayer)
         tools.Snapshot(loop, aPlayer, member, current.alive, actors.Record(current.body.actor));
     }
     motion.WriteSnapshot(aPlayer);
-    graphs.WriteSnapshot(aPlayer);
     mounts.WriteSnapshot(aPlayer);
+    graphs.WriteSnapshot(aPlayer);
     pairs.WriteSnapshot(aPlayer);
 }
 
@@ -154,7 +154,6 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.inventory.Complete(loop, HostItems());
         live.motion.SendSamples(loop);
         live.copies.Update(loop);
-        live.mounts.Update(loop);
         live.kills.Update(loop);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
@@ -178,7 +177,10 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);
         m_live->motion.Advance(loop, aNow);
-        m_live->animation.Capture(loop, m_live->copies.Sources(loop), aNow);
+        const auto sources = m_live->mounts.Sources(loop, m_live->copies.Sources(loop));
+        m_live->animation.Capture(loop, sources, aNow);
+        // Drain the driver's last graph operations onto the ordered lane before its detach.
+        m_live->mounts.Update(loop);
         m_live->copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) {
             m_live->animation.Play(loop, aActor, aOwner);
         });
@@ -197,12 +199,15 @@ void Game::Notice(const NotifyMessage& aNotice)
     m_live->copies.OnNotice(loop, aNotice);
     m_live->motion.OnNotice(loop, aNotice, m_now);
     m_live->animation.OnNotice(loop, aNotice, m_live->copies.View(loop));
-    m_live->mounts.OnNotice(loop, aNotice);
+    m_live->RideNotice(aNotice);
     m_live->kills.OnNotice(loop, aNotice);
 }
 
 bool Game::ReleaseWorld()
 {
+    // The replacement world already shut down the old seats in Adopt. Never close its new inbox.
+    if (m_cleanup != CopyCleanup::RetireSurvivors)
+        m_live->mounts.Shutdown(loop, m_cleanup != CopyCleanup::Leave);
     // Old Havok bodies cannot be released through the new world's handles.
     if (auto* grips = m_ports.inventory.Grips(); grips && !grips->FreeAll(m_cleanup != CopyCleanup::Leave))
         return false;
@@ -233,13 +238,13 @@ void Game::BetweenFrames()
         }
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         m_live->copies.Capture(loop, m_now);
-        m_live->motion.Capture(loop, m_live->copies.Sources(loop), m_now);
+        m_live->CaptureMotion(m_now);
         m_live->kills.BetweenFrames(loop, m_live->clock);
         if (m_ports.mounts)
             m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
         m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop));
         m_live->motion.Present(loop, *m_live->copies.Status(), m_live->mounts.Attached(loop),
-                               m_live->kills.Paired(loop));
+                               m_live->kills.Paired(loop), m_live->mounts.Driving());
         m_live->animation.BetweenFrames(loop);
         if (m_live->host)
             CaptureSave(*m_live->host);

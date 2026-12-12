@@ -185,6 +185,7 @@ class Game
         void StopPair(ActorLife aBody);
         [[nodiscard]] bool OnPair(PlayerId aSender, const RequestMessage& aRequest);
         [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
+        [[nodiscard]] ActorRole GraphRole(ActorLife aBody) const;
         void Drive(const std::optional<DriveChange>& aChange);
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
@@ -202,7 +203,9 @@ class Game
              std::optional<uint32_t> aDifficulty = {});
         [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
         [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
-        void Shutdown();
+        void CaptureMotion(uint64_t aNow);
+        void RideNotice(const NotifyMessage& aNotice);
+        void Shutdown(bool aReplaced);
         Session session;
         PartyTools tools;
         Inventory inventory;

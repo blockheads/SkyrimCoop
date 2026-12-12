@@ -9,6 +9,8 @@ namespace Coop::Native
 namespace
 {
 std::atomic<uint64_t> s_serial;
+// Fast negative for worker jobs. A hit still needs the published registration and current press.
+std::atomic<const Actor*> s_lastHorse;
 thread_local const RidePress* s_explicitStart;
 
 bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
@@ -35,6 +37,16 @@ bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
            state->input.board(frame->world, horse->key.body, driver->key.body, aActivate);
 }
 } // namespace
+
+bool Riding::Driving(const Actor* apActor)
+{
+    if (!apActor || s_lastHorse.load(std::memory_order_relaxed) != apActor)
+        return false;
+    const auto state = g_riding.load();
+    const auto frame = state ? state->frame.Read() : nullptr;
+    const auto* horse = frame ? frame->ByActor(apActor) : nullptr;
+    return horse && !state->closing && state->input.driving(frame->world, horse->key.body);
+}
 
 bool Riding::Offer(TESObjectREFR* apTarget, BSString* apText)
 {
@@ -97,6 +109,7 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
         const std::lock_guard guard(state->lock);
         state->approach = press;
     }
+    s_lastHorse.store(apHorse, std::memory_order_relaxed);
     const bool started = apOriginal(apRider, apHorse);
     // Low process installs the interaction synchronously and returns false.
     if (state->closing || !state->frame.Read())

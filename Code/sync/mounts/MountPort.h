@@ -9,6 +9,7 @@ struct MountPort
 {
     virtual ~MountPort() = default;
     virtual void Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint64_t aNow) = 0;
+    [[nodiscard]] virtual std::optional<ActorSource> Source(WorldId aWorld, ActorLife aHorse) const = 0;
     [[nodiscard]] virtual std::vector<HorseReport> Horses() const = 0;
     [[nodiscard]] virtual SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const = 0;
     [[nodiscard]] virtual bool Start(const RidePress& aPress) = 0;

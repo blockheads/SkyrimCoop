@@ -14,6 +14,7 @@ namespace
 // A retirement needs a quiescent boundary after unlink. Neither update job visits the actor registry.
 std::atomic<uint32_t> s_readers;
 std::atomic<bool> s_waiting;
+std::atomic<const NiRTTI*> s_syncType;
 struct SeatCall
 {
     SeatCall()
@@ -140,9 +141,18 @@ void Riding::Done()
         s_readers.notify_all();
 }
 
+bool Riding::IsSyncController(NiTimeController& aController)
+{
+    const auto* type = s_syncType.load();
+    return type && aController.GetRTTI() == type;
+}
+
 void Riding::Controller(const uint32_t* apRider, const uint32_t* apHorse, NiAVObject* apRoot,
                         NiTimeController* apController)
 {
+    // Learn the native type at 20319 even when no recorded interaction owns this installation.
+    if (apController)
+        s_syncType.store(apController->GetRTTI());
     if (!s_installing || !apRoot || !apController || !apRider || !apHorse ||
         *apRider != s_installing->link->rider.handle || *apHorse != s_installing->link->horse.handle)
         return;

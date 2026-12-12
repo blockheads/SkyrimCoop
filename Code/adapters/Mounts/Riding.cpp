@@ -88,7 +88,7 @@ Riding::~Riding()
 void Riding::Install(RideInput aInput)
 {
     Shutdown();
-    if (!aInput.begin || !aInput.started || !aInput.board || !aInput.detached)
+    if (!aInput.begin || !aInput.started || !aInput.board || !aInput.detached || !aInput.driving)
         return;
     m_state = std::make_shared<RideState>();
     m_state->input = aInput;
@@ -129,6 +129,7 @@ void Riding::Retire(WorldId aWorld)
 {
     if (!m_state || (m_state->world != WorldId{} && m_state->world != aWorld))
         return;
+    m_copies.TrackHorses({}, {});
     // DrainReaders has closed installation. A callback holding the old state cannot register in the next one.
     m_state->frame.Detach();
     auto next = std::make_shared<RideState>();
@@ -165,6 +166,7 @@ void Riding::Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint
             row = RegisteredActor{{aWorld, source.body, actor->formID}, handle, actor, nullptr, {}};
         frame->actors.emplace(source.body.actor, std::move(*row));
     }
+    m_copies.TrackHorses(frame->horses, frame->actors);
     for (auto& copy : m_copies.Registrations())
         if (copy.key.world == aWorld)
             frame->actors.try_emplace(copy.key.body.actor, std::move(copy));
@@ -177,17 +179,13 @@ void Riding::Publish(WorldId aWorld, std::span<const ActorSource> aSources, uint
     m_state->frame.Publish(std::move(frame));
 }
 
-std::optional<ActorLife> Riding::HorseLife(WorldId aWorld, const Actor* apActor)
+std::optional<ActorSource> Riding::Source(WorldId aWorld, ActorLife aHorse) const
 {
-    if (!apActor || !apActor->IsMount())
+    const auto frame = m_state ? m_state->frame.Read() : nullptr;
+    const auto* row = frame && frame->world == aWorld ? frame->Find(aHorse) : nullptr;
+    if (!row || !row->handle || !row->key.form)
         return {};
-    const auto state = g_riding.load();
-    const auto frame = state ? state->frame.Read() : nullptr;
-    if (!frame || frame->world != aWorld || state->closing)
-        return {};
-    if (const auto* row = frame->ByActor(apActor))
-        return row->key.body;
-    return {};
+    return ActorSource{aHorse, row->key.form, row->handle};
 }
 
 std::vector<HorseReport> Riding::Horses() const

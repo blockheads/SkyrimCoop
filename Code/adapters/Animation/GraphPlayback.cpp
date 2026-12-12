@@ -226,6 +226,9 @@ char ActorAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData*
         return m_engine.update(apGraph, apData, apScratch);
     }
 
+    // 37905 starts the local transition synchronously, before a writer change can arrive.
+    if (m_engine.driving(channel->binding.holder))
+        return m_engine.update(apGraph, apData, apScratch);
     const auto job = channel->replay.load().lock();
     if (!job && !channel->active.load())
         return m_engine.update(apGraph, apData, apScratch);
@@ -273,7 +276,7 @@ bool ActorAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* ap
     if (!channel)
         return false;
     if (!channel->recorder)
-        return channel->active.load();
+        return channel->active.load() && !m_engine.driving(channel->binding.holder);
     if (const auto id = EventId(*apGraph, *apEvent))
         channel->recorder->Event(*id, ReadVariables(*apGraph));
     return false;

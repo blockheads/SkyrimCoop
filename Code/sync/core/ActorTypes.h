@@ -21,6 +21,8 @@ struct ActorSource
     ActorLife body;
     uint32_t form{};
     uint32_t handle{};
+    // A world actor can receive its graph and motion from another player without becoming a copy.
+    PlayerId playback{};
 };
 
 struct GraphTime
@@ -44,6 +46,7 @@ class PlaybackActor
 
   private:
     friend class Copies;
+    friend class Animation;
     explicit PlaybackActor(ActorKey aKey) : m_key(aKey)
     {
     }
