@@ -1,0 +1,163 @@
+#include <Messages/ObjectMessages.h>
+#include <core/Lookup.h>
+#include <world/HostObjects.h>
+#include <world/rules/Activation.h>
+#include <world/rules/State.h>
+#include <world/rules/Traps.h>
+
+namespace Coop
+{
+void HostObjects::Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer)
+{
+    auto state = aRecord.latest;
+    state.snap = true;
+    if (aRecord.animated)
+    {
+        state.graph = aPort.Pose(aRecord.address);
+        if (!state.graph.empty())
+            state.fields |= ObjectGraph;
+    }
+    if (ValidReport(state))
+        m_out.SendTo(aPlayer, MessageFrom<NotifyObjectState>(state));
+}
+
+void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
+{
+    const auto id = Id(aChange.form);
+    auto object = Read(aPort, id);
+    if (!object)
+        return;
+    object->state.motion = aChange.motion;
+    auto fields = Applicable(*object, aChange.fields);
+    const auto* previous = Find(m_records, id.form);
+    const auto lastUse = previous ? previous->latest.used : ActionId{};
+    if (previous)
+        fields &= ~previous->latest.fields | Different(previous->latest.state, object->state);
+    if (aUsed == ActionId{})
+        aUsed = lastUse;
+    if (!fields && aUsed == lastUse)
+        return;
+    ObjectReport change{id, object->base, aUsed, fields, object->state};
+    if (!ValidReport(change))
+        return;
+    auto& record = m_records[id.form];
+    record.address = object->address;
+    if (fields & ObjectOpen)
+        record.poseLid = !object->model;
+    MergeObject(record.latest, change);
+    m_out.Publish(MessageFrom<NotifyObjectState>(change));
+}
+
+void HostObjects::Clip(WorldPort& aPort, const ObjectClip& aClip)
+{
+    const auto here = Read(aPort, aClip.id);
+    if (!here || here->state.flags.deleted)
+        return;
+    auto& record = m_records[aClip.id.form];
+    record.address = here->address;
+    record.latest.id = aClip.id;
+    record.latest.base = here->base;
+    record.animated = true;
+    m_out.Broadcast(MessageFrom<NotifyObjectClip>(aClip), m_here);
+}
+
+void HostObjects::Gone(uint32_t aForm)
+{
+    auto old = m_records.extract(aForm);
+    if (old.empty())
+        return;
+    m_picks.erase(aForm);
+    ObjectReport gone{old.mapped().latest.id, old.mapped().latest.base, {}, ObjectFlags};
+    gone.state.flags = {true, true};
+    m_out.Publish(MessageFrom<NotifyObjectState>(gone));
+}
+
+void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject)
+{
+    const auto here = aPort.Inspect(aObject.form);
+    if (!here || here->address != aObject || here->state.flags.deleted || !here->base)
+        return;
+    if (const auto* old = Find(m_records, aObject.form))
+    {
+        if (old->address == aObject)
+            return;
+        Gone(aObject.form);
+    }
+    const auto fields = ObjectCreate | Applicable(*here, ObjectFlags | ObjectMove | ObjectScale | ObjectOwner |
+                                                            ObjectLocked | ObjectOpen | ObjectHealth | ObjectHarvest);
+    ObjectReport birth{{aObject.form, m_out.NewAction()}, here->base, {}, fields, here->state};
+    if (!ValidReport(birth))
+        return;
+    m_records.emplace(aObject.form, Record{birth, aObject});
+    m_out.Publish(MessageFrom<NotifyObjectState>(birth));
+}
+
+void HostObjects::Flush(WorldPort& aPort)
+{
+    for (auto form : m_appeared)
+    {
+        const auto object = Read(aPort, Id(form));
+        if (!object)
+            continue;
+        auto* record = Find(m_records, form);
+        if (record && record->poseLid && object->model)
+        {
+            record->poseLid = false;
+            aPort.Apply(object->address, record->latest, {ObjectOpen, true});
+        }
+        if (object->recorded & ObjectGraph)
+        {
+            auto& entry = m_records[form];
+            entry.latest.id.form = form;
+            entry.latest.base = object->base;
+            entry.address = object->address;
+            entry.animated = true;
+        }
+        if (object->recorded & ~ObjectGraph)
+            Capture(aPort, {form, object->recorded & ~ObjectGraph});
+    }
+    m_appeared.clear();
+
+    // Multiple axes and change flags in a native operation need only one read. Do not fold across a clip.
+    std::map<uint32_t, ObjectDirty> dirty;
+    const auto flush = [&] {
+        for (const auto& [form, change] : dirty)
+        {
+            if (form >= 0xff000000 && m_records.contains(form) && !Read(aPort, Id(form)))
+                Gone(form);
+            else
+                Capture(aPort, change);
+        }
+        dirty.clear();
+    };
+    for (auto& event : m_events)
+    {
+        if (auto* change = std::get_if<ObjectDirty>(&event))
+        {
+            auto& row = dirty[change->form];
+            row.form = change->form;
+            row.fields |= change->fields;
+            if (change->motion.type)
+                row.motion = change->motion;
+            continue;
+        }
+        flush();
+        if (const auto* birth = std::get_if<ObjectBirth>(&event))
+            Create(aPort, birth->address);
+        else if (auto* clip = std::get_if<ObjectClip>(&event))
+        {
+            clip->id = Id(clip->id.form);
+            Clip(aPort, *clip);
+        }
+        else if (auto* hit = std::get_if<TrapBlow>(&event))
+        {
+            hit->trap = Id(hit->trap.form);
+            const auto* owner = Find(m_players, hit->target.actor);
+            if (owner && owner->first == hit->target && owner->second != m_here && AcceptBlow(*hit))
+                m_out.SendTo(owner->second, MessageFrom<NotifyTrapBlow>(*hit));
+        }
+    }
+    flush();
+    m_events.clear();
+}
+} // namespace Coop

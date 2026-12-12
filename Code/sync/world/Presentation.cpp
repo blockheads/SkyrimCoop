@@ -1,0 +1,89 @@
+#include <Messages/ObjectMessages.h>
+#include <core/Lookup.h>
+#include <world/WorldObjects.h>
+#include <world/rules/Activation.h>
+#include <world/rules/State.h>
+
+namespace Coop
+{
+void WorldObjects::Wake(uint32_t aForm, ActorLife aPlayer)
+{
+    const auto id = Shared(aForm);
+    if (!ValidObject(id))
+        return;
+    auto* record = Find(m_records, id);
+    if (record)
+    {
+        // The incoming file and a rebuilt 3D need a pose, never an old activation.
+        record->waiting |= record->latest.fields & ~ObjectGraph;
+        if (record->waiting)
+            m_work.insert(id);
+    }
+    const auto object = Here(id);
+    if (object && ((record && record->animated) ||
+                   (object->recorded && (!record || (object->recorded & ~record->latest.fields)))))
+        m_session.Send(MessageFrom<RequestObjectUse>({aPlayer, id, ObjectVerb::Refresh}));
+}
+
+void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
+{
+    const auto& wanted = aRecord.latest;
+    const auto id = wanted.id;
+    if ((wanted.fields & ObjectCreate) && !aRecord.address && !wanted.state.flags.deleted)
+    {
+        if (aSnap && !m_madeHere.contains(id.form) && !m_created.contains(id.form))
+            if (const auto saved = m_port->Inspect(id.form); saved && SameSavedObject(*saved, wanted))
+                aRecord.address = saved->address;
+        if (!aRecord.address)
+            aRecord.address = m_port->Create(wanted);
+        if (aRecord.address)
+            m_created[aRecord.address->form] = id;
+    }
+    const auto here = Here(id);
+    if (!here)
+    {
+        aRecord.waiting |= aFields;
+        return;
+    }
+    const auto plan = PlanObject(*here, wanted, aFields, aSnap);
+    if (plan.apply.fields)
+        m_port->Apply(here->address, wanted, plan.apply);
+    aRecord.waiting = (aRecord.waiting & ~aFields) | plan.wait;
+}
+
+void WorldObjects::Present(ObjectId aId, uint64_t aNow)
+{
+    auto& record = m_records.at(aId);
+    if (record.waiting)
+        Apply(record, record.waiting, true);
+    while (!record.ordered.empty())
+    {
+        auto& item = record.ordered.front();
+        if (const auto* edit = std::get_if<ObjectReport>(&item))
+        {
+            MergeObject(record.latest, *edit);
+            Apply(record, edit->fields, edit->snap);
+            if (edit->state.flags.deleted && aId.birth != ActionId{})
+            {
+                if (record.address && Shared(record.address->form) == aId)
+                    m_created.erase(record.address->form);
+                m_records.erase(aId);
+                m_used.erase(aId);
+                return;
+            }
+        }
+        else
+        {
+            const auto& pending = std::get<PlayClip>(item);
+            const auto here = Here(aId);
+            if (here && KeepClip(pending.since, aNow, here->model) && !m_port->Play(here->address, pending.clip.event))
+            {
+                // PlayAnimation can reject the return swing until this game's forward clip has ended.
+                m_work.insert(aId);
+                return;
+            }
+        }
+        record.ordered.pop_front();
+    }
+}
+} // namespace Coop

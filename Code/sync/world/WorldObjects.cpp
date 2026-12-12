@@ -1,0 +1,146 @@
+#include <Messages/ObjectMessages.h>
+#include <core/Lookup.h>
+#include <world/HostObjects.h>
+#include <world/WorldObjects.h>
+#include <world/rules/Activation.h>
+#include <world/rules/State.h>
+#include <world/rules/Traps.h>
+
+namespace Coop
+{
+ObjectId WorldObjects::Shared(uint32_t aForm) const
+{
+    if (const auto* known = Find(m_created, aForm))
+        return *known;
+    return {aForm};
+}
+
+std::optional<ObjectFacts> WorldObjects::Here(ObjectId aId) const
+{
+    if (aId.birth == ActionId{})
+        return m_port->Inspect(aId.form);
+    const auto* known = Find(m_records, aId);
+    if (!known || !known->address)
+        return {};
+    const auto here = m_port->Inspect(known->address->form);
+    if (!here || here->address != *known->address)
+        return {};
+    return here;
+}
+
+void WorldObjects::Appeared(uint32_t aForm)
+{
+    if (m_port)
+        m_appeared.insert(aForm);
+}
+
+void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
+{
+    auto events = m_input->Drain();
+    if (!m_port || !m_session.AcceptingInput())
+        return;
+    if (apHost)
+    {
+        for (auto form : m_appeared)
+            apHost->Appeared(aLoop, form);
+        m_appeared.clear();
+    }
+    for (auto& event : events)
+    {
+        if (auto* use = std::get_if<ObjectUse>(&event))
+        {
+            use->id = apHost ? apHost->Id(use->id.form) : Shared(use->id.form);
+            use->player = aLocal;
+            if (const auto* seen = Find(m_used, use->id))
+                use->seen = *seen;
+            if (ValidObject(use->id))
+                m_session.Send(MessageFrom<RequestObjectUse>(*use));
+        }
+        else if (apHost)
+            apHost->Observe(aLoop, std::move(event));
+        else if (auto* touch = std::get_if<TrapTouch>(&event))
+        {
+            touch->trap = Shared(touch->trap.form);
+            if (touch->target == ActorLife{})
+                touch->target = aLocal;
+            if (ValidObject(touch->trap))
+                m_session.Send(MessageFrom<RequestTrapTouch>(*touch));
+        }
+        else if (const auto* made = std::get_if<ObjectBirth>(&event))
+        {
+            m_madeHere.insert(made->address.form);
+            m_created.erase(made->address.form);
+        }
+    }
+}
+
+void WorldObjects::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
+{
+    if (!m_port)
+        return;
+    if (const auto* state = MessageAs<NotifyObjectState>(aNotice); state && ValidReport(*state))
+    {
+        if (state->used != ActionId{})
+            m_used[state->id] = state->used;
+        if (m_input->Hosting())
+            return;
+        m_records[state->id].ordered.emplace_back(static_cast<const ObjectReport&>(*state));
+        m_work.insert(state->id);
+    }
+    if (m_input->Hosting())
+        return;
+    if (const auto* clip = MessageAs<NotifyObjectClip>(aNotice);
+        clip && ValidObject(clip->id) && SendClip(clip->event))
+    {
+        auto& record = m_records[clip->id];
+        record.animated = true;
+        if (clip->playedBy != m_session.Local())
+        {
+            record.ordered.emplace_back(PlayClip{*clip, aNow});
+            m_work.insert(clip->id);
+        }
+    }
+    if (const auto* grant = MessageAs<NotifyHarvest>(aNotice); grant && ValidObject(grant->id))
+        m_grants.push_back(*grant);
+    if (const auto* hit = MessageAs<NotifyTrapBlow>(aNotice); hit && AcceptBlow(*hit))
+        m_hits.push_back(*hit);
+}
+
+void WorldObjects::Pick(const HarvestGrant& aGrant, ActorLife aPlayer)
+{
+    ObjectUse reply{aGrant.player, aGrant.id, ObjectVerb::Refused, aGrant.action};
+    if (const auto before = Here(aGrant.id); before && CanPick(*before, aGrant, aPlayer))
+    {
+        static_cast<void>(m_port->Activate(before->address, aPlayer, true));
+        if (const auto after = Here(aGrant.id); after && after->address == before->address && after->state.harvested)
+            reply.verb = ObjectVerb::Harvested;
+    }
+    m_session.Send(MessageFrom<RequestObjectUse>(reply));
+}
+
+void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
+{
+    if (!m_port || m_input->Hosting() || !m_session.AcceptingInput())
+        return;
+    if (m_initial)
+    {
+        m_initial = false;
+        for (const auto form : m_port->Attached())
+            m_appeared.insert(form);
+    }
+    for (const auto form : m_appeared)
+        Wake(form, aLocal);
+    m_appeared.clear();
+    const auto batch = std::exchange(m_work, {});
+    for (const auto id : batch)
+        Present(id, aNow);
+    for (const auto& grant : m_grants)
+        Pick(grant, aLocal);
+    m_grants.clear();
+    for (const auto& hit : m_hits)
+        if (hit.target == aLocal)
+            if (const auto trap = Here(hit.trap))
+                m_port->Hit(trap->address, hit);
+    m_hits.clear();
+}
+} // namespace Coop

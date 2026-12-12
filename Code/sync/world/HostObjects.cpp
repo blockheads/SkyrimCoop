@@ -1,0 +1,177 @@
+#include <Messages/ObjectMessages.h>
+#include <algorithm>
+#include <core/Lookup.h>
+#include <world/HostObjects.h>
+#include <world/rules/Activation.h>
+#include <world/rules/State.h>
+#include <world/rules/Traps.h>
+
+namespace Coop
+{
+void HostObjects::Join(GameLoop, PlayerId aPlayer, ActorLife aBody)
+{
+    m_players[aBody.actor] = {aBody, aPlayer};
+    if (aPlayer != m_here)
+        m_joining.push_back(aPlayer);
+}
+
+void HostObjects::Retire(GameLoop, ActorLife aBody)
+{
+    if (const auto* player = Find(m_players, aBody.actor); player && player->first == aBody)
+    {
+        std::erase(m_joining, player->second);
+        m_players.erase(aBody.actor);
+    }
+    std::erase_if(m_orders, [aBody](const ObjectOrder& aOrder) { return aOrder.use.player == aBody; });
+    std::erase_if(m_picks, [aBody](const auto& aPick) { return aPick.second.grant.player == aBody; });
+    std::erase_if(m_contacts, [aBody](const TrapTouch& aTouch) { return aTouch.target == aBody; });
+}
+
+void HostObjects::Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse)
+{
+    if (MayUse(aPlayer, aActor, aUse))
+        m_orders.push_back({aPlayer, aUse});
+}
+
+void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch)
+{
+    if (aPlayer != m_here && AcceptTouch(aPlayer, aActor, aTouch))
+        m_contacts.push_back(aTouch);
+}
+
+void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
+{
+    m_events.push_back(std::move(aEvent));
+}
+
+void HostObjects::Appeared(GameLoop, uint32_t aForm)
+{
+    m_appeared.insert(aForm);
+}
+
+ObjectId HostObjects::Id(uint32_t aForm) const
+{
+    const auto* record = Find(m_records, aForm);
+    return record ? record->latest.id : ObjectId{aForm};
+}
+
+std::optional<ObjectFacts> HostObjects::Read(WorldPort& aPort, ObjectId aId) const
+{
+    if (!ValidObject(aId) || Id(aId.form) != aId)
+        return {};
+    const auto object = aPort.Inspect(aId.form);
+    if (aId.birth != ActionId{} && (!object || object->address != m_records.at(aId.form).address))
+        return {};
+    return object;
+}
+
+void HostObjects::Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick)
+{
+    const auto grant = aPick.grant;
+    if (!CompletesPick(aOrder, grant, aPick.player))
+        return;
+    m_picks.erase(grant.id.form);
+    const auto here = Read(aPort, grant.id);
+    if (!here || aOrder.use.verb != ObjectVerb::Harvested || !CanPick(*here, grant, aOrder.use.player))
+        return;
+    // The actual player already has the produce. Never put another copy in the host's actor inventory.
+    ObjectReport result{grant.id, here->base, grant.action, ObjectHarvest};
+    result.state.harvested = true;
+    aPort.Apply(here->address, result, {ObjectHarvest});
+    aPort.HarvestEvent(here->address, grant.player);
+    Capture(aPort, {grant.id.form, ObjectHarvest}, grant.action);
+}
+
+void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow)
+{
+    const auto& use = aOrder.use;
+    const auto form = use.id.form;
+    auto* pick = Find(m_picks, form);
+    if (use.verb == ObjectVerb::Harvested || use.verb == ObjectVerb::Refused)
+    {
+        if (pick)
+            Picked(aPort, aOrder, *pick);
+        return;
+    }
+    const auto here = Read(aPort, use.id);
+    if (!here)
+        return;
+    const bool local = m_here == aOrder.player;
+    const auto* old = Find(m_records, form);
+    const auto used = old ? old->latest.used : ActionId{};
+    ObjectReport result{use.id, here->base, used, 0, here->state};
+    switch (DecideUse(use, *here, used, local, pick != nullptr))
+    {
+    case UseStep::Reject:
+    case UseStep::Refresh:
+        if (!local)
+        {
+            result.fields = Applicable(*here, here->recorded | ObjectLocked | ObjectOpen | ObjectHarvest | ObjectHealth);
+            Record current{result, here->address};
+            if (old)
+            {
+                current = *old;
+                MergeObject(current.latest, result);
+            }
+            Snapshot(aPort, current, aOrder.player);
+        }
+        return;
+    case UseStep::OfferPlant:
+    {
+        const HarvestGrant grant{use.id, here->base, use.player, m_out.NewAction()};
+        m_picks.emplace(form, Picking{grant, aOrder.player, aNow});
+        m_out.SendTo(aOrder.player, MessageFrom<NotifyHarvest>(grant));
+        return;
+    }
+    case UseStep::Activate:
+    {
+        const auto pull = aPort.Activate(here->address, use.player, local);
+        // A blocked activation can return false after delivering OnActivate.
+        const auto action = pull.activated || here->blocked || !pull.clip.empty() ? m_out.NewAction() : used;
+        Capture(aPort, {form, ObjectOpen | ObjectHarvest | ObjectLocked}, action);
+        if (SendClip(pull.clip))
+            Clip(aPort, {use.id, pull.clip, aOrder.player});
+        return;
+    }
+    case UseStep::Unlock:
+        result.fields = ObjectLocked;
+        result.state.lock.locked = false;
+        break;
+    case UseStep::Lid:
+        result.fields = ObjectOpen;
+        result.state.open = use.open;
+        break;
+    case UseStep::Damage:
+        result.fields = ObjectHealth;
+        result.state.health = use.health;
+        break;
+    }
+    aPort.Apply(here->address, result, {result.fields});
+    Capture(aPort, {form, result.fields});
+}
+
+void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, uint64_t aNow)
+{
+    if (m_initial)
+    {
+        m_initial = false;
+        for (auto form : aPort.Attached())
+            m_appeared.insert(form);
+    }
+    for (const auto player : m_joining)
+        for (const auto& [_, record] : m_records)
+            Snapshot(aPort, record, player);
+    m_joining.clear();
+    Flush(aPort);
+    for (const auto& order : m_orders)
+        Use(aPort, order, aNow);
+    m_orders.clear();
+    std::erase_if(m_picks, [aNow](const auto& aPick) {
+        return aNow > aPick.second.since && aNow - aPick.second.since >= 15000;
+    });
+    for (const auto& touch : m_contacts)
+        if (const auto object = Read(aPort, touch.trap))
+            static_cast<void>(aPort.Touch(object->address, touch));
+    m_contacts.clear();
+}
+} // namespace Coop

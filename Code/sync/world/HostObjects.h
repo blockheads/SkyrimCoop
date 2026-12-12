@@ -1,0 +1,64 @@
+#pragma once
+#include <core/GameLoop.h>
+#include <core/Session.h>
+#include <party/ActivityTypes.h>
+#include <world/WorldPort.h>
+
+namespace Coop
+{
+class HostObjects
+{
+  public:
+    explicit HostObjects(Session& aSession) : m_here(aSession.Local()), m_out(aSession)
+    {
+    }
+    void Join(GameLoop, PlayerId aPlayer, ActorLife aBody);
+    void Retire(GameLoop, ActorLife aBody);
+    void Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse);
+    void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
+    void Observe(GameLoop, ObjectEvent aEvent);
+    void Appeared(GameLoop, uint32_t aForm);
+    void BetweenFrames(GameLoop, WorldPort& aPort, uint64_t aNow);
+    [[nodiscard]] bool Settled() const
+    {
+        return m_picks.empty() && m_orders.empty();
+    }
+    [[nodiscard]] ObjectId Id(uint32_t aForm) const;
+
+  private:
+    struct Picking
+    {
+        HarvestGrant grant;
+        PlayerId player{};
+        uint64_t since{};
+    };
+    struct Record
+    {
+        ObjectReport latest;
+        ObjectAddress address;
+        bool animated{};
+        bool poseLid{};
+    };
+    void Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow);
+    void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
+    void Flush(WorldPort& aPort);
+    void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});
+    void Snapshot(WorldPort& aPort, const Record& aRecord, PlayerId aPlayer);
+    void Create(WorldPort& aPort, ObjectAddress aObject);
+    void Gone(uint32_t aForm);
+    void Clip(WorldPort& aPort, const ObjectClip& aClip);
+    [[nodiscard]] std::optional<ObjectFacts> Read(WorldPort& aPort, ObjectId aId) const;
+
+    PlayerId m_here;
+    HostOutput m_out;
+    bool m_initial{true};
+    std::map<uint32_t, Record> m_records;
+    std::map<uint32_t, Picking> m_picks;
+    std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;
+    std::vector<PlayerId> m_joining;
+    std::vector<ObjectOrder> m_orders;
+    std::vector<ObjectEvent> m_events;
+    std::vector<TrapTouch> m_contacts;
+    std::set<uint32_t> m_appeared;
+};
+} // namespace Coop
