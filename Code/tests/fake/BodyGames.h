@@ -12,6 +12,7 @@ struct FakeBodies final : BodyPort
 {
     BodyScene scene;
     std::vector<BodyCommand> writes;
+    std::map<BodyId, BodyGroup> groups;
     std::map<BodyId, int> reads;
     std::map<SubjectId, BodySetting> applied;
     std::set<BodyId> unloaded;
@@ -79,8 +80,11 @@ struct FakeBodies final : BodyPort
     }
     void Present(std::span<const BodyCommand> aCommands) override
     {
+        groups.clear();
         for (const auto& command : aCommands)
         {
+            if (command.group != BodyGroup::Original)
+                groups[command.id] = command.group;
             auto& read = At(command.id);
             writes.push_back(command);
             if (command.followNode)

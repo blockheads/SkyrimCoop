@@ -50,13 +50,13 @@ std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* ap
     {
         if (aRead.held)
             return {};
-        if (!ours && (aRead.touched || aFacts.released))
-            return BodyChange::Touch;
         // A real reference placement can supersede a guest push. Small moves
         // while following that very stream are the normal body-to-node update.
-        if (aFacts.host && aRead.placed && !aFacts.settling &&
+        if (aFacts.host && aRead.placed &&
             (!apTrack || !SamePose(apTrack->latest, aRead.sample, active ? 16.f : 0.5f, active ? 4.f : 0.01f)))
             return BodyChange::Place;
+        if (!ours && ((!aFacts.settling && aRead.touched) || aFacts.released))
+            return BodyChange::Touch;
         if (active || aFacts.settling)
             return {};
         if (aFacts.moved && aFacts.contact)

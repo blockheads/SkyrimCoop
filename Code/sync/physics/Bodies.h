@@ -35,6 +35,7 @@ class Bodies
         BodySample sent;
         uint64_t model{};
         uint64_t started{};
+        uint64_t touched{};
         bool placed{};
         bool knocked{};
         bool settled{};
@@ -47,15 +48,20 @@ class Bodies
         bool refused{};
         bool released{};
         bool remoteRelease{};
+        BodyId landing{};
+        uint64_t waitUntil{};
     };
     void Track(const BodyTrack& aTrack, uint64_t aNow);
     void Forget(BodyId aId);
     void OnItem(const LooseItem& aItem);
     [[nodiscard]] bool Owner(const CopyView& aActors, const BodyRoot& aMotion, const BodySample& aSample) const;
     [[nodiscard]] std::optional<Grip> Moving(BodyId aId) const;
-    void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
-              const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand);
+    [[nodiscard]] bool WaitForSource(const BodyScene& aScene, const BodyRead& aRead, Watch& aWatch,
+                                     BodyEdit& aEdit) const;
+    void Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
+              uint64_t aNow, const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand);
     void Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlayer);
+    void RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_t aNow);
     void Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);
     Session& m_session;
     PlaybackClock& m_clock;

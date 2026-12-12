@@ -8,6 +8,7 @@
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
 #include <physics/rules/Observe.h>
+#include <physics/rules/Pile.h>
 #include <physics/rules/Playback.h>
 
 namespace Coop
@@ -172,7 +173,8 @@ void Bodies::Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlaye
     if (!SamePose(aPlay.anchor, aSample))
         aPlay.anchor = aSample;
     const auto& track = aPlay.track;
-    if (track.dragger == ActorLife{} && aSample.phase != BodyPhase::Rising && QuietBody(aPlay.anchor, aSample))
+    if (track.dragger == ActorLife{} && (aSample.phase == BodyPhase::Down || aSample.phase == BodyPhase::Dead) &&
+        QuietBody(aPlay.anchor, aSample))
     {
         m_session.Send(MessageFrom<RequestBodyEdit>({BodyChange::Rest, aPlayer, aSample}));
         m_watch[aSample.id].waiting = true;
@@ -184,8 +186,69 @@ void Bodies::Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlaye
     }
 }
 
-void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, uint64_t aNow,
-                  const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand)
+void Bodies::RestPiles(const BodyScene& aScene, const CopyView& aActors, uint64_t aNow)
+{
+    std::map<BodyId, PileMember> members;
+    for (const auto& [id, read] : aScene.reads)
+    {
+        if (id.life != LifeId{} || read.held)
+            continue;
+        auto* play = Find(m_playing, id);
+        if (!play || play->track.resting || play->track.writer != aActors.here)
+            continue;
+        const auto* watch = Find(m_watch, id);
+        if (!watch || watch->waiting || !SamePose(play->anchor, read.sample))
+            continue;
+        if (read.touched)
+            play->touched = aNow;
+        members.emplace(id, PileMember{play->anchor.tick, play->touched, read.contacts});
+    }
+    for (auto id : ReadyPiles(members, aNow))
+    {
+        auto sample = aScene.reads.at(id).sample;
+        sample.action = m_playing.at(id).track.latest.action;
+        sample.tick = aNow;
+        m_session.Send(MessageFrom<RequestBodyEdit>({BodyChange::Rest, aActors.local, sample}));
+        m_watch.at(id).waiting = true;
+    }
+}
+
+bool Bodies::WaitForSource(const BodyScene& aScene, const BodyRead& aRead, Watch& aWatch, BodyEdit& aEdit) const
+{
+    // The solver can move a plate before the reliable release and the
+    // bucket's free-flight grant return. Do not apply the plate's old rest.
+    const auto here = m_session.Local();
+    const auto now = aEdit.sample.tick;
+    for (auto other : aRead.contacts)
+    {
+        const auto* seen = Find(aScene.reads, other);
+        const auto* pending = Find(m_watch, other);
+        const auto grip = Moving(other);
+        const bool ours = grip && grip->writer == here;
+        if (ours && (!m_items.contains(other.subject) || (seen && seen->held)))
+        {
+            aEdit.source = other;
+            aEdit.sourceAction = grip->action;
+            return false;
+        }
+        if (aWatch.landing == BodyId{} && (ours || (pending && pending->released) || (seen && seen->touched)))
+        {
+            aWatch.landing = other;
+            aWatch.waitUntil = now + 500;
+        }
+    }
+    if (now >= aWatch.waitUntil)
+        return false;
+    const auto flight = Moving(aWatch.landing);
+    if (!flight || flight->writer != here || m_items.contains(aWatch.landing.subject))
+        return true;
+    aEdit.source = aWatch.landing;
+    aEdit.sourceAction = flight->action;
+    return false;
+}
+
+void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRead& aRead, const BodyScene& aScene,
+                  uint64_t aNow, const LooseItem* apItem, ActionId aLast, BodyCommand& aCommand)
 {
     auto sample = aRead.sample;
     const auto id = sample.id;
@@ -235,13 +298,9 @@ void Bodies::Read(const CopyView& aActors, const BodyRoot& aMotion, const BodyRe
                            ? !SamePose(play->anchor, sample, 1.f, 0.05f)
                            : InMotion(sample) || !SamePose(watch.first, sample);
     BodyEdit edit{{}, aActors.local, sample};
-    for (const auto other : aRead.contacts)
-        if (const auto grip = Moving(other); grip && grip->writer == aActors.here)
-        {
-            edit.source = other;
-            edit.sourceAction = grip->action;
-            break;
-        }
+    if (loose && moved && !aRead.touched && !aRead.placed && !watch.released && (!track || track->resting) &&
+        WaitForSource(aScene, aRead, watch, edit))
+        return;
     const bool owner = !loose && Owner(aActors, aMotion, sample);
     const bool host = aActors.host == aActors.here;
     const bool settling = play && track->resting && (!play->settled || aRead.model != play->model);
@@ -406,11 +465,12 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
             play->unloaded = false;
         const auto* item = id.life == LifeId{} ? Find(aItems, id.subject) : nullptr;
         const auto last = apHost && id.life != LifeId{} ? apHost->LastRest(id) : ActionId{};
-        Read(aActors, aMotion, read, aNow, item, last, command);
+        Read(aActors, aMotion, read, scene, aNow, item, last, command);
         if (command.group != BodyGroup::Original || command.knock != KnockStep::None || command.release ||
             command.followNode || command.write != BodyWrite::None)
             commands.push_back(std::move(command));
     }
+    RestPiles(scene, aActors, aNow);
     if (poll)
     {
         std::erase_if(m_watch, [&](const auto& aRow) { return !scene.reads.contains(aRow.first); });
