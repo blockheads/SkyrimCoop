@@ -36,6 +36,7 @@ Clock::time_point s_firstFrame;
 bool s_leaveOnCopy{};
 uint32_t s_leftCopy{};
 uint64_t s_leftFrame{};
+uint64_t s_collectedFrame{};
 
 struct Session
 {
@@ -231,6 +232,7 @@ Json Command(const Json& aRequest)
         return {{"ok", true},
                 {"first_copy", s_leftCopy},
                 {"left_frame", s_leftFrame},
+                {"collected_frame", s_collectedFrame},
                 {"frames", s_frames},
                 {"remaining", RegisteredForms(forms)}};
     }
@@ -304,6 +306,8 @@ void Poll()
     Play::BetweenFrames();
     if (s_files.Directory().empty())
         return;
+    if (s_leftCopy && !s_collectedFrame && !TESForm::GetById(s_leftCopy))
+        s_collectedFrame = s_frames;
     if (s_leaveOnCopy)
     {
         if (const auto form = PlayerCopy())

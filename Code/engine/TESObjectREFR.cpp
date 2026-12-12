@@ -10,6 +10,7 @@
 #include <ExtraData/ExtraOwnership.h>
 
 #include <Misc/PapyrusNatives.h>
+#include <Functions/Papyrus.h>
 
 #include <ExtraData/ExtraContainerChanges.h>
 #include <Interface/ItemMenuWatch.h>
@@ -242,14 +243,16 @@ ExtraDataList* TESObjectREFR::GetExtraDataList() noexcept
     return &extraData;
 }
 
-// Delete() should only be used on temporaries
-void TESObjectREFR::Delete() const noexcept
+void TESObjectREFR::Delete() noexcept
 {
-    using ObjectReference = TESObjectREFR;
-
-    PAPYRUS_FUNCTION(void, ObjectReference, Delete);
-
-    s_pDelete(this);
+    // The plugin can load without observing the VM's native registration. Address 56154
+    // runs the same native, including the post-render DeleteFunctor, with no script stack.
+    auto* vm = GameVM::Get();
+    if (IsTemporary() && !IsDeleted() && vm && vm->virtualMachine)
+    {
+        ENGINE_FUNCTION(remove, 56154);
+        remove(vm->virtualMachine, 0, this);
+    }
 }
 
 // Skyrim: MoveTo() can fail, causing the object to be deleted

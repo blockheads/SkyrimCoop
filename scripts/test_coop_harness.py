@@ -940,10 +940,10 @@ class NpcCopies(unittest.TestCase):
         self.assertLess(len(detail), 1024)
 
     def test_quick_leave_needs_a_real_first_copy_and_an_empty_form_table_after_a_second_of_frames(self):
-        row = dict(remaining=[], frames=453, left_frame=393, first_copy=0xFF000834)
+        row = dict(remaining=[], frames=453, left_frame=393, collected_frame=395, first_copy=0xFF000834)
         self.assertTrue(population.released(row, True))
         for change in (dict(remaining=[dict(disabled=True, deleted=True)]), dict(frames=452),
-                       dict(first_copy=0), dict(first_copy=population.ORGNAR), dict(left_frame=0)):
+                       dict(first_copy=0), dict(first_copy=population.ORGNAR), dict(left_frame=0), dict(collected_frame=396)):
             self.assertFalse(population.released(dict(row, **change), True))
         self.assertFalse(population.released(dict(row, remaining=[dict(disabled=True, deleted=True)]), False))
 

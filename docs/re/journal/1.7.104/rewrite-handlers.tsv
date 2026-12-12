@@ -35,3 +35,5 @@ time	op	id	rva	item
 2026-12-12T10:55:22Z	read	14646	0x1e6480	{"name":"TESForm::SetDisabled"}
 2026-12-12T10:55:22Z	read	38616	0x6cc910	{"name":"Character::StartDeferredKill"}
 2026-12-12T10:55:22Z	read	38618	0x6cc950	{"name":"Actor::EndDeferredKill"}
+2026-12-12T10:59:32Z	read	56154	0xa45360	{"name":"papyrus::ObjectReference::Delete"}
+2026-12-12T10:59:32Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Func1_56116"}

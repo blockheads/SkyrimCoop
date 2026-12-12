@@ -2,7 +2,6 @@
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Functions/Actor.h>
-#include <Functions/Forms.h>
 #include <Functions/References.h>
 #include <Memory.h>
 #include <PlayerCharacter.h>
@@ -24,15 +23,10 @@ bool DeleteSpawned(Actor& aActor)
 {
     if (!aActor.IsTemporary() || aActor.IsDeleted())
         return true;
-    // 41294 collects deleted temporary actors. A disabled actor skips collection, and a
-    // queued Disable can outlive its form (docs/re/systems/copy-lifecycle.md).
-    if (aActor.IsDisabled())
-    {
-        ENGINE_FUNCTION(setDisabled, 14646);
-        setDisabled(&aActor, false);
-    }
-    aActor.SetDelete(true);
-    return aActor.IsDeleted() && !aActor.IsDisabled();
+    // ObjectReference.Delete drops the model and queues collection. Never queue a
+    // separate actor Disable, which can outlive the form (copy-lifecycle.md).
+    aActor.Delete();
+    return aActor.IsDeleted();
 }
 } // namespace
 

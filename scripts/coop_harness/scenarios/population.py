@@ -172,7 +172,8 @@ def measure(ctx, originals, start, check):
 
 def released(sample, quick):
     return (not sample["remaining"] and (not quick or (sample["first_copy"] >= CREATED_ID
-            and 0 < sample["left_frame"] <= sample["frames"] - 60)))
+            and 0 < sample["left_frame"] <= sample["frames"] - 60
+            and sample["left_frame"] < sample["collected_frame"] <= sample["left_frame"] + 2)))
 
 
 def verify_retirement(ctx, copies=None):
@@ -189,7 +190,8 @@ def verify_retirement(ctx, copies=None):
     for who, row in last.items():
         forms = [row["first_copy"]] if quick else sorted(copies[who])
         log(f"[{who}] retired {', '.join(f'{form:08X}' for form in forms)} "
-            f"leave_frame={row['left_frame']} confirmed_frame={row['frames']}")
+            f"leave_frame={row['left_frame']} collected_frame={row.get('collected_frame', 0)} "
+            f"confirmed_frame={row['frames']}")
 
 
 def quick_leave(ctx):

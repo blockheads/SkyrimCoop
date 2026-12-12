@@ -33,9 +33,17 @@ Task 80 can therefore retain the allocation while 41691's lookup through 14617 f
 initial live checks but left the actor registered. The disabled branch of 41294 at
 `+0x77ae56` comes first. It takes the actor off the process list and bypasses collection.
 In `20261212-045113-duo` the guest left at frame 51. The deleted and disabled player copy
-still resolved at frame 484. At the between-frame boundary, mark a spawned temporary actor
-deleted directly. If already disabled, clear just the disabled flag (14646) without running
-Enable. Leave the actual collection to 41294. Adopted placed actors stay registered.
+still resolved at frame 484. Direct SetDelete alone passed the next quick leave
+(`045724-duo`). It omits the model teardown and the second collection path in the engine's native.
+
+**Use ObjectReference.Delete (56154) on our temporary actors.** This is the native the old
+bridge called. The port calls its typed address with the live VM and stack 0. This works without
+intercepting VM native registration. It marks deletion through the same 37564 at `+0xa453a2`,
+then drops the model via 12358 or task 24 (36943). It sets temporary-reference flags through
+14664. Unless persistent it queues a DeleteFunctor at `+0xa45489` for after rendering. Its
+56116 resolves the handle again and calls 36459 if the reference still exists and is not persistent.
+This handles an already disabled actor without changing the disabled flag. Never enqueue task 80
+for deletion. Adopted placed actors stay registered.
 
 The disable slot (`+0x448`) on an ordinary reference resolves to 19801 itself. The loose
 object in `PlacedItems` has no actor task 80. A model rebuild also uses 19801 synchronously,
