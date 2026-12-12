@@ -20,12 +20,12 @@ from coop_harness import Session
 from coop_harness.actions.actors import ActorsActions
 from coop_harness.actions.combat import CombatActions
 from coop_harness.actions.physics import PhysicsActions
-from coop_harness.common import WINDOWS
+from coop_harness.common import ROOT, WINDOWS
 from coop_harness.errors import TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
 from coop_harness.scenarios import arrival, carry, dialogue, pickup, population
-from coop_harness.source_tags import tags_for
+from coop_harness.source_tags import FILE_TAGS, FOLDER_TAGS, PATTERN_TAGS, tags_for
 from coop_harness.test_join_world import KEPT, heartbeat
 
 
@@ -4132,22 +4132,74 @@ class RidersBadClips(unittest.TestCase):
 
 class SourceTags(unittest.TestCase):
     def test_a_file_takes_its_listing_else_its_pattern_else_its_deepest_folder(self):
-        self.assertEqual(tags_for("Code/sync/core/ItemIds.h"), {"objects", "inventory"})  # listed, any extension
-        self.assertEqual(tags_for("Code/sync/core/ItemIds.cpp"), {"objects", "inventory"})
+        # SaveTransfer has its own tags even though it also matches *Save* inside join.
+        for suffix in ("h", "cpp"):
+            self.assertEqual(tags_for(f"Code/sync/join/SaveTransfer.{suffix}"),
+                             {"join", "load", "network", "save", "steam"})
+        self.assertEqual(tags_for("Code/sync/join/rules/SaveRequests.cpp"), {"join", "load", "save"})
         self.assertEqual(tags_for("Code/sync/combat/Brand_New.cpp"), {"combat"})
         self.assertEqual(tags_for("Code/plugin/Ui/Deep/Er/New.cpp"), {"session", "ui"})
         self.assertEqual(tags_for("Code/plugin/Diagnostics/New.cpp"), set())  # no duo flow
+        self.assertEqual(tags_for("Code/adapters/.clang-tidy"), set())
+        self.assertEqual(tags_for("Code/tests/unit/combat/fight_tests.cpp"), set())
         self.assertEqual(tags_for("scripts/anything.py"), {"core"})
         self.assertIsNone(tags_for("Elsewhere/New.cpp"))
+
+    def test_listings_still_match_sources_after_a_move(self):
+        from fnmatch import fnmatchcase
+        paths = [p.relative_to(ROOT) for p in (ROOT / "Code").rglob("*") if p.is_file()]
+        paths.extend(p.relative_to(ROOT) for p in ROOT.glob("*.lua"))
+        files = {p.as_posix() for p in paths}
+        stems = {p.with_suffix("").as_posix() for p in paths}
+        self.assertFalse(FILE_TAGS.keys() - files - stems)
+        for folder in FOLDER_TAGS:
+            self.assertTrue((ROOT / folder).is_dir(), folder)
+        for pattern, _ in PATTERN_TAGS:
+            self.assertTrue(any(fnmatchcase(path, pattern) for path in files), pattern)
 
     def test_a_features_files_select_its_flows(self):
         session = Session()
         self.addCleanup(session.close)
-        for path, flow in (("Code/sync/tools/DevCommands.cpp", "killmove-odds-every-swing"),
-                           ("Code/sync/travel/ArrivalStack.h", "party-stacks-on-arrival")):
+        session.validate_source_tags()
+        for path, flow in (
+            ("Code/sync/tools/rules/Developer.cpp", "killmove-odds-every-swing"),
+            ("Code/sync/travel/rules/Travel.h", "party-stacks-on-arrival"),
+            ("Code/sync/holders/rules/Barter.cpp", "guest-barter-follows-merchant-stock"),
+            ("Code/sync/head_tracking/rules/Looks.cpp", "npc-looks-at-guest-talker"),
+            ("Code/sync/party/rules/Rewards.cpp", "quest-perk-turn-in-guest"),
+            ("Code/sync/game/Justice.cpp", "guest-guard-arrest-fine"),
+            ("Code/adapters/Actors/Outfit.cpp", "player-equipment-guest"),
+            ("Code/adapters/Mounts/Bindings.cpp", "guest-rides-host-horse"),
+            ("Code/hooks/Intercepts/FormIds.cpp", "host-menu-loads-party"),
+            ("Code/hooks/Intercepts/Pairs.cpp", "kill-moves-cross"),
+            ("Code/hooks/Intercepts/Stealth.h", "guest-eye-is-hosts"),
+            ("Code/encoding/Messages/SorceryMessages.h", "guest-summons-familiar"),
+            ("Code/encoding/Values/GraphPlayback.h", "copy-poses-every-frame-guest"),
+            ("Code/plugin/Play/Storage.cpp", "guest_keeps_own_state_on_reload"),
+            ("Code/harness/TestHarness/Play/MenuProbe.cpp", "guest-journal-keeps-world-running"),
+        ):
             with self.subTest(path):
+                self.assertTrue((ROOT / path).is_file())
                 self.assertIn(flow, session.scenario_names([], ",".join(sorted(tags_for(path)))))
-        self.assertEqual(tags_for("Code/sync/combat/hit_rules_tests.cpp"), set())  # the gate runs unit tests
+
+    def test_affected_runs_only_targeted_flows_once_and_respects_fixture_and_account_limits(self):
+        session = Session()
+        self.addCleanup(session.close)
+        args = argparse.Namespace(check=False, run=True, dry_run=True, files=[
+            "Code/sync/game/Game.cpp", "Code/tests/games/anything.cpp", "docs/notes.md",
+            "Code/sync/mounts/Mounts.cpp", "Code/hooks/Intercepts/Mounts.h", "Code/adapters/Steam/Steam.cpp",
+        ])
+        output = io.StringIO()
+        with patch("coop_harness.runner.CLIENT_USER", ""), contextlib.redirect_stdout(output):
+            session.command_affected(args)
+        listed, dry_run = output.getvalue().split("Would run scenario --tag ")
+        self.assertIn("core changed:", listed)
+        self.assertNotIn("Code/tests/", listed)
+        self.assertNotIn("docs/", listed)
+        self.assertEqual(dry_run.splitlines()[0], "join,mounts,movement,steam")
+        self.assertEqual(dry_run.splitlines().count("  guest-rides-host-horse"), 1)
+        for excluded in ("native-mounts", "guest-horse-in-trap", "guest-joins-by-invite", "journey-first-session"):
+            self.assertNotIn(excluded, dry_run)
 
 
 class LocalPaths(unittest.TestCase):
