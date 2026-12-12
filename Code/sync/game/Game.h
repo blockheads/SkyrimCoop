@@ -447,7 +447,7 @@ class Game
         return m_load.Paused();
     }
     [[nodiscard]] bool NativeChangesPending() const;
-    [[nodiscard]] std::optional<WorldSave> SaveBase();
+    [[nodiscard]] std::optional<WorldSave> SaveBase(const Host& aHost);
     void CaptureSave(Host& aHost);
     void LeaveWorld(WorldId aNext, const CharacterRoster& aRoster);
     void Adopt(std::unique_ptr<Live> aFresh);

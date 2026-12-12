@@ -48,14 +48,14 @@ bool AtSavedPosition(const Location& aSeen, const Location& aTarget)
            std::abs(aSeen.z - aTarget.z) <= 32.f;
 }
 
-bool HasActorTimers(const std::optional<CharacterSheet>& aSheet)
+bool HasActorTimers(const CharacterSheet& aSheet)
 {
-    return aSheet && (!aSheet->personal.effects.empty() || !aSheet->personal.cooldowns.empty());
+    return !aSheet.personal.effects.empty() || !aSheet.personal.cooldowns.empty();
 }
 
 bool AdvanceActorTimers(Character& aCharacter, float aPlayedSeconds)
 {
-    if (!HasActorTimers(aCharacter.sheet) || !std::isfinite(aPlayedSeconds) || aPlayedSeconds <= 0)
+    if (!aCharacter.sheet || !HasActorTimers(*aCharacter.sheet) || !std::isfinite(aPlayedSeconds) || aPlayedSeconds <= 0)
         return false;
     auto& state = aCharacter.sheet->personal;
     state = Personal::Advance(std::move(state), aPlayedSeconds);

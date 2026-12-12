@@ -173,14 +173,11 @@ bool Game::NativeChangesPending() const
     return !m_live->Settled() || (m_ports.copies && m_ports.copies->Deleting());
 }
 
-std::optional<WorldSave> Game::SaveBase()
+std::optional<WorldSave> Game::SaveBase(const Host& aHost)
 {
-    if (Paused() || !m_live->host || m_leaveAfterTransfer)
+    if (!aHost.visits.Playing(m_hostId) || !aHost.inventory.Accounted(loop, m_live->inventory) || NativeChangesPending())
         return {};
-    const auto& host = *m_live->host;
-    if (!host.visits.Playing(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) || NativeChangesPending())
-        return {};
-    auto records = host.Party({World(), HostOutput(m_live->session).NewAction()});
+    auto records = aHost.Party({World(), HostOutput(m_live->session).NewAction()});
     if (!ValidSave(records))
         return {};
     return records;
@@ -188,9 +185,12 @@ std::optional<WorldSave> Game::SaveBase()
 
 std::optional<WorldSave> Game::SavePoint()
 {
-    auto point = SaveBase();
+    if (!m_live->host || Paused() || m_leaveAfterTransfer)
+        return {};
+    const auto& host = *m_live->host;
+    auto point = SaveBase(host);
     if (point)
-        (void)ApplyGuestSamples(*point, m_live->host->Samples(false));
+        (void)ApplyGuestSamples(*point, host.Samples(false));
     return point;
 }
 
@@ -203,7 +203,7 @@ GuestSamples Game::Host::Samples(bool aLivingPositionsOnly) const
             continue;
         const auto& actor = inventory.Player(player);
         const auto place = actor.alive || !aLivingPositionsOnly ? motion.Position(actor.body) : std::nullopt;
-        const float played = HasActorTimers(progress.sheet) ? time.PlayedSinceSheet(player) : 0.f;
+        const float played = progress.sheet && HasActorTimers(*progress.sheet) ? time.PlayedSinceSheet(player) : 0.f;
         if (place || played > 0)
             samples.push_back({progress.character, progress.account, actor.body, place, played});
     }
@@ -245,7 +245,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
         return {};
     }
     // Movement and elapsed time are pinned separately. The cache always holds the reported timers.
-    auto point = SaveBase();
+    auto point = SaveBase(host);
     if (!point)
         return {};
     for (auto& character : point->characters)
