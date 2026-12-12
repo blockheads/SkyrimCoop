@@ -15,5 +15,7 @@ struct LoadProof
 };
 
 [[nodiscard]] bool MatchesTransfer(std::string_view aFile, std::string_view aExpected);
+// An ordinary host save can predate this mod. A missing co-save is allowed, a damaged one is not.
+[[nodiscard]] LoadResult CheckHostLoad(const LoadProof& aProof, bool aReady, bool aExpired);
 [[nodiscard]] LoadResult CheckTransfer(const LoadProof& aProof, bool aReady, bool aExpired);
 } // namespace Coop

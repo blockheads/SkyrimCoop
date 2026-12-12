@@ -2,6 +2,7 @@
 #include <Play/Character.h>
 #include <Play/CoSave.h>
 #include <adapters/Saves/Scratch.h>
+#include <join/PartyArchive.h>
 #include <join/SavePort.h>
 #include <join/rules/LoadProof.h>
 
@@ -27,7 +28,26 @@ class Storage final : public SavePort
     [[nodiscard]] EquipmentAccess Equip(const Quantity& aCarried, const Quantity& aWorn) override;
     void ClearFade() override;
 
-    void Pump(Game* apGame);
+    LoadResult Pump(Game* apGame);
+    [[nodiscard]] bool ChangingWorld() const;
+    [[nodiscard]] bool InvalidRecords() const
+    {
+        return m_invalid;
+    }
+    [[nodiscard]] PartyArchive& Archive()
+    {
+        return m_archive;
+    }
+    [[nodiscard]] std::optional<Character> TakeGuest();
+    // Creating a character from a loaded solo game needs a way back until entry succeeds.
+    [[nodiscard]] bool BackUp();
+    [[nodiscard]] bool HasBackup() const
+    {
+        return m_backup.has_value();
+    }
+    [[nodiscard]] LoadResult RestoreBackup();
+    void ForgetBackup();
+
     [[nodiscard]] bool Transferring() const
     {
         return m_transfer.has_value();
@@ -35,6 +55,17 @@ class Storage final : public SavePort
     [[nodiscard]] bool Idle() const;
 
   private:
+    struct Ordinary
+    {
+        uint64_t started{};
+        LoadProof proof;
+    };
+    struct Backup
+    {
+        NativeSave files;
+        PartyArchive::Record original;
+        LoadResult result{LoadResult::Playing};
+    };
     struct Transfer
     {
         SaveKey key;
@@ -44,6 +75,11 @@ class Storage final : public SavePort
         LoadResult last{LoadResult::Pending};
         bool detached{};
     };
+    PartyArchive m_archive;
+    bool m_invalid{};
+    std::optional<Ordinary> m_ordinary;
+    std::optional<Backup> m_backup;
+    std::optional<Character> m_guest;
     PlayerState m_player;
     Native::Scratch m_files;
     std::optional<FilePickup> m_pickup;

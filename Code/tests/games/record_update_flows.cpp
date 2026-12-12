@@ -1,6 +1,7 @@
 #include <Messages/CharacterSheetMessages.h>
 #include <algorithm>
 #include <fake/SaveGames.h>
+#include <join/PartyArchive.h>
 #include <utility>
 
 using namespace Coop;
@@ -275,4 +276,44 @@ TEST_CASE("A coherent ordinary save is reused until a sheet, a reward or the ros
     REQUIRE(after);
     CHECK(after != given);
     CHECK(after == host.SavingRecords());
+}
+
+TEST_CASE("After the last guest leaves the next solo save still contains the guest and the party rewards",
+          "[save][records][join][req:features/session:R3]")
+{
+    PartyArchive archive;
+    const Character local{hostId, first, {}, {}, 0, true, 101, PlayerSheet("Home")};
+    {
+        FakeInventory bag;
+        Game host(world, ana, ana, first, {.inventory = bag});
+        REQUIRE(host.OpenHost(local, nullptr));
+        archive.Replace(host.SavingRecords());
+        REQUIRE(host.Join(ben, {second}, {{goldStack, 4}}, guestId));
+        REQUIRE(host.Grant({kGold, 9}));
+        for (int i = 0; i < 5; ++i)
+        {
+            host.Update();
+            host.BetweenFrames();
+        }
+        host.Leave(ben);
+        archive.Replace(host.SavingRecords());
+    }
+
+    const auto soloSave = archive.Current();
+    REQUIRE(soloSave);
+    archive.Replace({});
+    CHECK_FALSE(archive.Open());
+    archive.Replace(soloSave);
+    const auto loaded = archive.Open();
+    REQUIRE(loaded);
+    FakeInventory returned;
+    Game next(nextWorld, ana, ana, first, {.inventory = returned});
+    REQUIRE(next.OpenHost(local, &*loaded));
+    const auto updated = next.SavePoint();
+    REQUIRE(updated);
+    CHECK(updated->rewards == std::vector<Gift>{{kGold, 9}});
+    const auto saved = std::ranges::find(updated->characters, guestId, &Character::id);
+    REQUIRE(saved != updated->characters.end());
+    CHECK(saved->bag.at(goldStack) == 13);
+    CHECK(saved->receivedThrough == 1);
 }

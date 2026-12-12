@@ -47,3 +47,23 @@ TEST_CASE("Only the requested save stem and Skyrim's ESS filename complete a pre
     proof.nameMatches = MatchesTransfer(name, name);
     CHECK(CheckTransfer(proof, true, false) == LoadResult::Loaded);
 }
+
+TEST_CASE("An ordinary load can predate the party but cannot reuse a previous record after preparation",
+          "[load][req:features/session:R3]")
+{
+    LoadProof proof{.finished = true};
+    CHECK(CheckHostLoad(proof, true, false) == LoadResult::Refused);
+    proof.prepared = true;
+    CHECK(CheckHostLoad(proof, true, false) == LoadResult::Reverting);
+    proof.world = true;
+    CHECK(CheckHostLoad(proof, false, false) == LoadResult::Reverting);
+    CHECK(CheckHostLoad(proof, false, true) == LoadResult::Failed);
+    CHECK(CheckHostLoad(proof, true, false) == LoadResult::Loaded);
+    CHECK(CheckTransfer(proof, true, false) == LoadResult::Failed);
+    proof.recordsMatch = false;
+    CHECK(CheckHostLoad(proof, true, false) == LoadResult::Failed);
+    proof.recordsMatch = true;
+    CHECK(CheckHostLoad(proof, true, false) == LoadResult::Loaded);
+    proof.finished = false;
+    CHECK(CheckHostLoad(proof, true, false) == LoadResult::Failed);
+}
