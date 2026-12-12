@@ -1,4 +1,6 @@
+#include <Actor.h>
 #include <DirectCall.h>
+#include <Functions/Graphics.h>
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/JitAssembly.h>
@@ -71,10 +73,18 @@ struct Lowest : Hooks::Detour<46877>
     }
 };
 
+Engine::SignatureOf<19750>* s_bumped{};
 Engine::SignatureOf<38571>* s_combat{};
 Engine::SignatureOf<37764>* s_detection{};
 Engine::SignatureOf<39509>* s_light{};
 Engine::SignatureOf<27284>* s_skill{};
+
+// Only the noise check in player update. The collision itself has already happened.
+TESObjectREFR* Bumped(NiAVObject* apNode)
+{
+    auto* ref = s_bumped(apNode);
+    return s_calls.noise && !s_calls.noise(ref) ? nullptr : ref;
+}
 
 bool Combat(Actor* apVictim, Actor* apStriker)
 {
@@ -168,6 +178,14 @@ void CompareAt(uint32_t aId, ptrdiff_t aOffset, uint32_t aGlobal)
 
 void InstallCalls()
 {
+    const VersionDbPtr<uint8_t> update(40447);
+    ENGINE_FUNCTION(find, 19750);
+    if (const auto* site =
+            DirectCall::Match(update.Get(), SkyrimRuntime::BumpedReference, reinterpret_cast<uintptr_t>(find.Get())))
+        SwapCall(site, s_bumped, &Bumped);
+    else
+        spdlog::warn("Changed bump lookup in 40447. Keeping native bump noise.");
+
     const VersionDbPtr<uint8_t> strike(44016);
     ENGINE_FUNCTION(combat, 38571);
     ENGINE_FUNCTION(level, 37764);

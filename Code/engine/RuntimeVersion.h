@@ -97,6 +97,7 @@ inline constexpr size_t CursorPostDisplaySlot = 6; // CursorMenu vtable (215246)
 
 // Steam 1.7.104 only. The detection comparisons use the same target register (R14).
 inline constexpr bool DetectionSites = Version == std::array{1, 7, 104, 0};
+inline constexpr ptrdiff_t BumpedReference = 0x38B; // 40447 resolves the bumped character through 19750
 inline constexpr ptrdiff_t DetectionRange = 0x16F; // 37774, before the non-target reduction
 inline constexpr ptrdiff_t DetectionRays = 0x28D; // 37768, before the single-ray fallback
 inline constexpr ptrdiff_t DetectionLight = 0x211; // 37774 calls 39509

@@ -8,8 +8,6 @@ TEST_CASE_METHOD(FightGames, "A guest's bump, light and muffle reach the host's 
     guest.stealth.local = Exposure{second, 100, 37, .25f};
     Frames();
     CHECK(home.stealth.received.at(second.actor) == *guest.stealth.local);
-    CHECK_FALSE(StealthCallbacks::AcceptNoise(true));
-    CHECK(StealthCallbacks::AcceptNoise(false));
     guest.stealth.local->noise = 0;
     guest.stealth.local->light = 4;
     Frames();
@@ -17,6 +15,21 @@ TEST_CASE_METHOD(FightGames, "A guest's bump, light and muffle reach the host's 
     host.Leave(ben);
     Frames();
     CHECK(home.stealth.received.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "Bumping another player stays quiet, bumping the guard alerts the host",
+                 "[stealth][bump][req:party/between-players:R5]")
+{
+    guest.stealth.local = Exposure{second, 0, 37, 1.f};
+    const auto bump = [&](ActorLife aBody) {
+        const bool player = guest.actors.created.at(aBody.actor) == CopyKind::Player;
+        if (StealthCallbacks::AcceptNoise(player))
+            guest.stealth.local->noise = 100;
+        Frames();
+        return home.stealth.received.at(second.actor).noise;
+    };
+    CHECK(bump(first) == 0);
+    CHECK(bump(guard) == 100);
 }
 
 TEST_CASE_METHOD(FightGames, "A guest's eye follows the host's witnesses and combat groups alone",

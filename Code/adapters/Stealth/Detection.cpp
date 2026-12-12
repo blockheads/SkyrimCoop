@@ -40,7 +40,7 @@ bool Senses::Player(TESObjectREFR* apActor) const
     return row && row->side == CombatSide::OtherPlayer;
 }
 
-bool Senses::Noise(Actor* apActor) const
+bool Senses::Noise(TESObjectREFR* apActor) const
 {
     return StealthCallbacks::AcceptNoise(Player(apActor));
 }

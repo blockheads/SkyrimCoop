@@ -8,7 +8,7 @@ namespace Hooks
 struct StealthCallbacks
 {
     void (*pass)(ActorKnowledge*, CrimeEngine::DetectionState*);
-    bool (*noise)(Actor*);
+    bool (*noise)(TESObjectREFR*);
     bool (*highest)(Actor*, int32_t&, uint32_t&);
     bool (*lowest)(Actor*, float&);
     bool (*player)(TESObjectREFR*);
