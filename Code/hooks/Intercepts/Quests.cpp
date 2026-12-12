@@ -1,15 +1,16 @@
 #include <DirectCall.h>
 #include <Events.h>
 #include <Functions/Forms.h>
+#include <HookSwitch.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Quests.h>
 #include <RuntimeVersion.h>
 #include <atomic>
-#include <intrin.h>
-#include <span>
+#include <iterator>
 #include <spdlog/spdlog.h>
-#include <unordered_set>
+#include <utility>
 
 namespace Hooks
 {
@@ -166,54 +167,54 @@ struct FindFragment : Detour<53429>
 };
 #endif
 
-// The getters have other readers, including 12728 while tearing down stale native aliases.
-// Verify the calling instruction without patching any caller (including 29924).
-using Readers = std::unordered_set<const void*>;
-Readers s_targets, s_references, s_locations;
+// A plugin can wrap any one of these calls independently. Keep its target per site and let
+// the original read finish before substituting a displayed slot. All other callers stay native.
+using Handle = BSPointerHandle<TESObjectREFR>;
+Engine::SignatureOf<25066>* s_reference[std::size(SkyrimRuntime::QuestReferences)]{};
+Engine::SignatureOf<25067>* s_location[std::size(SkyrimRuntime::QuestLocations)]{};
 
-void ReadersOf(Readers& aReaders, std::span<const SkyrimRuntime::AliasRead> aSites, uintptr_t aGetter)
+template <size_t I> Handle* ReadReference(TESQuest* apQuest, Handle* apOut, uint32_t aSlot)
 {
-    for (const auto& [id, offset] : aSites)
-    {
-        const VersionDbPtr<uint8_t> function(id);
-        if (const auto* call = DirectCall::Match(function.Get(), offset, aGetter))
-            aReaders.insert(call + 5);
-        else
-            spdlog::warn("Quest alias read at {}+{:#x} has changed. Keeping Skyrim's lookup.", id, offset);
-    }
-}
-
-struct ReadReference : Detour<25066>
-{
-    using Handle = BSPointerHandle<TESObjectREFR>;
-    static Handle* Hook(TESQuest* apQuest, Handle* apOut, uint32_t aSlot)
-    {
-        const auto* caller = _ReturnAddress();
-        const bool target = s_targets.contains(caller);
-        if (apQuest && apOut && s_calls.reference && (target || s_references.contains(caller)))
-            if (const auto shown = s_calls.reference(apQuest->formID, aSlot))
-            {
-                apOut->handle.iBits = *shown;
+    auto* result = s_reference[I](apQuest, apOut, aSlot);
+    if (s_calls.reference && apQuest && apOut && result == apOut)
+        if (const auto shown = s_calls.reference(apQuest->formID, aSlot))
+        {
+            apOut->handle.iBits = *shown;
 #if COOP_TEST_HARNESS
-                if (const auto* trace = s_trace.load(); target && trace)
+            if constexpr (SkyrimRuntime::QuestReferences[I].marker)
+                if (const auto* trace = s_trace.load())
                     trace->target(apQuest->formID, aSlot, *shown);
 #endif
-                return apOut;
-            }
-        return Real(apQuest, apOut, aSlot);
-    }
-};
+        }
+    return result;
+}
 
-struct ReadLocation : Detour<25067>
+template <size_t I> BGSLocation* ReadLocation(TESQuest* apQuest, uint32_t aSlot)
 {
-    static BGSLocation* Hook(TESQuest* apQuest, uint32_t aSlot)
+    auto* result = s_location[I](apQuest, aSlot);
+    if (s_calls.location && apQuest)
+        if (const auto shown = s_calls.location(apQuest->formID, aSlot))
+            return *shown;
+    return result;
+}
+
+template <class Fn> void Redirect(SkyrimRuntime::AliasRead aSite, Fn*& aPrevious, Fn* apHook)
+{
+    const VersionDbPtr<uint8_t> caller(aSite.id);
+    const auto* base = caller.Get();
+    if (!base || !DirectCall::Target(base + aSite.offset))
     {
-        if (apQuest && s_calls.location && s_locations.contains(_ReturnAddress()))
-            if (const auto shown = s_calls.location(apQuest->formID, aSlot))
-                return *shown;
-        return Real(apQuest, aSlot);
+        spdlog::warn("Quest alias read at {}+{:#x} is no longer a direct call. Skipping it.", aSite.id, aSite.offset);
+        return;
     }
-};
+    SwapCall(base + aSite.offset, aPrevious, apHook);
+}
+
+template <size_t... R, size_t... L> void SwapReaders(std::index_sequence<R...>, std::index_sequence<L...>)
+{
+    (Redirect(SkyrimRuntime::QuestReferences[R], s_reference[R], &ReadReference<R>), ...);
+    (Redirect(SkyrimRuntime::QuestLocations[L], s_location[L], &ReadLocation<L>), ...);
+}
 
 struct Stage : Detour<53987>
 {
@@ -265,16 +266,12 @@ struct Visit : Detour<32372>
 };
 
 Initializer s_quests([] {
+    const HookGate gate(__FILE__);
+    if (PatchesSuppressed())
+        return;
     if constexpr (SkyrimRuntime::QuestReaders)
-    {
-        ENGINE_FUNCTION(reference, 25066);
-        ENGINE_FUNCTION(location, 25067);
-        ReadersOf(s_targets, SkyrimRuntime::QuestTargets, reinterpret_cast<uintptr_t>(reference.Get()));
-        ReadersOf(s_references, SkyrimRuntime::QuestReferences, reinterpret_cast<uintptr_t>(reference.Get()));
-        ReadersOf(s_locations, SkyrimRuntime::QuestLocations, reinterpret_cast<uintptr_t>(location.Get()));
-        Install<ReadReference>();
-        Install<ReadLocation>();
-    }
+        SwapReaders(std::make_index_sequence<std::size(s_reference)>{},
+                    std::make_index_sequence<std::size(s_location)>{});
     Install<QueueQuest<32485>>();
     Install<QueueQuest<32486>>();
     Install<QuestStep<25000>>();

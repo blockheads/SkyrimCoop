@@ -46,10 +46,11 @@ struct AliasRead
 {
     uint32_t id;
     ptrdiff_t offset;
+    bool marker{};
 };
 inline constexpr bool QuestReaders = Version == std::array{1, 7, 104, 0};
-inline constexpr AliasRead QuestTargets[]{{25284, 0x31}, {25285, 0x6C}};
 inline constexpr AliasRead QuestReferences[]{
+    {25284, 0x31, true}, {25285, 0x6C, true},
     {23884, 0x4C}, {21655, 0x46}, {21658, 0x82}, {21660, 0x82},
     {29924, 0x13F}, {29924, 0x352}, {29924, 0x3B4}};
 inline constexpr AliasRead QuestLocations[]{
