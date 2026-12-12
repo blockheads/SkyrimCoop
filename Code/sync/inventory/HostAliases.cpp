@@ -1,5 +1,4 @@
 #include <Messages/InventoryMessages.h>
-#include <algorithm>
 #include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
@@ -95,14 +94,9 @@ void HostInventory::BetweenFrames(Inventory& aLocal)
     }
 }
 
-void HostInventory::AliasChanged(SubjectId aStack)
+void HostInventory::Complete(bool aReadersFinished, const std::set<ItemId>& aChanged,
+                             std::span<const SubjectId> aAppeared)
 {
-    m_changed.Post(aStack);
-}
-
-void HostInventory::Complete(bool aReadersFinished, const std::set<ItemId>& aChanged)
-{
-    const auto changed = m_changed.Drain();
     for (auto it = m_pending.begin(); it != m_pending.end();)
     {
         auto& [id, transfer] = *it++;
@@ -114,8 +108,7 @@ void HostInventory::Complete(bool aReadersFinished, const std::set<ItemId>& aCha
             else if (aReadersFinished)
                 step = AliasStep::Ready;
         }
-        if (step == AliasStep::WaitForHolders &&
-            (aChanged.contains(transfer.work.move.list.item) || std::ranges::find(changed, id) != changed.end()))
+        if (step == AliasStep::WaitForHolders && HoldersChanged(transfer.work.move, aChanged, aAppeared))
             step = AliasStep::Ready;
         // A move with no conclusive receipt can only be inspected. Never replay the mutation.
         if (step == AliasStep::Inspect || step == AliasStep::Ignore)

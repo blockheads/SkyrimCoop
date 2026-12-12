@@ -147,6 +147,14 @@ bool CanMove(const AliasMove& aMove, const Taker* apPlayer, const Taker* apHost,
            *apCurrent == aMove.list;
 }
 
+bool HoldersChanged(const AliasMove& aMove, const std::set<ItemId>& aChanged, std::span<const SubjectId> aAppeared)
+{
+    const auto& list = aMove.list;
+    // A created fill appears under a local form number. Resolve it by alias on the next load event.
+    return aChanged.contains(list.item) || (aMove.placed && list.source == list.stack && !aAppeared.empty()) ||
+           std::ranges::find(aAppeared, list.source) != aAppeared.end();
+}
+
 AliasStep ResolveAlias(const AliasWork* apPending, const AliasObservation& aSeen, bool aMirror)
 {
     if (!apPending || apPending->move != aSeen.move)

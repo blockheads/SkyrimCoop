@@ -173,14 +173,16 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
 void Inventory::Complete(GameLoop, HostInventory* apHost)
 {
     const bool readersFinished = m_readersFinished.exchange(false);
+    // A source may appear inside the same native call that found a holder unavailable.
+    const auto appeared = m_appeared.Drain();
     if (apHost)
-        apHost->Complete(readersFinished, m_changed);
+        apHost->Complete(readersFinished, m_changed, appeared);
     for (auto& [id, mirror] : m_mirrors)
         if ((mirror.step == AliasStep::WaitForReaders && readersFinished) ||
-            (mirror.step == AliasStep::WaitForHolders && m_changed.contains(mirror.move.list.item)))
+            (mirror.step == AliasStep::WaitForHolders && HoldersChanged(mirror.move, m_changed, appeared)))
             mirror.step = AliasStep::Ready;
     SendMotion();
-    WakeObjects(readersFinished);
+    WakeObjects(readersFinished, appeared);
     if (readersFinished)
         for (auto& [key, adjustment] : m_adjustments)
             adjustment.waiting = false;

@@ -46,7 +46,7 @@ TEST_CASE_METHOD(Chest, "One targeted move survives reentry and a partial read w
     CHECK_FALSE(guest.Items().Status()->lastMove);
     CHECK_FALSE(host.Items().Status()->aliases.at(claw.stack).inParty);
     home.uncertain = false;
-    authority.AliasChanged(claw.stack);
+    host.Items().StackChanged(claw.item);
     Settle();
     CHECK(home.operations.size() == 3);
     CHECK(home.aliasEvents == 1);
@@ -151,7 +151,7 @@ TEST_CASE_METHOD(Chest, "A quest stack can disappear during the native call and 
     CHECK_FALSE(guest.Items().Status()->lastMove);
 
     home.holders[claw.stack] = first.actor;
-    authority.AliasChanged(claw.stack);
+    host.Items().StackChanged(claw.item);
     Settle();
     REQUIRE(guest.Items().Status()->lastMove);
     CHECK(guest.Items().Status()->aliases.at(claw.stack).inParty);

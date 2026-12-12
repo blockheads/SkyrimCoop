@@ -1,6 +1,5 @@
 #pragma once
 #include <core/GameLoop.h>
-#include <core/Posted.h>
 #include <core/Session.h>
 #include <deque>
 #include <inventory/AliasTypes.h>
@@ -25,7 +24,6 @@ class HostInventory
     [[nodiscard]] int64_t QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext);
     void RegisterAlias(const AliasStack& aList);
-    void AliasChanged(SubjectId aStack);
     void ScriptCharge(PlayerId aPicker, ItemId aItem, uint32_t aCount, const QuantityContext& aContext, bool aWorld);
 
     void Place(LooseItem aItem);
@@ -127,7 +125,7 @@ class HostInventory
     [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
     friend class Inventory;
-    void Complete(bool aReadersFinished, const std::set<ItemId>& aChanged);
+    void Complete(bool aReadersFinished, const std::set<ItemId>& aChanged, std::span<const SubjectId> aAppeared);
     void BetweenFrames(Inventory& aLocal);
     void WriteSnapshot(PlayerId aRecipient);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
@@ -176,7 +174,6 @@ class HostInventory
     std::map<PlayerId, GoldChanges> m_gold;
     std::map<SubjectId, AliasStack> m_aliases;
     std::map<SubjectId, Transfer> m_pending;
-    Posted<SubjectId> m_changed;
     Roster m_roster;
     std::map<SubjectId, LooseItem> m_objects;
     std::vector<LooseItem> m_drops;

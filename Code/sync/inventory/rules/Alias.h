@@ -1,6 +1,8 @@
 #pragma once
 #include <inventory/AliasTypes.h>
 #include <inventory/InventoryTypes.h>
+#include <set>
+#include <span>
 
 namespace Coop
 {
@@ -16,5 +18,7 @@ namespace Coop
                                      bool aPending);
 [[nodiscard]] bool CanMove(const AliasMove& aMove, const Taker* apPlayer, const Taker* apHost,
                            const AliasStack* apCurrent);
+[[nodiscard]] bool HoldersChanged(const AliasMove& aMove, const std::set<ItemId>& aChanged,
+                                  std::span<const SubjectId> aAppeared);
 [[nodiscard]] AliasStep ResolveAlias(const AliasWork* apPending, const AliasObservation& aSeen, bool aMirror = false);
 } // namespace Coop

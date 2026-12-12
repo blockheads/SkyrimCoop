@@ -241,7 +241,7 @@ TEST_CASE_METHOD(SaveGames, "A native transfer has to reach its host record befo
     CHECK(homeBag.aliasEvents == 1);
     CHECK(writer.saves == 0);
     homeBag.uncertain = false;
-    host.HostItems()->AliasChanged(claw.stack);
+    host.Items().Appeared(world, claw.source);
     Frame(3);
     PickUp();
     Frame(15);

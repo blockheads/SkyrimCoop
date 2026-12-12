@@ -7,6 +7,7 @@
 #include <inventory/ObjectTypes.h>
 #include <memory>
 #include <set>
+#include <span>
 
 struct NotifyMessage;
 namespace Coop
@@ -81,7 +82,7 @@ class Inventory
     void PresentObjects();
     FollowUp Present(SubjectId aObject, ObjectStep& aStep);
     void Refused(const Unavailable& aRefusal);
-    void WakeObjects(bool aReadersFinished);
+    void WakeObjects(bool aReadersFinished, std::span<const SubjectId> aAppeared);
     bool Collecting(ItemId aBase) const;
     void RefreshStacks();
     void ObserveChanges(ItemId aBase, const Bag& aCurrent);

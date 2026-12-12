@@ -97,6 +97,34 @@ TEST_CASE_METHOD(Party, "A guest wins a bound pickup and the host gets the real 
     CHECK(host.SavePoint());
 }
 
+TEST_CASE_METHOD(Party, "A returning source wakes an uncertain host pickup without a second native call",
+                 "[party-items][loose][req:features/items:E4][req:general/once:R1]")
+{
+    const auto book = Bound(journal, 16);
+    PlaceItem(home, book);
+    PlaceItem(away, book);
+    home.unreadable = book.alias;
+    REQUIRE(guest.Items().PickUp(plate));
+    Settle();
+    REQUIRE(home.pickupAttempts == 1);
+    CHECK(home.bag.at(book) == 1);
+    CHECK(away.pickups.empty());
+    CHECK_FALSE(host.SavePoint());
+
+    home.unreadable = {};
+    host.Items().Appeared(WorldId{1}, plate);
+    host.Items().Appeared(world, cup);
+    Settle();
+    CHECK(away.pickups.empty());
+    host.Items().Appeared(world, plate);
+    Settle();
+    CHECK(home.pickupAttempts == 1);
+    CHECK(away.pickupAttempts == 1);
+    CHECK(authority.CountStack(ana, book) == 1);
+    CHECK(authority.CountStack(ben, book) == 1);
+    CHECK(host.SavePoint());
+}
+
 TEST_CASE_METHOD(Party, "Refusing the real pickup leaves the quest reference available to both games",
                  "[party-items][loose][req:features/items:E17]")
 {
