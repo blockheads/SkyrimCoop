@@ -250,3 +250,103 @@ TEST_CASE_METHOD(PlaybackGames, "A guest across the grid keeps a nearby NPC at p
     CHECK(away.positions.at(id).x > 13020);
     CHECK(awayActors.actors.at(id).key == registration);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A dressed model waits for its own landing while its neighbour stays visible",
+                 "[copies][spawn-loading][req:general/arriving-later:R6][req:general/close-enough:R5]")
+{
+    REQUIRE(awayActors.actors.contains(guard.actor));
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    Start();
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    CHECK(awayActors.visible.at(guard.actor) == awayActors.actors.at(guard.actor).key);
+
+    awayActors.hasProcess = false;
+    host.Actors().Report(Dressed(first));
+    host.Movement().Change({MotionChange::Start, {first, {}, 920, {hall, 1}}});
+    Frames(8);
+    REQUIRE(awayActors.actors.contains(first.actor));
+    CHECK_FALSE(awayActors.visible.contains(first.actor));
+    CHECK(awayActors.visible.contains(guard.actor));
+    auto& arriving = awayActors.actors.at(first.actor);
+    const auto action = host.Movement().Current(first.actor)->latest.action;
+    const Location spot{hall, 888, 42, 6, .8f};
+    host.Movement().Change({MotionChange::Teleport, {first, action, 980, spot}});
+    arriving.process = true;
+    guest.Actors().Changed(arriving.key);
+    Frames(10);
+    REQUIRE(awayActors.visible.contains(first.actor));
+    CHECK(away.positions.at(first.actor) == spot);
+    CHECK(arriving.hands == Dressed(first).hands);
+    CHECK(arriving.state == Dressed(first).state);
+    CHECK(awayActors.visible.size() == 2);
+
+    const auto old = arriving.key;
+    awayActors.Rebuild(first.actor);
+    away.positions[first.actor] = {hall, 885, 42, 6};
+    awayActors.changes.push_back({old, arriving.key});
+    Frame();
+    CHECK_FALSE(awayActors.visible.contains(first.actor));
+    CHECK(awayActors.visible.contains(guard.actor));
+    Frames(10);
+    CHECK(awayActors.visible.at(first.actor) == arriving.key);
+    CHECK(away.positions.at(first.actor) == spot);
+    CHECK(awayActors.visible.at(first.actor) != old);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An incoming graph and position must belong to the new model before it is seen",
+                 "[copies][animation][copy-clock][req:general/arriving-later:R6][req:general/close-enough:R6]")
+{
+    away.deferGraph = true;
+    const auto point = Loop();
+    Point(point);
+    Start();
+    Frames(3);
+    REQUIRE_FALSE(away.scheduled.expired());
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    const auto key = awayActors.actors.at(guard.actor).key;
+    {
+        const auto job = away.scheduled.lock();
+        REQUIRE(job);
+        static_cast<void>(job->Execute(key, away));
+    }
+    Frames(2);
+    REQUIRE(awayActors.visible.contains(guard.actor));
+    CHECK(awayActors.visible.at(guard.actor) == key);
+    CHECK(away.graphs.at(guard.actor) == point);
+    const auto old = awayActors.actors.at(guard.actor).key;
+    awayActors.Rebuild(guard.actor);
+    awayActors.changes.push_back({old, awayActors.actors.at(guard.actor).key});
+    Frames(10);
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+    host.Actors().RetireNpc(guard);
+    Frames(5);
+    CHECK_FALSE(awayActors.actors.contains(guard.actor));
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Losing the motion packet at a gesture keeps the gesture on the interpolated stride",
+                 "[copies][copy-clock][wire][animation][req:general/close-enough:R3][req:general/close-enough:R6]")
+{
+    auto sample = Start();
+    const auto point = Loop();
+    Point(point);
+    sample.tick = 1000;
+    sample.place.x = 100;
+    host.Movement().Sample(world, sample);
+    host.UpdateAt(now);
+    REQUIRE_FALSE(host.Outgoing().empty()); // Lose this sample, keep the reliable graph.
+    sample.tick = 1100;
+    sample.place.x = 200;
+    host.Movement().Sample(world, sample);
+    home.Emit(source, {point.next, {Event(43), StepAt(1000)}});
+    Frames(3);
+    now = 1059;
+    Frame();
+    CHECK(away.events.empty());
+    CHECK(away.positions.at(guard.actor).x == Approx(99));
+    ++now;
+    Frame();
+    REQUIRE(away.events.size() == 1);
+    CHECK(away.events.front().first == 43);
+    CHECK(away.positions.at(guard.actor).x == Approx(100));
+}

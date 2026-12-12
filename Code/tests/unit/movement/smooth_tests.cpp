@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <copy/rules/Representation.h>
 #include <core/rules/Playback.h>
 #include <movement/rules/Motion.h>
 #include <movement/rules/Path.h>
@@ -69,4 +70,28 @@ TEST_CASE("Coarse movement is safe only for an ordinary walker far from every pl
     npc.actor.state.drawn = false;
     npc.player = true;
     CHECK(SampleInterval(&npc, walking, {players, 1}, false) == 16);
+}
+
+TEST_CASE("A pose from the previous registration cannot release a newly placed model",
+          "[copies][req:general/arriving-later:R6]")
+{
+    const ActorLife body{SubjectId{7}, LifeId{1}};
+    const ActorKey key{WorldId{2}, body, 13, 14, 15, 16};
+    GraphTime pose{key, 99};
+    CHECK_FALSE(ReadyToShow(key, false, {}, {}));
+    CHECK(ReadyToShow(key, true, {}, {}));
+    CHECK_FALSE(ReadyToShow(key, true, 100, {&pose, 1}));
+    pose.tick = 101;
+    CHECK(ReadyToShow(key, true, 100, {&pose, 1}));
+    --pose.actor.model;
+    CHECK_FALSE(ReadyToShow(key, true, 100, {&pose, 1}));
+
+    ActorCondition target;
+    target.sneaking = true;
+    auto seen = target;
+    seen.health.current = 99;
+    CHECK(DressedForDisplay(BuildStep::State, seen, target));
+    CHECK_FALSE(DressedForDisplay(BuildStep::Hands, seen, target));
+    seen.sneaking = false;
+    CHECK_FALSE(DressedForDisplay(BuildStep::State, seen, target));
 }
