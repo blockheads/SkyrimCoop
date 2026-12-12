@@ -17,7 +17,15 @@ namespace
 {
 ObjectCallbacks s_objects{};
 
+Engine::SignatureOf<41003>* s_choice{};
 Engine::SignatureOf<19796>* s_pick{};
+
+bool Choice(uint32_t* apHandle)
+{
+    if (apHandle && s_objects.choice && s_objects.choice(*apHandle))
+        return true;
+    return s_choice(apHandle);
+}
 
 void InstallPress()
 {
@@ -25,6 +33,12 @@ void InstallPress()
     if (PatchesSuppressed() || !SkyrimRuntime::PickActivateCall)
         return;
     const VersionDbPtr<uint8_t> pick(40548);
+    ENGINE_FUNCTION(choice, 41003);
+    if (const auto* site =
+            DirectCall::Match(pick.Get(), SkyrimRuntime::PickChoiceCall, reinterpret_cast<uintptr_t>(choice.Get())))
+        SwapCall(site, s_choice, &Choice);
+    else
+        spdlog::warn("Changed perk choice call in 40548. Keeping native choices.");
     ENGINE_FUNCTION(activate, 19796);
     if (const auto* site =
             DirectCall::Match(pick.Get(), SkyrimRuntime::PickActivateCall, reinterpret_cast<uintptr_t>(activate.Get())))

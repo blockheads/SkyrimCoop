@@ -62,7 +62,8 @@ inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 
 // Actor::Update asks whether the player sneaks, then tests this teammate's package.
 inline constexpr ptrdiff_t TeammateSneakCall = Version == std::array{1, 7, 104, 0} ? 0x53F : 0;
 
-// PlayerCharacter::ActivatePickRef (40548) calls ActivateRef (19796) once for its crosshair target.
+// ActivatePickRef (40548) first checks perk choices (41003), then calls ActivateRef (19796).
+inline constexpr ptrdiff_t PickChoiceCall = Version == std::array{1, 7, 104, 0} ? 0xE3 : 0;
 inline constexpr ptrdiff_t PickActivateCall = Version == std::array{1, 7, 104, 0} ? 0x10D : 0;
 
 // InitNonNPCAnimation (19757) poses the saved door or lid by calling SetOpenState (14287).

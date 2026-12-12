@@ -9,6 +9,7 @@ namespace Hooks
 {
 struct ObjectCallbacks
 {
+    bool (*choice)(uint32_t);
     bool (*activate)(TESObjectREFR*, TESObjectREFR*, uint8_t, TESBoundObject*, int32_t, char,
                      Engine::SignatureOf<19796>*);
     void (*pick)(void*, Engine::SignatureOf<51968>*);
