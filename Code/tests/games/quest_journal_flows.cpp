@@ -1,7 +1,10 @@
+#include <Messages/WorldMessages.h>
+#include <Wire/NotifyMessageFactory.h>
 #include <copy/rules/Population.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
 #include <fake/FakeQuests.h>
+#include <fake/FakeSave.h>
 #include <fake/FakeScripts.h>
 #include <game/GameInput.h>
 
@@ -73,6 +76,80 @@ struct JournalGames
     }
 };
 } // namespace
+
+TEST_CASE("A native save covers an old journal while transfer catches repeats and a reset quietly",
+          "[world][quests][join]")
+{
+    FakeInventory a, b;
+    FakeCopies hosts, guests;
+    FakeSave writer{a, hosts}, reader{b, guests};
+    FakeQuests home, away;
+    Game host{world, ana, ana, first, {.inventory = a, .copies = &hosts, .saves = &writer, .quests = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .copies = &guests, .saves = &reader, .quests = &away}};
+    REQUIRE(host.Join(ana, {first}));
+    uint64_t now = 1000;
+    size_t bytes{}, rows{}, entries{};
+    const auto frame = [&] {
+        now += 50;
+        for (auto& packet : guest.Outgoing())
+            host.Bind(ben).Receive(std::move(packet.bytes));
+        host.UpdateAt(now);
+        for (auto& packet : host.Outgoing())
+        {
+            Wire::Buffer::Reader in(packet.bytes);
+            WorldId stamp{};
+            Wire::Read(in, stamp);
+            const auto message = NotifyMessageFactory{}.Extract(in);
+            REQUIRE(message);
+            if (const auto* page = MessageAs<NotifyQuests>(*message); page && page->snapshot)
+            {
+                bytes += packet.bytes.size();
+                rows += page->records.size();
+                entries += page->history.size();
+            }
+            guest.Bind(ana).Receive(std::move(packet.bytes));
+        }
+        guest.UpdateAt(now);
+        host.BetweenFrames();
+        guest.BetweenFrames();
+        hosts.Render();
+        guests.Render();
+    };
+    for (uint32_t form = 1000; form < 2000; ++form)
+    {
+        home.records[form] = {form, kQuestComplete, 10, {10}};
+        home.log.push_back({form, 10, 0});
+    }
+    home.records[lute] = {lute, 1, 15, {15}};
+    home.records[radiant] = {radiant, 1, 5, {5}};
+    home.log.push_back(firstItem);
+    writer.onSave = [&] {
+        away.records = home.records;
+        away.log = home.log;
+    };
+    for (int i = 0; i < 4; ++i)
+        frame();
+    REQUIRE(host.Enter(ben, {CharacterId{802}, second}));
+    for (int i = 0; i < 4; ++i)
+        frame();
+    REQUIRE(host.Saving() == SaveResult::Writing);
+    home.log.push_back(firstItem);
+    host.JournalInput()->Notice(firstItem);
+    home.records[radiant] = {radiant};
+    host.JournalInput()->Changed(radiant);
+    frame();
+    host.Files({writer.key, writer.saved});
+    for (int i = 0; i < 32; ++i)
+        frame();
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(rows == 2);
+    CHECK(entries == 2); // the repeat's two occurrences, none of the unrelated history
+    CHECK(bytes < 256);
+    CHECK(away.restores == 2);
+    CHECK(away.notices.empty());
+    CHECK(away.log == home.log);
+    CHECK(away.records == home.records);
+}
 
 TEST_CASE_METHOD(JournalGames, "A late reader catches up silently while a live guest sees the selected items in order",
                  "[world][quests][req:party/the-partys:R1][req:general/arriving-later:R3][req:features/world:E4]")

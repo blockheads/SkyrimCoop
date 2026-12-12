@@ -14,6 +14,19 @@ StageAction DecideStage(bool aHost, bool aShared, bool aReplay)
     return aShared ? StageAction::Observe : StageAction::Vanilla;
 }
 
+JournalCopy CatchUp(const QuestRecord& aQuest, uint64_t aChanged, uint64_t aSaved)
+{
+    const bool empty = !aQuest.stage && aQuest.done.empty() && aQuest.objectives.empty();
+    if (aChanged == 1 && empty && !aQuest.flags)
+        return JournalCopy::None;
+    if (aChanged > aSaved)
+        return JournalCopy::WithLog;
+    // Force/Clear and Reset need not set a save change bit. Created targets also need local identities.
+    if (!aQuest.roles.empty() || (aChanged > 1 && empty))
+        return JournalCopy::State;
+    return JournalCopy::None;
+}
+
 JournalStart BeginJournal(uint16_t aBefore, uint16_t aAfter, bool aLiveEntry)
 {
     constexpr uint16_t startsEnabled = 0x10;

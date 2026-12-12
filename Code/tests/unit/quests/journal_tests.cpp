@@ -15,6 +15,23 @@ TEST_CASE("Only a shared guest stage belongs to the host even when no journal it
     CHECK(DecideStage(false, false, true) == StageAction::Withhold);
 }
 
+TEST_CASE("The save covers old entries but some roles and resets have no native change record", "[world][quests]")
+{
+    QuestRecord quest{77};
+    CHECK(CatchUp(quest, 1, 0) == JournalCopy::None);
+    CHECK(CatchUp(quest, 1, 3) == JournalCopy::None);
+    CHECK(CatchUp(quest, 2, 3) == JournalCopy::State); // a reset before the native save
+    CHECK(CatchUp(quest, 4, 3) == JournalCopy::WithLog);
+    quest = {77, kQuestComplete, 20, {10, 20}};
+    CHECK(CatchUp(quest, 2, 0) == JournalCopy::WithLog); // no known save
+    CHECK(CatchUp(quest, 2, 3) == JournalCopy::None);
+    quest.flags = kQuestRunning;
+    CHECK(CatchUp(quest, 3, 3) == JournalCopy::None);
+    quest.roles = {{3}};
+    CHECK(CatchUp(quest, 3, 3) == JournalCopy::State);
+    CHECK(CatchUp(quest, 4, 3) == JournalCopy::WithLog);
+}
+
 TEST_CASE("Quiet join copies only log entries missing from the transferred save", "[world][quests]")
 {
     const JournalNotice first{123, 10, 2}, second{234, 30, 1};

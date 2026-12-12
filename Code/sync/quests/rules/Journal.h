@@ -12,6 +12,15 @@ enum class StageAction : uint8_t
 };
 [[nodiscard]] StageAction DecideStage(bool aHost, bool aShared, bool aReplay);
 
+enum class JournalCopy : uint8_t
+{
+    None,
+    State,
+    WithLog
+};
+// Zero means the arrival has no known native save boundary.
+[[nodiscard]] JournalCopy CatchUp(const QuestRecord& aQuest, uint64_t aChanged, uint64_t aSaved);
+
 // A live quest can start, write its journal and stop between two samples.
 [[nodiscard]] JournalStart BeginJournal(uint16_t aBefore, uint16_t aAfter, bool aLiveEntry);
 [[nodiscard]] bool ValidQuest(const QuestRecord& aRecord);

@@ -77,31 +77,37 @@ void HostQuests::Track(uint32_t aQuest, const std::set<uint32_t>& aReferences)
     }
 }
 
-void HostQuests::WriteSnapshot(PlayerId aPlayer)
+void HostQuests::WriteSnapshot(PlayerId aPlayer, uint64_t aSaved)
 {
     if (aPlayer != m_here)
-        m_joining.push_back(aPlayer);
+        m_joining[aPlayer] = aSaved;
 }
 
 void HostQuests::SendSnapshots(QuestPort& aPort, const QuestInput& aInput)
 {
-    for (const auto player : m_joining)
+    for (const auto& [player, saved] : m_joining)
     {
         JournalPage page{true};
-        for (const auto& [form, record] : m_current)
+        std::set<uint32_t> history;
+        for (const auto& [form, row] : m_current)
         {
-            if (!aInput.Shared(form))
+            const auto copy = CatchUp(row.record, row.changed, saved);
+            if (copy == JournalCopy::None || !aInput.Shared(form))
                 continue;
-            page.records.push_back(record);
+            if (copy == JournalCopy::WithLog)
+                history.insert(form);
+            page.records.push_back(row.record);
             if (page.records.size() == 64)
             {
                 m_out.SendTo(player, MessageFrom<NotifyQuests>(page));
                 page.records.clear();
             }
         }
-        for (const auto& entry : aPort.History())
-            if (m_current.contains(entry.quest) && aInput.Shared(entry.quest))
-                page.history.push_back(entry);
+        // Keep the full occurrence count only for a changed quest. Guest history includes its saved prefix.
+        if (!history.empty())
+            for (const auto& entry : aPort.History())
+                if (history.contains(entry.quest))
+                    page.history.push_back(entry);
         // An empty world still opens the live stream.
         m_out.SendTo(player, MessageFrom<NotifyQuests>(page));
     }
@@ -155,14 +161,15 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             continue;
         Track(form, references);
         const auto* was = Find(m_current, form);
-        if (was && *was == *next && !heard.contains(form))
+        if (was && was->record == *next && !heard.contains(form))
             continue;
         if (!m_initial)
         {
+            ++m_revision;
             live.records.push_back(*next);
             included.insert(form);
         }
-        m_current[form] = std::move(*next);
+        m_current[form] = {std::move(*next), m_revision};
     }
     if (m_watchChanged)
     {

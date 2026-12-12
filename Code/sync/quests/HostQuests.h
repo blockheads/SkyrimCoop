@@ -14,12 +14,21 @@ class HostQuests
 {
   public:
     explicit HostQuests(Session& aSession) : m_out(aSession), m_here(aSession.Local()) {}
-    void WriteSnapshot(PlayerId aPlayer);
+    [[nodiscard]] uint64_t Revision() const
+    {
+        return m_initial ? 0 : m_revision;
+    }
+    void WriteSnapshot(PlayerId aPlayer, uint64_t aSaved = 0);
     void Request(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StoryDeed& aDeed, uint64_t aNow);
     void BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, const ScriptView& aView,
                        const CopyView& aActors, const QuestObjectId& aObjects, uint64_t aNow);
 
   private:
+    struct Row
+    {
+        QuestRecord record;
+        uint64_t changed{};
+    };
     struct Pending
     {
         PlayerId sender{};
@@ -36,8 +45,9 @@ class HostQuests
     bool m_watchChanged{};
     uint64_t m_nextCheck{};
     std::vector<Pending> m_deeds;
-    std::vector<PlayerId> m_joining;
-    std::map<uint32_t, QuestRecord> m_current;
+    uint64_t m_revision{1};
+    std::map<PlayerId, uint64_t> m_joining;
+    std::map<uint32_t, Row> m_current;
     std::map<uint32_t, std::set<uint32_t>> m_roles, m_watched;
     std::set<uint32_t> m_dynamic;
 };
