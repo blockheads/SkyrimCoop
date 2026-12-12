@@ -186,6 +186,8 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     CHECK(before.at(ben).withheld.samples == 1);
     CHECK(before.at(ben).sent.samples == 2);
     CHECK(before.at(ben).sent.bytes == bytes);
+    CHECK(before.at(ben).sentParts == 2 * 255);
+    CHECK(before.at(ben).positionEscapes == 0);
     CHECK(before.at(ben).budgeted.bytes == bytes + before.at(ben).withheld.bytes);
     CHECK(before.at(cy).sampled.bytes == before.at(ben).sampled.bytes);
     CHECK(before.at(cy).budgeted.samples == 0);
@@ -208,6 +210,7 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     CHECK(after.at(ben).sent.samples == 3);
     CHECK(after.at(ben).sent.bytes == bytes);
     CHECK(after.at(ben).sampled.bytes == bytes);
+    CHECK(after.at(ben).sentParts == 3 * 255);
     CHECK(after.at(cy).sent.samples == 2);
     CHECK(after.at(cy).withheld.samples == 1);
 
@@ -249,7 +252,7 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     const auto moving = bodies.Snapshot();
     REQUIRE(moving.size() == 1);
     sample = moving.front();
-    for (const float x : {500.f, 600.f})
+    for (const float x : {500.f, 300000.125f})
     {
         sample.tick += 50;
         sample.parts.front().position.x = x;
@@ -265,6 +268,8 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     CHECK(counts.at(cy).sampled.samples == 2);
     CHECK(counts.at(cy).budgeted.samples == 1);
     CHECK(counts.at(cy).sent.bytes == packets.front().bytes.size());
+    CHECK(counts.at(cy).sentParts == 1);
+    CHECK(counts.at(cy).positionEscapes == 1);
     Session reader(world, cy, ana);
     reader.Bind(ana).Receive(std::move(packets.front().bytes));
     const auto inbox = reader.Drain();
@@ -274,5 +279,5 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     REQUIRE(latest);
     CHECK(latest->tick == sample.tick);
     REQUIRE(latest->parts.size() == 1);
-    CHECK(latest->parts.front().position.x == 600.f);
+    CHECK(latest->parts.front().position.x == 300000.125f);
 }

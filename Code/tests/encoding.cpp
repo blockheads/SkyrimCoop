@@ -720,6 +720,15 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
         CHECK(notice.parts.back().rotation == BodyRotation{});
     }
 
+    SECTION("Only out-of-range position vectors count towards the worldspace escape rate")
+    {
+        sample.parts = {{{-262144.f, 262143.96875f, 0}}, {{0, 262144.f, 0}}, {{-262144.03125f, 0, 0}}};
+        sample.parts.front().linear.x = 9000.f;
+        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        CHECK(request.PositionEscapes() == 2);
+        CHECK(request.parts == sample.parts);
+    }
+
     SECTION("Large coordinates, fast bodies and invalid readings are never clamped into plausible motion")
     {
         auto& part = sample.parts.front();

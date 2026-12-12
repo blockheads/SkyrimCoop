@@ -43,6 +43,8 @@ struct BodyTraffic
     Volume budgeted; // Distinct points offered to this viewer's budget.
     Volume withheld; // First deferral. The same point can still be sent later.
     Volume sent;
+    // Each sent part has one position vector. An escape writes its three floats exactly.
+    uint64_t sentParts{}, positionEscapes{};
 };
 
 class HostBodies
@@ -88,6 +90,7 @@ class HostBodies
     {
         uint64_t heard{};
         uint32_t space{};
+        uint32_t positionEscapes{};
         BodyPacket latest;
     };
     std::map<BodyId, Flight> m_flights;

@@ -197,6 +197,7 @@ void HostBodies::Relay(const BodyTrack& aTrack, const BodyPoint& aNext, uint64_t
     const auto& last = aTrack.latest;
     auto& packet = flight.latest;
     packet = m_out.PackBody(MessageFrom<NotifyBodySample>(aNext));
+    flight.positionEscapes = aNext.PositionEscapes();
     if (aTrack.writer != m_host)
         m_out.SendBodyTo(m_host, packet);
     for (auto& [player, viewer] : m_joined)
@@ -248,9 +249,14 @@ void HostBodies::Flush(uint64_t aNow)
                 if (i >= batch.count)
                     viewer.traffic.withheld.Add(item.bytes);
             }
-            if (i < batch.count && m_out.SendBodyTo(player, m_flights.at(item.id).latest))
+            if (i >= batch.count)
+                continue;
+            const auto& flight = m_flights.at(item.id);
+            if (m_out.SendBodyTo(player, flight.latest))
             {
                 viewer.traffic.sent.Add(item.bytes);
+                viewer.traffic.sentParts += next.parts.size();
+                viewer.traffic.positionEscapes += flight.positionEscapes;
                 receipt = {next.tick, aNow, next.parts.front().position};
             }
         }
