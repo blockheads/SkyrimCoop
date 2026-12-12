@@ -76,6 +76,25 @@ TEST_CASE("A sale can draw on the merchant's other gold lists and cannot touch p
     CHECK(std::get<Reason>(PlanBarter(shop, {shop.revision, 6, 10}, sell, owned)) == Reason::StaleOffer);
 }
 
+TEST_CASE("A rollback may continue only after an exact short change to the original stack", "[barter]")
+{
+    const HolderEdit put{knife, 2, 4};
+    HolderRead after{21, {}, {{knife, 4}}, false, 2};
+    const auto rest = RemainingReturn(put, after);
+    REQUIRE(rest);
+    CHECK(rest->delta == 2);
+    CHECK(rest->before == 4);
+    after.attempted = 4;
+    CHECK_FALSE(RemainingReturn(put, after)); // A script consumed two during the add.
+    after.attempted = 0;
+    CHECK_FALSE(RemainingReturn(put, after));
+    after.attempted = 2;
+    const auto remove = RemainingReturn({knife, 6, -5}, after);
+    REQUIRE(remove);
+    CHECK(remove->delta == -3);
+    CHECK(remove->before == 4);
+}
+
 TEST_CASE("A trainer receives only a guest's actual accepted debit", "[training]")
 {
     constexpr PlayerId owner{1}, payer{2};

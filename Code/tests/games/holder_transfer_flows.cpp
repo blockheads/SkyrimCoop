@@ -943,3 +943,100 @@ TEST_CASE("A lesson paid from two lists keeps both legs and does not debit the p
     CHECK(trainer.at(marked) == 7);
     CHECK(p.one.items.bag.at(marked) == 2);
 }
+
+TEST_CASE("A refused sale owes the till its gold even when the seller leaves and the merchant disappears",
+          "[barter][req:features/items:R2]")
+{
+    Players p({{sword, 1}});
+    OpenShops(p, {});
+    auto& menus = p.host.menus;
+    REQUIRE(p.host.game.SavePoint());
+    // Withdraw three coins from the merchant, then encounter a reader before touching the chest.
+    menus.duringWrite = [&] { menus.reading = true; };
+    Shop(p.one, HolderMove{HolderAction::Store, {sword, 1}}, 5);
+    p.Settle();
+    REQUIRE(menus.objects.at(shopkeeper.form).items.empty());
+    CHECK_FALSE(p.host.game.SavePoint());
+    REQUIRE(p.one.items.bag == Bag{{sword, 1}});
+    p.together = false;
+    p.host.game.Leave(ben);
+    auto seller = menus.objects.extract(shopkeeper.form);
+    menus.duringWrite = {};
+    menus.reading = false;
+    p.Settle();
+    REQUIRE_FALSE(p.host.game.SavePoint());
+
+    SECTION("the same handle becomes available")
+    {
+        menus.objects.insert(std::move(seller));
+        p.Settle();
+        CHECK(menus.objects.at(shopkeeper.form).items == Bag{{coins, 3}});
+        CHECK(menus.writes == 2);
+    }
+    SECTION("a replacement must not receive the debt or stall saving forever")
+    {
+        seller.mapped().handle++;
+        menus.objects.insert(std::move(seller));
+        for (int i = 0; i < 150; ++i)
+            p.Step();
+        CHECK(menus.objects.at(shopkeeper.form).items.empty());
+        CHECK(menus.writes == 1);
+    }
+    SECTION("a script already changed this same list")
+    {
+        seller.mapped().items[coins] = 2;
+        menus.objects.insert(std::move(seller));
+        p.Settle();
+        CHECK(menus.objects.at(shopkeeper.form).items == Bag{{coins, 2}});
+        CHECK(menus.writes == 1);
+    }
+    CHECK(p.host.game.SavePoint());
+    CHECK(p.host.Contents() == Bag{{coins, 7}});
+}
+
+TEST_CASE("Training waits for the same provider, never pays a replacement and never repeats a submitted list",
+          "[training][req:features/items:E9]")
+{
+    Players p({{coins, 30}});
+    OpenShops(p, {});
+    p.one.game.Holders().Use({});
+    p.Settle();
+    auto& menus = p.host.menus;
+    auto trainer = menus.objects.extract(shopkeeper.form);
+    p.one.items.bag[coins] = 19;
+    p.one.game.Trained({{shopkeeper.form, 93, true}, 11});
+    p.Settle();
+    REQUIRE(p.host.game.HostItems()->CountStack(ben, coins) == 19);
+    CHECK_FALSE(p.host.game.SavePoint());
+    p.together = false;
+    p.host.game.Leave(ben);
+    SECTION("the trainer returns, accepts four coins at a time and immediately spends the first two")
+    {
+        menus.chunk = 4;
+        menus.objects.insert(std::move(trainer));
+        menus.duringWrite = [&] {
+            if (menus.writes == 1)
+            {
+                menus.objects.at(shopkeeper.form).items.at(coins) -= 2;
+                menus.reading = true;
+            }
+        };
+        p.Settle();
+        REQUIRE(menus.writes == 1);
+        CHECK_FALSE(p.host.game.SavePoint());
+        menus.reading = false;
+        p.Settle();
+        CHECK(menus.writes == 3);
+        CHECK(menus.objects.at(shopkeeper.form).items.at(coins) == 12);
+    }
+    SECTION("a new actor takes the old form")
+    {
+        trainer.mapped().handle = 123;
+        menus.objects.insert(std::move(trainer));
+        p.host.actors.population = std::vector<NpcObservation>{{shopkeeper.form, 123, Dressed(guard)}};
+        p.Settle();
+        CHECK(menus.writes == 0);
+        CHECK(menus.objects.at(shopkeeper.form).items.at(coins) == 3);
+    }
+    CHECK(p.host.game.SavePoint());
+}
