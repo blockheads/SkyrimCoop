@@ -445,7 +445,7 @@ void ConnectHooks()
     ConnectMounts(s_riding);
     ConnectTime();
     ConnectTravel();
-    ConnectMaps();
+    ConnectMaps([] { return s_input.load(); });
     ConnectItems();
     ConnectObjects(s_actors, s_physics);
     ConnectQuests();

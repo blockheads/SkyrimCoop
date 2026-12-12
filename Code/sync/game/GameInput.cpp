@@ -1,5 +1,6 @@
 #include <game/Game.h>
 #include <game/GameInput.h>
+#include <maps/rules/Map.h>
 
 namespace Coop
 {
@@ -22,6 +23,14 @@ void GameInput::PublishLife(const Game& aGame)
     fallen = aGame.Life().Screen().visible;
 }
 
+bool GameInput::PickPin(std::optional<MapPoint> aPin)
+{
+    if (!CanControl() || !ValidMapChange({{}, aPin}))
+        return false;
+    pins.Post(aPin);
+    return true;
+}
+
 void GameInput::Deliver(Game& aGame, bool aReady)
 {
     const auto world = aReady ? aGame.Objects().Inputs() : nullptr;
@@ -37,8 +46,7 @@ void GameInput::Deliver(Game& aGame, bool aReady)
             travel.store(gate);
     }
     for (const auto& pin : pins.Drain())
-        if (aReady && CanControl())
-            aGame.Maps().Pick(pin);
+        aGame.Maps().Pick(pin, aReady && CanControl());
     for (const auto event : markers.Drain())
         if (aReady && CanAct())
             aGame.Maps().Changed(event);

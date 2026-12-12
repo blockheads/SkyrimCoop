@@ -25,7 +25,7 @@ namespace Runtime
 [[nodiscard]] std::shared_ptr<GameInput> ActionInput();
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
-void ConnectMaps();
+void ConnectMaps(std::shared_ptr<GameInput> (*apInput)());
 void MapChanged(const TESForm* apForm, uint32_t aFlags);
 void AttachMap(bool aAttached);
 [[nodiscard]] MapPort& Maps();

@@ -8,8 +8,8 @@ namespace Hooks
 {
 struct MapCallbacks
 {
-    void (*pick)(const NiPoint3&, const TESForm&);
-    void (*remove)();
+    bool (*pick)(const NiPoint3&, const TESForm&);
+    bool (*remove)();
     void (*draw)(MapMenu&);
     void (*beforeCompass)();
     void (*afterCompass)(bool);

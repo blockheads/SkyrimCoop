@@ -25,7 +25,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
 {
     std::atomic<std::shared_ptr<DeathControls>> death;
     std::atomic<bool> fallen;
-    Posted<std::optional<MapPoint>> pins;
+    [[nodiscard]] bool PickPin(std::optional<MapPoint> aPin);
     Posted<uint32_t> markers;
     Posted<SubjectId> pickups;
     Posted<NativeDrop> drops;
@@ -82,6 +82,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
     void Deliver(Game& aGame, bool aReady);
 
   private:
+    Posted<std::optional<MapPoint>> pins;
     Posted<WeatherSpell> weather;
     Posted<DialogueVote> votes;
     Posted<NpcSpeech> speech;

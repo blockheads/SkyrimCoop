@@ -20,16 +20,14 @@ Engine::SignatureOf<82256>* s_compass{};
 
 void Pick(PlayerCharacter* apPlayer, NiPoint3* apPoint, TESForm* apWorld)
 {
-    if (s_maps.pick && apPoint && apWorld)
-        s_maps.pick(*apPoint, *apWorld);
-    s_pick(apPlayer, apPoint, apWorld);
+    if (apPoint && apWorld && (!s_maps.pick || s_maps.pick(*apPoint, *apWorld)))
+        s_pick(apPlayer, apPoint, apWorld);
 }
 
 void Remove(PlayerCharacter* apPlayer)
 {
-    if (s_maps.remove)
-        s_maps.remove();
-    s_remove(apPlayer);
+    if (!s_maps.remove || s_maps.remove())
+        s_remove(apPlayer);
 }
 
 bool Compass(void* apInterface, void* apData, GFxValue* apResult, const char* apMethod, const GFxValue* apArgs,

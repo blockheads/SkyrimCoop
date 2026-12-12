@@ -490,9 +490,8 @@ void Game::BetweenFrames()
         {
             auto& maps = m_live->maps;
             const auto& members = m_live->tools.Members();
-            maps.BetweenFrames(loop, m_live->copies.View(loop).local, members);
-            if (m_live->host)
-                m_live->host->maps.BetweenFrames(loop, *m_ports.maps);
+            maps.BetweenFrames(loop, m_live->copies.View(loop).local, members,
+                               m_live->host ? &m_live->host->maps : nullptr);
             for (const auto& [player, member] : members)
                 maps.Track(loop, player, member, m_live->motion.Current(member.body.actor));
             maps.Present(loop);
