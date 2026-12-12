@@ -48,10 +48,10 @@ RestDecision DecideRest(const ClockParty& aParty, const RestState* apRest, Playe
 RestPhase NextRest(const ClockParty& aParty, const RestState& aRest, uint64_t aIdleMs,
                    bool aInterrupted)
 {
-    if (aInterrupted || !aRest.remaining || aIdleMs >= 15000)
+    if (aInterrupted || !aRest.remaining)
         return RestPhase::Finished;
     if (aRest.phase == RestPhase::Running)
-        return RestPhase::Running;
+        return aIdleMs >= 15000 ? RestPhase::Finished : RestPhase::Running;
     if (Fighting(aParty))
         return RestPhase::Finished;
     // A movie gets a short chance to open on every game. No menu has a veto, including the host's.

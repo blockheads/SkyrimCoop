@@ -279,7 +279,7 @@ TEST_CASE_METHOD(ClockGames, "A guest sleeps even when the host cannot show the 
     guest.Time().Choose({2, true});
     Settle();
     if (!home.ready)
-        now += 2000;
+        now += 15001; // Even a long frame during opening cannot turn a missed movie into a veto.
     Settle();
     REQUIRE(home.manual);
     REQUIRE(home.sleeping);

@@ -35,7 +35,10 @@ TEST_CASE("Only the initiator's choice and the party's combat admit a rest", "[t
     CHECK_FALSE(DriveRest({7200, false}, 1000, 1000, false));
     CHECK(NextStepAt(1000, 6300, 5400) == 1000);
     CHECK(NextStepAt(1000, 3900, 3300) == 2000);
-    CHECK(NextRest(party, nap, 15000, false) == RestPhase::Finished);
+    CHECK(NextRest(party, nap, 15000, false) == RestPhase::Running);
+    auto running = nap;
+    running.phase = RestPhase::Running;
+    CHECK(NextRest(party, running, 15000, false) == RestPhase::Finished);
     CHECK(DecideRest(party, &nap, host, {RestAction::Withdraw, 3}) == RestDecision::Ignore);
     CHECK(DecideRest(party, &nap, guest, {RestAction::Withdraw, 3}) == RestDecision::Interrupt);
     CHECK(DecideRest(party, &nap, other, {RestAction::Cancel, 19}) == RestDecision::Interrupt);
