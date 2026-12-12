@@ -91,8 +91,9 @@
     {"NotifyDialoguePicked", "209120a340b360c58001d5a001e7c001f7e001027338"}, {"NotifyDialogueRefused", "259120"},
     {"NotifyDialogueSkip", "3f9120a340"}, {"NotifyDialogueStart", "1d9120a340"}, {"NotifyDifficulty", "739120"},
     {"NotifyDismount", "2a9120a34001b360c58001d5a001e7c0011d0060080058028000002441"},
-    {"NotifyEffectFlash", "299120a340b360"}, {"NotifyGlobals", "22029120a34000005040c58001d5a0010000c840"},
-    {"NotifyGraphEnd", "7001019120"}, {"NotifyGraphOps", "430191200000803e00"}, {"NotifyGraphSync", "449120"},
+    {"NotifyEffectFlash", "299120a340b360"}, {"NotifyFight", "7601011147810202040202040400"},
+    {"NotifyGlobals", "22029120a34000005040c58001d5a0010000c840"}, {"NotifyGraphEnd", "7001019120"},
+    {"NotifyGraphOps", "430191200000803e00"}, {"NotifyGraphSync", "449120"},
     {"NotifyGraphSyncPoint",
      "459120a340b36002733402555000006760000077700000898000005741010004769b81bbdfc105fee101008444040018"},
     {"NotifyHealthChangeBroadcast", "079120000010408b010300"},
@@ -106,7 +107,7 @@
      "099120a340b360bbfffeffffffffffff010000a840e7c001f7e0018981020200002441c59efdffffffffffff01b3fefcffffffffffff01000"
      "05441efc103ffe10300008241dfddfbffffffffffff01cdbdfbffffffffffff0100009a41d58205e5a2050000b24187e305998306a9a306c5"
      "bcf9ffffffffffff017500733237dd8307eda30700"},
-    {"NotifyItemDropped", "359120a340b360"}, {"NotifyLockCrime", "339120"},
+    {"NotifyItemDropped", "359120a340b360"}, {"NotifyKillCredit", "7701010101"}, {"NotifyLockCrime", "339120"},
     {"NotifyMeleeStagger", "389120a34000005040"}, {"NotifyMount", "0e9120a340"}, {"NotifyMountRefused", "489120a340"},
     {"NotifyObjectChanges",
      "249120a3400201b360c58001027335027336f7e0010289810299a102abc102bbe102cd810302dda103efc103819efcffffffffffff0100008"
@@ -160,9 +161,9 @@
     {"NotifyRoutedCall", "2645828c02cd8209007334027335050302010401fcffffff0f020000c03f030902007801"},
     {"NotifySaveChunk", "2b027331027332b360c58001d5a00104007337"},
     {"NotifySetWaypoint", "180500600200d80080c58001d5a001"}, {"NotifySettingsChange", "169120"},
-    {"NotifySubtitle", "129120027332b36000"}, {"NotifySystemQuests", "39029120a340b360c58001"},
-    {"NotifyTimeScale", "1b0000a03f"}, {"NotifyTimeSettings", "020000a03f00001040b360c58001d5a001e7c001"},
-    {"NotifyUnboard", "4a9120a340"},
+    {"NotifyStrike", "75010101010000a03f00001040b360"}, {"NotifySubtitle", "129120027332b36000"},
+    {"NotifySystemQuests", "39029120a340b360c58001"}, {"NotifyTimeScale", "1b0000a03f"},
+    {"NotifyTimeSettings", "020000a03f00001040b360c58001d5a001e7c001"}, {"NotifyUnboard", "4a9120a340"},
     {"NotifyWaitState", "2d01019120a340038a0103000000a8400000c840f7e00189810299a102abc102"},
     {"NotifyWaitWorld",
      "2e912066c18a01030402aa4103ce81030400733702733899a10202abc102bbe102cd8103dda103efc10302ffe103918204dfddfbfffffffff"
@@ -215,10 +216,12 @@
      "cc2b530c0073383303733834a5ab158d8a135105050061150500"},
     {"RemoveCharacterRequest", "16912001a340b360c58001d5a001190060070018028000001441"},
     {"RemoveSpellRequest", "0c9120a340b360"}, {"RemoveWaypointRequest", "14"}, {"RequestChatLine", "68027331"},
-    {"RequestDifficulty", "699120"}, {"RequestGraphEnd", "6601019120"},
+    {"RequestDifficulty", "699120"}, {"RequestFight", "6c01011147810202040202040400"},
+    {"RequestGraphEnd", "6601019120"},
     {"RequestHolder",
      "6a0101010191200302fe0704040000001040b360c58001abdffeffffffffffff0102733601010000e840aa400000006441819efcfffffffff"
      "fff01effdfbffffffffffff0100008a410200009241bd9dfbffffffffffff01abfdfaffffffffffff010000aa4189bdfaffffffffffff01"},
+    {"RequestStrike", "6b010101010000a03f00001040b360"},
     {"RespawnRequest", "0e9120027332b36002f7e001676000000273340000a840bbe102aba000000273380000144100004441ffef0e1d780f1"
                        "ef80f1f08152598090900188a0900b8172e180073323303733234a9a30691820455410100655101000373323602cbe3"
                        "060000e241eda3070000f241028fe40700000142b1a4080000094202d3e40800001142f5a4090000194201"},
