@@ -46,6 +46,7 @@ struct NetworkGame::HostConnections
     bool Start(Peer aPeer, uint64_t aNow);
     bool Receive(Peer aPeer, std::span<const uint8_t> aData, uint64_t aNow);
     void Advance(uint64_t aNow);
+    void CloseRejected();
     [[nodiscard]] Peer Destination(PlayerId aPlayer) const;
     void Drop(Peer aPeer);
     void Close();

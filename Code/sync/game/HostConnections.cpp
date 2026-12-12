@@ -235,6 +235,20 @@ void NetworkGame::HostConnections::Advance(uint64_t aNow)
     }
 }
 
+void NetworkGame::HostConnections::CloseRejected()
+{
+    for (auto it = connections.begin(); it != connections.end();)
+    {
+        const auto& [peer, connection] = *it++;
+        const auto* seat = std::get_if<Admitted>(&connection);
+        if (!seat || net.m_game->HasSeat(seat->player))
+            continue;
+        // NotifyEntry is already queued. A silent guest may never close its end.
+        net.m_line->link->Disconnect(peer, 1, true);
+        Drop(peer);
+    }
+}
+
 NetworkGame::Peer NetworkGame::HostConnections::Destination(PlayerId aPlayer) const
 {
     for (const auto& [peer, state] : connections)

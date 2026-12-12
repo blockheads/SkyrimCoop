@@ -109,6 +109,11 @@ class Game
     {
         return m_live->host && !Paused() && !m_live->host->visits.capture;
     }
+    [[nodiscard]] bool HasSeat(PlayerId aPlayer) const
+    {
+        return m_live->host &&
+               (m_live->host->visits.Playing(aPlayer) || m_live->host->visits.visitors.contains(aPlayer));
+    }
     [[nodiscard]] StoryId Story() const
     {
         return m_live->host ? m_live->host->visits.records.Read().story : StoryId{};

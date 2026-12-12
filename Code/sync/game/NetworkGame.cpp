@@ -146,6 +146,8 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
                 aSide.Drop(peer);
             }
         }
+    if (auto* host = std::get_if<HostConnections>(&m_line->side))
+        host->CloseRejected();
     link.Flush();
 }
 

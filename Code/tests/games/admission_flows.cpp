@@ -234,6 +234,31 @@ TEST_CASE_METHOD(AdmissionGames, "Time spent choosing never consumes the install
     CHECK_FALSE(reader.sheet);
 }
 
+TEST_CASE_METHOD(AdmissionGames, "A silent guest loses its seat even if its last report was preparation",
+                 "[transport][join][load][req:features/session:R6]")
+{
+    reader.result = LoadResult::Pending;
+    Connect();
+    Until([&] { return reader.loads == 1; });
+    if (GENERATE(false, true))
+        guest.Playing()->Loaded({reader.key, LoadResult::Reverting});
+    for (int i = 0; i < 5; ++i)
+        Step();
+    REQUIRE(host.HasGuests());
+    REQUIRE_FALSE(host.Playing()->Preview(carried));
+
+    // Stop pumping the guest. Reclaim its character and connection without a goodbye.
+    now += 180001;
+    host.Update(now);
+    REQUIRE_FALSE(host.HasGuests());
+    REQUIRE(host.Hosting());
+    CHECK(host.Playing()->CanReceivePlayer());
+    CHECK(host.Playing()->Preview(carried));
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
+    Until([&] { return guest.Closed(); });
+    CHECK_FALSE(reader.sheet);
+}
+
 TEST_CASE_METHOD(AdmissionGames, "A failed native load ends the wait even after preparation",
                  "[transport][join][load][req:features/session:R6]")
 {
