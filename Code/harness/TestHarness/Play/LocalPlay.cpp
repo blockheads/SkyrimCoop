@@ -441,6 +441,38 @@ bool PartyInCombat()
     return s_session && s_session->Playing() && s_session->Playing()->InCombat();
 }
 
+void ReadTraffic(nlohmann::json& aGame)
+{
+    using Json = nlohmann::json;
+    const auto* game = s_session ? s_session->Playing() : nullptr;
+    if (!game)
+        return;
+    const auto saves = game->Transfer();
+    aGame["save_sync"] = {{"ahead", saves.ahead},
+                          {"ahead_bytes", saves.aheadBytes},
+                          {"ahead_dropped", saves.aheadDropped},
+                          {"superseded", saves.superseded},
+                          {"deferred", saves.deferred},
+                          {"world_bytes", saves.payloadBytes},
+                          {"reused", saves.fromStore},
+                          {"prefix", saves.againstHeld},
+                          {"retried", saves.retried}};
+
+    const auto volume = [](const BodyTraffic::Volume& aCount) {
+        return Json{{"samples", aCount.samples}, {"bytes", aCount.bytes}};
+    };
+    auto rows = Json::array();
+    for (const auto& [player, counts] : game->BodyTrafficByViewer())
+        rows.push_back({{"viewer", static_cast<uint32_t>(player)},
+                        {"sampled", volume(counts.sampled)},
+                        {"budgeted", volume(counts.budgeted)},
+                        {"withheld", volume(counts.withheld)},
+                        {"sent", volume(counts.sent)},
+                        {"parts", counts.sentParts},
+                        {"position_escapes", counts.positionEscapes}});
+    aGame["body_traffic"] = std::move(rows);
+}
+
 CopyWaits ReadCopyWaits()
 {
     auto waits = s_session && s_session->Playing() ? s_session->Playing()->Actors().Waiting() : CopyWaits{};

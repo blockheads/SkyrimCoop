@@ -83,6 +83,13 @@ Game::~Game()
     m_live->Shutdown(m_cleanup != CopyCleanup::Leave);
 }
 
+std::map<PlayerId, BodyTraffic> Game::BodyTrafficByViewer() const
+{
+    if (m_live->host)
+        return m_live->host->physics.Traffic();
+    return {};
+}
+
 std::vector<Packet> Game::Outgoing(const std::function<bool(PlayerId)>& aCanSendBackground)
 {
     if (m_live->host && !Paused() && m_live->session.AcceptingInput())

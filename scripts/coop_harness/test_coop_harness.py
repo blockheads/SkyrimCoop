@@ -12,6 +12,16 @@ from .runtime import Runtime
 
 
 class NativeSave(unittest.TestCase):
+    def test_a_known_reload_must_use_verified_data_and_send_zero_world_bytes(self):
+        counters = dict(ahead=1, ahead_bytes=48731, world_bytes=0, reused=True, retried=False)
+        self.ctx.player_command.return_value = {"game": {"save_sync": counters}}
+        native_save.require_reuse(self.ctx)
+        for change in (dict(world_bytes=1), dict(world_bytes=False), dict(retried=True), dict(reused=1),
+                       dict(ahead_bytes=None), dict(ahead=-1)):
+            self.ctx.player_command.return_value = {"game": {"save_sync": dict(counters, **change)}}
+            with self.assertRaises(AssertionError):
+                native_save.require_reuse(self.ctx)
+
     def test_a_temporary_copy_cannot_come_back_as_a_local_actor(self):
         previous = dict(mode="copy", form=0xFF000830, handle=193, base_form=0xFF00082F)
         local = dict(previous, mode="local")

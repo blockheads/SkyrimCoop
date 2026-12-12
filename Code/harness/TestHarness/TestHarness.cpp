@@ -216,6 +216,7 @@ Json Status()
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
     Play::ReadJoin(game);
+    Play::ReadTraffic(game);
     game["personal_scripts"] = Diagnostics::ScriptSnapshot(Coop::Runtime::PersonalScriptStatus());
     game["unclassified_player_calls"] = Coop::Native::UnclassifiedPlayerCalls();
     const auto moves = Coop::Native::ReadMoveIssues();

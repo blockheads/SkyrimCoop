@@ -329,7 +329,10 @@ TEST_CASE_METHOD(SteamLine, "Real ENet through two Steam tunnels recovers a lost
         const std::array<uint8_t, 3> reply{0xff, 0, 9};
         // Lose one large data fragment while letting small acknowledgements through.
         guest.dropNextUnreliableAtLeast = ENET_PROTOCOL_MINIMUM_MTU;
+        REQUIRE(dialer->CanSendBackground(toHost));
         REQUIRE(dialer->Send(toHost, request.data(), static_cast<uint32_t>(request.size()), true));
+        // Even before its first send, a fragmented reliable packet must hold off a world upload.
+        CHECK_FALSE(dialer->CanSendBackground(toHost));
         REQUIRE(dialer->Send(toHost, tail.data(), tail.size(), true));
         pump();
         int received = 0;

@@ -816,3 +816,12 @@ TEST_CASE_METHOD(SaveGames, "A guest with no offer does not force the party to r
     REQUIRE(*pending);
     CHECK((*pending)->Id == ShareWorld(files)->Id);
 }
+
+TEST_CASE_METHOD(SaveGames, "With no guest offers yet the first background save uses no prefix",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    REQUIRE(host.Join(ben, {second}));
+    const auto basis = host.Distribution();
+    REQUIRE(basis);
+    CHECK_FALSE(*basis);
+}

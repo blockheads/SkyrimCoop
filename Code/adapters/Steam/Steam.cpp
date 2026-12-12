@@ -200,7 +200,8 @@ struct Api
         if (Loaded)
         {
             // Without queue telemetry, disable only the optional upload during play.
-            Resolve(ConnectionStatus, "SteamAPI_ISteamNetworkingSockets_GetConnectionRealTimeStatus");
+            if (!Resolve(ConnectionStatus, "SteamAPI_ISteamNetworkingSockets_GetConnectionRealTimeStatus"))
+                spdlog::warn("Steam send queue unavailable. Background saves disabled for Steam sessions.");
             // Optional: older wrappers can still join invites handed to a running game.
             Resolve(Apps, "SteamAPI_SteamApps_v008");
             Resolve(GetLaunchCommandLine, "SteamAPI_ISteamApps_GetLaunchCommandLine");

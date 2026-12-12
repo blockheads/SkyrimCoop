@@ -41,8 +41,14 @@ struct Image
 // None when the save is too large.
 [[nodiscard]] std::shared_ptr<const Image> MakeImage(const SaveFiles& acFiles) noexcept;
 
+enum class Purpose
+{
+    Load,
+    Background
+};
 // acTarget as what it does not share with acBase; with no base, compressed alone. Empty when it cannot be.
-[[nodiscard]] std::string Encode(std::string_view acTarget, std::string_view acBase = {}) noexcept;
+[[nodiscard]] std::string Encode(std::string_view acTarget, std::string_view acBase = {},
+                                 Purpose aPurpose = Purpose::Load) noexcept;
 // None unless acEncoded decodes against acBase to exactly aSize bytes.
 [[nodiscard]] std::optional<std::string> Decode(std::string_view acEncoded, std::string_view acBase, uint32_t aSize) noexcept;
 

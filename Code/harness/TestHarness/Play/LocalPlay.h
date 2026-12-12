@@ -42,6 +42,7 @@ enum class PickMode
 [[nodiscard]] uint16_t Host();
 [[nodiscard]] bool Connect(const TestHarness::SessionRequest& aRequest, PickMode aMode = PickMode::Requested);
 void ReadJoin(nlohmann::json& aGame);
+void ReadTraffic(nlohmann::json& aGame);
 [[nodiscard]] bool InSession();
 [[nodiscard]] bool Creating();
 [[nodiscard]] std::string Problem();

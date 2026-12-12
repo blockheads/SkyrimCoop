@@ -19,7 +19,8 @@ PreparedWorld PrepareWorld(const NativeSave& aFiles, const SharedImage& aBase)
         return {};
     if (aBase && image->Id == aBase->Id)
         return {aBase, {}};
-    auto bytes = aBase ? SaveTransfer::Encode(image->Data, aBase->Data) : SaveTransfer::Encode(image->Data);
+    const std::string_view prefix = aBase ? std::string_view{aBase->Data} : std::string_view{};
+    auto bytes = SaveTransfer::Encode(image->Data, prefix, SaveTransfer::Purpose::Background);
     if (bytes.empty() || bytes.size() > SaveTransfer::kMaxSave)
         return {};
     return {image, {image->Id, aBase ? aBase->Id : std::string{}, static_cast<uint32_t>(image->Data.size()),

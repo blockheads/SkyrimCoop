@@ -217,6 +217,7 @@ class Game
     void Distribute(PreparedWorld aSave);
     [[nodiscard]] std::optional<SharedImage> Distribution() const;
     [[nodiscard]] TransferStats Transfer() const;
+    [[nodiscard]] std::map<PlayerId, BodyTraffic> BodyTrafficByViewer() const;
     void Files(FilePickup aPickup)
     {
         m_files.Post(std::move(aPickup));

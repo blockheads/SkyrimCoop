@@ -162,6 +162,21 @@ def saved_copies(ctx):
             for who in PLAYERS}
 
 
+def cache(ctx):
+    status = ctx.player_command("guest", {"cmd": "status"})
+    data = status.get("game", {}).get("save_sync", {})
+    if any(type(data.get(field)) is not int or data[field] < 0 for field in ("ahead", "ahead_bytes", "world_bytes")):
+        raise ctx.failure(f"Guest has no usable save counters: {data}")
+    return data
+
+
+def require_reuse(ctx):
+    data = cache(ctx)
+    if data.get("reused") is not True or data.get("retried") is not False or data["world_bytes"] != 0:
+        raise ctx.failure(f"Guest needed a second world transfer for an advertised save: {data}")
+    log(f"Guest reused the verified save and applied the new private record: {data}")
+
+
 def run(ctx):
     """Save both characters through the console, refuse guest requests and follow an ordinary host load."""
     entered = arrival.run(ctx)
@@ -186,7 +201,18 @@ def run(ctx):
                 flags = actor["game_flags"]
                 if flags == 0xFFFF or not flags & 0x80:
                     raise ctx.failure(f"[{who}] invalid live copy flags {flags:#06x} on {actor['form']:08X}")
+        initial = cache(ctx)
         checkpoint(ctx, files, host, guest)
+
+        def received():
+            data = cache(ctx)
+            if data["ahead"] > initial["ahead"] and data["ahead_bytes"] > initial["ahead_bytes"]:
+                return data
+            return None
+
+        uploaded = ctx.wait_for("guest verifies an ordinary save during play", received, 60,
+                                explain=lambda: f"before {initial}, guest {cache(ctx)}")
+        log(f"Guest verified the background save: {uploaded}")
         changes = spawned_changes(host, population.one(before["host"], "subject", (1 << 32) | 2))
         log(f"Host ESS contains these guest copy change forms: {changes}")
         unused(ctx, blocked)
@@ -209,6 +235,7 @@ def run(ctx):
 
         ctx.run_console(f"load {host.stem}", timeout=195, _game=ctx.host)
         restored = wait_world(ctx, world)
+        require_reuse(ctx)
         for who in PLAYERS:
             status = ctx.player_command(who, {"cmd": "status"})
             counts = status["session"]["save_refusals"]

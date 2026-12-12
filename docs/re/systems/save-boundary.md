@@ -122,3 +122,40 @@ recipients. The next save supersedes any unfinished background image. Joining an
 foreground transfer. A skipped or interrupted background transfer only affects how many bytes the
 next foreground transfer needs. Verify the two completion orders and ordinary overwrite in Skyrim
 before treating the native file correlation as tested.
+
+### Background work and upload limits
+
+A Steam 1.7.104 host reads the completed pair and prepares the upload on a worker. A guest
+hands its complete stream and an immutable candidate prefix to a worker too. The guest checks
+the prefix hash, decodes the image, checks its digest and rejects any remaining party section.
+Only the game loop can place a result in the library or advertise it. Replacing the world drops
+the pending receipt. A second stream cannot queue another decode behind a busy one.
+
+Storage retains the job handles through party exit. Closing a visit does not join the workers.
+`Storage::Idle` delays DLL reload until both handles have finished. Destruction of the final
+handle can wait for the current read or decode at process shutdown. Neither worker waits for
+a frame, a message, or a callback into Skyrim.
+
+The 256 KiB/s limit is shared. Unsent reliable fragments enter ENet 6.1.3's
+`outgoingSendReliableCommands` before their first send. The real ENet tunnel test checks the
+queue immediately after sending a fragmented packet and before flushing it. Acknowledgement
+delay alone does not block another piece. Steam carries those datagrams as unreliable messages,
+so both pending byte counts must be zero. The installed Steam DLL exports
+`SteamAPI_ISteamNetworkingSockets_GetConnectionRealTimeStatus`. If it is unavailable, the
+adapter logs once and disables only background upload. A guest with a busy link retains its
+own offset. Other guests continue. The first save can go out without a prefix. Once a base
+exists a guest who has yet to advertise any image does not force a full upload to everyone.
+
+An offline comparison used the two largest archived guest ESS and SKSE pairs in the
+20261212-084343-duo capture. The newer pair was 7,836,065 bytes. Three optimized Linux
+`SaveTransferBench` runs per level gave these median times. Peak RSS covers the entire benchmark
+including both inputs, both packed images and both encodings. It is not the cost of one job.
+
+| zstd level | Alone | Against the older image | Delta encoding | Maximum peak RSS |
+|---|---:|---:|---:|---:|
+| 9 | 1,409,372 B | 937,564 B | 90.4 ms | 73,688 KiB |
+| 3 | 1,563,554 B | 1,138,172 B | 31.2 ms | 73,388 KiB |
+
+Use level 3 during play and level 9 for a foreground transfer. These captures bound neither
+large modded saves nor Windows shutdown latency. The native-save scenario observes a completed
+upload and requires an exact reuse without retry or additional world bytes on the next load.
