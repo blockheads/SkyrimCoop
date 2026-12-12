@@ -43,10 +43,6 @@ public:
     void ReanimateActor(const CopyActor& acCopy) noexcept override;
     void ResumeActorAnimation(const CopyActor& acCopy) noexcept override;
     void DeleteActor(uint32_t aFormId) noexcept override;
-    void MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept override;
-    void SetActorRotation(uint32_t aFormId, float aX, float aZ) noexcept override;
-    bool ApplyRemoteMovement(const CopyActor& acCopy, const std::array<float, 3>& aPosition,
-        const std::array<float, 3>& aRotation, float aDirection, CopyMove aMove) noexcept override;
     void GetActorPosition(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept override;
     [[nodiscard]] bool IsKnockedDown(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool IsLyingInRagdoll(uint32_t aFormId) const noexcept override;
@@ -152,9 +148,6 @@ public:
     [[nodiscard]] bool IsActorLeveled(uint32_t aFormId) const noexcept override;
     bool RelevelActor(const CopyActor& acCopy, uint32_t aPickId) noexcept override;
     [[nodiscard]] Tints GetActorFaceTints(uint32_t aFormId) const noexcept override;
-    void SetupActorFaceGen(uint32_t aFormId) noexcept override;
-    [[nodiscard]] bool IsActorFacePainted(uint32_t aFormId) const noexcept override;
-    bool PaintActorFace(uint32_t aFormId, const Tints& acTints) noexcept override;
     [[nodiscard]] std::vector<uint32_t> GetEffectsDrawnOn(uint32_t aFormId) const noexcept override;
     [[nodiscard]] bool EffectHasHitVisuals(uint32_t aEffectFormId) const noexcept override;
     bool PlayEffectHitVisuals(const CopyActor& acCopy, uint32_t aEffectFormId) noexcept override;

@@ -16,8 +16,8 @@ import re
 import sys
 from pathlib import Path
 
-LIMIT = 49  # 57 on feature/ownership 982a61cad; the reference hooks split (OnNotCopy) took 7
-SIDE_LIMIT = 255  # After retiring the old sync features: 243 in hooks, 12 in plugin.
+LIMIT = 48  # Removed the old movement bridge lookup.
+SIDE_LIMIT = 252  # Removed the old movement bridge and face painter.
 ROOT = Path(__file__).resolve().parent.parent
 CODE = ROOT / "Code"
 READ = re.compile(r"(?:->|\.)\s*(?:IsCopy|IsLocal|IsLocalPlayer|IsOtherPlayer)\(\)")

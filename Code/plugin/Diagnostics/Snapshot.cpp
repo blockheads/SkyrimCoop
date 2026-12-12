@@ -15,7 +15,6 @@
 #include <movement/InterpolationComponent.h>
 #include <core/LocalComponent.h>
 #include <core/RemoteComponent.h>
-#include <characters/FaceGenComponent.h>
 #include <characters/WaitingFor3D.h>
 #include <actorstate/ActorValuesComponent.h>
 #include <core/PlayerComponent.h>
@@ -217,7 +216,6 @@ nlohmann::json ActorSnapshot(uint32_t aFormId)
         has(static_cast<InterpolationComponent*>(nullptr), "Interpolation");
         has(static_cast<LocalAnimationComponent*>(nullptr), "LocalAnimation");
         has(static_cast<RemoteAnimationComponent*>(nullptr), "RemoteAnimation");
-        has(static_cast<FaceGenComponent*>(nullptr), "FaceGen");
         has(static_cast<ActorValuesComponent*>(nullptr), "ActorValues");
         has(static_cast<PlayerComponent*>(nullptr), "Player");
         mod["components"] = components;
@@ -228,15 +226,6 @@ nlohmann::json ActorSnapshot(uint32_t aFormId)
         }
         if (const auto* pInterpolation = world.try_get<InterpolationComponent>(entity))
             mod["interpolation_points"] = pInterpolation->TimePoints.size();
-        // A copy's head, painted from its owner's tints (FaceGenSystem): compared by the scenarios.
-        if (const auto* pFace = world.try_get<FaceGenComponent>(entity))
-            {
-            const auto cHead = EngineReads::GetFaceHead(aFormId);
-            mod["face"] = {{"painted", actors.IsActorFacePainted(aFormId)}, {"tints", TintsOf(pFace->FaceTints)},
-                           {"paints", pFace->Paints},
-                           {"head", {{"geometry", cHead.Geometry}, {"material", cHead.Material}, {"tint", cHead.Tint}}},
-                           {"base_layers", BaseLayersOf(aFormId)}};
-        }
     }
 
     // This game's player's head: the tints it shows (a vampire's overlay ones, else its own), as its copies get them.

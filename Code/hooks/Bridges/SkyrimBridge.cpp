@@ -550,23 +550,3 @@ Tints SkyrimBridge::GetActorFaceTints(uint32_t aFormId) const noexcept
     }
     return result;
 }
-
-void SkyrimBridge::SetupActorFaceGen(uint32_t aFormId) noexcept
-{
-    BridgeTrail::Record("SetupActorFaceGen", aFormId);
-    // FaceGen setup is entity-based; this is a no-op at bridge level
-    // Actual setup happens in CharacterService::OnCharacterSpawn via FaceGenSystem::Setup
-}
-
-bool SkyrimBridge::IsActorFacePainted(uint32_t aFormId) const noexcept
-{
-    Actor* pActor = GetActor(aFormId);
-    return pActor && FaceGenSystem::IsPainted(pActor);
-}
-
-bool SkyrimBridge::PaintActorFace(uint32_t aFormId, const Tints& acTints) noexcept
-{
-    BridgeTrail::Record("PaintActorFace", aFormId);
-    Actor* pActor = GetActor(aFormId);
-    return pActor && FaceGenSystem::Paint(pActor, acTints);
-}

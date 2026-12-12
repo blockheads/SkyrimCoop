@@ -1,6 +1,5 @@
 #include "Diagnostics/EngineReads.h"
 #include "Diagnostics/HeadTrackRead.h"
-#include <Bridges/FaceGenSystem.h>
 #include <Havok/Raycast.h>
 
 #include <AI/AIProcess.h>
@@ -508,15 +507,6 @@ int32_t GetProcessLevel(uint32_t aFormId) noexcept
 {
     const Actor* pActor = GetActor(aFormId);
     return pActor && pActor->currentProcess ? pActor->currentProcess->processLevel : -1;
-}
-
-FaceHeadRead GetFaceHead(uint32_t aFormId) noexcept
-{
-    auto* pActor = Cast<Actor>(TESForm::GetById(aFormId));
-    if (!pActor)
-        return {};
-    const auto cRead = FaceGenSystem::Read(pActor);
-    return {cRead.Geometry, cRead.Material, cRead.Tint};
 }
 
 std::optional<std::vector<BaseTintLayer>> GetBaseTintLayers(uint32_t aFormId) noexcept

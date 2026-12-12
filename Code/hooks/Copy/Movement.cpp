@@ -2,7 +2,6 @@
 #include <AI/AIProcess.h>
 #include <Actor.h>
 #include <ActorExtension.h>
-#include <BSCore/LockOrder.h>
 #include <DeathCalls.h>
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESRace.h>
@@ -23,36 +22,6 @@
 
 namespace
 {
-// A copy's step (Actor::Move). Out of line: a lock order its Move starts stays ours on the checker's stacks
-// (LockOrder::IgnoreFrames below).
-__declspec(noinline) static void StepCopy(Actor* apThis, const ActorExtension* apExtension, float aDelta)
-{
-    if (!apExtension->HasCopyGoal || aDelta <= 0.f)
-        return;
-    const NiPoint3 cGoal(glm::vec3(apExtension->CopyGoal[0], apExtension->CopyGoal[1], apExtension->CopyGoal[2]));
-    const auto* pProcess = apThis->currentProcess;
-    const bool cCanStep = pProcess && pProcess->middleProcess && pProcess->middleProcess->charController &&
-                          apThis->parentCell && apThis->parentCell->IsFullyLoaded();
-    if (!cCanStep)
-    {
-        MovementCalls::ForcePosition(*apThis, cGoal);
-        return;
-    }
-    const glm::vec3 cLocal = CopyStep::Translation(
-        {cGoal.x - apThis->position.x, cGoal.y - apThis->position.y, cGoal.z - apThis->position.z}, apThis->rotation.z);
-    apThis->Move(aDelta, NiPoint3(cLocal));
-}
-
-// Actor::ApplyMovement (37356): a copy runs none of its decisions, only its engine's step onto its owner's place
-// (Actor::Move, so its capsule collides and pushes: docs/re/systems/actor-movement.md).
-struct ApplyMovement : Hooks::OnCopy<37356>
-{
-    static void Hook(CopyRef aCopy, float aDelta)
-    {
-        StepCopy(aCopy.Get(), ExtensionOf(*aCopy.Get()), aDelta);
-    }
-};
-
 // Character::UpdateCellAttachment (37352): loads/unloads 3D as the actor's cell attaches.
 using TUpdateCellAttachment = void(Actor*);
 
@@ -209,10 +178,7 @@ Hooks::Initializer s_copyMovementHooks([] {
     GetLipData = s_getLipData.Get();
     ENGINE_FUNCTION(s_updateLipSyncGraph, 39377);
     UpdateLipSyncGraph = s_updateLipSyncGraph.Get();
-    Hooks::Install<ApplyMovement>();
     Hooks::Install<UpdateAI>();
-    // Every actor's movement step (pathing locks): the engine's; a copy's step is StepCopy.
-    LockOrder::IgnoreFrames(Hooks::EntryOf<ApplyMovement>());
     Hooks::Install<TransformDelta>();
     Hooks::Install<RotateX>();
     Hooks::Install<RotateY>();

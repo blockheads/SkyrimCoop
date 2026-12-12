@@ -1,60 +1,6 @@
-// SkyrimBridge: where an actor is and how its copy is moved (IActorMovement).
 #include "SkyrimBridgeInternal.h"
-#include <WorldCalls.h>
-#include <MovementCalls.h>
 #include <ActorExtension.h>
-
-void SkyrimBridge::MoveActorTo(uint32_t aFormId, uint32_t aCellId, float aX, float aY, float aZ) noexcept
-{
-    BridgeTrail::Record("MoveActorTo", aFormId, aCellId);
-    Actor* pActor = GetActor(aFormId);
-    TESObjectCELL* pCell = Cast<TESObjectCELL>(TESForm::GetById(aCellId));
-    if (pActor && pCell)
-    {
-        NiPoint3 pos;
-        pos.x = aX;
-        pos.y = aY;
-        pos.z = aZ;
-        // The goal is the place it leaves: the movement job would step it back there (37356). Before the move, which
-        // can delete the actor.
-        if (auto* pExtension = ExtensionOf(*pActor); pExtension && pExtension->IsCopy())
-            pExtension->HasCopyGoal = false;
-        MovementCalls::MoveTo(*pActor, pCell, pos);
-    }
-}
-
-void SkyrimBridge::SetActorRotation(uint32_t aFormId, float aX, float aZ) noexcept
-{
-    BridgeTrail::Record("SetActorRotation", aFormId);
-    if (auto* pActor = GetActor(aFormId))
-        WorldCalls::SetRotation(*pActor, aX, 0.f, aZ);
-}
-
-bool SkyrimBridge::ApplyRemoteMovement(const CopyActor& acCopy, const std::array<float, 3>& aPosition,
-    const std::array<float, 3>& aRotation, float aDirection, CopyMove aMove) noexcept
-{
-    BridgeTrail::Record("ApplyRemoteMovement", acCopy.FormId());
-    auto* actor = GetActor(acCopy.FormId());
-    if (!actor) return false;
-    NiPoint3 position;
-    position.x = aPosition[0];
-    position.y = aPosition[1];
-    position.z = aPosition[2];
-    // A copy lying in its ragdoll is kept on it by the engine in its graph update, as its owner (HookTransformDelta).
-    const CopyMove cMove = actor->LiesInRagdoll() ? CopyMove::Leave : aMove;
-    const bool cPlace = cMove != CopyMove::Leave;
-    // Stepped in its movement job (HookApplyMovement), which places it when its engine cannot step it.
-    auto* pExtension = ExtensionOf(*actor);
-    pExtension->HasCopyGoal = cMove == CopyMove::Step;
-    std::ranges::copy(aPosition, pExtension->CopyGoal);
-    if (cMove == CopyMove::Place)
-        MovementCalls::ForcePosition(*actor, position);
-    if (actor->currentProcess && actor->currentProcess->middleProcess)
-        actor->currentProcess->middleProcess->direction = aDirection;
-    if (cPlace)
-        WorldCalls::SetRotation(*actor, aRotation[0], aRotation[1], aRotation[2]);
-    return true;
-}
+#include <MovementCalls.h>
 
 void SkyrimBridge::GetActorPosition(uint32_t aFormId, float& aX, float& aY, float& aZ) const noexcept
 {

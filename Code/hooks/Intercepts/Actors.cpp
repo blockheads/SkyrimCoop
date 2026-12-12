@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Hooks/Initializer.h>
@@ -67,6 +68,11 @@ Initializer s_actors([] {
     Install<StartCombat>();
     Install<CheckForNewPackage>();
     Install<DoDamage>();
+    // Skyrim runs these jobs for every actor. Their Real calls are engine work.
+    // Work we initiate still has a separate callback and native adapter frame.
+    LockOrder::IgnoreFrames(EntryOf<UpdateAI>());
+    LockOrder::IgnoreFrames(EntryOf<ApplyMovement>());
+    LockOrder::IgnoreFrames(EntryOf<CheckForNewPackage>());
 });
 } // namespace
 

@@ -65,7 +65,6 @@
 #include <Magic/MagicTarget.h>
 #include <Effects/ActiveEffect.h>
 #include <Magic/EffectItem.h>
-#include <Bridges/FaceGenSystem.h>
 #include <movement/InterpolationSystem.h>
 #include <Bridges/AnimationBody.h>
 #include <animation/ReplayState.h>
