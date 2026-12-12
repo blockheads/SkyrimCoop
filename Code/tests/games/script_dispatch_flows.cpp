@@ -588,6 +588,8 @@ TEST_CASE_METHOD(ScriptGames, "An item added and consumed in one script stays or
     vm->Removed(cause, item.base, 2);
     Frames();
     CHECK(awayBag.bag[item] == 0);
+    const NativeCall read{{"ObjectReference", "GetItemCount"}, 0x14, sword};
+    CHECK(vm->Native(72, 12).Plan(read).answer == 0);
     const bool revive = GENERATE(false, true);
     if (revive)
     {
@@ -604,6 +606,8 @@ TEST_CASE_METHOD(ScriptGames, "An item added and consumed in one script stays or
     Frames();
     CHECK(awayBag.bag[item] == 1);
     CHECK(host.HostItems()->CountStack(ben, item) == 1);
+    if (!revive)
+        CHECK(vm->Native(72, 12).Plan(read).answer == 1);
     CHECK(holders.objects.at(chest).items.at(goldStack) == 1);
 }
 

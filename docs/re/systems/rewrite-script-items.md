@@ -18,11 +18,24 @@ The existing [script dispatch](rewrite-scripts.md) covers RemoveItem 56218, its 
 
 Resolve the script variables before PlayerRef substitution. At the job's run, resolve the handles
 with 17201 and check the actual player and opposite endpoint against that order. Only the host
-can submit it. A named destination spends only the source's items. A direct AddItem
-to a guest is a personal credit here. Story gift classification requires separate evidence. A copy's
+can submit it. A named destination spends only the source's items. A personal AddItem
+credits one bag. A story gift to the player goes to the party and the host's reward history.
+Removing an unwatched personal item marks one subsequent gold payment on that stack as a sale.
+A collection recognized by the quest filter instead clears that mark. A fetch script with no
+such filter looks like a sale. A copy's
 outfit is never the source of that player's personal bag. The holder path covers placed containers and
 registered NPCs. Unsupported specific references, lists and game-local forms at a guest endpoint
 cannot be converted to plain stacks. Bound and equipped lists remain with their existing owners.
+
+An untouched placed chest is initialized before counting. A missing initial reference waits up to
+two seconds. A live menu reader can delay an operation up to 30 seconds without progress. A
+changed handle ends that operation. Its completed parts stay committed. See
+`game.holders.abandoned_script_transfers` for timeouts. A synchronous GetItemCount reads the
+last published ledger. While a transfer is queued it cannot promise the post-transfer balance.
+
+The harness records up to 128 distinct unclassified world-script method names on player bodies
+in `game.unclassified_player_calls`, across the lifetime of that plugin. These include questions
+as well as writes. A name identifies a call worth checking, not proof of a lost write.
 
 For live verification use the Red Eagle sword box in RebelsCairn01 with only the guest carrying
 `0x9fd50`. Check the guest's bag and the host's recorded amount through the handoff and return.

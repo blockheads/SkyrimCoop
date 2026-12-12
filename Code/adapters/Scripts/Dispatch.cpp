@@ -17,6 +17,10 @@
 #include <adapters/Scripts/Rewards.h>
 #include <algorithm>
 #include <array>
+#if COOP_TEST_HARNESS
+#include <mutex>
+#include <set>
+#endif
 #include <new>
 #include <scripts/DirectTypes.h>
 #include <utility>
@@ -57,6 +61,35 @@ std::string_view Text(const BSFixedString& aName)
 {
     return aName.AsAscii() ? aName.AsAscii() : "";
 }
+
+#if COOP_TEST_HARNESS
+// Diagnostic only. Do not retain VM objects or call Skyrim under this leaf lock.
+std::mutex s_namesLock;
+std::set<std::string> s_playerCalls;
+
+void RecordCall(BSScript::IFunction& aFunction)
+{
+    const auto* type = aFunction.GetObjectTypeName().AsAscii();
+    const auto* name = aFunction.GetName().AsAscii();
+    if (!type || !name)
+        return;
+    // A repeated polling script should neither allocate nor take the lock on every update.
+    struct Last
+    {
+        const char* type{};
+        const char* name{};
+    };
+    static thread_local std::array<Last, 64> cache;
+    auto& last = cache[(Key(&aFunction) >> 4) % cache.size()];
+    if (last.type == type && last.name == name)
+        return;
+    last = {type, name};
+    const auto label = std::string(type) + "." + name;
+    const std::lock_guard guard(s_namesLock);
+    if (s_playerCalls.size() < 128)
+        s_playerCalls.insert(label);
+}
+#endif
 
 NativeKind Classify(BSScript::IFunction& aFunction)
 {
@@ -203,6 +236,14 @@ BSScript::CallResult Empty(BSScript::Stack& aStack)
     return BSScript::CallResult::kCompleted;
 }
 } // namespace
+
+#if COOP_TEST_HARNESS
+std::vector<std::string> UnclassifiedPlayerCalls()
+{
+    const std::lock_guard guard(s_namesLock);
+    return {s_playerCalls.begin(), s_playerCalls.end()};
+}
+#endif
 
 const ScriptCause* ActiveScript() noexcept
 {
@@ -497,6 +538,14 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
 
     const auto* member = plan.remote && !grant ? calls->Character(*view, plan.cause) : nullptr;
     const auto* key = member && member->copy ? &*member->copy : nullptr;
+#if COOP_TEST_HARNESS
+    if (view->local == view->host && !plan.cause.personal && self && kind.task == NativeTask::Other &&
+        kind.award == Award::None && !kind.relationship && kind.timer.action == Registration::None &&
+        (self == kPlayer || std::ranges::any_of(view->party, [self](const auto& aPlayer) {
+             return aPlayer.copy && aPlayer.copy->form == self;
+         })))
+        RecordCall(*apFunction);
+#endif
     // Only an immutable registration and its strong handle are usable here. Resolve() walks the frame's registry.
     const auto ref = key && member->handle ? Reference(member->handle, nullptr, key->form) : Reference{};
     auto* actor = key && ref.Get() && m_actors.Key(ref.Get()) == *key ? ref.Get() : nullptr;

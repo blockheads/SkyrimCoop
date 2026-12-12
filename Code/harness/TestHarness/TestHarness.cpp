@@ -44,6 +44,7 @@
 #include <adapters/Holders/Containers.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Scripts/Dispatch.h>
 #include <chrono>
 #include <core/Profile.h>
 #include <format>
@@ -263,6 +264,7 @@ Json Status()
     const auto totals = Play::Totals();
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
+    game["unclassified_player_calls"] = Coop::Native::UnclassifiedPlayerCalls();
     const auto failures = Coop::Native::ReadProviderFailures();
     game["holders"] = {{"abandoned_training_deposits", failures.trainingDeposits},
                        {"abandoned_stock_returns", failures.stockReturns},

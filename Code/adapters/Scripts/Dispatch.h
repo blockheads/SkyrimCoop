@@ -8,10 +8,18 @@
 #include <party/RewardPort.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/ScriptPort.h>
+#if COOP_TEST_HARNESS
+#include <string>
+#include <vector>
+#endif
 
 namespace Coop::Native
 {
 class ActorCopies;
+
+#if COOP_TEST_HARNESS
+[[nodiscard]] std::vector<std::string> UnclassifiedPlayerCalls();
+#endif
 
 // Borrowed for the synchronous call only. Consumers queue the value, never this pointer.
 [[nodiscard]] const ScriptCause* ActiveScript() noexcept;
