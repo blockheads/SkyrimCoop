@@ -243,7 +243,7 @@ void ConnectStealth()
 {
     Hooks::SetStealthCallbacks({
         .pass = [](auto... args) { s_senses.Pass(args...); },
-        .noise = [](Actor* apActor) { return s_senses.Noise(apActor); },
+        .noise = [](TESObjectREFR* apActor) { return s_senses.Noise(apActor); },
         .highest = [](Actor* apActor, int32_t& aLevel, uint32_t& aSeeing) {
             return s_senses.Highest(apActor, aLevel, aSeeing);
         },
@@ -287,7 +287,7 @@ void ConnectCombat()
         .damage = [](auto... args) { return s_combat.Damage(args...); },
         .deal = [](auto... args) { s_combat.Deal(args...); },
         .stagger = [](auto... args) { return s_combat.Stagger(args...); },
-        .killed = [](auto... args) { s_combat.Killed(args...); },
+        .killed = [](auto... args) { return s_combat.Killed(args...); },
         .health = [](auto... args) { s_combat.Health(args...); },
         .ignoreAttack = [](auto... args) { return s_combat.IgnoreAttack(args...); },
         .ignoreSkill = [] { return s_combat.IgnoreSkill(); },
