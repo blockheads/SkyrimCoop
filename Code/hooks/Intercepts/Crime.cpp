@@ -4,6 +4,7 @@
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Crime.h>
+#include <RuntimeVersion.h>
 #include <VersionDb.h>
 
 struct PackageTarget;
@@ -289,22 +290,22 @@ void Sentence(Skills** apSkills, int32_t aBounty)
 
 Initializer s_install([] {
     const HookGate gate(__FILE__);
-    if (PatchesSuppressed())
+    if (!SkyrimRuntime::CrimeSites || PatchesSuppressed())
         return;
     // 1.7.104, the skill loss in ServeTime, before its WaitStep loop.
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const VersionDbPtr<uint8_t> jail(40656);
-    if (auto* site = DirectCall::Match(jail.Get(), 0x3E0, image + 0x78E5A0))
+    if (auto* site = DirectCall::Match(jail.Get(), SkyrimRuntime::ServeTimeSkillCall, image + SkyrimRuntime::ServeTimeSkillTarget))
         SwapCall(site, s_serve, &Sentence);
     else
         spdlog::error("Jail skill call missing");
-    SwapWarningCall(37556, 0xF0, 29811, RealWarningLocation, &WarningLocation);
-    SwapWarningCall(37556, 0x13A, 29855, RealWarningTarget, &WarningTarget);
-    SwapWarningCall(39673, 0x1CB, 37250, RealWarnIsFacing, &WarnIsFacing);
-    SwapWarningCall(39673, 0x207, 37811, RealWarnTurnBody, &WarnTurnBody);
-    SwapWarningCall(39673, 0x250, 12325, RealWarnHandle, &WarnHandle);
-    SwapWarningCall(39673, 0x29C, 39333, RealWarnSay, &WarnSay);
-    SwapWarningCall(39673, 0x2C8, 39255, RealWarnAction, &WarnAction);
+    SwapWarningCall(37556, SkyrimRuntime::WarningLocation, 29811, RealWarningLocation, &WarningLocation);
+    SwapWarningCall(37556, SkyrimRuntime::WarningTarget, 29855, RealWarningTarget, &WarningTarget);
+    SwapWarningCall(39673, SkyrimRuntime::WarningFacing, 37250, RealWarnIsFacing, &WarnIsFacing);
+    SwapWarningCall(39673, SkyrimRuntime::WarningTurn, 37811, RealWarnTurnBody, &WarnTurnBody);
+    SwapWarningCall(39673, SkyrimRuntime::WarningHandle, 12325, RealWarnHandle, &WarnHandle);
+    SwapWarningCall(39673, SkyrimRuntime::WarningSay, 39333, RealWarnSay, &WarnSay);
+    SwapWarningCall(39673, SkyrimRuntime::WarningAction, 39255, RealWarnAction, &WarnAction);
     Install<StealAlarm>();
     Install<CaughtPicking>();
     Install<Assault>();

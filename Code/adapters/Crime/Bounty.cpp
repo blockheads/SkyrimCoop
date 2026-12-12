@@ -4,6 +4,7 @@
 #include <Functions/Misc.h>
 #include <Memory.h>
 #include <PlayerCharacter.h>
+#include <RuntimeVersion.h>
 #include <TES.h>
 #include <Utils.h>
 #include <adapters/Actors/Reference.h>
@@ -63,14 +64,14 @@ void UpdateGuestTrespass(Actor* aActor)
     // is not base 7, so checking it directly mislabels the party's own home.
     if (cell && cell->IsTrespassing(PlayerCharacter::Get()))
     {
-        aActor->flags2 |= 0x1000;
+        aActor->flags2 |= SkyrimRuntime::Trespassing;
         if (!extra(&aActor->extraData))
             if (void* memory = Memory::Allocate(256))
                 add(&aActor->extraData, create(memory, aActor, owner(cell), *warningTime.Get()));
     }
     else
     {
-        aActor->flags2 &= ~0x1000u;
+        aActor->flags2 &= ~SkyrimRuntime::Trespassing;
         clear(&aActor->extraData);
     }
 }
@@ -109,7 +110,7 @@ void Justice::Apply(const PartyCrime& aPrevious, const PartyCrime& aCurrent)
         return;
     reinterpret_cast<CrimeEngine::Player*>(player)->TheftWarnings = aCurrent.warnings;
     using Set = void(PlayerCharacter*, TESFaction*, bool, uint32_t);
-    const auto set = reinterpret_cast<Set**>(*reinterpret_cast<uintptr_t**>(player))[0xB5];
+    const auto set = reinterpret_cast<Set**>(*reinterpret_cast<uintptr_t**>(player))[SkyrimRuntime::SetCrimeGoldSlot];
     const auto apply = [&](const HoldCrime& aRow) {
         auto* faction = Cast<TESFaction>(TESForm::GetById(aRow.faction));
         if (!faction)
@@ -161,9 +162,10 @@ void Justice::Maintain(bool aChanged)
         auto* actor = ref.Get();
         if (!actor)
             continue;
-        const bool attack = ((actor->flags2 ^ player->flags2) & 0x8000u) != 0;
+        const bool attack = ((actor->flags2 ^ player->flags2) & SkyrimRuntime::AttackOnSight) != 0;
         if (attack)
-            actor->flags2 = (actor->flags2 & ~0x8000u) | (player->flags2 & 0x8000u);
+            actor->flags2 =
+                (actor->flags2 & ~SkyrimRuntime::AttackOnSight) | (player->flags2 & SkyrimRuntime::AttackOnSight);
         if (attack || aChanged)
             reset(actor, true);
         if (world->host && actor->currentProcess)

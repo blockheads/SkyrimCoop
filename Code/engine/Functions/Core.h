@@ -141,10 +141,10 @@ ENGINE_SIGNATURE(41337, float(ProcessLists*)); // ProcessLists::GetSystemTimeClo
 ENGINE_SIGNATURE(41338, int(ProcessLists*, float)); // ProcessLists::SetSystemTimeClock
 ENGINE_SIGNATURE(41340, void(ProcessLists*, Actor*, bool)); // ProcessLists::StopCombatAndAlarmOnActor
 ENGINE_SIGNATURE(41354, bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Actor*, uint32_t, int32_t, int32_t)); // ProcessLists::HasKnownCrime
+ENGINE_SIGNATURE(41382, uint32_t*(ProcessLists*, uint32_t*, TESObjectREFR*)); // FindHighOwnerOf
 ENGINE_SIGNATURE(41395, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41396, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41402, bool(ProcessLists*, void*)); // ProcessLists::AreHostileActorsNear
-ENGINE_SIGNATURE(41382, uint32_t*(ProcessLists*, uint32_t*, TESObjectREFR*)); // FindHighOwnerOf
 ENGINE_SIGNATURE(41408, int32_t(ProcessLists*, Actor*, uint32_t&)); // ProcessLists::RequestHighestDetectionLevelAgainstActor
 ENGINE_SIGNATURE(42824, bool(void*, Actor*)); // RightHandWeaponDrawHandler::Process_Origin
 ENGINE_SIGNATURE(42838, bool(void*, Actor*)); // KillActorHandler::Handle

@@ -62,6 +62,22 @@ inline constexpr ptrdiff_t PlayerModelCall = 0x7A; // 36581 calls virtual Get3D
 inline constexpr ptrdiff_t LocalMapFreezeCall = 0xC2; // 53112
 inline constexpr uintptr_t LocalMapFreezeTarget = 0xCE3AB0;
 
+// Crime, Steam 1.7.104. The event source is shared by the set, modify and clear operations.
+inline constexpr bool CrimeSites = Version == std::array{1, 7, 104, 0};
+inline constexpr uintptr_t CrimeGoldEvents = 0x76E8E0;
+inline constexpr size_t SetCrimeGoldSlot = 0xB5;
+inline constexpr uint32_t Trespassing = 0x1000u;
+inline constexpr uint32_t AttackOnSight = 0x8000u;
+inline constexpr ptrdiff_t ServeTimeSkillCall = 0x3E0; // relative to 40656
+inline constexpr uintptr_t ServeTimeSkillTarget = 0x78E5A0;
+inline constexpr uint32_t WarningLocation = 0xF0; // 37556
+inline constexpr uint32_t WarningTarget = 0x13A;
+inline constexpr uint32_t WarningFacing = 0x1CB; // 39673
+inline constexpr uint32_t WarningTurn = 0x207;
+inline constexpr uint32_t WarningHandle = 0x250;
+inline constexpr uint32_t WarningSay = 0x29C;
+inline constexpr uint32_t WarningAction = 0x2C8;
+
 // Presentation patch sites, Steam 1.7.104. Recheck these when targeting another runtime.
 inline constexpr size_t RendererWindowStyle = 0x175; // Renderer::Init (77226)
 inline constexpr size_t KeyboardCooperativeFlags = 0x57; // keyboard initialization (68781)
