@@ -51,7 +51,7 @@ void Fighting::Select(CombatTargetSelectorStandard* apSelector, uint32_t* apResu
         const Reference ref(target.targetHandle);
         auto* player = ref.Get();
         const auto* row = view->Find(player);
-        if (!row || !row->Player() || player->VirtIsDead(false) || !player->GetNiNode() ||
+        if (!row || !row->Player() || row->dead || player->VirtIsDead(false) || !player->GetNiNode() ||
             !valid(apSelector, npc, player, zone))
             continue;
         const float distance = std::hypot(player->position.x - npc->position.x, player->position.y - npc->position.y,

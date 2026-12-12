@@ -17,7 +17,7 @@ void Submit(const Game& aHost, const RequestMessage& aMessage, WorldId aWorld = 
 
 TEST_CASE_METHOD(FightGames, "A guest cannot borrow an attacker or deliver the same strike twice", "[Combat]")
 {
-    const Strike hit{second, guard, 20, .4f, 19};
+    const Strike hit{second, guard, 20, .4f, 22};
     Submit(host, MessageFrom<RequestStrike>({first, guard, 50, 0, 20}));
     Submit(host, MessageFrom<RequestStrike>({second, {guard.actor, LifeId{8}}, 50, 0, 21}));
     Submit(host, MessageFrom<RequestStrike>(hit), WorldId{9});
@@ -61,5 +61,6 @@ TEST_CASE_METHOD(RideGames, "A passenger's strike cannot target the driver even 
     CHECK_FALSE(reachesDriver(1));
     benGame.Dismount();
     Frame(5);
+    CHECK_FALSE(reachesDriver(1));
     CHECK(reachesDriver(2));
 }

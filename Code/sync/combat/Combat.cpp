@@ -31,26 +31,9 @@ GroupStep CombatCallbacks::Group(uint64_t aWanted, uint64_t aHeld, bool aControl
     return MatchGroup(aWanted, aHeld, aController, aShared, aTarget, aActive);
 }
 
-namespace
-{
-const ActorRecord* Living(const CopyView& aView, ActorLife aBody)
-{
-    const auto* row = Find(aView.actors, aBody.actor);
-    return row && row->record.actor.body == aBody && !row->record.actor.state.dead ? &row->record : nullptr;
-}
-} // namespace
-
 bool Combat::InCombat(const CopyView& aView, PlayerId aPlayer) const
 {
-    const auto concerned = [&](ActorLife aBody) {
-        const auto* actor = Living(aView, aBody);
-        return actor && actor->player && (aPlayer == PlayerId{} || actor->owner == aPlayer);
-    };
-    for (const auto& [id, fight] : m_fights)
-        if (fight.state && Living(aView, fight.body) &&
-            (concerned(fight.body) || std::ranges::any_of(fight.enemies, concerned)))
-            return true;
-    return false;
+    return FightingNow(aView, m_fights, aPlayer);
 }
 
 void Combat::OnNotice(GameLoop, const NotifyMessage& aNotice)
@@ -70,7 +53,7 @@ void Combat::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
     if (const auto* hit = MessageAs<NotifyStrike>(aNotice); hit && m_pPort)
     {
-        auto& last = m_received[hit->attacker.actor];
+        auto& last = m_received[{hit->attacker.actor, hit->attacker.life}];
         if (hit->sequence > last)
         {
             last = hit->sequence;
@@ -85,7 +68,7 @@ void Combat::Update(GameLoop, const CopyView& aView, uint64_t aNow)
         return;
     for (auto hit : m_input->strikes.Drain())
     {
-        const auto* victim = Living(aView, hit.victim);
+        const auto* victim = LivingCombatant(aView, hit.victim);
         if (!m_session.AcceptingInput() || hit.attacker != aView.local || !victim || victim->owner == aView.here)
             continue;
         hit.sequence = ++m_sequence;
@@ -111,11 +94,11 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
 {
     if (aView.host != aView.here)
         return;
-    std::erase_if(m_enemies, [&](const auto& aRow) { return !Living(aView, aRow.second.npc); });
+    std::erase_if(m_enemies, [&](const auto& aRow) { return !LivingCombatant(aView, aRow.second.npc); });
     for (const auto& hit : m_input->injuries.Drain())
     {
-        const auto* player = Living(aView, hit.attacker);
-        if (!Living(aView, hit.victim) || !player || !player->player)
+        const auto* player = LivingCombatant(aView, hit.attacker);
+        if (!LivingCombatant(aView, hit.victim) || !player || !player->player)
             continue;
         auto& enemy = m_enemies[hit.victim.actor];
         enemy.npc = hit.victim;
@@ -124,16 +107,17 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
     for (auto& [id, enemy] : m_enemies)
     {
         enemy.hostile = false;
-        std::erase_if(enemy.injuries,
-                      [&](const Harm& aHit) { return aNow - aHit.tick >= 30000 || !Living(aView, aHit.player); });
+        std::erase_if(enemy.injuries, [&](const Harm& aHit) {
+            return aNow - aHit.tick >= 30000 || !LivingCombatant(aView, aHit.player);
+        });
     }
     for (const auto& [id, fight] : m_fights)
     {
-        const auto* actor = Living(aView, fight.body);
+        const auto* actor = LivingCombatant(aView, fight.body);
         if (!actor || actor->player || !fight.state)
             continue;
         for (const auto target : fight.enemies)
-            if (const auto* player = Living(aView, target); player && player->player)
+            if (const auto* player = LivingCombatant(aView, target); player && player->player)
             {
                 auto& enemy = m_enemies[id];
                 enemy.npc = fight.body;
@@ -146,21 +130,28 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
 
 void Combat::Deliver(const CopyView& aView, uint64_t aNow)
 {
+    std::set<SubjectId> waiting;
     std::erase_if(m_pending, [&](Pending& aDelivery) {
         const auto& hit = aDelivery.hit;
-        const auto* victim = Living(aView, hit.victim);
-        if (!victim || victim->owner != aView.here || !Living(aView, hit.attacker))
+        const auto* victim = LivingCombatant(aView, hit.victim);
+        if (!victim || victim->owner != aView.here || !LivingCombatant(aView, hit.attacker))
             return true;
         if (!aDelivery.until)
             aDelivery.until = aNow + 1000;
         if (aNow >= aDelivery.until)
             return true;
-        const auto key = std::pair{hit.victim.actor, hit.attacker.actor};
+        if (waiting.contains(hit.victim.actor))
+            return false;
+        const auto key =
+            std::pair{LifeKey{hit.victim.actor, hit.victim.life}, LifeKey{hit.attacker.actor, hit.attacker.life}};
         const auto* previous = Find(m_friendly, key);
         auto hits = previous ? *previous : FriendlyHits{};
         const bool react = !victim->player && hit.damage > 0 && Retaliate(hits, aNow, m_pPort->Tolerance(hit));
         if (!m_pPort->Apply(hit, react))
+        {
+            waiting.insert(hit.victim.actor);
             return false;
+        }
         if (hits.count)
             m_friendly[key] = hits;
         return true;
@@ -173,32 +164,14 @@ void Combat::Capture(const CopyView& aView, uint64_t aNow)
     if (aNow < m_next)
         return;
     m_next = aNow + 100;
-    std::erase_if(m_seen, [&](const auto& aRow) { return !Living(aView, aRow.second.body); });
+    std::erase_if(m_seen, [&](const auto& aRow) { return !LivingCombatant(aView, aRow.second.body); });
     for (const auto& [id, row] : aView.actors)
     {
         const auto& record = row.record;
         if (record.owner != aView.here)
         {
             if (row.binding)
-            {
-                const auto* fight = Find(m_fights, id);
-                Fight show = !record.actor.state.dead && fight && fight->body == record.actor.body
-                                 ? *fight
-                                 : Fight{record.actor.body};
-                if (record.player && show.state && !show.group)
-                {
-                    // 41238 can flag a player with no group. Mirror the NPCs targeting that
-                    // player without turning another player's mirrored group into an enemy.
-                    show.group = UINT32_MAX;
-                    for (const auto& [other, battle] : m_fights)
-                    {
-                        const auto* foe = Living(aView, battle.body);
-                        if (foe && !foe->player && std::ranges::find(battle.enemies, show.body) != battle.enemies.end())
-                            show.enemies.push_back(battle.body);
-                    }
-                }
-                m_pPort->Present(record.owner, show);
-            }
+                m_pPort->Present(record.owner, CopyFight(aView, m_fights, record));
             continue;
         }
         if (record.actor.state.dead)
@@ -236,7 +209,7 @@ void Combat::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
     // EnemyHealth can refuse a full-health copy. Retry once on the actual pool write.
     if (m_health)
     {
-        const auto* target = Living(aView, m_health->body);
+        const auto* target = LivingCombatant(aView, m_health->body);
         if (!target || aNow >= m_health->until)
             m_health.reset();
         else if (!m_health->shown || target->actor.state.health.current < m_health->before)

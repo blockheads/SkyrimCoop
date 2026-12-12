@@ -59,8 +59,9 @@ class Combat
         bool submitted{};
     };
     std::vector<Defeat> m_defeats;
-    std::map<SubjectId, uint64_t> m_received;
-    std::map<std::pair<SubjectId, SubjectId>, FriendlyHits> m_friendly;
+    using LifeKey = std::pair<SubjectId, LifeId>;
+    std::map<LifeKey, uint64_t> m_received;
+    std::map<std::pair<LifeKey, LifeKey>, FriendlyHits> m_friendly;
     Opponents m_enemies;
     struct Meter
     {

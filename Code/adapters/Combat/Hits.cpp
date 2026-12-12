@@ -168,7 +168,8 @@ int32_t Fighting::Tolerance(const Strike& aHit) const
         return 1000;
     const bool combat = victim.Get()->pCombatController != nullptr;
     const VersionDbPtr<int32_t> allowed(relation == 3 ? (combat ? 370670 : 370673) : (combat ? 370676 : 370679));
-    return *allowed.Get();
+    const auto* value = allowed.Get();
+    return value ? *value : 0;
 }
 
 bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
@@ -264,7 +265,7 @@ bool Fighting::Hostile(Actor* apActor, Actor* apOther) const
         return false;
     const auto* actor = view->Find(apActor);
     const auto* other = view->Find(apOther);
-    if (!actor || actor->side != CombatSide::Npc || !other || !other->Player() || !m_canAct())
+    if (!actor || actor->side != CombatSide::Npc || !other || !other->Player() || other->dead || !m_canAct())
         return false;
     const auto it = view->opponents.find(actor->life.actor);
     return s_reacting == apActor ||

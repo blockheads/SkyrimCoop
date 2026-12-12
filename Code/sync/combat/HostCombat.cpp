@@ -4,6 +4,7 @@
 #include <combat/rules/Groups.h>
 #include <combat/rules/Hits.h>
 #include <core/Lookup.h>
+#include <utility>
 
 namespace Coop
 {
@@ -11,10 +12,12 @@ void HostCombat::Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAt
                      ActionId aRide, ActionId aOtherRide)
 {
     auto& last = m_last[aSender];
-    if (!AcceptStrike(aSender, aHit, last, aAttacker, aVictim, aRide, aOtherRide))
+    if (!aAttacker.player || aAttacker.owner != aSender || aAttacker.body != aHit.attacker || aHit.sequence <= last)
         return;
-    last = aHit.sequence;
-    m_out.SendTo(aVictim.owner, MessageFrom<NotifyStrike>(aHit));
+    // Even a refused strike is spent. It must not become valid after a dismount or pair release.
+    const auto previous = std::exchange(last, aHit.sequence);
+    if (AcceptStrike(aSender, aHit, previous, aAttacker, aVictim, aRide, aOtherRide))
+        m_out.SendTo(aVictim.owner, MessageFrom<NotifyStrike>(aHit));
 }
 
 void HostCombat::Report(PlayerId aSender, const Fight& aFight, const ActorFacts& aActor,

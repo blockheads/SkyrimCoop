@@ -59,6 +59,7 @@ class Fighting final : public CombatPort
         CombatSide side{};
         const Actor* identity{};
         uint32_t form{};
+        bool dead{};
         uint32_t mount{};
         uint32_t handle{};
         [[nodiscard]] bool Player() const;

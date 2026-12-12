@@ -112,7 +112,7 @@ bool Fighting::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8
 std::optional<Fight> Fighting::Observe(ActorLife aActor) const
 {
     const auto view = m_jobs.Read();
-    if (!view)
+    if (!view || !m_canAct())
         return {};
     const auto ref = view->Resolve(aActor);
     const auto* actor = ref.Get();
