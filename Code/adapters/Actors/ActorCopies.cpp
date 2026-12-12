@@ -215,7 +215,7 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     ENGINE_FUNCTION(spawn, 13723);
     GamePtr<Actor> actor{construct(Memory::Allocate<Actor>())};
     // A fileless spawn needs explicit retirement across loads. This also applies to future object copies.
-    actor->ExcludeFromSave();
+    actor->MarkPermanentlyDeleted();
     // Spawn can run actor jobs synchronously, before its handle has been returned.
     auto& entry = m_entries[aBody.actor];
     entry.kind = aKind;
@@ -290,7 +290,7 @@ bool ActorCopies::Remove(const Spawn& aSpawn)
     auto* actor = ref.Get();
     if (!actor)
         return true;
-    if (actor->baseForm != aSpawn.base || !actor->ExcludedFromSave())
+    if (actor->baseForm != aSpawn.base || !actor->IsPermanentlyDeleted())
     {
         spdlog::warn("Skipping retirement of {:08X}, base matches={} flags={:04X}", aSpawn.form,
                      actor->baseForm == aSpawn.base, actor->inGameFormFlags);

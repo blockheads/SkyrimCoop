@@ -91,6 +91,9 @@ Steam 1.7.104, IDA reads in `rewrite-handlers.tsv`. In `TESObjectREFR::CheckSave
 (19527, `+0x2E0ADC..+0x2E0AF5`) the high bit of the byte at `+0x18` forces a false
 result. Set only `0x0080` just after constructing the spawn. Other in-game flags can
 change during reset and deletion. The mask alone is never proof of ownership.
+CommonLib names bit 7 `kRefPermanentlyDeleted`. The earlier `FFFF` also set
+`kWantsDelete`, `kForcedPersistent`, `kNoFavorAllowed`, `kIsSkyObject` and
+`kRefOriginalPersistent` (bits 0, 1, 4, 5 and 6). They are independent of 19527's test.
 
 On a false result from virtual slot `0x0D`, the save writer (35599 at `+0x6187A7`)
 and StoreChangesOnUnload (35570 at `+0x6165EC`) remove the entry through 35510. That
@@ -103,6 +106,9 @@ The ordinary player copy's private NPC base can outlive its actor. At destructio
 `+0x2DDD9B` requires IsLeveled (20229), which an ordinary factory-created player
 base does not satisfy. No later collection of that base is established. Leave it
 to Skyrim while queued head readers may still use it (see `leveled-copy-base.md`).
+These use the temporary `FFxxxxxx` form range. The harness population query reports how
+many observed private bases still resolve to the same address. This is a lower bound
+across samples, not an enumeration of the whole form table.
 
 ## How an actor loses its process or its form
 

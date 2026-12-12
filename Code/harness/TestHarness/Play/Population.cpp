@@ -48,6 +48,8 @@ Json Timings()
 // A temporary form number can be reused a few frames after collection. Keep the original
 // handle (including its generation), never a strong reference that would pin the actor.
 std::map<uint32_t, uint32_t> s_handles;
+// Count only private bases we actually saw. Compare addresses, never dereference a cached pointer.
+std::map<uint32_t, const TESNPC*> s_privateBases;
 struct LeaveProbe
 {
     bool armed{};
@@ -220,7 +222,11 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
             continue;
         const auto mode = registry->Mode(actor);
         if (mode == Coop::ActorMode::Copy && actor->IsTemporary())
+        {
             s_handles[actor->formID] = handle;
+            if (npc->IsTemporary())
+                s_privateBases[npc->formID] = npc;
+        }
         const auto* model = actor->GetNiNode();
         if (!model && mode == Coop::ActorMode::Local)
             continue;
@@ -271,7 +277,9 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
                 }
         actors.push_back(std::move(row));
     }
+    std::erase_if(s_privateBases, [](const auto& aRow) { return TESForm::GetById(aRow.first) != aRow.second; });
     return {{"ok", true},
+            {"registered_private_bases", s_privateBases.size()},
             {"actors", std::move(actors)},
             {"frames", aFrames},
             {"frame_ms", aFrameMs},

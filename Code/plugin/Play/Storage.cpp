@@ -98,6 +98,7 @@ LoadResult Storage::Load(SaveKey aKey, const NativeSave& aFiles)
 {
     if (!Idle())
         return LoadResult::Refused;
+    spdlog::debug("Submitting private load, ESS {} bytes, SKSE {} bytes", aFiles.game.size(), aFiles.coSave.size());
     return m_loads.Load(aKey, aFiles, Now(), [this](const NativeSave& aPair) {
         return LoadPrivate(m_files, aPair) ? m_files.BaseName() : std::string_view{};
     });
@@ -120,9 +121,8 @@ void Storage::EndVisit()
 
 bool Storage::BackUp()
 {
-    return CanSave() && m_loads.BackUp([this](PartyArchive::Record aRecords) {
-        return TakePrivate(m_files, std::move(aRecords));
-    });
+    return CanSave() &&
+           m_loads.BackUp([this](PartyArchive::Record aRecords) { return TakePrivate(m_files, std::move(aRecords)); });
 }
 
 LoadResult Storage::RestoreBackup()
@@ -146,6 +146,20 @@ LoadResult Storage::Pump(Game* apGame)
         m_pickup.reset();
     }
     const auto events = s_events.Drain();
+    for (const auto& event : events)
+    {
+        if (event.kind == LoadEvent::Started)
+            spdlog::debug("Native load entered, private={}, name matches={}", Transferring(),
+                          MatchesTransfer(event.file, m_files.BaseName()));
+        else if (event.kind == LoadEvent::Preparing)
+            spdlog::debug("Native load preparing");
+        else if (event.kind == LoadEvent::Records)
+            spdlog::debug("Native load read {} party bytes", event.record.bytes ? event.record.bytes->size() : 0);
+        else if (event.kind == LoadEvent::Finished)
+            spdlog::debug("Native load returned {}", event.success);
+        else if (event.kind == LoadEvent::World)
+            spdlog::debug("Native load entered world");
+    }
     LoadUpdate update;
     if (!events.empty() || ChangingWorld() || Transferring())
     {

@@ -27,10 +27,10 @@ enum class ITEM_REMOVE_REASON
 
 struct TESObjectREFR : TESForm
 {
-    // 19527 CheckSaveGame reads this bit independently of the form registry (copy-lifecycle.md).
-    static constexpr uint16_t kSkipSave = 0x0080;
-    void ExcludeFromSave() noexcept { inGameFormFlags |= kSkipSave; }
-    [[nodiscard]] bool ExcludedFromSave() const noexcept { return (inGameFormFlags & kSkipSave) != 0; }
+    // InGameFormFlag. Keeps a live reference out of the save (CheckSaveGame 19527).
+    static constexpr uint16_t kRefPermanentlyDeleted = 0x0080;
+    void MarkPermanentlyDeleted() noexcept { inGameFormFlags |= kRefPermanentlyDeleted; }
+    [[nodiscard]] bool IsPermanentlyDeleted() const noexcept { return (inGameFormFlags & kRefPermanentlyDeleted) != 0; }
 
     enum ChangeFlags : uint32_t
     {

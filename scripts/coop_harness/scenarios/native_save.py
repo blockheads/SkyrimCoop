@@ -227,6 +227,7 @@ def run(ctx):
         log(population.describe(end))
         for who, previous in before.items():
             actors = end[who]["actors"]
+            log(f"[{who}] registered private bases observed: {end[who]['registered_private_bases']}")
             for old in previous:
                 if same_spawn(old, actors):
                     log(f"[{who}] former copy still local {old}")

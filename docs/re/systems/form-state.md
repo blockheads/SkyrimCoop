@@ -100,7 +100,7 @@ the last sample in the timeout report. We do not know when the number first reap
   `0x1401E6C8F`) before zeroing +0x14. The allocation can outlive the registration.
 - **Unregistered forms.** The `FF` prefix (13783) and flag `0x4000` are separate. For example,
   24720 can construct a fallback NPC and call `SetTemporary` (14642) at `0x1403C1F40`. This calls
-  14627 and sets `0x4000` while leaving +0x14 intact. The copy's `ExcludeFromSave` sets only bit 7 at +0x18.
+  14627 and sets `0x4000` while leaving +0x14 intact. The copy's `MarkPermanentlyDeleted` sets only bit 7 at +0x18.
 - **Created items.** At count zero, 36171 sends potions and poisons to 36460 (immediate destruction
   or queued for 36479). Enchantment release 36169 calls the deleting destructor directly at
   `0x14063F4AB`. Both destructors (10864 and 11202) reach 11280 → 17655 → 14594 → 14627.
