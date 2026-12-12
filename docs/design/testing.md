@@ -79,6 +79,22 @@ Keep these reports visible. This run establishes walking during a carry in the i
 file-load lifetime, sitting, paired animation, ragdoll recovery and sustained playback to
 separate checks.
 
+Steam 1.7.104 on `c95753715`, run `20261212-035537-duo`, repeated the keyboard carry with
+sparse graph updates. The host measured 56.83 units of travel and 30.28 units of foot motion
+over 27 visible steps and no hidden steps. Playback advanced 429 ms. The guest held the tankard
+through the refused hold and the host alone received it on the tap. Over roughly 4.15 s the
+host sent 38,926 bytes and the guest sent 28,256 bytes across all session traffic. These numbers
+cover one player copy in each game. They cannot establish the cost of a populated town.
+
+The two-sided lock trace in this run identifies all three reports per game after ENet began.
+Each worker read `ExtraAliasInstanceArray` then `TESQuest` (two call sites) or `ExtraDataList`
+(one). All six earlier reverse paths were writes during the harness's boot `CenterOnCell` call.
+The worker frames in our DLL are the lock tracker and the two forwarding AI hooks. The engine
+takes both orders. There was no reported live overlap. Keep the warnings enabled for actor
+work, and investigate any new paths or concurrent waits. The host also logged eight inversions
+before ENet, the guest seven. The run folder includes the linker map, DLL digest, revision,
+keyboard transcript and logs through the end of the scenario.
+
 #### Copies and movement
 
 The [keyboard carry](../../scripts/coop_harness/scenarios/carry.py) uses XTEST on each game's display.
