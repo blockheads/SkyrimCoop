@@ -1,7 +1,7 @@
 #pragma once
 #include <DeferredRelease.h>
 #include <WorkerView.h>
-#include <adapters/Actors/DeleteSignal.h>
+#include <DeleteSignal.h>
 #include <atomic>
 #include <chrono>
 #include <copy/CopyPort.h>

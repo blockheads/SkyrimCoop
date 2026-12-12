@@ -1,7 +1,7 @@
 // UnlinkIf: nodes taken out of an engine list as the engine does (GameListUnlink.h).
 #include <catch2/catch.hpp>
 
-#include <engine/GameListUnlink.h>
+#include <GameListUnlink.h>
 
 #include <vector>
 

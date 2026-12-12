@@ -1,5 +1,5 @@
 #include <DeferredRelease.h>
-#include <adapters/Actors/DeleteSignal.h>
+#include <DeleteSignal.h>
 #include <catch2/catch.hpp>
 
 TEST_CASE("A failed actor deletion cannot block another actor or retry forever", "[copies][load]")

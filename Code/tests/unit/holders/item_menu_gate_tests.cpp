@@ -1,6 +1,6 @@
 #include <catch2/catch.hpp>
 
-#include <engine/ItemMenuGate.h>
+#include <ItemMenuGate.h>
 
 #include <atomic>
 #include <chrono>
