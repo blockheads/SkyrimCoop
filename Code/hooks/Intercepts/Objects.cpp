@@ -1,8 +1,13 @@
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <HookSwitch.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Objects.h>
+#include <Intercepts/PlayerPress.h>
+#include <VersionDb.h>
+#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
@@ -10,15 +15,20 @@ namespace
 {
 ObjectCallbacks s_objects{};
 
-struct ActivateReference : Detour<19796>
+Engine::SignatureOf<19796>* s_pick{};
+
+void InstallPress()
 {
-    static bool Hook(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESBoundObject* apObject,
-                     int32_t aCount, char aDefault)
-    {
-        return s_objects.activate ? s_objects.activate(apRef, apSource, aFlag, apObject, aCount, aDefault, &Real)
-                                  : Real(apRef, apSource, aFlag, apObject, aCount, aDefault);
-    }
-};
+    const HookGate gate(__FILE__);
+    if (PatchesSuppressed() || !SkyrimRuntime::PickActivateCall)
+        return;
+    const VersionDbPtr<uint8_t> pick(40548);
+    ENGINE_FUNCTION(activate, 19796);
+    if (auto* site = PlayerPressCall(pick.Get(), reinterpret_cast<uintptr_t>(activate.Get())))
+        SwapCall(site, s_pick, &PressReference);
+    else
+        spdlog::warn("ActivatePickRef no longer calls ActivateRef at the verified site. Keeping native activation.");
+}
 
 struct Unlock : Detour<51968>
 {
@@ -135,7 +145,7 @@ struct TrapHit : Detour<37509>
 };
 
 Initializer s_objectHooks([] {
-    Install<ActivateReference>();
+    InstallPress();
     Install<Unlock>();
     Install<LockChange>();
     Install<OpenState>();
@@ -149,6 +159,17 @@ Initializer s_objectHooks([] {
     Install<TrapHit>();
 });
 } // namespace
+
+bool PressReference(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESBoundObject* apObject,
+                    int32_t aCount, char aDefault)
+{
+    ENGINE_FUNCTION(activate, 19796);
+    if (!s_pick)
+        return activate(apRef, apSource, aFlag, apObject, aCount, aDefault);
+    if (s_objects.activate)
+        return s_objects.activate(apRef, apSource, aFlag, apObject, aCount, aDefault, s_pick);
+    return s_pick(apRef, apSource, aFlag, apObject, aCount, aDefault);
+}
 
 void SetObjectCallbacks(ObjectCallbacks aCallbacks)
 {

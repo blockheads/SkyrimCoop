@@ -38,7 +38,7 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
               char aDefault, Engine::SignatureOf<19796>* apReal)
 {
     const auto original = [&] { return apReal(apRef, apSource, aFlag, apObject, aCount, aDefault); };
-    if (WorldRefs::activating || aDefault || apObject || !apSource || apSource != PlayerCharacter::Get())
+    if (aDefault || apObject || !apSource || apSource != PlayerCharacter::Get())
         return original();
     const auto controls = ActionInput();
     const auto input = controls ? controls->objects.load() : nullptr;

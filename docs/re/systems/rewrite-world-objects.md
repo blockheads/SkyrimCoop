@@ -1,0 +1,38 @@
+# World objects on Steam 1.7.104
+
+Read-only [journal](../journal/1.7.104/rewrite-world-objects.tsv), 2026-12-12, IDA instance `a6fr`.
+These are static observations. See also [activation](activation.md) and [lockpicking](lockpicking.md).
+
+## Where a press originates
+
+* `ActivateHandler::ProcessButton` (42420, `1407B2660`) sets the pending byte at +18h at `1407B269C`,
+  tests it at `1407B282F`, calls 40548 at `1407B2835` (`E8 46 ED F9 FF`) and clears the pending bytes
+  at `1407B283A`. This was the only code reference to 40548.
+* `PlayerCharacter::ActivatePickRef` (40548, `140751580`) reads the crosshair target handle at
+  `140751597..14075159E` and resolves it at `1407515FE`. It also has a mounted fallback. At
+  `140751670..14075168A` it prepares the count, default-processing byte zero, null object, zero flag,
+  player as source and reference as target. `14075168D` (`40548+10Dh`, `E8 1E FB B9 FF`) calls
+  `TESObjectREFR::ActivateRef` (19796, `1402F11B0`). The return address is `140751692`.
+* Papyrus `ObjectReference.Activate` calls 19796 at `140A4472A`. The incoming references also include
+  `ObjectReference.SetOpen` at `140A4940D` and `140A4943A`. Scripts can supply the very same player.
+  Only the verified E8 in 40548 is patched. A different opcode or destination leaves the site alone.
+  Player control checks apply there. Recursive uses, direct script calls and host replay remain native
+  even when the host player is dead. Ordinary change observations still carry the resulting state.
+* In `LockpickingMenu::Unlock` (51968, `14094F0C0`), `14094F0C9` reads the target (406271).
+  The first-pick count can cause an early 19512 at `14094F139` **before** the unlock at `14094F168`
+  (20226). The later player activation at `14094F266..14094F280` is another direct call of 19796.
+  A key can similarly cause a second native call in 17922. The host checks the character, lock, level
+  and object kind. It trusts the friend's game for key possession and lockpick success.
+
+## Live checks still needed
+
+* Pull a lever as a guest while the host player is dead. Have a script name the player and activate two
+  links, including two uses of one reference in a frame. Verify the final state and one physical press.
+* A guest's host-side activator is its actor copy. Scripts that require
+  `akActionRef == Game.GetPlayer()` are **not expected to work yet**. Story needs to carry the initiating
+  player through the queued Papyrus event and its continuations, as for dialogue. A stack-local guard
+  ends before the script runs. Check duplicate guest OnActivate delivery for predicted uses and harvest.
+* Check a key and a lockpick on an ordinary door, a chest and a linked load door. The player alone travels.
+  Confirm a pending harvest clears on reply or retirement, including a long load.
+* Check a late save in Whiterun for attached references, object records, messages and frame cost at
+  entry and rejoin. A shared save-key filter across objects, holders and physics remains separate work.

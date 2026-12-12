@@ -97,6 +97,30 @@ TEST_CASE_METHOD(ObjectGames, "The host orders competing pulls and plays each le
     CHECK(late.clips.size() == 2);
 }
 
+TEST_CASE_METHOD(ObjectGames, "Scripted activations naming the player can chain while the host player is dead",
+                 "[objects][activation][world]")
+{
+    host.SetPlayer(ana, {first, false});
+    Frame();
+    REQUIRE(away.Press(guest, lever) == PressStep::Predict);
+    Frame();
+    REQUIRE(home.activations == std::vector<ActorLife>{second});
+    // The script calls 19796 directly with the player. It can turn the same door twice in one frame.
+    constexpr uint32_t gate = 0x17777;
+    home.Put(gate, ObjectKind::Door);
+    away.Put(gate, ObjectKind::Door);
+    for (const auto form : {door, door, gate})
+    {
+        REQUIRE(home.Activate(home.At(form).address, first, true).activated);
+        host.Objects().Inputs()->Changed(form, ObjectOpen);
+    }
+    CHECK(home.activations == std::vector<ActorLife>{second, first, first, first});
+    Frame();
+    CHECK_FALSE(away.At(door).state.open);
+    CHECK(away.At(gate).state.open);
+    CHECK(home.activations.size() == 4);
+}
+
 TEST_CASE_METHOD(ObjectGames, "Two guests predict the same lever but each sees only one pull",
                  "[objects][world][req:general/once:R2]")
 {

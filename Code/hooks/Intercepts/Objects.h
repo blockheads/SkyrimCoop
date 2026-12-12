@@ -24,6 +24,8 @@ struct ObjectCallbacks
 };
 
 void SetObjectCallbacks(ObjectCallbacks aCallbacks);
+// The harness simulates a physical press at the same boundary.
+Engine::SignatureOf<19796> PressReference;
 
 struct ReferenceCallbacks
 {

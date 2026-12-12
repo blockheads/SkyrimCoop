@@ -2,7 +2,6 @@
 #include <Events/EventDispatcher.h>
 #include <Functions/Actor.h>
 #include <Functions/References.h>
-#include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/World/WorldRefs.h>
@@ -30,7 +29,6 @@ PullResult WorldRefs::Activate(ObjectAddress aObject, ActorLife aPlayer, bool aH
     auto* actor = activator.Get();
     if (!ref || !actor || ref->IsDeleted() || ref->IsDisabled())
         return {};
-    const ScopedSet scope(activating, true);
     PullResult result;
     result.clip = ref->PickActivatorFurnitureEvent(*actor, false);
     ENGINE_FUNCTION(activate, 19796);

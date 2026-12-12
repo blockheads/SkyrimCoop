@@ -33,6 +33,9 @@ inline constexpr uint32_t SleepWaitOk = Version == std::array{1, 7, 104, 0} ? 52
 // Return from ConsoleFunc::SaveGame's call to 35727. Zero leaves all device 2 saves synchronous.
 inline constexpr ptrdiff_t ConsoleSaveReturn = Version == std::array{1, 7, 104, 0} ? 0xC9 : 0;
 
+// PlayerCharacter::ActivatePickRef (40548) calls ActivateRef (19796) once for its crosshair target.
+inline constexpr ptrdiff_t PickActivateCall = Version == std::array{1, 7, 104, 0} ? 0x10D : 0;
+
 // Return from ObjectReference.Delete (56154) calling QueuePostRenderCall (53955).
 inline constexpr ptrdiff_t DeleteQueueReturn = Version == std::array{1, 7, 104, 0} ? 0x129 : 0;
 // Live menu call sites and expected targets, read on Steam 1.7.104 only.

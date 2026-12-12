@@ -59,7 +59,6 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] static TrapBlow Blow(const TrapData& aData, ActorLife aVictim);
 
     inline static thread_local bool applying{};
-    inline static thread_local bool activating{};
     inline static thread_local bool relaying{};
 
   private:
