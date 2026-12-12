@@ -29,6 +29,8 @@ LAYERS = ("sync", "hooks", "adapters", "engine", "plugin", "harness", "encoding"
 TEST_ROOTS = ("tests", "sync", "encoding", "network", "common", "")
 FILE_HEADERS = {"fstream", "cstdio", "stdio.h", "filesystem", "experimental/filesystem"}
 TEST_HELPERS = {
+    "engine/AddressLibrary.h",
+    "engine/BSCore/LockOrderHistory.h",
     "harness/TestHarness/GaitMeasure.h",
     "harness/TestHarness/JsonReply.h",
     "harness/TestHarness/ReplyQueue.h",
@@ -151,15 +153,6 @@ VALUE = re.compile(r"sync/[^/]+/[^/]*(?:Types|Values)\.h$")
 INTERFACE = re.compile(r"sync/[^/]+/[^/]*(?:Port|Callbacks?|Exchange)\.h$")
 
 
-# Keep the existing native helpers reachable only from their original intercepts during cutover.
-# Delete each pair when that intercept moves to its adapter.
-LEGACY_HOOK_INCLUDES = {
-    ("hooks/FarAnimations.cpp", "sync/animation/ClipHolds.h"),
-    ("hooks/Fixes/HavokStepFix.cpp", "sync/physics/HavokStep.h"),
-}
-HOOK_SCHEDULING = {"sync/core/MainLoopTasks.h", "sync/core/TaskQueue.h", "sync/core/ActorProof.h"}
-
-
 def import_error(source, origin, included, target):
     if origin == "tests":
         if target in TEST_ROOTS or target.startswith("sync/") or included in TEST_HELPERS:
@@ -173,14 +166,8 @@ def import_error(source, origin, included, target):
         return "plugin uses test-only admission or console commands"
     if source.startswith("plugin/Play/") and target == "harness":
         return "player input depends on the harness"
-    # Intercepts and event sinks only forward the observations wired by the plugin.
-    intercept = source.startswith(("hooks/Intercepts/", "hooks/LoadGameEvents.", "hooks/ContainerEvents."))
-    if intercept and target not in ("hooks", "engine", "common", "base"):
+    if origin == "hooks" and target not in ("hooks", "engine", "common", "base"):
         return "an intercept reaches beyond the engine and hook support"
-    if origin == "hooks" and target in ("plugin", "harness"):
-        return "hooks use the plugin or the harness"
-    if origin == "hooks" and RULE.match(included):
-        return "hooks use sync rules directly"
     if origin == "encoding" and target not in ("encoding", "common", "base"):
         return "encoding uses a layer above it"
 
@@ -192,10 +179,6 @@ def import_error(source, origin, included, target):
         return "sync uses the engine, hooks, adapters, plugin or harness"
 
     value = included.startswith("encoding/Values/") or VALUE.match(included)
-    if origin == "hooks" and target.startswith("sync/"):
-        public = value or INTERFACE.match(included) or target == "sync/game" or included in HOOK_SCHEDULING
-        if not public and (source, included) not in LEGACY_HOOK_INCLUDES:
-            return "hooks reach sync internals directly"
     if VALUE.match(source) and not value:
         return "sync value header includes something other than values"
     # Worker exchanges carry immutable jobs or captured values. They cannot include a feature or a rule.

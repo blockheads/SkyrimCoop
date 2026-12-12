@@ -21,11 +21,10 @@ target(name)
     add_rules("coop.strict")
     add_includedirs(".", "../hooks", "../engine", "../harness")
     add_sysincludedirs("../external/")
-    set_pcxxheader("../hooks/ClientPch.h")
+    set_pcxxheader("ClientPch.h")
     -- offsetof checks on engine structs (non-standard layout by design) and clang-cl's PCH include rule: expected.
     add_cxflags("-Wno-invalid-offsetof", "-Wno-microsoft-include", {tools = {"clang_cl"}})
 
-    -- Keep old intercepts out of the installer until their feature has a production owner.
     -- Every file in adapters and every installed hook is linked into the real SKSE DLL.
     add_headerfiles("**.h", "../hooks/**.h", "../adapters/**.h")
     add_files("main.cpp", "skse_globals.cpp", "Plugin.cpp", "PluginPaths.cpp", "NvidiaUtil.cpp")
@@ -33,9 +32,7 @@ target(name)
     add_files("Diagnostics/Folders.cpp", "Diagnostics/CrashReports.cpp", "Diagnostics/Export.cpp")
     add_files("Diagnostics/LogRing.cpp", "Diagnostics/Zip.cpp", "Diagnostics/ReportPaths.cpp")
     add_files("Diagnostics/Perf.cpp", "Diagnostics/MessageTrail.cpp", "Diagnostics/ReportFiles.cpp")
-    add_files("../hooks/Hooks/FunctionHook.cpp", "../hooks/Hooks/Handoff.cpp", "../hooks/Hooks/PatchJournal.cpp", "../hooks/Hooks/Diagnostics.cpp")
-    add_files("../hooks/BSCore/LockOrder.cpp", "../hooks/HookSwitch.cpp", "../hooks/LoadGameEvents.cpp", "../hooks/ContainerEvents.cpp")
-    add_files("../hooks/Intercepts/*.cpp", "../adapters/**.cpp", "Play/*.cpp")
+    add_files("../hooks/**.cpp", "../adapters/**.cpp", "Play/*.cpp")
     -- HotReload/Handoff.h is used by production code either way: without the harness it is no-ops.
     add_headerfiles("../harness/HotReload/Handoff.h")
     add_test_harness_define()

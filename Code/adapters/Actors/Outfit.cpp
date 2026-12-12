@@ -88,7 +88,7 @@ void TakeOff(Actor& aActor, TESForm& aItem, TESForm* apSlot)
         unequip(manager, &aActor, &aItem, nullptr, 1, apSlot, false, true, false, true, nullptr);
 }
 
-bool MarkedWorn(Actor& aActor, TESForm& aItem, bool aLeft)
+bool MarkedWorn(const Actor& aActor, TESForm& aItem, bool aLeft)
 {
     const auto* changes = aActor.FindContainerChanges();
     if (changes && changes->entries)

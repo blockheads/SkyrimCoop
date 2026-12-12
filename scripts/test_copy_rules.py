@@ -1,6 +1,4 @@
 """Copy simulation checks. Port coverage is tested with the other layer rules."""
-import contextlib
-import io
 import sys
 import tempfile
 import unittest
@@ -19,26 +17,20 @@ def tree(files):
     return directory
 
 
-class FeaturesNeverMentionCopies(unittest.TestCase):
-    def test_legacy_headroom_cannot_hide_a_sync_side_check(self):
-        line = "if (actor.IsCopy()) return;\n"
-        with tree({"Code/hooks/Old.cpp": line, "Code/sync/core/Proof.h": line,
-                   "Code/sync/copy/Actor.cpp": line}) as root:
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(check_copy_flag.main(Path(root)), 0)
-                rule = Path(root) / "Code/sync/inventory/rules/Take.cpp"
-                rule.parent.mkdir(parents=True)
-                rule.write_text(line)
-                self.assertEqual(check_copy_flag.main(Path(root)), 1)
+class CopyOwnership(unittest.TestCase):
+    def test_no_directory_bypasses_the_flag_check(self):
+        for folder in ("engine", "hooks/Copy", "hooks/Intercepts", "adapters", "sync/copy", "sync/core",
+                       "sync/holders/rules", "plugin"):
+            with self.subTest(folder=folder), tree({f"Code/{folder}/Test.cpp": "if (actor.IsCopy()) return;"}) as root:
+                self.assertEqual(len(list(check_copy_flag.mentions(Path(root)))), 1)
 
-    def test_a_feature_naming_a_side_is_counted_and_the_copy_places_are_not(self):
-        line = "if (m_bridge.Copy(aFormId)) Use(CopyActor{}); // a CopyRef in a comment\n"
-        with tree({"Code/sync/combat/A.cpp": line, "Code/sync/copy/B.h": line, "Code/sync/core/C.cpp": line,
-                   "Code/hooks/Copy/D.cpp": line, "Code/hooks/Hooks/Sides.h": line, "Code/engine/E.cpp": line,
-                   "Code/sync/combat/a_tests.cpp": line, "Code/tests/F.cpp": line}) as root:
-            found = list(check_copy_flag.mentions(Path(root)))
-        self.assertEqual(sorted(hit.split(":")[0] for hit in found),
-                         ["Code/engine/E.cpp"] * 2 + ["Code/sync/combat/A.cpp"] * 2)
+    def test_intercepts_cannot_dispatch_by_actor_side(self):
+        call = "return actor->Copy(id);"
+        with tree({"Code/hooks/New.cpp": call, "Code/engine/Actor.h": call, "Code/sync/core/A.cpp": call,
+                   "Code/plugin/Play/A.cpp": call, "Code/adapters/A.cpp": call, "Code/tests/Old.cpp": call,
+                   "Code/hooks/Ok.h": "// if (it->IsOtherPlayer()) use();"}) as root:
+            hits = sorted(hit.split(":")[0] for hit in check_copy_flag.mentions(Path(root)))
+        self.assertEqual(hits, ["Code/engine/Actor.h", "Code/hooks/New.cpp", "Code/sync/core/A.cpp"])
 
 
 if __name__ == "__main__":

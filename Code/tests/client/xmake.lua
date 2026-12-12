@@ -35,6 +35,7 @@ target("UnitTests")
     add_files("../unit/scripts/spatial_tests.cpp", "../../sync/scripts/SightCallbacks.cpp")
     add_files("../unit/scenes/screen_tests.cpp", "../unit/scenes/stack_table_tests.cpp")
     add_files("../unit/followers/order_tests.cpp")
+    add_files("../unit/core/address_library_tests.cpp", "../unit/diagnostics/lock_order_history_tests.cpp")
     add_files("../unit/quests/journal_tests.cpp", "../unit/world/alias_array_walks_tests.cpp")
     add_files("../unit/kill_moves/pair_tests.cpp")
     add_files("../unit/physics/body_rules_tests.cpp", "../unit/physics/step_tests.cpp")
@@ -56,6 +57,7 @@ target("UnitTests")
     add_files("../unit/world/variable_tests.cpp", "../unit/world/visual_tests.cpp")
     add_files("../unit/world/physical_object_tests.cpp", "../unit/animation/clip_holds_tests.cpp")
     add_files("../unit/diagnostics/lock_order_attribution_tests.cpp", "../unit/diagnostics/reply_queue_tests.cpp")
+    add_files("../unit/diagnostics/head_track_read_tests.cpp")
     add_files("../unit/diagnostics/diagnostics_tests.cpp", "../../plugin/Diagnostics/CrashReports.cpp",
               "../../plugin/Diagnostics/Export.cpp", "../../plugin/Diagnostics/Zip.cpp",
               "../../plugin/Diagnostics/ReportPaths.cpp", "../../plugin/Diagnostics/Perf.cpp",

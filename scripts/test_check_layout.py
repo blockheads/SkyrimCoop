@@ -113,18 +113,11 @@ class HandlerLayout(unittest.TestCase):
         for source in ("hooks/ContainerEvents.cpp", "hooks/LoadGameEvents.cpp"):
             self.assert_forbidden(source, "sync/game/Game.h", "game/Game.h")
 
-    def test_legacy_hooks_forward_through_game_without_importing_rules_or_stores(self):
-        hook = "hooks/Inventory.cpp"
-        code, printed = strict({
-            hook: "#include <game/Game.h>\n#include <inventory/InventoryCallbacks.h>\n"
-                  "#include <inventory/InventoryTypes.h>\n#include <actor_values/ActorValues.h>",
-            "sync/actor_values/ActorValues.h": "",
-            "sync/game/Game.h": "", "sync/inventory/InventoryCallbacks.h": "", "sync/inventory/InventoryTypes.h": "",
-        })
-        self.assertEqual(code, 0, printed)
-        for header in ("rules/Take.h", "Inventory.h", "HostInventory.h", "ItemStore.h", "Ledger.h"):
+    def test_moving_an_intercept_cannot_grant_it_access_to_the_game(self):
+        for header in ("game/Game.h", "inventory/InventoryCallbacks.h", "inventory/InventoryTypes.h",
+                       "actor_values/ActorValues.h", "inventory/rules/Take.h"):
             with self.subTest(header=header):
-                self.assert_forbidden(hook, f"sync/inventory/{header}", f"inventory/{header}")
+                self.assert_forbidden("hooks/Inventory.cpp", f"sync/{header}", header)
 
     def test_hooks_cannot_address_feature_state_or_the_serial_inbox_by_another_name(self):
         for header in ("copy/Copies.h", "animation/HostGraphs.h", "movement/Motion.h", "core/Session.h",
@@ -241,10 +234,10 @@ class HandlerLayout(unittest.TestCase):
 
 
 class EngineUsesNothingOfOurs(unittest.TestCase):
-    def test_hooks_on_the_engine_and_sync_pass(self):
-        code, _ = strict({"engine/Actor.h": ENGINE_STRUCT, "sync/combat/HitCallbacks.h": "#pragma once\n",
-                          "hooks/Combat/Hits.cpp": "#include <Actor.h>\n#include <combat/HitCallbacks.h>\n"})
-        self.assertEqual(code, 0)
+    def test_hooks_can_use_the_engine_and_hook_support(self):
+        code, printed = strict({"engine/Actor.h": ENGINE_STRUCT, "hooks/Hooks/Detour.h": "#pragma once\n",
+                                "hooks/Combat/Hits.cpp": "#include <Actor.h>\n#include <Hooks/Detour.h>\n"})
+        self.assertEqual(code, 0, printed)
 
     def test_the_engine_including_hooks_or_sync_fails(self):
         for include in ("ItemCalls.h", "combat/HitRules.h", "sync/combat/HitRules.h"):
@@ -256,7 +249,7 @@ class EngineUsesNothingOfOurs(unittest.TestCase):
     def test_hooks_including_the_plugin_fails(self):
         code, printed = strict({"hooks/A.cpp": "#include <Breadcrumbs.h>\n", "plugin/Breadcrumbs.h": ""})
         self.assertEqual(code, 1)
-        self.assertRegex(printed, r"1  hooks use the plugin or the harness")
+        self.assertRegex(printed, r"1  an intercept reaches beyond the engine and hook support")
 
     def test_an_engine_file_naming_a_hook_word_fails_but_engine_names_pass(self):
         code, printed = strict({"engine/A.cpp": "struct H : Hooks::Detour<1> {};\n"})

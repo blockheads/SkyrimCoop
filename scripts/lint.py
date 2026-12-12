@@ -131,68 +131,26 @@ def tidy_command(path, fix=False):
     return command + (["--fix"] if fix else []) + [path]
 
 
-# Rule 3 (docs/design/ownership.md, "Two copy folders"): Code/hooks/Copy/ decides nothing. Its .clang-tidy caps a
-# function's cognitive complexity; the functions over the cap today are listed here and may only leave (their decision
-# to Code/sync/copy/, as KeepCopyPackage's went to copy/AiState.h). A hook is named by its struct.
+# Only intercept bodies inherit the forwarding complexity limit. Clang also diagnoses
+# definitions in headers parsed with that same limit, even from unrelated folders.
 COMPLEXITY = "readability-function-cognitive-complexity"
-COPY_DOES = "Code/hooks/Copy/"
-COPY_DECIDES = {
-    "Code/hooks/Copy/AiState.cpp": {"InitFromPackage::Hook"},
-    "Code/hooks/Copy/CombatGroups.cpp": {"MatchTargets", "HeldByOwners", "PlayerFoes", "Hold"},
-    "Code/hooks/Copy/Equipment.cpp": {"UnEquip::Hook"},
-    "Code/hooks/Copy/Magic.cpp": {"HasMagicEffectWithKeyword::Hook"},
-    "Code/hooks/Copy/Movement.cpp": {"UpdateCopyAI"},
-}
-COMPLEX_FUNCTION = re.compile(r"(?:function '(?P<name>[^']+)'|lambda) has cognitive complexity")
-STRUCT = re.compile(r"^\s*struct (\w+)")
-
-
-def copy_function(path, line, text):
-    """The name COPY_DECIDES lists a finding by: Struct::Hook for a hook, else the function's own (lambda: its line)."""
-    match = COMPLEX_FUNCTION.search(text)
-    name = match["name"] if match and match["name"] else f"lambda:{line}"
-    if name != "Hook":
-        return name
-    try:
-        lines = (ROOT / path).read_text(errors="replace").splitlines()[:line]
-    except OSError:
-        return name
-    structs = [found[1] for found in map(STRUCT.match, lines) if found]
-    return f"{structs[-1]}::Hook" if structs else name
-
-
-def copy_decisions(main, hits):
-    """Rule 3's findings among hits [(path, line, text)]: a listed function is let through, one listed that is under
-    the cap now is a finding (take it off), any other over it is one; the cap's findings in headers outside Copy/ drop."""
-    found, named = [], set()
-    for path, line, text in hits:
-        if not path.startswith(COPY_DOES):
-            continue
-        name = copy_function(path, line, text)
-        named.add(name)
-        if name not in COPY_DECIDES.get(path, ()):
-            found.append(f"{path}:{line}: {text} (Code/hooks/Copy/ decides nothing: its decision to Code/sync/copy/)")
-    for name in sorted(COPY_DECIDES.get(main, set()) - named):
-        found.append(f"{main}: {name} is under the cap now: take it off COPY_DECIDES in scripts/lint.py")
-    return found
+INTERCEPTS = "Code/hooks/Intercepts/"
 
 
 def tidy(path):
     result = subprocess.run(tidy_command(path), cwd=ROOT, capture_output=True, text=True)
-    found, seen, complex_hits = [], 0, []
+    found, seen = [], 0
     for line in result.stdout.splitlines():
         match = WARNING.match(line)
         if match:
             seen += 1
-            if COMPLEXITY in match["text"]:
-                complex_hits.append((relative(match["path"]), int(match["line"]), match["text"]))
-            # A compile error is the file's wherever it is: the rest of it was not checked.
-            elif not NOT_OURS.search(relative(match["path"])) or "clang-diagnostic-error" in match["text"]:
+            if COMPLEXITY in match["text"] and not relative(match["path"]).startswith(INTERCEPTS):
+                continue
+            # A compile error anywhere still means we could not check this file.
+            if not NOT_OURS.search(relative(match["path"])) or "clang-diagnostic-error" in match["text"]:
                 found.append(f"{relative(match['path'])}:{match['line']}: {match['text']}")
         elif line.startswith(("error: ", "fatal error: ")):
             found.append(f"{path}: {line}")
-    if path.startswith(COPY_DOES):
-        found += copy_decisions(path, complex_hits)
     # Killed, crashed or failed with nothing to show: not clean.
     if result.returncode < 0 or (result.returncode and not seen and not found):
         found.append(f"{path}: clang-tidy failed (exit {result.returncode})")
@@ -277,7 +235,6 @@ def anonymous_reopened(text):
 LOOSE_TRAMPOLINE = re.compile(r"\bHooks::TrampolineOf<|\bHOOK_ID(?:_IMMEDIATE)?\(")
 TRAMPOLINE_LEFTOVERS = {
     "Code/hooks/Hooks/FunctionHook.h", "Code/hooks/Hooks/Detour.h",
-    "Code/hooks/Bridges/CrimeBridge.cpp",  # Chain under PartyAggro's 37534 and 37667
     "Code/harness/TestHarness/ActivateWatch.cpp", "Code/harness/TestHarness/AnimationTrace.cpp",
     "Code/harness/TestHarness/ClipLoads.cpp", "Code/harness/TestHarness/GraphStreamCheck.cpp",
     "Code/harness/TestHarness/SwingWatch.cpp",  # HookNow or Chain, on a harness command
