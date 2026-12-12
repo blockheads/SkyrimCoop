@@ -30,31 +30,4 @@ struct DialogueCallbacks
 
 void SetDialogueCallbacks(const DialogueCallbacks* apCallbacks);
 
-template <auto& aPort> void BindDialogue()
-{
-    static constexpr DialogueCallbacks callbacks{
-        .activate = [](auto... args) { return aPort.Activate(args...); },
-        .otherPlayer = [](Actor* apActor) { return aPort.OtherPlayer(apActor); },
-        .start = [](Actor* apActor, bool aForced, TESTopicInfo* apInfo, bool& aQueued) {
-            return aPort.Asked(apActor, aForced, apInfo, aQueued);
-        },
-        .starting = [] { return aPort.Starting(); },
-        .begin = [](auto... args) { return aPort.Begin(args...); },
-        .build = [](auto... args) { return aPort.Build(args...); },
-        .topic = [](TESTopic* apTopic) { aPort.Topic(apTopic); },
-        .list = [] { return aPort.HoldList(); },
-        .ready = [] { return aPort.HoldReady(); },
-        .close = [](auto... args) { return aPort.Closed(args...); },
-        .pick = [](const FxDelegateArgs* apArgs) { return aPort.Pick(apArgs); },
-        .skip = [] { return aPort.SkipPressed(); },
-        .voice = [](auto... args) { return aPort.Voice(args...); },
-        .subtitle = [](TESObjectREFR* apActor, const char* apText, bool& aForce) {
-            return aPort.Subtitle(apActor, apText, aForce);
-        },
-        .update = [](Actor* apActor) { return aPort.SuppressUpdate(apActor); },
-        .look = [](auto... args) { aPort.Look(args...); },
-        .rotate = [](auto... args) { return aPort.Rotate(args...); },
-    };
-    SetDialogueCallbacks(&callbacks);
-}
 } // namespace Hooks

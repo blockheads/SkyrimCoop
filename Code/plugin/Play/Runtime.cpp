@@ -18,9 +18,9 @@
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
 #include <adapters/Combat/Fighting.h>
+#include <adapters/Dialogue/Conversations.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
-#include <adapters/Dialogue/Conversations.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Pairs/Pairs.h>
 #include <adapters/Saves/Creation.h>
@@ -56,8 +56,8 @@ Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlayerTravel s_travel(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
-Native::Conversations s_dialogue(s_actors, []() -> std::shared_ptr<DialogueCallbacks> { return ActionInput(); },
-                                {&DecideTalk, &TurnForSpeaker, &CloseForDialogue});
+Native::Conversations s_dialogue(s_actors, []() -> std::shared_ptr<DialogueCallbacks> { return s_input.load(); },
+                                 {&DecideTalk, &TurnForSpeaker, &CloseForDialogue});
 bool CanAct()
 {
     return ActionInput() != nullptr;
@@ -105,6 +105,32 @@ void ConnectPairs()
         .dispatch = [](auto... args) { s_pairs.Dispatch(args...); },
         .kill = [](auto... args) { s_pairs.Kill(args...); },
     });
+}
+
+void ConnectDialogue()
+{
+    static constexpr Hooks::DialogueCallbacks callbacks{
+        .activate = [](auto... args) { return s_dialogue.Activate(args...); },
+        .otherPlayer = [](Actor* apActor) { return s_dialogue.OtherPlayer(apActor); },
+        .start = [](Actor* apActor, bool aForced, TESTopicInfo* apInfo,
+                    bool& aQueued) { return s_dialogue.Asked(apActor, aForced, apInfo, aQueued); },
+        .starting = [] { return s_dialogue.Starting(); },
+        .begin = [](auto... args) { return s_dialogue.Begin(args...); },
+        .build = [](auto... args) { return s_dialogue.Build(args...); },
+        .topic = [](TESTopic* apTopic) { s_dialogue.Topic(apTopic); },
+        .list = [] { return s_dialogue.HoldList(); },
+        .ready = [] { return s_dialogue.HoldReady(); },
+        .close = [](auto... args) { return s_dialogue.Closed(args...); },
+        .pick = [](const FxDelegateArgs* apArgs) { return s_dialogue.Pick(apArgs); },
+        .skip = [] { return s_dialogue.SkipPressed(); },
+        .voice = [](auto... args) { return s_dialogue.Voice(args...); },
+        .subtitle = [](TESObjectREFR* apActor, const char* apText,
+                       bool& aForce) { return s_dialogue.Subtitle(apActor, apText, aForce); },
+        .update = [](Actor* apActor) { return s_dialogue.SuppressUpdate(apActor); },
+        .look = [](auto... args) { s_dialogue.Look(args...); },
+        .rotate = [](auto... args) { return s_dialogue.Rotate(args...); },
+    };
+    Hooks::SetDialogueCallbacks(&callbacks);
 }
 
 void ConnectCombat()
@@ -219,7 +245,7 @@ void ConnectHooks()
     ConnectItems();
     ConnectPairs();
     ConnectCombat();
-    Hooks::BindDialogue<s_dialogue>();
+    ConnectDialogue();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});

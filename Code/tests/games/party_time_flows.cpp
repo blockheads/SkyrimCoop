@@ -105,7 +105,8 @@ TEST_CASE_METHOD(ClockGames, "Calendar, regional weather and commands come from 
     CHECK(away.held == 0);
 }
 
-TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets", "[time][world]")
+TEST_CASE_METHOD(ClockGames, "A predictable clock needs no periodic packets",
+                 "[time][world][req:general/same-on-every-game:R4]")
 {
     home.local.calendar->TimeScale = 60;
     home.local.calendar->Time = 1;
