@@ -1,0 +1,32 @@
+#include <death/DeathControls.h>
+#include <death/rules/Spectating.h>
+
+namespace Coop
+{
+void DeathControls::Take(uint32_t aEnabled, uint32_t aMask)
+{
+    const std::lock_guard lock(m_mutex);
+    m_mask = aMask;
+    m_wanted = aEnabled & aMask;
+}
+
+uint32_t DeathControls::Filter(uint32_t aFlags, bool aEnable)
+{
+    const std::lock_guard lock(m_mutex);
+    m_wanted = RequestedControls(m_wanted, aFlags & m_mask, aEnable);
+    return aEnable ? ReleaseControls(aFlags, m_mask) : aFlags;
+}
+
+bool DeathControls::Held(uint32_t aFlags) const
+{
+    const std::lock_guard lock(m_mutex);
+    return (m_mask & aFlags & ~m_wanted) != 0;
+}
+
+uint32_t DeathControls::Release()
+{
+    const std::lock_guard lock(m_mutex);
+    m_mask = 0;
+    return m_wanted;
+}
+} // namespace Coop

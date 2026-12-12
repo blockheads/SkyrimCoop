@@ -1,0 +1,116 @@
+#pragma once
+#include <death/DeathPort.h>
+#include <fake/FakeTravel.h>
+
+namespace Coop::Tests
+{
+struct FakeDeath final : DeathPort
+{
+    FakeCopies& copies;
+    FakeTravel& travel;
+    FakeDeath(FakeCopies& aCopies, FakeTravel& aTravel) : copies(aCopies), travel(aTravel)
+    {
+    }
+    DeathObservation observation;
+    bool unavailable{}, reloadHeld{}, inHead{}, ragdoll{}, refuseRemoval{}, restored{};
+    uint32_t enabled{0xff};
+    unsigned revives{}, removals{}, deaths{}, quiet{}, watches{};
+    std::optional<ActorKey> watching;
+    std::map<SubjectId, Destination> positions;
+    std::optional<Destination> stood;
+    std::vector<uint32_t> timed, abilities;
+
+    void Die(ActorLife aKiller = {}, LifeStage aStage = LifeStage::Dead)
+    {
+        observation.stage = aStage;
+        observation.killer = aKiller;
+        ragdoll = true;
+        if (copies.player)
+        {
+            copies.player->state.dead = true;
+            copies.player->state.health.current = 0;
+        }
+    }
+    void HoldReload(bool aHold) override
+    {
+        reloadHeld = aHold;
+    }
+    std::optional<DeathObservation> Observe() const override
+    {
+        return unavailable ? std::nullopt : std::optional{observation};
+    }
+    uint32_t DeathControls() const override
+    {
+        return 0x1f;
+    }
+    uint32_t MovementControl() const override
+    {
+        return 1;
+    }
+    uint32_t EnabledControls() const override
+    {
+        return enabled;
+    }
+    void Toggle(uint32_t aFlags, bool aEnable) override
+    {
+        if (aEnable)
+            enabled |= aFlags;
+        else
+            enabled &= ~aFlags;
+    }
+    std::optional<Destination> Position(const ActorKey* apCopy) const override
+    {
+        if (!apCopy)
+            return travel.Here();
+        const auto it = positions.find(apCopy->body.actor);
+        return it == positions.end() ? std::nullopt : std::optional{it->second};
+    }
+    bool Watch(const ActorKey& aTarget) override
+    {
+        auto it = copies.actors.find(aTarget.body.actor);
+        if (it == copies.actors.end() || it->second.key != aTarget || it->second.state.dead)
+            return false;
+        ++watches;
+        watching = aTarget;
+        return true;
+    }
+    void ClearWatch(bool) override
+    {
+        watching.reset();
+    }
+    void KeepOutside() override
+    {
+        inHead = false;
+    }
+    bool Revive() override
+    {
+        ++revives;
+        stood = travel.Here();
+        observation.stage = LifeStage::Alive;
+        timed.clear();
+        if (copies.player)
+        {
+            copies.player->state.dead = false;
+            copies.player->state.health.current = copies.player->state.health.permanent;
+        }
+        return true;
+    }
+    bool RemoveRagdoll() override
+    {
+        if (refuseRemoval)
+            return false;
+        ++removals;
+        ragdoll = false;
+        return true;
+    }
+    bool ShowDeath(const ActorKey& aCopy, bool aLive) override
+    {
+        const auto it = copies.actors.find(aCopy.body.actor);
+        if (it == copies.actors.end() || it->second.key != aCopy)
+            return false;
+        ++(aLive ? deaths : quiet);
+        it->second.state.dead = true;
+        return true;
+    }
+};
+} // namespace Coop::Tests

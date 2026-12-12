@@ -1,12 +1,41 @@
 #pragma once
 #include <Values/PairedAction.h>
 #include <party/ActivityTypes.h>
+#include <death/DeathTypes.h>
 
 namespace Coop
 {
 [[nodiscard]] inline bool AcceptFall(PlayerId aSender, const ActorFacts& aActor, ActorLife aBody)
 {
     return aActor.player && aActor.owner == aSender && aActor.body == aBody && aActor.alive;
+}
+
+enum class BodyStep
+{
+    None,
+    Report,
+    Revive,
+    RemoveRagdoll
+};
+
+[[nodiscard]] inline BodyStep DecideBody(LifeStage aStage, bool aReported, bool aReturning, bool aRagdoll)
+{
+    if (aReturning)
+    {
+        if (aStage == LifeStage::Dead)
+            return BodyStep::Revive;
+        if (aStage == LifeStage::Alive && aRagdoll)
+            return BodyStep::RemoveRagdoll;
+    }
+    else if (!aReported && aStage != LifeStage::Alive)
+        return BodyStep::Report;
+    return BodyStep::None;
+}
+
+[[nodiscard]] inline bool CanWatch(LifeStage aStage, RecoveryStage aStatus, bool aStory)
+{
+    return aStage == LifeStage::Dead && aStatus != RecoveryStage::Wiped && aStatus != RecoveryStage::Waiting &&
+           !aStory;
 }
 
 // The actor's current life is the authority, including when a save restores a dead actor.
