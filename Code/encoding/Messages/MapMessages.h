@@ -4,9 +4,9 @@
 
 namespace Payloads
 {
-using Coop::MapChange;
+using Coop::MapPage;
 using Coop::MapRequest;
 } // namespace Payloads
 
 struct RequestMapChange final : MessageOf<Payloads::MapRequest, kRequestMapChange> {};
-struct NotifyMapChange final : MessageOf<Payloads::MapChange, kNotifyMapChange> {};
+struct NotifyMapChange final : MessageOf<Payloads::MapPage, kNotifyMapChange> {};

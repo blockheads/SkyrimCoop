@@ -17,7 +17,7 @@ void HostMap::BetweenFrames(GameLoop, MapPort& aPort, bool aRestorePin)
     {
         // Skyrim can already have a waypoint when hosting starts. A clear is also a snapshot.
         m_pin = MapChange{{}, aPort.Pin()};
-        m_out.Broadcast(MessageFrom<NotifyMapChange>(*m_pin), m_host);
+        m_out.Broadcast(MessageFrom<NotifyMapChange>({true, m_pin->pin, {}}), m_host);
     }
     if (aRestorePin)
         static_cast<void>(aPort.SetPin(m_pin->pin));
@@ -31,7 +31,7 @@ void HostMap::BetweenFrames(GameLoop, MapPort& aPort, bool aRestorePin)
                 if (sender == m_host)
                     static_cast<void>(aPort.SetPin(m_pin->pin));
                 else
-                    m_out.SendTo(sender, MessageFrom<NotifyMapChange>(*m_pin));
+                    m_out.SendTo(sender, MessageFrom<NotifyMapChange>({true, m_pin->pin, {}}));
             }
             continue;
         }
@@ -40,20 +40,28 @@ void HostMap::BetweenFrames(GameLoop, MapPort& aPort, bool aRestorePin)
         else
             m_pin = edit;
         // Even a repeated pick can supersede a concurrent pick visible on another game.
-        m_out.Broadcast(MessageFrom<NotifyMapChange>(edit), m_host);
+        const auto page = edit.place ? MapPage{false, {}, {*edit.place}} : MapPage{true, edit.pin, {}};
+        m_out.Broadcast(MessageFrom<NotifyMapChange>(page), m_host);
     }
     m_pending.clear();
 }
 
 void HostMap::Snapshot(GameLoop, PlayerId aPlayer)
 {
-    if (aPlayer == m_host)
+    if (aPlayer == m_host || !m_pin)
         return;
-    if (m_pin)
-        m_out.SendTo(aPlayer, MessageFrom<NotifyMapChange>(*m_pin));
     // The transferred ESS carries the baseline. Include every site touched since this world opened,
     // including edits ordered between taking the save and admitting the guest.
+    MapPage page{true, m_pin->pin, {}};
     for (const auto& [id, place] : m_places)
-        m_out.SendTo(aPlayer, MessageFrom<NotifyMapChange>({place, {}}));
+    {
+        if (page.places.size() == MapPage::kPlaces)
+        {
+            m_out.SendTo(aPlayer, MessageFrom<NotifyMapChange>(page));
+            page = {};
+        }
+        page.places.push_back(place);
+    }
+    m_out.SendTo(aPlayer, MessageFrom<NotifyMapChange>(page));
 }
 } // namespace Coop

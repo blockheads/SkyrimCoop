@@ -1,4 +1,5 @@
 #include "FakeMapMovie.h"
+#include <Messages/MapMessages.h>
 #include <Interface/PartyMarkerLabel.h>
 #include <fake/SaveGames.h>
 #include <fake/TravelGames.h>
@@ -222,6 +223,8 @@ TEST_CASE("A late guest gets today's pin and discoveries, leaves and returns wit
     REQUIRE(host.Join(ana, {first}));
     host.Actors().Report(Dressed(first));
     FindPlace(home, discovered);
+    const Discovery grey{discovered.reference + 1, true, false};
+    FindPlace(home, grey);
     uint64_t tick{};
     for (int i = 0; i < 8; ++i)
         home.Frame(tick += 16);
@@ -231,6 +234,8 @@ TEST_CASE("A late guest gets today's pin and discoveries, leaves and returns wit
         TravelingGame visitor(aId, aBody, inn);
         visitor.map.pin = east;
         visitor.map.places[discovered.reference] = {discovered.reference};
+        visitor.map.places[grey.reference] = {grey.reference};
+        Session received(world, aId, ana);
         REQUIRE(host.Join(aId, {aBody}));
         visitor.game.Actors().Report(Dressed(aBody));
         for (int i = 0; i < 24; ++i)
@@ -239,11 +244,20 @@ TEST_CASE("A late guest gets today's pin and discoveries, leaves and returns wit
                 host.Bind(aId).Receive(std::move(packet.bytes));
             home.Frame(tick += 16);
             for (auto& packet : host.Outgoing())
+            {
+                received.Bind(ana).Receive(packet.bytes);
                 visitor.game.Bind(ana).Receive(std::move(packet.bytes));
+            }
             visitor.Frame(tick);
         }
+        unsigned pages{};
+        for (const auto& delivery : received.Drain())
+            if (delivery.notice && MessageAs<NotifyMapChange>(*delivery.notice))
+                ++pages;
+        CHECK(pages == 1);
         CHECK(visitor.map.pin == aExpected);
         CHECK(visitor.map.places.at(discovered.reference) == discovered);
+        CHECK(visitor.map.places.at(grey.reference) == grey);
         REQUIRE(home.map.shown.size() == 1);
         CHECK(home.map.shown.at(aId).body == aBody);
         CHECK(visitor.map.shown.contains(ana));

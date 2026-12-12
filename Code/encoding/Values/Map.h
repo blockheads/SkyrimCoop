@@ -1,6 +1,8 @@
 #pragma once
 #include <Values/Identity.h>
+#include <Wire/Archive.h>
 #include <optional>
+#include <vector>
 
 namespace Coop
 {
@@ -37,6 +39,21 @@ struct MapChange
         a(place, pin);
     }
     bool operator==(const MapChange&) const = default;
+};
+
+// One live update or a page of sites touched since the transferred world opened.
+// A clear has changesPin set and no point. A discovery alone leaves the pin alone.
+struct MapPage
+{
+    static constexpr unsigned kPlaces = 128;
+    bool changesPin{};
+    std::optional<MapPoint> pin;
+    std::vector<Discovery> places;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(changesPin, pin, Wire::List(places, kPlaces));
+    }
+    bool operator==(const MapPage&) const = default;
 };
 
 struct MapRequest

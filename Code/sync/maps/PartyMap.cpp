@@ -26,8 +26,14 @@ void PartyMap::Changed(uint32_t aReference)
 
 void PartyMap::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
-    if (const auto* edit = MessageAs<NotifyMapChange>(aNotice); edit && m_port && ValidMapChange(*edit))
-        m_received.push_back(*edit);
+    const auto* page = MessageAs<NotifyMapChange>(aNotice);
+    if (!page || !m_port)
+        return;
+    if (page->changesPin && ValidMapChange({{}, page->pin}))
+        m_received.push_back({{}, page->pin});
+    for (const auto& place : page->places)
+        if (ValidMapChange({place, {}}))
+            m_received.push_back({place, {}});
 }
 
 void PartyMap::BetweenFrames(GameLoop aLoop, ActorLife aLocal, const PartyProfiles& aMembers, HostMap* apHost)
