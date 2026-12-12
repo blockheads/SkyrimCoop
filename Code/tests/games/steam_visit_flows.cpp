@@ -389,3 +389,58 @@ TEST_CASE_METHOD(SteamVisit, "A lost guest retires on both games and rejoins whi
     CHECK(host.net.Playing()->HostItems()->JoinOrder().size() == 3);
     CHECK(other.net.InParty());
 }
+
+TEST_CASE_METHOD(SteamVisit, "A guest brings and restores its own learned knowledge instead of the host's",
+                 "[records][knowledge][join][req:party/each-players-own:R2][req:features/session:R2]")
+{
+    constexpr uint32_t volume = 0xfe012345, tome = 0x109abc, spell = 0x102030;
+    Host();
+    auto player = brought;
+    auto& own = *player.sheet;
+    auto& reader = guest.files;
+    auto& writer = host.files;
+    own.books[volume] = {.teachesSkill = true};
+    reader.inheritedSheet = *Hero(hostId, first, kHost, "Ana", 22).sheet;
+    reader.inheritedSheet.ingredients[0x77e1c] = {8, 7};
+    reader.inheritedSheet.enchantments = {0x10fb95};
+    reader.inheritedSheet.books[volume] = {.read = true};
+    reader.inheritedSheet.books[tome] = {.read = true};
+    reader.inheritedSheet.spells = {0x9876};
+    writer.inheritedSheet = reader.inheritedSheet;
+    SECTION("A character with its own discoveries")
+    {
+        own.ingredients[0x77e1c] = {1, 1};
+        own.enchantments = {0x10fb96};
+    }
+    SECTION("A new character that has learned nothing")
+    {
+    }
+    Choose(guest, player, CharacterSourceRow::Current);
+    Until([&] { return guest.net.InParty(); });
+    REQUIRE(ReadCharacter(reader).sheet == own);
+    auto& playing = *reader.sheet;
+    playing.ingredients[0x77e1c] = {5, 2};
+    playing.books[volume] = {.read = true};
+    playing.skills[7].level += 1;
+    playing.books[tome] = {.read = true};
+    playing.spells.push_back(spell);
+    const auto learned = ReadCharacter(reader);
+    REQUIRE(learned.sheet);
+
+    const auto before = guest.net.Playing()->Actors().Status();
+    guest.net.Playing()->ReportCharacter(guestId, before->local, *learned.sheet);
+    Until([&] {
+        const auto saved = host.net.Playing()->PlayingCharacter(before->here);
+        return saved && saved->sheet == learned.sheet;
+    });
+    guest.visit.Close();
+    Until([&] { return guest.net.Closed() && !host.net.HasGuests(); });
+    reader.sheet.reset();
+    reader.inheritedSheet.books.clear();
+    reader.inheritedSheet.books[volume] = {.teachesSkill = true};
+    Choose(guest, player, CharacterSourceRow::Host);
+    Until([&] { return guest.net.InParty(); });
+    CHECK(ReadCharacter(reader).sheet == learned.sheet);
+    CHECK(writer.inheritedSheet.enchantments == std::vector<uint32_t>{0x10fb95});
+    CHECK(writer.inheritedSheet.spells == std::vector<uint32_t>{0x9876});
+}

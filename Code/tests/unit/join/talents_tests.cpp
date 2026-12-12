@@ -180,6 +180,10 @@ TEST_CASE("Only a complete character can replace the save's player", "[join][tal
     {
         sheet.ingredients[12].effects = 16;
     }
+    SECTION("Temporary book")
+    {
+        sheet.books[0xff000023] = {.read = true};
+    }
     SECTION("Created word")
     {
         sheet.words = {0xff000001};
@@ -197,4 +201,18 @@ TEST_CASE("Only a complete character can replace the save's player", "[join][tal
         sheet.tints.push_back({std::string(65536, 'x')});
     }
     CHECK_FALSE(CanApplyTalents(sheet));
+}
+
+TEST_CASE("Being read and still offering a skill increase are independent book flags",
+          "[join][talents][knowledge][req:party/each-players-own:R2]")
+{
+    CharacterSheet host, selected;
+    host.books = {{7, {true, false}}, {8, {false, true}}, {9, {true, false}}, {10, {false, true}}};
+    selected.books = {{7, {false, true}}, {8, {true, false}}, {10, {true, true}}};
+    const auto restore = DecideKnowledge(host, selected);
+    CHECK(restore.books.at(7) == BookKnowledge{false, true});
+    CHECK(restore.books.at(8) == BookKnowledge{true, false});
+    CHECK(restore.books.at(9) == BookKnowledge{});
+    CHECK(restore.books.at(10) == BookKnowledge{true, true});
+    CHECK(DecideKnowledge(selected, selected).books.empty());
 }

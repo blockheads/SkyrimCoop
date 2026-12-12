@@ -1,9 +1,12 @@
+#include <Forms/ActorValueInfo.h>
 #include <Forms/EnchantmentItem.h>
 #include <Forms/IngredientItem.h>
+#include <Forms/TESObjectBOOK.h>
 #include <Functions/Forms.h>
 #include <RTTI.h>
 #include <TES.h>
 #include <adapters/Saves/Knowledge.h>
+#include <span>
 
 namespace Coop::Native
 {
@@ -16,6 +19,19 @@ template <class T> T* Lookup(uint32_t aId)
 {
     auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
     return form ? Cast<T>(form) : nullptr;
+}
+
+TESObjectBOOK* Book(uint32_t aId, BookKnowledge aKnown)
+{
+    auto* form = aId && aId < 0xff000000 ? TESForm::GetById(aId) : nullptr;
+    if (!form || form->formType != FormType::Book || form->IsDeleted() || form->IsStillLoading())
+        return nullptr;
+    auto* book = static_cast<TESObjectBOOK*>(form);
+    // A tome has a SpellItem pointer in the same union. Never change what it teaches.
+    if (aKnown.teachesSkill && ((book->flags & TESObjectBOOK::kSpell) || book->skill < ActorValueInfo::kOneHanded ||
+                                book->skill > ActorValueInfo::kEnchanting))
+        return nullptr;
+    return book;
 }
 
 bool SetKnown(std::span<const uint32_t> aIds, bool aKnown)
@@ -40,6 +56,16 @@ bool ReadKnowledge(CharacterSheet& aSheet)
     const auto* data = ModManager::Get();
     if (!data)
         return false;
+    aSheet.books.clear();
+    for (const auto* book : data->books)
+    {
+        if (!book || !book->formID || book->IsTemporary() || book->IsDeleted())
+            continue;
+        const bool read = (book->flags & TESObjectBOOK::kRead) != 0;
+        const bool skill = (book->flags & TESObjectBOOK::kSkill) != 0;
+        if (read || skill)
+            aSheet.books.emplace(book->formID, BookKnowledge{read, skill});
+    }
     aSheet.ingredients.clear();
     aSheet.enchantments.clear();
     for (const auto* ingredient : data->ingredients)
@@ -61,6 +87,9 @@ bool HasKnowledgeForms(const CharacterSheet& aSheet)
 {
     if (!ModManager::Get())
         return false;
+    for (const auto& [id, known] : aSheet.books)
+        if (!Book(id, known))
+            return false;
     for (const auto& [id, known] : aSheet.ingredients)
         if (!Lookup<IngredientItem>(id))
             return false;
@@ -70,10 +99,20 @@ bool HasKnowledgeForms(const CharacterSheet& aSheet)
     return true;
 }
 
-bool ApplyKnowledge(const std::map<uint32_t, IngredientKnowledge>& aIngredients, std::span<const uint32_t> aForget,
-                    std::span<const uint32_t> aLearn)
+bool ApplyKnowledge(const KnowledgeChanges& aChanges)
 {
-    for (const auto& [id, known] : aIngredients)
+    for (const auto& [id, known] : aChanges.books)
+    {
+        auto* book = Book(id, known);
+        if (!book)
+            return false;
+        // 17843/17844 save and load this byte. Never call Read, which grants the skill and fires events.
+        const auto keep = book->flags & ~(TESObjectBOOK::kRead | TESObjectBOOK::kSkill);
+        book->flags = static_cast<uint8_t>(keep | (known.read ? TESObjectBOOK::kRead : 0) |
+                                           (known.teachesSkill ? TESObjectBOOK::kSkill : 0));
+        book->MarkChanged(0x60);
+    }
+    for (const auto& [id, known] : aChanges.ingredients)
     {
         auto* ingredient = Lookup<IngredientItem>(id);
         if (!ingredient || known.effects > kEffects)
@@ -83,6 +122,6 @@ bool ApplyKnowledge(const std::map<uint32_t, IngredientKnowledge>& aIngredients,
         ingredient->playerUses = known.uses;
         ingredient->MarkChanged(kIngredientUse);
     }
-    return SetKnown(aForget, false) && SetKnown(aLearn, true);
+    return SetKnown(aChanges.forgetEnchantments, false) && SetKnown(aChanges.learnEnchantments, true);
 }
 } // namespace Coop::Native

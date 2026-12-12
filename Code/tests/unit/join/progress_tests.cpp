@@ -82,6 +82,10 @@ TEST_CASE("A changed sheet or replacement life needs a report and only the guest
     {
         ++read.sheet->skills[8].experience;
     }
+    SECTION("Skill book consumed")
+    {
+        read.sheet->books[15] = {.read = true};
+    }
     SECTION("Legendary reset")
     {
         ++read.sheet->skills[8].legendary;

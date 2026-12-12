@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <fake/FakeSave.h>
 #include <join/rules/CoSaveFiles.h>
 #include <random>
@@ -56,13 +57,24 @@ LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
 std::optional<ShoutLists> FakeSave::SetBase(const CharacterSheet& aSheet)
 {
     calls.emplace_back("base");
-    sheet = aSheet;
+    sheet = inheritedSheet;
+    sheet->base = aSheet.base;
+    sheet->level = aSheet.level;
+    sheet->name = aSheet.name;
+    sheet->weight = aSheet.weight;
+    sheet->tints = aSheet.tints;
     return shouts;
 }
 
-bool FakeSave::SetSkills(const CharacterSheet&)
+bool FakeSave::SetSkills(const CharacterSheet& aSheet)
 {
     calls.emplace_back("skills");
+    sheet->experience = aSheet.experience;
+    sheet->threshold = aSheet.threshold;
+    sheet->skills = aSheet.skills;
+    sheet->values = aSheet.values;
+    sheet->permanent = aSheet.permanent;
+    sheet->perkPoints = aSheet.perkPoints;
     return true;
 }
 
@@ -76,7 +88,9 @@ bool FakeSave::AddShouts(std::span<const uint32_t> aShouts)
 bool FakeSave::Learned(CharacterSheet& aCurrent)
 {
     calls.emplace_back("learned");
-    aCurrent = inheritedSheet;
+    aCurrent.perks = sheet->perks;
+    aCurrent.spells = sheet->spells;
+    aCurrent.words = sheet->words;
     return true;
 }
 
@@ -84,14 +98,28 @@ bool FakeSave::SetLearned(const TalentChanges& aChanges)
 {
     calls.emplace_back("talents");
     talents = aChanges;
+    for (const auto id : talents.removePerks)
+        sheet->perks.erase(id);
+    for (const auto& [id, rank] : talents.setPerks)
+        sheet->perks[id] = rank;
+    for (const auto id : talents.removeSpells)
+        std::erase(sheet->spells, id);
+    for (const auto id : talents.addSpells)
+        sheet->spells.push_back(id);
+    for (const auto id : talents.lockWords)
+        std::erase(sheet->words, id);
+    for (const auto id : talents.unlockWords)
+        sheet->words.push_back(id);
     return true;
 }
 
 bool FakeSave::Knowledge(CharacterSheet& aCurrent)
 {
     calls.emplace_back("knowledge");
-    aCurrent.ingredients = inheritedSheet.ingredients;
-    aCurrent.enchantments = inheritedSheet.enchantments;
+    const auto& player = sheet ? *sheet : inheritedSheet;
+    aCurrent.ingredients = player.ingredients;
+    aCurrent.books = player.books;
+    aCurrent.enchantments = player.enchantments;
     return true;
 }
 
@@ -99,6 +127,24 @@ bool FakeSave::SetKnowledge(const KnowledgeChanges& aChanges)
 {
     calls.emplace_back("discoveries");
     discoveries = aChanges;
+    for (const auto& [id, value] : discoveries.ingredients)
+    {
+        if (value == IngredientKnowledge{})
+            sheet->ingredients.erase(id);
+        else
+            sheet->ingredients[id] = value;
+    }
+    for (const auto& [id, value] : discoveries.books)
+    {
+        if (value == BookKnowledge{})
+            sheet->books.erase(id);
+        else
+            sheet->books[id] = value;
+    }
+    for (const auto id : discoveries.forgetEnchantments)
+        std::erase(sheet->enchantments, id);
+    for (const auto id : discoveries.learnEnchantments)
+        sheet->enchantments.push_back(id);
     return true;
 }
 

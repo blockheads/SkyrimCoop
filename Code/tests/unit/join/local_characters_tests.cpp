@@ -35,6 +35,7 @@ Character Guest()
     auto& sheet = guest.sheet.emplace();
     sheet.name = "../Orin";
     sheet.level = 24;
+    sheet.books = {{0x123456, {.read = true}}, {0xfeabc456, {.teachesSkill = true}}};
     sheet.base.assign(70000, '\0');
     sheet.base.back() = 'x';
     sheet.personal.effects.push_back({0x307, 2, 7.25f, 30.f});

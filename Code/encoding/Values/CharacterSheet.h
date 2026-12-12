@@ -28,6 +28,17 @@ struct IngredientKnowledge
     bool operator==(const IngredientKnowledge&) const = default;
 };
 
+// Reading at the skill cap can leave a lesson available (TESObjectBOOK::Read).
+struct BookKnowledge
+{
+    bool read{}, teachesSkill{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(read, teachesSkill);
+    }
+    bool operator==(const BookKnowledge&) const = default;
+};
+
 struct Favorite
 {
     StackKey stack;
@@ -93,6 +104,7 @@ struct CharacterSheet
     std::map<uint8_t, float> values, permanent;
     std::map<uint32_t, IngredientKnowledge> ingredients;
     std::vector<uint32_t> enchantments;
+    std::map<uint32_t, BookKnowledge> books;
     PersonalState personal;
 
     template <class T> void Fields(T& a) noexcept
@@ -100,7 +112,7 @@ struct CharacterSheet
         a(name, level, Wire::Blob(base, 1U << 20), Wire::List(tints, 256), weight, experience, threshold, skills,
           perkPoints, Wire::List(perks, 65535), Wire::List(spells, 65535), Wire::List(words, 65535),
           Wire::List(values, 255), Wire::List(permanent, 255), Wire::List(ingredients, 65535),
-          Wire::List(enchantments, 65535), personal);
+          Wire::List(enchantments, 65535), Wire::List(books, 65535), personal);
     }
     bool operator==(const CharacterSheet&) const = default;
 };

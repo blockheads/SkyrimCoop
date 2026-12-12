@@ -48,7 +48,7 @@ std::string_view InstallTalents(CharacterPort& aPlayer, const CharacterSheet& aS
     if (!aPlayer.SetLearned(DecideTalents(current, aSheet, shouts->learnedWords)))
         return "Skyrim could not restore words, perks or spells.";
     if (!aPlayer.Knowledge(current) || !aPlayer.SetKnowledge(DecideKnowledge(current, aSheet)))
-        return "Skyrim could not restore crafting discoveries.";
+        return "Skyrim could not restore books or crafting discoveries.";
     return {};
 }
 

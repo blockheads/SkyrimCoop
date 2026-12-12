@@ -62,12 +62,15 @@ struct FakeSave final : SavePort, CharacterPort
     }
     std::optional<PersonalState> ReadPersonal() override
     {
-        return inheritedSheet.personal;
+        return sheet ? sheet->personal : inheritedSheet.personal;
     }
     std::optional<CharacterSheet> ReadTalents(CharacterSheet aSeen) override
     {
-        auto current = inheritedSheet;
+        auto current = sheet ? *sheet : inheritedSheet;
         current.personal = std::move(aSeen.personal);
+        current.ingredients = std::move(aSeen.ingredients);
+        current.books = std::move(aSeen.books);
+        current.enchantments = std::move(aSeen.enchantments);
         return current;
     }
     std::optional<ShoutLists> SetBase(const CharacterSheet&) override;

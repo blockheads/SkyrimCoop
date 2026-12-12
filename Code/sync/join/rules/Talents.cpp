@@ -25,6 +25,7 @@ std::optional<CharacterSheet> CaptureTalents(CharacterSheet aSheet)
     std::erase_if(aSheet.words, local);
     std::erase_if(aSheet.ingredients, [&](const auto& row) { return local(row.first); });
     std::erase_if(aSheet.enchantments, local);
+    std::erase_if(aSheet.books, [&](const auto& row) { return local(row.first); });
     if (!CanApplyTalents(aSheet))
         return {};
     return aSheet;
@@ -90,15 +91,20 @@ TalentChanges DecideTalents(const CharacterSheet& aCurrent, const CharacterSheet
 KnowledgeChanges DecideKnowledge(const CharacterSheet& aCurrent, const CharacterSheet& aSelected)
 {
     KnowledgeChanges changes;
-    for (const auto& [id, known] : aCurrent.ingredients)
-        if (!aSelected.ingredients.contains(id) && known != IngredientKnowledge{})
-            changes.ingredients.emplace(id, IngredientKnowledge{});
-    for (const auto& [id, known] : aSelected.ingredients)
-    {
-        const auto held = aCurrent.ingredients.find(id);
-        if (known != (held == aCurrent.ingredients.end() ? IngredientKnowledge{} : held->second))
-            changes.ingredients.emplace(id, known);
-    }
+    const auto replace = []<class T>(const std::map<uint32_t, T>& current, const std::map<uint32_t, T>& selected,
+                                     std::map<uint32_t, T>& edits) {
+        for (const auto& [id, known] : current)
+            if (!selected.contains(id) && known != T{})
+                edits.emplace(id, T{});
+        for (const auto& [id, known] : selected)
+        {
+            const auto held = current.find(id);
+            if (known != (held == current.end() ? T{} : held->second))
+                edits.emplace(id, known);
+        }
+    };
+    replace(aCurrent.ingredients, aSelected.ingredients, changes.ingredients);
+    replace(aCurrent.books, aSelected.books, changes.books);
     changes.forgetEnchantments = Difference(aCurrent.enchantments, aSelected.enchantments);
     changes.learnEnchantments = Difference(aSelected.enchantments, aCurrent.enchantments);
     return changes;

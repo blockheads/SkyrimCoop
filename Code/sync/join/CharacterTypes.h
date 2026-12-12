@@ -28,6 +28,7 @@ struct KnowledgeChanges
     // An empty entry clears both discoveries and uses.
     std::map<uint32_t, IngredientKnowledge> ingredients;
     std::vector<uint32_t> forgetEnchantments, learnEnchantments;
+    std::map<uint32_t, BookKnowledge> books;
 };
 
 struct PersonalCondition

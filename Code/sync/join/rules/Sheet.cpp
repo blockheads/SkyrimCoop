@@ -40,6 +40,11 @@ bool ValidSheet(const CharacterSheet& aSheet)
     for (const auto& [form, rank] : aSheet.perks)
         if (!PluginForm(form))
             return false;
+    if (aSheet.books.size() > UINT16_MAX)
+        return false;
+    for (const auto& [form, book] : aSheet.books)
+        if (!PluginForm(form) || (!book.read && !book.teachesSkill))
+            return false;
     for (const auto& [form, knowledge] : aSheet.ingredients)
         if (!PluginForm(form))
             return false;

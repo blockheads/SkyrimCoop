@@ -1,7 +1,7 @@
 #pragma once
 #include <Values/WorldSave.h>
-#include <join/CharacterTypes.h>
 #include <cstdint>
+#include <join/CharacterTypes.h>
 #include <optional>
 #include <string_view>
 
