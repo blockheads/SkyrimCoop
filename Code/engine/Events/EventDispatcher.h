@@ -255,8 +255,9 @@ struct TESQuestStageEvent
     void* callback;
     uint32_t formId;
     uint16_t stageId;
-    bool bUnk;
+    uint8_t item;
 };
+static_assert(offsetof(TESQuestStageEvent, item) == 0xE);
 
 // CommonLibSSE-NG TESQuestStartStopEvent.
 struct TESQuestStartStopEvent

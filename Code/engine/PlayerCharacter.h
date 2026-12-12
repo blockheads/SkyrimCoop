@@ -95,6 +95,7 @@ struct Skills
 };
 
 struct TESQuest;
+struct QuestStageItem;
 struct TESTopicInfo;
 struct BGSPerk;
 
@@ -140,7 +141,8 @@ struct PlayerCharacter : Actor
 
     uint8_t pad1[0x4B8 + SkyrimRuntime::PlayerShift - sizeof(Actor)];
     GameArray<PerkRank*> perkRanks; // CommonLib addedPerks: what PlayerCharacter::AddPerk (40681) adds
-    uint8_t pad4D0[0x588 - 0x4D0];
+    uint8_t pad4D0[0x578 - 0x4D0];
+    GameList<QuestStageItem> journal; // 40509 pushes the newest entry at the head.
     GameArray<ObjectiveInstance> objectives;
     uint8_t pad5A0[0x648 - 0x5A0];
     PlayerTargetLocation queuedTarget;
@@ -179,6 +181,7 @@ struct PlayerCharacter : Actor
 };
 
 static_assert(offsetof(PlayerCharacter, perkRanks) == 0x4B8 + SkyrimRuntime::PlayerShift);
+static_assert(offsetof(PlayerCharacter, journal) == 0x578 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, objectives) == 0x588 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, queuedTarget) == 0x648 + SkyrimRuntime::PlayerShift);
 static_assert(offsetof(PlayerCharacter, grabMode) == 0xAFC + SkyrimRuntime::PlayerShift);

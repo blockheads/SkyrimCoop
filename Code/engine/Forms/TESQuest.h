@@ -8,6 +8,7 @@
 #include <TESObjectREFR.h>
 
 struct BGSLocation;
+struct QuestStageItem;
 
 struct BGSScene : TESForm
 {
@@ -86,9 +87,14 @@ struct TESQuest : BGSStoryManagerTreeForm
         uint16_t stageIndex;
         uint8_t flags; // 1: done (TESQuest::LoadGame 25030 sets only this)
 
+        uint8_t pad03[5];
+        GameList<QuestStageItem> items;
+
         [[nodiscard]] bool IsDone() const noexcept { return flags & 1; }
         void SetDone(bool aDone) noexcept { flags = aDone ? (flags | 1) : (flags & ~1); }
     };
+
+    static_assert(offsetof(Stage, items) == 0x8);
 
     // TESForm change flags of a quest (CommonLibSSE-NG TESQuest::ChangeFlags).
     enum ChangeFlags : uint32_t
@@ -156,6 +162,21 @@ struct TESQuest : BGSStoryManagerTreeForm
 
     bool SetStage(uint16_t stage);
 };
+
+// 25252 walks a stage's list. 25260 reads these fields on the selected journal item.
+struct QuestStageItem
+{
+    uint8_t pad00[0x15];
+    uint8_t index;
+    bool journal;
+    uint8_t pad17;
+    TESQuest* quest;
+    TESQuest::Stage* stage;
+};
+static_assert(offsetof(QuestStageItem, index) == 0x15);
+static_assert(offsetof(QuestStageItem, journal) == 0x16);
+static_assert(offsetof(QuestStageItem, quest) == 0x18);
+static_assert(offsetof(QuestStageItem, stage) == 0x20);
 
 // ObjectiveState::Event (CommonLibSSE-NG): raised before SetState writes.
 struct ObjectiveEvent

@@ -14,6 +14,7 @@
 #include <TESObjectREFR.h>
 
 struct Actor;
+struct PlayerCharacter;
 struct BGSActionData;
 struct BGSSaveLoadFile;
 struct BSFixedString;
@@ -103,6 +104,10 @@ ENGINE_SIGNATURE(23608, TESForm*()); // GetRightHandSlot
 ENGINE_SIGNATURE(23933, void(TESQuest::Objective*, uint32_t aState)); // BGSQuestObjective::SetState
 ENGINE_SIGNATURE(23951, EventDispatcher<ObjectiveEvent> * ()); // ObjectiveState::GetEventSource
 ENGINE_SIGNATURE(24602, TESIdleForm*(void* apSelector, BGSActionData* apData)); // coop_PickIdleForAction
+ENGINE_SIGNATURE(25076, void(TESQuest*, uint16_t aStage, uint8_t aItem)); // record an instance's log entry
+ENGINE_SIGNATURE(25260, void(QuestStageItem*, bool aSkipConditions));
+ENGINE_SIGNATURE(40509, bool(PlayerCharacter*, QuestStageItem*)); // add a journal entry
+ENGINE_SIGNATURE(40510, void(PlayerCharacter*, TESQuest::Objective*, uint32_t aInstance)); // refresh objective targets
 ENGINE_SIGNATURE(25196, EventDispatcher<QuestStatusEvent>*()); // QuestStatus::GetEventSource
 ENGINE_SIGNATURE(25925, SwingCollector*(int, bool));
 ENGINE_SIGNATURE(26003, TESObjectREFR*(const void*)); // FindCollidableRef
