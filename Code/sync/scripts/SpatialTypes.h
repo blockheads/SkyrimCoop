@@ -24,6 +24,25 @@ struct SpatialQuestion
                                                          std::span<const uint32_t> aReferences);
 };
 
+struct ScriptQuestion
+{
+    SpatialTest test{};
+    bool subject{};
+    ActorLife only{};
+    [[nodiscard]] static bool Recognizes(NativeTask aTask);
+    [[nodiscard]] static ScriptQuestion Ask(const ScriptView& aView, const ScriptCause& aCause, NativeTask aTask,
+                                             uint32_t aSelf, uint32_t aOther);
+    [[nodiscard]] static ActorLife Registration(const ScriptView& aView, uint64_t aOwner);
+};
+
+// A form-valued getter can return only one place. Prefer a named match, then the nearest comparable body.
+struct PlaceChoice
+{
+    bool chosen{}, named{};
+    float distance{};
+    [[nodiscard]] bool Prefer(bool aNamed, float aDistance);
+};
+
 // One raw number for Skyrim to compare after the last eligible character.
 struct SpatialAnswer
 {

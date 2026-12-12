@@ -1,4 +1,6 @@
 #pragma once
+#include <Functions/Actor.h>
+#include <Functions/Conditions.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
 #include <Functions/Misc.h>
@@ -31,6 +33,8 @@ class Dispatch final : public ScriptPort, public RewardPort
     [[nodiscard]] uint32_t Handle(const ActorKey& aCopy) override;
     void Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange) override;
     bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) override;
+    [[nodiscard]] std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>& aCopy) override;
+    void Resume(uint32_t aStack, bool aSees) override;
 
     void Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
                Engine::SignatureOf<104800>* apReal);
@@ -47,10 +51,23 @@ class Dispatch final : public ScriptPort, public RewardPort
     BSScript::Variable* Add(AddItemFunctor* apJob, BSScript::Variable* apResult, Engine::SignatureOf<56095>* apReal);
     BSScript::Variable* Remove(RemoveItemFunctor* apJob, BSScript::Variable* apResult,
                                Engine::SignatureOf<56098>* apReal);
+    bool List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29895>* apReal);
+    bool Command(TESObjectREFR* apSubject, void* apFirst, void* apSecond, double* apResult, ConditionCommand* apReal);
+    bool Location(TESObjectREFR* apSubject, TESObjectREFR* apOther, void* apKeyword, Engine::SignatureOf<21801>* apReal);
+    uint64_t Poll(SkyrimVM* apVm, Engine::SignatureOf<54037>* apReal);
+    bool Check(Actor* apViewer, TESObjectREFR* apTarget, bool& aUsed, Engine::SignatureOf<53829>* apReal);
+    bool Registration(Actor* apViewer, TESObjectREFR* apTarget, BSScript::IVirtualMachine* apVm, uint32_t aStack,
+                      Engine::SignatureOf<53830>* apReal);
     bool Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);
 
   private:
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> Active() const;
+    [[nodiscard]] std::optional<BSScript::CallResult> Question(ScriptCallbacks& aCalls, const ScriptView& aView,
+                                                               const NativePlan& aPlan, uint32_t aSelf, uint32_t aOther,
+                                                               BSScript::Stack& aStack, BSScript::IVirtualMachine* apVm);
+    bool Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal);
+    bool Spatial(const TESConditionItem& aItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal,
+                 SpatialQuestion aTest, ScriptCallbacks& aCalls, const ScriptView& aView, ActorLife aOnly);
     [[nodiscard]] uint32_t CastTarget(const ScriptView& aView, ScriptCause& aCause, uint32_t aSource) const;
     [[nodiscard]] std::optional<ScriptCause> Parent(const ScriptCallbacks& aCalls) const;
     [[nodiscard]] static int32_t Bribe(Actor& aNpc, Actor& aActor);

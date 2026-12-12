@@ -15,6 +15,8 @@ SpatialQuestion SpatialQuestion::Condition(uint16_t aFunction)
     case 27: // GetLineOfSight
         return {SpatialTest::Sight, true};
     case 32:  // GetInSameCell
+    case 603: // IsInSameCurrentLocAsRef
+    case 604: // IsInSameCurrentLocAsRefAlias (resolved by 21660)
     case 639: // GetWithinDistance
         return {SpatialTest::Place, true};
     case 67:  // GetInCell
@@ -22,9 +24,12 @@ SpatialQuestion SpatialQuestion::Condition(uint16_t aFunction)
     case 310: // GetInWorldspace
         return {SpatialTest::Place, false, true};
     case 300: // IsInInterior
+    case 325: // GetWithinPackageLocation
     case 359: // GetInCurrentLoc
     case 360: // GetInCurrentLocAlias
     case 444: // GetInCurrentLocFormList
+    case 445: // GetInZone
+    case 562: // LocationHasKeyword
         return {SpatialTest::Place};
     default:
         return {};
@@ -62,6 +67,59 @@ std::optional<ScriptCause> SpatialQuestion::Event(const ScriptView& aView, uint3
     if (player)
         return ScriptCause{aView.world, {{}, {}, player->player, player->body}};
     return {};
+}
+
+bool ScriptQuestion::Recognizes(NativeTask aTask)
+{
+    return aTask == NativeTask::Distance || aTask == NativeTask::Sight || aTask == NativeTask::Interior ||
+           aTask == NativeTask::Location || aTask == NativeTask::CurrentLocation ||
+           aTask == NativeTask::ParentCell || aTask == NativeTask::WorldSpace;
+}
+
+ScriptQuestion ScriptQuestion::Ask(const ScriptView& aView, const ScriptCause& aCause, NativeTask aTask,
+                                   uint32_t aSelf, uint32_t aOther)
+{
+    if (!Recognizes(aTask) || aView.host != aView.local || aCause.world != aView.world || aCause.personal)
+        return {};
+    const auto* subject = ScriptPlayer(aView, aSelf);
+    const bool pair = aTask == NativeTask::Distance || aTask == NativeTask::Sight;
+    const auto* other = pair ? ScriptPlayer(aView, aOther) : nullptr;
+    if ((!subject && !other) || (subject && other))
+        return {};
+    const bool party = SpatialQuestion::Party(aCause);
+    if (aTask == NativeTask::Sight && subject)
+    {
+        // Game.GetPlayer may already have been resolved to the doer's copy on this stack.
+        if (party)
+            return {SpatialTest::Sight, true};
+        const auto* viewer = aSelf == 0x14 ? Addressed(aView, aCause) : subject;
+        return viewer && viewer->player != aView.local ? ScriptQuestion{SpatialTest::Sight, true, viewer->body}
+                                                      : ScriptQuestion{};
+    }
+    if (!party)
+        return {}; // Direct questions use the native on the addressed actor.
+    if (pair)
+        return {aTask == NativeTask::Distance ? SpatialTest::Distance : SpatialTest::Sight, subject != nullptr};
+    return {SpatialTest::Place, true};
+}
+
+ActorLife ScriptQuestion::Registration(const ScriptView& aView, uint64_t aOwner)
+{
+    // Personal effects and scripts attached to a player's own body keep their owner.
+    if ((aOwner >> 32) == 0xffff || (aOwner >> 48) == 2)
+        if (const auto* member = ScriptPlayer(aView, static_cast<uint32_t>(aOwner)))
+            return member->body;
+    return {};
+}
+
+bool PlaceChoice::Prefer(bool aNamed, float aDistance)
+{
+    if (chosen && (named != aNamed ? named : distance <= aDistance))
+        return false;
+    chosen = true;
+    named = aNamed;
+    distance = aDistance;
+    return true;
 }
 
 SpatialAnswer::SpatialAnswer(SpatialTest aTest)

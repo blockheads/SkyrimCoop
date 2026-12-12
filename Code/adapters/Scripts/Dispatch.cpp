@@ -429,6 +429,12 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         input->CastWeather(*plan.weather);
     if (plan.suppress)
         return Empty(*stack);
+    if (ScriptQuestion::Recognizes(plan.task))
+    {
+        const auto answer = Question(*calls, *view, plan, self, Form(frame.Argument(0)), *stack, apVm);
+        if (answer)
+            return *answer;
+    }
     if (plan.open)
     {
         calls->Open(plan.cause, plan.task, plan.task == NativeTask::Training ? call.form : self);

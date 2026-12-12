@@ -46,10 +46,14 @@ struct SkyrimVM
     uint32_t losCapacity{};
     uint32_t pad{};
     uint32_t losCount{};
+    uint32_t padCount{};
+    uint32_t losIndex{};
 };
 
 static_assert(offsetof(SkyrimVM, virtualMachine) == 0x200 + SkyrimRuntime::VmShift);
 static_assert(offsetof(SkyrimVM, isFrozen) == 0x680 + SkyrimRuntime::VmShift);
 static_assert(offsetof(SkyrimVM, losRegistrations) == 0x6F8 + SkyrimRuntime::VmShift && offsetof(SkyrimVM, losCount) == 0x708 + SkyrimRuntime::VmShift);
+
+static_assert(offsetof(SkyrimVM, losIndex) == 0x710 + SkyrimRuntime::VmShift);
 
 using GameVM = SkyrimVM;

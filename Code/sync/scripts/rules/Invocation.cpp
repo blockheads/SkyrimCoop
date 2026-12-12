@@ -51,6 +51,8 @@ NativeTask Task(std::string_view aType, std::string_view aName)
         return NativeTask::FineCheck;
     if (Named(aType, "Actor"))
     {
+        if (Named(aName, "HasLOS"))
+            return NativeTask::Sight;
         if (Named(aName, "ShowBarterMenu"))
             return NativeTask::Barter;
         if (Named(aName, "ShowGiftMenu"))
@@ -66,6 +68,18 @@ NativeTask Task(std::string_view aType, std::string_view aName)
     {
         if (Named(aName, "AddItem"))
             return NativeTask::Add;
+        if (Named(aName, "GetDistance"))
+            return NativeTask::Distance;
+        if (Named(aName, "IsInInterior"))
+            return NativeTask::Interior;
+        if (Named(aName, "IsInLocation"))
+            return NativeTask::Location;
+        if (Named(aName, "GetCurrentLocation"))
+            return NativeTask::CurrentLocation;
+        if (Named(aName, "GetParentCell"))
+            return NativeTask::ParentCell;
+        if (Named(aName, "GetWorldSpace"))
+            return NativeTask::WorldSpace;
         if (Named(aName, "RemoveItem"))
             return NativeTask::Remove;
         if (Named(aName, "GetItemCount") || Named(aName, "GetGoldAmount") || Named(aName, "GetGold"))

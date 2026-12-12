@@ -99,7 +99,14 @@ enum class NativeTask : uint8_t
     Gift,
     Bribe,
     Cast,
-    FineCheck
+    FineCheck,
+    Distance,
+    Sight,
+    Interior,
+    Location,
+    CurrentLocation,
+    ParentCell,
+    WorldSpace
 };
 
 struct NativeKind

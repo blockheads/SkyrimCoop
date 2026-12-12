@@ -4,6 +4,7 @@
 #include <Forms/TESGlobal.h>
 #include <Forms/TESQuest.h>
 #include <Functions/Actor.h>
+#include <Misc/BGSStoryEvent.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
@@ -41,6 +42,22 @@ TESObjectREFR* Subject(const TESConditionItem& aItem, const ConditionCheckParams
     default:
         return nullptr;
     }
+}
+
+std::optional<ScriptCause> StoryPlayer(const ScriptView& aView, const BGSStoryEvent& aEvent)
+{
+    const auto* manager = BGSStoryEventManager::Get();
+    auto* local = PlayerCharacter::Get();
+    if (!manager || !local || !manager->registeredEvents.data || aEvent.index >= manager->registeredEvents.length)
+        return {};
+    const auto* members = manager->registeredEvents[aEvent.index].members;
+    std::array<uint32_t, 6> refs{};
+    if (!members || !members->data || members->length > refs.size())
+        return {};
+    for (uint32_t i = 0; i < members->length; ++i)
+        if ((*members)[i].type == 0) // 32330 widens reference handles and integers alike.
+            refs[i] = static_cast<uint32_t>(aEvent.members[i]);
+    return SpatialQuestion::Event(aView, local->GetHandle().handle.iBits, refs);
 }
 
 uint32_t Argument(const TESConditionItem& aItem)
@@ -101,25 +118,39 @@ int32_t Dispatch::Bribe(Actor& aNpc, Actor& aActor)
     return SpeechCheck::Cost(price);
 }
 
-bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& aParams,
+bool Dispatch::Evaluate(const TESConditionItem* apItem, ConditionCheckParams& aParams,
                          Engine::SignatureOf<29924>* apReal)
 {
     const auto* line = ActiveLine();
     const auto* script = ActiveScript();
-    // Keep unrelated AI/package work and shared relationship rank in Skyrim.
-    if ((!line && !script) || s_checking || !apItem || apItem->function == 403)
+    if (s_checking || !apItem || apItem->function == 403)
+        return apReal(apItem, aParams);
+    const auto question = SpatialQuestion::Condition(apItem->function);
+    if (!line && !script && !aParams.questStartEvent && question.test == SpatialTest::None)
         return apReal(apItem, aParams);
     const auto calls = Active();
     if (!calls)
         return apReal(apItem, aParams);
     const auto view = calls->View();
-    if (view->local != view->host)
+    if (view->local != view->host || view->party.empty())
         return apReal(apItem, aParams);
-    const auto cause = line ? ScriptCause{view->world, line->line, line->stage} : *script;
+    const auto event = !line && !script && aParams.questStartEvent ? StoryPlayer(*view, *aParams.questStartEvent)
+                                                                   : std::optional<ScriptCause>{};
+    const auto cause = line ? ScriptCause{view->world, line->line, line->stage}
+                            : script ? *script : event.value_or(ScriptCause{view->world});
+    const ScopedSet checking(s_checking, true);
+    if (question.test != SpatialTest::None)
+    {
+        const auto* direct = SpatialQuestion::Party(cause) ? nullptr : calls->Character(*view, cause);
+        if (!direct && cause.personal)
+            return false;
+        return Spatial(*apItem, aParams, apReal, question, *calls, *view, direct ? direct->body : ActorLife{});
+    }
+    if (!line && !script && !event)
+        return apReal(apItem, aParams);
     const auto* member = calls->Character(*view, cause);
     if (!member)
         return false;
-    const ScopedSet checking(s_checking, true);
     auto* player = PlayerCharacter::Get();
     const auto held =
         !line && member->copy && member->handle ? Reference(member->handle, nullptr, member->copy->form) : Reference{};
