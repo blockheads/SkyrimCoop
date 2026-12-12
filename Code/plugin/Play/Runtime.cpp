@@ -7,8 +7,13 @@
 #include <Intercepts/Holders.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Pairs.h>
+#include <Intercepts/LiveMenus.h>
 #include <Intercepts/Pickup.h>
 #include <Intercepts/SaveList.h>
+#include <Intercepts/Time.h>
+#include <Interface/Menus/MapMenu.h>
+#include <Interface/Menus/SleepWaitMenu.h>
+#include <Interface/UI.h>
 #include <LoadGameEvents.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
@@ -26,6 +31,7 @@
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
+#include <adapters/Time/Time.h>
 #include <atomic>
 #include <chrono>
 #include <copy/rules/Population.h>
@@ -38,6 +44,9 @@
 #include <movement/rules/Overlap.h>
 #include <party/rules/Ownership.h>
 #include <spdlog/spdlog.h>
+#include <time/rules/Clock.h>
+#include <time/rules/Menus.h>
+#include <time/rules/Rest.h>
 
 namespace Coop::Runtime
 {
@@ -106,6 +115,55 @@ void ConnectMounts()
 bool Paired(const ActorKey& aKey)
 {
     return s_pairs.OwnsGraph(aKey);
+}
+
+Native::Time s_time({&Hooks::AdvanceCalendar, &Hooks::SetRate, &Hooks::FadeWeather, &Hooks::BeginRest, &ClockRate,
+                     &SessionFlags});
+
+std::shared_ptr<GameInput> TimeInput()
+{
+    auto queue = s_input.load();
+    return queue && queue->CanAct() && s_time.Active() ? queue : nullptr;
+}
+
+bool Playing()
+{
+    return TimeInput() != nullptr;
+}
+
+bool ChooseRest(const FxDelegateArgs& aArgs)
+{
+    const auto queue = TimeInput();
+    if (!queue)
+        return false;
+    const auto* menu = static_cast<const SleepWaitMenu*>(aArgs.menu);
+    if (menu && aArgs.numArgs && aArgs.args && (aArgs.args[0].type & GFxValue::kTypeMask) == GFxValue::kNumber)
+    {
+        const double hours = aArgs.args[0].value.number;
+        if (ValidHours(hours) && s_time.Request())
+            queue->rest.Post(RestChoice{static_cast<uint32_t>(hours), menu->sleeping});
+    }
+    return true;
+}
+
+bool CancelRest()
+{
+    const auto queue = TimeInput();
+    if (!queue || !s_time.Resting())
+        return false;
+    queue->rest.Post(std::nullopt);
+    return true;
+}
+
+bool RestMessage(SleepWaitMenu& aMenu, const UIMessage& aMessage)
+{
+    if (!Playing())
+        return false;
+    if (aMessage.eType == UIMessage::kUpdate)
+        return s_time.SuppressUpdate();
+    if (aMenu.active && (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide))
+        return CancelRest();
+    return false;
 }
 
 bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
@@ -265,6 +323,7 @@ void PreparingLoad()
     input->replaced = true;
     Riding::DetachJobs();
     Native::ForgetHolderMenu();
+    s_time.Detach();
     s_actors.DetachJobs();    // includes movement targets and collision exceptions
     s_animation.DetachJobs(); // file readers drain separately on the frame thread
 }
@@ -315,6 +374,41 @@ void ConnectHooks()
          .restoreWalk = &GraphInternalState::RestoreWalk,
          .clone = &Native::ActorAnimation::Clone});
     Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Move});
+    Hooks::SetTimeCallbacks({
+        .skip = [](TimeData& aTime, float aSeconds) { return Playing() && s_time.Skip(aTime, aSeconds); },
+        .rate = [](float aRate) { return Playing() ? s_time.Requested(aRate) : aRate; },
+        .weather = [](TESWeather* apWeather, bool aOverride) {
+            if (Playing())
+                s_time.Weather(apWeather, aOverride);
+        },
+        .updating = [](Sky& aSky) {
+            if (Playing())
+                s_time.Updating(aSky);
+        },
+        .choose = &ChooseRest,
+        .cancel = &CancelRest,
+        .consume = &RestMessage,
+    });
+    Hooks::SetLiveMenuCallbacks({
+        .playing = &Playing,
+        .opening = [](UI& aUi, IMenu& aMenu) {
+            if (Playing())
+                s_time.Opening(aUi, aMenu);
+        },
+        .mapOpen = [] { return Playing() && s_time.MapOpen(); },
+        .model = [](bool aHide) {
+            if (Playing() && (!aHide || s_time.MapOpen()))
+                s_time.PlayerModel(aHide);
+        },
+        .localMap = [](MapMenu& aMenu) {
+            if (Playing() && !aMenu.PausesGame())
+                aMenu.ClearFlag(IMenu::kFreezeFrameBackground);
+        },
+        .consume = [](MapMenu& aMenu, const UIMessage& aMessage) {
+            return Playing() && !aMenu.PausesGame() && aMessage.eType == UIMessage::kUpdate &&
+                   aMessage.menu != "MapMenu";
+        },
+    });
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
 }
@@ -333,7 +427,8 @@ GamePorts Ports()
             .saves = &Saves(),
             .mounts = &s_riding,
             .kills = &s_pairs,
-            .holders = &s_holders};
+            .holders = &s_holders,
+            .time = &s_time};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
