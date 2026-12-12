@@ -621,11 +621,12 @@ TEST_CASE("A warning gives only the thief's unbound lists to the owner even whil
     auto protectedList = bottle;
     protectedList.quest = true;
     protectedList.alias = SubjectId{0x123400000001};
-    CrimeGames games({{bottle, 1}, {elsewhere, 1}, {protectedList, 1}}, {{bottle, 1}});
+    CrimeGames games({{bottle, 1}, {elsewhere, 1}, {protectedList, 1}}, {{bottle, 1}, {protectedList, 1}});
     auto& home = games.home;
     auto& guest = games.guest;
-    guest.items.bag[protectedList] = 1; // The native quest already holds this list.
-    games.Join({{bottle, 3}});
+    games.Join({{bottle, 3}, {protectedList, 1}});
+    REQUIRE(games.bags.CountStack(ben, protectedList) == 1);
+    REQUIRE(guest.items.CountStack(protectedList) == 1);
     constexpr uint32_t keeper = 0x13486;
     guest.actors.unavailable.insert(keeper);
     home.actors.population = std::vector<NpcObservation>{{keeper, 87, Dressed({})}};
@@ -724,7 +725,8 @@ TEST_CASE_METHOD(CrimeGames, "A returning thief gets the current holds and only 
 }
 
 TEST_CASE_METHOD(CrimeGames, "Only the host keeps sight of both guest copies between independent thefts and a fine",
-                 "[crime][world][witness][req:features/crime:R1][req:features/crime:E1][req:party/the-partys:R6]")
+                 "[crime][world][witness][req:features/crime:R1][req:features/crime:E1][req:party/the-partys:R6]"
+                 "[req:party/party-payment:R1][req:party/party-payment:R2]")
 {
     Join();
     home.holders.objects[strongbox.form].items[goldStack] = 74;
@@ -781,7 +783,9 @@ TEST_CASE_METHOD(CrimeGames, "Only the host keeps sight of both guest copies bet
     guest.Pick();
     Frame();
     REQUIRE(home.menu.picks.size() == 1);
-    CHECK(guest.items.CountStack(goldStack) == 55);
+    // Rounding a 19-gold price down across three players leaves 18 for the only funded purse.
+    CHECK(bags.CountStack(ben, goldStack) == 56);
+    CHECK(guest.items.CountStack(goldStack) == 56);
     CHECK(other.law.state == PartyCrime{});
     CHECK(guest.law.lines == home.law.lines);
     CHECK(home.law.thefts.size() == 2);
@@ -848,7 +852,8 @@ TEST_CASE("A guest pickup reaching the host before a guard choice is judged befo
     guest.Pick();
     games.Frame();
     REQUIRE(home.menu.picks.size() == 1);
-    CHECK(games.bags.CountStack(ben, goldStack) == 0);
+    CHECK(games.bags.CountStack(ben, goldStack) == 1); // Five gold among two players costs four.
+    CHECK(guest.items.CountStack(goldStack) == 1);
     CHECK(games.bags.CountStack(ben, Stolen()) == 1);
     CHECK(guest.law.state == PartyCrime{});
 }

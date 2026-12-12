@@ -207,6 +207,14 @@ struct CrimeGame
         cell.base = 0;
         cell.model = false;
     }
+    void Join(Game& aHost, const Bag& aBag)
+    {
+        // Quest lists arrive in the native image. Adjust cannot create them during ordinary bag replay.
+        for (const auto& [item, count] : aBag)
+            if (item.HasBinding())
+                items.bag[item] = count;
+        REQUIRE(aHost.Join(id, {body}, aBag));
+    }
     void Step(uint64_t aNow)
     {
         actors.Render();
@@ -230,8 +238,8 @@ struct CrimeGames
     std::vector<CrimeGame*> guests{&guest};
     explicit CrimeGames(const Bag& aGuest = {}, const Bag& aHost = {})
     {
-        REQUIRE(host.Join(ana, {first}, aHost));
-        REQUIRE(host.Join(ben, {second}, aGuest));
+        home.Join(host, aHost);
+        guest.Join(host, aGuest);
         host.Actors().Report(Dressed(first));
         host.Actors().Report(Dressed(guard));
         guest.game.Actors().Report(Dressed(second));
@@ -239,7 +247,7 @@ struct CrimeGames
     }
     void Join(const Bag& aBag = {})
     {
-        REQUIRE(host.Join(cy, {third}, aBag));
+        other.Join(host, aBag);
         guests.push_back(&other);
         other.game.Actors().Report(Dressed(third));
         Frame();
