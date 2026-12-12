@@ -259,7 +259,9 @@ void Game::TransferItems()
             m_leaveAfterTransfer.emplace();
             const auto result = host.holders.Apply(loop, host.inventory.Player(player), host.inventory.Contents(player),
                                                    host.actors.Role(order->request.holder.object), sources);
-            if (result.amount)
+            if (const auto& bound = result.bound)
+                static_cast<void>(host.inventory.TakeBound(player, bound->actor, bound->source, bound->item));
+            else if (result.amount)
                 host.inventory.Transferred(loop, player, *result.amount);
             const auto leaving = std::exchange(m_leaveAfterTransfer, std::nullopt);
             for (const auto id : *leaving)

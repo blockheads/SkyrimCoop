@@ -16,6 +16,13 @@ namespace Coop
                                                           const ActorRole* apRole,
                                                           std::span<const ActorSource> aSources);
 [[nodiscard]] bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest);
+struct BoundTake
+{
+    ActorLife actor;
+    SubjectId source;
+    StackKey item;
+};
+[[nodiscard]] std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const HolderRead& aHolder);
 struct HolderTransfer
 {
     HolderEdit edit;

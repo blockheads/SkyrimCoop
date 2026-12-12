@@ -33,7 +33,7 @@ int32_t Listed(const ExtraDataList& aList)
     return extra ? std::max<int32_t>(0, extra->count) : 1;
 }
 
-void ReadLists(const ExtraContainerChanges::Entry& aEntry, HolderCounts& aCounts, Bag& aItems,
+void ReadLists(const ExtraContainerChanges::Entry& aEntry, HolderCounts& aCounts, HolderRead& aRead,
                const StackKey* apSelected, Removal& aRemoval)
 {
     if (!aEntry.dataList)
@@ -47,13 +47,18 @@ void ReadLists(const ExtraContainerChanges::Entry& aEntry, HolderCounts& aCounts
             continue;
         const int32_t count = std::min(Listed(*list), aCounts.Loose());
         aCounts.listed += count;
-        // A non-quest alias can otherwise read exactly like a loose copy (Arvel's journal).
-        if (!count || list->Contains(ExtraDataType::AliasInstanceArray))
+        if (!count)
             continue;
         const auto stack = Stack(*aEntry.form, list);
-        if (!stack || stack->item.quest || stack->item.cannotWear)
+        if (!stack || stack->item.cannotWear)
             continue;
-        aItems[stack->item] += count;
+        if (stack->item.HasBinding())
+        {
+            if (stack->count == count)
+                aRead.bindings.push_back(*stack);
+            continue;
+        }
+        aRead.items[stack->item] += count;
         if (apSelected && *apSelected == stack->item && !aRemoval.count)
             aRemoval = {list, count};
     }
@@ -80,7 +85,7 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
                 continue;
             auto& row = counts[ItemId{entry->form->formID}];
             row.delta = entry->count;
-            ReadLists(*entry, row, result.items, apSelected, aRemoval);
+            ReadLists(*entry, row, result, apSelected, aRemoval);
         }
     for (const auto& [item, row] : counts)
     {
@@ -143,7 +148,7 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
 
     const auto& item = apEdit->item;
     if (!apEdit->delta || apEdit->delta == INT32_MIN || item.base >= ItemId{0xff000000} || !item.WellFormed() ||
-        item.quest || item.cannotWear)
+        item.HasBinding() || item.cannotWear)
         return HolderRead{};
     auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(item.base)));
     if (!HeldBase(base))

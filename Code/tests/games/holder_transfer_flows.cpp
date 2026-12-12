@@ -14,7 +14,7 @@ struct Player
 {
     FakeInventory items;
     FakeCopies actors;
-    FakeHolders menus;
+    FakeHolders menus{items};
     Game game;
     Player(PlayerId aPlayer, ActorLife aBody)
         : game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .holders = &menus})
@@ -399,4 +399,52 @@ TEST_CASE("A reader between native lists postpones only the unpaid part of the s
     CHECK(p.one.items.bag.at(sword) == 3);
     CHECK(p.two.items.bag.empty());
     CHECK(p.host.Contents().empty());
+}
+
+TEST_CASE("The guest's selected quest list moves once while a matching personal copy stays put",
+          "[container-transfer][party-items][req:features/items:E4]")
+{
+    Players p;
+    const StackKey journal{ItemId{0x39654}};
+    auto book = journal;
+    book.alias = SubjectId{(uint64_t{0x39645} << 32) | 16};
+    book.quest = GENERATE(false, true);
+    for (auto* player : {&p.host, &p.one, &p.two})
+    {
+        player->items.holders[book.alias] = SubjectId{chest.form};
+        player->items.bound[book.alias] = book;
+    }
+    p.host.Contents()[journal] = 1;
+    p.one.Open();
+    p.two.Open();
+    p.Settle();
+    REQUIRE(p.one.Contents() == Bag{{journal, 1}});
+
+    auto stale = book;
+    stale.name = "Another journal";
+    p.one.Move(HolderAction::Take, 1, stale);
+    p.Settle();
+    CHECK(p.host.items.operations.empty());
+    CHECK(p.host.menus.writes == 0);
+
+    p.host.items.reader = true;
+    p.one.Move(HolderAction::Take, 1, book);
+    p.two.Move(HolderAction::Take, 1, book);
+    p.Settle();
+    CHECK(p.host.items.aliasEvents == 0);
+    CHECK(p.host.Contents().at(journal) == 1);
+    p.host.items.reader = false;
+    p.host.game.Items().ReadersFinished();
+    p.Settle();
+    REQUIRE(p.one.game.Items().Status()->lastMove);
+    CHECK(p.one.game.Items().Status()->lastMove.value_or(AliasMoved{}).finder == ben);
+    p.one.Move(HolderAction::Store, 1, book);
+    p.Settle();
+    for (auto* player : {&p.host, &p.one, &p.two})
+    {
+        CHECK(player->items.aliasEvents == 1);
+        CHECK(player->items.bag == Bag{{book, 1}});
+        CHECK(player->Contents() == Bag{{journal, 1}});
+    }
+    CHECK(p.host.menus.writes == 0);
 }

@@ -4,6 +4,7 @@
 #include <PlayerCharacter.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
+#include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/Stacks.h>
 #include <atomic>
 
@@ -14,25 +15,6 @@ namespace
 std::atomic<unsigned> s_readers;
 std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
-
-// The character bag cannot distinguish a non-quest-object alias from an otherwise identical stack.
-// A repeated store must never spend that protected balance as an ordinary copy.
-bool SharesAliasKey(const TESObjectREFR& aPlayer, const TESBoundObject& aBase, const StackKey& aKey)
-{
-    const auto* changes = aPlayer.FindContainerChanges();
-    if (!changes || !changes->entries)
-        return false;
-    for (const auto* row : *changes->entries)
-    {
-        if (!row || row->form != &aBase || !row->dataList)
-            continue;
-        for (auto* list : *row->dataList)
-            if (list && list->Contains(ExtraDataType::AliasInstanceArray))
-                if (const auto bound = Stack(aBase, list); bound && bound->item == aKey)
-                    return true;
-    }
-    return false;
-}
 } // namespace
 
 void MenuReader(bool aBegin)
@@ -93,16 +75,18 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
         aReason == ITEM_REMOVE_REASON::kDropping || aReason == ITEM_REMOVE_REASON::kSelling || !ui ||
         !ui->GetMenuOpen("ContainerMenu"))
         return {};
+    if (MovingAlias(apFrom->formID, apTo->formID, apBase->formID))
+        return {};
     const bool store = apFrom == player;
     const auto* holder = store ? apTo : apFrom;
     const auto handle = ContainerMenu::GetTargetRefHandle();
     if (!handle || holder->GetHandle().handle.iBits != handle)
         return {};
 
-    if (aCount <= 0 || (apList && apList->Contains(ExtraDataType::AliasInstanceArray)))
+    if (aCount <= 0)
         return {true};
     auto stack = Stack(*apBase, apList);
-    if (!stack || (store && SharesAliasKey(*player, *apBase, stack->item)))
+    if (!stack)
         return {true};
     stack->count = aCount;
     const auto action = store                                   ? HolderAction::Store

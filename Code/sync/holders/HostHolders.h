@@ -17,6 +17,7 @@ struct HolderResult
 {
     bool waiting{};
     std::optional<Amount> amount;
+    std::optional<BoundTake> bound;
 };
 
 class HostHolders

@@ -103,6 +103,11 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return {};
     }
 
+    if (auto bound = MatchBoundTake(request, *seen))
+    {
+        m_pending.pop_front();
+        return {.bound = std::move(bound)};
+    }
     const auto plan = PlanHolderMove(*request.move, *seen, aBag);
     if (!plan)
     {

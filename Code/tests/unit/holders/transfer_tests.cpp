@@ -111,3 +111,27 @@ TEST_CASE("A replaced copy with the same form cannot receive its predecessor's m
     CHECK_FALSE(SameMenu(other, original));
     CHECK(SameMenu(original, original));
 }
+
+TEST_CASE("Only a complete matching host binding may take the native alias path", "[container-transfer][party-items]")
+{
+    auto key = ring;
+    key.alias = SubjectId{(uint64_t{0x39645} << 32) | 5};
+    HolderRead holder{24};
+    holder.bindings.push_back({key, 2});
+    const ActorLife player{SubjectId{45}, LifeId{1}};
+    HolderRequest request{player, {SubjectId{0x39655}, LifeId{2}}, 1, HolderMove{HolderAction::Take, {key, 2}}};
+    const auto bound = MatchBoundTake(request, holder);
+    REQUIRE(bound);
+    CHECK(bound->source == request.holder.object);
+    CHECK(bound->actor == player);
+    CHECK(bound->item == key);
+    CHECK_FALSE(ValidContents({request.holder, ActionId{1}, {{key, 2}}}));
+    request.move = HolderMove{HolderAction::Take, {key, 1}};
+    CHECK_FALSE(MatchBoundTake(request, holder));
+    request.move = HolderMove{HolderAction::Steal, {key, 2}};
+    CHECK_FALSE(MatchBoundTake(request, holder));
+    const HolderMove store{HolderAction::Store, {key, 2}};
+    request.move = store;
+    CHECK_FALSE(MatchBoundTake(request, holder));
+    CHECK_FALSE(PlanHolderMove(store, holder, {{key, 2}}));
+}

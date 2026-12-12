@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <fake/FakeInventory.h>
 #include <functional>
 #include <holders/HolderPort.h>
 
@@ -8,6 +9,9 @@ namespace Coop::Tests
 // A hovered entry borrows its owner's list until the next UI pass. A rebuild hides the old selection first.
 struct FakeHolders final : HolderPort
 {
+    explicit FakeHolders(const FakeInventory& aInventory) : m_inventory(aInventory)
+    {
+    }
     std::map<uint32_t, HolderRead> objects;
     // 16059 keeps a chest's leveled list and its entry even at zero.
     std::map<uint32_t, Bag> rolls;
@@ -72,9 +76,16 @@ struct FakeHolders final : HolderPort
     }
 
   private:
+    const FakeInventory& m_inventory;
+
     HolderRead Inspect(uint32_t aForm) const
     {
         auto result = objects.at(aForm);
+        // The alias mover and menu inspect the same physical list.
+        for (const auto& [id, source] : m_inventory.holders)
+            if (source == SubjectId{aForm})
+                if (const auto key = m_inventory.bound.find(id); key != m_inventory.bound.end())
+                    result.bindings.push_back({key->second, 1});
         if (const auto row = rolls.find(aForm); row != rolls.end())
             for (const auto& [item, count] : row->second)
                 if (const auto n = HolderCounts{0, count, 1, true}.Total())

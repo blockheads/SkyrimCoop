@@ -27,13 +27,33 @@ int64_t Carried(const Bag& aBag, const StackKey& aItem)
 
 bool Movable(const StackKey& aItem, bool aProcess)
 {
-    return aItem.WellFormed() && !aItem.quest && !aItem.cannotWear && (aProcess || (!aItem.worn && !aItem.wornLeft));
+    return aItem.WellFormed() && !aItem.HasBinding() && !aItem.cannotWear &&
+           (aProcess || (!aItem.worn && !aItem.wornLeft));
 }
 } // namespace
 
 bool CanUseHolder(const Taker& aPlayer, const HolderRequest& aRequest)
 {
     return aPlayer.body == aRequest.actor && aPlayer.alive && !aPlayer.controlsLocked && aRequest.press;
+}
+
+std::optional<BoundTake> MatchBoundTake(const HolderRequest& aRequest, const HolderRead& aHolder)
+{
+    // The alias mover resolves a placed source and moves one entire list to the player.
+    // It cannot stamp a theft or recreate a binding in another container.
+    const auto source = aRequest.holder.object;
+    if (!aHolder.handle || source == SubjectId{} || source >= SubjectId{0xff000000} || !aRequest.move ||
+        aRequest.move->action != HolderAction::Take)
+        return {};
+    const auto& stack = aRequest.move->stack;
+    const auto& item = stack.item;
+    if (!item.WellFormed() || item.alias == SubjectId{} || item.worn || item.wornLeft || item.cannotWear ||
+        stack.count <= 0)
+        return {};
+    const auto actual = std::ranges::find(aHolder.bindings, stack);
+    if (actual == aHolder.bindings.end())
+        return {};
+    return BoundTake{aRequest.actor, source, actual->item};
 }
 
 std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const HolderRead& aHolder, const Bag& aBag)

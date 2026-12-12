@@ -2,6 +2,7 @@
 #include <Values/Holder.h>
 #include <algorithm>
 #include <core/ActorTypes.h>
+#include <vector>
 
 namespace Coop
 {
@@ -60,6 +61,8 @@ struct HolderRead
     bool process{};
     // The number actually passed to Skyrim, zero for an inspection or a failed precondition.
     int32_t attempted{};
+    // Whole native lists. Never reconcile a binding by deleting or synthesizing its items.
+    std::vector<Quantity> bindings;
 };
 
 struct HolderEdit
