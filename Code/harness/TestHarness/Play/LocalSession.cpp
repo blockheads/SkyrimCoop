@@ -36,7 +36,7 @@ LocalSession::LocalSession(GamePorts aPorts, LocalInstall aInstall, uint64_t aPe
 {
 }
 
-LocalSession::LocalSession(GamePorts aPorts, const std::string& aOrder, Bag aBag)
+LocalSession::LocalSession(GamePorts aPorts, const std::string& aOrder, const Bag& aBag)
     : NetworkGame(aPorts,
                   LoadedWorld{Wire::ToBytes(Loaded{kProtocol, aOrder, aBag}),
                               [aOrder](auto aData) { return Match(aData, aOrder); }},

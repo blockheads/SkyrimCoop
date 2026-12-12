@@ -434,7 +434,7 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
         carried.sheet.personal.training = 5;
         carried.sheet.personal.firstPerson = true;
         carried.sheet.personal.voice = 3;
-        const std::string emptySkills(18 * 13, '\0');
+        const std::string emptySkills(size_t{18} * 13, '\0');
         const std::string emptyKnowledgeAndEffects(23, '\0');
         check(choice, "\x2a\xac\x02\x03Ria\x07\x19\x02\x1e\0\0\0\x14\x03Ria\x07\x03x\0y"
                       "\0\0\0\x48\x42\0\0\0\0\0\0\x80\x3f"s +

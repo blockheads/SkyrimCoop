@@ -8,7 +8,7 @@ class LocalSession final : public NetworkGame
 {
   public:
     LocalSession(GamePorts aPorts, LocalInstall aInstall, uint64_t aPeer);
-    LocalSession(GamePorts aPorts, const std::string& aOrder, Bag aBag);
+    LocalSession(GamePorts aPorts, const std::string& aOrder, const Bag& aBag);
     [[nodiscard]] const std::map<std::string, uint64_t>& SentBytes() const
     {
         return m_bytes;
