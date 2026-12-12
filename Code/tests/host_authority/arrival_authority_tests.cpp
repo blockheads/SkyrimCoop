@@ -1,8 +1,32 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/InventoryMessages.h>
+#include <Messages/PartyToolsMessages.h>
+#include <PartySize.h>
+#include <fake/FakeScenes.h>
 #include <fake/SaveGames.h>
 using namespace Coop;
 using namespace Coop::Tests;
+
+TEST_CASE("The last Steam lobby seat belongs to its arrival until it leaves or starts playing",
+          "[join][session][req:features/session:R6]")
+{
+    Session host(world, ana, ana);
+    REQUIRE(host.Admit(ana));
+    static_assert(kMaxPartyPlayers == 250);
+    for (uint32_t id = 1; id <= kMaxPartyPlayers - 2; ++id)
+        REQUIRE(host.Admit(PlayerId{id}));
+
+    REQUIRE(host.Reserve(ben));
+    CHECK_FALSE(host.Reserve(cy));
+    CHECK_FALSE(host.Admit(cy));
+    host.Leave(ben);
+    CHECK_FALSE(host.Reserve(ben));
+    REQUIRE(host.Reserve(cy));
+    host.Activate(cy);
+    CHECK_FALSE(host.Reserve(PlayerId{500}));
+    host.Leave(cy);
+    REQUIRE(host.Admit(PlayerId{500}));
+}
 
 TEST_CASE_METHOD(SaveGames, "An arrival cannot acknowledge another image or attach gameplay to its acknowledgement",
                  "[join][save-sync]")
@@ -101,4 +125,81 @@ TEST_CASE_METHOD(SaveGames, "A grant that overflows the arriving character advan
     CHECK(host.HostItems()->CountStack(ben, StackKey{token}) == INT32_MAX);
     CHECK_FALSE(host.Grant({token, 1}));
     CHECK(host.HostItems()->CountStack(ana, StackKey{token}) == 0);
+}
+
+TEST_CASE("A waiting player can chat but cannot acknowledge a save or play through a retired connection",
+          "[join][router][req:features/respawn:R4][req:features/session:R4]")
+{
+    Session host(world, ana, ana);
+    REQUIRE(host.Admit(ana));
+    REQUIRE(host.Reserve(ben, true));
+    const auto waiting = host.Bind(ben);
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<RequestTake>({cup, second}));
+    sender.Send(MessageFrom<RequestEntry>({{}, EntryPhase::Installed}));
+    sender.Send(MessageFrom<RequestChatLine>({"Still here"}));
+    for (auto& packet : sender.Outgoing())
+        waiting.Receive(std::move(packet.bytes));
+    const auto batch = host.Drain();
+    REQUIRE(batch.size() == 1);
+    CHECK(batch.front().sender == ben);
+    REQUIRE(batch.front().request);
+    CHECK(MessageAs<RequestChatLine>(*batch.front().request));
+
+    host.Leave(ben);
+    Session loaded(rewindWorld, ana, ana);
+    loaded.ContinueConnections(host);
+    REQUIRE(loaded.Admit(ana));
+    CHECK_FALSE(loaded.Reserve(ben));
+    REQUIRE(loaded.Admit(cy));
+
+    // Replaying the same current-world bytes from the old connection must not count twice.
+    Session returning(rewindWorld, cy, ana);
+    returning.Send(MessageFrom<RequestTake>({cup, second}));
+    const auto bytes = returning.Outgoing().front().bytes;
+    waiting.Receive(bytes);
+    loaded.Bind(cy).Receive(bytes);
+    const auto requests = loaded.Drain();
+    REQUIRE(requests.size() == 1);
+    CHECK(requests.front().sender == cy);
+    REQUIRE(requests.front().request);
+    CHECK(MessageAs<RequestTake>(*requests.front().request));
+}
+
+TEST_CASE("A joiner keeps each scene's remaining controls when the same scene disables movement twice",
+          "[cutscene][join][req:general/arriving-later:R1][req:party/the-partys:R10]")
+{
+    FakeInventory a, b;
+    FakeScenes home, visitor;
+    Game host{world, ana, ana, first, {.inventory = a, .scenes = &home}};
+    Game guest{world, ben, ana, second, {.inventory = b, .scenes = &visitor}};
+    REQUIRE(host.Join(ana, {first}));
+    const auto settle = [&] {
+        for (int frame = 0; frame < 2; ++frame)
+        {
+            host.Update();
+            for (auto& packet : host.Outgoing())
+                guest.Bind(ana).Receive(std::move(packet.bytes));
+            guest.Update();
+            host.BetweenFrames();
+            guest.BetweenFrames();
+        }
+    };
+    const auto input = host.ScreenInput();
+    const SceneSource quest{{world}, 99}, carriage{{world}, 100};
+    constexpr auto both = Control::move | Control::fight;
+    REQUIRE(input->Post(quest, {.op = ScreenOp::Controls, .flags = both}));
+    REQUIRE(input->Post(quest, {.op = ScreenOp::Controls, .flags = Control::move}));
+    REQUIRE(input->Post(carriage, {.op = ScreenOp::Controls, .flags = Control::move}));
+    settle();
+    REQUIRE(host.Join(ben, {second}));
+    settle();
+    CHECK(visitor.view.enabled == ~both);
+
+    REQUIRE(input->Post(quest, {.op = ScreenOp::Controls, .release = true, .flags = both}));
+    settle();
+    CHECK(visitor.view.enabled == ~Control::move);
+    REQUIRE(input->Post(carriage, {.op = ScreenOp::Controls, .release = true, .flags = Control::move}));
+    settle();
+    CHECK(visitor.view.enabled == UINT32_MAX);
 }

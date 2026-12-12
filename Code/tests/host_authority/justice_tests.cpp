@@ -176,3 +176,25 @@ TEST_CASE_METHOD(CrimeGames, "Only an exact host withdrawal can price a theft re
     CHECK(guest.items.CountStack(item) == 7);
     CHECK(bags.CountStack(ben, item) == 7);
 }
+
+TEST_CASE_METHOD(CrimeGames, "Identical bounty lines each play once and a late guest sees only the current debt",
+                 "[crime][req:party/the-partys:R6][req:general/arriving-later:R3]")
+{
+    const BountyLine line{holdFaction, 5};
+    home.law.Report(5);
+    Frame();
+    Join();
+    REQUIRE(guest.law.lines == std::vector{line});
+    CHECK(other.law.state == PartyCrime{{{holdFaction, 0, 5}}});
+    CHECK(other.law.lines.empty());
+
+    // Two alarms before the host reads the changed hold still produce two notices.
+    home.law.Report(5);
+    home.law.Report(5, true);
+    Frame();
+    CHECK(home.law.lines == std::vector<BountyLine>(3, line));
+    CHECK(guest.law.lines == home.law.lines);
+    CHECK(other.law.lines == std::vector<BountyLine>(2, line));
+    CHECK(guest.law.state == PartyCrime{{{holdFaction, 5, 10}}});
+    CHECK(other.law.state == guest.law.state);
+}

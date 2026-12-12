@@ -1,4 +1,9 @@
+#include <Messages/ConversationMessages.h>
 #include <Messages/PartyToolsMessages.h>
+#include <Messages/ToolMessages.h>
+#include <dialogue/rules/Menu.h>
+#include <fake/ConversationGames.h>
+#include <fake/FakeDeveloper.h>
 #include <fake/Party.h>
 #include <tools/rules/Difficulty.h>
 
@@ -74,4 +79,59 @@ TEST_CASE_METHOD(Party, "A forged difficulty request reaches only its sender as 
     CHECK(lines.front().system);
     CHECK_FALSE(lines.front().perished);
     CHECK(lines.front().text == kHostDifficultyOnly);
+}
+
+TEST_CASE("A guest command cannot borrow the host's character when its own copy is missing",
+          "[dev-commands][req:features/tools:R6]")
+{
+    FakeDeveloper native;
+    Game host{world, ana, ana, first, {.inventory = native.inventory, .copies = &native.copies, .developer = &native}};
+    REQUIRE(host.Join(ana, {first}));
+    REQUIRE(host.Join(ben, {second}));
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<DevCommandRequest>({"/spawn wolf", first}));
+    sender.Send(MessageFrom<DevCommandRequest>({"/spawn horse", first}));
+    sender.Send(MessageFrom<DevCommandRequest>({"/killall", {second.actor, LifeId{1}}}));
+    sender.Send(MessageFrom<DevCommandRequest>({"/spawn wolf", second}));
+    sender.Send(MessageFrom<DevCommandRequest>({"/spawn horse", second}));
+    sender.Send(MessageFrom<DevCommandRequest>({"/killall", second}));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    for (int frame = 0; frame < 4; ++frame)
+    {
+        host.Update();
+        host.BetweenFrames();
+    }
+    CHECK(native.lines.empty());
+    CHECK_FALSE(native.horses);
+    CHECK(native.kills == 1);
+}
+
+TEST_CASE_METHOD(ConversationGames, "A witness cannot take over the speaker with the participant's exact votes",
+                 "[dialogue][req:features/dialogue:R1][req:features/dialogue:R5]")
+{
+    JoinThird();
+    guest.Ask();
+    Frame();
+    const auto current = guest.Current();
+    REQUIRE(current.participants == std::vector{ben});
+    REQUIRE_FALSE(current.rows.empty());
+
+    Session sender(world, cy, ana);
+    for (const auto action : {DialogueAction::Force, DialogueAction::Pick, DialogueAction::Skip, DialogueAction::Leave})
+        sender.Send(MessageFrom<RequestDialogueVote>(MakeVote(current, second, action)));
+    for (auto& packet : sender.Outgoing())
+        host.Bind(cy).Receive(std::move(packet.bytes));
+    Frame();
+    CHECK(home.Current() == current);
+    CHECK(home.menu.starts.size() == 1);
+    CHECK(home.menu.ends == 0);
+    CHECK(home.menu.skips == 0);
+    CHECK(home.menu.picks.empty());
+    CHECK_FALSE(witness.menu.screen.open);
+
+    guest.Press(DialogueAction::Pick);
+    Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(home.menu.picks.front().player == ben);
 }

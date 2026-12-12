@@ -1,3 +1,4 @@
+#include <Messages/InventoryMessages.h>
 #include <fake/Party.h>
 using namespace Coop;
 using namespace Coop::Tests;
@@ -74,4 +75,27 @@ TEST_CASE("Handing in a mix preserves the exact unspent stacks", "[inventory][pa
     CHECK(p.authority.CountStack(ben, plainMug) == 0);
     CHECK(p.authority.CountStack(ben, named) == 3);
     CHECK(p.away.bag.at(named) == 3);
+}
+
+TEST_CASE("A forged purse report cannot spend another player's gold or suppress the sender's next receipt",
+          "[purse][req:party/each-players-own:R4][req:general/once:R1]")
+{
+    Party p({{goldStack, 20}}, {{goldStack, 30}});
+    Session sender(world, ben, ana);
+    sender.Send(MessageFrom<RequestAmount>({first, 900, {goldStack, -10}}));
+    const auto input = p.host.Bind(ben);
+    input.Receive(sender.Outgoing().front().bytes);
+
+    p.away.bag[goldStack] -= 7;
+    p.guest.Items().Applied({goldStack, -7});
+    const auto spend = p.guest.Outgoing();
+    REQUIRE(spend.size() == 1);
+    input.Receive(spend.front().bytes);
+    input.Receive(spend.front().bytes);
+    p.host.Update();
+    CHECK(p.authority.CountStack(ana, goldStack) == 20);
+    CHECK(p.authority.CountStack(ben, goldStack) == 23);
+    p.Settle();
+    CHECK(p.home.bag.at(goldStack) == 20);
+    CHECK(p.away.bag.at(goldStack) == 23);
 }

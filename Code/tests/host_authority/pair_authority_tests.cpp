@@ -166,3 +166,40 @@ TEST_CASE_METHOD(PairGames, "The host protects at the grant and reconciles a con
     CHECK_FALSE(pairs.Gone(second));
     CHECK(home.native.awards.empty());
 }
+
+TEST_CASE_METHOD(PairGames, "A new observer sees the playing pair and its release when the victim disappears",
+                 "[kill-move][holds][req:features/kill-moves:R1][req:general/arriving-later:R1]")
+{
+    const auto attack = Swing();
+    const auto started = Begin(guest, attack);
+    REQUIRE(home.Input()->Protected(guard));
+
+    constexpr PlayerId late{4};
+    REQUIRE(host.Join(late, {{SubjectId{44}, LifeId{1}}}));
+    host.Actors().RetireNpc(guard);
+    host.UpdateAt(now);
+
+    Session viewer(world, late, ana);
+    for (auto& packet : host.Outgoing())
+        if (packet.destination == late)
+            viewer.Bind(ana).Receive(std::move(packet.bytes));
+    std::vector<Pair> changes;
+    for (const auto& event : viewer.Drain())
+        if (event.notice)
+            if (const auto* pair = MessageAs<NotifyPair>(*event.notice))
+                changes.push_back(*pair);
+
+    REQUIRE(changes.size() == 2);
+    CHECK(changes.front().id == started.pair);
+    CHECK(changes.front().starter == ben);
+    CHECK(changes.front().attack == attack);
+    CHECK(changes.front().phase == PairPhase::Playing);
+    CHECK(changes.front().layout.partner == guest.native.At(guard).place);
+    CHECK(changes.back().id == started.pair);
+    CHECK(changes.back().phase == PairPhase::Retired);
+
+    host.BetweenFrames();
+    host.UpdateAt(now + 33);
+    host.BetweenFrames();
+    CHECK_FALSE(home.Input()->Protected(guard));
+}

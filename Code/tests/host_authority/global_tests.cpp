@@ -1,6 +1,8 @@
+#include <Messages/ScriptMessages.h>
 #include <Messages/WorldMessages.h>
 #include <cmath>
 #include <fake/ActorGames.h>
+#include <fake/ConversationGames.h>
 #include <fake/FakeWorld.h>
 #include <limits>
 
@@ -94,4 +96,34 @@ TEST_CASE("The first write after an empty table also reaches a guest", "[HostAut
                 sent = batch->Values;
     CHECK(sent == std::vector<GlobalValue>{{GameId{0xfe, 0x22c123}, 4.f}});
     CHECK(engine.scans == 0);
+}
+
+TEST_CASE("The host judges a guest's craft at the placed workbench for that character alone",
+          "[world][story][req:party/who-the-player-is:R1][req:features/world:E5]")
+{
+    ConversationGames games(true);
+    games.JoinThird();
+    constexpr uint32_t craft = 0x54465243; // CRFT
+    const StorySchema schema{
+        craft, StorySource::Ordinary, {StoryField::Handle, StoryField::Location, StoryField::Form}};
+    games.home.quests.schemas[craft] = schema;
+    const StoryDeed made{second,
+                         craft,
+                         {{StoryKind::Reference, 0x1a2b3}, {StoryKind::Form, 0x18a56}, {StoryKind::Form, 0x1397e}}};
+    Session impostor(world, cy, ana);
+    impostor.Send(MessageFrom<StoryEventRequest>(made));
+    games.host.Bind(cy).Receive(impostor.Outgoing().front().bytes);
+    games.Frame();
+    CHECK(games.home.quests.raised.empty());
+
+    games.guest.quests.handles[71] = {0x1a2b3, false};
+    games.guest.game.JournalInput()->deeds.Post({second, {schema, {71, 0x18a56, 0x1397e}}});
+    games.Frame();
+
+    const auto& raised = games.home.quests.raised;
+    REQUIRE(raised.size() == 1);
+    CHECK(raised.front().first == made);
+    CHECK(raised.front().second == games.home.copies.actors.at(second.actor).key);
+    CHECK(games.guest.quests.raised.empty());
+    CHECK(games.witness.quests.raised.empty());
 }
