@@ -25,6 +25,7 @@ struct ActorCallbacks
     void (*queueDelete)(const void*, uint32_t){};
     void (*finishDelete)(const void*, uint32_t){};
     bool (*passThrough)(uint32_t, uint32_t){};
+    void (*factions)(const Actor*){};
 };
 void SetActorCallbacks(ActorCallbacks aCallbacks);
 } // namespace Hooks

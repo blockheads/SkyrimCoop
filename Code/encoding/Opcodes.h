@@ -137,7 +137,8 @@
     X(RequestHealUse) \
     X(RequestSkillPractice) \
     X(RequestAttributes) \
-    X(RequestAliasEdit)
+    X(RequestAliasEdit) \
+    X(RequestActorFactions)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -295,7 +296,8 @@
     X(NotifyHealUse) \
     X(NotifyAttributes) \
     X(NotifyAliasEdit) \
-    X(NotifyDress)
+    X(NotifyDress) \
+    X(NotifyActorFactions)
 
 #define COOP_OPCODE(aName) k##aName,
 

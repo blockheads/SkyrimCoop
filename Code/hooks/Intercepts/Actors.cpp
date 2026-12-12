@@ -122,6 +122,51 @@ struct FinishReanimate : Detour<38820>
     }
 };
 
+void FactionsChanged(const Actor* apActor)
+{
+    if (s_callbacks.factions)
+        s_callbacks.factions(apActor);
+}
+
+struct SetFactionRank : Detour<37677>
+{
+    static void Hook(Actor* apActor, const TESFaction* apFaction, int8_t aRank)
+    {
+        Real(apActor, apFaction, aRank);
+        FactionsChanged(apActor);
+    }
+};
+
+struct AddToFaction : Detour<37686>
+{
+    static uint64_t Hook(Actor* apActor, TESFaction* apFaction, int8_t aRank)
+    {
+        const auto result = Real(apActor, apFaction, aRank);
+        FactionsChanged(apActor);
+        return result;
+    }
+};
+
+// RemoveFromFaction and SetCrimeFaction.
+template <uint32_t Id> struct ChangeFaction : Detour<Id>
+{
+    static uint64_t Hook(Actor* apActor, TESFaction* apFaction)
+    {
+        const auto result = Detour<Id>::Real(apActor, apFaction);
+        FactionsChanged(apActor);
+        return result;
+    }
+};
+
+struct ClearFactions : Detour<54735>
+{
+    static void Hook(BSScript::IVirtualMachine* apVm, uint32_t aStack, Actor* apActor)
+    {
+        Real(apVm, aStack, apActor);
+        FactionsChanged(apActor);
+    }
+};
+
 struct LoadModel : Detour<19727>
 {
     static NiAVObject* Hook(TESObjectREFR* apReference, bool aBackground)
@@ -200,6 +245,11 @@ Initializer s_actors([] {
     Install<ValueChanged>();
     Install<Resurrect>();
     Install<FinishReanimate>();
+    Install<SetFactionRank>();
+    Install<AddToFaction>();
+    Install<ChangeFaction<37688>>();
+    Install<ChangeFaction<37381>>();
+    Install<ClearFactions>();
     LockOrder::IgnoreFrames(EntryOf<Regenerate>());
     LockOrder::IgnoreFrames(EntryOf<ValueChanged>());
     // Skyrim runs these jobs for every actor. Their Real calls are engine work.

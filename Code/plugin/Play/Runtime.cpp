@@ -507,7 +507,11 @@ void ConnectHooks()
          .loaded = [](uint32_t aHandle) { s_actors.FinishedLoading(aHandle); },
          .queueDelete = [](const void* apJob, uint32_t aHandle) { s_actors.QueueDelete(apJob, aHandle); },
          .finishDelete = [](const void* apJob, uint32_t aHandle) { s_actors.FinishDelete(apJob, aHandle); },
-         .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_actors.PassThrough(aFirst, aSecond); }});
+         .passThrough = [](uint32_t aFirst, uint32_t aSecond) { return s_actors.PassThrough(aFirst, aSecond); },
+         .factions = [](const Actor* apActor) {
+             if (CanAct())
+                 s_actors.FactionChanged(apActor);
+         }});
     Hooks::SetGraphCallbacks(
         {.update = [](BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData,
                       void* apScratch) { return s_animation.Update(apGraph, apData, apScratch); },
