@@ -200,7 +200,6 @@ ENGINE_SIGNATURE(39373, void*(AIProcess*)); // AIProcess::GetLipData
 ENGINE_SIGNATURE(39377, void(AIProcess*, void* apLipData, Actor* apActor)); // AIProcess::UpdateLipSyncGraph
 ENGINE_SIGNATURE(39451, uint32_t(AIProcess*)); // ActorProcess::GetFadeState
 ENGINE_SIGNATURE(39465, void(AIProcess*, TESObjectREFR* apTarget)); // ActorProcess::SetDialogueHeadtrackSlot
-ENGINE_SIGNATURE(39353, bool(AIProcess*)); // ActorProcess::IsGreetingPlayer
 ENGINE_SIGNATURE(39479, bool(AIProcess*)); // ActorProcess::CanPickAmbientHeadtrack
 ENGINE_SIGNATURE(39484, uint32_t*(const AIProcess*, uint32_t*)); // AIProcess::GetHeadtrackTarget
 ENGINE_SIGNATURE(39509, float(void*)); // ActorProcess::GetLightLevel

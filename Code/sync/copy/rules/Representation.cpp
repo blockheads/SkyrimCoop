@@ -130,22 +130,10 @@ bool CanRetire(PlayerId aHost, PlayerId aSender, const ActorRole* apRole, ActorL
 
 bool ValidLook(ActorLife aBody, const Gaze& aLook)
 {
-    return std::isfinite(aLook.pitch) && std::isfinite(aLook.yaw) && aLook.slot < 6 && aLook.marker < 0xff000000 &&
+    return aLook.slot < 6 && aLook.marker < 0xff000000 &&
            !(aLook.aiming && (aLook.marker || aLook.target)) &&
            (!aLook.target || (!aLook.marker && *aLook.target != aBody && aLook.target->actor != SubjectId{} &&
                               aLook.target->life != LifeId{}));
-}
-
-Gaze ThirdPersonGaze(const Tracking& aTracking, const ActorCondition& aState)
-{
-    if (aState.dead)
-        return {};
-    for (size_t i = aTracking.slots.size(); i-- > 0;)
-        if (aTracking.slots[i])
-            return {.target = aTracking.slots[i], .slot = static_cast<uint8_t>(i)};
-    if (aTracking.firstPerson)
-        return {.yaw = aTracking.aimYaw, .pitch = aTracking.aimPitch, .aiming = true};
-    return aState.gaze;
 }
 
 BuildWork AfterBuild(BuildStep aAttempted, BuildStep aNext, const std::optional<ActorKey>& aBefore,

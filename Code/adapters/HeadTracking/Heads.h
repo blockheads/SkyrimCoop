@@ -12,7 +12,6 @@ class Heads final : public TrackingPort
     }
     std::optional<HeadObservation> Observe(const ActorSource& aSource, ActorLife aProjected) const override;
     Gaze Pick(const ActorSource& aSource, bool aPlayer, ActorLife aHeld) override;
-    void Drop(const ActorSource& aSource, ActorLife aPrevious) override;
     void Publish(const TrackingCallbacks& aInput, WorldId aWorld, const Looks& aLooks) override;
     void Clear(const TrackingCallbacks& aInput) override;
     void DetachJobs();
@@ -20,7 +19,8 @@ class Heads final : public TrackingPort
     void Process(Actor* apActor, float aDelta, NiAVObject* apObject, Engine::SignatureOf<38009>* apReal) const;
     void Ambient(Actor* apActor, TESObjectREFR*& apTarget, Engine::SignatureOf<38012>* apReal) const;
     void Selected(uint32_t aHandle) const;
-    bool Ask(Actor* apActor) const;
+    CrimeEngine::DetectionState* Detection(Actor* apActor, uint32_t aHandle, Actor* apLocal,
+                                            Engine::SignatureOf<37758>* apReal) const;
     bool Path(Actor* apActor, NiPoint3* apPoint) const;
     bool Controller(AIProcess* apProcess) const;
 
@@ -29,7 +29,7 @@ class Heads final : public TrackingPort
     {
         std::shared_ptr<const Fighting::View> actors;
         Looks looks;
-        std::vector<ActorLife> players;
+        std::map<uint32_t, ActorLife> players;
         std::map<SubjectId, std::shared_ptr<std::atomic<uint32_t>>> selected;
     };
     using Snapshot = WorkerView<View>::Snapshot;

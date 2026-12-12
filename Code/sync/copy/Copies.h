@@ -17,7 +17,7 @@ class Copies
 {
   public:
     Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort);
-    void Report(ActorReport aReport, const Tracking& aTracking = {});
+    void Report(const ActorReport& aReport);
     void RetireNpc(ActorLife aBody);
 
     // Callback threads use one pinned view and post the registration they observed.

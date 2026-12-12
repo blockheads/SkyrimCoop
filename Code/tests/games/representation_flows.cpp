@@ -8,16 +8,13 @@ using namespace Coop::Tests;
 TEST_CASE("A guest's player gets a copy on the host's game", "[copies][req:general/same-on-every-game:R4]")
 {
     ActorGames p;
-    Tracking aim;
-    aim.firstPerson = true;
-    aim.aimYaw = 1.12f;
-    aim.aimPitch = -0.26f;
-    p.guest.Actors().Report(Dressed(second), aim);
+    auto player = Dressed(second);
+    player.state.gaze.aiming = true;
+    p.guest.Actors().Report(player);
     p.Settle();
     REQUIRE(p.away.actors.empty());
     const auto& shown = p.home.actors.at(second.actor);
-    CHECK(shown.state.gaze.yaw == aim.aimYaw);
-    CHECK(shown.state.gaze.pitch == aim.aimPitch);
+    CHECK(p.host.Actors().Status()->actors.at(second.actor).record.actor.state.gaze.aiming);
     CHECK(p.host.Actors().Allow(shown.key, false, Activity::Render));
     for (const auto action : {Activity::Ai, Activity::Damage, Activity::Script, Activity::Award})
     {
@@ -237,7 +234,7 @@ TEST_CASE("New aim and health samples keep an installed actor visible", "[copies
     for (int i = 0; i < 12; ++i)
     {
         actor.state.health.current += 1.0f;
-        actor.state.gaze.yaw += 0.01f;
+        actor.state.gaze.aiming = !actor.state.gaze.aiming;
         p.host.Actors().Report(actor);
         p.Step();
         CHECK(p.guest.Actors().Allow(key, false, Activity::Render));

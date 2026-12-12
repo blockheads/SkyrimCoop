@@ -15,6 +15,8 @@ struct Turn
     bool copy{};
     bool aiming{};
     std::atomic<uint32_t>* selected{};
+    const Fighting::View* actors{};
+    const std::map<uint32_t, ActorLife>* players{};
 };
 thread_local Turn s_turn;
 
@@ -67,7 +69,11 @@ void Heads::Process(Actor* apActor, float aDelta, NiAVObject* apObject, Engine::
             Install(*view, apActor, look);
         }
         else if (const auto it = view->selected.find(row->life.actor); it != view->selected.end())
+        {
             s_turn.selected = it->second.get();
+            s_turn.actors = view->actors.get();
+            s_turn.players = &view->players;
+        }
     }
     apReal(apActor, aDelta, apObject);
 }
@@ -79,9 +85,22 @@ void Heads::Selected(uint32_t aHandle) const
         s_turn.selected->store(aHandle, std::memory_order_relaxed);
 }
 
-bool Heads::Ask(Actor* apActor) const
+CrimeEngine::DetectionState* Heads::Detection(Actor* apActor, uint32_t aHandle, Actor* apLocal,
+                                              Engine::SignatureOf<37758>* apReal) const
 {
-    return TrackingCallbacks::AskDetection(s_turn.actor == apActor && s_turn.copy && m_canAct());
+    if (s_turn.actor != apActor || !m_canAct())
+        return apLocal ? apReal(apActor, apLocal, 3) : nullptr;
+    if (!TrackingCallbacks::AskDetection(s_turn.copy))
+        return nullptr;
+    if (apLocal)
+        return apReal(apActor, apLocal, 3);
+    if (!s_turn.players)
+        return nullptr;
+    const auto player = s_turn.players->find(aHandle);
+    if (player == s_turn.players->end())
+        return nullptr;
+    const auto held = s_turn.actors->Resolve(player->second);
+    return held.Get() ? apReal(apActor, held.Get(), 3) : nullptr;
 }
 
 bool Heads::Path(Actor* apActor, NiPoint3* apPoint) const

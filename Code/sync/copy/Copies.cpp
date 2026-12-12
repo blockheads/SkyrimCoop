@@ -14,9 +14,8 @@ Copies::Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* ap
 {
 }
 
-void Copies::Report(ActorReport aReport, const Tracking& aTracking)
+void Copies::Report(const ActorReport& aReport)
 {
-    aReport.state.gaze = ThirdPersonGaze(aTracking, aReport.state);
     m_session.Send(MessageFrom<RequestActorReport>(aReport));
 }
 
@@ -126,7 +125,7 @@ void Copies::Discover(const Looks& aLooks)
     for (const auto& body : census.retired)
         RetireNpc(body);
     for (auto& report : census.changed)
-        Report(std::move(report));
+        Report(report);
     m_residents = std::move(census.present);
     m_sources.resize(1);
     m_teammates.clear();

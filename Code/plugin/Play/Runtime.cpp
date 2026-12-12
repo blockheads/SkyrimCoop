@@ -203,7 +203,7 @@ void ConnectTracking()
             s_heads.Ambient(apActor, apTarget, apReal);
         },
         .selected = [](uint32_t aHandle) { s_heads.Selected(aHandle); },
-        .ask = [](Actor* apActor) { return s_heads.Ask(apActor); },
+        .detection = [](auto... args) { return s_heads.Detection(args...); },
         .path = [](Actor* apActor, NiPoint3* apPoint) { return s_heads.Path(apActor, apPoint); },
         .controller = [](AIProcess* apProcess) { return s_heads.Controller(apProcess); },
     });

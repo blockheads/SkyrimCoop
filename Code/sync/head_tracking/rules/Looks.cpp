@@ -21,11 +21,6 @@ bool AskLookDetection(bool aCopy)
     return !aCopy;
 }
 
-bool LoseDefault(bool aPlayer, bool aDetected, bool aTalking, bool aGreeting, bool aPackage)
-{
-    return aPlayer && !aDetected && !aTalking && !aGreeting && !aPackage;
-}
-
 bool ProjectGlance(const HeadObservation& aSeen)
 {
     if (aSeen.dead || !aSeen.canPick || !(aSeen.firstPerson || aSeen.distant))
@@ -58,7 +53,7 @@ Gaze SelectLook(const HeadObservation& aSeen, const Gaze& aProjected)
             return {.aiming = true};
         return {};
     }
-    return aSeen.hidden ? Gaze{} : aSeen.slots[0].value_or(Gaze{});
+    return aSeen.slots[0].value_or(Gaze{});
 }
 
 bool ShowLook(const ActorRecord& aSource, const CopyView& aView)

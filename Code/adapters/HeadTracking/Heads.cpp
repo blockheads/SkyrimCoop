@@ -1,7 +1,5 @@
 #include <AI/AIProcess.h>
 #include <Camera/PlayerCamera.h>
-#include <Crime.h>
-#include <Forms/TESPackage.h>
 #include <Forms/TESRace.h>
 #include <Havok/bhkCharacterController.h>
 #include <ScopedSet.h>
@@ -59,19 +57,6 @@ bool Distant(Actor* apActor)
     return body && (body->lodDistance < 0 || body->lodDistance > (big ? *large.Get() : *normal.Get()));
 }
 
-bool Hidden(Actor* apActor, Actor* apPlayer)
-{
-    ENGINE_FUNCTION(fresh, 37758);
-    ENGINE_FUNCTION(greeting, 39353);
-    ENGINE_FUNCTION(package, 39155);
-    const auto* state = fresh(apActor, apPlayer, 3);
-    if (!state)
-        return false;
-    auto* process = apActor->currentProcess;
-    const auto* running = package(process);
-    return TrackingCallbacks::DropDefault(true, state->Level > 0, process->IsTalkingToPlayer(), greeting(process),
-                                          running && running->packType == 2);
-}
 } // namespace
 
 Heads::Snapshot Heads::Active() const
@@ -102,7 +87,7 @@ void Heads::Publish(const TrackingCallbacks& aInput, WorldId aWorld, const Looks
     for (const auto& [id, row] : actors->actors)
     {
         if (row.Player() && !row.dead)
-            view->players.push_back(row.life);
+            view->players.emplace(row.handle, row.life);
         if (row.side != CombatSide::Npc)
             continue;
         // A worker can still be inside a previous frame's 38009. Reuse its answer only for this binding.
@@ -148,30 +133,28 @@ std::optional<HeadObservation> Heads::Observe(const ActorSource& aSource, ActorL
         const auto* camera = PlayerCamera::Get();
         seen.firstPerson = camera && camera->state && camera->state->id == TESCameraState::kFirstPerson;
     }
-    else
-        seen.distant = Distant(actor);
 
-    for (uint32_t i = 0; i < HighProcessData::kHeadTrackTypes; ++i)
+    // Resolve only the winning handle. A scene can pick slot zero under the script slot.
+    for (uint32_t i = HighProcessData::kHeadTrackTypes; i-- > 0;)
     {
         if (!high->headTracked[i])
             continue;
-        const Target target(high->headTrackTarget[i]);
-        // Even an unresolved higher slot masks the lower ones.
-        auto& look = seen.slots[i];
-        look = Identify(*view->actors, actor, target.ref);
-        if (!player && i == HighProcessData::kDefault && look->target)
+        if (i == HighProcessData::kScript && high->headTracked[0])
         {
-            auto* other = static_cast<Actor*>(target.ref);
-            const auto* row = view->actors->Find(other);
-            seen.hidden = row && row->Player() && Hidden(actor, other);
+            const auto it = view->selected.find(aSource.body.actor);
+            seen.choseDefault = it != view->selected.end() &&
+                                it->second->load(std::memory_order_relaxed) == high->headTrackTarget[0];
         }
+        if (seen.choseDefault)
+            seen.slots[i] = Gaze{};
+        const auto slot = seen.choseDefault ? 0u : i;
+        const Target target(high->headTrackTarget[slot]);
+        seen.slots[slot] = Identify(*view->actors, actor, target.ref);
+        if (i != HighProcessData::kDefault)
+            return seen;
+        break;
     }
-    if (seen.slots[0] && seen.slots[2])
-    {
-        const auto it = view->selected.find(aSource.body.actor);
-        seen.choseDefault = it != view->selected.end() &&
-                            it->second->load(std::memory_order_relaxed) == high->headTrackTarget[0];
-    }
+    seen.distant = !player && Distant(actor);
     if (seen.distant || seen.firstPerson)
     {
         ENGINE_FUNCTION(available, 39479);
@@ -179,27 +162,12 @@ std::optional<HeadObservation> Heads::Observe(const ActorSource& aSource, ActorL
         if (aProjected != ActorLife{})
         {
             const auto held = view->actors->Resolve(aProjected);
+            ENGINE_FUNCTION(level, 37764);
             seen.lostTarget = !held.Get() || held.Get()->IsDead() || held.Get()->IsDisabled() ||
-                              (!player && Hidden(actor, held.Get()));
+                              (!player && level(actor, held.Get(), 3) <= 0);
         }
     }
     return seen;
-}
-
-void Heads::Drop(const ActorSource& aSource, ActorLife aPrevious)
-{
-    const auto view = Active();
-    if (!view)
-        return;
-    const auto source = view->actors->Resolve(aSource.body);
-    const auto target = view->actors->Resolve(aPrevious);
-    auto* actor = source.Get();
-    auto* high = actor && actor->currentProcess ? actor->currentProcess->highProcess : nullptr;
-    if (high && high->headTracked[0] && target.Get() && high->headTrackTarget[0] == target.Get()->GetHandle().handle.iBits)
-    {
-        high->SetHeadTrackTarget(HighProcessData::kDefault, nullptr);
-        actor->headTrackingUpdateDelay = 0.f;
-    }
 }
 
 ActorLife Heads::Nearest(const View& aView, Actor* apActor, ActorLife aHeld)
@@ -208,7 +176,7 @@ ActorLife Heads::Nearest(const View& aView, Actor* apActor, ActorLife aHeld)
     ENGINE_FUNCTION(level, 37764);
     std::vector<GlanceCandidate> candidates;
     candidates.reserve(aView.players.size());
-    for (const auto body : aView.players)
+    for (const auto& [handle, body] : aView.players)
     {
         const auto ref = aView.actors->Resolve(body);
         auto* player = ref.Get();

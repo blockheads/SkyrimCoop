@@ -14,7 +14,6 @@ struct HeadObservation
 {
     std::array<std::optional<Gaze>, 6> slots;
     bool dead{};
-    bool hidden{};
     bool choseDefault{};
     bool firstPerson{};
     bool distant{};

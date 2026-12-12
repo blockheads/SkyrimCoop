@@ -30,10 +30,10 @@ TEST_CASE_METHOD(FightGames, "An idle NPC looks at the nearest detected player o
     CHECK(guest.tracking.shown.at(kNpc.actor).gaze.target == second);
     read.distant = false;
     read.slots[0] = Gaze{second};
-    read.hidden = true;
+    home.tracking.Process(kNpc, false);
     Frames();
     CHECK_FALSE(guest.tracking.shown.contains(kNpc.actor));
-    CHECK(home.tracking.cleared > 0);
+    CHECK_FALSE(read.slots[0]);
 }
 
 TEST_CASE_METHOD(FightGames, "A speaker's copy follows its conversation, scene turns and a placed marker",

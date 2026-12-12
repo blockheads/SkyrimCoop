@@ -47,19 +47,6 @@ TEST_CASE("Unfinished native writes are checked without reissuing the command", 
     CHECK(AfterBuild(BuildStep::Hands, BuildStep::Ready, key, key) == BuildWork::Sleep);
 }
 
-TEST_CASE("A higher head tracking slot wins over aim and a dead actor looks nowhere", "[headtrack]")
-{
-    Tracking aim;
-    aim.firstPerson = true;
-    aim.aimYaw = 0.75f;
-    aim.slots.front() = ActorLife{SubjectId{5}, LifeId{1}};
-    aim.slots.back() = ActorLife{SubjectId{6}, LifeId{2}};
-    ActorCondition state;
-    CHECK(ThirdPersonGaze(aim, state).target == aim.slots.back());
-    state.dead = true;
-    CHECK(ThirdPersonGaze(aim, state) == Gaze{});
-}
-
 TEST_CASE("Only well formed face data reaches a player's copies", "[copies][copy-looks]")
 {
     const PlayerId host{1};

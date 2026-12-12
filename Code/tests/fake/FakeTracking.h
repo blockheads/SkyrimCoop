@@ -9,7 +9,7 @@ struct FakeTracking final : TrackingPort
     std::vector<GlanceCandidate> candidates;
     Gaze ambient;
     Looks shown;
-    unsigned picks{}, cleared{};
+    unsigned picks{};
     std::optional<HeadObservation> Observe(const ActorSource& aSource, ActorLife) const override
     {
         const auto it = sources.find(aSource.body.actor);
@@ -25,9 +25,11 @@ struct FakeTracking final : TrackingPort
         const auto target = TrackingCallbacks::Glance(candidates, aHeld);
         return target == ActorLife{} ? Gaze{} : Gaze{target};
     }
-    void Drop(const ActorSource&, ActorLife) override
+    // 38009 clears the default itself when a player in that slot goes unseen.
+    void Process(ActorLife aOwner, bool aDetected)
     {
-        ++cleared;
+        if (TrackingCallbacks::AskDetection(false) && !aDetected)
+            sources.at(aOwner.actor).slots[0].reset();
     }
     void Publish(const TrackingCallbacks&, WorldId, const Looks& aLooks) override
     {

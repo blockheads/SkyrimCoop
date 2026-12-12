@@ -22,17 +22,18 @@ TEST_CASE("The nearest eligible player wins a glance and the current choice brea
     CHECK(ChooseGlance(near, kBen) == ActorLife{});
 }
 
-TEST_CASE("A hidden default loses to dialogue and a scene turn follows the writer", "[headtrack][DetectionRules]")
+TEST_CASE("A higher slot wins over first-person aim and a scene turn follows the writer", "[headtrack][DetectionRules]")
 {
     HeadObservation read;
     read.slots[0] = Gaze{kAna};
-    read.hidden = true;
-    CHECK(SelectLook(read, {}) == Gaze{});
+    read.firstPerson = true;
+    read.canPick = true;
+    CHECK(SelectLook(read, {}).aiming);
     read.slots[4] = Gaze{kBen};
     CHECK(SelectLook(read, {}).target == kBen);
     read.slots[4].reset();
     read.slots[2] = Gaze{kBen};
-    read.hidden = false;
+    read.firstPerson = false;
     CHECK(SelectLook(read, {}).target == kBen);
     read.choseDefault = true;
     CHECK(SelectLook(read, {}).target == kAna);
@@ -50,16 +51,10 @@ TEST_CASE("A placed marker and an actor are different target kinds", "[headtrack
     CHECK_FALSE(ValidLook(kAna, Gaze{.target = kBen, .slot = 6}));
 }
 
-TEST_CASE("Only the owner checks detection and only an idle default can be dropped", "[detection-rules][headtrack]")
+TEST_CASE("Only the owner checks detection and gaze changes never rebuild a body", "[detection-rules][headtrack]")
 {
     CHECK(AskLookDetection(false));
     CHECK_FALSE(AskLookDetection(true));
-    CHECK(LoseDefault(true, false, false, false, false));
-    CHECK_FALSE(LoseDefault(false, false, false, false, false));
-    CHECK_FALSE(LoseDefault(true, true, false, false, false));
-    CHECK_FALSE(LoseDefault(true, false, true, false, false));
-    CHECK_FALSE(LoseDefault(true, false, false, true, false));
-    CHECK_FALSE(LoseDefault(true, false, false, false, true));
     ActorCondition next;
     next.gaze.target = kBen;
     CHECK(SameCondition({}, next));

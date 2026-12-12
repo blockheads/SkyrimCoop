@@ -1,10 +1,12 @@
 #include <DirectCall.h>
 #include <HookSwitch.h>
 #include <Hooks/Initializer.h>
+#include <Hooks/JitAssembly.h>
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/HeadTracking.h>
 #include <RuntimeVersion.h>
+#include <cstring>
 #include <spdlog/spdlog.h>
 
 namespace Hooks
@@ -12,7 +14,7 @@ namespace Hooks
 namespace
 {
 TrackingCallbacks s_calls{};
-Engine::SignatureOf<37758>* s_detection{};
+ENGINE_FUNCTION(fresh, 37758);
 Engine::SignatureOf<12331>* s_select{};
 Engine::SignatureOf<38012>* s_ambient{};
 Engine::SignatureOf<37851>* s_path{};
@@ -29,11 +31,53 @@ struct ProcessTracking : Hooks::Detour<38009>
     }
 };
 
-CrimeEngine::DetectionState* Detection(Actor* apActor, Actor* apTarget, uint32_t aPriority)
+CrimeEngine::DetectionState* Detection(Actor* apActor, uint32_t aSelected, uint32_t aLocal, Actor* apPlayer)
 {
-    if (s_calls.ask && !s_calls.ask(apActor))
-        return nullptr;
-    return s_detection(apActor, apTarget, aPriority);
+    Actor* local = aSelected == aLocal ? apPlayer : nullptr;
+    if (s_calls.detection)
+        return s_calls.detection(apActor, aSelected, local, fresh.Get());
+    return local ? fresh(apActor, local, 3) : nullptr;
+}
+
+// 38009 compares the selected handle before it ever calls 37758. Rejoin at the original test
+// of the returned state. The call site already has shadow space and aligned RSP.
+struct SelectedPlayer final : CodeGenerator
+{
+    SelectedPlayer(uint8_t* apResume, uint32_t* apHandle, Actor** apPlayer)
+    {
+        mov(rcx, rsi);
+        mov(edx, ebx);
+        mov(r8, reinterpret_cast<uintptr_t>(apHandle));
+        mov(r8d, ptr[r8]);
+        mov(r9, reinterpret_cast<uintptr_t>(apPlayer));
+        mov(r9, ptr[r9]);
+        mov(rax, reinterpret_cast<uintptr_t>(&Detection));
+        call(rax);
+        jmp_S(apResume);
+    }
+};
+
+void RedirectDetection(uint8_t* apProcess)
+{
+    POINTER_SKYRIMSE(uint32_t, handle, 403520);
+    POINTER_SKYRIMSE(Actor*, player, 403521);
+    auto* call = DirectCall::Match(apProcess, SkyrimRuntime::HeadDetection, reinterpret_cast<uintptr_t>(fresh.Get()));
+    auto* gate = apProcess ? apProcess + SkyrimRuntime::HeadPlayer : nullptr;
+    const auto reads = [](uint8_t* apEnd, const void* apGlobal) {
+        int32_t relative{};
+        std::memcpy(&relative, apEnd - 4, sizeof(relative));
+        return reinterpret_cast<intptr_t>(apEnd) + relative == reinterpret_cast<intptr_t>(apGlobal);
+    };
+    if (!gate || call != gate + 24 || std::memcmp(gate, "\x3b\x1d", 2) || !reads(gate + 6, handle.Get()) ||
+        std::memcmp(gate + 6, "\x75\x66\x41\xb8\x03\x00\x00\x00\x48\x8b\x15", 11) ||
+        !reads(gate + 21, player.Get()) || std::memcmp(call - 3, "\x48\x8b\xce", 3) ||
+        std::memcmp(call + 5, "\x48\x85\xc0", 3))
+    {
+        spdlog::warn("Player detection in 38009 changed. Keeping Skyrim's check.");
+        return;
+    }
+    const SelectedPlayer code(call + 5, handle.Get(), player.Get());
+    Jump(gate, code.getCode());
 }
 
 bool Select(uint32_t& aHandle, TESObjectREFR*& apTarget)
@@ -79,12 +123,11 @@ Initializer s_tracking([] {
         return;
     const VersionDbPtr<uint8_t> process(38009);
     const VersionDbPtr<uint8_t> target(37919);
-    ENGINE_FUNCTION(detection, 37758);
     ENGINE_FUNCTION(select, 12331);
     ENGINE_FUNCTION(ambient, 38012);
     ENGINE_FUNCTION(path, 37851);
     ENGINE_FUNCTION(controller, 39856);
-    Redirect(process.Get(), SkyrimRuntime::HeadDetection, detection, s_detection, &Detection);
+    RedirectDetection(process.Get());
     Redirect(process.Get(), SkyrimRuntime::HeadSelection, select, s_select, &Select);
     Redirect(process.Get(), SkyrimRuntime::HeadAmbient, ambient, s_ambient, &Ambient);
     Redirect(process.Get(), SkyrimRuntime::HeadPath, path, s_path, &Path);

@@ -98,6 +98,7 @@ inline constexpr ptrdiff_t DetectionSneak = 0x421; // 37774 calls 27284 for its 
 inline constexpr ptrdiff_t StrikeCombatTarget = 0x237; // 44016 calls 38571
 inline constexpr ptrdiff_t StrikeDetection = 0x364; // 44016 calls 37764 at priority 3
 
+inline constexpr ptrdiff_t HeadPlayer = 0x287; // 38009 compares the chosen handle to 403520
 inline constexpr ptrdiff_t HeadDetection = 0x29F; // 38009 calls 37758
 inline constexpr ptrdiff_t HeadSelection = 0x399; // 38009 calls 12331
 inline constexpr ptrdiff_t HeadAmbient = 0x489; // 38009 calls 38012

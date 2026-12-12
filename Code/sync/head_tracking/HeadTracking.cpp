@@ -8,11 +8,6 @@ ActorLife TrackingCallbacks::Glance(std::span<const GlanceCandidate> aPlayers, A
     return ChooseGlance(aPlayers, aHeld);
 }
 
-bool TrackingCallbacks::DropDefault(bool aPlayer, bool aDetected, bool aTalking, bool aGreeting, bool aPackage)
-{
-    return LoseDefault(aPlayer, aDetected, aTalking, aGreeting, aPackage);
-}
-
 bool TrackingCallbacks::AskDetection(bool aCopy)
 {
     return AskLookDetection(aCopy);
@@ -35,8 +30,6 @@ const Looks& HeadTracking::Capture(GameLoop, std::span<const ActorSource> aSourc
         if (!seen)
             continue;
         const auto body = source.body;
-        if (seen->hidden && seen->slots[0] && seen->slots[0]->target)
-            m_port->Drop(source, *seen->slots[0]->target);
         Gaze projected;
         if (ProjectGlance(*seen))
         {

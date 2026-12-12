@@ -54,14 +54,6 @@ struct ActorLook
 };
 using Looks = std::map<SubjectId, ActorLook>;
 
-struct Tracking
-{
-    std::array<std::optional<ActorLife>, 6> slots{};
-    bool firstPerson{};
-    float aimYaw{};
-    float aimPitch{};
-};
-
 enum class Vital : uint8_t
 {
     Health = 24,
