@@ -52,6 +52,7 @@ class Scripts
         ScriptPlace call;
         uint64_t started{};
         std::optional<CreatedReference> made;
+        std::optional<ScriptPlaced> offered;
     };
     struct GuestPlacement
     {
@@ -62,7 +63,8 @@ class Scripts
     [[nodiscard]] std::optional<ScriptPlaced> TryPlacement(HostPlacement& aEntry, const CopyView& aView,
                                                          std::span<const ActorSource> aSources,
                                                          const ScriptObjects& aObjects, uint64_t aNow);
-    void Withdraw(PlayerId aSender, const ScriptPlace& aRequest);
+    void ResolvePlacement(PlayerId aSender, const ScriptPlace& aRequest);
+    void ReleasePlacement(const HostPlacement& aEntry, const ScriptObjects* apObjects);
     void FinishRequests(const CopyView& aView, std::span<const ActorSource> aSources, const ScriptObjects& aObjects,
                         uint64_t aNow);
     std::map<PlayerId, std::map<uint64_t, ScriptPlaced>> m_markers;

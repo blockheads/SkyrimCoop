@@ -110,6 +110,11 @@ struct ScriptGames
             host.Objects().Inputs()->Created(made.address);
             return CreatedReference{made.address, false, true};
         };
+        home.onDiscard = [this](const CreatedReference& aMade) {
+            auto& entry = homeWorld.At(aMade.address.form);
+            if (entry.address == aMade.address)
+                entry.state.flags = {true, true};
+        };
         homeWorld.actorPlaces[second.actor] = {0x30a4f, {12, 31, 4}};
     }
 
@@ -1325,9 +1330,32 @@ TEST_CASE_METHOD(ScriptGames, "A guest placement waits for the exact host actor 
         REQUIRE(away.placed.size() == 1);
         CHECK(away.placed.front().first == stack);
         CHECK(away.placed.front().second.actor == copy);
+        now += 6000;
+        Frames();
+        CHECK(home.discarded.empty());
         CHECK(away.placed.front().second.object == ObjectAddress{});
         CHECK(awayActors.created.at(id) == CopyKind::Created);
         CHECK(home.placements.size() == 1);
+    }
+    SECTION("An answer without a usable guest model retires only its original spawn")
+    {
+        awayActors.refuse = BuildStep::Create;
+        Frames(16);
+        REQUIRE(away.placed.empty());
+        now += 5100;
+        Frames();
+        CHECK(away.placed == std::vector{std::pair{stack, LocalPlacement{}}});
+        REQUIRE(home.discarded.size() == 1);
+        CHECK(home.discarded.front().address == made);
+        CHECK(home.discarded.front().actor);
+    }
+    SECTION("An expired VM stack cannot accept a reference even if the model is ready")
+    {
+        away.resumePlacement = false;
+        Frames(30);
+        REQUIRE(away.placed.empty());
+        REQUIRE(home.discarded.size() == 1);
+        CHECK(home.discarded.front().address == made);
     }
     SECTION("A different handle recycles the host form before announcement")
     {
@@ -1374,7 +1402,7 @@ TEST_CASE_METHOD(ScriptGames, "PlaceAtMe returns a born object only to the stack
                  "[scripts][summon][req:general/same-on-every-game:E4][req:general/once:R1]")
 {
     constexpr WaitingStack stack{44, 103};
-    constexpr ScriptPlacement marker{.base = 0x3b, .persistent = true, .disabled = true};
+    constexpr ScriptPlacement marker{.base = 0x3b, .disabled = true};
     home.onPlace = [&](const ActorKey&, const ScriptPlacement& aWhat) {
         auto& made = homeWorld.Put(0xff010023, ObjectKind::Other);
         made.base = aWhat.base;
@@ -1427,7 +1455,7 @@ TEST_CASE_METHOD(ScriptGames, "Only a live guest can place at its body and a rep
     send({first, 1, marker});
     send({third, 2, marker});
     send({second, 3, {.base = 0xff000123}});
-    send({second, 4, {.base = 0x3b, .count = UINT32_MAX}});
+    send({second, 4, {.base = 0x3b, .persistent = true}});
     Frames();
     CHECK(home.placements.empty());
     send({second, 5, marker});
@@ -1521,6 +1549,8 @@ TEST_CASE_METHOD(ScriptGames, "A late placement cannot resume a guest stack afte
     CHECK(away.placed == std::vector{std::pair{call, LocalPlacement{}}});
     Frames(12);
     CHECK(homeWorld.At(remote).state.flags.disabled);
+    CHECK(homeWorld.At(remote).state.flags.deleted);
+    REQUIRE(home.discarded.size() == 1);
     CHECK(away.placed.size() == 1);
 }
 

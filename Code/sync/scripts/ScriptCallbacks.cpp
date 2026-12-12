@@ -109,7 +109,7 @@ void ScriptCallbacks::End(uintptr_t aStack)
     if (m_placing.empty())
         return;
     std::erase_if(m_placing, [&](const auto& row) { return row.second.instance == aStack; });
-    std::erase_if(m_places, [&](const auto& post) { return !post.disable && !m_placing.contains(post.ticket); });
+    std::erase_if(m_places, [&](const auto& post) { return post.action == PlacementAction::Create && !m_placing.contains(post.ticket); });
 }
 
 PlacementPost ScriptCallbacks::WaitForPlacement(WaitingStack aStack, ScriptPlace aRequest)
@@ -117,7 +117,7 @@ PlacementPost ScriptCallbacks::WaitForPlacement(WaitingStack aStack, ScriptPlace
     const std::lock_guard lock(m_lock);
     if (m_closed)
         return *m_closed;
-    if (!aStack.instance || !aStack.number || aRequest.disable || m_placing.size() >= kMaxPlacements)
+    if (!aStack.instance || !aStack.number || aRequest.action != PlacementAction::Create || m_placing.size() >= kMaxPlacements)
         return PlacementPost::Refused;
     if (std::ranges::any_of(m_placing, [&](const auto& row) { return row.second == aStack; }))
         return PlacementPost::Refused;
@@ -156,7 +156,7 @@ bool ScriptCallbacks::DisablePlaced(WaitingStack aStack, uint32_t aForm)
     });
     if (it == m_returned.end())
         return false;
-    m_places.push_back({it->second.player, it->first, {}, true});
+    m_places.push_back({it->second.player, it->first, {}, PlacementAction::DisableMarker});
     m_returned.erase(it);
     return true;
 }

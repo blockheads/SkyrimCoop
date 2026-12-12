@@ -5,6 +5,13 @@
 
 namespace Coop
 {
+void HostObjects::DiscardPlaced(GameLoop, ObjectAddress aAddress)
+{
+    const auto id = Id(aAddress.form);
+    if (id.birth != ActionId{} && CreatedAddress(id) == aAddress)
+        Gone(id.form);
+}
+
 void HostObjects::DisablePlaced(GameLoop, WorldPort& aPort, ObjectId aId)
 {
     // Read verifies both the original birth and the handle currently bound to this form.

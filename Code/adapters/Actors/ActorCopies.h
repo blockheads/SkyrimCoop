@@ -108,6 +108,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         const auto pending = m_deleteJobs.load();
         return pending ? pending->size() : 0;
     }
+    // The same tracked native queue serves temporary copies and unclaimed script spawns.
+    [[nodiscard]] bool DeleteSpawned(Actor& aActor);
     void QueueDelete(const void* apJob, uint32_t aHandle);
     void FinishDelete(const void* apJob, uint32_t aHandle);
     void CheckDeletions();
@@ -263,7 +265,6 @@ class ActorCopies final : public CopyPort, public MovementPort
                        ObjectAddress aFurniture = {});
     };
 
-    [[nodiscard]] bool DeleteSpawned(Actor& aActor);
     [[nodiscard]] bool Remove(const Spawn& aSpawn);
     void Publish();
     [[nodiscard]] bool SharesSpot(const Entry& aEntry) const;

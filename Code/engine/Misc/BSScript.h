@@ -342,7 +342,7 @@ struct BSScript
         virtual ObjectBindPolicy* GetObjectBindPolicy();
 
         // Resume only the original instance of this latent stack. Compare identity without borrowing its pointer.
-        void ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue);
+        bool ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue);
     };
 
     // Internal::VirtualMachine, the IVirtualMachine behind GameVM (CommonLibSSE-NG VirtualMachine.h): its running stacks.

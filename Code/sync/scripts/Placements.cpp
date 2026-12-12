@@ -6,16 +6,34 @@
 
 namespace Coop
 {
-void Scripts::Withdraw(PlayerId aSender, const ScriptPlace& aRequest)
+void Scripts::ResolvePlacement(PlayerId aSender, const ScriptPlace& aRequest)
 {
-    // Timeout may race the census. Do not create a withdrawn marker or leave one we already made visible.
-    for (auto& pending : m_creations)
-        if (pending.sender == aSender && pending.call.ticket == aRequest.ticket &&
-            pending.call.player == aRequest.player)
+    if (aRequest.action != PlacementAction::DisableMarker)
+    {
+        const auto pending = std::ranges::find_if(m_creations, [&](const HostPlacement& aRow) {
+            return aRow.sender == aSender && aRow.call.ticket == aRequest.ticket && aRow.call.player == aRequest.player;
+        });
+        if (pending == m_creations.end() || pending->call.action != PlacementAction::Create)
+            return;
+        if (aRequest.action == PlacementAction::Abandon)
         {
-            pending.call.disable = true;
+            pending->call.action = PlacementAction::Abandon;
             return;
         }
+        if (aRequest.action != PlacementAction::Keep || !pending->offered)
+            return;
+        if (pending->offered->marker)
+        {
+            auto& issued = m_markers[aSender];
+            issued.emplace(aRequest.ticket, *pending->offered);
+            if (issued.size() > kMaxPlacements)
+                issued.erase(issued.begin());
+        }
+        m_creations.erase(pending);
+        return;
+    }
+
+    // A consumed marker is the only reference the guest may hide after accepting it.
     const auto owner = m_markers.find(aSender);
     if (owner == m_markers.end())
         return;
@@ -31,11 +49,8 @@ void Scripts::RequestPlacement(GameLoop, PlayerId aSender, const ScriptPlace& aR
 {
     if (!m_session.AcceptingInput() || !aRequest.ticket || aSender == m_session.Local())
         return;
-    if (aRequest.disable)
-    {
-        Withdraw(aSender, aRequest);
-        return;
-    }
+    if (aRequest.action != PlacementAction::Create)
+        return ResolvePlacement(aSender, aRequest);
     // The guest assigns tickets in posting order and sends them on the reliable stream.
     auto& last = m_latest[aSender];
     if (aRequest.ticket <= last)
@@ -57,10 +72,13 @@ std::optional<ScriptPlaced> Scripts::TryPlacement(HostPlacement& aEntry, const C
     ScriptPlaced reply{call.player, call.ticket};
     const auto view = m_input->View();
     const auto* owner = PlacementOwner(*view, aEntry.sender, call);
-    const bool expired = PlacementExpired(aNow, aEntry.started);
+    if (call.action == PlacementAction::Abandon || !owner || PlacementExpired(aNow, aEntry.started))
+        return reply;
+    if (aEntry.offered)
+        return {};
     if (!aEntry.made)
     {
-        if (!m_port || !owner || call.disable || expired)
+        if (!m_port)
             return reply;
         const auto player = aView.actors.find(owner->body.actor);
         if (!owner->copy || player == aView.actors.end() || !player->second.ready)
@@ -71,12 +89,8 @@ std::optional<ScriptPlaced> Scripts::TryPlacement(HostPlacement& aEntry, const C
             return reply;
         return {};
     }
-    // A grant and its cancellation can cross between frames. Retire a marker even if its
-    // birth report first became readable on the timeout frame.
     if (aEntry.made->actor)
     {
-        if (expired || !owner || call.disable)
-            return reply;
         const auto actor = PlacedActor(aEntry.made->address, aSources);
         if (!actor)
             return {};
@@ -84,18 +98,20 @@ std::optional<ScriptPlaced> Scripts::TryPlacement(HostPlacement& aEntry, const C
         return reply;
     }
     const auto id = aObjects.identify(aEntry.made->address);
-    const bool marker = TemporaryMarker(call.what, *aEntry.made);
-    if (expired || !owner)
-    {
-        if (marker && id.birth != ActionId{})
-            aObjects.disable(id);
-        return reply;
-    }
     if (id.birth == ActionId{})
         return {};
-    reply.marker = marker;
+    reply.marker = TemporaryMarker(call.what, *aEntry.made);
     reply.object = id;
     return reply;
+}
+
+void Scripts::ReleasePlacement(const HostPlacement& aEntry, const ScriptObjects* apObjects)
+{
+    if (!aEntry.made || !aEntry.made->address.handle || !m_port)
+        return;
+    m_port->DiscardPlacement(*aEntry.made);
+    if (apObjects && !aEntry.made->actor)
+        apObjects->discarded(aEntry.made->address);
 }
 
 void Scripts::FinishRequests(const CopyView& aView, std::span<const ActorSource> aSources,
@@ -111,20 +127,17 @@ void Scripts::FinishRequests(const CopyView& aView, std::span<const ActorSource>
             ++it;
             continue;
         }
-        if (reply->marker)
-        {
-            if (it->call.disable)
-                aObjects.disable(reply->object);
-            else
-            {
-                auto& issued = m_markers[it->sender];
-                issued.emplace(reply->ticket, *reply);
-                if (issued.size() > kMaxPlacements)
-                    issued.erase(issued.begin());
-            }
-        }
-        if (!it->call.disable)
+        if (it->call.action == PlacementAction::Create && !it->offered)
             HostOutput(m_session).SendTo(it->sender, MessageFrom<NotifyScriptPlaced>(*reply));
+        if (reply->actor != ActorLife{} || reply->object.birth != ActionId{})
+        {
+            // Sending the address alone does not prove that Skyrim received a usable local reference.
+            it->offered = *reply;
+            it->started = aNow;
+            ++it;
+            continue;
+        }
+        ReleasePlacement(*it, &aObjects);
         it = m_creations.erase(it);
     }
 }
@@ -139,7 +152,7 @@ void Scripts::Placements(GameLoop, const CopyView& aView, std::span<const ActorS
     }
     for (const auto& request : m_input->DrainPlacements())
     {
-        if (!request.disable)
+        if (request.action == PlacementAction::Create)
             m_waits.emplace(request.ticket, GuestPlacement{request.player, aNow});
         if (request.player == aView.local)
             m_session.Send(MessageFrom<RequestScriptPlace>(request));
@@ -163,11 +176,10 @@ void Scripts::Placements(GameLoop, const CopyView& aView, std::span<const ActorS
         }
         const auto answer = wait.answer.value_or(ScriptPlaced{wait.player, it->first});
         const auto stack = m_input->FinishPlacement(answer, result->object);
-        if ((!stack || !result->object.form) && (!wait.answer || answer.marker))
-            m_session.Send(MessageFrom<RequestScriptPlace>({wait.player, it->first, {}, true}));
+        const bool kept = stack && m_port && m_port->ReturnPlacement(*stack, *result);
+        const auto action = kept ? PlacementAction::Keep : PlacementAction::Abandon;
+        m_session.Send(MessageFrom<RequestScriptPlace>({wait.player, it->first, {}, action}));
         it = m_waits.erase(it);
-        if (stack && m_port)
-            m_port->ReturnPlacement(*stack, *result);
     }
 }
 } // namespace Coop

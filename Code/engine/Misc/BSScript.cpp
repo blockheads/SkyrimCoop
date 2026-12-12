@@ -45,10 +45,10 @@ BSScript::Variable* BSScript::Object::GetVariable(const char* acpName) noexcept
 
 BSScript::Variable::Variable() = default;
 
-void BSScript::IVirtualMachine::ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue)
+bool BSScript::IVirtualMachine::ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue)
 {
     if (!aInstance)
-        return;
+        return false;
 
     ENGINE_FUNCTION(crc, 68220);
     uint32_t hash{};
@@ -62,10 +62,12 @@ void BSScript::IVirtualMachine::ReturnToStack(uint32_t aStackId, uintptr_t aInst
     const std::lock_guard lock(vm.runningStacksLock);
     const auto* running = vm.allRunningStacks.Find(aStackId, hash);
     if (!running || reinterpret_cast<uintptr_t>(running->value) != aInstance)
-        return;
+        return false;
     const auto* waiting = vm.latentStacks.Find(aStackId, hash);
-    if (waiting && waiting->value == running->value)
-        ReturnFromLatent(aStackId, acValue);
+    if (!waiting || waiting->value != running->value)
+        return false;
+    ReturnFromLatent(aStackId, acValue);
+    return true;
 }
 
 void BSScript::VirtualMachine::WaitOnLatent(uint32_t aStackId) noexcept

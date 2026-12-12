@@ -776,6 +776,8 @@ TEST_CASE("Only a personal guest call at its own body can ask for placement",
     CHECK_FALSE(call.Place(0x14, {.base = 0xff002381}));
     CHECK_FALSE(call.Place(0x14, {.base = 0x3b, .count = UINT32_MAX}));
     CHECK_FALSE(call.Place(0x14, {.base = 0x3b, .count = 0}));
+    CHECK_FALSE(call.Place(0x14, {.base = 0x3b, .count = 2}));
+    CHECK_FALSE(call.Place(0x14, {.base = 0x3b, .persistent = true}));
     call.cause.setup = true;
     CHECK_FALSE(call.Place(0x14, actor));
     call.cause.setup = false;

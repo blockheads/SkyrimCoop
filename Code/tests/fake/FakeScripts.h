@@ -59,9 +59,21 @@ struct FakeScripts final : ScriptPort
         placements.emplace_back(aPlayer, aWhat);
         return onPlace ? onPlace(aPlayer, aWhat) : CreatedReference{};
     }
-    void ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) override
+    bool resumePlacement{true};
+    std::vector<CreatedReference> discarded;
+    std::function<void(const CreatedReference&)> onDiscard;
+    void DiscardPlacement(const CreatedReference& aCreated) override
     {
+        discarded.push_back(aCreated);
+        if (onDiscard)
+            onDiscard(aCreated);
+    }
+    bool ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference) override
+    {
+        if (!resumePlacement)
+            return false;
         placed.emplace_back(aStack, aReference);
+        return aReference.actor || aReference.object.handle;
     }
     std::optional<bool> visible{false};
     std::vector<SightTarget> checks;

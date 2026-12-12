@@ -44,12 +44,34 @@ CreatedReference Dispatch::PlaceAtPlayer(const ActorKey& aPlayer, const ScriptPl
     return {{made->formID, made->GetHandle().handle.iBits}, made->formType == Actor::Type, isStatic};
 }
 
-void Dispatch::ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference)
+void Dispatch::DiscardPlacement(const CreatedReference& aCreated)
+{
+    const auto [form, handle] = aCreated.address;
+    if (!handle || form < 0xff000000)
+        return;
+    if (aCreated.actor)
+    {
+        const Reference target(handle, nullptr, form);
+        if (auto* actor = target.Get())
+            static_cast<void>(m_actors.DeleteSpawned(*actor));
+        return;
+    }
+    const HeldObject held(aCreated.address);
+    auto* object = held.Get();
+    if (!object || !object->IsTemporary() || object->IsDeleted())
+        return;
+    if (!object->IsDisabled())
+        object->DisableImpl();
+    if (const HeldObject current(aCreated.address); current.Get() == object && !object->IsDeleted())
+        object->SetDelete(true);
+}
+
+bool Dispatch::ReturnPlacement(WaitingStack aStack, const LocalPlacement& aReference)
 {
     auto* game = GameVM::Get();
     auto* vm = game ? game->virtualMachine : nullptr;
     if (!vm || reinterpret_cast<uintptr_t>(vm) != aStack.vm)
-        return;
+        return false;
     BSScript::Variable result;
     if (aReference.actor)
     {
@@ -64,6 +86,7 @@ void Dispatch::ReturnPlacement(WaitingStack aStack, const LocalPlacement& aRefer
             result.SetForm(ref, vm);
     }
     // None on departure or if a local handle ceased to name the selected reference.
-    vm->ReturnToStack(aStack.number, aStack.instance, result);
+    const bool available = result.GetObject() != nullptr;
+    return vm->ReturnToStack(aStack.number, aStack.instance, result) && available;
 }
 } // namespace Coop::Native

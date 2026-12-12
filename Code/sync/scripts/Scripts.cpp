@@ -249,6 +249,9 @@ void Scripts::Shutdown(GameLoop, bool aReplaced)
 {
     m_watches.clear();
     m_waits.clear();
+    if (!aReplaced)
+        for (const auto& entry : m_creations)
+            ReleasePlacement(entry, nullptr);
     m_creations.clear();
     m_latest.clear();
     m_markers.clear();
@@ -256,7 +259,7 @@ void Scripts::Shutdown(GameLoop, bool aReplaced)
     const auto waiting = m_input->ClosePlacements(aReplaced);
     if (!aReplaced && m_port)
         for (const auto& [_, stack] : waiting)
-            m_port->ReturnPlacement(stack, {});
+            static_cast<void>(m_port->ReturnPlacement(stack, {}));
     const auto pending = m_input->sight.Close();
     if (!aReplaced && m_port)
         for (const auto& result : pending)

@@ -30,6 +30,7 @@ class HostObjects
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
     void BeastPoints(GameLoop, PlayerId aSender, const ActorFacts& aActor, BeastPointChange aChange);
     void Observe(GameLoop, ObjectEvent aEvent);
+    void DiscardPlaced(GameLoop, ObjectAddress aAddress);
     void DisablePlaced(GameLoop, WorldPort& aPort, ObjectId aId);
     void Appeared(GameLoop, uint32_t aForm);
     void BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);

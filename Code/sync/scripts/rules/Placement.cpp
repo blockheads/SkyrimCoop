@@ -13,8 +13,8 @@ bool Valid(const ScriptPlacement& aWhat)
         return false;
     if (aWhat.actor)
         return aWhat.level <= 4 && aWhat.count == 1 && !aWhat.persistent && !aWhat.disabled;
-    // A negative Papyrus count also fails this unsigned bound.
-    return aWhat.level == 4 && aWhat.count && aWhat.count <= 16;
+    // PlaceAtMe returns only one handle. A ticket cannot retire the rest of a batch.
+    return aWhat.level == 4 && aWhat.count == 1 && !aWhat.persistent;
 }
 } // namespace
 

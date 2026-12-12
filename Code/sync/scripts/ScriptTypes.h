@@ -54,6 +54,7 @@ struct ScriptObjects
     std::function<ObjectId(ObjectAddress)> identify;
     std::function<std::optional<ObjectAddress>(ObjectId)> here;
     std::function<void(ObjectId)> disable;
+    std::function<void(ObjectAddress)> discarded;
 };
 
 // The line's player and character also identify the doer of an ordinary event.

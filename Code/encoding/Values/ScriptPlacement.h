@@ -18,16 +18,24 @@ struct ScriptPlacement
     bool operator==(const ScriptPlacement&) const = default;
 };
 
+enum class PlacementAction : uint8_t
+{
+    Create,
+    Keep,
+    Abandon,
+    DisableMarker
+};
+
 struct ScriptPlace
 {
     ActorLife player;
     uint64_t ticket{};
     ScriptPlacement what;
-    bool disable{}; // Only a ticket returned for a temporary static can be consumed this way.
+    PlacementAction action{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(player, ticket, disable);
-        if (!disable)
+        a(player, ticket, action);
+        if (action == PlacementAction::Create)
             a(what);
     }
     bool operator==(const ScriptPlace&) const = default;

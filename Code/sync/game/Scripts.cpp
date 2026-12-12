@@ -47,7 +47,8 @@ void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
         [this, apObjects](ObjectId id) {
             if (apObjects)
                 host->objects.DisablePlaced(loop, *apObjects, id);
-        }};
+        },
+        [this](ObjectAddress address) { host->objects.DiscardPlaced(loop, address); }};
     scripts.Placements(loop, copies.View(loop), copies.Sources(loop), links, aNow);
 }
 
