@@ -1,4 +1,5 @@
 #include <animation/rules/Replay.h>
+#include <animation/rules/Variables.h>
 #include <catch2/catch.hpp>
 
 using namespace Coop;
@@ -33,4 +34,38 @@ TEST_CASE("A graph point accepts only one set of each native clip kind", "[anima
     CHECK_FALSE(AcceptPoint(nullptr, point));
     point.clips = {{47, std::string("Idle\0Move", 9)}};
     CHECK_FALSE(AcceptPoint(nullptr, point));
+}
+
+TEST_CASE("An interrupted graph asks again after a missing answer, once per retry interval",
+          "[animation][replay-start]")
+{
+    CHECK(RetryPoint(0, 0) == 2000);
+    CHECK_FALSE(RetryPoint(1999, 2000));
+    CHECK(RetryPoint(2000, 2000) == 4000);
+}
+
+TEST_CASE("Word edits are ordered, bounded and relative to a complete baseline", "[animation][replay-time]")
+{
+    const std::vector<uint32_t> last{0, 1, 3, 4};
+    const std::vector<uint32_t> current{0, 1, 0x7fc00023, 4};
+    const auto delta = ChangedWords(last, current);
+    REQUIRE(delta);
+    CHECK(*delta == std::vector<WordChange>{{2, 0x7fc00023}});
+    CHECK(ApplyChanges(last, *delta) == current);
+    CHECK_FALSE(ApplyChanges({}, *delta));
+    CHECK_FALSE(ApplyChanges(last, std::vector<WordChange>{{4, 0}}));
+    CHECK_FALSE(ChangedWords({}, current));
+    CHECK_FALSE(ChangedWords(last, std::vector<uint32_t>{1, 2, 3, 4}));
+    GraphInput sample;
+    sample.incremental = true;
+    sample.changes = {{2, 1}, {2, 2}};
+    CHECK_FALSE(ValidChanges(sample));
+    sample.changes = {{3, 1}, {1, 2}};
+    CHECK_FALSE(ValidChanges(sample));
+    sample.changes = *delta;
+    CHECK(ValidChanges(sample));
+    sample.variables.words = last;
+    CHECK_FALSE(ValidChanges(sample));
+    sample.incremental = false;
+    CHECK_FALSE(ValidChanges(sample));
 }

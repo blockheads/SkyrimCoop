@@ -80,6 +80,7 @@ struct ClipReader
 
     BSRecursiveLock engineLock{};
     void* engineCallback{};
+    uint64_t started{GetTickCount64()};
     bool detached{};
 };
 } // namespace
@@ -140,7 +141,19 @@ std::optional<uint64_t> PlayerAnimation::PollClips(uint64_t aRequest)
     return aRequest;
 }
 
-bool PlayerAnimation::Reap()
+ClipStatus PlayerAnimation::Clips() const
+{
+    const uint64_t now = GetTickCount64();
+    ClipStatus status{m_files->pending.size()};
+    for (const auto& [id, reader] : m_files->pending)
+    {
+        status.detached += reader->detached;
+        status.oldestMs = std::max(status.oldestMs, now - reader->started);
+    }
+    return status;
+}
+
+bool PlayerAnimation::ReapAndCheckIdle()
 {
     std::erase_if(m_files->pending, [](const auto& aRow) { return aRow.second->detached && aRow.second->Finished(); });
     std::erase_if(m_files->movement, [this](const auto& aRow) {
@@ -160,9 +173,15 @@ bool PlayerAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, ui
     if (!channel || channel->binding.key != aActor || !process || !process->middleProcess ||
         actor->GraphKey(0) != channel->binding.graph->address)
         return false;
-    const auto load = m_files->pending.extract(aSet);
-    if (!load)
+    const auto it = m_files->pending.find(aSet);
+    if (it == m_files->pending.end() || it->second->detached)
         return false;
+    if (!it->second->Finished())
+    {
+        it->second->detached = true;
+        return false;
+    }
+    const auto load = m_files->pending.extract(it);
     auto& files = load.mapped()->Result().loaded.files;
     if (aClip.slot == 47)
     {
@@ -184,7 +203,13 @@ bool PlayerAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, ui
 
 void PlayerAnimation::ReleaseClips(uint64_t aSet)
 {
-    m_files->pending.erase(aSet);
+    const auto it = m_files->pending.find(aSet);
+    if (it == m_files->pending.end())
+        return;
+    if (it->second->Finished())
+        m_files->pending.erase(it);
+    else
+        it->second->detached = true;
 }
 
 void PlayerAnimation::StopAnimation()

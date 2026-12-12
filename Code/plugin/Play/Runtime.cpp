@@ -13,6 +13,7 @@
 #include <copy/rules/Representation.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Runtime
 {
@@ -112,6 +113,9 @@ void ConnectHooks()
         {.update = [](BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData,
                       void* apScratch) { return s_animation.Update(apGraph, apData, apScratch); },
          .step = &Native::PlayerAnimation::Step,
+         .match = &Native::PlayerAnimation::Match,
+         .scene = [](BSSynchronizedClipGenerator* apClip, const hkbContext& aContext, float aStep,
+                     Engine::SignatureOf<63050>* apReal) { s_animation.Scene(apClip, aContext, aStep, apReal); },
          .event = [](BShkbAnimationGraph* apGraph,
                      const BSFixedString* apEvent) { return s_animation.Event(apGraph, apEvent); },
          .generate = [](BShkbAnimationGraph* apGraph) { s_animation.Generate(apGraph); },
@@ -144,9 +148,22 @@ void Attach(std::shared_ptr<GameInput> aInput)
     s_input.store(std::move(aInput));
 }
 
+Native::ClipStatus PendingClips()
+{
+    return s_animation.Clips();
+}
+
 bool FinishFileJobs()
 {
-    return s_animation.Reap();
+    const bool idle = s_animation.ReapAndCheckIdle();
+    static bool delayed{};
+    const auto status = PendingClips();
+    const bool overdue = status.oldestMs >= 5000;
+    if (overdue && !delayed)
+        spdlog::warn("Animation file read waiting {} ms ({} pending, {} detached)", status.oldestMs, status.pending,
+                     status.detached);
+    delayed = overdue;
+    return idle;
 }
 
 void Stop()

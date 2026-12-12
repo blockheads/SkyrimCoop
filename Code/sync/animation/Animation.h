@@ -34,8 +34,8 @@ class Animation
         std::vector<std::shared_ptr<ClipTicket>> loads;
         uint64_t played{};
         std::shared_ptr<GraphJob> job;
+        std::vector<uint32_t> words;
         uint64_t retryAfter{};
-        bool waiting{};
     };
     bool SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, const GraphPoint& aPoint);
     void OnPoint(const GraphPoint& aPoint);

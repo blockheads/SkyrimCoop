@@ -11,7 +11,7 @@ struct GraphTarget
     virtual ~GraphTarget() = default;
     [[nodiscard]] virtual bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) = 0;
     [[nodiscard]] virtual bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) = 0;
-    [[nodiscard]] virtual bool StepGraph(const ActorKey& aActor, float aStep, const GraphVariables& aVariables) = 0;
+    [[nodiscard]] virtual bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) = 0;
     [[nodiscard]] virtual bool Generate(const ActorKey& aActor) = 0;
 };
 
@@ -60,7 +60,8 @@ class GraphRecorder
     {
         return m_wanted.load();
     }
-    void Update(uint64_t aTick, float aStep, GraphVariables aVariables, std::optional<GraphPoint> aPoint);
+    void BeginUpdate(uint64_t aTick, float aStep, GraphVariables aVariables, std::optional<GraphPoint> aPoint);
+    void EndUpdate(std::vector<NodePick> aPicks);
     void Event(uint16_t aEvent, GraphVariables aVariables);
     void Generate();
     void Load(ClipSet aSet);
@@ -73,8 +74,16 @@ class GraphRecorder
     std::mutex m_mutex;
     GraphCursor m_next;
     bool m_started{};
+    // The step precedes any events raised inside it. Do not publish until its external choices are known.
+    struct StepLocation
+    {
+        size_t run;
+        size_t input;
+    };
+    std::optional<StepLocation> m_step;
     size_t m_buffered{};
     uint64_t m_firstOperation{};
+    std::vector<uint32_t> m_words;
     std::vector<GraphRecording> m_pending;
 };
 } // namespace Coop

@@ -9,7 +9,7 @@ constexpr ActorKey source{world, guard, 123, 1, 2, 3};
 
 inline GraphPoint Loop(uint64_t aGeneration = 1, uint64_t aTick = 900)
 {
-    return {{{guard, aGeneration}, 10, 5}, aTick, 73, "ForgeLoop@0.4", {{3, 7}, 111, 9}, {}, {54}, true};
+    return {{{guard, aGeneration}, 10, 5}, aTick, 73, "ForgeLoop@0.4", {{3, 7}, 111, 9}, {}, {{54, true}}, true};
 }
 inline GraphInput Event(uint16_t aEvent)
 {

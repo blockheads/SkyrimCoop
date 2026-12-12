@@ -32,7 +32,7 @@ bool GraphJob::Apply(GraphTarget& aTarget) const
                 return false;
             break;
         case GraphOperation::Update:
-            if (!aTarget.StepGraph(actor, input.step, input.variables))
+            if (!aTarget.StepGraph(actor, input))
                 return false;
             break;
         case GraphOperation::Generate:

@@ -68,6 +68,17 @@ struct StreamPosition
     bool operator==(const StreamPosition&) const = default;
 };
 
+struct GraphProp
+{
+    uint32_t form{};
+    bool drawn{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(form, drawn);
+    }
+    bool operator==(const GraphProp&) const = default;
+};
+
 struct GraphPoint
 {
     GraphCursor next;
@@ -76,12 +87,13 @@ struct GraphPoint
     std::string state;
     GraphVariables variables;
     std::vector<ClipSet> clips;
-    std::vector<uint32_t> props;
+    std::vector<GraphProp> props;
     bool activeNodesChanged{};
+    uint8_t sit{};
     template <class T> void Fields(T& a) noexcept
     {
         a(next, tick, project, Wire::Blob(state, 1024ULL * 1024), variables, Wire::List(clips, 8),
-          Wire::List(props, 16), activeNodesChanged);
+          Wire::List(props, 16), activeNodesChanged, sit);
     }
     bool operator==(const GraphPoint&) const = default;
 };
@@ -93,6 +105,28 @@ enum class GraphOperation : uint8_t
     Generate,
     Load
 };
+struct WordChange
+{
+    uint16_t index{};
+    uint32_t value{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(index, value);
+    }
+    bool operator==(const WordChange&) const = default;
+};
+
+struct NodePick
+{
+    uint16_t node{};
+    int32_t value{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(node, value);
+    }
+    bool operator==(const NodePick&) const = default;
+};
+
 struct GraphInput
 {
     GraphOperation kind{};
@@ -101,15 +135,25 @@ struct GraphInput
     uint16_t event{};
     GraphVariables variables;
     ClipSet clip;
+    // The first step after a restore always carries a full baseline.
+    bool incremental{};
+    std::vector<WordChange> changes;
+    std::vector<NodePick> picks;
     template <class T> void Fields(T& a) noexcept
     {
         a(kind);
         if (kind == GraphOperation::Update)
-            a(tick, step);
+            a(tick, step, Wire::List(picks, 256));
         if (kind == GraphOperation::Event)
             a(event);
         if (kind == GraphOperation::Event || kind == GraphOperation::Update)
-            a(variables);
+        {
+            a(incremental);
+            if (incremental)
+                a(variables.seed, variables.random, Wire::List(changes, 65536));
+            else
+                a(variables);
+        }
         if (kind == GraphOperation::Load)
             a(clip);
     }

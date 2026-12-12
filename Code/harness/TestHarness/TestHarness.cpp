@@ -199,7 +199,10 @@ Json Command(const Json& aRequest)
     {
         if (aRequest.value("reset", false))
             s_gait = {};
-        return {{"ok", true}, {"actors", s_gait.Read(aRequest.value("seconds", 3.0))}};
+        const auto clips = Coop::Runtime::PendingClips();
+        return {{"ok", true},
+                {"actors", s_gait.Read(aRequest.value("seconds", 3.0))},
+                {"clips", {{"pending", clips.pending}, {"detached", clips.detached}, {"oldest_ms", clips.oldestMs}}}};
     }
     if (command != "activate" && command != "pickup_status" && command != "carry_status")
         return Error("unsupported command in the handler rewrite");

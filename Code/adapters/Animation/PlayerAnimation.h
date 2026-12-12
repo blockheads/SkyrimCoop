@@ -1,8 +1,10 @@
 #pragma once
+#include <Functions/Havok.h>
+#include <NoCopyMove.h>
+#include <adapters/Animation/ClipStatus.h>
 #include <adapters/Players/PlayerCopies.h>
 #include <animation/AnimationPort.h>
 #include <animation/GraphExchange.h>
-#include <NoCopyMove.h>
 #include <map>
 #include <mutex>
 
@@ -33,7 +35,12 @@ class PlayerAnimation final : public AnimationPort
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
 
     char Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData* apData, void* apScratch) const;
-    static void Step(hkbBehaviorGraph* apGraph, float aStep);
+    static void Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, float aStep,
+                     Engine::SignatureOf<58329>* apReal);
+    static void Match(hkbPoseMatchingGenerator* apNode, void* apContext, float aStep,
+                      Engine::SignatureOf<59583>* apReal);
+    void Scene(BSSynchronizedClipGenerator* apClip, const hkbContext& aContext, float aStep,
+               Engine::SignatureOf<63050>* apReal) const;
     bool Event(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent) const;
     void Generate(BShkbAnimationGraph* apGraph) const;
     static void Clone(hkbEventsFromRangeModifier* apClone, const hkbEventsFromRangeModifier* apTemplate);
@@ -45,7 +52,8 @@ class PlayerAnimation final : public AnimationPort
     bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;
     void ReleaseClips(uint64_t aSet) override;
     void StopAnimation() override;
-    [[nodiscard]] bool Reap();
+    [[nodiscard]] bool ReapAndCheckIdle();
+    [[nodiscard]] ClipStatus Clips() const;
 
   private:
     struct Channel

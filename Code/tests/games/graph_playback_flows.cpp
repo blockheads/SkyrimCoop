@@ -2,6 +2,16 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+namespace
+{
+void RecordStep(GraphRecorder& aRecorder, uint64_t aTick, float aStep, GraphVariables aVariables,
+                std::optional<GraphPoint> aPoint, std::vector<NodePick> aPicks = {})
+{
+    aRecorder.BeginUpdate(aTick, aStep, std::move(aVariables), std::move(aPoint));
+    aRecorder.EndUpdate(std::move(aPicks));
+}
+} // namespace
+
 TEST_CASE_METHOD(PlaybackGames, "NPC actions wait for the same playback time as their movement",
                  "[animation][replay-time][copy-clock][req:features/animation:R3][req:features/animation:R4]")
 {
@@ -256,16 +266,16 @@ TEST_CASE_METHOD(PlaybackGames, "A player first seen mid-blend publishes a point
     home.recorder = std::make_unique<GraphRecorder>(player);
     auto& graph = *home.recorder;
     graph.Event(45, {});
-    graph.Update(870, 0.012f, {}, GraphPoint{});
+    RecordStep(graph, 870, 0.012f, {}, GraphPoint{});
     graph.Generate();
     Frames(3);
     CHECK(graph.WantsPoint());
     CHECK(away.restores.empty());
     const auto vars = Event(9).variables;
-    graph.Update(900, 0.015f, vars, Loop());
+    RecordStep(graph, 900, 0.015f, vars, Loop());
     graph.Generate();
     graph.Event(10, {});
-    graph.Update(920, 0.02f, {}, {});
+    RecordStep(graph, 920, 0.02f, {}, {});
     graph.Generate();
     Frames(4);
     CHECK_FALSE(graph.WantsPoint());
@@ -283,7 +293,7 @@ TEST_CASE_METHOD(PlaybackGames, "A refreshed graph and its first update cannot a
 {
     home.recorder = std::make_unique<GraphRecorder>(source);
     auto& graph = *home.recorder;
-    graph.Update(900, 0.012f, {}, Loop());
+    RecordStep(graph, 900, 0.012f, {}, Loop());
     graph.Generate();
     Frames(3);
     REQUIRE(away.restores.size() == 1);
@@ -292,9 +302,9 @@ TEST_CASE_METHOD(PlaybackGames, "A refreshed graph and its first update cannot a
     guest.Actors().Changed(old);
     Frames(12);
     REQUIRE(graph.WantsPoint());
-    graph.Update(921, 0.016f, {}, {});
+    RecordStep(graph, 921, 0.016f, {}, {});
     graph.Generate();
-    graph.Update(930, 0.009f, {}, Loop());
+    RecordStep(graph, 930, 0.009f, {}, Loop());
     graph.Generate();
     Frames(4);
     REQUIRE(away.restores.size() == 2);
@@ -306,15 +316,90 @@ TEST_CASE("A stalled game bounds recorded inputs and reanchors after resuming",
           "[animation][req:features/animation:R3]")
 {
     GraphRecorder graph(source);
-    graph.Update(900, 0.01f, {}, Loop());
+    RecordStep(graph, 900, 0.01f, {}, Loop());
     for (unsigned i = 0; i < 5000; ++i)
-        graph.Update(920 + i, 0.01f, {}, {});
+        RecordStep(graph, 920 + i, 0.01f, {}, {});
     CHECK(graph.WantsPoint());
     CHECK(graph.Drain().empty());
-    graph.Update(6200, 0.01f, {}, Loop());
+    RecordStep(graph, 6200, 0.01f, {}, Loop());
     const auto fresh = graph.Drain();
     REQUIRE(fresh.size() == 2);
     const auto& point = std::get<GraphPoint>(fresh[0].data);
     CHECK(point.next.operation > 0);
     CHECK(std::get<GraphRun>(fresh[1].data).first == point.next);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Sparse graph inputs survive a transport boundary and a changed local graph value",
+                 "[animation][graph-delta][req:features/animation:R3][req:features/animation:R4]")
+{
+    home.recorder = std::make_unique<GraphRecorder>(source);
+    auto& capture = *home.recorder;
+    GraphVariables words{std::vector<uint32_t>(1024, 0x3f800000), 37, 19};
+    auto anchor = Loop();
+    anchor.sit = 3;
+    anchor.props = {{82, true}, {83, false}};
+    RecordStep(capture, 900, 0.01f, words, anchor);
+    capture.Generate();
+    Frames(3);
+    REQUIRE(away.restores.size() == 1);
+    CHECK(away.restores.back().props == anchor.props);
+    CHECK(away.restores.back().sit == 3);
+    away.graphs.at(guard.actor).variables.words[77] = 0;
+    words.words[19] = 0x80000000;
+    words.random = 81;
+    capture.Event(41, words);
+    const auto event = words;
+    words.words.back() = 0x7fc12345;
+    const std::vector<NodePick> picks{{32, 7}, {17, 1}};
+    RecordStep(capture, 912, 0.012f, words, {}, picks);
+    capture.Generate();
+    Frames(4);
+    REQUIRE(away.events.size() == 1);
+    CHECK(away.events.front().second == event);
+    CHECK(away.graphs.at(guard.actor).variables == words);
+    CHECK(away.picks == picks);
+}
+
+TEST_CASE("A fresh point restarts variable deltas even across an exact 1024 input boundary",
+          "[animation][graph-delta][req:features/animation:R3]")
+{
+    GraphRecorder capture(source);
+    const GraphVariables vars{std::vector<uint32_t>(256, 12345), 4, 9};
+    RecordStep(capture, 900, 0.01f, vars, Loop());
+    for (unsigned i = 0; i < 1024; ++i)
+        RecordStep(capture, 901 + i, 0.01f, vars, {});
+    const auto batches = capture.Drain();
+    REQUIRE(batches.size() == 3);
+    const auto& first = std::get<GraphRun>(batches[1].data);
+    const auto& second = std::get<GraphRun>(batches[2].data);
+    CHECK(first.inputs.size() == 1024);
+    REQUIRE(second.inputs.size() == 1);
+    CHECK(second.first.operation == 1024);
+    CHECK(second.first.update == 1024);
+    CHECK(second.inputs[0].incremental);
+    CHECK(second.inputs[0].changes.empty());
+    CHECK(Wire::ToBytes(second).size() < 64);
+    capture.RequestPoint();
+    RecordStep(capture, 2000, 0.01f, vars, Loop());
+    const auto refreshed = capture.Drain();
+    REQUIRE(refreshed.size() == 2);
+    const auto& resumed = std::get<GraphRun>(refreshed.back().data);
+    CHECK_FALSE(resumed.inputs[0].incremental);
+    CHECK(resumed.inputs[0].variables == vars);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Events from a graph step follow its inputs and completed node picks",
+                 "[animation][replay-time][req:features/animation:R3]")
+{
+    GraphRecorder capture(source);
+    capture.BeginUpdate(900, 0.012f, {}, Loop());
+    capture.Event(55, {});
+    CHECK(capture.Drain().empty());
+    capture.EndUpdate({{7, 1}});
+    const auto batches = capture.Drain();
+    REQUIRE(batches.size() == 2);
+    const auto& inputs = std::get<GraphRun>(batches.back().data).inputs;
+    REQUIRE(inputs.size() == 2);
+    CHECK(inputs.front().picks == std::vector<NodePick>{{7, 1}});
+    CHECK(inputs.back().event == 55);
 }

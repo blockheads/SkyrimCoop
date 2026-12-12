@@ -1,5 +1,6 @@
 #include <Actor.h>
 #include <Animation/BSAnimationUpdateData.h>
+#include <AnimationObjects.h>
 #include <Functions/Core.h>
 #include <Functions/Havok.h>
 #include <Functions/Misc.h>
@@ -11,6 +12,7 @@
 #include <Misc/BSFixedString.h>
 #include <ScopedSet.h>
 #include <adapters/Animation/GraphInternalState.h>
+#include <adapters/Animation/GraphPicks.h>
 #include <adapters/Animation/PlayerAnimation.h>
 #include <utility>
 
@@ -111,13 +113,18 @@ class SkyrimGraph final : public GraphTarget
 
     bool RestoreGraph(const ActorKey&, const GraphPoint& aPoint) override
     {
-        if (Project(m_graph) != aPoint.project)
+        const auto* words = m_graph.behaviorGraph->animationVariables;
+        if (!words || !words->data || words->size != aPoint.variables.words.size() ||
+            Project(m_graph) != aPoint.project)
             return false;
         hkEventContext context(&m_graph.character, m_graph.hkWorldM ? m_graph.hkWorldM->GetWorld() : nullptr);
         if (!GraphInternalState::Give(m_graph, context, aPoint.state, aPoint.variables.words))
             return false;
         m_graph.behaviorGraph->stateOrTransitionChanged = aPoint.activeNodesChanged;
         SetRandom(aPoint.variables);
+        m_graph.holder->actorState.SetSitSleepStateFlags(aPoint.sit);
+        for (const auto& prop : aPoint.props)
+            AnimationObjects::Hold(*m_graph.holder, {prop.form, prop.drawn});
         return true;
     }
 
@@ -131,12 +138,13 @@ class SkyrimGraph final : public GraphTarget
         return true;
     }
 
-    bool StepGraph(const ActorKey&, float aStep, const GraphVariables& aVariables) override
+    bool StepGraph(const ActorKey&, const GraphInput& aStep) override
     {
-        if (!Write(aVariables))
+        if (!Write(aStep.variables))
             return false;
         auto data = m_data;
-        data.deltaTime = aStep;
+        const ScopedSet choices(g_picks, GraphPicks{&m_graph.character, nullptr, &aStep.picks});
+        data.deltaTime = aStep.step;
         data.force = false;
         data.interpAllowed = false;
         m_result = m_calls.update(&m_graph, &data, m_pScratch);
@@ -211,23 +219,32 @@ char PlayerAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData
     return target.Present();
 }
 
-void PlayerAnimation::Step(hkbBehaviorGraph* apGraph, float aStep)
+void PlayerAnimation::Step(hkbBehaviorGraph* apGraph, hkEventContext* apContext, float aStep,
+                           Engine::SignatureOf<58329>* apReal)
 {
     // 58329 is also called by sub-behaviours. Only the outer graph takes the owner's real step.
     if (!s_owner || s_owner->recorded || s_owner->graph.behaviorGraph != apGraph)
-        return;
+        return apReal(apGraph, apContext, aStep);
     s_owner->recorded = true;
     const auto* owner = s_owner;
     std::optional<GraphPoint> point;
-    if (owner->recorder.WantsPoint())
+    auto& actor = *owner->graph.holder;
+    if (owner->recorder.WantsPoint() && !actor.InPair() && !actor.IsInKillMove() && !actor.InPairClip())
     {
         point.emplace();
         point->state = GraphInternalState::Take(owner->graph);
         point->project = Project(owner->graph);
         point->activeNodesChanged = apGraph->stateOrTransitionChanged != 0;
         point->clips = owner->source.Held(owner->manager);
+        point->sit = actor.actorState.GetSitSleepState();
+        for (const auto& prop : AnimationObjects::Of(actor))
+            point->props.push_back({prop.AnimObject, prop.Drawn});
     }
-    owner->recorder.Update(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
+    owner->recorder.BeginUpdate(owner->tick, aStep, ReadVariables(owner->graph), std::move(point));
+    std::vector<NodePick> picks;
+    const ScopedSet choices(g_picks, GraphPicks{&owner->graph.character, &picks});
+    apReal(apGraph, apContext, aStep);
+    owner->recorder.EndUpdate(std::move(picks));
 }
 
 bool PlayerAnimation::Event(BShkbAnimationGraph* apGraph, const BSFixedString* apEvent) const

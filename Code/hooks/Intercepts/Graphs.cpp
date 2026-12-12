@@ -27,8 +27,28 @@ struct BehaviourUpdate : Detour<58329>
     static void Hook(hkbBehaviorGraph* apBehaviour, hkEventContext* apContext, float aStep)
     {
         if (s_callbacks.step)
-            s_callbacks.step(apBehaviour, aStep);
+            return s_callbacks.step(apBehaviour, apContext, aStep, &Real);
         Real(apBehaviour, apContext, aStep);
+    }
+};
+
+struct MatchRagdollPose : Detour<59583>
+{
+    static void Hook(hkbPoseMatchingGenerator* apNode, void* apContext, float aStep)
+    {
+        if (s_callbacks.match)
+            return s_callbacks.match(apNode, apContext, aStep, &Real);
+        Real(apNode, apContext, aStep);
+    }
+};
+
+struct SynchronizedClip : Detour<63050>
+{
+    static void Hook(BSSynchronizedClipGenerator* apClip, const hkbContext& aContext, float aStep)
+    {
+        if (s_callbacks.scene)
+            return s_callbacks.scene(apClip, aContext, aStep, &Real);
+        Real(apClip, aContext, aStep);
     }
 };
 
@@ -132,6 +152,8 @@ struct CopyForClone : Detour<59723>
 Initializer s_graphHooks([] {
     Install<GraphUpdate>();
     Install<BehaviourUpdate>();
+    Install<MatchRagdollPose>();
+    Install<SynchronizedClip>();
     Install<GraphGenerate>();
     Install<GraphSendEvent>();
     Install<LoadEventClips>();

@@ -14,7 +14,9 @@ namespace Hooks
 struct GraphCallbacks
 {
     char (*update)(BShkbAnimationGraph*, BSAnimationUpdateData*, void*);
-    void (*step)(hkbBehaviorGraph*, float);
+    void (*step)(hkbBehaviorGraph*, hkEventContext*, float, Engine::SignatureOf<58329>*);
+    void (*match)(hkbPoseMatchingGenerator*, void*, float, Engine::SignatureOf<59583>*);
+    void (*scene)(BSSynchronizedClipGenerator*, const hkbContext&, float, Engine::SignatureOf<63050>*);
     bool (*event)(BShkbAnimationGraph*, const BSFixedString*);
     void (*generate)(BShkbAnimationGraph*);
     void (*load)(Actor*, const void*, uint32_t, const BSFixedString*);

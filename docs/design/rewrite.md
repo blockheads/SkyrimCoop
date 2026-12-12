@@ -477,7 +477,7 @@ on completion     retire the finished request, recheck the next one
 on unload         stop ingress, drain native readers, then release storage
 ```
 
-An ID check prevents applying a stale result. It cannot protect memory Skyrim touches before that check. Animation E16 says 63997 takes a raw requester lock before calling back. Cancellation can race the unlock. Keep the callback and holder alive until the job is past both, even across actor removal. Preserve the protections behind `HeldClipLoads.h`, `DeferredClips.h` and `NextClipLoad.h` in `adapters/`.
+An ID check prevents applying a stale result. It cannot protect memory Skyrim touches before that check. Animation E16 says 63997 takes a raw requester lock before calling back. Cancellation can race the unlock. Keep the callback and holder alive until the job is past both, even across actor removal. `animation/ClipQueue` keeps the newest request for a busy slot. `adapters/Animation/ClipFiles.cpp` owns the callback, lock and held files until the loader finishes. An interrupted stream holds its last pose as movement continues. It asks for a fresh point at most once every two seconds and resumes on an applied graph job.
 
 Issue clip requests between frames, outside the graph update lock. Keep one load per instant-set slot. Complete displaced waiting requests as superseded. Never replace the in-flight callback. Register before queueing because completion can be synchronous. On unload clear publication and drain in-flight readers before freeing queues or code. Use the same lifetime rule for saddle graphs (§4) and menu lists (§6).
 

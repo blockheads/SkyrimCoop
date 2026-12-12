@@ -1,4 +1,5 @@
 #include <animation/rules/Replay.h>
+#include <animation/rules/Variables.h>
 #include <array>
 #include <cmath>
 
@@ -18,6 +19,14 @@ bool OwnsGraph(const ActorRole* apActor, PlayerId aSender, ActorLife aBody)
     return apActor && apActor->owner == aSender && apActor->body == aBody;
 }
 
+std::optional<uint64_t> RetryPoint(uint64_t aNow, uint64_t aRetryAfter)
+{
+    constexpr uint64_t kRetryMs = 2000;
+    if (aNow < aRetryAfter)
+        return {};
+    return aNow + kRetryMs;
+}
+
 bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph)
 {
     return aGraph && aGraph->key == aKey && aKey.registration && aKey.graph && aKey.model;
@@ -33,8 +42,12 @@ bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<Native
 bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)
 {
     const auto& next = aPoint.next;
-    if (!next.stream.generation || !aPoint.project || aPoint.state.empty() || next.update > next.operation)
+    if (!next.stream.generation || !aPoint.project || aPoint.state.empty() || aPoint.sit > 15 ||
+        next.update > next.operation)
         return false;
+    for (const auto& prop : aPoint.props)
+        if (!prop.form)
+            return false;
     std::array<bool, 48> slots{};
     for (const auto& clip : aPoint.clips)
     {
@@ -67,7 +80,7 @@ RunDecision DecideRun(const StreamPosition* apPosition, const GraphRun& aRun)
     StreamPosition after{aRun.first, apPosition ? apPosition->tick : 0, gap};
     for (const auto& input : aRun.inputs)
     {
-        if (after.next.operation == UINT64_MAX)
+        if (!ValidChanges(input) || after.next.operation == UINT64_MAX)
             return {};
         ++after.next.operation;
         switch (input.kind)
@@ -105,7 +118,7 @@ size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
         if (!due || !aFrame.Due({*due}) || input.kind == GraphOperation::Load)
             break;
         // Bound catch-up in a single animation job. A pose still belongs to the fourth step.
-        if (updates == 4 && input.kind != GraphOperation::Generate)
+        if (count >= 64 || (updates == 4 && input.kind != GraphOperation::Generate))
             break;
         if (input.kind == GraphOperation::Update)
             ++updates;

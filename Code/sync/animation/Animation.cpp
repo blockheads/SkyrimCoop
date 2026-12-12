@@ -2,6 +2,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <animation/Animation.h>
 #include <animation/rules/Replay.h>
+#include <animation/rules/Variables.h>
 #include <copy/CopyTypes.h>
 #include <core/Lookup.h>
 #include <utility>
@@ -31,11 +32,8 @@ void Animation::Capture(GameLoop, ActorLife aLocal, uint64_t aNow)
             if (SendPoint(key, graph, *point))
                 m_refresh.erase(key.body.actor);
         }
-        else if (const auto* run = std::get_if<GraphRun>(&recording.data))
-        {
-            if (CanCapture(world, key, graph, run->first.stream))
-                m_session.Send(MessageFrom<RequestGraphRun>(*run));
-        }
+        else if (const auto& run = std::get<GraphRun>(recording.data); CanCapture(world, key, graph, run.first.stream))
+            m_session.Send(MessageFrom<RequestGraphRun>(run));
     }
     // Keep a request during a rebuild. A worker can only answer it at the next safe pre-step.
     for (const auto& [id, required] : m_refresh)
@@ -133,7 +131,6 @@ void Animation::Interrupt(Stream& aStream)
     aStream.inputs.clear();
     aStream.point.reset();
     aStream.installed.reset();
-    aStream.waiting = true;
 }
 
 std::vector<GraphTime> Animation::Played() const
@@ -153,11 +150,10 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
         return;
     if (stream->position.interrupted)
     {
-        if (stream->waiting && m_clock.Tick() >= stream->retryAfter)
+        if (const auto retry = RetryPoint(m_clock.Tick(), stream->retryAfter))
         {
             m_session.Send(MessageFrom<RequestGraphRefresh>(stream->position.next.stream));
-            stream->waiting = false;
-            stream->retryAfter = m_clock.Tick() + 2000;
+            stream->retryAfter = *retry;
         }
         return;
     }
@@ -229,6 +225,17 @@ void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFra
         auto& input = aStream.inputs.front().input;
         if (input.kind == GraphOperation::Update)
             tick = input.tick;
+        if (input.kind == GraphOperation::Update || input.kind == GraphOperation::Event)
+        {
+            if (input.incremental)
+            {
+                auto expanded = ApplyChanges(aStream.words, input.changes);
+                if (!expanded)
+                    return Interrupt(aStream);
+                input.variables.words = std::move(*expanded);
+            }
+            aStream.words = input.variables.words;
+        }
         inputs.push_back(std::move(input));
         aStream.inputs.pop_front();
     }

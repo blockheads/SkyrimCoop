@@ -31,6 +31,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::vector<GraphOperation> operations;
     std::vector<std::pair<uint16_t, GraphVariables>> events;
     std::vector<float> steps;
+    std::vector<NodePick> picks;
     std::function<void()> beforeWrite;
     std::function<void()> onQueue;
     std::function<void()> onDrain;
@@ -84,7 +85,7 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
     [[nodiscard]] bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
     [[nodiscard]] bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) override;
-    [[nodiscard]] bool StepGraph(const ActorKey& aActor, float aStep, const GraphVariables& aVariables) override;
+    [[nodiscard]] bool StepGraph(const ActorKey& aActor, const GraphInput& aStep) override;
     [[nodiscard]] bool Generate(const ActorKey& aActor) override;
     [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
     [[nodiscard]] std::optional<uint64_t> PollClips(uint64_t aRequest) override;

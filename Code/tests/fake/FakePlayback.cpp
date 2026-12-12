@@ -90,14 +90,15 @@ bool FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const Grap
     return true;
 }
 
-bool FakePlayback::StepGraph(const ActorKey& aActor, float aStep, const GraphVariables& aVariables)
+bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)
 {
     if (!Live(aActor))
         return false;
     operations.push_back(GraphOperation::Update);
-    steps.push_back(aStep);
+    steps.push_back(aStep.step);
+    picks = aStep.picks;
     auto& graph = graphs.at(aActor.body.actor);
-    graph.variables = aVariables;
+    graph.variables = aStep.variables;
     ++graph.next.update;
     return true;
 }

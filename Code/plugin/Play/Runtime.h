@@ -1,4 +1,5 @@
 #pragma once
+#include <adapters/Animation/ClipStatus.h>
 #include <memory>
 
 namespace Coop
@@ -7,6 +8,7 @@ struct GameInput;
 struct GamePorts;
 namespace Runtime
 {
+[[nodiscard]] Native::ClipStatus PendingClips();
 void ConnectHooks();
 void Stop();
 [[nodiscard]] bool FinishFileJobs();

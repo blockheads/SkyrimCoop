@@ -221,3 +221,56 @@ TEST_CASE_METHOD(PlaybackGames, "An unavailable clip cannot request another grap
     Frames(15);
     CHECK(away.restores.size() == 1);
 }
+
+TEST_CASE("Only the newest clip request waiting for a busy slot may load",
+          "[animation][clip-lifetime][next-clip-load][req:features/animation:E6]")
+{
+    FakeCopies actors;
+    FakePlayback native(actors);
+    native.local[guard.actor] = source;
+    ClipQueue queue;
+    auto first = queue.Request(source, {4, "Sit"});
+    CHECK(native.queued.empty());
+    queue.BetweenFrames(native);
+    REQUIRE(native.jobs.size() == 1);
+    const auto load = native.TakeJob();
+    first.reset();
+    const auto replaced = queue.Request(source, {4, "Drink"});
+    const auto newest = queue.Request(source, {4, "Eat"});
+    CHECK(replaced->result == ClipResult::Superseded);
+    queue.BetweenFrames(native);
+    CHECK(native.queued == std::vector<std::string>{"Sit"});
+    load.Complete(10);
+    queue.BetweenFrames(native);
+    CHECK(native.queued == std::vector<std::string>{"Sit", "Eat"});
+    CHECK(native.released == std::vector<uint64_t>{10});
+    REQUIRE(native.jobs.size() == 1);
+    native.TakeJob().Complete(11);
+    queue.BetweenFrames(native);
+    CHECK(newest->result == ClipResult::Bound);
+    CHECK(native.bound == std::vector<std::string>{"Eat"});
+    CHECK(native.readers.empty());
+}
+
+TEST_CASE("A clip released before the next frame leaves no job on the actor",
+          "[animation][clip-lifetime][deferred-clips][req:features/animation:E6]")
+{
+    FakeCopies actors;
+    FakePlayback native(actors);
+    native.local[guard.actor] = source;
+    ClipQueue queue;
+    auto ticket = queue.Request(source, {3, "Carry"});
+    SECTION("The owner withdraws its request")
+    {
+        ticket.reset();
+    }
+    SECTION("The reference is already gone")
+    {
+        native.local.clear();
+    }
+    queue.BetweenFrames(native);
+    CHECK(native.attempts == 0);
+    CHECK(native.readers.empty());
+    if (ticket)
+        CHECK(ticket->result == ClipResult::Failed);
+}
