@@ -4,6 +4,7 @@
 #include <Functions/References.h>
 #include <RTTI.h>
 #include <TES.h>
+#include <Utils.h>
 #include <VersionDb.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
