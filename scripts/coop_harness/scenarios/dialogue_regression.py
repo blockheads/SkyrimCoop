@@ -1,9 +1,9 @@
 """Player-input coverage for competing picks, late closes and same-topic mouse choices."""
 import contextlib
-import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+from ..actions.dialogue import takes_pick
 from ..common import (BRENUIN, CLAW_FOUND_LINES, CLAW_TOPIC, DOWN_KEY,
                       GIFT_OF_CHARITY, GIVE_COIN_TOPIC, GOLDEN_CLAW, LUCAN, LUCAN_TROUBLE_TOPIC,
                       NO_CLAW_LINE, UP_KEY)
@@ -11,12 +11,31 @@ from . import dialogue_mouse as mouse, dialogue_repro as evidence, menus
 from .dialogue import expect_claw_lines
 
 
-def picks(ctx, mark):
-    result = []
-    for row in ctx.log_trail('', mark)[0]:
-        if match := re.search(r'Dialogue: player (\d+) picked topic ([0-9A-F]+) \(info ([0-9A-F]+)\)', row['text']):
-            result.append({'player': int(match[1]), 'topic': int(match[2], 16), 'info': int(match[3], 16)})
-    return result
+def clicked_text(ctx, instance):
+    path = '_root.DialogueMenu_mc.TopicListHolder.TextCopy_mc.textField.text'
+    return ctx.player_command(instance, {'cmd': 'menu_var', 'menu': 'Dialogue Menu', 'path': path})['value']
+
+
+def winning_pick(host, before, requested):
+    """HostDialogue advances step once per successful Say. A cursor move or list rebuild cannot win."""
+    turn = host['shared']
+    choice = requested.get(turn['target'])
+    text = turn['picked']
+    # The shared list appends [name] to private rows. The spoken answer uses the line itself.
+    if (choice and turn['id'] == before['id'] != 0 and turn['step'] == before['step'] + 1
+            and host['current_info'] == choice['info'] and text
+            and (choice['text'] == text or choice['text'].startswith(text + ' ['))):
+        return dict(player=turn['target'], topic=choice['topic'], info=choice['info'], text=text)
+
+
+def restored(ctx, before, steps):
+    host, guest = ctx.dialogue(''), ctx.dialogue('client')
+    for state in (host, guest):
+        turn = state['shared']
+        if (not state['menu'] or not takes_pick(state) or turn['id'] != before['id']
+                or turn['step'] != before['step'] + steps or (not steps and turn['list'] != before['list'])):
+            return False
+    return bool(host['options']) and guest['options'] == host['options']
 
 
 def mouse_racing_pick(ctx, instance, point, clicks=1):
@@ -121,16 +140,18 @@ def _competing_picks(ctx, double_click):
             highlight(ctx, 'client', index)
             ctx.wait_for('both players highlight the coin', lambda: ctx.cursor_index('') == index, 5)
             balance = ctx.player_golds()
+            visitor = ctx.player_command('client', {'cmd': 'status'})['player_id']
+            requested = {visitor: options[index]}
             targets = {}
             if double_click:
                 mouse.hover(ctx, 'client', index, mouse.calibrate(ctx, 'client'))
             else:
-                other = next(i for i in range(len(options)) if i != index)
+                other = next(i for i, option in enumerate(options) if option['topic'] != GIVE_COIN_TOPIC)
+                requested[1] = options[other]
                 for name, choice in [('', other), ('client', index)]:
                     scale = mouse.calibrate(ctx, name)
                     targets[name] = mouse.target(ctx, name, choice, scale)
-            _, mark = ctx.log_trail('', 1 << 62)
-            _, guest_mark = ctx.log_trail('client', 1 << 62)
+            before = ctx.dialogue('')['shared']
             if double_click:
                 ctx.click('client')
                 ctx.click('client')
@@ -140,28 +161,20 @@ def _competing_picks(ctx, double_click):
                     futures = [pool.submit(mouse_racing_pick, ctx, name, targets[name]['point'], 2 if name else 1) for name in ('', 'client')]
                     for future in futures:
                         future.result()
-            accepted = ctx.wait_for('the host accepts a competing choice', lambda: picks(ctx, mark), 10)
-            winner = accepted[0]
-            wanted = next((option for option in options if option['topic'] == winner['topic'] and option['info'] == winner['info']),
-                          next(option for option in options if option['topic'] == winner['topic']))
-            ctx.wait_for('every menu shows the winning choice rather than its rejected local click', lambda: all(
-                ctx.menu_var(name, 'Dialogue Menu', '_root.DialogueMenu_mc.TopicListHolder.TextCopy_mc.textField.text') == wanted['text']
-                for name in ('', 'client')), 3)
-            requested = {name or 'host': [row for row in ctx.log_trail(name, since)[0]
-                                         if 'Dialogue: picks option ' in row['text']]
-                         for name, since in [('', mark), ('client', guest_mark)]}
+            winner = ctx.wait_for('the host says one of the requested lines for its picker',
+                                  lambda: winning_pick(ctx.dialogue(''), before, requested), 10)
+            ctx.wait_for('both movies show the winning choice', lambda: all(
+                clicked_text(ctx, name) == winner['text'] for name in ('', 'client')), 3)
             evidence.capture(ctx, folder, 'winning', accepted=winner, requested=requested)
             cost = int(winner['topic'] == GIVE_COIN_TOPIC)
             # Only the guest picks the coin (the host the other line): it alone pays (inventory-changes.md, "Gold").
             paid = {'client': balance['client'] - cost, '': balance['']}
             ctx.wait_golds('the guest alone pays for exactly one accepted choice', paid)
-            ctx.wait_for('both lists recover after the accepted choice', lambda: ready(ctx), 45)
-            accepted = picks(ctx, mark)
-            evidence.capture(ctx, folder, 'recovered', accepted=accepted, gold_before=balance, gold_after=ctx.player_golds())
-            if ctx.player_golds() != paid:
-                raise ctx.failure(f'the gold changed again while the lists recovered: {ctx.carried_gold()}')
-            if len(accepted) != 1 or (double_click and accepted[0]['topic'] != GIVE_COIN_TOPIC):
-                raise ctx.failure(f'competing input said more than one choice, or the double click not the coin: {accepted}')
+            ctx.wait_for('both lists recover exactly one answer later', lambda: restored(ctx, before, 1), 45)
+            after = ctx.player_golds()
+            evidence.capture(ctx, folder, 'recovered', accepted=winner, gold_before=balance, gold_after=after)
+            if after != paid or not restored(ctx, before, 1):
+                raise ctx.failure(f'competing input changed the answer or the payment during recovery: {winner}, {after}')
             ctx.leave_dialogue('client')
             ctx.leave_dialogue('')
             ctx.wait_for('the recovered conversation can end normally', lambda: all(ctx.takes_input(n) for n in ('', 'client')), 10)
@@ -198,15 +211,18 @@ def _same_topic_mouse(ctx):
             mouse.hover(ctx, 'client', forbidden, scale)
             if mouse.value(ctx, 'client', 'selectedEntry.text') != options[forbidden]['text']:
                 raise ctx.failure('the forbidden claw row renders the wrong text')
-            _, mark = ctx.log_trail('', 1 << 62)
-            _, guest_mark = ctx.log_trail('client', 1 << 62)
+            visitor = ctx.player_command('client', {'cmd': 'status'})['player_id']
+            before = ctx.dialogue('client')['shared']
+            # onSelectionClick copies the actual row into TextCopy and hides the list. Only a restore can
+            # show that same list again without advancing the turn (dialogue.md and rules/Menu.cpp).
+            if clicked_text(ctx, 'client') == options[forbidden]['text']:
+                raise ctx.failure('the forbidden row was already the last clicked line')
             ctx.click('client')
-            ctx.wait_for('the guest receives a local refusal for the other player\'s claw INFO', lambda: any(
-                f'(topic {CLAW_TOPIC:X}) is another player\'s: not sent' in row['text']
-                for row in ctx.log_trail('client', guest_mark)[0]), 10)
-            ctx.wait_for('refusing another player\'s same-topic line restores both usable lists', lambda: ready(ctx), 10)
-            if picks(ctx, mark) or ctx.item_count('client', 0x14, GOLDEN_CLAW) != 1:
-                raise ctx.failure('the forbidden same-topic mouse choice was executed')
+            ctx.wait_for('the movie registers the click on the forbidden row',
+                         lambda: clicked_text(ctx, 'client') == options[forbidden]['text'], 3)
+            ctx.wait_for('refusing the private line restores the original lists', lambda: restored(ctx, before, 0), 10)
+            if ctx.item_count('client', 0x14, GOLDEN_CLAW) != 1:
+                raise ctx.failure('the forbidden same-topic mouse choice took the claw')
             evidence.capture(ctx, folder, 'refused', requested=options[forbidden])
             # Un-settled hovers over every row first: the click still picks the last hovered row's INFO.
             for index in [*range(len(options)), forbidden]:
@@ -216,10 +232,10 @@ def _same_topic_mouse(ctx):
                 raise ctx.failure('the owned claw row renders the wrong text')
             ctx.click('client')
             wanted = options[owned]
-            ctx.wait_for('the host accepts exactly the highlighted claw INFO', lambda: any(
-                choice['topic'] == wanted['topic'] and choice['info'] == wanted['info'] for choice in picks(ctx, mark)), 10)
-            ctx.wait_for('the host actually says the guest\'s claw line', lambda: ctx.dialogue('')['current_info'] == wanted['info'], 10)
-            evidence.capture(ctx, folder, 'accepted', wanted=wanted, accepted=picks(ctx, mark))
+            winner = ctx.wait_for('the host says the highlighted INFO for the guest',
+                                  lambda: winning_pick(ctx.dialogue(''), before, {visitor: wanted}), 10)
+            evidence.capture(ctx, folder, 'accepted', wanted=wanted, accepted=winner)
+            ctx.wait_for('the guest hands over the claw', lambda: ctx.item_count('client', 0x14, GOLDEN_CLAW) == 0, 20)
             if ctx.item_count('', 0x14, GOLDEN_CLAW):
                 raise ctx.failure('the host was given the guest\'s claw')
             ctx.wait_for('the claw answer finishes before teardown',

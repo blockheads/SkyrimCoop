@@ -4,7 +4,7 @@ from unittest.mock import Mock, call
 
 from .game import WRITES_WITH
 from .common import CLAW_FOUND_LINES, CLAW_TOPIC, GOLDEN_CLAW, LUCAN, NO_CLAW_LINE
-from .scenarios import dialogue, dialogue_witness as witness, native_followers, story
+from .scenarios import dialogue, dialogue_regression as mouse, dialogue_witness as witness, native_followers, story
 
 
 def once(description, check, timeout, **kwargs):
@@ -47,6 +47,31 @@ class GuestChoice(unittest.TestCase):
             wrong = dict(accepted, shared=dict(accepted["shared"], **change))
             self.assertFalse(witness.says_guest_line(wrong, self.guest["shared"], 71, 6, 91))
         self.assertFalse(witness.says_guest_line(accepted, self.guest["shared"], 71, 6, 90))
+
+
+class CompetingClicks(unittest.TestCase):
+    def test_the_picker_info_and_single_step_must_match(self):
+        before = dict(id=92, step=2)
+        wanted = {1: dict(topic=40, info=42, text="News?"), 8: dict(topic=40, info=48, text="A coin [Sam]")}
+        turn = dict(id=92, step=3, target=8, picked="A coin")
+        host = dict(shared=turn, current_info=48)
+        self.assertEqual(mouse.winning_pick(host, before, wanted),
+                         dict(player=8, topic=40, info=48, text="A coin"))
+        for change in (dict(id=91), dict(step=4), dict(step=2), dict(target=1), dict(picked="News?")):
+            self.assertIsNone(mouse.winning_pick(dict(host, shared=dict(turn, **change)), before, wanted))
+        self.assertIsNone(mouse.winning_pick(dict(host, current_info=42), before, wanted))
+
+    def test_a_refused_click_must_restore_both_original_lists(self):
+        turn = dict(id=90, step=3, list=5)
+        row = dict(shared=turn, speaker_talking=False, swf=dict(state=1, allow_progress=1),
+                   menu=True, options=[dict(info=42)])
+        ctx = Mock()
+        for change in (dict(menu=False), dict(options=[]), dict(shared=dict(turn, list=6)),
+                       dict(shared=dict(turn, step=4)), dict(swf=dict(state=2, allow_progress=1))):
+            ctx.dialogue.side_effect = [row, dict(row, **change)]
+            self.assertFalse(mouse.restored(ctx, turn, 0))
+        ctx.dialogue.side_effect = [row, row]
+        self.assertTrue(mouse.restored(ctx, turn, 0))
 
 
 class JudgedLine(unittest.TestCase):
