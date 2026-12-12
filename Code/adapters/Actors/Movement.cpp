@@ -244,8 +244,9 @@ void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
     bool changed{};
     const auto follow = [&](Entry& entry) {
         std::optional<Location> goal;
-        const auto target = std::ranges::find(aTargets, entry.key, &Controller::key);
-        if (target != aTargets.end())
+        const auto target = std::ranges::lower_bound(aTargets, entry.key.body.actor, {},
+                                                     [](const Controller& aGoal) { return aGoal.key.body.actor; });
+        if (target != aTargets.end() && target->key == entry.key)
         {
             const auto ref = entry.Resolve();
             if (auto* actor = ref.Get())
@@ -290,8 +291,11 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         if (!body.goal || aDelta <= 0)
             return true;
         const auto& goal = *body.goal;
+        // A native door or reattachment can move an actor between publication and the job.
+        if (!apActor->parentCell || SubjectId{apActor->parentCell->formID} != goal.cell)
+            return true;
         const auto* process = apActor->currentProcess;
-        if (!process || !process->middleProcess || !process->middleProcess->charController || !apActor->parentCell ||
+        if (!process || !process->middleProcess || !process->middleProcess->charController ||
             !apActor->parentCell->IsFullyLoaded())
         {
             apActor->SetPosition(Point(goal), true);

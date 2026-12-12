@@ -12,7 +12,7 @@ struct MovementPort : PlacementPort
     [[nodiscard]] virtual std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const = 0;
     [[nodiscard]] virtual bool PlaceFallen(const FallenActor& aActor, const Location& aPlace) = 0;
     virtual void Place(const ActorKey& aKey, const Location& aPlace, bool aArrival) = 0;
-    // Replace the full set each frame. A missing controller stops following its previous goal.
+    // Replace the full set in subject order. A missing controller stops following its previous goal.
     virtual void SetDriveTargets(std::span<const Controller> aTargets) = 0;
 };
 } // namespace Coop
