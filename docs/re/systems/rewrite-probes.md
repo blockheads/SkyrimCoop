@@ -7,8 +7,8 @@ the former working harness and the address library. Only a harness build registe
 
 - **14607 and 14608.** Both take a form and flags. They tail-call the same change recorder at
   0x140616ce0 with false or true as its fourth argument. Only the low byte of the result indicates
-  a recorded change. Retain the existing return type for each hook. The counter observes the same
-  result as the normal world callback. Removing flags at 35511 is outside this count.
+  a recorded change. The 14607 hook already returns `bool`. Only 14608 needs an explicit mask
+  on its wider result. The counter observes the same result as the normal world callback. Removing flags at 35511 is outside this count.
 - **32374.** The manager's second argument is the event-processing code. The third is an event
   pointer. It may be null. At 0x140534780 the second word is the event type and at 0x1405347b2
   the first word is its id. The fourth argument describes a node or quest on the matching cases
@@ -23,6 +23,12 @@ the former working harness and the address library. Only a harness build registe
   63997. The harness can hold this particular job for a deletion scenario. It returns zero while
   held, as the old ClipLoads hook did, and otherwise calls the original once. A snapshot holds
   only the manager lock. Private lock and callback addresses are compared outside that lock.
+  The harness intentionally delays completions in two guest scenarios. `copy_deleted_while_clips_load`
+  holds across the turn and removal (30 s and 10 s waits, with a release for initial idles).
+  `instant_clip_load_replaced` watches the queue for up to 45 s. Both release in `unstage`, even
+  after a missed reply. World loss and harness shutdown clear the hold. The frame poll releases
+  a stranded job after two minutes, and status reads never extend the deadline. Player builds
+  have no 63980 intercept.
 - **37511.** A fresh check of the payment forwarding hook confirmed the three incoming arguments.
   The call at 0x14068a95d supplies the inventory changes, source, amount and destination in that
   order. The two known callers retain their classification. Other calls go straight through.

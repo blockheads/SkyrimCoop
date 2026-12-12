@@ -3297,6 +3297,14 @@ class ClipLoads(unittest.TestCase):
         self.ctx.CLIP_LOADS_HELD = set()
         self.ctx.failure = TestFailure
 
+    def test_clip_release_precedes_cleanup_that_can_fail(self):
+        from coop_harness.actions.repro import ReproActions
+        self.ctx.CLIP_LOADS_HELD = {"client"}
+        self.ctx.voice_unwatch.side_effect = TestFailure("observer unavailable")
+        with self.assertRaisesRegex(TestFailure, "observer unavailable"):
+            ReproActions.unstage(self.ctx)
+        self.ctx.hold_clip_loads.assert_called_once_with("client", False)
+
     def test_missed_replies_leave_the_hold_for_unstage(self):
         from coop_harness.actions.repro import ReproActions
         self.ctx.player_command.side_effect = [TestFailure("timeout"), {"held": True}, {"held": False}]

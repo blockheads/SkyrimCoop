@@ -7,6 +7,7 @@
 #include <TestHarness/Play/ClipProbe.h>
 #include <adapters/Actors/Reference.h>
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <vector>
 
@@ -62,6 +63,7 @@ struct Witness
 
 using Locks = std::map<const BSRecursiveLock*, Owner>;
 std::atomic_bool s_held{}; // Only this flag crosses threads.
+std::chrono::steady_clock::time_point s_release;
 uint64_t s_next{};
 Locks s_readers;
 std::map<const AnimationFileLoad*, Witness> s_seen;
@@ -173,6 +175,13 @@ void PollClipProbe()
 {
     if (!ClipJobHeld())
         return;
+    // Scenario cleanup normally releases the job. The runner may have exited without a reply.
+    if (std::chrono::steady_clock::now() >= s_release)
+    {
+        s_held.store(false);
+        s_seen.clear();
+        return;
+    }
     if (auto* manager = AnimationFileManager::Get())
         Remember(Snapshot(*manager));
     else
@@ -201,6 +210,8 @@ std::optional<Json> ClipProbe(std::string_view aCommand, const Json& aRequest)
         return Json{{"ok", false}, {"error", manager ? "clip hold requires the animation file job probe (63980)"
                                                     : "animation file manager unavailable"}};
     }
+    if (hold && !ClipJobHeld())
+        s_release = std::chrono::steady_clock::now() + std::chrono::minutes(2);
     s_held.store(hold);
     const auto loads = Snapshot(*manager);
     Remember(loads);

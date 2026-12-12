@@ -794,6 +794,10 @@ class ReproActions:
 
     def unstage(ctx):
         """Removes what stage made (objects, spawned NPCs, out of the follower slot first) in both games and thaws the world."""
+        held = getattr(ctx, "CLIP_LOADS_HELD", None)
+        for instance in held.copy() if isinstance(held, set) else ():
+            with contextlib.suppress(TestFailure):
+                ctx.hold_clip_loads(instance, False)
         ctx.voice_unwatch()
         with contextlib.suppress(TestFailure):
             ctx.freeze_world(False)
@@ -802,10 +806,6 @@ class ReproActions:
             with contextlib.suppress(TestFailure):
                 ctx.line_delay(0)
             ctx.LINE_DELAY = 0
-        held = getattr(ctx, "CLIP_LOADS_HELD", None)
-        for instance in held.copy() if isinstance(held, set) else ():
-            with contextlib.suppress(TestFailure):
-                ctx.hold_clip_loads(instance, False)
         ctx.unpin_world()
         for kind, ref in reversed(ctx.staged()):
             if kind == "item":  # an item stage gave a player: only the surplus still above its count before
