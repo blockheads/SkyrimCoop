@@ -190,6 +190,7 @@ ENGINE_SIGNATURE(68109, void(void*)); // ScrapArray::Free
 ENGINE_SIGNATURE(68115, void*(GameHeap*, size_t aSize, size_t aAlignment, bool aAligned)); // MemoryManager::Allocate
 ENGINE_SIGNATURE(68116, void*(GameHeap*, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned)); // MemoryManager::Reallocate
 ENGINE_SIGNATURE(68117, void(GameHeap*, void* apPtr, bool aAligned)); // MemoryManager::Deallocate
+ENGINE_SIGNATURE(68220, uint32_t(uint32_t&, uint32_t)); // CalculateCRC32_32
 ENGINE_SIGNATURE(68221, uint32_t(uint32_t&, const char*)); // CalculateCRC32_64
 ENGINE_SIGNATURE(68233, void(BSReadWriteLock*)); // BSReadWriteLock::LockForRead
 ENGINE_SIGNATURE(68234, void(BSReadWriteLock*)); // BSReadWriteLock::LockForWrite

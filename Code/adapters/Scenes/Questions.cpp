@@ -3,7 +3,6 @@
 #include <Primitives.h>
 #include <adapters/Scenes/PlayerScreen.h>
 #include <atomic>
-#include <mutex>
 #include <utility>
 
 namespace Coop::Native
@@ -37,16 +36,6 @@ MessageText Borrow(const std::string& aText)
 {
     const auto length = static_cast<uint16_t>(aText.size());
     return {aText.c_str(), length, static_cast<uint16_t>(length + 1)};
-}
-
-bool SameStack(BSScript::IVirtualMachine& aVm, WaitingStack aStack)
-{
-    auto& vm = reinterpret_cast<BSScript::VirtualMachine&>(aVm);
-    const std::lock_guard lock(vm.runningStacksLock);
-    for (const auto& row : vm.allRunningStacks)
-        if (row.key == aStack.number)
-            return row.value && reinterpret_cast<uintptr_t>(row.value) == aStack.instance;
-    return false;
 }
 } // namespace
 
@@ -96,10 +85,10 @@ void PlayerScreen::Resume(WaitingStack aStack, int32_t aAnswer)
 {
     auto* game = GameVM::Get();
     auto* vm = game ? game->virtualMachine : nullptr;
-    if (!vm || !SameStack(*vm, aStack) || !vm->IsWaitingOnLatent(aStack.number))
+    if (!vm)
         return;
     BSScript::Variable result;
     result.Set(aAnswer);
-    vm->ReturnFromLatent(aStack.number, result);
+    vm->ReturnToStack(aStack.number, aStack.instance, result);
 }
 } // namespace Coop::Native

@@ -41,3 +41,6 @@ time	op	id	rva	item
 2026-12-12T18:17:19Z	read	55569	0xa2ad70	{"name":"Journal controls getter"}
 2026-12-12T18:19:22Z	read		0x963530	{"name":"MessageBoxMenu::ShowNextMessage"}
 2026-12-12T18:19:22Z	read	52280	0x963050	{"name":"MessageBoxMenu::ProcessMessage"}
+2026-12-12T18:51:21Z	read	104807	0x14b4840	{"name":"BSScript::Internal::VirtualMachine::Func43_104807"}
+2026-12-12T18:51:30Z	read		0x14c9f60	{"name":"sub_1414C9F60"}
+2026-12-12T18:51:35Z	read	68220	0xce2570	{"name":"CalculateCRC32_32"}

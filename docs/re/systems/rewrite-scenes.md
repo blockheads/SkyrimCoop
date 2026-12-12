@@ -21,6 +21,12 @@
   at +0x40 (intrusive count at callback +8). The relay can discard the borrowed strings on
   return. The UI callback only writes its local answer. The main loop handles delivery and
   checks the original VM stack number, identity and latent state before returning the result.
+* ReturnFromLatent (104807, 0x1414b4840) takes the recursive lock at VM +0x9318 before
+  looking up the stack in both the running (+0x9320) and latent (+0x9350) tables. Its
+  helper at 0x1414c9f60 uses CalculateCRC32_32 (68220, 0x140ce2570) on the 32-bit id
+  masked to capacity minus one. An occupied 24-byte entry has a non-null next pointer
+  at +0x10. The chain ends at the table sentinel. Check the stack pointer at +8 under
+  that same lock and keep it through the native return so a reused id cannot take the reply.
 * 52271 queues under lock 406365 in array 406362. SelectOption (0x140962f50) pins the
   last entry's callback, removes the entry via 52284, clears the menu's showing byte at +0x30
   and uses the button offset at +0x4c. 52284 takes the recursive lock and destroys the entry

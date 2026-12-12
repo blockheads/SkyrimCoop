@@ -4,6 +4,7 @@
 #include <VersionDb.h>
 #include <Functions/Core.h>
 #include <Functions/Misc.h>
+#include <mutex>
 
 uint64_t BSScript::Object::GetHandle()
 {
@@ -43,6 +44,35 @@ BSScript::Variable* BSScript::Object::GetVariable(const char* acpName) noexcept
 }
 
 BSScript::Variable::Variable() = default;
+
+void BSScript::IVirtualMachine::ReturnToStack(uint32_t aStackId, uintptr_t aInstance, const Variable& acValue)
+{
+    if (!aInstance || !IsWaitingOnLatent(aStackId))
+        return;
+
+    // 104807's running stack lookup (1414C9F60). Hold the same recursive lock through the return.
+    ENGINE_FUNCTION(crc, 68220);
+    uint32_t hash{};
+    crc(hash, aStackId);
+    auto& vm = *reinterpret_cast<VirtualMachine*>(this);
+    const std::lock_guard lock(vm.runningStacksLock);
+    const auto& stacks = vm.allRunningStacks;
+    using Entry = decltype(vm.allRunningStacks)::Entry;
+    static_assert(sizeof(Entry) == 0x18 && offsetof(Entry, value) == 8 && offsetof(Entry, next) == 0x10);
+    if (!stacks.entries || !stacks.capacity)
+        return;
+    const auto* entry = &stacks.entries[hash & (stacks.capacity - 1)];
+    for (auto left = stacks.capacity; left && entry && entry != stacks.sentinel && entry->next; --left)
+    {
+        if (entry->key == aStackId)
+        {
+            if (reinterpret_cast<uintptr_t>(entry->value) == aInstance)
+                ReturnFromLatent(aStackId, acValue);
+            return;
+        }
+        entry = entry->next;
+    }
+}
 
 void BSScript::VirtualMachine::WaitOnLatent(uint32_t aStackId) noexcept
 {
