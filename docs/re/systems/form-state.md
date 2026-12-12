@@ -288,6 +288,9 @@ On Steam 1.7.104 the intercepts in `hooks/Intercepts/References.cpp` forward 127
 Only the outermost walk of that array may release it. Once 12728 returns, the adapter takes the list
 lock and rechecks array identity, emptiness and the save-loading bit before removing type 136.
 Other arrays keep the original 12047 path, even during a nested load.
+Lock diagnostics skip the two forwarding intercepts only. The adapter itself stays visible because
+it takes a list lock during a walk and performs the deferred deletion. Check each report against
+the engine's array-to-list order in 12728 and list-to-array order in 12047.
 
 The 1.7.104 read was rechecked on 2026-12-12 at 0x1401884a0 and 0x140172a00. The GameTests
 case `Loading a new quest target clears the last stale alias after the reader returns` loads an

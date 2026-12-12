@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <Functions/Forms.h>
 #include <Functions/Papyrus.h>
 #include <Functions/SaveLoad.h>
@@ -115,6 +116,9 @@ struct Created : Detour<13723>
 Initializer s_referenceHooks([] {
     Install<FinishAliases>();
     Install<RemoveAlias>();
+    // The forwarding frames also appear when Skyrim walks a list without our intervention.
+    LockOrder::IgnoreFrames(EntryOf<FinishAliases>());
+    LockOrder::IgnoreFrames(EntryOf<RemoveAlias>());
     Install<AddChange>();
     Install<ForcedChange>();
     Install<RemoveFlags>();
