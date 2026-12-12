@@ -39,15 +39,30 @@ struct FakeWorld final : WorldPort
     std::set<uint32_t> items, npcs;
     std::vector<ActorLife> moves;
     std::function<void(uint32_t, const ObjectPose&)> onMove;
-    void MoveNpc(const ActorSource& aActor, ObjectAddress aMarker, const NpcMove& aMove) override
+    std::map<SubjectId, ObjectPose> actorPlaces;
+    bool MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove) override
     {
-        REQUIRE(At(aMarker.form).address == aMarker);
-        auto pose = At(aMarker.form).state.pose;
+        ObjectPose pose;
+        if (const auto* ref = std::get_if<ObjectAddress>(&aMarker))
+        {
+            REQUIRE(At(ref->form).address == *ref);
+            pose = At(ref->form).state.pose;
+        }
+        else
+        {
+            const auto* source = std::get_if<ActorSource>(&aMarker);
+            const auto body = source ? source->body : std::get<ActorLife>(aMarker);
+            REQUIRE(body == aMove.target);
+            if (!actorPlaces.contains(body.actor))
+                return false;
+            pose = actorPlaces.at(body.actor);
+        }
         for (size_t i = 0; i < pose.position.size(); ++i)
             pose.position[i] += aMove.offset[i];
         moves.push_back(aActor.body);
         if (onMove)
             onMove(aActor.handle, pose);
+        return true;
     }
     std::vector<uint32_t> spawned;
     std::function<void(uint32_t, const DropSite&)> onSpawn;

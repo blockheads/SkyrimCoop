@@ -37,7 +37,7 @@ class HostObjects
     }
     [[nodiscard]] ObjectCounts Counts() const
     {
-        return {m_records.size(), m_picks.size()};
+        return {m_records.size(), m_picks.size(), m_ignoredMoves};
     }
     [[nodiscard]] ObjectId Id(uint32_t aForm) const;
     [[nodiscard]] ObjectAddress CreatedAddress(ObjectId aId) const;
@@ -58,6 +58,8 @@ class HostObjects
         ActionId recorded{}; // Zero for state the file alone cannot restore.
         bool chest{};
     };
+    [[nodiscard]] bool Move(WorldPort& aPort, const NpcMove& aMove, ActorLife aLocal,
+                            std::span<const ActorSource> aSources);
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
     void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
@@ -87,6 +89,7 @@ class HostObjects
     std::map<uint32_t, ObjectReport> m_cuts;
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;
     std::map<PlayerId, ActionId> m_joining;
+    uint64_t m_ignoredMoves{};
     std::vector<NpcMove> m_moves;
     std::vector<WorldCommand> m_commands;
     std::vector<ObjectOrder> m_orders;

@@ -531,12 +531,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     // 56199 normally queues a post-render MoveToFunctor. Only intercept a registered guest NPC copy.
     // Player movement (including a story trip) retains its separate travel path.
     if (callback == 56199 && self != kPlayer)
-        if (const auto copy = m_actors.NpcCopy(self))
+        if (const auto copy = m_actors.GuestCopy(self, true))
         {
-            if (const auto move = invocation.MoveCopy(*copy, frame.FirstForm(),
-                                                       {frame.Scalar(1), frame.Scalar(2), frame.Scalar(3)},
-                                                       frame.Flag(4)))
+            const auto marker = frame.FirstForm();
+            const auto move = invocation.MoveCopy(*copy, marker, {frame.Scalar(1), frame.Scalar(2), frame.Scalar(3)},
+                                                  frame.Flag(4), m_actors.GuestCopy(marker, false));
+            if (move && input->CanAct())
                 input->MoveNpc(*move);
+            else
+                CountIgnored(IgnoredMove::Marker);
             return Empty(*stack);
         }
     if (plan.task == NativeTask::Dress && plan.items)

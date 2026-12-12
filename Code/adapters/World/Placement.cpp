@@ -31,25 +31,36 @@ std::optional<SpawnPoint> WorldRefs::SpawnLocation(ActorLife aBody, bool aHere, 
     return SpawnPoint{site, base->formType == FormType::Npc};
 }
 
-void WorldRefs::MoveNpc(const ActorSource& aActor, ObjectAddress aMarker, const NpcMove& aMove)
+bool WorldRefs::MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove)
 {
     if (!aActor.handle)
-        return;
+        return false;
     const Reference source(aActor);
-    const HeldObject marker(aMarker);
     auto* actor = source.Get();
-    auto* ref = marker.Get();
-    auto* cell = ref ? ref->GetParentCellEx() : nullptr;
-    if (!actor || actor == PlayerCharacter::Get() || actor->IsDead() || !cell || !cell->IsFullyLoaded() ||
-        ref->IsDeleted())
-        return;
-    auto at = ref->position;
-    at.x += aMove.offset[0];
-    at.y += aMove.offset[1];
-    at.z += aMove.offset[2];
-    const auto angles = aMove.rotate ? ref->rotation : actor->rotation;
-    ENGINE_FUNCTION(move, 56626);
-    move(actor, *TESObjectREFR::GetNullHandle(), cell, cell->worldspace, at, angles);
+    if (!actor || actor == PlayerCharacter::Get() || actor->IsDead())
+        return false;
+
+    const auto place = [&](TESObjectREFR* ref) {
+        auto* cell = ref ? ref->GetParentCellEx() : nullptr;
+        if (!cell || !cell->IsFullyLoaded() || ref->IsDeleted())
+            return false;
+        auto at = ref->position;
+        at.x += aMove.offset[0];
+        at.y += aMove.offset[1];
+        at.z += aMove.offset[2];
+        const auto angles = aMove.rotate ? ref->rotation : actor->rotation;
+        ENGINE_FUNCTION(move, 56626);
+        move(actor, *TESObjectREFR::GetNullHandle(), cell, cell->worldspace, at, angles);
+        return true;
+    };
+    if (const auto* object = std::get_if<ObjectAddress>(&aMarker))
+    {
+        const HeldObject held(*object);
+        return place(held.Get());
+    }
+    const auto* local = std::get_if<ActorSource>(&aMarker);
+    const auto target = local ? Reference(*local) : m_actors.ResolveBody(std::get<ActorLife>(aMarker));
+    return place(target.Get());
 }
 
 void WorldRefs::SpawnNpc(uint32_t aBase, const DropSite& aSite)

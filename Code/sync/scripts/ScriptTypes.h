@@ -175,7 +175,8 @@ struct ScriptInvocation
     PlayerId seller{};
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
     [[nodiscard]] std::optional<NpcMove> MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
-                                                 std::array<float, 3> aOffset, bool aRotate) const;
+                                                 std::array<float, 3> aOffset, bool aRotate,
+                                                 std::optional<ActorKey> aTarget = {}) const;
     [[nodiscard]] std::optional<ScriptGrant> Grant(RewardSource aSource, StoryReward aReward) const;
 };
 

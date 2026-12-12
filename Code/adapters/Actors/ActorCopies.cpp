@@ -146,13 +146,13 @@ ActorMode ActorCopies::Mode(const Actor* apActor) const
     return m_chooseMode(jobs && jobs->guest, apActor->formID == 0x14, jobs && jobs->Find(apActor));
 }
 
-std::optional<ActorKey> ActorCopies::NpcCopy(uint32_t aForm) const
+std::optional<ActorKey> ActorCopies::GuestCopy(uint32_t aForm, bool aNpcOnly) const
 {
     // The VM worker holds only its published view. A guest form number has no meaning on the host.
     const auto* jobs = m_jobs.Published();
     if (jobs && jobs->guest && aForm)
         for (const auto& body : jobs->actors)
-            if (!body.player && body.key.form == aForm)
+            if ((!aNpcOnly || !body.player) && body.key.form == aForm)
                 return body.key;
     return {};
 }

@@ -30,9 +30,10 @@ struct NpcMove
     uint32_t marker{};
     std::array<float, 3> offset{};
     bool rotate{};
+    ActorLife target{}; // Exactly one of a placed marker or an actor life.
     template <class T> void Fields(T& a) noexcept
     {
-        a(player, actor, marker, offset, rotate);
+        a(player, actor, marker, offset, rotate, target);
     }
     bool operator==(const NpcMove&) const = default;
 };

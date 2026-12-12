@@ -286,6 +286,7 @@ Json Status()
     const auto objects = Play::ReadObjects();
     game["objects"] = {{"records", objects.host.records},
                        {"pending_grants", objects.host.pendingGrants},
+                       {"ignored_npc_moves", objects.host.ignoredMoves},
                        {"states_sent", objects.statesSent}};
     return {{"ok", true},
             {"pid", GetCurrentProcessId()},

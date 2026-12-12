@@ -331,13 +331,24 @@ std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryRe
 }
 
 std::optional<NpcMove> ScriptInvocation::MoveCopy(const ActorKey& aCopy, uint32_t aMarker,
-                                                  std::array<float, 3> aOffset, bool aRotate) const
+                                                  std::array<float, 3> aOffset, bool aRotate,
+                                                  std::optional<ActorKey> aTarget) const
 {
     if (!view || view->host == view->local || aCopy.world != view->world || !cause.personal || cause.setup ||
-        cause.world != view->world || cause.line.player != view->local || !aMarker || aMarker >= 0xff000000)
+        cause.world != view->world || cause.line.player != view->local || !aMarker)
         return {};
     const auto* owner = ScriptPlayer(*view, kLocalPlayer);
     if (!owner || owner->body != cause.line.character || aCopy.body == owner->body)
+        return {};
+    if (aMarker == kLocalPlayer)
+        return NpcMove{owner->body, aCopy.body, 0, aOffset, aRotate, owner->body};
+    if (aTarget)
+    {
+        if (aTarget->world != view->world || aTarget->form != aMarker || aTarget->body == aCopy.body)
+            return {};
+        return NpcMove{owner->body, aCopy.body, 0, aOffset, aRotate, aTarget->body};
+    }
+    if (aMarker >= 0xff000000)
         return {};
     return NpcMove{owner->body, aCopy.body, aMarker, aOffset, aRotate};
 }

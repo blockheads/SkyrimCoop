@@ -71,8 +71,13 @@ These are the limits of the world console path for [tools R6](../../requirements
   which withholds shared stages and lets a private quest run locally.
 
 Papyrus [MoveTo](summons.md) normally queues a functor through 56199 and 53955. A guest's own
-script on a registered NPC copy instead posts the life, placed marker, offsets and rotation
-choice. The host requires a free live NPC and the same sender life. It resolves the actual
+script on a registered NPC copy posts its life, offsets, rotation choice and one destination.
+A placed reference keeps its form. The guest maps `0x14` to its own life and another actor
+copy to its registered life. The host rejects `0x14` in a placed marker field, a mixture of
+both addresses and stale lifetimes. Its own player, other guest copies and local NPCs resolve
+through separate native sources. The host counts refusals in `game.objects.ignored_npc_moves`.
+A marker that cannot leave the guest counts with its ignored travel markers.
+The host requires a free live NPC and the same sender life. It resolves the actual
 handles between frames, checks the destination cell and calls 56626 with the null target
 handle, as in `TESObjectREFR::MoveTo`. Movement publishes the resulting position. The guest
 stack completes when the request is posted. A later refusal, a missing marker or an unloaded

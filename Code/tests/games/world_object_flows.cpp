@@ -1297,9 +1297,29 @@ TEST_CASE_METHOD(RideGames, "A guest's personal MoveTo on a stable horse moves t
     CHECK_FALSE(call.MoveCopy(horse, marker, {}, true));
     call.cause.personal = true;
     CHECK_FALSE(call.MoveCopy(horse, 0xff000111, {}, true));
-    const auto proposed = call.MoveCopy(horse, marker, {}, true);
+    const auto destination = GENERATE(0, 1, 2, 3);
+    std::optional<ActorKey> copy;
+    uint32_t form = marker;
+    home.objects.actorPlaces[first.actor].position = {25, 0, 0};
+    if (destination == 1)
+    {
+        form = 0x14; // npc.MoveTo(Game.GetPlayer()) on Ben, not Ana.
+        home.objects.actorPlaces[second.actor].position = {900, 200, 10};
+    }
+    if (destination >= 2)
+    {
+        const auto target = destination == 2 ? grey : third;
+        copy = benGame.actors.actors.at(target.actor).key;
+        form = copy->form;
+        home.objects.actorPlaces[target.actor].position = {900, 200, 10};
+    }
+    const auto offset = destination ? std::array{2.f, 3.f, 4.f} : std::array<float, 3>{};
+    const auto proposed = call.MoveCopy(horse, form, offset, true, copy);
     REQUIRE(proposed);
     const auto move = *proposed;
+    CHECK(move.marker == (destination ? 0 : marker));
+    if (destination)
+        CHECK(move.target == (copy ? copy->body : second));
     input.MoveNpc(move); // Not yet ready.
     input.playing = true;
     input.replaced = true;
@@ -1310,8 +1330,13 @@ TEST_CASE_METHOD(RideGames, "A guest's personal MoveTo on a stable horse moves t
     input.MoveNpc(stale);
     stale.actor = first;
     input.MoveNpc(stale);
+    stale = move;
+    stale.marker = 0;
+    stale.target = {second.actor, LifeId{78}};
+    input.MoveNpc(stale);
     Frame(12);
     CHECK(home.objects.moves.empty());
+    CHECK(host.CountObjects().ignoredMoves == 3);
     CHECK(home.playback.locations.at(44).x == 5);
 
     input.MoveNpc(move);
@@ -1320,9 +1345,9 @@ TEST_CASE_METHOD(RideGames, "A guest's personal MoveTo on a stable horse moves t
     Frame(16);
     REQUIRE(home.objects.moves == std::vector{horse.body});
     const auto& actual = home.playback.locations.at(44);
-    CHECK(actual.x == 900);
-    CHECK(actual.y == 200);
-    CHECK(actual.z == 10);
+    CHECK(actual.x == 900 + offset[0]);
+    CHECK(actual.y == 200 + offset[1]);
+    CHECK(actual.z == 10 + offset[2]);
     for (const auto* visitor : guests)
     {
         CHECK(visitor->objects.moves.empty());

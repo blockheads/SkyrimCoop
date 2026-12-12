@@ -39,7 +39,9 @@ void HostObjects::Retire(GameLoop, ActorLife aBody)
     }
     std::erase_if(m_orders, [aBody](const ObjectOrder& aOrder) { return aOrder.use.player == aBody; });
     std::erase_if(m_picks, [aBody](const auto& aPick) { return aPick.second.grant.player == aBody; });
-    std::erase_if(m_moves, [aBody](const auto& aMove) { return aMove.player == aBody || aMove.actor == aBody; });
+    m_ignoredMoves += std::erase_if(m_moves, [aBody](const auto& move) {
+        return move.player == aBody || move.actor == aBody || move.target == aBody;
+    });
     std::erase_if(m_commands, [aBody](const auto& aEdit) { return aEdit.player == aBody; });
     std::erase_if(m_beastPoints, [aBody](const auto& aChange) { return aChange.player == aBody; });
     std::erase_if(m_contacts, [aBody](const TrapTouch& aTouch) { return aTouch.target == aBody; });
@@ -56,6 +58,28 @@ void HostObjects::MoveNpc(GameLoop, PlayerId aSender, const ActorFacts& aPlayer,
 {
     if (aSender != m_here && MayMoveNpc(aSender, aPlayer, aActor, aMove))
         m_moves.push_back(aMove);
+    else
+        ++m_ignoredMoves;
+}
+
+bool HostObjects::Move(WorldPort& aPort, const NpcMove& aMove, ActorLife aLocal, std::span<const ActorSource> aSources)
+{
+    const auto actor = std::ranges::find(aSources, aMove.actor, &ActorSource::body);
+    const auto* player = Find(m_players, aMove.player.actor);
+    if (actor == aSources.end() || !actor->handle || actor->playback != PlayerId{} || !player ||
+        player->first != aMove.player)
+        return false;
+    if (aMove.marker)
+    {
+        const auto marker = Read(aPort, {aMove.marker});
+        return marker && marker->base && !marker->state.flags.deleted && aPort.MoveNpc(*actor, marker->address, aMove);
+    }
+    if (aMove.target == aLocal)
+        return aPort.MoveNpc(*actor, ActorSource{aLocal}, aMove);
+    if (const auto* guest = Find(m_players, aMove.target.actor))
+        return guest->first == aMove.target && aPort.MoveNpc(*actor, aMove.target, aMove);
+    const auto target = std::ranges::find(aSources, aMove.target, &ActorSource::body);
+    return target != aSources.end() && target->handle && aPort.MoveNpc(*actor, *target, aMove);
 }
 
 void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch)
@@ -255,16 +279,8 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
             Use(aPort, order);
     }
     for (const auto& move : std::exchange(m_moves, {}))
-    {
-        const auto actor = std::ranges::find(aSources, move.actor, &ActorSource::body);
-        const auto* player = Find(m_players, move.player.actor);
-        if (actor == aSources.end() || !actor->handle || actor->playback != PlayerId{} || !player ||
-            player->first != move.player)
-            continue;
-        const auto marker = Read(aPort, {move.marker});
-        if (marker && marker->base && !marker->state.flags.deleted)
-            aPort.MoveNpc(*actor, marker->address, move);
-    }
+        if (!Move(aPort, move, aLocal, aSources))
+            ++m_ignoredMoves;
     for (const auto& touch : std::exchange(m_contacts, {}))
         if (const auto object = Read(aPort, touch.trap);
             object && object->base && !object->state.flags.deleted && !object->state.flags.disabled)

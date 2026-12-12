@@ -196,6 +196,15 @@ TEST_CASE("A placed marker and a free host NPC are required for a guest script m
     horse.use.reset();
     move.marker = 0xff000001;
     CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
+    move.marker = 0x14;
+    CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
+    move.target = player.body;
+    CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
+    move.marker = 0;
+    CHECK(MayMoveNpc(player.owner, player, horse, move));
+    move.target = horse.body;
+    CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));
+    move.target = {};
     move.marker = 0x1c001;
     move.offset[1] = std::numeric_limits<float>::quiet_NaN();
     CHECK_FALSE(MayMoveNpc(player.owner, player, horse, move));

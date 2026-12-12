@@ -25,6 +25,7 @@ struct ObjectCounts
 {
     uint64_t records{};
     uint64_t pendingGrants{};
+    uint64_t ignoredMoves{};
 };
 
 struct ObjectFacts
