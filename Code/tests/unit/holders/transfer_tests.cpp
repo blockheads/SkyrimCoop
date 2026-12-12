@@ -188,6 +188,11 @@ TEST_CASE("A script spends plain items first and keeps each eligible variant int
 
 TEST_CASE("Only an unrelated ordinary chest press can pass a missing placed reference", "[container-transfer]")
 {
+    CHECK(RetryHolder(HolderBlock::Reader, 29999));
+    CHECK_FALSE(RetryHolder(HolderBlock::Reader, 30000));
+    CHECK(RetryHolder(HolderBlock::Missing, 1999));
+    CHECK_FALSE(RetryHolder(HolderBlock::Missing, 2000));
+    CHECK_FALSE(RetryHolder(HolderBlock::Replaced, 0));
     ScriptAction move{.operation = ScriptOp::Store, .player = guest, .target = {SubjectId{0x1a001}}};
     HolderRequest other{.holder = {SubjectId{0x1a003}}};
     CHECK(IndependentChest(move, host, other));

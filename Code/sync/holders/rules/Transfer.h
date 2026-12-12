@@ -39,6 +39,13 @@ struct HolderTransfer
 };
 [[nodiscard]] std::optional<HolderTransfer> PlanHolderMove(PlayerId aSender, PlayerId aHost, const HolderMove& aMove,
                                                            const HolderRead& aHolder, const Bag& aBag);
+enum class HolderBlock : uint8_t
+{
+    Reader,
+    Missing,
+    Replaced
+};
+[[nodiscard]] bool RetryHolder(HolderBlock aReason, uint64_t aElapsed);
 // Only these two orders have disjoint participants, chests and payments.
 [[nodiscard]] bool IndependentChest(const ScriptAction& aBlocked, PlayerId aSender, const HolderRequest& aNext);
 // Pin the original quantities. A reader wait can introduce new stock or a different personal stack.

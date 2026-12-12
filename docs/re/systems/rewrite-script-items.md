@@ -27,9 +27,17 @@ outfit is never the source of that player's personal bag. The holder path covers
 registered NPCs. Unsupported specific references, lists and game-local forms at a guest endpoint
 cannot be converted to plain stacks. Bound and equipped lists remain with their existing owners.
 
-An untouched placed chest is initialized before counting. A missing initial reference waits up to
-two seconds. A live menu reader can delay an operation up to 30 seconds without progress. A
-changed handle ends that operation. Its completed parts stay committed. See
+An untouched placed chest is initialized with 16040 before counting. The VM has already
+resolved the placed reference when its job ran. PrepareDeposit looks up the form and resolves
+the current handle. It neither loads a cell nor requires 3D. The two-second allowance for
+re-resolution is a scheduling bound. A changed handle ends that operation. Its completed
+parts stay committed. During a missing reference, the next ordinary chest press can run if
+it involves a different player and a different placed chest.
+
+A normal UI reader holds a list for a menu pass. ItemMenuWatch handles its refresh. GiftMenu
+borrows across frames, so an obstructed script requests that window's close. A 30-second
+no-progress limit also bounds a stuck reader or world transition. The player's chat identifies
+the item if a transfer times out. See
 `game.holders.abandoned_script_transfers` for timeouts. A synchronous GetItemCount reads the
 last published ledger. While a transfer is queued it cannot promise the post-transfer balance.
 

@@ -4,6 +4,14 @@
 
 namespace Coop
 {
+bool RetryHolder(HolderBlock aReason, uint64_t aElapsed)
+{
+    // A missing initial reference can only be transient. Reader stalls may span loading screens.
+    if (aReason == HolderBlock::Missing)
+        return aElapsed < 2000;
+    return aReason == HolderBlock::Reader && aElapsed < 30000;
+}
+
 bool IndependentChest(const ScriptAction& aBlocked, PlayerId aSender, const HolderRequest& aNext)
 {
     return aBlocked.target.life == LifeId{} && aBlocked.player != aSender && !aNext.barter &&
