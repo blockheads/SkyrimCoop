@@ -264,3 +264,42 @@ TEST_CASE_METHOD(FightGames,
     CHECK(other.magic.launches.empty());
     CHECK(other.magic.applied.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "Each actor launch keeps its native aim and source without echo or catch-up",
+                 "[magic][join][req:general/once:R1][req:features/magic:R1]")
+{
+    const SpellFlight arrow{.shooter = second,
+                            .projectile = 0x106f0,
+                            .cell = 0x124,
+                            .weapon = 0x13985,
+                            .ammo = 0x1397d,
+                            .origin = {1.25f, -50.5f, 12.f},
+                            .angles = {-1, .25f, .75f},
+                            .hand = 1,
+                            .power = .875f,
+                            .scale = 1.f,
+                            .alwaysHit = true,
+                            .noDamageOutsideCombat = true,
+                            .autoAim = true,
+                            .flag2 = true};
+    const SpellFlight bolt{.shooter = guard,
+                           .projectile = 0x10081,
+                           .cell = 0x124,
+                           .spell = 0x12fd0,
+                           .origin = {-22, 18, 6},
+                           .angles = {1, 2, 3},
+                           .hand = 0,
+                           .area = 16,
+                           .power = 1.f,
+                           .scale = 2.f,
+                           .cone = true,
+                           .flag1 = true};
+    guest.magic.input->Post(arrow);
+    home.magic.input->Post(bolt);
+    Frames(9);
+    CHECK(home.magic.launches == std::vector{arrow});
+    CHECK(guest.magic.launches == std::vector{bolt});
+    JoinThird();
+    CHECK(other.magic.launches.empty());
+    CHECK(other.magic.casts.empty());
+}
