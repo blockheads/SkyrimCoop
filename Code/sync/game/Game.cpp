@@ -30,7 +30,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       followers(session, aLocal == aHost ? nullptr : aPorts.followers), quests(session, aHost, aPorts.quests),
       maps(session, aHost, aPorts.maps, aPorts.movement), scenes(session, aLocal == aHost, aPorts.scenes)
 {
-    quests.Input()->scripts = scripts.Input();
+    quests.Input()->personalQuest = [calls = scripts.Input()](uint32_t id) { return calls->BodyQuest(id); };
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
 }

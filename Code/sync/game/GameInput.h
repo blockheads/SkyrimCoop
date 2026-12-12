@@ -24,6 +24,9 @@ class ScreenPlayback;
 // A callback holds an inbox for one world, never a Game or an engine reference.
 struct GameInput final : DialogueCallbacks, ScriptGate
 {
+    std::atomic<std::shared_ptr<WorldInput>> objects;
+    bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer) override;
+    bool HideMarker(MarkerStack aStack, uint32_t aForm) override;
     void MoveNpc(const NpcMove& aMove) override;
     void PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause) override;
     std::atomic<std::shared_ptr<DeathControls>> death;

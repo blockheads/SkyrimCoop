@@ -5,6 +5,18 @@
 
 namespace Coop
 {
+bool GameInput::PlaceMarker(MarkerStack aStack, ActorLife aPlayer)
+{
+    const auto world = objects.load();
+    return world && CanAct() && world->PlaceMarker(aStack, aPlayer);
+}
+
+bool GameInput::HideMarker(MarkerStack aStack, uint32_t aForm)
+{
+    const auto world = objects.load();
+    return world && CanAct() && world->HideMarker(aStack, aForm);
+}
+
 void GameInput::MoveNpc(const NpcMove& aMove)
 {
     if (const auto world = objects.load(); world && CanAct())

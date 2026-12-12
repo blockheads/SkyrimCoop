@@ -11,7 +11,8 @@ namespace Coop::Runtime
 {
 namespace
 {
-constexpr Native::PersonalChecks kChecks{Personal::Running, Personal::CanCarry, Personal::FinishCast, Personal::Resume};
+constexpr Native::PersonalChecks kChecks{Personal::Hunger,   Personal::Feeding,    Personal::Running,
+                                         Personal::CanCarry, Personal::FinishCast, Personal::Resume};
 } // namespace
 
 std::optional<PersonalState> PlayerState::ReadPersonal()
@@ -95,7 +96,7 @@ bool PlayerState::Favorites(std::span<const Favorite> aItems)
 bool PlayerState::Globals(const PersonalState& aState)
 {
     const auto* player = PlayerCharacter::Get();
-    return player && Native::RestoreGlobals(*player, aState);
+    return player && Native::RestoreGlobals(*player, aState, kChecks);
 }
 
 bool PlayerState::Effects(const Personal::Restore& aPlan)
