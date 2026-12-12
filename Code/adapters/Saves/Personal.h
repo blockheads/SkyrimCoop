@@ -12,8 +12,10 @@ namespace Coop::Native
 // Bind the matching Personal rules once. Skyrim can change the effect list inside a cast or dispel.
 struct PersonalChecks
 {
-    std::optional<VampireState> (&hunger)(int32_t, uint32_t, float, float);
-    Personal::FeedClock (&feeding)(const VampireState&, float);
+    std::vector<uint32_t> (&quests)();
+    ScriptTimer (&timer)(Personal::UpdateTicks, uint32_t);
+    bool (&store)(ScriptField&, float);
+    std::optional<uint32_t> (&load)(const ScriptField&, const ScriptField&, float);
     bool (&running)(float, float, bool);
     bool (&canCarry)(uint32_t, uint32_t, uint32_t);
     bool (&finishCast)(uint32_t, uint32_t);

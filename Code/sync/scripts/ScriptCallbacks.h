@@ -44,6 +44,7 @@ class ScriptCallbacks
     [[nodiscard]] uint32_t Race(ActorLife aOwner, uint32_t aBeast, uint32_t aCurrent, uint32_t aRequested);
     void StartedQuest(uint32_t aQuest, bool aPersonal);
     [[nodiscard]] bool BodyQuest(uint64_t aHandle) const;
+    [[nodiscard]] std::vector<uint32_t> BodyQuests() const;
     [[nodiscard]] bool InvokeBody(const ScriptCause& aCause, const BodyMethod& aMethod);
     [[nodiscard]] std::vector<BodyCall> DrainBodies();
     void RequestStage(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aQuest, uint32_t aStage);

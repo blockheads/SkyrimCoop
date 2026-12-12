@@ -1,4 +1,5 @@
 #include <Forms/TESQuest.h>
+#include <Functions/Papyrus.h>
 #include <Misc/GameVM.h>
 #include <PlayerCharacter.h>
 #include <TES.h>
@@ -6,9 +7,11 @@
 #include <adapters/Saves/Personal.h>
 #include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
+#include <mutex>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -85,128 +88,190 @@ struct BoundScript
     BSScript::Object* object{};
 };
 
-struct BodyArguments final : BSScript::IFunctionArguments
+bool ReadTimers(uint64_t aHandle, PersonalQuest& aQuest, const PersonalChecks& aChecks)
 {
-    explicit BodyArguments(BSScript::IVirtualMachine& aVm) : vm(aVm) {}
-    BSScript::IVirtualMachine& vm;
-    bool player{};
-    float hours{};
-
-    bool Prepare(Statement* apArguments) const noexcept override
+    if constexpr (SkyrimRuntime::Version != std::array{1, 7, 104, 0})
+        return false;
+    auto* vm = GameVM::Get();
+    if (!vm)
+        return false;
+    uint32_t real{}, game{};
     {
-        if (!apArguments->SetSize(player || hours > 0 ? 1U : 0U))
+        const std::unique_lock lock(vm->clockLock, std::try_to_lock);
+        if (!lock.owns_lock())
             return false;
-        if (player)
+        real = vm->milliseconds;
+        game = vm->gameTicks;
+    }
+    Personal::UpdateTicks seconds, hours;
+    {
+        // Copy only the two entries for this quest. No allocations, engine calls or nested locks.
+        const std::unique_lock lock(vm->updatesLock, std::try_to_lock);
+        if (!lock.owns_lock())
+            return false;
+        const auto read = [aHandle](const VmUpdateHeap& heap, Personal::UpdateTicks& result) {
+            if (heap.count > heap.capacity || heap.count > 65536 || (heap.count && !heap.entries))
+                return false;
+            for (uint32_t i = 0; i < heap.count; ++i)
+                if (const auto* entry = heap.entries[i]; entry && entry->handle == aHandle)
+                {
+                    result = {entry->due, entry->interval, entry->once};
+                    break;
+                }
+            return true;
+        };
+        if (!read(vm->realUpdates, seconds) || !read(vm->gameUpdates, hours))
+            return false;
+    }
+    aQuest.real = aChecks.timer(seconds, real);
+    aQuest.game = aChecks.timer(hours, game);
+    return true;
+}
+
+void RestoreTimers(uint64_t aHandle, const PersonalQuest& aQuest)
+{
+    if constexpr (SkyrimRuntime::Version != std::array{1, 7, 104, 0})
+        return;
+    auto* vm = GameVM::Get();
+    if (!vm || !aQuest.clocksKnown)
+        return;
+    // A replacement registration does not update the single flag. The engine owns the heaps.
+    ENGINE_FUNCTION(stopReal, 53938);
+    ENGINE_FUNCTION(stopGame, 53940);
+    stopReal(vm, aHandle);
+    stopGame(vm, aHandle);
+    if (aQuest.real.ticks)
+    {
+        ENGINE_FUNCTION(startReal, 53937);
+        startReal(vm, static_cast<float>(aQuest.real.ticks) / 1000.f, aHandle, aQuest.real.once);
+    }
+    if (aQuest.game.ticks)
+    {
+        ENGINE_FUNCTION(startGame, 53939);
+        startGame(vm, static_cast<float>(aQuest.game.ticks) * (24.f / 1000.f), aHandle, aQuest.game.once);
+    }
+}
+
+// Read only scalar locals and the original race. Quest, alias and effect bindings stay in the destination VM.
+std::optional<ScriptField> Field(const std::string& aScript, const BSScript::ObjectTypeInfo::VariableInfo& aInfo,
+                                 const BSScript::Variable& aValue, uintptr_t aRaceType)
+{
+    using Value = BSScript::Variable;
+    if (aInfo.type == aValue.type)
+    {
+        if (aValue.type == Value::kBoolean)
+            return ScriptField{aScript, NameKey(aInfo.name.AsAscii()), FieldKind::Boolean, aValue.data.b ? 1u : 0u};
+        if (aValue.type == Value::kInteger)
+            return ScriptField{aScript, NameKey(aInfo.name.AsAscii()), FieldKind::Integer,
+                               std::bit_cast<uint32_t>(aValue.data.i)};
+        if (aValue.type == Value::kFloat)
+            return ScriptField{aScript, NameKey(aInfo.name.AsAscii()), FieldKind::Float,
+                               std::bit_cast<uint32_t>(aValue.data.f)};
+    }
+    if (!aRaceType || aInfo.type != aRaceType || !aInfo.name.Is("::CureRace_var"))
+        return {};
+    auto* race = aValue.GetObject();
+    if (race && aValue.type != aRaceType)
+        return {};
+    const auto handle = race ? race->GetHandle() : 0;
+    if (handle && !BSScript::IsFormHandle(handle))
+        return {};
+    return ScriptField{aScript, NameKey(aInfo.name.AsAscii()), FieldKind::Race, BSScript::FormIdOfHandle(handle)};
+}
+
+bool Write(BSScript::Variable& aSlot, FieldKind aKind, uint32_t aBits, BSScript::IVirtualMachine* apVm)
+{
+    switch (aKind)
+    {
+    case FieldKind::Boolean: aSlot.Set(aBits != 0); return true;
+    case FieldKind::Integer: aSlot.Set(std::bit_cast<int32_t>(aBits)); return true;
+    case FieldKind::Float:
+    case FieldKind::ElapsedDays: aSlot.Set(std::bit_cast<float>(aBits)); return true;
+    case FieldKind::Race:
+        if (!aBits)
         {
-            apArguments->vars->SetActor(PlayerCharacter::Get(), &vm);
-            return apArguments->vars->GetObject() != nullptr;
+            aSlot.Clear();
+            return true;
         }
-        if (hours > 0)
-            apArguments->vars->Set(hours);
+        if (auto* form = TESForm::GetById(aBits); form && form->formType == FormType::Race &&
+            !form->IsDeleted() && !form->IsTemporary())
+        {
+            aSlot.SetForm(form, apVm);
+            return aSlot.GetObject() != nullptr;
+        }
+        return false;
+    }
+    return false;
+}
+
+struct Fields
+{
+    // References stay pinned while their variable slots are borrowed, including during a restore.
+    std::vector<std::unique_ptr<BoundScript>> pins;
+    std::vector<BSScript::Variable*> slots;
+    PersonalQuest state;
+    float day{};
+
+    bool Read(const QuestScripts& aQuest, const PersonalChecks& aChecks)
+    {
+        const auto* clock = TimeData::Get();
+        if (!clock || !clock->GameDaysPassed || !std::isfinite(clock->GameDaysPassed->f))
+            return false;
+        day = clock->GameDaysPassed->f;
+        BSScript::ObjectTypeInfo* race{};
+        aQuest.vm->GetScriptObjectType2(static_cast<uint32_t>(FormType::Race), &race);
+        bool complete = true;
+        for (const auto& name : aQuest.names)
+        {
+            const auto& script = *pins.emplace_back(std::make_unique<BoundScript>(aQuest, name));
+            if (!script.object || (script.object->lockedBy & ~uintptr_t{1}))
+            {
+                complete = false;
+                break;
+            }
+            const auto key = NameKey(name);
+            script.Variables([&](const auto& info, BSScript::Variable& slot) {
+                auto field = Field(key, info, slot, reinterpret_cast<uintptr_t>(race));
+                if (!field)
+                    return;
+                if (slots.size() == kMaxScriptFields || !aChecks.store(*field, day))
+                {
+                    complete = false;
+                    return;
+                }
+                slots.push_back(&slot);
+                state.fields.push_back(std::move(*field));
+            });
+        }
+        if (race)
+            race->DecRef();
+        return complete;
+    }
+
+    bool Apply(const QuestScripts& aQuest, const PersonalQuest& aSaved, const PersonalChecks& aChecks) const
+    {
+        if (aSaved.fields.size() != slots.size())
+            return false;
+        std::vector<uint32_t> values;
+        for (const auto& current : state.fields)
+        {
+            const auto found = std::ranges::find_if(aSaved.fields, [&](const ScriptField& field) {
+                return field.name == current.name && field.script == current.script;
+            });
+            if (found == aSaved.fields.end())
+                return false;
+            const auto bits = aChecks.load(*found, current, day);
+            if (!bits)
+                return false;
+            values.push_back(*bits);
+        }
+        for (size_t i = 0; i < slots.size(); ++i)
+            if (!Write(*slots[i], state.fields[i].kind, values[i], aQuest.vm))
+                return false;
+        RestoreTimers(aQuest.handle, aSaved);
         return true;
     }
 };
-
-constexpr auto vampireScript = "PlayerVampireQuestScript";
-
-struct Vampire
-{
-    Vampire()
-    {
-        const auto* game = GameVM::Get();
-        vm = game ? game->virtualMachine : nullptr;
-        auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
-        const auto* form = TESForm::GetById(kVampireQuest);
-        if (!policy || !form || form->formType != FormType::Quest || form->IsDeleted())
-            return;
-        handle = policy->GetHandleForObject(static_cast<uint32_t>(form->formType), form);
-        if (handle && handle != policy->EmptyHandle())
-            vm->FindBoundObject(handle, vampireScript, &object);
-    }
-    NO_COPY_MOVE(Vampire);
-    ~Vampire()
-    {
-        if (object)
-            object->DecRef();
-    }
-
-    bool Queue(const char* apMethod, bool aPlayer = false, float aHours = 0)
-    {
-        if (!object || (aPlayer && !PlayerCharacter::Get()))
-            return false;
-        BodyArguments args(*vm);
-        args.player = aPlayer;
-        args.hours = aHours;
-        void* callback{};
-        const BSFixedString script(vampireScript);
-        const BSFixedString function(apMethod);
-        return vm->DispatchMethodCall(handle, script, function, &args, &callback);
-    }
-
-    bool ReadFields()
-    {
-        const auto* time = TimeData::Get();
-        if (!object || !time || !time->GameDaysPassed)
-            return false;
-        day = time->GameDaysPassed->f;
-        status = object->GetVariable("::VampireStatus_var");
-        last = object->GetVariable("::LastFeedTime_var");
-        timer = object->GetVariable("::FeedTimer_var");
-        race = object->GetVariable("::CureRace_var");
-        return std::isfinite(day) && status && status->type == BSScript::Variable::kInteger &&
-               last && last->type == BSScript::Variable::kFloat && timer && timer->type == BSScript::Variable::kFloat &&
-               race && (race->type == BSScript::Variable::kEmpty || race->type == BSScript::Variable::kObject ||
-                        (race->type > BSScript::Variable::kMax && (race->type & 1) == 0));
-    }
-
-    float day{};
-    BSScript::Variable *status{}, *last{}, *timer{}, *race{};
-    BSScript::IVirtualMachine* vm{};
-    BSScript::Object* object{};
-    uint64_t handle{};
-};
-
-std::optional<VampireState> CaptureVampire(const PersonalChecks& aChecks, bool aExpected)
-{
-    Vampire quest;
-    if (!quest.object && !aExpected)
-        return VampireState{};
-    if (!quest.ReadFields())
-        return {};
-    auto* race = quest.race->GetObject();
-    const auto handle = race ? race->GetHandle() : 0;
-    const auto id = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
-    return aChecks.hunger(quest.status->data.i, id, quest.day, quest.last->data.f);
-}
-
-bool ApplyVampire(const PersonalChecks& aChecks, const VampireState& aState)
-{
-    Vampire quest;
-    if (!quest.object)
-        return !aState.stage;
-    if (!quest.ReadFields())
-        return false;
-    auto* race = aState.cureRace ? TESForm::GetById(aState.cureRace) : nullptr;
-    if (aState.cureRace && (!race || race->IsDeleted() || race->formType != FormType::Race))
-        return false;
-    // No reset or replay of VampireChange. The selected base and learned spells are already installed.
-    const auto clock = aChecks.feeding(aState, quest.day);
-    quest.status->Set(static_cast<int32_t>(aState.stage));
-    quest.last->Set(clock.last);
-    quest.timer->Set(aState.days);
-    if (race)
-    {
-        quest.race->SetForm(race, quest.vm);
-        if (!quest.race->GetObject())
-            return false;
-    }
-    else
-        quest.race->Clear();
-    // One registration per handle. Do not race two asynchronously dispatched unregister/register calls.
-    return clock.interval > 0.f ? quest.Queue("RegisterForUpdateGameTime", false, clock.interval)
-                                : quest.Queue("UnregisterForUpdateGameTime");
-}
-
 } // namespace
 
 uint64_t SkippedBodyState()
@@ -214,18 +279,51 @@ uint64_t SkippedBodyState()
     return s_skipped.load(std::memory_order_relaxed);
 }
 
-VampireState ReadVampire(const PersonalChecks& aChecks, bool aExpected)
+QuestStates ReadBodies(const PersonalChecks& aChecks)
 {
-    if (const auto state = CaptureVampire(aChecks, aExpected))
-        return *state;
-    SkipState("capture");
-    return {};
+    QuestStates result;
+    for (const auto id : aChecks.quests())
+    {
+        if (result.size() == kMaxPersonalQuests)
+        {
+            SkipState("capture");
+            break;
+        }
+        const QuestScripts quest(id);
+        if (quest.names.empty())
+            continue;
+        Fields fields;
+        if (!fields.Read(quest, aChecks))
+        {
+            SkipState("capture");
+            continue;
+        }
+        fields.state.clocksKnown = ReadTimers(quest.handle, fields.state, aChecks);
+        if (!fields.state.clocksKnown)
+            SkipState("read timers for");
+        result.emplace(id, std::move(fields.state));
+    }
+    return result;
 }
 
-void RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState)
+void RestoreBodies(const PersonalChecks& aChecks, const QuestStates& aStates)
 {
-    if (!ApplyVampire(aChecks, aState))
-        SkipState("restore");
+    if (aStates.empty())
+        return;
+    const auto owned = aChecks.quests();
+    for (const auto& [id, state] : aStates)
+    {
+        // A row in a save cannot make a story quest personal on this game.
+        if (std::ranges::find(owned, id) == owned.end())
+        {
+            SkipState("restore");
+            continue;
+        }
+        const QuestScripts quest(id);
+        Fields fields;
+        if (quest.names.empty() || !fields.Read(quest, aChecks) || !fields.Apply(quest, state, aChecks))
+            SkipState("restore");
+    }
 }
 
 std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(std::string_view)) const

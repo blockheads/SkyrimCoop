@@ -9,6 +9,6 @@ struct PersonalChecks;
 // Called alongside the personal GLOB records, outside VM callbacks.
 // A missing or changed script never makes the rest of a character unavailable.
 [[nodiscard]] uint64_t SkippedBodyState();
-[[nodiscard]] VampireState ReadVampire(const PersonalChecks& aChecks, bool aExpected);
-void RestoreVampire(const PersonalChecks& aChecks, const VampireState& aState);
+[[nodiscard]] QuestStates ReadBodies(const PersonalChecks& aChecks);
+void RestoreBodies(const PersonalChecks& aChecks, const QuestStates& aStates);
 } // namespace Coop::Native

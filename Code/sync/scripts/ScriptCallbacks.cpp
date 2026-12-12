@@ -256,6 +256,16 @@ void ScriptCallbacks::StartedQuest(uint32_t aQuest, bool aPersonal)
         m_bodyQuests.erase(aQuest);
 }
 
+std::vector<uint32_t> ScriptCallbacks::BodyQuests() const
+{
+    std::vector<uint32_t> ids{kVampireQuest, kWerewolfQuest};
+    const std::lock_guard lock(m_lock);
+    for (const auto quest : m_bodyQuests)
+        if (quest != kVampireQuest && quest != kWerewolfQuest)
+            ids.push_back(quest);
+    return ids;
+}
+
 bool ScriptCallbacks::BodyQuest(uint64_t aHandle) const
 {
     const std::lock_guard lock(m_lock);
