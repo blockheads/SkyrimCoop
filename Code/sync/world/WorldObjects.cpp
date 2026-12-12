@@ -64,6 +64,11 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
             if (ValidObject(use->id))
                 m_session.Send(MessageFrom<RequestObjectUse>(*use));
         }
+        else if (auto* command = std::get_if<WorldCommand>(&event))
+        {
+            command->player = aLocal;
+            m_session.Send(MessageFrom<RequestWorldCommand>(*command));
+        }
         else if (apHost)
             apHost->Observe(aLoop, std::move(event));
         else if (const auto* write = std::get_if<GlobalWrite>(&event))

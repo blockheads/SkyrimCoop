@@ -500,3 +500,46 @@ TEST_CASE_METHOD(RewardGames, "Arrivals keep their own purses and catch up only 
     for (const auto* peer : {&home, &away, &other})
         CHECK(host.HostItems()->CountItem(peer->seat, kGold) == peer->bag.bag.at(goldStack));
 }
+
+TEST_CASE_METHOD(RewardGames, "A console bribe count travels only in the guest's own misc stats",
+                 "[world][console][req:features/tools:E2][req:party/each-players-own:R2]")
+{
+    using namespace std::string_literals;
+    Start();
+    Join(away);
+    REQUIRE_FALSE(away.game.Objects().Inputs()->Console("ModPCMiscStat", "modpcmiscstat \"Bribes\" 3", 0));
+    // 22207 ran here. The save reader exposes one misc-stat name, its category byte and its value.
+    const auto bribes = "\x01\0\0\0\x06\0Bribes\0\x03\0\0\0"s;
+    away.save.sheet->personal.globals[kMiscStats] = bribes;
+    away.game.ReportCharacter(guestId, second, *away.save.sheet);
+    Frame(30);
+    const auto saved = host.PlayingCharacter(ben);
+    REQUIRE(saved);
+    REQUIRE(saved->sheet);
+    CHECK(saved->sheet->personal.globals.at(kMiscStats) == bribes);
+    CHECK(away.save.sheet->personal.globals.at(kMiscStats) == bribes);
+    CHECK_FALSE(home.save.sheet->personal.globals.contains(kMiscStats));
+}
+
+TEST_CASE_METHOD(RewardGames, "Teaching and unlocking a word in the guest console never grant it to the host",
+                 "[world][console][req:features/tools:E2][req:features/tools:R6]")
+{
+    Start();
+    Join(away);
+    auto input = away.game.Objects().Inputs();
+    REQUIRE_FALSE(input->Console("TeachWord", "player.teachword 13E22", 0x14));
+    REQUIRE(away.native.Apply({Award::TeachWord, word}, false, std::make_shared<std::atomic_bool>(false)));
+    REQUIRE_FALSE(input->Console("UnlockWord", "player.unlockword 13E22", 0x14));
+    REQUIRE(away.native.Apply({Award::UnlockWord, word}, false, std::make_shared<std::atomic_bool>(false)));
+    away.game.ReportCharacter(guestId, second, *away.save.sheet);
+    Frame(30);
+    CHECK(away.native.learned.contains(word));
+    CHECK(away.save.sheet->words == std::vector{word});
+    const auto saved = host.PlayingCharacter(ben);
+    REQUIRE(saved);
+    REQUIRE(saved->sheet);
+    CHECK(saved->sheet->words == std::vector{word});
+    CHECK_FALSE(home.native.learned.contains(word));
+    CHECK(home.save.sheet->words.empty());
+    CHECK(home.native.applied.empty());
+}

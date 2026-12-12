@@ -8,6 +8,7 @@
 #include <fake/FakeSave.h>
 #include <fake/FakeScripts.h>
 #include <game/GameInput.h>
+#include <quests/rules/Journal.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -703,4 +704,23 @@ TEST_CASE_METHOD(JournalGames, "A frame of quest writes arrives whole and a sing
     CHECK(away.records.at(radiant) == row);
     for (uint32_t slot : {3u, 4u, 5u, 6u})
         CHECK(input->Role(radiant, slot) == RoleAddress{});
+}
+
+TEST_CASE_METHOD(JournalGames, "A console stage on the guest's own werewolf quest leaves the host quest stopped",
+                 "[world][console][system-quests][req:features/tools:R6]")
+{
+    constexpr uint32_t beast = 0x2ba16;
+    home.records[beast] = {beast};
+    away.records[beast] = {beast, kQuestRunning};
+    const auto input = guest.JournalInput();
+    input->Personal(beast);
+    Frame();
+    REQUIRE_FALSE(guest.Objects().Inputs()->Console("SetStage", "setstage 2BA16 100", 0));
+    REQUIRE(DecideStage(false, input->Shared(beast), false) == StageAction::Vanilla);
+    away.records[beast] = {beast, kQuestRunning, 100, {100}};
+    input->Changed(beast);
+    Frame(30);
+    CHECK(away.records.at(beast).stage == 100);
+    CHECK(home.records.at(beast) == QuestRecord{beast});
+    CHECK(home.notices.empty());
 }

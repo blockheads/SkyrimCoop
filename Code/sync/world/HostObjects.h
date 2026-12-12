@@ -1,6 +1,7 @@
 #pragma once
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <inventory/InventoryTypes.h>
 #include <party/ActivityTypes.h>
 #include <span>
 #include <world/WorldPort.h>
@@ -17,6 +18,8 @@ class HostObjects
     void Saved(GameLoop, ActionId aOldest);
     void Retire(GameLoop, ActorLife aBody);
     void Request(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const ObjectUse& aUse);
+    void Command(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, WorldCommand aCommand);
+    [[nodiscard]] std::vector<GroundStack> Commands(GameLoop, WorldPort& aPort);
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
     void BeastPoints(GameLoop, PlayerId aSender, const ActorFacts& aActor, BeastPointChange aChange);
     void Observe(GameLoop, ObjectEvent aEvent);
@@ -24,7 +27,7 @@ class HostObjects
     void BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, std::span<const ActorSource> aSources);
     [[nodiscard]] bool Settled() const
     {
-        return m_picks.empty() && m_orders.empty() && m_beastPoints.empty();
+        return m_picks.empty() && m_orders.empty() && m_beastPoints.empty() && m_commands.empty();
     }
     [[nodiscard]] ObjectCounts Counts() const
     {
@@ -75,6 +78,7 @@ class HostObjects
     std::map<uint32_t, ObjectReport> m_cuts;
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;
     std::map<PlayerId, ActionId> m_joining;
+    std::vector<WorldCommand> m_commands;
     std::vector<ObjectOrder> m_orders;
     std::vector<ObjectEvent> m_events;
     std::vector<TrapTouch> m_contacts;

@@ -1,8 +1,10 @@
 #include <Events/EventDispatcher.h>
+#include <Forms/Script.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESGlobal.h>
 #include <Forms/TESObjectCELL.h>
 #include <Intercepts/Objects.h>
+#include <Intercepts/TestConsole.h>
 #include <Intercepts/Variables.h>
 #include <Intercepts/WorldVisuals.h>
 #include <NetImmerse/NiControllerSequence.h>
@@ -47,6 +49,25 @@ std::shared_ptr<WorldInput> Input()
 }
 
 thread_local bool s_interpreting{};
+thread_local Script* s_console{};
+
+void Compile(Script* apScript, void* apCompiler, uint32_t aName, void* apTarget, Engine::SignatureOf<441582>* apReal)
+{
+    const ScopedSet active(s_console, aName == 1 ? apScript : nullptr);
+    apReal(apScript, apCompiler, aName, apTarget);
+}
+
+bool Console(Script* apScript, uint32_t aOpcode, TESObjectREFR* apTarget)
+{
+    if (!apScript || apScript != s_console || aOpcode < 0x100 || !apScript->text || !apTarget)
+        return false;
+    const auto input = Input();
+    if (!input || (apTarget != PlayerCharacter::Get() && !WorldRefs::Physical(apTarget)))
+        return false;
+    const auto* function = Script::LookupFunction(aOpcode);
+    return function && function->functionName &&
+           input->Console(function->functionName, apScript->text, apTarget->formID);
+}
 
 void Wrote(const TESGlobal* apGlobal, float aBefore)
 {
@@ -89,6 +110,8 @@ bool Interpret(void* apContext, Script* apScript, uint32_t aOpcode, TESObjectREF
                uint32_t aOffset, uint32_t* apDepth, uint32_t aLine, bool aSkip, bool aScan,
                Engine::SignatureOf<23329>* apReal)
 {
+    if (!aSkip && !aScan && Console(apScript, aOpcode, apTarget))
+        return true;
     const ScopedSet active(s_interpreting, !aSkip && !aScan);
     const auto* assigned = aOpcode == 0x15 ? Native::Assigned(apScript, aOpcode, aOffset, aSkip, aScan, &GlobalTarget)
                                            : nullptr;
@@ -297,6 +320,7 @@ void DetachObjects()
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies)
 {
     s_copies = &aActors;
+    Hooks::SetConsoleLine(&Compile);
     Hooks::SetVariableCallbacks({.wrote = &Wrote, .points = &Points, .operation = &Interpret});
     Hooks::SetWorldVisualCallbacks({
         .play = [](BSTempEffect* apEffect) { Visual([&] { return WorldRefs::StartVisual(apEffect); }); },

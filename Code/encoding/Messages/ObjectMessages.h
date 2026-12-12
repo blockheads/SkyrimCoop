@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/WorldCommand.h>
 #include <Values/WorldObject.h>
 #include <Values/WorldVisual.h>
 #include <Wire/Message.h>
@@ -12,11 +13,13 @@ using Coop::ObjectReport;
 using Coop::ObjectUse;
 using Coop::TrapBlow;
 using Coop::TrapTouch;
+using Coop::WorldCommand;
 using Coop::WorldVisual;
 } // namespace Payloads
 
 struct RequestObjectUse final : MessageOf<Payloads::ObjectUse, kRequestObjectUse> {};
 struct RequestBeastPoints final : MessageOf<Payloads::BeastPointChange, kRequestBeastPoints> {};
+struct RequestWorldCommand final : MessageOf<Payloads::WorldCommand, kRequestWorldCommand> {};
 struct RequestTrapTouch final : MessageOf<Payloads::TrapTouch, kRequestTrapTouch> {};
 struct NotifyObjectState final : MessageOf<Payloads::ObjectReport, kNotifyObjectState> {};
 struct NotifyObjectClip final : MessageOf<Payloads::ObjectClip, kNotifyObjectClip> {};

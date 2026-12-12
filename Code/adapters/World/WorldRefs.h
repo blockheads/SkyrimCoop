@@ -43,6 +43,8 @@ class WorldRefs final : public WorldPort
     bool Draw(const WorldVisual& aVisual, VisualAddress aTarget, VisualAddress aFacing) override;
     [[nodiscard]] std::vector<GlobalReading> Variables() const override;
     [[nodiscard]] std::optional<GlobalReading> Variable(uint32_t aForm) const override;
+    [[nodiscard]] std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) override;
+    void SpawnNpc(uint32_t aBase, const DropSite& aSite) override;
     void SetVariable(uint32_t aForm, float aValue) override;
     [[nodiscard]] std::vector<uint32_t> Attached(bool aAccess) const override;
     [[nodiscard]] bool NeedsInspection(uint32_t aForm, ObjectScan aScan) const override;

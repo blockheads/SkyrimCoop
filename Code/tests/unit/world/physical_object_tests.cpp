@@ -4,6 +4,7 @@
 #include <catch2/catch.hpp>
 #include <limits>
 #include <world/rules/Activation.h>
+#include <world/rules/Console.h>
 #include <world/rules/State.h>
 #include <world/rules/Traps.h>
 
@@ -131,4 +132,34 @@ TEST_CASE("A load door or shop can need another form's changes even with a clean
     CHECK(AccessFields(ObjectKind::Cell) == (CellAccess | ObjectOwner));
     CHECK(AccessFields(ObjectKind::Door) == 0);
     CHECK(AccessFields(ObjectKind::Chest) == 0);
+}
+
+TEST_CASE("Only compiled world console operations produce bounded numeric guest requests",
+          "[world][console][req:features/tools:R6]")
+{
+    const auto place = ConsoleEdit("PlaceAtMe", " player.placeatme 64b33 2 ", 0x14);
+    REQUIRE(place);
+    CHECK(place->form == 0x64b33);
+    CHECK(place->count == 2);
+    CHECK_FALSE(ConsoleEdit("PlaceAtMe", "player.placeatme FF000112 1", 0x14));
+    CHECK_FALSE(ConsoleEdit("PlaceAtMe", "player.placeatme 64b33 255", 0x14));
+    CHECK_FALSE(ConsoleEdit("PlaceAtMe", "player.placeatme 64b33 1\nenable", 0x14));
+    CHECK_FALSE(ConsoleEdit("PlaceAtMe", "placeatme 64b33", 0x1000));
+    CHECK_FALSE(ConsoleEdit("Disable", "disable", 0x14));
+    CHECK_FALSE(ConsoleEdit("Enable", "enable", 0xff001234));
+    CHECK_FALSE(ConsoleEdit("ModPCMiscStat", "modpcmiscstat \"Bribes\" 3", 0));
+    CHECK_FALSE(ConsoleEdit("SetStage", "setstage 2ba16 100", 0));
+    CHECK_FALSE(ConsoleEdit("TeachWord", "player.teachword 13E22", 0x14));
+    CHECK_FALSE(ConsoleEdit("UnlockWord", "player.unlockword 13E22", 0x14));
+    auto edit = *place;
+    edit.player = {SubjectId{77}, LifeId{1}};
+    const ActorFacts player{edit.player, PlayerId{2}, true, true};
+    REQUIRE(MayEdit(PlayerId{2}, player, edit));
+    CHECK_FALSE(MayEdit(PlayerId{3}, player, edit));
+    ++edit.count;
+    edit.player.life = LifeId{2};
+    CHECK_FALSE(MayEdit(PlayerId{2}, player, edit));
+    edit.player = player.body;
+    edit.count = 0;
+    CHECK_FALSE(MayEdit(PlayerId{2}, player, edit));
 }

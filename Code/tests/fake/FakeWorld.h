@@ -1,5 +1,6 @@
 #pragma once
 #include <catch2/catch.hpp>
+#include <functional>
 #include <game/Game.h>
 #include <world/WorldPort.h>
 #include <world/rules/State.h>
@@ -33,6 +34,22 @@ struct FakeWorld final : WorldPort
         facing.push_back(aFacing);
         draws.push_back(aVisual);
         return true;
+    }
+    std::map<SubjectId, DropSite> sites;
+    std::set<uint32_t> items, npcs;
+    std::vector<uint32_t> spawned;
+    std::function<void(uint32_t, const DropSite&)> onSpawn;
+    std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool, uint32_t aBase) override
+    {
+        if (!sites.contains(aBody.actor) || (!items.contains(aBase) && !npcs.contains(aBase)))
+            return {};
+        return SpawnPoint{sites.at(aBody.actor), npcs.contains(aBase)};
+    }
+    void SpawnNpc(uint32_t aBase, const DropSite& aSite) override
+    {
+        spawned.push_back(aBase);
+        if (onSpawn)
+            onSpawn(aBase, aSite);
     }
     std::map<uint32_t, GlobalReading> globals;
     mutable int scans{}, reads{};

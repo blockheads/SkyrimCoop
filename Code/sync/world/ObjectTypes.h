@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/WorldCommand.h>
 #include <Values/WorldObject.h>
 #include <core/ReferenceTypes.h>
 #include <optional>
@@ -80,7 +81,7 @@ struct LoadedCell
 };
 
 using ObjectEvent = std::variant<ObjectDirty, ObjectBirth, ObjectClip, ObjectUse, PredictedPull, TrapTouch, TrapBlow,
-                                 GlobalWrite, VisualCue, LoadedCell>;
+                                 GlobalWrite, VisualCue, LoadedCell, WorldCommand>;
 
 struct PullResult
 {

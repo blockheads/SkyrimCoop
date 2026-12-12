@@ -1,3 +1,4 @@
+#include <copy/rules/Population.h>
 #include <fake/FakeWorld.h>
 #include <fake/Party.h>
 #include <fake/RideGames.h>
@@ -1170,4 +1171,54 @@ TEST_CASE_METHOD(ObjectGames, "An owned shop opens live and a new visit corrects
     Frame();
     CHECK(away.At(shop).state.access == home.At(shop).state.access);
     CHECK(away.At(shop).state.owner == 0x93b17);
+}
+
+TEST_CASE_METHOD(RideGames, "A guest's console places a single item and NPC at its copy and toggles a shared chest",
+                 "[world][console][req:features/tools:R6][req:general/same-on-every-game:R2]")
+{
+    constexpr uint32_t cheese = 0x64b33, npc = 0xa2c8e, made = 0xff010112, box = 0x1a001;
+    for (auto* player : {&home, &benGame, &cyGame})
+        player->objects.Put(box, ObjectKind::Chest);
+    const DropSite site{0x13487, 0, {90, 55, 20}};
+    home.objects.sites[second.actor] = site;
+    home.objects.items.insert(cheese);
+    home.objects.npcs.insert(npc);
+    home.objects.onSpawn = [&](uint32_t base, const DropSite& at) {
+        REQUIRE(at == site);
+        auto actor = Dressed({});
+        actor.looks.base = base;
+        home.actors.population = std::vector<NpcObservation>{{made, 23, actor}};
+        home.playback.locations[23] = {hall, 90, 55, 20};
+    };
+    const auto console = benGame.game.Objects().Inputs();
+    REQUIRE(console->Console("PlaceAtMe", "player.placeatme 64B33 1", 0x14));
+    Frame(12);
+    REQUIRE(home.bag.twins.size() == 1);
+    const auto id = home.bag.twins.begin()->first;
+    for (const auto* player : {&home, &benGame, &cyGame})
+    {
+        REQUIRE(player->bag.twins.size() == 1);
+        const auto& stack = player->bag.loose.at(player->bag.twins.at(id));
+        CHECK(stack.stack == Quantity{StackKey{ItemId{cheese}}, 1});
+        CHECK(stack.site == site);
+    }
+    REQUIRE(console->Console("PlaceAtMe", "player.placeatme A2C8E 1", 0x14));
+    Frame();
+    now += 250;
+    Frame(16);
+    REQUIRE(home.objects.spawned == std::vector{npc});
+    for (const auto* visitor : guests)
+    {
+        CHECK(visitor->objects.spawned.empty());
+        CHECK(visitor->actors.created.at(NpcSubject(made)) == CopyKind::Created);
+        CHECK(visitor->actors.actors.at(NpcSubject(made)).looks.base == npc);
+    }
+
+    for (const bool disable : {true, false})
+    {
+        REQUIRE(console->Console(disable ? "Disable" : "Enable", disable ? "disable" : "enable", box));
+        Frame(8);
+        for (auto* player : {&home, &benGame, &cyGame})
+            CHECK(player->objects.At(box).state.flags.disabled == disable);
+    }
 }

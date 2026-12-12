@@ -1,5 +1,6 @@
 #include <world/WorldInput.h>
 #include <world/rules/Activation.h>
+#include <world/rules/Console.h>
 
 namespace Coop
 {
@@ -52,6 +53,15 @@ void WorldInput::Damage(uint32_t aForm, float aHealth)
 {
     if (!m_host)
         m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Damage, {}, 0, false, 0, aHealth});
+}
+
+bool WorldInput::Console(std::string_view aFunction, std::string_view aLine, uint32_t aTarget)
+{
+    const auto edit = ConsoleEdit(aFunction, aLine, aTarget);
+    if (!edit)
+        return false;
+    m_events.Post(*edit);
+    return true;
 }
 
 void WorldInput::Loaded(uint32_t aCell)
