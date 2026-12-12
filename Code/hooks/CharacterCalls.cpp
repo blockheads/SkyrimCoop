@@ -78,7 +78,7 @@ GamePtr<Actor> CharacterCalls::Create(TESNPC* apBaseForm) noexcept
 {
     auto pActor = CharacterCalls::New();
     // Prevent saving
-    pActor->SetSkipSaveFlag(true);
+    pActor->ExcludeFromSave();
     ExtensionOf(*static_cast<Actor*>(pActor))->SetCopy(true);
 
     const auto pPlayer = static_cast<Actor*>(TESForm::GetById(0x14));

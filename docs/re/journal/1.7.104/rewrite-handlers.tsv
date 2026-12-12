@@ -51,3 +51,16 @@ time	op	id	rva	item
 2026-12-12T14:22:12Z	read	35590	0x617f50	{"name":"sub_140617F50"}
 2026-12-12T14:22:12Z	comment	35566	0x615840	{"addr":"0x140615840","comment":"Temporary form found by the change-map walk goes to ClearForm (35588). Absence from the ESS alone does not imply collection. A fileless co-op actor survived a host load in 20261212-081828-duo."}
 2026-12-12T14:22:12Z	comment	35588	0x617e3e	{"addr":"0x140617e3e","comment":"ClearForm dispatches reference types including ACHR to 35590. The reference path removes it from its cell if present and queues GarbageCollector::Add."}
+2026-12-12T14:36:02Z	read	19527	0x2e0a40	{"name":"TESObjectREFR::CheckSaveGame"}
+2026-12-12T14:36:02Z	read	35599	0x618260	{"name":"Write changed forms"}
+2026-12-12T14:36:02Z	read	35570	0x616430	{"name":"StoreChangesOnUnload"}
+2026-12-12T14:36:02Z	read	35576	0x616ce0	{"name":"Add change to save manager"}
+2026-12-12T14:36:02Z	read	14627	0x1e5d60	{"name":"Maintain form registry"}
+2026-12-12T14:36:02Z	read	19502	0x2dd930	{"name":"TESObjectREFR::Predestroy"}
+2026-12-12T14:36:02Z	read	19504	0x2ddd00	{"name":"TESObjectREFR::ClearData"}
+2026-12-12T14:36:02Z	read	20229	0x301630	{"name":"Actor::IsLeveled"}
+2026-12-12T14:36:02Z	comment	19527	0x2e0adc	{"addr":"0x1402e0adc","comment":"CheckSaveGame masks out the result when byte +18 bit 7 is set. The other in-game flags have independent roles."}
+2026-12-12T14:36:02Z	comment	35599	0x6187a7	{"addr":"0x1406187a7","comment":"Live form refused vfunc 0D CheckSaveGame. Remove its change entry (35510). A later revert need not see this form."}
+2026-12-12T14:36:02Z	comment	35570	0x6165ec	{"addr":"0x1406165ec","comment":"StoreChangesOnUnload also removes a change if vfunc 0D refused the live reference."}
+2026-12-12T14:36:02Z	comment	35576	0x616d31	{"addr":"0x140616d31","comment":"Change-map admission tests form flags +10 bit 14, distinct from reference save rejection at +18 bit 7."}
+2026-12-12T14:36:02Z	comment	19504	0x2ddd9b	{"addr":"0x1402ddd9b","comment":"Temporary actor base destruction is gated by IsLeveled. Ordinary factory NPCs do not get this cleanup."}

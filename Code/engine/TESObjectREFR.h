@@ -27,6 +27,11 @@ enum class ITEM_REMOVE_REASON
 
 struct TESObjectREFR : TESForm
 {
+    // 19527 CheckSaveGame reads this bit independently of the form registry (copy-lifecycle.md).
+    static constexpr uint16_t kSkipSave = 0x0080;
+    void ExcludeFromSave() noexcept { inGameFormFlags |= kSkipSave; }
+    [[nodiscard]] bool ExcludedFromSave() const noexcept { return (inGameFormFlags & kSkipSave) != 0; }
+
     enum ChangeFlags : uint32_t
     {
         CHANGE_FORM_FLAGS = 1 << 0, // the disabled flag among them (TESForm::SetDisabled 14646)

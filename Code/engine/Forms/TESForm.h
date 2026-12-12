@@ -142,7 +142,6 @@ struct TESForm : BaseFormComponent
     virtual void unk_3A();
 
     // void CopyFromEx(TESForm* rhs);
-    void SetSkipSaveFlag(bool aSet) noexcept;
     [[nodiscard]] uint32_t GetChangeFlags() const noexcept;
     // Its changes sit in a stored buffer (StoreChangesOnUnload): kept, though no live flag shows them.
     [[nodiscard]] bool HasStoredChanges() const noexcept;

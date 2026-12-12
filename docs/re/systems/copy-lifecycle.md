@@ -78,8 +78,31 @@ collector. This is no guarantee for every fileless actor in the process lists.
 Withdraw the movement, overlap and graph views at preparation. Once a replacement
 world is usable, resolve a spawned actor through its original handle and require the
 same address, form, base and spawn marker before calling the existing delete path.
-Never delete a placed reference. An interrupted replace discards registrations without
-touching the actors. The file reader's storage stays alive until completion on all paths.
+Never delete a placed reference. A confirmed reload retires the old identities before
+the same frame's NPC scan. Otherwise that scan could report a survivor as a new NPC.
+If a replacement is interrupted, detach now and keep weak identities until the first
+settled world or main menu. The plugin drains them even after the harness has destroyed
+its play session. Retry failed deletes at half-second intervals for up to eight attempts,
+without holding up play. File readers retain their storage until completion.
+
+### Which flag controls the save
+
+Steam 1.7.104, IDA reads in `rewrite-handlers.tsv`. In `TESObjectREFR::CheckSaveGame`
+(19527, `+0x2E0ADC..+0x2E0AF5`) the high bit of the byte at `+0x18` forces a false
+result. Set only `0x0080` just after constructing the spawn. Other in-game flags can
+change during reset and deletion. The mask alone is never proof of ownership.
+
+On a false result from virtual slot `0x0D`, the save writer (35599 at `+0x6187A7`)
+and StoreChangesOnUnload (35570 at `+0x6165EC`) remove the entry through 35510. That
+can take it out of 35566's walk. A change can be added again later. Keep this flag
+separate from `+0x10 & 0x4000`. That bit bypasses change admission (35576) and
+unregistration (14627). Using it to suppress saves would risk stale form pointers.
+
+The ordinary player copy's private NPC base can outlive its actor. At destruction
+19502 clears the reference. The temporary-base destructor path in 19504 at
+`+0x2DDD9B` requires IsLeveled (20229), which an ordinary factory-created player
+base does not satisfy. No later collection of that base is established. Leave it
+to Skyrim while queued head readers may still use it (see `leveled-copy-base.md`).
 
 ## How an actor loses its process or its form
 

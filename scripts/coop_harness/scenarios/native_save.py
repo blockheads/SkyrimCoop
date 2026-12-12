@@ -182,6 +182,10 @@ def run(ctx):
         before = saved_copies(ctx)
         for who, actors in before.items():
             log(f"[{who}] temporary copies before saving {actors}")
+            for actor in actors:
+                flags = actor["game_flags"]
+                if flags == 0xFFFF or not flags & 0x80:
+                    raise ctx.failure(f"[{who}] invalid live copy flags {flags:#06x} on {actor['form']:08X}")
         checkpoint(ctx, files, host, guest)
         changes = spawned_changes(host, population.one(before["host"], "subject", (1 << 32) | 2))
         log(f"Host ESS contains these guest copy change forms: {changes}")
