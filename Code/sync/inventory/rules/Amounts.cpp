@@ -48,7 +48,7 @@ std::vector<Amount> LocalChanges(const InventoryView& aView, const std::map<Stac
     Bag expected;
     for (const auto& [item, count] : aView.amounts)
     {
-        if (item.base != aBase)
+        if (aBase != ItemId{} && item.base != aBase)
             continue;
         const auto pending = aPending.find(item);
         // A local spend can cross an incoming amount. Compare to what the player had before the host edit.

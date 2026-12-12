@@ -239,3 +239,64 @@ TEST_CASE("A merchant accepts the same spendable gold the menu counted", "[item-
     CHECK(p.away.bag.at(owned) == 1);
     CHECK(p.away.CountStack(plainMug) == 1);
 }
+
+TEST_CASE("Closing a workbench reports the exact changed lists after readers release",
+          "[items-part][potions][req:features/items:R2]")
+{
+    StackKey brewed{kBrewed};
+    brewed.mixture = Mixture{false, {{ItemId{0x3eb15}, 12, 0, 15, 2}}};
+    auto secondBrew = brewed;
+    secondBrew.mixture->effects.front().duration = 30;
+    Party p({{plainMug, 3}}, {{plainMug, 2}, {brewed, 2}, {secondBrew, 1}});
+    auto made = plainMug;
+    made.name = "Ben's cup";
+    made.health = 1.25f;
+    made.effects.push_back({ItemId{0x3eb15}, 10, 0, 30, 5});
+    made.charge = 123;
+    made.enchantCharge = 150;
+
+    // 16145 and 16146 split and edit a list in place. 51415 names it without moving it.
+    p.away.reader = true;
+    p.away.bag[plainMug] = 1;
+    p.away.bag[made] = 1;
+    p.away.bag.erase(secondBrew);
+    p.guest.Items().ReviewBag();
+    p.guest.Items().ReviewBag();
+    p.Settle();
+    CHECK(p.authority.CountStack(ben, plainMug) == 2);
+    p.away.reader = false;
+    p.guest.Items().ReadersFinished();
+    p.Settle();
+    CHECK(p.authority.CountStack(ben, plainMug) == 1);
+    CHECK(p.authority.CountStack(ben, made) == 1);
+    CHECK(p.authority.CountStack(ben, brewed) == 2);
+    CHECK(p.authority.CountStack(ben, secondBrew) == 0);
+    CHECK(p.home.bag.at(plainMug) == 3);
+
+    auto worn = made;
+    worn.worn = true;
+    worn.charge = 85;
+    worn.poison = kBrewed;
+    worn.poisonCount = 1;
+    worn.mixture = Mixture{true, {{ItemId{0x3eb14}, 3, 0, 10, 1}}};
+    p.away.bag.erase(made);
+    p.away.bag[worn] = 1;
+    p.guest.Items().StackChanged(mug);
+    p.guest.Items().ReviewBag();
+    p.Settle();
+    CHECK(p.authority.CountStack(ben, worn) == 1);
+    CHECK(p.authority.CountStack(ben, made) == 0);
+    CHECK(p.authority.CountStack(ana, worn) == 0);
+}
+
+TEST_CASE("A menu close accounts only the owner's use when an incoming debit is waiting",
+          "[items-part][req:general/once:R1]")
+{
+    Party p({}, {{goldStack, 20}});
+    p.authority.Charge(ben, kGold, 4, {Operation::Personal});
+    p.away.bag[goldStack] -= 6;
+    p.guest.Items().ReviewBag();
+    p.Settle();
+    CHECK(p.away.bag.at(goldStack) == 10);
+    CHECK(p.authority.CountStack(ben, goldStack) == 10);
+}

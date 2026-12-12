@@ -18,6 +18,11 @@ class Inventory
     Inventory(Session& aSession, InventoryPort& aPort, ActorLife aActor);
     bool PickUp(SubjectId aObject);
     void StackChanged(ItemId aBase);
+    // Tempering, poisoning and renaming can edit lists without a container event.
+    void ReviewBag()
+    {
+        m_review = true;
+    }
     // The character is already in the world. Reconcile changes made during admission once readers leave.
     void ResumeLocal(const Bag& aIntroduced, const Bag& aCurrent);
     // Worker callbacks only post observations. Commands run on the gameplay thread.
@@ -101,6 +106,7 @@ class Inventory
     std::map<SubjectId, MirrorMove> m_mirrors;
     std::set<StackKey> m_marks;
     std::optional<Amount> m_echo;
+    bool m_review{};
     bool m_presenting{};
     bool m_dirty{};
     std::atomic<bool> m_readersFinished;

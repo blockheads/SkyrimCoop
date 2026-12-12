@@ -14,6 +14,23 @@ void Inventory::StackChanged(ItemId aBase)
 
 void Inventory::RefreshStacks()
 {
+    if (m_review)
+    {
+        if (const auto all = m_port.ReadStacks({}))
+        {
+            m_review = false;
+            m_changed.clear();
+            for (const auto& change : LocalChanges(m_view, m_adjustments, {}, *all))
+            {
+                const auto base = change.item.base;
+                if (m_readbacks.contains(base) || Collecting(base))
+                    StackChanged(base);
+                else
+                    Applied(change);
+            }
+            return;
+        }
+    }
     // Container and equip events may arrive together, or inside our own pickup or adjustment.
     // Compare one complete base after those writes settle, including keys that disappeared.
     std::erase_if(m_changed, [&](ItemId aBase) {

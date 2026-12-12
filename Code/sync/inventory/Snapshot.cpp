@@ -64,7 +64,7 @@ void Inventory::InstallBag(GameLoop aLoop, const Bag& aSelected, const Bag& aLoa
 bool Inventory::Settled(GameLoop) const
 {
     const bool pending = std::ranges::any_of(m_objects, [](const auto& aRow) { return BlocksSave(aRow.second); });
-    return !pending && m_readbacks.empty() && m_changed.empty() && m_adjustments.empty();
+    return !pending && !m_review && m_readbacks.empty() && m_changed.empty() && m_adjustments.empty();
 }
 
 bool HostInventory::Accounted(GameLoop, const Inventory& aLocal) const
