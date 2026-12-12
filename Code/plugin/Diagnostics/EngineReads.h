@@ -19,6 +19,7 @@ struct Visual
 // Target and aim are handles. Resolve them only after releasing the effects lock.
 [[nodiscard]] std::vector<Visual> Visuals();
 
+enum class ActorRead;
 struct Attention
 {
     uint32_t scene{}, package{}, packageTarget{}, follow{}, furniture{}, combatTarget{};
@@ -26,7 +27,7 @@ struct Attention
     const char* shut{"no process"};
     bool alternates{};
 };
-[[nodiscard]] Attention ReadAttention(Actor& aActor);
+[[nodiscard]] Attention ReadAttention(Actor& aActor, ActorRead aRead);
 [[nodiscard]] bool HasPackageData(const Actor& aActor);
 [[nodiscard]] nlohmann::json BodyPose(Actor& aActor);
 [[nodiscard]] nlohmann::json Ragdoll(const Actor& aActor);

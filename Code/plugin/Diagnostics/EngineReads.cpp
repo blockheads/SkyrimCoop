@@ -2,6 +2,7 @@
 #include <Camera/PlayerCamera.h>
 #include <Diagnostics/EngineReads.h>
 #include <Diagnostics/HeadTrackRead.h>
+#include <Diagnostics/Snapshot.h>
 #include <Effects/ReferenceEffect.h>
 #include <ExtraData/ExtraDataList.h>
 #include <ExtraData/ExtraPackageData.h>
@@ -65,24 +66,28 @@ std::vector<Visual> Visuals()
 
 bool HasPackageData(const Actor& aActor)
 {
-    const auto* data = static_cast<const ExtraPackageData*>(aActor.extraData.GetByType(ExtraDataType::PackageData));
+    const BSReadLockGuard guard(aActor.extraData.lock);
+    const auto* data = static_cast<const ExtraPackageData*>(aActor.extraData.GetByTypeUnlocked(ExtraDataType::PackageData));
     return data && data->data;
 }
 
-Attention ReadAttention(Actor& aActor)
+Attention ReadAttention(Actor& aActor, ActorRead aRead)
 {
     Attention read;
     auto* process = aActor.currentProcess;
     const auto* player = PlayerCharacter::Get();
     if (!process || !player)
         return read;
-    const auto* package = aActor.GetCurrentPackage();
+    const auto* package = aRead == ActorRead::Gameplay ? aActor.GetCurrentPackage() : process->currentPackage.package;
     read.package = package ? package->formID : 0;
     if (package && process->currentPackage.package == package)
         read.packageTarget = TESObjectREFR::FormIdByHandle(process->currentPackage.target);
-    ENGINE_FUNCTION(scene, 37247);
-    if (const auto* current = scene(&aActor))
-        read.scene = current->formID;
+    if (aRead == ActorRead::Gameplay)
+    {
+        ENGINE_FUNCTION(scene, 37247);
+        if (const auto* current = scene(&aActor))
+            read.scene = current->formID;
+    }
     const auto* middle = process->middleProcess;
     if (middle)
         read.furniture = TESObjectREFR::FormIdByHandle(middle->occupiedFurniture);
@@ -172,7 +177,8 @@ nlohmann::json Ragdoll(const Actor& aActor)
         ++inWorld;
         awake += body->IsActive();
         const auto& v = body->linearVelocity;
-        fastest = std::max(fastest, std::hypot(v[0], v[1], v[2]) * cHavokToGame);
+        const auto speed = static_cast<float>(std::hypot(v[0], v[1], v[2])) * cHavokToGame;
+        fastest = std::max(fastest, speed);
     }
     return {{"bodies", bodies.size()}, {"in_world", inWorld}, {"awake", awake}, {"fastest", fastest}};
 }

@@ -1,4 +1,6 @@
 #include <AI/AIProcess.h>
+#include <AnimationObjects.h>
+#include <Camera/PlayerCamera.h>
 #include <Components/TESContainer.h>
 #include <Diagnostics/ActorIndex.h>
 #include <Diagnostics/EngineReads.h>
@@ -13,11 +15,13 @@
 #include <Forms/TESPackage.h>
 #include <Forms/TESRace.h>
 #include <Forms/TESWorldSpace.h>
+#include <Functions/AI.h>
 #include <Functions/Actor.h>
 #include <Functions/References.h>
 #include <Magic/ActorMagicCaster.h>
 #include <Magic/EffectItem.h>
 #include <Misc/MiddleProcess.h>
+#include <Misc/SubtitleManager.h>
 #include <NetImmerse/NiNode.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
@@ -80,6 +84,53 @@ Json Placement(Actor& aActor)
             {"getting_on_off", (aActor.flags2 & Actor::GETTING_ON_OFF_MOUNT) != 0}};
 }
 
+Json StaminaRegen(Actor& aActor)
+{
+    const auto* process = aActor.currentProcess;
+    if (!process)
+        return nullptr;
+    ENGINE_FUNCTION(rate, 38460);
+    const auto* camera = aActor.formID == 0x14 ? PlayerCamera::Get() : nullptr;
+    return {{"delay", process->highProcess ? process->highProcess->staminaRegenDelay : 0.f},
+            {"damaged", process->cachedValues && (process->cachedValues->flags & CachedValues::kStaminaDamaged)},
+            {"rate", rate(&aActor, 26)},
+            {"sprinting", aActor.actorState.IsSprinting()},
+            {"bow_zoomed", camera && camera->bowZoomedIn}};
+}
+
+Json Voice(const Actor& aActor)
+{
+    const auto* process = aActor.currentProcess;
+    auto* high = process ? process->highProcess : nullptr;
+    auto* sound = high ? &high->soundHandles[0] : nullptr;
+    ENGINE_FUNCTION(duration, 67630);
+    return {{"callback", aActor.soundCallBackSet},
+            {"seconds", aActor.fVoiceTimer},
+            {"sound", sound ? static_cast<int32_t>(sound->soundID) : -1},
+            {"duration_ms", sound && sound->soundID != UINT32_MAX ? duration(sound) : 0}};
+}
+
+std::map<uint32_t, std::string> Subtitles()
+{
+    std::map<uint32_t, std::string> result;
+    if (auto* manager = SubtitleManager::Get())
+    {
+        const BSScopedLock<BSRecursiveLock> guard(manager->lock);
+        for (const auto& entry : manager->subtitles)
+            if (const auto* text = entry.text.AsAscii())
+                result.try_emplace(entry.speakerHandle, text);
+    }
+    return result;
+}
+
+struct Frame
+{
+    ActorRead read;
+    ActorIndex index;
+    std::vector<Visual> visuals = Visuals();
+    std::map<uint32_t, std::string> subtitles = Subtitles();
+};
+
 Json Condition(Actor& aActor)
 {
     const auto* process = aActor.currentProcess;
@@ -89,6 +140,9 @@ Json Condition(Actor& aActor)
     for (size_t i = 0; i < casting.size(); ++i)
         if (const auto* caster = aActor.casters[i])
             casting[i] = Id(caster->pCurrentSpell);
+    auto props = Json::array();
+    for (const auto& object : AnimationObjects::Of(aActor))
+        props.push_back({object.AnimObject, object.Drawn});
     ENGINE_FUNCTION(queued, 40011);
     return {{"dead", aActor.IsDead()},
             {"bleeding_out", state.IsBleedingOut()},
@@ -102,6 +156,7 @@ Json Condition(Actor& aActor)
             {"kill_queued", process && queued(process)},
             {"alpha", middle ? middle->alphaMult : -1.f},
             {"casting", casting},
+            {"anim_objects", std::move(props)},
             {"hands", {process ? Id(process->equippedObject[0]) : 0, process ? Id(process->equippedObject[1]) : 0}}};
 }
 
@@ -149,20 +204,20 @@ Json Effects(Actor& aActor)
     return result;
 }
 
-void Ai(Actor& aActor, const ActorIndex& aIndex, Json& aRow)
+void Ai(Actor& aActor, const Frame& aFrame, Json& aRow)
 {
-    const auto seen = ReadAttention(aActor);
+    const auto seen = ReadAttention(aActor, aFrame.read);
     const auto* process = aActor.currentProcess;
     const auto* running = process ? process->currentPackage.package : nullptr;
     auto slots = Json::array();
     for (const auto form : seen.slots)
-        slots.push_back(SharedName(aIndex, form));
+        slots.push_back(SharedName(aFrame.index, form));
     auto targets = Json::array();
     if (seen.shut)
         targets = "unread";
     else
         for (const auto form : HeadTrackRead::Targets(seen.slots, aActor.formID, seen.alternates))
-            targets.push_back(SharedName(aIndex, form));
+            targets.push_back(SharedName(aFrame.index, form));
     ENGINE_FUNCTION(talking, 37266);
     ENGINE_FUNCTION(inCombat, 21576);
     double fighting{};
@@ -176,12 +231,15 @@ void Ai(Actor& aActor, const ActorIndex& aIndex, Json& aRow)
                   {"talking", process && talking(&aActor)},
                   {"head_track_slots", std::move(slots)},
                   {"head_track_shut", seen.shut ? Json(seen.shut) : nullptr}};
-    aRow["ai_state"] = {{"package", seen.package},           {"scene", seen.scene},
-                        {"combat", aActor.GetCombatState()}, {"combat_target", seen.combatTarget},
-                        {"in_combat", fighting == 1.0},      {"head_track", std::move(targets)}};
+    aRow["ai_state"] = {{"package", seen.package},
+                        {"scene", aFrame.read == ActorRead::Gameplay ? Json(seen.scene) : Json(nullptr)},
+                        {"combat", aActor.GetCombatState()},
+                        {"combat_target", seen.combatTarget},
+                        {"in_combat", fighting == 1.0},
+                        {"head_track", std::move(targets)}};
 }
 
-Json Details(Actor& aActor, const ActorLink& aLink, const std::vector<Visual>& aVisuals, Json& aRow)
+void Details(Actor& aActor, const ActorLink& aLink, const Frame& aFrame, Json& aRow)
 {
     const auto* process = aActor.currentProcess;
     const auto* package = process ? process->currentPackage.package : nullptr;
@@ -189,7 +247,8 @@ Json Details(Actor& aActor, const ActorLink& aLink, const std::vector<Visual>& a
     const auto* body = aActor.Get3D1(false);
     const auto handle = aActor.GetHandle().handle.iBits;
     std::set<uint32_t> camera, shown, playing;
-    for (const auto& effect : aVisuals)
+    const auto line = aFrame.subtitles.find(handle);
+    for (const auto& effect : aFrame.visuals)
         if (effect.target == handle && effect.form)
         {
             shown.insert(effect.form);
@@ -210,7 +269,8 @@ Json Details(Actor& aActor, const ActorLink& aLink, const std::vector<Visual>& a
              {"body_hidden", body && (body->flags & NiAVObject::kHidden)},
              {"visuals_shown", shown},
              {"camera_visuals", camera},
-             {"voice", {{"callback", aActor.soundCallBackSet}, {"seconds", aActor.fVoiceTimer}}},
+             {"voice", Voice(aActor)},
+             {"subtitle", line == aFrame.subtitles.end() ? "" : line->second},
              {"water",
               {{"swimming", state.IsSwimming()},
                {"head_under", (aActor.flags2 & Actor::kUnderwater) != 0},
@@ -235,13 +295,13 @@ Json Details(Actor& aActor, const ActorLink& aLink, const std::vector<Visual>& a
         ENGINE_FUNCTION(ride, 38706);
         mod["player_can_ride"] = ride(PlayerCharacter::Get(), &aActor);
     }
-    return mod;
+    aRow["mod"] = std::move(mod);
 }
 
-Json Observe(Actor& aActor, const ActorIndex& aIndex, const std::vector<Visual>& aVisuals)
+Json Observe(Actor& aActor, const Frame& aFrame)
 {
-    const auto it = aIndex.find(aActor.formID);
-    const auto link = it == aIndex.end() ? ActorLink{} : it->second;
+    const auto it = aFrame.index.find(aActor.formID);
+    const auto link = it == aFrame.index.end() ? ActorLink{} : it->second;
     Json row{{"role", link.copy ? "copy" : "own"},
              {"player", link.player || aActor.formID == 0x14},
              {"identity", Identity(aActor)},
@@ -253,10 +313,11 @@ Json Observe(Actor& aActor, const ActorIndex& aIndex, const std::vector<Visual>&
                {"stamina", aActor.GetActorValue(26)},
                {"max_health", aActor.GetActorPermanentValue(24)},
                {"max_magicka", aActor.GetActorPermanentValue(25)},
-               {"max_stamina", aActor.GetActorPermanentValue(26)}}},
+               {"max_stamina", aActor.GetActorPermanentValue(26)},
+               {"stamina_regen", StaminaRegen(aActor)}}},
              {"effects", Effects(aActor)}};
-    row["mod"] = Details(aActor, link, aVisuals, row);
-    Ai(aActor, aIndex, row);
+    Details(aActor, link, aFrame, row);
+    Ai(aActor, aFrame, row);
     Equipment(aActor, row);
     if (aActor.GetNiNode())
     {
@@ -273,10 +334,10 @@ nlohmann::json ActorSnapshot(uint32_t aForm, const Coop::CopyView* apView)
     if (!actor || actor->IsDeleted() || actor->IsStillLoading() || !PlayerCharacter::Get())
         return nullptr;
     const Coop::Native::Reference ref(actor->GetHandle().handle.iBits, actor, aForm);
-    return ref.Get() ? Observe(*actor, IndexActors(apView), Visuals()) : Json(nullptr);
+    return ref.Get() ? Observe(*actor, Frame{ActorRead::Gameplay, IndexActors(apView)}) : Json(nullptr);
 }
 
-nlohmann::json WorldSnapshot(const Coop::CopyView* apView)
+nlohmann::json WorldSnapshot(const Coop::CopyView* apView, ActorRead aRead)
 {
     Json world = Json::object();
     const auto* lists = ProcessLists::Get();
@@ -289,16 +350,15 @@ nlohmann::json WorldSnapshot(const Coop::CopyView* apView)
     for (const auto* list : {&lists->highActorHandleArray, &lists->middleHighActorHandleArray})
         if (list->data && list->length)
             handles.insert(list->data, list->data + list->length);
-    const auto index = IndexActors(apView);
-    const auto visuals = Visuals();
-    world["20"] = Observe(*player, index, visuals);
+    const Frame frame{aRead, IndexActors(apView)};
+    world["20"] = Observe(*player, frame);
     for (const auto handle : handles)
     {
         const Coop::Native::Reference ref(handle);
         auto* actor = ref.Get();
         if (!actor || actor == player || actor->IsStillLoading() || !actor->GetNiNode())
             continue;
-        world[std::to_string(actor->formID)] = Observe(*actor, index, visuals);
+        world[std::to_string(actor->formID)] = Observe(*actor, frame);
     }
     return world;
 }
