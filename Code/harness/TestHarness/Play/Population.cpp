@@ -1,5 +1,6 @@
 #include <Forms/TESNPC.h>
 #include <NetImmerse/NiNode.h>
+#include <Play/ActorTimings.h>
 #include <Play/Runtime.h>
 #include <RTTI.h>
 #include <TES.h>
@@ -23,7 +24,28 @@ using Json = nlohmann::json;
 
 // Remember the last pre-join sample. Compare roots only for the same placed reference.
 // This reports observed model changes. A reload which reuses the same address can escape a sample.
-std::map<uint32_t, const void*> s_originals;
+struct Original
+{
+    const void* model;
+    uint32_t base;
+};
+std::map<uint32_t, Original> s_originals;
+
+Json Timings(bool aEnabled)
+{
+#if COOP_PROFILER
+    using namespace Coop::ActorTimings;
+    measuring.store(aEnabled, std::memory_order_relaxed);
+    const auto read = [](const Counter& aCounter) {
+        return Json{{"calls", aCounter.calls.load(std::memory_order_relaxed)},
+                    {"ns", aCounter.nanoseconds.load(std::memory_order_relaxed)}};
+    };
+    return {{"level", read(level)}, {"regeneration", read(regenerate)}, {"value", read(value)}};
+#else
+    (void)aEnabled;
+    return Json::object();
+#endif
+}
 
 // A temporary form number can be reused a few frames after collection. Keep the original
 // handle (including its generation), never a strong reference that would pin the actor.
@@ -161,7 +183,7 @@ Json Departure(const Json& aForms, uint64_t aFrame)
             remaining.push_back(
                 {{"form", id}, {"deleted", form && form->IsDeleted()}, {"disabled", form && form->IsDisabled()}});
         else if (form)
-            reused.push_back(id);
+            reused.push_back({{"id", id}, {"type", static_cast<uint8_t>(form->formType)}});
     }
     return {{"ok", true},
             {"first_copy", s_probe.form},
@@ -201,16 +223,18 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
         const auto* model = actor->GetNiNode();
         if (!model && mode == Coop::ActorMode::Local)
             continue;
+        const auto base = Coop::Native::NpcLooks(*npc).base;
         if (!view && model && !actor->IsTemporary())
-            s_originals.emplace(actor->formID, model);
+            s_originals.emplace(actor->formID, Original{model, base});
         const auto original = s_originals.find(actor->formID);
         const bool changed =
-            mode == Coop::ActorMode::Copy && model && original != s_originals.end() && original->second != model;
+            mode == Coop::ActorMode::Copy && model && original != s_originals.end() && original->second.model != model;
         if (changed)
             ++changedModels;
         Json row{{"form", actor->formID},
                  {"model_changed", changed},
-                 {"base", Coop::Native::NpcLooks(*npc).base},
+                 {"base", base},
+                 {"before_base", original != s_originals.end() ? original->second.base : 0},
                  {"mode", ModeName(mode)},
                  {"position", Position(actor->position)},
                  {"yaw", actor->rotation.z},
@@ -245,6 +269,8 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
             {"frames", aFrames},
             {"frame_ms", aFrameMs},
             {"changed_models", changedModels},
+            {"sent", Coop::LocalPlay::SentBytes()},
+            {"actor_calls", Timings(view != nullptr)},
             {"pending_clips", Coop::Runtime::PendingClips().pending}};
 }
 } // namespace TestHarness

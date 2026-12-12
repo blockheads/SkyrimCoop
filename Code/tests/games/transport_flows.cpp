@@ -554,6 +554,8 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
     there.Emit(key, {point.next, {Event(31), StepAt(point.tick + 60)}});
     advance(30);
     CHECK(here.restores == std::vector{point});
+    CHECK(guest.SentBytes().at("RequestGraphRun") > 0);
+    CHECK(host.SentBytes().at("NotifyActorRecord") > 0);
     CHECK(here.events.size() == 1);
     CHECK(home.calls.size() == calls);
     for (int i = 0; i < 45; ++i)

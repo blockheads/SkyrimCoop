@@ -3,6 +3,7 @@
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Pickup.h>
 #include <LoadGameEvents.h>
+#include <Play/ActorTimings.h>
 #include <Play/GameInput.h>
 #include <Play/Runtime.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -69,14 +70,27 @@ void Changed(uint32_t aActor, uint32_t aBase)
         input->changed.Post(ItemId{aBase});
 }
 
-bool SuppressAi(const Actor* apActor)
+bool SuppressLocalAction(const Actor* apActor)
 {
     return s_actors.Mode(apActor) != ActorMode::Local;
 }
 
-bool SuppressDamage(const Actor* apActor)
+uint16_t ReadLevel(const Actor* apActor)
 {
-    return s_actors.Mode(apActor) != ActorMode::Local;
+    const ActorTimings::Measure timer(ActorTimings::level);
+    return s_actors.Level(apActor);
+}
+
+bool SuppressRegeneration(const Actor* apActor)
+{
+    const ActorTimings::Measure timer(ActorTimings::regenerate);
+    return SuppressLocalAction(apActor);
+}
+
+void ValueChanged(const Actor* apActor, uint32_t aValue)
+{
+    const ActorTimings::Measure timer(ActorTimings::value);
+    s_actors.ValueChanged(apActor, aValue);
 }
 
 bool UpdateCopy(Actor* apActor)
@@ -106,11 +120,11 @@ void ConnectHooks()
 {
     ContainerEvents::Configure(&Moved, &Changed);
     Hooks::SetActorCallbacks(
-        {.level = [](const Actor* apActor) { return s_actors.Level(apActor); },
-         .combat = &SuppressAi,
-         .damage = &SuppressDamage,
-         .regenerate = &SuppressDamage,
-         .value = [](const Actor* apActor, uint32_t aValue) { s_actors.ValueChanged(apActor, aValue); },
+        {.level = &ReadLevel,
+         .combat = &SuppressLocalAction,
+         .damage = &SuppressLocalAction,
+         .regenerate = &SuppressRegeneration,
+         .value = &ValueChanged,
          .update = &UpdateCopy,
          .package = &ChoosePackage,
          .move = [](Actor* apActor, float aDelta) { return s_actors.Step(apActor, aDelta); },

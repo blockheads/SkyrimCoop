@@ -948,6 +948,12 @@ class NpcCopies(unittest.TestCase):
             self.assertFalse(population.released(dict(row, **change), True))
         self.assertFalse(population.released(dict(row, remaining=[dict(disabled=True, deleted=True)]), False))
 
+    def test_town_costs_report_the_interval_without_counting_join_or_retransmits(self):
+        before = dict(sent={"Actor": 1200}, actor_calls={"level": {"calls": 100, "ns": 1700}})
+        after = dict(sent={"Actor": 1700, "Run": 200}, actor_calls={"level": {"calls": 130, "ns": 4700}})
+        self.assertEqual(population.interval(before, after, 5, 10),
+                         "payload B/s Actor=100 Run=40 | level=3.0/frame 100ns/call 0.30us/frame")
+
     def scenario(self, name, cell, samples):
         ctx = Session()
         self.addCleanup(ctx.close)
@@ -969,7 +975,7 @@ class NpcCopies(unittest.TestCase):
                 return dict(remaining=[], frames=400 + now // 20, left_frame=0)
             if request == {"cmd": "population"}:
                 return dict(actors=actors[who], frames=400 + now // 20, frame_ms=3000 + now,
-                            pending_clips=0, changed_models=int(who == "guest"))
+                            pending_clips=0, changed_models=int(who == "guest"), sent={}, actor_calls={})
             self.assertEqual(request, {"cmd": "status"})
             state = "disconnected" if (who, "disconnect") in calls else "ready" if ("join",) in calls else "idle"
             number = 1 if who == "host" else 2

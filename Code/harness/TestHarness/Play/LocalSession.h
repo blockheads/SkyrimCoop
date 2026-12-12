@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <game/Game.h>
 #include <network/Link.h>
 #include <plugin/Play/GameInput.h>
@@ -39,6 +40,7 @@ class LocalSession
     {
         return m_link && !m_game;
     }
+    [[nodiscard]] std::map<std::string, uint64_t> SentBytes() const;
     [[nodiscard]] Net::WireTotals Totals() const
     {
         return m_link ? m_link->Totals() : Net::WireTotals{};
@@ -58,6 +60,7 @@ class LocalSession
     void Poll(uint64_t aNow);
     void Flush();
 
+    std::array<uint64_t, 256> m_sent{};
     GamePorts m_ports;
     std::string m_loadOrder;
     Bag m_bag;

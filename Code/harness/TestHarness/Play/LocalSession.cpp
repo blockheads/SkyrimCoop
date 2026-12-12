@@ -1,3 +1,4 @@
+#include <Opcodes.h>
 #include <PartySize.h>
 #include <Wire/Archive.h>
 #include <algorithm>
@@ -170,6 +171,15 @@ void LocalSession::Poll(uint64_t aNow)
     }
 }
 
+std::map<std::string, uint64_t> LocalSession::SentBytes() const
+{
+    std::map<std::string, uint64_t> bytes;
+    for (unsigned i = 0; i < m_sent.size(); ++i)
+        if (m_sent[i])
+            bytes[m_server ? RequestName(i) : NotifyName(i)] = m_sent[i];
+    return bytes;
+}
+
 void LocalSession::Flush()
 {
     if (!m_link)
@@ -179,7 +189,18 @@ void LocalSession::Flush()
         {
             const auto peer = std::ranges::find_if(
                 m_routes, [&](const auto& aRow) { return aRow.second.player == packet.destination; });
-            if (peer != m_routes.end() && !Send(peer->first, packet.bytes, packet.reliable) && packet.reliable)
+            if (peer == m_routes.end())
+                continue;
+            if (Send(peer->first, packet.bytes, packet.reliable))
+            {
+                Wire::Buffer::Reader reader(packet.bytes);
+                WorldId world{};
+                Wire::Read(reader, world);
+                uint64_t opcode{};
+                if (reader.ReadBits(opcode, 8))
+                    m_sent[opcode] += packet.bytes.size();
+            }
+            else if (packet.reliable)
             {
                 m_link->Disconnect(peer->first, 1);
                 Drop(peer->first);

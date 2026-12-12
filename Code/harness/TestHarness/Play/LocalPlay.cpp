@@ -125,6 +125,11 @@ std::vector<GraphTime> Played()
     return s_session && s_session->Playing() ? s_session->Playing()->Graphs().Played() : std::vector<GraphTime>{};
 }
 
+std::map<std::string, uint64_t> SentBytes()
+{
+    return s_session ? s_session->SentBytes() : std::map<std::string, uint64_t>{};
+}
+
 Net::WireTotals Totals()
 {
     return s_session ? s_session->Totals() : Net::WireTotals{};

@@ -146,7 +146,26 @@ def report(rows, originals):
         f"{rows['host']['pending_clips']}/{rows['guest']['pending_clips']}")
 
 
+def interval(first, last, elapsed, frames):
+    """Count only encoded payloads. ENet's wire totals also include headers and retransmits."""
+    payloads, callbacks = [], []
+    for name, total in last["sent"].items():
+        rate = (total - first["sent"].get(name, 0)) / elapsed
+        if rate:
+            payloads.append(f"{name}={rate:.0f}")
+    for name, total in last["actor_calls"].items():
+        calls = total["calls"] - first["actor_calls"][name]["calls"]
+        ns = total["ns"] - first["actor_calls"][name]["ns"]
+        if calls:
+            callbacks.append(f"{name}={calls / frames:.1f}/frame {ns / calls:.0f}ns/call {ns / frames / 1000:.2f}us/frame")
+    return f"payload B/s {' '.join(payloads)} | {' '.join(callbacks)}"
+
+
 def measure(ctx, originals, start, check):
+    changes = [f"{a['form']:08X}({a['before_base']:08X}->{a['base']:08X})"
+               for a in start["guest"]["actors"] if a.get("model_changed")]
+    if changes:
+        log(f"[guest] changed model roots and base forms {' '.join(changes)}")
     traffic = {who: ctx.player_command(who, {"cmd": "status"}) for who in pickup.PLAYERS}
     for seconds in (5, 10, 15):
         def ready(host, guest, seconds=seconds):
@@ -165,6 +184,7 @@ def measure(ctx, originals, start, check):
                 raise ctx.failure(f"[{who}] invalid interval {elapsed}s {sent} bytes {frames} frames {ms} ms")
             log(f"[{who}] {frames} frames, mean {ms / frames:.2f} ms, {sent} bytes over {elapsed:.3f}s "
                 f"({sent / elapsed:.0f} B/s)")
+            log(f"[{who}] {interval(start[who], end[who], elapsed, frames)}")
             traffic[who] = current
         start = end
     return start
