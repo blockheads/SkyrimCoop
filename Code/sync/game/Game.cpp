@@ -182,7 +182,12 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             }
         }
         if (m_live->host)
+        {
+            // The finder's actual stack has already been credited. Top up missing keys, including arrivals.
+            for (const auto key : m_live->host->inventory.TakeKeys(loop))
+                static_cast<void>(Grant({key, 1, true}));
             m_live->host->visits.Transfer(m_now);
+        }
         m_load.Finish(m_live->session, m_live->Settled());
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);

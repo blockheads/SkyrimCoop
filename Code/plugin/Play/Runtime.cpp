@@ -15,6 +15,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Animation/GraphInternalState.h>
+#include <adapters/Inventory/Aliases.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Pairs/Pairs.h>
@@ -32,6 +33,7 @@
 #include <inventory/rules/Take.h>
 #include <join/rules/PortableForm.h>
 #include <movement/rules/Overlap.h>
+#include <party/rules/Ownership.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Runtime
@@ -232,6 +234,7 @@ void ConnectHooks()
     Hooks::BindPairs<s_pairs>();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
+    Native::SetAliasSelector(&SelectAlias);
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
     Hooks::SetFormIdCallbacks({&Native::FormState::WriteId, &Native::FormState::ReadId});
     ContainerEvents::Configure(&Moved, &Changed);
