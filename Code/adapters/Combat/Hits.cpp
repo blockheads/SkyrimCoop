@@ -35,6 +35,7 @@ thread_local bool s_friendly{};
 thread_local Actor* s_swing{};
 thread_local Actor* s_reacting{};
 thread_local Actor* s_anger{};
+thread_local Actor* s_confirmedDeath{};
 
 // Only the unqueued ProcessHit emits the physical event, before DoDamage.
 // No native references escape this synchronous callback.
@@ -73,8 +74,14 @@ void Fighting::Listen(bool aEnable)
 Actor* Fighting::Eligibility(Actor* apVictim, Actor* apHitter) const
 {
     constexpr uint32_t cProtected = 1u << 19;
-    if (!Active() || !apHitter || !(apVictim->flags2 & cProtected))
+    if (!Active() || !apVictim || !(apVictim->flags2 & cProtected))
         return apHitter;
+    // A confirmed death plays on the attacker's copy with a null killer.
+    // Eligibility must still match the host, without paying statistics here.
+    if (apVictim == s_confirmedDeath)
+        return PlayerCharacter::Get();
+    if (!apHitter)
+        return nullptr;
     const auto view = Read();
     const auto* from = view ? view->Find(apHitter) : nullptr;
     const auto* to = view ? view->Find(apVictim) : nullptr;
@@ -235,15 +242,15 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
     if (!victim || !attacker || !victim->currentProcess)
         return HitResult::Unavailable;
     ENGINE_FUNCTION(godMode, 40501);
-    if (m_protected(victim) || victim->IsInKillMove() || victim->IsDead() || Together(attacker, victim) ||
-        m_copies.Mode(victim) != ActorMode::Local || EngineVirtual(victim->magicTarget).IsInvulnerable() ||
-        (victim == PlayerCharacter::Get() && godMode()))
-        return HitResult::Refused;
-
     const auto valid = [&] {
         return Read() == view && m_canAct() && !victim->IsDeleted() && !attacker->IsDeleted() && !victim->IsDead() &&
-               !m_protected(victim);
+               !m_protected(victim) && !victim->IsInKillMove();
     };
+    const auto vulnerable = [&] {
+        return !EngineVirtual(victim->magicTarget).IsInvulnerable() && (victim != PlayerCharacter::Get() || !godMode());
+    };
+    if (!valid() || !vulnerable() || Together(attacker, victim) || m_copies.Mode(victim) != ActorMode::Local)
+        return HitResult::Refused;
     if (aHit.contact)
     {
         auto* events = EventDispatcherManager::Get();
@@ -251,8 +258,8 @@ HitResult Fighting::Apply(const Strike& aHit, HitReaction aReaction)
             return HitResult::Unavailable;
         const TESHitEvent event{victim, attacker, aHit.contact->weapon, 0, aHit.contact->flags};
         events->hitEvent.PushEvent(&event);
-        if (!valid())
-            return HitResult::Applied;
+        if (!valid() || !vulnerable())
+            return HitResult::Refused;
     }
     if (aHit.damage > 0)
     {
@@ -298,7 +305,10 @@ bool Fighting::Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller)
     const auto ref = m_copies.Resolve(aCopy);
     if (!ref.Get() || m_protected(ref.Get()))
         return false;
-    return ref.Get()->IsDead() || m_die(aCopy, aKiller);
+    if (ref.Get()->IsDead())
+        return true;
+    const ScopedSet confirmed(s_confirmedDeath, ref.Get());
+    return m_die(aCopy, aKiller);
 }
 
 bool Fighting::Award(ActorLife aVictim)
@@ -335,8 +345,10 @@ void Fighting::ShowHealth(ActorLife aActor)
 
 bool Fighting::Hostile(Actor* apActor, Actor* apOther) const
 {
+    if (!s_anger && !m_hostility.load(std::memory_order_relaxed))
+        return false;
     const auto view = Read();
-    if (!view || (view->opponents.empty() && !s_anger))
+    if (!view)
         return false;
     const auto* actor = view->Find(apActor);
     const auto* other = view->Find(apOther);

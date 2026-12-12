@@ -135,7 +135,11 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
     }
     for (auto& [id, enemy] : m_enemies)
     {
-        enemy.hostile = false;
+        // A friendly hit over the allowance can start combat on a later AI job.
+        // Once the actual fight arrives it alone controls when hostility ends.
+        enemy.hostile = aNow < enemy.angerUntil && LivingCombatant(aView, enemy.angeredBy);
+        if (!enemy.hostile)
+            enemy.angerUntil = 0;
         std::erase_if(enemy.injuries, [&](const Harm& aHit) {
             return aNow - aHit.tick >= 30000 || !LivingCombatant(aView, aHit.player);
         });
@@ -151,6 +155,7 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
                 auto& enemy = m_enemies[id];
                 enemy.npc = fight.body;
                 enemy.hostile = true;
+                enemy.angerUntil = 0;
                 break;
             }
     }
@@ -186,7 +191,16 @@ void Combat::Deliver(const CopyView& aView, uint64_t aNow)
             waiting.insert(hit.victim.actor);
             return false;
         }
-        if (result == HitResult::Applied && hits.count)
+        if (result == HitResult::Applied && reaction == HitReaction::Anger)
+        {
+            auto& enemy = m_enemies[hit.victim.actor];
+            enemy.npc = hit.victim;
+            enemy.hostile = true;
+            enemy.angeredBy = hit.attacker;
+            enemy.angerUntil = aNow + 30000;
+            m_friendly.erase(key);
+        }
+        else if (result == HitResult::Applied && hits.count)
             m_friendly[key] = hits;
         return true;
     });

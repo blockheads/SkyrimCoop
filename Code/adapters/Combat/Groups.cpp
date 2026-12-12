@@ -62,10 +62,12 @@ CombatGroup* Group(const Actor& aActor)
     return aActor.pCombatController ? aActor.pCombatController->pCombatGroup : nullptr;
 }
 
-std::vector<uint32_t> Targets(CombatGroup& aGroup)
+std::optional<std::vector<uint32_t>> Targets(CombatGroup& aGroup)
 {
     std::vector<uint32_t> result;
-    const BSReadLockGuard read(aGroup.lock);
+    GroupWrite read;
+    if (!read.Acquire(&aGroup))
+        return {};
     for (const auto& target : aGroup.targets)
         result.push_back(target.targetHandle);
     return result;
@@ -98,7 +100,7 @@ bool Fighting::Copy(Actor* apActor) const
 bool Fighting::Held(CombatGroup* apGroup) const
 {
     const auto view = Read();
-    if (!view || !view->input || !apGroup)
+    if (!view || view->copies.empty() || !apGroup)
         return false;
     const BSReadLockGuard guard(apGroup->lock);
     if (!apGroup->members.length)
@@ -158,7 +160,10 @@ std::optional<Fight> Fighting::Observe(ActorLife aActor) const
         return fight;
     fight.group = group->groupID;
     const auto target = !local && actor->pCombatController ? actor->pCombatController->targetHandle : 0;
-    for (const auto handle : Targets(*group))
+    const auto targets = Targets(*group);
+    if (!targets)
+        return {};
+    for (const auto handle : *targets)
     {
         const Reference enemy(handle);
         if (const auto* row = view->Find(enemy.Get()); row && row->life != aActor)

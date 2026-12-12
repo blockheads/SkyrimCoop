@@ -49,6 +49,12 @@ TEST_CASE_METHOD(FightGames, "A refused strike spends no friendly allowance and 
     Frames(7);
     guest.StrikeAt(guard, 10);
     Frames(7);
+    CHECK(home.native.enemies.at(guard.actor).hostile);
+    home.native.local[guard.actor] = {guard, 1, 77, second, {second}};
+    Frames(7);
+    home.native.local.clear();
+    Frames(7);
+    CHECK_FALSE(home.native.enemies.at(guard.actor).hostile);
     home.native.tolerance.reset();
     guest.StrikeAt(guard, 10);
     Frames(7);
@@ -260,6 +266,27 @@ TEST_CASE_METHOD(FightGames, "Only a confirmed host NPC kill awards the guest, o
     CHECK(home.native.awards.empty());
     JoinThird();
     CHECK(other.native.awards.empty());
+}
+
+TEST_CASE_METHOD(FightGames, "An unconfirmed kill or an unavailable corpse cannot pay late",
+                 "[combat][req:party/each-players-own:R5][req:general/once:R1]")
+{
+    const bool confirmed = GENERATE(false, true);
+    home.native.input->Killed({second, guard});
+    guest.native.missing = true;
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    if (confirmed)
+        host.Actors().Report(dead);
+    Frames(115);
+    guest.native.missing = false;
+    if (!confirmed)
+        host.Actors().Report(dead);
+    Frames();
+    CHECK(guest.native.awards.empty());
+    CHECK(guest.native.falls.empty());
+    CHECK((confirmed ? guest.game : host).LostCombatWork().credits == 1);
 }
 
 TEST_CASE_METHOD(FightGames, "A player flagged in combat without a group shows the actual attackers on its copy",

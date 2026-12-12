@@ -34,7 +34,11 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
 {
     if (m_input && m_input != aInput)
         return;
-    m_input = aInput;
+    if (!m_input)
+    {
+        m_input = aInput;
+        m_state.store(State::Publishing);
+    }
     const auto current = m_jobs.Read();
     if (!current || !m_canAct())
         return;
@@ -89,15 +93,18 @@ void Fighting::Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& 
                it->second.handle != aRow.second.handle;
     });
     m_jobs.Publish(std::move(next));
-    m_active.store(true, std::memory_order_release);
+    m_hostility.store(std::ranges::any_of(aEnemies, [](const auto& aRow) { return aRow.second.hostile; }));
+    auto expected = State::Publishing;
+    m_state.compare_exchange_strong(expected, State::Ready);
 }
 
 void Fighting::DetachJobs()
 {
-    if (const auto view = m_jobs.Read(); view && view->input)
+    // An overlapping first publication must not enable callbacks after withdrawal.
+    if (m_state.load() != State::Idle)
     {
+        m_state.store(State::Detached);
         m_jobs.Detach();
-        m_active.store(false, std::memory_order_release);
     }
 }
 
@@ -105,9 +112,10 @@ void Fighting::Clear(const CombatCallbacks& aInput)
 {
     if (m_input.get() != &aInput)
         return;
-    const auto view = m_jobs.Read();
+    const auto view = Read();
+    m_state.store(State::Idle);
     m_jobs.Detach();
-    m_active.store(false, std::memory_order_release);
+    m_hostility.store(false);
     if (view)
         Release(*view);
     Listen(false);

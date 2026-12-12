@@ -31,6 +31,8 @@ struct Enemy
     ActorLife npc;
     std::vector<Harm> injuries;
     bool hostile{};
+    ActorLife angeredBy;
+    uint64_t angerUntil{};
     bool operator==(const Enemy&) const = default;
 };
 using Opponents = std::map<SubjectId, Enemy>;

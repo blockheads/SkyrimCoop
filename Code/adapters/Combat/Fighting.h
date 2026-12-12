@@ -96,13 +96,21 @@ class Fighting final : public CombatPort
     Protected m_protected;
     [[nodiscard]] bool Active() const
     {
-        return m_active.load(std::memory_order_acquire);
+        return m_state.load(std::memory_order_acquire) == State::Ready;
     }
     [[nodiscard]] WorkerView<View>::Snapshot Read() const
     {
         return Active() ? m_jobs.Read() : nullptr;
     }
-    std::atomic<bool> m_active{};
+    enum class State : uint8_t
+    {
+        Idle,
+        Publishing,
+        Ready,
+        Detached
+    };
+    std::atomic<State> m_state{State::Idle};
+    std::atomic<bool> m_hostility{};
     std::atomic<uint64_t> m_now{};
     WorkerView<View> m_jobs;
     std::vector<Body> m_rows;
