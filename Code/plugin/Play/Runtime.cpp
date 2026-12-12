@@ -371,7 +371,8 @@ bool SuppressRegeneration(const Actor* apActor)
 void ValueChanged(const Actor* apActor, uint32_t aValue)
 {
     const Profile::ActorCalls::Measure timer(Profile::ActorCalls::value);
-    s_actors.ValueChanged(apActor, aValue);
+    if (CanAct())
+        s_actors.ValueChanged(apActor, aValue);
 }
 
 bool UpdateCopy(Actor* apActor)
