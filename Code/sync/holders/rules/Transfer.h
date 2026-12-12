@@ -9,7 +9,7 @@ namespace Coop
 [[nodiscard]] std::optional<HolderTarget> HostTarget(HolderId aId, const ActorRole* apRole,
                                                      std::span<const ActorSource> aSources);
 [[nodiscard]] std::optional<HolderTarget> LocalTarget(HolderId aId, const CopyView& aView);
-[[nodiscard]] std::optional<HolderTarget> MenuTarget(HolderMenu aMenu, const CopyView& aView,
+[[nodiscard]] std::optional<HolderTarget> ResolveMenuHolder(HolderMenu aMenu, const CopyView& aView,
                                                      std::span<const ActorSource> aSources);
 [[nodiscard]] bool SameMenu(const HolderTarget& aTarget, const std::optional<HolderTarget>& aOpen);
 [[nodiscard]] std::optional<HolderTarget> RequestedTarget(const HolderRequest& aRequest, const OpenHolder* apOpen,

@@ -50,7 +50,7 @@ void Holders::Send(const CopyView& aView, std::span<const ActorSource> aSources)
     while (!m_inputs.empty())
     {
         const auto& input = m_inputs.front();
-        auto target = MenuTarget(input.menu, aView, aSources);
+        auto target = ResolveMenuHolder(input.menu, aView, aSources);
         if (input.move)
         {
             if (target && SameMenu(*target, m_open))

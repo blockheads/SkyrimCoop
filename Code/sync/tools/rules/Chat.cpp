@@ -1,4 +1,5 @@
 #include <charconv>
+#include <memory>
 #include <time/TimeTypes.h>
 #include <tools/rules/Chat.h>
 #include <tools/rules/Difficulty.h>
@@ -28,7 +29,7 @@ bool ReadNumber(std::string_view aWord, uint32_t& aValue)
 {
     if (aWord.empty())
         return false;
-    const auto* end = aWord.data() + aWord.size();
+    const auto* end = std::to_address(aWord.end());
     const auto result = std::from_chars(aWord.data(), end, aValue);
     return result.ec == std::errc{} && result.ptr == end;
 }
