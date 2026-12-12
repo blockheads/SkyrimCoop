@@ -15,6 +15,12 @@ template <class T> class Posted
         m_pending.push_back(std::move(aValue));
     }
 
+    [[nodiscard]] bool Empty() const
+    {
+        const std::lock_guard lock(m_mutex);
+        return m_pending.empty();
+    }
+
     [[nodiscard]] std::vector<T> Drain()
     {
         std::lock_guard lock(m_mutex);
@@ -22,7 +28,7 @@ template <class T> class Posted
     }
 
   private:
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
     std::vector<T> m_pending;
 };
 } // namespace Coop

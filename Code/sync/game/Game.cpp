@@ -1,8 +1,8 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/ConversationMessages.h>
 #include <Messages/HolderMessages.h>
-#include <Messages/StoryCallMessages.h>
 #include <Messages/InventoryMessages.h>
+#include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
 #include <game/Game.h>
 #include <holders/rules/Transfer.h>
@@ -36,7 +36,7 @@ bool Game::Live::Settled() const
 {
     return inventory.Settled(loop) && kills.Settled() &&
            (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled() &&
-                      host->crime.Settled() && !scripts.Input()->PaymentPending()));
+                      host->crime.Settled() && crime.Settled() && !scripts.Input()->PaymentPending()));
 }
 
 void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
@@ -431,7 +431,8 @@ void Game::BetweenFrames()
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
-        m_live->crime.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->crime : nullptr, m_now);
+        m_live->crime.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->crime : nullptr,
+                                    m_now);
         m_live->deaths.Present(loop, m_live->copies.View(loop), paired);
         for (const auto& attack : m_live->magic.BetweenFrames(loop, m_live->copies.View(loop), m_now))
             m_live->combat.Spell(loop, attack.caster, attack.target, m_now);

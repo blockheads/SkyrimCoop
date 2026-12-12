@@ -32,6 +32,13 @@ struct CrimeInput final : CrimeCallbacks
     {
         sentences.Post(aSentence);
     }
+    // Native callbacks can arrive between the last frame and a save. Neither queue can be
+    // drained by a worker. Once the frame takes them, HostCrime owns unfinished evidence.
+    [[nodiscard]] bool BagChangesPending() const
+    {
+        return !fines.Empty() || !confiscations.Empty();
+    }
+
     Posted<Offence> alarms;
     Posted<BountyLine> lines;
     Posted<Confiscation> confiscations;
@@ -105,6 +112,10 @@ class Crime
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, const CopyView& aView, HostCrime* apHost, uint64_t aNow);
     void Shutdown(GameLoop);
+    [[nodiscard]] bool Settled() const
+    {
+        return !m_input->BagChangesPending();
+    }
     [[nodiscard]] CrimeInput& Input(GameLoop)
     {
         return *m_input;

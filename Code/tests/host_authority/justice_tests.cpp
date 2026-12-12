@@ -58,3 +58,18 @@ TEST_CASE_METHOD(CrimeGames, "An empty authoritative crime snapshot clears priva
     CHECK(other.law.state == home.law.state);
     CHECK(other.law.lines.empty());
 }
+
+TEST_CASE("Only an unprocessed inventory consequence holds a save", "[crime][save]")
+{
+    CrimeInput input;
+    input.Report({holdFaction, 12});
+    CHECK_FALSE(input.BagChangesPending());
+
+    input.Confiscate({{}, {}, evidenceChest});
+    input.Paid({12, {guard}});
+    CHECK(input.BagChangesPending());
+    REQUIRE(input.fines.Drain().size() == 1);
+    CHECK(input.BagChangesPending());
+    REQUIRE(input.confiscations.Drain().size() == 1);
+    CHECK_FALSE(input.BagChangesPending());
+}
