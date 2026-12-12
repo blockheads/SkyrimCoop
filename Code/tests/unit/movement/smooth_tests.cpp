@@ -53,3 +53,20 @@ TEST_CASE("Corrections expire on playback time and never sweep a doorway or a fa
     path.cell = SubjectId{2};
     CHECK(CorrectPath(shown, path, 700).duration == 0);
 }
+
+TEST_CASE("Coarse movement is safe only for an ordinary walker far from every player",
+          "[copies][req:general/close-enough:R5]")
+{
+    ActorRecord npc{};
+    const Location walking{SubjectId{1}, 10000, 10};
+    const Location players[]{{SubjectId{3}}, {SubjectId{2}, 10200}};
+    CHECK(SampleInterval(&npc, walking, players, false) == 16);
+    CHECK(SampleInterval(&npc, walking, {players, 1}, false) > 16);
+    CHECK(SampleInterval(&npc, walking, {}, false) == 16);
+    CHECK(SampleInterval(&npc, walking, {players, 1}, true) == 16);
+    npc.actor.state.drawn = true;
+    CHECK(SampleInterval(&npc, walking, {players, 1}, false) == 16);
+    npc.actor.state.drawn = false;
+    npc.player = true;
+    CHECK(SampleInterval(&npc, walking, {players, 1}, false) == 16);
+}

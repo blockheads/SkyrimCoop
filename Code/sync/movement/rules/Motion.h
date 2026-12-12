@@ -2,12 +2,16 @@
 #include <Values/PairedAction.h>
 #include <copy/CopyTypes.h>
 #include <movement/MovementTypes.h>
+#include <span>
 
 namespace Coop
 {
+[[nodiscard]] uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace,
+                                      std::span<const Location> aPlayers, bool aDriving);
 [[nodiscard]] std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,
                                                            const std::optional<MovementReport>& aLast,
-                                                           const Location& aPlace, uint64_t aNow);
+                                                           const Location& aPlace, uint64_t aNow,
+                                                           uint64_t aInterval = 16, std::optional<bool> aJump = {});
 [[nodiscard]] std::optional<MovementReport> RecordFall(PlayerId aHere, const MotionState& aTrack,
                                                        const std::optional<MovementReport>& aLast,
                                                        const Location& aPlace, uint64_t aNow);

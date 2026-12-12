@@ -6,9 +6,22 @@
 
 namespace Coop
 {
+uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,
+                        bool aDriving)
+{
+    if (!apActor || apActor->player || aDriving || apActor->actor.state.drawn || !aPlace.grounded ||
+        !aPlace.collides || aPlayers.empty())
+        return 16;
+    // Count all players and include neighbouring exterior cells. Unknown worlds can only add detail.
+    for (const auto& player : aPlayers)
+        if (player.cell == aPlace.cell || std::hypot(player.x - aPlace.x, player.y - aPlace.y) <= 8192.f)
+            return 16;
+    return 50;
+}
+
 std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, const MotionState* apTrack,
                                              const std::optional<MovementReport>& aLast, const Location& aPlace,
-                                             uint64_t aNow)
+                                             uint64_t aNow, uint64_t aInterval, std::optional<bool> aJump)
 {
     if (!ValidLocation(aPlace) || (apTrack && (apTrack->writer != aHere || apTrack->latest.body != aBody)))
         return {};
@@ -24,17 +37,23 @@ std::optional<MovementReport> RecordMovement(ActorLife aBody, PlayerId aHere, co
     if (aNow <= previous.tick)
         return {};
     const auto& from = previous.place;
-    if (ArrivesAt(from, aPlace))
+    if (from.cell != aPlace.cell || (aJump ? *aJump : ArrivesAt(from, aPlace)))
         return MovementReport{sample, MotionChange::Teleport};
     if (from == aPlace)
     {
-        if (apTrack->resting || aNow - previous.tick < 100)
+        if (apTrack->resting)
             return {};
-        return MovementReport{sample, MotionChange::Rest};
+        const auto quiet = same && aLast->quietSince ? aLast->quietSince : previous.tick;
+        if (aNow - quiet >= 100)
+            return MovementReport{sample, MotionChange::Rest};
+        // A second identical point stops prediction before the reliable resting interval ends.
+        if (same && !aLast->quietSince && aNow - previous.tick >= aInterval)
+            return MovementReport{sample, {}, previous.tick};
+        return {};
     }
     if (apTrack->resting)
         return MovementReport{sample, MotionChange::Start};
-    if (aNow - previous.tick < 16)
+    if (aNow - previous.tick < aInterval)
         return {};
     return MovementReport{sample, {}};
 }

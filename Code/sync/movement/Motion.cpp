@@ -4,6 +4,7 @@
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
 #include <core/Lookup.h>
+#include <core/rules/Location.h>
 #include <movement/Motion.h>
 #include <movement/rules/Motion.h>
 
@@ -70,7 +71,7 @@ void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
 
 void Motion::Send(const MovementReport& aReport, std::optional<int32_t> aLight)
 {
-    m_sent[aReport.sample.body.actor] = aReport;
+    m_history[aReport.sample.body.actor] = {aReport, aReport.sample.place, false};
     if (aReport.edit)
         Change({*aReport.edit, aReport.sample});
     else if (AcceptSample(Current(aReport.sample.body.actor), m_session.Local(), aReport.sample))
@@ -84,6 +85,19 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return {};
+    std::vector<Location> players;
+    if (aSources.size() > 1)
+        for (const auto& [id, actor] : aActors.actors)
+            if (actor.record.player)
+            {
+                const auto* state = Current(id);
+                if (!state || state->latest.body != actor.record.actor.body)
+                {
+                    players.clear();
+                    break;
+                }
+                players.push_back(state->latest.place);
+            }
     std::optional<ActorSample> lastDrive;
     for (const auto& source : aSources)
     {
@@ -95,9 +109,7 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         if (track && track->jump && track->state.resting && track->state.writer == m_session.Local())
             continue;
         const auto place = m_pPort->ReadLocation(source);
-        if (!place)
-            continue;
-        if (m_ragdolls.contains(id))
+        if (!place || !ValidLocation(*place) || m_ragdolls.contains(id))
             continue;
         if (source.body == aDriving && track && track->state.writer == aActors.here)
             lastDrive = ActorSample{source.body, track->state.latest.action, aNow, *place};
@@ -105,12 +117,22 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         if (row && row->record.actor.state.dead)
         {
             if (track && track->state.latest.body == source.body)
-                if (auto report = RecordFall(aActors.here, track->state, m_sent[id], *place, aNow))
+                if (auto report = RecordFall(aActors.here, track->state, m_history[id].sent, *place, aNow))
                     Send(*report);
         }
-        else if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, m_sent[id],
-                                              *place, aNow))
-            Send(*report, source.body == aActors.local ? aLight : std::nullopt);
+        else
+        {
+            // Compare consecutive native observations, even while awaiting a reliable start's action ID.
+            auto& history = m_history[id];
+            if (history.previous)
+                history.jumped |= ArrivesAt(*history.previous, *place);
+            const auto interval = SampleInterval(row ? &row->record : nullptr, *place, players, source.body == aDriving);
+            const auto jump = history.previous ? std::optional{history.jumped} : std::nullopt;
+            history.previous = *place;
+            if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, history.sent,
+                                             *place, aNow, interval, jump))
+                Send(*report, source.body == aActors.local ? aLight : std::nullopt);
+        }
     }
     RecordCopyFalls(aActors, aNow);
     return lastDrive;
@@ -130,7 +152,7 @@ void Motion::RecordCopyFalls(const CopyView& aActors, uint64_t aNow)
             continue;
         const auto seen = m_pPort->ObserveController(aActors.world, body);
         if (seen && seen->key == *row->binding)
-            if (auto report = RecordFall(aActors.here, track.state, m_sent[id], seen->place, aNow))
+            if (auto report = RecordFall(aActors.here, track.state, m_history[id].sent, seen->place, aNow))
                 Send(*report);
     }
 }
@@ -179,8 +201,9 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     {
         m_ragdolls.erase(retired->actor);
         m_tracks.erase(retired->actor);
-        if (const auto* last = Find(m_sent, retired->actor); last && *last && (*last)->sample.body == *retired)
-            m_sent.erase(retired->actor);
+        if (const auto* last = Find(m_history, retired->actor);
+            last && (!last->sent || last->sent->sample.body == *retired))
+            m_history.erase(retired->actor);
         m_clock.Retire(retired->actor);
     }
     if (const auto* group = MessageAs<NotifyBodyTrack>(aNotice); group && group->latest.id.life != LifeId{})
@@ -189,7 +212,7 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
         if (group->latest.phase == BodyPhase::Standing)
         {
             m_ragdolls.erase(id);
-            m_sent.erase(id);
+            m_history.erase(id);
         }
         else
             m_ragdolls.insert(id);
@@ -203,6 +226,8 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
             return;
         m_ragdolls.erase(id);
         const bool jump = PlaceOnReceipt(previousState, *state, m_session.Local());
+        if (previousState && previousState->writer != state->writer)
+            m_history.erase(id);
         auto point = state->latest;
         // Inherit the position on our timeline. An old writer can be ahead of us.
         if (point.tick)

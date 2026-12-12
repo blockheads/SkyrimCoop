@@ -174,3 +174,79 @@ TEST_CASE_METHOD(PlaybackGames, "A stalled game catches up over successive frame
         CHECK(away.positions.at(guard.actor).x == Approx(160));
     }
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A slow grant does not turn a continuous guest run into repeated teleports",
+                 "[copies][copy-clock][net][req:general/close-enough:R3][req:features/movement:R1]")
+{
+    awayActors.player = Dressed(second);
+    away.player = Location{hall};
+    Frames(6);
+    auto step = [&] {
+        now += 20;
+        guest.UpdateAt(now);
+        guest.BetweenFrames();
+    };
+    while (now < 1260)
+        step();
+    Frames(6);
+    const auto* rest = guest.Movement().Current(second.actor);
+    REQUIRE(rest);
+    REQUIRE(rest->resting);
+    away.player->x = 8;
+    step();
+    for (auto& packet : guest.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    host.UpdateAt(now);
+    auto response = host.Outgoing();
+    REQUIRE_FALSE(response.empty());
+    for (int i = 0; i < 12; ++i)
+    {
+        away.player->x += 8;
+        step();
+    }
+    for (auto& packet : response)
+        guest.Bind(ana).Receive(std::move(packet.bytes));
+    step();
+    const auto action = guest.Movement().Current(second.actor)->latest.action;
+    Frames(3);
+    REQUIRE(host.Movement().Current(second.actor));
+    CHECK(host.Movement().Current(second.actor)->latest.action == action);
+    CHECK(host.Movement().Current(second.actor)->latest.place.x == away.player->x);
+    away.player->x += 100;
+    step();
+    Frames(3);
+    CHECK(host.Movement().Current(second.actor)->latest.action != action);
+    CHECK(host.Movement().Current(second.actor)->latest.place.x == away.player->x);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A guest across the grid keeps a nearby NPC at player cadence",
+                 "[copies][copy-clock][npc-copies][req:general/close-enough:R5]")
+{
+    const SubjectId outpost{410};
+    const SubjectId watcher{411};
+    constexpr uint32_t form = 0x12aaa;
+    homeActors.player = Dressed(first);
+    awayActors.player = Dressed(second);
+    home.player = Location{hall, 0, 0};
+    away.player = Location{watcher, 13000, 30};
+    auto npc = Dressed({});
+    npc.state.drawn = false;
+    homeActors.population = std::vector<NpcObservation>{{form, 23, npc}};
+    auto& walker = home.locations[23];
+    walker = {outpost, 13000, 0};
+    now += 160;
+    Frames(14);
+    const SubjectId id{form};
+    REQUIRE(away.positions.contains(id));
+    const auto registration = awayActors.actors.at(id).key;
+    for (int i = 0; i < 12; ++i)
+    {
+        walker.x += 4;
+        now += 20;
+        Frames(3);
+        REQUIRE(guest.Movement().Current(id));
+        CHECK(guest.Movement().Current(id)->latest.place.x == walker.x);
+    }
+    CHECK(away.positions.at(id).x > 13020);
+    CHECK(awayActors.actors.at(id).key == registration);
+}

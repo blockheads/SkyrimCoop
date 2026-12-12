@@ -62,6 +62,6 @@ class Motion
     MovementPort* m_pPort;
     std::map<SubjectId, Track> m_tracks;
     std::set<SubjectId> m_ragdolls;
-    std::map<SubjectId, std::optional<MovementReport>> m_sent;
+    std::map<SubjectId, MovementHistory> m_history;
 };
 } // namespace Coop
