@@ -8,6 +8,8 @@ namespace Coop
 struct CharacterPort
 {
     virtual ~CharacterPort() = default;
+    virtual std::optional<PersonalState> ReadPersonal() = 0;
+    virtual std::optional<CharacterSheet> ReadTalents(CharacterSheet) = 0;
     virtual std::optional<ShoutLists> SetBase(const CharacterSheet&) = 0;
     virtual bool SetSkills(const CharacterSheet&) = 0;
     virtual bool AddShouts(std::span<const uint32_t>) = 0;

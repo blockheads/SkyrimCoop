@@ -40,12 +40,16 @@ class WorldLoad
         m_observations.Post(aObservation);
     }
     [[nodiscard]] std::optional<LoadJob> Complete(Session& aSession);
-    [[nodiscard]] std::optional<BagInstall> BetweenFrames(Session& aSession);
+    [[nodiscard]] std::optional<BagInstall> BetweenFrames(Session& aSession, uint64_t aNow);
     void Depart(Session& aSession);
     [[nodiscard]] std::vector<Packet> Outgoing(Session& aSession);
     void Replaced(WorldId aWorld);
     void AwaitImage(Session& aSession);
-    void Install(Character aSelected);
+    void Install(Character aSelected, uint64_t aNow);
+    [[nodiscard]] std::string_view Problem() const
+    {
+        return m_problem;
+    }
     void Finish(Session& aSession, bool aSettled);
     void Fail()
     {
@@ -65,5 +69,6 @@ class WorldLoad
     SaveTransfer::Assembly m_assembly;
     std::optional<Installation> m_install;
     bool m_clearFade{};
+    std::string_view m_problem;
 };
 } // namespace Coop

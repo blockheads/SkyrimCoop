@@ -436,6 +436,13 @@ TEST_CASE_METHOD(SaveGames,
     sheet.words = {41, 42};
     sheet.personal.damage[0] = -8.f;
     sheet.personal.rightSpell = 51;
+    writer.inheritedSheet = sheet;
+    auto snapshot = ReadCharacter(writer);
+    REQUIRE(snapshot.sheet == sheet);
+    writer.inheritedSheet.base.clear();
+    auto incomplete = ReadCharacter(writer);
+    CHECK_FALSE(incomplete.sheet);
+    CHECK_FALSE(incomplete.problem.empty());
     reader.shouts = {{32, 33}, {32}, {41}};
     reader.inheritedSheet.words = {43};
     reader.inheritedSheet.perks[99] = 2;

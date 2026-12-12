@@ -1,8 +1,17 @@
 #pragma once
 #include <join/SavePort.h>
+#include <string_view>
 
 namespace Coop
 {
+struct CharacterRead
+{
+    std::optional<CharacterSheet> sheet;
+    std::string_view problem;
+};
+
+[[nodiscard]] CharacterRead ReadCharacter(CharacterPort& aPort);
+
 struct BagInstall
 {
     Bag selected;
@@ -17,25 +26,32 @@ class Installation
     {
         Begin,
         Dress,
-        Inventory,
+        Inventory, // Process readbacks while the session still refuses player input.
         Personal,
         Finished,
         Failed
     };
 
-    explicit Installation(Character aSelected) : m_selected(std::move(aSelected))
+    Installation(Character aSelected, uint64_t aNow) : m_selected(std::move(aSelected)), m_started(aNow)
     {
     }
     [[nodiscard]] Step Current() const
     {
         return m_step;
     }
-    [[nodiscard]] std::optional<BagInstall> Apply(SavePort& aPort);
+    [[nodiscard]] std::string_view Problem() const
+    {
+        return m_problem;
+    }
+    [[nodiscard]] std::optional<BagInstall> Apply(SavePort& aPort, uint64_t aNow);
     void InventorySettled();
 
   private:
     [[nodiscard]] std::optional<BagInstall> Dress(SavePort& aPort);
+    void Fail(std::string_view aReason);
     Character m_selected;
+    uint64_t m_started;
+    std::string_view m_problem;
     Step m_step{Step::Begin};
     std::optional<size_t> m_remaining;
 };

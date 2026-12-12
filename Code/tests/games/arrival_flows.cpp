@@ -361,3 +361,19 @@ TEST_CASE_METHOD(SaveGames, "Equipment without an engine readback cannot spin or
     CHECK(guest.Loading() == LoadResult::Failed);
     CHECK(host.Preview(brought));
 }
+
+TEST_CASE_METHOD(SaveGames, "An inventory that never becomes readable fails the whole arrival",
+                 "[join][save-sync][req:features/session:R6]")
+{
+    awayBag.reader = true;
+    REQUIRE(host.Enter(ben, brought));
+    Frame(4);
+    PickUp();
+    Frame(35);
+    REQUIRE(guest.Loading() == LoadResult::Loaded);
+    now += 180000;
+    Frame(2);
+    CHECK(guest.Entry().phase == EntryPhase::Failed);
+    CHECK(guest.LoadProblem() == "Timed out restoring equipment.");
+    CHECK(reader.equipmentCalls == 0);
+}

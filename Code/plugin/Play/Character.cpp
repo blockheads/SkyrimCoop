@@ -14,21 +14,16 @@ namespace
 constexpr Native::PersonalChecks kChecks{Personal::Running, Personal::CanCarry, Personal::FinishCast, Personal::Resume};
 } // namespace
 
-std::optional<CharacterSheet> ReadSheet()
+std::optional<PersonalState> PlayerState::ReadPersonal()
 {
     auto* player = PlayerCharacter::Get();
-    CharacterSheet seen;
-    if (!player || !Native::ReadKnowledge(seen))
-        return {};
-    auto personal = Native::ReadPersonal(*player, kChecks);
-    if (!personal)
-        return {};
-    auto carried = Personal::Capture(std::move(*personal));
-    if (!carried)
-        return {};
-    seen.personal = std::move(*carried);
-    auto sheet = Native::ReadTalents(*player, std::move(seen));
-    return sheet ? CaptureTalents(std::move(*sheet)) : std::nullopt;
+    return player ? Native::ReadPersonal(*player, kChecks) : std::nullopt;
+}
+
+std::optional<CharacterSheet> PlayerState::ReadTalents(CharacterSheet aSeen)
+{
+    auto* player = PlayerCharacter::Get();
+    return player ? Native::ReadTalents(*player, std::move(aSeen)) : std::nullopt;
 }
 
 std::optional<ShoutLists> PlayerState::SetBase(const CharacterSheet& aSheet)

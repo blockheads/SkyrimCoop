@@ -80,6 +80,10 @@ class Game
         m_load.Observe(aObservation);
     }
     [[nodiscard]] SaveResult Saving() const;
+    [[nodiscard]] std::string_view LoadProblem() const
+    {
+        return m_load.Problem();
+    }
     [[nodiscard]] LoadResult Loading() const
     {
         return m_load.Result();

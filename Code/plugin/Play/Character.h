@@ -3,11 +3,11 @@
 
 namespace Coop::Runtime
 {
-[[nodiscard]] std::optional<CharacterSheet> ReadSheet();
-
 class PlayerState final : public CharacterPort
 {
   public:
+    std::optional<PersonalState> ReadPersonal() override;
+    std::optional<CharacterSheet> ReadTalents(CharacterSheet) override;
     std::optional<ShoutLists> SetBase(const CharacterSheet&) override;
     bool SetSkills(const CharacterSheet&) override;
     bool AddShouts(std::span<const uint32_t>) override;

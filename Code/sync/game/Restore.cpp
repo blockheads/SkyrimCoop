@@ -93,7 +93,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     host.visits.offline = std::move(retained);
     if (!Join(m_hostId, {local.selected.body, local.selected.alive}, local.selected.bag, local.selected.id))
         return m_load.Fail();
-    m_load.Install(local.selected);
+    m_load.Install(local.selected, m_now);
     host.RestoreBody(local);
     for (const auto& actor : saved.actors)
         if (!actor.player)

@@ -37,7 +37,7 @@ bool WorldLoad::Request(Session& aSession, WorldId aNext, NativeSave aFiles, con
     return true;
 }
 
-std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession)
+std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession, uint64_t aNow)
 {
     if (std::exchange(m_clearFade, false))
         m_port->ClearFade();
@@ -48,9 +48,10 @@ std::optional<BagInstall> WorldLoad::BetweenFrames(Session& aSession)
     }
     if (!m_install || m_loading != LoadResult::Loaded)
         return {};
-    auto bag = m_install->Apply(*m_port);
+    auto bag = m_install->Apply(*m_port, aNow);
     if (m_install->Current() == Installation::Step::Failed)
     {
+        m_problem = m_install->Problem();
         Fail();
         if (!m_host)
         {
@@ -128,12 +129,13 @@ void WorldLoad::AwaitImage(Session& aSession)
     Respond(aSession, EntryPhase::Waiting);
 }
 
-void WorldLoad::Install(Character aSelected)
+void WorldLoad::Install(Character aSelected, uint64_t aNow)
 {
     // Skyrim has already restored the host's own character from the chosen save.
     if (m_host)
         aSelected.sheet.reset();
-    m_install.emplace(std::move(aSelected));
+    m_problem = {};
+    m_install.emplace(std::move(aSelected), aNow);
 }
 
 void WorldLoad::Finish(Session& aSession, bool aSettled)
