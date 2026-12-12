@@ -13,6 +13,7 @@ from ..common import (
     BODY_CATEGORY,
     BODY_TAB,
     DOWN_KEY,
+    ENTER_KEY,
     ESCAPE_KEY,
     EYES_CATEGORY,
     FACE_CATEGORY,
@@ -363,6 +364,13 @@ class JoinActions:
         return value
 
 
+    def confirm_overwrite(ctx, instance, value, verify):
+        ctx.wait_for("the overwrite confirmation opens", lambda: value("iCurrentState") == 2, 5)
+        ctx.held_a_frame(instance)
+        verify(value("SaveLoadListHolder.List_mc.entryList.length"))
+        ctx.tap_key(instance, ENTER_KEY)  # Save over this game? Enter Yes. Tab No.
+
+
     def journal_new_save(ctx, instance, *, verify_overwrite=None):
         """The player opens the Journal's System, Save and picks New Save, as a player saves (the engine names it:
         MakeSaveName 35749). The save written (.ess), or None when none was (a guest's refused)."""
@@ -401,12 +409,11 @@ class JoinActions:
                 verify_overwrite(value("SaveLoadListHolder.List_mc.entryList.length"))
             ctx.tap_key(instance, ACTIVATE_KEY)
             if verify_overwrite:
-                ctx.wait_for("the overwrite confirmation opens", lambda: value("iCurrentState") not in (1, None), 5)
-                ctx.held_a_frame(instance)
-                verify_overwrite(value("SaveLoadListHolder.List_mc.entryList.length"))
-                ctx.tap_key(instance, ACTIVATE_KEY)
+                JoinActions.confirm_overwrite(ctx, instance, value, verify_overwrite)
             if instance:
                 return None
+            ctx.wait_for("the journal closes on a successful save", lambda: "Journal Menu" not in ctx.menus(instance),
+                         8, explain=lambda: (ctx.menus(instance), value("iCurrentState")))
             saved = ctx.wait_for("the host's journal writes its save", lambda: next((p for p in folder.glob("*.ess")
                                  if before.get(p.name) != p.stat().st_mtime_ns), None), 15,
                                  explain=lambda: (ctx.menus(instance), value("iCurrentState"),

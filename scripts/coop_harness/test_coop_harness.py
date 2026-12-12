@@ -5,6 +5,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import Mock
 
+from .actions.join import JoinActions
+from .common import ENTER_KEY
 from .reporting import Reporting
 from .scenarios import native_save, solo_save
 
@@ -118,6 +120,19 @@ class NativeSave(unittest.TestCase):
             with ExitStack() as files, self.assertRaises(FileExistsError):
                 native_save.checkpoint(self.ctx, files, host, guest)
             self.assertEqual(guest.read_bytes(), b"keep")
+
+    def test_overwrite_checks_the_selected_pair_before_confirming_with_enter(self):
+        actions = Mock()
+        actions.wait_for = self.observe
+        state = {"iCurrentState": 2, "SaveLoadListHolder.List_mc.entryList.length": 2}
+        JoinActions.confirm_overwrite(actions, "", state.get, actions.check_pair)
+        actions.check_pair.assert_called_once_with(2)
+        actions.tap_key.assert_called_once_with("", ENTER_KEY)
+        actions.tap_key.reset_mock()
+        actions.check_pair.side_effect = AssertionError("Unowned save")
+        with self.assertRaises(AssertionError):
+            JoinActions.confirm_overwrite(actions, "", state.get, actions.check_pair)
+        actions.tap_key.assert_not_called()
 
     def test_solo_waits_for_the_load_fade_even_after_the_hud_returns(self):
         self.ctx.menus = Mock(return_value={"HUD Menu", "Fader Menu"})
