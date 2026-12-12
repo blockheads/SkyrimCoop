@@ -200,6 +200,15 @@ std::optional<ScriptCause> DeliverScript(const ScriptView& aView, ScriptEvent aE
         return {}; // A copy's personal effect runs on its owner's game.
     if (aTimer)
         return aTimer;
+    // Moving or enabling a box can deliver a new contact inside another player's call.
+    // The contact argument supplied to the VM query determines who actually crossed it.
+    if (!owner && (Named(aEvent.name, "OnTriggerEnter") || Named(aEvent.name, "OnTriggerLeave") ||
+                   Named(aEvent.name, "OnTrigger")))
+    {
+        if (aView.local != aView.host)
+            return {};
+        return ScriptCause{aView.world};
+    }
     // Our own synthetic alias event also originates outside Skyrim. Preserve its explicit world doer.
     if (aEvent.fromPlugin && aParent)
         return aParent;

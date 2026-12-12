@@ -435,3 +435,24 @@ TEST_CASE("A delayed move verifies the two actual handles and the original NPC l
     view.targets.at(42).life = LifeId{99};
     CHECK_FALSE(CompletedItem(view, job, {ItemId{26}, 2, copy, 42}));
 }
+
+TEST_CASE("The contact argument owns a world trigger even during a nested move", "[scripts][world][triggers]")
+{
+    const auto view = Party();
+    auto visiting = view;
+    visiting.local = guest;
+    const ScriptCause mover{world, {{}, {}, host, first}};
+    for (const auto name : {"onTriggerEnter", "OnTrigger", "OnTriggerLeave"})
+    {
+        const ScriptEvent event{lever, name, true};
+        CHECK_FALSE(DeliverScript(visiting, event, mover, {}));
+        const auto hostEvent = DeliverScript(view, event, mover, {});
+        REQUIRE(hostEvent);
+        CHECK(Invocation(view, hostEvent, lever, copy).line.player == guest);
+        CHECK(Invocation(view, hostEvent, lever, 0x14).line.player == host);
+        CHECK(Invocation(view, hostEvent, lever, 0x12).line.player == PlayerId{});
+    }
+    const auto own = DeliverScript(visiting, {0xffff00000014, "OnTriggerEnter"}, {}, {});
+    REQUIRE(own);
+    CHECK(own->personal);
+}

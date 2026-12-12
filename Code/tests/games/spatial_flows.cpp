@@ -1,6 +1,7 @@
 #include <array>
 #include <fake/ActorGames.h>
 #include <fake/FakeScripts.h>
+#include <fake/FakeWorld.h>
 #include <game/GameInput.h>
 #include <scripts/DirectTypes.h>
 #include <scripts/rules/Invocation.h>
@@ -18,8 +19,9 @@ struct Watchers
     FakeInventory homeBag, awayBag;
     FakeCopies homeActors, awayActors;
     FakeScripts home, away;
-    Game host{world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .scripts = &home}};
-    Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &awayActors, .scripts = &away}};
+    FakeWorld homeWorld, awayWorld;
+    Game host{world, ana, ana, first, {.inventory = homeBag, .copies = &homeActors, .objects = &homeWorld, .scripts = &home}};
+    Game guest{world, ben, ana, second, {.inventory = awayBag, .copies = &awayActors, .objects = &awayWorld, .scripts = &away}};
     std::shared_ptr<ScriptCallbacks> vm = host.ScriptInput();
     uint64_t now{1000};
 
@@ -188,4 +190,58 @@ TEST_CASE_METHOD(Watchers, "A word wall can take the host's sight and a differen
     CHECK(Distance(first) > 400.);
     CHECK(Distance() < 400.);
     CHECK_FALSE(vm->sight.Waiting());
+}
+
+TEST_CASE_METHOD(Watchers, "A guest alone in the Bleak Falls trigger starts one host loop and one wall change",
+                 "[world][scripts][questions][sight][req:party/who-the-player-is:R3][req:general/once:R1]")
+{
+    constexpr uint64_t box = 0xffff000709d2;
+    constexpr uint32_t shout = 0x7096d, enabler = 0x493b7;
+    for (auto* game : {&homeWorld, &awayWorld})
+    {
+        game->globals[shout] = {shout, 0.f};
+        game->Put(enabler, ObjectKind::Activator).state.flags.disabled = true;
+    }
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    const ScriptCause moved{world, {{}, {}, ana, first}};
+    const auto enter = vm->Event({box, "OnTriggerEnter"}, moved);
+    REQUIRE(enter);
+    CHECK_FALSE(guest.ScriptInput()->Event({box, "OnTriggerEnter"}, {}));
+    vm->Query(10, enter, box, std::array{copy});
+    vm->Start(10, 11);
+    REQUIRE(vm->SamePlayer(11, copy, 0x14));
+    const auto player = vm->Native(11, box).Plan({{"Game", "GetPlayer"}});
+    REQUIRE(player.cause.line.character == second);
+    vm->Registered(box, RegistrationFor("RegisterForSingleUpdate"), player.cause);
+    vm->End(11);
+    Frames(20);
+    const auto tick = vm->Event({box, "OnUpdate"}, {});
+    REQUIRE(tick);
+    REQUIRE(tick->timer);
+    CHECK(tick->line.character == second);
+    const auto query = ScriptQuestion::Ask(*vm->View(), *tick, NativeTask::Sight, copy, wall.target.placed);
+    REQUIRE(query.only == ActorLife{});
+    away.visible = true;
+    CHECK_FALSE(Ask().has_value());
+    Frames(5);
+    REQUIRE(Ask() == true);
+    REQUIRE(Distance() < 200.);
+    CHECK(Distance(first) > 300.);
+
+    // The wall script writes its shout counter and enables the draugr trigger on the host.
+    ++homeWorld.globals.at(shout).value;
+    host.Objects().Inputs()->Wrote({shout});
+    homeWorld.At(enabler).state.flags.disabled = false;
+    host.Objects().Inputs()->Changed(enabler, ObjectFlags);
+    Frames(8);
+    CHECK(awayWorld.globals.at(shout).value == 1.f);
+    CHECK(awayWorld.globalEdits == 1);
+    CHECK_FALSE(awayWorld.At(enabler).state.flags.disabled);
+    CHECK_FALSE(guest.ScriptInput()->Event({box, "OnTriggerLeave"}, {}));
+    const auto out = vm->Event({box, "OnTriggerLeave"}, {});
+    REQUIRE(out);
+    vm->Query(12, out, box, std::array{copy});
+    vm->Start(12, 13);
+    CHECK(vm->SamePlayer(13, copy, 0x14));
+    vm->End(13);
 }
