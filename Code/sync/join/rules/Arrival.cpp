@@ -275,6 +275,8 @@ ReplyStep DecideReply(const EntryStatus& aStatus, bool aAwaitingWorld, size_t aS
     if (aAwaitingWorld || aSize == 0 || aSent != aSize || aStatus.phase != EntryPhase::Transfer ||
         aStatus.digest.size() != 32 || aStatus.digest != aReply.digest)
         return ReplyStep::Ignore;
+    if (aReply.phase == EntryPhase::MissingBase)
+        return ReplyStep::RetryFull;
     if (aReply.phase == EntryPhase::Transfer)
         return ReplyStep::Loading;
     if (aReply.phase == EntryPhase::Installed)

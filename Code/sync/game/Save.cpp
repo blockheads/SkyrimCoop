@@ -54,6 +54,12 @@ WorldSave Game::Host::Snapshot(SaveKey aKey) const
     return records;
 }
 
+void Game::Distribute(PreparedWorld aSave)
+{
+    if (m_live->host && !Paused())
+        m_live->host->visits.Distribute(std::move(aSave));
+}
+
 bool Game::Grant(Gift aGift)
 {
     if (!m_live->host || Paused())
@@ -232,7 +238,7 @@ void Game::CaptureSave(Host& aHost)
     if (!batch || visits.saving == SaveResult::Writing)
         return;
     const SaveBoundary boundary{!aHost.inventory.Accounted(loop, m_live->inventory), NativeChangesPending(),
-                                m_ports.saves->CanSave()};
+                                batch->loaded || m_ports.saves->CanSave()};
     switch (DecideSave(boundary, batch->since.value_or(m_now), m_now))
     {
     case SaveStep::Wait:
@@ -277,6 +283,8 @@ void Game::CaptureSave(Host& aHost)
                 oldest = visitor.status.key.action;
         aHost.objects.Saved(loop, oldest);
     }
+    if (batch->loaded)
+        return visits.Stage(std::move(batch->loaded));
     batch->records = WriteRecords(records);
     visits.saving = SaveResult::Writing;
     if (!m_ports.saves->Save(key, batch->records) && batch && batch->key == key)

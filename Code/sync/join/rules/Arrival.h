@@ -27,6 +27,7 @@ enum class ReplyStep : uint8_t
 {
     Ignore,
     BeginTransfer,
+    RetryFull,
     Loading,
     Reject,
     Admit

@@ -10,6 +10,13 @@ namespace Coop
 {
 namespace
 {
+bool AllowedBeforeEntry(bool aChatOnly, auto aCode)
+{
+    if (aChatOnly)
+        return aCode == kRequestChatLine;
+    return aCode == kRequestEntry || aCode == kSaveHeldRequest;
+}
+
 struct Incoming
 {
     PlayerId sender;
@@ -124,8 +131,7 @@ std::vector<Delivery> Session::Drain()
             message.request = RequestMessageFactory{}.Extract(reader);
             if (const auto pending = m_arriving.find(entry.sender); pending != m_arriving.end() && message.request)
             {
-                const auto allowed = pending->second.chatOnly ? kRequestChatLine : kRequestEntry;
-                if (message.request->GetOpcode() != allowed)
+                if (!AllowedBeforeEntry(pending->second.chatOnly, message.request->GetOpcode()))
                     continue;
             }
         }
@@ -152,7 +158,7 @@ void Session::Route(PlayerId aTo, std::string aBytes, bool aReliable)
 
 void Session::Send(const RequestMessage& aRequest)
 {
-    if (!m_playing && aRequest.GetOpcode() != (m_chatOnly ? kRequestChatLine : kRequestEntry))
+    if (!m_playing && !AllowedBeforeEntry(m_chatOnly, aRequest.GetOpcode()))
         return;
     auto bytes = Encode(m_world, aRequest);
     if (m_local == m_host)

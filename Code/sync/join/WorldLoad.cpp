@@ -132,8 +132,16 @@ void WorldLoad::Replaced(WorldId aWorld)
     m_assembly = {};
 }
 
+void WorldLoad::Offer(Session& aSession)
+{
+    const auto ids = m_library.Held();
+    if (!ids.empty())
+        aSession.Send(MessageFrom<SaveHeldRequest>({ids}));
+}
+
 void WorldLoad::AwaitImage(Session& aSession)
 {
+    Offer(aSession);
     m_loading = LoadResult::Playing;
     m_entry = {{aSession.World(), {}}};
     Respond(aSession, EntryPhase::Waiting);
@@ -179,6 +187,11 @@ void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
     case EntryStep::Ignore:
         return;
     case EntryStep::Advance:
+        if (aStatus.phase == EntryPhase::Transfer)
+        {
+            m_stats = {.ahead = m_stats.ahead};
+            m_assembly = {};
+        }
         aSession.SetPlaying(aStatus.phase == EntryPhase::Ready);
         m_entry = aStatus;
         return;
@@ -197,23 +210,59 @@ void WorldLoad::Receive(Session& aSession, const EntryStatus& aStatus)
     }
 }
 
+void WorldLoad::ReceiveAhead(const NotifySaveChunk& aChunk)
+{
+    if (!m_assembly.Add(aChunk))
+    {
+        m_assembly = {};
+        return;
+    }
+    if (!m_assembly.Complete())
+        return;
+    if (auto world = OpenWorld(m_assembly.Get()))
+    {
+        m_library.Keep(std::move(world));
+        ++m_stats.ahead;
+    }
+    m_assembly = {};
+}
+
 void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
 {
-    if (m_host || m_entry.phase != EntryPhase::Transfer || m_load || m_install || aChunk.Ahead ||
-        aChunk.Save != m_entry.digest)
+    if (m_host || m_load || m_install)
+        return;
+    if (aChunk.Ahead && aSession.AcceptingInput())
+        return ReceiveAhead(aChunk);
+    if (m_entry.phase != EntryPhase::Transfer || aChunk.Ahead || aChunk.Save != m_entry.digest)
         return;
     if (!m_port || !m_assembly.Add(aChunk))
         return Respond(aSession, EntryPhase::Failed);
     if (!m_assembly.Complete())
         return;
-    auto files = OpenImage(m_assembly.Get(), m_entry);
+    ReceiveImage(aSession, m_assembly.Get());
     m_assembly = {};
-    if (!files)
-        return Respond(aSession, EntryPhase::Failed);
-    auto records = ReadRecords(*files);
+}
+
+void WorldLoad::ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStream)
+{
+    auto base = m_library.Verified(aStream.Base);
+    auto image = OpenImage(aStream, base);
+    if (!image)
+    {
+        if (aStream.Base.empty() || m_stats.retried)
+            return Respond(aSession, EntryPhase::Failed);
+        m_stats.retried = true;
+        aSession.Send(MessageFrom<RequestEntry>({m_entry.key, EntryPhase::MissingBase, m_entry.digest}));
+        return;
+    }
+    auto records = ReadRecords(image->files);
     if (!records || records->key != m_entry.key || records->characters.size() != 1 || !records->rewards.empty())
         return Respond(aSession, EntryPhase::Failed);
-    m_load = LoadJob{m_entry.key, aSession.World(), std::move(*files), std::move(*records)};
+    m_stats.fromStore = image->reused;
+    m_stats.againstHeld = !image->reused && base != nullptr;
+    m_stats.payloadBytes = image->reused ? 0 : aStream.Data.size();
+    m_library.Keep(std::move(image->shared));
+    m_load = LoadJob{m_entry.key, aSession.World(), std::move(image->files), std::move(*records)};
     m_loading = LoadResult::Requested;
 }
 } // namespace Coop

@@ -13,7 +13,7 @@ namespace Coop
 {
 Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts)
     : m_ports(aPorts), m_hostId(aHost), m_live(std::make_unique<Live>(aWorld, aLocal, aHost, aActor, aPorts)),
-      m_load(aWorld, aLocal == aHost, aPorts.saves, aPorts.movement)
+      m_load(aWorld, aLocal == aHost, aPorts.saves, aPorts.movement, *aPorts.library)
 {
 }
 
@@ -263,6 +263,8 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
                     live.UpdateCrime(host);
                     host.Reply(input.sender, *reply);
                 }
+                else if (const auto* offer = MessageAs<SaveHeldRequest>(*input.request))
+                    live.host->visits.Offer(input.sender, *offer);
                 else if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
                     OrderScript(*live.host, input.sender, *order);
                 else if (const auto* place = MessageAs<RequestScriptPlace>(*input.request))

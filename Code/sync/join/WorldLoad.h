@@ -6,6 +6,15 @@
 
 namespace Coop
 {
+struct TransferStats
+{
+    size_t ahead{};
+    size_t payloadBytes{};
+    bool fromStore{};
+    bool againstHeld{};
+    bool retried{};
+};
+
 struct LoadJob
 {
     SaveKey key;
@@ -19,8 +28,8 @@ struct LoadJob
 class WorldLoad
 {
   public:
-    WorldLoad(WorldId aInitial, bool aHost, SavePort* apPort, PlacementPort* apPlacement)
-        : m_used{aInitial}, m_host(aHost), m_port(apPort), m_placement(apPlacement)
+    WorldLoad(WorldId aInitial, bool aHost, SavePort* apPort, PlacementPort* apPlacement, SaveLibrary& aLibrary)
+        : m_used{aInitial}, m_host(aHost), m_port(apPort), m_placement(apPlacement), m_library(aLibrary)
     {
     }
     [[nodiscard]] bool Paused() const;
@@ -47,6 +56,11 @@ class WorldLoad
     [[nodiscard]] std::vector<Packet> Outgoing(Session& aSession, uint64_t aNow);
     void Replaced(WorldId aWorld);
     void AwaitImage(Session& aSession);
+    void Offer(Session& aSession);
+    [[nodiscard]] const TransferStats& Transfer() const
+    {
+        return m_stats;
+    }
     void Install(Character aSelected, uint64_t aNow);
     [[nodiscard]] std::string_view Problem() const
     {
@@ -70,6 +84,10 @@ class WorldLoad
     LoadResult m_loading{LoadResult::Playing};
     EntryStatus m_entry;
     std::optional<uint64_t> m_lastReport;
+    void ReceiveAhead(const NotifySaveChunk& aChunk);
+    void ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStream);
+    SaveLibrary& m_library;
+    TransferStats m_stats;
     SaveTransfer::Assembly m_assembly;
     std::optional<Installation> m_install;
     bool m_clearFade{};

@@ -12,7 +12,8 @@ enum class EntryPhase : uint8_t
     Ready,
     Refused,
     Failed,
-    TimedOut
+    TimedOut,
+    MissingBase
 };
 struct EntryStatus
 {

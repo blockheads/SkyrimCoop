@@ -4,6 +4,7 @@
 #include <join/Visits.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Progress.h>
+#include <join/rules/Restore.h>
 #include <utility>
 
 namespace Coop
@@ -50,6 +51,16 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
         visitor->awaitingWorld = false;
         if (visitor->status.phase != EntryPhase::Waiting)
             Reject(aPlayer, visitor->status.phase);
+        break;
+    case ReplyStep::RetryFull:
+        // A retry is possible once, only after the whole difference went out for this key and digest.
+        if (!visitor->stream.Base.empty())
+        {
+            visitor->held.clear();
+            visitor->stream = {};
+            visitor->offset = 0;
+            visitor->since.reset();
+        }
         break;
     case ReplyStep::Loading:
         // Transfer starts a fresh wait on the host clock after this frame's replies.
@@ -155,9 +166,34 @@ void Visits::Reject(PlayerId aPlayer, EntryPhase aReason)
     m_out.Reject(aPlayer, MessageFrom<NotifyEntry>({visitor.mapped().status.key, aReason}));
 }
 
+void Visits::Offer(PlayerId aPlayer, const SaveHeldRequest& aOffer)
+{
+    auto* visitor = Find(visitors, aPlayer);
+    if (!visitor || visitor->status.phase != EntryPhase::Waiting ||
+        std::ranges::any_of(aOffer.Saves, [](const auto& id) { return id.size() != 32; }))
+        return;
+    visitor->held = aOffer.Saves;
+}
+
+bool Visits::Start(PlayerId aPlayer, Visitor& aVisitor)
+{
+    const auto base = m_library.Base(aVisitor.target.world->Id, aVisitor.held);
+    auto stream = PrepareImage(aVisitor.target, base);
+    if (!stream)
+        return false;
+    aVisitor.stream = std::move(*stream);
+    if (aVisitor.status.phase == EntryPhase::Waiting)
+    {
+        aVisitor.status.phase = EntryPhase::Transfer;
+        aVisitor.status.digest = aVisitor.stream.Save;
+        m_out.SendTo(aPlayer, MessageFrom<NotifyEntry>(aVisitor.status));
+    }
+    return aVisitor.status.digest == aVisitor.stream.Save;
+}
+
 void Visits::Transfer(uint64_t aNow)
 {
-    std::vector<PlayerId> expired;
+    std::vector<PlayerId> expired, failed;
     for (auto& [player, visitor] : visitors)
     {
         if (!visitor.since)
@@ -167,20 +203,70 @@ void Visits::Transfer(uint64_t aNow)
             expired.push_back(player);
             continue;
         }
-        if (visitor.awaitingWorld || visitor.offset == visitor.stream.Data.size())
+        if (visitor.awaitingWorld || !visitor.target.world)
             continue;
-        if (!visitor.offset)
+        if (visitor.stream.Data.empty() && !Start(player, visitor))
         {
-            visitor.status.phase = EntryPhase::Transfer;
-            visitor.status.digest = visitor.stream.Save;
-            m_out.SendTo(player, MessageFrom<NotifyEntry>(visitor.status));
+            failed.push_back(player);
+            continue;
         }
+        if (visitor.offset == visitor.stream.Data.size())
+            continue;
         const auto chunk = visitor.stream.Piece(visitor.offset, false);
         visitor.offset += chunk.Data.size();
         m_out.SendTo(player, chunk);
     }
     for (const auto player : expired)
         Reject(player, EntryPhase::TimedOut);
+    for (const auto player : failed)
+        Reject(player, EntryPhase::Failed);
+    AdvanceBackground();
+}
+
+void Visits::Stage(SharedImage aImage)
+{
+    if (!aImage)
+        return Abort(SaveResult::Failed, EntryPhase::Failed);
+    m_library.Keep(aImage);
+    const auto completed = std::move(capture->guests);
+    capture.reset();
+    saving = SaveResult::Saved;
+    for (const auto& [player, projection] : completed)
+    {
+        if (ValidSave(projection))
+            visitors.at(player).target = {aImage, WriteRecords(projection)};
+        else
+        {
+            saving = SaveResult::Failed;
+            Reject(player, EntryPhase::Failed);
+        }
+    }
+}
+
+void Visits::Distribute(PreparedWorld aSave)
+{
+    m_recipients.clear();
+    m_offset = 0;
+    m_background = std::move(aSave.stream);
+    if (!aSave.image || m_background.Save != aSave.image->Id || m_background.Data.empty())
+        return;
+    m_library.Keep(std::move(aSave.image));
+    for (const auto& [player, _] : records.Read().playing)
+        if (player != m_session.Local())
+            m_recipients.push_back(player);
+}
+
+void Visits::AdvanceBackground()
+{
+    if (m_background.Data.empty())
+        return;
+    const auto chunk = m_background.Piece(m_offset, true);
+    for (const auto player : m_recipients)
+        if (Playing(player))
+            m_out.SendTo(player, chunk);
+    m_offset += chunk.Data.size();
+    if (m_offset == m_background.Data.size())
+        m_background = {};
 }
 
 void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
@@ -196,20 +282,14 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
             return Abort(SaveResult::Failed, EntryPhase::Failed);
         if (!MatchesPickup(batch->key, result, batch->records))
             continue;
-        const auto& files = *result.files;
-        const auto completed = std::move(batch->guests);
-        batch.reset();
-        saving = SaveResult::Saved;
-        for (const auto& [player, projection] : completed)
+        if (batch->guests.empty())
         {
-            if (auto image = PrepareImage(files, projection))
-                visitors.at(player).stream = std::move(*image);
-            else
-            {
-                saving = SaveResult::Failed;
-                Reject(player, EntryPhase::Failed);
-            }
+            Distribute(PrepareWorld(*result.files));
+            saving = SaveResult::Saved;
+            batch.reset();
         }
+        else
+            Stage(ShareWorld(*result.files));
     }
     if (batch && batch->since && Expired(*batch->since, aNow))
         Abort(SaveResult::TimedOut, EntryPhase::TimedOut);

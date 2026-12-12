@@ -15,6 +15,8 @@ struct Visitor
     EntryStatus status;
     Character selected;
     std::optional<uint64_t> since;
+    PrivateImage target;
+    std::vector<std::string> held;
     SaveTransfer::Stream stream;
     size_t offset{};
     bool awaitingWorld{};
@@ -27,6 +29,7 @@ struct Capture
     SaveKey key;
     std::optional<uint64_t> since;
     std::string records;
+    SharedImage loaded;
     // One fresh ESS, with a private projection for each guest following that save.
     std::map<PlayerId, WorldSave> guests;
 };
@@ -90,8 +93,8 @@ class PartyRecords
 
 struct Visits
 {
-    explicit Visits(Session& aSession)
-        : records(static_cast<StoryId>(aSession.World())), m_session(aSession), m_out(aSession)
+    Visits(Session& aSession, SaveLibrary& aLibrary)
+        : records(static_cast<StoryId>(aSession.World())), m_session(aSession), m_out(aSession), m_library(aLibrary)
     {
     }
     [[nodiscard]] bool Wait(PlayerId aPlayer, const Character& aChoice);
@@ -103,6 +106,9 @@ struct Visits
     void Abort(SaveResult aResult, EntryPhase aReason);
     void PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow);
     void Transfer(uint64_t aNow);
+    void Offer(PlayerId aPlayer, const SaveHeldRequest& aOffer);
+    void Stage(SharedImage aImage);
+    void Distribute(PreparedWorld aSave);
 
     // Keep the original choice. Rewards and bindings must be resolved in the world the host loads.
     CharacterRoster waiting;
@@ -120,5 +126,11 @@ struct Visits
   private:
     Session& m_session;
     HostOutput m_out;
+    SaveLibrary& m_library;
+    SaveTransfer::Stream m_background;
+    size_t m_offset{};
+    std::vector<PlayerId> m_recipients;
+    void AdvanceBackground();
+    [[nodiscard]] bool Start(PlayerId aPlayer, Visitor& aVisitor);
 };
 } // namespace Coop

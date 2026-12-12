@@ -605,7 +605,7 @@ TEST_CASE_METHOD(AdmissionGames, "An interrupted world replacement cannot retire
 }
 
 TEST_CASE_METHOD(AdmissionGames, "A guest regains its own hands, potions and condition after rewind and reconnect",
-                 "[transport][join][load][records][req:features/session:R3][req:party/each-players-own:R2]"
+                 "[transport][join][load][records][req:features/session:R2][req:features/session:R3][req:party/each-players-own:R2]"
                  "[req:party/each-players-own:R3][req:party/each-players-own:R6]")
 {
     const auto port = host.Host(world, local);
@@ -686,6 +686,8 @@ TEST_CASE_METHOD(AdmissionGames, "A guest regains its own hands, potions and con
     REQUIRE(guest.Choose({nextWorld, guest.Offer()->records.front()}));
     Until([&] { return guest.InParty(); });
     CHECK(reader.loads == 3);
+    CHECK(guest.Playing()->Transfer().againstHeld);
+    CHECK_FALSE(guest.Playing()->Transfer().fromStore);
     check();
 
     // Even a recast that produces no active effect must release the instant caster.

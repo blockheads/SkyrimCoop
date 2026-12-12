@@ -141,6 +141,7 @@ JoinStage Entering(EntryPhase aEntry, LoadResult aLoading) noexcept
     {
     case EntryPhase::Waiting:
         return {JoinState::ReceivingWorld, "Waiting for the host's game to save. Joining as soon as it can."};
+    case EntryPhase::MissingBase:
     case EntryPhase::Transfer:
         if (aLoading == LoadResult::Refused || aLoading == LoadResult::Failed)
             return {JoinState::Refused, "Skyrim could not load the host's world. Try joining again.",

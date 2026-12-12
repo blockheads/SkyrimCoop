@@ -1,6 +1,6 @@
 #pragma once
 #include <join/CharacterPort.h>
-#include <join/SaveTypes.h>
+#include <join/SaveLibrary.h>
 
 namespace Coop
 {
@@ -8,6 +8,11 @@ namespace Coop
 struct SavePort
 {
     virtual ~SavePort() = default;
+    // The ordinary pair Skyrim just loaded. An absent or uncertain match requires a fresh capture.
+    [[nodiscard]] virtual SharedImage LoadedWorld()
+    {
+        return {};
+    }
     [[nodiscard]] virtual bool CanSave() const = 0;
     [[nodiscard]] virtual bool Save(SaveKey aKey, const std::string& aRecords) = 0;
     [[nodiscard]] virtual LoadResult Load(SaveKey aKey, const NativeSave& aFiles) = 0;

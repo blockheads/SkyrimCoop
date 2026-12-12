@@ -529,3 +529,149 @@ TEST_CASE_METHOD(SaveGames, "A queued player move is submitted once and a missin
     CHECK(install.Problem().empty());
     CHECK(away.placements == 1);
 }
+
+TEST_CASE_METHOD(SaveGames, "A background save sends no world bytes on two reloads and applies each new private key",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    Arrive();
+    REQUIRE(host.Grant({token, 4}));
+    Frame(4);
+    const auto files = SaveNow();
+    Frame(6);
+    REQUIRE(guest.Transfer().ahead == 1);
+    REQUIRE(reader.loads == 1);
+    const auto image = ShareWorld(files);
+    REQUIRE(image);
+    const auto copy = held->Verified(image->Id);
+    REQUIRE(copy);
+    const auto shared = SaveTransfer::Unpack(copy->Data);
+    REQUIRE(shared);
+    CHECK_FALSE(ReadCoSave(shared->CoSave));
+    CHECK(shared->CoSave.contains("other plugin"));
+    REQUIRE(host.Grant({token, 9}));
+    Frame(3);
+    for (const auto stamp : {rewindWorld, nextWorld})
+    {
+        REQUIRE(host.Load(stamp, files));
+        Frame(25);
+        REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+        CHECK(guest.Transfer().fromStore);
+        CHECK(guest.Transfer().payloadBytes == 0);
+        CHECK_FALSE(guest.Transfer().retried);
+        CHECK(reader.loaded.game == files.game);
+        const auto records = ReadRecords(reader.loaded);
+        REQUIRE(records);
+        CHECK(records->key.world == stamp);
+        REQUIRE(records->characters.size() == 1);
+        CHECK(records->characters.front().id == guestId);
+        CHECK(awayBag.bag.at(StackKey{token}) == 4);
+    }
+}
+
+TEST_CASE_METHOD(SaveGames, "An unseen world comes as a difference once and then loads from the guest store",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    const auto before = SaveNow();
+    Arrive();
+    REQUIRE(host.Load(rewindWorld, before));
+    Frame(25);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Transfer().againstHeld);
+    CHECK(guest.Transfer().payloadBytes > 0);
+    CHECK_FALSE(guest.Transfer().fromStore);
+    CHECK(reader.loaded.game == before.game);
+    REQUIRE(host.Load(nextWorld, before));
+    Frame(25);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Transfer().fromStore);
+    CHECK(guest.Transfer().payloadBytes == 0);
+}
+
+TEST_CASE_METHOD(SaveGames, "A newer background save supersedes a partial one while the party keeps playing",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    Arrive();
+    const auto firstSave = SaveNow();
+    const auto firstImage = ShareWorld(firstSave);
+    REQUIRE(firstImage);
+    REQUIRE_FALSE(held->Verified(firstImage->Id));
+    auto later = firstSave;
+    later.game.back() ^= 1;
+    const auto latest = ShareWorld(later);
+    REQUIRE(latest);
+    host.Distribute(PrepareWorld(later));
+    REQUIRE(host.Grant({token, 1}));
+    Frame(10);
+    CHECK(guest.Transfer().ahead == 1);
+    CHECK(awayBag.bag.at(StackKey{token}) == 1);
+    REQUIRE(held->Verified(latest->Id));
+    CHECK_FALSE(held->Verified(firstImage->Id));
+    REQUIRE(host.Load(rewindWorld, firstSave));
+    Frame(25);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Transfer().againstHeld);
+    CHECK(reader.loaded.game == firstSave.game);
+}
+
+TEST_CASE_METHOD(SaveGames, "A lost or damaged advertised save gets a single full replacement before loading",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    Arrive();
+    const auto files = SaveNow();
+    Frame(6);
+    const auto image = ShareWorld(files);
+    REQUIRE(image);
+    REQUIRE(held->Verified(image->Id));
+    REQUIRE(host.Load(rewindWorld, files));
+    for (int frame = 0; frame < 6 && guest.World() != rewindWorld; ++frame)
+        Frame();
+    REQUIRE(guest.World() == rewindWorld);
+    SECTION("evicted after announcing its id")
+    {
+        held->Forget(image->Id);
+    }
+    SECTION("same id, corrupt data")
+    {
+        held->Keep(std::make_shared<const SaveTransfer::Image>(image->Id, "damage"));
+    }
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Transfer().retried);
+    CHECK_FALSE(guest.Transfer().fromStore);
+    CHECK_FALSE(guest.Transfer().againstHeld);
+    CHECK(guest.Transfer().payloadBytes > 0);
+    REQUIRE(held->Verified(image->Id));
+    CHECK(reader.loaded.game == files.game);
+    CHECK(reader.loads == 2);
+}
+
+TEST_CASE_METHOD(SaveGames, "A guest losing its difference base before or during transfer still receives the right world",
+                 "[join][save-cache][req:features/session:R3]")
+{
+    const auto older = SaveNow();
+    Arrive();
+    const auto base = ShareWorld(writer.saved);
+    REQUIRE(base);
+    REQUIRE(held->Verified(base->Id));
+    const auto damage = [&] { held->Keep(std::make_shared<const SaveTransfer::Image>(base->Id, "damage")); };
+    SECTION("base corrupted before the reload")
+    {
+        damage();
+        REQUIRE(host.Load(rewindWorld, older));
+    }
+    SECTION("base corrupted while the difference is arriving")
+    {
+        REQUIRE(host.Load(rewindWorld, older));
+        for (int frame = 0; frame < 10 && guest.Entry().phase != EntryPhase::Transfer; ++frame)
+            Frame();
+        REQUIRE(guest.Entry().phase == EntryPhase::Transfer);
+        damage();
+    }
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(guest.Transfer().retried);
+    CHECK_FALSE(guest.Transfer().againstHeld);
+    CHECK(guest.Transfer().payloadBytes > 0);
+    CHECK(reader.loaded.game == older.game);
+    CHECK(reader.loads == 2);
+}

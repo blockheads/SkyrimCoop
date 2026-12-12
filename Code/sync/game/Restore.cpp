@@ -128,7 +128,10 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
         batch.guests.try_emplace(player);
     }
     if (!batch.guests.empty())
+    {
+        batch.loaded = m_ports.saves->LoadedWorld();
         visits.capture = std::move(batch);
+    }
     return true;
 }
 
@@ -192,6 +195,8 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     if (roster.size() == 1)
         return;
     const auto restored = host.Snapshot(saved.key);
+    const auto image = ShareWorld(aJob.files);
+    m_ports.library->Keep(image);
     for (auto& [player, visitor] : roster)
     {
         if (player == m_hostId || !m_live->session.Reserve(player))
@@ -203,9 +208,9 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
         auto& staged = host.visits.visitors[player] = std::move(visitor);
         auto projection = ForGuest(restored, staged.selected, key);
         projection.bodies = host.physics.PendingRests();
-        if (auto stream = PrepareImage(aJob.files, projection))
+        if (image && ValidSave(projection))
         {
-            staged.stream = std::move(*stream);
+            staged.target = {image, WriteRecords(projection)};
             m_live->session.Retain(player);
         }
         else

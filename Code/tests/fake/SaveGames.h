@@ -18,6 +18,8 @@ struct SaveGames
     FakePlayback home{homeActors}, away{awayActors};
     FakeFollowers followers;
     FakeSave writer{homeBag, homeActors}, reader{awayBag, awayActors};
+    // A guest may lose its local copy between advertising it and being told to load.
+    std::shared_ptr<SaveLibrary> held{std::make_shared<SaveLibrary>()};
     Game host, guest;
     Character brought{guestId, second, {{StackKey{boots}, 2}, {goldStack, 41}}, StoryId{77}, 999};
     uint64_t now{1200};
@@ -32,7 +34,7 @@ struct SaveGames
           guest{world, ben, ana, second,
                 {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader,
                  .holders = &awayHolders, .dialogue = apGuestTalk, .objects = apAwayWorld,
-                 .crime = apAwayCrime, .maps = apAwayMap}}
+                 .crime = apAwayCrime, .maps = apAwayMap, .library = held}}
     {
         REQUIRE(host.Join(ana, {first}, {{StackKey{keepsake}, 8}, {goldStack, 12}}, hostId));
         host.HostItems()->Place({cup, plainMug, true});

@@ -80,6 +80,7 @@ struct GamePorts
     MapPort* maps{};
     ScenePort* scenes{};
     DeveloperPort* developer{};
+    std::shared_ptr<SaveLibrary> library{std::make_shared<SaveLibrary>()};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -212,6 +213,11 @@ class Game
     [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
     [[nodiscard]] bool Save();
     [[nodiscard]] bool Load(WorldId aNext, NativeSave aFiles);
+    void Distribute(PreparedWorld aSave);
+    [[nodiscard]] const TransferStats& Transfer() const
+    {
+        return m_load.Transfer();
+    }
     void Files(FilePickup aPickup)
     {
         m_files.Post(std::move(aPickup));
@@ -240,6 +246,7 @@ class Game
     void WaitForEntry()
     {
         m_live->session.SetPlaying(false);
+        m_load.Offer(m_live->session);
     }
     [[nodiscard]] bool CanReceivePlayer(CharacterId aCharacter = {}) const
     {
@@ -314,7 +321,7 @@ class Game
     {
         Host(Session& aSession, KillMoves& aKills, const GamePorts& aPorts)
             : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
-              visits(aSession), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
+              visits(aSession, *aPorts.library), mounts(aSession, activities), pairs(aSession, activities, aKills), deaths(aSession),
               tools(aSession), holders(aSession, aPorts.holders), time(aSession), combat(aSession), magic(aSession),
               stealth(aSession), travel(aSession), dialogue(aSession),
               physics(aSession, aPorts.physics, PhysicsWorld()),
