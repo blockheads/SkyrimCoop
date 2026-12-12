@@ -1,4 +1,8 @@
 #include <Intercepts/Observers.h>
+#include <Play/OnlineObserver.h>
+#include <TestHarness/Play/ClipProbe.h>
+#include <TestHarness/Play/SessionProbe.h>
+#include <adapters/Animation/GraphObserver.h>
 #include <Ui/LayoutObserver.h>
 #include <adapters/Diagnostics/Outcomes.h>
 #include <adapters/Interface/WindowObserver.h>
@@ -6,6 +10,7 @@
 
 namespace Hooks
 {
+std::atomic<ChangeObserver> g_changeObserver{};
 std::atomic<SwingObserver> g_swingObserver{};
 std::atomic<GraphObserver> g_eventObserver{};
 std::atomic<HudObserver> g_hudObserver{};
@@ -14,8 +19,14 @@ std::atomic<const QuestTrace*> g_questObserver{};
 std::atomic<const ConsoleTrace*> g_consoleObserver{};
 } // namespace Hooks
 
+namespace Coop::Runtime
+{
+std::atomic<OnlineObserver> g_onlineObserver{&TestHarness::ObserveSteam};
+} // namespace Coop::Runtime
+
 namespace Coop::Native
 {
+std::atomic<ClipObserver> g_clipObserver{&TestHarness::WatchClipReader};
 std::atomic<ActionObserver> g_actionObserver{};
 std::atomic<const OutcomeObserver*> g_outcomeObserver{};
 } // namespace Coop::Native

@@ -1,5 +1,6 @@
 #include <AI/AIProcess.h>
 #include <AnimationFileManager.h>
+#include <Intercepts/TraceDetours.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <TES.h>
@@ -185,7 +186,7 @@ void StopClipProbe()
     s_readers.clear();
 }
 
-std::optional<Json> ClipProbe(std::string_view aCommand, const Json& aRequest, bool aCanHold)
+std::optional<Json> ClipProbe(std::string_view aCommand, const Json& aRequest)
 {
     if (aCommand != "clip_loads")
         return {};
@@ -193,7 +194,7 @@ std::optional<Json> ClipProbe(std::string_view aCommand, const Json& aRequest, b
         return Json{{"ok", false}, {"error", "clip_loads expects a boolean hold"}};
     const bool hold = aRequest.value("hold", ClipJobHeld());
     auto* manager = AnimationFileManager::Get();
-    if (!manager || (hold && !aCanHold))
+    if (!manager || (hold && !Hooks::Trace::ClipJob::Installed()))
     {
         s_held.store(false);
         s_seen.clear();

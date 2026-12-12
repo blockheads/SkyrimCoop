@@ -1,6 +1,7 @@
 #include <Forms/TESForm.h>
 #include <Functions/Forms.h>
 #include <Hooks/Detour.h>
+#include <Intercepts/Observers.h>
 #include <TestHarness/Play/ChangeCounts.h>
 #include <TestHarness/Play/StoryProbes.h>
 #include <array>
@@ -52,7 +53,6 @@ struct Window
 };
 
 std::atomic<std::shared_ptr<Window>> s_window;
-std::atomic<ChangeObserver>* s_slot{};
 
 void Record(const TESForm* apForm, uint32_t aFlags, bool aForced, bool aRecorded)
 {
@@ -82,27 +82,22 @@ void Record(const TESForm* apForm, uint32_t aFlags, bool aForced, bool aRecorded
 }
 } // namespace
 
-void ConnectChangeLog(std::atomic<ChangeObserver>& aSlot)
-{
-    s_slot = &aSlot;
-}
-
 namespace ChangeCounts
 {
 Json Reset()
 {
-    if (!s_slot || !Hooks::Detour<14607>::Installed() || !Hooks::Detour<14608>::Installed())
+    if (!Hooks::Detour<14607>::Installed() || !Hooks::Detour<14608>::Installed())
         return {{"ok", false}, {"error", "form change observation unavailable"}};
     // In-flight callbacks finish in their original window. No clearing a table under its writers.
     s_window.store(std::make_shared<Window>());
-    s_slot->store(&Record);
+    Hooks::g_changeObserver.store(&Record);
     return {{"ok", true}};
 }
 
 Json Read(bool aStop)
 {
-    if (aStop && s_slot)
-        s_slot->store(nullptr);
+    if (aStop)
+        Hooks::g_changeObserver.store(nullptr);
     const auto window = aStop ? s_window.exchange(nullptr) : s_window.load();
     if (!window)
         return {{"ok", false}, {"error", "call change_log_reset first"}};
@@ -140,9 +135,7 @@ Json Read(bool aStop)
 
 void Stop()
 {
-    if (s_slot)
-        s_slot->store(nullptr);
-    s_slot = nullptr;
+    Hooks::g_changeObserver.store(nullptr);
     s_window.store(nullptr);
 }
 } // namespace ChangeCounts

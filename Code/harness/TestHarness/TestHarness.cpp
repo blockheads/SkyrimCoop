@@ -35,7 +35,12 @@
 #include <TestHarness/JsonReply.h>
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/Console.h>
+#include <TestHarness/Play/ClipProbe.h>
 #include <TestHarness/Play/DiagnosticProbe.h>
+#include <TestHarness/Play/MenuProbe.h>
+#include <TestHarness/Play/SessionProbe.h>
+#include <TestHarness/Play/StoryProbes.h>
+#include <TestHarness/Play/WakeWatch.h>
 #include <TestHarness/Play/DialogueStatus.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/LocalSession.h>
@@ -399,6 +404,8 @@ Json Command(const Json& aRequest)
 #endif
     if (command == "status")
         return Status();
+    if (auto reply = SessionProbe(command, aRequest))
+        return std::move(*reply);
     if (auto reply = DiagnosticProbe(command, aRequest))
         return std::move(*reply);
     if (command == "heap")
@@ -438,10 +445,18 @@ Json Command(const Json& aRequest)
     }
     if (auto reply = ControlFixture(command, aRequest))
         return std::move(*reply);
+    if (auto reply = MenuProbe(command, aRequest))
+        return std::move(*reply);
     if (auto menu = MenuCommand(command, aRequest))
         return std::move(*menu);
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (auto reply = WakeWatch(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = ClipProbe(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = StoryProbes(command, aRequest))
+        return std::move(*reply);
     if (command == "hud_messages")
     {
         uint64_t shown{};
@@ -646,9 +661,17 @@ void Poll()
     if (!s_frames++)
         s_firstFrame = Clock::now();
     if (Coop::Runtime::Ready())
+    {
         PollGraphFixture();
+        PollClipProbe();
+        PollWakeWatch();
+    }
     else
+    {
+        StopClipProbe();
+        StopWakeWatch();
         StopGraphFixture();
+    }
     {
         const DiagnosticFrame frame;
         if (Play::Active())
@@ -686,10 +709,13 @@ void Poll()
 
 bool Shutdown()
 {
+    StopClipProbe();
+    StopWakeWatch();
     if (!StopScriptFixture())
         return false;
     StopGraphFixture();
     StopQuestStatus();
+    StopStoryProbes();
     StopPairStatus();
     Ui::g_layoutObserver.store(nullptr);
     StopControls();

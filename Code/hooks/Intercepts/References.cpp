@@ -6,6 +6,9 @@
 #include <Hooks/Initializer.h>
 #include <Hooks/Detour.h>
 #include <Intercepts/Objects.h>
+#if COOP_TEST_HARNESS
+#include <Intercepts/Observers.h>
+#endif
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <intrin.h>
@@ -43,7 +46,11 @@ struct AddChange : Detour<14607>
     {
         const auto result = Real(apForm, aFlags);
         if (s_refs.changed)
-            s_refs.changed(apForm, aFlags, bool(result & 0xFF));
+            s_refs.changed(apForm, aFlags, result);
+#if COOP_TEST_HARNESS
+        if (const auto observe = g_changeObserver.load())
+            observe(apForm, aFlags, false, result);
+#endif
         return result;
     }
 };
@@ -54,8 +61,13 @@ struct ForcedChange : Detour<14608>
     static uint64_t Hook(TESForm* apForm, uint32_t aFlags)
     {
         const auto result = Real(apForm, aFlags);
+        const bool recorded = (result & 0xff) != 0;
         if (s_refs.changed)
-            s_refs.changed(apForm, aFlags, bool(result & 0xFF));
+            s_refs.changed(apForm, aFlags, recorded);
+#if COOP_TEST_HARNESS
+        if (const auto observe = g_changeObserver.load())
+            observe(apForm, aFlags, true, recorded);
+#endif
         return result;
     }
 };

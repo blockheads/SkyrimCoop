@@ -228,7 +228,7 @@ def hook_sites(text, constants):
 
 
 # Count every conditional in production, including observer imports. Lower the ceiling when a gate goes away.
-HARNESS_LIMIT = 48
+HARNESS_LIMIT = 53
 HARNESS_OBSERVERS = {
     "adapters/Combat/Hits.cpp": ("adapters/Diagnostics/Outcomes.h", "g_outcomeObserver"),
     "adapters/Dialogue/Speech.cpp": ("adapters/Diagnostics/Outcomes.h", "g_outcomeObserver"),
@@ -241,21 +241,21 @@ HARNESS_OBSERVERS = {
     "adapters/Scripts/Dispatch.cpp": ("adapters/Scripts/ScriptObserver.h", "g_scriptObserver"),
     "hooks/Intercepts/Combat.cpp": ("Intercepts/Observers.h", "g_swingObserver"),
     "hooks/Intercepts/Graphs.cpp": ("Intercepts/Observers.h", "g_eventObserver"),
-    "hooks/Intercepts/Quests.cpp": ("Intercepts/TraceDetours.h", "g_questObserver"),
+    "hooks/Intercepts/Quests.cpp": ("Intercepts/Observers.h", "g_questObserver"),
+    "hooks/Intercepts/References.cpp": ("Intercepts/Observers.h", "g_changeObserver"),
     "hooks/Intercepts/Screen.cpp": ("Intercepts/Observers.h", "g_hudObserver"),
-    "hooks/Intercepts/TestConsole.cpp": ("Intercepts/TraceDetours.h", None),
+    "adapters/Animation/ClipFiles.cpp": ("adapters/Animation/GraphObserver.h", "g_clipObserver"),
+    "plugin/Play/Online.cpp": ("Play/OnlineObserver.h", "g_onlineObserver"),
     "hooks/Intercepts/Ui.cpp": ("Intercepts/Observers.h", "Hooks::g_inputObserver"),
     "plugin/Ui/UiService.cpp": ("Ui/LayoutObserver.h", "Ui::g_layoutObserver"),
 }
-# Pin the two lifecycle bindings and installation of three diagnostic-only detours to their own files.
+# The two lifecycle bindings are the only production entry points. Only the harness installs trace detours.
 HARNESS_SETUP = {
     "plugin/Plugin.cpp": ("#include <TestHarness/TestHarness.h>",
                           "constexpr auto kPoll = &TestHarness::Poll; #else "
                           "constexpr auto kPoll = &Coop::Runtime::OnlineFrame;"),
     "plugin/skse_entry.cpp": ("#include <TestHarness/TestHarness.h>",
                               "TestHarness::Configure(pluginDirectory, apSkse->QueryInterface);"),
-    "hooks/Intercepts/Quests.cpp": ("Install<Trace::FindFragment>();",),
-    "hooks/Intercepts/TestConsole.cpp": ("Install<Trace::Print>(); Install<Trace::RunQueued>();",),
 }
 # Only pass existing facts. No arbitrary expressions, calls, stores, or decisions based on a callback's result.
 FACT = r"(?:\*?\w+(?:(?:\.|->)\w+)*|channel->recorder\.get\(\))"
@@ -300,7 +300,7 @@ def harness_gates(source, text):
             start, body = number, []
         elif any(token in line for token in watched):
             yield number, False
-        # TraceDetours.h contains only harness detours. Its imports and installations are checked above.
+        # TraceDetours.h can only be included by the harness. Its internal calls cannot reach player builds.
         elif (source != "hooks/Intercepts/TraceDetours.h" and OBSERVER_ACCESS.search(line)
               and not line.startswith("extern std::atomic<")):
             yield number, False

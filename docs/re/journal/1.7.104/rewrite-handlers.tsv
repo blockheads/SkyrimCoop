@@ -156,3 +156,10 @@ time	op	id	rva	item
 2026-12-12T22:46:35Z	read	34548	0x5d3980	{"name":"MagicTarget::UnlinkActiveEffect"}
 2026-12-12T22:46:35Z	comment	34527	0x5d216f	{"addr":"0x1405d216f","comment":"A dispelled row still present after ActiveEffect::Update gets bit 31 here. The same target pass invokes 34548(true) to unlink it. Do not expire HasMagicEffect by a timer."}
 2026-12-12T22:46:35Z	comment	34548	0x5d3a5a	{"addr":"0x1405d3a5a","comment":"The matching item has left the active list before the target and effect callbacks. The deferred branch sets bit 31 for a later target pass instead."}
+2026-12-12T23:24:19Z	read	14607	0x1e5650	{"name":"TESForm::AddChange"}
+2026-12-12T23:24:19Z	read	14608	0x1e5680	{"name":"TESForm::AddChangeForced"}
+2026-12-12T23:24:19Z	read	32374	0x5346c0	{"name":"BGSStoryManager::Log"}
+2026-12-12T23:24:19Z	read	60849	0xb4aff0	{"name":"hkpEntity::Activate"}
+2026-12-12T23:24:19Z	read	61525	0xb61ea0	{"name":"hkpWorldOperationUtil::markIslandActive"}
+2026-12-12T23:24:19Z	read	63980	0xbe8460	{"name":"AnimationFileManagerSingleton::Update"}
+2026-12-12T23:24:19Z	read	37511	0x68a930	{"name":"PlayerCharacter::PayGoldToContainer"}

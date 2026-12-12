@@ -63,18 +63,20 @@ Observation order matters on Steam 1.7.104.
 | Scripts and windows | Check unclassified player calls at dispatch. Arrange test windows only on renderer creation. Reattaching after reload leaves the windows alone. |
 
 The [layout check](../../scripts/check_layout.py) counts production conditionals, including guarded
-includes. The ceiling is 48 in 18 files. Lower `HARNESS_LIMIT` as gates disappear. The check accepts
+includes. The ceiling is 53 in 20 files. Lower `HARNESS_LIMIT` as gates disappear. The check accepts
 a single observer call on existing values or a reviewed header at its specific site. It also pins
-four setup blocks to their files.
+the two lifecycle bindings to their files.
 
 - `skse_entry.cpp` configures the harness. `Plugin.cpp` selects one frame driver at compile time.
   Harness `Poll` drives either local play or the same online frame and then serves commands.
-- `Quests.cpp` and `TestConsole.cpp` install three additional diagnostic detours. Their
-  [declarations](../../Code/hooks/Intercepts/TraceDetours.h) are also harness-only. They observe
-  successful fragment lookup (53429), output after printing (51110), and entry and exit of the
-  queued console runner (442673).
+- [NativeProbes.cpp](../../Code/harness/TestHarness/Play/NativeProbes.cpp) installs seven dedicated
+  [trace detours](../../Code/hooks/Intercepts/TraceDetours.h) only when the harness is built.
+  They cover fragment lookup (53429), story outcomes (32374), console output and execution
+  (51110 and 442673), Havok activation (60849 and 61525), and animation file jobs (63980).
+  The last one can hold a job at a scenario's request. Shutdown and world loss release that hold.
+  A command checks the actual installation before claiming that an observation is available.
 
-Two test controls require setup beyond observation. After the plugin connects callbacks and before
+Two other controls wrap existing callbacks. After the plugin connects callbacks and before
 hook commit, the harness wraps the existing device poll and console line callbacks. Suppress physical
 polling only while automated controls request it. Injected input still reaches the normal input chain.
 A queued console ticket can select a reference. A missing target fails that ticket. All lines that

@@ -107,7 +107,8 @@ class HarnessGates(unittest.TestCase):
         declaration = "#include <Intercepts/TraceDetours.h>\n"
         install = "#if COOP_TEST_HARNESS\nInstall<Trace::FindFragment>();\n#endif\n"
         guarded = "#if COOP_TEST_HARNESS\n" + declaration + "#endif\n"
-        self.assertEqual(strict({source: guarded + install})[0], 0)
+        self.assertEqual(strict({source: guarded + install})[0], 1)
+        self.assertEqual(strict({"harness/TestHarness/Play/NativeProbes.cpp": declaration + install})[0], 0)
         self.assertEqual(strict({source: declaration + install})[0], 1)
         self.assertEqual(strict({source: guarded + "Install<Trace::FindFragment>();"})[0], 1)
         self.assertEqual(strict({source: guarded + install.replace("FindFragment", "Other")})[0], 1)

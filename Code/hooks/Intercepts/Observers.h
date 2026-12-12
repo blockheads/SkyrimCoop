@@ -8,10 +8,12 @@ struct BShkbAnimationGraph;
 struct BSFixedString;
 struct ConsoleLog;
 struct InputEvent;
+struct TESForm;
 
 namespace Hooks
 {
 // The harness owns the slots and publishes only callbacks with module lifetime.
+using ChangeObserver = void (*)(const TESForm*, uint32_t, bool, bool);
 using SwingObserver = void (*)(const void*, const float*, const float*, float, bool);
 using GraphObserver = void (*)(const BShkbAnimationGraph*, const BSFixedString*, bool);
 using HudObserver = void (*)(const char*);
@@ -31,6 +33,7 @@ struct ConsoleTrace
     void (*queue)(bool);
 };
 
+extern std::atomic<ChangeObserver> g_changeObserver;
 extern std::atomic<SwingObserver> g_swingObserver;
 extern std::atomic<GraphObserver> g_eventObserver;
 extern std::atomic<HudObserver> g_hudObserver;

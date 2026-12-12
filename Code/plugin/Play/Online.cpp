@@ -2,6 +2,9 @@
 #include <Intercepts/Pairs.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
+#if COOP_TEST_HARNESS
+#include <Play/OnlineObserver.h>
+#endif
 #include <Play/PartyHud.h>
 #include <Play/Reports.h>
 #include <Play/Runtime.h>
@@ -155,9 +158,14 @@ void Online::Draw()
     const auto& network = m_visit.Network();
     const bool waiting = network.Playing() && network.Playing()->Life().Waiting() && !m_play.Leaving();
     auto* game = network.InParty() || waiting ? network.Playing() : nullptr;
-    auto panel = DescribeJoin(m_menu.Facts(m_visit.Room().GetStatus().state));
+    const auto& room = m_visit.Room();
+    auto panel = DescribeJoin(m_menu.Facts(room.GetStatus().state));
     if (waiting)
         panel = {.revision = panel.revision};
+#if COOP_TEST_HARNESS
+    if (const auto observe = g_onlineObserver.load())
+        observe(m_steam, room, network, panel);
+#endif
     std::vector<Ui::Intent> inputs;
     for (const auto& command : m_hud.Draw(game, panel, inputs))
         Command(command);

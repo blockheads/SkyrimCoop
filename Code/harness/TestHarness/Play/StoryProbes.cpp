@@ -51,7 +51,6 @@ struct Trace
 std::mutex s_lock;
 bool s_status{};
 std::atomic<bool> s_tracing{};
-std::atomic<StoryObserver>* s_nodes{};
 std::map<uint32_t, Counts> s_counts;
 std::map<uint32_t, Arrival> s_arrivals;
 std::optional<std::map<uint32_t, Events>> s_fragments;
@@ -282,8 +281,6 @@ Json StoryTrace(const Json& aRequest)
     {
         const std::lock_guard lock(s_lock);
         s_tracing = enabled;
-        if (s_nodes)
-            s_nodes->store(enabled ? &Outcome : nullptr);
         if (!enabled)
             s_pending.clear();
         trace = std::exchange(s_trace, {});
@@ -297,14 +294,9 @@ Json StoryTrace(const Json& aRequest)
         row[3] = TESObjectREFR::FormIdByHandle(row[3]);
     // BGSEventProcessedEvent gives the final result, never the individual node decisions from 32374.
     return {{"ok", true}, {"on", enabled}, {"captured", trace.captured}, {"visited", trace.visited},
-            {"processed", trace.processed}, {"outcomes", s_nodes ? Json(trace.outcomes) : Json(nullptr)}};
+            {"processed", trace.processed}, {"outcomes", Hooks::Trace::StoryLog::Installed() ? Json(trace.outcomes) : Json(nullptr)}};
 }
 } // namespace
-
-void ConnectStoryLog(std::atomic<StoryObserver>& aSlot)
-{
-    s_nodes = &aSlot;
-}
 
 void ArmQuestStatus(EventDispatcherManager& aEvents)
 {
@@ -371,11 +363,6 @@ std::optional<Json> StoryProbes(std::string_view aCommand, const Json& aRequest)
 void StopStoryProbes()
 {
     ChangeCounts::Stop();
-    if (s_nodes)
-    {
-        s_nodes->store(nullptr);
-        s_nodes = nullptr;
-    }
     {
         const std::lock_guard lock(s_lock);
         s_status = false;
@@ -398,3 +385,9 @@ void StopStoryProbes()
     }
 }
 } // namespace TestHarness
+
+void Hooks::Trace::Story(int32_t aCode, const uint32_t* apEvent, const TESForm* apForm)
+{
+    if (apEvent && TestHarness::s_tracing)
+        TestHarness::Outcome(*apEvent, aCode, aCode >= 3 && apForm ? apForm->formID : 0);
+}

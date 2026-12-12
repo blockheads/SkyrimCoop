@@ -11,7 +11,7 @@
 #include <spdlog/spdlog.h>
 #include <utility>
 #if COOP_TEST_HARNESS
-#include <Intercepts/TraceDetours.h>
+#include <Intercepts/Observers.h>
 #endif
 
 namespace Hooks
@@ -278,9 +278,6 @@ Initializer s_quests([] {
     Install<Stage>();
     Install<Build>();
     Install<Visit>();
-#if COOP_TEST_HARNESS
-    Install<Trace::FindFragment>();
-#endif
 });
 } // namespace
 

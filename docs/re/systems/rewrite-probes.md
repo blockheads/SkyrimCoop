@@ -1,0 +1,30 @@
+# Harness observation points on Steam 1.7.104
+
+Read in the unpacked 1.7.104 executable on 2026-12-12. The [journal](../journal/1.7.104/rewrite-handlers.tsv)
+records the reads. These checks reuse the existing typed signatures in `Functions/{Forms,Misc,Havok}.h`,
+the former working harness and the address library. Only a harness build registers the extra
+[intercepts](../../../Code/hooks/Intercepts/TraceDetours.h).
+
+- **14607 and 14608.** Both take a form and flags. They tail-call the same change recorder at
+  0x140616ce0 with false or true as its fourth argument. Only the low byte of the result indicates
+  a recorded change. Retain the existing return type for each hook. The counter observes the same
+  result as the normal world callback. Removing flags at 35511 is outside this count.
+- **32374.** The manager's second argument is the event-processing code. The third is an event
+  pointer. It may be null. At 0x140534780 the second word is the event type and at 0x1405347b2
+  the first word is its id. The fourth argument describes a node or quest on the matching cases
+  from code 3 onward. Capture the ids before the original call. A visit at 32372 alone cannot
+  establish that a node passed.
+- **60849 and 61525.** CommonLib's hkpEntity::Activate calls the island operation with the world
+  and the entity's island at 0x140b4b03b. The entity is kept in thread-local scope only across
+  that call. The operation sets the active bit and appends the island to the world's list when
+  its index was 0xffff. The two routines leave intermediate values in registers. As in the
+  original typed Havok hooks, the activation observer consumes neither as a status code.
+- **63980.** AnimationFileManager's per-frame job drains pending work and runs completions via
+  63997. The harness can hold this particular job for a deletion scenario. It returns zero while
+  held, as the old ClipLoads hook did, and otherwise calls the original once. A snapshot holds
+  only the manager lock. Private lock and callback addresses are compared outside that lock.
+- **37511.** A fresh check of the payment forwarding hook confirmed the three incoming arguments.
+  The call at 0x14068a95d supplies the inventory changes, source, amount and destination in that
+  order. The two known callers retain their classification. Other calls go straight through.
+
+The harness-only callbacks still need live scenario coverage after the rewrite.

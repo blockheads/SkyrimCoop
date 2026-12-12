@@ -8,6 +8,9 @@
 #include <NoCopyMove.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Animation/ActorAnimation.h>
+#if COOP_TEST_HARNESS
+#include <adapters/Animation/GraphObserver.h>
+#endif
 #include <utility>
 
 namespace Coop::Native
@@ -61,6 +64,10 @@ struct ClipReader
     ~ClipReader()
     {
         ENGINE_FUNCTION(assign, 39731);
+#if COOP_TEST_HARNESS
+        if (const auto observe = g_clipObserver.load())
+            observe(engineLock, nullptr, 0);
+#endif
         assign(&engineCallback, nullptr);
     }
 
@@ -117,6 +124,10 @@ uint64_t ActorAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip
     const auto token = ++m_files->next;
     auto& reader = m_files->pending[token];
     reader = std::make_unique<ClipReader>();
+#if COOP_TEST_HARNESS
+    if (const auto observe = g_clipObserver.load())
+        observe(reader->engineLock, reader->engineCallback, aActor.form);
+#endif
     BSFixedString event(aClip.event.c_str());
     void* request{};
     {

@@ -2,9 +2,6 @@
 #include <Hooks/Detour.h>
 #include <Intercepts/TestConsole.h>
 #include <utility>
-#if COOP_TEST_HARNESS
-#include <Intercepts/TraceDetours.h>
-#endif
 
 namespace Hooks
 {
@@ -23,10 +20,6 @@ struct CompileLine : Detour<441582>
 };
 
 Initializer s_console([] {
-#if COOP_TEST_HARNESS
-    Install<Trace::Print>();
-    Install<Trace::RunQueued>();
-#endif
     Install<CompileLine>();
 });
 } // namespace

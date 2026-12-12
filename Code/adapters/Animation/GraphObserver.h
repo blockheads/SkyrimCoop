@@ -4,6 +4,7 @@
 #include <memory>
 #include <span>
 
+struct BSRecursiveLock;
 struct BShkbAnimationGraph;
 struct hkbBehaviorGraph;
 namespace Coop
@@ -25,5 +26,7 @@ struct GraphObserver
     void (*end)();
 };
 extern std::atomic<const GraphObserver*> g_graphObserver;
+using ClipObserver = void (*)(const BSRecursiveLock&, const void*, uint32_t);
+extern std::atomic<ClipObserver> g_clipObserver;
 } // namespace Native
 } // namespace Coop

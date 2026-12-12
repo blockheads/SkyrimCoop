@@ -4,6 +4,7 @@
 #include <ScopedSet.h>
 #include <TESObjectREFR.h>
 #include <TestHarness/Play/BodyReads.h>
+#include <Intercepts/TraceDetours.h>
 #include <TestHarness/Play/WakeWatch.h>
 #include <array>
 #include <atomic>
@@ -194,7 +195,7 @@ void StopWakeWatch()
     s_watch.store(nullptr);
 }
 
-std::optional<Json> WakeWatch(std::string_view aCommand, const Json& aRequest, bool aCallers)
+std::optional<Json> WakeWatch(std::string_view aCommand, const Json& aRequest)
 {
     if (aCommand != "activate_watch")
         return {};
@@ -241,7 +242,7 @@ std::optional<Json> WakeWatch(std::string_view aCommand, const Json& aRequest, b
     if (GetEnvironmentVariableA("SKYRIMCOOP_DISABLE_HOOKS", disabled, sizeof(disabled)) >= sizeof(disabled))
         disabled[0] = '\0';
     Json result{{"ok", true}, {"dropped", dropped}, {"disabled_hooks", std::string(disabled)},
-                {"callers_available", aCallers}, {"events", Json::array()}};
+                {"callers_available", Hooks::Trace::ActivateBody::Installed() && Hooks::Trace::ActivateIsland::Installed()}, {"events", Json::array()}};
     for (const auto& event : events)
         result["events"].push_back(Write(event));
     return result;

@@ -14,7 +14,9 @@ omission. The clipboard still gets just the zip path.
 To make room, export what you need, then move old attachment folders out of
 `SkyrimCoop/reports/saves`. Keep both files together. Earlier reports may
 share them. The mod never prunes reports, crash logs, zips or save copies.
-The limit applies to attached saves only.
+The limit applies to attached saves only. Each pair can contain up to
+256 MiB of game data and 256 MiB of SKSE data. All sixteen attachments
+together can therefore occupy up to 8 GiB, before filesystem overhead.
 
 ## How two games share the folder
 

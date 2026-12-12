@@ -8,8 +8,7 @@
 namespace TestHarness
 {
 // Between frames. Report caller stacks only when both native probes are installed.
-[[nodiscard]] std::optional<nlohmann::json> WakeWatch(std::string_view aCommand, const nlohmann::json& aRequest,
-                                                     bool aCallers = false);
+[[nodiscard]] std::optional<nlohmann::json> WakeWatch(std::string_view aCommand, const nlohmann::json& aRequest);
 void PollWakeWatch();
 void StopWakeWatch();
 

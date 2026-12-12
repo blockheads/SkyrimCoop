@@ -7,6 +7,7 @@
 #include <RmlUi/Core.h>
 #include <TestHarness/Play/Actions.h>
 #include <TestHarness/Play/ControlFixture.h>
+#include <TestHarness/Play/SessionProbe.h>
 #include <TestHarness/Play/ControlStage.h>
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/PlayerInput.h>
@@ -172,6 +173,7 @@ Json Deliver(std::string_view aCommand, const Json& aRequest)
 
 void ObserveControlUi(Rml::Context& aContext)
 {
+    ObserveSessionUi(aContext);
     if (!s_listening.load())
         return;
 
