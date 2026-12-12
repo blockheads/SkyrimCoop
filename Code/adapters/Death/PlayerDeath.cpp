@@ -188,14 +188,16 @@ void PlayerDeath::HideBody(bool aHidden)
     auto* player = PlayerCharacter::Get();
     if (aHidden)
         return OnShow(player);
-    if (auto* camera = PlayerCamera::Get(); player && camera)
+    if (!player)
+        return;
+    // A returning summoner can keep its process. The ash script can also finish after revival.
+    if (player->currentProcess && player->currentProcess->GetAlpha() == 0.f)
     {
-        // A returning summoner kept its process, including an ash effect's zero alpha.
-        if (player->currentProcess && player->currentProcess->GetAlpha() == 0.f)
-        {
-            player->currentProcess->SetAlpha(1.f);
-            player->UpdateAlpha();
-        }
+        player->currentProcess->SetAlpha(1.f);
+        player->UpdateAlpha();
+    }
+    if (auto* camera = PlayerCamera::Get())
+    {
         ENGINE_FUNCTION(show, 40476);
         show(player, camera->IsFirstPerson());
     }

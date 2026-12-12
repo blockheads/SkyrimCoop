@@ -18,10 +18,10 @@ constexpr uint32_t kDisintegrateEnd = 4;
     return aStage == kGooEnd || aStage == kDisintegrateEnd;
 }
 
-// This game's player never turns to ash or goo: without its 3D its game froze (measured; the job it waits on, inferred).
-[[nodiscard]] constexpr bool Takes(bool aThisGamesPlayer, uint32_t aStage) noexcept
+// Protect the local player and player copies. Losing its own 3D froze the game in the original duo run.
+[[nodiscard]] constexpr bool Takes(bool aPlayer, uint32_t aStage) noexcept
 {
-    return !aThisGamesPlayer || aStage == kNone;
+    return !aPlayer || aStage == kNone;
 }
 
 // What the refused stage would have done to the body, as the engine shows it: hidden while it lies dead. A stage
@@ -38,8 +38,8 @@ constexpr uint32_t kDisintegrateEnd = 4;
 }
 
 // Actor.AttachAshPile (54655): a player that keeps its body leaves no ash pile.
-[[nodiscard]] constexpr bool TakesAshPile(bool aThisGamesPlayer) noexcept
+[[nodiscard]] constexpr bool TakesAshPile(bool aPlayer) noexcept
 {
-    return !aThisGamesPlayer;
+    return !aPlayer;
 }
 } // namespace CriticalStage

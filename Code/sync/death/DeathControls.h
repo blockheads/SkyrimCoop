@@ -10,7 +10,15 @@ namespace Coop
 class DeathControls
 {
   public:
-    std::atomic<bool> ash;
+    [[nodiscard]] bool BlockStage(bool aPlayer, bool aLocal, uint32_t aStage);
+    [[nodiscard]] bool Ash() const
+    {
+        return m_ash.load();
+    }
+    [[nodiscard]] bool ClearAsh()
+    {
+        return Ash() && m_ash.exchange(false);
+    }
     void Killed(ActorLife aKiller);
     [[nodiscard]] ActorLife Killer() const;
     void Take(uint32_t aEnabled, uint32_t aMask);
@@ -19,6 +27,7 @@ class DeathControls
     [[nodiscard]] uint32_t Release();
 
   private:
+    std::atomic<bool> m_ash{};
     mutable std::mutex m_mutex;
     ActorLife m_killer{};
     uint32_t m_mask{};

@@ -13,7 +13,7 @@ TEST_CASE("This game's player refuses every critical stage but none", "[Critical
     CHECK(Takes(true, kNone));
 }
 
-TEST_CASE("Any other actor takes its critical stages", "[CriticalStage]")
+TEST_CASE("An NPC takes its critical stages", "[CriticalStage]")
 {
     for (const uint32_t cStage : {kNone, kGooStart, kGooEnd, kDisintegrateStart, kDisintegrateEnd})
         CHECK(Takes(false, cStage));
@@ -22,7 +22,7 @@ TEST_CASE("Any other actor takes its critical stages", "[CriticalStage]")
     CHECK_FALSE(RemovesBody(kDisintegrateStart));
 }
 
-TEST_CASE("Only this game's player leaves no ash pile", "[CriticalStage]")
+TEST_CASE("Players leave no ash pile", "[CriticalStage]")
 {
     CHECK_FALSE(TakesAshPile(true));
     CHECK(TakesAshPile(false));

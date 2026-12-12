@@ -85,8 +85,8 @@ void Deaths::Release(bool aReplaced)
     ClearWatch(aReplaced);
     m_watching = {};
     m_cycle = 0;
-    m_controls->ash = false;
-    if (std::exchange(m_hidden, false) && !aReplaced)
+    m_hidden = false;
+    if (m_controls->ClearAsh() && !aReplaced)
         m_port->HideBody(false);
     if (std::exchange(m_held, false))
     {
@@ -173,11 +173,13 @@ bool Deaths::Observe(GameLoop, const CopyView& aView)
     if (m_down)
     {
         Hold();
-        if (stage == LifeStage::Dead && !m_returning && m_controls->ash && !std::exchange(m_hidden, true))
+        if (stage == LifeStage::Dead && !m_returning && m_controls->Ash() && !std::exchange(m_hidden, true))
             m_port->HideBody(true);
     }
     else if (m_held)
         Release(false);
+    else if (stage == LifeStage::Alive && m_controls->ClearAsh())
+        m_port->HideBody(false);
     return false;
 }
 

@@ -1,8 +1,20 @@
 #include <death/DeathControls.h>
+#include <death/rules/CriticalStage.h>
 #include <death/rules/Spectating.h>
 
 namespace Coop
 {
+bool DeathControls::BlockStage(bool aPlayer, bool aLocal, uint32_t aStage)
+{
+    if (CriticalStage::Takes(aPlayer, aStage))
+        return false;
+    // The script zeroes alpha before the end stage. Let the game thread check
+    // whether the body still lies dead or has already returned.
+    if (aLocal && CriticalStage::RemovesBody(aStage))
+        m_ash = true;
+    return true;
+}
+
 void DeathControls::Killed(ActorLife aKiller)
 {
     const std::lock_guard lock(m_mutex);

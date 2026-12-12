@@ -26,6 +26,8 @@ struct FakeDeath final : DeathPort
     void HideBody(bool aHidden) override
     {
         hidden = aHidden;
+        if (!aHidden && copies.player && copies.player->state.alpha == 0.f)
+            copies.player->state.alpha = 1.f;
     }
     [[nodiscard]] bool Commands(const ActorKey& aKey) const override
     {

@@ -64,11 +64,7 @@ std::optional<bool> Prompt(TESObjectREFR* apTarget, BSString* apText)
 bool Critical(Actor* apActor, uint32_t aStage)
 {
     const auto controls = Controls();
-    if (!controls || CriticalStage::Takes(s_native->Player(apActor), aStage))
-        return false;
-    if (CriticalStage::HidesBody(apActor == PlayerCharacter::Get(), apActor->IsDead(), aStage))
-        controls->ash = true;
-    return true;
+    return controls && controls->BlockStage(s_native->Player(apActor), apActor == PlayerCharacter::Get(), aStage);
 }
 } // namespace
 
@@ -91,7 +87,7 @@ void ConnectDeath(Native::PlayerDeath& aDeath, std::shared_ptr<GameInput> (*aInp
         .pile = [](Actor* apActor) { return Controls() && !CriticalStage::TakesAshPile(s_native->Player(apActor)); },
         .shown =
             [](PlayerCharacter* apPlayer) {
-                if (const auto controls = Controls(); controls && controls->ash)
+                if (const auto controls = Controls(); controls && controls->Ash())
                     Native::PlayerDeath::OnShow(apPlayer);
             },
         .controls =

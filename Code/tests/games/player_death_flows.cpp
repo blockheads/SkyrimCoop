@@ -1,5 +1,6 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/FightMessages.h>
+#include <death/rules/CriticalStage.h>
 #include <death/rules/Recovery.h>
 #include <fake/DeathGames.h>
 #include <fake/SaveGames.h>
@@ -8,7 +9,7 @@ using namespace Coop;
 using namespace Coop::Tests;
 
 TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and one credited line on every game",
-                 "[death][friendly-fire][items][req:features/death:R1][req:features/death:R2]")
+                 "[death][friendly-fire][items][req:features/death:R1][req:features/death:R2][req:party/between-players:R3]")
 {
     REQUIRE(away.death.reloadHeld);
     away.copies.player->looks.name = "Ben";
@@ -52,6 +53,50 @@ TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and on
     CHECK_FALSE(away.death.reloadHeld);
     CHECK_FALSE(away.death.watching);
     CHECK(away.death.enabled == 0xff);
+}
+
+TEST_CASE_METHOD(DeathGames, "A disintegrated guest keeps a body and comes back visible even after a delayed script",
+                 "[death][friendly-fire][magic][req:party/between-players:R2]")
+{
+    using namespace CriticalStage;
+    const bool late = GENERATE(false, true);
+    const auto controls = guest.Life().Controls();
+    const auto original = home.copies.actors.at(second.actor).key;
+    away.death.Die(first);
+    REQUIRE(controls->BlockStage(true, true, kDisintegrateStart));
+    CHECK_FALSE(TakesAshPile(true));
+    CHECK_FALSE(host.Life().Controls()->BlockStage(false, false, kDisintegrateEnd));
+    CHECK(TakesAshPile(false));
+    REQUIRE(host.Life().Controls()->BlockStage(true, false, kDisintegrateEnd));
+    const auto end = [&] {
+        // DLC2AttachAshPileOnDeath25 sets opacity immediately before the final stage.
+        away.copies.player->state.alpha = 0;
+        REQUIRE(controls->BlockStage(true, true, kDisintegrateEnd));
+    };
+    if (!late)
+        end();
+    Frames(10);
+    REQUIRE_FALSE(host.PlayingCharacter(ben)->alive);
+    CHECK(away.death.hidden == !late);
+    CHECK_FALSE(home.death.hidden);
+    CHECK(home.copies.actors.at(second.actor).key == original);
+    now += 11000;
+    Frames(24);
+    REQUIRE(host.PlayingCharacter(ben)->alive);
+    if (late)
+        end();
+    Frames(10);
+    CHECK_FALSE(away.death.hidden);
+    CHECK(away.copies.player->state.alpha == 1.f);
+    CHECK_FALSE(away.copies.player->state.dead);
+    for (const auto* viewer : {&home, &witness})
+    {
+        const auto& returned = viewer->copies.actors.at(second.actor);
+        CHECK(returned.key.body == host.PlayingCharacter(ben)->body);
+        CHECK(returned.key.body != second);
+        CHECK_FALSE(returned.state.dead);
+        CHECK(returned.state.alpha == 1.f);
+    }
 }
 
 TEST_CASE_METHOD(DeathGames, "Leaving while dead ends only that caster's remaining commands",
@@ -119,8 +164,8 @@ TEST_CASE_METHOD(DeathGames, "Only played time after the last living fight count
     home.death.summons[second.actor] = {73, 74};
     away.death.abilities = {7, 11};
     away.death.timed = {4};
-    guest.Life().Controls()->ash = true;
     away.death.Die();
+    REQUIRE(guest.Life().Controls()->BlockStage(true, true, CriticalStage::kDisintegrateEnd));
     Frames(4);
     REQUIRE(away.death.hidden);
     now += 8100;
