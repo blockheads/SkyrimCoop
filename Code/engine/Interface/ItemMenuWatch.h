@@ -32,7 +32,9 @@ public:
     NO_COPY_MOVE(Change);
 
 private:
-    const TESObjectREFR* m_pHolder;
+    // The engine call can run scripts and retire the holder before the second note.
+    uint32_t m_form;
+    bool m_container;
     bool m_counted{}; // listed: this thread's depth counts it
     bool m_gated{};   // the outermost listed change: holds the gate
 };
