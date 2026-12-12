@@ -1,0 +1,68 @@
+#pragma once
+#include <core/GameLoop.h>
+#include <core/PlaybackClock.h>
+#include <core/Session.h>
+#include <deque>
+#include <set>
+#include <physics/BodyPort.h>
+
+namespace Coop
+{
+class Motion;
+class HostBodies;
+
+class Bodies
+{
+  public:
+    Bodies(Session& aSession, PlaybackClock& aClock, BodyPort* apPort)
+        : m_session(aSession), m_clock(aClock), m_pPort(apPort)
+    {
+    }
+    [[nodiscard]] const BodyTrack* Current(BodyId aId) const;
+    void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
+    void BetweenFrames(GameLoop, const CopyView& aActors, std::span<const ActorSource> aSources,
+                       const Motion& aMotion, HostBodies* apHost, uint64_t aNow);
+    void Clear(bool aReplaced);
+
+  private:
+    struct Playback
+    {
+        BodyTrack track;
+        std::deque<BodySample> points;
+        BodySample anchor;
+        BodySample sent;
+        uint64_t model{};
+        uint64_t started{};
+        bool placed{};
+        bool knocked{};
+        bool settled{};
+    };
+    struct Watch
+    {
+        BodySample first;
+        bool waiting{};
+        bool refused{};
+        bool released{};
+        bool remoteRelease{};
+    };
+    void Track(const BodyTrack& aTrack, uint64_t aNow);
+    void Forget(BodyId aId);
+    void OnItem(const LooseItem& aItem);
+    [[nodiscard]] bool Owner(const CopyView& aActors, const Motion& aMotion, const BodySample& aSample) const;
+    [[nodiscard]] std::optional<Grip> Moving(BodyId aId) const;
+    void Read(const CopyView& aActors, const Motion& aMotion, const BodyRead& aRead, uint64_t aNow,
+              BodyCommand& aCommand);
+    void Record(Playback& aPlay, const BodySample& aSample, ActorLife aPlayer);
+    void Present(Playback& aPlay, const BodyRead& aRead, BodyCommand& aCommand, uint64_t aNow);
+    Session& m_session;
+    PlaybackClock& m_clock;
+    BodyPort* m_pPort;
+    std::map<BodyId, Playback> m_playing;
+    std::map<BodyId, Watch> m_watch;
+    std::map<SubjectId, Grip> m_items;
+    std::set<SubjectId> m_taken;
+    std::map<SubjectId, BodySetting> m_settings;
+    uint64_t m_previous{};
+    uint64_t m_poll{};
+};
+} // namespace Coop
