@@ -1,5 +1,6 @@
 #include <fake/FakeWorld.h>
 #include <fake/Party.h>
+#include <fake/RideGames.h>
 #include <game/GameInput.h>
 
 using namespace Coop;
@@ -300,6 +301,23 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receive
     host.Objects().Inputs()->Blow(hit);
     Frame();
     CHECK(away.hits.size() == 1);
+}
+
+TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse until dismount",
+                 "[world][traps][mounts]")
+{
+    home.objects.Put(lever, ObjectKind::Activator);
+    const TrapTouch contact{{lever}, bay, TrapTouch::Start};
+    Drive(benGame);
+    benGame.game.Objects().Inputs()->Touch(contact);
+    cyGame.game.Objects().Inputs()->Touch(contact);
+    Frame(5);
+    CHECK(home.objects.contacts == std::vector<TrapTouch>{contact});
+    benGame.Dismount();
+    Frame(8);
+    benGame.game.Objects().Inputs()->Touch(contact);
+    Frame(5);
+    CHECK(home.objects.contacts.size() == 1);
 }
 
 TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin", "[world][objects][create]")

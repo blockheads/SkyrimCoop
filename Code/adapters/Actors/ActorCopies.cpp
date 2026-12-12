@@ -160,6 +160,15 @@ Reference ActorCopies::Entry::Resolve() const
     return {handle, body.identity, key.form};
 }
 
+Reference ActorCopies::ResolveBody(ActorLife aBody) const
+{
+    if (const auto it = m_entries.find(aBody.actor); it != m_entries.end() && it->second.key.body == aBody)
+        return it->second.Resolve();
+    if (const auto it = m_horses.find(aBody.actor); it != m_horses.end() && it->second.entry.key.body == aBody)
+        return it->second.entry.Resolve();
+    return {};
+}
+
 Reference ActorCopies::Resolve(const ActorKey& aKey)
 {
     if (const auto horse = m_horses.find(aKey.body.actor); horse != m_horses.end() && horse->second.entry.key == aKey)

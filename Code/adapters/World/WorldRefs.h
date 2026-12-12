@@ -12,7 +12,6 @@ struct TrapData;
 namespace Coop::Native
 {
 class ActorCopies;
-class Reference;
 
 // A handle is held through each engine call, including a call that deletes its target.
 class HeldObject
@@ -64,7 +63,6 @@ class WorldRefs final : public WorldPort
     inline static thread_local bool relaying{};
 
   private:
-    [[nodiscard]] Reference Copy(ActorLife aPlayer);
     void Damage(TESObjectREFR& aRef, float aTarget) const;
     ActorCopies& m_actors;
     Recorded m_recorded;

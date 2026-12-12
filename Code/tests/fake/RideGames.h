@@ -1,6 +1,7 @@
 #pragma once
 #include <fake/FakeMounts.h>
 #include <fake/FakeSave.h>
+#include <fake/FakeWorld.h>
 #include <fake/PlaybackGames.h>
 
 namespace Coop::Tests
@@ -18,6 +19,7 @@ struct RiderGame
     FakePlayback playback{actors};
     FakeMounts native{playback};
     FakeSave files{bag, actors};
+    FakeWorld objects;
     Game game;
     RiderGame(PlayerId aPlayer, ActorLife aBody)
         : player(aPlayer), body(aBody), game(world, player, ana, body,
@@ -26,7 +28,8 @@ struct RiderGame
                                               .movement = &playback,
                                               .animation = &playback,
                                               .saves = &files,
-                                              .mounts = &native})
+                                              .mounts = &native,
+                                              .objects = &objects})
     {
         playback.local[body.actor] = {world, body, 20, 2, 3, 4};
     }

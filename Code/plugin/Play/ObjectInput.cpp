@@ -8,6 +8,7 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Combat/Fighting.h>
+#include <adapters/Mounts/Riding.h>
 #include <adapters/World/WorldRefs.h>
 #include <animation/ClipHolds.h>
 #include <game/GameInput.h>
@@ -123,10 +124,17 @@ bool Contact(const TESTrapHitEvent* apEvent)
     if (!input || !apEvent || !apEvent->trap || !apEvent->target || apEvent->target->formType != Actor::Type)
         return false;
     auto* target = static_cast<Actor*>(apEvent->target);
-    const bool owned = input->Hosting() ? !s_copies->Owns(target) : target == PlayerCharacter::Get();
+    const auto horse = Native::Riding::Driving(target) ? s_copies->Key(target) : std::nullopt;
+    const bool owned = input->Hosting() ? !s_copies->Owns(target) && !s_copies->Following(target)
+                                        : target == PlayerCharacter::Get() || horse.has_value();
     const auto step = ContactStep(input->Hosting(), owned, WorldRefs::relaying);
     if (step == TrapStep::Send && !target->IsDead() && apEvent->type <= TESTrapHitEvent::kHit)
-        input->Touch(WorldRefs::Contact(*apEvent, HasTrapVectors(static_cast<TrapTouch::Kind>(apEvent->type))));
+    {
+        auto contact = WorldRefs::Contact(*apEvent, HasTrapVectors(static_cast<TrapTouch::Kind>(apEvent->type)));
+        if (horse)
+            contact.target = horse->body;
+        input->Touch(contact);
+    }
     return step != TrapStep::Native;
 }
 

@@ -10,14 +10,6 @@
 
 namespace Coop::Native
 {
-Reference WorldRefs::Copy(ActorLife aPlayer)
-{
-    for (const auto& actor : m_actors.Registrations())
-        if (actor.key.body == aPlayer)
-            return m_actors.Resolve(actor.key);
-    return {};
-}
-
 bool WorldRefs::Play(ObjectAddress aObject, const std::string& aEvent)
 {
     const HeldObject object(aObject);
@@ -34,7 +26,7 @@ PullResult WorldRefs::Activate(ObjectAddress aObject, ActorLife aPlayer, bool aH
 {
     const HeldObject object(aObject);
     auto* ref = object.Get();
-    const auto activator = aHere ? Reference(ActorSource{}) : Copy(aPlayer);
+    const auto activator = aHere ? Reference(ActorSource{}) : m_actors.ResolveBody(aPlayer);
     auto* actor = activator.Get();
     if (!ref || !actor || ref->IsDeleted() || ref->IsDisabled())
         return {};
@@ -52,7 +44,7 @@ PullResult WorldRefs::Activate(ObjectAddress aObject, ActorLife aPlayer, bool aH
 void WorldRefs::HarvestEvent(ObjectAddress aPlant, ActorLife aPlayer)
 {
     const HeldObject plant(aPlant);
-    const auto player = Copy(aPlayer);
+    const auto player = m_actors.ResolveBody(aPlayer);
     auto* events = EventDispatcherManager::Get();
     if (plant.Get() && player.Get() && events)
     {
@@ -78,7 +70,7 @@ TrapTouch WorldRefs::Contact(const TESTrapHitEvent& aEvent, bool aVectors)
 bool WorldRefs::Touch(ObjectAddress aTrap, const TrapTouch& aTouch)
 {
     const HeldObject trap(aTrap);
-    const auto target = Copy(aTouch.target);
+    const auto target = m_actors.ResolveBody(aTouch.target);
     auto* events = EventDispatcherManager::Get();
     if (!events || !trap.Get() || !target.Get() || trap.Get()->IsDeleted())
         return false;

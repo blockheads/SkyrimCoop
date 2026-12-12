@@ -51,7 +51,12 @@ void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inv
     if (const auto* use = MessageAs<RequestObjectUse>(aRequest))
         return objects.Request(loop, aSender, Facts(use->player.actor), *use);
     if (const auto* touch = MessageAs<RequestTrapTouch>(aRequest))
-        return objects.Contact(loop, aSender, Facts(touch->target.actor), *touch);
+    {
+        // The horse's driver steps its controller. Its health stays with the host.
+        auto actor = Facts(touch->target.actor);
+        actor.owner = GraphRole(touch->target).owner;
+        return objects.Contact(loop, aSender, actor, *touch);
+    }
     if (const auto* holder = MessageAs<RequestHolder>(aRequest))
     {
         if (visits.Playing(aSender))
