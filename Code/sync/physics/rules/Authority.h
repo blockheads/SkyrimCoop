@@ -18,6 +18,7 @@ struct BodyFacts
     // For a loose object, the host has observed these parts in the world.
     std::size_t parts{};
     const LooseItem* item{};
+    ActionId barrier{};
 };
 
 [[nodiscard]] bool PlacedBody(SubjectId aObject);

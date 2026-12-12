@@ -9,6 +9,7 @@
 #include <movement/HostMotion.h>
 #include <physics/HostBodies.h>
 #include <physics/rules/Authority.h>
+#include <physics/rules/Observe.h>
 
 namespace Coop
 {
@@ -52,6 +53,8 @@ void HostBodies::Install(BodyTrack aTrack, uint64_t aNow)
 {
     const auto id = aTrack.latest.id;
     aTrack.latest.action = m_out.NewAction();
+    if (aTrack.resting && id.life == LifeId{})
+        m_placed[id.subject] = aTrack.latest.action;
     m_motion.FollowBody(aTrack, true);
     m_out.Broadcast(MessageFrom<NotifyBodyTrack>(aTrack));
     if (aTrack.resting)
@@ -75,6 +78,8 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
     if (id.life == LifeId{} && PlacedBody(id.subject))
     {
         facts.item = m_items.Object(id.subject);
+        if (const auto* last = Find(m_placed, id.subject))
+            facts.barrier = *last;
         if (track && facts.item && facts.item->pose.action > track->latest.action)
             track = nullptr;
         if (track)
@@ -106,7 +111,7 @@ void HostBodies::Answer(PlayerId aSender, BodyId aId, uint64_t aNow)
         if (auto read = m_pPort->Inspect(aId.subject); read && ValidBody(read->sample))
         {
             read->sample.tick = aNow;
-            if (read->awake)
+            if (InMotion(read->sample))
                 return Install({read->sample, m_host}, aNow);
             return Install(SetDown(read->sample, m_host), aNow);
         }

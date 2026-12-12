@@ -49,6 +49,7 @@ class HostBodies
     HostMotion& m_motion;
     std::map<BodyId, BodyTrack> m_tracks;
     std::map<BodyId, uint64_t> m_heard;
+    std::map<SubjectId, ActionId> m_placed;
     std::map<SubjectId, BodySetting> m_settings;
 };
 } // namespace Coop

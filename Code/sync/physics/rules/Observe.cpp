@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <physics/rules/Observe.h>
+#include <physics/rules/Playback.h>
 
 namespace Coop
 {
@@ -25,6 +26,11 @@ std::optional<BodyChange> ObserveBody(const BodyRead& aRead, const BodyTrack* ap
             return {};
         if (!ours && (aRead.touched || aFacts.released))
             return BodyChange::Touch;
+        // A real reference placement can supersede a guest push. Small moves
+        // while following that very stream are the normal body-to-node update.
+        if (aFacts.host && aRead.placed && !aFacts.settling &&
+            (!apTrack || !SamePose(apTrack->latest, aRead.sample, active ? 16.f : 0.5f, active ? 4.f : 0.01f)))
+            return BodyChange::Place;
         if (active || aFacts.settling)
             return {};
         if (aFacts.moved && aFacts.contact)

@@ -108,6 +108,26 @@ TEST_CASE_METHOD(BodyGames, "A script's motion type and an untouched rest wait f
     CHECK(away.native.applied.at(bucket.subject) == setting);
 }
 
+TEST_CASE_METHOD(BodyGames, "A script can place a sliding object, and a replacement model picks up the new rest",
+                 "[physics][placed][req:features/physics:R1]")
+{
+    away.native.At().touched = true;
+    Frame(5);
+    REQUIRE(home.Track().writer == ben);
+    away.native.unloaded.insert(bucket);
+    auto& seen = home.native.At();
+    home.native.Move(bucket, 300);
+    seen.placed = true;
+    Frame(6);
+    REQUIRE(home.Track().resting);
+    CHECK(home.Track().latest.parts.front().position.x == 300);
+    ++away.native.At().model;
+    away.native.unloaded.clear();
+    Frame(7);
+    CHECK(away.native.At().sample.parts.front().position.x == 300);
+    CHECK(away.native.Count(BodyWrite::Place) == 1);
+}
+
 TEST_CASE_METHOD(BodyGames, "A carrier can throw a sleeping item and a new pickup retires the stream",
                  "[physics][held-knock-rest][req:features/physics:R1][req:features/physics:R2]")
 {

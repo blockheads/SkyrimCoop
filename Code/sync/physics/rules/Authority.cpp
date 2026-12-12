@@ -7,7 +7,9 @@ namespace Coop
 {
 bool PlacedBody(SubjectId aObject)
 {
-    return aObject != SubjectId{} && aObject < SubjectId{0xFF000000};
+    // Inventory also identifies a quest-created reference by its stable quest and alias.
+    const auto quest = static_cast<uint64_t>(aObject) >> 32;
+    return aObject != SubjectId{} && (quest ? quest < 0xFF000000 : aObject < SubjectId{0xFF000000});
 }
 
 bool ValidSetting(const BodySetting& aSetting)
@@ -79,7 +81,8 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
     const auto seen = apTrack ? apTrack->latest.action : (aFacts.item ? aFacts.item->pose.action : ActionId{});
     // Direct pushes are ordered by the host even when both saw the same moving object.
     // They still cannot cross a grab, release or pickup.
-    if (sample.action != seen && !(aEdit.change == BodyChange::Touch && sample.action < seen))
+    if (sample.action != seen && !(aEdit.change == BodyChange::Touch && apTrack && !apTrack->resting &&
+                                   sample.action < seen && sample.action >= aFacts.barrier))
         return {};
     if (apTrack && sample.phase != BodyPhase::Standing && aEdit.change != BodyChange::Place &&
         (sample.root.cell != apTrack->latest.root.cell || sample.parts.size() != apTrack->latest.parts.size()))

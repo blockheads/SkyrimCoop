@@ -57,7 +57,7 @@ struct FakeBodies final : BodyPort
             if (!unloaded.contains(id) && (id.life != LifeId{} || read.touched || read.changed || read.held ||
                                            std::ranges::find(aWatch, id) != aWatch.end()))
                 result.reads.emplace(id, read);
-            read.touched = read.changed = false;
+            read.touched = read.changed = read.placed = false;
         }
         return result;
     }

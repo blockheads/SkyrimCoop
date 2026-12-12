@@ -10,6 +10,7 @@ namespace Coop::Native
 [[nodiscard]] bool ItemBase(const TESForm* apBase);
 [[nodiscard]] std::optional<SubjectId> Target();
 [[nodiscard]] LocalObject InspectPlaced(SubjectId aObject);
+[[nodiscard]] TESObjectREFR* ResolvePlacedItem(SubjectId aId);
 [[nodiscard]] std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject);
 
 class PlacedItems final : public InventoryPort, public GripPort, public AliasPort

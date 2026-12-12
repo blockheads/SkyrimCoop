@@ -22,10 +22,16 @@ void Simulation::Detach()
 
 void Simulation::Change(const TESForm* apForm, uint32_t aFlags) const
 {
-    if (!(aFlags & TESObjectREFR::CHANGE_REFR_HAVOK_MOVE) || !apForm || apForm->formType != FormType::Reference)
+    const bool placed = (aFlags & TESObjectREFR::CHANGE_REFR_MOVE) != 0;
+    if ((!placed && !(aFlags & TESObjectREFR::CHANGE_REFR_HAVOK_MOVE)) || !apForm ||
+        apForm->formType != FormType::Reference)
         return;
     if (const auto jobs = Active())
+    {
         jobs->events->changed.Post(apForm->formID);
+        if (placed)
+            jobs->events->placed.Post(apForm->formID);
+    }
 }
 
 void Simulation::Motion(const SetMotionTypeFunctor* apFunctor) const

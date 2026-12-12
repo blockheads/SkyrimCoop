@@ -49,9 +49,7 @@ std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject)
     return alias && *alias != SubjectId{} ? alias : std::nullopt;
 }
 
-namespace
-{
-TESObjectREFR* Resolve(SubjectId aId)
+TESObjectREFR* ResolvePlacedItem(SubjectId aId)
 {
     const auto questId = static_cast<uint32_t>(static_cast<uint64_t>(aId) >> 32);
     const auto local = static_cast<uint32_t>(aId);
@@ -71,6 +69,8 @@ TESObjectREFR* Resolve(SubjectId aId)
     return PlacedId(object) == aId ? object : nullptr;
 }
 
+namespace
+{
 bool Present(const TESObjectREFR& aObject)
 {
     return !aObject.IsDisabled() && !aObject.IsDeleted() && (!aObject.IsTemporary() || aObject.parentCell);
@@ -113,7 +113,7 @@ std::optional<NativeGrip> PlacedItems::Hand()
         return {};
     const auto press = m_press.load();
     const auto hand = Held();
-    if (!hand || !Resolve(*hand) || m_press.load() != press)
+    if (!hand || !ResolvePlacedItem(*hand) || m_press.load() != press)
         return {};
     return NativeGrip{*hand, press};
 }
@@ -135,7 +135,7 @@ bhkNiCollisionObject* SingleBody(TESObjectREFR* apObject)
 
 std::optional<Pose> PlacedItems::Position(SubjectId aObject)
 {
-    const auto* collision = SingleBody(Resolve(aObject));
+    const auto* collision = SingleBody(ResolvePlacedItem(aObject));
     if (!collision)
         return {};
     const auto* body = collision->body->referencedObject;
@@ -156,7 +156,7 @@ BodyAccess PlacedItems::Place(const Pose& aPose, bool aHeld)
         return BodyAccess::Busy;
     if (!aHeld && !Free(id))
         return BodyAccess::Busy;
-    auto* object = Resolve(id);
+    auto* object = ResolvePlacedItem(id);
     if (!object)
         return BodyAccess::Unloaded;
     if (!Present(*object))
@@ -194,7 +194,7 @@ bool PlacedItems::Free(SubjectId aObject)
     const auto pinned = m_pinned.find(aObject);
     if (pinned == m_pinned.end())
         return true;
-    if (auto* collision = SingleBody(Resolve(aObject)))
+    if (auto* collision = SingleBody(ResolvePlacedItem(aObject)))
     {
         const auto* body = collision->body->referencedObject;
         const auto& saved = pinned->second;
@@ -236,7 +236,7 @@ LocalObject PlacedItems::Observe(SubjectId aObject)
 LocalObject InspectPlaced(SubjectId aObject)
 {
     LocalObject seen{Held()};
-    if (auto* object = Resolve(aObject))
+    if (auto* object = ResolvePlacedItem(aObject))
     {
         seen.inWorld = Present(*object);
         if (*seen.inWorld)
@@ -270,7 +270,7 @@ void PlacedItems::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
     if (aBase == ItemId{} || aBase >= ItemId{0xff000000} || Held() == aObject)
         return;
     auto* base = TESForm::GetById(static_cast<uint32_t>(aBase));
-    auto* object = Resolve(aObject);
+    auto* object = ResolvePlacedItem(aObject);
     if (!object || !Present(*object) || ItemId{object->baseForm->formID} != aPrevious || !ItemBase(base))
         return;
     auto* list = object->GetExtraDataList();
@@ -279,7 +279,7 @@ void PlacedItems::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
         return;
     // PickLeveledBase 20232 installs the base and marks CHANGE_REFR_BASEOBJECT. Replace the old model too.
     object->SetBaseForm(base);
-    if (auto* current = Resolve(aObject); current && ItemId{current->baseForm->formID} == aBase)
+    if (auto* current = ResolvePlacedItem(aObject); current && ItemId{current->baseForm->formID} == aBase)
     {
         current->MarkChanged(TESObjectREFR::CHANGE_REFR_BASEOBJECT);
         if (current->GetNiNode() && Present(*current))
@@ -289,14 +289,14 @@ void PlacedItems::MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase)
 
 void PlacedItems::RemoveFromWorld(SubjectId aObject)
 {
-    auto* object = Resolve(aObject);
+    auto* object = ResolvePlacedItem(aObject);
     if (!object || !Present(*object) || Held() == aObject)
         return;
     const auto stack = Stack(*object->baseForm, object->GetExtraDataList());
     if (!stack || stack->item.HasBinding())
         return;
     object->DisableImpl();
-    if (auto* current = Resolve(aObject);
+    if (auto* current = ResolvePlacedItem(aObject);
         current && !current->IsDeleted() && Stack(*current->baseForm, current->GetExtraDataList()) == stack)
         current->SetDelete(true);
 }
@@ -323,7 +323,7 @@ bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObs
     if (ReadingItems() || CountStack(aStack.item) != aObserved || Held() == aObject)
         return false;
     auto* player = PlayerCharacter::Get();
-    auto* object = Resolve(aObject);
+    auto* object = ResolvePlacedItem(aObject);
     // 40533 adds even a deleted item. Do the last check at the call and retain no pointers past it.
     if (!player || !object || !Present(*object) || Stack(*object->baseForm, object->GetExtraDataList()) != aStack)
         return false;

@@ -40,6 +40,7 @@ class Simulation final : public BodyPort
     struct Events
     {
         Posted<uint32_t> changed;
+        Posted<uint32_t> placed;
         Posted<BodySetting> settings;
         struct Push
         {

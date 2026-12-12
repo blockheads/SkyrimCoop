@@ -7,6 +7,7 @@
 #include <PlayerCharacter.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Physics/Simulation.h>
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,8 @@ const void* Controller(const Actor* apActor)
 
 TESObjectREFR* Loose(SubjectId aObject)
 {
+    if (static_cast<uint64_t>(aObject) >> 32)
+        return ResolvePlacedItem(aObject);
     auto* form = PlacedBody(aObject) ? TESForm::GetById(static_cast<uint32_t>(aObject)) : nullptr;
     return form && form->formType == FormType::Reference ? static_cast<TESObjectREFR*>(form) : nullptr;
 }
@@ -94,6 +97,11 @@ bool Simulation::Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject,
     if (aPhase == BodyPhase::Loose)
     {
         aModel.collisions = CollisionObjectsOf(*node);
+        // A chain may have a permanently fixed peg. Keep the order of all simulated links.
+        std::erase_if(aModel.collisions, [](const auto* apCollision) {
+            const auto* rigid = apCollision && apCollision->body ? apCollision->body->referencedObject : nullptr;
+            return rigid && rigid->motionType == hkpRigidBody::kFixed;
+        });
         for (const auto* collision : aModel.collisions)
             aModel.parts.push_back(collision ? collision->body : nullptr);
     }
@@ -159,11 +167,19 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     scene.settings = events.settings.Drain();
     const auto changed = events.changed.Drain();
     const auto pushes = events.pushes.Drain();
+    const auto placed = events.placed.Drain();
     std::set<BodyId> watch(aWatch.begin(), aWatch.end());
+    const auto add = [&](uint32_t aForm) {
+        if (aForm < 0xFF000000)
+            watch.insert({SubjectId{aForm}});
+        else if (auto* form = TESForm::GetById(aForm); form && form->formType == FormType::Reference)
+            if (const auto alias = PlacedId(static_cast<TESObjectREFR*>(form)))
+                watch.insert({*alias});
+    };
     for (const auto form : changed)
-        watch.insert({SubjectId{form}});
+        add(form);
     for (const auto& push : pushes)
-        watch.insert({SubjectId{push.form}});
+        add(push.form);
 
     const auto actor = [&](Actor* apActor, ActorLife aLife, bool aCopy) {
         if (!apActor)
@@ -212,6 +228,7 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
             continue;
         read.held = held == model.form;
         read.changed = std::ranges::find(changed, model.form) != changed.end();
+        read.placed = std::ranges::find(placed, model.form) != placed.end();
         read.touched = std::ranges::any_of(pushes, [&](const auto& aPush) {
             return model.form == aPush.form && std::ranges::any_of(model.parts, [&](const auto* apPart) {
                 return apPart->referencedObject == aPush.identity;

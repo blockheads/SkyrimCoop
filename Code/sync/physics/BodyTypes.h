@@ -13,6 +13,7 @@ struct BodyRead
     bool held{};
     bool changed{};
     bool nodeBehind{};
+    bool placed{};
     std::vector<BodyId> contacts;
 };
 
