@@ -14,7 +14,7 @@ SharedImage ShareWorld(const NativeSave& aFiles)
 
 PreparedWorld PrepareWorld(const NativeSave& aFiles, const SharedImage& aBase)
 {
-    auto image = ShareWorld(aFiles);
+    const auto image = ShareWorld(aFiles);
     if (!image)
         return {};
     if (aBase && image->Id == aBase->Id)
@@ -53,6 +53,7 @@ void SaveLibrary::Forget(std::string_view aId)
 std::vector<std::string> SaveLibrary::Held() const
 {
     std::vector<std::string> result;
+    result.reserve(m_recent.size());
     for (const auto& image : m_recent)
         result.push_back(image->Id);
     return result;

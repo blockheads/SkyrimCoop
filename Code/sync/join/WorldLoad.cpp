@@ -289,7 +289,7 @@ void WorldLoad::Receive(Session& aSession, const NotifySaveChunk& aChunk)
 
 void WorldLoad::ReceiveImage(Session& aSession, const SaveTransfer::Stream& aStream)
 {
-    auto base = m_library.Verified(aStream.Base);
+    const auto base = m_library.Verified(aStream.Base);
     auto image = OpenImage(aStream, base);
     if (!image)
     {

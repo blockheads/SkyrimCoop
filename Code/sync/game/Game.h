@@ -88,7 +88,7 @@ struct GamePorts
 class Game
 {
   public:
-    Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts);
+    Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, const GamePorts& aPorts);
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;

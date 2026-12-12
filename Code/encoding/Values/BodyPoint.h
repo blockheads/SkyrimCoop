@@ -9,7 +9,7 @@ namespace Coop
 struct BodyPoint : BodySample
 {
     BodyPoint() = default;
-    BodyPoint(const BodySample& aSample) : BodySample(aSample) {}
+    explicit BodyPoint(const BodySample& aSample) : BodySample(aSample) {}
 
     template <class T> void Fields(T& a) noexcept
     {

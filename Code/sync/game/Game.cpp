@@ -11,7 +11,7 @@
 
 namespace Coop
 {
-Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts)
+Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, const GamePorts& aPorts)
     : m_ports(aPorts), m_hostId(aHost), m_live(std::make_unique<Live>(aWorld, aLocal, aHost, aActor, aPorts)),
       m_load(aWorld, aLocal == aHost, aPorts.saves, aPorts.movement, *aPorts.library)
 {

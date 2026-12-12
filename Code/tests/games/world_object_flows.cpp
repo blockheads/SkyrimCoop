@@ -771,7 +771,7 @@ TEST_CASE_METHOD(ObjectGames, "A burst retires the old hazards without treating 
     constexpr uint32_t firstPatch = 0xff019000;
     for (uint32_t i = 0; i < 12; ++i)
     {
-        auto& made = home.Put(firstPatch + i, ObjectKind::Hazard);
+        const auto& made = home.Put(firstPatch + i, ObjectKind::Hazard);
         away.hazards.insert(made.base);
         host.Objects().Inputs()->Created(made.address);
     }
@@ -810,7 +810,7 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest's live local placement blocks adop
     local.state.flags.disabled = true;
     for (uint32_t i = 1; i <= 12; ++i)
     {
-        auto& hit = away.Put(form + i, ObjectKind::Hazard);
+        const auto& hit = away.Put(form + i, ObjectKind::Hazard);
         guest.Objects().Inputs()->Created(hit.address, ObjectOrigin::Explosion);
         Frame();
         away.objects.erase(form + i);

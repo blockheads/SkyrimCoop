@@ -357,13 +357,13 @@ TEST_CASE("A bad quest cannot consume the last slot or evict an earlier personal
         REQUIRE(Personal::StoreQuest(player.scripts, 0xfe000000 + i, {}));
     PersonalQuest broken;
     broken.real = {0, true};
-    CHECK_FALSE(Personal::StoreQuest(player.scripts, 100, broken));
+    CHECK_FALSE(Personal::StoreQuest(player.scripts, 100, std::move(broken)));
     CHECK_FALSE(Personal::StoreQuest(player.scripts, 0xfe000001, {}));
 
     PersonalQuest full;
     for (uint32_t i = 0; i < kMaxScriptFields; ++i)
         full.fields.push_back({"needs", std::to_string(i), FieldKind::Integer, i});
-    REQUIRE(Personal::StoreQuest(player.scripts, 101, full));
+    REQUIRE(Personal::StoreQuest(player.scripts, 101, std::move(full)));
     CHECK_FALSE(Personal::StoreQuest(player.scripts, 1, {}));
     REQUIRE(player.scripts.size() == kMaxPersonalQuests);
     const auto carried = Personal::Capture(player);
@@ -425,7 +425,8 @@ TEST_CASE("Five Survival quests with the shipped scalar field counts fit a porta
             name.resize(letters / count + (i < letters % count ? 1u : 0u), 'a');
             quest.fields.push_back({script, std::move(name), FieldKind::Integer, i < wide ? UINT32_MAX : 1u});
         }
-        REQUIRE(Personal::StoreQuest(sheet.personal.scripts, id, std::move(quest)));
+        const bool stored = Personal::StoreQuest(sheet.personal.scripts, id, std::move(quest));
+        REQUIRE(stored);
     };
     add(0xfe000894, "survival_needhunger", 17, 316, 8);
     add(0xfe000896, "survival_needcold", 53, 1185, 15);

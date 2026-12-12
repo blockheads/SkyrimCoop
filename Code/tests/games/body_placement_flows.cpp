@@ -98,7 +98,7 @@ TEST_CASE_METHOD(BodyGames, "A host frame delayed past a guest hit and rest cann
     Session stream(world, ana, ana);
     REQUIRE(stream.Admit(ana));
     REQUIRE(stream.Admit(ben));
-    HostOutput(stream).RelayPose(MessageFrom<NotifyBodySample>(old), ana);
+    HostOutput(stream).RelayPose(MessageFrom<NotifyBodySample>(Coop::BodyPoint{old}), ana);
     auto packets = stream.Outgoing();
     REQUIRE(packets.size() == 1);
     away.game.Bind(ana).Receive(std::move(packets.front().bytes));

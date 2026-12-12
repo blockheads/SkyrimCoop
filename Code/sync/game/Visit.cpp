@@ -4,7 +4,7 @@
 namespace Coop
 {
 Visit::Visit(SteamPort& aSteam, GamePorts aPorts, LocalInstall aInstall)
-    : m_room(aSteam), m_network(aPorts, std::move(aInstall), m_room)
+    : m_room(aSteam), m_network(std::move(aPorts), std::move(aInstall), m_room)
 {
 }
 

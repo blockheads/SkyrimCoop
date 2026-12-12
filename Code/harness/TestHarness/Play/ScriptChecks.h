@@ -37,7 +37,7 @@ namespace TestHarness::Scripts
            (aClass == "PlayerVampireQuestScript" && aFunction == "VampireCure");
 }
 
-enum class Setup
+enum class Setup : uint8_t
 {
     ReadOnly,
     PlayerRace,

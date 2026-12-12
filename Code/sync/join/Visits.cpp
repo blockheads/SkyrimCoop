@@ -240,9 +240,8 @@ void Visits::Transfer(uint64_t aNow)
 
 void Visits::Stage(SharedImage aImage)
 {
-    if (!aImage)
+    if (!aImage || !capture)
         return Abort(SaveResult::Failed, EntryPhase::Failed);
-    m_library.Keep(aImage);
     const auto completed = std::move(capture->guests);
     capture.reset();
     saving = SaveResult::Saved;
@@ -256,6 +255,7 @@ void Visits::Stage(SharedImage aImage)
             Reject(player, EntryPhase::Failed);
         }
     }
+    m_library.Keep(std::move(aImage));
 }
 
 std::optional<SharedImage> Visits::Distribution() const

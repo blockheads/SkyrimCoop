@@ -10,7 +10,7 @@ using namespace std::string_view_literals;
 
 TEST_CASE("A host uses only an ordinary engine save stem or the full name reported at load", "[join][save]")
 {
-    for (std::string_view stem :
+    for (const std::string_view stem :
          {"Quicksave0_92E593CB_1_746573746572_Tamriel_000008_20261031204500_1_1",
           "autosave3_92e593cb_1_746573746572_Tamriel_000008_20261031204500_1_1",
           "Save4_ABC467A6_0_7363726F6D626F6E697573_RiftenWorld_000123_20261108211500_1_1",
@@ -25,7 +25,7 @@ TEST_CASE("A host uses only an ordinary engine save stem or the full name report
         CHECK(OrdinaryStem(stem, true).empty());
     }
 
-    for (std::string_view stem :
+    for (const std::string_view stem :
          {"", "SkyrimCoopJoin", "skYRImCoop1234567890abcdef", "SKYRIMCOOPWipe", "CON", "com1", "nul", "LPT9", " C",
           "x ", "save.ess", "slot.bak", "a/b", "..\\old", "c:save", "x:part", "SKYRIM~1", "?", "*"})
     {

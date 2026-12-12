@@ -686,7 +686,7 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
     {
         const auto first = sample.parts.front();
         sample.parts.resize(255, first);
-        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto request = cross(MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), RequestMessageFactory{});
         const auto notice = cross(MessageFrom<NotifyBodySample>(request), NotifyMessageFactory{});
         for (const BodySample* copy : {static_cast<const BodySample*>(&request), static_cast<const BodySample*>(&notice)})
         {
@@ -713,7 +713,7 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
     {
         sample.parts.push_back({});
         sample.parts.front().rotation = {0, 0, 1, 0};
-        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto request = cross(MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), RequestMessageFactory{});
         const auto notice = cross(MessageFrom<NotifyBodySample>(request), NotifyMessageFactory{});
         REQUIRE(notice.parts.size() == 2);
         CHECK(notice.parts.front().rotation == sample.parts.front().rotation);
@@ -724,7 +724,7 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
     {
         sample.parts = {{{-262144.f, 262143.96875f, 0}}, {{0, 262144.f, 0}}, {{-262144.03125f, 0, 0}}};
         sample.parts.front().linear.x = 9000.f;
-        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto request = cross(MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), RequestMessageFactory{});
         CHECK(request.PositionEscapes() == 2);
         CHECK(request.parts == sample.parts);
     }
@@ -735,7 +735,7 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
         part.position = {-300000.5f, 262144.f, 9000000.f};
         part.linear = {8192.f, -12456.f, 0};
         part.angular = {-78.f, 64.f, 0};
-        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto request = cross(MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), RequestMessageFactory{});
         const auto notice = cross(MessageFrom<NotifyBodySample>(request), NotifyMessageFactory{});
         REQUIRE(notice.parts.size() == 1);
         CHECK(notice.parts.front().position == part.position);
@@ -744,7 +744,7 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
         part.position = {std::numeric_limits<float>::quiet_NaN(), 0, 0};
         part.linear = {0, std::numeric_limits<float>::infinity(), 0};
         part.rotation = {0, 0, 0, 0};
-        const auto invalid = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto invalid = cross(MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), RequestMessageFactory{});
         REQUIRE(invalid.parts.size() == 1);
         CHECK(std::isnan(invalid.parts.front().position.x));
         CHECK(std::isinf(invalid.parts.front().linear.y));
@@ -788,9 +788,9 @@ TEST_CASE("A drag carries the whole ordered ragdoll and exact writer clock throu
         CHECK(static_cast<const Payload&>(*result) == static_cast<const Payload&>(aMessage));
     };
     check(MessageFrom<RequestBodyEdit>({Coop::BodyChange::Drag, dragger, sample}), RequestMessageFactory{});
-    check(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+    check(MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), RequestMessageFactory{});
     check(MessageFrom<NotifyBodyTrack>({sample, Coop::PlayerId{2}, false, dragger}), NotifyMessageFactory{});
-    check(MessageFrom<NotifyBodySample>(sample), NotifyMessageFactory{});
+    check(MessageFrom<NotifyBodySample>(Coop::BodyPoint{sample}), NotifyMessageFactory{});
     check(MessageFrom<NotifyBodySetting>({Coop::SubjectId{501}, 4, true}), NotifyMessageFactory{});
 }
 

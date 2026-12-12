@@ -120,7 +120,7 @@ std::optional<uint32_t> LoadField(const ScriptField& aSaved, const ScriptField& 
     return std::bit_cast<uint32_t>(local);
 }
 
-bool StoreQuest(QuestStates& aStates, uint32_t aId, PersonalQuest aQuest)
+bool StoreQuest(QuestStates& aStates, uint32_t aId, PersonalQuest&& aQuest)
 {
     if (aStates.size() >= kMaxPersonalQuests)
         return false;

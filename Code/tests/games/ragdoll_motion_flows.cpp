@@ -170,7 +170,7 @@ TEST_CASE_METHOD(BodyGames, "A quiet guest ragdoll cannot age the playback clock
         ++stale.tick;
         stale.parts.front().position.x += 999;
         Session sender(world, ben, ana);
-        sender.SendPose(MessageFrom<RequestBodySample>(stale));
+        sender.SendPose(MessageFrom<RequestBodySample>(Coop::BodyPoint{stale}));
         for (auto& packet : sender.Outgoing())
             host.Bind(ben).Receive(std::move(packet.bytes));
         // Receive the guest's sample one frame later, then drain the local
@@ -316,7 +316,7 @@ TEST_CASE_METHOD(BodyGames, "A host killed again falls on the new life after the
     const auto fresh = die(next, 716);
     stale.tick = now;
     Session sender(world, ben, ana);
-    sender.SendPose(MessageFrom<RequestBodySample>(stale));
+    sender.SendPose(MessageFrom<RequestBodySample>(Coop::BodyPoint{stale}));
     sender.Send(MessageFrom<RequestBodyEdit>({BodyChange::Drag, second, stale}));
     for (auto& packet : sender.Outgoing())
         host.Bind(ben).Receive(std::move(packet.bytes));

@@ -15,7 +15,7 @@ struct FakeBodies final : BodyPort
     // Graph events and physics presentation see the same native actor knock state.
     std::map<SubjectId, uint8_t>* knock{};
     std::map<SubjectId, uint32_t> exteriors;
-    uint32_t Exterior(SubjectId aCell) const override
+    [[nodiscard]] uint32_t Exterior(SubjectId aCell) const override
     {
         const auto it = exteriors.find(aCell);
         return it == exteriors.end() ? 0 : it->second;

@@ -41,9 +41,9 @@ TEST_CASE_METHOD(BodyGames, "Only a real contact source and a matching player's 
     fake.tick += 500;
     fake.parts[0].position.x = 999;
     JoinObserver();
-    SendBodyRequest(host, cy, MessageFrom<RequestBodySample>(fake));
+    SendBodyRequest(host, cy, MessageFrom<RequestBodySample>(Coop::BodyPoint{fake}));
     fake.action = ActionId{};
-    SendBodyRequest(host, ben, MessageFrom<RequestBodySample>(fake));
+    SendBodyRequest(host, ben, MessageFrom<RequestBodySample>(Coop::BodyPoint{fake}));
     Frame(3);
     CHECK(home.Track().latest.parts == accepted.latest.parts);
 }
@@ -167,7 +167,7 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     {
         sample.tick = 150;
         sample.parts.front().position.x = 18;
-        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodySample>(sample), 150));
+        REQUIRE(bodies.OnRequest(ana, MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), 150));
     }
     bodies.Tick(150);
     const auto firstBatch = session.Outgoing();
@@ -186,7 +186,7 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     CHECK(before.at(ben).withheld.samples == 1);
     CHECK(before.at(ben).sent.samples == 2);
     CHECK(before.at(ben).sent.bytes == bytes);
-    CHECK(before.at(ben).sentParts == 2 * 255);
+    CHECK(before.at(ben).sentParts == 2ULL * 255);
     CHECK(before.at(ben).positionEscapes == 0);
     CHECK(before.at(ben).budgeted.bytes == bytes + before.at(ben).withheld.bytes);
     CHECK(before.at(cy).sampled.bytes == before.at(ben).sampled.bytes);
@@ -210,7 +210,7 @@ TEST_CASE("Loose motion charges the encoded packets once per viewer, even across
     CHECK(after.at(ben).sent.samples == 3);
     CHECK(after.at(ben).sent.bytes == bytes);
     CHECK(after.at(ben).sampled.bytes == bytes);
-    CHECK(after.at(ben).sentParts == 3 * 255);
+    CHECK(after.at(ben).sentParts == 3ULL * 255);
     CHECK(after.at(cy).sent.samples == 2);
     CHECK(after.at(cy).withheld.samples == 1);
 
@@ -256,7 +256,7 @@ TEST_CASE("Only the latest guest point competes for another viewer's budget and 
     {
         sample.tick += 50;
         sample.parts.front().position.x = x;
-        REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodySample>(sample), 200));
+        REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodySample>(Coop::BodyPoint{sample}), 200));
     }
     bodies.Tick(200);
     auto packets = session.Outgoing();

@@ -38,13 +38,13 @@ JoinFailure Admission::DescribeRefusal(const Payloads::Answer& aAnswer)
 }
 
 NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom)
-    : NetworkGame(aPorts, std::move(aInstall), [&aRoom](uint16_t aPort) { return aRoom.Account(aPort); })
+    : NetworkGame(std::move(aPorts), std::move(aInstall), [&aRoom](uint16_t aPort) { return aRoom.Account(aPort); })
 {
     m_room = &aRoom;
 }
 
 NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount)
-    : m_ports(aPorts), m_install(std::move(aInstall)), m_account(std::move(aAccount))
+    : m_ports(std::move(aPorts)), m_install(std::move(aInstall)), m_account(std::move(aAccount))
 {
 }
 
