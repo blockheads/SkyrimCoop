@@ -27,10 +27,10 @@ void Game::Live::RunScripts(uint64_t aNow)
             if (id != session.Local())
             {
                 profile.travelling = travel.Enabled() && host->travel.InTransit(id);
-                if (const auto* record = Find(host->visits.records.Read().playing, id); record && record->sheet)
-                    profile.counters = &record->sheet->personal.counters;
+                if (const auto* record = Find(host->visits.records.Read().playing, id))
+                    profile.counters = record->counters;
             }
-            profiles.push_back(profile);
+            profiles.push_back(std::move(profile));
         }
         version = items.RosterVersion();
         const auto previous = scripts.Input()->View()->balances;

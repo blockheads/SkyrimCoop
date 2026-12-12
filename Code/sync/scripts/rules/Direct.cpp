@@ -60,9 +60,10 @@ std::optional<float> DirectTest::Counter(const ScriptView& aView, const ScriptCa
         return {};
     for (const auto& member : aView.party)
     {
-        if (member.player == aView.local || member.body != body || (named && member.player != aCause.line.player))
+        if (!member.counters || member.player == aView.local || member.body != body ||
+            (named && member.player != aCause.line.player))
             continue;
-        if (const auto it = member.counters.find(aForm); it != member.counters.end())
+        if (const auto it = member.counters->find(aForm); it != member.counters->end())
             return it->second;
     }
     return {};

@@ -479,9 +479,22 @@ TEST_CASE_METHOD(SaveGames,
     const auto prior = host.ScriptInput()->View();
     CHECK(DirectTest::Counter(*prior, picker, 0xed06d) == 0.f);
     REQUIRE(DirectTest::Counter(*prior, picker, 0xfe0aa801) == 9.f);
+    const auto counters = [](const ScriptView& view) {
+        const auto member = std::ranges::find(view.party, ben, &ScriptMember::player);
+        REQUIRE(member != view.party.end());
+        return member->counters;
+    };
+    ++sheet.level;
+    guest.ReportCharacter(guestId, second, sheet);
+    Frame(5);
+    const auto updated = host.PlayingCharacter(ben);
+    REQUIRE(updated);
+    CHECK(updated->sheet == sheet);
+    CHECK(counters(*prior) == counters(*host.ScriptInput()->View()));
     sheet.personal.counters[0xfe0aa801] = 14.f;
     guest.ReportCharacter(guestId, second, sheet);
     Frame(5);
+    CHECK(counters(*prior) != counters(*host.ScriptInput()->View()));
     CHECK(DirectTest::Counter(*host.ScriptInput()->View(), picker, 0xfe0aa801) == 14.f);
     CHECK(DirectTest::Counter(*prior, picker, 0xfe0aa801) == 9.f);
     const auto captured = SaveNow();

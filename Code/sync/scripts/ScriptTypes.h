@@ -31,7 +31,7 @@ struct ScriptMember
     uint32_t handle{};
     bool alive{true};
     bool travelling{};
-    std::map<uint32_t, float> counters;
+    std::shared_ptr<const std::map<uint32_t, float>> counters;
     bool operator==(const ScriptMember&) const = default;
 };
 

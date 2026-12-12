@@ -3,12 +3,14 @@
 #include <copy/CopyTypes.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <map>
+#include <memory>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/ScriptPort.h>
 
 namespace Coop
 {
-// Borrowed only during frame publication.
+// Only the bag is borrowed during frame publication.
 struct ScriptProfile
 {
     PlayerId player{};
@@ -16,7 +18,7 @@ struct ScriptProfile
     const Bag& bag;
     bool alive{true};
     bool travelling{};
-    const std::map<uint32_t, float>* counters{};
+    std::shared_ptr<const std::map<uint32_t, float>> counters;
 };
 
 class Scripts

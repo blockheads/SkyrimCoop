@@ -1,5 +1,7 @@
 #include <array>
 #include <catch2/catch.hpp>
+#include <map>
+#include <memory>
 #include <scripts/DirectTypes.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/rules/Invocation.h>
@@ -473,7 +475,8 @@ TEST_CASE("CTDA 74 reads the judged guest's own counters and leaves shared story
 {
     auto view = Party();
     constexpr uint32_t playerIsVampire = 0xed06d, levitating = 0x2015fc8, story = 0x200587a;
-    view.party.back().counters = {{playerIsVampire, 1.f}, {levitating, 0.f}};
+    view.party.back().counters = std::make_shared<const std::map<uint32_t, float>>(
+        std::map<uint32_t, float>{{playerIsVampire, 1.f}, {levitating, 0.f}});
     const ScriptCause line{world, {{}, npc, guest, second}};
     CHECK(DirectTest::Counter(view, line, playerIsVampire) == 1.f);
     CHECK(DirectTest::Counter(view, line, levitating) == 0.f);
