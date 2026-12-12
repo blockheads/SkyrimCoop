@@ -1,0 +1,15 @@
+# Reviewed source links, grouped by feature. Run python3 scripts/rewrite_coverage.py --cases skipped to find legacy names.
+# Five tab-separated fields: kind, rule ID without req:, exact old title, exact active title, assertion or reason.
+# replaced = same acceptance under a new title. changed = explain the changed expectation (same title allowed).
+# retired and engine-only need a reason or native evidence reference, "-" for active title and optionally "-" for rule.
+# inherited uses feature path#bold bullet heading as old title and a general or party rule tagged by the active case.
+# One decision per source. A tag or a matching name alone never establishes equivalent assertions or a pass.
+
+# features/items
+replaced	features/items:R2	Two guests reach for one item: the first gets it, the other nothing	Two guests reach for one heirloom. The winner keeps its owner, name, temper and enchantment	Both arrival orders leave exactly one heirloom with the first guest and none on the ground on all three games. The world item is seeded, so this covers pickup only.
+
+# features/mounts
+replaced	features/mounts:R3	Two guests get on the host's horse at once: the first keeps it, the other's player gets off	Two guests start on a free horse and only the first arrival keeps driving	All three games keep the first writer and remove the losing rider. A second ride leaves the winner steering.
+replaced	features/mounts:R3	Driver and passenger get off at once: the horse is the host's, nobody on it	A driver and passenger dismount together and either can ride again	Both delivery orders leave every slot and link empty and restore the host writer before remounting.
+inherited	general/own-game-first:R4	features/mounts#One player drives a horse at a time	Two guests start on a free horse and only the first arrival keeps driving	The loser loses steering once and can immediately ride another horse.
+inherited	general/arriving-later:R2	features/mounts#A joiner finds riders already seated	A guest joining while a passenger rides along sees both on the horse	Arrival restores both riders with no start or quick mount and no replayed events.
