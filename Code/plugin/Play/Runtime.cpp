@@ -41,6 +41,7 @@
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Magic/ScriptCast.h>
 #include <adapters/Magic/Spells.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Pairs/Pairs.h>
@@ -184,7 +185,10 @@ void ConnectScripts()
         .equal = [](auto... args) { return s_scripts.Equal(args...); },
         .queue = [](auto... args) { return s_scripts.Queue(args...); },
         .move = [](auto... args) { return s_scripts.Move(args...); },
-        .cast = [](auto... args) { return s_scripts.CastSpell(args...); },
+        .cast = [](auto* job, auto* result, auto* real) {
+            const Native::ScriptCast scope(CanAct() ? job : nullptr);
+            return s_scripts.CastSpell(job, result, real);
+        },
         .add = [](auto... args) { return s_scripts.Add(args...); },
         .remove = [](auto... args) { return s_scripts.Remove(args...); },
         .condition =
