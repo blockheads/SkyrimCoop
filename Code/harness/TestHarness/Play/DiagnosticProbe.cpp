@@ -1,4 +1,5 @@
 #include <Actor.h>
+#include <BSCore/LockOrder.h>
 #include <CrashHandler.h>
 #include <Misc/GameVM.h>
 #include <Opcodes.h>
@@ -343,6 +344,35 @@ DiagnosticFrame::~DiagnosticFrame()
         s_pump.Add(static_cast<uint64_t>(elapsed.count()));
     }
     --s_updates.active;
+}
+
+Json LockOrderStatus()
+{
+    // The serial status path serves both the socket and the 250 ms heartbeat.
+    static Json s_reports = Json::array();
+    static Json s_overlaps = Json::array();
+    static Clock::time_point s_nextOverlapRead{};
+    auto stats = LockOrder::GetStats();
+    if (stats.Reports)
+    {
+        const auto previous = s_reports.size();
+        // A worker reserves the count before logging and publishing. Retry until the text actually arrives.
+        if (previous < std::min(stats.Reports, LockOrder::kMaxReports))
+        {
+            s_reports = LockOrder::GetReports();
+            stats = LockOrder::GetStats();
+        }
+        const auto now = Clock::now();
+        if (previous != s_reports.size() || now >= s_nextOverlapRead)
+        {
+            s_overlaps = LockOrder::GetOverlaps();
+            s_nextOverlapRead = now + std::chrono::milliseconds(250);
+        }
+    }
+    return {{"enabled", stats.Enabled}, {"disabled_by_request", stats.DisabledByRequest}, {"edges", stats.Edges},
+            {"reports", s_reports}, {"overlaps", s_overlaps}, {"report_count", stats.Reports},
+            {"too_deep", stats.TooDeep}, {"table_full", stats.TableFull}, {"table_resets", stats.TableResets},
+            {"stretches_overlapped", stats.StretchesOverlapped}, {"unmeasured_hooks", stats.Unmeasured}};
 }
 
 std::optional<Json> DiagnosticProbe(std::string_view aCommand, const Json& aRequest)

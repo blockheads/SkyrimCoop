@@ -33,5 +33,6 @@ class DiagnosticFrame
     std::chrono::steady_clock::time_point m_start;
 };
 
+[[nodiscard]] nlohmann::json LockOrderStatus();
 [[nodiscard]] std::optional<nlohmann::json> DiagnosticProbe(std::string_view aCommand, const nlohmann::json& aRequest);
 } // namespace TestHarness

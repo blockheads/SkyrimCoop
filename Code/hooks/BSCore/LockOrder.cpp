@@ -185,6 +185,7 @@ std::atomic<uint64_t> s_reportedPatterns[1024];
 std::atomic<uint32_t> s_reportCount{0};
 
 bool s_enabled = false;
+bool s_disabledByRequest = false;
 uintptr_t s_engineBase = 0;
 uintptr_t s_engineEnd = 0;
 uintptr_t s_ourBase = 0;
@@ -367,7 +368,7 @@ template <class Message> void Report(uint64_t aPattern, Message aDescribe, const
         return;
     const ScopedSet cScope(t_reporting, true);
     const uint32_t cIndex = s_reportCount.fetch_add(1, std::memory_order_relaxed);
-    if (cIndex < 64)
+    if (cIndex < LockOrder::kMaxReports)
     {
         auto message = aDescribe();
         void* frames[32];
@@ -667,7 +668,8 @@ void ModuleRange(HMODULE aModule, uintptr_t& aBase, uintptr_t& aEnd)
 Hooks::Initializer s_lockOrderHooks([] {
     const HookGate cGate(__FILE__);
     char value[8]{};
-    if (GetEnvironmentVariableA("SKYRIMCOOP_LOCKORDER", value, sizeof(value)) > 0 && value[0] == '0')
+    s_disabledByRequest = GetEnvironmentVariableA("SKYRIMCOOP_LOCKORDER", value, sizeof(value)) > 0 && value[0] == '0';
+    if (s_disabledByRequest)
         return;
 
     if (const auto cHandoff = Hooks::TakeHandoff(cEdgesHandoffKey))
@@ -722,8 +724,12 @@ void AcquiredWithoutWaiting(const void* apLock, const void* apCaller) noexcept
 
 Stats GetStats() noexcept
 {
-    return {s_enabled, s_edgeCount.load(), s_reportCount.load(), s_tooDeep.load(), s_tableFull.load(), s_tableResets.load(),
-            s_stretchOverlap.Seen.load(), s_unmeasured.load()};
+    // Initialization queues the detours. Check their actual trampoline slots once after commit.
+    static const bool s_installed = s_enabled && LockForRead::Installed() && LockForWrite::Installed() &&
+                                    UnlockForRead::Installed() && UnlockForWrite::Installed() &&
+                                    ListDestroyed::Installed() && HookDiagnostics::Get().CaptureStack;
+    return {s_installed, s_edgeCount.load(), s_reportCount.load(), s_tooDeep.load(), s_tableFull.load(), s_tableResets.load(),
+            s_stretchOverlap.Seen.load(), s_unmeasured.load(), s_disabledByRequest};
 }
 
 void IgnoreFrames(const void* apFunction) noexcept
