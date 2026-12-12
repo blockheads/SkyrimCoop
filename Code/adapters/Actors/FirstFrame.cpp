@@ -1,3 +1,6 @@
+#include <AI/AIProcess.h>
+#include <Forms/TESPackage.h>
+#include <Functions/Actor.h>
 #include <NetImmerse/NiNode.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
@@ -51,6 +54,17 @@ void ActorCopies::Entry::Release()
         {
             actor->iActionValue = 0;
             actor->fTimerOnAction = 0;
+        }
+        if (kind == CopyKind::Placed && actor->currentProcess)
+        {
+            // 37474 checks for a new package. Withdraw the registration first.
+            const auto* running = actor->currentProcess->currentPackage.package;
+            if (running && running == body.idle->load() && running->packType == TESPackage::kDoNothing &&
+                (running->packFlags & 4))
+            {
+                ENGINE_FUNCTION(endPackage, 37474);
+                endPackage(actor, true);
+            }
         }
     }
 }

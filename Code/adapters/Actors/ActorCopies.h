@@ -16,6 +16,7 @@
 
 struct Actor;
 struct TESNPC;
+struct TESPackage;
 struct TESObjectCELL;
 struct TESObjectREFR;
 
@@ -136,6 +137,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool Owns(const Actor* apActor) const;
     // Host horses keep their original registration. They never enter the copy population or deletion queue.
     void TrackHorses(std::span<const ActorSource> aHorses, const std::map<SubjectId, RegisteredActor>& aActors);
+    void KeepIdlePackage(Actor& aActor) const;
     [[nodiscard]] bool Following(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
@@ -161,6 +163,8 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool player{};
         // A per-registration signal. A late worker only wakes its original body.
         std::shared_ptr<std::atomic<bool>> changed = std::make_shared<std::atomic<bool>>();
+        // Identity only. Only a matching live running slot can be ended.
+        std::shared_ptr<std::atomic<const TESPackage*>> idle = std::make_shared<std::atomic<const TESPackage*>>();
         [[nodiscard]] bool Matches(const Actor* apActor) const;
     };
     struct Spawn
@@ -279,5 +283,4 @@ class ActorCopies final : public CopyPort, public MovementPort
     uint64_t m_generation{};
 };
 void Upkeep(Actor& aActor, bool aClipDeath);
-void KeepIdlePackage(Actor& aActor);
 } // namespace Coop::Native

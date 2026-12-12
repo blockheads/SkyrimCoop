@@ -440,12 +440,12 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
             spdlog::warn("Could not retire actor {:08X}", key.form);
         return;
     }
-    if (entry->kind == CopyKind::Placed)
-        entry->Release();
-    const auto ref = entry->Resolve();
-    m_entries.erase(key.body.actor);
+    auto retired = m_entries.extract(key.body.actor);
     RefreshOverlaps();
     Publish();
+    if (retired.mapped().kind == CopyKind::Placed)
+        retired.mapped().Release();
+    const auto ref = retired.mapped().Resolve();
     if (auto* actor = ref.Get())
         UpdateModel(*actor);
 }
@@ -488,6 +488,8 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
     if (replaced)
         DetachJobs();
     ReleaseGuest(replaced);
+    // Release can synchronously ask for the next package (37474 -> 39213).
+    DetachJobs();
     for (auto& [id, entry] : m_entries)
     {
         if (!replaced)

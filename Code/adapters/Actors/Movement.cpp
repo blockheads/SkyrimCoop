@@ -318,9 +318,11 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
 
 // A low-process actor with no package may get only the package check. Install
 // the inert package as 37402 does. An unfilled procedure type is an invalid index.
-void KeepIdlePackage(Actor& aActor)
+void ActorCopies::KeepIdlePackage(Actor& aActor) const
 {
-    if (!aActor.currentProcess)
+    const auto jobs = m_jobs.Read();
+    const auto* body = jobs ? jobs->Find(&aActor) : nullptr;
+    if (!body || !aActor.currentProcess)
         return;
     const auto* running = aActor.currentProcess->currentPackage.package;
     if (running && running->packType == TESPackage::kDoNothing)
@@ -333,6 +335,8 @@ void KeepIdlePackage(Actor& aActor)
         package->packFlags |= deleteWhenDone;
         fillProcedure(package, nullptr);
         aActor.PutOwnerPackage(package);
+        if (aActor.currentProcess && aActor.currentProcess->currentPackage.package == package)
+            body->idle->store(package);
     }
 }
 
