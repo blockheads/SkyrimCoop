@@ -66,6 +66,7 @@ ENGINE_SIGNATURE(37247, BGSScene*(Actor*)); // Actor::GetCurrentScene
 ENGINE_SIGNATURE(37258, uint8_t*(Actor*)); // Actor::GetCharacterController
 ENGINE_SIGNATURE(37266, bool(Actor*)); // Actro::IsTalking
 ENGINE_SIGNATURE(37273, void(Actor*)); // Actor::UpdateCombatSearchState
+ENGINE_SIGNATURE(37308, void(Actor*)); // Actor::InitHavok
 ENGINE_SIGNATURE(37313, void(Actor*, const NiPoint3&, float, float, TESObjectCELL*, TESWorldSpace*, bool)); // Actor::WarpTo_37313
 ENGINE_SIGNATURE(37320, void(Actor*)); // Actor::DropHeldItemsOnDeath
 ENGINE_SIGNATURE(37321, void(Actor*, bool)); // Actor::Resurrect

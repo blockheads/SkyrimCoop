@@ -5,10 +5,13 @@
 #include <Forms/SpellItem.h>
 #include <Functions/Actor.h>
 #include <Functions/Core.h>
+#include <Functions/Interface.h>
 #include <Functions/Magic.h>
 #include <Functions/References.h>
 #include <Havok/Ragdoll.h>
+#include <Havok/bhkCharacterController.h>
 #include <Magic/MagicCaster.h>
+#include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -30,6 +33,32 @@ void StandCaster(Actor& aActor)
     const ScopedSet hold(s_reviving, &aActor);
     ENGINE_FUNCTION(resurrect, 37321);
     resurrect(&aActor, false);
+}
+
+void PreparePlayerCaster(PlayerCharacter& aPlayer)
+{
+    // Match 40491 from InitHavok onwards. 37171 reuses an existing controller or makes
+    // one after travel. Death set a flag on the old one that a fresh one starts without.
+    ENGINE_FUNCTION(initHavok, 37308);
+    initHavok(&aPlayer);
+    const auto* middle = aPlayer.currentProcess ? aPlayer.currentProcess->middleProcess : nullptr;
+    auto* camera = PlayerCamera::Get();
+    if (auto* controller = middle ? middle->charController : nullptr)
+    {
+        controller->flags &= ~bhkCharacterController::kKeepVerticalInput;
+        if (camera)
+        {
+            uint32_t filter{};
+            controller->GetCollisionFilterInfo(filter);
+            ENGINE_FUNCTION(refresh, 50830);
+            refresh(camera, filter >> 16);
+        }
+    }
+    else if (camera)
+    {
+        ENGINE_FUNCTION(clear, 50831);
+        clear(camera);
+    }
 }
 
 struct Hand
@@ -107,8 +136,8 @@ bool PlayerDeath::Revive()
     const bool twoHanded = hands[0].item == hands[1].item && BothSlots(hands[0].item);
     if (HasCommands(*player))
     {
-        // 40491 destroys the command list and every active effect before calling 37321.
-        // Keep this caster's process and controller, then run the same graph finish.
+        // 40491 destroys the process containing the command list and active effects.
+        PreparePlayerCaster(*player);
         StandCaster(*player);
         ENGINE_FUNCTION(finish, 20103);
         finish(player);
@@ -121,7 +150,8 @@ bool PlayerDeath::Revive()
     if (!twoHanded)
         RestoreHand(*player, 0, hands[0], false);
     RestoreHand(*player, 1, hands[1], twoHanded);
-    if (auto* camera = PlayerCamera::Get(); camera && camera->state && camera->state->id == TESCameraState::kBleedout)
+    // Spectating can have pushed another view above bleedout. 50824 handles both cases.
+    if (auto* camera = PlayerCamera::Get(); camera && camera->state)
         camera->LeaveBleedout(false);
     SignalProgress();
     return true;
