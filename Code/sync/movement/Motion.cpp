@@ -3,6 +3,7 @@
 #include <Messages/PairMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
+#include <copy/rules/Representation.h>
 #include <core/Lookup.h>
 #include <core/rules/Location.h>
 #include <movement/Motion.h>
@@ -57,7 +58,7 @@ bool Motion::Positioned(const ActorKey& aKey) const
         return false;
     return track->attached || m_ragdolls.contains(aKey.body.actor) || track->state.latest.place.lying ||
            (track->state.writer == m_session.Local() && !track->jump) ||
-           (!track->jump && track->landed == aKey);
+           (!track->jump && SameModel(track->landed, aKey));
 }
 
 void Motion::Change(const MotionEdit& aEdit)
@@ -337,7 +338,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             continue;
         }
         const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
-        if (seen && seen->key.model && track.state.writer != aActors.here && track.landed != seen->key)
+        if (seen && seen->key.model && track.state.writer != aActors.here && !SameModel(track.landed, seen->key))
         {
             // A rebuild starts at the live path, never at a guess made for its old controller.
             track.jump = true;

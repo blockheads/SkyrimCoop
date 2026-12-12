@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <fake/PlaybackGames.h>
 
@@ -393,4 +394,37 @@ TEST_CASE_METHOD(PlaybackGames, "Ending an unavailable graph releases only the w
     CHECK(away.scheduled.expired());
     CHECK(awayActors.visible.at(guard.actor) == awayActors.actors.at(guard.actor).key);
     CHECK(away.restores.empty());
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An already dead placed NPC in the loaded cell has no living movement grant",
+                 "[copies][spawn-loading][req:general/arriving-later:R6]")
+{
+    const ActorLife body{SubjectId{0x10123}, LifeId{1}};
+    auto corpse = Dressed(body);
+    corpse.state.dead = true;
+    corpse.state.sneaking = false;
+    corpse.state.drawn = false;
+    corpse.hands = {};
+    host.Actors().Report(corpse);
+    Frames(10);
+    REQUIRE(awayActors.created.at(body.actor) == CopyKind::Placed);
+    CHECK_FALSE(guest.Movement().Current(body.actor));
+    CHECK(awayActors.actors.at(body.actor).state.dead);
+    CHECK(awayActors.visible.contains(body.actor));
+    CHECK_FALSE(awayActors.visible.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Changing only the graph of a walking copy does not warp its controller",
+                 "[copies][copy-step][req:general/close-enough:R2]")
+{
+    Start();
+    auto& key = awayActors.actors.at(guard.actor).key;
+    const auto old = key;
+    ++key.graph;
+    away.moves.clear();
+    awayActors.changes.push_back({old, key});
+    Frames(4);
+    REQUIRE_FALSE(away.moves.empty());
+    CHECK(std::ranges::find(away.moves, TravelStep::Place) == away.moves.end());
+    CHECK(awayActors.visible.contains(guard.actor));
 }

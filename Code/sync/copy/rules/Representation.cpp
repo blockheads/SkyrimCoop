@@ -70,11 +70,21 @@ bool CanRender(BuildStep aStep)
     return aStep == BuildStep::Ready || aStep == BuildStep::State;
 }
 
+bool SameModel(const std::optional<ActorKey>& aPrevious, ActorKey aCurrent)
+{
+    if (!aPrevious)
+        return false;
+    // A graph can be replaced without rebuilding the controller and model it poses.
+    aCurrent.graph = aPrevious->graph;
+    return *aPrevious == aCurrent;
+}
+
 bool DressedForDisplay(BuildStep aNext, const ActorCondition& aSeen, const ActorCondition& aTarget)
 {
     // Pools settle independently and gaze comes from a different reader.
-    return CanRender(aNext) && aSeen.alpha == aTarget.alpha && aSeen.drawn == aTarget.drawn &&
-           aSeen.sneaking == aTarget.sneaking;
+    if (!CanRender(aNext) || aSeen.alpha != aTarget.alpha || aSeen.dead != aTarget.dead)
+        return false;
+    return aTarget.dead || (aSeen.drawn == aTarget.drawn && aSeen.sneaking == aTarget.sneaking);
 }
 
 bool ReadyToShow(const ActorKey& aKey, bool aPositioned, std::optional<uint64_t> aPoint,

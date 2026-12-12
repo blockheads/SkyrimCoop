@@ -169,7 +169,7 @@ void Copies::Update(GameLoop)
         const bool ready = CanRender(next);
         if (row->binding != binding || row->ready != ready)
         {
-            if (binding && binding->model && binding != row->binding)
+            if (binding && binding->model && !SameModel(row->binding, *binding))
                 m_unseen.insert(result.body.actor);
             row->binding = binding;
             row->ready = ready;
@@ -198,7 +198,7 @@ void Copies::Update(GameLoop)
             // An empty replacement from the native registry confirms loss of its handle.
             if (row->binding != change.replacement)
             {
-                if (change.replacement && change.replacement->model)
+                if (change.replacement && change.replacement->model && !SameModel(row->binding, *change.replacement))
                     m_unseen.insert(key.body.actor);
                 row->binding = change.replacement;
                 row->ready = false;
@@ -257,7 +257,9 @@ void Copies::Reveal(GameLoop, std::span<const GraphTime> aPlayed,
         if (const auto* pose = Find(m_poses, id);
             pose && pose->stream.body == key.body && !row->record.actor.state.dead)
             point = pose->tick;
-        if (!ReadyToShow(key, aPositioned(key), point, aPlayed))
+        // A corpse already present in the loaded save can have no walking stream at all.
+        const bool placedBody = row->record.actor.state.dead && KindOf(row->record) == CopyKind::Placed;
+        if (!ReadyToShow(key, placedBody || aPositioned(key), point, aPlayed))
             return false;
         const auto seen = m_pPort->Observe(m_view.world, id);
         const auto& target = row->record.actor;
