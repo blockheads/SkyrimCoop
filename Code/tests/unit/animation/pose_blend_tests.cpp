@@ -1,7 +1,7 @@
 #include <animation/PoseExchange.h>
 
-#include <catch2/catch.hpp>
 #include <array>
+#include <catch2/catch.hpp>
 
 #include <cmath>
 #include <vector>
@@ -49,11 +49,12 @@ TEST_CASE("A blend over poses of different LODs takes the newer one's extra bone
     CHECK(out[1].translation[0] == Approx(7.f));
 }
 
-TEST_CASE("A copy's pose is shown one and a half of its owner's updates behind playback, between the two around it", "[pose-blend]")
+TEST_CASE("A copy's pose is shown one and a half of its owner's updates behind playback, between the two around it",
+          "[pose-blend]")
 {
     PoseTimeline poses;
     std::span<const PoseBone> out;
-    CHECK(poses.Shown(100).empty()); // nothing to blend yet
+    CHECK(poses.Shown(100).empty());                                 // nothing to blend yet
     for (uint64_t tick = 20; tick <= uint64_t{20} * 200; tick += 20) // its spacing settles on 20 ms
         Add(poses, tick);
     out = poses.Shown(4020);
@@ -67,7 +68,8 @@ TEST_CASE("A copy's pose is shown one and a half of its owner's updates behind p
     CHECK(out[0].translation[0] == Approx(3900.f));
 }
 
-TEST_CASE("A copy whose owner's clock goes back shows its new poses, not the old ones until it catches up", "[pose-blend]")
+TEST_CASE("A copy whose owner's clock goes back shows its new poses, not the old ones until it catches up",
+          "[pose-blend]")
 {
     PoseTimeline poses;
     std::span<const PoseBone> out;
@@ -78,7 +80,8 @@ TEST_CASE("A copy whose owner's clock goes back shows its new poses, not the old
     CHECK(out[0].translation[0] == Approx(716.f).margin(1.0));
 }
 
-TEST_CASE("A copy's shown pose moves on with its frames whether its owner's updates come 0, 1 or 2 a frame", "[pose-blend]")
+TEST_CASE("A copy's shown pose moves on with its frames whether its owner's updates come 0, 1 or 2 a frame",
+          "[pose-blend]")
 {
     // Skyrim: owners step once a frame; a copy's graph ran 0 or 2 of their updates in 5-23 % of its frames.
     PoseTimeline poses;

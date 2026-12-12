@@ -136,6 +136,8 @@ bool FakePlayback::SendEvent(const ActorKey& aActor, uint16_t aEvent, const Grap
         return false;
     operations.push_back(GraphOperation::Event);
     events.emplace_back(aEvent, aVariables);
+    if (onInput)
+        onInput(aActor.body, {GraphOperation::Event, 0, 0, aEvent, aVariables});
     if (const auto link = copies.linked.find(aActor.body.actor); link != copies.linked.end())
         copies.delivered[link->second.form].push_back(aEvent);
     graphs.at(aActor.body.actor).variables = aVariables;
@@ -153,6 +155,9 @@ bool FakePlayback::StepGraph(const ActorKey& aActor, const GraphInput& aStep)
     auto& graph = graphs.at(aActor.body.actor);
     graph.variables = aStep.variables;
     ++graph.next.update;
+    graph.tick = aStep.tick;
+    if (onInput)
+        onInput(aActor.body, aStep);
     return true;
 }
 
@@ -161,6 +166,8 @@ bool FakePlayback::Generate(const ActorKey& aActor, uint64_t aTick)
     if (!Live(aActor))
         return false;
     operations.push_back(GraphOperation::Generate);
+    if (onInput)
+        onInput(aActor.body, {GraphOperation::Generate, aTick});
     auto& skeleton = skeletons[aActor.body.actor];
     skeleton.bone.translation[0] = skeleton.elapsed;
     skeleton.poses.Add(aTick, std::as_bytes(std::span(&skeleton.bone, 1)));

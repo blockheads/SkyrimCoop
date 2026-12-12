@@ -72,6 +72,8 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     };
     std::map<SubjectId, Skeleton> skeletons;
     std::vector<NodePick> picks;
+    // Optional behaviour-file model. Observe inputs at the engine boundary after delta expansion.
+    std::function<void(ActorLife, const GraphInput&)> onInput;
     std::function<void()> beforeWrite;
     std::function<void()> onQueue;
     std::function<void()> onDrain;
