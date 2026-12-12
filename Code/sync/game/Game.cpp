@@ -36,7 +36,7 @@ bool Game::Live::Settled() const
            (!host || (host->pairs.Settled() && host->holders.Settled() && host->objects.Settled()));
 }
 
-void Game::Live::EndActivities(bool aReplaced)
+void Game::Live::EndActivities(bool aReplaced, bool aDisconnecting)
 {
     session.SetPlaying(false);
     travel.Shutdown(loop, aReplaced);
@@ -45,8 +45,8 @@ void Game::Live::EndActivities(bool aReplaced)
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
     mounts.Shutdown(loop, aReplaced);
-    // Stop riders before dispelling the guests' summoned mounts.
-    if (!aReplaced)
+    // Stop riders first. A guest can adopt the next session before Skyrim replaces the old world.
+    if (aDisconnecting && !aReplaced)
         deaths.Leave(loop, copies.View(loop));
     deaths.Shutdown(loop, aReplaced);
     magic.Shutdown(loop, aReplaced);
@@ -293,7 +293,7 @@ void Game::Notice(const NotifyMessage& aNotice)
 
 bool Game::ReleaseWorld()
 {
-    m_live->EndActivities(m_cleanup != CopyCleanup::Leave);
+    m_live->EndActivities(m_cleanup != CopyCleanup::Leave, true);
     return ClearCopies();
 }
 
