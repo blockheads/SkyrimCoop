@@ -267,7 +267,6 @@
     X(NotifyTrapBlow) \
     X(NotifyShop) \
     X(NotifyBarter) \
-    X(NotifyStoryReward) \
     X(NotifyScriptMenu) \
     X(NotifyHandCast) \
     X(NotifySpellFlight) \
@@ -278,7 +277,8 @@
     X(NotifyBountyLine) \
     X(NotifyLockCaught) \
     X(NotifyServedTime) \
-    X(NotifyFollower)
+    X(NotifyFollower) \
+    X(NotifyStoryReward)
 
 #define COOP_OPCODE(aName) k##aName,
 
