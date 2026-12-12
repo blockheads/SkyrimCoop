@@ -1,6 +1,6 @@
 #include <Wire/Archive.h>
 #include <catch2/catch.hpp>
-#include <chrono>
+#include <fake/CharacterDirectory.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -20,28 +20,9 @@ namespace fs = std::filesystem;
 constexpr uint64_t kAccount = 0xfedcba9876543210ULL;
 constexpr CharacterId kId{0x8000000000000001ULL};
 
-struct Folder
+struct Folder : Tests::CharacterDirectory
 {
-    const fs::path root =
-        fs::temp_directory_path() /
-        ("coop-records-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-    const fs::path directory = root / "characters";
     const fs::path record = directory / "fedcba9876543210-8000000000000001.rec";
-    const LocalCharacters files{directory};
-
-    Folder()
-    {
-        REQUIRE(fs::create_directory(root));
-    }
-    ~Folder()
-    {
-        std::error_code error;
-        fs::remove_all(root, error);
-    }
-    Folder(const Folder&) = delete;
-    Folder& operator=(const Folder&) = delete;
-    Folder(Folder&&) = delete;
-    Folder& operator=(Folder&&) = delete;
 };
 
 Character Guest()

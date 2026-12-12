@@ -1,7 +1,9 @@
 #include <Messages/CharacterSheetMessages.h>
 #include <algorithm>
+#include <fake/CharacterDirectory.h>
 #include <fake/SaveGames.h>
 #include <join/PartyArchive.h>
+#include <join/rules/Progress.h>
 #include <utility>
 
 using namespace Coop;
@@ -416,4 +418,33 @@ TEST_CASE_METHOD(PlaybackGames, "Motion keeps the ordinary record while a pendin
     homeBag.reader = false;
     Frame();
     CHECK(host.SavingRecords() == before);
+}
+
+TEST_CASE_METHOD(SaveGames, "A newly installed guest can reopen the first portable snapshot and replace it after play",
+                 "[records][join][portable][req:features/session:R2]")
+{
+    brought.account = 202;
+    brought.sheet = PlayerSheet("Ben");
+    Arrive();
+    auto admitted = host.PlayingCharacter(ben);
+    REQUIRE(admitted);
+    REQUIRE(admitted->sheet);
+
+    const CharacterDirectory disk;
+    const auto save = [&](const Character& current, ProgressFile state) {
+        const auto work = DecideProgress(*admitted, *admitted->sheet, current, false, state);
+        REQUIRE(work);
+        REQUIRE(work->store);
+        REQUIRE(disk.files.Store(current));
+        const LocalCharacters reopened(disk.directory);
+        CHECK(reopened.Load(current.account) == std::vector<Character>{current});
+    };
+
+    save(*admitted, ProgressFile::New);
+    REQUIRE(host.Grant({token, 2}));
+    Frame(3);
+    const auto changed = host.PlayingCharacter(ben);
+    REQUIRE(changed);
+    REQUIRE(changed->bag != admitted->bag);
+    save(*changed, ProgressFile::Saved);
 }

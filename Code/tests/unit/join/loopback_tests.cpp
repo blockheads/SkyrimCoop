@@ -52,17 +52,17 @@ TEST_CASE("A tunnel preserves source ports, datagram boundaries and every byte t
     REQUIRE(second.Open());
     REQUIRE(receiver.Open());
     REQUIRE(first.Port() != second.Port());
-    const std::vector<uint8_t> small{0};
+    const std::vector<uint8_t> oneByte{0};
     std::vector<uint8_t> full(ENET_PROTOCOL_MAXIMUM_MTU, 0xff);
     full.front() = 1;
     full.back() = 2;
-    CHECK_FALSE(first.SendTo(0, small.data(), small.size()));
+    CHECK_FALSE(first.SendTo(0, oneByte.data(), oneByte.size()));
     CHECK_FALSE(first.SendTo(receiver.Port(), nullptr, 1));
-    CHECK_FALSE(first.SendTo(receiver.Port(), small.data(), 0));
+    CHECK_FALSE(first.SendTo(receiver.Port(), oneByte.data(), 0));
     const std::vector<uint8_t> oversized(full.size() + 1);
     CHECK_FALSE(first.SendTo(receiver.Port(), oversized.data(), oversized.size()));
 
-    REQUIRE(first.SendTo(receiver.Port(), small.data(), small.size()));
+    REQUIRE(first.SendTo(receiver.Port(), oneByte.data(), oneByte.size()));
     REQUIRE(second.SendTo(receiver.Port(), full.data(), full.size()));
     bool gotSmall = false, gotFull = false;
     PollUntil([&] {
@@ -71,7 +71,7 @@ TEST_CASE("A tunnel preserves source ports, datagram boundaries and every byte t
             if (packet.From == first.Port())
             {
                 REQUIRE_FALSE(gotSmall);
-                REQUIRE(packet.Data == small);
+                REQUIRE(packet.Data == oneByte);
                 gotSmall = true;
             }
             else
