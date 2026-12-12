@@ -39,7 +39,7 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
 {
     if (aObject.kind == ObjectKind::Cell)
         return aFields & (ObjectOwner | CellAccess);
-    uint32_t allowed = ObjectFlags | ObjectOwner | ObjectScale | ObjectMove | ObjectPhysics | ObjectGraph;
+    uint32_t allowed = ObjectFlags | ObjectOwner | ObjectScale | ObjectMove | ObjectGraph;
     if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Passage)
         allowed |= ObjectLocked;
     if (aObject.kind == ObjectKind::Door || aObject.kind == ObjectKind::Chest || aObject.kind == ObjectKind::Activator)
@@ -52,8 +52,6 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
         allowed &= ~ObjectOwner;
     if (!aObject.state.pose.cell)
         allowed &= ~ObjectMove;
-    if (!aObject.state.motion.type)
-        allowed &= ~ObjectPhysics;
     return allowed & aFields;
 }
 
@@ -76,8 +74,6 @@ uint32_t Different(const PhysicalState& aHere, const PhysicalState& aWanted)
         changed |= ObjectScale;
     if (aHere.owner != aWanted.owner)
         changed |= ObjectOwner;
-    if (aHere.motion != aWanted.motion)
-        changed |= ObjectPhysics;
     if (aHere.access != aWanted.access)
         changed |= CellAccess;
     return changed;
@@ -108,8 +104,6 @@ void MergeObject(ObjectReport& aSaved, const ObjectReport& aChange)
         out.scale = in.scale;
     if (fields & ObjectOwner)
         out.owner = in.owner;
-    if (fields & ObjectPhysics)
-        out.motion = in.motion;
     if (fields & CellAccess)
         out.access = in.access;
     if (fields & ObjectGraph)
@@ -121,18 +115,16 @@ bool ValidReport(const ObjectReport& aReport)
     const auto fields = aReport.fields;
     const auto& state = aReport.state;
     const auto finite = [](float f) { return std::isfinite(f); };
-    if (!ValidObject(aReport.id) || aReport.base >= 0xff000000 || (fields & ~0xfffu))
+    if (!ValidObject(aReport.id) || aReport.base >= 0xff000000 || (fields & ~(CellAccess * 2u - 1u)))
         return false;
     if ((fields & ObjectMove) && (!state.pose.cell || !std::ranges::all_of(state.pose.position, finite) ||
-                                   !std::ranges::all_of(state.pose.rotation, finite)))
+                                  !std::ranges::all_of(state.pose.rotation, finite)))
         return false;
     if ((fields & ObjectCreate) && (aReport.id.birth == ActionId{} || !aReport.base || !(fields & ObjectMove)))
         return false;
     if ((fields & ObjectHealth) && (!finite(state.health) || state.health < 0))
         return false;
     if ((fields & ObjectScale) && (state.scale < 1 || state.scale > 1000))
-        return false;
-    if ((fields & ObjectPhysics) && (!state.motion.type || state.motion.type > 7))
         return false;
     if ((fields & ObjectOwner) && state.owner >= 0xff000000)
         return false;
@@ -148,7 +140,7 @@ ObjectPlan PlanObject(const ObjectFacts& aHere, const ObjectReport& aWanted, uin
         return result;
     const auto changed = Different(aHere.state, aWanted.state);
     auto& apply = result.apply;
-    apply.fields = aFields & (changed | ObjectGraph | ObjectPhysics);
+    apply.fields = aFields & (changed | ObjectGraph);
     if (aSnap && (aFields & ObjectOpen))
         apply.fields |= ObjectOpen;
     apply.snap = aSnap;
@@ -160,8 +152,8 @@ ObjectPlan PlanObject(const ObjectFacts& aHere, const ObjectReport& aWanted, uin
     // An unloaded lid still needs the flag. Pose it again when its new model arrives.
     if (!aHere.model || aWanted.state.flags.disabled)
     {
-        result.wait = apply.fields & (ObjectHealth | ObjectOpen | ObjectGraph | ObjectPhysics);
-        apply.fields &= ~(ObjectHealth | ObjectGraph | ObjectPhysics);
+        result.wait = apply.fields & (ObjectHealth | ObjectOpen | ObjectGraph);
+        apply.fields &= ~(ObjectHealth | ObjectGraph);
         if (!(changed & ObjectOpen))
             apply.fields &= ~ObjectOpen;
     }

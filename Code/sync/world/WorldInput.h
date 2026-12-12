@@ -22,7 +22,6 @@ class WorldInput
     void Damage(uint32_t aForm, float aHealth);
     void Changed(uint32_t aForm, uint32_t aFields);
     void Created(ObjectAddress aObject);
-    void Motion(uint32_t aForm, ObjectMotion aMotion);
     void Animate(uint32_t aForm, std::string aEvent);
     void Touch(const TrapTouch& aTouch);
     void Blow(const TrapBlow& aHit);

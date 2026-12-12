@@ -1,7 +1,6 @@
 #include <Events/EventDispatcher.h>
 #include <Forms/TESBoundObject.h>
 #include <Intercepts/Objects.h>
-#include <Misc/SetMotionTypeFunctor.h>
 #include <NetImmerse/NiControllerSequence.h>
 #include <Play/Inputs.h>
 #include <PlayerCharacter.h>
@@ -9,6 +8,7 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Mounts/Riding.h>
+#include <adapters/Physics/Simulation.h>
 #include <adapters/World/WorldRefs.h>
 #include <animation/ClipHolds.h>
 #include <game/GameInput.h>
@@ -39,9 +39,12 @@ bool Activate(TESObjectREFR* apRef, TESObjectREFR* apSource, uint8_t aFlag, TESB
     const auto original = [&] { return apReal(apRef, apSource, aFlag, apObject, aCount, aDefault); };
     if (WorldRefs::activating || aDefault || apObject || !apSource || apSource != PlayerCharacter::Get())
         return original();
-    const auto input = Input();
+    const auto controls = ActionInput();
+    const auto input = controls ? controls->objects.load() : nullptr;
     if (!input || !WorldRefs::Physical(apRef))
         return original();
+    if (!controls->CanControl())
+        return false;
     const auto before = WorldRefs::Press(*apRef);
     const auto step = input->Press(before);
     if (step == PressStep::Refuse || step == PressStep::Order)
@@ -183,15 +186,6 @@ void Created(uint32_t aHandle)
             input->Created(WorldRefs::Spawned(aHandle));
 }
 
-void Motion(const SetMotionTypeFunctor* apJob)
-{
-    const auto input = Input();
-    if (!input || !input->Hosting() || !apJob)
-        return;
-    const auto change = WorldRefs::Motion(*apJob);
-    if (change.form)
-        input->Motion(change.form, change.motion);
-}
 } // namespace
 
 WorldPort& ObjectPort(Native::ActorCopies& aActors)
@@ -205,7 +199,7 @@ void DetachObjects()
     s_clips.Clear();
 }
 
-void ConnectObjects(Native::ActorCopies& aActors)
+void ConnectObjects(Native::ActorCopies& aActors, Native::Simulation& aBodies)
 {
     s_copies = &aActors;
     Hooks::SetObjectCallbacks({
@@ -215,17 +209,30 @@ void ConnectObjects(Native::ActorCopies& aActors)
         .open = &Open,
         .snap = &Snap,
         .animation = &Animation,
-        .held = [](const void* apNode) {
-            return s_clips.Held(apNode, std::chrono::steady_clock::now()) && Input() != nullptr;
-        },
+        .held =
+            [](const void* apNode) {
+                return s_clips.Held(apNode, std::chrono::steady_clock::now()) && Input() != nullptr;
+            },
         .damage = &Damage,
-        .repair = [](TESObjectREFR* apRef) {
-            if (const auto input = Input(); input && WorldRefs::Physical(apRef))
-                input->Changed(apRef->formID, ObjectHealth | ObjectFlags);
-        },
+        .repair =
+            [](TESObjectREFR* apRef) {
+                if (const auto input = Input(); input && WorldRefs::Physical(apRef))
+                    input->Changed(apRef->formID, ObjectHealth | ObjectFlags);
+            },
         .contact = &Contact,
         .hit = &Hit,
     });
-    Hooks::SetReferenceCallbacks({&Changed, &Removed, &Moved, &Created, &Motion});
+    static auto& bodies = aBodies;
+    Hooks::SetReferenceCallbacks({
+        .changed =
+            [](const TESForm* apForm, uint32_t aFlags, bool aRecorded) {
+                if (aRecorded)
+                    bodies.Change(apForm, aFlags);
+                Changed(apForm, aFlags);
+            },
+        .removed = &Removed,
+        .moved = &Moved,
+        .created = &Created,
+    });
 }
 } // namespace Coop::Runtime

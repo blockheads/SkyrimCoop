@@ -53,17 +53,6 @@ struct ObjectPose
     bool operator==(const ObjectPose&) const = default;
 };
 
-struct ObjectMotion
-{
-    uint32_t type{};
-    bool activate{};
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(type, activate);
-    }
-    bool operator==(const ObjectMotion&) const = default;
-};
-
 enum ObjectField : uint32_t
 {
     ObjectFlags = 1,
@@ -74,10 +63,9 @@ enum ObjectField : uint32_t
     ObjectMove = 32,
     ObjectScale = 64,
     ObjectOwner = 128,
-    ObjectPhysics = 256,
-    ObjectGraph = 512,
-    ObjectCreate = 1024,
-    CellAccess = 2048
+    ObjectGraph = 256,
+    ObjectCreate = 512,
+    CellAccess = 1024
 };
 
 struct PhysicalState
@@ -90,7 +78,6 @@ struct PhysicalState
     ObjectPose pose;
     uint16_t scale{100};
     uint32_t owner{};
-    ObjectMotion motion;
     uint16_t access{};
     bool operator==(const PhysicalState&) const = default;
 };
@@ -124,8 +111,6 @@ struct ObjectReport
             a(state.scale);
         if (fields & ObjectOwner)
             a(state.owner);
-        if (fields & ObjectPhysics)
-            a(state.motion);
         if (fields & CellAccess)
             a(state.access);
         if (fields & ObjectGraph)

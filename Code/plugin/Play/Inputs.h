@@ -11,7 +11,8 @@ namespace Native
 {
 class Riding;
 class ActorCopies;
-}
+class Simulation;
+} // namespace Native
 namespace Runtime
 {
 // Pin exactly one installed world for a native action. Loading and retirement events
@@ -20,7 +21,7 @@ namespace Runtime
 void ConnectMounts(Native::Riding& aRiding);
 void ConnectTravel();
 void ConnectItems();
-void ConnectObjects(Native::ActorCopies& aActors);
+void ConnectObjects(Native::ActorCopies& aActors, Native::Simulation& aBodies);
 void DetachObjects();
 [[nodiscard]] WorldPort& ObjectPort(Native::ActorCopies& aActors);
 void ConnectTime();

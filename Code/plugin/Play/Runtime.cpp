@@ -258,7 +258,7 @@ void ConnectHooks()
     ConnectTime();
     ConnectTravel();
     ConnectItems();
-    ConnectObjects(s_actors);
+    ConnectObjects(s_actors, s_physics);
     ConnectPairs();
     ConnectCombat();
     ConnectDialogue();

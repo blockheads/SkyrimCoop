@@ -6,7 +6,6 @@
 #include <Forms/TESObjectCELL.h>
 #include <Functions/Forms.h>
 #include <Functions/References.h>
-#include <Misc/SetMotionTypeFunctor.h>
 #include <SaveLoad.h>
 #include <TES.h>
 #include <adapters/Inventory/PlacedItems.h>
@@ -42,13 +41,19 @@ ObjectKind Kind(const TESObjectREFR& aRef)
 {
     switch (aRef.baseForm->formType)
     {
-    case FormType::Door: return Destination(aRef) ? ObjectKind::Passage : ObjectKind::Door;
-    case FormType::Container: return ObjectKind::Chest;
-    case FormType::Activator: return ObjectKind::Activator;
-    case FormType::Furniture: return aRef.IsActivatorFurniture() ? ObjectKind::Lever : ObjectKind::Other;
+    case FormType::Door:
+        return Destination(aRef) ? ObjectKind::Passage : ObjectKind::Door;
+    case FormType::Container:
+        return ObjectKind::Chest;
+    case FormType::Activator:
+        return ObjectKind::Activator;
+    case FormType::Furniture:
+        return aRef.IsActivatorFurniture() ? ObjectKind::Lever : ObjectKind::Other;
     case FormType::Tree:
-    case FormType::Flora: return ObjectKind::Plant;
-    default: return ObjectKind::Other;
+    case FormType::Flora:
+        return ObjectKind::Plant;
+    default:
+        return ObjectKind::Other;
     }
 }
 } // namespace
@@ -81,15 +86,6 @@ ObjectAddress WorldRefs::Spawned(uint32_t aHandle)
 {
     const HeldObject held({0, aHandle});
     return {Number(held.Get()), aHandle};
-}
-
-ObjectDirty WorldRefs::Motion(const SetMotionTypeFunctor& aJob)
-{
-    const HeldObject held({0, aJob.reference});
-    auto* ref = held.Get();
-    if (!ref || !ref->GetNiNode())
-        return {};
-    return {ref->formID, ObjectPhysics, {aJob.motionType, aJob.allowActivate}};
 }
 
 std::vector<uint32_t> WorldRefs::Attached() const
@@ -183,7 +179,8 @@ std::optional<ObjectFacts> WorldRefs::Inspect(uint32_t aForm) const
         if (const auto* lock = ref->GetLock())
             state.lock = {lock->IsLocked(), lock->lockLevel};
     state.health = Health(*ref);
-    state.pose = {Number(ref->GetParentCellEx()), {ref->position.x, ref->position.y, ref->position.z},
+    state.pose = {Number(ref->GetParentCellEx()),
+                  {ref->position.x, ref->position.y, ref->position.z},
                   {ref->rotation.x, ref->rotation.y, ref->rotation.z}};
     state.scale = ref->scale;
     state.owner = Number(ref->GetOwner());

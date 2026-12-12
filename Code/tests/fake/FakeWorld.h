@@ -104,11 +104,6 @@ struct FakeWorld final : WorldPort
             poses[aObject.form] = aReport.graph;
             ++posesApplied;
         }
-        if (aEdit.fields & ObjectPhysics)
-        {
-            REQUIRE(here.model);
-            state.motion = from.motion;
-        }
         if (aEdit.fields & CellAccess)
             state.access = from.access;
     }

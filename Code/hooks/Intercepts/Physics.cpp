@@ -17,18 +17,6 @@ namespace
 {
 PhysicsCallbacks s_callbacks{};
 
-template <uint32_t Id> struct Change : Detour<Id>
-{
-    static constexpr bool kRecorded = false;
-    static auto Hook(TESForm* apForm, uint32_t aFlags)
-    {
-        const auto result = Detour<Id>::Real(apForm, aFlags);
-        if ((result & 0xFF) && s_callbacks.change)
-            s_callbacks.change(apForm, aFlags);
-        return result;
-    }
-};
-
 struct RunMotion : Detour<56332>
 {
     static void* Hook(SetMotionTypeFunctor* apFunctor, void* apResult)
@@ -63,7 +51,8 @@ struct UpdateKnock : Detour<39896>
 template <uint32_t Id> struct Drive : Detour<Id>
 {
     static constexpr bool kRecorded = false;
-    static void Hook(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext, hkbGeneratorOutput* apOutput)
+    static void Hook(hkbRagdollDriver* apDriver, float aDelta, const hkbContext* apContext,
+                     hkbGeneratorOutput* apOutput)
     {
         Detour<Id>::Real(apDriver, aDelta, apContext, apOutput);
         if (s_callbacks.driven)
@@ -83,8 +72,6 @@ void SwingImpulse(hkpRigidBody::Motion* apMotion, const float* apImpulse, const 
 Initializer s_physics([] {
     if constexpr (!SkyrimRuntime::PhysicsSites)
         return;
-    Install<Change<14607>>();
-    Install<Change<14608>>();
     Install<RunMotion>();
     Install<Interaction>();
     Install<Drive<58291>>();

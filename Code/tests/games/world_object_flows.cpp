@@ -305,23 +305,24 @@ TEST_CASE_METHOD(ObjectGames, "One pose per frame, the final scale and owner and
 }
 
 TEST_CASE_METHOD(ObjectGames, "Trap clips stay ordered and hold later changes for that trap only",
-                 "[objects][world][traps]")
+                 "[objects][world][traps][req:general/once:R1]")
 {
     away.busy = true;
     host.Objects().Inputs()->Animate(lever, "180For");
     host.Objects().Inputs()->Animate(lever, "180Back");
-    host.Objects().Inputs()->Motion(lever, {4, true});
+    home.At(lever).state.scale = 120;
+    host.Objects().Inputs()->Changed(lever, ObjectScale);
     home.At(door).state.scale = 150;
     host.Objects().Inputs()->Changed(door, ObjectScale);
     Frame();
     CHECK(away.At(door).state.scale == 150);
-    CHECK(away.At(lever).state.motion.type == 0);
+    CHECK(away.At(lever).state.scale == 100);
     away.busy = false;
     Frame();
     CHECK(away.clips == std::vector<std::string>{"180For", "180Back"});
-    CHECK(away.At(lever).state.motion == ObjectMotion{4, true});
+    CHECK(away.At(lever).state.scale == 120);
     Join();
-    CHECK(late.At(lever).state.motion == ObjectMotion{4, true});
+    CHECK(late.At(lever).state.scale == 120);
     CHECK(late.clips.empty());
 }
 
@@ -346,8 +347,7 @@ TEST_CASE_METHOD(ObjectGames, "Only the guest touching the swinging wall receive
     CHECK(away.hits.size() == 1);
 }
 
-TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse until dismount",
-                 "[world][traps][mounts]")
+TEST_CASE_METHOD(RideGames, "The driver supplies contacts for a ridden horse until dismount", "[world][traps][mounts]")
 {
     home.objects.Put(lever, ObjectKind::Activator);
     const TrapTouch contact{{lever}, bay, TrapTouch::Start};

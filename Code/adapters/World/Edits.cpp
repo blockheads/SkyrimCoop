@@ -114,8 +114,8 @@ std::optional<ObjectAddress> WorldRefs::Create(const ObjectReport& aObject)
     const ScopedSet scope(applying, true);
     uint32_t handle{}, noRoom{};
     ENGINE_FUNCTION(create, 13723);
-    create(manager, handle, base, &position, &rotation, cell->IsInterior() ? cell : nullptr, cell->worldspace,
-           nullptr, 0, reinterpret_cast<uintptr_t>(&noRoom), 0, 1);
+    create(manager, handle, base, &position, &rotation, cell->IsInterior() ? cell : nullptr, cell->worldspace, nullptr,
+           0, reinterpret_cast<uintptr_t>(&noRoom), 0, 1);
     const auto result = Spawned(handle);
     if (result.form < 0xff000000)
         return {};
@@ -187,9 +187,6 @@ void WorldRefs::Apply(ObjectAddress aObject, const ObjectReport& aReport, Native
         ref->extraData.RemoveByType(ExtraDataType::OpenCloseActivateRef);
         ref->SetOpenState(state.open, aEdit.snap);
     }
-    if (fields & ObjectPhysics)
-        if (auto* node = ref->GetNiNode())
-            node->SetMotionType(state.motion.type, true, false, state.motion.activate);
     if ((fields & ObjectGraph) && !aReport.graph.empty() && ref->LoadGraphs(aReport.graph))
         if (auto* node = ref->GetNiNode())
             node->Update(NiUpdateData::kDirty);

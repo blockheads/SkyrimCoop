@@ -59,7 +59,6 @@ struct ObjectDirty
 {
     uint32_t form{};
     uint32_t fields{};
-    ObjectMotion motion;
 };
 
 struct ObjectBirth

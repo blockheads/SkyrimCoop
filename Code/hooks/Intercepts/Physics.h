@@ -10,7 +10,6 @@ namespace Hooks
 {
 struct PhysicsCallbacks
 {
-    void (*change)(const TESForm*, uint32_t);
     void (*motion)(const SetMotionTypeFunctor*);
     void (*interaction)(const void*, const InteractionEvent*, InteractionResult*);
     bool (*impulse)(const hkpRigidBody*, const float*);

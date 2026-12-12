@@ -5,7 +5,6 @@ struct Actor;
 struct TESForm;
 struct TESObjectREFR;
 struct NiControllerSequence;
-struct SetMotionTypeFunctor;
 struct TESTrapHitEvent;
 struct TrapData;
 
@@ -53,7 +52,6 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] static Activation Press(TESObjectREFR& aObject);
     [[nodiscard]] static float Health(const TESObjectREFR& aRef);
     [[nodiscard]] static ObjectAddress Spawned(uint32_t aHandle);
-    [[nodiscard]] static ObjectDirty Motion(const SetMotionTypeFunctor& aJob);
     static void Finish(TESObjectREFR& aRef, NiControllerSequence& aTo, float aOffset);
     [[nodiscard]] static TrapTouch Contact(const TESTrapHitEvent& aEvent, bool aVectors);
     [[nodiscard]] static TrapBlow Blow(const TrapData& aData, ActorLife aVictim);

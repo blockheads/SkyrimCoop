@@ -54,12 +54,6 @@ void WorldInput::Created(ObjectAddress aObject)
         m_events.Post(ObjectBirth{aObject});
 }
 
-void WorldInput::Motion(uint32_t aForm, ObjectMotion aMotion)
-{
-    if (m_host)
-        m_events.Post(ObjectDirty{aForm, ObjectPhysics, aMotion});
-}
-
 void WorldInput::Animate(uint32_t aForm, std::string aEvent)
 {
     if (m_host && SendClip(aEvent))

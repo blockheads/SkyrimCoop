@@ -27,7 +27,6 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
     auto object = Read(aPort, id);
     if (!object)
         return;
-    object->state.motion = aChange.motion;
     auto fields = Applicable(*object, aChange.fields);
     if (fields & ObjectGraph)
     {
@@ -94,7 +93,7 @@ void HostObjects::Create(WorldPort& aPort, ObjectAddress aObject)
         Gone(aObject.form);
     }
     const auto fields = ObjectCreate | Applicable(*here, ObjectFlags | ObjectMove | ObjectScale | ObjectOwner |
-                                                            ObjectLocked | ObjectOpen | ObjectHealth | ObjectHarvest);
+                                                             ObjectLocked | ObjectOpen | ObjectHealth | ObjectHarvest);
     ObjectReport birth{{aObject.form, m_out.NewAction()}, here->base, {}, fields, here->state};
     if (!ValidReport(birth))
         return;
@@ -139,8 +138,6 @@ void HostObjects::Flush(WorldPort& aPort)
             auto& row = dirty[change->form];
             row.form = change->form;
             row.fields |= change->fields;
-            if (change->motion.type)
-                row.motion = change->motion;
             continue;
         }
         flush();

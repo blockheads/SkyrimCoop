@@ -18,7 +18,7 @@ struct AddChange : Detour<14607>
     {
         const auto result = Real(apForm, aFlags);
         if (s_refs.changed)
-            s_refs.changed(apForm, aFlags);
+            s_refs.changed(apForm, aFlags, bool(result & 0xFF));
         return result;
     }
 };
@@ -30,7 +30,7 @@ struct ForcedChange : Detour<14608>
     {
         const auto result = Real(apForm, aFlags);
         if (s_refs.changed)
-            s_refs.changed(apForm, aFlags);
+            s_refs.changed(apForm, aFlags, bool(result & 0xFF));
         return result;
     }
 };
@@ -81,24 +81,15 @@ struct SetAngle : Detour<19786>
 
 struct Created : Detour<13723>
 {
-    static uint32_t& Hook(ModManager* apData, uint32_t& aHandle, TESForm* apBase, NiPoint3* apPoint,
-                          NiPoint3* apAngle, TESObjectCELL* apCell, TESWorldSpace* apWorld, Actor* apActor,
-                          uintptr_t a9, uintptr_t a10, char aPersist, char a12)
+    static uint32_t& Hook(ModManager* apData, uint32_t& aHandle, TESForm* apBase, NiPoint3* apPoint, NiPoint3* apAngle,
+                          TESObjectCELL* apCell, TESWorldSpace* apWorld, Actor* apActor, uintptr_t a9, uintptr_t a10,
+                          char aPersist, char a12)
     {
-        auto& result = Real(apData, aHandle, apBase, apPoint, apAngle, apCell, apWorld, apActor, a9, a10, aPersist, a12);
+        auto& result =
+            Real(apData, aHandle, apBase, apPoint, apAngle, apCell, apWorld, apActor, a9, a10, aPersist, a12);
         if (s_refs.created)
             s_refs.created(aHandle);
         return result;
-    }
-};
-
-struct Motion : Detour<56332>
-{
-    static void* Hook(SetMotionTypeFunctor* apJob, void* apResult)
-    {
-        if (s_refs.motion)
-            s_refs.motion(apJob);
-        return Real(apJob, apResult);
     }
 };
 
@@ -111,7 +102,6 @@ Initializer s_referenceHooks([] {
     Install<Axis<22054>>();
     Install<SetAngle>();
     Install<Created>();
-    Install<Motion>();
 });
 } // namespace
 
