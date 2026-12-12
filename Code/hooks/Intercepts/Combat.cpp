@@ -209,7 +209,9 @@ struct ComputeReaction : Detour<37667>
     static constexpr bool kRecorded = false;
     static int32_t Hook(Actor* apActor, Actor* apOther, bool aFlag)
     {
-        return s_combat.hostile && s_combat.hostile(apActor, apOther) ? 1 : Real(apActor, apOther, aFlag);
+        if (s_combat.hostile && s_combat.hostile(apActor, apOther))
+            return 1;
+        return s_combat.reaction ? s_combat.reaction(apActor, apOther, aFlag, &Real) : Real(apActor, apOther, aFlag);
     }
 };
 

@@ -27,6 +27,7 @@ struct CombatCallbacks
     bool (*update)(Actor*);
     void (*select)(CombatTargetSelectorStandard*, uint32_t*);
     bool (*hostile)(Actor*, Actor*);
+    int32_t (*reaction)(Actor*, Actor*, bool, Engine::SignatureOf<37667>*);
     bool (*attack)(Actor*, Actor*, int32_t, uint8_t, Engine::SignatureOf<37534>*);
 };
 void SetCombatCallbacks(CombatCallbacks aCallbacks);

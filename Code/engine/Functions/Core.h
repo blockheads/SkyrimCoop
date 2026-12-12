@@ -92,6 +92,7 @@ ENGINE_SIGNATURE(16145, void*(ExtraContainerChanges::Data*, TESBoundObject*, Ext
 ENGINE_SIGNATURE(16146, ExtraDataList*(ExtraContainerChanges::Data*, TESBoundObject*, ExtraDataList*, EnchantmentItem*, uint16_t)); // InventoryChanges::EnchantObject
 ENGINE_SIGNATURE(19364, void(void*, void* apSink));
 ENGINE_SIGNATURE(19384, bool(const void* apFadeNode)); // BSFadeNode__IsFadedIn
+ENGINE_SIGNATURE(21435, bool(TESObjectREFR*, TESForm*, void*, double*)); // Condition GetItemCount
 ENGINE_SIGNATURE(21743, bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)); // GameFunc::native::IsLastHostileActor
 ENGINE_SIGNATURE(21744, bool(void* apSubject, void* apParam1, void* apParam2, double* apResult)); // GameFunc::native::ShouldAttackKill
 ENGINE_SIGNATURE(21954, bool(void*, Script*, TESObjectREFR*, int32_t, bool)); // ScriptCompiler::Compile
@@ -143,6 +144,7 @@ ENGINE_SIGNATURE(41354, bool(ProcessLists*, TESObjectREFR*, TESObjectREFR*, Acto
 ENGINE_SIGNATURE(41395, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41396, void(ProcessLists*, TESObjectREFR*, TESForm*));
 ENGINE_SIGNATURE(41402, bool(ProcessLists*, void*)); // ProcessLists::AreHostileActorsNear
+ENGINE_SIGNATURE(41382, uint32_t*(ProcessLists*, uint32_t*, TESObjectREFR*)); // FindHighOwnerOf
 ENGINE_SIGNATURE(41408, int32_t(ProcessLists*, Actor*, uint32_t&)); // ProcessLists::RequestHighestDetectionLevelAgainstActor
 ENGINE_SIGNATURE(42824, bool(void*, Actor*)); // RightHandWeaponDrawHandler::Process_Origin
 ENGINE_SIGNATURE(42838, bool(void*, Actor*)); // KillActorHandler::Handle

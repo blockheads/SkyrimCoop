@@ -1,0 +1,13 @@
+time	op	id	rva	item
+2026-12-12T16:49:17Z	read	40659	0x75a660	{"name":"PlayerCharacter::PayFine"}
+2026-12-12T16:49:36Z	read	40655	0x759e50	{"name":"PlayerCharacter::GoToPrison"}
+2026-12-12T16:49:46Z	read		0x75f920	{"name":"sub_14075F920"}
+2026-12-12T16:49:46Z	read	40656	0x75a180	{"name":"PlayerCharacter::QueueJailSentenceTravel"}
+2026-12-12T16:49:46Z	read	40661	0x75aa50	{"name":"PlayerCharacter::QueueJailRelease"}
+2026-12-12T16:50:00Z	read		0x75a390	{"name":"sub_14075A390"}
+2026-12-12T16:50:07Z	read		0x78e5a0	{"name":"sub_14078E5A0"}
+2026-12-12T16:51:06Z	read	16120	0x23b240	{"name":"coop_RealConfiscate"}
+2026-12-12T16:51:06Z	read	39631	0x703ca0	{"name":"AIProcess__ProcessPendingCrime"}
+2026-12-12T16:51:36Z	read	40533	0x74c560	{"name":"PlayerCharacter::PickUpObject"}
+2026-12-12T16:51:49Z	read	41382	0x7844b0	{"name":"ProcessLists__FindHighOwnerOf"}
+2026-12-12T17:01:50Z	read	21435	0x331740	{"name":"GameFunc::native::GetItemCount"}

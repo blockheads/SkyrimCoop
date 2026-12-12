@@ -1,0 +1,451 @@
+#include <AI/AIProcess.h>
+#include <Crime.h>
+#include <Forms/TESFaction.h>
+#include <Forms/TESPackage.h>
+#include <Memory.h>
+#include <ScopedSet.h>
+#include <TES.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Crime/Justice.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Inventory/Stacks.h>
+
+namespace Coop::Native
+{
+namespace
+{
+// These references are pinned by the enclosing native operation. No pointer escapes to a later job.
+thread_local Actor* s_doer{};
+thread_local Actor* s_warned{};
+thread_local Actor* s_seen{};
+
+TESObjectREFR*& LockTarget()
+{
+    static const VersionDbPtr<TESObjectREFR*> target(406271);
+    return *target.Get();
+}
+
+int32_t StealValue(TESObjectREFR* apRef, const Quantity& aStack)
+{
+    const StackBase resolved(aStack.item, apRef);
+    auto* base = resolved.Get();
+    if (!base || aStack.count <= 0)
+        return 0;
+    auto* list = MakeStackList(aStack.item, std::min<int32_t>(aStack.count, INT16_MAX));
+    if (!list)
+        return 0;
+    GameList<ExtraDataList> node{};
+    node.entry = {list, nullptr};
+    ExtraContainerChanges::Entry entry{base, &node, aStack.count, {}};
+    ENGINE_FUNCTION(value, 16045);
+    const auto total = value(apRef, &entry, aStack.count, true);
+    ENGINE_FUNCTION(destroy, 11573);
+    destroy(list, true);
+    Memory::Free(list);
+    return total <= INT32_MAX ? static_cast<int32_t>(std::max(1u, total)) : 0;
+}
+} // namespace
+
+void Justice::Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView& aView)
+{
+    if (m_bound)
+        return;
+    m_bound = std::move(aInput);
+    auto world = std::make_shared<CrimeWorld>();
+    world->input = m_bound;
+    world->host = aView.host == aView.here;
+    m_world.store(std::move(world));
+}
+void Justice::Clear(const CrimeCallbacks& aInput)
+{
+    if (m_bound.get() != &aInput)
+        return;
+    Detach();
+    m_bound.reset();
+}
+void Justice::Detach()
+{
+    m_world.store(nullptr);
+}
+
+ActorLife Justice::Body(const Actor* apActor, bool aPlayer) const
+{
+    const auto actors = m_combat.Actors();
+    const auto* row = actors ? actors->Find(apActor) : nullptr;
+    return row && row->Player() == aPlayer ? row->life : ActorLife{};
+}
+
+bool Justice::Copy(const Actor* apActor) const
+{
+    const auto actors = m_combat.Actors();
+    const auto* row = actors ? actors->Find(apActor) : nullptr;
+    return row && row->side == CombatSide::OtherPlayer;
+}
+
+void Justice::Steal(const Theft& aDeed)
+{
+    const auto actors = m_combat.Actors();
+    auto* player = PlayerCharacter::Get();
+    if (!actors || !player || !m_canAct())
+        return;
+    const auto thief = actors->Resolve(aDeed.player);
+    auto* actor = thief.Get();
+    if (!actor || !actor->currentProcess || (actor != player && !Copy(actor)))
+        return;
+    auto* target = aDeed.container ? Cast<TESObjectREFR>(TESForm::GetById(aDeed.container->form))
+                                   : ResolvePlacedItem(aDeed.object);
+    if (!target || target->IsDeleted() || !target->GetParentCellEx())
+        return;
+    const bool same = target->GetParentCellEx() == actor->GetParentCellEx();
+    const ScopedSet scope(s_doer, actor);
+    ENGINE_FUNCTION(steal, 37422);
+    if (aDeed.container)
+    {
+        if (target->GetHandle().handle.iBits != aDeed.container->handle || !same)
+            return;
+        const auto total = StealValue(target, aDeed.stack);
+        auto* owner = target->GetOwner();
+        if (!owner && aDeed.stack.item.owner < ItemId{0xff000000})
+            owner = TESForm::GetById(static_cast<uint32_t>(aDeed.stack.item.owner));
+        if (total && owner)
+            steal(player, target, nullptr, 0, total, owner, true);
+        return;
+    }
+
+    auto* owner = target->GetOwner();
+    if (!owner || !target->baseForm || ItemId{target->baseForm->formID} != aDeed.stack.item.base)
+        return;
+    const bool created = !target->GetDefiningFile() && !(target->formFlags & 1u) &&
+                         !target->extraData.Contains(static_cast<ExtraDataType>(2));
+    uint32_t handle{};
+    if (created && ProcessLists::Get())
+    {
+        ENGINE_FUNCTION(find, 41382);
+        find(ProcessLists::Get(), &handle, target);
+    }
+    const auto found = handle ? Reference(handle) : Reference{};
+    auto* keeper = found.Get();
+    const bool loaded = keeper && keeper->currentProcess && keeper != player && !Copy(keeper);
+    if (CrimeCallbacks::TheftAlarm(created, same, target->IsAnOwner(player, true, false), loaded))
+        steal(player, created ? keeper : target, target->baseForm, aDeed.stack.count, 0, owner, true);
+}
+
+void Justice::StealAlarm(Actor* apActor, TESObjectREFR* apRef, TESForm* apItem, int32_t aCount, int32_t aTotal,
+                         TESForm* apOwner, bool aWarn, Engine::SignatureOf<37422>* apReal) const
+{
+    const auto world = m_world.load();
+    if (world)
+    {
+        if (Copy(apActor))
+            return;
+        if (apActor == PlayerCharacter::Get())
+        {
+            // A container menu's accumulated value is speculative. Only credited lists raise that alarm.
+            if (!world->host || !m_canAct() || (!apItem && aTotal > 0 && !s_doer))
+                return;
+            const ScopedSet scope(s_doer, s_doer ? s_doer : apActor);
+            return apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);
+        }
+    }
+    apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);
+}
+
+void Justice::CaughtPicking(PlayerCharacter* apPlayer, TESObjectREFR* apVictim, TESForm* apItem, int32_t aCount,
+                            Engine::SignatureOf<37423>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world || apPlayer != PlayerCharacter::Get())
+        return apReal(apPlayer, apVictim, apItem, aCount);
+    if (!m_canAct())
+        return;
+    auto* target = Cast<Actor>(apVictim);
+    if (!target || Copy(target) || target == apPlayer)
+        return;
+    if (!world->host)
+    {
+        world->input->Alarm({.player = Body(apPlayer, true), .victim = Body(target, false)});
+        return;
+    }
+    const ScopedSet<Actor*> scope(s_doer, s_doer ? s_doer : apPlayer);
+    apReal(apPlayer, apVictim, apItem, aCount);
+}
+
+void Justice::Pickpocket(ActorLife aPlayer, ActorLife aVictim)
+{
+    const auto actors = m_combat.Actors();
+    auto* player = PlayerCharacter::Get();
+    if (!actors || !player || !m_canAct())
+        return;
+    const auto thief = actors->Resolve(aPlayer);
+    const auto victim = actors->Resolve(aVictim);
+    if (!thief.Get() || !victim.Get() || !thief.Get()->GetParentCellEx() ||
+        thief.Get()->GetParentCellEx() != victim.Get()->GetParentCellEx())
+        return;
+    const ScopedSet scope(s_doer, thief.Get());
+    ENGINE_FUNCTION(alarm, 37423);
+    alarm(player, victim.Get(), nullptr, 0);
+}
+
+uintptr_t Justice::OpenLock(TESObjectREFR* apRef, Engine::SignatureOf<51959>* apReal) const
+{
+    if (const auto world = m_world.load(); world && !world->host && m_canAct())
+        ++world->opening;
+    return apReal(apRef);
+}
+
+bool Justice::LockCrime(void* apMenu, Engine::SignatureOf<51981>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world)
+        return apReal(apMenu);
+    auto* player = PlayerCharacter::Get();
+    if (!player || !m_canAct())
+        return false;
+    if (world->host)
+    {
+        const ScopedSet<Actor*> scope(s_doer, s_doer ? s_doer : player);
+        return apReal(apMenu);
+    }
+    const auto opening = world->opening.load();
+    if (!opening)
+        return false;
+    if (world->caught.load() == opening)
+    {
+        static_cast<CrimeEngine::LockpickMenu*>(apMenu)->Reported = true;
+        return true;
+    }
+    if (auto* target = LockTarget(); target && !target->IsTemporary())
+        world->input->Alarm({.player = Body(player, true), .lock = target->formID, .opening = opening});
+    return false;
+}
+
+bool Justice::TryLock(ActorLife aPlayer, uint32_t aLock)
+{
+    const auto actors = m_combat.Actors();
+    auto* player = PlayerCharacter::Get();
+    if (!actors || !player || !m_canAct())
+        return false;
+    const auto thief = actors->Resolve(aPlayer);
+    auto* target = Cast<TESObjectREFR>(TESForm::GetById(aLock));
+    if (!target || target->IsDeleted() || target->formType != FormType::Reference || !thief.Get() ||
+        !target->GetParentCellEx() || target->GetParentCellEx() != thief.Get()->GetParentCellEx() ||
+        target->IsAnOwner(player, true, false))
+        return false;
+    const ScopedSet scope(s_doer, thief.Get());
+    const ScopedSet active(LockTarget(), target);
+    CrimeEngine::LockpickMenu menu;
+    ENGINE_FUNCTION(check, 51981);
+    return check(&menu);
+}
+
+void Justice::Caught(uint32_t aOpening)
+{
+    if (const auto world = m_world.load(); world && world->opening == aOpening)
+        world->caught = aOpening;
+}
+
+void Justice::Assault(Actor* apVictim, Actor* apAttacker, bool aHostile, uint32_t aValue,
+                      Engine::SignatureOf<37425>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world)
+        return apReal(apVictim, apAttacker, aHostile, aValue);
+    if (!world->host || !m_canAct())
+        return;
+    auto* player = PlayerCharacter::Get();
+    if (!player || (apAttacker != player && !Copy(apAttacker)))
+        return apReal(apVictim, apAttacker, aHostile, aValue);
+    if (apVictim == player || Copy(apVictim))
+        return;
+    const ScopedSet<Actor*> scope(s_doer, apAttacker == player && s_doer ? s_doer : apAttacker);
+    apReal(apVictim, player, aHostile, aValue);
+}
+
+void Justice::Murder(Actor* apVictim, Actor* apAttacker, Engine::SignatureOf<37426>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world)
+        return apReal(apVictim, apAttacker);
+    if (!world->host || !m_canAct())
+        return;
+    auto* player = PlayerCharacter::Get();
+    if (!player || (apAttacker != player && !Copy(apAttacker)))
+        return apReal(apVictim, apAttacker);
+    if (apVictim == player || Copy(apVictim))
+        return;
+    const ScopedSet<Actor*> scope(s_doer, apAttacker == player && s_doer ? s_doer : apAttacker);
+    apReal(apVictim, player);
+}
+
+void Justice::Werewolf(Actor* apWitness, Actor* apActor, Engine::SignatureOf<37428>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world)
+        return apReal(apWitness, apActor);
+    if (!world->host || !m_canAct())
+        return;
+    auto* player = PlayerCharacter::Get();
+    if (!player || (apActor != player && !Copy(apActor)))
+        return apReal(apWitness, apActor);
+
+    const ScopedSet<Actor*> scope(s_doer, apActor == player && s_doer ? s_doer : apActor);
+    apReal(apWitness, player);
+}
+
+void Justice::Trespass(Actor* apActor, TESObjectREFR* apRef, TESForm* apOwner, uint32_t aCrime,
+                       Engine::SignatureOf<37427>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world)
+        return apReal(apActor, apRef, apOwner, aCrime);
+    if (!world->host || !m_canAct())
+        return;
+    auto* player = PlayerCharacter::Get();
+    if (!player || (apActor != player && !Copy(apActor)))
+        return apReal(apActor, apRef, apOwner, aCrime);
+
+    const ScopedSet<Actor*> scope(s_doer, apActor == player && s_doer ? s_doer : apActor);
+    apReal(player, apRef, apOwner, aCrime);
+}
+
+void* Justice::Knowledge(void* apProcess, Actor* apWitness, Actor* apTarget, Engine::SignatureOf<39515>* apReal) const
+{
+    return apReal(apProcess, apWitness, s_doer && apTarget == PlayerCharacter::Get() ? s_doer : apTarget);
+}
+
+int32_t Justice::Detection(Actor* apWitness, Actor* apTarget, uint32_t aPriority,
+                           Engine::SignatureOf<37764>* apReal) const
+{
+    if ((s_doer || s_seen) && apTarget == PlayerCharacter::Get())
+    {
+        if (s_seen == apWitness && s_seen)
+            return 1;
+        if (apWitness == apTarget || Copy(apWitness))
+            return -1000;
+    }
+    return apReal(apWitness, apTarget, aPriority);
+}
+
+void* Justice::Assigned(AIProcess* apProcess, void* apCrime, Engine::SignatureOf<39557>* apReal) const
+{
+    const auto world = m_world.load();
+    if (world && world->host)
+    {
+        Finding finding;
+        if (s_doer && apCrime && m_canAct())
+        {
+            finding.crime = apCrime;
+            finding.decision = WitnessDecision::Drop;
+            if (const auto actors = m_combat.Actors())
+                for (const auto& [id, row] : actors->actors)
+                {
+                    if (row.process != apProcess)
+                        continue;
+                    const auto ref = actors->Resolve(row.life);
+                    auto* witness = ref.Get();
+                    if (!witness || witness->currentProcess != apProcess)
+                        break;
+                    finding.witness = row.handle;
+                    ENGINE_FUNCTION(detection, 37764);
+                    const auto level = row.Player() ? 0 : detection(witness, s_doer, 3);
+                    finding.decision = CrimeCallbacks::JudgeWitness(true, !row.Player(), level);
+                    break;
+                }
+        }
+        std::lock_guard guard(world->mutex);
+        if (finding.crime)
+            world->pending[apProcess] = finding;
+        else
+            world->pending.erase(apProcess);
+    }
+    return apReal(apProcess, apCrime);
+}
+
+void* Justice::Judge(AIProcess* apProcess, Actor* apWitness, Engine::SignatureOf<39631>* apReal) const
+{
+    const auto* high = apProcess ? apProcess->highProcess : nullptr;
+    if (!high || !high->pendingCrime || !apWitness)
+        return apReal(apProcess, apWitness);
+    const auto world = m_world.load();
+    if (!world || !world->host)
+        return apReal(apProcess, apWitness);
+    const auto* pending = high->pendingCrime;
+    Finding finding;
+    {
+        std::lock_guard guard(world->mutex);
+        const auto it = world->pending.find(apProcess);
+        if (it != world->pending.end() && it->second.crime == pending)
+            finding = it->second;
+    }
+    if (!finding.crime)
+        return apReal(apProcess, apWitness);
+    const auto handle = apWitness->GetHandle().handle.iBits;
+    if (finding.decision == WitnessDecision::Drop || finding.witness != handle)
+    {
+        ENGINE_FUNCTION(remove, 42507);
+        remove(reinterpret_cast<CrimeEngine::Crime*>(high->pendingCrime), &handle);
+        ENGINE_FUNCTION(clear, 39557);
+        return clear(apProcess, nullptr);
+    }
+    const ScopedSet seen(s_seen, apWitness);
+    auto* result = apReal(apProcess, apWitness);
+    if (!apProcess->highProcess || apProcess->highProcess->pendingCrime != pending)
+    {
+        std::lock_guard guard(world->mutex);
+        const auto it = world->pending.find(apProcess);
+        if (it != world->pending.end() && it->second.crime == pending)
+            world->pending.erase(it);
+    }
+    return result;
+}
+
+void Justice::Warning(AIProcess* apProcess, Actor* apActor, Engine::SignatureOf<39673>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world || !world->host)
+        return apReal(apProcess, apActor);
+    ENGINE_FUNCTION(running, 39155);
+    const auto* package = apProcess ? running(apProcess) : nullptr;
+    if (!package || package->packType != TESPackage::kStealWarning || !package->packTarget ||
+        package->packTarget->targetType != 0)
+        return apReal(apProcess, apActor);
+    const Reference target(package->packTarget->handle);
+    const ScopedSet<Actor*> warned(s_warned, Copy(target.Get()) ? target.Get() : nullptr);
+    apReal(apProcess, apActor);
+}
+
+TESObjectREFR* Justice::Warned(TESObjectREFR* apPassed, bool aStart)
+{
+    auto* copy = aStart ? s_doer : s_warned;
+    return copy && apPassed == PlayerCharacter::Get() ? copy : apPassed;
+}
+const NiPoint3* Justice::Turn(const NiPoint3* apPoint)
+{
+    return s_warned ? &s_warned->position : apPoint;
+}
+
+bool Justice::Attack(Actor* apActor, Actor* apOther, int32_t aAggression, uint8_t aFlags,
+                     Engine::SignatureOf<37534>* apReal) const
+{
+    if (Grudge(apActor, apOther) && PlayerCharacter::Get())
+    {
+        const ScopedSet scope(s_doer, apOther);
+        return apReal(apActor, PlayerCharacter::Get(), aAggression, aFlags);
+    }
+    return m_combat.Attack(apActor, apOther, aAggression, aFlags, apReal);
+}
+
+int32_t Justice::Reaction(Actor* apActor, Actor* apOther, bool aIgnore, Engine::SignatureOf<37667>* apReal) const
+{
+    const auto normal = apReal(apActor, apOther, aIgnore);
+    if (normal == 1 || aIgnore || !Grudge(apActor, apOther))
+        return normal;
+    auto* player = PlayerCharacter::Get();
+    return player && player->currentProcess ? apReal(apActor, player, aIgnore) : normal;
+}
+
+Actor* Justice::WarnedThief()
+{
+    return s_warned;
+}
+} // namespace Coop::Native

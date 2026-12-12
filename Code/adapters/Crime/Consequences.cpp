@@ -1,0 +1,178 @@
+#include <Crime.h>
+#include <Forms/TESFaction.h>
+#include <ScopedSet.h>
+#include <TES.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Crime/Justice.h>
+
+namespace Coop::Native
+{
+namespace
+{
+// 40659 -> 37511 is synchronous. Training and other gold transfers take the ordinary path.
+thread_local uint32_t* s_price{};
+thread_local bool s_confiscating{};
+} // namespace
+
+uint32_t Justice::CrimeGold(Actor* apActor, TESFaction* apFaction, Engine::SignatureOf<37379>* apReal) const
+{
+    if (Copy(apActor) && PlayerCharacter::Get())
+    {
+        ENGINE_FUNCTION(get, 40641);
+        return get(PlayerCharacter::Get(), apFaction);
+    }
+    return apReal(apActor, apFaction);
+}
+
+bool Justice::Known(ProcessLists* apProcesses, TESObjectREFR* apVictim, TESObjectREFR* apCriminal, Actor* apWitness,
+                    uint32_t aType, int32_t aUnknown, int32_t aDay, Engine::SignatureOf<41354>* apReal) const
+{
+    if (apCriminal && apCriminal->formType == FormType::Character && Copy(static_cast<Actor*>(apCriminal)))
+        apCriminal = PlayerCharacter::Get();
+    return apReal(apProcesses, apVictim, apCriminal, apWitness, aType, aUnknown, aDay);
+}
+
+void Justice::Report(Actor* apActor, CrimeEngine::Crime* apCrime, Engine::SignatureOf<37679>* apReal) const
+{
+    const auto world = m_world.load();
+    apReal(apActor, apCrime);
+    if (!world || !world->host || !m_canAct() || !apCrime || !apCrime->Faction || !(apCrime->Bounty & 0xffff))
+        return;
+    const Reference criminal(apCrime->Criminal);
+    if (criminal.Get() && criminal.Get() == PlayerCharacter::Get() && !apCrime->Faction->IsTemporary())
+        world->input->Report({apCrime->Faction->formID, apCrime->Bounty & 0xffff});
+}
+
+FinePaid Justice::StopFighting(TESFaction* apFaction) const
+{
+    FinePaid result;
+    auto* lists = ProcessLists::Get();
+    const auto actors = m_combat.Actors();
+    if (!lists || !actors || !apFaction)
+        return result;
+    ENGINE_FUNCTION(reset, 37668);
+    for (const auto& [id, row] : actors->actors)
+    {
+        const auto ref = actors->Resolve(row.life);
+        auto* actor = ref.Get();
+        if (!actor)
+            continue;
+        if (row.Player())
+        {
+            if (row.side == CombatSide::OtherPlayer)
+                lists->StopCombatAndAlarmOnActor(actor, false);
+            reset(actor, true);
+        }
+        else if (actor->GetCrimeFaction() == apFaction)
+        {
+            const auto* target = actors->Find(actor->GetCombatTarget());
+            if (target && target->Player())
+                result.fighters.push_back(row.life);
+        }
+    }
+    return result;
+}
+
+bool Justice::Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost)
+{
+    if (!s_price || apTo || apFrom != PlayerCharacter::Get())
+        return false;
+    *s_price = aCost;
+    s_price = nullptr;
+    return true;
+}
+
+void Justice::Fine(PlayerCharacter* apPlayer, TESFaction* apFaction, bool aTravel, bool aStolen,
+                   Engine::SignatureOf<40659>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world || apPlayer != PlayerCharacter::Get())
+        return apReal(apPlayer, apFaction, aTravel, aStolen);
+    // All accepted guard choices, including guests', run in the host dialogue.
+    if (!world->host || !m_canAct() || !apFaction)
+        return;
+    uint32_t gold{};
+    {
+        const ScopedSet bill(s_price, &gold);
+        const ScopedSet evidence(s_confiscating, true);
+        apReal(apPlayer, apFaction, aTravel, aStolen);
+    }
+    auto result = StopFighting(apFaction);
+    result.gold = gold;
+    world->input->Paid(std::move(result));
+}
+
+uintptr_t Justice::Prison(PlayerCharacter* apPlayer, TESFaction* apFaction, bool aTake, bool aFlag,
+                          Engine::SignatureOf<40655>* apReal) const
+{
+    const auto world = m_world.load();
+    if (!world || apPlayer != PlayerCharacter::Get())
+        return apReal(apPlayer, apFaction, aTake, aFlag);
+    if (!world->host || !m_canAct() || !apFaction)
+        return 0;
+    const ScopedSet evidence(s_confiscating, true);
+    const auto result = apReal(apPlayer, apFaction, aTake, aFlag);
+    // Synchronized animation can defer the entire operation to a later 40655.
+    const auto* jailed = reinterpret_cast<CrimeEngine::Player*>(apPlayer);
+    if (jailed->JailFaction == apFaction && jailed->JailSentence > 0)
+        world->input->Paid(StopFighting(apFaction));
+    return result;
+}
+
+uintptr_t Justice::Seize(ExtraContainerChanges::Data* apItems, TESObjectREFR* apFrom, TESObjectREFR* apTo,
+                         TESForm* apOwner, bool aAll, bool aShow, Engine::SignatureOf<16120>* apReal) const
+{
+    const auto world = m_world.load();
+    auto* thief = WarnedThief();
+    if (world && apFrom == PlayerCharacter::Get() && (thief || s_confiscating))
+    {
+        if (!world->host || !m_canAct())
+            return 0;
+        if (apTo && (!thief || apOwner))
+        {
+            Confiscation order;
+            if (thief)
+            {
+                order.thief = Body(thief, true);
+                if (order.thief == ActorLife{})
+                    return 0;
+                order.owner = ItemId{apOwner->formID};
+            }
+            auto& target = order.destination;
+            target.form = apTo->formID;
+            target.handle = apTo->GetHandle().handle.iBits;
+            if (auto* actor = Cast<Actor>(apTo))
+            {
+                const auto body = Body(actor, false);
+                target.id = {body.actor, body.life};
+            }
+            else if (!apTo->IsTemporary())
+                target.id.object = SubjectId{target.form};
+            if (target.id.object != SubjectId{})
+                world->input->Confiscate(std::move(order));
+        }
+        if (thief)
+            return 0;
+    }
+    return apItems ? apReal(apItems, apFrom, apTo, apOwner, aAll, aShow) : 0;
+}
+
+bool Justice::Sentence(int32_t aBounty) const
+{
+    const auto world = m_world.load();
+    if (!world)
+        return true;
+    if (!world->host || !m_canAct())
+        return false;
+    if (aBounty > 0)
+        world->input->Served({aBounty});
+    return true;
+}
+
+void Justice::LoseProgress(int32_t aBounty)
+{
+    auto* player = PlayerCharacter::Get();
+    if (player && player->pSkills && *player->pSkills && m_canAct() && aBounty > 0)
+        m_serve(player->pSkills, aBounty);
+}
+} // namespace Coop::Native

@@ -229,6 +229,7 @@ ENGINE_SIGNATURE(40552, void(PlayerCharacter*)); // PlayerCharacter::StartGrabOb
 ENGINE_SIGNATURE(40553, void(PlayerCharacter*)); // PlayerCharacter::ReleaseGrab
 ENGINE_SIGNATURE(40563, void(PlayerCharacter*, int32_t aDifficulty));
 ENGINE_SIGNATURE(40586, void(PlayerCharacter*, bool)); // PlayerCharacter::SetAIDriven
+ENGINE_SIGNATURE(40655, uintptr_t(PlayerCharacter*, TESFaction*, bool, bool)); // GoToPrison
 ENGINE_SIGNATURE(40659, void(PlayerCharacter*, TESFaction*, bool, bool)); // PlayerCharacter::PayFine
 ENGINE_SIGNATURE(40669, uint32_t(PlayerCharacter*, TESForm*)); // PlayerCharacter::GetOwnerFriendship
 ENGINE_SIGNATURE(40696, void(PlayerCharacter*));
