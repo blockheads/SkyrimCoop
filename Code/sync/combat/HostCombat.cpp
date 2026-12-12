@@ -11,8 +11,10 @@ namespace Coop
 void HostCombat::Hit(PlayerId aSender, const Strike& aHit, const ActorFacts& aAttacker, const ActorFacts& aVictim,
                      ActionId aRide, ActionId aOtherRide)
 {
-    auto& last = m_last[aSender];
-    if (!aAttacker.player || aAttacker.owner != aSender || aAttacker.body != aHit.attacker || aHit.sequence <= last)
+    if (!aAttacker.player || aAttacker.owner != aSender || aAttacker.body != aHit.attacker)
+        return;
+    auto& last = m_last[{aHit.attacker.actor, aHit.attacker.life}];
+    if (aHit.sequence <= last)
         return;
     // Even a refused strike is spent. It must not become valid after a dismount or pair release.
     const auto previous = std::exchange(last, aHit.sequence);
@@ -44,6 +46,12 @@ void HostCombat::Report(PlayerId aSender, const Fight& aFight, const ActorFacts&
     else
         m_fights[active.body.actor] = active;
     m_out.Publish(MessageFrom<NotifyFight>(active));
+}
+
+void HostCombat::Retire(ActorLife aBody)
+{
+    m_last.erase({aBody.actor, aBody.life});
+    Gone(aBody);
 }
 
 void HostCombat::Gone(ActorLife aBody)

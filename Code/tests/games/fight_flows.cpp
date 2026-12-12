@@ -185,6 +185,28 @@ TEST_CASE_METHOD(FightGames, "Unavailable references delay one hit, never carry 
     CHECK(home.native.hits.size() == 1);
 }
 
+TEST_CASE_METHOD(FightGames, "A returning guest with a new life on the same actor starts again at strike one",
+                 "[combat][req:general/once:R3][req:general/once:R4]")
+{
+    guest.StrikeAt(guard, 7);
+    guest.StrikeAt(guard, 8);
+    Frames();
+    REQUIRE(home.native.hits.size() == 2);
+    host.Leave(ben);
+    guests.clear();
+    Frames();
+    const ActorLife fresh{second.actor, LifeId{76}};
+    Fighter back(cy, fresh);
+    REQUIRE(host.Join(cy, {fresh}));
+    guests.push_back(&back);
+    back.game.Actors().Report(Dressed(fresh));
+    Frames(12);
+    back.StrikeAt(guard, 17);
+    Frames();
+    REQUIRE(home.native.hits.size() == 3);
+    CHECK(home.native.hits.back() == Strike{fresh, guard, 17, 0, 1});
+}
+
 TEST_CASE_METHOD(FightGames, "A late hit from a released world cannot damage the next one",
                  "[combat][req:general/once:R4]")
 {

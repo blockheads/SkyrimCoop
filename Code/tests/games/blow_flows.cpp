@@ -1,3 +1,5 @@
+#include <Messages/FightMessages.h>
+#include <Messages/PairMessages.h>
 #include <algorithm>
 #include <fake/PairGames.h>
 using namespace Coop;
@@ -50,6 +52,40 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
     CHECK(totals.cancelled == 0);
     CHECK(totals.awards == 1);
     CHECK(host.Kills().Totals().queued == 0);
+}
+
+TEST_CASE_METHOD(PairGames, "A host ActorKill before or after pair death never issues ordinary kill credit",
+                 "[combat][kill-move][req:features/kill-moves:E6][req:general/once:R1]")
+{
+    const auto active = Begin(guest, Swing());
+    Session received(world, ben, ana);
+    watch = &received;
+    const bool early = GENERATE(false, true);
+    if (early)
+    {
+        home.combat.input->Killed({second, guard});
+        Frame(2);
+    }
+    const auto job = guest.Queue(active);
+    REQUIRE(job.allowed);
+    guest.Execute(job);
+    guest.Input()->Ended(active);
+    Frame(8);
+    REQUIRE(Dead(guard));
+    if (!early)
+        home.combat.input->Killed({second, guard});
+    Frame(6);
+    size_t paired{};
+    for (const auto& delivery : received.Drain())
+        if (delivery.notice)
+        {
+            CHECK_FALSE(MessageAs<NotifyKillCredit>(*delivery.notice));
+            if (MessageAs<NotifyPairDeath>(*delivery.notice))
+                ++paired;
+        }
+    CHECK(paired == 1);
+    CHECK(guest.native.awards.size() == 1);
+    CHECK(guest.combat.awards.empty());
 }
 
 TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the host after the pair started",

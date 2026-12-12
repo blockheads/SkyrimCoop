@@ -75,9 +75,11 @@ class Combat
     struct Defeat
     {
         KillCredit credit;
+        uint64_t until{};
         bool submitted{};
     };
     std::vector<Defeat> m_defeats;
+    std::vector<Defeat> m_unconfirmed;
     using LifeKey = std::pair<SubjectId, LifeId>;
     std::map<LifeKey, uint64_t> m_received;
     std::map<std::pair<LifeKey, LifeKey>, FriendlyHits> m_friendly;

@@ -1,4 +1,5 @@
 #pragma once
+#include <fake/FakeCombat.h>
 #include <fake/FakeKillMoves.h>
 #include <fake/RideGames.h>
 
@@ -19,6 +20,7 @@ struct PairGame
     FakeSave files{bag, actors};
     FakeMounts mounts{playback};
     FakeKillMoves native{playback.positions};
+    FakeCombat combat;
     Game game;
     uint64_t nextTask{};
     PairGame(PlayerId aPlayer, ActorLife aBody)
@@ -29,7 +31,8 @@ struct PairGame
                                               .animation = &playback,
                                               .saves = &files,
                                               .mounts = &mounts,
-                                              .kills = &native})
+                                              .kills = &native,
+                                              .combat = &combat})
     {
         playback.local[body.actor] = {world, body, 20, 2, 3, 4};
     }
@@ -103,6 +106,7 @@ struct PairGames
     PairGame home{ana, first}, guest{ben, second}, observer{cy, third};
     Game& host = home.game;
     uint64_t now{1200};
+    Session* watch{};
 
     PairGames()
     {
@@ -136,6 +140,8 @@ struct PairGames
             host.UpdateAt(now);
             for (auto& packet : host.Outgoing())
             {
+                if (watch && packet.destination == watch->Local())
+                    watch->Bind(ana).Receive(packet.bytes);
                 const auto& target = packet.destination == ben ? guest : observer;
                 target.game.Bind(ana).Receive(std::move(packet.bytes));
             }

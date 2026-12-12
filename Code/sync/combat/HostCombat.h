@@ -15,11 +15,12 @@ class HostCombat
              ActionId aRide, ActionId aOtherRide);
     void Report(PlayerId aSender, const Fight& aFight, const ActorFacts& aActor, std::span<const ActorFacts> aEnemies);
     void Gone(ActorLife aBody);
+    void Retire(ActorLife aBody);
     void WriteSnapshot(PlayerId aRecipient);
 
   private:
     HostOutput m_out;
     std::map<SubjectId, Fight> m_fights;
-    std::map<PlayerId, uint64_t> m_last;
+    std::map<std::pair<SubjectId, LifeId>, uint64_t> m_last;
 };
 } // namespace Coop

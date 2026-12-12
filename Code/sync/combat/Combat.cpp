@@ -1,3 +1,4 @@
+#include <Messages/CopyMessages.h>
 #include <Messages/FightMessages.h>
 #include <Messages/PairMessages.h>
 #include <algorithm>
@@ -38,9 +39,18 @@ bool Combat::InCombat(const CopyView& aView, PlayerId aPlayer) const
 
 void Combat::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
+    if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
+    {
+        m_received.erase({body->actor, body->life});
+        m_credited.erase({body->actor, body->life});
+    }
     // Kill moves own their own reward, including the ActorKill raised by their native playback.
     if (const auto* death = MessageAs<NotifyPairDeath>(aNotice))
-        m_credited.emplace(death->blow.victim.actor, death->blow.victim.life);
+    {
+        const auto victim = death->blow.victim;
+        m_credited.emplace(victim.actor, victim.life);
+        std::erase_if(m_defeats, [&](const Defeat& aDeath) { return aDeath.credit.victim == victim; });
+    }
     if (const auto* credit = MessageAs<NotifyKillCredit>(aNotice);
         credit && m_pPort && m_credited.emplace(credit->victim.actor, credit->victim.life).second)
         m_defeats.push_back({*credit});
@@ -84,10 +94,28 @@ void Combat::Update(GameLoop, const CopyView& aView, uint64_t aNow)
         const auto* killer = Find(aView.actors, kill.killer.actor);
         const auto* victim = Find(aView.actors, kill.victim.actor);
         if (aView.here == aView.host && killer && victim && killer->record.player && !victim->record.player &&
-            killer->record.actor.body == kill.killer && victim->record.actor.body == kill.victim &&
-            m_credited.emplace(kill.victim.actor, kill.victim.life).second)
-            HostOutput(m_session).Broadcast(MessageFrom<NotifyKillCredit>(kill), aView.here);
+            killer->record.actor.body == kill.killer && victim->record.actor.body == kill.victim)
+            m_unconfirmed.push_back({kill, aNow + 5000});
     }
+    // ActorKill can precede the pair's final blow. HostDeaths publishes the
+    // pair decision before the dead record in the same serial batch.
+    std::erase_if(m_unconfirmed, [&](const Defeat& aDeath) {
+        const auto& kill = aDeath.credit;
+        const LifeKey key{kill.victim.actor, kill.victim.life};
+        const auto* victim = Find(aView.actors, kill.victim.actor);
+        if (!victim || victim->record.actor.body != kill.victim || m_credited.contains(key))
+            return true;
+        if (!victim->record.actor.state.dead)
+        {
+            if (aNow < aDeath.until)
+                return false;
+            ++m_losses.credits;
+            return true;
+        }
+        m_credited.insert(key);
+        HostOutput(m_session).Broadcast(MessageFrom<NotifyKillCredit>(kill), aView.here);
+        return true;
+    });
     RefreshEnemies(aView, aNow);
 }
 
@@ -140,7 +168,10 @@ void Combat::Deliver(const CopyView& aView, uint64_t aNow)
         if (!aDelivery.until)
             aDelivery.until = aNow + 1000;
         if (aNow >= aDelivery.until)
+        {
+            ++m_losses.strikes;
             return true;
+        }
         if (waiting.contains(hit.victim.actor))
             return false;
         const auto key =
@@ -253,6 +284,13 @@ void Combat::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
         if (!victim || victim->record.actor.body != kill.victim || victim->record.player ||
             victim->record.owner == aView.here)
             return true;
+        if (!aDeath.until)
+            aDeath.until = aNow + 5000;
+        if (aNow >= aDeath.until)
+        {
+            ++m_losses.credits;
+            return true;
+        }
         if (!victim->record.actor.state.dead || !victim->binding || victim->binding->body != kill.victim)
             return false;
         // The attacker's own game pays its statistics separately, as for a paired kill.
