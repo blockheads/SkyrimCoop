@@ -64,3 +64,12 @@ time	op	id	rva	item
 2026-12-12T13:39:22Z	read	37784	0x6a4c70	{"name": "Actor::sub_37784"}
 2026-12-12T13:39:22Z	read	37787	0x6a4e30	{"name": "Actor::sub_37787"}
 2026-12-12T13:39:22Z	read	38063	0x6b6cb0	{"name": "Actor::sub_38063"}
+2026-12-12T15:05:01Z	read	37896	0x6a9e50	{"name":"Actor::KillImpl","note":"At +0xa78 stores killer then victim for 38338 and 38313. This is separate from TESDeathEvent."}
+2026-12-12T15:05:09Z	read	38338	0x6c0bd0	{"name":"ActorKill::GetEventSource"}
+2026-12-12T15:05:22Z	read	37154	0x66fa00	{"name":"ActorKill sink registration"}
+2026-12-12T15:05:22Z	read	37155	0x66fa30	{"name":"ActorKill sink removal"}
+2026-12-12T15:05:22Z	read	38067	0x6b7130	{"name":"ActorKill event dispatch wrapper"}
+2026-12-12T15:05:44Z	read	37133	0x66ecb0	{"name":"Story event sink setup","note":"0x14066EDCB passes static object 381142 to 37154."}
+2026-12-12T15:05:49Z	read	381142	0x20b6560	{"name":"ActorKill statistics sink","note":"Object, not pointer slot. Vtable 207225 slot 1 points to 37011."}
+2026-12-12T15:05:56Z	read	37011	0x66cfa0	{"name":"ActorKill statistics sink callback","note":"Ignores missing victim, missing killer or a killer other than the local player. Increments the matching misc stats from victim keywords."}
+2026-12-12T15:10:13Z	read	38313	0x6bf030	{"name":"ActorKill event dispatch","note":"At 0x1406BF163 invokes sink slot 1 on the sink object with event in RDX and source in R8."}

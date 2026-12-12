@@ -221,6 +221,13 @@ void KillMoves::Update(GameLoop)
             Release(run);
 }
 
+void KillMoves::Capture(GameLoop, uint64_t aNow, std::span<const ActorSource> aSources, const CopyView& aActors)
+{
+    if (!m_pPort || !m_session.AcceptingInput() || !m_input->Read())
+        return;
+    m_pPort->Publish(m_input, aNow, aSources, aActors);
+}
+
 void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* life = MessageAs<NotifyPlayerLife>(aNotice))
@@ -262,6 +269,7 @@ void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
         if (const auto* swing = Find(m_swings, retired->actor); swing && swing->attack.attacker == *retired)
             m_swings.erase(retired->actor);
         std::erase_if(m_deaths, [retired](const auto& aEvent) { return aEvent.victim == *retired; });
+        std::erase_if(m_awards, [retired](const auto& aEvent) { return aEvent.blow.victim == *retired; });
     }
     else
         return;

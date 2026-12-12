@@ -7,6 +7,16 @@ struct Actor;
 struct BSAnimationGraphManager;
 struct BSFixedString;
 struct TaskQueueInterface;
+template <class T> struct EventDispatcher;
+struct ActorKillStats;
+
+// 37896 passes this pair to ActorKill::GetEventSource, independently of TESDeathEvent.
+struct ActorKillCredit
+{
+    Actor* killer;
+    Actor* victim;
+};
+static_assert(offsetof(ActorKillCredit, victim) == 8);
 
 // Steam 1.7.104. Only the fields read while the engine owns the object are exposed.
 // docs/re/systems/rewrite-pairs.md
@@ -104,6 +114,8 @@ ENGINE_SIGNATURE(36770, bool(BSPackedTaskQueue*, BSPackedTask*)); // Unlink unde
 ENGINE_SIGNATURE(36772, bool(BSPackedTaskQueue*, const BSPackedTask*)); // Link under queue lock
 ENGINE_SIGNATURE(36991, void(const BSPackedTask*)); // BSTaskPool_HandleTask
 ENGINE_SIGNATURE(36993, void(TaskQueueInterface*, const BSPackedTask*)); // Push or dispatch inline
+ENGINE_SIGNATURE(37011, uint32_t(ActorKillStats*, const ActorKillCredit*, const EventDispatcher<ActorKillCredit>*));
+ENGINE_SIGNATURE(38338, EventDispatcher<ActorKillCredit>*()); // ActorKill::GetEventSource
 ENGINE_SIGNATURE(37316, void(Actor*, Actor*, float, bool, bool)); // QueueKill
 ENGINE_SIGNATURE(40733, void(Actor*, Actor*, float, bool, bool)); // PlayerCharacter::KillImpl
 ENGINE_SIGNATURE(42828, bool(void*, Actor*, const BSFixedString*)); // HitFrameHandler

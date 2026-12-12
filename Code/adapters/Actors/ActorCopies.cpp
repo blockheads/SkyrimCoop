@@ -81,13 +81,24 @@ ActorMode ActorCopies::Mode(const Actor* apActor) const
     return m_chooseMode(jobs && jobs->guest, apActor->formID == 0x14, jobs && jobs->Find(apActor));
 }
 
+std::optional<ActorKey> ActorCopies::Key(const Actor* apActor) const
+{
+    const auto jobs = m_jobs.Read();
+    if (const auto* body = jobs ? jobs->Find(apActor) : nullptr)
+        return body->key;
+    return {};
+}
+
 void ActorCopies::Publish()
 {
     auto jobs = std::make_shared<JobView>();
     jobs->guest = m_guest;
     jobs->actors.reserve(m_entries.size());
     for (const auto& [id, entry] : m_entries)
+    {
         jobs->actors.push_back(entry.body);
+        jobs->actors.back().key = entry.key;
+    }
     std::ranges::sort(jobs->actors, std::less<const Actor*>{}, &Body::identity);
     for (const auto& [id, horse] : m_horses)
         if (horse.driven)

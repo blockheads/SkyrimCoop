@@ -250,6 +250,7 @@ TEST_CASE_METHOD(PairGames, "The worker defers selection, the input frame swings
     const auto input = guest.Input();
     const auto before = input->Read();
     REQUIRE(before);
+    REQUIRE(guest.native.input == input);
     REQUIRE(guest.game.Kills().Settled());
     bool deferred{};
     std::thread worker([&] { deferred = guest.native.Pick(*input, attack); });

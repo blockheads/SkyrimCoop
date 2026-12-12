@@ -26,6 +26,7 @@ class KillMoves
 
     [[nodiscard]] bool Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
     void Update(GameLoop);
+    void Capture(GameLoop, uint64_t aNow, std::span<const ActorSource> aSources, const CopyView& aActors);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, const PlaybackClock& aClock);
     [[nodiscard]] std::span<const ActorLife> Paired(GameLoop) const

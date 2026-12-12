@@ -56,6 +56,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     }
     [[nodiscard]] uint16_t Level(const Actor* apActor) const;
     [[nodiscard]] ActorMode Mode(const Actor* apActor) const;
+    [[nodiscard]] std::optional<ActorKey> Key(const Actor* apActor) const;
     [[nodiscard]] bool RefuseModel(TESObjectREFR* apReference);
     void FinishedLoading(uint32_t aHandle);
     void ValueChanged(const Actor* apActor, uint32_t aValue) const;
@@ -111,6 +112,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     {
         const Actor* identity{};
         uint32_t form{};
+        ActorKey key;
         std::optional<Location> goal;
         uint16_t level{};
         // A per-registration signal. A late worker only wakes its original body.
@@ -194,6 +196,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::atomic_bool m_deleting{};
     uint64_t m_generation{};
 };
-void Upkeep(Actor& aActor);
+void Upkeep(Actor& aActor, bool aClipDeath);
 void KeepIdlePackage(Actor& aActor);
 } // namespace Coop::Native

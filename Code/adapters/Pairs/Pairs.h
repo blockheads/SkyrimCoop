@@ -12,6 +12,7 @@
 namespace Coop::Native
 {
 class ActorCopies;
+class ActorAnimation;
 
 // Use the keys published by ActorAnimation. The handle is needed only for an owned NPC.
 struct PairBinding
@@ -25,16 +26,16 @@ struct PairBinding
 class Pairs final : public KillMovePort
 {
   public:
-    using AwardDeath = void (*)(const Fatality&);
-    Pairs(ActorCopies& aCopies, AwardDeath aAward) : m_copies(aCopies), m_award(aAward)
+    Pairs(ActorCopies& aCopies, const ActorAnimation& aAnimation) : m_copies(aCopies), m_animation(aAnimation)
     {
     }
 
     // One complete publication per native update. Retire the previous world's bindings before a load.
-    void Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const PairBinding> aActors);
+    void Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource> aSources,
+                 const CopyView& aActors) override;
     void DetachJobs();
     void Forget(const void* apManager);
-    void Clear();
+    void Clear(const PairCallbacks& aInput) override;
     [[nodiscard]] bool HasPending() const;
     [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
     [[nodiscard]] bool OwnsGraph(const ActorKey& aKey) const;
@@ -50,7 +51,7 @@ class Pairs final : public KillMovePort
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;
     void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) override;
     [[nodiscard]] bool Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;
-    void Award(const Fatality& aDeath) override;
+    [[nodiscard]] bool Award(const Fatality& aDeath) override;
 
     // Native entry points for Hooks::BindPairs.
     uint8_t Action(ActorMediator*, TESActionData*, Engine::SignatureOf<38949>*);
@@ -138,7 +139,7 @@ class Pairs final : public KillMovePort
     static thread_local Job* s_pending;
     static thread_local Job* s_dispatch;
     ActorCopies& m_copies;
-    const AwardDeath m_award;
+    const ActorAnimation& m_animation;
     // Hold only for value transfers. Never call the engine or a subscriber under this lock.
     mutable std::mutex m_lock;
     std::shared_ptr<PairCallbacks> m_input;

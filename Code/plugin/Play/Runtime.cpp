@@ -4,6 +4,7 @@
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Mounts.h>
+#include <Intercepts/Pairs.h>
 #include <Intercepts/Pickup.h>
 #include <Intercepts/SaveList.h>
 #include <LoadGameEvents.h>
@@ -16,6 +17,7 @@
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Saves/Creation.h>
+#include <adapters/Pairs/Pairs.h>
 #include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
@@ -40,6 +42,7 @@ Native::ActorCopies s_actors(&DecideActorMode, &DecideOverlaps);
 Native::ActorAnimation s_animation(s_actors, {&Hooks::UpdateGraph, &Hooks::SendGraphEvent, &Hooks::GeneratePose,
                                              &Riding::Driving});
 Riding s_riding(s_actors, s_animation);
+Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlacedItems s_inventory(&Hooks::GrantedPickup);
 std::atomic<std::shared_ptr<GameInput>> s_input;
 constexpr uint32_t kPlayer = 0x14;
@@ -164,7 +167,11 @@ bool UpdateCopy(Actor* apActor)
         return true;
     const auto mode = s_actors.Mode(apActor);
     if (mode == ActorMode::Copy)
-        Native::Upkeep(*apActor);
+    {
+        const auto key = s_actors.Key(apActor);
+        if (key)
+            Native::Upkeep(*apActor, s_pairs.ClipDeathAllowed(*key));
+    }
     return mode != ActorMode::Local;
 }
 
@@ -191,6 +198,7 @@ void PreparingLoad()
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
+    s_pairs.DetachJobs();
     const auto input = s_input.load();
     if (!input)
         return;
@@ -204,6 +212,7 @@ void ConnectHooks()
 {
     WatchStorage();
     ConnectMounts();
+    Hooks::BindPairs<s_pairs>();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -233,7 +242,10 @@ void ConnectHooks()
          .generate = [](BShkbAnimationGraph* apGraph) { s_animation.Generate(apGraph); },
          .load = [](Actor* apActor, const void* apManager, uint32_t aSlot,
                     const BSFixedString* apEvent) { s_animation.Load(apActor, apManager, aSlot, apEvent); },
-         .forget = [](const void* apManager) { s_animation.Forget(apManager); },
+         .forget = [](const void* apManager) {
+             s_pairs.Forget(apManager);
+             s_animation.Forget(apManager);
+         },
          .restoreWalk = &GraphInternalState::RestoreWalk,
          .clone = &Native::ActorAnimation::Clone});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
@@ -252,7 +264,8 @@ GamePorts Ports()
             .movement = &s_actors,
             .animation = &s_animation,
             .saves = &Saves(),
-            .mounts = &s_riding};
+            .mounts = &s_riding,
+            .kills = &s_pairs};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -308,7 +321,7 @@ bool FinishNativeJobs()
         spdlog::warn("Animation file read waiting {} ms ({} pending, {} detached)", status.oldestMs, status.pending,
                      status.detached);
     delayed = overdue;
-    return idle && retired;
+    return idle && retired && !s_pairs.HasPending();
 }
 
 void Stop()

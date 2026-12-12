@@ -139,7 +139,8 @@ struct PairGames
                 current->game.UpdateAt(now);
             for (auto* current : {&home, &guest, &observer})
                 current->game.BetweenFrames();
-            ++now;
+            // Advance the real playback clock through its minimum 60 ms interpolation delay.
+            now += 33;
         }
     }
     PairEnded Begin(PairGame& aStarter, const Attack& aAttack)

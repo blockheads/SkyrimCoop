@@ -9,39 +9,56 @@
 #include <Utils.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Animation/ActorAnimation.h>
 #include <adapters/Pairs/Pairs.h>
 #include <algorithm>
 #include <vector>
 
 namespace Coop::Native
 {
-void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const PairBinding> aActors)
+void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource> aSources,
+                    const CopyView& aActors)
 {
     const auto view = aInput ? aInput->Read() : nullptr;
-    if (!view)
+    if (!view || view->world != aActors.world)
         return;
-    std::map<SubjectId, Entry> next;
-    for (const auto& binding : aActors)
     {
+        std::lock_guard guard(m_lock);
+        if (m_detached || (m_input && m_input != aInput))
+            return;
+        m_input = aInput;
+    }
+    std::map<SubjectId, Entry> next;
+    const auto bind = [&](const PairBinding& binding) {
         const auto& key = binding.key;
         if (key.world != view->world || !key.registration || !key.model || !key.graph || key.body.life == LifeId{} ||
             key.body.actor == SubjectId{} || (!binding.copy && !binding.player && !binding.handle))
-            continue;
+            return;
         const auto ref = binding.copy ? m_copies.Resolve(key) : Reference(ActorSource{key.body, key.form, binding.handle});
         auto* actor = ref.Get();
         if (!actor || actor->formID != key.form || actor->IsDeleted())
-            continue;
+            return;
         Entry row{binding, aInput, actor, actor->GetNiNode()};
         row.binding.handle = actor->GetHandle().handle.iBits;
         row.graph = actor->GraphKey(0, &row.manager);
         if (row.model && row.graph && row.binding.handle != *TESObjectREFR::GetNullHandle())
             next.emplace(key.body.actor, row);
+    };
+    for (const auto& source : aSources)
+        if (const auto graph = m_animation.ObserveGraph(view->world, source.body))
+            bind({graph->key, source.handle, source.body == view->local, false});
+    for (const auto& [id, row] : aActors.actors)
+    {
+        if (!row.binding || row.binding->body != row.record.actor.body)
+            continue;
+        const auto graph = m_animation.ObserveGraph(view->world, row.binding->body);
+        if (graph && graph->key == *row.binding)
+            bind({graph->key, 0, row.record.player, true});
     }
 
     std::lock_guard guard(m_lock);
-    if (m_detached || (m_input && m_input != aInput))
+    if (m_detached || m_input != aInput)
         return;
-    m_input = std::move(aInput);
     m_tick = aTick;
     for (auto& [id, row] : next)
     {
@@ -66,8 +83,8 @@ void Pairs::DetachJobs()
     std::shared_ptr<PairCallbacks> input;
     {
         std::lock_guard guard(m_lock);
-        m_detached = true;
         input = m_input;
+        m_detached = bool(input);
     }
     if (input)
         input->Detach();
@@ -79,11 +96,13 @@ void Pairs::Forget(const void* apManager)
     std::erase_if(m_actors, [apManager](const auto& aRow) { return aRow.second.manager == apManager; });
 }
 
-void Pairs::Clear()
+void Pairs::Clear(const PairCallbacks& aInput)
 {
     std::vector<Job> cancelled;
     {
         std::lock_guard guard(m_lock);
+        if (m_input.get() != &aInput)
+            return;
         m_actors.clear();
         m_input.reset();
         m_detached = false;

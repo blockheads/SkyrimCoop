@@ -212,7 +212,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     REQUIRE(initial);
     REQUIRE(initial->writer == ben);
     auto sample = initial->latest;
-    sample.tick = 1010;
+    sample.tick += 10;
     sample.place.x = 312;
     guest.game.Movement().Sample(world, sample);
     Frame(5);
@@ -224,7 +224,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     SECTION("The final rest is reliable even if the last sample is lost")
     {
         auto rest = sample;
-        rest.tick = 1040;
+        rest.tick += 30;
         rest.place.x = 404;
         expected = 404;
         guest.game.Movement().Change({MotionChange::Rest, rest});
@@ -238,7 +238,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
         REQUIRE(drag->writer == cy);
         REQUIRE(drag->latest.action != sample.action);
         auto rest = drag->latest;
-        rest.tick = 1100;
+        rest.tick += 90;
         rest.place.x = 511;
         expected = 511;
         observer.game.Movement().Change({MotionChange::Rest, rest});
@@ -248,7 +248,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
         host.Leave(ben);
     }
     Frame(6);
-    sample.tick = 1210;
+    sample.tick += 200;
     sample.place.x = 890;
     guest.game.Movement().Change({MotionChange::Rest, sample});
     Frame(4);

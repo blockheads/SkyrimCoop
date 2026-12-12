@@ -300,7 +300,7 @@ void KeepIdlePackage(Actor& aActor)
 
 // Character::UpdateAI also owns cell attachment, voice and flags. Keep those updates on
 // a copy while the owner's game runs its decisions (docs/re/systems/actor-ai-and-copies.md).
-void Upkeep(Actor& aActor)
+void Upkeep(Actor& aActor, bool aClipDeath)
 {
     ENGINE_FUNCTION(voice, 37752);
     ENGINE_FUNCTION(protectedFlags, 37227);
@@ -310,7 +310,10 @@ void Upkeep(Actor& aActor)
     voice(&aActor, false);
     aActor.UpdateSoundCallback(false);
     if (!aActor.IsDead())
-        aActor.StartDeferredKill();
+    {
+        if (!aClipDeath)
+            aActor.StartDeferredKill();
+    }
     else if (ActorState::LifeStateOf(aActor.actorState.flags1) == ActorState::kLifeDying && aActor.LiesInRagdoll() &&
              !aActor.IsInKillMove())
     {

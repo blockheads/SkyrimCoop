@@ -264,3 +264,38 @@ TEST_CASE_METHOD(PairGames, "A frozen host NPC rejects a guest selection before 
     CHECK_FALSE(home.Input()->Protected(guard));
     CHECK(guest.game.Kills().Settled());
 }
+
+TEST_CASE_METHOD(PairGames, "The confirmed local statistics update retries only an unavailable native target",
+                 "[kill-move][req:party/each-players-own:R5]")
+{
+    const auto active = Begin(guest, Swing());
+    guest.native.refuseAward = true;
+    guest.Execute(guest.Queue(active));
+    guest.Input()->Ended(active);
+    Frame(8);
+    REQUIRE(Dead(guard));
+    CHECK(guest.native.awards.empty());
+    CHECK_FALSE(guest.game.Kills().Settled());
+    guest.native.refuseAward = false;
+    Frame(4);
+    CHECK(guest.native.awards.size() == 1);
+    CHECK(guest.game.Kills().Settled());
+    CHECK(home.native.deaths.size() == 1);
+    CHECK(home.native.awards.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "A disconnect withdraws the published pair before releasing the actors",
+                 "[kill-move][session-exit][req:features/session:R3]")
+{
+    const auto active = Begin(guest, Swing());
+    const auto input = guest.native.input;
+    REQUIRE(input);
+    const auto queued = guest.Queue(active);
+    REQUIRE(input->Permitted(queued.task));
+    REQUIRE(guest.game.ReleaseWorld());
+    CHECK_FALSE(input->Read());
+    CHECK_FALSE(guest.native.input);
+    CHECK_FALSE(input->Permitted(queued.task));
+    CHECK_FALSE(guest.native.At(second).instance);
+    CHECK_FALSE(guest.native.At(guard).clipDeath);
+}

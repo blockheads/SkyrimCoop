@@ -235,8 +235,23 @@ bool Pairs::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit)
     return true;
 }
 
-void Pairs::Award(const Fatality& aDeath)
+bool Pairs::Award(const Fatality& aDeath)
 {
-    m_award(aDeath);
+    // 37896 received a null killer locally. Replay only the player's statistics sink,
+    // never the death event, quest, loot or perk side effects of another KillImpl.
+    const auto row = Read(aDeath.blow.victim);
+    auto* player = PlayerCharacter::Get();
+    if (!row || !player)
+        return false;
+    const Reference ref(row->binding.handle, row->identity, row->binding.key.form);
+    auto* victim = ref.Get();
+    if (!victim || !victim->IsDead() || !row->input->Read())
+        return false;
+    POINTER_SKYRIMSE(ActorKillStats, stats, 381142);
+    ENGINE_FUNCTION(source, 38338);
+    ENGINE_FUNCTION(record, 37011);
+    const ActorKillCredit event{player, victim};
+    record(stats.Get(), &event, source());
+    return true;
 }
 } // namespace Coop::Native

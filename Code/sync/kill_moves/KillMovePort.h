@@ -1,5 +1,7 @@
 #pragma once
-#include <kill_moves/PairTypes.h>
+#include <copy/CopyTypes.h>
+#include <kill_moves/PairCallbacks.h>
+#include <span>
 
 namespace Coop
 {
@@ -13,6 +15,9 @@ struct PairSweep
 struct KillMovePort
 {
     virtual ~KillMovePort() = default;
+    virtual void Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource> aSources,
+                         const CopyView& aActors) = 0;
+    virtual void Clear(const PairCallbacks& aInput) = 0;
     [[nodiscard]] virtual std::optional<PairEligibility> Eligibility(ActorLife aBody) const = 0;
     [[nodiscard]] virtual InstanceId ReserveInstance() = 0;
     [[nodiscard]] virtual bool WindUp(const Attack& aAttack) = 0;
@@ -25,6 +30,6 @@ struct KillMovePort
     virtual void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) = 0;
     // True means KillImpl was invoked. Its effect can be deferred, so observe instead of repeating it.
     [[nodiscard]] virtual bool Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) = 0;
-    virtual void Award(const Fatality& aDeath) = 0;
+    [[nodiscard]] virtual bool Award(const Fatality& aDeath) = 0;
 };
 } // namespace Coop

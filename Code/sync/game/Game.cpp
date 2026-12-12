@@ -191,6 +191,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         m_live->animation.Capture(loop, sources, aNow);
         // Drain the driver's last graph operations onto the ordered lane before its detach.
         m_live->mounts.Update(loop);
+        m_live->kills.Capture(loop, aNow, m_live->copies.Sources(loop), m_live->copies.View(loop));
         m_live->copies.Play(loop, [this](const PlaybackActor& aActor, PlayerId aOwner) {
             m_live->animation.Play(loop, aActor, aOwner);
         });

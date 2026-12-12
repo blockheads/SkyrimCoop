@@ -22,13 +22,18 @@ struct FakeKillMoves final : KillMovePort
     std::vector<std::optional<ActorLife>> credits;
     std::map<SubjectId, PairEligibility> eligibility;
     uint64_t instance{};
-    uint64_t tick{900};
+    uint64_t tick{};
+    std::shared_ptr<PairCallbacks> input;
+    bool refuseAward{};
     bool blocked{}, otherSweep{}, noPartner{}, missingFlag{}, fail{}, stopBoth{true};
     bool refuseDeath{}, holdDeath{};
     int restrictions{};
     std::function<void()> nested;
     std::function<void(ActorLife)> restored;
 
+    void Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource>,
+                 const CopyView&) override;
+    void Clear(const PairCallbacks& aInput) override;
     [[nodiscard]] bool Pick(PairCallbacks& aInput, const Attack& aAttack, PairSource aSource = PairSource::Selection);
     [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
     [[nodiscard]] InstanceId ReserveInstance() override
@@ -44,7 +49,7 @@ struct FakeKillMoves final : KillMovePort
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;
     void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) override;
     [[nodiscard]] bool Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;
-    void Award(const Fatality& aDeath) override;
+    [[nodiscard]] bool Award(const Fatality& aDeath) override;
     [[nodiscard]] PairActor& At(ActorLife aBody)
     {
         auto& actor = actors.at(aBody.actor);

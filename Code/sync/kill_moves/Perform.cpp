@@ -134,7 +134,8 @@ void KillMoves::ApplyDeaths()
     {
         if (!m_input->Read())
             return;
-        m_pPort->Award(event);
+        if (!m_pPort->Award(event))
+            m_awards.push_back(event);
     }
 }
 
@@ -198,5 +199,7 @@ void KillMoves::Shutdown(GameLoop)
         }
     }
     m_input->Detach();
+    if (m_pPort)
+        m_pPort->Clear(*m_input);
 }
 } // namespace Coop

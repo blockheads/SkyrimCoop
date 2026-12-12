@@ -3,6 +3,22 @@
 
 namespace Coop::Tests
 {
+void FakeKillMoves::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const ActorSource>,
+                            const CopyView&)
+{
+    input = std::move(aInput);
+    tick = aTick;
+}
+
+void FakeKillMoves::Clear(const PairCallbacks& aInput)
+{
+    if (input.get() == &aInput)
+    {
+        input.reset();
+        m_selected.clear();
+    }
+}
+
 PairActor* FakeKillMoves::Resolve(const ActorKey& aKey)
 {
     const auto it = actors.find(aKey.body.actor);
@@ -169,8 +185,11 @@ bool FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredi
     return true;
 }
 
-void FakeKillMoves::Award(const Fatality& aDeath)
+bool FakeKillMoves::Award(const Fatality& aDeath)
 {
+    if (refuseAward)
+        return false;
     awards.push_back(aDeath);
+    return true;
 }
 } // namespace Coop::Tests
