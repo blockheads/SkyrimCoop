@@ -36,6 +36,11 @@ TEST_CASE_METHOD(Village, "A death without a player killer reaches the live NPC 
                  "[death][req:general/once:R2][req:general/arriving-later:R1]")
 {
     const auto key = Copy().key;
+    Resident().actor->state.health.current = 0;
+    Frames();
+    REQUIRE(Copy().state.health.current == 0);
+    CHECK_FALSE(Copy().state.dead);
+    CHECK(guest.life.deaths == 0);
     guest.life.refuseKill = true;
     Die();
     CHECK_FALSE(Copy().state.dead);

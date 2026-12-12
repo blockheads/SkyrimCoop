@@ -148,8 +148,20 @@ struct FakeDeath final : DeathPort
         if (refuseRemoval)
             return false;
         ++removals;
-        ragdoll = false;
+        queuedRemoval = true;
         return true;
+    }
+    bool queuedRemoval{};
+    void Step(bool aListed)
+    {
+        // A listed body is driven once more before the queued remove-from-world task.
+        if (aListed)
+            ragdoll = true;
+        if (queuedRemoval)
+        {
+            ragdoll = false;
+            queuedRemoval = false;
+        }
     }
     bool refuseKill{};
     bool ShowDeath(const ActorKey& aCopy, bool aLive) override

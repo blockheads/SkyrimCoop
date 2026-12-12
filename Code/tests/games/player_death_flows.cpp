@@ -26,6 +26,7 @@ TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and on
     CHECK(home.death.summons.at(second.actor) == std::vector<uint32_t>{73, 74});
     CHECK(home.death.summons.contains(first.actor));
     CHECK_FALSE(away.death.watching);
+    CHECK(away.death.reloadHeld);
     CHECK(guest.Life().Screen().visible);
     for (const auto* native : {&home, &witness})
     {
@@ -40,11 +41,22 @@ TEST_CASE_METHOD(DeathGames, "A fatal hit leaves the player's sword, body and on
     Frames(3);
     REQUIRE(away.death.watching);
     CHECK(away.death.watching->body == first);
+    guest.Life().Cycle(1);
+    Frames(2);
+    REQUIRE(away.death.watching);
+    CHECK(away.death.watching->body == third);
+    guest.Life().Cycle(-1);
+    Frames(2);
+    REQUIRE(away.death.watching);
+    CHECK(away.death.watching->body == first);
     CHECK(guest.Tools().Submit("Still here").action == ChatAction::Ignore);
     Frames(4);
     REQUIRE(host.Tools().DrainChat() == std::vector<ChatLine>{{ben, "Ben", "Still here"}});
     away.copies.player->state.health.current = 100;
     Frames(9);
+    CHECK(away.death.observation.stage == LifeStage::Dead);
+    CHECK(away.death.revives == 0);
+    CHECK(guest.Life().Screen().visible);
     CHECK_FALSE(host.PlayingCharacter(ben)->alive);
     CHECK(home.death.deaths == 1);
     CHECK(host.HostItems()->CountStack(ben, goldStack) == 47);
@@ -434,4 +446,232 @@ TEST_CASE_METHOD(DeathGames, "A fast-travel vote wins over a simultaneous return
     CHECK(away.travel.checks == 0);
     REQUIRE(away.death.revives == 1);
     CHECK(away.death.stood == cave);
+}
+
+TEST_CASE_METHOD(DeathGames, "A fighting guest holds a fallen host until the guest's combat ends",
+                 "[death][combat][req:features/respawn:R1][req:features/spectating:R4]")
+{
+    home.death.Die();
+    Send(ben, MessageFrom<RequestFight>({second, 1}));
+    Frames(6);
+    now += 15000;
+    Frames(4);
+    REQUIRE(host.Life().Screen().stage == RecoveryStage::Fighting);
+    CHECK(home.death.revives == 0);
+    Send(ben, MessageFrom<RequestFight>({second}));
+    Frames(4);
+    REQUIRE(host.Life().Screen().seconds == 10);
+    now += 10100;
+    Frames(22);
+    CHECK(home.death.revives == 1);
+    CHECK(home.death.stood == away.travel.Here());
+    CHECK_FALSE(home.death.watching);
+}
+
+TEST_CASE_METHOD(DeathGames, "A guest stands on the survivor's side of a wall without moving the survivor",
+                 "[death][travel][req:features/respawn:R2][req:features/travel:R3]")
+{
+    auto wall = inn;
+    wall.place.x = 750;
+    home.travel.Stand(wall);
+    host.Trips().Gather();
+    Frames(20);
+    REQUIRE(witness.travel.Here() == wall);
+    away.travel.Stand(jail);
+    away.copies.player->state.magicka = {5000, 0, 5000};
+    Frames(24);
+    const auto moves = home.travel.nativeMoves;
+    away.death.Die();
+    Frames(10);
+    REQUIRE(away.death.watching);
+    now += 10200;
+    Frames(28);
+    REQUIRE(away.death.revives == 1);
+    CHECK(away.death.stood == wall);
+    CHECK(home.travel.Here() == wall);
+    CHECK(home.travel.nativeMoves == moves);
+    CHECK_FALSE(away.death.watching);
+    CHECK(away.copies.player->state.magicka.current == 5000);
+    CHECK(home.copies.actors.at(second.actor).state.magicka.current == 5000);
+}
+
+TEST_CASE_METHOD(DeathGames, "Gather replaces an already queued return and stands the guest at the new spot",
+                 "[death][travel][req:features/respawn:R2][req:features/spectating:R3]")
+{
+    away.death.Die();
+    Frames(6);
+    away.travel.Stand(jail);
+    away.travel.loading = true;
+    now += 11000;
+    Frames(6);
+    REQUIRE(away.travel.queue);
+    REQUIRE(away.travel.queue->target == inn);
+    auto spot = inn;
+    spot.place.x = 800;
+    spot.place.y = 900;
+    home.travel.Stand(spot);
+    host.Trips().Gather();
+    Frames(9);
+    CHECK(away.death.revives == 0);
+    CHECK(away.travel.cancelled == 1);
+    away.travel.loading = false;
+    Frames(30);
+    CHECK(away.death.revives == 1);
+    CHECK(away.death.stood == spot);
+    CHECK(away.travel.Here() == spot);
+}
+
+TEST_CASE_METHOD(DeathGames, "A story keeps movement disabled through return and the player's own view is free again",
+                 "[death][cutscene][req:features/spectating:R1][req:features/spectating:R2]")
+{
+    away.death.Die();
+    Frames(8);
+    REQUIRE(away.death.watching);
+    away.death.inHead = true;
+    Frames(2);
+    CHECK_FALSE(away.death.inHead);
+    const auto controls = guest.Life().Controls();
+    const auto movement = away.death.MovementControl();
+    away.death.observation.storyCamera = true;
+    away.death.Toggle(controls->Filter(movement, false), false);
+    Frames(3);
+    CHECK_FALSE(away.death.watching);
+    now += 10100;
+    Frames(24);
+    REQUIRE(away.death.revives == 1);
+    CHECK((away.death.enabled & movement) == 0);
+    away.death.observation.storyCamera = false;
+    away.death.Toggle(controls->Filter(movement, true), true);
+    away.death.inHead = true;
+    Frames(3);
+    CHECK(away.death.enabled == 0xff);
+    CHECK(away.death.inHead);
+}
+
+TEST_CASE_METHOD(DeathGames, "A listed ragdoll returns at the step but queued removal keeps a revived traveler upright",
+                 "[death][physics][travel][req:features/respawn:E1][req:features/respawn:R2]")
+{
+    away.death.Die();
+    Frames(6);
+    REQUIRE(away.death.ragdoll);
+    // 63562 still has this body in its list if removed between graph update and physics.
+    away.death.ragdoll = false;
+    away.death.Step(true);
+    REQUIRE(away.death.ragdoll);
+    now += 10500;
+    Frames(26);
+    REQUIRE(away.death.revives == 1);
+    CHECK(away.death.removals == 1);
+    CHECK_FALSE(away.death.ragdoll);
+    home.travel.queue = QueuedMove{cave, 0, true};
+    Frames(20);
+    REQUIRE(away.travel.Here() == cave);
+    CHECK_FALSE(away.death.ragdoll);
+    CHECK_FALSE(away.copies.player->state.dead);
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+}
+
+TEST_CASE_METHOD(SaveGames, "A wiped party waits for the host to rewind both the guest and a changed world",
+                 "[death][join][load][req:features/respawn:R3][req:features/session:R3][req:features/tools:R2]")
+{
+    brought.account = 202;
+    auto& sheet = brought.sheet.emplace();
+    sheet = CharacterSheet{"Lydia", 7, "player base"};
+    for (uint8_t id = 6; id <= 23; ++id)
+        sheet.values[id] = 50;
+    sheet.permanent = {{24, 100}, {25, 110}, {26, 120}, {32, 300}};
+    sheet.values.insert(sheet.permanent.begin(), sheet.permanent.end());
+    sheet.values[133] = 2;
+    Arrive();
+    CHECK(host.Tools().DrainChat() == std::vector<ChatLine>{{{}, {}, "Lydia joined the party.", true}});
+    CHECK(guest.Tools().DrainChat().empty());
+    guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 75}}});
+    auto current = Dressed(second);
+    current.looks.name = sheet.name;
+    current.state.level = sheet.level;
+    guest.Actors().Report(current);
+    Frame(12);
+    const auto checkpoint = SaveNow();
+    const auto count = writer.saves;
+    const auto loads = reader.loads;
+    Tap(guest);
+    Frame(5);
+    REQUIRE_FALSE(guest.Items().Status()->objects.at(cup).present);
+    host.SetPlayer(ben, {second, false});
+    Frame(4);
+    const auto death = host.Tools().DrainChat();
+    CHECK(death == std::vector<ChatLine>{{{}, {}, "Lydia has perished.", true, true}});
+    CHECK(guest.Tools().DrainChat() == death);
+    host.SetPlayer(ana, {first, false});
+    Frame(5);
+    now += 60000;
+    Frame(5);
+    CHECK(host.Life().Screen().stage == RecoveryStage::Wiped);
+    CHECK(guest.Life().Screen().stage == RecoveryStage::Wiped);
+    CHECK(writer.loads == 0);
+    CHECK(reader.loads == loads);
+    REQUIRE(host.HasSeat(ben));
+    REQUIRE(host.Load(rewindWorld, checkpoint));
+    Frame(32);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(writer.loads == 1);
+    CHECK(reader.loads == loads + 1);
+    CHECK(writer.saves == count);
+    CHECK(guest.World() == rewindWorld);
+    CHECK(host.PlayingCharacter(ana)->alive);
+    CHECK(host.PlayingCharacter(ben)->alive);
+    REQUIRE(reader.sheet);
+    CHECK(reader.sheet->name == "Lydia");
+    CHECK(reader.sheet->level == 7);
+    REQUIRE(away.player);
+    CHECK(away.player->x == 75);
+    CHECK(host.Items().Status()->objects.at(cup).present);
+    CHECK(guest.Items().Status()->objects.at(cup).present);
+    CHECK_FALSE(awayBag.bag.contains(plainMug));
+    static_cast<void>(host.Tools().DrainChat());
+    host.Leave(ben);
+    Frame(4);
+    CHECK(host.Tools().DrainChat() == std::vector<ChatLine>{{{}, {}, "Lydia left the party.", true}});
+}
+
+TEST_CASE_METHOD(DeathGames, "The same drawn sword stays private through death, rebuild and return",
+                 "[death][items][values][req:features/death:R2][req:features/respawn:R2]")
+{
+    auto& owner = *away.copies.player;
+    StackKey sword{owner.hands.right};
+    sword.worn = true;
+    owner.inventory = {{sword.base, 1, true}};
+    owner.state.drawn = true;
+    owner.state.magicka = {5000, 0, 5000};
+    away.items.bag[sword] = 1;
+    guest.Items().Applied({sword, 1});
+    Frames(14);
+    const auto before = home.copies.actors.at(second.actor).key;
+    const auto check = [&] {
+        CHECK(away.items.bag.at(sword) == 1);
+        CHECK(host.HostItems()->CountStack(ben, sword) == 1);
+        CHECK(owner.hands.right == sword.base);
+        for (const auto* other : {&home, &witness})
+        {
+            const auto& copy = other->copies.actors.at(second.actor);
+            CHECK(copy.hands.right == sword.base);
+            CHECK(copy.inventory == owner.inventory);
+            CHECK(copy.state.magicka.current == 5000);
+            CHECK(other->items.loose.empty());
+            CHECK_FALSE(other->items.bag.contains(sword));
+        }
+        CHECK(away.items.loose.empty());
+    };
+    away.death.Die();
+    Frames(14);
+    REQUIRE(home.copies.actors.at(second.actor).state.dead);
+    check();
+    now += 10500;
+    Frames(32);
+    REQUIRE(away.death.revives == 1);
+    REQUIRE(home.copies.actors.at(second.actor).key.registration != before.registration);
+    CHECK(away.copies.player->state.health.current > 0);
+    CHECK_FALSE(home.copies.actors.at(second.actor).state.dead);
+    CHECK_FALSE(witness.copies.actors.at(second.actor).state.dead);
+    check();
 }

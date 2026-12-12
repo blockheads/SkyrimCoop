@@ -24,8 +24,10 @@ struct DeathGame
     void Frame(uint64_t aNow)
     {
         travel.Process(*game.Trips().Gate());
+        const bool listed = death.ragdoll;
         game.UpdateAt(aNow);
         game.BetweenFrames();
+        death.Step(listed);
         copies.Render();
     }
 };
