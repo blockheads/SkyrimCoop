@@ -32,7 +32,6 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESPackage.h>
 #include <Forms/TESQuest.h>
-#include <Forms/TESWeather.h>
 #include <Misc/BGSStoryManager.h>
 #include <Misc/StoryEvents.h>
 #include <scripts/SystemQuests.h>
@@ -42,13 +41,10 @@
 #include <Papyrus/WorldEvents.h>
 #include <Utils.h>
 #include <TES.h>
-#include <Sky/Sky.h>
 #include <Actor.h>
 #include <PlayerCharacter.h>
 #include <TESObjectREFR.h>
-#include <TimeManager.h>
 #include <WorldCalls.h>
-#include <TimeCalls.h>
 #include <CharacterCalls.h>
 #include <ScriptCalls.h>
 #include <ItemCalls.h>
@@ -247,56 +243,6 @@ GuestEngine::~GuestEngine() noexcept
     FactionEvents::Stop();
     ReferenceEvents::Stop();
     ActorValueEvents::Stop();
-}
-
-void GuestEngine::SetCalendar(const TimeModel& acTime) noexcept
-{
-    TimeData* pTime = TimeData::Get();
-    if (!pTime || !pTime->GameYear || !pTime->GameMonth || !pTime->GameDay || !pTime->GameHour || !pTime->GameDaysPassed || !pTime->TimeScale)
-        return;
-    pTime->TimeScale->f = acTime.TimeScale;
-    pTime->GameYear->f = static_cast<float>(acTime.Year);
-    pTime->GameMonth->f = static_cast<float>(acTime.Month);
-    pTime->GameDay->f = static_cast<float>(acTime.Day);
-    pTime->GameHour->f = acTime.Time;
-    // Whole days in rawDaysPassed, the day's part from the hour: as Calendar::Update writes them.
-    pTime->rawDaysPassed = static_cast<float>(acTime.DaysPassed);
-    pTime->GameDaysPassed->f = pTime->rawDaysPassed + acTime.Time / 24.f;
-}
-
-bool GuestEngine::HoldWeather(const GameId& acWeather) noexcept
-{
-    TESWeather* pWeather = Cast<TESWeather>(TESForm::GetById(ToGame(acWeather)));
-    Sky* pSky = Sky::Get();
-    if (!pWeather || !pSky)
-        return pWeather != nullptr;
-    // The game changes its weather in many places (no single SetWeather): hold it as the forced one, faded into.
-    const TESWeather* pShown = pSky->GetWeather();
-    if (pSky->pOverrideWeather != pWeather && !(pShown && pShown->formID == Sky::kWorldMapWeather))
-    {
-        BridgeTrail::Record("HoldWeather", pWeather->formID);
-        spdlog::info("HoldWeather: {:X} again (showing {:X}, fading out {:X}, forced {:X})", pWeather->formID,
-                     pShown ? pShown->formID : 0, pSky->pLastWeather ? pSky->pLastWeather->formID : 0,
-                     pSky->pOverrideWeather ? pSky->pOverrideWeather->formID : 0);
-        TimeCalls::FadeTo(*pSky, pWeather, true);
-    }
-    // Held, it never ages out (Sky's UpdateWeather hook; dropped mid-fade, where 26231 starts no change, set again here).
-    Sky::s_pHeldWeather = pWeather;
-    return true;
-}
-
-void GuestEngine::ReleaseWeather() noexcept
-{
-    BridgeTrail::Record("ReleaseWeather", 0);
-    Sky::s_pHeldWeather = nullptr;
-    if (Sky* pSky = Sky::Get())
-        pSky->ReleaseWeatherOverride();
-}
-
-GameId GuestEngine::ReadWeatherRegion() const noexcept
-{
-    const TESRegion* pRegion = Sky::PlayerWeatherRegion();
-    return pRegion ? ToSession(pRegion->formID).value_or(GameId{}) : GameId{};
 }
 
 void GuestEngine::HoldEye(const DetectionRules::EyeReading& acReading) noexcept

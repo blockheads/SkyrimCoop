@@ -260,7 +260,6 @@ public:
     // -----------------------------------------------------------------
     [[nodiscard]] uint32_t GetCurrentWeatherId() const noexcept override;
     [[nodiscard]] float GetGameTimeHours() const noexcept override;
-    void SetSharedTimeScale(float aMultiplier) noexcept override;
     [[nodiscard]] float GetGameTimeScale() const noexcept override;
     [[nodiscard]] float GetRealFrameSeconds() const noexcept override;
     [[nodiscard]] TimeModel GetGameTime() const noexcept override;

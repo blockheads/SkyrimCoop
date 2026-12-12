@@ -41,15 +41,11 @@ public:
     [[nodiscard]] std::vector<Followers::Order> TakeFollowerOrders() const noexcept override;
     void SetFollowerTargets(const std::vector<Followers::Target>& acTargets) const noexcept override;
     void SetPartyThreats(const PartyThreat::State& acState) const noexcept override;
-    [[nodiscard]] std::optional<HostSky> ReadWeather() const noexcept override;
-    [[nodiscard]] std::optional<GameId> RegionWeather(const GameId& acRegion) const noexcept override;
     [[nodiscard]] std::optional<DetectionRules::EyeReading> ReadEye(uint32_t aSessionId) const noexcept override;
     [[nodiscard]] std::vector<HostGlobal> ReadGlobals() const noexcept override;
     [[nodiscard]] std::vector<HostGlobal> TakeGlobalChanges() const noexcept override;
     [[nodiscard]] std::vector<QuestState> ReadQuests() const noexcept override;
     [[nodiscard]] std::vector<QuestState> TakeQuestChanges() const noexcept override;
-    void SetHour(float aHours) noexcept override;
-    void AdvanceTime(float aHours) noexcept override;
     void RecordActivation(uint32_t aObjectFormId, uint32_t aActivatorFormId, uint8_t aOpenState) noexcept override;
     void RecordAnimation(uint32_t aObjectFormId, const std::string& acAnimation, const std::string& acEvent, uint32_t aPullerFormId) noexcept override;
     void RecordItems(uint32_t aObjectFormId, uint32_t aItemFormId) noexcept override;

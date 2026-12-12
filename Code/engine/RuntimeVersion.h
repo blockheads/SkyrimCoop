@@ -6,7 +6,6 @@
 #include <string_view>
 
 // Every difference between the two Steam runtimes this build can target (docs/re/systems/runtime-versions.md).
-// The Sleep/Wait OK callback's ID (52488 / 524025) stays an #if in WaitBridge.cpp: build_re_data.py reads it there.
 namespace SkyrimRuntime
 {
 #if COOP_SKYRIM_1_6_1170

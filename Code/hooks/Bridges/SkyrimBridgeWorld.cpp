@@ -1,6 +1,5 @@
 // SkyrimBridge: the calendar, the clock and the weather.
 #include "SkyrimBridgeInternal.h"
-#include <TimeCalls.h>
 
 uint32_t SkyrimBridge::GetCurrentWeatherId() const noexcept
 {
@@ -16,11 +15,6 @@ float SkyrimBridge::GetGameTimeHours() const noexcept
     if (const TimeData* pTime = TimeData::Get())
         return pTime->GameHour ? pTime->GameHour->f : 0.f;
     return 0.f;
-}
-
-void SkyrimBridge::SetSharedTimeScale(float aMultiplier) noexcept
-{
-    TimeCalls::SetSharedMultiplier(aMultiplier);
 }
 
 float SkyrimBridge::GetRealFrameSeconds() const noexcept

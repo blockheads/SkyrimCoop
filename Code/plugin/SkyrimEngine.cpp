@@ -16,7 +16,6 @@
 #include <Bridges/JoinBridge.h>
 #include <Bridges/SkyrimBridge.h>
 #include <Bridges/SteamBridge.h>
-#include <Bridges/WaitBridge.h>
 #include <Diagnostics/Perf.h>
 #include <core/Profile.h>
 #include <LoadGameEvents.h>
@@ -35,7 +34,6 @@ public:
     IDialogueBridge& Dialogue() noexcept override { return m_dialogue; }
     ISteamBridge& Steam() noexcept override { return m_steam; }
     IJoinBridge& Join() noexcept override { return m_join; }
-    IWaitBridge& Wait() noexcept override { return m_wait; }
     IBodyBridge& Bodies() noexcept override { return m_bodies; }
     ICrimeBridge& Crime() noexcept override { return m_crime; }
     IBugReportBridge& BugReports() noexcept override { return m_bugReports; }
@@ -115,7 +113,6 @@ private:
     DialogueBridge m_dialogue;
     SteamBridge m_steam;
     JoinBridge m_join;
-    WaitBridge m_wait;
     BodyBridge m_bodies;
     CrimeBridge m_crime;
     BugReportBridge m_bugReports;

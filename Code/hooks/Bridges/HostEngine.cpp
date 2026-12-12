@@ -38,13 +38,11 @@
 #include <Forms/TESObjectCELL.h>
 #include <Forms/TESWorldSpace.h>
 #include <Forms/TESQuest.h>
-#include <Forms/TESWeather.h>
 #include <world/FormChangeRows.h>
 #include <ReferenceStates.h>
 #include <world/WorldStateLog.h>
 #include <TES.h>
 #include <SaveLoad.h>
-#include <Sky/Sky.h>
 #include <Actor.h>
 #include <Forms/MagicItem.h>
 #include <Magic/EffectItem.h>
@@ -64,7 +62,6 @@
 #include <utility>
 #include <RTTI.h>
 #include <WorldCalls.h>
-#include <TimeCalls.h>
 #include <MagicCalls.h>
 #include <ItemCalls.h>
 #include <Intercepts/Pickup.h>
@@ -315,34 +312,6 @@ HostEngine::~HostEngine() noexcept
     GlobalEvents::Stop();
 }
 
-std::optional<HostSky> HostEngine::ReadWeather() const noexcept
-{
-    const Sky* pSky = Sky::Get();
-    const TESWeather* pWeather = pSky ? pSky->GetWeather() : nullptr;
-    if (!pWeather || pWeather->formID == Sky::kWorldMapWeather)
-        return std::nullopt;
-    const auto cWeather = ToSession(pWeather->formID);
-    if (!cWeather)
-        return std::nullopt;
-    const TESRegion* pRegion = Sky::PlayerWeatherRegion();
-    // Forced: a script's or the console's, overriding, or set and the region not read since (weather.md).
-    const bool cForced = pSky->pOverrideWeather || (Sky::s_pSetWeather == pWeather && !pRegion);
-    return HostSky{.Weather = *cWeather, .Forced = cForced,
-                   .Region = pRegion ? ToSession(pRegion->formID).value_or(GameId{}) : GameId{}};
-}
-
-std::optional<GameId> HostEngine::RegionWeather(const GameId& acRegion) const noexcept
-{
-    auto* pRegion = Cast<TESRegion>(TESForm::GetById(ToGame(acRegion)));
-    const Sky* pSky = Sky::Get();
-    if (!pRegion || !pSky)
-        return std::nullopt;
-    // Set on each change of the shown weather (26231); none yet since the load: as that change would.
-    if (!pRegion->pCurrentWeather && pSky->GetWeather())
-        pRegion->SetCurrentWeather(pSky->GetWeather());
-    return pRegion->pCurrentWeather ? ToSession(pRegion->pCurrentWeather->formID) : std::nullopt;
-}
-
 std::optional<DetectionRules::EyeReading> HostEngine::ReadEye(uint32_t aSessionId) const noexcept
 {
     auto* pCopy = Cast<Actor>(TESForm::GetById(Utils::GetFormIdBySessionId(aSessionId)));
@@ -411,15 +380,6 @@ std::vector<QuestState> HostEngine::TakeQuestChanges() const noexcept
             if (const auto cSessionId = ToSession(cId))
                 quests.push_back(ReadQuest(*pQuest, *cSessionId, m_created, m_pendingActorAliases));
     return quests;
-}
-
-void HostEngine::SetHour(float aHours) noexcept
-{
-    BridgeTrail::Record("SetHour", 0);
-    TimeData* pTime = TimeData::Get();
-    if (!pTime || !pTime->GameHour)
-        return;
-    TimeCalls::Advance(*pTime, std::fmod(aHours - pTime->GameHour->f + 24.f, 24.f));
 }
 
 void HostEngine::RecordActivation(uint32_t aObjectFormId, uint32_t aActivatorFormId, uint8_t aOpenState) noexcept
@@ -794,15 +754,6 @@ std::optional<std::vector<ObjectChange>> HostEngine::ReadCellState(const GameId&
             changes.push_back(std::move(*contents));
     }
     return changes;
-}
-
-void HostEngine::AdvanceTime(float aHours) noexcept
-{
-    // The host may already be loading after following the guest. Run calendar work outside its VM update job.
-    MainLoopTasks::Queue([aHours] {
-        if (auto* pTime = TimeData::Get())
-            TimeCalls::Advance(*pTime, aHours);
-    });
 }
 
 std::optional<std::vector<Followers::State>> HostEngine::ReadFollowers() const noexcept

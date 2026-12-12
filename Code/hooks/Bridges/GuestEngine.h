@@ -9,7 +9,6 @@
 #include <Messages/ScriptMessages.h>
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
-#include <Values/TimeModel.h>
 
 #include <algorithm>
 #include <functional>
@@ -41,10 +40,6 @@ public:
 
     NO_COPY_MOVE(GuestEngine);
 
-    void SetCalendar(const TimeModel& acTime) noexcept override;
-    bool HoldWeather(const GameId& acWeather) noexcept override;
-    void ReleaseWeather() noexcept override;
-    [[nodiscard]] GameId ReadWeatherRegion() const noexcept override;
     void HoldEye(const DetectionRules::EyeReading& acReading) noexcept override;
     void ReleaseEye() noexcept override;
     bool RunPlayerNative(const Payloads::RoutedCall& acCall, std::function<void(LocalValue)> aOnReturn) noexcept override;
