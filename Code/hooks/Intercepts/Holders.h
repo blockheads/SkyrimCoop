@@ -1,6 +1,9 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
+#include <memory>
 
+struct Actor;
 struct ExtraDataList;
 struct FxDelegateArgs;
 struct TESBoundObject;
@@ -19,6 +22,7 @@ struct HolderCallbacks
     uintptr_t (*payment)(TESObjectREFR*, TESObjectREFR*, uint32_t, const void*, PayGold){};
     bool (*move)(const TESObjectREFR*, const TESObjectREFR*, const TESBoundObject*, ExtraDataList*, int32_t,
                  ITEM_REMOVE_REASON){};
+    std::shared_ptr<std::atomic<bool>> (*outfit)(const Actor*){};
 };
 
 void SetHolderCallbacks(HolderCallbacks aCallbacks);

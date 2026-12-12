@@ -28,7 +28,7 @@ struct EquipSink final : BSTEventSink<TESEquipEvent>
     BSTEventResult OnEvent(const TESEquipEvent* apEvent, const EventDispatcher<TESEquipEvent>*) override
     {
         if (apEvent && apEvent->actor)
-            s_equipped(apEvent->actor->formID, apEvent->baseObject);
+            s_equipped(apEvent->actor, apEvent->baseObject);
         return BSTEventResult::kOk;
     }
 };

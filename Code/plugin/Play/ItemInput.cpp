@@ -137,9 +137,12 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
         input->holderChanges.Post(aTo);
 }
 
-void Changed(uint32_t aActor, uint32_t aBase)
+void Changed(const TESObjectREFR* apActor, uint32_t aBase)
 {
-    Moved(0, aActor, aBase);
+    if (apActor->formType == FormType::Character && apActor->formID != kPlayer)
+        if (const auto signal = CopySignal(static_cast<const Actor*>(apActor)))
+            signal->store(true, std::memory_order_release);
+    Moved(0, apActor->formID, aBase);
 }
 } // namespace
 
@@ -156,7 +159,7 @@ void ConnectItems()
     });
     Native::SetAliasSelector(&SelectAlias);
     ContainerEvents::Configure(&Moved, &Changed);
-    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move});
+    Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move, &CopySignal});
     Hooks::SetDropCallback(&Dropping);
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
 }

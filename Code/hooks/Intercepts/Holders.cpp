@@ -134,7 +134,11 @@ struct ResetOutfit : Detour<418622>
     static void Hook(TESNPC* apBase, Actor* apActor, bool aFirst, bool aSecond, bool aThird, bool aFourth)
     {
         const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+        // 16100 clears worn lists directly. Pin this registration before any nested calls.
+        const auto changed = s_callbacks.outfit ? s_callbacks.outfit(apActor) : nullptr;
         Real(apBase, apActor, aFirst, aSecond, aThird, aFourth);
+        if (changed)
+            changed->store(true, std::memory_order_release);
     }
 };
 

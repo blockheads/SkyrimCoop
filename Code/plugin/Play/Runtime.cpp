@@ -405,6 +405,11 @@ bool ChoosePackage(Actor* apActor)
 
 } // namespace
 
+std::shared_ptr<std::atomic<bool>> CopySignal(const Actor* apActor)
+{
+    return s_actors.ChangeSignal(apActor);
+}
+
 std::shared_ptr<GameInput> ActionInput()
 {
     const auto input = s_input.load();

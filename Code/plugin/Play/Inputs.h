@@ -1,7 +1,9 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <memory>
 
+struct Actor;
 struct IMenu;
 class UI;
 struct TESForm;
@@ -32,6 +34,7 @@ void MapChanged(const TESForm* apForm, uint32_t aFlags);
 void AttachMap(bool aAttached);
 void MapOpening(UI& aUi, IMenu& aMenu);
 [[nodiscard]] MapPort& Maps();
+[[nodiscard]] std::shared_ptr<std::atomic<bool>> CopySignal(const Actor* apActor);
 void ConnectItems();
 void ConnectObjects(Native::ActorCopies& aActors, const Native::Simulation& aBodies);
 void DetachObjects();
