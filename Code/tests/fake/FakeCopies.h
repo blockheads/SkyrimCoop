@@ -95,6 +95,8 @@ struct FakeCopies final : CopyPort
     uint64_t registration{};
     uint32_t nextForm{0xFF000012};
     bool hasProcess{true};
+    bool refuseDraw{};
+    unsigned draws{};
     std::vector<BuildStep> calls;
     std::function<void()> reenter;
     std::optional<BuildStep> refuse;
@@ -112,7 +114,8 @@ struct FakeCopies final : CopyPort
     void Dress(const PlaybackActor& aActor, const std::vector<Garment>& aItems) override;
     void Equip(const PlaybackActor& aActor, const Hands& aHands) override;
     void Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                 std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks) override;
+                 std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
+                 std::optional<bool> aDraw) override;
     void Rebuild(SubjectId aId);
 
   private:

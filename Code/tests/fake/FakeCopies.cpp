@@ -249,7 +249,8 @@ void Write(ActorPool& aPool, const PoolWrite& aWrite)
 } // namespace
 
 void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                         std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks)
+                         std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
+                         std::optional<bool> aDraw)
 {
     auto* actor = Resolve(aActor, BuildStep::State);
     if (!actor || !actor->process)
@@ -259,6 +260,16 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
     {
         next.dead = actor->state.dead;
         next.raised = actor->state.raised;
+    }
+    next.drawn = actor->state.drawn;
+    if (aDraw)
+    {
+        ++draws;
+        if (!refuseDraw)
+        {
+            next.drawn = *aDraw;
+            actor->weaponChanging = false;
+        }
     }
     noise[actor->key.form] = aState.noise;
     next.factions = actor->state.factions;

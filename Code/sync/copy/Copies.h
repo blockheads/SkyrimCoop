@@ -90,6 +90,8 @@ class Copies
     std::map<SubjectId, ActorKey> m_blockedRemoval;
     // Only new models wait. An ordinary outfit or value change never hides a live actor.
     std::map<SubjectId, uint64_t> m_unseen;
+    uint64_t m_now{};
+    std::map<SubjectId, uint64_t> m_drawDue;
     uint64_t m_oldest{};
     uint64_t m_timeouts{};
     struct Pose

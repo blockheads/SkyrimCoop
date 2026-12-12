@@ -52,6 +52,8 @@ bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget)
         aSeen.mountOwner.reset();
     // ProcessTracking consumes gaze directly. A glance alone must never schedule actor-value writes.
     aSeen.gaze = aTarget.gaze;
+    if (aTarget.dead)
+        aSeen.drawn = aTarget.drawn;
     return aSeen == aTarget;
 }
 
@@ -88,6 +90,22 @@ std::vector<FactionRank> ReconcileFactions(std::span<const FactionRank> aSeen, s
         aTarget = aTarget.subspan(1);
     }
     return changes;
+}
+
+bool NeedsDraw(const NativeActor& aSeen, const ActorCondition& aTarget)
+{
+    return !aTarget.dead && (aSeen.weaponChanging || aSeen.state.drawn != aTarget.drawn);
+}
+
+std::optional<bool> CorrectDraw(const NativeActor& aSeen, const ActorCondition& aTarget, const uint64_t* apDue,
+                                uint64_t aNow)
+{
+    if (!NeedsDraw(aSeen, aTarget) || (apDue && aNow < *apDue))
+        return {};
+    // An animation heading the right way can finish itself. A stalled graph gets one grace period.
+    if (aSeen.weaponChanging && aSeen.state.drawn != aTarget.drawn && !apDue)
+        return {};
+    return aTarget.drawn;
 }
 
 bool CanRender(BuildStep aStep)
@@ -334,7 +352,7 @@ BuildStep DecideBuild(WorldId aWorld, ActorLife aBody, const ActorReport* apTarg
         return BuildStep::Wait;
     if (aSeen->hands != apTarget->hands)
         return BuildStep::Hands;
-    if ((!apTarget->state.dead && aSeen->weaponChanging) || !SameCondition(aSeen->state, apTarget->state))
+    if (NeedsDraw(*aSeen, apTarget->state) || !SameCondition(aSeen->state, apTarget->state))
         return BuildStep::State;
     return BuildStep::Ready;
 }

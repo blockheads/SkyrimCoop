@@ -336,7 +336,8 @@ void ActorCopies::Revive(const PlaybackActor& aActor, bool aRaised)
 }
 
 void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aState,
-                          std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks)
+                          std::span<const PoolWrite> aWrites, std::span<const FactionRank> aRanks,
+                          std::optional<bool> aDraw)
 {
     auto* entry = Find(aActor.Key());
     if (!entry)
@@ -374,8 +375,8 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
         for (const auto& write : aWrites)
             WritePool(*actor, write);
         entry->RestoreState(*actor, aState, aRanks);
-        if (!aState.dead && (actor->actorState.IsWeaponChanging() || actor->actorState.IsWeaponDrawn() != aState.drawn))
-            actor->ShowWeaponDrawn(aState.drawn);
+        if (aDraw && !actor->IsDeleted() && !actor->IsDead())
+            actor->ShowWeaponDrawn(*aDraw);
     }
 }
 } // namespace Coop::Native

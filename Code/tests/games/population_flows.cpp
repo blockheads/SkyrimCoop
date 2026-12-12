@@ -310,3 +310,54 @@ TEST_CASE_METHOD(Inn, "Instant opacity waits for middle process and later fades 
         CHECK(copy.key == key);
     }
 }
+
+TEST_CASE_METHOD(Inn, "A refused draw retries without a new report and a real draw gets time to finish",
+                 "[copies][weapon-draw][req:features/animation:E15]")
+{
+    auto& owner = homeActors.population->front().actor->state;
+    owner.drawn = false;
+    Scan();
+    auto& copy = awayActors.actors.at(kInnkeeper);
+    REQUIRE_FALSE(copy.state.drawn);
+    const bool refused = GENERATE(false, true);
+    awayActors.refuseDraw = refused;
+    owner.drawn = true;
+    auto report = *homeActors.population->front().actor;
+    report.body = copy.key.body;
+    host.Actors().Report(report);
+    copy.weaponChanging = !refused;
+    Frames(5);
+    CHECK_FALSE(copy.state.drawn);
+    CHECK(copy.weaponChanging != refused);
+    const auto attempts = awayActors.draws;
+    now += 200;
+    Frames(10);
+    CHECK(awayActors.draws == attempts);
+    CHECK_FALSE(copy.state.drawn);
+    awayActors.refuseDraw = false;
+    copy.weaponChanging = false; // the clip finished on the wrong side
+    now += 50;
+    Frames(4);
+    CHECK(copy.state.drawn);
+    CHECK(awayActors.draws == attempts + 1);
+    CHECK(away.events.empty());
+    owner.drawn = false;
+    Scan();
+    CHECK_FALSE(copy.state.drawn);
+}
+
+TEST_CASE_METHOD(Inn, "A dying guard dropping his hands cannot order a sheathe on the guest",
+                 "[copies][weapon-draw][req:general/same-on-every-game:R4]")
+{
+    Scan();
+    const auto& shown = awayActors.actors.at(kInnkeeper);
+    REQUIRE(shown.state.drawn);
+    const auto attempts = awayActors.draws;
+    auto& owner = homeActors.population->front().actor->state;
+    owner.dead = true;
+    owner.drawn = false;
+    Scan();
+    CHECK(guest.Actors().Status()->actors.at(kInnkeeper).record.actor.state.dead);
+    CHECK(shown.state.drawn);
+    CHECK(awayActors.draws == attempts);
+}

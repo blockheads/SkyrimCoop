@@ -297,3 +297,19 @@ TEST_CASE("Actor reports cannot forge a death state, NPC noise or ambiguous rank
         CHECK_FALSE(accepts());
     }
 }
+
+TEST_CASE("Only unsettled hands need a delayed correction", "[copies][weapon-draw]")
+{
+    NativeActor copy{};
+    ActorCondition target;
+    const uint64_t due = 350;
+    CHECK_FALSE(CorrectDraw(copy, target, nullptr, 100));
+    target.drawn = true;
+    CHECK(CorrectDraw(copy, target, nullptr, 100) == true);
+    copy.weaponChanging = true;
+    CHECK_FALSE(CorrectDraw(copy, target, nullptr, 100));
+    CHECK_FALSE(CorrectDraw(copy, target, &due, 349));
+    CHECK(CorrectDraw(copy, target, &due, 350) == true);
+    target.dead = true;
+    CHECK_FALSE(CorrectDraw(copy, target, &due, 500));
+}
