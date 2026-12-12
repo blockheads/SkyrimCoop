@@ -250,8 +250,10 @@ TEST_CASE_METHOD(ClockGames, "Rest admission follows combat and authenticated re
     {
         guest.Time().Choose({1, true});
         Send(guest, ben);
+        home.open = true; // The host's personal slider already exists when the guest wins.
         host.Time().Choose({3});
         Settle();
+        CHECK(home.stops == 0);
         REQUIRE(home.driver);
         CHECK(home.sleeping);
         CHECK(home.remaining == 3600);

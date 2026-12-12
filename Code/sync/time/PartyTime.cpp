@@ -58,15 +58,6 @@ void PartyTime::Observe(const LocalTime& aLocal)
 
 void PartyTime::Apply(const RestState& aNotice, uint64_t aNow)
 {
-    if (aNotice.phase == RestPhase::Refused)
-    {
-        if (m_pending && m_pending == aNotice.choice && aNotice.starter == m_session.Local())
-        {
-            m_pending = 0;
-            m_port->EndRest();
-        }
-        return;
-    }
     if (!AcceptRest(m_rest ? &*m_rest : nullptr, aNotice))
         return;
     m_rest = aNotice;
@@ -125,9 +116,21 @@ void PartyTime::BetweenFrames(GameLoop, uint64_t aNow)
     m_port->LimitRate(m_limit);
     Watch(ItemWindow::Container, m_container);
     Watch(ItemWindow::Barter, m_barter);
+    bool refused{};
     for (const auto& report : m_reports)
-        Apply(report, aNow);
+    {
+        if (report.phase != RestPhase::Refused)
+            Apply(report, aNow);
+        else if (report.choice == m_pending && report.starter == m_session.Local())
+            refused = true;
+    }
     m_reports.clear();
+    // A competing choice may have won in this same batch. Do not hide its newly shared menu.
+    if (refused && m_pending)
+    {
+        m_pending = 0;
+        m_port->EndRest();
+    }
     if (m_rest && !m_ready && m_port->RestReady())
     {
         m_ready = true;
