@@ -2,9 +2,8 @@
 #include <core/Versions.h>
 #include <fake/FakeSteam.h>
 #include <fake/SaveGames.h>
-#include <game/NetworkGame.h>
+#include <game/Visit.h>
 #include <join/Images.h>
-#include <join/SteamRoom.h>
 #include <join/rules/Picker.h>
 
 using namespace Coop;
@@ -35,43 +34,17 @@ Character Hero(CharacterId aId, ActorLife aBody, uint64_t aAccount, const char* 
 struct SteamPlayer
 {
     FakeSteam steam;
-    SteamRoom room{steam};
     FakeInventory inventory;
     FakeCopies copies;
     FakeSave files{inventory, copies};
-    NetworkGame net{{.inventory = inventory, .copies = &copies, .saves = &files},
-                    {"same", {Versions::Pack(1, 7, 104), Versions::Pack(2, 3, 1)}, {{{"Skyrim.esm", 0, false}}}},
-                    room};
-    std::optional<SteamRoom::Closed> lost;
+    Visit visit{steam,
+                {.inventory = inventory, .copies = &copies, .saves = &files},
+                {"same", {Versions::Pack(1, 7, 104), Versions::Pack(2, 3, 1)}, {{{"Skyrim.esm", 0, false}}}}};
+    NetworkGame& net = visit.Network();
+    SteamRoom::Events events;
 
     SteamPlayer(SteamHub& aHub, uint64_t aAccount) : steam(aHub, aAccount)
     {
-    }
-
-    void Frame(uint64_t aNow)
-    {
-        net.BetweenFrames();
-        const auto events = room.Update(aNow);
-        if (events.opened)
-        {
-            REQUIRE(events.opened->account == kHost);
-            REQUIRE(net.Connect(events.opened->port));
-        }
-        for (const auto& closed : events.closed)
-        {
-            lost = closed;
-            CHECK(room.Account(closed.port) == 0);
-            net.Lost(closed.port, closed.reason);
-        }
-        net.Update(aNow);
-        room.Flush();
-    }
-
-    void Leave()
-    {
-        // Lose the tunnel first. The other game must retire the route without an ENet goodbye.
-        room.Stop();
-        net.Close();
     }
 };
 
@@ -84,15 +57,22 @@ struct SteamVisit
     uint16_t listener{};
     uint64_t now{};
 
+    void Frame()
+    {
+        ++now;
+        for (auto* player : {&host, &guest, &other})
+        {
+            player->events = player->visit.Frame(now);
+            if (player->events.opened)
+                CHECK(player->events.opened->account == kHost);
+        }
+    }
+
     void Until(auto aDone)
     {
         for (int frame = 0; frame < 1000 && !aDone(); ++frame)
-        {
-            host.Frame(++now);
-            guest.Frame(now);
-            other.Frame(now);
-        }
-        CAPTURE(now, host.net.Problem(), guest.net.Problem(), other.net.Problem());
+            Frame();
+        CAPTURE(now, host.visit.Problem(), guest.visit.Problem(), other.visit.Problem());
         REQUIRE(aDone());
     }
 
@@ -105,21 +85,20 @@ struct SteamVisit
         saved.story = kStory;
         saved.characters = {local, retained};
         host.files.onSave = [this] { host.net.Playing()->Files({host.files.key, host.files.saved}); };
-        listener = host.net.Host(world, local, &saved);
+        listener = host.visit.Host(world, local, &saved);
         REQUIRE(listener);
-        REQUIRE(host.room.Host(listener));
-        Until([&] { return host.room.Ready(); });
+        Until([&] { return host.visit.Room().Ready(); });
         REQUIRE(host.net.Playing()->Story() == kStory);
     }
 
     void Invite(SteamPlayer& aPlayer)
     {
-        REQUIRE(host.room.Invite(aPlayer.steam.GetUserId()));
+        REQUIRE(host.visit.Room().Invite(aPlayer.steam.GetUserId()));
         REQUIRE_FALSE(aPlayer.steam.invites.empty());
         aPlayer.steam.ChooseJoin(aPlayer.steam.invites.back().first);
-        const auto requests = aPlayer.room.Update(++now).joinRequests;
-        REQUIRE(requests == std::vector{host.room.GetStatus().lobby});
-        REQUIRE(aPlayer.room.Join(requests.front(), aPlayer.net.OpenGuest()));
+        Until([&] { return !aPlayer.events.joinRequests.empty(); });
+        REQUIRE(aPlayer.events.joinRequests == std::vector{host.visit.Room().GetStatus().lobby});
+        REQUIRE(aPlayer.visit.Join(aPlayer.events.joinRequests.front()));
         Until([&] { return aPlayer.net.Offer().has_value(); });
         REQUIRE(aPlayer.net.Offer()->story == kStory);
     }
@@ -141,6 +120,43 @@ struct SteamVisit
     }
 };
 } // namespace
+
+TEST_CASE_METHOD(SteamVisit, "A failed lobby request releases the link and solo invites still reach the player",
+                 "[steam][visit][join][req:features/session:R1][req:features/session:R6]")
+{
+    Host();
+    REQUIRE_FALSE(guest.visit.Join(0));
+    CHECK(guest.net.Closed());
+    CHECK_FALSE(guest.visit.Problem().empty());
+    REQUIRE(guest.visit.Join(123)); // A lobby that no longer exists.
+    CHECK(guest.visit.Problem().empty());
+    Until([&] { return guest.net.Closed(); });
+    CHECK(guest.visit.Problem().contains("lobby"));
+    CHECK_FALSE(guest.net.Callbacks());
+    Invite(guest);
+    CHECK(guest.visit.Problem().empty());
+    CHECK_FALSE(guest.visit.Join(host.visit.Room().GetStatus().lobby));
+    CHECK(guest.net.Offer());
+}
+
+TEST_CASE_METHOD(SteamVisit, "A late Steam acceptance cannot reopen a guest after its local world changed",
+                 "[steam][visit][join][req:features/session:R1][req:features/session:R4]")
+{
+    Host();
+    REQUIRE(guest.visit.Join(host.visit.Room().GetStatus().lobby));
+    Until([&] { return guest.visit.Room().GetStatus().state == SteamRoom::State::Connecting; });
+    const auto old = guest.net.Callbacks();
+    REQUIRE(old);
+    old->replaced = true;
+    Frame(); // The host accepts before the guest polls Steam.
+    CHECK_FALSE(guest.events.opened);
+    CHECK(guest.net.Closed());
+    CHECK(guest.visit.Room().GetStatus().state == SteamRoom::State::Idle);
+    CHECK_FALSE(host.net.HasGuests());
+    Invite(guest);
+    CHECK(guest.net.Callbacks() != old);
+    CHECK(host.files.saves == 0);
+}
 
 TEST_CASE_METHOD(SteamVisit, "An invited Steam account installs only its selected character before joining play",
                  "[steam][visit][join][save-sync][req:features/session:R1][req:features/session:R2]")
@@ -167,6 +183,10 @@ TEST_CASE_METHOD(SteamVisit, "An invited Steam account installs only its selecte
     guest.net.Playing()->Loaded({guest.files.key, LoadResult::Loaded});
     Until([&] { return guest.net.InParty(); });
     CHECK(guest.net.Callbacks() != old);
+    old->pickups.Post(cup);
+    Frame();
+    REQUIRE(guest.net.InParty());
+    CHECK(old->pickups.Drain() == std::vector{cup});
     CHECK(guest.files.sheet == brought.sheet);
     CHECK(guest.files.inherited.at(goldStack) == 22);
     CHECK(guest.inventory.bag.at(goldStack) == 13);
@@ -187,7 +207,11 @@ TEST_CASE_METHOD(SteamVisit, "A different account cannot see or import the host'
     collision.id = retained.id;
     Choose(guest, collision, CharacterSourceRow::Current);
     Until([&] { return guest.net.Closed(); });
-    CHECK(guest.net.Problem().contains("character"));
+    CHECK(guest.visit.Problem().contains("character"));
+    CHECK(guest.visit.Room().GetStatus().state == SteamRoom::State::Idle);
+    CHECK(host.visit.Notification() == guest.visit.Problem());
+    CHECK(host.visit.Problem().empty());
+    CHECK(host.visit.Room().Ready());
     CHECK_FALSE(host.net.HasGuests());
     CHECK(host.files.saves == 0);
     CHECK(guest.files.loads == 0);
@@ -201,12 +225,12 @@ TEST_CASE_METHOD(SteamVisit, "A direct loopback hello gets no offer even while a
     Invite(guest);
     const auto source = other.net.OpenGuest();
     REQUIRE(source);
-    REQUIRE(host.room.Account(source) == 0);
+    REQUIRE(host.visit.Room().Account(source) == 0);
     REQUIRE(other.net.Connect(listener));
     Until([&] { return other.net.Closed() || other.net.Offer() || other.net.Playing(); });
     REQUIRE(other.net.Closed());
     CHECK_FALSE(other.net.Offer());
-    CHECK_FALSE(other.net.Problem().empty());
+    CHECK_FALSE(other.visit.Problem().empty());
     CHECK_FALSE(host.net.HasGuests());
     CHECK(guest.net.Offer());
     CHECK(host.files.saves == 0);
@@ -224,12 +248,25 @@ TEST_CASE_METHOD(SteamVisit, "The host quitting during the guest's native load e
     REQUIRE(guest.net.Playing()->Loading() == LoadResult::Pending);
     const auto callbacks = guest.net.Callbacks();
     REQUIRE(callbacks);
-    host.Leave();
+    host.visit.Close();
+    Until([&] { return !guest.events.closed.empty(); });
+    REQUIRE(guest.events.closed.size() == 1);
+    const auto lost = guest.events.closed.front();
+    CHECK(lost.account == kHost);
+    CHECK(guest.visit.Room().Account(lost.port) == 0);
+    CHECK_FALSE(guest.net.Playing());
+    CHECK_FALSE(guest.net.Callbacks());
+    guest.inventory.busy = true;
+    guest.visit.Close();
+    guest.visit.Close();
+    Frame();
+    CHECK(guest.events.closed.empty());
+    CHECK_FALSE(guest.net.Closed());
+    CHECK_FALSE(guest.visit.Join(123));
+    guest.inventory.busy = false;
     Until([&] { return guest.net.Closed(); });
-    REQUIRE(guest.lost);
-    CHECK(guest.lost->account == kHost);
-    CHECK(guest.net.Problem() == guest.lost->reason);
-    CHECK(guest.net.Problem().contains("host"));
+    CHECK(guest.visit.Problem() == lost.reason);
+    CHECK(guest.visit.Problem().contains("host"));
     CHECK(callbacks->replaced.load());
     CHECK_FALSE(guest.net.InParty());
     CHECK_FALSE(guest.files.sheet);
@@ -243,16 +280,9 @@ TEST_CASE_METHOD(SteamVisit, "A lost guest retires on both games and rejoins whi
     Until([&] { return guest.net.InParty(); });
     const auto before = guest.net.Playing()->Actors().Status();
     const auto actor = before->local.actor;
-    auto updated = brought;
-    ++updated.sheet->level;
     guest.copies.player = Dressed(before->local);
-    guest.copies.player->looks.name = updated.sheet->name;
-    guest.copies.player->state.level = updated.sheet->level;
-    guest.net.Playing()->ReportCharacter(guestId, before->local, *updated.sheet);
-    Until([&] {
-        const auto record = host.net.Playing()->PlayingCharacter(before->here);
-        return record && record->sheet == updated.sheet;
-    });
+    guest.copies.player->looks.name = brought.sheet->name;
+    guest.copies.player->state.level = brought.sheet->level;
 
     Choose(other, retained, CharacterSourceRow::Host);
     Until([&] {
@@ -264,19 +294,33 @@ TEST_CASE_METHOD(SteamVisit, "A lost guest retires on both games and rejoins whi
     CHECK(playing->account == kFriend);
     CHECK(playing->id == retained.id);
 
-    guest.Leave();
+    // The host polls first, so the last report and the Steam close reach it together on the next frame.
+    REQUIRE(guest.net.InParty());
+    auto updated = brought;
+    ++updated.sheet->level;
+    guest.copies.player->state.level = updated.sheet->level;
+    guest.net.Playing()->ReportCharacter(guestId, before->local, *updated.sheet);
+    Frame();
+    guest.visit.Close();
+    Frame();
+    REQUIRE(host.net.InParty());
+    CHECK(host.events.closed.empty());
+    const auto last = host.net.Playing()->PlayingCharacter(before->here);
+    REQUIRE(last);
+    CHECK(last->sheet == updated.sheet);
+    Until([&] { return !host.events.closed.empty(); });
+    REQUIRE(host.events.closed.size() == 1);
+    CHECK(host.events.closed.front().account == kGuest);
+    CHECK(host.visit.Room().Account(host.events.closed.front().port) == 0);
     Until([&] {
         return guest.net.Closed() && host.copies.deleted.contains(actor) && other.copies.deleted.contains(actor);
     });
-    REQUIRE(host.lost);
-    CHECK(host.lost->account == kGuest);
     REQUIRE(host.net.InParty());
     REQUIRE(other.net.InParty());
     CHECK_FALSE(host.net.Playing()->PlayingCharacter(before->here));
     CHECK(host.net.Playing()->Actors().Status()->retired.contains({actor, before->local.life}));
     CHECK(other.net.Playing()->Actors().Status()->retired.contains({actor, before->local.life}));
-    REQUIRE(host.net.Playing()->SavedCharacters(kGuest).size() == 1);
-    CHECK(host.net.Playing()->SavedCharacters(kGuest).front().id == guestId);
+    CHECK(host.net.Playing()->SavedCharacters(kGuest) == std::vector{*last});
     REQUIRE(host.net.Playing()->Grant({token, 2}));
     const StackKey reward{token};
     Until([&] { return other.inventory.bag.contains(reward); });
