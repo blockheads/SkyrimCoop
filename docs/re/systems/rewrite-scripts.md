@@ -156,9 +156,75 @@ calls it or tries to start it.
 
 Three transformation records can already be active before a callback and have stages.
 PlayerVampireQuest (Skyrim.esm EAFD5) has no player alias, PlayerWerewolfQuest (2BA16)
-changes its fill, and DLC1PlayerVampireQuest (Dawnguard local 71D0) has three aliases.
+has six stages and no ALFR, and DLC1PlayerVampireQuest (Dawnguard local 71D0) has three aliases.
 The last is resolved by editor ID because its master index varies. See PlayerVampireQuestScript,
 WerewolfChangeEffectScript 24–36 and DLC1VampireChangeEffectScript 19–25. These exceptions
 also let the first synchronous stage run privately. Other ambiguous staged helpers remain shared.
 The learned list lasts one world. An incoming call, a runtime fill, a stage request and a
 character record cannot extend it. A save carries variables only for locally recognized quests.
+
+## Calling a personal script
+
+[ScriptFunction::Call 105466](papyrus-guest-scripts.md#calls-into-a-quest-system-quests-2026-10-28)
+at 0x141479510 sees the callee's frame. A nested story call into another player's
+quest completes here with an empty result. A supported call travels once to that character.
+An unsupported call for the local player runs unchanged. The cache checks the function,
+receiver type, pooled name pointer and parameter count. A reload reusing all four can still
+misclassify a method. The receiver always checks the installed binding independently.
+The population profiler's `script_method` covers the decision, excluding Skyrim's original.
+
+The receiver requires the current character, an independently owned quest and a directly
+declared normal void script method in the bound type with no named states. It verifies
+every parameter against the installed signature before dispatch (see the VM argument
+check 105148 in [Papyrus](papyrus-guest-scripts.md)). Up to eight arguments carry booleans,
+signed integers, finite floats or the recipient's Actor. No arbitrary object handles, native
+functions, events, fragments or inherited methods. An accepted dispatch proves submission
+only. Code inside an installed script still runs with that script's ordinary capabilities.
+
+QF_VC01_0005C625.psc 48 calls PlayerVampireQuestScript.VampireCure with one player Actor.
+DLC1VampireTurnScript.psc 347 calls VampireChange with the same argument shape. R6 makes
+only the story cure party-wide, so that dispatch retains the specific method check.
+A local effect keeps its own recipient. A guest stage write (e.g. PlayerVampireQuestScript
+196–198) needs a live sender, an owned source, a reference to the shared target on the
+host's bound source and an existing eligible stage. The host cannot prove the guest took
+that branch. The guest receives no synchronous success result. At most sixteen distinct
+orders wait for one presentation. Duplicate orders coalesce.
+
+`Runtime::PersonalScriptStatus()` returns learned quest IDs and per-world counts keyed
+by `kBodyDropNames`. A refusal warns once per reason per world on the frame thread.
+A travelling recipient misses that relay. There is no replay after arrival or a failed
+dispatch. A local disease timer is the VM's own registration. A relay dropped during a
+load cannot reliably be inferred later from a changed race or a timer.
+
+## Character script rows
+
+`PersonalState::scripts` replaces the fixed vampire record. Up to sixteen plugin quest
+IDs each carry at most 64 fields keyed by bound script and variable name (128 bytes each,
+case folded), plus `clocksKnown` and two update registrations. Field bits represent a
+boolean, signed 32-bit integer, finite float, elapsed game days or a stable Race form ID.
+A missing race is zero. The VM also stores editor wiring as object properties. Only the
+typed `::CureRace_var` is carried among those forms, because PlayerVampireQuestScript
+130–157 assigns the mortal race alongside twenty editor race constants. The vanilla cure
+itself checks the current race. Arrays, strings, alias script fields, execution state and
+suspended stacks do not transfer. Bump the enclosing record and wire versions together.
+Earlier layouts require their old reader and must fail the version check.
+
+PlayerVampireQuestScript 52, 187 and 220 use LastFeedTime in game days.
+Survival_NeedBase 84 and 373–374 and Survival_NeedHunger 230–244 use lastTimeInGameHours
+in hours. These two declared timestamps move as elapsed days and are rebased on the
+destination calendar. Ordinary floats retain their bits. No hunger stages, thresholds or
+timer periods are inferred. For each clock a one-shot carries remaining ticks and a
+repeating update restarts with its observed interval, losing the phase. A known absent
+registration removes the inherited one. The two locks above are tried separately.
+A busy clock leaves the destination registrations alone. Registration changes go through
+53937–53940 after all matching fields and resolved forms have been prepared.
+
+A busy, missing or incompatible binding can lose its optional state. It cannot veto
+character capture or installation. Skips warn once and increment the process-wide
+`skippedState`. Variable slots are read between frames on pinned objects, with a busy
+check rather than a VM-wide transaction. The race-return guard recognizes the two
+properties used by PlayerWerewolfChangeScript 127/402 and DLC1PlayerVampireChangeScript
+153/625. Without WerewolfBeastRace or VampireLordRace the requested race passes through.
+A mod's own beast form and resuming a transformation in progress across worlds remain
+unproven. The `personal-scripts` scenario checks the guest's disease, return, hunger and
+cure using AbVampire01 (2E1C3) and AbVampire02 (ED099). It has not been run in this lane.
