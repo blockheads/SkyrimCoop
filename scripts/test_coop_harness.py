@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 from coop_harness import Session
+from coop_harness.actions.actors import ActorsActions
 from coop_harness.actions.combat import CombatActions
 from coop_harness.actions.physics import PhysicsActions
 from coop_harness.common import WINDOWS
@@ -3254,6 +3255,58 @@ class DuoNudgeTests(unittest.TestCase):
         self.assertIsNone(self.nudge(self.home, now=start + 30 * 60))
         holder.release()
         self.assertIsNotNone(self.nudge(self.home, now=start + 30 * 60))
+
+
+class ClipLoads(unittest.TestCase):
+    def setUp(self):
+        self.ctx = MagicMock()
+        self.ctx.CLIP_LOADS_HELD = set()
+        self.ctx.failure = TestFailure
+
+    def test_missed_replies_leave_the_hold_for_unstage(self):
+        self.ctx.player_command.side_effect = [TestFailure("timeout"), {"held": True}, {"held": False}]
+        with self.assertRaisesRegex(TestFailure, "timeout"):
+            ActorsActions.hold_clip_loads(self.ctx, "client")
+        with self.assertRaisesRegex(TestFailure, "did not confirm"):
+            ActorsActions.hold_clip_loads(self.ctx, "client", False)
+        self.assertEqual(self.ctx.CLIP_LOADS_HELD, {"client"})
+        ActorsActions.hold_clip_loads(self.ctx, "client", False)
+        self.assertFalse(self.ctx.CLIP_LOADS_HELD)
+
+    def test_deletion_must_keep_the_same_copy_reader(self):
+        ctx = self.ctx
+        ctx.spawn_host_npc.return_value = (15, 3, 42)
+        ctx.graph_stream.return_value = {"actors": [{"form": 15, "role": "owner"}]}
+        ctx.host_npc_state.return_value = ctx.local_player.return_value = {"position": [1, 2, 3]}
+        ctx.game.return_value.rpc.side_effect = [None, {"ok": True, "deleted": True, "has_3d": False}]
+        ctx.wait_for.side_effect = lambda label, read, timeout: read() or read()
+        turn = dict(live=True, kind=47, copy=42, reader=7, owner_gone=False, callback_held=True)
+        other = dict(turn, copy=43, reader=8)
+        ctx.queued_clip_loads.side_effect = [[dict(turn, reader=1)], [], [other], [other, turn], [other, dict(turn, reader=9)]]
+        with self.assertRaisesRegex(TestFailure, "lost its queued turn reader"):
+            ActorsActions.copy_goes_while_turn_loads(ctx)
+        ctx.remove_host_npc.assert_called_once_with(15)
+        self.assertEqual(ctx.game.return_value.rpc.call_count, 2)
+        self.assertEqual([call.args for call in ctx.hold_clip_loads.call_args_list], [("client", False), ("client",)])
+
+    def test_instant_loads_need_proof_of_the_callback(self):
+        for held, message in ((False, "lost a queued"), (None, "could not identify")):
+            self.ctx.queued_clip_loads.return_value = [dict(live=True, kind=4, owner=7, callback_held=held)]
+            with self.assertRaisesRegex(TestFailure, message):
+                ActorsActions.expect_instant_callbacks_held(self.ctx, "client")
+
+    def test_only_private_readers_count_and_release_waits_for_the_queue(self):
+        ctx = self.ctx
+        ambient = dict(live=True, kind=4, owner=21, callback_held=True)
+        first = dict(ambient, owner=0, copy=30, reader=7)
+        second = dict(first, reader=8)
+        ctx.queued_clip_loads.side_effect = [[ambient, first], [first, second], [second], []]
+        ctx.game_frame.side_effect = [0, 15, 30, 45]
+        ctx.wait_for.side_effect = lambda label, read, timeout: read() or read()
+        result = ActorsActions.expect_instant_callbacks_held(ctx, "client", seconds=0)
+        self.assertEqual(result, {"instant_loads": 2})
+        self.assertEqual(ctx.queued_clip_loads.call_count, 4)
+        ctx.hold_clip_loads.assert_called_once_with(instance="client", held=False)
 
 
 class WhoWakes(unittest.TestCase):

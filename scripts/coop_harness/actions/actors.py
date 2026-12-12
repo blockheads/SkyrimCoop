@@ -175,8 +175,14 @@ class ActorsActions:
         """Stops (or restarts) that game's animation file job (63980, harness clip_loads): clip loads stay queued and no
         load's callback runs. unstage restarts it."""
         ctx.CLIP_LOADS_HELD = getattr(ctx, "CLIP_LOADS_HELD", set())
-        (ctx.CLIP_LOADS_HELD.add if held else ctx.CLIP_LOADS_HELD.discard)(instance)
-        return ctx.player_command(instance, {"cmd": "clip_loads", "hold": held})["held"]
+        if held:  # A missed reply can still leave the job held. Let unstage retry until release is confirmed.
+            ctx.CLIP_LOADS_HELD.add(instance)
+        reply = ctx.player_command(instance, {"cmd": "clip_loads", "hold": held})
+        if reply.get("held") is not held:
+            raise ctx.failure(f"[{instance or 'host'}] clip job did not confirm hold={held}")
+        if not held:
+            ctx.CLIP_LOADS_HELD.discard(instance)
+        return held
 
 
     def heap_quarantine(ctx, megabytes=256):
@@ -230,8 +236,11 @@ class ActorsActions:
 
     def queued_clip_loads(ctx, instance):
         """That game's queued clip loads: stage (pending, loading, finished), kind (the clip set: 3 action, 4 instant,
-        47 a movement idle's), live, and the actor whose process lock it holds (owner) and whether that one is gone."""
-        return ctx.player_command(instance, {"cmd": "clip_loads"})["loads"]
+        47 a movement idle's), live, process owner or private copy reader, lock and callback lifetime."""
+        reply = ctx.player_command(instance, {"cmd": "clip_loads"})
+        if instance in getattr(ctx, "CLIP_LOADS_HELD", ()) and not reply["held"]:
+            raise ctx.failure(f"[{instance or 'host'}] animation file job resumed during the observation")
+        return reply["loads"]
 
 
     def wait_clip_load(ctx, instance, kind=47, timeout=30, more_than=0):
@@ -255,12 +264,29 @@ class ActorsActions:
         player, at = ctx.local_player("")["position"], ctx.host_npc_state(npc)["position"]
         away = math.degrees(math.atan2(at[0] - player[0], at[1] - player[1])) % 360  # z: 0 north, 90 east
         ctx.console_on("", f"{npc:08X}.setangle z {away:.1f}")  # its back to the host's player
+
+        def turns():
+            return {load["reader"] for load in ctx.queued_clip_loads("client")
+                    if load["live"] and load["kind"] == 47 and load.get("copy") == copy
+                    and load["owner_gone"] is False and load["callback_held"] is True}
+
+        def gone():
+            # actor_place() collapses a missed reply and a collected actor to the same empty result.
+            row = ctx.game("client").rpc({"cmd": "actor_place", "actor": copy}) or {}
+            return row.get("error") == "no such actor" or (row.get("ok") and row["deleted"] and not row["has_3d"])
+
+        # One outstanding reader per actor and slot. Let a spawn idle finish before asking for the turn.
+        if turns():
+            ctx.hold_clip_loads("client", False)
+            ctx.wait_for("[client] the copy's initial movement idle loads", lambda: not turns(), 15)
+            ctx.hold_clip_loads("client")
         ctx.console_on("", f"{npc:08X}.setrestrained 0")
-        before = len([load for load in ctx.queued_clip_loads("client") if load["live"] and load["kind"] == 47])
         ctx.force_greet("", npc)
-        ctx.wait_clip_load("client", 47, more_than=before)
+        readers = ctx.wait_for(f"[client] a turn reader for copy {copy:X}", turns, 30)
         ctx.remove_host_npc(npc)
-        ctx.wait_for("[client] the copy is gone", lambda: not ctx.actor_place("client", copy), 10)
+        ctx.wait_for("[client] the copy is gone", gone, 10)
+        if not readers <= turns():
+            raise ctx.failure(f"[client] copy {copy:X} lost its queued turn reader on deletion")
         return copy
 
 
@@ -269,32 +295,35 @@ class ActorsActions:
         (63997), and a lock in freed memory spins its job forever (the guest's freeze of 2026-11-16)."""
         gone = [load for load in ctx.queued_clip_loads(instance) if load["live"] and load["owner_gone"]]
         if gone:
-            raise ctx.failure(f"[{instance or 'host'}] queued clip loads hold a gone actor's lock: "
-                              + ", ".join(f"set {load['kind']} of {load['owner']:X} ({load['stage']})" for load in gone))
+            raise ctx.failure(f"[{instance or 'host'}] queued clip loads hold a released lock: "
+                              + ", ".join(f"set {x['kind']} of {x.get('copy') or x['owner']:X} ({x['stage']})" for x in gone))
         return True
 
 
     def expect_instant_callbacks_held(ctx, instance, seconds=45, loads=2):
-        """With that game's animation file job held (hold_clip_loads), until at least `loads` instant-set loads (kind
-        4) were queued and for `seconds`: each one's callback is still its owner's (middle +0x230). One replaced is
-        freed (39731) and the job calls it once released (63997: the guest's crash of 2026-11-17 and 27). Then
-        restarts the job and waits until no instant load is queued."""
-        start, seen = time.monotonic(), 0
-        while (elapsed := time.monotonic() - start) < seconds or seen < loads:
+        """Watch instant callbacks until at least 'loads' copy readers have been queued and 'seconds' elapsed.
+        A replaced callback is freed by 39731 and called by 63997 when the job resumes. Check process slots too."""
+        start, seen = time.monotonic(), set()
+        while (elapsed := time.monotonic() - start) < seconds or len(seen) < loads:
             instant = [load for load in ctx.queued_clip_loads(instance) if load["live"] and load["kind"] == 4]
-            seen = max(seen, len(instant))
-            replaced = [load for load in instant if not load["callback_held"]]
-            if replaced:
-                raise ctx.failure(f"[{instance or 'host'}] {elapsed:.0f} s in, queued instant clip loads name a callback "
-                                  "their actor replaced: " + ", ".join(f"{load['owner']:X}" for load in replaced))
+            for load in instant:
+                if load["callback_held"] is None:
+                    raise ctx.failure(f"[{instance or 'host'}] could not identify a queued instant callback's owner")
+                if not load["callback_held"]:
+                    owner = load.get("copy") or load["owner"]
+                    raise ctx.failure(f"[{instance or 'host'}] {elapsed:.0f} s in, {owner:X} lost a queued instant callback")
+            readers = {load["reader"] for load in instant if "reader" in load}
+            if seen - readers:
+                raise ctx.failure(f"[{instance or 'host'}] a queued instant reader disappeared while held")
+            seen = readers
             if elapsed > seconds + 120:
-                raise ctx.failure(f"[{instance or 'host'}] only {seen} instant clip loads queued in {elapsed:.0f} s")
+                raise ctx.failure(f"[{instance or 'host'}] only {len(seen)} instant copy loads queued in {elapsed:.0f} s")
             frame = ctx.game_frame(instance)  # the next sample a few game frames on
             ctx.wait_for(f"[{instance or 'host'}] its game runs on", lambda: ctx.game_frame(instance) >= frame + 15, 10)
         ctx.hold_clip_loads(instance=instance, held=False)
         ctx.wait_for(f"[{instance or 'host'}] every queued instant clip load reports back", lambda: not any(
             load["live"] and load["kind"] == 4 for load in ctx.queued_clip_loads(instance)), 60)
-        return {"instant_loads": seen}
+        return {"instant_loads": len(seen)}
 
 
     def host_npc_health(ctx, npc):
