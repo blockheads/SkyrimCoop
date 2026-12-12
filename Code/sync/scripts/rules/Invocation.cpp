@@ -291,6 +291,11 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
         else if (Named(aName, "ReleaseOverride"))
             weather = WeatherAction::Release;
     }
+    if (Named(aType, "ObjectReference"))
+    {
+        place = Named(aName, "PlaceAtMe");
+        disable = Named(aName, "Disable") || Named(aName, "DisableNoWait");
+    }
     startsQuest = Named(aType, "Quest") && Named(aName, "Start");
     relationship =
         Named(aType, "Actor") && (Named(aName, "GetRelationshipRank") || Named(aName, "SetRelationshipRank"));

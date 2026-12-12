@@ -126,6 +126,7 @@ struct NativeKind
     uint8_t target{};
     Award award{};
     bool method{}, startsQuest{}, relationship{};
+    bool place{}, disable{};
 };
 
 struct ScriptGrant

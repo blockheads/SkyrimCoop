@@ -31,6 +31,8 @@
 #include <scripts/rules/Body.h>
 #include <utility>
 #include <vector>
+#include <world/WorldInput.h>
+#include <world/rules/Console.h>
 #include <Values/WorldVisual.h>
 
 namespace Coop::Native
@@ -584,6 +586,28 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         input->CastWeather(*plan.weather);
     if (plan.suppress)
         return Empty(*stack);
+    if ((kind.place || kind.disable) && plan.cause.personal && view->local != view->host &&
+        BSScript::IsFormHandle(caller) && BSScript::FormIdOfHandle(caller) == kVampireQuest)
+    {
+        const auto world = input->objects.load();
+        const MarkerStack waiting{stack->stackId, Key(stack)};
+        if (world && input->CanAct())
+        {
+            if (kind.place && self == kPlayer && frame.FirstForm() == kScriptMarker && frame.Number(1) == 1 &&
+                !frame.Flag(2) && !frame.Flag(3))
+            {
+                reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
+                if (!world->PlaceMarker(waiting, plan.cause.line.character))
+                {
+                    BSScript::Variable none;
+                    apVm->ReturnToStack(waiting.number, waiting.instance, none);
+                }
+                return BSScript::CallResult::kInProgress;
+            }
+            if (kind.disable && world->HideMarker(waiting, self))
+                return Empty(*stack);
+        }
+    }
     // 56199 normally queues a post-render MoveToFunctor. Only intercept a registered guest NPC copy.
     // Player movement (including a story trip) retains its separate travel path.
     if (callback == 56199 && self != kPlayer)

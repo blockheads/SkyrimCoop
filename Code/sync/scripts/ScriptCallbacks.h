@@ -77,6 +77,7 @@ class ScriptCallbacks
     std::vector<ScriptAction> m_pending;
 };
 
+class WorldInput;
 class SceneCallbacks;
 struct QueuedMove;
 struct GuestMove;
@@ -90,6 +91,7 @@ struct ScriptGate
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;
     std::atomic<std::shared_ptr<ScriptCallbacks>> scripts;
     std::atomic<std::shared_ptr<SceneCallbacks>> screens;
+    std::atomic<std::shared_ptr<WorldInput>> objects;
     virtual void PlayedSubgraph(uint32_t aHandle, std::string aName, const ScriptCause& aCause) = 0;
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> ActiveScripts() const
     {

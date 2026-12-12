@@ -302,7 +302,8 @@
     X(NotifyDress) \
     X(NotifyActorFactions) \
     X(NotifyHolderBinding) \
-    X(NotifyBodyCall)
+    X(NotifyBodyCall) \
+    X(NotifyMarkerAnswer)
 
 #define COOP_OPCODE(aName) k##aName,
 
