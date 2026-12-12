@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock, call
 
+from .actions.together import TogetherActions
 from .game import WRITES_WITH
 from .common import CLAW_FOUND_LINES, CLAW_TOPIC, GOLDEN_CLAW, LUCAN, NO_CLAW_LINE
 from .scenarios import dialogue, dialogue_regression as mouse, dialogue_witness as witness, native_followers, story
@@ -72,6 +73,24 @@ class CompetingClicks(unittest.TestCase):
             self.assertFalse(mouse.restored(ctx, turn, 0))
         ctx.dialogue.side_effect = [row, row]
         self.assertTrue(mouse.restored(ctx, turn, 0))
+
+
+class RecordedPress(unittest.TestCase):
+    def test_background_host_counts_the_answer_once_and_detects_a_missed_second_pick(self):
+        ctx = Mock(failure=AssertionError)
+        turn = dict(id=91, step=1, list=2, picked="", target=6)
+        host = dict(menu=False, shared=turn, current_info=0)
+        menu = dict(menu=True, shared=turn, options=[dict(topic=70, info=71)])
+        speaking = dict(host, current_info=71, shared=dict(turn, step=2, picked="News?"))
+        next_menu = dict(host, shared=dict(turn, step=2, list=4))
+        late = dict(host, shared=dict(turn, step=3, list=6))
+        ctx.dialogue.side_effect = [host, menu, host, speaking, speaking, next_menu, late]
+        TogetherActions.dialogue_mark(ctx)
+        self.assertEqual(TogetherActions.lines_said(ctx), [])
+        for _ in range(3):
+            self.assertEqual(TogetherActions.lines_said(ctx), [dict(player=6, topic=70, info=71)])
+        with self.assertRaisesRegex(AssertionError, "Missed"):
+            TogetherActions.lines_said(ctx)
 
 
 class JudgedLine(unittest.TestCase):

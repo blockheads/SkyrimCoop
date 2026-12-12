@@ -185,9 +185,15 @@ class TogetherActions:
         return {"swept": rounds * count}
 
     def dialogue_mark(ctx):
-        """Where the host's log is now: expect_lines_said counts the picks said after it."""
-        ctx.DIALOGUE_MARK = ctx.log_trail("", 1 << 62)[1]
-        return {"mark": ctx.DIALOGUE_MARK}
+        """Keep the displayed rows for the next answer, even when the host has no movie."""
+        host = ctx.dialogue("")
+        menu = host if host["menu"] else ctx.dialogue("client")
+        turn = host["shared"]
+        if (not turn["id"] or not menu["menu"] or not menu["options"]
+                or any(menu["shared"][k] != turn[k] for k in ("id", "step", "list"))):
+            raise ctx.failure(f"No shared dialogue list to mark: {host}, {menu}")
+        ctx.DIALOGUE_MARK = dict(turn=turn, options=menu["options"], said=[])
+        return {"mark": turn["step"]}
 
     def voice_mark(ctx, name, game="host", wait=5.0):
         """Starts watching the actor's voice line in that game (coop_harness/voice_watch.py): each sound its voice handle
@@ -246,17 +252,31 @@ class TogetherActions:
             time.sleep(0.2)
 
     def lines_said(ctx):
-        """The picks the host's game said since dialogue_mark: [{player, topic, info}]."""
-        lines, _ = ctx.log_trail("", getattr(ctx, "DIALOGUE_MARK", 0))
-        found = (re.search(r"Dialogue: player (\d+) picked topic ([0-9A-F]+) \(info ([0-9A-F]+)\)", row["text"]) for row in lines)
-        return [{"player": int(m[1]), "topic": int(m[2], 16), "info": int(m[3], 16)} for m in found if m]
+        """Keep each observed host answer once. A missed step cannot be reconstructed from a later menu."""
+        mark = ctx.DIALOGUE_MARK
+        before, said = mark["turn"], mark["said"]
+        host = ctx.dialogue("")
+        turn = host["shared"]
+        if not turn["id"] and said:
+            return said
+        extra = turn["step"] - before["step"] - len(said)
+        if turn["id"] != before["id"] or extra not in (0, 1):
+            raise ctx.failure(f"Lost the marked dialogue turn: {before} -> {turn}, observed {said}")
+        if extra == 1:
+            if not turn["picked"]:
+                raise ctx.failure(f"Missed the host's answer at step {turn['step']}")
+            info = host["current_info"]
+            option = next((row for row in mark["options"] if row["info"] == info), None)
+            if option and info:
+                said.append({"player": turn["target"], "topic": option["topic"], "info": info})
+        elif host["menu"] and host["options"]:
+            mark["options"] = host["options"]
+        return said
 
     def expect_lines_said(ctx, count=1, seconds=10.0):
-        """The host's game says exactly `count` picks since dialogue_mark: within `seconds`, and no more after."""
-        try:
-            ctx.wait_for(f"the host's game says {count} line(s)", lambda: len(ctx.lines_said()) >= count, seconds)
-        except TestFailure:
-            raise ctx.failure(f"the host's game said {len(ctx.lines_said())} line(s), not {count}: {ctx.lines_said()}")
+        """The host's game says exactly count picks since dialogue_mark, including through list recovery."""
+        ctx.wait_for(f"the host's game says {count} line(s)", lambda: len(ctx.lines_said()) >= count, seconds,
+                     explain=lambda: f"observed {ctx.DIALOGUE_MARK}, host {ctx.dialogue('')}")
         # A long answer on the duo's silent device runs about twice its spoken length (dialogue.md, how long a line lasts).
         ctx.wait_for("both menus take a pick again or the conversation is over", lambda: all(
             ctx.menu_takes_pick(game) or not ctx.dialogue(game).get("menu") for game in ("", "client")), 90)
@@ -296,7 +316,8 @@ class TogetherActions:
                               "player's mouse")
         said = ctx.lines_said()
         wanted = pressed["option"]
-        if not said or (said[-1]["topic"], said[-1]["info"]) != (wanted["topic"], wanted["info"]):
+        player = ctx.player_command(who, {"cmd": "status"})["player_id"]
+        if not said or said[-1] != dict(player=player, topic=wanted["topic"], info=wanted["info"]):
             raise ctx.failure(f"[{who}] pressed on {wanted}, the host's game said {said}")
         return {"said": said[-1]}
 
