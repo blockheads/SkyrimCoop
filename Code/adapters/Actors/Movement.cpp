@@ -10,6 +10,7 @@
 #include <Havok/bhkCharacterController.h>
 #include <Misc/MiddleProcess.h>
 #include <PlayerCharacter.h>
+#include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
@@ -304,6 +305,27 @@ void ActorCopies::SetDriveTargets(std::span<const Controller> aTargets)
     RefreshOverlaps();
 }
 
+bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
+{
+    static thread_local bool writing{};
+    if (writing)
+        return false;
+    const auto jobs = m_jobs.Read();
+    const auto* body = jobs ? jobs->Find(apActor) : nullptr;
+    if (!body || !body->goal || !apActor->parentCell || body->goal->cell != CellKey(*apActor->parentCell) ||
+        apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||
+        apActor->IsDead())
+        return false;
+    auto at = aPosition;
+    at.z = CopyHeight(at.x, at.y, at.z, *body->goal);
+    if (at.z == aPosition.z)
+        return false;
+    // As in the measured 19790 correction, leave the capsule on its own floor.
+    const ScopedSet guard(writing, true);
+    apActor->SetPosition(at, false);
+    return true;
+}
+
 // Called in Skyrim's movement job. Actor::Move takes a displacement in local coordinates.
 bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const
 {
@@ -335,12 +357,8 @@ bool ActorCopies::Step(Actor* apActor, float aDelta, bool (*aPaired)(const Actor
         const float dx = goal.x - at.x;
         const float dy = goal.y - at.y;
         const float dz = goal.z - at.z;
-        const float c = std::cos(apActor->rotation.z);
-        const float s = std::sin(apActor->rotation.z);
-        // A resting step still pushes nearby bodies. Tiny corrective velocities would keep them awake.
-        const glm::vec3 local =
-            dx * dx + dy * dy + dz * dz < 0.25f ? glm::vec3(0.f) : glm::vec3(dx * c - dy * s, dx * s + dy * c, dz);
-        apActor->Move(aDelta, NiPoint3(local));
+        const auto local = CopyTranslation(dx, dy, dz, apActor->rotation.z);
+        apActor->Move(aDelta, NiPoint3(glm::vec3(local.x, local.y, local.z)));
         return true;
     }
     return false;

@@ -135,3 +135,28 @@ TEST_CASE_METHOD(BodyGames, "A controller on a copy stops a plate in the local h
     CHECK_FALSE(away.game.Physics().Current(saucer));
     CHECK(home.native.At(saucer).sample.parts.front().position.x == 0);
 }
+
+TEST_CASE("A standing guest copy keeps the owner's foot height across repeated controller steps",
+          "[physics][copy-step][req:features/movement:E3]")
+{
+    BodyGames games(true);
+    auto& guest = games.away.game;
+    guest.Actors().Report(Dressed(second));
+    games.Frame(6);
+    guest.Movement().Change({MotionChange::Start, {second, {}, games.now, {hall, 20, 10, 272.6f}}});
+    games.Frame(8);
+    const auto* motion = guest.Movement().Current(second.actor);
+    REQUIRE(motion);
+    auto rest = motion->latest;
+    rest.tick = games.now;
+    guest.Movement().Change({MotionChange::Rest, rest});
+    games.Frame(8);
+    for (int i = 0; i < 4; ++i)
+    {
+        games.Frame();
+        REQUIRE(games.home.playback.targets.contains(second.actor));
+        const auto& goal = games.home.playback.targets.at(second.actor);
+        CHECK(CopyHeight(19.96f, 10, 272.07f, goal) == Approx(272.6f));
+        CHECK(CopyHeight(19.96f, 10, 260, goal) == 260);
+    }
+}

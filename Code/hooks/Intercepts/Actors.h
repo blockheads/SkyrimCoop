@@ -2,6 +2,7 @@
 
 #include <cstdint>
 struct Actor;
+struct NiPoint3;
 struct BGSScene;
 struct TESPackage;
 struct TESObjectREFR;
@@ -24,6 +25,7 @@ struct ActorCallbacks
     UpdateCopy update{};
     UpdateCopy package{};
     MoveCopy move{};
+    bool (*height)(Actor*, const NiPoint3&){};
     bool (*refuseModel)(TESObjectREFR*){};
     void (*loaded)(uint32_t){};
     void (*queueDelete)(const void*, uint32_t){};

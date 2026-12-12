@@ -22,6 +22,14 @@ struct MovementHistory
 
 using FallenActor = std::variant<ActorSource, ActorKey>;
 
+struct LocalStep
+{
+    float x{}, y{}, z{};
+    bool operator==(const LocalStep&) const = default;
+};
+[[nodiscard]] LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading);
+[[nodiscard]] float CopyHeight(float aX, float aY, float aZ, const Location& aGoal);
+
 struct Controller
 {
     ActorKey key;

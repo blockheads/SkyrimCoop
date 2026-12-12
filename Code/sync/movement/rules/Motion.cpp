@@ -6,6 +6,24 @@
 
 namespace Coop
 {
+LocalStep CopyTranslation(float aX, float aY, float aZ, float aHeading)
+{
+    if (aX * aX + aY * aY + aZ * aZ < 0.25f)
+        return {};
+    const auto c = std::cos(aHeading);
+    const auto s = std::sin(aHeading);
+    return {aX * c - aY * s, aX * s + aY * c, aZ};
+}
+
+float CopyHeight(float aX, float aY, float aZ, const Location& aGoal)
+{
+    // 19790 writes the controller's result. Within half a unit horizontally
+    // the two controller types may still disagree about the floor.
+    const auto dx = aGoal.x - aX;
+    const auto dy = aGoal.y - aY;
+    return dx * dx + dy * dy < 0.25f && std::abs(aGoal.z - aZ) < 4.f ? aGoal.z : aZ;
+}
+
 uint64_t SampleInterval(const ActorRecord* apActor, const Location& aPlace, std::span<const Location> aPlayers,
                         bool aActive)
 {

@@ -18,6 +18,7 @@
 
 struct Actor;
 struct BGSScene;
+struct NiPoint3;
 struct BSAnimationGraphManager;
 struct TESPackage;
 struct TESNPC;
@@ -161,6 +162,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     void KeepIdlePackage(Actor& aActor) const;
     [[nodiscard]] bool Following(const Actor* apActor) const;
     [[nodiscard]] bool Step(Actor* apActor, float aDelta, bool (*aPaired)(const ActorKey&)) const;
+    [[nodiscard]] bool FootHeight(Actor* apActor, const NiPoint3& aPosition) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void PlayerArrived(const Location& aPlace);
     [[nodiscard]] static TESObjectCELL* ArrivalCell(const Location& aSpot, uint32_t aSpace);

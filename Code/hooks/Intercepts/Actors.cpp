@@ -70,6 +70,17 @@ struct ApplyMovement : Detour<37356>
     }
 };
 
+struct ControllerPosition : Detour<19790>
+{
+    static constexpr bool kRecorded = false;
+    static char Hook(Actor* apActor, NiPoint3& aPosition)
+    {
+        if (s_callbacks.height && s_callbacks.height(apActor, aPosition))
+            return 1;
+        return Real(apActor, aPosition);
+    }
+};
+
 struct CompareFilterInfo : Detour<78553>
 {
     // Called on every collision filter query, including parallel Havok jobs.
@@ -261,6 +272,8 @@ Initializer s_actors([] {
     Install<ReadPackage>();
     Install<UpdateAI>();
     Install<ApplyMovement>();
+    if constexpr (SkyrimRuntime::PhysicsSites)
+        Install<ControllerPosition>();
     Install<CompareFilterInfo>();
     Install<StartCombat>();
     Install<CheckForNewPackage>();
