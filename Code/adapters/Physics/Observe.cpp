@@ -75,14 +75,6 @@ bool Behind(const NiAVObject* apNode, const RigidPose& aPose)
     const auto& r = aPose.rotation;
     return glm::dot(gap, gap) > 0.25f || std::abs(glm::dot(glm::quat_cast(rotation), glm::quat(r.w, r.x, r.y, r.z))) < 0.99999f;
 }
-
-uint32_t Holding()
-{
-    const auto* player = PlayerCharacter::Get();
-    return player && player->grabMode == 1 && player->grabbedObject
-               ? TESObjectREFR::FormIdByHandle(player->grabbedObject)
-               : 0;
-}
 } // namespace
 
 bool Simulation::Observe(Model& aModel, BodyRead& aRead, TESObjectREFR& aObject, BodyId aId, BodyPhase aPhase)
@@ -170,8 +162,15 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
     if (!jobs)
         return scene;
     m_next->events = jobs->events ? jobs->events : std::make_shared<Events>();
-    m_next->local = Controller(PlayerCharacter::Get());
-    const auto held = Holding();
+    const auto* player = PlayerCharacter::Get();
+    m_next->local = Controller(player);
+    const auto handle = player && player->grabMode == 1 ? player->grabbedObject : 0;
+    const auto held = handle ? TESObjectREFR::FormIdByHandle(handle) : 0;
+    if (handle != m_grabHandle)
+    {
+        m_grabHandle = 0;
+        m_grabbedActor = {};
+    }
     auto events = m_next->events->Take();
     scene.settings = std::move(events.settings);
     std::set<BodyId> watch(aWatch.begin(), aWatch.end());
@@ -197,6 +196,13 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
                 m_next->controllers.insert(controller);
         }
         const BodyId id{aLife.actor, aLife.life};
+        // Keep the life that started this grip. Its copy may already have been
+        // rebound or removed before the next between-frames pass.
+        if (!m_grabHandle && handle && held == apActor->formID)
+        {
+            m_grabHandle = handle;
+            m_grabbedActor = id;
+        }
         const auto state = apActor->actorState.GetKnockState();
         const bool dead = apActor->IsDead();
         if ((!dead && !state && !watch.contains(id)) || apActor->IsInKillMove() || !apActor->currentProcess)
@@ -209,7 +215,7 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
         Model model;
         if (!Observe(model, read, *apActor, id, phase))
             return;
-        read.held = apActor->formID == held;
+        read.held = id == m_grabbedActor;
         scene.reads.emplace(id, std::move(read));
         m_scene.emplace(id, std::move(model));
     };
@@ -225,6 +231,8 @@ BodyScene Simulation::Read(const CopyView& aView, std::span<const ActorSource> a
             actor(ref.Get(), row.record.actor.body, true);
         }
 
+    if (m_grabHandle)
+        scene.grabbedActor = m_grabbedActor;
     for (const auto id : watch)
     {
         if (id.life != LifeId{})

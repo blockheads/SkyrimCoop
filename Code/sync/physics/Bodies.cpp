@@ -65,6 +65,7 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
     if (const auto* watch = Find(m_watch, id))
         refused = watch->refused;
     Forget(id);
+    m_landed.erase(id);
     if (refused)
         m_watch[id].refused = true;
     auto& play = m_playing[id];
@@ -106,10 +107,20 @@ void Bodies::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
     {
         const BodyId id{state->latest.body.actor, state->latest.body.life};
         if (const auto* current = Current(id); current && state->latest.action > current->latest.action)
+        {
+            // A landing replaces the falling body with a restored (tick zero)
+            // root. A normal writer change also supplies its new body track.
+            if (state->resting && !state->latest.tick && current->latest.phase == BodyPhase::Dead)
+                m_landed.insert(id);
             Forget(id);
+        }
     }
     else if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
-        Forget({retired->actor, retired->life});
+    {
+        const BodyId id{retired->actor, retired->life};
+        m_landed.erase(id);
+        Forget(id);
+    }
     else if (const auto* item = MessageAs<NotifyLooseItem>(aNotice))
         OnItem(*item);
     else if (const auto* taken = MessageAs<NotifyTaken>(aNotice))
@@ -346,9 +357,20 @@ void Bodies::BetweenFrames(GameLoop, const CopyView& aActors, std::span<const Ac
     const auto scene = m_pPort->Read(aActors, aSources, ids, sleeping);
     if (apHost && (poll || !scene.settings.empty()))
         apHost->Settings(scene.settings);
+    const auto stopped = [&](BodyId aId) {
+        if (aId.life == LifeId{})
+            return false;
+        const auto* actor = Find(aActors.actors, aId.subject);
+        return m_landed.contains(aId) || aActors.retired.contains({aId.subject, aId.life}) ||
+               (actor && actor->record.actor.body.life != aId.life);
+    };
     std::vector<BodyCommand> commands;
+    if (scene.grabbedActor && stopped(*scene.grabbedActor))
+        commands.push_back({.id = *scene.grabbedActor, .release = true});
     for (const auto& [id, read] : scene.reads)
     {
+        if (stopped(id))
+            continue;
         BodyCommand command{id};
         const auto rest = apHost ? apHost->LastRest(id) : ActionId{};
         Read(aActors, aMotion, read, aNow, rest, command);

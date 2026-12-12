@@ -35,7 +35,7 @@ std::optional<BodyTrack> DecideBody(const BodyFacts& aFacts, const BodyTrack* ap
             (aFacts.item && (!aFacts.item->present || aFacts.item->grip || sample.action < aFacts.item->pose.action)))
             return {};
     }
-    else if (aFacts.dead != dead || aFacts.owner == PlayerId{})
+    else if (aFacts.returning || aFacts.dead != dead || aFacts.owner == PlayerId{})
         return {};
 
     const auto initial = aFacts.item ? aFacts.item->pose.action : ActionId{};

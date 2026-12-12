@@ -2,6 +2,7 @@
 #include <core/Session.h>
 #include <functional>
 #include <physics/BodyPort.h>
+#include <set>
 
 namespace Coop
 {
@@ -36,6 +37,7 @@ class HostBodies
     [[nodiscard]] ActionId LastRest(BodyId aId) const;
     [[nodiscard]] bool DropRest(const BodyTrack& aTrack, const BodyRead* apSeen);
     void Tick(uint64_t aNow);
+    void Landed(const ActorRole& aActor);
     void Retire(ActorLife aActor);
     void Leave(PlayerId aPlayer);
     void WriteSnapshot(PlayerId aPlayer);
@@ -54,6 +56,7 @@ class HostBodies
     PlayerId m_host;
     BodyPort* m_pPort;
     BodyWorld m_world;
+    std::set<BodyId> m_returning;
     std::map<BodyId, BodyTrack> m_tracks;
     std::map<BodyId, uint64_t> m_heard;
     uint64_t m_sweep{};

@@ -56,6 +56,8 @@ struct FakeBodies final : BodyPort
         result.settings.swap(scene.settings);
         for (auto& [id, read] : scene.reads)
         {
+            if (id.life != LifeId{} && read.held)
+                result.grabbedActor = id;
             const bool asleep = read.sample.phase == BodyPhase::Dead && !read.held && !read.awake &&
                                 std::ranges::binary_search(aSleeping, id);
             if (!asleep && !unloaded.contains(id) && (id.life != LifeId{} || read.touched || read.changed ||

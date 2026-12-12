@@ -111,17 +111,6 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
     auto* object = Resolve(aModel.form, aModel.identity, aModel.node);
     if (!object)
         return;
-    if (aCommand.release)
-    {
-        auto* player = PlayerCharacter::Get();
-        if (player && player->grabMode == 1 && player->grabbedObject &&
-            TESObjectREFR::FormIdByHandle(player->grabbedObject) == aModel.form)
-        {
-            ENGINE_FUNCTION(releaseGrab, 40553);
-            releaseGrab(player);
-        }
-        return;
-    }
     auto* actor = object->formType == Actor::Type ? static_cast<Actor*>(object) : nullptr;
     if (actor && !actor->IsDead())
     {
@@ -190,6 +179,20 @@ void Simulation::Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& a
             FollowBody(*collision);
 }
 
+void Simulation::ReleaseGrab(BodyId aId)
+{
+    if (!m_grabHandle || m_grabbedActor != aId)
+        return;
+    auto* player = PlayerCharacter::Get();
+    if (player && player->grabMode == 1 && player->grabbedObject == m_grabHandle)
+    {
+        ENGINE_FUNCTION(releaseGrab, 40553);
+        releaseGrab(player);
+    }
+    m_grabHandle = 0;
+    m_grabbedActor = {};
+}
+
 void Simulation::Present(std::span<const BodyCommand> aCommands)
 {
     if (!m_next || !m_canAct())
@@ -199,8 +202,12 @@ void Simulation::Present(std::span<const BodyCommand> aCommands)
     }
     Groups(aCommands);
     for (const auto& command : aCommands)
-        if (const auto it = m_scene.find(command.id); it != m_scene.end())
+    {
+        if (command.release)
+            ReleaseGrab(command.id);
+        else if (const auto it = m_scene.find(command.id); it != m_scene.end())
             Apply(command, it->second, *m_next);
+    }
     m_scene.clear();
     m_jobs.Publish(std::move(m_next));
     m_enabled = true;
@@ -212,8 +219,13 @@ void Simulation::Clear(bool aReplaced)
     m_scene.clear();
     m_next.reset();
     if (!aReplaced)
+    {
+        ReleaseGrab(m_grabbedActor);
         for (const auto& [part, filter] : m_filters)
             Restore(filter, part);
+    }
+    m_grabHandle = 0;
+    m_grabbedActor = {};
     m_filters.clear();
     m_groups.Clear();
     m_moving.clear();

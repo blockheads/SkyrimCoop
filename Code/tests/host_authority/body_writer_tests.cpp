@@ -1,5 +1,6 @@
 #include <Messages/BodyMessages.h>
 #include <fake/BodyGames.h>
+#include <physics/HostBodies.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -45,6 +46,36 @@ TEST_CASE_METHOD(BodyGames, "Only a real contact source and a matching player's 
     SendBodyRequest(host, ben, MessageFrom<RequestBodySample>(fake));
     Frame(3);
     CHECK(home.Track().latest.parts == accepted.latest.parts);
+}
+
+TEST_CASE("Landing closes the drag and rejects a fresh grab of the dead life before the player stands",
+          "[Physics][physics][corpse-drag]")
+{
+    Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
+    REQUIRE(session.Admit(ben));
+    FakeBodies native;
+    ActorRole player{first, ana, true, false};
+    HostBodies bodies(session, &native,
+                      {.hand = [](PlayerId) { return BodyHand{second, true}; },
+                       .item = [](SubjectId) -> const LooseItem* { return nullptr; },
+                       .actor = [&](SubjectId) { return &player; },
+                       .fallWriter = [](ActorLife, PlayerId aOwner) { return aOwner; },
+                       .follow = [](const BodyTrack&, bool) {}});
+    auto drag = [&] {
+        const auto& sample = native.Add({player.body.actor, player.body.life}, 33, BodyPhase::Dead).sample;
+        REQUIRE(bodies.OnRequest(ben, MessageFrom<RequestBodyEdit>({BodyChange::Drag, second, sample}), 101));
+    };
+    drag();
+    REQUIRE(bodies.Dragging(ben));
+    bodies.Landed(player);
+    CHECK_FALSE(bodies.Dragging(ben));
+    drag();
+    CHECK_FALSE(bodies.Dragging(ben));
+    bodies.Retire(player.body);
+    player.body.life = LifeId{123};
+    drag();
+    CHECK(bodies.Dragging(ben));
 }
 
 TEST_CASE_METHOD(BodyGames, "The mouse springs cannot own both an item and a corpse", "[Physics][physics][corpse-drag]")

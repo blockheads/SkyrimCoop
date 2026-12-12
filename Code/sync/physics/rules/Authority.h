@@ -20,6 +20,7 @@ struct BodyFacts
     const LooseItem* item{};
     ActionId barrier{};
     ActionId joinedAt{};
+    bool returning{};
 };
 
 [[nodiscard]] bool AcceptBodySample(const BodyTrack* apTrack, PlayerId aWriter, const BodySample& aSample);

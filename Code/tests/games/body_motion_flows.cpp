@@ -1,3 +1,4 @@
+#include <Messages/PlaybackMessages.h>
 #include <fake/BodyGames.h>
 
 using namespace Coop;
@@ -320,6 +321,67 @@ TEST_CASE_METHOD(BodyGames, "A knocked actor waits for its owner and keeps the r
     CHECK(std::ranges::count(away.native.writes, KnockStep::Knock, &BodyCommand::knock) == 1);
     CHECK_FALSE(away.game.Physics().Current(fallen));
     CHECK_FALSE(host.Physics().Current(fallen));
+}
+
+TEST_CASE_METHOD(BodyGames, "A new life frees the native hand even when the old ragdoll is already gone",
+                 "[physics][corpse-drag][req:features/physics:R1]")
+{
+    constexpr BodyId body{first.actor, first.life};
+    constexpr ActorLife next{first.actor, LifeId{91}};
+    host.SetPlayer(ana, {first, false});
+    auto report = Dressed(first);
+    report.state.dead = true;
+    report.state.health.current = 0;
+    host.Actors().Report(report);
+    Frame(6);
+    home.native.Add(body, 35, BodyPhase::Dead);
+    away.native.Add(body, 35, BodyPhase::Dead);
+    Frame(6);
+    away.native.At(body).held = true;
+    Frame(6);
+    REQUIRE(home.Track(body).dragger == second);
+    SECTION("Landing replaces the root while the old life is still dead")
+    {
+        Session landing(world, ana, ana);
+        REQUIRE(landing.Admit(ana));
+        REQUIRE(landing.Admit(ben));
+        const ActorSample root{first, ActionId{100000}, 0, {hall, 600}};
+        HostOutput(landing).SendTo(ben, MessageFrom<NotifyMotionState>({root, ana, true}));
+        away.game.Bind(ana).Receive(landing.Outgoing().front().bytes);
+        Frame(3);
+        CHECK_FALSE(away.game.Physics().Current(body));
+        CHECK_FALSE(away.native.At(body).held);
+        CHECK(away.native.releases == 1);
+        away.native.At(body).held = true;
+        Frame(2);
+        CHECK_FALSE(away.native.At(body).held);
+        CHECK(away.native.releases == 2);
+        return;
+    }
+    away.native.unloaded.insert(body);
+    home.native.unloaded.insert(body);
+    host.SetPlayer(ana, {next});
+    away.native.Add({next.actor, next.life}, 600, BodyPhase::Standing);
+    SECTION("The old grip survives the disappearing model")
+    {
+        Frame(6);
+        CHECK(away.native.releases == 1);
+        CHECK_FALSE(away.native.At(body).held);
+    }
+    SECTION("A different grip must survive retirement")
+    {
+        away.native.At(body).held = false;
+        away.native.At().held = true;
+        Frame(6);
+        CHECK(away.native.releases == 0);
+        CHECK(away.native.At().held);
+        away.native.At().held = false;
+    }
+    CHECK_FALSE(host.Physics().Current(body));
+    CHECK_FALSE(away.game.Physics().Current(body));
+    REQUIRE(away.items.TryGrab(bucket.subject));
+    Frame(6);
+    CHECK(away.items.held == bucket.subject);
 }
 
 TEST_CASE_METHOD(BodyGames, "A silent or departed writer loses the drag at the last confirmed bones",

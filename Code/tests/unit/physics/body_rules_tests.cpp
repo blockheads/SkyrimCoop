@@ -91,6 +91,9 @@ TEST_CASE("A dead life can be dragged exclusively, released in flight, then hand
     BodyFacts facts{host, guest, true, false, false, host, true};
     const BodyTrack fall{corpse, host};
     BodyEdit edit{BodyChange::Drag, hand, corpse};
+    facts.returning = true;
+    CHECK_FALSE(DecideBody(facts, &fall, edit));
+    facts.returning = false;
     const auto held = DecideBody(facts, &fall, edit);
     REQUIRE(held);
     CHECK(held->dragger == hand);

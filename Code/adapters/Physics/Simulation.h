@@ -85,6 +85,7 @@ class Simulation final : public BodyPort
     };
     using FilterMap = std::map<bhkWorldObject*, Filter>;
     static void Restore(const Filter& aFilter, bhkWorldObject* apIdentity);
+    void ReleaseGrab(BodyId aId);
     void Groups(std::span<const BodyCommand> aCommands);
     void Apply(const BodyCommand& aCommand, const Model& aModel, Jobs& aJobs);
     [[nodiscard]] WorkerView<Jobs>::Snapshot Active() const;
@@ -95,6 +96,8 @@ class Simulation final : public BodyPort
     WorkerView<Jobs> m_jobs;
     std::shared_ptr<Jobs> m_next;
     std::map<BodyId, Model> m_scene;
+    BodyId m_grabbedActor{};
+    uint32_t m_grabHandle{};
     FilterMap m_filters;
     std::set<const bhkWorldObject*> m_moving;
     BodyGroups::MovingGroups m_groups;

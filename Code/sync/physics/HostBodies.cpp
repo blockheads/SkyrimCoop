@@ -21,7 +21,7 @@ bool HostBodies::Dragging(PlayerId aPlayer) const
 bool HostBodies::Tracking(ActorLife aActor) const
 {
     const BodyId id{aActor.actor, aActor.life};
-    return m_tracks.contains(id) || m_placed.contains(id);
+    return m_tracks.contains(id) || m_placed.contains(id) || m_returning.contains(id);
 }
 
 bool HostBodies::Available(BodyId aId) const
@@ -98,6 +98,7 @@ void HostBodies::Edit(PlayerId aSender, const BodyEdit& aEdit, uint64_t aNow)
     else if (const auto* actor = m_world.actor(id.subject); actor && actor->body.life == id.life)
     {
         facts.dead = !actor->alive;
+        facts.returning = m_returning.contains(id);
         facts.owner = facts.dead ? m_world.fallWriter(actor->body, actor->owner) : actor->owner;
     }
     if (hand.life != ActorLife{} && hand.life == aEdit.player)
@@ -227,9 +228,19 @@ void HostBodies::Leave(PlayerId aPlayer)
     }
 }
 
+void HostBodies::Landed(const ActorRole& aActor)
+{
+    Retire(aActor.body);
+    // The restored root already owns the destination. Until Stand replaces the
+    // life, even a fresh request can still name an apparently draggable corpse.
+    if (!aActor.alive)
+        m_returning.insert({aActor.body.actor, aActor.body.life});
+}
+
 void HostBodies::Retire(ActorLife aActor)
 {
     const BodyId id{aActor.actor, aActor.life};
+    m_returning.erase(id);
     m_tracks.erase(id);
     m_heard.erase(id);
     m_placed.erase(id);

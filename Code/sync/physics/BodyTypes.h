@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/BodyMotion.h>
 #include <map>
+#include <optional>
 
 namespace Coop
 {
@@ -28,6 +29,7 @@ struct BodyScene
 {
     std::map<BodyId, BodyRead> reads;
     std::vector<ModelSetting> settings;
+    std::optional<BodyId> grabbedActor; // The springs can outlive the observed ragdoll.
 };
 
 enum class BodyGroup : uint8_t

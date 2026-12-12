@@ -62,6 +62,7 @@ class Bodies
     std::map<BodyId, Watch> m_watch;
     std::map<SubjectId, Grip> m_items;
     std::set<SubjectId> m_taken;
+    std::set<BodyId> m_landed;
     std::map<SubjectId, ModelSetting> m_settings;
     bool m_newSetting{};
     uint64_t m_previous{};
