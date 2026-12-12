@@ -10,12 +10,13 @@
 #include <RTTI.h>
 #include <TESObjectREFR.h>
 #include <TestHarness/Play/ItemStacks.h>
+#include <TestHarness/Play/RecipeId.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <holders/HolderTypes.h>
+#include <inventory/StackTypes.h>
 #include <map>
 #include <utility>
 #include <vector>
@@ -28,7 +29,7 @@ namespace Native = Coop::Native;
 
 struct Row
 {
-    Coop::HolderCounts held;
+    Coop::StackCounts held;
     GameList<ExtraDataList>* lists{};
 };
 
@@ -113,11 +114,11 @@ Json Describe(uint32_t aBase, const Coop::Quantity& aStack, const ExtraDataList*
 // A rolled list can survive at zero. Never offer a stale list or count it again as loose.
 bool Visit(const TESForm& aBase, Row aRow, const auto& aRead)
 {
-    auto& held = aRow.held;
+    auto remaining = aRow.held.Total();
     if (aRow.lists)
         for (auto* list : *aRow.lists)
         {
-            if (!list || !held.Loose())
+            if (!list || !remaining)
                 continue;
             auto stack = Native::Stack(aBase, list);
             if (!stack)
@@ -127,13 +128,14 @@ bool Visit(const TESForm& aBase, Row aRow, const auto& aRead)
                     continue;
                 return false;
             }
-            if (stack->item.HasBinding() && stack->count > held.Loose())
+            const auto share = Coop::CountList(remaining, stack->count, &stack->item);
+            if (!share.count)
                 return false;
-            stack->count = std::min(stack->count, held.Loose());
-            held.listed += stack->count;
+            remaining = share.remaining;
+            stack->count = share.count;
             aRead(*stack, list);
         }
-    if (const auto count = held.Loose())
+    if (const auto count = remaining)
     {
         auto stack = Native::Stack(aBase, nullptr);
         if (!stack)
@@ -144,29 +146,6 @@ bool Visit(const TESForm& aBase, Row aRow, const auto& aRead)
     return true;
 }
 
-// Preserve the old diagnostic id across load orders with matching plugin indices.
-// Only the full native mixture is used by gameplay.
-uint32_t RecipeId(const Coop::Mixture& aMixture)
-{
-    std::vector<std::array<uint32_t, 5>> keys;
-    for (const auto& effect : aMixture.effects)
-    {
-        const auto form = static_cast<uint32_t>(effect.effect);
-        keys.push_back({form >> 24, form & 0xffffff, std::bit_cast<uint32_t>(effect.magnitude),
-                        static_cast<uint32_t>(effect.area), static_cast<uint32_t>(effect.duration)});
-    }
-    std::ranges::sort(keys);
-    uint32_t hash = 2166136261u;
-    const auto mix = [&](uint32_t aWord) {
-        for (unsigned shift = 0; shift < 32; shift += 8)
-            hash = (hash ^ ((aWord >> shift) & 0xff)) * 16777619u;
-    };
-    mix(aMixture.poison);
-    for (const auto& key : keys)
-        for (const auto word : key)
-            mix(word);
-    return hash;
-}
 } // namespace
 
 Json Recipe(uint32_t aForm)
