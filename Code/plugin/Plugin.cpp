@@ -1,6 +1,7 @@
 #include <Breadcrumbs.h>
 #include <CrashHandler.h>
 #include <Diagnostics/Folders.h>
+#include <Diagnostics/Perf.h>
 #include <Diagnostics/LogRing.h>
 #include <HeapHistory.h>
 #include <Hooks/Diagnostics.h>
@@ -96,6 +97,9 @@ namespace
 {
 void BetweenFrames()
 {
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    static auto previous = start;
     CrashHandler::OnMainLoopTick();
     (void)Coop::Runtime::FinishNativeJobs();
 #if COOP_TEST_HARNESS
@@ -103,6 +107,14 @@ void BetweenFrames()
 #else
     Coop::Runtime::OnlineFrame();
 #endif
+    const auto end = Clock::now();
+    if (previous != start)
+    {
+        using Milliseconds = std::chrono::duration<float, std::milli>;
+        const auto time = std::chrono::duration_cast<std::chrono::milliseconds>(end.time_since_epoch()).count();
+        Diagnostics::Frames().Add(time, Milliseconds(end - previous).count(), Milliseconds(end - start).count());
+    }
+    previous = end;
 }
 
 void ConnectHooks() noexcept

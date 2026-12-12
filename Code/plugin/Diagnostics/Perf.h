@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/MessageTrail.h"
+#include "Diagnostics/MessageTrail.h"
 
 #include <cstdint>
 #include <vector>
@@ -38,7 +38,7 @@ struct FrameTimes
     size_t m_count = 0;
 };
 
-// The main thread's (World::Update).
+// Only the frame thread reads or writes this history.
 FrameTimes& Frames() noexcept;
 
 // Serialized application messages per connection and direction, before transport compression.

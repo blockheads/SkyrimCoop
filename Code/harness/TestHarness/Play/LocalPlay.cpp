@@ -4,6 +4,7 @@
 #include <Play/Online.h>
 #include <Play/PartyHud.h>
 #include <Play/PlaySession.h>
+#include <Play/Reports.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <TestHarness/Play/LocalPlay.h>
@@ -105,7 +106,11 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
     const auto other = aHost ? kGuestAccount : kHostAccount;
     auto session =
         std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), [other](uint16_t) { return other; });
-    session->ObserveSent(&CountPacket);
+    session->ObservePackets([](const PacketView& aPacket) {
+        Runtime::ObserveTraffic(aPacket);
+        if (!aPacket.incoming)
+            CountPacket(aPacket.request, aPacket.bytes);
+    });
     return session;
 }
 
@@ -232,7 +237,7 @@ bool Finish()
 {
     Disconnect();
     BetweenFrames();
-    return !s_session;
+    return !s_session && s_hud.FinishReports();
 }
 
 bool Connecting()

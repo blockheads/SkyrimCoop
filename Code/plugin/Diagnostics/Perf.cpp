@@ -21,7 +21,7 @@ float Percentile(const std::vector<float>& acSorted, double aFraction) noexcept
 } // namespace
 
 FrameTimes::FrameTimes(size_t aCapacity)
-    : m_samples(aCapacity)
+    : m_samples(std::max<size_t>(1, aCapacity))
 {
 }
 
@@ -84,7 +84,7 @@ std::vector<TrafficRow> Traffic(const std::vector<MessageEntry>& acEntries, int6
     }
     std::vector<TrafficRow> result;
     result.reserve(rows.size());
-for (const auto& [_, cRow] : rows)
+    for (const auto& [_, cRow] : rows)
         result.push_back(cRow);
     std::sort(result.begin(), result.end(), [](const TrafficRow& a, const TrafficRow& b) { return a.Bytes > b.Bytes; });
     return result;

@@ -21,10 +21,13 @@ void PartyHud::Say(std::string_view aMessage)
 std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, std::vector<Ui::Intent>& aMenu)
 {
     Ui::Content content;
+    Say(m_reports.Poll());
     // Chat is also the way to invite somebody from your solo game.
     content.connected = apGame || Ready();
     if (apGame)
     {
+        for (auto& job : apGame->Tools().DrainReports())
+            Say(m_reports.Start(std::move(job), apGame));
         const auto screen = apGame->Life().Screen();
         if (screen.visible)
         {
@@ -64,6 +67,10 @@ std::vector<ChatCommand> PartyHud::Draw(Game* apGame, const JoinPanel& aPanel, s
         auto command = apGame ? apGame->Tools().Submit(text->text) : DecideCommand(text->text, false, false, {});
         if (command.action == ChatAction::Notify)
             Say(command.text);
+        else if (command.action == ChatAction::Performance)
+            Say(Performance());
+        else if (command.action == ChatAction::Export)
+            Say(m_reports.Start({.player = "player"}, nullptr));
         else if (apGame && command.action == ChatAction::Gather)
             apGame->Trips().Gather();
         else if (apGame && command.action == ChatAction::Leash)

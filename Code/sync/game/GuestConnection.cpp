@@ -74,7 +74,7 @@ bool NetworkGame::GuestConnection::Receive(Peer aPeer, std::span<const uint8_t> 
         return false;
     if (incoming)
     {
-        incoming->Receive({aData.begin(), aData.end()});
+        net.Deliver(aPeer, aNow, *incoming, aData);
         return true;
     }
 

@@ -7,12 +7,20 @@
 
 namespace Coop::Native
 {
-std::filesystem::path ProfileDirectory()
+std::filesystem::path SaveDirectory()
 {
     const auto path = BGSSaveLoadManager::SaveFilePath("SkyrimCoop");
     if (!path.is_absolute() || path.filename() != "SkyrimCoop.ess")
         return {};
-    return path.parent_path().parent_path() / "SkyrimCoop" / "characters";
+    return path.parent_path();
+}
+
+std::filesystem::path ProfileDirectory()
+{
+    const auto saves = SaveDirectory();
+    if (saves.empty())
+        return {};
+    return saves.parent_path() / "SkyrimCoop" / "characters";
 }
 
 std::optional<bool> PlayerAlive()

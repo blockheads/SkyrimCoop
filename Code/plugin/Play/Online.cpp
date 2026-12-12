@@ -1,6 +1,7 @@
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
 #include <Play/PartyHud.h>
+#include <Play/Reports.h>
 #include <Play/Runtime.h>
 #include <Play/SaveGate.h>
 #include <Play/Storage.h>
@@ -20,6 +21,7 @@ class Online
     explicit Online(NewCharacter& aCreator)
         : m_visit(m_steam, Ports(), Native::ReadInstall()), m_play(m_visit), m_menu(m_visit.Network(), m_play, aCreator)
     {
+        m_visit.Network().ObservePackets(&ObserveTraffic);
     }
 
     void Frame();
@@ -187,6 +189,8 @@ void Online::Frame()
 
 bool Online::Stop()
 {
+    if (!m_hud.FinishReports())
+        return false;
     if (!Busy())
         return true;
     m_nextLobby = 0;

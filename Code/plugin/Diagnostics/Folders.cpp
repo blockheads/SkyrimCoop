@@ -1,6 +1,6 @@
 #include "Diagnostics/Folders.h"
 #include <ProcAddress.h>
-#include "tools/ReportPaths.h"
+#include "Diagnostics/ReportPaths.h"
 
 #include <BuildVersion.h>
 #include <PluginPaths.h>

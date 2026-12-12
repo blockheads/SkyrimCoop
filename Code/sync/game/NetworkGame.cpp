@@ -92,6 +92,14 @@ bool NetworkGame::Replacing()
     return true;
 }
 
+void NetworkGame::Deliver(Peer aPeer, uint64_t aNow, const Connection& aInbox, std::span<const uint8_t> aBytes)
+{
+    std::string bytes(aBytes.begin(), aBytes.end());
+    if (m_observer)
+        m_observer({aNow, aPeer, true, Hosting(), bytes});
+    aInbox.Receive(std::move(bytes));
+}
+
 void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
 {
     auto& link = *m_line->link;
@@ -142,7 +150,7 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
             if (Send(peer, packet.bytes, packet.reliable))
             {
                 if (m_observer)
-                    m_observer(!Hosting(), packet.bytes);
+                    m_observer({aNow, peer, false, !Hosting(), packet.bytes});
             }
             else if (packet.reliable)
             {

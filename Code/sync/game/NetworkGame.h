@@ -5,18 +5,27 @@
 #include <join/AdmissionTypes.h>
 #include <join/rules/JoinFailure.h>
 #include <network/Link.h>
+#include <span>
 #include <string_view>
 
 namespace Coop
 {
 class SteamRoom;
 
+// The packet belongs to the frame. Observers can keep its size and opcode, never the borrowed buffer.
+struct PacketView
+{
+    uint64_t tick{}, peer{};
+    bool incoming{}, request{};
+    std::string_view bytes;
+};
+
 // Assignment and all subsequent reliable gameplay use one ordered channel.
 class NetworkGame final
 {
   public:
     using AccountLookup = std::function<uint64_t(uint16_t)>;
-    using PacketObserver = std::function<void(bool, std::string_view)>;
+    using PacketObserver = std::function<void(const PacketView&)>;
     NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount);
     NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom);
     ~NetworkGame();
@@ -80,8 +89,8 @@ class NetworkGame final
     [[nodiscard]] bool InParty() const;
     [[nodiscard]] Net::WireTotals Totals() const;
 
-    // Successful gameplay sends only. The bytes are borrowed for the call.
-    void ObserveSent(PacketObserver aObserver)
+    // Successful gameplay sends and admitted gameplay deliveries. No save transfers.
+    void ObservePackets(PacketObserver aObserver)
     {
         m_observer = std::move(aObserver);
     }
@@ -92,6 +101,7 @@ class NetworkGame final
     struct GuestConnection;
     struct Line;
     [[nodiscard]] bool Send(Peer aPeer, const std::string& aBytes, bool aReliable);
+    void Deliver(Peer aPeer, uint64_t aNow, const Connection& aInbox, std::span<const uint8_t> aBytes);
     void Pump(auto& aSide, uint64_t aNow, bool aReplacing);
     bool Replacing();
     void RenewInput();

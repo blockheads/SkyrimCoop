@@ -4,9 +4,9 @@
 #include <Diagnostics/CrashReports.h>
 #include <Diagnostics/Export.h>
 #include <Diagnostics/LogRing.h>
-#include <core/MessageTrail.h>
+#include <Diagnostics/MessageTrail.h>
 #include <Diagnostics/Perf.h>
-#include <tools/ReportPaths.h>
+#include <Diagnostics/ReportPaths.h>
 #include <Diagnostics/Zip.h>
 #include <NoCopyMove.h>
 
@@ -158,7 +158,7 @@ TEST_CASE("An export takes the reports, logs, crash logs and dumps changed since
     const auto files = ExportFiles(cSources, cSince);
     std::vector<std::string> names;
     names.reserve(files.size());
-for (const auto& cFile : files)
+    for (const auto& cFile : files)
         names.push_back(cFile.second);
     std::sort(names.begin(), names.end());
     CHECK(names == std::vector<std::string>{"crash/crash-2026-10-29.log", "crash/crash_UTC_2026.dmp", "logs/tp_client.log",

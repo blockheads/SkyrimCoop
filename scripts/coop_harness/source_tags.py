@@ -529,7 +529,7 @@ FILE_TAGS = {
     "Code/sync/tools/BugReportService": set(),  # GameTests bug_report_flows.cpp, no duo flow
     "Code/sync/tools/IBugReportBridge": {"core"},
     "Code/sync/tools/IDevToolsBridge": {"core"},
-    "Code/sync/tools/ReportPaths": set(),
+    "Code/plugin/Diagnostics/ReportPaths": set(),
 
     # Code/sync/travel
     "Code/sync/travel/ArrivalStack": {"cells", "travel"},

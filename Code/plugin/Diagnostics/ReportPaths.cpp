@@ -1,4 +1,4 @@
-#include "tools/ReportPaths.h"
+#include "Diagnostics/ReportPaths.h"
 
 #include <chrono>
 #include <format>

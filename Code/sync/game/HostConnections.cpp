@@ -113,7 +113,7 @@ bool NetworkGame::HostConnections::Receive(Peer aPeer, std::span<const uint8_t> 
     if (const auto* route = std::get_if<Admitted>(&it->second))
     {
         if (!held)
-            route->incoming.Receive({aData.begin(), aData.end()});
+            net.Deliver(aPeer, aNow, route->incoming, aData);
         return true;
     }
     auto& join = std::get<Pending>(it->second);

@@ -1,5 +1,5 @@
 #include "Diagnostics/CrashReports.h"
-#include "tools/ReportPaths.h"
+#include "Diagnostics/ReportPaths.h"
 
 #include <format>
 #include <fstream>

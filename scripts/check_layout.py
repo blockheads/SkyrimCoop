@@ -181,8 +181,6 @@ def import_error(source, origin, included, target):
     if origin == "encoding" and target not in ("encoding", "common", "base"):
         return "encoding uses a layer above it"
 
-    if origin.startswith("sync/") and included == "sync/tools/ReportPaths.h" and source != "sync/tools/ReportPaths.cpp":
-        return "sync imports the plugin's diagnostics paths"
     if origin == "sync/core" and (is_feature(target) or target == "sync/game"):
         return "core uses a feature or game"
     if is_feature(origin) and target == "sync/game":
@@ -239,9 +237,7 @@ def main(argv):
         if is_feature(origin) and re.search(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:Coop::)?Game\s*;", COMMENTS.sub("", text)):
             friends.append(source)
         for include in INCLUDE.findall(text):
-            # ReportPaths only names paths for plugin diagnostics. Keep its exception to this one include.
-            if (origin.startswith("sync/") and include in FILE_HEADERS
-                    and (source, include) != ("sync/tools/ReportPaths.h", "filesystem")):
+            if origin.startswith("sync/") and include in FILE_HEADERS:
                 findings["sync opens files (must be 0)"][origin, "file I/O"].append((source, include))
             included = resolve(include, source, files)
             target = files.get(included) if included else None
