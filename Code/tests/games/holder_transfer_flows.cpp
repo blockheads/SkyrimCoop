@@ -1040,3 +1040,43 @@ TEST_CASE("Training waits for the same provider, never pays a replacement and ne
     }
     CHECK(p.host.game.SavePoint());
 }
+
+TEST_CASE("A guest opening after the vendor's reset updates the other shopper without another stock roll",
+          "[barter][req:features/items:R2]")
+{
+    Players p;
+    OpenShops(p, {{sword, 1}});
+    p.two.game.Holders().Use({});
+    p.Settle();
+    int opens{};
+    p.host.menus.restock = [&] {
+        ++opens;
+        // A reset can replace the contents without an individual item transfer event.
+        p.host.Contents()[sword] = 4;
+    };
+    Shop(p.two);
+    p.Settle();
+    CHECK(opens == 1);
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.two.Contents() == p.host.Contents());
+    CHECK(p.one.Contents().at(sword) == 4);
+}
+
+TEST_CASE("A retired merchant cannot edit its old chest when a menu reader releases", "[barter][req:features/items:R2]")
+{
+    Players p;
+    OpenShops(p, {{sword, 1}});
+    p.one.menus.reading = true;
+    p.host.Contents()[sword] = 4;
+    p.host.game.Holders().Changed(chest.form);
+    p.Settle();
+    REQUIRE(p.one.Contents().at(sword) == 1);
+    REQUIRE(p.two.Contents().at(sword) == 4);
+    p.host.actors.population = std::vector<NpcObservation>{};
+    p.Settle();
+    const auto writes = p.one.menus.writes;
+    p.one.menus.reading = false;
+    p.Settle();
+    CHECK(p.one.menus.writes == writes);
+    CHECK(p.one.Contents().at(sword) == 1);
+}
