@@ -25,6 +25,7 @@ std::atomic<uint64_t> s_skipped{};
 std::mutex s_rowsLock;
 ScriptCapture s_capture;
 ScriptRestore s_restore;
+NpcMethods s_methods;
 
 void SkipState(const char* apOperation)
 {
@@ -297,6 +298,12 @@ struct Fields
 };
 } // namespace
 
+void CountPersonalNpcCall(std::string_view aType, std::string_view aName)
+{
+    const std::lock_guard lock(s_rowsLock);
+    s_methods.Count(aType, aName);
+}
+
 uint64_t SkippedBodyState()
 {
     return s_skipped.load(std::memory_order_relaxed);
@@ -511,6 +518,7 @@ ScriptStatus Dispatch::PersonalStatus() const
     const std::lock_guard lock(s_rowsLock);
     status.capture = s_capture;
     status.restore = s_restore;
+    status.npcMethods = s_methods;
     return status;
 }
 

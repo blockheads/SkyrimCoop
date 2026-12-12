@@ -718,6 +718,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         }
         return Empty(*stack);
     }
+    // Observe dispatch, including methods with their own relay. The worker can prove NPC registration
+    // from the published copy list. Neither a temporary form ID nor an argument implies host ownership.
+    if (self && self != kPlayer && view->local != view->host && plan.cause.personal && !plan.remote &&
+        plan.cause.line.player == view->local && input->CanAct())
+    {
+        const auto copy = m_actors.GuestCopy(self, true);
+        if (copy && copy->world == view->world && copy->registration)
+            CountPersonalNpcCall(Text(apFunction->GetObjectTypeName()), Text(apFunction->GetName()));
+    }
     if (kind.race && self == kPlayer && plan.cause.personal && top.pPrevious && calls->BodyQuest(caller))
     {
         auto* owner = top.pPrevious->self.GetObject();

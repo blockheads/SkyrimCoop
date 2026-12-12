@@ -264,3 +264,23 @@ the rest. Live fields and timers vary. The fixture has a three-byte placeholder 
 other scripts. It does not measure a player save. For a live comparison use
 `Wire::ToBytes(sheet).size()` on the completed character command's sheet, then clear
 `personal.scripts` on a private copy and repeat. No extra encoding runs on a frame or a VM call.
+
+### Personal calls on another game's NPC
+
+`PersonalScriptStatus().npcMethods.named` counts guest dispatches by the native function's
+declaring type and name. Compare two samples in one loaded plugin. The first 64 distinct
+pairs keep counting. Further names, missing names and names over 128 bytes increment
+`npcMethods.other` per call. A single leaf lock protects these counts and the row observations.
+No VM or game function runs under it.
+
+The observation in `Dispatch::Call` follows the initial suppression decision. The cause must
+be personal and addressed to this guest. The receiver must have a form handle matching a
+registered non-player copy in the guest's published actor view for the same world.
+This includes pre-existing NPCs. An argument or a temporary form number alone cannot
+prove ownership. There is no equivalent published ownership check here for non-actor objects.
+
+The count records calls reaching this point, including reads and methods with a separate
+relay. It cannot show who placed a reference, whether a call succeeded or which game applied
+it. For example 56199 on a registered NPC can use `ScriptInvocation::MoveCopy` and the host's
+`MayMoveNpc` check. Ticketed disable has its own route. Receiving a placement does not confer
+general authority to issue later native calls on the host.

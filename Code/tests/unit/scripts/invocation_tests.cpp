@@ -9,6 +9,7 @@
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Orders.h>
 #include <scripts/rules/Placement.h>
+#include <string>
 
 using namespace Coop;
 
@@ -831,4 +832,28 @@ TEST_CASE("An actor result waits for its exact life and rejects a replaced regis
     view.retired.clear();
     row.record.actor.body.life = LifeId{4};
     CHECK(PlacedCopy(view, reply, {}) == LocalPlacement{});
+}
+
+TEST_CASE("Personal NPC call counts keep the declaring type, repeated calls and excess observations",
+          "[scripts][req:party/each-players-own:R9]")
+{
+    NpcMethods methods;
+    methods.Count("Actor", "SetActorValue");
+    methods.Count("ObjectReference", "MoveTo");
+    methods.Count("Other", "MoveTo");
+    REQUIRE(methods.named.size() == 3);
+    CHECK(methods.named[1].type == "ObjectReference");
+    CHECK(methods.named[2].type == "Other");
+    methods.Count("Actor", "");
+    methods.Count(std::string(129, 'a'), "MoveTo");
+    CHECK(methods.other == 2);
+    for (size_t i = 3; i < NpcMethods::kLimit; ++i)
+        methods.Count("Mod", std::to_string(i));
+    methods.Count("Actor", "Delete");
+    methods.Count("Actor", "Delete");
+    methods.Count("Actor", "SetActorValue");
+    REQUIRE(methods.named.size() == NpcMethods::kLimit);
+    CHECK(methods.named.front().calls == 2);
+    CHECK(methods.named[1].calls == 1);
+    CHECK(methods.other == 4);
 }

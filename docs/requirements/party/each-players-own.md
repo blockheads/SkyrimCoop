@@ -49,6 +49,10 @@ leaving, coming back and the host's loads; R1 and R2 say what that character con
   personal quest. Guest scripts relying on such an alias for item, equip or location changes can miss those events.
   A character carries at most 16 bound personal quests and 64 scalar fields per quest. If an update changes the
   field set or a field's type, that quest keeps the destination game's values and timers. Other quests still load.
+  A placement gives the guest a local reference. Later calls such as `SetActorValue`, `SetPlayerTeammate` and
+  `Delete` on that copy have no general relay to the host and their effects can disappear. A ticketed disable and
+  a [validated NPC move](../../re/systems/rewrite-world-objects.md#console-and-npc-moves) have specific routes.
+  Moving an arbitrary object this way remains unsupported.
 - **R10. Whether it is hidden.** Each player is detected, or not, on its own; [stealth](../features/stealth.md) R1
   says by what.
 

@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -36,6 +37,34 @@ struct ScriptRestore
     uint32_t unrestoredQuests{}, unrestoredRows{}, unmatchedRows{};
 };
 
+struct ScriptMethodCount
+{
+    std::string type, name;
+    uint64_t calls{};
+};
+
+// Called with the adapter's leaf lock. Only the first observation of a name allocates.
+struct NpcMethods
+{
+    static constexpr size_t kLimit = 64;
+    std::vector<ScriptMethodCount> named;
+    uint64_t other{};
+
+    void Count(std::string_view aType, std::string_view aName)
+    {
+        for (auto& row : named)
+            if (row.type == aType && row.name == aName)
+            {
+                ++row.calls;
+                return;
+            }
+        if (named.size() == kLimit || aType.empty() || aType.size() > 128 || aName.empty() || aName.size() > 128)
+            ++other;
+        else
+            named.push_back({std::string(aType), std::string(aName), 1});
+    }
+};
+
 struct ScriptStatus
 {
     std::vector<uint32_t> learned;
@@ -43,6 +72,7 @@ struct ScriptStatus
     uint64_t skippedState{};
     ScriptCapture capture;
     ScriptRestore restore;
+    NpcMethods npcMethods;
     [[nodiscard]] uint64_t Count(BodyDrop aReason) const
     {
         return dropped[static_cast<size_t>(aReason)];
