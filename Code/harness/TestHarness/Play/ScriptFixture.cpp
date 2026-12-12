@@ -39,7 +39,7 @@ bool CanChange()
     return Coop::Runtime::ActionInput() || (!Coop::LocalPlay::Active() && !Coop::Runtime::OnlineBusy());
 }
 
-bool Identifier(std::string_view aName)
+static bool Identifier(std::string_view aName)
 {
     return !aName.empty() && aName.size() <= 128 && !aName.contains('\0');
 }
