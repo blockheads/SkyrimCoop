@@ -32,9 +32,22 @@ Steam 1.7.104, 2026-12-12. Static reads are in
 * Clear before revert. A verified local co-save seeds IDs from this account's saved character.
   Read live values when capturing. For a guest install, require the defaults and validate all extra
   IDs as mutable plugin GLOBs and all values as finite before writing. Replace the ID set with
-  that character's set. PersonalState carries up to 65,535 rows through a report, save or rejoin.
-  Like other sheet fields, the guest reports its own learned IDs. The host cannot prove their script
+  that character's set. The guest reports its own learned IDs. The host cannot prove their script
   provenance. A guest report never writes a host GLOB.
+* PersonalState permits 256 counters. Using `scripts/re/dialogue_census.py` with DEFAULT_PLUGINS,
+  the five installed masters have 928 winning GLOBs after excluding flags 0x20 and 0x40 and the six
+  calendar IDs. All 28 editor IDs match. Dawnguard's DOBJ 00000031 DNAM adds AVWP (02006939)
+  and AVVP (02006938). Inspect that override directly because the last DOBJ alone lacks those slots.
+  These 30 defaults leave 226 learned slots. This counts the initial set. Scripts can discover more.
+* At capacity keep defaults and the verified record ahead of early solo discoveries. Later writes to
+  known counters still update them. Extra discoveries stay out of the sheet and cannot prevent a save.
+  Warn once at capture. A personal write still reaches the world's privacy filter. That filter tracks
+  actual installed IDs for this visit, independently of the portable limit.
+* The count, up to five bytes per ID and four bytes per float cost at most 2,306 bytes. The decoder
+  rejects a larger count before allocating rows, including any oversized file from the brief higher
+  limit. An invalid replacement cannot overwrite an existing portable record. No byte layout changed.
+  PartyRecords compares counters only when accepting a sheet. Script views compare and share the
+  immutable pointer even when a changed actor requires a new view.
 * No generic ownership bit exists. A mod's first encounter can still precede any personal write or
   verified record. Solo alias timers without a player frame, plugin senders without that frame and
   raw memory stores do not establish ownership. An ordinary solo save without a co-save cannot

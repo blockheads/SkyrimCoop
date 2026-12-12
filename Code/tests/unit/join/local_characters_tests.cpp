@@ -86,6 +86,11 @@ TEST_CASE("Portable records keep the same bytes for small and large inventories"
 {
     auto guest = Guest();
     guest.sheet->personal.globals[kPlayerControls].assign(6, '\0');
+    SECTION("A full set of personal counters")
+    {
+        for (uint32_t i = 0; i < 256; ++i)
+            guest.sheet->personal.counters.emplace(0xfe000800 + i, 1.f);
+    }
     SECTION("A small inventory with a large player base")
     {
         guest.sheet->base.resize(1U << 20, 'b');
