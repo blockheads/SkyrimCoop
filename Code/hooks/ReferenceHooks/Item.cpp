@@ -1,5 +1,4 @@
 // TESObjectREFR's item hooks: a container's items added, removed, improved.
-#include <FreedWornList.h>
 #include <atomic>
 #include <References.h>
 #include <items/Overrides.h>
@@ -11,9 +10,6 @@
 #include <items/LooseItemEvents.h>
 
 #include <ExtraData/ExtraContainerChanges.h>
-#include <items/ContainerTransfers.h>
-#include <Interface/ItemMenuWatch.h>
-#include <Interface/UI.h>
 #include <ExtraData/ExtraDataList.h>
 #include <Forms/EnchantmentItem.h>
 #include <core/ItemIds.h>
@@ -85,33 +81,10 @@ template <class TCall> auto SendsTaken(TESObjectREFR* apOwner, TESBoundObject* a
     return result;
 }
 
-std::atomic<bool> s_movesContainerItems{true};
-
-bool ProposeContainerTransfer(const TESObjectREFR* apSource, const TESObjectREFR* apTarget, const TESBoundObject* apItem,
-                              int32_t aCount, ExtraDataList* apExtra, ITEM_REMOVE_REASON aReason)
-{
-    const auto* pUI = UI::Get();
-    if (s_movesContainerItems.load(std::memory_order_relaxed) || ScopedInventoryOverride::IsOverriden() || !apSource ||
-        !apTarget || !apItem || !pUI || !pUI->GetMenuOpen("ContainerMenu"))
-        return false;
-    Inventory::Entry item;
-    item.BaseId = ItemId(apItem->formID).value_or(GameId{});
-    if (apExtra)
-        ItemCalls::GetItemFromExtraData(item, apExtra);
-    item.Count = aCount;
-    return ContainerTransfers::Propose(World::Get(), apSource->formID, apTarget->formID, std::move(item),
-                                      aReason == ITEM_REMOVE_REASON::kSteal);
-}
-
 struct RemoveInventoryItem : Hooks::Detour<19689>
 {
     static BSPointerHandle<TESObjectREFR>* Hook(TESObjectREFR* apThis, BSPointerHandle<TESObjectREFR>* apResult, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, const NiPoint3* apRotate)
     {
-        if (ProposeContainerTransfer(apThis, apMoveToRef, apItem, aCount, apExtraList, aReason))
-        {
-            *apResult = {};
-            return apResult;
-        }
         const bool cPlayerDrop = aReason == ITEM_REMOVE_REASON::kDropping && apItem && apThis == PlayerCharacter::Get() &&
                                  !ScopedInventoryOverride::IsOverriden();
         // No list: 16059 takes loose ones, then stacks with extra data (a "[Q]" one): what it took is read after.
@@ -149,26 +122,6 @@ struct RemoveInventoryItem : Hooks::Detour<19689>
     }
 };
 
-thread_local FreedWornList s_freedWornList;
-
-// RemoveItem's unequip of a worn stack for an owner with no process (19694): it may free the stack's list (16067)
-// and always answers 1. The freed list is remembered for the RemoveItem that follows.
-struct UnequipForRemove : Hooks::Detour<19694>
-{
-    static bool Hook(TESObjectREFR* apThis, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)
-    {
-        const bool cResult = Real(apThis, apItem, aCount, apList);
-        std::vector<const void*> held;
-        if (const auto* pChanges = apThis ? apThis->GetContainerChanges() : nullptr; pChanges && pChanges->entries)
-            for (const auto* pEntry : *pChanges->entries)
-                if (pEntry && pEntry->form == apItem && pEntry->dataList)
-                    for (ExtraDataList* pList : *pEntry->dataList)
-                        held.push_back(pList);
-        s_freedWornList.Unequipped(apList, held);
-        return cResult;
-    }
-};
-
 // A removal the engine makes on the inventory itself, not through TESObjectREFR::RemoveItem (the Training Menu's and a
 // fine's gold, PayGoldToContainer 37511; a trapped soul's gem): sent as that one is.
 // InventoryChanges::RemoveItem (16059, CommonLibSSE-NG): apRef is the inventory's owner, apDropLoc a reference.
@@ -178,26 +131,9 @@ struct RemoveFromInventory : Hooks::Detour<16059>
                                                         int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc,
                                                         TESObjectREFR* apDropRef)
     {
-        struct Depth
-        {
-            Depth() noexcept { s_freedWornList.Enter(); }
-            ~Depth() { s_freedWornList.Leave(); }
-            NO_COPY_MOVE(Depth);
-        };
-        const Depth depth;
-        // The list 19694's unequip just freed: taken from no stack, not freed again.
-        if (s_freedWornList.IsFreed(apExtraList))
-            apExtraList = nullptr;
         TESObjectREFR* pOwner = apRef ? apRef : apThis ? apThis->parent : nullptr;
-        if (!ScopedItemRemovalOverride::IsOverriden() &&
-            ProposeContainerTransfer(pOwner, apMoveToRef, apItem, aCount, apExtraList, aReason))
-        {
-            *apResult = {};
-            return apResult;
-        }
         if (pOwner && apItem && aCount > 0 && !ScopedInventoryOverride::IsOverriden() && !ScopedItemRemovalOverride::IsOverriden())
             SendRemoval(pOwner, apItem, aCount, apExtraList, apMoveToRef);
-        const ItemMenuWatch::Change cChange(pOwner); // it may free a list an open item menu lists
         return Real(apThis, apResult, apRef, apItem, aCount, aReason, apExtraList, apMoveToRef, apDropLoc, apDropRef);
     }
 };
@@ -257,7 +193,6 @@ Hooks::Initializer s_objectReferenceItemHooks(
         Hooks::Install<EnchantObject>();
         Hooks::Install<RemoveInventoryItem>();
         Hooks::Install<RemoveFromInventory>();
-        Hooks::Install<UnequipForRemove>();
         Hooks::Install<PickLeveledBase>();
     });
 } // namespace
@@ -265,9 +200,4 @@ Hooks::Initializer s_objectReferenceItemHooks(
 void ItemCalls::SetPicksLeveledBases(bool aPicks) noexcept
 {
     s_picksLeveledBases.store(aPicks, std::memory_order_relaxed);
-}
-
-void ItemCalls::SetMovesContainerItems(bool aMoves) noexcept
-{
-    s_movesContainerItems.store(aMoves, std::memory_order_relaxed);
 }

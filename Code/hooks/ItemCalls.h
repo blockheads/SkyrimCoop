@@ -71,8 +71,6 @@ bool SetContainerCount(TESObjectREFR& aReference, TESBoundObject* apItem, int32_
 // Off: a reference placed with a leveled base (ExtraLeveledItemBase, XLIB) keeps its placeholder when its cell
 // loads (the pick, 20232, skipped), its base coming from the host's pick.
 void SetPicksLeveledBases(bool aPicks) noexcept;
-// Off: a container menu's take or store is proposed to the host (ContainerTransfers) instead of moved here.
-void SetMovesContainerItems(bool aMoves) noexcept;
 // Every item it holds and how many: its base container's (leveled lists aside: rolled into the changes) and its
 // changes'. Rolls nothing.
 [[nodiscard]] std::vector<std::pair<TESBoundObject*, int32_t>> GetContainerItems(const TESObjectREFR& acReference) noexcept;

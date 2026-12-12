@@ -21,11 +21,7 @@ struct TrapHit;
 }
 
 namespace PartyThreat { struct State; }
-struct TESObjectREFR;
-struct TESBoundObject;
-struct ExtraDataList;
 struct Actor;
-struct ContainerTransferRequest;
 
 /**
  * @brief The host's game as the host's rules read and change it (HostGame's engine side), in session ids.
@@ -64,7 +60,6 @@ public:
     void SetItems(const ObjectChange& acItems) noexcept override;
     [[nodiscard]] std::optional<ObjectChange> ReadObjectState(const GameId& acObject, ObjectChange::Kind aKind) const noexcept override;
     void SetObjectState(const ObjectChange& acState) noexcept override;
-    [[nodiscard]] Inventory::Entry TransferContainer(const ContainerTransferRequest&, uint32_t aPlayer) noexcept override;
     void RaiseStoryEvent(const StoryEvent& acEvent) noexcept override;
     [[nodiscard]] std::optional<GameId> CreateItem(const Inventory::Entry& acItem, const ObjectChange::Placement& acPlacement) noexcept override;
     [[nodiscard]] std::optional<Inventory::Entry> TakeItem(const GameId& acObject) noexcept override;
@@ -81,9 +76,6 @@ public:
     void RunConsoleOnTarget(uint32_t aTargetActorId, const GameId& acTargetObject, const std::string& acLine) noexcept override;
 
 private:
-    // A guest's take of a stack a quest alias holds: moved to this game's player, alias and all (IsQuestItem set).
-    [[nodiscard]] Inventory::Entry MoveAliasStack(TESObjectREFR& aContainer, TESBoundObject& aItem, ExtraDataList& aList, int32_t aCount,
-                                                  const ContainerTransferRequest& acRequest) noexcept;
     // The guests have it: a plugin's reference, or one this game created that went out (kCreate).
     [[nodiscard]] bool IsShared(uint32_t aFormId) const noexcept;
     // The created references that went out and are gone here (deleted, freed, or their id now another's), as

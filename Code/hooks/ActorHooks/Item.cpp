@@ -1,5 +1,4 @@
 // Actor's item hooks: adding, picking up, dropping, equipping, resets.
-#include <Interface/ItemMenuWatch.h>
 #include <ItemCalls.h>
 #include <References.h>
 #include <NetImmerse/NiAVObject.h>
@@ -152,17 +151,6 @@ struct DropObject : Hooks::Detour<40454>
     }
 };
 
-// Actor::ResetInventory (37322): back to its base's template, outfit taken off and put on again, as enabling
-// it does (TESObjectREFR::Enable 19800). A copy's is never reset (Copy/Items.cpp).
-struct ResetInventory : Hooks::OnOwned<37322>
-{
-    static void Hook(OwnedRef aOwned, bool aLeveledOnly)
-    {
-        const ItemMenuWatch::Change cChange(aOwned.Get()); // frees the lists an open item menu lists
-        Real(aOwned.Get(), aLeveledOnly);
-    }
-};
-
 // TESNPC::ResetWornToOutfit (418622): worn items off (16100), the hands emptied, the base's outfit on; past our equip hooks.
 // Callers: ResetInventory, InitLoadGame, SetLevel, TESNPC::InitWornOn3D 24725 (inventory-changes.md).
 // Four byte arguments (24725's call: r8b, r9b, two stack bytes); the fourth picks the best weapons carried.
@@ -170,10 +158,7 @@ struct ResetWornToOutfit : Hooks::Detour<418622>
 {
     static void Hook(TESNPC* apNpc, Actor* apActor, bool aUnused3, bool aEquipBestWeapons, bool aUnused5, bool aKeepTlsFlag)
     {
-        {
-            const ItemMenuWatch::Change cChange(apActor); // its unequips merge worn lists (16067)
-            Real(apNpc, apActor, aUnused3, aEquipBestWeapons, aUnused5, aKeepTlsFlag);
-        }
+        Real(apNpc, apActor, aUnused3, aEquipBestWeapons, aUnused5, aKeepTlsFlag);
         if (apActor)
             World::Post(WornResetEvent{apActor->formID});
     }
@@ -226,7 +211,6 @@ Hooks::Initializer s_actorItemHooks(
     []
     {
         const HookGate cGate(__FILE__);
-        Hooks::Install<ResetInventory>();
         Hooks::Install<ScriptEquipItem>();
         Hooks::Install<AddInventoryItem>();
         Hooks::Install<AddToInventory>();

@@ -426,7 +426,6 @@ void GuestEngine::SetDecidesWorld(bool aOn) noexcept
     WorldEvents::SetDelivered(aOn);
     ItemCalls::SetRollsWorldContainers(aOn);
     ItemCalls::SetPicksLeveledBases(aOn);
-    ItemCalls::SetMovesContainerItems(aOn);
     StoryEvents::SetSends(!aOn);
     GuestNpcs::SetHolding(!aOn);
     if (!aOn)

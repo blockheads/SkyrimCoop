@@ -1,4 +1,3 @@
-#include <Interface/ItemMenuWatch.h>
 #include <EquipManager.h>
 #include <ItemCalls.h>
 #include <Hooks/Sides.h>
@@ -199,7 +198,6 @@ struct UnEquip : Hooks::OnOwned<38934>
         if (!ScopedUnequipOverride::IsOverriden() && !apData->bQueueEquip)
             PostItemChange(aOwned, apItem, *apData, true);
         spdlog::debug("UnEquipHook, actor: {:X}", aOwned->formID);
-        const ItemMenuWatch::Change cChange(aOwned.Get()); // its unequip can merge and free a worn list (16067)
         return Real(apThis, aOwned.Get(), apItem, apData);
     }
 };

@@ -3,7 +3,6 @@
 #include <Actor.h>
 #include <BSCore/LockOrder.h>
 #include <Interface/IMenu.h>
-#include <Interface/ItemMenuWatch.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <core/MenuAutoClose.h>
 #include <world/LidUnposedEvent.h>
@@ -40,7 +39,6 @@ bool MapRuns() noexcept
 struct AutoClosed
 {
     const char* Name{};
-    ItemMenuWatch::Kind Kind{};
     uint32_t (*TargetHandle)(){};
     MenuAutoClose::Watch Watch{};
     bool Watching{};
@@ -64,18 +62,16 @@ MenuAutoClose::Target TargetOf(uint32_t aHandle) noexcept
     return target;
 }
 
-void Watch(AutoClosed& aMenu, IMenu* apMenu, const UIMessage& aMessage)
+void Watch(AutoClosed& aMenu, const UIMessage& aMessage)
 {
     if (aMessage.eType == UIMessage::kShow)
     {
-        ItemMenuWatch::Shown(aMenu.Kind, apMenu);
         aMenu.Watching = InSession();
         if (aMenu.Watching)
             aMenu.Watch = MenuAutoClose::Open(TargetOf(aMenu.TargetHandle()));
     }
     else if (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide)
     {
-        ItemMenuWatch::Hidden(aMenu.Kind);
         aMenu.Watching = false;
     }
 }
@@ -98,14 +94,14 @@ __declspec(noinline) void CheckWatched(AutoClosed& aMenu) noexcept
     }
 }
 
-AutoClosed s_container{"ContainerMenu", ItemMenuWatch::Kind::Container, &ContainerMenu::GetTargetRefHandle};
-AutoClosed s_barter{"BarterMenu", ItemMenuWatch::Kind::Barter, &BarterMenu::GetTargetRefHandle};
+AutoClosed s_container{"ContainerMenu", &ContainerMenu::GetTargetRefHandle};
+AutoClosed s_barter{"BarterMenu", &BarterMenu::GetTargetRefHandle};
 
 struct ContainerProcess : Hooks::Detour<51126>
 {
     static UI_MESSAGE_RESULTS Hook(IMenu* apMenu, UIMessage& aMessage)
     {
-        Watch(s_container, apMenu, aMessage);
+        Watch(s_container, aMessage);
         return Real(apMenu, aMessage);
     }
 };
@@ -114,20 +110,7 @@ struct BarterProcess : Hooks::Detour<50945>
 {
     static UI_MESSAGE_RESULTS Hook(IMenu* apMenu, UIMessage& aMessage)
     {
-        Watch(s_barter, apMenu, aMessage);
-        return Real(apMenu, aMessage);
-    }
-};
-
-// InventoryMenu lists the player's stacks too (ItemMenuWatch); no target to auto-close on.
-struct InventoryProcess : Hooks::Detour<51848>
-{
-    static UI_MESSAGE_RESULTS Hook(IMenu* apMenu, UIMessage& aMessage)
-    {
-        if (aMessage.eType == UIMessage::kShow)
-            ItemMenuWatch::Shown(ItemMenuWatch::Kind::Inventory, apMenu);
-        else if (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide)
-            ItemMenuWatch::Hidden(ItemMenuWatch::Kind::Inventory);
+        Watch(s_barter, aMessage);
         return Real(apMenu, aMessage);
     }
 };
@@ -196,26 +179,6 @@ struct MapProcess : Hooks::Detour<53102>
     }
 };
 
-// UI::ProcessMessages (82082) and the movies' advance (82083) run the menus' callbacks: kept apart from listed item
-// changes, noted item menus marked to rebuild first (ItemMenuWatch::UiCall).
-struct UiMessages : Hooks::Detour<82082>
-{
-    static uint64_t Hook(UI* apUI)
-    {
-        const ItemMenuWatch::UiCall cCall;
-        return Real(apUI);
-    }
-};
-
-struct UiMovies : Hooks::Detour<82083>
-{
-    static uint64_t Hook(UI* apUI)
-    {
-        const ItemMenuWatch::UiCall cCall;
-        return Real(apUI);
-    }
-};
-
 MenuPauseRules::MainThreadBuild s_lockpickBuild;
 void BuildLockpickOnMainThread();
 
@@ -278,12 +241,9 @@ Hooks::Initializer s_hooks([] {
     Hooks::Install<LocalMap>();
     Hooks::Install<MapProcess>();
 
-    // ProcessMessage, vtable slot 4 (ContainerMenu 215061, BarterMenu 214926; InventoryMenu 51848).
+    // ProcessMessage, vtable slot 4 (ContainerMenu 215061, BarterMenu 214926).
     Hooks::Install<ContainerProcess>();
     Hooks::Install<BarterProcess>();
-    Hooks::Install<InventoryProcess>();
-    Hooks::Install<UiMessages>();
-    Hooks::Install<UiMovies>();
 
     Hooks::Install<LockpickProcess>();
 
