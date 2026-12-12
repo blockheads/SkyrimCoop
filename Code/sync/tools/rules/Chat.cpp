@@ -148,7 +148,7 @@ ChatCommand ParseCommand(std::string_view aText)
         if (args.empty())
             return {ChatAction::Leash};
         if (SameChatWord(args, "on") || SameChatWord(args, "off"))
-            return {ChatAction::Leash, {}, 0, SameChatWord(args, "on")};
+            return {.action = ChatAction::Leash, .leash = SameChatWord(args, "on")};
         return {ChatAction::Notify, "Use /leash, /leash on or /leash off."};
     }
     if (SameChatWord(verb, "difficulty"))
