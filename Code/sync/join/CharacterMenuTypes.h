@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <join/SaveTypes.h>
 
 namespace Coop
@@ -15,6 +16,7 @@ struct MenuStatus
     bool hasGuests{};
     bool leaving{};
     bool stalled{};
+    uint32_t unverifiedCallers{};
     EntryPhase entry{};
     LoadResult worldLoad{};
 };

@@ -2,6 +2,7 @@
 #include <fake/FakeCharacterMenu.h>
 #include <join/CharacterMenu.h>
 #include <join/rules/Arrival.h>
+#include <join/rules/JoinPanel.h>
 #include <join/rules/Picker.h>
 #include <utility>
 
@@ -357,6 +358,25 @@ TEST_CASE_METHOD(MenuFlow, "A main menu choice never returns to a previous solo 
     CHECK(port.backups == before);
     CHECK_FALSE(port.status.hasBackup);
     CHECK(Panel().state == JoinState::ReceivingWorld);
+}
+
+TEST_CASE_METHOD(MenuFlow, "The picker keeps one engine warning alongside a missing character across redraws",
+                 "[join][panel][req:features/session:R2][req:features/session:R6]")
+{
+    port.status.unverifiedCallers = 2;
+    port.current = {{}, "Close the inventory menu before bringing this character."};
+    Open();
+    const auto message = port.current.problem + " " + SessionWarning(2);
+    const auto picker = Panel();
+    CHECK(picker.message == message);
+    Frame();
+    CHECK(Panel().message == message);
+    CHECK(Panel().revision == picker.revision);
+    menu.Respond(DecideJoinAction(picker, picker.revision, 0));
+    REQUIRE(port.sent.size() == 1);
+    CHECK(port.sent.front().shown == catalogue.records.front());
+    CHECK(Panel().state == JoinState::ReceivingWorld);
+    CHECK_FALSE(Panel().message.contains("engine site"));
 }
 
 TEST_CASE_METHOD(MenuFlow,

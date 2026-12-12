@@ -1,3 +1,4 @@
+#include <CallSites.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
@@ -22,6 +23,7 @@ MenuStatus CharacterMenu::Status() const
             .hasGuests = m_network.HasGuests(),
             .leaving = m_session.Leaving(),
             .stalled = m_session.Stalled(),
+            .unverifiedCallers = Engine::UnverifiedCallers(),
             .entry = game ? game->Entry().phase : EntryPhase{},
             .worldLoad = game ? game->Loading() : LoadResult::Playing};
 }

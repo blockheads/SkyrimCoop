@@ -117,6 +117,12 @@ by its address library ID. A separate probe at the same address cannot satisfy t
 The deletion diagnostic takes precedence when both groups fail. Resolve the conflict and restart
 Skyrim. Solo saving has no new prerequisite.
 
+When those checks pass, a nonzero `unverified_callers` counts optional failures. The guest sees
+one warning with the count and log guidance in the character picker's message, alongside any
+explanation for a missing character. Redrawing the panel builds the same line from the current
+facts. Hosts have no picker, so starting a Steam party adds one local system line to chat. Inviting
+more friends adds none. Find the individual sites in this game's `logs/tp_client<instance>.log`.
+
 The existing save guard alone cannot guarantee recovery. For an accepted ordinary delete,
 `DeleteSignal::Returned` cannot treat an unseen job as finished. Without its completion,
 `ActorCopies::CheckDeletions` must wait until the handle stops naming that exact reference.
@@ -196,6 +202,10 @@ after forced detachment. The port clears those bindings. Old jobs remain identif
 dispatch or discard. `FinishFileJobs` also checks `HasPending` before allowing plugin unload.
 
 ## Outstanding checks
+
+Check Steam and local admission with a changed pair caller and separately with a failed 38586
+or 37896 detour. Both should refuse and leave solo combat and saving usable. With only an optional
+mismatch, check the count on the picker and the host chat line across a second invite.
 
 The [native-pairs run](../../design/testing.md#guest-kill-move-on-steam-17104) still needs two isolated
 games. Trace 36993 to 36991 for inline and pooled work, a discarded node and a counted hold. Check

@@ -12,6 +12,14 @@ std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady) no
     return {};
 }
 
+std::string SessionWarning(uint32_t aUnverifiedCallers)
+{
+    if (!aUnverifiedCallers)
+        return {};
+    return std::format("{} unverified engine site{}. Some co-op features are off. See the plugin log.",
+                       aUnverifiedCallers, aUnverifiedCallers == 1 ? "" : "s");
+}
+
 std::string_view JoinStateName(JoinState aState) noexcept
 {
     using enum JoinState;
@@ -277,6 +285,12 @@ JoinPanel DescribeJoin(const JoinFacts& aFacts)
     }
     panel.visible = !aFacts.creating;
     panel.message = aFacts.message.empty() || aFacts.leaving ? stage.message : aFacts.message;
+    if (stage.state == ChoosingCharacter && aFacts.unverifiedCallers)
+    {
+        if (!panel.message.empty())
+            panel.message += ' ';
+        panel.message += SessionWarning(aFacts.unverifiedCallers);
+    }
     return panel;
 }
 

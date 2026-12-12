@@ -53,6 +53,9 @@ enum class JoinReason : uint8_t
 // Local prerequisites shared by hosting and joining. An empty result allows admission.
 [[nodiscard]] std::string_view SessionRefusal(bool aDeleteQueueReady, bool aPairHooksReady) noexcept;
 
+// After admission checks, the remaining unverified sites allow play with limited features.
+[[nodiscard]] std::string SessionWarning(uint32_t aUnverifiedCallers);
+
 // Stable names for the UI and copied diagnostics.
 [[nodiscard]] std::string_view JoinStateName(JoinState aState) noexcept;
 [[nodiscard]] std::string_view JoinReasonName(JoinReason aReason) noexcept;
@@ -73,6 +76,7 @@ struct JoinFacts
     bool creating{}; // Native creation can outlive a failed join.
     bool leaving{};
     bool stalled{};
+    uint32_t unverifiedCallers{};
     // Retain the local refusal or end reason across Close() and Stop(), until the next attempt.
     JoinReason reason{};
     std::string_view message; // A sentence or the full DescribeMismatch answer.

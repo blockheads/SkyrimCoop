@@ -22,6 +22,29 @@ TEST_CASE("Session admission requires both actor deletion and hit and death trac
     CHECK(combat.contains("restart Skyrim"));
 }
 
+TEST_CASE("An optional engine mismatch warns at character selection and leaves refusals intact",
+          "[join][panel][req:features/session:R6]")
+{
+    JoinFacts facts{.room = RoomState::Connected, .hasOffer = true};
+    CHECK(SessionWarning(0).empty());
+    CHECK(DescribeJoin(facts).message.empty());
+
+    facts.unverifiedCallers = 1;
+    const auto picker = DescribeJoin(facts);
+    CHECK(picker.visible);
+    CHECK(picker.message == "1 unverified engine site. Some co-op features are off. See the plugin log.");
+    CHECK(picker.details.empty());
+    CHECK(DecideJoinAction(picker, picker.revision, 0).action == JoinAction::Create);
+
+    facts.unverifiedCallers = 4;
+    CHECK(DescribeJoin(facts).message == "4 unverified engine sites. Some co-op features are off. See the plugin log.");
+    facts.reason = JoinReason::ModsDiffer;
+    facts.message = "Match the host's plugins.\nMissing Example.esp";
+    const auto refused = DescribeJoin(facts);
+    CHECK(refused.message == "Match the host's plugins.");
+    CHECK(refused.details == std::vector<std::string>{"Missing Example.esp"});
+}
+
 TEST_CASE("The picker preserves the offered records and gives creation its own last row",
           "[join][panel][req:features/session:R2]")
 {

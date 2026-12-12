@@ -266,6 +266,7 @@ JoinFacts CharacterMenu::View(RoomState aRoom, const MenuStatus& aStatus) const
             .creating = Creating(),
             .leaving = aStatus.leaving,
             .stalled = aStatus.stalled,
+            .unverifiedCallers = aStatus.unverifiedCallers,
             .reason = m_reason,
             .message = message,
             .rows = m_rows,

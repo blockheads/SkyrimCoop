@@ -111,6 +111,8 @@ void Online::Invite(std::string_view aName)
         m_menu.Start(account);
         if (!m_play.Host(account))
             return m_menu.Notice(JoinReason::HostFailed, m_play.Problem());
+        // Hosts never see the picker. Only starting a party adds this local line.
+        m_hud.Say(SessionWarning(facts.unverifiedCallers));
     }
     m_friend = user;
 }
