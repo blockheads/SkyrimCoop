@@ -17,6 +17,12 @@ enum class ObjectKind : uint8_t
     Cell
 };
 
+struct ObjectCounts
+{
+    uint64_t records{};
+    uint64_t pendingGrants{};
+};
+
 struct ObjectAddress
 {
     uint32_t form{};

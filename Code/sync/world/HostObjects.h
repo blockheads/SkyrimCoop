@@ -23,6 +23,10 @@ class HostObjects
     {
         return m_picks.empty() && m_orders.empty();
     }
+    [[nodiscard]] ObjectCounts Counts() const
+    {
+        return {m_records.size(), m_picks.size()};
+    }
     [[nodiscard]] ObjectId Id(uint32_t aForm) const;
 
   private:

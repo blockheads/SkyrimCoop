@@ -11,6 +11,8 @@
 #include <VersionDb.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/World/WorldRefs.h>
+#include <chrono>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
@@ -117,6 +119,7 @@ std::vector<uint32_t> WorldRefs::Attached() const
     auto* world = TES::Get();
     if (!world)
         return result;
+    const auto start = std::chrono::steady_clock::now();
     for (auto* cell : world->AttachedCells())
     {
         if (!cell || !cell->IsFullyLoaded())
@@ -125,6 +128,9 @@ std::vector<uint32_t> WorldRefs::Attached() const
             if (Physical(ref) && (ref->IsTemporary() || RecordedChange(*ref, true)))
                 result.push_back(ref->formID);
     }
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    spdlog::info("WorldRefs::Attached selected {} references in {} us", result.size(),
+                 std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
     return result;
 }
 
