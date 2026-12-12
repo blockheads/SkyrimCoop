@@ -25,7 +25,8 @@ struct FakeTravel final : TravelPort, TravelCompanions
     std::vector<TravelSignal> signals;
     std::function<void(const TravelSignal&)> onDepart;
     mutable unsigned checks{}, gridReads{};
-    unsigned nativeMoves{}, cancelled{}, alignments{};
+    unsigned nativeMoves{}, cancelled{}, alignments{}, fallbacks{};
+    SubjectId missing{};
     bool loading{}, unavailable{}, menu{}, dialogue{};
 
     void Stand(const Destination& aAt)

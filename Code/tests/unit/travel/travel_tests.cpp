@@ -40,6 +40,12 @@ TEST_CASE("A local scripted move stays personal while a door and fast travel sti
     const Destination here{0, {SubjectId{14}, 1}};
     TravelRequest request{.event = TravelEvent::Depart, .target = {0, {here.place.cell, 800}}};
     CHECK(DecideDeparture(request, here, {}) == TravelOrder::Personal);
+    request.event = TravelEvent::Story;
+    CHECK(DecideDeparture(request, here, {}) == TravelOrder::Story);
+    const Journey vision{ActionId{14}, PlayerId{2}, 91, TravelOrder::Story, here};
+    const TravelRequest landed{.event = TravelEvent::Arrived, .number = 91, .trip = vision.trip, .target = here};
+    CHECK(LeadsArrival(vision, PlayerId{2}, landed));
+    CHECK_FALSE(LeadsArrival(vision, PlayerId{3}, landed));
     request.event = TravelEvent::Door;
     CHECK(DecideDeparture(request, here, {}) == TravelOrder::Start);
     request.event = TravelEvent::Fast;

@@ -416,48 +416,112 @@ TEST_CASE_METHOD(TravelGames, "A player's copy holds its owner's spell after par
 }
 
 TEST_CASE_METHOD(TravelGames, "The story moves each player to the vision and back without starting another journey",
-                 "[travel][cutscene][body][req:party/who-the-player-is:R6]")
+                 "[travel][cutscene][body][req:party/who-the-player-is:R6][req:features/travel:R3]")
 {
-    // TravelGames already aligned the joining guests with the host at the inn.
-    for (auto* side : {&away, &other})
-    {
-        for (const auto& signal : side->native.signals)
-        {
-            REQUIRE(signal.personal);
-            REQUIRE(signal.target == inn);
-        }
-        side->native.signals.clear();
-    }
-
-    const SceneSource quest{{.world = world, .story = true}, 90};
     const auto stage = [&](const Destination& place) {
         home.native.queue = QueuedMove{place};
-        host.Trips().Gate()->Mirrored(*home.native.queue);
-        host.ScreenInput()->Post(quest, {.op = ScreenOp::Move, .move = place});
-        Frames(3);
+        host.Trips().Gate()->Story(*home.native.queue);
+        Frames(12);
     };
+    const auto guestSignals = away.native.signals.size();
+    away.native.dialogue = true;
     away.native.loading = true;
     stage(cave);
     CHECK(home.native.Here() == cave);
     CHECK(other.native.Here() == cave);
+    REQUIRE(away.native.queue);
+    auto actual = inn;
+    actual.place.y += 4;
+    home.native.landing = actual;
     stage(inn);
+    Frames(620);
+    CHECK(away.native.nativeMoves == 0);
+    CHECK(away.native.cancelled == 0);
+    CHECK(away.native.fallbacks == 0);
     away.native.loading = false;
-    Frames(60);
-    Together(inn);
+    Frames(30);
+    Together(actual);
+    CHECK_FALSE(away.native.dialogue);
     CHECK(home.native.follows.empty());
-    for (auto* side : {&away, &other})
-        CHECK(side->native.follows == std::vector{cave, inn});
-    for (auto* side : {&home, &away, &other})
-    {
-        CHECK(side->native.nativeMoves == 2);
-        CHECK(side->native.signals.empty());
-    }
-    const SceneSource personal{{world, {.player = ben, .character = second}}, 91};
-    host.ScreenInput()->Post(personal, {.op = ScreenOp::Move, .move = cave});
-    Frames(15);
-    CHECK(away.native.Here() == cave);
+    CHECK(home.native.nativeMoves == 2);
+    CHECK(other.native.nativeMoves == 2);
+    CHECK(away.native.nativeMoves == 2);
+    REQUIRE(away.native.follows.size() == 2);
+    CHECK(away.native.follows.front() == cave);
+    CHECK(away.native.follows.back() == actual);
+    REQUIRE(away.native.signals.size() == guestSignals + 2);
+    CHECK_FALSE(away.native.signals[guestSignals].leading);
+    CHECK_FALSE(away.native.signals.back().leading);
+    REQUIRE(home.native.signals.size() == 2);
+    CHECK(home.native.signals.back().leading);
+}
+
+TEST_CASE_METHOD(TravelGames, "The host's vision moves everyone even inside the same room",
+                 "[travel][cutscene][req:party/who-the-player-is:R6]")
+{
+    auto target = inn;
+    target.place.x += 800;
+    home.native.loading = true;
+    home.native.queue = QueuedMove{target};
+    host.Trips().Gate()->Story(*home.native.queue);
+    Frames(12);
+    CHECK(home.native.Here() == inn);
+    CHECK(away.native.Here() == target);
+    CHECK(other.native.Here() == target);
+    home.native.loading = false;
+    Frames(10);
+    Together(target);
+    CHECK(away.native.nativeMoves == 1);
+}
+
+TEST_CASE_METHOD(TravelGames, "A scripted guest move starts on its own player and a change of place follows that player",
+                 "[travel][body][req:party/who-the-player-is:R6][req:features/travel:R1]")
+{
+    auto lever = inn;
+    lever.place.x += 400;
+    host.MoveGuest({world, ben, first, jail});
+    host.MoveGuest({WorldId{12}, ben, second, jail});
+    host.MoveGuest({world, ben, second, lever});
+    Frames(14);
+    REQUIRE(away.native.follows == std::vector{lever});
+    CHECK(away.native.Here() == lever);
     CHECK(home.native.Here() == inn);
     CHECK(other.native.Here() == inn);
-    for (auto* side : {&home, &away, &other})
-        CHECK(side->native.signals.empty());
+    away.native.landing = jail;
+    host.MoveGuest({world, ben, second, cave});
+    Frames(18);
+    Together(jail);
+    REQUIRE_FALSE(away.native.signals.empty());
+    CHECK(away.native.signals.back().leading);
+    CHECK_FALSE(home.native.signals.back().leading);
+}
+
+TEST_CASE_METHOD(TravelGames, "A guest waiting for a script destination only needs recall when the cell is missing",
+                 "[travel][body][req:features/travel:R2][req:party/who-the-player-is:R6]")
+{
+    auto marker = inn;
+    marker.place.x += 500;
+    away.native.Stand(jail);
+    away.native.unavailable = true;
+    host.MoveGuest({world, ben, second, marker});
+    Frames(601);
+    CHECK(away.native.fallbacks == 0);
+    away.native.unavailable = false;
+    away.native.missing = marker.place.cell;
+    SECTION("The missing private marker brings only that guest back")
+    {
+        Frames(16);
+        Together(inn);
+        CHECK(away.native.fallbacks == 1);
+        CHECK(away.native.follows == std::vector{inn});
+        CHECK(home.native.follows.empty());
+        CHECK(other.native.follows.empty());
+    }
+    SECTION("A new life cannot inherit the waiting move")
+    {
+        host.SetPlayer(ben, {{second.actor, LifeId{2}}, true});
+        Frames(16);
+        CHECK(away.native.fallbacks == 0);
+        CHECK(away.native.follows.empty());
+    }
 }
