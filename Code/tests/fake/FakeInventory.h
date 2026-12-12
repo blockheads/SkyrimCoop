@@ -79,7 +79,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort
     void ReleaseGrip(NativeGrip aGrip) override;
     void MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase) override;
     void RemoveFromWorld(SubjectId aObject) override;
-    std::optional<int32_t> Count(const StackKey& aItem) override;
+    std::optional<int32_t> CountStack(const StackKey& aItem) override;
     std::optional<Bag> ReadStacks(ItemId aBase) override;
     bool PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved) override;
     void Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta) override;

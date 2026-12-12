@@ -19,19 +19,19 @@ TEST_CASE("A blocked hold consumes release. A new tap takes the carried cup",
     REQUIRE_FALSE(Hold(taker, bag));
     p.Settle();
     CHECK(hands.held == cup);
-    CHECK(bag.bag[mug] == 0);
+    CHECK(bag.bag[plainMug] == 0);
     Tap(taker);
     CHECK(bag.objects.at(cup));
-    CHECK(bag.bag[mug] == 0);
+    CHECK(bag.bag[plainMug] == 0);
     p.Settle();
     CHECK_FALSE(hands.held);
     CHECK(hands.releases == 1);
     CHECK(hands.removals == 1);
     CHECK(bag.removals == 1);
-    CHECK(bag.bag[mug] == 1);
-    CHECK(hands.bag[mug] == 0);
-    CHECK(taker.Items().Status()->Count(mug) == 1);
-    CHECK(holder.Items().Status()->Count(mug) == 0);
+    CHECK(bag.bag[plainMug] == 1);
+    CHECK(hands.bag[plainMug] == 0);
+    CHECK(taker.Items().Status()->CountStack(plainMug) == 1);
+    CHECK(holder.Items().Status()->CountStack(plainMug) == 0);
     CHECK_FALSE(holder.Items().Status()->objects.at(cup).present);
     CHECK_FALSE(taker.Items().Status()->objects.at(cup).grip);
 }
@@ -58,7 +58,7 @@ TEST_CASE("Wakes survive the gap between native work and its completion",
     p.Settle();
     CHECK(p.away.removals == 1);
     CHECK(p.away.writes == 1);
-    CHECK(p.away.bag[mug] == 1);
+    CHECK(p.away.bag[plainMug] == 1);
     CHECK(snapshot->objects.at(cup).present);
 }
 
@@ -120,7 +120,7 @@ TEST_CASE("Cleanup cannot release a plate or reenter pickup. Late arrivals see a
     CHECK(p.home.removals == 1);
     CHECK(p.away.writes == 1);
     CHECK(p.away.removals == 1);
-    CHECK(p.authority.Count(ben, mug) == 1);
+    CHECK(p.authority.CountStack(ben, plainMug) == 1);
     CHECK(p.host.Items().Status()->objects.at(cup).pose.tick == 0);
     CHECK(pinned->objects.at(cup).present);
 
@@ -139,7 +139,7 @@ TEST_CASE("Cleanup cannot release a plate or reenter pickup. Late arrivals see a
     CHECK_FALSE(late.objects.at(cup));
     CHECK_FALSE(arrival.Items().Status()->objects.at(cup).present);
     CHECK_FALSE(arrival.Items().Status()->refusal);
-    CHECK(arrival.Items().Status()->Count(mug) == 0);
+    CHECK(arrival.Items().Status()->CountStack(plainMug) == 0);
 }
 
 TEST_CASE("A load retires work and incoming callbacks even with reused object numbers",
@@ -147,12 +147,12 @@ TEST_CASE("A load retires work and incoming callbacks even with reused object nu
 {
     FakeInventory local;
     local.objects[cup] = true;
-    local.stacks[cup] = {mug, 1};
+    local.stacks[cup] = {plainMug, 1};
     auto old = std::make_unique<Game>(world, ana, ana, first, GamePorts{.inventory = local});
     REQUIRE(old->Join(ana, {first}));
     REQUIRE(old->Join(ben, {second}));
     const auto callback = old->Bind(ben);
-    old->HostItems()->Place({cup, mug, true});
+    old->HostItems()->Place({cup, plainMug, true});
     Tap(*old);
     old->Update();
     old->Update();
@@ -161,7 +161,7 @@ TEST_CASE("A load retires work and incoming callbacks even with reused object nu
     Game next(WorldId{2}, ana, ana, first, {.inventory = local});
     REQUIRE(next.Join(ana, {first}));
     REQUIRE(next.Join(ben, {second}));
-    next.HostItems()->Place({cup, mug, true});
+    next.HostItems()->Place({cup, plainMug, true});
     Session sender(world, ben, ana);
     sender.Send(MessageFrom<RequestTake>({cup, second}));
     const auto bytes = sender.Outgoing().front().bytes;
@@ -171,7 +171,7 @@ TEST_CASE("A load retires work and incoming callbacks even with reused object nu
     next.BetweenFrames();
     CHECK(local.removals == 0);
     CHECK(local.writes == 0);
-    CHECK(next.HostItems()->Count(ben, mug) == 0);
+    CHECK(next.HostItems()->CountStack(ben, plainMug) == 0);
 }
 
 TEST_CASE("A late snapshot carries current motion and private counts. An old rest cannot end a new grip",
@@ -189,7 +189,7 @@ TEST_CASE("A late snapshot carries current motion and private counts. An old res
     FakeInventory local;
     const ActorLife third{SubjectId{43}, LifeId{88}};
     Game late(world, cy, ana, third, {.inventory = local});
-    REQUIRE(p.host.Join(cy, {third}, {{mug, 7}}));
+    REQUIRE(p.host.Join(cy, {third}, {{plainMug, 7}}));
     for (auto& packet : p.host.Outgoing())
     {
         REQUIRE(packet.destination == cy);
@@ -199,8 +199,8 @@ TEST_CASE("A late snapshot carries current motion and private counts. An old res
     late.BetweenFrames();
     CHECK(late.Items().Status()->objects.at(cup).pose == sample);
     CHECK(late.Items().Status()->objects.at(cup).grip == firstGrip);
-    CHECK(local.bag[mug] == 7);
-    CHECK(p.host.Items().Status()->Count(mug) == 0);
+    CHECK(local.bag[plainMug] == 7);
+    CHECK(p.host.Items().Status()->CountStack(plainMug) == 0);
     p.host.Leave(cy);
 
     p.guest.Items().Moved(world, {cup, firstGrip.action, 7, 10});
@@ -331,7 +331,7 @@ TEST_CASE_METHOD(Party, "A lost stationary pose recovers while the cup stays in 
     Tap(host);
     Settle();
     CHECK_FALSE(home.supported.contains(cup));
-    CHECK(home.bag.at(mug) == 1);
+    CHECK(home.bag.at(plainMug) == 1);
 }
 
 TEST_CASE_METHOD(Party, "A grab must still resolve on the host after registration",
@@ -342,7 +342,7 @@ TEST_CASE_METHOD(Party, "A grab must still resolve on the host after registratio
     Settle();
     CHECK_FALSE(away.held);
     CHECK_FALSE(host.Items().Status()->objects.at(cup).grip);
-    CHECK(away.bag[mug] == 0);
+    CHECK(away.bag[plainMug] == 0);
 }
 
 TEST_CASE_METHOD(Party, "Replaying a released press cannot reclaim the cup", "[physics][req:general/once:R1]")
@@ -378,7 +378,7 @@ TEST_CASE_METHOD(Party, "Releasing a blocked hand cannot turn the same hold into
     Settle();
     CHECK(home.held == cup);
     CHECK(away.pickups.empty());
-    CHECK(authority.Count(ben, mug) == 0);
+    CHECK(authority.CountStack(ben, plainMug) == 0);
 }
 
 TEST_CASE_METHOD(Party, "Unlocking controls cannot revive a refused grab", "[physics][req:general/once:R1]")
@@ -401,7 +401,7 @@ TEST_CASE_METHOD(Party, "Unlocking controls cannot revive a refused grab", "[phy
 
 TEST_CASE_METHOD(Party, "A placed record cannot grant a hand without a press", "[physics][req:features/physics:R2]")
 {
-    authority.Place({plate, mug, true, Grip{cy, ActionId{3}}});
+    authority.Place({plate, plainMug, true, Grip{cy, ActionId{3}}});
     Settle();
     CHECK_FALSE(guest.Items().Status()->objects.contains(plate));
 }
@@ -409,7 +409,7 @@ TEST_CASE_METHOD(Party, "A placed record cannot grant a hand without a press", "
 TEST_CASE_METHOD(Party, "A refused hand takes priority over a leveled correction in either order",
                  "[physics][req:features/physics:R2][req:features/items:E1]")
 {
-    away.stacks[cup] = {ItemId{71}, 1};
+    away.stacks[cup] = {StackKey{ItemId{71}}, 1};
     away.leveled.insert(cup);
     SECTION("A correction already waiting for its cell cannot delay hand cleanup")
     {
@@ -435,5 +435,5 @@ TEST_CASE_METHOD(Party, "A refused hand takes priority over a leveled correction
     CHECK_FALSE(away.held);
     CHECK(away.releases == 1);
     CHECK(away.pickups.empty());
-    CHECK(authority.Count(ben, mug) == 0);
+    CHECK(authority.CountStack(ben, plainMug) == 0);
 }

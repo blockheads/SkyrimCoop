@@ -27,7 +27,7 @@ TEST_CASE_METHOD(Chest, "One targeted move survives reentry and a partial read w
     home.reenter = [&] {
         host.Update();
         host.BetweenFrames();
-        host.Items().Applied({claw.item, 1});
+        host.Items().Applied({StackKey{claw.item}, 1});
         TakeClaw(host);
     };
     TakeClaw(guest);
@@ -50,7 +50,7 @@ TEST_CASE_METHOD(Chest, "One targeted move survives reentry and a partial read w
     Settle();
     CHECK(home.operations.size() == 3);
     CHECK(home.aliasEvents == 1);
-    CHECK(authority.Count(ana, claw.item) == 0);
+    CHECK(authority.CountStack(ana, StackKey{claw.item}) == 0);
     REQUIRE(guest.Items().Status()->lastMove);
     CHECK(guest.Items().Status()->lastMove.value_or(AliasMoved{}).finder == ben);
     CHECK(host.Items().Status()->lastMove == guest.Items().Status()->lastMove);
@@ -80,7 +80,7 @@ TEST_CASE_METHOD(Chest, "A refused list move wakes the next request while a seco
     Settle();
     CHECK(home.operations.size() == 3);
     CHECK(home.aliasEvents == 1);
-    CHECK(authority.Count(ana, claw.item) == 0);
+    CHECK(authority.CountStack(ana, StackKey{claw.item}) == 0);
     REQUIRE(guest.Items().Status()->refusal);
     CHECK(guest.Items().Status()->refusal.value_or(Unavailable{}).reason == Reason::TransferFailed);
     REQUIRE(guest.Items().Status()->lastMove);
@@ -125,19 +125,19 @@ TEST_CASE_METHOD(Chest, "A quest transfer can also trigger a separate personal c
                  "[container-transfer][req:general/once:R1]")
 {
     home.reenter = [&] {
-        host.Items().Applied({claw.item, 1});
-        home.bag[kGold] += 5;
-        host.Items().Applied({kGold, 5});
+        host.Items().Applied({StackKey{claw.item}, 1});
+        home.bag[goldStack] += 5;
+        host.Items().Applied({goldStack, 5});
     };
     TakeClaw(guest);
     Settle();
     home.reenter = {};
-    CHECK(authority.Count(ana, claw.item) == 0);
-    CHECK(authority.Count(ana, kGold) == 5);
-    CHECK(host.Items().Status()->Count(kGold) == 5);
+    CHECK(authority.CountStack(ana, StackKey{claw.item}) == 0);
+    CHECK(authority.CountStack(ana, goldStack) == 5);
+    CHECK(host.Items().Status()->CountStack(goldStack) == 5);
     authority.Charge(ana, kGold, 1, {Operation::Personal});
     Settle();
-    CHECK(home.bag[kGold] == 4);
+    CHECK(home.bag[goldStack] == 4);
 }
 
 TEST_CASE_METHOD(Chest, "A quest stack can disappear during the native call and surface later on its recipient",

@@ -8,7 +8,7 @@ namespace Coop
 struct Holding
 {
     PlayerId player{};
-    int32_t count{};
+    int64_t count{};
     bool operator==(const Holding&) const = default;
 };
 

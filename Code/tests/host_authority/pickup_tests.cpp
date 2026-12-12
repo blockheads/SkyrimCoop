@@ -10,10 +10,10 @@ TEST_CASE("Host input queues behind a guest already received", "[Items][req:gene
     p.Receive();
     Tap(p.host);
     p.host.Update(true);
-    CHECK(p.authority.Count(ben, mug) == 0);
+    CHECK(p.authority.CountStack(ben, plainMug) == 0);
     p.host.Update();
-    CHECK(p.authority.Count(ben, mug) == 1);
-    CHECK(p.authority.Count(ana, mug) == 0);
+    CHECK(p.authority.CountStack(ben, plainMug) == 1);
+    CHECK(p.authority.CountStack(ana, plainMug) == 0);
     p.Settle();
     REQUIRE(p.host.Items().Status()->refusal);
     CHECK(p.host.Items().Status()->refusal.value_or(Unavailable{}).reason == Reason::Gone);
@@ -40,8 +40,8 @@ TEST_CASE("A forged life, unbound connection, truncated input and departed sende
     p.Settle();
     REQUIRE(p.guest.Items().Status()->refusal);
     CHECK(p.guest.Items().Status()->refusal.value_or(Unavailable{}).reason == Reason::Ineligible);
-    CHECK(p.authority.Count(ben, mug) == 0);
-    CHECK(p.authority.Count(ana, mug) == 0);
+    CHECK(p.authority.CountStack(ben, plainMug) == 0);
+    CHECK(p.authority.CountStack(ana, plainMug) == 0);
     const auto departed = p.host.Bind(ben);
     departed.Receive(bytes);
     p.host.Leave(ben);
@@ -50,7 +50,7 @@ TEST_CASE("A forged life, unbound connection, truncated input and departed sende
     p.host.Update();
     Tap(p.host);
     p.host.Update();
-    CHECK(p.authority.Count(ana, mug) == 1);
+    CHECK(p.authority.CountStack(ana, plainMug) == 1);
 }
 
 TEST_CASE("All features allocate from the same world action sequence", "[router]")
@@ -63,12 +63,12 @@ TEST_CASE("All features allocate from the same world action sequence", "[router]
 
 TEST_CASE_METHOD(Party, "The host must resolve a live reference before an unregistered pickup", "[Items][stack]")
 {
-    const Quantity arrows{ItemId{0x1397D}, 20};
+    const Quantity arrows{StackKey{ItemId{0x1397D}}, 20};
     away.objects[plate] = true;
     away.stacks[plate] = arrows;
     guest.Items().PickUp(plate);
     Settle();
-    CHECK(authority.Count(ben, arrows.item) == 0);
+    CHECK(authority.CountStack(ben, arrows.item) == 0);
     CHECK(away.objects.at(plate));
     CHECK(away.pickups.empty());
     CHECK_FALSE(guest.Items().Status()->objects.contains(plate));
@@ -80,8 +80,8 @@ TEST_CASE_METHOD(Party, "The host must resolve a live reference before an unregi
     host.Items().PickUp(plate);
     Settle();
     CHECK(home.inspections == 2);
-    CHECK(authority.Count(ana, arrows.item) == 0);
-    CHECK(authority.Count(ben, arrows.item) == 20);
+    CHECK(authority.CountStack(ana, arrows.item) == 0);
+    CHECK(authority.CountStack(ben, arrows.item) == 20);
     CHECK(away.pickups == std::vector{arrows});
     CHECK(home.pickups.empty());
     CHECK_FALSE(home.objects.at(plate));
@@ -89,17 +89,17 @@ TEST_CASE_METHOD(Party, "The host must resolve a live reference before an unregi
 
 TEST_CASE("Only the full host stack can transfer, and a failed transfer leaves it available", "[Items][stack]")
 {
-    Party p({}, {{mug, INT32_MAX - 19}});
-    p.home.stacks[cup] = p.away.stacks[cup] = {mug, 20};
+    Party p({}, {{plainMug, INT32_MAX - 19}});
+    p.home.stacks[cup] = p.away.stacks[cup] = {plainMug, 20};
     p.guest.Items().PickUp(cup);
     p.Settle();
     REQUIRE(p.guest.Items().Status()->refusal);
     CHECK(p.guest.Items().Status()->refusal->reason == Reason::Overflow);
     CHECK(p.home.objects.at(cup));
-    CHECK(p.authority.Count(ben, mug) == INT32_MAX - 19);
+    CHECK(p.authority.CountStack(ben, plainMug) == INT32_MAX - 19);
     p.host.Items().PickUp(cup);
     p.Settle();
-    CHECK(p.authority.Count(ana, mug) == 20);
+    CHECK(p.authority.CountStack(ana, plainMug) == 20);
     REQUIRE(p.home.pickups.size() == 1);
     CHECK(p.home.pickups.front().count == 20);
 }
@@ -130,7 +130,7 @@ TEST_CASE("After capture a visitor gets durable edits in order and skips past ef
     HostOutput out(host);
     REQUIRE(host.Admit(ana));
     REQUIRE(host.Reserve(ben));
-    out.Publish(MessageFrom<NotifyLooseItem>({cup, mug, true}));
+    out.Publish(MessageFrom<NotifyLooseItem>({cup, plainMug, true}));
     host.Retain(ben);
     out.Publish(MessageFrom<NotifyTaken>({cup}));
     out.Broadcast(MessageFrom<NotifyAliasMoved>({ActionId{1}, plate, ana}));

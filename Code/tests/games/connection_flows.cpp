@@ -42,9 +42,9 @@ TEST_CASE_METHOD(SaveGames, "One authenticated connection survives installation 
     toHost.Receive(std::move(delayed.front().bytes));
     advance(4);
     CHECK(guest.Items().Status()->objects.at(cup).present);
-    CHECK(awayBag.bag[mug] == 0);
+    CHECK(awayBag.bag[plainMug] == 0);
     Tap(guest);
     advance(5);
     CHECK_FALSE(guest.Items().Status()->objects.at(cup).present);
-    CHECK(awayBag.bag[mug] == 1);
+    CHECK(awayBag.bag[plainMug] == 1);
 }

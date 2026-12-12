@@ -26,10 +26,7 @@ struct FakeSave final : SavePort
     }
     [[nodiscard]] bool Save(SaveKey aKey, const std::string& aRecords) override;
     [[nodiscard]] LoadResult Load(SaveKey aKey, const NativeSave& aFiles) override;
-    [[nodiscard]] Bag ReadBag() const override
-    {
-        return inventory.bag;
-    }
+    [[nodiscard]] std::optional<Bag> RestoreActorStacks(const Bag& aSelected) override;
     void ClearFade() override
     {
         ++fades;

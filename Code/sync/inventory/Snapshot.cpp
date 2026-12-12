@@ -67,11 +67,11 @@ bool HostInventory::Accounted(GameLoop, const Inventory& aLocal) const
 {
     // The host's applied amounts travel through loopback too. An unrelated stream need never be idle.
     const auto* last = Find(m_reports, m_host);
-    if ((last ? *last : 0) != aLocal.m_change || !m_pending.empty() || !m_results.empty())
+    if ((last ? *last : 0) != aLocal.m_change || !m_pending.empty())
         return false;
     const auto& view = aLocal.m_view;
     for (const auto& [item, count] : m_bags.at(m_host))
-        if (view.Count(item) != count)
+        if (view.CountStack(item) != count)
             return false;
     for (const auto& [id, item] : m_objects)
     {

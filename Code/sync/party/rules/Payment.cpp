@@ -3,11 +3,40 @@
 
 namespace Coop
 {
+int64_t CountItem(const Bag& aBag, ItemId aItem, ItemScope aScope)
+{
+    int64_t count{};
+    for (const auto& [stack, quantity] : aBag)
+        if (stack.base == aItem && quantity > 0 && (aScope == ItemScope::Owned || !stack.RequiresActorState()))
+            count += quantity;
+    return count;
+}
+
+std::vector<Amount> StackDebits(const Bag& aBag, ItemId aItem, int64_t aCount)
+{
+    std::vector<Amount> changes;
+    // Spend the plain stack first, then variants in the same order on every game.
+    const StackKey plain{aItem};
+    const auto debit = [&](const StackKey& aStack, int32_t aAvailable) {
+        if (aCount <= 0 || aAvailable <= 0 || aStack.RequiresActorState())
+            return;
+        const auto amount = static_cast<int32_t>(std::min<int64_t>(aAvailable, aCount));
+        changes.push_back({aStack, -amount});
+        aCount -= amount;
+    };
+    if (const auto it = aBag.find(plain); it != aBag.end())
+        debit(plain, it->second);
+    for (const auto& [stack, quantity] : aBag)
+        if (stack.base == aItem && stack != plain)
+            debit(stack, quantity);
+    return changes;
+}
+
 int64_t Combined(std::span<const Holding> aHoldings)
 {
     int64_t total = 0;
     for (const auto row : aHoldings)
-        total += std::max(0, row.count);
+        total += std::max<int64_t>(0, row.count);
     return total;
 }
 
@@ -37,7 +66,7 @@ std::vector<Holding> Split(int64_t aRequest, std::span<const Holding> aHoldings,
             auto& left = balances[i].count;
             if (left <= 0)
                 continue;
-            const auto amount = static_cast<int32_t>(std::min<int64_t>(left, share));
+            const auto amount = std::min(left, share);
             debits[i].count += amount;
             left -= amount;
             remaining -= amount;

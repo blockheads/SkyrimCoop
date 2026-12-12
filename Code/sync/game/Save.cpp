@@ -36,27 +36,29 @@ bool Game::Grant(Gift aGift)
         return false;
     auto& host = *m_live->host;
     auto& visits = host.visits;
-    auto holdings = host.inventory.Holdings(aGift.item);
+    std::vector<Holding> holdings;
+    for (const auto player : host.inventory.JoinOrder())
+        holdings.push_back({player, RewardBalance(host.inventory.Contents(player), aGift)});
     for (const auto& [player, visitor] : visits.visitors)
-    {
-        const auto* count = Find(visitor.selected.bag, aGift.item);
-        holdings.push_back({player, count ? *count : 0});
-    }
+        holdings.push_back({player, RewardBalance(visitor.selected.bag, aGift)});
 
     const auto credits = DecideReward(aGift, holdings);
     if (!credits)
         return false;
     visits.rewards.push_back(aGift);
-    for (const auto& [player, amount] : *credits)
+    const StackKey stack{aGift.item};
+    for (const auto& [player, credit] : *credits)
     {
+        const auto amount = static_cast<int32_t>(credit);
         if (auto* visitor = Find(visits.visitors, player))
         {
-            visitor->selected.bag[aGift.item] += amount;
+            if (amount)
+                visitor->selected.bag[stack] += amount;
             ++visitor->selected.receivedThrough;
             continue;
         }
         if (amount)
-            host.inventory.Reward(loop, player, {aGift.item, amount});
+            host.inventory.Reward(loop, player, {stack, amount});
         ++visits.playing.at(player).receivedThrough;
     }
     return true;

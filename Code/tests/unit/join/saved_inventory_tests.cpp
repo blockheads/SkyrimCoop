@@ -9,13 +9,13 @@ TEST_CASE("Restore refuses contradictory inventory before touching the native ga
     const SubjectId cup{8}, merchant{9};
     const ItemId mug{12};
     save.inventory.stock.push_back({merchant, mug, 10, 2, 20});
-    save.inventory.objects.push_back({cup, mug, true, {}, {cup}});
+    save.inventory.objects.push_back({cup, StackKey{mug}, true, {}, {cup}});
     save.inventory.aliases.push_back({SubjectId{33}, merchant, mug});
     REQUIRE(ValidSave(save));
 
     SECTION("the same cup is present and absent")
     {
-        save.inventory.objects.push_back({cup, mug, false, {}, {cup}});
+        save.inventory.objects.push_back({cup, StackKey{mug}, false, {}, {cup}});
     }
     SECTION("a merchant has two balances in the same save")
     {

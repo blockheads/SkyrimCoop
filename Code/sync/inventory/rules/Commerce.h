@@ -11,6 +11,6 @@ struct Exchange
 };
 
 [[nodiscard]] std::variant<Exchange, Reason> DecideTrade(const Taker* apPlayer, const Stock* apStock,
-                                                         const Trade& aTrade, int32_t aGoods, int32_t aGold,
+                                                         const Trade& aTrade, int32_t aGoods, int64_t aGold,
                                                          int32_t aTill);
 } // namespace Coop

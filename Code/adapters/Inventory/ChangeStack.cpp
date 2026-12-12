@@ -104,8 +104,7 @@ ExtraDataList* CarriedList(const PlayerCharacter& aPlayer, const StackKey& aItem
 void ChangeStack(const StackKey& aItem, int32_t aDelta)
 {
     // Synthesizing a worn bit cannot install equipment or move a quest alias.
-    if (!aItem.WellFormed() || aItem.quest || aItem.worn || aItem.wornLeft || aItem.cannotWear || !aDelta ||
-        aDelta == INT32_MIN)
+    if (!aItem.WellFormed() || aItem.RequiresActorState() || !aDelta || aDelta == INT32_MIN)
         return;
     auto* player = PlayerCharacter::Get();
     auto* base = Cast<TESBoundObject>(Resolve(aItem.base));

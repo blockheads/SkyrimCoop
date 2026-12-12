@@ -53,7 +53,7 @@ std::optional<Quantity> Stack(const TESForm& aBase, ExtraDataList* apList)
 {
     if (aBase.IsTemporary() || !aBase.formID)
         return {};
-    Quantity result{ItemId{aBase.formID}, 1};
+    Quantity result{StackKey{ItemId{aBase.formID}}, 1};
     if (!apList)
         return result;
     auto& item = result.item;
@@ -118,7 +118,7 @@ Bag ReadBag(ItemId aBase)
     if (base)
         for (uint32_t i = 0; i < base->count; ++i)
             if (const auto* row = base->entries[i]; row && include(row->form))
-                totals[ItemId{row->form->formID}] += row->count;
+                totals[StackKey{ItemId{row->form->formID}}] += row->count;
 
     if (const auto* changes = player->FindContainerChanges(); changes && changes->entries)
         for (const auto* row : *changes->entries)

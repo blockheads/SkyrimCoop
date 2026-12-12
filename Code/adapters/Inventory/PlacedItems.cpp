@@ -295,7 +295,7 @@ std::optional<Bag> PlacedItems::ReadStacks(ItemId aBase)
     return ReadBag(aBase);
 }
 
-std::optional<int32_t> PlacedItems::Count(const StackKey& aItem)
+std::optional<int32_t> PlacedItems::CountStack(const StackKey& aItem)
 {
     const auto bag = ReadStacks(aItem.base);
     if (!bag)
@@ -306,7 +306,7 @@ std::optional<int32_t> PlacedItems::Count(const StackKey& aItem)
 
 bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObserved)
 {
-    if (Count(aStack.item) != aObserved || Held() == aObject)
+    if (CountStack(aStack.item) != aObserved || Held() == aObject)
         return false;
     auto* player = PlayerCharacter::Get();
     auto* object = Resolve(aObject);
@@ -319,7 +319,7 @@ bool PlacedItems::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aObs
 
 void PlacedItems::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
 {
-    if (aDelta && Count(aItem) == aObserved)
+    if (aDelta && CountStack(aItem) == aObserved)
         ChangeStack(aItem, aDelta);
 }
 } // namespace Coop::Native

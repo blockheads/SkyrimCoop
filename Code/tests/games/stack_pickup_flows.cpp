@@ -55,9 +55,9 @@ TEST_CASE("Two guests reach for one heirloom. The winner keeps its owner, name, 
             game->BetweenFrames();
     }
     const auto winner = benFirst ? ben : cy;
-    CHECK(p.authority.Count(winner, heirloom.item) == 1);
-    CHECK(p.authority.Count(winner, sword) == 0);
-    CHECK(p.authority.Count(benFirst ? cy : ben, heirloom.item) == 0);
+    CHECK(p.authority.CountStack(winner, heirloom.item) == 1);
+    CHECK(p.authority.CountStack(winner, StackKey{sword}) == 0);
+    CHECK(p.authority.CountStack(benFirst ? cy : ben, heirloom.item) == 0);
     CHECK((benFirst ? p.away : other).pickups == std::vector{heirloom});
     CHECK((benFirst ? other : p.away).pickups.empty());
     CHECK(p.away.bag[heirloom.item] + other.bag[heirloom.item] == 1);
@@ -83,14 +83,21 @@ TEST_CASE_METHOD(SaveGames, "An arriving bag replaces the native image by exact 
     host.Items().Applied({inherited, 2});
     brought.bag[made] = 3;
     brought.bag[worn] = 1;
-    brought.bag[sword] = 4;
+    StackKey quest{keepsake};
+    quest.quest = true;
+    brought.bag[quest] = 1;
+    awayBag.Adjust(worn, 0, 1);
+    awayBag.Adjust(quest, 0, 1);
+    CHECK(awayBag.bag.empty());
+    brought.bag[StackKey{sword}] = 4;
     Put(homeBag, plate, {Heirloom(), 2});
     Arrive();
     CHECK(reader.inherited.at(inherited) == 2);
     CHECK(awayBag.bag[inherited] == 0);
     CHECK(awayBag.bag.at(made) == 3);
     CHECK(awayBag.bag.at(worn) == 1);
-    CHECK(awayBag.bag.at(sword) == 4);
+    CHECK(awayBag.bag.at(quest) == 1);
+    CHECK(awayBag.bag.at(StackKey{sword}) == 4);
     guest.Items().PickUp(plate);
     Frame(5);
     REQUIRE(awayBag.pickups == std::vector{Quantity{Heirloom(), 2}});
@@ -99,7 +106,8 @@ TEST_CASE_METHOD(SaveGames, "An arriving bag replaces the native image by exact 
     const auto& saved = records->characters.at(1).bag;
     CHECK(saved.at(made) == 3);
     CHECK(saved.at(worn) == 1);
-    CHECK(saved.at(sword) == 4);
+    CHECK(saved.at(quest) == 1);
+    CHECK(saved.at(StackKey{sword}) == 4);
     CHECK(saved.at(Heirloom()) == 2);
     CHECK_FALSE(saved.contains(inherited));
     const auto& objects = records->inventory.objects;
@@ -114,7 +122,7 @@ TEST_CASE("A placed stack of twenty joins the winner's existing arrows in one pl
           "[items][loose][stack][req:general/once:R1]")
 {
     const bool hostWins = GENERATE(true, false);
-    const Quantity arrows{ItemId{0x1397D}, 20};
+    const Quantity arrows{StackKey{ItemId{0x1397D}}, 20};
     Party p({{arrows.item, 3}}, {{arrows.item, 7}});
     Put(p.home, plate, arrows);
     Put(p.away, plate, arrows);
@@ -138,8 +146,8 @@ TEST_CASE("A placed stack of twenty joins the winner's existing arrows in one pl
     CHECK_FALSE(other.objects.at(plate));
     CHECK(p.home.bag.at(arrows.item) == (hostWins ? 23 : 3));
     CHECK(p.away.bag.at(arrows.item) == (hostWins ? 7 : 27));
-    CHECK(p.authority.Count(ana, arrows.item) == p.home.bag.at(arrows.item));
-    CHECK(p.authority.Count(ben, arrows.item) == p.away.bag.at(arrows.item));
+    CHECK(p.authority.CountStack(ana, arrows.item) == p.home.bag.at(arrows.item));
+    CHECK(p.authority.CountStack(ben, arrows.item) == p.away.bag.at(arrows.item));
 }
 
 TEST_CASE_METHOD(Party, "A second reach, replayed grant and stale presence cannot pick up a deleted reference",
@@ -147,7 +155,7 @@ TEST_CASE_METHOD(Party, "A second reach, replayed grant and stale presence canno
 {
     away.reenter = [&] {
         guest.Items().PickUp(cup);
-        guest.Items().Applied({mug, 1});
+        guest.Items().Applied({plainMug, 1});
         guest.Update();
         guest.BetweenFrames();
     };
@@ -166,7 +174,7 @@ TEST_CASE_METHOD(Party, "A second reach, replayed grant and stale presence canno
     Session old(world, ana, ana);
     REQUIRE(old.Admit(ana));
     REQUIRE(old.Admit(ben));
-    HostOutput(old).SendTo(ben, MessageFrom<NotifyLooseItem>({cup, mug, true}));
+    HostOutput(old).SendTo(ben, MessageFrom<NotifyLooseItem>({cup, plainMug, true}));
     guest.Bind(ana).Receive(old.Outgoing().front().bytes);
     for (const auto& packet : approved)
         guest.Bind(ana).Receive(packet.bytes);
@@ -174,10 +182,10 @@ TEST_CASE_METHOD(Party, "A second reach, replayed grant and stale presence canno
     Settle();
     CHECK(home.inspections == 1);
     CHECK(away.pickupAttempts == 1);
-    CHECK(away.bag.at(mug) == 1);
-    CHECK(guest.Items().Status()->Count(mug) == 1);
+    CHECK(away.bag.at(plainMug) == 1);
+    CHECK(guest.Items().Status()->CountStack(plainMug) == 1);
     CHECK_FALSE(guest.Items().Status()->objects.at(cup).present);
-    CHECK(authority.Count(ben, mug) == 1);
+    CHECK(authority.CountStack(ben, plainMug) == 1);
 }
 
 TEST_CASE_METHOD(Party, "A held reference without a release operation waits for the actual hand to change",
@@ -200,7 +208,7 @@ TEST_CASE_METHOD(Party, "A held reference without a release operation waits for 
     CHECK_FALSE(home.objects.at(cup));
     CHECK(home.pickups.size() == (holderWins ? 1 : 0));
     CHECK(away.pickups.size() == (holderWins ? 0 : 1));
-    CHECK(home.bag[mug] + away.bag[mug] == 1);
+    CHECK(home.bag[plainMug] + away.bag[plainMug] == 1);
 }
 
 TEST_CASE_METHOD(Party, "A game without alias transfer support rejects the move and leaves the source intact",
@@ -221,15 +229,15 @@ TEST_CASE_METHOD(Party, "A pickup consumed by a script is never manufactured aga
 {
     away.reenter = [&] {
         if (away.pickups.size() == 1 && away.writes == 1)
-            --away.bag[mug];
+            --away.bag[plainMug];
     };
     guest.Items().PickUp(cup);
     Settle();
-    CHECK(away.bag.at(mug) == 0);
+    CHECK(away.bag.at(plainMug) == 0);
     CHECK(away.adjustments == 0);
     CHECK(away.pickups.size() == 1);
-    CHECK(guest.Items().Status()->Count(mug) == 0);
-    CHECK(authority.Count(ben, mug) == 0);
+    CHECK(guest.Items().Status()->CountStack(plainMug) == 0);
+    CHECK(authority.CountStack(ben, plainMug) == 0);
     CHECK_FALSE(home.objects.at(cup));
 }
 
@@ -269,10 +277,10 @@ TEST_CASE_METHOD(Party, "A native pickup can change owner and equipped hand befo
     CHECK(away.adjustments == 0);
     CHECK(away.bag.at(before) == 0);
     CHECK(away.bag.at(after) == 1);
-    CHECK(guest.Items().Status()->Count(before) == 0);
-    CHECK(guest.Items().Status()->Count(after) == 1);
-    CHECK(authority.Count(ben, before) == 0);
-    CHECK(authority.Count(ben, after) == 1);
+    CHECK(guest.Items().Status()->CountStack(before) == 0);
+    CHECK(guest.Items().Status()->CountStack(after) == 1);
+    CHECK(authority.CountStack(ben, before) == 0);
+    CHECK(authority.CountStack(ben, after) == 1);
 }
 
 TEST_CASE_METHOD(Party, "The last check at pickup can see a new reader or a deleted reference",
@@ -293,36 +301,36 @@ TEST_CASE_METHOD(Party, "The last check at pickup can see a new reader or a dele
     guest.Items().ReadersFinished();
     Settle();
     CHECK(away.pickups.size() == (deleted ? 0 : 1));
-    CHECK(away.bag[mug] == (deleted ? 0 : 1));
-    CHECK(authority.Count(ben, mug) == away.bag[mug]);
+    CHECK(away.bag[plainMug] == (deleted ? 0 : 1));
+    CHECK(authority.CountStack(ben, plainMug) == away.bag[plainMug]);
     CHECK(away.adjustments == 0);
 }
 
 TEST_CASE_METHOD(Party, "A pending read after pickup keeps a second stack of the same base separate",
                  "[items][stack][loose][req:general/once:R1]")
 {
-    Put(home, plate, {mug, 3});
-    Put(away, plate, {mug, 3});
+    Put(home, plate, {plainMug, 3});
+    Put(away, plate, {plainMug, 3});
     away.reenter = [&] {
         if (away.pickups.size() == 1)
         {
-            --away.bag[mug];
+            --away.bag[plainMug];
             away.reader = true;
         }
     };
     guest.Items().PickUp(cup);
     guest.Items().PickUp(plate);
     Settle();
-    REQUIRE(away.pickups == std::vector<Quantity>{{mug, 1}});
-    CHECK(away.bag.at(mug) == 0);
+    REQUIRE(away.pickups == std::vector<Quantity>{{plainMug, 1}});
+    CHECK(away.bag.at(plainMug) == 0);
     away.reader = false;
     guest.Items().ReadersFinished();
     Settle();
-    CHECK(away.pickups == std::vector<Quantity>{{mug, 1}, {mug, 3}});
-    CHECK(away.bag.at(mug) == 3);
+    CHECK(away.pickups == std::vector<Quantity>{{plainMug, 1}, {plainMug, 3}});
+    CHECK(away.bag.at(plainMug) == 3);
     CHECK(away.adjustments == 0);
-    CHECK(authority.Count(ben, mug) == 3);
-    CHECK(guest.Items().Status()->Count(mug) == 3);
+    CHECK(authority.CountStack(ben, plainMug) == 3);
+    CHECK(guest.Items().Status()->CountStack(plainMug) == 3);
 }
 
 TEST_CASE("Character records retain distinct stacks of one base form",
@@ -388,8 +396,8 @@ TEST_CASE_METHOD(Party, "A different placed book must match the host roll before
                  "[items][loose][stack][req:features/items:E1]")
 {
     const bool rolled = GENERATE(true, false);
-    const Quantity hostBook{ItemId{43}, 1};
-    const Quantity localBook{ItemId{71}, 1};
+    const Quantity hostBook{StackKey{ItemId{43}}, 1};
+    const Quantity localBook{StackKey{ItemId{71}}, 1};
     Put(home, plate, hostBook);
     Put(away, plate, localBook);
     if (rolled)
@@ -398,14 +406,14 @@ TEST_CASE_METHOD(Party, "A different placed book must match the host roll before
     Step();
     CHECK(home.objects.at(plate));
     CHECK(away.objects.at(plate));
-    CHECK(authority.Count(ben, hostBook.item) == 0);
+    CHECK(authority.CountStack(ben, hostBook.item) == 0);
     Settle();
     CHECK(away.bag[localBook.item] == 0);
     if (rolled)
     {
         CHECK(away.pickups == std::vector{hostBook});
         CHECK(away.bag[hostBook.item] == 1);
-        CHECK(authority.Count(ben, hostBook.item) == 1);
+        CHECK(authority.CountStack(ben, hostBook.item) == 1);
         CHECK_FALSE(away.objects.at(plate));
         CHECK_FALSE(home.objects.at(plate));
     }
@@ -431,7 +439,7 @@ TEST_CASE_METHOD(Party, "Clearing an item waits for telekinesis to end without r
     CHECK(home.held == cup);
     CHECK(home.objects.at(cup));
     CHECK(home.releases == 0);
-    CHECK(away.pickups == std::vector{Quantity{mug, 1}});
+    CHECK(away.pickups == std::vector{Quantity{plainMug, 1}});
     home.held.reset();
     home.telekinesis = false;
     Settle();
@@ -443,7 +451,7 @@ TEST_CASE_METHOD(Party, "Clearing an item waits for telekinesis to end without r
 TEST_CASE("A pickup and a host debit of the same item share one native baseline in either order",
           "[loose][req:general/once:R1]")
 {
-    Party p({}, {{mug, 2}});
+    Party p({}, {{plainMug, 2}});
     const bool debitFirst = GENERATE(true, false);
     if (debitFirst)
         p.authority.Charge(ben, mug, 1, {Operation::Personal});
@@ -452,13 +460,13 @@ TEST_CASE("A pickup and a host debit of the same item share one native baseline 
     p.host.Update();
     if (!debitFirst)
         p.authority.Charge(ben, mug, 1, {Operation::Personal});
-    REQUIRE(p.authority.Count(ben, mug) == 2);
+    REQUIRE(p.authority.CountStack(ben, plainMug) == 2);
     p.guest.Items().StackChanged(mug);
     p.Settle();
     CHECK(p.away.pickups.size() == 1);
-    CHECK(p.away.bag.at(mug) == 2);
-    CHECK(p.guest.Items().Status()->Count(mug) == 2);
-    CHECK(p.authority.Count(ben, mug) == 2);
+    CHECK(p.away.bag.at(plainMug) == 2);
+    CHECK(p.guest.Items().Status()->CountStack(plainMug) == 2);
+    CHECK(p.authority.CountStack(ben, plainMug) == 2);
 }
 
 TEST_CASE_METHOD(Party, "A changed or refused stack leaves the world once without manufacturing a new item",
@@ -467,7 +475,7 @@ TEST_CASE_METHOD(Party, "A changed or refused stack leaves the world once withou
     Tap(guest);
     Receive();
     host.Update();
-    REQUIRE(authority.Count(ben, mug) == 1);
+    REQUIRE(authority.CountStack(ben, plainMug) == 1);
     SECTION("The original runs but refuses the pickup")
     {
         away.refusePickup = true;
@@ -485,18 +493,18 @@ TEST_CASE_METHOD(Party, "A changed or refused stack leaves the world once withou
     CHECK_FALSE(away.objects.at(cup));
     CHECK_FALSE(home.objects.at(cup));
     CHECK(away.removals == 1);
-    CHECK(away.bag[mug] == 0);
-    CHECK(guest.Items().Status()->Count(mug) == 0);
-    CHECK(authority.Count(ben, mug) == 0);
+    CHECK(away.bag[plainMug] == 0);
+    CHECK(guest.Items().Status()->CountStack(plainMug) == 0);
+    CHECK(authority.CountStack(ben, plainMug) == 0);
 }
 
 TEST_CASE_METHOD(Party, "A pending leveled book follows its reference through unload but never into a new life",
                  "[items][stack][req:features/items:E1][req:general/once:R4]")
 {
     const bool newLife = GENERATE(false, true);
-    const Quantity book{ItemId{43}, 1};
+    const Quantity book{StackKey{ItemId{43}}, 1};
     Put(home, plate, book);
-    Put(away, plate, {ItemId{71}, 1});
+    Put(away, plate, {StackKey{ItemId{71}}, 1});
     away.leveled.insert(plate);
     REQUIRE(guest.Items().PickUp(plate));
     away.objects.erase(plate);
@@ -511,7 +519,7 @@ TEST_CASE_METHOD(Party, "A pending leveled book follows its reference through un
     guest.Items().Appeared(world, plate);
     Settle();
     CHECK(away.pickups.size() == (newLife ? 0 : 1));
-    CHECK(authority.Count(ben, book.item) == (newLife ? 0 : 1));
+    CHECK(authority.CountStack(ben, book.item) == (newLife ? 0 : 1));
     CHECK(home.objects.at(plate) == newLife);
     CHECK(away.objects.at(plate) == newLife);
 }
@@ -520,9 +528,9 @@ TEST_CASE_METHOD(SaveGames, "An unloaded roll awaiting a new tap does not hold a
                  "[items][stack][req:features/session:R3]")
 {
     homeBag.leveled.insert(cup);
-    homeBag.stacks[cup] = {ItemId{71}, 1};
+    homeBag.stacks[cup] = {StackKey{ItemId{71}}, 1};
     Tap(host);
-    homeBag.stacks[cup] = {mug, 1};
+    homeBag.stacks[cup] = {plainMug, 1};
     host.Update();
     homeBag.objects.erase(cup);
     Frame(3);

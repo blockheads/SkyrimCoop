@@ -19,8 +19,8 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     REQUIRE_FALSE(guest.Save());
     REQUIRE(host.Grant({token, 2}));
     // An already-applied effect travelled through the host inbox after its serial update.
-    homeBag.bag[kGold] += 7;
-    host.Items().Applied({kGold, 7});
+    homeBag.bag[goldStack] += 7;
+    host.Items().Applied({goldStack, 7});
     host.BetweenFrames();
     REQUIRE(writer.saves == 0);
     Frame(4);
@@ -28,7 +28,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     const auto captured = ReadRecords(writer.saved.records);
     REQUIRE(captured);
     REQUIRE(captured->characters.size() == 1);
-    CHECK(captured->characters[0].bag.at(kGold) == 19);
+    CHECK(captured->characters[0].bag.at(goldStack) == 19);
     CHECK(captured->characters[0].receivedThrough == 1);
     CHECK(captured->inventory.objects.front().present);
     REQUIRE(captured->graphs == std::vector{loop});
@@ -36,7 +36,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
 
     // Between save and file pickup, already past the immutable view.
     REQUIRE(host.Grant({token, 3}));
-    host.HostItems()->Place({plate, mug, true});
+    host.HostItems()->Place({plate, plainMug, true});
     homeBag.objects[plate] = true;
     auto changed = Dressed(guard);
     changed.state.health = 85;
@@ -55,10 +55,10 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     host.HostItems()->Charge({}, kGold, 6, script);
     Frame();
     REQUIRE(host.Items().Status()->objects.at(cup).present);
-    CHECK(host.HostItems()->Count(ben, mug) == 0);
+    CHECK(host.HostItems()->CountStack(ben, plainMug) == 0);
     Tap(host);
-    homeBag.bag[keepsake] += 2;
-    host.Items().Applied({keepsake, 2});
+    homeBag.bag[StackKey{keepsake}] += 2;
+    host.Items().Applied({StackKey{keepsake}, 2});
     sample.tick = 1080;
     sample.place.x = 125;
     host.Movement().Sample(world, sample);
@@ -72,36 +72,36 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     Frame(7);
     REQUIRE(reader.loads == 1);
     REQUIRE(reader.loaded.game == writer.saved.game);
-    REQUIRE(reader.inherited.at(keepsake) == 8);
-    REQUIRE(reader.inherited.at(kGold) == 19);
+    REQUIRE(reader.inherited.at(StackKey{keepsake}) == 8);
+    REQUIRE(reader.inherited.at(goldStack) == 19);
     const auto guestRecords = ReadRecords(reader.loaded.records);
     REQUIRE(guestRecords);
     REQUIRE(guestRecords->characters.size() == 1);
     const auto& privateRow = guestRecords->characters.front();
     CHECK(privateRow.id == guestId);
-    CHECK(privateRow.bag.at(token) == 2);
+    CHECK(privateRow.bag.at(StackKey{token}) == 2);
     CHECK(privateRow.receivedThrough == 0);
-    CHECK_FALSE(privateRow.bag.contains(keepsake));
+    CHECK_FALSE(privateRow.bag.contains(StackKey{keepsake}));
     CHECK(guestRecords->rewards.empty());
     REQUIRE(guestRecords->inventory.objects.size() == 1);
     CHECK(guestRecords->inventory.objects.front().present);
     CHECK(guestRecords->graphs.empty());
-    CHECK(host.HostItems()->Count(ben, kGold) == 0);
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 0);
     CHECK(host.HostItems()->QuantityFor(ana, kGold, script) == 13);
 
     awayBag.reader = false;
     guest.Items().ReadersFinished();
     Frame(19);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
-    CHECK(awayBag.bag[keepsake] == 0);
-    CHECK(awayBag.bag[kGold] == 41);
-    CHECK(awayBag.bag[boots] == 2);
-    CHECK(awayBag.bag[token] == 5);
-    CHECK(awayBag.bag[mug] == 0);
-    CHECK(homeBag.bag[keepsake] == 10);
-    CHECK(homeBag.bag[mug] == 1);
-    CHECK(homeBag.bag[token] == 5);
-    CHECK(host.HostItems()->Count(ben, token) == 5);
+    CHECK(awayBag.bag[StackKey{keepsake}] == 0);
+    CHECK(awayBag.bag[goldStack] == 41);
+    CHECK(awayBag.bag[StackKey{boots}] == 2);
+    CHECK(awayBag.bag[StackKey{token}] == 5);
+    CHECK(awayBag.bag[plainMug] == 0);
+    CHECK(homeBag.bag[StackKey{keepsake}] == 10);
+    CHECK(homeBag.bag[plainMug] == 1);
+    CHECK(homeBag.bag[StackKey{token}] == 5);
+    CHECK(host.HostItems()->CountStack(ben, StackKey{token}) == 5);
     CHECK(host.HostItems()->QuantityFor(ana, kGold, script) == 54);
     CHECK(guest.Items().Status()->objects.at(plate).present);
     CHECK_FALSE(guest.Items().Status()->objects.at(cup).present);
@@ -154,7 +154,7 @@ TEST_CASE_METHOD(SaveGames, "A busy native inventory postpones capture while act
     PickUp();
     Frame(15);
     CHECK(guest.Entry().phase == EntryPhase::Ready);
-    CHECK(awayBag.bag[token] == 4);
+    CHECK(awayBag.bag[StackKey{token}] == 4);
     REQUIRE(guest.Movement().Current(guard.actor));
     CHECK(guest.Movement().Current(guard.actor)->latest == sample);
 }
@@ -197,7 +197,7 @@ TEST_CASE_METHOD(SaveGames, "A join that cannot finish says why and discards its
         Frame(5);
         CHECK(host.Saving() == SaveResult::Failed);
     }
-    CHECK(host.HostItems()->Count(ben, kGold) == 0);
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 0);
     CHECK(reader.loads == 0);
     CHECK(host.Save());
 }
@@ -277,7 +277,7 @@ TEST_CASE_METHOD(SaveGames, "A damaged save stream never reaches native load",
     Frame(10);
     CHECK(guest.Entry().phase == EntryPhase::Failed);
     CHECK(reader.loads == 0);
-    CHECK(host.HostItems()->Count(ben, kGold) == 0);
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 0);
 }
 
 TEST_CASE_METHOD(SaveGames, "A timeout behind the last save chunk cancels the load before Skyrim starts",
@@ -317,5 +317,25 @@ TEST_CASE_METHOD(SaveGames, "A taken cup in an unloaded cell is removed on appea
     Frame(3);
     CHECK_FALSE(awayBag.objects.at(cup));
     CHECK(awayBag.removals == 1);
-    CHECK(awayBag.bag[mug] == 0);
+    CHECK(awayBag.bag[plainMug] == 0);
+}
+
+TEST_CASE_METHOD(SaveGames, "A key variant satisfies both catch-up and a grant during transfer",
+                 "[join][rewards][req:party/the-partys:R4]")
+{
+    StackKey owned{token};
+    owned.owner = ItemId{52};
+    brought.bag[owned] = 1;
+    REQUIRE(host.Grant({token, 1, true}));
+    REQUIRE(host.Enter(ben, brought));
+    REQUIRE(host.Grant({token, 1, true}));
+    Frame(4);
+    PickUp();
+    Frame(18);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    CHECK(host.HostItems()->CountItem(ben, token) == 1);
+    CHECK(awayBag.bag.at(owned) == 1);
+    CHECK(reader.inherited.at(StackKey{token}) == 1);
+    CHECK(awayBag.CountStack(StackKey{token}) == 0);
+    CHECK_FALSE(host.HostItems()->Contents(ben).contains(StackKey{token}));
 }

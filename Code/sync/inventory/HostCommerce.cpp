@@ -50,8 +50,10 @@ void HostInventory::OnTrade(PlayerId aSender, const Trade& aTrade)
     const OfferKey key{aTrade.merchant, aTrade.item};
     const auto stock = OfferFor(aSender, key);
     const auto* till = Find(m_tills, aTrade.merchant);
+    const StackKey goods{aTrade.item}, gold{kGold};
+    const auto funds = aTrade.side == Side::Buy ? Spendable(aSender, kGold) : CountStack(aSender, gold);
     const auto result = DecideTrade(Find(m_players, aSender), stock ? &*stock : nullptr, aTrade,
-                                    Count(aSender, aTrade.item), Count(aSender, kGold), till ? *till : 0);
+                                    CountStack(aSender, goods), funds, till ? *till : 0);
     if (const auto* reason = std::get_if<Reason>(&result))
     {
         if (stock)
@@ -63,8 +65,11 @@ void HostInventory::OnTrade(PlayerId aSender, const Trade& aTrade)
     listing.count -= edit.goods;
     ++listing.revision;
     m_tills.at(aTrade.merchant) -= edit.gold;
-    Change(aSender, {aTrade.item, edit.goods});
-    Change(aSender, {kGold, edit.gold});
+    Change(aSender, {goods, edit.goods});
+    if (edit.gold < 0)
+        Debit(aSender, kGold, -edit.gold);
+    else if (edit.gold)
+        Change(aSender, {gold, edit.gold});
     SendOffers(key, listing);
 }
 
@@ -72,7 +77,7 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
 {
     auto& last = m_reports[aSender];
     const auto& item = aReport.amount.item;
-    const auto edit = DecideReport(Find(m_players, aSender), aReport, last, Count(aSender, item));
+    const auto edit = DecideReport(Find(m_players, aSender), aReport, last, CountStack(aSender, item));
     if (!edit)
         return;
     last = aReport.change;
@@ -81,45 +86,53 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
         m_out.SendTo(aSender, MessageFrom<NotifyAmount>({item, edit->correction}));
 }
 
-std::vector<Holding> HostInventory::Holdings(ItemId aItem) const
+int64_t HostInventory::CountItem(PlayerId aPlayer, ItemId aItem) const
 {
+    const auto* bag = Find(m_bags, aPlayer);
+    return bag ? Coop::CountItem(*bag, aItem) : 0;
+}
+
+int64_t HostInventory::Spendable(PlayerId aPlayer, ItemId aItem) const
+{
+    const auto* bag = Find(m_bags, aPlayer);
+    return bag ? Coop::CountItem(*bag, aItem, ItemScope::Spendable) : 0;
+}
+
+std::vector<Holding> HostInventory::Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const
+{
+    switch (QuantitySource(aContext, aItem))
+    {
+    case Source::Specific:
+        return {}; // The quest alias moves through its own transfer.
+    case Source::Personal:
+        return {{aPlayer, Spendable(aPlayer, aItem)}};
+    case Source::Party:
+        break;
+    }
     std::vector<Holding> holdings;
     holdings.reserve(m_order.size());
     for (const auto player : m_order)
-        holdings.push_back({player, Count(player, aItem)});
+        holdings.push_back({player, Spendable(player, aItem)});
     return holdings;
 }
 
 int64_t HostInventory::QuantityFor(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const
 {
-    switch (QuantitySource(aContext, aItem))
-    {
-    case Source::Party:
-        return Combined(Holdings(aItem));
-    case Source::Personal:
-        return Count(aPlayer, aItem);
-    case Source::Specific:
-        return 0; // Specific lists go through targeted moves.
-    }
-    return 0;
+    return Combined(Payers(aPlayer, aItem, aContext));
+}
+
+void HostInventory::Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount)
+{
+    for (const auto& change : StackDebits(m_bags.at(aPlayer), aItem, aCount))
+        Change(aPlayer, change);
 }
 
 void HostInventory::Charge(PlayerId aPicker, ItemId aItem, int64_t aRequest, const QuantityContext& aContext)
 {
-    auto holdings = Holdings(aItem);
-    switch (QuantitySource(aContext, aItem))
-    {
-    case Source::Specific:
-        return;
-    case Source::Personal:
-        holdings = {{aPicker, Count(aPicker, aItem)}};
-        break;
-    case Source::Party:
-        break;
-    }
-    const auto debits = Split(aRequest, holdings, aItem == kGold ? Cost::Gold : Cost::Goods, aPicker);
-    for (const auto debit : debits)
+    const auto holdings = Payers(aPicker, aItem, aContext);
+    const auto cost = aItem == kGold ? Cost::Gold : Cost::Goods;
+    for (const auto& debit : Split(aRequest, holdings, cost, aPicker))
         if (debit.count)
-            Change(debit.player, {aItem, -debit.count});
+            Debit(debit.player, aItem, debit.count);
 }
 } // namespace Coop

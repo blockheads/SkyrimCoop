@@ -71,16 +71,16 @@ void Inventory::AdjustStacks()
         if (work.waiting || m_readbacks.contains(item.base) || Collecting(item.base) || m_changed.contains(item.base))
             continue;
 
-        const auto before = m_port.Count(item);
+        const auto before = m_port.CountStack(item);
         if (before)
-            if (const auto delta = Missing(m_view.Count(item), *before))
+            if (const auto delta = Missing(m_view.CountStack(item), *before))
             {
                 m_echo = Amount{item, delta};
                 m_port.Adjust(item, *before, delta);
                 m_echo.reset();
             }
-        const auto after = m_port.Count(item);
-        const auto next = AfterAdjust(m_view.Count(item), before, after);
+        const auto after = m_port.CountStack(item);
+        const auto next = AfterAdjust(m_view.CountStack(item), before, after);
         if (next == FollowUp::Done)
             m_adjustments.erase(current);
         else

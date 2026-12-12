@@ -30,7 +30,7 @@ struct StackKey
 {
     StackKey() = default;
     // A bare form names only its plain stack. There is no reverse conversion that drops extra data.
-    StackKey(ItemId aBase) : base(aBase) // NOLINT(misc-explicit-constructor)
+    explicit StackKey(ItemId aBase) : base(aBase)
     {
     }
     ItemId base{};
@@ -51,6 +51,10 @@ struct StackKey
     bool cannotWear{};
     std::vector<StackEffect> effects;
 
+    [[nodiscard]] bool RequiresActorState() const
+    {
+        return quest || worn || wornLeft || cannotWear;
+    }
     [[nodiscard]] bool Finite() const
     {
         return std::isfinite(health) && (!charge || std::isfinite(*charge)) &&

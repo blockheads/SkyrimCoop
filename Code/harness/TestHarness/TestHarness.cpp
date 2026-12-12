@@ -150,7 +150,7 @@ Json PickupStatus(Coop::SubjectId aObject)
     }
     if (!item)
         return result;
-    result["expected"] = view->Count(*item);
+    result["expected"] = view->CountStack(*item);
     int64_t expectedBase = 0;
     for (const auto& [key, count] : view->amounts)
         if (key.base == item->base)

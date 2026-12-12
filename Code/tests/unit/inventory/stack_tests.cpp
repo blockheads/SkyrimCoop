@@ -2,7 +2,24 @@
 #include <inventory/rules/Amounts.h>
 #include <inventory/rules/Take.h>
 #include <limits>
+#include <party/rules/Payment.h>
+#include <type_traits>
 using namespace Coop;
+static_assert(!std::is_convertible_v<ItemId, StackKey>);
+
+TEST_CASE("A form total spans exact stacks and a debit retains every stack's metadata", "[ItemChanges]")
+{
+    const ItemId id{19};
+    const StackKey plain{id};
+    auto named = plain;
+    named.name = "Wedding ring";
+    const Bag bag{{plain, INT32_MAX}, {named, 2}, {StackKey{ItemId{20}}, 4}};
+    const auto total = int64_t{INT32_MAX} + 2;
+    CHECK(CountItem(bag, id) == total);
+    CHECK(StackDebits(bag, id, total - 1) == std::vector<Amount>{{plain, -INT32_MAX}, {named, -1}});
+    const std::array balances{Holding{PlayerId{1}, total}};
+    CHECK(Split(total, balances, Cost::Goods) == std::vector<Holding>{balances.front()});
+}
 
 TEST_CASE("Tempering one of two swords leaves one plain and one tempered", "[ItemChanges][req:features/items:E3]")
 {
@@ -29,7 +46,7 @@ TEST_CASE("Removing a named stack without a list still reports its name", "[Item
 
 TEST_CASE("A pickup needs the same live list and room for the whole count", "[stack][req:features/items:E17]")
 {
-    const Quantity approved{ItemId{5}, 20};
+    const Quantity approved{StackKey{ItemId{5}}, 20};
     LocalObject seen{{}, true, approved};
     CHECK(DecidePickup(approved, seen, INT32_MAX - 20) == PickupStep::Collect);
     CHECK(DecidePickup(approved, seen, INT32_MAX - 19) == PickupStep::Reject);
@@ -46,7 +63,7 @@ TEST_CASE("A pickup needs the same live list and room for the whole count", "[st
 TEST_CASE("Invalid stack metadata cannot be awarded", "[stack][ItemChanges]")
 {
     const Taker player{{SubjectId{8}, LifeId{1}}};
-    LooseItem item{SubjectId{2}, ItemId{5}, true};
+    LooseItem item{SubjectId{2}, StackKey{ItemId{5}}, true};
     const Take tap{item.object, player.body};
     SECTION("nonfinite temper")
     {

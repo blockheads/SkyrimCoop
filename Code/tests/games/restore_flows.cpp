@@ -23,24 +23,24 @@ TEST_CASE_METHOD(SaveGames, "Rewinding before a friend joined carries their bag 
     host.Movement().Change({MotionChange::Start, {first, {}, 800, {hall, 15}}});
     const auto beforeBen = SaveNow();
     Arrive();
-    REQUIRE(awayBag.bag[token] == 5);
+    REQUIRE(awayBag.bag[StackKey{token}] == 5);
     REQUIRE(host.Grant({token, 4}));
     guest.Movement().Change({MotionChange::Start, {second, {}, 900, {hall, 51}}});
     guest.Actors().Report(Dressed(second));
     Tap(guest);
     Frame(6);
-    REQUIRE(awayBag.bag[token] == 9);
-    REQUIRE(awayBag.bag[mug] == 1);
+    REQUIRE(awayBag.bag[StackKey{token}] == 9);
+    REQUIRE(awayBag.bag[plainMug] == 1);
     REQUIRE(host.Load(rewindWorld, beforeBen));
     Frame(24);
     REQUIRE(host.World() == rewindWorld);
     REQUIRE(guest.World() == rewindWorld);
     REQUIRE(guest.Entry().phase == EntryPhase::Ready);
-    CHECK(homeBag.bag[token] == 5);
-    CHECK(awayBag.bag[token] == 9);
-    CHECK(awayBag.bag[mug] == 1);
-    CHECK(awayBag.bag[boots] == 2);
-    CHECK(awayBag.bag[keepsake] == 0);
+    CHECK(homeBag.bag[StackKey{token}] == 5);
+    CHECK(awayBag.bag[StackKey{token}] == 9);
+    CHECK(awayBag.bag[plainMug] == 1);
+    CHECK(awayBag.bag[StackKey{boots}] == 2);
+    CHECK(awayBag.bag[StackKey{keepsake}] == 0);
     CHECK(guest.Items().Status()->objects.at(cup).present);
     REQUIRE(host.Movement().Current(second.actor));
     CHECK(host.Movement().Current(second.actor)->latest.place.x == 15);
@@ -48,15 +48,15 @@ TEST_CASE_METHOD(SaveGames, "Rewinding before a friend joined carries their bag 
     const auto carried = Saved(SaveNow(), guestId);
     CHECK(carried.lastWorld == static_cast<StoryId>(world));
     CHECK(carried.receivedThrough == 2);
-    CHECK(carried.bag.at(token) == 9);
+    CHECK(carried.bag.at(StackKey{token}) == 9);
 
     REQUIRE(host.Grant({token, 7}));
     Frame(4);
-    CHECK(homeBag.bag[token] == 12);
-    CHECK(awayBag.bag[token] == 16);
+    CHECK(homeBag.bag[StackKey{token}] == 12);
+    CHECK(awayBag.bag[StackKey{token}] == 16);
     const auto after = Saved(SaveNow(), guestId);
     CHECK(after.receivedThrough == 3);
-    CHECK(after.bag.at(token) == 16);
+    CHECK(after.bag.at(StackKey{token}) == 16);
 }
 
 TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and loading that save brings it back",
@@ -76,15 +76,15 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
     const auto earlier = SaveNow();
     CHECK(Saved(earlier, guestId).receivedThrough == 1);
     REQUIRE(host.Grant({token, 20}));
-    awayBag.bag[boots] += 9;
-    guest.Items().Applied({boots, 9});
+    awayBag.bag[StackKey{boots}] += 9;
+    guest.Items().Applied({StackKey{boots}, 9});
     const auto track = guest.Movement().Current(second.actor);
     REQUIRE(track);
     guest.Movement().Change({MotionChange::Teleport, {second, track->latest.action, 950, {hall, 93}}});
     host.HostItems()->Restock({plate, boots}, 100, 77);
     Frame(5);
-    CHECK(awayBag.bag[token] == 26);
-    CHECK(awayBag.bag[boots] == 11);
+    CHECK(awayBag.bag[StackKey{token}] == 26);
+    CHECK(awayBag.bag[StackKey{boots}] == 11);
     CHECK(host.Movement().Current(second.actor)->latest.place.x == 93);
     REQUIRE_FALSE(guest.Load(rewindWorld, earlier));
     for (const auto stamp : {rewindWorld, nextWorld})
@@ -95,9 +95,9 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
         CHECK(guest.World() == stamp);
         CHECK(host.World() == stamp);
         CHECK_FALSE(host.Load(world, earlier));
-        CHECK(awayBag.bag[token] == 6);
-        CHECK(awayBag.bag[boots] == 2);
-        CHECK(awayBag.bag[mug] == 1);
+        CHECK(awayBag.bag[StackKey{token}] == 6);
+        CHECK(awayBag.bag[StackKey{boots}] == 2);
+        CHECK(awayBag.bag[plainMug] == 1);
         CHECK_FALSE(guest.Items().Status()->objects.at(cup).present);
         REQUIRE(guest.Movement().Current(second.actor));
         CHECK(guest.Movement().Current(second.actor)->latest.place.x == 75);
@@ -111,7 +111,7 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
         host.HostItems()->Quote(ben, {plate, boots}, {7, 4});
         REQUIRE(host.Grant({token, 1}));
         Frame(3);
-        CHECK(awayBag.bag[token] == 7);
+        CHECK(awayBag.bag[StackKey{token}] == 7);
         CHECK(guest.Items().Status()->offers.at({plate, boots}).count == 4);
     }
 }
@@ -123,7 +123,7 @@ TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled 
     Arrive();
     host.Leave(ben);
     REQUIRE(host.Grant({token, 5}));
-    Character choice{guestId, third, {{token, 33}}, static_cast<StoryId>(world), 999};
+    Character choice{guestId, third, {{StackKey{token}, 33}}, static_cast<StoryId>(world), 999};
     int expected = 7;
     SECTION("This world has the character")
     {
@@ -140,7 +140,7 @@ TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled 
     }
     const auto preview = host.Preview(choice);
     REQUIRE(preview);
-    CHECK(preview->bag.at(token) == expected);
+    CHECK(preview->bag.at(StackKey{token}) == expected);
     CHECK(preview->receivedThrough == 2);
     FakeInventory bag;
     FakeCopies actors;
@@ -164,8 +164,8 @@ TEST_CASE_METHOD(SaveGames, "A friend picks the retained character, a travelled 
             PickUp();
     }
     REQUIRE(fresh.Entry().phase == EntryPhase::Ready);
-    CHECK(bag.bag[token] == expected);
-    CHECK(host.HostItems()->Count(cy, token) == expected);
+    CHECK(bag.bag[StackKey{token}] == expected);
+    CHECK(host.HostItems()->CountStack(cy, StackKey{token}) == expected);
 }
 
 TEST_CASE_METHOD(SaveGames, "Refusing a load resumes the old world but a failed revert stops shared edits",
@@ -194,7 +194,7 @@ TEST_CASE_METHOD(SaveGames, "Refusing a load resumes the old world but a failed 
         REQUIRE(host.HostItems());
         Tap(guest);
         Frame(5);
-        CHECK(awayBag.bag[mug] == 1);
+        CHECK(awayBag.bag[plainMug] == 1);
         host.Loaded({load, LoadResult::Loaded});
         Frame();
         CHECK(host.World() == world);
@@ -238,10 +238,10 @@ TEST_CASE_METHOD(SaveGames, "A guest whose load fails leaves the rest of the par
     CHECK(guest.Loading() == reader.result);
     CHECK(reader.fades == (reader.result == LoadResult::Refused ? 1 : 0));
     REQUIRE(host.HostItems());
-    CHECK(host.HostItems()->Count(ben, kGold) == 0);
+    CHECK(host.HostItems()->CountStack(ben, goldStack) == 0);
     Tap(host);
     Frame(4);
-    CHECK(homeBag.bag[mug] == 1);
+    CHECK(homeBag.bag[plainMug] == 1);
     CHECK(host.Save());
 }
 
@@ -262,7 +262,7 @@ TEST_CASE_METHOD(SaveGames, "A host load drops pending capture, retained edits a
     CHECK(guest.Entry().phase == EntryPhase::Failed);
     REQUIRE(host.World() == rewindWorld);
     CHECK(host.Items().Status()->objects.at(cup).present);
-    CHECK(homeBag.bag[mug] == 0);
+    CHECK(homeBag.bag[plainMug] == 0);
     CHECK(host.Save());
 }
 
@@ -320,4 +320,21 @@ TEST_CASE_METHOD(SaveGames, "A saved body keeps its last position without revivi
         std::ranges::find_if(saved->actors, [](const ActorRecord& aRow) { return aRow.actor.body == guard; });
     REQUIRE(row != saved->actors.end());
     CHECK(row->actor.state.dead);
+}
+
+TEST_CASE_METHOD(SaveGames, "A host resumes grants after a deferred bag install",
+                 "[load][rewards][req:features/session:R3]")
+{
+    const auto saved = SaveNow();
+    homeBag.reader = true;
+    REQUIRE(host.Load(nextWorld, saved));
+    Frame(6);
+    REQUIRE(host.World() == nextWorld);
+    CHECK_FALSE(host.Grant({kGold, 5}));
+    homeBag.reader = false;
+    Frame(8);
+    REQUIRE(host.Grant({kGold, 5}));
+    Frame(5);
+    CHECK(host.HostItems()->CountItem(ana, kGold) == 17);
+    CHECK(homeBag.bag.at(goldStack) == 17);
 }

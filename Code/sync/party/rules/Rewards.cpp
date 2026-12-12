@@ -1,18 +1,28 @@
 #include <algorithm>
 #include <limits>
+#include <party/rules/Payment.h>
 #include <party/rules/Rewards.h>
 
 namespace Coop
 {
-std::optional<int32_t> RewardCount(int32_t aBefore, Gift aGift)
+int32_t RewardBalance(const Bag& aBag, Gift aGift)
 {
-    if (aBefore < 0 || aGift.item == ItemId{} || aGift.count <= 0)
+    // Any version satisfies a key grant. Other rewards add to the plain stack only.
+    if (aGift.key)
+        return CountItem(aBag, aGift.item) > 0 ? 1 : 0;
+    const auto it = aBag.find(StackKey{aGift.item});
+    return it == aBag.end() ? 0 : it->second;
+}
+
+std::optional<int32_t> RewardCount(int64_t aBefore, Gift aGift)
+{
+    if (aBefore < 0 || aBefore > INT32_MAX || aGift.item == ItemId{} || aGift.count <= 0)
         return {};
     if (aGift.key)
-        return std::max(aBefore, 1);
+        return std::max(static_cast<int32_t>(aBefore), 1);
     if (aBefore > std::numeric_limits<int32_t>::max() - aGift.count)
         return {};
-    return aBefore + aGift.count;
+    return static_cast<int32_t>(aBefore) + aGift.count;
 }
 
 // Count everyone, including players mid-transfer. A key already held still advances story progress.

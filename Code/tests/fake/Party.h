@@ -12,6 +12,8 @@ constexpr ActorLife first{SubjectId{0x100000002}, LifeId{0xF0011020}},
 constexpr SubjectId cup{0xCC88888877773333}, plate{0xD888888877773333};
 constexpr ItemId mug{0xABCD001122334455};
 
+inline const StackKey plainMug{mug}, goldStack{kGold};
+
 inline void Tap(Game& aGame)
 {
     REQUIRE(aGame.Items().PickUp(cup));
@@ -36,9 +38,9 @@ struct Party
     {
         REQUIRE(host.Join(ana, {first}, aHome));
         REQUIRE(host.Join(ben, {second}, aAway));
-        authority.Place({cup, mug, true});
+        authority.Place({cup, plainMug, true});
         home.objects[cup] = away.objects[cup] = true;
-        home.stacks[cup] = away.stacks[cup] = {mug, 1};
+        home.stacks[cup] = away.stacks[cup] = {plainMug, 1};
         Settle();
     }
     Stock OpenShop(ItemId aItem, int32_t aCount, int32_t aTill, Prices aPrices)

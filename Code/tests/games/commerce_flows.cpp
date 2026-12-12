@@ -6,22 +6,22 @@ using namespace Coop::Tests;
 TEST_CASE("The seller alone receives the price and every open list follows stock",
           "[item-menu][req:party/each-players-own:R4]")
 {
-    Party p({{kGold, 5}}, {{mug, 1}});
+    Party p({{goldStack, 5}}, {{plainMug, 1}});
     p.OpenShop(mug, 0, 10, {6, 3});
     p.guest.Items().TradeAt(p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
-    CHECK(p.away.bag[mug] == 1);
+    CHECK(p.away.bag[plainMug] == 1);
     p.Settle();
-    CHECK(p.away.bag[kGold] == 3);
-    CHECK(p.away.bag[mug] == 0);
-    CHECK(p.home.bag[kGold] == 5);
-    CHECK(p.home.bag[mug] == 0);
+    CHECK(p.away.bag[goldStack] == 3);
+    CHECK(p.away.bag[plainMug] == 0);
+    CHECK(p.home.bag[goldStack] == 5);
+    CHECK(p.home.bag[plainMug] == 0);
     CHECK(p.host.Items().Status()->offers.at({plate, mug}).count == 1);
     CHECK(p.host.Items().Status()->offers == p.guest.Items().Status()->offers);
 }
 
 TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][req:general/own-game-first:R4]")
 {
-    Party p({{kGold, 10}}, {{kGold, 10}});
+    Party p({{goldStack, 10}}, {{goldStack, 10}});
     const auto offer = p.OpenShop(mug, 1, 10, {7, 3});
     p.guest.Items().TradeAt(offer, Side::Buy);
     const bool guestFirst = GENERATE(true, false);
@@ -29,10 +29,10 @@ TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][
         p.Receive();
     p.host.Items().TradeAt(offer, Side::Buy);
     p.Settle();
-    CHECK(p.away.bag[kGold] == (guestFirst ? 3 : 10));
-    CHECK(p.home.bag[kGold] == (guestFirst ? 10 : 3));
-    CHECK(p.away.bag[mug] == (guestFirst ? 1 : 0));
-    CHECK(p.home.bag[mug] == (guestFirst ? 0 : 1));
+    CHECK(p.away.bag[goldStack] == (guestFirst ? 3 : 10));
+    CHECK(p.home.bag[goldStack] == (guestFirst ? 10 : 3));
+    CHECK(p.away.bag[plainMug] == (guestFirst ? 1 : 0));
+    CHECK(p.home.bag[plainMug] == (guestFirst ? 0 : 1));
     CHECK(p.host.Items().Status()->offers == p.guest.Items().Status()->offers);
     CHECK(p.guest.Items().Status()->offers.at({plate, mug}).count == 0);
 }
@@ -40,7 +40,7 @@ TEST_CASE("Two buyers compete for the last item in receipt order", "[item-menu][
 TEST_CASE("A world charge and a counted objective draw from the party. Personal spending stays local",
           "[req:party/party-payment:R5]")
 {
-    Party p({{kGold, 10}, {mug, 6}}, {{kGold, 12}, {mug, 6}});
+    Party p({{goldStack, 10}, {plainMug, 6}}, {{goldStack, 12}, {plainMug, 6}});
     const std::array forms{mug};
     const std::array filters{ItemFilter{cup, plate, forms}};
     const QuantityContext objective{Operation::WorldScript, {}, cup, plate, true, filters};
@@ -51,63 +51,63 @@ TEST_CASE("A world charge and a counted objective draw from the party. Personal 
     p.authority.Charge({}, kGold, 7, {Operation::WorldScript});
     p.authority.Charge(ben, kGold, 2, {Operation::Personal});
     p.Settle();
-    CHECK(p.home.bag[mug] == (12 - request) / 2);
-    CHECK(p.away.bag[mug] == (12 - request) / 2);
-    CHECK(p.home.bag[kGold] == 7);
-    CHECK(p.away.bag[kGold] == 7);
+    CHECK(p.home.bag[plainMug] == (12 - request) / 2);
+    CHECK(p.away.bag[plainMug] == (12 - request) / 2);
+    CHECK(p.home.bag[goldStack] == 7);
+    CHECK(p.away.bag[goldStack] == 7);
 }
 
 TEST_CASE("Crossed debits keep signed debt until the host correction arrives", "[purse][req:general/once:R1]")
 {
-    Party p({}, {{kGold, 10}});
+    Party p({}, {{goldStack, 10}});
     p.authority.Charge(ben, kGold, 7, {Operation::Personal});
-    p.away.bag[kGold] -= 8;
-    p.guest.Items().Applied({kGold, -8});
+    p.away.bag[goldStack] -= 8;
+    p.guest.Items().Applied({goldStack, -8});
     p.Send();
     p.guest.Update();
     p.guest.BetweenFrames();
-    CHECK(p.guest.Items().Status()->Count(kGold) == -5);
-    CHECK(p.away.bag[kGold] == 0);
+    CHECK(p.guest.Items().Status()->CountStack(goldStack) == -5);
+    CHECK(p.away.bag[goldStack] == 0);
     p.Settle();
-    CHECK(p.authority.Count(ben, kGold) == 0);
-    CHECK(p.guest.Items().Status()->Count(kGold) == 0);
-    CHECK(p.away.bag[kGold] == 0);
+    CHECK(p.authority.CountStack(ben, goldStack) == 0);
+    CHECK(p.guest.Items().Status()->CountStack(goldStack) == 0);
+    CHECK(p.away.bag[goldStack] == 0);
 }
 
 TEST_CASE("An owner gain crossing a debit is never echoed as new income", "[purse][req:general/once:R1]")
 {
     Party p;
-    p.away.bag[kGold] = 9;
-    p.guest.Items().Applied({kGold, 9});
+    p.away.bag[goldStack] = 9;
+    p.guest.Items().Applied({goldStack, 9});
     const bool gainFirst = GENERATE(true, false);
     if (gainFirst)
         p.Step();
     p.authority.Charge(ben, kGold, 6, {Operation::Personal});
     p.Settle();
-    CHECK(p.authority.Count(ben, kGold) == (gainFirst ? 3 : 9));
-    CHECK(p.away.bag[kGold] == (gainFirst ? 3 : 9));
-    CHECK(p.home.bag[kGold] == 0);
+    CHECK(p.authority.CountStack(ben, goldStack) == (gainFirst ? 3 : 9));
+    CHECK(p.away.bag[goldStack] == (gainFirst ? 3 : 9));
+    CHECK(p.home.bag[goldStack] == 0);
 }
 
 TEST_CASE("An applied change survives a new life while its report is in flight", "[purse][req:general/once:R1]")
 {
-    Party p({}, {{kGold, 10}});
-    p.away.bag[kGold] -= 4;
-    p.guest.Items().Applied({kGold, -4});
+    Party p({}, {{goldStack, 10}});
+    p.away.bag[goldStack] -= 4;
+    p.guest.Items().Applied({goldStack, -4});
     const ActorLife next{second.actor, LifeId{77}};
     p.host.SetPlayer(ben, {next});
     p.Settle();
-    CHECK(p.authority.Count(ben, kGold) == 6);
+    CHECK(p.authority.CountStack(ben, goldStack) == 6);
     p.authority.Charge(ben, kGold, 1, {Operation::Personal});
     p.Settle();
-    CHECK(p.authority.Count(ben, kGold) == 5);
-    CHECK(p.away.bag[kGold] == 5);
+    CHECK(p.authority.CountStack(ben, goldStack) == 5);
+    CHECK(p.away.bag[goldStack] == 5);
 }
 
 TEST_CASE("Speech changes one player's offer while both see the same stock",
           "[item-menu][req:party/each-players-own:R4]")
 {
-    Party p({{kGold, 12}}, {{kGold, 12}});
+    Party p({{goldStack, 12}}, {{goldStack, 12}});
     const OfferKey key{plate, mug};
     const auto original = p.OpenShop(mug, 2, 50, {10, 5});
     p.authority.Quote(ben, key, {7, 6});
@@ -117,19 +117,19 @@ TEST_CASE("Speech changes one player's offer while both see the same stock",
     CHECK(discount.buy == 7);
     p.host.Items().TradeAt(discount, Side::Buy);
     p.Settle();
-    CHECK(p.home.bag[kGold] == 12);
-    CHECK(p.home.bag[mug] == 0);
+    CHECK(p.home.bag[goldStack] == 12);
+    CHECK(p.home.bag[plainMug] == 0);
     p.host.Items().TradeAt(original, Side::Buy);
     p.Settle();
-    CHECK(p.home.bag[mug] == 1);
-    CHECK(p.home.bag[kGold] == 2);
+    CHECK(p.home.bag[plainMug] == 1);
+    CHECK(p.home.bag[goldStack] == 2);
     const auto current = p.guest.Items().Status()->offers.at(key);
     CHECK(current.count == 1);
     CHECK(current.buy == 7);
     p.guest.Items().TradeAt(current, Side::Buy);
     p.Settle();
-    CHECK(p.away.bag[kGold] == 5);
-    CHECK(p.away.bag[mug] == 1);
+    CHECK(p.away.bag[goldStack] == 5);
+    CHECK(p.away.bag[plainMug] == 1);
     CHECK(p.host.Items().Status()->offers.at(key).count == 0);
     CHECK(p.host.Items().Status()->offers.at(key).sell == 5);
     CHECK(p.guest.Items().Status()->offers.at(key).sell == 6);
@@ -137,37 +137,105 @@ TEST_CASE("Speech changes one player's offer while both see the same stock",
 
 TEST_CASE("Restocking refreshes the merchant's purse and retires open offers", "[item-menu][req:features/items:R1]")
 {
-    Party p({}, {{mug, 1}});
+    Party p({}, {{plainMug, 1}});
     const auto old = p.OpenShop(mug, 0, 0, {9, 6});
     p.authority.Restock({plate, mug}, 0, 100);
     p.guest.Items().TradeAt(old, Side::Sell);
     p.Settle();
-    CHECK(p.away.bag[mug] == 1);
+    CHECK(p.away.bag[plainMug] == 1);
     p.guest.Items().TradeAt(p.guest.Items().Status()->offers.at({plate, mug}), Side::Sell);
     p.Settle();
-    CHECK(p.away.bag[mug] == 0);
-    CHECK(p.away.bag[kGold] == 6);
+    CHECK(p.away.bag[plainMug] == 0);
+    CHECK(p.away.bag[goldStack] == 6);
 }
 
 TEST_CASE_METHOD(Party, "A queued local spend crossing a host debit counts both changes once",
                  "[purse][req:general/once:R1]")
 {
-    away.bag[kGold] = 10;
-    guest.Items().Applied({kGold, 10});
+    away.bag[goldStack] = 10;
+    guest.Items().Applied({goldStack, 10});
     Settle();
     authority.Charge(ben, kGold, 7, {Operation::Personal});
-    away.bag[kGold] -= 8;
+    away.bag[goldStack] -= 8;
     guest.Items().StackChanged(kGold);
     away.reader = GENERATE(false, true);
     Step();
     if (away.reader)
     {
-        CHECK(away.bag[kGold] == 2);
+        CHECK(away.bag[goldStack] == 2);
         away.reader = false;
         guest.Items().ReadersFinished();
     }
     Settle();
-    CHECK(authority.Count(ben, kGold) == 0);
-    CHECK(guest.Items().Status()->Count(kGold) == 0);
-    CHECK(away.bag[kGold] == 0);
+    CHECK(authority.CountStack(ben, goldStack) == 0);
+    CHECK(guest.Items().Status()->CountStack(goldStack) == 0);
+    CHECK(away.bag[goldStack] == 0);
+}
+
+TEST_CASE("A counted hand-in draws from plain and stolen stacks of the same item",
+          "[items][stack][req:party/party-payment:R5]")
+{
+    StackKey stolen{mug};
+    stolen.owner = ItemId{0x51};
+    Party p({{plainMug, 6}}, {{stolen, 4}});
+    const std::array forms{mug};
+    const std::array filters{ItemFilter{cup, plate, forms}};
+    const QuantityContext objective{Operation::WorldScript, {}, cup, plate, true, filters};
+    CHECK(p.authority.QuantityFor(ben, mug, objective) == 10);
+    CHECK(p.authority.QuantityFor(ben, mug, {Operation::Menu}) == 4);
+    p.authority.Charge(ben, mug, 10, objective);
+    p.Settle();
+    CHECK(p.home.bag.at(plainMug) == 0);
+    CHECK(p.away.bag.at(stolen) == 0);
+    CHECK(p.authority.CountStack(ben, stolen) == 0);
+}
+
+TEST_CASE("A story key already carried with an owner is not granted twice",
+          "[items][stack][rewards][req:party/the-partys:R4]")
+{
+    StackKey stolen{mug};
+    stolen.owner = ItemId{0x51};
+    Party p({}, {{stolen, 1}});
+    REQUIRE(p.host.Grant({mug, 1, true}));
+    p.Settle();
+    CHECK(p.authority.CountStack(ben, stolen) == 1);
+    CHECK(p.authority.CountStack(ben, plainMug) == 0);
+    CHECK(p.authority.CountStack(ana, plainMug) == 1);
+}
+
+TEST_CASE("Ordinary charges leave quest bindings and equipment to their own operations",
+          "[items][stack][req:party/party-payment:R5]")
+{
+    auto quest = plainMug;
+    quest.quest = true;
+    auto worn = plainMug;
+    worn.worn = true;
+    Party p;
+    p.away.bag = {{plainMug, 1}, {quest, 1}, {worn, 1}};
+    p.guest.Items().StackChanged(mug);
+    p.Settle();
+    const QuantityContext menu{Operation::Menu};
+    CHECK(p.authority.CountItem(ben, mug) == 3);
+    CHECK(p.authority.QuantityFor(ben, mug, menu) == 1);
+    p.authority.Charge(ben, mug, 3, menu);
+    p.Settle();
+    CHECK(p.authority.CountItem(ben, mug) == 2);
+    CHECK(p.away.bag.at(quest) == 1);
+    CHECK(p.away.bag.at(worn) == 1);
+    CHECK(p.away.bag.at(plainMug) == 0);
+    CHECK(p.guest.Items().Status()->CountStack(quest) == 1);
+}
+
+TEST_CASE("A merchant accepts the same spendable gold the menu counted", "[item-menu][req:party/each-players-own:R4]")
+{
+    auto owned = goldStack;
+    owned.owner = ItemId{45};
+    Party p({}, {{goldStack, 3}, {owned, 4}});
+    const auto offer = p.OpenShop(mug, 1, 40, {6, 2});
+    REQUIRE(p.authority.QuantityFor(ben, kGold, {Operation::Menu}) == 7);
+    p.guest.Items().TradeAt(offer, Side::Buy);
+    p.Settle();
+    CHECK(p.authority.CountItem(ben, kGold) == 1);
+    CHECK(p.away.bag.at(owned) == 1);
+    CHECK(p.away.CountStack(plainMug) == 1);
 }

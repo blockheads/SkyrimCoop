@@ -41,6 +41,7 @@ struct AliasObservation
 
 enum class AliasStep : uint8_t
 {
+    Ready,
     Ignore,
     Commit,
     Reject,

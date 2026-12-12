@@ -6,7 +6,7 @@ using namespace Coop;
 TEST_CASE("A tap releases even a different player's grip", "[req:features/physics:R2]")
 {
     const Taker player{{SubjectId{8}, LifeId{1}}};
-    const LooseItem cup{SubjectId{2}, ItemId{5}, true, Grip{PlayerId{2}, ActionId{88}}};
+    const LooseItem cup{SubjectId{2}, StackKey{ItemId{5}}, true, Grip{PlayerId{2}, ActionId{88}}};
     const Take tap{cup.object, player.body, {cup.item, cup.count}};
     REQUIRE(std::get<Taken>(DecideTake(&player, &cup, tap, 0)).released == cup.grip);
     CHECK_FALSE(std::holds_alternative<Taken>(DecideTake(nullptr, &cup, tap, 0)));
@@ -26,7 +26,7 @@ TEST_CASE("A final position may correct the same tick only for the current grip"
     const PlayerId sender{2};
     const Taker player{{SubjectId{8}, LifeId{1}}};
     const Pose pose{SubjectId{2}, ActionId{88}, 9, 10};
-    const LooseItem item{pose.object, ItemId{5}, true, Grip{sender, pose.action}, pose};
+    const LooseItem item{pose.object, StackKey{ItemId{5}}, true, Grip{sender, pose.action}, pose};
     Release release{player.body, pose};
     release.rest.x = 13;
     CHECK_FALSE(AcceptPose(&item, sender, release.rest));
@@ -53,7 +53,7 @@ TEST_CASE("A stationary grip refreshes after packet loss and rejects invalid ori
     const PlayerId writer{2};
     const SubjectId id{8};
     const ActionId action{33};
-    const LooseItem item{id, ItemId{5}, true, Grip{writer, action}, Pose{id, action, 4}};
+    const LooseItem item{id, StackKey{ItemId{5}}, true, Grip{writer, action}, Pose{id, action, 4}};
     Pose read{id, {}, 0, 1, 2, 3};
     const auto first = NextSample(&item, writer, read, {});
     REQUIRE(first);
@@ -75,7 +75,7 @@ TEST_CASE("A stationary grip refreshes after packet loss and rejects invalid ori
 TEST_CASE("A hand remembers the last press even when it is empty", "[physics][req:general/once:R1]")
 {
     const Taker player{{SubjectId{8}, LifeId{1}}};
-    const LooseItem cup{SubjectId{2}, ItemId{5}, true};
+    const LooseItem cup{SubjectId{2}, StackKey{ItemId{5}}, true};
     const Grab press{cup.object, player.body, 9};
     CHECK_FALSE(FreshPress(&player, {9}, press));
     CHECK_FALSE(FreshPress(nullptr, {}, press));
@@ -95,10 +95,10 @@ TEST_CASE("A hand remembers the last press even when it is empty", "[physics][re
 TEST_CASE("Only the original life may finish correcting a leveled reference", "[items][req:features/items:E1]")
 {
     const SubjectId id{2};
-    const RollCorrection roll{{SubjectId{8}, LifeId{1}}, ItemId{4}, {ItemId{5}, 1}};
+    const RollCorrection roll{{SubjectId{8}, LifeId{1}}, ItemId{4}, {StackKey{ItemId{5}}, 1}};
     CHECK(DecideRoll(id, roll, {}, roll.actor) == RollStep::Wait);
     CHECK(DecideRoll(id, roll, {}, {}) == RollStep::Reject);
-    LocalObject seen{{}, true, Quantity{roll.previous, 1}, true};
+    LocalObject seen{{}, true, Quantity{StackKey{roll.previous}, 1}, true};
     CHECK(DecideRoll(id, roll, seen, roll.actor) == RollStep::Match);
     seen.stack->count = 2;
     CHECK(DecideRoll(id, roll, seen, roll.actor) == RollStep::Reject);
@@ -110,7 +110,7 @@ TEST_CASE("A grant for an open hand returns its rest under the new action", "[ph
 {
     const PlayerId here{8};
     const SubjectId cup{12};
-    const LooseItem held{cup, ItemId{3}, true, Grip{here, ActionId{7}}};
+    const LooseItem held{cup, StackKey{ItemId{3}}, true, Grip{here, ActionId{7}}};
     ObjectWork pending;
     pending.claim = Attempt{9, Pose{cup, {}, 1, 12}};
     const auto grant = DecideObject(here, nullptr, held, &pending);
@@ -140,7 +140,7 @@ TEST_CASE("An unapproved tap never blocks saving, but an outstanding grip or cre
 
 TEST_CASE("Only a grab grant can introduce a grip", "[physics]")
 {
-    LooseItem cup{SubjectId{12}, ItemId{3}, true};
+    LooseItem cup{SubjectId{12}, StackKey{ItemId{3}}, true};
     CHECK(CanPlace(cup));
     cup.grip = Grip{PlayerId{8}, ActionId{7}};
     CHECK_FALSE(CanPlace(cup));

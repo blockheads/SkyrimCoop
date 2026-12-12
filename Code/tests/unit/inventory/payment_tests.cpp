@@ -62,7 +62,7 @@ TEST_CASE("Sale and purchase are indivisible. An already applied debit returns j
     trade.price = offer.sell;
     CHECK(std::get<Reason>(DecideTrade(&actor, &offer, trade, 1, 0, 3)) == Reason::Insufficient);
     CHECK(std::get<Exchange>(DecideTrade(&actor, &offer, trade, 1, 0, 4)).gold == 4);
-    const Report debit{actor.body, 5, {kGold, -8}};
+    const Report debit{actor.body, 5, {StackKey{kGold}, -8}};
     const auto edit = DecideReport(&actor, debit, 4, 3);
     REQUIRE(edit);
     CHECK(edit.value_or(Adjustment{}).accepted == -3);

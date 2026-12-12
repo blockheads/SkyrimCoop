@@ -24,14 +24,14 @@ struct SaveGames
                ana,
                second,
                {.inventory = awayBag, .copies = &awayActors, .movement = &away, .animation = &away, .saves = &reader}};
-    Character brought{guestId, second, {{boots, 2}, {kGold, 41}}, StoryId{77}, 999};
+    Character brought{guestId, second, {{StackKey{boots}, 2}, {goldStack, 41}}, StoryId{77}, 999};
     uint64_t now{1200};
     SaveGames()
     {
-        REQUIRE(host.Join(ana, {first}, {{keepsake, 8}, {kGold, 12}}, hostId));
-        host.HostItems()->Place({cup, mug, true});
+        REQUIRE(host.Join(ana, {first}, {{StackKey{keepsake}, 8}, {goldStack, 12}}, hostId));
+        host.HostItems()->Place({cup, plainMug, true});
         homeBag.objects[cup] = true;
-        homeBag.stacks[cup] = {mug, 1};
+        homeBag.stacks[cup] = {plainMug, 1};
         home.local[guard.actor] = source;
         Frame(4);
     }

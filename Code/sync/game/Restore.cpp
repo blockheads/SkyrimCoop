@@ -104,7 +104,6 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
             host.graphs.OnPoint(m_hostId, role, point);
     }
 
-    m_live->session.SetPlaying(true);
     if (roster.size() == 1)
         return;
     const auto restored = host.Snapshot(saved.key);

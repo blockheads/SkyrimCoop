@@ -12,7 +12,7 @@ struct LocalGames
 {
     FakeInventory here, there;
     LocalSession host{{here}, "Skyrim.esm", {}};
-    LocalSession guest{{there}, "Skyrim.esm", {{mug, 4}}};
+    LocalSession guest{{there}, "Skyrim.esm", {{plainMug, 4}}};
     uint64_t now{};
 
     void Step()
@@ -42,8 +42,8 @@ TEST_CASE_METHOD(LocalGames, "Two games send a pickup through the real ENet list
 {
     const bool atHost = GENERATE(true, false);
     here.objects[cup] = there.objects[cup] = true;
-    here.stacks[cup] = there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     Connect();
     const auto& taker = atHost ? host : guest;
     REQUIRE(taker.Callbacks());
@@ -52,8 +52,8 @@ TEST_CASE_METHOD(LocalGames, "Two games send a pickup through the real ENet list
         Step();
     CHECK_FALSE(here.objects.at(cup));
     CHECK_FALSE(there.objects.at(cup));
-    CHECK(here.bag[mug] == (atHost ? 1 : 0));
-    CHECK(there.bag[mug] == (atHost ? 4 : 5));
+    CHECK(here.bag[plainMug] == (atHost ? 1 : 0));
+    CHECK(there.bag[plainMug] == (atHost ? 4 : 5));
     CHECK(guest.Totals().SentBytes > 0);
     CHECK(guest.Totals().ReceivedBytes > 0);
 
@@ -146,7 +146,7 @@ TEST_CASE("Two guests reach for one numbered stack. The first gets it and a late
 TEST_CASE_METHOD(LocalGames, "Closing a host retires its callback queue and disconnects the other game",
                  "[transport][req:features/session:R5]")
 {
-    there.bag[mug] = 4;
+    there.bag[plainMug] = 4;
     Connect();
     const auto old = host.Callbacks();
     host.Close();
@@ -157,7 +157,7 @@ TEST_CASE_METHOD(LocalGames, "Closing a host retires its callback queue and disc
     CHECK_FALSE(guest.Callbacks());
     REQUIRE(host.Host(WorldId{7}));
     here.objects[cup] = true;
-    here.stacks[cup] = {mug, 1};
+    here.stacks[cup] = {plainMug, 1};
     old->pickups.Post(cup);
     for (int frame = 0; frame < 3; ++frame)
         Step();
@@ -183,8 +183,8 @@ TEST_CASE_METHOD(LocalGames, "A reference load wakes the winner after an ENet gr
                  "[transport][req:general/own-game-first:R2]")
 {
     here.objects[cup] = there.objects[cup] = true;
-    here.stacks[cup] = there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     Connect();
     guest.BetweenFrames();
     guest.Callbacks()->pickups.Post(cup);
@@ -195,22 +195,22 @@ TEST_CASE_METHOD(LocalGames, "A reference load wakes the winner after an ENet gr
         Step();
     REQUIRE_FALSE(here.objects.at(cup));
     REQUIRE(there.pickups.empty());
-    there.stacks[cup] = {mug, 1};
+    there.stacks[cup] = {plainMug, 1};
     there.objects[cup] = true;
     for (int i = 0; i < 3; ++i)
         guest.Callbacks()->appeared.Post(cup);
     for (int frame = 0; frame < 10; ++frame)
         Step();
-    CHECK(there.pickups == std::vector{Quantity{mug, 1}});
-    CHECK(there.bag[mug] == 5);
+    CHECK(there.pickups == std::vector{Quantity{plainMug, 1}});
+    CHECK(there.bag[plainMug] == 5);
 }
 
 TEST_CASE_METHOD(LocalGames, "A new native world discards grants before the next between-frame call",
                  "[transport][req:features/session:R3]")
 {
     here.objects[cup] = true;
-    here.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     Connect();
     host.Callbacks()->pickups.Post(cup);
     host.Update(++now);
@@ -227,16 +227,16 @@ TEST_CASE_METHOD(LocalGames, "Admission preserves a local inventory change and q
                  "[transport][loose][req:features/items:R2]")
 {
     here.objects[cup] = there.objects[cup] = true;
-    here.stacks[cup] = there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     const auto port = host.Host(world);
     REQUIRE(port);
     REQUIRE(guest.Connect(port));
     REQUIRE(guest.Connecting());
     guest.Callbacks()->pickups.Post(cup);
     const int changed = GENERATE(2, 6);
-    there.bag[mug] = changed;
-    there.bag[ItemId{127}] = 3;
+    there.bag[plainMug] = changed;
+    there.bag[StackKey{ItemId{127}}] = 3;
     there.reader = true;
     for (int frame = 0; frame < 60; ++frame)
         Step();
@@ -248,19 +248,19 @@ TEST_CASE_METHOD(LocalGames, "Admission preserves a local inventory change and q
         Step();
     const auto view = guest.Playing()->Items().Status();
     CHECK(there.adjustments == 0);
-    CHECK(there.pickups == std::vector{Quantity{mug, 1}});
-    CHECK(there.bag.at(mug) == changed + 1);
-    CHECK(view->Count(mug) == changed + 1);
-    CHECK(host.Playing()->HostItems()->Count(view->player, mug) == changed + 1);
-    CHECK(host.Playing()->HostItems()->Count(view->player, ItemId{127}) == 3);
+    CHECK(there.pickups == std::vector{Quantity{plainMug, 1}});
+    CHECK(there.bag.at(plainMug) == changed + 1);
+    CHECK(view->CountStack(plainMug) == changed + 1);
+    CHECK(host.Playing()->HostItems()->CountStack(view->player, plainMug) == changed + 1);
+    CHECK(host.Playing()->HostItems()->CountStack(view->player, StackKey{ItemId{127}}) == 3);
 }
 
 TEST_CASE_METHOD(LocalGames, "A native grip is claimed once and a tap takes the held object out of the other hand",
                  "[transport][physics][req:features/physics:R2]")
 {
     here.objects[cup] = there.objects[cup] = true;
-    here.stacks[cup] = there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     Connect();
     const bool hostHolds = GENERATE(false, true);
     auto& hands = hostHolds ? here : there;
@@ -289,15 +289,15 @@ TEST_CASE_METHOD(LocalGames, "A native grip is claimed once and a tap takes the 
     CHECK(hands.pickups.empty());
     CHECK_FALSE(here.objects.at(cup));
     CHECK_FALSE(there.objects.at(cup));
-    CHECK(here.bag[mug] + there.bag[mug] == 5);
+    CHECK(here.bag[plainMug] + there.bag[plainMug] == 5);
 }
 
 TEST_CASE_METHOD(LocalGames, "A missing host reference releases an unregistered hand without deleting the item",
                  "[transport][physics][req:features/physics:R2]")
 {
     there.objects[cup] = true;
-    there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     Connect();
     there.held = cup;
     for (int i = 0; i < 20; ++i)
@@ -314,8 +314,8 @@ TEST_CASE_METHOD(LocalGames, "Regrabbing the same cup survives the previous gran
                  "[transport][physics][req:features/physics:R2]")
 {
     here.objects[cup] = there.objects[cup] = true;
-    here.stacks[cup] = there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     Connect();
     there.held = cup;
     guest.BetweenFrames();
@@ -350,8 +350,8 @@ TEST_CASE_METHOD(LocalGames, "The other game follows the carried cup and keeps t
                  "[transport][physics][req:features/physics:R1]")
 {
     here.objects[cup] = there.objects[cup] = true;
-    here.stacks[cup] = there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     Connect();
     const bool hostHolds = GENERATE(true, false);
     auto& local = hostHolds ? here : there;
@@ -387,34 +387,34 @@ TEST_CASE_METHOD(LocalGames, "The other game follows the carried cup and keeps t
 TEST_CASE_METHOD(LocalGames, "Equip, use and drop update the host copy once readers let go",
                  "[transport][loose][req:features/items:R2]")
 {
-    there.bag[mug] = 4;
+    there.bag[plainMug] = 4;
     Connect();
     Step(); // Complete the admission read before changing the equipped stack.
     const auto player = guest.Playing()->Items().Status()->player;
     const auto& authority = *host.Playing()->HostItems();
-    auto worn = StackKey{mug};
+    auto worn = plainMug;
     worn.worn = true;
     there.reader = true;
-    there.bag[mug] = 3;
+    there.bag[plainMug] = 3;
     there.bag[worn] = 1;
     guest.Callbacks()->changed.Post(mug);
     guest.Callbacks()->changed.Post(mug);
     for (int frame = 0; frame < 12; ++frame)
         Step();
-    CHECK(authority.Count(player, mug) == 4);
+    CHECK(authority.CountStack(player, plainMug) == 4);
     there.reader = false;
     guest.Playing()->Items().ReadersFinished();
     for (int frame = 0; frame < 12; ++frame)
         Step();
-    CHECK(authority.Count(player, mug) == 3);
-    CHECK(authority.Count(player, worn) == 1);
+    CHECK(authority.CountStack(player, plainMug) == 3);
+    CHECK(authority.CountStack(player, worn) == 1);
     there.bag.erase(worn);
-    there.bag[mug] = 2;
+    there.bag[plainMug] = 2;
     guest.Callbacks()->changed.Post(mug);
     for (int frame = 0; frame < 12; ++frame)
         Step();
-    CHECK(authority.Count(player, mug) == 2);
-    CHECK(authority.Count(player, worn) == 0);
+    CHECK(authority.CountStack(player, plainMug) == 2);
+    CHECK(authority.CountStack(player, worn) == 0);
     CHECK(there.adjustments == 0);
 }
 
@@ -424,9 +424,9 @@ TEST_CASE_METHOD(LocalGames, "Changing hands before the first reply keeps the ne
     for (const auto id : {cup, plate})
     {
         here.objects[id] = there.objects[id] = true;
-        here.stacks[id] = there.stacks[id] = {mug, 1};
+        here.stacks[id] = there.stacks[id] = {plainMug, 1};
     }
-    there.bag[mug] = 4;
+    there.bag[plainMug] = 4;
     Connect();
     there.held = cup;
     guest.BetweenFrames();
@@ -447,8 +447,8 @@ TEST_CASE_METHOD(LocalGames, "A remote carry waits for unloaded references and r
                  "[transport][physics][req:features/physics:R1]")
 {
     here.objects[cup] = true;
-    here.stacks[cup] = there.stacks[cup] = {mug, 1};
-    there.bag[mug] = 4;
+    here.stacks[cup] = there.stacks[cup] = {plainMug, 1};
+    there.bag[plainMug] = 4;
     const bool disabled = GENERATE(true, false);
     if (disabled)
         there.objects[cup] = false;

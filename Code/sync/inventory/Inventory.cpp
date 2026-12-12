@@ -129,7 +129,7 @@ AliasObservation Inventory::Transfer(const AliasWork& aWork)
     if (!aliases)
         return {aWork.move, AliasAccess::Cancelled};
     if (aWork.operation == AliasOperation::Move)
-        m_echo = Amount{aWork.move.list.item, 1};
+        m_echo = Amount{StackKey{aWork.move.list.item}, 1};
     const auto result = aliases->Transfer(aWork);
     m_echo.reset();
     return result;

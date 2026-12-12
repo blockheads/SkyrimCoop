@@ -217,14 +217,14 @@ TEST_CASE("A new player life replaces both the inventory sender and the represen
     p.Settle();
     REQUIRE(p.home.actors.empty());
     p.guest.Actors().Report(Dressed(next));
-    p.host.HostItems()->Place({cup, mug, true});
+    p.host.HostItems()->Place({cup, plainMug, true});
     p.awayBag.objects[cup] = p.homeBag.objects[cup] = true;
-    p.awayBag.stacks[cup] = p.homeBag.stacks[cup] = {mug, 1};
+    p.awayBag.stacks[cup] = p.homeBag.stacks[cup] = {plainMug, 1};
     p.Settle();
     CHECK(p.home.actors.at(second.actor).key.body == next);
     Tap(p.guest);
     p.Settle();
-    CHECK(p.host.HostItems()->Count(ben, mug) == 1);
+    CHECK(p.host.HostItems()->CountStack(ben, plainMug) == 1);
 }
 
 TEST_CASE("New aim and health samples keep an installed actor visible", "[copies][req:features/head-tracking:R5]")

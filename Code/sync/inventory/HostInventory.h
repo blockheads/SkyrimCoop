@@ -39,9 +39,8 @@ class HostInventory
     {
         return m_bags.at(aPlayer);
     }
-    [[nodiscard]] int32_t Count(PlayerId aPlayer, const StackKey& aItem) const;
-
-    [[nodiscard]] std::vector<Holding> Holdings(ItemId aItem) const;
+    [[nodiscard]] int64_t CountItem(PlayerId aPlayer, ItemId aItem) const;
+    [[nodiscard]] int32_t CountStack(PlayerId aPlayer, const StackKey& aItem) const;
 
     void Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource);
     [[nodiscard]] SavedInventory Snapshot(GameLoop) const;
@@ -56,6 +55,9 @@ class HostInventory
     }
 
   private:
+    [[nodiscard]] int64_t Spendable(PlayerId aPlayer, ItemId aItem) const;
+    [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
+    void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
     friend class Inventory;
     void Complete(bool aReadersFinished);
     void BetweenFrames(Inventory& aLocal);
@@ -82,16 +84,19 @@ class HostInventory
     std::map<SubjectId, int32_t> m_tills;
     std::map<PlayerId, uint64_t> m_reports;
     void OnAlias(PlayerId aSender, const AliasTake& aRequest);
-    void Finish(const AliasMove& aMove, AliasStep aStep);
+    struct Transfer
+    {
+        AliasWork work;
+        AliasStep step{AliasStep::Ready};
+        std::deque<std::pair<PlayerId, AliasTake>> waiting;
+    };
+    [[nodiscard]] bool EligibleMove(const AliasMove& aMove) const;
+    void Finish(SubjectId aStack);
     HostOutput m_out;
     PlayerId m_host;
     std::map<SubjectId, AliasStack> m_aliases;
-    std::map<SubjectId, AliasWork> m_pending;
-    std::map<SubjectId, std::deque<std::pair<PlayerId, AliasTake>>> m_waiters;
-    std::set<SubjectId> m_ready, m_readers, m_uncertain;
+    std::map<SubjectId, Transfer> m_pending;
     Posted<SubjectId> m_changed;
-    std::vector<AliasObservation> m_results;
-    bool m_playersChanged{};
     std::map<PlayerId, Taker> m_players;
     std::map<PlayerId, Bag> m_bags;
     std::map<SubjectId, LooseItem> m_objects;

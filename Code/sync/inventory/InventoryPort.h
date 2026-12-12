@@ -41,7 +41,7 @@ struct InventoryPort
     // Only a placed leveled item can take the host's base. Recheck the original base at the write.
     virtual void MatchRoll(SubjectId aObject, ItemId aPrevious, ItemId aBase) = 0;
     virtual void RemoveFromWorld(SubjectId aObject) = 0;
-    virtual std::optional<int32_t> Count(const StackKey& aItem) = 0;
+    virtual std::optional<int32_t> CountStack(const StackKey& aItem) = 0;
     // Every stack of this base, including changed ownership and worn flags. An unavailable read is not an empty bag.
     // An empty base requests the whole bag once at admission.
     virtual std::optional<Bag> ReadStacks(ItemId aBase = {}) = 0;

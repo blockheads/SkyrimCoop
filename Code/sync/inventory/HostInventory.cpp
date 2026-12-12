@@ -47,7 +47,6 @@ void HostInventory::Leave(GameLoop, PlayerId aPlayer)
     m_hands.erase(aPlayer);
     for (auto& [key, listing] : m_stock)
         listing.quotes.erase(aPlayer);
-    m_playersChanged = true;
     m_players.erase(aPlayer);
     m_bags.erase(aPlayer);
 }
@@ -57,7 +56,6 @@ void HostInventory::SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker)
     auto* player = Find(m_players, aPlayer);
     if (!player)
         return;
-    m_playersChanged = true;
     if (!Eligible(&aTaker, player->body))
         Drop(aPlayer);
     *player = aTaker;
@@ -72,7 +70,7 @@ void HostInventory::Place(LooseItem aItem)
         m_out.Publish(MessageFrom<NotifyLooseItem>(aItem));
 }
 
-int32_t HostInventory::Count(PlayerId aPlayer, const StackKey& aItem) const
+int32_t HostInventory::CountStack(PlayerId aPlayer, const StackKey& aItem) const
 {
     const auto* bag = Find(m_bags, aPlayer);
     const auto* count = bag ? Find(*bag, aItem) : nullptr;
@@ -96,7 +94,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     auto item = ResolvePlaced(aTap.object, known, aLocal.InspectLoose(aTap.object));
     if (!item)
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Gone}));
-    const auto result = DecideTake(player, &*item, aTap, Count(aSender, item->item));
+    const auto result = DecideTake(player, &*item, aTap, CountStack(aSender, item->item));
     if (const auto* reason = std::get_if<Reason>(&result))
     {
         Unavailable reply{aTap.object, *reason};

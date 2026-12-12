@@ -33,6 +33,18 @@ LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
     return result;
 }
 
+std::optional<Bag> FakeSave::RestoreActorStacks(const Bag& aSelected)
+{
+    if (inventory.reader)
+        return {};
+    // Model the install performed by the save adapter, outside ordinary add/remove calls.
+    std::erase_if(inventory.bag, [](const auto& aRow) { return aRow.first.RequiresActorState(); });
+    for (const auto& [key, count] : aSelected)
+        if (key.RequiresActorState())
+            inventory.bag.emplace(key, count);
+    return inventory.bag;
+}
+
 void FakeSave::FinishLoad()
 {
     Wire::Buffer::Reader reader(loaded.game);

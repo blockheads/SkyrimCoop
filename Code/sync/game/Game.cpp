@@ -196,7 +196,11 @@ void Game::BetweenFrames()
     if (!Paused())
     {
         if (bag)
+        {
             m_live->inventory.InstallBag(loop, bag->selected, bag->loaded);
+            if (m_live->host)
+                m_live->session.SetPlaying(true);
+        }
         m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         m_live->copies.Capture(loop, m_now);
         m_live->motion.Capture(loop, m_live->copies.Status()->local, m_now);

@@ -29,11 +29,12 @@ std::optional<Character> ResolveCharacter(const Character& aCurrent, const Chara
     while (selected.receivedThrough < aRewards.size())
     {
         const auto gift = aRewards[selected.receivedThrough];
-        auto& count = selected.bag[gift.item];
+        const auto count = RewardBalance(selected.bag, gift);
         const auto next = RewardCount(count, gift);
         if (!next)
             return {};
-        count = *next;
+        if (*next != count)
+            selected.bag[StackKey{gift.item}] = *next;
         ++selected.receivedThrough;
     }
     return selected;

@@ -114,7 +114,7 @@ struct InventoryView
     std::map<SubjectId, AliasStack> aliases;
     std::optional<AliasMoved> lastMove;
     std::optional<Unavailable> refusal;
-    [[nodiscard]] int64_t Count(const StackKey& aItem) const
+    [[nodiscard]] int64_t CountStack(const StackKey& aItem) const
     {
         const auto it = amounts.find(aItem);
         return it == amounts.end() ? 0 : it->second;

@@ -8,7 +8,7 @@ namespace Coop
 {
 bool WorldLoad::Paused() const
 {
-    return m_loading == LoadResult::Requested || m_loading == LoadResult::Pending ||
+    return m_installBag || m_loading == LoadResult::Requested || m_loading == LoadResult::Pending ||
            m_loading == LoadResult::Reverting || m_loading == LoadResult::Failed;
 }
 
@@ -43,9 +43,12 @@ std::optional<BagInstall> WorldLoad::BetweenFrames()
         m_loading = LoadResult::Pending;
         Observe({m_load->key, m_port->Load(m_load->key, m_load->files)});
     }
-    if (Paused() || !m_installBag)
+    if (!m_installBag || m_loading != LoadResult::Loaded)
         return {};
-    BagInstall install{std::move(*m_installBag), m_port->ReadBag()};
+    auto observed = m_port->RestoreActorStacks(*m_installBag);
+    if (!observed)
+        return {};
+    BagInstall install{std::move(*m_installBag), std::move(*observed)};
     m_installBag.reset();
     return install;
 }

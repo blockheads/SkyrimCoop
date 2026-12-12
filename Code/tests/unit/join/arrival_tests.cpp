@@ -11,27 +11,28 @@ TEST_CASE("The destination owns reward progress and the guest receives only the 
     const StoryId here{28};
     const ItemId key{12};
     const std::array awards{Gift{kGold, 4}, Gift{key, 1, true}, Gift{kGold, 6}};
-    const Character current{CharacterId{5}, {SubjectId{3}, LifeId{4}}, {{kGold, 20}, {key, 1}}, StoryId{999}, 77};
+    const Character current{
+        CharacterId{5}, {SubjectId{3}, LifeId{4}}, {{StackKey{kGold}, 20}, {StackKey{key}, 1}}, StoryId{999}, 77};
     auto saved = current;
-    saved.bag = {{kGold, 7}};
+    saved.bag = {{StackKey{kGold}, 7}};
     saved.receivedThrough = 1;
     const auto travelled = ResolveCharacter(current, &saved, here, awards, CharacterSource::Joining);
     REQUIRE(travelled);
-    CHECK(travelled->bag.at(kGold) == 26);
-    CHECK(travelled->bag.at(key) == 1);
+    CHECK(travelled->bag.at(StackKey{kGold}) == 26);
+    CHECK(travelled->bag.at(StackKey{key}) == 1);
     CHECK(travelled->receivedThrough == 3);
     const auto loaded = ResolveCharacter(current, &saved, here, awards, CharacterSource::Carried);
     REQUIRE(loaded);
-    CHECK(loaded->bag.at(kGold) == 13);
-    CHECK(loaded->bag.at(key) == 1);
+    CHECK(loaded->bag.at(StackKey{kGold}) == 13);
+    CHECK(loaded->bag.at(StackKey{key}) == 1);
     const auto carried = ResolveCharacter(current, nullptr, here, awards, CharacterSource::Carried);
     REQUIRE(carried);
     CHECK(carried->bag == current.bag);
     CHECK(carried->receivedThrough == 3);
     const auto fresh = ResolveCharacter(current, nullptr, here, awards, CharacterSource::Joining);
     REQUIRE(fresh);
-    CHECK(fresh->bag.at(kGold) == 30);
-    CHECK(fresh->bag.at(key) == 1);
+    CHECK(fresh->bag.at(StackKey{kGold}) == 30);
+    CHECK(fresh->bag.at(StackKey{key}) == 1);
 
     WorldSave host;
     host.key = {WorldId{10}, ActionId{9}};

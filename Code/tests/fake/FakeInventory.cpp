@@ -77,7 +77,7 @@ void FakeInventory::RemoveFromWorld(SubjectId aObject)
         reenter();
 }
 
-std::optional<int32_t> FakeInventory::Count(const StackKey& aItem)
+std::optional<int32_t> FakeInventory::CountStack(const StackKey& aItem)
 {
     if (reader)
         return {};
@@ -101,7 +101,7 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
     if (const auto callback = std::exchange(beforePickup, {}))
         callback();
     const auto seen = Observe(aObject);
-    if (seen.held == aObject || seen.inWorld != true || seen.stack != aStack || Count(aStack.item) != aObserved)
+    if (seen.held == aObject || seen.inWorld != true || seen.stack != aStack || CountStack(aStack.item) != aObserved)
         return false;
     if (refusePickup)
         return true; // The original ran. The reference and the bag stayed unchanged.
@@ -118,7 +118,8 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
 
 void FakeInventory::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
 {
-    if (reader || bag[aItem] != aObserved)
+    if (reader || aItem.RequiresActorState() || !aItem.WellFormed() || !aDelta || aDelta == INT32_MIN ||
+        CountStack(aItem) != aObserved)
         return;
     bag[aItem] += aDelta;
     ++adjustments;

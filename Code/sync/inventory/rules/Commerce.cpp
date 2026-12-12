@@ -4,7 +4,7 @@
 namespace Coop
 {
 std::variant<Exchange, Reason> DecideTrade(const Taker* apPlayer, const Stock* apStock, const Trade& aTrade,
-                                           int32_t aGoods, int32_t aGold, int32_t aTill)
+                                           int32_t aGoods, int64_t aGold, int32_t aTill)
 {
     if (!Eligible(apPlayer, aTrade.actor))
         return Reason::Ineligible;

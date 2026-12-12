@@ -1,9 +1,9 @@
 #include <Messages/InventoryMessages.h>
+#include <algorithm>
 #include <core/Lookup.h>
 #include <inventory/HostInventory.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Alias.h>
-#include <utility>
 
 namespace Coop
 {
@@ -22,28 +22,32 @@ void HostInventory::OnAlias(PlayerId aSender, const AliasTake& aRequest)
     case AliasStart::Refuse:
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({id, Reason::Gone}));
     case AliasStart::Queue:
-        m_waiters[id].emplace_back(aSender, aRequest);
+        m_pending.at(id).waiting.emplace_back(aSender, aRequest);
         return;
     case AliasStart::Start: {
         const AliasMove move{m_out.NewAction(), aSender, aRequest.actor, *list, m_players.at(m_host).body};
-        m_pending.emplace(id, AliasWork{move, AliasOperation::Move});
-        m_ready.insert(id);
+        m_pending.emplace(id, Transfer{{move, AliasOperation::Move}});
         return;
     }
     }
 }
 
+bool HostInventory::EligibleMove(const AliasMove& aMove) const
+{
+    return CanMove(aMove, Find(m_players, aMove.finder), Find(m_players, m_host), Find(m_aliases, aMove.list.stack));
+}
+
 void HostInventory::BetweenFrames(Inventory& aLocal)
 {
-    for (const auto id : std::exchange(m_ready, {}))
+    for (auto& [id, transfer] : m_pending)
     {
-        const auto work = m_pending.at(id);
-        const auto& move = work.move;
-        if (work.operation == AliasOperation::Move &&
-            !CanMove(move, Find(m_players, move.finder), Find(m_players, m_host), Find(m_aliases, id)))
-            m_results.push_back({move, AliasAccess::Cancelled});
+        if (transfer.step != AliasStep::Ready)
+            continue;
+        const auto& work = transfer.work;
+        if (work.operation == AliasOperation::Move && !EligibleMove(work.move))
+            transfer.step = AliasStep::Reject;
         else
-            m_results.push_back(aLocal.Transfer(work));
+            transfer.step = ResolveAlias(&work, aLocal.Transfer(work));
     }
 }
 
@@ -54,73 +58,55 @@ void HostInventory::AliasChanged(SubjectId aStack)
 
 void HostInventory::Complete(bool aReadersFinished)
 {
-    for (const auto& result : std::exchange(m_results, {}))
+    const auto changed = m_changed.Drain();
+    for (auto it = m_pending.begin(); it != m_pending.end();)
     {
-        const auto id = result.move.list.stack;
-        const auto step = ResolveAlias(Find(m_pending, id), result);
-        switch (step)
+        auto& [id, transfer] = *it++;
+        auto& step = transfer.step;
+        if (step == AliasStep::WaitForReaders)
         {
-        case AliasStep::Ignore:
-            continue;
-        case AliasStep::Inspect:
-            m_pending.at(id).operation = AliasOperation::Inspect;
-            m_ready.insert(id);
-            continue;
-        case AliasStep::WaitForReaders:
-            m_readers.insert(id);
-            continue;
-        case AliasStep::WaitForHolders:
-            m_uncertain.insert(id);
-            continue;
-        case AliasStep::Commit:
-        case AliasStep::Reject:
-            Finish(result.move, step);
-            break;
+            if (transfer.work.operation == AliasOperation::Move && !EligibleMove(transfer.work.move))
+                step = AliasStep::Reject;
+            else if (aReadersFinished)
+                step = AliasStep::Ready;
         }
-    }
-    for (const auto id : m_changed.Drain())
-        if (m_uncertain.erase(id))
-            m_ready.insert(id);
-    if (std::exchange(m_playersChanged, false))
-    {
-        for (const auto id : std::exchange(m_readers, {}))
+        if (step == AliasStep::WaitForHolders && std::ranges::find(changed, id) != changed.end())
+            step = AliasStep::Ready;
+        // A move with no conclusive receipt can only be inspected. Never replay the mutation.
+        if (step == AliasStep::Inspect || step == AliasStep::Ignore)
         {
-            const auto work = m_pending.at(id);
-            const auto& move = work.move;
-            if (work.operation == AliasOperation::Move &&
-                !CanMove(move, Find(m_players, move.finder), Find(m_players, m_host), Find(m_aliases, id)))
-                Finish(move, AliasStep::Reject);
-            else
-                m_readers.insert(id);
+            transfer.work.operation = AliasOperation::Inspect;
+            step = AliasStep::Ready;
         }
-    }
-    if (aReadersFinished)
-    {
-        m_ready.merge(m_readers);
-        m_readers.clear();
+        if (step == AliasStep::Commit || step == AliasStep::Reject)
+            Finish(id);
     }
 }
 
-void HostInventory::Finish(const AliasMove& aMove, AliasStep aStep)
+void HostInventory::Finish(SubjectId aStack)
 {
-    const auto id = aMove.list.stack;
-    m_pending.erase(id);
-    auto& list = m_aliases.at(id);
-    list.inParty = aStep == AliasStep::Commit;
+    const auto finished = m_pending.extract(aStack);
+    const auto& move = finished.mapped().work.move;
+    auto& list = m_aliases.at(aStack);
+    list.inParty = finished.mapped().step == AliasStep::Commit;
     m_out.Publish(MessageFrom<NotifyAlias>(list));
     if (list.inParty)
-        m_out.Broadcast(MessageFrom<NotifyAliasMoved>({aMove.action, id, aMove.finder}));
+        m_out.Broadcast(MessageFrom<NotifyAliasMoved>({move.action, aStack, move.finder}));
     else
-        m_out.SendTo(aMove.finder, MessageFrom<NotifyUnavailable>({id, Reason::TransferFailed}));
+        m_out.SendTo(move.finder, MessageFrom<NotifyUnavailable>({aStack, Reason::TransferFailed}));
 
-    auto& waiting = m_waiters[id];
-    while (!waiting.empty() && !m_pending.contains(id))
+    // A refusal can start the next eligible move. Hand it the rest of the queue.
+    auto& waiting = finished.mapped().waiting;
+    while (!waiting.empty())
     {
-        auto [sender, request] = waiting.front();
+        const auto [sender, request] = waiting.front();
         waiting.pop_front();
         OnAlias(sender, request);
+        if (auto* next = Find(m_pending, aStack))
+        {
+            next->waiting.swap(waiting);
+            return;
+        }
     }
-    if (waiting.empty())
-        m_waiters.erase(id);
 }
 } // namespace Coop
