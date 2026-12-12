@@ -160,6 +160,7 @@ class SessionActions:
 
 
     def difficulty(ctx, instance):
-        return ctx.game_state(instance)["difficulty"]
+        """Current native difficulty used by damage calculations."""
+        return ctx.player_command(instance, {"cmd": "difficulty"})["difficulty"]
 
 

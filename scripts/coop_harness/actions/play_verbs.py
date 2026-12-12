@@ -646,6 +646,33 @@ class PlayerVerbs:
             raise ctx.failure(f"[{instance or 'host'}] menu {name} refused: {reply}")
         return reply
 
+    def menu_flags(ctx, instance, name):
+        """Read one native menu snapshot. Only lock contention is a reason to wait for a later frame."""
+        game = ctx.game(instance)
+        def read():
+            reply = game.rpc({"cmd": "menu_flags", "name": name}) or {}
+            if reply.get("busy"):
+                return None
+            if not reply.get("ok"):
+                raise ctx.failure(f"[{instance or 'host'}] {name} read failed: {reply.get('error', 'no answer')}")
+            return reply
+        return read() or ctx.wait_for(f"[{instance or 'host'}] {name} stack readable", read, 2)
+
+    def wait_for_lockpick(ctx, instance):
+        """A visible movie can still be waiting for Skyrim to build its lock and pick (51950)."""
+        who = f"[{instance or 'host'}]"
+        def built():
+            state = ctx.menu_flags(instance, "Lockpicking Menu")
+            if state["flags"] is None:
+                raise verb_failure(ctx, "lock_not_built", f"{who} the lockpicking menu closed before building its lock")
+            return state["lockpick_built"] is True
+        try:
+            ctx.wait_for(f"{who} the lock and pick are built (51950)", built, 5)
+        except TestFailure as error:
+            if str(error).startswith("Timed out") and "51950" in str(error):
+                error.outcome = {"why": "lock_not_built"}
+            raise
+
     # --- Goal verbs: what a repro asks for; each checks itself and says why it stopped ---
 
     def verb_trace(ctx, verb, instance, target):
@@ -785,11 +812,7 @@ class PlayerVerbs:
         ctx.activate_ref(instance, ref, target)
         who = f"[{instance or 'host'}]"
         ctx.wait_for(f"{who} the lockpicking menu opens", lambda: "Lockpicking Menu" in ctx.menus(instance), 5)
-        ended = time.monotonic() + 5
-        while not ctx.player_command(instance, {"cmd": "menu_flags", "name": "Lockpicking Menu"})["lockpick_built"]:
-            if time.monotonic() > ended:
-                raise verb_failure(ctx, "lock_not_built", f"{who} the lockpicking menu is open with no lock or pick: its 3D never built (51950)")
-            time.sleep(0.1)
+        ctx.wait_for_lockpick(instance)
         ctx.player_command(instance, {"cmd": "crime", "action": "lock_unlock"})
         ctx.wait_for(f"{who} the lockpicking menu closes on the pick", lambda: "Lockpicking Menu" not in ctx.menus(instance), 5)
         ctx.wait_for(f"{who} {target} reads unlocked in both games", lambda: all(locked(game) is False for game in refs), 10)

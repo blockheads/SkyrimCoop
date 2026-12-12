@@ -14,6 +14,7 @@ from ..common import (
     SPEECH_SKILL,
     SWEETROLL,
     TAB_KEY,
+    TYPED_KEYS,
 )
 from ..errors import TestFailure
 from ..utilities import log
@@ -31,7 +32,7 @@ def assert_live(ctx, game, menu):
     hour = ctx.game_state("")["time"]["hour"]
 
     def running():
-        state = ctx.player_command(game, {"cmd": "menu_flags", "name": menu})
+        state = ctx.menu_flags(game, menu)
         if state["flags"] is None:
             raise ctx.failure(f"{menu} closed before its simulation check")
         if state["flags"] & PAUSE_FLAGS or state["pauses"]:
@@ -59,27 +60,30 @@ def maps_run(ctx):
 def map_runs(ctx, game):
     try:
         ctx.both_go(OUTDOOR_CELL)
-        ctx.player_command(game, {"cmd": "first_person"})
-        was_hidden = ctx.player_command(game, {"cmd": "menu_flags", "name": "MapMenu"})["first_person_hidden"]
+        ctx.wait_for("the player takes input before opening the map", lambda: ctx.takes_input(game), 10)
+        def first_person():
+            return ctx.player_command(game, {"cmd": "camera"})["state"] == 0
+        def model():
+            row = ctx.menu_flags(game, "MapMenu")
+            return row if row["first_person_hidden"] is not None else None
+        if not first_person():
+            ctx.tap_key(game, TYPED_KEYS["f"][0])
+        before = ctx.wait_for("the first-person model is loaded", lambda: first_person() and model(), 5)
         damage_stamina(ctx, game)
         ctx.open_world_map(game)
-        local = lambda: ctx.player_command(game, {"cmd": "menu_flags", "name": "MapMenu"})["local_map"]
-        ctx.wait_for("the map hides first-person arms", lambda: ctx.player_command(game,
-                    {"cmd": "menu_flags", "name": "MapMenu"})["first_person_hidden"] is True, 5)
+        ctx.wait_for("the map hides first-person arms", lambda: ctx.menu_flags(game, "MapMenu")["first_person_hidden"] is True, 5)
         assert_live(ctx, game, "MapMenu")
         ctx.tap_key(game, 0x26)
-        ctx.wait_for("the map switches to local view", lambda: local() is True, 10)
-        ctx.wait_for("the local map takes input", lambda: ctx.player_command(game,
-                    {"cmd": "menu_flags", "name": "MapMenu"})["local_map_ready"] is True, 10)
+        ctx.wait_for("the map switches to local view", lambda: ctx.map_status(game)["local_map"] is True, 10)
+        ctx.wait_for("the local map takes input", lambda: ctx.map_status(game)["local_map_ready"] is True, 10)
         damage_stamina(ctx, game)
         assert_live(ctx, game, "MapMenu")
         ctx.tap_key(game, 0x26)
-        ctx.wait_for("the map returns to world view", lambda: not local() and ctx.map_takes_input(game), 10)
+        ctx.wait_for("the map returns to world view", lambda: not ctx.map_status(game)["local_map"] and ctx.map_takes_input(game), 10)
         close(ctx, game, "MapMenu")
-        ctx.wait_for("the player's first-person camera returns",
-                    lambda: ctx.player_command(game, {"cmd": "camera"})["state"] == 0, 5)
-        ctx.wait_for("the first-person model regains its original visibility", lambda: ctx.player_command(game,
-                    {"cmd": "menu_flags", "name": "MapMenu"})["first_person_hidden"] == was_hidden, 5)
+        ctx.wait_for("the player's first-person camera returns", first_person, 5)
+        ctx.wait_for("the model regains its original visibility",
+                     lambda: ctx.menu_flags(game, "MapMenu")["first_person_hidden"] == before["first_person_hidden"], 5)
     finally:
         close(ctx, game, "MapMenu")
         ctx.both_go(HOME_CELL)
@@ -89,6 +93,12 @@ def journal_runs(ctx, game):
         damage_stamina(ctx, game)
         ctx.tap_key(game, ESCAPE_KEY)
         assert_live(ctx, game, "Journal Menu")
+        if game == "client":
+            host = ctx.difficulty("")
+            # Check both fields before the next frame has a chance to correct either.
+            row = ctx.player_command(game, {"cmd": "difficulty", "value": 0 if host else 1})
+            if (row["difficulty"], row["preference"]) != (host, host):
+                raise ctx.failure(f"guest changed difficulty despite the host's choice of {host}: {row}")
     finally:
         close(ctx, game, "Journal Menu")
 
@@ -106,8 +116,7 @@ def lock_runs(ctx, game):
         ctx.activate_on(game, door)
         assert_live(ctx, game, "Lockpicking Menu")
         # Its lock and pick built (51950, main thread only), the engine's pick (51968) opens it in both games.
-        ctx.wait_for("the lockpicking menu builds its lock and pick", lambda: ctx.player_command(
-            game, {"cmd": "menu_flags", "name": "Lockpicking Menu"})["lockpick_built"], 5)
+        ctx.wait_for_lockpick(game)
         ctx.player_command(game, {"cmd": "crime", "action": "lock_unlock"})
         ctx.wait_for("the lockpicking menu closes on the pick", lambda: "Lockpicking Menu" not in ctx.menus(game), 5)
         ctx.wait_for("the door reads unlocked in both games", lambda: not any(ctx.door_lock(g, door)[0] for g in ("", "client")), 10)
@@ -198,8 +207,8 @@ def offline_journal_pauses(ctx):
     try:
         ctx.tap_key("client", ESCAPE_KEY)
         ctx.wait_for("the offline journal opens", lambda: "Journal Menu" in ctx.menus("client"), 5)
-        state = ctx.player_command("client", {"cmd": "menu_flags", "name": "Journal Menu"})
-        if not state["flags"] & 1 or not state["pauses"]:
+        state = ctx.menu_flags("client", "Journal Menu")
+        if state["flags"] is None or not state["flags"] & 1 or not state["pauses"]:
             raise ctx.failure(f"the offline journal no longer pauses: {state}")
     finally:
         close(ctx, "client", "Journal Menu")
@@ -342,8 +351,7 @@ def chest_list_follows(ctx, game):
         ctx.wait_for(f"[{game or 'host'}] its chest holds none", lambda: ctx.item_count(game, chest, SWEETROLL) == 0, 5)
         ctx.wait_for("the open list no longer shows them", lambda: not listed(ctx, game, "ContainerMenu", "Sweet Roll"), 5)
     finally:
-        if "ContainerMenu" in ctx.menus(game):
-            ctx.player_command(game, {"cmd": "menu", "name": "ContainerMenu", "show": False})
+        close(ctx, game, "ContainerMenu")
         if extra := ctx.item_count("", chest, SWEETROLL):
             ctx.console_on("", f"{chest:X}.removeitem {SWEETROLL:X} {extra}")
 
@@ -374,8 +382,7 @@ def menus_close_when_target_goes(ctx, game):
         ctx.wait_for(f"[{game or 'host'}] the chest's menu closes when the chest is disabled",
                     lambda: "ContainerMenu" not in ctx.menus(game), 5)
     finally:
-        if "ContainerMenu" in ctx.menus(game):
-            ctx.player_command(game, {"cmd": "menu", "name": "ContainerMenu", "show": False})
+        close(ctx, game, "ContainerMenu")
         ctx.console_on("", f"{chest:X}.enable")
 
 def save_with_menu_open(ctx, game):
