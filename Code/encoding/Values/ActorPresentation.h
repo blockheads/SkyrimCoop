@@ -154,12 +154,11 @@ struct ActorCondition
     std::optional<uint32_t> mountOwner;
     bool raised{};
     uint8_t down{}; // Only essential down (7) and bleedout (8) travel here.
-    int32_t noise{}; // NPCs only. Player exposure has its own sender.
     std::vector<FactionRank> factions;
     template <class T> void Fields(T& a) noexcept
     {
         a(level, health, magicka, stamina, alpha, drawn, sneaking, seated, blocking, dead, gaze, mountOwner,
-          raised, down, noise, Wire::List(factions, 1024));
+          raised, down, Wire::List(factions, 1024));
     }
     bool operator==(const ActorCondition&) const = default;
 };

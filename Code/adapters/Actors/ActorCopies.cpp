@@ -219,7 +219,7 @@ std::optional<ActorReport> ActorCopies::ReadPlayer() const
         return {};
     auto looks = ReadLooks(*base);
     looks.tints = ReadTints(*player);
-    return ActorReport{{}, std::move(looks), Clothing(*player), HeldItems(*player), Condition(*player, true)};
+    return ActorReport{{}, std::move(looks), Clothing(*player), HeldItems(*player), Condition(*player)};
 }
 
 bool RegisteredActor::Matches(Actor* apActor) const
@@ -352,7 +352,7 @@ std::optional<NativeActor> ActorCopies::Observe(WorldId aWorld, SubjectId aId) c
                        std::move(looks),
                        Clothing(*actor),
                        HeldItems(*actor),
-                       Condition(*actor, player),
+                       Condition(*actor),
                        entry.awaitingDeath,
                        actor->actorState.IsWeaponChanging(),
                        player ? 0U : npc->formID};

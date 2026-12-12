@@ -9,7 +9,6 @@
 #include <adapters/Actors/Outfit.h>
 #include <algorithm>
 #include <atomic>
-#include <limits>
 
 namespace Coop::Native
 {
@@ -42,6 +41,9 @@ std::vector<FactionRank> Memberships(const Actor& aActor)
 
 void ActorCopies::Entry::RestoreState(Actor& aActor, const ActorCondition& aState, std::span<const FactionRank> aRanks)
 {
+    // A pool write can start a death before the rest of this frame's correction.
+    if (aActor.IsDeleted() || aActor.IsDead())
+        return;
     // 37951 and the blocking actions in 39004 set these bits without a persistent graph event.
     // Never copy death, reanimation, knockdown, furniture or attack state over a local transition.
     auto& state = aActor.actorState;
@@ -52,6 +54,8 @@ void ActorCopies::Entry::RestoreState(Actor& aActor, const ActorCondition& aStat
     {
         after = (before & ~(1u << 9)) | (uint32_t{aState.sneaking} << 9);
         const auto life = ActorState::LifeStateOf(before);
+        if (life == ActorState::kLifeDying || life == ActorState::kLifeDead)
+            return;
         if (!aState.dead && (aState.down == 0 || aState.down == 7 || aState.down == 8) &&
             (life == ActorState::kLifeAlive || life == ActorState::kLifeEssentialDown || life == 8))
             after = (after & ~(0xfu << 21)) | (uint32_t{aState.down} << 21);
@@ -61,13 +65,6 @@ void ActorCopies::Entry::RestoreState(Actor& aActor, const ActorCondition& aStat
         actions.fetch_or(0x100u, std::memory_order_relaxed);
     else
         actions.fetch_and(~0x100u, std::memory_order_relaxed);
-
-    if (kind != CopyKind::Player)
-    {
-        heldNoise = aState.noise;
-        aActor.iActionValue = heldNoise;
-        aActor.fTimerOnAction = heldNoise ? std::numeric_limits<float>::max() : 0.f;
-    }
 
     ENGINE_FUNCTION(remove, 37688);
     for (const auto& [id, rank] : aRanks)

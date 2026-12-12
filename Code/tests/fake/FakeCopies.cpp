@@ -115,7 +115,6 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
 void FakeCopies::Remove(const ActorKey& key)
 {
     // A placed reference belongs to this game. Only a spawned copy leaves the form table.
-    noise[key.form] = 0;
     const auto live = spawned.find(key.form);
     if (live != spawned.end() && live->second == key.registration)
     {
@@ -374,7 +373,7 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
                          std::optional<bool> aDraw)
 {
     auto* actor = Resolve(aActor, BuildStep::State);
-    if (!actor || !actor->process)
+    if (!actor || !actor->process || (actor->state.dead && !aState.dead))
         return;
     auto next = aState;
     if (hasDeathPort)
@@ -392,7 +391,6 @@ void FakeCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSta
             actor->weaponChanging = false;
         }
     }
-    noise[actor->key.form] = aState.noise;
     next.factions = actor->state.factions;
     for (const auto& change : aRanks)
     {

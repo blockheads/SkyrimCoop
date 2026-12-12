@@ -205,7 +205,7 @@ void WritePool(Actor& aActor, const PoolWrite& aWrite)
 }
 } // namespace
 
-ActorCondition Condition(const Actor& aActor, bool aPlayer)
+ActorCondition Condition(const Actor& aActor)
 {
     ActorCondition state;
     state.level = aActor.GetLevel();
@@ -221,8 +221,6 @@ ActorCondition Condition(const Actor& aActor, bool aPlayer)
     state.blocking = (aActor.actorState.flags2 & 0x100u) != 0;
     if (aActor.actorState.IsBleedingOut())
         state.down = ActorState::LifeStateOf(aActor.actorState.flags1);
-    if (!aPlayer)
-        state.noise = std::max(0, aActor.iActionValue);
     state.factions = Memberships(aActor);
     if (aActor.IsMount())
     {
@@ -345,6 +343,8 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
     const auto ref = entry->Resolve();
     if (auto* actor = ref.Get())
     {
+        if (!aState.dead && actor->IsDead())
+            return;
         if (entry->kind != CopyKind::Player && actor->IsMount() && aState.mountOwner && *aState.mountOwner < 0xff000000)
         {
             const auto id = *aState.mountOwner;

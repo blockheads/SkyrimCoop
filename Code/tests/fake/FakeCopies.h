@@ -46,7 +46,6 @@ struct FakeCopies final : CopyPort
     std::optional<Attributes> ReadValues(const ActorSource& aSource, const AttributeMask& aMask,
                                          bool aSkipDefaults) override;
     bool WriteValues(const PlaybackActor& aActor, const Attributes& aValues, const AttributeMask& aMask) override;
-    std::map<uint32_t, int32_t> noise;
     std::map<uint32_t, NpcDeparture> departures;
     std::map<uint32_t, Location> held;
     std::set<uint32_t> aliases, permanent, refusePromotion, promoted, collected, disabled;

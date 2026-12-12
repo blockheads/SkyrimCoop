@@ -394,9 +394,12 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
             break;
         case BuildStep::State: {
             const auto* due = Find(m_drawDue, aBody.actor);
+            const auto draw = CorrectDraw(*seen, apTarget->state, due, m_now);
+            if (due && draw)
+                ++m_drawCorrections;
             m_pPort->Restore(actor, apTarget->state, ReconcilePools(seen->state, apTarget->state),
                              ReconcileFactions(seen->state.factions, apTarget->state.factions),
-                             CorrectDraw(*seen, apTarget->state, due, m_now));
+                             draw);
             break;
         }
         case BuildStep::Create:

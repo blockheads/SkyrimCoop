@@ -202,7 +202,6 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool awaitingDeath{};
         bool warned{};
         bool placed{};
-        int32_t heldNoise{};
         void RestoreState(Actor& aActor, const ActorCondition& aState, std::span<const FactionRank> aRanks);
         bool forcedPose{};
         bool waiting{};

@@ -95,7 +95,7 @@ std::vector<FactionRank> ReconcileFactions(std::span<const FactionRank> aSeen, s
 
 bool NeedsDraw(const NativeActor& aSeen, const ActorCondition& aTarget)
 {
-    return !aTarget.dead && (aSeen.weaponChanging || aSeen.state.drawn != aTarget.drawn);
+    return !aSeen.state.dead && !aTarget.dead && (aSeen.weaponChanging || aSeen.state.drawn != aTarget.drawn);
 }
 
 std::optional<bool> CorrectDraw(const NativeActor& aSeen, const ActorCondition& aTarget, const uint64_t* apDue,
@@ -192,9 +192,7 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
         return {};
     if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || *state.mountOwner >= 0xff000000))
         return {};
-    if ((state.down && state.down != 7 && state.down != 8) || state.noise < 0 ||
-        (state.noise && apRole && apRole->player) ||
-        state.factions.size() > 1024)
+    if ((state.down && state.down != 7 && state.down != 8) || state.factions.size() > 1024)
         return {};
     uint32_t previous{};
     for (const auto& [id, rank] : state.factions)

@@ -123,6 +123,7 @@ struct CopyWaits
     uint64_t count{};
     uint64_t oldestMs{};
     uint64_t timeouts{};
+    uint64_t drawCorrections{};
 };
 
 struct CopyView

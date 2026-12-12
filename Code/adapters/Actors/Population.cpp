@@ -134,7 +134,7 @@ std::optional<std::vector<NpcObservation>> ActorCopies::ReadNpcs()
         }
         // Quest aliases can rename a reference independently of its base or 3D.
         face.looks.name = actor->GetDisplayFullName();
-        row.actor = ActorReport{{}, face.looks, Clothing(*actor), HeldItems(*actor), Condition(*actor, false)};
+        row.actor = ActorReport{{}, face.looks, Clothing(*actor), HeldItems(*actor), Condition(*actor)};
     }
     m_faces = std::move(faces);
     return result;

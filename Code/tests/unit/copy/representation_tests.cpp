@@ -274,7 +274,7 @@ TEST_CASE("A copy changes only different effective faction ranks", "[copies][fac
     CHECK(ReconcileFactions(after, after).empty());
 }
 
-TEST_CASE("Actor reports cannot forge a death state, NPC noise or ambiguous ranks", "[copies][factions]")
+TEST_CASE("Actor reports cannot forge a death state or ambiguous ranks", "[copies][factions]")
 {
     const PlayerId host{1};
     const ActorRole role{{SubjectId{3}, LifeId{4}}, PlayerId{2}, true};
@@ -287,9 +287,6 @@ TEST_CASE("Actor reports cannot forge a death state, NPC noise or ambiguous rank
     state.down = 2;
     CHECK_FALSE(accepts());
     state.down = 0;
-    state.noise = 10;
-    CHECK_FALSE(accepts());
-    state.noise = 0;
     for (const auto invalid : {FactionRank{12, 3}, FactionRank{10, 2}, FactionRank{15, -1},
                                FactionRank{0xff001122, 1}})
     {

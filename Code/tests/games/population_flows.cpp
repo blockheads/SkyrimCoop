@@ -267,20 +267,6 @@ TEST_CASE_METHOD(Inn, "A live faction change reaches the innkeeper and a neighbo
     CHECK(other.state.factions == std::vector<FactionRank>{{faction, 1}});
 }
 
-TEST_CASE_METHOD(Inn, "Leaving while the innkeeper makes noise returns a quiet placed actor",
-                 "[copies][actor-state][stealth][req:general/same-on-every-game:R4]")
-{
-    Scan();
-    homeActors.population->front().actor->state.noise = 100;
-    Scan();
-    REQUIRE(awayActors.actors.at(kInnkeeper).state.noise == 100);
-    REQUIRE(awayActors.noise.at(kOrgnar) == 100);
-    REQUIRE(guest.ReleaseWorld());
-    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
-    CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
-    CHECK(awayActors.noise.at(kOrgnar) == 0);
-}
-
 TEST_CASE_METHOD(Inn, "Instant opacity waits for middle process and later fades reach the same model",
                  "[copies][alpha][req:features/actors:E14]")
 {
@@ -335,16 +321,40 @@ TEST_CASE_METHOD(Inn, "A refused draw retries without a new report and a real dr
     Frames(10);
     CHECK(awayActors.draws == attempts);
     CHECK_FALSE(copy.state.drawn);
+    CHECK(guest.Actors().Waiting().drawCorrections == 0);
     awayActors.refuseDraw = false;
     copy.weaponChanging = false; // the clip finished on the wrong side
     now += 50;
     Frames(4);
     CHECK(copy.state.drawn);
     CHECK(awayActors.draws == attempts + 1);
+    CHECK(guest.Actors().Waiting().drawCorrections == 1);
     CHECK(away.events.empty());
     owner.drawn = false;
     Scan();
     CHECK_FALSE(copy.state.drawn);
+}
+
+TEST_CASE_METHOD(Inn, "Death between the down report and the state write wins on the same frame",
+                 "[copies][actor-state][req:general/same-on-every-game:R4]")
+{
+    Scan();
+    auto& copy = awayActors.actors.at(kInnkeeper);
+    auto& owner = homeActors.population->front().actor->state;
+    owner.down = 7;
+    owner.drawn = false;
+    const auto attempts = awayActors.draws;
+    awayActors.reenter = [&] {
+        REQUIRE(awayActors.calls.back() == BuildStep::State);
+        copy.state.dead = true;
+        copy.state.health.current = 0;
+    };
+    Scan();
+    REQUIRE_FALSE(awayActors.reenter);
+    CHECK(copy.state.dead);
+    CHECK(copy.state.down == 0);
+    CHECK(copy.state.health.current == 0);
+    CHECK(awayActors.draws == attempts);
 }
 
 TEST_CASE_METHOD(Inn, "A dying guard dropping his hands cannot order a sheathe on the guest",

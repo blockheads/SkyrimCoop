@@ -83,3 +83,29 @@ registry has withdrawn it. [The package reads](actor-ai-and-copies.md) cover 295
 38959, the unchecked procedure lookup in 21521 and the synchronous selection in 37474.
 A matching address, type and flags cannot distinguish an identical replacement at a reused
 address. The live release and stored-package checks are still necessary.
+
+## Copy state between frames (Steam 1.7.104)
+
+36564 runs the main-thread callback before the original main loop (Intercepts/Frames.cpp).
+Plugin.cpp routes it through OnlineFrame or the harness, then Game::BetweenFrames and
+Copies::BetweenFrames. This is where RestoreState runs, never on the 53926 VM update or in
+a graph job. It writes sneak (flags1 bit 9), block (flags2 bit 8) and only transitions between
+alive (0), essential down (7) and bleedout (8) in flags1 bits 21–24. See
+[the actor-state reads](actor-state.md). A death can begin in a pool writer. Check again
+after that call and leave dying, dead, reanimated and restrained life states to Skyrim.
+The masked operations preserve unrelated bits in the word observed at the write. They
+do not synchronize with plain stores by Skyrim or preclude a later graph update.
+
+Only guest **player** exposure affects the host's witnesses. Stealth::BetweenFrames reads the
+local player, the host inspects remote players and AcceptExposure requires a player life.
+Senses::Publish only installs exposure on player copies, Senses::Pass hides a copy's result
+against the local player, and the guest eye uses the host answer. The remaining direct
+reader of an NPC copy's iActionValue in this path is diagnostics (EngineReads.cpp).
+Skyrim owns that NPC's noise and its countdown throughout the visit. There is no captured
+NPC noise, held timer or cleanup write. This deliberately removes the old held-noise test's
+premise. Player bump, muffle and release are covered in stealth_flows.cpp.
+
+The population command reports copy_waits.draw_corrections per game. Count each requested
+draw or sheathe after its 250 ms grace period, including retries after a refusal. An initial
+request, a clip finishing on time or a dead actor does not count. This measures requests,
+not whether the native action subsequently finished.

@@ -8,6 +8,11 @@ TEST_CASE_METHOD(FightGames, "A guest's bump, light and muffle reach the host's 
     guest.stealth.local = Exposure{second, 100, 37, .25f};
     Frames();
     CHECK(home.stealth.received.at(second.actor) == *guest.stealth.local);
+    REQUIRE(guest.actors.actors.contains(guard.actor));
+    CHECK_FALSE(home.stealth.received.contains(guard.actor));
+    CHECK(guest.stealth.received.empty());
+    CHECK(guest.stealth.scans.empty());
+    CHECK_FALSE(home.stealth.scans.contains(guard.actor));
     guest.stealth.local->noise = 0;
     guest.stealth.local->light = 4;
     Frames();
