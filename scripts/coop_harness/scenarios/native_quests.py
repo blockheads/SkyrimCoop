@@ -38,14 +38,19 @@ def run(ctx):
         before = wait_for(ctx, "host has stage 15 before admission", LUTE_QUEST,
                           lambda h, g: 15 in h["done"] and 15 not in g["done"] and h["stages"])
         pickup.connect(ctx)
-        wait_for(ctx, "guest loads stage 15 quietly", LUTE_QUEST,
-                 lambda h, g: matches(h, g) and not g["stages"] and not g["fragments"])
+        loaded = wait_for(ctx, "guest loads stage 15 quietly", LUTE_QUEST,
+                          lambda h, g: h["snapshot_pages"] and matches(h, g)
+                          and not g["stages"] and not g["fragments"])
+        host = loaded["host"]
+        print(f"Journal with {host['journal_length']} entries sent {host['snapshot_bytes']} bytes "
+              f"in {host['snapshot_pages']} pages with {host['snapshot_records']} quests "
+              f"and {host['snapshot_history']} history entries")
         read(ctx, arm=True)
         ctx.console_on("guest", "setstage BardsCollegeLute 20")
         attempted = read(ctx)
         guest = attempted["guest"]
         if not matches(attempted["host"], guest) or guest["fragments"] or 20 in guest["done"]:
-            raise AssertionError(f"guest advanced a shared quest {attempted}")
+            raise ctx.failure(f"guest advanced a shared quest {attempted}")
         ctx.console_on("host", "setstage BardsCollegeLute 20")
 
         def displayed(host, guest):
@@ -66,9 +71,12 @@ def run(ctx):
         wait_for(ctx, "CR03 stops", CR03_QUEST, lambda h, g: not h["flags"] & 0x81 and matches(h, g))
         read(ctx, CR03_QUEST, arm=True)
         ctx.console_on("host", "startquest CR03")
-        wait_for(ctx, "guest adopts the host's radiant picks", CR03_QUEST,
-                 lambda h, g: h["flags"] & 1 and any(not r[1] and r[2] != 0x14 for r in h["roles"])
-                 and matches(h, g) and not g["fragments"])
+        roles = wait_for(ctx, "guest adopts the host's radiant picks", CR03_QUEST,
+                         lambda h, g: h["flags"] & 1 and any(not r[1] and r[2] != 0x14 for r in h["roles"])
+                         and matches(h, g) and not g["fragments"])
+        guest = roles["guest"]
+        print(f"CR03 guest saved roles {guest['native_roles']}, displayed {guest['roles']}, "
+              f"marker reads {guest['marker_reads']}")
         ctx.console_on("host", "stopquest CR03")
         wait_for(ctx, "CR03 stops on both games", CR03_QUEST, lambda h, g: not h["flags"] & 0x81 and matches(h, g))
     finally:

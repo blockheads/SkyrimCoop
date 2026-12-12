@@ -42,6 +42,11 @@ void Disconnect();
 [[nodiscard]] DeathScreen ReadDeath();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
+struct QuestSnapshot
+{
+    uint64_t bytes{}, pages{}, records{}, history{};
+};
+[[nodiscard]] QuestSnapshot ReadQuestSnapshot();
 struct ObjectProgress
 {
     ObjectCounts host;

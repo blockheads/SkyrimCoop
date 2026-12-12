@@ -3,6 +3,7 @@
 #include <Play/Inputs.h>
 #include <Play/Runtime.h>
 #include <PlayerCharacter.h>
+#include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/QuestStatus.h>
 #include <adapters/Quests/Story.h>
 #include <game/Game.h>
@@ -144,7 +145,9 @@ Json QuestStatus(const Json& aRequest)
         if (ref && ref < 0xff000000)
             roles.push_back({role.slot, location, ref});
     }
-    for (const auto& entry : journal->History())
+    const auto snapshot = Coop::LocalPlay::ReadQuestSnapshot();
+    const auto log = journal->History();
+    for (const auto& entry : log)
         if (entry.quest == form)
             history.push_back({entry.index, entry.value});
     uint32_t listed{};
@@ -174,6 +177,8 @@ Json QuestStatus(const Json& aRequest)
                             {"visited", row.visited}, {"done", row.done}, {"started", row.started}});
     return {{"ok", true}, {"flags", record->flags}, {"stage", record->stage}, {"done", record->done},
             {"objectives", objectives}, {"listed", listed}, {"roles", roles}, {"history", history},
+            {"journal_length", log.size()}, {"snapshot_bytes", snapshot.bytes}, {"snapshot_pages", snapshot.pages},
+            {"snapshot_records", snapshot.records}, {"snapshot_history", snapshot.history},
             {"native_roles", native}, {"marker_reads", targets},
             {"stages", counts.stages}, {"skipped", counts.skipped}, {"fragments", counts.fragments},
             {"copies", handles}, {"player_handle", journal->PlayerHandle()}, {"arrivals", arrivals}};

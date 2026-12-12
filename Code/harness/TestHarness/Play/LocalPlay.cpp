@@ -1,3 +1,4 @@
+#include <Messages/WorldMessages.h>
 #include <Opcodes.h>
 #include <Play/CharacterMenu.h>
 #include <Play/Online.h>
@@ -26,6 +27,7 @@ namespace
 std::unique_ptr<NetworkGame> s_session;
 std::map<std::string, uint64_t> s_bytes;
 uint64_t s_objectStates{};
+QuestSnapshot s_journal;
 std::optional<Runtime::PlaySession> s_play;
 constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
 
@@ -51,6 +53,18 @@ void CountPacket(bool aRequest, std::string_view aBytes)
     if (!bytes && aRequest && opcode == kRequestCharacterSheet)
         spdlog::info("First character sheet packet: {} bytes including envelope", aBytes.size());
     bytes += aBytes.size();
+    if (!aRequest && opcode == kNotifyQuests)
+    {
+        NotifyQuests page;
+        page.DeserializeRaw(reader);
+        if (!reader.Failed() && page.snapshot)
+        {
+            s_journal.bytes += aBytes.size();
+            ++s_journal.pages;
+            s_journal.records += page.records.size();
+            s_journal.history += page.history.size();
+        }
+    }
 }
 
 std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
@@ -60,6 +74,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
     s_problem.clear();
     s_bytes.clear();
     s_objectStates = 0;
+    s_journal = {};
     s_hud.Clear();
     const auto other = aHost ? kGuestAccount : kHostAccount;
     auto session =
@@ -287,6 +302,11 @@ PairProgress ReadPair(ActorLife aVictim)
 std::vector<GraphTime> Played()
 {
     return s_session && s_session->Playing() ? s_session->Playing()->Graphs().Played() : std::vector<GraphTime>{};
+}
+
+QuestSnapshot ReadQuestSnapshot()
+{
+    return s_session ? s_journal : QuestSnapshot{};
 }
 
 std::map<std::string, uint64_t> SentBytes()
