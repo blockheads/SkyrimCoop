@@ -168,8 +168,8 @@ bool FakeInventory::PickUp(SubjectId aObject, const Quantity& aStack, int32_t aO
 
 int32_t FakeInventory::Adjust(const StackKey& aItem, int32_t aObserved, int32_t aDelta)
 {
-    if (reader || aItem.RequiresActorState() || !aItem.WellFormed() || !aDelta || aDelta == INT32_MIN ||
-        CountStack(aItem) != aObserved)
+    if (reader || aItem.HasBinding() || (aDelta > 0 && aItem.RequiresActorState()) || !aItem.WellFormed() || !aDelta ||
+        aDelta == INT32_MIN || CountStack(aItem) != aObserved)
         return 0;
     bag[aItem] += aDelta;
     ++adjustments;

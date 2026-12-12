@@ -1,6 +1,7 @@
 #pragma once
 #include <dialogue/DialoguePort.h>
 #include <fake/ActorGames.h>
+#include <functional>
 
 namespace Coop::Tests
 {
@@ -17,6 +18,7 @@ struct FakeConversation final : DialoguePort
     std::vector<NpcSpeech> heard;
     std::vector<DialogueRow> drawn;
     std::string answer;
+    std::function<void(const LineCause&)> onSay;
     PlayerId looking{};
     int closes{}, refills{}, skips{}, ends{}, ready{};
     bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true};
@@ -57,6 +59,8 @@ struct FakeConversation final : DialoguePort
     bool Say(const LineCause& aCause) override
     {
         picks.push_back(aCause);
+        if (onSay)
+            onSay(aCause);
         ++reading.response;
         reading.lines.clear();
         return true;

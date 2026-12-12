@@ -1,0 +1,211 @@
+#pragma once
+#include <crime/CrimePort.h>
+#include <fake/ConversationGames.h>
+#include <fake/FakeHolders.h>
+#include <fake/FakeWorld.h>
+#include <fake/TravelGames.h>
+
+namespace Coop::Tests
+{
+constexpr uint32_t holdFaction = 0xfe112345;
+constexpr HolderMenu strongbox{0x1a001, 71};
+constexpr HolderTarget evidenceChest{{SubjectId{0x1a002}}, 0x1a002, 72};
+inline const ItemId shopOwner{0x1340};
+inline StackKey Stolen(ItemId aOwner = shopOwner)
+{
+    StackKey item{ItemId{0x12eb7}};
+    item.owner = aOwner;
+    return item;
+}
+
+struct FakeJustice final : CrimePort
+{
+    PartyCrime state;
+    std::shared_ptr<CrimeCallbacks> input;
+    std::vector<BountyLine> lines;
+    std::vector<int32_t> costs;
+    std::vector<std::pair<ActorLife, ActorLife>> pockets;
+    std::vector<Theft> thefts;
+    std::vector<uint32_t> caught;
+    std::vector<std::pair<ActorLife, uint32_t>> checks;
+    uint32_t catchOn{};
+    std::map<SubjectId, int32_t> detection;
+    std::vector<WitnessDecision> pending;
+
+    void Publish(std::shared_ptr<CrimeCallbacks> aInput, const CopyView&) override
+    {
+        input = std::move(aInput);
+    }
+    void Clear(const CrimeCallbacks& aInput) override
+    {
+        if (input.get() == &aInput)
+            input.reset();
+    }
+    void Maintain(bool) override
+    {
+    }
+    PartyCrime Read() const override
+    {
+        return state;
+    }
+    void Apply(const PartyCrime&, const PartyCrime& aState) override
+    {
+        state = aState;
+    }
+    void Show(BountyLine aLine) override
+    {
+        lines.push_back(aLine);
+    }
+    void Caught(uint32_t aOpening) override
+    {
+        caught.push_back(aOpening);
+    }
+    void LoseProgress(int32_t aBounty) override
+    {
+        costs.push_back(aBounty);
+    }
+    void Serve(int32_t aBounty)
+    {
+        LoseProgress(aBounty);
+        input->Served({aBounty});
+    }
+    void Report(uint32_t aPrice)
+    {
+        const BountyLine line{holdFaction, aPrice};
+        Show(line);
+        input->Report(line);
+        if (state.holds.empty())
+            state.holds.push_back({holdFaction});
+        state.holds.front().nonViolent += aPrice;
+    }
+    void Steal(const Theft& aDeed) override
+    {
+        thefts.push_back(aDeed);
+        pending.push_back(CrimeCallbacks::JudgeWitness(true, true, detection[aDeed.player.actor]));
+    }
+    void Respond()
+    {
+        for (auto finding : std::exchange(pending, {}))
+            if (finding == WitnessDecision::Seen)
+                Report(19);
+    }
+    void Pickpocket(ActorLife aPlayer, ActorLife aVictim) override
+    {
+        pockets.emplace_back(aPlayer, aVictim);
+    }
+    bool TryLock(ActorLife aPlayer, uint32_t aLock) override
+    {
+        checks.emplace_back(aPlayer, aLock);
+        return checks.size() >= catchOn;
+    }
+};
+
+struct CrimeGame
+{
+    PlayerId id;
+    ActorLife body;
+    FakeInventory items;
+    FakeCopies actors;
+    FakePlayback playback{actors};
+    FakeTravel travel{playback};
+    FakeConversation menu;
+    FakeHolders holders{items};
+    FakeWorld objects;
+    FakeJustice law;
+    Game game;
+    CrimeGame(PlayerId aId, ActorLife aLife)
+        : id(aId), body(aLife), game(world, id, ana, body,
+                                     {.inventory = items,
+                                      .copies = &actors,
+                                      .movement = &playback,
+                                      .holders = &holders,
+                                      .travel = &travel,
+                                      .companions = &travel,
+                                      .dialogue = &menu,
+                                      .objects = &objects,
+                                      .crime = &law})
+    {
+        travel.Stand(inn);
+        holders.objects[strongbox.form] = {strongbox.handle, shopOwner};
+        holders.objects[evidenceChest.form].handle = evidenceChest.handle;
+        auto& cell = objects.Put(0x165b3, ObjectKind::Cell);
+        cell.base = 0;
+        cell.model = false;
+    }
+    void Step(uint64_t aNow)
+    {
+        travel.Process(*game.Trips().Gate());
+        game.UpdateAt(aNow);
+        game.BetweenFrames();
+    }
+    void Pick()
+    {
+        auto& dialogue = game.Conversations();
+        dialogue.Vote(MakeVote(dialogue.Current(), body, DialogueAction::Pick, 0));
+    }
+};
+
+struct CrimeGames
+{
+    CrimeGame home{ana, first}, guest{ben, second}, other{cy, third};
+    Game& host = home.game;
+    HostInventory& bags = *host.HostItems();
+    uint64_t now{1000};
+    std::vector<CrimeGame*> guests{&guest};
+    explicit CrimeGames(const Bag& aGuest = {}, const Bag& aHost = {})
+    {
+        REQUIRE(host.Join(ana, {first}, aHost));
+        REQUIRE(host.Join(ben, {second}, aGuest));
+        host.Actors().Report(Dressed(first));
+        host.Actors().Report(Dressed(guard));
+        guest.game.Actors().Report(Dressed(second));
+        Frame();
+    }
+    void Join(const Bag& aBag = {})
+    {
+        REQUIRE(host.Join(cy, {third}, aBag));
+        guests.push_back(&other);
+        other.game.Actors().Report(Dressed(third));
+        Frame();
+    }
+    void Frame(int aCount = 12)
+    {
+        for (int i = 0; i < aCount; ++i)
+        {
+            for (auto* game : guests)
+                for (auto& packet : game->game.Outgoing())
+                    host.Bind(game->id).Receive(std::move(packet.bytes));
+            now += 50;
+            home.Step(now);
+            for (auto& packet : host.Outgoing())
+                for (auto* game : guests)
+                    if (packet.destination == game->id)
+                        game->game.Bind(ana).Receive(std::move(packet.bytes));
+            for (auto* game : guests)
+                game->Step(now + 2000);
+        }
+    }
+    void Take()
+    {
+        const auto item = Stolen();
+        bags.Place({cup, item, true});
+        for (auto* side : {&home, &guest})
+        {
+            side->items.objects[cup] = true;
+            side->items.stacks[cup] = {item, 1};
+        }
+        Frame();
+        Tap(guest.game);
+        Tap(guest.game);
+        Frame();
+    }
+    void Arrest()
+    {
+        home.game.Conversations().Vote({DialogueAction::Force, first, guard, {}, 0, 0, 40});
+        Frame();
+        REQUIRE(home.menu.screen.open);
+        REQUIRE(guest.menu.screen.open);
+        REQUIRE(home.menu.starts.size() == 1);
+    }
+};
+} // namespace Coop::Tests

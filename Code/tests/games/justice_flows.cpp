@@ -1,0 +1,237 @@
+#include <fake/FakeJustice.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(CrimeGames, "The keeper saw the guest at pickup even if that player left before the alarm",
+                 "[world][crime][loose][witness][req:features/crime:R1][req:party/the-partys:R6]")
+{
+    Join();
+    home.law.detection[second.actor] = 60;
+    Take();
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().player == second);
+    CHECK(home.law.thefts.front().stack == Quantity{Stolen(), 1});
+    CHECK(bags.CountStack(ben, Stolen()) == 1);
+    CHECK(guest.law.thefts.empty());
+    home.law.detection.clear();
+    host.Leave(ben);
+    guests.erase(guests.begin());
+    home.law.Respond();
+    Frame();
+    CHECK(home.law.lines == std::vector<BountyLine>{{holdFaction, 19}});
+    CHECK(other.law.lines == home.law.lines);
+    CHECK(other.law.state == home.law.state);
+}
+
+TEST_CASE_METHOD(CrimeGames, "Another player in sight cannot expose a hidden guest or revive a dropped crime",
+                 "[crime][witness][req:features/crime:R1]")
+{
+    home.law.detection[first.actor] = 50;
+    Take();
+    REQUIRE(home.law.pending == std::vector{WitnessDecision::Drop});
+    home.law.detection[second.actor] = 100;
+    home.law.Respond();
+    Frame();
+    CHECK(home.law.lines.empty());
+    CHECK(guest.law.lines.empty());
+    CHECK(guest.law.state == PartyCrime{});
+}
+
+TEST_CASE_METHOD(CrimeGames, "The hold restores a pardoned guest and keeps each live report separate from the snapshot",
+                 "[world][crime][req:party/the-partys:R6][req:general/once:R1]")
+{
+    home.law.Report(25);
+    home.law.Report(25);
+    Frame();
+    CHECK(guest.law.lines == home.law.lines);
+    REQUIRE(guest.law.lines.size() == 2);
+    Join();
+    CHECK(other.law.state == home.law.state);
+    CHECK(other.law.lines.empty());
+    home.law.state = {};
+    Frame();
+    guest.law.state = {{{holdFaction, 3, 0, 99, 11, true}}, 1};
+    Frame();
+    CHECK(guest.law.state == PartyCrime{});
+    CHECK(other.law.state == PartyCrime{});
+    CHECK(guest.law.lines.size() == 2);
+}
+
+TEST_CASE_METHOD(CrimeGames, "Only the successful theft from a holder is valued and only its thief returns it",
+                 "[crime][container-transfer][theft-warning][req:features/crime:R1]")
+{
+    const StackKey plain{Stolen().base};
+    home.holders.objects[strongbox.form].items[plain] = 2;
+    guest.game.Holders().Use({strongbox});
+    Frame();
+    home.holders.refuse = true;
+    guest.game.Holders().Use({strongbox, HolderMove{HolderActions::Steal, {plain, 4}}});
+    Frame();
+    REQUIRE(home.law.thefts.empty());
+    home.holders.refuse = false;
+    guest.game.Holders().Use({strongbox, HolderMove{HolderActions::Steal, {plain, 4}}});
+    Frame();
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().stack == Quantity{Stolen(), 2});
+    REQUIRE(bags.CountStack(ben, Stolen()) == 2);
+    Join({{Stolen(), 3}});
+    home.law.state.warnings = 1;
+    home.holders.reading = true;
+    home.law.input->Confiscate({second, shopOwner, evidenceChest});
+    Frame();
+    CHECK(bags.CountStack(ben, Stolen()) == 2);
+    home.holders.reading = false;
+    home.holders.chunk = 1;
+    Frame();
+    CHECK(bags.CountStack(ben, Stolen()) == 0);
+    CHECK(guest.items.CountStack(Stolen()) == 0);
+    CHECK(bags.CountStack(cy, Stolen()) == 3);
+    CHECK(home.holders.objects.at(evidenceChest.form).items.at(Stolen()) == 2);
+    CHECK(other.law.state.warnings == 1);
+    CHECK(guest.law.lines.empty());
+}
+
+TEST_CASE_METHOD(CrimeGames, "A caught pickpocket reports a victim and a lock stops rolling at the first catch",
+                 "[crime][pickpocket][req:features/crime:R1]")
+{
+    Join();
+    home.law.catchOn = 2;
+    guest.law.input->Alarm({.player = second, .victim = guard});
+    for (int n = 0; n < 4; ++n)
+        guest.law.input->Alarm({.player = second, .lock = 0x1a002, .opening = 11});
+    Frame();
+    CHECK(home.law.pockets == std::vector{std::pair{second, guard}});
+    REQUIRE(home.law.checks.size() == 2);
+    CHECK(home.law.checks.back().first == second);
+    CHECK(guest.law.caught == std::vector<uint32_t>{11});
+    CHECK(other.law.caught.empty());
+    guest.law.input->Alarm({.player = second, .lock = 0x1a002, .opening = 12});
+    Frame();
+    CHECK(home.law.checks.size() == 3);
+    CHECK(guest.law.caught == std::vector<uint32_t>{11, 12});
+}
+
+TEST_CASE("A guest's guard line spends the combined purse once and sends all stolen lists to the host chest",
+          "[crime][dialogue][party-aggro][req:features/dialogue:R8][req:features/crime:R2][req:party/"
+          "party-payment:R1][req:party/party-payment:R2]")
+{
+    const auto item = Stolen();
+    const auto ring = Stolen(ItemId{0x56});
+    CrimeGames games({{goldStack, 5}, {item, 2}, {ring, 1}}, {{goldStack, 1}, {item, 1}});
+    games.Join({{goldStack, 5}, {item, 3}});
+    auto& home = games.home;
+    home.law.Report(11);
+    home.menu.onSay = [&](const LineCause& aCause) {
+        REQUIRE(aCause.player == ben);
+        REQUIRE(home.menu.gold == 11);
+        home.law.input->Paid({11, {guard}});
+        // 16120 moved the host list synchronously. The host native event is the only debit for it.
+        home.items.bag.erase(item);
+        games.host.Items().StackChanged(item.base);
+        ++home.holders.objects[evidenceChest.form].items[item];
+        home.law.input->Confiscate({{}, {}, evidenceChest});
+        home.law.state = {};
+    };
+    games.Arrest();
+    REQUIRE(games.other.menu.screen.open);
+    games.guest.Pick();
+    games.other.Pick();
+    games.Frame(20);
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(games.bags.CountItem(ana, kGold) == 0);
+    CHECK(games.bags.CountItem(ben, kGold) == 1);
+    CHECK(games.bags.CountItem(cy, kGold) == 1);
+    CHECK(games.guest.items.CountStack(goldStack) == 1);
+    CHECK(games.guest.law.state == PartyCrime{});
+    CHECK(games.other.law.state == PartyCrime{});
+    for (const auto id : {ana, ben, cy})
+        CHECK(games.bags.CountStack(id, item) == 0);
+    CHECK(games.bags.CountStack(ben, ring) == 0);
+    CHECK(home.holders.objects.at(evidenceChest.form).items == Bag{{item, 6}, {ring, 1}});
+}
+
+TEST_CASE_METHOD(CrimeGames, "Resisting an arrest leaves the crime in force when the guard starts fighting",
+                 "[crime][dialogue][req:features/dialogue:R8][req:party/the-partys:R6]")
+{
+    home.law.Report(25);
+    home.menu.onSay = [&](const LineCause&) { home.menu.fighting = true; };
+    Arrest();
+    home.Pick();
+    Frame();
+    CHECK(home.menu.picks.size() == 1);
+    CHECK_FALSE(home.menu.screen.open);
+    CHECK_FALSE(guest.menu.screen.open);
+    REQUIRE(guest.law.state.holds.size() == 1);
+    CHECK(guest.law.state.holds.front().nonViolent == 25);
+    CHECK(guest.law.costs.empty());
+}
+
+TEST_CASE("The jail marker and release carry every player and only serving costs skill progress",
+          "[travel][crime][dialogue][req:features/crime:R2][req:features/travel:R1]")
+{
+    CrimeGames games({{Stolen(), 1}});
+    games.Join();
+    auto& home = games.home;
+    home.law.Report(111);
+    home.menu.onSay = [&](const LineCause&) {
+        home.law.input->Confiscate({{}, {}, evidenceChest});
+        // 40438 consumes the marker in the same call that queues it. Only the landing is observed.
+        home.travel.Stand(jail);
+        games.host.Trips().Gate()->Moved({TravelGate::Step::Run});
+    };
+    games.Arrest();
+    games.guest.Pick();
+    games.Frame(20);
+    for (const auto* side : {&home, &games.guest, &games.other})
+    {
+        REQUIRE(side->travel.Here() == jail);
+        CHECK(side->law.costs.empty());
+    }
+    REQUIRE(home.holders.objects.at(evidenceChest.form).items.at(Stolen()) == 1);
+    SECTION("Serve")
+    {
+        home.law.Serve(111);
+        home.travel.Stand(inn);
+        games.host.Trips().Gate()->Moved({TravelGate::Step::Run});
+        games.Frame(20);
+        for (const auto* side : {&home, &games.guest, &games.other})
+        {
+            CHECK(side->travel.Here() == inn);
+            CHECK(side->law.costs == std::vector<int32_t>{111});
+        }
+    }
+    SECTION("Escape")
+    {
+        games.other.travel.queue = QueuedMove{cave, 0, true};
+        games.Frame(20);
+        for (const auto* side : {&home, &games.guest, &games.other})
+        {
+            CHECK(side->travel.Here() == cave);
+            CHECK(side->law.costs.empty());
+        }
+    }
+}
+
+TEST_CASE_METHOD(CrimeGames, "A shop keeper's unlock, closing and house ownership reach the other cell",
+                 "[world][ownership][crime][req:party/the-partys:R8]")
+{
+    constexpr uint32_t cell = 0x165b3;
+    auto& state = home.objects.At(cell).state;
+    state.owner = 0x93b17;
+    state.access = 0x40;
+    host.Objects().Inputs()->Changed(cell, ObjectOwner | CellAccess);
+    Frame();
+    CHECK(guest.objects.At(cell).state.owner == state.owner);
+    CHECK(guest.objects.At(cell).state.access == 0x40);
+    state.access = 0x200;
+    host.Objects().Inputs()->Changed(cell, CellAccess);
+    Frame();
+    CHECK(guest.objects.At(cell).state.access == 0x200);
+    state.owner = 7;
+    state.access = 0;
+    host.Objects().Inputs()->Changed(cell, ObjectOwner | CellAccess);
+    Frame();
+    CHECK(guest.objects.At(cell).state.owner == 7);
+    CHECK(guest.objects.At(cell).state.access == 0);
+}
