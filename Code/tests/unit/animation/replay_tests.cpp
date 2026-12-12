@@ -103,3 +103,18 @@ TEST_CASE("A graph step starts only the missing half of a knock or get-up", "[an
     CHECK(NodeChoice({{5, 1}, {9, 0}}, 9, 1) == 0);
     CHECK(NodeChoice({{5, 1}}, 9, -1) == -1);
 }
+
+TEST_CASE("An update at the operation limit still gets its own generate pass", "[animation][graph-stream]")
+{
+    std::deque<TimedInput> queue(63, TimedInput{{GraphOperation::Event}, 10});
+    const PlaybackFrame frame{{10}, {{0}, {0}}};
+    queue.push_back({{GraphOperation::Update}, 10});
+    queue.push_back({{GraphOperation::Generate}, 10});
+    queue.push_back({{GraphOperation::Generate}, 10});
+    CHECK(DueInputs(queue, frame) == 65);
+    queue[63].input.kind = GraphOperation::Event;
+    CHECK(DueInputs(queue, frame) == 64);
+    queue[63].input.kind = GraphOperation::Update;
+    queue[64].due = 11;
+    CHECK(DueInputs(queue, frame) == 64);
+}

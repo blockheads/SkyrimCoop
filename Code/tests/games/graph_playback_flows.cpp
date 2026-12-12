@@ -835,3 +835,49 @@ TEST_CASE_METHOD(PlaybackGames, "A point waits past pair teardown for both the k
     CHECK(away.restores.back().tick == now - 100);
     CHECK(guest.Graphs().Played().size() == 1);
 }
+
+TEST_CASE_METHOD(PlaybackGames, "A worker receiving a burst of events generates the final step before yielding",
+                 "[animation][graph-stream][req:features/animation:R3]")
+{
+    Point(Loop());
+    away.deferGraph = true;
+    GraphRun burst{Loop().next};
+    for (uint16_t id = 1; id <= 63; ++id)
+        burst.inputs.push_back(Event(id));
+    burst.inputs.push_back(StepAt(920));
+    burst.inputs.push_back({GraphOperation::Generate});
+    burst.inputs.push_back(StepAt(930));
+    home.Emit(source, std::move(burst));
+    Frames(3);
+    const auto job = away.scheduled.lock();
+    REQUIRE(job);
+    REQUIRE(job->Execute(awayActors.actors.at(guard.actor).key, away) == GraphResult::Applied);
+    REQUIRE(away.events.size() == 63);
+    REQUIRE(away.steps.size() == 1);
+    CHECK(away.operations.back() == GraphOperation::Generate);
+    away.deferGraph = false;
+    Frames(2);
+    CHECK(away.steps.size() == 2);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A restored actor waits for every held clip slot before the first event",
+                 "[animation][clip-lifetime][req:features/animation:E6]")
+{
+    auto point = Loop();
+    point.clips = {{3, "Look"}, {4, "Sit"}, {47, "Turn"}};
+    Point(point);
+    REQUIRE(away.jobs.size() == 3);
+    home.Emit(source, {point.next, {Event(5), StepAt(920)}});
+    const auto last = away.TakeJob();
+    away.TakeJob().Complete(2);
+    away.TakeJob().Complete(3);
+    Frames(4);
+    CHECK(away.restores.empty());
+    CHECK(away.events.empty());
+    last.Complete(1);
+    Frames(4);
+    CHECK(away.bound.size() == 3);
+    CHECK(away.restores == std::vector{point});
+    CHECK(away.events.size() == 1);
+    CHECK(away.steps.size() == 1);
+}

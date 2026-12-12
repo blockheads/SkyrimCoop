@@ -157,8 +157,15 @@ size_t DueInputs(const std::deque<TimedInput>& aInputs, PlaybackFrame aFrame)
     {
         if (!due || !aFrame.Due({*due}) || input.kind == GraphOperation::Load)
             break;
-        // Bound catch-up in a single animation job. A pose still belongs to the fourth step.
-        if (count >= 64 || (updates == 4 && input.kind != GraphOperation::Generate))
+        // One extra operation only for the pose of the last admitted update.
+        constexpr size_t kLimit = 64;
+        if (count == kLimit)
+        {
+            if (input.kind == GraphOperation::Generate && aInputs[count - 1].input.kind == GraphOperation::Update)
+                ++count;
+            break;
+        }
+        if (updates == 4 && input.kind != GraphOperation::Generate)
             break;
         if (input.kind == GraphOperation::Update)
             ++updates;
