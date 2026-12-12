@@ -7,6 +7,7 @@ from .scenarios import (
     chest,
     create_guest,
     dialogue,
+    dialogue_witness,
     input,
     interface,
     inventory,
@@ -101,6 +102,7 @@ def register_flows(registry):
     registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
     registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
+    registry.add("dialogue-witness", ["dialogue", "movement"], dialogue_witness.run, fixture="loaded")
     registry.add("native-mounts", ["mounts", "movement"], native_mounts.run, fixture="loaded")  # hand-written: E, steering, passenger and native bindings
     registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded")  # hand-written: native models before and after local admission
     registry.add("npc-fast-leave", ["npc", "copies"], population.quick_leave, fixture="loaded")  # hand-written: leave at first registration
