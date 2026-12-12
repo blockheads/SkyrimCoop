@@ -3,6 +3,33 @@
 
 namespace Coop
 {
+ProgressBoundary ProgressAt(ProgressBoundary aRequested, bool aHosting, uint64_t aNow,
+                            std::optional<uint64_t> aChecked) noexcept
+{
+    // Health and effect timers change without events. Ordinary event reads must not postpone this comparison.
+    constexpr uint64_t checkpointMs = 5000;
+    if (!aHosting && aRequested == ProgressBoundary::Playing && aChecked && aNow >= *aChecked &&
+        aNow - *aChecked >= checkpointMs)
+        return ProgressBoundary::Checkpoint;
+    return aRequested;
+}
+
+bool CanReadProgress(ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aUnavailable) noexcept
+{
+    constexpr uint64_t retryMs = 250;
+    return aBoundary == ProgressBoundary::Exit || aBoundary == ProgressBoundary::Save || !aUnavailable ||
+           aNow < *aUnavailable || aNow - *aUnavailable >= retryMs;
+}
+
+std::string_view ProgressNotice(ProgressResult aResult) noexcept
+{
+    if (aResult == ProgressResult::WriteFailed)
+        return "Could not save your character. Check your local character folder and try leaving again.";
+    if (aResult == ProgressResult::Unavailable)
+        return "Your character isn't ready to save. Close any menus and try leaving again.";
+    return {};
+}
+
 ProgressWork NextProgress(uint64_t aHandled, uint64_t aRevision, bool aHosting, ProgressFile aFile,
                           ProgressBoundary aBoundary)
 {
@@ -18,7 +45,7 @@ ProgressWork NextProgress(uint64_t aHandled, uint64_t aRevision, bool aHosting, 
 
 namespace
 {
-// Regeneration, timed effects, held magic and camera movement only matter at save or departure.
+// Compare regeneration, timers, held magic and camera movement at full checkpoints.
 auto ProgressFields(const CharacterSheet& aSheet)
 {
     return std::tie(aSheet.name, aSheet.level, aSheet.base, aSheet.tints, aSheet.weight, aSheet.experience,

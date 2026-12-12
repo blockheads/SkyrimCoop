@@ -1,7 +1,9 @@
 #include <Play/Storage.h>
 #include <Play/Travelers.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Profile.h>
+#include <adapters/Saves/Progress.h>
 #include <array>
 #include <bcrypt.h>
 #include <bit>
@@ -144,6 +146,34 @@ std::vector<Character> Travelers::Load(uint64_t aAccount)
     return profiles->Load(aAccount, [](const std::filesystem::path& aPath) {
         spdlog::warn("Skipped unreadable local character {}", aPath.filename().string());
     });
+}
+
+uint64_t Travelers::ProgressRevision()
+{
+    static_cast<void>(Native::WatchProgress());
+    return Native::ProgressRevision();
+}
+
+std::optional<Character> Travelers::ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting)
+{
+    if (Native::Creation::RaceMenu())
+        return {};
+    if (!aHosting)
+        return CapturePlayer(aSelected.account, aSelected.id, aSelected.lastWorld, aBody);
+    if (Native::ReadingItems())
+        return {};
+    Character seen;
+    seen.body = aBody;
+    seen.sheet = ReadCharacter(Saves().Player()).sheet;
+    return seen;
+}
+
+bool Travelers::Stored(const Character& aCharacter)
+{
+    if (!OwnsTraveler(m_account, aCharacter))
+        return false;
+    const auto* profiles = Profiles();
+    return profiles && profiles->Matches(aCharacter);
 }
 
 bool Travelers::Store(const Character& aCharacter)

@@ -5,7 +5,6 @@
 #include <Utils.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Exit.h>
-#include <adapters/Saves/Progress.h>
 #include <chrono>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -72,20 +71,6 @@ void PlaySession::DrainSaves()
 std::optional<Character> PlaySession::TakeGuest()
 {
     return Saves().TakeGuest();
-}
-
-void PlaySession::Track(std::optional<Character> aCharacter)
-{
-    if (aCharacter)
-        m_progress.Start(std::move(*aCharacter));
-    else
-        m_progress.Stop();
-}
-
-void PlaySession::Capture(Game& aGame, bool aHosting, ProgressBoundary aBoundary)
-{
-    static_cast<void>(Native::WatchProgress());
-    static_cast<void>(m_progress.Capture(aGame, m_profiles, aHosting, aBoundary));
 }
 
 LoadResult PlaySession::RestoreBackup()

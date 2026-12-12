@@ -168,7 +168,24 @@ TEST_CASE("A failed guest write retries the captured record without another nati
     }
 }
 
-TEST_CASE("Save and exit compare personal state even without a progress event",
+TEST_CASE("Only a playing guest periodically compares the whole character, with bounded retries",
+          "[join][progress][req:features/session:R2]")
+{
+    using enum ProgressBoundary;
+    CHECK(ProgressAt(Playing, false, 5100, {}) == Playing);
+    CHECK(ProgressAt(Playing, false, 100, 200) == Playing);
+    CHECK(ProgressAt(Playing, false, 5099, 100) == Playing);
+    CHECK(ProgressAt(Playing, false, 5100, 100) == Checkpoint);
+    CHECK(ProgressAt(Playing, true, 5100, 100) == Playing);
+    CHECK(ProgressAt(Exit, false, 5100, 100) == Exit);
+    CHECK_FALSE(CanReadProgress(Playing, 5249, 5000));
+    CHECK_FALSE(CanReadProgress(Checkpoint, 5249, 5000));
+    CHECK(CanReadProgress(Checkpoint, 5250, 5000));
+    CHECK(CanReadProgress(Exit, 5001, 5000));
+    CHECK(NextProgress(7, 7, false, ProgressFile::Failed, Checkpoint) == ProgressWork::ReadGuest);
+}
+
+TEST_CASE("Checkpoints, saves and exit compare personal state even without a progress event",
           "[join][progress][req:features/session:R2]")
 {
     auto last = Player();
@@ -211,11 +228,14 @@ TEST_CASE("Save and exit compare personal state even without a progress event",
     CHECK(save->report);
     CHECK_FALSE(save->store);
 
-    CHECK(NextProgress(7, 7, false, saved, ProgressBoundary::Exit) == ProgressWork::ReadGuest);
-    const auto departure = DecideProgress(last, *last.sheet, read, false, saved, ProgressBoundary::Exit);
-    REQUIRE(departure);
-    CHECK(departure->report);
-    CHECK(departure->store);
+    for (const auto boundary : {ProgressBoundary::Checkpoint, ProgressBoundary::Exit})
+    {
+        CHECK(NextProgress(7, 7, false, saved, boundary) == ProgressWork::ReadGuest);
+        const auto plan = DecideProgress(last, *last.sheet, read, false, saved, boundary);
+        REQUIRE(plan);
+        CHECK(plan->report);
+        CHECK(plan->store);
+    }
 }
 
 TEST_CASE("A bag checkpoint can have a newer view than the host's last sheet",

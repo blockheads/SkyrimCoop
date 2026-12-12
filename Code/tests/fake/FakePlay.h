@@ -6,15 +6,17 @@
 #include <game/GameInput.h>
 #include <game/PlayPort.h>
 #include <join/PartyArchive.h>
+#include <join/ProgressPort.h>
 #include <join/SavePublication.h>
-#include <join/rules/Progress.h>
+#include <join/rules/Arrival.h>
 #include <join/rules/Travelers.h>
+#include <plugin/Play/LocalCharacters.h>
 #include <utility>
 
 namespace Coop::Tests
 {
 // File operations use the same FakeSave as Game. Pump reports their completion at the next native boundary.
-struct FakePlay final : PlayPort
+struct FakePlay final : PlayPort, ProgressPort
 {
     FakeSave& files;
     uint64_t account;
@@ -26,8 +28,10 @@ struct FakePlay final : PlayPort
     PartyArchive& archive = files.observations.Archive();
     SavePublication access;
     std::shared_ptr<GameInput> input;
-    std::optional<Character> tracking;
-    std::vector<ProgressBoundary> captures;
+    uint64_t revision{};
+    int progressReads{}, writes{}, checks{};
+    const LocalCharacters* disk{};
+    std::optional<Character> stored;
     std::vector<std::string> notices;
     int requests{}, restores{}, drains{}, publications{}, reads{};
 
@@ -113,13 +117,39 @@ struct FakePlay final : PlayPort
     {
         return files.observations.TakeGuest();
     }
-    void Track(std::optional<Character> aCharacter) override
+    ProgressPort& ProgressSource() override
     {
-        tracking = std::move(aCharacter);
+        return *this;
     }
-    void Capture(Game&, bool, ProgressBoundary aBoundary) override
+    uint64_t ProgressRevision() override
     {
-        captures.push_back(aBoundary);
+        return revision;
+    }
+    std::optional<Character> ReadProgress(const Character& aSelected, ActorLife aBody, bool aHosting) override
+    {
+        ++progressReads;
+        if (!readable || files.inventory.reader || !OwnsTraveler(account, aSelected))
+            return {};
+        const auto& player = files.actors.player;
+        const bool alive = player ? !player->state.dead : aSelected.alive;
+        Character seen{aSelected.id, aBody, files.inventory.bag, aSelected.lastWorld, 0, alive, account};
+        seen.sheet = aHosting ? Current().sheet : files.sheet;
+        if (!ValidCharacter(seen))
+            return {};
+        return seen;
+    }
+    bool Stored(const Character& aCharacter) override
+    {
+        ++checks;
+        return disk ? disk->Matches(aCharacter) : stored == aCharacter;
+    }
+    bool Store(const Character& aCharacter) override
+    {
+        ++writes;
+        if (disk)
+            return disk->Store(aCharacter);
+        stored = aCharacter;
+        return true;
     }
     void BackUp()
     {

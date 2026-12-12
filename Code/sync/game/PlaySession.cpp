@@ -36,7 +36,7 @@ uint16_t PlaySession::Host(uint64_t aAccount)
 void PlaySession::TrackHost(HostPlayer aHost)
 {
     m_port.BeginSaves(SaveMode::Host, aHost.world);
-    m_port.Track(std::move(aHost.player));
+    m_progress.Start(aHost.world, std::move(*aHost.player), m_port.ProgressSource().ProgressRevision());
     m_port.BindInput(m_network.Callbacks());
 }
 
@@ -63,7 +63,7 @@ void PlaySession::Hold()
         return;
     m_port.BeginSaves(SaveMode::Host, {});
     m_port.BindInput(nullptr);
-    m_port.Track({});
+    m_progress = {};
     m_reading = false;
 }
 
@@ -128,21 +128,23 @@ bool PlaySession::Publish()
     return records != nullptr;
 }
 
-void PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary)
+ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary)
 {
-    if (!m_network.InParty() || !aFrame.ready || aFrame.changingWorld || aFrame.transferring)
-        return;
+    if (!m_network.InParty() || !aFrame.ready || aFrame.mainMenu || aFrame.changingWorld || aFrame.transferring)
+        return ProgressResult::Unavailable;
     auto& game = *m_network.Playing();
     if (m_stage == Stage::Guest)
     {
         if (auto player = m_port.TakeGuest())
         {
             m_port.BeginSaves(SaveMode::Guest, game.World());
-            m_port.Track(std::move(player));
+            m_progress.Start(game.World(), std::move(*player), m_port.ProgressSource().ProgressRevision());
             m_port.ForgetBackup();
         }
     }
-    m_port.Capture(game, m_network.Hosting(), aBoundary);
+    if (aFrame.readingItems)
+        return ProgressResult::Unavailable;
+    return m_progress.Capture(game, m_port.ProgressSource(), m_network.Hosting(), aFrame.now, aBoundary);
 }
 
 void PlaySession::Leave(GuestDeparture aCause)
@@ -153,15 +155,24 @@ void PlaySession::Leave(GuestDeparture aCause)
 
 void PlaySession::LeaveParty(const PlayFrame& aFrame)
 {
-    if (!m_network.InParty() || m_network.Held() || aFrame.changingWorld)
+    const bool playing = m_network.InParty() && !m_network.Held() && !aFrame.changingWorld;
+    const bool needsFile = m_stage == Stage::Guest && m_exit.cause == GuestDeparture::Quit &&
+                           (m_network.InParty() || m_progress.Active());
+    const auto result = playing ? Capture(aFrame, ProgressBoundary::Exit) : ProgressResult::Unavailable;
+    // Refuse this request without blocking play if the disk stays unwritable.
+    if (needsFile && result != ProgressResult::Ready)
+    {
+        m_exit.cause = GuestDeparture::None;
+        m_port.Notify(ProgressNotice(result));
+        return Service(aFrame.now);
+    }
+    if (!playing)
         return Disconnect();
 
-    // Send the final report on this frame's only network pass. A pending inventory edit still needs native frames.
-    Capture(aFrame, ProgressBoundary::Exit);
+    // Flush the report on this frame's only network pass. A pending inventory edit still needs native frames.
     Service(aFrame.now);
     if (!m_network.Hosting())
         return Disconnect();
-
     const bool published = Publish();
     const auto exit = DecideHostExit(m_exit, aFrame, published);
     if (!exit.notice.empty())
@@ -191,9 +202,10 @@ void PlaySession::BetweenFrames(bool aCreating)
     const auto frame = m_port.Pump(m_network.Playing());
     if (m_network.Hosting() && !HostFrame(frame))
         return;
+    const bool exiting = Leaving() && (m_network.Connecting() || m_network.Playing());
     if (LeftForMenu(frame, m_network.InParty()))
         Disconnect();
-    else if (Leaving() && (m_network.Connecting() || m_network.Playing()))
+    else if (exiting)
         LeaveParty(frame);
     else
         Service(frame.now);
@@ -219,9 +231,9 @@ void PlaySession::BetweenFrames(bool aCreating)
         m_visit->BetweenFrames();
     else
         m_network.BetweenFrames();
-    if (!Leaving())
+    if (!exiting)
     {
-        Capture(frame, ProgressBoundary::Playing);
+        static_cast<void>(Capture(frame, ProgressBoundary::Playing));
         Publish();
     }
     m_port.DrainSaves();
@@ -268,7 +280,7 @@ void PlaySession::Depart(const PlayFrame& aFrame, bool aCreating)
 void PlaySession::Finish()
 {
     m_port.EndVisit();
-    m_port.Track({});
+    m_progress = {};
     m_port.BeginSaves(SaveMode::Solo, {});
     m_exit = {};
     m_reading = false;

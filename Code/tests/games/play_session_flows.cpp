@@ -63,12 +63,13 @@ TEST_CASE_METHOD(TransportGames, "A held host polls departures and stages the re
     Connect();
     const auto old = local.native.input;
     REQUIRE(old);
+    ++local.native.revision;
     Prepare(local);
     Step();
     REQUIRE(host.Held());
     CHECK(old->replaced.load());
     CHECK_FALSE(local.native.input);
-    CHECK_FALSE(local.native.tracking);
+    CHECK(local.native.progressReads == 0);
     CHECK(ManualSave(local) == SaveAction::Refuse);
     const bool leaves = GENERATE(true, false);
     if (leaves)
@@ -329,13 +330,15 @@ TEST_CASE_METHOD(TransportGames, "A failed backup return or a successful arrival
     {
         Choose(visitor);
         Until([&] { return guest.InParty(); });
-        REQUIRE(native.tracking);
+        REQUIRE(native.stored);
+        REQUIRE(visitor.files.sheet);
+        visitor.files.sheet->personal.damage[0] = -11;
         there.busy = true;
         visitor.play.Leave();
         Step();
         CHECK(visitor.play.Leaving());
         CHECK_FALSE(guest.Closed());
-        CHECK(native.captures.back() == ProgressBoundary::Exit);
+        CHECK(native.stored->sheet == visitor.files.sheet);
         CHECK(native.requests == 0);
         there.busy = false;
     }

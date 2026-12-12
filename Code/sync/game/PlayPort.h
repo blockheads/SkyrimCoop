@@ -9,7 +9,7 @@ class Game;
 struct GameInput;
 class PartyArchive;
 enum class SaveMode : uint8_t;
-enum class ProgressBoundary : uint8_t;
+struct ProgressPort;
 
 // The storage pump posts file and load results to the current Game. Progress reports use the same game.
 struct PlayPort
@@ -25,8 +25,7 @@ struct PlayPort
     virtual void DrainSaves() = 0;
 
     [[nodiscard]] virtual std::optional<Character> TakeGuest() = 0;
-    virtual void Track(std::optional<Character> aCharacter) = 0;
-    virtual void Capture(Game& aGame, bool aHosting, ProgressBoundary aBoundary) = 0;
+    [[nodiscard]] virtual ProgressPort& ProgressSource() = 0;
 
     [[nodiscard]] virtual LoadResult RestoreBackup() = 0;
     virtual void ForgetBackup() = 0;

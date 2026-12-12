@@ -2,6 +2,7 @@
 #include <Play/LocalCharacters.h>
 #include <Values/WorldSave.h>
 #include <cstdint>
+#include <join/ProgressPort.h>
 #include <join/rules/Travelers.h>
 #include <optional>
 #include <string_view>
@@ -10,7 +11,7 @@
 namespace Coop::Runtime
 {
 // Between frames, one instance per local Steam account. Load or capture binds the account before Store.
-class Travelers
+class Travelers final : public ProgressPort
 {
   public:
     // Use explicit IDs for a new or already authenticated character. Use CurrentPlayer for a solo import.
@@ -21,7 +22,11 @@ class Travelers
                                                          ActorLife aBody);
 
     [[nodiscard]] std::vector<Character> Load(uint64_t aAccount);
-    [[nodiscard]] bool Store(const Character& aCharacter);
+    [[nodiscard]] uint64_t ProgressRevision() override;
+    [[nodiscard]] std::optional<Character> ReadProgress(const Character& aSelected, ActorLife aBody,
+                                                        bool aHosting) override;
+    [[nodiscard]] bool Stored(const Character& aCharacter) override;
+    [[nodiscard]] bool Store(const Character& aCharacter) override;
 
     // Zero signals an unavailable random source. Read Problem before the next operation.
     [[nodiscard]] CharacterId NewCharacterId();

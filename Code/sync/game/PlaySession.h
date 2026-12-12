@@ -1,9 +1,9 @@
 #pragma once
 #include <NoCopyMove.h>
 #include <game/PlayPort.h>
+#include <game/Progress.h>
 #include <game/Visit.h>
 #include <join/rules/Play.h>
-#include <join/rules/Progress.h>
 #include <utility>
 
 namespace Coop
@@ -66,7 +66,7 @@ class PlaySession final
     void Resume();
     void Service(uint64_t aNow);
     bool Publish();
-    void Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary);
+    [[nodiscard]] ProgressResult Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary);
     void LeaveParty(const PlayFrame& aFrame);
     void Disconnect();
     void Depart(const PlayFrame& aFrame, bool aCreating);
@@ -78,6 +78,7 @@ class PlaySession final
     uint64_t m_account{};
     Stage m_stage{};
     Departure m_exit;
+    Progress m_progress;
     bool m_reading{};
     std::string m_problem;
     std::vector<uint64_t> m_invites;

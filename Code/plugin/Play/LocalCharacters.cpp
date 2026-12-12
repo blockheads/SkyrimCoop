@@ -105,6 +105,16 @@ std::vector<Character> LocalCharacters::Load(uint64_t aAccount, Skipped aSkipped
     return characters;
 }
 
+bool LocalCharacters::Matches(const Character& aCharacter) const
+{
+    const auto path = m_directory / Filename(aCharacter);
+    size_t remaining = kMaxPortableBytes;
+    Character saved;
+    std::error_code error;
+    return !m_directory.empty() && fs::is_regular_file(fs::symlink_status(path, error)) &&
+           Read(path, aCharacter.account, remaining, saved) && saved == aCharacter;
+}
+
 bool LocalCharacters::Store(const Character& aCharacter, size_t* apEncodedBytes) const
 {
     if (apEncodedBytes)

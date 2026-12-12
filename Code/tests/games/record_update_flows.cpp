@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <fake/CharacterDirectory.h>
 #include <fake/SaveGames.h>
+#include <fake/TransportGames.h>
+#include <fstream>
 #include <join/PartyArchive.h>
 #include <join/rules/Progress.h>
 #include <utility>
@@ -447,6 +449,138 @@ TEST_CASE_METHOD(SaveGames, "A newly installed guest can reopen the first portab
     REQUIRE(changed);
     REQUIRE(changed->bag != admitted->bag);
     save(*changed, ProgressFile::Saved);
+}
+
+TEST_CASE_METHOD(TransportGames, "A guest checkpoints silent changes during play and saves the last moment on exit",
+                 "[records][progress][transport][session-exit][req:features/session:R2][req:features/session:R4]")
+{
+    const CharacterDirectory disk;
+    auto& native = visitor.native;
+    native.disk = &disk.files;
+    there.bag[goldStack] = 7;
+    Connect();
+    REQUIRE(visitor.files.sheet);
+    const auto installed = disk.files.Load(visitor.account);
+    REQUIRE(installed.size() == 1);
+    auto expected = installed.front();
+    CHECK(expected.sheet == visitor.files.sheet);
+    CHECK(expected.bag == there.bag);
+    REQUIRE(native.writes == 1);
+
+    auto& personal = visitor.files.sheet->personal;
+    personal.effects = {{18, 0, 1, 30}};
+    personal.cooldowns = {{25, 20}};
+    personal.damage[0] = -12;
+    now += 3000;
+    Step();
+    CHECK(native.progressReads == 1);
+    ++native.revision; // An unrelated menu event must not delay the full comparison.
+    Step();
+    CHECK(native.writes == 1);
+    now += 2000;
+    Step();
+    expected.sheet = visitor.files.sheet;
+    CHECK(disk.files.Load(visitor.account) == std::vector{expected});
+    CHECK(native.writes == 2);
+    now += 5000;
+    Step();
+    CHECK(native.progressReads == 4);
+    CHECK(native.writes == 2);
+    CHECK(local.native.progressReads == 0);
+
+    personal.effects.front().elapsed = 8;
+    personal.cooldowns.clear();
+    personal.damage[0] = -4;
+    expected.sheet = visitor.files.sheet;
+    visitor.play.Leave();
+    Step();
+    CHECK_FALSE(guest.InParty());
+    CHECK(LocalCharacters(disk.directory).Load(visitor.account) == std::vector{expected});
+}
+
+TEST_CASE_METHOD(TransportGames, "An unchanged guest verifies the actual file before disconnecting",
+                 "[records][progress][transport][session-exit][req:features/session:R2][req:features/session:R4]")
+{
+    const CharacterDirectory disk;
+    auto& native = visitor.native;
+    native.disk = &disk.files;
+    Connect();
+    const auto installed = disk.files.Load(visitor.account);
+    REQUIRE(installed.size() == 1);
+    int writes = 1;
+    SECTION("The matching file needs no rewrite")
+    {
+        REQUIRE(disk.files.Matches(installed.front()));
+    }
+    SECTION("The file disappeared")
+    {
+        REQUIRE(std::filesystem::remove_all(disk.directory) > 0);
+        ++writes;
+    }
+    SECTION("A different valid record replaced it")
+    {
+        auto older = installed.front();
+        ++older.sheet->level;
+        REQUIRE(disk.files.Store(older));
+        ++writes;
+    }
+    visitor.play.Leave();
+    Step();
+    CHECK_FALSE(guest.InParty());
+    CHECK(native.checks == 1);
+    CHECK(native.writes == writes);
+    CHECK(disk.files.Load(visitor.account) == installed);
+}
+
+TEST_CASE_METHOD(TransportGames, "An unreadable player or failed guest write refuses only the voluntary leave",
+                 "[records][progress][transport][session-exit][req:features/session:R2][req:features/session:R4]")
+{
+    const CharacterDirectory disk;
+    auto& native = visitor.native;
+    native.disk = &disk.files;
+    Connect();
+    REQUIRE(visitor.files.sheet);
+    visitor.files.sheet->personal.damage[0] = -21;
+    const bool blocked = GENERATE(false, true);
+    if (blocked)
+    {
+        REQUIRE(std::filesystem::remove_all(disk.directory) > 0);
+        REQUIRE(std::ofstream(disk.directory).good()); // A regular file blocks directory creation even as root.
+    }
+    else
+        native.readable = false;
+
+    visitor.play.Leave();
+    Step();
+    REQUIRE(guest.InParty());
+    CHECK_FALSE(visitor.play.Leaving());
+    REQUIRE(native.notices.size() == 1);
+    CHECK(native.notices.front() ==
+          ProgressNotice(blocked ? ProgressResult::WriteFailed : ProgressResult::Unavailable));
+    const int reads = native.progressReads;
+    for (int i = 0; i < 10; ++i)
+        Step();
+    CHECK(native.progressReads == reads);
+    CHECK(native.writes == (blocked ? 3 : 1)); // Initial, failed exit and one buffered retry.
+    REQUIRE(guest.InParty());
+    SECTION("Connection loss must still clean up")
+    {
+        host.Close();
+        Until([&] { return guest.Closed(); });
+    }
+    SECTION("The next explicit request reads the current player")
+    {
+        if (blocked)
+            REQUIRE(std::filesystem::remove(disk.directory));
+        native.readable = true;
+        visitor.files.sheet->personal.damage[0] = -16;
+        visitor.play.Leave();
+        Step();
+        CHECK_FALSE(guest.InParty());
+        const auto saved = disk.files.Load(visitor.account);
+        REQUIRE(saved.size() == 1);
+        CHECK(saved.front().sheet == visitor.files.sheet);
+    }
 }
 
 TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo saves and refuse hosting",

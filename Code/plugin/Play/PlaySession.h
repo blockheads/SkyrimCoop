@@ -1,5 +1,4 @@
 #pragma once
-#include <Play/Progress.h>
 #include <Play/Travelers.h>
 #include <game/PlaySession.h>
 
@@ -77,8 +76,10 @@ class PlaySession final : private PlayPort
     void PublishSaves(std::shared_ptr<const std::string> aRecords) override;
     void DrainSaves() override;
     std::optional<Character> TakeGuest() override;
-    void Track(std::optional<Character> aCharacter) override;
-    void Capture(Game& aGame, bool aHosting, ProgressBoundary aBoundary) override;
+    ProgressPort& ProgressSource() override
+    {
+        return m_profiles;
+    }
     LoadResult RestoreBackup() override;
     void ForgetBackup() override;
     void ClearFade() override;
@@ -87,7 +88,6 @@ class PlaySession final : private PlayPort
     void Notify(std::string_view aMessage) override;
 
     Travelers m_profiles;
-    Progress m_progress;
     Coop::PlaySession m_play;
 };
 } // namespace Coop::Runtime

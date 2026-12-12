@@ -1,0 +1,31 @@
+#pragma once
+#include <join/ProgressPort.h>
+#include <join/rules/Progress.h>
+
+namespace Coop
+{
+class Game;
+
+// One installed player. The last complete read doubles as the retry buffer for a failed guest write.
+class Progress
+{
+  public:
+    void Start(WorldId aWorld, Character aSelected, uint64_t aRevision);
+    [[nodiscard]] bool Active() const
+    {
+        return m_last.has_value();
+    }
+    [[nodiscard]] ProgressResult Capture(Game& aGame, ProgressPort& aPort, bool aHosting, uint64_t aNow,
+                                         ProgressBoundary aBoundary);
+
+  private:
+    WorldId m_world{};
+    std::optional<Character> m_last;
+    // A bag-only checkpoint can include a newer personal state than the sheet sent to the host.
+    std::optional<CharacterSheet> m_reported;
+    uint64_t m_handled{};
+    ProgressFile m_file{};
+    std::optional<uint64_t> m_checked;
+    std::optional<uint64_t> m_unavailable;
+};
+} // namespace Coop
