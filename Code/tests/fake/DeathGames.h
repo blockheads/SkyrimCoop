@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/ActorGames.h>
+#include <fake/FakeCombat.h>
 #include <fake/FakeDeath.h>
 #include <fake/TravelGames.h>
 
@@ -11,12 +12,14 @@ struct DeathGame
     FakeCopies copies;
     FakePlayback movement{copies};
     FakeTravel travel{movement};
+    FakeCombat combat;
     FakeDeath death{copies, travel};
     Game game;
 
     DeathGame(PlayerId aPlayer, ActorLife aBody)
         : game(world, aPlayer, ana, aBody,
-               {.inventory = items, .copies = &copies, .movement = &movement, .travel = &travel, .death = &death})
+               {.inventory = items, .copies = &copies, .movement = &movement,
+                .combat = aPlayer == ana ? &combat : nullptr, .travel = &travel, .death = &death})
     {
         travel.Stand(inn);
         copies.player = Dressed(aBody);

@@ -675,3 +675,29 @@ TEST_CASE_METHOD(DeathGames, "The same drawn sword stays private through death, 
     CHECK_FALSE(witness.copies.actors.at(second.actor).state.dead);
     check();
 }
+
+TEST_CASE_METHOD(DeathGames, "Losing the last fighting NPC starts a fresh ten seconds for the fallen guest",
+                 "[death][combat][req:features/respawn:R1][req:features/respawn:R2]")
+{
+    host.Actors().Report(Dressed(guard));
+    Frames(12);
+    away.death.Die();
+    Frames(6);
+    now += 8500;
+    home.combat.local[guard.actor] = {guard, 1, 5, first, {first}};
+    Frames(8);
+    REQUIRE(guest.Life().Screen().stage == RecoveryStage::Fighting);
+    now += 11000;
+    Frames(4);
+    REQUIRE(away.death.revives == 0);
+    host.Actors().RetireNpc(guard);
+    Frames(4);
+    CHECK(guest.Life().Screen().seconds == 10);
+    now += 9000;
+    Frames(4);
+    CHECK(away.death.revives == 0);
+    now += 1000;
+    Frames(24);
+    REQUIRE(away.death.revives == 1);
+    CHECK(away.death.stood == home.travel.Here());
+}
