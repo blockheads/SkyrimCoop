@@ -5,7 +5,7 @@ using namespace Coop::Tests;
 TEST_CASE_METHOD(ActorGames, "A worker posts only the latest usable pose at the serial send",
                  "[copy-step][req:features/movement:R1]")
 {
-    guest.Actors().Report(Dressed(second), {});
+    guest.Actors().Report(Dressed(second));
     guest.Movement().Change({MotionChange::Start, {second, {}, 10, {cup}}});
     Settle();
     const auto* track = guest.Movement().Current(second.actor);

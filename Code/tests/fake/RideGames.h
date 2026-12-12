@@ -77,7 +77,7 @@ struct RideGames
     uint64_t now{1300};
     std::vector<RiderGame*> guests{&benGame, &cyGame};
 
-    RideGames(std::optional<Destination> aStart = {}, const Bag& aBag = {})
+    explicit RideGames(std::optional<Destination> aStart = {}, const Bag& aBag = {})
         : home(ana, first, aStart), benGame(ben, second, aStart), cyGame(cy, third, aStart)
     {
         for (auto* player : {&home, &benGame, &cyGame})

@@ -44,7 +44,7 @@ struct FakeMagic final : MagicPort
         const auto it = local.find(aBody.actor);
         return it != local.end() && it->second.body == aBody ? it->second : AuraState{aBody};
     }
-    bool Trained(ActorLife aBody) const override
+    [[nodiscard]] bool Trained(ActorLife aBody) const override
     {
         return trained.contains(aBody.actor);
     }

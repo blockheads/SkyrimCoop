@@ -64,13 +64,14 @@ bool ShowLook(const ActorRecord& aSource, const CopyView& aView)
     const auto& look = state.gaze;
     if (!look.target)
         return look.marker || look.aiming;
-    const auto target = aView.actors.find(look.target->actor);
-    if (*look.target == aView.local)
+    const auto focus = *look.target;
+    const auto target = aView.actors.find(focus.actor);
+    if (focus == aView.local)
         return target == aView.actors.end() || !target->second.record.actor.state.dead;
-    if (target == aView.actors.end() || target->second.record.actor.body != *look.target)
+    if (target == aView.actors.end() || target->second.record.actor.body != focus)
         return false;
     const auto& row = target->second;
     return (!row.record.player || !row.record.actor.state.dead) &&
-           (row.record.owner == aView.here || (row.ready && row.binding && row.binding->body == *look.target));
+           (row.record.owner == aView.here || (row.ready && row.binding && row.binding->body == focus));
 }
 } // namespace Coop

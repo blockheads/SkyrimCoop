@@ -315,7 +315,7 @@ TEST_CASE("A guest's stable purchase reaches the other rider and its last ride s
     auto& host = games.host;
     auto& home = games.home;
     auto& buyer = games.benGame;
-    auto& ai = home.followers;
+    const auto& ai = home.followers;
     auto& horse = StableHorse(games);
     horse.place = inn;
     horse.owned = false;
@@ -441,7 +441,7 @@ TEST_CASE_METHOD(RideGames, "A follower keeps its claim while its guest is away 
                  "[followers][join][req:features/followers:R2][req:features/followers:R3]")
 {
     auto& ai = home.followers;
-    auto& npc = ai.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
+    const auto& npc = ai.Add(kPlaced, {NpcSubject(kPlaced), LifeId{1}});
     host.Actors().Report(Dressed(npc.body));
     host.FollowerChanged(Order(npc, FollowerWrite::Recruit, ben, second));
     Frame(8);

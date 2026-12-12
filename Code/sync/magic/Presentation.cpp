@@ -150,8 +150,8 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
             }
             if (const auto* state = Find(m_copies, effect->caster.actor); state && state->training)
             {
-                auto& shown = m_shown.at(effect->caster.actor);
-                if (shown.needed.Any() || shown.binding.body != effect->caster)
+                const auto* shown = Find(m_shown, effect->caster.actor);
+                if (!shown || shown->needed.Any() || shown->binding.body != effect->caster)
                     return false;
             }
             result = m_port->Apply(*effect);
