@@ -227,27 +227,36 @@ TEST_CASE("Installation waits for its own talent changes, never replaying them",
     own.perks = {{6, 2}};
     own.spells = {7, 8};
     const auto issued = DecideTalents(host, own, {});
-    CHECK(ObserveTalents(issued, host, 100, 200) == Waiting);
-    CHECK(ObserveTalents(issued, host, 100, 2100) == Failed);
-    CHECK(ObserveTalents(issued, own, 100, 2100) == Ready);
+    CHECK(ObserveTalents(issued, host, 0).status == Waiting);
+    CHECK(ObserveTalents(issued, host, 119).status == Waiting);
+    CHECK(ObserveTalents(issued, host, 120).status == Failed);
+    CHECK(ObserveTalents(issued, own, 120).status == Ready);
     own.spells.push_back(19); // A different ability arrived in the meantime.
-    CHECK(ObserveTalents(issued, own, 100, 200) == Ready);
+    CHECK(ObserveTalents(issued, own, 1).status == Ready);
+    uint32_t pending{};
     SECTION("Perk still present")
     {
         own.perks[5] = 1;
+        pending = 5;
     }
     SECTION("Wrong rank")
     {
         own.perks[6] = 3;
+        pending = 6;
     }
     SECTION("Still has the host's spell")
     {
         own.spells.push_back(9);
+        pending = 9;
     }
     SECTION("Missing a spell")
     {
         own.spells.pop_back();
         own.spells.pop_back();
+        pending = 8;
     }
-    CHECK(ObserveTalents(issued, own, 100, 200) == Waiting);
+    CHECK(ObserveTalents(issued, own, 1).status == Waiting);
+    const auto timeout = ObserveTalents(issued, own, 120);
+    CHECK(timeout.status == Failed);
+    CHECK(timeout.form == pending);
 }

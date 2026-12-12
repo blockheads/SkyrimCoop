@@ -262,6 +262,15 @@ bool AddShouts(PlayerCharacter& aPlayer, std::span<const uint32_t> aShouts)
     return true;
 }
 
+std::string TalentName(uint32_t aForm)
+{
+    auto* form = TESForm::GetById(aForm);
+    if (!form || form->IsDeleted() || form->IsStillLoading())
+        return {};
+    const auto* name = form->GetName();
+    return name ? name : "";
+}
+
 bool ApplyWords(PlayerCharacter& aPlayer, std::span<const uint32_t> aLock, std::span<const uint32_t> aUnlock)
 {
     ENGINE_FUNCTION(setUnlocked, 14640);

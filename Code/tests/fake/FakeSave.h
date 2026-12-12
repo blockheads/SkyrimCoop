@@ -4,6 +4,7 @@
 #include <join/CharacterPort.h>
 #include <join/SaveObservations.h>
 #include <join/SavePort.h>
+#include <map>
 
 namespace Coop::Tests
 {
@@ -48,6 +49,7 @@ struct FakeSave final : SavePort, CharacterPort
     CharacterSheet inheritedSheet;
     ShoutLists shouts;
     TalentChanges talents;
+    std::map<uint32_t, std::string> talentNames;
     KnowledgeChanges discoveries;
     PersonalCondition afterEffects;
     Personal::Adjustments deltas;
@@ -77,6 +79,11 @@ struct FakeSave final : SavePort, CharacterPort
     bool SetSkills(const CharacterSheet&) override;
     bool AddShouts(std::span<const uint32_t>) override;
     bool Learned(CharacterSheet&) override;
+    std::string TalentName(uint32_t aForm) override
+    {
+        const auto found = talentNames.find(aForm);
+        return found != talentNames.end() ? found->second : std::string{};
+    }
     bool SetLearned(const TalentChanges&) override;
     bool Knowledge(CharacterSheet&) override;
     bool SetKnowledge(const KnowledgeChanges&) override;

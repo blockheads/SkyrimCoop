@@ -1,3 +1,4 @@
+#include <format>
 #include <join/Installation.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Equipment.h>
@@ -155,19 +156,8 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow, Pl
 {
     if (m_step == Step::Finished || m_step == Step::Failed)
         return {};
-    if (Expired(m_started, aNow))
-    {
-        if (m_step == Step::Inventory)
-            Fail("Timed out restoring inventory counts.");
-        else if (m_step == Step::Personal)
-            Fail("Timed out reading the restored inventory.");
-        else if (m_step == Step::Placement)
-            m_step = Step::Finished;
-        else
-            Fail("Timed out restoring equipment.");
-        return {};
-    }
-    if (m_step == Step::Begin)
+    const bool expired = Expired(m_started, aNow);
+    if (m_step == Step::Begin && !expired)
     {
         if (m_selected.sheet)
         {
@@ -188,17 +178,31 @@ std::optional<BagInstall> Installation::Apply(SavePort& aPort, uint64_t aNow, Pl
             Fail("Skyrim could not verify the selected perks and spells.");
             return {};
         }
-        switch (ObserveTalents(m_issued, current, m_started, aNow))
+        const auto seen = ObserveTalents(m_issued, current, m_learningFrames++);
+        if (seen.status != TalentStatus::Ready)
         {
-        case TalentStatus::Waiting:
+            if (seen.status == TalentStatus::Failed || expired)
+            {
+                const auto name = aPort.Player().TalentName(seen.form);
+                const auto label =
+                    name.empty() ? std::format("0x{:08X}", seen.form) : std::format("{} (0x{:08X})", name, seen.form);
+                Fail(std::format("Timed out {} {}.", seen.action, label));
+            }
             return {};
-        case TalentStatus::Failed:
-            Fail("Timed out restoring the selected perks and spells.");
-            return {};
-        case TalentStatus::Ready:
-            m_step = Step::Dress;
-            break;
         }
+        m_step = Step::Dress;
+    }
+    if (expired)
+    {
+        if (m_step == Step::Inventory)
+            Fail("Timed out restoring inventory counts.");
+        else if (m_step == Step::Personal)
+            Fail("Timed out reading the restored inventory.");
+        else if (m_step == Step::Placement)
+            m_step = Step::Finished;
+        else
+            Fail("Timed out restoring equipment.");
+        return {};
     }
     if (m_step == Step::Dress)
         return Dress(aPort);

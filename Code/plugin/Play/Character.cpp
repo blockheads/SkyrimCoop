@@ -51,6 +51,11 @@ bool PlayerState::Learned(CharacterSheet& aSheet)
     return player && Native::ReadLearned(*player, aSheet);
 }
 
+std::string PlayerState::TalentName(uint32_t aForm)
+{
+    return Native::TalentName(aForm);
+}
+
 bool PlayerState::SetLearned(const TalentChanges& aChanges)
 {
     auto* player = PlayerCharacter::Get();

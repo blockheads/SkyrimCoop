@@ -1,6 +1,7 @@
 #pragma once
 #include <join/CharacterTypes.h>
 #include <span>
+#include <string>
 
 namespace Coop
 {
@@ -14,6 +15,7 @@ struct CharacterPort
     virtual bool SetSkills(const CharacterSheet&) = 0;
     virtual bool AddShouts(std::span<const uint32_t>) = 0;
     virtual bool Learned(CharacterSheet&) = 0;
+    virtual std::string TalentName(uint32_t aForm) = 0;
     virtual bool SetLearned(const TalentChanges&) = 0;
     virtual bool Knowledge(CharacterSheet&) = 0;
     virtual bool SetKnowledge(const KnowledgeChanges&) = 0;

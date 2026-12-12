@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 struct PlayerCharacter;
@@ -22,6 +23,7 @@ void ReadPerkRanks(const PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& 
 void ReadPerksAndSpells(PlayerCharacter& aPlayer, std::map<uint32_t, uint8_t>& aPerks, std::vector<uint32_t>& aSpells);
 // Observe perks, added spells and unlocked words after both sets of shouts are on the base.
 [[nodiscard]] bool ReadLearned(PlayerCharacter& aPlayer, CharacterSheet& aSheet);
+[[nodiscard]] std::string TalentName(uint32_t aForm);
 [[nodiscard]] bool ApplyWords(PlayerCharacter& aPlayer, std::span<const uint32_t> aLock,
                               std::span<const uint32_t> aUnlock);
 [[nodiscard]] bool ApplyPerks(PlayerCharacter& aPlayer, std::span<const uint32_t> aRemove,

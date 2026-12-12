@@ -88,32 +88,30 @@ TalentChanges DecideTalents(const CharacterSheet& aCurrent, const CharacterSheet
     return changes;
 }
 
-TalentStatus ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& aCurrent, uint64_t aStarted,
-                            uint64_t aNow)
+TalentObservation ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& aCurrent, uint32_t aFrames)
 {
-    // 40682 and 38717 can leave the old entries visible after returning.
-    constexpr uint64_t timeoutMs = 2000;
-    const auto pending =
-        aNow >= aStarted && aNow - aStarted >= timeoutMs ? TalentStatus::Failed : TalentStatus::Waiting;
+    // 40682 and 38717 can leave the old entries visible after returning. A long load frame is still one frame.
+    constexpr uint32_t kWaitFrames = 120;
+    const auto pending = aFrames < kWaitFrames ? TalentStatus::Waiting : TalentStatus::Failed;
     for (const auto id : aIssued.removePerks)
         if (aCurrent.perks.contains(id))
-            return pending;
+            return {pending, id, "removing perk"};
     for (const auto& [id, rank] : aIssued.setPerks)
     {
         const auto entry = aCurrent.perks.find(id);
         if (entry == aCurrent.perks.end() || entry->second != rank)
-            return pending;
+            return {pending, id, "setting perk rank for"};
     }
     if (aIssued.removeSpells.empty() && aIssued.addSpells.empty())
-        return TalentStatus::Ready;
+        return {};
     const std::set<uint32_t> spells(aCurrent.spells.begin(), aCurrent.spells.end());
     for (const auto id : aIssued.removeSpells)
         if (spells.contains(id))
-            return pending;
+            return {pending, id, "removing spell"};
     for (const auto id : aIssued.addSpells)
         if (!spells.contains(id))
-            return pending;
-    return TalentStatus::Ready;
+            return {pending, id, "adding spell"};
+    return {};
 }
 
 KnowledgeChanges DecideKnowledge(const CharacterSheet& aCurrent, const CharacterSheet& aSelected)

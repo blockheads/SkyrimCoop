@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace Coop
@@ -22,7 +23,16 @@ enum class TalentStatus : uint8_t
     Waiting,
     Failed
 };
-[[nodiscard]] TalentStatus ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& aCurrent,
-                                          uint64_t aStarted, uint64_t aNow);
+
+struct TalentObservation
+{
+    TalentStatus status{TalentStatus::Ready};
+    uint32_t form{};
+    std::string_view action;
+};
+
+// The first read is on the issuing frame. Only later observations count against the queue budget.
+[[nodiscard]] TalentObservation ObserveTalents(const TalentChanges& aIssued, const CharacterSheet& aCurrent,
+                                               uint32_t aFrames);
 [[nodiscard]] KnowledgeChanges DecideKnowledge(const CharacterSheet& aCurrent, const CharacterSheet& aSelected);
 } // namespace Coop

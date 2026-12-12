@@ -58,6 +58,7 @@ class Installation
     std::string m_problem;
     Step m_step{Step::Begin};
     TalentChanges m_issued;
+    uint32_t m_learningFrames{};
     std::optional<size_t> m_remaining;
     std::optional<uint64_t> m_placingSince;
     bool m_moving{};

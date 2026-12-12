@@ -865,8 +865,12 @@ TEST_CASE_METHOD(SaveGames, "A queued removal cannot put the host's perk on the 
     REQUIRE(reader.sheet->perks.contains(71));
     CHECK_FALSE(guest.AcceptingInput());
     CHECK(std::ranges::count(reader.calls, "finish") == 0);
-    SECTION("Skyrim finishes the removal")
+    SECTION("Skyrim finishes the removal after a ten-second loading frame")
     {
+        now += 10000;
+        Frame();
+        REQUIRE(guest.Entry().phase != EntryPhase::Failed);
+        CHECK_FALSE(guest.AcceptingInput());
         reader.sheet->perks.erase(71);
         Frame(12);
         REQUIRE(guest.Entry().phase == EntryPhase::Ready);
@@ -875,10 +879,18 @@ TEST_CASE_METHOD(SaveGames, "A queued removal cannot put the host's perk on the 
     }
     SECTION("A stuck removal ends the join with a reason")
     {
-        now += 2001;
-        Frame(4);
+        reader.talentNames[71] = "Armsman";
+        Frame(120);
         CHECK(guest.Entry().phase == EntryPhase::Failed);
-        CHECK(guest.LoadProblem().contains("perks"));
+        CHECK(guest.LoadProblem().contains("removing perk Armsman (0x00000047)"));
+    }
+    SECTION("An unnamed spell still identifies the stuck form")
+    {
+        reader.sheet->perks.erase(71);
+        std::erase(reader.sheet->spells, 56u);
+        Frame(120);
+        CHECK(guest.Entry().phase == EntryPhase::Failed);
+        CHECK(guest.LoadProblem().contains("adding spell 0x00000038"));
     }
     CHECK(std::ranges::count(reader.calls, "talents") == 1);
 }

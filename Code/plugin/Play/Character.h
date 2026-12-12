@@ -12,6 +12,7 @@ class PlayerState final : public CharacterPort
     bool SetSkills(const CharacterSheet&) override;
     bool AddShouts(std::span<const uint32_t>) override;
     bool Learned(CharacterSheet&) override;
+    std::string TalentName(uint32_t aForm) override;
     bool SetLearned(const TalentChanges&) override;
     bool Knowledge(CharacterSheet&) override;
     bool SetKnowledge(const KnowledgeChanges&) override;
