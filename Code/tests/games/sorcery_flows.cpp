@@ -242,6 +242,27 @@ TEST_CASE_METHOD(FightGames, "A guest hit perk lands once alongside the physical
     CHECK(host.SpellCounts().refused == 1);
     CHECK(home.magic.applied == std::vector{bleed});
 }
+TEST_CASE_METHOD(FightGames, "An NPC hit perk runs on the struck guest and only the resulting effect is shared",
+                 "[magic][perks][combat][req:features/magic:R1][req:general/own-game-first:R3]")
+{
+    REQUIRE(guest.actors.actors.contains(guard.actor));
+    const auto hit = LandingKind::HitSpell;
+    CHECK(CombatCallbacks::Route(CombatSide::Npc, CombatSide::OtherPlayer, false) == HitRoute::Ignore);
+    CHECK(MagicCallbacks::Landing({SpellSide::Npc, SpellSide::OtherPlayer, false, false, false, false, hit}) ==
+          SpellLandingStep::Ignore);
+    REQUIRE(CombatCallbacks::Route(CombatSide::NpcCopy, CombatSide::Here, false) == HitRoute::Native);
+    REQUIRE(MagicCallbacks::Landing({SpellSide::NpcCopy, SpellSide::Player, false, true, false, false, hit}) ==
+            SpellLandingStep::Native);
+    // 38766 now uses the victim's caster. A copy's ordinary NPC base supplied the entry.
+    REQUIRE(MagicCallbacks::Landing({SpellSide::Player, SpellSide::Player, true, true}) == SpellLandingStep::Native);
+    const AuraState bleed{second, {}, false, {{0x402, 0x403}}};
+    guest.magic.Set(bleed);
+    Frames(8);
+    CHECK(home.magic.known.at(second.actor) == bleed);
+    CHECK(home.magic.attempts.empty());
+    CHECK(guest.magic.attempts.empty());
+    CHECK_FALSE(guest.magic.trained.contains(guard.actor));
+}
 TEST_CASE_METHOD(FightGames, "Two enchantments on the same weapon and its brewed poison land by ordered recipe",
                  "[magic][enchant][poison][req:features/magic:R1]")
 {
