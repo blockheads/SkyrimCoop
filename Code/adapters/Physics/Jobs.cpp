@@ -10,7 +10,7 @@ WorkerView<Simulation::Jobs>::Snapshot Simulation::Active() const
 {
     if (!m_enabled.load(std::memory_order_relaxed))
         return {};
-    const auto jobs = m_jobs.Read();
+    const auto jobs = m_jobs.Pin();
     return jobs && jobs->events && m_canAct() ? jobs : nullptr;
 }
 

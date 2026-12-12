@@ -34,7 +34,7 @@ void Map::CompassFailed(const char* apPart)
 void Map::BeforeCompass()
 {
     m_appended = {};
-    const auto view = m_view.Read();
+    const auto view = m_view.Pin();
     if (!view || view->members.empty() || m_failedHud)
         return;
     POINTER_SKYRIMSE(CompassFrames, frames, 406118);

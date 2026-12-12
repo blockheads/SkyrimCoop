@@ -112,7 +112,7 @@ class Fighting final : public CombatPort
     }
     [[nodiscard]] WorkerView<View>::Snapshot Read() const
     {
-        return Active() ? m_jobs.Read() : nullptr;
+        return Active() ? m_jobs.Pin() : nullptr;
     }
     enum class State : uint8_t
     {

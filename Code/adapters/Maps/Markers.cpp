@@ -138,7 +138,7 @@ void Map::Draw(MapMenu& aMenu)
     if (!aMenu.uiMovie)
         return;
     auto& movie = *aMenu.uiMovie;
-    const auto view = m_view.Read();
+    const auto view = m_view.Pin();
     const bool empty = !view || view->members.empty();
     if (empty && m_layer.empty())
         return;

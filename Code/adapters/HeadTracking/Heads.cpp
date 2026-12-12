@@ -67,7 +67,7 @@ Heads::Snapshot Heads::Active() const
 {
     if (!m_active.load(std::memory_order_acquire))
         return {};
-    const auto view = m_jobs.Read();
+    const auto view = m_jobs.Pin();
     return view && view->actors && m_canAct() ? view : nullptr;
 }
 

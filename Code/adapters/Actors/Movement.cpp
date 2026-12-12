@@ -310,7 +310,7 @@ bool ActorCopies::FootHeight(Actor* apActor, const NiPoint3& aPosition) const
     static thread_local bool writing{};
     if (writing)
         return false;
-    const auto jobs = m_jobs.Read();
+    const auto jobs = m_jobs.Pin();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     if (!body || !body->goal || !apActor->parentCell || body->goal->cell != CellKey(*apActor->parentCell) ||
         apActor->actorState.GetKnockState() || apActor->actorState.GetSitSleepState() || apActor->IsInKillMove() ||

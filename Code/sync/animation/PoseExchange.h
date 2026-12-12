@@ -22,6 +22,7 @@ class PoseTimeline
 {
   public:
     void Clear();
+    // A new owner may restart the clock. A lower tick discards all prior samples.
     void Add(uint64_t aTick, std::span<const std::byte> aBones);
     // An empty track after load must leave the skeleton untouched (63581, foot IK).
     [[nodiscard]] bool Show(uint64_t aPlayback, std::span<std::byte> aBones);
