@@ -9,9 +9,9 @@ using namespace Coop;
 TEST_CASE("Solo forwards even console saves, and guests refuse direct and queued requests",
           "[save][load][req:features/session:R3]")
 {
-    for (auto request : {SaveRequest::Save, SaveRequest::Console, SaveRequest::Autosave, SaveRequest::Quicksave,
-                         SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave, SaveRequest::Load,
-                         SaveRequest::QueuedLoad})
+    for (const auto request :
+         {SaveRequest::Save, SaveRequest::Console, SaveRequest::Autosave, SaveRequest::Quicksave,
+          SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave, SaveRequest::Load, SaveRequest::QueuedLoad})
     {
         CHECK(DecideSaveRequest(request, {}) == SaveAction::Forward);
         CHECK(DecideSaveRequest(request, {SaveMode::Guest, 1}) == SaveAction::Refuse);
@@ -22,11 +22,11 @@ TEST_CASE("A host permits native queueing but needs this boundary's records at t
           "[save][load][req:features/session:R3]")
 {
     SaveAccess host{SaveMode::Host, 7};
-    for (auto request : {SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave, SaveRequest::Load,
-                         SaveRequest::QueuedLoad})
+    for (const auto request :
+         {SaveRequest::QueueAutosave, SaveRequest::QueueQuicksave, SaveRequest::Load, SaveRequest::QueuedLoad})
         CHECK(DecideSaveRequest(request, host) == SaveAction::Forward);
 
-    for (auto request : {SaveRequest::Save, SaveRequest::Quicksave, SaveRequest::Autosave})
+    for (const auto request : {SaveRequest::Save, SaveRequest::Quicksave, SaveRequest::Autosave})
     {
         host.records.reset();
         CHECK(DecideSaveRequest(request, host) == SaveAction::Refuse);
@@ -43,21 +43,21 @@ TEST_CASE("A new boundary closes the previous save and a late capture cannot rep
     SavePublication saves;
     CHECK(saves.Read()->mode == SaveMode::Solo);
     const auto first = saves.Begin(SaveMode::Host, 7);
-    REQUIRE(saves.Publish(first, "first"));
+    REQUIRE(saves.Publish(first, std::make_shared<const std::string>("first")));
     const auto pinned = saves.Read();
     REQUIRE(pinned->records);
     CHECK(DecideSaveRequest(SaveRequest::Autosave, *pinned) == SaveAction::Write);
 
     const auto next = saves.Begin(SaveMode::Host, 7);
     CHECK(DecideSaveRequest(SaveRequest::Quicksave, *saves.Read()) == SaveAction::Refuse);
-    CHECK_FALSE(saves.Publish(first, "late"));
+    CHECK_FALSE(saves.Publish(first, std::make_shared<const std::string>("late")));
     CHECK(*pinned->records == "first");
     const auto latest = saves.Begin(SaveMode::Host, 7);
-    CHECK_FALSE(saves.Publish(next, "earlier frame"));
-    CHECK_FALSE(saves.Publish(latest, ""));
+    CHECK_FALSE(saves.Publish(next, std::make_shared<const std::string>("earlier frame")));
+    CHECK_FALSE(saves.Publish(latest, std::make_shared<const std::string>("")));
     const auto guest = saves.Begin(SaveMode::Guest, 8);
-    CHECK_FALSE(saves.Publish(latest, "old world"));
-    CHECK_FALSE(saves.Publish(guest, "guest"));
+    CHECK_FALSE(saves.Publish(latest, std::make_shared<const std::string>("old world")));
+    CHECK_FALSE(saves.Publish(guest, std::make_shared<const std::string>("guest")));
     CHECK(saves.Read() == guest);
     CHECK(DecideSaveRequest(SaveRequest::Save, *saves.Read()) == SaveAction::Refuse);
 }
@@ -105,7 +105,7 @@ TEST_CASE("Only a refused direct load can leave the Journal's fade", "[load][req
 TEST_CASE("A guest stays protected through departure and answers as solo at Finished",
           "[session-exit][req:features/session:R3][req:features/session:R4][req:features/session:R5]")
 {
-    for (auto cause : {GuestDeparture::LostHost, GuestDeparture::Quit, GuestDeparture::FailedArrival})
+    for (const auto cause : {GuestDeparture::LostHost, GuestDeparture::Quit, GuestDeparture::FailedArrival})
     {
         ExitFacts facts{.loading = true, .mainMenu = true};
         const auto pending = DecideGuestExit(cause, facts);

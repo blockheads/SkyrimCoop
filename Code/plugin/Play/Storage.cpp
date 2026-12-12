@@ -1,5 +1,6 @@
 #include <Intercepts/Loading.h>
 #include <Play/Runtime.h>
+#include <Play/SaveGate.h>
 #include <Play/Storage.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
@@ -34,7 +35,6 @@ struct LoadEvent
 Storage s_storage;
 Posted<LoadEvent> s_events;
 std::atomic<std::shared_ptr<const std::string>> s_snapshot;
-std::atomic<bool> s_written{};
 
 uint64_t Now()
 {
@@ -66,12 +66,17 @@ Storage& Saves()
 
 CoSave::Callbacks Serialization()
 {
-    return {[] { return s_snapshot.load(); }, &Records, [] { s_events.Post({LoadEvent::Revert}); },
-            [](bool aWritten) { s_written.store(aWritten); }};
+    return {[] {
+                if (auto pinned = PinnedRecords())
+                    return pinned;
+                return Access()->mode == SaveMode::Solo ? s_snapshot.load() : nullptr;
+            },
+            &Records, [] { s_events.Post({LoadEvent::Revert}); }, &RecordWritten};
 }
 
 void WatchStorage()
 {
+    WatchSaveRequests();
     Hooks::WatchLoads({&Started, [] { s_events.Post({LoadEvent::Preparing}); },
                        [](bool aSuccess) { s_events.Post({LoadEvent::Finished, {}, aSuccess}); }});
 }
@@ -96,13 +101,10 @@ bool Storage::Save(SaveKey aKey, const std::string& aRecords)
     if (!Idle() || aRecords.empty())
         return false;
     const auto start = Now();
-    s_written = false;
-    const auto previous = s_snapshot.exchange(std::make_shared<const std::string>(aRecords));
-    auto files = m_files.Take();
-    s_snapshot.store(previous);
+    auto files = TakePrivate(m_files, std::make_shared<const std::string>(aRecords));
     spdlog::info("Party save took {} ms, ESS {} bytes, SKSE {} bytes, wrote records {}", Now() - start,
-                 files ? files->game.size() : 0, files ? files->coSave.size() : 0, s_written.load());
-    if (!files || !s_written)
+                 files ? files->game.size() : 0, files ? files->coSave.size() : 0, files.has_value());
+    if (!files)
         return false;
     m_pickup = FilePickup{aKey, std::move(files)};
     return true;
@@ -114,7 +116,7 @@ LoadResult Storage::Load(SaveKey aKey, const NativeSave& aFiles)
     if (!expected || !Idle())
         return LoadResult::Refused;
     m_transfer = Transfer{aKey, std::string(*expected), Now()};
-    if (m_files.Load(aFiles.game, aFiles.coSave))
+    if (LoadPrivate(m_files, aFiles))
         return LoadResult::Pending;
     m_transfer.reset();
     return LoadResult::Refused;

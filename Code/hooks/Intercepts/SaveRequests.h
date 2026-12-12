@@ -32,7 +32,7 @@ struct SavePermission
         Cancel
     } step{};
     uint64_t world{};
-    SaveRecords records{};
+    SaveRecords records;
 };
 
 // 22940 passes a stack name and ignores the save result.

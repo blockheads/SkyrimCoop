@@ -154,6 +154,8 @@ struct QueueSaveLoad : Hooks::Detour<35769>
             if (!Forward(SaveCall::QueuedLoad))
                 return;
             break;
+        default:
+            break;
         }
         Real(apManager, aEvent);
     }

@@ -20,7 +20,7 @@ struct SaveAccess
 {
     SaveMode mode{};
     uint64_t world{};
-    std::shared_ptr<const std::string> records{};
+    std::shared_ptr<const std::string> records;
 };
 
 enum class SaveRequest : uint8_t
