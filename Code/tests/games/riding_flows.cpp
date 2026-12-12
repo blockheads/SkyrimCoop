@@ -97,6 +97,7 @@ TEST_CASE_METHOD(RideGames, "A ride the engine refuses reserves no horse",
     CHECK(local.links.at(second.actor).horse == bay);
     CHECK(local.starts == 2);
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
+    Submit(benGame);
     Frame();
     CHECK(std::holds_alternative<Starting>(benGame.HorseAt().state));
     Frame(6);
@@ -112,7 +113,7 @@ TEST_CASE_METHOD(RideGames, "A refused get-on whose horse half is gone is ended 
     const bool hostFirst = GENERATE(true, false);
     REQUIRE(benGame.Press(bay));
     if (!hostFirst)
-        Receive(benGame);
+        Submit(benGame);
     REQUIRE(home.Press(bay));
     auto& loser = hostFirst ? benGame : home;
     auto& winner = hostFirst ? home : benGame;
@@ -166,14 +167,14 @@ TEST_CASE_METHOD(RideGames, "A seat granted after the player took a horse of its
     Drive(home);
     const bool loses = GENERATE(true, false);
     REQUIRE(benGame.Press(bay));
-    Receive(benGame);
+    Submit(benGame);
     host.Update();
     CHECK(benGame.native.quick == 0);
     if (loses)
     {
         REQUIRE(host.Rides().Current(grey.actor));
         REQUIRE(cyGame.Press(grey));
-        Receive(cyGame);
+        Submit(cyGame);
     }
     REQUIRE(benGame.Press(grey));
     Frame(9);
@@ -317,8 +318,8 @@ TEST_CASE_METHOD(RideGames, "Two guests start on a free horse and only the first
     winner.Pose();
     REQUIRE(loser.native.links.contains(loser.body.actor));
     REQUIRE(winner.native.links.contains(winner.body.actor));
-    Receive(winner);
-    Receive(loser);
+    Submit(winner);
+    Submit(loser);
     Frame(10);
     for (auto* game : {&home, &benGame, &cyGame})
     {

@@ -114,6 +114,12 @@ struct RideGames
         for (auto& packet : aGame.game.Outgoing())
             host.Bind(aGame.player).Receive(std::move(packet.bytes));
     }
+    // A native press reaches the network only when that game drains the callbacks for its frame.
+    void Submit(RiderGame& aGuest)
+    {
+        aGuest.game.UpdateAt(now);
+        Receive(aGuest);
+    }
     void Frame(int aCount = 1)
     {
         for (int i = 0; i < aCount; ++i)
