@@ -1,8 +1,8 @@
 #pragma once
 #include <core/GameLoop.h>
-#include <core/Posted.h>
 #include <core/Session.h>
 #include <mounts/MountPort.h>
+#include <mounts/RideInputs.h>
 #include <span>
 
 namespace Coop
@@ -17,8 +17,16 @@ class Mounts
     void Report(const HorseReport& aHorse);
     [[nodiscard]] const Horse* Current(SubjectId aHorse) const;
     [[nodiscard]] bool Press(ActorLife aHorse);
-    // The detach hook captures the interaction before calling the original, then posts it.
-    void Detached(const Detach& aEnd);
+    [[nodiscard]] std::shared_ptr<RideInputs> Inputs() const
+    {
+        return m_inputs;
+    }
+    void Detached(const Detach& aEnd)
+    {
+        m_inputs->Detached(aEnd);
+    }
+    [[nodiscard]] std::optional<ActorLife> Driving() const;
+    void FinalSample(GameLoop, const ActorSample& aSample);
 
     void Update(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
@@ -34,6 +42,9 @@ class Mounts
     }
 
   private:
+    void PublishInputs();
+    void DrainInputs();
+    void OnStarted(const RideStart& aStart);
     void OnHorse(const Horse& aHorse);
     void OnDetach(const Detach& aEnd);
     void OnOffer(const Boarding& aOffer);
@@ -47,13 +58,14 @@ class Mounts
     Session& m_session;
     ActorLife m_local;
     MountPort* m_pPort;
-    uint64_t m_number{};
-    bool m_pressing{};
+    std::shared_ptr<RideInputs> m_inputs = std::make_shared<RideInputs>();
+    uint64_t m_processed{};
+    bool m_changed{true};
+    std::optional<ActorSample> m_last;
     std::optional<RidePress> m_waiting;
     std::optional<RideStart> m_start;
     std::optional<SeatAttempt> m_attempt;
     std::optional<BoardingResult> m_result;
-    Posted<Detach> m_ends;
     std::map<SubjectId, Horse> m_horses;
     std::map<SubjectId, RideLink> m_links;
     std::vector<Saddle> m_readers;

@@ -61,7 +61,7 @@ void Mounts::TryOffer()
         else
         {
             if (!seen.nodes || !ReadyToBoard(m_session.World(), offer.rider, *horse, seen) || Blocked(offer.rider) ||
-                Blocked(offer.horse))
+                Blocked(offer.horse) || !m_inputs->ReserveSeat())
                 return;
             attempt.phase = OfferPhase::Installing;
             m_pPort->PutOnMount(*seen.nodes, offer);
@@ -156,5 +156,6 @@ void Mounts::BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed)
     m_attached.clear();
     for (const auto& [id, record] : m_links)
         m_attached.push_back(record.link.rider);
+    PublishInputs();
 }
 } // namespace Coop

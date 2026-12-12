@@ -95,6 +95,7 @@ void Mounts::Clean()
 
 void Mounts::Shutdown(GameLoop)
 {
+    m_inputs->Close();
     if (!m_pPort)
         return;
     for (auto& [id, record] : m_links)

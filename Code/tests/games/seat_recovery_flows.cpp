@@ -102,3 +102,20 @@ TEST_CASE_METHOD(RideGames, "A pending load cannot start another native ride in 
     Frame(2);
     Drive(home);
 }
+
+TEST_CASE("An old 37905 return cannot publish into a replacement game", "[mounts][lifetime][req:features/session:R3]")
+{
+    std::shared_ptr<RideInputs> old;
+    RidePress press;
+    {
+        RideGames games;
+        old = games.home.game.Rides().Inputs();
+        const auto start = old->Begin(world, first, bay);
+        REQUIRE(start);
+        press = *start;
+    }
+    old->Started(world, press, true, {});
+    CHECK_FALSE(old->Driving());
+    CHECK_FALSE(old->Begin(world, first, grey));
+    CHECK_FALSE(old->Board(world, bay, second, true));
+}

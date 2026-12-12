@@ -2,6 +2,60 @@
 using namespace Coop;
 using namespace Coop::Tests;
 
+TEST_CASE_METHOD(RideGames, "A 37905 callback posts the actual start once without repeating it on approval",
+                 "[mounts][one-rider][req:general/own-game-first:R1][req:features/mounts:E8]")
+{
+    const auto input = benGame.game.Rides().Inputs();
+    CHECK_FALSE(input->Begin(WorldId{24}, second, bay));
+    CHECK_FALSE(input->Begin(world, first, bay));
+    const auto denied = input->Begin(world, second, bay);
+    REQUIRE(denied);
+    input->Started(world, *denied, false, {});
+    const auto press = input->Begin(world, second, bay);
+    REQUIRE(press);
+    CHECK_FALSE(input->Begin(world, second, grey));
+    CHECK(input->Driving() == bay);
+    auto& native = benGame.native;
+    native.startReturn = GENERATE(false, true);
+    const auto started = native.Start(*press);
+    const auto link = native.links.at(second.actor);
+    input->Started(world, *press, started, link);
+    input->Started(world, *press, started, link);
+    CHECK_FALSE(input->Begin(world, second, grey));
+    CHECK(std::holds_alternative<Free>(home.HorseAt().state));
+    benGame.Pose();
+    Frame(10);
+    REQUIRE(home.Ride().driver.press == press->number);
+    CHECK(benGame.game.Rides().Driving() == bay);
+    CHECK(native.starts == 1);
+    CHECK(native.links.at(second.actor) == link);
+    input->Detached({native.Remove(second.actor)});
+    Frame(6);
+    CHECK_FALSE(input->Driving());
+    CHECK(std::holds_alternative<Free>(home.HorseAt().state));
+}
+
+TEST_CASE_METHOD(RideGames, "Ride text is a query and only activation on the observed driver asks for a seat",
+                 "[mounts][passengers][req:features/mounts:R2][req:features/mounts:E1]")
+{
+    const auto input = benGame.game.Rides().Inputs();
+    CHECK_FALSE(input->Board(world, bay, first, false));
+    Drive(home);
+    CHECK_FALSE(input->Board(world, bay, third, true));
+    CHECK_FALSE(input->Board(WorldId{12}, bay, first, true));
+    CHECK(input->Board(world, bay, first, false));
+    Frame(5);
+    CHECK(benGame.native.quick == 0);
+    CHECK(input->Board(world, bay, first, true));
+    CHECK_FALSE(input->Board(world, bay, first, true));
+    benGame.Pose();
+    Frame(10);
+    CHECK(benGame.native.starts == 0);
+    CHECK(benGame.native.quick == 1);
+    CHECK(home.Ride().passengers.contains(ben));
+    CHECK_FALSE(input->Board(world, bay, first, false));
+}
+
 TEST_CASE_METHOD(RideGames, "A ride the engine refuses reserves no horse",
                  "[mounts][one-rider][req:features/mounts:R3]")
 {

@@ -18,54 +18,112 @@ const Horse* Mounts::Current(SubjectId aHorse) const
     return Find(m_horses, aHorse);
 }
 
+// A serial activation can also start the package directly. A 37905 observation never enters here.
 bool Mounts::Press(ActorLife aHorse)
 {
+    const auto world = m_session.World();
     const auto* horse = Current(aHorse.actor);
-    if (!m_session.AcceptingInput() || !horse || horse->body != aHorse || !m_pPort || m_pressing || m_start ||
-        (m_attempt && m_attempt->phase != OfferPhase::Waiting))
+    if (!m_pPort || !m_session.AcceptingInput() || !horse)
         return false;
-    const auto before = m_pPort->Observe(m_session.World(), m_local, aHorse);
+    const auto before = m_pPort->Observe(world, m_local, aHorse);
     if (!CanApproach(before) || before.pending)
         return false;
-    // A detach and the next activation may share an input frame. Order the old end before the new press.
-    for (const auto& end : m_ends.Drain())
-        OnDetach(end);
-    const RidePress press{aHorse, m_local, horse->ride, ++m_number};
-    if (std::holds_alternative<Free>(horse->state))
+    if (const auto* ride = std::get_if<Driven>(&horse->state))
     {
-        m_pressing = true;
-        const bool started = m_pPort->Start(press);
-        const auto after = m_pPort->Observe(m_session.World(), m_local, aHorse);
-        m_pressing = false;
-        const bool linked = after.link && MatchesStart(press, *after.link);
-        if (!started && !linked)
+        if (!m_inputs->Board(world, aHorse, ride->driver.body, true))
             return false;
-        m_waiting.reset();
-        if (m_attempt)
-        {
-            const auto& offer = m_attempt->offer;
-            m_session.Send(MessageFrom<RequestBoardingResult>({offer.horse, offer.rider, offer.id}));
-            m_attempt.reset();
-        }
-        m_start = RideStart{press};
-        if (linked)
-        {
-            m_start->link = after.link;
-            Track(after, {});
-        }
+        DrainInputs();
+        return true;
     }
-    else if (const auto* ride = std::get_if<Driven>(&horse->state);
-             ride && ride->driver.player != m_session.Local() && !m_waiting)
-        m_waiting = press;
-    else
+    const auto press = m_inputs->Begin(world, m_local, aHorse);
+    if (!press)
         return false;
-    m_session.Send(MessageFrom<RequestRide>(press));
-    return true;
+    const bool started = m_pPort->Start(*press);
+    const auto after = m_pPort->Observe(world, m_local, aHorse);
+    m_inputs->Started(world, *press, started, after.link);
+    DrainInputs();
+    return RideStarted(world, *press, started, after.link);
 }
 
-void Mounts::Detached(const Detach& aEnd)
+void Mounts::DrainInputs()
 {
-    m_ends.Post(aEnd);
+    // Keep a detach and a new start in callback order even when both arrive before this update.
+    for (const auto& event : m_inputs->m_events.Drain())
+    {
+        if (const auto* end = std::get_if<Detach>(&event))
+            OnDetach(*end);
+        else if (const auto* start = std::get_if<RideStart>(&event))
+        {
+            m_processed = start->press.number;
+            OnStarted(*start);
+        }
+        else
+        {
+            const auto& press = std::get<RidePress>(event);
+            m_processed = press.number;
+            if (press.rider != m_local)
+                continue;
+            m_waiting = press;
+            m_session.Send(MessageFrom<RequestRide>(press));
+        }
+    }
+}
+
+void Mounts::OnStarted(const RideStart& aStart)
+{
+    m_last.reset();
+    m_waiting.reset();
+    if (m_attempt)
+    {
+        const auto& offer = m_attempt->offer;
+        m_session.Send(MessageFrom<RequestBoardingResult>({offer.horse, offer.rider, offer.id}));
+        m_attempt.reset();
+    }
+    m_start = aStart;
+    if (aStart.press.rider != m_local)
+        m_start->phase = DriverPhase::Refused;
+    else
+        m_session.Send(MessageFrom<RequestRide>(aStart.press));
+}
+
+std::optional<ActorLife> Mounts::Driving() const
+{
+    if (m_start && (m_start->phase == DriverPhase::Starting || m_start->phase == DriverPhase::Reported))
+        return m_start->press.horse;
+    const auto* row = Find(m_links, m_local.actor);
+    if (!row || row->ending || row->link.rider != m_local || !row->link.press || row->link.action != ActionId{})
+        return {};
+    if (DetachedRide(Current(row->link.horse.actor), row->link))
+        return row->link.horse;
+    return {};
+}
+
+void Mounts::FinalSample(GameLoop, const ActorSample& aSample)
+{
+    if (Driving() == aSample.body)
+        m_last = aSample;
+}
+
+void Mounts::PublishInputs()
+{
+    const auto driving = Driving();
+    auto& inputs = *m_inputs;
+    const std::lock_guard guard(inputs.m_lock);
+    inputs.m_world = m_session.World();
+    inputs.m_player = m_session.Local();
+    inputs.m_local = m_local;
+    if (m_changed)
+    {
+        inputs.m_horses = std::make_shared<const RideInputs::Horses>(m_horses);
+        m_changed = false;
+    }
+    if (inputs.m_posted == m_processed)
+    {
+        inputs.m_blocked = !m_session.AcceptingInput() || m_start ||
+                           (m_attempt && m_attempt->phase != OfferPhase::Waiting);
+        inputs.m_waiting = m_waiting.has_value();
+        inputs.m_driving = driving;
+    }
 }
 
 void Mounts::OnDetach(const Detach& aEnd)
@@ -73,6 +131,7 @@ void Mounts::OnDetach(const Detach& aEnd)
     const auto& link = aEnd.link;
     if (link.world != m_session.World() || link.rider != m_local)
         return;
+    const auto& last = aEnd.last ? aEnd.last : m_last;
     auto* row = Find(m_links, link.rider.actor);
     if (row && (row->link != link || row->ending))
         return;
@@ -88,20 +147,19 @@ void Mounts::OnDetach(const Detach& aEnd)
     {
         // The between-frames pass may already have released both native bindings.
         if (const auto action = DetachedRide(Current(link.horse.actor), link))
-            m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, *action, aEnd.last}));
+            m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, *action, last}));
         return;
     }
     row->ending = true;
     if (m_result && m_result->id == row->action)
         m_result->outcome = SeatOutcome::Refused;
     else if (row->action != ActionId{})
-        m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, row->action, aEnd.last}));
+        m_session.Send(MessageFrom<RequestRideEnd>({link.horse, link.rider, row->action, last}));
 }
 
 void Mounts::Update(GameLoop)
 {
-    for (const auto& end : m_ends.Drain())
-        OnDetach(end);
+    DrainInputs();
     if (m_result)
     {
         if (m_attempt && m_attempt->cancelled && m_attempt->offer.id == m_result->id)
@@ -125,6 +183,7 @@ void Mounts::OnOffer(const Boarding& aOffer)
 
 void Mounts::OnHorse(const Horse& aHorse)
 {
+    m_changed = true;
     if (aHorse.ride == ActionId{})
     {
         if (const auto* current = Current(aHorse.body.actor); current && current->body == aHorse.body)
@@ -178,7 +237,10 @@ void Mounts::OnNotice(GameLoop, const NotifyMessage& aNotice)
     if (const auto* body = MessageAs<NotifyRetireActor>(aNotice))
     {
         if (const auto* horse = Current(body->actor); horse && horse->body == *body)
+        {
             m_horses.erase(body->actor);
+            m_changed = true;
+        }
         if (m_start && (m_start->press.horse == *body || m_start->press.rider == *body))
             m_start->phase = RefuseDriver(m_start->phase);
         if (m_waiting && (m_waiting->horse == *body || m_waiting->rider == *body))
