@@ -68,15 +68,30 @@ class InterfaceActions:
         return any(l["name"] == name and l["text"] == text for l in ctx.chat(instance).get("lines", []))
 
 
+    def map_status(ctx, instance):
+        return ctx.player_command(instance, {"cmd": "map_status"})
+
+
     def map_marker(ctx, instance):
-        return ctx.game_state(instance).get("map_marker")
+        return ctx.map_status(instance).get("pin")
+
+
+    def map_trip(ctx, cell):
+        """Wait for the new cell and both installed player copies before opening a map."""
+        before = {game: ctx.map_status(game).get("cell") for game in ("", "client")}
+        ctx.console_on("", f"coc {cell}")
+        for game, old in before.items():
+            def arrived(game=game, old=old):
+                state = ctx.map_status(game)
+                return state.get("cell") not in (None, old) and state["players"] and ctx.takes_input(game)
+            ctx.wait_for(f"[{game or 'host'}] arrived in {cell} with the party", arrived, 60)
 
 
     def map_takes_input(ctx, instance):
         """The map is open and ready (MapMenu's controlsReady), and nothing covers it (its fade-in)."""
         _game = ctx.game(instance)
         status = _game.read_status() or {}
-        return (status.get("game") or {}).get("map_ready") and set(status.get("menus") or []) <= {"HUD Menu", "MapMenu", "Cursor Menu"}
+        return ctx.map_status(instance)["map_ready"] and set(status.get("menus") or []) <= {"HUD Menu", "MapMenu", "Cursor Menu"}
 
 
     def open_world_map(ctx, instance):
@@ -86,10 +101,10 @@ class InterfaceActions:
         def ready():
             if "MapMenu" not in ctx.menus(instance) or ctx.menus(instance) - {"HUD Menu", "MapMenu", "Cursor Menu"}:
                 return False
-            state = ctx.player_command(instance, {"cmd": "menu_flags", "name": "MapMenu"})
+            state = ctx.map_status(instance)
             return state["local_map_ready"] if state["local_map"] else ctx.map_takes_input(instance)
         ctx.wait_for(f"[{instance or 'host'}] the map finishes opening", ready, 10)
-        if ctx.player_command(instance, {"cmd": "menu_flags", "name": "MapMenu"})["local_map"]:
+        if ctx.map_status(instance)["local_map"]:
             ctx.tap_key(instance, 0x26)
         ctx.wait_for(f"[{instance or 'host'}] the world map takes input", lambda: ctx.map_takes_input(instance), 10)
 

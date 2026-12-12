@@ -47,7 +47,7 @@ def scenario_map_marker_reaches_everyone(ctx):
             ctx.player_command(name, {"cmd": "clear_map_marker"})
             ctx.wait_for(f"[{name or 'host'}] has no map marker", lambda name=name: not ctx.map_marker(name), 5)
     try:
-        ctx.both_go(OUTDOOR_CELL)
+        ctx.map_trip(OUTDOOR_CELL)
         clear_markers()
         placed = ctx.place_map_marker("client")
         ctx.wait_for("[host] shows the client's marker", lambda: ctx.same_marker(ctx.map_marker(""), placed), 5)
@@ -60,4 +60,4 @@ def scenario_map_marker_reaches_everyone(ctx):
         ctx.wait_for("[host] the marker is gone", lambda: not ctx.map_marker(""), 5)
     finally:
         clear_markers()
-        ctx.both_go(HOME_CELL)
+        ctx.map_trip(HOME_CELL)

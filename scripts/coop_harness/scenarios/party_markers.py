@@ -21,7 +21,7 @@ def evidence(ctx, game, label, menu, paths):
 
 def compass(ctx):
     for game in ("", "client"):
-        name = ctx.game_state(game)["players"][0]["name"]
+        name = ctx.map_status(game)["players"][0]["name"]
         root = "_root.HUDMovieBaseInstance"
         ctx.wait_for(f"[{game or 'host'}] compass tracks {name}",
                      lambda: value(ctx, game, "HUD Menu", root + ".SkyrimCoopPartyCount") == 1, 5)
@@ -40,11 +40,11 @@ def world_map(ctx):
     try:
         for cell, movement in ((OUTDOOR_CELL, True), ("RiverwoodSleepingGiantInn", False)):
             suffix = "" if movement else "-interior"
-            ctx.both_go(cell)
+            ctx.map_trip(cell)
             if movement:
                 ctx.hold_key("client", "d", 0.8)
             for game in ("", "client"):
-                player = ctx.game_state(game)["players"][0]
+                player = ctx.map_status(game)["players"][0]
                 marker = f"_root.WorldMap.MarkerContainer.SkyrimCoopPartyMarkers.Player{player['id']}"
                 ctx.open_world_map(game)
                 ctx.move_cursor(game, (1050, 100))
@@ -67,7 +67,7 @@ def world_map(ctx):
                                              for axis, at in zip(("._x", "._y"), before)), 5)
                 ctx.tap_key(game, 0x26)
                 ctx.wait_for("the local map finishes fading in",
-                             lambda: ctx.player_command(game, {"cmd": "menu_flags", "name": "MapMenu"})["local_map_ready"] and
+                             lambda: ctx.map_status(game)["local_map_ready"] and
                              all(value(ctx, game, "MapMenu", "_root.WorldMap.LocalMapMenu" + path) == 100
                                  for path in ("._alpha", "._parent._alpha")), 5)
                 local = f"_root.WorldMap.LocalMapMenu.IconDisplay.MarkerContainer.SkyrimCoopPartyMarkers.Player{player['id']}"
@@ -90,6 +90,6 @@ def world_map(ctx):
             if "MapMenu" in ctx.menus(game):
                 ctx.tap_key(game, TAB_KEY)
                 ctx.wait_for("the map closes", lambda: "MapMenu" not in ctx.menus(game), 5)
-        ctx.both_go(HOME_CELL)
+        ctx.map_trip(HOME_CELL)
 
 

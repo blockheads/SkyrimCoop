@@ -5,10 +5,14 @@
 #include <Interface/GFxMovie.h>
 #include <Interface/IMenu.h>
 #include <Interface/MenuCursor.h>
+#include <Interface/Menus/MapMenu.h>
 #include <Interface/UI.h>
+#include <Play/Runtime.h>
+#include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
 #include <VersionDb.h>
 #include <adapters/Saves/Exit.h>
+#include <game/Game.h>
 #include <nlohmann/json.hpp>
 #include <unordered_map>
 
@@ -139,6 +143,33 @@ Json ReadValue(const std::string& aMenu, const std::string& aPath)
     return result;
 }
 
+// On demand only. Compare the movie against the installed characters and the actual native waypoint.
+Json MapStatus(uint32_t aReference)
+{
+    auto* ui = UI::Get();
+    const auto* map = ui && !ui->closingAllMenus && ui->GetMenuOpen("MapMenu")
+                          ? static_cast<MapMenu*>(ui->FindMenuByName("MapMenu"))
+                          : nullptr;
+    auto ports = Coop::Runtime::Ports();
+    Json result{{"ok", true}, {"map_ready", map && map->controlsReady}, {"local_map", map && map->localMapShown},
+                {"local_map_ready", map && map->localMapControlsReady}, {"players", Json::array()}};
+    if (const auto here = ports.movement->ReadPlayerPlace())
+        result["cell"] = static_cast<uint64_t>(here->cell);
+    if (!map && !Coop::Runtime::Ready())
+        return result;
+    if (const auto pin = ports.maps->Pin())
+        result["pin"] = {{"world", pin->world}, {"position", {pin->x, pin->y, pin->z}}};
+    if (aReference)
+        if (const auto place = ports.maps->ReadMarker(aReference))
+            result["place"] = {{"visible", place->visible}, {"fast_travel", place->fastTravel}};
+    if (const auto view = Coop::LocalPlay::ActorStatus())
+        for (const auto& [id, row] : view->actors)
+            if (row.record.player && row.record.owner != view->here && row.binding && row.binding->model)
+                result["players"].push_back({{"id", static_cast<uint32_t>(row.record.owner)},
+                                             {"name", row.record.actor.looks.name}});
+    return result;
+}
+
 Json Sent(bool aSent)
 {
     if (aSent)
@@ -181,6 +212,10 @@ std::optional<Json> MenuCommand(std::string_view aName, const Json& aRequest)
                 return Sent(false);
         return Sent(true);
     }
+    if (aName == "map_status")
+        return MapStatus(aRequest.value("reference", 0u));
+    if (aName == "clear_map_marker")
+        return Sent(Coop::Runtime::Ready() && Coop::Runtime::Ports().maps->SetPin({}));
     if (aName == "menu_var")
         return Json{{"ok", true}, {"value", ReadValue(aRequest.value("menu", ""), aRequest.value("path", ""))}};
     if (aName == "main_menu")
