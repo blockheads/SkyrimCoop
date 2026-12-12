@@ -58,5 +58,9 @@ struct ScriptGate
     virtual ~ScriptGate() = default;
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;
     std::atomic<std::shared_ptr<ScriptCallbacks>> scripts;
+    [[nodiscard]] std::shared_ptr<ScriptCallbacks> ActiveScripts() const
+    {
+        return CanAct() ? scripts.load() : nullptr;
+    }
 };
 } // namespace Coop

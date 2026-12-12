@@ -36,6 +36,7 @@ struct ScriptGames
         REQUIRE(host.Join(cy, {third, false}, {{goldStack, 5}}));
         homeActors.population = std::vector<NpcObservation>{{innkeeper, 22, Dressed({})}};
         awayActors.player = Dressed(second);
+        input.PublishLife(host);
         input.playing = true;
         Frames(14);
         REQUIRE(input.scripts.load() == vm);
@@ -87,8 +88,19 @@ struct ScriptGames
 };
 } // namespace
 
-TEST_CASE_METHOD(ScriptGames,
-                 "A guest lever pull survives a wait and a chained activation while a host event interleaves",
+TEST_CASE_METHOD(ScriptGames, "Travel blocks new script work and a replaced input never reopens",
+                 "[scripts][req:party/who-the-player-is:R2]")
+{
+    REQUIRE(input.ActiveScripts() == vm);
+    input.playing = false;
+    CHECK_FALSE(input.ActiveScripts());
+    input.playing = true;
+    CHECK(input.ActiveScripts() == vm);
+    input.replaced = true;
+    CHECK_FALSE(input.ActiveScripts());
+}
+
+TEST_CASE_METHOD(ScriptGames, "A guest lever pull survives a wait and a chained activation while a host event interleaves",
                  "[scripts][req:party/who-the-player-is:R1][req:party/who-the-player-is:R2]")
 {
     const auto copy = homeActors.actors.at(second.actor).key.form;

@@ -158,7 +158,7 @@ void Dispatch::Initialize()
 std::shared_ptr<ScriptCallbacks> Dispatch::Active() const
 {
     const auto input = m_input();
-    return input && input->CanAct() ? input->scripts.load() : nullptr;
+    return input ? input->ActiveScripts() : nullptr;
 }
 
 std::optional<ScriptCause> Dispatch::Parent(const ScriptCallbacks& aCalls) const
@@ -235,10 +235,10 @@ void Dispatch::Query(void* apQuery, const BSScript::Variable* apSelf, const BSSc
     if (!calls)
         return;
     std::array<uint32_t, kArguments> forms{};
-    if (apArgs && apArgs->pData)
-        for (uint32_t i = 0; i < std::min(apArgs->size, kArguments); ++i)
-            forms[i] = Form(&apArgs->pData[i]);
-    calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), forms);
+    const auto count = apArgs && apArgs->pData ? std::min(apArgs->size, kArguments) : 0U;
+    for (uint32_t i = 0; i < count; ++i)
+        forms[i] = Form(&apArgs->pData[i]);
+    calls->Query(Key(apQuery), Parent(*calls), HandleOf(apSelf), std::span(forms).first(count));
 }
 
 void Dispatch::Start(const void* apQuery, BSScript::Stack* apStack)
