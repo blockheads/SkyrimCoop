@@ -84,6 +84,25 @@ void HostObjects::Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Pick
     Capture(aPort, {grant.id.form, ObjectHarvest}, grant.action);
 }
 
+void HostObjects::Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere)
+{
+    if (m_here == aOrder.player)
+        return;
+    // A guest may still have a recorded edit whose flag the host cleared on returning to default.
+    const auto& use = aOrder.use;
+    const auto* old = Find(m_records, use.id.form);
+    const auto requested = use.verb == ObjectVerb::Refresh ? use.observed : 0u;
+    const auto fields = Applicable(aHere, aHere.recorded | requested | ObjectFlags | ObjectLocked | ObjectOpen |
+                                              ObjectHarvest | ObjectHealth) & ~ObjectGraph;
+    Record current = old ? *old : Record{};
+    ObjectReport observed{use.id, aHere.base, current.latest.used, fields, aHere.state};
+    MergeObject(current.latest, observed);
+    current.address = aHere.address;
+    if (aHere.recorded & ObjectGraph)
+        current.animated = true;
+    Snapshot(aPort, current, aOrder.player);
+}
+
 void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
 {
     const auto& use = aOrder.use;
@@ -106,23 +125,7 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
     {
     case UseStep::Reject:
     case UseStep::Refresh:
-        if (!local)
-        {
-            // A guest may still have a recorded edit whose flag the host cleared on returning to default.
-            const auto requested = use.verb == ObjectVerb::Refresh ? use.observed : 0u;
-            result.fields = Applicable(*here, here->recorded | requested | ObjectLocked | ObjectOpen | ObjectHarvest |
-                                                   ObjectHealth) & ~ObjectGraph;
-            Record current{result, here->address};
-            if (old)
-            {
-                current = *old;
-                MergeObject(current.latest, result);
-            }
-            if (here->recorded & ObjectGraph)
-                current.animated = true;
-            Snapshot(aPort, current, aOrder.player);
-        }
-        return;
+        return Refresh(aPort, aOrder, *here);
     case UseStep::OfferPlant:
     {
         const HarvestGrant grant{use.id, here->base, use.player, m_out.NewAction()};
@@ -135,8 +138,13 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
     {
         const auto pull = aPort.Activate(here->address, use.player, local);
         // A blocked activation can return false after delivering OnActivate.
-        const auto action = pull.activated || here->blocked || !pull.clip.empty() ? m_out.NewAction() : used;
-        Capture(aPort, {form, ObjectOpen | ObjectHarvest | ObjectLocked}, action);
+        if (!pull.activated && !here->blocked && pull.clip.empty())
+        {
+            if (const auto current = Read(aPort, use.id))
+                Refresh(aPort, aOrder, *current);
+            return;
+        }
+        Capture(aPort, {form, ObjectOpen | ObjectHarvest | ObjectLocked}, m_out.NewAction());
         if (SendClip(pull.clip))
             Clip(aPort, {use.id, pull.clip, aOrder.player});
         return;

@@ -38,6 +38,11 @@ void WorldInput::Lid(uint32_t aForm, bool aOpen, bool aPlayer)
     m_events.Post(ObjectUse{{}, {aForm}, ObjectVerb::Lid, {}, 0, aOpen});
 }
 
+void WorldInput::Closed(uint32_t aForm)
+{
+    m_lid.compare_exchange_strong(aForm, 0);
+}
+
 void WorldInput::Damage(uint32_t aForm, float aHealth)
 {
     if (!m_host)
@@ -48,6 +53,8 @@ void WorldInput::Changed(uint32_t aForm, uint32_t aFields)
 {
     if (m_host && aFields)
         m_events.Post(ObjectDirty{aForm, aFields});
+    else if (!m_host && (aFields & ObjectOpen) && aForm == m_lid.load())
+        m_events.Post(ObjectDirty{aForm, ObjectOpen});
 }
 
 void WorldInput::Created(ObjectAddress aObject)

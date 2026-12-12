@@ -82,8 +82,9 @@ void Open(TESObjectREFR* apRef, bool aOpen)
     const auto input = Input();
     if (!input || !WorldRefs::Physical(apRef))
         return;
-    input->Changed(apRef->formID, ObjectOpen);
-    if (!WorldRefs::applying && apRef->baseForm->formType == FormType::Container)
+    if (input->Hosting())
+        input->Changed(apRef->formID, ObjectOpen);
+    else if (!WorldRefs::applying && apRef->baseForm->formType == FormType::Container)
         input->Lid(apRef->formID, aOpen, s_playerUnlock);
 }
 
@@ -144,7 +145,7 @@ bool Contact(const TESTrapHitEvent* apEvent)
 bool Hit(Actor* apActor, const TrapData& aData)
 {
     const auto input = Input();
-    if (!input || WorldRefs::relaying || !apActor)
+    if (!input || (WorldRefs::relaying && !input->Hosting()) || !apActor)
         return false;
     const auto copy = s_copies->Key(apActor);
     const auto step = HitStep(input->Hosting(), !copy);
@@ -159,7 +160,7 @@ void Changed(const TESForm* apForm, uint32_t aFlags)
         return;
     const auto fields = RecordedFields(apForm->formType == FormType::Cell, aFlags);
     if (fields)
-        if (const auto input = Input())
+        if (const auto input = Input(); input && (input->Hosting() || !WorldRefs::applying))
             input->Changed(apForm->formID, fields);
 }
 
@@ -168,7 +169,7 @@ void Removed(uint32_t aForm, uint32_t aFlags)
     // The map can be locked here. Resolve the number only between frames.
     const auto fields = ChangedFields(aFlags) | RecordedFields(true, aFlags);
     if (fields)
-        if (const auto input = Input())
+        if (const auto input = Input(); input && (input->Hosting() || !WorldRefs::applying))
             input->Changed(aForm, fields);
 }
 

@@ -55,6 +55,7 @@ class WorldObjects
     std::set<uint32_t> m_madeHere;
     std::set<ObjectId> m_work;
     std::set<uint32_t> m_appeared;
+    std::set<uint32_t> m_lids;
     std::vector<HarvestGrant> m_grants;
     std::vector<TrapBlow> m_hits;
     bool m_initial{true};

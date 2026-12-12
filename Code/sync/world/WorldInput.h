@@ -19,6 +19,7 @@ class WorldInput
     [[nodiscard]] PressStep Press(const Activation& aPress);
     void Unlock(uint32_t aForm, uint8_t aLevel);
     void Lid(uint32_t aForm, bool aOpen, bool aPlayer = true);
+    void Closed(uint32_t aForm);
     void Damage(uint32_t aForm, float aHealth);
     void Changed(uint32_t aForm, uint32_t aFields);
     void Created(ObjectAddress aObject);

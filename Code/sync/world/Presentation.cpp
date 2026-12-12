@@ -49,6 +49,8 @@ void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
         aRecord.waiting |= aFields;
         return;
     }
+    if ((aFields & ObjectOpen) && !wanted.state.open)
+        m_input->Closed(here->address.form);
     const auto plan = PlanObject(*here, wanted, aFields, aSnap);
     if (plan.apply.fields)
         m_port->Apply(here->address, wanted, plan.apply);

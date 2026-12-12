@@ -58,6 +58,8 @@ void WorldObjects::Update(GameLoop aLoop, HostObjects* apHost, ActorLife aLocal)
         }
         else if (apHost)
             apHost->Observe(aLoop, std::move(event));
+        else if (const auto* lid = std::get_if<ObjectDirty>(&event))
+            m_lids.insert(lid->form);
         else if (const auto* pull = std::get_if<PredictedPull>(&event))
             m_predicted.insert(Shared(pull->form));
         else if (auto* touch = std::get_if<TrapTouch>(&event))
@@ -134,6 +136,11 @@ void WorldObjects::BetweenFrames(GameLoop, ActorLife aLocal, uint64_t aNow)
         for (const auto form : m_port->Attached())
             m_appeared.insert(form);
     }
+    // OpenOrClose can remove the open-state flag when the player's menu closes.
+    for (const auto form : m_lids)
+        if (const auto chest = Here(Shared(form)); chest && chest->kind == ObjectKind::Chest && !chest->state.open)
+            m_input->Lid(form, false, false);
+    m_lids.clear();
     for (const auto form : m_appeared)
         Wake(form, aLocal);
     m_appeared.clear();

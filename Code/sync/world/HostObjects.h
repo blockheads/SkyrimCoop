@@ -39,6 +39,7 @@ class HostObjects
         bool poseLid{};
     };
     void Use(WorldPort& aPort, const ObjectOrder& aOrder);
+    void Refresh(WorldPort& aPort, const ObjectOrder& aOrder, const ObjectFacts& aHere);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
     void Flush(WorldPort& aPort);
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});

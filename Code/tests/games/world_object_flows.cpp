@@ -142,6 +142,20 @@ TEST_CASE_METHOD(ObjectGames, "A predicted door opens once and a load door stays
     CHECK(late.activations.empty());
 }
 
+TEST_CASE_METHOD(ObjectGames, "An unchanged native refusal corrects a guest's predicted door",
+                 "[objects][world][req:general/own-game-first:R4]")
+{
+    REQUIRE(home.Press(host, door) == PressStep::Order);
+    Frame();
+    REQUIRE(away.At(door).state.open);
+    home.refuse = true;
+    REQUIRE(away.Press(guest, door) == PressStep::Predict);
+    REQUIRE_FALSE(away.At(door).state.open);
+    Frame();
+    CHECK(home.At(door).state.open);
+    CHECK(away.At(door).state.open);
+}
+
 TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other games see the lid",
                  "[objects][world][holders]")
 {
@@ -151,6 +165,13 @@ TEST_CASE_METHOD(ObjectGames, "A player opens its own chest while the other game
     Frame();
     CHECK(home.At(door).state.open);
     CHECK(home.activations.empty());
+    away.At(door).state.open = false;
+    guest.Objects().Inputs()->Changed(door, ObjectOpen);
+    Frame();
+    CHECK_FALSE(home.At(door).state.open);
+    guest.Objects().Inputs()->Lid(door, true);
+    Frame();
+    CHECK(home.At(door).state.open);
     home.At(door).model = false;
     home.At(door).state.flags.disabled = true;
     home.At(door).state.open = false;
