@@ -15,10 +15,6 @@
 // Disable with the environment variable SKYRIMCOOP_LOCKORDER=0.
 namespace LockOrder
 {
-// Names a lock for reports (for example "actor 14 reference lock"); false when unknown.
-using TDescribeLock = bool (*)(const void* apLock, char* apBuffer, size_t aSize);
-void SetLockDescriber(TDescribeLock apDescribe) noexcept;
-
 // A successful nonblocking write: track it for later waits and its normal unlock, without a waiting edge.
 void AcquiredWithoutWaiting(const void* apLock, const void* apCaller) noexcept;
 
@@ -37,9 +33,6 @@ struct FrameStretch
   private:
     ScopedSet<uint8_t> m_stretch; // put back after the destructor's body
 };
-
-// Every thread's held locks with the code that took each one (watchdog thread, read-only peeks).
-void LogHeldLocks() noexcept;
 
 struct Stats
 {

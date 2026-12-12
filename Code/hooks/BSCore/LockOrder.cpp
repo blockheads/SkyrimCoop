@@ -50,12 +50,11 @@ struct Held
 {
     const void* Lock;
     uint64_t Caller;
-    uint32_t SinceMs;
     uint8_t Mode;
     bool Acquired;
 };
 
-// One per thread that ever took a lock; written only by that thread, peeked by the watchdog.
+// Each thread writes its own entries. CountOverlap checks the other threads for a live reverse order.
 struct ThreadSlot
 {
     std::atomic<uint32_t> ThreadId;
@@ -195,8 +194,6 @@ std::pair<uintptr_t, uintptr_t> s_ignored[LockOrderAttribution::kMaxPassThrough]
 std::atomic<uint32_t> s_ignoredCount{0};
 // IgnoreFrames calls left unlisted: no unwind entry, or past the slots.
 std::atomic<uint32_t> s_unmeasured{0};
-
-std::atomic<LockOrder::TDescribeLock> s_describe{nullptr};
 
 std::mutex s_reportLock;
 std::vector<std::string> s_reports;
@@ -357,12 +354,8 @@ const char* LockType(uint64_t aCaller)
     return "BSReadWriteLock";
 }
 
-std::string DescribeLock(const void* apLock, uint64_t aCaller = 0)
+std::string DescribeLock(const void* apLock, uint64_t aCaller)
 {
-    char name[96];
-    if (auto* pDescribe = s_describe.load(std::memory_order_acquire);
-        pDescribe && pDescribe(apLock, name, sizeof(name)))
-        return std::format("{} ({} / {})", apLock, LockType(aCaller), name);
     return std::format("{} ({})", apLock, LockType(aCaller));
 }
 
@@ -486,8 +479,7 @@ void CountOverlap(uint64_t aPattern, const Held& acHeld, const void* apLock, uin
     }, &acReverse);
 }
 
-// Checks and records the acquisition before the engine starts waiting: a hang then shows who
-// waits for what. Returns the entry to mark acquired, or -1.
+// Check before a lock can block. Mark the entry acquired only once the engine returns.
 int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
 {
     const uint32_t cThreadId = GetCurrentThreadId();
@@ -571,7 +563,7 @@ int BeginAcquire(const void* apLock, uint8_t aMode, uint64_t aCaller)
         s_tooDeep.fetch_add(1, std::memory_order_relaxed);
         return -1;
     }
-    pSlot->Entries[cDepth] = {apLock, aCaller, GetTickCount(), aMode, false};
+    pSlot->Entries[cDepth] = {apLock, aCaller, aMode, false};
     return static_cast<int>(cDepth);
 }
 
@@ -725,42 +717,7 @@ void AcquiredWithoutWaiting(const void* apLock, const void* apCaller) noexcept
         s_tooDeep.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    pSlot->Entries[cDepth] = {apLock, reinterpret_cast<uint64_t>(apCaller), GetTickCount(), cWrite, true};
-}
-
-void SetLockDescriber(TDescribeLock apDescribe) noexcept
-{
-    s_describe.store(apDescribe, std::memory_order_release);
-}
-
-void LogHeldLocks() noexcept
-{
-    if (!s_enabled)
-        return;
-    const uint32_t cNow = GetTickCount();
-    const uint32_t cThreads = std::min<uint32_t>(s_threadCount.load(), static_cast<uint32_t>(std::size(s_threads)));
-    for (uint32_t t = 0; t < cThreads; ++t)
-    {
-        const ThreadSlot& cSlot = s_threads[t];
-        const uint32_t cDepth = cSlot.Depth.load(std::memory_order_acquire);
-        if (cDepth == 0)
-            continue;
-        spdlog::error("LockOrder: thread {} has {} lock(s):", cSlot.ThreadId.load(), cDepth);
-        const uint32_t cStored = std::min<uint32_t>(cDepth, static_cast<uint32_t>(std::size(cSlot.Entries)));
-        for (uint32_t i = 0; i < cStored; ++i)
-        {
-            const Held cHeld = cSlot.Entries[i];
-            const auto* pWords = static_cast<const volatile uint32_t*>(cHeld.Lock);
-            spdlog::error("  {} {} {} for {}ms, taken by {} (lock: writer thread {}, word {:#x})",
-                          cHeld.Acquired ? "holds" : "WAITS FOR", ModeName(cHeld.Mode), DescribeLock(cHeld.Lock),
-                          cNow - cHeld.SinceMs, FormatAddress(cHeld.Caller), uint32_t(pWords[0]), uint32_t(pWords[1]));
-            // A lock waited for in freed memory: who freed it.
-            if (!cHeld.Acquired)
-                if (const auto cExplain = HookDiagnostics::HeapOf().Explain)
-                    cExplain("waited lock", reinterpret_cast<uintptr_t>(cHeld.Lock));
-        }
-    }
-    spdlog::error("LockOrder: (end of held locks; {} edges, {} reports)", s_edgeCount.load(), s_reportCount.load());
+    pSlot->Entries[cDepth] = {apLock, reinterpret_cast<uint64_t>(apCaller), cWrite, true};
 }
 
 Stats GetStats() noexcept
