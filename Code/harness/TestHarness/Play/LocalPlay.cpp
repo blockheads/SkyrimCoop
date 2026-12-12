@@ -127,14 +127,14 @@ uint16_t Host()
     return port;
 }
 
-bool Connect(uint16_t aPort, bool aCreate)
+bool Connect(const TestHarness::SessionRequest& aRequest)
 {
-    auto session = Open(false, aCreate);
-    if (!session || !session->Connect(aPort))
+    auto session = Open(false, aRequest.Creating());
+    if (!session || !session->Connect(aRequest.port))
         return false;
     auto& play = s_play.emplace(*session);
     s_session = std::move(session);
-    s_picker = TestHarness::SessionPicker(aCreate);
+    s_picker = TestHarness::SessionPicker(aRequest);
     s_menu.emplace(*s_session, play, Runtime::Creator()).Start(kGuestAccount);
     play.Joining(kGuestAccount);
     return true;

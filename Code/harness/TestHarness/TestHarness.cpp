@@ -80,7 +80,7 @@ struct Session
     std::string state{"idle"};
     std::string error;
     uint16_t port{};
-    bool create{};
+    SessionRequest command;
     Clock::time_point deadline;
 
     void Poll(const std::filesystem::path& aDirectory, Clock::time_point aNow)
@@ -95,15 +95,15 @@ struct Session
                 request = line;
                 state = "waiting_for_world";
                 port = parsed->port;
-                create = parsed->create;
+                command = *parsed;
                 error.clear();
                 deadline = aNow + kTimeout;
             }
         }
-        if (state == "waiting_for_world" && Play::CanStart(create))
+        if (state == "waiting_for_world" && Play::CanStart(command.Creating()))
         {
             if (port)
-                state = Play::Connect(port, create) ? "joining" : "failed";
+                state = Play::Connect(command) ? "joining" : "failed";
             else
             {
                 port = Play::Host();

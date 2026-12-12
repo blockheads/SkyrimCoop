@@ -168,7 +168,14 @@ def solo_records(ctx, who):
         raise ctx.failure(f"[{who}] expected a fresh solo game without a party, got {records}")
 
 
-def visit(ctx, host, original, directory, *, level, host_menu):
+def selection(port, solo, returning):
+    if returning is None:
+        return f"join {port}", solo
+    identity, previous = returning
+    return f"join {port} pick host {identity}", previous
+
+
+def visit(ctx, host, original, directory, *, level, host_menu, returning=None):
     # Each visit starts with a different unsaved solo game. The earlier backup cannot satisfy the second return.
     before = ctx.player_command("guest", {"cmd": "character"})
     ctx.console_on("guest", f"player.setlevel {level}")
@@ -176,14 +183,16 @@ def visit(ctx, host, original, directory, *, level, host_menu):
     counts = dict(level=level, gold=before["gold"] + 37)
     solo = native_save.expect_counts(ctx, {"guest": counts})["guest"]
     existing = {p.name.casefold() for p in directory.glob("*")}
-    joined = ctx.start_session(f"join {host['port']}", _game=ctx.guest)
+    command, chosen = selection(host["port"], solo, returning)
+    counts = {key: chosen[key] for key in ("level", "gold")}
+    joined = ctx.start_session(command, _game=ctx.guest)
     if joined["world"] != host["world"] or joined["port"] != host["port"]:
         raise ctx.failure(f"Guest joined a different host or world {joined}, expected {host}")
 
     wait_status(ctx, "host", "hosting", lambda s: playing(s, host, guest=False))
     guest = wait_status(ctx, "guest", "visiting", lambda s: playing(s, joined, guest=True))
     seat = guest["player"]
-    same_character(ctx, "guest", solo, installed=True)
+    same_character(ctx, "guest", chosen, installed=True)
     same_character(ctx, "host", original, installed=False)
 
     def record():
@@ -192,11 +201,14 @@ def visit(ctx, host, original, directory, *, level, host_menu):
     identity = ctx.wait_for(f"the host records the guest with {counts}", record, 15)
     # LocalPlay binds account 707 to the joining ENet peer.
     path = directory / f"{707:016x}-{identity:016x}.rec"
-    if path.name in existing:
-        raise ctx.failure(f"Fresh solo import reused a guest file {path}")
+    if returning is None:
+        if path.name in existing:
+            raise ctx.failure(f"Fresh solo import reused a guest file {path}")
+    elif identity != returning[0] or path.name not in existing:
+        raise ctx.failure(f"Expected the existing host character {returning[0]}, got {identity} at {path}")
     ctx.console_on("guest", "player.additem f 23")
     counts["gold"] += 23
-    native_save.expect_counts(ctx, {"guest": counts})
+    after = native_save.expect_counts(ctx, {"guest": counts})["guest"]
     ctx.wait_for(f"host sees {counts} for the same guest {identity}", lambda: record() == identity, 15)
     stored(ctx, path, identity, seat, counts["gold"])
 
@@ -226,10 +238,11 @@ def visit(ctx, host, original, directory, *, level, host_menu):
     same_character(ctx, "guest", solo, installed=False)
     solo_records(ctx, "guest")
     stored(ctx, path, identity, seat, counts["gold"])
+    return identity, after
 
 
-def run(ctx):
-    """Visit twice from a fresh solo game. Check both private returns and both portable characters."""
+def run(ctx, *, returning=False):
+    """Visit twice. Restore a different solo game on each departure."""
     population.fresh(ctx, INN)
     if SKYRIM_VERSION != "1.7.104.0":
         raise ctx.failure("visit-exit requires Steam 1.7.104")
@@ -260,6 +273,13 @@ def run(ctx):
     bird = ctx.wait_for("the guest has a local chicken in the solo inn", local_bird, 15)
     original = ctx.player_command("host", {"cmd": "character"})
     host = ctx.start_session("", _game=ctx.host)
+    previous = None
     for level, host_menu in ((9, False), (12, True)):
-        visit(ctx, host, original, directory, level=level, host_menu=host_menu)
+        previous = visit(ctx, host, original, directory, level=level, host_menu=host_menu,
+                         returning=previous if returning else None)
         ctx.wait_for(f"the guest's own chicken {bird:08X} returns without any copies", lambda: local_bird() == bird, 15)
+
+
+def return_guest(ctx):
+    """Choose the previous visit's host row instead of importing the second solo character."""
+    run(ctx, returning=True)

@@ -74,6 +74,14 @@ class VisitExit(unittest.TestCase):
                        dict(line=dict(self.live["line"], received=0)), dict(line=dict(self.live["line"], online=False))):
             self.assertFalse(visit_exit.playing(self.live | change, self.ready, guest=True))
 
+    def test_return_requests_the_host_copy_by_full_id_and_checks_the_original_visit(self):
+        solo = dict(level=12, gold=74, name="Alex")
+        prior = dict(level=9, gold=60, name="Alex")
+        self.assertEqual(visit_exit.selection(2468, solo, None), ("join 2468", solo))
+        identity = (1 << 63) + 71
+        self.assertEqual(visit_exit.selection(2468, solo, (identity, prior)),
+                         (f"join 2468 pick host {identity}", prior))
+
     def test_disconnected_alone_cannot_prove_a_return_or_a_host_menu(self):
         self.assertTrue(visit_exit.departed(self.solo, self.ready, menu=False))
         self.assertFalse(visit_exit.departed(self.solo, self.ready, menu=True))

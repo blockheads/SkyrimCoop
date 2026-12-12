@@ -147,11 +147,17 @@ TEST_CASE("Local sessions distinguish hosting, importing and creating a characte
     using TestHarness::SessionRequest;
     const std::string id = "0123456789abcdef0123456789abcdef";
     CHECK(ParseSession(id) == SessionRequest{});
-    CHECK(ParseSession(id + " join 65535") == SessionRequest{65535, false});
-    CHECK(ParseSession(id + " create 1") == SessionRequest{1, true});
+    CHECK(ParseSession(id + " join 65535") == SessionRequest{65535});
+    CHECK(ParseSession(id + " create 1") == SessionRequest{1, std::nullopt});
     CHECK(ParseSession(id + " transfer") == SessionRequest{});
-    CHECK(ParseSession(id + " transfer join 42") == SessionRequest{42, false});
-    CHECK(ParseSession(id + " transfer create 42") == SessionRequest{42, true});
+    CHECK(ParseSession(id + " transfer join 42") == SessionRequest{42});
+    CHECK(ParseSession(id + " transfer create 42") == SessionRequest{42, std::nullopt});
+    CHECK(ParseSession(id + " join 42 pick host 7") == SessionRequest{42, CharacterSourceRow::Host, CharacterId{7}});
+    CHECK(ParseSession(id + " join 42 pick local 8") == SessionRequest{42, CharacterSourceRow::Local, CharacterId{8}});
+    for (const auto* bad : {"join 42 pick host", "join 42 pick host 0", "join 42 pick local  7",
+                            "join 42 pick local 7x", "join 42 pick local 18446744073709551616", "join 42 pick new 7",
+                            "create 42 pick local 7"})
+        CHECK_FALSE(ParseSession(id + " " + bad));
     CHECK_FALSE(ParseSession(id + " transferX"));
     CHECK_FALSE(ParseSession("garbage"));
     CHECK_FALSE(ParseSession(id + " host"));
@@ -178,7 +184,7 @@ TEST_CASE("The harness creates once and keeps the created row on a fresh offer",
     TestHarness::SessionPicker ordinary;
     CHECK(ordinary.Next(offer).character == rows.front());
 
-    TestHarness::SessionPicker create(true);
+    TestHarness::SessionPicker create({42, std::nullopt});
     CHECK(create.Next(DescribeJoin({.room = RoomState::Connected})).action == JoinAction::Ignore);
     const auto click = create.Next(offer);
     CHECK(click.action == JoinAction::Create);
@@ -191,6 +197,27 @@ TEST_CASE("The harness creates once and keeps the created row on a fresh offer",
     CHECK(pick.action == JoinAction::Choose);
     CHECK(pick.revision == fresh.revision);
     CHECK(pick.character == rows.back());
+}
+
+TEST_CASE("A returning player is picked by character and source even after a refreshed offer",
+          "[harness][transport][req:features/session:R2]")
+{
+    const CharacterId id{8};
+    const PickRow saved{{id, "Alex", 5}, CharacterSourceRow::Host};
+    const PickRow local{{id, "Alex", 16}, CharacterSourceRow::Local};
+    std::vector<PickRow> rows{{{CharacterId{4}, "Alex", 5}, CharacterSourceRow::Host}, local, saved};
+    const auto offer = [&] {
+        return DescribeJoin({.room = RoomState::Connected, .hasOffer = true, .rows = rows, .revision = 6});
+    };
+    TestHarness::SessionPicker returning({42, CharacterSourceRow::Host, id});
+    TestHarness::SessionPicker portable({42, CharacterSourceRow::Local, id});
+    CHECK(returning.Next(offer()).character == saved);
+    CHECK(portable.Next(offer()).character == local);
+    std::ranges::reverse(rows);
+    CHECK(returning.Next(offer()).character == saved);
+    rows.erase(rows.begin());
+    CHECK(returning.Next(offer()).action == JoinAction::Ignore);
+    CHECK(portable.Next(offer()).character == local);
 }
 
 TEST_CASE_METHOD(TransportGames, "A reference load wakes the winner after an ENet grant without a second pickup",

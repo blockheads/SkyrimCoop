@@ -11,6 +11,10 @@
 #include <vector>
 #include <world/ObjectTypes.h>
 
+namespace TestHarness
+{
+struct SessionRequest;
+}
 namespace Coop
 {
 struct Conversation;
@@ -26,7 +30,7 @@ void BetweenFrames();
 // Only creation can start from the main menu. Ordinary joins import the current character.
 [[nodiscard]] bool CanStart(bool aCreate);
 [[nodiscard]] uint16_t Host();
-[[nodiscard]] bool Connect(uint16_t aPort, bool aCreate = false);
+[[nodiscard]] bool Connect(const TestHarness::SessionRequest& aRequest);
 [[nodiscard]] bool Creating();
 [[nodiscard]] std::string Problem();
 [[nodiscard]] bool Installed();
