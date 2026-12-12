@@ -193,7 +193,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     DeferredRelease<Spawn> m_pending;
     // Only the frame thread resolves weak handles. Save callbacks can read the flag on any thread.
     std::vector<Spawn> m_deletions;
-    std::atomic_bool m_deleting{};
+    std::atomic_bool m_deleting;
     uint64_t m_generation{};
 };
 void Upkeep(Actor& aActor, bool aClipDeath);

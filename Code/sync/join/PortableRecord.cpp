@@ -58,7 +58,7 @@ std::optional<std::string> EncodePortable(const Character& aCharacter)
     if (!aCharacter.account || !aCharacter.sheet || !ValidCharacter(aCharacter))
         return {};
     // Allow room for ordinary fields alongside the native blobs. Retry larger inventories at the hard limit.
-    size_t estimate = 64 * 1024 + aCharacter.sheet->base.size();
+    size_t estimate = size_t{64} * 1024 + aCharacter.sheet->base.size();
     for (const auto& [type, bytes] : aCharacter.sheet->personal.globals)
         estimate += bytes.size();
     if (estimate < kMaxPayload)

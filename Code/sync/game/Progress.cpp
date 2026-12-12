@@ -42,7 +42,8 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     const auto& reported = m_reported ? *m_reported : *m_last->sheet;
     const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary) : std::nullopt;
     // A concurrent event needs another read. A voluntary exit cannot rely on another frame.
-    if (!plan || (!aHosting && aBoundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
+    if (!plan || !seen || !seen->sheet ||
+        (!aHosting && aBoundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
     {
         m_unavailable = aNow;
         return Unavailable;

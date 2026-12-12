@@ -7,7 +7,7 @@ namespace Coop
 {
 struct MovementPort : PlacementPort
 {
-    virtual ~MovementPort() = default;
+    ~MovementPort() override = default;
     [[nodiscard]] virtual std::optional<Location> ReadLocation(const ActorSource& aSource) const = 0;
     [[nodiscard]] virtual std::optional<Controller> ObserveController(WorldId aWorld, ActorLife aBody) const = 0;
     virtual void Place(const ActorKey& aKey, const Location& aPlace) = 0;

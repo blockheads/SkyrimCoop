@@ -38,7 +38,7 @@ bool PersonalSetting(const Setting& aSetting, Setting& aCopy) noexcept
 }
 
 constexpr Hooks::DifficultyCallbacks kGuest{.before = GuestChoice, .forWrite = PersonalSetting};
-constexpr Hooks::DifficultyCallbacks kHost{.after = []() noexcept { s_changed = true; }};
+constexpr Hooks::DifficultyCallbacks kHost{.after = [] noexcept { s_changed = true; }};
 } // namespace
 
 void Difficulty::Begin() noexcept

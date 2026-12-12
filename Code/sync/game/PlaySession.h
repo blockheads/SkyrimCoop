@@ -60,7 +60,7 @@ class PlaySession final
         Host,
         Guest
     };
-    void TrackHost(HostPlayer aHost);
+    void TrackHost(WorldId aWorld, Character aPlayer);
     [[nodiscard]] bool HostFrame(const PlayFrame& aFrame);
     void Hold();
     void Resume();

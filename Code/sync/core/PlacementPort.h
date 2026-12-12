@@ -7,7 +7,7 @@ namespace Coop
 // On the frame thread only. The player's MoveTo is queued, unlike a copy's.
 struct PlacementPort
 {
-    enum class Result
+    enum class Result : uint8_t
     {
         Busy,
         Unavailable,

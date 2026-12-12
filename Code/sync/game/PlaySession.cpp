@@ -28,15 +28,15 @@ uint16_t PlaySession::Host(uint64_t aAccount)
         return 0;
     m_account = aAccount;
     m_stage = Stage::Host;
-    TrackHost(std::move(host));
+    TrackHost(host.world, std::move(*host.player));
     Publish();
     return port;
 }
 
-void PlaySession::TrackHost(HostPlayer aHost)
+void PlaySession::TrackHost(WorldId aWorld, Character aPlayer)
 {
-    m_port.BeginSaves(SaveMode::Host, aHost.world);
-    m_progress.Start(aHost.world, std::move(*aHost.player), m_port.ProgressSource().ProgressRevision());
+    m_port.BeginSaves(SaveMode::Host, aWorld);
+    m_progress.Start(aWorld, std::move(aPlayer), m_port.ProgressSource().ProgressRevision());
     auto input = m_network.Callbacks();
     input->playing = true;
     m_port.BindInput(std::move(input));
@@ -77,7 +77,7 @@ void PlaySession::Resume()
     if (!host.player || host.world == WorldId{})
         return m_network.Close(DescribeFailure(JoinReason::HostResumeFailed));
     if (m_network.ResumeHost(host.world, *host.player, records))
-        TrackHost(std::move(host));
+        TrackHost(host.world, std::move(*host.player));
 }
 
 bool PlaySession::HostFrame(const PlayFrame& aFrame)

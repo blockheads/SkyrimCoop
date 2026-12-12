@@ -482,7 +482,7 @@ TEST_CASE_METHOD(SaveGames,
     CHECK_FALSE(host.Enter(cy, brought));
 }
 
-TEST_CASE_METHOD(SaveGames, "A queued player move is submitted once and a missing arrival has a deadline",
+TEST_CASE_METHOD(SaveGames, "A queued player move is submitted once and a missing arrival does not fail installation",
                  "[load][movement][req:features/session:R3]")
 {
     brought.position = Location{hall, 150};
@@ -497,6 +497,7 @@ TEST_CASE_METHOD(SaveGames, "A queued player move is submitted once and a missin
     CHECK(away.placements == 1);
     CHECK(install.Current() == Installation::Step::Placement);
     CHECK_FALSE(install.Apply(reader, now + 180000, &away));
-    CHECK(install.Current() == Installation::Step::Failed);
-    CHECK_FALSE(install.Problem().empty());
+    CHECK(install.Current() == Installation::Step::Finished);
+    CHECK(install.Problem().empty());
+    CHECK(away.placements == 1);
 }

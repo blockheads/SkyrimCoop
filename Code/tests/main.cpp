@@ -22,7 +22,7 @@ struct GateReporter final : Catch::ConsoleReporter
         ConsoleReporter::testRunEnded(aRun);
         const auto& totals = aRun.totals;
         stream << "Gate " << aRun.runInfo.name << " cases=" << totals.testCases.total()
-               << " assertions=" << totals.assertions.total() << " failed=" << totals.testCases.failed << std::endl;
+               << " assertions=" << totals.assertions.total() << " failed=" << totals.testCases.failed << '\n';
     }
 };
 CATCH_REGISTER_REPORTER("coop", GateReporter)

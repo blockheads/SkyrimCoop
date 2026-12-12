@@ -211,7 +211,7 @@ TEST_CASE("A visiting player keeps the original choice through arrival and host 
     CHECK(step.apply == 4);
     CHECK_FALSE(step.publish);
 
-    auto edit = FollowDifficulty(1, step.value, personal);
+    const auto edit = FollowDifficulty(1, step.value, personal);
     CHECK(edit.apply == 4);
     CHECK(edit.previous == personal);
     CHECK_FALSE(FollowDifficulty(4, step.value, personal).apply);
