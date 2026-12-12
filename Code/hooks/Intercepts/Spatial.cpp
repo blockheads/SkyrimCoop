@@ -10,6 +10,17 @@ namespace
 {
 std::atomic<const SpatialCalls*> s_calls;
 
+struct Phase : Detour<24304>
+{
+    static constexpr bool kRecorded = false;
+    static bool Hook(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex)
+    {
+        if (const auto* calls = s_calls.load())
+            return calls->phase(apPhase, apScene, aIndex, &Real);
+        return Real(apPhase, apScene, aIndex);
+    }
+};
+
 struct List : Detour<29895>
 {
     static constexpr bool kRecorded = false;
@@ -77,6 +88,7 @@ struct RegisterSight : Detour<53830>
 };
 
 Initializer s_install([] {
+    Install<Phase>();
     Install<List>();
     Install<Command<21402>>();
     Install<Command<21405>>();

@@ -88,3 +88,13 @@ struct TESCondition
 
     TESConditionItem* pHead{};
 };
+
+// 24304 checks start and 24305 checks end, each through 29889.
+struct BGSScenePhase
+{
+    TESCondition start;
+    TESCondition end;
+    uint8_t state[8]{};
+};
+static_assert(offsetof(BGSScenePhase, start) == 0 && offsetof(BGSScenePhase, end) == 8);
+static_assert(sizeof(BGSScenePhase) == 0x18);

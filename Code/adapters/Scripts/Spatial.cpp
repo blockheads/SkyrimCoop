@@ -11,6 +11,13 @@ namespace Coop::Native
 {
 namespace
 {
+struct Start
+{
+    const TESCondition* list{};
+    bool waiting{};
+};
+thread_local Start* s_start;
+
 struct Walk
 {
     const ConditionCheckParams* params{};
@@ -52,6 +59,14 @@ bool AsksSight(const TESCondition& aList)
 }
 } // namespace
 
+bool Dispatch::Phase(BGSScenePhase* apPhase, BGSScene* apScene, uint32_t aIndex, Engine::SignatureOf<24304>* apReal)
+{
+    Start start{&apPhase->start};
+    const ScopedSet scope(s_start, &start);
+    // 24126 advances past an unstarted phase on false. True keeps it selected for the next update.
+    return apReal(apPhase, apScene, aIndex) || start.waiting;
+}
+
 bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, Engine::SignatureOf<29895>* apReal)
 {
     if (!apList || !AsksSight(*apList))
@@ -60,7 +75,7 @@ bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, E
     if (!calls)
         return apReal(apList, aParams);
     const auto view = calls->View();
-    if (view->local != view->host || view->party.size() < 2)
+    if (view->local != view->host)
         return apReal(apList, aParams);
 
     const auto key = Identity(*apList, aParams);
@@ -69,6 +84,8 @@ bool Dispatch::List(const TESCondition* apList, ConditionCheckParams& aParams, E
     const bool passed = apReal(apList, aParams);
     if (!walk.pass.waiting)
         return passed;
+    if (s_start && s_start->list == apList)
+        s_start->waiting = true;
     calls->sight.Defer(key, std::move(walk.pass));
     return false;
 }
