@@ -8,6 +8,7 @@ uint16_t NetworkGame::OpenGuest()
 {
     if (!Closed())
         return 0;
+    m_refusal = {};
     auto link = Net::MakeLink();
     const auto port = link->ListenLocal(1);
     if (!port)
@@ -77,6 +78,7 @@ bool NetworkGame::GuestConnection::Receive(Peer aPeer, std::span<const uint8_t> 
         return false;
     if (answer.reason != Payloads::Refusal::None)
     {
+        net.m_refusal = answer.reason;
         net.m_problem = Admission::DescribeRefusal(answer);
         return false;
     }
@@ -135,7 +137,10 @@ void NetworkGame::GuestConnection::Advance(uint64_t aNow)
     const bool expired =
         selected == WorldId{} ? aNow >= *since && aNow - *since >= Admission::kHandshakeMs : Expired(*since, aNow);
     if (expired)
+    {
+        net.m_refusal = Payloads::Refusal::TimedOut;
         net.m_problem = Admission::DescribeRefusal({.reason = Payloads::Refusal::TimedOut});
+    }
 }
 
 NetworkGame::Peer NetworkGame::GuestConnection::Destination(PlayerId aPlayer) const

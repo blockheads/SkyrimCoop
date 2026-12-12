@@ -1,4 +1,5 @@
 #pragma once
+#include <Messages/AdmissionMessages.h>
 #include <functional>
 #include <game/Game.h>
 #include <game/GameInput.h>
@@ -27,6 +28,9 @@ class NetworkGame final
     [[nodiscard]] uint16_t Host(WorldId aWorld, Character aLocal, const WorldSave* apSaved = nullptr);
     [[nodiscard]] bool Hosting() const;
     [[nodiscard]] bool HasGuests() const;
+    // Call only once Skyrim has begun reverting the world. A refused load needs neither call.
+    [[nodiscard]] bool HoldHost();
+    [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
     [[nodiscard]] uint16_t OpenGuest();
     [[nodiscard]] bool Connect(uint16_t aPort);
     [[nodiscard]] const std::optional<Catalogue>& Offer() const;
@@ -47,6 +51,10 @@ class NetworkGame final
     [[nodiscard]] std::string_view Notification() const
     {
         return m_notification;
+    }
+    [[nodiscard]] Payloads::Refusal RefusalCode() const
+    {
+        return m_refusal;
     }
     [[nodiscard]] bool Closed() const
     {
@@ -76,6 +84,7 @@ class NetworkGame final
     struct Line;
     [[nodiscard]] bool Send(Peer aPeer, const std::string& aBytes, bool aReliable);
     void Pump(auto& aSide, uint64_t aNow, bool aReplacing);
+    [[nodiscard]] bool Held() const;
     bool Replacing();
     void RenewInput();
 
@@ -85,6 +94,7 @@ class NetworkGame final
     PacketObserver m_observer;
     std::string m_problem;
     std::string m_notification;
+    Payloads::Refusal m_refusal{};
     std::optional<Bag> m_resumeBag;
     bool m_worldReplaced{};
     std::unique_ptr<Line> m_line;

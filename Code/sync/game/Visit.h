@@ -43,6 +43,10 @@ class Visit
     {
         return m_network.Notification();
     }
+    [[nodiscard]] Payloads::Refusal RefusalCode() const
+    {
+        return m_network.RefusalCode();
+    }
 
   private:
     [[nodiscard]] bool Linked() const;

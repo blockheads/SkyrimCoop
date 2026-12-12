@@ -105,6 +105,8 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
     }
     if (!m_problem.empty())
         return;
+    if (Held())
+        return link.Flush();
     if (m_game)
     {
         const auto world = m_game->World();
@@ -139,7 +141,7 @@ void NetworkGame::Pump(auto& aSide, uint64_t aNow, bool aReplacing)
 
 void NetworkGame::Update(uint64_t aNow)
 {
-    const bool replacing = Replacing();
+    const bool replacing = !Held() && Replacing();
     if (!m_line)
         return;
     std::visit([&](auto& aSide) { Pump(aSide, aNow, replacing); }, m_line->side);
@@ -149,6 +151,8 @@ void NetworkGame::Update(uint64_t aNow)
 
 void NetworkGame::BetweenFrames()
 {
+    if (Held())
+        return;
     static_cast<void>(Replacing());
     if (!m_game)
         return;

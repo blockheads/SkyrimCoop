@@ -14,6 +14,7 @@ uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* ap
 {
     if (!Closed())
         return 0;
+    m_refusal = {};
     m_problem = "Could not host this game. Load a character and try again.";
     if (aWorld == WorldId{})
         return 0;
@@ -36,6 +37,36 @@ uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* ap
 bool NetworkGame::Hosting() const
 {
     return m_line && std::holds_alternative<HostConnections>(m_line->side);
+}
+
+bool NetworkGame::Held() const
+{
+    return Hosting() && std::get<HostConnections>(m_line->side).held;
+}
+
+bool NetworkGame::HoldHost()
+{
+    if (!Hosting())
+        return false;
+    std::get<HostConnections>(m_line->side).held = true;
+    m_input->replaced = true;
+    return true;
+}
+
+bool NetworkGame::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded)
+{
+    if (!HoldHost())
+        return false;
+    if (!m_game->ResumeHost(aNext, aLocal, apLoaded))
+    {
+        Close("Skyrim loaded the save, but SkyrimCoop could not prepare it for the party. "
+              "The session ended. Host again to invite your friends.");
+        return false;
+    }
+    m_resumeBag = aLocal.bag;
+    RenewInput();
+    std::get<HostConnections>(m_line->side).held = false;
+    return true;
 }
 
 bool NetworkGame::HasGuests() const
@@ -65,7 +96,8 @@ bool NetworkGame::HostConnections::Receive(Peer aPeer, std::span<const uint8_t> 
         return false;
     if (const auto* route = std::get_if<Admitted>(&it->second))
     {
-        route->incoming.Receive({aData.begin(), aData.end()});
+        if (!held)
+            route->incoming.Receive({aData.begin(), aData.end()});
         return true;
     }
     auto& join = std::get<Pending>(it->second);

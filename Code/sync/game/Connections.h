@@ -41,6 +41,7 @@ struct NetworkGame::HostConnections
     NetworkGame& net;
     std::map<Peer, std::variant<Pending, Admitted>> connections;
     uint32_t nextPlayer{2};
+    bool held{};
 
     bool Start(Peer aPeer, uint64_t aNow);
     bool Receive(Peer aPeer, std::span<const uint8_t> aData, uint64_t aNow);

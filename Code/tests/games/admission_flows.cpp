@@ -164,6 +164,8 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
     CHECK(other.Problem().starts_with("Match the host's plugins and load order (160 differences)."));
     CHECK(other.Problem().ends_with("Only the guest loads Extra160.esp."));
     CHECK(other.Problem().size() > 4096);
+    CHECK(other.RefusalCode() == Payloads::Refusal::Incompatible);
+    CHECK(host.RefusalCode() == Payloads::Refusal::None);
     CHECK(host.Problem().empty());
     CHECK(host.Notification() == other.Problem());
     CHECK(writer.saves == 0);
@@ -187,6 +189,7 @@ TEST_CASE_METHOD(AdmissionGames, "Time spent choosing never consumes the install
     guest.Update(now + 180001);
     CHECK_FALSE(guest.Playing());
     CHECK(guest.Problem().contains("in time"));
+    CHECK(guest.RefusalCode() == Payloads::Refusal::TimedOut);
     guest.BetweenFrames();
     CHECK(guest.Closed());
     CHECK_FALSE(reader.sheet);
@@ -268,7 +271,28 @@ TEST_CASE_METHOD(AdmissionGames, "An ordinary host load takes one new snapshot a
     const int saves = writer.saves;
     const int loads = reader.loads;
     const auto newWorld = WorldId{9774};
-    REQUIRE(game.ResumeHost(newWorld, *hostPlayer, existing ? &*saved : nullptr));
+    REQUIRE(host.Hosting());
+    CHECK_FALSE(guest.Hosting());
+    CHECK_FALSE(guest.HoldHost());
+    const auto previous = host.Callbacks();
+    REQUIRE(host.HoldHost());
+    previous->replaced = true;
+    previous->pickups.Post(cup);
+    auto late = changed;
+    ++late.level;
+    guest.Playing()->ReportCharacter(guestId, current->body, late);
+    for (int frame = 0; frame < 10; ++frame)
+        Step();
+    REQUIRE(host.Hosting());
+    REQUIRE(host.HasGuests());
+    REQUIRE(host.Playing() == &game);
+    CHECK(game.PlayingCharacter(friendId)->sheet == changed);
+    CHECK(writer.saves == saves);
+    REQUIRE(host.ResumeHost(newWorld, *hostPlayer, existing ? &*saved : nullptr));
+    REQUIRE(host.Callbacks());
+    CHECK(host.Callbacks() != previous);
+    CHECK_FALSE(host.Callbacks()->replaced.load());
+    CHECK(previous->pickups.Drain() == std::vector{cup});
     for (int frame = 0; frame < 1000 && (reader.loads == loads || !guest.InParty()); ++frame)
         Step();
     INFO(guest.Problem());
@@ -289,4 +313,75 @@ TEST_CASE_METHOD(AdmissionGames, "An ordinary host load takes one new snapshot a
     REQUIRE(image->characters.size() == 1);
     CHECK(image->characters.front().id == guestId);
     CHECK(host.HasGuests());
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A host load holds new admissions and refreshes the open picker for the new save",
+                 "[transport][join][load][pick][req:features/session:R3]")
+{
+    Open();
+    const auto original = *guest.Offer();
+    const auto owner = host.Playing()->PlayingCharacter(PlayerId{1});
+    REQUIRE(owner);
+    REQUIRE(host.Playing()->Save());
+    REQUIRE(host.HoldHost());
+    const auto clicked = GENERATE(true, false);
+    if (clicked)
+        Select();
+    for (int frame = 0; frame < 10; ++frame)
+        Step();
+    CHECK(writer.saves == 0);
+    CHECK_FALSE(host.HasGuests());
+    CHECK_FALSE(guest.Playing());
+
+    WorldSave records;
+    records.key = {rewindWorld, ActionId{2}};
+    records.story = carried.lastWorld;
+    records.characters = {*owner, carried};
+    REQUIRE(host.ResumeHost(nextWorld, *owner, &records));
+    Until([&] { return guest.Offer() && guest.Offer()->world == nextWorld; });
+    CHECK_FALSE(guest.Choose({original.world, *DescribeCharacter(carried)}));
+    REQUIRE(guest.Offer()->records.size() == 1);
+    REQUIRE(guest.Choose({nextWorld, guest.Offer()->records.front()}));
+    Until([&] { return guest.InParty(); });
+    CHECK(guest.Playing()->World() == nextWorld);
+    CHECK(reader.sheet == carried.sheet);
+    CHECK(writer.saves == 1);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "The host still hears a disconnect while Skyrim replaces the world",
+                 "[transport][join][load][req:features/session:R4]")
+{
+    Connect();
+    Until([&] { return guest.InParty(); });
+    const auto owner = host.Playing()->PlayingCharacter(PlayerId{1});
+    REQUIRE(owner);
+    REQUIRE(host.HoldHost());
+    guest.Close();
+    Until([&] { return !host.HasGuests(); });
+    REQUIRE(host.Hosting());
+    REQUIRE(host.ResumeHost(nextWorld, *owner, nullptr));
+    Step();
+    CHECK(host.Playing()->World() == nextWorld);
+    CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
+    CHECK(writer.saves == 1);
+}
+
+TEST_CASE_METHOD(AdmissionGames, "A failed resume closes the listener without cleaning up old handles in the new world",
+                 "[transport][join][load][req:features/session:R3]")
+{
+    CHECK_FALSE(host.HoldHost());
+    Open();
+    REQUIRE(host.HoldHost());
+    const auto previous = host.Callbacks();
+    auto invalid = local;
+    invalid.sheet.reset();
+    CHECK_FALSE(host.ResumeHost(nextWorld, invalid, nullptr));
+    CHECK(previous->replaced.load());
+    CHECK_FALSE(host.Callbacks());
+    CHECK_FALSE(host.Hosting());
+    CHECK_FALSE(host.Playing());
+    CHECK_FALSE(host.Problem().empty());
+    here.busy = true;
+    Until([&] { return host.Closed() && guest.Closed(); });
+    CHECK(here.freeAttempts == 0);
 }
