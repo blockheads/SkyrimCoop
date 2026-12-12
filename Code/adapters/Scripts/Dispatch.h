@@ -6,6 +6,7 @@
 #include <Functions/Misc.h>
 #include <Functions/Papyrus.h>
 #include <party/RewardPort.h>
+#include <Functions/Screen.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/ScriptPort.h>
 #if COOP_TEST_HARNESS
@@ -49,6 +50,8 @@ class Dispatch final : public ScriptPort, public RewardPort
     [[nodiscard]] std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>& aCopy) override;
     void Resume(uint32_t aStack, bool aSees) override;
 
+    static bool Box(const MessageText* apText, IMessageBoxCallback* apCallback, const MessageButtons* apButtons);
+    static bool Notice(const char* apText);
     void Event(void* apVm, uint64_t aHandle, const BSFixedString& aEvent, void* apArgs, const void* apSender,
                Engine::SignatureOf<104800>* apReal);
     void Query(void* apQuery, const BSScript::Variable* apSelf, const BSScript::Arguments* apArgs);

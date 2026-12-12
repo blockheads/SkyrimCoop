@@ -12,6 +12,8 @@
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Quests/Story.h>
+#include <adapters/Scenes/Capture.h>
+#include <adapters/Scripts/Arguments.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
 #include <adapters/Scripts/Rewards.h>
@@ -37,6 +39,7 @@ struct Invocation
     uint32_t stack{};
     const NativePlan* plan{}; // Borrowed only while the native is constructing its job.
     WatchedItem watch;
+    ScreenCapture* message{};
 };
 thread_local const Invocation* s_active;
 
@@ -91,7 +94,14 @@ void RecordCall(BSScript::IFunction& aFunction)
 }
 #endif
 
-NativeKind Classify(BSScript::IFunction& aFunction)
+
+struct Classification
+{
+    NativeKind kind;
+    uint32_t callback{};
+};
+
+Classification Classify(BSScript::IFunction& aFunction, uintptr_t aImage, uintptr_t aEnd)
 {
     // Bounded per-thread cache. Verify pooled names too in case the VM reuses an address after a load.
     struct Entry
@@ -99,27 +109,37 @@ NativeKind Classify(BSScript::IFunction& aFunction)
         const BSScript::IFunction* function{};
         const char* type{};
         const char* name{};
-        NativeKind kind;
+        const void* callback{};
+        Classification result;
     };
     static thread_local std::array<Entry, 256> entries{};
     auto& entry = entries[(Key(&aFunction) >> 4) % entries.size()];
     const auto* type = aFunction.GetObjectTypeName().AsAscii();
     const auto* name = aFunction.GetName().AsAscii();
-    if (entry.function != &aFunction || entry.type != type || entry.name != name)
-        entry = {&aFunction, type, name, NativeKind{type ? type : "", name ? name : ""}};
-    return entry.kind;
+    // Only Skyrim's own native layout and exact callback can select a screen operation.
+    const auto table = *reinterpret_cast<const uintptr_t*>(&aFunction);
+    const void* callback = table >= aImage && table < aEnd && aFunction.GetIsNative()
+                               ? static_cast<const BSScript::NativeFunction&>(aFunction).pFunction
+                               : nullptr;
+    if (entry.function != &aFunction || entry.type != type || entry.name != name || entry.callback != callback)
+    {
+        unsigned long long id{};
+        if (callback && Key(callback) >= aImage && Key(callback) < aEnd)
+            VersionDb::Get().FindIdByOffset(Key(callback) - aImage, id);
+        entry = {&aFunction, type, name, callback,
+                 {NativeKind{type ? type : "", name ? name : ""}, static_cast<uint32_t>(id)}};
+    }
+    return entry.result;
 }
 
 constexpr uint32_t kArguments = 16;
 constexpr uint32_t kPlayer = 0x14;
 
 // Own the displaced script values until the native has copied them. No process-wide player switch.
-class Frame
+class Frame : public ScriptArguments
 {
   public:
-    Frame(BSScript::StackFrame& aFrame, uint32_t aCount) : m_frame(aFrame), m_count(aCount)
-    {
-    }
+    using ScriptArguments::ScriptArguments;
     NO_COPY_MOVE(Frame);
     ~Frame()
     {
@@ -131,15 +151,6 @@ class Frame
             saved.slot->type = saved.type;
             saved.slot->data = saved.data;
         }
-    }
-
-    [[nodiscard]] BSScript::Variable* Argument(uint32_t aIndex)
-    {
-        if (aIndex >= m_count)
-            return nullptr;
-        if (!m_page)
-            m_page = m_frame.GetPageForFrame();
-        return m_frame.GetStackFrameVariable(aIndex, *m_page);
     }
 
     // A missing copy aborts an operation addressing the player. A world-only operation can still run.
@@ -171,9 +182,6 @@ class Frame
         BSScript::Variable::Type type{};
         BSScript::Variable::Data data{};
     };
-    BSScript::StackFrame& m_frame;
-    uint32_t m_count;
-    std::optional<uint32_t> m_page;
     std::vector<Saved> m_saved;
 };
 
@@ -248,6 +256,16 @@ std::vector<std::string> UnclassifiedPlayerCalls()
 const ScriptCause* ActiveScript() noexcept
 {
     return s_active ? &s_active->cause : ActiveStory();
+}
+
+bool Dispatch::Box(const MessageText* apText, IMessageBoxCallback* apCallback, const MessageButtons* apButtons)
+{
+    return s_active && s_active->message && s_active->message->Box(apText, apCallback, apButtons);
+}
+
+bool Dispatch::Notice(const char* apText)
+{
+    return s_active && s_active->message && s_active->message->Notice(apText);
 }
 
 void Dispatch::Initialize()
@@ -422,7 +440,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     auto& top = *stack->pTop;
     Frame frame(top, apFunction->GetParamCount());
     const auto handle = HandleOf(&top.self);
-    const auto kind = Classify(*apFunction);
+    const auto [kind, callback] = Classify(*apFunction, m_image, m_imageEnd);
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
     const auto caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
     const auto invocation = calls->Native(Key(stack), caller);
@@ -430,19 +448,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     NativeCall call{kind, self};
     if (kind.weather && *kind.weather != WeatherAction::Release)
     {
-        const auto flag = [&](uint32_t aIndex) {
-            const auto* value = frame.Argument(aIndex);
-            return value && value->type == BSScript::Variable::kBoolean && value->data.b;
-        };
-        call.overrideWeather = flag(0);
-        call.accelerate = *kind.weather == WeatherAction::Set && flag(1);
+        call.overrideWeather = frame.Flag(0);
+        call.accelerate = *kind.weather == WeatherAction::Set && frame.Flag(1);
     }
     if (kind.target)
         call.target = Form(frame.Argument(kind.target));
     const bool items = kind.task == NativeTask::Remove || kind.task == NativeTask::Add ||
                        (kind.task == NativeTask::Count && !kind.gold);
     if (items || kind.task == NativeTask::Training || kind.relationship)
-        call.form = Form(frame.Argument(0));
+        call.form = frame.FirstForm();
     if (items && call.form)
     {
         if (kind.task == NativeTask::Remove)
@@ -478,6 +492,33 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         const auto answer = Question(*calls, *view, plan, self, Form(frame.Argument(0)), *stack, apVm);
         if (answer)
             return *answer;
+    if (callback >= 55255 && callback <= 55949)
+    {
+        if (const auto screens = input->screens.load(); screens && input->CanAct())
+        {
+            ScreenCapture capture{*input, *screens, {plan.cause, caller}, {stack->stackId, Key(stack)}};
+            switch (capture.Read(callback, *view, frame, self))
+            {
+            case ScreenPath::Original:
+                break;
+            case ScreenPath::Posted:
+                return Empty(*stack);
+            case ScreenPath::Format:
+            {
+                const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, {}, &capture};
+                const ScopedSet<const Invocation*> scope(s_active, &native);
+                const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
+                if (capture.refused && input->scripts.load() == calls &&
+                    apVm->IsWaitingOnLatent(capture.stack.number))
+                {
+                    BSScript::Variable none;
+                    none.Set(int32_t{-1});
+                    apVm->ReturnFromLatent(capture.stack.number, none);
+                }
+                return result;
+            }
+            }
+        }
     }
     if (plan.open)
     {

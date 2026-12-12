@@ -399,6 +399,7 @@ template <> void BSScript::Variable::Set(float aValue) noexcept;
 template <> void BSScript::Variable::Set(bool aValue) noexcept;
 template <> void BSScript::Variable::Set(const char* acpValue) noexcept;
 
+static_assert(offsetof(BSScript::NativeFunction, pFunction) == 0x50);
 static_assert(sizeof(BSScript::Variable) == 0x10);
 static_assert(offsetof(BSScript::Arguments, pData) == 0x8 && offsetof(BSScript::Arguments, size) == 0x18);
 static_assert(offsetof(BSScript::Object, currentState) == 0x10 && offsetof(BSScript::Object, pType) == 0x8 && sizeof(BSScript::Object) == 0x30);

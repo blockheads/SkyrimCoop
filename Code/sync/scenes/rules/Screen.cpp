@@ -15,6 +15,27 @@ PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal)
     return aCause.personal ? aLocal : PlayerId{};
 }
 
+bool SceneSource::RelayBox(const ScriptView& aView) const
+{
+    // A local private box can keep its original Skyrim callback. Only the world VM has a stack to relay.
+    return aView.local == aView.host && ScreenAudience(cause, aView.local) != aView.local;
+}
+
+std::optional<ScreenEffect> SceneSource::Follow(const ScriptView& aView, uint32_t aForm) const
+{
+    // SetCameraTarget(Game.GetPlayer()) gives the view back to each participating character.
+    if (!aForm || aForm == 0x14)
+        return ScreenEffect{.op = ScreenOp::Camera, .release = true};
+    for (const auto& member : aView.party)
+        if (member.copy && member.copy->form == aForm)
+            return ScreenEffect{.op = ScreenOp::Camera,
+                                .release = member.player == cause.line.player,
+                                .target = member.body};
+    if (const auto it = aView.targets.find(aForm); it != aView.targets.end())
+        return ScreenEffect{.op = ScreenOp::Camera, .target = it->second};
+    return {};
+}
+
 namespace
 {
 bool Text(std::string_view aText, size_t aMax)

@@ -1,0 +1,43 @@
+time	op	id	rva	item
+2026-12-12T18:03:01Z	read	55255	0xa19850	{"name":"papyrus::Message::Show"}
+2026-12-12T18:03:01Z	read	55456	0xa24070	{"name":"papyrus::Game::FadeOutGame"}
+2026-12-12T18:03:01Z	read	55376	0xa1f520	{"name":"papyrus::Debug::MessageBox"}
+2026-12-12T18:03:01Z	read	55454	0xa23ee0	{"name":"papyrus::Game::DisablePlayerControls"}
+2026-12-12T18:03:01Z	read	55455	0xa23fc0	{"name":"papyrus::Game::EnablePlayerControls"}
+2026-12-12T18:03:01Z	read	55488	0xa252e0	{"name":"papyrus::Game::PlayBink"}
+2026-12-12T18:03:01Z	read	55494	0xa25500	{"name":"papyrus::Game::shakeCamera"}
+2026-12-12T18:03:01Z	read	55495	0xa25590	{"name":"papyrus::Game::shakeController"}
+2026-12-12T18:03:01Z	read	55577	0xa2ae50	{"name":"papyrus::Game::SetPlayerAIDriven"}
+2026-12-12T18:03:01Z	read	55584	0xa2aec0	{"name":"papyrus::Game::TriggerScreenBlood"}
+2026-12-12T18:03:01Z	read	55377	0xa1f570	{"name":"papyrus::Debug::Notification"}
+2026-12-12T18:03:01Z	read	55273	0xa1b020	{"name":"papyrus::MusicType::Add"}
+2026-12-12T18:03:01Z	read	55274	0xa1b040	{"name":"papyrus::MusicType::Remove"}
+2026-12-12T18:03:01Z	read	55936	0xa3a510	{"name":"papyrus::ImageSpaceModifier::Apply"}
+2026-12-12T18:03:01Z	read	55256	0xa19ff0	{"name":"papyrus::Message::ShowAsHelpMessage"}
+2026-12-12T18:03:16Z	read	442726	0x962940	{"name":"MessageBoxMenu::Show"}
+2026-12-12T18:03:16Z	read	52269	0x9625f0	{"name":"MessageBoxMenu::ShowOK"}
+2026-12-12T18:03:22Z	read		0x963f40	{"name":"sub_140963F40"}
+2026-12-12T18:04:56Z	read	55498	0xa25650	{"name":"papyrus::Game::SetHudCartMode"}
+2026-12-12T18:04:56Z	read	55575	0xa2ade0	{"name":"papyrus::Game::SetCameraTarget"}
+2026-12-12T18:04:56Z	read	55564	0xa2ad20	{"name":"papyrus::Game::ForceFirstPerson"}
+2026-12-12T18:04:56Z	read	55565	0xa2ad30	{"name":"papyrus::Game::ForceThirdPerson"}
+2026-12-12T18:04:56Z	read	55479	0xa251b0	{"name":"papyrus::Game::IsCamSwitchControlsEnabled"}
+2026-12-12T18:04:56Z	read	55568	0xa2ad60	{"name":"papyrus::Game::IsActivateControlsEnabled"}
+2026-12-12T18:04:56Z	read	55937	0xa3a530	{"name":"papyrus::ImageSpaceModifier::ApplyCrossFade"}
+2026-12-12T18:04:56Z	read	55939	0xa3a580	{"name":"papyrus::ImageSpaceModifier::Remove"}
+2026-12-12T18:04:56Z	read	55949	0xa3abe0	{"name":"papyrus::ImageSpaceModifier::RemoveCrossFade"}
+2026-12-12T18:04:56Z	read	55938	0xa3a550	{"name":"papyrus::ImageSpaceModifier::PopTo"}
+2026-12-12T18:04:56Z	read	55272	0xa1b010	{"name":"papyrus::Message::ResetHelpMessage"}
+2026-12-12T18:04:56Z	read	40586	0x7559f0	{"name":"PlayerCharacter::SetAIDriven"}
+2026-12-12T18:04:56Z	read	52284	0x963410	{"name":"MessageBoxMenu::RemoveMessageFromQueue"}
+2026-12-12T18:04:56Z	read	52271	0x962a90	{"name":"MessageBoxMenu::QueueMessage"}
+2026-12-12T18:05:20Z	read		0x3258ec4	{"name":"xrefs"}
+2026-12-12T18:05:20Z	read	42342	0x7ae030	{"name":"PlayerControls::IsCamSwitchControlsEnabled"}
+2026-12-12T18:05:20Z	read	42345	0x7ae150	{"name":"PlayerControls::sub_42345"}
+2026-12-12T18:05:20Z	read	42346	0x7ae170	{"name":"PlayerControls::sub_42346"}
+2026-12-12T18:05:27Z	read		0x962f50	{"name":"sub_140962F50"}
+2026-12-12T18:05:27Z	read		0x963370	{"name":"sub_140963370"}
+2026-12-12T18:09:23Z	read	104651	0x14a9c10	{"name":"NativeFunctionBase::Call"}
+2026-12-12T18:17:19Z	read	55569	0xa2ad70	{"name":"Journal controls getter"}
+2026-12-12T18:19:22Z	read		0x963530	{"name":"MessageBoxMenu::ShowNextMessage"}
+2026-12-12T18:19:22Z	read	52280	0x963050	{"name":"MessageBoxMenu::ProcessMessage"}

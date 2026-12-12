@@ -32,6 +32,7 @@ struct PlayerControlsData
     std::uint16_t unk2E;   // 2E
 };
 static_assert(offsetof(PlayerControlsData, bRunning) == 0x25);
+static_assert(offsetof(PlayerControlsData, povScriptMode) == 0x28 && offsetof(PlayerControlsData, povBeastMode) == 0x29);
 
 struct PlayerControls
 {

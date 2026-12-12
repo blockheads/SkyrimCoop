@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/Screen.h>
+#include <core/ActorTypes.h>
 #include <scripts/ScriptTypes.h>
 
 namespace Coop
@@ -10,6 +11,8 @@ struct SceneSource
 {
     ScriptCause cause;
     uint64_t owner{};
+    [[nodiscard]] bool RelayBox(const ScriptView& aView) const;
+    [[nodiscard]] std::optional<ScreenEffect> Follow(const ScriptView& aView, uint32_t aForm) const;
 };
 
 struct WaitingStack

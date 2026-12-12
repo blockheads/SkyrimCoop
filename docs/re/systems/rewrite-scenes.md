@@ -1,0 +1,52 @@
+# Scripted screens on Steam 1.7.104
+
+[Read-only IDA journal](../journal/1.7.104/rewrite-scenes.tsv). These are static reads. See also
+[script dispatch](rewrite-scripts.md) for callback and stack ownership.
+
+## One formatted question
+
+* At NativeFunctionBase::Call (104651) a latent call has the VM wait before Run. Use the existing
+  invocation's cause. Identify a Skyrim callback by its vtable in the executable, then its function
+  at +0x50 in the same image and its Address Library id.
+* Message.Show (55255) formats the body on that stack. For a HUD message it calls 52933 at
+  0x140a19d78 and returns -1 to the VM at 0x140a19da7. For a modal message it evaluates the
+  button conditions, preserving a failed row as a single space. It supplies OK for no rows.
+  At 0x140a19c6c it constructs ScriptMessageBoxCallback (vtable 217737, stack id +0x10,
+  VM +0x18). At 0x140a19cc3 it calls 442726 with the body, **address** of the callback
+  pointer, offset 0, type 25, depth 4 and a BSTArray of 16-byte BSStrings. Its own reference
+  is released at 0x140a19cdc. Intercepting this call leaves one latent stack. Debug.MessageBox
+  (55376, calls 52269) and Debug.Notification (55377) have no waiting stack.
+* 442726 checks UI availability and suppression, returns a byte and calls 52271 on success.
+  The constructor at 0x140963f40 copies the text and labels and holds a strong callback
+  at +0x40 (intrusive count at callback +8). The relay can discard the borrowed strings on
+  return. The UI callback only writes its local answer. The main loop handles delivery and
+  checks the original VM stack number, identity and latent state before returning the result.
+* 52271 queues under lock 406365 in array 406362. SelectOption (0x140962f50) pins the
+  last entry's callback, removes the entry via 52284, clears the menu's showing byte at +0x30
+  and uses the button offset at +0x4c. 52284 takes the recursive lock and destroys the entry
+  even on lookup failure. Dismiss only by exact callback with the lock held across removal.
+  ProcessMessage (52280) handles show 1 and hide 3. ShowNextMessage at 0x140963530 checks
+  the showing byte. SelectOption reads the front without locking. Dismissal therefore also
+  depends on the [between-frame UI boundary](lockpicking.md). Check concurrent presses,
+  unrelated queued boxes and teardown live.
+
+## Playback
+
+* DisablePlayerControls and EnablePlayerControls (55454/55455) call 68545 with movement
+  and jump 0x401, fighting 0x40, looking 2, sneaking 0x80 and main menus 0x100. They also
+  reset input handlers, write a camera lock byte at PlayerControls +0x4c + index, call
+  42345 for activation and set the journal lock at 0x143258ec4. Only slots 0 and 1 are read
+  by 42342. Read activation through 55568 and the journal through 55569. Never index the
+  native array directly with a script or peer value.
+* Game.SetCameraTarget (55575), ForceFirstPerson (55564), ForceThirdPerson (55565) and
+  SetPlayerAIDriven (55577) use the existing engine calls. 40586 sets bit 3 at player
+  +0xbea. It dereferences the movement controller, and on release the process at +0xf8.
+* FadeOutGame (55456) takes direction, colour, delay and duration. ShakeCamera (55494)
+  uses the local player position for a null origin. Playback uses that origin on each game.
+  ShakeController (55495), SetHudCartMode (55498), TriggerScreenBlood (55584) and PlayBink
+  (55488) use local devices. PlayBink passes the name and four flags to the movie player.
+* MusicType.Add/Remove (55273/55274), ImageSpaceModifier.Apply/ApplyCrossFade/Remove/
+  RemoveCrossFade (55936/55937/55939/55949) and help messages (55256/55272) take local
+  forms or strings. PopTo (55938) stops the old modifier before triggering its successor.
+  Resolve plugin forms with [CommonLib's form types](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/main/include/RE/F/FormTypes.h)
+  and the session's common load order. No VM arguments or pointers cross the wire.
