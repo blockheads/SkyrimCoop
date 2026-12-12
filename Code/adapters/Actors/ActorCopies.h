@@ -102,7 +102,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout) override;
-    void Retire(const PlaybackActor& aActor) override;
+    [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
+    void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;
@@ -228,6 +229,8 @@ class ActorCopies final : public CopyPort, public MovementPort
     void ServiceModels(std::vector<RegistrationChange>& aChanges);
     void UpdateModel(Actor& aActor);
     void ReleaseGuest(bool aReplaced);
+    void FollowDeparture(const Entry& aEntry, const NpcDeparture& aDeparture);
+    void ReleasePromotions(bool aReplaced);
     void Refresh(Entry& aEntry, Actor& aActor);
     [[nodiscard]] Entry* Find(const ActorKey& aKey);
     struct JobView
@@ -256,6 +259,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::map<uint32_t, ActorKey> m_missing;
     std::mutex m_valueLock;
     ValueChanges m_changedValues;
+    std::map<uint32_t, Spawn> m_promoted;
     std::mutex m_modelLock;
     void RecordRevival(Actor* apActor);
     std::map<uint32_t, const Actor*> m_revived;

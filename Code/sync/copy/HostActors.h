@@ -30,7 +30,7 @@ class HostActors
     void WriteSnapshot(PlayerId aRecipient);
 
   private:
-    void Retire(ActorLife aBody);
+    void Retire(ActorLife aBody, const NpcDeparture& aDeparture = {});
     PlayerId m_host;
     HostOutput m_out;
     std::map<SubjectId, ActorRole> m_roles;

@@ -20,7 +20,7 @@ class Copies
   public:
     Copies(Session& aSession, PlayerId aHost, ActorLife aLocal, CopyPort* apPort);
     void Report(const ActorReport& aReport);
-    void RetireNpc(ActorLife aBody);
+    void RetireNpc(ActorLife aBody, const NpcDeparture& aDeparture = {});
 
     // Callback threads use one pinned view and post the registration they observed.
     [[nodiscard]] std::shared_ptr<const CopyView> Status() const
@@ -73,7 +73,8 @@ class Copies
     void Discover(const Looks& aLooks);
     void ReadValues();
     void ShowValues(std::span<const ActorLife> aPaired);
-    void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding);
+    void Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding,
+               const NpcDeparture& aDeparture = {});
 
     struct Result
     {
@@ -103,7 +104,13 @@ class Copies
     std::map<SubjectId, Pose> m_poses;
     // A step names the write awaiting readback. An empty entry requests fresh work.
     std::map<SubjectId, std::optional<BuildStep>> m_pending;
-    std::vector<std::pair<ActorLife, std::optional<ActorKey>>> m_retiring;
+    struct Retirement
+    {
+        ActorLife body;
+        std::optional<ActorKey> binding;
+        NpcDeparture departure;
+    };
+    std::vector<Retirement> m_retiring;
     std::vector<Result> m_results;
     struct CopyValues
     {

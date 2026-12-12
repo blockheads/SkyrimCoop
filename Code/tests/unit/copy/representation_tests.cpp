@@ -334,3 +334,17 @@ TEST_CASE("Only a different temporary roll can change a placed base", "[copies][
     CHECK(ChooseNpc(actor, {.base = 0xff000123}).name.empty());
     CHECK_FALSE(ChooseNpc(actor, {.base = 0xff000123}).pick);
 }
+
+TEST_CASE("A departure follows the previous placed handle only, never a replacement or summon", "[copies]")
+{
+    const ActorSource source{{SubjectId{50}, LifeId{1}}, 50, 23};
+    CHECK(ReadDeparture(source, false));
+    CHECK_FALSE(ReadDeparture(source, true));
+    CHECK_FALSE(ReadDeparture({source.body, 50, 0}, false));
+    CHECK_FALSE(ReadDeparture({source.body, 51, 23}, false));
+    const NpcDeparture moved{false, Location{SubjectId{12}, 108}};
+    CHECK(LastKnownPlace(source.body, moved) == moved);
+    CHECK_FALSE(LastKnownPlace(source.body, {true, moved.place}).place);
+    CHECK_FALSE(LastKnownPlace({NpcSubject(0xff005555), LifeId{1}}, moved).place);
+    CHECK_FALSE(LastKnownPlace(source.body, {false, Location{}}).place);
+}

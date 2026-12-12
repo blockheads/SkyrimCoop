@@ -86,6 +86,11 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
         missing[form] = {aWorld, aBody};
         return;
     }
+    if (aKind == CopyKind::Placed)
+    {
+        disabled.erase(form);
+        held.erase(form);
+    }
     NativeActor actor{{aWorld, aBody, form, ++registration, 1, 1}, hasProcess};
     actor.looks.base = aLooks.base;
     actor.state.dead = m_corpses.erase(aBody.actor) != 0;
@@ -123,6 +128,15 @@ void FakeCopies::Remove(const ActorKey& key)
 void FakeCopies::Clear(CopyCleanup aCleanup)
 {
     guest = false;
+    if (aCleanup == CopyCleanup::Leave)
+        for (const auto form : promoted)
+        {
+            demotions.insert(form);
+            if (held.contains(form) && !permanent.contains(form) && !aliases.contains(form))
+                collected.insert(form);
+        }
+    promoted.clear();
+    held.clear();
     hidden.clear();
     m_refused.clear();
     if (aCleanup != CopyCleanup::Leave)
@@ -168,7 +182,20 @@ bool FakeCopies::Reveal(const PlaybackActor& aActor, std::string_view aTimeout)
     return true;
 }
 
-void FakeCopies::Retire(const PlaybackActor& aActor)
+NpcDeparture FakeCopies::Departure(const ActorSource& aSource) const
+{
+    const auto it = departures.find(aSource.handle);
+    return it == departures.end() ? NpcDeparture{} : it->second;
+}
+
+void FakeCopies::LetAliasGo(uint32_t aForm)
+{
+    aliases.erase(aForm);
+    if (held.contains(aForm) && !permanent.contains(aForm) && !promoted.contains(aForm))
+        collected.insert(aForm);
+}
+
+void FakeCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture)
 {
     if (const auto* actor = Resolve(aActor, BuildStep::Retire))
     {
@@ -179,8 +206,18 @@ void FakeCopies::Retire(const PlaybackActor& aActor)
         Remove(actor->key);
         visible.erase(aActor.Key().body.actor);
         actors.erase(aActor.Key().body.actor);
-        if (aActor.Key().form < 0xff000000)
-            UpdateModel(aActor.Key().form);
+        const auto form = aActor.Key().form;
+        if (form < 0xff000000)
+        {
+            UpdateModel(form);
+            if (aDeparture.disabled)
+                disabled.insert(form);
+            else if (aDeparture.place && !refusePromotion.contains(form))
+            {
+                promoted.insert(form);
+                held[form] = *aDeparture.place;
+            }
+        }
     }
 }
 

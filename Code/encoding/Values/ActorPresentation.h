@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/ActorMotion.h>
 #include <Values/Identity.h>
 #include <Values/Tints.h>
 #include <Wire/Archive.h>
@@ -175,6 +176,29 @@ struct ActorReport
         a(body, looks, Wire::List(inventory, 4096), hands, state);
     }
     bool operator==(const ActorReport&) const = default;
+};
+
+// Only the host can retire an NPC. A vanished handle has neither an observed
+// disable nor a known destination. Never turn it into a deletion on a guest.
+struct NpcDeparture
+{
+    bool disabled{};
+    std::optional<Location> place;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(disabled, place);
+    }
+    bool operator==(const NpcDeparture&) const = default;
+};
+
+struct ActorRetirement : ActorLife
+{
+    NpcDeparture departure;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(actor, life, departure);
+    }
+    bool operator==(const ActorRetirement&) const = default;
 };
 
 struct ActorRecord

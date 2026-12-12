@@ -420,7 +420,7 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     Publish();
 }
 
-void ActorCopies::Retire(const PlaybackActor& aActor)
+void ActorCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture)
 {
     const auto& key = aActor.Key();
     auto* entry = Find(key);
@@ -444,7 +444,10 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
     RefreshOverlaps();
     Publish();
     if (retired.mapped().kind == CopyKind::Placed)
+    {
         retired.mapped().Release();
+        FollowDeparture(retired.mapped(), aDeparture);
+    }
     const auto ref = retired.mapped().Resolve();
     if (auto* actor = ref.Get())
         UpdateModel(*actor);
@@ -511,6 +514,7 @@ void ActorCopies::Clear(CopyCleanup aCleanup)
             m_pending.Defer(spawn);
     }
     m_entries.clear();
+    ReleasePromotions(replaced);
     m_jobs.Reset();
 }
 

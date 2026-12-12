@@ -1,6 +1,7 @@
 #include <Messages/CopyMessages.h>
 #include <copy/HostActors.h>
 #include <copy/rules/Attributes.h>
+#include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/Lookup.h>
 
@@ -80,13 +81,13 @@ void HostActors::Died(ActorLife aBody)
     }
 }
 
-void HostActors::Retire(ActorLife aBody)
+void HostActors::Retire(ActorLife aBody, const NpcDeparture& aDeparture)
 {
     m_roles.erase(aBody.actor);
     m_actors.erase(aBody.actor);
     m_values.erase(aBody.actor);
     m_retired.emplace(aBody.actor, aBody.life);
-    m_out.Publish(MessageFrom<NotifyRetireActor>(aBody));
+    m_out.Publish(MessageFrom<NotifyRetireActor>({aBody, aDeparture}));
 }
 
 std::optional<ActorLife> HostActors::Leave(PlayerId aPlayer)
@@ -119,7 +120,7 @@ std::optional<ActorLife> HostActors::OnRequest(PlayerId aSender, const RequestMe
     if (const auto* body = MessageAs<RequestRetireActor>(aMessage);
         body && CanRetire(m_host, aSender, Role(body->actor), *body))
     {
-        Retire(*body);
+        Retire(*body, LastKnownPlace(*body, body->departure));
         return *body;
     }
     return {};

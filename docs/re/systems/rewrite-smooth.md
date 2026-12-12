@@ -1,6 +1,6 @@
 # Actor movement and first visibility on Steam 1.7.104
 
-This change uses the prior engine reads linked below. It adds no detours or binary reads.
+This change uses the prior engine reads linked below. The additional read below used the 1.7.104 database without editing it.
 
 ## First visibility
 
@@ -58,3 +58,28 @@ difference in `frame_ms` divided by 1000. These count per-recipient actor motion
 the envelope, excluding reliable edits and other traffic. On the guest inspect `copy_waits.count`,
 `oldest_ms` and cumulative `timeouts` after arrival. Compare guest frame p50/p95 and visible gait
 with the prior build. No live timing or traffic figures were collected in this lane.
+
+## Placed actors leaving the host census
+
+The host checks the old handle once on departure. A disabled or deleted reference is disabled
+on the guest, never deleted. A missing handle has no inferred position. A known move can take a
+plugin actor beyond the guest grid. The guest takes an owner beside the alias before that move,
+keeps its original handle and identity and relinquishes the owner on ordinary world release.
+A new world discards those identities. A return to this grid adopts the same reference.
+During the visit the existing 19727 refusal and both job completions (13022, 13023) keep
+unannounced guest actors off screen even if an enable or attachment races the transition.
+
+Read 2026-12-12 in the 1.7.104 database, 15330 at 0x1402049c0 through 0x140204b95.
+DIL starts clear at 0x140204a0b. A refusal from virtual +0x238 jumps at 0x140204a1c to
+0x140204b78, bypassing the owner write. An already persistent reference takes 0x140204a40
+to 0x140204a4c and still reaches the extra list owner call at 0x140204a53. DIL is set
+at 0x140204b3c, returned in EAX at 0x140204b7f. We require both success and ExtraPromotedRef.
+The existing [demotion evidence](copy-lifecycle.md) explains why 15331 must never run on
+a refused promotion. Using the reference as our owner assumes another caller has not already
+used the reference itself as owner. This follows the previous measured alias case.
+
+A released placed actor ends only our matching type 27 delete-when-done package after the
+registry has withdrawn it. [The package reads](actor-ai-and-copies.md) cover 29582 before
+38959, the unchecked procedure lookup in 21521 and the synchronous selection in 37474.
+A matching address, type and flags cannot distinguish an identical replacement at a reused
+address. The live release and stored-package checks are still necessary.

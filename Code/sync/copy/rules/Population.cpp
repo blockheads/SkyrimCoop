@@ -1,4 +1,5 @@
 #include <copy/rules/Population.h>
+#include <core/rules/Location.h>
 
 namespace Coop
 {
@@ -19,6 +20,21 @@ ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered)
     if (aRegistered)
         return ActorMode::Copy;
     return aGuest && !aPlayer ? ActorMode::Hidden : ActorMode::Local;
+}
+
+bool ReadDeparture(const ActorSource& aSource, bool aReplaced)
+{
+    return !aReplaced && aSource.handle && aSource.form && aSource.form < 0xff000000 &&
+           NpcSubject(aSource.form) == aSource.body.actor;
+}
+
+NpcDeparture LastKnownPlace(ActorLife aBody, const NpcDeparture& aDeparture)
+{
+    if (aBody.actor >= SubjectId{0xff000000} || aBody.actor == SubjectId{0x14})
+        return {};
+    if (aDeparture.disabled)
+        return {.disabled = true};
+    return aDeparture.place && ValidLocation(*aDeparture.place) ? aDeparture : NpcDeparture{};
 }
 
 namespace

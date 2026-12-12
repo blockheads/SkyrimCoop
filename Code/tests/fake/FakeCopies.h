@@ -47,6 +47,11 @@ struct FakeCopies final : CopyPort
                                          bool aSkipDefaults) override;
     bool WriteValues(const PlaybackActor& aActor, const Attributes& aValues, const AttributeMask& aMask) override;
     std::map<uint32_t, int32_t> noise;
+    std::map<uint32_t, NpcDeparture> departures;
+    std::map<uint32_t, Location> held;
+    std::set<uint32_t> aliases, permanent, refusePromotion, promoted, collected, disabled;
+    std::multiset<uint32_t> demotions;
+    void LetAliasGo(uint32_t aForm);
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;
     // A job remembers the loader's answer until 13022 or 13023, even across admission.
@@ -114,7 +119,8 @@ struct FakeCopies final : CopyPort
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     [[nodiscard]] bool Reveal(const PlaybackActor& aActor, std::string_view aTimeout) override;
-    void Retire(const PlaybackActor& aActor) override;
+    [[nodiscard]] NpcDeparture Departure(const ActorSource& aSource) const override;
+    void Retire(const PlaybackActor& aActor, const NpcDeparture& aDeparture) override;
     void Choose(const PlaybackActor& aActor, const NpcChoice& aChoice) override;
     void SetAppearance(const PlaybackActor& aActor, const Appearance& aLooks) override;
     void Paint(const PlaybackActor& aActor, const std::vector<Tints::Entry>& aTints) override;

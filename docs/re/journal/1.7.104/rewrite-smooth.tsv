@@ -1,0 +1,2 @@
+time	op	id	rva	item
+2026-12-12T19:34:26Z	read	15330	0x2049c0	{"name":"BGSDynamicPersistenceManager::PromoteReference","start":"0x1402049c0","end":"0x140204b95"}

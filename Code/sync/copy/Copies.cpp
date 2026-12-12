@@ -21,9 +21,9 @@ void Copies::Report(const ActorReport& aReport)
     m_session.Send(MessageFrom<RequestActorReport>(aReport));
 }
 
-void Copies::RetireNpc(ActorLife aBody)
+void Copies::RetireNpc(ActorLife aBody, const NpcDeparture& aDeparture)
 {
-    m_session.Send(MessageFrom<RequestRetireActor>(aBody));
+    m_session.Send(MessageFrom<RequestRetireActor>({aBody, aDeparture}));
 }
 
 bool Copies::Allow(const ActorKey& aActor, bool aNpc, Activity aActivity) const
@@ -106,7 +106,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
             return;
         m_view.retired.emplace(body->actor, body->life);
         if (PresentHere(m_view.here, row->record))
-            m_retiring.emplace_back(*body, row->binding);
+            m_retiring.push_back({*body, row->binding, body->departure});
         m_view.actors.erase(body->actor);
         m_pending.erase(body->actor);
         m_unseen.erase(body->actor);
@@ -166,7 +166,11 @@ void Copies::Discover(const Looks& aLooks)
     }
     auto census = ComparePopulation(m_view, m_residents, *seen);
     for (const auto& body : census.retired)
-        RetireNpc(body);
+    {
+        const auto& source = m_residents.at(body.actor).source;
+        const bool read = ReadDeparture(source, census.present.contains(body.actor));
+        RetireNpc(body, read ? m_pPort->Departure(source) : NpcDeparture{});
+    }
     for (const auto& report : census.changed)
         Report(report);
     m_residents = std::move(census.present);
@@ -243,7 +247,7 @@ void Copies::Update(GameLoop, uint64_t aNow)
         const auto& key = change.previous;
         if (const auto* blocked = Find(m_blockedRemoval, key.body.actor); blocked && *blocked == key)
         {
-            m_retiring.emplace_back(key.body, key);
+            m_retiring.push_back({key.body, key, {}});
             m_blockedRemoval.erase(key.body.actor);
             if (m_view.actors.contains(key.body.actor))
                 m_pending[key.body.actor].reset();
@@ -273,14 +277,14 @@ void Copies::BetweenFrames(GameLoop, std::span<const ActorLife> aRetained, std::
 {
     if (!m_pPort)
         return;
-    for (const auto& [body, binding] : std::exchange(m_retiring, {}))
+    for (const auto& [body, binding, departure] : std::exchange(m_retiring, {}))
     {
         if (std::ranges::find(aRetained, body) != aRetained.end() ||
             std::ranges::find(aPaired, body) != aPaired.end() ||
             std::ranges::find(aCasters, body) != aCasters.end())
-            m_retiring.emplace_back(body, binding);
+            m_retiring.push_back({body, binding, departure});
         else
-            Apply(body, nullptr, binding);
+            Apply(body, nullptr, binding, departure);
     }
     for (const auto& [id, checking] : std::exchange(m_pending, {}))
     {
@@ -354,7 +358,8 @@ void Copies::Reveal(GameLoop, uint64_t aNow, std::span<const GraphTime> aPlayed,
     });
 }
 
-void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding)
+void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::optional<ActorKey>& aBinding,
+                   const NpcDeparture& aDeparture)
 {
     auto seen = m_pPort->Observe(m_view.world, aBody.actor);
     const auto* row = apTarget ? Find(m_view.actors, aBody.actor) : nullptr;
@@ -363,7 +368,7 @@ void Copies::Apply(ActorLife aBody, const ActorReport* apTarget, const std::opti
     if (step == BuildStep::Create && apTarget)
         m_pPort->Create(m_view.world, aBody, KindOf(m_view.actors.at(aBody.actor).record), apTarget->looks);
     else if (step == BuildStep::Retire && seen)
-        m_pPort->Retire(PlaybackActor(seen->key));
+        m_pPort->Retire(PlaybackActor(seen->key), aDeparture);
     else if (seen && apTarget)
     {
         const PlaybackActor actor(seen->key);

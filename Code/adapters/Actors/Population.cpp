@@ -203,7 +203,7 @@ void ActorCopies::Adopt(WorldId aWorld, ActorLife aBody)
     auto* base = actor && !actor->IsDeleted() ? Cast<TESNPC>(actor->baseForm) : nullptr;
     const auto handle = base ? actor->GetHandle().handle.iBits : 0;
     const Reference ref(handle, actor, form);
-    if (!base || !ref.Get() || !actor->parentCell)
+    if (!base || !ref.Get() || (!actor->parentCell && !m_promoted.contains(handle)))
     {
         m_missing[form] = {aWorld, aBody};
         return;

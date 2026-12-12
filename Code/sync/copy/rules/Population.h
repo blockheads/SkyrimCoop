@@ -11,6 +11,9 @@ namespace Coop
 [[nodiscard]] CopyKind KindOf(const ActorRecord& aRecord);
 [[nodiscard]] ActorMode DecideActorMode(bool aGuest, bool aPlayer, bool aRegistered);
 
+[[nodiscard]] bool ReadDeparture(const ActorSource& aSource, bool aReplaced);
+[[nodiscard]] NpcDeparture LastKnownPlace(ActorLife aBody, const NpcDeparture& aDeparture);
+
 struct Resident
 {
     ActorSource source;

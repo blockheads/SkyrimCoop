@@ -199,8 +199,15 @@ std::optional<Controller> ActorCopies::ObserveController(WorldId aWorld, ActorLi
     if (entry.key.world != aWorld || entry.key.body != aBody)
         return {};
     const auto ref = entry.Resolve();
-    if (const auto* actor = ref.Get(); actor && actor->parentCell)
-        return Controller{entry.key, Position(*actor)};
+    if (const auto* actor = ref.Get())
+    {
+        if (actor->parentCell)
+            return Controller{entry.key, Position(*actor)};
+        // 19468 can leave a promoted actor between exterior cells. The missing
+        // cell forces placement into the owner's attached destination before display.
+        if (m_promoted.contains(entry.handle))
+            return Controller{entry.key, {}};
+    }
     return {};
 }
 
@@ -239,9 +246,10 @@ void ActorCopies::Place(const ActorKey& aKey, const Location& aPlace, bool aArri
     }
     const auto ref = entry->Resolve();
     auto* actor = ref.Get();
-    if (!actor || !actor->parentCell)
+    if (!actor || (!actor->parentCell && !m_promoted.contains(entry->handle)))
         return;
-    auto* cell = CellKey(*actor->parentCell) == aPlace.cell ? actor->parentCell : CopyDestination(aPlace.cell);
+    auto* cell = actor->parentCell && CellKey(*actor->parentCell) == aPlace.cell ? actor->parentCell
+                                                                                 : CopyDestination(aPlace.cell);
     if (!cell)
         return;
     // A persistent copy can land on another player again on every trip.
