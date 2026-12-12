@@ -511,6 +511,8 @@ TEST_CASE_METHOD(Party, "Guest temper and host enchant improve the same marked s
     CHECK(away.marked.contains(enchanted));
     CHECK(authority.CountStack(ana, enchanted) == 1);
     CHECK(authority.CountStack(ben, enchanted) == 1);
+    CHECK(home.aliasEdits == 1);
+    CHECK(away.aliasEdits == 1);
     CHECK(authority.CountItem(ben, sword.base) == 1);
     CHECK(home.aliasEvents + away.aliasEvents == 0);
 
@@ -543,4 +545,37 @@ TEST_CASE_METHOD(Party, "An unreadable quest list is not a confirmed removal",
     Settle();
     CHECK(authority.CountStack(ana, sword) == 1);
     CHECK(authority.CountStack(ben, sword) == 1);
+}
+
+TEST_CASE_METHOD(SaveGames, "The guest applies a quest list edit made after its save image exactly once",
+                 "[party-items][join][req:party/the-partys:R4][req:general/arriving-later:R1]")
+{
+    const auto sword = Bound(ItemId{0x12eb7}, 4);
+    homeBag.bag[sword] = 1;
+    host.Items().StackChanged(sword.base);
+    Frame(5);
+    REQUIRE(host.Enter(ben, brought));
+    Frame(4);
+    REQUIRE(host.Saving() == SaveResult::Writing);
+
+    const bool consumed = GENERATE(false, true);
+    auto better = sword;
+    better.health = 1.3f;
+    homeBag.bag.erase(sword);
+    if (!consumed)
+        homeBag.bag[better] = 1;
+    host.Items().ReviewBag();
+    Frame(5);
+    PickUp();
+    Frame(28);
+    REQUIRE(guest.Entry().phase == EntryPhase::Ready);
+    REQUIRE(reader.inherited.at(sword) == 1);
+    CHECK(awayBag.bag[sword] == 0);
+    CHECK(awayBag.bag[better] == (consumed ? 0 : 1));
+    CHECK(awayBag.aliasEdits == 1);
+    CHECK(homeBag.aliasEdits == 0);
+    CHECK(awayBag.bag[StackKey{sword.base}] == 0);
+    CHECK(host.HostItems()->CountStack(ben, sword) == 0);
+    CHECK(host.HostItems()->CountStack(ben, better) == (consumed ? 0 : 1));
+    CHECK(awayBag.aliasEvents == 0);
 }

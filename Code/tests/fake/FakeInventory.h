@@ -73,6 +73,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
         return true;
     }
     SubjectId unreadable{};
+    int aliasEdits{};
     bool AliasGone(const StackKey& aItem) override
     {
         for (const auto& [key, count] : bag)
@@ -86,6 +87,7 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
             return AliasAccess::ReadersBusy;
         if (!bag.contains(aEdit.before) || bag.at(aEdit.before) != 1)
             return AliasAccess::Cancelled;
+        ++aliasEdits;
         bag.erase(aEdit.before);
         if (aEdit.after)
             bag[*aEdit.after] = 1;
