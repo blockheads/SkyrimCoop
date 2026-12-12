@@ -61,10 +61,8 @@ bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
 
 void WorldChanged()
 {
-    s_actors.ClearOverlaps();
+    PreparingLoad();
     ObservedWorld();
-    if (const auto input = s_input.load())
-        input->replaced = true;
 }
 
 void Appeared(uint32_t aForm)
@@ -129,6 +127,16 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
         Changed(kPlayer, aBase);
 }
 } // namespace
+
+void PreparingLoad()
+{
+    // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
+    // immutable views immediately. Their readers can finish without resolving a handle.
+    if (const auto input = s_input.load())
+        input->replaced = true;
+    s_actors.DetachJobs();    // includes movement targets and collision exceptions
+    s_animation.DetachJobs(); // file readers drain separately on the frame thread
+}
 
 void ConnectHooks()
 {

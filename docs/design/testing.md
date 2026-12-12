@@ -272,6 +272,27 @@ through the game window on the overwrite prompt. The final logs contain 15 host 
 client lock inversions including COC and native load stacks, no live overlap or critical log.
 This checks a never-hosted game. No party records were required.
 
+#### Host console reload on Steam 1.7.104
+
+`native-save` starts two fresh Sleeping Giant Inn games. It changes the guest, transfers a
+real world, saves through the host's console and tries both commands as a guest. The scenario
+changes both players after the save, then asks the host to load. It checks a different shared
+world ID, the native players and the host's records, plus model and graph readiness.
+
+- Run `20261212-074118-duo` diagnosed the Windows CRT abort on the guest's first portable
+  checkpoint. Both Windows regression binaries reproduced it. Run `20261212-074829-duo`
+  on `35c109a73` wrote that checkpoint and restored the values but stalled rebuilding copies.
+  The fake had erased the registrations itself. Now it preserves them until the adapter clears
+  them and refuses to reuse a registered subject across worlds.
+- Run `20261212-075928-duo` passed on `4a6dfdc65`. Both guest refusals fired once. The
+  host restored 140 gold at level 1 and the guest restored 200 at level 9. Player copy
+  registrations advanced from 1 to 4 on the host and 7 to 16 on the guest. Orgnar's copy
+  advanced from 4 to 13. The tick in this report measures playback, so it is zero on the
+  native owner. The logs counted 10 host and 11 guest lock-order inversions before ENet,
+  then three host inversions during native load. No overlaps or critical entries were logged.
+  This run sampled the restored graphs once. The scenario now also checks two readings
+  of the same placed NPC on the guest to verify that playback keeps advancing.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with

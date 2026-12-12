@@ -169,7 +169,7 @@ void NetworkGame::BetweenFrames()
     if (!m_line)
     {
         // Loss can be detected inside the VM update. Only the main loop may release Havok bodies.
-        if (m_game->ReleaseWorld(m_worldReplaced))
+        if (m_game->ReleaseWorld())
             m_game.reset();
         return;
     }
@@ -208,7 +208,8 @@ void NetworkGame::Close(std::string_view aProblem)
         const auto guestReason = m_game ? JoinReason::LostConnection : JoinReason::Unreachable;
         Fail(DescribeFailure(Hosting() ? JoinReason::HostFailed : guestReason, aProblem));
     }
-    m_worldReplaced = m_input->replaced.exchange(true);
+    if (m_input->replaced.exchange(true) && m_game)
+        m_game->WorldReplaced();
     std::visit([](auto& aSide) { aSide.Close(); }, m_line->side);
     m_line->link->Flush();
     m_line.reset();

@@ -5,7 +5,7 @@ import uuid
 from contextlib import ExitStack
 from pathlib import PureWindowsPath
 
-from . import arrival
+from . import arrival, population
 from ..utilities import log
 
 
@@ -180,3 +180,8 @@ def run(ctx):
         unused(ctx, blocked)
         log(f"Host load {world} -> {restored} restored {saved}")
         arrival.healthy(ctx)
+        start = population.observe(ctx, "the host's innkeeper has an animated copy", population.innkeeper)
+        first = population.innkeeper(start["host"]["actors"], start["guest"]["actors"])
+        end = population.observe(ctx, "the same innkeeper keeps playing after the load",
+                                 lambda h, g: population.playing(first, population.innkeeper(h, g), .25))
+        log(population.describe(end))

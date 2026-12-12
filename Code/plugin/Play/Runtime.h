@@ -10,6 +10,7 @@ namespace Runtime
 {
 [[nodiscard]] Native::ClipStatus PendingClips();
 void ConnectHooks();
+void PreparingLoad();
 void Stop();
 [[nodiscard]] bool FinishFileJobs();
 [[nodiscard]] bool Ready();

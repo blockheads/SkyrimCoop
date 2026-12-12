@@ -72,6 +72,12 @@ def player_ready(actors, number):
             and all(copy.get(field) for field in ("looks", "outfit", "hands", "state", "process")))
 
 
+def innkeeper(host, guest):
+    actor = representative(host, guest, one(host, "form", ORGNAR))
+    if actor and actor["form"] == ORGNAR and actor["graph_tick"] > 0:
+        return actor
+
+
 def residents(actors):
     return {a["form"] for a in actors if a["form"] < CREATED_ID and rendered(a, "local")}
 
@@ -99,7 +105,9 @@ def describe(rows):
         hidden = sum(a["mode"] == "hidden" for a in actors)
         ready = sum(a["mode"] == "copy" and a["ready"] for a in actors)
         parts.append(f"{who} actors={len(actors)} ready_copies={ready} hidden={hidden} "
-                     f"changed_models={row['changed_models']} clips={row['pending_clips']}")
+                     f"changed_models={row['changed_models']} clips={row['pending_clips']} "
+                     + (", ".join(f"{a['form']:08X}/{a['base']:08X} {a['mode']}" for a in actors)
+                        if len(actors) <= 6 else ""))
         focus = [a for a in actors if a["form"] == ORGNAR or a["subject"] >> 32 == 1]
         focus += [a for a in actors if a["base"] == CHICKEN][:3]
         for a in focus:

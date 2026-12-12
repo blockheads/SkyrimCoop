@@ -289,10 +289,10 @@ bool ActorCopies::Remove(Entry& aEntry)
 bool ActorCopies::Clear(bool aReplaced)
 {
     ClearOverlaps();
-    ReleaseGuest(aReplaced);
     if (aReplaced)
         m_entries.clear();
-    else
+    ReleaseGuest(aReplaced);
+    if (!aReplaced)
         std::erase_if(m_entries, [](auto& aRow) { return Remove(aRow.second); });
     Publish();
     return m_entries.empty();

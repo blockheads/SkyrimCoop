@@ -147,7 +147,12 @@ class Game
     void Update(bool aFrozen = false);
     void UpdateAt(uint64_t aNow, bool aFrozen = false);
     void BetweenFrames();
-    [[nodiscard]] bool ReleaseWorld(bool aReplaced);
+    // Invalidate from the load notification. Only the frame boundary may release native objects.
+    void WorldReplaced()
+    {
+        m_discardNative = true;
+    }
+    [[nodiscard]] bool ReleaseWorld();
 
   private:
     static constexpr GameLoop loop{};

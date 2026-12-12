@@ -923,6 +923,16 @@ class NpcCopies(unittest.TestCase):
                 bad[index] = dict(bad[index], **change)
                 self.assertIsNone(population.inn(host, bad, self.guest_only))
 
+    def test_loaded_innkeeper_requires_matching_host_and_advancing_guest_graph(self):
+        host, guest = self.rows()
+        first = population.innkeeper(host, guest)
+        self.assertEqual(first, guest[0])
+        self.assertIsNone(population.innkeeper([], guest))
+        self.assertIsNone(population.innkeeper(*self.rows(tick=0)))
+        self.assertFalse(population.playing(first, first))
+        self.assertTrue(population.playing(first, population.innkeeper(*self.rows(tick=351)), .25))
+        self.assertFalse(population.playing(first, dict(first, registration=22, graph_tick=501)))
+
     def test_same_placed_model_moves_to_the_requested_spot_and_keeps_playing(self):
         first = population.inn(*self.rows(), self.guest_only)
         after = population.inn(*self.rows(96, 6000), self.guest_only)

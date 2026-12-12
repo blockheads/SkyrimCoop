@@ -52,6 +52,10 @@ class ActorAnimation final : public AnimationPort
     std::optional<uint64_t> PollClips(uint64_t aRequest) override;
     bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;
     void ReleaseClips(uint64_t aSet) override;
+    void DetachJobs()
+    {
+        m_channels.store(nullptr);
+    }
     void StopAnimation() override;
     [[nodiscard]] bool ReapAndCheckIdle();
     [[nodiscard]] ClipStatus Clips() const;

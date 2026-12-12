@@ -81,7 +81,11 @@ CoSave::Callbacks Serialization()
 void WatchStorage()
 {
     WatchSaveRequests();
-    Hooks::WatchLoads({&Started, [] { s_events.Post({LoadEvent::Preparing}); },
+    Hooks::WatchLoads({&Started,
+                       [] {
+                           PreparingLoad();
+                           s_events.Post({LoadEvent::Preparing});
+                       },
                        [](bool aSuccess) { s_events.Post({LoadEvent::Finished, {}, aSuccess}); }});
 }
 

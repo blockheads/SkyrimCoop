@@ -97,7 +97,6 @@ class NetworkGame final
     JoinFailure m_failure;
     std::string m_notification;
     std::optional<Bag> m_resumeBag;
-    bool m_worldReplaced{};
     std::unique_ptr<Line> m_line;
     std::unique_ptr<Game> m_game;
     std::shared_ptr<GameInput> m_input;

@@ -214,7 +214,7 @@ void ActorAnimation::ReleaseClips(uint64_t aSet)
 
 void ActorAnimation::StopAnimation()
 {
-    m_channels.store(nullptr);
+    DetachJobs();
     // No wait. The loader can need another frame and still owns both addresses.
     for (auto& [id, reader] : m_files->pending)
         reader->detached = true;

@@ -73,6 +73,11 @@ class ActorCopies final : public CopyPort, public MovementPort
     [[nodiscard]] bool Step(Actor* apActor, float aDelta) const;
     [[nodiscard]] bool PassThrough(uint32_t aFirst, uint32_t aSecond) const;
     void ClearOverlaps();
+    void DetachJobs()
+    {
+        m_jobs.store(nullptr);
+        ClearOverlaps();
+    }
 
   private:
     struct Body
