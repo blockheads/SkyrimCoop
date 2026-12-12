@@ -412,9 +412,7 @@ void Game::TransferItems()
             }
             else if (!result.purchase.empty())
                 host.inventory.BoughtOrSold(loop, player, result.purchase);
-            else if (const auto& bound = result.bound)
-                static_cast<void>(host.inventory.TakeBound(player, bound->actor, bound->source, bound->item));
-            else if (const auto& amount = result.amount)
+            if (const auto& amount = result.amount)
             {
                 host.inventory.Transferred(loop, player, *amount, live.inventory, result.other);
                 if (m_ports.crime && result.source)
@@ -432,7 +430,8 @@ void Game::TransferItems()
         }
     }
     const auto& view = live.copies.View(loop);
-    live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr);
+    const auto changed = live.holders.BetweenFrames(loop, view, sources, live.host ? &live.host->holders : nullptr);
+    live.inventory.StackChanged(changed);
 }
 
 void Game::BetweenFrames()
