@@ -992,10 +992,16 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
     games.host.Objects().Inputs()->Animate(lever, "Raise");
     games.Frame(4);
     REQUIRE(games.host.CountObjects().records == 258);
+    // Skyrim drops one change flag without a visible change. That scale now lives only in memory.
+    home.At(start + 3).recorded = 0;
+    games.host.Objects().Inputs()->Changed(start + 3, ObjectScale);
+    away.At(start + 3).recorded = 0;
+    away.At(start + 3).state.scale = 100;
+    games.Frame(2);
     REQUIRE(games.host.Enter(ben, games.brought));
     games.Frame(4);
     REQUIRE(games.host.Saving() == SaveResult::Writing);
-    CHECK(games.host.CountObjects().records == 2);
+    CHECK(games.host.CountObjects().records == 3);
     for (int i = 1; i <= 40; ++i)
     {
         home.At(start).state.scale = static_cast<uint16_t>(150 + i);
@@ -1012,14 +1018,15 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
     CHECK(away.At(start).state.scale == 190);
     CHECK(away.At(start + 1).state.scale == 100);
     CHECK(away.At(start + 2).state.scale == 150);
+    CHECK(away.At(start + 3).state.scale == 150);
     CHECK(away.At(door).state.open);
     CHECK(away.poses.at(lever) == "Raised");
     CHECK(away.clips.empty());
-    CHECK(away.inspections == 4);
+    CHECK(away.inspections == 5);
 }
 
 TEST_CASE_METHOD(RideGames, "A newer guest file cannot prune the edit still owed to an older loading guest",
-                 "[world][objects][arrival][req:general/arriving-later:R1]")
+                 "[world][objects][arrival][req:general/arriving-later:R5]")
 {
     constexpr uint32_t pillar = 0x61503;
     RiderGame newer(PlayerId{54}, {SubjectId{58}, LifeId{1}});

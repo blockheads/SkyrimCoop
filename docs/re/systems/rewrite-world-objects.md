@@ -37,8 +37,9 @@ callers including script and reset paths still report their changes.
 
 The host keeps the last placed edit per form. A saved mask covering **every** edited field allows
 the row to expire at the oldest save still in transfer, including a new batch. Each guest skips
-covered rows through its own file's action number. The check runs at save capture, outside steady
-frame work. A failed capture admits nobody and a later file includes those changes. Activation
+covered rows through its own file's action number. An observed change to the save mask alone can
+make a row eligible or ineligible without sending a redundant value. Pruning runs at save
+capture. A failed capture admits nobody and a later file includes those changes. Activation
 tokens, created identities, clips with a current pose, door poses and game-only damage still need
 session state. This bounds the file-backed part by work since the oldest transfer, with no fixed
 limit on distinct runtime-only objects or on time between captures.

@@ -49,14 +49,23 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
         record.recorded = {};
         fields &= ~ObjectGraph;
     }
-    const auto* previous = Find(m_records, id.form);
+    auto* previous = Find(m_records, id.form);
     const auto lastUse = previous ? previous->latest.used : ActionId{};
     if (previous)
         fields &= ~previous->latest.fields | Different(previous->latest.state, object->state);
     if (aUsed == ActionId{})
         aUsed = lastUse;
     if (!fields && aUsed == lastUse)
+    {
+        // Clearing a save flag can leave the native value intact. Keep it for future arrivals.
+        if (previous && !previous->animated)
+        {
+            const bool saved = SavedObject(previous->latest, object->recorded);
+            if (saved != (previous->recorded != ActionId{}))
+                previous->recorded = saved ? m_out.NewAction() : ActionId{};
+        }
         return;
+    }
     const ObjectReport change{id, object->base, aUsed, fields, object->state};
     if (!ValidReport(change))
         return;
