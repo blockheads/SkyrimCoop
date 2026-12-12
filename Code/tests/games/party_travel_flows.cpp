@@ -414,3 +414,37 @@ TEST_CASE_METHOD(TravelGames, "A player's copy holds its owner's spell after par
     CHECK(shown.key.model != key.model);
     CHECK(shown.hands == owner.hands);
 }
+
+TEST_CASE_METHOD(TravelGames, "The story moves each player to the vision and back without starting another journey",
+                 "[travel][cutscene][body][req:party/who-the-player-is:R6]")
+{
+    const SceneSource quest{{.world = world, .story = true}, 90};
+    const auto stage = [&](const Destination& place) {
+        home.native.queue = QueuedMove{place};
+        host.Trips().Gate()->Mirrored(*home.native.queue);
+        host.ScreenInput()->Post(quest, {.op = ScreenOp::Move, .move = place});
+        Frames(3);
+    };
+    away.native.loading = true;
+    stage(cave);
+    CHECK(home.native.Here() == cave);
+    CHECK(other.native.Here() == cave);
+    stage(inn);
+    away.native.loading = false;
+    Frames(60);
+    Together(inn);
+    CHECK(home.native.follows.empty());
+    for (auto* side : {&away, &other})
+        CHECK(side->native.follows == std::vector{cave, inn});
+    for (auto* side : {&home, &away, &other})
+    {
+        CHECK(side->native.nativeMoves == 2);
+        CHECK(side->native.signals.empty());
+    }
+    const SceneSource personal{{world, {.player = ben, .character = second}}, 91};
+    host.ScreenInput()->Post(personal, {.op = ScreenOp::Move, .move = cave});
+    Frames(15);
+    CHECK(away.native.Here() == cave);
+    CHECK(home.native.Here() == inn);
+    CHECK(other.native.Here() == inn);
+}
