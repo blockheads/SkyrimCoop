@@ -23,6 +23,10 @@ struct ScreenCapture
     WaitingStack stack;
     bool modal{}, refused{};
 
+    [[nodiscard]] static bool IsMessage(uint32_t aCallback)
+    {
+        return aCallback == 55255 || aCallback == 55376 || aCallback == 55377;
+    }
     [[nodiscard]] ScreenPath Read(uint32_t aCallback, const ScriptView& aView, ScriptArguments& aArgs, uint32_t aSelf);
     bool Box(const MessageText* apText, const IMessageBoxCallback* apCallback, const MessageButtons* apButtons);
     bool Notice(const char* apText);

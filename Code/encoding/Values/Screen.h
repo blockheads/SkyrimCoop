@@ -28,6 +28,17 @@ enum class ScreenOp : uint8_t
 };
 
 inline constexpr uint32_t kScreenText = 8192, kScreenButtons = 32, kButtonText = 512;
+// A guest can originate a formatted HUD line, never a command or a question for another VM.
+struct ScreenNotice
+{
+    std::string text;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(Wire::Blob(text, kScreenText));
+    }
+    bool operator==(const ScreenNotice&) const = default;
+};
+
 struct ScreenEffect
 {
     ScreenOp op{};

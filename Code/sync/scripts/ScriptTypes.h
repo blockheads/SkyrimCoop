@@ -23,6 +23,7 @@ struct ScriptCause
     int32_t stage{-1};
     bool personal{}, timer{}, departed{}, quiet{};
     bool story{}, setup{};
+    bool untracked{}; // No query observed for this stack, e.g. it was restored from the host's save.
 };
 
 struct ScriptMember
@@ -138,6 +139,10 @@ struct ShapeChange
 
 struct NativeKind
 {
+    [[nodiscard]] static bool InImage(uintptr_t aAddress, uintptr_t aBegin, uintptr_t aEnd)
+    {
+        return aBegin && aAddress >= aBegin && aAddress < aEnd;
+    }
     NativeKind() = default;
     NativeKind(std::string_view aType, std::string_view aName);
     NativeTask task{};

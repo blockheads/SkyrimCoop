@@ -17,6 +17,8 @@ void Scenes::Submit(GameLoop, HostScenes* apHost, std::span<const PlayerId> aPla
             apHost->Show(std::move(call), aPlayers);
         else if (!call.box && ScreenAudience(call.source.cause, m_session.Local()) == m_session.Local())
             m_effects.push_back({{}, ActionId{call.source.owner}, std::move(call.effect)});
+        else if (call.effect.op == ScreenOp::Notice && call.source.GuestNotice())
+            m_session.Send(MessageFrom<RequestScreenNotice>({std::move(call.effect.text)}));
     }
 }
 

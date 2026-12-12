@@ -59,10 +59,25 @@ bool LocalRestriction(const ScriptCause& aCause, const ScreenEffect& aEffect)
            !aCause.line.info && !aCause.personal && !aCause.setup && aCause.line.player == PlayerId{};
 }
 
-bool SceneSource::RelayBox(const ScriptView& aView) const
+bool SceneSource::GuestNotice() const
 {
-    // A local private box can keep its original Skyrim callback. Only the world VM has a stack to relay.
-    return aView.local == aView.host && ScreenAudience(cause, aView.local) != aView.local;
+    // Only a fresh, unowned HUD line. A loaded stack or a host story already has a presenter.
+    return !cause.untracked && !cause.personal && !cause.story && !cause.setup && !cause.departed &&
+           !cause.line.info && !cause.line.quest && cause.line.player == PlayerId{};
+}
+
+MessageRoute SceneSource::Message(const ScriptView& aView, bool aModal) const
+{
+    if (cause.world != aView.world || (cause.departed && !cause.story && !cause.line.info))
+        return MessageRoute::Ignore;
+    if (ScreenAudience(cause, aView.local) == aView.local)
+        return MessageRoute::Local;
+    if (aView.local == aView.host)
+        return MessageRoute::Relay;
+    if (!GuestNotice())
+        return MessageRoute::Ignore;
+    // A guest's modal callback always answers its own VM.
+    return aModal ? MessageRoute::Local : MessageRoute::Relay;
 }
 
 std::optional<ScreenEffect> SceneSource::Follow(const ScriptView& aView, uint32_t aForm) const

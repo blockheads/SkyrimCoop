@@ -139,7 +139,9 @@ ScriptInvocation ScriptCallbacks::Native(uintptr_t aStack, uint64_t aCaller) con
             return {view, it->second.cause, it->second.seller};
     }
     // A loaded stack has no saved ancestry. Its actual effect or player can still identify the owner.
-    return {view, Invocation(*view, {}, aCaller, 0)};
+    auto cause = Invocation(*view, {}, aCaller, 0);
+    cause.untracked = true;
+    return {view, cause};
 }
 
 void ScriptCallbacks::RememberSeller(uintptr_t aStack, PlayerId aSeller)

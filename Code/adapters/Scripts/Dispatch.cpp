@@ -108,7 +108,7 @@ struct Classification
     uint32_t callback{};
 };
 
-Classification Classify(BSScript::IFunction& aFunction, uintptr_t aImage, uintptr_t aEnd)
+std::optional<Classification> Classify(BSScript::IFunction& aFunction, uintptr_t aImage, uintptr_t aEnd)
 {
     // Bounded per-thread cache. Verify pooled names too in case the VM reuses an address after a load.
     struct Entry
@@ -123,16 +123,18 @@ Classification Classify(BSScript::IFunction& aFunction, uintptr_t aImage, uintpt
     auto& entry = entries[(Key(&aFunction) >> 4) % entries.size()];
     const auto* type = aFunction.GetObjectTypeName().AsAscii();
     const auto* name = aFunction.GetName().AsAscii();
-    // Only Skyrim's own native layout and exact callback can select a screen operation.
+    // A plugin need not have Skyrim's +0x50 layout. Neither its table nor its callback can
+    // opt in to routing with a familiar class and function name.
     const auto table = *reinterpret_cast<const uintptr_t*>(&aFunction);
-    const void* callback = table >= aImage && table < aEnd && aFunction.GetIsNative()
-                               ? static_cast<const BSScript::NativeFunction&>(aFunction).pFunction
-                               : nullptr;
+    if (!NativeKind::InImage(table, aImage, aEnd) || !aFunction.GetIsNative())
+        return {};
+    const void* callback = static_cast<const BSScript::NativeFunction&>(aFunction).pFunction;
+    if (!NativeKind::InImage(Key(callback), aImage, aEnd))
+        return {};
     if (entry.function != &aFunction || entry.type != type || entry.name != name || entry.callback != callback)
     {
         unsigned long long id{};
-        if (callback && Key(callback) >= aImage && Key(callback) < aEnd)
-            VersionDb::Get().FindIdByOffset(Key(callback) - aImage, id);
+        VersionDb::Get().FindIdByOffset(Key(callback) - aImage, id);
         entry = {&aFunction, type, name, callback,
                  {NativeKind{type ? type : "", name ? name : ""}, static_cast<uint32_t>(id)}};
     }
@@ -534,10 +536,13 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (!calls || !stack || !stack->pTop || !apFunction || !apVm)
         return apReal(apFunction, appStack, apLogger, apVm, aFlag);
 
+    const auto nativeKind = Classify(*apFunction, m_image, m_imageEnd);
+    if (!nativeKind)
+        return apReal(apFunction, appStack, apLogger, apVm, aFlag);
+    const auto& [kind, callback] = *nativeKind;
     auto& top = *stack->pTop;
     Frame frame(top, apFunction->GetParamCount());
     const auto handle = HandleOf(&top.self);
-    const auto [kind, callback] = Classify(*apFunction, m_image, m_imageEnd);
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
     const auto caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
     const auto invocation = calls->Native(Key(stack), caller);
@@ -604,7 +609,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto plan = invocation.Plan(call);
     if (plan.weather)
         input->CastWeather(*plan.weather);
-    if (plan.suppress)
+    // A new guest query can still show a local box or a formatted HUD notice. A lost body cannot.
+    if (plan.suppress && (plan.cause.personal || !ScreenCapture::IsMessage(callback)))
     {
         // Quest.SetStage is a script wrapper around SetCurrentStageID.
         if (plan.task == NativeTask::Story && self == kCureQuest && !kind.startsQuest && input->CanAct())
@@ -746,12 +752,14 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     if (callback >= 55255 && callback <= 55949)
     {
-        if (const auto screens = input->screens.load(); screens && input->CanAct())
+        if (const auto screens = input->screens.load(); screens && input->ActiveScripts() == calls)
         {
             ScreenCapture capture{*input, *screens, {plan.cause, caller}, {stack->stackId, Key(stack)}};
             switch (capture.Read(callback, *view, frame, self))
             {
             case ScreenPath::Original:
+                if (ScreenCapture::IsMessage(callback))
+                    return apReal(apFunction, appStack, apLogger, apVm, aFlag);
                 break;
             case ScreenPath::Posted:
                 return Empty(*stack);
@@ -772,6 +780,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             }
         }
     }
+    if (plan.suppress)
+        return Empty(*stack);
     if (plan.open)
     {
         calls->Open(plan.cause, plan.task, plan.task == NativeTask::Training ? call.form : self);

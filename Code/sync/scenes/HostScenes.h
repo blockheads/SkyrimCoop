@@ -12,6 +12,7 @@ class HostScenes
     {
     }
     void Show(ScreenCall aCall, std::span<const PlayerId> aPlayers);
+    void Notice(GameLoop, PlayerId aSender, const ScreenNotice& aNotice, std::span<const PlayerId> aPlayers);
     void Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer);
     void Join(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
