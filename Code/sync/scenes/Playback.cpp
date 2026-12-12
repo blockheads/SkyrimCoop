@@ -24,9 +24,13 @@ void ScreenPlayback::Change(ScenePort& aPort, const ScreenChange& aChange)
 
 void ScreenPlayback::Play(ScenePort& aPort, const ScreenEffect& aEffect)
 {
+    if (aEffect.op == ScreenOp::Driven)
+        m_retryDriven.reset();
     const auto plan = DecideScreenStep(m_taken, aPort.Read(), aEffect);
     if (!plan.play || aPort.Play(*plan.play, nullptr))
         m_taken = plan.taken;
+    else if (aEffect.op == ScreenOp::Driven)
+        m_retryDriven = aEffect;
 }
 
 bool ScreenPlayback::Directing() const
@@ -40,6 +44,23 @@ void ScreenPlayback::ReturnCamera(ScenePort& aPort)
         return;
     const SceneTarget target{.restore = m_previous};
     aPort.Play({.op = ScreenOp::Camera, .release = true}, &target);
+}
+
+void ScreenPlayback::Scene(ScenePort& aPort, const CopyView& aView)
+{
+    const auto package = PlayerScenePackage(aView);
+    if (m_detached)
+        return;
+    if (package == m_package)
+    {
+        if (m_retryDriven)
+            Play(aPort, *std::exchange(m_retryDriven, {}));
+        return;
+    }
+    // A local layer, distinct from any VM script or host action holding SetPlayerAIDriven.
+    constexpr ActionId scene{UINT64_MAX};
+    Change(aPort, {{}, scene, {.op = ScreenOp::Driven, .release = package == 0, .form = package}});
+    m_package = package;
 }
 
 void ScreenPlayback::Camera(ScenePort& aPort, const CopyView& aView, std::span<const ActorSource> aSources)

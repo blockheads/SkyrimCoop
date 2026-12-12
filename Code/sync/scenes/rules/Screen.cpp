@@ -151,6 +151,7 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
     case ScreenOp::Fade:
         return aEffect.flags <= 1;
     case ScreenOp::Driven:
+        return !aEffect.form; // Only the observed host player can supply a scene package.
     case ScreenOp::Cart:
         return true;
     case ScreenOp::Image:

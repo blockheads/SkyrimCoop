@@ -1,6 +1,7 @@
 #include <AI/Movement/PlayerControls.h>
 #include <Camera/PlayerCamera.h>
 #include <Forms/TESIdleForm.h>
+#include <Forms/TESPackage.h>
 #include <Functions/AI.h>
 #include <Functions/Core.h>
 #include <Functions/Papyrus.h>
@@ -139,7 +140,13 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
     case ScreenOp::Driven:
         if (auto* player = PlayerCharacter::Get(); player && player->movementDrivenControl && player->currentProcess)
         {
+            auto* package =
+                !aEffect.release && aEffect.form ? Cast<TESPackage>(TESForm::GetById(aEffect.form)) : nullptr;
+            if (!aEffect.release && aEffect.form && (!package || package->IsTemporary() || package->IsDeleted()))
+                return false;
             player->SetAIDriven(!aEffect.release);
+            if (package)
+                player->PutOwnerPackage(package);
             return true;
         }
         return false;

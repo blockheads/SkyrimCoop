@@ -9,6 +9,7 @@ class ScreenPlayback
 {
   public:
     void Change(ScenePort& aPort, const ScreenChange& aChange);
+    void Scene(ScenePort& aPort, const CopyView& aView);
     void Camera(ScenePort& aPort, const CopyView& aView, std::span<const ActorSource> aSources);
     void Detach(ScenePort* apOld);
     [[nodiscard]] bool Directing() const;
@@ -20,7 +21,9 @@ class ScreenPlayback
     ScreenLayers m_layers;
     TakenScreen m_taken;
     std::optional<SceneTarget> m_camera;
+    std::optional<ScreenEffect> m_retryDriven;
     uint32_t m_previous{}, m_installed{};
+    uint32_t m_package{};
     bool m_detached{};
 };
 } // namespace Coop

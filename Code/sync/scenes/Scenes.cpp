@@ -130,6 +130,7 @@ void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
                 m_attempts = 0;
             }
         }
+        m_screen->Scene(*m_port, aView);
         m_screen->Camera(*m_port, aView, aSources);
     }
     else
