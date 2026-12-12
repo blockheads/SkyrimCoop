@@ -36,7 +36,7 @@ void Game::Live::EndActivities(bool aReplaced)
 {
     session.SetPlaying(false);
     physics.Clear(aReplaced);
-    deaths.Shutdown(loop, aReplaced, copies.View(loop));
+    deaths.Shutdown(loop, aReplaced);
     combat.Shutdown(loop);
     dialogue.Shutdown(loop, aReplaced);
     kills.Shutdown(loop);
@@ -273,6 +273,8 @@ void Game::Notice(const NotifyMessage& aNotice)
 
 bool Game::ReleaseWorld()
 {
+    if (m_cleanup == CopyCleanup::Leave)
+        m_live->deaths.Leave(loop, m_live->copies.View(loop));
     m_live->EndActivities(m_cleanup != CopyCleanup::Leave);
     return ClearCopies();
 }
