@@ -1365,16 +1365,18 @@ TEST_CASE_METHOD(ObjectGames, "The vampire's script gets one host-created marker
     home.actorPlaces[second.actor] = {0x30a4f, {12, 31, 4}};
     const auto input = guest.Objects().Inputs();
     const MarkerStack call{8, 100};
-    REQUIRE(input->PlaceMarker(call, second));
-    CHECK_FALSE(input->PlaceMarker({9, 101}, second));
+    const auto base = GENERATE(0x3bu, 0x5008855u);
+    home.statics.insert(base);
+    REQUIRE(input->PlaceMarker(call, second, base));
+    CHECK_FALSE(input->PlaceMarker({9, 101}, second, 0x3b));
     Frame();
     REQUIRE(home.births.size() == 1);
     REQUIRE(away.births.size() == 1);
     const auto remote = home.births.front();
     const auto local = away.births.front();
     CHECK(remote != local);
-    CHECK(home.At(remote).base == 0x3b);
-    CHECK(away.At(local).base == 0x3b);
+    CHECK(home.At(remote).base == base);
+    CHECK(away.At(local).base == base);
     CHECK(away.At(local).state.pose == home.actorPlaces.at(second.actor));
     REQUIRE(away.answers.size() == 1);
     CHECK(away.answers.front().first == call);
@@ -1392,7 +1394,9 @@ TEST_CASE_METHOD(ObjectGames, "The vampire's script gets one host-created marker
 TEST_CASE_METHOD(ObjectGames, "An unavailable marker releases the guest script once without a phantom object",
                  "[vampirism][system-quests][req:party/each-players-own:R9]")
 {
-    REQUIRE(guest.Objects().Inputs()->PlaceMarker({8, 100}, second));
+    if (GENERATE(false, true))
+        home.actorPlaces[second.actor] = {0x30a4f, {3, 8, 4}}; // The form isn't a static on the host.
+    REQUIRE(guest.Objects().Inputs()->PlaceMarker({8, 100}, second, 0x12234));
     Frame();
     REQUIRE(away.answers.size() == 1);
     CHECK(away.answers.front().second == ObjectAddress{});
@@ -1404,7 +1408,8 @@ TEST_CASE_METHOD(ObjectGames, "A late placement cannot resume a guest stack afte
                  "[vampirism][system-quests][req:party/each-players-own:R9]")
 {
     home.actorPlaces[second.actor] = {0x30a4f, {3, 8, 4}};
-    REQUIRE(guest.Objects().Inputs()->PlaceMarker({12, 200}, second));
+    home.statics.insert(0x3b);
+    REQUIRE(guest.Objects().Inputs()->PlaceMarker({12, 200}, second, 0x3b));
     guest.UpdateAt(++now);
     guest.BetweenFrames();
     now += 3001;
@@ -1423,7 +1428,7 @@ TEST_CASE_METHOD(ObjectGames, "A departing guest releases a personal placement o
 {
     const auto input = guest.Objects().Inputs();
     const MarkerStack pending{8, 100};
-    REQUIRE(input->PlaceMarker(pending, second));
+    REQUIRE(input->PlaceMarker(pending, second, 0x3b));
     if (GENERATE(false, true))
     {
         guest.UpdateAt(++now);
@@ -1437,5 +1442,5 @@ TEST_CASE_METHOD(ObjectGames, "A departing guest releases a personal placement o
     CHECK(away.answers.front().first == pending);
     CHECK(away.answers.front().second == ObjectAddress{});
     CHECK_FALSE(input->WaitingMarker());
-    CHECK_FALSE(input->PlaceMarker({9, 101}, second));
+    CHECK_FALSE(input->PlaceMarker({9, 101}, second, 0x3b));
 }

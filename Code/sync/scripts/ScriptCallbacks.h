@@ -90,7 +90,7 @@ struct ScriptGate
     virtual ~ScriptGate() = default;
     virtual void ScriptMove(const QueuedMove& aMove, bool aParty) = 0;
     virtual void MoveGuest(const GuestMove& aMove) = 0;
-    [[nodiscard]] virtual bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer) = 0;
+    [[nodiscard]] virtual bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer, uint32_t aBase) = 0;
     [[nodiscard]] virtual bool HideMarker(MarkerStack aStack, uint32_t aForm) = 0;
     virtual void MoveNpc(const NpcMove& aMove) = 0;
     virtual void CastWeather(const WeatherSpell& aSpell) = 0;

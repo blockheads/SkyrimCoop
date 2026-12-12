@@ -29,7 +29,7 @@ class WorldInput
         if (!m_host)
             m_events.Post(aMove);
     }
-    [[nodiscard]] bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer);
+    [[nodiscard]] bool PlaceMarker(MarkerStack aStack, ActorLife aPlayer, uint32_t aBase);
     [[nodiscard]] bool HideMarker(MarkerStack aStack, uint32_t aForm);
     [[nodiscard]] std::optional<MarkerRequest> WaitingMarker();
     void ReturnedMarker(uint32_t aForm);
@@ -48,7 +48,7 @@ class WorldInput
     }
 
   private:
-    // The vampire change owns one temporary marker. No VM calls or posts under this leaf lock.
+    // One personal script can await a static at a time. No VM calls or posts under this leaf lock.
     std::mutex m_lock;
     MarkerRequest m_marker;
     uint32_t m_ticket{}, m_form{};

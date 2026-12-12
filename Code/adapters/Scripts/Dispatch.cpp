@@ -647,17 +647,18 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             }
         }
     }
-    if ((kind.place || kind.disable) && plan.cause.personal && view->local != view->host &&
-        BSScript::IsFormHandle(caller) && BSScript::FormIdOfHandle(caller) == kVampireQuest)
+    if ((kind.place || kind.disable) && plan.cause.personal && view->local != view->host)
     {
         const MarkerStack waiting{stack->stackId, Key(stack), Key(apVm)};
         if (input->CanAct())
         {
-            if (kind.place && self == kPlayer && frame.FirstForm() == kScriptMarker && frame.Number(1) == 1 &&
-                !frame.Flag(2) && !frame.Flag(3))
+            // A single ordinary static has one replicated object and one ObjectReference return.
+            const auto* base = kind.place && self == kPlayer ? TESForm::GetById(frame.FirstForm()) : nullptr;
+            if (base && base->formType == FormType::Static && !base->IsTemporary() && !base->IsDeleted() &&
+                frame.Number(1) == 1 && !frame.Flag(2) && !frame.Flag(3))
             {
                 reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
-                if (!input->PlaceMarker(waiting, plan.cause.line.character))
+                if (!input->PlaceMarker(waiting, plan.cause.line.character, base->formID))
                 {
                     BSScript::Variable none;
                     apVm->ReturnToStack(waiting.number, waiting.instance, none);

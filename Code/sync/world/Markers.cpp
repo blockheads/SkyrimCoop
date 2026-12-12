@@ -7,14 +7,14 @@
 
 namespace Coop
 {
-bool WorldInput::PlaceMarker(MarkerStack aStack, ActorLife aPlayer)
+bool WorldInput::PlaceMarker(MarkerStack aStack, ActorLife aPlayer, uint32_t aBase)
 {
     const std::lock_guard lock(m_lock);
-    if (m_host || m_closed || !aStack.instance || (m_marker.ticket && !m_form))
+    if (m_host || m_closed || !aStack.instance || !aBase || aBase >= 0xff000000 || (m_marker.ticket && !m_form))
         return false;
     if (++m_ticket == 0)
         ++m_ticket;
-    m_marker = {aStack, aPlayer, m_ticket};
+    m_marker = {aStack, aPlayer, m_ticket, aBase};
     m_form = 0;
     m_waiting = true;
     return true;
@@ -57,7 +57,7 @@ bool WorldInput::HideMarker(MarkerStack aStack, uint32_t aForm)
         const std::lock_guard lock(m_lock);
         if (!aForm || m_closed || m_marker.stack != aStack || m_form != aForm)
             return false;
-        hide = {m_marker.player, WorldOp::HideMarker, kScriptMarker, 1, m_marker.ticket};
+        hide = {m_marker.player, WorldOp::HideMarker, m_marker.base, 1, m_marker.ticket};
         m_marker = {};
         m_form = 0;
     }
@@ -73,7 +73,7 @@ void WorldObjects::Markers(ActorLife aPlayer, uint64_t aNow)
     if (!m_sent && wait->player == aPlayer)
     {
         m_sent = aNow;
-        const WorldCommand order{aPlayer, WorldOp::PlaceMarker, kScriptMarker, 1, wait->ticket};
+        const WorldCommand order{aPlayer, WorldOp::PlaceMarker, wait->base, 1, wait->ticket};
         m_session.Send(MessageFrom<RequestWorldCommand>(order));
         return;
     }
@@ -87,13 +87,13 @@ void WorldObjects::Markers(ActorLife aPlayer, uint64_t aNow)
             const auto replica = Here(m_answer->id);
             if (!replica)
                 return;
-            if (replica->base == kScriptMarker && !replica->state.flags.deleted)
+            if (replica->base == wait->base && !replica->state.flags.deleted)
                 result = replica->address;
         }
     }
     if (!result.form && wait->player == aPlayer)
     {
-        const WorldCommand stop{aPlayer, WorldOp::HideMarker, kScriptMarker, 1, wait->ticket};
+        const WorldCommand stop{aPlayer, WorldOp::HideMarker, wait->base, 1, wait->ticket};
         m_session.Send(MessageFrom<RequestWorldCommand>(stop));
     }
     m_sent.reset();
@@ -112,7 +112,7 @@ void HostObjects::Marker(WorldPort& aPort, PlayerId aPlayer, const WorldCommand&
             return;
         const auto id = old->id;
         const auto object = Read(aPort, id);
-        if (!object || object->base != kScriptMarker || object->state.flags.deleted || object->state.flags.disabled)
+        if (!object || object->base != aCommand.form || object->state.flags.deleted || object->state.flags.disabled)
             return;
         ObjectReport hide{id, object->base, {}, ObjectFlags, object->state};
         hide.state.flags.disabled = true;
@@ -129,10 +129,10 @@ void HostObjects::Marker(WorldPort& aPort, PlayerId aPlayer, const WorldCommand&
             !previous->latest.state.flags.deleted)
             return;
     MarkerAnswer answer{player, aCommand.ticket};
-    if (const auto pose = aPort.MarkerPose(player))
+    if (const auto pose = aPort.MarkerPose(player, aCommand.form))
     {
         ObjectReport marker;
-        marker.base = kScriptMarker;
+        marker.base = aCommand.form;
         marker.state.pose = *pose;
         if (const auto address = aPort.Create(marker))
         {

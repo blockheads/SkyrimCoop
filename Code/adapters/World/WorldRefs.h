@@ -45,7 +45,7 @@ class WorldRefs final : public WorldPort
     [[nodiscard]] std::optional<GlobalReading> Variable(uint32_t aForm) const override;
     [[nodiscard]] std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) override;
     [[nodiscard]] bool MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove) override;
-    [[nodiscard]] std::optional<ObjectPose> MarkerPose(ActorLife aPlayer) override;
+    [[nodiscard]] std::optional<ObjectPose> MarkerPose(ActorLife aPlayer, uint32_t aBase) override;
     void Answer(MarkerStack aStack, ObjectAddress aMarker) override;
     void SpawnNpc(uint32_t aBase, const DropSite& aSite) override;
     void SetVariable(uint32_t aForm, float aValue) override;

@@ -13,7 +13,7 @@ bool ValidEdit(const WorldCommand& aEdit)
     if (!aEdit.form || aEdit.form >= 0xff000000 || aEdit.form == kPlayer)
         return false;
     if (aEdit.op == WorldOp::PlaceMarker || aEdit.op == WorldOp::HideMarker)
-        return aEdit.form == kScriptMarker && aEdit.count == 1 && aEdit.ticket;
+        return aEdit.count == 1 && aEdit.ticket != 0;
     if (aEdit.op == WorldOp::Place)
         return aEdit.count > 0 && aEdit.count <= 8;
     return (aEdit.op == WorldOp::Enable || aEdit.op == WorldOp::Disable) && aEdit.count == 1;

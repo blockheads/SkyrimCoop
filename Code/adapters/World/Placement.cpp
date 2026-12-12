@@ -12,8 +12,11 @@
 
 namespace Coop::Native
 {
-std::optional<ObjectPose> WorldRefs::MarkerPose(ActorLife aPlayer)
+std::optional<ObjectPose> WorldRefs::MarkerPose(ActorLife aPlayer, uint32_t aBase)
 {
+    const auto* base = TESForm::GetById(aBase);
+    if (!base || base->IsTemporary() || base->IsDeleted() || base->formType != FormType::Static)
+        return {};
     const auto player = m_actors.ResolveBody(aPlayer);
     auto* actor = player.Get();
     const auto* cell = actor ? actor->GetParentCellEx() : nullptr;

@@ -33,7 +33,7 @@ struct MarkerRequest
 {
     MarkerStack stack{};
     ActorLife player{};
-    uint32_t ticket{};
+    uint32_t ticket{}, base{};
 };
 
 struct ObjectCounts

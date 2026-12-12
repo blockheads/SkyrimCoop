@@ -34,7 +34,7 @@ struct WorldPort
     [[nodiscard]] virtual std::optional<GlobalReading> Variable(uint32_t aForm) const = 0;
     [[nodiscard]] virtual std::optional<SpawnPoint> SpawnLocation(ActorLife aBody, bool aHere, uint32_t aBase) = 0;
     [[nodiscard]] virtual bool MoveNpc(const ActorSource& aActor, const MoveMarker& aMarker, const NpcMove& aMove) = 0;
-    [[nodiscard]] virtual std::optional<ObjectPose> MarkerPose(ActorLife aPlayer) = 0;
+    [[nodiscard]] virtual std::optional<ObjectPose> MarkerPose(ActorLife aPlayer, uint32_t aBase) = 0;
     virtual void Answer(MarkerStack aStack, ObjectAddress aMarker) = 0;
     virtual void SpawnNpc(uint32_t aBase, const DropSite& aSite) = 0;
     virtual void SetVariable(uint32_t aForm, float aValue) = 0;
