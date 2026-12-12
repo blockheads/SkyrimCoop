@@ -47,13 +47,25 @@ other eligible viewer on demand and accepts RequestReportSight only for the curr
 owner, life, target and outstanding ticket. Actor targets use a life, placed objects a plugin form.
 An unregistered temporary target has no portable identity and can only be tested locally.
 
-One yes suffices. If nobody sees it yet, a missing first answer blocks either verdict. An unready
-refresh retains the last answer. A continuing watch can refresh after 100 ms or repeat an outstanding
-ticket after 2 s. Idle entries retire after 10 s without demand. A waiting Papyrus call keeps demand
-active until it resumes once, is destroyed or loses its viewer or target. A permanently unavailable
-copy or silent game can therefore hold a pending call and the save boundary. Replacement drops the old
-world's waiters. Ordinary exit releases them as the other viewers leave. The callback lock protects
-only values. VM access, camera reads and transport all occur outside it.
+One yes suffices. A first pending reading holds either verdict only until an answer or one second
+of host frame time. A missing target is a no, including an unloaded placed cell or missing actor copy.
+A marker needs no mesh. The host excludes a guest from sight until its first location and while joining,
+travelling, recalled or returning. A pending travel vote alone leaves cameras available. A loading screen
+with no travel signal has the same bounded wait as a silent peer. Each waiting stack also has its own
+one-second deadline so roster churn cannot extend it. Resolution runs on the next host frame. Exit
+releases outstanding stacks, replacement drops them with the old VM.
+
+The reliable ticket is now a subscription. Guests sample locally every 100 ms and send only the first
+answer and changes. A fresh ticket every three seconds of demand confirms liveness even with no change.
+A missed confirmation invalidates the previous answer after one second and the expired ticket can no
+longer answer. Each side drops idle watches after ten seconds. The payload is unchanged. Inside one
+ticket the reliable lane supplies ordering. The leaf lock covers value lookup by viewer and target lives,
+stack retirement and outgoing work only. VM access, camera reads and transport happen outside it.
+
+For two guests and thirty steadily requested targets the old 10 Hz exchange could send 600 checks and
+600 reports per second. With stable visibility the new cadence is 60 initial checks and replies, then
+20 of each per second on average, plus actual changes. These are message counts from the schedule.
+No Whiterun packet capture or solo profile of 29889, 29924 or the command detours was run.
 
 54037 polls the registration at VM+720 hex. It calls 53829 at `1409E39D7`, sends an edge at
 `1409E3A4A` and writes state at `1409E3A62`. Unknown repeats the last state. On the first unknown the
