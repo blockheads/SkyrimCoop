@@ -283,6 +283,7 @@ TEST_CASE_METHOD(RewardGames, "A late arrival confirms long runs in order with o
     for (int i = 0; i < 130; ++i)
         Story({.kind = Award::AddPerkPoints, .count = 1});
     Frame(5);
+    REQUIRE(host.StoryRewardCount() == 130);
     away.profile.sheet->base.assign(32768, 'x');
     Join(away);
     Frame(300);

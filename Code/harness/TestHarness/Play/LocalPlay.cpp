@@ -44,8 +44,13 @@ void CountPacket(bool aRequest, std::string_view aBytes)
         return;
     if (!aRequest && opcode == kNotifyObjectState)
         ++s_objectStates;
-    s_bytes[aRequest ? RequestName(static_cast<unsigned>(opcode)) : NotifyName(static_cast<unsigned>(opcode))] +=
-        aBytes.size();
+    const auto index = static_cast<unsigned>(opcode);
+    auto& bytes = s_bytes[aRequest ? RequestName(index) : NotifyName(index)];
+    if (!bytes && !aRequest && opcode == kNotifyEntry && s_session && s_session->Playing())
+        spdlog::info("Story history at entry: {} grants", s_session->Playing()->StoryRewardCount());
+    if (!bytes && aRequest && opcode == kRequestCharacterSheet)
+        spdlog::info("First character sheet packet: {} bytes including envelope", aBytes.size());
+    bytes += aBytes.size();
 }
 
 std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
