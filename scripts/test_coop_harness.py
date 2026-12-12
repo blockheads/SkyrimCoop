@@ -23,7 +23,7 @@ from coop_harness.common import WINDOWS
 from coop_harness.errors import TestFailure
 from coop_harness.game import Game
 from coop_harness.registry import Registry
-from coop_harness.scenarios import carry, dialogue, pickup, population
+from coop_harness.scenarios import arrival, carry, dialogue, pickup, population
 from coop_harness.source_tags import tags_for
 
 
@@ -865,6 +865,16 @@ class KeyboardCarry(unittest.TestCase):
             after = self.rows(42, 0.3)
             after[player][field] = value
             self.assertFalse(carry.carrying(after, before, 2))
+
+
+class NativeArrival(unittest.TestCase):
+    def test_character_readback_needs_identity_equipment_and_statistics(self):
+        record = dict(name="Bryn", level=9, gold=42, worn=2, favorites=1, base_bytes=187, globals=3)
+        self.assertTrue(arrival.same_player(record, record | {"base_bytes": 192}))
+        for field, value in (("name", "Halla"), ("level", 10), ("gold", 0), ("worn", 1),
+                             ("favorites", 0), ("base_bytes", 0), ("globals", 0)):
+            self.assertFalse(arrival.same_player(record, record | {field: value}))
+        self.assertFalse(arrival.same_player({}, {}))
 
 
 class NpcCopies(unittest.TestCase):

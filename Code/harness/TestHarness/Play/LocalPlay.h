@@ -16,8 +16,10 @@ namespace LocalPlay
 void Update();
 void BetweenFrames();
 
-[[nodiscard]] uint16_t Host();
-[[nodiscard]] bool Connect(uint16_t aPort);
+[[nodiscard]] uint16_t Host(bool aTransfer = false);
+[[nodiscard]] bool Connect(uint16_t aPort, bool aTransfer = false);
+[[nodiscard]] std::string Problem();
+[[nodiscard]] bool Installed();
 void Disconnect();
 [[nodiscard]] bool Finish();
 [[nodiscard]] bool Connecting();

@@ -1,0 +1,46 @@
+"""Carry the guest's active character through an actual host save and Skyrim load."""
+from . import population
+from ..utilities import log
+
+
+def same_player(before, after):
+    keys = ("name", "level", "gold", "worn", "favorites", "globals")
+    return (all(key in before and before[key] == after.get(key) for key in keys)
+            and before.get("base_bytes", 0) > 0 and after.get("base_bytes", 0) > 0
+            and before.get("globals") == 3)
+
+
+def run(ctx):
+    def read(who):
+        return ctx.player_command(who, {"cmd": "character"})
+
+    for who in ("host", "guest"):
+        status = ctx.player_command(who, {"cmd": "status"})
+        session = status["session"]
+        if session["state"] != "idle" or not session["world_ready"]:
+            raise ctx.failure(f"[{who}] start two fresh games with duo --load-only --keep-running")
+    host, guest = read("host"), read("guest")
+    level = 9 if host["level"] != 9 else 10
+    count = 37 if guest["gold"] + 37 != host["gold"] else 38
+    ctx.console_on("guest", f"player.setlevel {level}")
+    ctx.console_on("guest", f"player.additem f {count}")
+
+    def distinct():
+        now = read("guest")
+        return now if now["level"] == level and now["gold"] == guest["gold"] + count else None
+
+    selected = ctx.wait_for("the guest changes level and gold", distinct, 8)
+    log(f"Before transfer: host {host}, guest {selected}")
+    port = ctx.start_session("transfer", _game=ctx.host)["port"]
+    joined = ctx.start_session(f"transfer join {port}", _game=ctx.guest, timeout=195)
+    if joined.get("transfer") is not True:
+        raise ctx.failure(f"The guest became ready without loading a world: {joined}")
+
+    for who, before in (("host", host), ("guest", selected)):
+        after = read(who)
+        log(f"After transfer: {who} {after}")
+        if after["installed"] is not (who == "guest") or not same_player(before, after):
+            raise ctx.failure(f"[{who}] character changed on entry: {before} -> {after}")
+    population.observe(ctx, "both player models appear and start animating",
+                       lambda host, guest: population.player_ready(host, 2) and population.player_ready(guest, 1),
+                       timeout=15)

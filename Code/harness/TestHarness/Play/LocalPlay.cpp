@@ -4,8 +4,11 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
+#include <adapters/Saves/Install.h>
 #include <chrono>
 #include <core/Profile.h>
+#include <join/rules/Picker.h>
+#include <spdlog/spdlog.h>
 
 namespace Coop::LocalPlay
 {
@@ -15,20 +18,49 @@ std::unique_ptr<NetworkGame> s_session;
 bool s_reading{};
 uint64_t s_world{};
 
-std::unique_ptr<NetworkGame> Open()
+std::optional<Character> s_traveler;
+std::string s_problem;
+
+std::unique_ptr<NetworkGame> Open(bool aTransfer, bool aHost)
 {
+    s_problem.clear();
+    s_traveler.reset();
     if (s_session || !Runtime::Ready() || Native::ReadingItems())
         return {};
-    return std::make_unique<NetworkGame>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
+    if (!aTransfer)
+        return std::make_unique<NetworkGame>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
+    auto record = ReadCharacter(Runtime::Saves().Player());
+    if (!record.sheet)
+    {
+        s_problem = record.problem;
+        return {};
+    }
+    const uint64_t account = aHost ? 909 : 707;
+    s_traveler = Character{
+        CharacterId{account},   {SubjectId{account}, LifeId{1}}, Native::ReadBag(), StoryId{account}, 0, true, account,
+        std::move(record.sheet)};
+    return std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), aHost ? 707u : 909u);
+}
+
+bool Select(NetworkGame& aSession)
+{
+    if (!s_traveler || !aSession.Offer())
+        return true;
+    const auto& offer = *aSession.Offer();
+    const auto rows = Choices(offer, {}, &*s_traveler, nullptr);
+    if (rows.size() != 1)
+        return false;
+    const auto pick = Pick(rows.front(), offer, {}, &*s_traveler, nullptr);
+    return pick && aSession.Choose(*pick);
 }
 } // namespace
 
-uint16_t Host()
+uint16_t Host(bool aTransfer)
 {
-    auto session = Open();
+    auto session = Open(aTransfer, true);
     if (!session)
         return 0;
-    const auto port = session->Host(WorldId{++s_world});
+    const auto port = session->Host(WorldId{++s_world}, s_traveler.value_or(Character{}));
     if (port)
     {
         Runtime::Attach(session->Callbacks());
@@ -37,9 +69,9 @@ uint16_t Host()
     return port;
 }
 
-bool Connect(uint16_t aPort)
+bool Connect(uint16_t aPort, bool aTransfer)
 {
-    auto session = Open();
+    auto session = Open(aTransfer, false);
     if (!session || !session->Connect(aPort))
         return false;
     Runtime::Attach(session->Callbacks());
@@ -62,8 +94,17 @@ void Update()
     const auto previous = s_session->Callbacks();
     const auto now = std::chrono::steady_clock::now().time_since_epoch();
     s_session->Update(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(now).count()));
-    if (!s_session->Playing() && !s_session->Connecting())
+    if (!Select(*s_session))
+    {
+        s_problem = "The current character was unavailable in the picker.";
         return Disconnect();
+    }
+    if (!s_session->Playing() && !s_session->Connecting())
+    {
+        s_problem = s_session->Problem();
+        spdlog::info("Local session closed: {}", s_problem);
+        return Disconnect();
+    }
     if (previous != s_session->Callbacks())
         Runtime::Attach(s_session->Callbacks());
 #if COOP_PROFILER
@@ -82,8 +123,6 @@ void BetweenFrames()
     Runtime::Saves().Pump(s_session ? s_session->Playing() : nullptr);
     if (!s_session)
         return;
-    if (const auto input = s_session->Callbacks(); input && input->replaced)
-        Disconnect();
     if (!s_session->Callbacks())
     {
         s_session->BetweenFrames();
@@ -91,7 +130,7 @@ void BetweenFrames()
             s_session.reset();
         return;
     }
-    if (!Runtime::Ready())
+    if (!Runtime::Ready() && !Runtime::Saves().Transferring())
         return;
     const auto reading = Native::ReadingItems();
     if (auto* game = s_session->Playing(); game && s_reading && !reading)
@@ -109,7 +148,17 @@ bool Finish()
 
 bool Connecting()
 {
-    return s_session && s_session->Connecting();
+    return s_session && (s_session->Connecting() || (s_session->Playing() && !s_session->InParty()));
+}
+
+std::string Problem()
+{
+    return s_session && !s_session->Problem().empty() ? s_session->Problem() : s_problem;
+}
+
+bool Installed()
+{
+    return s_session && s_session->InParty() && s_session->Playing()->Loading() == LoadResult::Loaded;
 }
 
 std::shared_ptr<const InventoryView> InventoryStatus()

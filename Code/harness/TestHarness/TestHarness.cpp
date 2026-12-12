@@ -2,6 +2,7 @@
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
 #include <Play/Runtime.h>
+#include <Play/Storage.h>
 #include <PlayerCharacter.h>
 #include <ProcAddress.h>
 #include <RTTI.h>
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <hotreload/Exports.h>
 #include <inventory/InventoryTypes.h>
+#include <join/Installation.h>
 #include <nlohmann/json.hpp>
 
 namespace TestHarness
@@ -42,6 +44,7 @@ struct Session
     std::string state{"idle"};
     std::string error;
     uint16_t port{};
+    bool transfer{};
     Clock::time_point deadline;
 
     void Poll(const std::filesystem::path& aDirectory, Clock::time_point aNow)
@@ -53,19 +56,20 @@ struct Session
             if (const auto join = JoinPort(line))
             {
                 request = line;
+                transfer = TransfersWorld(line);
                 state = "waiting_for_world";
                 port = *join;
                 error.clear();
-                deadline = aNow + std::chrono::seconds(60);
+                deadline = aNow + std::chrono::seconds(transfer ? 190 : 60);
             }
         }
         if (state == "waiting_for_world" && Coop::Runtime::Ready() && !Coop::Native::ReadingItems())
         {
             if (port)
-                state = Play::Connect(port) ? "joining" : "failed";
+                state = Play::Connect(port, transfer) ? "joining" : "failed";
             else
             {
-                port = Play::Host();
+                port = Play::Host(transfer);
                 state = port ? "ready" : "failed";
             }
             if (state == "failed")
@@ -84,6 +88,8 @@ struct Session
             state = "failed";
             error = "timed out waiting for both games";
         }
+        if (state == "failed" && !Play::Problem().empty())
+            error = Play::Problem();
         if (state == "ready" && !Play::InventoryStatus())
             state = "disconnected";
     }
@@ -122,6 +128,7 @@ Json Status()
               {"state", s_session.state},
               {"port", s_session.port},
               {"error", s_session.error},
+              {"transfer", Play::Installed()},
               {"world_ready", Coop::Runtime::Ready()}}},
             {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes}}},
             {"player", view ? static_cast<uint32_t>(view->player) : 0},
@@ -223,6 +230,34 @@ Json Command(const Json& aRequest)
     }
     if (!Coop::Runtime::Ready())
         return Error("not in the world yet");
+    if (command == "character")
+    {
+        const auto read = Coop::ReadCharacter(Coop::Runtime::Saves().Player());
+        if (!read.sheet)
+            return Error(read.problem);
+        const auto& sheet = *read.sheet;
+        const auto bag = Coop::Native::ReadBag();
+        int64_t gold{};
+        size_t worn{};
+        for (const auto& [item, count] : bag)
+        {
+            if (item.base == Coop::kGold)
+                gold += count;
+            if (item.worn || item.wornLeft)
+                ++worn;
+        }
+        return {{"ok", true},
+                {"name", sheet.name},
+                {"level", sheet.level},
+                {"gold", gold},
+                {"worn", worn},
+                {"stacks", bag.size()},
+                {"base_bytes", sheet.base.size()},
+                {"globals", sheet.personal.globals.size()},
+                {"favorites", sheet.personal.favorites.size()},
+                {"effects", sheet.personal.effects.size()},
+                {"installed", Play::Installed()}};
+    }
     if (command == "actor_timings")
     {
 #if COOP_PROFILER

@@ -17,7 +17,6 @@ namespace
 constexpr PlayerId kHost{1};
 constexpr uint32_t kProtocol = 12;
 constexpr uint64_t kHandshakeMs = 15000;
-constexpr uint64_t kChoiceMs = 10 * 60 * 1000;
 
 struct Hello
 {
@@ -67,7 +66,7 @@ struct Loaded
 
 bool Read(std::span<const uint8_t> aData, auto& aMessage)
 {
-    if (aData.size() > 8u * 1024u * 1024u)
+    if (aData.size() > size_t{8} * 1024 * 1024)
         return false;
     Wire::Buffer::Reader reader(aData);
     Wire::Read(reader, aMessage);
@@ -215,6 +214,7 @@ bool NetworkGame::Refuse(Peer aPeer, std::string aReason)
 bool NetworkGame::OfferCharacters(Peer aPeer, Pending& aJoin)
 {
     aJoin.selected.reset();
+    aJoin.deadline = UINT64_MAX;
     Catalogue catalogue{m_game->World(), m_game->Story()};
     for (const auto& saved : m_game->SavedCharacters(aJoin.account))
     {
@@ -293,7 +293,7 @@ bool NetworkGame::Handshake(Peer aPeer, std::span<const uint8_t> aBytes, uint64_
     auto& join = it->second;
     if (m_server)
     {
-        join.deadline = aNow + kChoiceMs;
+        join.deadline = UINT64_MAX; // An authenticated player can stay in character creation.
         return Welcome(aPeer, aBytes);
     }
     if (!m_game)
@@ -319,12 +319,13 @@ bool NetworkGame::Handshake(Peer aPeer, std::span<const uint8_t> aBytes, uint64_
             return false;
         if (const auto mismatch = CompareGames(m_install.View(), hello.install.View()))
             return Refuse(aPeer, DescribeMismatch(*mismatch));
-        join.deadline = aNow + kChoiceMs;
+        join.deadline = UINT64_MAX; // An authenticated player can stay in character creation.
         return OfferCharacters(aPeer, join);
     }
     Choice choice;
     if (!Read(aBytes, choice) || join.selected)
         return false;
+    join.deadline = aNow + 180000;
     join.selected = std::move(choice.selection);
     return true;
 }

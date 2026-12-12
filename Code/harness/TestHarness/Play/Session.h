@@ -19,6 +19,12 @@ namespace TestHarness
     return port;
 }
 
+[[nodiscard]] inline bool TransfersWorld(std::string_view aLine)
+{
+    return aLine.size() >= 41 && aLine.substr(32, 9) == " transfer";
+}
+
+// An optional " transfer" before the join command uses actual character and world installation.
 // session.txt contains "<32 hex digits>" to host or "<32 hex digits> join <port>".
 inline std::optional<uint16_t> JoinPort(std::string_view aLine)
 {
@@ -26,7 +32,7 @@ inline std::optional<uint16_t> JoinPort(std::string_view aLine)
     if (aLine.size() < kIdSize ||
         aLine.substr(0, kIdSize).find_first_not_of("0123456789abcdef") != std::string_view::npos)
         return {};
-    aLine.remove_prefix(kIdSize);
+    aLine.remove_prefix(kIdSize + (TransfersWorld(aLine) ? 9 : 0));
     if (aLine.empty())
         return 0;
     constexpr std::string_view prefix = " join ";

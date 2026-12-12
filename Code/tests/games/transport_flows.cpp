@@ -171,6 +171,9 @@ TEST_CASE("The harness accepts exactly a session id with an optional nonzero joi
     const std::string id = "0123456789abcdef0123456789abcdef";
     CHECK(TestHarness::JoinPort(id) == 0);
     CHECK(TestHarness::JoinPort(id + " join 65535") == 65535);
+    CHECK(TestHarness::JoinPort(id + " transfer") == 0);
+    CHECK(TestHarness::JoinPort(id + " transfer join 42") == 42);
+    CHECK_FALSE(TestHarness::JoinPort(id + " transferX"));
     CHECK_FALSE(TestHarness::JoinPort("garbage"));
     CHECK_FALSE(TestHarness::JoinPort(id + " join 65537"));
     CHECK_FALSE(TestHarness::JoinPort(id + " join -1"));

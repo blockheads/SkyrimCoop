@@ -2,6 +2,7 @@
 from .scenarios import arrest_repro, combat, crime, dialogue_regression, dialogue_repro, dialogue_stress, followers, menus, rewards, v1
 from .scenarios import (
     ai,
+    arrival,
     carry,
     dialogue,
     input,
@@ -82,6 +83,7 @@ JOURNEY_FLOWS = frozenset({
 
 
 def register_flows(registry):
+    registry.add("native-arrival", ["session", "inventory"], arrival.run, fixture="loaded")  # hand-written: real host save and guest load
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
     registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded")  # hand-written: native models before and after local admission
     registry.add("npc-fast-leave", ["npc", "copies"], population.quick_leave, fixture="loaded")  # hand-written: leave at first registration
