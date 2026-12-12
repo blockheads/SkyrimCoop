@@ -65,9 +65,9 @@ bool Session::Admit(PlayerId aPlayer)
     return Available(aPlayer) && m_members.insert(aPlayer).second;
 }
 
-bool Session::Reserve(PlayerId aPlayer)
+bool Session::Reserve(PlayerId aPlayer, bool aChatOnly)
 {
-    return aPlayer != m_host && Available(aPlayer) && m_arriving.try_emplace(aPlayer).second;
+    return aPlayer != m_host && Available(aPlayer) && m_arriving.try_emplace(aPlayer, Pending{aChatOnly}).second;
 }
 
 void Session::Retain(PlayerId aPlayer)
@@ -122,8 +122,12 @@ std::vector<Delivery> Session::Drain()
             if (!m_members.contains(entry.sender) && !m_arriving.contains(entry.sender))
                 continue;
             message.request = RequestMessageFactory{}.Extract(reader);
-            if (m_arriving.contains(entry.sender) && message.request && message.request->GetOpcode() != kRequestEntry)
-                continue;
+            if (const auto pending = m_arriving.find(entry.sender); pending != m_arriving.end() && message.request)
+            {
+                const auto allowed = pending->second.chatOnly ? kRequestChatLine : kRequestEntry;
+                if (message.request->GetOpcode() != allowed)
+                    continue;
+            }
         }
         else
             message.notice = NotifyMessageFactory{}.Extract(reader);
@@ -148,7 +152,7 @@ void Session::Route(PlayerId aTo, std::string aBytes, bool aReliable)
 
 void Session::Send(const RequestMessage& aRequest)
 {
-    if (!m_playing && aRequest.GetOpcode() != kRequestEntry)
+    if (!m_playing && aRequest.GetOpcode() != (m_chatOnly ? kRequestChatLine : kRequestEntry))
         return;
     auto bytes = Encode(m_world, aRequest);
     if (m_local == m_host)
@@ -208,6 +212,15 @@ void HostOutput::Publish(const NotifyMessage& aChange)
 void HostOutput::Broadcast(const NotifyMessage& aNotice, PlayerId aExcept)
 {
     Distribute(Encode(m_session.World(), aNotice), true, aExcept);
+}
+
+void HostOutput::Announce(const NotifyMessage& aNotice, PlayerId aExcept)
+{
+    const auto bytes = Encode(m_session.World(), aNotice);
+    Distribute(bytes, true, aExcept);
+    for (const auto& [player, pending] : m_session.m_arriving)
+        if (pending.chatOnly && player != aExcept)
+            m_session.Route(player, bytes, true);
 }
 
 void HostOutput::RelayPose(const NotifyPose& aPose)

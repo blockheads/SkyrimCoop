@@ -73,10 +73,19 @@ class Session
     {
         m_playing = aPlaying;
     }
+    void WaitForHostLoad()
+    {
+        m_playing = false;
+        m_chatOnly = true;
+    }
+    [[nodiscard]] bool ChatOnly() const
+    {
+        return m_chatOnly;
+    }
     void ContinueConnections(Session& aPrevious);
     [[nodiscard]] bool Admit(PlayerId aPlayer);
     // An authenticated arrival can acknowledge installation but cannot submit gameplay.
-    [[nodiscard]] bool Reserve(PlayerId aPlayer);
+    [[nodiscard]] bool Reserve(PlayerId aPlayer, bool aChatOnly = false);
     void Retain(PlayerId aPlayer);
     void Activate(PlayerId aPlayer);
     void Leave(PlayerId aPlayer);
@@ -97,6 +106,7 @@ class Session
     std::set<PlayerId> m_members;
     struct Pending
     {
+        bool chatOnly{};
         bool retaining{};
         std::vector<Packet> changes;
     };
@@ -105,6 +115,7 @@ class Session
     std::shared_ptr<Inbox> m_inbox;
     std::vector<Packet> m_packets;
     bool m_playing{true};
+    bool m_chatOnly{};
     uint64_t m_nextAction{};
 };
 
@@ -123,6 +134,8 @@ class HostOutput
     // Publish retains durable changes for arrivals. Broadcast reaches only games already playing.
     void Publish(const NotifyMessage& aChange);
     void Broadcast(const NotifyMessage& aNotice, PlayerId aExcept = {});
+    // Roster changes and typed chat also reach seats waiting for the host to load.
+    void Announce(const NotifyMessage& aNotice, PlayerId aExcept = {});
     void RelayPose(const NotifyPose& aPose);
     void RelayPose(const NotifyActorSample& aPose);
 

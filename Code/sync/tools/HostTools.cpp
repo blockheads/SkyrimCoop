@@ -23,13 +23,23 @@ void HostTools::Enter(GameLoop, PlayerId aPlayer)
     m_entering.insert(aPlayer);
 }
 
+void HostTools::Wait(GameLoop, PlayerId aPlayer, ActorLife aBody, const std::optional<CharacterSheet>& aSheet)
+{
+    // A name for chat, with no actor, inventory or authority in the wiped world.
+    auto& profile = m_members[aPlayer];
+    profile = DescribeMember(aPlayer, aBody, true, aSheet ? &*aSheet : nullptr, nullptr);
+    m_out.Announce(MessageFrom<NotifyPartyMember>({aPlayer, profile, true}), aPlayer);
+    for (const auto& [player, member] : m_members)
+        m_out.SendTo(aPlayer, MessageFrom<NotifyPartyMember>({player, member}));
+}
+
 void HostTools::Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive,
                      const std::optional<CharacterSheet>& aSheet, const ActorRecord* apActor, bool aDirect)
 {
     const bool entering = m_entering.erase(aPlayer) != 0;
     auto& member = m_members[aPlayer];
     member = DescribeMember(aPlayer, aBody, aAlive, aSheet ? &*aSheet : nullptr, apActor);
-    m_out.Broadcast(MessageFrom<NotifyPartyMember>({aPlayer, member, aDirect || entering}), aPlayer);
+    m_out.Announce(MessageFrom<NotifyPartyMember>({aPlayer, member, aDirect || entering}), aPlayer);
     if (m_difficulty)
         m_out.SendTo(aPlayer, MessageFrom<NotifyDifficulty>({*m_difficulty}));
 }
@@ -47,7 +57,7 @@ void HostTools::Leave(GameLoop, PlayerId aPlayer)
 {
     m_entering.erase(aPlayer);
     if (m_members.erase(aPlayer))
-        m_out.Broadcast(MessageFrom<NotifyPartyMember>({aPlayer, {}}));
+        m_out.Announce(MessageFrom<NotifyPartyMember>({aPlayer, {}}));
 }
 
 void HostTools::Update(PlayerId aPlayer, const PartyProfile& aProfile)
@@ -56,7 +66,7 @@ void HostTools::Update(PlayerId aPlayer, const PartyProfile& aProfile)
     if (member == aProfile)
         return;
     member = aProfile;
-    m_out.Broadcast(MessageFrom<NotifyPartyMember>({aPlayer, member}));
+    m_out.Announce(MessageFrom<NotifyPartyMember>({aPlayer, member}));
 }
 
 void HostTools::Life(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive)
@@ -89,7 +99,7 @@ bool HostTools::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMes
     if (const auto* line = MessageAs<RequestChatLine>(aMessage))
     {
         if (const auto speech = DecideSpeech(aSender, m_members.contains(aSender), line->text))
-            m_out.Broadcast(MessageFrom<NotifyChatLine>(*speech));
+            m_out.Announce(MessageFrom<NotifyChatLine>(*speech));
         return true;
     }
     if (const auto* setting = MessageAs<RequestDifficulty>(aMessage))

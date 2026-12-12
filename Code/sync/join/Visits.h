@@ -84,6 +84,7 @@ struct Visits
         : records(static_cast<StoryId>(aSession.World())), m_session(aSession), m_out(aSession)
     {
     }
+    [[nodiscard]] bool Wait(PlayerId aPlayer, const Character& aChoice);
     [[nodiscard]] bool Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow);
     [[nodiscard]] Visitor* Reply(PlayerId aPlayer, const EntryStatus& aReply);
     void Ready(PlayerId aPlayer, Visitor& aVisitor);
@@ -93,6 +94,8 @@ struct Visits
     void PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow);
     void Transfer(uint64_t aNow);
 
+    // Keep the original choice. Rewards and bindings must be resolved in the world the host loads.
+    CharacterRoster waiting;
     std::map<PlayerId, Visitor> visitors;
     std::optional<Capture> capture;
     SaveResult saving{SaveResult::Waiting};

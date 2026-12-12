@@ -48,7 +48,8 @@ void Visits::Ready(PlayerId aPlayer, Visitor& aVisitor)
 
 bool Visits::Present(CharacterId aId) const
 {
-    return std::ranges::any_of(records.Read().playing, [aId](const auto& a) { return a.second.character == aId; }) ||
+    return std::ranges::any_of(waiting, [aId](const auto& a) { return a.second.id == aId; }) ||
+           std::ranges::any_of(records.Read().playing, [aId](const auto& a) { return a.second.character == aId; }) ||
            std::ranges::any_of(visitors, [aId](const auto& a) { return a.second.selected.id == aId; });
 }
 
@@ -59,6 +60,16 @@ std::optional<Character> Visits::Preview(const Character& aCharacter) const
     const auto& roster = records.Read();
     return ResolveCharacter(aCharacter, Find(roster.offline, aCharacter.id), roster.story, roster.rewards,
                             CharacterSource::Joining);
+}
+
+bool Visits::Wait(PlayerId aPlayer, const Character& aChoice)
+{
+    if (std::ranges::any_of(waiting, [&](const auto& a) { return a.second.body.actor == aChoice.body.actor; }) ||
+        std::ranges::any_of(visitors, [&](const auto& a) { return a.second.selected.body.actor == aChoice.body.actor; }) ||
+        !m_session.Reserve(aPlayer, true))
+        return false;
+    waiting.emplace(aPlayer, aChoice);
+    return true;
 }
 
 bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)
@@ -80,6 +91,7 @@ bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)
 
 void Visits::Cancel(PlayerId aPlayer)
 {
+    waiting.erase(aPlayer);
     if (capture && capture->guests.erase(aPlayer) && capture->guests.empty())
     {
         capture.reset();

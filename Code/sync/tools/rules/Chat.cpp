@@ -164,9 +164,24 @@ ChatCommand ParseCommand(std::string_view aText)
         "Use /invite <Steam name>, /leave, /steam, /difficulty [name], /settime, /weather, /tpa or /leash [on|off]."};
 }
 
-ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std::optional<uint32_t> aDifficulty)
+ChatCommand DecideCommand(std::string_view aText, bool aPlaying, bool aHost, std::optional<uint32_t> aDifficulty,
+                          bool aChatOnly)
 {
     auto command = ParseCommand(aText);
+    if (aChatOnly)
+    {
+        switch (command.action)
+        {
+        case ChatAction::Gather:
+        case ChatAction::Leash:
+        case ChatAction::SetTime:
+        case ChatAction::SetWeather:
+        case ChatAction::SetDifficulty:
+            return {ChatAction::Notify, "Wait until you are back in play to use that command."};
+        default:
+            return command;
+        }
+    }
     if (!aPlaying && (command.action == ChatAction::Gather || command.action == ChatAction::Leash))
         return {ChatAction::Notify, "Join a party before using a travel command."};
     if (command.action == ChatAction::ShowDifficulty)

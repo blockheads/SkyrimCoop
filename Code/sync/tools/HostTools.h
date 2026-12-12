@@ -21,6 +21,7 @@ class HostTools
         return m_members;
     }
     void Enter(GameLoop, PlayerId aPlayer);
+    void Wait(GameLoop, PlayerId aPlayer, ActorLife aBody, const std::optional<CharacterSheet>& aSheet);
     void Join(GameLoop, PlayerId aPlayer, ActorLife aBody, bool aAlive, const std::optional<CharacterSheet>& aSheet,
               const ActorRecord* apActor, bool aDirect);
     void Snapshot(GameLoop, PlayerId aRecipient, PlayerId aMember, bool aAlive, const ActorRecord* apActor);

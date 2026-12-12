@@ -1,4 +1,5 @@
 #include <Messages/CopyMessages.h>
+#include <Messages/DeathMessages.h>
 #include <Messages/PairMessages.h>
 #include <Messages/PartyToolsMessages.h>
 #include <Messages/TimeMessages.h>
@@ -13,7 +14,9 @@ namespace Coop
 {
 ChatCommand PartyTools::Submit(std::string_view aText)
 {
-    auto command = DecideCommand(aText, m_session.AcceptingInput(), m_session.Local() == m_host, m_difficulty);
+    const auto* local = Find(m_members, m_session.Local());
+    auto command = DecideCommand(aText, m_session.AcceptingInput(), m_session.Local() == m_host, m_difficulty,
+                                 m_session.ChatOnly() || (local && !local->alive));
     if (command.action == ChatAction::Say)
         m_session.Send(MessageFrom<RequestChatLine>({command.text}));
     else if (command.action == ChatAction::Notify)
@@ -88,6 +91,12 @@ void PartyTools::OnNotice(GameLoop, const NotifyMessage& aMessage)
     {
         if (auto profile = ObserveMember(Find(m_members, actor->owner), *actor))
             Change({actor->owner, std::move(profile)});
+    }
+    if (const auto* fall = MessageAs<NotifyPlayerFall>(aMessage))
+    {
+        const auto victim = PlayerOf(m_members, fall->body);
+        if (const auto* member = Find(m_members, victim))
+            Change({victim, WithLife(*member, fall->body, false)}, Find(m_members, PlayerOf(m_members, fall->killer)));
     }
     if (const auto* death = MessageAs<NotifyPairDeath>(aMessage))
     {
