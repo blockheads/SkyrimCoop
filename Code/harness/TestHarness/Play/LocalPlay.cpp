@@ -209,6 +209,14 @@ bool Installed()
     return s_session && s_session->InParty() && s_session->Playing()->Loading() == LoadResult::Loaded;
 }
 
+PartyFollower FollowerStatus(ActorLife aBody)
+{
+    if (auto* game = s_session ? s_session->Playing() : nullptr)
+        if (const auto* follower = game->Companions().FindMember(aBody))
+            return *follower;
+    return {};
+}
+
 Conversation ConversationStatus()
 {
     return s_session && s_session->Playing() ? s_session->Playing()->Conversations().Current() : Conversation{};

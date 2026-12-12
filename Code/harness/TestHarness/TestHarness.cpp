@@ -445,6 +445,8 @@ Json Command(const Json& aRequest)
         return ReadSky(aRequest.value("region", 0u));
     if (command == "dialogue")
         return DialogueStatus(s_frames);
+    if (command == "follower_status")
+        return FollowerStatus(aRequest.at("actor").get<uint32_t>());
     if (command == "dialogue_trace")
         return TakeDialogueTrace();
     if (command == "force_greet")

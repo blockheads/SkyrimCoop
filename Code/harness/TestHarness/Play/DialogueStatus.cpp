@@ -1,9 +1,11 @@
+#include <AI/AIProcess.h>
 #include <Camera/PlayerCamera.h>
 #include <Forms/TESQuest.h>
 #include <Forms/TESTopicInfo.h>
 #include <Functions/Actor.h>
 #include <Interface/FxDelegateArgs.h>
 #include <Interface/IMenu.h>
+#include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
 #include <Misc/MenuTopicManager.h>
 #include <Play/Runtime.h>
@@ -12,6 +14,8 @@
 #include <TestHarness/Play/DialogueStatus.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <Values/Conversation.h>
+#include <copy/CopyTypes.h>
+#include <copy/rules/Population.h>
 #include <adapters/Actors/Reference.h>
 #include <chrono>
 #include <limits>
@@ -134,6 +138,42 @@ Json DialogueStatus(uint64_t aFrame)
               {"participants", current.participants},
               {"highlight", current.highlight},
               {"picked", current.picked}}}};
+}
+
+Json FollowerStatus(uint32_t aForm)
+{
+    const auto view = Coop::LocalPlay::ActorStatus();
+    const auto* actor = Cast<Actor>(TESForm::GetById(aForm));
+    if (!view || !actor || actor->IsDeleted())
+        return {{"ok", true}, {"ready", false}};
+    const auto local = view->here == view->host;
+    Coop::ActorLife body;
+    for (const auto& [id, row] : view->actors)
+        if (!row.record.player && (local ? id == Coop::NpcSubject(aForm) : row.binding && row.binding->form == aForm))
+        {
+            body = row.record.actor.body;
+            break;
+        }
+    const auto state = Coop::LocalPlay::FollowerStatus(body);
+    auto* quest = local ? Cast<TESQuest>(TESForm::GetById(0x750ba)) : nullptr;
+    const auto* process = actor->currentProcess;
+    const auto* menu = UI::Get();
+    const auto handle = menu && menu->GetMenuOpen("ContainerMenu") ? ContainerMenu::GetTargetRefHandle() : 0u;
+    return {{"ok", true},
+            {"ready", body != Coop::ActorLife{}},
+            {"player", view->local.actor},
+            {"subject", body.actor},
+            {"life", body.life},
+            {"member", state.member},
+            {"leader", state.leader.actor},
+            {"waiting", state.waiting},
+            {"teammate", (actor->flags1 & Actor::kPlayerTeammate) != 0},
+            {"wait_value", actor->GetActorValue(95)},
+            {"sneaking", actor->actorState.IsSneaking()},
+            {"following", process ? TESObjectREFR::ActorIdByHandle(process->followTarget) : 0u},
+            {"trade", handle ? TESObjectREFR::ActorIdByHandle(handle) : 0u},
+            {"human", quest ? Id(quest->GetAliasedRef(0)) : 0u},
+            {"animal", quest ? Id(quest->GetAliasedRef(1)) : 0u}};
 }
 
 void ObserveDialogue()

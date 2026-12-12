@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/BodyMotion.h>
+#include <Values/Followers.h>
 #include <core/ActorTypes.h>
 #include <death/DeathTypes.h>
 #include <kill_moves/PairTypes.h>
@@ -32,6 +33,7 @@ void Disconnect();
 [[nodiscard]] bool Finish();
 [[nodiscard]] bool Connecting();
 [[nodiscard]] Conversation ConversationStatus();
+[[nodiscard]] PartyFollower FollowerStatus(ActorLife aBody);
 [[nodiscard]] DeathScreen ReadDeath();
 [[nodiscard]] std::shared_ptr<const InventoryView> InventoryStatus();
 [[nodiscard]] std::shared_ptr<const CopyView> ActorStatus();
