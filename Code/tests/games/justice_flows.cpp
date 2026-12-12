@@ -77,6 +77,7 @@ TEST_CASE_METHOD(CrimeGames, "Another player in sight cannot expose a hidden gue
     home.law.detection[second.actor] = 100;
     home.law.Respond();
     Frame();
+    CHECK_FALSE(home.law.pending);
     CHECK(home.law.lines.empty());
     CHECK(guest.law.lines.empty());
     CHECK(guest.law.state == PartyCrime{});
@@ -454,6 +455,8 @@ TEST_CASE_METHOD(CrimeGames, "A witnessed theft adds one line to the thief and b
     home.law.detection[second.actor] = 34;
     Take();
     REQUIRE(home.law.pending);
+    REQUIRE(home.law.input->Pending(FakeJustice::keeperProcess, home.law.pending, FakeJustice::keeperHandle).decision ==
+            WitnessDecision::Seen);
     home.law.detection[second.actor] = -18;
     home.law.Respond();
     Frame(32);
@@ -813,4 +816,39 @@ TEST_CASE_METHOD(CrimeGames,
     CHECK(guest.combat.copies.at(guard.actor).target == second);
     CHECK(other.combat.copies.at(guard.actor).target == second);
     CHECK(home.combat.enemies.at(guard.actor).hostile);
+}
+
+TEST_CASE("A guest pickup reaching the host before a guard choice is judged before that line spends gold",
+          "[crime][witness][dialogue][req:general/once:R3][req:features/crime:R1]")
+{
+    CrimeGames games({{goldStack, 5}});
+    auto& home = games.home;
+    auto& guest = games.guest;
+    home.law.Report(5);
+    games.bags.Place({cup, Stolen(), true});
+    for (auto* side : {&home, &guest})
+    {
+        side->items.objects[cup] = true;
+        side->items.stacks[cup] = {Stolen(), 1};
+    }
+    games.Arrest();
+    REQUIRE(home.law.sightings.at(second.actor) >= 3);
+    home.law.detection[second.actor] = 34;
+    home.menu.onSay = [&](const LineCause&) {
+        REQUIRE(home.law.thefts.size() == 1);
+        const auto seen =
+            home.law.input->Pending(FakeJustice::keeperProcess, home.law.pending, FakeJustice::keeperHandle);
+        REQUIRE(seen.decision == WitnessDecision::Seen);
+        home.law.input->Paid({5, {guard}});
+        home.law.Write({});
+    };
+    // Both requests are already in the same reliable batch when the host resumes.
+    guest.items.forbidden.insert(cup);
+    Tap(guest.game);
+    guest.Pick();
+    games.Frame();
+    REQUIRE(home.menu.picks.size() == 1);
+    CHECK(games.bags.CountStack(ben, goldStack) == 0);
+    CHECK(games.bags.CountStack(ben, Stolen()) == 1);
+    CHECK(guest.law.state == PartyCrime{});
 }
