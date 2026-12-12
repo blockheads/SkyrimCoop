@@ -265,7 +265,7 @@ bool Conversations::HoldReady() const
     if (s_presenting)
         return false;
     const auto display = m_display.load();
-    return display && !display->topics.empty();
+    return display && display->HoldsProgress();
 }
 
 bool Conversations::Closed(MenuTopicManager* apManager, const MenuOpenCloseEvent* apEvent)

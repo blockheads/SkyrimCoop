@@ -17,23 +17,26 @@ class Dialogue
     {
         return m_current;
     }
-    void OnNotice(GameLoop, const NotifyMessage& aNotice);
+    // Only an accepted forced interruption may close another menu.
+    [[nodiscard]] bool OnNotice(GameLoop, const NotifyMessage& aNotice);
     [[nodiscard]] bool Present(GameLoop, ActorLife aLocal, const Conversation* apHost);
     void MissedFrame(GameLoop)
     {
         m_speech.clear();
+        m_subtitle.reset();
     }
     void Shutdown(GameLoop, bool aReplaced);
 
   private:
     bool UpdateMenu(const DialogueScreen& aScreen);
-    void Follow(const DialogueScreen& aScreen, ActorLife aLocal);
+    void Follow(const DialogueScreen& aScreen, ActorLife aLocal, bool aRemote);
     void Drawn();
     void Hide();
     Session& m_session;
     DialoguePort* m_pPort;
     Conversation m_current;
-    ActionId m_leaving{};
+    ActionId m_leaving{}, m_revision{};
+    std::optional<NpcSpeech> m_subtitle;
     DialogueMenuState m_menu;
     std::vector<NpcSpeech> m_speech;
 };

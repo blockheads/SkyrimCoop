@@ -81,7 +81,8 @@ struct Conversation
     template <class T> void Fields(T& a) noexcept
     {
         a(turn, speaker, target, greeting, highlight, highlightChange, forced, choices, goodbye,
-          Wire::List(participants, kMaxPartyPlayers), Wire::List(rows, kDialogueRows), Wire::Blob(picked, kDialogueText));
+          Wire::List(participants, kMaxPartyPlayers), Wire::List(rows, kDialogueRows),
+          Wire::Blob(picked, kDialogueText));
     }
     bool operator==(const Conversation&) const = default;
 };
@@ -91,9 +92,10 @@ struct ConversationUpdate
     Conversation current;
     bool restore{}; // A refused click spent the menu's pick lock.
     bool interrupt{};
+    ActionId revision{}; // Includes a close, whose current conversation is empty.
     template <class T> void Fields(T& a) noexcept
     {
-        a(current, restore, interrupt);
+        a(current, restore, interrupt, revision);
     }
     bool operator==(const ConversationUpdate&) const = default;
 };

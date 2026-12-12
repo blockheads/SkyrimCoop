@@ -14,7 +14,7 @@ bool HostDialogue::Request(GameLoop, PlayerId aSender, const DialogueVote& aVote
         if (!InterruptOffers({aSender, aVote}, m_host, valid) ||
             (m_current.forced && m_current.speaker == aVote.speaker))
             return false;
-        m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true}));
+        m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, true, m_out.NewAction()}));
         m_pending.push_back({aSender, aVote});
         return true;
     }
@@ -31,7 +31,7 @@ void HostDialogue::Present(GameLoop, PlayerId aPlayer, bool aAlive)
         m_current.participants.push_back(aPlayer);
         return Publish();
     }
-    m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current}));
+    m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current, false, false, m_out.NewAction()}));
 }
 
 void HostDialogue::Publish()
@@ -39,12 +39,12 @@ void HostDialogue::Publish()
     if (m_sent == m_current)
         return;
     m_sent = m_current;
-    m_out.Broadcast(MessageFrom<NotifyConversation>({m_current}), m_host);
+    m_out.Broadcast(MessageFrom<NotifyConversation>({m_current, false, false, m_out.NewAction()}), m_host);
 }
 
 void HostDialogue::Restore(PlayerId aPlayer)
 {
-    m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current, true}));
+    m_out.SendTo(aPlayer, MessageFrom<NotifyConversation>({m_current, true, false, m_out.NewAction()}));
 }
 
 void HostDialogue::Refuse(PlayerId aPlayer, std::string aReason)

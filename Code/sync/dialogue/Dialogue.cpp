@@ -16,17 +16,37 @@ void Dialogue::Vote(const DialogueVote& aVote)
     m_session.Send(MessageFrom<RequestDialogueVote>(aVote));
 }
 
-void Dialogue::OnNotice(GameLoop, const NotifyMessage& aNotice)
+bool Dialogue::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* update = MessageAs<NotifyConversation>(aNotice))
     {
-        m_current = update->current;
+        if (update->revision <= m_revision)
+            return false;
+        m_revision = update->revision;
+        const auto& next = update->current;
+        if (m_current.turn != next.turn || next.picked.empty())
+            m_subtitle.reset();
+        // Reliable votes are published in order. A changed list discards all outstanding moves.
+        if (m_current.turn != next.turn || m_menu.pendingRow == next.highlight)
+            m_menu.pendingRow.reset();
+        m_current = next;
         m_menu.restore |= update->restore;
+        return update->interrupt;
     }
     if (!m_pPort || !m_session.AcceptingInput())
-        return;
+        return false;
     if (const auto* speech = MessageAs<NotifyNpcSpeech>(aNotice); speech && ValidSpeech(*speech))
+    {
+        if (speech->speaker == m_current.speaker && !m_current.picked.empty())
+        {
+            if (speech->part == SpeechPart::Subtitle)
+                m_subtitle = *speech;
+            else
+                m_subtitle.reset();
+        }
         m_speech.push_back(*speech);
+    }
+    return false;
 }
 
 void Dialogue::Hide()
@@ -99,6 +119,11 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
     case MenuStep::Answer:
         if (!m_pPort->Answer(m_current.picked))
             return ++m_menu.waiting == 180;
+        // Reopening the movie overwrites its text with the greeting. Restore only the
+        // current answer, never a voice or a subtitle already queued for this frame.
+        if (m_menu.drawn.conversation == ActionId{} && m_subtitle &&
+            std::ranges::find(m_speech, *m_subtitle) == m_speech.end())
+            m_pPort->Hear(*m_subtitle);
         Drawn();
         break;
     case MenuStep::Listen:
@@ -121,7 +146,7 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
     return false;
 }
 
-void Dialogue::Follow(const DialogueScreen& aScreen, ActorLife aLocal)
+void Dialogue::Follow(const DialogueScreen& aScreen, ActorLife aLocal, bool aRemote)
 {
     const auto move = DecideHighlight(m_menu, m_current, aScreen);
     m_menu.quiet = aScreen.cursor != m_menu.cursor ? 0 : std::min(m_menu.quiet + 1, 3u);
@@ -135,7 +160,11 @@ void Dialogue::Follow(const DialogueScreen& aScreen, ActorLife aLocal)
         m_pPort->Highlight(m_current.highlight);
     }
     else if (move == HighlightStep::Share && aScreen.highlight)
+    {
+        if (aRemote)
+            m_menu.pendingRow = aScreen.highlight;
         Vote(MakeVote(m_current, aLocal, DialogueAction::Highlight, *aScreen.highlight));
+    }
 }
 
 bool Dialogue::Present(GameLoop, ActorLife aLocal, const Conversation* apHost)
@@ -164,7 +193,7 @@ bool Dialogue::Present(GameLoop, ActorLife aLocal, const Conversation* apHost)
         warn = UpdateMenu(screen);
         // The sampled cursor still belongs to the old drawing on a refill frame.
         if (m_menu.opened != ActionId{} && previous.list == m_menu.drawn.list && previous.step == m_menu.drawn.step)
-            Follow(screen, aLocal);
+            Follow(screen, aLocal, !apHost);
     }
     else
         m_menu = {};
@@ -179,6 +208,7 @@ void Dialogue::Shutdown(GameLoop, bool aReplaced)
     if (auto* port = std::exchange(m_pPort, nullptr))
         port->Reset(aReplaced);
     m_current = {};
+    m_subtitle.reset();
     m_speech.clear();
     m_menu = {};
 }

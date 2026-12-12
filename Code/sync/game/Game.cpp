@@ -1,5 +1,4 @@
 #include <Messages/ArrivalMessages.h>
-#include <Messages/ConversationMessages.h>
 #include <Messages/HolderMessages.h>
 #include <Messages/InventoryMessages.h>
 #include <Messages/StoryCallMessages.h>
@@ -302,9 +301,8 @@ void Game::Notice(const NotifyMessage& aNotice)
         return m_load.Receive(m_live->session, *status);
     if (const auto* piece = MessageAs<NotifySaveChunk>(aNotice))
         return m_load.Receive(m_live->session, *piece);
-    if (const auto* update = MessageAs<NotifyConversation>(aNotice); update && update->interrupt)
+    if (m_live->dialogue.OnNotice(loop, aNotice))
         m_live->inventory.CloseOffers(loop);
-    m_live->dialogue.OnNotice(loop, aNotice);
     m_live->followers.OnNotice(loop, aNotice);
     m_live->deaths.OnNotice(loop, aNotice, m_live->copies.View(loop));
     m_live->tools.OnNotice(loop, aNotice);

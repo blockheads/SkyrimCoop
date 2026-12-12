@@ -76,6 +76,12 @@ struct DialogueDisplay
     ActorLife speaker{};
     DialogueTurn turn;
     std::vector<uint32_t> topics;
+
+    // Only the explicit list refill may restart Flash's progress delay while choices are visible.
+    [[nodiscard]] bool HoldsProgress() const
+    {
+        return !topics.empty();
+    }
 };
 
 struct DialogueRoster

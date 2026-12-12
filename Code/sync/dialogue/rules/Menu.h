@@ -22,7 +22,7 @@ struct DialogueMenuState
     DialogueTurn drawn{};
     std::vector<DialogueRow> rows;
     bool restore{}, pending{};
-    std::optional<uint32_t> selected, shared;
+    std::optional<uint32_t> selected, shared, pendingRow;
     CursorPosition cursor;
     uint32_t followed{}, quiet{};
     uint32_t waiting{};
@@ -39,5 +39,5 @@ enum class HighlightStep : uint8_t
 [[nodiscard]] HighlightStep DecideHighlight(const DialogueMenuState& aMenu, const Conversation& aCurrent,
                                             const DialogueScreen& aScreen);
 [[nodiscard]] DialogueVote MakeVote(const Conversation& aCurrent, ActorLife aLocal, DialogueAction aAction,
-                                     uint32_t aRow = 0);
+                                    uint32_t aRow = 0);
 } // namespace Coop
