@@ -75,9 +75,7 @@ void Bodies::Track(const BodyTrack& aTrack, uint64_t aNow)
     body.watch = AfterGrant(body.watch, body.anchor.tick, aTrack, dropped, m_session.Local());
     if (!PendingAxis(body.watch.stage) && body.watch.stage != BodyStage::AwaitingPlacement)
         body.anchor = aTrack.latest;
-    auto& play = body.play.emplace();
-    play.track = aTrack;
-    play.knocked = alreadyDown;
+    auto& play = body.play.emplace(Playback{.track = aTrack, .knocked = alreadyDown});
     auto point = aTrack.latest;
     if (!aTrack.resting)
         point.tick = m_clock.Observe(id.subject, aTrack.writer, {point.tick}, aNow, false).value;
