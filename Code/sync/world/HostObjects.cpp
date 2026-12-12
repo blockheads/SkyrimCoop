@@ -236,8 +236,9 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, ActorLife aLocal, st
     for (const auto& move : std::exchange(m_moves, {}))
     {
         const auto actor = std::ranges::find(aSources, move.actor, &ActorSource::body);
-        if (actor == aSources.end() || !actor->handle || actor->playback != PlayerId{} ||
-            !m_players.contains(move.player.actor))
+        const auto* player = Find(m_players, move.player.actor);
+        if (actor == aSources.end() || !actor->handle || actor->playback != PlayerId{} || !player ||
+            player->first != move.player)
             continue;
         const auto marker = Read(aPort, {move.marker});
         if (marker && marker->base && !marker->state.flags.deleted)

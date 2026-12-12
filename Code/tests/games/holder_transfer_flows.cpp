@@ -1652,6 +1652,7 @@ TEST_CASE("A returning character gets the intervening door unlock and the chest'
     };
     host.Contents()[goldStack] = 50;
     REQUIRE(host.game.Join(ben, {second}, {}, returning));
+    visit(firstVisit, ben);
     firstVisit.Open();
     visit(firstVisit, ben);
     REQUIRE(firstVisit.Contents() == host.Contents());

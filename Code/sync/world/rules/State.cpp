@@ -189,7 +189,8 @@ bool KeepClip(uint64_t aSince, uint64_t aNow, bool aModel)
 bool SavedObject(const ObjectReport& aRow, uint32_t aRecorded)
 {
     // ESS has no activation token or birth identity. Pose doors again and keep game-only destruction.
-    constexpr auto durable = ObjectFlags | ObjectLocked | ObjectHarvest | ObjectMove | ObjectScale | ObjectOwner | CellAccess;
+    constexpr auto durable =
+        ObjectFlags | ObjectLocked | ObjectHarvest | ObjectMove | ObjectScale | ObjectOwner | CellAccess;
     return aRow.id.birth == ActionId{} && aRow.used == ActionId{} && aRow.fields &&
            (aRow.fields & ~(durable & aRecorded)) == 0;
 }

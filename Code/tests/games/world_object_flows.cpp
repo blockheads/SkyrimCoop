@@ -998,7 +998,7 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
     CHECK(games.host.CountObjects().records == 2);
     for (int i = 1; i <= 40; ++i)
     {
-        home.At(start).state.scale = 150 + i;
+        home.At(start).state.scale = static_cast<uint16_t>(150 + i);
         games.host.Objects().Inputs()->Changed(start, ObjectScale);
         games.Frame();
     }
@@ -1016,6 +1016,46 @@ TEST_CASE("A transferred save skips old static edits and receives only the final
     CHECK(away.poses.at(lever) == "Raised");
     CHECK(away.clips.empty());
     CHECK(away.inspections == 4);
+}
+
+TEST_CASE_METHOD(RideGames, "A newer guest file cannot prune the edit still owed to an older loading guest",
+                 "[world][objects][arrival][req:general/arriving-later:R1]")
+{
+    constexpr uint32_t pillar = 0x61503;
+    RiderGame newer(PlayerId{54}, {SubjectId{58}, LifeId{1}});
+    for (auto* game : {&home, &benGame, &cyGame, &late, &newer})
+        game->objects.Put(pillar, ObjectKind::Other).state.scale = 100;
+    const auto admit = [&](RiderGame& visitor, CharacterId id) {
+        guests.push_back(&visitor);
+        REQUIRE(host.Enter(visitor.player, {id, visitor.body}));
+        Frame(4);
+        REQUIRE(host.Saving() == SaveResult::Writing);
+        host.Files({home.files.key, home.files.saved});
+        Frame(30);
+    };
+    late.files.result = LoadResult::Pending;
+    admit(late, CharacterId{883});
+    REQUIRE(late.files.loads == 1);
+    home.objects.At(pillar).recorded = ObjectScale;
+    home.objects.At(pillar).state.scale = 165;
+    host.Objects().Inputs()->Changed(pillar, ObjectScale);
+    Frame(4);
+    REQUIRE(benGame.objects.At(pillar).state.scale == 165);
+
+    // Only the second native file has the new scale. It needs no network correction.
+    newer.objects.At(pillar) = home.objects.At(pillar);
+    admit(newer, CharacterId{884});
+    REQUIRE(newer.game.Entry().phase == EntryPhase::Ready);
+    CHECK(newer.objects.inspections == 0);
+    CHECK(host.CountObjects().records == 1);
+    REQUIRE(late.objects.At(pillar).state.scale == 100);
+    const auto finished = late.files.FinishLoad();
+    REQUIRE(finished.transfer);
+    late.game.Loaded(*finished.transfer);
+    Frame(30);
+    REQUIRE(late.game.Entry().phase == EntryPhase::Ready);
+    CHECK(late.objects.At(pillar).state.scale == 165);
+    CHECK(late.objects.inspections == 1);
 }
 
 TEST_CASE_METHOD(RideGames, "A wall hits the host and a free NPC once while guests only observe their health",
