@@ -130,7 +130,8 @@ TEST_CASE("Unloaded webs wait for the current stage and a repair cancels pending
     CHECK(PlanObject(web, wanted, ObjectHealth, false).apply.fields == 0);
 }
 
-TEST_CASE("Only the stepping owner supplies trap contacts and only the host runs their script", "[traps]")
+TEST_CASE("Only the stepping owner supplies trap contacts and only the host runs their script",
+          "[traps][TrapRules][req:general/own-game-first:R3]")
 {
     CHECK(ContactStep(true, true, false) == TrapStep::Native);
     CHECK(ContactStep(true, false, false) == TrapStep::Drop);

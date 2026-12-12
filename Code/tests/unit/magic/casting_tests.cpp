@@ -90,6 +90,19 @@ TEST_CASE("Instant persistent art can flash once, a concentration pulse cannot",
     CHECK_FALSE(FlashVisual(true, true, false, 0, true));
     CHECK_FALSE(FlashVisual(false, false, false, 0, true));
 }
+TEST_CASE("A copy can know a held effect even when its source spell has no shared form number",
+          "[OwnerEffects][req:features/magic:R1]")
+{
+    const ActorFacts actor{{SubjectId{44}, LifeId{72}}, PlayerId{33}, true, true};
+    AuraState state{actor.body, {}, false, {{0, 0x9f28f}}};
+    CHECK_FALSE(EmptyEffects(state));
+    CHECK(AcceptEffects(actor.owner, state, actor, {}));
+    state.held.front().spell = 0xff000112;
+    CHECK_FALSE(AcceptEffects(actor.owner, state, actor, {}));
+    state.held.front() = {0xa0370, 0};
+    CHECK_FALSE(AcceptEffects(actor.owner, state, actor, {}));
+}
+
 TEST_CASE("Perks belong to a single live player registration, and empty clears the copy", "[EffectRules]")
 {
     const PlayerId guest{33}, host{12};

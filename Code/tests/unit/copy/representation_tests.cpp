@@ -412,7 +412,8 @@ TEST_CASE("A seated body's native interaction owns it until the interruption cle
     CHECK(DecideFurniture(true, {.paired = true}) == FurnitureWork::Unlink);
 }
 
-TEST_CASE("Pooled engine names ignore case but still require the full spelling", "[names][req:features/actors:E3]")
+TEST_CASE("Pooled engine names ignore case but still require the full spelling",
+          "[names][req:general/same-on-every-game:E5]")
 {
     CHECK(SameName("GetPlayer", "getplayer"));
     CHECK(SameName("", ""));

@@ -382,7 +382,8 @@ TEST_CASE("A graph lookup releases every returned reference after the last locke
         graph.locked = true;
         return success;
     };
-    CHECK(WithGraphReference<Graph>(get, work) == (found && returned && success));
+    const bool result = WithGraphReference<Graph>(get, work);
+    CHECK(result == (found && returned && success));
     CHECK(calls == static_cast<int>(found && returned));
     CHECK(graph.releases == static_cast<int>(returned));
     CHECK_FALSE(graph.releasedUnderLock);

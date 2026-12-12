@@ -138,7 +138,7 @@ TEST_CASE("An absent copy loses its pair until its own registered arrival, regar
 }
 
 TEST_CASE("A late follower cannot displace a pair already sharing the arrival spot",
-          "[arrival-overlap][followers][req:features/travel:R3][req:party/between-players:R5]")
+          "[arrival-overlap][arrival-stack][followers][req:features/travel:R3][req:party/between-players:R5]")
 {
     PlayerCapsules players{{0, kLocal}, {1, kCopy}};
     const auto arrived = DecideOverlaps({}, players, 1);

@@ -373,7 +373,7 @@ TEST_CASE_METHOD(PlaybackGames, "Sparse graph inputs survive a transport boundar
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A chunked graph keeps the frame delta and repeats a match after idle updates",
-                 "[animation][graph-delta][req:features/animation:R3][req:features/animation:E7]")
+                 "[animation][graph-stream][graph-delta][req:features/animation:R3][req:features/animation:E7]")
 {
     home.recorder = std::make_unique<GraphRecorder>(source);
     auto& capture = *home.recorder;
