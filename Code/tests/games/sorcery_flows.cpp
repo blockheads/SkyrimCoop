@@ -953,9 +953,9 @@ TEST_CASE_METHOD(FightGames, "One fire rune leaves one hazard on each game even 
     for (auto* side : {&home, &guest})
     {
         REQUIRE(side->refs.objects.size() == 1);
-        const auto& [form, fire] = *side->refs.objects.begin();
-        CHECK(fire.base == hazard);
-        CHECK(fire.state.pose.position == rune.origin);
+        const auto& [form, localFire] = *side->refs.objects.begin();
+        CHECK(localFire.base == hazard);
+        CHECK(localFire.state.pose.position == rune.origin);
         side->game.Objects().Inputs()->Changed(form, ObjectMove | ObjectFlags);
         side->game.Objects().Appeared(form);
     }
@@ -966,8 +966,11 @@ TEST_CASE_METHOD(FightGames, "One fire rune leaves one hazard on each game even 
     CHECK(other.magic.launches.empty());
     CHECK(other.refs.objects.empty());
 
-    // An independent script can place the very same base. This time only the host called 13723.
-    auto& placed = home.refs.Put(home.refs.next++, ObjectKind::Hazard);
+    // A host script places the same base at the same spot with the guest's local fire number.
+    REQUIRE(guest.refs.objects.size() == 1);
+    const auto guestFire = guest.refs.objects.begin()->first;
+    REQUIRE_FALSE(home.refs.objects.contains(guestFire));
+    auto& placed = home.refs.Put(guestFire, ObjectKind::Hazard);
     placed.base = hazard;
     placed.state.pose.position = rune.origin;
     host.Objects().Inputs()->Created(placed.address);
@@ -976,13 +979,14 @@ TEST_CASE_METHOD(FightGames, "One fire rune leaves one hazard on each game even 
     REQUIRE(guest.refs.births.size() == 1);
     REQUIRE(other.refs.births.size() == 1);
     CHECK(guest.refs.objects.size() == 2);
+    CHECK(guest.refs.births.front() != guestFire);
     CHECK(guest.refs.At(guest.refs.births.front()).base == hazard);
     CHECK(guest.refs.At(guest.refs.births.front()).kind == ObjectKind::Hazard);
     placed.state.flags.disabled = true;
     host.Objects().Inputs()->Changed(placed.address.form, ObjectFlags);
     Frames();
     CHECK(guest.refs.At(guest.refs.births.front()).state.flags.disabled);
-    CHECK_FALSE(guest.refs.objects.begin()->second.state.flags.disabled);
+    CHECK_FALSE(guest.refs.At(guestFire).state.flags.disabled);
     CHECK(other.refs.At(other.refs.births.front()).state.flags.disabled);
 }
 

@@ -650,7 +650,7 @@ TEST_CASE_METHOD(ObjectGames, "Explosion placements stay local even when the chi
     CHECK(late.births.empty());
 }
 
-TEST_CASE_METHOD(ObjectGames, "A script hazard that expired without another change cannot burn a late arrival",
+TEST_CASE_METHOD(ObjectGames, "A late arrival gets a script hazard only while its original still exists",
                  "[world][objects][traps][req:general/arriving-later:R3]")
 {
     constexpr uint32_t form = 0xff013345;
@@ -660,10 +660,18 @@ TEST_CASE_METHOD(ObjectGames, "A script hazard that expired without another chan
     host.Objects().Inputs()->Created(made.address);
     Frame();
     REQUIRE(away.births.size() == 1);
-    home.objects.erase(form);
+    const bool expired = GENERATE(false, true);
+    if (expired)
+        home.objects.erase(form); // no final change notification
     Join();
-    CHECK(late.births.empty());
-    CHECK(away.At(away.births.front()).state.flags.deleted);
+    CHECK(away.At(away.births.front()).state.flags.deleted == expired);
+    if (expired)
+        CHECK(late.births.empty());
+    else
+    {
+        REQUIRE(late.births.size() == 1);
+        CHECK(late.At(late.births.front()).kind == ObjectKind::Hazard);
+    }
 }
 
 TEST_CASE_METHOD(ObjectGames, "A reused created form retires the exact former twin",
