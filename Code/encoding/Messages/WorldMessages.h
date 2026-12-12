@@ -4,6 +4,7 @@
 #include <Values/GameId.h>
 #include <Values/Inventory.h>
 #include <Values/ObjectChange.h>
+#include <Values/Quests.h>
 #include <Values/WorldState.h>
 #include <cstdint>
 #include <string>
@@ -90,19 +91,7 @@ struct Globals
     std::vector<GlobalValue> Values;
 };
 
-// The host's quests that changed; a joining player gets every quest (Join: applied as a save load does).
-struct Quests
-{
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept
-    {
-        aArchive(Join, Wire::List(Quests, kMaxQuests));
-    }
-    bool operator==(const Quests&) const noexcept = default;
-
-    static constexpr uint64_t kMaxQuests = 0x10000; // Skyrim has about 1500
-    std::vector<QuestState> Quests;
-    bool Join{};
-};
+using Quests = Coop::JournalPage;
 
 // The host's world objects' changes since the last, in the order its game had them; or, with Cell, the state of that
 // cell's references a guest asked for when it loaded (CellStateRequest).

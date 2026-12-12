@@ -4,7 +4,7 @@
 #include <Values/BodyFrame.h>
 #include <Values/GameId.h>
 #include <Values/ScriptValue.h>
-#include <Values/StoryEvent.h>
+#include <Values/Quests.h>
 #include <algorithm>
 #include <vector>
 
@@ -67,14 +67,8 @@ struct SystemQuests
     std::vector<GameId> Quests;
 };
 
-// A guest's story event its own game cannot judge (its story manager starts no quest): raised in the host's game.
-struct StoryEventRequest
-{
-    template <class TArchive> void Fields(TArchive& aArchive) noexcept { aArchive(Event); }
-    bool operator==(const StoryEventRequest&) const noexcept = default;
+using StoryEventRequest = Coop::StoryDeed;
 
-    StoryEvent Event;
-};
 } // namespace Payloads
 
 struct RoutedCallRequest final : MessageOf<Payloads::RoutedCall, kRoutedCallRequest> {};
