@@ -62,7 +62,7 @@ class HeldTarget
         if (m_ref)
             m_ref->handleRefObject.DecRefHandle();
     }
-    TESObjectREFR* Get() const
+    [[nodiscard]] TESObjectREFR* Get() const
     {
         return m_ref && !m_ref->IsDeleted() ? m_ref : nullptr;
     }
@@ -90,7 +90,7 @@ class DrawTarget
           m_object(Handle(aAddress)), m_form(aAddress.form)
     {
     }
-    TESObjectREFR* Get() const
+    [[nodiscard]] TESObjectREFR* Get() const
     {
         if (!m_form)
             return m_actor.Get();

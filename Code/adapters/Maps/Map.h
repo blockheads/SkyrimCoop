@@ -64,18 +64,18 @@ class Map final : public MapPort
         uint32_t world{};
         Destination source{};
         bool sameSpace{};
-        std::optional<NiPoint3> point{};
-        std::optional<std::pair<double, double>> screen{};
+        std::optional<NiPoint3> point;
+        std::optional<std::pair<double, double>> screen;
     };
     void CompassFailed(const char* apPart);
-    std::atomic<unsigned> m_failedLayers{};
-    std::atomic<bool> m_failedHud{};
-    std::atomic<uint32_t> m_mapFailures{}, m_hudFailures{};
+    std::atomic<unsigned> m_failedLayers;
+    std::atomic<bool> m_failedHud;
+    std::atomic<uint32_t> m_mapFailures, m_hudFailures;
     std::string m_layer;
     std::vector<Clip> m_clips;
     uint64_t m_drawn{};
     std::vector<GFxValue> m_values;
     CompassSlots m_appended;
-    std::atomic<CompassSlots> m_slots{};
+    std::atomic<CompassSlots> m_slots;
 };
 } // namespace Coop::Native

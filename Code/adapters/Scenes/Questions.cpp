@@ -46,6 +46,7 @@ bool PlayerScreen::Open(const ScreenQuestion& aBox)
         return false;
     const auto body = Borrow(aBox.box.text);
     std::vector<MessageText> rows;
+    rows.reserve(aBox.box.buttons.size());
     for (const auto& button : aBox.box.buttons)
         rows.push_back(Borrow(button.label));
     MessageButtons buttons;

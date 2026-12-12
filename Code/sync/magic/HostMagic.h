@@ -36,9 +36,9 @@ class HostMagic
     struct Landing
     {
         ActorLife caster, target;
-        uint32_t spell, effect;
-        uint16_t entry;
-        uint64_t until;
+        uint32_t spell{}, effect{};
+        uint16_t entry{};
+        uint64_t until{};
     };
     std::deque<Landing> m_landings;
     std::map<SubjectId, uint64_t> m_lastHeal;

@@ -44,8 +44,8 @@ inline constexpr ptrdiff_t ArrowHitSpell = Version == std::array{1, 7, 104, 0} ?
 // Leave native alias ownership, scene actors, packages, scripts and stale-alias cleanup on the saved maps.
 struct AliasRead
 {
-    uint32_t id;
-    ptrdiff_t offset;
+    uint32_t id{};
+    ptrdiff_t offset{};
     bool marker{};
 };
 inline constexpr bool QuestReaders = Version == std::array{1, 7, 104, 0};

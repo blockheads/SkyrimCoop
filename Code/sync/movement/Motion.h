@@ -53,7 +53,7 @@ class Motion
         std::deque<ActorSample> points;
         bool jump{};
         Correction correction{};
-        std::optional<Location> predicted{};
+        std::optional<Location> predicted;
         ActorKey landed{};
         bool attached{};
         [[nodiscard]] Location Target(uint64_t aTick) const;

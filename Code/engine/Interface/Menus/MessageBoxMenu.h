@@ -8,8 +8,8 @@ struct IMessageBoxCallback
     virtual ~IMessageBoxCallback() = default;
     virtual void Run(uint8_t aButton) = 0;
 
-    volatile uint32_t refCount; // 08
-    uint32_t pad0C;
+    volatile uint32_t refCount{}; // 08
+    uint32_t pad0C{};
 };
 static_assert(sizeof(IMessageBoxCallback) == 0x10);
 
