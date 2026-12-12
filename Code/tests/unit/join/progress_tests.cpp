@@ -32,9 +32,9 @@ TEST_CASE("A guest checkpoints the installed character once, even without a shee
     CHECK(plan->store);
     CHECK_FALSE(plan->report);
     CHECK(NextProgress({7}, {7}, false, ProgressFile::Saved) == ProgressWork::Idle);
-    CHECK(NextProgress({7}, {7}, false, ProgressFile::Saved, ProgressBoundary::Playing, 50, {}, true) ==
+    CHECK(NextProgress({7}, {7}, false, ProgressFile::Saved, ProgressBoundary::Playing, 50, {}, {.renamed = true}) ==
           ProgressWork::ReadGuest);
-    CHECK(NextProgress({7}, {7, 1}, true, ProgressFile::New, ProgressBoundary::Playing, 50, {}, true) ==
+    CHECK(NextProgress({7}, {7, 1}, true, ProgressFile::New, ProgressBoundary::Playing, 50, {}, {.renamed = true}) ==
           ProgressWork::ReadHost);
 }
 
@@ -392,11 +392,195 @@ TEST_CASE("A final field reversal needs a report even when it matches the last f
     player.sheet->personal.scripts[100].fields = {{"needs", "stage", FieldKind::Integer, 1}};
     auto sent = player.sheet->personal.scripts;
     sent.at(100).fields.front().bits = 2;
-    for (auto boundary : {ProgressBoundary::Save, ProgressBoundary::Exit})
+    for (const auto boundary : {ProgressBoundary::Save, ProgressBoundary::Exit})
     {
-        const auto plan = DecideProgress(player, *player.sheet, player, false, ProgressFile::Saved, boundary, &sent);
+        const auto plan = DecideProgress(player, *player.sheet, player, false, ProgressFile::Saved, boundary,
+                                         {.scripts = &sent});
         REQUIRE(plan);
         CHECK(plan->report);
         CHECK_FALSE(plan->store);
     }
+}
+
+TEST_CASE("A sparse report remembers just the changed values and leaves both clocks at the last full report",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    QuestStates sheet;
+    auto& quest = sheet[100];
+    quest.fields = {{"needs", "stage", FieldKind::Integer, 1}, {"needs", "age", FieldKind::ElapsedDays, 0}};
+    quest.clocksKnown = true;
+    quest.game = {80, true};
+    auto sample = sheet;
+    sample.at(100).game = {};
+    sample.at(100).fields.back().bits = std::bit_cast<uint32_t>(0.5f);
+    const ScriptViews views{sheet, sheet};
+    auto plan = DecideScripts({}, views, sample);
+    CHECK_FALSE(plan.sheet);
+    CHECK(plan.rows.empty());
+    CHECK_FALSE(plan.keep.sent);
+
+    sample.at(100).fields.front().bits = 2;
+    plan = DecideScripts({}, views, sample);
+    CHECK_FALSE(plan.sheet);
+    CHECK(plan.rows == ScriptUpdates{{100, {sample.at(100).fields.front()}}});
+    auto expected = sheet;
+    expected.at(100).fields.front().bits = 2;
+    CHECK(plan.keep.sent == expected);
+    CHECK_FALSE(plan.keep.fileNewer);
+
+    const ScriptViews queued{sheet, sheet, true};
+    const auto repeat = DecideScripts(plan.keep, queued, sample);
+    CHECK_FALSE(repeat.sheet);
+    CHECK(repeat.rows.empty());
+    CHECK(repeat.keep.sent == expected);
+    SECTION("Two edits before submission need one complete sheet")
+    {
+        const auto reverse = DecideScripts(plan.keep, queued, sheet);
+        CHECK(reverse.sheet);
+        CHECK(reverse.rows.empty());
+        CHECK(reverse.keep.sent == expected); // Retain this until a full read succeeds.
+    }
+    SECTION("A reversal after submission is another sparse report")
+    {
+        const auto reverse = DecideScripts(plan.keep, views, sheet);
+        CHECK_FALSE(reverse.sheet);
+        CHECK(reverse.rows == ScriptUpdates{{100, {quest.fields.front()}}});
+        CHECK(reverse.keep.sent == sheet);
+    }
+}
+
+TEST_CASE("A bag write, a reward and a busy binding preserve the newest known guest values",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    QuestStates sheet;
+    sheet[100].fields = {{"needs", "stage", FieldKind::Integer, 1}};
+    auto file = sheet;
+    file.at(100).fields.front().bits = 2;
+    const ScriptViews views{file, sheet};
+    const ScriptHistory stored{.fileNewer = true};
+    CHECK(stored.Latest(views) == file);
+    SECTION("An empty sample leaves the unsent file value intact")
+    {
+        const auto empty = DecideScripts(stored, views, {});
+        CHECK(empty.keep.fileNewer);
+        CHECK(empty.keep.Latest(views) == file);
+        CHECK(empty.rows.empty());
+    }
+    SECTION("A return to the reported value wins even without traffic")
+    {
+        const auto reversed = DecideScripts(stored, views, sheet);
+        CHECK_FALSE(reversed.sheet);
+        CHECK(reversed.rows.empty());
+        CHECK_FALSE(reversed.keep.fileNewer);
+        CHECK(reversed.keep.Latest(views) == sheet);
+    }
+    SECTION("A readable quest and a missing binding still carry the known file edit")
+    {
+        auto observed = file;
+        observed[200].fields = {{"cold", "value", FieldKind::Integer, 8}};
+        auto reported = sheet;
+        reported[200] = observed.at(200);
+        const ScriptViews both{observed, reported};
+        auto partial = observed;
+        partial.erase(100);
+        const auto plan = DecideScripts(stored, both, partial);
+        CHECK(plan.rows == ScriptUpdates{{100, {file.at(100).fields.front()}}});
+        CHECK(plan.keep.sent == observed);
+        CHECK_FALSE(plan.keep.fileNewer);
+    }
+    SECTION("A completed reward establishes its own baseline and preserves previously sent busy quests")
+    {
+        ScriptHistory previous;
+        previous.sent = file;
+        QuestStates reward;
+        reward[200].fields = {{"cold", "value", FieldKind::Integer, 8}};
+        auto plan = DecideScripts(previous, views, reward, ScriptRead::Reward);
+        CHECK_FALSE(plan.sheet);
+        CHECK(plan.rows.empty());
+        reward[100] = file.at(100);
+        CHECK(plan.keep.sent == reward);
+        CHECK_FALSE(plan.keep.fileNewer);
+        const auto reverted = DecideScripts(plan.keep, views, sheet);
+        CHECK(reverted.rows == ScriptUpdates{{100, {sheet.at(100).fields.front()}}});
+    }
+}
+
+TEST_CASE("The checkpoint decides separately what the guest reports and what the file remembers",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    auto player = Player();
+    auto& sheet = player.sheet->personal.scripts;
+    sheet[100].fields = {{"needs", "stage", FieldKind::Integer, 1}};
+    const ScriptViews views{sheet, sheet};
+    auto seen = sheet;
+    seen.at(100).fields.front().bits = 2;
+    SECTION("A bag-only checkpoint leads the report until the next sample")
+    {
+        const auto bag = DecideScripts({}, views, seen, ScriptRead::Checkpoint, {.store = true});
+        CHECK(bag.keep.fileNewer);
+        CHECK_FALSE(bag.keep.sent);
+        CHECK_FALSE(bag.sheet);
+        CHECK(bag.rows.empty());
+    }
+    SECTION("A concurrent field check also brings the host up to date")
+    {
+        const auto both = DecideScripts({}, views, seen, ScriptRead::Sample, {.store = true});
+        CHECK_FALSE(both.keep.fileNewer);
+        CHECK(both.keep.sent == seen);
+        CHECK_FALSE(both.sheet);
+        CHECK(both.rows.size() == 1);
+    }
+    SECTION("A complete report supersedes edits and the older file")
+    {
+        const auto full = DecideScripts({seen, true}, views, sheet, ScriptRead::Sample, {.report = true});
+        CHECK(full.sheet);
+        CHECK(full.rows.empty());
+        CHECK_FALSE(full.keep.sent);
+        CHECK_FALSE(full.keep.fileNewer);
+    }
+    SECTION("A layout change cannot establish a slot with a sparse edit")
+    {
+        seen.at(100).fields.front().name = "new";
+        const auto layout = DecideScripts({}, views, seen);
+        CHECK(layout.sheet);
+        CHECK(layout.rows.empty());
+        CHECK_FALSE(layout.keep.sent);
+    }
+    SECTION("Repair and reward requests can force an unchanged report without a write")
+    {
+        const auto plan = DecideProgress(player, *player.sheet, player, false, ProgressFile::Saved,
+                                         ProgressBoundary::Playing, {.requested = true});
+        REQUIRE(plan);
+        CHECK(plan->report);
+        CHECK_FALSE(plan->store);
+    }
+    SECTION("Practice reset to the file value still needs a report")
+    {
+        auto practice = ExperienceOf(*player.sheet);
+        ++practice.front();
+        const auto plan = DecideProgress(player, *player.sheet, player, false, ProgressFile::Saved,
+                                         ProgressBoundary::Playing, {.practice = &practice});
+        REQUIRE(plan);
+        CHECK(plan->report);
+        CHECK_FALSE(plan->store);
+    }
+}
+
+TEST_CASE("Script sampling shares a practice frame and yields to a full checkpoint or a pending write",
+          "[join][progress][scripts][req:party/each-players-own:R9]")
+{
+    using enum ProgressWork;
+    const auto work = [](ProgressTrigger trigger, ProgressStamp revision = {}, ProgressFile file = ProgressFile::Saved) {
+        return NextProgress({}, revision, false, file, ProgressBoundary::Playing, 10000, {}, trigger);
+    };
+    CHECK(work({.fields = true}) == Fields);
+    CHECK(work({.fields = true}, {0, 1}) == Practice);
+    CHECK(work({.fields = true}, {1, 0}) == ReadGuest);
+    CHECK(work({.fields = true, .repair = true}, {0, 1}) == ReadGuest);
+    CHECK(work({.repair = true}, {}, ProgressFile::Retry) == RetryStore);
+    CHECK(work({.repair = true, .unavailable = true}) == ReadGuest);
+    CHECK(work({.reward = true}) == ReadGuest);
+    CHECK(work({.reward = true, .unavailable = true}) == Idle);
+    CHECK(work({.fields = true, .reward = true, .unavailable = true}) == ReadGuest);
+    CHECK(work({.reward = true, .unavailable = true}, {0, 1}) == ReadGuest);
 }

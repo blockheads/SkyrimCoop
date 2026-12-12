@@ -36,11 +36,25 @@ enum class ProgressFile : uint8_t
 enum class ProgressWork : uint8_t
 {
     Idle,
+    Fields,
     Practice,
     ReadHost,
     ReadGuest,
     RetryStore,
     Failed
+};
+
+struct ProgressTrigger
+{
+    bool renamed{}, fields{}, reward{}, repair{}, unavailable{};
+};
+
+// A full read can reverse an intervening field or skill report.
+struct ProgressReports
+{
+    const QuestStates* scripts{};
+    const SkillExperience* practice{};
+    bool requested{};
 };
 
 struct ProgressPlan
@@ -58,15 +72,48 @@ struct ProgressPlan
 [[nodiscard]] std::optional<ScriptUpdates> ChangedScriptFields(const QuestStates& aReported, const QuestStates& aSeen);
 void RetainMissingQuests(QuestStates& aSeen, const QuestStates& aKnown);
 
+struct ScriptViews
+{
+    const QuestStates& file;
+    const QuestStates& sheet;
+    bool pending{}; // Rows queued for the next update.
+};
+
+struct ScriptHistory
+{
+    // A sparse edit or a reward can lead the last full progress report.
+    std::optional<QuestStates> sent;
+    bool fileNewer{};
+    [[nodiscard]] const QuestStates& Reported(const ScriptViews& aViews) const;
+    [[nodiscard]] const QuestStates& Latest(const ScriptViews& aViews) const;
+};
+
+enum class ScriptRead : uint8_t
+{
+    Sample,     // Check the fields, reusing a full read when available.
+    Reward,     // An independent report has already been sent.
+    Checkpoint  // A full read outside the field interval.
+};
+
+struct ScriptPlan
+{
+    ScriptHistory keep;
+    ScriptUpdates rows;
+    bool sheet{};
+};
+
+[[nodiscard]] ScriptPlan DecideScripts(ScriptHistory aHistory, ScriptViews aViews, const QuestStates& aSeen,
+                                       ScriptRead aRead = ScriptRead::Sample, ProgressPlan aCheckpoint = {});
+
 // A new guest needs a first local copy even if installation reproduced the selected character exactly.
 [[nodiscard]] ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting,
                                         ProgressFile aFile, ProgressBoundary aBoundary = ProgressBoundary::Playing,
                                         uint64_t aNow = 0, std::optional<uint64_t> aLastSkillRead = {},
-                                        bool aRenamed = false);
+                                        ProgressTrigger aTrigger = {});
 // The last file, full report and later script updates can all differ.
 // No plan means a failed read. Do not consume the revision.
 [[nodiscard]] std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,
                                                          const Character& aSeen, bool aHosting, ProgressFile aFile,
                                                          ProgressBoundary aBoundary = ProgressBoundary::Playing,
-                                                         const QuestStates* apSentScripts = nullptr);
+                                                         ProgressReports aReports = {});
 } // namespace Coop

@@ -1,6 +1,5 @@
 #include <game/Game.h>
 #include <game/Progress.h>
-#include <join/rules/Personal.h>
 #include <utility>
 
 namespace Coop
@@ -15,100 +14,71 @@ void Progress::Start(WorldId aWorld, Character aSelected, ProgressStamp aRevisio
     m_last = std::move(aSelected);
 }
 
-const QuestStates& Progress::ReportedFields() const
-{
-    const auto& reported = m_reported ? *m_reported : *m_last->sheet;
-    return m_sentScripts ? *m_sentScripts : reported.personal.scripts;
-}
-
-bool Progress::ReportFields(Game& aGame, ActorLife aBody, const QuestStates& aSeen)
-{
-    const auto& previous = ReportedFields();
-    auto changes = ChangedScriptFields(previous, aSeen);
-    if (!changes)
-        return false;
-    if (changes->empty())
-    {
-        // The guest can undo an edit after a bag write but before reporting it.
-        // Keep this newer observation if the binding is busy at exit.
-        if (m_fileNewer && !aSeen.empty())
-        {
-            const auto local = ChangedScriptFields(m_last->sheet->personal.scripts, aSeen);
-            if (!local || !local->empty())
-                m_fileNewer = false;
-        }
-        return true;
-    }
-    const auto input = aGame.ScriptInput();
-    if (input->pendingFields)
-        return false; // Two captures before submission need one complete checkpoint.
-    if (!m_sentScripts)
-        m_sentScripts = previous;
-    if (Personal::ApplyScriptFields(&*m_sentScripts, *changes) != Personal::FieldResult::Updated)
-        return false;
-    input->pendingFields = ScriptFieldUpdate{m_last->id, aBody, std::move(*changes)};
-    m_fileNewer = false;
-    return true;
-}
-
 ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting, uint64_t aNow,
                                  ProgressBoundary aBoundary)
 {
     using enum ProgressResult;
-    if (!m_last || !m_last->sheet || aGame.World() != m_world)
+    if (!m_last || aGame.World() != m_world)
         return Unavailable;
+    auto& last = *m_last;
+    if (!last.sheet)
+        return Unavailable;
+    const auto& file = *last.sheet;
     const auto revision = aPort.ProgressRevision();
     // Form.SetName need not mark the player base or close a menu. Reuse the copy sampler.
     // A menu checkpoint can be newer than the last actor read, even if the next read
     // sees the same name as before the menu. Compare fresh samples against the sheet.
     const auto sample = aGame.Actors().SampledName();
-    const bool renamed = sample.read != m_lastNameRead && !sample.name.empty() && sample.name != m_last->sheet->name;
-    const auto& reported = m_reported ? *m_reported : *m_last->sheet;
+    const bool renamed = sample.read != m_lastNameRead && !sample.name.empty() && sample.name != file.name;
+    const auto& reported = m_reported ? *m_reported : file;
     const auto input = aHosting ? nullptr : aGame.ScriptInput();
+    const ScriptViews views{file.personal.scripts, reported.personal.scripts, input && input->pendingFields};
     if (input && input->checkpoint.reward)
     {
-        auto& rows = input->checkpoint.reward;
-        RetainMissingQuests(*rows, ReportedFields());
-        m_sentScripts = std::exchange(rows, {});
-        m_fileNewer = false;
+        m_scripts = DecideScripts(std::move(m_scripts), views, *input->checkpoint.reward, ScriptRead::Reward).keep;
+        input->checkpoint.reward.reset();
         m_lastScriptCheck = aNow;
     }
-    const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, renamed);
-    const bool scriptsDue = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck) && aGame.AcceptingInput();
+    const bool requested = input && input->checkpoint.requested && aGame.AcceptingInput();
+    auto actors = requested ? aGame.Actors().Status() : nullptr;
+    if (requested && actors && input->checkpoint.requested != actors->local)
+        input->checkpoint.requested.reset();
+    const ProgressTrigger trigger{.renamed = renamed,
+                                  .fields = ScriptCheckDue(aHosting, aNow, m_lastScriptCheck) && aGame.AcceptingInput(),
+                                  .reward = aGame.NeedsRewardSheet(),
+                                  .repair = requested && input->checkpoint.requested,
+                                  .unavailable = m_unavailable.has_value()};
+    const auto work = NextProgress(m_handled, revision, aHosting, m_file, aBoundary, aNow, m_lastSkillRead, trigger);
     if (work == ProgressWork::RetryStore)
     {
-        m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Failed;
+        m_file = aPort.Store(last) ? ProgressFile::Saved : ProgressFile::Failed;
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
     }
-    const bool idle = work == ProgressWork::Idle || work == ProgressWork::Failed;
-    // One fallback read even when a refused award raised no progress event.
-    const bool reward = aGame.NeedsRewardSheet();
-    const bool requested = input && input->checkpoint.requested && aGame.AcceptingInput();
-    if (idle && !scriptsDue && !requested && (!reward || m_unavailable))
+    if (work == ProgressWork::Idle || work == ProgressWork::Failed)
         return work == ProgressWork::Failed ? WriteFailed : Ready;
     if (!CanReadProgress(aBoundary, aNow, m_unavailable))
         return Unavailable;
 
-    const auto actors = aGame.Actors().Status();
+    if (!requested)
+        actors = aGame.Actors().Status();
     if (!actors || actors->world != m_world)
         return Unavailable;
-    const bool repair = requested && input->checkpoint.requested == actors->local;
-    if (requested && !repair)
-        input->checkpoint.requested.reset();
-    bool full = work == ProgressWork::ReadHost || work == ProgressWork::ReadGuest || reward || repair ||
-                actors->local != m_last->body;
+    bool full = work == ProgressWork::ReadHost || work == ProgressWork::ReadGuest || actors->local != last.body;
     if (!full && !aGame.AcceptingInput())
         return Unavailable;
-    if (!full && scriptsDue)
+    const auto queue = [&](ScriptPlan aPlan) {
+        m_scripts = std::move(aPlan.keep);
+        if (!aPlan.rows.empty())
+            input->pendingFields = ScriptFieldUpdate{last.id, actors->local, std::move(aPlan.rows)};
+        return aPlan.sheet;
+    };
+    if (!full && trigger.fields)
     {
         m_lastScriptCheck = aNow;
-        auto fields = aPort.ReadScriptFields();
-        if (m_fileNewer && !fields.empty())
-            RetainMissingQuests(fields, m_last->sheet->personal.scripts);
-        full = !ReportFields(aGame, actors->local, fields);
+        full = queue(DecideScripts(std::move(m_scripts), views, aPort.ReadScriptFields()));
     }
-    if (!full && idle)
-        return work == ProgressWork::Failed ? WriteFailed : Ready;
+    if (!full && work == ProgressWork::Fields)
+        return m_file == ProgressFile::Failed ? WriteFailed : Ready;
     if (!full)
     {
         const auto practice = aPort.ReadPractice();
@@ -120,7 +90,7 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
         auto changes = ChangedSkills(m_practice, *practice);
         if (!changes.empty() && ValidPractice(changes))
         {
-            aGame.ReportPractice(m_last->id, actors->local, std::move(changes));
+            aGame.ReportPractice(last.id, actors->local, std::move(changes));
             m_practice = *practice;
         }
         m_unavailable.reset();
@@ -130,18 +100,23 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     }
 
     // The ordinary read backoff applies. A busy actor must not force full reads forever.
-    if (repair && ++input->checkpoint.attempts >= 3)
+    if (trigger.repair && ++input->checkpoint.attempts >= 3)
         input->checkpoint.requested.reset();
-    auto seen = aPort.ReadProgress(*m_last, actors->local, aHosting);
-    if (seen && seen->sheet && !aHosting)
-        RetainMissingQuests(seen->sheet->personal.scripts,
-                            m_fileNewer ? m_last->sheet->personal.scripts : ReportedFields());
-    const auto plan = seen ? DecideProgress(*m_last, reported, *seen, aHosting, m_file, aBoundary,
-                                            m_sentScripts ? &*m_sentScripts : nullptr)
-                           : std::nullopt;
+    auto seen = aPort.ReadProgress(last, actors->local, aHosting);
+    if (!seen || !seen->sheet)
+    {
+        m_unavailable = aNow;
+        return Unavailable;
+    }
+    auto& current = *seen;
+    auto& sheet = *seen->sheet;
+    if (!aHosting)
+        RetainMissingQuests(sheet.personal.scripts, m_scripts.Latest(views));
+    const ProgressReports reports{m_scripts.sent ? &*m_scripts.sent : nullptr, &m_practice,
+                                  trigger.reward || trigger.repair};
+    const auto plan = DecideProgress(last, reported, current, aHosting, m_file, aBoundary, reports);
     // A concurrent event needs another read. A voluntary exit cannot rely on another frame.
-    if (!plan || !seen || !seen->sheet ||
-        (!aHosting && aBoundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
+    if (!plan || (!aHosting && aBoundary == ProgressBoundary::Exit && revision != aPort.ProgressRevision()))
     {
         m_unavailable = aNow;
         return Unavailable;
@@ -152,39 +127,37 @@ ProgressResult Progress::Capture(Game& aGame, ProgressPort& aPort, bool aHosting
     if (revision.skillUses != m_handled.skillUses)
         m_lastSkillRead = aNow;
     m_handled = revision;
-    // A skill can return to its file value (reset or jail) after an intermediate XP report.
-    const auto practice = ExperienceOf(*seen->sheet);
-    bool report = plan->report || practice != m_practice || reward || repair;
-    if (!report && aBoundary == ProgressBoundary::Playing && scriptsDue)
-        report = !ReportFields(aGame, seen->body, seen->sheet->personal.scripts);
-    m_practice = practice;
-    if (scriptsDue || report)
+    m_practice = ExperienceOf(sheet);
+    // A successful earlier write cannot prove the file still exists when the guest leaves.
+    const bool store = plan->store || (!aHosting && aBoundary == ProgressBoundary::Exit && !aPort.Stored(last));
+    const auto read = trigger.fields && aBoundary == ProgressBoundary::Playing ? ScriptRead::Sample
+                                                                             : ScriptRead::Checkpoint;
+    const bool report = queue(DecideScripts(std::move(m_scripts), views, sheet.personal.scripts, read,
+                                            {plan->report, store}));
+    if (trigger.fields || report)
         m_lastScriptCheck = aNow;
     if (report)
     {
-        aGame.ReportCharacter(m_last->id, seen->body, *seen->sheet);
-        m_sentScripts.reset();
+        aGame.ReportCharacter(last.id, current.body, sheet);
+        m_scripts = {};
         m_reported.reset();
-        m_fileNewer = false;
     }
-    // A successful earlier write cannot prove the file still exists when the guest leaves.
-    if (plan->store || (!aHosting && aBoundary == ProgressBoundary::Exit && !aPort.Stored(*m_last)))
+    if (store)
     {
         if (!report && !m_reported)
-            m_reported = std::move(m_last->sheet);
-        m_fileNewer = !report && seen->sheet->personal.scripts != ReportedFields();
-        seen->receivedThrough = m_last->receivedThrough;
-        m_last = std::move(seen);
-        m_file = aPort.Store(*m_last) ? ProgressFile::Saved : ProgressFile::Retry;
+            m_reported = std::move(last.sheet);
+        current.receivedThrough = last.receivedThrough;
+        last = std::move(current);
+        m_file = aPort.Store(last) ? ProgressFile::Saved : ProgressFile::Retry;
         return m_file == ProgressFile::Saved ? Ready : WriteFailed;
     }
     if (report && aHosting)
     {
-        m_last->body = seen->body;
-        m_last->sheet = std::move(seen->sheet);
+        last.body = current.body;
+        last.sheet = std::move(current.sheet);
     }
     else if (report)
-        m_reported = std::move(seen->sheet);
+        m_reported = std::move(current.sheet);
     return Ready;
 }
 } // namespace Coop

@@ -357,13 +357,15 @@ TEST_CASE("A bad quest cannot consume the last slot or evict an earlier personal
         REQUIRE(Personal::StoreQuest(player.scripts, 0xfe000000 + i, {}));
     PersonalQuest broken;
     broken.real = {0, true};
-    CHECK_FALSE(Personal::StoreQuest(player.scripts, 100, std::move(broken)));
+    const bool storedBroken = Personal::StoreQuest(player.scripts, 100, std::move(broken));
+    CHECK_FALSE(storedBroken);
     CHECK_FALSE(Personal::StoreQuest(player.scripts, 0xfe000001, {}));
 
     PersonalQuest full;
     for (uint32_t i = 0; i < kMaxScriptFields; ++i)
         full.fields.push_back({"needs", std::to_string(i), FieldKind::Integer, i});
-    REQUIRE(Personal::StoreQuest(player.scripts, 101, std::move(full)));
+    const bool storedFull = Personal::StoreQuest(player.scripts, 101, std::move(full));
+    REQUIRE(storedFull);
     CHECK_FALSE(Personal::StoreQuest(player.scripts, 1, {}));
     REQUIRE(player.scripts.size() == kMaxPersonalQuests);
     const auto carried = Personal::Capture(player);

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <join/rules/Personal.h>
 #include <join/rules/Progress.h>
 #include <tuple>
 #include <utility>
@@ -97,22 +98,96 @@ void RetainMissingQuests(QuestStates& aSeen, const QuestStates& aKnown)
     }
 }
 
+const QuestStates& ScriptHistory::Reported(const ScriptViews& aViews) const
+{
+    return sent ? *sent : aViews.sheet;
+}
+
+const QuestStates& ScriptHistory::Latest(const ScriptViews& aViews) const
+{
+    return fileNewer ? aViews.file : Reported(aViews);
+}
+
+namespace
+{
+ScriptPlan SampleScripts(ScriptHistory aHistory, ScriptViews aViews, const QuestStates& aSeen)
+{
+    const auto& reported = aHistory.Reported(aViews);
+    auto changes = ChangedScriptFields(reported, aSeen);
+    if (!changes || (aViews.pending && !changes->empty()))
+        return {std::move(aHistory), {}, true}; // Keep the baseline until the full read succeeds.
+    if (changes->empty())
+    {
+        // A readable reversal after a bag write wins even though the host needs no edit.
+        if (aHistory.fileNewer && !aSeen.empty())
+        {
+            const auto local = ChangedScriptFields(aViews.file, aSeen);
+            if (!local || !local->empty())
+                aHistory.fileNewer = false;
+        }
+        return {std::move(aHistory), {}, false};
+    }
+    // Copy only on the first edit. Preserve clocks and unobserved slots from the reported sheet.
+    auto& sent = aHistory.sent ? *aHistory.sent : aHistory.sent.emplace(reported);
+    if (Personal::ApplyScriptFields(&sent, *changes) != Personal::FieldResult::Updated)
+        return {std::move(aHistory), {}, true};
+    aHistory.fileNewer = false;
+    return {std::move(aHistory), std::move(*changes), false};
+}
+} // namespace
+
+ScriptPlan DecideScripts(ScriptHistory aHistory, ScriptViews aViews, const QuestStates& aSeen, ScriptRead aRead,
+                         ProgressPlan aCheckpoint)
+{
+    if (aCheckpoint.report)
+        return {{}, {}, true}; // A complete report replaces all queued rows and both baselines.
+    if (aRead == ScriptRead::Reward)
+    {
+        // The host filled gaps in this independent checkpoint from its own last report.
+        auto reward = aSeen;
+        RetainMissingQuests(reward, aHistory.Reported(aViews));
+        return {{std::move(reward), false}, {}, false};
+    }
+
+    ScriptPlan plan{std::move(aHistory), {}, false};
+    if (aRead == ScriptRead::Sample)
+    {
+        if (plan.keep.fileNewer && !aSeen.empty())
+        {
+            auto observed = aSeen;
+            RetainMissingQuests(observed, aViews.file);
+            plan = SampleScripts(std::move(plan.keep), aViews, observed);
+        }
+        else
+            plan = SampleScripts(std::move(plan.keep), aViews, aSeen);
+    }
+    if (aCheckpoint.store && !plan.sheet)
+        plan.keep.fileNewer = aSeen != plan.keep.Reported(aViews);
+    return plan;
+}
+
 ProgressWork NextProgress(ProgressStamp aHandled, ProgressStamp aRevision, bool aHosting, ProgressFile aFile,
                           ProgressBoundary aBoundary, uint64_t aNow, std::optional<uint64_t> aLastSkillRead,
-                          bool aRenamed)
+                          ProgressTrigger aTrigger)
 {
     // Sneak can award XP every frame. Keep the last use pending even if practice stops before the next read.
     constexpr uint64_t practiceMs = 5000;
     const bool practice = aRevision.skillUses != aHandled.skillUses &&
                           (!aLastSkillRead || aNow < *aLastSkillRead || aNow - *aLastSkillRead >= practiceMs);
-    if (aRenamed || aRevision.events != aHandled.events || aBoundary != ProgressBoundary::Playing)
+    if (aTrigger.renamed || aRevision.events != aHandled.events || aBoundary != ProgressBoundary::Playing)
         return aHosting ? ProgressWork::ReadHost : ProgressWork::ReadGuest;
     if (!aHosting && aFile == ProgressFile::New)
         return ProgressWork::ReadGuest;
     if (!aHosting && aFile == ProgressFile::Retry)
         return ProgressWork::RetryStore;
+    // One fallback read for an unreadable gain. Further attempts need other work or a bounded repair.
+    const bool reward = aTrigger.reward && (!aTrigger.unavailable || aTrigger.fields || practice);
+    if (!aHosting && (reward || aTrigger.repair))
+        return ProgressWork::ReadGuest;
     if (practice)
         return ProgressWork::Practice;
+    if (!aHosting && aTrigger.fields)
+        return ProgressWork::Fields;
     return !aHosting && aFile == ProgressFile::Failed ? ProgressWork::Failed : ProgressWork::Idle;
 }
 
@@ -131,7 +206,7 @@ auto ProgressFields(const CharacterSheet& aSheet)
 
 std::optional<ProgressPlan> DecideProgress(const Character& aLast, const CharacterSheet& aReported,
                                            const Character& aSeen, bool aHosting, ProgressFile aFile,
-                                           ProgressBoundary aBoundary, const QuestStates* apSentScripts)
+                                           ProgressBoundary aBoundary, ProgressReports aReports)
 {
     if (!aSeen.sheet || aSeen.body.actor == SubjectId{} || aSeen.body.life == LifeId{})
         return {};
@@ -140,11 +215,14 @@ std::optional<ProgressPlan> DecideProgress(const Character& aLast, const Charact
     const auto& sheet = *aSeen.sheet;
     const bool changed = playing ? ProgressFields(aReported) != ProgressFields(sheet) : aReported != sheet;
     // A row can return to its last full value before exit, even when the file already matches.
-    const bool reverted = !playing && apSentScripts && *apSentScripts != sheet.personal.scripts;
+    const bool reverted = !playing && aReports.scripts && *aReports.scripts != sheet.personal.scripts;
     const bool report = aLast.body != aSeen.body || changed || reverted;
     const bool store = !aHosting && (aFile != ProgressFile::Saved || aLast.body != aSeen.body ||
                                      (playing ? report : aLast.sheet != aSeen.sheet) ||
                                      aLast.alive != aSeen.alive || aLast.bag != aSeen.bag);
-    return ProgressPlan{report, store};
+    // Jail can reset XP to the file value after an intermediate practice report.
+    // Neither a reset to that value nor a repair alone requires another disk write.
+    const bool practice = aReports.practice && *aReports.practice != ExperienceOf(sheet);
+    return ProgressPlan{report || practice || aReports.requested, store};
 }
 } // namespace Coop

@@ -613,6 +613,19 @@ TEST_CASE_METHOD(RewardGames, "A refused personal row gets one full repair even 
     {
         REQUIRE(capture() == ProgressResult::Ready);
     }
+    SECTION("An omitted binding falls back to the refused row")
+    {
+        const auto expected = scripts;
+        scripts.clear();
+        REQUIRE(capture() == ProgressResult::Ready);
+        scripts = expected;
+    }
+    SECTION("Another full checkpoint answers the request before the next capture")
+    {
+        away.game.ReportCharacter(guestId, second, *away.save.sheet);
+        REQUIRE(capture() == ProgressResult::Ready);
+        CHECK(native.progressReads == 1);
+    }
     SECTION("The first read was busy")
     {
         native.readable = false;
