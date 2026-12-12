@@ -206,38 +206,40 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 
 | ID | RVA | Community name | Sources | Use | Our symbol | Where | Flags |
 |---|---|---|---|---|---|---|---|
-| 13057 | `0x195c90` | `TESQueuedHandles::QueueReference` | IDA | call | `queue` | [Population.cpp:304](../../Code/adapters/Actors/Population.cpp#L304) |  |
-| 13308 | `0x1a2200` | `TES::IsCellLoaded` | IDA meh | call | `loaded` | [Population.cpp:302](../../Code/adapters/Actors/Population.cpp#L302) |  |
-| 13321 | `0x1a3b50` | `TES::GetCellLoadPriority` | IDA meh | call | `priority` | [Population.cpp:303](../../Code/adapters/Actors/Population.cpp#L303) |  |
-| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `spawn` | [ActorCopies.cpp:371](../../Code/adapters/Actors/ActorCopies.cpp#L371) |  |
+| 13057 | `0x195c90` | `TESQueuedHandles::QueueReference` | IDA | call | `queue` | [Population.cpp:303](../../Code/adapters/Actors/Population.cpp#L303) |  |
+| 13308 | `0x1a2200` | `TES::IsCellLoaded` | IDA meh | call | `loaded` | [Population.cpp:301](../../Code/adapters/Actors/Population.cpp#L301) |  |
+| 13321 | `0x1a3b50` | `TES::GetCellLoadPriority` | IDA meh | call | `priority` | [Population.cpp:302](../../Code/adapters/Actors/Population.cpp#L302) |  |
+| 13723 | `0x1bc1c0` | `TESDataHandler::CreateReferenceAtLocation` | IDA CL | call | `spawn` | [ActorCopies.cpp:384](../../Code/adapters/Actors/ActorCopies.cpp#L384) |  |
 | 17201 | `0x2676c0` | `BSPointerHandleManagerInterface::GetSmartPointer` | meh | call | `resolve` | [Reference.h:34](../../Code/adapters/Actors/Reference.h#L34) |  |
-| 19787 | `0x2f0d20` | `TESObjectREFR::SetRotationX` | meh | call | `pitch` | [Movement.cpp:42](../../Code/adapters/Actors/Movement.cpp#L42) |  |
-| 19789 | `0x2f0e20` | `TESObjectREFR::SetRotationZ` | meh | call | `yaw` | [Movement.cpp:43](../../Code/adapters/Actors/Movement.cpp#L43) |  |
+| 19787 | `0x2f0d20` | `TESObjectREFR::SetRotationX` | meh | call | `pitch` | [Movement.cpp:66](../../Code/adapters/Actors/Movement.cpp#L66) |  |
+| 19789 | `0x2f0e20` | `TESObjectREFR::SetRotationZ` | meh | call | `yaw` | [Movement.cpp:67](../../Code/adapters/Actors/Movement.cpp#L67) |  |
+| 19801 | `0x2f2d70` | `TESObjectREFR::Disable` | IDA meh | call | `disable` | [Departure.cpp:84](../../Code/adapters/Actors/Departure.cpp#L84) |  |
 | 23605 | `0x38f910` | `BGSEquipSlot::Covers` | IDA | call | `covers` | [Outfit.cpp:49](../../Code/adapters/Actors/Outfit.cpp#L49) |  |
 | 27040 | `0x43c530` | `ApplyMasksToRenderTarget` | SKSE PL | call | `CreateTints` | [FacePaint.cpp:95](../../Code/adapters/Actors/FacePaint.cpp#L95) |  |
-| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `createPackage` | [Movement.cpp:328](../../Code/adapters/Actors/Movement.cpp#L328) |  |
-| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `fillProcedure` | [Movement.cpp:329](../../Code/adapters/Actors/Movement.cpp#L329) |  |
-| 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `protectedFlags` | [Movement.cpp:344](../../Code/adapters/Actors/Movement.cpp#L344) |  |
-| 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `attachment` | [Movement.cpp:345](../../Code/adapters/Actors/Movement.cpp#L345) |  |
-| 37612 | `0x693200` | `Actor::SetLifeState` | IDA CL | call | `life` | [Movement.cpp:358](../../Code/adapters/Actors/Movement.cpp#L358) |  |
-| 37688 | `0x69df90` | `Actor::RemoveFromFaction` | CL meh | call | `remove` | [ActorState.cpp:72](../../Code/adapters/Actors/ActorState.cpp#L72) |  |
-| 37752 | `0x6a2010` | `Character::UpdateVoiceTimer` | IDA meh | call | `voice` | [Movement.cpp:343](../../Code/adapters/Actors/Movement.cpp#L343) |  |
+| 29496 | `0x496a80` | `TESPackage::CreatePackage` | CL | call | `createPackage` | [Movement.cpp:361](../../Code/adapters/Actors/Movement.cpp#L361) |  |
+| 29582 | `0x49c530` | `TESPackage::FillProcedureType` | IDA meh | call | `fillProcedure` | [Movement.cpp:362](../../Code/adapters/Actors/Movement.cpp#L362) |  |
+| 37227 | `0x673f30` | `Character::CalculateEssentialProtected` | IDA meh | call | `protectedFlags` | [Movement.cpp:379](../../Code/adapters/Actors/Movement.cpp#L379) |  |
+| 37352 | `0x67bf60` | `Character::UpdateCellAttachment` | IDA meh | call | `attachment` | [Movement.cpp:380](../../Code/adapters/Actors/Movement.cpp#L380) |  |
+| 37474 | `0x687080` | `Actor::EndInterruptPackage` | IDA CL meh | call | `endPackage` | [FirstFrame.cpp:58](../../Code/adapters/Actors/FirstFrame.cpp#L58) |  |
+| 37612 | `0x693200` | `Actor::SetLifeState` | IDA CL | call | `life` | [Movement.cpp:393](../../Code/adapters/Actors/Movement.cpp#L393) |  |
+| 37688 | `0x69df90` | `Actor::RemoveFromFaction` | CL meh | call | `remove` | [ActorState.cpp:69](../../Code/adapters/Actors/ActorState.cpp#L69) |  |
+| 37752 | `0x6a2010` | `Character::UpdateVoiceTimer` | IDA meh | call | `voice` | [Movement.cpp:378](../../Code/adapters/Actors/Movement.cpp#L378) |  |
 | 38894 | `0x6dc310` | `ActorEquipManager::EquipObject` | IDA CL SKSE meh | call | `equip` | [Outfit.cpp:61](../../Code/adapters/Actors/Outfit.cpp#L61) |  |
 | 38896 | `0x6dc560` | `ActorEquipManager::EquipSpellBySlot` | IDA | call | `select` | [Outfit.cpp:123](../../Code/adapters/Actors/Outfit.cpp#L123) |  |
 | 38897 | `0x6dc5d0` | `ActorEquipManager::EquipShout` | CL meh | call | `equipVoice` | [Outfit.cpp:110](../../Code/adapters/Actors/Outfit.cpp#L110) |  |
 | 38901 | `0x6dcb00` | `ActorEquipManager::UnequipObject` | CL SKSE meh | call | `unequip` | [Outfit.cpp:81](../../Code/adapters/Actors/Outfit.cpp#L81) |  |
 | 38903 | `0x6dcda0` | `ActorEquipManager::UnequipSpellBySlot` | IDA | call | `clear` | [Outfit.cpp:124](../../Code/adapters/Actors/Outfit.cpp#L124) |  |
 | 38904 | `0x6dce10` | `ActorEquipManager::UnequipShout` | IDA | call | `clearVoice` | [Outfit.cpp:111](../../Code/adapters/Actors/Outfit.cpp#L111) |  |
-| 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:364](../../Code/adapters/Actors/Movement.cpp#L364) |  |
-| 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:365](../../Code/adapters/Actors/Movement.cpp#L365) |  |
+| 39373 | `0x6f6070` | `AIProcess::GetLipData` | IDA | call | `lips` | [Movement.cpp:399](../../Code/adapters/Actors/Movement.cpp#L399) |  |
+| 39377 | `0x6f6240` | `AIProcess::UpdateLipSyncGraph` | IDA | call | `sync` | [Movement.cpp:400](../../Code/adapters/Actors/Movement.cpp#L400) |  |
 | 40022 | `0x728120` | `?` | - | call | `add` | [Perks.cpp:25](../../Code/adapters/Actors/Perks.cpp#L25) | **undocumented** |
 | 40023 | `0x7282d0` | `?` | - | call | `remove` | [Perks.cpp:26](../../Code/adapters/Actors/Perks.cpp#L26) | **undocumented** |
-| 40245 | `0x739180` | `?` | PL | call | `construct` | [ActorCopies.cpp:370](../../Code/adapters/Actors/ActorCopies.cpp#L370) | **undocumented** |
+| 40245 | `0x739180` | `?` | PL | call | `construct` | [ActorCopies.cpp:383](../../Code/adapters/Actors/ActorCopies.cpp#L383) | **undocumented** |
 | 70717 | `0xef3b40` | `CreateSourceTexture` | SKSE | call | `CreateTexture` | [FacePaint.cpp:93](../../Code/adapters/Actors/FacePaint.cpp#L93) |  |
 | 76207 | `0xfddac0` | `NiAVObject::GetBoneFromName` | PL meh | call | `GetObjectByName` | [FacePaint.cpp:23](../../Code/adapters/Actors/FacePaint.cpp#L23) |  |
 | 77299 | `0x100d990` | `Renderer::CreateRenderTexture` | CL SKSE | call | `CreateResourceView` | [FacePaint.cpp:94](../../Code/adapters/Actors/FacePaint.cpp#L94) |  |
 | 254749 | `0x1b400b8` | `?` | CL | data | `faceTable` | [FacePaint.cpp:73](../../Code/adapters/Actors/FacePaint.cpp#L73) |  |
-| 400332 | `0x219e5e8` | `?` | - | data | `queuedHandles` | [Population.cpp:305](../../Code/adapters/Actors/Population.cpp#L305) | **undocumented** |
+| 400332 | `0x219e5e8` | `?` | - | data | `queuedHandles` | [Population.cpp:304](../../Code/adapters/Actors/Population.cpp#L304) | **undocumented** |
 | 414675 | `0x33d49d8` | `gNiRTTI_BSLightingShaderProperty` | meh | data | `NiMaskedShaderRTTI` | [FacePaint.cpp:57](../../Code/adapters/Actors/FacePaint.cpp#L57) |  |
 
 ## adapters/Animation
@@ -2483,7 +2485,6 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 53954 | `0x9dad40` | `SkyrimVM::QueueDelayFunctor` | IDA meh | hook → `FunctorQueued` | `Real (Detour)` | [GuestScripts.cpp:421](../../Code/hooks/Papyrus/GuestScripts.cpp#L421) |  |
 | 53955 | `0x9dae10` | `SkyrimVM::QueuePostRenderCall` | CL SKSE meh | hook → `PostRenderQueued` | `Real (Detour)` | [GuestScripts.cpp:439](../../Code/hooks/Papyrus/GuestScripts.cpp#L439) |  |
 | 54037 | `0x9e3870` | `SkyrimVM::UpdateLOSRegistrations` | IDA meh | hook → `UpdateLosRegistrations` | `Real (Detour)` | [GuestSight.cpp:69](../../Code/hooks/Papyrus/GuestSight.cpp#L69) |  |
-| 54076 | `0x9e8690` | `SkyrimVM__InventoryEventFilter__MatchesFilter` | IDA meh | call | `s_matches` | [ItemEvents.cpp:64](../../Code/hooks/Papyrus/ItemEvents.cpp#L64) |  |
 | 54698 | `0xa00d20` | `papyrus::Actor::HasLOS` | IDA meh | hook → `PapyrusHasLos` | `Real (Detour)` | [GuestSight.cpp:79](../../Code/hooks/Papyrus/GuestSight.cpp#L79) |  |
 | 55105 | `0xa12e60` | `Character::sub_55105` | meh | data | `s_playIdle` | [NativeReach.cpp:122](../../Code/hooks/Papyrus/NativeReach.cpp#L122) |  |
 | 55616 | `0xa2b1f0` | `IncrementSkillFromPapyrus` | meh | data | `s_incrementSkill` | [NativeReach.cpp:110](../../Code/hooks/Papyrus/NativeReach.cpp#L110) |  |
@@ -2505,7 +2506,6 @@ SKSE plugin in `reference/plugins` (see the IDA comment), **meh** = meh321 Addre
 | 104943 | `0x14c65a0` | `?` | IDA | hook → `CallQueued` | `Real (Detour)` | [GuestScripts.cpp:240](../../Code/hooks/Papyrus/GuestScripts.cpp#L240) |  |
 | 105220 | `0x14d5f10` | `?` | - | hook → `Compare` | `Real (Detour)` | [GuestScripts.cpp:205](../../Code/hooks/Papyrus/GuestScripts.cpp#L205) | **undocumented** |
 | 105466 | `0x14e5520` | `BSScript::Internal::ScriptFunction::Call` | meh | hook → `ScriptCalled` | `Real (Detour)` | [GuestScripts.cpp:338](../../Code/hooks/Papyrus/GuestScripts.cpp#L338) |  |
-| 217189 | `0x1991c90` | `?` | IDA CL | data | `s_argumentsVtable` | [ItemEvents.cpp:65](../../Code/hooks/Papyrus/ItemEvents.cpp#L65) |  |
 | 218111 | `0x19a2ec0` | `?` | CL | data | `s_castFunctor` | [NativeReach.cpp:94](../../Code/hooks/Papyrus/NativeReach.cpp#L94) |  |
 | 218380 | `0x19a8008` | `?` | CL | data | `s_moveToFunctor` | [NativeReach.cpp:121](../../Code/hooks/Papyrus/NativeReach.cpp#L121) |  |
 | 400327 | `0x219e5c0` | `UI::singleton` | CL SKSE meh | data | `s_ui` | [NativeReach.cpp:38](../../Code/hooks/Papyrus/NativeReach.cpp#L38) |  |
