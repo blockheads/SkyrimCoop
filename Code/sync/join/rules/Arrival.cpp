@@ -24,9 +24,16 @@ std::optional<Character> ResolveCharacter(const Character& aCurrent, const Chara
     if (!ValidCharacter(aCurrent) || (apSaved && (apSaved->id != aCurrent.id || apSaved->account != aCurrent.account)))
         return {};
     const bool carried = aSource == CharacterSource::Carried;
-    Character selected = apSaved && (carried || aCurrent.lastWorld == aWorld) ? *apSaved : aCurrent;
+    const bool useSaved = apSaved && (carried || aCurrent.lastWorld == aWorld);
+    Character selected = useSaved ? *apSaved : aCurrent;
     if (!carried)
+    {
         selected.body = aCurrent.body;
+        // Strip foreign bindings before counting missing keys. A returning outfit is resolved against
+        // this world's actual lists by ArrivalBag at capture.
+        if (!useSaved)
+            std::erase_if(selected.bag, [](const auto& aRow) { return aRow.first.HasBinding(); });
+    }
     if (!carried || !apSaved)
         selected.position.reset();
     // Reward progress belongs to the destination's record, never to the imported bag.

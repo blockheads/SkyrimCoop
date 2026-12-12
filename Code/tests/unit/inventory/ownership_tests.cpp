@@ -80,6 +80,9 @@ TEST_CASE("A guest can rekey an existing binding, never establish one for the ho
     CHECK(CanReportBinding(host, {}, {worn, 1}));
     CHECK_FALSE(CanReportBinding(host, {{book, 1}}, {worn, 1}));
     CHECK_FALSE(CanReportBinding({}, {}, {book, 1}));
+    StackKey protectedCopy{book.base};
+    protectedCopy.quest = true;
+    CHECK(CanReportBinding({}, {}, {protectedCopy, 1}));
     CHECK(CanReportBinding({}, {{book, 1}}, {book, -1}));
     auto invalid = book;
     invalid.alias = SubjectId{0xff000012};

@@ -21,7 +21,8 @@ int64_t BoundCount(const Bag& aBag, const StackKey& aItem)
 
 bool CanReportBinding(const Bag& aHost, const Bag& aPlayer, const Amount& aChange)
 {
-    if (aChange.delta <= 0 || !aChange.item.HasBinding())
+    // A quest flag alone protects the local list from payment, but identifies no shared slot.
+    if (aChange.delta <= 0 || aChange.item.alias == SubjectId{})
         return true;
     return BoundCount(aPlayer, aChange.item) + aChange.delta <= BoundCount(aHost, aChange.item);
 }

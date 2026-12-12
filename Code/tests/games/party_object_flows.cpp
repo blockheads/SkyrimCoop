@@ -341,7 +341,11 @@ TEST_CASE_METHOD(SaveGames, "A picked-up key tops up a later arrival without bri
     PlaceItem(homeBag, key);
     host.Items().PickUp(plate);
     Frame(5);
+    // This copy belongs to the previous world. It cannot satisfy the destination's personal key reward.
+    const auto foreign = Bound(key.base, 6);
+    brought.bag[foreign] = 1;
     Arrive();
+    CHECK_FALSE(awayBag.bag.contains(foreign));
     CHECK(awayBag.bag.at(key) == 1);
     CHECK(awayBag.bag[StackKey{keepsake}] == 0);
     CHECK(homeBag.bag.at(key) == 1);
