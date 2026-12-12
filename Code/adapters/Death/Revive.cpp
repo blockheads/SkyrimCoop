@@ -3,11 +3,14 @@
 #include <DefaultObjectManager.h>
 #include <EquipManager.h>
 #include <Forms/SpellItem.h>
+#include <Functions/Actor.h>
 #include <Functions/Core.h>
 #include <Functions/Magic.h>
+#include <Functions/References.h>
 #include <Havok/Ragdoll.h>
 #include <Magic/MagicCaster.h>
 #include <PlayerCharacter.h>
+#include <ScopedSet.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Saves/Progress.h>
@@ -17,6 +20,16 @@ namespace Coop::Native
 {
 namespace
 {
+thread_local Actor* s_reviving{};
+
+void StandCaster(Actor& aActor)
+{
+    // Only the dispel visitor in our synchronous resurrection may spare this caster's summons.
+    const ScopedSet hold(s_reviving, &aActor);
+    ENGINE_FUNCTION(resurrect, 37321);
+    resurrect(&aActor, false);
+}
+
 struct Hand
 {
     TESForm* item{};
@@ -64,6 +77,11 @@ void RestoreAbilities(PlayerCharacter& aPlayer)
 }
 } // namespace
 
+bool PlayerDeath::Reviving(const Actor* apActor)
+{
+    return apActor && s_reviving == apActor;
+}
+
 bool PlayerDeath::RestoreDeath()
 {
     auto* player = PlayerCharacter::Get();
@@ -85,7 +103,16 @@ bool PlayerDeath::Revive()
         if (auto* item = player->currentProcess->equippedObject[i])
             hands[i] = {item, item->formID};
     const bool twoHanded = hands[0].item == hands[1].item && BothSlots(hands[0].item);
-    player->Resurrect(false);
+    if (Commands(*player))
+    {
+        // 40491 destroys the command list and every active effect before calling 37321.
+        // Keep this caster's process and controller, then run the same graph finish.
+        StandCaster(*player);
+        ENGINE_FUNCTION(finish, 20103);
+        finish(player);
+    }
+    else
+        player->Resurrect(false);
     RestoreAbilities(*player);
     player->DoReset3D(true);
     player->flags2 |= Actor::ActorFlags::SHOULD_ANIM_GRAPH_UPDATE;

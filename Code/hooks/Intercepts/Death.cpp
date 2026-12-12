@@ -3,6 +3,7 @@
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
 #include <Functions/Graphics.h>
+#include <Functions/Magic.h>
 #include <Functions/Misc.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
@@ -20,6 +21,24 @@ struct DropHands : Detour<37320>
     {
         if (!s_calls.keepHands || !s_calls.keepHands(apActor))
             Real(apActor);
+    }
+};
+
+struct EndsOnDeath : Detour<34084>
+{
+    static bool Hook(ActiveEffect* apEffect)
+    {
+        return Real(apEffect) && !(s_calls.spareEffect && s_calls.spareEffect(apEffect, false));
+    }
+};
+
+struct DispelVisitor : Detour<34573>
+{
+    static uint32_t Hook(void* apVisitor, ActiveEffect* apEffect)
+    {
+        if (s_calls.spareEffect && s_calls.spareEffect(apEffect, true))
+            return 1; // Continue visiting the rest of the list.
+        return Real(apVisitor, apEffect);
     }
 };
 
@@ -79,6 +98,8 @@ struct Toggle : Detour<68545>
 
 Initializer s_death([] {
     Install<DropHands>();
+    Install<EndsOnDeath>();
+    Install<DispelVisitor>();
     Install<Mass>();
     Install<Stage>();
     Install<Pile>();

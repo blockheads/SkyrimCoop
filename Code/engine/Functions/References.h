@@ -100,6 +100,7 @@ ENGINE_SIGNATURE(19800, void(TESObjectREFR*, bool aResetInventory)); // TESObjec
 ENGINE_SIGNATURE(19801, void(TESObjectREFR*)); // TESObjectREFR::Disable
 ENGINE_SIGNATURE(19846, BSPointerHandle<TESObjectREFR>(const TESObjectREFR*, BSPointerHandle<TESObjectREFR>* apResult)); // BSPointerHandleManagerInterface::GetHandleSafe
 ENGINE_SIGNATURE(19872, bool(TESObjectREFR*, TESForm*, float, TESObjectREFR*, bool, bool, void*, bool)); // TESObjectREFR::ApplyEffectShader
+ENGINE_SIGNATURE(20103, void(TESObjectREFR*)); // FinishLoad3DGraph, tail of PlayerCharacter::Resurrect
 ENGINE_SIGNATURE(20123, bool(TESObjectREFR*, float aDelta)); // TESObjectREFR::sub_20123
 ENGINE_SIGNATURE(20194, TESForm*(const TESObjectREFR*)); // TESObjectREFR::GetOwner
 ENGINE_SIGNATURE(20198, void(TESObjectREFR*, TESForm*)); // TESObjectREFR::SetOwner

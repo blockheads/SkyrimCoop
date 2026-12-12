@@ -5,6 +5,7 @@
 #include <death/DeathControls.h>
 #include <death/rules/CriticalStage.h>
 #include <death/rules/Equipment.h>
+#include <death/rules/Life.h>
 #include <game/GameInput.h>
 
 namespace Coop::Runtime
@@ -19,6 +20,14 @@ std::shared_ptr<DeathControls> Controls()
 {
     const auto input = s_input();
     return input && input->CanAct() ? input->death.load() : nullptr;
+}
+
+bool SpareEffect(ActiveEffect* apEffect, bool aDispelAll)
+{
+    if (!Controls())
+        return false;
+    const auto* caster = Native::PlayerDeath::SummonCaster(apEffect);
+    return KeepSummon(s_native->Player(caster), aDispelAll, Native::PlayerDeath::Reviving(caster));
 }
 
 void Killed(Actor* apActor, Actor* apKiller)
@@ -63,6 +72,7 @@ void ConnectDeath(Native::PlayerDeath& aDeath, std::shared_ptr<GameInput> (*aInp
     s_input = aInput;
     Hooks::SetDeathCallbacks({
         .keepHands = [](Actor* apActor) { return KeepHands(s_native->Player(apActor), bool(Controls())); },
+        .spareEffect = &SpareEffect,
         .killed = &Killed,
         .mass = [](const NiAVObject* apRoot) { return Controls() ? s_native->BodyWeight(apRoot) : std::nullopt; },
         .prompt = &Prompt,

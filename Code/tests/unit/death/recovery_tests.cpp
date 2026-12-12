@@ -106,3 +106,12 @@ TEST_CASE("Only a session player's weapon stays out of death drops and the corps
     CHECK(DecidePlayerPrompt(true, false) == PlayerPrompt::None);
     CHECK(DecidePlayerPrompt(false, true) == PlayerPrompt::Native);
 }
+
+TEST_CASE("Only death and the co-op return spare a player's summon", "[death][summon][req:features/magic:R2]")
+{
+    CHECK(KeepSummon(true, false, false));
+    CHECK(KeepSummon(true, true, true));
+    CHECK_FALSE(KeepSummon(true, true, false)); // An ordinary DispelAllSpells.
+    CHECK_FALSE(KeepSummon(false, false, false));
+    CHECK_FALSE(KeepSummon(false, true, true));
+}

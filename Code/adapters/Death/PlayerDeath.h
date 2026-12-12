@@ -1,6 +1,7 @@
 #pragma once
 #include <death/DeathPort.h>
 
+struct ActiveEffect;
 struct Actor;
 struct BSInputEnableManager;
 struct BSString;
@@ -41,6 +42,8 @@ class PlayerDeath final : public DeathPort
     void Dismiss(const ActorKey* apCopy) override;
 
     [[nodiscard]] bool Player(const Actor* apActor) const;
+    [[nodiscard]] static Actor* SummonCaster(const ActiveEffect* apEffect);
+    [[nodiscard]] static bool Reviving(const Actor* apActor);
     [[nodiscard]] ActorLife Killer(const Actor* apActor) const;
     [[nodiscard]] std::optional<float> BodyWeight(const NiAVObject* apRoot) const;
     [[nodiscard]] Actor* Copy(TESObjectREFR* apTarget) const;
@@ -50,6 +53,7 @@ class PlayerDeath final : public DeathPort
     static void OnShow(PlayerCharacter* apPlayer);
 
   private:
+    [[nodiscard]] static bool Commands(Actor& aCaster);
     ActorCopies& m_copies;
     ToggleControls m_toggle;
     Kill m_kill;

@@ -194,6 +194,12 @@ void PlayerDeath::HideBody(bool aHidden)
         return OnShow(player);
     if (auto* camera = PlayerCamera::Get(); player && camera)
     {
+        // A returning summoner kept its process, including an ash effect's zero alpha.
+        if (player->currentProcess && player->currentProcess->GetAlpha() == 0.f)
+        {
+            player->currentProcess->SetAlpha(1.f);
+            player->UpdateAlpha();
+        }
         ENGINE_FUNCTION(show, 40476);
         show(player, camera->IsFirstPerson());
     }

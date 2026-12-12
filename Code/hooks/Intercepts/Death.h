@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <optional>
 
+struct ActiveEffect;
 struct Actor;
 struct BSInputEnableManager;
 struct BSString;
@@ -14,6 +15,7 @@ namespace Hooks
 struct DeathCallbacks
 {
     bool (*keepHands)(Actor*);
+    bool (*spareEffect)(ActiveEffect*, bool aDispelAll);
     void (*killed)(Actor*, Actor*);
     std::optional<float> (*mass)(const NiAVObject*);
     std::optional<bool> (*prompt)(TESObjectREFR*, BSString*);

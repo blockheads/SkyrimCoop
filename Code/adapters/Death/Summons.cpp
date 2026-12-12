@@ -49,6 +49,25 @@ ActiveEffect* FindSummon(Actor& aCaster, uint16_t aId)
 }
 } // namespace
 
+Actor* PlayerDeath::SummonCaster(const ActiveEffect* apEffect)
+{
+    // 34992 commands through the owner of the effect's target.
+    return Summon(apEffect) && apEffect->pTarget ? apEffect->pTarget->GetTargetAsActor() : nullptr;
+}
+
+bool PlayerDeath::Commands(Actor& aCaster)
+{
+    if (const auto* middle = aCaster.currentProcess ? aCaster.currentProcess->middleProcess : nullptr)
+        for (const auto& entry : middle->commandedActors)
+            if (Active(entry.pEffect))
+                return true;
+    if (auto* effects = aCaster.GetActiveEffects())
+        for (const auto* effect : *effects)
+            if (Summon(effect))
+                return true;
+    return false;
+}
+
 void PlayerDeath::Dismiss(const ActorKey* apCopy)
 {
     const auto ref = apCopy ? m_copies.Resolve(*apCopy) : Reference{};

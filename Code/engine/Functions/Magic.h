@@ -24,6 +24,7 @@ ENGINE_SIGNATURE(34053, void(ActiveEffect*, Actor* apCaster, MagicTarget* apTarg
 ENGINE_SIGNATURE(34061, void(ActiveEffect*, bool));
 ENGINE_SIGNATURE(34062, void(ActiveEffect*, float aDelta, bool aForce)); // ActiveEffect::EvaluateEntryConditions
 ENGINE_SIGNATURE(34065, void(ActiveEffect*)); // ActiveEffect::ApplyVisuals
+ENGINE_SIGNATURE(34084, bool(ActiveEffect*)); // ActiveEffect::ShouldDispelOnDeath
 ENGINE_SIGNATURE(34094, void(ActiveEffect*)); // ActiveEffect::StartHitEffects
 ENGINE_SIGNATURE(34370, void(InvisibilityEffect*)); // InvisibilityEffect::Func21_34370
 ENGINE_SIGNATURE(34402, void(MagicCaster*, SpellItem*, bool));
@@ -35,6 +36,7 @@ ENGINE_SIGNATURE(34518, bool(MagicTarget*, BGSKeyword*, MagicItem**)); // MagicT
 ENGINE_SIGNATURE(34520, bool(MagicTarget*)); // MagicTarget::HasMagicEffectThatCausesDamage
 ENGINE_SIGNATURE(34526, bool(MagicTarget*, MagicTarget::AddTargetData& arData));
 ENGINE_SIGNATURE(34529, Actor*(MagicTarget*)); // MagicTarget::GetOwnerActor
+ENGINE_SIGNATURE(34573, uint32_t(void*, ActiveEffect*)); // DispelEffectFunctor::Visit
 ENGINE_SIGNATURE(34993, void(ActiveEffect*)); // SummonCreatureEffect::CreateSummon
 ENGINE_SIGNATURE(35086, void(ActiveEffect*, Actor* apTarget, float aEffectValue, unsigned int unk1)); // ValueModifierEffect::Func32_35086
 ENGINE_SIGNATURE(38795, GameList<ActiveEffect>*(MagicTarget*)); // MagicTarget::GetActiveEffectList

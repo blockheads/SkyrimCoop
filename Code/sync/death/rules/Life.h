@@ -15,6 +15,12 @@ namespace Coop
     return aActor.player && aActor.body == aSeen ? aSeen : ActorLife{};
 }
 
+// Duration, direct dispels and loss of the commanded actor are separate native end conditions.
+[[nodiscard]] constexpr bool KeepSummon(bool aPlayerSummon, bool aDispelAll, bool aReturningCaster)
+{
+    return aPlayerSummon && (!aDispelAll || aReturningCaster);
+}
+
 enum class BodyStep : uint8_t
 {
     None,
