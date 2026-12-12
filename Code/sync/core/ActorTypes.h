@@ -13,6 +13,13 @@ struct ActorKey
     uint64_t model{};
     uint64_t graph{};
     bool operator==(const ActorKey&) const = default;
+
+    // A graph can be replaced without rebuilding the controller and model it poses.
+    [[nodiscard]] bool SameModel(ActorKey aOther) const
+    {
+        aOther.graph = graph;
+        return *this == aOther;
+    }
 };
 
 // The player has no reference handle here. NPC handles are local to the host's current save.

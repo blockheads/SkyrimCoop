@@ -3,7 +3,6 @@
 #include <Messages/PairMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <algorithm>
-#include <copy/rules/Representation.h>
 #include <core/Lookup.h>
 #include <core/rules/Location.h>
 #include <movement/Motion.h>
@@ -58,7 +57,7 @@ bool Motion::Positioned(const ActorKey& aKey) const
         return false;
     return track->attached || m_ragdolls.contains(aKey.body.actor) || track->state.latest.place.lying ||
            (track->state.writer == m_session.Local() && !track->jump) ||
-           (!track->jump && SameModel(track->landed, aKey));
+           (!track->jump && track->landed.SameModel(aKey));
 }
 
 void Motion::Change(const MotionEdit& aEdit)
@@ -139,7 +138,8 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
             auto& history = m_history[id];
             if (history.previous)
                 history.jumped |= ArrivesAt(*history.previous, *place);
-            const auto interval = SampleInterval(row ? &row->record : nullptr, *place, players, source.body == aDriving);
+            const auto interval =
+                SampleInterval(row ? &row->record : nullptr, *place, players, source.body == aDriving);
             const auto jump = history.previous ? std::optional{history.jumped} : std::nullopt;
             history.previous = *place;
             if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, history.sent,
@@ -338,7 +338,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             continue;
         }
         const auto seen = m_pPort->ObserveController(aActors.world, latest.body);
-        if (seen && seen->key.model && track.state.writer != aActors.here && !SameModel(track.landed, seen->key))
+        if (seen && seen->key.model && track.state.writer != aActors.here && !track.landed.SameModel(seen->key))
         {
             // A rebuild starts at the live path, never at a guess made for its old controller.
             track.jump = true;

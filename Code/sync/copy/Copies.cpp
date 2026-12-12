@@ -181,7 +181,7 @@ void Copies::Update(GameLoop)
         const bool ready = CanRender(next);
         if (row->binding != binding || row->ready != ready)
         {
-            if (binding && binding->model && !SameModel(row->binding, *binding))
+            if (binding && binding->model && (!row->binding || !binding->SameModel(*row->binding)))
                 m_unseen.insert(result.body.actor);
             row->binding = binding;
             row->ready = ready;
@@ -210,7 +210,8 @@ void Copies::Update(GameLoop)
             // An empty replacement from the native registry confirms loss of its handle.
             if (row->binding != change.replacement)
             {
-                if (change.replacement && change.replacement->model && !SameModel(row->binding, *change.replacement))
+                if (change.replacement && change.replacement->model &&
+                    (!row->binding || !change.replacement->SameModel(*row->binding)))
                     m_unseen.insert(key.body.actor);
                 row->binding = change.replacement;
                 row->ready = false;
