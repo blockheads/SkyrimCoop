@@ -10,6 +10,7 @@
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <adapters/Scripts/Filters.h>
 #include <algorithm>
 #include <array>
 #include <format>
@@ -26,6 +27,7 @@ struct Invocation
     uint32_t stack{};
     NativeTask task{};
     bool debit{};
+    WatchedItem watch;
 };
 thread_local const Invocation* s_active;
 
@@ -172,6 +174,16 @@ uint32_t Dispatch::Handle(const ActorKey& aCopy)
     return actor.Get() ? actor.Get()->GetHandle().handle.iBits : 0;
 }
 
+void Dispatch::Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange)
+{
+    const auto calls = Active();
+    if (!calls || !calls->Character(*calls->View(), aCause))
+        return;
+    const Invocation changed{calls.get(), aCause};
+    const ScopedSet<const Invocation*> scope(s_active, &changed);
+    NotifyPlayerAliases(aItem, aChange);
+}
+
 void Dispatch::Show(const ScriptMenu& aMenu, const ActorKey& aTarget)
 {
     if (!Active())
@@ -263,11 +275,22 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto name = Text(apFunction->GetName());
     const auto self = BSScript::IsFormHandle(handle) ? BSScript::FormIdOfHandle(handle) : 0;
     NativeCall call{Text(apFunction->GetObjectTypeName()), name, self, Form(frame.Argument(0)),
-                    HandleOf(frame.Argument(3)) != 0};
-    if (call.form && (apFunction->GetName().Is("GetItemCount") || apFunction->GetName().Is("RemoveItem")) &&
-        !ItemBase(TESForm::GetById(call.form)))
-        call.form = 0; // A specific reference or a form list has its own native semantics.
-    const auto plan = calls->Native(Key(stack), call, top.pPrevious ? HandleOf(&top.pPrevious->self) : handle);
+                          HandleOf(frame.Argument(3)) != 0};
+    const auto caller = top.pPrevious ? HandleOf(&top.pPrevious->self) : handle;
+    if (call.form && (apFunction->GetName().Is("GetItemCount") || apFunction->GetName().Is("RemoveItem")))
+    {
+        auto* item = TESForm::GetById(call.form);
+        if (!ItemBase(item))
+            call.form = 0; // A specific reference or a form list has its own native semantics.
+        else if (caller && !(caller >> 48) && !call.transfer && item->formID != static_cast<uint32_t>(kGold))
+        {
+            auto quest = BSScript::FormIdOfHandle(caller);
+            if (const auto parent = calls->Stack(Key(stack)); parent && parent->line.info == quest)
+                quest = parent->line.quest;
+            call.watch = PlayerFilter(quest, item);
+        }
+    }
+    const auto plan = calls->Native(Key(stack), call, caller);
     if (plan.suppress)
         return Empty(*stack);
     if (plan.open)
@@ -311,7 +334,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             return Empty(*stack);
     }
 
-    const Invocation native{calls.get(), plan.cause, stack->stackId, plan.task, plan.debit};
+    const Invocation native{calls.get(), plan.cause, stack->stackId, plan.task, plan.debit, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
     if (plan.task == NativeTask::Story &&
@@ -339,7 +362,7 @@ bool Dispatch::Queue(void* apVm, GuestScripts::DelayFunctor** appJob, Engine::Si
     if (!calls || s_active->calls != calls.get() || job->stackId != s_active->stack)
         return apReal(apVm, appJob);
     const auto key = Key(job);
-    calls->Queue(key, DelayedScript{job->stackId, s_active->cause, s_active->debit});
+    calls->Queue(key, DelayedScript{job->stackId, s_active->cause, s_active->debit, s_active->watch});
     const bool queued = apReal(apVm, appJob);
     if (!queued)
         calls->Queue(key, {});
@@ -379,7 +402,7 @@ BSScript::Variable* Dispatch::Remove(RemoveItemFunctor* apJob, BSScript::Variabl
     const ScopedSet<const Invocation*> scope(s_active, &removing);
     if (!delayed->debit)
         return apReal(apJob, apResult);
-    calls->Removed(delayed->cause, ItemId{apJob->item}, apJob->count);
+    calls->Removed(delayed->cause, ItemId{apJob->item}, apJob->count, false, delayed->watch);
     // The return buffer is uninitialized. Skyrim still resumes its waiting stack once.
     return new (apResult) BSScript::Variable();
 }

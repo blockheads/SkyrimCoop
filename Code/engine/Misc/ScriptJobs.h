@@ -24,3 +24,28 @@ struct RemoveItemFunctor
 };
 static_assert(offsetof(RemoveItemFunctor, item) == 0x18 && offsetof(RemoveItemFunctor, count) == 0x1c);
 static_assert(offsetof(RemoveItemFunctor, vm) == 0x28 && sizeof(RemoveItemFunctor) == 0x30);
+
+struct TESForm;
+struct SkyrimVM;
+
+// 54076 uses only item, reference and VM. See inventory-changes.md.
+struct ItemFilter
+{
+    const void* vtable;
+    TESForm* item;
+    void* reference;
+    SkyrimVM* vm;
+};
+static_assert(offsetof(ItemFilter, item) == 0x8 && offsetof(ItemFilter, vm) == 0x18);
+
+// 54238 reads these four event arguments synchronously during 104800.
+struct ContainerEventArguments
+{
+    const void* vtable;
+    TESForm* item;
+    int32_t count;
+    void* reference;
+    void* container;
+    void* vm;
+};
+static_assert(offsetof(ContainerEventArguments, count) == 0x10 && offsetof(ContainerEventArguments, vm) == 0x28);

@@ -8,6 +8,17 @@ enum class ScriptOp : uint8_t
     Price, Personal, Fine, Barter, Inventory, Training
 };
 
+// Populated only after the calling quest's live player alias matched this item.
+struct WatchedItem
+{
+    uint32_t quest{}, slot{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(quest, slot);
+    }
+    bool operator==(const WatchedItem&) const = default;
+};
+
 // Submitted only by the host VM, including for a guest's conversation.
 struct ScriptAction
 {
@@ -16,9 +27,10 @@ struct ScriptAction
     ActorLife character{}, target{};
     ItemId item{};
     uint32_t count{};
+    WatchedItem watch;
     template <class T> void Fields(T& a) noexcept
     {
-        a(operation, player, character, target, item, count);
+        a(operation, player, character, target, item, count, watch);
     }
     bool operator==(const ScriptAction&) const = default;
 };

@@ -33,7 +33,8 @@ class ScriptCallbacks
     void Registered(uint64_t aHandle, std::string_view aName, const ScriptCause& aCause);
     void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
     [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
-    void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, bool aFine = false);
+    void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, bool aFine = false,
+                 WatchedItem aWatch = {});
     void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
     [[nodiscard]] std::vector<ScriptAction> Drain();
 

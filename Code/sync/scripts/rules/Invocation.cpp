@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <party/rules/Payment.h>
 #include <scripts/rules/Invocation.h>
+#include <scripts/rules/Orders.h>
 
 namespace Coop
 {
@@ -151,14 +152,20 @@ ScriptCause Invocation(const ScriptView& aView, std::optional<ScriptCause> aPare
     return aParent.value_or(ScriptCause{aView.world});
 }
 
-std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause& aCause, ItemId aItem)
+std::optional<int32_t> ScriptQuantity(const ScriptView& aView, const ScriptCause& aCause, ItemId aItem, WatchedItem aWatch)
 {
     const auto* actor = Addressed(aView, aCause);
     if (!actor || !aView.balances || aItem == ItemId{})
         return {};
-    const QuantityContext context{aCause.personal ? Operation::Personal : Operation::WorldScript};
+    const ScriptPayment payment(aItem, aWatch);
+    const auto context = payment.For(aCause.personal ? Operation::Personal : Operation::WorldScript);
     if (QuantitySource(context, aItem) == Source::Party)
-        return static_cast<int32_t>(std::min<int64_t>(INT32_MAX, aView.balances->gold));
+    {
+        if (aItem == kGold)
+            return static_cast<int32_t>(std::min<int64_t>(INT32_MAX, aView.balances->gold));
+        const auto found = aView.balances->spendable.find(aItem);
+        return found == aView.balances->spendable.end() ? 0 : static_cast<int32_t>(std::min<int64_t>(INT32_MAX, found->second));
+    }
     const auto person = aView.balances->bags.find(actor->player);
     if (person == aView.balances->bags.end())
         return {};
@@ -188,9 +195,9 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         aCall.form = static_cast<uint32_t>(kGold);
     // A transfer to a named container is an item move. Do not turn it into a price.
     const ItemId item{aCall.form};
-    const bool price = item == kGold && !aCause.personal;
+    const bool price = (item == kGold || aCall.watch.quest) && !aCause.personal;
     if (plan.task == NativeTask::Count && (price || remote))
-        plan.answer = ScriptQuantity(aView, aCause, item);
+        plan.answer = ScriptQuantity(aView, aCause, item, aCall.watch);
     if (plan.task == NativeTask::Remove && !aCall.transfer && aCall.form && (price || remote))
         plan.debit = true;
     return plan;

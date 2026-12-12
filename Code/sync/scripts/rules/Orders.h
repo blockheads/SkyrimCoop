@@ -2,10 +2,25 @@
 #include <Values/ScriptActions.h>
 #include <party/ActivityTypes.h>
 #include <party/PaymentTypes.h>
+#include <array>
 #include <optional>
 
 namespace Coop
 {
+// Keep the observed filter and its spans alive through the same QuantitySource call for a read or a debit.
+class ScriptPayment
+{
+  public:
+    ScriptPayment(ItemId aItem, WatchedItem aWatch);
+    ScriptPayment(const ScriptPayment&) = delete;
+    ScriptPayment& operator=(const ScriptPayment&) = delete;
+    [[nodiscard]] QuantityContext For(Operation aOperation) const&;
+
+  private:
+    std::array<ItemId, 1> m_forms;
+    std::array<ItemFilter, 1> m_filters;
+};
+
 struct ScriptOrder
 {
     std::optional<Operation> charge;

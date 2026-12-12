@@ -212,3 +212,37 @@ TEST_CASE_METHOD(ScriptGames, "A foreign action packet or departed picker cannot
     CHECK(homeBag.bag[goldStack] == 1);
     CHECK(thirdBag.bag[goldStack] == 5);
 }
+
+TEST_CASE_METHOD(ScriptGames, "The same ingredient counts for the whole collection quest and only one seller",
+                 "[scripts][req:party/party-payment:R5][req:party/who-the-player-is:R1]")
+{
+    const ItemId plant{0x59b86};
+    const StackKey stack{plant};
+    homeBag.bag[stack] = 6;
+    awayBag.bag[stack] = 6;
+    host.Items().StackChanged(plant);
+    guest.Items().StackChanged(plant);
+    Frames();
+    REQUIRE(home.heard == std::vector<FakeScripts::Change>{{ben, plant, 6}});
+    CHECK(away.heard.empty());
+    const auto copy = homeActors.actors.at(second.actor).key.form;
+    const auto event = vm->Event({lever, "OnActivate"}, {});
+    vm->Query(1, event, lever, std::array{copy});
+    vm->Start(1, 11);
+    NativeCall read{"ObjectReference", "GetItemCount", 0x14, 0x59b86};
+    REQUIRE(vm->Native(11, read, lever).answer == 6);
+    read.watch = {0x53308, 4};
+    REQUIRE(vm->Native(11, read, lever).answer == 12);
+    read.name = "RemoveItem";
+    const auto take = vm->Native(11, read, lever);
+    REQUIRE(take.debit);
+    vm->Queue(5, DelayedScript{11, take.cause, take.debit, read.watch});
+    Frames();
+    const auto job = vm->Run(5, 11);
+    REQUIRE(job);
+    vm->Removed(job->cause, plant, 9, false, job->watch);
+    Frames();
+    CHECK(homeBag.bag[stack] == 2);
+    CHECK(awayBag.bag[stack] == 1);
+    CHECK(home.heard == std::vector<FakeScripts::Change>{{ben, plant, 6}, {ben, plant, -5}});
+}

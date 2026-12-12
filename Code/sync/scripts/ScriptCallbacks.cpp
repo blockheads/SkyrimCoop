@@ -141,7 +141,7 @@ std::optional<DelayedScript> ScriptCallbacks::Run(uintptr_t aFunctor, uint32_t a
     return {};
 }
 
-void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, bool aFine)
+void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, bool aFine, WatchedItem aWatch)
 {
     const auto view = View();
     const auto* actor = Addressed(*view, aCause);
@@ -149,7 +149,7 @@ void ScriptCallbacks::Removed(const ScriptCause& aCause, ItemId aItem, uint32_t 
         return;
     const auto op = aFine ? ScriptOp::Fine : aCause.personal ? ScriptOp::Personal : ScriptOp::Price;
     std::lock_guard lock(m_lock);
-    m_pending.push_back({op, actor->player, actor->body, {}, aItem, aCount});
+    m_pending.push_back({op, actor->player, actor->body, {}, aItem, aCount, aWatch});
 }
 
 void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget)

@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/ScriptActions.h>
 #include <dialogue/DialogueTypes.h>
 #include <map>
 #include <memory>
@@ -33,6 +34,7 @@ struct ScriptBalances
 {
     uint64_t version{};
     int64_t gold{};
+    std::map<ItemId, int64_t> spendable;
     std::map<PlayerId, std::map<ItemId, int64_t>> bags;
 };
 
@@ -76,6 +78,7 @@ struct NativeCall
     std::string_view type, name;
     uint32_t self{}, form{};
     bool transfer{};
+    WatchedItem watch;
 };
 
 struct NativePlan
@@ -91,5 +94,6 @@ struct DelayedScript
     uint32_t stack{};
     ScriptCause cause;
     bool debit{};
+    WatchedItem watch;
 };
 } // namespace Coop

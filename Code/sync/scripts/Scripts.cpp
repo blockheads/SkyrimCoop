@@ -36,7 +36,11 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
             auto& bag = amounts->bags[player.player];
             for (const auto& [key, count] : player.bag)
                 if (count > 0)
+                {
                     bag[key.base] += count;
+                    if (!key.RequiresActorState())
+                        amounts->spendable[key.base] += count;
+                }
         }
         next.balances = std::move(amounts);
     }
@@ -77,7 +81,30 @@ void Scripts::Publish(GameLoop, const CopyView& aView, std::span<const ActorSour
     for (const auto& source : aSources)
         if (source.form && source.handle)
             next.targets.emplace(source.form, source.body);
+    const auto balances = next.balances;
     m_input->Publish(std::move(next));
+    if (!m_port || !old->balances || balances == old->balances)
+        return;
+
+    // The host engine already relays its own player's events. Compare net guest changes only after entry.
+    for (const auto& profile : aProfiles)
+    {
+        const auto previous = std::ranges::find(old->party, profile.player, &ScriptMember::player);
+        if (profile.player == aView.here || previous == old->party.end() || previous->body != profile.body)
+            continue;
+        const auto& before = old->balances->bags.at(profile.player);
+        const auto& after = balances->bags.at(profile.player);
+        const ScriptCause cause{aView.world, {{}, {}, profile.player, profile.body}};
+        const auto hear = [&](ItemId aItem, int64_t aAmount) {
+            if (aAmount && aAmount <= INT32_MAX && aAmount >= -INT32_MAX)
+                m_port->Hear(cause, aItem, static_cast<int32_t>(aAmount));
+        };
+        for (const auto& [item, count] : after)
+            hear(item, count - (before.contains(item) ? before.at(item) : 0));
+        for (const auto& [item, count] : before)
+            if (!after.contains(item))
+                hear(item, -count);
+    }
 }
 
 void Scripts::Submit(GameLoop)

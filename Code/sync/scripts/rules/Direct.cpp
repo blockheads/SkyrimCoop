@@ -25,8 +25,8 @@ Judgement DirectTest::Judge(const ScriptView& aView, const ScriptCause& aCause) 
     case 48: // GetGold
     {
         const ItemId item = function == 48 ? kGold : ItemId{argument};
-        if (remote || (item == kGold && !aCause.personal))
-            if (const auto quantity = ScriptQuantity(aView, aCause, item))
+        if (remote || (!aCause.personal && (item == kGold || watch.quest)))
+            if (const auto quantity = ScriptQuantity(aView, aCause, item, watch))
                 result.value = static_cast<float>(*quantity);
         break;
     }

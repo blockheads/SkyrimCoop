@@ -1,7 +1,19 @@
+#include <party/rules/Ownership.h>
 #include <scripts/rules/Orders.h>
 
 namespace Coop
 {
+ScriptPayment::ScriptPayment(ItemId aItem, WatchedItem aWatch)
+    : m_forms{aItem}, m_filters{ItemFilter{SubjectId{aWatch.quest}, AliasId(aWatch.quest, aWatch.slot), m_forms}}
+{
+}
+
+QuantityContext ScriptPayment::For(Operation aOperation) const&
+{
+    const auto& match = m_filters.front();
+    return {aOperation, {}, match.quest, match.alias, match.alias != SubjectId{}, m_filters};
+}
+
 bool IsScriptMenu(ScriptOp aOperation)
 {
     return aOperation == ScriptOp::Barter || aOperation == ScriptOp::Inventory || aOperation == ScriptOp::Training;

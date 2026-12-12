@@ -172,3 +172,20 @@ TEST_CASE("Only the host VM orders a script action for a matching life",
     request.target.life = LifeId{3};
     CHECK_FALSE(DecideScriptOrder(host, host, request, player, target).menu);
 }
+
+TEST_CASE("Only a matched filter on the calling quest groups a player's goods",
+          "[scripts][req:party/party-payment:R5]")
+{
+    auto view = Party();
+    auto amounts = std::make_shared<ScriptBalances>(*view.balances);
+    amounts->spendable[ItemId{26}] = 9;
+    view.balances = amounts;
+    const ScriptCause cause{world, {ActionId{7}, npc, guest, second}};
+    NativeCall count{"ObjectReference", "GetItemCount", copy, 26};
+    CHECK(PlanNative(view, cause, count).answer == 4);
+    count.watch = {500, 0};
+    CHECK(PlanNative(view, cause, count).answer == 9);
+    CHECK(DirectTest{47, true, false, false, 26, count.watch}.Judge(view, cause).value == 9.f);
+    count.watch = {0xff001234, 0};
+    CHECK(PlanNative(view, cause, count).answer == 4);
+}

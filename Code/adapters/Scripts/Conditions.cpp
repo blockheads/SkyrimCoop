@@ -10,6 +10,8 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Scripts/Dispatch.h>
+#include <adapters/Scripts/Filters.h>
+#include <adapters/Inventory/PlacedItems.h>
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -119,9 +121,17 @@ bool Dispatch::Condition(const TESConditionItem* apItem, ConditionCheckParams& a
         return false;
 
     auto* subject = Subject(*apItem, aParams);
-    const DirectTest test{apItem->function, subject == player, subject == actor,
+    DirectTest test{apItem->function, subject == player, subject == actor,
                           apItem->function == 72 && apItem->params[0] && apItem->params[0] == TESForm::GetById(7),
                           Argument(*apItem)};
+    if (test.function == 47 && test.argument && (test.onPlayer || test.onCharacter))
+    {
+        auto* item = static_cast<TESForm*>(apItem->params[0]);
+        if (!ItemBase(item))
+            test.argument = 0;
+        else
+            test.watch = PlayerFilter(aParams.quest ? aParams.quest->formID : cause.line.quest, item);
+    }
     auto result = test.Judge(*view, cause);
     if (test.function >= 653 && test.function <= 655 && apItem->runOn == RunOn::kSubject && !apItem->flags.swapTarget)
     {
