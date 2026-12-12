@@ -190,8 +190,8 @@ std::vector<uint32_t> WorldRefs::Attached(ObjectScan aScan) const
 
 bool HeldObject::Alive() const
 {
-    // 17201 pins the original handle. Detaching a cell or losing the model need not end the allocation.
-    return m_ref && m_ref->formID == m_form && !m_ref->IsDeleted();
+    // 36459 can unregister a form before releasing its handle. Compare while 17201 still pins the reference.
+    return m_ref && m_ref->formID == m_form && !m_ref->IsDeleted() && TESForm::GetById(m_form) == m_ref;
 }
 
 bool WorldRefs::Alive(ObjectAddress aObject) const
