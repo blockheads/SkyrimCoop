@@ -10,7 +10,7 @@ namespace Coop::Tests
 // Requests do not advance Skyrim. Each test supplies the later menu, equipment and script observations.
 struct FakeCreation final : CreationPort
 {
-    enum class Call
+    enum class Call : uint8_t
     {
         Return,
         Enter,

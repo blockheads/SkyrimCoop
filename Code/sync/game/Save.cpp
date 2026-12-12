@@ -111,7 +111,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     auto& host = *m_live->host;
     auto& records = host.visits.records;
     const auto version = host.inventory.RosterVersion();
-    if (const auto cached = records.Cached(version))
+    if (auto cached = records.Cached(version))
     {
         if (m_live->inventory.Settled(loop) && host.inventory.Accounted(loop, m_live->inventory))
             return cached;

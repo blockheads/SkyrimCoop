@@ -56,7 +56,7 @@ struct Answer
         a(version, catalogue, seat, reason);
         // Only the installation comparison has game-specific details. Two disjoint orders can list 8192 names.
         if (reason == Refusal::WrongBuild || reason == Refusal::WrongGame || reason == Refusal::ModsDiffer)
-            a(Wire::Blob(mismatch, 4 * 1024 * 1024));
+            a(Wire::Blob(mismatch, 4ull * 1024 * 1024));
     }
     bool operator==(const Answer&) const = default;
 };

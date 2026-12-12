@@ -65,6 +65,7 @@ constinit std::atomic<uint32_t> s_raceSpellCallbacks{};
 // Papyrus may return on a script thread after the session has abandoned this start.
 struct RaceSpellsReturned final : BSScript::IStackCallbackFunctor
 {
+    NO_COPY_MOVE(RaceSpellsReturned);
     explicit RaceSpellsReturned(const std::shared_ptr<std::atomic<bool>>& aDone) : done(aDone)
     {
         ++s_raceSpellCallbacks;

@@ -70,7 +70,7 @@ bool Progress::Capture(Game& aGame, Travelers& aTravelers, bool aHosting, Progre
 
     const auto& reported = m_reported ? *m_reported : *m_last->sheet;
     const auto plan = DecideProgress(*m_last, reported, *seen, aHosting, m_file, m_boundary);
-    if (!plan)
+    if (!plan || !seen->sheet)
         return false;
 
     m_handled = revision;

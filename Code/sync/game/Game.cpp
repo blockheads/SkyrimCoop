@@ -11,14 +11,15 @@ Game::Game(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, Ga
 {
 }
 
-Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts)
+Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts,
+                 std::optional<uint32_t> aDifficulty)
     : session(aWorld, aLocal, aHost), tools(session, aHost), inventory(session, aPorts.inventory, aActor),
       copies(session, aHost, aActor, aPorts.copies), motion(session, clock, aPorts.movement),
       animation(session, clock, aPorts.animation), mounts(session, aActor, aPorts.mounts),
       kills(session, aActor, aPorts.kills)
 {
     if (aLocal == aHost)
-        host.emplace(session);
+        host.emplace(session).tools.RestoreDifficulty(loop, aDifficulty);
 }
 
 void Game::Live::Shutdown()
@@ -78,8 +79,6 @@ bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId,
     }
     host->inventory.Join(loop, aPlayer, aTaker, std::move(aBag), aSource);
     host->actors.Join(aPlayer, aTaker.body, aTaker.alive);
-    if (aPlayer == m_hostId)
-        host->tools.RestoreDifficulty(loop, m_hostDifficulty);
     host->tools.Join(loop, aPlayer, aTaker.body, aTaker.alive, progress.sheet, nullptr, true);
     host->Present(aPlayer);
     return true;
@@ -173,10 +172,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
             }
         }
         if (m_live->host)
-        {
-            m_hostDifficulty = m_live->host->tools.Difficulty();
             m_live->host->visits.Transfer(m_now);
-        }
         m_load.Finish(m_live->session, m_live->inventory.Settled(loop));
         m_live->copies.Publish(loop);
         m_live->inventory.Publish(loop);

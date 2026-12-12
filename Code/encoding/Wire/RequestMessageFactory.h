@@ -7,6 +7,7 @@
 #include <Messages/CharacterSheetMessages.h>
 #include <Messages/CombatMessages.h>
 #include <Messages/PairMessages.h>
+#include <Messages/PartyToolsMessages.h>
 #include <Messages/RideMessages.h>
 #include <Messages/ArrivalMessages.h>
 #include <Messages/PlaybackMessages.h>

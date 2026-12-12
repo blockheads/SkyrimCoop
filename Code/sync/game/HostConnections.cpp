@@ -144,7 +144,7 @@ bool NetworkGame::HostConnections::Receive(Peer aPeer, std::span<const uint8_t> 
 
 bool NetworkGame::HostConnections::Offer(Peer aPeer, Pending& aJoin)
 {
-    auto& game = *net.m_game;
+    const auto& game = *net.m_game;
     Catalogue catalogue{game.World(), game.Story()};
     for (const auto& saved : game.SavedCharacters(aJoin.account))
     {
@@ -167,6 +167,8 @@ bool NetworkGame::HostConnections::Admit(Peer aPeer, Pending& aJoin)
 {
     auto& game = *net.m_game;
     const PlayerId player{nextPlayer};
+    if (!aJoin.selected)
+        return false;
     const auto& choice = *aJoin.selected;
     const auto record = Identify(choice, aJoin.account, Admission::Body(player), game.SavedCharacters(aJoin.account));
     const auto preview = record ? game.Preview(*record) : std::nullopt;
@@ -187,7 +189,7 @@ bool NetworkGame::HostConnections::Admit(Peer aPeer, Pending& aJoin)
         aJoin.queued = true;
         return true;
     }
-    if (!game.Enter(player, *record))
+    if (!record || !game.Enter(player, *record))
         return Refuse(aPeer, Refusal::Busy);
     ++nextPlayer;
     connections.at(aPeer) = Admitted{player, game.Bind(player)};

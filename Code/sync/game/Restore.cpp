@@ -19,7 +19,8 @@ bool Game::Load(WorldId aNext, NativeSave aFiles)
 
 void Game::Replace(WorldId aWorld, ActorLife aLocal)
 {
-    auto fresh = std::make_unique<Live>(aWorld, m_live->session.Local(), m_hostId, aLocal, m_ports);
+    const auto difficulty = m_live->host ? m_live->host->tools.Difficulty() : std::nullopt;
+    auto fresh = std::make_unique<Live>(aWorld, m_live->session.Local(), m_hostId, aLocal, m_ports, difficulty);
     fresh->session.SetPlaying(false);
     Adopt(std::move(fresh));
 }
@@ -81,7 +82,7 @@ bool Game::ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* a
         return false;
 
     // Prepare all reservations before the old world sends the first transition.
-    auto next = std::make_unique<Live>(aNext, m_hostId, m_hostId, aLocal.body, m_ports);
+    auto next = std::make_unique<Live>(aNext, m_hostId, m_hostId, aLocal.body, m_ports, previous.tools.Difficulty());
     if (!next->OpenHost(aLocal, apLoaded))
         return false;
     for (const auto& [player, _] : guests)

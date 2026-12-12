@@ -108,7 +108,9 @@
     X(RequestBlow) \
     X(RequestBodyDrag) \
     X(RequestGraphEnd) \
-    X(RequestCharacterSheet)
+    X(RequestCharacterSheet) \
+    X(RequestChatLine) \
+    X(RequestDifficulty)
 
 #define COOP_NOTIFICATIONS(X)      \
     X(AuthenticationResponse)      \
@@ -223,7 +225,10 @@
     X(NotifyRideRefused) \
     X(NotifyPair) \
     X(NotifyPairDeath) \
-    X(NotifyGraphEnd)
+    X(NotifyGraphEnd) \
+    X(NotifyChatLine) \
+    X(NotifyPartyMember) \
+    X(NotifyDifficulty)
 
 #define COOP_OPCODE(aName) k##aName,
 

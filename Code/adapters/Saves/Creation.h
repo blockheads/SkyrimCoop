@@ -42,7 +42,7 @@ class Creation final : public CreationPort
 
     uint32_t m_character{};
     bool m_watching{};
-    std::atomic<uintptr_t> m_expectedMenu{};
+    std::atomic<uintptr_t> m_expectedMenu;
     std::shared_ptr<std::atomic<bool>> m_spells;
 };
 } // namespace Coop::Native

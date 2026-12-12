@@ -19,6 +19,7 @@ class CreationRun final
     explicit CreationRun(CreationPort& aPort) : m_port(aPort)
     {
     }
+    ~CreationRun() = default;
     NO_COPY_MOVE(CreationRun);
 
     [[nodiscard]] bool Start(uint64_t aNow);

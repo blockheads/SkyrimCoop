@@ -86,7 +86,7 @@ struct Snapshot
 
 struct Button
 {
-    enum class Device
+    enum class Device : uint8_t
     {
         Keyboard,
         Mouse

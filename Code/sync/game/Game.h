@@ -186,7 +186,8 @@ class Game
     };
     struct Live
     {
-        Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts);
+        Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts,
+             std::optional<uint32_t> aDifficulty = {});
         [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
         [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
         void Shutdown();
@@ -215,7 +216,6 @@ class Game
     void Replace(WorldId aWorld, ActorLife aLocal);
     GamePorts m_ports;
     PlayerId m_hostId;
-    std::optional<uint32_t> m_hostDifficulty; // The host's setting outlives a loaded world.
     std::unique_ptr<Live> m_live;
     WorldLoad m_load;
     Posted<FilePickup> m_files;
