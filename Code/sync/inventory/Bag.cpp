@@ -20,14 +20,7 @@ void Inventory::RefreshStacks()
         {
             m_review = false;
             m_changed.clear();
-            for (const auto& change : LocalChanges(m_view, m_adjustments, {}, *all))
-            {
-                const auto base = change.item.base;
-                if (m_readbacks.contains(base) || Collecting(base))
-                    StackChanged(base);
-                else
-                    Applied(change);
-            }
+            ObserveChanges({}, *all);
             return;
         }
     }
@@ -39,13 +32,17 @@ void Inventory::RefreshStacks()
         const auto current = m_port.ReadStacks(aBase);
         if (!current)
             return false;
-        for (const auto& change : LocalChanges(m_view, m_adjustments, aBase, *current))
-            Applied(change);
+        ObserveChanges(aBase, *current);
         return true;
     });
 }
 
 void Inventory::Applied(const Amount& aAmount, std::optional<ActorLife> aTrainer)
+{
+    ReportChange(aAmount, aTrainer, {});
+}
+
+void Inventory::ReportChange(const Amount& aAmount, std::optional<ActorLife> aTrainer, std::optional<DropSite> aDrop)
 {
     // These native changes are counted together by the pickup's before/after inventory reads.
     if (m_readbacks.contains(aAmount.item.base))
@@ -66,7 +63,7 @@ void Inventory::Applied(const Amount& aAmount, std::optional<ActorLife> aTrainer
         if (aAmount.item.HasBinding() && total > 0)
             m_marks.insert(aAmount.item);
         m_dirty = true;
-        m_session.Send(MessageFrom<RequestAmount>({m_actor, ++m_change, aAmount, aTrainer}));
+        m_session.Send(MessageFrom<RequestAmount>({m_actor, ++m_change, aAmount, aTrainer, aDrop}));
     }
 }
 

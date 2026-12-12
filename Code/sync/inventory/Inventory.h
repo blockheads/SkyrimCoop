@@ -18,6 +18,7 @@ class Inventory
     Inventory(Session& aSession, InventoryPort& aPort, ActorLife aActor);
     bool PickUp(SubjectId aObject);
     void StackChanged(ItemId aBase);
+    void Dropped(NativeDrop aRef);
     // Tempering, poisoning and renaming can edit lists without a container event.
     void ReviewBag()
     {
@@ -80,6 +81,10 @@ class Inventory
     void WakeObjects(bool aReadersFinished);
     bool Collecting(ItemId aBase) const;
     void RefreshStacks();
+    void ObserveChanges(ItemId aBase, const Bag& aCurrent);
+    void ReportChange(const Amount& aAmount, std::optional<ActorLife> aTrainer, std::optional<DropSite> aDrop);
+    DropRead InstallDrop(const LooseItem& aItem);
+    void PresentDrops(HostInventory* apHost);
     void Transferred(const Amount& aAmount);
     void AccountLocal(const StackKey& aItem, int32_t aDelta);
     void AdjustStacks();
@@ -97,6 +102,15 @@ class Inventory
     // An original pickup can change several keys of one base (for example equipping the new item).
     std::map<ItemId, Bag> m_readbacks;
     std::set<ItemId> m_changed;
+    struct Original
+    {
+        NativeDrop ref;
+        GroundStack ground;
+        std::optional<Reason> failure;
+    };
+    std::map<NativeDrop, GroundStack> m_dropped;
+    std::map<uint64_t, Original> m_originals;
+    std::map<SubjectId, LooseItem> m_landings;
     std::map<StackKey, PendingAdjustment> m_adjustments;
     struct MirrorMove
     {

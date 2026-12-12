@@ -68,6 +68,7 @@ class HostInventory
     }
     [[nodiscard]] bool Accounted(GameLoop, const Inventory& aLocal) const;
     void Restore(GameLoop, const SavedInventory& aInventory);
+    void RestoreDrops(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
     void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal,
@@ -89,7 +90,7 @@ class HostInventory
         Taker player;
         Bag bag;
     };
-    // Only a writable roster invalidates a save. Poses, grips and offers live outside it.
+    // Bag edits and new image references invalidate cached records. Poses, grips and offers live outside them.
     class Roster
     {
       public:
@@ -102,6 +103,10 @@ class HostInventory
         {
             ++m_version;
             return m_rows;
+        }
+        void ImageChanged()
+        {
+            ++m_version;
         }
         [[nodiscard]] uint64_t Version() const
         {
@@ -126,6 +131,10 @@ class HostInventory
     void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging);
     void OnRelease(PlayerId aSender, const Release& aRelease);
     void Drop(PlayerId aPlayer);
+    void ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted);
+    void PublishDrops(Inventory& aLocal);
+    void RememberImage(SubjectId aObject, uint32_t aForm);
+    [[nodiscard]] std::optional<LooseItem> Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const;
     void Change(PlayerId aPlayer, const Amount& aAmount);
 
     void OnTrade(PlayerId aSender, const Trade& aTrade);
@@ -161,6 +170,8 @@ class HostInventory
     Posted<SubjectId> m_changed;
     Roster m_roster;
     std::map<SubjectId, LooseItem> m_objects;
+    std::vector<LooseItem> m_drops;
+    std::map<SubjectId, uint32_t> m_images;
     std::map<PlayerId, HostHand> m_hands;
 };
 } // namespace Coop

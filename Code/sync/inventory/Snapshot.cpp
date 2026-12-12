@@ -13,12 +13,28 @@ SavedInventory HostInventory::Snapshot(GameLoop) const
 {
     SavedInventory result;
     for (const auto& [id, item] : m_objects)
-        result.objects.push_back(item);
+    {
+        auto& saved = result.objects.emplace_back(item);
+        if (saved.drop)
+            if (const auto* form = Find(m_images, id))
+                saved.drop->image = *form;
+    }
     for (const auto& [id, list] : m_aliases)
         result.aliases.push_back(list);
     for (const auto& [key, listing] : m_stock)
         result.stock.push_back({key.merchant, key.item, listing.revision, listing.count, m_tills.at(key.merchant)});
     return result;
+}
+
+void HostInventory::RestoreDrops(GameLoop, const SavedInventory& aInventory)
+{
+    for (auto item : aInventory.objects)
+        if (item.drop && item.present)
+        {
+            item.grip.reset();
+            item.pose.action = {};
+            Place(item);
+        }
 }
 
 void HostInventory::Restore(GameLoop, const SavedInventory& aInventory)
@@ -64,14 +80,15 @@ void Inventory::InstallBag(GameLoop aLoop, const Bag& aSelected, const Bag& aLoa
 bool Inventory::Settled(GameLoop) const
 {
     const bool pending = std::ranges::any_of(m_objects, [](const auto& aRow) { return BlocksSave(aRow.second); });
-    return !pending && !m_review && m_readbacks.empty() && m_changed.empty() && m_adjustments.empty();
+    return !pending && !m_review && m_dropped.empty() && m_originals.empty() && m_readbacks.empty() &&
+           m_changed.empty() && m_adjustments.empty();
 }
 
 bool HostInventory::Accounted(GameLoop, const Inventory& aLocal) const
 {
     // The host's applied amounts travel through loopback too. An unrelated stream need never be idle.
     const auto* last = Find(m_reports, m_host);
-    if ((last ? *last : 0) != aLocal.m_change || !m_pending.empty() || !m_payments.empty())
+    if ((last ? *last : 0) != aLocal.m_change || !m_pending.empty() || !m_payments.empty() || !m_drops.empty())
         return false;
     const auto& view = aLocal.m_view;
     for (const auto& [item, count] : Contents(m_host))

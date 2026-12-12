@@ -9,6 +9,12 @@ namespace Coop
 void Inventory::Refused(const Unavailable& aRefusal)
 {
     m_view.refusal = aRefusal;
+    if (aRefusal.refusedDrop)
+    {
+        if (auto* original = Find(m_originals, aRefusal.refusedDrop))
+            original->failure = aRefusal.reason;
+        return;
+    }
     const auto id = aRefusal.object;
     if (auto next = AfterRefusal(Find(m_view.objects, id), Find(m_objects, id), m_hand, aRefusal))
         m_objects[id] = std::move(*next);

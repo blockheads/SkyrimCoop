@@ -88,6 +88,12 @@ std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKno
     if (aObject == SubjectId{} || !aSeen || !aSeen->present || aSeen->object != aObject || !aSeen->item.WellFormed() ||
         aSeen->count <= 0 || (apKnown && (!apKnown->present || apKnown->object != aObject)))
         return {};
+    if (apKnown && apKnown->drop)
+    {
+        if (aSeen->item != apKnown->item || aSeen->count != apKnown->count)
+            return {};
+        aSeen->drop = apKnown->drop;
+    }
     aSeen->grip = apKnown ? apKnown->grip : std::nullopt;
     aSeen->pose = apKnown ? apKnown->pose : Pose{aObject};
     return aSeen;

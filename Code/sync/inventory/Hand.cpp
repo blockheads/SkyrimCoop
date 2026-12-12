@@ -73,6 +73,8 @@ void Inventory::OnObject(const LooseItem& aItem)
     const auto update = DecideObject(m_view.player, Find(m_view.objects, id), aItem, work);
     if (!update)
         return;
+    if (aItem.drop && aItem.present && !m_view.objects.contains(id))
+        m_landings.emplace(id, aItem);
     m_view.objects[id] = aItem;
     switch (update->action)
     {

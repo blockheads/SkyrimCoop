@@ -98,10 +98,21 @@ namespace
 bool ValidInventory(const SavedInventory& aInventory)
 {
     std::set<SubjectId> objects;
+    std::set<uint32_t> images;
     for (const auto& item : aInventory.objects)
+    {
         if (item.object == SubjectId{} || !item.item.WellFormed() || !item.pose.WellFormed() || item.count <= 0 ||
             !objects.insert(item.object).second)
             return false;
+        if (item.drop)
+        {
+            const auto& drop = *item.drop;
+            if (!drop.site.WellFormed() || item.object < SubjectId{0xff00000000000000ULL} ||
+                item.item.RequiresActorState() || item.count > INT16_MAX || drop.player != PlayerId{} || drop.change ||
+                (drop.image && (!item.present || drop.image < 0xff000000 || !images.insert(drop.image).second)))
+                return false;
+        }
+    }
     std::set<SubjectId> stacks;
     for (const auto& list : aInventory.aliases)
         if (!stacks.insert(list.stack).second)

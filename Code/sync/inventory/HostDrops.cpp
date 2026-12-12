@@ -1,0 +1,67 @@
+#include <Messages/InventoryMessages.h>
+#include <inventory/HostInventory.h>
+#include <inventory/Inventory.h>
+#include <inventory/rules/Drops.h>
+#include <inventory/rules/Take.h>
+
+namespace Coop
+{
+void HostInventory::ReserveDrop(PlayerId aPlayer, const Report& aReport, int32_t aAccepted)
+{
+    const auto stack = ApproveDrop(FindPlayer(aPlayer), aReport, aAccepted);
+    if (!stack)
+    {
+        // A crossed debit may have left only part of the stack. Reject the entire move,
+        // return the portion debited and have the owner withdraw the original.
+        if (aAccepted < 0)
+            Change(aPlayer, {aReport.amount.item, -aAccepted});
+        m_out.SendTo(aPlayer, MessageFrom<NotifyUnavailable>({{}, Reason::Insufficient, 0, {}, aReport.change}));
+        return;
+    }
+    auto id = DropId(m_out.NewAction());
+    while (m_objects.contains(id))
+        id = DropId(m_out.NewAction());
+    m_drops.push_back(
+        {id, stack->item, true, {}, {id}, stack->count, DropOrigin{*aReport.drop, aPlayer, aReport.change}});
+}
+
+void HostInventory::PublishDrops(Inventory& aLocal)
+{
+    for (const auto& item : m_drops)
+    {
+        const auto placed = aLocal.InstallDrop(item);
+        const auto& origin = *item.drop;
+        if (placed.state == DropState::Failed)
+        {
+            // No stock was published. The original remains private and its debit still stands.
+            m_out.SendTo(origin.player,
+                         MessageFrom<NotifyUnavailable>({{}, Reason::TransferFailed, 0, {}, origin.change}));
+            continue;
+        }
+        if (placed.state == DropState::Bound)
+            RememberImage(item.object, placed.form);
+        Place(item);
+        // Only the first notice can match the dropper's original. Rejoins have a different inbox.
+        auto& stored = *m_objects.at(item.object).drop;
+        stored.player = {};
+        stored.change = {};
+    }
+    m_drops.clear();
+}
+
+void HostInventory::RememberImage(SubjectId aObject, uint32_t aForm)
+{
+    m_images[aObject] = aForm;
+    // A delayed creation changes what the next image contains, even without another bag edit.
+    m_roster.ImageChanged();
+}
+
+std::optional<LooseItem> HostInventory::Inspect(SubjectId aObject, const LooseItem* apKnown, Inventory& aLocal) const
+{
+    // A guest can pick its drop up before the host loads the cell. After native placement the
+    // same live stack check as a placed pickup is required, including after a script took it.
+    if (apKnown && apKnown->drop && !apKnown->drop->image && !m_images.contains(aObject))
+        return *apKnown;
+    return ResolvePlaced(aObject, apKnown, aLocal.InspectLoose(aObject));
+}
+} // namespace Coop

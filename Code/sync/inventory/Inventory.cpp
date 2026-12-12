@@ -133,6 +133,7 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
     }
     else if (m_session.AcceptingInput())
         MirrorAliases();
+    PresentDrops(apHost);
     PresentObjects();
     RefreshStacks();
     AdjustStacks();

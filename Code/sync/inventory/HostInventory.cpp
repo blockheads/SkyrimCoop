@@ -143,7 +143,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Held}));
 
     // 40533 can reach us before registration. Only the host resolves the reference and its count.
-    auto item = ResolvePlaced(aTap.object, known, aLocal.InspectLoose(aTap.object));
+    auto item = Inspect(aTap.object, known, aLocal);
     if (!item)
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, Reason::Gone}));
     const auto result = DecideTake(player, &*item, aTap, CountStack(aSender, item->item));
@@ -176,7 +176,10 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
         m_hands.at(taken.released->writer).holding = {};
     item->present = false;
     item->grip.reset();
+    if (item->drop)
+        item->drop->image = {};
     m_objects[aTap.object] = *item;
+    m_images.erase(aTap.object);
     m_roster.Edit().at(aSender).bag[taken.stack.item] += taken.stack.count;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
 }
@@ -196,7 +199,7 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
         return refuse(*reason);
     if (PendingPickup(aGrab.object))
         return refuse(Reason::Held);
-    auto item = ResolvePlaced(aGrab.object, known, aLocal.InspectLoose(aGrab.object));
+    auto item = Inspect(aGrab.object, known, aLocal);
     if (!item)
         return refuse(Reason::Gone);
     item->grip = Grip{aSender, m_out.NewAction()};
