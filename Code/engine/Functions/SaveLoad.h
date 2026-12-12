@@ -30,6 +30,7 @@ ENGINE_SIGNATURE(35639, bool(uint32_t, BGSSaveFormBuffer*)); // BGSSaveLoadManag
 ENGINE_SIGNATURE(35642, bool(uint32_t, BGSLoadFormBuffer*)); // BGSSaveLoadManager::LoadGlobalData
 ENGINE_SIGNATURE(35727, bool(BGSSaveLoadManager* apManager, int32_t aDevice, uint32_t aOutputStats, const char* apName)); // BGSSaveLoadManager::Save_Impl
 ENGINE_SIGNATURE(35728, bool(BGSSaveLoadManager*, const char*, int32_t, uint32_t, bool)); // BGSSaveLoadManager::Load_Impl
+ENGINE_SIGNATURE(35734, bool(BGSSaveLoadManager*)); // BGSSaveLoadManager::CanSaveGame, includes UI eligibility
 ENGINE_SIGNATURE(35740, uint8_t(void*)); // BGSSaveLoadManager::GetCurrentChangeFormVersion
 ENGINE_SIGNATURE(35743, uint64_t(BGSSaveLoadManager*, const uint32_t*)); // BGSSaveLoadManager__BuildSaveList
 ENGINE_SIGNATURE(35746, void(BGSSaveLoadManager*, GameArray<GameplaySaveEntry*>*)); // BGSSaveLoadManager::sub_35746

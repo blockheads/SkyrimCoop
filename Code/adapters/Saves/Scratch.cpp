@@ -7,6 +7,7 @@
 #include <SaveLoadManager.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/Scratch.h>
+#include <join/SaveTransfer.h>
 #include <array>
 #include <bcrypt.h>
 #include <bit>
@@ -20,7 +21,7 @@ namespace Coop::Native
 {
 namespace
 {
-constexpr size_t kMaxFile = 256 * 1024 * 1024;
+constexpr size_t kMaxFile = SaveTransfer::kMaxSave;
 
 // Check the two file headers before submitting a name to Skyrim. The transfer owns the pair's digest.
 bool HasHeaders(std::string_view aGame, std::string_view aCoSave)
@@ -160,9 +161,7 @@ struct Scratch::Slot
     }
 };
 
-Scratch::Scratch(SaveCheck aCanSaveGame) : m_canSaveGame(aCanSaveGame)
-{
-}
+Scratch::Scratch() = default;
 
 Scratch::~Scratch() = default;
 
@@ -173,14 +172,15 @@ std::string_view Scratch::BaseName() const
 
 BGSSaveLoadManager* Scratch::ReadyToSave() const
 {
+    ENGINE_FUNCTION(canSave, 35734);
     ENGINE_FUNCTION(saveUtility, 109278);
     const auto* vm = GameVM::Get();
     const auto* game = BGSSaveLoadGame::Get();
     auto* manager = BGSSaveLoadManager::Get();
     if (m_slot || !manager || !vm || !vm->virtualMachine || vm->isFrozen || !game || game->IsSavingOrLoading() ||
-        !InWorld() || !UI::Get() || !PlayerCamera::Get() || !VATS::Get() || !saveUtility() || !m_canSaveGame)
+        !InWorld() || !UI::Get() || !PlayerCamera::Get() || !VATS::Get() || !saveUtility())
         return nullptr;
-    return m_canSaveGame(manager) ? manager : nullptr;
+    return canSave(manager) ? manager : nullptr;
 }
 
 bool Scratch::CanSave() const
@@ -188,7 +188,7 @@ bool Scratch::CanSave() const
     return ReadyToSave() != nullptr;
 }
 
-std::optional<Scratch::Files> Scratch::Take()
+std::optional<NativeSave> Scratch::Take()
 {
     auto* manager = ReadyToSave();
     if (!manager)
@@ -205,7 +205,7 @@ std::optional<Scratch::Files> Scratch::Take()
     if (manager->currentCharacterId != character || manager->currentCharacterModded != modded)
         manager->SetCurrentCharacter(character, modded != 0);
 
-    Files files;
+    NativeSave files;
     const bool ready = saved && m_slot->game.Read(files.game) && m_slot->coSave.Read(files.coSave) &&
                        HasHeaders(files.game, files.coSave);
     m_slot->submitting = false;

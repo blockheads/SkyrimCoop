@@ -1,5 +1,6 @@
 #pragma once
 #include <NoCopyMove.h>
+#include <join/SaveTypes.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -13,20 +14,12 @@ namespace Coop::Native
 class Scratch final
 {
   public:
-    struct Files
-    {
-        std::string game;
-        std::string coSave;
-    };
-
-    // CanSaveGame (35734) includes UI::IsSavingAllowed (82077).
-    using SaveCheck = bool (*)(BGSSaveLoadManager*);
-    explicit Scratch(SaveCheck aCanSaveGame);
+    Scratch();
     ~Scratch();
     NO_COPY_MOVE(Scratch);
 
     [[nodiscard]] bool CanSave() const;
-    [[nodiscard]] std::optional<Files> Take();
+    [[nodiscard]] std::optional<NativeSave> Take();
     // True means submitted. Call Clear after completion or refusal, and ClearFade on refusal.
     [[nodiscard]] bool Load(std::string_view aGame, std::string_view aCoSave);
     // Valid during Take and from load submission until Clear. Copy it for a deferred observation.
@@ -38,7 +31,6 @@ class Scratch final
   private:
     struct Slot;
     [[nodiscard]] BGSSaveLoadManager* ReadyToSave() const;
-    SaveCheck m_canSaveGame;
     std::unique_ptr<Slot> m_slot;
 };
 } // namespace Coop::Native

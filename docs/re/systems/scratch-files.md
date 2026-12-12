@@ -12,8 +12,7 @@ world, VM and singletons are ready first. At `0x6232c4` it calls 82077, which co
 (+0x120) with the allow-saving count (+0x16c) under the UI lock at `0x11697a3`. The result of 35734 is in AL.
 Save_Impl checks 82077 again at `0x622917`.
 
-The proposed shared signature is `ENGINE_SIGNATURE(35734, bool(BGSSaveLoadManager*));`. Pass that function
-to `Native::Scratch`. A standalone UI check would use `bool(const UI*)` for 82077. One call to 35734 covers both.
+`Native::Scratch` calls `ENGINE_SIGNATURE(35734, bool(BGSSaveLoadManager*));` directly. A standalone UI check would use `bool(const UI*)` for 82077. One call to 35734 covers both.
 
 ## Taking a pair
 
