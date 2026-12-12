@@ -45,10 +45,14 @@ struct ScreenCall
     WaitingStack stack;
 };
 
+// No offered button was selected. Papyrus uses -1 for Message.Show with no modal result.
+// Only retirement of the chooser or session can abandon an accepted latent question.
+inline constexpr int32_t kNoSelection = -1;
+
 struct ScreenReply
 {
     WaitingStack stack;
-    int32_t button{-1};
+    int32_t button{kNoSelection};
 };
 
 struct SceneTarget

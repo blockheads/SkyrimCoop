@@ -9,8 +9,9 @@ namespace Coop
 class Scenes
 {
   public:
-    Scenes(Session& aSession, ScenePort* apPort)
-        : m_session(aSession), m_port(apPort), m_input(std::make_shared<SceneCallbacks>(aSession.World()))
+    Scenes(Session& aSession, bool aHost, ScenePort* apPort)
+        : m_session(aSession), m_port(apPort),
+          m_input(std::make_shared<SceneCallbacks>(aSession.World(), aHost && apPort ? aSession.Local() : PlayerId{}))
     {
     }
     [[nodiscard]] std::shared_ptr<SceneCallbacks> Input() const
@@ -34,7 +35,6 @@ class Scenes
         bool opened{}, sent{};
     };
     void ShowBox();
-    void Press(Box& aBox, ScreenAnswer aChoice);
     Session& m_session;
     ScenePort* m_port;
     std::shared_ptr<SceneCallbacks> m_input;

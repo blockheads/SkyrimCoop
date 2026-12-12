@@ -513,7 +513,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
                     apVm->IsWaitingOnLatent(capture.stack.number))
                 {
                     BSScript::Variable none;
-                    none.Set(int32_t{-1});
+                    none.Set(kNoSelection);
                     apVm->ReturnFromLatent(capture.stack.number, none);
                 }
                 return result;

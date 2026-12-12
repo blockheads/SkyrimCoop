@@ -8,7 +8,7 @@ PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal)
 {
     if (aCause.setup)
         return aLocal;
-    if (aCause.story && !aCause.personal)
+    if ((aCause.story || aCause.line.info) && !aCause.personal)
         return {};
     if (aCause.line.player != PlayerId{})
         return aCause.line.player;
@@ -28,9 +28,8 @@ std::optional<ScreenEffect> SceneSource::Follow(const ScriptView& aView, uint32_
         return ScreenEffect{.op = ScreenOp::Camera, .release = true};
     for (const auto& member : aView.party)
         if (member.copy && member.copy->form == aForm)
-            return ScreenEffect{.op = ScreenOp::Camera,
-                                .release = member.player == cause.line.player,
-                                .target = member.body};
+            return ScreenEffect{
+                .op = ScreenOp::Camera, .release = member.player == cause.line.player, .target = member.body};
     if (const auto it = aView.targets.find(aForm); it != aView.targets.end())
         return ScreenEffect{.op = ScreenOp::Camera, .target = it->second};
     return {};
@@ -124,11 +123,24 @@ bool ValidBox(const ScriptBox& aBox)
            std::ranges::any_of(aBox.buttons, Offered);
 }
 
+bool CanPresent(const ScriptCause& aCause, PlayerId aHost, std::span<const PlayerId> aPlayers)
+{
+    if (aCause.departed && !aCause.story && !aCause.line.info)
+        return false;
+    const auto player = ScreenAudience(aCause, aHost);
+    return player == PlayerId{} || std::ranges::find(aPlayers, player) != aPlayers.end();
+}
+
+PlayerId BoxChooser(const ScriptCause& aCause, PlayerId aHost)
+{
+    const auto player = ScreenAudience(aCause, aHost);
+    return player == PlayerId{} ? aHost : player;
+}
+
 bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAnswer)
 {
-    return aBox.id == aAnswer.id && aBox.chooser == aSender &&
-           (aAnswer.button == kNoButton ||
-            (aAnswer.button < aBox.box.buttons.size() && Offered(aBox.box.buttons[aAnswer.button])));
+    return aBox.id == aAnswer.id && aBox.chooser == aSender && aAnswer.button < aBox.box.buttons.size() &&
+           Offered(aBox.box.buttons[aAnswer.button]);
 }
 
 bool Lasting(ScreenOp aOp)

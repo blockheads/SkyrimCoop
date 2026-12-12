@@ -29,7 +29,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       deaths(session, aPorts.death), physics(session, clock, aPorts.physics), objects(session, aHost, aPorts.objects),
       scripts(session, aHost, aActor, aPorts.scripts), crime(session, aPorts.crime),
       followers(session, aLocal == aHost ? nullptr : aPorts.followers), quests(session, aHost, aPorts.quests),
-      maps(session, aHost, aPorts.maps, aPorts.movement), scenes(session, aPorts.scenes)
+      maps(session, aHost, aPorts.maps, aPorts.movement), scenes(session, aLocal == aHost, aPorts.scenes)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts).tools.RestoreDifficulty(loop, aDifficulty);
@@ -37,8 +37,8 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
 
 bool Game::Live::Settled() const
 {
-    return inventory.Settled(loop) && kills.Settled() && !scenes.Input()->Waiting() &&
-           (!host || (!host->scenes.Waiting() && host->pairs.Settled() && host->holders.Settled() &&
+    return inventory.Settled(loop) && kills.Settled() && !scenes.Input()->WaitingFor() &&
+           (!host || (host->pairs.Settled() && host->holders.Settled() &&
                       host->objects.Settled() && host->crime.Settled() && crime.Settled() && host->rewards.Settled() &&
                       !scripts.Input()->PaymentPending() && !scripts.Input()->sight.Waiting()));
 }

@@ -15,7 +15,6 @@ class HostScenes
     void Answer(GameLoop, PlayerId aSender, ScreenAnswer aAnswer);
     void Join(GameLoop, PlayerId aPlayer);
     void Leave(GameLoop, PlayerId aPlayer);
-    [[nodiscard]] bool Waiting() const;
     [[nodiscard]] std::vector<ScreenReply> Replies(bool aClosing);
 
   private:
@@ -30,7 +29,7 @@ class HostScenes
     PlayerId m_host;
     std::map<ActionId, Pending> m_questions;
     std::vector<ScreenReply> m_replies;
-    std::map<std::pair<PlayerId, uint64_t>, ActionId> m_holders;
-    ScreenLayers m_shared;
+    // Only active holds. A private hold can never be inherited by a joiner.
+    std::map<std::pair<PlayerId, uint64_t>, ScreenLayers> m_holders;
 };
 } // namespace Coop

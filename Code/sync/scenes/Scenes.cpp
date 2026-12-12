@@ -43,44 +43,50 @@ void Scenes::OnNotice(GameLoop, const NotifyMessage& aNotice)
                 box.result = *answer;
 }
 
-void Scenes::Press(Box& aBox, ScreenAnswer aChoice)
-{
-    if (!aBox.sent && !aBox.result && AcceptAnswer(aBox.question, m_session.Local(), aChoice))
-    {
-        aBox.sent = true;
-        m_session.Send(MessageFrom<RequestScreenAnswer>(aChoice));
-    }
-}
-
 void Scenes::ShowBox()
 {
     if (m_boxes.empty())
         return;
     auto& box = m_boxes.front();
     const auto& question = box.question;
-    if (!box.opened)
-    {
-        box.opened = true;
-        if (!m_port || !m_port->Open(question))
-            Press(box, {question.id, kNoButton});
-        return;
-    }
     if (box.result)
     {
         if (m_port)
         {
-            m_port->Close(question.id);
+            if (box.opened)
+                m_port->Close(question.id);
             // A viewer can dismiss the local copy early. The chooser's answer still reaches them.
-            if (question.chooser != m_session.Local() && box.result->button != kNoButton)
-                m_port->Play({.op = ScreenOp::Notice, .text = question.box.buttons[box.result->button].label}, nullptr);
+            if (question.chooser != m_session.Local())
+            {
+                const auto& answer = question.box.buttons[box.result->button].label;
+                const auto text = box.opened ? answer : question.box.text + " " + answer;
+                m_port->Play({.op = ScreenOp::Notice, .text = text}, nullptr);
+            }
         }
         m_boxes.pop_front();
+        return;
     }
-    else if (m_port)
+    if (!m_port || box.sent)
+        return;
+    if (!box.opened)
     {
-        if (const auto answer = m_port->Poll())
-            Press(box, *answer);
+        // Skyrim can refuse while a menu is busy. No button was pressed. Retry on the next frame.
+        box.opened = m_port->Open(question);
+        return;
     }
+    if (question.chooser != m_session.Local())
+        return;
+    const auto choice = m_port->Poll();
+    if (!choice || choice->id != question.id)
+        return;
+    if (!AcceptAnswer(question, m_session.Local(), *choice))
+    {
+        m_port->Close(question.id); // The local menu vanished. Keep the same question and stack.
+        box.opened = false;
+        return;
+    }
+    box.sent = true;
+    m_session.Send(MessageFrom<RequestScreenAnswer>(*choice));
 }
 
 void Scenes::BetweenFrames(GameLoop, HostScenes* apHost, const CopyView& aView, std::span<const ActorSource> aSources)
@@ -98,7 +104,10 @@ void Scenes::BetweenFrames(GameLoop, HostScenes* apHost, const CopyView& aView, 
     ShowBox();
     if (apHost && m_port)
         for (const auto& reply : apHost->Replies(false))
+        {
             m_port->Resume(reply.stack, reply.button);
+            m_input->Resumed(reply.stack);
+        }
 }
 
 void Scenes::Shutdown(GameLoop, HostScenes* apHost, bool aReplaced)
@@ -116,6 +125,6 @@ void Scenes::Shutdown(GameLoop, HostScenes* apHost, bool aReplaced)
         m_port->Resume(reply.stack, reply.button);
     for (const auto& call : calls)
         if (call.stack.number)
-            m_port->Resume(call.stack, -1);
+            m_port->Resume(call.stack, kNoSelection);
 }
 } // namespace Coop

@@ -30,7 +30,30 @@
   depends on the [between-frame UI boundary](lockpicking.md). Check concurrent presses,
   unrelated queued boxes and teardown live.
 
+## Who answers and when
+
+Only the host can withhold a native box. A guest's personal VM keeps its original callback.
+If a game cannot open the question, it retries while the question is current. If Skyrim removes
+the chooser's menu without a valid button the same question reopens. Only an offered button
+from that chooser can travel as an answer. A viewer who missed the menu gets the text and
+answer together. A message with no configured buttons already has Skyrim's default OK by the
+time 442726 runs. A malformed list with no selectable row is refused before a relay can start.
+
+A departing chooser, a deed whose player is already gone, or a session ending with the VM
+still running has no remaining person authorised to decide. Return the no-result value -1
+used by the HUD path of 55255. Never guess a button from its number or translated label.
+For the standing stone fixture (MESG 00016869, Cancel 1 in `story-box-host-answers`), the
+`Show() == 0` acceptance check fails just as on Cancel. A script that uses a consequential
+catch-all else will take it. There is no universal Papyrus cancel index. This trade-off avoids
+both selecting an offered action and leaving a latent stack orphaned in a continuing solo game.
+On destructive replacement discard the old wait without touching the new VM.
+
 ## Playback
+
+The host also withholds recognised effects at 104651 and consumes its own ordered screen
+changes. The host and every guest apply the same union of held controls. A picked INFO's
+screen belongs to the party. Its trade or training menu still belongs to the picker through
+normal script dispatch. A deed without an INFO keeps its own screen.
 
 * DisablePlayerControls and EnablePlayerControls (55454/55455) call 68545 with movement
   and jump 0x401, fighting 0x40, looking 2, sneaking 0x80 and main menus 0x100. They also

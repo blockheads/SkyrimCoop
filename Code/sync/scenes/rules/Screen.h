@@ -7,6 +7,8 @@ namespace Coop
 [[nodiscard]] PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal);
 [[nodiscard]] bool ValidScreenEffect(const ScreenEffect& aEffect);
 [[nodiscard]] bool ValidBox(const ScriptBox& aBox);
+[[nodiscard]] bool CanPresent(const ScriptCause& aCause, PlayerId aHost, std::span<const PlayerId> aPlayers);
+[[nodiscard]] PlayerId BoxChooser(const ScriptCause& aCause, PlayerId aHost);
 [[nodiscard]] bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAnswer);
 [[nodiscard]] bool Lasting(ScreenOp aOp);
 [[nodiscard]] ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange);
