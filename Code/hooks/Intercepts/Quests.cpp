@@ -77,11 +77,37 @@ template <uint32_t Id, class T> struct Force : Detour<Id>
     }
 };
 
+bool Refused(const TESQuest* apQuest)
+{
+    return apQuest && s_calls.refuseWrite && s_calls.refuseWrite(apQuest->formID);
+}
+
+struct SetStage : Detour<25004>
+{
+    static bool Hook(TESQuest* apQuest, uint16_t aStage)
+    {
+        return !Refused(apQuest) && Real(apQuest, aStage);
+    }
+};
+
+// Queued quest starts can enter directly here without either EnsureQuestStarted or the story visitor.
+struct FillAliases : Detour<25048>
+{
+    static bool Hook(TESQuest* apQuest, void* apEvent, void* apData, bool* apResult)
+    {
+        if (!Refused(apQuest))
+            return Real(apQuest, apEvent, apData, apResult);
+        if (apResult)
+            *apResult = false;
+        return false;
+    }
+};
+
 struct EnsureStarted : Detour<25003>
 {
     static bool Hook(TESQuest* apQuest, bool* apStarted, bool aNow)
     {
-        if (s_calls.replaying && s_calls.replaying())
+        if (Refused(apQuest))
         {
             if (apStarted)
                 *apStarted = false;
@@ -162,6 +188,8 @@ Initializer s_quests([] {
     Install<Clear<25053>>();
     Install<Force<25054, BGSLocation>>();
     Install<EnsureStarted>();
+    Install<SetStage>();
+    Install<FillAliases>();
     Install<Stage>();
     Install<Build>();
     Install<Visit>();

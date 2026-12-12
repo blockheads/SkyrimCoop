@@ -34,7 +34,8 @@ class Journal final : public QuestPort
     std::optional<uint32_t> Raise(const StoryDeed& aDeed, const ActorKey& aPlayer) override;
 
     [[nodiscard]] static bool Replaying();
-    [[nodiscard]] static bool FinishItem(const TESQuestStageEvent& aEvent);
+    [[nodiscard]] static bool IsReplay(const TESQuestStageEvent& aEvent);
+    static void FinishItem(const TESQuestStageEvent& aEvent);
 
   private:
     ActorCopies& m_copies;

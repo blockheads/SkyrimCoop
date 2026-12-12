@@ -32,14 +32,28 @@ void Objective(const ObjectiveEvent& aEvent)
                            static_cast<uint8_t>(aEvent.newState), true});
 }
 
+StageAction StageFor(uint32_t aQuest, bool aReplay, const std::shared_ptr<QuestInput>& aInput)
+{
+    return DecideStage(aInput && aInput->host, aInput && aInput->Shared(aQuest), aReplay);
+}
+
+bool RefuseWrite(uint32_t aQuest)
+{
+    const auto game = ActionInput();
+    return StageFor(aQuest, Native::Journal::Replaying(), game ? game->quests.load() : nullptr) == StageAction::Withhold;
+}
+
 bool Stage(const TESQuestStageEvent& aEvent)
 {
-    // A synchronous callback must finish even if a reentrant load just withdrew the seat.
-    if (Native::Journal::FinishItem(aEvent))
-        return true;
-    if (const auto input = HostInput())
+    const auto game = ActionInput();
+    const auto input = game ? game->quests.load() : nullptr;
+    const auto action = StageFor(aEvent.formId, Native::Journal::IsReplay(aEvent), input);
+    if (action == StageAction::Observe)
         input->Notice({aEvent.formId, aEvent.stageId, aEvent.item});
-    return false;
+    if (action != StageAction::Withhold)
+        return false;
+    Native::Journal::FinishItem(aEvent);
+    return true;
 }
 
 void Queued(const BGSStoryEvent& aEvent)
@@ -108,6 +122,6 @@ QuestPort& QuestJournal(Native::ActorCopies& aActors)
 
 void ConnectQuests()
 {
-    Hooks::SetQuestCallbacks({&Changed, &QuestMoved, &Objective, &Stage, &Native::Journal::Replaying, &Queued, &Visit});
+    Hooks::SetQuestCallbacks({&Changed, &QuestMoved, &Objective, &Stage, &RefuseWrite, &Queued, &Visit});
 }
 } // namespace Coop::Runtime

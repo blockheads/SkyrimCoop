@@ -4,6 +4,17 @@
 
 using namespace Coop;
 
+TEST_CASE("Only a shared guest stage belongs to the host even when no journal item is playing", "[world][quests]")
+{
+    CHECK(DecideStage(false, true, false) == StageAction::Withhold);
+    CHECK(DecideStage(false, true, true) == StageAction::Withhold);
+    CHECK(DecideStage(true, true, false) == StageAction::Observe);
+    CHECK(DecideStage(true, false, false) == StageAction::Vanilla);
+    CHECK(DecideStage(false, false, false) == StageAction::Vanilla);
+    // The callback must finish even after the input was withdrawn during a synchronous replay.
+    CHECK(DecideStage(false, false, true) == StageAction::Withhold);
+}
+
 TEST_CASE("Quiet join copies only log entries missing from the transferred save", "[world][quests]")
 {
     const JournalNotice first{123, 10, 2}, second{234, 30, 1};

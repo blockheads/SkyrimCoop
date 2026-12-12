@@ -7,6 +7,13 @@
 
 namespace Coop
 {
+StageAction DecideStage(bool aHost, bool aShared, bool aReplay)
+{
+    if (aReplay || (!aHost && aShared))
+        return StageAction::Withhold;
+    return aShared ? StageAction::Observe : StageAction::Vanilla;
+}
+
 JournalStart BeginJournal(uint16_t aBefore, uint16_t aAfter, bool aLiveEntry)
 {
     constexpr uint16_t startsEnabled = 0x10;

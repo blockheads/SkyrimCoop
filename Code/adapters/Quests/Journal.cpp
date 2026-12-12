@@ -255,11 +255,14 @@ bool Journal::Replaying()
     return s_replaying;
 }
 
-bool Journal::FinishItem(const TESQuestStageEvent& aEvent)
+bool Journal::IsReplay(const TESQuestStageEvent& aEvent)
 {
-    if (!s_entry || s_entry->quest != aEvent.formId || s_entry->index != aEvent.stageId ||
-        s_entry->value != aEvent.item)
-        return false;
+    return s_entry && s_entry->quest == aEvent.formId && s_entry->index == aEvent.stageId &&
+           s_entry->value == aEvent.item;
+}
+
+void Journal::FinishItem(const TESQuestStageEvent& aEvent)
+{
     // SkyrimVM's no-fragment branch at 53987 invokes vtable slot 1.
     struct Callback
     {
@@ -268,7 +271,6 @@ bool Journal::FinishItem(const TESQuestStageEvent& aEvent)
     };
     if (aEvent.callback)
         static_cast<Callback*>(aEvent.callback)->Run();
-    return true;
 }
 
 void Journal::Restore(const QuestRecord& aQuest, FinishNotice aNotice, bool aSnapshot)

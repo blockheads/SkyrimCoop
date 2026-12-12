@@ -41,6 +41,11 @@ def run(ctx):
         wait_for(ctx, "guest loads stage 15 quietly", LUTE_QUEST,
                  lambda h, g: matches(h, g) and not g["stages"] and not g["fragments"])
         read(ctx, arm=True)
+        ctx.console_on("guest", "setstage BardsCollegeLute 20")
+        attempted = read(ctx)
+        guest = attempted["guest"]
+        if not matches(attempted["host"], guest) or guest["fragments"] or 20 in guest["done"]:
+            raise AssertionError(f"guest advanced a shared quest {attempted}")
         ctx.console_on("host", "setstage BardsCollegeLute 20")
 
         def displayed(host, guest):

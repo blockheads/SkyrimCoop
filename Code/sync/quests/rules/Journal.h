@@ -4,6 +4,14 @@
 
 namespace Coop
 {
+enum class StageAction : uint8_t
+{
+    Vanilla,
+    Observe,
+    Withhold
+};
+[[nodiscard]] StageAction DecideStage(bool aHost, bool aShared, bool aReplay);
+
 // A live quest can start, write its journal and stop between two samples.
 [[nodiscard]] JournalStart BeginJournal(uint16_t aBefore, uint16_t aAfter, bool aLiveEntry);
 [[nodiscard]] bool ValidQuest(const QuestRecord& aRecord);

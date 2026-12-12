@@ -10,7 +10,7 @@ struct QuestCallbacks
     void (*moved)(uint32_t);
     void (*objective)(const ObjectiveEvent&);
     bool (*stage)(const TESQuestStageEvent&);
-    bool (*replaying)();
+    bool (*refuseWrite)(uint32_t);
     void (*queued)(const BGSStoryEvent&);
     uint64_t (*visit)(void*, const BGSStoryEvent*, void*, bool*, bool*, bool*, void*, Engine::SignatureOf<32372>*);
 };
