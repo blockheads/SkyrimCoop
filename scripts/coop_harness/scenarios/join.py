@@ -28,7 +28,7 @@ from ..common import (
     UP_KEY,
 )
 from ..errors import TestFailure
-from ..game import between_visits, main_menu_ready, player_loaded
+from ..game import between_visits, main_menu_ready, player_loaded, playing_as
 from ..utilities import log
 from ..comparisons import (
     distance,
@@ -496,6 +496,27 @@ def _save_name(number, character, modded):
     return f"Save{number}_{character}_{int(modded)}_507269736F6E6572_QASmoke_000001_{stamp}_1_1"
 
 
+def _party_visit(ctx, previous=None):
+    """A load replaces the world and preserves the current guest seat, including after earlier rejoins."""
+    def installed():
+        host, guest = (game.rpc({"cmd": "status"}) or {} for game in (ctx.host, ctx.guest))
+        for status in (host, guest):
+            session = status.get("session", {})
+            if session.get("state") in ("failed", "disconnected"):
+                raise ctx.failure(f"Lost the party during the host load: {session}")
+        if not playing_as(host, guest=False) or not playing_as(guest, guest=True):
+            return None
+        world = host["session"].get("world")
+        if (type(world) is not int or world <= 0 or guest["session"].get("world") != world
+                or guest["session"].get("transfer") is not True or (previous and previous[0] == world)):
+            return None
+        if previous and previous[1] != guest["player_id"]:
+            raise ctx.failure(f"Host load changed seat {previous[1]} to {guest['player_id']}")
+        return world, guest["player_id"]
+
+    return ctx.wait_for("both players installed in the host's world", installed, 195)
+
+
 def _guest_join(ctx):
     return ctx.player_command("client", {"cmd": "status"}).get("game", {}).get("join", {})
 
@@ -511,7 +532,7 @@ def _require_reused(ctx, world):
 @contextmanager
 def host_playthrough(ctx):
     """A real console load changes the catalogue pair. Keep an identical checkpoint under the original pair."""
-    previous = native_save.wait_world(ctx)
+    previous = _party_visit(ctx)
     original = ctx.current_character("")
     before = _guest_join(ctx).get("ahead")
     if type(before) is not int or before < 0:
@@ -523,9 +544,9 @@ def host_playthrough(ctx):
         ctx.wait_for("the guest verifies the host's new save",
                      lambda: type(n := _guest_join(ctx).get("ahead")) is int and n > before, 60)
         ctx.console_on("", f"load {chosen.stem}")
-        world = native_save.wait_world(ctx, previous)
+        visit = _party_visit(ctx, previous)
         try:
-            _require_reused(ctx, world)
+            _require_reused(ctx, visit[0])
             loaded = ctx.current_character("")
             # Check before F5. A mismatched nonzero pair can invalidate the catalogue pointer in Save_Impl.
             if loaded["character"] != "0BADF00D" or loaded["modded"] != loaded["game_modded"]:
@@ -533,9 +554,11 @@ def host_playthrough(ctx):
             yield loaded, files
         finally:
             ctx.console_on("", f"load {restore.stem}")
-            native_save.wait_world(ctx, world)
+            _party_visit(ctx, visit)
             now = ctx.current_character("")
-            if now["character"] != original["character"] or (original["character"] != "00000000" and now != original):
+            # A coc starts with id zero and no flag. Loading id zero can adopt the game's flag (442580).
+            normalized = (original["character"] == "00000000" and now == dict(original, modded=original["game_modded"]))
+            if now != original and not normalized:
                 raise ctx.failure(f"Reloading the original playthrough changed {original} to {now}")
 
 

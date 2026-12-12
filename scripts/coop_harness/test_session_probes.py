@@ -9,6 +9,13 @@ from .actions.join import JoinActions
 from .scenarios import join
 
 
+def observe(label, predicate, timeout, **kwargs):
+    for _ in range(6):
+        if result := predicate():
+            return result
+    raise AssertionError(label)
+
+
 class SaveProbes(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(failure=AssertionError)
@@ -41,6 +48,20 @@ class SaveProbes(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(AssertionError):
                 join._require_reused(self.ctx, 42)
 
+    def test_a_load_keeps_the_actual_guest_seat_after_rejoining(self):
+        ctx = self.ctx
+        ctx.wait_for.side_effect = observe
+
+        def status(seat, world, transfer=True):
+            return dict(player_id=seat, player=dict(has_3d=True), line=dict(online=True),
+                        session=dict(world_ready=True, state="ready", world=world, transfer=transfer))
+
+        ctx.host.rpc.side_effect = [status(1, 41), status(1, 42), status(1, 42), status(1, 42), status(1, 43)]
+        ctx.guest.rpc.side_effect = [status(7, 41), status(7, 41), status(7, 42, False), status(7, 42), status(8, 43)]
+        self.assertEqual(join._party_visit(ctx, (41, 7)), (42, 7))
+        with self.assertRaisesRegex(AssertionError, "changed seat"):
+            join._party_visit(ctx, (42, 7))
+
     def test_unsafe_unflagged_load_restores_through_another_load_before_f5(self):
         ctx = self.ctx
         before = dict(self.identity, character="00000000", modded=False)
@@ -50,12 +71,12 @@ class SaveProbes(unittest.TestCase):
                                           dict(game=dict(join=dict(ahead=4))),
                                           dict(game=dict(join=dict(timings=self.reuse)))]
         with ExitStack() as stack:
-            wait = stack.enter_context(patch.object(join.native_save, "wait_world", side_effect=[41, 42, 43]))
+            wait = stack.enter_context(patch.object(join, "_party_visit", side_effect=[(41, 7), (42, 7), (43, 7)]))
             stack.enter_context(patch.object(join.native_save, "save_path", side_effect=[Path("other.ess"), Path("own.ess")]))
             stack.enter_context(patch.object(join.native_save, "checkpoint"))
             with self.assertRaisesRegex(AssertionError, "Unsafe save character"):
                 join.scenario_host_quicksaves_after_loading_unflagged_save(ctx)
-        self.assertEqual(wait.call_args_list, [call(ctx), call(ctx, 41), call(ctx, 42)])
+        self.assertEqual(wait.call_args_list, [call(ctx), call(ctx, (41, 7)), call(ctx, (42, 7))])
         self.assertEqual(ctx.console_on.call_args_list, [call("", "load other"), call("", "load own")])
         ctx.make_host_quicksave.assert_not_called()
 
@@ -77,16 +98,9 @@ def steam_games():
 class SteamAdmission(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(failure=AssertionError)
-        self.ctx.wait_for.side_effect = self.wait
+        self.ctx.wait_for.side_effect = observe
         self.ctx.actor_snapshot.return_value = dict(placement=dict(position=[3, 0, 5], has_3d=True, disabled=False))
         self.host, self.guest = steam_games()
-
-    @staticmethod
-    def wait(label, predicate, timeout, **kwargs):
-        for _ in range(6):
-            if result := predicate():
-                return result
-        raise AssertionError(label)
 
     def test_observation_waits_for_a_matching_frame_and_rejects_an_old_reply(self):
         ctx = self.ctx
