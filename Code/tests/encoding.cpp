@@ -20,6 +20,7 @@
 
 #include <Messages/AdmissionMessages.h>
 #include <Messages/BodyMessages.h>
+#include <Messages/FollowerMessages.h>
 #include <Messages/CharacterMessages.h>
 #include <Messages/CrimeMessages.h>
 #include <Messages/ItemMessages.h>
@@ -1053,4 +1054,27 @@ TEST_CASE("A crime's owner quantity past 32 bits stays too large, and its lines 
     Payloads::Crime read;
     Wire::Read(crimeReader, read);
     CHECK(crimeReader.Failed());
+}
+
+TEST_CASE("Follower requests and observations preserve both actor lives", "[encoding.followers]")
+{
+    const Coop::ActorLife player{Coop::SubjectId{87}, Coop::LifeId{4}};
+    const Coop::ActorLife dog{Coop::SubjectId{0x80000000ff000037}, Coop::LifeId{13}};
+    const auto check = [](const auto& aMessage, auto aFactory) {
+        Wire::Buffer buffer;
+        Wire::Buffer::Writer writer(&buffer);
+        aMessage.Serialize(writer);
+        Wire::Buffer::Reader reader(std::span(buffer.GetData(), writer.Size()));
+        const auto decoded = aFactory.Extract(reader);
+        REQUIRE(decoded);
+        using Message = std::remove_cvref_t<decltype(aMessage)>;
+        const auto* result = MessageAs<Message>(*decoded);
+        REQUIRE(result);
+        using Payload = Message::Payload;
+        CHECK(static_cast<const Payload&>(*result) == static_cast<const Payload&>(aMessage));
+    };
+    check(MessageFrom<RequestFollowerPress>({player, dog, 777}), RequestMessageFactory{});
+    check(MessageFrom<NotifyFollower>({dog, player, true, false}), NotifyMessageFactory{});
+    check(MessageFrom<NotifyFollower>({dog, {}, true, true}), NotifyMessageFactory{});
+    check(MessageFrom<NotifyFollower>({dog, {}, false, false}), NotifyMessageFactory{});
 }

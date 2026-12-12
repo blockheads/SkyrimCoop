@@ -150,6 +150,19 @@ bool ValidSave(const WorldSave& aSave)
         if (!ValidCharacter(character) || character.receivedThrough > aSave.rewards.size() ||
             !ids.insert(character.id).second)
             return false;
+    if (aSave.followers.size() > 65536 || aSave.horses.size() > 65536)
+        return false;
+    const auto valid = [&](const SavedCompanion& aEntry) {
+        return aEntry.form && aEntry.form != 0x14 && aEntry.base && ids.contains(aEntry.character);
+    };
+    std::set<uint32_t> followers;
+    for (const auto& follower : aSave.followers)
+        if (!valid(follower) || !followers.insert(follower.form).second)
+            return false;
+    std::set<CharacterId> riders;
+    for (const auto& horse : aSave.horses)
+        if (!valid(horse) || !riders.insert(horse.character).second)
+            return false;
     if (aSave.player != CharacterId{} && !ids.contains(aSave.player))
         return false;
     return std::ranges::all_of(aSave.rewards, [](const Gift& aGift) { return RewardCount(0, aGift).has_value(); });

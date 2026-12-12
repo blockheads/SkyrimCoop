@@ -58,6 +58,19 @@ struct Character
     bool operator==(const Character&) const = default;
 };
 
+// Host references in this save only. A character survives a seat change, death and a temporary absence.
+struct SavedCompanion
+{
+    uint32_t form{};
+    uint32_t base{};
+    CharacterId character{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(form, base, character);
+    }
+    bool operator==(const SavedCompanion&) const = default;
+};
+
 struct SavedStock
 {
     SubjectId merchant{};
@@ -99,6 +112,8 @@ struct WorldSave
     std::vector<MotionState> motion;
     std::vector<GraphPoint> graphs;
     std::vector<BodySample> bodies;
+    std::vector<SavedCompanion> followers;
+    std::vector<SavedCompanion> horses;
     template <class T> void Fields(T& a) noexcept
     {
         a(version);
@@ -108,7 +123,7 @@ struct WorldSave
         const auto saved = [](auto& aFields, Character& aCharacter) { aFields(aCharacter, aCharacter.position); };
         a(key, story, player, Wire::List(rewards, 1000000), Wire::List(characters, 65536, saved), inventory,
           Wire::List(actors, 65536), Wire::List(motion, 65536), Wire::List(graphs, 65536),
-          Wire::List(bodies, 65536));
+          Wire::List(bodies, 65536), Wire::List(followers, 65536), Wire::List(horses, 65536));
     }
     bool operator==(const WorldSave&) const = default;
 };
