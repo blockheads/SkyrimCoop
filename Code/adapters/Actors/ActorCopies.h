@@ -1,6 +1,7 @@
 #pragma once
 #include <DeferredRelease.h>
 #include <WorkerView.h>
+#include <adapters/Actors/DeleteSignal.h>
 #include <atomic>
 #include <chrono>
 #include <copy/CopyPort.h>
@@ -202,11 +203,6 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::map<SubjectId, HorseController> m_horses;
     std::map<SubjectId, Entry> m_entries;
     DeferredRelease<Spawn> m_pending;
-    struct DeleteSignal
-    {
-        std::atomic<const void*> job{};
-        std::atomic_bool finished{};
-    };
     struct Deletion
     {
         Spawn spawn;

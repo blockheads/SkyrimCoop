@@ -243,7 +243,7 @@ ExtraDataList* TESObjectREFR::GetExtraDataList() noexcept
     return &extraData;
 }
 
-void TESObjectREFR::Delete() noexcept
+bool TESObjectREFR::Delete() noexcept
 {
     // The plugin can load without observing the VM's native registration. Address 56154
     // runs the same native, including the post-render DeleteFunctor, with no script stack.
@@ -251,8 +251,9 @@ void TESObjectREFR::Delete() noexcept
     if (IsTemporary() && !IsDeleted() && vm && vm->virtualMachine)
     {
         ENGINE_FUNCTION(remove, 56154);
-        remove(vm->virtualMachine, 0, this);
+        return remove(vm->virtualMachine, 0, this);
     }
+    return false;
 }
 
 // Skyrim: MoveTo() can fail, causing the object to be deleted

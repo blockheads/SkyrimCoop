@@ -77,13 +77,17 @@ handle. The VM keeps its reference through that call. This proves
 the queued work finished even if the actor became persistent and escaped collection.
 Only the frame thread retires the guard. No callback walks or locks the VM queues.
 
-If the original weak handle stops naming that actor, it also ceases to serialize
-the excluded target. Keep this fallback across loads. A missed hook, rejected queue
-request or already persistent actor (56154 branches at `+0xA45416`) can leave no
-observed completion. With the handle still live, saving can remain blocked indefinitely,
-including in solo play. Close menus, resume play and retry. A pause preventing progress
-has yet to be checked live. If the block persists, preserve the last good save and
-the plugin log. Restarting Skyrim loses unsaved progress. There is no timeout bypass.
+56154 returns the queue's boolean at `+0xA454B6`. A failed submission leaves no
+job to wait for. A persistent actor takes the success branch at `+0xA45416`
+without submitting anything. If a job was observed, always wait for it even if
+the actor subsequently became persistent. A missing callback on an ordinary
+successful delete still requires the weak handle to stop naming that actor.
+This fallback also covers a queue discarded during load. No timeout bypasses it.
+
+56116 forwards to the VM before acknowledging the job. The lock tracker skips the
+forwarding frame so a lock acquired inside Skyrim's original call keeps its native
+attribution. The completion callback only compares published values. Close menus
+and resume play if the VM is paused. Timing still needs a live check.
 
 The oldest outstanding deletion warns once after five seconds on a settled frame.
 Harness status reports `session.pending_deletions` and `session.save_refusals.cleaning_up`.

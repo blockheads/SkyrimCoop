@@ -1,4 +1,5 @@
 #include <DeferredRelease.h>
+#include <adapters/Actors/DeleteSignal.h>
 #include <catch2/catch.hpp>
 
 TEST_CASE("A failed actor deletion cannot block another actor or retry forever", "[copies][load]")
@@ -36,4 +37,47 @@ TEST_CASE("A failed actor deletion cannot block another actor or retry forever",
     CHECK(tries[2] == 2);
     CHECK(tries[3] == 8);
     CHECK(warned == std::vector<int>{1, 3});
+}
+
+TEST_CASE("A skipped or rejected copy deletion leaves no VM work in the save", "[copies][load]")
+{
+    Coop::Native::DeleteSignal signal;
+    int job{};
+    SECTION("persistent actors skip the queue")
+    {
+        signal.Returned(true, true);
+    }
+    SECTION("the VM refused the attempted submission")
+    {
+        signal.Submitted(&job);
+        signal.Returned(false, false);
+    }
+    CHECK(signal.Finished());
+}
+
+TEST_CASE("A copy deletion stays guarded through the observed job", "[copies][load]")
+{
+    Coop::Native::DeleteSignal signal;
+    int job{}, other{};
+    SECTION("unobserved submissions still require handle expiry")
+    {
+        signal.Returned(true, false);
+        signal.Ran(&other);
+        CHECK_FALSE(signal.Finished());
+        return;
+    }
+    signal.Submitted(&job);
+    SECTION("the actor becomes persistent while the worker has the job")
+    {
+        signal.Returned(true, true);
+        signal.Ran(&other);
+        CHECK_FALSE(signal.Finished());
+        signal.Ran(&job);
+    }
+    SECTION("the worker already ran when the native returns")
+    {
+        signal.Ran(&job);
+        signal.Returned(true, false);
+    }
+    CHECK(signal.Finished());
 }

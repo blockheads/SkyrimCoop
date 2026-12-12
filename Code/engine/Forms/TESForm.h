@@ -158,6 +158,7 @@ struct TESForm : BaseFormComponent
     [[nodiscard]] bool IsStillLoading() const noexcept { return (formFlags & STILL_LOADING) != 0; }
     [[nodiscard]] bool IsDisabled() const noexcept { return (formFlags & DISABLED) != 0; }
     [[nodiscard]] bool IsDeleted() const noexcept { return (formFlags & DELETED) != 0; }
+    [[nodiscard]] bool IsPersistent() const noexcept { return (formFlags & PERSISTENT) != 0; }
     void SetPersistent() noexcept { formFlags |= PERSISTENT; }
     [[nodiscard]] bool IsTemporary() const noexcept { return formID >= 0xFF000000; }
     [[nodiscard]] bool IsConsumable() const noexcept { return formType == FormType::Ingredient || formType == FormType::Alchemy; }

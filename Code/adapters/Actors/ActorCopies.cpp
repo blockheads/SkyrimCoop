@@ -30,14 +30,18 @@ bool ActorCopies::DeleteSpawned(Actor& aActor)
     m_deletions.push_back(deletion);
     m_deleteJobs.store(std::make_shared<const Deletions>(m_deletions));
     const ScopedSet scope(s_issuing, &deletion);
-    aActor.Delete();
+    const bool accepted = aActor.Delete();
+    deletion.signal->Returned(accepted, aActor.IsPersistent());
+    if (deletion.signal->Finished() && (!accepted || !deletion.signal->Seen()))
+        spdlog::warn("Copy {:08X} skipped collection (accepted={}, persistent={})", deletion.spawn.form, accepted,
+                     aActor.IsPersistent());
     return aActor.IsDeleted();
 }
 
 void ActorCopies::QueueDelete(const void* apJob, uint32_t aHandle)
 {
     if (s_issuing && s_issuing->spawn.handle == aHandle)
-        s_issuing->signal->job = apJob;
+        s_issuing->signal->Submitted(apJob);
 }
 
 void ActorCopies::FinishDelete(const void* apJob, uint32_t aHandle)
@@ -46,8 +50,8 @@ void ActorCopies::FinishDelete(const void* apJob, uint32_t aHandle)
     if (!pending)
         return;
     for (const auto& deletion : *pending)
-        if (deletion.spawn.handle == aHandle && deletion.signal->job.load() == apJob)
-            deletion.signal->finished = true;
+        if (deletion.spawn.handle == aHandle)
+            deletion.signal->Ran(apJob);
 }
 
 void ActorCopies::CheckDeletions()
@@ -57,7 +61,7 @@ void ActorCopies::CheckDeletions()
     const auto removed = std::erase_if(m_deletions, [](const Deletion& aDeletion) {
         // A lost handle also covers a queue discarded on load.
         const auto& spawn = aDeletion.spawn;
-        return aDeletion.signal->finished.load() || !Reference(spawn.handle).StillNames(spawn.identity, spawn.form);
+        return aDeletion.signal->Finished() || !Reference(spawn.handle).StillNames(spawn.identity, spawn.form);
     });
     if (removed)
         m_deleteJobs.store(m_deletions.empty() ? nullptr : std::make_shared<const Deletions>(m_deletions));
@@ -67,7 +71,7 @@ void ActorCopies::CheckDeletions()
         oldest.warnAt = std::chrono::steady_clock::time_point::max();
         spdlog::warn("Saving blocked for 5 s by co-op deletion of {:08X} (handle {:08X}, functor seen={}, {} pending). "
                      "Close menus and resume play.",
-                     oldest.spawn.form, oldest.spawn.handle, oldest.signal->job.load() != nullptr, m_deletions.size());
+                     oldest.spawn.form, oldest.spawn.handle, oldest.signal->Seen(), m_deletions.size());
     }
 }
 
