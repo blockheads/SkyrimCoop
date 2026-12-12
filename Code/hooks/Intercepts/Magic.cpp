@@ -8,6 +8,7 @@
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <cstring>
+#include <intrin.h>
 #include <spdlog/spdlog.h>
 
 namespace Hooks
@@ -111,6 +112,33 @@ struct Evaluate : Detour<34062>
         Real(apEffect, aDelta, aForce);
     }
 };
+const void* s_skillReturn{};
+struct SkillScale : Detour<35088>
+{
+    static constexpr bool kRecorded = false;
+    static float Hook(ValueModifierEffect* apEffect, float aSeconds)
+    {
+        const auto scale = Real(apEffect, aSeconds);
+        if (s_magic.skill && _ReturnAddress() == s_skillReturn)
+            s_magic.skill(apEffect, aSeconds, scale);
+        return scale;
+    }
+};
+
+void InstallSkillScale()
+{
+    const HookGate gate(__FILE__);
+    if (PatchesSuppressed() || !SkyrimRuntime::EffectSkillScale)
+        return;
+    const VersionDbPtr<uint8_t> advance(34100);
+    const uint8_t call[]{0xff, 0x90, 0xc0, 0, 0, 0};
+    const auto* site = advance.Get() ? advance.Get() + SkyrimRuntime::EffectSkillScale : nullptr;
+    if (!site || std::memcmp(site, call, sizeof(call)) != 0)
+        return spdlog::warn("Changed effect skill call in 34100. Skipping remote healing credit.");
+    s_skillReturn = site + sizeof(call);
+    Install<SkillScale>();
+}
+
 struct Value : Detour<35086>
 {
     static constexpr bool kRecorded = false;
@@ -243,6 +271,7 @@ Initializer s_magicHooks([] {
     Install<ApplyPerks>();
     Install<Evaluate>();
     Install<Value>();
+    InstallSkillScale();
     Install<StartVisuals>();
     Install<ApplyVisuals>();
     Install<StopVisuals>();

@@ -24,9 +24,11 @@ class Spells final : public MagicPort
     void Stop(const HandCast&) override;
     SpellResult Launch(const SpellFlight&) override;
     SpellResult Apply(const SpellLanding&) override;
+    void Practice(const HealUse& aUse) override;
     SpellResult Flash(const EffectBurst&) override;
     bool Present(const AuraState&, std::span<const uint32_t>) override;
 
+    void Skill(ValueModifierEffect* apEffect, float aSeconds, float aScale) const;
     void Free(ActorMagicCaster*) const;
     bool Start(ActorMagicCaster*, MagicItem*) const;
     void Interrupt(ActorMagicCaster*) const;

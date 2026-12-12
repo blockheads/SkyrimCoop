@@ -21,6 +21,7 @@ struct MagicCallbacks
     std::optional<bool> (*has)(MagicTarget*, MagicItem*, EffectSetting*, BGSKeyword*, MagicItem**);
     BSPointerHandle<Projectile>* (*fire)(BSPointerHandle<Projectile>*, Projectile::LaunchData&, bool,
                                          Engine::SignatureOf<44108>*);
+    void (*skill)(ValueModifierEffect*, float, float);
     void (*value)(ActiveEffect*, Actor*, float, unsigned, Engine::SignatureOf<35086>*);
 };
 void SetMagicCallbacks(MagicCallbacks);

@@ -32,6 +32,9 @@ inline constexpr uint32_t SleepWaitOk = Version == std::array{1, 7, 104, 0} ? 52
 // MagicCaster::FireProjectile (34452), the pointer load before its first projectile access.
 inline constexpr ptrdiff_t FiredProjectile = Version == std::array{1, 7, 104, 0} ? 0x374 : 0;
 
+// ActiveEffect (34100) asks its value modifier how much of the effect took hold.
+inline constexpr ptrdiff_t EffectSkillScale = Version == std::array{1, 7, 104, 0} ? 0x160 : 0;
+
 // Direct calls to Actor::ApplySpell selected by hit perk entries 51 and 52.
 inline constexpr ptrdiff_t WeaponHitSpell = Version == std::array{1, 7, 104, 0} ? 0x73 : 0;
 inline constexpr ptrdiff_t BashHitSpell = Version == std::array{1, 7, 104, 0} ? 0x517 : 0;

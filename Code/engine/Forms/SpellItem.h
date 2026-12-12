@@ -6,6 +6,17 @@
 #include <Components/BGSMenuDisplayObject.h>
 #include <Components/TESDescription.h>
 
+// SpellItem::GetSkillUsageData (11495), consumed by ActiveEffect 34100.
+struct SpellSkillUsage
+{
+    EffectItem* item{};
+    int32_t skill{-1};
+    float amount{};
+    bool byEffect{};
+};
+static_assert(offsetof(SpellSkillUsage, skill) == 8 && offsetof(SpellSkillUsage, amount) == 12 &&
+              offsetof(SpellSkillUsage, byEffect) == 16 && sizeof(SpellSkillUsage) == 24);
+
 struct SpellItem : MagicItem
 {
     enum class SpellFlag

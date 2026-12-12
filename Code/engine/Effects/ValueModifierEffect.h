@@ -19,9 +19,10 @@ struct ValueModifierEffect : public ActiveEffect
     virtual void ApplyActorEffect(Actor* actor, float effectValue, unsigned int unk1);
 
     uint32_t actorValueIndex{};
-    char pad_0094[4]{};
+    float applied{}; // 35086 stores the final value less the starting value. 35088 uses its magnitude.
 };
 static_assert(sizeof(ValueModifierEffect) == 0x98);
+static_assert(offsetof(ValueModifierEffect, applied) == 0x94);
 
 // ValueModifierEffect 35086's value is a heal on health.
 [[nodiscard]] inline bool HealsHealth(ActiveEffect* apEffect, float aValue) noexcept
