@@ -38,20 +38,20 @@ void Copies::ReadValues()
         const auto* read = Find(m_reads, id);
         if (!read && !writes)
             continue;
-        auto mask = SharedValues(row->record.player);
-        if (!read)
-            mask &= *writes;
-        if (mask.none())
+        // Retry just the missed values. A reset to the base is significant after the first sample.
+        auto pending = read ? *read : ValueRead{};
+        if (writes)
+            pending.mask |= *writes & SharedValues(row->record.player);
+        if (pending.mask.none())
             continue;
-        const bool skipDefaults = read && *read == Read::First && !row->record.player;
-        if (auto values = m_pPort->ReadValues(source, mask, skipDefaults))
+        if (auto values = m_pPort->ReadValues(source, pending.mask, pending.skipDefaults))
         {
             m_reads.erase(id);
             if (!values->empty())
                 m_session.Send(MessageFrom<RequestAttributes>({source.body, std::move(*values)}));
         }
         else
-            m_reads.try_emplace(id, Read::Retry);
+            m_reads[id] = pending;
     }
 }
 

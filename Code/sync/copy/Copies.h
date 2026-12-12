@@ -131,9 +131,12 @@ class Copies
         AttributeMask pending;
     };
     std::map<SubjectId, CopyValues> m_values;
-    // A failed delta must retry even values that changed back to the base form's defaults.
-    enum class Read { First, Retry };
-    std::map<SubjectId, Read> m_reads;
+    struct ValueRead
+    {
+        AttributeMask mask;
+        bool skipDefaults{};
+    };
+    std::map<SubjectId, ValueRead> m_reads;
     std::set<SubjectId> m_seated;
     std::optional<ActorReport> m_report;
     std::map<SubjectId, Resident> m_residents;

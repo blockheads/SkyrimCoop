@@ -253,8 +253,14 @@ TEST_CASE_METHOD(FightGames, "An NPC starts with only its changes from the base 
     Frames(16);
     const Attributes expected{{32, {300, 0, 20, -20}}, {73, {60}}};
     REQUIRE(guest.actors.values.at(kActor) == expected);
+    home.actors.reads.clear();
+    home.actors.unavailable.insert(kForm);
     home.actors.SetValue(kForm, 73, {50});
+    Frames(2);
+    CHECK(guest.actors.values.at(kActor) == expected);
+    home.actors.unavailable.erase(kForm);
     Frames();
+    CHECK(home.actors.reads == std::vector<uint8_t>{73});
     CHECK(guest.actors.values.at(kActor).at(73) == Attribute{50});
     JoinThird();
     CHECK(other.actors.values.at(kActor) == Attributes{{32, {300, 0, 20, -20}}, {73, {50}}});

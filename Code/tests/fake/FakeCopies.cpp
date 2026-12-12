@@ -329,6 +329,8 @@ std::optional<Attributes> FakeCopies::ReadValues(const ActorSource& aSource, con
 {
     Attributes result;
     const auto form = aSource.handle ? aSource.form : 0x14;
+    if (unavailable.contains(form))
+        return {};
     for (const auto& [id, value] : base[form])
         if (aMask.test(id))
         {

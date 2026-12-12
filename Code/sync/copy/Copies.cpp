@@ -81,7 +81,7 @@ void Copies::OnNotice(GameLoop, const NotifyMessage& aNotice)
         const auto id = record->actor.body.actor;
         auto& row = m_view.actors[id];
         if (record->owner == m_view.here && !MatchesLife(&row, record->actor.body))
-            m_reads[id] = Read::First;
+            m_reads[id] = {SharedValues(record->player), !record->player};
         row.ready = CanKeepShowing(row, *record);
         row.record = *record;
         if (PresentHere(m_view.here, *record))
