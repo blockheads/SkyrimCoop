@@ -91,9 +91,11 @@ TEST_CASE_METHOD(PairGames, "A player cannot be claimed by two kill moves",
 TEST_CASE_METHOD(PairGames, "A swing passes through fellow riders and they become targets once off the horse",
                  "[combat][mounts][passengers][friendly-fire][kill-move][req:party/between-players:R2]")
 {
-    REQUIRE(host.Rides().Press(bay));
+    // Only the driver can draw a weapon. Put the attacker in that seat.
+    REQUIRE(guest.game.Rides().Press(bay));
     Frame(7);
-    for (auto* passenger : {&guest, &observer})
+    REQUIRE(std::get<Driven>(host.Rides().Current(bay.actor)->state).driver.body == second);
+    for (auto* passenger : {&home, &observer})
     {
         REQUIRE(passenger->game.Rides().Press(bay));
         Frame(8);
