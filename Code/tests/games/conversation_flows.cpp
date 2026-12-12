@@ -312,7 +312,7 @@ TEST_CASE_METHOD(ConversationGames, "A hover is local and a later keyboard move 
     home.Ask();
     guest.Ask();
     Frame(9);
-    guest.menu.screen.cursor = {{12.f, 3.f}};
+    guest.menu.screen.cursor = std::pair{12.f, 3.f};
     guest.menu.screen.highlight = 1;
     Frame();
     CHECK(home.menu.screen.highlight == 0);

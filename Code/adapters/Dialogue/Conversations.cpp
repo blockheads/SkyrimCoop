@@ -182,7 +182,8 @@ bool Conversations::OtherPlayer(Actor* apActor) const
 
 bool Conversations::Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser)
 {
-    if (!apTarget || apUser != PlayerCharacter::Get() || apTarget->formType != Actor::Type)
+    const auto* player = PlayerCharacter::Get();
+    if (!player || !apTarget || apUser != player || apTarget->formType != Actor::Type)
         return false;
     auto* actor = static_cast<Actor*>(apTarget);
     const auto input = m_input();
@@ -201,7 +202,7 @@ bool Conversations::Activate(TESObjectREFR* apTarget, TESObjectREFR* apUser)
         // A copy can pick a goodbye in 24715 and return before 37200. Keep stealing and looting native.
         ENGINE_FUNCTION(canTalk, 37469);
         if (roster->local == roster->host || !actor->currentProcess || actor->IsDead() || actor->IsInCombat() ||
-            PlayerCharacter::Get()->actorState.IsSneaking() || !canTalk(actor))
+            player->actorState.IsSneaking() || !canTalk(actor))
             return false;
     }
     input->Vote({DialogueAction::Talk, roster->player, body});

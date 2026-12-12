@@ -10,6 +10,7 @@
 #include <ScopedSet.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Dialogue/Conversations.h>
+#include <algorithm>
 
 namespace Coop::Native
 {
@@ -90,33 +91,50 @@ bool Replace(MenuTopicManager& aManager, const Conversation& aCurrent)
 }
 } // namespace
 
+void Conversations::Window(const MenuOpenCloseEvent& aEvent)
+{
+    const auto* name = aEvent.menuName.AsAscii();
+    if (!name)
+        return;
+    if (aEvent.opening)
+    {
+        auto* ui = UI::Get();
+        const auto* menu = ui ? ui->FindMenuByName(aEvent.menuName) : nullptr;
+        constexpr uint32_t interactive = IMenu::kPausesGame | IMenu::kUsesMenuContext | IMenu::kModal |
+                                         IMenu::kApplicationMenu | IMenu::kInventoryItemMenu | IMenu::kUsesCursor;
+        if (!m_decide.close(name, menu && (menu->uiMenuFlags & interactive)))
+            return;
+    }
+    std::lock_guard lock(m_windowLock);
+    std::erase(m_windows, name);
+    if (aEvent.opening)
+        m_windows.emplace_back(name);
+}
+
 bool Conversations::Windows(bool aClose) const
 {
     auto* ui = UI::Get();
-    if (!ui || ui->closingAllMenus || (ui->menuStack.length && !ui->menuStack.data))
+    if (!ui || ui->closingAllMenus)
         return true;
-    std::vector<std::string> open;
-    const auto& stack = ui->menuStack;
-    for (uint32_t i = stack.length; i; --i)
+    std::vector<std::string> names;
     {
-        auto* menu = stack[i - 1];
-        const auto* name = menu ? ui->LookupMenuNameByInstance(menu) : nullptr;
-        if (!name || !name->AsAscii())
-            continue;
-        constexpr uint32_t interactive = IMenu::kPausesGame | IMenu::kUsesMenuContext | IMenu::kModal |
-                                         IMenu::kApplicationMenu | IMenu::kInventoryItemMenu | IMenu::kUsesCursor;
-        if (m_decide.close(name->AsAscii(), (menu->uiMenuFlags & interactive) != 0))
-        {
-            if (!aClose)
-                return true;
-            open.emplace_back(name->AsAscii());
-        }
+        std::lock_guard lock(m_windowLock);
+        names = m_windows;
     }
-    if (aClose)
-        if (auto* queue = UIMessageQueue::Get())
-            for (const auto& name : open)
-                queue->AddMessage(name.c_str(), UIMessage::kForceHide, nullptr);
-    return !open.empty();
+    // Never walk a changing menu stack or hold our lock across a UI call.
+    bool open = false;
+    auto* queue = aClose ? UIMessageQueue::Get() : nullptr;
+    for (auto it = names.rbegin(); it != names.rend(); ++it)
+    {
+        const BSFixedString name(it->c_str());
+        if (!ui->GetMenuOpen(name))
+            continue;
+        open = true;
+        if (!queue)
+            break;
+        queue->AddMessage(name, UIMessage::kForceHide, nullptr);
+    }
+    return open;
 }
 
 void Conversations::CloseWindows()
@@ -234,7 +252,14 @@ bool Conversations::HoldReady() const
 
 bool Conversations::Closed(MenuTopicManager* apManager, const MenuOpenCloseEvent* apEvent)
 {
-    if (!apEvent || apEvent->opening || !apEvent->menuName.Is(kMenu))
+    if (!apEvent)
+        return false;
+    if (!apEvent->menuName.Is(kMenu))
+    {
+        Window(*apEvent);
+        return false;
+    }
+    if (apEvent->opening)
         return false;
     const bool requested = m_closing.exchange(false);
     if (!requested && !m_display.load() && !m_target.load())

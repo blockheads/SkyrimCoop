@@ -95,7 +95,7 @@ TEST_CASE("An INFO roll changes authority without restarting the visible pick lo
     CHECK(DecideHighlight(menu, current, screen) == HighlightStep::Ignore);
     menu.quiet = 2;
     CHECK(DecideHighlight(menu, current, screen) == HighlightStep::Share);
-    screen.cursor = {42.f, 77.f};
+    screen.cursor = std::pair{42.f, 77.f};
     CHECK(DecideHighlight(menu, current, screen) == HighlightStep::Ignore);
 }
 

@@ -22,6 +22,7 @@ struct ActivateNpc : Detour<24715>
 
 struct CanTalk : Detour<37469>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(Actor* apActor)
     {
         const auto* calls = s_calls.load();
@@ -31,6 +32,7 @@ struct CanTalk : Detour<37469>
 
 struct ProcessResponse : Detour<39643>
 {
+    static constexpr bool kRecorded = false;
     static uint64_t Hook(void* apProcess, DialogueItem* apVoice, Actor* apTalking, Actor* apTarget, bool aFlag)
     {
         if (const auto* calls = s_calls.load(); calls && calls->otherPlayer(apTalking))
@@ -178,6 +180,7 @@ struct UpdateDialogue : Detour<37541>
 
 struct DialogueTarget : Detour<39465>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(AIProcess* apProcess, TESObjectREFR* apTarget)
     {
         if (const auto* calls = s_calls.load())

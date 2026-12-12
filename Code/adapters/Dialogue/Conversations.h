@@ -7,6 +7,7 @@
 #include <dialogue/DialogueCallbacks.h>
 #include <dialogue/DialoguePort.h>
 #include <memory>
+#include <mutex>
 
 namespace Coop::Native
 {
@@ -90,6 +91,7 @@ class Conversations final : public DialoguePort
     bool Submit(DialogueAction aAction, uint32_t aRow = 0);
     bool Capture(Actor* apActor, SpeechPart aPart, const char* apText, bool& aForce);
     static void SeedMirror(MenuTopicManager& aManager);
+    void Window(const MenuOpenCloseEvent& aEvent);
     bool Windows(bool aClose) const;
     ActorCopies& m_actors;
     Input m_input;
@@ -104,6 +106,9 @@ class Conversations final : public DialoguePort
     std::shared_ptr<const BuildResult> m_judged;
     std::map<PlayerId, ActorLife> m_candidates;
     std::vector<LineForPlayer> m_lines;
+    // 35272 observes UI events even before the first conversation starts. Only names cross threads.
+    mutable std::mutex m_windowLock;
+    std::vector<std::string> m_windows;
     CursorPosition m_cursor;
     bool m_rollover{};
 };
