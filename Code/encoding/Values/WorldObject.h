@@ -27,6 +27,7 @@ struct MarkerAnswer
     {
         a(player, ticket, id);
     }
+    bool operator==(const MarkerAnswer&) const = default;
 };
 
 struct ObjectLock

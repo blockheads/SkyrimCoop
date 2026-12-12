@@ -20,6 +20,7 @@ struct BodyCall
     {
         a(body, action);
     }
+    bool operator==(const BodyCall&) const = default;
 };
 
 enum class ScriptOp : uint8_t
