@@ -17,7 +17,9 @@ struct ReplaySample
 
     [[nodiscard]] bool Leave()
     {
-        if (!depth || --depth)
+        if (!depth)
+            return false;
+        if (--depth)
             return false;
         taken = true;
         return true;

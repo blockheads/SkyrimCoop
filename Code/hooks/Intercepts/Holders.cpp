@@ -258,13 +258,12 @@ struct PayToContainer : Detour<37511>
     {
         // Unrelated payments can nest inside PayFine. Forward only verified callers.
         const auto* caller = _ReturnAddress();
-        if (s_callbacks.payment && caller)
-        {
-            if (caller == s_fine)
-                return s_callbacks.payment(apFrom, apTo, aGold, PaymentCaller::Fine, &Real);
-            if (caller == s_training)
-                return s_callbacks.payment(apFrom, apTo, aGold, PaymentCaller::Training, &Real);
-        }
+        if (!s_callbacks.payment || !caller)
+            return Real(apFrom, apTo, aGold);
+        if (caller == s_fine)
+            return s_callbacks.payment(apFrom, apTo, aGold, PaymentCaller::Fine, &Real);
+        if (caller == s_training)
+            return s_callbacks.payment(apFrom, apTo, aGold, PaymentCaller::Training, &Real);
         return Real(apFrom, apTo, aGold);
     }
 };
