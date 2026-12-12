@@ -17,6 +17,7 @@ class Combat
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
     void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources, uint64_t aNow);
     void Shutdown(GameLoop);
+    void Spell(GameLoop, ActorLife aCaster, ActorLife aVictim, uint64_t aNow);
     [[nodiscard]] CombatLosses Losses() const
     {
         return m_losses;
@@ -52,6 +53,7 @@ class Combat
         Strike hit;
         uint64_t until{};
     };
+    HitResult Apply(const Strike& aHit, uint64_t aNow, bool aProvoke);
     void Deliver(const CopyView& aView, uint64_t aNow);
     void Present(const CopyView& aView, uint64_t aNow);
     void Capture(const CopyView& aView, uint64_t aNow);

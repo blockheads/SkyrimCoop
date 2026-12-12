@@ -167,6 +167,35 @@ void Combat::RefreshEnemies(const CopyView& aView, uint64_t aNow)
     std::erase_if(m_enemies, [](const auto& aRow) { return !aRow.second.hostile && aRow.second.injuries.empty(); });
 }
 
+void Combat::Spell(GameLoop, ActorLife aCaster, ActorLife aVictim, uint64_t aNow)
+{
+    // AddTarget already ran the spell. Only Actor's hostile reaction remains (38786).
+    if (m_pPort)
+        static_cast<void>(Apply({aCaster, aVictim}, aNow, true));
+}
+
+HitResult Combat::Apply(const Strike& hit, uint64_t aNow, bool aProvoke)
+{
+    const auto key =
+        std::pair{LifeKey{hit.victim.actor, hit.victim.life}, LifeKey{hit.attacker.actor, hit.attacker.life}};
+    const auto* previous = Find(m_friendly, key);
+    auto hits = previous ? *previous : FriendlyHits{};
+    const auto reaction = aProvoke ? React(hits, aNow, m_pPort->Tolerance(hit)) : HitReaction::None;
+    const auto result = m_pPort->Apply(hit, reaction);
+    if (result == HitResult::Applied && reaction == HitReaction::Anger)
+    {
+        auto& enemy = m_enemies[hit.victim.actor];
+        enemy.npc = hit.victim;
+        enemy.hostile = true;
+        enemy.angeredBy = hit.attacker;
+        enemy.angerUntil = aNow + 30000;
+        m_friendly.erase(key);
+    }
+    else if (result == HitResult::Applied && hits.count)
+        m_friendly[key] = hits;
+    return result;
+}
+
 void Combat::Deliver(const CopyView& aView, uint64_t aNow)
 {
     std::set<SubjectId> waiting;
@@ -184,29 +213,12 @@ void Combat::Deliver(const CopyView& aView, uint64_t aNow)
         }
         if (waiting.contains(hit.victim.actor))
             return false;
-        const auto key =
-            std::pair{LifeKey{hit.victim.actor, hit.victim.life}, LifeKey{hit.attacker.actor, hit.attacker.life}};
-        const auto* previous = Find(m_friendly, key);
-        auto hits = previous ? *previous : FriendlyHits{};
-        const auto reaction =
-            !victim->player && hit.damage > 0 ? React(hits, aNow, m_pPort->Tolerance(hit)) : HitReaction::None;
-        const auto result = m_pPort->Apply(hit, reaction);
+        const auto result = Apply(hit, aNow, !victim->player && hit.damage > 0);
         if (result == HitResult::Unavailable)
         {
             waiting.insert(hit.victim.actor);
             return false;
         }
-        if (result == HitResult::Applied && reaction == HitReaction::Anger)
-        {
-            auto& enemy = m_enemies[hit.victim.actor];
-            enemy.npc = hit.victim;
-            enemy.hostile = true;
-            enemy.angeredBy = hit.attacker;
-            enemy.angerUntil = aNow + 30000;
-            m_friendly.erase(key);
-        }
-        else if (result == HitResult::Applied && hits.count)
-            m_friendly[key] = hits;
         return true;
     });
     std::erase_if(m_friendly, [&](const auto& aRow) { return aNow - aRow.second.last > 30000; });
