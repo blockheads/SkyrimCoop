@@ -21,6 +21,7 @@ struct LinkCleanup
     LinkStep step{LinkStep::Keep};
     bool releaseBindings{};
     bool endHorsePair{};
+    std::optional<ExitProgress> exit;
 };
 
 [[nodiscard]] RideExit DecideRideEnd(PlayerId aSender, const Horse& aHorse, const RideEnd& aEnd);
@@ -32,5 +33,6 @@ struct LinkCleanup
                                             const SeatView& aSeen, bool aEnded);
 [[nodiscard]] LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
                                         const std::optional<RideStart>& aStart,
-                                        const std::optional<SeatAttempt>& aAttempt);
+                                        const std::optional<SeatAttempt>& aAttempt,
+                                        std::optional<ExitProgress> aReplay = {});
 } // namespace Coop

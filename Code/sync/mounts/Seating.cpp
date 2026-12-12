@@ -146,7 +146,7 @@ void Mounts::BetweenFrames(GameLoop, std::span<const GraphTime> aPlayed)
     if (!m_pPort)
         return;
     FinishStart();
-    Clean();
+    Clean(aPlayed);
     for (const auto& [id, horse] : m_horses)
         for (const auto& seat : Seats(horse))
             Present(seat, aPlayed);

@@ -98,7 +98,7 @@ bool StillRiding(const RideLink& aRecord, const Horse* apHorse, const std::optio
 } // namespace
 
 LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const Horse* apHorse,
-                          const std::optional<RideStart>& aStart, const std::optional<SeatAttempt>& aAttempt)
+                          const std::optional<RideStart>& aStart, const std::optional<SeatAttempt>& aAttempt, std::optional<ExitProgress> aReplay)
 {
     if (aSeen.link != aRecord.link)
         return {LinkStep::Forget, true};
@@ -108,7 +108,17 @@ LinkCleanup DecideCleanup(const RideLink& aRecord, const SeatView& aSeen, const 
     if (!aRecord.ending && StillRiding(aRecord, apHorse, aStart, aAttempt))
         return {LinkStep::Keep, rebuilt};
     if (aSeen.exitPlaying)
-        return {LinkStep::WaitForExit, rebuilt};
+    {
+        // Only a revoked copy can lose the stream that would end its exit. Never time out
+        // a local transition, a moving replay or a reader of the old installation.
+        constexpr uint64_t kStalledExitMs = 3000;
+        if (!aReplay)
+            return {LinkStep::WaitForExit, rebuilt};
+        if (!aRecord.exit || aRecord.exit->tick != aReplay->tick || aReplay->since < aRecord.exit->since)
+            return {LinkStep::WaitForExit, rebuilt, false, aReplay};
+        if (aReplay->since - aRecord.exit->since < kStalledExitMs)
+            return {LinkStep::WaitForExit, rebuilt, false, aRecord.exit};
+    }
     // On handback the last PairEnd can still be in the former driver's graph stream.
     const bool handback = aRecord.driverCopy && apHorse && apHorse->body == aRecord.link.horse &&
                           std::holds_alternative<Free>(apHorse->state) &&

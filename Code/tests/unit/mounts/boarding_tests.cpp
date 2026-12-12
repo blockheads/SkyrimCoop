@@ -212,6 +212,17 @@ TEST_CASE("Steering and handback never disturb a new slot owner", "[mounts][hand
     RideLink copy{link, ride};
     copy.driverCopy = true;
     CHECK(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);
+    seen.exitPlaying = true;
+    auto plan = DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{100, 7});
+    REQUIRE(plan.step == LinkStep::WaitForExit);
+    copy.exit = plan.exit;
+    plan = DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{3200, 8});
+    REQUIRE(plan.step == LinkStep::WaitForExit);
+    copy.exit = plan.exit;
+    CHECK(DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{4000, 8}).step == LinkStep::WaitForExit);
+    CHECK(DecideCleanup(copy, seen, &free, {}, {}, ExitProgress{6300, 8}).step == LinkStep::Stop);
+    CHECK(DecideCleanup(copy, seen, &free, {}, {}).step == LinkStep::WaitForExit);
+    seen.exitPlaying = false;
     seen.slot->serial++;
     CHECK_FALSE(DecideReins(seat, rider, seen).steering.has_value());
     CHECK_FALSE(DecideCleanup(copy, seen, &free, {}, {}).endHorsePair);

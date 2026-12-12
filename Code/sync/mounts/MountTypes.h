@@ -89,6 +89,11 @@ struct SeatAttempt
     OfferPhase phase{OfferPhase::Waiting};
     bool cancelled{};
 };
+struct ExitProgress
+{
+    uint64_t since{};
+    uint64_t tick{};
+};
 struct RideLink
 {
     Interaction link;
@@ -97,6 +102,7 @@ struct RideLink
     std::optional<Saddle> lastAttempt;
     bool ending{};
     bool driverCopy{};
+    std::optional<ExitProgress> exit;
 };
 struct Detach
 {

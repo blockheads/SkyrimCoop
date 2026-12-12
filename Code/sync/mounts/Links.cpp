@@ -61,7 +61,7 @@ bool Mounts::Blocked(ActorLife aBody) const
         m_readers, [aBody](const Saddle& aSeat) { return aSeat.link.rider == aBody || aSeat.link.horse == aBody; });
 }
 
-void Mounts::Clean()
+void Mounts::Clean(std::span<const GraphTime> aPlayed)
 {
     std::erase_if(m_readers, [this](const Saddle& aSeat) { return !m_pPort->Readers(aSeat); });
     m_retained.clear();
@@ -75,7 +75,17 @@ void Mounts::Clean()
             record.installed = seen.controller;
         if (!record.installed && seen.graph && seen.graph->link == link)
             record.installed = seen.graph;
-        const auto plan = DecideCleanup(record, seen, Current(link.horse.actor), m_start, m_attempt);
+        std::optional<ExitProgress> replay;
+        if (seen.exitPlaying && link.rider != m_local)
+        {
+            replay = ExitProgress{m_now};
+            if (seen.nodes)
+                if (const auto graph = std::ranges::find(aPlayed, seen.nodes->rider, &GraphTime::actor);
+                    graph != aPlayed.end())
+                    replay->tick = graph->tick;
+        }
+        const auto plan = DecideCleanup(record, seen, Current(link.horse.actor), m_start, m_attempt, replay);
+        record.exit = plan.exit;
         if (plan.releaseBindings)
             Release(record);
         if (plan.step == LinkStep::Stop && !record.ending && !Blocked(link.rider))

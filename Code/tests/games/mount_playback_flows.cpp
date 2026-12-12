@@ -221,3 +221,57 @@ TEST_CASE_METHOD(RideGames, "A summoned horse carries either driver and passenge
         CHECK(game->native.slots.empty());
     }
 }
+
+TEST_CASE_METHOD(RideGames, "A slow exit finishes before handback and a stalled copy cannot keep the horse",
+                 "[mounts][ride-end][hand-back][req:features/mounts:R1][req:general/once:R2]")
+{
+    Drive(benGame);
+    const auto ride = home.HorseAt().ride;
+    const auto link = home.native.links.at(second.actor);
+    home.native.exiting.insert(second.actor);
+    Frame(3);
+    CHECK(home.HorseAt().ride == ride);
+    REQUIRE(host.Movement().Current(bay.actor));
+    CHECK(host.Movement().Current(bay.actor)->writer == ben);
+    benGame.Dismount();
+    Frame(8);
+    REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
+    REQUIRE(home.native.links.at(second.actor) == link);
+    CHECK(home.native.horsePairs.empty());
+    CHECK(home.native.controllers.contains(second.actor));
+    SECTION("The rider's exit ends normally")
+    {
+        home.native.exiting.clear();
+    }
+    SECTION("The last graph point never arrives")
+    {
+        now += 4000;
+    }
+    Frame(6);
+    CHECK(home.native.horsePairs == std::vector{link});
+    CHECK(home.native.stops == std::vector{link});
+    CHECK(home.native.controllers.empty());
+    CHECK(home.native.graphs.empty());
+    CHECK(home.native.slots.empty());
+    CHECK(host.Movement().Current(bay.actor)->writer == ana);
+    Drive(home);
+    CHECK(home.native.starts == 1);
+    CHECK(home.native.steering.contains(first.actor));
+}
+
+TEST_CASE_METHOD(RideGames, "A spectator relinks the same approved rider when Skyrim drops the first interaction",
+                 "[mounts][holds][req:features/mounts:R1][req:general/same-on-every-game:R4]")
+{
+    Drive(benGame);
+    const auto ride = home.HorseAt().ride;
+    const auto firstLink = home.native.Remove(second.actor);
+    Frame(6);
+    const auto& next = home.native.links.at(second.actor);
+    CHECK(next.serial != firstLink.serial);
+    CHECK(next.action == ride);
+    CHECK(home.native.controllers.at(second.actor).link == next);
+    CHECK(home.native.graphs.at(second.actor).link == next);
+    CHECK(home.native.slots.at(bay.actor) == next);
+    CHECK(home.Ride().driver.player == ben);
+    CHECK(benGame.native.starts == 1);
+}

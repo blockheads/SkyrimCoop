@@ -47,6 +47,7 @@ void Mounts::Publish(GameLoop, std::span<const ActorSource> aSources, uint64_t a
     if (!m_pPort)
         return;
     m_hosting = aHosting;
+    m_now = aNow;
     m_pPort->Publish(m_session.World(), aSources, aNow);
     if (aHosting && m_session.AcceptingInput())
         for (const auto& report : m_pPort->Horses())

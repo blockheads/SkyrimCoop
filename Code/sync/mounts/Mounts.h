@@ -56,13 +56,14 @@ class Mounts
     void Present(const Seat& aSeat, std::span<const GraphTime> aPlayed);
     void Track(const SeatView& aView, ActionId aAction, const std::optional<Saddle>& aAttempt = {});
     void Release(RideLink& aRecord);
-    void Clean();
+    void Clean(std::span<const GraphTime> aPlayed);
     [[nodiscard]] bool Blocked(ActorLife aBody) const;
     Session& m_session;
     ActorLife m_local;
     MountPort* m_pPort;
     std::shared_ptr<RideInputs> m_inputs = std::make_shared<RideInputs>();
     uint64_t m_processed{};
+    uint64_t m_now{};
     bool m_changed{true};
     bool m_hosting{};
     std::vector<ActorSource> m_sources;
