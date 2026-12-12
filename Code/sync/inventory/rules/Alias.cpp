@@ -150,7 +150,8 @@ bool CanMove(const AliasMove& aMove, const Taker* apPlayer, const Taker* apHost,
 bool HoldersChanged(const AliasMove& aMove, const std::set<ItemId>& aChanged, std::span<const SubjectId> aAppeared)
 {
     const auto& list = aMove.list;
-    // A created fill appears under a local form number. Resolve it by alias on the next load event.
+    // A created fill reports a game-local form number. Any appearance can prompt a retry.
+    // The port still resolves the exact alias, and an issued host move can only be inspected.
     const bool created = aMove.placed && list.source == aMove.placed->item.alias;
     return aChanged.contains(list.item) || (created && !aAppeared.empty()) ||
            std::ranges::find(aAppeared, list.source) != aAppeared.end();
