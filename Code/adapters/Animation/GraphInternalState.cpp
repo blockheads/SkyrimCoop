@@ -342,9 +342,10 @@ GraphState::Node NodeOf(const hkbNodeInternalStateInfo& acInfo, const hkbNode& a
 
 namespace GraphInternalState
 {
-bool Restoring() noexcept
+Engine::SignatureOf<59318>* RestoreWalk() noexcept
 {
-    return s_restoring;
+    ENGINE_FUNCTION(activate, 59318);
+    return s_restoring ? activate.Get() : nullptr;
 }
 
 std::string Take(const BShkbAnimationGraph& acGraph)

@@ -9,7 +9,7 @@ TEST_CASE_METHOD(PlaybackGames, "NPC actions wait for the same playback time as 
     const auto point = Loop();
     Point(point);
     REQUIRE(away.restores.size() == 1);
-    host.Graphs().Inputs(source, {point.next, {Event(66), Event(67)}});
+    home.Emit(source, {point.next, {Event(66), Event(67)}});
     Frames(3);
     CHECK(away.events.empty());
     sample.tick = 1100;
@@ -17,7 +17,7 @@ TEST_CASE_METHOD(PlaybackGames, "NPC actions wait for the same playback time as 
     host.Movement().Sample(world, sample);
     auto cursor = point.next;
     cursor.operation += 2;
-    host.Graphs().Inputs(source, {cursor, {StepAt(1000), {GraphOperation::Generate}}});
+    home.Emit(source, {cursor, {StepAt(1000), {GraphOperation::Generate}}});
     Frames(2);
     CHECK(away.events.empty());
     CHECK(away.positions.at(guard.actor).x == Approx(40));
@@ -40,10 +40,10 @@ TEST_CASE_METHOD(PlaybackGames, "A gap invalidates queued events and resumes at 
 {
     auto point = Loop();
     Point(point);
-    host.Graphs().Inputs(source, {point.next, {Event(5)}});
+    home.Emit(source, {point.next, {Event(5)}});
     Frames(2);
     const GraphCursor later{point.next.stream, 13, 6};
-    host.Graphs().Inputs(source, {later, {StepAt(930)}});
+    home.Emit(source, {later, {StepAt(930)}});
     Frames(3);
     CHECK(away.events.empty());
     CHECK(away.steps.empty());
@@ -53,11 +53,11 @@ TEST_CASE_METHOD(PlaybackGames, "A gap invalidates queued events and resumes at 
     point.tick = 930;
     point.state = "ForgeLoop@0.8";
     home.captured = point;
-    host.Graphs().Changed(source);
+    home.Emit(source, point);
     Frames(3);
     REQUIRE(away.restores.size() == 2);
     CHECK(away.restores.back() == point);
-    host.Graphs().Inputs(source, {point.next, {Event(7), StepAt(940)}});
+    home.Emit(source, {point.next, {Event(7), StepAt(940)}});
     Frames(3);
     REQUIRE(away.events.size() == 1);
     CHECK(away.events.front().first == 7);
@@ -71,7 +71,7 @@ TEST_CASE_METHOD(PlaybackGames, "A copy whose graph is replaced starts again fro
     Point(point);
     const auto old = awayActors.actors.at(guard.actor).key;
     away.beforeWrite = [&] { awayActors.Rebuild(guard.actor); };
-    host.Graphs().Inputs(source, {point.next, {Event(30), StepAt(935)}});
+    home.Emit(source, {point.next, {Event(30), StepAt(935)}});
     point.next.operation += 2;
     ++point.next.update;
     point.tick = 935;
@@ -95,17 +95,17 @@ TEST_CASE_METHOD(PlaybackGames, "An owner whose graph is replaced gives its copy
                  "[animation][replay-start][lifetime][req:features/animation:R3]")
 {
     Point(Loop());
-    host.Graphs().Inputs(source, {Loop().next, {Event(8), StepAt(932)}});
+    home.Emit(source, {Loop().next, {Event(8), StepAt(932)}});
     auto& fresh = home.local.at(guard.actor);
     ++fresh.graph;
     auto replacement = Loop(2);
     replacement.state = "Idle";
-    host.Graphs().Point(fresh, replacement);
+    home.Emit(fresh, replacement);
     Frames(3);
     CHECK(away.events.empty());
     REQUIRE(away.restores.size() == 2);
     CHECK(away.restores.back() == replacement);
-    host.Graphs().Point(source, Loop(3));
+    home.Emit(source, Loop(3));
     Frames(3);
     CHECK(away.restores.size() == 2);
 }
@@ -116,7 +116,7 @@ TEST_CASE_METHOD(PlaybackGames, "A copy arriving mid-loop is in its owner's loop
     const auto sample = Start();
     auto point = Loop();
     Point(point);
-    host.Graphs().Inputs(source, {point.next, {Event(81), StepAt(930)}});
+    home.Emit(source, {point.next, {Event(81), StepAt(930)}});
     Frames(3);
     point.next.operation += 2;
     ++point.next.update;
@@ -164,7 +164,7 @@ TEST_CASE_METHOD(PlaybackGames, "Movement and graph events share the same clock 
     sample.tick += 200;
     sample.place.x = 50;
     host.Movement().Sample(world, sample);
-    host.Graphs().Inputs(source, {point.next, {Event(43), StepAt(start + 100)}});
+    home.Emit(source, {point.next, {Event(43), StepAt(start + 100)}});
     Frames(3);
     now = 1159;
     Frame();
@@ -184,7 +184,7 @@ TEST_CASE_METHOD(PlaybackGames, "A graph refresh survives a temporarily unavaila
     auto point = Loop();
     Point(point);
     REQUIRE(away.restores.size() == 1);
-    host.Graphs().Inputs(source, {point.next, {Event(8), StepAt(920)}});
+    home.Emit(source, {point.next, {Event(8), StepAt(920)}});
     Frames(3);
     const auto old = awayActors.actors.at(guard.actor).key;
     awayActors.Rebuild(guard.actor);
@@ -209,12 +209,12 @@ TEST_CASE_METHOD(PlaybackGames, "A generated pose between an event and its updat
 {
     const auto point = Loop();
     Point(point);
-    host.Graphs().Inputs(source, {point.next, {Event(12), {GraphOperation::Generate}}});
+    home.Emit(source, {point.next, {Event(12), {GraphOperation::Generate}}});
     Frames(2);
     CHECK(away.operations.empty());
     auto next = point.next;
     next.operation += 2;
-    host.Graphs().Inputs(source, {next, {StepAt(920)}});
+    home.Emit(source, {next, {StepAt(920)}});
     Frames(3);
     CHECK(away.operations == std::vector{GraphOperation::Event, GraphOperation::Generate, GraphOperation::Update});
 }
@@ -236,7 +236,7 @@ TEST_CASE_METHOD(PlaybackGames, "The clock follows a graph job only once the mat
     CHECK(guest.Graphs().Played().front().tick == Loop().tick);
     CHECK(away.restores.size() == 1);
 
-    host.Graphs().Inputs(source, {Loop().next, {StepAt(921)}});
+    home.Emit(source, {Loop().next, {StepAt(921)}});
     Frames(2);
     job = away.scheduled.lock();
     REQUIRE(job);
@@ -300,4 +300,21 @@ TEST_CASE_METHOD(PlaybackGames, "A refreshed graph and its first update cannot a
     REQUIRE(away.restores.size() == 2);
     CHECK(away.restores.back().next == GraphCursor{{guard, source.graph}, 4, 2});
     CHECK(away.steps == std::vector{0.012f, 0.009f});
+}
+
+TEST_CASE("A stalled game bounds recorded inputs and reanchors after resuming",
+          "[animation][req:features/animation:R3]")
+{
+    GraphRecorder graph(source);
+    graph.Update(900, 0.01f, {}, Loop());
+    for (unsigned i = 0; i < 5000; ++i)
+        graph.Update(920 + i, 0.01f, {}, {});
+    CHECK(graph.WantsPoint());
+    CHECK(graph.Drain().empty());
+    graph.Update(6200, 0.01f, {}, Loop());
+    const auto fresh = graph.Drain();
+    REQUIRE(fresh.size() == 2);
+    const auto& point = std::get<GraphPoint>(fresh[0].data);
+    CHECK(point.next.operation > 0);
+    CHECK(std::get<GraphRun>(fresh[1].data).first == point.next);
 }

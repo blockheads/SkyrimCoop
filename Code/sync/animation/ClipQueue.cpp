@@ -14,32 +14,22 @@ std::shared_ptr<ClipTicket> ClipQueue::Request(const ActorKey& aKey, const ClipS
     return ticket;
 }
 
-void ClipQueue::Reader::Loaded(uint64_t aSet)
+bool ClipQueue::Slot::Finish(AnimationPort& aPort)
 {
-    set = aSet;
-    called.store(true, std::memory_order_release);
-    called.notify_one();
-}
-
-void ClipQueue::Reader::Start(AnimationPort& aPort)
-{
-    // Own the callback before QueueClips. The file manager borrows both raw addresses.
-    if (!aPort.QueueClips(request.key, request.clip, lock, *this))
-        Loaded(0);
-}
-
-bool ClipQueue::Reader::Finish(AnimationPort& aPort)
-{
-    if (!called.load(std::memory_order_acquire) || !lock.Released())
+    if (!token)
+        return true;
+    const auto result = aPort.PollClips(token);
+    if (!result)
         return false;
-    const auto ticket = request.ticket.lock();
-    const auto& key = request.key;
-    const bool bind = ticket && set && CanBind(key, aPort.ObserveGraph(key.world, key.body));
-    const bool bound = bind && aPort.BindClips(key, request.clip, set);
-    if (set && !bound)
-        aPort.ReleaseClips(set);
+    const auto ticket = current.ticket.lock();
+    const auto& key = current.key;
+    const bool bind = ticket && *result && CanBind(key, aPort.ObserveGraph(key.world, key.body));
+    const bool bound = bind && aPort.BindClips(key, current.clip, *result);
+    if (*result && !bound)
+        aPort.ReleaseClips(*result);
     if (ticket)
         ticket->result = bound ? ClipResult::Bound : ClipResult::Failed;
+    token = 0;
     return true;
 }
 
@@ -48,12 +38,11 @@ void ClipQueue::BetweenFrames(AnimationPort& aPort)
     for (auto it = m_slots.begin(); it != m_slots.end();)
     {
         auto& slot = it->second;
-        if (slot.reader && !slot.reader->Finish(aPort))
+        if (!slot.Finish(aPort))
         {
             ++it;
             continue;
         }
-        slot.reader.reset();
         const auto waiting = slot.next.ticket.lock();
         const auto& key = slot.next.key;
         if (!waiting || !CanBind(key, aPort.ObserveGraph(key.world, key.body)))
@@ -63,37 +52,24 @@ void ClipQueue::BetweenFrames(AnimationPort& aPort)
             it = m_slots.erase(it);
             continue;
         }
-        slot.reader = std::make_unique<Reader>();
-        slot.reader->request = std::exchange(slot.next, {});
-        slot.reader->Start(aPort);
+        slot.current = std::exchange(slot.next, {});
+        slot.token = aPort.QueueClips(slot.current.key, slot.current.clip);
+        if (!slot.token)
+            waiting->result = ClipResult::Failed;
         ++it;
     }
 }
 
-void ClipQueue::Reader::Retire(AnimationPort& aPort)
-{
-    // Teardown only. A worker may already hold the two pointers and be absent from the queue.
-    called.wait(false, std::memory_order_acquire);
-    {
-        // The callback publishes its result before the file job releases the requester lock.
-        const std::lock_guard finished(lock);
-    }
-    if (set)
-        aPort.ReleaseClips(set);
-    if (const auto ticket = request.ticket.lock())
-        ticket->result = ClipResult::Superseded;
-}
-
 void ClipQueue::Shutdown(AnimationPort& aPort)
 {
-    aPort.DrainClipReaders();
     for (auto& [id, slot] : m_slots)
     {
-        if (slot.reader)
-            slot.reader->Retire(aPort);
+        if (const auto ticket = slot.current.ticket.lock(); slot.token && ticket)
+            ticket->result = ClipResult::Superseded;
         if (const auto waiting = slot.next.ticket.lock())
             waiting->result = ClipResult::Superseded;
     }
     m_slots.clear();
+    aPort.StopAnimation();
 }
 } // namespace Coop

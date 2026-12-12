@@ -8,21 +8,6 @@
 
 namespace Coop
 {
-void Animation::Point(const ActorKey& aSource, GraphPoint aPoint)
-{
-    m_recordings.Post({aSource, std::move(aPoint)});
-}
-
-void Animation::Inputs(const ActorKey& aSource, GraphRun aRun)
-{
-    m_recordings.Post({aSource, std::move(aRun)});
-}
-
-void Animation::Changed(const ActorKey& aSource)
-{
-    m_recordings.Post({aSource, std::monostate{}});
-}
-
 bool Animation::SendPoint(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, const GraphPoint& aPoint)
 {
     if (!CanCapture(m_session.World(), aKey, aGraph, aPoint.next.stream) || !aGraph ||
@@ -37,9 +22,7 @@ void Animation::Capture(GameLoop, ActorLife aLocal, uint64_t aNow)
     if (!m_pPort || !m_session.AcceptingInput())
         return;
     const auto world = m_session.World();
-    for (auto& recording : m_pPort->Collect(world, aLocal, aNow))
-        m_recordings.Post(std::move(recording));
-    for (const auto& recording : m_recordings.Drain())
+    for (const auto& recording : m_pPort->Collect(world, aLocal, aNow))
     {
         const auto& key = recording.key;
         const auto graph = m_pPort->ObserveGraph(world, key.body);
@@ -53,18 +36,15 @@ void Animation::Capture(GameLoop, ActorLife aLocal, uint64_t aNow)
             if (CanCapture(world, key, graph, run->first.stream))
                 m_session.Send(MessageFrom<RequestGraphRun>(*run));
         }
-        else if (CanBind(key, graph))
-            m_refresh.try_emplace(key.body.actor, StreamPosition{{{key.body}}});
     }
-    // A model can be rebuilding when the owner receives a refresh. Retire cancels this work.
-    std::erase_if(m_refresh, [&](const auto& aRow) {
-        const auto& stream = aRow.second.next.stream;
-        const auto graph = m_pPort->ObserveGraph(world, stream.body);
-        if (!graph || graph->key.body != stream.body || !CanBind(graph->key, graph))
-            return false;
-        const auto point = m_pPort->Capture(graph->key);
-        return point && SendPoint(graph->key, graph, *point);
-    });
+    // Keep a request during a rebuild. A worker can only answer it at the next safe pre-step.
+    for (const auto& [id, required] : m_refresh)
+    {
+        const auto body = required.next.stream.body;
+        if (const auto graph = m_pPort->ObserveGraph(world, body);
+            graph && graph->key.body == body && CanBind(graph->key, graph))
+            m_pPort->RequestPoint(graph->key);
+    }
 }
 
 void Animation::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aActors)
@@ -109,7 +89,10 @@ void Animation::OnPoint(const GraphPoint& aPoint)
     const auto* position = old ? &old->position : nullptr;
     if (!AcceptPoint(position, aPoint) || !NeedsPoint(position, aPoint))
         return;
-    m_streams[id] = {{aPoint.next, aPoint.tick}, aPoint};
+    const auto retry = old && old->position.next.stream == aPoint.next.stream ? old->retryAfter : 0;
+    auto& stream = m_streams[id];
+    stream = {{aPoint.next, aPoint.tick}, aPoint};
+    stream.retryAfter = retry;
 }
 
 void Animation::OnRun(const GraphRun& aRun)
@@ -150,7 +133,7 @@ void Animation::Interrupt(Stream& aStream)
     aStream.inputs.clear();
     aStream.point.reset();
     aStream.installed.reset();
-    m_session.Send(MessageFrom<RequestGraphRefresh>(aStream.position.next.stream));
+    aStream.waiting = true;
 }
 
 std::vector<GraphTime> Animation::Played() const
@@ -166,8 +149,18 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
 {
     const auto& key = aActor.Key();
     auto* stream = Find(m_streams, key.body.actor);
-    if (!stream || !m_pPort || stream->position.next.stream.body != key.body || stream->position.interrupted)
+    if (!stream || !m_pPort || stream->position.next.stream.body != key.body)
         return;
+    if (stream->position.interrupted)
+    {
+        if (stream->waiting && m_clock.Tick() >= stream->retryAfter)
+        {
+            m_session.Send(MessageFrom<RequestGraphRefresh>(stream->position.next.stream));
+            stream->waiting = false;
+            stream->retryAfter = m_clock.Tick() + 2000;
+        }
+        return;
+    }
     const auto frame = m_clock.Frame(key.body.actor, aOwner);
     for (;;)
     {
@@ -179,6 +172,7 @@ void Animation::Play(GameLoop, const PlaybackActor& aActor, PlayerId aOwner)
                 return;
             stream->installed = key;
             stream->played = job->tick;
+            stream->retryAfter = 0;
             stream->job.reset();
         }
         const auto graph = m_pPort->ObserveGraph(key.world, key.body);
@@ -245,10 +239,7 @@ void Animation::Submit(Stream& aStream, const PlaybackActor& aActor, PlaybackFra
 void Animation::BetweenFrames(GameLoop)
 {
     if (m_pPort)
-    {
-        (void)m_pPort->PollClipReaders();
         m_clips.BetweenFrames(*m_pPort);
-    }
 }
 
 void Animation::Shutdown(GameLoop)

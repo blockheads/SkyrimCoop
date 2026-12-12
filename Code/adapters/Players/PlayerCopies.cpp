@@ -70,7 +70,7 @@ std::vector<CopyGraph> PlayerCopies::Graphs() const
 {
     std::vector<CopyGraph> result;
     for (const auto& [id, entry] : m_entries)
-        if (entry.graph)
+        if (entry.graph && !entry.graph->retired.load())
             result.push_back({entry.key, entry.body.identity, entry.graph});
     return result;
 }
@@ -78,7 +78,8 @@ std::vector<CopyGraph> PlayerCopies::Graphs() const
 void PlayerCopies::Refresh(Entry& aEntry, Actor& aActor)
 {
     const auto* model = aActor.GetNiNode();
-    const auto* graph = model ? aActor.GraphKey(0) : nullptr;
+    const void* manager{};
+    const auto* graph = model ? aActor.GraphKey(0, &manager) : nullptr;
     if (model != aEntry.model)
     {
         aEntry.model = model;
@@ -86,9 +87,13 @@ void PlayerCopies::Refresh(Entry& aEntry, Actor& aActor)
         aEntry.painted.clear();
         aEntry.body.goal.reset();
     }
-    if (graph != aEntry.graph)
+    const auto& previous = aEntry.graph;
+    if (previous ? previous->retired.load() || previous->address != graph || previous->manager != manager
+                 : graph != nullptr)
     {
-        aEntry.graph = graph;
+        if (previous)
+            previous->retired.store(true);
+        aEntry.graph = graph ? std::make_shared<GraphLifetime>(manager, graph) : nullptr;
         aEntry.key.graph = graph ? ++m_generation : 0;
     }
     aEntry.material = model && CanPaint(&aActor);

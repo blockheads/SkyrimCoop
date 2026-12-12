@@ -1,7 +1,8 @@
 #pragma once
 #include <adapters/Players/PlayerCopies.h>
 #include <animation/AnimationPort.h>
-#include <animation/RecordingPort.h>
+#include <animation/GraphExchange.h>
+#include <NoCopyMove.h>
 #include <map>
 #include <mutex>
 
@@ -25,8 +26,9 @@ class PlayerAnimation final : public AnimationPort
   public:
     PlayerAnimation(PlayerCopies& aCopies, EngineGraphCalls aEngine);
     ~PlayerAnimation() override;
+    NO_COPY_MOVE(PlayerAnimation);
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
-    [[nodiscard]] std::optional<GraphPoint> Capture(const ActorKey& aActor) const override;
+    void RequestPoint(const ActorKey& aActor) override;
     std::vector<GraphRecording> Collect(WorldId aWorld, ActorLife aPlayer, uint64_t aNow) override;
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
 
@@ -38,21 +40,21 @@ class PlayerAnimation final : public AnimationPort
 
     void Load(Actor* apActor, const void* apManager, uint32_t aSlot, const BSFixedString* apEvent);
     void Forget(const void* apManager);
-    bool QueueClips(const ActorKey& aActor, const ClipSet& aClip, ClipLock& aLock, ClipCallback& aCallback) override;
+    uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
+    std::optional<uint64_t> PollClips(uint64_t aRequest) override;
     bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;
     void ReleaseClips(uint64_t aSet) override;
-    bool PollClipReaders() override;
-    void DrainClipReaders() override;
+    void StopAnimation() override;
+    [[nodiscard]] bool Reap();
 
   private:
     struct Channel
     {
-        explicit Channel(CopyGraph aGraph) : binding(aGraph)
+        explicit Channel(const CopyGraph& aGraph) : binding(aGraph)
         {
         }
         CopyGraph binding;
         const void* model{};
-        const void* manager{};
         std::unique_ptr<GraphRecorder> recorder;
         std::atomic<uint32_t> project;
         std::atomic<uint64_t> tick;

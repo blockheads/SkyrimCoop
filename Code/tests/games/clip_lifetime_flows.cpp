@@ -26,10 +26,10 @@ TEST_CASE_METHOD(PlaybackGames, "A copy deleted while its movement idle's clips 
     REQUIRE_FALSE(awayActors.actors.contains(guard.actor));
     std::latch locked(1), release(1);
     std::jthread worker([&] {
-        const std::lock_guard lock(*job.lock);
-        job.callback->Loaded(44);
+        job.reader->set = 44;
         locked.count_down();
         release.wait();
+        job.reader->unlocked.store(true);
     });
     locked.wait();
     guest.BetweenFrames();
@@ -53,11 +53,11 @@ TEST_CASE_METHOD(PlaybackGames,
     Point(Idle(3, "Lower"));
     REQUIRE(away.queued == std::vector<std::string>{"Lift"});
     {
-        const std::lock_guard lock(*firstJob.lock);
-        firstJob.callback->Loaded(12);
+        firstJob.reader->set = 12;
         guest.BetweenFrames();
         CHECK(away.released.empty());
     }
+    firstJob.reader->unlocked.store(true);
     Frame();
     REQUIRE(away.jobs.size() == 1);
     CHECK(away.queued == std::vector<std::string>{"Lift", "Lower"});
@@ -80,7 +80,7 @@ TEST_CASE_METHOD(PlaybackGames, "A clip can complete synchronously and reenter t
         CHECK(away.restores.empty());
     };
     const auto point = Idle(1, "Chop");
-    host.Graphs().Point(source, point);
+    home.Emit(source, point);
     Frame();
     host.UpdateAt(now);
     for (auto& packet : host.Outgoing())
@@ -123,7 +123,7 @@ TEST_CASE_METHOD(PlaybackGames,
     REQUIRE(away.bound.size() == 1);
     GraphInput load{GraphOperation::Load};
     load.clip = {4, "Hammer"};
-    host.Graphs().Inputs(source, {Loop().next, {load, Event(8), StepAt(930)}});
+    home.Emit(source, {Loop().next, {load, Event(8), StepAt(930)}});
     Frames(2);
     REQUIRE(away.jobs.size() == 1);
     Point(Loop(2));
@@ -134,7 +134,7 @@ TEST_CASE_METHOD(PlaybackGames,
     CHECK(away.bound.size() == 1);
 }
 
-TEST_CASE("World teardown drains raw file readers before releasing their storage",
+TEST_CASE("World teardown detaches pending file readers until the engine releases their storage",
           "[animation][clip-lifetime][infrastructure]")
 {
     FakeCopies actors;
@@ -155,6 +155,10 @@ TEST_CASE("World teardown drains raw file readers before releasing their storage
         REQUIRE(native.jobs.size() == 1);
     }
     CHECK(native.drains == 1);
+    CHECK_FALSE(native.Reap());
+    REQUIRE(native.jobs.size() == 1);
+    native.TakeJob().Complete(91);
+    CHECK(native.Reap());
     CHECK(native.released == std::vector<uint64_t>{91});
     CHECK(native.jobs.empty());
     CHECK(native.bound.empty());
@@ -180,6 +184,7 @@ TEST_CASE("Teardown lets a worker finish a clip it has already taken from the qu
     queue.Shutdown(native);
     worker.join();
     CHECK(ticket->result == ClipResult::Superseded);
+    CHECK(native.Reap());
     CHECK(native.released == std::vector<uint64_t>{92});
     CHECK(native.bound.empty());
 }
@@ -200,4 +205,19 @@ TEST_CASE("Closing a world unpublishes gameplay views before the native drain ca
         };
     }
     CHECK(native.drains == 1);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "An unavailable clip cannot request another graph every round trip",
+                 "[animation][clip-lifetime][req:features/animation:E6]")
+{
+    away.refuse = true;
+    Point(Idle(1, "Unloaded"));
+    Frames(100);
+    CHECK(away.attempts <= 2);
+    CHECK(away.restores.empty());
+    away.refuse = false;
+    away.synchronous = true;
+    now += 4000;
+    Frames(15);
+    CHECK(away.restores.size() == 1);
 }

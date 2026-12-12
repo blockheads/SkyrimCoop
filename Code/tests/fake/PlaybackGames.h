@@ -70,7 +70,7 @@ struct PlaybackGames
     void Point(const GraphPoint& aPoint)
     {
         home.captured = aPoint;
-        host.Graphs().Point(source, aPoint);
+        home.Emit(source, aPoint);
         Frames(2);
     }
 };

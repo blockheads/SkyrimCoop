@@ -226,8 +226,6 @@ void LocalSession::BetweenFrames()
         auto* grips = m_ports.inventory.Grips();
         if (grips && !grips->FreeAll(m_worldReplaced))
             return;
-        if (m_ports.animation && !m_ports.animation->PollClipReaders())
-            return;
         if (m_ports.copies && !m_ports.copies->Clear(m_worldReplaced))
             return;
         m_game.reset();

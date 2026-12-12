@@ -53,7 +53,7 @@ static_assert(offsetof(Completion, references) == 8);
 struct ClipReader
 {
     NO_COPY_MOVE(ClipReader);
-    ClipReader(ClipLock& aLock, ClipCallback& aCallback) : lock(aLock), callback(&aCallback)
+    ClipReader()
     {
         ENGINE_FUNCTION(assign, 39731);
         assign(&engineCallback, new Completion);
@@ -69,16 +69,18 @@ struct ClipReader
         return *static_cast<Completion*>(engineCallback);
     }
 
-    void Deliver(uint64_t aToken)
+    [[nodiscard]] bool Finished()
     {
-        const std::lock_guard guard(lock);
-        std::exchange(callback, nullptr)->Loaded(aToken);
+        if (!Result().done.load(std::memory_order_acquire) || engineLock.m_counter)
+            return false;
+        // Synchronize with 63997's final unlock before retiring either address.
+        const BSScopedLock guard(engineLock);
+        return true;
     }
 
     BSRecursiveLock engineLock{};
     void* engineCallback{};
-    ClipLock& lock;
-    ClipCallback* callback;
+    bool detached{};
 };
 } // namespace
 
@@ -86,7 +88,6 @@ struct PlayerAnimation::Files
 {
     uint64_t next{};
     std::map<uint64_t, std::unique_ptr<ClipReader>> pending;
-    std::map<uint64_t, std::unique_ptr<FileSet>> ready;
     std::map<uint64_t, std::pair<ActorKey, std::unique_ptr<FileSet>>> movement;
 };
 
@@ -95,20 +96,26 @@ PlayerAnimation::PlayerAnimation(PlayerCopies& aCopies, EngineGraphCalls aEngine
 {
 }
 
-PlayerAnimation::~PlayerAnimation() = default;
+PlayerAnimation::~PlayerAnimation()
+{
+    // A hot unload checks Reap first. At process exit the engine and its allocators
+    // may have gone away. Never run a file callback destructor against a dead engine.
+    if (!m_files->pending.empty() || !m_files->movement.empty())
+        (void)m_files.release(); // NOLINT(bugprone-unused-return-value): OS reclamation only at process exit
+}
 
-bool PlayerAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip, ClipLock& aLock, ClipCallback& aCallback)
+uint64_t PlayerAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
 {
     const auto ref = m_copies.Resolve(aActor);
     auto* actor = ref.Get();
     const auto* process = actor ? actor->currentProcess : nullptr;
     if (!process || !process->highProcess || !process->middleProcess || !process->middleProcess->animationSets)
-        return false;
+        return 0;
 
     ENGINE_FUNCTION(queue, 43621);
     const auto token = ++m_files->next;
     auto& reader = m_files->pending[token];
-    reader = std::make_unique<ClipReader>(aLock, aCallback);
+    reader = std::make_unique<ClipReader>();
     BSFixedString event(aClip.event.c_str());
     void* request{};
     {
@@ -118,31 +125,24 @@ bool PlayerAnimation::QueueClips(const ActorKey& aActor, const ClipSet& aClip, C
     }
     event.Release();
     if (request || reader->Result().done.load())
-        return true;
+        return token;
     m_files->pending.erase(token);
-    return false;
+    return 0;
 }
 
-bool PlayerAnimation::PollClipReaders()
+std::optional<uint64_t> PlayerAnimation::PollClips(uint64_t aRequest)
 {
-    std::erase_if(m_files->pending, [this](const auto& aRow) {
-        auto& [token, reader] = aRow;
-        auto& result = reader->Result();
-        if (!result.done.load(std::memory_order_acquire) || reader->engineLock.m_counter)
-            return false;
-        // Synchronize with 63997's final unlock before retiring either address.
-        {
-            const BSScopedLock guard(reader->engineLock);
-        }
-        if (reader->callback)
-        {
-            auto set = std::make_unique<FileSet>();
-            std::swap(set->files, result.loaded.files);
-            m_files->ready.emplace(token, std::move(set));
-            reader->Deliver(token);
-        }
-        return true;
-    });
+    const auto it = m_files->pending.find(aRequest);
+    if (it == m_files->pending.end() || it->second->detached)
+        return 0;
+    if (!it->second->Finished())
+        return {};
+    return aRequest;
+}
+
+bool PlayerAnimation::Reap()
+{
+    std::erase_if(m_files->pending, [](const auto& aRow) { return aRow.second->detached && aRow.second->Finished(); });
     std::erase_if(m_files->movement, [this](const auto& aRow) {
         const auto& key = aRow.second.first;
         const auto channel = Find(key.world, key.body);
@@ -158,15 +158,18 @@ bool PlayerAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, ui
     auto* process = actor ? actor->currentProcess : nullptr;
     const auto channel = Find(aActor.world, aActor.body);
     if (!channel || channel->binding.key != aActor || !process || !process->middleProcess ||
-        actor->GraphKey(0) != channel->binding.graph)
+        actor->GraphKey(0) != channel->binding.graph->address)
         return false;
-    const auto set = m_files->ready.extract(aSet);
-    if (!set)
+    const auto load = m_files->pending.extract(aSet);
+    if (!load)
         return false;
+    auto& files = load.mapped()->Result().loaded.files;
     if (aClip.slot == 47)
     {
         // Movement idles have no process slot. Retain their handles until replacement or retirement.
-        m_files->movement[aActor.registration] = {aActor, std::move(set.mapped())};
+        auto held = std::make_unique<FileSet>();
+        std::swap(held->files, files);
+        m_files->movement[aActor.registration] = {aActor, std::move(held)};
         return true;
     }
     ENGINE_FUNCTION(keep, 40055);
@@ -175,24 +178,20 @@ bool PlayerAnimation::BindClips(const ActorKey& aActor, const ClipSet& aClip, ui
     if (!middle.animationSets ||
         (aClip.slot == 4 ? middle.animationSets->instantLoad : middle.animationSets->actionLoad))
         return false;
-    keep(process, aClip.slot, &set.mapped()->files);
+    keep(process, aClip.slot, &files);
     return true;
 }
 
 void PlayerAnimation::ReleaseClips(uint64_t aSet)
 {
-    m_files->ready.erase(aSet);
+    m_files->pending.erase(aSet);
 }
 
-void PlayerAnimation::DrainClipReaders()
+void PlayerAnimation::StopAnimation()
 {
     m_channels.store(nullptr);
-    // On a world change the next game's frame pump reaps these readers. The old
-    // game can release its callbacks immediately. Never cancel a request in 63997.
+    // No wait. The loader can need another frame and still owns both addresses.
     for (auto& [id, reader] : m_files->pending)
-        if (reader->callback)
-            reader->Deliver(0);
-    m_files->movement.clear();
-    m_files->ready.clear();
+        reader->detached = true;
 }
 } // namespace Coop::Native

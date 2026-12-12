@@ -9,6 +9,7 @@ namespace Runtime
 {
 void ConnectHooks();
 void Stop();
+[[nodiscard]] bool FinishFileJobs();
 [[nodiscard]] bool Ready();
 [[nodiscard]] GamePorts Ports();
 void Attach(std::shared_ptr<GameInput> aInput);

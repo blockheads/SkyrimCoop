@@ -33,7 +33,8 @@ Plugin::Plugin()
     // Not in test games (coop_test.py), which are killed after every run.
     const auto cMarks = Diagnostics::Folders::RunMarks();
     const bool cReports = GetEnvironmentVariableA("SKYRIMCOOP_NO_CRASH_REPORTS", nullptr, 0) == 0;
-    const auto cLastRun = cReports ? Diagnostics::CrashReports::CollectLastRun(cMarks, Diagnostics::Folders::Sources(), PluginPaths::InstanceSuffix())
+    const auto cLastRun = cReports ? Diagnostics::CrashReports::CollectLastRun(cMarks, Diagnostics::Folders::Sources(),
+                                                                               PluginPaths::InstanceSuffix())
                                    : std::nullopt;
     if (cReports)
         Diagnostics::CrashReports::MarkRunning(cMarks);
@@ -41,12 +42,14 @@ Plugin::Plugin()
     std::error_code ec;
     create_directory(logPath, ec);
 
-    const auto rotatingLogger = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(logPath / ("tp_client" + PluginPaths::InstanceSuffix() + ".log"), 1048576 * 5, 3);
+    const auto rotatingLogger = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+        logPath / ("tp_client" + PluginPaths::InstanceSuffix() + ".log"), 1048576 * 5, 3);
     // rotatingLogger->set_level(spdlog::level::debug);
     const auto console = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
     console->set_pattern("%^[%H:%M:%S.%e] [%l] [tid %t] %$ %v");
 
-    const auto logger = std::make_shared<spdlog::logger>("", spdlog::sinks_init_list{console, rotatingLogger, Diagnostics::MakePluginLogSink()});
+    const auto logger = std::make_shared<spdlog::logger>(
+        "", spdlog::sinks_init_list{console, rotatingLogger, Diagnostics::MakePluginLogSink()});
     set_default_logger(logger);
     // e.g. SKYRIMCOOP_LOG_LEVEL=debug (set by scripts/coop_test.py)
     char level[16]{};
@@ -92,6 +95,7 @@ namespace
 void BetweenFrames()
 {
     CrashHandler::OnMainLoopTick();
+    (void)Coop::Runtime::FinishFileJobs();
 #if COOP_TEST_HARNESS
     TestHarness::Poll();
 #endif

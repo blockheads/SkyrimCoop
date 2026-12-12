@@ -108,12 +108,10 @@ struct CollectLeafFirst : Detour<59319>
     static void* Hook(hkbNode* apRoot, void* apGraph, uint32_t aFlags, void* apList, void* apMap, void* apChildren,
                       void* apOldList, void* apOldMap, void* apContext, uint8_t aSync, void* apRestore)
     {
-        if (apRestore && s_callbacks.restoring && s_callbacks.restoring())
-        {
-            ENGINE_FUNCTION(s_activateNodes, 59318);
-            return s_activateNodes.Get()(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap,
-                                         apContext, aSync, apRestore);
-        }
+        if (apRestore && s_callbacks.restoreWalk)
+            if (const auto walk = s_callbacks.restoreWalk())
+                return walk(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync,
+                            apRestore);
         return Real(apRoot, apGraph, aFlags, apList, apMap, apChildren, apOldList, apOldMap, apContext, aSync,
                     apRestore);
     }

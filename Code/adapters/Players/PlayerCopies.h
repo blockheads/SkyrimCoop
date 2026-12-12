@@ -10,11 +10,22 @@ struct TESNPC;
 namespace Coop::Native
 {
 class Reference;
+// 63355 can destroy a manager and Skyrim can reuse both addresses between frames.
+struct GraphLifetime
+{
+    GraphLifetime(const void* apManager, const void* apGraph) : manager(apManager), address(apGraph)
+    {
+    }
+    const void* manager;
+    const void* address;
+    std::atomic<bool> retired;
+};
+
 struct CopyGraph
 {
     ActorKey key;
     const Actor* holder{};
-    const void* graph{};
+    std::shared_ptr<GraphLifetime> graph;
 };
 
 // Only the frame thread resolves handles or mutates this registry. Jobs see a pointer
@@ -59,7 +70,7 @@ class PlayerCopies final : public CopyPort, public MovementPort
         uint32_t handle{};
         const TESNPC* base{};
         const void* model{};
-        const void* graph{};
+        std::shared_ptr<GraphLifetime> graph;
         bool process{};
         bool material{};
         Hands hands;

@@ -36,7 +36,7 @@ struct RiderGame
         point.next.stream.body = body;
         point.state = "Saddle";
         playback.captured = point;
-        game.Graphs().Point(playback.local.at(body.actor), point);
+        playback.Emit(playback.local.at(body.actor), point);
     }
     Interaction Dismount(std::optional<ActorSample> aLast = {})
     {

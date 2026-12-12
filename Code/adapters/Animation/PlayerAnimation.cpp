@@ -8,12 +8,14 @@ namespace Coop::Native
 {
 std::shared_ptr<PlayerAnimation::Channel> PlayerAnimation::Find(const BShkbAnimationGraph* apGraph) const
 {
-    const auto view = m_channels.load();
-    if (view && apGraph && apGraph->holder)
+    if (!apGraph || !apGraph->holder || apGraph->holder->formType != Actor::Type)
+        return {};
+    if (const auto view = m_channels.load())
         for (const auto& channel : *view)
         {
             const auto& [key, holder, graph] = channel->binding;
-            if (graph == apGraph && holder == apGraph->holder && key.form == apGraph->holder->formID)
+            if (graph->address == apGraph && holder == apGraph->holder && key.form == apGraph->holder->formID &&
+                !graph->retired.load())
                 return channel;
         }
     return {};
@@ -25,7 +27,7 @@ std::shared_ptr<PlayerAnimation::Channel> PlayerAnimation::Find(WorldId aWorld, 
         for (const auto& channel : *view)
         {
             const auto& key = channel->binding.key;
-            if (key.world == aWorld && key.body == aBody)
+            if (key.world == aWorld && key.body == aBody && !channel->binding.graph->retired.load())
                 return channel;
         }
     return {};
@@ -35,21 +37,21 @@ std::vector<GraphRecording> PlayerAnimation::Collect(WorldId aWorld, ActorLife a
 {
     auto view = std::make_shared<View>();
     std::shared_ptr<Channel> owner;
-    auto* player = InWorld() ? PlayerCharacter::Get() : nullptr;
+    auto* player =
+        aPlayer.actor != SubjectId{} && aPlayer.life != LifeId{} && InWorld() ? PlayerCharacter::Get() : nullptr;
     const auto* model = player ? player->GetNiNode() : nullptr;
     // Graph zero is third person even when the owner's camera is in first person.
-    if (const auto* graph = model ? player->GraphKey(0) : nullptr)
+    const void* manager{};
+    if (const auto* graph = model ? player->GraphKey(0, &manager) : nullptr)
     {
         owner = Find(aWorld, aPlayer);
-        const auto* manager = player->GraphManagerKey();
-        if (!owner || owner->binding.graph != graph || owner->model != model || owner->manager != manager ||
-            owner->binding.holder != player)
+        if (!owner || owner->binding.graph->address != graph || owner->model != model ||
+            owner->binding.graph->manager != manager || owner->binding.holder != player)
         {
             const auto generation = ++m_generation;
             const ActorKey key{aWorld, aPlayer, player->formID, generation, generation, generation};
-            owner = std::make_shared<Channel>(CopyGraph{key, player, graph});
+            owner = std::make_shared<Channel>(CopyGraph{key, player, std::make_shared<GraphLifetime>(manager, graph)});
             owner->model = model;
-            owner->manager = manager;
             owner->recorder = std::make_unique<GraphRecorder>(key);
         }
         owner->tick.store(aNow);
@@ -74,12 +76,11 @@ std::optional<NativeGraph> PlayerAnimation::ObserveGraph(WorldId aWorld, ActorLi
     return {};
 }
 
-std::optional<GraphPoint> PlayerAnimation::Capture(const ActorKey& aActor) const
+void PlayerAnimation::RequestPoint(const ActorKey& aActor)
 {
     const auto channel = Find(aActor.world, aActor.body);
     if (channel && channel->binding.key == aActor && channel->recorder)
         channel->recorder->RequestPoint();
-    return {}; // The pre-step snapshot arrives with its inputs in Collect.
 }
 
 void PlayerAnimation::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)
@@ -109,12 +110,17 @@ void PlayerAnimation::Load(Actor* apActor, const void* apManager, uint32_t aSlot
     }
     if (const auto view = m_channels.load())
         for (const auto& channel : *view)
-            if (channel->recorder && channel->manager == apManager)
+            if (channel->recorder && channel->binding.graph->manager == apManager &&
+                !channel->binding.graph->retired.load())
                 channel->recorder->Load(clip);
 }
 
 void PlayerAnimation::Forget(const void* apManager)
 {
+    if (const auto view = m_channels.load())
+        for (const auto& channel : *view)
+            if (channel->binding.graph->manager == apManager)
+                channel->binding.graph->retired.store(true);
     const std::lock_guard guard(m_lock);
     m_held.erase(apManager);
 }

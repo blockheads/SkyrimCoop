@@ -192,7 +192,7 @@ char PlayerAnimation::Update(BShkbAnimationGraph* apGraph, BSAnimationUpdateData
     channel->project.store(Project(*apGraph));
     if (channel->recorder)
     {
-        OwnerStep owner{*this, *channel->recorder, *apGraph, channel->manager, channel->tick.load()};
+        OwnerStep owner{*this, *channel->recorder, *apGraph, channel->binding.graph->manager, channel->tick.load()};
         const ScopedSet current(s_owner, &owner);
         apData->interpAllowed = false;
         return m_engine.update(apGraph, apData, apScratch);

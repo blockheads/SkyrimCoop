@@ -1,6 +1,5 @@
 #pragma once
 #include <animation/AnimationPort.h>
-#include <atomic>
 #include <map>
 #include <memory>
 
@@ -32,22 +31,12 @@ class ClipQueue
         ClipSet clip;
         std::weak_ptr<ClipTicket> ticket;
     };
-    struct Reader final : ClipCallback
-    {
-        Requester request;
-        ClipLock lock;
-        uint64_t set{};
-        std::atomic<bool> called;
-        void Loaded(uint64_t aSet) override;
-        void Start(AnimationPort& aPort);
-        [[nodiscard]] bool Finish(AnimationPort& aPort);
-        void Retire(AnimationPort& aPort);
-    };
-
     struct Slot
     {
-        std::unique_ptr<Reader> reader;
+        uint64_t token{};
+        Requester current;
         Requester next;
+        [[nodiscard]] bool Finish(AnimationPort& aPort);
     };
     std::map<std::pair<uint32_t, uint8_t>, Slot> m_slots;
 };

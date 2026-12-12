@@ -118,7 +118,7 @@ void ConnectHooks()
          .load = [](Actor* apActor, const void* apManager, uint32_t aSlot,
                     const BSFixedString* apEvent) { s_animation.Load(apActor, apManager, aSlot, apEvent); },
          .forget = [](const void* apManager) { s_animation.Forget(apManager); },
-         .restoring = &GraphInternalState::Restoring,
+         .restoreWalk = &GraphInternalState::RestoreWalk,
          .clone = &Native::PlayerAnimation::Clone});
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
     LoadGameEvents::Configure(&WorldChanged, &Appeared);
@@ -142,6 +142,11 @@ void Attach(std::shared_ptr<GameInput> aInput)
         ContainerEvents::Start();
     }
     s_input.store(std::move(aInput));
+}
+
+bool FinishFileJobs()
+{
+    return s_animation.Reap();
 }
 
 void Stop()

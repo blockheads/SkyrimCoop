@@ -131,7 +131,7 @@ def is_feature(place):
 # Only top-level feature headers advertise values or native interfaces.
 RULE = re.compile(r"sync/[^/]+/rules/")
 VALUE = re.compile(r"sync/[^/]+/[^/]*(?:Types|Values)\.h$")
-INTERFACE = re.compile(r"sync/[^/]+/[^/]*(?:Port|Callbacks?)\.h$")
+INTERFACE = re.compile(r"sync/[^/]+/[^/]*(?:Port|Callbacks?|Exchange)\.h$")
 
 
 # Keep the existing native helpers reachable only from their original intercepts during cutover.
@@ -177,6 +177,7 @@ def import_error(source, origin, included, target):
             return "hooks reach sync internals directly"
     if VALUE.match(source) and not value:
         return "sync value header includes something other than values"
+    # Worker exchanges carry immutable jobs or captured values. They cannot include a feature or a rule.
     if INTERFACE.match(source) and not (value or INTERFACE.match(included)):
         return "port or callback header exposes more than values, callbacks or ports"
     # The engine and its adapters share the same scoped override for nested calls.

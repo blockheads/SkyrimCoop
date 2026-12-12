@@ -532,8 +532,8 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
     there.local[other.actor] = key;
     auto point = Loop(1, now + 120000);
     point.next.stream.body = other;
-    guest.Playing()->Graphs().Point(key, point);
-    guest.Playing()->Graphs().Inputs(key, {point.next, {Event(31), StepAt(point.tick + 60)}});
+    there.Emit(key, point);
+    there.Emit(key, {point.next, {Event(31), StepAt(point.tick + 60)}});
     advance(30);
     CHECK(here.restores == std::vector{point});
     CHECK(here.events.size() == 1);

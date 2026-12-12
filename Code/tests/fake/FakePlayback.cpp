@@ -55,11 +55,12 @@ std::optional<NativeGraph> FakePlayback::ObserveGraph(WorldId, ActorLife aBody) 
     return {};
 }
 
-std::optional<GraphPoint> FakePlayback::Capture(const ActorKey& aActor) const
+void FakePlayback::RequestPoint(const ActorKey& aActor)
 {
     if (recorder && Resolve(aActor.body.actor) == aActor)
         recorder->RequestPoint();
-    return Resolve(aActor.body.actor) == aActor ? captured : std::nullopt;
+    else if (captured && Resolve(aActor.body.actor) == aActor)
+        Emit(aActor, *captured);
 }
 
 void FakePlayback::Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob)
@@ -109,12 +110,6 @@ bool FakePlayback::Generate(const ActorKey& aActor)
     return true;
 }
 
-void FakePlayback::Job::Complete(uint64_t aSet) const
-{
-    const std::lock_guard guard(*lock);
-    callback->Loaded(aSet);
-}
-
 FakePlayback::Job FakePlayback::TakeJob()
 {
     const auto job = jobs.front();
@@ -122,19 +117,30 @@ FakePlayback::Job FakePlayback::TakeJob()
     return job;
 }
 
-bool FakePlayback::QueueClips(const ActorKey& aActor, const ClipSet& aClip, ClipLock& aLock, ClipCallback& aCallback)
+uint64_t FakePlayback::QueueClips(const ActorKey& aActor, const ClipSet& aClip)
 {
+    const uint64_t token = ++attempts;
     if (!Live(aActor) || refuse)
-        return false;
+        return 0;
     queued.push_back(aClip.event);
-    const Job job{&aLock, &aCallback, aClip.event};
+    const Job job{std::make_shared<Reader>()};
+    readers.emplace(token, job.reader);
     if (synchronous)
         job.Complete(42);
     else
         jobs.push_back(job);
     if (const auto run = std::exchange(onQueue, {}))
         run();
-    return true;
+    return token;
+}
+
+std::optional<uint64_t> FakePlayback::PollClips(uint64_t aRequest)
+{
+    const auto reader = readers.at(aRequest);
+    if (!reader->unlocked.load())
+        return {};
+    readers.erase(aRequest);
+    return reader->set;
 }
 
 bool FakePlayback::BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t)
@@ -150,12 +156,24 @@ void FakePlayback::ReleaseClips(uint64_t aSet)
     released.push_back(aSet);
 }
 
-void FakePlayback::DrainClipReaders()
+void FakePlayback::StopAnimation()
 {
     ++drains;
+    for (auto& [id, reader] : readers)
+        reader->detached = true;
     if (onDrain)
         onDrain();
-    while (!jobs.empty())
-        TakeJob().Complete(91);
+}
+
+bool FakePlayback::Reap()
+{
+    std::erase_if(readers, [this](const auto& aRow) {
+        const auto& reader = aRow.second;
+        if (!reader->detached || !reader->unlocked.load())
+            return false;
+        released.push_back(reader->set);
+        return true;
+    });
+    return readers.empty();
 }
 } // namespace Coop::Tests

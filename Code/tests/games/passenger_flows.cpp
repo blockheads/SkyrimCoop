@@ -19,7 +19,7 @@ TEST_CASE_METHOD(RideGames, "A passenger links behind the driver and waits for b
     CHECK_FALSE(cyGame.native.controllers.contains(second.actor));
     CHECK_FALSE(home.native.controllers.contains(second.actor));
     const auto cursor = benGame.playback.captured->next;
-    benGame.game.Graphs().Inputs(benGame.playback.local.at(second.actor), {cursor, {StepAt(1040)}});
+    benGame.playback.Emit(benGame.playback.local.at(second.actor), {cursor, {StepAt(1040)}});
     Frame(5);
     CHECK(home.native.controllers.contains(second.actor));
     CHECK(home.native.graphs.contains(second.actor));

@@ -131,6 +131,7 @@ def run(ctx):
     before = observe("one copy on each game and a loose tankard",
                      lambda r: pickup.available(r, 1) and all(row.get("body") for row in r.values())
                      and shows_player(r["host"], r["guest"], guest) and shows_player(r["guest"], r["host"], 1))
+    traffic = {who: ctx.player_command(who, {"cmd": "status"}) for who in pickup.PLAYERS}
     aim(ctx, "guest")
     key(ctx, "guest", "e", 1.0)
     start = observe("guest holds the tankard", lambda r: carrying(r, before, guest))
@@ -139,6 +140,13 @@ def run(ctx):
     ctx.console_on("guest", f"player.setangle z {heading:.3f}")
     observe("host sees the same copy and tankard move",
             lambda r: carrying(r, before, guest) and moved(start["host"], r["host"]))
+
+    for who, initial in traffic.items():
+        final = ctx.player_command(who, {"cmd": "status"})
+        seconds = (final["heartbeat_ms"] - initial["heartbeat_ms"]) / 1000
+        sent = final["line"]["sent"] - initial["line"]["sent"]
+        if seconds > 0:
+            log(f"[{who}] complete session traffic during carry {sent} bytes over {seconds:.3f}s ({sent / seconds:.0f} B/s)")
 
     aim(ctx, "host")
     key(ctx, "host", "e", 1.0)

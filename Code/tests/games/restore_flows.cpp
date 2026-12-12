@@ -69,7 +69,7 @@ TEST_CASE_METHOD(SaveGames, "A guest's character reaches the host's save, and lo
     host.Actors().Report(Dressed(guard));
     host.Movement().Change({MotionChange::Start, {guard, {}, 901, {hall, 44}}});
     home.captured = Loop();
-    host.Graphs().Point(source, Loop());
+    home.Emit(source, Loop());
     host.HostItems()->Restock({plate, boots}, 4, 36);
     Tap(guest);
     Frame(12);
@@ -363,7 +363,7 @@ TEST_CASE_METHOD(SaveGames, "The first graph in a loaded world can replace a sav
                  "[load][animation][req:features/animation:R3]")
 {
     host.Actors().Report(Dressed(guard));
-    host.Graphs().Point(source, Loop(17, 240000));
+    home.Emit(source, Loop(17, 240000));
     Frame(6);
     Arrive();
     const auto save = SaveNow();
@@ -375,7 +375,7 @@ TEST_CASE_METHOD(SaveGames, "The first graph in a loaded world can replace a sav
     home.local[guard.actor] = fresh;
     auto pose = Loop(1, now - 100);
     pose.state = "IdleReady";
-    host.Graphs().Point(fresh, pose);
+    home.Emit(fresh, pose);
     Frame(5);
     REQUIRE_FALSE(away.restores.empty());
     CHECK(away.restores.back() == pose);
@@ -387,7 +387,7 @@ TEST_CASE_METHOD(SaveGames, "A late guest sees fresh movement and graph updates 
     host.Actors().Report(Dressed(guard));
     host.Movement().Change({MotionChange::Start, {guard, {}, 1000, {hall, 4}}});
     const auto pose = Loop(1, 1000);
-    host.Graphs().Point(source, pose);
+    home.Emit(source, pose);
     Frame(4);
     auto sample = host.Movement().Current(guard.actor)->latest;
     sample.tick = 1100;
@@ -403,7 +403,7 @@ TEST_CASE_METHOD(SaveGames, "A late guest sees fresh movement and graph updates 
     sample.tick += 100;
     sample.place.x = 14;
     host.Movement().Sample(world, sample);
-    host.Graphs().Inputs(source, {pose.next, {Event(9), StepAt(sample.tick)}});
+    home.Emit(source, {pose.next, {Event(9), StepAt(sample.tick)}});
     now += 210;
     Frame(6);
     CHECK(away.positions.at(guard.actor).x >= 14);

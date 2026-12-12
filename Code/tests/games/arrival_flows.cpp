@@ -9,7 +9,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     host.Actors().Report(Dressed(guard));
     host.Movement().Change({MotionChange::Start, {guard, {}, 900, {hall}}});
     auto loop = Loop();
-    host.Graphs().Point(source, loop);
+    home.Emit(source, loop);
     Frame(4);
     REQUIRE(host.Movement().Current(guard.actor));
     auto sample = host.Movement().Current(guard.actor)->latest;
@@ -62,7 +62,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     sample.tick = 1080;
     sample.place.x = 125;
     host.Movement().Sample(world, sample);
-    host.Graphs().Inputs(source, {loop.next, {Event(32), StepAt(1090)}});
+    home.Emit(source, {loop.next, {Event(32), StepAt(1090)}});
     loop.next.operation += 2;
     ++loop.next.update;
     loop.tick = 1090;
@@ -114,7 +114,7 @@ TEST_CASE_METHOD(SaveGames, "A friend loads the captured cup, catches up quietly
     CHECK(away.restores == std::vector{loop});
     CHECK(away.events.empty());
     CHECK(away.steps.empty());
-    host.Graphs().Inputs(source, {loop.next, {Event(47), StepAt(1100)}});
+    home.Emit(source, {loop.next, {Event(47), StepAt(1100)}});
     Frame(4);
     REQUIRE(away.events.size() == 1);
     CHECK(away.events.front().first == 47);
@@ -126,7 +126,7 @@ TEST_CASE_METHOD(SaveGames, "A busy native inventory postpones capture while act
     host.Actors().Report(Dressed(guard));
     host.Movement().Change({MotionChange::Start, {guard, {}, 900, {hall}}});
     auto point = Loop();
-    host.Graphs().Point(source, point);
+    home.Emit(source, point);
     Frame(4);
     REQUIRE(host.Movement().Current(guard.actor));
     auto sample = host.Movement().Current(guard.actor)->latest;
@@ -145,7 +145,7 @@ TEST_CASE_METHOD(SaveGames, "A busy native inventory postpones capture while act
         ++sample.tick;
         ++sample.place.x;
         host.Movement().Sample(world, sample);
-        host.Graphs().Inputs(source, {point.next, {StepAt(sample.tick)}});
+        home.Emit(source, {point.next, {StepAt(sample.tick)}});
         ++point.next.operation;
         ++point.next.update;
         Frame();

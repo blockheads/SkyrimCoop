@@ -1,6 +1,6 @@
 #pragma once
 #include <animation/AnimationPort.h>
-#include <animation/RecordingPort.h>
+#include <animation/GraphExchange.h>
 #include <deque>
 #include <fake/FakeCopies.h>
 #include <functional>
@@ -36,14 +36,24 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     std::function<void()> onDrain;
     bool synchronous{};
     bool refuse{};
+    unsigned attempts{};
     int drains{};
+    struct Reader
+    {
+        uint64_t set{};
+        std::atomic<bool> unlocked;
+        bool detached{};
+    };
     struct Job
     {
-        ClipLock* lock{};
-        ClipCallback* callback{};
-        std::string event;
-        void Complete(uint64_t aSet) const;
+        std::shared_ptr<Reader> reader;
+        void Complete(uint64_t aSet) const
+        {
+            reader->set = aSet;
+            reader->unlocked.store(true);
+        }
     };
+    std::map<uint64_t, std::shared_ptr<Reader>> readers;
     std::deque<Job> jobs;
     std::vector<std::string> queued;
     std::vector<std::string> bound;
@@ -53,28 +63,35 @@ struct FakePlayback final : MovementPort, AnimationPort, GraphTarget
     void Place(const ActorKey& aKey, const Location& aPlace) override;
     void SetDriveTargets(std::span<const Controller> aTargets) override;
     [[nodiscard]] std::optional<NativeGraph> ObserveGraph(WorldId aWorld, ActorLife aBody) const override;
-    [[nodiscard]] std::optional<GraphPoint> Capture(const ActorKey& aActor) const override;
+    void RequestPoint(const ActorKey& aActor) override;
+    // Pre-recorded inputs also let delivery tests supply a gap or an obsolete native registration.
+    std::vector<GraphRecording> recordings;
+    void Emit(const ActorKey& aKey, GraphPoint aPoint)
+    {
+        recordings.push_back({aKey, std::move(aPoint)});
+    }
+    void Emit(const ActorKey& aKey, GraphRun aRun)
+    {
+        recordings.push_back({aKey, std::move(aRun)});
+    }
     bool deferGraph{};
     std::weak_ptr<GraphJob> scheduled;
     std::unique_ptr<GraphRecorder> recorder;
     std::vector<GraphRecording> Collect(WorldId, ActorLife, uint64_t) override
     {
-        return recorder ? recorder->Drain() : std::vector<GraphRecording>{};
+        return recorder ? recorder->Drain() : std::exchange(recordings, {});
     }
     void Submit(const PlaybackActor& aActor, std::weak_ptr<GraphJob> aJob) override;
     [[nodiscard]] bool RestoreGraph(const ActorKey& aActor, const GraphPoint& aPoint) override;
     [[nodiscard]] bool SendEvent(const ActorKey& aActor, uint16_t aEvent, const GraphVariables& aVariables) override;
     [[nodiscard]] bool StepGraph(const ActorKey& aActor, float aStep, const GraphVariables& aVariables) override;
     [[nodiscard]] bool Generate(const ActorKey& aActor) override;
-    [[nodiscard]] bool QueueClips(const ActorKey& aActor, const ClipSet& aClip, ClipLock& aLock,
-                                  ClipCallback& aCallback) override;
+    [[nodiscard]] uint64_t QueueClips(const ActorKey& aActor, const ClipSet& aClip) override;
+    [[nodiscard]] std::optional<uint64_t> PollClips(uint64_t aRequest) override;
     [[nodiscard]] bool BindClips(const ActorKey& aActor, const ClipSet& aClip, uint64_t aSet) override;
     void ReleaseClips(uint64_t aSet) override;
-    bool PollClipReaders() override
-    {
-        return true;
-    }
-    void DrainClipReaders() override;
+    void StopAnimation() override;
+    [[nodiscard]] bool Reap();
     [[nodiscard]] Job TakeJob();
 
   private:

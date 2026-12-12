@@ -25,8 +25,9 @@ bool CanBind(const ActorKey& aKey, const std::optional<NativeGraph>& aGraph)
 
 bool CanCapture(WorldId aWorld, const ActorKey& aKey, const std::optional<NativeGraph>& aGraph, GraphStreamId aStream)
 {
-    return aKey.world == aWorld && aKey.body == aStream.body && aKey.registration && aKey.model && aKey.graph &&
-           aGraph && aGraph->key == aKey && aGraph->project;
+    return aKey.body.actor != SubjectId{} && aKey.body.life != LifeId{} && aKey.world == aWorld &&
+           aKey.body == aStream.body && aKey.registration && aKey.model && aKey.graph && aGraph &&
+           aGraph->key == aKey && aGraph->project;
 }
 
 bool AcceptPoint(const StreamPosition* apPosition, const GraphPoint& aPoint)

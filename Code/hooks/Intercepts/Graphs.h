@@ -1,4 +1,5 @@
 #pragma once
+#include <Functions/Havok.h>
 #include <cstdint>
 
 struct Actor;
@@ -18,7 +19,7 @@ struct GraphCallbacks
     void (*generate)(BShkbAnimationGraph*);
     void (*load)(Actor*, const void*, uint32_t, const BSFixedString*);
     void (*forget)(const void*);
-    bool (*restoring)();
+    Engine::SignatureOf<59318>* (*restoreWalk)();
     void (*clone)(hkbEventsFromRangeModifier*, const hkbEventsFromRangeModifier*);
 };
 void SetGraphCallbacks(GraphCallbacks aCallbacks);

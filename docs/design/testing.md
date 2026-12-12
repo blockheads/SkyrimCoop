@@ -53,6 +53,32 @@ Use the shared duo queue and check ownership before each launch and scenario. St
 the duo before offline diagnosis or rebuilding. Turn a gameplay failure into a fast regression case.
 Skip baseline comparisons and routine reruns between edits.
 
+#### Native player animation
+
+Run the same keyboard carry described below on a matching pair of harness DLLs. Before the
+script turns the player, the harness records both foot bones relative to the rendered root on
+each drawn frame. It checks that the same registration, model and graph advanced on the host.
+The short walk needs at least five visible steps between frames, 40 units of visible travel
+and average foot motion of at least 35% of that travel. A teleport or a culled step cannot add
+travel. See [the gait measurement](../../Code/harness/TestHarness/GaitMeasure.h) and
+[the independent sliding-copy check](../../scripts/test_coop_harness.py).
+
+Steam 1.7.104 on `db8b0f3c8`, run `20261212-033203-duo`. The guest used first person. The host's
+copy travelled 43.65 units in the sampled window. Its feet moved 18.00 units relative to the
+root over 18 visible steps, with no hidden steps. The applied animation tick advanced 398 ms.
+Both logs show 42 active nodes on each restore, 28 of 28 runtime records installed, and no
+missing active nodes or state-machine mismatches. The guest kept the tankard through the host's
+refused hold. The host's next tap credited one tankard and both hands cleared.
+
+The plugin logs append across launches. Count from the latest `LockOrder: tracking` line. Each
+game had eight inversions before ENet. The host had none afterward. The guest had three in
+the first 230 ms after ENet started. The linker map attributes the reporting worker's plugin
+frames to the lock tracker and the forwarding `UpdateAI` and `CheckForNewPackage` hooks.
+The reciprocal acquisition was recorded on the main loop. Its original full stack is missing.
+Keep these reports visible. This run establishes walking during a carry in the inn. It leaves
+file-load lifetime, sitting, paired animation, ragdoll recovery and sustained playback to
+separate checks.
+
 #### Copies and movement
 
 The [keyboard carry](../../scripts/coop_harness/scenarios/carry.py) uses XTEST on each game's display.

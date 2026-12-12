@@ -14,7 +14,7 @@ struct NativeGraph
 struct GraphRecording
 {
     ActorKey key;
-    std::variant<GraphPoint, GraphRun, std::monostate> data;
+    std::variant<GraphPoint, GraphRun> data;
 };
 
 enum class Feed : uint8_t

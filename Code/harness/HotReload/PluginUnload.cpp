@@ -1,14 +1,13 @@
-#include <hotreload/Exports.h>
-#include <Plugin.h>
 #include <Play/Runtime.h>
+#include <Plugin.h>
 #include <Startup.h>
 #include <TestHarness/TestHarness.h>
+#include <hotreload/Exports.h>
 
 #include <Hooks/FunctionHook.h>
 #include <SkseRipAllocator.h>
 #include <VersionDb.h>
 #include <core/Profile.h>
-
 
 // Hot reload (scripts/coop_test.py reload), test builds only: the resident loader
 // (Code/hotreload/Loader.cpp) calls these to swap this DLL inside a running game. Unload runs on
@@ -31,7 +30,7 @@ extern "C" void* SkyrimCoop_MainLoopAddress()
 extern "C" bool SkyrimCoop_Unload()
 {
     spdlog::info("Hot reload: unloading the plugin");
-    if (!TestHarness::Shutdown())
+    if (!TestHarness::Shutdown() || !Coop::Runtime::FinishFileJobs())
         return false;
     Coop::Runtime::Stop();
 
@@ -40,7 +39,7 @@ extern "C" bool SkyrimCoop_Unload()
     Hooks::RestorePatches();
     Hooks::RunUnloadCallbacks();
     CoopSkse::HandOffJit(); // Only the patches just restored branched into it.
-    Profile::Stop(); // its threads run our code
+    Profile::Stop();        // its threads run our code
 
     // Our threads: the hang watchdog (crash handler), spdlog's flusher.
     g_plugin.reset();

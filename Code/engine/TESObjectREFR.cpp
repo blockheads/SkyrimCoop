@@ -178,10 +178,12 @@ const void* TESObjectREFR::GraphManagerKey() const noexcept
     return pKey; // NOLINT(clang-analyzer-cplusplus.NewDelete): a key, never read
 }
 
-const void* TESObjectREFR::GraphKey(int aIndex) const noexcept
+const void* TESObjectREFR::GraphKey(int aIndex, const void** appManager) const noexcept
 {
     const void* pKey = nullptr;
     WithGraphs(*this, [&](BSAnimationGraphManager* apManager) {
+        if (appManager)
+            *appManager = apManager;
         pKey = apManager->GetGraph(aIndex);
         return true;
     });
