@@ -68,11 +68,21 @@ TEST_CASE_METHOD(PlaybackGames,
     REQUIRE(current);
     CHECK(current->latest.action != sample.action);
     sample = current->latest;
-    ++sample.tick;
+    // Neither furniture nor an unseen standing actor may receive a capsule step while collision is off.
+    for (int i = 0; i < 40; ++i)
+    {
+        now += 15;
+        away.positions.at(guard.actor).x += 20;
+        Frame();
+        CHECK_FALSE(away.targets.contains(guard.actor));
+        CHECK(away.positions.at(guard.actor) == sample.place);
+    }
+    sample.tick = now;
     sample.place.collides = true;
     host.Movement().Change({MotionChange::Rest, sample});
     Frames(2);
     CHECK(away.positions.at(guard.actor).collides);
+    CHECK(away.targets.contains(guard.actor));
 }
 
 TEST_CASE_METHOD(PlaybackGames, "A handoff publishes the last pose and a new writer together",
