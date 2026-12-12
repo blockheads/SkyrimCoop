@@ -407,7 +407,7 @@ bool ChoosePackage(Actor* apActor)
         return true;
     const auto mode = s_actors.Mode(apActor);
     if (mode == ActorMode::Copy)
-        Native::KeepIdlePackage(*apActor);
+        s_actors.KeepIdlePackage(*apActor);
     return mode != ActorMode::Local;
 }
 
