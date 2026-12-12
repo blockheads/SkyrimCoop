@@ -89,6 +89,84 @@ TEST_CASE_METHOD(RewardGames, "Each character receives the base XP, explicit lev
     }
 }
 
+TEST_CASE_METHOD(RewardGames, "One teaching and one soul reach all three players and only the spender unlocks a word",
+                 "[dragonborn][rewards][req:party/the-partys:R3][req:party/each-players-own:R4]")
+{
+    RewardPlayer other{cy, third, CharacterId{0x1111222233334444}, 303};
+    Start();
+    Join(away);
+    Join(other);
+    const bool guest = GENERATE(false, true);
+    const auto learned = guest ? word + 1 : word;
+    ScriptInvocation script{host.ScriptInput()->View(), {world}};
+    if (guest)
+        script.cause.line = {{}, {}, ben, second};
+    for (const auto& award : {StoryReward{Award::TeachWord, learned}, soul})
+    {
+        const auto gift = script.Grant({.self = 0x14}, award);
+        REQUIRE(gift);
+        REQUIRE(gift->only == PlayerId{});
+        Story(gift->reward);
+    }
+    Frame(24);
+    for (const auto* player : {&home, &away, &other})
+    {
+        REQUIRE(player->save.sheet);
+        CHECK(player->native.applied == std::vector<StoryReward>{{Award::TeachWord, learned}, soul});
+        CHECK(player->native.quiet == std::vector<bool>{false, false});
+        CHECK(player->native.learned.contains(learned));
+        CHECK(player->save.sheet->values.at(133) == 1);
+        CHECK(player->save.sheet->words.empty());
+    }
+
+    away.save.sheet->values[133] = 0;
+    away.save.sheet->words.push_back(learned);
+    away.game.ReportCharacter(guestId, second, *away.save.sheet);
+    Frame(10);
+    const auto spender = host.PlayingCharacter(ben);
+    REQUIRE(spender);
+    REQUIRE(spender->sheet);
+    CHECK(spender->sheet->values.at(133) == 0);
+    CHECK(spender->sheet->words == std::vector{learned});
+    CHECK(home.save.sheet->values.at(133) == 1);
+    CHECK(other.save.sheet->values.at(133) == 1);
+    CHECK(home.save.sheet->words.empty());
+    CHECK(other.save.sheet->words.empty());
+    Story({Award::TeachWord, word + 2});
+    Story({Award::UnlockWord, word + 2});
+    Frame(16);
+    CHECK(home.save.sheet->words == std::vector{word + 2});
+    CHECK(other.save.sheet->words == home.save.sheet->words);
+    CHECK(away.save.sheet->words == std::vector{learned, word + 2});
+}
+
+TEST_CASE_METHOD(RewardGames, "Harbinger and Beast Form are shared, transformation and personal factions are not",
+                 "[dragonborn][rewards][req:party/the-partys:R2][req:party/the-partys:R3]")
+{
+    Start();
+    Join(away);
+    const StoryReward harbinger{Award::AddToFaction, 0x1070DD};
+    const StoryReward beast{Award::AddSpell, 0x92C48};
+    ScriptInvocation line{host.ScriptInput()->View(), {world, {{}, {}, ben, second}}};
+    const auto gift = line.Grant({.self = 0x14}, harbinger);
+    REQUIRE(gift);
+    REQUIRE(gift->only == PlayerId{});
+    Story(gift->reward);
+    Story(beast);
+    Frame(14);
+    CHECK(home.native.factions.contains(harbinger.form));
+    CHECK(away.native.factions == home.native.factions);
+    REQUIRE(away.save.sheet);
+    CHECK(away.save.sheet->spells == std::vector{beast.form});
+    CHECK(home.save.sheet->spells == away.save.sheet->spells);
+    CHECK_FALSE(line.Grant({.self = 0x14, .body = true}, {Award::AddToFaction, 0x91822}));
+    line.cause.personal = true;
+    CHECK_FALSE(line.Grant({.self = 0x14}, harbinger));
+    Frame(10);
+    CHECK(away.native.applied == std::vector{harbinger, beast});
+    CHECK(home.native.applied == away.native.applied);
+}
+
 TEST_CASE_METHOD(RewardGames, "A new character catches up through a transfer and a returning one keeps a spent soul",
                  "[rewards][dragonborn][req:party/the-partys:R2][req:party/the-partys:R3]"
                  "[req:party/each-players-own:R4][req:general/arriving-later:R3][req:general/arriving-later:R5]")
