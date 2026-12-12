@@ -1,5 +1,5 @@
 #include <fake/SaveGames.h>
-#include <harness/TestHarness/Play/LocalSession.h>
+#include <game/NetworkGame.h>
 #include <join/rules/Picker.h>
 
 using namespace Coop;
@@ -29,8 +29,8 @@ struct AdmissionGames
     FakeCopies home, away;
     FakeSave writer{here, home}, reader{there, away};
     LocalInstall install{"same", {1, 2}, {{{"Skyrim.esm", 0, false}}}};
-    LocalSession host{{.inventory = here, .saves = &writer}, install, 707};
-    LocalSession guest{{.inventory = there, .saves = &reader}, install, 909};
+    NetworkGame host{{.inventory = here, .saves = &writer}, install, [](uint16_t) { return 707u; }};
+    NetworkGame guest{{.inventory = there, .saves = &reader}, install, [](uint16_t) { return 909u; }};
     Character local = Record(hostId, 909, "Halla", 9);
     Character carried = Record(guestId, 707, "Bryn", 13);
     uint64_t now{};
@@ -132,7 +132,7 @@ TEST_CASE_METHOD(AdmissionGames, "An incompatible game hears the host's reason b
 {
     auto changed = install;
     changed.plugins.ModList.push_back({"Extra.esp", 2, false});
-    LocalSession other{{there}, changed, 909};
+    NetworkGame other{{there}, changed, [](uint16_t) { return 909u; }};
     const auto port = host.Host(world, local);
     REQUIRE(port);
     REQUIRE(other.Connect(port));

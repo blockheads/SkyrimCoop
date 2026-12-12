@@ -47,11 +47,6 @@ NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup 
 {
 }
 
-NetworkGame::NetworkGame(GamePorts aPorts, LoadedWorld aLoaded, Bag aBag)
-    : m_ports(aPorts), m_loaded(std::move(aLoaded)), m_bag(std::move(aBag))
-{
-}
-
 NetworkGame::~NetworkGame()
 {
     Close();
@@ -66,18 +61,10 @@ uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* ap
     if (!port)
         return 0;
     auto game = std::make_unique<Game>(aWorld, kHost, kHost, Body(kHost), m_ports);
-    if (m_loaded)
-    {
-        if (!game->Join(kHost, {Body(kHost)}, m_bag, {}, BagSource::AlreadyLoaded))
-            return 0;
-    }
-    else
-    {
-        aLocal.body = Body(kHost);
-        if (!game->OpenHost(aLocal, apSaved))
-            return 0;
-        m_bag = std::move(aLocal.bag);
-    }
+    aLocal.body = Body(kHost);
+    if (!game->OpenHost(aLocal, apSaved))
+        return 0;
+    m_bag = std::move(aLocal.bag);
     m_problem.clear();
     m_link = std::move(link);
     m_game = std::move(game);
@@ -117,7 +104,7 @@ bool NetworkGame::InParty() const
 {
     if (!Playing())
         return false;
-    return !m_server || m_loaded || m_game->Entry().phase == EntryPhase::Ready;
+    return !m_server || m_game->Entry().phase == EntryPhase::Ready;
 }
 
 uint64_t NetworkGame::Account(Peer aPeer) const
@@ -131,8 +118,6 @@ bool NetworkGame::Start(Peer aPeer)
         return !m_server;
     if (aPeer != m_server)
         return false;
-    if (m_loaded)
-        return Send(aPeer, m_loaded->greeting, true);
     return Send(aPeer, Wire::ToBytes(Hello{kProtocol, m_install}), true);
 }
 
@@ -221,9 +206,8 @@ bool NetworkGame::Welcome(Peer aPeer, std::span<const uint8_t> aData)
     m_waiting.erase(aPeer);
     m_game = std::make_unique<Game>(answer.catalogue.world, answer.seat, kHost, Body(answer.seat), m_ports);
     m_routes.emplace(aPeer, Route{kHost, m_game->Bind(kHost)});
-    m_resuming = m_loaded.has_value();
-    if (!m_resuming)
-        m_game->WaitForEntry();
+    m_resuming = false;
+    m_game->WaitForEntry();
     return true;
 }
 
@@ -240,15 +224,6 @@ bool NetworkGame::Handshake(Peer aPeer, std::span<const uint8_t> aBytes, uint64_
     }
     if (!m_game)
         return false;
-    if (m_loaded)
-    {
-        auto bag = m_loaded->match(aBytes);
-        if (!bag || !m_nextPlayer)
-            return false;
-        const PlayerId player{m_nextPlayer++};
-        return m_game->Join(player, {Body(player)}, std::move(*bag), {}, BagSource::AlreadyLoaded) &&
-               Assign(aPeer, player);
-    }
     if (!join.account)
     {
         Hello hello;
@@ -388,7 +363,10 @@ void NetworkGame::Flush()
             if (peer == m_routes.end())
                 continue;
             if (Send(peer->first, packet.bytes, packet.reliable))
-                Sent(m_server != 0, packet.bytes);
+            {
+                if (m_observer)
+                    m_observer(m_server != 0, packet.bytes);
+            }
             else if (packet.reliable)
             {
                 m_link->Disconnect(peer->first, 1);

@@ -16,8 +16,9 @@ namespace LocalPlay
 void Update();
 void BetweenFrames();
 
-[[nodiscard]] uint16_t Host(bool aTransfer = false);
-[[nodiscard]] bool Connect(uint16_t aPort, bool aTransfer = false);
+// Both session.txt spellings now transfer the host's save.
+[[nodiscard]] uint16_t Host(bool = true);
+[[nodiscard]] bool Connect(uint16_t aPort, bool = true);
 [[nodiscard]] std::string Problem();
 [[nodiscard]] bool Installed();
 void Disconnect();

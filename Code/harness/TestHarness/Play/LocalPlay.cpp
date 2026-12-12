@@ -1,12 +1,15 @@
+#include <Opcodes.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <TestHarness/Play/LocalPlay.h>
+#include <Wire/Archive.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Install.h>
+#include <algorithm>
 #include <chrono>
 #include <core/Profile.h>
-#include <harness/TestHarness/Play/LocalSession.h>
+#include <game/NetworkGame.h>
 #include <join/rules/Picker.h>
 #include <spdlog/spdlog.h>
 
@@ -14,21 +17,32 @@ namespace Coop::LocalPlay
 {
 namespace
 {
-std::unique_ptr<LocalSession> s_session;
+std::unique_ptr<NetworkGame> s_session;
+std::map<std::string, uint64_t> s_bytes;
 bool s_reading{};
 uint64_t s_world{};
 
 std::optional<Character> s_traveler;
 std::string s_problem;
 
-std::unique_ptr<LocalSession> Open(bool aTransfer, bool aHost)
+void CountPacket(bool aRequest, std::string_view aBytes)
 {
-    s_problem.clear();
-    s_traveler.reset();
+    Wire::Buffer::Reader reader(aBytes);
+    WorldId world{};
+    Wire::Read(reader, world);
+    uint64_t opcode{};
+    if (!reader.Failed() && reader.ReadBits(opcode, 8))
+        s_bytes[aRequest ? RequestName(static_cast<unsigned>(opcode)) : NotifyName(static_cast<unsigned>(opcode))] +=
+            aBytes.size();
+}
+
+std::unique_ptr<NetworkGame> Open(bool aHost)
+{
     if (s_session || !Runtime::Ready() || Native::ReadingItems())
         return {};
-    if (!aTransfer)
-        return std::make_unique<LocalSession>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
+    s_problem.clear();
+    s_bytes.clear();
+    s_traveler.reset();
     auto record = ReadCharacter(Runtime::Saves().Player());
     if (!record.sheet)
     {
@@ -37,32 +51,37 @@ std::unique_ptr<LocalSession> Open(bool aTransfer, bool aHost)
     }
     constexpr uint64_t kHostAccount = 909, kGuestAccount = 707;
     const auto account = aHost ? kHostAccount : kGuestAccount;
-    const auto remote = aHost ? kGuestAccount : kHostAccount;
+    const auto other = aHost ? kGuestAccount : kHostAccount;
     s_traveler = Character{
         CharacterId{account},   {SubjectId{account}, LifeId{1}}, Native::ReadBag(), StoryId{account}, 0, true, account,
         std::move(record.sheet)};
-    return std::make_unique<LocalSession>(Runtime::Ports(), Native::ReadInstall(), remote);
+    auto session = std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(),
+                                                 [other](uint16_t) { return other; });
+    session->ObserveSent(&CountPacket);
+    return session;
 }
 
-bool Select(LocalSession& aSession)
+bool Select(NetworkGame& aSession)
 {
     if (!s_traveler || !aSession.Offer())
         return true;
     const auto& offer = *aSession.Offer();
     const auto rows = Choices(offer, {}, &*s_traveler, nullptr);
-    if (rows.size() != 1)
+    const auto row = std::ranges::find_if(rows, [](const PickRow& aRow) { return aRow.shown.id == s_traveler->id; });
+    if (row == rows.end())
         return false;
-    const auto pick = Pick(rows.front(), offer, {}, &*s_traveler, nullptr);
+    const auto pick = Pick(*row, offer, {}, &*s_traveler, nullptr);
     return pick && aSession.Choose(*pick);
 }
 } // namespace
 
-uint16_t Host(bool aTransfer)
+uint16_t Host(bool)
 {
-    auto session = Open(aTransfer, true);
+    auto session = Open(true);
     if (!session)
         return 0;
-    const auto port = session->Host(WorldId{++s_world}, s_traveler.value_or(Character{}));
+    const auto port = session->Host(WorldId{++s_world}, std::move(*s_traveler));
+    s_traveler.reset();
     if (port)
     {
         Runtime::Attach(session->Callbacks());
@@ -71,9 +90,9 @@ uint16_t Host(bool aTransfer)
     return port;
 }
 
-bool Connect(uint16_t aPort, bool aTransfer)
+bool Connect(uint16_t aPort, bool)
 {
-    auto session = Open(aTransfer, false);
+    auto session = Open(false);
     if (!session || !session->Connect(aPort))
         return false;
     Runtime::Attach(session->Callbacks());
@@ -180,7 +199,7 @@ std::vector<GraphTime> Played()
 
 std::map<std::string, uint64_t> SentBytes()
 {
-    return s_session ? s_session->SentBytes() : std::map<std::string, uint64_t>{};
+    return s_session ? s_bytes : std::map<std::string, uint64_t>{};
 }
 
 Net::WireTotals Totals()

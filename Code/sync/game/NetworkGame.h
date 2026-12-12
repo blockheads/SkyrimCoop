@@ -10,17 +10,20 @@ namespace Coop
 class SteamRoom;
 
 // One link for the life of a room. Assignment and all subsequent reliable gameplay use the same channel.
-class NetworkGame
+class NetworkGame final
 {
   public:
+    using AccountLookup = std::function<uint64_t(uint16_t)>;
+    using PacketObserver = std::function<void(bool, std::string_view)>;
+    NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount);
     NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom);
-    virtual ~NetworkGame();
+    ~NetworkGame();
     NetworkGame(const NetworkGame&) = delete;
     NetworkGame& operator=(const NetworkGame&) = delete;
     NetworkGame(NetworkGame&&) = delete;
     NetworkGame& operator=(NetworkGame&&) = delete;
 
-    [[nodiscard]] uint16_t Host(WorldId aWorld, Character aLocal = {}, const WorldSave* apSaved = nullptr);
+    [[nodiscard]] uint16_t Host(WorldId aWorld, Character aLocal, const WorldSave* apSaved = nullptr);
     [[nodiscard]] uint16_t OpenGuest();
     [[nodiscard]] bool Connect(uint16_t aPort);
     [[nodiscard]] const std::optional<Catalogue>& Offer() const
@@ -63,18 +66,10 @@ class NetworkGame
         return m_link ? m_link->Totals() : Net::WireTotals{};
     }
 
-  protected:
-    using AccountLookup = std::function<uint64_t(uint16_t)>;
-    NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount);
-    // A caller with an already shared world supplies the greeting and how to check it.
-    struct LoadedWorld
+    // Successful gameplay sends only. The bytes are borrowed for the call.
+    void ObserveSent(PacketObserver aObserver)
     {
-        std::string greeting;
-        std::function<std::optional<Bag>(std::span<const uint8_t>)> match;
-    };
-    NetworkGame(GamePorts aPorts, LoadedWorld aLoaded, Bag aBag);
-    virtual void Sent(bool, std::string_view)
-    {
+        m_observer = std::move(aObserver);
     }
 
   private:
@@ -108,7 +103,7 @@ class NetworkGame
     GamePorts m_ports;
     LocalInstall m_install;
     AccountLookup m_account;
-    std::optional<LoadedWorld> m_loaded;
+    PacketObserver m_observer;
     std::optional<Catalogue> m_offer;
     std::string m_problem;
     Bag m_bag;
