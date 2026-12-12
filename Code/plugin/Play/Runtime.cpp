@@ -12,6 +12,7 @@
 #include <Intercepts/HeadTracking.h>
 #include <Intercepts/Magic.h>
 #include <Intercepts/Mounts.h>
+#include <Intercepts/Objects.h>
 #include <Intercepts/Pairs.h>
 #include <Intercepts/Quests.h>
 #include <Intercepts/SaveList.h>
@@ -68,6 +69,7 @@
 #include <join/rules/PortableForm.h>
 #include <movement/rules/Overlap.h>
 #include <spdlog/spdlog.h>
+#include <world/WorldInput.h>
 
 namespace Coop::Runtime
 {
@@ -591,6 +593,8 @@ void Attach(std::shared_ptr<GameInput> aInput)
         s_followers.Attach();
     const auto journal = aInput ? aInput->quests.load() : nullptr;
     Hooks::WatchQuests(journal && journal->host);
+    const auto objects = aInput ? aInput->objects.load() : nullptr;
+    Hooks::WatchCells(objects && !objects->Hosting());
     s_input.store(std::move(aInput));
 }
 
