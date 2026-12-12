@@ -216,6 +216,7 @@ TEST_CASE_METHOD(FightGames, "A guest hit perk lands once alongside the physical
     guest.magic.Set(state);
     Frames(8);
     const SpellLanding bleed{.caster = second, .target = guard, .spell = 0xfe004574, .kind = LandingKind::HitSpell};
+    home.magic.hitSpells[bleed.spell] = 0xfe003492;
     // DealDamage on the attacker's game runs its perk entry and ProcessHit.
     REQUIRE(CombatCallbacks::Route(CombatSide::Here, CombatSide::NpcCopy, false) == HitRoute::Relay);
     guest.StrikeAt(guard, 12.f);
@@ -233,6 +234,13 @@ TEST_CASE_METHOD(FightGames, "A guest hit perk lands once alongside the physical
     CHECK(home.magic.ranks == std::vector{state.training->perks});
     CHECK(host.SpellCounts().applied == 1);
     CHECK(guest.magic.attempts.empty());
+
+    auto unrelated = bleed;
+    ++unrelated.spell;
+    guest.magic.input->Post(unrelated);
+    Frames(8);
+    CHECK(host.SpellCounts().refused == 1);
+    CHECK(home.magic.applied == std::vector{bleed});
 }
 TEST_CASE_METHOD(FightGames, "Two enchantments on the same weapon and its brewed poison land by ordered recipe",
                  "[magic][enchant][poison][req:features/magic:R1]")
@@ -247,8 +255,7 @@ TEST_CASE_METHOD(FightGames, "Two enchantments on the same weapon and its brewed
     auto poison = blade;
     poison.crafted->kind = RecipeKind::Poison;
     poison.crafted->effects[1].duration = 32;
-    poison.source = 0;
-    poison.sourceIsSpell = true;
+    // 38748 passes the weapon as source for both enchantment and poison.
     guest.magic.input->Unsupported();
     guest.magic.input->Post(blade);
     guest.magic.input->Post(stronger);
@@ -261,6 +268,8 @@ TEST_CASE_METHOD(FightGames, "Two enchantments on the same weapon and its brewed
     JoinThird();
     CHECK(other.magic.attempts.empty());
     poison.target = third;
+    poison.source = 0;
+    poison.sourceIsSpell = true;
     guest.magic.input->Post(poison);
     Frames(8);
     CHECK(other.magic.applied == std::vector{poison});

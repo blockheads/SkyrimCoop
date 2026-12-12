@@ -144,11 +144,17 @@ TEST_CASE("An attack perk selects a whole spell on the attacker and Skyrim casts
     const ActorFacts from{{SubjectId{44}, LifeId{72}}, guest, true, true};
     const ActorFacts to{{SubjectId{48}, LifeId{82}}, host, false, true};
     SpellLanding proc{.caster = from.body, .target = to.body, .spell = 123, .kind = LandingKind::HitSpell};
-    CHECK(AcceptLanding(guest, host, proc, from, to, {}, {}));
-    CHECK_FALSE(AcceptLanding(host, host, proc, from, to, {}, {}));
-    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, ActionId{8}, ActionId{8}));
+    AuraState state{from.body};
+    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, {}, {}, &state));
+    state.training.emplace().perks = {{88, 1}};
+    CHECK(AcceptLanding(guest, host, proc, from, to, {}, {}, &state));
+    CHECK_FALSE(AcceptLanding(host, host, proc, from, to, {}, {}, &state));
+    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, ActionId{8}, ActionId{8}, &state));
+    state.body.life = LifeId{33};
+    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, {}, {}, &state));
+    state.body = from.body;
     proc.effect = 456;
-    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, {}, {}));
+    CHECK_FALSE(AcceptLanding(guest, host, proc, from, to, {}, {}, &state));
     CHECK(JudgeLanding({SpellSide::NpcCopy, SpellSide::NpcCopy, true, true}) == SpellLandingStep::Ignore);
     CHECK(JudgeLanding({SpellSide::Npc, SpellSide::Npc, true, false}) == SpellLandingStep::Native);
 }

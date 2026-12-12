@@ -14,6 +14,7 @@ struct FakeMagic final : MagicPort
     std::vector<SpellLanding> attempts, applied;
     std::vector<PerkRanks> ranks;
     std::map<SubjectId, PerkRanks> trained;
+    std::map<uint32_t, uint32_t> hitSpells; // selected spell to granting perk
     uint32_t missingPerk{};
     std::vector<EffectBurst> bursts;
     std::function<void(const SpellLanding&)> onApply;
@@ -84,10 +85,14 @@ struct FakeMagic final : MagicPort
     SpellResult Apply(const SpellLanding& aEffect) override
     {
         attempts.push_back(aEffect);
+        const auto caster = trained.find(aEffect.caster.actor);
+        if (aEffect.kind == LandingKind::HitSpell &&
+            (caster == trained.end() || !hitSpells.contains(aEffect.spell) ||
+             !caster->second.contains(hitSpells.at(aEffect.spell))))
+            return SpellResult::Refused;
         if (outcome == SpellResult::Applied || outcome == SpellResult::Attacked)
         {
             applied.push_back(aEffect);
-            const auto caster = trained.find(aEffect.caster.actor);
             ranks.push_back(caster != trained.end() ? caster->second : PerkRanks{});
             if (onApply)
                 onApply(aEffect);

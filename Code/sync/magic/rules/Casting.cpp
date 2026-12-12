@@ -115,7 +115,7 @@ bool AcceptSpellFlight(PlayerId aFrom, PlayerId aHost, const SpellFlight& aShot,
 }
 
 bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, const ActorFacts& aSource,
-                   const ActorFacts& aTarget, ActionId aRide, ActionId aOther)
+                   const ActorFacts& aTarget, ActionId aRide, ActionId aOther, const AuraState* apCaster)
 {
     if (!aSource.player || !aSource.alive || !Owns(aFrom, aEffect.caster, aSource) || aTarget.body != aEffect.target ||
         aEffect.target.actor == SubjectId{} || !ValidSpell(aEffect) || !std::isfinite(aEffect.magnitude) ||
@@ -129,7 +129,8 @@ bool AcceptLanding(PlayerId aFrom, PlayerId aHost, const SpellLanding& aEffect, 
         (aTarget.use && aTarget.use->role == Role::Victim))
         return false;
     if (aEffect.kind == LandingKind::HitSpell)
-        return aTarget.alive && Form(aEffect.spell) &&
+        return aTarget.alive && Form(aEffect.spell) && apCaster && apCaster->body == aEffect.caster && apCaster->training &&
+               !apCaster->training->perks.empty() &&
                aEffect == SpellLanding{.caster = aEffect.caster, .target = aEffect.target, .spell = aEffect.spell, .kind = aEffect.kind};
     if (aEffect.kind == LandingKind::Raise)
         return aTarget.owner == aHost && !aTarget.player && !aTarget.alive;

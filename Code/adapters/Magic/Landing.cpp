@@ -1,8 +1,11 @@
+#include <AI/AIProcess.h>
 #include <Components/TESCondition.h>
 #include <Effects/ActiveEffect.h>
 #include <Events.h>
+#include <Forms/BGSPerk.h>
 #include <Forms/MagicItem.h>
 #include <Forms/SpellItem.h>
+#include <Misc/MiddleProcess.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -18,6 +21,27 @@ namespace
 // Only our particular native add bypasses the intercept. A nested spell is a new landing.
 thread_local MagicTarget::AddTargetData* s_add{};
 thread_local Actor* s_playerCaster{};
+
+// Check the possible results of 23542 without rolling the attacker's conditions again.
+SpellItem* HitSpellFor(const Actor& aCaster, uint32_t aSpell)
+{
+    const auto* process = aCaster.currentProcess;
+    const auto* middle = process ? process->middleProcess : nullptr;
+    if (!middle || !middle->perkEntries)
+        return nullptr;
+    for (const auto point : {51, 52})
+        for (const auto* entry : middle->perkEntries[point])
+        {
+            using Data = BGSEntryPointFunctionDataSpellItem;
+            if (!entry || entry->function != BGSEntryPointPerkEntry::kSelectSpell || !entry->data ||
+                entry->data->GetType() != Data::kType)
+                continue;
+            auto* spell = static_cast<const Data*>(entry->data)->spell;
+            if (spell && spell->formID == aSpell && !spell->IsDeleted())
+                return spell;
+        }
+    return nullptr;
+}
 
 LandingKind Kind(const EffectSetting& aEffect)
 {
@@ -124,7 +148,7 @@ SpellResult Spells::Apply(const SpellLanding& e)
         return SpellResult::Missing;
     if (e.kind == LandingKind::HitSpell)
     {
-        auto* selected = ::Cast<SpellItem>(TESForm::GetById(e.spell));
+        auto* selected = HitSpellFor(*caster, e.spell);
         if (!selected || m_copies.Mode(target) != ActorMode::Local)
             return SpellResult::Refused;
         ENGINE_FUNCTION(apply, 38766);

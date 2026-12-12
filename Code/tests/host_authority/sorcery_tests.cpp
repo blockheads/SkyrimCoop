@@ -16,6 +16,8 @@ TEST_CASE_METHOD(FightGames, "Only the authenticated live caster can ask the tar
     post(first, first, LandingKind::Summon);
     post(second, guard, LandingKind::Summon);
     post(second, first, LandingKind::HitSpell);
+    guest.magic.input->Post(
+        SpellLanding{.caster = second, .target = guard, .spell = 123, .kind = LandingKind::HitSpell});
     post(second, old, LandingKind::Ordinary);
     post(second, guard, LandingKind::Raise);
     post(second, second, LandingKind::Ordinary);
@@ -24,7 +26,7 @@ TEST_CASE_METHOD(FightGames, "Only the authenticated live caster can ask the tar
     Frames(7);
     CHECK(home.magic.attempts.empty());
     CHECK(guest.magic.attempts.empty());
-    CHECK(host.SpellCounts().rejected == 8);
+    CHECK(host.SpellCounts().rejected == 9);
     CHECK(host.SpellCounts().refused == 0);
     host.SetPlayer(ben, {second, false});
     post(second, second, LandingKind::Summon);

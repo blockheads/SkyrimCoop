@@ -1,7 +1,7 @@
 #pragma once
 
 struct ActiveEffect;
-struct BGSPerkEntry;
+struct BGSEntryPointPerkEntry;
 struct BGSLoadFormBuffer;
 
 struct InventoryEntry;
@@ -69,7 +69,7 @@ struct MiddleProcess
     InventoryEntry* rightEquippedObject;
     InventoryEntry* ammoEquippedObject; // could be more than just ammo
     uint8_t pad270[0x288 - 0x270];
-    GameArray<BGSPerkEntry*>* perkEntries; // 288, the 92 entry points (40022-40025)
+    GameArray<BGSEntryPointPerkEntry*>* perkEntries; // 288, the 92 entry points (40022-40025)
     uint8_t pad290[0x2C8 - 0x290];
     float alphaMult; // 2C8: Papyrus SetAlpha's (ActorProcess::SetAlpha, CommonLib alphaMult)
     uint8_t pad2CC[0x2F8 - 0x2CC];

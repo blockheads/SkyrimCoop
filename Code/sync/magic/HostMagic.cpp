@@ -68,7 +68,7 @@ void HostMagic::Launch(PlayerId aFrom, const SpellFlight& aShot, const ActorFact
 void HostMagic::Land(PlayerId aFrom, const SpellLanding& aEffect, const ActorFacts& aSource, const ActorFacts& aTarget,
                      ActionId aRide, ActionId aOther)
 {
-    if (AcceptLanding(aFrom, m_host, aEffect, aSource, aTarget, aRide, aOther))
+    if (AcceptLanding(aFrom, m_host, aEffect, aSource, aTarget, aRide, aOther, Find(m_effects, aEffect.caster.actor)))
         m_out.SendTo(aEffect.caster == aEffect.target ? m_host : aTarget.owner, MessageFrom<NotifySpellLanding>(aEffect));
     else
         ++m_rejected;

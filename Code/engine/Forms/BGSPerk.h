@@ -12,6 +12,31 @@ struct BGSPerkEntry
 };
 static_assert(offsetof(BGSPerkEntry, rank) == 0x08);
 
+struct SpellItem;
+struct BGSEntryPointFunctionData
+{
+    virtual ~BGSEntryPointFunctionData();
+    virtual uint32_t GetType() const = 0;
+};
+struct BGSEntryPointFunctionDataSpellItem : BGSEntryPointFunctionData
+{
+    static constexpr uint32_t kType = 5;
+    SpellItem* spell;
+};
+static_assert(offsetof(BGSEntryPointFunctionDataSpellItem, spell) == 0x08);
+
+struct BGSEntryPointPerkEntry : BGSPerkEntry
+{
+    static constexpr uint8_t kSelectSpell = 10;
+    uint8_t point;
+    uint8_t function;
+    uint8_t pad12[6];
+    BGSEntryPointFunctionData* data;
+};
+static_assert(offsetof(BGSEntryPointPerkEntry, point) == 0x10);
+static_assert(offsetof(BGSEntryPointPerkEntry, function) == 0x11);
+static_assert(offsetof(BGSEntryPointPerkEntry, data) == 0x18);
+
 struct BGSPerk : TESForm
 {
     uint8_t pad20[0x52 - sizeof(TESForm)];
