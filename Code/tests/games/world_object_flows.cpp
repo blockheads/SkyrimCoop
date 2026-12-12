@@ -193,6 +193,21 @@ TEST_CASE_METHOD(ObjectGames, "Only the winning player harvests and the host can
     CHECK(late.At(plant).state.harvested);
 }
 
+TEST_CASE_METHOD(ObjectGames, "A delayed grant cannot make a second harvest available",
+                 "[objects][world][req:general/once:R1]")
+{
+    REQUIRE(away.Press(guest, plant) == PressStep::Order);
+    Frame(1);
+    now += 30000;
+    host.UpdateAt(now);
+    host.BetweenFrames();
+    REQUIRE(home.Press(host, plant) == PressStep::Order);
+    Frame();
+    CHECK(home.picks == 0);
+    CHECK(away.picks == 1);
+    CHECK(home.events == std::vector<ActorLife>{second});
+}
+
 TEST_CASE_METHOD(ObjectGames, "An unsuccessful harvest never consumes the host plant",
                  "[objects][world][req:general/once:R4]")
 {
@@ -213,6 +228,33 @@ TEST_CASE_METHOD(ObjectGames, "An unsuccessful harvest never consumes the host p
     CHECK(home.Press(host, plant) == PressStep::Order);
     Frame();
     CHECK(home.picks == 1);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A guest's cut waits for the host's web model and stops at a repair",
+                 "[objects][world][destruction]")
+{
+    home.At(web).model = false;
+    away.At(web).state.health = 2.2f;
+    guest.Objects().Inputs()->Damage(web, 2.2f);
+    Frame();
+    CHECK(home.damages == 0);
+    SECTION("Apply the native cut once the model exists")
+    {
+        home.At(web).model = true;
+        host.Objects().Appeared(web);
+        Frame();
+        CHECK(home.damages == 1);
+        CHECK(home.At(web).state.health == 2.2f);
+    }
+    SECTION("A repair cancels the pending cut")
+    {
+        host.Objects().Inputs()->Changed(web, ObjectHealth);
+        home.At(web).model = true;
+        host.Objects().Appeared(web);
+        Frame();
+        CHECK(home.damages == 0);
+        CHECK(away.At(web).state.health == 10.f);
+    }
 }
 
 TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair resolve to the latest health",

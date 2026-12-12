@@ -41,6 +41,8 @@ void HostObjects::Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, 
 
 void HostObjects::Observe(GameLoop, ObjectEvent aEvent)
 {
+    if (const auto* change = std::get_if<ObjectDirty>(&aEvent); change && (change->fields & ObjectHealth))
+        m_cuts.erase(change->form);
     m_events.push_back(std::move(aEvent));
 }
 
@@ -82,7 +84,7 @@ void HostObjects::Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Pick
     Capture(aPort, {grant.id.form, ObjectHarvest}, grant.action);
 }
 
-void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow)
+void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder)
 {
     const auto& use = aOrder.use;
     const auto form = use.id.form;
@@ -124,7 +126,8 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow
     case UseStep::OfferPlant:
     {
         const HarvestGrant grant{use.id, here->base, use.player, m_out.NewAction()};
-        m_picks.emplace(form, Picking{grant, aOrder.player, aNow});
+        // A reliable grant can still arrive after a long load. Only its answer or retirement releases it.
+        m_picks.emplace(form, Picking{grant, aOrder.player});
         m_out.SendTo(aOrder.player, MessageFrom<NotifyHarvest>(grant));
         return;
     }
@@ -146,6 +149,12 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow
         result.fields = ObjectOpen;
         result.state.open = use.open;
         break;
+    case UseStep::WaitForModel:
+        result.fields = ObjectHealth;
+        result.state.health = use.health;
+        if (const auto* cut = Find(m_cuts, form); !cut || use.health < cut->state.health)
+            m_cuts[form] = result;
+        return;
     case UseStep::Damage:
         result.fields = ObjectHealth;
         result.state.health = use.health;
@@ -155,7 +164,7 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow
     Capture(aPort, {form, result.fields});
 }
 
-void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, uint64_t aNow)
+void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort)
 {
     if (m_initial)
     {
@@ -173,11 +182,8 @@ void HostObjects::BetweenFrames(GameLoop, WorldPort& aPort, uint64_t aNow)
     {
         const auto* current = Find(m_players, order.use.player.actor);
         if (current && current->first == order.use.player && current->second == order.player)
-            Use(aPort, order, aNow);
+            Use(aPort, order);
     }
-    std::erase_if(m_picks, [aNow](const auto& aPick) {
-        return aNow > aPick.second.since && aNow - aPick.second.since >= 15000;
-    });
     for (const auto& touch : std::exchange(m_contacts, {}))
         if (const auto object = Read(aPort, touch.trap);
             object && object->base && !object->state.flags.deleted && !object->state.flags.disabled)

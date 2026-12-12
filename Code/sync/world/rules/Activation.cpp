@@ -61,7 +61,9 @@ UseStep DecideUse(const ObjectUse& aUse, const ObjectFacts& aObject, ActionId aU
                    ? UseStep::Lid
                    : UseStep::Reject;
     case ObjectVerb::Damage:
-        return ProposeDamage(here.health, aUse.health) ? UseStep::Damage : UseStep::Reject;
+        if (!ProposeDamage(here.health, aUse.health))
+            return UseStep::Reject;
+        return aObject.model ? UseStep::Damage : UseStep::WaitForModel;
     default:
         return UseStep::Reject;
     }

@@ -76,6 +76,7 @@ void HostObjects::Gone(uint32_t aForm)
     if (old.empty())
         return;
     m_picks.erase(aForm);
+    m_cuts.erase(aForm);
     ObjectReport gone{old.mapped().latest.id, old.mapped().latest.base, {}, ObjectFlags};
     gone.state.flags = {true, true};
     m_out.Publish(MessageFrom<NotifyObjectState>(gone));
@@ -108,6 +109,20 @@ void HostObjects::Flush(WorldPort& aPort)
         const auto object = Read(aPort, Id(form));
         if (!object)
             continue;
+        if (object->model)
+        {
+            const auto pending = m_cuts.extract(form);
+            if (!pending.empty())
+            {
+                const auto& cut = pending.mapped();
+                if (cut.id == Id(form) && cut.base == object->base && !object->state.flags.disabled &&
+                    !object->state.flags.deleted && ProposeDamage(object->state.health, cut.state.health))
+                {
+                    aPort.Apply(object->address, cut, {ObjectHealth});
+                    Capture(aPort, {form, ObjectHealth | ObjectFlags});
+                }
+            }
+        }
         auto* record = Find(m_records, form);
         if (record && record->poseLid && object->model)
         {

@@ -18,7 +18,7 @@ class HostObjects
     void Contact(GameLoop, PlayerId aPlayer, const ActorFacts& aActor, const TrapTouch& aTouch);
     void Observe(GameLoop, ObjectEvent aEvent);
     void Appeared(GameLoop, uint32_t aForm);
-    void BetweenFrames(GameLoop, WorldPort& aPort, uint64_t aNow);
+    void BetweenFrames(GameLoop, WorldPort& aPort);
     [[nodiscard]] bool Settled() const
     {
         return m_picks.empty() && m_orders.empty();
@@ -30,7 +30,6 @@ class HostObjects
     {
         HarvestGrant grant;
         PlayerId player{};
-        uint64_t since{};
     };
     struct Record
     {
@@ -39,7 +38,7 @@ class HostObjects
         bool animated{};
         bool poseLid{};
     };
-    void Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow);
+    void Use(WorldPort& aPort, const ObjectOrder& aOrder);
     void Picked(WorldPort& aPort, const ObjectOrder& aOrder, const Picking& aPick);
     void Flush(WorldPort& aPort);
     void Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed = {});
@@ -54,6 +53,7 @@ class HostObjects
     bool m_initial{true};
     std::map<uint32_t, Record> m_records;
     std::map<uint32_t, Picking> m_picks;
+    std::map<uint32_t, ObjectReport> m_cuts;
     std::map<SubjectId, std::pair<ActorLife, PlayerId>> m_players;
     std::vector<PlayerId> m_joining;
     std::vector<ObjectOrder> m_orders;
