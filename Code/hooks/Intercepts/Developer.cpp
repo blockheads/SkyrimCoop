@@ -12,6 +12,7 @@ DeveloperCallbacks s_developer{};
 // These condition functions return success and write the actual answer to the last argument.
 struct ShouldAttackKill : Detour<21744>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(void* apSubject, void* apTarget, void* apOther, double* apAnswer)
     {
         const bool ok = Real(apSubject, apTarget, apOther, apAnswer);
@@ -23,6 +24,7 @@ struct ShouldAttackKill : Detour<21744>
 
 struct LastHostile : Detour<21743>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(void* apSubject, void* apTarget, void* apOther, double* apAnswer)
     {
         const bool ok = Real(apSubject, apTarget, apOther, apAnswer);

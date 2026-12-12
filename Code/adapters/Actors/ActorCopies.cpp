@@ -89,7 +89,7 @@ const ActorCopies::Body* ActorCopies::JobView::Find(const Actor* apActor) const
 
 uint16_t ActorCopies::Level(const Actor* apActor) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     return body ? body->level : 0;
 }
@@ -97,7 +97,7 @@ uint16_t ActorCopies::Level(const Actor* apActor) const
 // Only stable plugin forms are published. A null answer on a copy masks any dormant ExtraPackage.
 bool ActorCopies::CurrentScene(const Actor* apActor, BGSScene*& aScene) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     if (body)
         aScene = body->scene;
@@ -106,7 +106,7 @@ bool ActorCopies::CurrentScene(const Actor* apActor, BGSScene*& aScene) const
 
 bool ActorCopies::CurrentPackage(const Actor* apActor, TESPackage*& aPackage) const
 {
-    const auto jobs = m_jobs.Read();
+    const auto* jobs = m_jobs.Published();
     const auto* body = jobs ? jobs->Find(apActor) : nullptr;
     if (body)
         aPackage = body->package;

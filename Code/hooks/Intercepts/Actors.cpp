@@ -24,6 +24,7 @@ ActorCallbacks s_callbacks{};
 
 struct ReadLevel : Detour<37334>
 {
+    static constexpr bool kRecorded = false;
     static uint16_t Hook(const Actor* apActor)
     {
         const auto level = s_callbacks.level ? s_callbacks.level(apActor) : 0;
@@ -33,6 +34,7 @@ struct ReadLevel : Detour<37334>
 
 struct ReadScene : Detour<37247>
 {
+    static constexpr bool kRecorded = false;
     static BGSScene* Hook(Actor* apActor)
     {
         BGSScene* scene{};
@@ -42,6 +44,7 @@ struct ReadScene : Detour<37247>
 
 struct ReadPackage : Detour<37399>
 {
+    static constexpr bool kRecorded = false;
     static TESPackage* Hook(const Actor* apActor)
     {
         TESPackage* package{};
