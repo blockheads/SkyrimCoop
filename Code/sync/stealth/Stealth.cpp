@@ -49,10 +49,17 @@ void Stealth::BetweenFrames(GameLoop, const CopyView& aActors, HostStealth* apHo
     m_next = aNow + 100;
     if (!apHost)
     {
-        if (auto player = m_port->Read(aActors.local); player && player != m_sent)
+        const auto player = m_port->Read(aActors.local);
+        if (!player)
+            return;
+        const bool important = !m_seen || ChangedExposure(*m_seen, *player);
+        m_lightChanged |= m_seen && m_seen->light != player->light;
+        m_seen = player;
+        if (important || (m_lightChanged && aNow >= m_repair))
         {
-            m_session.Send(MessageFrom<RequestExposure>(*player));
-            m_sent = player;
+            m_session.Send(MessageFrom<RequestExposure>({*player, aNow}));
+            m_lightChanged = false;
+            m_repair = aNow + 1000;
         }
         return;
     }

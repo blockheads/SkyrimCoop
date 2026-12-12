@@ -4,6 +4,11 @@
 
 namespace Coop
 {
+bool ChangedExposure(const Exposure& aPrevious, const Exposure& aNow)
+{
+    return aPrevious.body != aNow.body || aPrevious.noise != aNow.noise || aPrevious.movementNoise != aNow.movementNoise;
+}
+
 bool AcceptExposure(PlayerId aFrom, const Exposure& aReport, const ActorFacts& aActor)
 {
     return aActor.player && aActor.alive && aActor.owner == aFrom && aActor.body == aReport.body &&

@@ -6,6 +6,21 @@
 namespace Payloads
 {
 using Coop::ActorSample;
+// The host alone needs the player's light. Other games still receive a plain ActorSample.
+struct MovementSample : ActorSample
+{
+    MovementSample() = default;
+    MovementSample(const ActorSample& aSample, std::optional<int32_t> aLight = {}) : ActorSample(aSample), light(aLight)
+    {
+    }
+    std::optional<int32_t> light;
+    template <class T> void Fields(T& a) noexcept
+    {
+        ActorSample::Fields(a);
+        a(light);
+    }
+    bool operator==(const MovementSample&) const = default;
+};
 using Coop::GraphPoint;
 using Coop::GraphRun;
 using Coop::GraphStreamId;
@@ -15,7 +30,7 @@ using Coop::MotionState;
 using Coop::StreamPosition;
 // clang-format off
 } // namespace Payloads
-struct RequestActorSample final : MessageOf<Payloads::ActorSample, kRequestActorSample> {};
+struct RequestActorSample final : MessageOf<Payloads::MovementSample, kRequestActorSample> {};
 struct RequestMotionEdit final : MessageOf<Payloads::MotionEdit, kRequestMotionEdit> {};
 struct RequestHandoff final : MessageOf<Payloads::Handoff, kRequestHandoff> {};
 struct RequestGraphPoint final : MessageOf<Payloads::GraphPoint, kRequestGraphPoint> {};

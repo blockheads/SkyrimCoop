@@ -57,18 +57,19 @@ void Motion::Sample(WorldId aWorld, const ActorSample& aSample)
         m_samples.Post(aSample);
 }
 
-void Motion::Send(const MovementReport& aReport)
+void Motion::Send(const MovementReport& aReport, std::optional<int32_t> aLight)
 {
     m_sent[aReport.sample.body.actor] = aReport;
     if (aReport.edit)
         Change({*aReport.edit, aReport.sample});
     else if (AcceptSample(Current(aReport.sample.body.actor), m_session.Local(), aReport.sample))
         // Capture already runs on the serial thread. Only worker samples need the next inbox drain.
-        m_session.SendPose(MessageFrom<RequestActorSample>(aReport.sample));
+        m_session.SendPose(MessageFrom<RequestActorSample>({aReport.sample, aLight}));
 }
 
 std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource> aSources, const CopyView& aActors,
-                                           uint64_t aNow, std::optional<ActorLife> aDriving)
+                                           uint64_t aNow, std::optional<ActorLife> aDriving,
+                                           std::optional<int32_t> aLight)
 {
     if (!m_pPort || !m_session.AcceptingInput())
         return {};
@@ -98,7 +99,7 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         }
         else if (auto report = RecordMovement(source.body, aActors.here, track ? &track->state : nullptr, m_sent[id],
                                               *place, aNow))
-            Send(*report);
+            Send(*report, source.body == aActors.local ? aLight : std::nullopt);
     }
     RecordCopyFalls(aActors, aNow);
     return lastDrive;

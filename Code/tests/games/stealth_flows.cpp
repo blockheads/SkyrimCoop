@@ -141,3 +141,38 @@ TEST_CASE_METHOD(FightGames, "One guest's detection jobs never wake the party's 
     Frames(5);
     CHECK(senses.scans[third.actor] == 1);
 }
+
+TEST_CASE_METHOD(FightGames, "A stopped guest repairs a missed change in light without streaming reliably", "[stealth]")
+{
+    guest.stealth.local = Exposure{second, 0, 30, 1.f};
+    Frames();
+    REQUIRE(home.stealth.received.at(second.actor).light == 30);
+    for (int i = 0; i < 5; ++i)
+    {
+        guest.stealth.local->light = 10 + i;
+        Frames(2);
+        CHECK(home.stealth.received.at(second.actor).light == 30);
+    }
+    Frames(10);
+    CHECK(home.stealth.received.at(second.actor).light == 14);
+    guest.stealth.local->movementNoise = .5f;
+    Frames(4);
+    CHECK(home.stealth.received.at(second.actor).movementNoise == .5f);
+}
+
+TEST_CASE("The host sees a moving guest enter light before the reliable repair", "[stealth][movement]")
+{
+    FightGames games(true);
+    auto& guest = games.guest;
+    guest.stealth.local = Exposure{second, 0, 7, 1.f};
+    guest.playback.player = Location{cup};
+    games.Frames(4);
+    REQUIRE(games.home.stealth.received.at(second.actor).light == 7);
+    guest.stealth.local->light = 66;
+    for (unsigned i = 0; i < 8; ++i)
+    {
+        guest.playback.player->x += 4;
+        games.Frames(1);
+    }
+    CHECK(games.home.stealth.received.at(second.actor).light == 66);
+}

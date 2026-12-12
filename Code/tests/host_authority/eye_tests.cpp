@@ -46,3 +46,24 @@ TEST_CASE("Only the current owner can supply the senses of a living player", "[H
     CHECK_FALSE(AcceptExposure(ben, own, {second, ben, true, false}));
     CHECK_FALSE(AcceptExposure(ben, own, {second, ben, false, true}));
 }
+
+TEST_CASE("Only the current writer's new light can overtake a reliable noise change", "[HostAuthority][Eye]")
+{
+    Session session(world, ana, ana);
+    HostStealth host(session);
+    const ActorFacts current{second, ben, true, true};
+    const Exposure loud{second, 100, 20, 1.f};
+    host.ExposureOf(ben, loud, current, 10);
+    host.Light(cy, second, current, 20, 80);
+    host.Light(ben, {second.actor, LifeId{2}}, current, 20, 80);
+    CHECK(host.Players().at(second.actor) == loud);
+    host.Light(ben, second, current, 30, 42);
+    host.Light(ben, second, current, 24, 15);
+    host.ExposureOf(ben, {second, 0, 15, .5f}, current, 25);
+    CHECK(host.Players().at(second.actor) == Exposure{second, 0, 42, .5f});
+    host.ExposureOf(ben, {second, 0, 8, .5f}, current, 40);
+    host.Light(ben, second, current, 39, 20);
+    CHECK(host.Players().at(second.actor).light == 8);
+    host.Retire(second);
+    CHECK(host.Players().empty());
+}

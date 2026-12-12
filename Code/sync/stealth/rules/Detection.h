@@ -4,6 +4,7 @@
 
 namespace Coop
 {
+[[nodiscard]] bool ChangedExposure(const Exposure& aPrevious, const Exposure& aNow);
 [[nodiscard]] bool AcceptExposure(PlayerId aFrom, const Exposure& aReport, const ActorFacts& aActor);
 [[nodiscard]] EyeReading ReadEye(ActorLife aBody, const Detection& aDetection);
 [[nodiscard]] bool EyeChanged(const EyeReading& aSent, const EyeReading& aNow);

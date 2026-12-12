@@ -33,7 +33,7 @@ class Motion
 
     [[nodiscard]] std::optional<ActorSample> Capture(GameLoop, std::span<const ActorSource> aSources,
                                                      const CopyView& aActors, uint64_t aNow,
-                                                     std::optional<ActorLife> aDriving);
+                                                     std::optional<ActorLife> aDriving, std::optional<int32_t> aLight);
     void SendSamples(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow);
     void Advance(GameLoop, uint64_t aNow);
@@ -42,7 +42,7 @@ class Motion
                  std::optional<ActorLife> aDriving);
 
   private:
-    void Send(const MovementReport& aReport);
+    void Send(const MovementReport& aReport, std::optional<int32_t> aLight = {});
     void RecordCopyFalls(const CopyView& aActors, uint64_t aNow);
     struct Track
     {

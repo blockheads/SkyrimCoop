@@ -4,7 +4,16 @@
 
 namespace Payloads
 {
-using Coop::Exposure;
+struct Exposure
+{
+    Coop::Exposure player;
+    uint64_t tick{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(player, tick);
+    }
+    bool operator==(const Exposure&) const = default;
+};
 using StealthEye = Coop::EyeReading;
 } // namespace Payloads
 

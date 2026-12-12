@@ -25,15 +25,16 @@ void HostMotion::OnEdit(PlayerId aSender, const ActorRole* apActor, const Motion
         Install(*change);
 }
 
-void HostMotion::OnSample(PlayerId aSender, const ActorRole* apActor, const ActorSample& aSample)
+bool HostMotion::OnSample(PlayerId aSender, const ActorRole* apActor, const ActorSample& aSample)
 {
     auto* track = Find(m_tracks, aSample.body.actor);
     const auto* fallen = Find(m_bodies, aSample.body.actor);
     if ((!CanMove(apActor, aSample.body) && (!fallen || *fallen != aSample.body)) ||
         !AcceptSample(track, aSender, aSample))
-        return;
+        return false;
     track->latest = aSample;
     m_out.RelayPose(MessageFrom<NotifyActorSample>(aSample));
+    return true;
 }
 
 void HostMotion::OnHandoff(PlayerId aSender, const ActorRole* apActor, const ActorRole* apDriver,
