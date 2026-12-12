@@ -90,3 +90,32 @@ TEST_CASE_METHOD(FightGames, "An NPC fighting one player detects a different str
     Frames();
     CHECK_FALSE(guest.stealth.eye);
 }
+
+TEST_CASE_METHOD(FightGames, "A moving guest earns Sneak use near an unaware witness, never once detected",
+                 "[stealth][eye][experience][req:features/stealth:R2]")
+{
+    auto& seen = home.stealth.witnesses[second.actor];
+    seen.witnesses = {{guard, -20, true}};
+    // The guest's own NPC copy has an unseen pass with no Seen flag.
+    guest.stealth.witnesses[second.actor].witnesses = {{guard, EyeReading::kUnseen, false}};
+    Frames();
+    REQUIRE(guest.stealth.eye);
+    guest.stealth.Sneak(1.f, true);
+    const auto initial = guest.stealth.sneakUse;
+    CHECK(initial == .5f);
+    guest.stealth.Sneak(1.f, false);
+    CHECK(guest.stealth.sneakUse == initial);
+    seen.witnesses.front().level = 1;
+    Frames();
+    guest.stealth.Sneak(1.f, true);
+    CHECK(guest.stealth.sneakUse == initial);
+    seen.witnesses.front() = {guard, -20, false};
+    Frames();
+    guest.stealth.Sneak(1.f, true);
+    CHECK(guest.stealth.sneakUse == initial);
+    seen.witnesses.front() = {guard, -20, true};
+    Frames();
+    guest.stealth.Sneak(1.f, true);
+    CHECK(guest.stealth.sneakUse == initial + .5f);
+    CHECK(home.stealth.sneakUse == 0.f);
+}

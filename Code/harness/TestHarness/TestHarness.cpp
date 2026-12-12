@@ -34,6 +34,7 @@
 #include <TestHarness/Play/PairStatus.h>
 #include <TestHarness/Play/Population.h>
 #include <TestHarness/Play/Profiling.h>
+#include <TestHarness/Play/Senses.h>
 #include <TestHarness/Play/Session.h>
 #include <TestHarness/Play/Time.h>
 #include <TestHarness/TestHarness.h>
@@ -447,6 +448,8 @@ Json Command(const Json& aRequest)
         return Error("not in the world yet");
     if (command == "sky")
         return ReadSky(aRequest.value("region", 0u));
+    if (command == "senses")
+        return Senses(aRequest.value("actor", 0u), aRequest.value("target", 0u), aRequest.value("eye", false));
     if (command == "dialogue")
         return DialogueStatus(s_frames);
     if (command == "follower_status")

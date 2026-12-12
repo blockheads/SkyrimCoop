@@ -23,6 +23,16 @@ struct FakeStealth final : StealthPort
             return 100 - static_cast<int>(eye->Stealth);
         return eye->Level > 0 ? 100 : 0;
     }
+    // 40593 and 26491, unmounted and out of combat. This is the input to 40488 before perks.
+    float sneakUse{};
+    void Sneak(float aSeconds, bool aMoving)
+    {
+        if (!eye || !aMoving || !eye->Seeing)
+            return;
+        const auto level = eye->Level > 0 ? 100 : eye->Level;
+        if (level && level < 100 && level != EyeReading::kUnseen)
+            sneakUse += .5f * aSeconds;
+    }
     bool dirty{};
     bool Changed() override
     {
