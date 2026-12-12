@@ -60,8 +60,8 @@ TEST_CASE("Plugin names ignore case and full and light slots are independent", "
     const auto extra = Compare(host, guest);
     REQUIRE(extra);
     CHECK(extra->kind == Kind::ModsDiffer);
-    CHECK(extra->details == std::vector<std::string>{"extra SkyUI_SE.esp"});
-    CHECK(DescribeMismatch(*extra) == extra->message + "\nextra SkyUI_SE.esp");
+    CHECK(extra->details == std::vector<std::string>{"Only the guest loads SkyUI_SE.esp."});
+    CHECK(DescribeMismatch(*extra) == extra->message + "\nOnly the guest loads SkyUI_SE.esp.");
 }
 
 TEST_CASE("Missing and extra plugins leave the first shared order difference visible",
@@ -71,7 +71,7 @@ TEST_CASE("Missing and extra plugins leave the first shared order difference vis
         {{"Skyrim.esm", 0}, {"Update.esm", 1}, {"USSEP.esp", 2}, {"A.esp", 3}, {"B.esp", 4}, {"Fish.esm", 0, true}}};
     const auto missing = Compare(host, Plugins());
     REQUIRE(missing);
-    CHECK(missing->details == std::vector<std::string>{"missing USSEP.esp"});
+    CHECK(missing->details == std::vector<std::string>{"The guest is missing USSEP.esp."});
 
     const Mods guest{
         {{"Skyrim.esm", 0}, {"Update.esm", 1}, {"B.esp", 2}, {"A.esp", 3}, {"SkyUI_SE.esp", 4}, {"Fish.esm", 5}}};
@@ -79,9 +79,10 @@ TEST_CASE("Missing and extra plugins leave the first shared order difference vis
     REQUIRE(mismatch);
     CHECK(mismatch->message.contains("4 differences"));
     CHECK(mismatch->details ==
-          std::vector<std::string>{
-              "missing USSEP.esp", "The host loads Fish.esm as a light plugin and the guest as a full plugin.",
-              "extra SkyUI_SE.esp", "The host loads A.esp after Update.esm. The guest loads B.esp there."});
+          std::vector<std::string>{"The guest is missing USSEP.esp.",
+                                   "The host loads Fish.esm as a light plugin and the guest as a full plugin.",
+                                   "Only the guest loads SkyUI_SE.esp.",
+                                   "The host loads A.esp after Update.esm. The guest loads B.esp there."});
 }
 
 TEST_CASE("Light plugins have their own order and their IDs select the same forms", "[join][req:features/session:R6]")

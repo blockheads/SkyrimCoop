@@ -16,6 +16,7 @@ class SteamHub
 {
   public:
     SteamHub() = default;
+    ~SteamHub() = default;
     NO_COPY_MOVE(SteamHub);
 
   private:

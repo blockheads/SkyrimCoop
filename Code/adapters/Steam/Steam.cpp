@@ -5,9 +5,9 @@
 #include <steam/isteamnetworkingutils.h>
 #include <windows.h>
 
+#include <ProcAddress.h>
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <mutex>
 #include <span>
 #include <string_view>
@@ -145,7 +145,7 @@ struct Api
 
     template <class T> bool Resolve(T& aFunction, const char* acName) noexcept
     {
-        aFunction = std::bit_cast<T>(GetProcAddress(Module, acName));
+        aFunction = ProcAddress<T>(Module, acName);
         return aFunction != nullptr;
     }
 
@@ -285,7 +285,7 @@ struct Steam::Impl
         return true;
     }
 
-    LobbyResult Result(Request aRequest) const noexcept
+    [[nodiscard]] LobbyResult Result(Request aRequest) const noexcept
     {
         bool failed = false;
         if (!api.IsCallCompleted(utils, aRequest.call, &failed))

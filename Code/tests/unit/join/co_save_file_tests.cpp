@@ -1,4 +1,6 @@
 #include <catch2/catch.hpp>
+#include <filesystem>
+#include <fstream>
 #include <join/rules/CoSaveFiles.h>
 
 using namespace Coop;
@@ -52,7 +54,10 @@ TEST_CASE("Projection replaces the whole legacy SKCP block and preserves its nei
     const auto projected = ProjectCoSave(file, "A\0B"sv);
     REQUIRE(projected);
     const auto expected = "PCKS\x01\0\0\0\x0f\0\0\0DLRW\x01\0\0\0\x03\0\0\0A\0B"s;
-    CHECK(*projected == prefix + expected + other);
+    auto complete = prefix;
+    complete += expected;
+    complete += other;
+    CHECK(*projected == complete);
     const auto world = ReadCoSave(*projected);
     REQUIRE(world);
     CHECK(*world == "A\0B"sv);
@@ -134,4 +139,23 @@ TEST_CASE("Duplicate, unsupported or empty WRLD records fail closed", "[join][co
     Reject(prefix + Block("PCKS", 1, world + Block("RAHC", 4, "hidden")));
     Reject(prefix + Block("PCKS", 1, Block("DLRW", 2, "newer")));
     Reject(prefix + Block("PCKS", 1, Block("DLRW", 1, {})));
+}
+
+TEST_CASE("A recorded Steam co-save keeps every SKSE registration when the guest replaces SKCP", "[join][co-save]")
+{
+    // Duo client, questwalk MQ202, Skyrim 1.7.104 and SKSE 2.3.1. The other plugin is SKSE itself.
+    const auto path = std::filesystem::path(__FILE__).parent_path() / "fixtures/questwalk-MQ202.skse";
+    std::ifstream input(path, std::ios::binary);
+    REQUIRE(input);
+    const std::string file(std::istreambuf_iterator<char>{input}, {});
+    REQUIRE(file.size() == 2699);
+    constexpr auto block = 2641;
+    CHECK(file.substr(block, 4) == "PCKS");
+    CHECK_FALSE(ReadCoSave(file)); // The previous format wrote three records with no WRLD.
+    const auto guest = ProjectCoSave(file, "guest");
+    REQUIRE(guest);
+    CHECK(guest->substr(0, block) == file.substr(0, block));
+    CHECK(guest->size() == block + 24 + 5);
+    CHECK(ReadCoSave(*guest) == "guest"sv);
+    CHECK(ProjectCoSave(*guest, "guest") == guest);
 }

@@ -15,6 +15,8 @@ struct RestoredBody
     std::optional<GraphPoint> graph;
 };
 
+// The transfer limit applies to the complete pair, including the SKSE container, and is
+// smaller than SKSE's per-record limit. SaveTransfer::kMaxSave controls transfer admission.
 struct NativeSave
 {
     std::string game;

@@ -26,8 +26,9 @@ namespace Coop
         line.remove_prefix(first);
         const auto token = line.substr(0, line.find_first_of(separators));
         uint64_t lobby{};
-        const auto* pEnd = std::to_address(token.end());
-        const auto result = std::from_chars(token.data(), pEnd, lobby);
+        const char* pBegin = std::to_address(token.begin());
+        const char* pEnd = std::to_address(token.end());
+        const auto result = std::from_chars(pBegin, pEnd, lobby);
         if (result.ec == std::errc{} && result.ptr == pEnd && lobby)
             return lobby;
     }

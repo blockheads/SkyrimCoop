@@ -85,7 +85,7 @@ std::optional<GameMismatch> ComparePlugins(const Mods& aHost, const Mods& aGuest
         const auto found = guest.find(PluginKey(entry.Filename));
         if (found == guest.end())
         {
-            details.push_back(std::format("missing {}", entry.Filename));
+            details.push_back(std::format("The guest is missing {}.", entry.Filename));
             continue;
         }
         expected.push_back(&entry);
@@ -102,7 +102,7 @@ std::optional<GameMismatch> ComparePlugins(const Mods& aHost, const Mods& aGuest
     {
         const auto found = host.find(PluginKey(entry.Filename));
         if (found == host.end())
-            details.push_back(std::format("extra {}", entry.Filename));
+            details.push_back(std::format("Only the guest loads {}.", entry.Filename));
         else
             actual.push_back(found->second);
     }
