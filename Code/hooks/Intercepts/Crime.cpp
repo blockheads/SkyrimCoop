@@ -1,5 +1,5 @@
+#include <DirectCall.h>
 #include <HookSwitch.h>
-#include <Hooks/CallSite.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
@@ -274,8 +274,8 @@ template <class T> void SwapWarningCall(uint32_t aFunction, uint32_t aOffset, ui
 {
     const VersionDbPtr<uint8_t> function(aFunction);
     const VersionDbPtr<uint8_t> callee(aCallee);
-    if (auto* site = function.Get(); site && CallTarget(site + aOffset) == reinterpret_cast<uintptr_t>(callee.Get()))
-        SwapCall(site + aOffset, aReal, aHook);
+    if (auto* site = DirectCall::Match(function.Get(), aOffset, reinterpret_cast<uintptr_t>(callee.Get())))
+        SwapCall(site, aReal, aHook);
     else
         spdlog::error("Invalid steal warning call {}+{:X}", aFunction, aOffset);
 }
@@ -294,8 +294,8 @@ Initializer s_install([] {
     // 1.7.104, the skill loss in ServeTime, before its WaitStep loop.
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const VersionDbPtr<uint8_t> jail(40656);
-    if (auto* site = jail.Get(); site && CallTarget(site + 0x3E0) == image + 0x78E5A0)
-        SwapCall(site + 0x3E0, s_serve, &Sentence);
+    if (auto* site = DirectCall::Match(jail.Get(), 0x3E0, image + 0x78E5A0))
+        SwapCall(site, s_serve, &Sentence);
     else
         spdlog::error("Jail skill call missing");
     SwapWarningCall(37556, 0xF0, 29811, RealWarningLocation, &WarningLocation);
