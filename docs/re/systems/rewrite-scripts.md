@@ -65,3 +65,49 @@
   form and reference at 0x1409e8709 only for an existing list. Release the player's extra data
   and alias array locks first. The empty probe distinguishes unfiltered aliases as described in
   [inventory changes](inventory-changes.md). Query the live filter again after a load.
+
+## Lifetime, cost and limits
+
+* A host activation with a guest copy as akActionRef identifies the guest at 104943. Comparison
+  with PlayerRef is scoped to that stack. Game.GetPlayer, native arguments and player aliases
+  use the current local representative. A deed retains the player through death and return.
+  For a departed player, world work loses its doer. A personal debit still requires its original
+  player and life at the callback and at the host inbox. A genuine party price can still settle
+  without the picker. An unpaid personal item never moves to a substitute payer.
+* A player-directed spell chooses at 55744. Keep the living doer, else prefer the nearest
+  living character to that spell's actual source in the same cell or exterior worldspace. With
+  no usable distance prefer the living host, then roster order. No eligible player cancels
+  the directed cast. A personal effect cannot choose someone else. This covers the target of
+  Cast and RemoteCast. The source and blame still use Skyrim's captured handles. Other
+  causeless operations currently use the living host or roster fallback. Spontaneous CTDA,
+  sight, party spatial questions and deferred scene endings need separate work.
+* 104651 pins one view and takes one stack lookup. The bounded per-thread cache verifies both
+  pooled names and the IFunction address. Dynamic arguments stay per call. A collision causes
+  reclassification. The VM registry mutex is a leaf. SendEvent can already hold the world
+  lock. Hold the mutex only for value lookups and posts, never for an engine call, a VM
+  operation or another lock. 105220 avoids the registry unless comparing against PlayerRef.
+  No timing measurement has been made.
+* For R9 an event with a nonzero return address outside the executable counts as a plugin
+  event. This includes third-party plugins and can include a trampoline. Our own filtered
+  alias relay keeps its explicit world cause. An alias identifies its quest, even if it holds
+  the player. A guest receives plugin events, OnPlayerLoadGame and personal timers on aliases.
+  Ordinary engine item, equip and location events on such aliases remain suppressed to avoid
+  running shared quest logic twice. Personal quest identification is still missing.
+* Menu orders wait up to two seconds for the matching local actor and process. Once an open
+  is issued we cannot infer whether the movie actually appeared. A guest GiftMenu cancels
+  with count zero pending a result path. Message boxes, notices, screen and control effects,
+  and other private screens still need owner routing.
+* The host applies completed script prices through the ordered inventory path. Save publication
+  waits for posted payments. A continuation can observe the previous publication before that
+  frame. VM ancestry is transient. Saved untagged functors, arbitrary later scene callbacks,
+  guest-originated story stages, sale proceeds, rewards and revocation remain separate work.
+  Actual crime payments belong to crime in the integrated game. Keep the party eligibility
+  read for guard dialogue and Faction.CanPayCrimeGold here.
+
+## Checks still owed
+
+Run UnitTests and GameTests with `[scripts]`. On Steam 1.7.104 check a guest lever with a
+PlayerRef comparison, a guest purchase and fine, a timer across death and return, a statue
+after its doer leaves, a late trainer process and a guest MCM event. Measure a script-heavy
+host area with and without the dispatch hooks. The fake exercises decisions and frame order.
+It cannot establish hook ABI, VM locking, 3D availability or menu input in Skyrim.

@@ -19,9 +19,8 @@ There are no new live measurements.
   player, character life, topic, INFO and quest. During judgement `judging` is true and INFO is still unknown.
   Dispatch stages 0 and 1 are start and end. An end matching the begun speaker handle and INFO keeps the original
   picker after retargeting. Native pointers expire with the callback and the character can already be gone.
-  **There is no reader yet.** R3 conditions and R5/R8 results are partial. The host VM still runs the fragment
-  against its own player. Guest barter, follower inventory, training, gifts and fines through dialogue are unsafe
-  until the script and payment paths below are connected.
+  [Script dispatch](rewrite-scripts.md) reads this scope for direct conditions and queued
+  fragments. See its limits for deferred work, private screens and payments.
 
 ## R1 when a guest talks and the host watches
 
