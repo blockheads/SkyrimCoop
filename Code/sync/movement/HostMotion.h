@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/ActorMotion.h>
+#include <Values/BodyMotion.h>
 #include <Values/PairedAction.h>
 #include <copy/CopyTypes.h>
 #include <core/Session.h>
@@ -21,6 +21,8 @@ class HostMotion
     void DriverGone(ActorLife aBody);
     void Fall(const Fatality& aDeath);
     void Fall(ActorLife aBody, PlayerId aOwner);
+    [[nodiscard]] PlayerId FallWriter(ActorLife aBody, PlayerId aOwner) const;
+    void FollowBody(const BodyTrack& aTrack, bool aChange);
     void Drag(PlayerId aSender, const ActorRole* apDragger, const BodyDrag& aRequest);
     void WriterLeft(PlayerId aPlayer);
     void StartDriving(const ActorRole* apHorse, const ActorRole* apDriver);

@@ -30,7 +30,8 @@ enum class RollStep : uint8_t
 [[nodiscard]] std::optional<LooseItem> ResolvePlaced(SubjectId aObject, const LooseItem* apKnown,
                                                      std::optional<LooseItem> aSeen);
 [[nodiscard]] bool FreshPress(const Taker* apPlayer, const HostHand& aHand, const Grab& aGrab);
-[[nodiscard]] std::optional<Reason> RefuseGrab(const Taker& aPlayer, const HostHand& aHand, const LooseItem* apKnown);
+[[nodiscard]] std::optional<Reason> RefuseGrab(const Taker& aPlayer, const HostHand& aHand, const LooseItem* apKnown,
+                                               bool aDragging = false);
 [[nodiscard]] std::optional<Pose> NextSample(const LooseItem* apItem, PlayerId aHere, Pose aPosition,
                                              const std::optional<Pose>& aLast, uint64_t aElapsedMs = 0);
 [[nodiscard]] bool AcceptPose(const LooseItem* apItem, PlayerId aWriter, const Pose& aPose);

@@ -31,6 +31,9 @@ class HostInventory
     void AliasChanged(SubjectId aStack);
 
     void Place(LooseItem aItem);
+    [[nodiscard]] const Taker* FindPlayer(PlayerId aPlayer) const;
+    [[nodiscard]] const LooseItem* Object(SubjectId aObject) const;
+    [[nodiscard]] bool Holding(PlayerId aPlayer) const;
     [[nodiscard]] std::vector<ItemId> TakeKeys(GameLoop);
 
     [[nodiscard]] std::span<const PlayerId> JoinOrder() const
@@ -59,7 +62,7 @@ class HostInventory
     void Restore(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
     void Leave(GameLoop, PlayerId aPlayer);
-    void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal);
+    void OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal, bool aDragging = false);
     void Transferred(GameLoop, PlayerId aPlayer, const Amount& aAmount, Inventory& aLocal);
     void Reward(GameLoop, PlayerId aPlayer, const Amount& aCredit)
     {
@@ -96,7 +99,6 @@ class HostInventory
         uint64_t m_version{};
     };
 
-    [[nodiscard]] const Taker* FindPlayer(PlayerId aPlayer) const;
     [[nodiscard]] const Bag* FindBag(PlayerId aPlayer) const;
     [[nodiscard]] int64_t Spendable(PlayerId aPlayer, ItemId aItem) const;
     [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
@@ -107,7 +109,7 @@ class HostInventory
     void WriteSnapshot(PlayerId aRecipient);
     void OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal);
     [[nodiscard]] bool PendingPickup(SubjectId aObject) const;
-    void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal);
+    void OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging);
     void OnRelease(PlayerId aSender, const Release& aRelease);
     void Drop(PlayerId aPlayer);
     void Change(PlayerId aPlayer, const Amount& aAmount);

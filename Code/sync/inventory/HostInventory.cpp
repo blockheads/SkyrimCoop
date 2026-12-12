@@ -42,6 +42,17 @@ void HostInventory::Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, Bag
         m_out.SendTo(aPlayer, MessageFrom<NotifyQuantity>({item, count}));
 }
 
+const LooseItem* HostInventory::Object(SubjectId aObject) const
+{
+    return Find(m_objects, aObject);
+}
+
+bool HostInventory::Holding(PlayerId aPlayer) const
+{
+    const auto* hand = Find(m_hands, aPlayer);
+    return hand && hand->holding != SubjectId{};
+}
+
 void HostInventory::Drop(PlayerId aPlayer)
 {
     if (auto* hand = Find(m_hands, aPlayer); hand && hand->holding != SubjectId{})
@@ -170,7 +181,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
 }
 
-void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal)
+void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLocal, bool aDragging)
 {
     const auto refuse = [&](Reason aReason) {
         m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, aReason, aGrab.press}));
@@ -181,7 +192,7 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
         return refuse(Reason::Ineligible);
     hand->lastPress = aGrab.press;
     const auto* known = Find(m_objects, aGrab.object);
-    if (const auto reason = RefuseGrab(*player, *hand, known))
+    if (const auto reason = RefuseGrab(*player, *hand, known, aDragging))
         return refuse(*reason);
     if (PendingPickup(aGrab.object))
         return refuse(Reason::Held);
@@ -206,7 +217,7 @@ void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
     }
 }
 
-void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal)
+void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aMessage, Inventory& aLocal, bool aDragging)
 {
     if (const auto* trade = MessageAs<RequestTrade>(aMessage))
         return OnTrade(aSender, *trade);
@@ -217,7 +228,7 @@ void HostInventory::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& 
     if (const auto* tap = MessageAs<RequestTake>(aMessage))
         return OnTake(aSender, *tap, aLocal);
     if (const auto* grab = MessageAs<RequestGrab>(aMessage))
-        return OnGrab(aSender, *grab, aLocal);
+        return OnGrab(aSender, *grab, aLocal, aDragging);
     if (const auto* release = MessageAs<RequestRelease>(aMessage))
         return OnRelease(aSender, *release);
     if (const auto* pose = MessageAs<RequestPose>(aMessage))

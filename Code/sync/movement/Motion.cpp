@@ -1,3 +1,4 @@
+#include <Messages/BodyMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/PairMessages.h>
 #include <Messages/PlaybackMessages.h>
@@ -84,6 +85,8 @@ std::optional<ActorSample> Motion::Capture(GameLoop, std::span<const ActorSource
         const auto place = m_pPort->ReadLocation(source);
         if (!place)
             continue;
+        if (m_ragdolls.contains(id))
+            continue;
         if (source.body == aDriving && track && track->state.writer == aActors.here)
             lastDrive = ActorSample{source.body, track->state.latest.action, aNow, *place};
         const auto* row = Find(aActors.actors, id);
@@ -106,7 +109,7 @@ void Motion::RecordCopyFalls(const CopyView& aActors, uint64_t aNow)
     // A guest can own the fall of a copy it never owns as an actor.
     for (const auto& [id, track] : m_tracks)
     {
-        if (track.state.writer != aActors.here || track.state.resting)
+        if (m_ragdolls.contains(id) || track.state.writer != aActors.here || track.state.resting)
             continue;
         const auto* row = Find(aActors.actors, id);
         const auto body = track.state.latest.body;
@@ -140,10 +143,22 @@ void Motion::OnNotice(GameLoop, const NotifyMessage& aNotice, uint64_t aNow)
 {
     if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
+        m_ragdolls.erase(retired->actor);
         m_tracks.erase(retired->actor);
         if (const auto* last = Find(m_sent, retired->actor); last && *last && (*last)->sample.body == *retired)
             m_sent.erase(retired->actor);
         m_clock.Retire(retired->actor);
+    }
+    if (const auto* group = MessageAs<NotifyBodyTrack>(aNotice); group && group->latest.id.life != LifeId{})
+    {
+        const auto id = group->latest.id.subject;
+        if (group->latest.phase == BodyPhase::Standing)
+        {
+            m_ragdolls.erase(id);
+            m_sent.erase(id);
+        }
+        else
+            m_ragdolls.insert(id);
     }
     if (const auto* state = MessageAs<NotifyMotionState>(aNotice))
     {
@@ -208,7 +223,7 @@ void Motion::Present(GameLoop, const CopyView& aActors, std::span<const ActorSou
             continue;
         }
         // A playing pair owns both marks until the blow hands placement to the fall.
-        if (std::ranges::find(aAttached, latest.body) != aAttached.end() ||
+        if (m_ragdolls.contains(id) || std::ranges::find(aAttached, latest.body) != aAttached.end() ||
             (!latest.place.lying && std::ranges::find(aPaired, latest.body) != aPaired.end()))
             continue;
         const auto* row = Find(aActors.actors, id);

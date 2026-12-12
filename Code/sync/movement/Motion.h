@@ -8,6 +8,7 @@
 #include <deque>
 #include <map>
 #include <movement/MovementPort.h>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -54,6 +55,7 @@ class Motion
     PlaybackClock& m_clock;
     MovementPort* m_pPort;
     std::map<SubjectId, Track> m_tracks;
+    std::set<SubjectId> m_ragdolls;
     std::map<SubjectId, std::optional<MovementReport>> m_sent;
 };
 } // namespace Coop

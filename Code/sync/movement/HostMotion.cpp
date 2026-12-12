@@ -83,6 +83,26 @@ void HostMotion::Fall(ActorLife aBody, PlayerId aOwner)
     }
 }
 
+PlayerId HostMotion::FallWriter(ActorLife aBody, PlayerId aOwner) const
+{
+    const auto* fallen = Find(m_bodies, aBody.actor);
+    const auto* track = Find(m_tracks, aBody.actor);
+    return fallen && *fallen == aBody && track ? track->writer : aOwner;
+}
+
+void HostMotion::FollowBody(const BodyTrack& aTrack, bool aChange)
+{
+    const auto& sample = aTrack.latest;
+    if (sample.phase != BodyPhase::Dead)
+        return;
+    const ActorLife body{sample.id.subject, sample.id.life};
+    m_bodies[body.actor] = body;
+    auto& track = m_tracks[body.actor];
+    track = {{body, sample.action, sample.tick, sample.root}, aTrack.writer, aTrack.resting, aTrack.dragger};
+    if (aChange)
+        m_out.Broadcast(MessageFrom<NotifyMotionState>(track));
+}
+
 void HostMotion::Drag(PlayerId aSender, const ActorRole* apDragger, const BodyDrag& aRequest)
 {
     if (m_bodies.contains(aRequest.body.actor))
