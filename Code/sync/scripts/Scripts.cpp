@@ -176,10 +176,28 @@ void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
 }
 
+void Scripts::RequestStage(GameLoop, const ScriptAction& aRequest)
+{
+    if (m_stages.size() < 16 && m_input->BodyQuest(aRequest.stage.source) &&
+        std::ranges::find(m_stages, aRequest) == m_stages.end())
+        m_stages.push_back(aRequest);
+}
+
 bool Scripts::Present(GameLoop, const CopyView& aView, uint64_t aNow)
 {
-    if (std::exchange(m_cure, false) && m_port && m_session.AcceptingInput())
-        m_port->ReopenCure();
+    for (const auto& order : std::exchange(m_stages, {}))
+    {
+        const auto view = m_input->View();
+        const auto member = std::ranges::find(view->party, order.player, &ScriptMember::player);
+        if (!m_port || !m_session.AcceptingInput() || member == view->party.end() || !member->alive ||
+            member->travelling || member->body != order.character || !m_input->BodyQuest(order.stage.source) ||
+            m_input->BodyQuest(order.stage.quest))
+            continue;
+        ScriptCause story{view->world, {{}, {}, order.player, order.character}};
+        story.line.quest = order.stage.quest;
+        story.story = true;
+        m_port->Stage(story, order.stage);
+    }
     for (const auto& call : std::exchange(m_calls, {}))
         if (m_port && m_session.AcceptingInput() && call.body == aView.local)
             static_cast<void>(m_port->Invoke(call.action));

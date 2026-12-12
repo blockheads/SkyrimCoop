@@ -17,6 +17,7 @@
 #include <adapters/Saves/Progress.h>
 #include <adapters/Scenes/Capture.h>
 #include <adapters/Scripts/Arguments.h>
+#include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Scripts/Filters.h>
 #include <adapters/Scripts/Rewards.h>
@@ -352,6 +353,24 @@ bool Dispatch::Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<st
     return QueueReward(aReward, aQuiet, std::move(aCompleted));
 }
 
+void Dispatch::Stage(const ScriptCause& aCause, const StageRequest& aStage)
+{
+    const auto calls = Active();
+    if (!calls || calls->View()->local != calls->View()->host || !calls->BodyQuest(aStage.source) ||
+        calls->BodyQuest(aStage.quest) || !ReferencesQuest(aStage.source, aStage.quest))
+        return;
+    auto* form = TESForm::GetById(aStage.quest);
+    auto* quest = form && form->formType == FormType::Quest ? static_cast<TESQuest*>(form) : nullptr;
+    const auto* stage = quest && !quest->IsDeleted() ? quest->GetStage(aStage.stage) : nullptr;
+    if (!stage || (!quest->IsStopped() && (quest->currentStage == aStage.stage ||
+        (stage->IsDone() && !(quest->flags & TESQuest::AllowRepeatStages)))) || Active() != calls)
+        return;
+    const Invocation story{calls.get(), aCause};
+    const ScopedSet<const Invocation*> scope(s_active, &story);
+    if (quest->SetStage(aStage.stage))
+        calls->Changed();
+}
+
 void Dispatch::Hear(const ScriptCause& aCause, ItemId aItem, int32_t aChange)
 {
     const auto calls = Active();
@@ -613,13 +632,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (plan.suppress && (plan.cause.personal || !ScreenCapture::IsMessage(callback)))
     {
         // Quest.SetStage is a script wrapper around SetCurrentStageID.
-        if (plan.task == NativeTask::Story && self == kCureQuest && !kind.startsQuest && input->CanAct())
+        if (plan.task == NativeTask::Story && kind.stage && invocation.cause.personal && !call.bodyQuest &&
+            input->CanAct())
         {
             auto* source = top.pPrevious;
-            if (source && Form(&source->self) == kCureQuest)
+            if (source && Form(&source->self) == self)
                 source = source->pPrevious;
-            if (source)
-                calls->ReopenCure(invocation.cause, Form(&source->self), frame.Number(0));
+            const auto* index = frame.Argument(0);
+            if (source && index && index->type == BSScript::Variable::kInteger)
+                calls->RequestStage(invocation.cause, Form(&source->self), self, frame.Number(0));
         }
         return Empty(*stack);
     }

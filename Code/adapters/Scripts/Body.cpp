@@ -23,17 +23,77 @@ void SkipState(const char* apOperation)
                      "Further skips are counted.", apOperation);
 }
 
+// Keep only names from the VM's visitor. Acquire and release individual script objects outside its lock.
+struct QuestScripts final : BSScript::IForEachScriptObjectFunctor
+{
+    explicit QuestScripts(uint32_t aQuest)
+    {
+        const auto* game = GameVM::Get();
+        vm = game ? game->virtualMachine : nullptr;
+        auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+        const auto* form = TESForm::GetById(aQuest);
+        if (!policy || !form || form->formType != FormType::Quest || form->IsDeleted() || form->IsTemporary())
+            return;
+        handle = policy->GetHandleForObject(static_cast<uint32_t>(form->formType), form);
+        if (handle && handle != policy->EmptyHandle())
+            vm->ForEachBoundObject(handle, this);
+    }
+
+    uint32_t Visit(BSScript::Object* apObject, bool) override
+    {
+        if (apObject && apObject->pType && apObject->pType->linkedValid >= 2 && names.size() < 32)
+            if (const auto* name = apObject->pType->name.AsAscii(); name && *name)
+                names.emplace_back(name);
+        return 1;
+    }
+
+    BSScript::IVirtualMachine* vm{};
+    uint64_t handle{};
+    std::vector<std::string> names;
+};
+
+struct BoundScript
+{
+    BoundScript(const QuestScripts& aQuest, const std::string& aName)
+    {
+        aQuest.vm->FindBoundObject(aQuest.handle, aName.c_str(), &object);
+    }
+    NO_COPY_MOVE(BoundScript);
+    ~BoundScript()
+    {
+        if (object)
+            object->DecRef();
+    }
+
+    template <class F> void Variables(F aVisit) const
+    {
+        if (!object || !object->pType)
+            return;
+        auto* slot = reinterpret_cast<BSScript::Variable*>(object + 1);
+        const auto walk = [&](const auto& self, const BSScript::ObjectTypeInfo* type) -> void {
+            if (type->pParent)
+                self(self, type->pParent);
+            const auto* info = type->data ? type->GetVariables() : nullptr;
+            for (uint32_t i = 0; i < type->variableCount; ++i, ++slot)
+                if (info && info[i].name.AsAscii())
+                    aVisit(info[i], *slot);
+        };
+        walk(walk, object->pType);
+    }
+
+    BSScript::Object* object{};
+};
+
 struct BodyArguments final : BSScript::IFunctionArguments
 {
     explicit BodyArguments(BSScript::IVirtualMachine& aVm) : vm(aVm) {}
     BSScript::IVirtualMachine& vm;
     bool player{};
     float hours{};
-    int32_t stage{};
 
     bool Prepare(Statement* apArguments) const noexcept override
     {
-        if (!apArguments->SetSize(player || hours > 0 || stage ? 1U : 0U))
+        if (!apArguments->SetSize(player || hours > 0 ? 1U : 0U))
             return false;
         if (player)
         {
@@ -42,8 +102,6 @@ struct BodyArguments final : BSScript::IFunctionArguments
         }
         if (hours > 0)
             apArguments->vars->Set(hours);
-        else if (stage)
-            apArguments->vars->Set(stage);
         return true;
     }
 };
@@ -180,30 +238,25 @@ std::vector<uint32_t> Dispatch::PersonalQuests(bool (*aMatch)(std::string_view))
     return result;
 }
 
-void Dispatch::ReopenCure()
+bool ReferencesQuest(uint32_t aSource, uint32_t aTarget)
 {
-    const auto calls = Active();
-    if (!calls || calls->View()->local != calls->View()->host)
-        return;
-    const auto* game = GameVM::Get();
-    auto* vm = game ? game->virtualMachine : nullptr;
-    auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
-    auto* form = TESForm::GetById(kCureQuest);
-    if (!policy || !form || form->IsDeleted() || form->formType != FormType::Quest)
-        return;
-    auto* quest = static_cast<TESQuest*>(form);
-    const auto* previous = quest->GetStage(200);
-    if (!previous || !previous->IsDone() || quest->currentStage == 25)
-        return;
-    const auto handle = policy->GetHandleForObject(static_cast<uint32_t>(form->formType), form);
-    if (!handle || handle == policy->EmptyHandle())
-        return;
-    void* callback{};
-    BodyArguments args(*vm);
-    args.stage = 25;
-    const BSFixedString script("Quest"), method("SetCurrentStageID");
-    if (!vm->DispatchMethodCall(handle, script, method, &args, &callback))
-        spdlog::warn("Could not reopen the shared vampire cure quest");
+    const QuestScripts quest(aSource);
+    for (const auto& name : quest.names)
+    {
+        const BoundScript script(quest, name);
+        bool found{};
+        script.Variables([&](const auto&, const BSScript::Variable& value) {
+            if (auto* target = value.GetObject())
+            {
+                const auto handle = target->GetHandle();
+                if (BSScript::IsFormHandle(handle) && BSScript::FormIdOfHandle(handle) == aTarget)
+                    found = true;
+            }
+        });
+        if (found)
+            return true;
+    }
+    return false;
 }
 
 bool Dispatch::Invoke(BodyAction aAction)

@@ -151,7 +151,7 @@ struct NativeKind
     bool utility{}, gold{};
     uint8_t target{};
     Award award{};
-    bool method{}, startsQuest{}, relationship{};
+    bool method{}, startsQuest{}, stage{}, relationship{};
     bool place{}, disable{}, race{};
 };
 

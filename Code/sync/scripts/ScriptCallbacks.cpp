@@ -295,14 +295,18 @@ std::vector<BodyCall> ScriptCallbacks::DrainBodies()
     return std::exchange(m_bodies, {});
 }
 
-void ScriptCallbacks::ReopenCure(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aStage)
+void ScriptCallbacks::RequestStage(const ScriptCause& aCause, uint32_t aOrigin, uint32_t aQuest, uint32_t aStage)
 {
     const auto view = View();
-    if (aOrigin != kVampireQuest || aStage != 25 || !aCause.personal || view->host == view->local ||
-        aCause.line.player != view->local || !Addressed(*view, aCause))
+    if (!aOrigin || !aQuest || aQuest >= 0xff000000 || aStage >= UINT16_MAX || !aCause.personal ||
+        aCause.setup || aCause.departed || view->host == view->local || aCause.line.player != view->local ||
+        !Addressed(*view, aCause))
         return;
+    ScriptAction order{ScriptOp::Stage, view->local, aCause.line.character};
+    order.stage = {aOrigin, aQuest, static_cast<uint16_t>(aStage)};
     const std::lock_guard lock(m_lock);
-    m_pending.push_back({ScriptOp::ReopenCure, view->local, aCause.line.character});
+    if (OwnsQuest(aOrigin) && !OwnsQuest(aQuest))
+        m_pending.push_back(order);
 }
 
 void ScriptCallbacks::Granted(ScriptGrant aGrant)

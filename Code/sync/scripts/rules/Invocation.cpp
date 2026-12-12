@@ -298,6 +298,7 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
     }
     race = Named(aType, "Actor") && Named(aName, "SetRace");
     startsQuest = Named(aType, "Quest") && Named(aName, "Start");
+    stage = Named(aType, "Quest") && Named(aName, "SetCurrentStageID");
     relationship =
         Named(aType, "Actor") && (Named(aName, "GetRelationshipRank") || Named(aName, "SetRelationshipRank"));
     if (relationship && Named(aName, "SetRelationshipRank"))

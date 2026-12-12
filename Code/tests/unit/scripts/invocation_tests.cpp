@@ -669,3 +669,20 @@ TEST_CASE("A body helper may start without claiming an existing journal quest or
     start.bodyQuest = true;
     CHECK_FALSE(PlanNative(view, personal, start).suppress);
 }
+
+TEST_CASE("A stage request must be the living sender's own and cannot carry an item operation",
+          "[scripts][req:party/each-players-own:R9]")
+{
+    ScriptAction request{ScriptOp::Stage, guest, second};
+    request.stage = {0x04000032, 0x1001, 25};
+    const ActorFacts player{second, guest, true, true};
+    CHECK(DecideScriptOrder(host, guest, request, player, {}).stage);
+    CHECK_FALSE(DecideScriptOrder(host, host, request, player, {}).stage);
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, {first, guest, true, true}, {}).stage);
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, {second, guest, true, false}, {}).stage);
+    request.count = 1;
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}).stage);
+    request.count = 0;
+    request.stage.quest = 0xff000321;
+    CHECK_FALSE(DecideScriptOrder(host, guest, request, player, {}).stage);
+}

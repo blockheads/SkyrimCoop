@@ -1078,27 +1078,34 @@ TEST_CASE("A guest's transformation starts a local quest and keeps its stages an
     CHECK_FALSE(guest->Event({0x00030005c625, "OnRaceSwitchComplete"}, {}));
 }
 
-TEST_CASE_METHOD(ScriptGames, "After a prior cure the guest's disease can reopen only Falion's shared quest",
+TEST_CASE_METHOD(ScriptGames, "Only a live guest's body quest can request a stage it references in the shared story",
                  "[scripts][system-quests][req:party/each-players-own:R9]")
 {
     const auto calls = guest.ScriptInput();
     const auto cause = calls->Event({0x2001200000014, "OnEffectStart"}, {});
     REQUIRE(cause);
-    calls->ReopenCure(*cause, 0x5c625, 25);
-    calls->ReopenCure(*cause, 0xeafd5, 200);
-    calls->ReopenCure(*cause, 0xeafd5, 25);
+    const auto source = GENERATE(0xeafd5u, 0x05009876u);
+    const auto target = GENERATE(0x5c625u, 0x05003322u);
+    const StageRequest request{source, target, 25};
+    calls->StartedQuest(source, true);
+    vm->StartedQuest(source, true);
+    home.stages.insert({target, 25});
+    calls->RequestStage(*cause, source, target, 25);
     Frames();
-    CHECK(home.reopened == 0);
-    home.cured = true;
+    CHECK(home.advanced.empty()); // No such property on the source script.
+    home.links.insert({source, target});
     auto stale = *cause;
     stale.line.character = first;
-    calls->ReopenCure(stale, 0xeafd5, 25);
-    calls->ReopenCure(*cause, 0x5c625, 25);
+    calls->RequestStage(stale, source, target, 25);
+    calls->RequestStage(*cause, source, target, 200); // Not a stage on this target.
+    calls->RequestStage(*cause, target, source, 25);
+    calls->RequestStage(*cause, source, target, 65561); // Cannot wrap to 25.
     Frames();
-    CHECK(home.reopened == 0);
-    calls->ReopenCure(*cause, 0xeafd5, 25);
+    CHECK(home.advanced.empty());
+    calls->RequestStage(*cause, source, target, 25);
+    calls->RequestStage(*cause, source, target, 25);
     Frames();
-    CHECK(home.reopened == 1);
-    CHECK(away.reopened == 0);
-    CHECK(guest.JournalInput()->Shared(0x5c625));
+    CHECK(home.advanced == std::vector{request});
+    CHECK(away.advanced.empty());
+    CHECK(guest.JournalInput()->Shared(target));
 }

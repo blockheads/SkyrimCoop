@@ -29,9 +29,15 @@ bool IsScriptMenu(ScriptOp aOperation)
 ScriptOrder DecideScriptOrder(PlayerId aHost, PlayerId aSender, const ScriptAction& aRequest, const ActorFacts& aPlayer,
                               const ActorFacts& aTarget)
 {
-    if (aRequest.operation == ScriptOp::ReopenCure)
-        return {.reopenCure = aSender != aHost && aPlayer.player && aPlayer.alive && aSender == aPlayer.owner &&
-                              aRequest == ScriptAction{ScriptOp::ReopenCure, aSender, aPlayer.body}};
+    if (aRequest.operation == ScriptOp::Stage)
+    {
+        const auto& stage = aRequest.stage;
+        ScriptAction expected{ScriptOp::Stage, aSender, aPlayer.body};
+        expected.stage = stage;
+        return {.stage = aSender != aHost && aPlayer.player && aPlayer.alive && aSender == aPlayer.owner &&
+                         aRequest == expected && stage.source && stage.source < 0xff000000 && stage.quest &&
+                         stage.quest < 0xff000000 && stage.source != stage.quest && stage.stage != UINT16_MAX};
+    }
     if (aSender != aHost)
         return {};
     // A party price is owed even if the doer returned or left after the native ran.

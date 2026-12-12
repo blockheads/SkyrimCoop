@@ -4,6 +4,7 @@
 namespace Coop::Native
 {
 struct PersonalChecks;
+[[nodiscard]] bool ReferencesQuest(uint32_t aSource, uint32_t aTarget);
 
 // Called alongside the personal GLOB records, outside VM callbacks.
 // A missing or changed script never makes the rest of a character unavailable.

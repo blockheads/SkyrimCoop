@@ -1,6 +1,7 @@
 #pragma once
 #include <map>
 #include <scripts/ScriptPort.h>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -30,12 +31,12 @@ struct FakeScripts final : ScriptPort
         actions.push_back(aAction);
         return true;
     }
-    bool cured{};
-    unsigned reopened{};
-    void ReopenCure() override
+    std::set<std::pair<uint32_t, uint32_t>> links, stages;
+    std::vector<StageRequest> advanced;
+    void Stage(const ScriptCause&, const StageRequest& aStage) override
     {
-        if (cured)
-            ++reopened;
+        if (links.contains({aStage.source, aStage.quest}) && stages.contains({aStage.quest, aStage.stage}))
+            advanced.push_back(aStage);
     }
     std::optional<bool> visible{false};
     std::vector<SightTarget> checks;
