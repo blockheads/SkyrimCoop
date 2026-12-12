@@ -1,0 +1,202 @@
+#include <Messages/TimeMessages.h>
+#include <algorithm>
+#include <core/Lookup.h>
+#include <time/HostTime.h>
+#include <time/rules/Clock.h>
+#include <time/rules/Rest.h>
+
+namespace Coop
+{
+void HostTime::Join(GameLoop, PlayerId aPlayer)
+{
+    if (!m_players.try_emplace(aPlayer).second)
+        return;
+    m_interrupted = m_rest.has_value();
+    Rates();
+    // Sample the joining frame, even when the last anchor would still be close enough for everyone else.
+    m_anchor.reset();
+}
+
+void HostTime::Leave(GameLoop, PlayerId aPlayer)
+{
+    if (!m_players.erase(aPlayer))
+        return;
+    m_interrupted = m_rest.has_value();
+    Rates();
+}
+
+void HostTime::Interrupt(GameLoop)
+{
+    m_interrupted = m_rest.has_value();
+}
+
+void HostTime::Rates()
+{
+    for (auto& [player, clock] : m_players)
+    {
+        const float rate = SlowestOther(m_players, player);
+        if (rate != clock.sentRate)
+        {
+            clock.sentRate = rate;
+            m_out.SendTo(player, MessageFrom<NotifyTimeScale>({rate}));
+        }
+    }
+}
+
+bool HostTime::OnRequest(GameLoop, PlayerId aSender, const RequestMessage& aRequest)
+{
+    auto* member = Find(m_players, aSender);
+    if (!member)
+        return false;
+    if (const auto* input = MessageAs<WaitRequest>(aRequest))
+        Request(aSender, *input);
+    else if (const auto* clock = MessageAs<TimeScaleRequest>(aRequest))
+    {
+        if (ValidRate(clock->rate))
+        {
+            member->combat = clock->combat;
+            member->rate = clock->rate;
+            Rates();
+        }
+    }
+    else if (const auto* region = MessageAs<WeatherRegionRequest>(aRequest))
+    {
+        if (!region->region || StaticWeatherForm(region->region))
+        {
+            member->region = region->region;
+            member->sentWeather = 0;
+        }
+    }
+    else if (const auto* set = MessageAs<SetTimeCommandRequest>(aRequest))
+    {
+        if (set->minutes < 1440)
+            m_minutes = set->minutes;
+    }
+    else
+        return false;
+    return true;
+}
+
+void HostTime::Travel(GameLoop, PlayerId aLeader, uint64_t aTrip, float aHours)
+{
+    auto* member = Find(m_players, aLeader);
+    if (!member || !AdvanceTrip(m_host, aLeader, member->trip, aTrip, aHours))
+        return;
+    member->trip = aTrip;
+    m_trips.push_back(aHours);
+}
+
+void HostTime::Request(PlayerId aSender, const RestInput& aRequest)
+{
+    auto& member = m_players.at(aSender);
+    switch (DecideRest(m_players, m_rest ? &*m_rest : nullptr, aSender, aRequest))
+    {
+    case RestDecision::Ignore:
+        return;
+    case RestDecision::Refuse:
+        member.choice = aRequest.id;
+        return m_out.SendTo(aSender, MessageFrom<NotifyWaitState>(
+                                         {{}, aSender, aRequest.id, 0, false, RestPhase::Refused}));
+    case RestDecision::Open:
+        member.choice = aRequest.id;
+        for (auto& [_, player] : m_players)
+            player.ready = false;
+        m_rest = RestState{m_out.NewAction(), aSender, aRequest.id, aRequest.hours, aRequest.sleep,
+                           RestPhase::Opening, aRequest.hours * 3600};
+        m_opened = m_interrupted = false;
+        return;
+    case RestDecision::Ready:
+        member.ready = true;
+        return;
+    case RestDecision::Interrupt:
+        m_interrupted = true;
+        return;
+    }
+}
+
+void HostTime::Countdown(TimePort& aPort, const TimeModel& aCalendar, uint64_t aNow)
+{
+    auto& rest = *m_rest;
+    if (!m_opened)
+        m_since = aNow;
+    const auto before = rest.remaining;
+    if (rest.phase == RestPhase::Running)
+    {
+        // Sample even on an interrupt. The driver may have run another native step this frame.
+        if (const auto left = aPort.Remaining(); left && *left < rest.remaining)
+        {
+            rest.remaining = *left;
+            m_since = aNow;
+        }
+    }
+    const auto phase = NextRest(m_players, m_host, rest, aNow - std::min(m_since, aNow), m_interrupted);
+    if (m_opened && phase == rest.phase && before == rest.remaining)
+        return;
+    rest.calendar = aCalendar;
+    if (m_opened || phase != RestPhase::Finished)
+    {
+        rest.phase = phase;
+        m_out.Broadcast(MessageFrom<NotifyWaitState>(rest));
+    }
+    else
+    {
+        rest.phase = RestPhase::Refused;
+        m_out.SendTo(rest.starter, MessageFrom<NotifyWaitState>(rest));
+    }
+    m_opened = true;
+    m_since = aNow;
+    if (phase == RestPhase::Finished)
+    {
+        m_rest.reset();
+        m_anchor.reset();
+    }
+}
+
+void HostTime::Weather(TimePort& aPort, const SkyView& aSky)
+{
+    if (!StaticWeatherForm(aSky.shown))
+        return;
+    for (auto& [player, clock] : m_players)
+    {
+        if (!clock.region || player == m_host)
+            continue;
+        const auto region = *clock.region;
+        const auto weather = UseRegionWeather(aSky, region) ? aPort.RegionWeather(region, aSky.shown) : aSky.shown;
+        if (!StaticWeatherForm(weather) || clock.sentWeather == weather)
+            continue;
+        m_out.SendTo(player, MessageFrom<NotifyWeatherChange>({region, weather}));
+        clock.sentWeather = weather;
+    }
+}
+
+void HostTime::BetweenFrames(GameLoop, TimePort& aPort, uint64_t aNow)
+{
+    auto local = aPort.ReadTime();
+    Weather(aPort, local.sky);
+    if (!local.calendar || !ValidClock(*local.calendar))
+        return;
+    if (m_rest)
+        return Countdown(aPort, *local.calendar, aNow);
+    if ((!m_trips.empty() || m_minutes) && local.calendar->TimeScale > 0)
+    {
+        for (auto hours : m_trips)
+            for (; hours > 0; hours -= 24)
+                aPort.Advance(std::min(hours, 24.f));
+        m_trips.clear();
+        if (m_minutes)
+        {
+            if (const auto current = aPort.ReadTime().calendar)
+                if (const float gap = HoursUntil(current->Time, *m_minutes); gap > 0)
+                    aPort.Advance(gap);
+            m_minutes.reset();
+        }
+        m_anchor.reset();
+        local = aPort.ReadTime();
+    }
+    if (local.calendar && SendClock(m_anchor, *local.calendar, aNow, SlowestOther(m_players, {})))
+    {
+        m_anchor = ClockAnchor{*local.calendar, aNow};
+        m_out.Broadcast(MessageFrom<NotifyTimeSettings>({*local.calendar}), m_host);
+    }
+}
+} // namespace Coop
