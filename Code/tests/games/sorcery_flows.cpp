@@ -87,11 +87,16 @@ TEST_CASE_METHOD(FightGames, "Landing carries the exact entry and cast inputs to
     Frames(9);
     CHECK(home.magic.attempts == std::vector{fire});
     CHECK(home.native.reactions.empty());
+    CHECK(host.SpellCounts().refused == 1);
+    CHECK(host.SpellCounts().applied == 0);
+    CHECK(host.SpellCounts().rejected == 0);
     home.magic.outcome = SpellResult::Attacked;
     guest.magic.input->Post(fire);
     Frames(9);
     CHECK(home.magic.applied == std::vector{fire});
     CHECK(home.native.retaliated == std::vector{second});
+    CHECK(host.SpellCounts().applied == 1);
+    CHECK(host.SpellCounts().refused == 1);
     CHECK(home.native.health.at(guard.actor) == 180.f);
     CHECK(guest.magic.attempts.empty());
     JoinThird();
@@ -181,11 +186,14 @@ TEST_CASE_METHOD(FightGames, "Two enchantments on the same weapon and its brewed
     poison.crafted->effects[1].duration = 32;
     poison.source = 0;
     poison.sourceIsSpell = true;
+    guest.magic.input->Unsupported();
     guest.magic.input->Post(blade);
     guest.magic.input->Post(stronger);
     guest.magic.input->Post(poison);
     Frames(9);
     CHECK(home.magic.applied == std::vector{blade, stronger, poison});
+    CHECK(guest.game.SpellCounts().unsupported == 1);
+    CHECK(host.SpellCounts().applied == 3);
     CHECK(guest.magic.attempts.empty());
     JoinThird();
     CHECK(other.magic.attempts.empty());
@@ -207,10 +215,12 @@ TEST_CASE_METHOD(FightGames, "A landing awaiting a reference expires and cannot 
         host.Actors().RetireNpc(guard);
         host.Actors().Report(Dressed({guard.actor, LifeId{44}}));
         Frames();
+        CHECK(host.SpellCounts().stale == 1);
     }
     SECTION("The target never became available")
     {
         Frames(30);
+        CHECK(host.SpellCounts().expired == 1);
     }
     home.magic.outcome = SpellResult::Applied;
     Frames();

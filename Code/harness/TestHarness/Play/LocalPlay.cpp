@@ -227,6 +227,12 @@ std::shared_ptr<const InventoryView> InventoryStatus()
     return s_session && s_session->Playing() ? s_session->Playing()->Items().Status() : nullptr;
 }
 
+LandingCounts SpellCounts()
+{
+    const auto* game = s_session ? s_session->Playing() : nullptr;
+    return game ? game->SpellCounts() : LandingCounts{};
+}
+
 CombatLosses LostCombatWork()
 {
     const auto* game = s_session ? s_session->Playing() : nullptr;

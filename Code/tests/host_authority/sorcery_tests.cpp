@@ -24,6 +24,8 @@ TEST_CASE_METHOD(FightGames, "Only the authenticated live caster can ask the tar
     Frames(7);
     CHECK(home.magic.attempts.empty());
     CHECK(guest.magic.attempts.empty());
+    CHECK(host.SpellCounts().rejected == 8);
+    CHECK(host.SpellCounts().refused == 0);
     host.SetPlayer(ben, {second, false});
     post(second, second, LandingKind::Summon);
     Frames(7);

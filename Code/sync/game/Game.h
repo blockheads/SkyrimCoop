@@ -76,6 +76,13 @@ class Game
     Game& operator=(const Game&) = delete;
     Game(Game&&) = delete;
     Game& operator=(Game&&) = delete;
+    [[nodiscard]] LandingCounts SpellCounts() const
+    {
+        auto counts = m_live->magic.Counts();
+        if (m_live->host)
+            counts.rejected = m_live->host->magic.Rejected();
+        return counts;
+    }
     [[nodiscard]] CombatLosses LostCombatWork() const
     {
         return m_live->combat.Losses();
