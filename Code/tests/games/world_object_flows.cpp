@@ -651,7 +651,7 @@ TEST_CASE_METHOD(ObjectGames, "Each flash plays once but an arrival only sees th
     VisualCue flash{handle, 0, 0x92dec, 0.f};
     VisualCue shader{handle, 43, 0x1bee0, -1.f};
     VisualCue art{handle, 0, 0x1bee1, 10.f};
-    for (const auto cue : {flash, flash, shader, art})
+    for (const auto& cue : {flash, flash, shader, art})
         host.Objects().Inputs()->Visual(cue);
     Frame();
     CHECK(home.draws.empty());
