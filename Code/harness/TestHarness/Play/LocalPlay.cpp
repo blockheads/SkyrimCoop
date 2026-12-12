@@ -26,6 +26,7 @@ namespace
 {
 std::unique_ptr<NetworkGame> s_session;
 std::map<std::string, uint64_t> s_bytes;
+CopyProgress s_motion;
 uint64_t s_objectStates{};
 QuestSnapshot s_journal;
 std::optional<Runtime::PlaySession> s_play;
@@ -44,6 +45,11 @@ void CountPacket(bool aRequest, std::string_view aBytes)
     uint64_t opcode{};
     if (reader.Failed() || !reader.ReadBits(opcode, 8))
         return;
+    if (aRequest ? opcode == kRequestActorSample : opcode == kNotifyActorSample)
+    {
+        ++s_motion.samples;
+        s_motion.bytes += aBytes.size();
+    }
     if (!aRequest && opcode == kNotifyObjectState)
         ++s_objectStates;
     const auto index = static_cast<unsigned>(opcode);
@@ -76,6 +82,7 @@ std::unique_ptr<NetworkGame> Open(bool aHost, bool aCreate = false)
         return {};
     s_problem.clear();
     s_bytes.clear();
+    s_motion = {};
     s_objectStates = 0;
     s_journal = {};
     s_hud.Clear();
@@ -265,6 +272,16 @@ CombatLosses LostCombatWork()
 bool PartyInCombat()
 {
     return s_session && s_session->Playing() && s_session->Playing()->InCombat();
+}
+
+CopyWaits ReadCopyWaits()
+{
+    return s_session && s_session->Playing() ? s_session->Playing()->Actors().Waiting() : CopyWaits{};
+}
+
+CopyProgress SentMotion()
+{
+    return s_session ? s_motion : CopyProgress{};
 }
 
 std::shared_ptr<const CopyView> ActorStatus()

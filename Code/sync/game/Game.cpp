@@ -234,7 +234,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         auto& live = *m_live;
         live.inventory.Complete(loop, HostItems());
         live.motion.SendSamples(loop);
-        live.copies.Update(loop);
+        live.copies.Update(loop, aNow);
         live.objects.Update(loop, live.host ? &live.host->objects : nullptr, live.copies.View(loop).local);
         live.kills.Update(loop, aNow);
         live.crime.Update(loop);
@@ -485,7 +485,8 @@ void Game::BetweenFrames()
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
         if (showing)
-            m_live->copies.Reveal(loop, played, [this](const ActorKey& aKey) { return m_live->motion.Positioned(aKey); });
+            m_live->copies.Reveal(loop, m_now, played,
+                                  [this](const ActorKey& aKey) { return m_live->motion.Positioned(aKey); });
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->crime.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->crime : nullptr,
                                     m_now);

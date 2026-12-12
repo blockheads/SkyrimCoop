@@ -20,6 +20,7 @@ namespace Coop
 struct Conversation;
 struct InventoryView;
 struct CopyView;
+struct CopyWaits;
 struct CombatLosses;
 struct LandingCounts;
 namespace LocalPlay
@@ -47,6 +48,13 @@ struct QuestSnapshot
     uint64_t bytes{}, pages{}, records{}, withRoles{}, history{};
 };
 [[nodiscard]] QuestSnapshot ReadQuestSnapshot();
+struct CopyProgress
+{
+    uint64_t samples{};
+    uint64_t bytes{};
+};
+[[nodiscard]] CopyWaits ReadCopyWaits();
+[[nodiscard]] CopyProgress SentMotion();
 struct ObjectProgress
 {
     ObjectCounts host;

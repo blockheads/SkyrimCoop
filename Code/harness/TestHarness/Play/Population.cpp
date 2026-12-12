@@ -317,8 +317,12 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
     const auto* player = PlayerCharacter::Get();
     const auto lost = Coop::LocalPlay::LostCombatWork();
     const auto hits = Coop::LocalPlay::SpellCounts();
+    const auto waits = Coop::LocalPlay::ReadCopyWaits();
+    const auto motion = Coop::LocalPlay::SentMotion();
     return {{"ok", true},
             {"registered_private_bases", s_privateBases.size()},
+            {"copy_waits", {{"count", waits.count}, {"oldest_ms", waits.oldestMs}, {"timeouts", waits.timeouts}}},
+            {"sent_motion", {{"samples", motion.samples}, {"bytes", motion.bytes}}},
             {"spell_landings",
              {{"unsupported", hits.unsupported},
               {"rejected", hits.rejected},
