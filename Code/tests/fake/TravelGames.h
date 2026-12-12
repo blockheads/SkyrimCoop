@@ -1,5 +1,5 @@
 #pragma once
-#include <fake/ActorGames.h>
+#include <fake/ConversationGames.h>
 #include <fake/FakeFollowers.h>
 #include <fake/FakeMap.h>
 #include <fake/FakeSave.h>
@@ -23,6 +23,7 @@ struct TravelingGame
     FakeCopies copies;
     FakePlayback playback{copies};
     FakeFollowers followers;
+    FakeConversation menu;
     FakeTravel native{playback};
     FakeSave files{items, copies};
     FakeTime clock;
@@ -58,6 +59,7 @@ struct TravelingGame
                 .time = &clock,
                 .travel = &native,
                 .companions = &native,
+                .dialogue = &menu,
                 .scripts = &scripts, .followers = &followers,
                 .maps = &map, .scenes = &scenes})
     {

@@ -758,3 +758,53 @@ TEST_CASE_METHOD(TravelGames, "A follower appearing on a guest leader's landing 
     Frames(20);
     CHECK(away.overlaps.groups.empty());
 }
+
+TEST_CASE_METHOD(TravelGames, "Travelling ends a guest's conversation and the guest can join the next speaker",
+                 "[travel][dialogue][req:features/travel:R1][req:features/dialogue:R5]")
+{
+    DressPlayers();
+    host.Actors().Report(Dressed(guard));
+    Frames(16);
+    REQUIRE(away.copies.actors.contains(guard.actor));
+    guest.Conversations().Vote({DialogueAction::Talk, second, guard});
+    Frames(8);
+    REQUIRE(away.menu.screen.open);
+    REQUIRE_FALSE(away.menu.drawn.empty());
+    REQUIRE(home.menu.reading.active);
+    REQUIRE_FALSE(home.menu.screen.open);
+    const auto old = away.menu.display.turn.conversation;
+
+    // Even if the host's native dialogue manager has not cleared yet, a guest leaves at departure.
+    home.native.loading = true;
+    home.native.queue = QueuedMove{cave, 0, true};
+    Frames(10);
+    REQUIRE(away.native.Here() == cave);
+    REQUIRE(other.native.Here() == cave);
+    REQUIRE_FALSE(away.menu.screen.open);
+    CHECK_FALSE(home.menu.reading.active);
+    CHECK(home.menu.ends == 1);
+    host.Actors().RetireNpc(guard);
+    home.native.loading = false;
+    Frames(16);
+    Together(cave);
+    REQUIRE_FALSE(away.copies.actors.contains(guard.actor));
+
+    home.native.queue = QueuedMove{inn, 0, true};
+    Frames(16);
+    Together(inn);
+    const ActorLife next{guard.actor, LifeId{43}};
+    host.Actors().Report(Dressed(next));
+    Frames(16);
+    REQUIRE(away.copies.actors.at(guard.actor).key.body == next);
+    host.Conversations().Vote({DialogueAction::Talk, first, next});
+    Frames(8);
+    REQUIRE_FALSE(home.menu.drawn.empty());
+    guest.Conversations().Vote({DialogueAction::Talk, second, next});
+    Frames(8);
+    REQUIRE(away.menu.screen.open);
+    CHECK(away.menu.display.speaker == next);
+    CHECK(away.menu.display.turn.conversation != old);
+    CHECK(away.menu.drawn == home.menu.drawn);
+    CHECK(guest.Conversations().Current().participants == std::vector{ana, ben});
+    CHECK(home.menu.starts.size() == 2);
+}

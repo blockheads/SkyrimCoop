@@ -13,6 +13,7 @@ class Dialogue
     {
     }
     void Vote(const DialogueVote& aVote);
+    void Depart(GameLoop, ActorLife aLocal);
     [[nodiscard]] const Conversation& Current() const
     {
         return m_current;

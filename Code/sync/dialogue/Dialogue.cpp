@@ -16,6 +16,17 @@ void Dialogue::Vote(const DialogueVote& aVote)
     m_session.Send(MessageFrom<RequestDialogueVote>(aVote));
 }
 
+void Dialogue::Depart(GameLoop, ActorLife aLocal)
+{
+    // A guest's 40438 cannot end the host's manager. Leave this turn before its speaker unloads.
+    if (Participating(m_current, m_session.Local()) && m_leaving != m_current.turn.conversation)
+        Vote(MakeVote(m_current, aLocal, DialogueAction::Leave, 0));
+    if (m_pPort && m_menu.opened != ActionId{})
+        Hide();
+    m_subtitle.reset();
+    m_speech.clear();
+}
+
 bool Dialogue::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     if (const auto* update = MessageAs<NotifyConversation>(aNotice))
