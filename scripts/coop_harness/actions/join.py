@@ -319,7 +319,11 @@ class JoinActions:
         """The main menu's scan of every save (harness scan_saves: PopulateSaveList 35760, as Continue runs it), as a
         player coming from the main menu has had: the Journal's character map then knows every playthrough in the
         folder. The characters it saw."""
-        reply = ctx.player_command(instance, {"cmd": "scan_saves"})
+        def scan():
+            reply = ctx.player_command(instance, {"cmd": "scan_saves"})
+            return None if reply.get("pending") is True else reply
+
+        reply = ctx.wait_for("the save worker finishes and Skyrim scans its catalogue", scan, 30)
         ids = reply.get("characters")
         if not isinstance(ids, list) or any(type(c) is not int or not 0 <= c <= 0xFFFFFFFF for c in ids):
             raise ctx.failure(f"Invalid save catalogue: {reply}")
@@ -386,10 +390,16 @@ class JoinActions:
         # The engine saves no game while its player is down (CanSaveGame 35734): a refusal shows no file.
         pressed = ctx.press_key("", QUICKSAVE_KEY, sample=lambda: {
             instance or "host": ctx.death_state(instance).get("down") for instance in ("", "client")})
-        written = ctx.wait_for("the host's quicksave appears", lambda: ctx.save_files("") - before, 15, _game=_game,
-                               explain=lambda: {"down at the press": pressed})
-        _game = ctx.game('')
-        path = _game.my_games / "Saves" / next(iter(written))
+
+        def written():
+            names = [name for name in ctx.save_files("") - before if name.casefold().startswith("quicksave")]
+            if len(names) > 1:
+                raise ctx.failure(f"Multiple new quicksaves after F5: {names}")
+            return names[0] if names else None
+
+        name = ctx.wait_for("the host's quicksave appears", written, 15, _game=_game,
+                            explain=lambda: {"down at the press": pressed})
+        path = _game.my_games / "Saves" / name
         ctx.wait_for("the quicksave and co-save finish writing", ctx.saves_written(path), 15, _game=_game)
         return path
 

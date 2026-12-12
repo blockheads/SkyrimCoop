@@ -1,6 +1,7 @@
 """Admission and save observations without running Skyrim."""
+import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from unittest.mock import Mock, call, patch
 
@@ -19,6 +20,7 @@ def observe(label, predicate, timeout, **kwargs):
 class SaveProbes(unittest.TestCase):
     def setUp(self):
         self.ctx = Mock(failure=AssertionError)
+        self.ctx.wait_for.side_effect = observe
         self.identity = dict(character="0BADF00D", modded=True, game_modded=True)
         self.reuse = dict(outcome="joined", world=42, from_store=True, retried=False, payload_bytes=0)
 
@@ -30,6 +32,58 @@ class SaveProbes(unittest.TestCase):
         self.assertEqual(JoinActions.current_character(ctx, ""), dict(self.identity, character="00000000", modded=False))
         self.assertEqual(ctx.player_command.call_args_list, [
             call("", {"cmd": "scan_saves"}), call("", {"cmd": "current_character"})])
+
+    def test_scan_waits_for_the_worker_even_after_the_files_appear(self):
+        ctx = self.ctx
+        ctx.player_command.side_effect = [dict(pending=True), dict(characters=[1, 2])]
+        self.assertEqual(JoinActions.scan_saves(ctx, ""), dict(characters=["00000001", "00000002"]))
+        self.assertEqual(ctx.player_command.call_args_list, [call("", {"cmd": "scan_saves"})] * 2)
+
+    def test_f5_waits_for_its_own_save_even_when_an_autosave_appears_first(self):
+        ctx = self.ctx
+        ctx.game.return_value.my_games = Path("prefix")
+        quick = "Quicksave0_0BADF00D_1_QASmoke.ess"
+        old = {"Quicksave0_old.ess"}
+        earlier = old | {"Autosave1_0BADF00D_1_QASmoke.ess"}
+        ctx.save_files.side_effect = [old, earlier, earlier | {quick}]
+        ctx.saves_written.return_value = lambda: True
+        path = JoinActions.make_host_quicksave(ctx)
+        self.assertEqual(path, Path("prefix/Saves") / quick)
+        ctx.saves_written.assert_called_once_with(path)
+
+    def test_ambiguous_f5_output_is_not_adopted_for_cleanup(self):
+        ctx = self.ctx
+        ctx.save_files.side_effect = [set(), {"Quicksave0_one.ess", "Quicksave0_two.ess"}]
+        with self.assertRaisesRegex(AssertionError, "Multiple new quicksaves"):
+            JoinActions.make_host_quicksave(ctx)
+        ctx.saves_written.assert_not_called()
+
+    def test_host_journal_needs_current_saves_both_playthroughs_and_show_all(self):
+        ctx = self.ctx
+        ids = [self.identity["character"], "0C0FFEE0"]
+        complete = dict(saves=1, rows=ids + ["FFFFFFFF"])
+        ctx.scan_saves.return_value = dict(characters=ids)
+        ctx.saves_written.side_effect = lambda path: path.exists
+        with tempfile.TemporaryDirectory() as folder:
+            quick = Path(folder, "Quicksave0.ess")
+            other = Path(folder, "Save900.ess")
+            unrelated = Path(folder, "Autosave1.ess")
+            unrelated.write_bytes(b"keep")
+            ctx.make_host_quicksave.return_value = quick
+            for listing in (complete, dict(complete, saves=0), dict(complete, rows=ids),
+                            dict(complete, rows=[ids[0], "FFFFFFFF"])):
+                ctx.journal_character_rows.return_value = listing
+                quick.write_bytes(b"TESV_SAVEGAME")
+                quick.with_suffix(".skse").write_bytes(b"SKSE")
+                with self.subTest(listing=listing), ExitStack() as files:
+                    visit = nullcontext((self.identity, files))
+                    files.enter_context(patch.object(join, "host_playthrough", return_value=visit))
+                    files.enter_context(patch.object(join.native_save, "save_path", return_value=other))
+                    if listing != complete:
+                        files.enter_context(self.assertRaisesRegex(AssertionError, "Host Load"))
+                    join.check_host_catalogue(ctx)
+                self.assertEqual(list(Path(folder).iterdir()), [unrelated])
+                self.assertEqual(unrelated.read_bytes(), b"keep")
 
     def test_no_missing_ids_or_flags_are_interpreted_as_qasmoke(self):
         for reply in ({}, {"character": 0, "modded": True}, {"character": False, "modded": 0, "game_modded": False}):
@@ -50,7 +104,6 @@ class SaveProbes(unittest.TestCase):
 
     def test_a_load_keeps_the_actual_guest_seat_after_rejoining(self):
         ctx = self.ctx
-        ctx.wait_for.side_effect = observe
 
         def status(seat, world, transfer=True):
             return dict(player_id=seat, player=dict(has_3d=True), line=dict(online=True),

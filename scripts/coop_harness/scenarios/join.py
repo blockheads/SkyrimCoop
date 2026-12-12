@@ -1,12 +1,13 @@
 """Scenarios join for the co-op harness."""
 import json
 import math
+import os
 import shutil
 import time
 from contextlib import ExitStack, contextmanager
 from uuid import uuid4
 
-from . import native_save
+from . import native_save, solo_save
 from ..common import (
     ARMSMAN,
     BODY_CATEGORY,
@@ -50,9 +51,7 @@ def _checkpoint(ctx, files, instance, name=None):
     path = native_save.save_path(ctx, instance, name or "Session" + uuid4().hex[:16])
     native_save.unused(ctx, path)
     ctx.console_on(instance, f"save {path.stem}")
-    ctx.wait_for("Skyrim writes the checkpoint and co-save", ctx.saves_written(path), 30)
-    for part in (path, path.with_suffix(".skse")):
-        files.callback(native_save.remove_created, part, part.stat())
+    solo_save.own(ctx, files, path)
     return path.stem
 
 
@@ -565,21 +564,24 @@ def host_playthrough(ctx):
 def check_host_catalogue(ctx):
     """R3 permits the host to load other playthroughs. The guest still gets an empty Journal."""
     with host_playthrough(ctx) as (loaded, files):
-        quick = ctx.make_host_quicksave()
         other = native_save.save_path(ctx, "host", _save_name(900, "0C0FFEE0", False))
         native_save.unused(ctx, other)
-        for source in (quick, quick.with_suffix(".skse")):
-            files.callback(native_save.remove_created, source, source.stat())
+        quick = ctx.make_host_quicksave()
+        for source in solo_save.own(ctx, files, quick):
             target = other.with_suffix(source.suffix)
             with source.open("rb") as src, target.open("xb") as dest:
-                shutil.copyfileobj(src, dest)
-            files.callback(native_save.remove_created, target, target.stat())
+                try:
+                    shutil.copyfileobj(src, dest)
+                    dest.flush()
+                finally:
+                    files.callback(native_save.remove_created, target, os.fstat(dest.fileno()))
         expected = {loaded["character"], "0C0FFEE0"}
         seen = ctx.scan_saves("")["characters"]
         if not expected.issubset(seen):
             raise ctx.failure(f"Host scan missed a playthrough: {seen}, expected {expected}")
         listed = ctx.journal_character_rows("")
-        if not listed["saves"] or not (expected | {"FFFFFFFF"}).issubset(listed["rows"]):
+        if (type(listed["saves"]) is not int or listed["saves"] < 1
+                or not (expected | {"FFFFFFFF"}).issubset(listed["rows"])):
             raise ctx.failure(f"Host Load needs the active saves, both characters and Show all saves: {listed}")
 
 
@@ -589,9 +591,10 @@ def scenario_host_quicksaves_after_loading_unflagged_save(ctx):
     a pair set with the name's flag made that add a catalogue entry under Save_Impl's pointer, a use after free
     (crash 2026-11-28-05-55-26, save-game.md, The modded flag is half the character)."""
     with host_playthrough(ctx) as (loaded, files):
+        if not loaded["game_modded"]:
+            raise ctx.failure("The unflagged-load regression requires a modded game")
         quick = ctx.make_host_quicksave()
-        for path in (quick, quick.with_suffix(".skse")):
-            files.callback(native_save.remove_created, path, path.stat())
+        solo_save.own(ctx, files, quick)
         fields = quick.stem.split("_")
         if (not fields[0].lower().startswith("quicksave")
                 or fields[1:3] != [loaded["character"], str(int(loaded["modded"]))]):

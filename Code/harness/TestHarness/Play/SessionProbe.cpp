@@ -1,3 +1,4 @@
+#include <Forms/TESForm.h>
 #include <Functions/SaveLoad.h>
 #include <Interface/UI.h>
 #include <Play/Runtime.h>
@@ -43,8 +44,10 @@ Json ScanSaves(BGSSaveLoadManager& aManager)
     // Continue's all-character scan also populates the map used by Journal > Load > T.
     // Do not rebuild a list belonging to an open menu or an in-flight save.
     const auto* ui = UI::Get();
-    if (!ui || ui->GetMenuOpen("Journal Menu") || !Coop::Runtime::Saves().Idle())
-        return Failure("close the Journal and wait for saves to finish");
+    if (!ui || ui->GetMenuOpen("Journal Menu"))
+        return Failure("close the Journal before scanning saves");
+    if (!Coop::Runtime::Saves().Idle())
+        return {{"ok", true}, {"pending", true}};
     ENGINE_FUNCTION(populate, 35760);
     populate(&aManager);
     auto characters = Json::array();
