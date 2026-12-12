@@ -48,6 +48,37 @@ TEST_CASE_METHOD(BodyGames, "Only a real contact source and a matching player's 
     CHECK(home.Track().latest.parts == accepted.latest.parts);
 }
 
+TEST_CASE("A missing subject loses its resting pose and action even without a retirement notice",
+          "[Physics][physics][corpse-rest]")
+{
+    Session session(world, ana, ana);
+    REQUIRE(session.Admit(ana));
+    REQUIRE(session.Admit(ben));
+    FakeBodies native;
+    const ActorRole actor{guard, ana, false, false};
+    LooseItem item{bucket.subject, plainMug, true};
+    bool present = true;
+    HostBodies bodies(session, &native,
+                      {.item = [&](SubjectId) { return &item; },
+                       .actor = [&](SubjectId aId) { return present && aId == guard.actor ? &actor : nullptr; },
+                       .follow = [](const BodyTrack&, bool) {}});
+    const BodySample samples[]{native.Add(fallen, 20, BodyPhase::Dead).sample, native.Add(bucket, 30).sample};
+    bodies.Restore(samples);
+    REQUIRE(bodies.Snapshot().size() == 2);
+    REQUIRE(bodies.Tracking(guard));
+    REQUIRE(bodies.LastRest(bucket) != ActionId{});
+    bodies.Tick(1);
+    present = item.present = false;
+    bodies.Tick(1002);
+    present = item.present = true;
+    CHECK_FALSE(bodies.Tracking(guard));
+    CHECK(bodies.LastRest(bucket) == ActionId{});
+    CHECK(bodies.Snapshot().empty());
+    static_cast<void>(session.Outgoing());
+    bodies.WriteSnapshot(ben);
+    CHECK(session.Outgoing().empty());
+}
+
 TEST_CASE("Landing closes the drag and rejects a fresh grab of the dead life before the player stands",
           "[Physics][physics][corpse-drag]")
 {

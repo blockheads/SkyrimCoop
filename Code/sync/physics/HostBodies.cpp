@@ -198,6 +198,8 @@ void HostBodies::Tick(uint64_t aNow)
     if (aNow >= m_sweep)
     {
         m_sweep = aNow + 1000;
+        std::erase_if(m_returning, [&](BodyId aId) { return !Available(aId); });
+        std::erase_if(m_placed, [&](const auto& aRow) { return !Available(aRow.first); });
         std::erase_if(m_tracks, [&](const auto& aRow) { return aRow.second.resting && !Available(aRow.first); });
     }
     for (auto it = m_heard.begin(); it != m_heard.end();)

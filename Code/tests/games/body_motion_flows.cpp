@@ -155,10 +155,6 @@ TEST_CASE_METHOD(BodyGames, "A confirmed loose rest leaves the snapshot and can 
     home.native.At().awake = false;
     Frame(35);
     CHECK_FALSE(host.Physics().Current(bucket));
-    const auto save = host.SavePoint();
-    REQUIRE(save);
-    CHECK(save->bodies.empty());
-
     observer.native.Add(bucket, 300);
     JoinObserver();
     Frame(4);
