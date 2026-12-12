@@ -48,6 +48,9 @@ TEST_CASE("A damage proposal only lowers finite object health", "[objects][destr
 
 TEST_CASE("A restored door uses the end key of the played sequence", "[objects][pose]")
 {
+    // RuinsWoodDoor01, once at normal speed and once at half speed.
+    CHECK(EndKey(2, 1.f, 0.6667f) == 0.6667f);
+    CHECK(EndKey(1, 0.5f, 0.6667f) == 0.6667f / 0.5f);
     CHECK(EndKey(2, 2.f, 3.f) == 1.5f);
     CHECK_FALSE(EndKey(0, 1.f, 3.f));
     CHECK_FALSE(EndKey(2, 0.f, 3.f));
