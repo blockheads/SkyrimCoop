@@ -198,6 +198,17 @@ class HandlerLayout(unittest.TestCase):
                 self.assertEqual(code, 1, printed)
                 self.assertIn(f"{source} includes sync/inventory/Store.h", printed)
 
+    def test_sync_handles_portable_records_but_file_streams_live_outside_sync(self):
+        for header in ("fstream", "cstdio", "stdio.h"):
+            with self.subTest(header=header):
+                include = f"#include <{header}>"
+                code, printed = strict({"sync/join/PortableRecord.cpp": include}, "--list")
+                self.assertEqual(code, 1, printed)
+                self.assertIn("sync opens files", printed)
+                code, printed = strict({"plugin/Play/LocalCharacters.cpp": include})
+                self.assertEqual(code, 0, printed)
+        self.assertEqual(strict({"sync/join/PortableRecord.cpp": "#include <string_view>"})[0], 0)
+
     def test_tests_have_their_own_tree_and_can_use_production(self):
         code, printed = strict({"tests/unit/mounts/board_tests.cpp": "#include <mounts/Mounts.h>",
                                 "sync/mounts/Mounts.h": "", "hooks/old_tests.cpp": ""})

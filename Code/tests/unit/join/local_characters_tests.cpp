@@ -5,7 +5,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
-#include <join/LocalCharacters.h>
+#include <join/PortableRecord.h>
 #include <join/SaveTransfer.h>
 #include <join/rules/Arrival.h>
 #include <string>
@@ -130,7 +130,7 @@ TEST_CASE("A damaged, misplaced or incompatible guest record cannot hide another
     fs::copy_file(folder.record, folder.directory / "fedcba9876543210-8000000000000001.tmp");
     fs::copy_file(folder.record, folder.directory / "unrelated.rec");
 
-    auto version = LocalCharacters::kVersion;
+    auto version = kPortableVersion;
     std::string suffix;
     bool corrupt = false;
     SECTION("A character belonging to a different account")
@@ -191,7 +191,7 @@ TEST_CASE("Loading many small guest records bounds the picker without deleting a
     for (uint64_t id = 1; id <= 257; ++id)
     {
         guest.id = CharacterId{id};
-        const auto payload = Wire::ToBytes(LocalCharacters::kVersion) + Wire::ToBytes(guest);
+        const auto payload = Wire::ToBytes(kPortableVersion) + Wire::ToBytes(guest);
         Write(folder.directory / std::format("{:016x}-{:016x}.rec", kAccount, id),
               payload + SaveTransfer::Digest(payload));
     }

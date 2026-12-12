@@ -2,7 +2,7 @@
 #include <catch2/catch.hpp>
 #include <chrono>
 #include <filesystem>
-#include <join/LocalCharacters.h>
+#include <plugin/Play/LocalCharacters.h>
 
 namespace Coop::Tests
 {

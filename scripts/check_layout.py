@@ -206,6 +206,8 @@ def main(argv):
         if is_feature(origin) and re.search(r"\bfriend\s+(?:(?:class|struct)\s+)?(?:Coop::)?Game\s*;", COMMENTS.sub("", text)):
             friends.append(source)
         for include in INCLUDE.findall(text):
+            if origin.startswith("sync/") and include in {"fstream", "cstdio", "stdio.h"}:
+                findings["sync opens files (must be 0)"][origin, "file I/O"].append((source, include))
             included = resolve(include, source, files)
             target = files.get(included) if included else None
             if not target:
