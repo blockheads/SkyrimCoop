@@ -29,6 +29,7 @@ struct TravelingGame
     FakeScripts scripts;
     FakeScenes scenes;
     Game game;
+    bool followedDuringUpdate{};
     TravelingGame(PlayerId aPlayer, ActorLife aBody, Destination aStart, bool aTransfer = false)
         : game(world, aPlayer, ana, aBody,
                {.inventory = items,
@@ -47,7 +48,9 @@ struct TravelingGame
     void Frame(uint64_t aNow)
     {
         native.Process(*game.Trips().Gate());
+        const auto followed = native.follows.size();
         game.UpdateAt(aNow);
+        followedDuringUpdate |= native.follows.size() != followed;
         game.BetweenFrames();
     }
 };

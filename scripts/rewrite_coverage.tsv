@@ -530,3 +530,6 @@ replaced	features/tools:R6	A guest's console setstage on its own quest changes i
 
 # world_flows.cpp
 replaced	general/same-on-every-game:R2	A guest's Papyrus MoveTo on an NPC routes to the host and moves everyone's copy	A guest's personal MoveTo on a stable horse moves the host life and both guest copies	A guest's personal MoveTo addresses its copy by life. The host alone moves the horse to (900, 200, 10), and both guests follow. A stale life and a player target cannot move.
+replaced	features/travel:R1	Party travel loads exterior cells between frames	The guest queues an exterior cell only between frames	Both visitors check for Follow calls during every network update, then arrive through one exterior move.
+replaced	party/the-partys:R1	Host quest alias changes run between frames	Journal roles change between frames and disconnect discards a delivered change	Neither role fill nor clear reaches the guest during network update. Each applies on the next frame.
+replaced	party/the-partys:R1	A disconnected guest cancels queued quest changes	Journal roles change between frames and disconnect discards a delivered change	The guest receives a real quest delta over ENet then disconnects before applying it. Its journal stays stopped.

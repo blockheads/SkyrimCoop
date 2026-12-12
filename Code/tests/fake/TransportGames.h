@@ -3,6 +3,7 @@
 #include <deque>
 #include <fake/FakePlay.h>
 #include <fake/FakePlayback.h>
+#include <fake/FakeQuests.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeScenes.h>
 #include <fake/Party.h>
@@ -22,6 +23,7 @@ struct TransportPlayer
     FakeCopies copies;
     FakePlayback playback{copies};
     FakeSave files{items, copies};
+    FakeQuests journal;
     FakeScenes screen;
     uint64_t account;
     NetworkGame net;
@@ -31,7 +33,7 @@ struct TransportPlayer
     TransportPlayer(const std::map<uint16_t, uint64_t>& aAccounts, uint64_t aAccount, LocalInstall aInstall)
         : account(aAccount),
           net({.inventory = items, .copies = &copies, .movement = &playback, .animation = &playback,
-               .saves = &files, .scenes = &screen},
+               .saves = &files, .quests = &journal, .scenes = &screen},
               std::move(aInstall), [&aAccounts](uint16_t aPort) -> uint64_t {
                   const auto it = aAccounts.find(aPort);
                   return it == aAccounts.end() ? 0 : it->second;

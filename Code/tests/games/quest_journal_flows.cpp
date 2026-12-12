@@ -7,6 +7,7 @@
 #include <fake/FakeQuests.h>
 #include <fake/FakeSave.h>
 #include <fake/FakeScripts.h>
+#include <fake/TransportGames.h>
 #include <game/GameInput.h>
 #include <quests/rules/Journal.h>
 
@@ -739,4 +740,65 @@ TEST_CASE_METHOD(JournalGames, "A console stage on the guest's own werewolf ques
     CHECK(away.records.at(beast).stage == 100);
     CHECK(home.records.at(beast) == QuestRecord{beast});
     CHECK(home.notices.empty());
+}
+
+TEST_CASE_METHOD(TransportGames, "Journal roles change between frames and disconnect discards a delivered change",
+                 "[quests][transport][engine-scheduling][req:party/the-partys:R1]")
+{
+    auto& source = local.journal.records[radiant];
+    auto& target = visitor.journal;
+    source = {radiant};
+    target.records[radiant] = source;
+    Connect();
+    const auto input = guest.Playing()->JournalInput();
+    constexpr uint32_t ref = 0x1a677;
+    const auto deliver = [&] {
+        bool received = false;
+        guest.ObservePackets([&](const PacketView& packet) {
+            if (!packet.incoming)
+                return;
+            Wire::Buffer::Reader in(packet.bytes);
+            WorldId stamp{};
+            Wire::Read(in, stamp);
+            const auto message = NotifyMessageFactory{}.Extract(in);
+            REQUIRE(message);
+            if (const auto* page = MessageAs<NotifyQuests>(*message); page && !page->snapshot)
+                for (const auto& record : page->records)
+                    if (record.form == radiant)
+                        received = true;
+        });
+        host.Playing()->JournalInput()->Changed(radiant);
+        for (int i = 0; i < 100 && !received; ++i)
+        {
+            local.Frame(++now);
+            guest.Update(now);
+        }
+        guest.ObservePackets({});
+        REQUIRE(received);
+    };
+    const QuestRecord started{radiant, 1, 10, {10}, {}, {{4, RoleKind::Reference, {ref}}}};
+    source = started;
+    REQUIRE_FALSE(input->Role(radiant, 4));
+    deliver();
+    CHECK_FALSE(input->Role(radiant, 4));
+    CHECK(target.roles.empty());
+    guest.BetweenFrames();
+    CHECK(input->Role(radiant, 4) == RoleAddress{ref});
+
+    source = {radiant};
+    deliver();
+    CHECK(input->Role(radiant, 4) == RoleAddress{ref});
+    guest.BetweenFrames();
+    CHECK(input->Role(radiant, 4) == RoleAddress{});
+
+    source = started;
+    const auto restores = target.restores;
+    const auto opened = target.opened;
+    deliver();
+    guest.Close();
+    guest.BetweenFrames();
+    REQUIRE_FALSE(guest.Playing());
+    CHECK(target.restores == restores);
+    CHECK(target.opened == opened);
+    CHECK(input->Role(radiant, 4) == RoleAddress{});
 }

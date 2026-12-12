@@ -535,3 +535,15 @@ TEST_CASE_METHOD(TravelGames, "A guest cannot turn a local MoveTo into a world s
     CHECK(away.native.nativeMoves == 0);
     Together(inn);
 }
+
+TEST_CASE_METHOD(TravelGames, "The guest queues an exterior cell only between frames",
+                 "[travel][engine-scheduling][req:features/travel:R1]")
+{
+    home.native.queue = QueuedMove{road, 0, true};
+    Frames(12);
+    Together(road);
+    CHECK(away.native.follows == std::vector{road});
+    CHECK(away.native.nativeMoves == 1);
+    CHECK_FALSE(away.followedDuringUpdate);
+    CHECK_FALSE(other.followedDuringUpdate);
+}
