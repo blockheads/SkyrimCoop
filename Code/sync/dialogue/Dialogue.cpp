@@ -1,0 +1,160 @@
+#include <Messages/ConversationMessages.h>
+#include <algorithm>
+#include <dialogue/Dialogue.h>
+#include <dialogue/rules/Conversation.h>
+#include <dialogue/rules/Lines.h>
+#include <utility>
+
+namespace Coop
+{
+void Dialogue::Vote(const DialogueVote& aVote)
+{
+    if (aVote.action == DialogueAction::Leave)
+        m_leaving = aVote.turn.conversation;
+    m_session.Send(MessageFrom<RequestDialogueVote>(aVote));
+}
+
+void Dialogue::OnNotice(GameLoop, const NotifyMessage& aNotice)
+{
+    if (const auto* update = MessageAs<NotifyConversation>(aNotice))
+    {
+        m_current = update->current;
+        m_menu.restore |= update->restore;
+    }
+    if (!m_pPort || !m_session.AcceptingInput())
+        return;
+    if (const auto* speech = MessageAs<NotifyNpcSpeech>(aNotice); speech && ValidSpeech(*speech))
+        m_speech.push_back(*speech);
+}
+
+void Dialogue::Hide()
+{
+    m_pPort->Display({});
+    m_pPort->Hide();
+    m_menu = {};
+}
+
+void Dialogue::Drawn()
+{
+    DialogueDisplay display{m_current.speaker, m_current.turn};
+    for (const auto& row : m_current.rows)
+        display.topics.push_back(row.line.topic);
+    m_pPort->Display(display);
+    m_menu.drawn = m_current.turn;
+    m_menu.rows = m_current.rows;
+    m_menu.restore = false;
+    m_menu.waiting = 0;
+}
+
+bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
+{
+    const auto id = m_current.turn.conversation;
+    switch (DecideMenu(m_menu, m_current, aScreen, m_session.Local()))
+    {
+    case MenuStep::Hide:
+        Hide();
+        break;
+    case MenuStep::Interrupt:
+        if (m_menu.waiting % 30 == 0)
+            m_pPort->CloseWindows();
+        return ++m_menu.waiting == 180;
+    case MenuStep::Suspend:
+        if (m_menu.opened != ActionId{})
+        {
+            Hide();
+            m_menu.interrupted = id;
+        }
+        break;
+    case MenuStep::Open:
+        if (m_pPort->Open(m_current))
+        {
+            m_menu.opened = m_menu.interrupted = id;
+            m_menu.pending = true;
+            m_menu.waiting = 0;
+            m_pPort->Display({m_current.speaker, m_current.turn});
+        }
+        else
+            return ++m_menu.waiting == 180;
+        break;
+    case MenuStep::List:
+    {
+        const bool refill = m_menu.restore || !SameDrawing(m_menu.rows, m_current.rows);
+        if (m_pPort->List(m_current, refill))
+        {
+            if (refill)
+                m_menu.shared.reset();
+            Drawn();
+        }
+        else
+            return ++m_menu.waiting == 180;
+        break;
+    }
+    case MenuStep::Answer:
+        if (m_pPort->Answer(m_current.picked))
+            Drawn();
+        break;
+    case MenuStep::Wait:
+        if (m_menu.opened == id && id != ActionId{} && aScreen.open && aScreen.ready &&
+            m_menu.drawn.response != m_current.turn.response)
+            Drawn();
+        break;
+    }
+    return false;
+}
+
+void Dialogue::Follow(const DialogueScreen& aScreen, ActorLife aLocal)
+{
+    const auto move = DecideHighlight(m_menu, m_current, aScreen);
+    m_menu.quiet = aScreen.cursor != m_menu.cursor ? 0 : std::min(m_menu.quiet + 1, 3u);
+    m_menu.cursor = aScreen.cursor;
+    m_menu.selected = aScreen.highlight;
+    if (move == HighlightStep::Follow)
+    {
+        m_menu.shared = m_current.highlight;
+        m_menu.selected = m_current.highlight;
+        m_pPort->Highlight(m_current.highlight);
+    }
+    else if (move == HighlightStep::Share)
+        Vote(MakeVote(m_current, aLocal, DialogueAction::Highlight, *aScreen.highlight));
+}
+
+bool Dialogue::Present(GameLoop, ActorLife aLocal, const Conversation* apHost)
+{
+    if (!m_pPort || !m_session.AcceptingInput())
+        return false;
+    if (apHost && m_current != *apHost)
+        m_current = *apHost;
+    bool warn = false;
+    if (m_leaving != m_current.turn.conversation || !Participating(m_current, m_session.Local()))
+        m_leaving = {};
+    if (m_leaving != ActionId{})
+    {
+        if (m_menu.opened != ActionId{})
+            Hide();
+    }
+    else if (m_menu.opened != ActionId{} || Participating(m_current, m_session.Local()))
+    {
+        const auto screen = m_pPort->Screen();
+        if (screen.open)
+            m_menu.pending = false;
+        warn = UpdateMenu(screen);
+        if (m_menu.opened != ActionId{})
+            Follow(screen, aLocal);
+    }
+    else
+        m_menu = {};
+    for (const auto& part : m_speech)
+        m_pPort->Hear(part);
+    m_speech.clear();
+    return warn;
+}
+
+void Dialogue::Shutdown(GameLoop, bool aReplaced)
+{
+    if (auto* port = std::exchange(m_pPort, nullptr))
+        port->Reset(aReplaced);
+    m_current = {};
+    m_speech.clear();
+    m_menu = {};
+}
+} // namespace Coop

@@ -90,9 +90,10 @@ struct ConversationUpdate
 {
     Conversation current;
     bool restore{}; // A refused click spent the menu's pick lock.
+    bool interrupt{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(current, restore);
+        a(current, restore, interrupt);
     }
     bool operator==(const ConversationUpdate&) const = default;
 };

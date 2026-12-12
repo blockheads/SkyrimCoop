@@ -24,6 +24,7 @@ struct VoteDecision
     std::optional<DialogueLine> line;
 };
 
+[[nodiscard]] bool InterruptOffers(const DialogueRequest& aRequest, PlayerId aHost, bool aValidSpeaker);
 [[nodiscard]] bool Participating(const Conversation& aCurrent, PlayerId aPlayer);
 [[nodiscard]] PlayerId AnswerTo(std::span<const Talker> aParty, const Conversation& aCurrent, PlayerId aHost);
 [[nodiscard]] VoteDecision DecideVote(const Conversation& aCurrent, std::span<const JudgedRow> aRows,
