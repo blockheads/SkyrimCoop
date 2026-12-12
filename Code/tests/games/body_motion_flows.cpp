@@ -333,8 +333,78 @@ TEST_CASE_METHOD(BodyGames, "A knocked actor waits for its owner and keeps the r
     CHECK_FALSE(host.Physics().Current(fallen));
 }
 
+TEST_CASE_METHOD(BodyGames, "Any living player can drag a dead player and leave the same bones on all three games",
+                 "[physics][death][corpse-drag][req:party/between-players:R6]")
+{
+    JoinObserver();
+    Frame(6);
+    const auto route = GENERATE(0, 1, 2);
+    auto& victim = route == 0 ? home : away;
+    auto& dragger = route == 0 ? away : route == 1 ? home : observer;
+    const BodyId corpse{victim.body.actor, victim.body.life};
+    host.SetPlayer(victim.player, {victim.body, false});
+    auto report = Dressed(victim.body);
+    report.state.dead = true;
+    report.state.health.current = 0;
+    victim.game.Actors().Report(report);
+    Frame(6);
+    for (auto* side : {&home, &away, &observer})
+        side->native.Add(corpse, 35, BodyPhase::Dead).awake = true;
+    Frame(42);
+    REQUIRE(victim.Track(corpse).resting);
+
+    dragger.native.At(corpse).held = true;
+    Frame(6);
+    REQUIRE(victim.Track(corpse).dragger == dragger.body);
+    REQUIRE(victim.Track(corpse).writer == dragger.player);
+    dragger.native.Move(corpse, 270);
+    Frame(9);
+    CHECK(victim.Track(corpse).latest.parts.front().position.x == 270);
+    if (&dragger == &observer)
+    {
+        SECTION("The guest leaves while holding the other guest")
+        {
+            host.Leave(cy);
+            joined = false;
+            Frame(12);
+            for (auto* side : {&home, &away})
+            {
+                CHECK(side->Track(corpse).resting);
+                CHECK(side->Track(corpse).dragger == ActorLife{});
+                CHECK(side->native.At(corpse).sample.parts.front().position.x == 270);
+            }
+            return;
+        }
+        SECTION("The guest releases normally") {}
+    }
+    dragger.native.At(corpse).held = false;
+    Frame(6);
+    REQUIRE(victim.Track(corpse).dragger == ActorLife{});
+
+    // The last free slide loses its motion packets. Rest carries the complete pose.
+    dropMotion = true;
+    dragger.native.Move(corpse, 328);
+    dragger.native.At(corpse).sample.parts.back().position.z = 41;
+    Frame(45);
+    CHECK(lost > 0);
+    for (auto* side : {&home, &away, &observer})
+    {
+        const auto track = side->Track(corpse);
+        REQUIRE(track.resting);
+        CHECK(track.writer == ana);
+        CHECK(track.latest.parts.front().position.x == 328);
+        CHECK(track.latest.parts.back().position.z == 41);
+        CHECK(side->native.At(corpse).sample.parts == track.latest.parts);
+        const auto* root = side->game.Movement().Current(victim.body.actor);
+        REQUIRE(root);
+        CHECK(root->resting);
+        CHECK(root->latest.body == victim.body);
+        CHECK(root->latest.place.x == 328);
+    }
+}
+
 TEST_CASE_METHOD(BodyGames, "A new life frees the native hand even when the old ragdoll is already gone",
-                 "[physics][corpse-drag][req:features/physics:R1]")
+                 "[physics][corpse-drag][req:features/physics:R1][req:party/between-players:R6]")
 {
     constexpr BodyId body{first.actor, first.life};
     constexpr ActorLife next{first.actor, LifeId{91}};
