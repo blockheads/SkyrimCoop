@@ -674,7 +674,8 @@ TEST_CASE_METHOD(ScriptGames, "A story gift reaches both the living and the dead
     const auto record = host.SavePoint();
     REQUIRE(record);
     CHECK(record->rewards == std::vector{Gift{kGold, 10}});
-    for (const auto& [player, progress] : record->playing)
+    REQUIRE(record->characters.size() == 3);
+    for (const auto& progress : record->characters)
         CHECK(progress.receivedThrough == 1);
 }
 
