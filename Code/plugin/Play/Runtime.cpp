@@ -5,6 +5,7 @@
 #include <Intercepts/Combat.h>
 #include <Intercepts/Death.h>
 #include <Intercepts/Dialogue.h>
+#include <Intercepts/Scripts.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Magic.h>
@@ -24,6 +25,7 @@
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
+#include <adapters/Scripts/Dispatch.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Magic/Spells.h>
@@ -66,6 +68,7 @@ Native::PlayerDeath s_death{s_actors, &Hooks::ToggleDeathControls,
 Native::PlayerTravel s_travel(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
+Native::Dispatch s_scripts(s_actors, [] -> std::shared_ptr<ScriptGate> { return s_input.load(); });
 Native::Conversations s_dialogue(s_actors, [] -> std::shared_ptr<DialogueCallbacks> { return s_input.load(); },
                                  {&DecideTalk, &TurnForSpeaker, &CloseForDialogue, &FreeLookForWitness});
 bool CanAct()
@@ -118,6 +121,28 @@ void ConnectPairs()
         .dispatch = [](auto... args) { s_pairs.Dispatch(args...); },
         .kill = [](auto... args) { s_pairs.Kill(args...); },
     });
+}
+
+void ConnectScripts()
+{
+    s_scripts.Initialize();
+    static constexpr Hooks::ScriptCalls callbacks{
+        .event = [](void* apVm, uint64_t aHandle, const BSFixedString& aName, void* apArgs, const void* apSender,
+                    Engine::SignatureOf<104800>* apReal) { s_scripts.Event(apVm, aHandle, aName, apArgs, apSender, apReal); },
+        .query = [](auto... args) { s_scripts.Query(args...); },
+        .start = [](auto... args) { s_scripts.Start(args...); },
+        .end = [](auto* apStack) { s_scripts.End(apStack); },
+        .native = [](auto... args) { return s_scripts.Call(args...); },
+        .equal = [](auto... args) { return s_scripts.Equal(args...); },
+        .queue = [](auto... args) { return s_scripts.Queue(args...); },
+        .cast = [](auto... args) { return s_scripts.CastSpell(args...); },
+        .remove = [](auto... args) { return s_scripts.Remove(args...); },
+        .condition = [](const TESConditionItem* apItem, ConditionCheckParams& aParams, Engine::SignatureOf<29924>* apReal) {
+            return s_scripts.Condition(apItem, aParams, apReal);
+        },
+        .fine = [](auto... args) { return s_scripts.Fine(args...); },
+    };
+    Hooks::SetScriptCalls(&callbacks);
 }
 
 void ConnectDialogue()
@@ -290,6 +315,7 @@ void ConnectHooks()
     ConnectPairs();
     ConnectCombat();
     ConnectDialogue();
+    ConnectScripts();
     ConnectDeath(s_death, [] { return s_input.load(); });
     ConnectPhysics(s_physics);
     ConnectMagic();
@@ -357,7 +383,8 @@ GamePorts Ports()
             .physics = &s_physics,
             .objects = &ObjectPort(s_actors),
             .trade = &s_holders,
-            .magic = &s_magic};
+            .magic = &s_magic,
+            .scripts = &s_scripts};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -432,6 +459,7 @@ void Stop()
     s_riding.Shutdown();
     Hooks::SetMountCallbacks(nullptr);
     Hooks::SetDialogueCallbacks(nullptr);
+    Hooks::SetScriptCalls(nullptr);
     Native::StopWatchingProgress();
     ContainerEvents::Stop();
     LoadGameEvents::Stop();

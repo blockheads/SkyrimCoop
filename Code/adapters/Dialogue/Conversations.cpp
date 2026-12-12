@@ -320,7 +320,6 @@ uint64_t Conversations::Build(MenuTopicManager* apManager, Engine::SignatureOf<3
     if (!target || !apManager || apManager->speaker != target->speaker.handle)
         return apReal(apManager);
     const auto build = std::make_shared<BuildResult>();
-    build->number = ++m_nextBuild;
     std::vector<uint32_t> calls;
     const auto result = [&] {
         const ScopedSet collect(s_topics, &calls);
@@ -366,6 +365,9 @@ uint64_t Conversations::Build(MenuTopicManager* apManager, Engine::SignatureOf<3
 
 void Conversations::Judge(MenuTopicManager& aManager, Actor* apSpeaker, const DialogueRoster& aRoster)
 {
+    const auto input = m_input();
+    m_facts = input ? input->JudgementRevision() : 0;
+    ++m_judgement;
     m_judged = m_build.load();
     m_candidates = aRoster.players;
     m_lines.clear();
@@ -407,21 +409,14 @@ DialogueReading Conversations::Read(ActorLife aSpeaker)
     if (!roster || !SameSpeaker(manager, speaker.Get()) || !speaker.Get()->currentProcess || speaker.Get()->IsDead() ||
         speaker.Get()->IsInCombat() || manager->shutMenu)
         return {};
-    if (m_build.load() != m_judged || m_candidates != roster->players)
+    const auto input = m_input();
+    if (m_build.load() != m_judged || m_candidates != roster->players || (input && m_facts != input->JudgementRevision()))
         Judge(*manager, speaker.Get(), *roster);
     if (m_shown && m_judged && m_lines.empty() && manager->Options().empty())
         return {};
     const auto* info = manager->currentTopicInfo;
-    return {true,
-            manager->rootTopicInfo != nullptr,
-            manager->forceGoodbye,
-            m_judged && m_judged->continued,
-            m_shown.load(),
-            manager->canSkip,
-            Id(info),
-            m_response.load(),
-            m_lines,
-            m_judged ? m_judged->number : 0};
+    return {true, manager->rootTopicInfo != nullptr, manager->forceGoodbye, m_judged && m_judged->continued,
+            m_shown.load(), manager->canSkip, Id(info), m_response.load(), m_lines, m_judged ? m_judgement : 0};
 }
 
 bool Conversations::Say(const LineCause& aCause)
@@ -448,7 +443,8 @@ bool Conversations::Say(const LineCause& aCause)
         if (manager->Options() != options)
             return false;
     }
-    if (m_build.load() != m_judged || !SetTarget(aCause))
+    const auto input = m_input();
+    if (!input || m_facts != input->JudgementRevision() || m_build.load() != m_judged || !SetTarget(aCause))
         return false;
     m_build.store(nullptr);
     m_shown = false;

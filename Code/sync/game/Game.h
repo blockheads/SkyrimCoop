@@ -28,6 +28,7 @@
 #include <movement/Motion.h>
 #include <physics/Bodies.h>
 #include <physics/HostBodies.h>
+#include <scripts/Scripts.h>
 #include <time/HostTime.h>
 #include <time/PartyTime.h>
 #include <tools/HostTools.h>
@@ -60,6 +61,7 @@ struct GamePorts
     WorldPort* objects{};
     TradePort* trade{};
     MagicPort* magic{};
+    ScriptPort* scripts{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -86,6 +88,10 @@ class Game
         return m_live->dialogue;
     }
     void Spoken(NpcSpeech aSpeech);
+    [[nodiscard]] std::shared_ptr<ScriptCallbacks> ScriptInput() const
+    {
+        return m_live->scripts.Input();
+    }
     [[nodiscard]] Deaths& Life()
     {
         return m_live->deaths;
@@ -298,6 +304,7 @@ class Game
         [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
         [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
         void Talk(DialoguePort* apPort);
+        void RunScripts();
         void CaptureMotion(uint64_t aNow);
         void RideNotice(const NotifyMessage& aNotice);
         [[nodiscard]] bool Settled() const;
@@ -322,10 +329,12 @@ class Game
         Deaths deaths;
         Bodies physics;
         WorldObjects objects;
+        Scripts scripts;
         void PhysicsBetweenFrames(uint64_t aNow);
         std::optional<Host> host;
     };
     void Notice(const NotifyMessage& aNotice);
+    void OrderScript(PlayerId aSender, const ScriptAction& aRequest);
     [[nodiscard]] bool ClearCopies();
     void TransferItems();
     void TravelNotice(const NotifyMessage& aNotice);

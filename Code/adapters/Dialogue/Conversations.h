@@ -85,7 +85,6 @@ class Conversations final : public DialoguePort
     struct BuildResult
     {
         std::vector<uint32_t> topics;
-        uint64_t number{};
         bool continued{};
     };
     [[nodiscard]] Reference Resolve(ActorLife aBody) const;
@@ -106,7 +105,7 @@ class Conversations final : public DialoguePort
     std::atomic<std::shared_ptr<const DialogueDisplay>> m_display;
     std::atomic<std::shared_ptr<const BuildResult>> m_build;
     std::atomic<uint32_t> m_response;
-    std::atomic<uint64_t> m_nextBuild;
+    uint64_t m_judgement{}, m_facts{};
     std::atomic<bool> m_shown, m_mirror, m_closing;
     std::shared_ptr<const BuildResult> m_judged;
     std::map<PlayerId, ActorLife> m_candidates;

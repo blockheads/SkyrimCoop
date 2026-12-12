@@ -1,6 +1,7 @@
 #include <Messages/ArrivalMessages.h>
 #include <Messages/ConversationMessages.h>
 #include <Messages/HolderMessages.h>
+#include <Messages/StoryCallMessages.h>
 #include <Wire/Message.h>
 #include <commerce/rules/Customer.h>
 #include <game/Game.h>
@@ -24,7 +25,7 @@ Game::Live::Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aAct
       mounts(session, aActor, aPorts.mounts), kills(session, aActor, aPorts.kills), holders(session, aPorts.holders),
       combat(session, aPorts.combat), magic(session, aPorts.magic), travel(session, aPorts.travel),
       dialogue(session, aPorts.dialogue), deaths(session, aPorts.death), physics(session, clock, aPorts.physics),
-      objects(session, aHost, aPorts.objects)
+      objects(session, aHost, aPorts.objects), scripts(session, aHost, aActor, aPorts.scripts)
 {
     if (aLocal == aHost)
         host.emplace(session, kills, aPorts.holders, aPorts.physics).tools.RestoreDifficulty(loop, aDifficulty);
@@ -218,10 +219,16 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         live.combat.Update(loop, live.copies.View(loop), aNow);
         if (live.host)
             live.host->visits.PickUp(m_files.Drain(), m_now);
+        live.scripts.Submit(loop);
         for (const auto& input : live.session.Drain())
         {
             if (input.request && live.host)
-                live.host->OnRequest(input.sender, *input.request, live.inventory, m_now);
+            {
+                if (const auto* order = MessageAs<RequestScriptAction>(*input.request))
+                    OrderScript(input.sender, *order);
+                else
+                    live.host->OnRequest(input.sender, *input.request, live.inventory, m_now);
+            }
             if (input.notice)
             {
                 if (const auto* reload = MessageAs<NotifyReload>(*input.notice))
@@ -270,6 +277,7 @@ void Game::Notice(const NotifyMessage& aNotice)
     if (m_live->session.ChatOnly())
         return;
     m_live->trade.OnNotice(loop, aNotice);
+    m_live->scripts.OnNotice(loop, aNotice);
     m_live->time.OnNotice(loop, aNotice, m_now);
     m_live->inventory.OnNotice(loop, aNotice);
     m_live->holders.OnNotice(loop, aNotice, m_live->copies.View(loop));
@@ -432,6 +440,7 @@ void Game::BetweenFrames()
             m_live->objects.BetweenFrames(loop, m_live->copies.View(loop).local, m_now);
         }
         m_live->PhysicsBetweenFrames(m_now);
+        m_live->RunScripts();
         m_live->Talk(m_ports.dialogue);
         if (m_live->host)
             CaptureSave(*m_live->host);

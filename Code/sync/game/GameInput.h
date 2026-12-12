@@ -7,6 +7,7 @@
 #include <dialogue/DialogueCallbacks.h>
 #include <inventory/InventoryTypes.h>
 #include <memory>
+#include <scripts/ScriptCallbacks.h>
 #include <time/TimeTypes.h>
 
 namespace Coop
@@ -17,7 +18,7 @@ class RideInputs;
 class TravelGate;
 class WorldInput;
 // A callback holds an inbox for one world, never a Game or an engine reference.
-struct GameInput final : DialogueCallbacks
+struct GameInput final : DialogueCallbacks, ScriptGate
 {
     std::atomic<std::shared_ptr<DeathControls>> death;
     std::atomic<bool> fallen;
@@ -49,6 +50,11 @@ struct GameInput final : DialogueCallbacks
         return CanAct() && !fallen;
     }
     void PublishLife(const Game& aGame);
+    [[nodiscard]] uint64_t JudgementRevision() const override
+    {
+        const auto calls = scripts.load();
+        return calls ? calls->Revision() : 0;
+    }
     void Vote(DialogueVote aVote) override
     {
         if (CanAct())

@@ -8,6 +8,7 @@ struct DialogueCallbacks
 {
     virtual ~DialogueCallbacks() = default;
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;
+    [[nodiscard]] virtual uint64_t JudgementRevision() const = 0;
     virtual void Vote(DialogueVote aVote) = 0;
     virtual void Speech(NpcSpeech aSpeech) = 0;
 };
