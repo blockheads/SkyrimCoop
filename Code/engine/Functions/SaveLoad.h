@@ -41,7 +41,6 @@ ENGINE_SIGNATURE(35757, void(BGSSaveLoadManager*)); // BGSSaveLoadManager::Gener
 ENGINE_SIGNATURE(35760, void(BGSSaveLoadManager*)); // BGSSaveLoadManager::PopulateSaveList
 ENGINE_SIGNATURE(35769, void(BGSSaveLoadManager*, uint32_t)); // BGSSaveLoadManager::QueueSaveLoadRequest
 ENGINE_SIGNATURE(35779, uint64_t(BGSSaveLoadManager*, uint32_t)); // BGSSaveLoadManager__PrepareForLoad
-ENGINE_SIGNATURE(35789, BGSSaveLoadManager::SaveEntry*(BGSSaveLoadManager*, const uint32_t*)); // BGSSaveLoadManager::GetSaveEntry
 ENGINE_SIGNATURE(35984, void*(uint32_t*)); // BGSLoadFormData::Ctor
 ENGINE_SIGNATURE(35993, BGSLoadFormBuffer*(BGSLoadFormBuffer*)); // BGSLoadGameBuffer::Ctor
 ENGINE_SIGNATURE(35999, uint64_t(void*)); // BGSLoadGameBuffer::GetVersion

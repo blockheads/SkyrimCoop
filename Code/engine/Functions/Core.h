@@ -62,7 +62,6 @@ struct TESBoundObject;
 struct TESForm;
 struct TESGlobal;
 struct TESIdleForm;
-struct TESObjectARMO;
 struct TESObjectCELL;
 struct TESObjectREFR;
 struct TESPackageEvent;
@@ -83,7 +82,6 @@ ENGINE_SIGNATURE(15998, ExtraDataList*(ExtraContainerChanges::Entry*)); // Inven
 ENGINE_SIGNATURE(15994, float(ExtraContainerChanges::Entry*)); // GetSpeechcraftBarterExperience
 ENGINE_SIGNATURE(16059, BSPointerHandle<TESObjectREFR>*(ExtraContainerChanges::Data*, BSPointerHandle<TESObjectREFR>* apResult, TESObjectREFR* apRef, TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apExtraList, TESObjectREFR* apMoveToRef, const NiPoint3* apDropLoc, TESObjectREFR* apDropRef)); // InventoryChanges::RemoveItem
 ENGINE_SIGNATURE(16098, void(ExtraContainerChanges::Data*, ExtraContainerChanges::Entry*, ExtraDataList*));
-ENGINE_SIGNATURE(16113, TESObjectARMO*(ExtraContainerChanges::Data*, uint32_t)); // InventoryChanges::GetArmorInSlot
 ENGINE_SIGNATURE(16120, uintptr_t(ExtraContainerChanges::Data*, TESObjectREFR*, TESObjectREFR*, TESForm*, bool, bool));
 ENGINE_SIGNATURE(16128, void(ExtraContainerChanges::Data*, void*, uint32_t, BGSOutfit*)); // InventoryChanges::AddLeveledEntries
 ENGINE_SIGNATURE(16129, void*(ExtraContainerChanges::Data*)); // InventoryChanges::InitLeveledItems

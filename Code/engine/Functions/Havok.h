@@ -49,7 +49,6 @@ ENGINE_SIGNATURE(59319, void*(hkbNode*, void*, uint32_t, void*, void*, void*, vo
 ENGINE_SIGNATURE(59583, void(hkbPoseMatchingGenerator*, void*, float)); // hkbPoseMatchingGenerator::MatchRagdollPose_59583
 ENGINE_SIGNATURE(59723, hkbEventsFromRangeModifier*(hkbEventsFromRangeModifier*, const hkbEventsFromRangeModifier*)); // coop_hkbEventsFromRangeModifier_CopyForClone
 ENGINE_SIGNATURE(60850, void(hkpRigidBody*)); // hkpEntity::deactivate
-ENGINE_SIGNATURE(60908, void(hkpRigidBody*, uint32_t, int aActivation, int aFilterUpdate, int)); // hkpRigidBody::sub_60908
 ENGINE_SIGNATURE(60959, float(const void*)); // hkpMotion::getMass
 ENGINE_SIGNATURE(63050, void(BSSynchronizedClipGenerator*, const hkbContext&, float)); // BSSynchronizedClipGenerator::Update
 ENGINE_SIGNATURE(63092, void(BSRagdollContactListener*, const hkpContactPointEvent*)); // BSRagdollContactListenerModifier::contactPointCallback

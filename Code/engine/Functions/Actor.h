@@ -16,10 +16,8 @@ struct ActorKnowledge;
 struct ActorMagicCaster;
 struct ActorMediator;
 struct ActorPackage;
-struct ActorState;
 struct ActorValueOwner;
 struct AnimationClipSet;
-struct BGSPerk;
 struct BGSPerkEntry;
 struct BGSScene;
 namespace CrimeEngine
@@ -113,7 +111,6 @@ ENGINE_SIGNATURE(37677, void(Actor*, const TESFaction* apFaction, int8_t aRank))
 ENGINE_SIGNATURE(37679, void(Actor*, CrimeEngine::Crime*)); // Character__ReportCrimeAddBounty
 ENGINE_SIGNATURE(37686, uint64_t(Actor*, TESFaction*, int8_t)); // Actor::AddToFaction
 ENGINE_SIGNATURE(37688, uint64_t(Actor*, TESFaction*)); // Actor::RemoveFromFaction
-ENGINE_SIGNATURE(37698, uint8_t(const Actor*, BGSPerk*)); // Actor::HasPerk
 ENGINE_SIGNATURE(37703, void(Actor*)); // Actor::ApplyPerksFromBase
 ENGINE_SIGNATURE(37710, void(Actor*, float, Actor*)); // Character::sub_37710
 ENGINE_SIGNATURE(37711, void(Actor*, int32_t)); // Actor__SetActionValue
@@ -157,8 +154,6 @@ ENGINE_SIGNATURE(38563, bool(Actor*)); // Actor::EngagingInCombat
 ENGINE_SIGNATURE(38565, void(Actor*)); // Actor::UpdateCombat
 ENGINE_SIGNATURE(38566, void(Actor*)); // Actor::StopCombat
 ENGINE_SIGNATURE(38606, void(Actor*, Actor*, float)); // Actor::HandleHealthDamage
-ENGINE_SIGNATURE(38613, int64_t(Actor*, Actor*)); // Character::EnterKillMove
-ENGINE_SIGNATURE(38614, void(Actor*)); // Character::EndKillMove
 ENGINE_SIGNATURE(38615, bool(const Actor*)); // Actor::IsInKillMove
 ENGINE_SIGNATURE(38616, void(Actor*, bool aScripted)); // Character::StartDeferredKill
 ENGINE_SIGNATURE(38618, void(Actor*, bool aScripted)); // Actor::EndDeferredKill
@@ -183,7 +178,6 @@ ENGINE_SIGNATURE(38825, void(Actor*)); // Actor::ClearPowerCooldowns
 ENGINE_SIGNATURE(38949, uint8_t(ActorMediator*, TESActionData* apAction));
 ENGINE_SIGNATURE(38953, uint8_t(ActorMediator*, TESActionData*));
 ENGINE_SIGNATURE(38959, void(ActorPackage*, TESPackage*, TESObjectREFR* apTarget, Actor*));
-ENGINE_SIGNATURE(38979, bool(ActorState*, bool aDraw)); // ActorState::SetWeaponDrawn
 ENGINE_SIGNATURE(39186, void(AIProcess*, Actor*)); // AIProcess::StorePackageInExtra
 ENGINE_SIGNATURE(39347, bool(const AIProcess*)); // AIProcess::IsTalkingToPC
 ENGINE_SIGNATURE(39373, void*(AIProcess*)); // AIProcess::GetLipData

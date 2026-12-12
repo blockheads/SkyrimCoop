@@ -39,7 +39,6 @@ struct TESRegion;
 struct TESWorldSpace;
 
 ENGINE_SIGNATURE(11609, void(ExtraDataList*, TESForm*)); // ExtraDataList::SetOwnerForm
-ENGINE_SIGNATURE(11612, void(ExtraDataList*, bool aUnk1, bool aWornLeft)); // ExtraDataList::SetWorn
 ENGINE_SIGNATURE(11616, void(ExtraDataList*, float aHealth));
 ENGINE_SIGNATURE(11617, void(ExtraDataList*, uint16_t aCount)); // ExtraDataList::SetCount
 ENGINE_SIGNATURE(11619, void(ExtraDataList*, float aCharge)); // ExtraDataList::SetCharge

@@ -29,7 +29,6 @@ struct VATS;
 ENGINE_SIGNATURE(13631, void(UIMessageQueue*, const BSFixedString* apMenu, uint32_t aType, void* apData)); // UIMessageQueue::AddMessage
 ENGINE_SIGNATURE(21600, void(PlayerCamera*, void*, void*, double*)); // GameFunc::native::IsPC1stPerson
 ENGINE_SIGNATURE(33026, void(TESCamera*, TESCameraState*)); // TESCamera::SetState
-ENGINE_SIGNATURE(44282, void(VATS*, VATS::Mode aMode)); // VATS::SetMode
 ENGINE_SIGNATURE(50790, void(PlayerCamera*)); // PlayerCamera::ForceFirstPerson
 ENGINE_SIGNATURE(50796, void(PlayerCamera*)); // PlayerCamera::ForceThirdPerson
 ENGINE_SIGNATURE(50824, void(PlayerCamera*, bool)); // PlayerCamera::LeaveBleedout
@@ -55,9 +54,6 @@ ENGINE_SIGNATURE(53112, uint64_t(MapMenu*, bool)); // MapMenu::sub_53112
 ENGINE_SIGNATURE(82074, bool(const UI*, const BSFixedString&)); // Unknown3::IsMenuOpen
 ENGINE_SIGNATURE(82082, uint64_t(UI*)); // ProcessEventQueue_HookTarget_Enter
 ENGINE_SIGNATURE(82083, uint64_t(UI*));
-ENGINE_SIGNATURE(82237, uint32_t(void*, void*)); // GFxValue::ObjectInterface::GetArraySize
-ENGINE_SIGNATURE(82241, bool(void*, void*, uint32_t, GFxValue*)); // GFxValue::ObjectInterface::GetElement
-ENGINE_SIGNATURE(82245, bool(void*, void*, const char*, GFxValue*, bool)); // GFxValue::ObjectInterface::GetMember
 ENGINE_SIGNATURE(82256, bool(void*, void*, GFxValue*, const char*, const GFxValue*, uint32_t, bool)); // GFxValue::ObjectInterface::Invoke
 ENGINE_SIGNATURE(82270, void(void*, GFxValue*, void*)); // GFxValue::ObjectInterface::ObjectRelease
 ENGINE_SIGNATURE(82280, bool(void*, void*, uint32_t, int32_t)); // GFxValue::ObjectInterface::RemoveElements
