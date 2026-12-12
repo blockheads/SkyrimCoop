@@ -751,12 +751,12 @@ class Harness(unittest.TestCase):
         ctx = Mock()
         ctx.failure.side_effect = lambda message: TestFailure(message)
         ctx.graph_stream.side_effect = lambda game, request, timeout=10: ReproActions.graph_stream(ctx, game, request, timeout)
-        ctx.wait_for.side_effect = lambda what, step, seconds, explain=None: step()
-        off = {"ok": False, "error": "the graph stream check is off in this game (SKYRIMCOOP_GRAPH_CHECK=0)"}
-        ctx.game.return_value.rpc.return_value = off
+        ctx.game.return_value.rpc.return_value = {"ok": False, "error": "graph comparison disabled by SKYRIMCOOP_GRAPH_CHECK"}
         ctx.game.return_value.name = ""
-        with self.assertRaisesRegex(TestFailure, "SKYRIMCOOP_GRAPH_CHECK=0"):
+        with self.assertRaisesRegex(TestFailure, r"\[host\] graph_stream .*disabled by SKYRIMCOOP_GRAPH_CHECK"):
             ReproActions.graph_stream_check(ctx, seconds=0.1)
+        ctx.game.return_value.rpc.assert_called_once_with({"cmd": "graph_stream", "take": True}, timeout=10)
+        ctx.wait_for.assert_not_called()
 
     def test_vanilla_ref_steps_turn_the_trace_off_when_the_arrival_fails(self):
         from coop_harness.actions.repro import RefSteps
@@ -3368,21 +3368,46 @@ class WhoWakes(unittest.TestCase):
         result = PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
         self.assertEqual(result["woke"], {"2A": 1})
         self.assertEqual(result["slept"], {"2A": 1})
-        self.assertIsNone(result["calls"])
+        for field in ("calls", "callers", "through"):
+            self.assertIsNone(result[field])
         self.assertIn("60849", result["callers_error"])
+        self.assertIn("61525", result["callers_error"])
+
+    def test_an_idle_native_watch_can_report_zero_calls(self):
+        ctx = self.watch()
+        ctx.player_command.side_effect = [{"events": [], "callers_available": True}, {"events": []}]
+        result = PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
+        self.assertEqual((result["calls"], result["callers"], result["through"]), (0, [], {}))
+        self.assertNotIn("callers_error", result)
 
     def test_native_watch_keeps_stacks_and_the_triggering_body_across_drains(self):
         ctx = self.watch()
+        activate = {"ref": 42, "what": "activate", "stack": ["a"]}
+        island = {"ref": 42, "what": "mark_island", "stack": ["b", "a"],
+                  "through": {"ref": 20, "base": 12, "motion": 4}}
         ctx.player_command.side_effect = [
-            {"events": [{"ref": 42, "what": "activate", "stack": ["a"]}], "dropped": 2, "callers_available": True},
-            {"events": [{"ref": 42, "what": "mark_island", "stack": ["b", "a"],
-                         "through": {"ref": 20, "base": 12, "motion": 4}}], "dropped": 3},
+            {"events": [activate], "dropped": 2, "callers_available": True, "disabled_hooks": "one,two"},
+            {"events": [island, {"ref": 42, "what": "woke"}], "dropped": 3},
+            {"events": [activate, {"ref": 42, "what": "slept"}], "dropped": 1},
         ]
-        result = PhysicsActions.who_wakes(ctx, "", [42], seconds=0)
-        self.assertEqual(result["calls"], 2)
+        with patch("coop_harness.actions.physics.time.monotonic", side_effect=[0, 0, 1]), \
+             patch("coop_harness.actions.physics.time.sleep"):
+            result = PhysicsActions.who_wakes(ctx, "", [42], seconds=1)
+        self.assertEqual([call.args for call in ctx.player_command.call_args_list], [
+            ("", {"cmd": "activate_watch", "refs": [42]}),
+            ("", {"cmd": "activate_watch"}),
+            ("", {"cmd": "activate_watch", "stop": True}),
+        ])
+        self.assertEqual(result["calls"], 3)
+        self.assertEqual(result["woke"], {"2A": 1})
+        self.assertEqual(result["slept"], {"2A": 1})
         self.assertEqual(result["through"], {"14 (base C, motion 4)": 1})
-        self.assertEqual(result["callers"][1]["stack"], "b < a")
-        self.assertEqual(result["dropped"], 5)
+        self.assertEqual(result["callers"], [
+            {"what": "activate", "count": 2, "stack": "a"},
+            {"what": "mark_island", "count": 1, "stack": "b < a"},
+        ])
+        self.assertEqual(result["dropped"], 6)
+        self.assertEqual(result["hooks_left_out"], 2)
 
     def test_a_missed_start_reply_still_stops_the_watch(self):
         ctx = self.watch()
@@ -3883,6 +3908,26 @@ class UiAssetsTests(unittest.TestCase):
     def test_no_separate_user_reads_the_repo(self):
         from coop_harness import runtime
         self.assertEqual(self.locate(None, True), (runtime.UI_SOURCE, 0))
+
+
+class GraphTraceObservers(unittest.TestCase):
+    def test_graph_trace_attaches_and_releases_each_native_observer(self):
+        # Graph events come from a sink. Input acceptance and actions come from separate observers.
+        play = Path(__file__).resolve().parents[1] / "Code/harness/TestHarness/Play"
+        fixture = (play / "GraphFixture.cpp").read_text()
+        self.assertIn('aCommand == "anim_trace"', fixture)
+        for call in ("Graphs::Trace(aRequest)", "Graphs::PollTrace()", "Graphs::StopTrace()"):
+            self.assertIn(call, fixture)
+        trace = (play / "GraphTrace.cpp").read_text()
+        for observer, callback in (("g_eventObserver", "Input"), ("g_actionObserver", "Action")):
+            with self.subTest(observer=observer):
+                self.assertIn(f"{observer}.store(&{callback})", trace)
+                self.assertIn(f"{observer}.store(nullptr)", trace)
+        self.assertIn("animationGraphEvents.RegisterSink(&s_listener)", trace)
+        self.assertIn("animationGraphEvents.UnRegisterSink(&s_listener)", trace)
+        for kind in ("graph", "input", "action"):
+            self.assertIn(f'"kind", "{kind}"', trace)
+        self.assertIn('"taken", aTaken', trace)
 
 
 class LockOrderPassThroughTests(unittest.TestCase):
