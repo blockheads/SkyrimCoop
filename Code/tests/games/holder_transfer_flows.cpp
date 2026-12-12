@@ -1345,34 +1345,50 @@ TEST_CASE("Closing before a chest reply prevents it editing this or a replacemen
     CHECK(p.one.Contents().empty());
 }
 
-TEST_CASE("A refused list edit cannot unlock a guest's selection and reopening can recover",
-          "[loot][container-transfer][req:features/items:R1]")
+TEST_CASE("An unmatched actor list blocks a pickpocket attempt until the contents agree",
+          "[loot][container-transfer][pickpocket][req:features/items:R1][req:features/crime:R1]")
 {
     Players p;
-    p.host.Contents()[sword] = 1;
+    constexpr uint32_t form = 0x3de8d;
+    p.host.actors.population = std::vector<NpcObservation>{{form, 91, Dressed(guard)}};
+    p.host.menus.objects[form] = {91, {}, {{sword, 1}}, true};
+    p.Settle();
+    const HolderMenu pockets{p.one.actors.actors.at(NpcSubject(form)).key.form, 92, true};
+    auto& local = p.one.menus.objects[pockets.form];
+    local = {pockets.handle, {}, {}, true};
+    const int32_t localCount = GENERATE(0, 2);
+    if (localCount)
+        local.items[sword] = localCount;
     GameInput input;
     input.playing = true;
     input.loot = LootWorld::Guest;
     p.one.menus.refuse = true;
-    input.OpenHolder({chest});
+    input.OpenHolder({pockets});
     input.Deliver(p.one.game, true);
     p.Settle();
-    CHECK_FALSE(input.CanTransfer(chest.handle));
-    CHECK(p.one.menus.notices.size() == 1);
+    REQUIRE_FALSE(input.CanTransfer(pockets.handle)); // 51141 precedes the chance roll and alarm.
     REQUIRE(p.one.menus.mismatches.size() == 1);
-    CHECK(p.one.menus.mismatches.front().second.item == sword);
-    CHECK(p.one.menus.mismatches.front().second.missing == 1);
+    const auto& mismatch = p.one.menus.mismatches.front().second;
+    CHECK_FALSE(mismatch.canSubmit);
+    CHECK(mismatch.item == sword);
+    CHECK(mismatch.missing == 1 - localCount);
+    p.one.game.Holders().Changed(pockets.form);
+    p.Settle();
+    CHECK_FALSE(input.CanTransfer(pockets.handle));
+    CHECK(p.one.menus.mismatches.size() == 1);
+    CHECK(p.one.menus.notices.size() == 1);
     CHECK(p.two.menus.notices.empty());
+
     p.one.menus.refuse = false;
     input.OpenHolder({});
-    input.OpenHolder({chest});
+    input.OpenHolder({pockets});
     input.Deliver(p.one.game, true);
     p.Settle();
-    CHECK(input.CanTransfer(chest.handle));
-    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(input.CanTransfer(pockets.handle));
+    CHECK(local.items == p.host.menus.objects.at(form).items);
 }
 
-TEST_CASE("A persistent extra in a guest list is reported once and a real change can unblock it",
+TEST_CASE("A mismatched chest admits host-checked requests and can still match on the same opening",
           "[loot][container-transfer][item-menu][req:features/items:R1][req:features/items:R2]")
 {
     Players p;
@@ -1386,16 +1402,24 @@ TEST_CASE("A persistent extra in a guest list is reported once and a real change
     input.playing = true;
     input.OpenHolder({chest});
     input.Deliver(p.one.game, true);
-    p.Settle();
-
-    REQUIRE_FALSE(input.CanTransfer(chest.handle));
+    for (int frame = 0; frame < 12 && !p.one.receipts; ++frame)
+        p.Step();
+    REQUIRE(p.one.receipts == 1);
+    for (int check = 1; check < 8; ++check)
+    {
+        REQUIRE_FALSE(input.CanTransfer(chest.handle));
+        p.Step();
+    }
+    REQUIRE(input.CanTransfer(chest.handle));
+    CHECK_FALSE(input.CanTransfer(chest.handle + 1));
     REQUIRE(p.one.menus.mismatches.size() == 1);
     const auto& [target, mismatch] = p.one.menus.mismatches.front();
     CHECK(target.handle == chest.handle);
     CHECK(target.form == chest.form);
+    CHECK(mismatch.canSubmit);
     CHECK(mismatch.item == extra);
     CHECK(mismatch.missing == -2);
-    CHECK(p.one.menus.notices.size() == 1);
+    CHECK(p.one.menus.notices.empty());
     CHECK(p.host.menus.mismatches.empty());
     CHECK(p.two.menus.mismatches.empty());
 
@@ -1404,9 +1428,9 @@ TEST_CASE("A persistent extra in a guest list is reported once and a real change
     CHECK(p.one.menus.reads == reads);
     p.one.game.Holders().Changed(chest.form);
     p.Settle();
-    CHECK_FALSE(input.CanTransfer(chest.handle));
+    CHECK(input.CanTransfer(chest.handle));
     CHECK(p.one.menus.mismatches.size() == 1);
-    CHECK(p.one.menus.notices.size() == 1);
+    CHECK(p.one.menus.notices.empty());
     p.one.menus.refuse = false;
     p.one.game.Holders().Changed(chest.form);
     p.Settle();
@@ -1414,6 +1438,8 @@ TEST_CASE("A persistent extra in a guest list is reported once and a real change
     CHECK(p.one.Contents() == p.host.Contents());
     CHECK(p.one.menus.writes == 1);
     CHECK(p.one.receipts == 1);
+    input.OpenHolder({});
+    CHECK_FALSE(input.CanTransfer(chest.handle));
 }
 
 TEST_CASE("A guest sees why the menu selection failed without another player getting the message",

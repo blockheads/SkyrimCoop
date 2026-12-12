@@ -255,6 +255,12 @@ bool ValidContents(const HolderContents& aContents)
                                [](const auto& aRow) { return Movable(aRow.first, true) && aRow.second > 0; });
 }
 
+bool CanSubmitUnmatched(HolderId aHolder)
+{
+    // 51141 can roll a pickpocket attempt before the host sees a move. Chest theft uses only the host receipt.
+    return aHolder.life == LifeId{} && ValidHolder(aHolder);
+}
+
 std::optional<LootMismatch> FirstLootMismatch(const Bag& aLocal, const Bag& aWanted)
 {
     // No possible edit can also mean a worn stack is still waiting for a process.

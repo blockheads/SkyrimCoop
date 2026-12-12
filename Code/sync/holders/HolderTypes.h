@@ -109,6 +109,7 @@ struct LootMismatch
 {
     StackKey item;
     int64_t missing{}; // host minus local
+    bool canSubmit{}; // the host still checks every selection
 };
 
 struct HolderEdit

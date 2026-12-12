@@ -258,7 +258,7 @@ void Holders::Reconcile(Replica& aRow, HolderTarget aTarget, bool aListed)
 void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const Bag& aItems)
 {
     aRow.dirty = false;
-    const auto mismatch = FirstLootMismatch(aItems, aRow.contents.items);
+    auto mismatch = FirstLootMismatch(aItems, aRow.contents.items);
     if (!mismatch)
     {
         m_unmatched = 0;
@@ -267,14 +267,22 @@ void Holders::CheckList(Replica& aRow, const HolderTarget& aTarget, const Bag& a
         return;
     }
     constexpr unsigned kChecks = 8;
-    if (m_unmatched == kChecks)
+    const bool reported = m_unmatched == kChecks;
+    if (!reported && ++m_unmatched < kChecks)
+    {
+        aRow.dirty = true;
         return;
-    aRow.dirty = ++m_unmatched < kChecks;
-    if (!aRow.dirty)
+    }
+
+    // A refresh closes the gate again, even if the same discrepancy was already reported.
+    mismatch->canSubmit = CanSubmitUnmatched(aTarget.id);
+    if (!reported)
     {
         m_pPort->UnmatchedLoot(aTarget, *mismatch);
-        m_refusal = Reason::Gone;
+        if (!mismatch->canSubmit)
+            m_refusal = Reason::Gone;
     }
+    m_list->ready = mismatch->canSubmit;
 }
 
 ItemId Holders::PresentBinding(const CopyView& aView, const CreatedContainers& aCreated)

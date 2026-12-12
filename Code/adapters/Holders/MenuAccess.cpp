@@ -49,9 +49,10 @@ void Containers::UnmatchedLoot(const HolderTarget& aTarget, const LootMismatch& 
     ++s_lootMismatches;
     const auto& key = aMismatch.item;
     spdlog::warn(
-        "Guest loot mismatch for holder {:X} (form {:X}, handle {:X}), host minus local {:+}, "
+        "Guest loot mismatch for holder {:X} (form {:X}, handle {:X}, {}), host minus local {:+}, "
         "base {:X} owner {:X} enchantment {:X} health {} charge {} poison {:X} doses {} soul {} name hash {:X}",
-        static_cast<uint64_t>(aTarget.id.object), aTarget.form, aTarget.handle, aMismatch.missing,
+        static_cast<uint64_t>(aTarget.id.object), aTarget.form, aTarget.handle,
+        aMismatch.canSubmit ? "chest open, host checks each move" : "actor transfers blocked", aMismatch.missing,
         static_cast<uint64_t>(key.base), static_cast<uint64_t>(key.owner), static_cast<uint64_t>(key.enchantment),
         key.health, key.charge.value_or(-1.f), static_cast<uint64_t>(key.poison), key.poisonCount, key.soul,
         std::hash<std::string>{}(key.name));

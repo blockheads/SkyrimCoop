@@ -1,4 +1,5 @@
 #include <fake/FakeJustice.h>
+#include <game/GameInput.h>
 #include <join/Images.h>
 
 using namespace Coop;
@@ -101,6 +102,48 @@ TEST_CASE_METHOD(CrimeGames, "The hold restores a pardoned guest and keeps each 
     CHECK(guest.law.state == PartyCrime{});
     CHECK(other.law.state == PartyCrime{});
     CHECK(guest.law.lines.size() == 2);
+}
+
+TEST_CASE_METHOD(CrimeGames, "A mismatched chest charges theft only for the exact stack the host still holds",
+                 "[loot][container-transfer][crime][req:features/items:E2][req:features/crime:R1]")
+{
+    const StackKey plain{Stolen().base};
+    auto extra = plain;
+    extra.health = 1.2f;
+    auto& stock = home.holders.objects.at(strongbox.form).items;
+    stock[plain] = 3;
+    guest.holders.objects.at(strongbox.form).items = {{plain, 3}, {extra, 1}};
+    guest.holders.refuse = true;
+    GameInput input;
+    input.playing = true;
+    input.loot = LootWorld::Guest;
+    input.OpenHolder({strongbox});
+    input.Deliver(guest.game, true);
+    Frame();
+
+    const auto steal = [&](const StackKey& aItem, int32_t aCount) {
+        REQUIRE(input.CanTransfer(strongbox.handle));
+        input.holders.Post({strongbox, HolderMove{HolderActions::Steal, {aItem, aCount}}});
+        input.Deliver(guest.game, true);
+        Frame();
+    };
+    steal(extra, 1);
+    CHECK(guest.holders.notices == std::vector<std::string>{"That stack is no longer available."});
+    CHECK(home.law.thefts.empty());
+    CHECK(bags.CountItem(ben, plain.base) == 0);
+    CHECK(stock == Bag{{plain, 3}});
+
+    stock[plain] = 1; // An intervening change the guest has not seen.
+    steal(plain, 3);
+    REQUIRE(stock.empty());
+    REQUIRE(guest.holders.objects.at(strongbox.form).items.at(plain) == 3);
+    steal(plain, 3); // The stale local row is still visible.
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().stack == Quantity{Stolen(), 1});
+    CHECK(guest.law.thefts.empty());
+    CHECK(guest.items.bag == Bag{{Stolen(), 1}});
+    CHECK(bags.CountStack(ben, Stolen()) == 1);
+    CHECK(guest.holders.mismatches.size() == 1);
 }
 
 TEST_CASE_METHOD(CrimeGames, "Only the successful theft from a holder is valued and only its thief returns it",

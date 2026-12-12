@@ -10,6 +10,7 @@
 namespace Coop
 {
 [[nodiscard]] bool AllowLoot(LootWorld aWorld, LootOwner aOwner, LootStep aStep);
+[[nodiscard]] bool CanSubmitUnmatched(HolderId aHolder);
 [[nodiscard]] std::optional<LootMismatch> FirstLootMismatch(const Bag& aLocal, const Bag& aWanted);
 [[nodiscard]] inline bool SameLoot(const Bag& aLocal, const Bag& aWanted)
 {
