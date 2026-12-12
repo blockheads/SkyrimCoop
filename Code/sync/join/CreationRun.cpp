@@ -18,6 +18,7 @@ bool CreationRun::Start(uint64_t aNow)
     m_since = aNow;
     m_cancelled = false;
     m_displaced = false;
+    m_wasLoading = false;
     return true;
 }
 
@@ -29,9 +30,17 @@ void CreationRun::Cancel()
 CreationFacts CreationRun::Observe(uint64_t aNow)
 {
     using enum CreationStep;
-    CreationFacts facts{.menus = m_port.Menus(), .cancelled = m_cancelled, .expired = Expired(m_since, aNow)};
+    CreationFacts facts{.menus = m_port.Menus(), .cancelled = m_cancelled};
     if (facts.menus.loading)
+    {
+        m_wasLoading = true;
         return facts;
+    }
+    // A native request gets a fresh wait on the first safe frame. Settling has its own script window.
+    if (m_wasLoading && m_step != Settle)
+        m_since = aNow;
+    m_wasLoading = false;
+    facts.expired = Expired(m_since, aNow);
     if (m_step == EnterRoom || m_step == Dress)
         facts.inRoom = m_port.InRoom();
     if (m_step == Dress && facts.inRoom)

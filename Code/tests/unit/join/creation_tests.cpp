@@ -147,6 +147,21 @@ TEST_CASE("Cancellation waits for already submitted native requests and never re
     CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::Failed);
 }
 
+TEST_CASE("A delayed first frame accepts a completed load and expires a request that never started",
+          "[join][creation][load][req:features/session:R6]")
+{
+    CreationFacts facts{.available = true, .expired = true};
+    CHECK(DecideCreation(Step::ReturnToMenu, facts) == Step::Failed);
+    facts.menus.mainMenu = true;
+    CHECK(DecideCreation(Step::ReturnToMenu, facts) == Step::EnterRoom);
+    CHECK(DecideCreation(Step::EnterRoom, facts) == Step::Failed);
+    facts.menus.mainMenu = false;
+    facts.inRoom = true;
+    CHECK(DecideCreation(Step::EnterRoom, facts) == Step::Dress);
+    facts.cancelled = true;
+    CHECK(DecideCreation(Step::EnterRoom, facts) == Step::Failed);
+}
+
 TEST_CASE("A deadline cannot run cleanup during loading or revive a finished attempt",
           "[join][creation][req:features/session:R2]")
 {

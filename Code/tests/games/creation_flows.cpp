@@ -312,7 +312,7 @@ TEST_CASE_METHOD(Creator, "A refused watch or script cannot produce a character"
     CHECK_FALSE(game.spells);
 }
 
-TEST_CASE_METHOD(Creator, "Loading blocks cleanup even past the engine deadline",
+TEST_CASE_METHOD(Creator, "A long load leaves a fresh wait for the room on the first safe frame",
                  "[join][creation][req:features/session:R2][req:features/session:R6]")
 {
     game.menus.mainMenu = true;
@@ -322,9 +322,18 @@ TEST_CASE_METHOD(Creator, "Loading blocks cleanup even past the engine deadline"
     CHECK(Frame(180000) == State::Creating);
     CHECK(game.calls == std::vector{Call::Enter});
     game.menus = {};
-    game.inRoom = true;
-    CHECK(Frame() == State::Failed);
-    CHECK(game.calls == std::vector{Call::Enter, Call::End});
+    REQUIRE(Frame(180000) == State::Creating);
+    SECTION("The room becomes ready")
+    {
+        game.inRoom = true;
+        CHECK(Frame() == State::Creating);
+        CHECK(game.calls == std::vector{Call::Enter, Call::Dress});
+    }
+    SECTION("The player never appears in the room")
+    {
+        CHECK(Frame(180000) == State::Failed);
+        CHECK(game.calls == std::vector{Call::Enter, Call::End});
+    }
 }
 
 TEST_CASE_METHOD(Creator, "Cancellation drains the dispatched spell call and ignores stale results on retry",

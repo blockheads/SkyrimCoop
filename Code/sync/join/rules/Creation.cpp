@@ -38,9 +38,10 @@ CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noe
     if (aStep == Complete || aStep == Failed || menus.loading)
         return aStep;
 
-    // A delayed first observation of the open creator already belongs to the player.
+    // A load can block the frame loop until the requested menu or room is already there.
+    const bool arrived = (aStep == ReturnToMenu && menus.mainMenu) || (aStep == EnterRoom && aFacts.inRoom);
     const bool choosing = aStep == Customize || (aStep == OpenMenu && menus.raceMenu);
-    const bool timedOut = aFacts.expired && !choosing && aStep != Settle;
+    const bool timedOut = aFacts.expired && !arrived && !choosing && aStep != Settle;
     if (aStep == Closing || aFacts.cancelled || timedOut)
     {
         if (!aFacts.expired && Pending(aStep, aFacts))

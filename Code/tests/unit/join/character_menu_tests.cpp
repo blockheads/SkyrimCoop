@@ -36,7 +36,8 @@ TEST_CASE("Menu decisions apply only to the offered revision and visible source"
     CHECK(DecideMenuResponse(dismiss, facts, {}) == MenuResponse::Dismiss);
 }
 
-TEST_CASE("Offer waits belong to loading and never limit time spent choosing", "[join][pick][req:features/session:R6]")
+TEST_CASE("The picker times out only while waiting for a game or menu outside a load",
+          "[join][pick][req:features/session:R6]")
 {
     using enum MenuPhase;
     MenuStatus status{.inGame = true};
@@ -51,11 +52,12 @@ TEST_CASE("Offer waits belong to loading and never limit time spent choosing", "
     CHECK(DecideOffer(Creating, status, false, false, false) == OfferStep::LostHost);
     status.loading = true;
     CHECK(DecideOffer(Choosing, status, true, true, false) == OfferStep::WaitForLoad);
-    CHECK(DecideOffer(Waiting, status, true, false, true) == OfferStep::TimedOut);
-    CHECK(DecideOffer(Creating, status, true, true, true) == OfferStep::TimedOut);
+    CHECK(DecideOffer(Waiting, status, true, false, true) == OfferStep::WaitForLoad);
+    CHECK(DecideOffer(Creating, status, true, true, true) == OfferStep::Pump);
     CHECK(DecideOffer(Cancelling, status, false, false, true) == OfferStep::Pump);
     status = {};
-    CHECK(DecideOffer(Waiting, status, true, false, false) == OfferStep::WaitForLoad);
+    CHECK(DecideOffer(Waiting, status, true, false, false) == OfferStep::WaitForReady);
+    CHECK(DecideOffer(Waiting, status, true, false, true) == OfferStep::TimedOut);
     status.mainMenu = true;
     CHECK(DecideOffer(Waiting, status, true, false, false) == OfferStep::Offer);
 }

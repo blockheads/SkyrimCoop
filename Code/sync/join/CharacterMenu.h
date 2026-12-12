@@ -46,7 +46,7 @@ class CharacterMenu
     uint64_t m_account{};
     uint64_t m_revision{};
     std::optional<uint64_t> m_dismissed;
-    std::optional<uint64_t> m_loadingSince;
+    std::optional<uint64_t> m_unreadySince;
     std::optional<Catalogue> m_offer;
     std::optional<Character> m_current, m_created;
     std::vector<Character> m_local;

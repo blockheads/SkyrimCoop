@@ -23,7 +23,7 @@ OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered
             return LostHost;
         if (!aSameOffer)
             return CancelCreation;
-        return aStatus.loading && aExpired ? TimedOut : Pump;
+        return Pump;
     }
     // Once a seat is assigned, no further catalogue can arrive on this connection.
     if (aStatus.hasGame || aStatus.leaving)
@@ -31,8 +31,10 @@ OfferStep DecideOffer(MenuPhase aPhase, const MenuStatus& aStatus, bool aOffered
     if (!aOffered)
         return aPhase == MenuPhase::Choosing ? Clear : None;
 
+    if (aStatus.loading)
+        return WaitForLoad;
     if (!CanPick(aStatus))
-        return aExpired ? TimedOut : WaitForLoad;
+        return aExpired ? TimedOut : WaitForReady;
     return aSameOffer ? None : Offer;
 }
 

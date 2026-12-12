@@ -20,6 +20,7 @@ enum class OfferStep : uint8_t
     Clear,
     Retire,
     WaitForLoad,
+    WaitForReady,
     TimedOut,
     Offer,
     Pump,

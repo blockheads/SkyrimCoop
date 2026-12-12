@@ -27,7 +27,7 @@ void CharacterMenu::Reset(MenuPhase aPhase)
     ClearOffer();
     m_current.reset();
     m_created.reset();
-    m_loadingSince.reset();
+    m_unreadySince.reset();
     m_phase = aPhase;
 }
 
@@ -167,10 +167,10 @@ void CharacterMenu::Observe()
     if (m_phase == MenuPhase::Idle)
         return;
     const auto status = m_port.Status();
-    const bool expired = m_loadingSince && Expired(*m_loadingSince, status.now);
+    const bool expired = m_unreadySince && Expired(*m_unreadySince, status.now);
     const auto step = DecideOffer(m_phase, status, m_port.Offer().has_value(), SameOffer(), expired);
-    if (step != OfferStep::WaitForLoad && !(step == OfferStep::Pump && status.loading))
-        m_loadingSince.reset();
+    if (step != OfferStep::WaitForReady)
+        m_unreadySince.reset();
     switch (step)
     {
     case OfferStep::None:
@@ -181,10 +181,13 @@ void CharacterMenu::Observe()
         Reset(MenuPhase::Waiting);
         ++m_revision;
         return;
+    case OfferStep::WaitForReady:
+        if (!m_unreadySince)
+            m_unreadySince = status.now;
+        [[fallthrough]];
     case OfferStep::WaitForLoad:
-        if (!m_loadingSince)
+        if (m_phase != MenuPhase::Waiting)
         {
-            m_loadingSince = status.now;
             ClearOffer();
             m_current.reset();
             m_phase = MenuPhase::Waiting;
@@ -192,7 +195,7 @@ void CharacterMenu::Observe()
         }
         return;
     case OfferStep::TimedOut:
-        Notice(JoinReason::TimedOut, "Skyrim didn't finish loading your game. Try joining again after the load.");
+        Notice(JoinReason::TimedOut, "Skyrim isn't ready. Try joining again from a loaded game or the main menu.");
         return End(GuestDeparture::FailedArrival);
     case OfferStep::Offer:
         return Refresh(status.inGame);
@@ -202,8 +205,6 @@ void CharacterMenu::Observe()
     case OfferStep::CancelCreation:
         return FailCreation("The host changed worlds during character creation. Ask for a new invite.");
     case OfferStep::Pump:
-        if (status.loading && !m_loadingSince)
-            m_loadingSince = status.now;
         return Pump();
     }
 }
@@ -244,7 +245,7 @@ JoinFacts CharacterMenu::View(RoomState aRoom, const MenuStatus& aStatus) const
     {
         if (offered)
             message = m_warning;
-        else if (m_loadingSince)
+        else if (m_phase == MenuPhase::Waiting && (aStatus.loading || m_unreadySince))
             message = "Waiting for Skyrim to finish loading your game...";
     }
     return {.room = aRoom,

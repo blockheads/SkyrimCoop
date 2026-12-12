@@ -32,6 +32,7 @@ struct MenuFlow
     FakeCharacterMenu port;
     CharacterMenu menu{port};
     FakeCreation& native = port.native;
+    bool ready{true};
     using Call = FakeCreation::Call;
 
     MenuFlow()
@@ -51,7 +52,7 @@ struct MenuFlow
         port.status.now += aElapsed;
         port.status.loading = native.menus.loading;
         port.status.mainMenu = native.menus.mainMenu;
-        port.status.inGame = !port.status.loading && !port.status.mainMenu;
+        port.status.inGame = ready && !port.status.loading && !port.status.mainMenu;
         menu.Observe();
     }
     void Open()
@@ -318,7 +319,7 @@ TEST_CASE_METHOD(MenuFlow,
     CHECK(port.sent.empty());
 }
 
-TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and has a deadline before any capture",
+TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and waits for Skyrim before a fresh capture",
                  "[join][load][pick][req:features/session:R6]")
 {
     Open();
@@ -331,6 +332,10 @@ TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and has a deadlin
     CHECK(port.backups == 0);
     CHECK(port.starts == 0);
     CHECK(port.reads == 1);
+    Frame(360000);
+    CHECK(Panel().state == JoinState::Checking);
+    CHECK(port.departures.empty());
+    CHECK(port.reads == 1);
     SECTION("The new world supplies a different player")
     {
         port.current.player = Traveler(CharacterId{8}, "Lydia");
@@ -340,8 +345,12 @@ TEST_CASE_METHOD(MenuFlow, "A solo load retires the old choice and has a deadlin
         CHECK(port.reads == 2);
         CHECK(Panel().choices.at(2).name.starts_with("Lydia"));
     }
-    SECTION("The load never ends")
+    SECTION("The loading screen closes but no game or menu becomes ready")
     {
+        native.menus.loading = false;
+        ready = false;
+        Frame(360000);
+        CHECK(menu.Reason() == JoinReason::None);
         Frame(180000);
         CHECK(menu.Reason() == JoinReason::TimedOut);
         CHECK(port.departures == std::vector{GuestDeparture::FailedArrival});
@@ -499,6 +508,48 @@ TEST_CASE_METHOD(MenuFlow, "A lost or replaced offer cannot consume the result o
     CHECK(menu.Reason() == JoinReason::None);
 }
 
+TEST_CASE_METHOD(MenuFlow, "Creation waits for a long room load but gives up if room entry never starts",
+                 "[join][creation][load][req:features/session:R6]")
+{
+    native.menus.mainMenu = true;
+    Open();
+    Press(2);
+    Frame();
+    REQUIRE(native.calls == std::vector{Call::Enter});
+    SECTION("A submitted request never leaves the main menu")
+    {
+        Frame(180000);
+        CHECK_FALSE(menu.Creating());
+        CHECK(menu.Reason() == JoinReason::CreationFailed);
+        CHECK(port.departures == std::vector{GuestDeparture::FailedArrival});
+        CHECK(native.calls == std::vector{Call::Enter, Call::End});
+    }
+    SECTION("A long load reaches the creator once")
+    {
+        const bool sawLoadingScreen = GENERATE(true, false);
+        if (sawLoadingScreen)
+        {
+            native.menus = {.loading = true};
+            Frame();
+            Frame(360000);
+            REQUIRE(menu.Creating());
+            CHECK(native.calls == std::vector{Call::Enter});
+        }
+        native.menus = {};
+        native.inRoom = true;
+        Frame(360000);
+        native.dressed = true;
+        Frame();
+        native.menus.raceMenu = true;
+        Frame();
+        REQUIRE(native.calls == std::vector{Call::Enter, Call::Dress, Call::Open, Call::Watch});
+        Name();
+        CHECK(port.departures.empty());
+        REQUIRE(port.sent.size() == 1);
+        CHECK(port.sent.front().shown.name == "Ysolda");
+    }
+}
+
 TEST_CASE_METHOD(MenuFlow, "Cancellation during room entry retires the attempt before a native callback returns",
                  "[join][creation][req:features/session:R4]")
 {
@@ -511,14 +562,15 @@ TEST_CASE_METHOD(MenuFlow, "Cancellation during room entry retires the attempt b
         Frame();
         CHECK(port.departures == std::vector{GuestDeparture::Quit});
     }
-    SECTION("An unresolved loading screen ends the join without touching the player")
+    SECTION("The guest cancels while Skyrim is still loading")
     {
         Frame();
         native.menus = {.loading = true};
         Frame();
         Frame(180000);
-        CHECK(menu.Reason() == JoinReason::TimedOut);
-        CHECK(port.departures == std::vector{GuestDeparture::FailedArrival});
+        CHECK(port.departures.empty());
+        menu.Stop();
+        CHECK(port.departures == std::vector{GuestDeparture::Quit});
     }
     CHECK(port.displaced);
     REQUIRE(menu.Creating());

@@ -43,5 +43,6 @@ class CreationRun final
     uint64_t m_lastChange{};
     bool m_cancelled{};
     bool m_displaced{};
+    bool m_wasLoading{};
 };
 } // namespace Coop
