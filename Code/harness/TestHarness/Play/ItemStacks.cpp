@@ -17,6 +17,8 @@
 #include <bit>
 #include <holders/HolderTypes.h>
 #include <map>
+#include <utility>
+#include <vector>
 
 namespace TestHarness::Items
 {
@@ -72,7 +74,8 @@ Json Extras(const Row& aRow)
             Json types = Json::array();
             for (const auto* extra = list->data; extra; extra = extra->next)
                 types.push_back(static_cast<uint32_t>(extra->GetType()));
-            stacks.push_back({{"count", count ? count->count : 1}, {"types", std::move(types)}});
+            // The original count is ExtraDataList::GetCount(), the number of nodes.
+            stacks.push_back({{"count", types.size()}, {"quantity", count ? count->count : 1}, {"types", std::move(types)}});
         }
     return {{"ok", true}, {"stacks", std::move(stacks)}};
 }
@@ -118,6 +121,13 @@ bool Visit(const TESForm& aBase, Row aRow, const auto& aRead)
                 continue;
             auto stack = Native::Stack(aBase, list);
             if (!stack)
+            {
+                const auto* count = static_cast<const ExtraCount*>(list->GetByType(ExtraDataType::Count));
+                if (count && count->count <= 0)
+                    continue;
+                return false;
+            }
+            if (stack->item.HasBinding() && stack->count > held.Loose())
                 return false;
             stack->count = std::min(stack->count, held.Loose());
             held.listed += stack->count;
@@ -162,7 +172,7 @@ uint32_t RecipeId(const Coop::Mixture& aMixture)
 Json Recipe(uint32_t aForm)
 {
     const auto* base = TESForm::GetById(aForm);
-    const auto stack = base && base->IsTemporary() ? Native::Stack(*base, nullptr) : std::nullopt;
+    const auto stack = base && !base->IsDeleted() && base->IsTemporary() ? Native::Stack(*base, nullptr) : std::nullopt;
     if (!stack || !stack->item.mixture)
         return Failure("not a player-made potion or poison");
     const auto& recipe = *stack->item.mixture;

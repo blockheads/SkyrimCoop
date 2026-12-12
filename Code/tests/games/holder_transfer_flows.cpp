@@ -402,6 +402,34 @@ TEST_CASE("A queued open cannot roll a chest after the guest loses control",
     CHECK(p.one.receipts == 0);
 }
 
+TEST_CASE("A player opens, stores one named sword and closes before the next frame",
+          "[container-transfer][item-menu][req:features/items:R2]")
+{
+    auto heirloom = sword;
+    heirloom.name = "Old Friend";
+    heirloom.health = 1.4f;
+    Players p;
+    const bool atHost = GENERATE(true, false);
+    auto& owner = atHost ? p.host : p.one;
+    owner.items.bag = {{sword, 1}, {heirloom, 1}};
+    owner.game.Items().StackChanged(sword.base);
+    p.Settle();
+    GameInput input;
+    input.playing = true;
+    input.holders.Post({chest});
+    input.holders.Post({chest, HolderMove{HolderActions::Store, {heirloom, 1}}});
+    input.holders.Post({});
+    input.Deliver(owner.game, true);
+    p.Settle();
+    CHECK(p.host.Contents() == Bag{{heirloom, 1}});
+    CHECK(p.host.game.HostItems()->CountStack(atHost ? ana : ben, heirloom) == 0);
+    CHECK(owner.items.CountStack(heirloom) == 0);
+    CHECK(owner.items.CountStack(sword) == 1);
+    p.one.Open();
+    p.Settle();
+    CHECK(p.one.Contents() == p.host.Contents());
+}
+
 TEST_CASE("A store rereads the remaining poison doses before sending the selection",
           "[potions][container-transfer][req:features/items:R2]")
 {
