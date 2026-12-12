@@ -159,7 +159,7 @@ TEST_CASE("Live, replaced and loaded timers distinguish an ongoing watcher from 
     constexpr uint64_t trigger = 0xffff00001234;
     const ScriptCause entered{world, {{}, {}, guest, second}};
     const ScriptCause personal{world, {{}, {}, host, first}, -1, true};
-    const auto update = RegistrationFor("RegisterForUpdate");
+    const auto update = NativeKind{"Form", "RegisterForUpdate"}.timer;
     const auto distance = NativeKind{"ObjectReference", "GetDistance"}.task;
     const auto los = NativeKind{"Actor", "HasLOS"}.task;
     const auto near = [&](const ScriptCause& cause) {
