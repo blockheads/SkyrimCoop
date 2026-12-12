@@ -43,6 +43,27 @@ TEST_CASE("An extra worn piece without an actor process still blocks a pickpocke
     CHECK_FALSE(SameLoot(waiting.items, {{named, 1}}));
 }
 
+TEST_CASE("A bound list on either side never becomes ordinary loot or hides a real surplus",
+          "[loot][container-transfer][req:features/items:E4]")
+{
+    auto bound = ring;
+    bound.alias = SubjectId{(uint64_t{0x39645} << 32) | 16};
+    bound.quest = GENERATE(false, true);
+    const Bag hostList{{ring, 1}, {bound, 1}};
+    const Bag ordinary{{ring, 1}};
+    CHECK(SameLoot(hostList, ordinary));
+    CHECK(SameLoot(ordinary, hostList));
+    CHECK_FALSE(NextHolderEdit({22, {}, hostList}, ordinary));
+    CHECK_FALSE(NextHolderEdit({22, {}, ordinary}, hostList));
+    const HolderRead extra{22, {}, {{bound, 1}, {ring, 2}}};
+    REQUIRE_FALSE(SameLoot(extra.items, hostList));
+    const auto edit = NextHolderEdit(extra, hostList);
+    REQUIRE(edit);
+    CHECK(edit->item == ring);
+    CHECK(edit->delta == -1);
+    CHECK(edit->before == 2);
+}
+
 TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")
 {
     // 16059 retains the leveled list at zero. 16108 would report one.

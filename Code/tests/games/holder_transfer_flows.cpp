@@ -290,6 +290,103 @@ TEST_CASE("Cell initialization cannot give a visitor a private chest roll before
     CHECK_FALSE(input.CanTransfer(chest.handle));
 }
 
+TEST_CASE("The first chest list keeps a shared quest item separate from extra local stacks of its base",
+          "[loot][container-transfer][req:features/items:E4][req:features/items:R2]")
+{
+    Players p;
+    const StackKey journal{ItemId{0x39654}};
+    auto book = journal;
+    book.alias = SubjectId{(uint64_t{0x39645} << 32) | 16};
+    book.quest = true;
+    auto extra = journal;
+    extra.owner = ItemId{0x13479};
+    for (auto* side : {&p.host, &p.one, &p.two})
+    {
+        side->items.holders[book.alias] = SubjectId{chest.form};
+        side->items.bound[book.alias] = book;
+    }
+    p.host.Contents() = {{journal, 1}};
+    p.one.Contents() = {{journal, 2}, {extra, 1}};
+
+    GameInput input;
+    input.playing = true;
+    input.loot = LootWorld::Guest;
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    REQUIRE_FALSE(input.CanTransfer(chest.handle));
+    p.Settle();
+    REQUIRE(input.CanTransfer(chest.handle));
+    CHECK(p.one.Contents() == Bag{{journal, 1}});
+    CHECK(p.one.menus.writes == 2);
+    CHECK(p.one.items.holders.at(book.alias) == SubjectId{chest.form});
+    CHECK(p.one.items.aliasEvents == 0);
+    CHECK(p.one.items.bag.empty());
+
+    input.holders.Post({chest, HolderMove{HolderActions::Take, {book, 1}}});
+    input.Deliver(p.one.game, true);
+    p.Settle();
+    for (auto* side : {&p.host, &p.one, &p.two})
+    {
+        CHECK(side->items.aliasEvents == 1);
+        CHECK(side->items.bag == Bag{{book, 1}});
+        CHECK(side->items.holders.at(book.alias) == SubjectId{0x14});
+    }
+    CHECK(p.one.Contents() == p.host.Contents());
+    CHECK(p.one.menus.notices.empty());
+}
+
+TEST_CASE("A guest's chest can match late on the same opening without another host answer",
+          "[loot][container-transfer][item-menu][req:features/items:R1]")
+{
+    Players p;
+    GameInput input;
+    input.playing = true;
+    input.loot = LootWorld::Guest;
+    p.one.Contents() = {{sword, 1}};
+    p.one.menus.refuse = true;
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    for (int frame = 0; frame < 6; ++frame)
+        p.Step();
+    REQUIRE(p.one.receipts == 1);
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+    p.one.menus.reading = true;
+    p.one.menus.refuse = false;
+    p.Settle();
+    CHECK_FALSE(input.CanTransfer(chest.handle));
+    CHECK(p.one.menus.notices.empty());
+    CHECK(p.one.menus.writes == 0);
+    p.one.menus.reading = false;
+    p.Settle();
+    CHECK(input.CanTransfer(chest.handle));
+    CHECK(p.one.Contents().empty());
+    CHECK(p.one.menus.writes == 1);
+    CHECK(p.one.menus.notices.empty());
+    CHECK(p.one.receipts == 1);
+}
+
+TEST_CASE("A guest waits for a submitted list edit to show up without repeating it",
+          "[loot][container-transfer][req:features/items:R1][req:general/once:R1]")
+{
+    Players p;
+    GameInput input;
+    input.playing = true;
+    input.loot = LootWorld::Guest;
+    p.host.Contents() = {{sword, 1}};
+    p.one.menus.duringWrite = [&] { p.one.Contents().clear(); };
+    input.OpenHolder({chest});
+    input.Deliver(p.one.game, true);
+    for (int frame = 0; frame < 6; ++frame)
+        p.Step();
+    REQUIRE_FALSE(input.CanTransfer(chest.handle));
+    REQUIRE(p.one.menus.writes == 1);
+    p.one.Contents()[sword] = 1;
+    p.Settle();
+    CHECK(input.CanTransfer(chest.handle));
+    CHECK(p.one.menus.writes == 1);
+    CHECK(p.one.menus.notices.empty());
+}
+
 TEST_CASE("A guest picks a pocket from the host's roll and only the owner adds death items",
           "[container-transfer][loot][req:general/same-on-every-game:R5][req:features/items:E2]")
 {
