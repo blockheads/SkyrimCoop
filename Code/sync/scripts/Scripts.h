@@ -5,6 +5,7 @@
 #include <core/Session.h>
 #include <map>
 #include <memory>
+#include <party/ActivityTypes.h>
 #include <scripts/ScriptCallbacks.h>
 #include <scripts/ScriptPort.h>
 
@@ -40,6 +41,9 @@ class Scripts
     void Placements(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources,
                     const ScriptObjects& aObjects, uint64_t aNow);
     void Sight(GameLoop, const CopyView& aView, uint64_t aNow);
+    void Stats(GameLoop, const CopyView& aView, uint64_t aNow);
+    [[nodiscard]] StatKind AnswerStat(GameLoop, PlayerId aSender, const ActorFacts& aPlayer, const StatResult& aReply,
+                                      uint64_t aNow);
     [[nodiscard]] bool Settled() const
     {
         return m_creations.empty() && m_waits.empty() && m_cleanup.empty();
@@ -47,6 +51,15 @@ class Scripts
     void Shutdown(GameLoop, bool aReplaced);
 
   private:
+    struct GuestStat
+    {
+        PlayerStat call;
+        std::shared_ptr<StatCompletion> result;
+        uint64_t started{};
+    };
+    void HostStats(uint64_t aNow);
+    std::vector<GuestStat> m_stats;
+    uint64_t m_lastStat{};
     struct HostPlacement
     {
         PlayerId sender{};

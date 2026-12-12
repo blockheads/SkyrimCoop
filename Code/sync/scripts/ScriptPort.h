@@ -20,6 +20,9 @@ struct ScriptPort
     [[nodiscard]] virtual bool Show(const ScriptMenu& aMenu, const ActorKey& aTarget) = 0;
     [[nodiscard]] virtual std::optional<bool> See(SightTarget aTarget, const std::optional<ActorKey>& aCopy) = 0;
     virtual void Resume(uint32_t aStack, bool aSees) = 0;
+    [[nodiscard]] virtual bool RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult) = 0;
+    [[nodiscard]] virtual std::string ReadStats() = 0;
+    virtual void ReturnStat(WaitingStack aStack, std::optional<int32_t> aValue) = 0;
     [[nodiscard]] virtual CreatedReference PlaceAtPlayer(const ActorKey& aPlayer, const ScriptPlacement& aWhat) = 0;
     virtual void DiscardPlacement(const CreatedReference& aCreated) = 0;
     // True only for a live reference returned to the original waiting stack.

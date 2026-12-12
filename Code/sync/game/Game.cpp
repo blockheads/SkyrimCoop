@@ -279,6 +279,13 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
                     OrderScript(*live.host, input.sender, *order);
                 else if (const auto* place = MessageAs<RequestScriptPlace>(*input.request))
                     live.scripts.RequestPlacement(loop, input.sender, *place, m_now);
+                else if (const auto* stat = MessageAs<RequestStatResult>(*input.request))
+                {
+                    const auto player = live.host->Facts(stat->body.actor);
+                    if (live.scripts.AnswerStat(loop, input.sender, player, *stat, m_now) == StatKind::Increment &&
+                        !live.host->visits.records.MiscStats(input.sender, stat->stats))
+                        live.scripts.Input()->Dropped(BodyDrop::Stat);
+                }
                 else if (const auto* report = MessageAs<RequestReportSight>(*input.request))
                     live.scripts.Input()->sight.Report(input.sender, live.host->Facts(report->check.viewer.actor),
                                                        *report);

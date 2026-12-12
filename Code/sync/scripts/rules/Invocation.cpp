@@ -110,6 +110,14 @@ const ScriptMember* ScriptPlayer(const ScriptView& aView, uint32_t aForm)
     return nullptr;
 }
 
+bool StatOwner(const ScriptView& aView, PlayerId aPlayer, ActorLife aBody)
+{
+    return aView.local == aView.host && aPlayer != aView.local && aPlayer != PlayerId{} && aBody != ActorLife{} &&
+           std::ranges::any_of(aView.party, [&](const auto& row) {
+               return row.player == aPlayer && row.body == aBody && !row.travelling;
+           });
+}
+
 ScriptCause CurrentDeed(const ScriptView& aView, ScriptCause aCause)
 {
     if (aCause.personal || aCause.world != aView.world || aCause.line.player == PlayerId{})
@@ -282,6 +290,10 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
     : task(Task(aType, aName)), timer(RegistrationFor(aName)), utility(Named(aType, "Utility")),
       gold(task == NativeTask::Count && !Named(aName, "GetItemCount"))
 {
+    if (Named(aType, "Game"))
+        for (const auto& native : kStatNatives)
+            if (Named(aName, native.name))
+                stat = native.kind;
     if (Named(aType, "Weather"))
     {
         if (Named(aName, "SetActive"))
@@ -404,6 +416,14 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
     plan.suppress =
         (aView.local != aView.host && !plan.cause.personal && !aCall.kind.utility) || (aCause.personal && !actor);
+    if (aCall.kind.stat != StatKind::None)
+    {
+        // No deed keeps Skyrim's local behaviour. Losing an identified owner never credits the fallback.
+        plan.remote = aCause.line.player != PlayerId{} && aCause.line.player != aView.local;
+        plan.suppress = plan.suppress || aCause.departed || aCause.world != aView.world ||
+                        (plan.remote && !StatOwner(aView, aCause.line.player, aCause.line.character));
+        return plan;
+    }
     plan.open = plan.remote && (plan.task == NativeTask::Barter || plan.task == NativeTask::Inventory ||
                                 plan.task == NativeTask::Training);
     // GiftMenu must return a count to this stack. Until it can, cancel without opening it for the host.

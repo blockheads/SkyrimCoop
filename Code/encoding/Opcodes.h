@@ -75,7 +75,8 @@
     X(RequestNpcMove)                  \
     X(RequestNpcRefresh)               \
     X(RequestScriptPlace)              \
-    X(RequestScriptFields)
+    X(RequestScriptFields)             \
+    X(RequestStatResult)
 
 #define COOP_NOTIFICATIONS(X)          \
     X(NotifyTimeSettings)              \
@@ -163,7 +164,8 @@
     X(NotifyHolderBinding)             \
     X(NotifyBodyCall)                  \
     X(NotifyScriptPlaced)              \
-    X(NotifySheetRequest)
+    X(NotifySheetRequest)              \
+    X(NotifyPlayerStat)
 
 #define COOP_OPCODE(aName) k##aName,
 

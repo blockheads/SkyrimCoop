@@ -19,11 +19,13 @@ enum class BodyDrop : uint8_t
     Travelling,
     Rejected,
     StageLimit,
+    Stat,
     Count
 };
 
 inline constexpr std::array<std::string_view, static_cast<size_t>(BodyDrop::Count)> kBodyDropNames{
-    "state", "return_value", "arity", "member", "argument", "owner", "travelling", "rejected", "stage_limit"};
+    "state", "return_value", "arity", "member", "argument", "owner",
+    "travelling", "rejected", "stage_limit", "player_stat"};
 
 // Last capture and last installation are independent. A row is one scalar field on a bound quest.
 struct ScriptCapture

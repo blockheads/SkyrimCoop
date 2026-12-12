@@ -78,6 +78,7 @@ class PartyRecords
     }
     void Practice(PlayerId aPlayer, const SkillUpdates& aSkills);
     [[nodiscard]] Personal::FieldResult ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates, bool aSettled);
+    [[nodiscard]] bool MiscStats(PlayerId aPlayer, const std::string& aBytes);
     [[nodiscard]] std::shared_ptr<const std::string> Cached(uint64_t aInventoryVersion) const
     {
         return m_inventoryVersion == aInventoryVersion ? m_published : nullptr;

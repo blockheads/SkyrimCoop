@@ -4,6 +4,7 @@
 #include <join/Visits.h>
 #include <join/rules/Arrival.h>
 #include <join/rules/Personal.h>
+#include <join/rules/PortableForm.h>
 #include <join/rules/Progress.h>
 #include <join/rules/Restore.h>
 #include <utility>
@@ -39,6 +40,21 @@ void PartyRecords::Practice(PlayerId aPlayer, const SkillUpdates& aSkills)
     m_published.reset();
     for (const auto& [index, xp] : aSkills)
         progress->sheet->skills[index].experience = xp;
+}
+
+bool PartyRecords::MiscStats(PlayerId aPlayer, const std::string& aBytes)
+{
+    auto* progress = Find(m_roster.playing, aPlayer);
+    std::vector<uint32_t> unused;
+    if (!progress || !progress->sheet || !PortableForm::InspectGlobal(kMiscStats, aBytes, unused))
+        return false;
+    auto& stats = progress->sheet->personal.globals[kMiscStats];
+    if (stats != aBytes)
+    {
+        stats = aBytes;
+        m_published.reset();
+    }
+    return true;
 }
 
 Personal::FieldResult PartyRecords::ScriptFields(PlayerId aPlayer, const ScriptUpdates& aUpdates, bool aSettled)

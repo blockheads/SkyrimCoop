@@ -40,6 +40,7 @@ void Game::Live::RunScripts(uint64_t aNow, WorldPort* apObjects)
             gold = items.QuantityFor(session.Local(), kGold, {Operation::WorldScript});
     }
     scripts.Publish(loop, copies.View(loop), copies.Sources(loop), profiles, version, gold);
+    scripts.Stats(loop, copies.View(loop), aNow);
     const ScriptObjects links{
         [this](ObjectAddress address) {
             const auto id = host->objects.Id(address.form);

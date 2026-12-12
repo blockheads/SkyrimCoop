@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/PlayerStat.h>
 #include <Values/ScriptActions.h>
 #include <array>
 #include <optional>
@@ -35,4 +36,8 @@ struct ScriptOrder
                                             const ActorFacts& aPlayer, const ActorFacts& aTarget);
 [[nodiscard]] bool PartyCost(ItemId aItem, WatchedItem aWatch);
 [[nodiscard]] bool IsScriptMenu(ScriptOp aOperation);
+[[nodiscard]] bool ValidStat(const PlayerStat& aCall);
+[[nodiscard]] bool StatExpired(uint64_t aNow, uint64_t aStart);
+[[nodiscard]] bool AcceptStat(const PlayerStat& aCall, const StatResult& aReply, PlayerId aOwner, PlayerId aSender,
+                              const ActorFacts& aCurrent);
 } // namespace Coop

@@ -918,3 +918,59 @@ TEST_CASE("Personal NPC call counts keep the declaring type, repeated calls and 
     CHECK(methods.named[1].calls == 1);
     CHECK(methods.other == 4);
 }
+
+TEST_CASE("Only the three Game globals with a guest deed go to the owner",
+          "[scripts][player-stats][req:party/each-players-own:R2]")
+{
+    auto view = Party();
+    const ScriptCause cause{world, {{}, {}, guest, second}};
+    CHECK(NativeKind("Game", "quERyStat").stat == StatKind::Query);
+    CHECK(NativeKind("game", "IncrementStat").stat == StatKind::Increment);
+    CHECK(NativeKind("Game", "AddAchievement").stat == StatKind::Achievement);
+    CHECK(NativeKind("Mod", "QueryStat").stat == StatKind::None);
+    CHECK(NativeKind("Game", "QueryStatEx").stat == StatKind::None);
+    const NativeCall read{{"Game", "QueryStat"}};
+    const auto guestRead = PlanNative(view, cause, read);
+    CHECK(guestRead.remote);
+    CHECK_FALSE(guestRead.suppress);
+    CHECK_FALSE(PlanNative(view, {world, {{}, {}, host, first}}, read).remote);
+    view.party.front().alive = false;
+    CHECK_FALSE(PlanNative(view, {world}, read).remote);
+    view.party.back().travelling = true;
+    CHECK(PlanNative(view, cause, read).suppress);
+    view.party.back().travelling = false;
+    view.local = guest;
+    ScriptCallbacks calls(view);
+    ScriptCause local{world, cause.line, -1, true};
+    local.guestStat = StatKind::Query;
+    calls.Query(7, local, 0, {});
+    calls.Start(7, 8);
+    const auto personal = calls.Native(8, 0).Plan(read);
+    CHECK(personal.cause.guestStat == StatKind::Query);
+    CHECK_FALSE(personal.remote);
+    CHECK_FALSE(personal.suppress);
+    CHECK(PlanNative(view, cause, read).suppress);
+}
+
+TEST_CASE("Stat calls carry bounded names and signed amounts, never a script or method to execute",
+          "[scripts][player-stats][req:party/each-players-own:R2]")
+{
+    CHECK(ValidStat({StatKind::Query, "Bribes"}));
+    CHECK(ValidStat({StatKind::Increment, "Custom entry", -3}));
+    CHECK(ValidStat({StatKind::Achievement, "", 28}));
+    CHECK_FALSE(ValidStat({StatKind::Query, ""}));
+    CHECK_FALSE(ValidStat({StatKind::Query, "Bribes", 1}));
+    CHECK_FALSE(ValidStat({StatKind::Increment, std::string("x\0y", 3), 1}));
+    CHECK_FALSE(ValidStat({StatKind::Increment, std::string(1024, 'x'), 1}));
+    CHECK_FALSE(ValidStat({StatKind::Achievement, "Bribes", 28}));
+    CHECK_FALSE(ValidStat({StatKind::Achievement, "", -1}));
+    CHECK_FALSE(ValidStat({StatKind::Achievement, "", 76}));
+    CHECK_FALSE(ValidStat({static_cast<StatKind>(44), "Bribes"}));
+
+    const ActorFacts owner{second, guest, true, true};
+    const PlayerStat query{StatKind::Query, "Bribes", 0, second, 9};
+    CHECK(AcceptStat(query, {9, second, -1}, guest, guest, owner));
+    CHECK_FALSE(AcceptStat(query, {8, second, 1}, guest, guest, owner));
+    CHECK_FALSE(AcceptStat(query, {9, second, 1, "overwrite"}, guest, guest, owner));
+    CHECK_FALSE(AcceptStat(query, {9, second, 1}, guest, guest, {first, guest, true, true}));
+}

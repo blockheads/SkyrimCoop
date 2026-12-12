@@ -1,5 +1,6 @@
 #include <Messages/CharacterSheetMessages.h>
 #include <fake/FakePlay.h>
+#include <fake/FakeScripts.h>
 #include <fake/RewardGames.h>
 #include <game/Progress.h>
 
@@ -764,4 +765,55 @@ TEST_CASE_METHOD(RewardGames, "Only an active guest answers a request for its ow
     CHECK(native.scriptReads == 0);
     CHECK(native.writes == 1);
     CHECK(away.native.applied.empty());
+}
+
+TEST_CASE("A completed quest stat survives a host save and rejoin without a later character report",
+          "[scripts][player-stats][records][req:party/each-players-own:R2]")
+{
+    using namespace std::string_literals;
+    FakeScripts home, away;
+    RewardGames games(nullptr, nullptr, &away, &home);
+    games.Start();
+    games.Join(games.away);
+    const auto previous = games.host.SavingRecords();
+    REQUIRE(previous);
+    const ScriptCause deed{world, {{}, {}, ben, second}};
+    const auto vm = games.host.ScriptInput();
+    away.miscStats = "\x01\0\0\0\x06\0Bribes\0\x03\0\0\0"s;
+    away.delayStat = true;
+    REQUIRE(vm->WaitForStat({91, 121, 4}, deed, {StatKind::Increment, "Bribes", 3}) == ScriptPost::Queued);
+    CHECK_FALSE(games.host.SavingRecords());
+    games.Frame(5);
+    REQUIRE(away.delayed);
+    CHECK_FALSE(games.host.SavingRecords());
+    away.delayed->done = true;
+    games.Frame(5);
+    REQUIRE(home.statReturns.size() == 1);
+    CHECK(games.host.StoryRewardCount() == 0);
+    const auto saved = games.host.SavingRecords();
+    REQUIRE(saved);
+    REQUIRE(saved != previous);
+    const auto expected = away.miscStats;
+    // Malformed or missing bytes release the script, warn once and preserve the last good snapshot.
+    away.delayStat = false;
+    for (const auto* unreadable : {"truncated", ""})
+    {
+        away.miscStats = unreadable;
+        REQUIRE(vm->WaitForStat({92, 122, 4}, deed, {StatKind::Increment, "Bribes", -1}) == ScriptPost::Queued);
+        games.Frame(5);
+    }
+    CHECK(home.statReturns.size() == 3);
+    CHECK(home.warnings == std::vector{BodyDrop::Stat});
+    CHECK(games.host.SavingRecords() == saved);
+
+    const auto records = ReadRecords(*saved);
+    REQUIRE(records);
+    RewardGames back;
+    back.Start(&*records);
+    back.away.profile.lastWorld = records->story;
+    back.Join(back.away);
+    REQUIRE(back.away.save.sheet);
+    CHECK(back.away.save.sheet->personal.globals.at(kMiscStats) == expected);
+    REQUIRE(back.home.save.sheet);
+    CHECK_FALSE(back.home.save.sheet->personal.globals.contains(kMiscStats));
 }

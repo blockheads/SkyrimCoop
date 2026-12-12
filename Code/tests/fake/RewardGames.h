@@ -154,8 +154,9 @@ struct RewardPlayer
 // A fresh connection for each arrival, including returning characters. No direct application to a guest.
 struct RewardGames
 {
-    explicit RewardGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr, ScriptPort* apGuestScripts = nullptr)
-        : home(ana, first, hostId, 101, apHome), away(ben, second, guestId, 202, apAway, apGuestScripts)
+    explicit RewardGames(DialoguePort* apHome = nullptr, DialoguePort* apAway = nullptr,
+                         ScriptPort* apGuestScripts = nullptr, ScriptPort* apHostScripts = nullptr)
+        : home(ana, first, hostId, 101, apHome, apHostScripts), away(ben, second, guestId, 202, apAway, apGuestScripts)
     {
     }
     RewardPlayer home, away;

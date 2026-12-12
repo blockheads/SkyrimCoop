@@ -21,6 +21,29 @@ bool PartyCost(ItemId aItem, WatchedItem aWatch)
     return QuantitySource(payment.For(Operation::WorldScript), aItem) == Source::Party;
 }
 
+bool ValidStat(const PlayerStat& aCall)
+{
+    // Game.psc and the installed Skyrim + DLC scripts use every achievement from 1 through 75.
+    if (aCall.kind == StatKind::Achievement)
+        return aCall.name.empty() && aCall.amount >= 1 && aCall.amount <= 75;
+    return (aCall.kind == StatKind::Increment || (aCall.kind == StatKind::Query && !aCall.amount)) &&
+           !aCall.name.empty() && aCall.name.size() <= kMaxStatName && !aCall.name.contains('\0');
+}
+
+bool StatExpired(uint64_t aNow, uint64_t aStart)
+{
+    return aNow < aStart || aNow - aStart >= 5000;
+}
+
+bool AcceptStat(const PlayerStat& aCall, const StatResult& aReply, PlayerId aOwner, PlayerId aSender,
+                const ActorFacts& aCurrent)
+{
+    return aOwner == aSender && aCurrent.player && aCurrent.owner == aSender && aCurrent.body == aCall.body &&
+           aReply.body == aCall.body && aReply.ticket == aCall.ticket &&
+           (aCall.kind == StatKind::Query || !aReply.value) &&
+           (aCall.kind == StatKind::Increment || aReply.stats.empty());
+}
+
 bool IsScriptMenu(ScriptOp aOperation)
 {
     return aOperation == ScriptOp::Barter || aOperation == ScriptOp::Inventory || aOperation == ScriptOp::Training;

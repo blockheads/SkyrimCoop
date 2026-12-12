@@ -4,6 +4,7 @@
 #include <Functions/Actor.h>
 #include <Functions/Interface.h>
 #include <Functions/References.h>
+#include <Misc/GameVM.h>
 #include <Misc/ScriptJobs.h>
 #include <PlayerCharacter.h>
 #include <RTTI.h>
@@ -14,6 +15,7 @@
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Quests/Story.h>
+#include <adapters/Saves/FormState.h>
 #include <adapters/Saves/Progress.h>
 #include <adapters/Scenes/Capture.h>
 #include <adapters/Scripts/Arguments.h>
@@ -31,6 +33,7 @@
 #endif
 #include <new>
 #include <scripts/DirectTypes.h>
+#include <spdlog/spdlog.h>
 #include <utility>
 #include <vector>
 #include <Values/WorldVisual.h>
@@ -74,6 +77,24 @@ std::string_view Text(const BSFixedString& aName)
     return aName.AsAscii() ? aName.AsAscii() : "";
 }
 
+bool StatSignature(BSScript::IFunction& aFunction, StatKind aKind)
+{
+    using Value = BSScript::Variable;
+    const auto count = aKind == StatKind::Increment ? 2U : 1U;
+    if (!aFunction.GetIsStatic() || aFunction.GetParamCount() != count ||
+        aFunction.GetReturnType().type != (aKind == StatKind::Query ? Value::kInteger : Value::kEmpty))
+        return false;
+    for (uint32_t i = 0; i < count; ++i)
+    {
+        BSFixedString name;
+        Value::Type type{};
+        aFunction.GetParam(i, name, type);
+        if (type != (i == 0 && aKind != StatKind::Achievement ? Value::kString : Value::kInteger))
+            return false;
+    }
+    return true;
+}
+
 struct Classification
 {
     NativeKind kind;
@@ -109,6 +130,9 @@ std::optional<Classification> Classify(BSScript::IFunction& aFunction, uintptr_t
         VersionDb::Get().FindIdByOffset(Key(callback) - aImage, id);
         entry = {&aFunction, type, name, callback,
                  {NativeKind{type ? type : "", name ? name : ""}, static_cast<uint32_t>(id)}};
+        auto& stat = entry.result.kind.stat;
+        if (stat != StatKind::None && !StatSignature(aFunction, stat))
+            stat = StatKind::None;
     }
     return entry.result;
 }
@@ -225,6 +249,16 @@ RewardSource SourceOf(const ScriptCallbacks& aCalls, uint64_t aCaller, uint32_t 
     return source;
 }
 
+// Both placement and stat calls use the same 104851 wait as 104651. Only the current Skyrim VM has this layout.
+bool BeginWait(BSScript::IVirtualMachine* apVm, WaitingStack aStack)
+{
+    const auto* game = GameVM::Get();
+    if (!game || !apVm || game->virtualMachine != apVm || !aStack.number)
+        return false;
+    reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(aStack.number);
+    return true;
+}
+
 BSScript::CallResult Empty(BSScript::Stack& aStack)
 {
     aStack.returnValue.Clear();
@@ -314,6 +348,58 @@ bool Dispatch::Apply(const StoryReward& aReward, bool aQuiet, std::shared_ptr<st
     const Invocation native{calls.get(), cause};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     return QueueReward(aReward, aQuiet, std::move(aCompleted));
+}
+
+bool Dispatch::RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult)
+{
+    const auto calls = Active();
+    const auto method = std::ranges::find(kStatNatives, aCall.kind, &StatNative::kind);
+    const auto* game = GameVM::Get();
+    auto* vm = game ? game->virtualMachine : nullptr;
+    if (!calls || !vm || method == kStatNatives.end())
+        return false;
+    const auto view = calls->View();
+    if (view->local == view->host || view->party.empty() || view->party.front().body != aCall.body)
+        return false;
+
+    // A local plugin can replace a native. Require the same engine binding and signature here as on the host.
+    BSScript::ObjectTypeInfo* type{};
+    const bool found = vm->GetScriptObjectType1(BSFixedString("Game"), &type);
+    auto* fn = found && type ? type->GetFunction(method->name) : nullptr;
+    const auto native = fn ? Classify(*fn, m_image, m_imageEnd) : std::nullopt;
+    if (type)
+        type->DecRef();
+    if (!native || native->kind.stat != aCall.kind)
+        return false;
+
+    ScriptCause cause{view->world};
+    cause.line.player = view->local;
+    cause.line.character = aCall.body;
+    cause.personal = true;
+    cause.guestStat = aCall.kind;
+    const Invocation local{calls.get(), cause};
+    const ScopedSet<const Invocation*> scope(s_active, &local);
+    return QueueStat(*vm, BSFixedString(method->name), aCall, std::move(aResult));
+}
+
+std::string Dispatch::ReadStats()
+{
+    std::string stats;
+    if (Active() && !FormState::SaveGlobal(kMiscStats, stats))
+        SignalProgress(); // Retry with ordinary character publication.
+    return stats;
+}
+
+void Dispatch::ReturnStat(WaitingStack aStack, std::optional<int32_t> aValue)
+{
+    const auto* game = GameVM::Get();
+    auto* vm = game ? game->virtualMachine : nullptr;
+    if (!vm || Key(vm) != aStack.vm)
+        return;
+    BSScript::Variable result;
+    if (aValue)
+        result.Set(*aValue);
+    vm->ReturnToStack(aStack.number, aStack.instance, result);
 }
 
 void Dispatch::Stage(const ScriptCause& aCause, const StageRequest& aStage)
@@ -661,6 +747,34 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if ((call.kind.task == NativeTask::Add || call.kind.task == NativeTask::Dress) && top.pPrevious)
         call.origin = SourceOf(*calls, caller, self);
     const auto plan = invocation.Plan(call);
+    if (kind.stat != StatKind::None && (plan.remote || plan.suppress))
+    {
+        const bool query = kind.stat == StatKind::Query;
+        const auto fallback = [&] {
+            if (!query)
+                return Empty(*stack);
+            stack->returnValue.Set(int32_t{});
+            return BSScript::CallResult::kCompleted;
+        };
+        if (plan.suppress || input->ActiveScripts() != calls)
+            return fallback();
+        PlayerStat request{kind.stat};
+        if (kind.stat != StatKind::Achievement)
+            request.name = frame.Text();
+        if (!query)
+        {
+            const auto* amount = frame.Argument(kind.stat == StatKind::Increment ? 1U : 0U);
+            if (!amount || amount->type != BSScript::Variable::kInteger)
+                return fallback();
+            request.amount = amount->data.i;
+        }
+        const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
+        if (!BeginWait(apVm, waiting))
+            return fallback();
+        if (calls->WaitForStat(waiting, plan.cause, std::move(request)) == ScriptPost::Refused)
+            ReturnStat(waiting, query ? std::optional<int32_t>{0} : std::nullopt);
+        return BSScript::CallResult::kInProgress;
+    }
     if (plan.weather)
         input->CastWeather(*plan.weather);
     // A new guest query can still show a local box or a formatted HUD notice. A lost body cannot.
@@ -735,9 +849,10 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         if (!request || !input->CanAct() || input->ActiveScripts() != calls)
             return Empty(*stack);
         const WaitingStack waiting{stack->stackId, Key(stack), Key(apVm)};
-        reinterpret_cast<BSScript::VirtualMachine*>(apVm)->WaitOnLatent(waiting.number);
+        if (!BeginWait(apVm, waiting))
+            return Empty(*stack);
         // Shutdown can win between the VM wait and the post. A replaced VM owns no such return.
-        if (calls->WaitForPlacement(waiting, *request) == PlacementPost::Refused)
+        if (calls->WaitForPlacement(waiting, *request) == ScriptPost::Refused)
             apVm->ReturnToStack(waiting.number, waiting.instance, BSScript::Variable{});
         return BSScript::CallResult::kInProgress;
     }
@@ -956,6 +1071,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
             subgraph = name->data.s;
         }
     }
+    const bool guestStat = kind.stat != StatKind::None && kind.stat == plan.cause.guestStat;
+    const auto achievement = guestStat && kind.stat == StatKind::Achievement ? frame.Number(0) : 0;
     const Invocation native{calls.get(), plan.cause, stack->stackId, &plan, call.watch};
     const ScopedSet<const Invocation*> scope(s_active, &native);
     const auto result = apReal(apFunction, appStack, apLogger, apVm, aFlag);
@@ -970,6 +1087,10 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     }
     if (result == BSScript::CallResult::kCompleted)
     {
+        if (achievement)
+            spdlog::info("Guest VM completed Game.AddAchievement({})", achievement);
+        if (kind.stat == StatKind::Increment && !guestStat)
+            SignalProgress();
         if (graphTarget && input->ActiveScripts() == calls)
             input->PlayedSubgraph(graphTarget, std::move(subgraph), plan.cause);
         if (kind.timer.action != Registration::None)

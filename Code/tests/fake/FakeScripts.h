@@ -75,6 +75,32 @@ struct FakeScripts final : ScriptPort
         placed.emplace_back(aStack, aReference);
         return aReference.actor || aReference.object.handle;
     }
+    std::vector<PlayerStat> statCalls;
+    std::vector<std::pair<WaitingStack, std::optional<int32_t>>> statReturns;
+    std::map<std::string, int32_t> stats;
+    std::string miscStats;
+    std::shared_ptr<StatCompletion> delayed;
+    bool delayStat{}, refuseStat{};
+    bool RunStat(const PlayerStat& aCall, std::shared_ptr<StatCompletion> aResult) override
+    {
+        statCalls.push_back(aCall);
+        if (refuseStat)
+            return false;
+        if (aCall.kind == StatKind::Increment)
+            stats[aCall.name] += aCall.amount;
+        if (aCall.kind == StatKind::Query)
+            aResult->value = stats[aCall.name];
+        if (delayStat)
+            delayed = std::move(aResult);
+        else
+            aResult->done = true;
+        return true;
+    }
+    std::string ReadStats() override { return miscStats; }
+    void ReturnStat(WaitingStack aStack, std::optional<int32_t> aValue) override
+    {
+        statReturns.emplace_back(aStack, aValue);
+    }
     std::optional<bool> visible{false};
     std::vector<SightTarget> checks;
     std::vector<std::pair<uint32_t, bool>> returns;

@@ -1,8 +1,11 @@
 #pragma once
+#include <Values/PlayerStat.h>
 #include <Values/ScriptActions.h>
 #include <Values/ScriptPlacement.h>
 #include <Values/Weather.h>
 #include <Values/WorldCommand.h>
+#include <array>
+#include <atomic>
 #include <core/ActorTypes.h>
 #include <core/ReferenceTypes.h>
 #include <cstddef>
@@ -27,13 +30,28 @@ struct WaitingStack
     bool operator==(const WaitingStack&) const = default;
 };
 
-inline constexpr std::size_t kMaxPlacements = 32;
+inline constexpr std::size_t kMaxPlacements = 32, kMaxStatCalls = 32;
 
-enum class PlacementPost : uint8_t
+enum class ScriptPost : uint8_t
 {
     Queued,
     Refused,
     Replaced
+};
+
+struct StatNative
+{
+    StatKind kind;
+    const char* name;
+};
+inline constexpr std::array kStatNatives{StatNative{StatKind::Query, "QueryStat"},
+                                         StatNative{StatKind::Increment, "IncrementStat"},
+                                         StatNative{StatKind::Achievement, "AddAchievement"}};
+
+struct StatCompletion
+{
+    int32_t value{};
+    std::atomic_bool done{};
 };
 
 struct CreatedReference
@@ -67,6 +85,7 @@ struct ScriptCause
     bool personal{}, timer{}, departed{}, quiet{};
     bool story{}, setup{};
     bool untracked{}; // No query observed for this stack, e.g. it was restored from the host's save.
+    StatKind guestStat{}; // Only the guest's own queued static call.
 };
 
 struct ScriptMember
@@ -202,6 +221,7 @@ struct NativeKind
     NativeKind() = default;
     NativeKind(std::string_view aType, std::string_view aName);
     NativeTask task{};
+    StatKind stat{};
     TimerChange timer;
     std::optional<WeatherAction> weather;
     bool utility{}, gold{};

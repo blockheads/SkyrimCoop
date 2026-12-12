@@ -88,6 +88,40 @@ struct Arguments final : BSScript::IFunctionArguments
     bool quiet;
 };
 
+struct StatArguments final : BSScript::IFunctionArguments
+{
+    explicit StatArguments(const PlayerStat& aCall) : call(aCall)
+    {
+    }
+    bool Prepare(Statement* apArguments) const noexcept override
+    {
+        if (!apArguments->SetSize(call.kind == StatKind::Increment ? 2U : 1U))
+            return false;
+        if (call.kind == StatKind::Achievement)
+            apArguments->vars[0].Set(call.amount);
+        else
+            apArguments->vars[0].Set(call.name.c_str());
+        if (call.kind == StatKind::Increment)
+            apArguments->vars[1].Set(call.amount);
+        return true;
+    }
+    const PlayerStat& call;
+};
+
+struct StatReturned final : BSScript::IStackCallbackFunctor
+{
+    explicit StatReturned(std::shared_ptr<StatCompletion> aResult) : result(std::move(aResult))
+    {
+    }
+    void operator()(BSScript::Variable aValue) override
+    {
+        if (aValue.type == BSScript::Variable::kInteger)
+            result->value = aValue.data.i;
+        result->done.store(true);
+    }
+    std::shared_ptr<StatCompletion> result;
+};
+
 struct Returned final : BSScript::IStackCallbackFunctor
 {
     explicit Returned(std::shared_ptr<std::atomic_bool> aDone) : done(std::move(aDone))
@@ -99,6 +133,20 @@ struct Returned final : BSScript::IStackCallbackFunctor
     }
     std::shared_ptr<std::atomic_bool> done;
 };
+
+bool Queue(BSScript::IVirtualMachine& aVm, uint64_t aHandle, const BSFixedString& aType, const BSFixedString& aMethod,
+           BSScript::IFunctionArguments& aArgs, BSScript::IStackCallbackFunctor* apCallback)
+{
+    apCallback->refCount = 1;
+    void* raw = apCallback;
+    const bool queued = aHandle ? aVm.DispatchMethodCall(aHandle, aType, aMethod, &aArgs, &raw)
+                                : aVm.DispatchStaticCall(aType, aMethod, &aArgs, &raw);
+    // Dispatch receives a BSTSmartPointer by reference. Drop only the reference it left us.
+    auto* remaining = static_cast<BSScript::IStackCallbackFunctor*>(raw);
+    if (remaining && _InterlockedDecrement(reinterpret_cast<volatile long*>(&remaining->refCount)) == 0)
+        delete remaining;
+    return queued;
+}
 } // namespace
 
 void Dispatch::Warn(RewardProblem aProblem, uint64_t aThrough, const StoryReward& aReward)
@@ -169,15 +217,13 @@ bool QueueReward(const StoryReward& aReward, bool aQuiet, std::shared_ptr<std::a
     Arguments args(vm, aReward, form, aQuiet);
     const BSFixedString type(call->type);
     const BSFixedString method(call->function);
-    auto* callback = new Returned(std::move(aDone));
-    callback->refCount = 1;
-    void* raw = callback;
-    const bool queued = handle ? vm->DispatchMethodCall(handle, type, method, &args, &raw)
-                               : vm->DispatchStaticCall(type, method, &args, &raw);
-    // Dispatch receives a BSTSmartPointer by reference. Drop only the reference it left us.
-    auto* remaining = static_cast<BSScript::IStackCallbackFunctor*>(raw);
-    if (remaining && _InterlockedDecrement(reinterpret_cast<volatile long*>(&remaining->refCount)) == 0)
-        delete remaining;
-    return queued;
+    return Queue(*vm, handle, type, method, args, new Returned(std::move(aDone)));
+}
+
+bool QueueStat(BSScript::IVirtualMachine& aVm, const BSFixedString& aMethod, const PlayerStat& aCall,
+               std::shared_ptr<StatCompletion> aResult)
+{
+    StatArguments args(aCall);
+    return Queue(aVm, 0, BSFixedString("Game"), aMethod, args, new StatReturned(std::move(aResult)));
 }
 } // namespace Coop::Native

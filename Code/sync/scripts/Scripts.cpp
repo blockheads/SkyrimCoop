@@ -157,6 +157,20 @@ void Scripts::Submit(GameLoop)
 
 void Scripts::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
+    if (const auto* stat = MessageAs<NotifyPlayerStat>(aNotice))
+    {
+        const auto view = m_input->View();
+        if (m_session.AcceptingInput() && view->local != view->host && stat->ticket > m_lastStat &&
+            !view->party.empty() && stat->body == view->party.front().body && ValidStat(*stat))
+        {
+            m_lastStat = stat->ticket;
+            if (m_stats.size() < kMaxStatCalls)
+                m_stats.push_back({*stat});
+            else
+                m_session.Send(MessageFrom<RequestStatResult>({stat->ticket, stat->body}));
+        }
+        return;
+    }
     if (const auto* call = MessageAs<NotifyBodyCall>(aNotice))
     {
         const auto view = m_input->View();
@@ -263,6 +277,8 @@ void Scripts::Shutdown(GameLoop, bool aReplaced)
     m_markers.clear();
     m_cleanup.clear();
     const auto waiting = m_input->ClosePlacements(aReplaced);
+    m_stats.clear();
+    HostStats(0); // The closed inbox defaults live waits and forgets replaced stacks.
     if (!aReplaced && m_port)
         for (const auto& [_, stack] : waiting)
             static_cast<void>(m_port->ReturnPlacement(stack, {}));

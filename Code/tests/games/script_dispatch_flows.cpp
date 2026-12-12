@@ -97,7 +97,7 @@ struct ScriptGames
         calls->Start(41, aStack.instance);
         const auto request = calls->Native(aStack.instance, 0xffff00000014).Place(0x14, aWhat);
         REQUIRE(request);
-        REQUIRE(calls->WaitForPlacement(aStack, *request) == PlacementPost::Queued);
+        REQUIRE(calls->WaitForPlacement(aStack, *request) == ScriptPost::Queued);
         CHECK(away.placed.empty());
     }
 
@@ -1418,12 +1418,12 @@ TEST_CASE_METHOD(ScriptGames, "A guest leaving during PlaceAtMe resumes its orig
     {
         guest.AbandonWorld();
         REQUIRE(guest.ReleaseWorld());
-        CHECK(guest.ScriptInput()->WaitForPlacement(stack, {}) == PlacementPost::Replaced);
+        CHECK(guest.ScriptInput()->WaitForPlacement(stack, {}) == ScriptPost::Replaced);
         CHECK(away.placed.empty());
         return;
     }
     REQUIRE(guest.ReleaseWorld());
-    CHECK(guest.ScriptInput()->WaitForPlacement(stack, {}) == PlacementPost::Refused);
+    CHECK(guest.ScriptInput()->WaitForPlacement(stack, {}) == ScriptPost::Refused);
     REQUIRE(guest.ReleaseWorld());
     CHECK(away.placed == std::vector{std::pair{stack, LocalPlacement{}}});
     CHECK(home.placements.empty());
@@ -1528,7 +1528,7 @@ TEST_CASE_METHOD(ScriptGames, "The vampire's script gets one host-created marker
     CreateMarker(remote);
     const auto input = guest.ScriptInput();
     Place(call, {.base = base});
-    CHECK(input->WaitForPlacement(call, {second, 0, {.base = base}}) == PlacementPost::Refused);
+    CHECK(input->WaitForPlacement(call, {second, 0, {.base = base}}) == ScriptPost::Refused);
     Frames(16);
     REQUIRE(home.placements.size() == 1);
     REQUIRE(awayWorld.births.size() == 1);
@@ -1602,4 +1602,130 @@ TEST_CASE_METHOD(ScriptGames, "A guest cannot use a completed ticket to disable 
     REQUIRE(guest.ScriptInput()->DisablePlaced(call, address.form));
     Frames(12);
     CHECK_FALSE(homeWorld.At(remote).state.flags.disabled);
+}
+
+TEST_CASE_METHOD(ScriptGames, "Ungrien's persuade reads and increments only the picker across VM waits",
+                 "[scripts][player-stats][req:party/each-players-own:R2]")
+{
+    constexpr WaitingStack stack{77, 401, 12};
+    vm->Query(5, Pick(), lever, {});
+    vm->Start(5, stack.instance);
+    home.stats["Bribes"] = 0;
+    away.stats = {{"Persuasions", 4}, {"Bribes", 3}, {"Intimidations", 1}};
+    const auto invoke = [&](const char* method, std::string name, int32_t amount = 0) {
+        const NativeKind kind{"Game", method};
+        const auto plan = vm->Native(stack.instance, lever).Plan({kind});
+        REQUIRE(plan.remote);
+        REQUIRE_FALSE(plan.suppress);
+        REQUIRE(vm->WaitForStat(stack, plan.cause, {kind.stat, std::move(name), amount}) == ScriptPost::Queued);
+        Frames();
+    };
+    away.delayStat = true;
+    invoke("IncrementStat", "Persuasions", 1);
+    REQUIRE(away.delayed);
+    CHECK(home.statReturns.empty());
+    away.delayed->done = true;
+    away.delayStat = false;
+    Frames();
+    REQUIRE(home.statReturns.size() == 1);
+    CHECK_FALSE(home.statReturns.front().second);
+    invoke("QueryStat", "Bribes");
+    invoke("QueryStat", "Intimidations");
+    REQUIRE(home.statReturns.size() == 3);
+    CHECK(home.statReturns[1].first == stack);
+    CHECK(home.statReturns[1].second == 3);
+    CHECK(home.statReturns[2].second == 1);
+    invoke("AddAchievement", "", 28);
+    REQUIRE(away.statCalls.size() == 4);
+    CHECK(away.statCalls.back().kind == StatKind::Achievement);
+    CHECK(away.statCalls.back().amount == 28);
+    CHECK(away.stats.at("Persuasions") == 5);
+    CHECK(home.statCalls.empty());
+    CHECK(away.statReturns.empty());
+    CHECK(host.StoryRewardCount() == 0);
+}
+
+TEST_CASE_METHOD(ScriptGames, "Only the guest asked can release a stat read, once and on its original stack",
+                 "[scripts][player-stats][req:party/each-players-own:R2][req:general/once:R4]")
+{
+    constexpr WaitingStack stack{77, 401, 12};
+    const auto cause = Pick();
+    away.delayStat = true;
+    REQUIRE(vm->WaitForStat(stack, cause, {StatKind::Query, "Bribes"}) == ScriptPost::Queued);
+    Frames();
+    REQUIRE(away.statCalls.size() == 1);
+    const auto ticket = away.statCalls.front().ticket;
+    const auto answer = [&](PlayerId sender, ActorLife body, int32_t value) {
+        Session source(world, sender, ana);
+        source.Send(MessageFrom<RequestStatResult>({ticket, body, value}));
+        for (auto& packet : source.Outgoing())
+            host.Bind(sender).Receive(std::move(packet.bytes));
+    };
+    answer(cy, second, 53);
+    answer(ben, first, 42);
+    Frames();
+    CHECK(home.statReturns.empty());
+    int32_t expected{};
+    SECTION("Only the first valid result reaches the waiting script")
+    {
+        answer(ben, second, 3);
+        answer(ben, second, 4);
+        expected = 3;
+    }
+    SECTION("Leaving before the answer defaults it, including future reads on that deed")
+    {
+        host.Leave(ben);
+        Frames();
+        const auto later = ScriptInvocation{vm->View(), cause}.Plan({{"Game", "QueryStat"}});
+        CHECK(later.suppress);
+        CHECK(home.statCalls.empty());
+    }
+    SECTION("An unresponsive VM does not hold the stack or a save forever")
+    {
+        now += 5100;
+    }
+    SECTION("Stack destruction discards both the wait and its eventual reply")
+    {
+        vm->End(stack.instance);
+        answer(ben, second, 3);
+        Frames();
+        CHECK(home.statReturns.empty());
+        return;
+    }
+    Frames();
+    REQUIRE(away.delayed);
+    away.delayed->done = true;
+    Frames();
+    REQUIRE(home.statReturns.size() == 1);
+    CHECK(home.statReturns.front().first == stack);
+    CHECK(home.statReturns.front().second == expected);
+}
+
+TEST_CASE_METHOD(ScriptGames, "A stat wait closes on VM refusal, world exit or replacement",
+                 "[scripts][player-stats][req:party/each-players-own:R2]")
+{
+    constexpr WaitingStack stack{78, 402, 12};
+    const auto cause = Pick();
+    REQUIRE(vm->WaitForStat(stack, cause, {StatKind::Query, "Bribes"}) == ScriptPost::Queued);
+    SECTION("A local refusal answers immediately")
+    {
+        away.refuseStat = true;
+        Frames();
+        REQUIRE(away.statCalls.size() == 1);
+    }
+    SECTION("A live host leaving returns zero even before submission")
+    {
+        REQUIRE(host.ReleaseWorld());
+        REQUIRE(host.ReleaseWorld());
+    }
+    SECTION("A replaced VM never receives the old return")
+    {
+        host.AbandonWorld();
+        REQUIRE(host.ReleaseWorld());
+        CHECK(home.statReturns.empty());
+        return;
+    }
+    REQUIRE(home.statReturns.size() == 1);
+    CHECK(home.statReturns.front().first == stack);
+    CHECK(home.statReturns.front().second == 0);
 }
