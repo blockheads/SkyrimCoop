@@ -180,7 +180,8 @@ Json SaveRefusals()
     return {{"guest_save", counts(GuestSave)},        {"guest_load", counts(GuestLoad)},
             {"unsettled", counts(NotReady)},          {"busy", counts(Busy)},
             {"native_failure", counts(NativeFailed)}, {"record_failure", counts(RecordFailed)},
-            {"missing_record", counts(MissingRecord)}, {"cleaning_up", counts(CleaningUp)}};
+            {"missing_record", counts(MissingRecord)}, {"cleaning_up", counts(CleaningUp)},
+            {"question", counts(Question)}};
 }
 
 Json DeathStatus()

@@ -11,7 +11,9 @@
 #include <core/Posted.h>
 #include <game/GameInput.h>
 #include <join/Images.h>
+#include <scenes/SceneCallbacks.h>
 #include <spdlog/spdlog.h>
+#include <tools/PartyTools.h>
 
 namespace Coop::Runtime
 {
@@ -23,6 +25,7 @@ struct Refusal
     uint64_t world;
     SaveMode mode;
     SaveFailure reason;
+    PlayerId chooser{};
 };
 
 struct Counts
@@ -70,12 +73,12 @@ SaveRequest Request(Hooks::SaveCall aCall)
     return SaveRequest::Save;
 }
 
-bool Refuse(SaveRequest aRequest, const SaveAccess& aAccess, SaveFailure aReason)
+bool Refuse(SaveRequest aRequest, const SaveAccess& aAccess, SaveFailure aReason, PlayerId aChooser = {})
 {
     auto& counts = s_counts[static_cast<size_t>(aReason)];
     auto& count = IsAutosave(aRequest) ? counts.autosaves : counts.other;
     count.fetch_add(1, std::memory_order_relaxed);
-    s_denied.Post({aRequest, aAccess.world, aAccess.mode, aReason});
+    s_denied.Post({aRequest, aAccess.world, aAccess.mode, aReason, aChooser});
     return false;
 }
 
@@ -107,8 +110,6 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         return Refuse(request, *view, SaveFailure::CleaningUp);
     if (SaveWrite::Active())
         return Refuse(request, *view, SaveFailure::Busy);
-    if (action == SaveAction::Refuse)
-        return Refuse(request, *view, DeniedSave(request, view->mode));
     if (action == SaveAction::Defer)
     {
         if (!name)
@@ -117,14 +118,19 @@ bool Save(Hooks::SaveCall aCall, const Hooks::SaveInvocation& aSave, std::option
         return true;
     }
 
-    // The last publication can predate a VM deduction made during this frame.
+    // A latent call or deduction can start after the last publication. Only read the installed inbox here.
     if (view->mode == SaveMode::Host)
     {
         const auto input = ActionInput();
+        if (const auto screens = input ? input->screens.load() : nullptr)
+            if (const auto chooser = screens->WaitingFor())
+                return Refuse(request, *view, SaveFailure::Question, *chooser);
         const auto scripts = input ? input->ActiveScripts() : nullptr;
         if (scripts && scripts->PaymentPending())
             return Refuse(request, *view, SaveFailure::Busy);
     }
+    if (action == SaveAction::Refuse)
+        return Refuse(request, *view, DeniedSave(request, view->mode));
 
     // A solo save after hosting still carries the whole party. Pin the exact version
     // and require its SKSE write before the Journal may retire an older pair.
@@ -185,7 +191,7 @@ void PublishSaves(std::shared_ptr<const std::string> aRecords)
         spdlog::warn("Rejected a party record outside an open host save boundary");
 }
 
-void DrainSaves()
+void DrainSaves(PartyTools* apParty)
 {
     for (const auto& save : s_deferred.Drain())
         Hooks::RunDeferredSave(save);
@@ -195,14 +201,18 @@ void DrainSaves()
     {
         if (refusal.world != view->world || refusal.mode != view->mode)
             continue;
-        const auto answer = ExplainRefusal(refusal.request, refusal.reason, s_toldAutosave);
+        const auto name = apParty && refusal.chooser != PlayerId{} ? apParty->Name(refusal.chooser) : std::string{};
+        const auto answer = ExplainRefusal(refusal.request, refusal.reason, s_toldAutosave, name);
         if (answer.clearFade)
             Native::ClearRefusedLoad();
         if (answer.notice.empty())
             continue;
         if (IsAutosave(refusal.request))
             s_toldAutosave = true;
-        Utils::ShowHudMessage(std::string(answer.notice));
+        if (apParty && refusal.reason == SaveFailure::Question)
+            apParty->Refuse(answer.notice);
+        else
+            Utils::ShowHudMessage(answer.notice);
         spdlog::info("Save or load declined: {}", answer.notice);
     }
 }

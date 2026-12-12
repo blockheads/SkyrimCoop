@@ -72,7 +72,8 @@ void PlaySession::PublishSaves(std::shared_ptr<const std::string> aRecords)
 
 void PlaySession::DrainSaves()
 {
-    Runtime::DrainSaves();
+    auto* game = m_network.Playing();
+    Runtime::DrainSaves(game ? &game->Tools() : nullptr);
 }
 
 std::optional<Character> PlaySession::TakeGuest()
