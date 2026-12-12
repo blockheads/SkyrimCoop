@@ -1,6 +1,6 @@
 #pragma once
-#include <Values/CharacterSheet.h>
 #include <cstdint>
+#include <join/CharacterTypes.h>
 #include <map>
 #include <optional>
 #include <span>
@@ -10,19 +10,10 @@ struct PlayerCharacter;
 
 namespace Coop::Native
 {
-// Pass the other observations and CaptureTalents. Only a complete, portable sheet leaves this call.
-using FinishTalents = std::optional<CharacterSheet> (*)(CharacterSheet);
-[[nodiscard]] std::optional<CharacterSheet> ReadTalents(PlayerCharacter& aPlayer, CharacterSheet aSheet,
-                                                        FinishTalents aFinish);
+[[nodiscard]] std::optional<CharacterSheet> ReadTalents(PlayerCharacter& aPlayer, CharacterSheet aSheet);
 
-struct ShoutLists
-{
-    std::vector<uint32_t> party, character, learnedWords;
-};
-
-// Run between frames. Pass CanApplyTalents and install the shared FormState checks before loading.
-[[nodiscard]] std::optional<ShoutLists> ApplyBase(PlayerCharacter& aPlayer, const CharacterSheet& aSheet,
-                                                  bool (*aCheck)(const CharacterSheet&));
+// Apply only a complete, checked sheet.
+[[nodiscard]] std::optional<ShoutLists> ApplyBase(PlayerCharacter& aPlayer, const CharacterSheet& aSheet);
 [[nodiscard]] bool AddShouts(PlayerCharacter& aPlayer, std::span<const uint32_t> aShouts);
 // Silence the soul gain sink (38505) around this write.
 [[nodiscard]] bool ApplySkills(PlayerCharacter& aPlayer, const CharacterSheet& aSheet);

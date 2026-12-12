@@ -50,9 +50,13 @@ bool Running(float aElapsed, float aDuration, bool aDispelled)
 
 bool CanCarry(uint32_t aArchetype, uint32_t aCastType, uint32_t aDelivery)
 {
-    // 34404 can leave the instant caster busy on a missed aimed or location cast.
-    constexpr uint32_t summon = 18, concentration = 2, aimed = 2, location = 4;
-    return aArchetype != summon && aCastType != concentration && aDelivery != aimed && aDelivery != location;
+    // Recasting invokes start scripts and may transform the actor, equip an item or summon another actor.
+    // Keep self-applied stat modifiers and visual flags. Check every effect in the spell, including expired ones.
+    constexpr uint32_t value = 0, dual = 5, invisible = 11, light = 12, nightEye = 14, peak = 34;
+    constexpr uint32_t fireAndForget = 1, self = 0;
+    return aCastType == fireAndForget && aDelivery == self &&
+           (aArchetype == value || aArchetype == dual || aArchetype == invisible || aArchetype == light ||
+            aArchetype == nightEye || aArchetype == peak);
 }
 
 bool FinishCast(uint32_t aCast, uint32_t aCurrent)

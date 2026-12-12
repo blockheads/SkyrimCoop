@@ -11,6 +11,7 @@ FormIdCallbacks s_callbacks{};
 
 struct WriteId : Detour<36047>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(BGSSaveFormBuffer* apBuffer, uint64_t aId)
     {
         if (!s_callbacks.write || !s_callbacks.write(apBuffer, aId, nullptr))
@@ -20,6 +21,7 @@ struct WriteId : Detour<36047>
 
 struct WriteForm : Detour<36048>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(BGSSaveFormBuffer* apBuffer, TESForm* apForm)
     {
         if (!s_callbacks.write || !s_callbacks.write(apBuffer, 0, apForm))
@@ -29,6 +31,7 @@ struct WriteForm : Detour<36048>
 
 struct ReadId : Detour<36000>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(BGSLoadFormBuffer* apBuffer, uint32_t& aId)
     {
         if (s_callbacks.read)

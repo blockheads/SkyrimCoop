@@ -1,13 +1,12 @@
-#include <DragonSouls.h>
+#include <Intercepts/DragonSouls.h>
 
 #include <Actor.h>
-#include <utility>
+#include <Functions/Actor.h>
 #include <Hooks/FunctionHook.h>
 #include <Hooks/Initializer.h>
 #include <Hooks/Sides.h>
 #include <VersionDb.h>
-#include <HookSwitch.h>
-#include <Functions/Actor.h>
+#include <utility>
 
 namespace DragonSouls
 {
@@ -25,14 +24,10 @@ struct SoulSink : Hooks::Detour<38505>
     }
 };
 
-Hooks::Initializer s_hooks([] {
-    const HookGate cGate(__FILE__);
-    Hooks::Install<SoulSink>();
-});
+Hooks::Initializer s_hooks([] { Hooks::Install<SoulSink>(); });
 } // namespace
 
-ScopedSilence::ScopedSilence() noexcept
-    : m_set(t_silent, true)
+ScopedSilence::ScopedSilence() noexcept : m_set(t_silent, true)
 {
 }
 } // namespace DragonSouls

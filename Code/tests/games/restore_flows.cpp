@@ -420,6 +420,12 @@ TEST_CASE_METHOD(SaveGames,
     sheet.name = "Bryn";
     sheet.base = "player base";
     sheet.level = 19;
+    for (uint8_t value = 6; value <= 26; ++value)
+        sheet.values[value] = 50;
+    sheet.values[32] = 300;
+    sheet.values[133] = 2;
+    for (auto value : {24, 25, 26, 32})
+        sheet.permanent[value] = sheet.values[value];
     sheet.skills[4] = {57, 12.5f, 50, 1};
     sheet.perks[23] = 1;
     sheet.ingredients[31] = {5, 3};
@@ -427,7 +433,32 @@ TEST_CASE_METHOD(SaveGames,
     sheet.personal.effects.push_back({55, 0, 9, 20});
     sheet.personal.cooldowns[25] = 1.25f;
     sheet.personal.favorites.push_back({StackKey{boots}, 3});
+    sheet.words = {41, 42};
+    sheet.personal.damage[0] = -8.f;
+    sheet.personal.rightSpell = 51;
+    reader.shouts = {{32, 33}, {32}, {41}};
+    reader.inheritedSheet.words = {43};
+    reader.inheritedSheet.perks[99] = 2;
+    reader.inheritedSheet.personal.rightSpell = 52;
+    reader.afterEffects.damage[0] = -2.f;
+    StackKey worn{ItemId{502}};
+    worn.wornLeft = true;
+    brought.bag[worn] = 1;
     Arrive();
+    CHECK(reader.calls == std::vector<std::string>{"base", "skills", "shouts", "learned", "talents", "knowledge",
+                                                   "discoveries", "equipment", "equipment", "hands", "select", "select",
+                                                   "favorites", "globals", "effects", "condition", "finish"});
+    CHECK(reader.added == std::vector<uint32_t>{33});
+    CHECK(reader.talents.unlockWords == std::vector<uint32_t>{41});
+    CHECK(reader.talents.lockWords == std::vector<uint32_t>{43});
+    CHECK(reader.talents.removePerks == std::vector<uint32_t>{99});
+    CHECK(reader.discoveries.learnEnchantments == sheet.enchantments);
+    CHECK(reader.selections == std::vector<Personal::Selection>{{1, 0}, {1, 51}});
+    CHECK(reader.favorites == sheet.personal.favorites);
+    CHECK(reader.whenPersonal.at(StackKey{boots}) == 2);
+    CHECK(reader.whenPersonal.at(worn) == 1);
+    CHECK(reader.casts == std::vector<uint32_t>{55});
+    CHECK(reader.deltas.damage[0] == -6.f);
     const auto captured = SaveNow();
     CHECK(Saved(captured, guestId).sheet == sheet);
     CHECK(host.SavedCharacters(707).empty());

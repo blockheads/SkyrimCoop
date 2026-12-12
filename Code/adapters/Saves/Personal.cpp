@@ -260,7 +260,7 @@ std::optional<PersonalState> ReadPersonal(PlayerCharacter& aPlayer, const Person
     for (const auto* power = aPlayer.powerCooldowns; power; power = power->pNext)
         if (const auto id = PluginId(power->pItem))
             state.cooldowns.emplace(id, power->seconds);
-    return aChecks.capture(std::move(state));
+    return state;
 }
 
 bool SelectMagic(PlayerCharacter& aPlayer, uint32_t aSlot, uint32_t aForm)

@@ -42,10 +42,100 @@ LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
     return result;
 }
 
-bool FakeSave::ApplyCharacter(const CharacterSheet& aSelected)
+std::optional<ShoutLists> FakeSave::SetBase(const CharacterSheet& aSheet)
 {
-    ++characters;
-    sheet = aSelected;
+    calls.emplace_back("base");
+    sheet = aSheet;
+    return shouts;
+}
+
+bool FakeSave::SetSkills(const CharacterSheet&)
+{
+    calls.emplace_back("skills");
+    return true;
+}
+
+bool FakeSave::AddShouts(std::span<const uint32_t> aShouts)
+{
+    calls.emplace_back("shouts");
+    added.assign(aShouts.begin(), aShouts.end());
+    return true;
+}
+
+bool FakeSave::Learned(CharacterSheet& aCurrent)
+{
+    calls.emplace_back("learned");
+    aCurrent = inheritedSheet;
+    return true;
+}
+
+bool FakeSave::SetLearned(const TalentChanges& aChanges)
+{
+    calls.emplace_back("talents");
+    talents = aChanges;
+    return true;
+}
+
+bool FakeSave::Knowledge(CharacterSheet& aCurrent)
+{
+    calls.emplace_back("knowledge");
+    aCurrent.ingredients = inheritedSheet.ingredients;
+    aCurrent.enchantments = inheritedSheet.enchantments;
+    return true;
+}
+
+bool FakeSave::SetKnowledge(const KnowledgeChanges& aChanges)
+{
+    calls.emplace_back("discoveries");
+    discoveries = aChanges;
+    return true;
+}
+
+std::array<uint32_t, 3> FakeSave::HeldMagic()
+{
+    calls.emplace_back("hands");
+    return {inheritedSheet.personal.leftSpell, inheritedSheet.personal.rightSpell, inheritedSheet.personal.voice};
+}
+
+bool FakeSave::SelectMagic(const Personal::Selection& aSelection)
+{
+    calls.emplace_back("select");
+    selections.push_back(aSelection);
+    return true;
+}
+
+bool FakeSave::Favorites(std::span<const Favorite> aItems)
+{
+    calls.emplace_back("favorites");
+    favorites.assign(aItems.begin(), aItems.end());
+    whenPersonal = inventory.bag;
+    return true;
+}
+
+bool FakeSave::Globals(const PersonalState&)
+{
+    calls.emplace_back("globals");
+    return true;
+}
+
+bool FakeSave::Effects(const Personal::Restore& aPlan)
+{
+    calls.emplace_back("effects");
+    casts = aPlan.casts;
+    return !refusePersonal;
+}
+
+std::optional<PersonalCondition> FakeSave::Condition()
+{
+    calls.emplace_back("condition");
+    return afterEffects;
+}
+
+bool FakeSave::Finish(const PersonalState& aState, const Personal::Adjustments& aDeltas)
+{
+    calls.emplace_back("finish");
+    sheet->personal = aState;
+    deltas = aDeltas;
     return true;
 }
 
@@ -58,6 +148,7 @@ EquipmentRead FakeSave::Equipment()
 
 EquipmentAccess FakeSave::Unequip(const Quantity& aWorn)
 {
+    calls.emplace_back("equipment");
     ++equipmentCalls;
     if (refuseEquipment)
         return EquipmentAccess::Issued;
@@ -70,6 +161,7 @@ EquipmentAccess FakeSave::Unequip(const Quantity& aWorn)
 
 EquipmentAccess FakeSave::Supply(const Quantity& aCarried, const Quantity& aWorn)
 {
+    calls.emplace_back("equipment");
     ++equipmentCalls;
     if (!refuseEquipment)
         inventory.Adjust(aCarried.item, aCarried.count, aWorn.count - aCarried.count);
@@ -78,6 +170,7 @@ EquipmentAccess FakeSave::Supply(const Quantity& aCarried, const Quantity& aWorn
 
 EquipmentAccess FakeSave::Equip(const Quantity& aCarried, const Quantity& aWorn)
 {
+    calls.emplace_back("equipment");
     ++equipmentCalls;
     if (refuseEquipment)
         return EquipmentAccess::Issued;
@@ -87,14 +180,6 @@ EquipmentAccess FakeSave::Equip(const Quantity& aCarried, const Quantity& aWorn)
         inventory.bag.erase(aCarried.item);
     inventory.bag[aWorn.item] += aWorn.count;
     return EquipmentAccess::Issued;
-}
-
-bool FakeSave::ApplyPersonal(const PersonalState& aState)
-{
-    ++personal;
-    whenPersonal = inventory.bag;
-    sheet->personal = aState;
-    return !refusePersonal;
 }
 
 void FakeSave::FinishLoad()

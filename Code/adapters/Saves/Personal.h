@@ -1,6 +1,6 @@
 #pragma once
-#include <Values/CharacterSheet.h>
 #include <array>
+#include <join/CharacterTypes.h>
 #include <map>
 #include <optional>
 #include <span>
@@ -12,7 +12,6 @@ namespace Coop::Native
 // Bind the matching Personal rules once. Skyrim can change the effect list inside a cast or dispel.
 struct PersonalChecks
 {
-    std::optional<PersonalState> (&capture)(PersonalState);
     bool (&running)(float, float, bool);
     bool (&canCarry)(uint32_t, uint32_t, uint32_t);
     bool (&finishCast)(uint32_t, uint32_t);
@@ -30,11 +29,6 @@ struct PersonalChecks
                                   const std::map<uint32_t, std::map<uint8_t, float>>& aElapsed,
                                   const PersonalChecks& aChecks);
 
-struct PersonalCondition
-{
-    std::array<float, 3> damage{};
-    bool firstPerson{};
-};
 [[nodiscard]] std::optional<PersonalCondition> ReadPersonalCondition(const PlayerCharacter& aPlayer);
 [[nodiscard]] bool RestoreCondition(PlayerCharacter& aPlayer, const PersonalState& aState,
                                     const std::array<float, 3>& aDeltas, std::optional<bool> aFirstPerson);

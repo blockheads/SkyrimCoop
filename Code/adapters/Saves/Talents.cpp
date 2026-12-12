@@ -145,11 +145,11 @@ bool ReadLearned(PlayerCharacter& aPlayer, CharacterSheet& aSheet)
     return true;
 }
 
-std::optional<CharacterSheet> ReadTalents(PlayerCharacter& aPlayer, CharacterSheet aSheet, FinishTalents aFinish)
+std::optional<CharacterSheet> ReadTalents(PlayerCharacter& aPlayer, CharacterSheet aSheet)
 {
     const auto* base = PlayerBase(aPlayer);
     const auto* skills = aPlayer.pSkills ? *aPlayer.pSkills : nullptr;
-    if (!base || !skills || !aFinish || !FormState::Save(*base, aSheet.base))
+    if (!base || !skills || !FormState::Save(*base, aSheet.base))
         return {};
     const char* name = base->GetName();
     aSheet.name = name ? name : "";
@@ -176,15 +176,13 @@ std::optional<CharacterSheet> ReadTalents(PlayerCharacter& aPlayer, CharacterShe
         aSheet.permanent[id] = values.GetPermanentValue(id);
     if (!ReadLearned(aPlayer, aSheet))
         return {};
-    return aFinish(std::move(aSheet));
+    return aSheet;
 }
 
-std::optional<ShoutLists> ApplyBase(PlayerCharacter& aPlayer, const CharacterSheet& aSheet,
-                                    bool (*aCheck)(const CharacterSheet&))
+std::optional<ShoutLists> ApplyBase(PlayerCharacter& aPlayer, const CharacterSheet& aSheet)
 {
     auto* base = PlayerBase(aPlayer);
-    if (!base || !aPlayer.pSkills || !*aPlayer.pSkills || !aCheck || !aCheck(aSheet) || !HasTalentForms(aSheet) ||
-        !HasKnowledgeForms(aSheet))
+    if (!base || !aPlayer.pSkills || !*aPlayer.pSkills || !HasTalentForms(aSheet) || !HasKnowledgeForms(aSheet))
         return {};
 
     ShoutLists shouts;

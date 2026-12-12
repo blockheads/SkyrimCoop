@@ -344,3 +344,20 @@ TEST_CASE_METHOD(SaveGames, "A key variant satisfies both catch-up and a grant d
     CHECK(awayBag.CountStack(StackKey{token}) == 0);
     CHECK_FALSE(host.HostItems()->Contents(ben).contains(StackKey{token}));
 }
+
+TEST_CASE_METHOD(SaveGames, "Equipment without an engine readback cannot spin or admit the guest",
+                 "[join][save-sync][req:features/session:R6]")
+{
+    StackKey ring{ItemId{215}};
+    ring.worn = true;
+    brought.bag[ring] = 1;
+    reader.refuseEquipment = true;
+    REQUIRE(host.Enter(ben, brought));
+    Frame(4);
+    PickUp();
+    Frame(32);
+    CHECK(reader.equipmentCalls == 1);
+    CHECK(guest.Entry().phase == EntryPhase::Failed);
+    CHECK(guest.Loading() == LoadResult::Failed);
+    CHECK(host.Preview(brought));
+}

@@ -91,7 +91,11 @@ TEST_CASE("Only safe running effects may travel and an instant cast finishes onl
     CHECK_FALSE(Personal::Running(-1, 1, false));
     CHECK_FALSE(Personal::Running(1, std::numeric_limits<float>::infinity(), false));
     CHECK(Personal::CanCarry(0, 1, 0));
-    CHECK_FALSE(Personal::CanCarry(18, 1, 0));
+    for (const auto type : {1u, 17u, 18u, 22u, 36u, 37u, 46u})
+        CHECK_FALSE(Personal::CanCarry(type, 1, 0));
+    CHECK_FALSE(Personal::CanCarry(0, 1, 1));
+    CHECK_FALSE(Personal::CanCarry(0, 1, 3));
+    CHECK(Personal::CanCarry(34, 1, 0));
     CHECK_FALSE(Personal::CanCarry(0, 2, 0));
     CHECK_FALSE(Personal::CanCarry(0, 1, 2));
     CHECK_FALSE(Personal::CanCarry(0, 1, 4));
