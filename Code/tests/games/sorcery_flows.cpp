@@ -818,3 +818,100 @@ TEST_CASE_METHOD(FightGames, "The struck player checks a dual-only entry separat
     CHECK(guest.magic.applied == (dual ? std::vector{gated, plain} : std::vector{plain}));
     CHECK(home.magic.attempts.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "A familiar recast replaces one commanded actor without spawning a guest original",
+                 "[magic][summon][req:features/magic:R2][req:general/once:R1]")
+{
+    const SpellLanding spell{second, second, 0x640b6, 0x64bcd, 0, 1, 1, {}, 1, false, false, LandingKind::Summon};
+    const ActorLife replacement{SubjectId{0x8100011223344557}, LifeId{74}};
+    REQUIRE(MagicCallbacks::Landing({SpellSide::Player, SpellSide::Player, true, true, false, false, spell.kind}) ==
+            SpellLandingStep::ShareSuccess);
+    std::optional<ActorLife> servant;
+    home.magic.onApply = [&](const SpellLanding& aSpell) {
+        REQUIRE(aSpell == spell);
+        // Skyrim's one-summon limit takes effect on the host's successful add.
+        if (servant)
+        {
+            host.Actors().RetireNpc(*servant);
+            home.magic.local.erase(servant->actor);
+        }
+        servant = servant ? replacement : familiar;
+        host.Actors().Report(Dressed(*servant));
+        home.magic.Set({*servant, second});
+    };
+    for (auto expected : {familiar, replacement})
+    {
+        guest.magic.input->Post(spell);
+        Frames(16);
+        REQUIRE(servant == expected);
+        CHECK(home.magic.local.at(expected.actor).commander == second);
+        CHECK(guest.magic.shown.at(expected.actor).commander == second);
+        CHECK(guest.actors.actors.at(expected.actor).key.body == expected);
+        CHECK(guest.magic.applied.empty());
+    }
+    CHECK(home.magic.applied == std::vector{spell, spell});
+    CHECK_FALSE(guest.actors.actors.contains(familiar.actor));
+    CHECK_FALSE(guest.magic.known.contains(familiar.actor));
+}
+
+TEST_CASE_METHOD(FightGames, "A burning NPC waits for its model and changes commander live after spawn",
+                 "[magic][summon][req:features/magic:R1][req:features/magic:R2][req:general/arriving-later:R1]")
+{
+    auto& copy = guest.actors.actors.at(guard.actor);
+    const auto key = copy.key;
+    copy.key.model = 0;
+    guest.actors.changes.push_back({key, copy.key});
+    Frames();
+    AuraState flamesOnGuard{guard, {}, false, {{0x12fcd, 0x13ca9}}, {0x13ca9}};
+    home.magic.Set(flamesOnGuard);
+    Frames();
+    CHECK(guest.magic.known.at(guard.actor) == flamesOnGuard);
+    CHECK_FALSE(guest.magic.shown.contains(guard.actor));
+    const auto missing = copy.key;
+    guest.actors.Rebuild(guard.actor);
+    guest.actors.changes.push_back({missing, copy.key});
+    Frames(14);
+    CHECK(guest.magic.shown.at(guard.actor) == flamesOnGuard);
+    JoinThird();
+    CHECK(other.magic.shown.at(guard.actor) == flamesOnGuard);
+    for (const auto commander : {second, ActorLife{}, first})
+    {
+        flamesOnGuard.commander = commander;
+        home.magic.Set(flamesOnGuard);
+        Frames();
+        CHECK(guest.magic.shown.at(guard.actor) == flamesOnGuard);
+        CHECK(other.magic.shown.at(guard.actor) == flamesOnGuard);
+    }
+    home.magic.Set({guard});
+    Frames();
+    CHECK(guest.magic.shown.at(guard.actor).drawn.empty());
+    CHECK(other.magic.shown.at(guard.actor).commander == ActorLife{});
+}
+
+TEST_CASE_METHOD(FightGames, "A vanished instant effect and a lasting blessing each flash once without held art",
+                 "[magic][instant-visuals][req:general/once:R1]")
+{
+    const bool instant = GENERATE(true, false);
+    const EffectBurst flash{guard, instant ? 0x41819u : 0xeef59u};
+    REQUIRE(MagicCallbacks::Flash(true, false, instant, instant ? 0.f : 60.f, true));
+    if (!instant)
+        home.magic.Set({guard, {}, false, {{0xeef58, flash.effect}}});
+    home.magic.input->Post(flash);
+    Frames(25);
+    CHECK(guest.magic.bursts == std::vector{flash});
+    CHECK(home.magic.bursts.empty());
+    JoinThird();
+    CHECK(other.magic.bursts.empty());
+    for (const auto* side : {&guest, &other})
+    {
+        if (instant)
+            CHECK_FALSE(side->magic.known.contains(guard.actor));
+        else
+        {
+            const auto& effect = side->magic.shown.at(guard.actor);
+            CHECK(effect.held == std::vector{HeldEffect{0xeef58, flash.effect}});
+            CHECK(effect.drawn.empty());
+        }
+    }
+    CHECK(guest.magic.bursts.size() == 1);
+}
