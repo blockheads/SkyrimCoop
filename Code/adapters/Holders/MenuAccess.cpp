@@ -1,0 +1,90 @@
+#include <Forms/TESBoundObject.h>
+#include <Interface/Menus/ItemMenus.h>
+#include <Interface/UI.h>
+#include <PlayerCharacter.h>
+#include <adapters/Holders/Containers.h>
+#include <adapters/Holders/MenuAccess.h>
+#include <adapters/Inventory/Stacks.h>
+#include <atomic>
+
+namespace Coop::Native
+{
+namespace
+{
+std::atomic<unsigned> s_readers;
+std::atomic<bool> s_waiting;
+std::atomic<uint32_t> s_watched;
+} // namespace
+
+void MenuReader(bool aBegin)
+{
+    if (aBegin)
+        ++s_readers;
+    else
+        --s_readers;
+}
+
+bool ReadingMenu()
+{
+    return s_readers.load() != 0;
+}
+
+bool CanEditPlayerBag()
+{
+    if (ReadingMenu())
+    {
+        s_waiting = true;
+        return false;
+    }
+    if (!ReadingItems())
+        return true;
+    const auto* ui = UI::Get();
+    const auto handle = s_watched.load();
+    return handle && ui && ui->numItemMenus == 1 && ui->GetMenuOpen("ContainerMenu") &&
+           handle == ContainerMenu::GetTargetRefHandle();
+}
+
+bool PlayerBagAvailable()
+{
+    return s_waiting && !ReadingMenu() && CanEditPlayerBag() && s_waiting.exchange(false);
+}
+
+std::optional<HolderInput> OpenHolderMenu(uint32_t aHandle)
+{
+    s_watched = aHandle;
+    if (!aHandle)
+        return {};
+    const auto form = TESObjectREFR::FormIdByHandle(aHandle);
+    if (!form)
+        return {};
+    return HolderInput{{form, aHandle, TESObjectREFR::ActorIdByHandle(aHandle) == form}};
+}
+
+HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREFR* apTo, const TESBoundObject* apBase,
+                                 ExtraDataList* apList, int32_t aCount, ITEM_REMOVE_REASON aReason)
+{
+    const auto* player = PlayerCharacter::Get();
+    const auto* ui = UI::Get();
+    if (!player || !apFrom || !apTo || !apBase || (apFrom == player) == (apTo == player) ||
+        aReason == ITEM_REMOVE_REASON::kDropping || aReason == ITEM_REMOVE_REASON::kSelling || !ui ||
+        !ui->GetMenuOpen("ContainerMenu"))
+        return {};
+    const bool store = apFrom == player;
+    const auto* holder = store ? apTo : apFrom;
+    const auto handle = ContainerMenu::GetTargetRefHandle();
+    if (!handle || holder->GetHandle().handle.iBits != handle)
+        return {};
+
+    if (aCount <= 0 || (apList && apList->Contains(ExtraDataType::AliasInstanceArray)))
+        return {true};
+    auto stack = Stack(*apBase, apList);
+    if (!stack)
+        return {true};
+    stack->count = aCount;
+    const auto action = store                                   ? HolderAction::Store
+                        : aReason == ITEM_REMOVE_REASON::kSteal ? HolderAction::Steal
+                                                                : HolderAction::Take;
+    return {true, HolderInput{{holder->formID, handle, holder->formType == FormType::Character},
+                              HolderMove{action, std::move(*stack)}}};
+}
+} // namespace Coop::Native

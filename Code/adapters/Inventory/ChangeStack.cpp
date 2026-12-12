@@ -46,8 +46,9 @@ EnchantmentItem* Enchantment(const StackKey& aItem)
     return created;
 }
 
-// Only allocate after all referenced forms resolve. The engine takes ownership of the new list.
-ExtraDataList* MakeList(const StackKey& aItem, int32_t aCount)
+} // namespace
+
+ExtraDataList* MakeStackList(const StackKey& aItem, int32_t aCount)
 {
     auto* owner = Resolve(aItem.owner);
     if (aItem.owner != ItemId{} && !owner)
@@ -80,6 +81,8 @@ ExtraDataList* MakeList(const StackKey& aItem, int32_t aCount)
     return list;
 }
 
+namespace
+{
 // 16059 removes from the named list only. A short list needs another observation after this call.
 ExtraDataList* CarriedList(const PlayerCharacter& aPlayer, const StackKey& aItem, int32_t& aCount)
 {
@@ -115,7 +118,7 @@ void ChangeStack(const StackKey& aItem, int32_t aDelta)
     if (aDelta > 0)
     {
         const int32_t count = plain ? aDelta : std::min<int32_t>(aDelta, INT16_MAX);
-        auto* list = plain ? nullptr : MakeList(aItem, count);
+        auto* list = plain ? nullptr : MakeStackList(aItem, count);
         if (!plain && !list)
             return;
         player->AddObjectToContainer(base, list, count, nullptr);

@@ -1,0 +1,198 @@
+#include <Components/TESContainer.h>
+#include <ExtraData/ExtraCount.h>
+#include <Forms/TESBoundObject.h>
+#include <Interface/ItemMenuWatch.h>
+#include <RTTI.h>
+#include <adapters/Actors/ActorCopies.h>
+#include <adapters/Actors/Reference.h>
+#include <adapters/Holders/Containers.h>
+#include <adapters/Holders/MenuAccess.h>
+#include <adapters/Inventory/PlacedItems.h>
+#include <adapters/Inventory/Stacks.h>
+
+namespace Coop::Native
+{
+namespace
+{
+// Borrowed only between the last read and the immediate 16059 call.
+struct Removal
+{
+    ExtraDataList* list{};
+    int32_t count{};
+};
+
+int32_t Listed(const ExtraDataList& aList)
+{
+    const auto* extra = static_cast<const ExtraCount*>(aList.GetByType(ExtraCount::eExtraData));
+    return extra ? std::max<int32_t>(0, extra->count) : 1;
+}
+
+void ReadLists(const ExtraContainerChanges::Entry& aEntry, HolderCounts& aCounts, Bag& aItems,
+               const StackKey* apSelected, Removal& aRemoval)
+{
+    if (!aEntry.dataList)
+        return;
+    for (const auto* list : *aEntry.dataList)
+        if (list && list->Contains(ExtraDataType::LeveledItem))
+            aCounts.rolled = true;
+    for (auto* list : *aEntry.dataList)
+    {
+        if (!list)
+            continue;
+        const int32_t count = std::min(Listed(*list), aCounts.Loose());
+        aCounts.listed += count;
+        // A non-quest alias can otherwise read exactly like a loose copy (Arvel's journal).
+        if (!count || list->Contains(ExtraDataType::AliasInstanceArray))
+            continue;
+        const auto stack = Stack(*aEntry.form, list);
+        if (!stack || stack->item.quest || stack->item.cannotWear)
+            continue;
+        aItems[stack->item] += count;
+        if (apSelected && *apSelected == stack->item && !aRemoval.count)
+            aRemoval = {list, count};
+    }
+}
+
+HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* apSelected, Removal& aRemoval)
+{
+    HolderRead result{aHandle};
+    if (aRef.formType == FormType::Character)
+        result.process = static_cast<const Actor&>(aRef).currentProcess != nullptr;
+    // 11810 for a leveled NPC's placed base, 20194 for a container.
+    if (const auto* owner = aRef.GetItemsOwner(); owner && !owner->IsTemporary())
+        result.owner = ItemId{owner->formID};
+
+    std::map<ItemId, HolderCounts> counts;
+    if (const auto* base = aRef.GetContainer())
+        for (uint32_t i = 0; i < base->count; ++i)
+            if (const auto* entry = base->entries[i]; entry && ItemBase(entry->form))
+                counts[ItemId{entry->form->formID}].base += entry->count;
+    if (const auto* changes = aRef.FindContainerChanges(); changes && changes->entries)
+        for (const auto* entry : *changes->entries)
+        {
+            if (!entry || !ItemBase(entry->form))
+                continue;
+            auto& row = counts[ItemId{entry->form->formID}];
+            row.delta = entry->count;
+            ReadLists(*entry, row, result.items, apSelected, aRemoval);
+        }
+    for (const auto& [item, row] : counts)
+    {
+        const auto loose = row.Loose();
+        if (!loose)
+            continue;
+        const StackKey plain{item};
+        result.items[plain] += loose;
+        if (apSelected && plain == *apSelected && !aRemoval.count)
+            aRemoval = {nullptr, loose};
+    }
+    return result;
+}
+
+void Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdit, const Removal& aRemoval)
+{
+    if (aEdit.delta < 0)
+    {
+        if (aRemoval.count)
+            aRef.RemoveItem(&aBase, std::min(-aEdit.delta, aRemoval.count), ITEM_REMOVE_REASON::kRemove, aRemoval.list,
+                            nullptr);
+        return;
+    }
+    if (aEdit.item == StackKey{aEdit.item.base})
+        aRef.AddObjectToContainer(&aBase, nullptr, aEdit.delta, nullptr);
+    else
+    {
+        // 16053 splits a decorated add with no ExtraCount into one decorated and the rest plain.
+        const auto count = std::min<int32_t>(aEdit.delta, INT16_MAX);
+        if (auto* list = MakeStackList(aEdit.item, count))
+            aRef.AddObjectToContainer(&aBase, list, count, nullptr);
+    }
+}
+
+std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit)
+{
+    if (!apRef || apRef == PlayerCharacter::Get() || apRef->formID != aTarget.form || apRef->IsDeleted() ||
+        apRef->IsDisabled() || !apRef->GetContainer())
+        return HolderRead{};
+    if (aTarget.id.life == LifeId{})
+    {
+        if (apRef->formType != FormType::Reference || apRef->IsTemporary() || !apRef->baseForm ||
+            apRef->baseForm->formType != FormType::Container)
+            return HolderRead{};
+    }
+    else if (apRef->formType != FormType::Character)
+        return HolderRead{};
+
+    const auto handle = apRef->GetHandle().handle.iBits;
+    if (!handle || (aTarget.handle && handle != aTarget.handle))
+        return HolderRead{};
+    Removal removal;
+    if (!apEdit)
+        return Inspect(*apRef, handle, nullptr, removal);
+
+    const auto& item = apEdit->item;
+    if (!apEdit->delta || apEdit->delta == INT32_MIN || item.base >= ItemId{0xff000000} || !item.WellFormed() ||
+        item.quest || item.cannotWear)
+        return HolderRead{};
+    auto* base = Cast<TESBoundObject>(TESForm::GetById(static_cast<uint32_t>(item.base)));
+    if (!ItemBase(base))
+        return HolderRead{};
+
+    const ItemMenuWatch::Change listed(apRef);
+    if (ReadingMenu())
+        return {};
+    // 19689 on an untouched container returns early without changes (16039). Create them first (16040).
+    if (!apRef->GetContainerChanges())
+        return HolderRead{};
+    const auto before = Inspect(*apRef, handle, &item, removal);
+    const auto row = before.items.find(item);
+    if ((row == before.items.end() ? 0 : row->second) != apEdit->before ||
+        ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
+        return HolderRead{};
+
+    Write(*apRef, *base, *apEdit, removal);
+    // No row or list read above survives the write. The handle pins the reference through readback.
+    Removal unused;
+    return Inspect(*apRef, handle, nullptr, unused);
+}
+} // namespace
+
+std::optional<HolderRead> Containers::Access(const HolderTarget& aTarget, const HolderEdit* apEdit)
+{
+    if (!InWorld() || ReadingMenu())
+        return {};
+    if (aTarget.copy)
+    {
+        const auto actor = m_actors.Resolve(*aTarget.copy);
+        return Visit(actor.Get(), aTarget, apEdit);
+    }
+
+    uint32_t handle = aTarget.handle;
+    if (!handle)
+    {
+        if (aTarget.id.life != LifeId{} || aTarget.form >= 0xff000000)
+            return HolderRead{};
+        auto* placed = Cast<TESObjectREFR>(TESForm::GetById(aTarget.form));
+        if (!placed || placed->formType != FormType::Reference || placed->IsDeleted())
+            return HolderRead{};
+        handle = placed->GetHandle().handle.iBits;
+    }
+    ENGINE_FUNCTION(resolve, 17201);
+    TESObjectREFR* ref{};
+    resolve(handle, ref);
+    auto result = Visit(ref, aTarget, apEdit);
+    if (ref)
+        ref->handleRefObject.DecRefHandle();
+    return result;
+}
+
+std::optional<HolderRead> Containers::Read(const HolderTarget& aTarget)
+{
+    return Access(aTarget, nullptr);
+}
+
+std::optional<HolderRead> Containers::Change(const HolderTarget& aTarget, const HolderEdit& aEdit)
+{
+    return Access(aTarget, &aEdit);
+}
+} // namespace Coop::Native

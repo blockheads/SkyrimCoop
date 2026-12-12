@@ -1,0 +1,238 @@
+#include <Actor.h>
+#include <FreedWornList.h>
+#include <Functions/Actor.h>
+#include <Functions/Core.h>
+#include <Functions/Forms.h>
+#include <Functions/Interface.h>
+#include <Functions/References.h>
+#include <Hooks/Sides.h>
+#include <Intercepts/Holders.h>
+#include <Interface/ItemMenuWatch.h>
+#include <Interface/Menus/ItemMenus.h>
+#include <Interface/UI.h>
+#include <ScopedSet.h>
+#include <vector>
+
+namespace Hooks
+{
+namespace
+{
+HolderCallbacks s_callbacks{};
+thread_local FreedWornList s_freed;
+thread_local bool s_removing;
+using Handle = BSPointerHandle<TESObjectREFR>;
+using Kind = ItemMenuWatch::Kind;
+
+bool Active()
+{
+    return s_callbacks.active && s_callbacks.active();
+}
+
+bool Proposed(TESObjectREFR* apFrom, TESObjectREFR* apTo, TESBoundObject* apItem, ExtraDataList* apList, int32_t aCount,
+              ITEM_REMOVE_REASON aReason)
+{
+    return !s_removing && apTo && s_callbacks.move && s_callbacks.move(apFrom, apTo, apItem, apList, aCount, aReason);
+}
+
+struct RemoveItem : Detour<19689>
+{
+    static Handle* Hook(TESObjectREFR* apFrom, Handle* apResult, TESBoundObject* apItem, int32_t aCount,
+                        ITEM_REMOVE_REASON aReason, ExtraDataList* apList, TESObjectREFR* apTo, const NiPoint3* apDrop,
+                        const NiPoint3* apRotate)
+    {
+        if (apResult && Proposed(apFrom, apTo, apItem, apList, aCount, aReason))
+        {
+            *apResult = {};
+            return apResult;
+        }
+        const ScopedSet removing(s_removing, true);
+        return Real(apFrom, apResult, apItem, aCount, aReason, apList, apTo, apDrop, apRotate);
+    }
+};
+
+// An actor reset with no process can discard the worn list inside 19694. 16059 calls itself with
+// that same pointer. Only remember the address until the enclosing removal returns.
+struct UnequipForRemove : Detour<19694>
+{
+    static bool Hook(TESObjectREFR* apOwner, TESBoundObject* apItem, uint32_t aCount, ExtraDataList* apList)
+    {
+        const bool result = Real(apOwner, apItem, aCount, apList);
+        if (!Active() || !apList || !apOwner)
+            return result;
+        std::vector<const void*> held;
+        if (const auto* changes = apOwner->FindContainerChanges(); changes && changes->entries)
+            for (const auto* entry : *changes->entries)
+                if (entry && entry->form == apItem && entry->dataList)
+                    for (const auto* list : *entry->dataList)
+                        held.push_back(list);
+        s_freed.Unequipped(apList, held);
+        return result;
+    }
+};
+
+struct RemoveFromChanges : Detour<16059>
+{
+    static Handle* Hook(ExtraContainerChanges::Data* apChanges, Handle* apResult, TESObjectREFR* apRef,
+                        TESBoundObject* apItem, int32_t aCount, ITEM_REMOVE_REASON aReason, ExtraDataList* apList,
+                        TESObjectREFR* apTo, const NiPoint3* apDrop, TESObjectREFR* apDropped)
+    {
+        struct Depth
+        {
+            Depth()
+            {
+                s_freed.Enter();
+            }
+            ~Depth()
+            {
+                s_freed.Leave();
+            }
+            NO_COPY_MOVE(Depth);
+        };
+        const Depth depth;
+        if (s_freed.IsFreed(apList))
+            apList = nullptr;
+        auto* owner = apRef ? apRef : apChanges ? apChanges->parent : nullptr;
+        // A direct inventory removal has no outer 19689.
+        if (apResult && Proposed(owner, apTo, apItem, apList, aCount, aReason))
+        {
+            *apResult = {};
+            return apResult;
+        }
+        const ScopedSet removing(s_removing, true);
+        const ItemMenuWatch::Change change(Active() ? owner : nullptr);
+        return Real(apChanges, apResult, apRef, apItem, aCount, aReason, apList, apTo, apDrop, apDropped);
+    }
+};
+
+struct Unequip : Detour<38934>
+{
+    static void* Hook(EquipManager* apManager, Actor* apActor, TESForm* apItem, EquipData* apData)
+    {
+        const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+        return Real(apManager, apActor, apItem, apData);
+    }
+};
+
+struct ResetInventory : Detour<37322>
+{
+    static void Hook(Actor* apActor, bool aLeveledOnly)
+    {
+        const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+        Real(apActor, aLeveledOnly);
+    }
+};
+
+struct ResetOutfit : Detour<418622>
+{
+    static void Hook(TESNPC* apBase, Actor* apActor, bool aFirst, bool aSecond, bool aThird, bool aFourth)
+    {
+        const ItemMenuWatch::Change change(Active() ? apActor : nullptr);
+        Real(apBase, apActor, aFirst, aSecond, aThird, aFourth);
+    }
+};
+
+void Watch(Kind aKind, IMenu* apMenu, const UIMessage& aMessage)
+{
+    if (aMessage.eType == UIMessage::kShow && Active())
+    {
+        ItemMenuWatch::Shown(aKind, apMenu);
+        if (s_callbacks.opened && aKind != Kind::Inventory)
+            s_callbacks.opened(aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle()
+                                                        : BarterMenu::GetTargetRefHandle());
+    }
+    if (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide)
+    {
+        ItemMenuWatch::Hidden(aKind);
+        if (s_callbacks.opened && aKind != Kind::Inventory)
+            s_callbacks.opened(0);
+    }
+}
+
+struct ContainerMessages : Detour<51126>
+{
+    static UI_MESSAGE_RESULTS Hook(IMenu* apMenu, UIMessage& aMessage)
+    {
+        Watch(Kind::Container, apMenu, aMessage);
+        return Real(apMenu, aMessage);
+    }
+};
+
+struct BarterMessages : Detour<50945>
+{
+    static UI_MESSAGE_RESULTS Hook(IMenu* apMenu, UIMessage& aMessage)
+    {
+        Watch(Kind::Barter, apMenu, aMessage);
+        return Real(apMenu, aMessage);
+    }
+};
+
+struct InventoryMessages : Detour<51848>
+{
+    static UI_MESSAGE_RESULTS Hook(IMenu* apMenu, UIMessage& aMessage)
+    {
+        Watch(Kind::Inventory, apMenu, aMessage);
+        return Real(apMenu, aMessage);
+    }
+};
+
+// A change between 82082 and 82083 must hide the selection before the very next hover.
+struct Reading
+{
+    Reading()
+    {
+        if (s_callbacks.reader)
+            s_callbacks.reader(true);
+    }
+    ~Reading()
+    {
+        if (s_callbacks.reader)
+            s_callbacks.reader(false);
+    }
+    NO_COPY_MOVE(Reading);
+};
+
+struct UiMessages : Detour<82082>
+{
+    static uint64_t Hook(UI* apUI)
+    {
+        if (!Active())
+            return Real(apUI);
+        const Reading reading;
+        const ItemMenuWatch::UiCall pass;
+        return Real(apUI);
+    }
+};
+
+struct UiMovies : Detour<82083>
+{
+    static uint64_t Hook(UI* apUI)
+    {
+        if (!Active())
+            return Real(apUI);
+        const Reading reading;
+        const ItemMenuWatch::UiCall pass;
+        return Real(apUI);
+    }
+};
+} // namespace
+
+void SetHolderCallbacks(HolderCallbacks aCallbacks)
+{
+    s_callbacks = aCallbacks;
+}
+
+void InstallHolderHooks()
+{
+    Install<RemoveItem>();
+    Install<RemoveFromChanges>();
+    Install<UnequipForRemove>();
+    Install<Unequip>();
+    Install<ResetInventory>();
+    Install<ResetOutfit>();
+    Install<ContainerMessages>();
+    Install<BarterMessages>();
+    Install<InventoryMessages>();
+    Install<UiMessages>();
+    Install<UiMovies>();
+}
+} // namespace Hooks

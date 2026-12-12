@@ -34,8 +34,6 @@ std::string LoadOrder()
     return order;
 }
 
-namespace
-{
 bool ItemBase(const TESForm* apBase)
 {
     if (!apBase || apBase->IsTemporary())
@@ -57,7 +55,6 @@ bool ItemBase(const TESForm* apBase)
         return false;
     }
 }
-} // namespace
 
 std::optional<SubjectId> PlacedId(const TESObjectREFR* apObject)
 {
