@@ -71,11 +71,14 @@ struct GuestSaves final : Coop::SavePort
     Coop::CharacterPort& Player() override { return Coop::Runtime::Saves().Player(); }
     Coop::EquipmentRead Equipment() override { return Coop::Runtime::Saves().Equipment(); }
     Coop::EquipmentAccess Unequip(const Coop::Quantity& aWorn) override { return Coop::Runtime::Saves().Unequip(aWorn); }
-    Coop::EquipmentAccess Supply(const Coop::Quantity& aCarried) override
+    Coop::EquipmentAccess Supply(const Coop::Quantity& aCarried, const Coop::Quantity& aWorn) override
     {
-        return Coop::Runtime::Saves().Supply(aCarried);
+        return Coop::Runtime::Saves().Supply(aCarried, aWorn);
     }
-    Coop::EquipmentAccess Equip(const Coop::Quantity& aWorn) override { return Coop::Runtime::Saves().Equip(aWorn); }
+    Coop::EquipmentAccess Equip(const Coop::Quantity& aCarried, const Coop::Quantity& aWorn) override
+    {
+        return Coop::Runtime::Saves().Equip(aCarried, aWorn);
+    }
     void ClearFade() override { Coop::Runtime::Saves().ClearFade(); }
 };
 GuestSaves s_guestSaves;
