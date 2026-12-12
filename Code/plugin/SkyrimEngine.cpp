@@ -10,7 +10,6 @@
 #include <Bridges/CrimeBridge.h>
 #include <Bridges/AnimationBody.h>
 #include <Bridges/DevToolsBridge.h>
-#include <Bridges/DialogueBridge.h>
 #include <Bridges/GuestEngine.h>
 #include <Bridges/HostEngine.h>
 #include <Bridges/JoinBridge.h>
@@ -31,7 +30,6 @@ public:
     IFormBridge& Forms() noexcept override { return m_skyrim; }
     IPlayerBridge& Player() noexcept override { return m_skyrim; }
     IWorldBridge& WorldBridge() noexcept override { return m_skyrim; }
-    IDialogueBridge& Dialogue() noexcept override { return m_dialogue; }
     ISteamBridge& Steam() noexcept override { return m_steam; }
     IJoinBridge& Join() noexcept override { return m_join; }
     IBodyBridge& Bodies() noexcept override { return m_bodies; }
@@ -110,7 +108,6 @@ public:
 
 private:
     SkyrimBridge m_skyrim;
-    DialogueBridge m_dialogue;
     SteamBridge m_steam;
     JoinBridge m_join;
     BodyBridge m_bodies;

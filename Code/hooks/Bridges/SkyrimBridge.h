@@ -105,9 +105,6 @@ public:
     void EnableActor(uint32_t aFormId) noexcept override;
     void SetActorHidden(uint32_t aFormId, bool aHidden) noexcept override;
     void DisableActor(const CopyActor& acCopy, bool aDelete) noexcept override;
-    void ActorSpeakSound(const CopyActor& acCopy, const std::string& acFilename) noexcept override;
-    void ActorStopCurrentDialogue(const CopyActor& acCopy) noexcept override;
-    void ActorShowSubtitle(const CopyActor& acCopy, const std::string& acText, uint32_t aTopicInfoFormId, bool aForce) noexcept override;
     void SetActorIgnoreFriendlyHit(const CopyActor& acCopy, bool aIgnore) noexcept override;
     void SetActorNotOnStealthMeter(const CopyActor& acCopy, bool aNotShown) noexcept override;
     void SetActorPlayerFaction(const CopyActor& acCopy) noexcept override;
