@@ -3,8 +3,186 @@
 
 namespace Coop
 {
+std::string_view JoinStateName(JoinState aState) noexcept
+{
+    using enum JoinState;
+    switch (aState)
+    {
+    case Idle:
+        return "idle";
+    case Hosting:
+        return "hosting";
+    case Connecting:
+        return "connecting";
+    case Checking:
+        return "checking";
+    case ChoosingCharacter:
+        return "choosing_character";
+    case CreatingCharacter:
+        return "creating_character";
+    case ReceivingWorld:
+        return "receiving_world";
+    case Loading:
+        return "loading";
+    case Joined:
+        return "joined";
+    case Leaving:
+        return "leaving";
+    case Refused:
+        return "refused";
+    case Ended:
+        return "ended";
+    }
+    return {};
+}
+
+std::string_view JoinReasonName(JoinReason aReason) noexcept
+{
+    using enum JoinReason;
+    switch (aReason)
+    {
+    case None:
+        return "";
+    case Refused:
+        return "refused";
+    case HostFailed:
+        return "host_failed";
+    case Unreachable:
+        return "unreachable";
+    case WrongBuild:
+        return "wrong_build";
+    case WrongGame:
+        return "wrong_game";
+    case ModsDiffer:
+        return "mods_differ";
+    case Full:
+        return "full";
+    case CreationUnavailable:
+        return "creation_unavailable";
+    case CreationFailed:
+        return "creation_failed";
+    case TransferFailed:
+        return "transfer_failed";
+    case TimedOut:
+        return "timed_out";
+    case Ended:
+        return "ended";
+    case HostLeft:
+        return "host_left";
+    case Kicked:
+        return "kicked";
+    case LostConnection:
+        return "lost_connection";
+    }
+    return {};
+}
+
 namespace
 {
+struct JoinStage
+{
+    JoinState state{};
+    std::string_view message{};
+    JoinReason reason{};
+};
+
+JoinStage Notice(JoinReason aReason) noexcept
+{
+    using enum JoinReason;
+    switch (aReason)
+    {
+    case None:
+        return {};
+    case Refused:
+        return {JoinState::Refused, "The join didn't finish. Ask the host for another invite.", aReason};
+    case HostFailed:
+        return {JoinState::Refused, "Couldn't host a session. Check Steam and try again.", aReason};
+    case Unreachable:
+        return {JoinState::Refused, "Couldn't reach the host's game. Check that the host is still playing.", aReason};
+    case WrongBuild:
+        return {JoinState::Refused, "Install the same SkyrimCoop build as the host.", aReason};
+    case WrongGame:
+        return {JoinState::Refused, "Install the same Skyrim and SKSE versions as the host.", aReason};
+    case ModsDiffer:
+        return {JoinState::Refused, "Match the host's plugins and load order.", aReason};
+    case Full:
+        return {JoinState::Refused, "The session is full.", aReason};
+    case CreationUnavailable:
+        return {JoinState::Refused, "Enable SkyrimCoopStart.esp and accept the invite again.", aReason};
+    case CreationFailed:
+        return {JoinState::Refused, "Character creation failed. Return to the main menu and try the invite again.",
+                aReason};
+    case TransferFailed:
+        return {JoinState::Refused, "The host's world didn't arrive or didn't load. Try joining again.", aReason};
+    case TimedOut:
+        return {JoinState::Refused, "The host could not finish saving the world in time. Try joining again.", aReason};
+    case Ended:
+        return {JoinState::Ended, "The session ended. Join again through Steam.", aReason};
+    case HostLeft:
+        return {JoinState::Ended, "The host ended the session.", aReason};
+    case Kicked:
+        return {JoinState::Ended, "The host removed you from the session.", aReason};
+    case LostConnection:
+        return {JoinState::Ended, "Lost connection to the host.", aReason};
+    }
+    return {};
+}
+
+JoinStage Entering(EntryPhase aEntry, LoadResult aLoading) noexcept
+{
+    switch (aEntry)
+    {
+    case EntryPhase::Waiting:
+        return {JoinState::ReceivingWorld, "Waiting for the host's game to save. Joining as soon as it can."};
+    case EntryPhase::Transfer:
+        if (aLoading == LoadResult::Refused || aLoading == LoadResult::Failed)
+            return {JoinState::Refused, "Skyrim could not load the host's world. Try joining again.",
+                    JoinReason::TransferFailed};
+        if (aLoading != LoadResult::Playing)
+            return {JoinState::Loading, "Loading the world..."};
+        return {JoinState::ReceivingWorld, "Receiving the host's world..."};
+    case EntryPhase::Installed:
+        return {JoinState::Loading, "Arriving at the host..."};
+    case EntryPhase::Ready:
+        return {JoinState::Joined};
+    case EntryPhase::Refused:
+    case EntryPhase::Failed:
+        return Notice(JoinReason::TransferFailed);
+    case EntryPhase::TimedOut:
+        return Notice(JoinReason::TimedOut);
+    }
+    return {};
+}
+
+JoinStage ResolveJoinStage(const JoinFacts& aFacts) noexcept
+{
+    using enum JoinState;
+    if (aFacts.leaving)
+        return {Leaving, "Leaving the session..."};
+    // A host can be playing while different guests are refused, choosing or arriving.
+    if (aFacts.room == RoomState::Creating || aFacts.room == RoomState::Hosting)
+        return {Hosting};
+    if (aFacts.reason != JoinReason::None)
+        return Notice(aFacts.reason);
+    if (aFacts.room == RoomState::Failed)
+        return Notice(aFacts.hasGame && aFacts.entry == EntryPhase::Ready ? JoinReason::LostConnection
+                                                                         : JoinReason::Unreachable);
+    if (aFacts.creating)
+        return {CreatingCharacter};
+    if (aFacts.room == RoomState::Idle)
+        return {Idle};
+    if (aFacts.room != RoomState::Connected)
+        return {Connecting, "Connecting to the host's game..."};
+
+    if (aFacts.hasGame)
+        return Entering(aFacts.entry, aFacts.loading);
+    if (aFacts.hasOffer)
+        return {ChoosingCharacter};
+    if (aFacts.choiceSent)
+        return {ReceivingWorld, "Waiting for the host to accept your character..."};
+    return {Checking, "Checking your install..."};
+}
+
 std::string Source(CharacterSourceRow aSource, std::string_view aHost)
 {
     switch (aSource)
@@ -21,109 +199,62 @@ std::string Source(CharacterSourceRow aSource, std::string_view aHost)
     return {};
 }
 
-JoinPanel Progress(const JoinFacts& aFacts, std::string_view aState, std::string_view aMessage = {})
+void DescribeNotice(JoinPanel& aPanel, const JoinFacts& aFacts, std::string_view aMessage)
 {
-    JoinPanel panel{.revision = aFacts.revision, .visible = true};
-    panel.state = aState;
-    panel.message = aFacts.message.empty() ? aMessage : aFacts.message;
-    return panel;
-}
-
-JoinPanel Notice(const JoinFacts& aFacts, std::string_view aReason, std::string_view aMessage)
-{
-    JoinPanel panel{.revision = aFacts.revision, .visible = !aFacts.creating && aFacts.dismissed != aFacts.revision};
-    panel.state = aFacts.stage == JoinStage::Ended ? "ended" : "refused";
-    panel.back = JoinAction::Dismiss;
-    panel.reason = aFacts.reason.empty() ? aReason : aFacts.reason;
+    aPanel.visible = !aFacts.creating && aFacts.dismissed != aFacts.revision;
+    aPanel.back = JoinAction::Dismiss;
     // DescribeMismatch sends the sentence and its details as one newline-separated answer.
     auto text = aFacts.message.empty() ? aMessage : aFacts.message;
     auto end = text.find('\n');
-    panel.message = text.substr(0, end);
+    aPanel.message = text.substr(0, end);
     while (end != std::string_view::npos)
     {
         text.remove_prefix(end + 1);
         end = text.find('\n');
         if (const auto line = text.substr(0, end); !line.empty())
-            panel.details.emplace_back(line);
+            aPanel.details.emplace_back(line);
     }
-    panel.details.insert(panel.details.end(), aFacts.details.begin(), aFacts.details.end());
-    return panel;
-}
-
-JoinPanel Entering(const JoinFacts& aFacts)
-{
-    switch (aFacts.entry)
-    {
-    case EntryPhase::Waiting:
-        return Progress(aFacts, "receiving_world", "Waiting for the host's game to save. Joining as soon as it can.");
-    case EntryPhase::Transfer: {
-        if (aFacts.loading == LoadResult::Refused || aFacts.loading == LoadResult::Failed)
-            return Notice(aFacts, "transfer_failed", "Skyrim could not load the host's world. Try joining again.");
-        if (aFacts.loading != LoadResult::Playing)
-            return Progress(aFacts, "loading", "Loading the world...");
-        auto panel = Progress(aFacts, "receiving_world", "Receiving the host's world...");
-        if (aFacts.progress >= 0.f && aFacts.progress <= 1.f)
-            panel.progress = aFacts.progress;
-        return panel;
-    }
-    case EntryPhase::Installed:
-        return Progress(aFacts, "loading", "Arriving beside the host...");
-    case EntryPhase::Ready:
-        return {.revision = aFacts.revision, .state = "joined"};
-    case EntryPhase::Refused:
-    case EntryPhase::Failed:
-        return Notice(aFacts, "transfer_failed", "The host's world didn't arrive or didn't load. Try joining again.");
-    case EntryPhase::TimedOut:
-        return Notice(aFacts, "timed_out", "The host could not finish saving the world in time. Try joining again.");
-    }
-    return {};
+    aPanel.details.insert(aPanel.details.end(), aFacts.details.begin(), aFacts.details.end());
 }
 } // namespace
 
 JoinPanel DescribeJoin(const JoinFacts& aFacts)
 {
-    if (aFacts.creating && aFacts.stage != JoinStage::Refused && aFacts.stage != JoinStage::Ended)
-        return {.revision = aFacts.revision, .state = "creating_character"};
-
-    switch (aFacts.stage)
+    const auto stage = ResolveJoinStage(aFacts);
+    JoinPanel panel{.revision = aFacts.revision, .state = stage.state, .reason = stage.reason};
+    using enum JoinState;
+    switch (stage.state)
     {
-    case JoinStage::Idle:
-        return {.revision = aFacts.revision};
-    case JoinStage::Hosting:
-        return {.revision = aFacts.revision, .state = "hosting"};
-    case JoinStage::Joined:
-        return {.revision = aFacts.revision, .state = "joined"};
-    case JoinStage::Joining:
-        return Progress(aFacts, "connecting", "Connecting to the host's game...");
-    case JoinStage::Checking:
-        return Progress(aFacts, "checking", "Checking your install...");
-    case JoinStage::Choosing: {
-        auto panel = Progress(aFacts, "choosing_character");
+    case Idle:
+    case Hosting:
+    case Joined:
+    case CreatingCharacter:
+        return panel;
+    case Refused:
+    case Ended:
+        DescribeNotice(panel, aFacts, stage.message);
+        return panel;
+    case ChoosingCharacter:
         panel.back = JoinAction::Cancel;
         panel.choices.reserve(aFacts.rows.size() + 1);
         for (const auto& row : aFacts.rows)
             panel.choices.push_back(
                 {std::format("{}, level {}", row.shown.name, row.shown.level), Source(row.source, aFacts.host), row});
         panel.choices.push_back({"New character", "Make one in the character creator", std::nullopt});
-        return panel;
+        break;
+    case ReceivingWorld:
+        if (aFacts.hasGame && aFacts.entry == EntryPhase::Transfer && aFacts.progress >= 0.f && aFacts.progress <= 1.f)
+            panel.progress = aFacts.progress;
+        break;
+    case Connecting:
+    case Checking:
+    case Loading:
+    case Leaving:
+        break;
     }
-    case JoinStage::Entering:
-        return Entering(aFacts);
-    case JoinStage::Reconnecting:
-        return Progress(aFacts, "reconnecting", "Lost connection to the host. Reconnecting...");
-    case JoinStage::Leaving:
-        return Progress(aFacts, "leaving", "Leaving the session...");
-    case JoinStage::Refused:
-        if (aFacts.reason == "creation_failed")
-            return Notice(aFacts, "creation_failed",
-                          "Character creation failed. Return to the main menu and try the invite again.");
-        return Notice(aFacts, "refused", "The join didn't finish. Ask the host for another invite.");
-    case JoinStage::Ended:
-        if (aFacts.reason == "host_left")
-            return Notice(aFacts, "host_left", "The host ended the session.");
-        return Notice(aFacts, "ended", "The session ended. Join again through Steam.");
-    }
-    return {};
+    panel.visible = !aFacts.creating;
+    panel.message = aFacts.message.empty() || aFacts.leaving ? stage.message : aFacts.message;
+    return panel;
 }
 
 JoinDecision DecideJoinAction(const JoinPanel& aCurrent, uint64_t aRevision, std::optional<size_t> aRow)
@@ -143,12 +274,11 @@ JoinDecision DecideJoinAction(const JoinPanel& aCurrent, uint64_t aRevision, std
 JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) noexcept
 {
     using enum JoinAction;
-    const bool hosting = aFacts.stage == JoinStage::Hosting;
-    const bool guest =
-        aFacts.stage == JoinStage::Joined || (aFacts.stage == JoinStage::Entering && aFacts.entry == EntryPhase::Ready);
-    const bool outside =
-        aFacts.stage == JoinStage::Idle || aFacts.stage == JoinStage::Refused || aFacts.stage == JoinStage::Ended;
-    if (aFacts.stage == JoinStage::Leaving)
+    const auto state = ResolveJoinStage(aFacts).state;
+    const bool hosting = state == JoinState::Hosting;
+    const bool guest = state == JoinState::Joined;
+    const bool outside = state == JoinState::Idle || state == JoinState::Refused || state == JoinState::Ended;
+    if (state == JoinState::Leaving)
         return {};
     if (aCommand != JoinCommand::Leave && (aFacts.creating || (!outside && !hosting && !guest)))
         return {};
@@ -161,7 +291,7 @@ JoinDecision DecideJoinCommand(const JoinFacts& aFacts, JoinCommand aCommand) no
         return {hosting || guest ? Leave : Cancel};
     case JoinCommand::Invite:
         if (hosting)
-            return {Invite};
+            return {aFacts.room == RoomState::Hosting ? Invite : Ignore};
         if (guest)
             return {Notify, {}, "Ask the host to invite your friend."};
         if (!aFacts.inGame)

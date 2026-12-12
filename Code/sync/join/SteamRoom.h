@@ -1,6 +1,7 @@
 #pragma once
 
 #include <NoCopyMove.h>
+#include <join/RoomTypes.h>
 #include <join/SteamPort.h>
 #include <join/Tunnel.h>
 #include <map>
@@ -14,16 +15,7 @@ namespace Coop
 class SteamRoom
 {
   public:
-    enum class State : uint8_t
-    {
-        Idle,
-        Creating,
-        Joining,
-        Connecting,
-        Hosting,
-        Connected,
-        Failed
-    };
+    using State = RoomState;
     struct Status
     {
         State state{};

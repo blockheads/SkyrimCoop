@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <join/AdmissionTypes.h>
+#include <join/RoomTypes.h>
 #include <join/SaveTypes.h>
 #include <optional>
 #include <span>
@@ -12,39 +13,69 @@
 
 namespace Coop
 {
-enum class JoinStage : uint8_t
+enum class JoinState : uint8_t
 {
     Idle,
     Hosting,
-    Joining,
+    Connecting,
     Checking,
-    Choosing, // A catalogue is present, even if it has no saved records.
-    Entering,
-    Joined,       // Playing as a guest.
-    Reconnecting, // Explicit progress only. A lost connection never initiates a retry here.
+    ChoosingCharacter,
+    CreatingCharacter,
+    ReceivingWorld,
+    Loading,
+    Joined,
     Leaving,
     Refused,
     Ended
 };
 
+enum class JoinReason : uint8_t
+{
+    None,
+    Refused,
+    HostFailed,
+    Unreachable,
+    WrongBuild,
+    WrongGame,
+    ModsDiffer,
+    Full,
+    CreationUnavailable,
+    CreationFailed,
+    TransferFailed,
+    TimedOut,
+    Ended,
+    HostLeft,
+    Kicked,
+    LostConnection
+};
+
+// Stable names for the UI and copied diagnostics.
+[[nodiscard]] std::string_view JoinStateName(JoinState aState) noexcept;
+[[nodiscard]] std::string_view JoinReasonName(JoinReason aReason) noexcept;
+
 // Strings and rows are borrowed for one call. The resulting panel owns its labels and picks.
 struct JoinFacts
 {
-    JoinStage stage{};
+    RoomState room{};
+    bool hasGame{};    // NetworkGame::Playing() exists, even before entry is ready.
+    bool hasOffer{};   // NetworkGame::Offer() exists, even with no saved characters.
+    bool choiceSent{}; // Choose() succeeded and the host may still be admitting another guest.
+    bool hasGuests{};  // NetworkGame::HasGuests() now.
+    bool inGame{};     // The player's own game is loaded.
+    EntryPhase entry{};
+    LoadResult loading{};
+    float progress{-1.f};
+    bool creating{}; // Native creation can outlive a failed join.
+    bool leaving{};
+    // Retain the local refusal or end reason across Close() and Stop(), until the next attempt.
+    JoinReason reason{};
+    std::string_view message; // A sentence or the full DescribeMismatch answer.
+    std::span<const std::string> details;
+    std::string_view host;
+    std::span<const PickRow> rows; // Choices() in offer order.
     // Change on a new attempt, offer (even identical labels), or notice. Keep stable across frames.
     uint64_t revision{};
     std::optional<uint64_t> dismissed; // Set to the panel's revision on Dismiss.
-    bool creating{};                   // Native creation can outlive a failed join.
-    bool inGame{};                     // The player's own game is loaded.
-    bool hasGuests{};
-    std::string_view host;
-    std::span<const PickRow> rows; // Choices() in offer order.
-    EntryPhase entry{};            // Entering only, from the guest's Entry() and Loading().
-    LoadResult loading{};
-    float progress{-1.f};
-    std::string_view reason;  // Stable code for copied diagnostics.
-    std::string_view message; // A sentence or the full DescribeMismatch answer.
-    std::span<const std::string> details;
 };
 
 enum class JoinAction : uint8_t
@@ -79,9 +110,10 @@ struct JoinPanel
 {
     uint64_t revision{};
     bool visible{};
-    std::string state{"idle"};
+    JoinState state{};
     float progress{-1.f};
-    std::string reason, message;
+    JoinReason reason{};
+    std::string message;
     std::vector<std::string> details;
     std::vector<JoinRow> choices;
     JoinAction back{};
