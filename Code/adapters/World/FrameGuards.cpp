@@ -7,7 +7,6 @@
 #include <atomic>
 #include <bit>
 #include <cmath>
-#include <physics/rules/Step.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Native
@@ -27,13 +26,17 @@ void PositionEmitter(BSXAudio2GameSound* apSound, const NiPoint3* apPosition, En
                      apSound ? apSound->resourceFile : 0);
 }
 
-void StepPhysics(float aSeconds, bool aComplex, Engine::SignatureOf<77850>* apReal)
+uint32_t MaxPhysicsSteps()
+{
+    POINTER_SKYRIMSE(Setting, count, 389138);
+    return static_cast<uint32_t>(count->data);
+}
+
+void StepPhysics(float aSeconds, bool aComplex, std::optional<float> aStep, Engine::SignatureOf<77850>* apReal)
 {
     POINTER_SKYRIMSE(Setting, ordinary, 389102);
     POINTER_SKYRIMSE(Setting, complexTime, 389144);
-    POINTER_SKYRIMSE(Setting, count, 389138);
-    const auto step = HavokStep(aSeconds, static_cast<uint32_t>(count->data));
-    if (!step)
+    if (!aStep)
         return apReal(aSeconds, aComplex);
 
     // 77850 reads one of these two INI values into the engine's frame timer. Preserve
@@ -42,7 +45,9 @@ void StepPhysics(float aSeconds, bool aComplex, Engine::SignatureOf<77850>* apRe
     const auto seconds = [](const Setting& aSetting) {
         return std::bit_cast<float>(static_cast<uint32_t>(aSetting.data));
     };
-    const auto value = aComplex ? *step * (seconds(setting) / seconds(*ordinary.Get())) : *step;
+    if (aComplex && seconds(*ordinary.Get()) <= 0.f)
+        return apReal(aSeconds, aComplex);
+    const auto value = aComplex ? *aStep * (seconds(setting) / seconds(*ordinary.Get())) : *aStep;
     if (!std::isfinite(value) || value <= 0.f)
         return apReal(aSeconds, aComplex);
     const auto data = (setting.data & ~uint64_t{UINT32_MAX}) | std::bit_cast<uint32_t>(value);

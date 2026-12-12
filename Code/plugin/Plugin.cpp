@@ -9,6 +9,7 @@
 #include <Intercepts/FrameGuards.h>
 #include <Intercepts/Frames.h>
 #include <adapters/World/FrameGuards.h>
+#include <physics/rules/Step.h>
 #include <NvidiaUtil.h>
 #include <Play/Online.h>
 #include <Play/Runtime.h>
@@ -108,7 +109,14 @@ void ConnectHooks() noexcept
 {
     Coop::Runtime::ConnectHooks();
     Coop::Runtime::InstallOnline();
-    Hooks::SetFrameGuards({&Coop::Native::PositionEmitter, &Coop::Native::StepPhysics, &Coop::Native::ChangePortalGraph});
+    Hooks::SetFrameGuards({
+        &Coop::Native::PositionEmitter,
+        [](float aSeconds, bool aComplex, Engine::SignatureOf<77850>* apReal) {
+            const auto step = Coop::HavokStep(aSeconds, Coop::Native::MaxPhysicsSteps());
+            Coop::Native::StepPhysics(aSeconds, aComplex, step, apReal);
+        },
+        &Coop::Native::ChangePortalGraph,
+    });
     Hooks::SetFrameCallbacks(&BetweenFrames, [] { g_plugin->Update(); });
     HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,
                           .SetHangDiagnostic = &CrashHandler::SetHangDiagnostic,
