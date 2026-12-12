@@ -545,3 +545,54 @@ TEST_CASE_METHOD(BodyGames, "Loading the hanging rocks restores native motion wi
     Frame(36);
     CHECK(away.native.applied.empty());
 }
+
+TEST_CASE("A guest walks before the copy finishes getting up without replacing its simulated bones",
+          "[physics][rising][copy-ragdoll][req:features/physics:E8]")
+{
+    BodyGames games(true);
+    auto& owner = games.away;
+    auto& viewer = games.home;
+    const BodyId body{second.actor, second.life};
+    owner.game.Actors().Report(Dressed(second));
+    games.Frame(6);
+    owner.native.Add(body, 120, BodyPhase::Down).awake = true;
+    viewer.native.Add(body, 100, BodyPhase::Standing);
+    games.Frame(6);
+    REQUIRE(viewer.native.At(body).sample.phase == BodyPhase::Down);
+    owner.native.At(body).sample.phase = BodyPhase::Rising;
+    games.Frame(6);
+    auto& copy = viewer.native.At(body).sample;
+    REQUIRE(copy.phase == BodyPhase::Rising);
+    REQUIRE_FALSE(copy.parts.empty());
+
+    owner.native.Add(body, 120, BodyPhase::Standing);
+    games.Frame(6);
+    viewer.native.writes.clear();
+    viewer.playback.moves.clear();
+    const auto bones = copy.parts;
+    owner.game.Movement().Change({MotionChange::Start, {second, {}, games.now, {hall, 160}}});
+    games.Frame(6);
+    REQUIRE(owner.game.Movement().Current(second.actor));
+    auto point = owner.game.Movement().Current(second.actor)->latest;
+    for (int i = 0; i < 16; ++i)
+    {
+        point.tick = games.now;
+        point.place.x += 3;
+        owner.game.Movement().Sample(world, point);
+        games.Frame();
+    }
+    CHECK(viewer.playback.moves.size() > 10);
+    CHECK(viewer.playback.positions.at(second.actor).x > 160);
+    CHECK(copy.phase == BodyPhase::Rising);
+    CHECK(copy.parts == bones);
+    for (const auto& command : viewer.native.writes)
+        if (command.id == body)
+        {
+            CHECK(command.knock == KnockStep::None);
+            CHECK(command.write == BodyWrite::None);
+        }
+    viewer.native.Add(body, point.place.x, BodyPhase::Standing);
+    games.Frame(6);
+    CHECK(copy.parts.empty());
+    CHECK_FALSE(viewer.game.Physics().Current(body));
+}

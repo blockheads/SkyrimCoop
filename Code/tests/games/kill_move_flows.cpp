@@ -456,3 +456,210 @@ TEST_CASE_METHOD(PairGames, "An NPC that breaks off a granted swing cannot hold 
     CHECK_FALSE(home.Input()->Protected(third));
     CHECK(host.SavingRecords());
 }
+
+TEST_CASE_METHOD(PairGames, "Crossed player finishers grant one clip and only its starter can deliver a blow",
+                 "[kill-move][friendly-fire][req:features/kill-moves:R1][req:features/kill-moves:R3]")
+{
+    const bool hostFirst = GENERATE(false, true);
+    const bool together = GENERATE(false, true);
+    auto& early = hostFirst ? home : guest;
+    auto& late = hostFirst ? guest : home;
+    REQUIRE(early.Pick(Swing(early.body, late.body)));
+    if (!together)
+        Frame(5);
+    REQUIRE(late.Pick(Swing(late.body, early.body)));
+    Frame(8);
+
+    REQUIRE(home.native.calls.size() == 1);
+    const auto lead = home.native.calls.front().actors.attacker.body;
+    if (!together)
+        CHECK(lead == early.body);
+    auto& winner = lead == first ? home : guest;
+    auto& loser = lead == first ? guest : home;
+    const auto pair = winner.Active();
+    for (auto* side : {&home, &guest, &observer})
+    {
+        REQUIRE(side->native.calls.size() == 1);
+        const auto& call = side->native.calls.front();
+        CHECK(call.pair == pair.pair);
+        CHECK(call.actors.attacker.body == winner.body);
+        CHECK(call.actors.victim.body == loser.body);
+        CHECK(call.source == (side == &winner ? PairSource::Granted : PairSource::Replay));
+        REQUIRE(side->native.At(winner.body).instance);
+        CHECK(side->native.At(winner.body).instance == side->native.At(loser.body).instance);
+        CHECK(side->native.At(loser.body).clipDeath == (side == &winner));
+    }
+    // No losing clip ever starts, so no pairedStop from it is needed.
+    REQUIRE(loser.native.At(loser.body).controls == 0);
+    CHECK_FALSE(loser.Queue(loser.Active()).allowed);
+    CHECK_FALSE(Dead(loser.body));
+    const auto job = winner.Queue(pair);
+    REQUIRE(job.allowed);
+    winner.Execute(job);
+    CHECK(winner.native.At(loser.body).dead);
+    CHECK_FALSE(loser.native.At(loser.body).dead);
+    winner.Input()->Ended(pair);
+    Frame(10);
+    CHECK(Dead(loser.body));
+    CHECK_FALSE(Dead(winner.body));
+    CHECK(loser.native.At(loser.body).dead);
+    CHECK(loser.combat.bars.empty());
+    CHECK(loser.native.At(loser.body).controls == 31);
+    CHECK(winner.native.awards.empty());
+    CHECK_FALSE(loser.native.At(winner.body).instance);
+    CHECK_FALSE(loser.native.At(winner.body).killFlag);
+    CHECK_FALSE(loser.Input()->OwnsGraph(loser.native.At(winner.body).key));
+    winner.game.Movement().Change({MotionChange::Start, {winner.body, {}, now, {hall, 777}}});
+    Frame(10);
+    CHECK(loser.playback.positions.at(winner.body.actor).x == 777);
+    for (const auto& key : loser.playback.falls)
+        CHECK(key.body != winner.body);
+}
+
+TEST_CASE_METHOD(PairGames, "The attacker's hit during a pair stays dropped and the yielded player can swing again",
+                 "[kill-move][friendly-fire][pair-hold][req:features/kill-moves:R1][req:party/between-players:R1]")
+{
+    const auto active = Begin(home, Swing(first, second));
+    REQUIRE(guest.Pick(Swing(second, first)));
+    REQUIRE(home.Input()->Protected(second));
+    home.combat.input->Landed({first, second, 60});
+    Frame(6);
+    CHECK(guest.combat.hits.empty());
+    CHECK_FALSE(Dead(second));
+    home.Input()->Ended(active);
+    Frame(10);
+    CHECK_FALSE(home.Input()->Protected(second));
+    CHECK(guest.combat.hits.empty());
+    CHECK_FALSE(Dead(second));
+    guest.combat.input->Landed({second, first, 10});
+    Frame(10);
+    CHECK(home.combat.hits == std::vector{Strike{second, first, 10, 0, 1}});
+    CHECK(home.combat.health.at(first.actor) == 170);
+}
+
+TEST_CASE_METHOD(PairGames, "A player pair ignores the victim's late motion and wall contact until the clip kill",
+                 "[kill-move][friendly-fire][req:features/kill-moves:E4][req:features/kill-moves:E9]")
+{
+    guest.game.Movement().Change({MotionChange::Start, {second, {}, now, {hall, 225}}});
+    Frame(6);
+    REQUIRE(host.Movement().Current(second.actor));
+    REQUIRE(guest.game.Movement().Current(second.actor));
+    auto late = guest.game.Movement().Current(second.actor)->latest;
+    const auto active = Begin(home, Swing(first, second));
+    const auto replay = guest.Active();
+    const auto mark = home.native.At(second).place;
+    REQUIRE(guest.Input()->Suppress({replay.instance, replay.instance.actors.victim, false, true}));
+    late.tick = now;
+    late.place.x = 600;
+    guest.game.Movement().Change({MotionChange::Rest, late});
+    Frame(6);
+    CHECK_FALSE(Dead(second));
+    CHECK(home.native.At(second).place == mark);
+    CHECK(home.native.At(first).instance == active.instance);
+    CHECK(home.native.At(second).instance == active.instance);
+    CHECK(guest.native.At(first).instance == replay.instance);
+    CHECK(guest.native.At(second).instance == replay.instance);
+    REQUIRE(home.native.At(second).clipDeath);
+    const auto job = home.Queue(active);
+    REQUIRE(job.allowed);
+    home.Execute(job);
+    CHECK(home.native.At(second).dead);
+    home.Input()->Ended(active);
+    Frame(10);
+    CHECK(Dead(second));
+    CHECK(guest.native.At(second).dead);
+    CHECK(home.native.At(second).dead);
+}
+
+TEST_CASE_METHOD(PairGames, "A blocked mark stops a player's own start but cannot veto the approved victim half",
+                 "[kill-move][friendly-fire][req:features/kill-moves:E8]")
+{
+    const bool blockedHere = GENERATE(false, true);
+    home.native.blocked = blockedHere;
+    guest.native.blocked = true;
+    REQUIRE(home.Pick(Swing(first, second)));
+    Frame(8);
+    CHECK(home.native.At(first).killFlag == !blockedHere);
+    CHECK(guest.native.At(second).killFlag == !blockedHere);
+    CHECK(guest.native.restrictions == (blockedHere ? 0 : 1));
+    if (blockedHere)
+    {
+        CHECK(guest.native.calls.empty());
+        CHECK_FALSE(home.Input()->Protected(second));
+    }
+    else
+    {
+        CHECK(guest.native.At(second).place == home.native.At(second).place);
+        home.Input()->Ended(home.Active());
+        Frame(8);
+        CHECK_FALSE(guest.native.At(second).killFlag);
+    }
+}
+
+TEST_CASE_METHOD(PairGames, "A victim plays both halves on time despite a stalled graph and a late victim event",
+                 "[kill-move][friendly-fire][replay][req:features/kill-moves:E4]")
+{
+    const auto key = home.playback.local.at(first.actor);
+    auto before = Loop(key.graph, now);
+    before.next.stream.body = key.body;
+    guest.playback.deferGraph = true;
+    home.playback.Emit(key, before);
+    Frame(7);
+    REQUIRE_FALSE(guest.playback.scheduled.expired());
+    uint64_t started{}, shown{};
+    home.native.nested = [&] { started = home.native.tick; };
+    guest.native.nested = [&] { shown = guest.native.tick; };
+    const auto active = Begin(home, Swing(first, second));
+    REQUIRE(started);
+    REQUIRE(shown >= started);
+    CHECK(shown - started < 100);
+    REQUIRE(guest.playback.scheduled.expired());
+    const auto replay = guest.Active();
+    CHECK(guest.Input()->OwnsGraph(replay.instance.actors.attacker));
+    CHECK(guest.Input()->OwnsGraph(replay.instance.actors.victim));
+    guest.playback.deferGraph = false;
+    const auto player = guest.playback.local.at(second.actor);
+    auto half = Loop(player.graph, now);
+    half.next.stream.body = second;
+    half.state = "VictimStart";
+    guest.playback.Emit(player, half);
+    Frame(6);
+    CHECK(home.playback.restores.empty());
+    CHECK(home.native.At(first).instance == active.instance);
+    CHECK(home.native.At(second).instance == active.instance);
+    CHECK(home.native.calls.size() == 1);
+    CHECK(guest.native.calls.size() == 1);
+}
+
+TEST_CASE_METHOD(PairGames, "A pending clip kill leaves the fallen player copy free after the visible pair ends",
+                 "[kill-move][friendly-fire][copy-ragdoll][req:features/kill-moves:E6][req:features/kill-moves:R3]")
+{
+    const auto active = Begin(home, Swing(first, second));
+    home.Input()->Ended(active);
+    Frame();
+    REQUIRE_FALSE(home.native.At(second).instance);
+    REQUIRE_FALSE(home.Input()->OwnsGraph(active.instance.actors.victim));
+    const auto job = home.Queue(active, Origin::EndKill);
+    REQUIRE(job.allowed);
+    auto& body = home.playback.positions.at(second.actor);
+    body.lying = true;
+    for (int i = 0; i < 17; ++i)
+    {
+        // Havok keeps integrating while the kill task is outstanding.
+        body.x += 3;
+        const auto x = body.x;
+        Frame();
+        CHECK(body.x == x);
+        CHECK_FALSE(home.playback.targets.contains(second.actor));
+    }
+    CHECK(home.native.At(second).clipDeath);
+    CHECK_FALSE(Dead(second));
+    const auto place = body;
+    home.Execute(job);
+    Frame(8);
+    CHECK(Dead(second));
+    CHECK(guest.native.At(second).dead);
+    CHECK(home.playback.positions.at(second.actor) == place);
+    CHECK(home.playback.falls.empty());
+    CHECK_FALSE(home.native.At(second).clipDeath);
+}

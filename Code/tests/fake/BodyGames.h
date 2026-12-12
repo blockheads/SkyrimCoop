@@ -149,10 +149,12 @@ struct BodyGame
     FakeCopies actors;
     FakeBodies native;
     FakeSave files{items, actors};
+    FakePlayback playback{actors};
     Game game;
-    BodyGame(PlayerId aPlayer, ActorLife aBody)
+    BodyGame(PlayerId aPlayer, ActorLife aBody, bool aMovement = false)
         : player(aPlayer), body(aBody),
-          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .saves = &files, .physics = &native})
+          game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors,
+                .movement = aMovement ? &playback : nullptr, .saves = &files, .physics = &native})
     {
         files.motions = &native.applied;
         items.objects[bucket.subject] = true;
@@ -178,7 +180,7 @@ struct BodyGames
     bool joined{};
     int lost{};
 
-    BodyGames()
+    explicit BodyGames(bool aMovement = false) : home(ana, first, aMovement)
     {
         REQUIRE(host.Join(ana, {first}));
         REQUIRE(host.Join(ben, {second}));
