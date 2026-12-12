@@ -57,7 +57,10 @@ void HostQuests::Track(uint32_t aQuest, const std::set<uint32_t>& aReferences)
             auto& quests = m_watched.at(form);
             quests.erase(aQuest);
             if (quests.empty())
+            {
                 m_watched.erase(form);
+                m_watchChanged = true;
+            }
         }
         m_roles.erase(aQuest);
     }
@@ -65,7 +68,12 @@ void HostQuests::Track(uint32_t aQuest, const std::set<uint32_t>& aReferences)
     {
         m_roles.emplace(aQuest, aReferences);
         for (const auto form : aReferences)
-            m_watched[form].insert(aQuest);
+        {
+            auto& quests = m_watched[form];
+            if (quests.empty())
+                m_watchChanged = true;
+            quests.insert(aQuest);
+        }
     }
 }
 
@@ -135,7 +143,7 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
         for (auto& role : next->roles)
         {
             const auto ref = role.target.form;
-            if (ref && role.kind == RoleKind::Reference)
+            if (ref && ref != 0x14 && role.kind == RoleKind::Reference)
                 references.insert(ref);
             if (ref >= 0xff000000)
             {
@@ -155,6 +163,14 @@ void HostQuests::BetweenFrames(GameLoop, QuestPort& aPort, QuestInput& aInput, c
             included.insert(form);
         }
         m_current[form] = std::move(*next);
+    }
+    if (m_watchChanged)
+    {
+        std::set<uint32_t> watched;
+        for (const auto& [form, quests] : m_watched)
+            watched.insert(form);
+        aInput.Watch(std::move(watched));
+        m_watchChanged = false;
     }
     m_initial = false;
     for (const auto& entry : changes.notices)

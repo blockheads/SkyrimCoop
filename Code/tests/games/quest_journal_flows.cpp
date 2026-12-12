@@ -167,6 +167,38 @@ TEST_CASE_METHOD(JournalGames, "One selected failed log entry issues no second c
     CHECK(away.records[radiant].flags == 0);
 }
 
+TEST_CASE_METHOD(JournalGames, "Movement reaches the journal only while a shared role watches that form",
+                 "[world][quests][actor-alias]")
+{
+    Frame();
+    const auto input = host.JournalInput();
+    constexpr uint32_t ref = 0x1a677;
+    input->Moved(ref);
+    CHECK(input->Drain().moved.empty());
+    home.records[radiant] = {radiant, 1, 10, {10}, {}, {{4, RoleKind::Reference, {ref}}}};
+    home.records[lute] = {lute, 1, 10, {10}, {}, {{6, RoleKind::Reference, {ref}}}};
+    input->Changed(lute);
+    input->Changed(radiant);
+    Frame();
+    for (uint32_t form = 1; form < 4000; ++form)
+        input->Moved(form);
+    input->Moved(ref);
+    input->Moved(ref);
+    CHECK(input->Drain().moved == std::set{ref});
+    guest.JournalInput()->Moved(ref);
+    CHECK(guest.JournalInput()->Drain().moved.empty());
+    home.records[lute] = {lute};
+    input->Changed(lute);
+    Frame();
+    input->Moved(ref);
+    CHECK(input->Drain().moved == std::set{ref});
+    home.records[radiant] = {radiant};
+    input->Changed(radiant);
+    Frame();
+    input->Moved(ref);
+    CHECK(input->Drain().moved.empty());
+}
+
 TEST_CASE_METHOD(JournalGames, "An NPC alias shows its target without adding its inventory a second time",
                  "[world][quests][actor-alias]")
 {

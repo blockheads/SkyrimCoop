@@ -33,6 +33,7 @@ class HostQuests
     HostOutput m_out;
     PlayerId m_here;
     bool m_initial{true};
+    bool m_watchChanged{};
     uint64_t m_nextCheck{};
     std::vector<Pending> m_deeds;
     std::vector<PlayerId> m_joining;

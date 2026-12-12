@@ -11,8 +11,16 @@ void QuestInput::Changed(uint32_t aQuest)
     m_changes.quests.insert(aQuest);
 }
 
+void QuestInput::Watch(std::set<uint32_t> aForms)
+{
+    m_watched.store(std::make_shared<const std::set<uint32_t>>(std::move(aForms)));
+}
+
 void QuestInput::Moved(uint32_t aReference)
 {
+    const auto watched = m_watched.load();
+    if (!watched || !watched->contains(aReference))
+        return;
     const std::lock_guard lock(m_lock);
     m_changes.moved.insert(aReference);
 }

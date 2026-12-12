@@ -550,7 +550,8 @@ void Attach(std::shared_ptr<GameInput> aInput)
     AttachMap(aInput != nullptr);
     if (aInput)
         s_followers.Attach();
-    Hooks::WatchQuests(aInput != nullptr);
+    const auto journal = aInput ? aInput->quests.load() : nullptr;
+    Hooks::WatchQuests(journal && journal->host);
     s_input.store(std::move(aInput));
 }
 

@@ -1,5 +1,7 @@
 #pragma once
+#include <atomic>
 #include <core/Posted.h>
+#include <memory>
 #include <quests/rules/Story.h>
 #include <scripts/ScriptTypes.h>
 #include <set>
@@ -20,6 +22,7 @@ class QuestInput
     const bool host;
     Posted<std::pair<ActorLife, ObservedStory>> deeds;
     void Changed(uint32_t aQuest);
+    void Watch(std::set<uint32_t> aForms);
     void Moved(uint32_t aReference);
     void Notice(JournalNotice aNotice);
     [[nodiscard]] JournalChanges Drain();
@@ -38,6 +41,7 @@ class QuestInput
     void Done(uint32_t aId);
 
   private:
+    std::atomic<std::shared_ptr<const std::set<uint32_t>>> m_watched;
     // Leaf lock. Only copy facts under it, never call the engine, a port or another inbox.
     mutable std::mutex m_lock;
     std::map<uint32_t, ShownRoles> m_shown;
