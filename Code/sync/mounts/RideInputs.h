@@ -16,8 +16,7 @@ class RideInputs
     void Started(WorldId aWorld, const RidePress& aPress, bool aStarted, std::optional<Interaction> aLink);
     [[nodiscard]] bool Board(WorldId aWorld, ActorLife aHorse, ActorLife aDriver, bool aActivate);
     void Detached(const Detach& aEnd);
-    [[nodiscard]] std::optional<ActorLife> Driving() const;
-    [[nodiscard]] bool Driving(WorldId aWorld, ActorLife aHorse) const;
+    [[nodiscard]] std::optional<ActorLife> Driving(WorldId aWorld) const;
 
   private:
     friend class Mounts;

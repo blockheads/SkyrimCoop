@@ -16,14 +16,9 @@ class Mounts
     }
     void Report(const HorseReport& aHorse);
     [[nodiscard]] const Horse* Current(SubjectId aHorse) const;
-    [[nodiscard]] bool Press(ActorLife aHorse);
     [[nodiscard]] std::shared_ptr<RideInputs> Inputs() const
     {
         return m_inputs;
-    }
-    void Detached(const Detach& aEnd)
-    {
-        m_inputs->Detached(aEnd);
     }
     [[nodiscard]] std::optional<ActorLife> Driving() const;
     void FinalSample(GameLoop, const ActorSample& aSample);

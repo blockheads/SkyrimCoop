@@ -12,7 +12,6 @@ struct MountPort
     [[nodiscard]] virtual std::optional<ActorSource> Source(WorldId aWorld, ActorLife aHorse) const = 0;
     [[nodiscard]] virtual std::vector<HorseReport> Horses() const = 0;
     [[nodiscard]] virtual SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const = 0;
-    [[nodiscard]] virtual bool Start(const RidePress& aPress) = 0;
     virtual void EndPair(const Interaction& aLink) = 0;
     virtual void EndHorsePair(const Interaction& aDriver) = 0;
     virtual void StopRiding(const Interaction& aLink) = 0;

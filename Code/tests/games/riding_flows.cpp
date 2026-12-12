@@ -14,7 +14,7 @@ TEST_CASE_METHOD(RideGames, "A 37905 callback posts the actual start once withou
     const auto press = input->Begin(world, second, bay);
     REQUIRE(press);
     CHECK_FALSE(input->Begin(world, second, grey));
-    CHECK(input->Driving() == bay);
+    CHECK(input->Driving(world) == bay);
     auto& native = benGame.native;
     native.startReturn = GENERATE(false, true);
     const auto started = native.Start(*press);
@@ -31,7 +31,7 @@ TEST_CASE_METHOD(RideGames, "A 37905 callback posts the actual start once withou
     CHECK(native.links.at(second.actor) == link);
     input->Detached({native.Remove(second.actor)});
     Frame(6);
-    CHECK_FALSE(input->Driving());
+    CHECK_FALSE(input->Driving(world));
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
 }
 
@@ -84,16 +84,16 @@ TEST_CASE_METHOD(RideGames, "A ride the engine refuses reserves no horse",
 {
     const auto free = home.HorseAt().ride;
     home.native.startReturn = home.native.attachStart = false;
-    CHECK_FALSE(host.Rides().Press(bay));
+    CHECK_FALSE(home.Press(bay));
     CHECK(home.native.links.empty());
     auto& local = benGame.native;
     local.startReturn = false;
     local.attachStart = false;
-    CHECK_FALSE(benGame.game.Rides().Press(bay));
+    CHECK_FALSE(benGame.Press(bay));
     Frame(3);
     CHECK(home.HorseAt().ride == free);
     local.attachStart = true;
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     CHECK(local.links.at(second.actor).horse == bay);
     CHECK(local.starts == 2);
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
@@ -110,10 +110,10 @@ TEST_CASE_METHOD(RideGames, "A refused get-on whose horse half is gone is ended 
 {
     const auto& lost = benGame.native;
     const bool hostFirst = GENERATE(true, false);
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     if (!hostFirst)
         Receive(benGame);
-    REQUIRE(host.Rides().Press(bay));
+    REQUIRE(home.Press(bay));
     auto& loser = hostFirst ? benGame : home;
     auto& winner = hostFirst ? home : benGame;
     winner.Pose();
@@ -123,7 +123,7 @@ TEST_CASE_METHOD(RideGames, "A refused get-on whose horse half is gone is ended 
     loser.native.slots.clear();
     Frame(8);
     REQUIRE(winner.Ride().driver.player == winner.player);
-    CHECK(loser.game.Rides().Inputs()->Driving(world, bay));
+    CHECK(loser.game.Rides().Inputs()->Driving(world) == bay);
     CHECK(loser.native.pairs.empty());
     CHECK(loser.native.stops.empty());
     CHECK_FALSE(loser.native.steering.contains(loser.body.actor));
@@ -136,7 +136,7 @@ TEST_CASE_METHOD(RideGames, "A refused get-on whose horse half is gone is ended 
     loser.native.riderPairClip = false;
     Frame(5);
     CHECK(loser.native.stops == std::vector{original});
-    CHECK_FALSE(loser.game.Rides().Inputs()->Driving(world, bay));
+    CHECK_FALSE(loser.game.Rides().Inputs()->Driving(world) == bay);
     CHECK(loser.native.slots.at(bay.actor).rider == winner.body);
     CHECK(loser.native.controllers.contains(winner.body.actor));
     CHECK(loser.native.graphs.contains(winner.body.actor));
@@ -147,7 +147,7 @@ TEST_CASE_METHOD(RideGames, "A ride let go before the host's answer gives its ho
                  "[mounts][holds][req:features/mounts:R3]")
 {
     const auto free = home.HorseAt().ride;
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     benGame.Dismount();
     Frame(8);
     CHECK(std::holds_alternative<Free>(home.HorseAt().state));
@@ -165,17 +165,17 @@ TEST_CASE_METHOD(RideGames, "A seat granted after the player took a horse of its
 {
     Drive(home);
     const bool loses = GENERATE(true, false);
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     Receive(benGame);
     host.Update();
     CHECK(benGame.native.quick == 0);
     if (loses)
     {
         REQUIRE(host.Rides().Current(grey.actor));
-        REQUIRE(cyGame.game.Rides().Press(grey));
+        REQUIRE(cyGame.Press(grey));
         Receive(cyGame);
     }
-    REQUIRE(benGame.game.Rides().Press(grey));
+    REQUIRE(benGame.Press(grey));
     Frame(9);
     CHECK(benGame.native.quick == 0);
     CHECK(home.Ride().passengers.empty());
@@ -210,7 +210,7 @@ TEST_CASE_METHOD(RideGames, "A board failure after attachment retires only the m
             benGame.game.Update();
         };
     }
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     CHECK(native.quick == 0);
     Frame(9);
     CHECK(native.quick == 1);
@@ -276,12 +276,12 @@ TEST_CASE_METHOD(RideGames, "A fresh get-on in the detach frame still releases t
     const auto old = benGame.native.Remove(second.actor);
     if (GENERATE(true, false))
         benGame.game.BetweenFrames();
-    benGame.game.Rides().Detached({old});
-    REQUIRE(benGame.game.Rides().Press(grey));
+    benGame.game.Rides().Inputs()->Detached({old});
+    REQUIRE(benGame.Press(grey));
     Frame(8);
     REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
     REQUIRE(home.Ride(grey).driver.player == ben);
-    benGame.game.Rides().Detached({old});
+    benGame.game.Rides().Inputs()->Detached({old});
     Frame(4);
     CHECK(home.Ride(grey).driver.player == ben);
     CHECK(host.Movement().Current(bay.actor)->writer == ana);
@@ -295,7 +295,7 @@ TEST_CASE_METHOD(RideGames, "No boarding a horse an NPC rides", "[mounts][passen
     Frame(5);
     const auto npc = home.HorseAt().ride;
     CHECK(std::holds_alternative<NpcRide>(benGame.HorseAt().state));
-    CHECK_FALSE(benGame.game.Rides().Press(bay));
+    CHECK_FALSE(benGame.Press(bay));
     CHECK(benGame.native.links.at(guard.actor).horse == bay);
     host.Rides().Report({bay, {}, {hall}, 950});
     Frame(3);
@@ -311,8 +311,8 @@ TEST_CASE_METHOD(RideGames, "Two guests start on a free horse and only the first
     const bool benFirst = GENERATE(true, false);
     auto& winner = benFirst ? benGame : cyGame;
     auto& loser = benFirst ? cyGame : benGame;
-    REQUIRE(loser.game.Rides().Press(bay));
-    REQUIRE(winner.game.Rides().Press(bay));
+    REQUIRE(loser.Press(bay));
+    REQUIRE(winner.Press(bay));
     loser.Pose();
     winner.Pose();
     REQUIRE(loser.native.links.contains(loser.body.actor));
@@ -334,7 +334,7 @@ TEST_CASE_METHOD(RideGames, "Two guests start on a free horse and only the first
     CHECK(winner.native.steering.contains(winner.body.actor));
     CHECK_FALSE(loser.native.steering.contains(loser.body.actor));
     CHECK(loser.native.stops.size() == 1);
-    REQUIRE(loser.game.Rides().Press(grey));
+    REQUIRE(loser.Press(grey));
     loser.Pose();
     Frame(8);
     CHECK(home.Ride(grey).driver.player == loser.player);
@@ -375,8 +375,8 @@ TEST_CASE_METHOD(RideGames, "The same horse passes from the host to a guest and 
     Drive(home);
     const auto lastRide = home.HorseAt().ride;
     CHECK(lastRide != firstRide);
-    host.Rides().Detached({old});
-    benGame.game.Rides().Detached({other});
+    host.Rides().Inputs()->Detached({old});
+    benGame.game.Rides().Inputs()->Detached({other});
     Frame(6);
     for (auto* game : {&home, &benGame, &cyGame})
     {
@@ -399,13 +399,13 @@ TEST_CASE_METHOD(RideGames, "The same rider cannot restart a horse before its ha
     const auto ride = home.HorseAt().ride;
     const auto old = benGame.Dismount();
     CHECK_FALSE(benGame.game.Rides().Inputs()->Begin(world, second, bay));
-    CHECK_FALSE(benGame.game.Rides().Press(bay));
+    CHECK_FALSE(benGame.Press(bay));
     CHECK(benGame.native.starts == 1);
     Frame(8);
     REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
     CHECK_FALSE(benGame.game.Rides().Driving());
     Drive(benGame);
-    benGame.game.Rides().Detached({old});
+    benGame.game.Rides().Inputs()->Detached({old});
     Frame(5);
     CHECK(home.HorseAt().ride != ride);
     CHECK(home.Ride().driver.player == ben);
@@ -417,7 +417,7 @@ TEST_CASE_METHOD(RideGames, "A driver's incomplete native seat gives the horse b
 {
     auto& native = benGame.native;
     native.controller = false;
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     REQUIRE(native.links.contains(second.actor));
     Frame(10);
     REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
@@ -441,7 +441,7 @@ TEST_CASE_METHOD(RideGames, "A refusal during approach lets the rider reach the 
     native.gettingOnOff = true;
     input->Started(world, *press, native.Start(*press), {});
     Drive(home);
-    CHECK(input->Driving(world, bay));
+    CHECK(input->Driving(world) == bay);
     CHECK(native.links.empty());
     CHECK(native.pairs.empty());
     CHECK(native.stops.empty());
@@ -460,7 +460,7 @@ TEST_CASE_METHOD(RideGames, "A refusal during approach lets the rider reach the 
     native.riderPairClip = false;
     Frame(6);
     CHECK(native.stops == std::vector{original});
-    CHECK_FALSE(input->Driving());
+    CHECK_FALSE(input->Driving(world));
     CHECK(native.starts == 1);
     for (auto* game : {&home, &benGame, &cyGame})
     {
@@ -476,8 +476,8 @@ TEST_CASE_METHOD(RideGames, "A delayed get-on graph cannot leave the refused gue
                  "[mounts][holds][replay][req:general/own-game-first:R4][req:features/mounts:E8]")
 {
     home.playback.deferGraph = true;
-    REQUIRE(host.Rides().Press(bay));
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(home.Press(bay));
+    REQUIRE(benGame.Press(bay));
     home.Pose();
     benGame.Pose();
     benGame.native.gettingOnOff = true;

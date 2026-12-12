@@ -11,7 +11,7 @@ TEST_CASE_METHOD(RideGames, "Boarding waits for the driver's live slot while the
     native.hidden.insert(first.actor);
     Drive(home);
     REQUIRE_FALSE(native.slots.contains(bay.actor));
-    REQUIRE(passenger.game.Rides().Press(bay));
+    REQUIRE(passenger.Press(bay));
     passenger.Pose();
     Frame(5);
     CHECK(native.quick == 0);
@@ -68,7 +68,7 @@ TEST_CASE_METHOD(RideGames, "A report of an NPC in the saddle can precede the ri
 {
     host.Rides().Report({bay, guard, {hall}, 900});
     Frame(4);
-    CHECK_FALSE(benGame.game.Rides().Press(bay));
+    CHECK_FALSE(benGame.Press(bay));
     CHECK_FALSE(benGame.native.links.contains(guard.actor));
 
     host.Actors().Report(Dressed(guard));
@@ -97,7 +97,7 @@ TEST_CASE_METHOD(RideGames, "A pending load cannot start another native ride in 
     Frame(2);
     REQUIRE(host.Loading() == LoadResult::Pending);
     CHECK_FALSE(host.Rides().Inputs()->Begin(world, first, bay));
-    CHECK_FALSE(host.Rides().Press(bay));
+    CHECK_FALSE(home.Press(bay));
     CHECK(home.native.starts == 0);
     host.Loaded({home.files.key, LoadResult::Refused});
     Frame(2);
@@ -116,7 +116,7 @@ TEST_CASE("An old 37905 return cannot publish into a replacement game", "[mounts
         press = *start;
     }
     old->Started(world, press, true, {});
-    CHECK_FALSE(old->Driving());
+    CHECK_FALSE(old->Driving(world));
     CHECK_FALSE(old->Begin(world, first, grey));
     CHECK_FALSE(old->Board(world, bay, second, true));
 }

@@ -101,12 +101,12 @@ TEST_CASE_METHOD(PairGames, "A swing passes through fellow riders and they becom
                  "[combat][mounts][passengers][friendly-fire][kill-move][req:party/between-players:R2]")
 {
     // Only the driver can draw a weapon. Put the attacker in that seat.
-    REQUIRE(guest.game.Rides().Press(bay));
+    REQUIRE(guest.Press(bay));
     Frame(7);
     REQUIRE(std::get<Driven>(host.Rides().Current(bay.actor)->state).driver.body == second);
     for (auto* passenger : {&home, &observer})
     {
-        REQUIRE(passenger->game.Rides().Press(bay));
+        REQUIRE(passenger->Press(bay));
         Frame(8);
     }
     const auto& links = guest.mounts.links;
@@ -146,7 +146,7 @@ TEST_CASE_METHOD(PairGames, "A swing passes through fellow riders and they becom
     CHECK(guest.combat.hits.empty());
     CHECK(guest.native.calls.empty());
     const auto link = guest.mounts.Remove(second.actor);
-    guest.game.Rides().Detached({link});
+    guest.game.Rides().Inputs()->Detached({link});
     Frame(8);
     REQUIRE(mount(second) == 0);
     swing();
@@ -157,7 +157,7 @@ TEST_CASE_METHOD(PairGames, "A swing passes through fellow riders and they becom
 TEST_CASE_METHOD(PairGames, "The kill move cannot claim a ridden victim or its driver",
                  "[mounts][combat][kill-move][pair-hold][req:features/kill-moves:R2]")
 {
-    REQUIRE(host.Rides().Press(bay));
+    REQUIRE(home.Press(bay));
     Frame(7);
     REQUIRE(std::holds_alternative<Driven>(host.Rides().Current(bay.actor)->state));
     REQUIRE(guest.Pick(Swing(second, bay)));
@@ -168,7 +168,7 @@ TEST_CASE_METHOD(PairGames, "The kill move cannot claim a ridden victim or its d
     CHECK(guest.native.calls.empty());
     CHECK(home.mounts.links.contains(first.actor));
     const auto link = home.mounts.Remove(first.actor);
-    host.Rides().Detached({link});
+    host.Rides().Inputs()->Detached({link});
     Frame(5);
     const auto granted = Begin(guest, Swing(second, bay, 3));
     CHECK(granted.instance.actors.victim.body == bay);

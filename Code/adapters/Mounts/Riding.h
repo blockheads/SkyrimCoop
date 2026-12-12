@@ -39,7 +39,6 @@ class Riding final : public MountPort
     [[nodiscard]] static bool Driving(const Actor* apActor);
 
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
-    [[nodiscard]] bool Start(const RidePress& aPress) override;
     void EndHorsePair(const Interaction& aDriver) override;
     void EndPair(const Interaction& aLink) override;
     void DismountSummon(uint32_t aHorseHandle);

@@ -1,5 +1,4 @@
 #include <Misc/BSString.h>
-#include <ScopedSet.h>
 #include <TES.h>
 #include <adapters/Mounts/NativeRide.h>
 #include <format>
@@ -12,7 +11,6 @@ std::atomic<uint64_t> s_serial;
 // Only this game's player can drive here. Other drivers arrive as playback targets.
 // The local start updates this hint. A hit still needs the registration and current press.
 std::atomic<const Actor*> s_localHorse;
-thread_local const RidePress* s_explicitStart;
 
 bool BoardingTarget(TESObjectREFR* apTarget, bool aActivate)
 {
@@ -64,23 +62,6 @@ void Riding::Activate(Actor* apRider, TESObjectREFR* apTarget)
         BoardingTarget(apTarget, true);
 }
 
-bool Riding::Start(const RidePress& aPress)
-{
-    const auto frame = m_state ? m_state->frame.Read() : nullptr;
-    if (!frame || m_state->closing || frame->player != aPress.rider)
-        return false;
-    const auto* rider = frame->Find(aPress.rider);
-    const auto* horse = frame->Find(aPress.horse);
-    if (!rider || !horse)
-        return false;
-    const RidePair pair(*rider, *horse);
-    if (!pair.rider.Get() || !pair.horse.Get() || HeldBy(pair.rider.Get()) || HeldBy(pair.horse.Get()))
-        return false;
-    const ScopedSet explicitStart(s_explicitStart, &aPress);
-    ENGINE_FUNCTION(initiate, 37905);
-    return initiate(pair.rider.Get(), pair.horse.Get());
-}
-
 bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>* apOriginal)
 {
     const auto state = g_riding.load();
@@ -100,10 +81,7 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
     }
     if (previous && previous->horse == horse->key.body && previous->rider == frame->player)
         return apOriginal(apRider, apHorse);
-    const bool direct =
-        s_explicitStart && s_explicitStart->horse == horse->key.body && s_explicitStart->rider == frame->player;
-    const auto press =
-        direct ? std::optional{*s_explicitStart} : state->input.begin(frame->world, frame->player, horse->key.body);
+    const auto press = state->input.begin(frame->world, frame->player, horse->key.body);
     if (!press)
         return false;
     {
@@ -126,8 +104,7 @@ bool Riding::Initiate(Actor* apRider, Actor* apHorse, Engine::SignatureOf<37905>
         if (state->approach == press)
             state->approach.reset();
     }
-    if (!direct)
-        state->input.started(frame->world, *press, started, survived);
+    state->input.started(frame->world, *press, started, survived);
     return started;
 }
 

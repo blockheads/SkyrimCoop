@@ -65,33 +65,6 @@ const Horse* Mounts::Current(SubjectId aHorse) const
     return Find(m_horses, aHorse);
 }
 
-// A serial activation can also start the package directly. A 37905 observation never enters here.
-bool Mounts::Press(ActorLife aHorse)
-{
-    const auto world = m_session.World();
-    const auto* horse = Current(aHorse.actor);
-    if (!m_pPort || !m_session.AcceptingInput() || !horse)
-        return false;
-    const auto before = m_pPort->Observe(world, m_local, aHorse);
-    if (!CanApproach(before) || before.pending)
-        return false;
-    if (const auto* ride = std::get_if<Driven>(&horse->state))
-    {
-        if (!m_inputs->Board(world, aHorse, ride->driver.body, true))
-            return false;
-        DrainInputs();
-        return true;
-    }
-    const auto press = m_inputs->Begin(world, m_local, aHorse);
-    if (!press)
-        return false;
-    const bool started = m_pPort->Start(*press);
-    const auto after = m_pPort->Observe(world, m_local, aHorse);
-    m_inputs->Started(world, *press, started, after.link);
-    DrainInputs();
-    return RideStarted(world, *press, started, after.link);
-}
-
 void Mounts::DrainInputs()
 {
     // Keep a detach and a new start in callback order even when both arrive before this update.

@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <fake/FakeMounts.h>
+#include <mounts/rules/Boarding.h>
 #include <utility>
 
 namespace Coop::Tests
@@ -59,6 +60,26 @@ void FakeMounts::Attach(const MountNodes& aNodes, ActionId aAction, uint64_t aPr
     links.emplace(link.rider.actor, link);
     slots.emplace(link.horse.actor, link);
     suppressed.insert(link.rider.actor);
+}
+
+// Occupied horses enter through Activate. For a free horse Skyrim calls 37905 and can attach before it returns.
+bool FakeMounts::Activate(Game& aGame, ActorLife aRider, ActorLife aHorse)
+{
+    const auto* horse = aGame.Rides().Current(aHorse.actor);
+    const auto world = aGame.World();
+    const auto before = Observe(world, aRider, aHorse);
+    if (!horse || !aGame.AcceptingInput() || !CanApproach(before) || before.pending)
+        return false;
+    const auto input = aGame.Rides().Inputs();
+    if (const auto* ride = std::get_if<Driven>(&horse->state))
+        return input->Board(world, aHorse, ride->driver.body, true);
+    const auto press = input->Begin(world, aRider, aHorse);
+    if (!press)
+        return false;
+    const bool started = Start(*press);
+    const auto after = Observe(world, aRider, aHorse);
+    input->Started(world, *press, started, after.link);
+    return RideStarted(world, *press, started, after.link);
 }
 
 bool FakeMounts::Start(const RidePress& aPress)

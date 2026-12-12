@@ -43,7 +43,7 @@ void ConnectMounts(Native::Riding& aRiding, std::shared_ptr<GameInput> (*apInput
                      .driving =
                          [](WorldId aWorld, ActorLife aHorse) {
                              const auto rides = Rides();
-                             return rides && rides->Driving(aWorld, aHorse);
+                             return rides && rides->Driving(aWorld) == aHorse;
                          }});
     static constexpr Hooks::MountCallbacks callbacks{.start = &Native::Riding::Initiate,
                                                      .offer = &Native::Riding::Offer,

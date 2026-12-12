@@ -22,6 +22,10 @@ struct PairGame
     FakeKillMoves native{playback.positions};
     FakeCombat combat;
     Game game;
+    [[nodiscard]] bool Press(ActorLife aHorse)
+    {
+        return mounts.Activate(game, body, aHorse);
+    }
     uint64_t nextTask{};
     PairGame(PlayerId aPlayer, ActorLife aBody)
         : player(aPlayer), body(aBody), game(world, aPlayer, ana, aBody,

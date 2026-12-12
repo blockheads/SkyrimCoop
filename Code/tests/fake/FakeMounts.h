@@ -1,5 +1,6 @@
 #pragma once
 #include <fake/FakePlayback.h>
+#include <game/Game.h>
 #include <mounts/MountPort.h>
 #include <set>
 
@@ -41,7 +42,8 @@ struct FakeMounts final : MountPort
         return horses;
     }
     [[nodiscard]] SeatView Observe(WorldId aWorld, ActorLife aRider, ActorLife aHorse) const override;
-    [[nodiscard]] bool Start(const RidePress& aPress) override;
+    [[nodiscard]] bool Activate(Game& aGame, ActorLife aRider, ActorLife aHorse);
+    [[nodiscard]] bool Start(const RidePress& aPress);
     void FinishApproach(const RidePress& aPress);
     void EndPair(const Interaction& aLink) override;
     void EndHorsePair(const Interaction& aDriver) override;

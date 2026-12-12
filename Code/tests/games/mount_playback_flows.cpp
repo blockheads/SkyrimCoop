@@ -30,9 +30,9 @@ TEST_CASE_METHOD(RideGames, "The host discovers a created horse and the guest ca
     REQUIRE(input);
     const auto press = input->Begin(world, second, horse);
     REQUIRE(press);
-    CHECK(input->Driving(world, horse));
-    CHECK_FALSE(input->Driving(WorldId{17}, horse));
-    CHECK_FALSE(input->Driving(world, bay));
+    CHECK(input->Driving(world) == horse);
+    CHECK_FALSE(input->Driving(WorldId{17}) == horse);
+    CHECK_FALSE(input->Driving(world) == bay);
     REQUIRE(benGame.native.Start(*press));
     input->Started(world, *press, true, benGame.native.links.at(second.actor));
     benGame.Pose();
@@ -112,10 +112,10 @@ TEST_CASE_METHOD(RideGames, "The driver records the host's horse and hands back 
         return horse->playback;
     };
     CHECK(writer() == PlayerId{});
-    CHECK_FALSE(benGame.game.Rides().Inputs()->Driving());
+    CHECK_FALSE(benGame.game.Rides().Inputs()->Driving(world));
     Drive(benGame);
     CHECK(writer() == ben);
-    CHECK(benGame.game.Rides().Inputs()->Driving(world, bay));
+    CHECK(benGame.game.Rides().Inputs()->Driving(world) == bay);
     host.Leave(ben);
     guests = {&cyGame};
     Frame(8);
@@ -190,11 +190,11 @@ TEST_CASE_METHOD(RideGames, "A summoned horse carries either driver and passenge
     const bool guestDrives = GENERATE(false, true);
     auto& driver = guestDrives ? benGame : home;
     auto& passenger = guestDrives ? home : benGame;
-    REQUIRE(driver.game.Rides().Press(horse));
+    REQUIRE(driver.Press(horse));
     driver.Pose();
     Frame(8);
     REQUIRE(home.Ride(horse).driver.player == driver.player);
-    REQUIRE(passenger.game.Rides().Press(horse));
+    REQUIRE(passenger.Press(horse));
     passenger.Pose();
     Frame(8);
     for (auto* game : {&home, &benGame, &cyGame})
@@ -366,7 +366,7 @@ TEST_CASE_METHOD(RideGames, "Travel closes new ride presses but the current worl
     events->Detached({benGame.native.Remove(second.actor)});
     Frame(8);
     REQUIRE(std::holds_alternative<Free>(home.HorseAt().state));
-    CHECK_FALSE(input->Driving());
+    CHECK_FALSE(input->Driving(world));
     callbacks.replaced = true;
     CHECK_FALSE(callbacks.RideCallbacks(false));
     CHECK_FALSE(callbacks.RideCallbacks(true));
@@ -386,7 +386,7 @@ TEST_CASE_METHOD(RideGames, "Mounting preserves both host graph streams and thei
         if (aInput.kind == GraphOperation::Update)
             marks[aBody.actor].push_back(NodeChoice(aInput.picks, 16, -1));
     };
-    REQUIRE(home.game.Rides().Press(bay));
+    REQUIRE(home.Press(bay));
     for (const auto actor : {first, bay})
     {
         auto cursor = horse.next;
@@ -465,7 +465,7 @@ TEST_CASE_METHOD(RideGames, "A guest drives Frost while the host's quest adds an
     home.native.horses = {{horse, {}, {hall, 10}, now}};
     now += 200;
     Frame(14);
-    REQUIRE(benGame.game.Rides().Press(horse));
+    REQUIRE(benGame.Press(horse));
     benGame.Pose();
     Frame(10);
     REQUIRE(home.Ride(horse).driver.player == ben);

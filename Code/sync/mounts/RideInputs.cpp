@@ -63,16 +63,12 @@ void RideInputs::Detached(const Detach& aEnd)
     m_events.Post(aEnd);
 }
 
-std::optional<ActorLife> RideInputs::Driving() const
+std::optional<ActorLife> RideInputs::Driving(WorldId aWorld) const
 {
     const std::lock_guard guard(m_lock);
+    if (m_world != aWorld)
+        return {};
     return m_call ? m_call->horse : m_driving;
-}
-
-bool RideInputs::Driving(WorldId aWorld, ActorLife aHorse) const
-{
-    const std::lock_guard guard(m_lock);
-    return m_world == aWorld && (m_call ? m_call->horse == aHorse : m_driving == aHorse);
 }
 
 bool RideInputs::ReserveSeat()

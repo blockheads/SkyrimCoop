@@ -29,6 +29,10 @@ struct RiderGame
     FakeDeath life{actors, travel};
     FakeMagic magic;
     Game game;
+    [[nodiscard]] bool Press(ActorLife aHorse)
+    {
+        return native.Activate(game, body, aHorse);
+    }
     RiderGame(PlayerId aPlayer, ActorLife aBody, std::optional<Destination> aStart = {})
         : player(aPlayer), body(aBody), game(world, player, ana, body,
                                              {.inventory = bag,
@@ -63,7 +67,7 @@ struct RiderGame
     Interaction Dismount(std::optional<ActorSample> aLast = {})
     {
         const auto link = native.Remove(body.actor);
-        game.Rides().Detached({link, aLast});
+        game.Rides().Inputs()->Detached({link, aLast});
         return link;
     }
     const Horse& HorseAt(ActorLife aHorse = bay)
@@ -144,14 +148,14 @@ struct RideGames
     }
     void Drive(RiderGame& aDriver)
     {
-        REQUIRE(aDriver.game.Rides().Press(bay));
+        REQUIRE(aDriver.Press(bay));
         aDriver.Pose();
         Frame(8);
         REQUIRE(home.Ride().driver.player == aDriver.player);
     }
     void JoinSeat(RiderGame& aRider)
     {
-        REQUIRE(aRider.game.Rides().Press(bay));
+        REQUIRE(aRider.Press(bay));
         aRider.Pose();
         Frame(8);
         REQUIRE(home.Ride().passengers.contains(aRider.player));

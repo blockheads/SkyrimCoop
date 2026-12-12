@@ -8,7 +8,7 @@ TEST_CASE_METHOD(RideGames, "A passenger links behind the driver and waits for b
     Drive(home);
     benGame.native.tick = 1040;
     cyGame.native.standing.insert(second.actor);
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     CHECK(benGame.native.quick == 0);
     benGame.Pose(900);
     Frame(8);
@@ -54,7 +54,7 @@ TEST_CASE_METHOD(RideGames, "A passenger gets off, and a second passenger and th
     const auto oldSeat = home.Ride().passengers.at(ana).boarding;
     const auto other = home.Ride().passengers.at(cy);
     REQUIRE(home.Ride().passengers.size() == 2);
-    CHECK_FALSE(host.Rides().Press(grey));
+    CHECK_FALSE(home.Press(grey));
     for (auto* game : {&home, &benGame, &cyGame})
     {
         CHECK(game->native.slots.at(bay.actor).rider == second);
@@ -82,7 +82,7 @@ TEST_CASE_METHOD(RideGames, "A passenger gets off, and a second passenger and th
     JoinSeat(home);
     const auto fresh = home.Ride().passengers.at(ana).boarding;
     CHECK(fresh != oldSeat);
-    host.Rides().Detached({old});
+    host.Rides().Inputs()->Detached({old});
     Frame(6);
     CHECK(home.Ride().passengers.at(ana).boarding == fresh);
     CHECK(home.native.links.at(first.actor).action == fresh);
@@ -184,7 +184,7 @@ TEST_CASE_METHOD(RideGames, "A pending quick seat waits for native completion an
     Drive(home);
     auto& native = benGame.native;
     native.hidden.insert(second.actor);
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     Frame(4);
     CHECK(native.quick == 0);
     native.hidden.clear();
@@ -285,7 +285,7 @@ TEST_CASE_METHOD(RideGames, "A stale passenger press after driver detach leaves 
                  "[mounts][passengers][req:features/mounts:R2]")
 {
     Drive(home);
-    REQUIRE(benGame.game.Rides().Press(bay));
+    REQUIRE(benGame.Press(bay));
     // The guest saw the old driver. Process the detach before delivering its request.
     home.Dismount();
     host.UpdateAt(now++);
@@ -389,14 +389,14 @@ TEST_CASE_METHOD(RideGames, "A dead horse releases both riders without handing t
     for (auto* game : {&home, &benGame, &cyGame})
     {
         CHECK_FALSE(game->game.Rides().Current(bay.actor));
-        CHECK_FALSE(game->game.Rides().Inputs()->Driving());
-        CHECK_FALSE(game->game.Rides().Press(bay));
+        CHECK_FALSE(game->game.Rides().Inputs()->Driving(world));
+        CHECK_FALSE(game->Press(bay));
         CHECK(game->native.links.empty());
         CHECK(game->native.slots.empty());
         CHECK(game->native.controllers.empty());
         CHECK(game->native.graphs.empty());
     }
-    REQUIRE(host.Rides().Press(grey));
+    REQUIRE(home.Press(grey));
     Frame(8);
     CHECK(home.Ride(grey).driver.player == ana);
 }
