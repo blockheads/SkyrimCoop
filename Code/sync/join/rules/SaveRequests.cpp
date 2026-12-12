@@ -49,7 +49,7 @@ bool IsAutosave(SaveRequest aRequest) noexcept
     return aRequest == SaveRequest::Autosave || aRequest == SaveRequest::QueueAutosave;
 }
 
-SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave) noexcept
+SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave, std::string_view aChooser)
 {
     if (aToldAutosave && IsAutosave(aRequest))
         return {};
@@ -62,6 +62,10 @@ SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aTold
                 "Only the host loads saves: your game can't load while you're in a co-op session."};
     case SaveFailure::NotReady:
         return {false, "The party isn't ready to save. Try again in a moment."};
+    case SaveFailure::Question:
+        if (aChooser.empty())
+            return {false, "Wait for the message box to be answered before saving."};
+        return {false, "Wait for " + std::string(aChooser) + " to answer the message box before saving."};
     case SaveFailure::CleaningUp:
         return {false, "Skyrim is still removing a co-op character. Close menus and resume play before saving again."};
     case SaveFailure::Busy:

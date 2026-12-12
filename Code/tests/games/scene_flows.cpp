@@ -1,7 +1,8 @@
 #include <Messages/SceneMessages.h>
+#include <fake/ActorGames.h>
 #include <fake/FakeScenes.h>
-#include <fake/Party.h>
 #include <game/GameInput.h>
+#include <join/rules/SaveRequests.h>
 
 using namespace Coop;
 using namespace Coop::Tests;
@@ -76,6 +77,28 @@ TEST_CASE_METHOD(SceneGames, "A story's notification shows on every game once. A
     Frames();
     CHECK(home.played.size() == 2);
     CHECK(away.played.size() == 3);
+}
+
+TEST_CASE_METHOD(SceneGames, "A save waits for the named chooser from the VM call through the answer",
+                 "[messages][save][req:features/tools:R2][req:general/once:R4]")
+{
+    guest.Actors().Report(Dressed(second));
+    Frames();
+    REQUIRE(host.SavingRecords());
+    REQUIRE(vm->Ask(lever, waiting, box));
+    CHECK_FALSE(host.SavingRecords());
+    REQUIRE(vm->WaitingFor() == ben);
+    Frames();
+    REQUIRE(vm->WaitingFor() == ben);
+    CHECK_FALSE(host.SavePoint());
+    const auto refusal =
+        ExplainRefusal(SaveRequest::Save, SaveFailure::Question, false, host.Tools().Name(*vm->WaitingFor()));
+    CHECK(refusal.notice == "Wait for Ria to answer the message box before saving.");
+    REQUIRE(away.shown.size() == 1);
+    away.answer = ScreenAnswer{away.shown.front().id, 2};
+    Frames();
+    CHECK_FALSE(vm->WaitingFor());
+    CHECK(host.SavingRecords());
 }
 
 TEST_CASE_METHOD(SceneGames, "A story box waits for the host even in death, then closes everywhere",

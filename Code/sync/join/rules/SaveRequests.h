@@ -59,6 +59,7 @@ enum class SaveFailure : uint8_t
     RecordFailed,
     MissingRecord,
     CleaningUp,
+    Question,
     Count
 };
 
@@ -69,11 +70,12 @@ enum class SaveFailure : uint8_t
 struct SaveRefusal
 {
     bool clearFade{};
-    std::string_view notice;
+    std::string notice;
 };
 
 // Only for a posted refusal that still belongs to this world. The serial consumer remembers the first autosave.
-[[nodiscard]] SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave) noexcept;
+[[nodiscard]] SaveRefusal ExplainRefusal(SaveRequest aRequest, SaveFailure aReason, bool aToldAutosave,
+                                          std::string_view aChooser = {});
 
 enum class GuestDeparture : uint8_t
 {

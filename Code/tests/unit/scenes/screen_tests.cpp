@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <join/rules/SaveRequests.h>
 #include <limits>
 #include <scenes/rules/Screen.h>
 #include <scripts/rules/Invocation.h>
@@ -39,6 +40,14 @@ TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed c
     CHECK_FALSE(AcceptAnswer(question, host, {question.id, 3}));
     CHECK(AcceptAnswer(question, host, {question.id, 2}));
     CHECK_FALSE(AcceptAnswer(question, host, {question.id, kNoButton}));
+}
+
+TEST_CASE("A save refusal identifies the chooser once per autosave series", "[save][screen][req:features/tools:R2]")
+{
+    const auto first = ExplainRefusal(SaveRequest::Autosave, SaveFailure::Question, false, "Brina");
+    CHECK(first.notice.find("Brina") != std::string::npos);
+    CHECK(ExplainRefusal(SaveRequest::Autosave, SaveFailure::Question, true, "Brina").notice.empty());
+    CHECK(ExplainRefusal(SaveRequest::Quicksave, SaveFailure::Question, true, "Brina").notice == first.notice);
 }
 
 TEST_CASE("Untrusted screen effects cannot index a third POV slot or play an arbitrary file",
