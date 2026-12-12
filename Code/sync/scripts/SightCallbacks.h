@@ -43,7 +43,7 @@ class SightCallbacks
         SightCheck check;
         std::optional<bool> answer;
         uint64_t sent{}, used{};
-        bool confirmed{}, expired{};
+        bool confirmed{};
     };
     struct Stack
     {

@@ -198,6 +198,8 @@ template <size_t I> BGSLocation* ReadLocation(TESQuest* apQuest, uint32_t aSlot)
     return result;
 }
 
+// The runtime table identifies the getter call site. Its current target may already be another plugin's
+// trampoline. Preserve that chain. A direct call alone cannot identify the getter on an unknown build.
 template <class Fn> void Redirect(SkyrimRuntime::AliasRead aSite, Fn*& aPrevious, Fn* apHook)
 {
     const VersionDbPtr<uint8_t> caller(aSite.id);

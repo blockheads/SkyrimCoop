@@ -2,6 +2,15 @@
 
 namespace Coop
 {
+namespace
+{
+// Frame times and intervals are in milliseconds. A viewer gets a full reply window after a renewal.
+constexpr uint64_t kSample = 100;
+constexpr uint64_t kReply = 1000;
+constexpr uint64_t kRenewal = 3000;
+constexpr uint64_t kWatch = kRenewal + kReply;
+} // namespace
+
 bool CanCheckSight(const SightCheck& aCheck, ActorLife aLocal)
 {
     if (aCheck.ticket == ActionId{} || aCheck.viewer != aLocal || aLocal == ActorLife{})
@@ -20,22 +29,22 @@ bool AcceptSight(PlayerId aSender, const ActorFacts& aPlayer, const SightCheck& 
 
 bool SightTimedOut(uint64_t aNow, uint64_t aSince)
 {
-    return aNow < aSince || aNow - aSince >= 1000;
+    return aNow < aSince || aNow - aSince >= kReply;
 }
 
 bool SightIdle(uint64_t aNow, uint64_t aUsed)
 {
-    return aNow < aUsed || aNow - aUsed >= 10000;
+    return aNow < aUsed || aNow - aUsed >= kWatch;
 }
 
 bool RenewSight(uint64_t aNow, uint64_t aSent, uint64_t aUsed)
 {
-    return aNow >= aSent && aNow - aSent >= 3000 && !SightTimedOut(aNow, aUsed);
+    return aNow >= aSent && aNow - aSent >= kRenewal && !SightTimedOut(aNow, aUsed);
 }
 
 bool SightWatch::Sample(uint64_t aNow) const
 {
-    return !last || (aNow >= sampled && aNow - sampled >= 100);
+    return !last || (aNow >= sampled && aNow - sampled >= kSample);
 }
 
 std::optional<SightReport> SightWatch::Changed(uint64_t aNow, std::optional<bool> aReading)

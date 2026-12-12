@@ -64,7 +64,7 @@ void SightCallbacks::Report(PlayerId aSender, const ActorFacts& aPlayer, const S
     if (it == m_cameras.end())
         return;
     auto& camera = it->second;
-    if (camera.player != aSender || camera.expired || !AcceptSight(aSender, aPlayer, camera.check, aReply))
+    if (camera.player != aSender || !AcceptSight(aSender, aPlayer, camera.check, aReply))
         return;
     // Reports on one reliable ticket are ordered. A game without the target cannot see it.
     camera.confirmed = true;
@@ -82,15 +82,12 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
         const auto member = std::ranges::find(aView.party, camera.player, &ScriptMember::player);
         const SightQuestion question{check.target, check.viewer};
         return member == aView.party.end() || !question.Asks(*member) || !question.Current(aView) ||
-               (check.ticket != ActionId{} && SightIdle(aNow, camera.used));
+               (check.ticket != ActionId{} && SightIdle(aNow, camera.sent));
     });
     for (auto& [_, camera] : m_cameras)
     {
         if (camera.check.ticket != ActionId{} && !camera.confirmed && SightTimedOut(aNow, camera.sent))
-        {
-            camera.expired = true;
             camera.answer = false;
-        }
     }
     std::erase_if(m_stacks, [&](const Stack& stack) {
         // A waiting call already sampled its local viewer. A new viewer must not extend its deadline.
@@ -108,7 +105,6 @@ SightWork SightCallbacks::Refresh(const ScriptView& aView, uint64_t aNow)
         camera.check.ticket = ActionId{++m_next};
         camera.sent = aNow;
         camera.confirmed = false;
-        camera.expired = false;
         work.requests.push_back({camera.player, camera.check});
     }
     return work;

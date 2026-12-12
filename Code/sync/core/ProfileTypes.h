@@ -17,7 +17,7 @@ struct Counter
     std::atomic<uint64_t> nanoseconds;
 #endif
 };
-inline Counter level, regenerate, value, witnesses, headObservation;
+inline Counter level, regenerate, value, witnesses, headObservation, sight;
 
 #if COOP_PROFILER
 inline std::atomic<bool> measuring{};
