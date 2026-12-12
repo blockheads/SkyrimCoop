@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/Conversation.h>
 #include <scenes/SceneTypes.h>
 
 namespace Coop
@@ -9,6 +10,7 @@ namespace Coop
 [[nodiscard]] bool ValidBox(const ScriptBox& aBox);
 [[nodiscard]] bool CanPresent(const ScriptCause& aCause, PlayerId aHost, std::span<const PlayerId> aPlayers);
 [[nodiscard]] PlayerId BoxChooser(const ScriptCause& aCause, PlayerId aHost);
+[[nodiscard]] bool Interrupted(const ScreenQuestion& aQuestion, const Conversation& aTalk, PlayerId aLocal);
 [[nodiscard]] bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAnswer);
 [[nodiscard]] bool Lasting(ScreenOp aOp);
 [[nodiscard]] ScreenLayers ChangeScreen(ScreenLayers aLayers, const ScreenChange& aChange);

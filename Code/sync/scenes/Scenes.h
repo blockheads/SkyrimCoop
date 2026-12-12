@@ -1,4 +1,5 @@
 #pragma once
+#include <Values/Conversation.h>
 #include <deque>
 #include <scenes/HostScenes.h>
 #include <scenes/Playback.h>
@@ -24,7 +25,8 @@ class Scenes
     }
     void Submit(GameLoop, HostScenes* apHost, std::span<const PlayerId> aPlayers);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void BetweenFrames(GameLoop, HostScenes* apHost, const CopyView& aView, std::span<const ActorSource> aSources);
+    void BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources);
+    void Questions(GameLoop, HostScenes* apHost, const Conversation& aTalk);
     void Shutdown(GameLoop, HostScenes* apHost, bool aReplaced);
 
   private:
@@ -34,7 +36,7 @@ class Scenes
         std::optional<ScreenAnswer> result;
         bool opened{}, sent{};
     };
-    void ShowBox();
+    void ShowBox(const Conversation& aTalk);
     Session& m_session;
     ScenePort* m_port;
     std::shared_ptr<SceneCallbacks> m_input;

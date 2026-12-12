@@ -43,6 +43,20 @@ TEST_CASE("A box keeps Skyrim's button numbers, including holes left by failed c
     CHECK_FALSE(AcceptAnswer(question, host, {question.id, kNoButton}));
 }
 
+TEST_CASE("Only the participants' earlier questions wait behind a forced conversation",
+          "[messages][force-greet][req:features/dialogue:R8]")
+{
+    const ScreenQuestion question{ActionId{4}, host, {"Test", {{"OK"}}}};
+    Conversation talk{.turn = {ActionId{5}}, .forced = true, .participants = {host}};
+    CHECK(Interrupted(question, talk, host));
+    CHECK_FALSE(Interrupted(question, talk, guest));
+    talk.forced = false;
+    CHECK_FALSE(Interrupted(question, talk, host));
+    talk.forced = true;
+    talk.turn.conversation = ActionId{3};
+    CHECK_FALSE(Interrupted(question, talk, host));
+}
+
 TEST_CASE("A save refusal identifies the chooser once per autosave series", "[save][screen][req:features/tools:R2]")
 {
     const auto first = ExplainRefusal(SaveRequest::Autosave, SaveFailure::Question, false, "Brina");

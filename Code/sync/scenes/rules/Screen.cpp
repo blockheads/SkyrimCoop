@@ -150,6 +150,13 @@ PlayerId BoxChooser(const ScriptCause& aCause, PlayerId aHost)
     return player == PlayerId{} ? aHost : player;
 }
 
+bool Interrupted(const ScreenQuestion& aQuestion, const Conversation& aTalk, PlayerId aLocal)
+{
+    // Both ids come from the host's action sequence. The greeting can ask a new question itself.
+    return aTalk.forced && aQuestion.id < aTalk.turn.conversation &&
+           std::ranges::find(aTalk.participants, aLocal) != aTalk.participants.end();
+}
+
 bool AcceptAnswer(const ScreenQuestion& aBox, PlayerId aSender, ScreenAnswer aAnswer)
 {
     return aBox.id == aAnswer.id && aBox.chooser == aSender && aAnswer.button < aBox.box.buttons.size() &&

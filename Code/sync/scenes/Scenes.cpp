@@ -1,5 +1,6 @@
 #include <Messages/SceneMessages.h>
 #include <algorithm>
+#include <iterator>
 #include <scenes/Scenes.h>
 #include <scenes/rules/Screen.h>
 #include <utility>
@@ -45,7 +46,7 @@ void Scenes::OnNotice(GameLoop, const NotifyMessage& aNotice)
                 box.result = *answer;
 }
 
-void Scenes::ShowBox()
+void Scenes::ShowBox(const Conversation& aTalk)
 {
     if (m_boxes.empty())
         return;
@@ -70,6 +71,18 @@ void Scenes::ShowBox()
     }
     if (!m_port || box.sent)
         return;
+    if (Interrupted(question, aTalk, m_session.Local()))
+    {
+        // ForceHide can hide the movie while leaving its callback in Skyrim's queue.
+        if (std::exchange(box.opened, false))
+            m_port->Close(question.id);
+        const auto next = std::ranges::find_if(m_boxes, [&](const Box& pending) {
+            return pending.result || !Interrupted(pending.question, aTalk, m_session.Local());
+        });
+        if (next != m_boxes.end())
+            std::rotate(m_boxes.begin(), next, std::next(next));
+        return;
+    }
     if (!box.opened)
     {
         // Skyrim can refuse while a menu is busy. No button was pressed. Retry on the next frame.
@@ -91,7 +104,7 @@ void Scenes::ShowBox()
     m_session.Send(MessageFrom<RequestScreenAnswer>(*choice));
 }
 
-void Scenes::BetweenFrames(GameLoop, HostScenes* apHost, const CopyView& aView, std::span<const ActorSource> aSources)
+void Scenes::BetweenFrames(GameLoop, const CopyView& aView, std::span<const ActorSource> aSources)
 {
     if (!m_session.AcceptingInput())
         return;
@@ -103,7 +116,13 @@ void Scenes::BetweenFrames(GameLoop, HostScenes* apHost, const CopyView& aView, 
     }
     else
         m_effects.clear();
-    ShowBox();
+}
+
+void Scenes::Questions(GameLoop, HostScenes* apHost, const Conversation& aTalk)
+{
+    if (!m_session.AcceptingInput())
+        return;
+    ShowBox(aTalk);
     if (apHost && m_port)
         for (const auto& reply : apHost->Replies(false))
         {
