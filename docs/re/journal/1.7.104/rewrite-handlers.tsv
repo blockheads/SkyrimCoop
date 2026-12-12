@@ -37,3 +37,5 @@ time	op	id	rva	item
 2026-12-12T10:55:22Z	read	38618	0x6cc950	{"name":"Actor::EndDeferredKill"}
 2026-12-12T10:59:32Z	read	56154	0xa45360	{"name":"papyrus::ObjectReference::Delete"}
 2026-12-12T10:59:32Z	read	56116	0xa42da0	{"name":"SkyrimScript::DeleteFunctor::Func1_56116"}
+2026-12-12T11:18:03Z	comment	13739	0x1bda21	{"addr":"0x1401bda21","comment":"Rewind nextID to an eligible released created form. 13740 can allocate it on the next call."}
+2026-12-12T11:18:03Z	comment	14627	0x1e5eb2	{"addr":"0x1401e5eb2","comment":"Pass removed ID in EDX to 13739 after cleaning the form table and change record."}

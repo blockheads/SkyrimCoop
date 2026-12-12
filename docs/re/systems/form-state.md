@@ -52,15 +52,72 @@ Not covered yet:
   replace. `FormState` does not write or read it, so a moved reference's position does not travel.
 - **Created forms (`0xFF`)**: each game numbers its own. A reference to one needs the id map of step 4.
 
-Read 2026-12-11 (IDA 1.7.104): `TESForm`'s constructor (14593) gives a new form `TESDataHandler::GetNextID` when the
-data handler exists and is not loading plugins, so a form made in play takes the next id of the game that makes it.
-An exterior cell is one: `PlayerCharacter::PlaceInExterior` (40745), finding no cell at the target's grid in the
-worldspace's map or through 20460, makes one (`0x1401BAB60`: a new `TESObjectCELL`, its grid set, added to the
-worldspace; called at `0x14075F836`). Other places that make exterior cells were not read.
-`TESDataHandler::GetNextID` (13740) hands out its counter (`+0xD50`) and moves it on, skipping an id still in the
-form map or in use by the save (`BGSSaveLoadGame::IsFormIDInUse`); at `0x3FFFFF` in the low 24 bits it wraps to the
-high byte's `0x800`. So a freed created id is given again only after the counter wraps; what a load sets it to was
-not read.
+An exterior cell can be a created form. If the grid lookup and 20460 find no cell,
+`PlayerCharacter::PlaceInExterior` (40745) calls 13710 at `0x14075F831`. It constructs a
+`TESObjectCELL` (18876 → 14593), sets the grid and adds it to the worldspace.
+Read in IDA on Steam 1.7.104, 2026-12-11 and 2026-12-12.
+
+### Reuse of created form numbers
+
+**The next allocation can reuse a released number.** The 2026-12-11 read followed the forward scan in
+13740 but missed the write to the same counter in 13739. Neither a wrap nor a load is required.
+
+**Measured on Steam 1.7.104.** In `20261212-050048-duo/npc-fast-leave.log` at `5a0ad0c64`, the guest left
+at frame 50 with player copy `FF000815` (4278192149). The first null lookup came at frame 52. At frame 478
+the lookup returned a form whose own ID was `FF000815`, with deleted and disabled both clear. There was
+no save or reload in between. At that revision `TestHarness::Poll` latched the first miss and
+`RegisteredForms` queried the number again without checking the type or original handle. Frame 478 was
+the last sample in the timeout report. We do not know when the number first reappeared.
+
+**Read in IDA on 2026-12-12** ([1.7.104 journal](../journal/1.7.104/rewrite-formids.tsv)).
+
+- **Allocation.** With a data handler, `loadingFiles` (+0xDA8) clear and TLS byte +0x5DB clear, the
+  `TESForm` constructor (14593) calls `TESDataHandler::GetNextID` (13740) at `0x1401E3169`.
+  It stores the result at +0x14. For a nonzero number, 14688 inserts the key into `gFormMap`
+  or replaces the pointer on a match. `TESForm::GetById` (14617) looks up the full key under
+  the read lock. It checks neither type nor flags.
+- **Forward scan.** Plugin initialization (13753) sets `TESDataHandler::nextID` (+0xD50) to
+  `0xFF000800` at `0x1401BEE46`. 13740 advances it past numbers present in the form table or
+  the save change map (`IsFormIDInUse` 35593 → 35502). When the incremented low 24 bits reach
+  `0x3FFFFF`, the next candidate wraps to `0x800` under the same high byte.
+- **Rewind.** 13739 writes the released ID back to +0xD50 at `0x1401BDA21` if
+  `0xFF000800 <= oldID < nextID` (unsigned) and `dontRemoveIDs` (+0xDA9) is clear. The data handler
+  initializes that byte to zero (13688). Load routine 35600 sets it at `0x140618C92` and clears it
+  at `0x1406190A5`. The rewind uses no free list. The next scan still checks both maps.
+- **The player copy.** `ActorCopies::Create` first makes a private `TESNPC` base via `CreateBase`
+  (factory 43, slot 1 → 24648 → 24657 → 17674 → 14593). The `Character` gets its own number
+  (40245 → 37174 → 19501 → 14593). `CreateReferenceAtLocation` (13723) takes that existing actor
+  at `0x1401BC268`, skips the construction at `0x1401BC732` and returns a handle. The binding records
+  the actor's form ID. The report omits the base's number.
+- **Removal.** `ObjectReference.Delete` (56154) marks the actor deleted (37564 → 19565 → 14636).
+  Both the process list (41294) and post-render functor (56116) can send a nonpersistent, fileless
+  copy to `GarbageCollector::Add` (36459). For a registered form (flag `0x4000` clear at +0x10), 36459
+  calls 14627 at `0x14064DCC7` **before** releasing the handle. Unless another pointer owns the key,
+  14627 erases it via 14710, removes a change record with no stored buffer via 35583 and passes the
+  old ID in EDX to 13739 at `0x1401E5EB2`. A retained change record still blocks allocation.
+  After releasing the handle, 36459 calls `SetFormID(0, true)` at `0x14064DE0D`. Character vtable
+  207886 slot 0x38 (+0x1C0) points to 14666. It tries the erase and rewind again (`0x1401E6C6C`,
+  `0x1401E6C8F`) before zeroing +0x14. The allocation can outlive the registration.
+- **Unregistered forms.** The `FF` prefix (13783) and flag `0x4000` are separate. For example,
+  24720 can construct a fallback NPC and call `SetTemporary` (14642) at `0x1403C1F40`. This calls
+  14627 and sets `0x4000` while leaving +0x14 intact. The copy's `SetSkipSaveFlag` writes +0x18.
+- **Created items.** At count zero, 36171 sends potions and poisons to 36460 (immediate destruction
+  or queued for 36479). Enchantment release 36169 calls the deleting destructor directly at
+  `0x14063F4AB`. Both destructors (10864 and 11202) reach 11280 → 17655 → 14594 → 14627.
+  Both paths can therefore rewind the counter.
+
+**Inference.** A rewind to `FF000815` followed by allocation through 13740 fits the observations.
+Another route is explicit assignment. For example, cell loading (18882 → 35572 → 35909) can recreate
+a reference from a stored change buffer and supply its old ID to slot 0x38 (35718 at `0x140621AB5`).
+14666 registers a nonzero replacement through 14688 without asking 13740 for that number.
+
+**Unknown.** The run did not trace the counter, the insertion or any stored buffer for this ID.
+The later form's type, address and handle are unknown. The report cannot tell which path ran or
+establish that the original actor returned.
+
+**Identity.** Track a creation within its world and retire its mapping on removal. For a reference,
+resolve the original local handle (17201) and verify the registration before acting. A matching number
+and type cannot establish continuity. Keep an item's shared identity independent of its local number.
 
 ## Upstream's version, fixed
 
@@ -200,7 +257,8 @@ Now the change funnel's `0x10` on the player's base (`PlayerEvents`) sends its b
   (`activatingRefs`) while its activate-parent children run (`InitChildActivates`, `FinishLoadGame`, the cell's
   load) and records the flag; 19032 and `Revert` remove it. Transient, the host's: not sent.
 - A created reference a script deletes (`Delete()`) is often freed without the funnel recording anything (it is
-  never saved): the host sweeps the ones it sent each update. Its id can be used again in the same update.
+  never saved): the host sweeps the ones it sent each update. The [next allocation](#reuse-of-created-form-numbers)
+  can take its number.
 - Form flag `0x400` (persistent) also changes at run time: `BGSDynamicPersistenceManager` promotes a reference while
   a script or quest holds it (15330) and demotes it after; `0x40000` is a look-at target's bookkeeping (19584),
   recording the form flags `0x1`. Both are each game's own.

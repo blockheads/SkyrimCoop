@@ -127,14 +127,15 @@ stated in a note that does not say how. From `docs/re/systems/inventory-changes.
   `inventory-changes.md`, "A script's EquipItem" and "Gold: income shared, a spend its spender's"; `console.md` for
   `22000`/`19688`; alchemy crafting (`51354`) and the trapped soul read 2026-12-11, `inventory-changes.md`, "Adds
   and removes that skip the usual entry points").*
-- **E13. Runtime-created potions and enchantments are destroyed once nothing holds them.** Created forms (`0xFF...`)
-  managed by `BGSCreatedObjectManager` are reference-counted; when a created potion or enchantment reaches count 0,
-  `BGSCreatedObjectManager::DecrementRef` queues it for destruction through `GarbageCollector::DestroyForm` (36460),
-  after which its form id is no longer valid. *Read (IDA, 1.7.104, 2026-11-28,
-  `2026-11-12-guest-gc-deletes-null-vtable.md`).* A new created form takes the next id from a counter that only
-  goes up, skipping ids still in use, and wraps at `0x3FFFFF` (`TESDataHandler::GetNextID` 13740): a freed id is
-  given again only after a wrap. *Read (IDA, 1.7.104, 2026-12-11, `form-state.md`, "Form ids inside the data");
-  what a load sets the counter to not read.*
+- **E13. A created form number can be reused as soon as the form is removed.** `BGSCreatedObjectManager`
+  counts references to created potions, poisons and enchantments. At zero, `DecrementRef` (36171)
+  sends a potion or poison to `GarbageCollector::DestroyForm` (36460). `DestroyEnchantment` (36169)
+  calls the enchantment's destructor directly. Both paths can move the next candidate back to the
+  released number (14627 → 13739). `TESDataHandler::GetNextID` (13740) can issue it on the next
+  allocation if neither the form table nor the save change map holds it. A created form ID alone
+  cannot establish identity within one game. *Read in IDA on Steam 1.7.104, 2026-12-12.
+  The [live observation](../../re/systems/form-state.md#reuse-of-created-form-numbers) concerned
+  a player copy. The later form's type is unknown.*
 - **E14. A removal given a list takes from that list alone, and a fresh roll's items are all in lists.**
   `InventoryChanges::RemoveItem` (16059) given an `ExtraDataList` takes from that list: one rebuilt with the same
   data is not the stack's own and removes nothing. Given none, it takes the loose count first (the base
