@@ -121,16 +121,7 @@ void ConnectHooks() noexcept
     HookDiagnostics::Set({.CaptureStack = &CrashHandler::CaptureStack,
                           .SetHangDiagnostic = &CrashHandler::SetHangDiagnostic,
                           .SetSpinLockWait = &CrashHandler::SetSpinLockWait},
-                         {.Start = &HeapHistory::Start,
-                          .OnAllocate = &HeapHistory::OnAllocate,
-                          .OnFree = &HeapHistory::OnFree,
-                          .DoubleFree = &HeapHistory::DoubleFree,
-                          .Quarantine = &HeapHistory::Quarantine,
-                          .TakeEvicted = &HeapHistory::TakeEvicted,
-                          .GuardAllocate = &HeapHistory::GuardAllocate,
-                          .GuardedSize = &HeapHistory::GuardedSize,
-                          .GuardFree = &HeapHistory::GuardFree,
-                          .Explain = &HeapHistory::Explain});
+                         HeapHistory::Connect());
 }
 
 // SKYRIMCOOP_PROBE=13408,36559: engine functions (Address Library IDs) whose calls leave crash

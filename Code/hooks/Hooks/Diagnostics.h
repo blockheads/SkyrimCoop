@@ -4,6 +4,7 @@
 #include <cstdint>
 
 struct _CONTEXT;
+struct GameHeap;
 
 // The plugin's crash, hang and heap diagnostics as our hooks reach them (the lock order watch, the allocator hooks):
 // set by the plugin at start-up, before any hook is installed (Plugin::InstallHooks). Each one unset is off.
@@ -18,24 +19,23 @@ struct Services
     void (*SetSpinLockWait)(uint64_t aFunction, uint64_t (*apLockOfFrame)(const _CONTEXT& acFrame)) noexcept = nullptr;
 };
 
-// HeapHistory, as the allocator hooks (Memory.cpp) call it: see Code/plugin/HeapHistory.h.
+// The allocator hooks forward all three operations together. A guarded block can be both resized and freed.
+struct Allocator
+{
+    void* (*allocate)(GameHeap*, size_t, size_t, bool);
+    void (*release)(GameHeap*, void*, bool);
+    void* (*resize)(GameHeap*, void*, size_t, uint32_t, bool);
+};
+
 struct Heap
 {
-    bool (*Start)() noexcept = nullptr;
-    void (*OnAllocate)(const void* apBlock, size_t aSize) noexcept = nullptr;
-    void (*OnFree)(const void* apBlock) noexcept = nullptr;
-    bool (*DoubleFree)(const void* apBlock) noexcept = nullptr;
-    bool (*Quarantine)(void* apBlock, bool aAligned) noexcept = nullptr;
-    bool (*TakeEvicted)(void*& apBlock, bool& aAligned) noexcept = nullptr;
-    void* (*GuardAllocate)(size_t aSize) noexcept = nullptr;
-    size_t (*GuardedSize)(const void* apBlock) noexcept = nullptr;
-    bool (*GuardFree)(void* apBlock) noexcept = nullptr;
+    void* (*allocate)(const Allocator&, GameHeap*, size_t, size_t, bool) = nullptr;
+    void (*release)(const Allocator&, GameHeap*, void*, bool) = nullptr;
+    void* (*resize)(const Allocator&, GameHeap*, void*, size_t, uint32_t, bool) = nullptr;
     void (*Explain)(const char* acpWhere, uintptr_t aAddress) noexcept = nullptr;
 };
 
 void Set(const Services& acServices, const Heap& acHeap) noexcept;
 [[nodiscard]] const Services& Get() noexcept;
-// The heap's history is on (Heap::Start): the allocator hooks call the rest only then.
-[[nodiscard]] bool HeapOn() noexcept;
 [[nodiscard]] const Heap& HeapOf() noexcept;
 } // namespace HookDiagnostics

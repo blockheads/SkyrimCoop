@@ -8,6 +8,7 @@
 #include <Forms/TESRace.h>
 #include <Functions/References.h>
 #include <Havok/bhkCharacterController.h>
+#include <HeapHistory.h>
 #include <Hooks/Handoff.h>
 #include <HotReload/Handoff.h>
 #include <Magic/EffectItem.h>
@@ -421,6 +422,8 @@ Json Command(const Json& aRequest)
 #endif
     if (command == "status")
         return Status();
+    if (command == "heap")
+        return {{"ok", true}, {"recording", HeapHistory::Recording()}, {"double_frees", HeapHistory::DoubleFrees()}};
     if (command == "log_trail")
         return LogTrail(aRequest);
     if (command == "console")

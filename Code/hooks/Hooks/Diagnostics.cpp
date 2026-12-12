@@ -17,11 +17,6 @@ const HookDiagnostics::Services& HookDiagnostics::Get() noexcept
     return s_services;
 }
 
-bool HookDiagnostics::HeapOn() noexcept
-{
-    return s_heap.Start && s_heap.Start();
-}
-
 const HookDiagnostics::Heap& HookDiagnostics::HeapOf() noexcept
 {
     return s_heap;

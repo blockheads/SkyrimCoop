@@ -5,11 +5,15 @@
 | ID | Engine function | Our use |
 |---|---|---|
 | 400188 | `gMemoryManager` | `GameHeap::Get()` |
-| 68115 | `MemoryManager::Allocate` (CommonLib `RE/M/MemoryManager.h`) | **hooked** by `HookFormAllocate`: grows `Actor`/`PlayerCharacter` allocations to fit our `ActorExtension` |
+| 68115 | `MemoryManager::Allocate` | called by `Memory::Allocate` |
+| 68116 | `MemoryManager::Reallocate` | resizes blocks owned by the game |
 | 68117 | `MemoryManager::Deallocate` | called by `Memory::Free` |
 
-- 68115 is the general game allocator, not just forms: every engine allocation passes through
-  `HookFormAllocate`, so it must stay cheap and must not allocate itself.
+- Normal play keeps the original allocator and the original sizes of both actor classes. Copy identity lives in
+  the published registry. No state is appended to an actor allocation.
+- Setting a heap diagnostic at startup installs the three forwarding hooks in `Code/hooks/Intercepts/Memory.cpp`.
+  `HeapHistory` owns the recording, quarantine and guard pages. Only a live guard page needs a separate resize,
+  since it has no game heap header. The harness command `heap` reads the double-free count.
 - `Memory::New<T>(args...)` allocates on the game heap. Use it for any object the engine will
   free (Papyrus native functions, engine-owned containers). It used to allocate twice and leak
   one block; fixed 2026-10-10.

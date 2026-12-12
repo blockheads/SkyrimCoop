@@ -281,12 +281,6 @@ template <class T> struct Installer
             S::Put(cHook, NameOf<T>(), aDelayed);
         }
     }
-
-    static void ResolveOnly() noexcept
-    {
-        static_assert(std::is_base_of_v<Detour<T::kId>, T>, "only a Detour is called with its patch off");
-        Resolve<T::kId>(S::s_real);
-    }
 };
 } // namespace SidesDetail
 
@@ -303,12 +297,6 @@ template <class T> const void* EntryOf() noexcept
         return reinterpret_cast<const void*>(&T::Hook);
     else
         return reinterpret_cast<const void*>(&SidesDetail::Split<T::kId>::Run);
-}
-
-// A Detour's Real without its patch: its Hook is called directly while the patch is off (Memory's heap hooks).
-template <class T> void ResolveOnly() noexcept
-{
-    SidesDetail::Installer<T>::ResolveOnly();
 }
 
 // A Detour installed at once, not with the delayed hooks (a hook the engine runs before they go in).
