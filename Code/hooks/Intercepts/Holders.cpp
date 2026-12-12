@@ -31,7 +31,8 @@ bool Active()
 bool Proposed(TESObjectREFR* apFrom, TESObjectREFR* apTo, TESBoundObject* apItem, ExtraDataList* apList, int32_t aCount,
               ITEM_REMOVE_REASON aReason)
 {
-    return !s_removing && apTo && s_callbacks.move && s_callbacks.move(apFrom, apTo, apItem, apList, aCount, aReason);
+    return !s_removing && apTo && s_callbacks.move && Active() &&
+           s_callbacks.move(apFrom, apTo, apItem, apList, aCount, aReason);
 }
 
 struct RemoveItem : Detour<19689>
@@ -133,10 +134,10 @@ struct ResetOutfit : Detour<418622>
 
 void Watch(Kind aKind, IMenu* apMenu, const UIMessage& aMessage)
 {
-    if (aMessage.eType == UIMessage::kShow && Active())
+    if (aMessage.eType == UIMessage::kShow)
     {
         ItemMenuWatch::Shown(aKind, apMenu);
-        if (s_callbacks.opened && aKind != Kind::Inventory)
+        if (s_callbacks.opened && aKind != Kind::Inventory && Active())
             s_callbacks.opened(aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle()
                                                         : BarterMenu::GetTargetRefHandle());
     }
@@ -176,6 +177,7 @@ struct InventoryMessages : Detour<51848>
 };
 
 // A change between 82082 and 82083 must hide the selection before the very next hover.
+// Flush notes even after disconnect. The menu can outlive the session that freed a list.
 struct Reading
 {
     Reading()
@@ -195,8 +197,6 @@ struct UiMessages : Detour<82082>
 {
     static uint64_t Hook(UI* apUI)
     {
-        if (!Active())
-            return Real(apUI);
         const Reading reading;
         const ItemMenuWatch::UiCall pass;
         return Real(apUI);
@@ -207,8 +207,6 @@ struct UiMovies : Detour<82083>
 {
     static uint64_t Hook(UI* apUI)
     {
-        if (!Active())
-            return Real(apUI);
         const Reading reading;
         const ItemMenuWatch::UiCall pass;
         return Real(apUI);

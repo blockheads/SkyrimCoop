@@ -6,6 +6,39 @@
 
 namespace Coop
 {
+namespace
+{
+struct Progress
+{
+    int32_t moved{};
+    int32_t remaining{};
+};
+
+// 16059 consumes one real list at a time. Re-find it after every call and yield to a reader
+// without repeating an already applied part. A native refusal ends the press.
+Progress MoveLists(HolderPort& aPort, const HolderTarget& aTarget, HolderEdit aEdit, HolderRead& aSeen)
+{
+    int32_t moved = 0;
+    for (int n = 0; n < 32 && aEdit.delta; ++n)
+    {
+        auto after = aPort.Change(aTarget, aEdit);
+        if (!after)
+            break;
+        const auto amount = ObservedMove(aEdit, aSeen, *after);
+        aSeen = std::move(*after);
+        if (!amount)
+            return {moved};
+        moved += amount;
+        aEdit.delta += amount;
+        const auto* current = Find(aSeen.items, aEdit.item);
+        aEdit.before = current ? *current : 0;
+        if (aEdit.delta < -aEdit.before || aEdit.delta > INT32_MAX - aEdit.before)
+            return {moved};
+    }
+    return {moved, aEdit.delta < 0 ? -aEdit.delta : aEdit.delta};
+}
+} // namespace
+
 void HostHolders::Request(GameLoop, PlayerId aSender, const HolderRequest& aRequest)
 {
     if (!m_pPort)
@@ -36,12 +69,14 @@ void HostHolders::Remember(HolderTarget aTarget, HolderRead aRead, PlayerId aRea
 HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag, const ActorRole* apRole,
                                 std::span<const ActorSource> aSources)
 {
-    const auto& [sender, request] = m_pending.front();
+    auto& [sender, request] = m_pending.front();
     const auto reject = [&](Reason aReason) {
         m_out.SendTo(sender, MessageFrom<NotifyUnavailable>({request.holder.object, aReason}));
         m_pending.pop_front();
         return HolderResult{};
     };
+    if (!CanUseHolder(aPlayer, request))
+        return reject(Reason::Ineligible);
     if (!request.move)
     {
         m_open.erase(sender);
@@ -51,8 +86,6 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
             return {};
         }
     }
-    if (!CanUseHolder(aPlayer, request))
-        return reject(Reason::Ineligible);
     auto target = RequestedTarget(request, Find(m_open, sender), apRole, aSources);
     if (!target)
         return reject(Reason::Gone);
@@ -77,35 +110,19 @@ HolderResult HostHolders::Apply(GameLoop, const Taker& aPlayer, const Bag& aBag,
         return reject(Reason::Insufficient);
     }
 
-    // 16059 consumes only one real list at a time. Each further call needs a fresh count and list.
-    auto edit = plan->edit;
-    int32_t moved = 0;
-    for (int chunk = 0; edit.delta && chunk < 256; ++chunk)
-    {
-        auto after = m_pPort->Change(*target, edit);
-        if (!after)
-        {
-            if (!moved)
-                return {true};
-            break;
-        }
-        const auto amount = ObservedMove(edit, *seen, *after);
-        seen = std::move(after);
-        if (!amount)
-            break;
-        moved += amount;
-        edit.delta += amount;
-        const auto* current = Find(seen->items, edit.item);
-        edit.before = current ? *current : 0;
-        if (edit.delta < -edit.before)
-            break;
-    }
+    const auto progress = MoveLists(*m_pPort, *target, plan->edit, *seen);
+    if (progress.remaining && !progress.moved)
+        return {true};
     if (seen->handle)
         Remember(*target, std::move(*seen), sender);
-    if (!moved)
+    if (!progress.moved)
         return reject(Reason::TransferFailed);
-    m_pending.pop_front();
-    return {false, Amount{plan->carried, moved}};
+    // Credit what already crossed now. Only the unpaid remainder stays ahead of later presses.
+    if (progress.remaining)
+        request.move->stack.count = progress.remaining;
+    else
+        m_pending.pop_front();
+    return {progress.remaining != 0, Amount{plan->carried, progress.moved}};
 }
 
 void HostHolders::Refresh(GameLoop, const std::set<uint32_t>& aChanged)

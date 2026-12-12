@@ -44,7 +44,8 @@ struct FakeHolders final : HolderPort
         const auto count = it == row.items.end() ? 0 : it->second;
         if (count != aEdit.before)
             return row;
-        const auto next = count + std::clamp(aEdit.delta, -chunk, chunk);
+        const auto delta = std::clamp(aEdit.delta, -chunk, chunk);
+        const auto next = count + delta;
         if (next > 0)
             row.items[aEdit.item] = next;
         else
@@ -54,7 +55,9 @@ struct FakeHolders final : HolderPort
         pending = true;
         if (duringWrite)
             duringWrite();
-        return row;
+        auto after = row;
+        after.attempted = delta < 0 ? -delta : delta;
+        return after;
     }
 };
 } // namespace Coop::Tests

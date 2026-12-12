@@ -45,28 +45,40 @@ std::optional<HolderTransfer> PlanHolderMove(const HolderMove& aMove, const Hold
         return {};
 
     auto carried = Unworn(item);
+    // The guest's copy can have already unequipped the same piece. Only wearing belongs to the
+    // holder. Find the host's actual list key and keep every item property in the comparison.
+    auto source = item;
+    if (!store && aHolder.process && !Count(aHolder.items, item))
+        for (const auto& [key, n] : aHolder.items)
+            if (n > 0 && key.base == item.base && Unworn(key) == carried)
+            {
+                source = key;
+                break;
+            }
+
     // With no native target 16059 doesn't stamp the theft. Only a verified owner can supply the stamp.
     if (aMove.action == HolderAction::Steal && item.owner == ItemId{} && item.base != kGold)
         carried.owner = aHolder.owner;
 
-    const int32_t held = Count(aHolder.items, item);
+    const int32_t held = Count(aHolder.items, source);
     const int32_t owned = Count(aBag, carried);
     const int32_t available = store ? owned : held;
     const int32_t destination = store ? held : owned;
     if (available <= 0 || destination < 0 || destination == INT32_MAX)
         return {};
     const auto n = std::min({count, available, INT32_MAX - destination});
-    return HolderTransfer{{item, held, store ? n : -n}, std::move(carried)};
+    return HolderTransfer{{std::move(source), held, store ? n : -n}, std::move(carried)};
 }
 
 int32_t ObservedMove(const HolderEdit& aEdit, const HolderRead& aBefore, const HolderRead& aAfter)
 {
-    if (!aBefore.handle || aBefore.handle != aAfter.handle || aEdit.delta == INT32_MIN)
+    if (!aBefore.handle || aBefore.handle != aAfter.handle || aEdit.delta == INT32_MIN || aAfter.attempted <= 0)
         return 0;
     // A worn list can change key even if 16059 did not remove it.
     const auto item = Unworn(aEdit.item);
     const auto taken = Carried(aBefore.items, item) - Carried(aAfter.items, item);
-    return static_cast<int32_t>(std::clamp<int64_t>(taken, std::min(0, -aEdit.delta), std::max(0, -aEdit.delta)));
+    const auto limit = std::clamp(-aEdit.delta, -aAfter.attempted, aAfter.attempted);
+    return static_cast<int32_t>(std::clamp<int64_t>(taken, std::min(0, limit), std::max(0, limit)));
 }
 
 bool ValidContents(const HolderContents& aContents)

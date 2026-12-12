@@ -31,8 +31,10 @@ TEST_CASE("Only the requested exact stack can cross, within both balances", "[co
     CHECK(transfer->edit.before == 2);
     CHECK(transfer->edit.delta == -2);
     CHECK(transfer->carried == named);
-    CHECK(ObservedMove(transfer->edit, chest, {31, {}, {{named, 1}}}) == 1);
-    CHECK(ObservedMove(transfer->edit, chest, {32, {}, {}}) == 0);
+    CHECK(ObservedMove(transfer->edit, chest, {31, {}, {{named, 1}}, false, 2}) == 1);
+    CHECK(ObservedMove(transfer->edit, chest, {31, {}, {}, false, 1}) == 1);
+    CHECK(ObservedMove(transfer->edit, chest, {31, {}, {}}) == 0);
+    CHECK(ObservedMove(transfer->edit, chest, {32, {}, {}, false, 2}) == 0);
     CHECK(ObservedMove(transfer->edit, chest, chest) == 0);
 }
 
@@ -54,9 +56,12 @@ TEST_CASE("An invalid move, a protected item or an unsafe unequip cannot change 
     const auto plan = PlanHolderMove(take, chest, {});
     REQUIRE(plan);
     CHECK(plan->carried == ring);
+    const auto fromCopy = PlanHolderMove({HolderAction::Take, {ring, 1}}, {31, {}, {{worn, 1}}, true}, {});
+    REQUIRE(fromCopy);
+    CHECK(fromCopy->edit.item == worn);
     CHECK_FALSE(PlanHolderMove({HolderAction::Store, {worn, 1}}, chest, {{worn, 1}}));
     // Unequipped but still there. Losing the worn key alone is not a removal.
-    CHECK(ObservedMove(plan->edit, chest, {31, {}, {{ring, 3}}}) == 0);
+    CHECK(ObservedMove(plan->edit, chest, {31, {}, {{ring, 3}}, true, 1}) == 0);
 }
 
 TEST_CASE("An actor holder needs that NPC's current life and host handle", "[container-transfer]")

@@ -89,34 +89,39 @@ HolderRead Inspect(const TESObjectREFR& aRef, uint32_t aHandle, const StackKey* 
     return result;
 }
 
-void Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdit, const Removal& aRemoval)
+int32_t Write(TESObjectREFR& aRef, TESBoundObject& aBase, const HolderEdit& aEdit, const Removal& aRemoval)
 {
     if (aEdit.delta < 0)
     {
-        if (aRemoval.count)
-            aRef.RemoveItem(&aBase, std::min(-aEdit.delta, aRemoval.count), ITEM_REMOVE_REASON::kRemove, aRemoval.list,
-                            nullptr);
-        return;
+        const auto count = std::min(-aEdit.delta, aRemoval.count);
+        if (count)
+            aRef.RemoveItem(&aBase, count, ITEM_REMOVE_REASON::kRemove, aRemoval.list, nullptr);
+        return count;
     }
     if (aEdit.item == StackKey{aEdit.item.base})
-        aRef.AddObjectToContainer(&aBase, nullptr, aEdit.delta, nullptr);
-    else
     {
-        // 16053 splits a decorated add with no ExtraCount into one decorated and the rest plain.
-        const auto count = std::min<int32_t>(aEdit.delta, INT16_MAX);
-        if (auto* list = MakeStackList(aEdit.item, count))
-            aRef.AddObjectToContainer(&aBase, list, count, nullptr);
+        aRef.AddObjectToContainer(&aBase, nullptr, aEdit.delta, nullptr);
+        return aEdit.delta;
     }
+    // 16053 merges matching decorated stacks. ExtraCount is signed 16-bit.
+    const auto count = std::min(aEdit.delta, INT16_MAX - aEdit.before);
+    if (count <= 0)
+        return 0;
+    auto* list = MakeStackList(aEdit.item, count);
+    if (!list)
+        return 0;
+    aRef.AddObjectToContainer(&aBase, list, count, nullptr);
+    return count;
 }
 
 std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarget, const HolderEdit* apEdit)
 {
     if (!apRef || apRef == PlayerCharacter::Get() || apRef->formID != aTarget.form || apRef->IsDeleted() ||
-        apRef->IsDisabled() || !apRef->GetContainer())
+        apRef->IsDisabled() || !apRef->baseForm || !apRef->GetContainer())
         return HolderRead{};
     if (aTarget.id.life == LifeId{})
     {
-        if (apRef->formType != FormType::Reference || apRef->IsTemporary() || !apRef->baseForm ||
+        if (apRef->formType != FormType::Reference || apRef->IsTemporary() ||
             apRef->baseForm->formType != FormType::Container)
             return HolderRead{};
     }
@@ -148,12 +153,14 @@ std::optional<HolderRead> Visit(TESObjectREFR* apRef, const HolderTarget& aTarge
     const auto row = before.items.find(item);
     if ((row == before.items.end() ? 0 : row->second) != apEdit->before ||
         ((item.worn || item.wornLeft) && (!before.process || apEdit->delta > 0)))
-        return HolderRead{};
+        return before;
 
-    Write(*apRef, *base, *apEdit, removal);
+    const auto attempted = Write(*apRef, *base, *apEdit, removal);
     // No row or list read above survives the write. The handle pins the reference through readback.
     Removal unused;
-    return Inspect(*apRef, handle, nullptr, unused);
+    auto after = Inspect(*apRef, handle, nullptr, unused);
+    after.attempted = attempted;
+    return after;
 }
 } // namespace
 

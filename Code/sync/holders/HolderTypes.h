@@ -58,6 +58,8 @@ struct HolderRead
     ItemId owner{};
     Bag items;
     bool process{};
+    // The number actually passed to Skyrim, zero for an inspection or a failed precondition.
+    int32_t attempted{};
 };
 
 struct HolderEdit

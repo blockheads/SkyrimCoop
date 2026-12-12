@@ -14,6 +14,25 @@ namespace
 std::atomic<unsigned> s_readers;
 std::atomic<bool> s_waiting;
 std::atomic<uint32_t> s_watched;
+
+// The character bag cannot distinguish a non-quest-object alias from an otherwise identical stack.
+// A repeated store must never spend that protected balance as an ordinary copy.
+bool SharesAliasKey(const TESObjectREFR& aPlayer, const TESBoundObject& aBase, const StackKey& aKey)
+{
+    const auto* changes = aPlayer.FindContainerChanges();
+    if (!changes || !changes->entries)
+        return false;
+    for (const auto* row : *changes->entries)
+    {
+        if (!row || row->form != &aBase || !row->dataList)
+            continue;
+        for (auto* list : *row->dataList)
+            if (list && list->Contains(ExtraDataType::AliasInstanceArray))
+                if (const auto bound = Stack(aBase, list); bound && bound->item == aKey)
+                    return true;
+    }
+    return false;
+}
 } // namespace
 
 void MenuReader(bool aBegin)
@@ -78,7 +97,7 @@ HolderSelection SelectHolderItem(const TESObjectREFR* apFrom, const TESObjectREF
     if (aCount <= 0 || (apList && apList->Contains(ExtraDataType::AliasInstanceArray)))
         return {true};
     auto stack = Stack(*apBase, apList);
-    if (!stack)
+    if (!stack || (store && SharesAliasKey(*player, *apBase, stack->item)))
         return {true};
     stack->count = aCount;
     const auto action = store                                   ? HolderAction::Store

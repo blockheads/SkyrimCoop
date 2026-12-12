@@ -22,7 +22,7 @@ void Holders::Changed(uint32_t aForm)
 
 void Holders::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView)
 {
-    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && *body != aView.local)
+    if (const auto* body = MessageAs<NotifyPlayerLife>(aNotice); body && aView.local != *body)
     {
         m_inputs.clear();
         m_open.reset();
@@ -99,7 +99,8 @@ void Holders::Present(const CopyView& aView)
                 break;
             }
             auto after = m_pPort->Change(current, *edit);
-            row.dirty = !after || ObservedMove(*edit, *seen, *after) != 0;
+            row.dirty = !after || ObservedMove(*edit, *seen, *after) != 0 ||
+                        (after->handle && !after->attempted && after->items != seen->items);
             if (!after || !row.dirty)
                 break;
             seen = std::move(after);
