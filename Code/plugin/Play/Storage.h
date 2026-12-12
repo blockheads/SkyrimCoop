@@ -2,9 +2,7 @@
 #include <Play/Character.h>
 #include <Play/CoSave.h>
 #include <adapters/Saves/Scratch.h>
-#include <join/PartyArchive.h>
-#include <join/SavePort.h>
-#include <join/rules/LoadProof.h>
+#include <join/SaveObservations.h>
 
 namespace Coop
 {
@@ -32,64 +30,38 @@ class Storage final : public SavePort
     [[nodiscard]] bool ChangingWorld() const;
     [[nodiscard]] bool InvalidRecords() const
     {
-        return m_invalid;
+        return m_loads.InvalidRecords();
     }
     [[nodiscard]] PartyArchive& Archive()
     {
-        return m_archive;
+        return m_loads.Archive();
     }
     [[nodiscard]] std::optional<Character> TakeGuest();
     [[nodiscard]] bool Displaced() const
     {
-        return m_displaced;
+        return m_loads.Displaced();
     }
     void EndVisit();
     // Creating a character from a loaded solo game needs a way back until entry succeeds.
     [[nodiscard]] bool BackUp();
     [[nodiscard]] bool HasBackup() const
     {
-        return m_backup.has_value();
+        return m_loads.HasBackup();
     }
     [[nodiscard]] LoadResult RestoreBackup();
     void ForgetBackup();
 
     [[nodiscard]] bool Transferring() const
     {
-        return m_transfer.has_value();
+        return m_loads.Transferring();
     }
     [[nodiscard]] bool Idle() const;
 
   private:
-    struct Ordinary
-    {
-        uint64_t started{};
-        LoadProof proof;
-    };
-    struct Backup
-    {
-        NativeSave files;
-        PartyArchive::Record original;
-        LoadResult result{LoadResult::Playing};
-    };
-    struct Transfer
-    {
-        SaveKey key;
-        std::string expected;
-        uint64_t started{};
-        LoadProof proof;
-        LoadResult last{LoadResult::Pending};
-        bool detached{};
-    };
-    PartyArchive m_archive;
-    bool m_invalid{};
-    bool m_displaced{};
-    std::optional<Ordinary> m_ordinary;
-    std::optional<Backup> m_backup;
-    std::optional<Character> m_guest;
+    SaveObservations m_loads;
     PlayerState m_player;
     Native::Scratch m_files;
     std::optional<FilePickup> m_pickup;
-    std::optional<Transfer> m_transfer;
 };
 
 [[nodiscard]] Storage& Saves();

@@ -102,10 +102,10 @@ TEST_CASE_METHOD(AdmissionGames, "A real ENet selection installs the transferred
     CHECK(host.Playing()->HostItems()->JoinOrder().size() == 1);
     const auto old = guest.Callbacks();
     old->replaced = true;
-    reader.FinishLoad();
     const auto file = GENERATE("SkyrimCoopa13f.ess", "AnotherSave.ess");
-    const auto proof = reader.NativeLoad("SkyrimCoopa13f", file);
-    guest.Playing()->Loaded({reader.key, CheckTransfer(proof, true, false)});
+    const auto update = reader.FinishLoad(file);
+    REQUIRE(update.transfer);
+    guest.Playing()->Loaded(*update.transfer);
     if (std::string_view(file) == "AnotherSave.ess")
     {
         for (int frame = 0; frame < 20 && !guest.Closed(); ++frame)

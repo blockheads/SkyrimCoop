@@ -54,9 +54,9 @@ struct TransportPlayer
             return;
         REQUIRE(files.loads == 1);
         net.Callbacks()->replaced = true;
-        files.FinishLoad();
-        const auto proof = FakeSave::NativeLoad("SkyrimCoop123", "SkyrimCoop123.ess");
-        net.Playing()->Loaded({files.key, CheckTransfer(proof, true, false)});
+        const auto update = files.FinishLoad();
+        REQUIRE(update.transfer);
+        net.Playing()->Loaded(*update.transfer);
     }
 };
 

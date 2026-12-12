@@ -220,8 +220,9 @@ TEST_CASE_METHOD(SaveGames, "Refusing a load resumes the old world but a failed 
     }
     SECTION("The confirmed load may take a long time")
     {
-        writer.FinishLoad();
-        host.Loaded({load, LoadResult::Loaded});
+        const auto update = writer.FinishLoad();
+        REQUIRE(update.transfer);
+        host.Loaded(*update.transfer);
         Frame(23);
         REQUIRE(guest.Entry().phase == EntryPhase::Ready);
         CHECK(guest.World() == rewindWorld);

@@ -36,10 +36,20 @@ LoadResult FakeSave::Load(SaveKey aKey, const NativeSave& aFiles)
 {
     ++loads;
     key = aKey;
-    loaded = aFiles;
-    if (result == LoadResult::Loaded)
-        FinishLoad();
-    return result;
+    const auto submitted = observations.Load(aKey, aFiles, 0, [this](const NativeSave& aPair) {
+        loaded = aPair;
+        return result == LoadResult::Refused ? std::string_view{} : kStem;
+    });
+    if (submitted != LoadResult::Pending || result == LoadResult::Pending || aKey == SaveKey{})
+        return submitted;
+    if (result == LoadResult::Failed)
+    {
+        const auto failed = observations.Pump({{LoadEvent::Started, std::string(kFile)}, {LoadEvent::Preparing},
+                                               {LoadEvent::Finished, {}, false}},
+                                              {.attached = true});
+        return failed.transfer.value().result;
+    }
+    return FinishLoad().transfer.value().result;
 }
 
 std::optional<ShoutLists> FakeSave::SetBase(const CharacterSheet& aSheet)
@@ -182,7 +192,7 @@ EquipmentAccess FakeSave::Equip(const Quantity& aCarried, const Quantity& aWorn)
     return EquipmentAccess::Issued;
 }
 
-void FakeSave::FinishLoad()
+LoadUpdate FakeSave::FinishLoad(std::string_view aFile)
 {
     Wire::Buffer::Reader reader(loaded.game);
     inventory.bag.clear();
@@ -194,5 +204,17 @@ void FakeSave::FinishLoad()
     Wire::ReadArchive{reader}(Wire::List(inventory.bag, 65536), Wire::List(inventory.objects, 65536),
                               Wire::List(inventory.stacks, 65536));
     inherited = inventory.bag;
+
+    // 442580 reports the extension even for a load submitted by stem.
+    WorldRecord record;
+    if (const auto bytes = ReadCoSave(loaded.coSave))
+        record.bytes = std::make_shared<const std::string>(*bytes);
+    return observations.Pump({{LoadEvent::Started, std::string(aFile)},
+                              {LoadEvent::Preparing},
+                              {LoadEvent::Revert},
+                              {.kind = LoadEvent::Records, .record = std::move(record)},
+                              {LoadEvent::World},
+                              {LoadEvent::Finished, {}, true}},
+                             {.ready = true, .attached = true});
 }
 } // namespace Coop::Tests

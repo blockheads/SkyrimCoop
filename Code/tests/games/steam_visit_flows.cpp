@@ -183,8 +183,9 @@ TEST_CASE_METHOD(SteamVisit, "An invited Steam account installs only its selecte
     const auto old = guest.net.Callbacks();
     REQUIRE(old);
     old->replaced = true;
-    guest.files.FinishLoad();
-    guest.net.Playing()->Loaded({guest.files.key, LoadResult::Loaded});
+    const auto update = guest.files.FinishLoad();
+    REQUIRE(update.transfer);
+    guest.net.Playing()->Loaded(*update.transfer);
     Until([&] { return guest.net.InParty(); });
     CHECK(guest.net.Callbacks() != old);
     old->pickups.Post(cup);

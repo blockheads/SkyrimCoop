@@ -448,3 +448,162 @@ TEST_CASE_METHOD(SaveGames, "A newly installed guest can reopen the first portab
     REQUIRE(changed->bag != admitted->bag);
     save(*changed, ProgressFile::Saved);
 }
+
+TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo saves and refuse hosting",
+                 "[records][load][req:features/session:R3]")
+{
+    auto& loads = reader.observations;
+    auto& archive = loads.Archive();
+    const auto original = host.SavingRecords();
+    REQUIRE(original);
+    const auto ordinary = [&](WorldRecord aRecord) {
+        return loads.Pump({{LoadEvent::Started, "Manual.ess"},
+                           {LoadEvent::Preparing},
+                           {LoadEvent::Revert},
+                           {.kind = LoadEvent::Records, .record = std::move(aRecord)},
+                           {LoadEvent::World},
+                           {LoadEvent::Finished, {}, true}},
+                          {.ready = true})
+            .ordinary;
+    };
+    REQUIRE(ordinary({original}) == LoadResult::Loaded);
+    REQUIRE(archive.Open());
+    CHECK(archive.Current() == original);
+    const auto refused = loads.Pump(
+        {{LoadEvent::Started, "Other.ess"}, {LoadEvent::Revert}, {LoadEvent::Finished, {}, true}}, {});
+    CHECK(refused.ordinary == LoadResult::Refused);
+    CHECK(archive.Current() == original);
+
+    WorldRecord unreadable{original};
+    SECTION("A future WRLD version, even with a readable payload")
+    {
+        ++unreadable.version;
+    }
+    SECTION("A damaged payload inside a complete WRLD")
+    {
+        unreadable.bytes = std::make_shared<const std::string>("broken");
+    }
+    CHECK(ordinary(unreadable) == LoadResult::Failed);
+    CHECK(loads.InvalidRecords());
+    CHECK_FALSE(archive.Open());
+    CHECK_FALSE(archive.Current());
+    CHECK(archive.Solo().bytes == unreadable.bytes);
+    CHECK(archive.Solo().version == unreadable.version);
+    bool attempted{};
+    CHECK_FALSE(loads.BackUp([&](const PartyArchive::Record&) -> std::optional<NativeSave> {
+        attempted = true;
+        return {};
+    }));
+    CHECK_FALSE(attempted);
+    CHECK_FALSE(loads.ChangingWorld());
+    CHECK(ordinary({}) == LoadResult::Loaded);
+    CHECK_FALSE(loads.InvalidRecords());
+    CHECK_FALSE(archive.Solo().bytes);
+}
+
+TEST_CASE_METHOD(SaveGames, "A held host can finish a long load or return to the main menu without a world",
+                 "[records][load][req:features/session:R3]")
+{
+    auto& loads = reader.observations;
+    loads.Archive().Replace(host.SavingRecords());
+    REQUIRE(loads.Pump({{LoadEvent::Started, "Manual.ess"}, {LoadEvent::Preparing}}, {now}).ordinary ==
+            LoadResult::Reverting);
+    CHECK_FALSE(loads.Archive().Current());
+    now += 300000;
+    CHECK(loads.Pump({}, {now}).ordinary == LoadResult::Reverting);
+    CHECK(loads.ChangingWorld());
+    SECTION("Return to the menu")
+    {
+        CHECK(loads.Pump({}, {.now = now, .mainMenu = true}).ordinary == LoadResult::Failed);
+    }
+    SECTION("A save predating the mod has no co-save callback")
+    {
+        CHECK(loads.Pump({{LoadEvent::Finished, {}, true}, {LoadEvent::World}}, {now, true}).ordinary ==
+              LoadResult::Loaded);
+    }
+    CHECK_FALSE(loads.ChangingWorld());
+    CHECK(loads.Pump({}, {now}).ordinary == LoadResult::Playing);
+}
+
+TEST_CASE_METHOD(SaveGames, "A private backup restores only the original archive after matching the loaded WRLD",
+                 "[records][load][join][req:features/session:R3]")
+{
+    auto& loads = reader.observations;
+    const auto records = host.SavingRecords();
+    REQUIRE(records);
+    const auto original = GENERATE(false, true) ? records : nullptr;
+    loads.Archive().Replace(original);
+    REQUIRE(loads.BackUp([&](const PartyArchive::Record& aRecords) -> std::optional<NativeSave> {
+        if (!reader.Save({}, *aRecords))
+            return {};
+        return std::move(reader.saved);
+    }));
+    CHECK(loads.HasBackup());
+    CHECK(loads.Pump({{LoadEvent::Revert}}, {}).ordinary == LoadResult::Playing);
+    CHECK_FALSE(loads.Archive().Current());
+    CHECK(loads.RestoreBackup(reader, false) == LoadResult::Pending);
+    CHECK(reader.loads == 0);
+    REQUIRE(loads.RestoreBackup(reader, true) == LoadResult::Pending);
+    REQUIRE(loads.Transferring());
+    CHECK(ReadCoSave(reader.loaded.coSave) == (original ? *original : "Solo"));
+    const auto wrong = GENERATE(false, true);
+    if (wrong)
+    {
+        auto other = ProjectCoSave(reader.loaded.coSave, "wrong record");
+        REQUIRE(other);
+        reader.loaded.coSave = std::move(*other);
+    }
+    const auto restored = reader.FinishLoad();
+    CHECK_FALSE(restored.transfer);
+    CHECK(restored.ordinary == LoadResult::Playing);
+    CHECK(loads.RestoreBackup(reader, true) == (wrong ? LoadResult::Failed : LoadResult::Loaded));
+    CHECK(reader.loads == 1);
+    CHECK_FALSE(loads.Transferring());
+    CHECK_FALSE(loads.Displaced());
+    CHECK_FALSE(loads.TakeGuest());
+    CHECK(loads.Archive().Solo().bytes == (wrong ? nullptr : original));
+    loads.EndVisit();
+    CHECK_FALSE(loads.HasBackup());
+}
+
+TEST_CASE_METHOD(SaveGames, "A transferred projection belongs only to its visit, even across a late completion",
+                 "[records][load][join][req:features/session:R2]")
+{
+    auto& loads = reader.observations;
+    const auto original = host.SavingRecords();
+    REQUIRE(original);
+    loads.Archive().Replace(original);
+    Arrive();
+    CHECK(loads.Displaced());
+    const auto selected = loads.TakeGuest();
+    REQUIRE(selected);
+    CHECK(selected->id == guestId);
+    CHECK_FALSE(loads.TakeGuest());
+    CHECK(loads.Archive().Current() == original);
+    loads.EndVisit();
+    CHECK_FALSE(loads.Displaced());
+
+    const auto pair = reader.loaded;
+    reader.result = LoadResult::Pending;
+    REQUIRE(reader.Load(reader.key, pair) == LoadResult::Pending);
+    const auto started = loads.Pump({{LoadEvent::Started, std::string(FakeSave::kFile)}, {LoadEvent::Preparing}},
+                                    {.attached = true});
+    REQUIRE(started.transfer);
+    CHECK(started.transfer->result == LoadResult::Reverting);
+    CHECK(loads.Displaced());
+    CHECK_FALSE(loads.Pump({}, {.now = 300000}).transfer);
+    REQUIRE(loads.Transferring());
+    const WorldRecord record{std::make_shared<const std::string>(ReadCoSave(pair.coSave).value())};
+    const auto ended = loads.Pump({{LoadEvent::Revert},
+                                   {.kind = LoadEvent::Records, .record = record},
+                                   {LoadEvent::World},
+                                   {LoadEvent::Finished, {}, true}},
+                                  {.now = 300001, .ready = true, .attached = true});
+    CHECK_FALSE(ended.transfer);
+    CHECK(ended.ordinary == LoadResult::Playing);
+    CHECK_FALSE(loads.Transferring());
+    CHECK_FALSE(loads.TakeGuest());
+    CHECK(loads.Archive().Current() == original);
+    CHECK(loads.Pump({{.kind = LoadEvent::Records, .record = record}}, {}).ordinary == LoadResult::Playing);
+    CHECK(loads.Archive().Current() == original);
+}

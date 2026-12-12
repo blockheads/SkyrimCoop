@@ -2,8 +2,7 @@
 #include <fake/FakeCopies.h>
 #include <fake/FakeInventory.h>
 #include <join/CharacterPort.h>
-#include <join/SavePort.h>
-#include <join/rules/LoadProof.h>
+#include <join/SaveObservations.h>
 
 namespace Coop::Tests
 {
@@ -20,17 +19,9 @@ struct FakeSave final : SavePort, CharacterPort
     int saves{}, loads{}, fades{};
     SaveKey key;
 
-    // 442580 reports a BGSSaveLoadFile with the extension even for a load submitted by stem.
-    [[nodiscard]] static LoadProof NativeLoad(std::string_view aExpected, std::string_view aEntered)
-    {
-        LoadProof proof;
-        proof.nameMatches = MatchesTransfer(aEntered, aExpected);
-        proof.prepared = true;
-        proof.finished = true;
-        proof.recordsMatch = true;
-        proof.world = true;
-        return proof;
-    }
+    SaveObservations observations;
+    static constexpr std::string_view kStem = "SkyrimCoopa13f";
+    static constexpr std::string_view kFile = "SkyrimCoopa13f.ess";
     NativeSave saved, loaded;
     Bag inherited;
     std::function<void()> onSave;
@@ -90,6 +81,6 @@ struct FakeSave final : SavePort, CharacterPort
     {
         ++fades;
     }
-    void FinishLoad();
+    [[nodiscard]] LoadUpdate FinishLoad(std::string_view aFile = kFile);
 };
 } // namespace Coop::Tests

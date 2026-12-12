@@ -5,35 +5,18 @@
 #include <Play/Storage.h>
 #include <SaveLoad.h>
 #include <SaveLoadManager.h>
+#include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Equipment.h>
 #include <atomic>
 #include <chrono>
 #include <core/Posted.h>
 #include <game/Game.h>
-#include <join/rules/Arrival.h>
-#include <join/rules/CoSaveFiles.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Runtime
 {
 namespace
 {
-struct LoadEvent
-{
-    enum Kind : uint8_t
-    {
-        Started,
-        Preparing,
-        Finished,
-        World,
-        Records,
-        Revert
-    } kind;
-    std::string text;
-    bool success{};
-    WorldRecord record;
-};
-
 Storage s_storage;
 Posted<LoadEvent> s_events;
 std::atomic_bool s_started{};
@@ -53,12 +36,6 @@ void Started(const BGSSaveLoadFile* apFile)
 void Records(WorldRecord aRecord)
 {
     s_events.Post({.kind = LoadEvent::Records, .record = std::move(aRecord)});
-}
-
-bool ReadyAfterLoad()
-{
-    auto* game = BGSSaveLoadGame::Get();
-    return game && !game->IsSavingOrLoading() && Ready();
 }
 } // namespace
 
@@ -95,7 +72,7 @@ void ObservedWorld()
 
 bool Storage::Idle() const
 {
-    return !m_transfer && !ChangingWorld() && !m_pickup && m_files.BaseName().empty();
+    return !Transferring() && !ChangingWorld() && !m_pickup && m_files.BaseName().empty();
 }
 
 bool Storage::CanSave() const
@@ -119,179 +96,73 @@ bool Storage::Save(SaveKey aKey, const std::string& aRecords)
 
 LoadResult Storage::Load(SaveKey aKey, const NativeSave& aFiles)
 {
-    const auto expected = ReadCoSave(aFiles.coSave);
-    if (!expected || !Idle())
+    if (!Idle())
         return LoadResult::Refused;
-    m_transfer = Transfer{aKey, std::string(*expected), Now()};
-    if (LoadPrivate(m_files, aFiles))
-        return LoadResult::Pending;
-    m_transfer.reset();
-    return LoadResult::Refused;
+    return m_loads.Load(aKey, aFiles, Now(), [this](const NativeSave& aPair) {
+        return LoadPrivate(m_files, aPair) ? m_files.BaseName() : std::string_view{};
+    });
 }
 
 bool Storage::ChangingWorld() const
 {
-    return m_ordinary || (!m_transfer && s_started);
+    return m_loads.ChangingWorld() || (!Transferring() && s_started);
 }
 
 std::optional<Character> Storage::TakeGuest()
 {
-    return std::exchange(m_guest, {});
+    return m_loads.TakeGuest();
 }
 
 void Storage::EndVisit()
 {
-    m_displaced = false;
-    m_guest.reset();
-    ForgetBackup();
+    m_loads.EndVisit();
 }
 
 bool Storage::BackUp()
 {
-    if (m_backup || !CanSave() || m_invalid)
-        return false;
-    auto original = m_archive.Current();
-    // An unmodded solo game has no party. Its private marker must come back byte for byte,
-    // and is never promoted to a real character record or written into an ordinary save.
-    auto bytes = original ? original : std::make_shared<const std::string>("Solo");
-    auto files = TakePrivate(m_files, std::move(bytes));
-    if (!files)
-        return false;
-    m_backup = Backup{std::move(*files), std::move(original)};
-    return true;
+    return CanSave() && m_loads.BackUp([this](PartyArchive::Record aRecords) {
+        return TakePrivate(m_files, std::move(aRecords));
+    });
 }
 
 LoadResult Storage::RestoreBackup()
 {
-    if (!m_backup)
-        return LoadResult::Failed;
-    auto& backup = *m_backup;
-    if (backup.result == LoadResult::Playing)
-    {
-        if (!Idle())
-            return LoadResult::Pending;
-        backup.result = Load({}, backup.files);
-    }
-    return backup.result;
+    return m_loads.RestoreBackup(*this, Idle());
 }
 
 void Storage::ForgetBackup()
 {
-    m_backup.reset();
+    m_loads.ForgetBackup();
 }
 
 LoadResult Storage::Pump(Game* apGame)
 {
     LoadGameEvents::Start();
     s_started = false;
-    LoadResult ordinary = LoadResult::Playing;
     if (m_pickup)
     {
         if (apGame)
             apGame->Files(std::move(*m_pickup));
         m_pickup.reset();
     }
-    for (auto& event : s_events.Drain())
+    const auto events = s_events.Drain();
+    LoadUpdate update;
+    if (!events.empty() || ChangingWorld() || Transferring())
     {
-        if (!m_transfer)
-        {
-            if (event.kind == LoadEvent::Started)
-                m_ordinary = Ordinary{Now()};
-            if (event.kind == LoadEvent::Revert || event.kind == LoadEvent::Preparing)
-            {
-                m_archive.Replace({});
-                m_invalid = false;
-                m_guest.reset();
-            }
-            if (event.kind == LoadEvent::Records)
-            {
-                if (m_ordinary)
-                {
-                    m_archive.Load(std::move(event.record));
-                    m_invalid = m_archive.Solo().Status() == LoadStatus::Invalid;
-                    m_ordinary->proof.recordsMatch = !m_invalid;
-                }
-                continue;
-            }
-            if (!m_ordinary)
-                continue;
-        }
-        auto& proof = m_transfer ? m_transfer->proof : m_ordinary.value().proof;
-        switch (event.kind)
-        {
-        case LoadEvent::Started:
-            spdlog::info("Party load entered file '{}' for '{}'", event.text, m_files.BaseName());
-            if (!m_transfer)
-                break;
-            proof.nameMatches = MatchesTransfer(event.text, m_files.BaseName());
-            if (!proof.nameMatches)
-                spdlog::warn("Unexpected native load during world transfer");
-            break;
-        case LoadEvent::Preparing:
-            if (m_transfer && m_transfer->key != SaveKey{})
-                m_displaced = true;
-            proof.prepared = true;
-            break;
-        case LoadEvent::Finished:
-            proof.finished = event.success;
-            break;
-        case LoadEvent::Records:
-            if (m_transfer)
-                proof.recordsMatch = event.record.Status() == LoadStatus::Present &&
-                                     *event.record.bytes == m_transfer->expected;
-            break;
-        case LoadEvent::World:
-            proof.world = true;
-            break;
-        case LoadEvent::Revert:
-            break;
-        }
+        const auto* game = BGSSaveLoadGame::Get();
+        const bool settled = (!game || !game->IsSavingOrLoading()) && !Native::Creation::Loading();
+        update = m_loads.Pump(events, {.now = Now(),
+                                       .ready = settled && game && Ready(),
+                                       .mainMenu = settled && Native::Creation::MainMenu(),
+                                       .attached = apGame != nullptr});
+        if (update.ordinary == LoadResult::Failed && InvalidRecords())
+            spdlog::warn("Party records are unreadable. This save can only be played alone.");
+        if (apGame && update.transfer)
+            apGame->Loaded(*update.transfer);
     }
-    if (m_ordinary)
-    {
-        ordinary = CheckHostLoad(m_ordinary->proof, ReadyAfterLoad(), Expired(m_ordinary->started, Now()));
-        if (ordinary != LoadResult::Pending && ordinary != LoadResult::Reverting)
-            m_ordinary.reset();
-    }
-    if (m_transfer)
-    {
-        auto& transfer = *m_transfer;
-        if (!apGame)
-            transfer.detached = true;
-        const auto& proof = transfer.proof;
-        const auto result = CheckTransfer(proof, ReadyAfterLoad(), Expired(transfer.started, Now()));
-        if (result == transfer.last)
-            return ordinary;
-        transfer.last = result;
-        spdlog::info("Party load {} after {} ms, name {} prepare {} return {} world {} records {}",
-                     static_cast<unsigned>(result), Now() - transfer.started, proof.nameMatches, proof.prepared,
-                     proof.finished.value_or(false), proof.world, proof.recordsMatch.value_or(false));
-        if (transfer.key == SaveKey{} && m_backup)
-        {
-            m_backup->result = result;
-            if (result == LoadResult::Loaded)
-            {
-                m_archive.Replace(m_backup->original);
-                m_invalid = false;
-            }
-        }
-        else if (!transfer.detached && apGame)
-        {
-            if (result == LoadResult::Loaded)
-            {
-                auto projection = ReadRecords(transfer.expected);
-                if (projection && projection->characters.size() == 1)
-                    m_guest = std::move(projection->characters.front());
-            }
-            apGame->Loaded({transfer.key, result});
-        }
-        if (result == LoadResult::Pending || result == LoadResult::Reverting)
-            return ordinary;
-        m_transfer.reset();
-    }
-    if (!m_files.BaseName().empty())
+    if (!Transferring() && !m_files.BaseName().empty())
         static_cast<void>(m_files.Clear());
-    return ordinary;
+    return update.ordinary;
 }
 
 EquipmentRead Storage::Equipment()
