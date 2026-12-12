@@ -22,7 +22,11 @@ void WorldObjects::Wake(uint32_t aForm, ActorLife aPlayer)
     const auto object = Here(id);
     if (object && ((record && record->animated) ||
                    (object->recorded && (!record || (object->recorded & ~record->latest.fields)))))
-        m_session.Send(MessageFrom<RequestObjectUse>({aPlayer, id, ObjectVerb::Refresh}));
+    {
+        ObjectUse refresh{aPlayer, id, ObjectVerb::Refresh};
+        refresh.observed = object->recorded;
+        m_session.Send(MessageFrom<RequestObjectUse>(refresh));
+    }
 }
 
 void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
@@ -54,6 +58,14 @@ void WorldObjects::Apply(Replica& aRecord, uint32_t aFields, bool aSnap)
 void WorldObjects::Present(ObjectId aId, uint64_t aNow)
 {
     auto& record = m_records.at(aId);
+    // A repair received with the new model cancels the deferred cut before it can drop debris.
+    for (const auto& next : record.ordered)
+    {
+        const auto* update = std::get_if<ObjectReport>(&next);
+        if (!update || !record.waiting)
+            break;
+        record.waiting &= ~update->fields;
+    }
     if (record.waiting)
         Apply(record, record.waiting, true);
     while (!record.ordered.empty())
@@ -61,6 +73,8 @@ void WorldObjects::Present(ObjectId aId, uint64_t aNow)
         auto& item = record.ordered.front();
         if (const auto* edit = std::get_if<ObjectReport>(&item))
         {
+            if (edit->fields & ObjectGraph)
+                record.animated = true;
             MergeObject(record.latest, *edit);
             Apply(record, edit->fields, edit->snap);
             if (edit->state.flags.deleted && aId.birth != ActionId{})

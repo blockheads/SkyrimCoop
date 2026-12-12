@@ -220,6 +220,18 @@ TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair
         CHECK(late.At(web).state.health == 0.f);
         CHECK(late.damages == 1);
     }
+    SECTION("The replacement model and the repair meet on the same frame")
+    {
+        home.At(web).state.health = 10.f;
+        home.At(web).state.flags.destroyed = false;
+        host.Objects().Inputs()->Changed(web, ObjectFlags | ObjectHealth);
+        Frame(1); // The repair has reached the inbound queue.
+        late.At(web).model = true;
+        third.Objects().Appeared(web);
+        Frame();
+        CHECK(late.damages == 0);
+        CHECK_FALSE(late.At(web).state.flags.destroyed);
+    }
     SECTION("A repair beats the new model")
     {
         home.At(web).state.health = 10.f;
@@ -233,6 +245,37 @@ TEST_CASE_METHOD(ObjectGames, "Guest damage, a missing model and a native repair
         CHECK(late.damages == 0);
         CHECK_FALSE(away.At(web).state.flags.destroyed);
     }
+}
+
+TEST_CASE_METHOD(ObjectGames, "A guest's local change record is corrected even when the host is back at default",
+                 "[objects][world][arrival]")
+{
+    auto& guestDoor = away.At(door);
+    guestDoor.state.scale = 225;
+    guestDoor.state.owner = 0x77;
+    guestDoor.state.pose.position[0] = 140.f;
+    guestDoor.recorded = ObjectScale | ObjectOwner | ObjectMove;
+    guest.Objects().Appeared(door);
+    Frame();
+    CHECK(guestDoor.state == home.At(door).state);
+    CHECK(home.edits == 0);
+}
+
+TEST_CASE_METHOD(ObjectGames, "A scripted ring's current pose is read again after a guest rebuilds its model",
+                 "[objects][world][pose]")
+{
+    home.At(lever).recorded = ObjectGraph;
+    home.poses[lever] = "Done";
+    host.Objects().Appeared(lever);
+    Frame();
+    Join();
+    CHECK(late.poses.at(lever) == "Done");
+    late.poses.clear();
+    home.poses[lever] = "Moved";
+    third.Objects().Appeared(lever);
+    Frame();
+    CHECK(late.poses.at(lever) == "Moved");
+    CHECK(late.clips.empty());
 }
 
 TEST_CASE_METHOD(ObjectGames, "One pose per frame, the final scale and owner and no replay on arrival",

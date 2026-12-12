@@ -106,13 +106,18 @@ void HostObjects::Use(WorldPort& aPort, const ObjectOrder& aOrder, uint64_t aNow
     case UseStep::Refresh:
         if (!local)
         {
-            result.fields = Applicable(*here, here->recorded | ObjectLocked | ObjectOpen | ObjectHarvest | ObjectHealth);
+            // A guest may still have a recorded edit whose flag the host cleared on returning to default.
+            const auto requested = use.verb == ObjectVerb::Refresh ? use.observed : 0u;
+            result.fields = Applicable(*here, here->recorded | requested | ObjectLocked | ObjectOpen | ObjectHarvest |
+                                                   ObjectHealth) & ~ObjectGraph;
             Record current{result, here->address};
             if (old)
             {
                 current = *old;
                 MergeObject(current.latest, result);
             }
+            if (here->recorded & ObjectGraph)
+                current.animated = true;
             Snapshot(aPort, current, aOrder.player);
         }
         return;

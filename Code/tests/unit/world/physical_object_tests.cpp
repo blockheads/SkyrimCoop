@@ -23,6 +23,17 @@ TEST_CASE("Only plain interactions are predicted and the load door never replays
     CHECK(DecidePress({0xa0, 0xb0, ObjectKind::Plant}, false) == PressStep::Order);
 }
 
+TEST_CASE("Cell and reference changes have different meanings for the same flags", "[objects][world]")
+{
+    CHECK(RecordedFields(true, 2) == CellAccess);
+    CHECK(RecordedFields(true, 8) == ObjectOwner);
+    CHECK(RecordedFields(false, 2) == ObjectMove);
+    CHECK(RecordedFields(false, 8) == ObjectMove);
+    CHECK(RecordedFields(false, 0x10000000) == ObjectGraph);
+    CHECK(RecordedFields(false, 0x80a01051) ==
+          (ObjectFlags | ObjectScale | ObjectOwner | ObjectLocked | ObjectOpen | ObjectHarvest | ObjectHealth));
+}
+
 TEST_CASE("A damage proposal only lowers finite object health", "[objects][destruction]")
 {
     CHECK(ProposeDamage(10.f, 0.f));

@@ -29,7 +29,8 @@ uint32_t Saved(const TESForm& aForm)
                               TESObjectREFR::CHANGE_REFR_EXTRA_OWNERSHIP | TESObjectREFR::CHANGE_OBJECT_EXTRA_LOCK |
                               TESObjectREFR::CHANGE_OBJECT_EMPTY | TESObjectREFR::CHANGE_OBJECT_OPEN_STATE |
                               TESObjectREFR::CHANGE_REFR_ANIMATION | TESObjectREFR::CHANGE_REFR_EXTRA_GAME_ONLY;
-    return game ? game->ChangeFlags(aForm, aForm.formType == FormType::Cell ? 10u : mask) : 0;
+    const auto wanted = aForm.formType == FormType::Cell ? 10u : mask;
+    return game && game->HasChange(aForm, wanted) ? game->ChangeFlags(aForm, wanted) : 0;
 }
 
 const ExtraTeleport* Destination(const TESObjectREFR& aObject)

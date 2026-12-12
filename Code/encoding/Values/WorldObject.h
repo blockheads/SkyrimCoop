@@ -155,9 +155,12 @@ struct ObjectUse
     bool open{};
     uint8_t level{};
     float health{};
+    uint32_t observed{};
     template <class T> void Fields(T& a) noexcept
     {
         a(player, id, verb, seen, base, open, level, health);
+        if (verb == ObjectVerb::Refresh)
+            a(observed);
     }
     bool operator==(const ObjectUse&) const = default;
 };

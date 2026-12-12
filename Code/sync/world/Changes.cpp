@@ -29,6 +29,16 @@ void HostObjects::Capture(WorldPort& aPort, ObjectDirty aChange, ActionId aUsed)
         return;
     object->state.motion = aChange.motion;
     auto fields = Applicable(*object, aChange.fields);
+    if (fields & ObjectGraph)
+    {
+        // Animation input is ordered separately. A late arrival needs the pose at that time.
+        auto& record = m_records[id.form];
+        record.address = object->address;
+        record.latest.id = id;
+        record.latest.base = object->base;
+        record.animated = true;
+        fields &= ~ObjectGraph;
+    }
     const auto* previous = Find(m_records, id.form);
     const auto lastUse = previous ? previous->latest.used : ActionId{};
     if (previous)
@@ -105,16 +115,8 @@ void HostObjects::Flush(WorldPort& aPort)
             record->poseLid = false;
             aPort.Apply(object->address, record->latest, {ObjectOpen, true});
         }
-        if (object->recorded & ObjectGraph)
-        {
-            auto& entry = m_records[form];
-            entry.latest.id.form = form;
-            entry.latest.base = object->base;
-            entry.address = object->address;
-            entry.animated = true;
-        }
-        if (object->recorded & ~ObjectGraph)
-            Capture(aPort, {form, object->recorded & ~ObjectGraph});
+        if (object->recorded)
+            Capture(aPort, {form, object->recorded});
     }
     m_appeared.clear();
 

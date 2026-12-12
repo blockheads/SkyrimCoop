@@ -48,6 +48,8 @@ uint32_t Applicable(const ObjectFacts& aObject, uint32_t aFields)
         allowed |= ObjectHarvest;
     if (aObject.state.health >= 0.f)
         allowed |= ObjectHealth;
+    if (aObject.state.owner >= 0xff000000)
+        allowed &= ~ObjectOwner;
     if (!aObject.state.pose.cell)
         allowed &= ~ObjectMove;
     if (!aObject.state.motion.type)
@@ -132,7 +134,11 @@ bool ValidReport(const ObjectReport& aReport)
         return false;
     if ((fields & ObjectPhysics) && (!state.motion.type || state.motion.type > 7))
         return false;
-    return state.owner < 0xff000000 && aReport.graph.size() <= 65535;
+    if ((fields & ObjectOwner) && state.owner >= 0xff000000)
+        return false;
+    if ((fields & ObjectGraph) && (aReport.graph.empty() || aReport.graph.size() > 65535))
+        return false;
+    return true;
 }
 
 ObjectPlan PlanObject(const ObjectFacts& aHere, const ObjectReport& aWanted, uint32_t aFields, bool aSnap)
