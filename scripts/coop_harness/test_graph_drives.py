@@ -1,11 +1,12 @@
 """Graph replay comparisons use recording updates, independent of poll order and local form IDs."""
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from .actions.input import InputActions
 from .actions.repro import ReproActions
 from .errors import TestFailure as Failure
 from .objects import AnimTrace
+from .scenarios import dialogue
 
 
 def stream(role, form, last, *samples, actor="100:2:4", playing=True):
@@ -14,6 +15,45 @@ def stream(role, form, last, *samples, actor="100:2:4", playing=True):
 
 def take(*rows):
     return dict(ok=True, actors=list(rows))
+
+
+class CounterRecovery(unittest.TestCase):
+    def test_requires_the_same_owner_and_progress_after_the_interruption(self):
+        before = stream("owner", dialogue.LUCAN, 100)
+        owner = dict(before, last=140)
+        copy = stream("copy", 432, 120)
+        self.assertEqual(dialogue.counter_pair([owner], [copy], before), (owner, copy))
+        for changed in (dict(last=100), dict(role="owner"), dict(on_stream=False), dict(actor="100:3:4")):
+            self.assertIsNone(dialogue.counter_pair([owner], [dict(copy, **changed)], before))
+        self.assertIsNone(dialogue.counter_pair([before], [copy], before))
+        self.assertIsNone(dialogue.counter_pair([dict(owner, actor="100:2:5")], [dict(copy, actor="100:2:5")], before))
+
+    def test_rejoin_reacquires_the_copy_even_if_another_actor_reuses_its_form(self):
+        def once(label, step, timeout):
+            value = step()
+            self.assertTrue(value, label)
+            return value
+
+        ctx = Mock(wait_for=once, failure=Failure)
+        visit = dict(port=5010, world=28)
+        ctx.player_command.side_effect = [
+            dict(session=visit), dict(gold=11, level=3),
+            dict(player=7, characters=[dict(id=7), dict(id=33, gold=11, level=3)]),
+            dict(ok=True)]
+        ctx.start_session.return_value = visit
+        owner = stream("owner", dialogue.LUCAN, 100)
+        copy = stream("copy", 201, 91)
+        reused = dict(copy, actor="101:2:4")
+        ctx.graph_stream.side_effect = [take(owner), take(copy), take(reused), take(dict(owner, last=110)),
+                                        take(dict(owner, last=140)), take(reused, dict(copy, form=309, last=135))]
+        with patch.object(dialogue.visit_exit, "wait_status"), patch.object(dialogue, "AnimTrace") as trace:
+            trace.return_value.__enter__.return_value.entries = [
+                dict(game=game, kind="clips", clips=[dialogue.COUNTER_CROSSED]) for game in ("client", "")]
+            self.assertEqual(dialogue.rejoin_at_counter(ctx), 309)
+        ctx.player_command.assert_called_with("guest", {"cmd": "disconnect"})
+        ctx.start_session.assert_called_once_with("join 5010 pick host 33", _game=ctx.guest)
+        self.assertEqual(ctx.graph_stream.call_args_list, [
+            call(game, {}) for game in (ctx.host, ctx.guest, ctx.guest, ctx.host, ctx.host, ctx.guest)])
 
 
 class GraphReads(unittest.TestCase):

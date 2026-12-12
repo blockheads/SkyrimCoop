@@ -2,6 +2,7 @@
 import math
 import time
 
+from . import visit_exit
 from .dialogue_witness import guest_recruits, says_guest_line
 from ..common import (
     ACTIVATE_KEY,
@@ -58,7 +59,7 @@ CLIP_TOPICS = 6  # topics asked before Lucan is taken to have no gesture to give
 CLIP_DELAY = 1.0  # seconds a copy's clip may start after its owner's: 99% of saved starts were within 0.85
 BLENDED_CLIPS = ("MT_Walk", "MT_Run", "MT_Turn", "Sneak_")  # a blender's children: variables weigh them, none is started
 COUNTER_ARMS = "AnimObjectCounterRightToArm"  # a shopkeeper at a counter crossing their arms: no action starts it
-COUNTER_CROSSED, COUNTER_DOWN = "AnimObjectCounterIdleArmsLoopRight", "AnimObjectCounterIdleLoopRight"
+COUNTER_CROSSED = "AnimObjectCounterIdleArmsLoopRight"
 
 
 def scenario_copy_ends_voice_line(ctx):
@@ -265,61 +266,100 @@ def scenario_npc_clips_match(ctx):
         ctx.both_go(HOME_CELL)
 
 
-def scenario_npc_counter_copy_falls_back_in(ctx):
-    """Lucan's copy starting mid-loop, its graph stream started over while his arms are crossed (as a copy arriving
-    mid-loop starts, which a tethered guest cannot stage): from its new sync point it keeps step with him."""
-    # His shop hours: by evening his schedule takes him from the counter.
-    ctx.console_on("", "set gamehour to 12")
-    ctx.both_go("Lucan's shop", f"player.moveto {LUCAN:X}")
-    try:
-        watch_counter(ctx, push=True)
-    finally:
-        ctx.both_go(HOME_CELL)
+def counter_pair(host, guest, after=None):
+    """The same continuing owner can acquire a different copy form after the guest loads."""
+    owner = next((row for row in host if row["role"] == "owner" and row["form"] == LUCAN), None)
+    if not owner or not owner["on_stream"] or (after and owner["actor"] != after["actor"]):
+        return None
+    floor = after["last"] if after else 0
+    copies = [row for row in guest if row["role"] == "copy" and row["actor"] == owner["actor"]]
+    if len(copies) == 1 and copies[0]["on_stream"] and min(owner["last"], copies[0]["last"]) > floor:
+        return owner, copies[0]
 
 
-def watch_counter(ctx, push=False):
-    """Two crossings of Lucan's arms from his first, compared from there. With `push`, his copy starts again mid-loop first."""
-    ctx.wait_for(f"[host] Lucan {LUCAN:X} is here", lambda: ctx.host_npc_state(LUCAN).get("session_id", -1) >= 0, 30)
-    session = ctx.host_npc_state(LUCAN)["session_id"]
-    ctx.wait_for("[client] Lucan's copy is here", lambda: ctx.copy_of("client", session), 30)
-    lucan = f"{LUCAN:X}"
-    with AnimTrace(ctx, "npc-counter", {"": {LUCAN: lucan}, "client": {ctx.copy_of("client", session): lucan}}) as trace:
-        def arms(game, count):
-            trace.take()
-            return len([s for s in clip_starts(trace, game, lucan) if s[1] == COUNTER_ARMS]) >= count
+def rejoin_at_counter(ctx):
+    def rows(game):
+        return ctx.graph_stream(game, {})["actors"]
+
+    owner, copy = ctx.wait_for("Lucan already plays on both games",
+                               lambda: counter_pair(rows(ctx.host), rows(ctx.guest)), 30)
+    visit = ctx.player_command("guest", {"cmd": "status"})["session"]
+    guest = ctx.player_command("guest", {"cmd": "character"})
+    identity = ctx.wait_for("one matching visiting character on the host", lambda: visit_exit.guest_id(
+        ctx.player_command("host", {"cmd": "save_records"}), guest), 15)
+
+    # Finish both watches before changing worlds. A trace holds references to the watched graphs.
+    with AnimTrace(ctx, "counter-before", {"": {LUCAN: "Lucan"}, "client": {copy["form"]: "Lucan"}},
+                   video=False) as trace:
         def at_counter():
             trace.take()
-            return any(e["kind"] == "clips" and e["game"] == "" and any("AnimObjectCounter" in c for c in e["clips"]) for e in trace.entries)
-        ctx.wait_for("[host] Lucan stands at his counter", at_counter, 60)
-        # In front of him, so the trace's videos show his arms.
-        heading = math.degrees(next(e["yaw"] for e in reversed(trace.entries) if e["kind"] == "pos" and e["game"] == "")) % 360
-        ctx.place_before("", LUCAN, 170, heading)
-        ctx.place_before("client", ctx.copy_of("client", session), 170, heading)
-        pushed = 0.0
-        if push:
-            def host_plays(clip):
-                def plays():
-                    trace.take()
-                    now = [e for e in trace.entries if e["kind"] == "clips" and e["game"] == ""]
-                    return now and now[-1]["clips"] == [clip]
-                return plays
-            copy = ctx.copy_of("client", session)
-            def on_stream():
-                actors = ctx.graph_stream(ctx.game("client"), {}).get("actors", [])
-                return any(a["form"] == copy and a["on_stream"] for a in actors)
-            ctx.wait_for("[host] Lucan's arms are crossed", host_plays(COUNTER_CROSSED), 120)
-            # A copy arriving mid-loop starts from a sync point (graph-input-stream.md, Sync points).
-            ctx.game("client").rpc({"cmd": "graph_stream", "restart": copy}, timeout=10)
-            ctx.wait_for("[client] his copy starts again on his graph stream", on_stream, 10)
-            pushed = time.time()
-        first = len([s for s in clip_starts(trace, "", lucan) if s[1] == COUNTER_ARMS and s[0] < pushed])
-        ctx.wait_for("[host] Lucan crosses his arms", lambda: arms("", first + 1), 90)
-        since = [s[0] for s in clip_starts(trace, "", lucan) if s[1] == COUNTER_ARMS][first]
-        ctx.wait_for("[host] Lucan crosses his arms again", lambda: arms("", first + 2), 90)
-        crossed = len([s for s in clip_starts(trace, "client", lucan) if s[1] == COUNTER_ARMS and s[0] >= since])
-        ctx.wait_for("[client] his copy crosses its arms with him", lambda: arms("client", crossed + 1) or crossed >= 2, CLIP_DELAY * 3)
-        through = watch_through(ctx, trace, clip_starts(trace, "", lucan)[-1][0])
-    require_clips_match(ctx, trace, since, through)
+            return all(any(e["game"] == who and e["kind"] == "clips" and
+                           any("AnimObjectCounter" in clip for clip in e["clips"]) for e in trace.entries)
+                       for who in ("", "client"))
+
+        ctx.wait_for("both games show Lucan at his counter before leaving", at_counter, 60)
+
+    mark = ctx.log_mark("guest")
+    ctx.player_command("guest", {"cmd": "disconnect"})
+    visit_exit.wait_status(ctx, "guest", "the visit ends back in solo play",
+                           lambda s: visit_exit.departed(s, visit, menu=False), 195, closed_since=mark)
+    ctx.wait_for("the original copy's graph channel retires",
+                 lambda: all(row["actor"] != owner["actor"] for row in rows(ctx.guest)), 10)
+
+    with AnimTrace(ctx, "counter-alone", {"": {LUCAN: "Lucan"}}, video=False) as trace:
+        def crossed():
+            trace.take()
+            latest = next((e for e in reversed(trace.entries) if e["kind"] == "clips"), None)
+            return latest and latest["clips"] == [COUNTER_CROSSED]
+
+        ctx.wait_for("Lucan has his arms crossed while the guest is away", crossed, 120)
+
+    before = next((row for row in rows(ctx.host) if row["role"] == "owner" and row["actor"] == owner["actor"]), None)
+    if not before or before["last"] <= owner["last"]:
+        raise ctx.failure(f"Lucan's owner graph stopped or changed during the visit: {owner} -> {before}")
+    command, _ = visit_exit.selection(visit["port"], None, (identity, guest))
+    joined = ctx.start_session(command, _game=ctx.guest)
+    if joined["world"] != visit["world"] or joined["port"] != visit["port"]:
+        raise ctx.failure(f"The guest did not reload the same host world: {visit} -> {joined}")
+    visit_exit.wait_status(ctx, "guest", "the transferred world is ready",
+                           lambda s: visit_exit.playing(s, joined, guest=True))
+    _, current = ctx.wait_for("Lucan's new copy plays past the pre-join update",
+                              lambda: counter_pair(rows(ctx.host), rows(ctx.guest), after=before), 30)
+    log(f"Lucan graph {before['actor']} advanced from {before['last']} to {current['last']} on {current['form']:X}")
+    return current["form"]
+
+
+def scenario_npc_counter_copy_falls_back_in(ctx):
+    """Leave a working copy, rejoin while Lucan leans at his counter, then follow two arm crossings."""
+    ctx.console_on("", "set gamehour to 12")
+    ctx.both_go("Lucan's shop", f"player.moveto {LUCAN:X}")
+    # Only travel home together once the guest has actually rejoined.
+    copy = rejoin_at_counter(ctx)
+    try:
+        with AnimTrace(ctx, "npc-counter", {"": {LUCAN: "Lucan"}, "client": {copy: "Lucan"}}) as trace:
+            def facing():
+                trace.take()
+                return next((e for e in reversed(trace.entries) if e["game"] == "" and e["kind"] == "pos"), None)
+
+            pose = ctx.wait_for("Lucan's current heading", facing, 10)
+            heading = math.degrees(pose["yaw"]) % 360
+            ctx.place_before("", LUCAN, 170, heading)
+            ctx.place_before("client", copy, 170, heading)
+            # Sample real post-load inputs as well as watching the visible clip transitions.
+            ctx.expect(LUCAN, "stream", seconds=5)
+
+            def crossings(game, needed):
+                trace.take()
+                starts = [at for at, clip in clip_starts(trace, game, "Lucan") if clip == COUNTER_ARMS]
+                return starts if len(starts) >= needed else None
+
+            ctx.wait_for("[host] Lucan crosses his arms", lambda: crossings("", 1), 90)
+            starts = ctx.wait_for("[host] Lucan crosses his arms again", lambda: crossings("", 2), 90)
+            ctx.wait_for("[guest] his copy crosses its arms twice", lambda: crossings("client", 2), CLIP_DELAY * 3)
+            through = watch_through(ctx, trace, starts[1])
+        require_clips_match(ctx, trace, starts[0], through)
+    finally:
+        ctx.both_go(HOME_CELL)
 
 
 def watch_through(ctx, trace, moment):
