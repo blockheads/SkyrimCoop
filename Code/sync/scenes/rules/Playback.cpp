@@ -21,13 +21,17 @@ uint32_t PlayerScenePackage(const CopyView& aView, const MotionState* apHost)
     return state.scene && !state.dead ? state.package : 0;
 }
 
-bool CanWalk(const ScenePlayer& aPlayer, SubjectId aCell, bool aDriving, const std::optional<PackageSlot>& aInstalled)
+bool CanWalk(const ScenePlayer& aPlayer, SubjectId aCell, uint32_t aPackage, bool aDriving,
+             const std::optional<PackageSlot>& aInstalled)
 {
     if (aCell == SubjectId{} || aPlayer.cell == SubjectId{} ||
         (aPlayer.cell != aCell && aPlayer.attachedExterior != aCell))
         return false;
     if (!aPlayer.running.process || aPlayer.dead || aPlayer.mounted || aPlayer.paired || aPlayer.knocked ||
-        aPlayer.crafting || aPlayer.travelling)
+        aPlayer.menu == MenuInput::Taken || aPlayer.travelling)
+        return false;
+    // A busy UI job cannot authorize a new package. Leave an unchanged walk alone until we can read it.
+    if (aPlayer.menu == MenuInput::Unavailable && (!aInstalled || aInstalled->form != aPackage))
         return false;
     if (aPlayer.driven && !aDriving)
         return false;

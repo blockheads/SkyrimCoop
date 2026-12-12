@@ -12,7 +12,7 @@ struct ScreenStepPlan
 };
 
 [[nodiscard]] uint32_t PlayerScenePackage(const CopyView& aView, const MotionState* apHost);
-[[nodiscard]] bool CanWalk(const ScenePlayer& aPlayer, SubjectId aCell, bool aDriving,
+[[nodiscard]] bool CanWalk(const ScenePlayer& aPlayer, SubjectId aCell, uint32_t aPackage, bool aDriving,
                            const std::optional<PackageSlot>& aInstalled);
 
 // Save each control's previous state on the first take. A later release cannot enable an unrelated lock.

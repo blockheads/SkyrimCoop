@@ -821,7 +821,7 @@ TEST_CASE_METHOD(SceneGames, "A walk waits for the host's cell and yields to the
     }
     SECTION("At a workbench")
     {
-        away.player.crafting = true;
+        away.player.menu = MenuInput::Taken;
     }
     SECTION("Waiting to travel")
     {
@@ -882,4 +882,38 @@ TEST_CASE_METHOD(SceneGames, "A story walk reaches an attached exterior across t
     Frames();
     CHECK_FALSE(away.view.driven);
     CHECK(away.starts == 1);
+}
+
+TEST_CASE_METHOD(SceneGames, "A live item menu takes the player out of a walk without closing the menu",
+                 "[scene][cutscene][req:party/who-the-player-is:R6][req:party/each-players-own:R8]")
+{
+    auto actor = Dressed(first);
+    actor.state.scene = 0x1234;
+    actor.state.package = 0x5678;
+    away.player.menu = MenuInput::Unavailable;
+    host.Actors().Report(actor);
+    host.Movement().Change({MotionChange::Start, {first, {}, 800, {away.player.cell}}});
+    Frames(8);
+    CHECK(away.starts == 0);
+    away.player.menu = MenuInput::Free;
+    Frames();
+    REQUIRE(away.view.driven);
+    away.player.menu = MenuInput::Unavailable;
+    Frames();
+    CHECK(away.starts == 1);
+    CHECK(away.stops == 0);
+    away.player.menu = MenuInput::Taken;
+    Frames();
+    CHECK_FALSE(away.view.driven);
+    CHECK(away.stops == 1);
+    CHECK(away.player.running.form == 0);
+    ++actor.state.package;
+    host.Actors().Report(actor);
+    Frames(40);
+    CHECK(away.starts == 1);
+    CHECK(away.player.menu == MenuInput::Taken);
+    away.player.menu = MenuInput::Free;
+    Frames();
+    CHECK(away.starts == 2);
+    CHECK(away.player.running.form == actor.state.package);
 }

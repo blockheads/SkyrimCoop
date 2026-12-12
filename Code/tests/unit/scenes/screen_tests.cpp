@@ -137,3 +137,17 @@ TEST_CASE("A scene walk must belong to the host body that sent the place",
     leader.actor.state.dead = true;
     CHECK(PlayerScenePackage(copies, &place) == 0);
 }
+
+TEST_CASE("A busy menu reader can preserve only the same native walk",
+          "[scene][req:party/who-the-player-is:R6][req:party/each-players-own:R8]")
+{
+    const PackageSlot slot{71, 10, 20, 30};
+    ScenePlayer player{.cell = SubjectId{3}, .running = slot, .driven = true, .menu = MenuInput::Unavailable};
+    CHECK(CanWalk(player, player.cell, slot.form, true, slot));
+    CHECK_FALSE(CanWalk(player, player.cell, slot.form + 1, true, slot));
+    ++player.running.started;
+    CHECK_FALSE(CanWalk(player, player.cell, slot.form, true, slot));
+    player.running = slot;
+    player.menu = MenuInput::Taken;
+    CHECK_FALSE(CanWalk(player, player.cell, slot.form, true, slot));
+}

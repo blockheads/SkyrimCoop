@@ -9,6 +9,7 @@
 #include <Functions/Core.h>
 #include <Functions/Papyrus.h>
 #include <Functions/Screen.h>
+#include <Interface/IMenu.h>
 #include <Interface/UI.h>
 #include <Misc/GameVM.h>
 #include <RTTI.h>
@@ -48,6 +49,24 @@ TESForm* ResolveForm(uint32_t aId, FormType aType)
 {
     auto* form = aId ? TESForm::GetById(aId) : nullptr;
     return form && form->formType == aType && !form->IsDeleted() ? form : nullptr;
+}
+
+MenuInput ReadMenuInput(UI& aUi)
+{
+    // 82082 and 82083 own menuStack under this lock. Release it before touching the player.
+    const auto lock = aUi.TryMenus();
+    if (!lock || aUi.closingAllMenus || (aUi.menuStack.length && !aUi.menuStack.data))
+        return MenuInput::Unavailable;
+    if (!aUi.menuStack.length)
+        return MenuInput::Free;
+    // Co-op removes the pause flags. A gamepad can also clear UsesCursor on a still-interactive menu.
+    constexpr uint32_t input = IMenu::kUsesMenuContext | IMenu::kModal | IMenu::kApplicationMenu |
+                               IMenu::kInventoryItemMenu | IMenu::kUsesCursor | IMenu::kUpdateUsesCursor |
+                               IMenu::kPausesGame;
+    for (const auto* menu : aUi.menuStack)
+        if (menu && !(menu->uiMenuFlags & IMenu::kAlwaysOpen) && (menu->uiMenuFlags & input))
+            return MenuInput::Taken;
+    return MenuInput::Free;
 }
 
 PackageSlot Running(const AIProcess& aProcess)
@@ -111,7 +130,7 @@ ScreenView PlayerScreen::Read() const
 
 ScenePlayer PlayerScreen::Stage(const Location& aHost) const
 {
-    const auto* ui = UI::Get();
+    auto* ui = UI::Get();
     auto* player = PlayerCharacter::Get();
     // Use Movement's CellKey on both sides. Generated exterior forms are private to each game.
     const auto here = m_actors.ReadPlayerPlace();
@@ -131,8 +150,8 @@ ScenePlayer PlayerScreen::Stage(const Location& aHost) const
             .mounted = player->GetRiddenMount() != nullptr,
             .paired = player->InPair() || player->IsInKillMove(),
             .knocked = player->actorState.GetKnockState() != 0 || here->lying,
-            .crafting = ui->GetMenuOpen("Crafting Menu"),
-            .travelling = player->queuedTarget.Valid};
+            .travelling = player->queuedTarget.Valid,
+            .menu = ReadMenuInput(*ui)};
 }
 
 std::optional<PackageSlot> PlayerScreen::StartPackage(uint32_t aForm)

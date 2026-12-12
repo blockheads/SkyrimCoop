@@ -42,11 +42,19 @@ struct PackageSlot
     bool operator==(const PackageSlot&) const = default;
 };
 
+enum class MenuInput : uint8_t
+{
+    Free,
+    Taken,
+    Unavailable
+};
+
 struct ScenePlayer
 {
     SubjectId cell{}, attachedExterior{};
     PackageSlot running;
-    bool idle{}, driven{}, dead{}, mounted{}, paired{}, knocked{}, crafting{}, travelling{};
+    bool idle{}, driven{}, dead{}, mounted{}, paired{}, knocked{}, travelling{};
+    MenuInput menu{};
 };
 
 struct ScreenView

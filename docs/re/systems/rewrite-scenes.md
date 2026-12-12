@@ -149,9 +149,18 @@ reads use Movement's `CellKey`, including worldspace and signed grid coordinates
 for a generated cell. No cell is loaded to play a walk.
 
 The walk also waits through travel, death, a fall, a mounted or paired action,
-crafting, and an unrelated AI hold or running package. A blocked player can take
+an interactive menu, and an unrelated AI hold or running package. A blocked player can take
 the current walk once safe. A finished walk has no replay. A script's own request
 for AI control can outlast the package.
+
+The frame [tries the menu stack lock](rewrite-time.md#who-owns-the-menu-stack)
+once. A busy job defers starting or changing a package. On a successful read we
+yield to a menu using a menu input context, modal, item, application, cursor or
+pause flags. Include the cursor update flag because a gamepad can clear the cursor
+bit (82310). This also covers interactive dialogue. Persistent overlays stay up.
+This assumes a personal menu still advertises input after co-op removes its pause
+flags. A custom movie with no such flags is invisible to this check. The walk
+never dismisses a menu.
 
 * 40586 at RVA 7559f0 calls the movement controller at +60 or +68 hex. On release
   it reads the running package through the player process, handles camera type 37,
