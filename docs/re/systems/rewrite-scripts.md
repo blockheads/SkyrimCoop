@@ -111,3 +111,25 @@ PlayerRef comparison, a guest purchase and fine, a timer across death and return
 after its doer leaves, a late trainer process and a guest MCM event. Measure a script-heavy
 host area with and without the dispatch hooks. The fake exercises decisions and frame order.
 It cannot establish hook ABI, VM locking, 3D availability or menu input in Skyrim.
+
+## Reading personal quest registrations on 1.7.104
+
+[Read-only journal](../journal/1.7.104/rewrite-personal-scripts.tsv). The game-time path is a separate heap.
+Form.RegisterForSingleUpdateGameTime (55876) sets r9b to 1 at 0x140a37a66. The repeating 55880
+clears r9d at 0x140a37bc6. Both tail-call 53939 (0x140a37a81 and 0x140a37be1) with SkyrimVM,
+hours, handle and the single flag. At 0x1409d96c5–0x1409d96d5 it takes at least 1/60 hour
+(0x1418d56d0) and truncates hours times 41.666668 (0x1419929d0) to ticks, 1000 per game day.
+
+53939 locks VM+0x724 at 0x1409d9702–0x1409d9712. At 0x1409d9727–0x1409d975a it searches the
+pointer array at +0x748, count +0x758, by handle at entry +0x10. A new 24-byte entry gets
+single, due, interval and handle at +4, +8, +0xc and +0x10 (0x1409d985d–0x1409d9867).
+Replacing a registration writes interval and due only (0x1409d979b–0x1409d97aa). 54036
+takes the clock lock at VM+0x694 and reads +0x6a8 at 0x1409e380e.
+
+For real time 55879 tail-calls 53937 at 0x140a37b81. The multiplier at 0x141b5bffc is
+1000. The interval is clamped to 33–86400000 ms (0x1409d92c4–0x1409d92ec). Same lock and
+entry shape, array +0x730, count +0x740 (0x1409d931b–0x1409d936e and 0x1409d947d–0x1409d9487).
+54034 reads +0x6a0 at 0x1409e370e. The two Form unregistration wrappers 55887 and 55888 pass
+the handle in rdx to 53938 and 53940 (0x140a37f5e and 0x140a37fae). They lock +0x724 and
+select +0x730 and +0x748 at 0x1409d961b and 0x1409d99fb. These are direct registration
+paths. No timing or load ordering was measured in a running game.

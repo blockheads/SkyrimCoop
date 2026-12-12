@@ -1,0 +1,16 @@
+time	op	id	rva	item
+2026-12-12T21:06:02Z	read	53926	0x9d7450	{"name":"SkyrimVM::ProcessRegisteredUpdates"}
+2026-12-12T21:06:16Z	read	53939	0x9d96a0	{"name":"SkyrimVM::sub_53939"}
+2026-12-12T21:06:30Z	read	54036	0x9e37f0	{"name":"SkyrimVM::sub_54036"}
+2026-12-12T21:06:30Z	read	55876	0xa37a30	{"name":"papyrus::Form::RegisterForSingleUpdateGameTime"}
+2026-12-12T21:06:30Z	read	217292	0x19929d0	{"name":"dword_1419929D0"}
+2026-12-12T21:06:30Z	read	203952	0x18d56d0	{"name":"dword_1418D56D0"}
+2026-12-12T21:06:38Z	read	53938	0x9d95b0	{"name":"SkyrimVM::sub_53938"}
+2026-12-12T21:06:38Z	read	53940	0x9d9990	{"name":"SkyrimVM::sub_53940"}
+2026-12-12T21:06:38Z	read	54034	0x9e36f0	{"name":"SkyrimVM::sub_54034"}
+2026-12-12T21:06:38Z	read	53937	0x9d92a0	{"name":"SkyrimVM::RegisterForUpdate"}
+2026-12-12T21:07:08Z	read	55879	0xa37b30	{"name":"papyrus::Form::RegisterForUpdate"}
+2026-12-12T21:07:08Z	read	55880	0xa37b90	{"name":"papyrus::Form::RegisterForUpdateGameTime"}
+2026-12-12T21:07:08Z	read	55887	0xa37f20	{"name":"papyrus::Form::UnregisterForUpdate"}
+2026-12-12T21:07:08Z	read	55888	0xa37f70	{"name":"papyrus::Form::UnregisterForUpdateGameTime"}
+2026-12-12T21:07:08Z	read	187058	0x1b5bffc	{"name":"dword_141B5BFFC"}
