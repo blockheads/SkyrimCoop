@@ -28,14 +28,11 @@ bool Inventory::Collecting(ItemId aBase) const
     });
 }
 
-void Inventory::PresentObjects(std::span<const SubjectId> aRetained)
+void Inventory::PresentObjects()
 {
     for (auto& [id, work] : m_objects)
     {
         if (work.waiting || std::holds_alternative<AwaitReference>(work.step))
-            continue;
-        if (std::holds_alternative<RemoveReference>(work.step) &&
-            std::ranges::find(aRetained, id) != aRetained.end())
             continue;
         if (!std::holds_alternative<std::monostate>(work.step))
         {

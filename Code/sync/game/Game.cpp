@@ -408,13 +408,12 @@ void Game::BetweenFrames()
         m_live->time.BetweenFrames(loop, m_now);
         if (m_ports.time && m_live->host && m_live->session.AcceptingInput())
             m_live->host->time.BetweenFrames(loop, *m_ports.time, m_now);
-        std::vector<SubjectId> retained;
         if (m_ports.crime && m_live->host && m_live->session.AcceptingInput())
         {
-            retained = m_live->host->crime.Alarm(loop, m_now);
+            m_live->host->crime.Alarm(loop);
             ReturnEvidence();
         }
-        m_live->inventory.BetweenFrames(loop, HostItems(), m_now, retained);
+        m_live->inventory.BetweenFrames(loop, HostItems(), m_now);
         TravelBetweenFrames();
         RecoverPlayers();
         if (!m_live->deaths.Returning())

@@ -20,7 +20,7 @@ bool Inventory::PickUp(SubjectId aObject)
             work.step = AwaitReference{m_actor};
     }
     else if (*seen.inWorld && seen.stack)
-        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, *seen.stack}));
+        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, *seen.stack, m_port.WouldSteal(aObject)}));
     return true;
 }
 
@@ -35,7 +35,7 @@ FollowUp Inventory::MatchRoll(SubjectId aObject, const RollCorrection& aRoll)
     if (step == RollStep::Wait)
         return FollowUp::Wait;
     if (step == RollStep::Take)
-        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, aRoll.expected}));
+        m_session.Send(MessageFrom<RequestTake>({aObject, m_actor, aRoll.expected, m_port.WouldSteal(aObject)}));
     return FollowUp::Done;
 }
 

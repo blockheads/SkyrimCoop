@@ -24,18 +24,44 @@ TEST_CASE_METHOD(CrimeGames, "The keeper saw the guest at pickup even if that pl
     CHECK(other.law.state == home.law.state);
 }
 
-TEST_CASE_METHOD(CrimeGames, "A guest pickup refused by Skyrim never raises theft and the receipt expires",
+TEST_CASE_METHOD(CrimeGames, "A guest allowed by the owner takes freely even if the host would steal",
                  "[crime][loose][req:features/crime:R1]")
 {
-    guest.items.refusePickup = true;
-    Take();
+    home.items.forbidden.insert(cup);
+    Take(false);
     CHECK(home.law.thefts.empty());
-    REQUIRE(guest.items.pickupAttempts == 1);
-    Frame(35);
     CHECK_FALSE(home.items.objects.at(cup));
-    guest.law.input->Alarm({.player = second, .pickup = cup});
+    CHECK(bags.CountStack(ben, Stolen()) == 1);
+}
+
+TEST_CASE_METHOD(CrimeGames, "Only a granted take sounds the alarm, without a second guest message",
+                 "[crime][loose][req:features/crime:R1]")
+{
+    const auto item = Stolen();
+    bags.Place({cup, item, true});
+    for (auto* side : {&home, &guest})
+    {
+        side->items.objects[cup] = true;
+        side->items.stacks[cup] = {item, 1};
+    }
+    guest.items.forbidden.insert(cup);
+    guest.items.stacks[cup].count = 2;
+    Tap(guest.game);
     Frame();
-    CHECK(home.law.thefts.empty());
+    REQUIRE(home.law.thefts.empty());
+    guest.items.stacks[cup].count = 1;
+    Tap(guest.game);
+    Tap(guest.game);
+    guest.Step(now + 2000);
+    for (auto& packet : guest.game.Outgoing())
+        host.Bind(ben).Receive(std::move(packet.bytes));
+    // The guest does not receive the grant or send anything else while the host retires the reference.
+    for (int step = 0; step < 4; ++step)
+        home.Step(now += 50);
+    CHECK(guest.items.pickups.empty());
+    REQUIRE(home.law.thefts.size() == 1);
+    CHECK(home.law.thefts.front().player == second);
+    CHECK_FALSE(home.items.objects.at(cup));
 }
 
 TEST_CASE_METHOD(CrimeGames, "Another player in sight cannot expose a hidden guest or revive a dropped crime",

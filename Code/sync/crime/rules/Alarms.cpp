@@ -8,8 +8,6 @@ bool ValidAlarm(PlayerId aSender, const Offence& aAlarm, const ActorFacts& aPlay
     if (!aPlayer.player || !aPlayer.alive || aPlayer.owner != aSender || aPlayer.body != aAlarm.player ||
         aAlarm.sequence <= aLast)
         return false;
-    if (aAlarm.pickup != SubjectId{})
-        return !aAlarm.lock && !aAlarm.opening && aAlarm.victim == ActorLife{};
     if (aAlarm.lock)
         return aAlarm.opening && aAlarm.lock < 0xff000000 && aAlarm.victim == ActorLife{};
     return !aAlarm.opening && aAlarm.victim.actor != SubjectId{} && !aVictim.player && aVictim.alive &&
@@ -34,10 +32,10 @@ bool HasGrudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown)
     return aEnemy || aVictim || aAngry || aKnown;
 }
 
-bool IllegalTake(bool aCreated, bool aSameCell, bool aAllowed, bool aOwnerLoaded)
+bool IllegalTake(bool aCreated, bool aSameCell, bool aOwnerLoaded)
 {
-    // Permission belongs to the item. A created item can name its owner in another loaded cell.
-    return !aAllowed && (aCreated ? aOwnerLoaded : aSameCell);
+    // Permission was decided on the taking character. A created item can name its owner in another loaded cell.
+    return aCreated ? aOwnerLoaded : aSameCell;
 }
 
 bool Evidence(const StackKey& aItem, ItemId aOwner)

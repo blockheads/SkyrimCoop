@@ -116,7 +116,7 @@ void Inventory::ReadersFinished()
     m_readersFinished = true;
 }
 
-void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow, std::span<const SubjectId> aRetained)
+void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow)
 {
     m_presenting = true;
     ObserveHand(aNow);
@@ -134,7 +134,7 @@ void Inventory::BetweenFrames(GameLoop, HostInventory* apHost, uint64_t aNow, st
     else if (m_session.AcceptingInput())
         MirrorAliases();
     PresentDrops(apHost);
-    PresentObjects(aRetained);
+    PresentObjects();
     RefreshStacks();
     AdjustStacks();
     if (auto* aliases = m_port.Aliases())

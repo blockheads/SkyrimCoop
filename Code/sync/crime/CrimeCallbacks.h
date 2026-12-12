@@ -19,7 +19,7 @@ struct CrimeCallbacks
     [[nodiscard]] WitnessDecision Pending(uintptr_t aProcess, uintptr_t aCrime, uint32_t aWitness) const;
     void Resolved(uintptr_t aProcess, uintptr_t aCrime);
     [[nodiscard]] static bool Grudge(bool aEnemy, bool aVictim, bool aAngry, bool aKnown);
-    [[nodiscard]] static bool TheftAlarm(bool aCreated, bool aSameCell, bool aAllowed, bool aOwnerLoaded);
+    [[nodiscard]] static bool TheftAlarm(bool aCreated, bool aSameCell, bool aOwnerLoaded);
 
   private:
     struct Finding

@@ -7,7 +7,6 @@ struct TESForm;
 struct PlayerCharacter;
 namespace Coop::Native
 {
-[[nodiscard]] SubjectId GrantedObject();
 [[nodiscard]] bool ItemBase(const TESForm* apBase);
 [[nodiscard]] std::optional<SubjectId> Target();
 [[nodiscard]] LocalObject InspectPlaced(SubjectId aObject);
@@ -34,6 +33,7 @@ class PlacedItems final : public InventoryPort, public GripPort, public AliasPor
     }
     AliasObservation Transfer(const AliasWork& aWork) override;
     bool Mark(const StackKey& aItem) override;
+    bool WouldSteal(SubjectId aObject) const override;
     bool IsKey(ItemId aBase) override;
     GripPort* Grips() override
     {

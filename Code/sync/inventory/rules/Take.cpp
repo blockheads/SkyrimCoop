@@ -60,7 +60,7 @@ std::variant<Taken, Reason> DecideTake(const Taker* apPlayer, const LooseItem* a
         return Reason::DifferentStack;
     if (aCount > INT32_MAX - apItem->count)
         return Reason::Overflow;
-    return Taken{apItem->object, apItem->grip, {}, {apItem->item, apItem->count}};
+    return Taken{apItem->object, apItem->grip, {}, {apItem->item, apItem->count}, aTap.theft};
 }
 
 RollStep DecideRoll(SubjectId aObject, const RollCorrection& aRoll, const LocalObject& aLocal, ActorLife aActor)

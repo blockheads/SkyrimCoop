@@ -41,6 +41,11 @@ struct FakeInventory final : InventoryPort, GripPort, AliasPort, DropPort
     bool reader{};
     std::function<void()> reenter;
     std::set<ItemId> keys;
+    std::set<SubjectId> forbidden;
+    bool WouldSteal(SubjectId aObject) const override
+    {
+        return forbidden.contains(aObject);
+    }
     bool IsKey(ItemId aBase) override
     {
         return keys.contains(aBase);

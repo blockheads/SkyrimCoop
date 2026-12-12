@@ -130,9 +130,10 @@ struct Take
     SubjectId object{};
     ActorLife actor{};
     Quantity seen;
+    bool theft{}; // 40533 permission on the taking character
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, actor, seen);
+        a(object, actor, seen, theft);
     }
     bool operator==(const Take&) const = default;
 };
@@ -166,9 +167,10 @@ struct Taken
     std::optional<Grip> released;
     PlayerId winner{};
     Quantity stack;
+    bool theft{};
     template <class T> void Fields(T& a) noexcept
     {
-        a(object, released, winner, stack);
+        a(object, released, winner, stack, theft);
     }
     bool operator==(const Taken&) const = default;
 };

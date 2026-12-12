@@ -83,13 +83,6 @@ bool Justice::Copy(const Actor* apActor) const
     return row && row->side == CombatSide::OtherPlayer;
 }
 
-bool Justice::Owned(SubjectId aObject) const
-{
-    auto* object = ResolvePlacedItem(aObject);
-    return object && PlayerCharacter::Get() && !object->IsDeleted() && object->GetOwner() &&
-           !object->IsAnOwner(PlayerCharacter::Get(), true, false);
-}
-
 void Justice::Steal(const Theft& aDeed)
 {
     const auto actors = m_combat.Actors();
@@ -110,9 +103,6 @@ void Justice::Steal(const Theft& aDeed)
     if (aDeed.container)
     {
         if (target->GetHandle().handle.iBits != aDeed.container->handle || !same)
-            return;
-        // The guest's menu can still say Steal after a change of ownership. Recheck on the host.
-        if (target->IsAnOwner(player, true, false))
             return;
         const auto total = StealValue(target, aDeed.stack);
         auto* owner = target->GetOwner();
@@ -137,7 +127,7 @@ void Justice::Steal(const Theft& aDeed)
     const auto found = handle ? Reference(handle) : Reference{};
     auto* keeper = found.Get();
     const bool loaded = keeper && keeper->currentProcess && keeper != player && !Copy(keeper);
-    if (CrimeCallbacks::TheftAlarm(created, same, target->IsAnOwner(player, true, false), loaded))
+    if (CrimeCallbacks::TheftAlarm(created, same, loaded))
         steal(player, created ? keeper : target, target->baseForm, aDeed.stack.count, 0, owner, true);
 }
 
@@ -155,12 +145,7 @@ void Justice::StealAlarm(Actor* apActor, TESObjectREFR* apRef, TESForm* apItem, 
             if (!m_canAct() || (!apItem && aTotal > 0 && !s_doer))
                 return;
             if (!world->host)
-            {
-                const auto object = GrantedObject();
-                if (object != SubjectId{} && apItem && aCount > 0)
-                    world->input->Alarm({.player = Body(apActor, true), .pickup = object});
-                return;
-            }
+                return; // The accepted pickup carries the taking player's permission.
             const ScopedSet scope(s_doer, s_doer ? s_doer : apActor);
             return apReal(apActor, apRef, apItem, aCount, aTotal, apOwner, aWarn);
         }
@@ -247,7 +232,7 @@ bool Justice::TryLock(ActorLife aPlayer, uint32_t aLock)
     auto* target = Cast<TESObjectREFR>(TESForm::GetById(aLock));
     if (!target || target->IsDeleted() || target->formType != FormType::Reference || !thief.Get() ||
         !target->GetParentCellEx() || target->GetParentCellEx() != thief.Get()->GetParentCellEx() ||
-        target->IsAnOwner(player, true, false))
+        !ProcessLists::Get())
         return false;
     const ScopedSet scope(s_doer, thief.Get());
     const ScopedSet active(LockTarget(), target);

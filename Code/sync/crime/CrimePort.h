@@ -16,7 +16,6 @@ struct CrimePort
     virtual void Show(BountyLine aLine) = 0;
     virtual void Caught(uint32_t aOpening) = 0;
     virtual void LoseProgress(int32_t aBounty) = 0;
-    [[nodiscard]] virtual bool Owned(SubjectId aObject) const = 0;
     virtual void FailedDeposit(const HolderTarget& aTarget, const Quantity& aDue) = 0;
     virtual void Steal(const Theft& aDeed) = 0;
     virtual void Pickpocket(ActorLife aPlayer, ActorLife aVictim) = 0;

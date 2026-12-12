@@ -80,10 +80,6 @@ struct FakeJustice final : CrimePort
             state.holds.push_back({holdFaction});
         state.holds.front().nonViolent += aPrice;
     }
-    bool Owned(SubjectId) const override
-    {
-        return true;
-    }
     std::vector<Quantity> failed;
     void FailedDeposit(const HolderTarget&, const Quantity& aDue) override
     {
@@ -197,7 +193,7 @@ struct CrimeGames
                 game->Step(now + 2000);
         }
     }
-    void Take()
+    void Take(bool aTheft = true)
     {
         const auto item = Stolen();
         bags.Place({cup, item, true});
@@ -207,14 +203,11 @@ struct CrimeGames
             side->items.stacks[cup] = {item, 1};
         }
         Frame();
-        guest.items.reenter = [&] {
-            if (!guest.items.pickups.empty())
-                guest.law.input->Alarm({.player = second, .pickup = cup});
-        };
+        if (aTheft)
+            guest.items.forbidden.insert(cup);
         Tap(guest.game);
         Tap(guest.game);
         Frame();
-        guest.items.reenter = {};
     }
     void Arrest()
     {
