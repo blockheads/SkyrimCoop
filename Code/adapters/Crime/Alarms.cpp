@@ -111,6 +111,9 @@ void Justice::Steal(const Theft& aDeed)
     {
         if (target->GetHandle().handle.iBits != aDeed.container->handle || !same)
             return;
+        // The guest's menu can still say Steal after a change of ownership. Recheck on the host.
+        if (target->IsAnOwner(player, true, false))
+            return;
         const auto total = StealValue(target, aDeed.stack);
         auto* owner = target->GetOwner();
         if (!owner && aDeed.stack.item.owner < ItemId{0xff000000})

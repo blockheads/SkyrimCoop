@@ -108,6 +108,32 @@ TEST_CASE_METHOD(CrimeGames, "Only the successful theft from a holder is valued 
     CHECK(guest.law.lines.empty());
 }
 
+TEST_CASE_METHOD(CrimeGames, "A successful pickpocket uses the leveled owner's original form on both games",
+                 "[crime][pickpocket][container-transfer][req:features/crime:R1][req:general/once:R4]")
+{
+    constexpr uint32_t form = 0xff123456;
+    const ItemId original{0x17045};
+    const StackKey plain{Stolen().base};
+    home.actors.population = std::vector<NpcObservation>{{form, 91, Dressed(guard)}};
+    home.holders.objects[form] = {91, original, {{plain, 1}}, true};
+    Frame();
+    const auto copy = guest.actors.actors.at(NpcSubject(form)).key;
+    REQUIRE(copy.form != form);
+    const HolderMenu pocket{copy.form, 92, true};
+    guest.holders.objects[pocket.form] = {pocket.handle, ItemId{0xff987654}, {{plain, 1}}, true};
+    guest.game.Holders().Use({pocket});
+    Frame();
+    for (int attempt = 0; attempt != 2; ++attempt)
+        guest.game.Holders().Use({pocket, HolderMove{HolderActions::Steal, {plain, 1}}});
+    Frame();
+    CHECK(home.holders.objects.at(form).items.empty());
+    CHECK(guest.holders.objects.at(pocket.form).items.empty());
+    CHECK(bags.CountStack(ben, Stolen(original)) == 1);
+    CHECK(guest.items.CountStack(Stolen(original)) == 1);
+    CHECK(home.law.thefts.empty());
+    CHECK(home.law.pockets.empty());
+}
+
 TEST_CASE_METHOD(CrimeGames, "A caught pickpocket reports a victim and a lock stops rolling at the first catch",
                  "[crime][pickpocket][req:features/crime:R1]")
 {
@@ -129,8 +155,8 @@ TEST_CASE_METHOD(CrimeGames, "A caught pickpocket reports a victim and a lock st
 }
 
 TEST_CASE("A guest's guard line spends the combined purse once and sends all stolen lists to the host chest",
-          "[crime][dialogue][party-aggro][req:features/dialogue:R8][req:features/crime:R2][req:party/"
-          "party-payment:R1][req:party/party-payment:R2]")
+          "[crime][dialogue][party-aggro][req:features/dialogue:R8][req:features/crime:R2]"
+          "[req:party/party-payment:R1][req:party/party-payment:R2]")
 {
     const auto item = Stolen();
     const auto ring = Stolen(ItemId{0x56});
