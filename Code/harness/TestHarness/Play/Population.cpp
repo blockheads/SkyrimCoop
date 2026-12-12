@@ -230,6 +230,12 @@ Json Population(uint64_t aFrames, int64_t aFrameMs)
         if (changed)
             ++changedModels;
         Json row{{"form", actor->formID},
+                 {"handle", handle},
+                 {"base_form", npc->formID},
+                 {"flags", actor->formFlags},
+                 {"game_flags", actor->inGameFormFlags},
+                 {"change_flags", actor->GetChangeFlags()},
+                 {"deleted", actor->IsDeleted()},
                  {"model_changed", changed},
                  {"base", base},
                  {"before_base", original != s_originals.end() ? original->second.base : 0},

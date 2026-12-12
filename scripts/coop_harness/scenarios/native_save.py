@@ -1,11 +1,13 @@
 """An ordinary host save takes both players back. Guest save and load requests are refused."""
 import os
 import shutil
+import sys
 import uuid
 from contextlib import ExitStack
 from pathlib import PureWindowsPath
 
 from . import arrival, population
+from ..common import ROOT
 from ..utilities import log
 
 
@@ -131,6 +133,20 @@ def refused(ctx, command, reason):
     log(ctx.expect_logged("guest", f"Save or load declined: {reason}", since))
 
 
+def spawned_changes(path, actor):
+    """Separate a save that includes a co-op actor from one that leaves a live actor behind."""
+    sys.path.insert(0, str(ROOT / "scripts/re"))
+    import save_diff
+    data = save_diff.Save(path)
+    return {f"{key:08X}": {field: entry[field] for field in ("type", "flags", "version")}
+            for key, entry in data.created.items() if key in (actor["form"], actor["base_form"])}
+
+
+def same_spawn(first, actors):
+    return next((a for a in actors if a["mode"] == "local" and a["form"] == first["form"]
+                 and a["handle"] == first["handle"] and a["base_form"] == first["base_form"]), None)
+
+
 def run(ctx):
     """Save both characters through the console, refuse guest requests and follow an ordinary host load."""
     entered = arrival.run(ctx)
@@ -148,7 +164,14 @@ def run(ctx):
     records = expect_counts(ctx, saved, archive=True)
 
     with ExitStack() as files:
+        actors = ctx.player_command("host", {"cmd": "population"})["actors"]
+        before = population.one(actors, "subject", (1 << 32) | 2)
+        if not before or not before["ready"]:
+            raise ctx.failure(f"Missing player copy before saving: {actors}")
+        log(f"Host guest copy before saving {before}")
         checkpoint(ctx, files, host, guest)
+        changes = spawned_changes(host, before)
+        log(f"Host ESS contains these guest copy change forms: {changes}")
         unused(ctx, blocked)
         refused(ctx, f"save {blocked.stem}", "Only the host saves")
         unused(ctx, blocked)
@@ -185,3 +208,9 @@ def run(ctx):
         end = population.observe(ctx, "the same innkeeper keeps playing after the load",
                                  lambda h, g: population.playing(first, population.innkeeper(h, g), .25))
         log(population.describe(end))
+        actors = end["host"]["actors"]
+        log(f"Host actors after reload: {actors}")
+        if same_spawn(before, actors):
+            population.verify_retirement(ctx, {"host": {before["form"]}})
+        if changes:
+            raise ctx.failure(f"The host serialized the temporary guest copy: {changes}")

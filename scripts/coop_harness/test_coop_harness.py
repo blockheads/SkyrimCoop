@@ -12,6 +12,13 @@ from .runtime import Runtime
 
 
 class NativeSave(unittest.TestCase):
+    def test_a_temporary_copy_cannot_come_back_as_a_local_actor(self):
+        previous = dict(mode="copy", form=0xFF000830, handle=193, base_form=0xFF00082F)
+        local = dict(previous, mode="local")
+        self.assertEqual(native_save.same_spawn(previous, [local]), local)
+        for change in (dict(handle=211), dict(form=0xFF000940), dict(base_form=0xFF000931), dict(mode="copy")):
+            self.assertIsNone(native_save.same_spawn(previous, [dict(local, **change)]))
+
     def setUp(self):
         self.ctx = Reporting()
         self.ctx.wait_for = self.observe
