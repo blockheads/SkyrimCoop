@@ -1,0 +1,157 @@
+#include <array>
+#include <fake/FightGames.h>
+#include <game/GameInput.h>
+
+using namespace Coop;
+using namespace Coop::Tests;
+
+TEST_CASE_METHOD(FightGames,
+                 "A guest's adjusted strike costs the host NPC health once and carries the selected stagger",
+                 "[combat][melee-stagger][req:general/own-game-first:R3][req:general/once:R1][req:features/combat:R2]")
+{
+    guest.StrikeAt(guard, 32.5f, .75f);
+    Frames(1);
+    CHECK(guest.native.bars == std::vector{guard});
+    CHECK(home.native.hits.empty());
+    Frames();
+    CHECK(home.native.hits == std::vector{Strike{second, guard, 32.5f, .75f, 1}});
+    CHECK(home.native.health.at(guard.actor) == 147.5f);
+    CHECK(home.native.retaliated == std::vector{second});
+    CHECK(guest.native.hits.empty());
+    auto hurt = Dressed(guard);
+    hurt.state.health.current = home.native.health.at(guard.actor);
+    host.Actors().Report(hurt);
+    Frames(10);
+    CHECK(guest.actors.actors.at(guard.actor).state.health.current == 147.5f);
+    JoinThird();
+    CHECK(other.actors.actors.at(guard.actor).state.health.current == 147.5f);
+    CHECK(other.native.hits.empty());
+    CHECK(other.native.bars.empty());
+}
+
+TEST_CASE_METHOD(
+    FightGames, "Between players only the struck game takes the hit, with no retaliation",
+    "[combat][friendly-fire][req:party/between-players:R1][req:party/between-players:R3][req:general/once:R1]")
+{
+    JoinThird();
+    guest.StrikeAt(first, 17);
+    home.StrikeAt(second, 19);
+    guest.StrikeAt(third, 21);
+    Frames(8);
+    CHECK(home.native.hits == std::vector{Strike{second, first, 17, 0, 1}});
+    CHECK(guest.native.hits == std::vector{Strike{first, second, 19, 0, 1}});
+    CHECK(other.native.hits == std::vector{Strike{second, third, 21, 0, 2}});
+    for (auto* player : {&home, &guest, &other})
+    {
+        CHECK(player->native.retaliated.empty());
+        CHECK_FALSE(player->game.InCombat());
+    }
+}
+
+TEST_CASE_METHOD(FightGames, "A host group can target the guest while attacking somebody else and survives a copy warp",
+                 "[combat][compass][copy-combat][req:features/combat:R2][req:party/the-partys:R7]")
+{
+    auto& wolf = home.native.local[guard.actor];
+    wolf = {guard, 1, 0, first, {first}};
+    Frames();
+    CHECK_FALSE(guest.native.Dot(guard, second));
+    CHECK(guest.game.InCombat());
+    CHECK_FALSE(guest.game.InCombat(ben));
+    wolf.enemies.push_back(second);
+    Frames();
+    CHECK(guest.native.Dot(guard, second));
+    CHECK(guest.native.copies.at(guard.actor).target == first);
+    CHECK(guest.game.InCombat(ben));
+    guest.native.copies.erase(guard.actor);
+    Frames();
+    CHECK(guest.native.Dot(guard, second));
+    JoinThird();
+    CHECK(other.native.copies.at(guard.actor) == wolf);
+    CHECK(other.game.InCombat());
+    CHECK_FALSE(other.game.InCombat(cy));
+    home.native.local.clear();
+    Frames();
+    CHECK_FALSE(guest.native.Dot(guard, second));
+    CHECK_FALSE(host.InCombat());
+    CHECK_FALSE(other.game.InCombat());
+}
+
+TEST_CASE_METHOD(FightGames, "A distant player's own fight blocks the party until that player dies",
+                 "[combat][copy-combat][req:party/the-partys:R7]")
+{
+    guest.native.local[second.actor] = {second, 2, 78, guard, {guard}};
+    Frames(6);
+    CHECK(host.InCombat());
+    CHECK(host.InCombat(ben));
+    CHECK_FALSE(host.InCombat(ana));
+    CHECK(home.native.copies.at(second.actor).state == 2);
+    host.SetPlayer(ben, {second, false});
+    Frames();
+    CHECK_FALSE(host.InCombat());
+    CHECK_FALSE(guest.game.InCombat());
+}
+
+TEST_CASE_METHOD(FightGames, "A far guest can pull a guard off the host by doing more real damage",
+                 "[party-aggro][combat][req:features/combat:R1]")
+{
+    home.native.local[guard.actor] = {guard, 1, 17, first, {first, second}};
+    home.native.input->LostHealth(guard, first, 10);
+    guest.StrikeAt(guard, 25);
+    Frames(7);
+    std::array candidates{Candidate{first, 1, true, false, 20}, Candidate{second, 1800, true, false, 20}};
+    const auto select = [&](ActorLife aCurrent) {
+        const auto& enemy = home.native.enemies.at(guard.actor);
+        REQUIRE(enemy.hostile);
+        return CombatCallbacks::Select(enemy, aCurrent, candidates, home.native.tick);
+    };
+    CHECK(select(first) == second);
+    candidates[1].invisible = true;
+    CHECK(select(second) == first);
+    candidates[1].invisible = false;
+    home.native.input->LostHealth(guard, first, 50);
+    Frames();
+    CHECK(select(second) == first);
+    CHECK(guest.native.enemies.empty());
+    host.Actors().RetireNpc(guard);
+    Frames();
+    CHECK_FALSE(home.native.enemies.contains(guard.actor));
+}
+
+TEST_CASE_METHOD(FightGames, "Unavailable references delay one hit, never carry another onto a replacement life",
+                 "[combat][req:general/once:R3][req:general/once:R4]")
+{
+    home.native.missing = true;
+    guest.StrikeAt(guard, 7);
+    Frames();
+    CHECK(home.native.hits.empty());
+    home.native.missing = false;
+    Frames();
+    REQUIRE(home.native.hits.size() == 1);
+    home.native.missing = true;
+    guest.StrikeAt(guard, 13);
+    Frames();
+    host.Actors().RetireNpc(guard);
+    host.Actors().Report(Dressed({guard.actor, LifeId{43}}));
+    Frames();
+    home.native.missing = false;
+    Frames();
+    CHECK(home.native.hits.size() == 1);
+}
+
+TEST_CASE_METHOD(FightGames, "A stale hit cannot survive the exit or travel gate", "[combat][req:general/once:R4]")
+{
+    GameInput actions;
+    CHECK_FALSE(actions.CanAct());
+    actions.playing = true;
+    CHECK(actions.CanAct());
+    actions.travelling = true;
+    CHECK_FALSE(actions.CanAct());
+    actions.travelling = false;
+    actions.leaving = true;
+    CHECK_FALSE(actions.CanAct());
+    auto old = guest.native.input;
+    REQUIRE(guest.game.ReleaseWorld());
+    old->Landed({second, guard, 24});
+    Frames();
+    CHECK(home.native.hits.empty());
+}
