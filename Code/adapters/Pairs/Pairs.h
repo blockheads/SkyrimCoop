@@ -4,6 +4,7 @@
 #include <Functions/Havok.h>
 #include <Functions/Pairs.h>
 #include <kill_moves/KillMovePort.h>
+#include <kill_moves/PairCallbacks.h>
 #include <map>
 #include <mutex>
 #include <span>
@@ -21,50 +22,25 @@ struct PairBinding
     bool copy{};
 };
 
-struct PairEligibility
-{
-    ActorKey key;
-    bool player{};
-    bool copy{};
-    bool dead{};
-    bool processMe{};
-    bool playerSummon{};
-};
-
-struct PairEvents
-{
-    // These observers can run inside the engine. Read published facts and post values only.
-    bool (*select)(const Attack&, PairSource);
-    void (*hit)(ActorLife, uint64_t);
-    bool (*protect)(ActorLife);
-    bool (*suppress)(const Contact&, bool aStarting);
-    std::optional<ActorLife> (*queued)(const QueuedKill&);
-    void (*cancelled)(CancelKill);
-    void (*delivered)(KillDelivery);
-    void (*ended)(PairEnded);
-
-    // Between frames. Accepted victim playback can supply its own nullable native credit.
-    bool (*eligible)(const PairEligibility&);
-    std::optional<ActorLife> (*credit)(const ActorKey&);
-    void (*award)(const Fatality&);
-};
-
 class Pairs final : public KillMovePort
 {
   public:
-    Pairs(ActorCopies& aCopies, PairEvents aEvents) : m_copies(aCopies), m_events(aEvents)
+    using AwardDeath = void (*)(const Fatality&);
+    Pairs(ActorCopies& aCopies, AwardDeath aAward) : m_copies(aCopies), m_award(aAward)
     {
     }
 
     // One complete publication per native update. Retire the previous world's bindings before a load.
-    void Publish(WorldId aWorld, uint64_t aTick, std::span<const PairBinding> aActors);
+    void Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const PairBinding> aActors);
+    void DetachJobs();
     void Forget(const void* apManager);
     void Clear();
     [[nodiscard]] bool HasPending() const;
-    [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const;
+    [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
     [[nodiscard]] bool ClipDeathAllowed(const ActorKey& aKey) const;
 
-    void WindUp(const Attack& aAttack) override;
+    [[nodiscard]] InstanceId ReserveInstance() override;
+    [[nodiscard]] bool WindUp(const Attack& aAttack) override;
     [[nodiscard]] PairObservation Observe(const Attack& aAttack) const override;
     void AllowClipDeath(const ActorKey& aVictim, bool aAllow) override;
     void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) override;
@@ -72,7 +48,7 @@ class Pairs final : public KillMovePort
     void RestrictPlayer(const NativeInstance& aInstance) override;
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;
     void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) override;
-    void Die(const ActorKey& aVictim) override;
+    void Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;
     void Award(const Fatality& aDeath) override;
 
     // Native entry points for Hooks::BindPairs.
@@ -99,7 +75,6 @@ class Pairs final : public KillMovePort
     {
         const void* address{}; // Equality only. The manager owns its lifetime.
         PairEnded pair;
-        bool starting{true};
         bool activated{};
         bool ended{};
         bool finishing{};
@@ -122,6 +97,7 @@ class Pairs final : public KillMovePort
     struct Entry
     {
         PairBinding binding;
+        std::shared_ptr<PairCallbacks> input;
         const Actor* identity{};
         const void* model{};
         const void* manager{};
@@ -137,7 +113,8 @@ class Pairs final : public KillMovePort
         QueuedKill queued;
         uint32_t handle{};
         const Actor* identity{};
-        std::optional<ActorLife> credit;
+        std::shared_ptr<PairCallbacks> input;
+        KillPermission permission;
         bool cancelled{};
         bool delivered{};
     };
@@ -160,9 +137,11 @@ class Pairs final : public KillMovePort
     static thread_local Job* s_pending;
     static thread_local Job* s_dispatch;
     ActorCopies& m_copies;
-    const PairEvents m_events;
+    const AwardDeath m_award;
     // Hold only for value transfers. Never call the engine or a subscriber under this lock.
     mutable std::mutex m_lock;
+    std::shared_ptr<PairCallbacks> m_input;
+    bool m_detached{};
     std::map<SubjectId, Entry> m_actors;
     std::map<const void*, Job> m_jobs;
     uint32_t m_dispatching{};

@@ -39,11 +39,19 @@ struct PairGame
         REQUIRE(seen);
         auto& actor = native.actors[aBody.actor];
         actor.key = seen->key;
+        const auto view = game.Actors().Status();
+        const auto& record = view->actors.at(aBody.actor).record;
+        actor.player = record.player;
+        native.eligibility[aBody.actor] = {actor.key, record.player, record.owner != player, false, true, false};
         playback.positions.try_emplace(aBody.actor, Location{hall, player == ben ? 210.f : 65.f});
         actor.hasClip = true;
         actor.controls = 31;
         actor.camera = 2;
         actor.random = 4;
+    }
+    [[nodiscard]] std::shared_ptr<PairCallbacks> Input()
+    {
+        return game.Kills().Callbacks();
     }
     PairEnded Active()
     {
@@ -57,6 +65,7 @@ struct PairGame
     {
         QueuedKill task;
         std::optional<ActorLife> credit;
+        bool allowed{};
     };
     Job Queue(const PairEnded& aPair, Origin aOrigin = Origin::ClipKill)
     {
@@ -68,18 +77,19 @@ struct PairGame
                               keys.victim.body,
                               aOrigin,
                               game.Actors().Status()->actors.at(keys.victim.body.actor).record.player};
-        return {task, game.Kills().Queued(task)};
+        const auto permission = Input()->Queued(task);
+        return {task, permission.credit, permission.allowed};
     }
     KillDelivery Execute(const Job& aJob, bool aHeld = false)
     {
         auto& actor = native.At(aJob.task.victim);
         const bool alive = !actor.dead;
-        if (!aHeld)
+        if (!aHeld && aJob.allowed && Input()->Permitted(aJob.task))
             actor.dead = true;
         auto place = actor.place;
         place.lying = true;
         KillDelivery done{world, aJob.task.task, actor.key.body, alive, !actor.dead, place, native.tick};
-        game.Kills().Delivered(done);
+        Input()->Delivered(done);
         return done;
     }
 };

@@ -47,17 +47,18 @@ void Pairs::QueueKill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFla
         const auto& pair = victim->scene->pair;
         const auto& actors = pair.instance.actors;
         const auto killer = Identify(apKiller);
-        if (killer && killer->scene && killer->scene->pair.instance == pair.instance &&
+        if (killer && killer->input == victim->input && killer->scene && killer->scene->pair.instance == pair.instance &&
             actors.attacker == killer->binding.key && actors.victim == victim->binding.key)
         {
             const auto origin = aCaller == QueueKillCaller::KillActor ? Origin::ClipKill : Origin::EndKill;
             job.queued = {{}, pair.pair, pair.instance, actors.attacker.body, actors.victim.body, origin,
                           victim->binding.player};
+            job.input = victim->input;
             job.handle = victim->binding.handle;
             job.identity = apVictim;
         }
     }
-    if (!job.identity && victim && m_events.protect(victim->binding.key.body))
+    if (!job.identity && victim && victim->input->Protected(victim->binding.key.body))
         return;
     // Both duplicate checks are inside Skyrim. Neither the call nor the queued bit proves acceptance.
     const ScopedSet pending(s_pending, job.identity ? &job : nullptr);
@@ -73,11 +74,14 @@ void Pairs::Push(TaskQueueInterface* apQueue, const BSPackedTask* apTask, Engine
     // 36911 reached Push. Even if the pool refuses it, 36993 must dispatch this buffer inline.
     {
         std::lock_guard guard(m_lock);
+        ++m_dispatching;
         job->queued.task = TaskId{++m_nextTask};
     }
-    job->credit = m_events.queued(job->queued);
+    job->permission = job->input->Queued(job->queued);
     {
         std::lock_guard guard(m_lock);
+        --m_dispatching;
+        job->cancelled = m_detached || job->input != m_input;
         m_jobs.emplace(apTask, *job);
     }
     apReal(apQueue, apTask);
@@ -126,8 +130,8 @@ void Pairs::Unlink(const void* apNode, const BSPackedTask* apOutput, bool aDispa
 
 void Pairs::Cancel(const Job& aJob) const
 {
-    if (!aJob.cancelled)
-        m_events.cancelled({aJob.queued.instance.actors.victim.world, aJob.queued.task});
+    if (aJob.permission.allowed && !aJob.cancelled)
+        aJob.input->Cancelled({aJob.queued.instance.actors.victim.world, aJob.queued.task});
 }
 
 bool Pairs::HasPending() const
@@ -153,7 +157,8 @@ void Pairs::Dispatch(const BSPackedTask* apTask, Engine::SignatureOf<36991>* apR
         return apReal(apTask);
     const auto& key = job->queued.instance.actors.victim;
     const auto current = Read(key.body);
-    if (!job->cancelled && apTask->handle == job->handle && current && current->binding.key.world == key.world &&
+    if (!job->cancelled && apTask->handle == job->handle && current && current->input == job->input &&
+        current->binding.key.world == key.world &&
         current->binding.handle == job->handle && current->identity == job->identity)
         apReal(apTask);
     if (!job->delivered)
@@ -181,29 +186,35 @@ void Pairs::Kill(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bo
 
     const auto& actors = job->queued.instance.actors;
     const auto row = Read(actors.victim);
-    if (!row || !row->clipDeath || !row->scene || row->scene->pair.instance != job->queued.instance ||
+    if (!job->permission.allowed || !job->input->Permitted(job->queued) || !row || row->input != job->input ||
+        !row->clipDeath || !row->scene || row->scene->pair.instance != job->queued.instance ||
         apVictim != job->identity || apVictim != row->identity || row->binding.handle != job->handle ||
         apVictim->IsDead())
         return;
 
     // Resolve the nullable native killer independently of the original killer recorded in QueuedKill.
-    const auto credited = job->credit == actors.attacker.body ? Read(actors.attacker) : std::nullopt;
+    const auto credited = job->permission.credit == actors.attacker.body ? Read(actors.attacker) : std::nullopt;
     const auto killer = credited ? Reference(credited->binding.handle, credited->identity, actors.attacker.form)
                                  : Reference{};
     ReleaseHold(*row, *apVictim);
+    const auto current = Read(actors.victim);
+    if (!current || current->input != job->input || current->identity != apVictim || !current->scene ||
+        current->scene->pair.instance != job->queued.instance || !current->clipDeath ||
+        !job->input->Permitted(job->queued) || apVictim->IsDead())
+        return;
     const ScopedSet player(s_player, apVictim);
     apReal(apVictim, killer.Get(), aDamage, aFlag, aImmediate);
 
     const auto after = Read(actors.victim);
-    if (after && after->identity == apVictim && apVictim->IsDead() && apVictim->parentCell)
+    if (after && after->input == job->input && after->identity == apVictim && apVictim->IsDead() && apVictim->parentCell)
     {
         job->delivered = true;
-        m_events.delivered({actors.victim.world, job->queued.task, actors.victim.body, true, false, Position(*apVictim),
-                            Tick()});
+        job->input->Delivered(
+            {actors.victim.world, job->queued.task, actors.victim.body, true, false, Position(*apVictim), Tick()});
     }
 }
 
-void Pairs::Die(const ActorKey& aVictim)
+void Pairs::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit)
 {
     const auto row = Read(aVictim);
     if (!row)
@@ -212,18 +223,19 @@ void Pairs::Die(const ActorKey& aVictim)
     auto* actor = ref.Get();
     if (!Current(*row, actor) || actor->IsDead())
         return;
-    const auto credit = m_events.credit(aVictim);
-    const auto killer = credit ? Read(*credit) : std::nullopt;
+    const auto killer = aCredit ? Read(*aCredit) : std::nullopt;
     const auto source = killer && killer->binding.key.world == aVictim.world
                             ? Reference(killer->binding.handle, killer->identity, killer->binding.key.form)
                             : Reference{};
     ReleaseHold(*row, *actor);
+    if (!Current(*row, actor) || !row->input->Read() || actor->IsDead())
+        return;
     const ScopedSet playback(s_playback, actor);
     actor->KillImpl(source.Get(), 100.f, true, false);
 }
 
 void Pairs::Award(const Fatality& aDeath)
 {
-    m_events.award(aDeath);
+    m_award(aDeath);
 }
 } // namespace Coop::Native

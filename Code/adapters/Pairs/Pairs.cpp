@@ -15,20 +15,23 @@
 
 namespace Coop::Native
 {
-void Pairs::Publish(WorldId aWorld, uint64_t aTick, std::span<const PairBinding> aActors)
+void Pairs::Publish(std::shared_ptr<PairCallbacks> aInput, uint64_t aTick, std::span<const PairBinding> aActors)
 {
+    const auto view = aInput ? aInput->Read() : nullptr;
+    if (!view)
+        return;
     std::map<SubjectId, Entry> next;
     for (const auto& binding : aActors)
     {
         const auto& key = binding.key;
-        if (key.world != aWorld || !key.registration || !key.model || !key.graph || key.body.life == LifeId{} ||
+        if (key.world != view->world || !key.registration || !key.model || !key.graph || key.body.life == LifeId{} ||
             key.body.actor == SubjectId{} || (!binding.copy && !binding.player && !binding.handle))
             continue;
         const auto ref = binding.copy ? m_copies.Resolve(key) : Reference(ActorSource{key.body, key.form, binding.handle});
         auto* actor = ref.Get();
         if (!actor || actor->formID != key.form || actor->IsDeleted())
             continue;
-        Entry row{binding, actor, actor->GetNiNode()};
+        Entry row{binding, aInput, actor, actor->GetNiNode()};
         row.binding.handle = actor->GetHandle().handle.iBits;
         row.graph = actor->GraphKey(0, &row.manager);
         if (row.model && row.graph && row.binding.handle != *TESObjectREFR::GetNullHandle())
@@ -36,6 +39,9 @@ void Pairs::Publish(WorldId aWorld, uint64_t aTick, std::span<const PairBinding>
     }
 
     std::lock_guard guard(m_lock);
+    if (m_detached || (m_input && m_input != aInput))
+        return;
+    m_input = std::move(aInput);
     m_tick = aTick;
     for (auto& [id, row] : next)
     {
@@ -50,12 +56,21 @@ void Pairs::Publish(WorldId aWorld, uint64_t aTick, std::span<const PairBinding>
         row = old;
         // PairEnd may precede KillActor in the same native update. After it only accepted jobs survive.
         if (row.scene)
-        {
-            row.scene->starting = false;
             row.scene->finishing = false;
-        }
     }
     m_actors.swap(next);
+}
+
+void Pairs::DetachJobs()
+{
+    std::shared_ptr<PairCallbacks> input;
+    {
+        std::lock_guard guard(m_lock);
+        m_detached = true;
+        input = m_input;
+    }
+    if (input)
+        input->Detach();
 }
 
 void Pairs::Forget(const void* apManager)
@@ -66,20 +81,28 @@ void Pairs::Forget(const void* apManager)
 
 void Pairs::Clear()
 {
-    std::vector<CancelKill> cancelled;
+    std::vector<Job> cancelled;
     {
         std::lock_guard guard(m_lock);
         m_actors.clear();
+        m_input.reset();
+        m_detached = false;
         for (auto& [address, job] : m_jobs)
         {
             if (!job.cancelled)
-                cancelled.push_back({job.queued.instance.actors.victim.world, job.queued.task});
+                cancelled.push_back(job);
             // Consume this exact node on dispatch even if its handle names a new life after load.
             job.cancelled = true;
         }
     }
-    for (const auto& event : cancelled)
-        m_events.cancelled(event);
+    for (const auto& job : cancelled)
+        Cancel(job);
+}
+
+InstanceId Pairs::ReserveInstance()
+{
+    std::lock_guard guard(m_lock);
+    return InstanceId{++m_nextInstance};
 }
 
 uint64_t Pairs::Tick() const
@@ -92,7 +115,7 @@ std::optional<Pairs::Entry> Pairs::Read(ActorLife aBody) const
 {
     std::lock_guard guard(m_lock);
     const auto it = m_actors.find(aBody.actor);
-    if (it != m_actors.end() && it->second.binding.key.body == aBody)
+    if (!m_detached && it != m_actors.end() && it->second.binding.key.body == aBody)
         return it->second;
     return {};
 }
@@ -112,6 +135,8 @@ std::optional<Pairs::Entry> Pairs::Identify(const Actor* apActor) const
     std::optional<Entry> found;
     {
         std::lock_guard guard(m_lock);
+        if (m_detached)
+            return {};
         for (const auto& [id, row] : m_actors)
             if (row.identity == apActor && row.binding.key.form == apActor->formID)
             {
@@ -214,6 +239,7 @@ std::optional<PairActor> Pairs::ObserveActor(ActorLife aBody, const std::string&
     if (!Current(*row, actor))
         return {};
     PairActor seen{key, Position(*actor)};
+    seen.player = row->binding.player;
     seen.dead = actor->IsDead();
     seen.knockedDown = actor->actorState.IsKnockedDown();
     seen.ragdoll = actor->IsInRagdollState();
@@ -282,7 +308,7 @@ bool Pairs::Protected(TESObjectREFR* apRef) const
 {
     if (apRef && apRef->formType == Actor::Type)
         if (const auto row = Identify(static_cast<Actor*>(apRef)))
-            return m_events.protect(row->binding.key.body);
+            return row->input->Protected(row->binding.key.body);
     return false;
 }
 } // namespace Coop::Native

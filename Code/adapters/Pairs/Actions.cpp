@@ -19,6 +19,7 @@ struct Selection
 {
     TESActionData* data{};
     ActorKey actor;
+    std::shared_ptr<PairCallbacks> input;
     uint32_t random{};
     uint32_t type{};
     bool deferred{};
@@ -47,7 +48,7 @@ uint8_t Pairs::Action(ActorMediator* apMediator, TESActionData* apData, Engine::
     {
         Actor* actor = *apData->actor;
         if (const auto row = Identify(actor))
-            selection = {apData, row->binding.key, actor->GetGraphRandom(),
+            selection = {apData, row->binding.key, row->input, actor->GetGraphRandom(),
                          apData->unkInput | (apData->someFlag ? 4U : 0U)};
     }
     const ScopedSet scope(s_selection, &selection);
@@ -68,22 +69,27 @@ int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<328
         const auto* partner = apData->targetEventName.AsAscii();
         const auto attacker = Identify(*apData->actor);
         const auto victim = Identify(static_cast<Actor*>(*apData->target));
-        if (lead && *lead && partner && *partner && attacker && victim && attacker->binding.key == pick->actor)
+        if (lead && *lead && partner && *partner && attacker && attacker->binding.key == pick->actor &&
+            attacker->input == pick->input)
         {
-            Attack attack{pick->actor.body, victim->binding.key.body, 0,
+            // A target without a current registration can only fall back to the ordinary swing.
+            const ActorKey target = victim && victim->input == pick->input ? victim->binding.key : ActorKey{};
+            Attack attack{pick->actor.body, target.body, 0,
                           {pick->type, apData->action->formID, apData->idleForm->formID, pick->random, lead, partner}};
             Swing previous;
             {
                 std::lock_guard guard(m_lock);
                 const auto it = m_actors.find(attack.attacker.actor);
-                if (it != m_actors.end() && it->second.binding.key == pick->actor)
+                if (!m_detached && it != m_actors.end() && it->second.binding.key == pick->actor &&
+                    it->second.input == pick->input)
                 {
                     attack.swing = ++m_nextSwing;
                     previous = it->second.swing;
-                    it->second.swing = {attack.swing, victim->binding.key};
+                    it->second.swing = {attack.swing, target};
                 }
             }
-            if (attack.swing && m_events.select(attack, PairSource::Selection))
+            const SelectedSwing swing{attack, {pick->actor, target}, attacker->binding.player, attacker->binding.copy};
+            if (attack.swing && pick->input->Select(swing, PairSource::Selection))
             {
                 pick->deferred = true;
                 return 0;
@@ -97,15 +103,21 @@ int Pairs::Start(void* apManager, TESActionData* apData, Engine::SignatureOf<328
     return apReal(apManager, apData);
 }
 
-void Pairs::WindUp(const Attack& aAttack)
+bool Pairs::WindUp(const Attack& aAttack)
 {
     // The refusal at 32803 already made 42350 retry without a target on the input frame.
     // Admit that swing only. A late serial callback must never reopen it or start a second one.
     std::lock_guard guard(m_lock);
     const auto it = m_actors.find(aAttack.attacker.actor);
-    if (it != m_actors.end() && it->second.binding.key.body == aAttack.attacker &&
-        it->second.swing.id == aAttack.swing && it->second.swing.target.body == aAttack.victim)
-        it->second.swing.admitted = true;
+    if (m_detached || it == m_actors.end() || it->second.binding.key.body != aAttack.attacker)
+        return false;
+    auto& swing = it->second.swing;
+    const auto target = m_actors.find(aAttack.victim.actor);
+    if (swing.id != aAttack.swing || swing.hit || swing.admitted || swing.target.body != aAttack.victim ||
+        target == m_actors.end() || target->second.binding.key != swing.target)
+        return false;
+    swing.admitted = true;
+    return true;
 }
 
 void Pairs::Hit(Actor* apActor)
@@ -122,14 +134,15 @@ void Pairs::Hit(Actor* apActor)
             return;
         it->second.swing.hit = true;
     }
-    m_events.hit(key.body, row->swing.id);
+    row->input->Hit(key.body, row->swing.id);
 }
 
 bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSweep)
 {
     const auto lead = Read(aAction.actors.attacker);
     const auto partner = Read(aAction.actors.victim);
-    if (!lead || !partner || lead->identity == partner->identity)
+    if (!lead || !partner || lead->identity == partner->identity || lead->input != partner->input ||
+        aAction.instance == InstanceId{})
         return false;
     const Reference first(lead->binding.handle, lead->identity, aAction.actors.attacker.form);
     const Reference second(partner->binding.handle, partner->identity, aAction.actors.victim.form);
@@ -139,8 +152,8 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
         return Current(row, p) && !p->IsDead() && !p->actorState.IsKnockedDown() && !p->IsInRagdollState() &&
                !p->InPair() && !p->IsInKillMove();
     };
-    if (!available(*lead, actor) || !available(*partner, target) || !m_events.eligible(Facts(*lead, *actor)) ||
-        !m_events.eligible(Facts(*partner, *target)) || !Ready(*lead, *actor, aAction.lead) ||
+    if (!available(*lead, actor) || !available(*partner, target) || !lead->input->Eligible(Facts(*lead, *actor)) ||
+        !partner->input->Eligible(Facts(*partner, *target)) || !Ready(*lead, *actor, aAction.lead) ||
         !Ready(*partner, *target, aAction.partner))
         return false;
 
@@ -189,6 +202,12 @@ bool Pairs::PerformGrantedPair(const PairAction& aAction, const PairSweep& aSwee
     data.targetEventName.Set(aAction.partner.c_str());
     data.idleForm = idle;
     data.someFlag = aAction.flag ? 1U : 0U;
+    // HitFrame can run during the reads and placements above.
+    const auto current = Read(aAction.actors.attacker);
+    if (!current || (!aAction.layout && (!current->swing.admitted || current->swing.hit ||
+                                         current->swing.id != aAction.swing ||
+                                         current->swing.target != aAction.actors.victim)))
+        return false;
     Grant grant{data, aAction, aSweep};
     const ScopedSet scope(s_grant, &grant);
     ENGINE_FUNCTION(perform, 38953);
@@ -215,7 +234,7 @@ void Pairs::Participant(BGSSynchronizedAnimationInstance* apScene, uint32_t aHan
                 if (!grant->scene)
                 {
                     grant->scene = apScene;
-                    grant->id = InstanceId{++m_nextInstance};
+                    grant->id = action.instance;
                 }
                 NativeInstance instance{grant->id, action.actors, action.action, action.idle};
                 row.scene = Scene{apScene, {action.pair, instance}};

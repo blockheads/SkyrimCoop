@@ -6,15 +6,18 @@ TEST_CASE_METHOD(PairGames, "The clip can still queue its kill after both visibl
                  "[combat][kill-move][pair-hold][req:features/kill-moves:E6]")
 {
     const auto active = Begin(guest, Swing());
-    auto& kills = guest.game.Kills();
-    kills.Ended(active);
+    const auto kills = guest.Input();
+    kills->Ended(active);
     Frame();
     REQUIRE_FALSE(guest.native.At(guard).instance);
     CHECK(guest.native.At(guard).clipDeath);
     const auto queued = guest.Queue(active, Origin::EndKill);
+    REQUIRE(queued.allowed);
     Frame(5);
+    CHECK_FALSE(guest.game.Kills().Settled());
+    CHECK(kills->Permitted(queued.task));
     REQUIRE(guest.native.At(guard).clipDeath);
-    REQUIRE(host.Kills().Protected(guard));
+    REQUIRE(home.Input()->Protected(guard));
     SECTION("The queued task executes")
     {
         guest.Execute(queued);
@@ -24,13 +27,16 @@ TEST_CASE_METHOD(PairGames, "The clip can still queue its kill after both visibl
     }
     SECTION("The queued task is cancelled")
     {
-        kills.Cancelled({world, queued.task.task});
+        kills->Cancelled({world, queued.task.task});
         Frame(6);
         CHECK_FALSE(Dead(guard));
         CHECK(guest.native.awards.empty());
     }
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
     CHECK_FALSE(guest.native.At(guard).clipDeath);
+    CHECK_FALSE(kills->Permitted(queued.task));
+    CHECK_FALSE(guest.Queue(active).allowed);
+    CHECK(guest.game.Kills().Settled());
 }
 
 TEST_CASE_METHOD(PairGames, "Ordinary motion cannot displace a playing pair, and resumes on release",
@@ -49,7 +55,7 @@ TEST_CASE_METHOD(PairGames, "Ordinary motion cannot displace a playing pair, and
     host.Movement().Change({MotionChange::Rest, sample});
     Frame(5);
     CHECK(observer.playback.positions.at(guard.actor) == mark);
-    guest.game.Kills().Ended(active);
+    guest.Input()->Ended(active);
     Frame(6);
     CHECK_FALSE(observer.native.At(guard).instance);
     CHECK(observer.playback.positions.at(guard.actor).x == 60);
@@ -62,7 +68,7 @@ TEST_CASE_METHOD(PairGames, "An NPC starter keeps its original credit without aw
     const auto job = home.Queue(active);
     CHECK(job.credit == guard);
     home.Execute(job);
-    host.Kills().Ended(active);
+    home.Input()->Ended(active);
     Frame(8);
     CHECK(Dead(bay));
     CHECK(host.Movement().Current(bay.actor)->writer == ana);
@@ -87,11 +93,11 @@ TEST_CASE_METHOD(PairGames, "A failed victim replay still receives the confirmed
     CHECK(observer.native.At(third).place == done.place);
     CHECK(observer.native.At(third).controls == 31);
     CHECK(observer.native.At(third).camera == 2);
-    guest.game.Kills().Ended(active);
+    guest.Input()->Ended(active);
     Frame(6);
     CHECK(observer.native.deaths.size() == 1);
     CHECK(guest.native.awards.empty());
-    CHECK_FALSE(observer.game.Kills().Protected(third));
+    CHECK_FALSE(observer.Input()->Protected(third));
 }
 
 TEST_CASE_METHOD(PairGames, "Recovery leaves a new animation started during the first restore in control",
@@ -109,10 +115,62 @@ TEST_CASE_METHOD(PairGames, "Recovery leaves a new animation started during the 
             other.controls = 3;
         }
     };
-    guest.game.Kills().Ended(active);
+    guest.Input()->Ended(active);
     Frame(4);
     const auto& other = guest.native.At(guard);
     REQUIRE(other.instance == replacement);
     CHECK(other.camera == 91);
     CHECK(other.controls == 3);
+}
+
+TEST_CASE("An old world's worker callbacks stay detached through further frames and game destruction",
+          "[kill-move][lifetime][load][req:features/session:R3]")
+{
+    std::shared_ptr<PairCallbacks> input;
+    QueuedKill job;
+    {
+        PairGames games;
+        auto& guest = games.guest;
+        const auto active = games.Begin(guest, Swing());
+        input = guest.Input();
+        const auto held = input->Read();
+        REQUIRE(held);
+        job = guest.Queue(active).task;
+        REQUIRE(input->Permitted(job));
+        input->Ended(active);
+        input->Detach();
+        games.Frame(3);
+        CHECK_FALSE(input->Read());
+        CHECK_FALSE(input->Permitted(job));
+        CHECK_FALSE(guest.native.Pick(*input, Swing()));
+        CHECK(guest.native.stopped.empty());
+        CHECK_FALSE(games.Dead(guard));
+        CHECK_FALSE(held->claims.empty());
+    }
+    input->Delivered({world, job.task, guard, true, false, {hall}, 1000});
+    input->Cancelled({world, job.task});
+    CHECK_FALSE(input->Queued(job).allowed);
+    CHECK_FALSE(input->Protected(guard));
+}
+
+TEST_CASE_METHOD(PairGames, "A replay cannot authorize the starter's queued operation",
+                 "[kill-move][replay][req:features/kill-moves:E6]")
+{
+    const auto active = Begin(guest, Swing());
+    const auto copy = observer.Active();
+    CHECK_FALSE(observer.Queue(copy).allowed);
+    CHECK_FALSE(home.Queue(home.Active()).allowed);
+    CHECK_FALSE(guest.Queue(active, Origin::Script).allowed);
+    const auto job = guest.Queue(active);
+    REQUIRE(job.allowed);
+    guest.Input()->Cancelled({world, job.task.task});
+    guest.Input()->Ended(active);
+    Frame(2);
+    CHECK_FALSE(guest.Input()->Permitted(job.task));
+    CHECK_FALSE(guest.game.Kills().Settled());
+    CHECK(guest.Input()->Protected(guard));
+    Frame(5);
+    CHECK(guest.game.Kills().Settled());
+    CHECK_FALSE(guest.Input()->Protected(guard));
+    CHECK_FALSE(Dead(guard));
 }

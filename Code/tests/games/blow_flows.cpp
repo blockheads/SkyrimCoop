@@ -10,23 +10,24 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
     const bool endFirst = GENERATE(false, true);
     const auto origin = GENERATE(Origin::ClipKill, Origin::EndKill);
     if (endFirst)
-        guest.game.Kills().Ended(active);
+        guest.Input()->Ended(active);
     const auto job = guest.Queue(active, origin);
+    CHECK(job.allowed);
     CHECK_FALSE(job.credit);
     CHECK(job.task.killer == second);
     if (!endFirst)
-        guest.game.Kills().Ended(active);
+        guest.Input()->Ended(active);
     Frame(6);
     CHECK_FALSE(guest.native.At(second).instance);
     CHECK_FALSE(guest.native.At(guard).killFlag);
     CHECK_FALSE(Dead(guard));
-    CHECK(host.Kills().Protected(guard));
+    CHECK(home.Input()->Protected(guard));
     CHECK(guest.native.awards.empty());
     const auto done = guest.Execute(job);
-    guest.game.Kills().Delivered(done);
+    guest.Input()->Delivered(done);
     Frame(8);
     CHECK(Dead(guard));
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
     REQUIRE(guest.native.awards.size() == 1);
     const auto& death = guest.native.awards.front();
     CHECK(death.reward == ben);
@@ -34,11 +35,13 @@ TEST_CASE_METHOD(PairGames, "Clip death follows the queued task through either c
     CHECK(death.blow.victim == guard);
     CHECK(death.blow.pair == active.pair);
     CHECK(guest.native.deaths.empty());
+    REQUIRE(home.native.credits.size() == 1);
+    CHECK(home.native.credits.front() == second);
     CHECK(home.native.deaths.size() == 1);
     CHECK(observer.native.deaths.size() == 1);
     CHECK(home.native.awards.empty());
     CHECK(observer.native.awards.empty());
-    guest.game.Kills().Delivered(done);
+    guest.Input()->Delivered(done);
     Frame(4);
     CHECK(guest.native.awards.size() == 1);
 }
@@ -48,9 +51,16 @@ TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the h
 {
     guest.native.nested = [&] {
         const auto active = guest.Active();
+        const auto input = guest.Input();
+        const auto& instance = active.instance;
+        CHECK(input->Suppress({instance, instance.actors.victim, false, true}));
+        auto other = active;
+        other.instance.id = InstanceId{77};
+        CHECK_FALSE(guest.Queue(other).allowed);
         const auto queued = guest.Queue(active);
+        REQUIRE(queued.allowed);
         guest.Execute(queued);
-        guest.game.Kills().Ended(active);
+        guest.Input()->Ended(active);
         guest.game.Update();
         guest.game.BetweenFrames();
     };
@@ -60,7 +70,7 @@ TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the h
     CHECK(guest.native.awards.size() == 1);
     REQUIRE(host.Movement().Current(guard.actor));
     CHECK(host.Movement().Current(guard.actor)->writer == ben);
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
 }
 
 TEST_CASE_METHOD(PairGames, "Only the synchronized victim's new wall contact is suppressed",
@@ -68,17 +78,17 @@ TEST_CASE_METHOD(PairGames, "Only the synchronized victim's new wall contact is 
 {
     const auto active = Begin(guest, Swing());
     Contact wall{active.instance, active.instance.actors.victim, false, true};
-    CHECK(guest.game.Kills().Suppress(wall));
+    CHECK(guest.Input()->Suppress(wall));
     wall.before = true;
-    CHECK_FALSE(guest.game.Kills().Suppress(wall));
+    CHECK_FALSE(guest.Input()->Suppress(wall));
     wall.before = false;
     wall.listener = active.instance.actors.attacker;
-    CHECK_FALSE(guest.game.Kills().Suppress(wall));
+    CHECK_FALSE(guest.Input()->Suppress(wall));
     wall.listener = active.instance.actors.victim;
     ++wall.listener.registration;
-    CHECK_FALSE(guest.game.Kills().Suppress(wall));
+    CHECK_FALSE(guest.Input()->Suppress(wall));
     const auto unrelated = guest.Queue(active, Origin::Contact);
-    guest.game.Kills().Delivered({world, unrelated.task.task, guard, true, false, {hall}, 999});
+    guest.Input()->Delivered({world, unrelated.task.task, guard, true, false, {hall}, 999});
     Frame(4);
     CHECK_FALSE(Dead(guard));
     CHECK(guest.native.awards.empty());
@@ -93,28 +103,28 @@ TEST_CASE_METHOD(PairGames, "A counted or cancelled job is not evidence for a la
                  "[kill-move][pair-hold][req:features/kill-moves:E7]")
 {
     const auto active = Begin(guest, Swing());
-    auto& kills = guest.game.Kills();
+    const auto kills = guest.Input();
     const auto job = guest.Queue(active);
-    kills.Ended(active);
+    kills->Ended(active);
     SECTION("Scripted hold only increments the count")
     {
         guest.Execute(job, true);
     }
     SECTION("The native queue cancels the exact job")
     {
-        kills.Cancelled({world, job.task.task});
+        kills->Cancelled({world, job.task.task});
     }
     Frame(7);
-    REQUIRE_FALSE(host.Kills().Protected(guard));
+    REQUIRE_FALSE(home.Input()->Protected(guard));
     REQUIRE_FALSE(Dead(guard));
-    kills.Delivered({world, job.task.task, guard, true, false, {hall}, 999});
+    kills->Delivered({world, job.task.task, guard, true, false, {hall}, 999});
     const auto replacement = Begin(guest, Swing(second, guard, 2));
     CHECK(replacement.instance.id != active.instance.id);
-    kills.Delivered({world, job.task.task, guard, true, false, {hall}, 1000});
+    kills->Delivered({world, job.task.task, guard, true, false, {hall}, 1000});
     Frame(4);
     CHECK_FALSE(Dead(guard));
     CHECK(guest.native.awards.empty());
-    CHECK(host.Kills().Protected(guard));
+    CHECK(home.Input()->Protected(guard));
 }
 
 TEST_CASE_METHOD(PairGames, "A victim owner's confirmation waits for the starter's blow without a player reward",
@@ -135,11 +145,13 @@ TEST_CASE_METHOD(PairGames, "A victim owner's confirmation waits for the starter
         const auto job = guest.Queue(active);
         CHECK_FALSE(job.credit);
         guest.Execute(job);
-        guest.game.Kills().Ended(active);
+        guest.Input()->Ended(active);
         Frame(8);
         REQUIRE(host.Movement().Current(third.actor));
         CHECK(host.Movement().Current(third.actor)->writer == ben);
         CHECK(observer.native.deaths.empty());
+        REQUIRE(home.native.credits.size() == 1);
+        CHECK_FALSE(home.native.credits.front());
     }
     SECTION("The starter leaves before delivering any task")
     {
@@ -165,11 +177,11 @@ TEST_CASE_METHOD(PairGames, "After a victim's life changes, an old task cannot k
     host.SetPlayer(cy, {replacement});
     Frame(4);
     observer.game.Actors().Report(Dressed(replacement));
-    guest.game.Kills().Delivered({world, job.task.task, third, true, false, {hall}, 1090});
+    guest.Input()->Delivered({world, job.task.task, third, true, false, {hall}, 1090});
     Frame(5);
     CHECK_FALSE(Dead(replacement));
     CHECK(host.HostItems()->Player(cy).alive);
-    CHECK_FALSE(host.Kills().Protected(third));
+    CHECK_FALSE(home.Input()->Protected(third));
     CHECK_FALSE(host.Movement().Current(third.actor));
     CHECK(guest.native.awards.empty());
 }
@@ -180,7 +192,7 @@ TEST_CASE_METHOD(PairGames, "The starter supplies the victim's fall until rest, 
     const auto active = Begin(guest, Swing());
     const auto task = guest.Queue(active);
     guest.Execute(task);
-    guest.game.Kills().Ended(active);
+    guest.Input()->Ended(active);
     Frame(8);
     REQUIRE(Dead(guard));
     const auto* initial = guest.game.Movement().Current(guard.actor);
@@ -267,14 +279,14 @@ TEST_CASE_METHOD(PairGames, "Two independent pairs finish in opposite order with
     const auto player = active(guest, second);
     const auto npc = active(home, bandit);
     const auto delayed = guest.Queue(player);
-    guest.game.Kills().Ended(player);
+    guest.Input()->Ended(player);
     Frame(4);
     CHECK_FALSE(Dead(guard));
     CHECK_FALSE(Dead(third));
     REQUIRE(observer.native.At(third).controls == 0);
     const auto immediate = home.Queue(npc);
     home.Execute(immediate);
-    home.game.Kills().Ended(npc);
+    home.Input()->Ended(npc);
     Frame(6);
     REQUIRE(Dead(third));
     CHECK_FALSE(Dead(guard));
@@ -295,7 +307,7 @@ TEST_CASE_METHOD(PairGames, "An unloaded victim does not delay or repeat the kil
     const auto active = Begin(guest, Swing());
     const auto task = guest.Queue(active);
     guest.Execute(task);
-    guest.game.Kills().Ended(active);
+    guest.Input()->Ended(active);
     const auto body = guest.native.actors.extract(guard.actor);
     Frame(8);
     REQUIRE(Dead(guard));

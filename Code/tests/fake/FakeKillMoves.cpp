@@ -9,12 +9,53 @@ PairActor* FakeKillMoves::Resolve(const ActorKey& aKey)
     return it != actors.end() && it->second.key == aKey ? &it->second : nullptr;
 }
 
-void FakeKillMoves::WindUp(const Attack& aAttack)
+std::optional<PairEligibility> FakeKillMoves::Eligibility(ActorLife aBody) const
 {
+    const auto it = eligibility.find(aBody.actor);
+    const auto actor = actors.find(aBody.actor);
+    if (it == eligibility.end() || actor == actors.end() || actor->second.key.body != aBody)
+        return {};
+    auto facts = it->second;
+    facts.key = actor->second.key;
+    facts.dead = actor->second.dead;
+    return facts;
+}
+
+bool FakeKillMoves::Pick(PairCallbacks& aInput, const Attack& aAttack, PairSource aSource)
+{
+    const auto lead = Eligibility(aAttack.attacker);
+    const auto victim = Eligibility(aAttack.victim);
+    if (!lead)
+        return false;
+    const SelectedSwing pick{aAttack, {lead->key, victim ? victim->key : ActorKey{}}, lead->player, lead->copy};
+    if (!aInput.Select(pick, aSource))
+        return false;
+    m_selected[aAttack.attacker.actor] = pick;
+    auto& actor = actors.at(aAttack.attacker.actor);
+    actor.swing = aAttack.swing;
+    actor.hit = false;
+    // The player's controls retry immediately after 32803 refuses the targeted action.
+    if (lead->player && !lead->copy)
+        swings.push_back(aAttack);
+    return true;
+}
+
+bool FakeKillMoves::WindUp(const Attack& aAttack)
+{
+    const auto it = m_selected.find(aAttack.attacker.actor);
+    if (it != m_selected.end())
+    {
+        const auto& pick = it->second;
+        const auto* lead = Resolve(pick.actors.attacker);
+        return pick.attack == aAttack && lead && !lead->hit && lead->swing == aAttack.swing &&
+               Resolve(pick.actors.victim);
+    }
+    // Direct serial selections in the older flows include the input-frame fallback.
     swings.push_back(aAttack);
     auto& actor = At(aAttack.attacker);
     actor.swing = aAttack.swing;
     actor.hit = false;
+    return true;
 }
 
 PairObservation FakeKillMoves::Observe(const Attack& aAttack) const
@@ -26,7 +67,12 @@ PairObservation FakeKillMoves::Observe(const Attack& aAttack) const
         actor.place = positions.at(aId);
         return actor;
     };
-    return {read(aAttack.attacker.actor), read(aAttack.victim.actor), tick};
+    const auto lead = aAttack.attacker.actor;
+    PairObservation result{read(lead), read(aAttack.victim.actor), tick};
+    if (const auto it = m_selected.find(lead); it != m_selected.end() && result.attacker &&
+        (!result.victim || it->second.actors != PairActors{result.attacker->key, result.victim->key}))
+        result.attacker->swing = 0;
+    return result;
 }
 
 void FakeKillMoves::AllowClipDeath(const ActorKey& aVictim, bool aAllow)
@@ -60,7 +106,7 @@ bool FakeKillMoves::PerformGrantedPair(const PairAction& aAction, const PairSwee
         ++sweep.target.x;
     if (!aSweep.Clear(sweep))
         return false;
-    const NativeInstance started{InstanceId{++instance}, aAction.actors, aAction.action, aAction.idle};
+    const NativeInstance started{aAction.instance, aAction.actors, aAction.action, aAction.idle};
     lead->instance = started;
     lead->killFlag = true;
     if (!noPartner)
@@ -112,11 +158,12 @@ void FakeKillMoves::Restore(const PairActor& aBefore, InstanceId, bool aRestoreP
     }
 }
 
-void FakeKillMoves::Die(const ActorKey& aVictim)
+void FakeKillMoves::Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit)
 {
     if (auto* actor = Resolve(aVictim))
     {
         deaths.push_back(aVictim);
+        credits.push_back(aCredit);
         actor->dead = true;
     }
 }

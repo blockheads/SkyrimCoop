@@ -37,16 +37,20 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
         return;
     aRun.playback = PairPlayback::Performing;
     if (!replay)
-        Hit(attack.attacker, attack.swing);
+        Process(OrdinaryHit{attack.attacker, attack.swing});
     if (step == StartStep::Perform && before.attacker && before.victim)
     {
         aRun.before = before;
-        const auto action = PrepareAction(pair, {before.attacker->key, before.victim->key}, replay);
+        const auto action = PrepareAction(pair, {before.attacker->key, before.victim->key}, replay,
+                                          m_pPort->ReserveInstance());
         if (!replay)
             m_pPort->AllowClipDeath(action.actors.victim, true);
         if (attack.selection.random)
             m_pPort->SetGraphRandom(action.actors.attacker, attack.selection.random);
-        const bool returned = m_pPort->PerformGrantedPair(action, LayoutSweep(action));
+        Publish(&action);
+        const bool returned = m_input->Read() && m_pPort->PerformGrantedPair(action, LayoutSweep(action));
+        if (!m_input->Read())
+            return;
         const auto after = m_pPort->Observe(attack);
         aRun.instance = ResolvePairStart(action, before, after, returned);
         if (aRun.instance && after.attacker && after.victim)
@@ -65,10 +69,7 @@ void KillMoves::Start(Run& aRun, const PlaybackClock& aClock)
     else
         aRun.playback = PairPlayback::Skipped;
     if (!replay)
-    {
-        Step(pair, PairPhase::Retired);
-        aRun.pair.phase = PairPhase::Retired;
-    }
+        Release(aRun);
 }
 
 void KillMoves::Restore(Run& aRun, bool aFailed)
@@ -116,6 +117,8 @@ void KillMoves::ApplyDeaths()
     for (const auto& attack : std::exchange(m_deaths, {}))
     {
         const auto seen = m_pPort->Observe(attack);
+        if (!m_input->Read())
+            return;
         switch (DecideDeathPlayback(m_session.World(), attack.victim, seen.victim))
         {
         case DeathStep::Wait:
@@ -123,7 +126,8 @@ void KillMoves::ApplyDeaths()
             break;
         case DeathStep::Die:
             if (seen.victim)
-                m_pPort->Die(seen.victim->key);
+                m_pPort->Die(seen.victim->key,
+                             NativeCredit(attack.attacker, attack.victim, m_local, seen.victim->player));
             break;
         case DeathStep::Done:
             break;
@@ -131,14 +135,25 @@ void KillMoves::ApplyDeaths()
     }
     // Credit belongs to the confirmed blow even if the victim's copy has unloaded.
     for (const auto& event : std::exchange(m_awards, {}))
+    {
+        if (!m_input->Read())
+            return;
         m_pPort->Award(event);
+    }
 }
 
 void KillMoves::BetweenFrames(GameLoop, const PlaybackClock& aClock)
 {
     m_paired.clear();
-    if (m_runs.empty() && m_deaths.empty() && m_awards.empty())
+    const auto view = m_input->Read();
+    if (!view)
         return;
+    if (m_runs.empty() && m_deaths.empty() && m_awards.empty())
+    {
+        if (view->accepting != (m_pPort && m_session.AcceptingInput()))
+            Publish();
+        return;
+    }
     for (auto& [id, run] : m_runs)
     {
         if (!m_pPort)
@@ -153,7 +168,9 @@ void KillMoves::BetweenFrames(GameLoop, const PlaybackClock& aClock)
             Restore(run, false);
         if (run.playback == PairPlayback::Waiting)
             Start(run, aClock);
-        if (run.pair.phase == PairPhase::Retired)
+        if (!m_input->Read())
+            return;
+        if (run.releasing || run.pair.phase == PairPhase::Retired)
             RevokePermission(run);
         if (run.instance && run.playback == PairPlayback::Playing)
         {
@@ -168,8 +185,10 @@ void KillMoves::BetweenFrames(GameLoop, const PlaybackClock& aClock)
 
 void KillMoves::Shutdown(GameLoop)
 {
-    m_published.store(nullptr);
-    if (m_pPort)
+    // After PrepareForLoad no old actor can be touched, even if its handle still resolves.
+    const bool current = bool(m_input->Read());
+    m_input->Detach();
+    if (m_pPort && current)
         for (auto& [id, run] : m_runs)
         {
             if (run.instance && run.playback != PairPlayback::Restored)

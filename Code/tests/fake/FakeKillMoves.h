@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <kill_moves/KillMovePort.h>
+#include <kill_moves/PairCallbacks.h>
 #include <map>
 #include <vector>
 
@@ -18,6 +19,8 @@ struct FakeKillMoves final : KillMovePort
     std::vector<ActorKey> stopped;
     std::vector<Fatality> awards;
     std::vector<ActorKey> deaths;
+    std::vector<std::optional<ActorLife>> credits;
+    std::map<SubjectId, PairEligibility> eligibility;
     uint64_t instance{};
     uint64_t tick{900};
     bool blocked{}, otherSweep{}, noPartner{}, missingFlag{}, fail{}, stopBoth{true};
@@ -25,7 +28,13 @@ struct FakeKillMoves final : KillMovePort
     std::function<void()> nested;
     std::function<void(ActorLife)> restored;
 
-    void WindUp(const Attack& aAttack) override;
+    [[nodiscard]] bool Pick(PairCallbacks& aInput, const Attack& aAttack, PairSource aSource = PairSource::Selection);
+    [[nodiscard]] std::optional<PairEligibility> Eligibility(ActorLife aBody) const override;
+    [[nodiscard]] InstanceId ReserveInstance() override
+    {
+        return InstanceId{++instance};
+    }
+    [[nodiscard]] bool WindUp(const Attack& aAttack) override;
     [[nodiscard]] PairObservation Observe(const Attack& aAttack) const override;
     void AllowClipDeath(const ActorKey& aVictim, bool aAllow) override;
     void SetGraphRandom(const ActorKey& aActor, uint32_t aRandom) override;
@@ -33,7 +42,7 @@ struct FakeKillMoves final : KillMovePort
     void RestrictPlayer(const NativeInstance& aInstance) override;
     void StopHalf(const ActorKey& aActor, InstanceId aInstance) override;
     void Restore(const PairActor& aBefore, InstanceId aInstance, bool aRestorePosition) override;
-    void Die(const ActorKey& aVictim) override;
+    void Die(const ActorKey& aVictim, std::optional<ActorLife> aCredit) override;
     void Award(const Fatality& aDeath) override;
     [[nodiscard]] PairActor& At(ActorLife aBody)
     {
@@ -43,6 +52,7 @@ struct FakeKillMoves final : KillMovePort
     }
 
   private:
+    std::map<SubjectId, SelectedSwing> m_selected;
     [[nodiscard]] PairActor* Resolve(const ActorKey& aKey);
 };
 } // namespace Coop::Tests

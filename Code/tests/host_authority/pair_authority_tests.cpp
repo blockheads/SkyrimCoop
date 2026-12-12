@@ -21,25 +21,25 @@ TEST_CASE_METHOD(PairGames, "A pair request cannot borrow another owner, life or
     Send(host, ben, MessageFrom<RequestPair>(Swing({second.actor, LifeId{42}})));
     Send(host, ben, MessageFrom<RequestPair>(Swing(second, {guard.actor, LifeId{50}})));
     Frame(2);
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
     Send(host, ben, MessageFrom<RequestPair>(Swing()));
     Frame(2);
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
     const auto active = Begin(guest, Swing(second, guard, 2));
-    REQUIRE(host.Kills().Protected(guard));
+    REQUIRE(home.Input()->Protected(guard));
     const PairStep exit{active.pair, second, guard, 2, PairPhase::Retired};
     Send(host, cy, MessageFrom<RequestPairStep>(exit));
     Send(host, ben, MessageFrom<RequestPairStep>({active.pair, second, guard, 1, PairPhase::Retired}));
     Frame(3);
-    CHECK(host.Kills().Protected(guard));
-    guest.game.Kills().Ended(active);
+    CHECK(home.Input()->Protected(guard));
+    guest.Input()->Ended(active);
     Frame(6);
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
     const auto next = Begin(guest, Swing(second, guard, 3));
     CHECK(next.pair != active.pair);
     Send(host, ben, MessageFrom<RequestPairStep>(exit));
     Frame(3);
-    CHECK(host.Kills().Protected(guard));
+    CHECK(home.Input()->Protected(guard));
 }
 
 TEST_CASE_METHOD(PairGames, "Only the confirmed starter of this pair can end this life and supply its fall",

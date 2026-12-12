@@ -137,7 +137,7 @@ TEST_CASE_METHOD(PairGames, "The victim, attacker and witness read the credited 
         static_cast<void>(game->Tools().DrainChat());
     const auto active = Begin(guest, Swing(second, third));
     guest.Execute(guest.Queue(active));
-    guest.game.Kills().Ended(active);
+    guest.Input()->Ended(active);
     Frame(8);
     REQUIRE(Dead(third));
     for (auto* game : {&host, &guest.game, &observer.game})

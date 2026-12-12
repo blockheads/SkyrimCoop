@@ -48,7 +48,7 @@ TEST_CASE("A successful call must have created the same selected instance on bot
     auto after = before;
     after.attacker->instance = after.victim->instance = started;
     after.attacker->killFlag = after.victim->killFlag = true;
-    const auto request = PrepareAction(pair, actors, false);
+    const auto request = PrepareAction(pair, actors, false, started.id);
     REQUIRE(ResolvePairStart(request, before, after, true) == started);
     CHECK_FALSE(ResolvePairStart(request, before, after, false));
     SECTION("Already paired")
@@ -77,10 +77,10 @@ TEST_CASE("A successful call must have created the same selected instance on bot
 
 TEST_CASE("A blocked layout override belongs to one replay, one actor pair and one mark", "[kill-move]")
 {
-    const auto replay = PrepareAction(pair, actors, true);
+    const auto replay = PrepareAction(pair, actors, true, started.id);
     Sweep sweep{action, actors, pair.layout.partner};
     REQUIRE(AllowSweep(replay, sweep));
-    CHECK_FALSE(AllowSweep(PrepareAction(pair, actors, false), sweep));
+    CHECK_FALSE(AllowSweep(PrepareAction(pair, actors, false, started.id), sweep));
     SECTION("Different layout")
     {
         ++sweep.target.y;
@@ -101,10 +101,10 @@ TEST_CASE("Death needs a transition on the original native job, even when local 
     QueuedKill job{TaskId{45}, action, started, lead, partner, Origin::ClipKill};
     KillDelivery done{world, job.task, partner, true, false, {cell}, 155};
     REQUIRE(ResolveBlow(pair, started, job, done));
-    CHECK_FALSE(NativeCredit(job, lead, true));
-    CHECK_FALSE(NativeCredit(job, partner, true));
-    CHECK_FALSE(NativeCredit(job, {}, false));
-    CHECK(NativeCredit(job, {}, true) == lead);
+    CHECK_FALSE(NativeCredit(lead, partner, lead, false));
+    CHECK_FALSE(NativeCredit(lead, partner, partner, false));
+    CHECK_FALSE(NativeCredit(lead, partner, {}, true));
+    CHECK(NativeCredit(lead, partner, {}, false) == lead);
     SECTION("A contact or unrelated deferred kill")
     {
         job.origin = GENERATE(Origin::Contact, Origin::PairEnd, Origin::Script);
@@ -142,7 +142,7 @@ TEST_CASE("Death needs a transition on the original native job, even when local 
 
 TEST_CASE("Half-start cleanup follows only the original registration", "[kill-move][lifetime]")
 {
-    const auto request = PrepareAction(pair, actors, false);
+    const auto request = PrepareAction(pair, actors, false, started.id);
     auto seen = ReadyPair();
     seen.attacker->instance = started;
     REQUIRE(StartedHalf(request, seen) == started);
@@ -180,4 +180,79 @@ TEST_CASE("The host can retire a pair before replay starts or after controls ret
     CHECK(FollowPair(PairPlayback::Finishing, PairPhase::Playing) == PairPlayback::Finishing);
     CHECK(FollowPair(PairPlayback::Restored, PairPhase::Finishing) == PairPlayback::Restored);
     CHECK(FollowPair(PairPlayback::Restored, PairPhase::Retired) == PairPlayback::Restored);
+}
+
+TEST_CASE("A grant belongs to the registered actors and the reserved native generation", "[kill-move]")
+{
+    const auto request = PrepareAction(pair, actors, false, InstanceId{10});
+    const auto before = ReadyPair();
+    auto after = before;
+    after.attacker->instance = after.victim->instance = started;
+    after.attacker->killFlag = after.victim->killFlag = true;
+    CHECK_FALSE(ResolvePairStart(request, before, after, true));
+    CHECK_FALSE(StartedHalf(request, after));
+}
+
+TEST_CASE("Only a new owned and registered selection can request a pair", "[kill-move]")
+{
+    PairView view{world, lead, true};
+    SelectedSwing pick{attack, actors, true};
+    REQUIRE(CanRequest(view, pick));
+    SECTION("Owner changed")
+    {
+        pick.copy = true;
+    }
+    SECTION("Wrong local player")
+    {
+        view.local = partner;
+    }
+    SECTION("Missing graph")
+    {
+        pick.actors.attacker.graph = 0;
+    }
+    SECTION("Old registration")
+    {
+        pick.actors.victim.world = WorldId{9};
+    }
+    SECTION("The victim is already an attacker")
+    {
+        view.claims.push_back({action, partner, {}});
+    }
+    SECTION("Stopped accepting input")
+    {
+        view.accepting = false;
+    }
+    CHECK_FALSE(CanRequest(view, pick));
+}
+
+TEST_CASE("A finishing job needs the original task source, scene, lives and local starter", "[kill-move]")
+{
+    PairView view{world, lead, true, {{action, lead, partner, true, started, false}}};
+    QueuedKill task{TaskId{8}, action, started, lead, partner, Origin::EndKill};
+    REQUIRE(PermitTask(view, task));
+    SECTION("Replayed here")
+    {
+        view.claims.front().starter = false;
+    }
+    SECTION("Scene replaced")
+    {
+        ++task.instance.actors.attacker.registration;
+    }
+    SECTION("Queue refused")
+    {
+        task.task = TaskId{};
+    }
+    SECTION("Killer changed")
+    {
+        task.killer = partner;
+    }
+    SECTION("Wrong origin")
+    {
+        task.origin = Origin::Contact;
+    }
+    SECTION("Already released")
+    {
+        view.claims.front().instance.reset();
+    }
+    CHECK_FALSE(PermitTask(view, task));
 }

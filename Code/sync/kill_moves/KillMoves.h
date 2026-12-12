@@ -1,13 +1,13 @@
 #pragma once
 #include <Values/ActorPresentation.h>
-#include <atomic>
+#include <WorkerView.h>
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
-#include <core/Posted.h>
 #include <core/Session.h>
 #include <kill_moves/KillMovePort.h>
+#include <kill_moves/PairCallbacks.h>
+#include <mutex>
 #include <span>
-#include <variant>
 
 namespace Coop
 {
@@ -15,13 +15,12 @@ class KillMoves
 {
   public:
     KillMoves(Session& aSession, ActorLife aLocal, KillMovePort* apPort);
-    void Hit(ActorLife aAttacker, uint64_t aSwing);
-    [[nodiscard]] bool Protected(ActorLife aVictim) const;
-    [[nodiscard]] bool Suppress(const Contact& aContact) const;
-    [[nodiscard]] std::optional<ActorLife> Queued(const QueuedKill& aTask);
-    void Delivered(KillDelivery aDelivery);
-    void Cancelled(CancelKill aJob);
-    void Ended(PairEnded aEnd);
+    // Pin on the serial thread. Workers use only this handle, even across world teardown.
+    [[nodiscard]] std::shared_ptr<PairCallbacks> Callbacks() const
+    {
+        return m_input;
+    }
+    [[nodiscard]] bool Settled() const;
 
     [[nodiscard]] bool Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
     void Update(GameLoop);
@@ -41,18 +40,34 @@ class KillMoves
         PairObservation before;
         PairPlayback playback{PairPlayback::Waiting};
         bool blowReported{};
+        bool releasing{};
     };
-    struct Published
+    struct Inbox final : PairCallbacks
     {
-        ActorLife local;
-        std::vector<ActorLife> protectedActors;
-        std::vector<NativeInstance> instances;
-        std::set<ActionId> startedHere;
+        WorkerView<PairView> view;
+        mutable std::mutex lock;
+        std::vector<PairReport> pending;
+
+        [[nodiscard]] std::shared_ptr<const PairView> Read() const override
+        {
+            return view.Read();
+        }
+        void Detach() override
+        {
+            view.Detach();
+        }
+        bool Post(PairReport aReport) override;
+        [[nodiscard]] std::vector<PairReport> Drain();
+        [[nodiscard]] bool Empty() const;
     };
-    void Publish();
+    void Publish(const PairAction* apStarting = nullptr);
+    void Request(const Attack& aAttack);
+    void Process(const SelectedSwing& aPick);
+    void Process(const OrdinaryHit& aHit);
     void Start(Run& aRun, const PlaybackClock& aClock);
     void Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLayout = {});
     void Finish(Run& aRun);
+    void Release(Run& aRun);
     void Restore(Run& aRun, bool aFailed);
     void RevokePermission(const Run& aRun);
     void Process(const PairEnded& aEnd);
@@ -63,11 +78,10 @@ class KillMoves
     Session& m_session;
     ActorLife m_local;
     KillMovePort* m_pPort;
-    std::atomic<std::shared_ptr<const Published>> m_published;
+    std::shared_ptr<Inbox> m_input{std::make_shared<Inbox>()};
     std::map<SubjectId, SwingWindow> m_swings;
     std::map<ActionId, Run> m_runs;
     std::vector<ActorLife> m_paired;
-    Posted<std::variant<PairEnded, QueuedKill, KillDelivery, CancelKill>> m_callbacks;
     std::map<TaskId, QueuedKill> m_jobs;
     std::vector<Attack> m_deaths;
     std::vector<Fatality> m_awards;

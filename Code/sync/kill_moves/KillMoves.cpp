@@ -14,78 +14,98 @@ KillMoves::KillMoves(Session& aSession, ActorLife aLocal, KillMovePort* apPort)
     Publish();
 }
 
-bool KillMoves::Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker)
+bool KillMoves::Inbox::Post(PairReport aReport)
 {
-    if (!m_session.AcceptingInput() || !m_pPort || !DeferPair(aAttack, aSource))
+    std::lock_guard guard(lock);
+    const auto current = view.Read();
+    if (!current)
         return false;
-    if (!ShouldWindUp(aAttack, m_session.Local(), m_local, apAttacker, Find(m_swings, aAttack.attacker.actor)))
-        return true;
-    m_swings[aAttack.attacker.actor] = {aAttack};
-    m_pPort->WindUp(aAttack);
-    m_session.Send(MessageFrom<RequestPair>(aAttack));
+    if (const auto* task = std::get_if<QueuedKill>(&aReport); task && !PermitTask(*current, *task))
+        return false;
+    pending.push_back(std::move(aReport));
     return true;
 }
 
-void KillMoves::Hit(ActorLife aAttacker, uint64_t aSwing)
+std::vector<PairReport> KillMoves::Inbox::Drain()
 {
-    // Keep the swing number. A second selection callback cannot reopen a closed hit.
-    auto* current = Find(m_swings, aAttacker.actor);
-    if (current && current->attack.attacker == aAttacker && current->attack.swing == aSwing)
+    std::lock_guard guard(lock);
+    return std::exchange(pending, {});
+}
+
+bool KillMoves::Inbox::Empty() const
+{
+    std::lock_guard guard(lock);
+    return pending.empty();
+}
+
+bool KillMoves::Settled() const
+{
+    return m_runs.empty() && m_jobs.empty() && m_deaths.empty() && m_awards.empty() && m_input->Empty() &&
+           std::ranges::none_of(m_swings, [](const auto& aRow) { return !aRow.second.closed; });
+}
+
+bool KillMoves::Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker)
+{
+    if (!m_session.AcceptingInput() || !m_pPort || !m_input->Read() || !DeferPair(aAttack, aSource))
+        return false;
+    if (ShouldWindUp(aAttack, m_session.Local(), m_local, apAttacker, Find(m_swings, aAttack.attacker.actor)))
+        Request(aAttack);
+    return true;
+}
+
+void KillMoves::Request(const Attack& aAttack)
+{
+    auto& window = m_swings[aAttack.attacker.actor];
+    window = {aAttack};
+    if (!m_pPort->WindUp(aAttack))
+    {
+        window.closed = true;
+        return;
+    }
+    m_session.Send(MessageFrom<RequestPair>(aAttack));
+}
+
+void KillMoves::Process(const SelectedSwing& aPick)
+{
+    const auto view = m_input->Read();
+    const auto& attack = aPick.attack;
+    const auto* last = Find(m_swings, attack.attacker.actor);
+    if (m_pPort && m_session.AcceptingInput() && view && CanRequest(*view, aPick) &&
+        (!last || last->attack.attacker != attack.attacker || last->attack.swing < attack.swing))
+        Request(attack);
+}
+
+void KillMoves::Process(const OrdinaryHit& aHit)
+{
+    auto* current = Find(m_swings, aHit.attacker.actor);
+    if (current && current->attack.attacker == aHit.attacker && current->attack.swing == aHit.swing)
         current->closed = true;
 }
 
-void KillMoves::Publish()
+void KillMoves::Publish(const PairAction* apStarting)
 {
-    auto view = std::make_shared<Published>();
+    auto view = std::make_shared<PairView>();
+    view->world = m_session.World();
     view->local = m_local;
+    view->accepting = m_pPort && m_session.AcceptingInput();
     for (const auto& [id, run] : m_runs)
     {
         if (run.pair.phase == PairPhase::Retired)
             continue;
-        view->protectedActors.push_back(run.pair.attack.victim);
-        if (run.instance && run.playback == PairPlayback::Playing)
-            view->instances.push_back(*run.instance);
-        if (run.pair.starter == m_session.Local())
-            view->startedHere.insert(id);
+        const auto& attack = run.pair.attack;
+        PairClaim claim{id, attack.attacker, attack.victim, run.pair.starter == m_session.Local(), run.instance,
+                        run.playback == PairPlayback::Playing};
+        if (run.releasing)
+            claim.instance.reset();
+        // Only the matching native registrations can present this token during the call.
+        if (apStarting && apStarting->pair == id)
+        {
+            claim.instance = NativeInstance{apStarting->instance, apStarting->actors, apStarting->action, apStarting->idle};
+            claim.playing = true;
+        }
+        view->claims.push_back(claim);
     }
-    m_published.store(std::move(view));
-}
-
-bool KillMoves::Protected(ActorLife aVictim) const
-{
-    const auto view = m_published.load();
-    return view && std::ranges::find(view->protectedActors, aVictim) != view->protectedActors.end();
-}
-
-bool KillMoves::Suppress(const Contact& aContact) const
-{
-    const auto view = m_published.load();
-    return view &&
-           std::ranges::any_of(view->instances, [&](const auto& aPair) { return SuppressContact(aPair, aContact); });
-}
-
-std::optional<ActorLife> KillMoves::Queued(const QueuedKill& aTask)
-{
-    const auto view = m_published.load();
-    if (!view || aTask.instance.actors.victim.world != m_session.World())
-        return {};
-    m_callbacks.Post(aTask);
-    return NativeCredit(aTask, view->local, view->startedHere.contains(aTask.pair));
-}
-
-void KillMoves::Delivered(KillDelivery aDelivery)
-{
-    m_callbacks.Post(aDelivery);
-}
-
-void KillMoves::Cancelled(CancelKill aJob)
-{
-    m_callbacks.Post(aJob);
-}
-
-void KillMoves::Ended(PairEnded aEnd)
-{
-    m_callbacks.Post(aEnd);
+    m_input->view.Publish(std::move(view));
 }
 
 void KillMoves::Step(const Pair& aPair, PairPhase aPhase, const PairLayout& aLayout)
@@ -138,21 +158,36 @@ void KillMoves::Process(const KillDelivery& aDelivery)
     m_jobs.erase(aDelivery.task);
 }
 
+void KillMoves::Release(Run& aRun)
+{
+    {
+        // Close admission under the same lock as Queued. A worker that won the race
+        // after Drain still owns its delivery or cancellation before we can retire.
+        std::lock_guard guard(m_input->lock);
+        for (const auto& report : m_input->pending)
+            if (const auto* job = std::get_if<QueuedKill>(&report); job && job->pair == aRun.pair.id)
+                return;
+        aRun.releasing = true;
+        Publish();
+    }
+    // The victim stays protected until the host releases both roles.
+    Step(aRun.pair, PairPhase::Retired);
+}
+
 void KillMoves::Update(GameLoop)
 {
     // PerformGrantedPair posted its start first, even for callbacks nested inside the call.
-    for (const auto& callback : m_callbacks.Drain())
+    if (!m_input->Read())
+        return;
+    for (const auto& callback : m_input->Drain())
         std::visit([this](const auto& aEvent) { Process(aEvent); }, callback);
     // Do not seal the finishing pair until a full native boundary after exit. The same
     // update can still enqueue a kill after PairEnd.
     for (auto& [id, run] : m_runs)
         if (run.playback == PairPlayback::Restored && run.pair.starter == m_session.Local() &&
-            run.pair.phase != PairPhase::Retired &&
+            !run.releasing && run.pair.phase != PairPhase::Retired &&
             std::ranges::none_of(m_jobs, [id](const auto& aJob) { return aJob.second.pair == id; }))
-        {
-            Step(run.pair, PairPhase::Retired);
-            run.pair.phase = PairPhase::Retired;
-        }
+            Release(run);
 }
 
 void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
@@ -163,7 +198,7 @@ void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
     {
         if (pair->phase == PairPhase::Retired)
         {
-            Hit(pair->attack.attacker, pair->attack.swing);
+            Process(OrdinaryHit{pair->attack.attacker, pair->attack.swing});
             if (auto* run = Find(m_runs, pair->id))
             {
                 run->pair.phase = PairPhase::Retired;
@@ -192,7 +227,8 @@ void KillMoves::OnNotice(GameLoop, const NotifyMessage& aNotice)
     }
     else if (const auto* retired = MessageAs<NotifyRetireActor>(aNotice))
     {
-        m_swings.erase(retired->actor);
+        if (const auto* swing = Find(m_swings, retired->actor); swing && swing->attack.attacker == *retired)
+            m_swings.erase(retired->actor);
         std::erase_if(m_deaths, [retired](const auto& aEvent) { return aEvent.victim == *retired; });
     }
     else

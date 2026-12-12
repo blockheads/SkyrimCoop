@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <core/rules/Location.h>
 #include <kill_moves/rules/Selection.h>
 #include <party/rules/Activities.h>
@@ -19,6 +20,27 @@ bool DeferPair(const Attack& aAttack, PairSource aSource)
     const auto& pick = aAttack.selection;
     return aSource == PairSource::Selection && aAttack.swing && pick.action && pick.idle &&
            pick.lead.starts_with("pa_Kill") && !pick.partner.empty();
+}
+
+bool CanPair(const PairEligibility& aActor)
+{
+    return !aActor.dead && (aActor.player || (aActor.processMe && !aActor.playerSummon));
+}
+
+bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
+{
+    const auto& attack = aPick.attack;
+    const auto& keys = aPick.actors;
+    if (!aView.accepting || aPick.copy || (aPick.player != (attack.attacker == aView.local)) ||
+        keys.attacker.world != aView.world || keys.victim.world != aView.world ||
+        keys.attacker.body != attack.attacker || keys.victim.body != attack.victim ||
+        !keys.attacker.registration || !keys.attacker.model || !keys.attacker.graph || !keys.victim.registration ||
+        !keys.victim.model || !keys.victim.graph || attack.attacker.actor == attack.victim.actor)
+        return false;
+    return std::ranges::none_of(aView.claims, [&](const PairClaim& aClaim) {
+        return aClaim.attacker == attack.attacker || aClaim.victim == attack.attacker ||
+               aClaim.attacker == attack.victim || aClaim.victim == attack.victim;
+    });
 }
 
 bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const ActorRecord* apAttacker,
@@ -86,12 +108,14 @@ StartStep DecideStart(WorldId aWorld, const Pair& aPair, const SwingWindow* apSw
     return StartStep::Perform;
 }
 
-PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay)
+PairAction PrepareAction(const Pair& aPair, PairActors aActors, bool aReplay, InstanceId aInstance)
 {
     const auto& selected = aPair.attack.selection;
     PairAction result{aPair.id,        aActors,          selected.type & 3U,
                       selected.action, selected.idle,    (selected.type & 4U) != 0,
                       selected.lead,   selected.partner, aReplay ? PairSource::Replay : PairSource::Granted};
+    result.instance = aInstance;
+    result.swing = aPair.attack.swing;
     if (aReplay)
         result.layout = aPair.layout;
     return result;
@@ -107,8 +131,8 @@ namespace
 {
 bool MatchesAction(const PairAction& aAction, const NativeInstance& aInstance)
 {
-    return aInstance.id != InstanceId{} && aInstance.actors == aAction.actors && aInstance.action == aAction.action &&
-           aInstance.idle == aAction.idle;
+    return aInstance.id != InstanceId{} && aInstance.id == aAction.instance && aInstance.actors == aAction.actors &&
+           aInstance.action == aAction.action && aInstance.idle == aAction.idle;
 }
 
 bool InInstance(const std::optional<PairActor>& aActor, const ActorKey& aKey, const NativeInstance& aInstance)

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <core/rules/Location.h>
 #include <kill_moves/rules/Death.h>
 
@@ -9,11 +10,30 @@ bool SuppressContact(const NativeInstance& aPlaying, const Contact& aContact)
            aContact.listener == aPlaying.actors.victim;
 }
 
+namespace
+{
+bool FromClip(const QueuedKill& aTask, ActorLife aAttacker, ActorLife aVictim)
+{
+    const auto& actors = aTask.instance.actors;
+    return aTask.task != TaskId{} && aTask.instance.id != InstanceId{} &&
+           aTask.killer == aAttacker && aTask.victim == aVictim &&
+           actors.attacker.body == aAttacker && actors.victim.body == aVictim &&
+           actors.attacker.world == actors.victim.world &&
+           (aTask.origin == Origin::ClipKill || aTask.origin == Origin::EndKill);
+}
+} // namespace
+
+bool PermitTask(const PairView& aView, const QueuedKill& aTask)
+{
+    const auto claim = std::ranges::find(aView.claims, aTask.pair, &PairClaim::pair);
+    return claim != aView.claims.end() && claim->starter && claim->instance == aTask.instance &&
+           aTask.instance.actors.victim.world == aView.world && FromClip(aTask, claim->attacker, claim->victim);
+}
+
 bool MatchesTask(const Pair& aPair, const NativeInstance& aStarted, const QueuedKill& aTask)
 {
-    return aTask.task != TaskId{} && aTask.pair == aPair.id && aTask.instance == aStarted &&
-           aTask.killer == aPair.attack.attacker && aTask.victim == aPair.attack.victim &&
-           (aTask.origin == Origin::ClipKill || aTask.origin == Origin::EndKill);
+    return aTask.pair == aPair.id && aTask.instance == aStarted &&
+           FromClip(aTask, aPair.attack.attacker, aPair.attack.victim);
 }
 
 std::optional<Blow> ResolveBlow(const Pair& aPair, const NativeInstance& aStarted, const QueuedKill& aTask,
@@ -52,10 +72,10 @@ std::optional<Fatality> AcceptBlow(PlayerId aSender, const Pair& aPair, const Ac
     return event;
 }
 
-std::optional<ActorLife> NativeCredit(const QueuedKill& aTask, ActorLife aLocal, bool aStarter)
+std::optional<ActorLife> NativeCredit(ActorLife aKiller, ActorLife aVictim, ActorLife aLocal, bool aVictimPlayer)
 {
-    if (!aStarter || aTask.killer == aLocal || aTask.victim == aLocal || aTask.victimPlayer)
+    if (aKiller == aLocal || aVictim == aLocal || aVictimPlayer)
         return {};
-    return aTask.killer;
+    return aKiller;
 }
 } // namespace Coop

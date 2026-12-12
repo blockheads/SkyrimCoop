@@ -1,6 +1,7 @@
 #pragma once
 #include <Values/PairedAction.h>
 #include <core/ActorTypes.h>
+#include <vector>
 
 namespace Coop
 {
@@ -76,6 +77,48 @@ struct NativeInstance
     bool operator==(const NativeInstance&) const = default;
 };
 
+struct PairEligibility
+{
+    ActorKey key;
+    bool player{};
+    bool copy{};
+    bool dead{};
+    bool processMe{};
+    bool playerSummon{};
+};
+
+struct SelectedSwing
+{
+    Attack attack;
+    PairActors actors;
+    bool player{};
+    bool copy{};
+};
+
+struct OrdinaryHit
+{
+    ActorLife attacker;
+    uint64_t swing{};
+};
+
+struct PairClaim
+{
+    ActionId pair{};
+    ActorLife attacker;
+    ActorLife victim;
+    bool starter{};
+    std::optional<NativeInstance> instance;
+    bool playing{};
+};
+
+struct PairView
+{
+    WorldId world{};
+    ActorLife local;
+    bool accepting{};
+    std::vector<PairClaim> claims;
+};
+
 struct PairActor
 {
     ActorKey key;
@@ -92,6 +135,7 @@ struct PairActor
     uint32_t random{};
     uint32_t controls{};
     uint32_t camera{};
+    bool player{};
 };
 
 struct PairObservation
@@ -113,6 +157,8 @@ struct PairAction
     std::string partner;
     PairSource source{};
     std::optional<PairLayout> layout;
+    InstanceId instance{};
+    uint64_t swing{};
 };
 
 struct Sweep
@@ -140,6 +186,12 @@ struct QueuedKill
     ActorLife victim;
     Origin origin{};
     bool victimPlayer{};
+};
+
+struct KillPermission
+{
+    bool allowed{};
+    std::optional<ActorLife> credit;
 };
 
 struct KillDelivery

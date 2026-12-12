@@ -78,6 +78,7 @@ void Pairs::Deactivate(BGSSynchronizedAnimationInstance* apScene, Engine::Signat
     if (instance == InstanceId{} || apScene->participants)
         return;
     std::optional<PairEnded> end;
+    std::shared_ptr<PairCallbacks> input;
     {
         std::lock_guard guard(m_lock);
         for (auto& [id, row] : m_actors)
@@ -86,10 +87,11 @@ void Pairs::Deactivate(BGSSynchronizedAnimationInstance* apScene, Engine::Signat
                 row.scene->ended = true;
                 row.scene->finishing = true;
                 end = row.scene->pair;
+                input = row.input;
             }
     }
     if (end)
-        m_events.ended(*end);
+        input->Ended(*end);
 }
 
 bool Pairs::ContactRaised(const BSRagdollContactListener* apListener, const hkpContactPointEvent* apEvent,
@@ -114,7 +116,7 @@ bool Pairs::ContactRaised(const BSRagdollContactListener* apListener, const hkpC
         if (!lead || !lead->scene || lead->scene->ended || lead->scene->pair.instance != instance)
             continue;
         const Contact contact{instance, row->binding.key, aBefore, aAfter};
-        if (m_events.suppress(contact, scene.starting || !scene.activated))
+        if (row->input->Suppress(contact))
             return true;
     }
     return false;

@@ -1,4 +1,5 @@
 #include <fake/PairGames.h>
+#include <thread>
 using namespace Coop;
 using namespace Coop::Tests;
 
@@ -6,7 +7,7 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
                  "[combat][kill-move][pair-hold][req:features/kill-moves:R2]")
 {
     const auto attack = Swing();
-    auto& kills = guest.game.Kills();
+    const auto kills = guest.Input();
     CHECK_FALSE(guest.game.SelectPair(attack, PairSource::Replay));
     CHECK_FALSE(guest.game.SelectPair(attack, PairSource::Granted));
     REQUIRE(guest.game.SelectPair(attack));
@@ -25,7 +26,7 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
     CHECK(start.source == PairSource::Granted);
     CHECK(guest.native.At(second).random == attack.selection.random);
     CHECK(guest.native.At(guard).clipDeath);
-    CHECK(guest.game.Kills().Protected(guard));
+    CHECK(guest.Input()->Protected(guard));
     CHECK(observer.native.calls.empty());
     Frame(5);
     for (auto* game : {&home, &observer})
@@ -39,9 +40,9 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
         CHECK(game->native.At(guard).instance == game->native.At(second).instance);
         CHECK_FALSE(game->native.At(guard).clipDeath);
     }
-    kills.Ended(guest.Active());
+    kills->Ended(guest.Active());
     Frame(7);
-    CHECK_FALSE(kills.Protected(guard));
+    CHECK_FALSE(kills->Protected(guard));
     CHECK_FALSE(guest.native.At(guard).clipDeath);
     CHECK(guest.native.At(second).random == 4);
     CHECK(guest.native.swings.size() == 1);
@@ -60,11 +61,11 @@ TEST_CASE_METHOD(PairGames, "Two guests compete for one NPC, the other keeps a s
     {
         REQUIRE(game->native.calls.size() == 1);
         CHECK(game->native.calls.front().actors.attacker.body == second);
-        CHECK(game->game.Kills().Protected(guard));
+        CHECK(game->Input()->Protected(guard));
     }
-    guest.game.Kills().Ended(guest.Active());
+    guest.Input()->Ended(guest.Active());
     Frame(6);
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
     const auto next = Begin(observer, Swing(third, guard, 2));
     CHECK(next.instance.actors.attacker.body == third);
 }
@@ -96,7 +97,7 @@ TEST_CASE_METHOD(PairGames, "A late grant or a failed start leaves one plain swi
     REQUIRE(guest.game.SelectPair(attack));
     SECTION("A normal hit closed the window")
     {
-        guest.game.Kills().Hit(second, attack.swing);
+        guest.Input()->Hit(second, attack.swing);
     }
     SECTION("A new attack replaced it")
     {
@@ -129,7 +130,7 @@ TEST_CASE_METHOD(PairGames, "A late grant or a failed start leaves one plain swi
     CHECK_FALSE(guest.native.At(second).killFlag);
     CHECK_FALSE(guest.native.At(guard).clipDeath);
     CHECK(guest.native.At(second).random == 4);
-    CHECK_FALSE(host.Kills().Protected(guard));
+    CHECK_FALSE(home.Input()->Protected(guard));
     CHECK_FALSE(Dead(guard));
     REQUIRE(observer.game.SelectPair(Swing(third)));
     Frame(4);
@@ -170,7 +171,7 @@ TEST_CASE_METHOD(PairGames, "Only an approved replay sweep can bypass a blocked 
         CHECK(guest.native.At(second).controls == 31);
         CHECK_FALSE(guest.native.At(second).instance);
     }
-    host.Kills().Ended(active);
+    home.Input()->Ended(active);
     Frame(8);
     CHECK(guest.native.At(second).controls == 31);
     CHECK(guest.native.At(second).camera == 2);
@@ -193,7 +194,7 @@ TEST_CASE_METHOD(PairGames, "A later unrelated instance survives cleanup when th
     CHECK_FALSE(observer.native.At(third).instance);
     CHECK(observer.native.At(third).controls == 31);
     CHECK(observer.native.At(third).camera == 2);
-    CHECK_FALSE(host.Kills().Protected(third));
+    CHECK_FALSE(home.Input()->Protected(third));
     CHECK_FALSE(Dead(third));
     CHECK(home.native.awards.empty());
     CHECK(active.instance.id != replacement.id);
@@ -221,14 +222,14 @@ TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing af
                  "[combat][kill-move][pair-hold][req:features/kill-moves:R2]")
 {
     const auto swing = Swing();
-    auto& kills = guest.game.Kills();
+    const auto kills = guest.Input();
     REQUIRE(guest.game.SelectPair(swing));
-    kills.Hit(swing.attacker, swing.swing);
+    kills->Hit(swing.attacker, swing.swing);
     static_cast<void>(guest.game.SelectPair(swing));
     Frame(7);
     CHECK(guest.native.swings.size() == 1);
     CHECK(guest.native.calls.empty());
-    CHECK_FALSE(kills.Protected(guard));
+    CHECK_FALSE(kills->Protected(guard));
 }
 
 TEST_CASE_METHOD(PairGames, "A local selection on a copy cannot start another player's ordinary swing",
@@ -240,4 +241,77 @@ TEST_CASE_METHOD(PairGames, "A local selection on a copy cannot start another pl
     CHECK(home.native.swings.empty());
     CHECK(observer.native.swings.empty());
     CHECK(observer.native.calls.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "The worker defers selection, the input frame swings, only the grant can start the pair",
+                 "[kill-move][pair-hold][req:features/kill-moves:R2]")
+{
+    const auto attack = Swing();
+    const auto input = guest.Input();
+    const auto before = input->Read();
+    REQUIRE(before);
+    REQUIRE(guest.game.Kills().Settled());
+    bool deferred{};
+    std::thread worker([&] { deferred = guest.native.Pick(*input, attack); });
+    worker.join();
+    REQUIRE(deferred);
+    CHECK(guest.native.swings == std::vector{attack});
+    CHECK(guest.native.calls.empty());
+    CHECK_FALSE(guest.game.Kills().Settled());
+    CHECK_FALSE(input->Protected(guard));
+
+    size_t starts{};
+    SECTION("Only the serial update can submit the request")
+    {
+        Frame();
+        CHECK(guest.native.calls.empty());
+        CHECK_FALSE(guest.game.Kills().Settled());
+        Frame();
+        REQUIRE(guest.native.calls.size() == 1);
+        starts = 1;
+        const auto active = guest.Active();
+        CHECK(guest.native.calls.front().instance == active.instance.id);
+        CHECK(input->Protected(guard));
+        CHECK(before->claims.empty());
+        input->Ended(active);
+    }
+    SECTION("The ordinary hit already happened by the first drain")
+    {
+        guest.native.At(second).hit = true;
+        input->Hit(second, attack.swing);
+    }
+    SECTION("The target registration changed after sending but before grant")
+    {
+        Frame();
+        ++guest.native.At(guard).key.registration;
+    }
+    SECTION("The ordinary hit closed the admitted swing")
+    {
+        Frame();
+        input->Hit(second, attack.swing);
+    }
+    Frame(8);
+    CHECK(guest.native.calls.size() == starts);
+    CHECK(guest.native.swings == std::vector{attack});
+    CHECK_FALSE(guest.native.At(guard).instance);
+    CHECK(guest.game.Kills().Settled());
+    CHECK_FALSE(home.Input()->Protected(guard));
+    CHECK_FALSE(Dead(guard));
+}
+
+TEST_CASE_METHOD(PairGames, "A copied selection or an unknown target cannot request a grant",
+                 "[kill-move][copies][req:features/kill-moves:R2]")
+{
+    const auto input = guest.Input();
+    CHECK_FALSE(guest.native.Pick(*input, Swing(), PairSource::Replay));
+    CHECK_FALSE(guest.native.Pick(*input, Swing(), PairSource::Granted));
+    REQUIRE(guest.native.Pick(*input, Swing(third)));
+    CHECK(guest.native.swings.empty());
+    guest.native.actors.erase(guard.actor);
+    REQUIRE(guest.native.Pick(*input, Swing()));
+    CHECK(guest.native.swings == std::vector{Swing()});
+    CHECK(guest.game.Kills().Settled());
+    Frame(6);
+    CHECK(guest.native.calls.empty());
+    CHECK_FALSE(home.Input()->Protected(guard));
 }
