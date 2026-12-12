@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
-#include <join/CoSaveFiles.h>
+#include <join/rules/CoSaveFiles.h>
 #include <plugin/Play/CoSave.h>
 #include <utility>
 

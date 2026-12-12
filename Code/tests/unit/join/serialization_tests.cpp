@@ -1,6 +1,6 @@
 #include <catch2/catch.hpp>
 #include <cstddef>
-#include <join/CoSaveFiles.h>
+#include <join/rules/CoSaveFiles.h>
 #include <memory>
 #include <optional>
 #include <plugin/Play/CoSave.h>
