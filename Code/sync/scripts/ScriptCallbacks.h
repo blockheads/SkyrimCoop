@@ -59,6 +59,7 @@ class ScriptCallbacks
 struct ScriptGate
 {
     virtual ~ScriptGate() = default;
+    virtual void CastWeather(const WeatherSpell& aSpell) = 0;
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;
     std::atomic<std::shared_ptr<ScriptCallbacks>> scripts;
     [[nodiscard]] std::shared_ptr<ScriptCallbacks> ActiveScripts() const

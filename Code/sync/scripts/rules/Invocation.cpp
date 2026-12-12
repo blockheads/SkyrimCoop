@@ -234,6 +234,15 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
     : task(Task(aType, aName)), timer(RegistrationFor(aName)), utility(Named(aType, "Utility")),
       gold(task == NativeTask::Count && !Named(aName, "GetItemCount"))
 {
+    if (Named(aType, "Weather"))
+    {
+        if (Named(aName, "SetActive"))
+            weather = WeatherAction::Set;
+        else if (Named(aName, "ForceActive"))
+            weather = WeatherAction::Force;
+        else if (Named(aName, "ReleaseOverride"))
+            weather = WeatherAction::Release;
+    }
     if (task == NativeTask::Cast)
         target = Named(aName, "RemoteCast") ? 2 : 1;
 }
@@ -251,8 +260,18 @@ NativePlan PlanNative(const ScriptView& aView, ScriptCause aCause, NativeCall aC
         plan.cause.personal = false;
     const auto* actor = Addressed(aView, aCause);
     plan.remote = !actor || actor->player != aView.local;
-    plan.targetPlayer = plan.task == NativeTask::Cast &&
-                        (aCall.target == kLocalPlayer || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));
+    plan.targetPlayer =
+        plan.task == NativeTask::Cast &&
+        (aCall.target == kLocalPlayer || (aCall.target && actor && actor->copy && actor->copy->form == aCall.target));
+    if (aCall.kind.weather && aView.local != aView.host)
+    {
+        // The host owns the sky. A guest may forward only a native reached by its own live effect.
+        plan.suppress = true;
+        if (aCause.personal && actor && actor->alive && actor->player == aView.local)
+            plan.weather =
+                WeatherSpell{actor->body, aCall.self, *aCall.kind.weather, aCall.overrideWeather, aCall.accelerate};
+        return plan;
+    }
     // Do not turn a loaded polling stack into a tight loop by completing Utility.Wait immediately.
     plan.suppress =
         (aView.local != aView.host && !aCause.personal && !aCall.kind.utility) || (aCause.personal && !actor);

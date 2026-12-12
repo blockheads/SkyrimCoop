@@ -59,7 +59,7 @@ struct GameInput final : DialogueCallbacks, ScriptGate
         return calls ? calls->Revision() : 0;
     }
     // The VM supplies the local player's verified cause, before any deferred native task.
-    void CastWeather(const WeatherSpell& aSpell)
+    void CastWeather(const WeatherSpell& aSpell) override
     {
         if (CanAct())
             weather.Post(aSpell);

@@ -293,7 +293,8 @@ bool Dispatch::Equal(BSScript::CodeTasklet* apTask, BSScript::Variable* apLeft, 
 BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::Stack** appStack, void* apLogger,
                                     BSScript::IVirtualMachine* apVm, bool aFlag, Engine::SignatureOf<104651>* apReal)
 {
-    const auto calls = Active();
+    const auto input = m_input();
+    const auto calls = input ? input->ActiveScripts() : nullptr;
     auto* stack = appStack ? *appStack : nullptr;
     if (!calls || !stack || !stack->pTop || !apFunction || !apVm)
         return apReal(apFunction, appStack, apLogger, apVm, aFlag);
@@ -307,6 +308,15 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     const auto invocation = calls->Native(Key(stack), caller);
     const auto& view = invocation.view;
     NativeCall call{kind, self};
+    if (kind.weather && *kind.weather != WeatherAction::Release)
+    {
+        const auto flag = [&](uint32_t aIndex) {
+            const auto* value = frame.Argument(aIndex);
+            return value && value->type == BSScript::Variable::kBoolean && value->data.b;
+        };
+        call.overrideWeather = flag(0);
+        call.accelerate = *kind.weather == WeatherAction::Set && flag(1);
+    }
     if (kind.target)
         call.target = Form(frame.Argument(kind.target));
     const bool items = kind.task == NativeTask::Remove || (kind.task == NativeTask::Count && !kind.gold);
@@ -328,6 +338,8 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         }
     }
     const auto plan = invocation.Plan(call);
+    if (plan.weather)
+        input->CastWeather(*plan.weather);
     if (plan.suppress)
         return Empty(*stack);
     if (plan.open)

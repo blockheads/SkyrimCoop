@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/ScriptActions.h>
+#include <Values/Weather.h>
 #include <dialogue/DialogueTypes.h>
 #include <map>
 #include <memory>
@@ -103,6 +104,7 @@ struct NativeKind
     NativeKind(std::string_view aType, std::string_view aName);
     NativeTask task{};
     TimerChange timer;
+    std::optional<WeatherAction> weather;
     bool utility{}, gold{};
     uint8_t target{};
 };
@@ -114,6 +116,7 @@ struct NativeCall
     bool transfer{};
     WatchedItem watch;
     uint32_t target{};
+    bool overrideWeather{}, accelerate{};
 };
 
 struct NativePlan
@@ -121,6 +124,7 @@ struct NativePlan
     NativeTask task{};
     ScriptCause cause;
     std::optional<int32_t> answer;
+    std::optional<WeatherSpell> weather;
     bool debit{}, remote{}, suppress{}, open{}, targetPlayer{};
 };
 

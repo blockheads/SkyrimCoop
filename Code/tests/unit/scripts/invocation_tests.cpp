@@ -313,3 +313,26 @@ TEST_CASE("Only a matched filter on the calling quest groups a player's goods", 
     count.watch = {0xff001234, 0};
     CHECK(PlanNative(view, cause, count).answer == 4);
 }
+
+TEST_CASE("Only a guest's active character can forward a weather native", "[scripts][time]")
+{
+    const auto hostView = Party();
+    auto away = hostView;
+    away.local = guest;
+    const ScriptCause own{world, {{}, {}, guest, second}, -1, true};
+    NativeCall force{{"Weather", "ForceActive"}, 0x10dbed};
+    force.overrideWeather = true;
+    const auto intent = PlanNative(away, own, force);
+    REQUIRE(intent.suppress);
+    CHECK(intent.weather == WeatherSpell{second, force.self, WeatherAction::Force, true, false});
+    CHECK_FALSE(PlanNative(away, {world}, force).weather);
+    CHECK_FALSE(PlanNative(away, own, {{"Weather", "GetCurrentWeather"}}).weather);
+    const auto local = PlanNative(hostView, {world}, force);
+    CHECK_FALSE(local.suppress);
+    CHECK_FALSE(local.weather);
+    away.party.back().alive = false;
+    CHECK_FALSE(PlanNative(away, own, force).weather);
+    away.party.back().alive = true;
+    away.party.back().body.life = LifeId{66};
+    CHECK_FALSE(PlanNative(away, own, force).weather);
+}

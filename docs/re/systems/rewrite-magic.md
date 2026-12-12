@@ -28,7 +28,10 @@ This is a port of previously recorded mechanics. The new hooks have not been che
   reanimate effects before copy retirement. Death only stops the hand. The respawn path must preserve the
   native effect holder and commanding handle across a life change. Verify that the same servant follows again
   and that a subsequent disconnect while dead also removes it. Dismount before dismissing a ridden summon.
-- [Clear Skies](https://tamriel.app/skyrim/spells/clear-skies) is recognized by matching the spell to the
-  variations of shout 0003CD34. The host applies the successful guest entry to its player for the weather
-  script. Check all word counts during bad weather. [Party time](rewrite-time.md) already owns 26241,
-  26243 and 68245 for weather and Slow Time.
+- **Weather from a scripted effect.** The bundled Steam 1.7.104 `Weather.psc` declares `SetActive`
+  with two booleans, `ForceActive` with the override flag, and global `ReleaseOverride` with no arguments.
+  Recognize those writes during native dispatch on the guest, while the effect still has a player.
+  The guest skips the local call. The host checks the sender against the living caster, then
+  [party time](rewrite-time.md) applies the actual weather operation. A host script runs normally.
+  Validate Clear Skies at all three word counts, a release and a regional transition in the game.
+  The clock flow covers a native invocation from a guest's active-effect event and rejects an old life.

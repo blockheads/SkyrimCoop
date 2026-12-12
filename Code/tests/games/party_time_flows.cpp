@@ -74,10 +74,26 @@ TEST_CASE_METHOD(ClockGames, "A guest weather spell orders a real sky change and
     Settle();
     CHECK(home.weather.empty());
 
+    // An active effect on the local player starts a Papyrus stack. The queued command
+    // must come from that stack, before ForceActive can become a delayed native job.
+    const auto vm = guest.ScriptInput();
+    const auto effect = vm->Event({0x2001200000014, "OnEffectStart"}, {});
+    REQUIRE(effect);
+    vm->Query(1, effect, 0x2001200000014, {});
+    vm->Start(1, 11);
+    const auto weather = [&](NativeCall aCall) {
+        const auto plan = vm->Native(11, 0x2001200000014).Plan(aCall);
+        REQUIRE(plan.suppress);
+        REQUIRE(plan.weather);
+        input.CastWeather(*plan.weather);
+    };
     input.CastWeather({first, 111, WeatherAction::Force});
     input.CastWeather({{second.actor, LifeId{45}}, 222, WeatherAction::Force});
     input.CastWeather({second, 0xff002345, WeatherAction::Set});
-    input.CastWeather(clear);
+    NativeCall activate{{"Weather", "SetActive"}, clear.weather};
+    activate.overrideWeather = true;
+    activate.accelerate = true;
+    weather(activate);
     input.Deliver(guest, true);
     Settle();
     CHECK(home.weather == std::vector{clear});
@@ -90,12 +106,13 @@ TEST_CASE_METHOD(ClockGames, "A guest weather spell orders a real sky change and
     CHECK(home.weather.size() == 1);
 
     const WeatherSpell release{second, 0, WeatherAction::Release};
-    input.CastWeather(release);
+    weather({{"Weather", "ReleaseOverride"}});
     input.Deliver(guest, true);
     Settle();
     CHECK(home.weather == std::vector{clear, release});
     CHECK(last.held == 303);
-    input.CastWeather(clear);
+    weather({{"Weather", "ForceActive"}, clear.weather});
+    vm->End(11);
     input.replaced = true;
     input.Deliver(guest, true);
     Settle();
