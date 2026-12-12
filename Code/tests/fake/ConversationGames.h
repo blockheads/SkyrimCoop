@@ -19,7 +19,7 @@ struct FakeConversation final : DialoguePort
     std::vector<DialogueRow> drawn;
     std::string answer;
     PlayerId looking{};
-    int closes{}, refills{}, skips{}, ends{};
+    int closes{}, refills{}, skips{}, ends{}, ready{};
     bool nothing{}, stuck{}, fighting{}, lost{}, opening{true}, accepting{true};
 
     bool Bind(const CopyView&, std::span<const ActorSource>, ActorLife) override
@@ -99,6 +99,10 @@ struct FakeConversation final : DialoguePort
         }
         answer.clear();
         return true;
+    }
+    void Listen() override
+    {
+        ++ready;
     }
     bool Answer(std::string_view aText) override
     {

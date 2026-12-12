@@ -11,6 +11,7 @@ enum class MenuStep : uint8_t
     Open,
     List,
     Answer,
+    Listen,
     Wait
 };
 

@@ -250,6 +250,30 @@ TEST_CASE_METHOD(ConversationGames, "Invisible Continue shows no choices and a g
     CHECK(home.menu.ends == 0);
 }
 
+TEST_CASE_METHOD(ConversationGames, "A guest can skip consecutive hidden responses without a list refill",
+                 "[dialogue][voice][force-greet][req:features/dialogue:R5]")
+{
+    home.menu.reading.continued = true;
+    home.Ask(guard, true);
+    Frame();
+    REQUIRE(guest.menu.ready == 1);
+    const auto previous = MakeVote(guest.Current(), second, DialogueAction::Skip);
+    guest.Press(DialogueAction::Skip);
+    Frame();
+    CHECK(home.menu.skips == 1);
+    CHECK(guest.menu.ready == 2);
+    guest.game.Conversations().Vote(previous);
+    Frame();
+    CHECK(home.menu.skips == 1);
+    CHECK(guest.menu.ready == 3);
+    guest.Press(DialogueAction::Skip);
+    Frame();
+    CHECK(home.menu.skips == 2);
+    CHECK(guest.menu.ready == 4);
+    CHECK(guest.menu.refills == 0);
+    CHECK(guest.menu.drawn.empty());
+}
+
 TEST_CASE_METHOD(ConversationGames, "Travel, departure and stale callbacks cannot submit actions",
                  "[dialogue][dialogue-race][req:features/dialogue:R1]")
 {

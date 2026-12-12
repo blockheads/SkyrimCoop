@@ -27,6 +27,7 @@ class DialoguePort
     [[nodiscard]] virtual bool Open(const Conversation& aCurrent) = 0;
     virtual void Hide() = 0;
     [[nodiscard]] virtual bool List(const Conversation& aCurrent, bool aRefill) = 0;
+    virtual void Listen() = 0;
     [[nodiscard]] virtual bool Answer(std::string_view aText) = 0;
     virtual void Display(const DialogueDisplay& aDisplay) = 0;
     virtual void Highlight(uint32_t aRow) = 0;

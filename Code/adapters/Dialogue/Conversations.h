@@ -48,6 +48,7 @@ class Conversations final : public DialoguePort
     [[nodiscard]] bool Open(const Conversation& aCurrent) override;
     void Hide() override;
     [[nodiscard]] bool List(const Conversation& aCurrent, bool aRefill) override;
+    void Listen() override;
     [[nodiscard]] bool Answer(std::string_view aText) override;
     void Display(const DialogueDisplay& aDisplay) override;
     void Highlight(uint32_t aRow) override;

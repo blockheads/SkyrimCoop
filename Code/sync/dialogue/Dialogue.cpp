@@ -71,6 +71,8 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
                 m_menu.waiting = 0;
             m_menu.opened = m_menu.interrupted = id;
             m_menu.pending = true;
+            m_menu.drawn = {};
+            m_menu.rows.clear();
             m_pPort->Display({m_current.speaker, m_current.turn});
         }
         else
@@ -90,8 +92,13 @@ bool Dialogue::UpdateMenu(const DialogueScreen& aScreen)
         break;
     }
     case MenuStep::Answer:
-        if (m_pPort->Answer(m_current.picked))
-            Drawn();
+        if (!m_pPort->Answer(m_current.picked))
+            return ++m_menu.waiting == 180;
+        Drawn();
+        break;
+    case MenuStep::Listen:
+        m_pPort->Listen();
+        Drawn();
         break;
     case MenuStep::Wait:
         if (m_menu.pending || (aScreen.open && !aScreen.ready))
@@ -148,8 +155,10 @@ bool Dialogue::Present(GameLoop, ActorLife aLocal, const Conversation* apHost)
             m_menu.waiting = 0;
             m_menu.pending = false;
         }
+        const auto previous = m_menu.drawn;
         warn = UpdateMenu(screen);
-        if (m_menu.opened != ActionId{})
+        // The sampled cursor still belongs to the old drawing on a refill frame.
+        if (m_menu.opened != ActionId{} && previous.list == m_menu.drawn.list && previous.step == m_menu.drawn.step)
             Follow(screen, aLocal);
     }
     else

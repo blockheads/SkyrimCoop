@@ -21,6 +21,9 @@ MenuStep DecideMenu(const DialogueMenuState& aMenu, const Conversation& aCurrent
     const bool showPick = !aCurrent.picked.empty() && (aMenu.restore || aMenu.drawn.step != aCurrent.turn.step);
     if (aCurrent.rows.empty() && (!aMenu.rows.empty() || showPick))
         return MenuStep::Answer;
+    if (aCurrent.rows.empty() && (aMenu.restore || aMenu.drawn.conversation != id ||
+                                  aMenu.drawn.response != aCurrent.turn.response))
+        return MenuStep::Listen;
     return MenuStep::Wait;
 }
 

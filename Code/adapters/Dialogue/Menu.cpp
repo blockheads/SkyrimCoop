@@ -292,6 +292,12 @@ bool Conversations::List(const Conversation& aCurrent, bool aRefill)
     return true;
 }
 
+void Conversations::Listen()
+{
+    // No 52857 for Invisible Continue. Even a silent mirror needs its skip key armed.
+    Ready();
+}
+
 bool Conversations::Answer(std::string_view aText)
 {
     auto* movie = Movie();
