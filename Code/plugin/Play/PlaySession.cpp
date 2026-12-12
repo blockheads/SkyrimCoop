@@ -68,9 +68,9 @@ void PlaySession::BeginSaves(SaveMode aMode, WorldId aWorld)
     Runtime::BeginSaves(aMode, static_cast<uint64_t>(aWorld));
 }
 
-void PlaySession::PublishSaves(std::shared_ptr<const std::string> aRecords)
+std::shared_ptr<const SaveAccess> PlaySession::PublishSaves(std::shared_ptr<const std::string> aRecords)
 {
-    Runtime::PublishSaves(std::move(aRecords));
+    return Runtime::PublishSaves(std::move(aRecords));
 }
 
 void PlaySession::DrainSaves()

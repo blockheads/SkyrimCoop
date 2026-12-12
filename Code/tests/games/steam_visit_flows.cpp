@@ -1,7 +1,10 @@
+#include <algorithm>
+#include <array>
 #include <catch2/catch.hpp>
 #include <core/Versions.h>
 #include <fake/FakePlay.h>
 #include <fake/FakeSteam.h>
+#include <fake/FakeTime.h>
 #include <fake/SaveGames.h>
 #include <game/PlaySession.h>
 #include <game/Visit.h>
@@ -40,13 +43,14 @@ struct SteamPlayer
     FakeInventory inventory;
     FakeCopies copies;
     FakeSave files{inventory, copies};
-    Visit visit{steam,
-                {.inventory = inventory, .copies = &copies, .saves = &files},
-                {"same", {Versions::Pack(1, 7, 104), Versions::Pack(2, 3, 1)}, {{{"Skyrim.esm", 0, false}}}}};
+    Visit visit;
     NetworkGame& net = visit.Network();
     SteamRoom::Events events;
 
-    SteamPlayer(SteamHub& aHub, uint64_t aAccount) : steam(aHub, aAccount)
+    SteamPlayer(SteamHub& aHub, uint64_t aAccount, TimePort* apTime = nullptr)
+        : steam(aHub, aAccount),
+          visit(steam, {.inventory = inventory, .copies = &copies, .saves = &files, .time = apTime},
+                {"same", {Versions::Pack(1, 7, 104), Versions::Pack(2, 3, 1)}, {{{"Skyrim.esm", 0, false}}}})
     {
     }
 };
@@ -159,6 +163,109 @@ TEST_CASE_METHOD(SteamVisit, "Steam invites survive solo frames and a bad loaded
     CHECK(host.visit.Room().GetStatus().state == SteamRoom::State::Idle);
     CHECK(host.visit.Reason() == JoinReason::HostResumeFailed);
     CHECK(play.Problem() == JoinReasonText(JoinReason::HostResumeFailed));
+}
+
+TEST_CASE("Losing Steam keeps the last guest timers for solo saves and returns the visitor to its own game",
+          "[play][steam][records][session-exit][req:features/session:R2][req:features/session:R4]")
+{
+    SteamHub hub;
+    FakeTime clock;
+    SteamPlayer host(hub, kHost, &clock);
+    SteamPlayer guest(hub, kGuest);
+    FakePlay local(host.files, kHost);
+    FakePlay remote(guest.files, kGuest);
+    PlaySession home(host.visit, local);
+    PlaySession away(guest.visit, remote);
+    uint64_t now{};
+    const auto step = [&] {
+        local.frame.now = ++now;
+        remote.frame.now = now;
+        home.BetweenFrames();
+        away.BetweenFrames();
+        host.copies.Render();
+        guest.copies.Render();
+    };
+    const auto until = [&](auto done) {
+        for (int i = 0; i < 1000 && !done(); ++i)
+            step();
+        CAPTURE(now, home.Problem(), away.Problem());
+        REQUIRE(done());
+    };
+
+    clock.local.processSeconds = 100;
+    REQUIRE(home.Host(kHost));
+    until([&] { return host.visit.Room().Ready(); });
+    guest.inventory.bag[plainMug] = 3;
+    guest.files.identity = {123, true};
+    remote.BackUp();
+    const auto original = guest.files.saved;
+    REQUIRE(guest.visit.Join(host.visit.Room().GetStatus().lobby));
+    away.Joining(kGuest);
+    until([&] { return guest.net.Offer().has_value(); });
+    std::array characters{Hero(guestId, second, kGuest, "Bryn", 13)};
+    characters.front().sheet->personal.cooldowns = {{41, 15}, {42, 90}};
+    const auto& offer = *guest.net.Offer();
+    const auto rows = Choices(offer, characters, nullptr, nullptr);
+    REQUIRE(rows.size() == 1);
+    const auto selected = Pick(rows.front(), offer, characters, nullptr, nullptr);
+    REQUIRE(selected);
+    REQUIRE(guest.net.Choose(*selected));
+    away.Selected();
+    until([&] { return guest.net.InParty() && remote.stored.has_value(); });
+    REQUIRE(guest.inventory.bag == characters.front().bag);
+    step();
+    clock.local.processSeconds = 130;
+    until([&] {
+        const auto view = local.access.Read();
+        return view->records && view->samples.size() == 1 && view->samples.front().playedSeconds == 30;
+    });
+
+    SECTION("The next host frame loses Steam before it can publish")
+    {
+        host.steam.signedOut = true;
+    }
+    SECTION("An unsettled inventory edit has already closed the save gate")
+    {
+        host.inventory.reader = true;
+        host.net.Callbacks()->changed.Post(mug);
+        clock.local.processSeconds = 140;
+        step();
+        REQUIRE_FALSE(local.access.Read()->records);
+        host.inventory.reader = false;
+        host.steam.signedOut = true;
+    }
+    SECTION("A destructive load supersedes the previous world's timers")
+    {
+        local.frame.ordinary = LoadResult::Reverting;
+        local.frame.changingWorld = true;
+        local.archive.Replace({});
+        step();
+        REQUIRE(host.net.Held());
+        local.frame.changingWorld = false;
+        local.frame.ordinary = LoadResult::Failed;
+        until([&] { return home.Idle() && away.Idle(); });
+        CHECK_FALSE(local.archive.Current());
+        CHECK(guest.files.loaded == original);
+        return;
+    }
+
+    until([&] { return home.Idle() && away.Idle(); });
+    CHECK(host.net.Reason() == JoinReason::HostFailed);
+    REQUIRE(local.access.Read()->mode == SaveMode::Solo);
+    const auto saved = local.archive.Open();
+    REQUIRE(saved);
+    const auto row = std::ranges::find(saved->characters, kGuest, &Character::account);
+    REQUIRE(row != saved->characters.end());
+    REQUIRE(row->sheet);
+    CHECK(row->sheet->personal.cooldowns == std::map<uint32_t, float>{{42, 60}});
+    CHECK_FALSE(row->position);
+    CHECK(remote.restores == 1);
+    CHECK(guest.files.loaded == original);
+    CHECK(guest.files.identity == SaveIdentity{123, true});
+    CHECK(guest.inventory.bag == Bag{{plainMug, 3}});
+    const auto solo = local.archive.Current();
+    step();
+    CHECK(local.archive.Current() == solo);
 }
 
 TEST_CASE_METHOD(SteamVisit, "A failed lobby request releases the link and solo invites still reach the player",

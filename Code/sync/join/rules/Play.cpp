@@ -52,8 +52,13 @@ HostExit DecideHostExit(const Departure& aExit, const PlayFrame& aFrame, bool aP
     constexpr uint64_t kHostExitTimeoutMs = 10000;
     const auto since = *aExit.hostWaitingSince;
     if (aFrame.now >= since && aFrame.now - since >= kHostExitTimeoutMs)
-        return {true, "The session ended before the party record could be updated. Recent changes may be missing."};
+        return {true, HostRecordNotice()};
     return {};
+}
+
+std::string_view HostRecordNotice() noexcept
+{
+    return "The session ended before the party record could be updated. Recent changes may be missing.";
 }
 
 DepartureStep DecideDeparture(const Departure& aExit, const PlayFrame& aFrame, bool aGuest, bool aCreating) noexcept

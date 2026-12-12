@@ -16,6 +16,7 @@ class PartyArchive
 
     // Empty while a change is unsettled. Never substitute the previous solo snapshot.
     [[nodiscard]] Record Publish(Game& aHost, bool aLeaving = false);
+    [[nodiscard]] bool KeepTimers(const SaveAccess& aLast);
 
     // The serial publisher transfers these with the bytes returned by Publish, before the next frame.
     [[nodiscard]] GuestSamples TakeSamples()

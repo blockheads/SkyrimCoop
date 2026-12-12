@@ -68,7 +68,7 @@ class PlaySession final : private PlayPort
     HostPlayer ReadHost(uint64_t aAccount, const WorldSave* apRecords) override;
     void BindInput(std::shared_ptr<GameInput> aInput) override;
     void BeginSaves(SaveMode aMode, WorldId aWorld) override;
-    void PublishSaves(std::shared_ptr<const std::string> aRecords) override;
+    std::shared_ptr<const SaveAccess> PublishSaves(std::shared_ptr<const std::string> aRecords) override;
     void DrainSaves() override;
     std::optional<Character> TakeGuest() override;
     ProgressPort& ProgressSource() override

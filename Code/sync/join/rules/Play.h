@@ -39,6 +39,7 @@ struct HostExit
 };
 
 [[nodiscard]] HostExit DecideHostExit(const Departure& aExit, const PlayFrame& aFrame, bool aPublished) noexcept;
+[[nodiscard]] std::string_view HostRecordNotice() noexcept;
 
 enum class DepartureStep : uint8_t
 {

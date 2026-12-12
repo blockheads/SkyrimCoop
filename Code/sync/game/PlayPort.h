@@ -8,6 +8,7 @@ namespace Coop
 class Game;
 struct GameInput;
 class PartyArchive;
+struct SaveAccess;
 enum class SaveMode : uint8_t;
 struct ProgressPort;
 
@@ -21,7 +22,9 @@ struct PlayPort
     virtual void BindInput(std::shared_ptr<GameInput> aInput) = 0;
 
     virtual void BeginSaves(SaveMode aMode, WorldId aWorld) = 0;
-    virtual void PublishSaves(std::shared_ptr<const std::string> aRecords) = 0;
+    // Return the same immutable point the native save callback can read.
+    [[nodiscard]] virtual std::shared_ptr<const SaveAccess>
+    PublishSaves(std::shared_ptr<const std::string> aRecords) = 0;
     virtual void DrainSaves() = 0;
 
     [[nodiscard]] virtual std::optional<Character> TakeGuest() = 0;

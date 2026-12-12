@@ -28,13 +28,13 @@ FakeSteam* FakeSteam::Find(SteamId aAccount) const
 
 bool FakeSteam::IsReady() noexcept
 {
-    return m_user != 0;
+    return !signedOut && m_user != 0;
 }
 
 SteamPort::SteamId FakeSteam::GetUserId() noexcept
 {
     ++admissionReads;
-    return m_user;
+    return IsReady() ? m_user : 0;
 }
 
 std::string FakeSteam::GetPersonaName() noexcept
@@ -60,7 +60,7 @@ void FakeSteam::ChooseJoin(SteamId aLobby)
 
 SteamPort::Events FakeSteam::Poll() noexcept
 {
-    m_pending.User = m_user;
+    m_pending.User = IsReady() ? m_user : 0;
     std::erase_if(m_links, [](const auto& aRow) { return aRow.second.reported; });
     for (const auto handle : m_pending.Connected)
         m_links.at(handle).connected = true;

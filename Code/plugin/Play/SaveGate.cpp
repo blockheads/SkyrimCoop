@@ -276,12 +276,13 @@ void BeginSaves(SaveMode aMode, uint64_t aWorld)
         s_access.Begin(aMode, aWorld);
 }
 
-void PublishSaves(std::shared_ptr<const std::string> aRecords)
+SavePublication::View PublishSaves(std::shared_ptr<const std::string> aRecords)
 {
     // The serial owner calls BeginSaves before each host capture. Only the first publication can win.
-    const auto frame = Access();
-    if (aRecords && !s_access.Publish(frame, std::move(aRecords), Saves().Archive().TakeSamples()))
+    auto view = s_access.Publish(Access(), std::move(aRecords), Saves().Archive().TakeSamples());
+    if (!view)
         spdlog::warn("Rejected a party record outside an open host save boundary");
+    return view;
 }
 
 void DrainSaves(PartyTools* apParty)

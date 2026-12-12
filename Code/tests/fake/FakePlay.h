@@ -101,13 +101,12 @@ struct FakePlay final : PlayPort, ProgressPort
     {
         access.Begin(aMode, static_cast<uint64_t>(aWorld));
     }
-    void PublishSaves(PartyArchive::Record aRecords) override
+    SavePublication::View PublishSaves(PartyArchive::Record aRecords) override
     {
-        if (aRecords)
-        {
-            REQUIRE(access.Publish(access.Read(), std::move(aRecords), archive.TakeSamples()));
-            ++publications;
-        }
+        auto view = access.Publish(access.Read(), std::move(aRecords), archive.TakeSamples());
+        REQUIRE(view);
+        ++publications;
+        return view;
     }
     void DrainSaves() override
     {

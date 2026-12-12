@@ -61,8 +61,9 @@ TEST_CASE("A new boundary closes the previous save and a late capture cannot rep
     SavePublication saves;
     CHECK(saves.Read()->mode == SaveMode::Solo);
     const auto first = saves.Begin(SaveMode::Host, 7);
-    REQUIRE(saves.Publish(first, std::make_shared<const std::string>("first")));
-    const auto pinned = saves.Read();
+    const auto pinned = saves.Publish(first, std::make_shared<const std::string>("first"));
+    REQUIRE(pinned);
+    CHECK(pinned == saves.Read());
     REQUIRE(pinned->records);
     CHECK_FALSE(saves.Publish(pinned, std::make_shared<const std::string>("duplicate")));
     CHECK(saves.Read() == pinned);

@@ -44,6 +44,7 @@ class FakeSteam final : public SteamPort
     NO_COPY_MOVE(FakeSteam);
 
     LaunchArguments launch;
+    bool signedOut{};
     std::optional<FriendList> friends{std::in_place}; // Independent of which games are running.
     bool overlayEnabled{true};
     std::vector<SteamId> inviteDialogs;

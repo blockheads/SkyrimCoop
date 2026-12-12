@@ -215,20 +215,39 @@ GuestSamples Game::SaveSamples() const
     return m_live->host && !Paused() ? m_live->host->Samples(true) : GuestSamples{};
 }
 
+namespace
+{
+PartyArchive::Record DepartureRecords(SaveAccess aPoint)
+{
+    // A later solo save copies this version verbatim. Keep timers as of departure, without a live position.
+    for (auto& sample : aPoint.samples)
+        sample.place.reset();
+    return WriteParty(aPoint);
+}
+} // namespace
+
 PartyArchive::Record PartyArchive::Publish(Game& aHost, bool aLeaving)
 {
     auto bytes = aHost.SavingRecords();
     m_samples = bytes ? aHost.SaveSamples() : GuestSamples{};
     if (bytes && aLeaving)
-    {
-        // A later solo save copies this version verbatim. Keep timers as of departure, without a live position.
-        for (auto& sample : m_samples)
-            sample.place.reset();
-        bytes = WriteParty({SaveMode::Host, static_cast<uint64_t>(aHost.World()), bytes, TakeSamples()});
-    }
+        bytes = DepartureRecords({SaveMode::Host, static_cast<uint64_t>(aHost.World()), bytes, TakeSamples()});
     if (bytes && bytes != Current())
         Replace(bytes);
     return bytes;
+}
+
+bool PartyArchive::KeepTimers(const SaveAccess& aLast)
+{
+    // A voluntary exit already folded the samples into its bytes. Never overwrite a replacement archive.
+    if (aLast.samples.empty() || aLast.records != Current())
+        return true;
+    auto bytes = DepartureRecords(aLast);
+    if (!bytes)
+        return false;
+    if (bytes != aLast.records)
+        Replace(std::move(bytes));
+    return true;
 }
 
 std::shared_ptr<const std::string> Game::SavingRecords()

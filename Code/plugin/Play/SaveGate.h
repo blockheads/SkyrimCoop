@@ -19,7 +19,7 @@ namespace Coop::Runtime
 // Call Begin before changing a world and before each host capture. Publish at most once, then drain.
 void WatchSaveRequests();
 void BeginSaves(SaveMode aMode, uint64_t aWorld);
-void PublishSaves(std::shared_ptr<const std::string> aRecords);
+[[nodiscard]] SavePublication::View PublishSaves(std::shared_ptr<const std::string> aRecords);
 [[nodiscard]] SavePublication::View Access();
 void DrainSaves(PartyTools* apParty = nullptr);
 

@@ -79,6 +79,7 @@ class PlaySession final
     Stage m_stage{};
     Departure m_exit;
     Progress m_progress;
+    std::shared_ptr<const SaveAccess> m_lastHost;
     bool m_reading{};
     std::string m_problem;
     std::vector<uint64_t> m_invites;

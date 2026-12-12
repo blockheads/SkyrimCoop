@@ -64,6 +64,7 @@ void PlaySession::Hold()
 {
     if (m_network.Held() || !m_network.HoldHost())
         return;
+    m_lastHost.reset();
     m_port.BeginSaves(SaveMode::Host, {});
     m_port.BindInput(nullptr);
     m_progress = {};
@@ -126,9 +127,14 @@ bool PlaySession::Publish()
 {
     if (!m_network.Hosting() || m_network.Held())
         return false;
-    const auto records = m_port.Archive().Publish(*m_network.Playing(), Leaving());
-    m_port.PublishSaves(records);
-    return records != nullptr;
+    auto records = m_port.Archive().Publish(*m_network.Playing(), Leaving());
+    if (!records)
+        return false;
+    auto view = m_port.PublishSaves(std::move(records));
+    if (!view)
+        return false;
+    m_lastHost = std::move(view);
+    return true;
 }
 
 ProgressResult PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary)
@@ -306,6 +312,9 @@ void PlaySession::Depart(const PlayFrame& aFrame, bool aCreating)
 
 void PlaySession::Finish()
 {
+    // Steam can close the host during Service, before a final capture. Only the host pins a publication.
+    if (const auto last = std::exchange(m_lastHost, {}); last && !m_port.Archive().KeepTimers(*last))
+        m_port.Notify(HostRecordNotice());
     m_port.EndVisit();
     m_progress = {};
     m_port.BeginSaves(SaveMode::Solo, {});
