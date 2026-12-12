@@ -64,7 +64,6 @@ TEST_CASE_METHOD(Inn, "A temporary actor has its own local form and disappears w
     CHECK_FALSE(awayActors.actors.contains(id));
     CHECK_FALSE(guest.Movement().Current(id));
     CHECK(awayActors.deleted.count(id) == 1);
-    CHECK(awayActors.unsafeDisables == 0);
     CHECK(awayActors.actors.contains(kInnkeeper));
 }
 

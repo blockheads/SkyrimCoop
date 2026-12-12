@@ -92,11 +92,12 @@ class ActorCopies final : public CopyPort, public MovementPort
         std::shared_ptr<GraphLifetime> graph;
         bool process{};
         bool material{};
+        bool warned{};
         Hands hands;
         std::vector<Tints::Entry> painted;
     };
 
-    [[nodiscard]] static bool Remove(const Entry& aEntry);
+    [[nodiscard]] static bool Remove(Entry& aEntry);
     void Publish();
     void Adopt(WorldId aWorld, ActorLife aBody, const Appearance& aLooks);
     void ServiceModels(std::vector<RegistrationChange>& aChanges);

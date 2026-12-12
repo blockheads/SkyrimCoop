@@ -7,7 +7,7 @@ time	op	id	rva	item
 2026-12-12T10:36:50Z	read	41702	0x7964d0	{"name":"IMovementMotionDrivenControl::SwitchToUnloadedSet_41702"}
 2026-12-12T10:36:50Z	read	38065	0x6b6f30	{"name":"sub_1406B6F30"}
 2026-12-12T10:36:50Z	read	19801	0x2f2d70	{"name":"TESObjectREFR::Disable"}
-2026-12-12T10:36:50Z	read	36991	0x66aa48	{"name":"BSTaskPool_HandleTask"}
+2026-12-12T10:36:50Z	read	36991	0x669920	{"name":"BSTaskPool_HandleTask"}
 2026-12-12T10:36:50Z	read	37267	0x6754e0	{"name":"Actor::Disable"}
 2026-12-12T10:36:50Z	read	41691	0x794d20	{"name":"sub_140794D20"}
 2026-12-12T10:36:50Z	read	37796	0x6a5360	{"name":"Character::sub_37796"}
@@ -17,3 +17,21 @@ time	op	id	rva	item
 2026-12-12T10:36:50Z	comment		0x2f30eb	{"addr":"0x1402f30eb","comment":"Disable rebuilds unloaded movement after clearing the existing controller at 37794. 37796 -> 38065(false) resolves the actor by form ID through 41691. Run 19801 before deleting a temporary copy."}
 2026-12-12T10:36:50Z	comment		0x794e3a	{"addr":"0x140794e3a","comment":"MovementControllerNPC constructor: caches Actor from LookupFormByID at +0x1B8, null on missing form. The unloaded controller switch assumes this lookup succeeded."}
 2026-12-12T10:36:50Z	comment		0x7964f2	{"addr":"0x1407964f2","comment":"Dereference Actor from controller+0x1B8, without null check. Both games crashed here during queued disable after copy deletion in npc-copies (20261212-043407-duo)."}
+2026-12-12T10:50:57Z	read	19565	0x2e3de0	{"name":"TESObjectREFR::SetDelete"}
+2026-12-12T10:50:57Z	read	14636	0x1e6070	{"name":"TESForm::SetDelete"}
+2026-12-12T10:50:57Z	read	35583	0x616ee0	{"name":"sub_140616EE0"}
+2026-12-12T10:50:57Z	read	37564	0x690e50	{"name":"Actor::SetDelete"}
+2026-12-12T10:50:57Z	read	14617	0x1e5860	{"name":"LookupFormByID"}
+2026-12-12T10:50:57Z	read	14607	0x1e5650	{"name":"TESForm::AddChange"}
+2026-12-12T10:50:57Z	read	41294	0x77abd0	{"name":"ProcessLists::UpdateTempChangeList"}
+2026-12-12T10:50:57Z	read	36459	0x64dab0	{"name":"GarbageCollector::Add"}
+2026-12-12T10:50:57Z	read	41343	0x7812e0	{"name":"ProcessLists::AddToTempChangeList"}
+2026-12-12T10:50:57Z	read	14666	0x1e6bd0	{"name":"TESForm::SetFormID"}
+2026-12-12T10:50:57Z	read	14710	0x1e7fb0	{"name":"sub_1401E7FB0"}
+2026-12-12T10:50:57Z	comment		0x690e73	{"addr":"0x140690e73","comment":"SetDelete(true) schedules process-list review (41294). This return describes enqueueing, use the deleted flag to check the form."}
+2026-12-12T10:50:57Z	comment		0x77b0ea	{"addr":"0x14077b0ea","comment":"Deleted fileless, nonpersistent temp actor to GC. A queued actor disable (task 80) may still hold a reference after this."}
+2026-12-12T10:50:57Z	comment		0x64de0d	{"addr":"0x14064de0d","comment":"SetFormID(0,true) removes the old entry from the form map. A live pointer is no longer sufficient for 41691."}
+2026-12-12T10:50:57Z	comment		0x1e6c6c	{"addr":"0x1401e6c6c","comment":"Erase the previous registered ID before assigning the new one (zero during GC)."}
+2026-12-12T10:55:22Z	read	14646	0x1e6480	{"name":"TESForm::SetDisabled"}
+2026-12-12T10:55:22Z	read	38616	0x6cc910	{"name":"Character::StartDeferredKill"}
+2026-12-12T10:55:22Z	read	38618	0x6cc950	{"name":"Actor::EndDeferredKill"}

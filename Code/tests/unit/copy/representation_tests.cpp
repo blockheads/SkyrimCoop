@@ -141,3 +141,15 @@ TEST_CASE("Player subjects avoid both NPC ranges", "[copies][discovery]")
     CHECK(PlayerSubject(PlayerId{1}) > NpcSubject(0xfeffffff));
     CHECK(PlayerSubject(PlayerId{UINT32_MAX}) < NpcSubject(0xff000000));
 }
+
+TEST_CASE("An unfinished player copy can retire before the first published binding", "[copies][lifetime]")
+{
+    const ActorKey key{WorldId{7}, {PlayerSubject(PlayerId{2}), LifeId{1}}, 0xff000812, 1};
+    const NativeActor copy{key, false};
+    CHECK(DecideBuild(key.world, key.body, nullptr, {}, copy) == BuildStep::Retire);
+    CHECK(RemovalBlocked(key.body, copy));
+    CHECK_FALSE(RemovalBlocked(key.body, {}));
+    const ActorLife replacement{key.body.actor, LifeId{2}};
+    CHECK_FALSE(RemovalBlocked(replacement, copy));
+    CHECK(DecideBuild(key.world, replacement, nullptr, {}, copy) == BuildStep::Stale);
+}

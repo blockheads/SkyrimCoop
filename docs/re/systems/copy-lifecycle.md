@@ -4,7 +4,7 @@ Read in IDA on 1.7.104 unless it says measured (the duo, 2026-11-06). Searched `
 write-up covers a speaker losing its process. Closest: SkyrimSoulsRE's `AutoCloseManager` closes a menu whose target is
 disabled or marked for deletion. `UpdateInDialogue`'s signature is CommonLib's (`Actor.h`, `DialogueResponse*, bool`).
 
-## Disabling a spawned copy before deletion
+## Releasing a spawned copy
 
 Both games in `20261212-043407-duo` faulted at `SkyrimSE.exe+0x7964f2` immediately after
 a disconnect. The stacks agree from task processing down to the fault. Read in IDA on Steam
@@ -18,10 +18,30 @@ a disconnect. The stacks agree from task processing down to the fault. Read in I
 3. Switching to the unloaded set (41702) dereferences that owner unconditionally at the fault.
    A reference keeping the allocation alive cannot guarantee that the form lookup still works.
 
-At the between-frame boundary use `TESObjectREFR::DisableNow` (19801) while the form is
-registered. Check for the disabled flag before marking a spawned copy deleted. Releasing an
-adopted placed actor leaves its form intact. The transport smoke test exercises host retirement
-and guest session teardown against the same removal sequence.
+**Where the lookup goes away.** The actor's SetDelete (37564) calls 19565 and 14636 to set
+the deleted flag. The call to 35583 deals with save changes. The form is still registered.
+At `+0x690e73` the actor enters the temporary change list (41343). The actor override returns
+the result of this call. Check the actual flags for success.
+
+On the next process-list review, 41294 sends a deleted, nonpersistent fileless reference to
+36459 at `+0x77b0ea`. This releases the handle, then calls virtual slot `+0x1c0` with
+`(0, true)` at `+0x64de0d`. The actor inherits 14666. For a normal registered form it erases
+the old ID from `gFormMap` through 14710 at `+0x1e6c6c` before setting its ID to zero.
+Task 80 can therefore retain the allocation while 41691's lookup through 14617 fails.
+
+**Do not disable before deleting.** A synchronous 19801 avoided the crash on the two
+initial live checks but left the actor registered. The disabled branch of 41294 at
+`+0x77ae56` comes first. It takes the actor off the process list and bypasses collection.
+In `20261212-045113-duo` the guest left at frame 51. The deleted and disabled player copy
+still resolved at frame 484. At the between-frame boundary, mark a spawned temporary actor
+deleted directly. If already disabled, clear just the disabled flag (14646) without running
+Enable. Leave the actual collection to 41294. Adopted placed actors stay registered.
+
+The disable slot (`+0x448`) on an ordinary reference resolves to 19801 itself. The loose
+object in `PlacedItems` has no actor task 80. A model rebuild also uses 19801 synchronously,
+then enables the same reference without deleting it. These reads cover the disable we issue.
+The fast-leave check also exercises a departure while a new model may still be loading.
+It cannot establish the lifetime of every engine job.
 
 ## How an actor loses its process or its form
 

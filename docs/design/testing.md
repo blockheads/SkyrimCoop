@@ -143,6 +143,27 @@ The logs do not establish coverage through the last tap or shutdown. The later c
 excludes the forwarding frame from attribution. It leaves the underlying lock order unchanged.
 The door fix in `9001a8700` also postdates this run.
 
+#### Native NPC copies
+
+Use `npc-copies` and `npc-fast-leave` from fresh games in `RiverwoodSleepingGiantInn`.
+Use `npc-copies-exterior` in `WhiterunOrigin`. Start both games with `duo --load-only --keep-running --cell <cell>`
+and invoke one scenario per launch. The [scenario](../../scripts/coop_harness/scenarios/population.py)
+reads each game's process lists, models and graph clocks. The departure checks additionally look up the
+spawned forms by ID. A disabled actor can leave the process list without leaving the form table.
+
+On Steam 1.7.104, revision `1a473671f` and harness SHA-256
+`d6147d91da89f8686ec2dad22986e5a245a4746dc0aa6e690903bda2679bb2a0`:
+
+| Local run on 2026-12-12 | Observations over 15 seconds | Sent by host / guest |
+|---|---|---|
+| `044309-duo` | Both player copies ready. Orgnar stayed seated on registration 4. His guest root went from x = −1213.2 to −1117.0 as his graph tick advanced from 636275756 to 636275888. Two shared references kept their models. The guest's own chicken was hidden and returned on departure. | 15.0 / 7.0 kB/s |
+| `044405-duo` | All 27 common placements represented, 36 placed copies in total. Seven guest roots differed from the pre-join sample. The count was stable. The sample excluded hidden actors and did not record which bases changed. Eight pending clips at join, zero at all three later samples. | 165.9 / 19.2 kB/s |
+
+The inn sampled 17.95–18.91 ms per frame and the market 18.22–21.77 ms. These are whole-game
+frame intervals. Neither check timed individual hooks. Neither looked up the old temporary forms.
+The later `045113-duo` on `159822388` reproduced a retained form after 433 frames.
+See [copy retirement](../re/systems/copy-lifecycle.md) for the engine paths.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
@@ -161,8 +182,8 @@ Keep the [arrival and restore work](rewrite.md) in the sequence before mounts an
 
 ### Local pickup path
 
-The [transport flows](../../Code/tests/games/transport_flows.cpp) open the production IPv6 loopback listener on
-an OS-assigned port. Each game gets its own fake engine. They use real ENet packets and exercise admission,
+The [transport flows](../../Code/tests/games/transport_flows.cpp) and the UnitTests loopback cases use
+real IPv4 UDP sockets on 127.0.0.1 with OS-assigned ports. They require local sockets but no external service. Each game gets its own fake engine. They use real ENet packets and exercise admission,
 two competing guests, release and regrab, late arrival, load replacement and disconnect. The
 [stack cases](../../Code/tests/games/stack_pickup_flows.cpp) cover numbered stacks, different placed rolls,
 an inventory reader and scripts that change or consume a pickup.

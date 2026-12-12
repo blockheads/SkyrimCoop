@@ -2,6 +2,7 @@
 #include <Forms/TESNPC.h>
 #include <Forms/TESObjectCELL.h>
 #include <Functions/Actor.h>
+#include <Functions/Forms.h>
 #include <Functions/References.h>
 #include <Memory.h>
 #include <PlayerCharacter.h>
@@ -12,12 +13,29 @@
 #include <adapters/Actors/FacePaint.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
-#include <adapters/Actors/Retirement.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <algorithm>
 
 namespace Coop::Native
 {
+namespace
+{
+bool DeleteSpawned(Actor& aActor)
+{
+    if (!aActor.IsTemporary() || aActor.IsDeleted())
+        return true;
+    // 41294 collects deleted temporary actors. A disabled actor skips collection, and a
+    // queued Disable can outlive its form (docs/re/systems/copy-lifecycle.md).
+    if (aActor.IsDisabled())
+    {
+        ENGINE_FUNCTION(setDisabled, 14646);
+        setDisabled(&aActor, false);
+    }
+    aActor.SetDelete(true);
+    return aActor.IsDeleted() && !aActor.IsDisabled();
+}
+} // namespace
+
 bool ActorCopies::Body::Matches(const Actor* apActor) const
 {
     return apActor && identity == apActor && (!form || form == apActor->formID);
@@ -221,9 +239,9 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     const Reference spawned(handle, actor, actor->formID);
     if (!actor->IsTemporary() || !spawned.Get())
     {
-        // A failed spawn can return an unregistered allocation. Disable would resolve a missing form.
-        if (TESForm::GetById(actor->formID) == actor)
-            DeleteSpawned(**actor);
+        // No process-list work for an allocation that was never registered.
+        if (TESForm::GetById(actor->formID) == actor && !DeleteSpawned(**actor))
+            spdlog::warn("Could not discard failed actor spawn {:08X}", actor->formID);
         m_entries.erase(aBody.actor);
         Publish();
         return;
@@ -244,10 +262,8 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
 void ActorCopies::Retire(const PlaybackActor& aActor)
 {
     const auto& key = aActor.Key();
-    const auto* entry = Find(key);
-    if (!entry)
-        return;
-    if (!Remove(*entry))
+    auto* entry = Find(key);
+    if (!entry || !Remove(*entry))
         return;
     const auto ref = entry->Resolve();
     m_entries.erase(key.body.actor);
@@ -256,12 +272,15 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
         UpdateModel(*actor);
 }
 
-bool ActorCopies::Remove(const Entry& aEntry)
+bool ActorCopies::Remove(Entry& aEntry)
 {
     const auto ref = aEntry.Resolve();
-    if (auto* actor = ref.Get(); actor && aEntry.kind != CopyKind::Placed)
-        return DeleteSpawned(*actor);
-    return true;
+    auto* actor = ref.Get();
+    if (!actor || aEntry.kind == CopyKind::Placed || DeleteSpawned(*actor))
+        return true;
+    if (!std::exchange(aEntry.warned, true))
+        spdlog::warn("Could not retire actor {:08X}", aEntry.key.form);
+    return false;
 }
 
 bool ActorCopies::Clear(bool aReplaced)
@@ -270,7 +289,7 @@ bool ActorCopies::Clear(bool aReplaced)
     if (aReplaced)
         m_entries.clear();
     else
-        std::erase_if(m_entries, [](const auto& aRow) { return Remove(aRow.second); });
+        std::erase_if(m_entries, [](auto& aRow) { return Remove(aRow.second); });
     Publish();
     return m_entries.empty();
 }

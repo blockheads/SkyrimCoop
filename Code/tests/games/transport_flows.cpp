@@ -514,6 +514,24 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
             now += 20;
         }
     };
+    const bool leaveOnFirstCopy = GENERATE(true, false);
+    CAPTURE(leaveOnFirstCopy);
+    if (leaveOnFirstCopy)
+    {
+        away.hasProcess = false;
+        for (int i = 0; i < 150 && away.actors.empty(); ++i)
+            advance(1);
+        REQUIRE(away.actors.size() == 1);
+        REQUIRE_FALSE(away.actors.begin()->second.process);
+        const auto id = away.actors.begin()->first;
+        guest.Close();
+        advance(100);
+        CHECK(guest.Closed());
+        CHECK(away.actors.empty());
+        CHECK(home.actors.empty());
+        CHECK(away.deleted == std::multiset<SubjectId>{id});
+        return;
+    }
     advance(150);
     REQUIRE(host.Playing());
     REQUIRE(guest.Playing());
@@ -576,6 +594,4 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
     // The host retires one player. The guest clears its entire session.
     CHECK(home.deleted == std::multiset<SubjectId>{other.actor});
     CHECK(away.deleted == std::multiset<SubjectId>{self.actor});
-    CHECK(home.unsafeDisables == 0);
-    CHECK(away.unsafeDisables == 0);
 }

@@ -397,17 +397,13 @@ bool TESObjectREFR::InitInventoryIfRequired() noexcept
     return s_initInventoryIfRequired(this, false);
 }
 
-void TESObjectREFR::DisableNow() noexcept
-{
-    ENGINE_FUNCTION(s_disable, 19801);
-    s_disable(this);
-}
-
 void TESObjectREFR::Reload3D() noexcept
 {
     const BGSSaveLoadGame* pSaveLoad = BGSSaveLoadGame::Get();
     const bool cRecorded = pSaveLoad && pSaveLoad->HasChange(*this, CHANGE_FORM_FLAGS);
-    DisableNow();
+    // The reference's own Disable (19801): Actor's (37267) only queues it, which would land after the Enable.
+    ENGINE_FUNCTION(s_disable, 19801);
+    s_disable(this);
     EnableImpl();
     if (!cRecorded)
         UnsetChanged(CHANGE_FORM_FLAGS);

@@ -1,4 +1,3 @@
-#include <Actors/Retirement.h>
 #include <algorithm>
 #include <fake/FakeCopies.h>
 #include <utility>
@@ -41,68 +40,31 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     actors.emplace(aBody.actor, actor);
 }
 
-namespace
+void FakeCopies::Remove(const NativeActor& aActor)
 {
-// 37267 retains the allocation in task 80. The controller constructor in 19801 still looks
-// up the form by id when the task runs, after SetDelete has made that lookup fail.
-struct SpawnedActor
-{
-    bool disabled{}, queued{}, deleted{};
-    [[nodiscard]] bool IsTemporary() const
-    {
-        return true;
-    }
-    [[nodiscard]] bool IsDeleted() const
-    {
-        return deleted;
-    }
-    [[nodiscard]] bool IsDisabled() const
-    {
-        return disabled;
-    }
-    void DisableImpl()
-    {
-        queued = true;
-    }
-    void DisableNow()
-    {
-        disabled = true;
-    }
-    bool SetDelete(bool aValue)
-    {
-        deleted = aValue;
-        return true;
-    }
-};
-} // namespace
-
-bool FakeCopies::Remove(const NativeActor& aActor)
-{
-    if (created[aActor.key.body.actor] == CopyKind::Placed)
-        return true;
-    SpawnedActor copy;
-    const bool removed = Native::DeleteSpawned(copy);
-    if (copy.deleted)
-    {
+    // A placed reference belongs to this game. Only a spawned copy leaves the form table.
+    if (created[aActor.key.body.actor] != CopyKind::Placed)
         deleted.insert(aActor.key.body.actor);
-        if (copy.queued || !copy.disabled)
-            ++unsafeDisables;
-    }
-    return removed;
 }
 
 bool FakeCopies::Clear(bool aReplaced)
 {
     guest = false;
     m_hands.clear();
-    std::erase_if(actors, [&](const auto& aRow) { return aReplaced || Remove(aRow.second); });
-    return actors.empty();
+    if (!aReplaced)
+        for (const auto& [id, actor] : actors)
+            Remove(actor);
+    actors.clear();
+    return true;
 }
 
 void FakeCopies::Retire(const PlaybackActor& aActor)
 {
-    if (const auto* actor = Resolve(aActor, BuildStep::Retire); actor && Remove(*actor))
+    if (const auto* actor = Resolve(aActor, BuildStep::Retire))
+    {
+        Remove(*actor);
         actors.erase(aActor.Key().body.actor);
+    }
 }
 
 void FakeCopies::Rebuild(SubjectId aId)
