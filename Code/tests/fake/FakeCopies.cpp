@@ -1,9 +1,59 @@
 #include <algorithm>
+#include <copy/rules/Population.h>
 #include <fake/FakeCopies.h>
 #include <utility>
 
 namespace Coop::Tests
 {
+void FakeCopies::BeginGuest()
+{
+    guest = true;
+    for (const auto form : localModels)
+        UpdateModel(form);
+}
+
+bool FakeCopies::StartModel(uint32_t aForm)
+{
+    const bool load = DecideActorMode(guest, aForm == 0x14, actors.contains(SubjectId{aForm})) != ActorMode::Hidden;
+    loading.try_emplace(aForm, load);
+    if (!load)
+    {
+        m_refused.insert(aForm);
+        hidden.insert(aForm);
+    }
+    return load;
+}
+
+void FakeCopies::FinishModel(uint32_t aForm)
+{
+    const auto job = loading.extract(aForm);
+    if (job.empty())
+        return;
+    if (job.mapped())
+    {
+        localModels.insert(aForm);
+        hidden.erase(aForm);
+        m_refused.erase(aForm);
+        const auto it = actors.find(SubjectId{aForm});
+        if (it != actors.end())
+        {
+            const auto before = it->second.key;
+            Rebuild(before.body.actor);
+            changes.push_back({before, it->second.key});
+        }
+    }
+    m_finished.insert(aForm);
+}
+
+void FakeCopies::UpdateModel(uint32_t aForm)
+{
+    const auto mode = DecideActorMode(guest, aForm == 0x14, actors.contains(SubjectId{aForm}));
+    if (mode == ActorMode::Hidden)
+        hidden.insert(aForm);
+    else if (hidden.contains(aForm) && !loading.contains(aForm))
+        StartModel(aForm);
+}
+
 std::optional<NativeActor> FakeCopies::Observe(WorldId aWorld, SubjectId aId) const
 {
     const auto it = actors.find(aId);
@@ -44,6 +94,13 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     actors.emplace(aBody.actor, actor);
     if (aKind != CopyKind::Placed)
         spawned.emplace(form, actor.key.registration);
+    else if (m_refused.contains(form) || loading.contains(form))
+    {
+        actors.at(aBody.actor).key.model = 0;
+        UpdateModel(form);
+    }
+    else
+        hidden.erase(form);
 }
 
 void FakeCopies::Remove(const ActorKey& key)
@@ -62,6 +119,11 @@ void FakeCopies::Remove(const ActorKey& key)
 void FakeCopies::Clear(CopyCleanup aCleanup)
 {
     guest = false;
+    hidden.clear();
+    m_refused.clear();
+    if (aCleanup != CopyCleanup::Leave)
+        loading.clear();
+    m_finished.clear();
     visible.clear();
     missing.clear();
     changes.clear();
@@ -113,6 +175,8 @@ void FakeCopies::Retire(const PlaybackActor& aActor)
         Remove(actor->key);
         visible.erase(aActor.Key().body.actor);
         actors.erase(aActor.Key().body.actor);
+        if (aActor.Key().form < 0xff000000)
+            UpdateModel(aActor.Key().form);
     }
 }
 

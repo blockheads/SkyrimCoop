@@ -41,6 +41,10 @@ struct FakeCopies final : CopyPort
     std::map<uint32_t, int32_t> noise;
     std::set<uint32_t> localModels;
     std::set<uint32_t> hidden;
+    // A job remembers the loader's answer until 13022 or 13023, even across admission.
+    std::map<uint32_t, bool> loading;
+    bool StartModel(uint32_t aForm);
+    void FinishModel(uint32_t aForm);
     std::map<SubjectId, CopyKind> created;
     // A live, fileless actor can survive a load even when the ESS omitted it.
     std::map<uint32_t, uint64_t> spawned;
@@ -54,13 +58,7 @@ struct FakeCopies final : CopyPort
                 npc.revived = false;
         return result;
     }
-    void BeginGuest() override
-    {
-        guest = true;
-        for (const uint32_t form : localModels)
-            if (!actors.contains(SubjectId{form}))
-                hidden.insert(form);
-    }
+    void BeginGuest() override;
     std::vector<RegistrationChange> changes;
     std::map<SubjectId, NativeActor> actors;
     std::map<SubjectId, ActorKey> visible;
@@ -71,6 +69,8 @@ struct FakeCopies final : CopyPort
     }
     std::vector<RegistrationChange> Changes() override
     {
+        for (const auto form : std::exchange(m_finished, {}))
+            UpdateModel(form);
         std::erase_if(missing, [this](const auto& aRow) {
             if (unavailable.contains(aRow.first))
                 return false;
@@ -127,6 +127,9 @@ struct FakeCopies final : CopyPort
         bool drawn{}, changing{};
     };
     mutable std::map<SubjectId, Outfit> m_outfits;
+    void UpdateModel(uint32_t aForm);
+    std::set<uint32_t> m_finished;
+    std::set<uint32_t> m_refused;
     DeferredRelease<ActorKey> m_pending;
     unsigned m_pendingRenders{};
     void Remove(const ActorKey& aKey);

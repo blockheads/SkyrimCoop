@@ -361,3 +361,93 @@ TEST_CASE_METHOD(Inn, "A dying guard dropping his hands cannot order a sheathe o
     CHECK(shown.state.drawn);
     CHECK(awayActors.draws == attempts);
 }
+
+TEST_CASE_METHOD(Inn, "A refused model still in the loader at adoption queues once its first job ends",
+                 "[copies][guest-own-npc][req:general/arriving-later:R5]")
+{
+    REQUIRE(awayActors.guest);
+    REQUIRE_FALSE(awayActors.StartModel(kOrgnar));
+    const ActorKey local{world, {kInnkeeper, LifeId{1}}};
+    CHECK_FALSE(guest.Actors().Allow(local, true, Activity::Ai));
+    CHECK_FALSE(guest.Actors().Allow(local, true, Activity::Render));
+    Scan();
+    const auto& copy = awayActors.actors.at(kInnkeeper);
+    const auto registration = copy.key.registration;
+    CHECK_FALSE(copy.key.model);
+    CHECK_FALSE(awayActors.visible.contains(kInnkeeper));
+    awayActors.FinishModel(kOrgnar);
+    Scan();
+    REQUIRE(awayActors.loading.contains(kOrgnar));
+    CHECK_FALSE(copy.key.model);
+    homeActors.population->front().actor->looks.name = "The new innkeeper";
+    Scan();
+    awayActors.FinishModel(kOrgnar);
+    Scan();
+    CHECK(copy.key.registration == registration);
+    CHECK(copy.key.model);
+    CHECK(copy.looks.name == "The new innkeeper");
+    CHECK(copy.state == homeActors.population->front().actor->state);
+    CHECK(awayActors.visible.at(kInnkeeper) == copy.key);
+    CHECK_FALSE(awayActors.hidden.contains(kOrgnar));
+    CHECK_FALSE(guest.Actors().Allow(copy.key, true, Activity::Ai));
+}
+
+TEST_CASE("A model started before joining cannot appear as a guest NPC after attachment",
+          "[guest-own-npc][copies][req:general/same-on-every-game:R3]")
+{
+    ActorGames party;
+    REQUIRE(party.away.StartModel(kOrgnar));
+    party.guest.Actors().Report(Dressed(second));
+    party.Settle();
+    REQUIRE(party.away.guest);
+    REQUIRE(party.home.actors.contains(second.actor));
+    party.away.FinishModel(kOrgnar);
+    party.Settle();
+    CHECK(party.away.hidden.contains(kOrgnar));
+    CHECK_FALSE(party.away.actors.contains(kInnkeeper));
+    CHECK_FALSE(party.guest.Actors().Allow({world, {kInnkeeper, LifeId{1}}}, true, Activity::Ai));
+    CHECK(party.guest.Actors().Allow({world, second}, false, Activity::Ai));
+    REQUIRE(party.guest.ReleaseWorld());
+    CHECK_FALSE(party.away.hidden.contains(kOrgnar));
+    CHECK(party.away.StartModel(kOrgnar));
+}
+
+TEST_CASE_METHOD(Inn, "A retired resident stays hidden until a new host announcement or leave",
+                 "[copies][guest-own-npc][req:general/same-on-every-game:R3]")
+{
+    Scan();
+    const auto old = awayActors.actors.at(kInnkeeper).key;
+    REQUIRE(awayActors.visible.at(kInnkeeper) == old);
+    homeActors.population->clear();
+    Scan();
+    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
+    CHECK_FALSE(awayActors.visible.contains(kInnkeeper));
+    CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
+    CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Ai));
+    CHECK_FALSE(awayActors.StartModel(kOrgnar));
+    awayActors.FinishModel(kOrgnar);
+    Scan();
+    CHECK(awayActors.hidden.contains(kOrgnar));
+
+    SECTION("The host returns")
+    {
+        homeActors.population->push_back({kOrgnar, 31, Dressed({})});
+        home.locations[31] = {hall, 150, 80, 10};
+        Scan();
+        REQUIRE(awayActors.loading.contains(kOrgnar));
+        awayActors.FinishModel(kOrgnar);
+        Scan();
+        const auto next = awayActors.visible.at(kInnkeeper);
+        CHECK(next.form == old.form);
+        CHECK(next.body != old.body);
+        CHECK(next.registration != old.registration);
+        CHECK(away.positions.at(kInnkeeper) == home.locations.at(31));
+        CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Render));
+    }
+    SECTION("Leave")
+    {
+        REQUIRE(guest.ReleaseWorld());
+        CHECK_FALSE(awayActors.hidden.contains(kOrgnar));
+        CHECK_FALSE(awayActors.deleted.contains(kInnkeeper));
+    }
+}
