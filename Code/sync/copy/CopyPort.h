@@ -1,9 +1,9 @@
 #pragma once
 #include <copy/CopyTypes.h>
+#include <core/ObjectAddress.h>
 #include <set>
 #include <span>
 #include <string_view>
-#include <world/ObjectTypes.h>
 
 namespace Coop
 {

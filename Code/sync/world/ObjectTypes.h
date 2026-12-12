@@ -1,5 +1,6 @@
 #pragma once
 #include <Values/WorldObject.h>
+#include <core/ObjectAddress.h>
 #include <optional>
 #include <variant>
 #include <world/VariableTypes.h>
@@ -23,13 +24,6 @@ struct ObjectCounts
 {
     uint64_t records{};
     uint64_t pendingGrants{};
-};
-
-struct ObjectAddress
-{
-    uint32_t form{};
-    uint32_t handle{};
-    bool operator==(const ObjectAddress&) const = default;
 };
 
 struct ObjectFacts
