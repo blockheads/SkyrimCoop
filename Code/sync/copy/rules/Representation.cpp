@@ -48,6 +48,8 @@ bool SameCondition(ActorCondition aSeen, const ActorCondition& aTarget)
     aSeen.health = RoundReadback(aSeen.health, aTarget.health);
     aSeen.magicka = RoundReadback(aSeen.magicka, aTarget.magicka);
     aSeen.stamina = RoundReadback(aSeen.stamina, aTarget.stamina);
+    if (!aTarget.mountOwner)
+        aSeen.mountOwner.reset();
     return aSeen == aTarget;
 }
 
@@ -95,6 +97,8 @@ std::optional<ActorRecord> DecideActorReport(PlayerId aHost, PlayerId aSender, c
 
     const auto& looks = aReport.looks;
     const auto& state = aReport.state;
+    if (state.mountOwner && (aSender != aHost || (apRole && apRole->player) || *state.mountOwner >= 0xff000000))
+        return {};
     // SetAlpha (54746) stores an instant change as 2 + opacity. See actor-state.md.
     constexpr float kInstantAlpha = 2.f;
     if (!looks.base || !looks.race || !std::isfinite(looks.weight) || looks.weight < 0 || looks.weight > 100 ||

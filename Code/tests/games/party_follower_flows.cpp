@@ -277,3 +277,90 @@ TEST_CASE_METHOD(TravelGames, "An unavailable destination ends its companion mov
     Frames(16);
     CHECK(ai.moved.empty());
 }
+
+TEST_CASE("A guest's stable purchase reaches the other rider and its last ride survives a trip and a host load",
+          "[mounts][followers][travel][join][req:features/mounts:R4][req:party/the-partys:R8]")
+{
+    RideGames games{inn, {{goldStack, 500}}};
+    auto& host = games.host;
+    auto& home = games.home;
+    auto& buyer = games.benGame;
+    auto& ai = home.followers;
+    auto& horse = ai.Horse(711, bay);
+    horse.place = inn;
+    horse.owned = false;
+    auto report = Dressed(bay);
+    report.state.mountOwner = 0x777;
+    host.Actors().Report(report);
+    games.Frame(8);
+    REQUIRE(buyer.actors.actors.at(bay.actor).state.mountOwner == 0x777);
+
+    // The stable fragment runs in Skyrim. Feed its two observable writes through the production paths.
+    host.HostItems()->Charge(ben, kGold, 1000, {Operation::WorldScript});
+    horse.owned = true;
+    report.state.mountOwner = 0xdb1; // PlayerFaction
+    host.Actors().Report(report);
+    games.Frame(12);
+    CHECK(host.HostItems()->QuantityFor(ben, kGold, {Operation::WorldScript}) == 500);
+    REQUIRE(buyer.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
+    CHECK(games.cyGame.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
+
+    games.Drive(buyer);
+    buyer.Dismount();
+    games.Frame(12);
+    buyer.travel.markers[88] = road;
+    buyer.travel.queue = QueuedMove{{}, 88};
+    games.Frame(32);
+    REQUIRE(home.travel.Here() == road);
+    REQUIRE(ai.moved.size() == 1);
+    CHECK(horse.place.space == road.space);
+    REQUIRE(host.Save());
+    games.Frame(6);
+    REQUIRE(host.Saving() == SaveResult::Writing);
+    host.Files({home.files.key, home.files.saved});
+    games.Frame(2);
+    REQUIRE(host.Load(rewindWorld, home.files.saved));
+    games.Frame(60);
+    REQUIRE(buyer.game.Entry().phase == EntryPhase::Ready);
+    const auto loaded = host.SavePoint();
+    REQUIRE(loaded);
+    REQUIRE(loaded->horses.size() == 1);
+    CHECK(loaded->horses.front().form == 711);
+    CHECK(loaded->horses.front().character == static_cast<CharacterId>(second.actor));
+    // Neither a fresh ride nor the host's native last-horse slot is required after the load.
+    REQUIRE_FALSE(ai.scene.lastHorse);
+    home.travel.markers[89] = inn;
+    home.travel.queue = QueuedMove{{}, 89};
+    games.Frame(32);
+    REQUIRE(ai.moved.size() == 2);
+    CHECK(horse.place.place.cell == inn.place.cell);
+}
+
+TEST_CASE("A stolen horse is never recalled and a horse last ridden by two players moves once",
+          "[followers][mounts][travel][req:features/mounts:R4]")
+{
+    RideGames games{inn};
+    auto& ai = games.home.followers;
+    auto& horse = ai.Horse(711, bay);
+    horse.place = inn;
+    horse.owned = false;
+    games.Drive(games.benGame);
+    games.benGame.Dismount();
+    games.Frame(12);
+    const auto before = games.host.SavePoint();
+    REQUIRE(before);
+    CHECK(before->horses.empty());
+    horse.owned = true;
+    ai.scene.lastHorse = 711;
+    games.Drive(games.benGame);
+    games.benGame.Dismount();
+    games.Frame(12);
+    const auto after = games.host.SavePoint();
+    REQUIRE(after);
+    CHECK(after->horses.size() == 2);
+    games.home.travel.markers[31] = road;
+    games.home.travel.queue = QueuedMove{{}, 31};
+    games.Frame(32);
+    REQUIRE(ai.moved.size() == 1);
+    CHECK(horse.place.space == road.space);
+}

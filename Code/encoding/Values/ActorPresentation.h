@@ -104,9 +104,11 @@ struct ActorCondition
     bool blocking{};
     bool dead{};
     Gaze gaze;
+    // Missing for non-mounts and private owners. Zero explicitly clears a previous owner.
+    std::optional<uint32_t> mountOwner;
     template <class T> void Fields(T& a) noexcept
     {
-        a(level, health, magicka, stamina, alpha, drawn, sneaking, seated, blocking, dead, gaze);
+        a(level, health, magicka, stamina, alpha, drawn, sneaking, seated, blocking, dead, gaze, mountOwner);
     }
     bool operator==(const ActorCondition&) const = default;
 };

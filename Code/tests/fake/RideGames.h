@@ -2,6 +2,7 @@
 #include <fake/FakeFollowers.h>
 #include <fake/FakeMounts.h>
 #include <fake/FakeSave.h>
+#include <fake/FakeTravel.h>
 #include <fake/FakeWorld.h>
 #include <fake/PlaybackGames.h>
 
@@ -20,10 +21,11 @@ struct RiderGame
     FakePlayback playback{actors};
     FakeFollowers followers;
     FakeMounts native{playback};
+    FakeTravel travel{playback};
     FakeSave files{bag, actors};
     FakeWorld objects;
     Game game;
-    RiderGame(PlayerId aPlayer, ActorLife aBody)
+    RiderGame(PlayerId aPlayer, ActorLife aBody, std::optional<Destination> aStart = {})
         : player(aPlayer), body(aBody), game(world, player, ana, body,
                                              {.inventory = bag,
                                               .copies = &actors,
@@ -31,9 +33,13 @@ struct RiderGame
                                               .animation = &playback,
                                               .saves = &files,
                                               .mounts = &native,
+                                              .travel = aStart ? &travel : nullptr,
+                                              .companions = aStart ? &travel : nullptr,
                                               .objects = &objects,
                                               .followers = &followers})
     {
+        if (aStart)
+            travel.Stand(*aStart);
         playback.local[body.actor] = {world, body, 20, 2, 3, 4};
     }
     void Pose(uint64_t aTick = 900)
@@ -66,16 +72,17 @@ struct RiderGame
 
 struct RideGames
 {
-    RiderGame home{ana, first}, benGame{ben, second}, cyGame{cy, third}, late{dan, fourth};
+    RiderGame home, benGame, cyGame, late{dan, fourth};
     Game& host = home.game;
     uint64_t now{1300};
     std::vector<RiderGame*> guests{&benGame, &cyGame};
 
-    RideGames()
+    RideGames(std::optional<Destination> aStart = {}, const Bag& aBag = {})
+        : home(ana, first, aStart), benGame(ben, second, aStart), cyGame(cy, third, aStart)
     {
         for (auto* player : {&home, &benGame, &cyGame})
         {
-            REQUIRE(host.Join(player->player, {player->body}));
+            REQUIRE(host.Join(player->player, {player->body}, aBag));
             player->game.Actors().Report(Dressed(player->body));
         }
         for (const auto horse : {bay, grey})
@@ -95,8 +102,14 @@ struct RideGames
     {
         for (int i = 0; i < aCount; ++i)
         {
+            if (home.travel.queue)
+                home.travel.Process(*host.Trips().Gate());
             for (auto* guest : guests)
+            {
+                if (guest->travel.queue)
+                    guest->travel.Process(*guest->game.Trips().Gate());
                 Receive(*guest);
+            }
             host.UpdateAt(now);
             for (auto& packet : host.Outgoing())
                 for (const auto* guest : guests)

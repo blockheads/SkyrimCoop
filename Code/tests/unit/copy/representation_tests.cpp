@@ -187,3 +187,22 @@ TEST_CASE("Only actor pools allow engine rounding in the state readback", "[acto
     CHECK_FALSE(SameCondition(read, state));
     CHECK(ReconcilePools(read, state).size() == 1);
 }
+
+TEST_CASE("Only host NPC reports can change a horse's portable owner", "[copies][mounts]")
+{
+    const PlayerId host{1};
+    ActorReport report{{SubjectId{3}, LifeId{4}}, {7, 0x13746, "Bay"}};
+    const auto before = report.state;
+    report.state.mountOwner = 0xdb1;
+    REQUIRE(DecideActorReport(host, host, nullptr, report, false));
+    CHECK_FALSE(SameCondition(before, report.state));
+    CHECK(SameCondition(report.state, before));
+    const ActorRole player{report.body, PlayerId{2}, true};
+    CHECK_FALSE(DecideActorReport(host, player.owner, &player, report, false));
+    const auto sold = report.state;
+    report.state.mountOwner = 0;
+    CHECK_FALSE(SameCondition(sold, report.state));
+    CHECK(DecideActorReport(host, host, nullptr, report, false));
+    report.state.mountOwner = 0xff001234;
+    CHECK_FALSE(DecideActorReport(host, host, nullptr, report, false));
+}

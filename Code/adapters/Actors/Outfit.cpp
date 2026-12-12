@@ -179,6 +179,14 @@ ActorCondition Condition(const Actor& aActor)
     state.dead = aActor.IsDead();
     state.drawn = aActor.actorState.IsWeaponDrawn();
     state.sneaking = aActor.actorState.IsSneaking();
+    if (aActor.IsMount())
+    {
+        const auto* owner = aActor.GetOwner();
+        if (!owner)
+            state.mountOwner = 0;
+        else if (!owner->IsTemporary() && (owner->formType == FormType::Faction || owner->formType == FormType::Npc))
+            state.mountOwner = owner->formID;
+    }
     return state;
 }
 
@@ -242,6 +250,14 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
     const auto ref = entry->Resolve();
     if (auto* actor = ref.Get())
     {
+        if (entry->kind != CopyKind::Player && actor->IsMount() && aState.mountOwner && *aState.mountOwner < 0xff000000)
+        {
+            const auto id = *aState.mountOwner;
+            auto* owner = id ? TESForm::GetById(id) : nullptr;
+            if ((!id || (owner && (owner->formType == FormType::Faction || owner->formType == FormType::Npc))) &&
+                actor->GetOwner() != owner)
+                actor->SetOwner(owner);
+        }
         if (aState.level && aState.level <= UINT16_MAX && entry->body.level != aState.level)
         {
             entry->body.level = static_cast<uint16_t>(aState.level);
