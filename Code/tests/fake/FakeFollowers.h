@@ -21,7 +21,7 @@ struct FakeFollowers final : FollowerPort
         auto& member = scene.actors[aForm];
         member.ref = {aForm, aBase, aForm + 1};
         member.body = aBody;
-        member.teammate = member.follow = true;
+        member.active = member.teammate = member.follow = true;
         member.package = 0x5c84b;
         return member;
     }

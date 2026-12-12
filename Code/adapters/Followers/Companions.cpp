@@ -63,6 +63,25 @@ void Companions::Locate(Leader& aPlayer, bool aLocal) const
     aPlayer.place = Here(*actor);
 }
 
+Companion Companions::Interaction(Actor& aActor)
+{
+    Companion actor;
+    actor.teammate = (aActor.flags1 & Actor::kPlayerTeammate) != 0;
+    actor.commanded = (aActor.flags2 & Actor::IS_COMMANDED_ACTOR) != 0;
+    actor.dead = aActor.IsDead();
+    actor.disabled = aActor.IsDisabled();
+    actor.mount = aActor.IsMount();
+    actor.ridden = aActor.GetOwnInteraction() != nullptr;
+    actor.active = aActor.currentProcess != nullptr;
+    if (actor.active && !actor.dead)
+    {
+        ENGINE_FUNCTION(canTalk, 37469);
+        actor.talks = canTalk(&aActor);
+        actor.combat = aActor.IsInCombat();
+    }
+    return actor;
+}
+
 CompanionScene Companions::Read(std::span<const ActorSource> aSources, std::span<const uint32_t> aWatch) const
 {
     CompanionScene scene;
@@ -77,14 +96,9 @@ CompanionScene Companions::Read(std::span<const ActorSource> aSources, std::span
         if (scene.actors.contains(form))
             return;
         auto& actor = scene.actors[form];
+        actor = Interaction(*apActor);
         actor.ref = {form, Base(*apActor), apActor->GetHandle().handle.iBits};
         actor.body = aBody;
-        actor.teammate = (apActor->flags1 & Actor::kPlayerTeammate) != 0;
-        actor.commanded = (apActor->flags2 & Actor::IS_COMMANDED_ACTOR) != 0;
-        actor.dead = apActor->IsDead();
-        actor.disabled = apActor->IsDisabled();
-        actor.mount = apActor->IsMount();
-        actor.ridden = apActor->GetOwnInteraction() != nullptr;
         actor.owned = actor.mount && apActor->IsAnOwner(player, true, false);
         actor.place = Here(*apActor);
         if (!actor.teammate || actor.dead)
@@ -94,7 +108,6 @@ CompanionScene Companions::Read(std::span<const ActorSource> aSources, std::span
         {
             ENGINE_FUNCTION(favor, 39344);
             actor.favor = favor(process);
-            actor.combat = apActor->IsInCombat();
             actor.target = process->followTarget;
             if (const auto* package = apActor->GetCurrentPackage())
             {

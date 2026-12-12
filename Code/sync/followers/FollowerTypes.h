@@ -52,7 +52,7 @@ struct Companion
     bool teammate{}, waiting{}, dead{}, disabled{}, commanded{};
     bool mount{}, ridden{}, owned{};
     uint32_t package{}, target{};
-    bool follow{}, combat{}, favor{};
+    bool follow{}, combat{}, favor{}, active{}, talks{};
     Destination place;
 };
 

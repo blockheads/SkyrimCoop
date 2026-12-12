@@ -115,7 +115,7 @@ void HostFollowers::Press(const FollowerRequest& aRequest, ActorFacts aPlayer, A
     }
 }
 
-void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader> aParty, uint64_t aNow)
+void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader> aParty)
 {
     // A missing reference (unloaded cell) says nothing about membership. A different reference does.
     for (const auto& [form, actor] : aScene.actors)
@@ -130,7 +130,7 @@ void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader
         if (IsFollower(actor))
             m_members[form].ref = actor.ref;
     }
-    std::erase_if(m_activations, [&](const auto& aRow) { return aNow >= aRow.second.second; });
+    std::set<uint32_t> pressed;
     for (const auto& request : std::exchange(m_presses, {}))
     {
         const auto player = std::ranges::find(aParty, request.sender, &Leader::player);
@@ -138,11 +138,8 @@ void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader
             continue;
         for (const auto& [form, actor] : aScene.actors)
         {
-            if (actor.body != request.press.target || actor.disabled || actor.commanded ||
-                !RequestActivation(actor.ref.base, actor.dead, actor.teammate) || m_activations.contains(form))
+            if (actor.body != request.press.target || !RequestActivation(actor) || !pressed.insert(form).second)
                 continue;
-            const LineCause cause{{}, actor.body, player->player, player->body};
-            m_activations[form] = {cause, aNow + 5000};
             m_port->Activate(actor.ref, player->handle);
             break;
         }
@@ -151,7 +148,7 @@ void HostFollowers::Observe(const CompanionScene& aScene, std::span<const Leader
 
 void HostFollowers::Orders(const CompanionScene& aScene, std::span<const Leader> aParty)
 {
-    for (auto event : std::exchange(m_events, {}))
+    for (const auto& event : std::exchange(m_events, {}))
     {
         const auto* actor = Find(aScene.actors, event.form);
         auto* member = Find(m_members, event.form);
@@ -161,12 +158,6 @@ void HostFollowers::Orders(const CompanionScene& aScene, std::span<const Leader>
         {
             member->package = event.package;
             continue;
-        }
-        if (event.write == FollowerWrite::Recruit)
-        {
-            if (const auto press = m_activations.extract(event.form);
-                press && press.mapped().first.speaker == actor->body && event.cause.player == PlayerId{})
-                event.cause = press.mapped().first;
         }
         if (event.write == FollowerWrite::Dismiss)
         {
@@ -242,7 +233,7 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
             if (source.body == request.press.target)
                 watch.push_back(source.form);
     const auto scene = m_port->Read(aSources, watch);
-    Observe(scene, aParty, aNow);
+    Observe(scene, aParty);
     Orders(scene, aParty);
     Horses(scene, aParty);
     Follow(scene, aParty, aNow);

@@ -108,7 +108,11 @@ TEST_CASE_METHOD(TravelGames, "A guest presses one spawned dog once and takes no
     CHECK(home.followers.activated.front().second == static_cast<uint32_t>(ben));
     CHECK(host.Companions().Members().empty());
     dog.teammate = true;
-    host.FollowerChanged({kCreated, dog.ref.handle, FollowerWrite::Recruit});
+    // OnActivate's VM stack retains the activator even when the write arrives much later.
+    now += 8000;
+    auto event = Order(dog, FollowerWrite::Recruit, ben, second);
+    event.world = world;
+    host.FollowerChanged(event);
     Frames(4);
     REQUIRE(other.game.Companions().FindMember(body));
     CHECK(other.game.Companions().FindMember(body)->leader == second);

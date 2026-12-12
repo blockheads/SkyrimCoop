@@ -28,6 +28,7 @@ class Companions final : public FollowerPort
 
     void Attach();
     void Detach();
+    [[nodiscard]] static Companion Interaction(Actor& aActor);
     [[nodiscard]] static uint32_t Base(const Actor& aActor);
     [[nodiscard]] static Actor* WaitingOwner(ActorValueOwner* apOwner, uint32_t aValue);
     [[nodiscard]] static FollowerEvent Write(Actor& aActor, FollowerWrite aWrite);

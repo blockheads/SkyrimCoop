@@ -69,7 +69,7 @@ class HostFollowers
         std::optional<Destination> landed;
         uint64_t until{};
     };
-    void Observe(const CompanionScene& aScene, std::span<const Leader> aParty, uint64_t aNow);
+    void Observe(const CompanionScene& aScene, std::span<const Leader> aParty);
     void Orders(const CompanionScene& aScene, std::span<const Leader> aParty);
     void Follow(const CompanionScene& aScene, std::span<const Leader> aParty, uint64_t aNow);
     void Horses(const CompanionScene& aScene, std::span<const Leader> aParty);
@@ -89,7 +89,6 @@ class HostFollowers
     std::vector<FollowerEvent> m_events;
     std::vector<FollowerRequest> m_presses;
     std::map<PlayerId, uint64_t> m_numbers;
-    std::map<uint32_t, std::pair<LineCause, uint64_t>> m_activations;
     std::optional<TravelSignal> m_departure;
     Trip m_trip;
     uint64_t m_nextRead{};

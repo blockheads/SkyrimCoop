@@ -26,8 +26,26 @@ TEST_CASE("Only a current player's fresh press reaches a live host NPC", "[follo
     npc.owner = host;
     npc.body.life = LifeId{5};
     CHECK_FALSE(allowed());
-    CHECK(RequestActivation(0x109487, false, false));
-    CHECK_FALSE(RequestActivation(0x109487, false, true));
-    CHECK_FALSE(RequestActivation(0x109487, true, false));
-    CHECK_FALSE(RequestActivation(0x111, false, false));
+}
+
+TEST_CASE("A press without dialogue can reach any scripted recruit", "[followers][actors]")
+{
+    Companion npc{{0xff002222, 0x111, 42}};
+    CHECK_FALSE(RequestActivation(npc));
+    npc.active = true;
+    CHECK(RequestActivation(npc));
+    npc.talks = true;
+    CHECK_FALSE(RequestActivation(npc));
+    npc.talks = false;
+    npc.teammate = true;
+    CHECK(RequestActivation(npc));
+    npc.teammate = false;
+    npc.mount = true;
+    CHECK_FALSE(RequestActivation(npc));
+    npc.mount = false;
+    npc.dead = true;
+    CHECK_FALSE(RequestActivation(npc));
+    npc.dead = false;
+    npc.combat = true;
+    CHECK_FALSE(RequestActivation(npc));
 }

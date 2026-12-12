@@ -48,10 +48,11 @@ CharacterId FollowOrder(const FollowerEvent& aEvent, const Companion& aActor, st
     return {};
 }
 
-bool RequestActivation(uint32_t aBase, bool aDead, bool aRecruited)
+bool RequestActivation(const Companion& aActor)
 {
-    // WEFollowerDog has an OnActivate recruitment before it has a dialogue.
-    return aBase == 0x109487 && !aDead && !aRecruited;
+    // Leave talk, search and riding to their own paths. A script may recruit through OnActivate alone.
+    return aActor.active && !aActor.talks && !aActor.dead && !aActor.disabled && !aActor.commanded &&
+           !aActor.mount && !aActor.combat && !aActor.ridden;
 }
 
 bool AcceptPress(const FollowerRequest& aRequest, uint64_t aPrevious, ActorFacts aPlayer, ActorFacts aTarget,
