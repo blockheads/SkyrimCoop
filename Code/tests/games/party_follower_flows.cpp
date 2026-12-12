@@ -638,3 +638,29 @@ TEST_CASE("Hosting keeps the temporary follower already in the player's world",
     CHECK_FALSE(actors.actors.contains(id));
     CHECK_FALSE(actors.deleted.contains(id));
 }
+
+TEST_CASE_METHOD(RideGames, "A stable's horse changes hands for a nearby guest and a later visitor, including no owner",
+                 "[world][ownership][mounts][req:party/the-partys:R8]")
+{
+    StableHorse(*this);
+    auto& horse = home.actors.population->front().actor->state;
+    REQUIRE(benGame.actors.actors.at(bay.actor).state.mountOwner == 0x777);
+    horse.mountOwner = 0xdb1;
+    now += 200;
+    Frame(12);
+    REQUIRE(benGame.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
+    late.actors.unavailable.insert(711);
+    guests.push_back(&late);
+    REQUIRE(host.Join(dan, {fourth}));
+    Frame(12);
+    REQUIRE_FALSE(late.actors.actors.contains(bay.actor));
+    late.actors.unavailable.clear();
+    Frame(16);
+    CHECK(late.actors.actors.at(bay.actor).state.mountOwner == 0xdb1);
+
+    horse.mountOwner = 0;
+    now += 200;
+    Frame(12);
+    for (const auto* visitor : guests)
+        CHECK(visitor->actors.actors.at(bay.actor).state.mountOwner == 0);
+}

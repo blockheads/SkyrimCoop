@@ -3,6 +3,7 @@
 #include <death/rules/Equipment.h>
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
+#include <fake/FakeWorld.h>
 #include <game/GameInput.h>
 
 namespace
@@ -30,8 +31,9 @@ struct Player
     FakeHolders menus{items};
     Game game;
     int receipts{};
-    Player(PlayerId aPlayer, ActorLife aBody)
-        : game(world, aPlayer, ana, aBody, {.inventory = items, .copies = &actors, .holders = &menus})
+    Player(PlayerId aPlayer, ActorLife aBody, WorldPort* apObjects = nullptr)
+        : game(world, aPlayer, ana, aBody,
+               {.inventory = items, .copies = &actors, .holders = &menus, .objects = apObjects})
     {
         menus.objects[chest.form].handle = chest.handle;
     }
@@ -1221,4 +1223,108 @@ TEST_CASE("A script handing a guest's mixed stacks to another guest credits the 
     CHECK(p.host.menus.writes == 0);
     CHECK(p.host.game.HostItems()->CountStack(ben, etched) == 0);
     CHECK(p.host.game.HostItems()->CountStack(cy, etched) == 2);
+}
+
+TEST_CASE("Guests taking gold and the host storing sweet rolls change every open chest once",
+          "[world][container-transfer][req:features/items:R1][req:general/once:R1]")
+{
+    Players p;
+    const StackKey sweet{ItemId{0x64b3d}};
+    p.host.items.bag[sweet] = 2;
+    p.host.game.Items().StackChanged(sweet.base);
+    p.host.Contents()[goldStack] = 50;
+    p.one.Open();
+    p.two.Open();
+    p.host.Open();
+    p.Settle();
+    REQUIRE(p.host.game.HostItems()->CountStack(ana, sweet) == 2);
+    p.one.Move(HolderActions::Take, 10, goldStack);
+    p.Settle();
+    for (auto* player : {&p.host, &p.one, &p.two})
+        REQUIRE(player->Contents() == Bag{{goldStack, 40}});
+    p.one.Move(HolderActions::Take, 15, goldStack);
+    p.host.Move(HolderActions::Store, 2, sweet);
+    p.Settle();
+    for (auto* player : {&p.host, &p.one, &p.two})
+        REQUIRE(player->Contents() == Bag{{goldStack, 25}, {sweet, 2}});
+    CHECK_FALSE(p.host.items.bag.contains(sweet));
+    CHECK(p.one.items.bag.at(goldStack) == 25);
+    p.two.Move(HolderActions::Take, 2, sweet);
+    p.Settle();
+    for (auto* player : {&p.host, &p.one, &p.two})
+        CHECK(player->Contents() == Bag{{goldStack, 25}});
+    CHECK(p.two.items.bag.at(sweet) == 2);
+    CHECK_FALSE(p.one.items.bag.contains(sweet));
+}
+
+TEST_CASE("A chest first seen in another cell uses the host's latest contents on first inspection",
+          "[world][container-transfer][req:features/items:R1][req:general/same-on-every-game:R4]")
+{
+    Players p;
+    p.one.Contents()[goldStack] = 10;
+    p.host.Contents()[goldStack] = 3;
+    p.host.game.Holders().Changed(chest.form);
+    p.two.Open();
+    p.Settle();
+    REQUIRE(p.two.Contents() == Bag{{goldStack, 3}});
+    CHECK(p.one.receipts == 0);
+    CHECK(p.one.Contents() == Bag{{goldStack, 10}});
+    p.one.game.Holders().Changed(chest.form);
+    p.one.Open();
+    p.Settle();
+    CHECK(p.one.receipts == 1);
+    CHECK(p.one.Contents() == Bag{{goldStack, 3}});
+    CHECK(p.one.items.bag.empty());
+}
+
+TEST_CASE("A returning character gets the intervening door unlock and the chest's remaining seven gold",
+          "[world][container-transfer][req:general/arriving-later:R1]")
+{
+    constexpr uint32_t gate = 0x1a002;
+    constexpr CharacterId returning{802};
+    FakeWorld home, away;
+    for (auto* port : {&home, &away})
+        port->Put(gate, ObjectKind::Door).state.lock = {true, 25};
+    Player host(ana, first, &home), firstVisit(ben, second, &away), back(cy, thirdBody, &away);
+    REQUIRE(host.game.Join(ana, {first}));
+    const auto visit = [&](Player& guest, PlayerId id) {
+        for (int i = 0; i < 12; ++i)
+        {
+            for (auto& packet : guest.game.Outgoing())
+                host.game.Bind(id).Receive(std::move(packet.bytes));
+            host.game.Update();
+            for (auto& packet : host.game.Outgoing())
+            {
+                REQUIRE(packet.destination == id);
+                guest.game.Bind(ana).Receive(std::move(packet.bytes));
+            }
+            guest.game.Update();
+            host.game.BetweenFrames();
+            guest.game.BetweenFrames();
+        }
+    };
+    host.Contents()[goldStack] = 50;
+    REQUIRE(host.game.Join(ben, {second}, {}, returning));
+    firstVisit.Open();
+    visit(firstVisit, ben);
+    REQUIRE(firstVisit.Contents() == host.Contents());
+    host.game.Leave(ben);
+    home.At(gate).state.lock.locked = false;
+    host.game.Objects().Inputs()->Changed(gate, ObjectLocked);
+    host.Contents()[goldStack] = 7;
+    host.game.Holders().Changed(chest.form);
+    host.game.Update();
+    host.game.BetweenFrames();
+    REQUIRE(away.At(gate).state.lock.locked);
+    REQUIRE(firstVisit.Contents() == Bag{{goldStack, 50}});
+
+    // A retired connection cannot be used again. Keep the character but issue a new player and life.
+    REQUIRE(host.game.Join(cy, {thirdBody}, {}, returning));
+    back.Contents() = firstVisit.Contents();
+    visit(back, cy);
+    CHECK(away.At(gate).state.lock == ObjectLock{false, 25});
+    back.Open();
+    visit(back, cy);
+    CHECK(back.Contents() == Bag{{goldStack, 7}});
+    CHECK(firstVisit.Contents() == Bag{{goldStack, 50}});
 }
