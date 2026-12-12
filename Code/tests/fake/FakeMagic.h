@@ -15,7 +15,7 @@ struct FakeMagic final : MagicPort
     std::vector<PerkRanks> ranks;
     std::map<SubjectId, PerkRanks> trained;
     std::map<uint32_t, uint32_t> hitSpells; // selected spell to granting perk
-    uint32_t missingPerk{};
+    uint32_t missingPerk{}, perkWrites{}, skillWrites{};
     std::vector<EffectBurst> bursts;
     std::function<void(const SpellLanding&)> onApply;
     SpellResult outcome{SpellResult::Applied};
@@ -48,10 +48,15 @@ struct FakeMagic final : MagicPort
     {
         return trained.contains(aBody.actor);
     }
-    std::optional<uint32_t> Train(ActorLife aBody, const PlayerTraining& aTraining) override
+    std::optional<uint32_t> Train(ActorLife aBody, const PlayerTraining& aTraining, TrainingChanges aChanges) override
     {
         if (waiting)
             return {};
+        if (aChanges.skills)
+            ++skillWrites;
+        if (!aChanges.perks)
+            return 0;
+        ++perkWrites;
         auto& installed = trained[aBody.actor];
         installed = aTraining.perks;
         return static_cast<uint32_t>(installed.erase(missingPerk));

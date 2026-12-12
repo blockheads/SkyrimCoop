@@ -47,6 +47,14 @@ struct CastFacts
 {
     bool concentration{}, ward{}, invisible{}, personal{};
 };
+struct TrainingChanges
+{
+    bool skills{}, perks{};
+    [[nodiscard]] bool Any() const
+    {
+        return skills || perks;
+    }
+};
 struct LandingCounts
 {
     uint64_t unsupported{}; // sender

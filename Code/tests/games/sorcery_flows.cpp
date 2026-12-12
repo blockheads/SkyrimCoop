@@ -155,9 +155,13 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     Frames(25);
     CHECK(home.magic.applied.size() == 9);
     CHECK(host.SpellCounts().trained == 1);
+    CHECK(home.magic.perkWrites == 1);
+    CHECK(home.magic.skillWrites == 1);
     home.magic.trained.erase(second.actor); // A fresh process, with the same actor and life.
     Frames(14);
     CHECK(host.SpellCounts().trained == 2);
+    CHECK(home.magic.perkWrites == 2);
+    CHECK(home.magic.skillWrites == 2);
     CHECK_FALSE(home.magic.shown.contains(first.actor));
     JoinThird();
     for (const auto* side : {&home, &other})
@@ -172,6 +176,10 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     hit.target = third;
     training.skills[8].current = 90.f; // Lockpicking
     training.skills[11].current = 72.f; // Speech
+    guest.magic.Set(caster);
+    Frames(8);
+    CHECK(home.magic.skillWrites == 3);
+    CHECK(home.magic.perkWrites == 2);
     training.perks = {{0xfe035123, 1}};
     guest.magic.local[second.actor] = caster;
     guest.magic.input->Post(hit);
@@ -184,8 +192,33 @@ TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first ti
     Frames(8);
     REQUIRE(other.magic.ranks.size() == 2);
     CHECK(other.magic.ranks.back().empty());
+    CHECK(home.magic.skillWrites == 3);
+    CHECK(home.magic.perkWrites == 4);
     CHECK(home.magic.shown.at(second.actor).training == caster.training);
     CHECK(guest.magic.ranks.empty());
+}
+TEST_CASE_METHOD(FightGames, "A skill update while an earlier perk update is waiting preserves both",
+                 "[magic][perks][req:features/magic:R1]")
+{
+    AuraState caster{second};
+    auto& training = caster.training.emplace();
+    guest.magic.Set(caster);
+    Frames(8);
+    home.magic.waiting = true;
+    training.perks = {{259, 1}};
+    guest.magic.Set(caster);
+    Frames(6);
+    training.skills[9].current = 78.f; // Sneak
+    guest.magic.Set(caster);
+    guest.magic.input->Post(fire);
+    Frames(5);
+    REQUIRE(home.magic.attempts.empty());
+    home.magic.waiting = false;
+    Frames(12);
+    REQUIRE(home.magic.ranks == std::vector{training.perks});
+    CHECK(home.magic.shown.at(second.actor).training == caster.training);
+    CHECK(home.magic.perkWrites == 2);
+    CHECK(home.magic.skillWrites == 2);
 }
 TEST_CASE_METHOD(FightGames, "A bad perk does not silence the caster or make a stream retrain it",
                  "[magic][perks][req:features/magic:R1]")

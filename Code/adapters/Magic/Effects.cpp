@@ -170,15 +170,17 @@ bool Spells::Trained(ActorLife aBody) const
     const auto ref = m_copies.ResolveBody(aBody);
     return ref.Get() && m_copies.Trained(aBody, *ref.Get());
 }
-std::optional<uint32_t> Spells::Train(ActorLife aBody, const PlayerTraining& aTraining)
+std::optional<uint32_t> Spells::Train(ActorLife aBody, const PlayerTraining& aTraining, TrainingChanges aChanges)
 {
     const auto ref = m_copies.ResolveBody(aBody);
     if (!ref.Get() || !m_canAct())
         return {};
     auto& copy = *ref.Get();
-    const auto skipped = m_copies.SetPerks(aBody, copy, aTraining.perks);
-    if (!skipped)
-        return {};
+    std::optional<uint32_t> skipped{0};
+    if (aChanges.perks)
+        skipped = m_copies.SetPerks(aBody, copy, aTraining.perks);
+    if (!skipped || !aChanges.skills)
+        return skipped;
     // Write the actor's values, never the shared race or class. ForceActorValue
     // takes the desired total and accounts for any equipment already on the copy.
     auto& values = EngineVirtual(copy.actorValueOwner);

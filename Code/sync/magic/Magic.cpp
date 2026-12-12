@@ -92,8 +92,14 @@ void Magic::OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aVi
             return;
         auto& shown = m_shown[state->body.actor];
         auto& old = m_copies[state->body.actor];
-        if (old.body != state->body || old.training != state->training)
-            shown.trained = false;
+        if (old.body != state->body || !old.training || !state->training)
+            shown.needed = {true, true};
+        else
+        {
+            // Several notices can arrive before the next frame or while the actor is unavailable.
+            shown.needed.skills |= old.training->skills != state->training->skills;
+            shown.needed.perks |= old.training->perks != state->training->perks;
+        }
         old = *state;
         m_published.reset();
         shown.check = 0;
