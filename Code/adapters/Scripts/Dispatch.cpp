@@ -234,12 +234,10 @@ RewardSource SourceOf(const ScriptCallbacks& aCalls, uint64_t aCaller, uint32_t 
     }
     const auto id = BSScript::FormIdOfHandle(aCaller);
     const auto* form = id ? TESForm::GetById(id) : nullptr;
-    // The low word of an alias handle names its quest. INFO and SCEN are the other two
-    // callers that own story fragments (GuestScripts::IsStoryScript).
-    constexpr auto info = static_cast<FormType>(0x4c);
-    constexpr auto scene = static_cast<FormType>(0x7a);
+    // The low word of an alias handle names its quest. INFO and SCEN also own story fragments.
     source.questFragment = !(aCaller >> 48) && form &&
-                           (form->formType == FormType::Quest || form->formType == info || form->formType == scene);
+                           (form->formType == FormType::Quest || form->formType == FormType::TopicInfo ||
+                            form->formType == FormType::Scene);
     if (form && form->formType == FormType::Reference)
         form = static_cast<const TESObjectREFR*>(form)->baseForm;
     if (form)

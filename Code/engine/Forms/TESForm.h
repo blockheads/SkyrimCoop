@@ -40,6 +40,7 @@ enum class FormType : uint8_t
     Character = 62,
     PlacedHazard = 70,  // a hazard in the world (Hazard)
     WorldSpace = 71,
+    TopicInfo = 76, // INFO
     Quest = 77,
     QuestItem = Quest,
     EffectShader = 85,
@@ -48,6 +49,7 @@ enum class FormType : uint8_t
     MusicType = 109,   // MUSC
     WordOfPower = 118, // CommonLibSSE-NG FormType::WordOfPower (WOOP)
     Shout = 119,
+    Scene = 122, // SCEN
     ArtObject = 125,
     Count = 0x87
 };

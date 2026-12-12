@@ -476,7 +476,7 @@ void ActorCopies::Retire(const PlaybackActor& aActor, const NpcDeparture& aDepar
             spdlog::warn("Could not retire actor {:08X}", key.form);
         return;
     }
-    auto retired = m_entries.extract(key.body.actor);
+    const auto retired = m_entries.extract(key.body.actor);
     RefreshOverlaps();
     Publish();
     if (retired.mapped().kind == CopyKind::Placed)
