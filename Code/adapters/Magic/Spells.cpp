@@ -119,13 +119,13 @@ void Spells::Free(ActorMagicCaster* apCaster) const
 bool Spells::Start(ActorMagicCaster* apCaster, MagicItem* apSpell) const
 {
     const auto view = Read();
-    if (!view || !apCaster->pCasterActor)
+    if (!view || !m_canAct() || !apCaster->pCasterActor)
         return true;
     if (m_copies.Mode(apCaster->pCasterActor) != ActorMode::Local)
         return false;
     const auto* source = view->actors->Find(apCaster->pCasterActor);
     auto* spell = apSpell ? apSpell : apCaster->pCurrentSpell;
-    if (!source || !spell || !m_canAct())
+    if (!source || !spell)
         return true;
     const auto step = CastStep(*spell);
     if (step == CastingStep::None)

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <copy/CopyPort.h>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <movement/MovementPort.h>
 #include <movement/OverlapTypes.h>
@@ -107,6 +108,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     // In subject order, including registrations waiting for 3D.
     [[nodiscard]] std::vector<RegisteredActor> Registrations() const;
     [[nodiscard]] Reference Resolve(const ActorKey& aKey);
+    [[nodiscard]] bool SetPerks(ActorLife aBody, Actor& aCopy, const std::map<uint32_t, uint8_t>& aRanks);
     [[nodiscard]] bool PlayerCopy(const Actor* apActor) const;
     [[nodiscard]] Reference ResolveBody(ActorLife aBody) const;
     // A caster may change models while its new life is in flight.
@@ -164,6 +166,7 @@ class ActorCopies final : public CopyPort, public MovementPort
         bool warned{};
         bool placed{};
         Hands hands;
+        std::map<uint32_t, uint8_t> perks;
         std::vector<Tints::Entry> painted;
     };
 

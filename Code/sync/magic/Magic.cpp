@@ -25,11 +25,12 @@ bool MagicCallbacks::Flash(bool aHasArt, bool aNoHit, bool aPersist, float aDura
     return FlashVisual(aHasArt, aNoHit, aPersist, aDuration, aFireAndForget);
 }
 
-void Magic::Update(GameLoop)
+void Magic::Report(const CopyView& aView, uint64_t aNow)
 {
-    if (!m_port)
-        return;
-    for (const auto& event : m_input->events.Drain())
+    // Capture once per caster between frames, ahead of every batch of reliable hits.
+    const auto events = m_input->events.Drain();
+    Observe(aView, aNow, events);
+    for (const auto& event : events)
     {
         if (!m_session.AcceptingInput())
             continue;

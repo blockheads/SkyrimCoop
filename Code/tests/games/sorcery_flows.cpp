@@ -4,9 +4,8 @@ using namespace Coop::Tests;
 namespace
 {
 constexpr HandCast flames{second, 0x12fcd, 1, true, true, guard};
-constexpr SpellLanding fire{second,       guard, 0x12fcd, 0x13ca9, 2,     19.5f, .75f,
-                            {42, -33, 0}, 1,     true,    true,    false, false, LandingKind::Ordinary,
-                            0x1000123};
+constexpr SpellLanding fire{second, guard, 0x12fcd, 0x13ca9, 2, 19.5f, .75f, {42, -33, 0},
+                            1, true, true, LandingKind::Ordinary, 0x1000123};
 constexpr ActorLife familiar{SubjectId{0x8100011223344556}, LifeId{73}};
 } // namespace
 TEST_CASE_METHOD(FightGames, "Held Flames follows its caster to a late arrival and stops on the original hand",
@@ -103,7 +102,7 @@ TEST_CASE_METHOD(FightGames,
                  "[magic][friendly-fire][stamina][req:features/magic:R1][req:party/between-players:R1]")
 {
     JoinThird();
-    const SpellLanding heal{second, third, 0x12fcc, 0x1cea4, 1, 18.f, 1.f, {4, 5, 6}, 0, true, false, true, true};
+    const SpellLanding heal{second, third, 0x12fcc, 0x1cea4, 1, 18.f, 1.f, {4, 5, 6}, 0, true};
     guest.magic.input->Post(heal);
     auto attack = fire;
     attack.caster = first;
@@ -116,6 +115,39 @@ TEST_CASE_METHOD(FightGames,
     CHECK(home.magic.applied.empty());
     for (const auto* side : {&home, &guest, &other})
         CHECK(side->native.reactions.empty());
+}
+TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first tick, across a join and after a reset",
+                 "[magic][perks][join][req:features/magic:R1]")
+{
+    AuraState caster{second};
+    caster.perks = {{0x581e7, 2}, {0xfe035123, 3}};
+    // A scripted perk change need not have raised an effect callback.
+    guest.magic.local[second.actor] = caster;
+    guest.magic.input->Post(flames);
+    guest.magic.input->Post(fire);
+    Frames(8);
+    REQUIRE(home.magic.applied == std::vector{fire});
+    CHECK(home.magic.ranks == std::vector{caster.perks});
+    CHECK_FALSE(home.magic.shown.contains(first.actor));
+    JoinThird();
+    CHECK(other.magic.shown.at(second.actor).perks == caster.perks);
+    CHECK(other.magic.casts == std::vector{flames});
+    CHECK(other.magic.applied.empty());
+
+    auto hit = fire;
+    hit.target = third;
+    caster.perks = {{0xfe035123, 1}};
+    guest.magic.local[second.actor] = caster;
+    guest.magic.input->Post(hit);
+    Frames(8);
+    REQUIRE(other.magic.ranks == std::vector{caster.perks});
+    guest.magic.local.erase(second.actor);
+    guest.magic.input->Post(hit);
+    Frames(8);
+    REQUIRE(other.magic.ranks.size() == 2);
+    CHECK(other.magic.ranks.back().empty());
+    CHECK(home.magic.shown.at(second.actor).perks.empty());
+    CHECK(guest.magic.ranks.empty());
 }
 TEST_CASE_METHOD(FightGames, "A landing awaiting a reference expires and cannot transfer to the next life",
                  "[magic][req:general/once:R3][req:general/once:R4]")
@@ -141,8 +173,8 @@ TEST_CASE_METHOD(FightGames, "A landing awaiting a reference expires and cannot 
 TEST_CASE_METHOD(FightGames, "A guest's familiar serves that caster through death, then leaves with the player",
                  "[magic][summon][join][req:features/magic:R2][req:party/each-players-own:R7]")
 {
-    const SpellLanding summon{second,       second, 0x640b6, 0x64bcd, 0,     1,     1,
-                              {10, 20, 30}, 1,      false,   false,   false, false, LandingKind::Summon};
+    const SpellLanding summon{second, second, 0x640b6, 0x64bcd, 0, 1, 1, {10, 20, 30},
+                              1, false, false, LandingKind::Summon};
     const AuraState command{familiar, second};
     home.magic.onApply = [&](const SpellLanding& aSpell) {
         REQUIRE(aSpell == summon);
@@ -209,8 +241,7 @@ TEST_CASE_METHOD(FightGames, "A guest raises a dead NPC and its glow follows the
     dead.state.health.current = 0;
     host.Actors().Report(dead);
     Frames(8);
-    const SpellLanding raise{second, guard, 0x16c3f, 0x16c3d, 0,     75,    1,
-                             {},     1,     false,   false,   false, false, LandingKind::Raise};
+    const SpellLanding raise{second, guard, 0x16c3f, 0x16c3d, 0, 75, 1, {}, 1, false, false, LandingKind::Raise};
     guest.magic.input->Post(raise);
     Frames(6);
     REQUIRE(home.magic.applied == std::vector{raise});
@@ -255,7 +286,7 @@ TEST_CASE_METHOD(FightGames,
     puff.spell = 0x12fcd;
     puff.projectile = 0x12345;
     const SpellLanding skies{second, second, 0x1234, 0x2345, 0,     1,     1,
-                             {},     2,      false,  false,  false, false, LandingKind::ClearSkies};
+                             {},     2,      false,  false,  LandingKind::ClearSkies};
     guest.magic.input->Post(bolt);
     home.magic.input->Post(puff);
     home.magic.input->Post(puff);

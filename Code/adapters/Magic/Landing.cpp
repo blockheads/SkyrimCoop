@@ -5,6 +5,7 @@
 #include <Forms/TESShout.h>
 #include <RTTI.h>
 #include <ScopedSet.h>
+#include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Magic/Spells.h>
 
@@ -15,7 +16,6 @@ namespace
 // Only our particular native add bypasses the intercept. A nested spell is a new landing.
 thread_local MagicTarget::AddTargetData* s_add{};
 thread_local Actor* s_playerCaster{};
-thread_local const SpellLanding* s_heal{};
 
 LandingKind Kind(const MagicItem& aSpell, const EffectSetting& aEffect)
 {
@@ -39,7 +39,7 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
     if (&aData == s_add)
         return apReal(apTarget, aData);
     const auto view = Read();
-    auto* target = view ? apTarget->GetTargetAsActor() : nullptr;
+    auto* target = view && m_canAct() ? apTarget->GetTargetAsActor() : nullptr;
     if (!target)
         return apReal(apTarget, aData);
     auto* caster = ::Cast<Actor>(aData.pCaster);
@@ -67,7 +67,6 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
         ++index;
     if (index == spell->listOfEffects.length || index > UINT16_MAX)
         return step == SpellLandingStep::ShareSuccess && apReal(apTarget, aData);
-    const bool heal = spell->IsHealingSpell();
     const auto& point = aData.ExplosionLocation;
     const SpellLanding event{from->life,
                              to->life,
@@ -80,8 +79,6 @@ bool Spells::Add(MagicTarget* apTarget, MagicTarget::AddTargetData& aData, Engin
                              static_cast<uint8_t>(aData.eCastingSource),
                              aData.bDualCast,
                              aData.bAreaTarget,
-                             heal && caster->HasPerk(0x581f8),
-                             heal && caster->HasPerk(0x581f9),
                              kind,
                              aData.pSource && aData.pSource->formID < 0xff000000 ? aData.pSource->formID : 0};
     if (step == SpellLandingStep::ShareSuccess && !apReal(apTarget, aData))
@@ -111,6 +108,13 @@ SpellResult Spells::Apply(const SpellLanding& e)
     if (caster->IsDead() || target->IsDead() != (e.kind == LandingKind::Raise) || m_combat.Protected(target) ||
         (caster != target && m_combat.Together(caster, target)))
         return SpellResult::Refused;
+    if (Side(*view, caster) != SpellSide::OtherPlayer)
+        return SpellResult::Refused;
+    const auto state = view->copies->find(e.caster.actor);
+    const PerkRanks empty;
+    const auto& perks = state != view->copies->end() && state->second.body == e.caster ? state->second.perks : empty;
+    if (!m_copies.SetPerks(e.caster, *caster, perks))
+        return SpellResult::Missing;
     // The shout's player-only script must run on the weather authority.
     if (e.kind == LandingKind::ClearSkies)
     {
@@ -143,7 +147,6 @@ SpellResult Spells::Apply(const SpellLanding& e)
     {
         const ScopedSet scope(s_add, &data);
         const ScopedSet player(s_playerCaster, caster == PlayerCharacter::Get() ? nullptr : caster);
-        const ScopedSet heal(s_heal, spell->IsHealingSpell() ? &e : nullptr);
         ENGINE_FUNCTION(add, 34526);
         if (!add(&target->magicTarget, data))
             return SpellResult::Refused;
@@ -156,19 +159,10 @@ SpellResult Spells::Apply(const SpellLanding& e)
     view->input->Changed(e.target);
     return hostile ? SpellResult::Attacked : SpellResult::Applied;
 }
-void Spells::Adjust(ActiveEffect* apEffect, Actor* apCaster, MagicTarget* apTarget)
+bool Spells::CopyPerks(const Actor* apActor) const
 {
-    if (s_heal && s_heal->regeneration && s_add && s_add->pCaster == apCaster &&
-        apEffect->pEffect == s_add->pEffectItem && apEffect->pTarget == apTarget)
-        apEffect->fMagnitude *= 1.5f;
-}
-bool Spells::Perk(Actor* apCaster, TESForm* apPerk, double* apResult)
-{
-    if (!s_heal || !s_heal->respite || apCaster != s_playerCaster || !apPerk || apPerk->formID != 0x581f9)
-        return false;
-    if (apResult)
-        *apResult = 1.;
-    return true;
+    // A process rebuild must not queue the bulk perk visitor on a player copy.
+    return m_copies.PlayerCopy(apActor);
 }
 void Spells::Evaluate(ActiveEffect* apEffect, float aDelta, bool aForce, Engine::SignatureOf<34062>* apReal) const
 {

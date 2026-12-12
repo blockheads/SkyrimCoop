@@ -2,6 +2,7 @@
 #include <Values/Identity.h>
 #include <Wire/Archive.h>
 #include <array>
+#include <map>
 #include <vector>
 
 namespace Coop
@@ -41,14 +42,11 @@ struct SpellLanding
     uint8_t hand{};
     bool dual{};
     bool area{};
-    bool regeneration{};
-    bool respite{};
     LandingKind kind{};
     uint32_t source{}; // static staff, scroll or other source used by resistance checks
     template <class T> void Fields(T& a) noexcept
     {
-        a(caster, target, spell, effect, entry, magnitude, strength, point, hand, dual, area, regeneration, respite,
-          kind, source);
+        a(caster, target, spell, effect, entry, magnitude, strength, point, hand, dual, area, kind, source);
     }
     bool operator==(const SpellLanding&) const = default;
 };
@@ -88,6 +86,7 @@ struct HeldEffect
     }
     bool operator==(const HeldEffect&) const = default;
 };
+using PerkRanks = std::map<uint32_t, uint8_t>;
 struct AuraState
 {
     ActorLife body;
@@ -96,9 +95,10 @@ struct AuraState
     std::vector<HeldEffect> held;
     std::vector<uint32_t> drawn;
     bool invisible{};
+    PerkRanks perks;
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, commander, raised, Wire::List(held, 256), Wire::List(drawn, 128), invisible);
+        a(body, commander, raised, Wire::List(held, 256), Wire::List(drawn, 128), invisible, Wire::List(perks, 65535));
     }
     bool operator==(const AuraState&) const = default;
 };

@@ -19,6 +19,7 @@ struct ActorState;
 struct ActorValueOwner;
 struct AnimationClipSet;
 struct BGSPerk;
+struct BGSPerkEntry;
 struct BGSScene;
 namespace CrimeEngine
 {
@@ -118,6 +119,7 @@ ENGINE_SIGNATURE(37679, void(Actor*, CrimeEngine::Crime*)); // Character__Report
 ENGINE_SIGNATURE(37686, uint64_t(Actor*, TESFaction*, int8_t)); // Actor::AddToFaction
 ENGINE_SIGNATURE(37688, uint64_t(Actor*, TESFaction*)); // Actor::RemoveFromFaction
 ENGINE_SIGNATURE(37698, uint8_t(const Actor*, BGSPerk*)); // Actor::HasPerk
+ENGINE_SIGNATURE(37703, void(Actor*)); // Actor::ApplyPerksFromBase
 ENGINE_SIGNATURE(37710, void(Actor*, float, Actor*)); // Character::sub_37710
 ENGINE_SIGNATURE(37711, void(Actor*, int32_t)); // Actor__SetActionValue
 ENGINE_SIGNATURE(24917, bool(const Actor*)); // Actor::IsSneaking
@@ -225,6 +227,8 @@ ENGINE_SIGNATURE(40485, uint64_t(PlayerCharacter*)); // PlayerCharacter::WaitSte
 ENGINE_SIGNATURE(40488, void(PlayerCharacter*, int32_t aSkill, float aExperience, TESForm* apAdvanceObject, uint32_t aAdvanceAction)); // PlayerCharacter::AddSkillExperience
 ENGINE_SIGNATURE(40496, void(PlayerCharacter*));
 ENGINE_SIGNATURE(40498, float(PlayerCharacter*)); // Speaker bearing relative to the camera, FLT_MAX for unrestricted look.
+ENGINE_SIGNATURE(40022, void(AIProcess*, BGSPerkEntry*)); // Register entry point
+ENGINE_SIGNATURE(40023, void(AIProcess*, BGSPerkEntry*)); // Unregister entry point
 ENGINE_SIGNATURE(40500, void(bool)); // PlayerCharacter::SetGodMode
 ENGINE_SIGNATURE(40533, char(PlayerCharacter*, TESObjectREFR* apObject, int32_t aCount, bool aUnk1, bool aUnk2)); // PlayerCharacter::PickUpObject
 ENGINE_SIGNATURE(40535, void(PlayerCharacter*, NiPoint3* apPosition, TESForm* apWorldOrCell)); // PlayerCharacter::SetPlayerMapMarker

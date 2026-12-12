@@ -15,9 +15,12 @@ const Representation* Current(const CopyView& aView, ActorLife aBody)
 }
 } // namespace
 
-void Magic::Observe(const CopyView& aView, uint64_t aNow)
+void Magic::Observe(const CopyView& aView, uint64_t aNow, std::span<const MagicEvent> aEvents)
 {
     std::set<SubjectId> dirty;
+    for (const auto& event : aEvents)
+        if (const auto* hit = std::get_if<SpellLanding>(&event); hit && Current(aView, hit->caster))
+            dirty.insert(hit->caster.actor);
     for (const auto body : m_input->changed.Drain())
         if (Current(aView, body))
             dirty.insert(body.actor);
@@ -62,18 +65,6 @@ void Magic::Observe(const CopyView& aView, uint64_t aNow)
 
 void Magic::Present(const CopyView& aView, uint64_t aNow)
 {
-    for (auto& [hand, channel] : m_channels)
-    {
-        const auto* row = Current(aView, channel.cast.caster);
-        if (!row || !row->ready || !row->binding || row->record.actor.state.dead)
-            continue;
-        if (channel.binding == row->binding && aNow < channel.check)
-            continue;
-        channel.check = aNow + 250;
-        channel.binding = row->binding;
-        if (!m_port->Casting(channel.cast) && m_port->Cast(channel.cast) == SpellResult::Refused)
-            channel.check = UINT64_MAX;
-    }
     for (auto& [id, shown] : m_shown)
     {
         const auto& state = m_copies.at(id);
@@ -92,10 +83,23 @@ void Magic::Present(const CopyView& aView, uint64_t aNow)
         if (m_port->Present(state, shown.drawn))
         {
             shown.drawn = state.drawn;
-            shown.installed = !state.drawn.empty() || state.commander != ActorLife{} || state.invisible;
+            shown.installed = !state.drawn.empty() || state.commander != ActorLife{} || state.invisible ||
+                              !state.perks.empty();
             if (!shown.installed && !state.raised)
                 shown.check = UINT64_MAX;
         }
+    }
+    for (auto& [hand, channel] : m_channels)
+    {
+        const auto* row = Current(aView, channel.cast.caster);
+        if (!row || !row->ready || !row->binding || row->record.actor.state.dead)
+            continue;
+        if (channel.binding == row->binding && aNow < channel.check)
+            continue;
+        channel.check = aNow + 250;
+        channel.binding = row->binding;
+        if (!m_port->Casting(channel.cast) && m_port->Cast(channel.cast) == SpellResult::Refused)
+            channel.check = UINT64_MAX;
     }
 }
 
@@ -103,11 +107,14 @@ std::vector<SpellLanding> Magic::BetweenFrames(GameLoop, const CopyView& aView, 
 {
     std::vector<SpellLanding> attacks;
     if (!m_port || !m_session.AcceptingInput())
+    {
+        static_cast<void>(m_input->events.Drain());
         return attacks;
+    }
     if (!m_published)
         m_published = std::make_shared<const SpellBook>(m_copies);
     m_port->Publish(m_input, aView.world, aView.here != aView.host, m_published);
-    Observe(aView, aNow);
+    Report(aView, aNow);
     Present(aView, aNow);
     std::erase_if(m_pending, [&](Delivery& aWork) {
         if (!aWork.until)

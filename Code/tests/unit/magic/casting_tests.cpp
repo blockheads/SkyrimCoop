@@ -52,6 +52,27 @@ TEST_CASE("Instant persistent art can flash once, a concentration pulse cannot",
     CHECK_FALSE(FlashVisual(true, true, false, 0, true));
     CHECK_FALSE(FlashVisual(false, false, false, 0, true));
 }
+TEST_CASE("Perks belong to a single live player registration, and empty clears the copy", "[EffectRules]")
+{
+    const PlayerId guest{33}, host{12};
+    ActorFacts body{{SubjectId{44}, LifeId{72}}, guest, true, true};
+    AuraState state{body.body};
+    state.perks = {{0xfe001abc, 2}};
+    CHECK_FALSE(EmptyEffects(state));
+    CHECK(AcceptEffects(guest, state, body, {}));
+    CHECK_FALSE(AcceptEffects(host, state, body, {}));
+    body.player = false;
+    CHECK_FALSE(AcceptEffects(guest, state, body, {}));
+    body.player = true;
+    state.perks = {{0xff000000, 1}};
+    CHECK_FALSE(AcceptEffects(guest, state, body, {}));
+    state.perks = {{1, 0}};
+    CHECK_FALSE(AcceptEffects(guest, state, body, {}));
+    state.perks.clear();
+    CHECK(AcceptEffects(guest, state, body, {}));
+    CHECK(EmptyEffects(state));
+}
+
 TEST_CASE("Protection and fellow riders refuse even a correctly identified player spell", "[EffectRules]")
 {
     const PlayerId guest{33}, host{12};

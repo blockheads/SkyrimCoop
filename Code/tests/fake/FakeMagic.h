@@ -12,6 +12,7 @@ struct FakeMagic final : MagicPort
     std::map<SpellHand, HandCast> channels;
     std::vector<SpellFlight> launches;
     std::vector<SpellLanding> attempts, applied;
+    std::vector<PerkRanks> ranks;
     std::vector<EffectBurst> bursts;
     std::function<void(const SpellLanding&)> onApply;
     SpellResult outcome{SpellResult::Applied};
@@ -69,6 +70,8 @@ struct FakeMagic final : MagicPort
         if (outcome == SpellResult::Applied || outcome == SpellResult::Attacked)
         {
             applied.push_back(aEffect);
+            const auto caster = shown.find(aEffect.caster.actor);
+            ranks.push_back(caster == shown.end() ? PerkRanks{} : caster->second.perks);
             if (onApply)
                 onApply(aEffect);
         }

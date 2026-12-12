@@ -62,26 +62,19 @@ struct CreateSummon : Detour<34993>
 };
 struct AddTarget : Detour<34526>
 {
+    static constexpr bool kRecorded = false;
     static bool Hook(MagicTarget* apTarget, MagicTarget::AddTargetData& aData)
     {
         return s_magic.add ? s_magic.add(apTarget, aData, &Real) : Real(apTarget, aData);
     }
 };
-struct Adjust : Detour<34053>
-{
-    static void Hook(ActiveEffect* apEffect, Actor* apCaster, MagicTarget* apTarget)
-    {
-        Real(apEffect, apCaster, apTarget);
-        if (s_magic.adjust)
-            s_magic.adjust(apEffect, apCaster, apTarget);
-    }
-};
-struct Perk : Detour<21622>
+struct ApplyPerks : Detour<37703>
 {
     static constexpr bool kRecorded = false;
-    static bool Hook(Actor* apActor, TESForm* apPerk, void* apArg, double* apResult)
+    static void Hook(Actor* apActor)
     {
-        return (s_magic.perk && s_magic.perk(apActor, apPerk, apResult)) || Real(apActor, apPerk, apArg, apResult);
+        if (!s_magic.copyPerks || !s_magic.copyPerks(apActor))
+            Real(apActor);
     }
 };
 struct Evaluate : Detour<34062>
@@ -166,6 +159,7 @@ struct HasKeyword : Detour<34518>
 };
 struct Launch : Detour<44108>
 {
+    static constexpr bool kRecorded = false;
     static BSPointerHandle<Projectile>* Hook(BSPointerHandle<Projectile>* apResult, Projectile::LaunchData& aData)
     {
         return s_magic.fire ? s_magic.fire(apResult, aData, s_guarded, &Real) : Real(apResult, aData);
@@ -219,8 +213,7 @@ Initializer s_magicHooks([] {
     Install<CheckCast>();
     Install<CreateSummon>();
     Install<AddTarget>();
-    Install<Adjust>();
-    Install<Perk>();
+    Install<ApplyPerks>();
     Install<Evaluate>();
     Install<Value>();
     Install<StartVisuals>();

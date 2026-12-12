@@ -30,3 +30,4 @@ struct TESActorBase : TESBoundAnimObject
 };
 
 static_assert(offsetof(TESActorBase, actorData) == 0x30);
+static_assert(offsetof(TESActorBase, perkRanks) == 0x138);

@@ -4,11 +4,14 @@
 #include <Forms/ActorValueInfo.h>
 #include <Forms/MagicItem.h>
 #include <Misc/MiddleProcess.h>
+#include <PlayerCharacter.h>
 #include <RTTI.h>
 #include <TES.h>
 #include <Utils.h>
+#include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Magic/Spells.h>
+#include <adapters/Saves/Talents.h>
 #include <algorithm>
 
 namespace Coop::Native
@@ -76,6 +79,8 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
     if (!actor || !lists)
         return {};
     AuraState state{aBody};
+    if (auto* player = PlayerCharacter::Get(); player && player == actor)
+        ReadPerkRanks(*player, state.perks);
     state.invisible = actor->GetActorValue(ActorValueInfo::kInvisibility) > 0;
     if (actor->currentProcess && actor->currentProcess->middleProcess &&
         actor->currentProcess->middleProcess->commandingActor)
@@ -157,6 +162,8 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
     auto* actor = ref.Get();
     auto* lists = ProcessLists::Get();
     if (!actor || !lists)
+        return false;
+    if (Side(*view, actor) == SpellSide::OtherPlayer && !m_copies.SetPerks(aState.body, *actor, aState.perks))
         return false;
     // Combat target selection reads the copy's actor value. A flash alone cannot hide it.
     if ((actor->GetActorValue(ActorValueInfo::kInvisibility) > 0) != aState.invisible)

@@ -14,7 +14,6 @@ class Magic
     Magic(Session& aSession, MagicPort* apPort) : m_session(aSession), m_port(apPort)
     {
     }
-    void Update(GameLoop);
     void OnNotice(GameLoop, const NotifyMessage& aNotice, const CopyView& aView);
     void BeforeRetirement(GameLoop);
     [[nodiscard]] std::vector<SpellLanding> BetweenFrames(GameLoop, const CopyView& aView, uint64_t aNow);
@@ -52,7 +51,8 @@ class Magic
         bool installed{};
         uint64_t check{};
     };
-    void Observe(const CopyView& aView, uint64_t aNow);
+    void Report(const CopyView& aView, uint64_t aNow);
+    void Observe(const CopyView& aView, uint64_t aNow, std::span<const MagicEvent> aEvents);
     void Present(const CopyView& aView, uint64_t aNow);
     void Stop(SpellHand aHand);
     Session& m_session;
