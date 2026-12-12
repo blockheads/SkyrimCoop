@@ -2,7 +2,9 @@
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
+#include <RuntimeVersion.h>
 #include <Utils.h>
+#include <VersionDb.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
@@ -74,12 +76,15 @@ HolderInput OpenHolderMenu(uint32_t aHandle)
     return {{form, aHandle, TESObjectREFR::ActorIdByHandle(aHandle) == form}};
 }
 
-std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget)
+std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget,
+                                           const void* apCaller)
 {
+    static const VersionDbPtr<uint8_t> train(52667);
+    const auto* start = train.Get();
+    if (!SkyrimRuntime::TrainingPaymentReturn || !start || apCaller != start + SkyrimRuntime::TrainingPaymentReturn)
+        return {};
     const auto* player = PlayerCharacter::Get();
-    const auto* ui = UI::Get();
-    if (!player || apPayer != player || !apTarget || apTarget == player || apTarget->formType != FormType::Character ||
-        !ui || !ui->GetMenuOpen("Training Menu"))
+    if (!player || apPayer != player || !apTarget || apTarget == player || apTarget->formType != FormType::Character)
         return {};
     return TrainingBill{{apTarget->formID, apTarget->GetHandle().handle.iBits, true}, player->GetGoldAmount()};
 }

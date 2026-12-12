@@ -43,6 +43,9 @@ inline constexpr ptrdiff_t LoadOpenReturn = Version == std::array{1, 7, 104, 0} 
 // Return from PayFine (40659) calling PayGoldToContainer (37511).
 inline constexpr ptrdiff_t FinePaymentReturn = Version == std::array{1, 7, 104, 0} ? 0x130 : 0;
 
+// TrainingMenu::Train (52667) pays the trainer through 37511.
+inline constexpr ptrdiff_t TrainingPaymentReturn = Version == std::array{1, 7, 104, 0} ? 0xC8 : 0;
+
 // Return from ObjectReference.Delete (56154) calling QueuePostRenderCall (53955).
 inline constexpr ptrdiff_t DeleteQueueReturn = Version == std::array{1, 7, 104, 0} ? 0x129 : 0;
 // Live menu call sites and expected targets, read on Steam 1.7.104 only.

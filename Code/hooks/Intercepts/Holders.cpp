@@ -13,6 +13,7 @@
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
 #include <ScopedSet.h>
+#include <intrin.h>
 #include <vector>
 
 namespace Hooks
@@ -144,7 +145,8 @@ void Watch(Kind aKind, IMenu* apMenu, const UIMessage& aMessage)
         ItemMenuWatch::Shown(aKind, apMenu);
         if (s_callbacks.opened && aKind != Kind::Inventory)
             s_callbacks.opened(aKind == Kind::Container ? ContainerMenu::GetTargetRefHandle()
-                                                        : BarterMenu::GetTargetRefHandle(), aKind == Kind::Barter);
+                                                        : BarterMenu::GetTargetRefHandle(),
+                               aKind == Kind::Barter);
     }
     if (aMessage.eType == UIMessage::kHide || aMessage.eType == UIMessage::kForceHide)
     {
@@ -167,7 +169,8 @@ struct PayToContainer : Detour<37511>
 {
     static uintptr_t Hook(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aGold)
     {
-        return s_callbacks.payment ? s_callbacks.payment(apFrom, apTo, aGold, _ReturnAddress(), &Real) : Real(apFrom, apTo, aGold);
+        return s_callbacks.payment ? s_callbacks.payment(apFrom, apTo, aGold, _ReturnAddress(), &Real)
+                                   : Real(apFrom, apTo, aGold);
     }
 };
 

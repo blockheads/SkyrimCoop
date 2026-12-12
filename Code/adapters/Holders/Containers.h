@@ -37,7 +37,8 @@ struct TrainingBill
     HolderMenu trainer;
     int32_t before{};
 };
-[[nodiscard]] std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget);
+[[nodiscard]] std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget,
+                                                         const void* apCaller);
 [[nodiscard]] int32_t PaidGold(const TrainingBill& aBill, uint32_t aCost);
 [[nodiscard]] HolderInput SelectBarter(const FxDelegateArgs& aArgs);
 struct HolderSelection

@@ -47,6 +47,7 @@ bool Restock(TESObjectREFR* apRef, uint32_t aForm)
     const ItemMenuWatch::Change listed(chest);
     if (ReadingMenu())
         return false;
+    // 24495 tests the reset interval and stamps the faction's day before touching the chest.
     ENGINE_FUNCTION(restock, 24495);
     restock(faction);
     return chest->GetContainerChanges() != nullptr;
