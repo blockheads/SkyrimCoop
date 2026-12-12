@@ -203,9 +203,13 @@ own the partner's camera and controls.
 
 The [death rules](../Code/sync/kill_moves/rules/Death.cpp) match the queued job to that instance even
 after the animation ends. The starter reports the blow. The host checks the current life and names the
-writer of the fall. A loaded save restores the body's position and ends the old writer's claim.
+writer of the fall. [Motion](../Code/sync/movement/Motion.cpp) keeps the latest sample for a drag
+or disconnect. Each receiving game corrects the ragdoll once on entry and once at rest. A loaded save
+restores the body's position and ends the old writer's claim.
+
 [These tests](../Code/tests/games/blow_flows.cpp) put two pairs in progress at once, deliver their
-blows in reverse order and unload a victim before credit arrives.
+blows in reverse order and unload a victim before credit arrives. The [native notes](re/systems/rewrite-pairs.md)
+trace the instance, queue, statistics callback and shutdown order.
 
 ## The layers
 
@@ -255,7 +259,7 @@ lists the milestones and the point at which feature work can split.
 
 Keep the production decisions in the code used by `GameTests`. Fakes supply observations and implement native
 operations. They must allow reentry, refusal and stale results. Keep tests under `Code/tests/` and use the
-[offline rewrite checks](design/testing.md#handler-rewrite) for each milestone. The harness currently connects
-already loaded games on one machine for placed pickups. The player DLL has no admission path yet. Steam admission, native save transfer,
-riding and paired animations still need their production connections. Prove those
-reference paths before splitting work across features.
+[offline rewrite checks](design/testing.md#handler-rewrite) for each milestone. The harness can connect
+already loaded games on one machine for placed pickups and the
+[guest kill move](design/testing.md#guest-kill-move-on-steam-17104). The native pair path still
+needs live verification.

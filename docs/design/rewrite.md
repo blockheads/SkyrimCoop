@@ -874,29 +874,19 @@ on pair end     retain outstanding kill work
 on blow         check origin, end life once and hand off fall
 ```
 
-**Selection.** `hooks/Intercepts/Pairs.cpp` preserves the `StartPairHook` sequence from `dc4d621a2`. `rules/Selection.cpp` defers a fresh pair at 32803. The ordinary wind-up starts on the input frame. Ask for both actors together. Replay and granted starts bypass deferral. R1–2, E1–3.
+**Selection.** [`PairCallbacks::Select`](../../Code/sync/kill_moves/PairCallbacks.cpp) defers a fresh
+selection at 32803. Player controls retry the ordinary attack on the input frame. The serial handler
+asks for both actors together. Replay and granted starts bypass deferral. R1–2, E1–3.
 
 **Grant.** Authenticate the attacker's owner, compare lives, apply `CanStartTogether` and check eligibility. Install both roles or neither. Protect the victim while held. Only a timely grant for the pending swing can interrupt it. An ordinary hit closes the window. On refusal, failed start or late answer, release unused roles and keep one plain swing.
 
-**Native operation.** `adapters/Pairs/` resolves fresh actors and forms and preserves the mechanics of `hooks/Copy/KillMoves.cpp` and `hooks/AnimationHooks.cpp` at `dc4d621a2`.
-
-```cpp
-bool StartSelectedPair(Actor& attacker, Actor& victim,
-                       const SelectedPair& pick)
-{
-    TESActionData data(pick.type & 3u, &attacker, pick.action, &victim);
-    data.eventName.Set(pick.lead);
-    data.targetEventName.Set(pick.partner);
-    data.idleForm = pick.idle;
-    data.someFlag = (pick.type & 4u) ? 1u : 0u;
-    if (pick.random)
-        attacker.SetGraphRandom(pick.random);
-
-    return ActorActions::PerformGrantedPair(&data);
-}
-```
-
-`SelectedPair` is a local native view. Keep pointers out of stored selections. Leave 38949 query mode (E2) for separate investigation after the rewrite. The implementation uses today's deferred pair entry.
+**Native operation.** [`adapters/Pairs/Actions.cpp`](../../Code/adapters/Pairs/Actions.cpp) resolves
+both actors, action and idle afresh. `PrepareAction` preserves the low two action bits, the flag in
+bit 2, both event names and the local instance token. `KillMoves::Start` restores the selected
+graph random if supplied. The adapter builds `TESActionData` for the synchronous 38953 call.
+Keep pointers out of stored selections. The original
+entry and construction are in `dc4d621a2:Code/hooks/AnimationHooks.cpp` and
+`dc4d621a2:Code/hooks/Copy/KillMoves.cpp`. Query mode at 38949 (E2) remains separate.
 
 `ResolvePairStart` compares pre-call and post-call instances, both actors and the selected action. 32803 can return true for an existing pair. A blocked sweep on the victim's game can fail after the starter succeeded. Restrict any replay layout override to this approved pair's sweep. Restore saved actor state on failure. A player victim needs an actual instance and both kill flags for restrictions. Observers follow the accepted timing and placement. A clip alone cannot lock controls. E4–5, E8.
 
@@ -923,7 +913,10 @@ on acceptance  feed the death handler and start the fall together
 
 **Keep three facts separate.** The accepted pair names the attacker. The local credit argument can be null to suppress rewards. The connection identifies the reporting game.
 
-In `hooks/DeathCalls.cpp`, `CopyKiller` can return null for a local killer or another player's victim. `KillByClip` then posts zero. `sync/copy/KillMoves.cpp::OnBlow` requires a resolvable killer. `tests/games/FakeEngine.cpp` posts `actor.Killer` even when `FakeCombat.cpp` suppresses `KilledBy`. This difference could hide a dropped report. Verify in Skyrim.
+At `dc4d621a2`, `KillByClip` could post zero after filtering credit while `OnBlow` required a
+resolvable killer. The [native queue adapter](../../Code/adapters/Pairs/Tasks.cpp) now records the
+attacker separately. The [native scenario](testing.md#guest-kill-move-on-steam-17104) checks the
+guest's null native credit and the host's attribution to the guest actor.
 
 ```cpp
 // sync/kill_moves/rules/Death.cpp
@@ -1001,7 +994,8 @@ ResolveBlow(const Pair& pair, InstanceId instance, const QueuedKill& queued,
 
 `TaskId` and `InstanceId` are local to this adapter. The adapter must be able to correlate enqueue and execution directly. Timing or a lookup of the victim's latest pair cannot substitute for that evidence.
 
-**Checks.** See `docs/re/systems/kill-moves.md`, `pair_hold_flows.cpp` and `friendly_fire_flows.cpp`. Model the original killer and nullable native credit separately. Exercise zero local credit, owner confirmation first, a held kill, wall contact, both callback orders, two starters, blocked replay, duplicate delivery, a new life and drag before rest. Prove the operation can be followed across the native queue at the final gate.
+**Checks.** See [native evidence](../re/systems/rewrite-pairs.md), `kill_move_flows.cpp`,
+`pair_graph_flows.cpp`, `pair_recovery_flows.cpp` and `blow_flows.cpp`. Model the original killer and nullable native credit separately. Exercise zero local credit, owner confirmation first, a held kill, wall contact, both callback orders, two starters, blocked replay, duplicate delivery, a new life and drag before rest. Prove the operation can be followed across the native queue at the final gate.
 
 ## Shared gameplay
 

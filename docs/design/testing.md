@@ -360,6 +360,31 @@ whether a cell change keeps an actor alive. A process loss during transfer, Stea
 closure, guest preference restoration and checking the two character sources after a
 restart also need native coverage. Local ENet runs cannot prove the two-account Steam path.
 
+#### Guest kill move on Steam 1.7.104
+
+Pending live verification. With the [duo lock](#the-duo-lock) and the harness build under test,
+start isolated loaded games and run the [registered scenario](../../scripts/coop_harness/scenarios/native_pairs.py).
+
+```sh
+python3 scripts/coop_test.py duo --load-only --keep-running --cell QASmoke
+python3 scripts/coop_test.py scenario native-pairs
+```
+
+The fixture connects the loaded games, places a restrained, AI-enabled host wolf at 3 HP and
+checks the guest's vanilla eligibility at a 90-unit gap. A short mouse press starts the attack.
+`pair_status` observes the same two lives through native entry, KillActor, death and recovery.
+Expect one accepted and delivered guest job, one local award, one dying and one death event on
+each game, null native credit on the guest and the guest's actor as killer on the host. Check
+the guest owns the fall before host rest and that the two roots end within 25 units. Keep the
+listeners active while the guest walks and sheaths the sword.
+
+Compare the visible bones as well as the reported roots after a few physics steps. Check the
+player's miscellaneous statistic directly. The award counter measures calls to the sink. Follow
+with a ledge or slope, a mid-fall drag, a blocked sweep and the
+[remaining native checks](../re/systems/rewrite-pairs.md#outstanding-checks). The offline coverage
+includes `GameTests "[kill-move]"`, the host authority cases, the movement and pair rules and
+`test_native_pairs.py`.
+
 #### Next native checks
 
 1. **Player animation.** First exercise capture, delivery and replay over the two-game transport with
