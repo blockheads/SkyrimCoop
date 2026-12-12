@@ -7,10 +7,11 @@ std::optional<Tuition> TrainerPayment(PlayerId aPlayer, PlayerId aHost, const Re
 {
     // 52667 already put a host student's gold in the real trainer. A guest paid its copy.
     if (aPlayer == aHost || !aReport.trainer || aReport.trainer->life == LifeId{} ||
-        aReport.trainer->actor == SubjectId{} || aReport.amount.item != StackKey{kGold} ||
+        aReport.trainer->actor == SubjectId{} || aReport.drop || aReport.amount.item.base != kGold ||
+        aReport.amount.item.RequiresActorState() ||
         aAccepted >= 0 || aAccepted == INT32_MIN)
         return {};
-    return Tuition{*aReport.trainer, -aAccepted};
+    return Tuition{*aReport.trainer, -aAccepted, aReport.amount.item};
 }
 
 std::variant<Exchange, Reason> DecideTrade(const Taker* apPlayer, const Stock* apStock, const Trade& aTrade,

@@ -41,6 +41,7 @@ struct Tuition
 {
     ActorLife trainer;
     int32_t paid{};
+    StackKey gold{kGold};
 };
 
 struct Taker

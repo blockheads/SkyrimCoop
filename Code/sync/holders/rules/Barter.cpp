@@ -32,6 +32,24 @@ bool Withdraw(Sale& aSale, const ShopStock& aStock, const StackKey& aItem, int32
     return aCount == 0;
 }
 
+std::optional<Bag> PaySeller(Sale& aSale, const ShopStock& aStock, int32_t aPrice)
+{
+    Bag payment;
+    for (const bool chest : {false, true})
+    {
+        const auto& purse = chest ? aStock.stored : aStock.carried;
+        for (const auto& debit : StackDebits(purse, kGold, aPrice))
+        {
+            aSale.writes.push_back({chest, {debit.item, Count(purse, debit.item), debit.delta}});
+            payment[debit.item] -= debit.delta;
+            aPrice += debit.delta;
+        }
+    }
+    if (aPrice)
+        return {};
+    return payment;
+}
+
 bool Deposit(Sale& aSale, const ShopStock& aStock, const StackKey& aItem, int32_t aCount)
 {
     const auto held = Count(aStock.chest ? aStock.stored : aStock.carried, aItem);
@@ -58,8 +76,7 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
         !item.WellFormed() || item.base == kGold || item.RequiresActorState())
         return Reason::StaleOffer;
 
-    const StackKey gold{kGold};
-    const auto till = int64_t{Count(aStock.carried, gold)} + Count(aStock.stored, gold);
+    const auto till = CountItem(aStock.carried, kGold) + CountItem(aStock.stored, kGold);
     if (till != aPrice.till)
         return Reason::StaleOffer;
     if (aPrice.unit > INT32_MAX / count)
@@ -72,9 +89,12 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
             return Reason::StaleOffer;
         if (CountItem(aBag, kGold, ItemScope::Spendable) < total)
             return Reason::Insufficient;
-        if (Count(aBag, item) > INT32_MAX - count || till > INT32_MAX - total || !Deposit(sale, aStock, gold, total))
+        if (Count(aBag, item) > INT32_MAX - count || till > INT32_MAX - total)
             return Reason::Overflow;
         sale.player = StackDebits(aBag, kGold, total);
+        for (const auto& debit : sale.player)
+            if (!Deposit(sale, aStock, debit.item, -debit.delta))
+                return Reason::Overflow;
         sale.player.push_back({item, count});
         return sale;
     }
@@ -82,13 +102,14 @@ std::variant<Sale, Reason> PlanBarter(const ShopStock& aStock, BarterPrice aPric
     {
         // 50951 caps the agreed sale at the gold shown in the menu.
         const auto paid = std::min(total, aPrice.till);
-        if (Count(aBag, item) < count || !Withdraw(sale, aStock, gold, paid))
+        const auto payment = PaySeller(sale, aStock, paid);
+        if (Count(aBag, item) < count || !payment)
             return Reason::Insufficient;
-        if (Count(aBag, gold) > INT32_MAX - paid || !Deposit(sale, aStock, item, count))
+        if (CountItem(aBag, kGold) > INT32_MAX - paid || !Deposit(sale, aStock, item, count))
             return Reason::Overflow;
         sale.player.push_back({item, -count});
-        if (paid)
-            sale.player.push_back({gold, paid});
+        for (const auto& [coin, quantity] : *payment)
+            sale.player.push_back({coin, quantity});
         return sale;
     }
     return Reason::StaleOffer;

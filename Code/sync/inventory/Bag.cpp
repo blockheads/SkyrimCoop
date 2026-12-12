@@ -3,6 +3,7 @@
 #include <core/Session.h>
 #include <inventory/Inventory.h>
 #include <inventory/rules/Amounts.h>
+#include <inventory/rules/Drops.h>
 
 namespace Coop
 {
@@ -37,9 +38,67 @@ void Inventory::RefreshStacks()
     });
 }
 
-void Inventory::Applied(const Amount& aAmount, std::optional<ActorLife> aTrainer)
+void Inventory::ObserveChanges(ItemId aBase, const Bag& aCurrent)
 {
-    ReportChange(aAmount, aTrainer, {});
+    // The hook and TESContainerChangedEvent describe the same loss. Split that loss once,
+    // even for two drops of the same stack followed by a personal use in the same frame.
+    const auto ready = [&](ItemId aItem) { return !m_readbacks.contains(aItem) && !Collecting(aItem); };
+    for (auto change : LocalChanges(m_view, m_adjustments, aBase, aCurrent))
+    {
+        if (!ready(change.item.base))
+        {
+            StackChanged(change.item.base);
+            continue;
+        }
+        for (auto it = m_dropped.begin(); change.delta < 0 && it != m_dropped.end();)
+        {
+            auto& [ref, ground] = *it++;
+            if (!MatchesDrop(change, ground.stack))
+                continue;
+            const auto previous = m_change;
+            ReportChange({change.item, -ground.stack.count}, {}, ground.site);
+            if (previous == m_change)
+                break;
+            change.delta += ground.stack.count;
+            m_originals.emplace(m_change, Original{ref, ground});
+            m_dropped.erase(ref);
+        }
+        // The payment event gives the total, but only the bag tells which lists paid it.
+        while (change.item.base == kGold && !change.item.RequiresActorState() && change.delta < 0 && !m_lessons.empty())
+        {
+            auto& bill = m_lessons.front();
+            const auto paid = std::min(-change.delta, bill.paid);
+            ReportChange({change.item, -paid}, bill.trainer, {});
+            change.delta += paid;
+            bill.paid -= paid;
+            if (!bill.paid)
+                m_lessons.pop_front();
+        }
+        if (change.delta)
+            Applied(change);
+    }
+    if ((aBase == ItemId{} || aBase == kGold) && ready(kGold))
+        m_lessons.clear();
+    // A script can take or bind the new reference before we read the bag. No proven loss,
+    // no shared object. Let Skyrim continue handling the private reference.
+    std::erase_if(m_dropped, [&](const auto& aRow) {
+        const auto base = aRow.second.stack.item.base;
+        return (aBase == ItemId{} || aBase == base) && ready(base) && m_port.Drops()->ReleaseDrop(aRow.first, nullptr);
+    });
+}
+
+void Inventory::Trained(ActorLife aTrainer, int32_t aPaid)
+{
+    if (aPaid > 0)
+    {
+        m_lessons.push_back({aTrainer, aPaid});
+        StackChanged(kGold);
+    }
+}
+
+void Inventory::Applied(const Amount& aAmount)
+{
+    ReportChange(aAmount, {}, {});
 }
 
 void Inventory::ReportChange(const Amount& aAmount, std::optional<ActorLife> aTrainer, std::optional<DropSite> aDrop)

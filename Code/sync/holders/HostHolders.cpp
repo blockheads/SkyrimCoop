@@ -160,7 +160,7 @@ bool HostHolders::PayTrainer(GameLoop, const Tuition& aPayment, const ActorRole*
     auto seen = m_pPort->Read(*trainer);
     if (!seen)
         return false;
-    const StackKey gold{kGold};
+    const auto& gold = aPayment.gold;
     const auto* held = Find(seen->items, gold);
     const auto count = held ? *held : 0;
     if (!seen->handle || count > INT32_MAX - aPayment.paid)

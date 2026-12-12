@@ -2,6 +2,7 @@
 #include <atomic>
 #include <core/GameLoop.h>
 #include <core/Posted.h>
+#include <deque>
 #include <inventory/InventoryPort.h>
 #include <inventory/ObjectTypes.h>
 #include <memory>
@@ -38,7 +39,8 @@ class Inventory
         m_dirty = true;
     }
     void TradeAt(const Stock& aOffer, Side aSide);
-    void Applied(const Amount& aAmount, std::optional<ActorLife> aTrainer = {});
+    void Applied(const Amount& aAmount);
+    void Trained(ActorLife aTrainer, int32_t aPaid);
     void TakeAlias(SubjectId aSource, SubjectId aStack);
     [[nodiscard]] std::shared_ptr<const InventoryView> Status() const
     {
@@ -108,6 +110,7 @@ class Inventory
         GroundStack ground;
         std::optional<Reason> failure;
     };
+    std::deque<Tuition> m_lessons;
     std::map<NativeDrop, GroundStack> m_dropped;
     std::map<uint64_t, Original> m_originals;
     std::map<SubjectId, LooseItem> m_landings;
