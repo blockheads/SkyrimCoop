@@ -667,6 +667,10 @@ TEST_CASE_METHOD(SceneGames, "A lever stages its guest's bleedout and recovery i
     ScriptView view{world, ana, ana, {{ana, first}, {ben, second, ActorKey{world, second, copy, 1}}}};
     REQUIRE(lever.Part(view, copy) == PlayerPart::Guest);
     CHECK(lever.Part(view, 0x14) == PlayerPart::Guest);
+    view.party.back().travelling = true;
+    CHECK(lever.Part(view, copy) == PlayerPart::Ignore);
+    CHECK(lever.Part(view, copy, true) == PlayerPart::Guest);
+    view.party.back().travelling = false;
     auto story = lever.cause;
     story.story = true;
     CHECK(SceneSource{story}.Part(view, copy) == PlayerPart::Party);

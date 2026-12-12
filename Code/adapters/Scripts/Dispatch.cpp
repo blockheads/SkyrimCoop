@@ -539,13 +539,13 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
     if (callback == 54732 || callback == 55380 || callback == 56199)
     {
         const uint32_t target = callback == 55380 ? frame.FirstForm() : self;
-        const auto part = SceneSource{plan.cause}.Part(*view, target);
+        const auto part = SceneSource{plan.cause}.Part(*view, target, callback == 56199);
         if (part == PlayerPart::Ignore)
             return Empty(*stack);
         if (part != PlayerPart::Original)
         {
             const auto screens = input->screens.load();
-            if (!screens || !input->CanAct())
+            if (!input->CanAct() || (callback != 56199 && !screens))
                 return Empty(*stack);
             Invocation native{calls.get(), plan.cause, stack->stackId, &plan};
             native.playerMove = callback == 56199;
@@ -791,29 +791,30 @@ BSScript::Variable* Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::
         return apReal(apJob, apResult);
 
     const auto view = calls->View();
-    const auto part = SceneSource{tag->cause}.Part(*view, kPlayer);
-    const auto screens = input->screens.load();
-    if (!screens || !input->CanAct() || part == PlayerPart::Ignore || part == PlayerPart::Original)
+    const auto part = SceneSource{tag->cause}.Part(*view, kPlayer, true);
+    if (!input->CanAct() || part == PlayerPart::Ignore || part == PlayerPart::Original)
         return new (apResult) BSScript::Variable();
     const auto& job = *reinterpret_cast<const ScriptMoveFunctor*>(apJob);
     const Reference mover(job.mover);
-    const SceneSource source{tag->cause};
     if (part == PlayerPart::Guest)
     {
         const auto* member = calls->Character(*view, tag->cause);
-        if (member && member->copy && mover.Get() && m_actors.Key(mover.Get()) == *member->copy && !job.absolute)
+        if (!member || !member->copy || !mover.Get() || m_actors.Key(mover.Get()) != *member->copy)
+            CountIgnored(IgnoredMove::Mover);
+        else if (job.absolute)
+            CountIgnored(IgnoredMove::Absolute);
+        else if (auto dest = PlayerTravel(m_actors).Marker(job.marker))
         {
-            if (auto dest = PlayerTravel(m_actors).Marker(job.marker))
-            {
-                dest->place.x += job.x;
-                dest->place.y += job.y;
-                dest->place.z += job.z;
-                const auto& angles = mover.Get()->rotation;
-                dest->place.yaw = (job.matchRotation ? dest->place.yaw : angles.z) + job.yaw;
-                dest->place.pitch = (job.matchRotation ? dest->place.pitch : angles.x) + job.pitch;
-                screens->Post(source, {.op = ScreenOp::Move, .move = *dest});
-            }
+            dest->place.x += job.x;
+            dest->place.y += job.y;
+            dest->place.z += job.z;
+            const auto& angles = mover.Get()->rotation;
+            dest->place.yaw = (job.matchRotation ? dest->place.yaw : angles.z) + job.yaw;
+            dest->place.pitch = (job.matchRotation ? dest->place.pitch : angles.x) + job.pitch;
+            input->MoveGuest({view->world, member->player, member->body, *dest});
         }
+        else
+            CountIgnored(IgnoredMove::Marker);
         return new (apResult) BSScript::Variable();
     }
 
@@ -827,12 +828,9 @@ BSScript::Variable* Dispatch::Move(GuestScripts::DelayFunctor* apJob, BSScript::
     if (player == PlayerCharacter::Get() && input->ActiveScripts() == calls)
     {
         const auto after = QueuedTravel(*player);
-        if (after && after != before && !after->marker && !after->door)
-        {
-            input->Mirrored(*after);
-            if (part == PlayerPart::Party)
-                screens->Post(source, {.op = ScreenOp::Move, .move = after->target});
-        }
+        if (after && after != before && !after->marker && !after->door &&
+            (part == PlayerPart::Party || tag->cause.setup))
+            input->ScriptMove(*after, part == PlayerPart::Party);
     }
     return result;
 }

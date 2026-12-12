@@ -10,11 +10,15 @@
 #include <adapters/Actors/ActorCopies.h>
 #include <adapters/Actors/Reference.h>
 #include <adapters/Travel/PlayerTravel.h>
+#include <atomic>
+#include <spdlog/spdlog.h>
 
 namespace Coop::Native
 {
 namespace
 {
+std::atomic<uint64_t> s_absolute{}, s_marker{}, s_mover{}, s_recalls{};
+
 Destination Target(const TESWorldSpace* apSpace, const TESObjectCELL* apCell, const NiPoint3& aAt,
                    const NiPoint3& aAngle)
 {
@@ -46,6 +50,34 @@ TESObjectCELL* Resolve(const Destination& aTarget, TravelCell aGrid)
     return cell->IsInterior() ? cell : nullptr;
 }
 } // namespace
+
+void CountIgnored(IgnoredMove aWhy)
+{
+    switch (aWhy)
+    {
+    case IgnoredMove::Absolute:
+        ++s_absolute;
+        break;
+    case IgnoredMove::Marker:
+        ++s_marker;
+        break;
+    case IgnoredMove::Mover:
+        ++s_mover;
+        break;
+    }
+}
+
+MoveIssues ReadMoveIssues()
+{
+    return {s_absolute.load(), s_marker.load(), s_mover.load(), s_recalls.load()};
+}
+
+void PlayerTravel::MissingDestination(const Destination& aTarget)
+{
+    ++s_recalls;
+    spdlog::warn("Script move to space {:08X} cell {:08X} unavailable, requesting return to host", aTarget.space,
+                 static_cast<uint64_t>(aTarget.place.cell));
+}
 
 std::optional<QueuedMove> QueuedTravel(const PlayerCharacter& aPlayer)
 {
@@ -146,25 +178,31 @@ std::optional<TravelConditions> PlayerTravel::Conditions() const
     return facts;
 }
 
-std::optional<QueuedMove> PlayerTravel::Follow(const Destination& aTarget, TravelCell aCell)
+MoveAttempt PlayerTravel::Follow(const Destination& aTarget, TravelCell aCell)
 {
     auto* player = PlayerCharacter::Get();
-    if (!player || player->queuedTarget.Valid)
+    if (!player || player->queuedTarget.Valid || !player->parentCell || !player->parentCell->IsFullyLoaded())
         return {};
     auto* cell = Resolve(aTarget, aCell);
-    if (!cell || player->queuedTarget.Valid)
+    if (player != PlayerCharacter::Get() || player->queuedTarget.Valid)
         return {};
+    if (!cell)
+        return {.unavailable = true};
     const auto& at = aTarget.place;
     const auto* space = cell->worldspace;
     player->MoveTo(cell, NiPoint3(glm::vec3(at.x, at.y, at.z)));
+    if (player != PlayerCharacter::Get())
+        return {};
     // 56626 copies the player's old rotation. Replace it only on this exact queued MoveTo.
     auto& move = player->queuedTarget;
-    if (!move.Valid || move.Arrival || move.Position.x != at.x || move.Position.y != at.y || move.Position.z != at.z ||
+    if (!move.Valid)
+        return {.unavailable = true};
+    if (move.Arrival || move.Position.x != at.x || move.Position.y != at.y || move.Position.z != at.z ||
         (aTarget.space ? move.World != space : move.Interior != cell))
         return {};
     move.Angle.z = at.yaw;
     move.Angle.x = at.pitch;
-    return QueuedTravel(*player);
+    return {QueuedTravel(*player)};
 }
 
 bool PlayerTravel::Align(const Destination& aTarget)

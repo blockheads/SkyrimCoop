@@ -121,8 +121,6 @@ bool PlayerScreen::Play(const ScreenEffect& aEffect, const SceneTarget* apTarget
         name.Release();
         return played;
     }
-    case ScreenOp::Move:
-        return false; // The travel port owns the native movement slot.
     case ScreenOp::Controls:
         return Toggle(flags, aEffect.release);
     case ScreenOp::Perspective:

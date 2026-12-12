@@ -15,7 +15,7 @@ PlayerId ScreenAudience(const ScriptCause& aCause, PlayerId aLocal)
     return aCause.personal ? aLocal : PlayerId{};
 }
 
-PlayerPart SceneSource::Part(const ScriptView& aView, uint32_t aForm) const
+PlayerPart SceneSource::Part(const ScriptView& aView, uint32_t aForm, bool aMove) const
 {
     if (!aForm || (aForm != 0x14 && std::ranges::none_of(aView.party, [aForm](const ScriptMember& member) {
                        return member.copy && member.copy->form == aForm;
@@ -31,14 +31,14 @@ PlayerPart SceneSource::Part(const ScriptView& aView, uint32_t aForm) const
     if (audience == PlayerId{})
         return PlayerPart::Party;
     const auto member = std::ranges::find(aView.party, audience, &ScriptMember::player);
-    return member != aView.party.end() && member->body == cause.line.character && !member->travelling
+    return member != aView.party.end() && member->body == cause.line.character && (aMove || !member->travelling)
                ? PlayerPart::Guest
                : PlayerPart::Ignore;
 }
 
 bool StagesPlayer(ScreenOp aOp)
 {
-    return aOp == ScreenOp::Idle || aOp == ScreenOp::Animation || aOp == ScreenOp::Move;
+    return aOp == ScreenOp::Idle || aOp == ScreenOp::Animation;
 }
 
 PlayerId EffectAudience(const ScriptCause& aCause, PlayerId aLocal, ScreenOp aOp)
@@ -169,9 +169,6 @@ bool ValidScreenEffect(const ScreenEffect& aEffect)
         return aEffect.duration >= 0;
     case ScreenOp::Idle:
         return aEffect.form && !aEffect.release;
-    case ScreenOp::Move:
-        // Travel::Stage checks the cell, coordinates and grid before touching the native slot.
-        return !aEffect.release && (aEffect.move.space || aEffect.move.place.cell != SubjectId{});
     case ScreenOp::Animation:
         return !aEffect.release && !aEffect.text.empty() && aEffect.text.size() <= 256;
     case ScreenOp::Notice:

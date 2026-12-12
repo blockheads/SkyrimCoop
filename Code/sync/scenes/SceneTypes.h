@@ -20,7 +20,7 @@ struct SceneSource
 {
     ScriptCause cause;
     uint64_t owner{};
-    [[nodiscard]] PlayerPart Part(const ScriptView& aView, uint32_t aForm) const;
+    [[nodiscard]] PlayerPart Part(const ScriptView& aView, uint32_t aForm, bool aMove = false) const;
     [[nodiscard]] bool RelayBox(const ScriptView& aView) const;
     [[nodiscard]] std::optional<ScreenEffect> Follow(const ScriptView& aView, uint32_t aForm) const;
 };

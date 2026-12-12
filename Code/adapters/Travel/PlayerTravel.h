@@ -6,6 +6,18 @@ struct PlayerCharacter;
 namespace Coop::Native
 {
 class ActorCopies;
+enum class IgnoredMove : uint8_t
+{
+    Absolute,
+    Marker,
+    Mover
+};
+struct MoveIssues
+{
+    uint64_t absolute{}, marker{}, mover{}, recalls{};
+};
+void CountIgnored(IgnoredMove aWhy);
+[[nodiscard]] MoveIssues ReadMoveIssues();
 [[nodiscard]] std::optional<QueuedMove> QueuedTravel(const PlayerCharacter& aPlayer);
 void CancelTravel(PlayerCharacter& aPlayer);
 
@@ -19,7 +31,8 @@ class PlayerTravel final : public TravelPort, public TravelCompanions
     [[nodiscard]] Landscape Loaded() const override;
     [[nodiscard]] std::optional<Destination> Marker(uint32_t aHandle) const override;
     [[nodiscard]] std::optional<TravelConditions> Conditions() const override;
-    [[nodiscard]] std::optional<QueuedMove> Follow(const Destination& aTarget, TravelCell aCell) override;
+    [[nodiscard]] MoveAttempt Follow(const Destination& aTarget, TravelCell aCell) override;
+    void MissingDestination(const Destination& aTarget) override;
     [[nodiscard]] bool Align(const Destination& aTarget) override;
     void Departing(const TravelSignal& aSignal) override;
     void CancelIfQueued(const QueuedMove& aMove) override;

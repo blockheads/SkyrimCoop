@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/Travel.h>
+#include <Values/Identity.h>
 #include <Wire/Archive.h>
 
 namespace Coop
@@ -24,8 +24,7 @@ enum class ScreenOp : uint8_t
     Help,
     ResetHelp,
     Idle,
-    Animation,
-    Move
+    Animation
 };
 
 inline constexpr uint32_t kScreenText = 8192, kScreenButtons = 32, kButtonText = 512;
@@ -37,12 +36,9 @@ struct ScreenEffect
     ActorLife target{};
     float strength{}, second{}, duration{};
     std::string text;
-    Destination move;
     template <class T> void Fields(T& a) noexcept
     {
         a(op, release, flags, form, target, strength, second, duration, Wire::Blob(text, kScreenText));
-        if (op == ScreenOp::Move)
-            a(move);
     }
     bool operator==(const ScreenEffect&) const = default;
 };

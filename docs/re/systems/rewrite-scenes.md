@@ -118,11 +118,17 @@ A guest's private action is directed to that life alone.
   Only slot 1 equal to 56101 and the matching stack can carry the call's cause.
   56101 resolves both references, adds the offsets and calls 56626. For a guest deed
   we use that marker and the live mover registration, return None and leave the copy
-  in place. Otherwise the original runs, and only a newly observed player queue
-  slot without a door or map marker is marked mirrored. No immediate or unchanged
-  slot is inferred to be a second move.
-* The receiving game uses its normal travel port and marks that exact slot mirrored
-  before 40438. Two vision moves may arrive before the first completes. At most 32
-  requests wait in order and a blocked slot is tried for 180 frames. A blocked move
-  does not hold a control release. Unavailable actors, invalid destinations, replaced
-  sessions and expired moves get no synthetic completion on a remote game.
+  in place. The host asks the current guest life to move. Its regular 40438 slot
+  leads if it leaves the area, and a local displacement stays personal. An absolute
+  private job, a stale mover or a missing marker increments the corresponding
+  `game.script_moves` counter. There is no synthetic VM result on a remote game.
+* A party MoveTo runs the original on the host. A changed native slot without a door
+  or map marker gets ordinary Travel ordering, including the leader's actual landing
+  (40744). A story also takes everyone within a room. Setup alone keeps a local slot.
+  An immediate or unchanged slot supplies no second move.
+* A guest may still be loading a vision when the return trip arrives. Travel keeps
+  both legs and their corrections in order. No frame budget runs during a load.
+  A superseding door keeps its usual priority. If the settled destination cannot
+  be queued, the receiving game logs and counts a recall request. Only the matching
+  guest, life and outstanding trip or deed can trigger the host's join recall.
+  The script queue, dialogue and control release never wait for that trip.

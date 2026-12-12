@@ -76,10 +76,12 @@ class ScriptCallbacks
 
 class SceneCallbacks;
 struct QueuedMove;
+struct GuestMove;
 struct ScriptGate
 {
     virtual ~ScriptGate() = default;
-    virtual void Mirrored(const QueuedMove& aMove) = 0;
+    virtual void ScriptMove(const QueuedMove& aMove, bool aParty) = 0;
+    virtual void MoveGuest(const GuestMove& aMove) = 0;
     virtual void CastWeather(const WeatherSpell& aSpell) = 0;
     [[nodiscard]] virtual bool CanAct() const noexcept = 0;
     std::atomic<std::shared_ptr<ScriptCallbacks>> scripts;
