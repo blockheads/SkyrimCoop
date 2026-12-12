@@ -87,8 +87,9 @@ void Inventory::OnObject(const LooseItem& aItem)
         m_objects[id].placement = Placement::Pending;
         return;
     case ObjectAction::ClearHand:
+        work = &m_objects[id];
         if (m_hand && m_hand->object == id)
-            m_objects[id].step = ReleaseHand{*m_hand};
+            work->step = ReleaseHand{*m_hand};
         break;
     case ObjectAction::Confirm:
         if (update->release)
@@ -98,7 +99,7 @@ void Inventory::OnObject(const LooseItem& aItem)
     if (work)
     {
         work->claim.reset();
-        work->placement = Placement::None;
+        work->placement = update->afterRelease;
         work->waiting = false;
     }
 }

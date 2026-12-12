@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <cmath>
+#include <inventory/rules/Objects.h>
 #include <physics/rules/Authority.h>
 #include <physics/rules/Observe.h>
 #include <physics/rules/Playback.h>
@@ -201,4 +202,28 @@ TEST_CASE("An exhausted group pool recycles only after every rope link is releas
     CHECK(pool.Take(13) == rope);
     pool.Clear();
     CHECK(pool.InUse() == 0);
+}
+
+TEST_CASE("Only a forced hand release restores the last pose and only if the host heard one",
+          "[physics][held-knock-rest][req:features/physics:R1]")
+{
+    const PlayerId holder{2};
+    const SubjectId id{28};
+    const LooseItem old{id, StackKey{ItemId{3}}, true, Grip{holder, ActionId{4}}};
+    auto item = old;
+    item.grip.reset();
+    item.pose = {id, old.grip->action, 5, 65, 0, 30};
+    auto update = DecideObject(holder, &old, item, nullptr);
+    REQUIRE(update);
+    CHECK(update->action == ObjectAction::ClearHand);
+    CHECK(update->afterRelease == Placement::None);
+    item.pose.action = ActionId{5};
+    update = DecideObject(holder, &old, item, nullptr);
+    REQUIRE(update);
+    CHECK(update->action == ObjectAction::ClearHand);
+    CHECK(update->afterRelease == Placement::Pending);
+    item.pose.tick = 0;
+    update = DecideObject(holder, &old, item, nullptr);
+    REQUIRE(update);
+    CHECK(update->afterRelease == Placement::None);
 }

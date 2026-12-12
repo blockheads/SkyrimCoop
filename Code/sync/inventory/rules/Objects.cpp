@@ -55,7 +55,12 @@ std::optional<ObjectUpdate> DecideObject(PlayerId aHere, const LooseItem* apOld,
     }
     const bool wasOurs = apOld && apOld->grip && apOld->grip->writer == aHere;
     if (wasOurs && !claim)
-        return ObjectUpdate{ObjectAction::ClearHand};
+    {
+        // A forced drop has a fresh action. The recovering holder can be far
+        // from the host's last pose. A voluntary throw keeps its local impulse.
+        const bool restore = aItem.pose.tick && aItem.pose.action != apOld->grip->action;
+        return ObjectUpdate{ObjectAction::ClearHand, {}, restore ? Placement::Pending : Placement::None};
+    }
     if (aItem.pose.tick && (!wasOurs || aItem.grip))
         return ObjectUpdate{ObjectAction::Place};
     return ObjectUpdate{ObjectAction::Keep};

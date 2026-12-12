@@ -80,6 +80,7 @@ TEST_CASE_METHOD(BodyGames, "A carrier that leaves or falls silent releases the 
     }
     SECTION("The holder stops supplying refreshes")
     {
+        away.items.positions[id].x = 350; // Never reached the host.
         Frame(40);
         CHECK(home.items.supported.contains(id));
         Frame(30);
@@ -91,7 +92,11 @@ TEST_CASE_METHOD(BodyGames, "A carrier that leaves or falls silent releases the 
     CHECK(home.items.positions.at(id).x == 65);
     CHECK(host.HostItems()->Object(id)->pose.action != grip->action);
     if (!left)
+    {
         CHECK_FALSE(away.items.held);
+        CHECK(away.items.positions.at(id).x == 65);
+        CHECK_FALSE(away.items.supported.contains(id));
+    }
     REQUIRE(home.items.TryGrab(id));
     Frame(6);
     CHECK(home.items.held == id);

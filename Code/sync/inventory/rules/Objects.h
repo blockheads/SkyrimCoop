@@ -16,6 +16,7 @@ struct ObjectUpdate
 {
     ObjectAction action{ObjectAction::Keep};
     std::optional<Pose> release;
+    Placement afterRelease{};
 };
 
 [[nodiscard]] bool CanPlace(const LooseItem& aItem);
