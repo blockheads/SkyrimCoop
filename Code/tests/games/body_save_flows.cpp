@@ -94,3 +94,47 @@ TEST_CASE_METHOD(BodyGames, "A stale push cannot cross a trimmed rest while a fr
     Frame(5);
     CHECK(home.Track(saucer).writer == ben);
 }
+
+TEST_CASE_METHOD(BodyGames, "Loading a held cup restores its position without restoring the hand or its support",
+                 "[physics][save-sync][held-knock-rest][req:features/physics:E1][req:features/physics:R1]")
+{
+    const auto id = bucket.subject;
+    away.items.positions[id] = {id, {}, 0, 80, 10, 90};
+    REQUIRE(away.items.TryGrab(id));
+    Frame(12);
+    REQUIRE(home.items.supported.contains(id));
+    REQUIRE(host.Save());
+    Frame(5);
+    REQUIRE(host.Saving() == SaveResult::Writing);
+    const auto image = ReadRecords(home.files.saved);
+    REQUIRE(image);
+    REQUIRE(image->inventory.objects.size() == 1);
+    REQUIRE(image->inventory.objects.front().grip);
+    CHECK(image->inventory.objects.front().pose.z == 90);
+    host.Files({home.files.key, home.files.saved});
+    Frame(2);
+
+    away.items.positions[id].z = 144;
+    Frame(10);
+    REQUIRE(home.items.positions.at(id).z == 144);
+    constexpr WorldId restored{199};
+    REQUIRE(host.Load(restored, home.files.saved));
+    Frame(48);
+    REQUIRE(host.World() == restored);
+    REQUIRE(away.game.World() == restored);
+    REQUIRE(away.game.Entry().phase == EntryPhase::Ready);
+    REQUIRE(host.HostItems()->Object(id));
+    CHECK_FALSE(host.HostItems()->Object(id)->grip);
+    for (auto* game : {&home, &away})
+    {
+        CHECK_FALSE(game->items.held);
+        CHECK_FALSE(game->items.supported.contains(id));
+        REQUIRE(game->items.positions.at(id).z == 90);
+        game->items.Gravity(id);
+        CHECK(game->items.positions.at(id).z == 85);
+    }
+    REQUIRE(home.items.TryGrab(id));
+    Frame(6);
+    REQUIRE(host.HostItems()->Object(id)->grip);
+    CHECK(host.HostItems()->Object(id)->grip->writer == ana);
+}
