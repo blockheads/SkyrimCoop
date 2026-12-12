@@ -71,7 +71,8 @@ struct FakeMagic final : MagicPort
         {
             applied.push_back(aEffect);
             const auto caster = shown.find(aEffect.caster.actor);
-            ranks.push_back(caster == shown.end() ? PerkRanks{} : caster->second.perks);
+            ranks.push_back(caster != shown.end() && caster->second.training ? caster->second.training->perks
+                                                                           : PerkRanks{});
             if (onApply)
                 onApply(aEffect);
         }

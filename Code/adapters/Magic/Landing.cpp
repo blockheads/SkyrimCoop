@@ -111,9 +111,8 @@ SpellResult Spells::Apply(const SpellLanding& e)
     if (Side(*view, caster) != SpellSide::OtherPlayer)
         return SpellResult::Refused;
     const auto state = view->copies->find(e.caster.actor);
-    const PerkRanks empty;
-    const auto& perks = state != view->copies->end() && state->second.body == e.caster ? state->second.perks : empty;
-    if (!m_copies.SetPerks(e.caster, *caster, perks))
+    if (state == view->copies->end() || state->second.body != e.caster || !state->second.training ||
+        !Train(*caster, state->second))
         return SpellResult::Missing;
     // The shout's player-only script must run on the weather authority.
     if (e.kind == LandingKind::ClearSkies)

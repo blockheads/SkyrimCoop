@@ -12,6 +12,7 @@ struct TESActorBaseData : BaseFormComponent
     {
         IS_FEMALE = 1 << 0,
         IS_ESSENTIAL = 1 << 1,
+        PC_LEVEL_MULT = 1 << 7,
     };
 
     uint32_t flags;

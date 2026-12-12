@@ -5,6 +5,7 @@
 #include <ExtraData/ExtraContainerChanges.h>
 #include <ExtraData/ExtraDataList.h>
 #include <Forms/TESBoundObject.h>
+#include <Forms/TESNPC.h>
 #include <Forms/TESObjectWEAP.h>
 #include <Functions/Core.h>
 #include <Functions/Forms.h>
@@ -244,6 +245,14 @@ void ActorCopies::Restore(const PlaybackActor& aActor, const ActorCondition& aSt
         if (aState.level && aState.level <= UINT16_MAX && entry->body.level != aState.level)
         {
             entry->body.level = static_cast<uint16_t>(aState.level);
+            // Some native checks read the base directly, bypassing Actor::GetLevel.
+            if (entry->kind == CopyKind::Player && actor->baseForm && actor->baseForm == entry->base &&
+                entry->base->IsTemporary())
+            {
+                auto& data = static_cast<TESNPC*>(actor->baseForm)->actorData;
+                data.flags &= ~TESActorBaseData::PC_LEVEL_MULT;
+                data.level = entry->body.level;
+            }
             Publish();
         }
         if (auto* process = actor->currentProcess;

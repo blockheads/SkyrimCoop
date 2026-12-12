@@ -1,4 +1,5 @@
 #include <catch2/catch.hpp>
+#include <limits>
 #include <magic/rules/Casting.h>
 using namespace Coop;
 TEST_CASE("The player's spell is judged at the caster, an NPC or object at the struck player", "[EffectRules]")
@@ -57,18 +58,22 @@ TEST_CASE("Perks belong to a single live player registration, and empty clears t
     const PlayerId guest{33}, host{12};
     ActorFacts body{{SubjectId{44}, LifeId{72}}, guest, true, true};
     AuraState state{body.body};
-    state.perks = {{0xfe001abc, 2}};
+    auto& training = state.training.emplace();
+    training.perks = {{0xfe001abc, 2}};
     CHECK_FALSE(EmptyEffects(state));
     CHECK(AcceptEffects(guest, state, body, {}));
     CHECK_FALSE(AcceptEffects(host, state, body, {}));
     body.player = false;
     CHECK_FALSE(AcceptEffects(guest, state, body, {}));
     body.player = true;
-    state.perks = {{0xff000000, 1}};
+    training.perks = {{0xff000000, 1}};
     CHECK_FALSE(AcceptEffects(guest, state, body, {}));
-    state.perks = {{1, 0}};
+    training.perks = {{1, 0}};
     CHECK_FALSE(AcceptEffects(guest, state, body, {}));
-    state.perks.clear();
+    training.perks.clear();
+    training.skills.back().current = std::numeric_limits<float>::infinity();
+    CHECK_FALSE(AcceptEffects(guest, state, body, {}));
+    state.training.reset();
     CHECK(AcceptEffects(guest, state, body, {}));
     CHECK(EmptyEffects(state));
 }

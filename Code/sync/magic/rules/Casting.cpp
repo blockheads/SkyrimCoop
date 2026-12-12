@@ -18,6 +18,14 @@ bool Finite(const std::array<float, 3>& aPoint)
 {
     return std::ranges::all_of(aPoint, [](float aValue) { return std::isfinite(aValue); });
 }
+bool ValidTraining(const PlayerTraining& aTraining)
+{
+    return aTraining.perks.size() <= UINT16_MAX &&
+           std::ranges::all_of(aTraining.perks, [](const auto& row) { return Form(row.first) && row.second; }) &&
+           std::ranges::all_of(aTraining.skills, [](const SkillLevel& s) {
+               return std::isfinite(s.base) && std::isfinite(s.permanent) && std::isfinite(s.current);
+           });
+}
 bool Storm(uint32_t aSpell)
 {
     // Storm Call's activator launches on the game running its script.
@@ -119,10 +127,7 @@ bool AcceptEffects(PlayerId aFrom, const AuraState& aState, const ActorFacts& aB
 {
     return Owns(aFrom, aState.body, aBody) && (!aState.raised || (!aBody.player && aBody.alive)) &&
            (aState.commander == ActorLife{} || (!aBody.player && aState.commander != aState.body && aState.commander == aLeader.body)) &&
-           (aState.perks.empty() || (aBody.player && aState.perks.size() <= UINT16_MAX &&
-                               std::ranges::all_of(aState.perks, [](const auto& aRank) {
-                                   return Form(aRank.first) && aRank.second != 0;
-                               }))) &&
+           (!aState.training || (aBody.player && ValidTraining(*aState.training))) &&
            aState.held.size() <= 256 && aState.drawn.size() <= 128 && std::ranges::all_of(aState.drawn, Form) &&
            std::ranges::all_of(aState.held, [](const HeldEffect& a) { return Form(a.effect) && a.spell < 0xff000000; });
 }
@@ -135,6 +140,6 @@ bool AcceptEffectBurst(PlayerId aFrom, const EffectBurst& aFlash, const ActorFac
 bool EmptyEffects(const AuraState& aState)
 {
     return !aState.invisible && !aState.raised && aState.commander == ActorLife{} && aState.held.empty() &&
-           aState.drawn.empty() && aState.perks.empty();
+           aState.drawn.empty() && !aState.training;
 }
 } // namespace Coop

@@ -49,6 +49,7 @@ class Spells final : public MagicPort
     using Snapshot = WorkerView<View>::Snapshot;
     [[nodiscard]] Snapshot Read() const;
     [[nodiscard]] SpellSide Side(const View&, const Actor*) const;
+    bool Train(Actor&, const AuraState&);
     static bool Personal(const EffectSetting*);
     static bool Channel(MagicItem*);
     static CastingStep CastStep(MagicItem&);

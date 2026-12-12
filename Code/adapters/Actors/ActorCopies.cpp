@@ -462,6 +462,11 @@ void ActorCopies::SetAppearance(const PlaybackActor& aActor, const Appearance& a
     auto* next = CreateBase(aLooks);
     if (!next)
         return;
+    if (entry->body.level)
+    {
+        next->actorData.flags &= ~TESActorBaseData::PC_LEVEL_MULT;
+        next->actorData.level = entry->body.level;
+    }
     const bool raceChanged = actor->race != next->raceForm.race;
     actor->SetBaseForm(next);
     if (actor->baseForm != next)

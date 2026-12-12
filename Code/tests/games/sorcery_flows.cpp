@@ -117,36 +117,53 @@ TEST_CASE_METHOD(FightGames,
         CHECK(side->native.reactions.empty());
 }
 TEST_CASE_METHOD(FightGames, "Flames uses its own caster's ranks on the first tick, across a join and after a reset",
-                 "[magic][perks][join][req:features/magic:R1]")
+                 "[magic][perks][join][req:features/magic:R1][req:party/who-the-player-is:R4]")
 {
     AuraState caster{second};
-    caster.perks = {{0x581e7, 2}, {0xfe035123, 3}};
+    auto& training = caster.training.emplace();
+    auto report = Dressed(second);
+    report.state.level = 53;
+    guest.game.Actors().Report(report);
+    for (size_t i = 0; i < training.skills.size(); ++i)
+    {
+        const auto base = 21.f + static_cast<float>(i);
+        training.skills[i] = {base, base + 2, base + 6};
+    }
+    training.perks = {{0x581e7, 2}, {0xfe035123, 3}};
     // A scripted perk change need not have raised an effect callback.
     guest.magic.local[second.actor] = caster;
     guest.magic.input->Post(flames);
     guest.magic.input->Post(fire);
     Frames(8);
     REQUIRE(home.magic.applied == std::vector{fire});
-    CHECK(home.magic.ranks == std::vector{caster.perks});
+    CHECK(home.magic.ranks == std::vector{training.perks});
     CHECK_FALSE(home.magic.shown.contains(first.actor));
     JoinThird();
-    CHECK(other.magic.shown.at(second.actor).perks == caster.perks);
+    for (const auto* side : {&home, &other})
+    {
+        CHECK(side->actors.actors.at(second.actor).state.level == 53);
+        CHECK(side->magic.shown.at(second.actor).training == caster.training);
+    }
     CHECK(other.magic.casts == std::vector{flames});
     CHECK(other.magic.applied.empty());
 
     auto hit = fire;
     hit.target = third;
-    caster.perks = {{0xfe035123, 1}};
+    training.skills[8].current = 90.f; // Lockpicking
+    training.skills[11].current = 72.f; // Speech
+    training.perks = {{0xfe035123, 1}};
     guest.magic.local[second.actor] = caster;
     guest.magic.input->Post(hit);
     Frames(8);
-    REQUIRE(other.magic.ranks == std::vector{caster.perks});
-    guest.magic.local.erase(second.actor);
+    REQUIRE(other.magic.ranks == std::vector{training.perks});
+    CHECK(other.magic.shown.at(second.actor).training == caster.training);
+    training.perks.clear();
+    guest.magic.local[second.actor] = caster;
     guest.magic.input->Post(hit);
     Frames(8);
     REQUIRE(other.magic.ranks.size() == 2);
     CHECK(other.magic.ranks.back().empty());
-    CHECK(home.magic.shown.at(second.actor).perks.empty());
+    CHECK(home.magic.shown.at(second.actor).training == caster.training);
     CHECK(guest.magic.ranks.empty());
 }
 TEST_CASE_METHOD(FightGames, "A landing awaiting a reference expires and cannot transfer to the next life",

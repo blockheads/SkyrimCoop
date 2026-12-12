@@ -80,7 +80,18 @@ std::optional<AuraState> Spells::Observe(ActorLife aBody) const
         return {};
     AuraState state{aBody};
     if (auto* player = PlayerCharacter::Get(); player && player == actor)
-        ReadPerkRanks(*player, state.perks);
+    {
+        auto& training = state.training.emplace();
+        const auto& values = EngineVirtual(player->actorValueOwner);
+        static_assert(ActorValueInfo::kEnchanting - ActorValueInfo::kOneHanded + 1 ==
+                      std::tuple_size_v<decltype(training.skills)>);
+        for (uint32_t i = 0; i < training.skills.size(); ++i)
+        {
+            const auto id = ActorValueInfo::kOneHanded + i;
+            training.skills[i] = {values.GetBaseValue(id), values.GetPermanentValue(id), values.GetValue(id)};
+        }
+        ReadPerkRanks(*player, training.perks);
+    }
     state.invisible = actor->GetActorValue(ActorValueInfo::kInvisibility) > 0;
     if (actor->currentProcess && actor->currentProcess->middleProcess &&
         actor->currentProcess->middleProcess->commandingActor)
@@ -153,6 +164,27 @@ SpellResult Spells::Flash(const EffectBurst& aFlash)
     Draw(target.Get(), *effect, 0.f, {});
     return SpellResult::Applied;
 }
+bool Spells::Train(Actor& aCopy, const AuraState& aState)
+{
+    if (!aState.training)
+        return m_copies.SetPerks(aState.body, aCopy, {});
+    const auto& training = *aState.training;
+    if (!m_copies.SetPerks(aState.body, aCopy, training.perks))
+        return false;
+    // Write the actor's values, never the shared race or class. ForceActorValue
+    // takes the desired total and accounts for any equipment already on the copy.
+    auto& values = EngineVirtual(aCopy.actorValueOwner);
+    for (uint32_t i = 0; i < training.skills.size(); ++i)
+    {
+        const auto id = ActorValueInfo::kOneHanded + i;
+        const auto& skill = training.skills[i];
+        if (values.GetBaseValue(id) != skill.base)
+            values.SetBaseValue(id, skill.base);
+        aCopy.ForceActorValue(ActorValueOwner::ForceMode::PERMANENT, id, skill.permanent);
+        aCopy.ForceActorValue(ActorValueOwner::ForceMode::TEMPORARY, id, skill.current);
+    }
+    return true;
+}
 bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPrevious)
 {
     const auto view = Read();
@@ -163,7 +195,7 @@ bool Spells::Present(const AuraState& aState, std::span<const uint32_t> aPreviou
     auto* lists = ProcessLists::Get();
     if (!actor || !lists)
         return false;
-    if (Side(*view, actor) == SpellSide::OtherPlayer && !m_copies.SetPerks(aState.body, *actor, aState.perks))
+    if (Side(*view, actor) == SpellSide::OtherPlayer && !Train(*actor, aState))
         return false;
     // Combat target selection reads the copy's actor value. A flash alone cannot hide it.
     if ((actor->GetActorValue(ActorValueInfo::kInvisibility) > 0) != aState.invisible)

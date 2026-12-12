@@ -3,6 +3,7 @@
 #include <Wire/Archive.h>
 #include <array>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace Coop
@@ -87,6 +88,28 @@ struct HeldEffect
     bool operator==(const HeldEffect&) const = default;
 };
 using PerkRanks = std::map<uint32_t, uint8_t>;
+struct SkillLevel
+{
+    float base{}, permanent{}, current{};
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(base, permanent, current);
+    }
+    bool operator==(const SkillLevel&) const = default;
+};
+
+// Character level already travels on ActorCondition. Only players supply training.
+struct PlayerTraining
+{
+    std::array<SkillLevel, 18> skills{};
+    PerkRanks perks;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(skills, Wire::List(perks, 65535));
+    }
+    bool operator==(const PlayerTraining&) const = default;
+};
+
 struct AuraState
 {
     ActorLife body;
@@ -95,10 +118,10 @@ struct AuraState
     std::vector<HeldEffect> held;
     std::vector<uint32_t> drawn;
     bool invisible{};
-    PerkRanks perks;
+    std::optional<PlayerTraining> training;
     template <class T> void Fields(T& a) noexcept
     {
-        a(body, commander, raised, Wire::List(held, 256), Wire::List(drawn, 128), invisible, Wire::List(perks, 65535));
+        a(body, commander, raised, Wire::List(held, 256), Wire::List(drawn, 128), invisible, training);
     }
     bool operator==(const AuraState&) const = default;
 };
