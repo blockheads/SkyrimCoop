@@ -1,10 +1,13 @@
 #include <ContainerEvents.h>
+#include <Intercepts/Drops.h>
 #include <Intercepts/Holders.h>
+#include <PlayerCharacter.h>
 #include <Intercepts/Pickup.h>
 #include <Play/Inputs.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Inventory/Aliases.h>
+#include <adapters/Inventory/Drops.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <adapters/Saves/Progress.h>
 #include <game/GameInput.h>
@@ -28,9 +31,22 @@ bool Intercept(const TESObjectREFR* apObject, int32_t aCount)
     const auto id = Native::PlacedId(apObject);
     if (!id)
         return false;
-    if (aCount > 0 && queue->CanControl())
+    if (*id != SubjectId{} && aCount > 0 && queue->CanControl())
         queue->pickups.Post(*id);
     return true;
+}
+
+Hooks::Dropped Dropping(const TESObjectREFR* apFrom)
+{
+    const auto input = ActionInput();
+    if (!input || !apFrom || apFrom != PlayerCharacter::Get())
+        return {};
+    // Keep the original inbox across the engine call. A load can replace it inside a script.
+    return [input](uint32_t aHandle) {
+        if (input->CanAct())
+            if (const auto drop = Native::CaptureDrop(aHandle))
+                input->drops.Post(*drop);
+    };
 }
 
 bool AfterActivate(bool aBefore, bool aAfter, bool aPending)
@@ -137,6 +153,7 @@ void ConnectItems()
     Native::SetAliasSelector(&SelectAlias);
     ContainerEvents::Configure(&Moved, &Changed);
     Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move});
+    Hooks::SetDropCallback(&Dropping);
     Hooks::SetPickupCallbacks(&Intercept, &AfterActivate);
 }
 } // namespace Coop::Runtime
