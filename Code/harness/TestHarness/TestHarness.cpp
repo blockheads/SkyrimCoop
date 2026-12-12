@@ -59,6 +59,7 @@
 #include <adapters/Scripts/Body.h>
 #include <adapters/Scripts/Dispatch.h>
 #include <adapters/Travel/PlayerTravel.h>
+#include <bit>
 #include <chrono>
 #include <core/Profile.h>
 #include <format>
@@ -323,6 +324,16 @@ Json Error(std::string_view aReason)
     return {{"ok", false}, {"error", aReason}};
 }
 
+Json VampireField(const Coop::CharacterSheet& aSheet, std::string_view aName, Coop::FieldKind aKind)
+{
+    const auto it = aSheet.personal.scripts.find(Coop::kVampireQuest);
+    if (it != aSheet.personal.scripts.end())
+        for (const auto& field : it->second.fields)
+            if (field.script == "playervampirequestscript" && field.name == aName && field.kind == aKind)
+                return aKind == Coop::FieldKind::ElapsedDays ? Json(std::bit_cast<float>(field.bits)) : Json(field.bits);
+    return nullptr;
+}
+
 // Decode a party only on demand. The regular heartbeat must stay cheap.
 Json SaveRecords()
 {
@@ -333,7 +344,9 @@ Json SaveRecords()
             characters.push_back({{"id", static_cast<uint64_t>(character.id)},
                                   {"level", character.sheet ? character.sheet->level : 0},
                                   {"alive", character.alive},
-                                  {"vampire_stage", character.sheet ? Json(character.sheet->personal.vampire.stage) : Json(nullptr)},
+                                  {"vampire_stage", character.sheet ? VampireField(*character.sheet, "::vampirestatus_var",
+                                                                                  Coop::FieldKind::Integer)
+                                                                    : Json(nullptr)},
                                   {"gold", Coop::CountItem(character.bag, Coop::kGold)}});
     return {{"ok", true},
             {"player", records ? static_cast<uint64_t>(records->player) : 0},
@@ -546,8 +559,8 @@ Json Command(const Json& aRequest)
                 {"skills", Fingerprint(Wire::ToBytes(sheet.skills))},
                 {"race", player->race->formID},
                 {"script_state_skips", Coop::Native::SkippedBodyState()},
-                {"vampire_stage", sheet.personal.vampire.stage},
-                {"days_since_feed", sheet.personal.vampire.days},
+                {"vampire_stage", VampireField(sheet, "::vampirestatus_var", Coop::FieldKind::Integer)},
+                {"days_since_feed", VampireField(sheet, "::lastfeedtime_var", Coop::FieldKind::ElapsedDays)},
                 {"player_is_vampire", sheet.personal.counters.contains(0xed06d)
                                           ? Json(sheet.personal.counters.at(0xed06d)) : Json(nullptr)},
                 {"perks", sheet.perks},

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace Coop
 {
@@ -20,6 +21,7 @@ void Stop();
 [[nodiscard]] bool FinishNativeJobs();
 [[nodiscard]] bool Ready();
 [[nodiscard]] GamePorts Ports();
+[[nodiscard]] std::vector<uint32_t> PersonalQuestIds();
 void Attach(std::shared_ptr<GameInput> aInput);
 } // namespace Runtime
 } // namespace Coop

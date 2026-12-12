@@ -1,5 +1,6 @@
 #include <Intercepts/DragonSouls.h>
 #include <Play/Character.h>
+#include <Play/Runtime.h>
 #include <PlayerCharacter.h>
 #include <adapters/Saves/Knowledge.h>
 #include <adapters/Saves/Personal.h>
@@ -11,8 +12,8 @@ namespace Coop::Runtime
 {
 namespace
 {
-constexpr Native::PersonalChecks kChecks{Personal::Hunger,   Personal::Feeding,    Personal::Running,
-                                         Personal::CanCarry, Personal::FinishCast, Personal::Resume};
+constexpr Native::PersonalChecks kChecks{PersonalQuestIds,   Personal::Timer,  Personal::StoreField, Personal::LoadField,
+                                         Personal::Running, Personal::CanCarry, Personal::FinishCast, Personal::Resume};
 } // namespace
 
 std::optional<PersonalState> PlayerState::ReadPersonal()

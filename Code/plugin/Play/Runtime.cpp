@@ -68,6 +68,7 @@
 #include <join/Installation.h>
 #include <join/rules/PortableForm.h>
 #include <movement/rules/Overlap.h>
+#include <scripts/rules/Body.h>
 #include <spdlog/spdlog.h>
 
 namespace Coop::Runtime
@@ -424,6 +425,17 @@ std::shared_ptr<GameInput> ActionInput()
 {
     const auto input = s_input.load();
     return input && input->CanAct() ? input : nullptr;
+}
+
+std::vector<uint32_t> PersonalQuestIds()
+{
+    // Character installation also needs read-only ownership while live input is closed.
+    if (const auto input = s_input.load())
+        if (const auto calls = input->scripts.load())
+            return calls->BodyQuests();
+    auto ids = s_scripts.PersonalQuests(BodyRecord);
+    ids.insert(ids.begin(), {kVampireQuest, kWerewolfQuest});
+    return ids;
 }
 
 void PreparingLoad(bool aBeforeRevert)
