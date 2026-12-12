@@ -451,7 +451,7 @@ TEST_CASE_METHOD(SaveGames, "A newly installed guest can reopen the first portab
     save(*changed, ProgressFile::Saved);
 }
 
-TEST_CASE_METHOD(TransportGames, "A guest checkpoints silent changes during play and saves the last moment on exit",
+TEST_CASE_METHOD(TransportGames, "A guest skips timer-only writes during play and captures the final values on exit",
                  "[records][progress][transport][session-exit][req:features/session:R2][req:features/session:R4]")
 {
     const CharacterDirectory disk;
@@ -474,18 +474,14 @@ TEST_CASE_METHOD(TransportGames, "A guest checkpoints silent changes during play
     now += 3000;
     Step();
     CHECK(native.progressReads == 1);
-    ++native.revision; // An unrelated menu event must not delay the full comparison.
+    ++native.revision; // An unrelated menu event does not warrant writing timer changes.
     Step();
     CHECK(native.writes == 1);
-    now += 2000;
+    now += 10000;
     Step();
-    expected.sheet = visitor.files.sheet;
-    CHECK(disk.files.Load(visitor.account) == std::vector{expected});
-    CHECK(native.writes == 2);
-    now += 5000;
-    Step();
-    CHECK(native.progressReads == 4);
-    CHECK(native.writes == 2);
+    CHECK(disk.files.Load(visitor.account) == installed);
+    CHECK(native.progressReads == 2);
+    CHECK(native.writes == 1);
     CHECK(local.native.progressReads == 0);
 
     personal.effects.front().elapsed = 8;
@@ -532,7 +528,7 @@ TEST_CASE_METHOD(TransportGames, "An unchanged guest verifies the actual file be
     CHECK(disk.files.Load(visitor.account) == installed);
 }
 
-TEST_CASE_METHOD(TransportGames, "An unreadable player or failed guest write refuses only the voluntary leave",
+TEST_CASE_METHOD(TransportGames, "An unreadable player or failed guest write warns without trapping a guest",
                  "[records][progress][transport][session-exit][req:features/session:R2][req:features/session:R4]")
 {
     const CharacterDirectory disk;
@@ -552,35 +548,12 @@ TEST_CASE_METHOD(TransportGames, "An unreadable player or failed guest write ref
 
     visitor.play.Leave();
     Step();
-    REQUIRE(guest.InParty());
-    CHECK_FALSE(visitor.play.Leaving());
+    CHECK_FALSE(guest.InParty());
     REQUIRE(native.notices.size() == 1);
     CHECK(native.notices.front() ==
           ProgressNotice(blocked ? ProgressResult::WriteFailed : ProgressResult::Unavailable));
-    const int reads = native.progressReads;
-    for (int i = 0; i < 10; ++i)
-        Step();
-    CHECK(native.progressReads == reads);
-    CHECK(native.writes == (blocked ? 3 : 1)); // Initial, failed exit and one buffered retry.
-    REQUIRE(guest.InParty());
-    SECTION("Connection loss must still clean up")
-    {
-        host.Close();
-        Until([&] { return guest.Closed(); });
-    }
-    SECTION("The next explicit request reads the current player")
-    {
-        if (blocked)
-            REQUIRE(std::filesystem::remove(disk.directory));
-        native.readable = true;
-        visitor.files.sheet->personal.damage[0] = -16;
-        visitor.play.Leave();
-        Step();
-        CHECK_FALSE(guest.InParty());
-        const auto saved = disk.files.Load(visitor.account);
-        REQUIRE(saved.size() == 1);
-        CHECK(saved.front().sheet == visitor.files.sheet);
-    }
+    Until([&] { return guest.Closed() && !host.HasGuests(); });
+    CHECK(native.writes == (blocked ? 2 : 1));
 }
 
 TEST_CASE_METHOD(SaveGames, "Ordinary loads keep an unreadable WRLD for solo saves and refuse hosting",
