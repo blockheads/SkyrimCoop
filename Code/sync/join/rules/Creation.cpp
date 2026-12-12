@@ -7,7 +7,9 @@ CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts)
     using enum CreationStep;
     if (aStep == Complete || aStep == Failed)
         return aStep;
-    if (aFacts.refused || (aStep != Customize && aFacts.expired))
+    // A delayed first observation of the open creator already belongs to the player.
+    const bool choosing = aStep == Customize || (aStep == OpenMenu && aFacts.raceMenu);
+    if (aFacts.refused || (!choosing && aFacts.expired))
         return Failed;
     if (aFacts.loading)
         return aStep;
