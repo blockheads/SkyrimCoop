@@ -1,12 +1,10 @@
-#include <AI/AIProcess.h>
 #include <AI/Movement/PlayerControls.h>
 #include <Diagnostics/Snapshot.h>
-#include <Havok/bhkCharacterController.h>
 #include <Magic/ActorMagicCaster.h>
-#include <Misc/MiddleProcess.h>
 #include <Misc/SubtitleManager.h>
 #include <PlayerCharacter.h>
 #include <TestHarness/Play/ActorFixture.h>
+#include <TestHarness/Play/ControlFixture.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <Utils.h>
 #include <array>
@@ -19,25 +17,8 @@ namespace
 {
 using Json = nlohmann::json;
 
-// A short draw can start and finish between two status writes.
-struct EquipWatch
-{
-    bool drawing{}, sheathing{};
-    uint32_t starts{};
-};
-EquipWatch s_equip;
-
-bool GraphFlag(Actor& aActor, BSFixedString& aName)
-{
-    bool value{};
-    return EngineVirtual(aActor.animationGraphHolder).GetVariableBool(&aName, &value) && value;
-}
-
 Json Player(const PlayerCharacter& aPlayer, const Json& aRow)
 {
-    const auto* process = aPlayer.currentProcess;
-    const auto* middle = process ? process->middleProcess : nullptr;
-    const auto* controller = middle ? middle->charController : nullptr;
     const auto* controls = PlayerControls::GetInstance();
     std::array<int32_t, 4> states{};
     for (size_t i = 0; i < states.size(); ++i)
@@ -50,14 +31,10 @@ Json Player(const PlayerCharacter& aPlayer, const Json& aRow)
                    {"casting", aRow.at("state").at("casting")},
                    {"selected_power", aPlayer.equippedShout ? aPlayer.equippedShout->formID : 0},
                    {"caster_states", states},
-                   {"equipping", s_equip.drawing},
-                   {"unequipping", s_equip.sheathing},
-                   {"equip_animations", s_equip.starts},
-                   {"character_state", controller ? controller->state : -1},
-                   {"grabbed", TESObjectREFR::FormIdByHandle(aPlayer.grabbedObject)},
                    {"always_run", controls && controls->Data.bRunning},
                    {"loaded_actors", Json::array()},
                    {"local_actors", Json::object()}});
+    ReadControls(player);
     return player;
 }
 
@@ -98,23 +75,6 @@ Json Others(const Json& aWorld, Json& aPlayer)
     return copies;
 }
 } // namespace
-
-void PollActorFixture(bool aLoaded)
-{
-    auto* player = aLoaded ? PlayerCharacter::Get() : nullptr;
-    if (!player || player->IsStillLoading() || !player->GetNiNode())
-    {
-        s_equip = {};
-        return;
-    }
-    static BSFixedString s_draw("IsEquipping"), s_sheathe("IsUnequipping");
-    const bool drawing = GraphFlag(*player, s_draw);
-    const bool sheathing = GraphFlag(*player, s_sheathe);
-    if ((drawing || sheathing) && !s_equip.drawing && !s_equip.sheathing)
-        ++s_equip.starts;
-    s_equip.drawing = drawing;
-    s_equip.sheathing = sheathing;
-}
 
 Json ActorObservations()
 {

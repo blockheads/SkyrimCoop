@@ -31,6 +31,7 @@ target(name)
     add_files("CrashHandler.cpp", "Breadcrumbs.cpp", "HeapHistory.cpp", "Diagnostics/Profile.cpp")
     add_files("Diagnostics/Folders.cpp", "Diagnostics/CrashReports.cpp", "Diagnostics/Export.cpp")
     add_files("Diagnostics/LogRing.cpp", "Diagnostics/Zip.cpp", "Diagnostics/ReportPaths.cpp")
+    add_files("Diagnostics/EngineReads.cpp", "Diagnostics/Snapshot.cpp")
     add_files("Diagnostics/Perf.cpp", "Diagnostics/MessageTrail.cpp", "Diagnostics/ReportFiles.cpp")
     add_files("../hooks/**.cpp", "../adapters/**.cpp", "Play/*.cpp")
     -- HotReload/Handoff.h is used by production code either way: without the harness it is no-ops.

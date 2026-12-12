@@ -54,6 +54,7 @@ std::string Snapshot(Game& aGame)
     const auto player = world.find("20");
     data["player"] = player == world.end() ? Json(nullptr) : player->at("placement");
     data["world"] = std::move(world);
+    data["personal_scripts"] = Diagnostics::ScriptSnapshot(PersonalScriptStatus());
     return data.dump(1, ' ', false, Json::error_handler_t::replace);
 }
 
@@ -118,7 +119,15 @@ std::string Reports::Start(ReportJob aJob, Game* apGame)
         files.log = Diagnostics::PluginLog().Since();
         files.messages = Diagnostics::Messages().Since();
     }
-    m_writer = std::async(std::launch::async, &Write, std::move(files));
+    try
+    {
+        m_writer = std::async(std::launch::async, &Write, std::move(files));
+    }
+    catch (const std::exception& error)
+    {
+        spdlog::warn("Could not start diagnostics writer: {}", error.what());
+        return "Could not start the diagnostics writer.";
+    }
     return part ? "Writing party report." : "Preparing diagnostic export.";
 }
 

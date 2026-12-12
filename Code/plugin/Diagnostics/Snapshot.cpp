@@ -28,6 +28,7 @@
 #include <TES.h>
 #include <adapters/Actors/Reference.h>
 #include <format>
+#include <scripts/BodyTypes.h>
 #include <set>
 
 namespace Diagnostics
@@ -335,6 +336,14 @@ nlohmann::json ActorSnapshot(uint32_t aForm, const Coop::CopyView* apView)
         return nullptr;
     const Coop::Native::Reference ref(actor->GetHandle().handle.iBits, actor, aForm);
     return ref.Get() ? Observe(*actor, Frame{ActorRead::Gameplay, IndexActors(apView)}) : Json(nullptr);
+}
+
+nlohmann::json ScriptSnapshot(const Coop::ScriptStatus& aStatus)
+{
+    auto dropped = Json::object();
+    for (size_t i = 0; i < Coop::kBodyDropNames.size(); ++i)
+        dropped[std::string(Coop::kBodyDropNames[i])] = aStatus.dropped[i];
+    return {{"learned_quests", aStatus.learned}, {"dropped", std::move(dropped)}, {"skipped", aStatus.skippedState}};
 }
 
 nlohmann::json WorldSnapshot(const Coop::CopyView* apView, ActorRead aRead)

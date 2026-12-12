@@ -38,6 +38,8 @@
 #include <TestHarness/Play/LocalPlay.h>
 #include <TestHarness/Play/Menus.h>
 #include <TestHarness/Play/MountStatus.h>
+#include <Diagnostics/Snapshot.h>
+#include <TestHarness/Play/ActorFixture.h>
 #include <TestHarness/Play/BodyFixture.h>
 #include <TestHarness/Play/ControlFixture.h>
 #include <Ui/UiService.h>
@@ -281,6 +283,7 @@ Json Status()
     const auto waits = Play::ReadCopyWaits();
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
+    game["personal_scripts"] = Diagnostics::ScriptSnapshot(Coop::Runtime::PersonalScriptStatus());
     game["unclassified_player_calls"] = Coop::Native::UnclassifiedPlayerCalls();
     const auto moves = Coop::Native::ReadMoveIssues();
     game["script_moves"] = {{"unsupported_absolute", moves.absolute}, {"missing_marker", moves.marker},
@@ -294,7 +297,7 @@ Json Status()
                        {"pending_grants", objects.host.pendingGrants},
                        {"ignored_npc_moves", objects.host.ignoredMoves},
                        {"states_sent", objects.statesSent}};
-    return {{"ok", true},
+    Json result{{"ok", true},
             {"pid", GetCurrentProcessId()},
             {"menus", OpenMenus()},
             {"frames", {{"frames", s_frames}}},
@@ -315,8 +318,14 @@ Json Status()
               {"world", view ? static_cast<uint64_t>(view->world) : 0},
               {"world_ready", Coop::Runtime::Ready()}}},
             {"line", {{"online", bool(view)}, {"sent", totals.SentBytes}, {"received", totals.ReceivedBytes}}},
-            {"player", view ? static_cast<uint32_t>(view->player) : 0},
+            {"player_id", view ? static_cast<uint32_t>(view->player) : 0},
             {"reload", ReloadStatus()}};
+    if (Coop::Runtime::Ready())
+    {
+        result.update(ActorObservations());
+        result["kill_cam"] = KillCamera();
+    }
+    return result;
 }
 
 Json Error(std::string_view aReason)
@@ -596,6 +605,8 @@ Json Command(const Json& aRequest)
     if (command == "death_status")
         return DeathStatus();
     if (auto reply = QuestFixture(command, aRequest))
+        return std::move(*reply);
+    if (auto reply = ActorFixture(command, aRequest))
         return std::move(*reply);
     if (auto reply = BodyFixture(command, aRequest))
         return std::move(*reply);

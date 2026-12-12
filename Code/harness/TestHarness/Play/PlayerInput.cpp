@@ -187,6 +187,8 @@ void PollButtons()
 
     // A draw may begin and end between two status reads.
     auto* player = PlayerCharacter::Get();
+    if (player && (player->IsStillLoading() || !player->GetNiNode()))
+        player = nullptr;
     const bool busy = s_equipping || s_unequipping;
     s_equipping = player && GraphFlag(*player, "IsEquipping");
     s_unequipping = player && GraphFlag(*player, "IsUnequipping");
