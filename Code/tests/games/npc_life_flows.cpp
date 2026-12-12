@@ -236,10 +236,11 @@ TEST_CASE_METHOD(FightGames, "An ability's carry weight follows the guest across
     REQUIRE_FALSE(home.actors.actors.contains(second.actor));
 
     const ActorLife next{second.actor, LifeId{71}};
-    Fighter returning(ben, next);
+    // Leaving retires the connection. Keep the character (same actor) on a fresh one.
+    Fighter returning(cy, next);
     returning.actors.base[0x14][32] = {300, 400};
     returning.actors.player = Dressed(next);
-    REQUIRE(host.Join(ben, {next}));
+    REQUIRE(host.Join(returning.id, {next}));
     guests.push_back(&returning);
     Frames(16);
     CHECK(home.actors.actors.at(second.actor).key.body == next);
