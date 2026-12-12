@@ -1,10 +1,12 @@
 #pragma once
 #include <core/Versions.h>
 #include <deque>
+#include <fake/FakePlay.h>
 #include <fake/FakePlayback.h>
 #include <fake/FakeSave.h>
 #include <fake/Party.h>
 #include <game/NetworkGame.h>
+#include <game/PlaySession.h>
 #include <join/rules/Picker.h>
 #include <map>
 #include <string>
@@ -21,6 +23,8 @@ struct TransportPlayer
     FakeSave files{items, copies};
     uint64_t account;
     NetworkGame net;
+    FakePlay native{files, account};
+    PlaySession play{net, native};
 
     TransportPlayer(const std::map<uint16_t, uint64_t>& aAccounts, uint64_t aAccount, LocalInstall aInstall)
         : account(aAccount), net({items, &copies, &playback, &playback, &files}, std::move(aInstall),
@@ -29,34 +33,12 @@ struct TransportPlayer
                                      return it == aAccounts.end() ? 0 : it->second;
                                  })
     {
-        files.result = LoadResult::Pending;
     }
 
-    [[nodiscard]] Character Current() const
+    void Frame(uint64_t aNow, bool aCreating = false)
     {
-        Character record{CharacterId{account + 100}, first, items.bag, StoryId{77}, 0, true, account};
-        auto& sheet = record.sheet.emplace();
-        sheet.name = copies.player ? copies.player->looks.name : std::to_string(account);
-        sheet.base = "player base";
-        sheet.level = 12;
-        for (uint8_t id = 6; id <= 23; ++id)
-            sheet.values[id] = 50;
-        sheet.permanent = {{24, 100}, {25, 110}, {26, 120}, {32, 300}};
-        sheet.values.insert(sheet.permanent.begin(), sheet.permanent.end());
-        sheet.values[133] = 2;
-        return record;
-    }
-
-    void BetweenFrames()
-    {
-        net.BetweenFrames();
-        if (!net.Playing() || net.Playing()->Loading() != LoadResult::Pending)
-            return;
-        REQUIRE(files.loads == 1);
-        net.Callbacks()->replaced = true;
-        const auto update = files.FinishLoad();
-        REQUIRE(update.transfer);
-        net.Playing()->Loaded(*update.transfer);
+        native.frame.now = aNow;
+        play.BetweenFrames(aCreating);
     }
 };
 
@@ -83,11 +65,9 @@ struct TransportGames
 
     void Step()
     {
-        for (auto& player : players)
-            player.BetweenFrames();
         ++now;
         for (auto& player : players)
-            player.net.Update(now + (&player == &local ? 0 : guestOffset));
+            player.Frame(now + (&player == &local ? 0 : guestOffset));
     }
 
     void Until(auto aDone)
@@ -100,8 +80,8 @@ struct TransportGames
 
     void Host(WorldId aWorld = world)
     {
-        local.files.onSave = [this] { host.Playing()->Files({local.files.key, local.files.saved}); };
-        port = host.Host(aWorld, local.Current());
+        local.native.nextWorld = aWorld;
+        port = local.play.Host(local.account);
         REQUIRE(port);
         accounts.clear();
         accounts.emplace(port, local.account);
@@ -113,6 +93,7 @@ struct TransportGames
         REQUIRE(source);
         REQUIRE(accounts.emplace(source, aPlayer.account).second);
         REQUIRE(aPlayer.net.Connect(port));
+        aPlayer.play.Joining(aPlayer.account);
     }
 
     void Choose(TransportPlayer& aPlayer)
@@ -120,12 +101,13 @@ struct TransportGames
         Until([&] { return aPlayer.net.Offer().has_value(); });
         const auto& offer = *aPlayer.net.Offer();
         REQUIRE(offer.records.empty());
-        const auto current = aPlayer.Current();
+        const auto current = aPlayer.native.Current();
         const auto rows = Choices(offer, {}, &current, nullptr);
         REQUIRE(rows.size() == 1);
         const auto selection = Pick(rows.front(), offer, {}, &current, nullptr);
         REQUIRE(selection);
         REQUIRE(aPlayer.net.Choose(*selection));
+        aPlayer.play.Selected();
     }
 
     void Connect()

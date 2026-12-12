@@ -27,6 +27,7 @@ class NetworkGame final
 
     [[nodiscard]] uint16_t Host(WorldId aWorld, Character aLocal, const WorldSave* apSaved = nullptr);
     [[nodiscard]] bool Hosting() const;
+    [[nodiscard]] bool Held() const;
     [[nodiscard]] bool HasGuests() const;
     // Call only once Skyrim has begun reverting the world. A refused load needs neither call.
     [[nodiscard]] bool HoldHost();
@@ -86,7 +87,6 @@ class NetworkGame final
     struct Line;
     [[nodiscard]] bool Send(Peer aPeer, const std::string& aBytes, bool aReliable);
     void Pump(auto& aSide, uint64_t aNow, bool aReplacing);
-    [[nodiscard]] bool Held() const;
     bool Replacing();
     void RenewInput();
     void Fail(JoinFailure aFailure);

@@ -233,7 +233,6 @@ TEST_CASE_METHOD(TransportGames, "Admission preserves a local inventory change a
         REQUIRE_FALSE(guest.InParty());
         guest.Callbacks()->pickups.Post(cup);
         Until([&] { return guest.InParty(); });
-        guest.BetweenFrames(); // Consume the initial quantities before the first local change.
         there.reader = true;
         guest.Callbacks()->changed.Post(mug);
         guest.Callbacks()->changed.Post(extra.base);
@@ -245,7 +244,6 @@ TEST_CASE_METHOD(TransportGames, "Admission preserves a local inventory change a
     REQUIRE(guest.Playing());
     CHECK(inventory.pickups.empty());
     inventory.reader = false;
-    taker.Playing()->Items().ReadersFinished();
     Until([&] {
         if (!guest.InParty() || inventory.pickups.empty())
             return false;
@@ -410,7 +408,6 @@ TEST_CASE_METHOD(TransportGames, "Equip, use and drop update the host copy once 
         Step();
     CHECK(authority.CountStack(player, plainMug) == 4);
     there.reader = false;
-    guest.Playing()->Items().ReadersFinished();
     for (int frame = 0; frame < 12; ++frame)
         Step();
     CHECK(authority.CountStack(player, plainMug) == 3);
@@ -517,10 +514,8 @@ TEST_CASE_METHOD(
     const auto advance = [&](int aFrames) {
         for (int i = 0; i < aFrames; ++i)
         {
-            host.Update(now);
-            guest.Update(now + guestOffset);
-            host.BetweenFrames();
-            visitor.BetweenFrames();
+            local.Frame(now);
+            visitor.Frame(now + guestOffset);
             now += 20;
         }
     };

@@ -1,0 +1,247 @@
+#include <game/PlaySession.h>
+#include <join/PartyArchive.h>
+
+namespace Coop
+{
+uint16_t PlaySession::Host(uint64_t aAccount)
+{
+    if (!Idle())
+        return 0;
+    // A save loaded at boot belongs to solo play, even if this is the first frame of the listener.
+    m_problem.clear();
+    if (auto failure = CheckHosting(m_port.Pump(nullptr)); failure.reason != JoinReason::None)
+    {
+        m_problem = std::move(failure.message);
+        return 0;
+    }
+    const auto saved = m_port.Archive().Open();
+    const auto* records = saved ? &*saved : nullptr;
+    auto host = m_port.ReadHost(aAccount, records);
+    if (!host.player || host.world == WorldId{})
+    {
+        m_problem = DescribeFailure(JoinReason::HostFailed, host.problem).message;
+        return 0;
+    }
+    const auto port =
+        m_visit ? m_visit->Host(host.world, *host.player, records) : m_network.Host(host.world, *host.player, records);
+    if (!port)
+        return 0;
+    m_account = aAccount;
+    m_stage = Stage::Host;
+    TrackHost(std::move(host));
+    Publish();
+    return port;
+}
+
+void PlaySession::TrackHost(HostPlayer aHost)
+{
+    m_port.BeginSaves(SaveMode::Host, aHost.world);
+    m_port.Track(std::move(aHost.player));
+    m_port.BindInput(m_network.Callbacks());
+}
+
+void PlaySession::Joining(uint64_t aAccount)
+{
+    if (m_stage != Stage::Idle)
+        return;
+    m_problem.clear();
+    m_account = aAccount;
+    m_stage = Stage::Choosing;
+}
+
+void PlaySession::Selected()
+{
+    if (m_stage != Stage::Choosing || Leaving())
+        return;
+    m_stage = Stage::Guest;
+    m_port.BeginSaves(SaveMode::Guest, {});
+}
+
+void PlaySession::Hold()
+{
+    if (m_network.Held() || !m_network.HoldHost())
+        return;
+    m_port.BeginSaves(SaveMode::Host, {});
+    m_port.BindInput(nullptr);
+    m_port.Track({});
+    m_reading = false;
+}
+
+void PlaySession::Resume()
+{
+    const auto saved = m_port.Archive().Open();
+    const auto* records = saved ? &*saved : nullptr;
+    auto host = m_port.ReadHost(m_account, records);
+    if (!host.player || host.world == WorldId{})
+        return m_network.Close(DescribeFailure(JoinReason::HostResumeFailed));
+    if (m_network.ResumeHost(host.world, *host.player, records))
+        TrackHost(std::move(host));
+}
+
+bool PlaySession::HostFrame(const PlayFrame& aFrame)
+{
+    const auto step = DecideHostLoad(aFrame, m_network.Held());
+    switch (step)
+    {
+    case HostStep::Wait:
+        return false;
+    case HostStep::Refused:
+        m_port.Notify(LoadRefusalNotice());
+        [[fallthrough]];
+    case HostStep::Play:
+        m_port.BeginSaves(SaveMode::Host, m_network.Playing()->World());
+        break;
+    case HostStep::Hold:
+        Hold();
+        break;
+    case HostStep::Resume:
+        Hold();
+        Resume();
+        break;
+    case HostStep::LoadFailed:
+    case HostStep::InvalidRecords:
+        Hold();
+        m_network.Close(
+            DescribeFailure(step == HostStep::LoadFailed ? JoinReason::HostLoadFailed : JoinReason::HostResumeFailed));
+        break;
+    }
+    return true;
+}
+
+void PlaySession::Service(uint64_t aNow)
+{
+    if (m_visit)
+    {
+        const auto events = m_visit->Update(aNow);
+        m_invites.insert(m_invites.end(), events.joinRequests.begin(), events.joinRequests.end());
+    }
+    else
+        m_network.Update(aNow);
+}
+
+void PlaySession::Publish()
+{
+    if (m_network.Hosting() && !m_network.Held())
+        m_port.PublishSaves(m_port.Archive().Publish(*m_network.Playing()));
+}
+
+void PlaySession::Capture(const PlayFrame& aFrame, ProgressBoundary aBoundary)
+{
+    if (!m_network.InParty() || !aFrame.ready || aFrame.changingWorld || aFrame.transferring)
+        return;
+    auto& game = *m_network.Playing();
+    if (m_stage == Stage::Guest)
+    {
+        if (auto player = m_port.TakeGuest())
+        {
+            m_port.BeginSaves(SaveMode::Guest, game.World());
+            m_port.Track(std::move(player));
+            m_port.ForgetBackup();
+        }
+    }
+    m_port.Capture(game, m_network.Hosting(), aBoundary);
+}
+
+void PlaySession::Leave(GuestDeparture aCause)
+{
+    if (!Idle() && !Leaving())
+        m_exit.cause = aCause;
+}
+
+void PlaySession::Disconnect()
+{
+    m_port.BindInput(nullptr);
+    if (m_visit)
+        m_visit->Close();
+    else
+        m_network.Close();
+}
+
+void PlaySession::BetweenFrames(bool aCreating)
+{
+    const auto frame = m_port.Pump(m_network.Playing());
+    if (m_network.Hosting() && !HostFrame(frame))
+        return;
+    if (LeftForMenu(frame, m_network.InParty()))
+        Disconnect();
+    else if (Leaving() && (m_network.Connecting() || m_network.Playing()))
+    {
+        // Flush a final progress report on this frame's only network pass.
+        if (m_network.InParty() && !m_network.Held() && !frame.changingWorld)
+        {
+            Capture(frame, ProgressBoundary::Exit);
+            Service(frame.now);
+            Publish();
+        }
+        Disconnect();
+    }
+    else
+        Service(frame.now);
+
+    if (m_network.Held())
+        return;
+    auto* game = m_network.Playing();
+    m_port.BindInput(game ? m_network.Callbacks() : nullptr);
+    if (game && frame.ready)
+    {
+        if (m_reading && !frame.readingItems)
+            game->Items().ReadersFinished();
+        m_reading = frame.readingItems;
+    }
+    if (m_visit)
+        m_visit->BetweenFrames();
+    else
+        m_network.BetweenFrames();
+    Capture(frame, ProgressBoundary::Playing);
+    Publish();
+    m_port.DrainSaves();
+    if (m_stage != Stage::Idle && !m_network.Playing() && !m_network.Connecting())
+    {
+        if (!Leaving())
+            m_exit.cause = GuestDeparture::LostHost;
+        if (m_network.Closed())
+            Depart(frame, aCreating);
+    }
+}
+
+void PlaySession::Depart(const PlayFrame& aFrame, bool aCreating)
+{
+    switch (DecideDeparture(m_exit, aFrame, m_stage == Stage::Guest, aCreating))
+    {
+    case DepartureStep::Wait:
+        return;
+    case DepartureStep::Finish:
+        return Finish();
+    case DepartureStep::RestoreBackup: {
+        const auto result = m_port.RestoreBackup();
+        if (result == LoadResult::Loaded)
+            return Finish();
+        if (result == LoadResult::Pending || result == LoadResult::Reverting)
+            return;
+        m_port.ForgetBackup();
+        m_port.ClearFade();
+        m_problem = BackupFailureNotice();
+        return;
+    }
+    case DepartureStep::RequestMenu:
+        ++m_exit.fades;
+        m_exit.lastFade = aFrame.now;
+        m_port.RequestMainMenu();
+        return;
+    case DepartureStep::Stalled:
+        if (!std::exchange(m_exit.stalled, true))
+            m_port.Notify(DescribeJoin({.leaving = true, .stalled = true}).message);
+        return;
+    }
+}
+
+void PlaySession::Finish()
+{
+    m_port.EndVisit();
+    m_port.Track({});
+    m_port.BeginSaves(SaveMode::Solo, {});
+    m_exit = {};
+    m_reading = false;
+    m_stage = Stage::Idle;
+}
+} // namespace Coop

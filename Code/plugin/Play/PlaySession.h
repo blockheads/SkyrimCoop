@@ -1,38 +1,55 @@
 #pragma once
 #include <Play/Progress.h>
 #include <Play/Travelers.h>
-#include <game/Visit.h>
-#include <join/rules/SaveRequests.h>
+#include <game/PlaySession.h>
 
 namespace Coop::Runtime
 {
-// Both Steam and the harness own a NetworkGame. Their only differences are discovery and account lookup.
-class PlaySession final
+class PlaySession final : private PlayPort
 {
   public:
-    explicit PlaySession(NetworkGame& aNetwork) : m_network(aNetwork)
+    explicit PlaySession(NetworkGame& aNetwork) : m_play(aNetwork, *this)
     {
     }
-    explicit PlaySession(Visit& aVisit) : m_network(aVisit.Network()), m_visit(&aVisit)
+    explicit PlaySession(Visit& aVisit) : m_play(aVisit, *this)
     {
     }
 
-    [[nodiscard]] uint16_t Host(uint64_t aAccount);
-    void Joining(uint64_t aAccount);
-    void Update();
-    void BetweenFrames(bool aCreating = false);
-    void Leave(GuestDeparture aCause = GuestDeparture::Quit);
+    [[nodiscard]] uint16_t Host(uint64_t aAccount)
+    {
+        return m_play.Host(aAccount);
+    }
+    void Joining(uint64_t aAccount)
+    {
+        m_play.Joining(aAccount);
+    }
+    void Selected()
+    {
+        m_play.Selected();
+    }
+    // The VM callback can run on a worker. Only the main loop services the session.
+    void Update()
+    {
+    }
+    void BetweenFrames(bool aCreating = false)
+    {
+        m_play.BetweenFrames(aCreating);
+    }
+    void Leave(GuestDeparture aCause = GuestDeparture::Quit)
+    {
+        m_play.Leave(aCause);
+    }
     [[nodiscard]] bool Idle() const
     {
-        return m_mode == SaveMode::Solo && m_network.Closed();
+        return m_play.Idle();
     }
     [[nodiscard]] bool Leaving() const
     {
-        return m_departure != GuestDeparture::None;
+        return m_play.Leaving();
     }
     [[nodiscard]] bool Stalled() const
     {
-        return m_stalled;
+        return m_play.Stalled();
     }
     [[nodiscard]] Travelers& Profiles()
     {
@@ -40,40 +57,37 @@ class PlaySession final
     }
     [[nodiscard]] std::vector<uint64_t> Invites()
     {
-        return std::exchange(m_invites, {});
+        return m_play.Invites();
     }
     void Displaced()
     {
-        m_changedRoom = true;
+        m_play.Displaced();
     }
     [[nodiscard]] const std::string& Problem() const
     {
-        return m_problem.empty() ? m_network.Problem() : m_problem;
+        return m_play.Problem();
     }
 
   private:
-    void Service();
-    void Publish();
-    bool RestoreHost(LoadResult aLoad);
-    void Capture();
-    void Depart();
-    void Finish();
-    void StopNetwork();
+    PlayFrame Pump(Game* apGame) override;
+    PartyArchive& Archive() override;
+    HostPlayer ReadHost(uint64_t aAccount, const WorldSave* apRecords) override;
+    void BindInput(std::shared_ptr<GameInput> aInput) override;
+    void BeginSaves(SaveMode aMode, WorldId aWorld) override;
+    void PublishSaves(std::shared_ptr<const std::string> aRecords) override;
+    void DrainSaves() override;
+    std::optional<Character> TakeGuest() override;
+    void Track(std::optional<Character> aCharacter) override;
+    void Capture(Game& aGame, bool aHosting, ProgressBoundary aBoundary) override;
+    LoadResult RestoreBackup() override;
+    void ForgetBackup() override;
+    void ClearFade() override;
+    void RequestMainMenu() override;
+    void EndVisit() override;
+    void Notify(std::string_view aMessage) override;
 
-    NetworkGame& m_network;
-    Visit* m_visit{};
     Travelers m_profiles;
     Progress m_progress;
-    uint64_t m_account{};
-    SaveMode m_mode{SaveMode::Solo};
-    GuestDeparture m_departure{};
-    uint32_t m_fades{};
-    uint64_t m_lastFade{};
-    bool m_stalled{};
-    bool m_changedRoom{};
-    bool m_reading{};
-    bool m_serviced{};
-    std::string m_problem;
-    std::vector<uint64_t> m_invites;
+    Coop::PlaySession m_play;
 };
 } // namespace Coop::Runtime
