@@ -22,25 +22,40 @@ struct SteamPort
         std::string Process;
         std::string Apps;
     };
+    enum class LobbyError : uint8_t
+    {
+        None,
+        Missing,
+        Full,
+        Denied,
+        Failed
+    };
+    enum class CloseReason : uint8_t
+    {
+        ClosedByOther,
+        Lost,
+        Unverified,
+        AccountUnavailable
+    };
     struct LobbyResult
     {
         bool Done{};
         SteamId Lobby{};
-        int Reason{};
+        LobbyError Reason{};
     };
     struct Events
     {
+        SteamId User{}; // Local account owning the sockets for this poll, zero if unavailable.
         std::vector<SteamId> JoinRequests;
         std::vector<Connection> Incoming;
         std::vector<Connection> Connected;
         // Receive the last messages before the next Poll releases these handles.
-        std::vector<std::pair<Connection, std::string>> Closed;
+        std::vector<std::pair<Connection, CloseReason>> Closed;
     };
     struct ConnectionInfo
     {
         SteamId Peer{}; // Authenticated Steam account, zero until Connected.
         bool Relayed{};
-        std::string Description;
     };
 
     virtual ~SteamPort() = default;

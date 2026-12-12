@@ -86,11 +86,13 @@ class SteamRoom
         }
         Tunnel tunnel;
         uint64_t started;
-        Endpoint endpoint;
+        Endpoint endpoint; // Pin the account at Connected. Only a verified member gets a port.
         std::string closing;
     };
+    using Routes = std::map<Connection, Route>;
 
     [[nodiscard]] bool Begin(uint16_t aLocalPort);
+    [[nodiscard]] Routes::const_iterator ByPort(uint16_t aPort) const;
     void Fail(std::string aReason);
     void LobbyResult(uint64_t aNowMs);
     void Open(Connection aHandle, Route& aRoute, Events& aEvents);
@@ -103,6 +105,6 @@ class SteamRoom
     uint16_t m_localPort{};
     bool m_launchRead{};
     std::optional<uint64_t> m_started;
-    std::map<Connection, Route> m_routes;
+    Routes m_routes;
 };
 } // namespace Coop

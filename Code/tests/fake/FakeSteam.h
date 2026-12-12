@@ -44,10 +44,10 @@ class FakeSteam final : public SteamPort
 
     LaunchArguments launch;
     std::vector<std::pair<SteamId, SteamId>> invites; // lobby and sender
-    SteamId delayedMember{};                         // Missing from this game's view of the lobby.
+    SteamId delayedMember{};                          // Missing from this game's view of the lobby.
     std::optional<SteamId> reportedPeer;              // Force a stale connection observation.
-    size_t lobbyReads{};
-    size_t dropNextUnreliableAtLeast{};               // Bytes. Zero disables loss.
+    size_t admissionReads{};
+    size_t dropNextUnreliableAtLeast{}; // Bytes. Zero disables loss.
     void ChooseJoin(SteamId aLobby);
     void Drop(Connection aConnection);
 
@@ -98,7 +98,7 @@ class FakeSteam final : public SteamPort
 
     [[nodiscard]] FakeSteam* Find(SteamId aAccount) const;
     [[nodiscard]] SteamHub::Lobby* Current(SteamId aLobby) const;
-    void End(Connection aConnection, const std::string& aReason);
+    void End(Connection aConnection, CloseReason aReason);
 
     SteamHub& m_hub;
     SteamId m_user{};

@@ -12,6 +12,24 @@ namespace Coop
 namespace
 {
 const std::string kProtocolKey = "skyrimcoop_protocol";
+
+std::string CloseMessage(SteamPort::CloseReason aReason, bool aHosting)
+{
+    using Reason = SteamPort::CloseReason;
+    switch (aReason)
+    {
+    case Reason::ClosedByOther:
+        return aHosting ? "The guest closed the Steam connection." : "The host closed the Steam connection.";
+    case Reason::Unverified:
+        return "Steam could not verify the other player's account.";
+    case Reason::AccountUnavailable:
+        return "The Steam account is unavailable. Sign in again.";
+    case Reason::Lost:
+        return aHosting ? "The Steam connection to the guest was lost."
+                        : "The Steam connection to the host was lost. Check that the host is still playing.";
+    }
+    return "The Steam connection closed.";
+}
 } // namespace
 
 SteamRoom::~SteamRoom()
@@ -95,28 +113,28 @@ bool SteamRoom::Invite(uint64_t aSteamFriend)
            m_steam.GetLobbyOwner(m_status.lobby) == m_user && m_steam.InviteToLobby(m_status.lobby, aSteamFriend);
 }
 
+SteamRoom::Routes::const_iterator SteamRoom::ByPort(uint16_t aPort) const
+{
+    if (!aPort)
+        return m_routes.end();
+    return std::ranges::find_if(m_routes, [aPort](const auto& aRow) { return aRow.second.tunnel.Port() == aPort; });
+}
+
 uint64_t SteamRoom::Account(uint16_t aPeerPort) const
 {
-    if (aPeerPort)
-        for (const auto& [handle, route] : m_routes)
-            if (route.tunnel.Port() == aPeerPort)
-                return route.endpoint.account;
-    return 0;
+    const auto it = ByPort(aPeerPort);
+    return it == m_routes.end() ? 0 : it->second.endpoint.account;
 }
 
 void SteamRoom::Disconnect(uint16_t aPeerPort)
 {
-    if (!aPeerPort)
+    const auto it = ByPort(aPeerPort);
+    if (it == m_routes.end())
         return;
-    for (const auto& [handle, route] : m_routes)
-        if (route.endpoint.port == aPeerPort)
-        {
-            if (m_status.state == State::Hosting)
-                Remove(handle);
-            else
-                Stop();
-            return;
-        }
+    if (m_status.state == State::Hosting)
+        Remove(it->first);
+    else
+        Stop();
 }
 
 void SteamRoom::LobbyResult(uint64_t aNowMs)
@@ -131,11 +149,13 @@ void SteamRoom::LobbyResult(uint64_t aNowMs)
     const bool host = m_status.state == State::Creating;
     if (!result.Lobby)
     {
-        if (!host && result.Reason == 4)
+        if (result.Reason == SteamPort::LobbyError::Full)
             return Fail("The Steam lobby is full.");
-        if (!host && result.Reason == 2)
+        if (result.Reason == SteamPort::LobbyError::Missing)
             return Fail("The Steam lobby no longer exists. Ask the host for another invite.");
-        return Fail("Steam lobby request failed (result " + std::to_string(result.Reason) + ").");
+        if (result.Reason == SteamPort::LobbyError::Denied)
+            return Fail("Steam declined the lobby request. Ask the host for another invite.");
+        return Fail("Steam could not complete the lobby request. Try again.");
     }
     const auto requested = std::exchange(m_status.lobby, result.Lobby);
     if (!host && requested != result.Lobby)
@@ -164,9 +184,21 @@ void SteamRoom::LobbyResult(uint64_t aNowMs)
 void SteamRoom::Open(Connection aHandle, Route& aRoute, Events& aEvents)
 {
     const auto account = m_steam.GetConnectionInfo(aHandle).Peer;
-    const bool duplicate =
-        std::ranges::any_of(m_routes, [account](const auto& aRow) { return aRow.second.endpoint.account == account; });
-    if (!CanOpenTunnel(m_user, m_status.owner, account, m_steam.IsLobbyMember(m_status.lobby, account), duplicate))
+    if (!account || (aRoute.endpoint.account && aRoute.endpoint.account != account))
+    {
+        aRoute.closing = CloseMessage(SteamPort::CloseReason::Unverified, m_status.state == State::Hosting);
+        return;
+    }
+    const auto owner = m_steam.GetLobbyOwner(m_status.lobby);
+    const bool duplicate = !aRoute.endpoint.account && std::ranges::any_of(m_routes, [account](const auto& aRow) {
+        return aRow.second.endpoint.account == account;
+    });
+    const bool member = owner && m_steam.IsLobbyMember(m_status.lobby, account);
+    if (owner && owner != m_status.owner)
+        aRoute.closing = "The Steam lobby has a different owner. Ask the host for another invite.";
+    else if (!member && !duplicate)
+        aRoute.endpoint.account = account; // Signaling can beat the member list. Keep the original deadline.
+    else if (!CanOpenTunnel(m_user, owner, account, member, duplicate))
         aRoute.closing = "Steam could not verify a unique lobby member.";
     else if (!aRoute.tunnel.Open(aHandle, account, m_localPort))
         aRoute.closing = "Could not open the local Steam tunnel.";
@@ -213,13 +245,12 @@ SteamRoom::Events SteamRoom::Update(uint64_t aNowMs)
 
     // Only a listener already published on the previous update can receive a connection.
     const bool hosting = m_status.state == State::Hosting;
-    const bool online = m_user && m_steam.GetUserId() == m_user;
-    const bool ownerChanged = m_status.owner && m_steam.GetLobbyOwner(m_status.lobby) != m_status.owner;
+    const bool sameUser = m_user && callbacks.User == m_user;
     for (const auto handle : callbacks.Incoming)
     {
         if (m_routes.contains(handle))
             continue;
-        if (hosting && online && !ownerChanged && m_routes.size() < kMaxPartyPlayers - 1 && m_steam.Accept(handle))
+        if (hosting && sameUser && m_routes.size() < kMaxPartyPlayers - 1 && m_steam.Accept(handle))
             m_routes.try_emplace(handle, m_steam, aNowMs);
         else
             m_steam.Close(handle);
@@ -230,9 +261,9 @@ SteamRoom::Events SteamRoom::Update(uint64_t aNowMs)
 
     if (!m_user)
         return events;
-    if (!online || (hosting && ownerChanged))
+    if (!sameUser)
     {
-        const std::string reason = online ? "Steam changed the lobby owner." : "The Steam account is unavailable.";
+        const auto reason = CloseMessage(SteamPort::CloseReason::AccountUnavailable, hosting);
         for (const auto& [handle, route] : m_routes)
             if (route.endpoint.port)
                 events.closed.push_back({route.endpoint.port, route.endpoint.account, reason});
@@ -248,24 +279,18 @@ SteamRoom::Events SteamRoom::Update(uint64_t aNowMs)
 
     for (auto& [handle, route] : m_routes)
     {
+        // Live routes depend only on the connection's cached, authenticated identity.
+        if (route.endpoint.port && m_steam.GetConnectionInfo(handle).Peer == route.endpoint.account)
+            continue;
         const auto closed =
             std::ranges::find_if(callbacks.Closed, [handle](const auto& aRow) { return aRow.first == handle; });
         if (closed != callbacks.Closed.end())
-        {
-            if (!route.endpoint.port)
-                route.closing = closed->second.empty() ? "Steam closed the connection to the host." : closed->second;
-            continue;
-        }
-        if (ownerChanged)
-            route.closing = "The original host left the Steam lobby.";
+            route.closing = CloseMessage(closed->second, hosting);
         else if (route.endpoint.port)
-        {
-            if (!m_steam.IsLobbyMember(m_status.lobby, route.endpoint.account))
-                route.closing = "The Steam account left the lobby.";
-        }
+            route.closing = CloseMessage(SteamPort::CloseReason::Unverified, hosting);
         else if (LobbyTimedOut(route.started, aNowMs))
             route.closing = "The Steam connection timed out. Check that the host is still playing.";
-        else if (std::ranges::find(callbacks.Connected, handle) != callbacks.Connected.end())
+        else if (route.endpoint.account || std::ranges::find(callbacks.Connected, handle) != callbacks.Connected.end())
             Open(handle, route, events);
     }
     Retire(events);
@@ -276,9 +301,9 @@ SteamRoom::Events SteamRoom::Update(uint64_t aNowMs)
         if (route.endpoint.port)
             for (const auto& message : m_steam.Receive(handle))
                 (void)route.tunnel.Forward(handle, message);
-    for (auto& [handle, reason] : callbacks.Closed)
+    for (const auto& [handle, reason] : callbacks.Closed)
         if (const auto it = m_routes.find(handle); it != m_routes.end())
-            it->second.closing = reason.empty() ? "Steam connection closed." : std::move(reason);
+            it->second.closing = CloseMessage(reason, hosting);
     return events;
 }
 

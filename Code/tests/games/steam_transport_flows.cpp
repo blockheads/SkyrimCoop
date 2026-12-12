@@ -29,12 +29,14 @@ void Until(auto aDone)
     }
 }
 
-void Closed(SteamPort& aSteam, Connection aHandle)
+void Closed(SteamPort& aSteam, Connection aHandle,
+            SteamPort::CloseReason aReason = SteamPort::CloseReason::ClosedByOther)
 {
     const auto events = aSteam.Poll();
+    CHECK(events.User == aSteam.GetUserId());
     REQUIRE(events.Closed.size() == 1);
     CHECK(events.Closed.front().first == aHandle);
-    CHECK_FALSE(events.Closed.front().second.empty());
+    CHECK(events.Closed.front().second == aReason);
 }
 
 struct SteamLine
@@ -103,7 +105,7 @@ TEST_CASE_METHOD(SteamLine, "Steam queues an accepted invite and tracks the lobb
     const auto refused = third.PollLobbyRequest();
     CHECK(refused.Done);
     CHECK(refused.Lobby == 0);
-    CHECK(refused.Reason == 4);
+    CHECK(refused.Reason == SteamPort::LobbyError::Full);
     REQUIRE(host.Listen());
     const auto attempt = third.Connect(hostId);
     const auto events = host.Poll();
@@ -130,7 +132,7 @@ TEST_CASE_METHOD(SteamLine, "Steam refusal, link loss and listener shutdown clos
 {
     const auto absent = guest.Connect(hostId);
     REQUIRE(absent != 0);
-    Closed(guest, absent);
+    Closed(guest, absent, SteamPort::CloseReason::Lost);
     Dial();
     host.Close(incoming);
     Closed(guest, outgoing);
@@ -138,8 +140,8 @@ TEST_CASE_METHOD(SteamLine, "Steam refusal, link loss and listener shutdown clos
     Connect();
     const auto old = outgoing;
     guest.Drop(outgoing);
-    Closed(host, incoming);
-    Closed(guest, outgoing);
+    Closed(host, incoming, SteamPort::CloseReason::Lost);
+    Closed(guest, outgoing, SteamPort::CloseReason::Lost);
     CHECK(host.Poll().Closed.empty());
     CHECK(guest.Poll().Closed.empty());
     CHECK(guest.GetConnectionInfo(old).Peer == 0);

@@ -140,7 +140,7 @@ TEST_CASE_METHOD(Rooms, "Steam requests are delivered while idle, active and fai
     (void)guest.Update(now++);
     (void)guest.Update(now++);
     CHECK(guest.Failed());
-    CHECK_FALSE(guest.GetStatus().reason.empty());
+    CHECK(guest.GetStatus().reason == "The Steam lobby no longer exists. Ask the host for another invite.");
     ben.ChooseJoin(lobby);
     CHECK(guest.Update(now++).joinRequests == std::vector<uint64_t>{lobby});
     guest.Stop();
@@ -191,6 +191,8 @@ TEST_CASE_METHOD(
     sender->Flush();
     leaving.Flush();
     leaving.Stop();
+    if (hostLeaves)
+        now += 31000; // The guest can spend longer than an admission deadline loading before it polls again.
     REQUIRE(remaining.Update(now++).closed.empty());
     REQUIRE(remaining.Account(port) == account);
     Until([&] {
@@ -206,8 +208,8 @@ TEST_CASE_METHOD(
     REQUIRE(events.closed.size() == 1);
     CHECK(events.closed.front().port == port);
     CHECK(events.closed.front().account == account);
-    CHECK(events.closed.front().reason == (hostLeaves ? "The host closed the Steam connection."
-                                                      : "The guest closed the Steam connection."));
+    CHECK(events.closed.front().reason ==
+          (hostLeaves ? "The host closed the Steam connection." : "The guest closed the Steam connection."));
     CHECK(remaining.Account(port) == 0);
     CHECK(remaining.Failed() == hostLeaves);
     CHECK(remaining.Ready() != hostLeaves);
@@ -353,6 +355,20 @@ TEST_CASE_METHOD(Rooms, "Steam can authenticate a guest before its lobby members
     REQUIRE(local.Receive().empty());
     REQUIRE(ben.Poll().Closed.empty());
 
+    SECTION("Membership at the deadline is too late")
+    {
+        ana.delayedMember = 0;
+        (void)host.Update(started + 30000);
+        CHECK(local.Receive().empty());
+        REQUIRE(ben.Poll().Closed.size() == 1);
+    }
+    SECTION("A close on the verification poll never drains an unadmitted guest")
+    {
+        ana.delayedMember = 0;
+        ben.Close(handle);
+        (void)host.Update(started + 29999);
+        CHECK(local.Receive().empty());
+    }
     SECTION("A different lobby member cannot take over this pending handle")
     {
         FakeSteam other(hub, otherId);
@@ -417,7 +433,7 @@ TEST_CASE_METHOD(Rooms, "A lobby membership or owner change leaves established S
     Host();
     Connect();
     (ownerLeaves ? ana : ben).LeaveLobby(lobby);
-    const auto reads = ana.lobbyReads + ben.lobbyReads;
+    const auto reads = ana.admissionReads + ben.admissionReads;
     const std::array<uint8_t, 2> data{12, 34};
     REQUIRE(dialer->Send(toHost, data.data(), data.size(), true));
     Until([&] {
@@ -435,9 +451,31 @@ TEST_CASE_METHOD(Rooms, "A lobby membership or owner change leaves established S
         CHECK(std::ranges::equal(event.Data, data));
         return true;
     });
-    CHECK(ana.lobbyReads + ben.lobbyReads == reads);
+    CHECK(ana.admissionReads + ben.admissionReads == reads);
     CHECK(host.Ready());
     CHECK(guest.Ready());
+}
+
+TEST_CASE_METHOD(Rooms, "A changed Steam identity cannot deliver queued data on an authenticated port",
+                 "[steam][lobby][infrastructure]")
+{
+    Host();
+    Connect();
+    const uint8_t data = 42;
+    REQUIRE(dialer->Send(toHost, &data, sizeof(data), true));
+    dialer->Flush();
+    guest.Flush();
+
+    ana.reportedPeer = otherId;
+    const auto result = host.Update(now++);
+    REQUIRE(result.closed.size() == 1);
+    CHECK(result.closed.front().account == guestId);
+    CHECK(result.closed.front().port == hostEnd);
+    CHECK(result.closed.front().reason == "Steam could not verify the other player's account.");
+    CHECK(host.Account(hostEnd) == 0);
+    Net::LinkEvent event;
+    CHECK_FALSE(server->Poll(event));
+    CHECK(host.Ready());
 }
 
 TEST_CASE_METHOD(Rooms, "Steam lobby and connection deadlines reject late results and a new attempt can connect",

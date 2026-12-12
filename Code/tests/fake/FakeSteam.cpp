@@ -33,6 +33,7 @@ bool FakeSteam::IsReady() noexcept
 
 SteamPort::SteamId FakeSteam::GetUserId() noexcept
 {
+    ++admissionReads;
     return m_user;
 }
 
@@ -54,6 +55,7 @@ void FakeSteam::ChooseJoin(SteamId aLobby)
 
 SteamPort::Events FakeSteam::Poll() noexcept
 {
+    m_pending.User = m_user;
     std::erase_if(m_links, [](const auto& aRow) { return aRow.second.reported; });
     for (const auto handle : m_pending.Connected)
         m_links.at(handle).connected = true;
@@ -93,14 +95,14 @@ SteamPort::LobbyResult FakeSteam::PollLobbyRequest() noexcept
     {
         const auto it = m_hub.lobbies.find(request.lobby);
         if (it == m_hub.lobbies.end())
-            return {.Done = true, .Reason = 2}; // DoesNotExist
+            return {.Done = true, .Reason = LobbyError::Missing};
         auto& lobby = it->second;
         if (lobby.members.size() >= lobby.capacity)
-            return {.Done = true, .Reason = 4}; // Full
+            return {.Done = true, .Reason = LobbyError::Full};
         lobby.members.insert(m_user);
         m_lobby = request.lobby;
     }
-    return {.Done = true, .Lobby = m_lobby, .Reason = 1};
+    return {.Done = true, .Lobby = m_lobby};
 }
 
 SteamHub::Lobby* FakeSteam::Current(SteamId aLobby) const
@@ -112,14 +114,14 @@ SteamHub::Lobby* FakeSteam::Current(SteamId aLobby) const
 
 SteamPort::SteamId FakeSteam::GetLobbyOwner(SteamId aLobby) noexcept
 {
-    ++lobbyReads;
+    ++admissionReads;
     const auto* pLobby = Current(aLobby);
     return pLobby ? pLobby->owner : 0;
 }
 
 bool FakeSteam::IsLobbyMember(SteamId aLobby, SteamId aUser) noexcept
 {
-    ++lobbyReads;
+    ++admissionReads;
     const auto* pLobby = Current(aLobby);
     return pLobby && aUser != delayedMember && pLobby->members.contains(aUser);
 }
@@ -189,7 +191,7 @@ SteamPort::Connection FakeSteam::Connect(SteamId aPeer) noexcept
     link.account = aPeer;
     auto* pTarget = Find(aPeer);
     if (!pTarget || !pTarget->m_listening)
-        End(handle, "No listener");
+        End(handle, CloseReason::Lost);
     else
     {
         link.other = m_hub.nextConnection++;
@@ -219,7 +221,7 @@ SteamPort::ConnectionInfo FakeSteam::GetConnectionInfo(Connection aConnection) n
     const auto it = m_links.find(aConnection);
     if (it == m_links.end() || !it->second.connected)
         return {};
-    return {reportedPeer.value_or(it->second.account), true, "Fake Steam relay"};
+    return {reportedPeer.value_or(it->second.account), true};
 }
 
 bool FakeSteam::Send(Connection aConnection, const void* apData, size_t aSize, bool aReliable) noexcept
@@ -255,7 +257,7 @@ std::vector<std::vector<uint8_t>> FakeSteam::Receive(Connection aConnection) noe
     return messages;
 }
 
-void FakeSteam::End(Connection aConnection, const std::string& aReason)
+void FakeSteam::End(Connection aConnection, CloseReason aReason)
 {
     auto& link = m_links.at(aConnection);
     if (std::exchange(link.closing, true))
@@ -268,8 +270,8 @@ void FakeSteam::Drop(Connection aConnection)
     const auto it = m_links.find(aConnection);
     if (it == m_links.end() || it->second.closing)
         return;
-    End(aConnection, "Lost connection");
-    Find(it->second.account)->End(it->second.other, "Lost connection");
+    End(aConnection, CloseReason::Lost);
+    Find(it->second.account)->End(it->second.other, CloseReason::Lost);
 }
 
 void FakeSteam::Close(Connection aConnection) noexcept
@@ -278,7 +280,7 @@ void FakeSteam::Close(Connection aConnection) noexcept
     if (!link)
         return;
     if (!link.mapped().closing)
-        Find(link.mapped().account)->End(link.mapped().other, "Closed by other game");
+        Find(link.mapped().account)->End(link.mapped().other, CloseReason::ClosedByOther);
     std::erase(m_pending.Incoming, aConnection);
     std::erase(m_pending.Connected, aConnection);
     std::erase_if(m_pending.Closed, [aConnection](const auto& aRow) { return aRow.first == aConnection; });

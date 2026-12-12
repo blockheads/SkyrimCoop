@@ -3,6 +3,7 @@
 #include <spdlog/spdlog.h>
 #include <steam/isteamnetworkingsockets.h>
 #include <steam/isteamnetworkingutils.h>
+#include <steam/steamclientpublic.h>
 #include <windows.h>
 
 #include <ProcAddress.h>
@@ -20,7 +21,6 @@ namespace
 {
 constexpr uint32_t kSkyrimAppId = 489830;
 constexpr int kLobbyTypeFriendsOnly = 1; // ELobbyType
-constexpr int kResultOk = 1;             // EResult k_EResultOK; LobbyEnter_t's k_EChatRoomEnterResponseSuccess is 1 too
 
 // Callback payloads (isteammatchmaking.h, isteamfriends.h; Windows packs them to 8).
 #pragma pack(push, 8)
@@ -253,21 +253,22 @@ struct Steam::Impl
     HSteamListenSocket listener{k_HSteamListenSocket_Invalid};
     std::unordered_map<Connection, Socket> connections;
 
-    bool Ready() noexcept
+    bool RefreshSockets() noexcept
     {
         sockets = nullptr;
         if (!api.Load() || !api.GetHSteamUser())
             return false;
         void* pUser = api.User();
         utils = api.Utils();
-        if (!pUser || !utils || api.GetAppId(utils) != kSkyrimAppId || !api.LoggedOn(pUser))
+        if (!pUser || !utils || api.GetAppId(utils) != kSkyrimAppId)
             return false;
         const auto id = api.GetSteamId(pUser);
         if (!Account(id) || (user && user != id))
             return false;
-        matchmaking = api.Matchmaking();
+        // An existing P2P connection can survive loss of matchmaking. Still require the same local account.
+        matchmaking = api.LoggedOn(pUser) ? api.Matchmaking() : nullptr;
         sockets = api.Sockets();
-        if (!matchmaking || !sockets)
+        if (!sockets || (!registered && !matchmaking))
             return false;
         if (!registered)
         {
@@ -288,7 +289,7 @@ struct Steam::Impl
         bool failed = false;
         if (!api.IsCallCompleted(utils, aRequest.call, &failed))
             return {};
-        constexpr LobbyResult failure{.Done = true, .Reason = -1};
+        constexpr LobbyResult failure{.Done = true, .Reason = LobbyError::Failed};
         if (failed)
             return failure;
         if (!aRequest.target)
@@ -296,21 +297,27 @@ struct Steam::Impl
             LobbyCreated created{};
             if (!api.GetCallResult(utils, aRequest.call, &created, sizeof(created), kLobbyCreatedId, &failed) || failed)
                 return failure;
-            if (created.Result != kResultOk)
-                return {.Done = true, .Reason = created.Result};
-            if (!LobbyId(created.Lobby))
+            if (created.Result != k_EResultOK || !LobbyId(created.Lobby))
                 return failure;
-            return {.Done = true, .Lobby = created.Lobby, .Reason = created.Result};
+            return {.Done = true, .Lobby = created.Lobby};
         }
         LobbyEnter entered{};
         if (!api.GetCallResult(utils, aRequest.call, &entered, sizeof(entered), kLobbyEnterId, &failed) || failed)
             return failure;
-        const int reason = static_cast<int>(entered.Response);
-        if (reason != kResultOk)
-            return {.Done = true, .Reason = reason};
-        if (entered.Lobby != aRequest.target)
-            return failure;
-        return {.Done = true, .Lobby = entered.Lobby, .Reason = reason};
+        switch (entered.Response)
+        {
+        case k_EChatRoomEnterResponseDoesntExist:
+            return {.Done = true, .Reason = LobbyError::Missing};
+        case k_EChatRoomEnterResponseFull:
+            return {.Done = true, .Reason = LobbyError::Full};
+        case k_EChatRoomEnterResponseNotAllowed:
+            return {.Done = true, .Reason = LobbyError::Denied};
+        case k_EChatRoomEnterResponseSuccess:
+            if (entered.Lobby == aRequest.target)
+                return {.Done = true, .Lobby = entered.Lobby};
+            break;
+        }
+        return failure;
     }
 
     // Steam cannot cancel an outstanding create/join. Leave a late success without disturbing a retry.
@@ -354,15 +361,14 @@ struct Steam::Impl
                 (socket.info.Peer && id != socket.info.Peer) ||
                 (info.m_nFlags & k_nSteamNetworkConnectionInfoFlags_Unauthenticated) != 0)
             {
-                aEvents.Closed.emplace_back(handle, "Steam could not verify the account");
+                aEvents.Closed.emplace_back(handle, CloseReason::Unverified);
                 api.CloseConnection(sockets, handle, 0, nullptr, false);
                 connections.erase(it);
                 return;
             }
             if (!socket.info.Peer)
             {
-                socket.info = {id, (info.m_nFlags & k_nSteamNetworkConnectionInfoFlags_Relayed) != 0,
-                               info.m_szConnectionDescription};
+                socket.info = {id, (info.m_nFlags & k_nSteamNetworkConnectionInfoFlags_Relayed) != 0};
                 aEvents.Connected.push_back(handle);
             }
         }
@@ -371,7 +377,10 @@ struct Steam::Impl
         {
             // CloseConnection discards unread messages. The owner drains this handle after Poll.
             socket.closed = true;
-            aEvents.Closed.emplace_back(handle, info.m_szEndDebug);
+            const std::string_view debug(info.m_szEndDebug, sizeof(info.m_szEndDebug));
+            spdlog::debug("Steam socket closed ({}) {}", info.m_eEndReason, debug.substr(0, debug.find('\0')));
+            const bool otherClosed = info.m_eState == k_ESteamNetworkingConnectionState_ClosedByPeer;
+            aEvents.Closed.emplace_back(handle, otherClosed ? CloseReason::ClosedByOther : CloseReason::Lost);
         }
     }
 
@@ -380,7 +389,7 @@ struct Steam::Impl
         std::erase_if(connections, [&](const auto& aRow) {
             if (aRow.second.invalid && !aRow.second.closed)
             {
-                aEvents.Closed.emplace_back(aRow.first, "Steam connection is no longer available");
+                aEvents.Closed.emplace_back(aRow.first, CloseReason::Lost);
                 return true;
             }
             if (!aRow.second.closed)
@@ -436,7 +445,7 @@ Steam::~Steam()
 
 bool Steam::IsReady() noexcept
 {
-    return m_pImpl->Ready();
+    return m_pImpl->RefreshSockets() && m_pImpl->matchmaking;
 }
 
 SteamPort::SteamId Steam::GetUserId() noexcept
@@ -476,19 +485,21 @@ SteamPort::Events Steam::Poll() noexcept
 {
     auto& impl = *m_pImpl;
     Events events;
-    if (!IsReady())
+    if (!impl.RefreshSockets())
     {
         if (impl.listener || !impl.connections.empty())
         {
             for (const auto& [handle, socket] : impl.connections)
                 if (!socket.closed)
-                    events.Closed.emplace_back(handle, "Steam account unavailable");
+                    events.Closed.emplace_back(handle, CloseReason::AccountUnavailable);
             impl.CloseSockets();
         }
         return events;
     }
+    events.User = impl.user;
     impl.ReleaseClosed(events);
-    impl.Reap();
+    if (impl.matchmaking)
+        impl.Reap();
     impl.api.RunCallbacks(impl.sockets);
     for (const auto& invite : impl.invites.Take())
         if (LobbyId(invite.Lobby))
@@ -527,7 +538,7 @@ SteamPort::LobbyResult Steam::PollLobbyRequest() noexcept
     if (!IsReady())
     {
         impl.abandoned.push_back(std::exchange(impl.request, {}));
-        return {.Done = true, .Reason = -1};
+        return {.Done = true, .Reason = LobbyError::Failed};
     }
     const auto result = impl.Result(impl.request);
     if (result.Done)
