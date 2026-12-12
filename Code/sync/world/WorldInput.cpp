@@ -64,8 +64,8 @@ void WorldInput::Changed(uint32_t aForm, uint32_t aFields)
 
 void WorldInput::Visual(VisualCue aCue)
 {
-    if (m_host && aCue.form && aCue.target)
-        m_events.Post(aCue);
+    if (m_host && aCue.target && (aCue.form || !aCue.subgraph.empty()))
+        m_events.Post(std::move(aCue));
 }
 
 void WorldInput::Wrote(GlobalWrite aWrite)

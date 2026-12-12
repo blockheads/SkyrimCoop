@@ -261,7 +261,7 @@ bool HostFollowers::BetweenFrames(GameLoop, std::span<const ActorSource> aSource
         std::ranges::none_of(m_members, due) && std::ranges::none_of(m_story, due) &&
         (m_story.empty() || aNow < m_checkStory))
         return false;
-    // Drop finished procedures even if nobody joins or leaves. No census of unrelated NPCs.
+    // Recheck only observed story pursuits every two seconds, even without a roster change.
     m_checkStory = aNow + 2000;
 
     // Compare the serial roster before adding native handles and positions for this pick.

@@ -267,7 +267,10 @@ TEST_CASE_METHOD(Watchers, "The two ends of the absorb reach each game's player 
     homeWorld.anchors[12] = killer == first ? VisualAnchor{0x14, true}
                                             : VisualAnchor{homeActors.actors.at(second.actor).key.form, true, second};
     const auto input = host.Objects().Inputs();
-    input->Visual({.target = 11, .viewer = killer, .subgraph = "SkinFadeOut"});
+    const VisualCue skin{.target = 11, .viewer = killer, .subgraph = "SkinFadeOut"};
+    guest.Objects().Inputs()->Visual(skin);
+    CHECK(guest.Objects().Inputs()->Drain().empty());
+    input->Visual(skin);
     input->Visual({.target = 11, .facing = 12, .form = 0x111, .lifetime = 8.f, .viewer = killer});
     input->Visual({.target = 12, .facing = 11, .form = 0x112, .lifetime = 8.f, .viewer = killer});
     Frames(12);

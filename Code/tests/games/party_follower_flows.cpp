@@ -251,10 +251,15 @@ TEST_CASE_METHOD(TravelGames, "A story Follow loses its last living target and p
     host.SetPlayer(cy, {{thirdTraveler.actor, LifeId{8}}, true});
     Frames(4);
     CHECK(npc.target == static_cast<uint32_t>(cy));
+    const auto restarts = ai.restarts.size();
     ++npc.ref.handle;
-    host.SetPlayer(ana, {first, true});
+    now += 2000; // A replacement alone has no roster event. The pursuit check expires it.
     Frames(4);
     CHECK(ai.targets.empty());
+    host.SetPlayer(ana, {{first.actor, LifeId{9}}, true});
+    Frames(4);
+    CHECK(ai.targets.empty());
+    CHECK(ai.restarts.size() == restarts);
 }
 
 TEST_CASE_METHOD(TravelGames, "Changing leaders during combat waits for a safe restart and leaves an idle follower alone",

@@ -68,7 +68,7 @@ TEST_CASE("Visual snapshots only carry what is still running", "[world][visual]"
 TEST_CASE("A scripted subgraph event is a single bounded actor cue", "[world][visual][req:party/the-partys:R10]")
 {
     const VisualTarget dragon{{SubjectId{10}, LifeId{2}}};
-    VisualCue cue{.subgraph = "SkinFadeOut"};
+    VisualCue cue{.target = 12, .subgraph = "SkinFadeOut"};
     const auto event = DescribeVisual(cue, dragon, {}, false);
     REQUIRE(event);
     CHECK(event->flash);
