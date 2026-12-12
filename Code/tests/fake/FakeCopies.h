@@ -1,6 +1,6 @@
 #pragma once
+#include <DeferredRelease.h>
 #include <copy/CopyPort.h>
-#include <copy/Retirements.h>
 #include <functional>
 #include <map>
 #include <utility>
@@ -79,7 +79,7 @@ struct FakeCopies final : CopyPort
 
   private:
     std::map<SubjectId, Hands> m_hands;
-    Retirements<ActorKey> m_pending;
+    DeferredRelease<ActorKey> m_pending;
     void Remove(const ActorKey& aKey);
     NativeActor* Resolve(const PlaybackActor& aActor, BuildStep aCall);
 };

@@ -1,8 +1,8 @@
 #pragma once
+#include <DeferredRelease.h>
 #include <WorkerView.h>
 #include <atomic>
 #include <copy/CopyPort.h>
-#include <copy/Retirements.h>
 #include <memory>
 #include <movement/MovementPort.h>
 #include <movement/OverlapTypes.h>
@@ -59,7 +59,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     {
         return m_pending.Pending();
     }
-    [[nodiscard]] bool FinishRetirements();
+    [[nodiscard]] bool FinishRetirements(uint64_t aNowMs);
     [[nodiscard]] std::optional<NativeActor> Observe(WorldId aWorld, SubjectId aId) const override;
     void Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const Appearance& aLooks) override;
     void Retire(const PlaybackActor& aActor) override;
@@ -158,7 +158,7 @@ class ActorCopies final : public CopyPort, public MovementPort
     std::set<uint32_t> m_refused;
     std::set<uint32_t> m_finished;
     std::map<SubjectId, Entry> m_entries;
-    Retirements<Spawn> m_pending;
+    DeferredRelease<Spawn> m_pending;
     uint64_t m_generation{};
 };
 void Upkeep(Actor& aActor);

@@ -18,6 +18,7 @@
 #include <adapters/Saves/Progress.h>
 #include <adapters/Saves/SaveList.h>
 #include <atomic>
+#include <chrono>
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/Profile.h>
@@ -220,7 +221,11 @@ bool FinishNativeJobs()
         const auto* game = BGSSaveLoadGame::Get();
         if (game && !game->IsSavingOrLoading() && !Native::Creation::Loading() &&
             (Ready() || Native::Creation::MainMenu()))
-            retired = s_actors.FinishRetirements();
+        {
+            using namespace std::chrono;
+            const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+            retired = s_actors.FinishRetirements(static_cast<uint64_t>(now));
+        }
     }
     const bool idle = s_animation.ReapAndCheckIdle();
     static bool delayed{};

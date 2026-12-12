@@ -182,7 +182,7 @@ def import_error(source, origin, included, target):
         return "port or callback header exposes more than values, callbacks or ports"
     # Narrow native helpers. ProcAddress resolves typed exports from an already loaded module.
     if origin == "adapters" and included in {"common/ScopedSet.h", "common/NoCopyMove.h", "common/ProcAddress.h",
-                                                 "common/WorkerView.h"}:
+                                             "common/WorkerView.h", "common/DeferredRelease.h"}:
         return None
     if origin == "adapters" and target not in ("adapters", "engine"):
         if target == "sync/game" or not (value or INTERFACE.match(included)):

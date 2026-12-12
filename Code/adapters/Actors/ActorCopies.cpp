@@ -299,9 +299,9 @@ bool ActorCopies::Remove(const Spawn& aSpawn)
     return DeleteSpawned(*actor);
 }
 
-bool ActorCopies::FinishRetirements()
+bool ActorCopies::FinishRetirements(uint64_t aNowMs)
 {
-    return m_pending.Drain(&Remove, [](const Spawn& aSpawn) {
+    return m_pending.Drain(aNowMs, &Remove, [](const Spawn& aSpawn) {
         spdlog::warn("Giving up retirement of {:08X} after repeated delete failures", aSpawn.form);
     });
 }

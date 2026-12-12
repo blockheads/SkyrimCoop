@@ -72,6 +72,7 @@ void FakeCopies::Clear(CopyCleanup aCleanup)
 bool FakeCopies::FinishRetirements()
 {
     return m_pending.Drain(
+        0,
         [this](const ActorKey& aKey) {
             Remove(aKey);
             return true;
