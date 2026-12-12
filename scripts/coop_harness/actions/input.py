@@ -302,9 +302,12 @@ class InputActions:
                                  "player.restoreav magicka 1000"], spell, "holds the spell")
 
 
-    def graph_bools(ctx, instance, *names):
-        """The player's behavior graph booleans by name."""
-        return ctx.player_command(instance, {"cmd": "graph_bool", "names": list(names)})["values"]
+    def graph_bools(ctx, instance, *names, actor=0x14):
+        """A missing graph variable also has a false placeholder in values."""
+        reply = ctx.player_command(instance, {"cmd": "graph_bool", "actor": actor, "names": list(names)})
+        if reply["missing"]:
+            raise ctx.failure(f"[{instance or 'host'}] {actor:X} lacks graph variables {reply['missing']}")
+        return reply["values"]
 
 
     def cast_spell(ctx, instance, target, spell):

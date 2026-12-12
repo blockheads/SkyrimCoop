@@ -278,144 +278,107 @@ class ReproActions:
         return ctx.handles()[name]
 
     def graph_machines(ctx, who, name=""):
-        """A handle's state machines on both games, active or not (harness graph_machines): the state each holds and
-        the state its next activation enters (`start_override`), for machines whose name holds `name`."""
-        def read(game, label):
-            reply = ctx.game(game).rpc({"cmd": "graph_machines", "actor": ctx.resolve(who, label), "name": name}) or {}
-            return {f"{m['behaviour']}/{m['name']}": {k: m[k] for k in ("active", "state", "start_override", "clone", "template_active", "template_state", "template_start") if k in m}
-                    for m in reply.get("machines", [])}
-        return {"host": read("", "host"), "guest": read("client", "guest")}
+        """A handle's state machines and their next activation on both games."""
+        def read(game):
+            reply = ctx.player_command(game, {"cmd": "graph_machines", "actor": ctx.resolve(who, game), "name": name})
+            return {f"{m['behaviour']}/{m['name']}": {k: v for k, v in m.items() if k not in ("behaviour", "name")}
+                    for m in reply["machines"]}
+        return {game: read(game) for game in ("host", "guest")}
 
     def graph_stream(ctx, game, request, timeout=10):
-        """A game's graph_stream reply; fails at once when the check is off there (SKYRIMCOOP_GRAPH_CHECK=0)."""
+        """Fail on a refused or missing observation, including a disabled graph check."""
         reply = game.rpc({"cmd": "graph_stream", **request}, timeout=timeout) or {}
-        if reply.get("ok") is False:
-            raise ctx.failure(f"[{game.name or 'host'}] graph_stream: {reply.get('error')}")
+        field = "states" if "states_at" in request else "actors"
+        if reply.get("ok") is not True or not isinstance(reply.get(field), list):
+            raise ctx.failure(f"[{game.name or 'host'}] graph_stream {request}: {reply.get('error', 'no answer')}")
         return reply
 
     def graph_stream_check(ctx, seconds=60.0):
-        """The graph input stream's live check (docs/design/graph-input-stream.md): every streamed copy's graph states,
-        hashed after each update by its owner's update index, against its owner's, from both games for `seconds`: the
-        host's actors against their copies on the guest, and the guest's player against its copy on the host.
-        Fails at the first difference with both games' states then; returns each copy's updates compared."""
-        host, guest = ctx.game(""), ctx.game("client")
-        owners, copies, pending = {}, {}, []
-        compared = collections.Counter()
+        """Match each replay to the same owner's update in both directions. Count live copies at the end."""
+        games = (ctx.game(""), ctx.game("client"))
+        owners, copies, first = {}, {}, {}
+        hashes = collections.defaultdict(dict)
+        compared = collections.defaultdict(set)
+        pending = []
+        unmatched = 0
+
+        def take():
+            # The native actor key includes life and graph generation. A form number can be reused.
+            owners.clear()
+            copies.clear()
+            for side, game in enumerate(games):
+                for row in ctx.graph_stream(game, {"take": True})["actors"]:
+                    if row["role"] == "owner":
+                        key = side, row["actor"]
+                        owners[key] = row
+                        first.setdefault(key, row["last"])
+                    elif row["role"] == "copy":
+                        copies[1 - side, row["actor"]] = row
+
+        def difference(key, form, update, expected, actual):
+            side, actor = key
+            message = (f"[{games[1 - side].name or 'host'}] copy {form:X} (actor {actor}) left its owner's graph "
+                       f"at update {update} after {len(compared[key])} equal: owner {expected}, copy {actual}")
+            if key not in owners or key not in copies or copies[key]["form"] != form:
+                raise ctx.failure(f"{message}; channel retired")
+
+            def states(game, ref):
+                at = {"form": ref, "update": update}
+                return collections.Counter(ctx.graph_stream(game, {"states_at": at})["states"])
+            try:
+                owner = states(games[side], owners[key]["form"])
+                copy = states(games[1 - side], form)
+            except TestFailure as error:
+                raise ctx.failure(f"{message}; state read failed: {error}") from error
+            raise ctx.failure(f"{message}; owner only {list((owner - copy).elements())}, "
+                              f"copy only {list((copy - owner).elements())}")
+
+        # A take enables capture for three seconds and drains any previous check's history.
+        take()
         started = time.monotonic()
 
-        def states(game, form, update):
-            return (game.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}).get("states")
-
-        def events(game, form, update):
-            return (game.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}).get("events")
-
-        def words_apart(host, guest, owner_form, form, update):
-            # The variables owner and copy held differently as the update began and as it ended, by name.
-            owner = host.rpc({"cmd": "graph_stream", "states_at": {"form": owner_form, "update": update}}, timeout=10) or {}
-            copy = guest.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}
-            names = owner.get("names") or []
-            apart = {}
-            for when in ("before", "after"):
-                ours, theirs = (owner.get("words") or {}).get(when) or [], (copy.get("words") or {}).get(when) or []
-                apart[when] = {(names[i] if i < len(names) else str(i)): (f"{ours[i]:08X}", f"{theirs[i]:08X}")
-                               for i in range(min(len(ours), len(theirs))) if ours[i] != theirs[i]}
-            # The first update whose variables differed (an input the stream missed, or a node that reads the copy).
-            ask = {"update": update, "words_from": max(0, update - 300)}
-            ours = (host.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": owner_form}}, timeout=20) or {}).get("words_from") or {}
-            theirs = (guest.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": form}}, timeout=20) or {}).get("words_from") or {}
-            for key in sorted(theirs, key=int):
-                if key not in ours:
-                    continue
-                for when, side in (("before", 0), ("after", 1)):
-                    o, c = ours[key][side], theirs[key][side]
-                    diff = {(names[i] if i < len(names) else str(i)): (f"{o[i]:08X}", f"{c[i]:08X}") for i in range(min(len(o), len(c))) if o[i] != c[i]}
-                    if diff:
-                        apart["first apart"] = {"update": key, "when": when, "variables": diff}
-                        # Those variables around it, before and after each update, owner then copy.
-                        indices = [i for i in range(min(len(o), len(c))) if o[i] != c[i]]
-                        around = {}
-                        for k in [str(int(key) + d) for d in range(-4, 2)]:
-                            if k in ours and k in theirs:
-                                around[k] = {(names[i] if i < len(names) else str(i)): [f"{ours[k][0][i]:08X}>{ours[k][1][i]:08X}",
-                                                                                       f"{theirs[k][0][i]:08X}>{theirs[k][1][i]:08X}"] for i in indices}
-                        apart["around"] = around
-                        return apart
-            return apart
-
-        def times(host, guest, owner_form, form, update):
-            # The first update whose clip times differ (the start of a drift), and the last few.
-            ask = {"form": owner_form, "update": update, "times_from": max(0, update - 400)}
-            ours = (host.rpc({"cmd": "graph_stream", "states_at": ask}, timeout=10) or {}).get("times") or {}
-            theirs = (guest.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": form}}, timeout=10) or {}).get("times") or {}
-            apart = [key for key in sorted(theirs, key=int) if key in ours and ours[key] != theirs[key]]
-            first = apart[0] if apart else None
-            keys = sorted({first, str(update - 1), str(update)} - {None}, key=int)
-            return {"first apart": first, **{key: {"owner": ours.get(key), "copy": theirs.get(key)} for key in keys}}
-
-        def steps(host, guest, owner_form, form, update, around):
-            # Each side's real steps (58329), dt, force, LOD and countdowns from a few updates before `around`.
-            ask = {"form": owner_form, "update": update, "steps_from": max(0, around - 4)}
-            ask = {**ask, "handled_from": max(0, around - 4)}
-            ours = host.rpc({"cmd": "graph_stream", "states_at": ask}, timeout=10) or {}
-            theirs = guest.rpc({"cmd": "graph_stream", "states_at": {**ask, "form": form}}, timeout=10) or {}
-            keys = sorted(set(ours.get("steps") or {}) & set(theirs.get("steps") or {}), key=int)
-            return {key: {"owner": ours["steps"][key], "copy": theirs["steps"][key],
-                          "handled": [(ours.get("handled") or {}).get(key), (theirs.get("handled") or {}).get(key)]}
-                    for key in keys if int(key) <= around + 1}
-
-        def handled(game, form, update):
-            return (game.rpc({"cmd": "graph_stream", "states_at": {"form": form, "update": update}}, timeout=10) or {}).get("handled")
-
         def step():
-            taken = {game: ctx.graph_stream(game, {"take": True}).get("actors", []) for game in (host, guest)}
-            # Each direction: an owner's game and the game its copy is on; actors keyed by direction (session ids repeat).
-            for way, (owning, copying) in enumerate(((host, guest), (guest, host))):
-                for actor in taken[owning]:
-                    if actor["role"] == "owner":
-                        owner = owners.setdefault((way, actor["actor"]), {"form": actor["form"], "hashes": {}})
-                        owner["hashes"].update({update: value for update, value in actor.get("hashes", [])})
-                for actor in taken[copying]:
-                    if actor["role"] != "copy":
-                        continue
-                    copies[(way, actor["actor"])] = {key: actor[key] for key in ("form", "on_stream", "last")}
-                    pending.extend(((way, actor["actor"]), actor["form"], update, value) for update, value in actor.get("hashes", []))
+            nonlocal unmatched
+            take()
+            for key, row in owners.items():
+                hashes[key].update(row["hashes"])
+            for key, row in copies.items():
+                pending.extend((key, row["form"], update, digest) for update, digest in row["hashes"])
             waiting = []
-            for actor, form, update, value in pending:
-                expected = owners.get(actor, {}).get("hashes", {}).get(update)
+            for key, form, update, actual in pending:
+                # A replay can arrive between the owner and copy drains. Keep it for the next read.
+                expected = hashes[key].get(update)
                 if expected is None:
-                    waiting.append((actor, form, update, value))
-                elif expected != value:
-                    owning, copying = ((host, guest), (guest, host))[actor[0]]
-                    owner_form = owners[actor]["form"]
-                    owner_states = states(owning, owner_form, update) or []
-                    copy_states = states(copying, form, update) or []
-                    apart = words_apart(owning, copying, owner_form, form, update)
-                    first = int((apart.get("first apart") or {}).get("update", update))
-                    raise ctx.failure(f"[{copying.name or 'host'}] copy {form:X} (actor {actor[1]}) left its owner's graph at update {update} after "
-                                      f"{compared[actor]} equal: owner only {sorted(set(owner_states) - set(copy_states))}, "
-                                      f"copy only {sorted(set(copy_states) - set(owner_states))}; events before (update: "
-                                      f"name taken/refused) owner {events(owning, owner_form, update)}, copy "
-                                      f"{events(copying, form, update)}; variables apart (owner, copy) "
-                                      f"{apart}; steps {steps(owning, copying, owner_form, form, update, first)}; events handled (event <- sender) owner "
-                                      f"{handled(owning, owner_form, update)}, copy {handled(copying, form, update)}; clip times "
-                                      f"{times(owning, copying, owner_form, form, update)}")
+                    if key in owners and owners[key]["last"] < update:
+                        waiting.append((key, form, update, actual))
+                    else:
+                        unmatched += 1
+                elif expected != actual:
+                    difference(key, form, update, expected, actual)
                 else:
-                    compared[actor] += 1
+                    compared[key].add(update)
             pending[:] = waiting
-            return time.monotonic() - started >= seconds or None
+            return time.monotonic() - started >= seconds
 
-        ctx.wait_for(f"[both] {seconds:.0f} s of streamed copies' graphs against their owners'", step, seconds + 30,
-                     explain=lambda: f"copies {copies}, compared {dict(compared)}")
-        # Each copy's updates compared and its owner's in the window: a far owner steps in chunks (63587), not 30 a second.
-        side = lambda actor: "" if actor[0] == 0 else "host:"  # a copy on the host is the guest's player's
-        shown = lambda actor: f"{side(actor)}{copies.get(actor, {}).get('form', 0):X}"
-        return {"compared": {shown(actor): count for actor, count in compared.items()},
-                "coverage": {shown(actor): (count, len(owners[actor]["hashes"])) for actor, count in compared.items() if actor in owners},
-                "by_owner": {(owners[actor]["form"] if actor[0] == 0 else f"guest:{owners[actor]['form']}"): count
-                             for actor, count in compared.items() if actor in owners},
-                "owner_updates": {(value["form"] if actor[0] == 0 else f"guest:{value['form']}"): len(value["hashes"]) for actor, value in owners.items()},
-                "copies": {shown(actor): value for actor, value in copies.items()},
-                "unmatched": len(pending), "owners": len(owners)}
+        ctx.wait_for(f"[both] {seconds:g} s of streamed copies' graphs against their owners'", step, seconds + 30)
+
+        def owner(key):
+            form = owners[key]["form"]
+            return form if key[0] == 0 else f"guest:{form}"
+
+        def copy(key):
+            label = "host:" if key[0] else ""
+            return f"{label}{copies[key]['form']:X}"
+
+        # Missing hashes from partial drains still cost coverage. Replaying a step twice earns one match.
+        totals = {key: max(len(hashes[key]), row["last"] - first[key]) for key, row in owners.items()}
+        live = {key: len(compared[key]) for key in copies.keys() & owners.keys() if copies[key]["on_stream"]}
+        return {"compared": {copy(k): n for k, n in live.items()},
+                "coverage": {copy(k): (n, totals[k]) for k, n in live.items()},
+                "by_owner": {owner(k): n for k, n in live.items()},
+                "owner_updates": {owner(k): n for k, n in totals.items()},
+                "copies": {copy(k): {field: row[field] for field in ("form", "on_stream", "last")} for k, row in copies.items()},
+                "unmatched": unmatched + len(pending), "owners": len(owners)}
 
     def resolve(ctx, value, game):
         """A form id in that game for a handle name, "player", or a number (or hex string) as given."""
@@ -1289,7 +1252,7 @@ class ReproActions:
             def needed(owner_updates):
                 # Most of its owner's updates (the copy runs a little behind), and an owner that stepped: 4 a second at
                 # least, a far graph's longest chunks (fAnimInterpMaxTime 0.25 s).
-                return max(int(4 * seconds), int(0.9 * owner_updates))
+                return max(1, math.ceil(4 * seconds), math.ceil(0.9 * owner_updates))
 
             if name:
                 owner = ctx.resolve(name, "host")

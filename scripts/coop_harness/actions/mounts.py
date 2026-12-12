@@ -196,8 +196,7 @@ class MountsActions:
             return False
         world = (ctx.game(game).read_status() or {}).get("world") or {}
         ridden = [int(form) for form, row in world.items() if (row.get("placement") or {}).get("ridden")]
-        return bool(ridden) and not any(ctx.player_command(game, {"cmd": "graph_bool", "actor": form, "names": ["bIsSynced"]})
-                                        .get("values", {}).get("bIsSynced") for form in ridden)
+        return bool(ridden) and not any(ctx.graph_bools(game, "bIsSynced", actor=form)["bIsSynced"] for form in ridden)
 
     def npc_beside_rider(ctx, instance, npc, horse, right=0.0, ahead=0.0):
         """Stands the host's NPC `npc` (a handle or form id) `right` units to the right of that game's riding player and
@@ -510,8 +509,7 @@ class MountsActions:
             placement = state.get("placement", {})
             bools = ctx.graph_bools(instance, "bIsSynced", "bIsRiding")
             mount = ctx.actor_state(instance, ctx.resolve(horse, instance)) if horse else {}
-            horse_bools = ctx.player_command(instance, {"cmd": "graph_bool", "actor": ctx.resolve(horse, instance),
-                                                        "names": ["bIsSynced"]}).get("values", {}) if horse else {}
+            horse_bools = ctx.graph_bools(instance, "bIsSynced", actor=ctx.resolve(horse, instance)) if horse else {}
             now = (placement.get("riding"), placement.get("getting_on_off"), state.get("state", {}).get("sit_sleep"),
                    bools.get("bIsSynced"), bools.get("bIsRiding"), mount.get("role"),
                    (mount.get("animation") or {}).get("event"), f"synced={horse_bools.get('bIsSynced')}")
