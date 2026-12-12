@@ -709,6 +709,17 @@ TEST_CASE("Only in-flight loose parts lose precision across the request and noti
         CHECK(ToBytes(notice).size() <= 64 + 26 * sample.parts.size());
     }
 
+    SECTION("Axis-aligned poses can sleep at the sent rotation without a quantization turn")
+    {
+        sample.parts.push_back({});
+        sample.parts.front().rotation = {0, 0, 1, 0};
+        const auto request = cross(MessageFrom<RequestBodySample>(sample), RequestMessageFactory{});
+        const auto notice = cross(MessageFrom<NotifyBodySample>(request), NotifyMessageFactory{});
+        REQUIRE(notice.parts.size() == 2);
+        CHECK(notice.parts.front().rotation == sample.parts.front().rotation);
+        CHECK(notice.parts.back().rotation == BodyRotation{});
+    }
+
     SECTION("Large coordinates, fast bodies and invalid readings are never clamped into plausible motion")
     {
         auto& part = sample.parts.front();

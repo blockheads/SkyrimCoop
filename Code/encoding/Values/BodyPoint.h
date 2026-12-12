@@ -40,10 +40,12 @@ struct BodyPoint : BodySample
         {
             Vector<24>(a, aPart.position, 32.f);
             auto& q = aPart.rotation;
-            // Never normalize a corrupt rotation into one the host would accept.
-            bool unit = std::abs(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w - 1.f) < 0.001f;
-            a(unit);
-            if (unit)
+            // A single nonzero component fits exactly in one float. Keep invalid readings for rejection too.
+            const auto components = (q.x != 0) + (q.y != 0) + (q.z != 0) + (q.w != 0);
+            const auto norm = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+            bool packed = components > 1 && std::abs(norm - 1.f) < 0.001f;
+            a(packed);
+            if (packed)
             {
                 glm::quat rotation(q.w, q.x, q.y, q.z);
                 a(Wire::Rotation(rotation));
@@ -51,7 +53,7 @@ struct BodyPoint : BodySample
                     q = {rotation.x, rotation.y, rotation.z, rotation.w};
             }
             else
-                a(q);
+                a(Wire::Present(q.x, q.y, q.z, q.w));
             Vector<16>(a, aPart.linear, 4.f);
             Vector<16>(a, aPart.angular, 512.f);
         }
