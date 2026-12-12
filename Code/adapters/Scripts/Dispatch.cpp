@@ -324,7 +324,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         call.form = Form(frame.Argument(0));
     if (items && call.form)
     {
-        if (nativeName.Is("RemoveItem"))
+        if (kind.task == NativeTask::Remove)
         {
             const auto to = HandleOf(frame.Argument(3));
             // A supplied but invalid target must never turn a transfer into a party price.
@@ -336,7 +336,7 @@ BSScript::CallResult Dispatch::Call(BSScript::IFunction* apFunction, BSScript::S
         auto* item = TESForm::GetById(call.form);
         if (!ItemBase(item))
             call.form = 0; // A specific reference or a form list has its own native semantics.
-        else if (caller && !(caller >> 48) && !call.destination && !nativeName.Is("AddItem") &&
+        else if (caller && !(caller >> 48) && !call.destination && kind.task != NativeTask::Add &&
                  item->formID != static_cast<uint32_t>(kGold))
         {
             auto quest = BSScript::FormIdOfHandle(caller);

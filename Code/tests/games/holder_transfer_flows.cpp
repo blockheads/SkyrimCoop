@@ -1113,9 +1113,9 @@ TEST_CASE("A script handing a guest's mixed stacks to another guest credits the 
     const auto from = p.host.actors.actors.at(second.actor).key.form;
     const auto to = p.host.actors.actors.at(thirdBody.actor).key.form;
     const auto vm = p.host.game.ScriptInput();
-    const auto call = vm->Native(11, {"ObjectReference", "RemoveItem", from, static_cast<uint32_t>(sword.base), to}, 0);
+    const auto call = vm->Native(11, 0).Plan({{"ObjectReference", "RemoveItem"}, from, static_cast<uint32_t>(sword.base), to});
     REQUIRE(call.items);
-    vm->Queue(7, DelayedScript{11, call.cause, false, {}, call.items});
+    vm->Queue(7, DelayedScript{11, call.cause, false, {}, false, call.items});
     p.Settle();
     const auto job = vm->Run(7, 11);
     REQUIRE(job);

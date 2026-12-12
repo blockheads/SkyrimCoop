@@ -81,11 +81,11 @@ struct ScriptGames
 
     void QueueItem(uintptr_t aJob, NativeCall aCall)
     {
-        const auto call = vm->Native(72, aCall, lever);
+        const auto call = vm->Native(72, lever).Plan(aCall);
         REQUIRE(call.items);
         REQUIRE_FALSE(call.debit);
         REQUIRE_FALSE(call.suppress);
-        vm->Queue(aJob, DelayedScript{72, call.cause, false, {}, call.items});
+        vm->Queue(aJob, DelayedScript{72, call.cause, false, {}, false, call.items});
     }
 
     void RunItem(uintptr_t aJob, ScriptItemRun aRun)
@@ -420,8 +420,8 @@ TEST_CASE_METHOD(ScriptGames, "A guest's delayed offering takes one real sword a
     Frames(9);
     vm->Query(2, vm->Event({lever, "OnUpdate"}, {}), lever, {});
     vm->Start(2, 72);
-    QueueItem(41, {"ObjectReference", "RemoveItem", 0x14, sword, chest});
-    QueueItem(42, {"ObjectReference", "RemoveItem", copy, sword, chest});
+    QueueItem(41, {{"ObjectReference", "RemoveItem"}, 0x14, sword, chest});
+    QueueItem(42, {{"ObjectReference", "RemoveItem"}, copy, sword, chest});
     guest.Holders().Use({{chest, 201}});
     Frames(3);
     REQUIRE(holders.objects.at(chest).items.empty());
@@ -443,7 +443,7 @@ TEST_CASE_METHOD(ScriptGames, "A guest's delayed offering takes one real sword a
     CHECK(host.HostItems()->CountStack(ben, offered) == 0);
     CHECK(host.SavePoint());
 
-    QueueItem(43, {"ObjectReference", "RemoveItem", chest, sword, 0x14});
+    QueueItem(43, {{"ObjectReference", "RemoveItem"}, chest, sword, 0x14});
     Frames(2);
     vm->End(72);
     RunItem(43, {plain.base, 1, chest, copy});
@@ -467,8 +467,8 @@ TEST_CASE_METHOD(ScriptGames, "A script adds to the guest's bag and passes coins
     auto& npc = holders.objects[innkeeper];
     npc.handle = 22;
     replicas.objects[innkeeper].handle = 33;
-    QueueItem(31, {"ObjectReference", "AddItem", copy, 15});
-    QueueItem(32, {"ObjectReference", "RemoveItem", 0x14, 15, innkeeper});
+    QueueItem(31, {{"ObjectReference", "AddItem"}, copy, 15});
+    QueueItem(32, {{"ObjectReference", "RemoveItem"}, 0x14, 15, innkeeper});
     Frames();
     CHECK(awayBag.bag[goldStack] == 5);
     RunItem(31, {kGold, 4, {}, copy});
@@ -485,7 +485,7 @@ TEST_CASE_METHOD(ScriptGames, "A script adds to the guest's bag and passes coins
     CHECK(npc.items.at(goldStack) == 8);
     CHECK(awayBag.bag[goldStack] == 1);
     CHECK(holders.writes == 3);
-    QueueItem(33, {"ObjectReference", "RemoveItem", innkeeper, 15, copy});
+    QueueItem(33, {{"ObjectReference", "RemoveItem"}, innkeeper, 15, copy});
     RunItem(33, {kGold, 20, innkeeper, copy});
     Frames(12);
     CHECK(npc.items.empty());
@@ -502,7 +502,7 @@ TEST_CASE_METHOD(ScriptGames, "A delayed deposit cannot charge the guest for a r
     vm->Query(1, Pick(), 12, {});
     vm->Start(1, 72);
     holders.objects[innkeeper].handle = 22;
-    QueueItem(31, {"ObjectReference", "RemoveItem", 0x14, 15, innkeeper});
+    QueueItem(31, {{"ObjectReference", "RemoveItem"}, 0x14, 15, innkeeper});
     RunItem(31, {kGold, 5, homeActors.actors.at(second.actor).key.form, innkeeper});
     SECTION("native refusal")
     {
@@ -541,8 +541,8 @@ TEST_CASE_METHOD(ScriptGames, "An item added and consumed in one script stays or
     vm->Start(1, 72);
     holders.objects[chest].handle = 23;
     holders.reading = true;
-    QueueItem(1, {"ObjectReference", "RemoveItem", 0x14, 15, chest});
-    QueueItem(2, {"ObjectReference", "AddItem", 0x14, sword});
+    QueueItem(1, {{"ObjectReference", "RemoveItem"}, 0x14, 15, chest});
+    QueueItem(2, {{"ObjectReference", "AddItem"}, 0x14, sword});
     const auto copy = homeActors.actors.at(second.actor).key.form;
     RunItem(1, {kGold, 1, copy, chest});
     RunItem(2, {item.base, 3, {}, copy});
@@ -575,12 +575,12 @@ TEST_CASE_METHOD(ScriptGames, "A script can hand one stack between two players w
     // This time PlayerRef really is the host. The copy is an explicit script variable.
     vm->Query(1, ScriptCause{world, {{}, {}, ana, first}}, lever, {});
     vm->Start(1, 72);
-    QueueItem(61, {"ObjectReference", "RemoveItem", copy, 15, 0x14});
+    QueueItem(61, {{"ObjectReference", "RemoveItem"}, copy, 15, 0x14});
     RunItem(61, {kGold, 4, copy, 0x14});
     Frames();
     CHECK(awayBag.bag[goldStack] == 1);
     CHECK(homeBag.bag[goldStack] == 5);
-    QueueItem(62, {"ObjectReference", "RemoveItem", 0x14, 15, copy});
+    QueueItem(62, {{"ObjectReference", "RemoveItem"}, 0x14, 15, copy});
     RunItem(62, {kGold, 3, 0x14, copy});
     Frames();
     CHECK(awayBag.bag[goldStack] == 4);
@@ -616,7 +616,7 @@ TEST_CASE_METHOD(ScriptGames, "An oversized script withdrawal cannot take a late
     npc.items[goldStack] = 3;
     holders.chunk = 2;
     holders.duringWrite = [&] { holders.reading = true; };
-    QueueItem(91, {"ObjectReference", "RemoveItem", innkeeper, 15, 0x14});
+    QueueItem(91, {{"ObjectReference", "RemoveItem"}, innkeeper, 15, 0x14});
     RunItem(91, {kGold, 20, innkeeper, homeActors.actors.at(second.actor).key.form});
     Frames();
     REQUIRE(npc.items.at(goldStack) == 1);
