@@ -7,7 +7,9 @@
 #include <core/Posted.h>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
+#include <windows.h>
 
 struct IDXGISwapChain; // NOLINT(cppcoreguidelines-virtual-class-destructor): a COM interface, as Windows declares it
 
@@ -25,15 +27,22 @@ struct UiService
     // One input chain, including empty spans. True consumes the whole chain.
     [[nodiscard]] bool TakeInput(std::span<const Ui::Button> aButtons) noexcept;
 
-    // Serialized draw callbacks, including loading frames. Only these touch RmlUi and D3D.
-    void Create(IDXGISwapChain* apSwapChain) noexcept;
+    // Pin a borrowed swap chain. Only the serialized draws initialize and use RmlUi.
+    void Attach(IDXGISwapChain* apSwapChain) noexcept;
     void Render() noexcept;
-    void Reload() noexcept;
 
   private:
+    struct ClipboardCopy
+    {
+        HWND window;
+        std::string text;
+    };
     struct Documents;
     std::atomic<std::shared_ptr<const Ui::Snapshot>> m_published{std::make_shared<const Ui::Snapshot>()};
     Coop::Posted<Ui::Intent> m_intents;
+    Coop::Posted<ClipboardCopy> m_copies;
     UiInput m_input;
+    std::atomic<std::shared_ptr<IDXGISwapChain>> m_attached;
+    std::shared_ptr<IDXGISwapChain> m_rendered;
     std::unique_ptr<Documents> m_pDocuments;
 };

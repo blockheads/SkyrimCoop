@@ -28,5 +28,12 @@ inline constexpr ptrdiff_t SwingImpulseCall = 0x6BE;
 inline constexpr uint32_t WerewolfAvailablePerks = 326; // six default objects inserted at 188 and 263
 inline constexpr size_t LockpickShift = 0x14;
 #endif
+
+// Presentation patch sites, Steam 1.7.104. Recheck these when targeting another runtime.
+inline constexpr size_t RendererWindowStyle = 0x175; // Renderer::Init (77226)
+inline constexpr size_t KeyboardCooperativeFlags = 0x57; // keyboard initialization (68781)
+inline constexpr ptrdiff_t RendererStopTimerCall = 9; // Renderer::End (77246)
+inline constexpr size_t CursorPostDisplaySlot = 6; // CursorMenu vtable (215246)
+
 inline constexpr uint32_t PackedVersion = (Version[0] << 24) | (Version[1] << 16) | (Version[2] << 4) | Version[3];
 }

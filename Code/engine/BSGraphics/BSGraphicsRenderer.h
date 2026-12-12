@@ -31,12 +31,9 @@ struct RendererWindow
     int uiWindowHeight;
     IDXGISwapChain* pSwapChain;
     BSGraphics::RenderTarget SwapChainRenderTarget;
-
-    [[nodiscard]] bool IsForeground() const noexcept;
 };
 
 [[nodiscard]] RendererWindow* GetMainWindow() noexcept;
-[[nodiscard]] bool RequestClose(HWND aWindow) noexcept;
 
 struct DepthStencilTarget
 {

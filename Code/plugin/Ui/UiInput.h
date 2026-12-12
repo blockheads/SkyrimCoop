@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Ui/UiSnapshot.h>
-#include <core/Posted.h>
 #include <mutex>
 #include <span>
 #include <string>
@@ -35,8 +34,10 @@ class UiInput
     };
 
     [[nodiscard]] bool Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acLatest,
-                            Coop::Posted<Ui::Intent>& aIntents) noexcept;
+                            std::vector<Ui::Intent>& aIntents) noexcept;
     [[nodiscard]] Frame Read(const Ui::Snapshot& acShown, bool aChatLoaded, bool aJoinLoaded) noexcept;
+
+    void Reset() noexcept;
 
   private:
     [[nodiscard]] bool TakePanel(const Ui::Button& acButton) noexcept;

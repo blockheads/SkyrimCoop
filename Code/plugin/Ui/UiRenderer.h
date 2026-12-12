@@ -60,7 +60,7 @@ private:
 
     bool CreateResources() noexcept;
     Rml::TextureHandle CreateTexture(const void* apPixels, int aWidth, int aHeight) noexcept;
-    void UploadConstants(Rml::Vector2f aTranslation) noexcept;
+    [[nodiscard]] bool UploadConstants(Rml::Vector2f aTranslation) noexcept;
 
     ID3D11Device* m_pDevice;
     ID3D11DeviceContext* m_pContext;

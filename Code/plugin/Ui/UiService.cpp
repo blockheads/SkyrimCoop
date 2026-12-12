@@ -81,7 +81,7 @@ void CopyToClipboard(HWND aWindow, const Rml::String& acText) noexcept
 // The bound models stay at fixed addresses for the lifetime of the RmlUi context.
 struct UiService::Documents final : Rml::EventListener
 {
-    explicit Documents(Coop::Posted<Ui::Intent>& aIntents) noexcept : m_intents(aIntents)
+    explicit Documents(UiService& aService) noexcept : m_service(aService)
     {
         m_party.Visible = false;
         m_party.Opacity = 0.f;
@@ -93,11 +93,11 @@ struct UiService::Documents final : Rml::EventListener
     }
     NO_COPY_MOVE(Documents);
 
-    [[nodiscard]] bool Create(IDXGISwapChain* apSwapChain) noexcept;
+    [[nodiscard]] bool Create(IDXGISwapChain& aSwapChain, const DXGI_SWAP_CHAIN_DESC& acDesc) noexcept;
     void LoadDocuments() noexcept;
     void Reload() noexcept;
     [[nodiscard]] std::filesystem::file_time_type LastChange() const noexcept;
-    void Render(const Ui::Snapshot& acShown, UiInput& aInput) noexcept;
+    void Render(const Ui::Snapshot& acShown, Rml::Vector2i aSize) noexcept;
     void UpdateParty(const Ui::Snapshot& acShown) noexcept;
     void UpdateChat(const Ui::Snapshot& acShown, const UiInput::Frame& acInput) noexcept;
     void UpdateDeath(const Ui::DeathPanel& acDeath) noexcept;
@@ -106,16 +106,15 @@ struct UiService::Documents final : Rml::EventListener
     void PostPick(size_t aRow) noexcept;
     void ProcessEvent(Rml::Event& aEvent) override;
 
-    Coop::Posted<Ui::Intent>& m_intents;
+    UiService& m_service;
     UiSystem m_system;
     std::unique_ptr<UiRenderer> m_pRenderer;
-    IDXGISwapChain* m_pSwapChain{};
     HWND m_window{};
     Rml::Context* m_pContext{};
     Rml::ElementDocument* m_pJoin{};
     bool m_initialized{}, m_chatLoaded{};
     Rml::String m_directory;
-    std::filesystem::file_time_type m_lastChange;
+    std::filesystem::file_time_type m_lastChange{};
     std::chrono::steady_clock::time_point m_nextCheck;
 
     Ui::PlayerColors m_playerColors;
@@ -139,48 +138,86 @@ void UiService::Publish(Ui::Snapshot aView)
 
 std::vector<Ui::Intent> UiService::Drain()
 {
+    // Clipboard operations can send window messages. Never issue them from a draw.
+    for (const auto& cCopy : m_copies.Drain())
+        if (IsWindow(cCopy.window))
+            CopyToClipboard(cCopy.window, cCopy.text);
     return m_intents.Drain();
 }
 
 bool UiService::TakeInput(std::span<const Ui::Button> aButtons) noexcept
 {
     const auto cView = m_published.load(std::memory_order_acquire);
-    return m_input.Take(aButtons, *cView, m_intents);
+    std::vector<Ui::Intent> intents;
+    const bool cTaken = m_input.Take(aButtons, *cView, intents);
+    // The input lock is released before taking the post queue's lock.
+    for (auto& intent : intents)
+        m_intents.Post(std::move(intent));
+    return cTaken;
 }
 
-void UiService::Create(IDXGISwapChain* apSwapChain) noexcept
+void UiService::Attach(IDXGISwapChain* apSwapChain) noexcept
 {
-    if (m_pDocuments || !apSwapChain)
-        return;
-    auto pDocuments = std::make_unique<Documents>(m_intents);
-    if (pDocuments->Create(apSwapChain))
-        m_pDocuments = std::move(pDocuments);
+    std::shared_ptr<IDXGISwapChain> chain;
+    if (apSwapChain)
+    {
+        apSwapChain->AddRef();
+        chain = {apSwapChain, [](IDXGISwapChain* apChain) { apChain->Release(); }};
+    }
+    m_attached.store(std::move(chain));
 }
 
 void UiService::Render() noexcept
 {
-    if (!m_pDocuments)
+    const auto cChain = m_attached.load();
+    if (cChain != m_rendered)
+    {
+        m_input.Reset();
+        m_pDocuments.reset();
+        m_rendered.reset();
+    }
+    if (!cChain)
         return;
-    const auto cView = m_published.load(std::memory_order_acquire);
-    m_pDocuments->Render(*cView, m_input);
-}
-
-void UiService::Reload() noexcept
-{
+    DXGI_SWAP_CHAIN_DESC desc{};
+    if (FAILED(cChain->GetDesc(&desc)) || !desc.BufferDesc.Width || !desc.BufferDesc.Height ||
+        desc.BufferDesc.Width > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION ||
+        desc.BufferDesc.Height > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
+    {
+        m_input.Reset();
+        if (m_pDocuments)
+            m_pDocuments->ResetPointer();
+        return;
+    }
+    if (!m_rendered)
+    {
+        // One initialization attempt per device, even if RmlUi or shader creation fails.
+        m_rendered = cChain;
+        auto pDocuments = std::make_unique<Documents>(*this);
+        if (pDocuments->Create(*cChain, desc))
+            m_pDocuments = std::move(pDocuments);
+    }
     if (m_pDocuments)
-        m_pDocuments->Reload();
+    {
+        const auto cView = m_published.load(std::memory_order_acquire);
+        m_pDocuments->Render(*cView, {int(desc.BufferDesc.Width), int(desc.BufferDesc.Height)});
+    }
 }
 
-bool UiService::Documents::Create(IDXGISwapChain* apSwapChain) noexcept
+bool UiService::Documents::Create(IDXGISwapChain& aSwapChain, const DXGI_SWAP_CHAIN_DESC& acDesc) noexcept
 {
     ID3D11Device* pDevice = nullptr;
     ID3D11DeviceContext* pDeviceContext = nullptr;
-    if (FAILED(apSwapChain->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&pDevice))))
+    if (FAILED(aSwapChain.GetDevice(IID_PPV_ARGS(&pDevice))) || !pDevice)
     {
         spdlog::error("UI: no D3D11 device");
         return false;
     }
     pDevice->GetImmediateContext(&pDeviceContext);
+    if (!pDeviceContext)
+    {
+        pDevice->Release();
+        return false;
+    }
     m_pRenderer = std::make_unique<UiRenderer>(pDevice, pDeviceContext);
     pDeviceContext->Release();
     pDevice->Release();
@@ -190,7 +227,6 @@ bool UiService::Documents::Create(IDXGISwapChain* apSwapChain) noexcept
         return false;
     }
 
-    m_pSwapChain = apSwapChain;
     m_directory = UiDirectory();
     Rml::SetSystemInterface(&m_system);
     Rml::SetRenderInterface(m_pRenderer.get());
@@ -208,11 +244,8 @@ bool UiService::Documents::Create(IDXGISwapChain* apSwapChain) noexcept
         if (!Rml::LoadFontFace(m_directory + "/fonts/" + pFont))
             spdlog::error("UI: font {} not found in {}", pFont, m_directory);
 
-    DXGI_SWAP_CHAIN_DESC desc{};
-    if (FAILED(apSwapChain->GetDesc(&desc)))
-        return false;
-    m_window = desc.OutputWindow;
-    m_pContext = Rml::CreateContext("game", {int(desc.BufferDesc.Width), int(desc.BufferDesc.Height)});
+    m_window = acDesc.OutputWindow;
+    m_pContext = Rml::CreateContext("game", {int(acDesc.BufferDesc.Width), int(acDesc.BufferDesc.Height)});
 
     if (!m_pContext || !m_party.Bind(*m_pContext) || !m_chat.Bind(*m_pContext) || !m_join.Bind(*m_pContext) ||
         !m_death.Bind(*m_pContext))
@@ -223,8 +256,8 @@ bool UiService::Documents::Create(IDXGISwapChain* apSwapChain) noexcept
 
     m_lastChange = LastChange();
     LoadDocuments();
-    spdlog::info("UI: RmlUi {} ready, {}x{}, documents from {}", Rml::GetVersion(), desc.BufferDesc.Width,
-                 desc.BufferDesc.Height, m_directory);
+    spdlog::info("UI: RmlUi {} ready, {}x{}, documents from {}", Rml::GetVersion(), acDesc.BufferDesc.Width,
+                 acDesc.BufferDesc.Height, m_directory);
     return true;
 }
 
@@ -260,14 +293,19 @@ void UiService::Documents::Reload() noexcept
 std::filesystem::file_time_type UiService::Documents::LastChange() const noexcept
 {
     std::error_code error;
-    std::filesystem::file_time_type newest{};
-    for (const auto& cEntry : std::filesystem::recursive_directory_iterator(m_directory, error))
-        if (cEntry.is_regular_file(error))
-            newest = std::max(newest, cEntry.last_write_time(error));
-    return newest;
+    auto newest = std::filesystem::file_time_type::min();
+    std::filesystem::recursive_directory_iterator entry(m_directory, error);
+    while (!error && entry != std::filesystem::recursive_directory_iterator{})
+    {
+        if (entry->is_regular_file(error))
+            newest = std::max(newest, entry->last_write_time(error));
+        if (!error)
+            entry.increment(error);
+    }
+    return error ? m_lastChange : newest;
 }
 
-void UiService::Documents::Render(const Ui::Snapshot& acShown, UiInput& aInput) noexcept
+void UiService::Documents::Render(const Ui::Snapshot& acShown, Rml::Vector2i aSize) noexcept
 {
     // Edited documents and styles show up by themselves.
     if (const auto cNow = std::chrono::steady_clock::now(); cNow >= m_nextCheck)
@@ -281,23 +319,19 @@ void UiService::Documents::Render(const Ui::Snapshot& acShown, UiInput& aInput) 
         }
     }
 
-    DXGI_SWAP_CHAIN_DESC desc{};
-    if (FAILED(m_pSwapChain->GetDesc(&desc)))
-        return;
-    const Rml::Vector2i cSize{int(desc.BufferDesc.Width), int(desc.BufferDesc.Height)};
-    if (cSize != m_pContext->GetDimensions())
-        m_pContext->SetDimensions(cSize);
+    if (aSize != m_pContext->GetDimensions())
+        m_pContext->SetDimensions(aSize);
     // Laid out for 1080 lines: the same proportions at any resolution.
-    m_pContext->SetDensityIndependentPixelRatio(float(cSize.y) / 1080.f);
+    m_pContext->SetDensityIndependentPixelRatio(float(aSize.y) / 1080.f);
 
-    const auto cInput = aInput.Read(acShown, m_chatLoaded, m_pJoin != nullptr);
+    const auto cInput = m_service.m_input.Read(acShown, m_chatLoaded, m_pJoin != nullptr);
     UpdateParty(acShown);
     UpdateChat(acShown, cInput);
     UpdateJoin(acShown, cInput.actions);
-    UpdateDeath(acShown.death);
+    UpdateDeath(acShown.content.death);
     m_pContext->Update();
 
-    m_pRenderer->BeginFrame(cSize.x, cSize.y);
+    m_pRenderer->BeginFrame(aSize.x, aSize.y);
     m_pContext->Render();
     m_pRenderer->EndFrame();
 }
@@ -305,10 +339,10 @@ void UiService::Documents::Render(const Ui::Snapshot& acShown, UiInput& aInput) 
 void UiService::Documents::UpdateParty(const Ui::Snapshot& acShown) noexcept
 {
     Rml::Vector<Ui::Member> members;
-    if (acShown.connected)
+    if (acShown.content.connected)
     {
-        members.reserve(acShown.party.size());
-        for (const auto& cPlayer : acShown.party)
+        members.reserve(acShown.content.party.size());
+        for (const auto& cPlayer : acShown.content.party)
         {
             const float cHealth = cPlayer.health >= 0.f ? std::min(cPlayer.health, 1.f) : -1.f;
             members.push_back({cPlayer.name, cPlayer.host, cPlayer.level, cHealth, m_playerColors.ForName(cPlayer.name)});
@@ -323,7 +357,8 @@ void UiService::Documents::UpdateParty(const Ui::Snapshot& acShown) noexcept
         m_party.Members = std::move(members);
         m_party.Handle.DirtyVariable("members");
     }
-    m_partyActivity.Update(m_party.Members, acShown.connected, acShown.hudVisible, std::chrono::steady_clock::now());
+    m_partyActivity.Update(m_party.Members, acShown.content.connected, acShown.hudVisible,
+                           std::chrono::steady_clock::now());
     if (m_party.Opacity != m_partyActivity.Opacity())
     {
         m_party.Opacity = m_partyActivity.Opacity();
@@ -347,9 +382,9 @@ void UiService::Documents::UpdateChat(const Ui::Snapshot& acShown, const UiInput
     }
 
     Rml::Vector<Ui::ReceivedLine> received;
-    const auto cCount = std::min(acShown.chat.size(), Ui::cChatLinesOpen);
+    const auto cCount = std::min(acShown.content.chat.size(), Ui::cChatLinesOpen);
     received.reserve(cCount);
-    for (const auto& cEntry : std::span(acShown.chat).last(cCount))
+    for (const auto& cEntry : std::span(acShown.content.chat).last(cCount))
     {
         Ui::ChatLine line{cEntry.name, cEntry.text, cEntry.system};
         line.Perished = cEntry.perished;
@@ -466,7 +501,7 @@ void UiService::Documents::UpdateJoin(const Ui::Snapshot& acShown, std::span<con
             PostPick(static_cast<size_t>(m_join.Selected));
             break;
         case Back:
-            m_intents.Post(Ui::Back{m_revision});
+            m_service.m_intents.Post(Ui::Back{m_revision});
             break;
         }
     }
@@ -475,7 +510,7 @@ void UiService::Documents::UpdateJoin(const Ui::Snapshot& acShown, std::span<con
 void UiService::Documents::PostPick(size_t aRow) noexcept
 {
     if (aRow < m_join.Characters.size())
-        m_intents.Post(Ui::PickCharacter{m_revision, aRow});
+        m_service.m_intents.Post(Ui::PickCharacter{m_revision, aRow});
 }
 
 void UiService::Documents::ProcessEvent(Rml::Event& aEvent)
@@ -488,9 +523,9 @@ void UiService::Documents::ProcessEvent(Rml::Event& aEvent)
         if (cId.empty())
             continue;
         if (cId == "copy")
-            CopyToClipboard(m_window, m_join.CopyText());
+            m_service.m_copies.Post({m_window, m_join.CopyText()});
         else if (cId == "back" || cId == "back-out")
-            m_intents.Post(Ui::Back{m_revision});
+            m_service.m_intents.Post(Ui::Back{m_revision});
         else if (cId.starts_with("pick-"))
         {
             size_t row{};

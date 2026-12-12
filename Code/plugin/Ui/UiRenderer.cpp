@@ -157,6 +157,13 @@ ID3DBlob* Compile(const char* apEntry, const char* apTarget) noexcept
 // DDS, ... ; Wine implements it).
 bool DecodeImage(const Rml::String& acPath, std::vector<uint8_t>& aPixels, UINT& aWidth, UINT& aHeight) noexcept
 {
+    const int cLength = MultiByteToWideChar(CP_UTF8, 0, acPath.c_str(), -1, nullptr, 0);
+    if (cLength <= 0)
+        return false;
+    std::wstring path(static_cast<size_t>(cLength), L'\0');
+    if (!MultiByteToWideChar(CP_UTF8, 0, acPath.c_str(), -1, path.data(), cLength))
+        return false;
+
     const bool cUninitialize = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
     IWICImagingFactory* pFactory = nullptr;
     IWICBitmapDecoder* pDecoder = nullptr;
@@ -164,16 +171,12 @@ bool DecodeImage(const Rml::String& acPath, std::vector<uint8_t>& aPixels, UINT&
     IWICFormatConverter* pConverter = nullptr;
     bool decoded = false;
 
-    const int cLength = MultiByteToWideChar(CP_UTF8, 0, acPath.c_str(), -1, nullptr, 0);
-    std::wstring path(static_cast<size_t>(cLength > 0 ? cLength - 1 : 0), L'\0');
-    if (cLength > 0)
-        MultiByteToWideChar(CP_UTF8, 0, acPath.c_str(), -1, path.data(), cLength);
-
     if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pFactory))) &&
         SUCCEEDED(pFactory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &pDecoder)) &&
         SUCCEEDED(pDecoder->GetFrame(0, &pFrame)) && SUCCEEDED(pFactory->CreateFormatConverter(&pConverter)) &&
         SUCCEEDED(pConverter->Initialize(pFrame, GUID_WICPixelFormat32bppPRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom)) &&
-        SUCCEEDED(pConverter->GetSize(&aWidth, &aHeight)))
+        SUCCEEDED(pConverter->GetSize(&aWidth, &aHeight)) && aWidth && aHeight &&
+        aWidth <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION && aHeight <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
     {
         aPixels.resize(size_t(aWidth) * aHeight * 4);
         decoded = SUCCEEDED(pConverter->CopyPixels(nullptr, aWidth * 4, static_cast<UINT>(aPixels.size()), aPixels.data()));
@@ -232,6 +235,7 @@ UiRenderer::UiRenderer(ID3D11Device* apDevice, ID3D11DeviceContext* apContext) n
     {
         constexpr uint32_t cWhite = 0xFFFFFFFF;
         m_white = CreateTexture(&cWhite, 1, 1);
+        m_ready = m_white != 0;
     }
 }
 
@@ -442,7 +446,8 @@ void UiRenderer::RenderGeometry(Rml::CompiledGeometryHandle aGeometry, Rml::Vect
     if (!pGeometry || !pTexture)
         return;
 
-    UploadConstants(aTranslation);
+    if (!UploadConstants(aTranslation))
+        return;
     constexpr UINT cStride = sizeof(Rml::Vertex);
     constexpr UINT cOffset = 0;
     m_pContext->IASetVertexBuffers(0, 1, &pGeometry->pVertices, &cStride, &cOffset);
@@ -476,6 +481,10 @@ Rml::TextureHandle UiRenderer::LoadTexture(Rml::Vector2i& aDimensions, const Rml
 
 Rml::TextureHandle UiRenderer::GenerateTexture(Rml::Span<const Rml::byte> aSource, Rml::Vector2i aDimensions)
 {
+    if (aDimensions.x <= 0 || aDimensions.y <= 0 || aDimensions.x > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION ||
+        aDimensions.y > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION ||
+        aSource.size() < size_t(aDimensions.x) * size_t(aDimensions.y) * 4)
+        return 0;
     return CreateTexture(aSource.data(), aDimensions.x, aDimensions.y);
 }
 
@@ -535,16 +544,17 @@ void UiRenderer::SetTransform(const Rml::Matrix4f* apTransform)
     m_transform = apTransform ? m_projection * *apTransform : m_projection;
 }
 
-void UiRenderer::UploadConstants(Rml::Vector2f aTranslation) noexcept
+bool UiRenderer::UploadConstants(Rml::Vector2f aTranslation) noexcept
 {
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(m_pContext->Map(m_pConstants, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-        return;
+        return false;
     auto* pConstants = static_cast<Constants*>(mapped.pData);
     std::memcpy(pConstants->Transform, m_transform.data(), sizeof(pConstants->Transform));
     pConstants->Translation[0] = aTranslation.x;
     pConstants->Translation[1] = aTranslation.y;
     m_pContext->Unmap(m_pConstants, 0);
+    return true;
 }
 
 Rml::CompiledShaderHandle UiRenderer::CompileShader(const Rml::String& acName, const Rml::Dictionary& acParameters)
@@ -611,7 +621,8 @@ void UiRenderer::RenderShader(Rml::CompiledShaderHandle aShader, Rml::CompiledGe
     std::memcpy(mapped.pData, pGradient, sizeof(GradientConstants));
     m_pContext->Unmap(m_pGradientConstants, 0);
 
-    UploadConstants(aTranslation);
+    if (!UploadConstants(aTranslation))
+        return;
     constexpr UINT cStride = sizeof(Rml::Vertex);
     constexpr UINT cOffset = 0;
     m_pContext->IASetVertexBuffers(0, 1, &pGeometry->pVertices, &cStride, &cOffset);

@@ -102,13 +102,13 @@ bool UiInput::TakePanel(const Ui::Button& acButton) noexcept
 }
 
 bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acLatest,
-                   Coop::Posted<Ui::Intent>& aIntents) noexcept
+                   std::vector<Ui::Intent>& aIntents) noexcept
 {
     std::scoped_lock lock(m_lock);
     // A menu can take over between frames. New controls start taking input once drawn.
     const bool cCurrent = m_revision == acLatest.revision;
-    const bool cGameplay = cCurrent && acLatest.onlyHudOpen && !m_buttons;
-    const bool cChat = cGameplay && acLatest.connected && m_chatAvailable;
+    const bool cGameplay = cCurrent && acLatest.onlyHudOpen && !m_buttons && !acLatest.join.Buttons();
+    const bool cChat = cGameplay && acLatest.content.connected && m_chatAvailable;
     if (!cChat)
         CloseChat();
 
@@ -125,17 +125,17 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
 
         if (closed)
             continue; // Only track modifiers for the rest of the chain that closed chat.
-        if (cCurrent && m_buttons && TakePanel(cButton))
+        if (cCurrent && m_buttons && acLatest.join.Buttons() && TakePanel(cButton))
         {
             taken = true;
             continue;
         }
-        if (cGameplay && !m_pending.open && m_spectating && acLatest.spectating)
+        if (cGameplay && !m_pending.open && m_spectating && acLatest.content.spectating)
         {
             if (const int cDirection = CycleDirection(cButton))
             {
                 if (cButton.press)
-                    aIntents.Post(Ui::CycleSpectator{m_revision, cDirection});
+                    aIntents.emplace_back(Ui::CycleSpectator{m_revision, cDirection});
                 taken = true;
                 continue;
             }
@@ -155,7 +155,7 @@ bool UiInput::Take(std::span<const Ui::Button> aButtons, const Ui::Snapshot& acL
         if (IsEnter(cCode) || cCode == cEscape)
         {
             if (IsEnter(cCode) && !m_pending.draft.empty())
-                aIntents.Post(Ui::SubmitChat{m_revision, std::move(m_pending.draft)});
+                aIntents.emplace_back(Ui::SubmitChat{m_revision, std::move(m_pending.draft)});
             CloseChat();
             closed = true;
         }
@@ -179,12 +179,20 @@ UiInput::Frame UiInput::Read(const Ui::Snapshot& acShown, bool aChatLoaded, bool
     if (m_revision != acShown.revision || m_buttons != cButtons || m_picker != cPicker)
         m_pending.actions.clear();
 
-    m_chatAvailable = aChatLoaded && acShown.connected && acShown.onlyHudOpen && !cButtons;
+    m_chatAvailable = aChatLoaded && acShown.content.connected && acShown.onlyHudOpen && !cButtons;
     if (!m_chatAvailable || m_revision != acShown.revision)
         CloseChat();
     m_revision = acShown.revision;
     m_buttons = cButtons;
     m_picker = cPicker;
-    m_spectating = acShown.spectating && acShown.onlyHudOpen;
+    m_spectating = acShown.content.spectating && acShown.onlyHudOpen;
     return {m_pending.open, m_pending.draft, std::exchange(m_pending.actions, {})};
+}
+
+void UiInput::Reset() noexcept
+{
+    std::scoped_lock lock(m_lock);
+    m_pending = {};
+    m_chatAvailable = m_buttons = m_picker = m_spectating = false;
+    m_leftShift = m_rightShift = false;
 }

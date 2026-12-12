@@ -6,6 +6,7 @@ loads the same files on Linux with fixtures and the stock GLFW/GL3 backend. No S
 | Location | Responsibility |
 |---|---|
 | `Code/ui_models` / `UiModels` | Engine-free models, shared player colors, party activity/fade policy and RmlUi bindings |
+| `Presentation` | Plugin lifetime, native UI callbacks, publication and intent dispatch to the caller |
 | `UiSnapshot.h` | Plain values for the plugin, input callbacks and UI |
 | `UiService` | Published view, intent queue, document bindings, party order and chat expiry |
 | `UiInput` | Input capture, chat editing, picker keys, mouse buttons and spectator controls |
@@ -167,32 +168,31 @@ is frozen; normal interactive and game clocks run normally. Fonts and image file
 
 ## Plugin interface
 
-Build `UiService.cpp`, `UiInput.cpp` and `UiRenderer.cpp` with the plugin and link `UiModels`.
-Keep one `UiService` alive until input and draw callbacks have stopped. Its RmlUi context uses
-`Data/SKSE/Plugins/SkyrimCoop/ui` or `SKYRIMCOOP_UI_DIR`.
+Build `Ui/*.cpp` into `SkyrimCoopObjects` and add its `UiModels` dependency. The plugin already
+includes the intercepts, native adapters, RmlUi and D3D11 dependencies. Use the deployed documents in
+`Data/SKSE/Plugins/SkyrimCoop/ui` or set `SKYRIMCOOP_UI_DIR`.
 
-1. On the serial update, call `Publish(Ui::Snapshot)` with a complete view. The UI pins one immutable
-   version per draw. All native observations belong on the plugin side.
-   - Supply the other players in `party`, with health in 0..1 or -1 while absent. Set `connected`
-     for party activity and chat. Set `onlyHudOpen` when gameplay owns the keyboard. This differs
-     from `hudVisible`, which controls party visibility.
-   - Keep the last twelve `chat` entries oldest first, including the original steady-clock `at`.
-     The UI expires closed lines after ten seconds. The producer owns any longer history.
-   - Supply the join panel's visibility, state, progress, final wording and ordered choice labels.
-     Provide `cursor` in back-buffer pixels only while the menu pointer is up. Supply the death
-     banner, leash countdown and `spectating` flag separately.
-   - Change `revision` when the session, actionable panel or choice list is replaced, even if
-     replacement choices have identical labels. Keep it stable during ordinary frame updates.
-2. For each input chain, pass the keyboard and mouse buttons in order to `TakeInput`. Each
-   `Ui::Button` has a device, DirectInput code and press/release flags. Include held buttons with
-   both flags false. Pass an empty span for chains without buttons. A true result consumes the
-   entire chain so typing also blocks movement and actions.
-3. Serialize `Create(swapChain)`, `Render()` and any explicit `Reload()`. Render once per frame
-   [under the menu cursor or at frame end](../../../docs/re/systems/ui-rendering.md), including
-   [loading frames](../../../docs/re/systems/main-loop-and-papyrus-vm.md). Drawing handles
-   hit testing, scrolling and Copy. It never calls back into gameplay.
-4. On the serial update, call `Drain()`. Check each intent against the current revision and
-   allowed actions before applying it, including after an earlier intent changed the session.
+Use `Coop::Presentation` from `Ui/Presentation.h` on the main thread.
+
+1. Call `Initialize()` once after the address database loads and before `Hooks::Initializer::RunAll()`.
+   The callback table stays fixed. A reloaded plugin attaches to the existing swap chain.
+2. Between frames (36564), call `Update(panel, std::move(content))` even in menus. Supply the
+   current `Coop::JoinPanel` from `DescribeJoin`. Advance its revision for each new session, offer or
+   notice, including replacement offers with identical labels. Keep it stable across ordinary updates.
+   `Ui::Content` supplies the other players, recent chat, death banner, leash countdown, connection
+   and spectating flags. Health is a fraction or -1 while absent. Preserve the last twelve chat
+   entries oldest first with their original steady-clock receipt times.
+3. Apply the returned intents on the serial gameplay update. `Update` filters older revisions.
+   Recheck the current panel and permissions after each action. Pass the current panel, input
+   revision and row (or `std::nullopt` for Back) to `DecideJoinAction`.
+4. Call `Shutdown()` between frames before removing hooks or shutting down logging. A false result
+   stops new UI work and asks for another attempt on a later frame. Finish unloading only after true.
+
+The adapter samples menus, HUD clips and the cursor during publication. The renderer pins one immutable
+view per [draw](../../../docs/re/systems/ui-rendering.md), including
+[loading frames](../../../docs/re/systems/main-loop-and-papyrus-vm.md). Input callbacks borrow one
+chain and forward plain buttons, including an empty span when chat owns a chain with no button events.
+Drawing handles hit testing and scrolling. Copy runs on the next main-thread update.
 
 | Intent | Plugin input |
 |---|---|
@@ -203,11 +203,11 @@ Keep one `UiService` alive until input and draw callbacks have stopped. Its RmlU
 
 ## Character picker
 
-The session owns which characters are offered and what happens after choosing or backing out.
-For `choosing_character`, pass each `Choice.name` as the full display label, including the level
-from the [entry preview](../../../docs/requirements/features/session.md). `Choice.source` is the second
-line. The UI numbers the rows in order. Hover and Up/Down share one highlight. Arrow keys scroll
-long lists, so Enter works past the ninth row. Hide the panel while Skyrim runs its native creator.
+The session owns the offered characters and transitions. Publication copies only the display
+name and source of each [entry preview](../../../docs/requirements/features/session.md), in order.
+The original panel keeps the character records. The UI numbers the rows. Hover and Up/Down share one
+highlight. Arrow keys scroll long lists, so Enter works past the ninth row. The handler hides
+the panel during native creation.
 
 ## Checks
 

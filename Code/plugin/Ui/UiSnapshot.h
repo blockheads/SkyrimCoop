@@ -40,14 +40,15 @@ struct JoinPanel
     std::vector<std::string> details;
     std::vector<Choice> choices;
 
-    // Match the controls present in join.rml.
+    // The handler supplies the available controls. State is only a document binding.
+    bool back{};
     [[nodiscard]] bool Picker() const noexcept
     {
-        return visible && state == "choosing_character";
+        return visible && !choices.empty();
     }
     [[nodiscard]] bool Buttons() const noexcept
     {
-        return Picker() || (visible && (state == "refused" || state == "ended"));
+        return visible && (back || !choices.empty());
     }
 };
 
@@ -64,17 +65,22 @@ struct Cursor
     bool operator==(const Cursor&) const = default;
 };
 
-// A complete view, including the other players and recent chat in arrival order.
-struct Snapshot
+// Supplied by the plugin. Include the other players and recent chat in arrival order.
+struct Content
 {
-    // Change when replacing the session or actionable panel (including the choice list).
-    // Routine frame updates keep this value. Discard intents for a previous revision.
-    uint64_t revision{};
     std::vector<PartyMember> party;
     std::vector<ChatEntry> chat;
-    JoinPanel join;
     DeathPanel death;
-    bool connected{}, hudVisible{}, onlyHudOpen{}, spectating{};
+    bool connected{}, spectating{};
+};
+
+// Published as a unit, including the panel and native observations from the same update.
+struct Snapshot
+{
+    Content content;
+    uint64_t revision{};
+    JoinPanel join;
+    bool hudVisible{}, onlyHudOpen{};
     std::optional<Cursor> cursor;
 };
 

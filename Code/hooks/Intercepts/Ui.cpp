@@ -1,3 +1,4 @@
+#include <BSCore/LockOrder.h>
 #include <BSGraphics/BSGraphicsRenderer.h>
 #include <Functions/Core.h>
 #include <Functions/Graphics.h>
@@ -7,6 +8,7 @@
 #include <Hooks/Memory.h>
 #include <Hooks/Sides.h>
 #include <Intercepts/Ui.h>
+#include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <spdlog/spdlog.h>
 
@@ -20,7 +22,7 @@ struct WindowProc : Hooks::Detour<36649>
     static constexpr bool kRecorded = false;
     static LRESULT Hook(HWND aWindow, UINT aMessage, WPARAM aWord, LPARAM aLong)
     {
-        if (aMessage == WM_CLOSE && BSGraphics::RequestClose(aWindow))
+        if (aMessage == WM_CLOSE && s_callbacks.requestClose && s_callbacks.requestClose(aWindow))
             return 0;
         return Real(aWindow, aMessage, aWord, aLong);
     }
@@ -34,7 +36,7 @@ struct InitRenderer : Hooks::Detour<77226>
         if (apOS && s_callbacks.prepare)
             s_callbacks.prepare(*apOS);
         Real(apRenderer, apOS, apProperties, apOut);
-        if (s_callbacks.created)
+        if (apRenderer && s_callbacks.created)
             s_callbacks.created(*apRenderer);
     }
 };
@@ -60,8 +62,7 @@ struct PollDevices : Hooks::Detour<68617>
 {
     static void Hook(BSInputDeviceManager* apManager, float aDelta)
     {
-        const auto* pWindow = BSGraphics::GetMainWindow();
-        if (pWindow && pWindow->IsForeground())
+        if (!s_callbacks.pollDevices || s_callbacks.pollDevices())
             Real(apManager, aDelta);
     }
 };
@@ -82,29 +83,33 @@ Hooks::Initializer s_ui([] {
     // Window style in Renderer::Init and DirectInput cooperative flags in the keyboard initializer.
     const VersionDbPtr<void> initWindow(77226);
     if (auto* pInit = initWindow.GetPtr())
-        Hooks::Put(mem::pointer(pInit) + 0x175, WS_OVERLAPPEDWINDOW);
+        Hooks::Put(mem::pointer(pInit) + SkyrimRuntime::RendererWindowStyle, WS_OVERLAPPEDWINDOW);
     const VersionDbPtr<void> keyboard(68781);
     if (auto* pKeyboard = keyboard.GetPtr())
-        Hooks::Put(mem::pointer(pKeyboard) + 0x57, 3);
+        Hooks::Put(mem::pointer(pKeyboard) + SkyrimRuntime::KeyboardCooperativeFlags, 3);
 
     // CursorMenu inherits IMenu::PostDisplay (33632), the last movie drawn. Renderer::End
     // still reaches StopTimer on frames without a cursor (docs/re/systems/ui-rendering.md).
     const VersionDbPtr<PostDisplay> cursor(215246);
-    if (auto* pTable = cursor.Get(); pTable && pTable[6])
+    if (auto* pTable = cursor.Get(); pTable && pTable[SkyrimRuntime::CursorPostDisplaySlot])
     {
-        s_postDisplay = pTable[6];
-        Hooks::Put(mem::pointer(pTable + 6), &CursorPostDisplay);
+        s_postDisplay = pTable[SkyrimRuntime::CursorPostDisplaySlot];
+        Hooks::Put(mem::pointer(pTable + SkyrimRuntime::CursorPostDisplaySlot), &CursorPostDisplay);
     }
     const VersionDbPtr<uint8_t> end(77246);
-    if (auto* pEnd = end.Get(); pEnd && Hooks::CallTarget(pEnd + 9))
-        Hooks::SwapCall(pEnd + 9, s_stopTimer, &StopTimer);
+    if (auto* pEnd = end.Get(); pEnd && Hooks::CallTarget(pEnd + SkyrimRuntime::RendererStopTimerCall))
+        Hooks::SwapCall(pEnd + SkyrimRuntime::RendererStopTimerCall, s_stopTimer, &StopTimer);
     else
-        spdlog::error("UI: Renderer::End has no StopTimer call at 77246 + 9");
+        spdlog::error("UI: Renderer::End has no StopTimer call at 77246 + {:#x}",
+                      SkyrimRuntime::RendererStopTimerCall);
 
     Hooks::Install<WindowProc>();
     Hooks::Install<InitRenderer>();
     Hooks::Install<PollDevices>();
     Hooks::Install<SendInputChain>();
+    // Vanilla input sinks run below both pass-through frames after our callbacks return.
+    LockOrder::IgnoreFrames(Hooks::EntryOf<PollDevices>());
+    LockOrder::IgnoreFrames(Hooks::EntryOf<SendInputChain>());
 });
 } // namespace
 

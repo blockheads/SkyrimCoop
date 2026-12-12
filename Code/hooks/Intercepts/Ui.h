@@ -1,5 +1,7 @@
 #pragma once
 
+#include <windows.h>
+
 namespace BSGraphics
 {
 struct Renderer;
@@ -12,10 +14,12 @@ namespace Hooks
 // Install once before the hooks run. Skyrim can also draw and poll on its loading thread.
 struct UiCallbacks
 {
+    bool (*requestClose)(HWND){};
     void (*prepare)(BSGraphics::RendererInitOSData&){};
     void (*created)(BSGraphics::Renderer&){};
     void (*cursorDisplay)(){};
     void (*render)(){};
+    bool (*pollDevices)(){};
     bool (*takeInput)(const InputEvent*){};
 };
 void SetUiCallbacks(UiCallbacks aCallbacks) noexcept;
