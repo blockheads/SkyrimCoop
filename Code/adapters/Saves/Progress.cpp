@@ -14,6 +14,7 @@ namespace
 // Events can run on engine threads and inside mutations. Only the revision crosses into the next frame.
 std::atomic<uint64_t> s_revision;
 std::atomic<bool> s_watching;
+void (*s_bagClosed)();
 
 struct MenuChanges final : BSTEventSink<MenuOpenCloseEvent>
 {
@@ -22,6 +23,9 @@ struct MenuChanges final : BSTEventSink<MenuOpenCloseEvent>
         if (!apEvent || apEvent->opening)
             return BSTEventResult::kOk;
         const auto& name = apEvent->menuName;
+        if (s_bagClosed && (name.Is("InventoryMenu") || name.Is("FavoritesMenu") || name.Is("Crafting Menu") ||
+                            name.Is("GiftMenu") || name.Is("BarterMenu") || name.Is("ContainerMenu")))
+            s_bagClosed();
         if (name.Is("RaceSex Menu") || name.Is("InventoryMenu") || name.Is("MagicMenu") || name.Is("FavoritesMenu") ||
             name.Is("Crafting Menu") || name.Is("Book Menu") || name.Is("Training Menu") || name.Is("StatsMenu") ||
             name.Is("ContainerMenu") || name.Is("BarterMenu"))
@@ -64,6 +68,11 @@ ENGINE_FUNCTION(s_skillSource, 40320);
 ENGINE_FUNCTION(s_spellSource, 38874);
 ENGINE_FUNCTION(s_soulSource, 38520);
 } // namespace
+
+void SetBagClosed(void (*aClosed)()) noexcept
+{
+    s_bagClosed = aClosed;
+}
 
 bool WatchProgress()
 {

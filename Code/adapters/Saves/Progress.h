@@ -9,6 +9,7 @@ void StopWatchingProgress();
 
 // Wire ActorBaseChanged to the actor base intercept. Other confirmed personal changes can signal directly.
 void ActorBaseChanged(uint32_t aForm, uint32_t aFlags, bool aRecorded) noexcept;
+void SetBagClosed(void (*aClosed)()) noexcept;
 void SignalProgress() noexcept;
 
 // Sample after installation and before a capture. Sampling never touches the player.

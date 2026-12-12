@@ -303,7 +303,7 @@ void PlacedItems::RemoveFromWorld(SubjectId aObject)
 
 std::optional<Bag> PlacedItems::ReadStacks(ItemId aBase)
 {
-    // Whole-bag reads are save/admission boundaries. Only a watched menu can refresh individual rows.
+    // Whole-bag reads wait for all menus. A watched menu can refresh individual rows.
     if (!InWorld() || (aBase == ItemId{} ? ReadingItems() : !CanEditPlayerBag()))
         return {};
     return ReadBag(aBase);

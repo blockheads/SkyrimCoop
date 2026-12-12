@@ -107,7 +107,8 @@ void Moved(uint32_t aFrom, uint32_t aTo, uint32_t aBase)
         return;
     if (aFrom == kPlayer || aTo == kPlayer)
     {
-        input->changed.Post(ItemId{aBase});
+        // The last created potion may have been released by the time this reaches the serial loop.
+        input->changed.Post(aBase >= 0xff000000 ? kBrewed : ItemId{aBase});
         Native::SignalProgress();
     }
     if (aFrom && aFrom != kPlayer)
@@ -129,6 +130,10 @@ InventoryPort& ItemPort()
 
 void ConnectItems()
 {
+    Native::SetBagClosed([] {
+        if (const auto input = ActionInput())
+            input->reviewBag = true;
+    });
     Native::SetAliasSelector(&SelectAlias);
     ContainerEvents::Configure(&Moved, &Changed);
     Hooks::SetHolderCallbacks({&Active, &Reader, &Opened, &Barter, &Payment, &Move});

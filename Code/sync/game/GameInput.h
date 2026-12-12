@@ -30,6 +30,7 @@ struct GameInput final : DialogueCallbacks
     Posted<TradeOrder> trades;
     Posted<uint32_t> holderChanges;
     std::atomic<bool> readersFinished;
+    std::atomic<bool> reviewBag;
     std::atomic<std::shared_ptr<RideInputs>> rides;
     Posted<std::optional<RestChoice>> rest; // no choice means Cancel
     // Load notifications reach this inbox during transfer. Local actions require an installed seat.
