@@ -1,7 +1,6 @@
 #pragma once
 
-// What Client and Server send and receive through: enet (EnetLink), or GameTests' in-memory line
-// (docs/design/testing.md, Test time). A connection is a ConnectionId_t; 0 is none.
+// Reliable state and unreliable samples share one connection. Zero is never a connection ID.
 #include "ConnectionQuality.h"
 #include "ENetInterface.h"
 

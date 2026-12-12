@@ -5,21 +5,6 @@
 
 namespace Net
 {
-    enum EPacketFlags : uint8_t
-    {
-        kReliable,
-        kUnreliable,
-        kReliableNoNagle,
-        kUnreliableNoDelay
-    };
-
-    enum EConnectOpcode : uint8_t
-    {
-        kPayload = 0,
-        kServerTime = 1,
-        kCompressedPayload = 2
-    };
-
     struct ENetInterface
     {
         static void Acquire();

@@ -5,9 +5,9 @@
 #include <fake/ActorGames.h>
 #include <fake/PlaybackGames.h>
 #include <fake/TransportGames.h>
+#include <game/AdmissionWire.h>
 #include <harness/TestHarness/Play/Session.h>
 #include <network/LoopbackPort.h>
-#include <network/Packet.h>
 #include <vector>
 
 using namespace Coop;
@@ -703,27 +703,31 @@ TEST_CASE_METHOD(
     CHECK(away.deleted == std::multiset<SubjectId>{self.actor});
 }
 
-TEST_CASE("The packet reader rejects oversized lengths before allocating a guest payload",
-          "[network][session][req:features/session:R6]")
+TEST_CASE("Admission rejects a partial game installation and data trailing a valid one",
+          "[network][session][transport][req:features/session:R6]")
 {
-    std::vector<uint8_t> message(1001, 'a');
-    message.front() = Net::kPayload;
-    Net::Packet packet{message};
-    const auto packed = packet.Compress();
-    REQUIRE(packed.front() == Net::kCompressedPayload);
-    std::vector<uint8_t> decoded;
-    REQUIRE(Net::Uncompress(packed.data() + 1, packed.size() - 1, decoded));
-    CHECK(decoded == std::vector<uint8_t>(1000, 'a'));
+    const Payloads::Hello hello{.install = {.build = "Steam"}};
+    const auto sent = Wire::ToBytes(hello);
+    std::vector<uint8_t> bytes(sent.begin(), sent.end());
+    Payloads::Hello decoded;
+    REQUIRE(Admission::Read(bytes, decoded));
+    CHECK(decoded == hello);
 
-    // The length alone is enough to reject the first two. The small packet is truncated.
-    for (const uint64_t size : {uint64_t{Net::kMaxUncompressed} + 1, uint64_t{0xffffffff}, uint64_t{100}})
+    bytes.push_back(0);
+    CHECK_FALSE(Admission::Read(bytes, decoded));
+    bytes.resize(sent.size() - 1);
+    CHECK_FALSE(Admission::Read(bytes, decoded));
+
+    // Reject the length of a missing build string before resizing it.
+    for (const uint64_t length : {uint64_t{100}, uint64_t{65536}, uint64_t{1} << 40})
     {
         Wire::Buffer buffer;
         Wire::Buffer::Writer writer(&buffer);
-        Wire::Serialization::WriteVarInt(writer, size);
-        CHECK_FALSE(Net::Uncompress(buffer.GetData(), writer.Size(), decoded));
-        if (size > Net::kMaxUncompressed)
-            CHECK(decoded.size() == 1000);
+        Wire::Write(writer, kProtocol);
+        Wire::Serialization::WriteVarInt(writer, length);
+        const auto request = std::span{buffer.GetData(), writer.Size()};
+        CHECK_FALSE(Admission::Read(request, decoded));
+        CHECK(decoded.install.build.empty());
     }
 }
 

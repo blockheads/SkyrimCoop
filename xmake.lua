@@ -113,7 +113,6 @@ add_requires(
     "spdlog v1.13.0", -- on std::format (std_format below)
     "glm 0.9.9+8",
     "rpmalloc",
-    "snappy 1.1.10",
     "enet6",
     "nlohmann_json v3.11.3",
     "zlib v1.3.1", -- bug report zips (Diagnostics/Zip)

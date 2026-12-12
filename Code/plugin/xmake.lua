@@ -67,7 +67,6 @@ target(name)
         "xbyak",
         "zydis",
         "nlohmann_json",
-        "snappy",
         "zlib",
         "zstd",
         "lz4")
