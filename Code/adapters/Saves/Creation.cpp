@@ -1,7 +1,5 @@
 #include <DefaultObjectManager.h>
 #include <EquipManager.h>
-#include <Forms/BGSPerk.h>
-#include <Forms/SpellItem.h>
 #include <Forms/TESBoundObject.h>
 #include <Forms/TESObjectCELL.h>
 #include <Functions/Core.h>
@@ -15,6 +13,7 @@
 #include <adapters/Inventory/Stacks.h>
 #include <adapters/Saves/Creation.h>
 #include <adapters/Saves/Exit.h>
+#include <adapters/Saves/Progress.h>
 #include <intrin.h>
 
 namespace Coop::Native
@@ -289,27 +288,10 @@ bool Creation::SpellsGiven() const
     return m_spells && m_spells->load();
 }
 
-CreationGrants Creation::Grants() const
+uint64_t Creation::ProgressRevision() const
 {
-    // DLC1Init's two grants observed after COC on 1.7.104 (docs/design/testing.md).
-    const auto* mods = ModManager::Get();
-    const auto* dlc = mods ? mods->GetByName("Dawnguard.esm") : nullptr;
-    if (!dlc || !dlc->IsLoaded())
-        return {};
-
-    CreationGrants grants{.dawnguard = true};
-    auto* player = PlayerCharacter::Get();
-    if (!player)
-        return grants;
-    const auto perk = dlc->GetFormId(0xD83A);
-    const auto ability = dlc->GetFormId(0x12CCC);
-    for (const auto* entry : player->perkRanks)
-        if (entry && entry->rank && entry->perk && entry->perk->formID == perk)
-            grants.perk = true;
-    for (uint32_t i = 0; i < player->addedSpells.size; ++i)
-        if (const auto* spell = player->addedSpells.Get(i); spell && spell->formID == ability)
-            grants.ability = true;
-    return grants;
+    // The shared progress observer must be running during creation, before the guest enters play.
+    return Native::ProgressRevision();
 }
 
 void Creation::End()

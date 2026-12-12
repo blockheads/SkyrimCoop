@@ -31,7 +31,7 @@ class Creation final : public CreationPort
     [[nodiscard]] bool Named() const override;
     [[nodiscard]] bool AddRaceSpells() override;
     [[nodiscard]] bool SpellsGiven() const override;
-    [[nodiscard]] CreationGrants Grants() const override;
+    [[nodiscard]] uint64_t ProgressRevision() const override;
     void End() override;
 
     // A timed-out Papyrus call can still own a callback into this DLL.

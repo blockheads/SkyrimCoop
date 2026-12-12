@@ -15,6 +15,7 @@ enum class CreationStep : uint8_t
     Customize,
     Finalize,
     AddRaceSpells,
+    Settle,
     Closing, // An operation was refused or the join ended while Skyrim owned a menu.
     Complete,
     Failed
@@ -28,7 +29,8 @@ struct CreationFacts
     bool dressed{};
     bool named{};
     bool spellsGiven{};
-    CreationGrants grants;
+    uint64_t settlingMs{}; // Since the race spell call returned in the start room.
+    uint64_t quietMs{};    // Since the last observed progress change in that window.
     bool cancelled{};
     bool expired{};
 };

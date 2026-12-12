@@ -33,12 +33,14 @@ class CreationRun final
     }
 
   private:
-    [[nodiscard]] CreationFacts Observe(uint64_t aNow) const;
+    [[nodiscard]] CreationFacts Observe(uint64_t aNow);
     [[nodiscard]] bool Perform(CreationStep aStep);
 
     CreationPort& m_port;
     CreationStep m_step{CreationStep::Failed};
     uint64_t m_since{};
+    uint64_t m_revision{};
+    uint64_t m_lastChange{};
     bool m_cancelled{};
     bool m_displaced{};
 };

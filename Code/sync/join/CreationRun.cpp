@@ -26,7 +26,7 @@ void CreationRun::Cancel()
     m_cancelled = true;
 }
 
-CreationFacts CreationRun::Observe(uint64_t aNow) const
+CreationFacts CreationRun::Observe(uint64_t aNow)
 {
     using enum CreationStep;
     CreationFacts facts{.menus = m_port.Menus(), .cancelled = m_cancelled, .expired = Expired(m_since, aNow)};
@@ -43,12 +43,21 @@ CreationFacts CreationRun::Observe(uint64_t aNow) const
 
     if (m_step == Begin || m_step == ReturnToMenu)
         facts.available = m_port.Available();
-    if (m_step == Finalize || m_step == AddRaceSpells)
+    if (m_step == Finalize || m_step == AddRaceSpells || m_step == Settle)
         facts.inRoom = m_port.InRoom();
     if (m_step == Customize)
         facts.named = m_port.Named();
-    if (facts.spellsGiven && facts.inRoom)
-        facts.grants = m_port.Grants();
+    if (m_step == Settle && facts.inRoom)
+    {
+        const auto revision = m_port.ProgressRevision();
+        if (revision != m_revision)
+        {
+            m_revision = revision;
+            m_lastChange = aNow;
+        }
+        facts.settlingMs = aNow >= m_since ? aNow - m_since : 0;
+        facts.quietMs = aNow >= m_lastChange ? aNow - m_lastChange : 0;
+    }
     return facts;
 }
 
@@ -69,6 +78,10 @@ bool CreationRun::Perform(CreationStep aStep)
         return m_port.WatchName();
     case AddRaceSpells:
         return m_port.AddRaceSpells();
+    case Settle:
+        m_revision = m_port.ProgressRevision();
+        m_lastChange = m_since;
+        return true;
     case Complete:
     case Failed:
         m_port.End();

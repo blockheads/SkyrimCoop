@@ -48,6 +48,13 @@ struct Creator
         REQUIRE(Frame() == State::Creating);
         REQUIRE(game.spells);
     }
+
+    void BeginSettling()
+    {
+        RequestSpells();
+        *game.spells = true;
+        REQUIRE(Frame() == State::Creating);
+    }
 };
 } // namespace
 
@@ -94,14 +101,16 @@ TEST_CASE_METHOD(Creator, "A guest from a running game leaves it once and waits 
     CHECK(Frame() == State::Creating);
     REQUIRE(game.spells);
     CHECK(Frame() == State::Creating);
-    CHECK(game.grantReads == 0);
+    CHECK(game.revisionReads == 0);
 
+    game.revision = 31;
     *game.spells = true;
-    game.grants.dawnguard = true;
     CHECK(Frame() == State::Creating);
-    game.grants.perk = true;
-    CHECK(Frame(3000) == State::Creating);
-    game.grants.ability = true;
+    CHECK(game.revisionReads == 1);
+    CHECK(Frame(4999) == State::Creating);
+    ++game.revision;
+    CHECK(Frame() == State::Creating);
+    CHECK(Frame(4999) == State::Creating);
     CHECK(Frame() == State::Completed);
     CHECK(run.Displaced());
     run.Cancel();
@@ -340,18 +349,77 @@ TEST_CASE_METHOD(Creator, "Cancellation drains the dispatched spell call and ign
     *previous = true;
     CHECK(Frame() == State::Creating);
     *game.spells = true;
-    CHECK(Frame() == State::Completed);
+    CHECK(Frame() == State::Creating);
+    CHECK(Frame(5000) == State::Completed);
 }
 
-TEST_CASE_METHOD(Creator, "Pending startup grants share the bounded finalization wait",
+TEST_CASE_METHOD(Creator, "A stream of startup changes cannot keep a named guest waiting indefinitely",
+                 "[join][creation][req:features/session:R2]")
+{
+    BeginSettling();
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        ++game.revision;
+        CHECK(Frame(4999) == State::Creating);
+    }
+    ++game.revision;
+    CHECK(Frame(2) == State::Creating);
+    ++game.revision;
+    CHECK(Frame() == State::Completed);
+    CHECK(game.revisionReads == 6);
+    ++game.revision;
+    CHECK(Frame() == State::Completed);
+    CHECK(game.revisionReads == 6);
+    CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::Open, Call::Watch, Call::Spells, Call::End});
+}
+
+TEST_CASE_METHOD(Creator, "Quiet progress cannot substitute for a missing race spell callback",
                  "[join][creation][req:features/session:R2][req:features/session:R6]")
 {
     RequestSpells();
-    game.grants = {.dawnguard = true, .ability = true};
+    CHECK(Frame(15000) == State::Creating);
+    CHECK(Frame(165000) == State::Failed);
+    CHECK(game.revisionReads == 0);
+    CHECK(game.calls.back() == Call::End);
+}
+
+TEST_CASE_METHOD(Creator, "A late race spell return starts its own wait and a retry takes a fresh baseline",
+                 "[join][creation][req:features/session:R2]")
+{
+    RequestSpells();
+    CHECK(Frame(179998) == State::Creating);
+    CHECK(game.revisionReads == 0);
     *game.spells = true;
-    CHECK(Frame(179999) == State::Creating);
-    CHECK(Frame() == State::Failed);
-    game.grants.perk = true;
-    CHECK(Frame() == State::Failed);
+    CHECK(Frame() == State::Creating);
+    CHECK(Frame(4999) == State::Creating);
+    CHECK(Frame() == State::Completed);
+    ++game.revision;
+    BeginSettling();
+    CHECK(Frame(4999) == State::Creating);
+    CHECK(Frame() == State::Completed);
+}
+
+TEST_CASE_METHOD(Creator, "Even at the quiet window limit creation respects loading and cancellation",
+                 "[join][creation][req:features/session:R2][req:features/session:R4]")
+{
+    BeginSettling();
+    game.menus.loading = true;
+    ++game.revision;
+    CHECK(Frame(180000) == State::Creating);
+    CHECK(game.revisionReads == 1);
+    CHECK(game.calls.back() == Call::Spells);
+    SECTION("A delayed safe frame completes the guest despite a further change")
+    {
+        game.menus = {};
+        CHECK(Frame() == State::Completed);
+    }
+    SECTION("A refused session cannot produce a character")
+    {
+        run.Cancel();
+        CHECK(Frame() == State::Creating);
+        game.menus = {};
+        CHECK(Frame() == State::Failed);
+        CHECK(game.revisionReads == 1);
+    }
     CHECK(game.calls == std::vector{Call::Enter, Call::Dress, Call::Open, Call::Watch, Call::Spells, Call::End});
 }

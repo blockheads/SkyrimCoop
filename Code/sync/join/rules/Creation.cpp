@@ -4,6 +4,11 @@ namespace Coop
 {
 namespace
 {
+// Allow late startup changes without waiting indefinitely for scripts that keep changing the player.
+// A quiet revision is a capture policy. It cannot prove every quest or mod has finished.
+constexpr uint64_t kQuietMs = 5000;
+constexpr uint64_t kMaxSettleMs = 15000;
+
 // A request can be pending before the first visible fade, loading frame or menu.
 bool Pending(CreationStep aStep, const CreationFacts& aFacts) noexcept
 {
@@ -35,7 +40,8 @@ CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noe
 
     // A delayed first observation of the open creator already belongs to the player.
     const bool choosing = aStep == Customize || (aStep == OpenMenu && menus.raceMenu);
-    if (aStep == Closing || aFacts.cancelled || (aFacts.expired && !choosing))
+    const bool timedOut = aFacts.expired && !choosing && aStep != Settle;
+    if (aStep == Closing || aFacts.cancelled || timedOut)
     {
         if (!aFacts.expired && Pending(aStep, aFacts))
             return aStep;
@@ -68,11 +74,11 @@ CreationStep DecideCreation(CreationStep aStep, const CreationFacts& aFacts) noe
     case Finalize:
         return aFacts.inRoom ? AddRaceSpells : Finalize;
     case AddRaceSpells:
-        if (!aFacts.inRoom || !aFacts.spellsGiven)
-            return AddRaceSpells;
-        if (aFacts.grants.dawnguard && (!aFacts.grants.perk || !aFacts.grants.ability))
-            return AddRaceSpells;
-        return Complete;
+        return aFacts.inRoom && aFacts.spellsGiven ? Settle : AddRaceSpells;
+    case Settle:
+        if (!aFacts.inRoom)
+            return aFacts.expired ? Failed : Settle;
+        return aFacts.quietMs >= kQuietMs || aFacts.settlingMs >= kMaxSettleMs ? Complete : Settle;
     default:
         return Failed;
     }

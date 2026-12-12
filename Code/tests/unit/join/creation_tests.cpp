@@ -73,23 +73,47 @@ TEST_CASE("Only a confirmed name and closed creator and naming dialogs can lead 
     CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::AddRaceSpells);
 }
 
-TEST_CASE("Creation requires the script return and both DLC1Init grants when Dawnguard is loaded",
+TEST_CASE("Only the race spell return in the start room begins the quiet window",
           "[join][creation][req:features/session:R2][req:features/session:E10]")
 {
-    CreationFacts facts{.inRoom = true, .spellsGiven = true};
-    CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::Complete);
-    facts.grants.dawnguard = true;
+    CreationFacts facts{.spellsGiven = true};
     CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::AddRaceSpells);
-    facts.grants.ability = true;
-    CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::AddRaceSpells);
-    facts.grants = {.dawnguard = true, .perk = true};
-    CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::AddRaceSpells);
-    facts.grants.ability = true;
-    CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::Complete);
+    facts.inRoom = true;
+    CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::Settle);
     facts.spellsGiven = false;
     CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::AddRaceSpells);
     facts.expired = true;
     CHECK(DecideCreation(Step::AddRaceSpells, facts) == Step::Failed);
+}
+
+TEST_CASE("Creation completes after five quiet seconds or fifteen seconds of continuing changes",
+          "[join][creation][req:features/session:R2]")
+{
+    CreationFacts facts{.inRoom = true, .settlingMs = 9000, .quietMs = 4999};
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Settle);
+    ++facts.quietMs;
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Complete);
+    facts.quietMs = 0;
+    facts.settlingMs = 14999;
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Settle);
+    ++facts.settlingMs;
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Complete);
+
+    facts.menus = {.loading = true};
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Settle);
+    facts.menus = {.naming = true};
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Settle);
+    facts.menus = {.mainMenu = true};
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Failed);
+    facts.menus = {};
+    facts.inRoom = false;
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Settle);
+    facts.expired = true;
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Failed);
+    facts.inRoom = true;
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Complete);
+    facts.cancelled = true;
+    CHECK(DecideCreation(Step::Settle, facts) == Step::Failed);
 }
 
 TEST_CASE("Cancellation waits for already submitted native requests and never resumes creation",
