@@ -13,6 +13,8 @@ struct FakeCombat final : CombatPort
     std::map<SubjectId, Fight> copies;
     std::vector<Strike> hits;
     std::vector<ActorLife> bars;
+    std::vector<ActorLife> awards;
+    std::vector<ActorLife> falls;
     std::vector<ActorLife> retaliated;
     std::map<SubjectId, float> health;
     int32_t tolerance{};
@@ -56,6 +58,20 @@ struct FakeCombat final : CombatPort
         health.try_emplace(aHit.victim.actor, 180.f).first->second -= aHit.damage;
         if (aHit.victim == guard)
             input->LostHealth(guard, aHit.attacker, aHit.damage);
+        return true;
+    }
+    bool Fall(const ActorKey& aCopy, std::optional<ActorLife>) override
+    {
+        if (missing)
+            return false;
+        falls.push_back(aCopy.body);
+        return true;
+    }
+    bool Award(ActorLife aVictim) override
+    {
+        if (missing)
+            return false;
+        awards.push_back(aVictim);
         return true;
     }
     void ShowHealth(ActorLife aActor) override

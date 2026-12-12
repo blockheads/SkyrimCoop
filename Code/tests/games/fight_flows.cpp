@@ -155,3 +155,31 @@ TEST_CASE_METHOD(FightGames, "A stale hit cannot survive the exit or travel gate
     Frames();
     CHECK(home.native.hits.empty());
 }
+
+TEST_CASE_METHOD(FightGames, "Only a confirmed host NPC kill awards the guest, once even if the copy is rebuilding",
+                 "[combat][req:party/each-players-own:R5][req:general/once:R1]")
+{
+    guest.StrikeAt(guard, 200);
+    Frames();
+    CHECK(guest.native.awards.empty());
+    REQUIRE(home.native.hits.size() == 1);
+    const auto& hit = home.native.hits.front();
+    CHECK(hit.attacker == second);
+    auto dead = Dressed(guard);
+    dead.state.dead = true;
+    dead.state.health.current = 0;
+    guest.native.missing = true;
+    home.native.input->Killed({hit.attacker, hit.victim});
+    home.native.input->Killed({hit.attacker, hit.victim});
+    home.native.input->Killed({hit.attacker, first});
+    host.Actors().Report(dead);
+    Frames();
+    CHECK(guest.native.awards.empty());
+    guest.native.missing = false;
+    Frames();
+    CHECK(guest.native.falls == std::vector{guard});
+    CHECK(guest.native.awards == std::vector{guard});
+    CHECK(home.native.awards.empty());
+    JoinThird();
+    CHECK(other.native.awards.empty());
+}

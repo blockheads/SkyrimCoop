@@ -1,4 +1,5 @@
 #include <Messages/FightMessages.h>
+#include <Messages/PairMessages.h>
 #include <algorithm>
 #include <combat/Combat.h>
 #include <combat/rules/Groups.h>
@@ -54,6 +55,12 @@ bool Combat::InCombat(const CopyView& aView, PlayerId aPlayer) const
 
 void Combat::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
+    // Kill moves own their own reward, including the ActorKill raised by their native playback.
+    if (const auto* death = MessageAs<NotifyPairDeath>(aNotice))
+        m_credited.emplace(death->blow.victim.actor, death->blow.victim.life);
+    if (const auto* credit = MessageAs<NotifyKillCredit>(aNotice);
+        credit && m_pPort && m_credited.emplace(credit->victim.actor, credit->victim.life).second)
+        m_defeats.push_back({*credit});
     if (const auto* fight = MessageAs<NotifyFight>(aNotice))
     {
         if (fight->state || fight->group)
@@ -85,6 +92,17 @@ void Combat::Update(GameLoop, const CopyView& aView, uint64_t aNow)
         m_session.Send(MessageFrom<RequestStrike>(hit));
         if (!victim->player)
             m_health[hit.victim.actor] = hit.victim;
+    }
+    // Credit requires the host's actual ActorKill event. An apparent lethal hit
+    // is not evidence (essential actors and queued deaths).
+    for (const auto& kill : m_input->kills.Drain())
+    {
+        const auto* killer = Find(aView.actors, kill.killer.actor);
+        const auto* victim = Find(aView.actors, kill.victim.actor);
+        if (aView.here == aView.host && killer && victim && killer->record.player && !victim->record.player &&
+            killer->record.actor.body == kill.killer && victim->record.actor.body == kill.victim &&
+            m_credited.emplace(kill.victim.actor, kill.victim.life).second)
+            HostOutput(m_session).Broadcast(MessageFrom<NotifyKillCredit>(kill), aView.here);
     }
     RefreshEnemies(aView, aNow);
 }
@@ -187,6 +205,20 @@ void Combat::BetweenFrames(GameLoop, const CopyView& aView, std::span<const Acto
         return;
     m_pPort->Publish(m_input, aView, aSources, m_enemies, aNow);
     Deliver(aView, aNow);
+    std::erase_if(m_defeats, [&](Defeat& aDeath) {
+        const auto& kill = aDeath.credit;
+        const auto* victim = Find(aView.actors, kill.victim.actor);
+        if (!victim || victim->record.actor.body != kill.victim || victim->record.player ||
+            victim->record.owner == aView.here)
+            return true;
+        if (!victim->record.actor.state.dead || !victim->binding || victim->binding->body != kill.victim)
+            return false;
+        // The attacker's own game pays its statistics separately, as for a paired kill.
+        const bool reward = kill.killer == aView.local;
+        if (!aDeath.submitted)
+            aDeath.submitted = m_pPort->Fall(*victim->binding, reward ? std::nullopt : std::optional{kill.killer});
+        return aDeath.submitted && (!reward || m_pPort->Award(kill.victim));
+    });
     for (const auto& [id, body] : m_health)
         if (Living(aView, body))
             m_pPort->ShowHealth(body);

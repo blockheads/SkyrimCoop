@@ -21,6 +21,17 @@ struct Strike
     bool operator==(const Strike&) const = default;
 };
 
+struct KillCredit
+{
+    ActorLife killer;
+    ActorLife victim;
+    template <class T> void Fields(T& a) noexcept
+    {
+        a(killer, victim);
+    }
+    bool operator==(const KillCredit&) const = default;
+};
+
 struct Fight
 {
     ActorLife body;

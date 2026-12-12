@@ -16,6 +16,8 @@ struct CombatPort
     [[nodiscard]] virtual int32_t Tolerance(const Strike& aHit) const = 0;
     // False means a reference is not available yet. Never retry a native write.
     [[nodiscard]] virtual bool Apply(const Strike& aHit, bool aRetaliate) = 0;
+    [[nodiscard]] virtual bool Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller) = 0;
+    [[nodiscard]] virtual bool Award(ActorLife aVictim) = 0;
     virtual void ShowHealth(ActorLife aActor) = 0;
 };
 } // namespace Coop

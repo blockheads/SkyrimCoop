@@ -37,6 +37,17 @@ struct Stagger : Detour<37710>
     }
 };
 
+struct KillStatistics : Detour<37011>
+{
+    static uint32_t Hook(ActorKillStats* apSink, const ActorKillCredit* apEvent,
+                         const EventDispatcher<ActorKillCredit>* apSource)
+    {
+        if (s_combat.killed)
+            s_combat.killed(apEvent);
+        return Real(apSink, apEvent, apSource);
+    }
+};
+
 struct Health : Detour<38606>
 {
     static void Hook(Actor* apVictim, Actor* apHitter, float aDelta)
@@ -189,6 +200,7 @@ Initializer s_combatHooks([] {
     Install<Damage>();
     Install<Deal>();
     Install<Stagger>();
+    Install<KillStatistics>();
     Install<Health>();
     Install<Attacked>();
     Install<Skill>();

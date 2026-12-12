@@ -4,6 +4,7 @@
 #include <WorkerView.h>
 #include <combat/CombatPort.h>
 
+struct ActorKillCredit;
 struct CombatGroup;
 struct CombatTargetSelectorStandard;
 namespace Coop::Native
@@ -13,7 +14,10 @@ class Reference;
 class Fighting final : public CombatPort
 {
   public:
-    Fighting(ActorCopies& aCopies, bool (*aCanAct)()) : m_copies(aCopies), m_canAct(aCanAct)
+    using Die = bool (*)(const ActorKey&, std::optional<ActorLife>);
+    using Protected = bool (*)(TESObjectREFR*);
+    Fighting(ActorCopies& aCopies, bool (*aCanAct)(), Die aDie, Protected aProtected)
+        : m_copies(aCopies), m_canAct(aCanAct), m_die(aDie), m_protected(aProtected)
     {
     }
     void Publish(std::shared_ptr<CombatCallbacks> aInput, const CopyView& aActors,
@@ -24,12 +28,15 @@ class Fighting final : public CombatPort
     void Present(PlayerId aOwner, const Fight& aFight) override;
     [[nodiscard]] int32_t Tolerance(const Strike& aHit) const override;
     [[nodiscard]] bool Apply(const Strike& aHit, bool aRetaliate) override;
+    [[nodiscard]] bool Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller) override;
+    [[nodiscard]] bool Award(ActorLife aVictim) override;
     void ShowHealth(ActorLife aActor) override;
 
     uint64_t Process(TESObjectREFR* apTarget, HitData* apHit, Engine::SignatureOf<38586>* apReal) const;
     bool Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw, Engine::SignatureOf<37335>* apReal) const;
     void Deal(Actor* apActor, Actor* apTarget, void* apArrow, bool aLeft, Engine::SignatureOf<38627>* apReal) const;
     bool Stagger(Actor* apVictim, float aMagnitude, Actor* apHitter) const;
+    void Killed(const ActorKillCredit* apEvent) const;
     void Health(Actor* apVictim, Actor* apHitter, float aDelta) const;
     bool IgnoreAttack(Actor* apVictim, Actor* apHitter) const;
     static bool IgnoreSkill();
@@ -77,6 +84,8 @@ class Fighting final : public CombatPort
     };
     ActorCopies& m_copies;
     bool (*m_canAct)();
+    Die m_die;
+    Protected m_protected;
     WorkerView<View> m_jobs;
     std::shared_ptr<CombatCallbacks> m_input;
     std::map<SubjectId, Holder> m_held;

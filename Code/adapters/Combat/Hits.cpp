@@ -1,6 +1,7 @@
 #include <Actor.h>
 #include <Combat/HitData.h>
 #include <Forms/ActorValueInfo.h>
+#include <Functions/Pairs.h>
 #include <References.h>
 #include <ScopedSet.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -88,6 +89,8 @@ bool Fighting::Damage(Actor* apVictim, float aDamage, Actor* apHitter, bool aRaw
                       Engine::SignatureOf<37335>* apReal) const
 {
     const auto view = m_jobs.Read();
+    if (view && view->input && m_protected(apVictim))
+        return false;
     const auto route = view ? view->Route(apHitter, apVictim) : HitRoute::Native;
     if (route == HitRoute::Native)
     {
@@ -173,7 +176,7 @@ bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
     auto* attacker = hitter.Get();
     if (!victim || !attacker)
         return false;
-    if (victim->IsHeldByKillMove() || victim->IsDead() || Together(attacker, victim) ||
+    if (m_protected(victim) || victim->IsHeldByKillMove() || victim->IsDead() || Together(attacker, victim) ||
         m_copies.Mode(victim) != ActorMode::Local)
         return true;
     if (aHit.damage > 0)
@@ -195,6 +198,45 @@ bool Fighting::Apply(const Strike& aHit, bool aRetaliate)
     return true;
 }
 
+void Fighting::Killed(const ActorKillCredit* apEvent) const
+{
+    if (!apEvent || !m_canAct())
+        return;
+    const auto view = m_jobs.Read();
+    const auto* source = view ? view->Find(apEvent->killer) : nullptr;
+    const auto* victim = view ? view->Find(apEvent->victim) : nullptr;
+    if (source && source->Player() && victim && victim->side == CombatSide::Npc)
+        view->input->Killed({source->life, victim->life});
+}
+
+bool Fighting::Fall(const ActorKey& aCopy, std::optional<ActorLife> aKiller)
+{
+    if (!m_canAct() || !m_jobs.Read())
+        return false;
+    const auto ref = m_copies.Resolve(aCopy);
+    if (!ref.Get() || m_protected(ref.Get()))
+        return false;
+    return ref.Get()->IsDead() || m_die(aCopy, aKiller);
+}
+
+bool Fighting::Award(ActorLife aVictim)
+{
+    const auto view = m_jobs.Read();
+    if (!view || !m_canAct())
+        return false;
+    const auto ref = view->Resolve(aVictim);
+    auto* victim = ref.Get();
+    auto* player = PlayerCharacter::Get();
+    if (!victim || !victim->IsDead() || !player)
+        return false;
+    POINTER_SKYRIMSE(ActorKillStats, stats, 381142);
+    ENGINE_FUNCTION(source, 38338);
+    ENGINE_FUNCTION(record, 37011);
+    const ActorKillCredit event{player, victim};
+    record(stats.Get(), &event, source());
+    return true;
+}
+
 void Fighting::ShowHealth(ActorLife aActor)
 {
     const auto view = m_jobs.Read();
@@ -208,10 +250,7 @@ void Fighting::ShowHealth(ActorLife aActor)
         show(&handle);
     }
 }
-} // namespace Coop::Native
 
-namespace Coop::Native
-{
 bool Fighting::Hostile(Actor* apActor, Actor* apOther) const
 {
     const auto view = m_jobs.Read();

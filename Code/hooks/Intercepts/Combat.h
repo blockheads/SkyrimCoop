@@ -1,6 +1,7 @@
 #pragma once
 #include <Functions/AI.h>
 #include <Functions/Actor.h>
+#include <Functions/Pairs.h>
 #include <Functions/References.h>
 
 namespace Hooks
@@ -11,6 +12,7 @@ struct CombatCallbacks
     bool (*damage)(Actor*, float, Actor*, bool, Engine::SignatureOf<37335>*);
     void (*deal)(Actor*, Actor*, void*, bool, Engine::SignatureOf<38627>*);
     bool (*stagger)(Actor*, float, Actor*);
+    void (*killed)(const ActorKillCredit*);
     void (*health)(Actor*, Actor*, float);
     bool (*ignoreAttack)(Actor*, Actor*);
     bool (*ignoreSkill)();
@@ -35,6 +37,7 @@ template <auto& aPort> void BindCombat()
         .damage = [](auto... args) { return aPort.Damage(args...); },
         .deal = [](auto... args) { aPort.Deal(args...); },
         .stagger = [](auto... args) { return aPort.Stagger(args...); },
+        .killed = [](auto... args) { aPort.Killed(args...); },
         .health = [](auto... args) { aPort.Health(args...); },
         .ignoreAttack = [](auto... args) { return aPort.IgnoreAttack(args...); },
         .ignoreSkill = [] { return aPort.IgnoreSkill(); },

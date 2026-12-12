@@ -234,7 +234,8 @@
     X(NotifyDifficulty) \
     X(NotifyHolderContents) \
     X(NotifyStrike) \
-    X(NotifyFight)
+    X(NotifyFight) \
+    X(NotifyKillCredit)
 
 #define COOP_OPCODE(aName) k##aName,
 

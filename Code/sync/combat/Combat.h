@@ -3,6 +3,7 @@
 #include <core/GameLoop.h>
 #include <core/Posted.h>
 #include <core/Session.h>
+#include <set>
 
 namespace Coop
 {
@@ -29,6 +30,11 @@ class Combat
         {
             injuries.Post({aPlayer, aNpc, aDamage});
         }
+        void Killed(KillCredit aCredit) override
+        {
+            kills.Post(aCredit);
+        }
+        Posted<KillCredit> kills;
         Posted<Strike> strikes;
         Posted<Strike> injuries;
     };
@@ -46,6 +52,13 @@ class Combat
     std::map<SubjectId, Fight> m_seen;
     std::map<SubjectId, Fight> m_fights;
     std::vector<Pending> m_pending;
+    std::set<std::pair<SubjectId, LifeId>> m_credited;
+    struct Defeat
+    {
+        KillCredit credit;
+        bool submitted{};
+    };
+    std::vector<Defeat> m_defeats;
     std::map<SubjectId, uint64_t> m_received;
     std::map<std::pair<SubjectId, SubjectId>, FriendlyHits> m_friendly;
     Opponents m_enemies;

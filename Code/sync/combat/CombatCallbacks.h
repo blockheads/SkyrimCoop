@@ -7,6 +7,7 @@ namespace Coop
 struct CombatCallbacks
 {
     virtual ~CombatCallbacks() = default;
+    virtual void Killed(KillCredit aCredit) = 0;
     virtual void Landed(Strike aStrike) = 0;
     virtual void LostHealth(ActorLife aNpc, ActorLife aPlayer, float aDamage) = 0;
     [[nodiscard]] static bool RideTogether(CombatSide aFirst, CombatSide aSecond, uint32_t aFirstMount,
