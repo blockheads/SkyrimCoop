@@ -7,6 +7,7 @@
 #include <Misc/BSScript.h>
 
 struct AIProcess;
+struct bhkCharacterController;
 struct Actor;
 struct ActivateHandler;
 struct ButtonEvent;
@@ -139,13 +140,16 @@ ENGINE_SIGNATURE(37774, void(Actor*, Actor*, int32_t*, bool*, bool*, uint32_t*, 
 ENGINE_SIGNATURE(37775, float(Actor*)); // Actor::GetLightLevel
 ENGINE_SIGNATURE(37818, void(Actor*)); // Actor::StopMovement
 ENGINE_SIGNATURE(37820, void(Actor*, PathingRequest**, const NiPoint3*, TESObjectCELL*, TESWorldSpace*, float, void*)); // Actor::FillPathToLocation
+ENGINE_SIGNATURE(37851, bool(Actor*, float, float, float, NiPoint3*)); // Actor::GetPathLookPosition
 ENGINE_SIGNATURE(37864, void(Actor*, TESObjectREFR* apTarget, int32_t, int32_t, uint8_t)); // Character::ActivateMount
 ENGINE_SIGNATURE(37893, uint32_t(Actor*, TESObjectREFR*, float)); // Actor::RequestPathToReference
 ENGINE_SIGNATURE(37896, void(Actor*, Actor*, float, bool, bool)); // Actor::KillImpl
 ENGINE_SIGNATURE(37905, bool(Actor*, Actor* apMount)); // Actor::InitiateMountPackage
+ENGINE_SIGNATURE(37919, bool(Actor*, TESObjectREFR*, bool)); // Character::CanHeadtrackTarget
 ENGINE_SIGNATURE(37925, void(Actor*, TESRace*, bool)); // Actor::SwitchRace
 ENGINE_SIGNATURE(38009, void(Actor*, float, NiAVObject*)); // Actor::ProcessTracking
 ENGINE_SIGNATURE(38011, bool(Actor*)); // Character::ShouldRotateToTrack
+ENGINE_SIGNATURE(38012, void(Actor*, TESObjectREFR*&)); // Character::PickAmbientHeadtrackTarget
 ENGINE_SIGNATURE(38185, uint64_t(Actor**, uint64_t, void*)); // Actor::TakeImpactFromBody
 ENGINE_SIGNATURE(38459, void(Actor*, int32_t aActorValue, float aDelta)); // Actor::RegenerateActorValue
 ENGINE_SIGNATURE(38460, float(Actor*, uint32_t)); // Actor::GetActorValueRegenRate
@@ -196,11 +200,14 @@ ENGINE_SIGNATURE(39373, void*(AIProcess*)); // AIProcess::GetLipData
 ENGINE_SIGNATURE(39377, void(AIProcess*, void* apLipData, Actor* apActor)); // AIProcess::UpdateLipSyncGraph
 ENGINE_SIGNATURE(39451, uint32_t(AIProcess*)); // ActorProcess::GetFadeState
 ENGINE_SIGNATURE(39465, void(AIProcess*, TESObjectREFR* apTarget)); // ActorProcess::SetDialogueHeadtrackSlot
+ENGINE_SIGNATURE(39353, bool(AIProcess*)); // ActorProcess::IsGreetingPlayer
+ENGINE_SIGNATURE(39479, bool(AIProcess*)); // ActorProcess::CanPickAmbientHeadtrack
 ENGINE_SIGNATURE(39484, uint32_t*(const AIProcess*, uint32_t*)); // AIProcess::GetHeadtrackTarget
 ENGINE_SIGNATURE(39509, float(void*)); // ActorProcess::GetLightLevel
 ENGINE_SIGNATURE(39557, void*(AIProcess*, void*)); // AIProcess__SetPendingCrime
 ENGINE_SIGNATURE(39631, void*(AIProcess*, Actor*)); // AIProcess__ProcessPendingCrime
 ENGINE_SIGNATURE(39673, void(AIProcess*, Actor*)); // AIProcess__ProcStealWarning
+ENGINE_SIGNATURE(39856, bhkCharacterController*(AIProcess*)); // ActorProcess::GetCharacterController
 ENGINE_SIGNATURE(39783, bool(HighProcessData*, uint32_t, TESObjectREFR*)); // HighProcessData::SetHeadtrackTarget
 ENGINE_SIGNATURE(39895, void(AIProcess*, Actor*, const NiPoint3*, float)); // AIProcess::KnockExplosion
 ENGINE_SIGNATURE(39896, void(AIProcess*, Actor*)); // ActorProcess::UpdateKnockState

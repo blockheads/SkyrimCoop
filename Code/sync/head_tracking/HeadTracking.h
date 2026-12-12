@@ -11,7 +11,7 @@ class HeadTracking
     explicit HeadTracking(TrackingPort* apPort) : m_port(apPort)
     {
     }
-    const Looks& Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow);
+    const Looks& Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow, bool aPlaying);
     void Present(GameLoop, const std::shared_ptr<const CopyView>& aActors);
     void Shutdown(GameLoop);
 

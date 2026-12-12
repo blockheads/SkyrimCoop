@@ -21,6 +21,7 @@
 #include <join/WorldLoad.h>
 #include <kill_moves/HostPairs.h>
 #include <kill_moves/KillMoves.h>
+#include <head_tracking/HeadTracking.h>
 #include <magic/HostMagic.h>
 #include <magic/Magic.h>
 #include <mounts/HostMounts.h>
@@ -67,6 +68,7 @@ struct GamePorts
     CrimePort* crime{};
     FollowerPort* followers{};
     StealthPort* stealth{};
+    TrackingPort* tracking{};
 };
 
 // The listener outlives each loaded world. Only the transport binds authenticated senders.
@@ -352,6 +354,7 @@ class Game
         Combat combat;
         Magic magic;
         Stealth stealth;
+        HeadTracking tracking;
         Travel travel;
         Dialogue dialogue;
         Deaths deaths;

@@ -24,12 +24,12 @@ void Senses::Pass(ActorKnowledge* apKnowledge, CrimeEngine::DetectionState* apSt
     }
 }
 
-bool Senses::Player(Actor* apActor) const
+bool Senses::Player(TESObjectREFR* apActor) const
 {
-    if (!apActor || !apActor->IsTemporary())
+    if (!apActor || apActor->formType != Actor::Type || !apActor->IsTemporary())
         return false;
     const auto view = Active();
-    const auto* row = view ? view->actors->Find(apActor) : nullptr;
+    const auto* row = view ? view->actors->Find(static_cast<Actor*>(apActor)) : nullptr;
     return row && row->side == CombatSide::OtherPlayer;
 }
 

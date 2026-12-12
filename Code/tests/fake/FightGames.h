@@ -3,6 +3,7 @@
 #include <fake/FakeDeath.h>
 #include <fake/FakeMagic.h>
 #include <fake/FakeStealth.h>
+#include <fake/FakeTracking.h>
 
 namespace Coop::Tests
 {
@@ -15,6 +16,7 @@ struct Fighter
     FakeCombat native;
     FakeMagic magic;
     FakeStealth stealth;
+    FakeTracking tracking;
     FakePlayback playback{actors};
     FakeTravel travel{playback};
     FakeDeath life{actors, travel};
@@ -23,7 +25,7 @@ struct Fighter
         : id(aPlayer), body(aBody),
           game(world, id, ana, body,
                {.inventory = bag, .copies = &actors, .combat = &native, .death = &life, .magic = &magic,
-                .stealth = &stealth})
+                .stealth = &stealth, .tracking = &tracking})
     {
     }
     void StrikeAt(ActorLife aVictim, float aDamage, float aStagger = 0)

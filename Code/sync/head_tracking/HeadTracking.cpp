@@ -18,9 +18,9 @@ bool TrackingCallbacks::AskDetection(bool aCopy)
     return AskLookDetection(aCopy);
 }
 
-const Looks& HeadTracking::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow)
+const Looks& HeadTracking::Capture(GameLoop, std::span<const ActorSource> aSources, uint64_t aNow, bool aPlaying)
 {
-    if (!m_port || aNow < m_next)
+    if (!m_port || !aPlaying || aNow < m_next)
         return m_observed;
     // Fold target changes into the existing actor census. Never send an aim angle every frame.
     m_next = aNow + 100;

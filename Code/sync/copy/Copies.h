@@ -43,7 +43,7 @@ class Copies
         return m_view;
     }
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
-    void Capture(GameLoop, uint64_t aNow, const Looks& aLooks = {});
+    void Capture(GameLoop, uint64_t aNow, const Looks& aLooks);
     [[nodiscard]] std::span<const ActorSource> Sources(GameLoop) const
     {
         return m_sources;

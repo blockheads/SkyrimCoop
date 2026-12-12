@@ -97,7 +97,7 @@ float Skill(ActorValueOwner* apOwner, uint32_t aId)
     return s_skill(apOwner, aId);
 }
 
-bool Compare(Actor* apTarget, const Actor* apPlayer)
+bool Compare(TESObjectREFR* apTarget, const TESObjectREFR* apPlayer)
 {
     return apTarget == apPlayer || (s_calls.player && s_calls.player(apTarget));
 }
@@ -186,6 +186,7 @@ void InstallCalls()
         spdlog::warn("Changed sneak call in 37774.");
     CompareAt(37774, SkyrimRuntime::DetectionRange, 401069);
     CompareAt(37768, SkyrimRuntime::DetectionRays, 403521);
+    CompareAt(37919, SkyrimRuntime::CloseGlance, 403521);
 }
 
 Initializer s_stealth([] {

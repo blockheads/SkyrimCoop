@@ -50,6 +50,7 @@ ENGINE_SIGNATURE(12047, void(ExtraDataList*, void* apAlias)); // ExtraDataList__
 ENGINE_SIGNATURE(12052, bool(ExtraDataList*)); // ExtraDataList::HasQuestObjectAlias
 ENGINE_SIGNATURE(12060, void(ExtraDataList*, EnchantmentItem* apItem, uint16_t aCharge, bool aRemoveOnUnequip)); // ExtraDataList::SetEnchantment
 ENGINE_SIGNATURE(12074, void(ExtraDataList*, RefrInteraction**)); // ExtraDataList::SetInteractionData
+ENGINE_SIGNATURE(12331, bool(uint32_t&, TESObjectREFR*&)); // LookupREFRByHandle
 ENGINE_SIGNATURE(12354, void(ExtraDataList*, ExtraDataType)); // ExtraDataList::RemoveByType
 ENGINE_SIGNATURE(12719, void(ExtraAliasInstanceArray*, void*)); // ExtraAliasInstanceArray::sub_12719
 ENGINE_SIGNATURE(12728, void(ExtraAliasInstanceArray*, void* apReference)); // ExtraAliasInstanceArray::FinishLoadGame

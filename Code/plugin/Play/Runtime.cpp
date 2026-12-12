@@ -8,6 +8,7 @@
 #include <Intercepts/Dialogue.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
+#include <Intercepts/HeadTracking.h>
 #include <Intercepts/Magic.h>
 #include <Intercepts/Mounts.h>
 #include <Intercepts/Pairs.h>
@@ -30,6 +31,7 @@
 #include <adapters/Death/PlayerDeath.h>
 #include <adapters/Dialogue/Conversations.h>
 #include <adapters/Followers/Companions.h>
+#include <adapters/HeadTracking/Heads.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
 #include <adapters/Magic/Spells.h>
@@ -92,6 +94,7 @@ Native::Fighting s_combat{
 Native::Spells s_magic{s_combat, s_actors, &CanAct};
 Native::Justice s_crime{s_combat, &CanAct, &Hooks::ServeTime};
 Native::Senses s_senses{s_combat, &CanAct};
+Native::Heads s_heads{s_combat, &CanAct};
 
 bool Paired(const ActorKey& aKey)
 {
@@ -191,6 +194,20 @@ void ConnectDialogue()
     Hooks::SetDialogueCallbacks(&callbacks);
 }
 
+void ConnectTracking()
+{
+    Hooks::SetTrackingCallbacks({
+        .process = [](auto... args) { s_heads.Process(args...); },
+        .ambient = [](Actor* apActor, TESObjectREFR*& apTarget, Engine::SignatureOf<38012>* apReal) {
+            s_heads.Ambient(apActor, apTarget, apReal);
+        },
+        .selected = [](uint32_t aHandle) { s_heads.Selected(aHandle); },
+        .ask = [](Actor* apActor) { return s_heads.Ask(apActor); },
+        .path = [](Actor* apActor, NiPoint3* apPoint) { return s_heads.Path(apActor, apPoint); },
+        .controller = [](AIProcess* apProcess) { return s_heads.Controller(apProcess); },
+    });
+}
+
 void ConnectStealth()
 {
     Hooks::SetStealthCallbacks({
@@ -200,7 +217,7 @@ void ConnectStealth()
             return s_senses.Highest(apActor, aLevel, aSeeing);
         },
         .lowest = [](Actor* apActor, float& aPoints) { return s_senses.Lowest(apActor, aPoints); },
-        .player = [](Actor* apActor) { return s_senses.Player(apActor); },
+        .player = [](TESObjectREFR* apActor) { return s_senses.Player(apActor); },
         .light = [](void* apProcess, float& aLight) { return s_senses.Light(apProcess, aLight); },
         .skill = [](ActorValueOwner* apOwner, float& aSkill) { return s_senses.Skill(apOwner, aSkill); },
         .combat = [](Actor* apVictim, Actor* apStriker, bool& aResult) {
@@ -347,6 +364,7 @@ void PreparingLoad(bool aBeforeRevert)
 {
     // PrepareForLoad can reuse placed actors before the next main loop. Withdraw the
     // immutable views immediately. Their readers can finish without resolving a handle.
+    s_heads.DetachJobs();
     s_senses.DetachJobs();
     s_magic.DetachJobs();
     s_crime.Detach();
@@ -387,6 +405,7 @@ void ConnectHooks()
     ConnectPhysics(s_physics);
     ConnectMagic();
     ConnectStealth();
+    ConnectTracking();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -454,7 +473,8 @@ GamePorts Ports()
             .scripts = &s_scripts,
             .crime = &s_crime,
             .followers = &s_followers,
-            .stealth = &s_senses};
+            .stealth = &s_senses,
+            .tracking = &s_heads};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
