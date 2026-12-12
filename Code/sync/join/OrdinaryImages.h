@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace Coop::Runtime
+namespace Coop
 {
 // The library owns the images. Keep only the evidence needed to recognize an ordinary pair on a later load.
 class OrdinaryImages
@@ -23,6 +23,9 @@ class OrdinaryImages
         for (auto& entry : m_known)
             if (const auto held = entry.image.lock(); held && held->Id == aImage->Id)
                 entry.image = aImage;
+        // Bound the filename evidence even when many saves share one unchanged world.
+        if (m_known.size() >= SaveHeldRequest::kMaxSaves)
+            m_known.erase(m_known.begin());
         m_known.push_back({aFiles, std::move(aRecordHash), aImage});
     }
 
@@ -64,4 +67,4 @@ class OrdinaryImages
 
     std::vector<Entry> m_known;
 };
-} // namespace Coop::Runtime
+} // namespace Coop

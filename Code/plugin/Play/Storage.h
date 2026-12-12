@@ -1,7 +1,7 @@
 #pragma once
 #include <Play/Character.h>
 #include <Play/CoSave.h>
-#include <Play/OrdinaryImages.h>
+#include <join/OrdinaryImages.h>
 #include <adapters/Saves/Ordinary.h>
 #include <adapters/Saves/Scratch.h>
 #include <future>

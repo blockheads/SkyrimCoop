@@ -163,8 +163,7 @@ void Storage::Collect(Game* apGame, uint64_t aHost)
         return;
     }
     m_images.Remember(job.files.stamp, std::move(result.recordHash), result.prepared.image);
-    if (!result.prepared.stream.Data.empty())
-        apGame->Distribute(std::move(result.prepared));
+    apGame->Distribute(std::move(result.prepared));
 }
 
 SharedImage Storage::LoadedWorld()

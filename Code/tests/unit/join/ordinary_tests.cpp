@@ -1,7 +1,7 @@
 #include <catch2/catch.hpp>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
-#include <plugin/Play/OrdinaryImages.h>
+#include <join/OrdinaryImages.h>
 #include <string>
 
 using namespace Coop;
@@ -120,7 +120,7 @@ TEST_CASE("Inline and save-thread writes require the same file and both completi
 
 TEST_CASE("An older host save stays reusable only while its exact image is held", "[join][save]")
 {
-    Runtime::OrdinaryImages known;
+    OrdinaryImages known;
     const PairStamp first{{1, 50, 2, 3, 1290}, {1, 51, 2, 3, 412}};
     const PairStamp second{{1, 60, 4, 5, 1300}, {1, 61, 4, 5, 420}};
     const auto party = "a\0b"s;
@@ -152,7 +152,7 @@ TEST_CASE("An older host save stays reusable only while its exact image is held"
 
 TEST_CASE("Two ordinary files sharing one base still require their own party records", "[join][save]")
 {
-    Runtime::OrdinaryImages known;
+    OrdinaryImages known;
     const PairStamp solo{{1, 100, 1, 2, 350}, {1, 101, 1, 2, 40}};
     const PairStamp party{{1, 200, 3, 4, 350}, {1, 201, 3, 4, 97}};
     auto base = SaveTransfer::MakeImage({"shared", "other plugins"});
