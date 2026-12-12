@@ -109,7 +109,7 @@ class Game
     }
     [[nodiscard]] StoryId Story() const
     {
-        return m_live->host ? m_live->host->visits.story : StoryId{};
+        return m_live->host ? m_live->host->visits.records.Read().story : StoryId{};
     }
     [[nodiscard]] WorldId World() const
     {
@@ -165,8 +165,6 @@ class Game
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
         void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet);
-        std::shared_ptr<const std::string> publishedRecords;
-        uint64_t recordedRoster{};
         [[nodiscard]] WorldSave Party(SaveKey aKey) const;
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RestoreBody(const Visitor& aVisitor);

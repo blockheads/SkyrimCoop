@@ -42,13 +42,14 @@ bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecord
               BagSource::AlreadyLoaded))
         return false;
     inventory.ResumeLocal(aCharacter.bag, aCharacter.bag);
+    auto& roster = visits.records.Edit();
     if (apRecords)
     {
-        visits.story = apRecords->story;
-        visits.rewards = apRecords->rewards;
-        visits.offline = std::move(offline);
+        roster.story = apRecords->story;
+        roster.rewards = apRecords->rewards;
+        roster.offline = std::move(offline);
     }
-    visits.playing.at(session.Local()) = {aCharacter.id, visits.rewards.size(), aCharacter.account, aCharacter.sheet};
+    roster.playing.at(session.Local()) = {aCharacter.id, roster.rewards.size(), aCharacter.account, aCharacter.sheet};
     return true;
 }
 
@@ -65,19 +66,19 @@ void Game::ReportCharacter(CharacterId aId, ActorLife aBody, CharacterSheet aShe
 
 void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet)
 {
-    auto* progress = Find(visits.playing, aSender);
+    const auto* progress = Find(visits.records.Read().playing, aSender);
     if (!progress || !progress->account || progress->character != aId || inventory.Player(aSender).body != aBody ||
         !CanApplyTalents(aSheet))
         return;
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.
-    progress->sheet = aSheet;
-    publishedRecords.reset();
+    if (progress->sheet != aSheet)
+        visits.records.Edit().playing.at(aSender).sheet = aSheet;
 }
 
 std::optional<Character> Game::PlayingCharacter(PlayerId aPlayer) const
 {
-    if (!m_live->host || Paused() || !m_live->host->visits.playing.contains(aPlayer))
+    if (!m_live->host || Paused() || !m_live->host->visits.Playing(aPlayer))
         return {};
     return m_live->host->Current(aPlayer);
 }
@@ -86,7 +87,7 @@ std::vector<Character> Game::SavedCharacters(uint64_t aAccount) const
 {
     std::vector<Character> records;
     if (m_live->host && aAccount && !Paused())
-        for (const auto& [id, character] : m_live->host->visits.offline)
+        for (const auto& [id, character] : m_live->host->visits.records.Read().offline)
             if (character.account == aAccount)
                 records.push_back(character);
     return records;

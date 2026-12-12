@@ -63,9 +63,10 @@ bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId,
     if (!host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) || !host->actors.CanJoin(aTaker.body) ||
         !session.Admit(aPlayer))
         return false;
-    auto& progress = host->visits.playing[aPlayer];
-    progress = {aId, host->visits.rewards.size()};
-    if (const auto saved = host->visits.offline.extract(aId))
+    auto& roster = host->visits.records.Edit();
+    auto& progress = roster.playing[aPlayer];
+    progress = {aId, roster.rewards.size()};
+    if (const auto saved = roster.offline.extract(aId))
     {
         progress.account = saved.mapped().account;
         progress.sheet = std::move(saved.mapped().sheet);
@@ -103,11 +104,12 @@ void Game::Leave(PlayerId aPlayer)
     if (!m_live->host || aPlayer == m_live->session.Local())
         return;
     auto& visits = m_live->host->visits;
-    if (visits.playing.contains(aPlayer))
+    if (visits.Playing(aPlayer))
     {
         auto current = m_live->host->Current(aPlayer);
-        visits.offline[current.id] = std::move(current);
-        visits.playing.erase(aPlayer);
+        auto& roster = visits.records.Edit();
+        roster.offline[current.id] = std::move(current);
+        roster.playing.erase(aPlayer);
     }
     visits.Cancel(aPlayer);
     visits.visitors.erase(aPlayer);

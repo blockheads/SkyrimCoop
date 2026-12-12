@@ -9,7 +9,7 @@ namespace Coop
 {
 bool Game::Load(WorldId aNext, NativeSave aFiles)
 {
-    if (!m_live->host || !m_live->host->visits.playing.contains(m_hostId))
+    if (!m_live->host || !m_live->host->visits.Playing(m_hostId))
         return false;
     CharacterRoster playing;
     for (const auto player : m_live->host->inventory.JoinOrder())
@@ -150,9 +150,7 @@ void Game::ReplaceHost(Host& aPrevious, const LoadJob& aJob)
     if (!m_live->host)
         return m_load.Fail();
     auto& host = *m_live->host;
-    host.visits.story = saved.story;
-    host.visits.rewards = saved.rewards;
-    host.visits.offline = std::move(retained);
+    host.visits.records.Edit() = {saved.story, saved.rewards, std::move(retained)};
     if (!Join(m_hostId, {local.selected.body, local.selected.alive}, local.selected.bag, local.selected.id))
         return m_load.Fail();
     m_load.Install(local.selected, m_now);

@@ -252,6 +252,9 @@ TEST_CASE("A coherent ordinary save is reused until a sheet, a reward or the ros
     CHECK(current != atStart);
     CHECK(ReadRecords(*atStart)->characters.front().sheet == local.sheet);
     CHECK(ReadRecords(*current)->characters.front().sheet == changed);
+    host.ReportCharacter(hostId, first, changed);
+    host.Update();
+    CHECK(host.SavingRecords() == current);
     REQUIRE(host.Join(ben, {second}, {{goldStack, 3}}, guestId));
     const auto joined = host.SavingRecords();
     REQUIRE(joined);
@@ -316,4 +319,101 @@ TEST_CASE("After the last guest leaves the next solo save still contains the gue
     REQUIRE(saved != updated->characters.end());
     CHECK(saved->bag.at(goldStack) == 13);
     CHECK(saved->receivedThrough == 1);
+}
+
+TEST_CASE("An ordinary save sees guest pickups, bag reports and purchases without a roster change",
+          "[records][join][load][req:features/session:R3]")
+{
+    Party party({}, {{goldStack, 10}});
+    const auto before = party.host.SavingRecords();
+    REQUIRE(before);
+    const auto offer = party.OpenShop(mug, 1, 10, {7, 3});
+    CHECK(party.host.SavingRecords() == before);
+    SECTION("Pickup")
+    {
+        Tap(party.guest);
+    }
+    SECTION("A new native stack")
+    {
+        party.away.bag[plainMug] = 1;
+        party.guest.Items().StackChanged(mug);
+    }
+    SECTION("Purchase")
+    {
+        party.guest.Items().TradeAt(offer, Side::Buy);
+    }
+    party.Settle();
+    const auto after = party.host.SavingRecords();
+    REQUIRE(after);
+    CHECK(after != before);
+    const auto records = ReadRecords(*after);
+    REQUIRE(records);
+    REQUIRE(records->characters.size() == 2);
+    const auto& guest = records->characters.back();
+    CHECK(guest.body == second);
+    CHECK(guest.bag.at(plainMug) == 1);
+    CHECK(guest.bag == party.away.bag);
+    CHECK(party.host.SavingRecords() == after);
+}
+
+TEST_CASE("Ordinary records track lives and reward progress even when every bag stays the same",
+          "[records][join][load][req:features/session:R3]")
+{
+    Party party({{plainMug, 1}}, {{plainMug, 1}});
+    const auto before = party.host.SavingRecords();
+    REQUIRE(before);
+    party.host.SetPlayer(ben, {second, false});
+    const auto dead = party.host.SavingRecords();
+    REQUIRE(dead);
+    const auto atDeath = ReadRecords(*dead);
+    REQUIRE(atDeath);
+    REQUIRE(atDeath->characters.size() == 2);
+    CHECK_FALSE(atDeath->characters.back().alive);
+    const ActorLife next{second.actor, LifeId{7}};
+    party.host.SetPlayer(ben, {next});
+    const auto revived = party.host.SavingRecords();
+    REQUIRE(revived);
+    const auto atRevival = ReadRecords(*revived);
+    REQUIRE(atRevival);
+    REQUIRE(atRevival->characters.size() == 2);
+    CHECK(atRevival->characters.back().body == next);
+    CHECK(atRevival->characters.back().alive);
+    const Gift duplicate{mug, 1, true};
+    REQUIRE(party.host.Grant(duplicate));
+    const auto granted = party.host.SavingRecords();
+    REQUIRE(granted);
+    REQUIRE(granted != revived);
+    const auto records = ReadRecords(*granted);
+    REQUIRE(records);
+    REQUIRE(records->characters.size() == 2);
+    CHECK(records->rewards == std::vector{duplicate});
+    for (const auto& character : records->characters)
+    {
+        CHECK(character.receivedThrough == 1);
+        CHECK(character.bag.at(plainMug) == 1);
+    }
+}
+
+TEST_CASE_METHOD(PlaybackGames, "Motion keeps the ordinary record while a pending bag read withholds it",
+                 "[records][join][load][req:features/session:R3]")
+{
+    const auto before = host.SavingRecords();
+    REQUIRE(before);
+    home.player = Location{hall, 10};
+    Frames(3);
+    now += 40;
+    home.player->x = 50;
+    host.SetPlayer(ana, {first});
+    Frames(3);
+    const auto* moved = guest.Movement().Current(first.actor);
+    REQUIRE(moved);
+    REQUIRE(moved->latest.place == *home.player);
+    CHECK(host.SavingRecords() == before);
+    homeBag.reader = true;
+    host.Items().StackChanged(mug);
+    Frame();
+    CHECK_FALSE(host.SavingRecords());
+    homeBag.reader = false;
+    Frame();
+    CHECK(host.SavingRecords() == before);
 }

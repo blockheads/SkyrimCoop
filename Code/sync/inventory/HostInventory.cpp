@@ -7,13 +7,23 @@
 
 namespace Coop
 {
+const Taker* HostInventory::FindPlayer(PlayerId aPlayer) const
+{
+    const auto* row = Find(m_roster.Read(), aPlayer);
+    return row ? &row->player : nullptr;
+}
+
+const Bag* HostInventory::FindBag(PlayerId aPlayer) const
+{
+    const auto* row = Find(m_roster.Read(), aPlayer);
+    return row ? &row->bag : nullptr;
+}
+
 void HostInventory::Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource)
 {
     m_order.push_back(aPlayer);
-    m_players.emplace(aPlayer, aTaker);
+    m_roster.Edit().emplace(aPlayer, PlayerRow{aTaker, std::move(aBag)});
     m_hands.try_emplace(aPlayer);
-    m_bags.emplace(aPlayer, std::move(aBag));
-    ++m_rosterVersion;
     if (aSource != BagSource::HostImage)
         WriteSnapshot(aPlayer);
     else
@@ -25,7 +35,7 @@ void HostInventory::Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, Bag
     }
     if (aSource == BagSource::AlreadyLoaded)
         return;
-    for (const auto& [item, count] : m_bags.at(aPlayer))
+    for (const auto& [item, count] : Contents(aPlayer))
         m_out.SendTo(aPlayer, MessageFrom<NotifyQuantity>({item, count}));
 }
 
@@ -48,21 +58,19 @@ void HostInventory::Leave(GameLoop, PlayerId aPlayer)
     m_hands.erase(aPlayer);
     for (auto& [key, listing] : m_stock)
         listing.quotes.erase(aPlayer);
-    m_players.erase(aPlayer);
-    m_bags.erase(aPlayer);
-    ++m_rosterVersion;
+    if (FindPlayer(aPlayer))
+        m_roster.Edit().erase(aPlayer);
 }
 
 void HostInventory::SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker)
 {
-    auto* player = Find(m_players, aPlayer);
+    const auto* player = FindPlayer(aPlayer);
     if (!player)
         return;
     if (!Eligible(&aTaker, player->body))
         Drop(aPlayer);
-    if (player->body != aTaker.body || player->alive != aTaker.alive)
-        ++m_rosterVersion;
-    *player = aTaker;
+    if (*player != aTaker)
+        m_roster.Edit().at(aPlayer).player = aTaker;
 }
 
 void HostInventory::Place(LooseItem aItem)
@@ -76,22 +84,21 @@ void HostInventory::Place(LooseItem aItem)
 
 int32_t HostInventory::CountStack(PlayerId aPlayer, const StackKey& aItem) const
 {
-    const auto* bag = Find(m_bags, aPlayer);
+    const auto* bag = FindBag(aPlayer);
     const auto* count = bag ? Find(*bag, aItem) : nullptr;
     return count ? *count : 0;
 }
 
 void HostInventory::Change(PlayerId aPlayer, const Amount& aAmount)
 {
-    m_bags.at(aPlayer)[aAmount.item] += aAmount.delta;
-    ++m_rosterVersion;
+    m_roster.Edit().at(aPlayer).bag[aAmount.item] += aAmount.delta;
     m_out.SendTo(aPlayer, MessageFrom<NotifyAmount>(aAmount));
 }
 
 void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal)
 {
     const auto* known = Find(m_objects, aTap.object);
-    const auto* player = Find(m_players, aSender);
+    const auto* player = FindPlayer(aSender);
     if (const auto reason = RefuseTap(player, known, aTap))
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aTap.object, *reason}));
 
@@ -114,8 +121,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     item->present = false;
     item->grip.reset();
     m_objects[aTap.object] = *item;
-    m_bags.at(aSender)[taken.stack.item] += taken.stack.count;
-    ++m_rosterVersion;
+    m_roster.Edit().at(aSender).bag[taken.stack.item] += taken.stack.count;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
 }
 
@@ -125,7 +131,7 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
         m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({aGrab.object, aReason, aGrab.press}));
     };
     auto* hand = Find(m_hands, aSender);
-    const auto* player = Find(m_players, aSender);
+    const auto* player = FindPlayer(aSender);
     if (!hand || !FreshPress(player, *hand, aGrab))
         return refuse(Reason::Ineligible);
     hand->lastPress = aGrab.press;
@@ -146,7 +152,7 @@ void HostInventory::OnGrab(PlayerId aSender, const Grab& aGrab, Inventory& aLoca
 void HostInventory::OnRelease(PlayerId aSender, const Release& aRelease)
 {
     auto* item = Find(m_objects, aRelease.rest.object);
-    if (const auto rest = DecideRelease(Find(m_players, aSender), item, aSender, aRelease))
+    if (const auto rest = DecideRelease(FindPlayer(aSender), item, aSender, aRelease))
     {
         item->pose = *rest;
         Drop(aSender);

@@ -70,7 +70,7 @@ bool HostInventory::Accounted(GameLoop, const Inventory& aLocal) const
     if ((last ? *last : 0) != aLocal.m_change || !m_pending.empty())
         return false;
     const auto& view = aLocal.m_view;
-    for (const auto& [item, count] : m_bags.at(m_host))
+    for (const auto& [item, count] : Contents(m_host))
         if (view.CountStack(item) != count)
             return false;
     for (const auto& [id, item] : m_objects)

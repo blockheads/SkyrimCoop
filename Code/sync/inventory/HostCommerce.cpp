@@ -19,7 +19,7 @@ void HostInventory::Restock(OfferKey aKey, int32_t aCount, int32_t aTill)
 void HostInventory::Quote(PlayerId aPlayer, OfferKey aKey, Prices aPrices)
 {
     auto* listing = Find(m_stock, aKey);
-    if (!listing || !m_players.contains(aPlayer))
+    if (!listing || !FindPlayer(aPlayer))
         return;
     listing->quotes[aPlayer] = aPrices;
     m_out.SendTo(aPlayer, MessageFrom<NotifyStock>(listing->Offer(aKey, aPrices)));
@@ -52,8 +52,8 @@ void HostInventory::OnTrade(PlayerId aSender, const Trade& aTrade)
     const auto* till = Find(m_tills, aTrade.merchant);
     const StackKey goods{aTrade.item}, gold{kGold};
     const auto funds = aTrade.side == Side::Buy ? Spendable(aSender, kGold) : CountStack(aSender, gold);
-    const auto result = DecideTrade(Find(m_players, aSender), stock ? &*stock : nullptr, aTrade,
-                                    CountStack(aSender, goods), funds, till ? *till : 0);
+    const auto result = DecideTrade(FindPlayer(aSender), stock ? &*stock : nullptr, aTrade, CountStack(aSender, goods),
+                                    funds, till ? *till : 0);
     if (const auto* reason = std::get_if<Reason>(&result))
     {
         if (stock)
@@ -77,26 +77,25 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
 {
     auto& last = m_reports[aSender];
     const auto& item = aReport.amount.item;
-    const auto edit = DecideReport(Find(m_players, aSender), aReport, last, CountStack(aSender, item));
+    const auto edit = DecideReport(FindPlayer(aSender), aReport, last, CountStack(aSender, item));
     if (!edit)
         return;
     last = aReport.change;
-    m_bags.at(aSender)[item] += edit->accepted;
     if (edit->accepted)
-        ++m_rosterVersion;
+        m_roster.Edit().at(aSender).bag[item] += edit->accepted;
     if (edit->correction)
         m_out.SendTo(aSender, MessageFrom<NotifyAmount>({item, edit->correction}));
 }
 
 int64_t HostInventory::CountItem(PlayerId aPlayer, ItemId aItem) const
 {
-    const auto* bag = Find(m_bags, aPlayer);
+    const auto* bag = FindBag(aPlayer);
     return bag ? Coop::CountItem(*bag, aItem) : 0;
 }
 
 int64_t HostInventory::Spendable(PlayerId aPlayer, ItemId aItem) const
 {
-    const auto* bag = Find(m_bags, aPlayer);
+    const auto* bag = FindBag(aPlayer);
     return bag ? Coop::CountItem(*bag, aItem, ItemScope::Spendable) : 0;
 }
 
@@ -125,7 +124,7 @@ int64_t HostInventory::QuantityFor(PlayerId aPlayer, ItemId aItem, const Quantit
 
 void HostInventory::Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount)
 {
-    for (const auto& change : StackDebits(m_bags.at(aPlayer), aItem, aCount))
+    for (const auto& change : StackDebits(Contents(aPlayer), aItem, aCount))
         Change(aPlayer, change);
 }
 

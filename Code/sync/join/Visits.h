@@ -2,6 +2,9 @@
 #include <core/Session.h>
 #include <join/Images.h>
 #include <join/SavePort.h>
+#include <memory>
+#include <string>
+#include <utility>
 
 namespace Coop
 {
@@ -25,10 +28,59 @@ struct Capture
     std::map<PlayerId, WorldSave> guests;
 };
 
+// Only the persistent part of a visit goes into ordinary saves. Transfers and pending
+// selections can change without invalidating the published party.
+class PartyRecords
+{
+  public:
+    struct Progress
+    {
+        CharacterId character{};
+        uint64_t receivedThrough{};
+        uint64_t account{};
+        std::optional<CharacterSheet> sheet;
+    };
+    struct Roster
+    {
+        StoryId story{};
+        std::vector<Gift> rewards;
+        std::map<CharacterId, Character> offline;
+        std::map<PlayerId, Progress> playing;
+    };
+
+    explicit PartyRecords(StoryId aStory) : m_roster{aStory}
+    {
+    }
+    [[nodiscard]] const Roster& Read() const
+    {
+        return m_roster;
+    }
+    [[nodiscard]] Roster& Edit()
+    {
+        m_published.reset();
+        return m_roster;
+    }
+    [[nodiscard]] std::shared_ptr<const std::string> Cached(uint64_t aInventoryVersion) const
+    {
+        return m_inventoryVersion == aInventoryVersion ? m_published : nullptr;
+    }
+    [[nodiscard]] std::shared_ptr<const std::string> Publish(uint64_t aInventoryVersion, std::string aBytes)
+    {
+        m_published = std::make_shared<const std::string>(std::move(aBytes));
+        m_inventoryVersion = aInventoryVersion;
+        return m_published;
+    }
+
+  private:
+    Roster m_roster;
+    uint64_t m_inventoryVersion{};
+    std::shared_ptr<const std::string> m_published;
+};
+
 struct Visits
 {
     explicit Visits(Session& aSession)
-        : story(static_cast<StoryId>(aSession.World())), m_session(aSession), m_out(aSession)
+        : records(static_cast<StoryId>(aSession.World())), m_session(aSession), m_out(aSession)
     {
     }
     [[nodiscard]] bool Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow);
@@ -43,17 +95,11 @@ struct Visits
     std::map<PlayerId, Visitor> visitors;
     std::optional<Capture> capture;
     SaveResult saving{SaveResult::Waiting};
-    StoryId story{};
-    std::vector<Gift> rewards;
-    std::map<CharacterId, Character> offline;
-    struct Progress
+    PartyRecords records;
+    [[nodiscard]] bool Playing(PlayerId aPlayer) const
     {
-        CharacterId character{};
-        uint64_t receivedThrough{};
-        uint64_t account{};
-        std::optional<CharacterSheet> sheet;
-    };
-    std::map<PlayerId, Progress> playing;
+        return records.Read().playing.contains(aPlayer);
+    }
     [[nodiscard]] bool Present(CharacterId aId) const;
     [[nodiscard]] std::optional<Character> Preview(const Character& aCharacter) const;
 

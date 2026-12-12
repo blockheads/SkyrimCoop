@@ -8,12 +8,13 @@ namespace Coop
 {
 Character Game::Host::Current(PlayerId aPlayer) const
 {
-    const auto& progress = visits.playing.at(aPlayer);
+    const auto& roster = visits.records.Read();
+    const auto& progress = roster.playing.at(aPlayer);
     const auto& taker = inventory.Player(aPlayer);
     return {progress.character,
             taker.body,
             inventory.Contents(aPlayer),
-            visits.story,
+            roster.story,
             progress.receivedThrough,
             taker.alive,
             progress.account,
@@ -22,14 +23,15 @@ Character Game::Host::Current(PlayerId aPlayer) const
 
 WorldSave Game::Host::Party(SaveKey aKey) const
 {
+    const auto& roster = visits.records.Read();
     WorldSave records;
     records.key = aKey;
-    records.story = visits.story;
-    records.player = visits.playing.at(session.Local()).character;
-    records.rewards = visits.rewards;
-    for (const auto& [id, character] : visits.offline)
+    records.story = roster.story;
+    records.player = roster.playing.at(session.Local()).character;
+    records.rewards = roster.rewards;
+    for (const auto& [id, character] : roster.offline)
         records.characters.push_back(character);
-    for (const auto& [player, progress] : visits.playing)
+    for (const auto& [player, progress] : roster.playing)
         records.characters.push_back(Current(player));
     return records;
 }
@@ -59,8 +61,8 @@ bool Game::Grant(Gift aGift)
     const auto credits = DecideReward(aGift, holdings);
     if (!credits)
         return false;
-    visits.rewards.push_back(aGift);
-    host.publishedRecords.reset();
+    auto& roster = visits.records.Edit();
+    roster.rewards.push_back(aGift);
     const StackKey stack{aGift.item};
     for (const auto& [player, credit] : *credits)
     {
@@ -74,7 +76,7 @@ bool Game::Grant(Gift aGift)
         }
         if (amount)
             host.inventory.Reward(loop, player, {stack, amount});
-        ++visits.playing.at(player).receivedThrough;
+        ++roster.playing.at(player).receivedThrough;
     }
     return true;
 }
@@ -84,7 +86,7 @@ std::optional<WorldSave> Game::SavePoint()
     if (Paused() || !m_live->host)
         return {};
     const auto& host = *m_live->host;
-    if (!host.visits.playing.contains(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) ||
+    if (!host.visits.Playing(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) ||
         !m_live->inventory.Settled(loop))
         return {};
     auto records = host.Party({World(), HostOutput(m_live->session).NewAction()});
@@ -98,10 +100,12 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     if (!m_live->host || Paused())
         return {};
     auto& host = *m_live->host;
-    if (host.publishedRecords && host.recordedRoster == host.inventory.RosterVersion())
+    auto& records = host.visits.records;
+    const auto version = host.inventory.RosterVersion();
+    if (const auto cached = records.Cached(version))
     {
         if (m_live->inventory.Settled(loop) && host.inventory.Accounted(loop, m_live->inventory))
-            return host.publishedRecords;
+            return cached;
         return {};
     }
     // Skyrim serializes the world. The ordinary co-save needs only the party's progress.
@@ -109,9 +113,7 @@ std::shared_ptr<const std::string> Game::SavingRecords()
     const auto point = SavePoint();
     if (!point)
         return {};
-    host.publishedRecords = std::make_shared<const std::string>(WriteRecords(*point));
-    host.recordedRoster = host.inventory.RosterVersion();
-    return host.publishedRecords;
+    return records.Publish(version, WriteRecords(*point));
 }
 
 SaveResult Game::Saving() const
@@ -124,7 +126,7 @@ bool Game::Save()
     if (!m_live->host || Paused() || !m_ports.saves)
         return false;
     auto& visits = m_live->host->visits;
-    if (visits.capture || !visits.playing.contains(m_hostId))
+    if (visits.capture || !visits.Playing(m_hostId))
         return false;
     const SaveKey key{World(), HostOutput(m_live->session).NewAction()};
     visits.capture = Capture{key, m_now};
@@ -159,7 +161,7 @@ void Game::CaptureSave(Host& aHost)
     {
         auto& visitor = visits.visitors.at(player);
         auto bag = ArrivalBag(std::move(visitor.selected.bag), aHost.inventory.Contents(m_hostId),
-                              visits.offline.contains(visitor.selected.id));
+                              visits.records.Read().offline.contains(visitor.selected.id));
         if (!bag)
             return visits.Abort(SaveResult::Failed, EntryPhase::Failed);
         visitor.selected.bag = std::move(*bag);

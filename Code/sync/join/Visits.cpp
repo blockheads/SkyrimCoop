@@ -32,9 +32,11 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
 
 void Visits::Ready(PlayerId aPlayer, Visitor& aVisitor)
 {
-    offline.erase(aVisitor.selected.id);
+    auto& roster = records.Edit();
+    roster.offline.erase(aVisitor.selected.id);
     const auto& selected = aVisitor.selected;
-    playing[aPlayer] = {selected.id, selected.receivedThrough, selected.account, std::move(aVisitor.selected.sheet)};
+    roster.playing[aPlayer] = {selected.id, selected.receivedThrough, selected.account,
+                               std::move(aVisitor.selected.sheet)};
     aVisitor.status.phase = EntryPhase::Ready;
     m_out.SendTo(aPlayer, MessageFrom<NotifyEntry>(aVisitor.status));
     visitors.erase(aPlayer);
@@ -42,7 +44,7 @@ void Visits::Ready(PlayerId aPlayer, Visitor& aVisitor)
 
 bool Visits::Present(CharacterId aId) const
 {
-    return std::ranges::any_of(playing, [aId](const auto& a) { return a.second.character == aId; }) ||
+    return std::ranges::any_of(records.Read().playing, [aId](const auto& a) { return a.second.character == aId; }) ||
            std::ranges::any_of(visitors, [aId](const auto& a) { return a.second.selected.id == aId; });
 }
 
@@ -50,7 +52,9 @@ std::optional<Character> Visits::Preview(const Character& aCharacter) const
 {
     if (Present(aCharacter.id))
         return {};
-    return ResolveCharacter(aCharacter, Find(offline, aCharacter.id), story, rewards, CharacterSource::Joining);
+    const auto& roster = records.Read();
+    return ResolveCharacter(aCharacter, Find(roster.offline, aCharacter.id), roster.story, roster.rewards,
+                            CharacterSource::Joining);
 }
 
 bool Visits::Enter(PlayerId aPlayer, Character aSelected, uint64_t aNow)

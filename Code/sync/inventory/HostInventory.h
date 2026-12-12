@@ -33,11 +33,11 @@ class HostInventory
     }
     [[nodiscard]] const Taker& Player(PlayerId aPlayer) const
     {
-        return m_players.at(aPlayer);
+        return m_roster.Read().at(aPlayer).player;
     }
     [[nodiscard]] const Bag& Contents(PlayerId aPlayer) const
     {
-        return m_bags.at(aPlayer);
+        return m_roster.Read().at(aPlayer).bag;
     }
     [[nodiscard]] int64_t CountItem(PlayerId aPlayer, ItemId aItem) const;
     [[nodiscard]] int32_t CountStack(PlayerId aPlayer, const StackKey& aItem) const;
@@ -47,7 +47,7 @@ class HostInventory
     // Changes to a player's body or bag invalidate the host's published character records.
     [[nodiscard]] uint64_t RosterVersion() const
     {
-        return m_rosterVersion;
+        return m_roster.Version();
     }
     [[nodiscard]] bool Accounted(GameLoop, const Inventory& aLocal) const;
     void Restore(GameLoop, const SavedInventory& aInventory);
@@ -60,6 +60,37 @@ class HostInventory
     }
 
   private:
+    struct PlayerRow
+    {
+        Taker player;
+        Bag bag;
+    };
+    // Only a writable roster invalidates a save. Poses, grips and offers live outside it.
+    class Roster
+    {
+      public:
+        using Rows = std::map<PlayerId, PlayerRow>;
+        [[nodiscard]] const Rows& Read() const
+        {
+            return m_rows;
+        }
+        [[nodiscard]] Rows& Edit()
+        {
+            ++m_version;
+            return m_rows;
+        }
+        [[nodiscard]] uint64_t Version() const
+        {
+            return m_version;
+        }
+
+      private:
+        Rows m_rows;
+        uint64_t m_version{};
+    };
+
+    [[nodiscard]] const Taker* FindPlayer(PlayerId aPlayer) const;
+    [[nodiscard]] const Bag* FindBag(PlayerId aPlayer) const;
     [[nodiscard]] int64_t Spendable(PlayerId aPlayer, ItemId aItem) const;
     [[nodiscard]] std::vector<Holding> Payers(PlayerId aPlayer, ItemId aItem, const QuantityContext& aContext) const;
     void Debit(PlayerId aPlayer, ItemId aItem, int64_t aCount);
@@ -102,9 +133,7 @@ class HostInventory
     std::map<SubjectId, AliasStack> m_aliases;
     std::map<SubjectId, Transfer> m_pending;
     Posted<SubjectId> m_changed;
-    std::map<PlayerId, Taker> m_players;
-    std::map<PlayerId, Bag> m_bags;
-    uint64_t m_rosterVersion{};
+    Roster m_roster;
     std::map<SubjectId, LooseItem> m_objects;
     std::map<PlayerId, HostHand> m_hands;
 };

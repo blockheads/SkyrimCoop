@@ -17,7 +17,7 @@ void HostInventory::OnAlias(PlayerId aSender, const AliasTake& aRequest)
 {
     const auto id = aRequest.stack;
     const auto* list = Find(m_aliases, id);
-    switch (DecideAlias(Find(m_players, aSender), list, aRequest, m_pending.contains(id)))
+    switch (DecideAlias(FindPlayer(aSender), list, aRequest, m_pending.contains(id)))
     {
     case AliasStart::Refuse:
         return m_out.SendTo(aSender, MessageFrom<NotifyUnavailable>({id, Reason::Gone}));
@@ -25,7 +25,7 @@ void HostInventory::OnAlias(PlayerId aSender, const AliasTake& aRequest)
         m_pending.at(id).waiting.emplace_back(aSender, aRequest);
         return;
     case AliasStart::Start: {
-        const AliasMove move{m_out.NewAction(), aSender, aRequest.actor, *list, m_players.at(m_host).body};
+        const AliasMove move{m_out.NewAction(), aSender, aRequest.actor, *list, Player(m_host).body};
         m_pending.emplace(id, Transfer{{move, AliasOperation::Move}});
         return;
     }
@@ -34,7 +34,7 @@ void HostInventory::OnAlias(PlayerId aSender, const AliasTake& aRequest)
 
 bool HostInventory::EligibleMove(const AliasMove& aMove) const
 {
-    return CanMove(aMove, Find(m_players, aMove.finder), Find(m_players, m_host), Find(m_aliases, aMove.list.stack));
+    return CanMove(aMove, FindPlayer(aMove.finder), FindPlayer(m_host), Find(m_aliases, aMove.list.stack));
 }
 
 void HostInventory::BetweenFrames(Inventory& aLocal)

@@ -16,6 +16,7 @@ struct Taker
     ActorLife body;
     bool alive{true};
     bool controlsLocked{};
+    bool operator==(const Taker&) const = default;
 };
 
 // The same reference can leave and reenter the same hand between two frames.
