@@ -38,6 +38,7 @@ namespace
 {
 struct FormAllocate : Hooks::Detour<68115>
 {
+    static constexpr bool kRecorded = false;
     static void* Hook(GameHeap* apThis, size_t aSize, size_t aAlignment, bool aAligned)
     {
         switch (aSize)
@@ -78,6 +79,7 @@ struct FormAllocate : Hooks::Detour<68115>
 // Only hooked with the heap history on (Code/plugin/HeapHistory.h); our own frees always come through here.
 struct FormFree : Hooks::Detour<68117>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(GameHeap* apThis, void* apPtr, bool aAligned)
     {
         if (apPtr && HookDiagnostics::HeapOn())
@@ -103,6 +105,7 @@ struct FormFree : Hooks::Detour<68117>
 // Only hooked with the heap guard on: the engine's own cannot size a guarded block.
 struct FormReallocate : Hooks::Detour<68116>
 {
+    static constexpr bool kRecorded = false;
     static void* Hook(GameHeap* apThis, void* apOld, size_t aSize, uint32_t aAlignment, bool aAligned)
     {
         const size_t cOldSize = apOld ? HookDiagnostics::HeapOf().GuardedSize(apOld) : 0;

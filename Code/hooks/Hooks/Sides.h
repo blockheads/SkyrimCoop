@@ -145,6 +145,7 @@ template <uint32_t Id> struct Before : HookBase<Id>
 // A hook not split by side: Hook has the engine's own signature.
 template <uint32_t Id> struct Detour : HookBase<Id>
 {
+    static constexpr bool kRecorded = true;
 };
 
 namespace SidesDetail

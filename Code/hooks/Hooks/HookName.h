@@ -30,6 +30,8 @@ constexpr std::string_view DetourName(std::string_view aSignature)
 
 template <class T> const char* NameOf() noexcept
 {
+    if constexpr (!T::kRecorded)
+        return nullptr;
     // Inside a lambda these macros describe operator() instead of the enclosing function.
 #ifdef _MSC_VER
     constexpr auto name = DetourName(__FUNCSIG__);

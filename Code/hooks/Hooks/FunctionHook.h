@@ -16,11 +16,9 @@ namespace Hooks
 {
     // Told of every observed hook call, with the hook's name and its first argument (for a member
     // hook, the object it runs on), before the hook runs. The client records them as crash
-    // breadcrumbs. Set it before hooks are added; hooks the filter refuses (very frequent ones)
-    // are not observed.
+    // breadcrumbs. Set it before hooks are added. A detour with kRecorded = false has no observer stub.
     using HookObserver = void (*)(const char* acpHookName, const void* apFirstArgument);
-    using HookObserverFilter = bool (*)(const char* acpHookName);
-    void SetHookObserver(HookObserver aObserver, HookObserverFilter aFilter) noexcept;
+    void SetHookObserver(HookObserver aObserver) noexcept;
 
     struct FunctionHook
     {

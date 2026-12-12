@@ -618,6 +618,7 @@ void Release(const void* apLock, uint8_t aMode)
 
 struct LockForRead : Hooks::Detour<68233>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(BSReadWriteLock* apLock)
     {
         if (t_reporting)
@@ -630,6 +631,7 @@ struct LockForRead : Hooks::Detour<68233>
 
 struct LockForWrite : Hooks::Detour<68234>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(BSReadWriteLock* apLock)
     {
         if (t_reporting)
@@ -642,6 +644,7 @@ struct LockForWrite : Hooks::Detour<68234>
 
 struct UnlockForRead : Hooks::Detour<68239>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(BSReadWriteLock* apLock)
     {
         if (!t_reporting)
@@ -652,6 +655,7 @@ struct UnlockForRead : Hooks::Detour<68239>
 
 struct UnlockForWrite : Hooks::Detour<68240>
 {
+    static constexpr bool kRecorded = false;
     static void Hook(BSReadWriteLock* apLock)
     {
         if (!t_reporting)

@@ -149,7 +149,7 @@ void InstallProbes()
 void Plugin::InstallHooks()
 {
     // Before any hook is added: each is wrapped so that its calls leave crash breadcrumbs.
-    Hooks::SetHookObserver(&Breadcrumbs::RecordHook, &Breadcrumbs::ObservesHook);
+    Hooks::SetHookObserver(&Breadcrumbs::RecordHook);
     ConnectHooks();
     Hooks::Initializer::RunAll();
     InstallProbes();

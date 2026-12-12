@@ -13,7 +13,6 @@ namespace Hooks
     namespace
     {
         HookObserver s_observer = nullptr;
-        HookObserverFilter s_observerFilter = nullptr;
         // Executable pages holding the observer stubs; freed when every hook is removed.
         std::vector<uint8_t*> s_stubPages;
         size_t s_stubPageUsed = 0;
@@ -75,7 +74,7 @@ namespace Hooks
 
         void* ObservedHook(void* apHook, const char* acpName) noexcept
         {
-            if (!s_observer || !acpName || (s_observerFilter && !s_observerFilter(acpName)))
+            if (!s_observer || !acpName)
                 return apHook;
             return BuildStub(apHook, nullptr, acpName);
         }
@@ -107,10 +106,9 @@ namespace Hooks
         }
     }
 
-    void SetHookObserver(HookObserver aObserver, HookObserverFilter aFilter) noexcept
+    void SetHookObserver(HookObserver aObserver) noexcept
     {
         s_observer = aObserver;
-        s_observerFilter = aFilter;
     }
 
     FunctionHook::FunctionHook() noexcept
