@@ -3,6 +3,7 @@
 #include <Intercepts/ActorBase.h>
 #include <Intercepts/Actors.h>
 #include <Intercepts/Combat.h>
+#include <Intercepts/Dialogue.h>
 #include <Intercepts/FormIds.h>
 #include <Intercepts/Graphs.h>
 #include <Intercepts/Mounts.h>
@@ -19,6 +20,7 @@
 #include <adapters/Combat/Fighting.h>
 #include <adapters/Holders/Containers.h>
 #include <adapters/Holders/MenuAccess.h>
+#include <adapters/Dialogue/Conversations.h>
 #include <adapters/Mounts/Riding.h>
 #include <adapters/Pairs/Pairs.h>
 #include <adapters/Saves/Creation.h>
@@ -32,6 +34,7 @@
 #include <copy/rules/Population.h>
 #include <copy/rules/Representation.h>
 #include <core/Profile.h>
+#include <dialogue/rules/Intercept.h>
 #include <game/Game.h>
 #include <game/GameInput.h>
 #include <join/rules/PortableForm.h>
@@ -53,6 +56,8 @@ Native::Pairs s_pairs{s_actors, s_animation};
 Native::PlayerTravel s_travel(s_actors);
 Native::Containers s_holders(s_actors);
 std::atomic<std::shared_ptr<GameInput>> s_input;
+Native::Conversations s_dialogue(s_actors, []() -> std::shared_ptr<DialogueCallbacks> { return ActionInput(); },
+                                {&DecideTalk, &TurnForSpeaker, &CloseForDialogue});
 bool CanAct()
 {
     return ActionInput() != nullptr;
@@ -193,6 +198,7 @@ void PreparingLoad()
     // immutable views immediately. Their readers can finish without resolving a handle.
     s_combat.DetachJobs();
     s_pairs.DetachJobs();
+    s_dialogue.Detach();
     const auto input = s_input.load();
     if (!input)
         return;
@@ -213,6 +219,7 @@ void ConnectHooks()
     ConnectItems();
     ConnectPairs();
     ConnectCombat();
+    Hooks::BindDialogue<s_dialogue>();
     Hooks::SetActorBaseChangeCallback(&Native::ActorBaseChanged);
     Hooks::SetSaveListCallbacks({&Native::ShowEmptySaveList, &Native::CharacterRowsBuilt});
     Native::FormState::SetChecks({&PortableForm::InspectBase, &PortableForm::InspectGlobal});
@@ -271,7 +278,8 @@ GamePorts Ports()
             .time = &Calendar(),
             .combat = &s_combat,
             .travel = &s_travel,
-            .companions = &s_travel};
+            .companions = &s_travel,
+            .dialogue = &s_dialogue};
 }
 
 void Attach(std::shared_ptr<GameInput> aInput)
@@ -342,6 +350,7 @@ void Stop()
     Attach(nullptr);
     s_riding.Shutdown();
     Hooks::SetMountCallbacks(nullptr);
+    Hooks::SetDialogueCallbacks(nullptr);
     Native::StopWatchingProgress();
     ContainerEvents::Stop();
     LoadGameEvents::Stop();
