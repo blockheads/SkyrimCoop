@@ -866,6 +866,9 @@ TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without star
     sourceState.package = package;
     Scan();
     CHECK(copy.state.scene == scene);
+    CHECK(awayActors.CurrentScene(kInnkeeper) == scene);
+    CHECK(host.Actors().Status()->packageChanges == 1);
+    CHECK(host.Actors().Status()->packageOnly == 0);
     CHECK(copy.state.package == package);
     CHECK(awayActors.localScene[kInnkeeper] == 0);
     sourceState.scene = 0;
@@ -876,8 +879,31 @@ TEST_CASE_METHOD(Inn, "The copy reads the owner's scene and package without star
     sourceState.package = 0;
     Scan();
     CHECK(copy.state.package == 0);
+    CHECK(host.Actors().Status()->packageChanges == 2);
+    CHECK(host.Actors().Status()->packageOnly == 1);
+    Scan();
+    CHECK(host.Actors().Status()->packageChanges == 2);
     CHECK(stored.first == package);
     CHECK(stored.second == 0x1234);
     CHECK(awayActors.CanSavePackage(kInnkeeper));
     CHECK(guest.Actors().Status()->actors.at(kInnkeeper).ready);
+}
+
+TEST_CASE_METHOD(PlaybackGames, "A forced greeting on the host keeps its guest actor in the host's scene",
+                 "[ai][scene][copies][req:party/who-the-player-is:R6]")
+{
+    auto visitor = Dressed(second);
+    guest.Actors().Report(visitor);
+    Frames(12);
+    REQUIRE(homeActors.created.at(second.actor) == CopyKind::Player);
+    homeActors.localScene[second.actor] = 0xc791a;
+    CHECK(homeActors.CurrentScene(second.actor) == 0xc791a);
+    visitor.state.scene = 0x1000;
+    visitor.state.health.current -= 1.f;
+    guest.Actors().Report(visitor);
+    Frames(8);
+    CHECK(homeActors.actors.at(second.actor).state.health == visitor.state.health);
+    CHECK(homeActors.CurrentScene(second.actor) == 0xc791a);
+    homeActors.localScene[second.actor] = 0;
+    CHECK(homeActors.CurrentScene(second.actor) == 0);
 }

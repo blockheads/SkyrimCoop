@@ -12,6 +12,11 @@ struct FakeCopies final : CopyPort
     // The engine can report a stored package when its running package is do-nothing.
     std::map<SubjectId, std::pair<uint32_t, uint32_t>> storedPackage;
     std::map<SubjectId, uint32_t> localScene;
+    uint32_t CurrentScene(SubjectId aId)
+    {
+        const SceneQuery query{guest, created.at(aId) == CopyKind::Player};
+        return query.FromReport() ? actors.at(aId).state.scene : localScene[aId];
+    }
     bool busyBody{};
     bool CanSavePackage(SubjectId aActor) const
     {
