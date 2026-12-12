@@ -478,12 +478,16 @@ void Game::BetweenFrames()
         m_live->CaptureMotion(m_now);
         m_live->kills.BetweenFrames(loop, m_live->clock);
         const auto paired = m_live->kills.Paired(loop);
+        const auto showing = m_live->copies.WaitingToShow(loop);
+        const auto played = m_ports.mounts || showing ? m_live->animation.Played() : std::vector<GraphTime>{};
         if (m_ports.mounts)
-            m_live->mounts.BetweenFrames(loop, m_live->animation.Played());
+            m_live->mounts.BetweenFrames(loop, played);
         m_live->magic.BeforeRetirement(loop);
         m_live->copies.BetweenFrames(loop, m_live->mounts.Retained(loop), paired, m_live->deaths.Retained(loop));
         m_live->motion.Present(loop, m_live->copies.View(loop), m_live->copies.Sources(loop),
                                m_live->mounts.Attached(loop), paired, m_live->mounts.Driving());
+        if (showing)
+            m_live->copies.Reveal(loop, played, [this](const ActorKey& aKey) { return m_live->motion.Positioned(aKey); });
         m_live->combat.BetweenFrames(loop, m_live->copies.View(loop), m_live->copies.Sources(loop), m_now);
         m_live->crime.BetweenFrames(loop, m_live->copies.View(loop), m_live->host ? &m_live->host->crime : nullptr,
                                     m_now);
