@@ -53,13 +53,9 @@ struct FakeCopies final : CopyPort
         }
         return std::exchange(changes, {});
     }
-    bool Clear(bool) override
-    {
-        guest = false;
-        m_hands.clear();
-        actors.clear();
-        return true;
-    }
+    bool Clear(bool aReplaced) override;
+    unsigned unsafeDisables{};
+    std::multiset<SubjectId> deleted;
     uint64_t registration{};
     uint32_t nextForm{0xFF000012};
     bool hasProcess{true};
@@ -80,6 +76,7 @@ struct FakeCopies final : CopyPort
 
   private:
     std::map<SubjectId, Hands> m_hands;
+    bool Remove(const NativeActor& aActor);
     NativeActor* Resolve(const PlaybackActor& aActor, BuildStep aCall);
 };
 } // namespace Coop::Tests

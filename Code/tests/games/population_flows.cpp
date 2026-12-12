@@ -63,6 +63,8 @@ TEST_CASE_METHOD(Inn, "A temporary actor has its own local form and disappears w
     Scan();
     CHECK_FALSE(awayActors.actors.contains(id));
     CHECK_FALSE(guest.Movement().Current(id));
+    CHECK(awayActors.deleted.count(id) == 1);
+    CHECK(awayActors.unsafeDisables == 0);
     CHECK(awayActors.actors.contains(kInnkeeper));
 }
 
@@ -97,6 +99,7 @@ TEST_CASE_METHOD(Inn, "A replacement at the same form gets a new life before old
     CHECK(current.body != old.body);
     CHECK(current.form == old.form);
     CHECK(current.registration != old.registration);
+    CHECK(!awayActors.deleted.contains(kInnkeeper));
     CHECK_FALSE(guest.Actors().Allow(old, true, Activity::Render));
     Scan();
     CHECK(away.positions.at(kInnkeeper).x == 321);

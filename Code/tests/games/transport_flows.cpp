@@ -573,4 +573,9 @@ TEST_CASE("The native frame path shows the other player, carries movement to res
     advance(100);
     CHECK(home.actors.empty());
     CHECK(away.actors.empty());
+    // The host retires one player. The guest clears its entire session.
+    CHECK(home.deleted == std::multiset<SubjectId>{other.actor});
+    CHECK(away.deleted == std::multiset<SubjectId>{self.actor});
+    CHECK(home.unsafeDisables == 0);
+    CHECK(away.unsafeDisables == 0);
 }

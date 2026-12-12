@@ -1,3 +1,4 @@
+#include <adapters/Actors/Retirement.h>
 #include <algorithm>
 #include <fake/FakeCopies.h>
 #include <utility>
@@ -40,9 +41,67 @@ void FakeCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const A
     actors.emplace(aBody.actor, actor);
 }
 
+namespace
+{
+// 37267 retains the allocation in task 80. The controller constructor in 19801 still looks
+// up the form by id when the task runs, after SetDelete has made that lookup fail.
+struct SpawnedActor
+{
+    bool disabled{}, queued{}, deleted{};
+    bool IsTemporary() const
+    {
+        return true;
+    }
+    bool IsDeleted() const
+    {
+        return deleted;
+    }
+    bool IsDisabled() const
+    {
+        return disabled;
+    }
+    void DisableImpl()
+    {
+        queued = true;
+    }
+    void DisableNow()
+    {
+        disabled = true;
+    }
+    bool SetDelete(bool aValue)
+    {
+        deleted = aValue;
+        return true;
+    }
+};
+} // namespace
+
+bool FakeCopies::Remove(const NativeActor& aActor)
+{
+    if (created[aActor.key.body.actor] == CopyKind::Placed)
+        return true;
+    SpawnedActor copy;
+    const bool removed = Native::DeleteSpawned(copy);
+    if (copy.deleted)
+    {
+        deleted.insert(aActor.key.body.actor);
+        if (copy.queued || !copy.disabled)
+            ++unsafeDisables;
+    }
+    return removed;
+}
+
+bool FakeCopies::Clear(bool aReplaced)
+{
+    guest = false;
+    m_hands.clear();
+    std::erase_if(actors, [&](const auto& aRow) { return aReplaced || Remove(aRow.second); });
+    return actors.empty();
+}
+
 void FakeCopies::Retire(const PlaybackActor& aActor)
 {
-    if (Resolve(aActor, BuildStep::Retire))
+    if (const auto* actor = Resolve(aActor, BuildStep::Retire); actor && Remove(*actor))
         actors.erase(aActor.Key().body.actor);
 }
 

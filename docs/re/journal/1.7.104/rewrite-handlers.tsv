@@ -4,3 +4,16 @@ time	op	id	rva	item
 2026-12-12T04:28:25Z	read	40553	0x751a30	{"name": "sub_140751A30"}
 2026-12-12T04:28:25Z	read	20232	0x301750	{"name": "TESObjectREFR::PickLeveledBase"}
 2026-12-12T04:28:41Z	read		0x166f90	{"name": "sub_140166F90"}
+2026-12-12T10:36:50Z	read	41702	0x7964d0	{"name":"IMovementMotionDrivenControl::SwitchToUnloadedSet_41702"}
+2026-12-12T10:36:50Z	read	38065	0x6b6f30	{"name":"sub_1406B6F30"}
+2026-12-12T10:36:50Z	read	19801	0x2f2d70	{"name":"TESObjectREFR::Disable"}
+2026-12-12T10:36:50Z	read	36991	0x66aa48	{"name":"BSTaskPool_HandleTask"}
+2026-12-12T10:36:50Z	read	37267	0x6754e0	{"name":"Actor::Disable"}
+2026-12-12T10:36:50Z	read	41691	0x794d20	{"name":"sub_140794D20"}
+2026-12-12T10:36:50Z	read	37796	0x6a5360	{"name":"Character::sub_37796"}
+2026-12-12T10:36:50Z	read	37794	0x6a5310	{"name":"Character::sub_37794"}
+2026-12-12T10:36:50Z	read	36978	0x6693d0	{"name":"sub_1406693D0"}
+2026-12-12T10:36:50Z	comment		0x6754fd	{"addr":"0x1406754fd","comment":"1.7.104: Actor::Disable queues task 80 via 36978. A task reference keeps the allocation alive but cannot preserve form lookup after deletion."}
+2026-12-12T10:36:50Z	comment		0x2f30eb	{"addr":"0x1402f30eb","comment":"Disable rebuilds unloaded movement after clearing the existing controller at 37794. 37796 -> 38065(false) resolves the actor by form ID through 41691. Run 19801 before deleting a temporary copy."}
+2026-12-12T10:36:50Z	comment		0x794e3a	{"addr":"0x140794e3a","comment":"MovementControllerNPC constructor: caches Actor from LookupFormByID at +0x1B8, null on missing form. The unloaded controller switch assumes this lookup succeeded."}
+2026-12-12T10:36:50Z	comment		0x7964f2	{"addr":"0x1407964f2","comment":"Dereference Actor from controller+0x1B8, without null check. Both games crashed here during queued disable after copy deletion in npc-copies (20261212-043407-duo)."}

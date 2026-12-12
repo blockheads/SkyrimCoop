@@ -12,6 +12,7 @@
 #include <adapters/Actors/FacePaint.h>
 #include <adapters/Actors/Outfit.h>
 #include <adapters/Actors/Reference.h>
+#include <adapters/Actors/Retirement.h>
 #include <adapters/Inventory/PlacedItems.h>
 #include <algorithm>
 
@@ -220,11 +221,9 @@ void ActorCopies::Create(WorldId aWorld, ActorLife aBody, CopyKind aKind, const 
     const Reference spawned(handle, actor, actor->formID);
     if (!actor->IsTemporary() || !spawned.Get())
     {
-        if (actor->IsTemporary() && !actor->IsDeleted())
-        {
-            actor->DisableImpl();
-            actor->SetDelete(true);
-        }
+        // A failed spawn can return an unregistered allocation. Disable would resolve a missing form.
+        if (TESForm::GetById(actor->formID) == actor)
+            DeleteSpawned(**actor);
         m_entries.erase(aBody.actor);
         Publish();
         return;
@@ -260,11 +259,8 @@ void ActorCopies::Retire(const PlaybackActor& aActor)
 bool ActorCopies::Remove(const Entry& aEntry)
 {
     const auto ref = aEntry.Resolve();
-    if (auto* actor = ref.Get(); actor && aEntry.kind != CopyKind::Placed && actor->IsTemporary())
-    {
-        actor->DisableImpl();
-        return actor->IsDeleted() || actor->SetDelete(true);
-    }
+    if (auto* actor = ref.Get(); actor && aEntry.kind != CopyKind::Placed)
+        return DeleteSpawned(*actor);
     return true;
 }
 

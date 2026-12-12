@@ -234,6 +234,8 @@ struct TESObjectREFR : TESForm
     bool SetOpenState(bool aOpen, bool aSnap) noexcept;
 
     void EnableImpl() noexcept;
+    // Between frames only. Actor's virtual DisableImpl queues a task which still needs the form.
+    void DisableNow() noexcept;
     // Drops its 3D and queues it again, as Disable and Enable do, leaving no form-flags record.
     void Reload3D() noexcept;
     OpenState GetOpenState() noexcept;

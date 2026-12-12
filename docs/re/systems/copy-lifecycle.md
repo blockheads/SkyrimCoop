@@ -4,6 +4,25 @@ Read in IDA on 1.7.104 unless it says measured (the duo, 2026-11-06). Searched `
 write-up covers a speaker losing its process. Closest: SkyrimSoulsRE's `AutoCloseManager` closes a menu whose target is
 disabled or marked for deletion. `UpdateInDialogue`'s signature is CommonLib's (`Actor.h`, `DialogueResponse*, bool`).
 
+## Disabling a spawned copy before deletion
+
+Both games in `20261212-043407-duo` faulted at `SkyrimSE.exe+0x7964f2` immediately after
+a disconnect. The stacks agree from task processing down to the fault. Read in IDA on Steam
+1.7.104 on 2026-12-12 and recorded in `rewrite-handlers.tsv`.
+
+1. Virtual actor disable (37267) asks 36978 to enqueue task 80. The task holds a reference.
+2. The task handler (36991) later calls the reference disable (19801). At `+0x2f30e3` and
+   `+0x2f30eb` it releases the movement controller (37794) and requests a new unloaded one
+   (37796 → 38065). The constructor (41691) looks the actor up by form ID. It stores a null
+   owner when that lookup fails.
+3. Switching to the unloaded set (41702) dereferences that owner unconditionally at the fault.
+   A reference keeping the allocation alive cannot guarantee that the form lookup still works.
+
+At the between-frame boundary use `TESObjectREFR::DisableNow` (19801) while the form is
+registered. Check for the disabled flag before marking a spawned copy deleted. Releasing an
+adopted placed actor leaves its form intact. The transport smoke test exercises host retirement
+and guest session teardown against the same removal sequence.
+
 ## How an actor loses its process or its form
 
 ```
