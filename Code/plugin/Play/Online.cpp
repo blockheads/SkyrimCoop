@@ -256,6 +256,9 @@ bool StopOnline()
 {
     if (s_online && !s_online->Stop())
         return false;
+    // Either session's last frame can start an image read. Leave the old client pumping until it collects it.
+    if (!Saves().Idle())
+        return false;
     if (!s_creator.Shutdown() || !Presentation::Shutdown())
         return false;
     s_online.reset();

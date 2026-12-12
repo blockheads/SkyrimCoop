@@ -1,4 +1,3 @@
-#include <Play/Online.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <Plugin.h>
@@ -14,8 +13,8 @@
 
 // Hot reload (scripts/coop_test.py reload), test builds only: the resident loader
 // (Code/hotreload/Loader.cpp) calls these to swap this DLL inside a running game. Unload runs on
-// the main thread from the loader's own main-loop hook, so none of our frames are on that stack;
-// the loader then waits until no other thread is inside our code before FreeLibrary.
+// the main thread from the loader's own main-loop hook, so none of our frames are on that stack.
+// The loader keeps the old copy mapped, but its workers must stop before plugin and logger teardown.
 
 // The resident loader runs the client from a copy outside Plugins.
 extern "C" void SkyrimCoop_SetPluginDirectory(const wchar_t* apDirectory)
@@ -39,8 +38,7 @@ extern "C" void* SkyrimCoop_MainLoopAddress()
 extern "C" bool SkyrimCoop_Unload()
 {
     spdlog::info("Hot reload: unloading the plugin");
-    if (!Coop::Runtime::Saves().Idle() || !TestHarness::Shutdown() || !Coop::Runtime::StopOnline() ||
-        !Coop::Runtime::FinishNativeJobs())
+    if (!Coop::Runtime::Saves().Idle() || !TestHarness::Shutdown() || !Coop::Runtime::FinishNativeJobs())
         return false;
     Coop::CoSave::Detach();
     Coop::Runtime::Stop();

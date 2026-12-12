@@ -718,7 +718,8 @@ bool Shutdown()
     Ui::g_layoutObserver.store(nullptr);
     StopControls();
     StopBodyFixture();
-    if (!Play::Finish())
+    // Keep the command socket open if either frame driver needs another frame before reload.
+    if (!Play::Finish() || !Coop::Runtime::StopOnline())
         return false;
     ObserveSession(nullptr);
     s_commands.Stop();
