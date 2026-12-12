@@ -1,5 +1,6 @@
 #include <catch2/catch.hpp>
 #include <vector>
+#include <death/rules/Equipment.h>
 #include <death/rules/Life.h>
 #include <death/rules/Recovery.h>
 #include <death/rules/Spectating.h>
@@ -91,4 +92,17 @@ TEST_CASE("One authorization cannot issue two revives while waiting for native r
     CHECK(DecideBody(LifeStage::Alive, true, true, true) == BodyStep::RemoveRagdoll);
     CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Waiting, false));
     CHECK_FALSE(CanWatch(LifeStage::Dead, RecoveryStage::Wiped, false));
+}
+
+TEST_CASE("Only a session player's weapon stays out of death drops and the corpse's mass", "[death][items]")
+{
+    CHECK(KeepHands(true, true));
+    CHECK_FALSE(KeepHands(false, true));
+    CHECK_FALSE(KeepHands(true, false));
+    CHECK(ExcludeHeldBodies(true, true));
+    CHECK_FALSE(ExcludeHeldBodies(false, true));
+    CHECK_FALSE(ExcludeHeldBodies(true, false));
+    CHECK(DecidePlayerPrompt(true, true) == PlayerPrompt::Drag);
+    CHECK(DecidePlayerPrompt(true, false) == PlayerPrompt::None);
+    CHECK(DecidePlayerPrompt(false, true) == PlayerPrompt::Native);
 }

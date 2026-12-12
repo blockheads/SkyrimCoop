@@ -43,7 +43,8 @@ class PlayerDeath final : public DeathPort
     [[nodiscard]] bool Player(const Actor* apActor) const;
     [[nodiscard]] ActorLife Killer(const Actor* apActor) const;
     [[nodiscard]] std::optional<float> BodyWeight(const NiAVObject* apRoot) const;
-    [[nodiscard]] std::optional<bool> Prompt(TESObjectREFR* apTarget, BSString* apText) const;
+    [[nodiscard]] Actor* Copy(TESObjectREFR* apTarget) const;
+    static bool DragText(BSString* apText);
     [[nodiscard]] bool Activated(TESObjectREFR* apTarget, TESObjectREFR* apUser) const;
     static void DisableHeldCollision(Actor& aActor);
     static void OnShow(PlayerCharacter* apPlayer);

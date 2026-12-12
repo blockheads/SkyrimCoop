@@ -160,17 +160,20 @@ void PlayerDeath::DisableHeldCollision(Actor& aActor)
             SetBodyLayer(*body, kNonCollidableLayer);
 }
 
-std::optional<bool> PlayerDeath::Prompt(TESObjectREFR* apTarget, BSString* apText) const
+Actor* PlayerDeath::Copy(TESObjectREFR* apTarget) const
 {
-    if (!apTarget || apTarget->formType != Actor::Type || !m_copies.PlayerCopy(static_cast<Actor*>(apTarget)))
-        return {};
-    return apText && static_cast<Actor*>(apTarget)->IsDead() && apText->Set("Hold to drag");
+    auto* actor = apTarget && apTarget->formType == Actor::Type ? static_cast<Actor*>(apTarget) : nullptr;
+    return m_copies.PlayerCopy(actor) ? actor : nullptr;
+}
+
+bool PlayerDeath::DragText(BSString* apText)
+{
+    return apText && apText->Set("Hold to drag");
 }
 
 bool PlayerDeath::Activated(TESObjectREFR* apTarget, TESObjectREFR* apUser) const
 {
-    return apUser && apUser == PlayerCharacter::Get() && apTarget && apTarget->formType == Actor::Type &&
-           m_copies.PlayerCopy(static_cast<Actor*>(apTarget));
+    return apUser && apUser == PlayerCharacter::Get() && Copy(apTarget);
 }
 
 void PlayerDeath::OnShow(PlayerCharacter* apPlayer)

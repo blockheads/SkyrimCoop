@@ -4,6 +4,7 @@
 #include <adapters/Death/PlayerDeath.h>
 #include <death/DeathControls.h>
 #include <death/rules/CriticalStage.h>
+#include <death/rules/Equipment.h>
 #include <game/GameInput.h>
 
 namespace Coop::Runtime
@@ -23,11 +24,26 @@ std::shared_ptr<DeathControls> Controls()
 void Killed(Actor* apActor, Actor* apKiller)
 {
     const auto controls = Controls();
-    if (!controls || !s_native->Player(apActor) || !apActor->IsDead())
+    if (!controls || !apActor || !ExcludeHeldBodies(s_native->Player(apActor), apActor->IsDead()))
         return;
     if (apActor == PlayerCharacter::Get())
         controls->Killed(s_native->Killer(apKiller));
     Native::PlayerDeath::DisableHeldCollision(*apActor);
+}
+
+std::optional<bool> Prompt(TESObjectREFR* apTarget, BSString* apText)
+{
+    const auto* copy = Controls() ? s_native->Copy(apTarget) : nullptr;
+    switch (DecidePlayerPrompt(copy != nullptr, copy && copy->IsDead()))
+    {
+    case PlayerPrompt::None:
+        return false;
+    case PlayerPrompt::Drag:
+        return Native::PlayerDeath::DragText(apText);
+    case PlayerPrompt::Native:
+        return {};
+    }
+    return {};
 }
 
 bool Critical(Actor* apActor, uint32_t aStage)
@@ -46,12 +62,10 @@ void ConnectDeath(Native::PlayerDeath& aDeath, std::shared_ptr<GameInput> (*aInp
     s_native = &aDeath;
     s_input = aInput;
     Hooks::SetDeathCallbacks({
-        .keepHands = [](Actor* apActor) { return Controls() && s_native->Player(apActor); },
+        .keepHands = [](Actor* apActor) { return KeepHands(s_native->Player(apActor), bool(Controls())); },
         .killed = &Killed,
         .mass = [](const NiAVObject* apRoot) { return Controls() ? s_native->BodyWeight(apRoot) : std::nullopt; },
-        .prompt = [](TESObjectREFR* apTarget, BSString* apText) {
-            return Controls() ? s_native->Prompt(apTarget, apText) : std::nullopt;
-        },
+        .prompt = &Prompt,
         .activate = [](TESObjectREFR* apTarget, TESObjectREFR* apUser) {
             return Controls() && s_native->Activated(apTarget, apUser);
         },
