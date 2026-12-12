@@ -12,7 +12,7 @@ struct FakeHolders final : HolderPort
     bool reading{}, refuse{}, pending{};
     int writes{}, generation{}, listed{};
     int32_t chunk{INT32_MAX};
-    std::function<void()> duringWrite;
+    std::function<void()> beforeWrite, duringWrite;
 
     bool Hover()
     {
@@ -34,6 +34,8 @@ struct FakeHolders final : HolderPort
     }
     std::optional<HolderRead> Change(const HolderTarget& aTarget, const HolderEdit& aEdit) override
     {
+        if (beforeWrite)
+            beforeWrite();
         const auto before = Read(aTarget);
         if (!before || !before->handle || refuse)
             return before;

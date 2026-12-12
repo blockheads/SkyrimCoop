@@ -1,5 +1,6 @@
 #include <fake/ActorGames.h>
 #include <fake/FakeHolders.h>
+#include <game/GameInput.h>
 
 namespace
 {
@@ -180,6 +181,10 @@ TEST_CASE("A stale selection and a refused native change cannot grant an item", 
         p.host.Contents().clear();
         p.host.game.Holders().Changed(chest.form);
     }
+    SECTION("A script changes the count between the read and the native call")
+    {
+        p.host.menus.beforeWrite = [&] { p.host.Contents().clear(); };
+    }
     SECTION("The native removal made no progress")
     {
         p.host.menus.refuse = true;
@@ -251,18 +256,121 @@ TEST_CASE("Looting a created corpse uses its life and each game's own form", "[c
     auto dead = Dressed(guard);
     dead.state.dead = true;
     p.host.actors.population = std::vector<NpcObservation>{{form, 91, dead}};
-    p.host.menus.objects[form] = {91, {}, {{sword, 1}}};
+    auto worn = sword;
+    worn.worn = true;
+    p.host.menus.objects[form] = {91, {}, {{worn, 1}}, true};
     p.Settle();
     const auto& key = p.one.actors.actors.at(NpcSubject(form)).key;
     const HolderMenu corpse{key.form, 92, true};
-    p.one.menus.objects[key.form].handle = corpse.handle;
+    p.one.menus.objects[key.form] = {corpse.handle, {}, {{worn, 1}}, true};
     p.one.Open(corpse);
     p.Settle();
-    REQUIRE(p.one.menus.objects.at(key.form).items.at(sword) == 1);
-    p.one.Move(HolderAction::Take, 1, sword, corpse);
+    REQUIRE(p.one.menus.objects.at(key.form).items.at(worn) == 1);
+    p.one.Move(HolderAction::Take, 1, worn, corpse);
     p.Settle();
     CHECK(p.one.items.bag.at(sword) == 1);
+    CHECK_FALSE(p.one.items.bag.contains(worn));
     CHECK(p.host.menus.objects.at(form).items.empty());
     CHECK(p.one.menus.objects.at(key.form).items.empty());
+    CHECK(p.one.menus.Hover());
+}
+
+TEST_CASE("A departure inside the native removal keeps exactly the observed quantity", "[container-transfer]")
+{
+    Players p;
+    p.host.Contents()[sword] = 4;
+    p.one.Open();
+    p.Settle();
+    p.host.menus.duringWrite = [&] {
+        CHECK_FALSE(p.host.game.SavingRecords());
+        p.host.game.Leave(ben);
+        p.together = false;
+    };
+    p.one.Move(HolderAction::Take, 2);
+    p.one.Move(HolderAction::Take, 2);
+    p.Settle();
+    CHECK_FALSE(p.host.game.PlayingCharacter(ben));
+    const auto saved = p.host.game.SavePoint();
+    REQUIRE(saved);
+    const auto player = std::ranges::find(saved->characters, second, &Character::body);
+    REQUIRE(player != saved->characters.end());
+    CHECK(player->bag.at(sword) == 2);
+    CHECK(p.host.Contents().at(sword) == 2);
+}
+
+TEST_CASE("A late join reads current contents after a script changes the host roll", "[container-transfer]")
+{
+    Player host(ana, first);
+    REQUIRE(host.game.Join(ana, {first}));
+    host.Contents()[sword] = 3;
+    host.Open();
+    host.game.BetweenFrames();
+    host.game.Update();
+    host.game.BetweenFrames();
+    Player guest(ben, second);
+    guest.Contents()[goldStack] = 10;
+    REQUIRE(host.game.Join(ben, {second}));
+    // The native edit is already visible but the container event hasn't reached the main loop.
+    host.Contents()[sword] = 1;
+    host.game.BetweenFrames();
+    for (auto& packet : host.game.Outgoing())
+        guest.game.Bind(ana).Receive(std::move(packet.bytes));
+    guest.game.Update();
+    guest.game.BetweenFrames();
+    CHECK(guest.Contents() == Bag{{sword, 1}});
+    CHECK(guest.menus.writes == 2);
+}
+
+TEST_CASE("Posted menu events keep the host in the same order and a closed menu rejects a late press",
+          "[container-transfer][item-menu]")
+{
+    Players p;
+    p.host.Contents()[sword] = 3;
+    GameInput inbox;
+    const HolderInput take{chest, HolderMove{HolderAction::Take, {sword, 1}}};
+    inbox.holders.Post({chest});
+    inbox.holders.Post(take);
+    inbox.holders.Post({});
+    inbox.holders.Post(take);
+    inbox.Deliver(p.host.game, true);
+    p.host.items.reader = true;
+    p.host.game.BetweenFrames();
+    CHECK(p.host.menus.writes == 0);
+    p.Settle();
+    REQUIRE(p.host.game.HostItems()->CountStack(ana, sword) == 1);
+    CHECK(p.host.items.bag.empty());
+    p.host.items.reader = false;
+    inbox.readersFinished = true;
+    inbox.Deliver(p.host.game, true);
+    p.Settle();
+    CHECK(p.host.items.bag.at(sword) == 1);
+    CHECK(p.two.Contents() == Bag{{sword, 2}});
+}
+
+TEST_CASE("The guest's open merchant list follows a host script without a second open",
+          "[container-transfer][item-menu]")
+{
+    Players p;
+    constexpr HolderMenu merchant{0x1A67C, 93, true};
+    auto named = sword;
+    named.name = "Merchant's Blade";
+    p.host.actors.population = std::vector<NpcObservation>{{merchant.form, 55, Dressed(guard)}};
+    p.host.menus.objects[merchant.form] = {55, {}, {{named, 1}}};
+    p.one.menus.objects[merchant.form].handle = merchant.handle;
+    p.Settle();
+    p.one.Open(merchant);
+    p.Settle();
+    REQUIRE(p.one.menus.objects.at(merchant.form).items.at(named) == 1);
+    REQUIRE(p.one.menus.Hover());
+    p.one.menus.reading = true;
+    p.host.menus.objects.at(merchant.form).items.clear();
+    GameInput inbox;
+    inbox.holderChanges.Post(merchant.form);
+    inbox.Deliver(p.host.game, true);
+    p.Settle();
+    CHECK(p.one.menus.objects.at(merchant.form).items.at(named) == 1);
+    p.one.menus.reading = false;
+    p.Settle();
+    CHECK(p.one.menus.objects.at(merchant.form).items.empty());
     CHECK(p.one.menus.Hover());
 }

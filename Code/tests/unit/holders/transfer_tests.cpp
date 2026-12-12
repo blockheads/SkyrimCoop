@@ -7,7 +7,7 @@ using namespace Coop;
 const StackKey ring{ItemId{0x1CF2B}};
 } // namespace
 
-TEST_CASE("A roll's item taken from a chest counts none, not one", "[container-transfer]")
+TEST_CASE("A retained leveled list at zero contributes no loose items", "[container-transfer]")
 {
     // 16059 retains the leveled list at zero. 16108 would report one.
     CHECK(HolderCounts{3, 1, 1, true}.Total() == 1);
@@ -74,4 +74,35 @@ TEST_CASE("An actor holder needs that NPC's current life and host handle", "[con
     CHECK_FALSE(HostTarget({npc.actor}, &role, sources));
     CHECK_FALSE(HostTarget({SubjectId{0xFF000011}}, nullptr, {}));
     CHECK_FALSE(HostTarget({SubjectId{0x14}}, nullptr, {}));
+}
+
+TEST_CASE("A move belongs to its live opener and current target handle", "[container-transfer]")
+{
+    constexpr ActorLife body{SubjectId{123}, LifeId{1}};
+    constexpr HolderId chest{SubjectId{0x1800}};
+    const HolderRequest take{body, chest, 1, HolderMove{HolderAction::Take, {ring, 1}}};
+    const OpenHolder open{body, chest, 51};
+    CHECK(CanUseHolder({body}, take));
+    CHECK_FALSE(CanUseHolder({body, false}, take));
+    CHECK_FALSE(CanUseHolder({body, true, true}, take));
+    CHECK_FALSE(CanUseHolder({{body.actor, LifeId{2}}}, take));
+    CHECK_FALSE(RequestedTarget(take, nullptr, nullptr, {}));
+    const auto target = RequestedTarget(take, &open, nullptr, {});
+    REQUIRE(target);
+    CHECK(target->handle == 51);
+    const auto store = HolderMove{HolderAction::Store, {ring, 3}};
+    const auto plan = PlanHolderMove(store, {51, {}, {{ring, INT32_MAX - 1}}}, {{ring, 2}});
+    REQUIRE(plan);
+    CHECK(plan->edit.delta == 1);
+}
+
+TEST_CASE("A replaced copy with the same form cannot receive its predecessor's menu press", "[container-transfer]")
+{
+    const HolderId id{SubjectId{0x234}, LifeId{2}};
+    const ActorKey key{WorldId{7}, {id.object, id.life}, 0xff001231, 11};
+    const HolderTarget original{id, key.form, 17, key};
+    auto other = original;
+    ++other.copy->registration;
+    CHECK_FALSE(SameMenu(other, original));
+    CHECK(SameMenu(original, original));
 }
