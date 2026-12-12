@@ -220,9 +220,9 @@ TEST_CASE_METHOD(DeathGames, "Leaving while dead ends only that caster's remaini
 TEST_CASE_METHOD(DeathGames, "Watch the nearest living player, switch, yield to a story and resume on a rebuilt copy",
                  "[death][cutscene][req:features/spectating:R1][req:features/spectating:R2]")
 {
-    auto far = inn;
-    far.place.x += 450;
-    away.death.positions[first.actor] = far;
+    auto distant = inn;
+    distant.place.x += 450;
+    away.death.positions[first.actor] = distant;
     away.death.positions[third.actor] = inn;
     away.death.Die();
     Frames(8);
