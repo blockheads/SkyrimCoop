@@ -1,8 +1,6 @@
-#include <CallSites.h>
 #include <Crime.h>
 #include <Forms/TESFaction.h>
 #include <PlayerCharacter.h>
-#include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <TES.h>
 #include <VersionDb.h>
@@ -94,13 +92,9 @@ void Justice::StopFighting() const
     }
 }
 
-bool Justice::Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost, const void* apCaller)
+bool Justice::Payment(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aCost)
 {
     if (!s_price || apTo || apFrom != PlayerCharacter::Get())
-        return false;
-    // Other native payments can nest inside a fine. Only the verified call in PayFine settles this one.
-    static const auto* payment = Engine::CallReturn(40659, SkyrimRuntime::FinePaymentReturn, 37511);
-    if (!payment || apCaller != payment)
         return false;
     *s_price = aCost;
     s_price = nullptr;

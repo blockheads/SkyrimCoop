@@ -78,21 +78,42 @@ and the [queue identity requirement](../../design/rewrite.md#5-the-same-pattern-
 
 ## Verifying callers on Steam 1.7.104
 
-At installation `Engine::CallReturn` decodes the E8 immediately before a saved return address and
-checks its destination. Fine and training payments run this check on first use. A mismatch logs the
-site and disables that caller classification. A check describes the bytes observed then. It cannot
-predict later patches or prove which implementation a virtual dispatch reaches.
+At hook installation `Engine::CallReturn` checks the destination of the E8 immediately before
+the saved return address. `Engine::VirtualReturn` checks the complete indirect instruction.
+The unpacked 1.7.104 executable matched all 13 direct calls and three indirect instructions below.
+Both payment checks run at installation, even if nobody trains or pays a fine.
 
-The unpacked 1.7.104 executable matched the following 13 direct destinations and three complete
-indirect instructions. Each entry gives the calling function ID and the destination ID or bytes.
+Each mismatch logs the site and adds one to `Engine::UnverifiedCallers()` for this plugin instance.
+The count survives loads and disconnects. Check `unverified_callers` in each game's status and
+report `snapshot.json`. A scenario requires an integer zero from each game. Detour installation
+errors are logged separately. These checks cannot detect a later patch, a wrapper that changes
+the return address seen by a hook, or the actual destination of a virtual call.
 
-| Path | Calls |
-|---|---|
-| Pair membership and sweep | 32808 → 32784, 32809 → 32784, 32792 → 78260 |
-| Kill, queue and player | 42838 → 37316, 38614 → 37316, 36911 → 36993, 40733 → 37896 |
-| Pop, try pop and task | 36775 `41 FF 50 30`, 36799 `FF 50 30`, 36991 `FF 90 70 08 00 00` |
-| Explosion, open and save | 43830 → 13723, 19757 → 14287, 22940 → 35727 |
-| Delete, fine and training | 56154 → 53955, 40659 → 37511, 52667 → 37511 |
+The first three rows form a single installation group in `Intercepts/Pairs.cpp`. A mismatch at
+**any** of those ten sites skips the whole group. Skyrim runs its native pair actions without
+co-op intervention. This also skips the shared hit callback at 38586 and death observations
+through 40733 and 37896. Other rows have independent fallbacks.
+
+| Path | Caller → destination or instruction bytes | Effect of a mismatch |
+|---|---|---|
+| Pair membership and sweep | 32808 → 32784, 32809 → 32784, 32792 → 78260 | No participant protection during membership checks, removal or layout. |
+| Kill, queue and player | 42838 → 37316, 38614 → 37316, 36911 → 36993, 40733 → 37896 | No co-op kill-move interception, kill source recognition or queue tracking. |
+| Pop, try pop and task | 36775 `41 FF 50 30`, 36799 `FF 50 30`, 36991 `FF 90 70 08 00 00` | No attribution through task removal and dispatch. |
+| Explosion | 43830 → 13723 | Skip direct placement notifications from 13723. Attachment can still share non-hazards. A PHZD child stays local and a separately placed hazard can be missed. |
+| Open | 19757 → 14287 | Skip 14287 notifications, including live changes and guest container closes. A model load cannot masquerade as a live change there. The separate 14297 sequence hook remains. |
+| Console save | 22940 → 35727 | All device 2 saves follow the synchronous manual path, including the console. Journal overwrite still gets its actual result. |
+| Delete queue | 56154 → 53955 | Skip the queue and completion hooks. Refuse hosting and joining on Steam and in the local harness. |
+| Fine | 40659 → 37511 | Skyrim charges the native payer. No amount is captured for party splitting. |
+| Training | 52667 → 37511 | Skyrim charges the native payer. No tuition is reported to the host. |
+
+`Runtime::SessionProblem()` also requires successful installation of both 53955 and 56116.
+`Online::Invite`, `Online::Join` and `LocalPlay::Open` refuse before creating a party or copies.
+Resolve the conflict and restart Skyrim. Solo saving has no new prerequisite.
+
+The existing save guard alone cannot guarantee recovery. For an accepted ordinary delete,
+`DeleteSignal::Returned` cannot treat an unseen job as finished. Without its completion,
+`ActorCopies::CheckDeletions` must wait until the handle stops naming that exact reference.
+A still-live handle can therefore keep saving blocked even after the party ends.
 
 ## Where the victim falls
 

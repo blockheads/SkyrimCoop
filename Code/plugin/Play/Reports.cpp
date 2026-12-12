@@ -1,4 +1,5 @@
 #include <BuildVersion.h>
+#include <CallSites.h>
 #include <Diagnostics/Folders.h>
 #include <Diagnostics/Perf.h>
 #include <Diagnostics/ReportFiles.h>
@@ -53,6 +54,7 @@ std::string Snapshot(Game& aGame)
     auto world = Ready() ? Diagnostics::WorldSnapshot(view.get()) : Json::object();
     const auto player = world.find("20");
     data["player"] = player == world.end() ? Json(nullptr) : player->at("placement");
+    data["unverified_callers"] = Engine::UnverifiedCallers();
     data["world"] = std::move(world);
     data["personal_scripts"] = Diagnostics::ScriptSnapshot(PersonalScriptStatus());
     return data.dump(1, ' ', false, Json::error_handler_t::replace);

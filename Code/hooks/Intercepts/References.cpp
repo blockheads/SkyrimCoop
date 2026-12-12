@@ -9,6 +9,7 @@
 #include <RuntimeVersion.h>
 #include <VersionDb.h>
 #include <intrin.h>
+#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
@@ -133,7 +134,10 @@ Initializer s_referenceHooks([] {
     Install<Axis<22054>>();
     Install<SetAngle>();
     s_explosionReturn = Engine::CallReturn(43830, SkyrimRuntime::ExplosionPlacementReturn, 13723);
-    Install<Created>();
+    if (s_explosionReturn)
+        Install<Created>();
+    else
+        spdlog::warn("Skipping placement notifications from 13723. Cannot distinguish explosion children.");
 });
 } // namespace
 

@@ -1,4 +1,5 @@
 #include <Actor.h>
+#include <CallSites.h>
 #include <EquipManager.h>
 #include <FreedWornList.h>
 #include <Functions/Actor.h>
@@ -13,8 +14,10 @@
 #include <Interface/ItemMenuWatch.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
+#include <RuntimeVersion.h>
 #include <ScopedSet.h>
 #include <intrin.h>
+#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
@@ -246,12 +249,23 @@ struct TransferItem : Detour<51141>
     }
 };
 
+const void* s_fine{};
+const void* s_training{};
+
 struct PayToContainer : Detour<37511>
 {
     static uintptr_t Hook(TESObjectREFR* apFrom, TESObjectREFR* apTo, uint32_t aGold)
     {
-        return s_callbacks.payment ? s_callbacks.payment(apFrom, apTo, aGold, _ReturnAddress(), &Real)
-                                   : Real(apFrom, apTo, aGold);
+        // Unrelated payments can nest inside PayFine. Forward only verified callers.
+        const auto* caller = _ReturnAddress();
+        if (s_callbacks.payment && caller)
+        {
+            if (caller == s_fine)
+                return s_callbacks.payment(apFrom, apTo, aGold, PaymentCaller::Fine, &Real);
+            if (caller == s_training)
+                return s_callbacks.payment(apFrom, apTo, aGold, PaymentCaller::Training, &Real);
+        }
+        return Real(apFrom, apTo, aGold);
     }
 };
 
@@ -341,7 +355,14 @@ Initializer s_holders([] {
     Install<TransferItem>();
     Install<BarterMessages>();
     Install<BarterSelect>();
-    Install<PayToContainer>();
+    s_fine = Engine::CallReturn(40659, SkyrimRuntime::FinePaymentReturn, 37511);
+    s_training = Engine::CallReturn(52667, SkyrimRuntime::TrainingPaymentReturn, 37511);
+    if (!s_fine)
+        spdlog::warn("Unverified fine payment. Skyrim will charge the fine without party splitting.");
+    if (!s_training)
+        spdlog::warn("Unverified training payment. Skyrim will charge tuition without reporting it to the host.");
+    if (s_fine || s_training)
+        Install<PayToContainer>();
     Install<InventoryMessages>();
     Install<UiMessages>();
     Install<UiMovies>();

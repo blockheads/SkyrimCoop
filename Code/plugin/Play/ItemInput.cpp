@@ -129,13 +129,13 @@ bool Barter(const FxDelegateArgs& aArgs)
     return true;
 }
 
-uintptr_t Payment(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aCost, const void* apCaller,
+uintptr_t Payment(TESObjectREFR* apPayer, TESObjectREFR* apTarget, uint32_t aCost, Hooks::PaymentCaller aCaller,
                   Hooks::PayGold aPay)
 {
-    if (Native::Justice::Payment(apPayer, apTarget, aCost, apCaller))
-        return 0;
+    if (aCaller == Hooks::PaymentCaller::Fine)
+        return Native::Justice::Payment(apPayer, apTarget, aCost) ? 0 : aPay(apPayer, apTarget, aCost);
     const auto input = ActionInput();
-    const auto bill = input ? Native::TrainingCharge(apPayer, apTarget, apCaller) : std::nullopt;
+    const auto bill = input ? Native::TrainingCharge(apPayer, apTarget) : std::nullopt;
     const auto result = aPay(apPayer, apTarget, aCost);
     if (bill && input->CanAct())
         if (const auto paid = Native::PaidGold(*bill, aCost))

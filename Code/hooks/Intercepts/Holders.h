@@ -15,6 +15,13 @@ namespace Hooks
 {
 using ClearEquipment = void (*)(EquipManager*, Actor*);
 using PayGold = uintptr_t (*)(TESObjectREFR*, TESObjectREFR*, uint32_t);
+
+enum class PaymentCaller : uint8_t
+{
+    Fine,
+    Training
+};
+
 struct LootCall
 {
     bool skip{};
@@ -28,7 +35,7 @@ struct HolderCallbacks
     void (*reader)(bool aBegin){};
     void (*opened)(uint32_t aHandle, bool aShop){};
     bool (*barter)(const FxDelegateArgs&){};
-    uintptr_t (*payment)(TESObjectREFR*, TESObjectREFR*, uint32_t, const void*, PayGold){};
+    uintptr_t (*payment)(TESObjectREFR*, TESObjectREFR*, uint32_t, PaymentCaller, PayGold){};
     bool (*move)(const TESObjectREFR*, const TESObjectREFR*, const TESBoundObject*, ExtraDataList*, int32_t,
                  ITEM_REMOVE_REASON){};
     std::shared_ptr<std::atomic<bool>> (*outfit)(const Actor*){};

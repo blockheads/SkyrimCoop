@@ -1,9 +1,7 @@
-#include <CallSites.h>
 #include <Forms/TESBoundObject.h>
 #include <Interface/Menus/ItemMenus.h>
 #include <Interface/UI.h>
 #include <PlayerCharacter.h>
-#include <RuntimeVersion.h>
 #include <Utils.h>
 #include <VersionDb.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -131,12 +129,8 @@ HolderInput OpenHolderMenu(uint32_t aHandle)
     return {{form, aHandle, TESObjectREFR::ActorIdByHandle(aHandle) == form}};
 }
 
-std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget,
-                                           const void* apCaller)
+std::optional<TrainingBill> TrainingCharge(const TESObjectREFR* apPayer, const TESObjectREFR* apTarget)
 {
-    static const auto* payment = Engine::CallReturn(52667, SkyrimRuntime::TrainingPaymentReturn, 37511);
-    if (!payment || apCaller != payment)
-        return {};
     const auto* player = PlayerCharacter::Get();
     if (!player || apPayer != player || !apTarget || apTarget == player || apTarget->formType != FormType::Character)
         return {};

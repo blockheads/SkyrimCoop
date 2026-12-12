@@ -6,6 +6,7 @@
 #include <Intercepts/Combat.h>
 #include <Intercepts/Pairs.h>
 #include <intrin.h>
+#include <spdlog/spdlog.h>
 
 namespace Hooks
 {
@@ -242,7 +243,10 @@ Initializer s_pairs([] {
     s_playerKill = Engine::CallReturn(40733, PlayerKillReturn, 37896);
     if (!s_member || !s_remove || !s_sweep || !s_clip || !s_end || !s_push || !s_pop || !s_tryPop || !s_taskKill ||
         !s_playerKill)
+    {
+        spdlog::error("Unverified pair callers. Skipping the pair hooks, including hit and death callbacks.");
         return;
+    }
 
     Install<PerformAction>();
     Install<StartPair>();

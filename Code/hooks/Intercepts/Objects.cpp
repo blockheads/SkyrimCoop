@@ -189,7 +189,10 @@ Initializer s_objectHooks([] {
     Install<Unlock>();
     Install<LockChange>();
     s_loadOpenReturn = Engine::CallReturn(19757, SkyrimRuntime::LoadOpenReturn, 14287);
-    Install<OpenState>();
+    if (s_loadOpenReturn)
+        Install<OpenState>();
+    else
+        spdlog::warn("Skipping open state notifications. Cannot distinguish model loads from live changes.");
     Install<OpenSequence>();
     Install<PlayAnimation>();
     Install<PlayAnimationAndWait>();
