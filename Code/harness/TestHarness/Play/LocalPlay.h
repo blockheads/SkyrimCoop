@@ -1,5 +1,5 @@
 #pragma once
-#include <Values/Identity.h>
+#include <Values/BodyMotion.h>
 #include <core/ActorTypes.h>
 #include <death/DeathTypes.h>
 #include <kill_moves/PairTypes.h>
@@ -42,6 +42,7 @@ struct PairProgress
     bool hostRest{};
 };
 [[nodiscard]] PairProgress ReadPair(ActorLife aVictim);
+[[nodiscard]] std::optional<BodyTrack> ReadBody(BodyId aId);
 [[nodiscard]] bool PartyInCombat();
 [[nodiscard]] CombatLosses LostCombatWork();
 [[nodiscard]] std::vector<GraphTime> Played();

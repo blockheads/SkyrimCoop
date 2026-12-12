@@ -230,6 +230,14 @@ std::shared_ptr<const CopyView> ActorStatus()
     return s_session && s_session->Playing() ? s_session->Playing()->Actors().Status() : nullptr;
 }
 
+std::optional<BodyTrack> ReadBody(BodyId aId)
+{
+    auto* game = s_session ? s_session->Playing() : nullptr;
+    if (const auto* track = game ? game->Physics().Current(aId) : nullptr)
+        return *track;
+    return {};
+}
+
 PairProgress ReadPair(ActorLife aVictim)
 {
     auto* game = s_session ? s_session->Playing() : nullptr;

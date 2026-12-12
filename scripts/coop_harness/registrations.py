@@ -18,6 +18,7 @@ from .scenarios import (
     movement,
     native_mounts,
     native_pairs,
+    native_physics,
     native_save,
     solo_save,
     objects,
@@ -98,6 +99,7 @@ def register_flows(registry):
     registry.add("party-save", ["session", "save"], party_save.run, fixture="loaded")
     registry.add("native-pairs", ["animation", "combat", "death", "physics"], native_pairs.run, fixture="loaded")  # hand-written: guest swing through native kill and recovery
     registry.add("native-save", ["session", "save", "inventory"], native_save.run, fixture="loaded")  # hand-written: native console saves, refusals and party reload
+    registry.add("native-physics", ["physics", "inventory"], native_physics.run, fixture="loaded")  # hand-written: release through rest
     registry.add("keyboard-carry", ["inventory", "movement"], carry.run, fixture="loaded")  # hand-written: real keyboard, native root and Havok body
     registry.add("native-mounts", ["mounts", "movement"], native_mounts.run, fixture="loaded")  # hand-written: E, steering, passenger and native bindings
     registry.add("npc-copies", ["npc", "copies", "movement"], population.run, fixture="loaded")  # hand-written: native models before and after local admission

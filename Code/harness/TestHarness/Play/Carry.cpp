@@ -7,6 +7,7 @@
 #include <TestHarness/Play/Carry.h>
 #include <TestHarness/Play/LocalPlay.h>
 #include <adapters/Inventory/PlacedItems.h>
+#include <cmath>
 #include <game/Game.h>
 #include <nlohmann/json.hpp>
 
@@ -70,6 +71,22 @@ void InspectCarry(Json& aRow, Coop::SubjectId aObject)
     aRow["target"] = target ? Json(static_cast<uint64_t>(*target)) : Json(nullptr);
     if (const auto pose = Coop::Runtime::Ports().inventory.Grips()->Position(aObject))
         aRow["body"] = {pose->x, pose->y, pose->z};
+    if (const auto track = Coop::LocalPlay::ReadBody({aObject}))
+    {
+        aRow["physics"] = {{"writer", static_cast<uint32_t>(track->writer)},
+                           {"action", static_cast<uint64_t>(track->latest.action)},
+                           {"tick", track->latest.tick},
+                           {"rest", track->resting}};
+    }
+    if (auto* physics = Coop::Runtime::Ports().physics)
+        if (const auto read = physics->Inspect(aObject); read && read->sample.parts.size() == 1)
+        {
+            const auto& body = read->sample.parts.front();
+            const auto& r = body.rotation;
+            aRow["rotation"] = {r.x, r.y, r.z, r.w};
+            aRow["speed"] = std::hypot(body.linear.x, body.linear.y, body.linear.z);
+            aRow["turn_speed"] = std::hypot(body.angular.x, body.angular.y, body.angular.z);
+        }
     aRow["copies"] = Json::array();
     if (const auto view = Coop::LocalPlay::ActorStatus())
         for (const auto& [id, row] : view->actors)
