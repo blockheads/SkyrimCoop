@@ -27,6 +27,22 @@ namespace
 std::unique_ptr<NetworkGame> s_session;
 std::map<std::string, uint64_t> s_bytes;
 CopyProgress s_motion;
+// Keep evidence after a scenario reloads, changes worlds or leaves the session.
+uint64_t s_timeouts{};
+uint64_t s_seenTimeouts{};
+WorldId s_waitWorld{};
+
+void ObserveWaits()
+{
+    auto* game = s_session->Playing();
+    const auto world = game ? game->World() : WorldId{};
+    const auto count = game ? game->Actors().Waiting().timeouts : 0;
+    if (world != s_waitWorld || count < s_seenTimeouts)
+        s_seenTimeouts = 0;
+    s_timeouts += count - s_seenTimeouts;
+    s_seenTimeouts = count;
+    s_waitWorld = world;
+}
 uint64_t s_objectStates{};
 QuestSnapshot s_journal;
 std::optional<Runtime::PlaySession> s_play;
@@ -193,6 +209,7 @@ void BetweenFrames()
     }
 #endif
     s_play->BetweenFrames(Creating());
+    ObserveWaits();
     auto panel = ObserveMenu();
     const bool waiting = s_session->Playing() && s_session->Playing()->Life().Waiting() && !s_play->Leaving();
     if (waiting)
@@ -276,7 +293,9 @@ bool PartyInCombat()
 
 CopyWaits ReadCopyWaits()
 {
-    return s_session && s_session->Playing() ? s_session->Playing()->Actors().Waiting() : CopyWaits{};
+    auto waits = s_session && s_session->Playing() ? s_session->Playing()->Actors().Waiting() : CopyWaits{};
+    waits.timeouts = s_timeouts;
+    return waits;
 }
 
 CopyProgress SentMotion()

@@ -1,6 +1,7 @@
 #include <AI/AIProcess.h>
 #include <Camera/PlayerCamera.h>
 #include <Diagnostics/LogRing.h>
+#include <copy/CopyTypes.h>
 #include <Effects/ActiveEffect.h>
 #include <Forms/ActorValueInfo.h>
 #include <Forms/EffectSetting.h>
@@ -267,6 +268,7 @@ Json Status()
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     const auto view = Play::InventoryStatus();
     const auto totals = Play::Totals();
+    const auto waits = Play::ReadCopyWaits();
     Json game{{"cursor", Cursor()}};
     ReadTime(game);
     game["unclassified_player_calls"] = Coop::Native::UnclassifiedPlayerCalls();
@@ -283,6 +285,7 @@ Json Status()
             {"menus", OpenMenus()},
             {"frames", {{"frames", s_frames}}},
             {"game", std::move(game)},
+            {"copy_waits", {{"count", waits.count}, {"oldest_ms", waits.oldestMs}, {"timeouts", waits.timeouts}}},
             {"clock_speed", ClockSpeed()},
             {"heartbeat_ms", std::chrono::duration_cast<std::chrono::milliseconds>(now).count()},
             {"boot", {{"command", s_files.BootCommand()}, {"state", s_files.BootState()}}},

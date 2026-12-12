@@ -205,6 +205,22 @@ class Runner:
         coop_report.main([str(ctx.reports_folder("")), str(ctx.reports_folder("client")), "--id", folder.name, "--since", "30"])
         return folder.name
 
+    def check_copy_waits(ctx):
+        """A forced reveal can briefly show an undressed or unposed actor. Catch it even after a reload."""
+        problems = []
+        for game in ctx.games:
+            name = game.name or "host"
+            report = (game.read_status() or {}).get("copy_waits", {})
+            count = report.get("timeouts")
+            if type(count) is not int or count < 0:
+                problems.append(f"{name} missing final copy counters")
+            elif count:
+                problems.append(f"{name} revealed {count} late (one-second copy deadline)")
+            else:
+                log(f"{name} copy_waits: {report}")
+        if problems:
+            raise ctx.failure("copy display: " + " | ".join(problems))
+
     def comparison_checks(ctx, known_world, known_locks, own_checks=False):
         """The end comparison. own_checks (the tag `own-checks`): the flow's own expects judge its subject, and the
         rest of a live place (walking animals, what each game created) is logged, not failed."""
@@ -221,6 +237,7 @@ class Runner:
             if not own_checks:
                 raise ctx.failure(described)
             log(described + " (outside this flow's own checks)")
+        ctx.check_copy_waits()
         new_locks = ctx.new_lock_orders(known_locks)
         for game, report, ours in new_locks:
             if KEPT_APART in report and not ours:
@@ -425,6 +442,7 @@ class Runner:
         if loaded:
             # These games have no actor fixture, graph monitor or restorable save.
             ctx.registry[names[0]].run(ctx, **pickup)
+            ctx.check_copy_waits()
             log(f"{names[0]}: PASS")
             return
         for game in ctx.games:

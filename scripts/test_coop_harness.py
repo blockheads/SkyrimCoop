@@ -1080,7 +1080,7 @@ class PlacedPickup(unittest.TestCase):
 
     @staticmethod
     def status(player=0, request=""):
-        return dict(ok=True, pid=40 + player, player=player,
+        return dict(ok=True, pid=40 + player, player=player, copy_waits={"timeouts": 0},
                     session=dict(state="ready" if player else "idle", request=request, world_ready=True,
                                  port=4141 if player else 0),
                     line=dict(online=bool(player), sent=260, received=190))
@@ -1091,16 +1091,31 @@ class PlacedPickup(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.ctx.cli()
 
+    def test_copy_display_checks_the_last_frame_on_both_games(self):
+        host, guest = self.ctx.games
+        for game in self.ctx.games:
+            game.rpc = Mock(return_value={"ok": True, "copy_waits": {"timeouts": 0}})
+        guest.rpc.return_value = {"ok": True, "copy_waits": {"timeouts": 1}}
+        with self.assertRaisesRegex(TestFailure, "revealed 1"):
+            self.ctx.check_copy_waits()
+        host.rpc.assert_called_once_with({"cmd": "status"})
+        guest.rpc.assert_called_once_with({"cmd": "status"})
+        guest.rpc.return_value = {"ok": True}
+        with self.assertRaisesRegex(TestFailure, "missing final copy counters"):
+            self.ctx.check_copy_waits()
+        guest.rpc.return_value = {"ok": True, "copy_waits": {"timeouts": 0, "count": 1}}
+        self.ctx.check_copy_waits()
+
     def test_starts_both_sessions_and_activates_once_despite_late_native_results(self):
         host, guest = self.ctx.games
         host_id, guest_id = "a" * 32, "b" * 32
         hosting = self.status(1, host_id)
         joining = self.status(2, guest_id + " join 4141")
         host.rpc.side_effect = [self.status(), self.status(1, "stale"), hosting, hosting,
-                                self.fresh, self.gone, self.gone]
+                                self.fresh, self.gone, self.gone, hosting]
         guest.rpc.side_effect = [self.status(), joining, joining, dict(self.fresh, expected=0, carried=0, expected_base=2, carried_base=2),
                                  {"ok": True}, dict(self.gone, carried=None, carried_base=None),
-                                 dict(self.gone, expected=20, carried=20, expected_base=22, carried_base=22)]
+                                 dict(self.gone, expected=20, carried=20, expected_base=22, carried_base=22), joining]
         with patch("coop_harness.runtime.uuid.uuid4", side_effect=[Mock(hex=host_id), Mock(hex=guest_id)]):
             self.scenario()
         self.assertEqual((host.control / "session.txt").read_text(), host_id + "\n")
@@ -1114,8 +1129,8 @@ class PlacedPickup(unittest.TestCase):
     def test_host_can_take_another_reference_in_a_ready_session(self):
         host, guest = self.ctx.games
         host.rpc.side_effect = [self.status(1), self.status(1), self.fresh, {"ok": True},
-                                dict(self.gone, expected_base=25, carried_base=25)]  # ownership changed the key
-        guest.rpc.side_effect = [self.status(2), self.status(2), self.fresh, self.gone]
+                                dict(self.gone, expected_base=25, carried_base=25), self.status(1)]  # ownership changed the key
+        guest.rpc.side_effect = [self.status(2), self.status(2), self.fresh, self.gone, self.status(2)]
         self.scenario("--taker", "host")
         self.assertEqual(host.rpc.call_args_list[3].args[0], {"cmd": "activate", "object": 0xABCD})
         self.assertFalse(any((game.control / "session.txt").exists() for game in self.ctx.games))
