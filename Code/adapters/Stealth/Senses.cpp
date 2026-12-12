@@ -8,6 +8,7 @@
 #include <adapters/Actors/Reference.h>
 #include <adapters/Stealth/Senses.h>
 #include <cmath>
+#include <core/ProfileTypes.h>
 #include <limits>
 
 namespace Coop::Native
@@ -36,6 +37,7 @@ std::optional<Exposure> Senses::Read(ActorLife aPlayer) const
 std::optional<Detection> Senses::Inspect(ActorLife aTarget) const
 {
     const auto view = Active();
+    const Profile::ActorCalls::Measure timer(Profile::ActorCalls::witnesses);
     const auto* lists = ProcessLists::Get();
     if (!view || !lists || (lists->highActorHandleArray.length && !lists->highActorHandleArray.data))
         return {};

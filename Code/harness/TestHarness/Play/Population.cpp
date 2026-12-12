@@ -73,7 +73,8 @@ Json Timings()
         return Json{{"calls", aCounter.calls.load(std::memory_order_relaxed)},
                     {"ns", aCounter.nanoseconds.load(std::memory_order_relaxed)}};
     };
-    return {{"level", read(level)}, {"regeneration", read(regenerate)}, {"value", read(value)}};
+    return {{"level", read(level)}, {"regeneration", read(regenerate)}, {"value", read(value)},
+            {"witnesses", read(witnesses)}, {"head_observation", read(headObservation)}};
 #else
     return Json::object();
 #endif
