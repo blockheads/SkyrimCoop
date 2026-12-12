@@ -1,4 +1,6 @@
-#include <cstring>
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <join/TransferTypes.h>
 #include <join/rules/CoSaveFiles.h>
 #include <join/rules/Ordinary.h>
@@ -63,9 +65,9 @@ bool CompleteGame(std::string_view aGame)
     if (!aGame.starts_with(magic) || aGame.size() < start || aGame.size() > SaveTransfer::kMaxSave)
         return false;
     const auto word = [aGame](size_t aOffset) {
-        uint32_t value{};
-        std::memcpy(&value, aGame.data() + aOffset, sizeof(value));
-        return value;
+        std::array<char, sizeof(uint32_t)> bytes{};
+        std::ranges::copy(aGame.substr(aOffset, bytes.size()), bytes.begin());
+        return std::bit_cast<uint32_t>(bytes);
     };
     const auto header = word(magic.size());
     if (header < 14 || header > aGame.size() - start || word(start) != 12)
@@ -75,8 +77,7 @@ bool CompleteGame(std::string_view aGame)
     if (pixels > (aGame.size() - end) / 4)
         return false;
     const auto body = end + 4 * pixels;
-    uint16_t format{};
-    std::memcpy(&format, aGame.data() + end - 2, sizeof(format));
+    const auto format = word(end - 4) >> 16;
     if (!format)
         return body < aGame.size();
     return format <= 2 && aGame.size() - body > 8 && word(body) && word(body) <= SaveTransfer::kMaxSave - body &&
