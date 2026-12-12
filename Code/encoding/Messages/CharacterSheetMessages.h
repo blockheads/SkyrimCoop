@@ -23,10 +23,11 @@ struct RewardDelivery
     uint64_t through{};
     Coop::StoryReward reward;
     bool quiet{};
+    Coop::ActorLife picker{}; // Only personal calls (through == 0) are tied to a particular life.
 
     template <class T> void Fields(T& a) noexcept
     {
-        a(id, through, reward, quiet);
+        a(id, through, reward, quiet, picker);
     }
     bool operator==(const RewardDelivery&) const = default;
 };

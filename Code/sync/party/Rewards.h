@@ -2,6 +2,7 @@
 #include <Messages/CharacterSheetMessages.h>
 #include <core/GameLoop.h>
 #include <core/Session.h>
+#include <deque>
 #include <party/RewardPort.h>
 #include <span>
 
@@ -11,6 +12,17 @@ namespace Coop
 class HostRewards
 {
   public:
+    // A host grant is an observation. Sample once per batch before publishing another save.
+    void Changed()
+    {
+        m_changed = true;
+    }
+    [[nodiscard]] bool Settled() const
+    {
+        return !m_changed && !m_observed;
+    }
+    void Observe(RewardPort& aPort);
+    [[nodiscard]] std::optional<CharacterSheet> TakeSheet();
     void Arrived(PlayerId aPlayer, uint64_t aHistory);
     void Leave(PlayerId aPlayer);
     void Offer(Session& aSession, PlayerId aPlayer, ActorLife aBody, CharacterId aCharacter, uint64_t aIndex,
@@ -24,6 +36,8 @@ class HostRewards
         std::optional<ActorLife> sent;
     };
     std::map<PlayerId, Delivery> m_deliveries;
+    bool m_changed{};
+    std::optional<CharacterSheet> m_observed;
 };
 
 class Rewards
@@ -33,6 +47,7 @@ class Rewards
     void BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, ActorLife aLocal, uint64_t aNow);
 
   private:
+    std::deque<Payloads::RewardDelivery> m_personal;
     std::optional<Payloads::RewardDelivery> m_next;
     std::shared_ptr<std::atomic_bool> m_completed;
     std::optional<ActorLife> m_reported;

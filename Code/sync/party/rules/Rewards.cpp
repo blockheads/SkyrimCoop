@@ -10,7 +10,7 @@ bool ValidAward(const StoryReward& aReward)
 {
     using enum Award;
     const auto& [kind, form, count, amount, name, verbose] = aReward;
-    if (!std::isfinite(amount) || name.size() > 128 || name.find('\0') != std::string::npos ||
+    if (form >= 0xff000000 || !std::isfinite(amount) || name.size() > 128 || name.find('\0') != std::string::npos ||
         (verbose && kind != AddSpell))
         return false;
     switch (kind)
@@ -41,6 +41,14 @@ bool ValidAward(const StoryReward& aReward)
     default:
         return false;
     }
+}
+
+bool RevocationPending(const StoryReward& aReward, const CharacterSheet& aSheet)
+{
+    // RemovePerk and RemoveSpell can queue removal after the Papyrus call has returned.
+    return (aReward.kind == Award::RemovePerk && aSheet.perks.contains(aReward.form)) ||
+           (aReward.kind == Award::RemoveSpell &&
+            std::ranges::find(aSheet.spells, aReward.form) != aSheet.spells.end());
 }
 
 bool ValidGift(const Gift& aGift)

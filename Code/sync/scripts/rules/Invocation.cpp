@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <cmath>
 #include <party/rules/Payment.h>
+#include <party/rules/Rewards.h>
 #include <scripts/rules/Invocation.h>
 #include <scripts/rules/Orders.h>
+#include <utility>
 
 namespace Coop
 {
@@ -244,8 +246,56 @@ NativeKind::NativeKind(std::string_view aType, std::string_view aName)
         else if (Named(aName, "ReleaseOverride"))
             weather = WeatherAction::Release;
     }
+    startsQuest = Named(aType, "Quest") && Named(aName, "Start");
+    for (const auto& native : kRewardNatives)
+        if (Named(aType, native.type) && Named(aName, native.function))
+        {
+            award = native.kind;
+            method = Named(aType, "Actor");
+            break;
+        }
     if (task == NativeTask::Cast)
         target = Named(aName, "RemoteCast") ? 2 : 1;
+}
+
+std::optional<ScriptGrant> ScriptInvocation::Grant(RewardSource aSource, StoryReward aReward) const
+{
+    if (view->local != view->host || cause.world != view->world || cause.personal || aSource.body ||
+        aSource.equipment || !ValidAward(aReward))
+        return {};
+    const auto* target = ScriptPlayer(*view, aSource.self);
+    if (!target)
+        return {}; // A real NPC's progression belongs to that NPC.
+
+    using enum Award;
+    const bool story = aSource.quest || cause.stage >= 0 || cause.line.player == PlayerId{};
+    switch (aReward.kind)
+    {
+    case ModActorValue:
+    case ForceActorValue:
+        if (Named(aReward.name, "DragonSouls") && (aReward.kind != ModActorValue || aReward.amount <= 0))
+            return {}; // No shared spend or absolute balance.
+        break;
+    case AdvanceSkill:
+    case AddSpell:
+    case RemoveSpell:
+    case SetFactionRank:
+    case AddToFaction:
+    case RemoveFromFaction:
+        if (!story)
+        {
+            // A persuasion's Speech (or a personal spell) belongs to its picker alone.
+            const auto* picker = Addressed(*view, cause);
+            if (!picker || picker->player == view->local || picker->player != cause.line.player ||
+                (aSource.self != kLocalPlayer && picker != target))
+                return {};
+            return ScriptGrant{std::move(aReward), picker->player, picker->body};
+        }
+        break;
+    default:
+        break; // Explicit levels, perks, wall words and story unlocks include pre-stage fragments.
+    }
+    return ScriptGrant{std::move(aReward)};
 }
 
 NativePlan ScriptInvocation::Plan(NativeCall aCall) const

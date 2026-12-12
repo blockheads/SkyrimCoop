@@ -3,6 +3,8 @@
 #include <join/rules/Arrival.h>
 #include <limits>
 #include <party/rules/Rewards.h>
+#include <scripts/ScriptCallbacks.h>
+#include <scripts/rules/Invocation.h>
 
 using namespace Coop;
 
@@ -45,4 +47,67 @@ TEST_CASE("A saved reward is exactly one well-formed story operation", "[rewards
     CHECK_FALSE(ValidAward({.kind = Award::IncrementSkillBy, .count = -1, .name = "Alteration"}));
     CHECK_FALSE(ValidAward({.kind = Award::IncrementSkill, .name = std::string(129, 'a')}));
     CHECK_FALSE(ValidAward({.kind = Award::IncrementSkill, .name = std::string("AV\0AV", 5)}));
+}
+
+TEST_CASE("The native name and actual caller separate quest grants from personal progression", "[rewards][scripts]")
+{
+    constexpr WorldId world{31};
+    constexpr PlayerId host{8}, guest{13};
+    constexpr ActorLife local{SubjectId{2}, LifeId{6}}, remote{SubjectId{3}, LifeId{7}};
+    constexpr uint32_t copy = 0xff123456;
+    ScriptView view{world, host, host, {{host, local}, {guest, remote, ActorKey{world, remote, copy}}}};
+    ScriptCallbacks vm(view);
+    ScriptCause picked{world, {{}, {}, guest, remote}};
+    ScriptInvocation script{vm.View(), picked};
+    const StoryReward speech{.kind = Award::AdvanceSkill, .amount = 10, .name = "Speechcraft"};
+    const auto personal = script.Grant({0x14}, speech);
+    REQUIRE(personal);
+    CHECK(personal->only == guest);
+    CHECK(personal->body == remote);
+    const auto stage = script.Grant({0x14, true}, speech);
+    REQUIRE(stage);
+    CHECK(stage->only == PlayerId{});
+    const auto perk = script.Grant({copy}, {Award::AddPerk, 0xabc});
+    REQUIRE(perk);
+    CHECK(perk->only == PlayerId{});
+    const auto wall = script.Grant({0x14}, {Award::TeachWord, 0x13e22});
+    REQUIRE(wall);
+    CHECK(wall->only == PlayerId{});
+    CHECK_FALSE(script.Grant({copy + 1}, {Award::AddPerk, 0xabc}));
+    CHECK_FALSE(script.Grant({copy, true, true}, {Award::AddPerk, 0xabc}));
+    StoryReward souls{.kind = Award::ModActorValue, .amount = 1, .name = "DragonSouls"};
+    const auto dragon = script.Grant({copy}, souls);
+    REQUIRE(dragon);
+    CHECK(dragon->only == PlayerId{});
+    souls.amount = -1;
+    CHECK_FALSE(script.Grant({copy}, souls));
+    vm.StartedQuest(55, true);
+    CHECK_FALSE(script.Grant({0x14, true, false, vm.BodyQuest(55)}, {Award::AddToFaction, 0xabc}));
+    vm.StartedQuest(55, false);
+    CHECK(script.Grant({0x14, true, false, vm.BodyQuest(55)}, {Award::AddToFaction, 0xabc}));
+    script.cause.personal = true;
+    CHECK_FALSE(script.Grant({0x14, true}, {Award::AddSpell, 77}));
+    script.cause.personal = false;
+    view.local = guest;
+    vm.Publish(view);
+    script.view = vm.View();
+    CHECK_FALSE(script.Grant({0x14, true}, speech));
+    for (const auto& entry : kRewardNatives)
+    {
+        const NativeKind native(entry.type, entry.function);
+        CHECK(native.award == entry.kind);
+    }
+    CHECK(NativeKind("actor", "mOdActoRValue").award == Award::ModActorValue);
+    CHECK(NativeKind("Quest", "AddSpell").award == Award::None);
+}
+
+TEST_CASE("A returned queued removal is not yet a revoked power or perk", "[rewards]")
+{
+    CharacterSheet before;
+    before.perks[4] = 1;
+    before.spells.push_back(5);
+    CHECK(RevocationPending({Award::RemovePerk, 4}, before));
+    CHECK(RevocationPending({Award::RemoveSpell, 5}, before));
+    CHECK_FALSE(RevocationPending({Award::RemoveSpell, 6}, before));
+    CHECK_FALSE(RevocationPending({Award::RemovePerk, 4}, {}));
 }

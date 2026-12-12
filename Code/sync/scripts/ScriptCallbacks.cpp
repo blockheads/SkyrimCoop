@@ -189,11 +189,39 @@ void ScriptCallbacks::Open(const ScriptCause& aCause, NativeTask aTask, uint32_t
     m_pending.push_back({op, actor->player, actor->body, target->second});
 }
 
+void ScriptCallbacks::StartedQuest(uint32_t aQuest, bool aPersonal)
+{
+    std::lock_guard lock(m_lock);
+    if (aPersonal)
+        m_bodyQuests.insert(aQuest);
+    else
+        m_bodyQuests.erase(aQuest);
+}
+
+bool ScriptCallbacks::BodyQuest(uint32_t aQuest) const
+{
+    std::lock_guard lock(m_lock);
+    return m_bodyQuests.contains(aQuest);
+}
+
+void ScriptCallbacks::Granted(ScriptGrant aGrant)
+{
+    std::lock_guard lock(m_lock);
+    m_grants.push_back(std::move(aGrant));
+}
+
+std::vector<ScriptGrant> ScriptCallbacks::DrainGrants()
+{
+    std::lock_guard lock(m_lock);
+    return std::exchange(m_grants, {});
+}
+
 bool ScriptCallbacks::PaymentPending() const
 {
     // A pending menu or a VM job that has not run is not a completed native deduction.
     std::lock_guard lock(m_lock);
-    return std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
+    return !m_grants.empty() ||
+           std::ranges::any_of(m_pending, [](const ScriptAction& action) { return action.count != 0; });
 }
 
 std::vector<ScriptAction> ScriptCallbacks::Drain()

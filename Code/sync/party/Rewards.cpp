@@ -1,9 +1,24 @@
 #include <core/Lookup.h>
 #include <party/Rewards.h>
 #include <party/rules/Rewards.h>
+#include <utility>
 
 namespace Coop
 {
+void HostRewards::Observe(RewardPort& aPort)
+{
+    if (m_changed && !m_observed)
+    {
+        m_observed = aPort.ReadSheet();
+        m_changed = !m_observed;
+    }
+}
+
+std::optional<CharacterSheet> HostRewards::TakeSheet()
+{
+    return std::exchange(m_observed, {});
+}
+
 void HostRewards::Arrived(PlayerId aPlayer, uint64_t aHistory)
 {
     m_deliveries[aPlayer] = {aHistory};
@@ -41,8 +56,14 @@ bool HostRewards::Accept(PlayerId aPlayer, uint64_t aThrough, uint64_t aReceived
 void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 {
     const auto* next = MessageAs<NotifyStoryReward>(aNotice);
-    if (!next || !next->through || !ValidAward(next->reward) || next->id == CharacterId{} ||
-        (m_next && next->through <= m_next->through))
+    if (!next || !ValidAward(next->reward) || next->id == CharacterId{})
+        return;
+    if (!next->through)
+    {
+        m_personal.push_back(*next);
+        return;
+    }
+    if (m_next && next->through <= m_next->through)
         return;
     m_next = *next;
     m_completed.reset();
@@ -52,7 +73,15 @@ void Rewards::OnNotice(GameLoop, const NotifyMessage& aNotice)
 
 void Rewards::BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, ActorLife aLocal, uint64_t aNow)
 {
-    if (!m_next || !aSession.AcceptingInput() || m_reported == aLocal || aNow < m_retry)
+    if (!aSession.AcceptingInput())
+        return;
+    if (!m_personal.empty())
+    {
+        const auto& direct = m_personal.front();
+        if (direct.picker != aLocal || aPort.Apply(direct.reward, false, std::make_shared<std::atomic_bool>(false)))
+            m_personal.pop_front();
+    }
+    if (!m_next || m_reported == aLocal || aNow < m_retry)
         return;
     if (!m_completed)
     {
@@ -68,7 +97,7 @@ void Rewards::BetweenFrames(GameLoop, RewardPort& aPort, Session& aSession, Acto
 
     // After completion retry observation only, even across a change of life.
     auto sheet = aPort.ReadSheet();
-    if (!sheet)
+    if (!sheet || RevocationPending(m_next->reward, *sheet))
     {
         m_retry = aNow + 250;
         return;

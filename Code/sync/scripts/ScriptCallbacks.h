@@ -3,6 +3,7 @@
 #include <atomic>
 #include <mutex>
 #include <scripts/ScriptTypes.h>
+#include <set>
 #include <span>
 
 namespace Coop
@@ -36,6 +37,10 @@ class ScriptCallbacks
     void Queue(uintptr_t aFunctor, std::optional<DelayedScript> aJob);
     [[nodiscard]] std::optional<DelayedScript> Run(uintptr_t aFunctor, uint32_t aStack);
     void CompleteItem(const DelayedScript& aJob, ScriptItemRun aRun);
+    void StartedQuest(uint32_t aQuest, bool aPersonal);
+    [[nodiscard]] bool BodyQuest(uint32_t aQuest) const;
+    void Granted(ScriptGrant aGrant);
+    [[nodiscard]] std::vector<ScriptGrant> DrainGrants();
     void Removed(const ScriptCause& aCause, ItemId aItem, uint32_t aCount, WatchedItem aWatch = {});
     void Open(const ScriptCause& aCause, NativeTask aTask, uint32_t aTarget);
     [[nodiscard]] bool PaymentPending() const;
@@ -54,6 +59,8 @@ class ScriptCallbacks
     std::map<uintptr_t, ScriptCause> m_queries, m_stacks;
     std::map<uintptr_t, DelayedScript> m_jobs;
     std::map<std::pair<uint64_t, UpdateEvent>, Timer> m_timers;
+    std::set<uint32_t> m_bodyQuests;
+    std::vector<ScriptGrant> m_grants;
     std::vector<ScriptAction> m_pending;
 };
 

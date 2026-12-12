@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <party/RewardTypes.h>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -18,7 +19,7 @@ struct ScriptCause
     WorldId world{};
     LineCause line;
     int32_t stage{-1};
-    bool personal{}, timer{}, departed{};
+    bool personal{}, timer{}, departed{}, quiet{};
 };
 
 struct ScriptMember
@@ -110,6 +111,21 @@ struct NativeKind
     std::optional<WeatherAction> weather;
     bool utility{}, gold{};
     uint8_t target{};
+    Award award{};
+    bool method{}, startsQuest{};
+};
+
+struct ScriptGrant
+{
+    StoryReward reward;
+    PlayerId only{};
+    ActorLife body{};
+};
+
+struct RewardSource
+{
+    uint32_t self{};
+    bool quest{}, equipment{}, body{};
 };
 
 struct NativeCall
@@ -137,6 +153,7 @@ struct ScriptInvocation
     std::shared_ptr<const ScriptView> view;
     ScriptCause cause;
     [[nodiscard]] NativePlan Plan(NativeCall aCall) const;
+    [[nodiscard]] std::optional<ScriptGrant> Grant(RewardSource aSource, StoryReward aReward) const;
 };
 
 // The engine resolves the job handles at run time. Only AddItem has no source.
