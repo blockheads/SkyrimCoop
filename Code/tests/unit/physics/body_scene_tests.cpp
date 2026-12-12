@@ -179,7 +179,10 @@ TEST_CASE_METHOD(BodyView, "A confirmed rest allows a push, a late wake steers a
     track.latest.phase = read.sample.phase = BodyPhase::Down;
     track.latest.id.life = read.sample.id.life = LifeId{3};
     frame.model = read.model;
+    CHECK(Plan({stage}).task == BodyTask::Present); // Still five units from the resting pose.
+    read.sample = track.latest;
     CHECK(Plan({stage}).task == BodyTask::Hold);
+    read.sample.parts.front().position.x += 5;
     track.writer = frame.here;
     frame.owner = true;
     CHECK(Plan({}).change == BodyChange::Wake);
