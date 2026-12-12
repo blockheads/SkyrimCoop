@@ -44,6 +44,11 @@ class HostInventory
 
     void Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, BagSource aSource);
     [[nodiscard]] SavedInventory Snapshot(GameLoop) const;
+    // Changes to a player's body or bag invalidate the host's published character records.
+    [[nodiscard]] uint64_t RosterVersion() const
+    {
+        return m_rosterVersion;
+    }
     [[nodiscard]] bool Accounted(GameLoop, const Inventory& aLocal) const;
     void Restore(GameLoop, const SavedInventory& aInventory);
     void SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker);
@@ -99,6 +104,7 @@ class HostInventory
     Posted<SubjectId> m_changed;
     std::map<PlayerId, Taker> m_players;
     std::map<PlayerId, Bag> m_bags;
+    uint64_t m_rosterVersion{};
     std::map<SubjectId, LooseItem> m_objects;
     std::map<PlayerId, HostHand> m_hands;
 };

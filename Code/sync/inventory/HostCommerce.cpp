@@ -82,6 +82,8 @@ void HostInventory::OnReport(PlayerId aSender, const Report& aReport)
         return;
     last = aReport.change;
     m_bags.at(aSender)[item] += edit->accepted;
+    if (edit->accepted)
+        ++m_rosterVersion;
     if (edit->correction)
         m_out.SendTo(aSender, MessageFrom<NotifyAmount>({item, edit->correction}));
 }

@@ -18,6 +18,8 @@ Visitor* Visits::Reply(PlayerId aPlayer, const EntryStatus& aReply)
         break;
     case ReplyStep::BeginTransfer:
         visitor->awaitingWorld = false;
+        if (visitor->status.phase != EntryPhase::Waiting)
+            Reject(aPlayer, visitor->status.phase);
         break;
     case ReplyStep::Reject:
         Reject(aPlayer, aReply.phase);
@@ -90,6 +92,13 @@ void Visits::Abort(SaveResult aResult, EntryPhase aReason)
 void Visits::Reject(PlayerId aPlayer, EntryPhase aReason)
 {
     Cancel(aPlayer);
+    // A new-world refusal sent alongside the old-world Reload would be discarded by the
+    // recipient's current drain. Wait for its first reply on the replacement connection.
+    if (auto* waiting = Find(visitors, aPlayer); waiting && waiting->awaitingWorld && aReason != EntryPhase::TimedOut)
+    {
+        waiting->status.phase = aReason;
+        return;
+    }
     const auto visitor = visitors.extract(aPlayer);
     if (visitor.empty())
         return;
@@ -133,12 +142,13 @@ void Visits::PickUp(const std::vector<FilePickup>& aFiles, uint64_t aNow)
             return Abort(SaveResult::Failed, EntryPhase::Failed);
         if (!MatchesPickup(batch->key, result, batch->records))
             continue;
-        auto completed = std::move(batch->guests);
+        const auto& files = *result.files;
+        const auto completed = std::move(batch->guests);
         batch.reset();
         saving = SaveResult::Saved;
         for (const auto& [player, projection] : completed)
         {
-            if (auto image = PrepareImage(*result.files, projection))
+            if (auto image = PrepareImage(files, projection))
                 visitors.at(player).stream = std::move(*image);
             else
             {

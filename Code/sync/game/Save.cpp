@@ -20,7 +20,7 @@ Character Game::Host::Current(PlayerId aPlayer) const
             progress.sheet};
 }
 
-WorldSave Game::Host::Snapshot(SaveKey aKey) const
+WorldSave Game::Host::Party(SaveKey aKey) const
 {
     WorldSave records;
     records.key = aKey;
@@ -31,6 +31,12 @@ WorldSave Game::Host::Snapshot(SaveKey aKey) const
         records.characters.push_back(character);
     for (const auto& [player, progress] : visits.playing)
         records.characters.push_back(Current(player));
+    return records;
+}
+
+WorldSave Game::Host::Snapshot(SaveKey aKey) const
+{
+    auto records = Party(aKey);
     records.inventory = inventory.Snapshot(loop);
     records.actors = actors.Snapshot();
     records.motion = motion.Snapshot();
@@ -54,6 +60,7 @@ bool Game::Grant(Gift aGift)
     if (!credits)
         return false;
     visits.rewards.push_back(aGift);
+    host.publishedRecords.reset();
     const StackKey stack{aGift.item};
     for (const auto& [player, credit] : *credits)
     {
@@ -76,14 +83,35 @@ std::optional<WorldSave> Game::SavePoint()
 {
     if (Paused() || !m_live->host)
         return {};
-    auto& host = *m_live->host;
+    const auto& host = *m_live->host;
     if (!host.visits.playing.contains(m_hostId) || !host.inventory.Accounted(loop, m_live->inventory) ||
         !m_live->inventory.Settled(loop))
         return {};
-    auto records = host.Snapshot({World(), HostOutput(m_live->session).NewAction()});
+    auto records = host.Party({World(), HostOutput(m_live->session).NewAction()});
     if (!ValidSave(records))
         return {};
     return records;
+}
+
+std::shared_ptr<const std::string> Game::SavingRecords()
+{
+    if (!m_live->host || Paused())
+        return {};
+    auto& host = *m_live->host;
+    if (host.publishedRecords && host.recordedRoster == host.inventory.RosterVersion())
+    {
+        if (m_live->inventory.Settled(loop) && host.inventory.Accounted(loop, m_live->inventory))
+            return host.publishedRecords;
+        return {};
+    }
+    // Skyrim serializes the world. The ordinary co-save needs only the party's progress.
+    // A join or reload captures the current actor and object state at its own boundary.
+    const auto point = SavePoint();
+    if (!point)
+        return {};
+    host.publishedRecords = std::make_shared<const std::string>(WriteRecords(*point));
+    host.recordedRoster = host.inventory.RosterVersion();
+    return host.publishedRecords;
 }
 
 SaveResult Game::Saving() const

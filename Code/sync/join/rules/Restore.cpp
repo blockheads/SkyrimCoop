@@ -48,11 +48,11 @@ std::optional<CharacterRoster> FollowHost(const WorldSave* apRecords, const Char
     for (const auto& [player, current] : aGuests)
     {
         if (current.id == aLocal.id || !used.insert(current.body.actor).second)
-            return {};
+            continue;
         auto selected = ResolveCharacter(current, apRecords ? SavedCharacter(*apRecords, current.id) : nullptr, story,
                                          rewards, CharacterSource::Carried);
         if (!selected)
-            return {};
+            continue;
         selected->body = current.body;
         roster.emplace(player, std::move(*selected));
     }

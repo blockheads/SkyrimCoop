@@ -53,11 +53,15 @@ void Game::Host::Present(PlayerId aPlayer)
 
 bool Game::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
 {
-    auto& host = m_live->host;
+    return !Paused() && m_live->Join(aPlayer, aTaker, std::move(aBag), aId, aSource);
+}
+
+bool Game::Live::Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource)
+{
     if (aId == CharacterId{})
         aId = static_cast<CharacterId>(aTaker.body.actor);
-    if (Paused() || !host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) ||
-        !host->actors.CanJoin(aTaker.body) || !m_live->session.Admit(aPlayer))
+    if (!host || host->visits.Present(aId) || !CanSeed(aTaker, aBag) || !host->actors.CanJoin(aTaker.body) ||
+        !session.Admit(aPlayer))
         return false;
     auto& progress = host->visits.playing[aPlayer];
     progress = {aId, host->visits.rewards.size()};

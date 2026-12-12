@@ -13,15 +13,19 @@ namespace Coop
 {
 bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
 {
-    if (!m_live->host || World() == WorldId{} || aCharacter.body != m_live->copies.View(loop).local ||
-        !aCharacter.account || aCharacter.id == CharacterId{} || !aCharacter.sheet ||
-        !CanApplyTalents(*aCharacter.sheet))
+    return !Paused() && m_live->OpenHost(aCharacter, apRecords);
+}
+
+bool Game::Live::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
+{
+    if (!host || session.World() == WorldId{} || aCharacter.body != copies.View(loop).local || !aCharacter.account ||
+        aCharacter.id == CharacterId{} || !aCharacter.sheet || !CanApplyTalents(*aCharacter.sheet))
         return false;
 
     std::map<CharacterId, Character> offline;
     if (apRecords)
     {
-        if (!ValidSave(*apRecords))
+        if (!ValidSave(*apRecords) || (apRecords->player != CharacterId{} && apRecords->player != aCharacter.id))
             return false;
         for (const auto& saved : apRecords->characters)
         {
@@ -33,17 +37,18 @@ bool Game::OpenHost(const Character& aCharacter, const WorldSave* apRecords)
     }
 
     // Skyrim already applied the host's inventory, equipment and all rewards in this save.
-    if (!Join(m_hostId, {aCharacter.body, aCharacter.alive}, aCharacter.bag, aCharacter.id, BagSource::AlreadyLoaded))
+    if (!Join(session.Local(), {aCharacter.body, aCharacter.alive}, aCharacter.bag, aCharacter.id,
+              BagSource::AlreadyLoaded))
         return false;
-    m_live->inventory.ResumeLocal(aCharacter.bag, aCharacter.bag);
-    auto& visits = m_live->host->visits;
+    inventory.ResumeLocal(aCharacter.bag, aCharacter.bag);
+    auto& visits = host->visits;
     if (apRecords)
     {
         visits.story = apRecords->story;
         visits.rewards = apRecords->rewards;
         visits.offline = std::move(offline);
     }
-    visits.playing.at(m_hostId) = {aCharacter.id, visits.rewards.size(), aCharacter.account, aCharacter.sheet};
+    visits.playing.at(session.Local()) = {aCharacter.id, visits.rewards.size(), aCharacter.account, aCharacter.sheet};
     return true;
 }
 
@@ -67,6 +72,7 @@ void Game::Host::RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aB
     // The native base is opaque to the host and can only return to this Steam account.
     // The owning game validates its contents before it touches Skyrim.
     progress->sheet = aSheet;
+    publishedRecords.reset();
 }
 
 std::optional<Character> Game::PlayingCharacter(PlayerId aPlayer) const

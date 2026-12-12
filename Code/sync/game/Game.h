@@ -73,6 +73,7 @@ class Game
     [[nodiscard]] bool Enter(PlayerId aPlayer, const Character& aCharacter);
     [[nodiscard]] bool Grant(Gift aGift);
     // Ordinary saves use Skyrim's own file request. Keep the record at the same serial boundary.
+    [[nodiscard]] std::shared_ptr<const std::string> SavingRecords();
     [[nodiscard]] std::optional<WorldSave> SavePoint();
     [[nodiscard]] bool ResumeHost(WorldId aNext, const Character& aLocal, const WorldSave* apLoaded);
     [[nodiscard]] bool Save();
@@ -164,6 +165,9 @@ class Game
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
         void Reply(PlayerId aPlayer, const EntryStatus& aReply);
         void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet);
+        std::shared_ptr<const std::string> publishedRecords;
+        uint64_t recordedRoster{};
+        [[nodiscard]] WorldSave Party(SaveKey aKey) const;
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RestoreBody(const Visitor& aVisitor);
         void Present(PlayerId aPlayer);
@@ -173,6 +177,8 @@ class Game
     struct Live
     {
         Live(WorldId aWorld, PlayerId aLocal, PlayerId aHost, ActorLife aActor, GamePorts aPorts);
+        [[nodiscard]] bool OpenHost(const Character& aCharacter, const WorldSave* apRecords);
+        [[nodiscard]] bool Join(PlayerId aPlayer, Taker aTaker, Bag aBag, CharacterId aId, BagSource aSource);
         void Shutdown();
         Session session;
         Inventory inventory;
@@ -190,7 +196,8 @@ class Game
         return m_load.Paused();
     }
     void CaptureSave(Host& aHost);
-    void LeaveWorld(WorldId aNext, const std::map<PlayerId, Visitor>& aRoster);
+    void LeaveWorld(WorldId aNext, const CharacterRoster& aRoster);
+    void Adopt(std::unique_ptr<Live> aFresh);
     void ReplaceHost(Host& aPrevious, const LoadJob& aJob);
     void Install(const WorldSave& aRecords);
     void Reload(const Coop::Reload& aReload);

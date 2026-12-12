@@ -193,7 +193,9 @@ TEST_CASE("Following a loaded host preserves the connected body and reads only t
     CHECK(restored->at(peer).body == guest.body);
     CHECK(restored->at(peer).bag.at(StackKey{kGold}) == 15);
     earlier.account = 999;
-    CHECK_FALSE(FollowHost(&saved, local, party, StoryId{20}));
+    const auto rejected = FollowHost(&saved, local, party, StoryId{20});
+    REQUIRE(rejected);
+    CHECK(rejected->empty());
     saved.player = guest.id;
     CHECK_FALSE(FollowHost(&saved, local, {}, StoryId{20}));
     saved.player = CharacterId{555};

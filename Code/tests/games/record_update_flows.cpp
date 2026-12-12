@@ -184,7 +184,14 @@ TEST_CASE("A friend leaving during a shared reload cannot cancel another friend'
     REQUIRE(host.Join(cy, {third}, {{goldStack, 24}}, CharacterId{803}));
     auto saved = host.SavePoint();
     REQUIRE(saved);
-    const auto when = GENERATE(0, 1, 2);
+    const auto when = GENERATE(0, 1, 2, 3);
+    if (when == 3)
+    {
+        const auto wrong = std::ranges::find(saved->characters, CharacterId{803}, &Character::id);
+        REQUIRE(wrong != saved->characters.end());
+        wrong->sheet = PlayerSheet("Other");
+        wrong->account = 303;
+    }
     REQUIRE(host.ResumeHost(nextWorld, local, &*saved));
     if (when == 0)
         host.Leave(cy);
@@ -193,11 +200,18 @@ TEST_CASE("A friend leaving during a shared reload cannot cancel another friend'
     if (when == 1)
         host.Leave(cy);
     host.Files({writing.key, writing.saved});
+    FakeInventory thirdBag;
+    Game extra(world, cy, ana, third, {.inventory = thirdBag});
     for (int frame = 0; frame < 80; ++frame)
     {
         for (auto& packet : host.Outgoing())
             if (packet.destination == ben)
                 guest.Bind(ana).Receive(std::move(packet.bytes));
+            else if (packet.destination == cy)
+                extra.Bind(ana).Receive(std::move(packet.bytes));
+        extra.Update();
+        for (auto& packet : extra.Outgoing())
+            host.Bind(cy).Receive(std::move(packet.bytes));
         guest.Update();
         guest.BetweenFrames();
         for (auto& packet : guest.Outgoing())
@@ -214,4 +228,51 @@ TEST_CASE("A friend leaving during a shared reload cannot cancel another friend'
     REQUIRE(records->characters.size() == 1);
     CHECK(records->characters.front().bag.at(goldStack) == 12);
     CHECK(other.bag.at(goldStack) == 12);
+    if (when == 3)
+        CHECK(extra.Entry().phase == EntryPhase::Failed);
+}
+
+TEST_CASE("A coherent ordinary save is reused until a sheet, a reward or the roster changes",
+          "[records][join][load][req:features/session:R3]")
+{
+    FakeInventory bag;
+    Game host(world, ana, ana, first, {.inventory = bag});
+    const Character local{hostId, first, {}, {}, 0, true, 101, PlayerSheet("Home")};
+    REQUIRE(host.OpenHost(local, nullptr));
+    const auto atStart = host.SavingRecords();
+    REQUIRE(atStart);
+    CHECK(host.SavingRecords() == atStart);
+    auto changed = *local.sheet;
+    ++changed.level;
+    host.ReportCharacter(hostId, first, changed);
+    host.Update();
+    const auto current = host.SavingRecords();
+    REQUIRE(current);
+    CHECK(current != atStart);
+    CHECK(ReadRecords(*atStart)->characters.front().sheet == local.sheet);
+    CHECK(ReadRecords(*current)->characters.front().sheet == changed);
+    REQUIRE(host.Join(ben, {second}, {{goldStack, 3}}, guestId));
+    const auto joined = host.SavingRecords();
+    REQUIRE(joined);
+    CHECK(joined != current);
+    CHECK(ReadRecords(*joined)->characters.size() == 2);
+    REQUIRE(host.Grant({kGold, 10}));
+    CHECK_FALSE(host.SavingRecords());
+    for (int i = 0; i < 5; ++i)
+    {
+        host.Update();
+        host.BetweenFrames();
+    }
+    const auto given = host.SavingRecords();
+    REQUIRE(given);
+    const auto saved = ReadRecords(*given);
+    REQUIRE(saved);
+    CHECK(saved->rewards == std::vector<Gift>{{kGold, 10}});
+    CHECK(saved->actors.empty());
+    CHECK(saved->characters.at(1).bag.at(goldStack) == 13);
+    host.Leave(ben);
+    const auto after = host.SavingRecords();
+    REQUIRE(after);
+    CHECK(after != given);
+    CHECK(after == host.SavingRecords());
 }

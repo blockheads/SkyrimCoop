@@ -13,6 +13,7 @@ void HostInventory::Join(GameLoop, PlayerId aPlayer, Taker aTaker, Bag aBag, Bag
     m_players.emplace(aPlayer, aTaker);
     m_hands.try_emplace(aPlayer);
     m_bags.emplace(aPlayer, std::move(aBag));
+    ++m_rosterVersion;
     if (aSource != BagSource::HostImage)
         WriteSnapshot(aPlayer);
     else
@@ -49,6 +50,7 @@ void HostInventory::Leave(GameLoop, PlayerId aPlayer)
         listing.quotes.erase(aPlayer);
     m_players.erase(aPlayer);
     m_bags.erase(aPlayer);
+    ++m_rosterVersion;
 }
 
 void HostInventory::SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker)
@@ -58,6 +60,8 @@ void HostInventory::SetPlayer(GameLoop, PlayerId aPlayer, Taker aTaker)
         return;
     if (!Eligible(&aTaker, player->body))
         Drop(aPlayer);
+    if (player->body != aTaker.body || player->alive != aTaker.alive)
+        ++m_rosterVersion;
     *player = aTaker;
 }
 
@@ -80,6 +84,7 @@ int32_t HostInventory::CountStack(PlayerId aPlayer, const StackKey& aItem) const
 void HostInventory::Change(PlayerId aPlayer, const Amount& aAmount)
 {
     m_bags.at(aPlayer)[aAmount.item] += aAmount.delta;
+    ++m_rosterVersion;
     m_out.SendTo(aPlayer, MessageFrom<NotifyAmount>(aAmount));
 }
 
@@ -110,6 +115,7 @@ void HostInventory::OnTake(PlayerId aSender, const Take& aTap, Inventory& aLocal
     item->grip.reset();
     m_objects[aTap.object] = *item;
     m_bags.at(aSender)[taken.stack.item] += taken.stack.count;
+    ++m_rosterVersion;
     m_out.Publish(MessageFrom<NotifyTaken>(taken));
 }
 
