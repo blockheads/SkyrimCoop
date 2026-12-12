@@ -71,3 +71,28 @@ TEST_CASE("Only one proven binding can be improved and its wear stays local",
     after.effects.clear();
     CHECK_FALSE(ChangedAlias(view, before, {{after, 1}}));
 }
+
+TEST_CASE("Spending charge or poisoning a bound sword stays local to its wielder",
+          "[party-items][req:party/the-partys:R4]")
+{
+    StackKey sword{ItemId{0x12eb7}};
+    sword.alias = SubjectId{0x123400000001};
+    sword.enchantment = ItemId{0x4605a};
+    sword.enchantCharge = 1000;
+    sword.charge = 1000.f;
+    InventoryView view;
+    view.amounts[sword] = 1;
+    auto used = sword;
+    SECTION("A hit spends charge")
+    {
+        used.charge = 300.f;
+    }
+    SECTION("The player applies poison")
+    {
+        used.poison = ItemId{0x3a5a4};
+        used.poisonCount = 1;
+    }
+    REQUIRE(used.WellFormed());
+    CHECK_FALSE(ChangedAlias(view, sword, {{used, 1}}));
+    CHECK_FALSE(MatchAliasEdit({{sword, 1}}, {sword, used}));
+}

@@ -6,13 +6,20 @@
 
 using namespace Coop;
 
-TEST_CASE("An event-filled returned drop stays personal unless another alias claims it", "[party-items][ownership]")
+TEST_CASE("An event-filled returned drop stays personal unless another alias claims it",
+          "[party-items][ownership][req:party/the-partys:R4]")
 {
     const AliasFact returned{0x18965, 0, 3, 8, false};
     const AliasFact journal{0x39645, 16, 4, 0, false};
     auto quest = returned;
     quest.questObject = true;
     CHECK(SelectAlias({&returned, 1}) == SubjectId{});
+    auto crafted = returned;
+    crafted.event = 9;
+    CHECK(SelectAlias({&crafted, 1}) == AliasId(crafted.quest, 0));
+    auto created = returned;
+    created.fill = 4;
+    CHECK(SelectAlias({&created, 1}) == AliasId(created.quest, 0));
     CHECK(SelectAlias({&quest, 1}) == AliasId(quest.quest, 0));
     CHECK(SelectAlias({&journal, 1}) == AliasId(journal.quest, journal.slot));
     const AliasFact both[]{returned, journal};

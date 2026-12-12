@@ -1136,8 +1136,11 @@ TEST_CASE_METHOD(ObjectGames, "A scripted destruction flag leaves the guest's ch
     away.Put(door, ObjectKind::Chest);
     host.Objects().Inputs()->Changed(door, ObjectFlags);
     Frame();
-    CHECK(away.At(door).state.flags.destroyed);
-    CHECK_FALSE(away.At(door).state.flags.disabled);
+    CHECK(away.At(door).state.flags == ObjectStatus{.destroyed = true});
+    home.At(door).state.flags.disabled = true;
+    host.Objects().Inputs()->Changed(door, ObjectFlags);
+    Frame();
+    CHECK(away.At(door).state.flags == ObjectStatus{.disabled = true, .destroyed = true});
     CHECK(away.damages == 0);
 }
 

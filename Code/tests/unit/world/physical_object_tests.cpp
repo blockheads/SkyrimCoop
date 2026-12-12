@@ -186,6 +186,12 @@ TEST_CASE("Only compiled world console operations produce bounded numeric guest 
     CHECK_FALSE(ConsoleEdit("PlaceAtMe", "player.placeatme 64b33 255", 0x14));
     CHECK_FALSE(ConsoleEdit("PlaceAtMe", "player.placeatme 64b33 1\nenable", 0x14));
     CHECK_FALSE(ConsoleEdit("PlaceAtMe", "placeatme 64b33", 0x1000));
+    const auto disable = ConsoleEdit("Disable", "  C2CE8.disable  ", 0xc2ce8);
+    REQUIRE(disable);
+    CHECK(disable->op == WorldOp::Disable);
+    CHECK(disable->form == 0xc2ce8);
+    CHECK_FALSE(ConsoleEdit("GetLocked", "getlocked", 0xc2ce8));
+    CHECK_FALSE(ConsoleEdit("AddItem", "player.additem f 1", 0x14));
     CHECK_FALSE(ConsoleEdit("Disable", "disable", 0x14));
     CHECK_FALSE(ConsoleEdit("Enable", "enable", 0xff001234));
     CHECK_FALSE(ConsoleEdit("ModPCMiscStat", "modpcmiscstat \"Bribes\" 3", 0));

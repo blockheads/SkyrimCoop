@@ -491,6 +491,13 @@ TEST_CASE_METHOD(ActorGames, "An outfit reset repairs only the missing clothing 
         Settle();
         CHECK(home.calls == std::vector{BuildStep::Inventory, BuildStep::Hands});
     }
+    SECTION("A missing process spell returns once without redressing the copy")
+    {
+        REQUIRE(copy.hands.leftSpell != 0);
+        copy.hands.leftSpell = 0;
+        Settle();
+        CHECK(home.calls == std::vector{BuildStep::Hands});
+    }
     SECTION("A torch drops out of the left slot while the sword remains")
     {
         owner.hands.leftSpell = 0;

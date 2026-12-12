@@ -16,6 +16,9 @@ TEST_CASE("A drop pairs only with a matching observed loss from one ordinary sta
     CHECK(MatchesDrop({worn, -1}, stack));
     CHECK_FALSE(MatchesDrop({worn, 1}, stack));
     CHECK_FALSE(MatchesDrop({worn, -1}, {blade, 2}));
+    worn.health = 1.4f;
+    CHECK_FALSE(MatchesDrop({worn, -1}, stack));
+    worn.health = blade.health;
     worn.name.clear();
     CHECK_FALSE(MatchesDrop({worn, -1}, stack));
     worn = blade;
