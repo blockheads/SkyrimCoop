@@ -447,5 +447,40 @@ TEST_CASE("A door settles both riders before either dismounts, and a refused map
         CHECK(rider->travel.nativeMoves == 1);
         CHECK(rider->travel.Here() == cave);
         CHECK(rider->HorseAt().ride == ride);
+}
+
+TEST_CASE_METHOD(RideGames, "A guest drives Frost while the host's quest adds and removes his name",
+                 "[names][mounts][req:features/actors:E3][req:features/mounts:R1]")
+{
+    constexpr uint32_t form = 0xff001234, base = 0x109e3d;
+    const ActorLife horse{NpcSubject(form), LifeId{1}};
+    auto report = Dressed(horse);
+    report.looks.base = base;
+    report.looks.name = "Horse";
+    for (auto* game : guests)
+        game->actors.bases[base] = {report.looks};
+    home.actors.population = std::vector<NpcObservation>{{form, 33, report}};
+    home.playback.local[horse.actor] = {world, horse, form, 31, 2, 3};
+    home.native.horses = {{horse, {}, {hall, 10}, now}};
+    now += 200;
+    Frame(14);
+    REQUIRE(benGame.game.Rides().Press(horse));
+    benGame.Pose();
+    Frame(10);
+    REQUIRE(home.Ride(horse).driver.player == ben);
+    for (const auto* name : {"Frost", "Horse"})
+    {
+        home.actors.population->front().actor->looks.name = name;
+        now += 120;
+        Frame(10);
+        for (const auto* viewer : guests)
+        {
+            const auto& copy = viewer->actors.actors.at(horse.actor);
+            CHECK(copy.key.body == horse);
+            CHECK(copy.looks.name == name);
+            CHECK(viewer->actors.bases.at(base).looks.name == "Horse");
+        }
+        CHECK(home.Ride(horse).driver.player == ben);
+        CHECK(host.Actors().Status()->actors.at(horse.actor).record.owner == ana);
     }
 }

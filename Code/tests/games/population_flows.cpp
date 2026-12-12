@@ -146,17 +146,32 @@ TEST_CASE_METHOD(Inn, "A replacement at the same form gets a new life before old
 }
 
 TEST_CASE_METHOD(Inn, "A placed reference still loading uses the newest host announcement once it arrives",
-                 "[copies][guest-own-npc][req:general/same-on-every-game:R2]")
+                 "[copies][names][records][ai][guest-own-npc][req:general/same-on-every-game:R2]"
+                 "[req:general/arriving-later:R5][req:features/actors:E13]")
 {
+    constexpr uint32_t merchant = 0x1a66b, package = 0x5c84b;
+    homeActors.population->push_back({merchant, 23, Dressed({})});
+    home.locations[23] = {hall, 200};
     awayActors.unavailable.insert(kOrgnar);
     Scan();
-    CHECK_FALSE(awayActors.actors.contains(kInnkeeper));
-    homeActors.population->front().actor->looks.name = "After load";
+    REQUIRE(awayActors.actors.contains(NpcSubject(merchant)));
+    REQUIRE_FALSE(awayActors.actors.contains(kInnkeeper));
+    auto& owner = *homeActors.population->front().actor;
+    const auto before = guest.Actors().Status();
+    REQUIRE(before->actors.at(kInnkeeper).record.actor.looks.name == owner.looks.name);
+    owner.looks.name = "After load";
+    owner.state.package = package;
     Scan();
+    const auto pending = guest.Actors().Status();
+    CHECK(pending->actors.at(kInnkeeper).record.actor.looks.name == "After load");
+    CHECK(pending->actors.at(kInnkeeper).record.actor.state.package == package);
+    REQUIRE_FALSE(awayActors.actors.contains(kInnkeeper));
     awayActors.unavailable.clear();
     Scan();
     REQUIRE(awayActors.actors.contains(kInnkeeper));
     CHECK(awayActors.actors.at(kInnkeeper).looks.name == "After load");
+    CHECK(awayActors.actors.at(kInnkeeper).state.package == package);
+    CHECK(awayActors.actors.at(NpcSubject(merchant)).state.package == 0);
 }
 
 TEST_CASE_METHOD(Inn, "Two placed animals keep their references and the host's rolls after a local reroll",
@@ -987,4 +1002,32 @@ TEST_CASE_METHOD(Inn, "Race previews stay private and the latest finished face w
     CHECK(copy.looks == owner);
     CHECK(copy.key.registration == registration);
     CHECK(std::ranges::count(homeActors.calls, BuildStep::Appearance) == 3);
+}
+
+TEST_CASE_METHOD(Inn, "A quest name and a silent script rename stay on one guard reference",
+                 "[names][copies][actor-state][req:features/actors:E3]")
+{
+    constexpr uint32_t base = 0x3dee0, other = 0xd8c56;
+    auto guardReport = Dressed({});
+    guardReport.looks.base = base;
+    guardReport.looks.name = "Whiterun Guard";
+    awayActors.bases[base] = {guardReport.looks};
+    homeActors.population->front().actor = guardReport;
+    homeActors.population->push_back({other, 23, guardReport});
+    home.locations[23] = {hall, 200};
+    Scan();
+    const auto key = awayActors.actors.at(kInnkeeper).key;
+    auto& name = homeActors.population->front().actor->looks.name;
+    CHECK(awayActors.actors.at(kInnkeeper).looks.name == "Whiterun Guard");
+    // Alias acquired and cleared, then SKSE SetDisplayName. None needs a change event.
+    for (const auto* text : {"Suspicious Guard", "Whiterun Guard", "Captain"})
+    {
+        name = text;
+        Scan();
+        const auto& copy = awayActors.actors.at(kInnkeeper);
+        CHECK(copy.key == key);
+        CHECK(copy.looks.name == name);
+        CHECK(awayActors.bases.at(base).looks.name == "Whiterun Guard");
+        CHECK(awayActors.actors.at(NpcSubject(other)).looks.name == "Whiterun Guard");
+    }
 }
