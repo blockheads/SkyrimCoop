@@ -1,5 +1,4 @@
 #pragma once
-#include <Values/ActorPresentation.h>
 #include <core/rules/Playback.h>
 #include <kill_moves/PairTypes.h>
 #include <party/ActivityTypes.h>
@@ -10,8 +9,6 @@ namespace Coop
 [[nodiscard]] bool CanRequest(const PairView& aView, const SelectedSwing& aPick);
 [[nodiscard]] bool CanPair(const PairEligibility& aActor);
 [[nodiscard]] bool EligibleNpc(WorldId aWorld, ActorLife aBody, const std::optional<PairEligibility>& aActor);
-[[nodiscard]] bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const ActorRecord* apAttacker,
-                                const SwingWindow* apPrevious);
 [[nodiscard]] bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow);
 [[nodiscard]] bool CanGrant(PlayerId aSender, const Attack& aAttack, uint64_t aPrevious, const ActorFacts& aAttacker,
                             const ActorFacts& aVictim);

@@ -53,6 +53,10 @@ struct PairGame
     {
         return game.Kills().Callbacks();
     }
+    [[nodiscard]] bool Pick(const Attack& aAttack, PairSource aSource = PairSource::Selection)
+    {
+        return native.input && native.Pick(*native.input, aAttack, aSource);
+    }
     PairEnded Active()
     {
         REQUIRE_FALSE(native.calls.empty());
@@ -145,7 +149,7 @@ struct PairGames
     }
     PairEnded Begin(PairGame& aStarter, const Attack& aAttack)
     {
-        REQUIRE(aStarter.game.SelectPair(aAttack));
+        REQUIRE(aStarter.Pick(aAttack));
         Frame(6);
         return aStarter.Active();
     }

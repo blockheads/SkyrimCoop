@@ -8,13 +8,13 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
 {
     const auto attack = Swing();
     const auto kills = guest.Input();
-    CHECK_FALSE(guest.game.SelectPair(attack, PairSource::Replay));
-    CHECK_FALSE(guest.game.SelectPair(attack, PairSource::Granted));
-    REQUIRE(guest.game.SelectPair(attack));
+    CHECK_FALSE(guest.Pick(attack, PairSource::Replay));
+    CHECK_FALSE(guest.Pick(attack, PairSource::Granted));
+    REQUIRE(guest.Pick(attack));
     CHECK(guest.native.swings == std::vector{attack});
     CHECK(guest.native.calls.empty());
     CHECK(home.native.calls.empty());
-    Frame();
+    Frame(2);
     REQUIRE(guest.native.calls.size() == 1);
     const auto& start = guest.native.calls.front();
     CHECK(start.type == 2);
@@ -52,8 +52,8 @@ TEST_CASE_METHOD(PairGames, "A deferred kill move keeps the input-frame wind-up 
 TEST_CASE_METHOD(PairGames, "Two guests compete for one NPC, the other keeps a single ordinary swing",
                  "[combat][kill-move][pair-hold][req:features/kill-moves:R1]")
 {
-    REQUIRE(guest.game.SelectPair(Swing()));
-    REQUIRE(observer.game.SelectPair(Swing(third)));
+    REQUIRE(guest.Pick(Swing()));
+    REQUIRE(observer.Pick(Swing(third)));
     Frame(6);
     CHECK(guest.native.swings.size() == 1);
     CHECK(observer.native.swings.size() == 1);
@@ -76,9 +76,9 @@ TEST_CASE_METHOD(PairGames, "The kill move cannot claim a ridden victim or its d
     REQUIRE(host.Rides().Press(bay));
     Frame(7);
     REQUIRE(std::holds_alternative<Driven>(host.Rides().Current(bay.actor)->state));
-    REQUIRE(guest.game.SelectPair(Swing(second, bay)));
+    REQUIRE(guest.Pick(Swing(second, bay)));
     Frame(5);
-    REQUIRE(guest.game.SelectPair(Swing(second, first, 2)));
+    REQUIRE(guest.Pick(Swing(second, first, 2)));
     Frame(5);
     CHECK(guest.native.swings.size() == 2);
     CHECK(guest.native.calls.empty());
@@ -94,7 +94,7 @@ TEST_CASE_METHOD(PairGames, "A late grant or a failed start leaves one plain swi
                  "[kill-move][pair-hold][req:features/kill-moves:R2]")
 {
     const auto attack = Swing();
-    REQUIRE(guest.game.SelectPair(attack));
+    REQUIRE(guest.Pick(attack));
     SECTION("A normal hit closed the window")
     {
         guest.Input()->Hit(second, attack.swing);
@@ -132,7 +132,7 @@ TEST_CASE_METHOD(PairGames, "A late grant or a failed start leaves one plain swi
     CHECK(guest.native.At(second).random == 4);
     CHECK_FALSE(home.Input()->Protected(guard));
     CHECK_FALSE(Dead(guard));
-    REQUIRE(observer.game.SelectPair(Swing(third)));
+    REQUIRE(observer.Pick(Swing(third)));
     Frame(4);
     REQUIRE(observer.native.At(guard).instance);
 }
@@ -208,14 +208,35 @@ TEST_CASE_METHOD(PairGames, "A paused native load cannot start a wind-up or a pe
     REQUIRE(home.files.saves == 1);
     host.Files({home.files.key, home.files.saved});
     Frame();
-    REQUIRE(host.SelectPair(Swing(first)));
+    REQUIRE(home.Pick(Swing(first)));
     host.Update();
     home.files.result = LoadResult::Pending;
     REQUIRE(host.Load(WorldId{991}, home.files.saved));
-    CHECK_FALSE(host.SelectPair(Swing(first, guard, 2)));
+    REQUIRE(home.Input()->Read());
+    CHECK_FALSE(home.Input()->Read()->accepting);
+    CHECK_FALSE(home.Pick(Swing(first, guard, 2)));
     Frame(4);
     CHECK(home.native.swings.size() == 1);
     CHECK(home.native.calls.empty());
+}
+
+TEST_CASE_METHOD(PairGames, "A refused native load reopens the original world's selection callback",
+                 "[kill-move][load][req:features/session:R3]")
+{
+    REQUIRE(host.Save());
+    Frame(4);
+    host.Files({home.files.key, home.files.saved});
+    Frame();
+    const auto input = home.Input();
+    home.files.result = LoadResult::Refused;
+    REQUIRE(host.Load(WorldId{991}, home.files.saved));
+    CHECK_FALSE(home.Pick(Swing(first)));
+    Frame(4);
+    REQUIRE(home.Input() == input);
+    REQUIRE(home.Pick(Swing(first, guard, 2)));
+    Frame(6);
+    REQUIRE(home.native.calls.size() == 1);
+    CHECK(home.native.swings.size() == 1);
 }
 
 TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing after its ordinary hit",
@@ -223,9 +244,10 @@ TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing af
 {
     const auto swing = Swing();
     const auto kills = guest.Input();
-    REQUIRE(guest.game.SelectPair(swing));
+    REQUIRE(guest.Pick(swing));
     kills->Hit(swing.attacker, swing.swing);
-    static_cast<void>(guest.game.SelectPair(swing));
+    const SelectedSwing repeat{swing, {guest.native.At(second).key, guest.native.At(guard).key}, true};
+    REQUIRE(kills->Select(repeat, PairSource::Selection));
     Frame(7);
     CHECK(guest.native.swings.size() == 1);
     CHECK(guest.native.calls.empty());
@@ -235,8 +257,8 @@ TEST_CASE_METHOD(PairGames, "Another selection callback cannot reopen a swing af
 TEST_CASE_METHOD(PairGames, "A local selection on a copy cannot start another player's ordinary swing",
                  "[combat][kill-move][copies][req:general/same-on-every-game:R4]")
 {
-    REQUIRE(observer.game.SelectPair(Swing()));
-    REQUIRE(host.SelectPair(Swing()));
+    REQUIRE(observer.Pick(Swing()));
+    REQUIRE(home.Pick(Swing()));
     Frame(6);
     CHECK(home.native.swings.empty());
     CHECK(observer.native.swings.empty());

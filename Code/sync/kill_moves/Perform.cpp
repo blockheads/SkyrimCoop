@@ -141,18 +141,13 @@ void KillMoves::ApplyDeaths()
     }
 }
 
-void KillMoves::BetweenFrames(GameLoop, const PlaybackClock& aClock)
+void KillMoves::BetweenFrames(GameLoop aLoop, const PlaybackClock& aClock)
 {
     m_paired.clear();
-    const auto view = m_input->Read();
-    if (!view)
-        return;
     if (m_runs.empty() && m_deaths.empty() && m_awards.empty())
-    {
-        if (view->accepting != (m_pPort && m_session.AcceptingInput()))
-            Publish();
+        return RefreshInput(aLoop);
+    if (!m_input->Read())
         return;
-    }
     for (auto& [id, run] : m_runs)
     {
         if (!m_pPort)

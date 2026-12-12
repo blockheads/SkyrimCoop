@@ -71,19 +71,12 @@ std::optional<SwingState> FakeKillMoves::ReadSwing(const Attack& aAttack) const
 bool FakeKillMoves::WindUp(const Attack& aAttack)
 {
     const auto it = m_selected.find(aAttack.attacker.actor);
-    if (it != m_selected.end())
-    {
-        const auto& pick = it->second;
-        const auto* lead = Resolve(pick.actors.attacker);
-        return pick.attack == aAttack && lead && !lead->hit && lead->swing == aAttack.swing &&
-               Resolve(pick.actors.victim);
-    }
-    // Direct serial selections in the older flows include the input-frame fallback.
-    swings.push_back(aAttack);
-    auto& actor = At(aAttack.attacker);
-    actor.swing = aAttack.swing;
-    actor.hit = false;
-    return true;
+    if (it == m_selected.end())
+        return false;
+    const auto& pick = it->second;
+    const auto* lead = Resolve(pick.actors.attacker);
+    return pick.attack == aAttack && lead && !lead->hit && lead->swing == aAttack.swing &&
+           Resolve(pick.actors.victim);
 }
 
 PairObservation FakeKillMoves::Observe(const Attack& aAttack) const

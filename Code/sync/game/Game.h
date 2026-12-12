@@ -73,8 +73,6 @@ class Game
     {
         return m_live->mounts;
     }
-    // True consumes this selection. Only the owner starts a fresh swing.
-    [[nodiscard]] bool SelectPair(const Attack& aAttack, PairSource aSource = PairSource::Selection);
     [[nodiscard]] KillMoves& Kills()
     {
         return m_live->kills;

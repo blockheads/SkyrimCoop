@@ -234,8 +234,8 @@ TEST_CASE_METHOD(PairGames, "Save capture waits for the host claim, late task an
                  "[kill-move][save][req:features/session:R3]")
 {
     REQUIRE(host.SavingRecords());
-    REQUIRE(guest.game.SelectPair(Swing()));
-    Frame();
+    REQUIRE(guest.Pick(Swing()));
+    Frame(2);
     REQUIRE(home.Input()->Protected(guard));
     REQUIRE(home.native.calls.empty());
     CHECK_FALSE(host.SavePoint());

@@ -21,6 +21,7 @@ struct KillMovePort
     [[nodiscard]] virtual std::optional<PairEligibility> Eligibility(ActorLife aBody) const = 0;
     [[nodiscard]] virtual InstanceId ReserveInstance() = 0;
     [[nodiscard]] virtual std::optional<SwingState> ReadSwing(const Attack& aAttack) const = 0;
+    // Admit the selected wind-up once. Player controls have already started the ordinary attack.
     [[nodiscard]] virtual bool WindUp(const Attack& aAttack) = 0;
     [[nodiscard]] virtual PairObservation Observe(const Attack& aAttack) const = 0;
     virtual void AllowClipDeath(const ActorKey& aVictim, bool aAllow) = 0;

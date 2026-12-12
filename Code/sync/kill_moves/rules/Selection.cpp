@@ -49,17 +49,6 @@ bool CanRequest(const PairView& aView, const SelectedSwing& aPick)
     });
 }
 
-bool ShouldWindUp(const Attack& aAttack, PlayerId aHere, ActorLife aLocal, const ActorRecord* apAttacker,
-                  const SwingWindow* apPrevious)
-{
-    if (apPrevious && apPrevious->attack.attacker == aAttack.attacker && apPrevious->attack.swing >= aAttack.swing)
-        return false;
-    if (!apAttacker)
-        return aAttack.attacker == aLocal;
-    return apAttacker->actor.body == aAttack.attacker && apAttacker->owner == aHere && !apAttacker->actor.state.dead &&
-           (!apAttacker->player || aAttack.attacker == aLocal);
-}
-
 bool KeepSwing(const SwingWindow& aSwing, const std::optional<SwingState>& aState, uint64_t aNow)
 {
     // A lost answer cannot hold a save indefinitely even if the animation freezes before HitFrame.

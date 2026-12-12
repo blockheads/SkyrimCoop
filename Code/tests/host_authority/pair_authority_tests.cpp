@@ -45,8 +45,8 @@ TEST_CASE_METHOD(PairGames, "A pair request cannot borrow another owner, life or
 TEST_CASE_METHOD(PairGames, "Only the confirmed starter of this pair can end this life and supply its fall",
                  "[kill-move][authority]")
 {
-    REQUIRE(guest.game.SelectPair(Swing()));
-    Frame();
+    REQUIRE(guest.Pick(Swing()));
+    Frame(2);
     const auto active = guest.Active();
     const Blow forged{active.pair, second, guard, {guard, {}, 911, {hall, 909}}};
     // Arrives before the starter's native result, even though the grant already exists.

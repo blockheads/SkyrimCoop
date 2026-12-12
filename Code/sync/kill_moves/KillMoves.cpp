@@ -75,35 +75,25 @@ void KillMoves::Withdraw(ActionId aPair)
     }
 }
 
-bool KillMoves::Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker)
+void KillMoves::RefreshInput(GameLoop)
 {
-    if (!m_session.AcceptingInput() || !m_pPort || !m_input->Read() || !DeferPair(aAttack, aSource))
-        return false;
-    if (ShouldWindUp(aAttack, m_session.Local(), m_local, apAttacker, Find(m_swings, aAttack.attacker.actor)))
-        Request(aAttack);
-    return true;
-}
-
-void KillMoves::Request(const Attack& aAttack)
-{
-    auto& window = m_swings[aAttack.attacker.actor];
-    window = {aAttack, false, m_now};
-    if (!m_pPort->WindUp(aAttack))
-    {
-        window.closed = true;
-        return;
-    }
-    m_session.Send(MessageFrom<RequestPair>(aAttack));
+    const auto view = m_input->Read();
+    if (view && view->accepting != (m_pPort && m_session.AcceptingInput()))
+        Publish();
 }
 
 void KillMoves::Process(const SelectedSwing& aPick)
 {
     const auto view = m_input->Read();
+    if (!m_pPort || !m_session.AcceptingInput() || !view || !CanRequest(*view, aPick))
+        return;
     const auto& attack = aPick.attack;
-    const auto* last = Find(m_swings, attack.attacker.actor);
-    if (m_pPort && m_session.AcceptingInput() && view && CanRequest(*view, aPick) &&
-        (!last || last->attack.attacker != attack.attacker || last->attack.swing < attack.swing))
-        Request(attack);
+    auto& window = m_swings[attack.attacker.actor];
+    if (window.attack.attacker == attack.attacker && window.attack.swing >= attack.swing)
+        return;
+    window = {attack, !m_pPort->WindUp(attack), m_now};
+    if (!window.closed)
+        m_session.Send(MessageFrom<RequestPair>(attack));
 }
 
 void KillMoves::Process(const OrdinaryHit& aHit)

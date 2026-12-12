@@ -75,7 +75,7 @@ TEST_CASE_METHOD(PairGames, "A blow nested inside the granted call reaches the h
         guest.game.Update();
         guest.game.BetweenFrames();
     };
-    REQUIRE(guest.game.SelectPair(Swing()));
+    REQUIRE(guest.Pick(Swing()));
     Frame(10);
     CHECK(Dead(guard));
     CHECK(guest.native.awards.size() == 1);
@@ -283,8 +283,8 @@ TEST_CASE_METHOD(PairGames, "Two independent pairs finish in opposite order with
     for (auto* game : {&home, &guest, &observer})
         game->Register(bandit);
 
-    REQUIRE(guest.game.SelectPair(Swing()));
-    REQUIRE(host.SelectPair(Swing(bandit, third)));
+    REQUIRE(guest.Pick(Swing()));
+    REQUIRE(home.Pick(Swing(bandit, third)));
     Frame(8);
     REQUIRE(home.native.calls.size() == 2);
     REQUIRE(guest.native.calls.size() == 2);

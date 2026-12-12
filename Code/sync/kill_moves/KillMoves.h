@@ -1,5 +1,4 @@
 #pragma once
-#include <Values/ActorPresentation.h>
 #include <WorkerView.h>
 #include <core/GameLoop.h>
 #include <core/PlaybackClock.h>
@@ -28,7 +27,7 @@ class KillMoves
         return m_totals;
     }
 
-    [[nodiscard]] bool Select(GameLoop, const Attack& aAttack, PairSource aSource, const ActorRecord* apAttacker);
+    void RefreshInput(GameLoop);
     void Update(GameLoop, uint64_t aNow);
     void Capture(GameLoop, uint64_t aNow, std::span<const ActorSource> aSources, const CopyView& aActors);
     void OnNotice(GameLoop, const NotifyMessage& aNotice);
@@ -75,7 +74,6 @@ class KillMoves
     };
     [[nodiscard]] std::shared_ptr<const PairView> Snapshot(const PairAction* apStarting = nullptr) const;
     void Publish(const PairAction* apStarting = nullptr);
-    void Request(const Attack& aAttack);
     void Process(const SelectedSwing& aPick);
     void Process(const OrdinaryHit& aHit);
     void Start(Run& aRun, const PlaybackClock& aClock);

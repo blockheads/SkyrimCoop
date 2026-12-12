@@ -1,18 +1,8 @@
 #include <Messages/PairMessages.h>
-#include <core/Lookup.h>
 #include <game/Game.h>
 
 namespace Coop
 {
-bool Game::SelectPair(const Attack& aAttack, PairSource aSource)
-{
-    const auto actors = m_live->copies.Status();
-    if (!actors)
-        return false;
-    const auto* attacker = Find(actors->actors, aAttack.attacker.actor);
-    return m_live->kills.Select(loop, aAttack, aSource, attacker ? &attacker->record : nullptr);
-}
-
 void Game::Host::EndLife(ActorLife aBody, const Fatality* apCredit)
 {
     const auto actor = Facts(aBody.actor);

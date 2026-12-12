@@ -18,6 +18,7 @@ bool Game::Load(WorldId aNext, NativeSave aFiles)
         return false;
     m_live->mounts.Suspend(loop);
     m_live->host->time.Interrupt(loop);
+    m_live->kills.RefreshInput(loop);
     return true;
 }
 
@@ -26,6 +27,7 @@ void Game::Replace(WorldId aWorld, ActorLife aLocal)
     const auto difficulty = m_live->host ? m_live->host->tools.Difficulty() : std::nullopt;
     auto fresh = std::make_unique<Live>(aWorld, m_live->session.Local(), m_hostId, aLocal, m_ports, difficulty);
     fresh->session.SetPlaying(false);
+    fresh->kills.RefreshInput(loop);
     Adopt(std::move(fresh));
 }
 

@@ -186,10 +186,14 @@ Walk through [the passenger cases](../Code/tests/games/passenger_flows.cpp) alon
 
 ### When Skyrim selects a kill move
 
-[`Game::SelectPair`](../Code/sync/game/Pair.cpp) looks up the attacker. [`ShouldWindUp`](../Code/sync/kill_moves/rules/Selection.cpp)
-lets the owner's game start one ordinary swing. [`HostPairs`](../Code/sync/kill_moves/HostPairs.cpp)
-uses the [same roles as mounts](../Code/sync/party/Activities.cpp) to claim the two actors. If the ordinary
-hit has already landed when the answer arrives, the game releases the grant and keeps the ordinary hit.
+[Skyrim's action selection](../Code/adapters/Pairs/Actions.cpp) calls
+[`PairCallbacks::Select`](../Code/sync/kill_moves/PairCallbacks.cpp) with both registrations. It reads
+the current world's immutable view and posts a candidate. Refusing the targeted start lets player
+controls retry immediately as an ordinary swing. On the next update
+[`KillMoves`](../Code/sync/kill_moves/KillMoves.cpp) admits that same wind-up once.
+[`HostPairs`](../Code/sync/kill_moves/HostPairs.cpp) checks the owner, NPC eligibility and the
+[same roles as mounts](../Code/sync/party/Activities.cpp) before claiming both actors. HitFrame,
+interruption or a one-second deadline closes the swing. A late grant releases the roles.
 
 On a grant, [`Start`](../Code/sync/kill_moves/Perform.cpp) observes both actors before and after the call.
 The rule checks for a new matching instance. A failed call can leave one half running. Read both actors
