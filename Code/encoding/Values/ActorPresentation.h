@@ -114,6 +114,7 @@ struct AttributeChanges
     {
         a(body, Wire::List(values, kAttributeCount));
     }
+    bool operator==(const AttributeChanges&) const = default;
 };
 
 struct ActorCondition
