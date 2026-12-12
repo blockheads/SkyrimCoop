@@ -247,8 +247,13 @@ struct BSRagdollContactListener
 {
     uint8_t pad0[0x20];
     bool triggered; // 20, modifier +0x70: Modify sends its event
+    uint8_t pad21[7];
+    const hkpRigidBody* const* watched; // 28, bodies registered by this listener (63092)
+    int32_t count;                       // 30
 };
 static_assert(offsetof(BSRagdollContactListener, triggered) == 0x20);
+static_assert(offsetof(BSRagdollContactListener, watched) == 0x28);
+static_assert(offsetof(BSRagdollContactListener, count) == 0x30);
 
 struct TESObjectREFR;
 // TESHavokUtilities::FindCollidableRef (26003): the reference a collidable (hkpCollidable) belongs to, or null.

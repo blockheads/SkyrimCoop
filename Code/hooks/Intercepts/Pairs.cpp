@@ -1,0 +1,274 @@
+#include <Havok/bhkCollision.h>
+#include <Hooks/Initializer.h>
+#include <Hooks/Sides.h>
+#include <Intercepts/Pairs.h>
+#include <intrin.h>
+
+namespace Hooks
+{
+namespace
+{
+PairCallbacks s_callbacks{};
+
+const void* s_member{};
+const void* s_remove{};
+const void* s_sweep{};
+const void* s_clip{};
+const void* s_end{};
+const void* s_push{};
+const void* s_pop{};
+const void* s_tryPop{};
+const void* s_taskKill{};
+const void* s_playerKill{};
+
+struct PerformAction : Detour<38949>
+{
+    static uint8_t Hook(ActorMediator* apMediator, TESActionData* apData)
+    {
+        return s_callbacks.action ? s_callbacks.action(apMediator, apData, &Real) : Real(apMediator, apData);
+    }
+};
+
+struct StartPair : Detour<32803>
+{
+    static int Hook(void* apManager, TESActionData* apData)
+    {
+        return s_callbacks.start ? s_callbacks.start(apManager, apData, &Real) : Real(apManager, apData);
+    }
+};
+
+struct HitFrame : Detour<42828>
+{
+    static bool Hook(void* apHandler, Actor* apActor, const BSFixedString* apEvent)
+    {
+        if (s_callbacks.hit)
+            s_callbacks.hit(apActor);
+        return Real(apHandler, apActor, apEvent);
+    }
+};
+
+struct AddParticipant : Detour<32782>
+{
+    static bool Hook(BGSSynchronizedAnimationInstance* apScene, const uint32_t* apHandle, const BSFixedString* apName)
+    {
+        const bool added = Real(apScene, apHandle, apName);
+        if (added && s_callbacks.participant)
+            s_callbacks.participant(apScene, *apHandle, apName);
+        return added;
+    }
+};
+
+struct HasParticipant : Detour<32784>
+{
+    static constexpr bool kRecorded = false;
+
+    static bool Hook(BGSSynchronizedAnimationInstance* apScene, const uint32_t* apHandle)
+    {
+        const bool found = Real(apScene, apHandle);
+        const auto* caller = _ReturnAddress();
+        if (found && s_callbacks.member && (caller == s_member || caller == s_remove))
+            return s_callbacks.member(apScene, *apHandle, caller == s_remove);
+        return found;
+    }
+};
+
+struct LayoutParticipants : Detour<32792>
+{
+    static bool Hook(BGSSynchronizedAnimationInstance* apScene)
+    {
+        return s_callbacks.layout ? s_callbacks.layout(apScene, &Real) : Real(apScene);
+    }
+};
+
+struct TryMoveTo : Detour<78260>
+{
+    static bool Hook(bhkCharacterController* apController, const void* apPoint, void* apArgument, bool aDepth)
+    {
+        const bool clear = Real(apController, apPoint, apArgument, aDepth);
+        if (s_callbacks.sweep && _ReturnAddress() == s_sweep)
+            return s_callbacks.sweep(apController, apPoint, clear);
+        return clear;
+    }
+};
+
+struct Activate : Detour<32796>
+{
+    static void Hook(BGSSynchronizedAnimationInstance* apScene)
+    {
+        if (s_callbacks.activate)
+            s_callbacks.activate(apScene);
+        Real(apScene);
+    }
+};
+
+struct Deactivate : Detour<32797>
+{
+    static void Hook(BGSSynchronizedAnimationInstance* apScene)
+    {
+        if (s_callbacks.deactivate)
+            return s_callbacks.deactivate(apScene, &Real);
+        Real(apScene);
+    }
+};
+
+struct ContactPoint : Detour<63092>
+{
+    static constexpr bool kRecorded = false;
+
+    static void Hook(BSRagdollContactListener* apListener, const hkpContactPointEvent* apEvent)
+    {
+        const bool before = apListener->triggered;
+        Real(apListener, apEvent);
+        if (!before && apListener->triggered && s_callbacks.contact &&
+            s_callbacks.contact(apListener, apEvent, before, apListener->triggered))
+            apListener->triggered = false;
+    }
+};
+
+struct Hit : Detour<38586>
+{
+    static uint64_t Hook(TESObjectREFR* apRef, HitData* apHit)
+    {
+        if (s_callbacks.protect && s_callbacks.protect(apRef))
+            return 0;
+        return Real(apRef, apHit);
+    }
+};
+
+struct QueueKill : Detour<37316>
+{
+    static void Hook(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate)
+    {
+        if (!s_callbacks.queue)
+            return Real(apVictim, apKiller, aDamage, aFlag, aImmediate);
+        const auto* caller = _ReturnAddress();
+        auto source = QueueKillCaller::Other;
+        if (caller == s_clip)
+            source = QueueKillCaller::KillActor;
+        else if (caller == s_end)
+            source = QueueKillCaller::EndKillMove;
+        s_callbacks.queue(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Real);
+    }
+};
+
+struct Push : Detour<36993>
+{
+    static constexpr bool kRecorded = false;
+
+    static void Hook(TaskQueueInterface* apQueue, const BSPackedTask* apTask)
+    {
+        if (s_callbacks.push && _ReturnAddress() == s_push)
+            return s_callbacks.push(apQueue, apTask, &Real);
+        Real(apQueue, apTask);
+    }
+};
+
+struct Link : Detour<36772>
+{
+    static constexpr bool kRecorded = false;
+
+    static bool Hook(BSPackedTaskQueue* apQueue, const BSPackedTask* apTask)
+    {
+        const bool linked = Real(apQueue, apTask);
+        if (linked && s_callbacks.link && apTask->type == BSPackedTask::kKill)
+            s_callbacks.link(apTask, apQueue->tail);
+        return linked;
+    }
+};
+
+struct Unlink : Detour<36770>
+{
+    static constexpr bool kRecorded = false;
+
+    static bool Hook(BSPackedTaskQueue* apQueue, BSPackedTask* apTask)
+    {
+        const auto* node = apQueue->head;
+        const bool popped = Real(apQueue, apTask);
+        if (popped && s_callbacks.unlink && apTask->type == BSPackedTask::kKill)
+        {
+            const auto* caller = _ReturnAddress();
+            s_callbacks.unlink(node, apTask, caller == s_pop || caller == s_tryPop);
+        }
+        return popped;
+    }
+};
+
+struct Dispatch : Detour<36991>
+{
+    static constexpr bool kRecorded = false;
+
+    static void Hook(const BSPackedTask* apTask)
+    {
+        if (s_callbacks.dispatch && apTask->type == BSPackedTask::kKill)
+            return s_callbacks.dispatch(apTask, &Real);
+        Real(apTask);
+    }
+};
+
+template <uint32_t Id> struct KillImpl : Detour<Id>
+{
+    static void Hook(Actor* apVictim, Actor* apKiller, float aDamage, bool aFlag, bool aImmediate)
+    {
+        if (!s_callbacks.kill)
+            return Detour<Id>::Real(apVictim, apKiller, aDamage, aFlag, aImmediate);
+        const auto* caller = _ReturnAddress();
+        auto source = KillCaller::Other;
+        if (caller == s_taskKill)
+            source = KillCaller::Task;
+        else if (caller == s_playerKill)
+            source = KillCaller::Player;
+        s_callbacks.kill(apVictim, apKiller, aDamage, aFlag, aImmediate, source, &Detour<Id>::Real);
+    }
+};
+
+const void* Site(uint32_t aFunction, ptrdiff_t aOffset)
+{
+    const VersionDbPtr<uint8_t> address(aFunction);
+    const auto* start = address.Get();
+    return start ? start + aOffset : nullptr;
+}
+
+Initializer s_pairs([] {
+    if constexpr (!SkyrimRuntime::PairSites)
+        return;
+    using namespace SkyrimRuntime;
+    s_member = Site(32808, MemberReturn);
+    s_remove = Site(32809, RemoveReturn);
+    s_sweep = Site(32792, SweepReturn);
+    s_clip = Site(42838, KillActorReturn);
+    s_end = Site(38614, EndKillMoveReturn);
+    s_push = Site(36911, PushKillReturn);
+    s_pop = Site(36775, PopReturn);
+    s_tryPop = Site(36799, TryPopReturn);
+    s_taskKill = Site(36991, TaskKillReturn);
+    s_playerKill = Site(40733, PlayerKillReturn);
+    if (!s_member || !s_remove || !s_sweep || !s_clip || !s_end || !s_push || !s_pop || !s_tryPop || !s_taskKill ||
+        !s_playerKill)
+        return;
+
+    Install<PerformAction>();
+    Install<StartPair>();
+    Install<HitFrame>();
+    Install<AddParticipant>();
+    Install<HasParticipant>();
+    Install<LayoutParticipants>();
+    Install<TryMoveTo>();
+    Install<Activate>();
+    Install<Deactivate>();
+    Install<ContactPoint>();
+    Install<Hit>();
+    Install<QueueKill>();
+    Install<Push>();
+    Install<Link>();
+    Install<Unlink>();
+    Install<Dispatch>();
+    Install<KillImpl<40733>>();
+    Install<KillImpl<37896>>();
+});
+} // namespace
+
+void SetPairCallbacks(PairCallbacks aCallbacks)
+{
+    s_callbacks = aCallbacks;
+}
+} // namespace Hooks
