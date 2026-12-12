@@ -1,15 +1,15 @@
-#include <Opcodes.h>
+#include <Messages/AdmissionMessages.h>
 #include <PartySize.h>
 #include <Values/GameVersions.h>
 #include <Wire/Archive.h>
 #include <algorithm>
 #include <copy/rules/Population.h>
+#include <game/NetworkGame.h>
 #include <join/SteamRoom.h>
 #include <join/rules/Compatibility.h>
 #include <join/rules/Picker.h>
 #include <limits>
 #include <network/LoopbackPort.h>
-#include <plugin/Play/NetworkGame.h>
 
 namespace Coop
 {
@@ -18,51 +18,9 @@ namespace
 constexpr PlayerId kHost{1};
 constexpr uint64_t kHandshakeMs = 15000;
 
-struct Hello
-{
-    uint32_t version{};
-    LocalInstall install;
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(version, install);
-    }
-};
-
-struct Choice
-{
-    uint32_t version{};
-    Selection selection;
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(version, selection);
-    }
-};
-
-// The host can refresh a stale list, assign a seat or decline. No private profile travels in the list.
-struct Answer
-{
-    uint32_t version{kProtocol};
-    Catalogue catalogue;
-    PlayerId seat{};
-    std::string reason;
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(version, catalogue, seat, reason);
-    }
-};
-
-#if COOP_TEST_HARNESS
-struct Loaded
-{
-    uint32_t version{};
-    std::string order;
-    Bag bag;
-    template <class T> void Fields(T& a) noexcept
-    {
-        a(version, order, Wire::List(bag, 65536));
-    }
-};
-#endif
+using Payloads::Answer;
+using Payloads::Choice;
+using Payloads::Hello;
 
 bool Read(std::span<const uint8_t> aData, auto& aMessage)
 {
@@ -80,21 +38,19 @@ ActorLife Body(PlayerId aPlayer)
 } // namespace
 
 NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom)
-    : m_ports(aPorts), m_install(std::move(aInstall)), m_room(&aRoom)
+    : NetworkGame(aPorts, std::move(aInstall), [&aRoom](uint16_t aPort) { return aRoom.Account(aPort); })
 {
 }
 
-#if COOP_TEST_HARNESS
-NetworkGame::NetworkGame(GamePorts aPorts, std::string aOrder, Bag aBag)
-    : m_ports(aPorts), m_order(std::move(aOrder)), m_bag(std::move(aBag))
+NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount)
+    : m_ports(aPorts), m_install(std::move(aInstall)), m_account(std::move(aAccount))
 {
 }
 
-NetworkGame::NetworkGame(GamePorts aPorts, LocalInstall aInstall, uint64_t aLoopbackAccount)
-    : m_ports(aPorts), m_install(std::move(aInstall)), m_loopbackAccount(aLoopbackAccount)
+NetworkGame::NetworkGame(GamePorts aPorts, LoadedWorld aLoaded, Bag aBag)
+    : m_ports(aPorts), m_loaded(std::move(aLoaded)), m_bag(std::move(aBag))
 {
 }
-#endif
 
 NetworkGame::~NetworkGame()
 {
@@ -110,14 +66,12 @@ uint16_t NetworkGame::Host(WorldId aWorld, Character aLocal, const WorldSave* ap
     if (!port)
         return 0;
     auto game = std::make_unique<Game>(aWorld, kHost, kHost, Body(kHost), m_ports);
-#if COOP_TEST_HARNESS
-    if (!m_order.empty())
+    if (m_loaded)
     {
         if (!game->Join(kHost, {Body(kHost)}, m_bag, {}, BagSource::AlreadyLoaded))
             return 0;
     }
     else
-#endif
     {
         aLocal.body = Body(kHost);
         if (!game->OpenHost(aLocal, apSaved))
@@ -163,20 +117,12 @@ bool NetworkGame::InParty() const
 {
     if (!Playing())
         return false;
-#if COOP_TEST_HARNESS
-    if (!m_order.empty())
-        return true;
-#endif
-    return !m_server || m_game->Entry().phase == EntryPhase::Ready;
+    return !m_server || m_loaded || m_game->Entry().phase == EntryPhase::Ready;
 }
 
 uint64_t NetworkGame::Account(Peer aPeer) const
 {
-#if COOP_TEST_HARNESS
-    if (!m_room)
-        return m_loopbackAccount;
-#endif
-    return m_room->Account(m_link->PeerPort(aPeer));
+    return m_account ? m_account(m_link->PeerPort(aPeer)) : 0;
 }
 
 bool NetworkGame::Start(Peer aPeer)
@@ -185,10 +131,8 @@ bool NetworkGame::Start(Peer aPeer)
         return !m_server;
     if (aPeer != m_server)
         return false;
-#if COOP_TEST_HARNESS
-    if (!m_order.empty())
-        return Send(aPeer, Wire::ToBytes(Loaded{kProtocol, m_order, m_bag}), true);
-#endif
+    if (m_loaded)
+        return Send(aPeer, m_loaded->greeting, true);
     return Send(aPeer, Wire::ToBytes(Hello{kProtocol, m_install}), true);
 }
 
@@ -277,9 +221,7 @@ bool NetworkGame::Welcome(Peer aPeer, std::span<const uint8_t> aData)
     m_waiting.erase(aPeer);
     m_game = std::make_unique<Game>(answer.catalogue.world, answer.seat, kHost, Body(answer.seat), m_ports);
     m_routes.emplace(aPeer, Route{kHost, m_game->Bind(kHost)});
-#if COOP_TEST_HARNESS
-    m_resuming = !m_order.empty();
-#endif
+    m_resuming = m_loaded.has_value();
     if (!m_resuming)
         m_game->WaitForEntry();
     return true;
@@ -298,17 +240,15 @@ bool NetworkGame::Handshake(Peer aPeer, std::span<const uint8_t> aBytes, uint64_
     }
     if (!m_game)
         return false;
-#if COOP_TEST_HARNESS
-    if (!m_order.empty())
+    if (m_loaded)
     {
-        Loaded hello;
-        if (!Read(aBytes, hello) || hello.order != m_order || !m_nextPlayer)
+        auto bag = m_loaded->match(aBytes);
+        if (!bag || !m_nextPlayer)
             return false;
         const PlayerId player{m_nextPlayer++};
-        return m_game->Join(player, {Body(player)}, std::move(hello.bag), {}, BagSource::AlreadyLoaded) &&
+        return m_game->Join(player, {Body(player)}, std::move(*bag), {}, BagSource::AlreadyLoaded) &&
                Assign(aPeer, player);
     }
-#endif
     if (!join.account)
     {
         Hello hello;
@@ -436,15 +376,6 @@ bool NetworkGame::Replacing()
     return true;
 }
 
-std::map<std::string, uint64_t> NetworkGame::SentBytes() const
-{
-    std::map<std::string, uint64_t> bytes;
-    for (unsigned i = 0; i < m_sent.size(); ++i)
-        if (m_sent[i])
-            bytes[m_server ? RequestName(i) : NotifyName(i)] = m_sent[i];
-    return bytes;
-}
-
 void NetworkGame::Flush()
 {
     if (!m_link)
@@ -457,14 +388,7 @@ void NetworkGame::Flush()
             if (peer == m_routes.end())
                 continue;
             if (Send(peer->first, packet.bytes, packet.reliable))
-            {
-                Wire::Buffer::Reader reader(packet.bytes);
-                WorldId world{};
-                Wire::Read(reader, world);
-                uint64_t opcode{};
-                if (reader.ReadBits(opcode, 8))
-                    m_sent[opcode] += packet.bytes.size();
-            }
+                Sent(m_server != 0, packet.bytes);
             else if (packet.reliable)
             {
                 m_link->Disconnect(peer->first, 1);

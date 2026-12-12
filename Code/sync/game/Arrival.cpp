@@ -100,21 +100,21 @@ bool Game::Enter(PlayerId aPlayer, const Character& aCharacter)
     return m_live->host->visits.Enter(aPlayer, std::move(*selected), m_now);
 }
 
-void Game::Reply(Host& aHost, PlayerId aPlayer, const EntryStatus& aReply)
+void Game::Host::Reply(PlayerId aPlayer, const EntryStatus& aReply)
 {
-    auto* visitor = aHost.visits.Reply(aPlayer, aReply);
+    auto* visitor = visits.Reply(aPlayer, aReply);
     if (!visitor)
         return;
     const auto& selected = visitor->selected;
-    if (!aHost.actors.CanJoin(selected.body))
-        return aHost.visits.Reject(aPlayer, EntryPhase::Failed);
+    if (!actors.CanJoin(selected.body))
+        return visits.Reject(aPlayer, EntryPhase::Failed);
 
-    m_live->session.Activate(aPlayer);
-    aHost.actors.Join(aPlayer, selected.body, selected.alive, true);
-    aHost.inventory.Join(loop, aPlayer, {selected.body, selected.alive}, selected.bag, BagSource::HostImage);
-    aHost.RestoreBody(*visitor);
-    aHost.Present(aPlayer);
-    aHost.visits.Ready(aPlayer, *visitor);
+    session.Activate(aPlayer);
+    actors.Join(aPlayer, selected.body, selected.alive, true);
+    inventory.Join(loop, aPlayer, {selected.body, selected.alive}, selected.bag, BagSource::HostImage);
+    RestoreBody(*visitor);
+    Present(aPlayer);
+    visits.Ready(aPlayer, *visitor);
 }
 
 void Game::Install(const WorldSave& aRecords)

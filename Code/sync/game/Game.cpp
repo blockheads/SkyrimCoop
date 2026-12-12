@@ -1,5 +1,4 @@
 #include <Messages/ArrivalMessages.h>
-#include <Messages/CharacterSheetMessages.h>
 #include <Wire/Message.h>
 #include <game/Game.h>
 #include <inventory/rules/Take.h>
@@ -150,14 +149,7 @@ void Game::UpdateAt(uint64_t aNow, bool aFrozen)
         for (const auto& input : live.session.Drain())
         {
             if (input.request && live.host)
-            {
-                if (const auto* reply = MessageAs<RequestEntry>(*input.request))
-                    Reply(*live.host, input.sender, *reply);
-                else if (const auto* update = MessageAs<RequestCharacterSheet>(*input.request))
-                    live.host->RecordCharacter(input.sender, update->id, update->body, update->sheet);
-                else
-                    live.host->OnRequest(input.sender, *input.request, live.inventory);
-            }
+                live.host->OnRequest(input.sender, *input.request, live.inventory);
             if (input.notice)
             {
                 if (const auto* reload = MessageAs<NotifyReload>(*input.notice))

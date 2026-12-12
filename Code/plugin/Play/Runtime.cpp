@@ -5,7 +5,6 @@
 #include <Intercepts/Pickup.h>
 #include <Intercepts/SaveList.h>
 #include <LoadGameEvents.h>
-#include <Play/GameInput.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <adapters/Actors/ActorCopies.h>
@@ -19,6 +18,7 @@
 #include <copy/rules/Representation.h>
 #include <core/Profile.h>
 #include <game/Game.h>
+#include <game/GameInput.h>
 #include <inventory/rules/Take.h>
 #include <join/rules/PortableForm.h>
 #include <spdlog/spdlog.h>

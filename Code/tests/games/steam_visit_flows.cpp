@@ -2,10 +2,10 @@
 #include <core/Versions.h>
 #include <fake/FakeSteam.h>
 #include <fake/SaveGames.h>
+#include <game/NetworkGame.h>
 #include <join/Images.h>
 #include <join/SteamRoom.h>
 #include <join/rules/Picker.h>
-#include <plugin/Play/NetworkGame.h>
 
 using namespace Coop;
 using namespace Coop::Tests;

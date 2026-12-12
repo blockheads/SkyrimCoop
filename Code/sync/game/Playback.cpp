@@ -1,3 +1,5 @@
+#include <Messages/ArrivalMessages.h>
+#include <Messages/CharacterSheetMessages.h>
 #include <Messages/CopyMessages.h>
 #include <Messages/PlaybackMessages.h>
 #include <Messages/RideMessages.h>
@@ -32,6 +34,10 @@ void Game::Host::Retire(ActorLife aBody)
 
 void Game::Host::OnRequest(PlayerId aSender, const RequestMessage& aRequest, Inventory& aLocal)
 {
+    if (const auto* reply = MessageAs<RequestEntry>(aRequest))
+        return Reply(aSender, *reply);
+    if (const auto* update = MessageAs<RequestCharacterSheet>(aRequest))
+        return RecordCharacter(aSender, update->id, update->body, update->sheet);
     if (OnPair(aSender, aRequest))
         return;
     if (const auto* horse = MessageAs<RequestHorseReport>(aRequest))

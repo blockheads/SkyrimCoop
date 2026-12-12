@@ -1,9 +1,9 @@
 #pragma once
-#include <array>
+#include <functional>
 #include <game/Game.h>
+#include <game/GameInput.h>
 #include <join/AdmissionTypes.h>
 #include <network/Link.h>
-#include <plugin/Play/GameInput.h>
 
 namespace Coop
 {
@@ -14,12 +14,7 @@ class NetworkGame
 {
   public:
     NetworkGame(GamePorts aPorts, LocalInstall aInstall, SteamRoom& aRoom);
-#if COOP_TEST_HARNESS
-    // Loopback tests may stand in for Steam or start with matching worlds already loaded.
-    NetworkGame(GamePorts aPorts, LocalInstall aInstall, uint64_t aLoopbackAccount);
-    NetworkGame(GamePorts aPorts, std::string aOrder, Bag aBag);
-#endif
-    ~NetworkGame();
+    virtual ~NetworkGame();
     NetworkGame(const NetworkGame&) = delete;
     NetworkGame& operator=(const NetworkGame&) = delete;
     NetworkGame(NetworkGame&&) = delete;
@@ -63,10 +58,23 @@ class NetworkGame
     {
         return !m_server && !m_routes.empty();
     }
-    [[nodiscard]] std::map<std::string, uint64_t> SentBytes() const;
     [[nodiscard]] Net::WireTotals Totals() const
     {
         return m_link ? m_link->Totals() : Net::WireTotals{};
+    }
+
+  protected:
+    using AccountLookup = std::function<uint64_t(uint16_t)>;
+    NetworkGame(GamePorts aPorts, LocalInstall aInstall, AccountLookup aAccount);
+    // A caller with an already shared world supplies the greeting and how to check it.
+    struct LoadedWorld
+    {
+        std::string greeting;
+        std::function<std::optional<Bag>(std::span<const uint8_t>)> match;
+    };
+    NetworkGame(GamePorts aPorts, LoadedWorld aLoaded, Bag aBag);
+    virtual void Sent(bool, std::string_view)
+    {
     }
 
   private:
@@ -99,12 +107,8 @@ class NetworkGame
 
     GamePorts m_ports;
     LocalInstall m_install;
-    SteamRoom* m_room{};
-#if COOP_TEST_HARNESS
-    uint64_t m_loopbackAccount{};
-    std::string m_order;
-#endif
-    std::array<uint64_t, 256> m_sent{};
+    AccountLookup m_account;
+    std::optional<LoadedWorld> m_loaded;
     std::optional<Catalogue> m_offer;
     std::string m_problem;
     Bag m_bag;

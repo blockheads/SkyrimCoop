@@ -139,10 +139,11 @@ class Game
     struct Host
     {
         explicit Host(Session& aSession)
-            : inventory(aSession), actors(aSession), motion(aSession), graphs(aSession), visits(aSession),
-              mounts(aSession, activities), pairs(aSession, activities), deaths(aSession)
+            : session(aSession), inventory(aSession), actors(aSession), motion(aSession), graphs(aSession),
+              visits(aSession), mounts(aSession, activities), pairs(aSession, activities), deaths(aSession)
         {
         }
+        Session& session;
         HostInventory inventory;
         HostActors actors;
         HostMotion motion;
@@ -158,6 +159,7 @@ class Game
         [[nodiscard]] ActorFacts Facts(SubjectId aId) const;
         void Drive(const std::optional<DriveChange>& aChange);
         [[nodiscard]] Character Current(PlayerId aPlayer) const;
+        void Reply(PlayerId aPlayer, const EntryStatus& aReply);
         void RecordCharacter(PlayerId aSender, CharacterId aId, ActorLife aBody, const CharacterSheet& aSheet);
         [[nodiscard]] WorldSave Snapshot(SaveKey aKey) const;
         void RestoreBody(const Visitor& aVisitor);
@@ -185,7 +187,6 @@ class Game
         return m_load.Paused();
     }
     void CaptureSave(Host& aHost);
-    void Reply(Host& aHost, PlayerId aPlayer, const EntryStatus& aReply);
     void ReplaceHost(Host& aPrevious, const LoadJob& aJob);
     void Install(const WorldSave& aRecords);
     void Reload(const Coop::Reload& aReload);

@@ -394,15 +394,16 @@ TEST_CASE("Packets", "[encoding.packets]")
 TEST_CASE("Admission records start with the shared protocol before a game session exists", "[encoding.admission]")
 {
     using namespace std::string_literals;
-    const auto check = []<class T>(const T& aSent, std::string_view aGolden) {
-        CHECK(Wire::ToBytes(aSent) == aGolden);
-        Wire::Buffer::Reader reader(aGolden);
+    const auto check = []<class T>(const T& aSent, const std::string& aBody) {
+        const auto golden = Wire::ToBytes(Coop::kProtocol) + aBody;
+        CHECK(Wire::ToBytes(aSent) == golden);
+        Wire::Buffer::Reader reader(golden);
         T received;
         Wire::Read(reader, received);
         REQUIRE_FALSE(reader.Failed());
         CHECK(reader.BitsLeft() < 8);
         CHECK(received == aSent);
-        CHECK_FALSE(Wire::FromBytes(aGolden.substr(0, aGolden.size() - 1), received));
+        CHECK_FALSE(Wire::FromBytes(golden.substr(0, golden.size() - 1), received));
     };
 
     const Coop::WorldId world{42};
@@ -412,7 +413,7 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
     {
         const Mods plugins{{{"Skyrim.esm", 0, false}, {"Light.esl", 0x123, true}}};
         const Payloads::Hello hello{.install = {"sky", {0x01070680, 0x02030010}, plugins}};
-        check(hello, "\x0d\x03sky\x80\x8d\x9c\x08\x90\x80\x8c\x10"
+        check(hello, "\x03sky\x80\x8d\x9c\x08\x90\x80\x8c\x10"
                      "\x02\0\0\x80\x02Skyrim.esm\x23\x01\x13\0Light.esl"s);
         CHECK(&hello.install.View().plugins == &hello.install.plugins);
     }
@@ -420,7 +421,7 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
     SECTION("A saved choice sends only the offer and label. An import adds its story, bag and sheet")
     {
         Payloads::Choice choice{.selection = {world, label, {}}};
-        check(choice, "\x0d\x2a\xac\x02\x03Ria\x07\0"s);
+        check(choice, "\x2a\xac\x02\x03Ria\x07\0"s);
 
         auto& carried = choice.selection.carried.emplace();
         carried.from = Coop::StoryId{12};
@@ -435,16 +436,16 @@ TEST_CASE("Admission records start with the shared protocol before a game sessio
         carried.sheet.personal.voice = 3;
         const std::string emptySkills(18 * 13, '\0');
         const std::string emptyKnowledgeAndEffects(23, '\0');
-        check(choice, "\x0d\x2a\xac\x02\x03Ria\x07\x19\x02\x1e\0\0\0\x14\x03Ria\x07\x03x\0y"
+        check(choice, "\x2a\xac\x02\x03Ria\x07\x19\x02\x1e\0\0\0\x14\x03Ria\x07\x03x\0y"
                       "\0\0\0\x48\x42\0\0\0\0\0\0\x80\x3f"s +
                           emptySkills + "\x02" + emptyKnowledgeAndEffects + "\x05\x01\0\x06\0"s);
     }
 
     SECTION("An answer offers labels, assigns a seat or gives the refusal reason")
     {
-        check(Payloads::Answer{.catalogue = {world, story, {label}}}, "\x0d\x2a\x4d\x01\xac\x02\x03Ria\x07\0\0"s);
-        check(Payloads::Answer{.catalogue = {world, story, {}}, .seat = Coop::PlayerId{3}}, "\x0d\x2a\x4d\0\x03\0"s);
-        check(Payloads::Answer{.reason = "Mismatch"}, "\x0d\0\0\0\0\x08Mismatch"s);
+        check(Payloads::Answer{.catalogue = {world, story, {label}}}, "\x2a\x4d\x01\xac\x02\x03Ria\x07\0\0"s);
+        check(Payloads::Answer{.catalogue = {world, story, {}}, .seat = Coop::PlayerId{3}}, "\x2a\x4d\0\x03\0"s);
+        check(Payloads::Answer{.reason = "Mismatch"}, "\0\0\0\0\x08Mismatch"s);
     }
 }
 

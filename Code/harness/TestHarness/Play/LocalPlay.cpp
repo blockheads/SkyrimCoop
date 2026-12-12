@@ -1,4 +1,3 @@
-#include <Play/NetworkGame.h>
 #include <Play/Runtime.h>
 #include <Play/Storage.h>
 #include <TestHarness/Play/LocalPlay.h>
@@ -7,6 +6,7 @@
 #include <adapters/Saves/Install.h>
 #include <chrono>
 #include <core/Profile.h>
+#include <harness/TestHarness/Play/LocalSession.h>
 #include <join/rules/Picker.h>
 #include <spdlog/spdlog.h>
 
@@ -14,21 +14,21 @@ namespace Coop::LocalPlay
 {
 namespace
 {
-std::unique_ptr<NetworkGame> s_session;
+std::unique_ptr<LocalSession> s_session;
 bool s_reading{};
 uint64_t s_world{};
 
 std::optional<Character> s_traveler;
 std::string s_problem;
 
-std::unique_ptr<NetworkGame> Open(bool aTransfer, bool aHost)
+std::unique_ptr<LocalSession> Open(bool aTransfer, bool aHost)
 {
     s_problem.clear();
     s_traveler.reset();
     if (s_session || !Runtime::Ready() || Native::ReadingItems())
         return {};
     if (!aTransfer)
-        return std::make_unique<NetworkGame>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
+        return std::make_unique<LocalSession>(Runtime::Ports(), Native::LoadOrder(), Native::ReadBag());
     auto record = ReadCharacter(Runtime::Saves().Player());
     if (!record.sheet)
     {
@@ -41,10 +41,10 @@ std::unique_ptr<NetworkGame> Open(bool aTransfer, bool aHost)
     s_traveler = Character{
         CharacterId{account},   {SubjectId{account}, LifeId{1}}, Native::ReadBag(), StoryId{account}, 0, true, account,
         std::move(record.sheet)};
-    return std::make_unique<NetworkGame>(Runtime::Ports(), Native::ReadInstall(), remote);
+    return std::make_unique<LocalSession>(Runtime::Ports(), Native::ReadInstall(), remote);
 }
 
-bool Select(NetworkGame& aSession)
+bool Select(LocalSession& aSession)
 {
     if (!s_traveler || !aSession.Offer())
         return true;

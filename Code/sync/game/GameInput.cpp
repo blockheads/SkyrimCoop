@@ -1,5 +1,5 @@
 #include <game/Game.h>
-#include <plugin/Play/GameInput.h>
+#include <game/GameInput.h>
 
 namespace Coop
 {

@@ -39,7 +39,7 @@ struct Answer
     std::string reason;
     template <class T> void Fields(T& a) noexcept
     {
-        a(version, catalogue, seat, reason);
+        a(version, catalogue, seat, Wire::Blob(reason, 4096));
     }
     bool operator==(const Answer&) const = default;
 };

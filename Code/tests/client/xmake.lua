@@ -6,6 +6,7 @@ target("UnitTests")
     add_files("../unit/inventory/stack_tests.cpp", "../unit/hook_name_tests.cpp")
     add_deps("SkyrimCoopRules", "SkyrimSaveTransfer", "Network")
     add_packages("enet6")
+    add_files("../unit/join/join_panel_tests.cpp", "../unit/join/friends_tests.cpp")
     add_files("../unit/join/loopback_tests.cpp", "../unit/join/steam_pacing_tests.cpp")
     -- SKSE serialization uses a portable callback table with no engine headers. Test the actual ABI.
     add_files("../unit/join/serialization_tests.cpp", "../../plugin/Play/CoSave.cpp")
