@@ -13,24 +13,10 @@ ScriptMotion::Store& ScriptMotion::Get() noexcept
     return s_store;
 }
 
-// SkyrimScript::SetMotionTypeFunctor (56232 makes it, 56332 runs it after render).
-struct SetMotionTypeFunctor
-{
-    void* vtable;
-    uint32_t refCount;
-    uint32_t stackId;
-    uint32_t reference; // its handle
-    uint32_t motionType;
-    void* vm;
-    bool allowActivate;
-};
+#include <Misc/SetMotionTypeFunctor.h>
 
 namespace
 {
-static_assert(offsetof(SetMotionTypeFunctor, reference) == 0x10);
-static_assert(offsetof(SetMotionTypeFunctor, motionType) == 0x14);
-static_assert(offsetof(SetMotionTypeFunctor, allowActivate) == 0x20);
-
 // SetMotionTypeFunctor::Run (56332): the script's motion type, remembered for the host's world row.
 struct Run : Hooks::Detour<56332>
 {

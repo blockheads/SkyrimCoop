@@ -16,6 +16,8 @@ enum class FormType : uint8_t
     Book = 27,
     Container = 28,
     Door = 29,
+    Tree = 38,
+    Flora = 39,
     Furniture = 40,
     Ingredient = 30,
     Light = 31,

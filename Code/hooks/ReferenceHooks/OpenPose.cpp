@@ -12,18 +12,6 @@
 #include <Functions/Graphics.h>
 #include <Functions/References.h>
 
-bool NiControllerSequence::Activate(uint8_t aPriority, bool aStartOver, float aWeight, float aEaseIn) noexcept
-{
-    ENGINE_FUNCTION(s_activate, 72463);
-    return s_activate.Get()(this, aPriority, aStartOver, aWeight, aEaseIn, nullptr, false);
-}
-
-bool NiControllerSequence::Deactivate() noexcept
-{
-    using TDeactivate = bool(NiControllerSequence*, float, bool);
-    return reinterpret_cast<TDeactivate*>(vtable[0x25])(this, 0.f, false);
-}
-
 namespace
 {
 // `to` at its end key: Update (72460) starts it at time + offset, clamped to the end (72474).
